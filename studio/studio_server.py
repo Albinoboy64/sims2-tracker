@@ -26,7 +26,7 @@ import time
 
 import safefile
 
-VERSION = "0.64"
+VERSION = "0.64b"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -2847,10 +2847,11 @@ def _fit_value(k, x):
 
 PHOTO_SPEC = 2   # (0.64) the photo Sim format: 2 = slider values in Create-a-Sim's units and sign, drawn by the game's formula
 # (0.64) New photo Sims fitted on the game's own face model (photo_fit) rather than the tracker's (photo_fit_tracker), and
-# older ones moved to it. Off until the owner decides: measured on the ten portraits, SFace 0.267 -> 0.267 but FaceNet
-# 0.284 -> 0.250, because the tracker's model draws faces the game can't make (ears up to twice Ear Size's reach, bigger
-# moves on men). S2T_STUDIO_GAME_FACES=1 switches it on for measuring.
-PHOTO_GAME_MODEL = os.environ.get("S2T_STUDIO_GAME_FACES", "") == "1"
+# older ones moved to it. On since 0.64b (owner, 8 Dec), so the face Studio draws is one the game can make. Measured on
+# the ten portraits at the switch: SFace 0.267 -> 0.267, FaceNet 0.284 -> 0.250 (the tracker's model draws faces the
+# game can't, such as ears up to twice Ear Size's reach); studio/STAGE_LEDGER.md tracks it being won back.
+# S2T_STUDIO_GAME_FACES=0 brings back the 0.63 fit, for measuring only.
+PHOTO_GAME_MODEL = os.environ.get("S2T_STUDIO_GAME_FACES", "1") != "0"
 
 
 def _photo_spec(v):
@@ -2988,7 +2989,7 @@ def photo_fit(planner, sex, rows, deltas, wz=0.3, strength=1.0, limit=1.0, templ
 
 
 def photo_fit_tracker(planner, sex, rows, deltas, wz=0.3, strength=1.0, limit=1.0, templates=0.0):
-    """(Before 0.64, and still the default until the game's model is switched on: PHOTO_GAME_MODEL.) {slider: amount}: Create-a-Sim's sliders that move these points of the plain adult head (rows: point numbers
+    """(The fit before 0.64b, kept for measuring with S2T_STUDIO_GAME_FACES=0.) {slider: amount}: Create-a-Sim's sliders that move these points of the plain adult head (rows: point numbers
     in the head's order) by these amounts (metres, the head's own axes), each kept within -limit..limit (a ridge fit,
     then held within range one slider at a time). wz: how much the depth counts (the photo's is a guess). templates
     (0.63): above 0, the face templates join in, each 0..1, held back that many times more than a slider."""

@@ -16,6 +16,10 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.64b** (owner's choice, 8 Dec): **photo Sims are fitted on the game's face model**, so the face Studio draws is
+  one the game can make. On the ten portraits SFace stays at 0.267 and FaceNet falls from 0.284 to 0.250, a dip to be
+  won back from 0.67 on. `S2T_STUDIO_GAME_FACES=0` brings back the 0.63 fit for measuring. Each version's ups and
+  downs are kept in `STAGE_LEDGER.md`.
 - **0.64** (the game's own face model, measured): **faces built as the game builds them.**
   - `face3d.GameFaces` copies the game's face formula (TS2Anthropometry `STUDIO_DATA.md` section 7): template
     weights times each stage's own template head minus its plain head (Base and Alien included, the 42 hairneck

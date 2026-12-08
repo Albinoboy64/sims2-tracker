@@ -266,7 +266,7 @@ class SceneLayout(unittest.TestCase):
         # (0.19) the page tells a test build left running across an update to be started again: its version must match
         import re as _re
         with open(os.path.join(studio.WEB, "shell.js"), encoding="utf-8") as f:
-            self.assertEqual(_re.search(r'const PAGE_VERSION = "([0-9.]+)"', f.read()).group(1), studio.VERSION)
+            self.assertEqual(_re.search(r'const PAGE_VERSION = "([0-9.]+[a-z]?)"', f.read()).group(1), studio.VERSION)
 
     def test_switched_on_only_when_asked(self):
         self.assertFalse(studio.enabled([], {}))
@@ -950,7 +950,7 @@ class SceneFiles(TempCase):
                     studio.photo_fit(Planner(), "f", bad_rows, bad_d)
 
     def test_photo_fit_on_the_trackers_model(self):
-        # (the fit before 0.64, still used until the game's model is switched on: PHOTO_GAME_MODEL)
+        # (the fit before 0.64b, kept for measuring with S2T_STUDIO_GAME_FACES=0)
         # a made-up face basis: three sliders' point moves; the fit gets back the amounts that made a face's moves,
         # each held within -1..1; sliders that aren't fitted (fat) are left out
         import random
