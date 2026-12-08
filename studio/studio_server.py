@@ -26,7 +26,7 @@ import time
 
 import safefile
 
-VERSION = "0.62"
+VERSION = "0.63"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -41,7 +41,9 @@ MP_FILES = {"vision_bundle.mjs": "text/javascript; charset=utf-8", "vision_wasm_
             "vision_wasm_internal.wasm": "application/wasm", "pose_landmarker_full.task": "application/octet-stream",
             "face_landmarker.task": "application/octet-stream", "hand_landmarker.task": "application/octet-stream",
             "pose_landmarker_heavy.task": "application/octet-stream", "selfie_multiclass_256x256.tflite": "application/octet-stream",
-            "mp4box.all.min.js": "text/javascript; charset=utf-8"}
+            "mp4box.all.min.js": "text/javascript; charset=utf-8",
+            "ort.wasm.min.mjs": "text/javascript; charset=utf-8", "ort-wasm-simd-threaded.mjs": "text/javascript; charset=utf-8",
+            "ort-wasm-simd-threaded.wasm": "application/wasm", "face_recognition_sface_2021dec_int8.onnx": "application/octet-stream"}
 WORKER_POLICY = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'none'; base-uri 'none'"
 # (0.25) each file's SHA-256 as it was checked when added: a changed file is never served (as sound.py's SPEEX_SHA256)
 MP_SHA256 = {"vision_bundle.mjs": "fb0c02c296f44ce0cc324ba16bd646d8773eb4a7847db4019cc4d0430db7a9b5",
@@ -52,7 +54,13 @@ MP_SHA256 = {"vision_bundle.mjs": "fb0c02c296f44ce0cc324ba16bd646d8773eb4a7847db
              "hand_landmarker.task": "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1",   # (0.26, float16)
              "pose_landmarker_heavy.task": "64437af838a65d18e5ba7a0d39b465540069bc8aae8308de3e318aad31fcbc7b",   # (0.26, float16; MD5 matched Google's)
              "selfie_multiclass_256x256.tflite": "c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0",   # (0.48: hair, skin and clothes in a photo; float32)
-             "mp4box.all.min.js": "07ccf31d127803dd1cca1208bbfd0983b21f795cb0d2b80687a7ec6bdb391219"}   # (0.51: GPAC mp4box.js 0.5.2, BSD-3-Clause, in vendor/mp4box)
+             "mp4box.all.min.js": "07ccf31d127803dd1cca1208bbfd0983b21f795cb0d2b80687a7ec6bdb391219",   # (0.51: GPAC mp4box.js 0.5.2, BSD-3-Clause, in vendor/mp4box)
+             # (0.62, in vendor/onnx: ONNX Runtime Web 1.31.1, MIT, from npm (its SHA-512 checked), the WebAssembly build
+             # only; OpenCV zoo's SFace face recogniser, 8-bit, Apache 2.0, matching the repository's own SHA-256)
+             "ort.wasm.min.mjs": "c21d9c326d453a4a61398270c804d5979e118540597cb0c07f7b3d64e6098234",
+             "ort-wasm-simd-threaded.mjs": "30ed0b5cd1182ede931fea448afb567d4dc705ec957af09f108a2be5f770dac3",
+             "ort-wasm-simd-threaded.wasm": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d",
+             "face_recognition_sface_2021dec_int8.onnx": "2b0e941e6f16cc048c20aee0c8e31f569118f65d702914540f7bfdc14048d78a"}
 log = logging.getLogger("tracker")   # (0.48: the tracker's own log)
 _mp_ok = {}   # (name: (size, mtime) last found to match, so a file is hashed once, not on every request)
 
@@ -73,7 +81,8 @@ def downloads_folder():
     return os.path.join(os.path.expanduser("~"), "Downloads")
 
 
-MP_HOME = {"mp4box.all.min.js": os.path.join(HERE, "vendor", "mp4box")}   # (a vendored file kept apart from MediaPipe's)
+MP_HOME = {"mp4box.all.min.js": os.path.join(HERE, "vendor", "mp4box"),
+           **{n: os.path.join(HERE, "vendor", "onnx") for n in ("ort.wasm.min.mjs", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm", "face_recognition_sface_2021dec_int8.onnx")}}   # (a vendored file kept apart from MediaPipe's)
 
 
 def mp_file(name):
@@ -2752,6 +2761,8 @@ WHATS_NEW = [
     ["0.60", ["The capture helper no longer stops on dark videos: where it can't follow the camera, it treats the camera as still and carries on."]],
     ["0.61", ["Hands are found more often in fast moves.", "Smooth and fix is suggested when a copied movement shakes, turns around or sinks into the floor."]],
     ["0.62", ["Photo Sims look more like the photo: the face is checked and adjusted a few times.", "Hair colour is read from the whole of the hair, so short and tied-back hair no longer comes out red."]],
+    ["0.63", ["Photo Sims look much more like the photo: after the first fit, the Studio tries over a hundred small face changes and keeps the ones a face recogniser finds more alike.",
+              "Men made from a photo can have stubble, a beard, a goatee or a moustache."]],
 ]
 
 
@@ -2765,22 +2776,38 @@ _sound_pkgs = {"at": 0.0, "pkgs": []}
 PHOTO_EYES = ("dkbrown", "dkblue", "ltblue", "green", "gray")
 PHOTO_HAIR = ("black", "brown", "blond", "red")
 PHOTO_BROWS = ("combed", "bushy", "tweased")   # (the install spells it "tweased")
+# (0.63) facial hair painted on the face, as Create-a-Sim's: the texture's name less its colour ("uuface-stubble2" ->
+# "uuface-stubble2-brown"), on men, adults and elders only
+PHOTO_BEARDS = ("", "uuface-stubble1", "uuface-stubble2", "uuface-stubble3", "uuface-stubble4", "uuface-beard", "uuface-goatee",
+                "uuface-mustache")
+# (not the "um..." soul patch, wispy beard or thin moustache: those textures are drawn on the game's beard meshes, laid
+# out differently, so painted on the face they show as a dark patch)
 SLIDER = r"uumod[a-z]{3,40}"
 NOT_FITTED = ("uumodfat", "uumodteethonly", "uumodeyelashbigsmall", "uumodpinchorpullface", "uumodunderneckupdown")
+# (0.63) the game's own range: every Create-a-Sim slider record in Skins.package ("facemodifier") has positivelimit 1.5
+# and negativelimit -1.5, past the -1..1 the sliders were held to before. And the face templates Create-a-Sim starts
+# from (face3d.ARCH, less the alien), each 0..1, mixed in as a Sim's face mixes them (face3d's project).
+SLIDER_LIMIT = 1.5
+TEMPLATES = ("Heart", "Cara", "Caus", "Cban", "Ccel", "Ceth", "Cind", "Cino", "Cmas", "Cmay", "Cmed", "Cper", "Cpla", "Cpol", "Csla", "Cteu",
+             "Eafr", "Easi", "Ecer", "Eeas", "Eelf", "Eeng", "Emed", "Erus", "Este", "Etge")
+
+
+def _fit_value(k, x):
+    return round(_num(x, 0, 1), 4) if k in TEMPLATES else round(_num(x, -SLIDER_LIMIT, SLIDER_LIMIT), 4)
 
 
 def _photo_spec(v):
     """A photo Sim as the page sends it: {name, sex, fit {slider: -1..1}, tone 1-4, eye, brow, hair}."""
-    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "style", "sname", "outfit", "oname", "photo", "pick", "strength", "made", "id"), "photo Sim")
+    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "pick", "strength", "made", "id"), "photo Sim")
     fit = v.get("fit") or {}
-    if not isinstance(fit, dict) or len(fit) > 80 or any(not isinstance(k, str) or not re.fullmatch(SLIDER, k) for k in fit):
+    if not isinstance(fit, dict) or len(fit) > 100 or any(not isinstance(k, str) or not (re.fullmatch(SLIDER, k) or k in TEMPLATES) for k in fit):
         raise Bad("that photo Sim's face isn't what the Studio writes")
     if v.get("sex") not in ("f", "m") or type(v.get("tone")) is not int or v.get("tone") not in (1, 2, 3, 4) or v.get("eye") not in PHOTO_EYES \
-            or v.get("brow") not in PHOTO_BROWS or v.get("hair") not in PHOTO_HAIR:
+            or v.get("brow") not in PHOTO_BROWS or v.get("hair") not in PHOTO_HAIR or v.get("beard", "") not in PHOTO_BEARDS:
         raise Bad("that photo Sim isn't what the Studio writes")
     name = re.sub(r"[\x00-\x1f\x7f]+", " ", v.get("name") if isinstance(v.get("name"), str) else "").strip()[:60]
-    return {"name": name or "A photo Sim", "sex": v["sex"], "fit": {k: round(_num(x, -1, 1), 4) for k, x in fit.items()},
-            "tone": v["tone"], "eye": v["eye"], "brow": v["brow"], "hair": v["hair"],
+    return {"name": name or "A photo Sim", "sex": v["sex"], "fit": {k: _fit_value(k, x) for k, x in fit.items()},
+            "tone": v["tone"], "eye": v["eye"], "brow": v["brow"], "hair": v["hair"], "beard": v.get("beard", ""),
             "style": _text(v.get("style"), 17, WEAR_KEY), "sname": _text(v.get("sname"), 120),   # (0.48: a hairstyle of the game's or Downloads', by its key)
             "outfit": _text(v.get("outfit"), 17, WEAR_KEY), "oname": _text(v.get("oname"), 120),   # (0.50: their everyday clothes, by key)
             "photo": _text(v.get("photo"), 16, r"[0-9a-f]{16}"),   # (0.49: the photo, only if the player chose to keep it: a picture in studio/pictures)
@@ -2792,7 +2819,8 @@ def _photo_names(spec, age):
     import face3d
     fp = face3d.HEAD_PFX[age] if age in (0, 1, 5) else face3d.HEAD_PFX[age] + spec["sex"]
     fp = "af" if fp == "tf" else fp   # (the game has no teen-girl skin: it uses the adult one)
-    return ["%sface-s%d" % (fp, spec["tone"]), "uuface-eye-" + spec["eye"], "uuface-brow%s-%s" % (spec["brow"], "grey" if age == 4 else spec["hair"])]
+    beard = ["%s-%s" % (spec["beard"], "grey" if age == 4 else spec["hair"])] if spec.get("beard") and spec["sex"] == "m" and age in (3, 4) else []   # (the game's order: skin, eyes, stubble or beard, brows)
+    return ["%sface-s%d" % (fp, spec["tone"]), "uuface-eye-" + spec["eye"]] + beard + ["uuface-brow%s-%s" % (spec["brow"], "grey" if age == 4 else spec["hair"])]
 
 
 def photo_face(planner, game, spec, outfit="everyday", oseed=0, stance="", age=None, whole=True):
@@ -2829,12 +2857,13 @@ def photo_face(planner, game, spec, outfit="everyday", oseed=0, stance="", age=N
             planner._whole, planner._anim_key, planner._studio, planner._partner_age = False, "", False, None
 
 
-def photo_fit(planner, sex, rows, deltas, wz=0.3, strength=1.0):
+def photo_fit(planner, sex, rows, deltas, wz=0.3, strength=1.0, limit=1.0, templates=0.0):
     """{slider: amount}: Create-a-Sim's sliders that move these points of the plain adult head (rows: point numbers
-    in the head's order) by these amounts (metres, the head's own axes), each kept within -1..1 (a ridge fit, then
-    held within range one slider at a time). wz: how much the depth counts (the photo's is a guess)."""
+    in the head's order) by these amounts (metres, the head's own axes), each kept within -limit..limit (a ridge fit,
+    then held within range one slider at a time). wz: how much the depth counts (the photo's is a guess). templates
+    (0.63): above 0, the face templates join in, each 0..1, held back that many times more than a slider."""
     names, cols, _ = planner.model.basis(3, sex)
-    use = [k for k, n in enumerate(names) if re.fullmatch(SLIDER, n) and n not in NOT_FITTED]
+    use = [k for k, n in enumerate(names) if (re.fullmatch(SLIDER, n) and n not in NOT_FITTED) or (templates > 0 and n in TEMPLATES)]
     if not use:
         raise Bad("the game's face sliders aren't read yet")
     W = (1.0, wz, 1.0)   # (the head's axes: x across, y to the front (the photo's guess of depth), z up)
@@ -2859,14 +2888,16 @@ def photo_fit(planner, sex, rows, deltas, wz=0.3, strength=1.0):
         for j in range(i):
             G[i][j] = G[j][i]
     lam = 0.02 * (sum(G[i][i] for i in range(n)) / n or 1.0)
-    for i in range(n):
-        G[i][i] += lam
+    lo = [0.0 if names[k] in TEMPLATES else -limit for k in use]
+    hi = [1.0 if names[k] in TEMPLATES else limit for k in use]
+    for i, k in enumerate(use):
+        G[i][i] += lam * (templates if names[k] in TEMPLATES else 1.0)
     w = [0.0] * n
     for _ in range(300):   # (box-constrained: one slider at a time, each held within -1..1; converges, G is positive)
         moved = 0.0
         for i in range(n):
             s = b[i] - sum(G[i][j] * w[j] for j in range(n) if j != i)
-            new = max(-1.0, min(1.0, s / G[i][i]))
+            new = max(lo[i], min(hi[i], s / G[i][i]))
             moved = max(moved, abs(new - w[i]))
             w[i] = new
         if moved < 1e-6:
@@ -3248,7 +3279,9 @@ def handle_get(h, path, qs):
             if planner.status() != "ready":
                 return h._send(200, {"sliders": {}})
             names = planner.model.basis(3, "f")[0]
-            return h._send(200, {"sliders": {n: 1 for n in names if re.fullmatch(SLIDER, n) and n not in NOT_FITTED}})
+            got = {n: 1 for n in names if re.fullmatch(SLIDER, n) and n not in NOT_FITTED}
+            got.update({n: 2 for n in TEMPLATES if n in names})   # (face templates: 0-1 mixes, which the dialog's slider list leaves out)
+            return h._send(200, {"sliders": got})
         if path == "/api/studio/photosims":
             return h._send(200, _scenes(h).photo_sims())
         if path == "/api/studio/photo/face.json":   # (a saved photo Sim by id, or one being made, by its spec)
@@ -3452,7 +3485,8 @@ def handle_post(h, path, body):
             planner = h._get_planner()
             if planner.status() != "ready":
                 return h._send(200, {"error": "The game's 3D files aren't read yet."})
-            return h._send(200, {"fit": photo_fit(planner, body["sex"], rows, deltas, _num(body.get("wz", 0.3), 0, 1), _num(body.get("strength", 1), 0, 2))})
+            return h._send(200, {"fit": photo_fit(planner, body["sex"], rows, deltas, _num(body.get("wz", 0.3), 0, 1), _num(body.get("strength", 1), 0, 2),
+                                                 _num(body.get("limit", 1), 0.5, SLIDER_LIMIT), _num(body.get("templates", 0), 0, 100))})
         if path == "/api/studio/video/fetch":   # (only on the player's button press: a direct link to a video file)
             from studio import video
             try:

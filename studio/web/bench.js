@@ -319,8 +319,8 @@ window.StudioBench = (() => {
     await Studio.scene({});
     const S = window.StudioScene.state;
     await until(() => S.open && S.scene, "the scene");
-    const was = StudioScene.photoRounds, res = [];   // (undefined: the page's own default)
-    StudioScene.photoRounds = o.rounds || 0;
+    const was = StudioScene.photoRounds, wasTries = StudioScene.photoTries, res = [];   // (undefined: the page's own default)
+    StudioScene.photoRounds = o.rounds || 0; StudioScene.photoTries = o.tries || 0; StudioScene.photoLimit = o.limit; StudioScene.photoTemplates = o.templates; StudioScene.photoScore = o.score;
     try {
       for (const p of o.list) {
         const t = performance.now();
@@ -332,7 +332,7 @@ window.StudioBench = (() => {
         dt.items.add(new File([blob], p.name + ".jpg", {type: blob.type || "image/jpeg"}));
         const fin = box.querySelector("#scPhIn"); fin.files = dt.files; fin.dispatchEvent(new Event("change"));
         const prog = () => box.querySelector("#scPhProg")?.textContent || "";
-        await until(() => box.querySelector("#scPhSave") || /^Couldn't/.test(prog()), "the face to be fitted", 180000);
+        await until(() => box.querySelector("#scPhSave") || /^Couldn't/.test(prog()), "the face to be fitted", 600000);
         if (!box.querySelector("#scPhSave")) { res.push({name: p.name, error: prog()}); StudioScene.closeDialog(); continue; }
         const secs = (performance.now() - t) / 1000;
         await sleep(1500);   // (the fitted face drawn)
@@ -346,8 +346,8 @@ window.StudioBench = (() => {
                   colours: await rawColours(blob)}, fit});
         StudioScene.closeDialog();
       }
-    } finally { StudioScene.photoRounds = was; }
-    await post(o.name, {name: o.name, at: new Date().toISOString(), rounds: o.rounds || 0, photos: res});
+    } finally { StudioScene.photoRounds = was; StudioScene.photoTries = wasTries; StudioScene.photoLimit = undefined; StudioScene.photoTemplates = undefined; StudioScene.photoScore = undefined; }
+    await post(o.name, {name: o.name, at: new Date().toISOString(), rounds: o.rounds || 0, tries: o.tries || 0, limit: o.limit, templates: o.templates, score: o.score, photos: res});
     return res.map(r => ({name: r.name, gap: r.photo?.faceGap, secs: r.secs && +r.secs.toFixed(1), error: r.error}));
   }
   // (0.61) the hands and face on one clip, with each set of looks in o.variants ({name, handTries, faceTries}, as

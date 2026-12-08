@@ -2843,6 +2843,8 @@
   const EYES = [["dkbrown", "Dark brown"], ["dkblue", "Dark blue"], ["ltblue", "Light blue"], ["green", "Green"], ["gray", "Grey"]];
   const HAIRS = [["black", "Black"], ["brown", "Brown"], ["blond", "Blond"], ["red", "Red"]];
   const BROWS = [["combed", "Combed"], ["bushy", "Bushy"], ["tweased", "Thin"]];
+  const BEARDS = [["", "None"], ["uuface-stubble1", "Stubble, light"], ["uuface-stubble2", "Stubble"], ["uuface-stubble3", "Stubble, heavy"],
+                  ["uuface-stubble4", "Stubble, full"], ["uuface-beard", "Beard"], ["uuface-goatee", "Goatee"], ["uuface-mustache", "Moustache"]];
   const SLIDER_GROUPS = [["head", "Head", /^(face|forehead|cheeks|chkbones)/], ["brow", "Brows", /^brow/], ["eyes", "Eyes", /^eye/], ["nose", "Nose", /^nose/],
                          ["mouth", "Mouth", /^(mouth|lip)/], ["jaw", "Jaw and chin", /^(jaw|chin)/], ["ears", "Ears", /^ears/]];
   const SLIDER_WORDS = ["chkbones", "forehead", "nostrils", "rosebud", "concave", "convex", "straight", "corners", "eyelash", "bridge", "square", "orbit", "squint",
@@ -2900,8 +2902,22 @@
   const b64 = (s, T) => { const b = Uint8Array.from(atob(s), c => c.charCodeAt(0)); return new T(b.buffer, 0, b.byteLength / T.BYTES_PER_ELEMENT); };
   // a head drawn front on in software (no 3D context): its own axes, x across, y to the front, z up; each point's
   // place in the picture, and whether it can be seen
+  // (0.62) opts.turn [yaw, pitch] (radians): the head (and hair) turned round its middle first, to match a photo's angle
+  function turnedCopy(arr, turn, c, normals = false) {
+    if (!arr || !turn) return arr;
+    const [yw, pt] = turn, cy = Math.cos(yw), sy = Math.sin(yw), cp = Math.cos(pt), sp = Math.sin(pt), out = new Float32Array(arr.length);
+    for (let k = 0; k < arr.length; k += 3) {
+      const x = arr[k] - (normals ? 0 : c[0]), y = arr[k + 1] - (normals ? 0 : c[1]), z = arr[k + 2] - (normals ? 0 : c[2]);
+      const x1 = x * cy - y * sy, y1 = x * sy + y * cy, y2 = y1 * cp - z * sp, z2 = y1 * sp + z * cp;
+      out[k] = x1 + (normals ? 0 : c[0]); out[k + 1] = y2 + (normals ? 0 : c[1]); out[k + 2] = z2 + (normals ? 0 : c[2]);
+    }
+    return out;
+  }
   async function drawHead(entry, size, opts = {}) {
-    const f = entry.face, P = b64(f.pos, Float32Array), U = b64(f.uv, Float32Array), T = b64(f.tri, f.tri32 ? Uint32Array : Uint16Array), N = f.nor ? b64(f.nor, Float32Array) : null, n = f.n;
+    const f = entry.face, P0 = b64(f.pos, Float32Array), U = b64(f.uv, Float32Array), T = b64(f.tri, f.tri32 ? Uint32Array : Uint16Array), N0 = f.nor ? b64(f.nor, Float32Array) : null, n = f.n;
+    let mid = null;
+    if (opts.turn) { mid = [0, 0, 0]; for (let v = 0; v < n; v++) for (let i = 0; i < 3; i++) mid[i] += P0[3 * v + i] / n; }
+    const P = turnedCopy(P0, opts.turn, mid), N = turnedCopy(N0, opts.turn, mid, true);
     const imgs = await Promise.all((entry.tex || []).map(f3dTex)), tex = imgs[0] ? f3dLayers(imgs) : null;
     const flip = opts.back ? -1 : 1;
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
@@ -2938,7 +2954,7 @@
     }
     if (opts.hair && entry.hair?.mesh) {   // (0.48: the hair over the head, its see-through parts left out)
       for (const hp of [{mesh: entry.hair.mesh, tex: entry.hair.tex}, ...(entry.hair.more || [])]) {
-        const m = hp.mesh, HP = b64(m.pos, Float32Array), HU = b64(m.uv, Float32Array), HT = b64(m.tri, m.tri32 ? Uint32Array : Uint16Array), HN = m.nor ? b64(m.nor, Float32Array) : null;
+        const m = hp.mesh, HP = turnedCopy(b64(m.pos, Float32Array), opts.turn, mid), HU = b64(m.uv, Float32Array), HT = b64(m.tri, m.tri32 ? Uint32Array : Uint16Array), HN = m.nor ? turnedCopy(b64(m.nor, Float32Array), opts.turn, mid, true) : null;
         const ids = (Array.isArray(hp.tex) ? hp.tex : [hp.tex]).filter(Boolean), ims = (await Promise.all(ids.map(f3dTex))).filter(Boolean);
         const ht = ims.length ? (ims.length > 1 ? f3dLayers(ims) : ims[ims.length - 1]) : null;
         const hx = v => size / 2 + flip * (HP[3 * v] - cx) * S, hy = v => size / 2 - (HP[3 * v + 2] - cy) * S, hz = v => flip * HP[3 * v + 1];
@@ -2998,6 +3014,58 @@
     const c = d ? a / d : 1, s = d ? b / d : 0;
     return [c, s, mr[0] - (c * mp[0] - s * mp[1]), mr[1] - (s * mp[0] + c * mp[1])];
   }
+  // ---- (0.62) a face recogniser in the page: OpenCV zoo's SFace (8-bit, Apache 2.0) run by ONNX Runtime Web (MIT), both
+  // vendored in vendor/onnx and served from /studio/mp/ like MediaPipe's. How alike two faces look, as a number: the
+  // cosine of their 128 features (OpenCV calls 0.36 and above the same person). Each face is laid on SFace's own
+  // 112-pixel template by its eyes, nose tip and mouth corners (MediaPipe's points, as OpenCV lays YuNet's), RGB 0-255.
+  let sfP = null;
+  const sfaceModel = () => (sfP ||= (async () => {
+    const ort = await import("/studio/mp/ort.wasm.min.mjs");
+    ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = false;   // (no workers: the page's policy allows none)
+    ort.env.wasm.wasmPaths = {mjs: "/studio/mp/ort-wasm-simd-threaded.mjs", wasm: "/studio/mp/ort-wasm-simd-threaded.wasm"};
+    const r = await fetch("/studio/mp/face_recognition_sface_2021dec_int8.onnx");
+    if (!r.ok) throw new Error("the face recogniser's files are missing or changed");
+    const session = await ort.InferenceSession.create(new Uint8Array(await r.arrayBuffer()), {executionProviders: ["wasm"]});
+    return {ort, session};
+  })().catch(e => { sfP = null; throw e; }));
+  const LIKENESS_TRIES = 120;   // (0.63: CMA-ES at 120 tries, about half a minute; see closer)
+  const SFACE_AT = [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]];
+  // the features of the face with MediaPipe points L (0-1) on picture src (a canvas), or null
+  // opts (0.62, each measured on its own): grey (colour taken out, so the game's skin textures count less), oval (only
+  // inside the face's outline, so hair and background don't count), aug (the mean over the face mirrored and taken a
+  // little closer and further, so small differences in framing count less)
+  const FACE_OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
+  async function faceFeatures(src, L, opts = {}) {
+    if (!L || L.length < 474) return null;
+    const {ort, session} = await sfaceModel(), W = src.width, H = src.height, pt = k => [L[k].x * W, L[k].y * H];
+    let e1 = pt(468), e2 = pt(473), m1 = pt(61), m2 = pt(291);
+    if (e1[0] > e2[0]) [e1, e2] = [e2, e1];
+    if (m1[0] > m2[0]) [m1, m2] = [m2, m1];
+    const [c, s2, tx, ty] = laySimilar([e1, e2, pt(1), m1, m2], SFACE_AT);
+    const sum = new Float32Array(128);
+    for (const [k, mirror] of opts.aug ? [[1, false], [1, true], [0.94, false], [1.06, false]] : [[1, false]]) {
+      const cv = document.createElement("canvas");
+      cv.width = cv.height = 112;
+      const g = cv.getContext("2d", {willReadFrequently: true});
+      g.fillStyle = "rgb(128,128,128)"; g.fillRect(0, 0, 112, 112);
+      // (about the template's middle: mirrored, then a little closer or further)
+      g.setTransform(1, 0, 0, 1, 56, 56); g.scale(mirror ? -k : k, k); g.translate(-56, -56); g.transform(c, s2, -s2, c, tx, ty);
+      if (opts.oval) { g.beginPath(); FACE_OVAL.forEach((i, j) => { const q = pt(i); j ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.closePath(); g.clip(); }
+      g.drawImage(src, 0, 0); g.setTransform(1, 0, 0, 1, 0, 0);
+      const d = g.getImageData(0, 0, 112, 112).data, x = new Float32Array(3 * 112 * 112);
+      for (let q = 0; q < 112 * 112; q++) {
+        let r = d[4 * q], gg = d[4 * q + 1], b = d[4 * q + 2];
+        if (opts.grey) r = gg = b = 0.299 * r + 0.587 * gg + 0.114 * b;
+        x[q] = r; x[112 * 112 + q] = gg; x[2 * 112 * 112 + q] = b;
+      }
+      const out = await session.run({[session.inputNames[0]]: new ort.Tensor("float32", x, [1, 3, 112, 112])});
+      const f = out[session.outputNames[0]].data, n = Math.hypot(...f) || 1;
+      for (let q = 0; q < 128; q++) sum[q] += f[q] / n;
+    }
+    const n = Math.hypot(...sum) || 1;
+    return Float32Array.from(sum, v => v / n);
+  }
+  const faceAlike = (a, b) => a && b ? a.reduce((t, v, k) => t + v * b[k], 0) : -1;
   // the photo's hair as the grid over the plain head's picture: {hair, known} (one byte a cell)
   async function photoHair(src, L, map) {
     const seg = await segModel(), res = seg.segment(src), mk = res.categoryMask;
@@ -3329,9 +3397,11 @@
         const grp = store.get("scPhGroup", "nose"), names = Object.keys(S.photoSliders || {});
         set.innerHTML = field("Name", `<input type="text" id="scPhName" maxlength="60" value="${esc(sp.name)}">`)
           + `<div class="sc-mvrow">${field("Skin", `<select id="scPhTone">${opt(TONES, sp.tone)}</select>`)}${field("Eyes", `<select id="scPhEye">${opt(EYES, sp.eye)}</select>`)}`
-          + `${field("Hair colour", `<select id="scPhHair">${opt(HAIRS, sp.hair)}</select>`)}${field("Brows", `<select id="scPhBrow">${opt(BROWS, sp.brow)}</select>`)}</div>`
+          + `${field("Hair colour", `<select id="scPhHair">${opt(HAIRS, sp.hair)}</select>`)}${field("Brows", `<select id="scPhBrow">${opt(BROWS, sp.brow)}</select>`)}`
+          + (sp.sex === "m" ? field("Facial hair", `<select id="scPhBeard">${opt(BEARDS, sp.beard || "")}</select>`) : "") + `</div>`
           + hairStyleHtml(sp) + outfitHtml(sp)
-          + (ph.L ? field("How closely to follow the photo", `<input type="range" id="scPhStrength" min="50" max="200" step="10" value="${Math.round(ph.strength * 100)}">`) : "")
+          + (ph.L ? field("How closely to follow the photo", `<input type="range" id="scPhStrength" min="50" max="200" step="10" value="${Math.round(ph.strength * 100)}">`)
+            + `<div class="sc-tools"><button type="button" class="btn small" id="scPhCloser" title="Tries more slider changes; about half a minute"${ph.finding ? " disabled" : ""}>Find a closer likeness</button></div>` : "")
           + `<div class="sc-seg" role="group" aria-label="Face sliders">${SLIDER_GROUPS.map(([k, t]) => `<button type="button" class="chip-btn${k === grp ? " on" : ""}" data-ph-grp="${k}" aria-pressed="${k === grp}">${t}</button>`).join("")}</div>`
           + `<div class="sc-phsliders">${names.filter(n => (SLIDER_GROUPS.find(g => g[0] === grp)?.[2] || /x^/).test(n.replace(/^uumod/, ""))).map(n =>
               field(esc(sliderLabel(n)), `<input type="range" min="-100" max="100" step="5" data-ph-slider="${n}" value="${Math.round(100 * (sp.fit[n] || 0))}">`)).join("")}</div>`
@@ -3353,12 +3423,125 @@
         return new Map([...by].map(([v, s]) => [v, [s[0] / s[3], s[1] / s[3], s[2] / s[3]]]));
       };
       const clip = d => d.map(x => Math.max(-0.99, Math.min(0.99, x)));
+      // (0.62) Find a closer likeness: many slider changes from fit, each drawn as the dialog draws the Sim and kept only
+      // if the face recogniser finds it more like the photo and its face points stay as close (within 15%), so it
+      // can't wander off the photo's shape to please the recogniser. Gives the best fit found (fit itself if none).
+      // (0.63) measured on ten portraits with two face recognisers that don't steer it (OpenCV's SFace and FaceNet), 40
+      // tries each: CMA-ES 0.226 / 0.230 against the random changes' 0.204 / 0.203; the head's angle matched first
+      // +0.003 / +0.006; 120 tries 0.267 / 0.284. Not kept (the two disagreed, or the change was within the runs'
+      // spread: any change to the search's path moves the averages by up to 0.02): sliders to 1.5, face templates,
+      // grey, inside the outline only, mirrored and rescaled, face-part outlines, facial hair picked by the recogniser.
+      // Throws if the recogniser or the drawing fails; ph.likeness is [before, after], or null when nothing was compared.
+      const closer = async (n, tries, fit0, tick = null) => {
+        ph.likeness = null;
+        const live = () => n === ph.run && box.isConnected;   // (a new photo, or the dialog closed: stop)
+        const spec = ph.spec, map = await headMap(spec.sex), want = movesOf(map, ph.L, ph.cv.width, ph.cv.height), rows = [...want.keys()];
+        const how = {turn: true, grey: false, oval: false, aug: false, method: "cma", ...(PH.score || {})};
+        {
+          const lim = PH.limit ?? 1, names = Object.keys(S.photoSliders || fit0).filter(nm => (PH.templates ?? 0) > 0 || !/^[A-Z]/.test(nm));
+          const fo = {grey: how.grey, oval: how.oval, aug: how.aug}, want0 = await faceFeatures(ph.src, ph.L, fo), lm = await faceModelOnce();
+          if (!want0 || !names.length) return fit0;
+          const draw = async (fit, turn) => {
+            const f = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&spec=${encodeURIComponent(JSON.stringify({...spec, fit}))}`);
+            if (f?.error) throw new Error(f.error);
+            const h = await drawHead(f.face, 360, {...map.opts, hair: true, turn});
+            return {h, L: lm.detect(h.cv).faceLandmarks?.[0]};
+          };
+          // (the head's angle in the photo: a few turns tried once, the one whose face points lie best on the photo's)
+          let turn = null;
+          if (how.turn) {
+            const P = ph.L.slice(0, 468).map(q => [q.x * ph.cv.width, q.y * ph.cv.height]);
+            const off = L => { const Q = L.slice(0, 468).map(q => [q.x * 360, q.y * 360]), [c, s2, tx, ty] = laySimilar(Q, P), e = Math.hypot(P[33][0] - P[263][0], P[33][1] - P[263][1]) || 1;
+              return Q.reduce((t, q, k) => t + Math.hypot(c * q[0] - s2 * q[1] + tx - P[k][0], s2 * q[0] + c * q[1] + ty - P[k][1]), 0) / Q.length / e; };
+            let best = Infinity;
+            for (const yw of [-0.45, -0.3, -0.15, 0, 0.15, 0.3, 0.45]) for (const pt of [-0.2, 0, 0.2]) {
+              if (!live()) return fit0;
+              const {L} = await draw(fit0, [yw, pt]);
+              const e = L ? off(L) : Infinity;
+              if (e < best) { best = e; turn = [yw, pt]; }
+            }
+            if (turn && !turn[0] && !turn[1]) turn = null;
+          }
+          const look = async fit => {
+            const {h, L} = await draw(fit, turn);
+            if (!L) return null;
+            let gap = 0;
+            if (!turn) {   // (the face points against the photo's, front on: the guard against wandering off its shape)
+              const seen = movesOf(map, L, 360, 360);
+              let m = 0;
+              for (const v of rows) { const a2 = seen.get(v), w = want.get(v); if (a2) { gap += Math.hypot(a2[0] - w[0], a2[2] - w[2]); m++; } }
+              gap = m ? gap / m : 9;
+            } else {   // (turned: the face points laid on the photo's, in eye spans)
+              const P = ph.L.slice(0, 468).map(q => [q.x * ph.cv.width, q.y * ph.cv.height]), Q = L.slice(0, 468).map(q => [q.x * 360, q.y * 360]), [c, s2, tx, ty] = laySimilar(Q, P);
+              gap = Q.reduce((t, q, k) => t + Math.hypot(c * q[0] - s2 * q[1] + tx - P[k][0], s2 * q[0] + c * q[1] + ty - P[k][1]), 0) / Q.length / (Math.hypot(P[33][0] - P[263][0], P[33][1] - P[263][1]) || 1);
+            }
+            return {alike: faceAlike(want0, await faceFeatures(h.cv, L, fo)), gap};
+          };
+          const clampFit = fit => { for (const nm of Object.keys(fit)) { const tpl = /^[A-Z]/.test(nm); fit[nm] = Math.round(Math.max(tpl ? 0 : -lim, Math.min(tpl ? 1 : lim, fit[nm])) * 1e4) / 1e4; } return fit; };
+          const start = await look(fit0);
+          if (!start) return fit0;   // (no face found on the drawn Sim: nothing to compare against)
+          let best = {fit: {...fit0}, ...start};
+          const gap0 = best.gap, from = best.alike, ok = r2 => r2 && r2.gap <= gap0 * 1.15;
+          let seed = 1 + (ph.L.length * 7919 + Math.round(ph.L[1].x * 1e6)) % 2147483646;   // (the same photo always searches the same way)
+          const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+          const gauss = () => { const u = Math.max(1e-9, rnd()), v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+          if (how.method === "cma") {
+            // separable CMA-ES (Ros and Hansen 2008): a population each round round the mean, each slider's own spread
+            // learned from the better half; the guard counts as a penalty
+            const D = names.length, lam = 4 + Math.floor(3 * Math.log(D)), mu = lam >> 1;
+            const w = Array.from({length: mu}, (_, i) => Math.log(mu + 0.5) - Math.log(i + 1)), ws = w.reduce((t, x) => t + x, 0), wn = w.map(x => x / ws), mueff = 1 / wn.reduce((t, x) => t + x * x, 0);
+            const cs = (mueff + 2) / (D + mueff + 5), ds = 1 + cs + 2 * Math.max(0, Math.sqrt((mueff - 1) / (D + 1)) - 1), cc = 4 / (D + 4), c1 = 2 / ((D + 1.3) ** 2 + mueff) * (D + 2) / 3;
+            const cmu = Math.min(1 - c1, 2 * (mueff - 2 + 1 / mueff) / ((D + 2) ** 2 + mueff) * (D + 2) / 3), chi = Math.sqrt(D) * (1 - 1 / (4 * D) + 1 / (21 * D * D));
+            let m = names.map(nm => best.fit[nm] || 0), sig = 0.2;
+            const C = new Float64Array(D).fill(1), pc = new Float64Array(D), ps = new Float64Array(D);
+            for (let used = 0; used < tries && live();) {
+              const pop = [];
+              for (let k = 0; k < lam && used < tries && live(); k++, used++) {
+                const z = names.map(() => gauss()), x = m.map((v, i) => v + sig * Math.sqrt(C[i]) * z[i]);
+                const fit = clampFit({...best.fit, ...Object.fromEntries(names.map((nm, i) => [nm, x[i]]))});
+                const r2 = await look(fit), score = r2 ? r2.alike - 4 * Math.max(0, r2.gap - gap0 * 1.15) : -9;
+                // (the step as drawn, before holding the sliders in range: measured that way; the textbook's clamped
+                // step and generation count changed the path and came out mixed, 0.278 / 0.260 against 0.267 / 0.284)
+                pop.push({z, x: names.map(nm => fit[nm]), score});
+                if (ok(r2) && r2.alike > best.alike) best = {fit, ...r2};
+                tick?.(used + 1, tries);
+              }
+              if (pop.length < mu) break;
+              pop.sort((p, q) => q.score - p.score);
+              const old = m;
+              m = names.map((_, i) => pop.slice(0, mu).reduce((t, p, j) => t + wn[j] * p.x[i], 0));
+              const zm = names.map((_, i) => pop.slice(0, mu).reduce((t, p, j) => t + wn[j] * p.z[i], 0));
+              for (let i = 0; i < D; i++) ps[i] = (1 - cs) * ps[i] + Math.sqrt(cs * (2 - cs) * mueff) * zm[i];
+              const psn = Math.hypot(...ps), hs = psn / Math.sqrt(1 - (1 - cs) ** (2 * (used / lam + 1))) < (1.4 + 2 / (D + 1)) * chi ? 1 : 0;
+              for (let i = 0; i < D; i++) {
+                pc[i] = (1 - cc) * pc[i] + hs * Math.sqrt(cc * (2 - cc) * mueff) * (m[i] - old[i]) / sig;
+                C[i] = (1 - c1 - cmu) * C[i] + c1 * pc[i] * pc[i] + cmu * pop.slice(0, mu).reduce((t, p, j) => t + wn[j] * ((p.x[i] - old[i]) / sig) ** 2, 0);
+              }
+              sig *= Math.exp((cs / ds) * (psn / chi - 1));
+              sig = Math.max(0.02, Math.min(0.6, sig));
+            }
+          } else {
+            for (let t = 0; t < tries && live(); t++) {
+              const fit = {...best.fit}, step = 0.3 - 0.2 * t / tries;
+              for (let j = 0, many = 1 + Math.floor(rnd() * 3); j < many; j++) {
+                const nm = names[Math.floor(rnd() * names.length)];
+                fit[nm] = (fit[nm] || 0) + (rnd() * 2 - 1) * step;
+              }
+              const r2 = await look(clampFit(fit));
+              if (ok(r2) && r2.alike > best.alike) best = {fit, ...r2};
+              tick?.(t + 1, tries);
+            }
+          }
+          ph.likeness = [from, best.alike];
+          return Object.fromEntries(Object.entries(best.fit).filter(([, v]) => Math.abs(v) >= 1e-4));
+        }
+      };
       const fitNow = async (n = ph.run) => {
         const sex = ph.spec.sex, spec = ph.spec, map = await headMap(sex);
         if (n !== ph.run) return;
         const want = movesOf(map, ph.L, ph.cv.width, ph.cv.height), rows = [...want.keys()];
         let ask = rows.map(v => clip(want.get(v)));
-        let got = await api("/api/studio/photo/fit", {sex, rows, d: ask, wz: 0.3, strength: ph.strength});
+        let got = await api("/api/studio/photo/fit", {sex, rows, d: ask, wz: 0.3, strength: ph.strength, limit: PH.limit ?? 1, templates: PH.templates ?? 0});
         if (got?.error) throw new Error(got.error);
         if (n !== ph.run) return;
         // (0.62) draw, compare and adjust: the face model sees only part of a slider's change on the game's head (about
@@ -3378,10 +3561,13 @@
             const seen = movesOf(map, L, PH_SIZE, PH_SIZE);
             ask = rows.map((v, j) => { const s2 = seen.get(v) || [0, 0, 0], w = want.get(v); return ask[j].map((x, i) => Math.max(-0.99 * ph.strength, Math.min(0.99 * ph.strength, x + (PH.gain ?? 1) * (k * w[i] - s2[i])))); });
             // (sent as the first fit was, so a move can go as far: the server holds each within -1..1, then scales)
-            const next = await api("/api/studio/photo/fit", {sex, rows, d: ask.map(d => d.map(x => x / ph.strength)), wz: 0.3, strength: ph.strength});
+            const next = await api("/api/studio/photo/fit", {sex, rows, d: ask.map(d => d.map(x => x / ph.strength)), wz: 0.3, strength: ph.strength, limit: PH.limit ?? 1, templates: PH.templates ?? 0});
             if (next?.error) break;
             got = next;
           } } catch (e) { console.warn("photo Sim: a round of adjusting failed, the fit before it is kept", e); }
+        }
+        if ((PH.tries ?? 0) > 0 && n === ph.run) {   // (the measuring runs)
+          try { got = {fit: await closer(n, PH.tries, got.fit || {})}; } catch (e) { console.warn("photo Sim: the likeness search failed, the fit before it is kept", e); }
         }
         if (n === ph.run) spec.fit = got.fit || {};
       };
@@ -3406,6 +3592,19 @@
           prog.textContent = "Fitting the game's face sliders…";
           await fitNow(n);
           if (n !== ph.run) return;
+          // (0.63) then the likeness search, on a new photo only (moving How closely to follow the photo fits again
+          // without it, which is how it's undone); the measuring runs choose their own tries
+          if (PH.tries === undefined) {
+            prog.textContent = "Looking for a closer likeness…";
+            const was = ph.spec.fit;
+            ph.finding = true;   // (Find a closer likeness waits for this one)
+            try {
+              const fit = await closer(n, LIKENESS_TRIES, {...was}, (k, all) => { if (n === ph.run) prog.textContent = `Looking for a closer likeness: ${Math.round(100 * k / all)}%`; });
+              if (n !== ph.run) return;
+              if (ph.likeness && ph.likeness[1] > ph.likeness[0] && ph.spec.fit === was) ph.spec.fit = fit;
+            } catch (e) { console.warn("photo Sim: the likeness search failed, the fit before it is kept", e); }
+            finally { if (n === ph.run) ph.finding = false; }
+          }
           prog.textContent = (ph.faces.length > 1 ? `${ph.faces.length} faces found: click another on the photo to use it. ` : "")
             + (col.grey ? "The hair looks grey: put them in the scene as an elder for grey hair." : "Change anything below.");
           settings(); show();
@@ -3451,7 +3650,7 @@
       });
       set.addEventListener("input", e => {
         const t = e.target;
-        if (t.dataset.phSlider) { ph.spec.fit[t.dataset.phSlider] = +t.value / 100; later(); }
+        if (t.dataset.phSlider) { ph.spec.fit = {...ph.spec.fit, [t.dataset.phSlider]: +t.value / 100}; later(); }   // (a new object: a likeness search running meanwhile sees it changed)
       });
       set.addEventListener("change", async e => {
         const t = e.target, sp = ph.spec;
@@ -3465,6 +3664,7 @@
           show();
         }
         if (t.id === "scPhBrow") { sp.brow = t.value; show(); }
+        if (t.id === "scPhBeard") { sp.beard = t.value; show(); }
         if (t.id === "scPhOutfit") { const x = (ph.outfits || []).find(s => s[0] === t.value); sp.outfit = t.value; sp.oname = t.value ? (x ? x[1].slice(0, 120) : sp.oname || "") : ""; }
         if (t.id === "scPhStyle") { const x = [...(ph.styles || [])].find(s => s[0] === t.value); sp.style = t.value; sp.sname = t.value ? (x ? x[1].slice(0, 120) : sp.sname || "") : ""; show(); }
         if (t.id === "scPhStrength") { ph.strength = +t.value / 100; const n = ++ph.run; prog.textContent = "Fitting the game's face sliders…"; try { await fitNow(n); if (n !== ph.run) return; prog.textContent = "Done."; settings(); show(); } catch (er) { if (n === ph.run) prog.textContent = `Couldn't fit the face: ${why(er)}. Try again.`; } }
@@ -3483,6 +3683,22 @@
             if (ph.outfits.length) { ph.spec.outfit = ph.outfits[0][0]; ph.spec.oname = ph.outfits[0][1].slice(0, 120); }
             prog.textContent = ph.outfits.length ? "The closest is chosen; you'll see it on them in the scene. The others are under Clothes." : "Couldn't find an outfit to compare: none could be read. Try again.";
           } catch (er) { if (still()) prog.textContent = `Couldn't find the closest outfits: ${why(er, "the photo model didn't start")}. Try again.`; console.warn("outfits:", er); }
+          finally { ph.finding = false; if (box.isConnected) settings(); }
+          return;
+        }
+        if (e.target.closest("#scPhCloser") && ph.L && !ph.finding) {   // (0.62)
+          ph.finding = true; settings();
+          const n = ph.run, src = ph.src, still = () => n === ph.run && ph.src === src && box.isConnected;
+          try {
+            prog.textContent = "Starting the face recogniser…";
+            const was = ph.spec.fit;
+            const fit = await closer(n, LIKENESS_TRIES, {...was}, (k, all) => { if (still()) prog.textContent = `Trying slider changes: ${Math.round(100 * k / all)}%`; });
+            if (!still()) return;
+            if (!ph.likeness) prog.textContent = "Couldn't look for a closer likeness: the face wasn't found on the Sim's drawing. Try again.";
+            else if (ph.spec.fit !== was) prog.textContent = "Stopped: a slider was moved meanwhile, so that change is kept. Try again to look further.";
+            else if (ph.likeness[1] > ph.likeness[0]) { ph.spec.fit = fit; show(); prog.textContent = "Found a closer likeness. Undo it by moving How closely to follow the photo."; }
+            else prog.textContent = "Couldn't find a closer likeness: none of the changes looked more like the photo.";
+          } catch (er) { if (still()) prog.textContent = `Couldn't look for a closer likeness: ${why(er, "the face recogniser didn't start")}. Try again.`; console.warn("likeness:", er); }
           finally { ph.finding = false; if (box.isConnected) settings(); }
           return;
         }
@@ -3528,7 +3744,7 @@
             } catch (er) { return toast(`Couldn't keep the photo: ${why(er)}. Try again, or untick Keep the photo.`, true); }
           }
           let got;
-          try { got = await api("/api/studio/photosim", {sim: {name: sp.name, sex: sp.sex, fit: sp.fit, tone: sp.tone, eye: sp.eye, brow: sp.brow, hair: sp.hair, style: sp.style || "", sname: sp.sname || "", outfit: sp.outfit || "", oname: sp.oname || "", photo: sp.photo || "", pick: Math.max(0, Math.min(9, ph.pick || 0)), strength: ph.strength}, id: ph.id}); }
+          try { got = await api("/api/studio/photosim", {sim: {name: sp.name, sex: sp.sex, fit: sp.fit, tone: sp.tone, eye: sp.eye, brow: sp.brow, hair: sp.hair, beard: sp.beard || "", style: sp.style || "", sname: sp.sname || "", outfit: sp.outfit || "", oname: sp.oname || "", photo: sp.photo || "", pick: Math.max(0, Math.min(9, ph.pick || 0)), strength: ph.strength}, id: ph.id}); }
           catch (er) { return toast(`Couldn't save them: ${why(er)}. Try again.`, true); }
           await photoSims(true); closeDialog();
           if (ph.id) {   // (changed: everyone in the scene who is them drawn again)
@@ -7572,5 +7788,5 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, closeDialog: () => closeDialog(), photoColours, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames};
+  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoTemplates(v) { PH.templates = v; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames};
 })();

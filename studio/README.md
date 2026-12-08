@@ -16,6 +16,40 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.63** (photo Sims step 1, second part): **a much closer face, and facial hair.**
+  - A face recogniser now runs in the page: OpenCV zoo's SFace (8-bit, Apache 2.0) on ONNX Runtime Web 1.31.1 (MIT),
+    both in `vendor/onnx`, pinned by SHA-256 like MediaPipe's files. Each face is laid on SFace's 112-pixel template by
+    MediaPipe's eye, nose and mouth points.
+  - After the first fit and its three rounds, a new photo gets a likeness search: 120 slider changes, each drawn and
+    kept only if the recogniser finds it more like the photo and the face points stay within 15% of the fit's, so it
+    can't wander off the photo's shape. It's CMA-ES (separable), which learns which sliders pay; the head's angle in
+    the photo is matched first. About half a minute; Find a closer likeness tries 120 more, and moving How closely to
+    follow the photo fits again without it.
+  - Measured on the ten portraits with two recognisers that don't steer the search, OpenCV's full SFace and FaceNet
+    (VGGFace2, `downloads\face-judge2`), averages, higher is more alike. The same code repeats exactly, but any change to the search's path moves the
+    averages by up to about 0.02 either way, so only the big steps below are firm:
+
+    | | SFace | FaceNet |
+    |---|---|---|
+    | 0.61 fit | 0.178 | 0.165 |
+    | 0.62 rounds | 0.193 | 0.195 |
+    | random changes, 40 tries | 0.204 | 0.203 |
+    | CMA-ES, 40 tries | 0.226 | 0.230 |
+    | CMA-ES, 120 tries (kept) | 0.267 | 0.284 |
+    | CMA-ES, 240 tries (Find a closer likeness once more; about 70 s more) | 0.288 | 0.291 |
+
+  - The head's angle matched first gave +0.003 / +0.006 (kept, as it costs only a few seconds, but that's within
+    the spread). Tried and not kept, each against the same run without it: sliders to the game's own ±1.5 (+0.003 /
+    +0.002, within the spread; it would also want an in-game check first), Create-a-Sim's face templates mixed in (the judges disagreed:
+    -0.034 / +0.009), scoring in grey, inside the face outline only, or mirrored and rescaled (each within noise),
+    face-part outlines from a parsing model (BiSeNet, yakhyo/face-parsing v2: worse on both, 0.221 / 0.212 against
+    0.226 / 0.230, and a second a try), and picking facial hair by the recogniser (SFace liked it, FaceNet didn't). A
+    3D shape step (3DDFA_V2, or FLAME 2023 Open with a photo regressor) isn't built: the models that fit FLAME or the
+    Basel face from a photo need a licence application or are for non-commercial research only.
+  - Facial hair: men made from a photo can have the game's painted stubbles (four), beard, goatee or moustache, in
+    their hair colour (grey on elders), on adults and elders. The "um" soul patch, wispy beard and thin moustache are
+    left out: they belong to the game's beard meshes and show as a dark patch painted on the face.
+  - The server takes sliders to ±1.5 and templates 0..1 in a photo Sim (the search keeps to ±1 unless told).
 - **0.62** (the merged plan's photo Sims step 1, first part): **a closer face and the right hair colour.**
   - Draw, compare and adjust: the fitted face is drawn, the face model finds its points as it found the photo's, and
     what's still off is asked of the sliders again, three rounds (`PH.rounds`). Before, one fit was made 1.5 times as

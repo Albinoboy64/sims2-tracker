@@ -762,6 +762,28 @@ class SceneFiles(TempCase):
         with self.assertRaises(studio.Bad):
             studio.check_scene(sc)
 
+    def test_photo_sim_facial_hair_and_templates(self):
+        """(0.63) a painted beard is kept, drawn on men as adults and elders only (grey on elders), and only the game's face-layer
+        beards are accepted; face templates may join the fit, each within 0..1, sliders within -1.5..1.5."""
+        good = {"name": "Arto", "sex": "m", "fit": {"Heart": 0.7, "uumodnosesmallbig": 1.4}, "tone": 2, "eye": "dkbrown", "brow": "combed", "hair": "brown", "beard": "uuface-stubble2"}
+        got = self.sc.photo_sim(self.sc.save_photo_sim(good)["id"])
+        self.assertEqual((got["beard"], got["fit"]), ("uuface-stubble2", {"Heart": 0.7, "uumodnosesmallbig": 1.4}))
+        self.assertEqual(studio._photo_names(got, 3)[2], "uuface-stubble2-brown")
+        self.assertEqual(studio._photo_names(got, 4)[2], "uuface-stubble2-grey")
+        for age in (0, 1, 2, 5):
+            self.assertFalse(any("stubble" in n for n in studio._photo_names(got, age)), age)
+        self.assertFalse(any("stubble" in n for n in studio._photo_names(dict(got, sex="f"), 3)))   # (men only)
+        old = dict(good); del old["beard"]
+        self.assertEqual(self.sc.photo_sim(self.sc.save_photo_sim(old)["id"])["beard"], "")   # (saved before 0.63: none)
+        for bad in ("umfacebeardwispy", "uuface-stubble9", "../x", 3):
+            with self.subTest(bad=bad):
+                with self.assertRaises(studio.Bad):
+                    self.sc.save_photo_sim(dict(good, beard=bad))
+        for fit in ({"Alien": 0.5}, {"Heart": 1.2}, {"Heart": -0.1}, {"uumodnosesmallbig": 1.6}):   # (not the alien template; nothing out of range)
+            with self.subTest(fit=fit):
+                with self.assertRaises(studio.Bad):
+                    self.sc.save_photo_sim(dict(good, fit=fit))
+
     def test_the_test_build_has_every_studio_model_file(self):
         """(0.48) every MediaPipe file the Studio serves is copied into the test build (one was missed once)."""
         import importlib.util
