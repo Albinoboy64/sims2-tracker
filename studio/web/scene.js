@@ -2833,11 +2833,39 @@
   // same model finds them on the game's plain head, drawn here front on, which ties each point to a point of the
   // head; the tracker then fits Create-a-Sim's own sliders, within their ranges, so the head moves as the photo's face
   // differs from it. Colours are read from the photo and can be changed. Nothing is written to the game.
-  const PH = {lm: null, lmP: null, maps: new Map(), sims: null};
-  const faceModelOnce = () => (PH.lmP ||= faceModel().then(m => (PH.lm = m), e => { PH.lmP = null; throw e; }));   // (one, however many ask at once)
+  const PH = {lm: null, lmP: null, pm: null, pmP: null, maps: new Map(), sims: null};
+  const faceModelOnce = () => {   // (one, however many ask at once; made again if the browser took its drawing context)
+    if (PH.lm?.lost()) { try { PH.lm.close(); } catch {} PH.lm = null; PH.lmP = null; }
+    return (PH.lmP ||= faceModel().then(m => (PH.lm = m), e => { PH.lmP = null; throw e; }));
+  };
+  // (0.67, B13) the pose model that finds the people in a photo: one, kept like the face model. One made and closed
+  // for each photo left its memory to the browser's tidy-up, and a long visit ran out
+  const photoPoseOnce = () => {
+    if (PH.pm?.lost()) { try { PH.pm.close(); } catch {} PH.pm = null; PH.pmP = null; }
+    return (PH.pmP ||= poseModel("IMAGE", 6).then(m => (PH.pm = m), e => { PH.pmP = null; throw e; }));
+  };
+  // (0.67, B13) every MediaPipe task in the page is made here, on a small canvas of its own. MediaPipe draws each
+  // picture through a WebGL context on that canvas, even on the CPU. Closing a task frees its context at once: left
+  // to the browser, closed tasks' contexts piled up (findFaces made five a call), and after a few hundred the
+  // browser dropped the oldest live one, the shared face model's, which then gave the first picture's face for every
+  // picture. lost() says whether that has happened to a task, so a kept one can be made again.
+  async function mpTask(kind, options) {
+    const lib = await import("/studio/mp/vision_bundle.mjs");
+    const cv = typeof OffscreenCanvas === "function" ? new OffscreenCanvas(1, 1) : document.createElement("canvas");
+    let gl = null;
+    const own = cv.getContext.bind(cv);
+    cv.getContext = (type, ...rest) => { const c = own(type, ...rest); if (c && /webgl/.test(type)) gl = c; return c; };   // (MediaPipe's own context, never one made here)
+    const t = await lib[kind].createFromOptions({wasmLoaderPath: "/studio/mp/vision_wasm_internal.js", wasmBinaryPath: "/studio/mp/vision_wasm_internal.wasm"},
+      {...options, canvas: cv});
+    const close = t.close.bind(t);
+    t.close = () => { try { close(); } finally { try { gl?.getExtension("WEBGL_lose_context")?.loseContext(); } catch {} gl = null; } };
+    t.lost = () => !!gl?.isContextLost();
+    return t;
+  }
   function faceModelClose() {
     try { PH.lm?.close(); } catch {} PH.lm = null; PH.lmP = null;
-    const sp = segP; segP = null; sp?.then(m => { try { m.close(); } catch {} }, () => {});   // (0.48: the hair segmenter too)
+    try { PH.pm?.close(); } catch {} PH.pm = null; PH.pmP = null;
+    const sp = segP; segP = null; segM = null; sp?.then(m => { try { m.close(); } catch {} }, () => {});   // (0.48: the hair segmenter too)
   }
   // (0.67) MediaPipe's lip points and the chin and jaw points below them: what a smile or an open mouth moves
   const MOUTH_POINTS = [0, 13, 14, 17, 37, 39, 40, 61, 78, 80, 81, 82, 84, 87, 88, 91, 95, 146, 178, 181, 185, 191, 267, 269, 270, 291, 308, 310,
@@ -2867,9 +2895,7 @@
     return t.charAt(0).toUpperCase() + t.slice(1);
   }
   async function faceModel() {
-    const {FaceLandmarker} = await import("/studio/mp/vision_bundle.mjs");
-    return FaceLandmarker.createFromOptions({wasmLoaderPath: "/studio/mp/vision_wasm_internal.js", wasmBinaryPath: "/studio/mp/vision_wasm_internal.wasm"},
-      {baseOptions: {modelAssetPath: "/studio/mp/face_landmarker.task", delegate: "CPU"}, runningMode: "IMAGE", numFaces: 5, minFaceDetectionConfidence: 0.4});
+    return mpTask("FaceLandmarker", {baseOptions: {modelAssetPath: "/studio/mp/face_landmarker.task", delegate: "CPU"}, runningMode: "IMAGE", numFaces: 5, minFaceDetectionConfidence: 0.4});
   }
   // (0.19) every face in a photo, as [{L: 478 points in the whole photo's terms, box}], the biggest first. The face model
   // only finds faces that fill a good part of the picture, so the pose model finds the people first and each head is
@@ -2886,7 +2912,7 @@
     for (const L of fl.detect(src).faceLandmarks || []) add(L, 0, 0, 1, 1);
     let pm = null;
     try {
-      pm = await poseModel("IMAGE", 6);
+      pm = await photoPoseOnce();
       const crop = document.createElement("canvas"); crop.width = crop.height = 512;
       const g = crop.getContext("2d");
       for (const P of pm.detect(src).landmarks || []) {
@@ -2899,7 +2925,6 @@
         for (const L of got.slice(0, 1)) add(L, x0 / W, y0 / H, side / W, side / H);
       }
     } catch (e) { console.warn("pose model:", e); }
-    finally { pm?.close(); }
     if (PH.refine) {   // (0.67a, measured before it's kept) each face looked at again on a square round it, enlarged: a small face in a big photo gets the model's full size
       const crop = document.createElement("canvas"); crop.width = crop.height = 512;
       const g = crop.getContext("2d");
@@ -3034,11 +3059,13 @@
   // photo only, so hair cut off by its edge doesn't count against a long style). Ours, a guide: the player chooses.
   const HAIR_GRID = 64;
   let segP = null;
-  const segModel = () => (segP ||= (async () => {
-    const {ImageSegmenter} = await import("/studio/mp/vision_bundle.mjs");
-    return ImageSegmenter.createFromOptions({wasmLoaderPath: "/studio/mp/vision_wasm_internal.js", wasmBinaryPath: "/studio/mp/vision_wasm_internal.wasm"},
-      {baseOptions: {modelAssetPath: "/studio/mp/selfie_multiclass_256x256.tflite", delegate: "CPU"}, runningMode: "IMAGE", outputCategoryMask: true, outputConfidenceMasks: false});
-  })().catch(e => { segP = null; throw e; }));
+  let segM = null;
+  const segModel = () => {
+    if (segM?.lost()) { try { segM.close(); } catch {} segM = null; segP = null; }   // (made again if the browser took its context: mpTask)
+    return (segP ||= mpTask("ImageSegmenter", {baseOptions: {modelAssetPath: "/studio/mp/selfie_multiclass_256x256.tflite", delegate: "CPU"}, runningMode: "IMAGE",
+                                               outputCategoryMask: true, outputConfidenceMasks: false})
+      .then(m => (segM = m), e => { segP = null; throw e; }));
+  };
   // photo points P onto picture points R: [c, s, tx, ty] with R = [[c, -s], [s, c]] P + t
   function laySimilar(P, R) {
     const n = P.length, mp = [0, 1].map(i => P.reduce((t, p) => t + p[i], 0) / n), mr = [0, 1].map(i => R.reduce((t, p) => t + p[i], 0) / n);
@@ -3130,12 +3157,9 @@
     try { if (!mk) throw new Error("the photo model found nothing"); mw = mk.width; mh = mk.height; cls = mk.getAsUint8Array().slice(); }
     finally { mk?.close?.(); res?.close?.(); }
     const kind = (x, y) => x < 0 || y < 0 || x >= W || y >= H ? -1 : cls[Math.min(mh - 1, Math.floor(y * mh / H)) * mw + Math.min(mw - 1, Math.floor(x * mw / W))];
-    let pm = null, P = null;
-    try {   // (the person whose face this photo Sim has)
-      pm = await poseModel("IMAGE", 6);
-      const fb = ph.faces?.[ph.pick || 0]?.box, fx = fb ? (fb[0] + fb[2]) / 2 : 0.5, fy = fb ? (fb[1] + fb[3]) / 2 : 0.3;
-      P = (pm.detect(src).landmarks || []).map(L => [L, Math.hypot(L[0].x - fx, L[0].y - fy)]).sort((a, b) => a[1] - b[1])[0]?.[0] || null;
-    } finally { pm?.close?.(); }
+    // (the person whose face this photo Sim has)
+    const pm = await photoPoseOnce(), fb = ph.faces?.[ph.pick || 0]?.box, fx = fb ? (fb[0] + fb[2]) / 2 : 0.5, fy = fb ? (fb[1] + fb[3]) / 2 : 0.3;
+    const P = (pm.detect(src).landmarks || []).map(L => [L, Math.hypot(L[0].x - fx, L[0].y - fy)]).sort((a, b) => a[1] - b[1])[0]?.[0] || null;
     if (!P) throw new Error("their body wasn't found in the photo");
     const pt = k => P[k] && (P[k].visibility ?? 1) > 0.5 && P[k].x >= 0 && P[k].x <= 1 && P[k].y >= 0 && P[k].y <= 1 ? [P[k].x * W, P[k].y * H] : null;
     const cloth = [0, 0, 0, 0], low = [0, 0, 0, 0], shin = [0, 0, 0, 0];
@@ -4173,8 +4197,7 @@
   // (0.27) heavy: MediaPipe's most accurate pose model, for each person's own close look (slower; the search for people
   // keeps the full one)
   async function poseModel(mode = "VIDEO", numPoses = 4, heavy = false) {
-    const {PoseLandmarker} = await import("/studio/mp/vision_bundle.mjs");
-    return PoseLandmarker.createFromOptions({wasmLoaderPath: "/studio/mp/vision_wasm_internal.js", wasmBinaryPath: "/studio/mp/vision_wasm_internal.wasm"},
+    return mpTask("PoseLandmarker",
       {baseOptions: {modelAssetPath: `/studio/mp/pose_landmarker_${heavy ? "heavy" : "full"}.task`, delegate: "CPU"}, runningMode: mode, numPoses,   // (CPU: no extra 3D context next to Scene's own)
        minPoseDetectionConfidence: 0.3, minPosePresenceConfidence: 0.3, minTrackingConfidence: 0.3});
   }
@@ -5257,13 +5280,11 @@
   // (its 21 points give every finger's bend) and, if asked, one round the head for the face model (its 52 face
   // movements); then each value smoothed over the clip, gaps filled between the frames where it was seen
   async function handModel() {
-    const {HandLandmarker} = await import("/studio/mp/vision_bundle.mjs");
-    return HandLandmarker.createFromOptions({wasmLoaderPath: "/studio/mp/vision_wasm_internal.js", wasmBinaryPath: "/studio/mp/vision_wasm_internal.wasm"},
+    return mpTask("HandLandmarker",
       {baseOptions: {modelAssetPath: "/studio/mp/hand_landmarker.task", delegate: "CPU"}, runningMode: "IMAGE", numHands: 2, minHandDetectionConfidence: 0.3, minHandPresenceConfidence: 0.3});
   }
   async function faceMoveModel() {
-    const {FaceLandmarker} = await import("/studio/mp/vision_bundle.mjs");
-    return FaceLandmarker.createFromOptions({wasmLoaderPath: "/studio/mp/vision_wasm_internal.js", wasmBinaryPath: "/studio/mp/vision_wasm_internal.wasm"},
+    return mpTask("FaceLandmarker",
       {baseOptions: {modelAssetPath: "/studio/mp/face_landmarker.task", delegate: "CPU"}, runningMode: "IMAGE", numFaces: 1, minFaceDetectionConfidence: 0.3, outputFaceBlendshapes: true,
        outputFacialTransformationMatrixes: true});   // (0.30: the head's turn too)
   }
