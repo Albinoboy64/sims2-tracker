@@ -290,6 +290,38 @@ add all three"):
 - **B14 the exact mapping:** average human plus what's distinctive, carried across to the average Sim (literal copying
   kept as a candidate), solved exactly on the game's formula; its settings chosen by people's choices.
 
+### A human-made reference: Rod Humble (8 Dec)
+
+The owner pointed out that FreeTime's NPC Rod Humble (EA's Sims label head at the time) was made by the game's artists
+to look like the real man. His face is stored in EP7's `objects.package` (group 0x7fb8b3df, "NPC - Unique - Rod
+Humble 2", all twelve keys), with his own hairstyle `amHairRodHumble`. Photo: the only free-licence one, a 2011 crop
+by Chris Hecker (CC BY-SA 2.0; `downloads\rod-humble\SOURCES.txt`), three years after FreeTime.
+
+- **The artist's Rod** is 7.06 mm per point from the plain male head (the 16 Strangetown test Sims average 4.62), with several
+  values past ±1 (Mouth width −1.34, Brow roll −1.22, Nose long/short −0.99): a strong, caricature-like face. Templates
+  and sliders rebuild it to 1.07 mm (Cmay 0.65 plus sliders), sliders alone to 2.42 mm.
+- **The artist didn't apply the shared push:** the cosine of his sliders with the people's average push is 0.14.
+- **Our fit is a different face:** 9.83 mm from the artist's Rod without the search and 9.95 mm with it, further than
+  the plain head (7.06). Its sliders point nowhere near the artist's (cosine −0.07 and 0.00) and close to the shared
+  push (0.54, 0.46). The fit picked dark brown eyes; his are blue.
+- **The judges**, all four faces drawn the same way (light skin, dark blue eyes, the same brown hair, not his own
+  style). Score against his photo, then the identity margin (against the mean of ten other tuning-set men) and his
+  photo's rank among the eleven:
+
+| Face | SFace | margin | rank | FaceNet | margin | rank |
+|---|---|---|---|---|---|---|
+| Plain head | 0.044 | −0.064 | 7 | 0.027 | −0.069 | 8 |
+| The artist's Rod | 0.159 | +0.010 | 5 | 0.026 | −0.062 | 7 |
+| Our fit, no search | 0.120 | +0.011 | 5 | 0.180 | +0.136 | 1 |
+| Our fit, with the search | 0.173 | +0.049 | 4 | 0.108 | +0.029 | 4 |
+
+One photo and single pairs, so these are well inside the judges' noise; neither judge picks out the artist's Rod
+clearly. By eye, the artist's Rod keeps his long, narrow face, narrow chin and small mouth, while our fits come out
+wider in the jaw, cheeks and mouth. It's one example, but it points the same way as the shared push: a human maker
+carries over what's distinctive, the literal fit copies proportions, and the face judges can't be trusted to tell
+the two apart. B12's people's test is the measure; Rod's game face and photos join it as a reference case (with more
+photos the owner supplied, once saved).
+
 ## Version notes
 
 - **0.64** (4e0f662): the game's face model, the held-pose expressions, the regression and other-age tools. Photo
