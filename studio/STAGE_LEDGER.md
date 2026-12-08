@@ -245,8 +245,8 @@ The search chases the page's SFace, so FaceNet is the fair judge here:
 FaceNet rises as much as SFace (+0.10, every portrait level or better; a7 0.255 → 0.640), so the gain isn't only the
 search fitting its own judge: the game can draw faces much closer to these people than the photo fit finds. The gap
 is in the search's guard, range and length, not the game's own limit. Which of the three matters, and whether the
-faces stay believable without the guard, is the first thing 0.67 measures (screened on the tuning set, then three
-seeds, then the held-out set). Next after it (owner, 8 Dec): the photo's age, an Age menu with a suggestion (B11),
+faces stay believable without the guard, is measured in 0.67 straight after B12-B14 (below: the shared push),
+screened on the tuning set, then three seeds, then the held-out set. Next after it (owner, 8 Dec): the photo's age, an Age menu with a suggestion (B11),
 so children's and teens' photos are fitted on their own age's head; it gets its own table here.
 
 ### Bigger portrait set (0.67a step 4)
@@ -257,6 +257,38 @@ size), chosen to widen the first ten: broad smiles and laughs, four children and
 with deep, medium and light skin and both sexes. Named b1-b25 on the bench. **Split, fixed once:** b2, b5, b6, b8,
 b11, b14, b17, b20, b23 and b25 are held out (judged only when a version closes); the other fifteen join a1-a10 as
 the tuning set (25 portraits).
+
+### The shared push: people against game Sims (8 Dec)
+
+The owner asked whether mapping people onto the game's exaggerated heads undermines the game-Sim tests. A no-search
+run (three rounds) on the 25 tuning portraits (`prop-ns`; 24 fitted, one face not found), set against the 45 game Sims
+fitted the same way (`test-b3`, `val-b3`, `made-b3`):
+
+| Fitted sliders | Real people | Game Sims |
+|---|---|---|
+| Mean size (0-1) | 0.51 | 0.25 |
+| At the ±1 limit | 24.8% | 3.0% |
+| Following the people's average push (cosine, median) | 0.68 | 0.05 |
+
+About 42% of a typical person's slider movement is the same for everyone. The largest shared moves (people's mean,
+game Sims' mean in brackets): Nose concave/convex −0.79 (−0.08), Eye orbit up/down +0.79 (−0.09), Brow back/forward
+−0.73 (−0.11), Mouth up/down +0.72 (+0.02), Eyes squint/wide −0.58 (−0.08), Nose up/down +0.58 (+0.16), Face
+short/long −0.33 (+0.02). On those sliders half to two-thirds of people end at the limit, so the fit spends range
+undoing the game's own proportions (the longer nose and shorter lower face, D2) before reaching what makes a person
+look like themselves. That fits the cheat bound's gain from a wider range.
+
+What this means for the game-Sim exam: its findings stand (the loss in reading face points, the learned mapping not
+adopted, the cheat bound), but it can't see this push, because game Sims have no such gap. Nothing was adopted on
+game Sims alone. How much of the push is anatomy and how much is the face point reader misreading the Sim head isn't
+known yet; the lifelike test heads (B13) answer that. The owner added three items to the start of 0.67 (8 Dec: "Yes,
+add all three"):
+- **B12 people's likeness test:** a blind page with "which looks more like them" pairs and line-ups, and the judges'
+  identity margin (own photo against the other portraits'), so a change that only makes every Sim look more human
+  doesn't count; the cheat bound is re-scored that way too.
+- **B13 lifelike test heads:** MakeHuman heads with a known 3D shape rendered in Blender, run through the photo reading
+  and scored in mm against the true shape.
+- **B14 the exact mapping:** average human plus what's distinctive, carried across to the average Sim (literal copying
+  kept as a candidate), solved exactly on the game's formula; its settings chosen by people's choices.
 
 ## Version notes
 
