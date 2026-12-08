@@ -505,6 +505,84 @@ ten times quicker. With the scene open, `headMap` works for both sexes, and the 
 results stand: 799 fits in 94 bench files have no two portraits with the same fit, which a frozen model would have
 given.
 
+### B14, the mapping: first measurements on the B13 heads (8 Dec)
+Every figure is the cosine between the sliders a route gives for a head's own difference from its average head and the
+sliders the true difference gives (1 = the same direction, 0 = unrelated). 40 varied heads, front view.
+
+| Route | Cosine | Size against the truth |
+|---|---|---|
+| Today's fit less the average head's fit, in slider units (B12's distinct) | 0.42 | 0.79 |
+| The average head's read points taken off first, then one fit (point space) | 0.45 | 0.79 |
+| The same, × 1.5 / × 2 | 0.46 / 0.44 | 1.19 / 1.45 |
+| Depth weight 0.3 / 0.1 / 0 / 1 (truth at full depth) | 0.43 / 0.44 / 0.45 / 0.42 | |
+| Outline and brows counted for less (several weightings) | 0.45 | |
+| The mean of the other heads' readings taken off instead of the average head's | 0.43 | |
+| Three views averaged (front, selfie, 15°) | 0.45 | |
+| Perfect points in the picture, no depth | 0.83 | |
+| The same with random noise of 1.6 / 2.3 / 3.5 mm a coordinate | 0.74 / 0.67 / 0.57 | |
+| facepoints instead of MediaPipe (point space) | 0.44 | 1.01 |
+
+What it says:
+- **Taking the average off in point space is a little better** than taking it off in slider units, and it's the
+  route B14 uses.
+- **The reading is the limit, and its error belongs to the face, not the picture.** Perfect points would give 0.83,
+  and even 3.5 mm of random noise would leave 0.57. MediaPipe's 0.45 is worse than that, and averaging three views
+  doesn't help. So MediaPipe reads each face pulled towards its own idea of a face, in ways that depend on the face.
+  For B5, this means more photos of one person won't sharpen the shape much. It may still help colours, hair and
+  depth.
+- **Depth weight, region weights and gains up to 1.5 barely matter** to the direction. Gains only change the size.
+- **facepoints** (Myned AI, October 2026, 620 points; weights CC BY-NC 4.0, downloaded for measuring only into
+  `downloads\facepoints`, hash checked) reads differences at their full size where MediaPipe reads them at 80%.
+  But it points no closer to the truth (0.44), its picture error is about the same (2.77 mm front-on against 2.68),
+  and it is worse on turned heads (9.9 mm at 30° against 7.5). Not adopted, so its licence needs no decision.
+
+**Built (measuring only, off by default):**
+- `PH.distinct` (bench: `distinct: true`) takes the average person's moves for the photo's sex off before the fit,
+  its rounds and the likeness search's guard. The average comes from `studio/web/photo_average_moves.json`: 10 men
+  and 14 women from the tuning portraits' no-search run (prop-ns), with the held-out portraits left out.
+- `PH.carry` (bench: `carry: true`) carries what's left across to the Sims, slider by slider: the Sim gets real
+  Sims' mean plus the person's difference scaled by real Sims' spread over people's (at most 1). The table is the
+  same file's `carry` entry: real Sims' mean and spread from `studio/face_prior.json`, people's spread from the
+  distinct run b14-d100 on the same portraits. The median scale is 0.40 for men and 0.32 for women, so a person's
+  differences shrink to Sim size.
+- `PH.styleGain` (bench: `styleGain`) multiplies the carried difference: 0 is the average Sim, 1 makes the person
+  as unusual among Sims as among people, above 1 is B4's Sims-style face on every feature.
+- `PH.fewTop` and `PH.fewPush` (bench: `fewTop`, `fewPush`) are B4 the artist's way, from the anthropometry session's
+  reading of Rod Humble's Sim (`TS2Anthropometry\FACES_VS_REAL_LIFE.md`): only the few features furthest from
+  people's average (past 1 SD of people's spread; Eye Closeness, Nostril Width and Upper Lip Pinch left out as
+  noise) move, each to `fewPush` of real Sims' spread from their mean, and the rest stay at the average Sim.
+- Today's literal fit is unchanged: `b14-lit` gives the same sliders as prop-ns on all 24 portraits, to the last
+  digit.
+
+**The ladder on the 24 tuning portraits** (no search, 3 rounds; size is the slider vector's length, men / women):
+
+| Run | Size | At ±1 | Own direction against literal |
+|---|---|---|---|
+| Literal (today, `b14-lit`) | 4.40 / 4.39 | 24% / 23% | 1.00 |
+| Distinct, not carried (`b14-d100`) | 4.10 / 4.27 | 17% / 20% | 0.81 / 0.86 |
+| Average Sim (carried, gain 0, `b14-c000`) | 0.26 / 0.27 | 0% | none |
+| Carried, gain 1 (`b14-c100`) | 1.51 / 1.34 | 0% | 0.79 / 0.80 |
+| Carried, gain 2 (Sims style on everything, `b14-c200`) | 3.00 / 2.60 | 1% / 0% | 0.79 / 0.80 |
+| Few features: top 3 / top 4 at 2 Sims SD (`b14-f3`, `b14-f4`) | 0.69 / 0.65, 0.81 / 0.79 | 0% | 0.29-0.34 |
+| Few features: top 4 at 3 Sims SD (`b14-f4p3`) | 1.17 / 1.12 | 0% | 0.33 / 0.34 |
+| Real Sims, typical (`face_prior.json`) | 1.51 / 1.32 | | |
+
+Carried at gain 1 gives faces exactly as varied as the game's own Sims, with nothing at the limit, and keeps most of
+each person's own direction. Distinct alone removes the push but still asks for human-sized differences, which the
+sliders can't give without hitting their limits.
+
+On the pictures (photo, literal, carried 1, carried 2, few top 4 at 3 SD, distinct, for a7, a2, b1 and b22), literal
+keeps the most of the person (a7's broad nose and full lips) but also their expression (b1's and b22's laughs become
+wide mouths, B1's job). Carried and few-features faces look like ordinary Sims and lose some of what stands out. At
+2 Sims SD the few-features faces are hard to tell from the average Sim, so round 2 uses 3 SD: the artist's Rod moved
+his few features further still, several past ±1.
+
+**Round 2 of people's choices** (`Desktop\Claude\likeness-test\round2`, 144 questions, about 20 minutes): 120
+pairs, five per portrait (average against carried, carried against few features, carried against Sims style, Sims
+style against distinct, distinct against literal), and 24 line-ups (carried and few features for 12 portraits).
+Each Sim wears its own hair, skin, hair and eye colours. Waiting for the owner. The answers decide the mapping and
+B4's settings; the judges are only a guard.
+
 ### Research pass, part 3 (8 Dec; reading only, nothing downloaded)
 Full notes in the session notes (`model_research_8dec_part3.md`). What each open item starts from:
 - **B11 age:** MiVOLO v2 (best open model in a February 2026 test of 34) in the capture helper. Its weights are

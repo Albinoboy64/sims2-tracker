@@ -1260,7 +1260,11 @@ class StudioRoutes(TempCase):
             with self.subTest(name=name):
                 code, body = self.req("GET", "/studio/" + name)
                 self.assertEqual(code, 200)
-                if name.endswith(".json"):   # (0.67a: the face points model, read as JSON)
+                if name == "photo_average_moves.json":   # (0.67 B14: the average person's moves and the carry table)
+                    self.assertLessEqual({"m", "f"}, set(body))
+                    self.assertEqual(set(body["carry"]), {"m", "f"})
+                    self.assertTrue(all(len(v) == 4 and 0 < v[1] <= 1 for s in "mf" for v in body["carry"][s].values()))
+                elif name.endswith(".json"):   # (0.67a: the face points model, read as JSON)
                     self.assertEqual(set(body["sexes"]), {"m", "f"})
                 else:
                     self.assertGreater(len(body), 100)

@@ -3481,6 +3481,41 @@
         return new Map([...by].map(([v, s]) => [v, [s[0] / s[3], s[1] / s[3], s[2] / s[3]]]));
       };
       const clip = d => d.map(x => Math.max(-0.99, Math.min(0.99, x)));
+      // (0.67, B14) what the fit aims at: the photo's own point moves on the plain Sim head (raw), or, with PH.distinct, what
+      // makes this person themselves: the average person's moves for their sex taken off first (photo_average_moves.json,
+      // from the tuning portraits), so the Sim starts from the game's own face instead of being pushed towards a human
+      // one it can't reach (B13: that push is mostly real anatomy, much of it depth the sliders can't make). Measuring
+      // only until people's choices settle it (B12).
+      const photoWant = async (map, sex, ph) => {
+        const raw = movesOf(map, ph.L, ph.cv.width, ph.cv.height);
+        if (!PH.distinct) return {raw, want: raw, rows: [...raw.keys()]};
+        const avg = (await (PH.avgP ||= fetch("/studio/photo_average_moves.json").then(r => r.json()).then(a => { if (!a?.[sex]) throw new Error("no average moves"); return a; },
+                                                                                   e => { PH.avgP = null; throw e; })))[sex];
+        const want = new Map();
+        for (const [v, d] of raw) { const a = avg[v]; if (a) want.set(v, d.map((x, i) => x - a[i])); }   // (points the average lacks are left out)
+        return {raw, want, rows: [...want.keys()]};
+      };
+      // (0.67, B14 step 3) with PH.carry as well, the distinct fit carried across to the Sims: each slider becomes real
+      // Sims' mean plus the person's distinct value times (real Sims' spread / people's spread), times PH.styleGain
+      // (photo_average_moves.json's carry table). So gain 1 makes them as unusual among Sims as they are among people,
+      // gain 0 is the average Sim, and above 1 is B4's Sims-style face.
+      const carryAcross = async (fit, sex) => {
+        const c = (await PH.avgP)?.carry?.[sex];
+        if (!c) throw new Error("no carry table");
+        const g = PH.styleGain ?? 1, lim = PH.limit ?? 1, out = {...fit};
+        // PH.fewTop (B4, the artist's way, as the anthropometry session read Rod Humble's Sim): only the few features
+        // furthest from people's average (in people's spread, past 1 SD; the three noisy sliders left out) are pushed,
+        // each to PH.fewPush of real Sims' spread from their mean; the rest stay at the average Sim.
+        const few = PH.fewTop ? new Set(Object.entries(c).filter(([k, e]) => !/^uumod(eyesinout|nosenostrilsnarrwide|mouthliprosebudu)$/.test(k) && e[2] > 0)
+          .map(([k, e]) => [k, (fit[k] || 0) / e[2]]).filter(([, z]) => Math.abs(z) >= 1)
+          .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, PH.fewTop).map(([k]) => k)) : null;
+        for (const [k, [mean, scale, , gsd]] of Object.entries(c)) {
+          const d = few ? (few.has(k) ? Math.sign(fit[k]) * (PH.fewPush ?? 2) * gsd : 0) : scale * g * (fit[k] || 0);
+          const v = Math.max(-lim, Math.min(lim, mean + d));
+          if (Math.abs(v) >= 1e-3) out[k] = +v.toFixed(4); else delete out[k];
+        }
+        return out;
+      };
       // (0.62) Find a closer likeness: many slider changes from fit, each drawn as the dialog draws the Sim and kept only
       // if the face recogniser finds it more like the photo and its face points stay as close (within 15%), so it
       // can't wander off the photo's shape to please the recogniser. Gives the best fit found (fit itself if none).
@@ -3493,7 +3528,7 @@
       const closer = async (n, tries, fit0, tick = null) => {
         ph.likeness = null;
         const live = () => n === ph.run && box.isConnected;   // (a new photo, or the dialog closed: stop)
-        const spec = ph.spec, map = await headMap(spec.sex), want = movesOf(map, ph.L, ph.cv.width, ph.cv.height), rows = [...want.keys()];
+        const spec = ph.spec, map = await headMap(spec.sex), {want, rows} = await photoWant(map, spec.sex, ph);
         const how = {turn: true, grey: false, oval: false, aug: false, method: "cma", ...(PH.score || {})};
         {
           const lim = PH.limit ?? 1, names = Object.keys(S.photoSliders || fit0).filter(nm => (PH.templates ?? 0) > 0 || !/^[A-Z]/.test(nm));
@@ -3761,7 +3796,7 @@
         ph.fitV = undefined;   // (a fit left unfinished doesn't decide how the next tries are drawn)
         const sex = ph.spec.sex, spec = ph.spec, map = await headMap(sex);
         if (n !== ph.run) return;
-        const want = movesOf(map, ph.L, ph.cv.width, ph.cv.height), rows = [...want.keys()];
+        const {raw, want, rows} = await photoWant(map, sex, ph);
         let ask = rows.map(v => clip(want.get(v)));
         const w = await smileWeights(map, rows, n);   // (0.67, B1: a smiling or open mouth counts for less; null when off)
         const expr = await photoExpr();
@@ -3786,20 +3821,20 @@
         }
         let got = null;
         if (PH.lmReg) {   // (0.67a: the learned mapping from the face points; measuring for now)
-          PH.stats = {resid0: null, expr: ph.expr ? Object.keys(ph.expr).length : 0, moves: {rows, want: rows.map(v => want.get(v).map(x => +x.toFixed(5)))},
+          PH.stats = {resid0: null, expr: ph.expr ? Object.keys(ph.expr).length : 0, moves: {rows, want: rows.map(v => raw.get(v).map(x => +x.toFixed(5)))},
                       L: ph.L.map(q => [+(q.x * ph.cv.width).toFixed(2), +(q.y * ph.cv.height).toFixed(2), +(q.z * ph.cv.width).toFixed(2)])};
           const fit = await fitPoints(n, sex);
           if (n !== ph.run || !fit) return;
           got = {fit, v: 2};
         } else if (PH.lmFit) {   // (0.67a: fitted through the face model's own view of each slider; measuring for now)
-          PH.stats = {resid0: null, expr: ph.expr ? Object.keys(ph.expr).length : 0, moves: {rows, want: rows.map(v => want.get(v).map(x => +x.toFixed(5)))}};
+          PH.stats = {resid0: null, expr: ph.expr ? Object.keys(ph.expr).length : 0, moves: {rows, want: rows.map(v => raw.get(v).map(x => +x.toFixed(5)))}};
           const fit = await fitSeen(n, sex, map, want, rows, ask, w);
           if (n !== ph.run || !fit) return;
           got = {fit, v: 2};
         }
         got = got || await api("/api/studio/photo/fit", {sex, rows, d: ask, wz: 0.3, strength: ph.strength, limit: PH.limit ?? 1, templates: PH.templates ?? 0, ...wb});
         if (!PH.lmFit && !PH.lmReg) PH.stats = {resid0: got?.resid ?? null, expr: ph.expr ? Object.keys(ph.expr).length : 0,   // (0.67a: the bench's loss breakdown;
-                    moves: {rows, want: rows.map(v => want.get(v).map(x => +x.toFixed(5)))},      // the moves seen, for the ground-truth test)
+                    moves: {rows, want: rows.map(v => raw.get(v).map(x => +x.toFixed(5)))},      // the moves seen, for the ground-truth test)
                     L: ph.L.map(q => [+(q.x * ph.cv.width).toFixed(2), +(q.y * ph.cv.height).toFixed(2), +(q.z * ph.cv.width).toFixed(2)])};
         if (got?.error) throw new Error(got.error);
         if (n !== ph.run) return;
@@ -3830,6 +3865,7 @@
             PH.stats.resid = next.resid ?? null;
           } } catch (e) { console.warn("photo Sim: a round of adjusting failed, the fit before it is kept", e); }
         }
+        if (PH.distinct && PH.carry && n === ph.run) got = {...got, fit: await carryAcross(got.fit || {}, sex)};
         if ((PH.tries ?? 0) > 0 && n === ph.run) {   // (the measuring runs)
           try { got = {fit: await closer(n, PH.tries, got.fit || {})}; } catch (e) { console.warn("photo Sim: the likeness search failed, the fit before it is kept", e); }
         }
@@ -8049,5 +8085,5 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames};
+  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames};
 })();

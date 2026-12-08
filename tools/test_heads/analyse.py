@@ -10,7 +10,7 @@
      means per sex compared with the shared push measured on real portraits, then what's left of each head once its
      sex's average is taken off (does the reading still find what makes the head itself), and the game's ceiling (the
      sliders' best for a head's own difference from its sex's and age's average head, with perfect points).
-Reads bench/heads-read.json (read.js) and the scratch Studio's photo routes on 127.0.0.1:<port> (8801 by default).
+Reads bench/heads-read.json (read.js), or the file B13_READS names, and the scratch Studio's photo routes on 127.0.0.1:<port> (8801 by default).
 Usage: python analyse.py <heads out folder> <bench folder> <people_inject.js> <report.json> [port]"""
 import base64, json, os, sys, urllib.parse, urllib.request
 import numpy as np
@@ -19,11 +19,11 @@ OUT, BENCH, INJECT, REPORT = sys.argv[1:5]
 PORT = int(sys.argv[5]) if len(sys.argv) > 5 else 8801
 heads = {os.path.basename(f)[:-5]: json.load(open(os.path.join(OUT, f))) for f in os.listdir(OUT) if f.endswith(".json") and f != "topology.json"}
 pts = {n: np.fromfile(os.path.join(OUT, n + ".f32"), dtype=np.float32).reshape(-1, 3).astype(np.float64) for n in heads}
-rd = json.load(open(os.path.join(BENCH, "heads-read.json"), encoding="utf-8"))
+rd = json.load(open(os.environ.get("B13_READS") or os.path.join(BENCH, "heads-read.json"), encoding="utf-8"))   # (B13_READS: another reader's points in the same layout)
 reads, maps = rd["reads"], rd["maps"]
 pp = open(INJECT, encoding="utf-8").read()
 PUSH = json.loads(pp[len("window.__pp="):].rstrip().rstrip(";"))
-K = 468
+K = len(rd["classes"]) if "classes" in rd else 468   # (MediaPipe: its 468 face points, not the 10 iris points after them)
 REGIONS = {
     "outline": [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109],
     "lips": [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 185, 40, 39, 37, 0, 267, 269, 270, 409, 78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308, 191, 80, 81, 82, 13, 312, 311, 310, 415],
@@ -31,6 +31,8 @@ REGIONS = {
     "brows": [276, 283, 282, 295, 285, 300, 293, 334, 296, 336, 46, 53, 52, 65, 55, 70, 63, 105, 66, 107],
     "nose": [1, 2, 98, 327, 4, 5, 195, 197, 6, 168, 19, 94, 64, 294, 48, 278, 115, 344, 220, 440, 45, 275, 44, 274],
 }
+if "classes" in rd:   # (another reader: its own point kinds stand in for the regions)
+    REGIONS = {c: [k for k, x in enumerate(rd["classes"]) if x == c] for c in sorted(set(rd["classes"]))}
 
 
 def cam(h, v):
