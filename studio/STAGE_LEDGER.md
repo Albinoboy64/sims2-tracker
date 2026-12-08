@@ -354,6 +354,18 @@ prefer the narrow caricature, and the judges are known to favour human-like prop
 disagreement B12's people's test is for, and Rod is now its reference case: the artist's version, our fits and the
 B14 candidates, judged by people against his three photos.
 
+**Added to 0.67 from this (owner, 8 Dec: "Yes, add both"):**
+- **B4 rewritten:** the Sims-style face copies the artist's method. The expression comes off, then the shared push;
+  what's distinctive is measured in human spread, and only what's beyond the reading's own noise is kept. Those
+  features are carried onto real Sims' average face in the game's spread with a gain above 1, then a template start
+  and an exact solve. It's built in 0.67 beside B14, and Rod is its calibration case once B13 shows the reading gets
+  face width and jaw shape right.
+- **D3 hair made to the photo:** the closest game hairstyle reshaped to the photo's hair outline and recoloured in its
+  own texture, drawn by the existing hair code. Rod's own `amHairRodHumble` is the reference. Studio only until 0.73's
+  mesh study.
+- **A new search check:** one person's photos should give the same face. Rod's three photos give faces 1.3-2.4 mm apart
+  without the search and up to 9.6 mm apart with it.
+
 ## Version notes
 
 - **0.64** (4e0f662): the game's face model, the held-pose expressions, the regression and other-age tools. Photo
