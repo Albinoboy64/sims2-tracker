@@ -1244,7 +1244,14 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   alpha / 255 in the Legacy Collection's program and alpha × (1/255) in the
   Ultimate Collection's; the tracker reads which from the program's code, or its
   layout when the code is packed. The face rig is kept in `face_rig.json` in the
-  data folder (about a second to make). First-Born Syndrome: the game seeds its
+  data folder (about a second to make). A Sim's face at any age and sex is
+  built the game's way (decompile, checked on the saves): template weights times
+  each stage's own template head minus its plain head (the 42 hairneck points
+  left out), plus each slider's value times that age's scale on its side times
+  the slider's one delta (adult female head minus its mesh, laid on every head
+  by texture place). Fitting a Sim's adult face this way predicts their other
+  nine stored faces within 0.1 mm for 9 in 10 Sims made in Create-a-Sim. A Sim
+  without stored shapes gets their other ages this way. First-Born Syndrome: the game seeds its
   genetics dice from the clock only when it starts, so the first genetics event
   of each session repeats; Legacy Collection patches up to Patch Notes #8 (April
   2025) don't change that. `gamemods.py` lists the file names in the `TSBin`
@@ -1766,7 +1773,11 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   set them: one key per shape, a signed 16-bit value where 4096 is full strength
   (format 0x0c: one value; format 0x0d: keys of time, value, curve). The tracker
   reads the 18 of them and moves the face's points the same way, in the page.
-  Toddlers have no such animations, so they keep a resting face.
+  Toddlers have no such animations, so they keep a resting face. A "-loop" pose
+  holds still, but a few shapes ease in from a first key (laugh, surprise, horror
+  and the embarrassed smile), so each shape's value is taken at the clip's middle
+  tick, the held pose the game shows. A time's top bit is a flag; the tick is
+  its low 15 bits. Negative weights run a shape backwards.
 - Head poses: the game's portrait poses ("a-face-thumbnail-<name>" animations:
   down, downright, tiltleft, tiltright and default) hold the neck's and head's
   rotations, one signed 16-bit key per axis in degrees x 128. "default" is exactly

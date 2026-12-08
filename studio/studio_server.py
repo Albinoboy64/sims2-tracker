@@ -26,7 +26,7 @@ import time
 
 import safefile
 
-VERSION = "0.63"
+VERSION = "0.64"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -2471,6 +2471,55 @@ class Scenes:
                 continue   # (a damaged entry: left out, the rest listed)
         return {"sims": out}
 
+    def migrate_photo_sims(self, planner):
+        """(0.64) Photo Sims saved before 0.64 re-fitted onto the game's own face model (migrate_photo_fit), each once,
+        with the file kept first as photosims-before-0.64[-n].json (a new copy each time something is to be moved).
+        One that can't be matched within 0.5 mm at any point, or can't be read, stays as it was (still drawn the old
+        way) and is marked so it isn't tried again. How many were moved."""
+        path = os.path.join(self.root, "photosims.json")
+        with _lock:
+            try:
+                with open(path, encoding="utf-8") as f:
+                    got = json.load(f)
+            except (OSError, ValueError):
+                return 0
+            todo = [x for x in got if isinstance(x, dict) and x.get("v") != PHOTO_SPEC and x.get("tried") != PHOTO_SPEC] if isinstance(got, list) else []
+            if not todo:
+                return 0
+            try:   # (the file as it was, before anything in it changes; never over an older copy)
+                import shutil
+                keep, n = os.path.join(self.root, "photosims-before-0.64.json"), 1
+                while os.path.exists(keep):
+                    n += 1
+                    keep = os.path.join(self.root, "photosims-before-0.64-%d.json" % n)
+                shutil.copy2(path, keep)
+            except OSError as e:
+                log.warning("Studio: couldn't keep a copy of the photo Sims, so they weren't moved to the game's face model: %s", e)
+                return 0
+            moved = 0
+            for x in todo:
+                try:
+                    r = migrate_photo_fit(planner, _photo_spec(x))
+                except Exception as e:   # (a damaged entry or an odd install: that Sim stays as it was)
+                    log.warning("Studio: couldn't move photo Sim %s to the game's face model: %s", x.get("id"), e)
+                    r = (None, float("inf"))
+                if r is None:
+                    break   # (the game's face files aren't read: the rest are tried next time)
+                fit, worst = r
+                if fit is not None and worst <= 0.5:
+                    x["fit"], x["v"] = fit, PHOTO_SPEC
+                    x.pop("tried", None)
+                    moved += 1
+                else:
+                    x["tried"] = PHOTO_SPEC
+                    log.info("Studio: photo Sim %s kept on the old face model (%.2f mm apart)", x.get("id"), worst)
+            try:
+                safefile.write_json(path, got)
+            except OSError as e:
+                log.warning("Studio: couldn't save the photo Sims moved to the game's face model: %s", e)
+                return 0
+            return moved
+
     def photo_sim(self, pid):
         x = next((x for x in self.photo_sims()["sims"] if x["id"] == pid), None) if isinstance(pid, str) else None
         if not x:
@@ -2796,9 +2845,17 @@ def _fit_value(k, x):
     return round(_num(x, 0, 1), 4) if k in TEMPLATES else round(_num(x, -SLIDER_LIMIT, SLIDER_LIMIT), 4)
 
 
+PHOTO_SPEC = 2   # (0.64) the photo Sim format: 2 = slider values in Create-a-Sim's units and sign, drawn by the game's formula
+# (0.64) New photo Sims fitted on the game's own face model (photo_fit) rather than the tracker's (photo_fit_tracker), and
+# older ones moved to it. Off until the owner decides: measured on the ten portraits, SFace 0.267 -> 0.267 but FaceNet
+# 0.284 -> 0.250, because the tracker's model draws faces the game can't make (ears up to twice Ear Size's reach, bigger
+# moves on men). S2T_STUDIO_GAME_FACES=1 switches it on for measuring.
+PHOTO_GAME_MODEL = os.environ.get("S2T_STUDIO_GAME_FACES", "") == "1"
+
+
 def _photo_spec(v):
     """A photo Sim as the page sends it: {name, sex, fit {slider: -1..1}, tone 1-4, eye, brow, hair}."""
-    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "pick", "strength", "made", "id"), "photo Sim")
+    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "pick", "strength", "made", "id", "v", "tried"), "photo Sim")
     fit = v.get("fit") or {}
     if not isinstance(fit, dict) or len(fit) > 100 or any(not isinstance(k, str) or not (re.fullmatch(SLIDER, k) or k in TEMPLATES) for k in fit):
         raise Bad("that photo Sim's face isn't what the Studio writes")
@@ -2811,7 +2868,9 @@ def _photo_spec(v):
             "style": _text(v.get("style"), 17, WEAR_KEY), "sname": _text(v.get("sname"), 120),   # (0.48: a hairstyle of the game's or Downloads', by its key)
             "outfit": _text(v.get("outfit"), 17, WEAR_KEY), "oname": _text(v.get("oname"), 120),   # (0.50: their everyday clothes, by key)
             "photo": _text(v.get("photo"), 16, r"[0-9a-f]{16}"),   # (0.49: the photo, only if the player chose to keep it: a picture in studio/pictures)
-            "pick": int(_num(v.get("pick", 0), 0, 9)), "strength": _num(v.get("strength", 1.5), 0.5, 2)}   # (0.49: which face in it, and how closely it was followed)
+            "pick": int(_num(v.get("pick", 0), 0, 9)), "strength": _num(v.get("strength", 1.5), 0.5, 2),   # (0.49: which face in it, and how closely it was followed)
+            "v": PHOTO_SPEC if v.get("v") == PHOTO_SPEC else 1,   # (0.64: 2 = the fit in the game's own units and sign; 1 = before)
+            **({"tried": PHOTO_SPEC} if v.get("tried") == PHOTO_SPEC and v.get("v") != PHOTO_SPEC else {})}   # (0.64: couldn't be moved; not tried again)
 
 
 def _photo_names(spec, age):
@@ -2840,7 +2899,9 @@ def photo_face(planner, game, spec, outfit="everyday", oseed=0, stance="", age=N
             if rig is None:
                 raise ValueError(why)
             planner.job = {"pct": 60, "text": "Making the face"}
-            P = {"sex": spec["sex"], "shapes": None, "fit": dict(spec["fit"]), "own": None, "file": None,
+            game_fit = spec.get("v") == PHOTO_SPEC   # (0.64: drawn by the game's own formula, GameFaces, at every age)
+            P = {"sex": spec["sex"], "shapes": None, "fit": None if game_fit else dict(spec["fit"]), "own": None, "file": None,
+                 "game": dict(spec["fit"]) if game_fit else None,
                  "faces": {a: _photo_names(spec, a) for a in (0, 1, 2, 3, 4, 5)}, "tex": _photo_names(spec, 4 if age == 4 else 3), "style": None,
                  "outfits": {}, "outfits_by_age": {}, "skin_guid": ""}
             genes = {"hair": [spec["hair"].capitalize()], "skin": [("Light", "Medium", "Medium-Dark", "Dark")[spec["tone"] - 1]]}
@@ -2859,6 +2920,75 @@ def photo_face(planner, game, spec, outfit="everyday", oseed=0, stance="", age=N
 
 def photo_fit(planner, sex, rows, deltas, wz=0.3, strength=1.0, limit=1.0, templates=0.0):
     """{slider: amount}: Create-a-Sim's sliders that move these points of the plain adult head (rows: point numbers
+    in the head's order) by these amounts (metres, the head's own axes), each kept within -limit..limit (a ridge fit,
+    then held within range one slider at a time). wz: how much the depth counts (the photo's is a guess). templates
+    (0.63): above 0, the face templates join in, each 0..1, held back that many times more than a slider.
+    0.64: the game's own face model (face3d.GameFaces): amounts in Create-a-Sim's units and sign, each slider's move
+    scaled as the game scales it for adults on that side (ten sliders differ by side), so the face drawn and the face
+    the game would make are the same."""
+    gf = planner.game_faces()
+    if gf is None:
+        raise Bad("the game's face sliders aren't read yet")
+    tnames, tcols, scols = gf.columns(3, sex)
+    names, cols = list(tnames) + list(gf.names_sliders), list(tcols) + list(scols)
+    use = [k for k, n in enumerate(names) if (re.fullmatch(SLIDER, n) and n not in NOT_FITTED) or (templates > 0 and n in TEMPLATES)]
+    if not use:
+        raise Bad("the game's face sliders aren't read yet")
+    # (each one's scale on its plus and minus side: 1 for templates; the fit works on the moves themselves, c = v x scale)
+    side = [(1.0, 1.0) if names[k] in TEMPLATES else (gf.scale(names[k], 3, 1.0), gf.scale(names[k], 3, -1.0)) for k in use]
+    W = (1.0, wz, 1.0)   # (the head's axes: x across, y to the front (the photo's guess of depth), z up)
+    A = []   # (row of the basis, weight, target)
+    V = len(cols[0]) // 3
+    for v, d in zip(rows, deltas):
+        if not (isinstance(v, int) and 0 <= v < V) or not (isinstance(d, list) and len(d) == 3):
+            raise Bad("those face points aren't what the Studio sends")
+        for i in range(3):
+            A.append((3 * v + i, W[i], _num(d[i], -1, 1) * strength))
+    n = len(use)
+    G = [[0.0] * n for _ in range(n)]
+    b = [0.0] * n
+    for r, w, y in A:
+        x = [cols[k][r] for k in use]
+        for i in range(n):
+            if x[i]:
+                b[i] += w * x[i] * y
+                for j in range(i, n):
+                    G[i][j] += w * x[i] * x[j]
+    for i in range(n):
+        for j in range(i):
+            G[i][j] = G[j][i]
+    lam = 0.02 * (sum(G[i][i] for i in range(n)) / n or 1.0)
+    hold = [lam * (templates if names[k] in TEMPLATES else 1.0) for k in use]
+    tpl = [names[k] in TEMPLATES for k in use]
+    c = [0.0] * n
+    for _ in range(300):   # (box-constrained: one at a time, each held in range; the ridge is on the slider's value, so per side: measured
+                           # against a ridge on the move, which judged 0.246 / 0.235 against 0.267 / 0.250)
+        moved = 0.0
+        for i in range(n):
+            r = b[i] - sum(G[i][j] * c[j] for j in range(n) if j != i)
+            pos, neg = side[i]
+            hi, lo = (1.0, 0.0) if tpl[i] else (limit * pos, -limit * neg)
+            if r > 0 and pos > 0:
+                new = min(hi, r / (G[i][i] + hold[i] / (pos * pos)))
+            elif r < 0 and neg > 0:
+                new = max(lo, r / (G[i][i] + hold[i] / (neg * neg)))
+            else:
+                new = 0.0
+            moved = max(moved, abs(new - c[i]))
+            c[i] = new
+        if moved < 1e-6:
+            break
+    out = {}
+    for i, k in enumerate(use):
+        sc = side[i][0] if c[i] >= 0 else side[i][1]
+        val = c[i] / sc if sc else 0.0
+        if abs(val) >= 1e-4:
+            out[names[k]] = round(max(0.0 if tpl[i] else -limit, min(1.0 if tpl[i] else limit, val)), 4)
+    return out
+
+
+def photo_fit_tracker(planner, sex, rows, deltas, wz=0.3, strength=1.0, limit=1.0, templates=0.0):
+    """(Before 0.64, and still the default until the game's model is switched on: PHOTO_GAME_MODEL.) {slider: amount}: Create-a-Sim's sliders that move these points of the plain adult head (rows: point numbers
     in the head's order) by these amounts (metres, the head's own axes), each kept within -limit..limit (a ridge fit,
     then held within range one slider at a time). wz: how much the depth counts (the photo's is a guess). templates
     (0.63): above 0, the face templates join in, each 0..1, held back that many times more than a slider."""
@@ -2903,6 +3033,39 @@ def photo_fit(planner, sex, rows, deltas, wz=0.3, strength=1.0, limit=1.0, templ
         if moved < 1e-6:
             break
     return {names[k]: round(w[i], 4) for i, k in enumerate(use) if abs(w[i]) >= 1e-4}
+
+
+def migrate_photo_fit(planner, spec):
+    """(0.64) A photo Sim saved before 0.64 (spec version 1: the tracker's own slider model, its sign the opposite of
+    the game's, adult columns size-scaled) re-fitted onto the game's model: the adult face it drew matched point for
+    point by the game's sliders and templates (least squares, each held in its range while fitting: sliders
+    -1.5..1.5, templates 0..1; Base and Alien aren't among the Studio's templates, so they stay 0). (fit, largest point
+    move in mm), or None when the game's face files aren't read. The move is measured where the game's model moves
+    points at all. Many older photo Sims can't be matched this closely (the old model drew ears up to twice what the
+    game's Ear Size allows, for one): those stay as they were (see Scenes.migrate_photo_sims)."""
+    import face3d
+    gf = planner.game_faces()
+    if gf is None:
+        return None
+    sex = spec["sex"]
+    href = planner.model.head(3, sex)
+    # (the old model's face without its fill step, which copied a moved point's move onto points no slider reaches,
+    # up to 3 cm on some faces: an error of the old drawing the game can't make, so not held against the new one)
+    raw = planner.__dict__.get("_unfilled_model")
+    if raw is None:
+        raw = planner._unfilled_model = face3d.FaceModel(planner.install, None)
+        raw._fill = lambda cols, ref: cols
+    old = raw.project(dict(spec["fit"]), 3, sex)
+    was = face3d.place(href, old)   # (as 0.63 drew it: the neck ring faded)
+    target = [[p[i] - h[i] for i in range(3)] for p, h in zip(was, href.v)]
+    allowed = [k for k in list(gf.TEMPLATES) + list(gf.names_sliders) if k in TEMPLATES or re.fullmatch(SLIDER, k)]
+    raw = gf.fit_within(target, 3, sex, limit=SLIDER_LIMIT, use=allowed)
+    fit = {k: round(v, 4) for k, v in raw.items() if abs(v) >= 1e-3}
+    tn, tc, sc = gf.columns(3, sex)
+    moved = [any(c[3 * j + i] for c in tc + sc for i in range(3)) for j in range(len(target))]
+    now = gf.project(fit, 3, sex)
+    worst = max((math.dist(n, t) for n, t, m in zip(now, target, moved) if m), default=0.0) * 1000
+    return fit, worst
 
 
 # ---------------------------------------------------------------- your mod collection (step 12a, read only)
@@ -3283,6 +3446,9 @@ def handle_get(h, path, qs):
             got.update({n: 2 for n in TEMPLATES if n in names})   # (face templates: 0-1 mixes, which the dialog's slider list leaves out)
             return h._send(200, {"sliders": got})
         if path == "/api/studio/photosims":
+            planner = h._get_planner()
+            if PHOTO_GAME_MODEL and planner.status() == "ready":   # (0.64: older photo Sims moved to the game's face model, once)
+                _scenes(h).migrate_photo_sims(planner)
             return h._send(200, _scenes(h).photo_sims())
         if path == "/api/studio/photo/face.json":   # (a saved photo Sim by id, or one being made, by its spec)
             import face3d
@@ -3294,6 +3460,8 @@ def handle_get(h, path, qs):
                 return h._send(404, {"error": "no such neighbourhood"})
             pid = qs.get("id", [""])[0]
             if pid:
+                if PHOTO_GAME_MODEL:
+                    _scenes(h).migrate_photo_sims(planner)
                 spec = _scenes(h).photo_sim(pid)
             else:
                 try:
@@ -3485,8 +3653,10 @@ def handle_post(h, path, body):
             planner = h._get_planner()
             if planner.status() != "ready":
                 return h._send(200, {"error": "The game's 3D files aren't read yet."})
-            return h._send(200, {"fit": photo_fit(planner, body["sex"], rows, deltas, _num(body.get("wz", 0.3), 0, 1), _num(body.get("strength", 1), 0, 2),
-                                                 _num(body.get("limit", 1), 0.5, SLIDER_LIMIT), _num(body.get("templates", 0), 0, 100))})
+            fit_with = photo_fit if PHOTO_GAME_MODEL else photo_fit_tracker
+            return h._send(200, {"fit": fit_with(planner, body["sex"], rows, deltas, _num(body.get("wz", 0.3), 0, 1), _num(body.get("strength", 1), 0, 2),
+                                                 _num(body.get("limit", 1), 0.5, SLIDER_LIMIT), _num(body.get("templates", 0), 0, 100)),
+                                 "v": PHOTO_SPEC if PHOTO_GAME_MODEL else 1})   # (which model the fit is in, kept with the photo Sim)
         if path == "/api/studio/video/fetch":   # (only on the player's button press: a direct link to a video file)
             from studio import video
             try:

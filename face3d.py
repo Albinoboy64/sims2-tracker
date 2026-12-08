@@ -1128,8 +1128,10 @@ def facepose(d):
     zero-ended names, then a record per channel (u16 key count, u16 format, a placeholder), and the keys at the
     end of the file in channel order: format 0x0c is one signed 16-bit value; format 0x0d is <count> keys of three
     16-bit numbers (time, value, curve). Values are 4096 for full strength (the smile sets both mouth corners up
-    to exactly 1). A pose holds still, so a channel's first key is its value. None unless every byte is accounted
-    for (anything else isn't a pose this reader understands)."""
+    to exactly 1). A time's top bit is a flag, so the tick is its low 15 bits. A "-loop" pose holds still, but a
+    few channels ease in from a first key (laugh and surprise), so each channel's value is the one at the clip's
+    middle tick (half its last key's tick, straight between keys), the held pose the game shows (STUDIO_DATA.md
+    section 11). None unless every byte is accounted for (anything else isn't a pose this reader understands)."""
     runs = re.findall(rb"(?:[a-z_]{2,40}\x00){4,}", d)
     if not runs:
         return None
@@ -1139,21 +1141,30 @@ def facepose(d):
     if len(recs) < len(names):
         return None
     q = d.rfind(b"\xf0\x05\xba\x11") + 4
-    out = {}
+    chans = []
     try:
         for name, (cnt, fmt) in zip(names, recs):
             cnt, fmt = struct.unpack("<H", cnt)[0], struct.unpack("<H", fmt)[0]
             if fmt == 0x0C and cnt == 1:
-                v = struct.unpack_from("<h", d, q)[0]; q += 2
+                keys = [(0, struct.unpack_from("<h", d, q)[0])]; q += 2
             elif fmt == 0x0D and 1 <= cnt <= 64:
-                v = struct.unpack_from("<h", d, q + 2)[0]; q += 6 * cnt
+                keys = [(t & 0x7FFF, v) for t, v, _ in struct.iter_unpack("<Hhh", d[q:q + 6 * cnt])]; q += 6 * cnt
+                if len(keys) != cnt:
+                    return None
             else:
                 return None
-            if v:
-                out[name] = round(v / 4096, 4)
+            chans.append((name, keys))
     except struct.error:
         return None
-    return out if q == len(d) else None
+    if q != len(d):
+        return None
+    mid = max((t for _, keys in chans for t, _ in keys), default=0) / 2
+    out = {}
+    for name, keys in chans:
+        v = _key_at(sorted(keys), mid)
+        if v:
+            out[name] = round(v / 4096, 4)
+    return out
 
 
 def headpose(d):
@@ -1483,6 +1494,211 @@ class FaceModel:
         return out
 
 
+class GameFaces:
+    """Faces built the way the game builds them for every age and both sexes (TS2Anthropometry STUDIO_DATA.md
+    section 7, from the decompile and checked on the saves):
+
+        offset(age, sex) = sum_j T_j * (A_j(age, sex) - H(age, sex)) + sum_i v_i * scale_i(age, sign v_i) * D_i
+
+    T (template weights, Base and Alien included) and v (slider values on the game's -1.5..+1.5 range, which
+    Create-a-Sim shows as v / 1.5 * 100) are the same at every age and for both sexes. H is the stage's plain head
+    and A_j its own <stage>Arch<name> (no term where a stage lacks one). D_i is the one slider delta, adult female
+    head minus the slider's uuMod mesh, laid onto every stage head by texture place with no size scaling; only the
+    per-age positive and negative scales change. The 42 hairneck points take no template term, and babies come out
+    plain apart from their two templates (their slider scale is 0). Young adults use the adult stage.
+
+    Offsets are per point in the stage head's own order (the rig's order, as genetics.parent_faces gives them).
+    Read only; separate from FaceModel, whose bases the tracker's own made faces and look-alike scores use."""
+
+    TEMPLATES = ["Base"] + ARCH
+    STAGES = (5, 0, 1, 2, 3, 4)
+
+    def __init__(self, model, sliders, stages):
+        """model: a FaceModel (meshes from the install); sliders: ts2gen.rig.read_sliders(res); stages: the
+        rig's raw stages (Planner._rig_raw(res)["stages"]) for the heads, texture places and hairneck mask."""
+        self.model = model
+        self.sliders = {k: v for k, v in sliders.items() if self._mesh(k)}
+        self.names_sliders = sorted(self.sliders)
+        self.stages = stages
+        self._cols = {}
+        self._inv = {}
+        self._lock = threading.Lock()
+
+    def _mesh(self, name):
+        return self.model.mesh(name)
+
+    @staticmethod
+    def _sex(sex):
+        return 1 if sex in (1, "f") else 0
+
+    def _stage(self, age, sex):
+        age = 3 if age == 7 else age
+        return age, self.stages.get("%d|%d|0|0" % (age, self._sex(sex)))
+
+    def scale(self, name, age, value):
+        """The game's scale for a slider at an age on the side value falls (0 for babies)."""
+        age = 3 if age == 7 else age
+        if age == 5:
+            return 0.0
+        pos, neg = self.sliders[name]["scale"].get(age, (0.0, 0.0))
+        return pos if value >= 0 else neg
+
+    def columns(self, age, sex):
+        """(template names, template columns, slider columns): each column 3 numbers per stage point. Slider
+        columns are the unscaled deltas D_i (in names_sliders order)."""
+        age, st = self._stage(age, sex)
+        key = (age, self._sex(sex))
+        with self._lock:
+            if key in self._cols:
+                return self._cols[key]
+            V, UV = st["v"], st["uv"]
+            n = len(V)
+            at = {}
+            for j, (u, v) in enumerate(UV):   # seams repeat a texture place: every point with it moves
+                at.setdefault(_key(u, v), []).append(j)
+            hair = st["alpha"].get("hairneck") or [0] * n
+            pfx = HEAD_PFX[age]
+            pfx = pfx if len(pfx) == 2 else pfx + ("f" if key[1] else "m")
+            tnames, tcols = [], []
+            for t in self.TEMPLATES:
+                m = self._mesh(pfx + "Arch" + t)
+                if not m:
+                    continue
+                lut = {}
+                for i, (u, v) in enumerate(m.uv):
+                    lut.setdefault(_key(u, v), i)
+                col = [0.0] * (3 * n)
+                for j, (u, v) in enumerate(UV):
+                    i = lut.get(_key(u, v))
+                    if i is None or hair[j]:
+                        continue
+                    col[3 * j:3 * j + 3] = [m.v[i][c] - V[j][c] for c in range(3)]
+                tnames.append(t); tcols.append(col)
+            scols = []
+            if age != 5:
+                af = self._mesh("afFace")
+                aflut = {}
+                for i, (u, v) in enumerate(af.uv):
+                    aflut.setdefault(_key(u, v), i)
+                for s in self.names_sliders:
+                    m = self._mesh(s)
+                    col = [0.0] * (3 * n)
+                    for p, (u, v) in zip(m.v, m.uv):
+                        k = _key(u, v)
+                        i, js = aflut.get(k), at.get(k)
+                        if i is None or js is None:
+                            continue
+                        d = [af.v[i][c] - p[c] for c in range(3)]
+                        d = [x if abs(x) >= 1e-4 else 0.0 for x in d]   # the game's own cut-offs
+                        if math.hypot(*d) < 1e-4:
+                            continue
+                        for j in js:
+                            col[3 * j:3 * j + 3] = d
+                    scols.append(col)
+            self._cols[key] = (tnames, tcols, scols)
+            return self._cols[key]
+
+    def fit(self, offsets, age=3, sex="f", ridge=1e-6):
+        """{template: weight, slider: value} for stored offsets at one stage (least squares with a small ridge,
+        scaled by the columns' mean energy). A slider's value is its fitted amount divided by that age's scale on
+        its side, so it is what the player set in Create-a-Sim."""
+        age = 3 if age == 7 else age
+        tnames, tcols, scols = self.columns(age, sex)
+        cols = tcols + scols
+        key = (age, self._sex(sex), ridge)
+        if key not in self._inv:
+            n = len(cols)
+            G = [[0.0] * n for _ in range(n)]
+            for i in range(n):
+                for j in range(i, n):
+                    G[i][j] = G[j][i] = math.sumprod(cols[i], cols[j])
+            tr = sum(G[i][i] for i in range(n)) / n
+            A = [G[i][:] + [1.0 if j == i else 0.0 for j in range(n)] for i in range(n)]
+            for i in range(n):
+                A[i][i] += ridge * tr
+            for i in range(n):
+                p = max(range(i, n), key=lambda r: abs(A[r][i])); A[i], A[p] = A[p], A[i]
+                d = A[i][i]
+                A[i] = [x / d for x in A[i]]
+                for r in range(n):
+                    f = A[r][i]
+                    if r != i and f:
+                        A[r] = [x - f * y for x, y in zip(A[r], A[i])]
+            self._inv[key] = [row[n:] for row in A]
+        y = [c for v in offsets for c in v]
+        b = [math.sumprod(c, y) for c in cols]
+        x = [math.sumprod(row, b) for row in self._inv[key]]
+        out = dict(zip(tnames, x[:len(tnames)]))
+        names = self.names_sliders if scols else []
+        for s, c in zip(names, x[len(tnames):]):
+            sc = self.scale(s, age, c)
+            out[s] = c / sc if sc else 0.0
+        return out
+
+    def fit_within(self, offsets, age=3, sex="f", limit=1.5, ridge=1e-6, use=None):
+        """fit(), each value kept in what Create-a-Sim allows while fitting (templates 0..1, sliders -limit..limit):
+        one at a time until nothing moves (the sums are a positive matrix, so it settles). use: the names that may be
+        set (the rest stay 0); all by default."""
+        age = 3 if age == 7 else age
+        tnames, tcols, scols = self.columns(age, sex)
+        names = list(tnames) + (list(self.names_sliders) if scols else [])
+        cols = tcols + scols
+        keep = [k for k, n in enumerate(names) if use is None or n in use]
+        y = [c for v in offsets for c in v]
+        G = [[math.sumprod(cols[i], cols[j]) for j in keep] for i in keep]
+        b = [math.sumprod(cols[i], y) for i in keep]
+        n = len(keep)
+        lam = ridge * (sum(G[i][i] for i in range(n)) / n if n else 0.0)
+        bounds = []
+        for k in keep:
+            nm = names[k]
+            if nm in tnames:
+                bounds.append((0.0, 1.0))
+            else:
+                bounds.append((-limit * self.scale(nm, age, -1.0), limit * self.scale(nm, age, 1.0)))
+        c = [0.0] * n
+        for _ in range(2000):
+            moved = 0.0
+            for i in range(n):
+                d = G[i][i] + lam
+                if d <= 0:
+                    continue
+                r = b[i] - math.sumprod(G[i], c) + G[i][i] * c[i]
+                new = max(bounds[i][0], min(bounds[i][1], r / d))
+                moved = max(moved, abs(new - c[i]))
+                c[i] = new
+            if moved < 1e-9:
+                break
+        out = {}
+        for i, k in enumerate(keep):
+            nm = names[k]
+            if nm in tnames:
+                out[nm] = c[i]
+            else:
+                sc = self.scale(nm, age, c[i])
+                out[nm] = c[i] / sc if sc else 0.0
+        return out
+
+    def project(self, w, age, sex):
+        """A face's offsets from the stage's plain head, per point, by the formula above (one sum per coordinate,
+        done by math.sumprod in C over the columns turned on their side)."""
+        age = 3 if age == 7 else age
+        tnames, tcols, scols = self.columns(age, sex)
+        key = (age, self._sex(sex))
+        rows = self.__dict__.setdefault("_rows", {})
+        if key not in rows:
+            rows[key] = list(zip(*(tcols + scols)))
+        x = [w.get(t, 0.0) for t in tnames]
+        if scols:
+            x += [w.get(s, 0.0) * self.scale(s, age, w.get(s, 0.0)) for s in self.names_sliders]
+        p = [math.sumprod(r, x) for r in rows[key]]
+        return [p[i:i + 3] for i in range(0, len(p), 3)]
+
+    def all_keys(self, w):
+        """{(age, sex 0 male / 1 female): offsets} for the ten keys the game saves (ages 0-5, both sexes)."""
+        return {(a, s): self.project(w, a, s) for a in self.STAGES for s in (0, 1)}
+
+
 # ---------------------------------------------------------------- parents and children
 
 def character_info(charfile):
@@ -1511,7 +1727,7 @@ def character_info(charfile):
                     age = {"pu": 0, "cu": 1, "tm": 2, "tf": 2, "am": 3, "af": 3, "em": 4, "ef": 4}.get(bare(skin)[:2])
                     if age is None:   # a custom skin: the age is in the material's own name ("..._3_0_cmpm")
                         am = re.search(rb"_(\d)_\d+_cmpm", d[:300])
-                        age = int(am.group(1)) if am and int(am.group(1)) in (0, 1, 2, 3, 4) else None
+                        age = int(am.group(1)) if am and int(am.group(1)) in (0, 1, 2, 3, 4, 7) else None   # (7: young adult)
                     if age is not None and len(names) >= 2:
                         info["faces"][age] = [skin] + [n for n in names if n != skin]
         elif t == T_3IDR:
@@ -3494,6 +3710,19 @@ class Planner:
         return sorted({db["label"][g] for g in groups})
 
     # -- the game's face rig (ts2gen/rig.py): the stage faces, region masks and rules a newborn's face is built with
+    def game_faces(self, location=None):
+        """The game-exact face builder (GameFaces) for the install that plays this location's saves, or None if
+        there's no install to read. Read once per install and kept."""
+        from ts2gen import rig as R
+        inst = install_for(location)
+        res = R.res_folder(inst) if inst else None
+        if not res:
+            return None
+        cache = self.__dict__.setdefault("_game_faces", {})
+        if res not in cache:
+            cache[res] = GameFaces(self.model, R.read_sliders(res), self._rig_raw(res)["stages"])
+        return cache[res]
+
     def rig(self, location=None):
         """(the engine's face rig, how its mask weights are rounded) for the game that plays this location's saves.
         The rig is read from the install once and kept in rig_file (about 1 MB); the rounding depends on which
@@ -3622,7 +3851,7 @@ class Planner:
                     break
             _mend_shapes(shapes, rig, charfile)
         p = {"sex": sex, "shapes": shapes, "fit": None, "own": None, "file": charfile, "faces": info["faces"],
-             "tex": info["faces"].get(3) or info["faces"].get(4)
+             "tex": info["faces"].get(3) or info["faces"].get(7) or info["faces"].get(4)   # (7: a young adult's, never their elder one)
              or next(iter(info["faces"].values()), None), "style": None, "outfits": info.get("outfits", {}),
              "outfits_by_age": info.get("outfits_by_age", {}), "skin_guid": info.get("skin_guid", "")}
         if not shapes:
@@ -3632,6 +3861,16 @@ class Planner:
                 raise ValueError("no stored adult face")
             if age is not None:   # (a younger Sim shown as they are needn't have one: their own age's face is drawn)
                 p["fit"], p["own"] = self.model.settings(sex, faces[age], 3), faces[age]
+                # the same face as the game builds it, for their other ages and the other sex (GameFaces: within
+                # 0.1 mm of what the game stores for 9 in 10 Sims made in Create-a-Sim; the fit above is kept
+                # for the face at their own age, drawn from their stored face itself)
+                # (the default install's face files: the same base-game files in every install)
+                try:
+                    gf = self.game_faces()
+                    if gf and len(faces[age]) == len(gf.stages["3|%d|0|0" % (1 if sex == "f" else 0)]["v"]):
+                        p["game"] = gf.fit(faces[age], 3, sex)
+                except Exception as e:   # (an odd install: the fitted face above is drawn, as before 0.64)
+                    log.warning("3D faces: couldn't build %s's face the game's way: %s", os.path.basename(charfile), e)
         db = self._hair_db()
         for key2 in info["hair"]:
             hit = db["by_key"].get(key2)
@@ -3645,13 +3884,21 @@ class Planner:
     def _shape(self, P, age, sex01, rig):
         """A parent's face at one stage and sex (points in the stage head's order): the game's stored one, else
         (no stored shapes) the plain baby head for babies (every Sim's stored baby face is the plain head) or
-        their fitted face on that head. None if neither can be made."""
+        their face built by the game's formula from their fitted settings ("game", GameFaces), else the older
+        fitted face on that head. None if none can be made."""
         got = (P.get("shapes") or {}).get((age, sex01))
         if got:
             return got
         key = "%d|%d|0|0" % (age, sex01)
         if age == 5 and rig and key in rig["vertexBase"]:
             return [list(v) for v in rig["vertexBase"][key]]
+        if P.get("game") is not None:   # the game's own formula (GameFaces), elders included
+            try:
+                gf = self.game_faces()
+                if gf and key in gf.stages:
+                    return [[h + o for h, o in zip(hv, ov)] for hv, ov in zip(gf.stages[key]["v"], gf.project(P["game"], age, sex01))]
+            except Exception as e:   # (an odd install: the older fitted face, if there is one)
+                log.warning("3D faces: couldn't build a face the game's way: %s", e)
         if P.get("fit") is None:
             return None
         sex = "f" if sex01 else "m"

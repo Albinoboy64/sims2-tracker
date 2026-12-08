@@ -762,6 +762,49 @@ class SceneFiles(TempCase):
         with self.assertRaises(studio.Bad):
             studio.check_scene(sc)
 
+    def test_photo_sims_move_to_the_games_face_model(self):
+        """(0.64) photo Sims saved before 0.64 are re-fitted onto the game's face model once, the file kept first; one
+        that can't be matched within 0.5 mm stays as it was (still drawn the old way) and isn't tried again."""
+        base = {"sex": "f", "tone": 2, "eye": "dkbrown", "brow": "combed", "hair": "brown"}
+        os.makedirs(self.sc.root, exist_ok=True)
+        with open(os.path.join(self.sc.root, "photosims.json"), "w", encoding="utf-8") as f:
+            json.dump([dict(base, id="0" * 16, name="Near", fit={"uumodnosesmallbig": 0.5}),
+                       dict(base, id="1" * 16, name="Far", fit={"uumodearsbigsmall": 1.0}),
+                       dict(base, id="2" * 16, name="New", fit={"uumodnosesmallbig": 0.2}, v=2)], f)
+        calls = []
+        def fake(planner, spec):
+            calls.append(spec["name"])
+            return ({"uumodnosesmallbig": -0.5}, 0.2) if spec["name"] == "Near" else ({"uumodearsbigsmall": -1.5}, 9.0)
+        was = studio.migrate_photo_fit
+        studio.migrate_photo_fit = fake
+        try:
+            self.assertEqual(self.sc.migrate_photo_sims(object()), 1)
+            self.assertEqual(self.sc.migrate_photo_sims(object()), 0, "nothing tried twice")
+        finally:
+            studio.migrate_photo_fit = was
+        self.assertEqual(calls, ["Near", "Far"])
+        got = {x["name"]: x for x in self.sc.photo_sims()["sims"]}
+        self.assertEqual((got["Near"]["v"], got["Near"]["fit"]), (2, {"uumodnosesmallbig": -0.5}))
+        self.assertEqual((got["Far"]["v"], got["Far"]["fit"]), (1, {"uumodearsbigsmall": 1.0}))
+        self.assertEqual(got["New"]["v"], 2)
+        with open(os.path.join(self.sc.root, "photosims-before-0.64.json"), encoding="utf-8") as f:
+            self.assertEqual([x["name"] for x in json.load(f)], ["Near", "Far", "New"])
+        self.sc.save_photo_sim(dict(base, name="Other", fit={}))   # (saving another keeps the mark: Far isn't tried again)
+        self.assertEqual({x["name"]: x.get("tried") for x in self.sc.photo_sims()["sims"]}["Far"], 2)
+        with open(os.path.join(self.sc.root, "photosims.json"), encoding="utf-8") as f:
+            got = json.load(f)
+        got.append(dict(base, id="3" * 16, name="Later", fit={"uumodnosesmallbig": 0.1}))
+        got.append({"id": "4" * 16, "sex": "q"})   # (a damaged entry: left as it is, the others still moved)
+        with open(os.path.join(self.sc.root, "photosims.json"), "w", encoding="utf-8") as f:
+            json.dump(got, f)
+        studio.migrate_photo_fit = fake
+        try:
+            self.assertEqual(self.sc.migrate_photo_sims(object()), 0)
+        finally:
+            studio.migrate_photo_fit = was
+        self.assertTrue(os.path.exists(os.path.join(self.sc.root, "photosims-before-0.64-2.json")), "a new copy, the first kept")
+        self.assertEqual({x["name"]: x.get("tried") for x in self.sc.photo_sims()["sims"]}["Later"], 2)
+
     def test_photo_sim_facial_hair_and_templates(self):
         """(0.63) a painted beard is kept, drawn on men as adults and elders only (grey on elders), and only the game's face-layer
         beards are accepted; face templates may join the fit, each within 0..1, sliders within -1.5..1.5."""
@@ -868,6 +911,46 @@ class SceneFiles(TempCase):
         self.assertIsNone(studio.outfit_look(Game(), "missing", None))
 
     def test_photo_fit_finds_the_sliders(self):
+        # a made-up face model: three sliders' point moves and a template; the fit gets back the amounts that made a
+        # face's moves, each held within -1..1; sliders that aren't fitted (fat) are left out. 0.64: the game's model,
+        # where a slider's move is scaled by its adult scale on that side (the nose's plus side here at 0.5)
+        import random
+        rnd = random.Random(5)
+        V = 40
+        sliders = ["uumodjawnarrwide", "uumodnosesmallbig", "uumodfat"]
+        cols = {n: [rnd.uniform(-0.01, 0.01) for _ in range(3 * V)] for n in sliders + ["Cara"]}
+        scales = {"uumodnosesmallbig": (0.5, 1.0)}
+        class GF:
+            names_sliders = sliders
+            def columns(self, age, sex):
+                return ["Cara"], [cols["Cara"]], [cols[n] for n in sliders]
+            def scale(self, n, age, v):
+                pos, neg = scales.get(n, (1.0, 1.0))
+                return pos if v >= 0 else neg
+        class Planner:
+            def game_faces(self):
+                return GF()
+        def moves(w):
+            return [[sum(w.get(n, 0) * GF().scale(n, 3, w.get(n, 0)) * cols[n][3 * v + i] for n in sliders) for i in range(3)] for v in range(V)]
+        rows = list(range(V))
+        got = studio.photo_fit(Planner(), "f", rows, moves({"uumodnosesmallbig": 0.6, "uumodjawnarrwide": -0.4}), wz=1.0)
+        # (the ridge holds back the Create-a-Sim value, so a half-size side, which needs twice the value, is held a little more)
+        self.assertAlmostEqual(got["uumodnosesmallbig"], 0.6, delta=0.07, msg="in Create-a-Sim's units, its half-size plus side undone")
+        self.assertAlmostEqual(got["uumodjawnarrwide"], -0.4, delta=0.05)
+        self.assertNotIn("uumodfat", got)
+        self.assertNotIn("Cara", got)
+        neg = studio.photo_fit(Planner(), "f", rows, moves({"uumodnosesmallbig": -0.6}), wz=1.0)
+        self.assertAlmostEqual(neg["uumodnosesmallbig"], -0.6, delta=0.05, msg="the minus side's own scale")
+        big = studio.photo_fit(Planner(), "f", rows, moves({"uumodnosesmallbig": 3.0}), wz=1.0)
+        self.assertEqual(big["uumodnosesmallbig"], 1.0)   # (never past the slider's end)
+        self.assertEqual(studio.photo_fit(Planner(), "f", rows, moves({}), wz=1.0), {})   # (a plain face: nothing moved)
+        for bad_rows, bad_d in (([V], [[0, 0, 0]]), (["x"], [[0, 0, 0]]), ([0], [[0, 0]]), ([0], [[5, 0, 0]])):
+            with self.subTest(rows=bad_rows, d=bad_d):
+                with self.assertRaises(studio.Bad):
+                    studio.photo_fit(Planner(), "f", bad_rows, bad_d)
+
+    def test_photo_fit_on_the_trackers_model(self):
+        # (the fit before 0.64, still used until the game's model is switched on: PHOTO_GAME_MODEL)
         # a made-up face basis: three sliders' point moves; the fit gets back the amounts that made a face's moves,
         # each held within -1..1; sliders that aren't fitted (fat) are left out
         import random
@@ -883,18 +966,18 @@ class SceneFiles(TempCase):
         def moves(w):
             return [[sum(w.get(n, 0) * cols[k][3 * v + i] for k, n in enumerate(names)) for i in range(3)] for v in range(V)]
         rows = list(range(V))
-        got = studio.photo_fit(Planner(), "f", rows, moves({"uumodnosesmallbig": 0.6, "uumodjawnarrwide": -0.4}), wz=1.0)
+        got = studio.photo_fit_tracker(Planner(), "f", rows, moves({"uumodnosesmallbig": 0.6, "uumodjawnarrwide": -0.4}), wz=1.0)
         self.assertAlmostEqual(got["uumodnosesmallbig"], 0.6, delta=0.05)
         self.assertAlmostEqual(got["uumodjawnarrwide"], -0.4, delta=0.05)
         self.assertNotIn("uumodfat", got)
         self.assertNotIn("Cara", got)
-        big = studio.photo_fit(Planner(), "f", rows, moves({"uumodnosesmallbig": 3.0}), wz=1.0)
+        big = studio.photo_fit_tracker(Planner(), "f", rows, moves({"uumodnosesmallbig": 3.0}), wz=1.0)
         self.assertEqual(big["uumodnosesmallbig"], 1.0)   # (never past the slider's end)
-        self.assertEqual(studio.photo_fit(Planner(), "f", rows, moves({}), wz=1.0), {})   # (a plain face: nothing moved)
+        self.assertEqual(studio.photo_fit_tracker(Planner(), "f", rows, moves({}), wz=1.0), {})   # (a plain face: nothing moved)
         for bad_rows, bad_d in (([V], [[0, 0, 0]]), (["x"], [[0, 0, 0]]), ([0], [[0, 0]]), ([0], [[5, 0, 0]])):
             with self.subTest(rows=bad_rows, d=bad_d):
                 with self.assertRaises(studio.Bad):
-                    studio.photo_fit(Planner(), "f", bad_rows, bad_d)
+                    studio.photo_fit_tracker(Planner(), "f", bad_rows, bad_d)
 
     def test_your_mod_collection(self):
         # what an age and sex can wear, the game's and custom content (first, with its file from Downloads on)

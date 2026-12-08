@@ -16,6 +16,31 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.64** (the game's own face model, measured): **faces built as the game builds them.**
+  - `face3d.GameFaces` copies the game's face formula (TS2Anthropometry `STUDIO_DATA.md` section 7): template
+    weights times each stage's own template head minus its plain head (Base and Alien included, the 42 hairneck
+    points left alone), plus each slider's value times that age's scale on its side times the slider's one delta
+    (adult female head minus its mesh, laid on every head by texture place, no size scaling). Babies take no
+    sliders; young adults use the adult stage. The scales come from Skins.package (`ts2gen.rig.read_sliders`).
+  - Checked on the Legacy saves (`tools\face_other_age.py`): fitting a Sim's stored adult face and building their
+    other nine ages and sexes matches what the game stored within 0.1 mm for 1,544 of 1,714 Sims made in
+    Create-a-Sim (median 0.03 mm). The tracker's own model, used until now for Sims without stored shapes, was
+    0.2-3.4 mm off, and couldn't make an elder woman's face at all. Premade and born Sims also came closer at every
+    age. So a Sim without stored shapes now gets their other ages the game's way.
+  - Which way a slider's plus goes is settled from the saves: the game's per-age scales are lopsided, and with the
+    opposite sign the worst tenth of child faces miss by 0.36 mm instead of 0.045 mm.
+  - Expressions take the held middle frame of the game's clips, so laugh, surprise, horror and the embarrassed
+    smile match the game (each within 0.0002; laugh was up to 0.054 off). A young adult on a custom skin is no
+    longer drawn with their elder skin.
+  - `tools\face_regress.py`: every Sim in every neighbourhood hashed part by part, plus 62 Sims, babies and pets,
+    against a stored "before". Against 0.63, only the expression list changed (all 23,513 face and body hashes
+    identical; babies and pets identical).
+  - Photo Sims can be fitted on the game's model (`photo_fit`, Create-a-Sim's units and sign, each slider's own
+    adult scale per side, spec version 2, older ones moved within 0.5 mm with the file kept first), but this is
+    off (`PHOTO_GAME_MODEL`, or `S2T_STUDIO_GAME_FACES=1` for measuring) until the owner decides: on the ten
+    portraits SFace stays at 0.267 but FaceNet falls from 0.284 to 0.250 (0.236 with sliders to 1.5), because the
+    tracker's model draws faces the game can't make (ears up to twice Ear Size's reach, bigger moves on men).
+    With it off, the ten photo Sims come out identical to 0.63.
 - **0.63** (photo Sims step 1, second part): **a much closer face, and facial hair.**
   - A face recogniser now runs in the page: OpenCV zoo's SFace (8-bit, Apache 2.0) on ONNX Runtime Web 1.31.1 (MIT),
     both in `vendor/onnx`, pinned by SHA-256 like MediaPipe's files. Each face is laid on SFace's 112-pixel template by

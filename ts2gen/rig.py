@@ -26,6 +26,7 @@ from . import faceinfo
 
 RIG_FORMAT = 1
 T_GMDC, T_SHPE, T_3IDR, T_PROP, T_FACE = 0xAC4F8687, 0xFC6EB1F7, 0xAC506764, 0x8C93BF6C, 0x46414345
+T_FACEMOD = 0x0C93E3DE  # the face sliders' property sets (type=facemodifier)
 E_VERT, E_UV, E_COLOR = 0x5B830781, 0xBB8307AB, 0xDB830795
 # (age, sex 0 male / 1 female, stage mesh). Face-manager ages: 0 toddler, 1 child, 2 teen, 3 adult (young adults
 # too), 4 elder, 5 baby. The baby stage is blended too, with only the base region masks (their age flags 255
@@ -310,6 +311,52 @@ def build_rig(res_dir, progress=None):
         limits.setdefault('%s|%s' % (rec['a'], rec['b']), {})[str(key)] = [f32(rec['min']), f32(rec['max'])]
     tell(1.0)
     return {'format': RIG_FORMAT, 'stages': stages, 'rules': info['rules'], 'limits': limits}
+
+
+def read_sliders(res_dir):
+    """The human face sliders' own settings from Catalog/Skins/Skins.package's "facemodifier" property sets:
+    {slider mesh name (lower case, e.g. "uumodnosesize"): {"name", "scale": {stage age: (positive, negative)},
+    "limits": (negative, positive)}}. The scale is what the game multiplies a slider value by at each age before
+    adding its delta (TS2Anthropometry STUDIO_DATA.md, section 7: one value list for every age, each age's own
+    scales); a scale of 0 switches that side off (babies). The mesh is found as the face regions' masks are:
+    property set -> its 3IDR -> a shape in CASFace.package -> the uuMod mesh it names. Read only."""
+    skins = _Pkg(os.path.join(res_dir, 'Catalog', 'Skins', 'Skins.package'))
+    casface = _Pkg(os.path.join(res_dir, 'Sims3D', 'CASFace.package'))
+    shpe = {(e[1], e[2], e[3]): e for e in casface.of_type(T_SHPE)}
+    idr = {(e[1], e[2], e[3]): e for e in skins.of_type(T_3IDR)}
+    out = {}
+    for e in skins.of_type(T_FACEMOD):
+        pr = read_props(skins.read(e))
+        if not pr or pr.get('type') != 'facemodifier' or _int(pr.get('species', 1), 1) != 1:
+            continue
+        ie = idr.get((e[1], e[2], e[3]))
+        if ie is None:
+            continue
+        refs = _refs_3idr(skins.read(ie))
+        k = _int(pr.get('shapekeyidx', 0))
+        if not 0 <= k < len(refs):
+            continue
+        t = refs[k]
+        se = shpe.get((t[1], t[2], t[3])) or next((x for kk, x in shpe.items() if kk[1] == t[2]), None)
+        if se is None:
+            continue
+        m = re.search(rb'(uuMod[A-Za-z0-9_\-]+?)_tslocator_gmnd', casface.read(se), re.I)
+        if not m:
+            continue
+        stem = m.group(1).decode().lower()
+
+        def num(key, default):
+            try:
+                return f32(float(pr.get(key, default)))
+            except (TypeError, ValueError):
+                return default
+        s = out.setdefault(stem, {'name': pr.get('name') or stem, 'scale': {},
+                                  'limits': (num('negativelimit', -1.5), num('positivelimit', 1.5))})
+        age = _int(pr.get('age'))
+        for a, bit in AGE_FLAG.items():
+            if age & bit:
+                s['scale'][a] = (num('positivescale', 1.0), num('negativescale', 1.0))
+    return out
 
 
 def for_engine(raw, rule):

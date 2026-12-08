@@ -3442,7 +3442,7 @@
           const fo = {grey: how.grey, oval: how.oval, aug: how.aug}, want0 = await faceFeatures(ph.src, ph.L, fo), lm = await faceModelOnce();
           if (!want0 || !names.length) return fit0;
           const draw = async (fit, turn) => {
-            const f = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&spec=${encodeURIComponent(JSON.stringify({...spec, fit}))}`);
+            const f = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&spec=${encodeURIComponent(JSON.stringify({...spec, fit, v: ph.fitV ?? spec.v}))}`);
             if (f?.error) throw new Error(f.error);
             const h = await drawHead(f.face, 360, {...map.opts, hair: true, turn});
             return {h, L: lm.detect(h.cv).faceLandmarks?.[0]};
@@ -3537,6 +3537,7 @@
         }
       };
       const fitNow = async (n = ph.run) => {
+        ph.fitV = undefined;   // (a fit left unfinished doesn't decide how the next tries are drawn)
         const sex = ph.spec.sex, spec = ph.spec, map = await headMap(sex);
         if (n !== ph.run) return;
         const want = movesOf(map, ph.L, ph.cv.width, ph.cv.height), rows = [...want.keys()];
@@ -3544,6 +3545,8 @@
         let got = await api("/api/studio/photo/fit", {sex, rows, d: ask, wz: 0.3, strength: ph.strength, limit: PH.limit ?? 1, templates: PH.templates ?? 0});
         if (got?.error) throw new Error(got.error);
         if (n !== ph.run) return;
+        const fv = got.v === 2 ? 2 : 1;   // (0.64: which face model the fit is in; the photo Sim keeps it, and it's drawn with it)
+        ph.fitV = fv;   // (until the fit is the photo Sim's: the likeness search draws its tries with it)
         // (0.62) draw, compare and adjust: the face model sees only part of a slider's change on the game's head (about
         // half, more for some, less for others), so the fitted head is drawn, its points found as the photo's were,
         // and what's still off is asked for again, a few rounds. Its target is the photo's own moves as the face model
@@ -3553,7 +3556,7 @@
           const k = ph.strength / 1.5, lm = await faceModelOnce();
           ask = ask.map(d => d.map(x => x * ph.strength));
           try { for (let r = 0; r < rounds && n === ph.run; r++) {
-            const plain = {name: "", sex, fit: got.fit || {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "brown"};
+            const plain = {name: "", sex, fit: got.fit || {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "brown", v: fv};
             const f = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&spec=${encodeURIComponent(JSON.stringify(plain))}`);
             if (f?.error || n !== ph.run) break;
             const h = await drawHead(f.face, PH_SIZE, map.opts), L = lm.detect(h.cv).faceLandmarks?.[0];
@@ -3569,7 +3572,7 @@
         if ((PH.tries ?? 0) > 0 && n === ph.run) {   // (the measuring runs)
           try { got = {fit: await closer(n, PH.tries, got.fit || {})}; } catch (e) { console.warn("photo Sim: the likeness search failed, the fit before it is kept", e); }
         }
-        if (n === ph.run) spec.fit = got.fit || {};
+        if (n === ph.run) { spec.fit = got.fit || {}; spec.v = fv; ph.fitV = undefined; }   // (0.64: a fresh fit's model, whatever the photo Sim was before)
       };
       const run = async () => {
         if (!ph.cv) return;
@@ -3744,7 +3747,7 @@
             } catch (er) { return toast(`Couldn't keep the photo: ${why(er)}. Try again, or untick Keep the photo.`, true); }
           }
           let got;
-          try { got = await api("/api/studio/photosim", {sim: {name: sp.name, sex: sp.sex, fit: sp.fit, tone: sp.tone, eye: sp.eye, brow: sp.brow, hair: sp.hair, beard: sp.beard || "", style: sp.style || "", sname: sp.sname || "", outfit: sp.outfit || "", oname: sp.oname || "", photo: sp.photo || "", pick: Math.max(0, Math.min(9, ph.pick || 0)), strength: ph.strength}, id: ph.id}); }
+          try { got = await api("/api/studio/photosim", {sim: {name: sp.name, sex: sp.sex, fit: sp.fit, tone: sp.tone, eye: sp.eye, brow: sp.brow, hair: sp.hair, beard: sp.beard || "", style: sp.style || "", sname: sp.sname || "", outfit: sp.outfit || "", oname: sp.oname || "", photo: sp.photo || "", pick: Math.max(0, Math.min(9, ph.pick || 0)), strength: ph.strength, v: sp.v === 2 ? 2 : 1}, id: ph.id}); }
           catch (er) { return toast(`Couldn't save them: ${why(er)}. Try again.`, true); }
           await photoSims(true); closeDialog();
           if (ph.id) {   // (changed: everyone in the scene who is them drawn again)

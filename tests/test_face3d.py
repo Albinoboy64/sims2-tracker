@@ -1153,6 +1153,64 @@ class Face3dTests(unittest.TestCase):
         self.assertIsNone(face3d.facepose(d + b"\x00"), "a byte left over: not a pose this reader understands")
         self.assertIsNone(face3d.facepose(d.replace(b"\x0d\x00", b"\x0e\x00")), "an unknown key format")
 
+    def test_face_pose_takes_the_held_middle_frame(self):
+        # 0.64 (STUDIO_DATA.md section 11): a "-loop" pose holds still, but some channels ease in from a first key
+        # (the laugh's growl and nose); the game shows the held pose, the value at the clip's middle tick
+        names = b"l_growl\x00y_nose\x00pinch\x00zb_mouth\x00"
+        tag = b"\xf0\x05\xba\x11"
+        recs = struct.pack("<2H", 2, 0x0D) + tag + struct.pack("<2H", 2, 0x0D) + tag \
+            + struct.pack("<2H", 1, 0x0C) + tag + struct.pack("<2H", 1, 0x0D) + tag
+        keys = struct.pack("<3H", 0, 0, 0) + struct.pack("<3h", 400, 4096, 0) \
+            + struct.pack("<3H", 0x8000, 1024, 0) + struct.pack("<3H", 0x8000 | 400, 3072, 0) \
+            + struct.pack("<h", 0) + struct.pack("<3H", 0, 2048, 0)
+        d = b"cAnimResourceConst....faceblends\x00\xf0\x05\xba\x11" + names + recs + keys
+        self.assertEqual(face3d.facepose(d), {"l_growl": 0.5, "y_nose": 0.5, "zb_mouth": 0.5},
+                         "halfway between the first key and the held one at tick 200 of 400, not the first key")
+
+    def test_young_adult_shows_their_young_adult_face(self):
+        # 0.64: a young adult whose saved faces are young-adult and elder ones (a custom skin names its age 7) is
+        # drawn with the young-adult face at their own age, never the elder one
+        import tempfile
+        real = face3d.character_info
+        with tempfile.TemporaryDirectory() as d:
+            f = helpers.package(os.path.join(d, "Characters", "ya.package"), [])
+            face3d.character_info = lambda path: {"sex": "f", "hair": [], "outfits": {}, "outfits_by_age": {}, "faces": {
+                4: ["myskin_elder", "uuface-eye-green", "uuface-browcombed-grey"],
+                7: ["myskin_young", "uuface-eye-green", "uuface-browcombed-brown"]}}
+            try:
+                p = face3d.Planner(d)
+                p._hair_db = lambda: {"by_key": {}}
+                P = p.parent(f, None, need_adult=False)
+            finally:
+                face3d.character_info = real
+        self.assertEqual(P["tex"][0], "myskin_young")
+
+    def test_game_faces_follow_the_games_formula(self):
+        # 0.64 (STUDIO_DATA.md section 7): templates are whole-face terms with the hairneck points left alone; a
+        # slider's delta (adult female head minus its mesh) is laid on every stage head by texture place, scaled by
+        # that age's scale on the value's side, and babies get no sliders
+        class M:
+            def __init__(self, v, uv):
+                self.v, self.uv = v, uv
+        uv = [(0.1, 0.1), (0.2, 0.2), (0.3, 0.3)]
+        head = [[0.0, 0.0, 1.0], [0.0, 0.1, 1.0], [0.0, 0.2, 1.0]]
+        meshes = {"afFace": M(head, uv), "uumodnose": M([[0.0, 0.0, 1.0], [0.0, 0.1, 0.99], [0.0, 0.2, 1.0]], uv),
+                  "cuArchBase": M([[0.01, 0.0, 1.0], [0.01, 0.1, 1.0], [0.01, 0.2, 1.0]], uv),
+                  "buArchBase": M([[0.0, 0.0, 1.0], [0.0, 0.1, 1.0], [0.0, 0.2, 1.0]], uv)}
+        model = type("Model", (), {"mesh": lambda self, n: meshes.get(n)})()
+        stage = lambda: {"v": [list(p) for p in head], "uv": [list(t) for t in uv], "alpha": {"hairneck": [0, 0, 255]}}
+        stages = {"%d|%d|0|0" % (a, s): stage() for a in (5, 0, 1, 2, 3, 4) for s in (0, 1)}
+        sliders = {"uumodnose": {"name": "Nose", "scale": {1: (0.5, 0.25), 3: (1.0, 1.0)}, "limits": (-1.5, 1.5)}}
+        gf = face3d.GameFaces(model, sliders, stages)
+        child = gf.project({"Base": 1.0, "uumodnose": 1.0}, 1, "f")
+        self.assertEqual([[round(c, 6) for c in p] for p in child], [[0.01, 0.0, 0.0], [0.01, 0.0, 0.005], [0.0, 0.0, 0.0]],
+                         "the template skips the hairneck point; the slider is the female head minus its mesh, at half")
+        self.assertAlmostEqual(gf.project({"uumodnose": -1.0}, 1, "f")[1][2], -0.0025, 6, msg="the negative side's own scale")
+        self.assertEqual(gf.project({"uumodnose": 1.0}, 5, "m"), [[0.0, 0.0, 0.0]] * 3, "babies take no sliders")
+        w = gf.fit(gf.project({"uumodnose": 0.8}, 3, "f"), 3, "f")
+        self.assertAlmostEqual(w["uumodnose"], 0.8, 4)
+        self.assertEqual(gf.project({"uumodnose": 1.0}, 7, "m"), gf.project({"uumodnose": 1.0}, 3, "m"), "young adults use the adult stage")
+
     def test_head_pose_animations_read(self):
         # the game's portrait head poses: bone names, a record per component, signed 16-bit keys (degrees x 128)
         names = b"neck\x00head\x00"
