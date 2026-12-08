@@ -423,6 +423,88 @@ What this says, with one rater and small counts:
 A second, shorter round comes once B13 and B14 have candidates: plain against distinct, three Sims-style gains, and
 each Sim's own hair and colours.
 
+### B13, lifelike test heads with a known shape (8 Dec)
+**The heads.** 48 MakeHuman heads made with its Blender add-on (MPFB, outputs CC0), rendered in Cycles with skin,
+eyes, brows, hair, clothes and studio light. They cover men and women at four ages (child, teen, adult and elder), with
+an average head and five varied heads for each pair. Each head has four views: front (85 mm lens at 1.2 m), turned
+15° and 30°, and a selfie (26 mm at 0.4 m), so 192 pictures. Downloads are in `Desktop\Claude\downloads\mh-heads` with
+hashes and licences: Blender 5.3.1 portable (its zip matches the official hash), MPFB and the CC0 asset pack. The tools
+are in `tools/test_heads` (`make_heads.py`, `heads_blender.py`, `upload.py`, `read.js`, `analyse.py`), for measuring
+only. Each face point is matched to a point on the MakeHuman body that sits within 1.27 mm of it on all eight average
+heads.
+
+**The photo reading's error, mm per point** (MediaPipe's points laid on the true points by turn, size and shift; the
+shared habit is the part every head has in common):
+
+| View | In the picture | Shared habit | Depth | Depth too deep by | Lens (perspective) |
+|---|---|---|---|---|---|
+| Front | 2.68 | 1.43 | 15.3 | 15% | 1.31 |
+| Turned 15° | 4.44 | 3.79 | 14.7 | 12% | 1.28 |
+| Turned 30° | 7.49 | 7.05 | 13.3 | 8% | 1.21 |
+| Selfie | 3.01 | 1.93 | 15.8 | 14% | 3.82 |
+
+Front view by region (all, then shared habit): outline 4.16 / 2.13, brows 3.17 / 1.88, nose 2.34 / 1.07, lips 1.98 /
+0.91, eyes 1.78 / 0.75. By age: child 2.32, teen 2.95, adult 2.41, elder 2.96.
+- **In the picture the reading is good** (2-3 mm front-on; about half of that is a shared habit that can be taken
+  off), and worst at the face outline and brows.
+- **Turned heads are mostly a shared habit.** At 30° the error is 7.5 mm, of which 7 mm is the same on every head,
+  mostly at the outline. So it can be learned and corrected per angle, which matters for B5's side photos.
+- **Depth is the weak part:** 13-16 mm, read 8-15% too deep, with the lower face (lips, chin) read too far back.
+  Today's fit already gives depth a weight of 0.3, and this supports keeping it low.
+- **A selfie's lens adds 3.8 mm** against 1.3 mm at portrait distance.
+
+**The mapping: where the shared push comes from.** Each head goes through the server's photo fit three ways:
+- **read**, today's route: the photo's points against MediaPipe's reading of the plain Sim head;
+- **middle**: the head's true points against that same reading of the Sim head;
+- **true**: the true points against the plain Sim head's own vertices.
+
+| Per sex (24 heads each) | Men | Women |
+|---|---|---|
+| Size of the average fit (slider units): read / true | 1.81 / 3.83 | 1.74 / 3.19 |
+| Average fit against real people's shared push (cosine): read / true | 0.46 / 0.46 | 0.68 / 0.29 |
+| Same, depth left out: read / true | 0.51 / 0.41 | 0.64 / 0.35 |
+| Sliders at the ±1 limit: read / middle / true | 4% / 33% / 22% | 5% / 28% / 17% |
+| Share of the asked move the sliders can't make (resid): read / true | 0.47 / 0.86 | 0.52 / 0.86 |
+| Same, depth left out: read / true | 0.46 / 0.62 | 0.51 / 0.59 |
+
+- **The shared push is mostly real.** MakeHuman heads read through today's route get the same push real people get
+  (cosine 0.46-0.68). Their true shape against the Sim head points the same way (0.29-0.46), and is about twice as
+  big. So a human face really does differ from the Sim head in that direction, as D2's measured gap says. The reading
+  isn't inventing it: it sees about half of it, and least of all the depth.
+- **Most of the true gap is depth, and the sliders can't make it.** A human face sits about 10 mm further from the Sim
+  head front to back than across or up. The fit leaves 86% of the true move unmade with depth, and 60% without it.
+  This is why copying a person literally can't work. It also fits the owner's note on B12 that literal features look
+  too small: the fit spends its range on a gap the game can't close.
+- **What makes a head itself does come through.** Taking each sex's average off both the read and the true fits, so
+  that each head's own difference is compared, the reading's difference points the way of the true one at a cosine of
+  0.48-0.53 (0.56-0.63 with depth left out). It is 78-92% of the true size. That is clearly better than chance (about
+  0 across 60 sliders), but noisy. B14 and B4 should therefore start from "distinct", not "literal", and keep only
+  the strongest differences, as B4's step 4 says.
+- **The game's ceiling.** With perfect points, a head's own difference from the average head of its sex and age
+  (median 4.6 mm per point) is made by the sliders up to a resid of 0.59 (0.52 without depth), with 6% at the
+  limit. So the sliders can carry roughly two thirds of what makes a face itself, measured by squared size. Nothing
+  past that is worth chasing.
+
+**A bug found on the way, fixed in this version:** the page's shared face model (used by `findFaces`, `headMap` and
+the photo dialog) froze in a long visit and gave the first picture's face for every later one (121 of 192 renders).
+The cause was a pile-up in the page:
+- MediaPipe draws each picture through a WebGL context of its own, even on the CPU.
+- `findFaces` made and closed a pose model for every photo, about five contexts each, and closed ones weren't freed.
+- After about 440 contexts (some 85 photos), the browser dropped the oldest live one: the shared face model's.
+- With that fixed, the next limit was memory: each model made and closed per photo kept its memory until the
+  browser tidied up.
+
+The fix:
+- Every MediaPipe task in the page is now made by one helper (`mpTask`) on a canvas of its own, and closing a task
+  frees its context at once.
+- The shared face model and the hair segmenter are made again if their context is ever lost.
+- Photos share one pose model, kept like the face model.
+
+Checked: 600 `findFaces` calls in one page with no wrong reading, only three WebGL contexts made in all, and about
+ten times quicker. With the scene open, `headMap` works for both sexes, and the Studio page checks pass. Earlier
+results stand: 799 fits in 94 bench files have no two portraits with the same fit, which a frozen model would have
+given.
+
 ### Research pass, part 3 (8 Dec; reading only, nothing downloaded)
 Full notes in the session notes (`model_research_8dec_part3.md`). What each open item starts from:
 - **B11 age:** MiVOLO v2 (best open model in a February 2026 test of 34) in the capture helper. Its weights are
