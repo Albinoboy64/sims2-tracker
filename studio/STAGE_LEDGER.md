@@ -319,8 +319,40 @@ One photo and single pairs, so these are well inside the judges' noise; neither 
 clearly. By eye, the artist's Rod keeps his long, narrow face, narrow chin and small mouth, while our fits come out
 wider in the jaw, cheeks and mouth. It's one example, but it points the same way as the shared push: a human maker
 carries over what's distinctive, the literal fit copies proportions, and the face judges can't be trusted to tell
-the two apart. B12's people's test is the measure; Rod's game face and photos join it as a reference case (with more
-photos the owner supplied, once saved).
+the two apart. B12's people's test is the measure; Rod's game face and photos join it as a reference case.
+
+**Two more photos (the owner's, 8 Dec; source and licence unknown, measuring only, `downloads\rod-humble`):** longer
+hair, closer to the game's era. Photo 2 is front on, photo 3 slightly turned.
+- **Our fit is steady without the search:** the three photos give faces 1.3-2.4 mm apart (sliders cosine 0.87-0.95).
+  With the search they scatter to 3.5-9.6 mm apart (cosine 0.61-0.76), so the search wanders far from what the photo
+  shows. That's a measure for 0.67's search work: the same person's photos should give the same face.
+- **Still a different face from the artist's:** every fit is 9.0-10.5 mm from the artist's Rod (cosine −0.07 to
+  0.06), and the mean of the three less the shared push is no closer (8.1 mm, cosine −0.20). Run through the same
+  photo reading, the drawn game Rod reads only partly back (6.78 mm from its own face, cosine 0.29, as the game-Sim
+  exam found), and the photo fits don't match that reading either (cosine −0.19 to −0.05). The fit picked a different
+  eye colour from each photo (dark brown, dark blue, green); his are blue-grey.
+- **The judges, every face against all three photos and ten other men** (margin: mean over his three photos less the
+  mean over the others; rank: where each of his photos falls among the ten men, 1 = above all of them):
+
+| Face | SFace margin | SFace ranks | FaceNet margin | FaceNet ranks |
+|---|---|---|---|---|
+| Plain head | −0.065 | 7, 7, 9 | +0.062 | 8, 3, 3 |
+| The artist's Rod | +0.021 | 5, 5, 5 | +0.085 | 7, 3, 3 |
+| Our fit of photo 1, no search | −0.014 | 5, 6, 6 | +0.249 | 1, 1, 1 |
+| Our fit of photo 2, no search | +0.033 | 4, 4, 4 | +0.253 | 4, 1, 1 |
+| Our fit of photo 3, no search | +0.043 | 4, 4, 4 | +0.266 | 4, 1, 1 |
+| Our fit of photo 2, search | +0.165 | 2, 1, 1 | +0.309 | 2, 1, 1 |
+| Our fit of photo 3, search | +0.162 | 2, 1, 1 | +0.272 | 4, 1, 1 |
+
+  The searched fits chase SFace on their own photo, but they also rank first on his other photos, which they never
+  saw, and FaceNet agrees. So both judges find our fits more like him than the artist's Rod, on photos the fit didn't
+  use. By eye the artist's version still keeps his long, narrow face better; our fits carry a half smile into the
+  mouth corners (Mouth corners at +1 on photos 2 and 3), which is B1's expression problem.
+
+So Rod doesn't settle literal against distinctive: the judges prefer our literal fits, while the eye and the artist
+prefer the narrow caricature, and the judges are known to favour human-like proportions. That's exactly the
+disagreement B12's people's test is for, and Rod is now its reference case: the artist's version, our fits and the
+B14 candidates, judged by people against his three photos.
 
 ## Version notes
 
