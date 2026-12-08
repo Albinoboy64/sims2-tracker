@@ -385,8 +385,43 @@ The first set is 136 questions, about 15 minutes, kept in `Desktop\Claude\likene
 - **Every Sim has the same hair, brows, eyes and skin tone**, so this set judges face shape alone. The set with each
   Sim's own hair and colours follows once D1 and B10 exist.
 
-Waiting on the owner's answers. The judges are then checked against people's picks, and B14's settings start from
-whichever method people prefer.
+**The owner's answers (8 Dec, 118 of 136; a first try judged on a different question was set aside):**
+
+| Pair | Picks | Can't tell | Sign test p |
+|---|---|---|---|
+| distinct against Sims-style try | 17 : 2 | 5 | 0.001 |
+| plain against literal | 6 : 1 | 0 | 0.13 |
+| literal against distinct | 13 : 9 | 1 | 0.52 |
+| Sims-style try against literal | 12 : 10 | 1 | 0.83 |
+| the artist's Rod against our three | 5 : 3 | 0 | (too few) |
+
+Bradley-Terry: plain 1.93, artist 1.00, distinct 0.91, literal 0.71, Sims-style try 0.45. Line-ups: the owner
+picked the right person 20 times in 29 (69%, chance 20%): literal 9 of 11, Sims-style 5 of 8, distinct 5 of 9, the
+artist's Rod 1 of 1. While answering, the owner noted that the literal faces' features look far too small on a Sim
+head: the shared push narrowing the eyes and shrinking the ears.
+
+**The judges against people:**
+
+| Judge | Agrees on pairs (ties left out) | p | Line-ups right |
+|---|---|---|---|
+| SFace | 43 of 75 (57%) | 0.25 | 9 of 30 |
+| SFace, identity margin | 41 of 75 (55%) | 0.49 | |
+| FaceNet | 41 of 75 (55%) | 0.49 | 9 of 30 |
+| FaceNet, identity margin | 44 of 75 (59%) | 0.17 | |
+
+What this says, with one rater and small counts:
+- **Neither judge passes B12's check.** Their pair picks are no better than a coin, and they find the right person in
+  a line-up 9 times in 30, against the owner's 20 in 29. So they can't steer the mapping's settings, and a search
+  that chases them (0.63's) may be moving faces in ways people don't see. This agrees with Rod's searched faces
+  scattering. From here F4's "better" needs people's choices as well; the judges stay as a guard against big drops.
+- **The Sims-style try is too strong.** Gain 1.6 lost to distinct 17 to 2. B4 starts at the research's 15-45% steps.
+- **Plain beat literal 6 to 1.** It's only 7 pairs, but it points at the fit adding changes that make faces look less
+  like the person. The photo reading's exam (B13) is the way to find out which ones.
+- **Literal against distinct is open** (13 to 9). Taking the push off didn't lose likeness, and the owner sees the
+  literal faces' features as too small, so B14 tries both, with B13's heads to separate real anatomy from misreading.
+
+A second, shorter round comes once B13 and B14 have candidates: plain against distinct, three Sims-style gains, and
+each Sim's own hair and colours.
 
 ### Research pass, part 3 (8 Dec; reading only, nothing downloaded)
 Full notes in the session notes (`model_research_8dec_part3.md`). What each open item starts from:
