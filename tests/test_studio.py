@@ -945,6 +945,25 @@ class SceneFiles(TempCase):
         big = studio.photo_fit(Planner(), "f", rows, moves({"uumodnosesmallbig": 3.0}), wz=1.0)
         self.assertEqual(big["uumodnosesmallbig"], 1.0)   # (never past the slider's end)
         self.assertEqual(studio.photo_fit(Planner(), "f", rows, moves({}), wz=1.0), {})   # (a plain face: nothing moved)
+        # 0.67, B11: a child's photo is fitted on the child's head with the child's scales (here the nose at 0.4 on
+        # both sides; the hold is on the value, so a small scale is held back a little more), so the same face comes back as the same values instead of an adult's pushed further
+        asked = []
+        scales_by_age = {1: {"uumodnosesmallbig": (0.4, 0.4)}, 3: scales}
+        GF.columns = lambda self, age, sex: asked.append(age) or (["Cara"], [cols["Cara"]], [cols[n] for n in sliders])
+        GF.scale = lambda self, n, age, v: scales_by_age[age].get(n, (1.0, 1.0))[0 if v >= 0 else 1]
+        child = [[0.4 * 0.6 * cols["uumodnosesmallbig"][3 * v + i] for i in range(3)] for v in range(V)]
+        self.assertAlmostEqual(studio.photo_fit(Planner(), "f", rows, child, wz=1.0, age=1)["uumodnosesmallbig"], 0.6, delta=0.12)
+        self.assertEqual(asked[-1], 1, "the child's own columns")
+        self.assertLess(studio.photo_fit(Planner(), "f", rows, child, wz=1.0)["uumodnosesmallbig"], 0.5, "read with the adult scale it looks smaller")
+        studio.photo_fit(Planner(), "f", rows, child, wz=1.0, age=9)
+        self.assertEqual(asked[-1], 3, "an age that isn't offered falls back to the adult head")
+        scales_by_age[4] = scales
+        studio.photo_fit(Planner(), "m", rows, child, wz=1.0, age=4)
+        self.assertEqual(asked[-1], 4, "an elder man's own head")
+        studio.photo_fit(Planner(), "f", rows, child, wz=1.0, age=4)
+        self.assertEqual(asked[-1], 3, "an elder woman is drawn on the adult woman's head, so her points use its columns")
+        GF.columns = lambda self, age, sex: (["Cara"], [cols["Cara"]], [cols[n] for n in sliders])
+        GF.scale = lambda self, n, age, v: scales.get(n, (1.0, 1.0))[0 if v >= 0 else 1]
         for bad_rows, bad_d in (([V], [[0, 0, 0]]), (["x"], [[0, 0, 0]]), ([0], [[0, 0]]), ([0], [[5, 0, 0]])):
             with self.subTest(rows=bad_rows, d=bad_d):
                 with self.assertRaises(studio.Bad):

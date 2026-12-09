@@ -2846,6 +2846,7 @@ def _fit_value(k, x):
     return round(_num(x, 0, 1), 4) if k in TEMPLATES else round(_num(x, -SLIDER_LIMIT, SLIDER_LIMIT), 4)
 
 
+PHOTO_AGES = {"Child": 1, "Teen": 2, "Adult": 3, "Elder": 4}   # (0.67, B11: the ages a photo can show; young adults use the adult head)
 PHOTO_SPEC = 2   # (0.64) the photo Sim format: 2 = slider values in Create-a-Sim's units and sign, drawn by the game's formula
 # (0.64) New photo Sims fitted on the game's own face model (photo_fit) rather than the tracker's (photo_fit_tracker), and
 # older ones moved to it. On since 0.64b (owner, 8 Dec), so the face Studio draws is one the game can make. Measured on
@@ -2872,7 +2873,7 @@ def _face_prior():
 
 def _photo_spec(v):
     """A photo Sim as the page sends it: {name, sex, fit {slider: -1..1}, tone 1-4, eye, brow, hair}."""
-    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "pick", "strength", "made", "id", "v", "tried"), "photo Sim")
+    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "pick", "strength", "made", "id", "v", "tried", "age"), "photo Sim")
     fit = v.get("fit") or {}
     if not isinstance(fit, dict) or len(fit) > 100 or any(not isinstance(k, str) or not (re.fullmatch(SLIDER, k) or k in TEMPLATES) for k in fit):
         raise Bad("that photo Sim's face isn't what the Studio writes")
@@ -2886,6 +2887,7 @@ def _photo_spec(v):
             "outfit": _text(v.get("outfit"), 17, WEAR_KEY), "oname": _text(v.get("oname"), 120),   # (0.50: their everyday clothes, by key)
             "photo": _text(v.get("photo"), 16, r"[0-9a-f]{16}"),   # (0.49: the photo, only if the player chose to keep it: a picture in studio/pictures)
             "pick": int(_num(v.get("pick", 0), 0, 9)), "strength": _num(v.get("strength", 1.5), 0.5, 2),   # (0.49: which face in it, and how closely it was followed)
+            **({"age": v["age"]} if v.get("age") in PHOTO_AGES and v["age"] != "Adult" else {}),   # (0.67, B11: the photo's age, which the scene shows them at first)
             "v": PHOTO_SPEC if v.get("v") == PHOTO_SPEC else 1,   # (0.64: 2 = the fit in the game's own units and sign; 1 = before)
             **({"tried": PHOTO_SPEC} if v.get("tried") == PHOTO_SPEC and v.get("v") != PHOTO_SPEC else {})}   # (0.64: couldn't be moved; not tried again)
 
@@ -2935,7 +2937,7 @@ def photo_face(planner, game, spec, outfit="everyday", oseed=0, stance="", age=N
             planner._whole, planner._anim_key, planner._studio, planner._partner_age = False, "", False, None
 
 
-def photo_fit(planner, sex, rows, deltas, wz=0.3, strength=1.0, limit=1.0, templates=0.0, prior=None, weights=None, report=None, aim=None, aim_hold=1.0):
+def photo_fit(planner, sex, rows, deltas, wz=0.3, strength=1.0, limit=1.0, templates=0.0, prior=None, weights=None, report=None, aim=None, aim_hold=1.0, age=3):
     """{slider: amount}: Create-a-Sim's sliders that move these points of the plain adult head (rows: point numbers
     in the head's order) by these amounts (metres, the head's own axes), each kept within -limit..limit (a ridge fit,
     then held within range one slider at a time). wz: how much the depth counts (the photo's is a guess). templates
@@ -2949,18 +2951,24 @@ def photo_fit(planner, sex, rows, deltas, wz=0.3, strength=1.0, limit=1.0, templ
     report (0.67a): a dict given the share of the asked moves the fitted sliders leave unexplained ("resid", 0..1+,
     weighted as the fit weights them), for the bench's loss breakdown.
     aim (0.67a): {slider: value} each slider is held towards instead of 0 (the learned mapping's guess from the face
-    points), aim_hold times the plain hold; sliders it leaves out keep the plain hold towards 0."""
+    points), aim_hold times the plain hold; sliders it leaves out keep the plain hold towards 0.
+    age (0.67, B11): the photo's life stage (1 child, 2 teen, 3 adult, 4 elder). The rows are that stage's head points
+    and each slider moves them as the game moves them at that age (the same values make every age, A6), so a child's
+    photo isn't read as an adult head pushed to extremes."""
     prior = PHOTO_PRIOR if prior is None else prior
     gf = planner.game_faces()
     if gf is None:
         raise Bad("the game's face sliders aren't read yet")
-    tnames, tcols, scols = gf.columns(3, sex)
+    age = age if age in (1, 2, 3, 4) else 3
+    # (Studio draws an elder woman on the adult woman's head, 571 points, until elder women get a made face of their
+    # own (plan A1b), so her points are matched to that head's columns; the elder scales still apply.)
+    tnames, tcols, scols = gf.columns(3 if (age == 4 and sex == "f") else age, sex)
     names, cols = list(tnames) + list(gf.names_sliders), list(tcols) + list(scols)
     use = [k for k, n in enumerate(names) if (re.fullmatch(SLIDER, n) and n not in NOT_FITTED) or (templates > 0 and n in TEMPLATES)]
     if not use:
         raise Bad("the game's face sliders aren't read yet")
     # (each one's scale on its plus and minus side: 1 for templates; the fit works on the moves themselves, c = v x scale)
-    side = [(1.0, 1.0) if names[k] in TEMPLATES else (gf.scale(names[k], 3, 1.0), gf.scale(names[k], 3, -1.0)) for k in use]
+    side = [(1.0, 1.0) if names[k] in TEMPLATES else (gf.scale(names[k], age, 1.0), gf.scale(names[k], age, -1.0)) for k in use]
     W = (1.0, wz, 1.0)   # (the head's axes: x across, y to the front (the photo's guess of depth), z up)
     A = []   # (row of the basis, weight, target)
     V = len(cols[0]) // 3
@@ -3118,7 +3126,7 @@ def migrate_photo_fit(planner, spec):
     return fit, worst
 
 
-def bench_truth(planner, charfile, sex, fit, moves=None, made=None):
+def bench_truth(planner, charfile, sex, fit, moves=None, made=None, age=3, fit_age=None):
     """(0.67a, the ground-truth test; bench only) How close a photo fit of a drawn game Sim came to the face the game
     stored for them (resource 0xCCCEF852, their adult face of their own sex). Gives, in mm per point over the head:
     "fit_mm", the fitted face against the stored one; "best_mm", the closest the photo fit's own sliders can come
@@ -3129,35 +3137,38 @@ def bench_truth(planner, charfile, sex, fit, moves=None, made=None):
     loss broken down. "seen": how the seen moves follow the true ones (per axis of the head, the slope of seen against
     true, its R^2, and the true moves' size in mm); "given_true_mm": the photo fit given the true moves at those
     points (perfect face points); "first_mm": the first fit from the seen moves alone, before the rounds.
-    made (instead of charfile): a face made from these sliders (a photo Sim's values), for faces the sliders can make."""
+    made (instead of charfile): a face made from these sliders (a photo Sim's values), for faces the sliders can make.
+    age (0.67, B11): the stage compared (1 child, 2 teen, 3 adult, 4 elder): their stored face for it, and the fit's
+    values drawn at it; fit_age, the age the fit was made at (the photo fit's own head)."""
     import face3d
     from ts2gen import genetics as G
+    fit_age = age if fit_age is None else fit_age
     gf = planner.game_faces()
     if gf is None:
         return None
     (rig, _) = planner.rig()
     s01 = 1 if sex == "f" else 0
     if made is not None:
-        y = gf.project(dict(made), 3, sex)
+        y = gf.project(dict(made), age, sex)
     else:
         faces = None
         for t, g, i, i2, off, size, comp in face3d._package_index(charfile):
             if t == face3d.T_LXNR:
                 faces = G.parent_faces(face3d.read_res(charfile, off, size, comp), rig)
                 break
-        if not faces or (3, s01) not in faces:
+        if not faces or (age, s01) not in faces:
             return None
-        base = rig["vertexBase"]["3|%d|0|0" % s01]
-        y = [[a - b for a, b in zip(v, h)] for v, h in zip(faces[(3, s01)], base)]
+        base = rig["vertexBase"]["%d|%d|0|0" % (age, s01)]
+        y = [[a - b for a, b in zip(v, h)] for v, h in zip(faces[(age, s01)], base)]
     rms = lambda P: 1000 * math.sqrt(sum(math.dist(p, q) ** 2 for p, q in zip(P, y)) / len(y))
     allowed = [k for k in gf.names_sliders if re.fullmatch(SLIDER, k) and k not in NOT_FITTED]
-    best = gf.fit_within(y, 3, sex, limit=1.0, use=allowed)
-    truth = gf.fit(y, 3, sex)
-    out = {"fit_mm": round(rms(gf.project(dict(fit), 3, sex)), 3), "best_mm": round(rms(gf.project(best, 3, sex)), 3),
+    best = gf.fit_within(y, age, sex, limit=1.0, use=allowed)
+    truth = gf.fit(y, age, sex)
+    out = {"fit_mm": round(rms(gf.project(dict(fit), age, sex)), 3), "best_mm": round(rms(gf.project(best, age, sex)), 3),
            "plain_mm": round(rms([[0.0, 0.0, 0.0]] * len(y)), 3),
            "truth": {k: round(v, 3) for k, v in truth.items() if abs(v) >= 0.01}}
     rows, want = (moves or {}).get("rows"), (moves or {}).get("want")
-    if isinstance(rows, list) and isinstance(want, list) and 10 <= len(rows) == len(want) <= 600             and all(isinstance(v, int) and 0 <= v < len(y) for v in rows) and all(isinstance(d, list) and len(d) == 3 for d in want):
+    if fit_age == age and isinstance(rows, list) and isinstance(want, list) and 10 <= len(rows) == len(want) <= 600             and all(isinstance(v, int) and 0 <= v < len(y) for v in rows) and all(isinstance(d, list) and len(d) == 3 for d in want):
         want = [[_num(x, -1, 1) for x in d] for d in want]
         yr = [y[v] for v in rows]
         seen = []
@@ -3169,9 +3180,9 @@ def bench_truth(planner, charfile, sex, fit, moves=None, made=None):
             seen.append({"slope": round(k, 3), "r2": round(r2, 3), "true_mm": round(1000 * math.sqrt(st / len(yr)), 3),
                          "seen_mm": round(1000 * math.sqrt(sw / len(yr)), 3)})
         out["seen"] = seen
-        out["given_true_mm"] = round(rms(gf.project(photo_fit(planner, sex, rows, yr), 3, sex)), 3)
-        out["given_true_wz1_mm"] = round(rms(gf.project(photo_fit(planner, sex, rows, yr, wz=1.0), 3, sex)), 3)
-        out["first_mm"] = round(rms(gf.project(photo_fit(planner, sex, rows, want, strength=1.5), 3, sex)), 3)
+        out["given_true_mm"] = round(rms(gf.project(photo_fit(planner, sex, rows, yr, age=fit_age), age, sex)), 3)
+        out["given_true_wz1_mm"] = round(rms(gf.project(photo_fit(planner, sex, rows, yr, wz=1.0, age=fit_age), age, sex)), 3)
+        out["first_mm"] = round(rms(gf.project(photo_fit(planner, sex, rows, want, strength=1.5, age=fit_age), age, sex)), 3)
     return out
 
 
@@ -3772,7 +3783,7 @@ def handle_post(h, path, body):
                 aim = {k: _num(v, -SLIDER_LIMIT, SLIDER_LIMIT) for k, v in aim.items()} if aim else None
                 fit = photo_fit(planner, body["sex"], rows, deltas, _num(body.get("wz", 0.3), 0, 1), _num(body.get("strength", 1), 0, 2),
                                 _num(body.get("limit", 1), 0.5, SLIDER_LIMIT), _num(body.get("templates", 0), 0, 100), weights=ws, report=rep,
-                                aim=aim, aim_hold=_num(body.get("aimHold", 1), 0, 1000))
+                                aim=aim, aim_hold=_num(body.get("aimHold", 1), 0, 1000), age=PHOTO_AGES.get(body.get("age") or "Adult", 3))
             else:
                 fit = photo_fit_tracker(planner, body["sex"], rows, deltas, _num(body.get("wz", 0.3), 0, 1), _num(body.get("strength", 1), 0, 2),
                                         _num(body.get("limit", 1), 0.5, SLIDER_LIMIT), _num(body.get("templates", 0), 0, 100))
@@ -3821,7 +3832,9 @@ def handle_post(h, path, body):
                 hood_dir = h.watcher.hood_path(h._hood(hood)) if h._hood(hood) else None
                 f = face3d.character_file(hood_dir, guid) if hood_dir else None
                 planner = h._get_planner()
-                return h._send(200, (bench_truth(planner, f, sex, {k: _num(v, -2, 2) for k, v in fit.items()}, mv) if f else None) or {"error": "no stored face"})
+                ages = PHOTO_AGES.get(body.get("age") or "Adult", 3), PHOTO_AGES.get(body.get("fitAge") or body.get("age") or "Adult", 3)   # (0.67, B11)
+                return h._send(200, (bench_truth(planner, f, sex, {k: _num(v, -2, 2) for k, v in fit.items()}, mv, age=ages[0], fit_age=ages[1]) if f else None)
+                               or {"error": "no stored face"})
             return h._send(200, sc.save_bench(body.get("name"), body.get("data")))
         if path == "/api/studio/autosave":
             if body.get("clear") is True:

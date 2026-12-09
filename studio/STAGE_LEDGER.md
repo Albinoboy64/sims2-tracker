@@ -580,8 +580,88 @@ his few features further still, several past ±1.
 **Round 2 of people's choices** (`Desktop\Claude\likeness-test\round2`, 144 questions, about 20 minutes): 120
 pairs, five per portrait (average against carried, carried against few features, carried against Sims style, Sims
 style against distinct, distinct against literal), and 24 line-ups (carried and few features for 12 portraits).
-Each Sim wears its own hair, skin, hair and eye colours. Waiting for the owner. The answers decide the mapping and
-B4's settings; the judges are only a guard.
+Each Sim wears its own hair, skin, hair and eye colours. The answers decide the mapping and B4's settings; the
+judges are only a guard.
+
+**The owner's answers (144, 8 Dec):**
+
+| Pair | Result |
+|---|---|
+| Average Sim against carried | 8 to 14 (2 can't tell) |
+| Carried against few features | 14 to 10 |
+| Carried against Sims style | 16 to 8 |
+| Sims style against distinct | 22 to 2 |
+| Distinct against literal | 16 to 8 |
+| Bradley-Terry | carried 1.87, Sims style 1.33, few features 1.21, average Sim 1.05, distinct 0.32, literal 0.21 |
+| Line-ups | carried: the right person 6 times in 10 (2 by chance); few features 2 in 10 (chance) |
+
+The judges, as a guard (no search, 23 portraits): SFace literal 0.157, carried 0.141, Sims style 0.149, few features
+0.118, average Sim 0.113; FaceNet 0.130, 0.123, 0.148, 0.103, 0.087. Both judges rank the faces nearer to a human
+higher, as in round 1, where they agreed with the owner no more often than chance.
+
+**Decision:** the carried face (gain 1) is the photo dialog's default for adults (`PHOTO_DISTINCT`, `PHOTO_CARRY`
+in scene.js; the bench can still set `distinct: false` for the literal fit). It's the clearest winner in both pairs
+and line-ups, and makes faces exactly as varied as the game's own Sims. B4's Sims-style face starts from it: gain 2
+on everything lost 8 to 16, and a few strong features lost 10 to 14 with line-ups at chance, so neither is the
+Sims-style default yet. The automatic likeness search no longer runs by itself (`PHOTO_AUTO_SEARCH`): it chases the
+judges, which pull the face back towards literal; Find a closer likeness still runs it on request. The search's
+guard, range and length are the next item, judged by people's choices and the same-person check.
+
+Not yet covered: children and teens keep the literal fit, because the averages are the adult head's. They need
+their own average moves (B11's tuning portraits by age band). Elders are fitted as adults since B11 (below), so they
+get the carried face.
+
+### B1 and B11 on the ground-truth exam (8-9 Dec)
+Game Sims from Strangetown drawn by Studio's face view and put through the photo fit as if they were photos (literal
+fit, no search, three rounds), against the face the game stored for them, in mm a point over the head.
+
+**B1, the expression** (16 adults, drawn with the game's own smile and laugh; the answer is still their neutral face):
+
+| Run | Neutral | Smile | Laugh |
+|---|---|---|---|
+| Nothing done | 5.34 | 6.44 | 8.33 |
+| Smiling points count for less (0.7, the cheap baseline) | 5.35 | 6.45 | 8.23 |
+| Expression taken off, half strength | 5.28 | 6.22 (12 of 16 closer) | 7.31 (15 of 16) |
+| Expression taken off, full strength | 5.32 | 6.13 (13 of 16) | 6.62 (16 of 16) |
+| The same with the round guard (below) | 4.94 | | 6.35 (16 of 16) |
+
+The plain head is 4.62. Taking the expression off at full strength wins clearly and costs nothing on neutral faces;
+the cheap baseline does nothing, so it isn't used. **Adopted:** `PHOTO_EXPR = 1` (the bench's `expr` still sets
+it). Because the carried face takes the average person's moves off, the averages are rebuilt with each portrait's
+expression taken off first (run `b1p-lit`; they move by up to 2.5 mm a point, mostly the average smile), so the
+smile isn't taken off twice.
+
+**The round guard.** The fit's three rounds draw the Sim, read it again and ask for what's still off. Where the
+face model barely sees a slider's change (girls' and teen girls' heads: slopes of seen against true moves near 0,
+against 0.1-0.4 for boys and adults) each round asks for more until sliders sit at their ends: teen girls fitted on
+their own head ended with 6.8 sliders at ±1 and 4.8-7.4 mm against 2.7-3.6 for doing nothing. **Adopted:**
+`PH.bestRound` (on by default) draws each round's fit and keeps the one whose drawn face came closest to what was
+asked. Neutral adults 5.34 to 4.94 mm (11 of 16 closer, none worse); laughing 6.62 to 6.35 (8 closer, none worse).
+
+**B11, the photo's age** (24 Sims: 4 children, 4 teens and 4 elders of each sex, drawn at their own age). The
+first runs were void: the server hadn't been restarted, so its fit ignored the age and every drawn Sim was refused (a
+blank picture). Re-run on 9 Dec with the new code:
+
+| Fitted on | Child | Teen | Elder men | Elder women |
+|---|---|---|---|---|
+| The adult head (as before) | 2.99 | 3.96 | 5.01 | 3.46 |
+| Their own age's head | 2.12 | 3.73 | 5.09 | 3.84 |
+| The adult head, with the round guard | 2.89 | 3.66 | 4.94 | 3.29 |
+| Their own age's head, with the round guard | **1.97** | **3.58** | 5.04 | 3.48 |
+| Doing nothing | 1.75 | 2.76 | 5.07 | 3.22 |
+
+Children and teens fit clearly closer on their own head; elders don't (their sliders mostly reach as far as an
+adult's, and the elder scales that differ make it worse). **Built:** an Age menu beside Sex in the photo dialog
+(Child, Teen, Adult, Elder; Adult first chosen). Children and teens are fitted on their own head with the game's
+scales for it; elders are fitted as adults (adult head, averages and carried face) and then drawn and saved as
+elders. The photo Sim keeps the age and is first shown at it in a scene. The old "put them in the scene as an elder"
+step is now a hint to choose Elder. The exam also found that Studio draws elder women on the adult woman's head
+(571 points, plan A1b), so the server's fit uses that head's columns for them. No automatic suggestion yet: research
+found no age model with a clear licence for this use (MiVOLO's weights are non-commercial; Kámárí's training data and
+author are unclear), so the menu ships alone, as the plan allows.
+
+The exam's fits are all still worse than doing nothing, at every age: the photo reading of a drawn Sim is the limit
+(B13), so these figures compare methods rather than promise likeness.
 
 ### Research pass, part 3 (8 Dec; reading only, nothing downloaded)
 Full notes in the session notes (`model_research_8dec_part3.md`). What each open item starts from:

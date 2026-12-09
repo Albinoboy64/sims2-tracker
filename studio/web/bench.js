@@ -355,7 +355,7 @@ window.StudioBench = (() => {
     const S = window.StudioScene.state;
     await until(() => S.open && S.scene, "the scene");
     const was = StudioScene.photoRounds, wasTries = StudioScene.photoTries, res = [];   // (undefined: the page's own default)
-    StudioScene.photoRounds = o.rounds || 0; StudioScene.photoTries = o.tries || 0; StudioScene.photoLimit = o.limit; StudioScene.photoTemplates = o.templates; StudioScene.photoScore = o.score; StudioScene.photoSmile = o.smile; StudioScene.photoSeed = o.seed; StudioScene.photoExpr = o.expr; StudioScene.photoRefine = o.refine; StudioScene.photoLmFit = o.lmFit; StudioScene.photoLmRidge = o.lmRidge; StudioScene.photoLmReg = o.lmReg; StudioScene.photoPointRounds = o.pointRounds; StudioScene.photoPointGain = o.pointGain; StudioScene.photoLmAim = o.lmAim; StudioScene.photoAimGain = o.aimGain; StudioScene.photoDistinct = o.distinct; StudioScene.photoCarry = o.carry; StudioScene.photoStyleGain = o.styleGain; StudioScene.photoFewTop = o.fewTop; StudioScene.photoFewPush = o.fewPush;   // (0.67, B14: the distinct face and B4's gain or few features)
+    StudioScene.photoRounds = o.rounds || 0; StudioScene.photoTries = o.tries || 0; StudioScene.photoLimit = o.limit; StudioScene.photoTemplates = o.templates; StudioScene.photoScore = o.score; StudioScene.photoSmile = o.smile; StudioScene.photoSeed = o.seed; StudioScene.photoExpr = o.expr; StudioScene.photoRefine = o.refine; StudioScene.photoLmFit = o.lmFit; StudioScene.photoLmRidge = o.lmRidge; StudioScene.photoLmReg = o.lmReg; StudioScene.photoPointRounds = o.pointRounds; StudioScene.photoPointGain = o.pointGain; StudioScene.photoLmAim = o.lmAim; StudioScene.photoAimGain = o.aimGain; StudioScene.photoDistinct = o.distinct; StudioScene.photoCarry = o.carry; StudioScene.photoStyleGain = o.styleGain; StudioScene.photoFewTop = o.fewTop; StudioScene.photoFewPush = o.fewPush; StudioScene.photoBestRound = o.bestRound;   // (0.67, B14: the distinct face and B4's gain or few features)
     try {
       for (const p of o.list) {
         const t = performance.now();
@@ -363,6 +363,8 @@ window.StudioBench = (() => {
         await until(() => document.querySelector("#scPhIn"), "the photo dialog");
         const box = document.querySelector("#scDialog");
         box.querySelector("#scPhSex").value = p.sex;
+        const ageSel = box.querySelector("#scPhAge");   // (0.67, B11: the photo's age, Adult unless given)
+        if (ageSel) { ageSel.value = p.age || "Adult"; ageSel.dispatchEvent(new Event("change")); }
         const got = p.blob ? null : await fetch(p.photo);
         if (got && !got.ok) { res.push({name: p.name, error: `the photo couldn't be fetched (${got.status})`}); StudioScene.closeDialog(); continue; }   // (else the dialog waits for ever)
         const blob = p.blob || await got.blob(), dt = new DataTransfer();   // (0.67a: or the picture itself, the ground-truth test's drawn Sims)
@@ -384,8 +386,8 @@ window.StudioBench = (() => {
                   colours: await rawColours(blob)}, fit, stats});
         StudioScene.closeDialog();
       }
-    } finally { StudioScene.photoRounds = was; StudioScene.photoTries = wasTries; StudioScene.photoLimit = undefined; StudioScene.photoTemplates = undefined; StudioScene.photoScore = undefined; StudioScene.photoSmile = undefined; StudioScene.photoSeed = undefined; StudioScene.photoExpr = undefined; StudioScene.photoRefine = undefined; StudioScene.photoLmFit = undefined; StudioScene.photoLmRidge = undefined; StudioScene.photoLmReg = undefined; StudioScene.photoPointRounds = undefined; StudioScene.photoPointGain = undefined; StudioScene.photoLmAim = undefined; StudioScene.photoAimGain = undefined; StudioScene.photoDistinct = undefined; StudioScene.photoCarry = undefined; StudioScene.photoStyleGain = undefined; StudioScene.photoFewTop = undefined; StudioScene.photoFewPush = undefined; }
-    await post(o.name, {name: o.name, at: new Date().toISOString(), rounds: o.rounds || 0, tries: o.tries || 0, limit: o.limit, templates: o.templates, score: o.score, smile: o.smile, prior: o.prior, seed: o.seed, expr: o.expr, refine: o.refine, lmFit: o.lmFit, lmRidge: o.lmRidge, lmReg: o.lmReg, pointRounds: o.pointRounds, pointGain: o.pointGain, lmAim: o.lmAim, aimGain: o.aimGain, distinct: o.distinct, carry: o.carry, styleGain: o.styleGain, fewTop: o.fewTop, fewPush: o.fewPush, photos: res});
+    } finally { StudioScene.photoRounds = was; StudioScene.photoTries = wasTries; StudioScene.photoLimit = undefined; StudioScene.photoTemplates = undefined; StudioScene.photoScore = undefined; StudioScene.photoSmile = undefined; StudioScene.photoSeed = undefined; StudioScene.photoExpr = undefined; StudioScene.photoRefine = undefined; StudioScene.photoLmFit = undefined; StudioScene.photoLmRidge = undefined; StudioScene.photoLmReg = undefined; StudioScene.photoPointRounds = undefined; StudioScene.photoPointGain = undefined; StudioScene.photoLmAim = undefined; StudioScene.photoAimGain = undefined; StudioScene.photoDistinct = undefined; StudioScene.photoCarry = undefined; StudioScene.photoStyleGain = undefined; StudioScene.photoFewTop = undefined; StudioScene.photoFewPush = undefined; StudioScene.photoBestRound = undefined; }
+    await post(o.name, {name: o.name, at: new Date().toISOString(), rounds: o.rounds || 0, tries: o.tries || 0, limit: o.limit, templates: o.templates, score: o.score, smile: o.smile, prior: o.prior, seed: o.seed, expr: o.expr, refine: o.refine, lmFit: o.lmFit, lmRidge: o.lmRidge, lmReg: o.lmReg, pointRounds: o.pointRounds, pointGain: o.pointGain, lmAim: o.lmAim, aimGain: o.aimGain, distinct: o.distinct, carry: o.carry, styleGain: o.styleGain, fewTop: o.fewTop, fewPush: o.fewPush, bestRound: o.bestRound, photos: res});
     if (o.full) return res;
     return res.map(r => ({name: r.name, gap: r.photo?.faceGap, secs: r.secs && +r.secs.toFixed(1), error: r.error}));
   }
@@ -399,6 +401,13 @@ window.StudioBench = (() => {
     const S = window.StudioScene.state;
     await until(() => S.open && S.scene, "the scene");
     const hood = S.scene.hood, list = [];
+    let drawExpr = null;   // (0.67, B1: o.drawExpr, one of the game's expressions (smile, laugh...) worn in the picture; the answer is still their neutral face)
+    if (o.drawExpr) {
+      const plain = {name: "", sex: "f", fit: {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "brown"};
+      const e = (await (await fetch(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(hood)}&spec=${encodeURIComponent(JSON.stringify(plain))}`)).json())?.expressions || {};
+      if (!e[o.drawExpr]) throw new Error("no such expression: " + o.drawExpr);
+      drawExpr = Object.fromEntries(Object.entries(e[o.drawExpr]).map(([k, v]) => [k, v * (o.exprAmount ?? 1)]));
+    }
     for (const s of o.made || []) {   // (faces made from known sliders: {name, sex, fit}, drawn as photo Sims are)
       const spec = {name: "", sex: s.sex, fit: s.fit, tone: s.tone || 2, eye: "dkbrown", brow: "combed", hair: s.hair || "brown", v: 2};
       const got = await (await fetch(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(hood)}&spec=${encodeURIComponent(JSON.stringify(spec))}`)).json();
@@ -410,8 +419,9 @@ window.StudioBench = (() => {
       const got = await (await fetch(`/api/face3d/${encodeURIComponent(hood)}/${s.guid}.json`)).json();
       if (got?.error || !got.face) { list.push({name: s.guid, sex: s.sex, error: got?.error || "no face"}); continue; }
       try {   // (a Sim the face view can't draw is listed as missing, the rest go on)
-        const h = await StudioScene.drawHead(got.face, o.size || 720, {hair: true});
-        list.push({name: s.guid, sex: s.sex, blob: await new Promise(r => h.cv.toBlob(r, "image/jpeg", 0.92))});
+        const h = await StudioScene.drawHead(got.face, o.size || 720, {hair: true, ...(drawExpr ? {expr: drawExpr} : {})});
+        list.push({name: s.guid, sex: s.sex, age: o.ageHead ? s.age || "Adult" : "Adult", own: s.age || "Adult",   // (0.67, B11: o.ageHead fits with their own age's head)
+                   blob: await new Promise(r => h.cv.toBlob(r, "image/jpeg", 0.92))});
       } catch (e) { list.push({name: s.guid, sex: s.sex, error: String(e)}); }
     }
     {
@@ -420,9 +430,10 @@ window.StudioBench = (() => {
         const s = list.find(x => x.name === r.name);
         if (!r.fit) continue;
         r.truth = await (await fetch("/api/studio/bench", {method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({truth: true, hood, guid: r.name, sex: s.sex, fit: r.fit, moves: r.stats?.moves, made: s.made})})).json();
+          body: JSON.stringify({truth: true, hood, guid: r.name, sex: s.sex, fit: r.fit, moves: r.stats?.moves, made: s.made, age: s.own || "Adult", fitAge: s.age || "Adult"})})).json();
       }
-      await post(o.name, {name: o.name, at: new Date().toISOString(), rounds: o.rounds || 0, tries: o.tries || 0, expr: o.expr, seed: o.seed, hood, photos: res, missing: list.filter(x => x.error)});
+      await post(o.name, {name: o.name, at: new Date().toISOString(), rounds: o.rounds || 0, tries: o.tries || 0, expr: o.expr, smile: o.smile, bestRound: o.bestRound, drawExpr: o.drawExpr, exprAmount: o.exprAmount, seed: o.seed, ageHead: !!o.ageHead, hood,
+                          photos: res.map(r => ({...r, age: list.find(x => x.name === r.name)?.own})), missing: list.filter(x => x.error)});
       return res.map(r => ({name: r.name, ...(r.truth || {}), truth: undefined}));
     }
   }

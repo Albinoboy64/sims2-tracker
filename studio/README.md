@@ -16,6 +16,18 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.67** (photo Sims, a truer fit; 9 Dec): **faces carried across, an Age menu and smiles taken off.**
+  - A photo Sim's face is now what makes the person different from an average person, carried onto the average
+    real Sim at the game's own spread. In the owner's blind test (round 2) it came first of six ways, and picked the
+    right person out of a line-up 6 times in 10 (2 would be chance). The likeness search no longer runs by itself
+    (it pulls the face back towards the literal one); Find a closer likeness still runs it.
+  - An Age menu beside Sex (Child, Teen, Adult, Elder). Children and teens are fitted on their own head; elders are
+    fitted as adults and drawn and saved as elders. A grey-hair photo gets a hint to choose Elder.
+  - The photo's expression is read and taken off before the fit, so a smile no longer becomes mouth and jaw shape
+    (on game Sims drawn laughing, all 16 came closer to their neutral face).
+  - The fit's rounds keep whichever round's drawn face came closest, instead of the last.
+  - Figures for each are in `STAGE_LEDGER.md` under 0.67.
+
 - **0.64b** (owner's choice, 8 Dec): **photo Sims are fitted on the game's face model**, so the face Studio draws is
   one the game can make. On the ten portraits, averaged over three seeds of the likeness search, SFace goes from
   0.267 to 0.262 and FaceNet from 0.268 to 0.256, nearly all on one full-body photo with a small face; a dip to be

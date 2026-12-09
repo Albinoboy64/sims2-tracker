@@ -561,6 +561,8 @@
       await until(() => q("#scPhFile") && q("#scPhSex"), "Choose a photo and Sex");
       ok(/Unless you keep it/.test(q("#scDialog").textContent), "says the photo isn't kept unless asked");
       ok(q("#scPhKeepRow").hidden && !q("#scPhKeep").checked, "Keep the photo: off, and shown once there's a photo");   // (0.49)
+      eq([...q("#scPhAge").options].map(o => o.value), ["Child", "Teen", "Adult", "Elder"], "Age offers the ages a photo can show");   // (0.67, B11)
+      eq(q("#scPhAge").value, "Adult", "Age starts at Adult");
       eq([StudioScene.sliderLabel("uumodnosesmallbig"), StudioScene.sliderLabel("uumodchkbonesupdown"), StudioScene.sliderLabel("uumodmouthlipthickthinu")],
          ["Nose small big", "Cheekbones up down", "Mouth lip thick thin upper"], "slider names in words");
       // points turned, moved and made bigger are laid back where they were
