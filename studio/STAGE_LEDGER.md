@@ -689,6 +689,12 @@ never saw, less against the other men's (6 pairs, so rough). What it shows:
   no search, held within one spread, and today's search, in pairs for every portrait and Rod's photos; line-ups
   for 12 portraits (no search and today's); and line-ups where the Sim made from one of Rod's photos has to be found by
   another of his photos (all three). The search stays as it is (on request only) until the answers are in.
+- **The answers (owner, 9 Dec, all 114):** Bradley-Terry no search 1.64, held within one spread 1.10, today's search
+  0.25. No search beat today's 24 to 3 and the held one 16 to 11; held beat today's 22 to 5. Line-ups (right of
+  five; 20% by chance): today's search 7 of 12, no search 6 of 14, held 0 of 3 (too few to read). So people don't
+  see the judges' gain: the further the search moves the face, the less they like it, with no clear gain in being
+  picked out. The default stays no search, and B2's closer look stays unbuilt. Whether "Find a closer likeness"
+  stays on request is the owner's call.
 
 ### D1, hair outlines on the whole head (9 Dec)
 Until now each hairstyle's outline counted every hair triangle, including hair that sits behind the head (the back
