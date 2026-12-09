@@ -960,6 +960,46 @@ disagreed; B9 retries it by colour round the mouth and jaw.
 - Scripts: `bd_an.py` to `bd_an3.py`, `bd_dist.py`, `paired.py`; runs `beard-seen`, `beard-real`, `bd-on-0` to
   `bd-on-4` (merged `bd-on2`), `bd-off`.
 
+### 0.70c, glasses and jewellery (B8; 9 Dec)
+
+- **Menus:** a Glasses and jewellery tick box in the photo dialog, off unless the Sim already has some (the owner's
+  rule: off by default). Ticked, it shows Glasses (8 glasses and 25 sunglasses looks), Earrings (27) and Nose (10),
+  each look listing only what the game has for the photo's age and sex. They come from `studio/web/accessories.json`
+  (`tools/make_accessory_table.py`, from the anthropometry session's accessory catalogue and mask survey): the game's
+  Create-a-Sim items, less hidden ones (flags bit 1), costume pieces and anything skinned past the head bone. An
+  earring look is both ears' items.
+- **Drawing:** each item is the game's own mesh with its own materials; untextured groups (lenses, most jewellery)
+  take the material's colour and see-through amount (clear lenses 0.5, base sunglasses 0.78). Points are fitted to
+  the photo Sim's face the game's way (section 23): points on the mask's anchors hold on (snap to a face corner, else
+  move as the 3 nearest corners do), the rest move as their 5 nearest held points; items with no mask stay put on
+  the head. The page's head picture lays lenses over the face instead of hiding it.
+- **Finding the meshes:** the tracker's index leaves accessories out, so Studio looks through the game's 3D
+  packages once (746 packages, about 10 s) and keeps the answer in `studio_accessories.json` until they change. No
+  index version change, so the tracker's own index and its face caches stay as they are.
+- **Only Studio shows them:** face3d's `_parent_face` gained a hook (`P["extras"]`) only photo Sims in Studio's
+  scene and dialog use; Faces and Babies draw photo Sims without them. `face_regress` hashes: 63 of 63 identical.
+- **Fit untouched:** glasses are left off the drawn Sim while the face is fitted, so they can't move its face points.
+
+| Glasses suggestion (segmenter class 5, "other", round the eyes and across the bridge) | Result |
+|---|---|
+| Labelled photos read | 168 (56 with glasses or sunglasses, 112 without, from a-g) |
+| With glasses found | 55 of 56 (g35's thin rims missed) |
+| Without glasses given some | 0 of 112 (nose rings g67 and g71 come closest) |
+| Glasses or sunglasses told apart | 53 of 55 |
+| Edge strength alone (the plan's first idea) | at best 22 found with 3 wrong: not used |
+
+- The suggestion, once the box is ticked, is a plain style the game has at every age (thin rims, or the hip
+  sunglasses): the reading can't tell frames apart.
+- **Judges** on 24 glasses photos (no search, the same fit, paired): SFace 0.137 to 0.143 (+0.006), FaceNet 0.148 to
+  0.110 (-0.038). Thick black rims instead: SFace 0.130 (-0.007), FaceNet 0.129 (-0.019), no better overall. Drawn glasses rarely
+  match the person's own frames, and FaceNet reads the mismatch as a different face. That is why they stay off by
+  default; the judges agree with people only at coin level (B12), so people decide at 0.72c.
+- Earrings and nose jewellery are menus only: too few labelled photos (under 40) to judge a suggestion.
+- **Also fixed:** saving a photo Sim dropped its make-up (0.70) and a made hairstyle shape (0.67, D3); both are now
+  kept.
+- Scripts: `gl_an.py` to `gl_an3.py`, `acc_probe*.py`; labels `glasses_labels.json`; runs `glasses-real`,
+  `glasses-real-g`, `glasses-real2`, `gl-off-0/1`, `gl-on-0/1` (merged `gl-off`, `gl-on`), `gl-thick-0/1`.
+
 ### Research pass, part 3 (8 Dec; reading only, nothing downloaded)
 Full notes in the session notes (`model_research_8dec_part3.md`). What each open item starts from:
 - **B11 age:** MiVOLO v2 (best open model in a February 2026 test of 34) in the capture helper. Its weights are
@@ -992,3 +1032,6 @@ Full notes in the session notes (`model_research_8dec_part3.md`). What each open
   (12 of 17 coloured lipsticks found, no bare face given one, lip colour gap 34 to 19, both judges up), and a facial
   hair suggestion by colour round the jaw (none of 13 clean-shaven given any, 32 of 50 found, FaceNet +0.068). Glasses
   and jewellery follow as 0.70c.
+- **0.70c:** glasses, sunglasses, earrings and nose jewellery from the game, fitted to the face the game's way,
+  behind a tick box that's off by default; glasses suggested from the photo (55 of 56 found, none of 112 wrong),
+  though FaceNet rates Sims with drawn glasses less alike (-0.038). Make-up is now kept when a photo Sim is saved.

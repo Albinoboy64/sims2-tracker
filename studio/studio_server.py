@@ -33,7 +33,7 @@ WEB = os.path.join(HERE, "web")
 FILES = {"shell.js": "text/javascript; charset=utf-8", "scene.js": "text/javascript; charset=utf-8",
          "s3math.js": "text/javascript; charset=utf-8", "s3view.js": "text/javascript; charset=utf-8", "studio.css": "text/css; charset=utf-8",
          "bench.js": "text/javascript; charset=utf-8", "mpworker.js": "text/javascript; charset=utf-8",
-         "face_points_model.json": "application/json", "photo_average_moves.json": "application/json", "makeup.json": "application/json"}   # (bench.js: loaded by hand on a scratch tracker only; mpworker.js: 0.35, the pose model in workers)
+         "face_points_model.json": "application/json", "photo_average_moves.json": "application/json", "makeup.json": "application/json", "accessories.json": "application/json"}   # (bench.js: loaded by hand on a scratch tracker only; mpworker.js: 0.35, the pose model in workers)
 
 # MediaPipe (step 10: body points from a video, in the page): Google's tasks-vision 1.2.3 from npm (checked against
 # npm's SHA-512) and its pose model, Apache 2.0, in vendor/mediapipe; served from /studio/mp/ by this fixed list only
@@ -2883,6 +2883,195 @@ def _photo_makeup(v):
     return dict(v)
 
 
+# ---- (0.70c, B8) glasses and jewellery: the game's own, from studio/web/accessories.json (tools/make_accessory_table.py)
+_ACC = {}
+ACC_MENUS = ("glasses", "earrings", "nose")
+ACC_INDEX_VERSION = 1
+
+
+def photo_accessories():
+    """{"looks": {menu: {look: {"name", "at": {"3f": [item, ...]}}}}, "items": {item: {"mesh", "mask", "mats"}}}, read
+    once; empty menus if the file is missing."""
+    if "d" not in _ACC:
+        try:
+            with open(os.path.join(WEB, "accessories.json"), encoding="utf-8") as f:
+                d = json.load(f)
+            _ACC["d"] = {"looks": {m: d["looks"].get(m, {}) for m in ACC_MENUS}, "items": d["items"]}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            _ACC["d"] = {"looks": {m: {} for m in ACC_MENUS}, "items": {}}
+    return _ACC["d"]
+
+
+def _photo_acc(v):
+    """A photo Sim's glasses and jewellery, checked: {menu: look}, each one of the table's."""
+    if v in (None, {}):
+        return {}
+    looks = photo_accessories()["looks"]
+    if not isinstance(v, dict) or any(k not in looks or not isinstance(x, str) or x not in looks[k] for k, x in v.items()):
+        raise Bad("that photo Sim isn't what the Studio writes")
+    return dict(v)
+
+
+def _acc_index(planner):
+    """Where the game keeps its glasses' and jewellery's meshes and textures ({"gmdc": {name: [path, off, size, comp]},
+    "tex": {...}}): the tracker's own index leaves them out, so the game's 3D packages are looked through once (about
+    10 s) and the answer kept in the data folder until those packages change."""
+    import face3d
+    got = planner.__dict__.get("_acc_index")
+    if got is not None:
+        return got
+    idx = planner.install.idx
+    cc_from = idx.get("cc_from", len(idx["pkgs"]))
+    pkgs = [p for p in idx["pkgs"][:cc_from] if any(os.sep + d + os.sep in p.lower() for d in ("sims3d", "3d", "textures"))]
+    sig = []
+    for p in pkgs:
+        try:
+            st = os.stat(p)
+            sig.append([p, st.st_size, int(st.st_mtime)])
+        except OSError:
+            continue
+    path = os.path.join(os.path.dirname(planner.rig_file), "studio_accessories.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            kept = json.load(f)
+        if kept.get("version") == ACC_INDEX_VERSION and kept.get("sig") == sig:
+            planner._acc_index = kept
+            return kept
+    except (OSError, ValueError, AttributeError):
+        pass
+    found = face3d._scan_packages([(p, False) for p, _, _ in sig], keep=(r"acc", r"acc"))
+    out = {"version": ACC_INDEX_VERSION, "sig": sig, "gmdc": {}, "tex": {}}
+    for p, f in found.items():
+        for kind in ("gmdc", "tex"):
+            for name, loc in f[kind].items():
+                out[kind][name] = [p] + list(loc[1:])   # (a later pack's copy wins, as in the tracker's index)
+    try:
+        import safefile
+        safefile.write_json(path, out)
+    except Exception as e:  # noqa: BLE001 - kept for this run only; looked through again next time
+        log.info("Studio: the glasses list couldn't be kept: %s", e)
+    planner._acc_index = out
+    return out
+
+
+def _acc_mesh(planner, name):
+    import face3d
+    cache = planner.__dict__.setdefault("_acc_meshes", {})
+    if name not in cache:
+        loc = _acc_index(planner)["gmdc"].get(name.lower() + "_tslocator_gmdc")
+        m = planner.model.mesh(name)   # (the masks are in the tracker's own index)
+        if not m and loc:
+            m = face3d.Mesh(face3d.read_res(*loc))
+        cache[name] = m
+    return cache[name]
+
+
+def _acc_anchors(mask):
+    """The mask's anchor points: those whose colour's alpha is over half (the game's rule, STUDIO_DATA section 23)."""
+    import face3d
+    col = face3d.element(mask._g, 0xDB830795, "<4B") if mask else []
+    return [p for p, c in zip(mask.v, col) if c[3] > 127] if mask and len(col) == len(mask.v) else []
+
+
+def acc_bind(points, anchors, rest, now):
+    """An accessory's points moved with the face the game's way (FUN_010ef6f0, STUDIO_DATA section 23): a point within
+    0.1 mm of an anchor holds on (no anchors at all: every point does); one sitting on a face corner goes where that
+    corner goes, another moves as its 3 nearest corners do on average; the rest move as their up to 5 nearest held
+    points do. rest, now: the face's corners on the plain head and on this Sim's face (same order). anchors None: no
+    mask, so the piece stays as it is on the head."""
+    if anchors is None:
+        return [list(p) for p in points]
+    cells = {}
+    for a in anchors:
+        cells.setdefault(tuple(round(x / 1e-4) for x in a), []).append(a)
+    near = lambda p: any(all(abs(x - y) <= 1e-4 for x, y in zip(p, a))   # noqa: E731
+                         for dx in (-1, 0, 1) for dy in (-1, 0, 1) for dz in (-1, 0, 1)
+                         for a in cells.get((round(p[0] / 1e-4) + dx, round(p[1] / 1e-4) + dy, round(p[2] / 1e-4) + dz), ()))
+    held = [k for k, p in enumerate(points) if not anchors or near(p)]
+    move = {}
+    for k in held:
+        p = points[k]
+        d2 = sorted((sum((x - y) ** 2 for x, y in zip(p, r)), j) for j, r in enumerate(rest))
+        if d2[0][0] < 1e-6:
+            j = d2[0][1]
+            move[k] = [b - a for a, b in zip(rest[j], now[j])]
+        else:
+            js = [j for _, j in d2[:3]]
+            move[k] = [sum(now[j][i] - rest[j][i] for j in js) / len(js) for i in range(3)]
+    out = []
+    for k, p in enumerate(points):
+        if k in move:
+            m = move[k]
+        elif held:
+            ks = [h for _, h in sorted((sum((x - y) ** 2 for x, y in zip(p, points[h])), h) for h in held)[:5]]
+            m = [sum(move[h][i] for h in ks) / len(ks) for i in range(3)]
+        else:
+            m = (0.0, 0.0, 0.0)
+        out.append([x + y for x, y in zip(p, m)])
+    return out
+
+
+def acc_extras(planner, acc, sex, stage):
+    """face3d's P["extras"] for a photo Sim's glasses and jewellery ({menu: look}): a function (href, V, age) giving
+    each item as a hair piece, fitted to the face V (the plain head href's corners moved), drawn with its own
+    textures, or a plain colour where the game's material has none (lenses and most jewellery, see-through where
+    it is). Items the game hasn't got for that life stage are left out."""
+    import face3d
+    table = photo_accessories()
+
+    def extras(href, V, age):
+        at = "%d%s" % (age if age in (1, 2, 3, 4) else stage, sex)
+        out = []
+        for menu in ACC_MENUS:
+            look = table["looks"][menu].get(acc.get(menu) or "")
+            for name in (look or {}).get("at", {}).get(at, []):
+                item = table["items"].get(name)
+                try:
+                    out += _acc_pieces(planner, item, href, V)
+                except Exception as e:  # noqa: BLE001 - one odd item is left out, the face still shows
+                    log.info("Studio: %s isn't drawn: %s", name, e)
+        return out
+    return extras
+
+
+def _acc_pieces(planner, item, href, V):
+    import face3d
+    hm = _acc_mesh(planner, item["mesh"]) if item else None
+    if not (hm and hm.v and hm.uv):
+        raise ValueError("its mesh isn't in the game")
+    anchors = _acc_anchors(_acc_mesh(planner, item["mask"])) if item.get("mask") else None
+    moved = acc_bind(hm.v, anchors, href.v, V) if len(V) == len(href.v) else [list(p) for p in hm.v]
+    mats, first = {}, None
+    for g, (tex, blend, alpha, rgb) in item["mats"].items():
+        name = tex or "plain:%02x%02x%02x%02x" % (*(max(0, min(255, round(255 * c))) for c in rgb), max(0, min(255, round(255 * alpha))))
+        mats[g.lower()] = (name, bool(blend), 0, False, "")
+        first = first or name
+    mesh = face3d.hair_json(hm, planner.__dict__.get("_turns"), mats, first, reshape=lambda v: moved)
+    out = []
+    for t, piece in [(first, mesh)] + mesh.pop("more", []):
+        if not piece.get("tri"):
+            continue
+        tid = _acc_tex(planner, t)
+        if tid:
+            out.append({"mesh": piece, "tex": tid, "acc": True})
+    return out
+
+
+def _acc_tex(planner, name):
+    """A texture id for the page: the game's own texture, or a plain colour ("plain:rrggbbaa")."""
+    import face3d
+    if name.startswith("plain:"):
+        rgba = bytes.fromhex(name[6:])
+        return planner._tid("h", "acc-plain-" + name[6:]) if planner._png(planner._tid("h", "acc-plain-" + name[6:]), lambda: (4, 4, 0, rgba * 16)) else None
+    idx = _acc_index(planner)["tex"]
+
+    def get(key):
+        loc = idx.get(key)
+        return face3d.read_res(*loc) if loc else planner.install.get("tex", key)
+    tid = planner._tid("h", name)
+    return tid if planner._png(tid, lambda: planner.tex._load(name, face3d.TEXTURE_SIZE, decode=False, get=get)) else None
+
+
 SLIDER = r"uumod[a-z]{3,40}"
 NOT_FITTED = ("uumodfat", "uumodteethonly", "uumodeyelashbigsmall", "uumodpinchorpullface", "uumodunderneckupdown")
 # (0.63) the game's own range: every Create-a-Sim slider record in Skins.package ("facemodifier") has positivelimit 1.5
@@ -2924,7 +3113,7 @@ def _face_prior():
 
 def _photo_spec(v):
     """A photo Sim as the page sends it: {name, sex, fit {slider: -1..1}, tone 1-4, eye, brow, hair}."""
-    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup"), "photo Sim")
+    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup", "acc"), "photo Sim")
     fit = v.get("fit") or {}
     if not isinstance(fit, dict) or len(fit) > 100 or any(not isinstance(k, str) or not (re.fullmatch(SLIDER, k) or k in TEMPLATES) for k in fit):
         raise Bad("that photo Sim's face isn't what the Studio writes")
@@ -2941,6 +3130,7 @@ def _photo_spec(v):
             **({"age": v["age"]} if v.get("age") in PHOTO_AGES and v["age"] != "Adult" else {}),   # (0.67, B11: the photo's age, which the scene shows them at first)
             **({"hshape": _hair_shape(v["hshape"])} if v.get("hshape") and v.get("style") else {}),   # (0.67, D3: their hairstyle made to the photo)
             **({"makeup": _photo_makeup(v["makeup"])} if v.get("makeup") else {}),   # (0.70, B7: the game's make-up, by kind)
+            **({"acc": _photo_acc(v["acc"])} if v.get("acc") else {}),   # (0.70c, B8: the game's glasses and jewellery, by menu)
             "v": PHOTO_SPEC if v.get("v") == PHOTO_SPEC else 1,   # (0.64: 2 = the fit in the game's own units and sign; 1 = before)
             **({"tried": PHOTO_SPEC} if v.get("tried") == PHOTO_SPEC and v.get("v") != PHOTO_SPEC else {})}   # (0.64: couldn't be moved; not tried again)
 
@@ -3013,6 +3203,8 @@ def photo_face(planner, game, spec, outfit="everyday", oseed=0, stance="", age=N
                 raise ValueError(why)
             planner.job = {"pct": 60, "text": "Making the face"}
             P = photo_parent(spec, age)   # (0.64: drawn by the game's own formula, GameFaces, at every age)
+            if spec.get("acc"):   # (0.70c: their glasses and jewellery, only here: Faces and Babies show them without)
+                P["extras"] = acc_extras(planner, spec["acc"], spec["sex"], age if age in (1, 2, 3, 4) else 3)
             genes = {"hair": [spec["hair"].capitalize()], "skin": [("Light", "Medium", "Medium-Dark", "Dark")[spec["tone"] - 1]]}
             face = planner._parent_face(P, genes, 1, outfit, random.Random(oseed or 1), rig,
                                         None if age in (None, 3, 4) else age)   # (an elder: from their elder skin, as a saved elder's)

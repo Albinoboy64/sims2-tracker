@@ -16,6 +16,14 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.70c** (photo Sims' glasses and jewellery; 9 Dec): **the game's glasses, sunglasses, earrings and nose
+  jewellery.**
+  - Tick Glasses and jewellery in the photo dialog to pick them; it's off unless the Sim already has some.
+  - Each is the game's own piece, fitted to the Sim's face as the game fits it, in the scene and the dialog only
+    (Faces and Babies show photo Sims without them).
+  - When the photo shows glasses, the dialog says so and ticking the box adds a plain pair: 55 of 56 test photos
+    with glasses were found, and none of 112 without.
+  - Make-up chosen in the dialog is now kept when the Sim is saved.
 - **0.70** (photo Sims' make-up and facial hair; 9 Dec): **the game's make-up, and lipstick and facial hair picked
   from the photo.**
   - Lipstick, Eyeshadow, Eyeliner and Blush menus list the game's own Create-a-Sim make-up, painted in the game's

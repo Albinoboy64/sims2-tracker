@@ -498,15 +498,17 @@ class Mesh:
 
 # ---------------------------------------------------------------- the install index
 
-def _scan_packages(jobs, owner=None, total=None):
+def _scan_packages(jobs, owner=None, total=None, keep=None):
     """What each of a batch of (path, is custom content) packages holds: where each head, template, slider,
     texture, catalog part and outfit is. {path: findings}, the package number in each place left as 0 (it's
     set when everything is joined, so a package's findings can be kept and reused while it doesn't change).
     Custom content keeps everything that could be a Sim's part (its names follow no pattern), and its
     materials and shapes by type and instance too, as its own references often give no group.
-    Module-level, so helper processes can run it."""
-    keep_mesh = re.compile(r"(face|hair|arch|mask|mod|body|top|bottom)")
-    keep_tex = re.compile(r"(face|hair|eye|brow|body|top|bottom)|^[df]u[a-z]")   # (12: dogs' and cats' coats, ears and tails)
+    Module-level, so helper processes can run it.
+    keep (Studio 0.70c): (mesh names, texture names) patterns kept instead of the usual ones (glasses and jewellery,
+    which the index leaves out), for a one-off look through a few packages."""
+    keep_mesh = re.compile(keep[0] if keep else r"(face|hair|arch|mask|mod|body|top|bottom)")
+    keep_tex = re.compile(keep[1] if keep else r"(face|hair|eye|brow|body|top|bottom)|^[df]u[a-z]")   # (12: dogs' and cats' coats, ears and tails)
     found = {}
     for n, (path, cc) in enumerate(jobs):
         if owner is not None:
@@ -5137,6 +5139,11 @@ class Planner:
                 entry["own_hair_missing"] = True
             # a full beard or moustache: a mesh the game keeps fitted to the face it shows (only with that face)
             for piece in self._face_pieces(P["file"], shown) if shown is not None else []:
+                entry["hair"] = entry["hair"] or {"more": []}
+                entry["hair"].setdefault("more", []).append(piece)
+            # (Studio 0.70c) a photo Sim's glasses and jewellery, fitted to this face the game's way: P["extras"]
+            # (href, V, age) gives them as hair pieces; nothing else has it
+            for piece in P["extras"](href, V, age) if callable(P.get("extras")) else []:
                 entry["hair"] = entry["hair"] or {"more": []}
                 entry["hair"].setdefault("more", []).append(piece)
             tries = [own.get(OUTFIT_CATS.get(outfit, 1), {}), own.get(1, {})]

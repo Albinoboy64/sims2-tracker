@@ -826,6 +826,47 @@ class SceneFiles(TempCase):
         kinds = studio.photo_makeup()
         self.assertEqual({k: len(v) for k, v in kinds.items()}, {"blush": 5, "eyeshadow": 20, "eyeliner": 2, "lipstick": 26})
 
+    def test_photo_sim_glasses_and_jewellery(self):
+        """(0.70c, B8) a photo Sim's glasses and jewellery are kept, one of the table's looks per menu; the table names the
+        game's own items for each life stage and sex (both earrings of a pair), each with its mesh and materials."""
+        good = {"name": "Ida", "sex": "f", "fit": {}, "tone": 2, "eye": "dkbrown", "brow": "combed", "hair": "brown",
+                "acc": {"glasses": "eyeglassesthinrims", "earrings": "earringhoopsmall_gold"}}
+        got = self.sc.photo_sim(self.sc.save_photo_sim(good)["id"])
+        self.assertEqual(got["acc"], good["acc"])
+        self.assertNotIn("acc", self.sc.photo_sim(self.sc.save_photo_sim(dict(good, acc={}))["id"]))
+        for bad in ({"glasses": "nope"}, {"hat": "eyeglassesthinrims"}, {"glasses": 3}, ["eyeglassesthinrims"], "eyeglassesthinrims"):
+            with self.assertRaises(studio.Bad, msg=bad):
+                self.sc.save_photo_sim(dict(good, acc=bad))
+        t = studio.photo_accessories()
+        self.assertEqual(set(t["looks"]), {"glasses", "earrings", "nose"})
+        self.assertTrue(all(t["looks"][m] for m in t["looks"]))
+        for menu, looks in t["looks"].items():
+            for key, look in looks.items():
+                self.assertTrue(look["name"] and look["at"], key)
+                for at, names in look["at"].items():
+                    self.assertRegex(at, r"^[1-4][fm]$")
+                    self.assertEqual(len(names), 2 if menu == "earrings" else 1, (key, at))
+                    for n in names:
+                        item = t["items"][n]
+                        self.assertTrue(item["mesh"] and item["mats"], n)
+                        self.assertTrue(all(len(m) == 4 and m[1] in (0, 1) and 0 < m[2] <= 1 for m in item["mats"].values()), n)
+        self.assertEqual(sorted(t["looks"]["glasses"]["eyeglassesthinrims"]["at"]), ["1f", "1m", "2f", "2m", "3f", "3m", "4f", "4m"])
+
+    def test_accessory_binding(self):
+        """(0.70c, B8) glasses follow the face as the game binds them (STUDIO_DATA section 23): a held point on a face
+        corner goes where it goes, another moves as its 3 nearest corners do, the rest as their up to 5 nearest held
+        points; no anchors hold every point; no mask leaves the piece as it is."""
+        rest = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [5.0, 5.0, 5.0]]
+        now = [[0.0, 0.0, 0.1], [1.0, 0.0, 0.1], [0.0, 1.0, 0.4], [5.0, 5.0, 5.0]]
+        pts = [[1.0, 0.0, 0.0], [0.3, 0.3, 0.0], [9.0, 9.0, 9.0]]
+        got = studio.acc_bind(pts, [[1.0, 0.0, 0.0], [0.30005, 0.3, 0.0]], rest, now)
+        self.assertEqual(got[0], [1.0, 0.0, 0.1])   # (on a corner: snaps to it)
+        self.assertAlmostEqual(got[1][2], 0.2)   # (held, off the corners: the 3 nearest corners' mean, 0.1, 0.1, 0.4)
+        self.assertAlmostEqual(got[2][2], 9.0 + (0.1 + 0.2) / 2)   # (not held: its nearest held points' mean)
+        self.assertEqual(studio.acc_bind(pts, None, rest, now), pts)
+        every = studio.acc_bind(pts, [], rest, now)
+        self.assertAlmostEqual(every[2][2], 9.0 + (0.0 + 0.1 + 0.4) / 3)   # (every point held: the far one moves as corners 3, 1 and 2 do)
+
     def test_makeup_table_suggestion_figures(self):
         """(0.70, B7, B9) the make-up table's suggestion figures: every lipstick has its drawn change at all four skin tones,
         the bare-lips line comes from real photos, and every facial hair choice has 12 figures per tone and hair colour;
@@ -1466,6 +1507,9 @@ class StudioRoutes(TempCase):
                 elif name == "makeup.json":   # (0.70: the game's make-up and the suggestions' figures)
                     self.assertEqual(set(body["kinds"]), {"lipstick", "eyeshadow", "eyeliner", "blush"})
                     self.assertIn("seen", body["beards"])
+                elif name == "accessories.json":   # (0.70c: the game's glasses and jewellery)
+                    self.assertEqual(set(body["looks"]), {"glasses", "earrings", "nose"})
+                    self.assertTrue(body["items"])
                 elif name.endswith(".json"):   # (0.67a: the face points model, read as JSON)
                     self.assertEqual(set(body["sexes"]), {"m", "f"})
                 else:
