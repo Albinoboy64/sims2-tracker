@@ -63,6 +63,30 @@ class LikenessTest(unittest.TestCase):
         self.assertEqual(sorted(x["id"] for x in lines), ["l1", "p1"])
         self.assertTrue(lt.Test(lt.load(self.path)).next()["done"])   # (a second start carries on: nothing left)
 
+    def test_a_set_can_ask_its_own_question(self):
+        """(Studio 0.71) a set's pairs can ask their own question (round 4: the better Sims 2 version of the person)."""
+        t = lt.load(self.path)
+        q = lt.Test(t, seed=1)
+        first = q.next()
+        if first["kind"] != "pair":
+            q.answer(first["t"], 0, 900)
+            first = q.next()
+        self.assertNotIn("question", first)
+        t["question"] = "Which is the better Sims 2 version of this person?"
+        q = lt.Test(t, seed=1)
+        got = q.next()
+        if got["kind"] != "pair":
+            q.answer(got["t"], 0, 900)
+            got = q.next()
+        self.assertEqual(got["question"], t["question"])
+        with open(self.path, encoding="utf-8") as f:
+            raw = json.load(f)
+        raw["question"] = "x" * 121
+        with open(self.path, "w", encoding="utf-8") as f:
+            json.dump(raw, f)
+        with self.assertRaises(ValueError):
+            lt.load(self.path)
+
     def test_a_cut_line_is_skipped_and_the_rest_resumes(self):
         with open(os.path.join(self.tmp, "answers.jsonl"), "w", encoding="utf-8") as f:
             f.write(json.dumps({"id": "p1", "kind": "pair", "pick": "literal"}) + "\n{\"id\": \"l1\", \"pi")

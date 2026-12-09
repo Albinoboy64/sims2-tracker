@@ -1000,6 +1000,76 @@ disagreed; B9 retries it by colour round the mouth and jaw.
 - Scripts: `gl_an.py` to `gl_an3.py`, `acc_probe*.py`; labels `glasses_labels.json`; runs `glasses-real`,
   `glasses-real-g`, `glasses-real2`, `gl-off-0/1`, `gl-on-0/1` (merged `gl-off`, `gl-on`), `gl-thick-0/1`.
 
+### 0.71, Sims-style face and movement (B4 finished, part of C9; 9 Dec)
+
+**The Sims-style face tick box.** In the photo dialog, for adults and elders (the carried face is only for them). It
+makes the face again from what's distinct about the person (kept from the fit, so ticking and unticking is
+instant and exact; for a saved photo Sim with no fit to hand, worked back from its face), with those differences
+made stronger (`SIMS_STYLE`). Saved photo Sims keep the choice (`sims` in photosims.json). Checked in the dialog:
+ticked gives the gain 1.5 face to the last digit, unticked gives the face back to the last digit.
+
+**Choosing its strength.**
+- **Rod Humble, the artist's reference** (his three photos against the game's own Rod, `rod_style.py`):
+
+| Setting | mm from the artist's Rod | Sliders' direction against his | mm from the plain head | Spread between his photos |
+|---|---|---|---|---|
+| Carried, gain 1 (today) | 6.39 | 0.03 | 2.37 | 1.47 |
+| Gain 1.5 | 6.37 | 0.01 | 3.72 | 2.20 |
+| Gain 2 | 6.65 | 0.01 | 5.09 | 2.93 |
+| Top 4 at 3 SD, rest average (round 2's few features) | 7.51 | 0.05 | 1.53 | 1.76 |
+| Carried, top 3 pushed to 3 / 4 SD | 6.47 / 6.57 | 0.00 / −0.02 | 2.41 / 2.57 | 1.76 / 2.18 |
+| Carried, top 4 at 3 SD / top 6 at 3 SD | 6.47 / 6.65 | 0.02 / 0.02 | 2.47 / 3.95 | 1.85 / 4.07 |
+| The artist's Rod | 0 | 1 | 7.06 | |
+
+  No setting points the way the artist's does (cosine about 0), because the photo reading itself sees him
+  differently (0.67's finding: it reads his lower face wide where the artist made it narrow). So Rod sets only the
+  strength to aim for: the artist's Sims sit about 7 mm from the plain head, gain 2 at 5. The few-features
+  settings barely move from the carried face, because the sliders' limit stops them.
+- **The 17 adult and elder tuning portraits** (`st-g100`, `st-g150`, `st-g200`, `st-bold`, no search): face size
+  1.43, 2.11, 2.76 and 1.95 (real Sims 1.3-1.5); gain 2 puts 1 slider a face at the limit; "bold" (carried, the four
+  most distinctive features pushed to 4 Sims SD, up to the game's 1.5) has 0.4 a face past 1.
+- **Round 4 of people's choices** (`Desktop\Claude\likeness-test-round4`, 92 questions, about 12 minutes; port 8804):
+  "Which is the better Sims 2 version of this person?", pairs carried against gain 1.5, gain 1.5 against 2, gain 1.5
+  against bold, gain 2 against bold for each portrait; line-ups for gain 1.5, gain 2 and bold on 8. Its own folder,
+  so the owner's test folder stays as it was. `likeness_test.py` gained a per-set question for it.
+- **Until the answers are in,** the tick box uses gain 1.5: between round 2's winner and gain 2, which lost to it on
+  likeness (8 to 16), and the closest of all to the artist's Rod.
+
+**Sims-style movement, the face** (`gameFace`; with "Move like a Sims 2 animation" ticked). Each frame's copied
+face is matched to the nearest of the game's own 18 expressions (read from the game, `S.expressions`) or none; a
+new one only after three frames, eased in over 0.4 s, drawn with every face shape the game's expression has (up to
+26 shapes, values as the game stores them, some past 1: the scene's motion check now allows 32 shapes and ±3).
+The person's own jaw opening (their talking) and gaze are kept.
+
+| The expression exam (8 game Sims × 18 expressions and none × full and 0.6 strength, `StudioBench.exprExam`) | Right expression | Neutral kept neutral | Distance from the game's weights |
+|---|---|---|---|
+| Copied as today | | | 0.425 |
+| First try (the nine shapes alike) | 47 of 304 | 2 of 8 | 0.392 |
+| Adopted: no nose scrunch, jaw counted twice, a floor of 0.3 | **85 of 304** | **6 of 8** | **0.364** |
+
+- Smile, laugh, surprise and interested are found at full strength 7 times in 8; anger, frown, sorrow, fear and the
+  one-sided ones mostly aren't: the face reading doesn't see the nose scrunch, mouth-corner depth or nose shapes
+  those use. Neutral Sims read with their brows slightly raised, hence the floor.
+- **Found on the way: Studio's head pictures are mirror images.** `drawHead` puts the face's −x, the Sim's own left
+  (its left arm and left eye bone are at −x), on the left of the picture. The exam flips its pictures to a true
+  front view. Copying a face from video is unaffected (a person's left goes to the Sim's left), and so is the
+  photo fit, since the face sliders are symmetrical. It does show a one-sided item (a left nose ring, a parting) on
+  the picture's wrong side, and the closest hairstyle compares outlines mirrored. Changing it means rebuilding the
+  face-point calibration, so it's left for 0.72c's audit.
+
+**Sims-style movement, the hands** (`gameHands`): now the game's own hand library (the anthropometry session's
+survey of 6,019 clips, `hand_poses.json`: flat, slightly open, relaxed, grip, fist, point, each its most used exact
+pose) instead of the tracker's hand menu, which has a thumbs up and a peace sign the game never uses (8 samples of
+10,402). The tracker's own hand menu is unchanged.
+
+- Ordinary copying (the box unticked) is unchanged: the same face shapes and values as before.
+- No face3d change, so no face_regress run is needed.
+- **Also seen:** a1 (light skin, harsh light) is drawn with Dark skin since 0.69b's area colour reader (Tan before);
+  0.69b was better overall (22 of 37 right, from 17), and a1 is one of its misses. Every round 4 version has the same
+  colours, so the pairs stay fair. Noted for 0.72c.
+- Scripts: `rod_style.py`, `make_trials4.py`, `st_sheet.py`, `expr_tune.py`; runs `rs-*`, `st-*` (merged), `st-tick`,
+  `expr-exam` (mirrored, not used), `expr-exam2`, `expr-exam3`.
+
 ### Research pass, part 3 (8 Dec; reading only, nothing downloaded)
 Full notes in the session notes (`model_research_8dec_part3.md`). What each open item starts from:
 - **B11 age:** MiVOLO v2 (best open model in a February 2026 test of 34) in the capture helper. Its weights are
@@ -1035,3 +1105,6 @@ Full notes in the session notes (`model_research_8dec_part3.md`). What each open
 - **0.70c:** glasses, sunglasses, earrings and nose jewellery from the game, fitted to the face the game's way,
   behind a tick box that's off by default; glasses suggested from the photo (55 of 56 found, none of 112 wrong),
   though FaceNet rates Sims with drawn glasses less alike (-0.038). Make-up is now kept when a photo Sim is saved.
+- **0.71:** the Sims-style face tick box (gain 1.5 for now; round 4 of people's choices sets it), and with "Move like
+  a Sims 2 animation" the face snaps to the game's own expressions (right 85 of 304 on the exam, from 47) and the
+  hands to the game's own hand library. Studio's head pictures found to be mirror images (left for 0.72c).

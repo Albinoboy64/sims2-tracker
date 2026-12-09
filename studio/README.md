@@ -16,6 +16,16 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.71** (Sims style for faces and movement; 9 Dec): **a Sims-style face, and copied faces and hands in the
+  game's own style.**
+  - A Sims-style face tick box in the photo dialog, for adults and elders: what makes the person stand out is made
+    stronger, the way the game's artists made real people into Sims. Ticking and unticking it is instant, and saved
+    photo Sims remember it. Its strength is provisional until the fourth set of the likeness test is answered.
+  - With "Move like a Sims 2 animation" ticked, a copied face takes the nearest of the game's own 18 expressions,
+    held and eased in as the game does, keeping the person's talking and where they look. On game Sims wearing each
+    expression it finds the right one 85 times in 304 (smiles, laughs and surprise nearly always), against 47 for
+    the first try.
+  - The hands in that style now take the game's own hand poses (relaxed, slightly open, flat, grip, fist, point).
 - **0.70c** (photo Sims' glasses and jewellery; 9 Dec): **the game's glasses, sunglasses, earrings and nose
   jewellery.**
   - Tick Glasses and jewellery in the photo dialog to pick them; it's off unless the Sim already has some.
@@ -1315,7 +1325,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 - Look-at is ours: the game's own (cIKStrategyLookAt, Code.c:1922709) is a fixed per-bone share table whose values
   need reading from the running game (see 0.47).
 - A Sim from a photo: a likeness in the game's own sliders, not a portrait (see 0.16); one front photo only (no
-  side photo yet); glasses, beards and make-up aren't read. The closest hairstyle (0.48) goes by outline only and is
+  side photo yet); glasses, facial hair and lipstick are suggested from it, but earrings, eyeshadow and blush
+  aren't read. The closest hairstyle (0.48) goes by outline only and is
   looked for among adult styles; the closest clothes (0.50) by colour and how much of the arms and legs they
   cover, not pattern or cut. An elder's face is drawn on the adult head with elder
   skin, as for Sims without stored shapes. Photo Sims are only in the Studio: nothing is written to the game. The photo is kept only when asked (0.49).
@@ -1325,6 +1336,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   pose from a photo can put the hands a little high when the arms point at the
   camera. A video copied in an earlier visit plays beside the Sim only while the tracker still has it (the last
   five, and a file from this PC up to 60 MB). Fast spins can confuse which way the person faces.
+- The face pictures Studio draws (the photo dialog, the head views) are mirror images: the Sim's left is on the
+  picture's left. Faces are symmetrical, so it shows only on one-sided items such as a left nose ring (0.71).
 - Sound: the game's voice clips aren't tied to a voice, age or sex yet (its track lists name them only by hashes),
   so a clip can be any Sim's voice; one sound per Sim, plus the scene's music (0.47). Lip sync is checked by eye on
   one Sim, not against the game's own lip sync.

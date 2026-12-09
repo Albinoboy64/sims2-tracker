@@ -3694,6 +3694,11 @@
   // laughing it brought all 16 closer to their neutral face (8.33 to 6.62 mm a point), smiling 13 of 16 (6.44 to 6.13),
   // and neutral faces stayed as they were (5.34 to 5.32). Counting the smiling points for less did nothing.
   const PHOTO_DISTINCT = true, PHOTO_CARRY = true, PHOTO_AUTO_SEARCH = false, PHOTO_EXPR = 1;
+  // (0.71, B4) the Sims-style face: the carried face with what's distinct about them made stronger, as the game's
+  // artists made Rod Humble (7 mm from the plain head, against real Sims' typical 4.6). Gain 1.5 for now, between the
+  // carried face (people's choice in round 2) and gain 2 (which lost to it 8 to 16 on likeness); round 4 of people's
+  // choices sets it.
+  const SIMS_STYLE = {gain: 1.5};
   const PHOTO_HAIR_SHAPE = false;   // (0.67, D3: the hairstyle made to the photo; measuring until the exam and people's choices decide)
   async function photoSims(again = false) {
     if (!PH.sims || again) { const got = await api("/api/studio/photosims"); PH.sims = got.sims || []; }
@@ -3738,7 +3743,7 @@
   }
   // the dialog: a photo, then the face fitted to it beside it, its colours and sliders to change, then Save
   function photoDialog(edit = null) {
-    const ph = {run: 0, accOn: PH.accOn, age: edit?.age || "Adult", spec: edit ? {...edit, fit: {...edit.fit}} : null, L: null, cv: null, strength: edit?.strength || 1.5, raw: null, id: edit?.id || null, n: 0};   // (1.5, the default: the photo as it is (0.62: fitNow draws and adjusts until the Sim matches); first, because the face model sees only about half a face's shape)
+    const ph = {run: 0, accOn: PH.accOn, sims: PH.sims ?? !!edit?.sims, age: edit?.age || "Adult", spec: edit ? {...edit, fit: {...edit.fit}} : null, L: null, cv: null, strength: edit?.strength || 1.5, raw: null, id: edit?.id || null, n: 0};   // (1.5, the default: the photo as it is (0.62: fitNow draws and adjusts until the Sim matches); first, because the face model sees only about half a face's shape)
     PH.open = ph;   // (the bench reads the whole fit from here: the dialog shows one slider group, in steps of 5)
     dialog(edit ? `Change ${esc(edit.name)}` : "A Sim from a photo",
       (edit ? "" : `<div class="sc-tools"><button type="button" class="btn small primary" id="scPhFile">Choose a photo…</button>`
@@ -3802,6 +3807,7 @@
           + (MAKEUP ? `<div class="sc-mvrow">` + MAKEUP_KINDS.map(([k, t]) => field(t, `<select id="scPhMk-${k}"><option value="">None</option>`
              + (MAKEUP[k]?.items || []).map(i => `<option value="${esc(i.tex)}"${sp.makeup?.[k] === i.tex ? " selected" : ""}>${esc(i.name)}</option>`).join("") + `</select>`)).join("") + `</div>` : "")
           + (ACC ? accHtml(sp) : "")
+          + (photoFitAge(ph) === "Adult" && (ph.distinctFit || ph.id) ? `<label class="sc-check" title="Their stand-out features made stronger, as the game's artists did"><input type="checkbox" id="scPhSims"${ph.sims ? " checked" : ""}> Sims-style face</label>` : "")
           + hairStyleHtml(sp) + outfitHtml(sp)
           + (ph.L ? field("How closely to follow the photo", `<input type="range" id="scPhStrength" min="50" max="200" step="10" value="${Math.round(ph.strength * 100)}">`)
             + `<div class="sc-tools"><button type="button" class="btn small" id="scPhCloser" title="Tries more slider changes; about half a minute"${ph.finding ? " disabled" : ""}>Find a closer likeness</button></div>` : "")
@@ -3844,20 +3850,38 @@
       // Sims' mean plus the person's distinct value times (real Sims' spread / people's spread), times PH.styleGain
       // (photo_average_moves.json's carry table). So gain 1 makes them as unusual among Sims as they are among people,
       // gain 0 is the average Sim, and above 1 is B4's Sims-style face.
-      const carryAcross = async (fit, sex) => {
+      // (0.71) st: the Sims-style face's settings (SIMS_STYLE) instead of the measuring ones in PH
+      const carryAcross = async (fit, sex, st = null) => {
         const c = (await PH.avgP)?.carry?.[sex];
         if (!c) throw new Error("no carry table");
-        const g = PH.styleGain ?? 1, lim = PH.limit ?? 1, out = {...fit};
-        // PH.fewTop (B4, the artist's way, as the anthropometry session read Rod Humble's Sim): only the few features
+        const o = st || {gain: PH.styleGain, fewTop: PH.fewTop, fewPush: PH.fewPush, fewKeep: PH.fewKeep, limit: PH.styleLimit ?? PH.limit};
+        const g = o.gain ?? 1, lim = o.limit ?? 1, out = {...fit};
+        // fewTop (B4, the artist's way, as the anthropometry session read Rod Humble's Sim): only the few features
         // furthest from people's average (in people's spread, past 1 SD; the three noisy sliders left out) are pushed,
-        // each to PH.fewPush of real Sims' spread from their mean; the rest stay at the average Sim.
-        const few = PH.fewTop ? new Set(Object.entries(c).filter(([k, e]) => !/^uumod(eyesinout|nosenostrilsnarrwide|mouthliprosebudu)$/.test(k) && e[2] > 0)
+        // each to fewPush of real Sims' spread from their mean; the rest stay at the average Sim.
+        const few = o.fewTop ? new Set(Object.entries(c).filter(([k, e]) => !/^uumod(eyesinout|nosenostrilsnarrwide|mouthliprosebudu)$/.test(k) && e[2] > 0)
           .map(([k, e]) => [k, (fit[k] || 0) / e[2]]).filter(([, z]) => Math.abs(z) >= 1)
-          .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, PH.fewTop).map(([k]) => k)) : null;
+          .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, o.fewTop).map(([k]) => k)) : null;
         for (const [k, [mean, scale, , gsd]] of Object.entries(c)) {
-          const d = few ? (few.has(k) ? Math.sign(fit[k]) * (PH.fewPush ?? 2) * gsd : 0) : scale * g * (fit[k] || 0);
+          // (0.71) fewKeep: the carried face kept, and only the few features pushed further (never less than carried)
+          const carried = scale * g * (fit[k] || 0);
+          const d = few ? (few.has(k) ? Math.sign(fit[k]) * Math.max(o.fewKeep ? Math.abs(carried) : 0, (o.fewPush ?? 2) * gsd) : (o.fewKeep ? carried : 0)) : carried;
           const v = Math.max(-lim, Math.min(lim, mean + d));
           if (Math.abs(v) >= 1e-3) out[k] = +v.toFixed(4); else delete out[k];
+        }
+        return out;
+      };
+      // (0.71) the other way, for a saved photo Sim with no fit to hand: what's distinct about them back from a carried
+      // face (exact where nothing was held at the limit; the few pushed features come back as carried ones)
+      const uncarry = async (fit, sex, st = null) => {
+        const c = (await (PH.avgP ||= fetch("/studio/photo_average_moves.json").then(r => r.json()).then(a => { if (!a?.carry) throw new Error("no carry table"); return a; },
+                                                                                        e => { PH.avgP = null; throw e; })))?.carry?.[sex];
+        if (!c) throw new Error("no carry table");
+        const g = st?.gain ?? 1, out = {...fit};
+        for (const [k, [mean, scale]] of Object.entries(c)) {
+          if (!(scale * g)) continue;
+          const d = ((fit[k] || 0) - mean) / (scale * g);
+          if (Math.abs(d) >= 1e-3) out[k] = +d.toFixed(4); else delete out[k];
         }
         return out;
       };
@@ -4229,7 +4253,10 @@
           if (best && best.got !== got) { got = best.got; PH.stats.resid = got.resid ?? PH.stats.resid; }
           if (best) { PH.stats.drawn = best.drawn; PH.stats.bestRound = best.round; }
         }
-        if ((PH.distinct ?? PHOTO_DISTINCT) && (PH.carry ?? PHOTO_CARRY) && photoFitAge(ph) === "Adult" && n === ph.run) got = {...got, fit: await carryAcross(got.fit || {}, sex)};
+        if ((PH.distinct ?? PHOTO_DISTINCT) && (PH.carry ?? PHOTO_CARRY) && photoFitAge(ph) === "Adult" && n === ph.run) {
+          ph.distinctFit = {...(got.fit || {})};   // (0.71: kept, so the Sims-style face can be ticked on and off without fitting again)
+          got = {...got, fit: await carryAcross(got.fit || {}, sex, ph.sims && !PH.styleGain && !PH.fewTop ? SIMS_STYLE : null)};
+        }
         if ((PH.tries ?? 0) > 0 && n === ph.run) {   // (the measuring runs)
           try { got = {fit: await closer(n, PH.tries, got.fit || {})}; } catch (e) { console.warn("photo Sim: the likeness search failed, the fit before it is kept", e); }
         }
@@ -4343,6 +4370,16 @@
         }
         if (t.id === "scPhBrow") { sp.brow = t.value; show(); }
         if (t.id === "scPhBeard") { sp.beard = t.value; show(); }
+        if (t.id === "scPhSims") {   // (0.71: the face made again from what's distinct about them, at the Sims-style strength or not)
+          const was = ph.sims;
+          ph.sims = t.checked;
+          try {
+            const base = ph.distinctFit || await uncarry(sp.fit, sp.sex, was ? SIMS_STYLE : null);
+            sp.fit = await carryAcross(base, sp.sex, ph.sims ? SIMS_STYLE : null);
+            ph.distinctFit ||= base;
+          } catch (err) { ph.sims = was; t.checked = was; prog.textContent = "Couldn't change the face: the Studio's tables didn't load. Try again."; }
+          settings(); show();
+        }
         if (t.id === "scPhAcc") { ph.accOn = t.checked; if (t.checked) sp.acc = ph.glasses ? {glasses: (PH.glassesLook || GLASSES_LOOK)[ph.glasses]} : {}; else delete sp.acc; settings(); show(); }
         if (t.id.startsWith("scPhAcc-")) { const k = t.id.slice(8), m = {...(sp.acc || {})}; if (t.value) m[k] = t.value; else delete m[k]; sp.acc = m; show(); }
         if (t.id.startsWith("scPhMk-")) { const k = t.id.slice(7), m = {...(sp.makeup || {})}; if (t.value) m[k] = t.value; else delete m[k]; sp.makeup = m; show(); }
@@ -4436,7 +4473,7 @@
           let got;
           try { got = await api("/api/studio/photosim", {sim: {name: sp.name, sex: sp.sex, fit: sp.fit, tone: sp.tone, eye: sp.eye, brow: sp.brow, hair: sp.hair, beard: sp.beard || "", style: sp.style || "", sname: sp.sname || "", outfit: sp.outfit || "", oname: sp.oname || "", photo: sp.photo || "", pick: Math.max(0, Math.min(9, ph.pick || 0)), strength: ph.strength, v: sp.v === 2 ? 2 : 1, ...(ph.age !== "Adult" ? {age: ph.age} : {}),
             ...(sp.hshape && sp.style ? {hshape: sp.hshape} : {}), ...(Object.keys(sp.makeup || {}).length ? {makeup: sp.makeup} : {}),   // (0.70: make-up kept too)
-            ...(ph.accOn && Object.keys(sp.acc || {}).length ? {acc: sp.acc} : {})}, id: ph.id}); }   // (0.70c: glasses and jewellery, when ticked)
+            ...(ph.accOn && Object.keys(sp.acc || {}).length ? {acc: sp.acc} : {}), ...(ph.sims && photoFitAge(ph) === "Adult" ? {sims: true} : {})}, id: ph.id}); }   // (0.70c: glasses and jewellery, when ticked)
           catch (er) { return toast(`Couldn't save them: ${why(er)}. Try again.`, true); }
           await photoSims(true); closeDialog();
           if (ph.id) {   // (changed: everyone in the scene who is them drawn again)
@@ -5445,11 +5482,21 @@
       P.forEach((p, f) => { p.sk.q[i] = M.exaggerate(eased[f], base.q[i], 1.12); });
     }
   }
-  // the hands as the game shapes them (F3D_HAND_SHAPES: open, relaxed, fist, point, thumbs up, peace), the nearest
-  // to the person's, a new shape only once it's been nearer for three frames (no flicker), then eased over 3 frames
+  // the hands as the game shapes them, the nearest to the person's, a new shape only once it's been nearer for three
+  // frames (no flicker), then eased over 3 frames
+  // (0.71) from the game's own hand library (the anthropometry session's survey of 6,019 clips, hand_poses.json: the
+  // most used exact pose of each kind, right hand, degrees in F3D_HAND_SHAPES' layout: thumb [base swing, joint, tip],
+  // the others [knuckle, finger]). The game has no thumbs up or peace sign, so the Sims style doesn't either; the
+  // tracker's own hand menu (F3D_HAND_SHAPES) is unchanged.
+  const GAME_HANDS = {open: {thumb: [0, 0, 0], index: [0, 0], mid: [0, 0], pinky: [0, 0]},
+    slight: {thumb: [8, -6, -32], index: [4, 7], mid: [5, 13], pinky: [10, 13]},
+    relaxed: {thumb: [24, -5, 0], index: [14, 32], mid: [29, 43], pinky: [40, 59]},
+    grip: {thumb: [9, -4, -30], index: [14, 77], mid: [29, 77], pinky: [40, 77]},
+    fist: {thumb: [44, -20, -83], index: [74, 98], mid: [86, 98], pinky: [86, 100]},
+    point: {thumb: [13, 0, -10], index: [0, 0], mid: [77, 100], pinky: [100, 87]}};
   function gameHands(detail) {
-    const names = Object.keys(F3D_HAND_SHAPES), flat = h => [...h.thumb, ...h.index, ...h.mid, ...h.pinky];
-    const shapes = names.map(k => flat(F3D_HAND_SHAPES[k]));
+    const names = Object.keys(GAME_HANDS), flat = h => [...h.thumb, ...h.index, ...h.mid, ...h.pinky];
+    const shapes = names.map(k => flat(GAME_HANDS[k]));
     const out = detail.map(r => r && {...r});
     for (const sd of ["l", "r"]) {
       let cur = -1, want = -1, run = 0;
@@ -5469,6 +5516,64 @@
       });
     }
     return out;
+  }
+  // (0.71) "Move like a Sims 2 animation" for the face too: each frame's face matched to the nearest of the game's own
+  // expressions (S.expressions, read from the game) or none, on the shapes both have. A new one only once it's been
+  // nearer for three frames, eased in over 0.4 s, and drawn as the game draws it (every shape the expression has) at
+  // the person's strength. The jaw keeps the person's own opening (their talking) and where they look stays theirs.
+  // Gives {names, rows} or null when the game's expressions aren't to hand.
+  // Matched on the shapes the face reading sees: not the nose scrunch (never read on a Sim's face, though most of the
+  // game's expressions use it), and the jaw counted twice (it's what tells a laugh from a smile, surprise from
+  // interest). On the expression exam (8 game Sims wearing each of the 18 expressions and none, at full and 0.6
+  // strength: StudioBench.exprExam) it picked the right one 85 times in 304 (all nine shapes alike: 47), kept 6 of 8
+  // neutral faces neutral (2), and came closest to the game's own weights (0.364 a shape, the plain copy 0.425).
+  const STYLE_FACE = ["l_brow", "r_brow", "l_eye", "r_eye", "l_ycorner", "r_ycorner", "zt_mouth", "zb_mouth"], STYLE_W = [1, 1, 1, 1, 1, 1, 1, 2];
+  function gameFace(detail, ex = S.expressions) {
+    const keys = Object.keys(ex || {}).filter(k => ex[k] && typeof ex[k] === "object");
+    if (!keys.length || !detail?.some(r => r?.face)) return null;
+    const names = [...new Set(["zb_mouth", ...keys.flatMap(k => Object.keys(ex[k]).filter(n => /^[a-z_]+$/.test(n)))])].sort().concat(["look_x", "look_y"]);
+    const E = keys.map(k => STYLE_FACE.map(n => ex[k][n] || 0)), EE = E.map(e => e.reduce((t, x, i) => t + STYLE_W[i] * x * x, 0));
+    const pickOf = fv => {   // [expression or -1, strength]: a face that has moved enough, and one that explains at least 40% of it at a quarter strength or more
+      const v = STYLE_FACE.map(n => fv[n] || 0), n0 = v.reduce((t, x, i) => t + STYLE_W[i] * x * x, 0);
+      let best = -1, bs = 0, be = n0 * 0.6;
+      if (n0 < 0.3) return [-1, 0];
+      E.forEach((e, k) => {
+        if (!EE[k]) return;
+        const sv = Math.max(0, Math.min(1.2, v.reduce((t, x, i) => t + STYLE_W[i] * x * e[i], 0) / EE[k])), err = v.reduce((t, x, i) => t + STYLE_W[i] * (x - sv * e[i]) ** 2, 0);
+        if (sv >= 0.25 && err < be) { best = k; bs = sv; be = err; }
+      });
+      return [best, bs];
+    };
+    const raw = detail.map(r => r?.face ? pickOf(r.face) : null);
+    let cur = null, want = null, run = 0;
+    const held = raw.map(p => {   // (the same three-frame rule as the hands: no flicker between two near ones)
+      if (!p) return cur;
+      if (cur === null) cur = p[0];
+      else if (p[0] !== cur) { if (p[0] === want) run++; else { want = p[0]; run = 1; } if (run >= 3) { cur = p[0]; run = 0; } }
+      else run = 0;
+      return cur;
+    });
+    const strength = held.map((k, f) => {   // (its strength over about half a second, among the frames that chose it)
+      if (k === null || k < 0) return 0;
+      let t = 0, n = 0;
+      for (let o = -3; o <= 3; o++) { const p = raw[f + o]; if (p && p[0] === k) { t += p[1]; n++; } }
+      return n ? Math.min(1, t / n) : 0.5;
+    });
+    const poseOf = (k, sv) => Object.fromEntries(names.map(n => [n, k !== null && k >= 0 ? (ex[keys[k]][n] || 0) * sv : 0]));
+    const EASE = Math.round(0.4 * MOTION_FPS);
+    let from = null, since = EASE, prevK, last = poseOf(-1, 0);
+    const rows = detail.map((r, f) => {
+      const k = held[f];
+      if (k !== prevK) { from = last; since = 0; prevK = k; }
+      const target = poseOf(k, strength[f]), w = since >= EASE ? 1 : (t => t * t * (3 - 2 * t))(++since / EASE);
+      const out = Object.fromEntries(names.map(n => [n, from && w < 1 ? from[n] + (target[n] - from[n]) * w : target[n]]));
+      const fv = r?.face;
+      if (fv) { out.zb_mouth = Math.max(out.zb_mouth || 0, fv.zb_mouth || 0); out.look_x = fv.look_x || 0; out.look_y = fv.look_y || 0; }
+      else { out.zb_mouth = last.zb_mouth || 0; out.look_x = last.look_x || 0; out.look_y = last.look_y || 0; }
+      last = out;
+      return out;
+    });
+    return {names, rows, picks: held.map(k => k !== null && k >= 0 ? keys[k] : "")};
   }
   function headFromFace(pts, detail) {
     const mid = (a, b) => a.map((v, k) => (v + b[k]) / 2), med = xs => xs.sort((x, y) => x - y)[xs.length >> 1] || 0;
@@ -5652,6 +5757,7 @@
     // back at it (a hard stop only for those: joints already within their range aren't touched again)
     // (0.28) each wrist turned so the palm lies as the person's does, and, from the closer pass, every finger bent
     const hands = style === "game" && detail ? gameHands(detail) : detail;   // (0.30: the game's own hand shapes)
+    const gface = style === "game" && hasFace ? gameFace(detail) : null, faceNames = gface ? gface.names : FACE_CHANNELS;   // (0.71: the game's own expressions)
     if (body) P.forEach((p, f) => {
       for (const sd of ["l", "r"]) { M.palmTurn(p.sk, sd, p.fr.pts); if (hands?.[f]?.[sd]) M.fingerPose(p.sk, sd, hands[f][sd]); }
     });
@@ -5693,7 +5799,7 @@
       lift.push(Math.max(-3000, Math.min(3000, Math.round(p.lift * 1000))));
       turn.push(Math.max(-63000, Math.min(63000, Math.round(p.h * 1000))));
       tx.push(Math.max(-100000, Math.min(100000, Math.round(p.T[0] * 1000)))); ty.push(Math.max(-100000, Math.min(100000, Math.round(p.T[1] * 1000))));
-      if (hasFace) { const fv = detail[P.indexOf(p)]?.face || {}; for (const n of FACE_CHANNELS) face.push(Math.max(-1000, Math.min(1000, Math.round((fv[n] || 0) * 1000)))); }
+      if (hasFace) { const fi = P.indexOf(p), fv = (gface ? gface.rows[fi] : detail[fi]?.face) || {}; for (const n of faceNames) face.push(Math.max(-3000, Math.min(3000, Math.round((fv[n] || 0) * 1000)))); }
     }
     const report = {err3: rep.n ? rep.err3 / rep.n : null, err2: rep.n ? rep.err2 / rep.n : null, limits: rep.frames ? rep.limits / rep.frames : 0,
                     hits: rep.frames ? rep.hits / rep.frames : 0, slide: rep.planted ? rep.slide / rep.planted : 0, jitter: rep.jn ? rep.jitter / rep.jn : 0, frames: rep.frames};
@@ -5702,7 +5808,7 @@
     if (detail) report.hands = detail.handsSeen ?? null, report.face = detail.faceSeen ?? null;
     report.unseenArms = Math.max(unseen.l_upperarm || 0, unseen.r_upperarm || 0); report.unseenLegs = Math.max(unseen.l_thigh || 0, unseen.r_thigh || 0);
     const cutList = [...(pts.cuts || [])].filter(c => c > 0 && c < turn.length).sort((x, y) => x - y).slice(0, 400);   // (0.55: where the shots change, so nothing is blended across them)
-    return {fps: MOTION_FPS, bones, q, lift, turn, ...(travels ? {x: tx, y: ty} : {}), ...(cutList.length ? {cuts: cutList} : {}), ...(hasFace ? {face: {names: FACE_CHANNELS.slice(), v: face}} : {}), report};
+    return {fps: MOTION_FPS, bones, q, lift, turn, ...(travels ? {x: tx, y: ty} : {}), ...(cutList.length ? {cuts: cutList} : {}), ...(hasFace ? {face: {names: faceNames.slice(), v: face}} : {}), report};
   }
   // (0.28) the closer pass, for the people being copied: each frame, a square round each wrist for MediaPipe's hand model
   // (its 21 points give every finger's bend) and, if asked, one round the head for the face model (its 52 face
@@ -8477,7 +8583,7 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames,
+  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.sims = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames,
     closestHair: async (cv, L, sex, hair, say, keep) => closestHair(Object.assign(keep || {}, {src: cv, L, spec: {sex, hair}}), await headMap(sex), say),   // (0.67, D1: the bench's hairstyle exam; keep: an object given the photo's hair, for hairShape)
     hairShape: async (ph, key, truth) => { const was = PH.hairShape; PH.hairShape = true; try { ph.spec.style = key; return await hairShape(ph, key, truth); } finally { PH.hairShape = was; } },   // (0.67, D3: the bench)
     set photoHairHead(v) { PH.hairHead = v; },

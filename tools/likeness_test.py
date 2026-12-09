@@ -6,7 +6,7 @@ photo, and which of five photos a Sim was made from. Measuring only; not part of
 
 trials.json (made from bench runs):
 
-    {"pictures": "<folder of <id>.jpg>", "results": "<answers file>", "trials": [
+    {"pictures": "<folder of <id>.jpg>", "results": "<answers file>", "question": "<the pairs' question, optional>", "trials": [
       {"id": "p1", "kind": "pair", "who": "a1", "photo": "<id>", "a": ["literal", "<id>"], "b": ["distinct", "<id>"]},
       {"id": "l1", "kind": "lineup", "who": "a1", "label": "literal", "sim": "<id>", "photos": ["<id>", ...],
        "answer": 0}]}
@@ -52,6 +52,8 @@ def load(path):
     bad = [i for i in ids if not PIC.fullmatch(i)]
     if bad:
         raise ValueError(f"picture names must be 16 hex characters: {bad[:3]}")
+    if not isinstance(t.get("question", ""), str) or len(t.get("question", "")) > 120:
+        raise ValueError("the question must be text of 120 characters or fewer")
     t["ids"] = ids
     return t
 
@@ -150,7 +152,7 @@ async function next() {
   if (cur.done) { $("#q").textContent = "That's all of them"; $("#hint").textContent = "Thank you. Every answer is saved, so you can close this tab."; $("#stage").innerHTML = ""; $("#same").hidden = true; $("#prog").textContent = `${cur.total} of ${cur.total}`; return; }
   $("#prog").textContent = `${cur.n} of ${cur.total} · answers are saved as you go`;
   if (cur.kind === "pair") {
-    $("#q").textContent = "Which Sim looks more like this person?";
+    $("#q").textContent = cur.question || "Which Sim looks more like this person?";
     $("#hint").textContent = "Go with your first impression. Keys: 1 for the left Sim, 2 for the right, 0 if you can't tell.";
     $("#stage").innerHTML = `<div class="row"><figure class="photo"><img alt="The photo" src="${pic(cur.photo)}"></figure></div>
       <div class="row" style="margin-top:14px"><figure class="sim"><img alt="The left Sim" src="${pic(cur.left)}"><button type="button" data-p="0">This one (1)</button></figure>
@@ -205,7 +207,8 @@ class Test:
                 flip = self.rng.random() < 0.5
                 left, right = (tr["b"], tr["a"]) if flip else (tr["a"], tr["b"])
                 self.out[tok] = (tr, [left[0], right[0]])
-                return {"t": tok, "kind": "pair", "n": self.answered + 1, "total": self.total, "photo": tr["photo"], "left": left[1], "right": right[1]}
+                return {"t": tok, "kind": "pair", "n": self.answered + 1, "total": self.total, "photo": tr["photo"], "left": left[1], "right": right[1],
+                        **({"question": self.t["question"]} if self.t.get("question") else {})}
             idx = list(range(len(tr["photos"])))
             self.rng.shuffle(idx)
             self.out[tok] = (tr, idx)

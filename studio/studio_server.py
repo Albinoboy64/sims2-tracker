@@ -1966,14 +1966,16 @@ def _motion(v):
         if cuts:
             out["cuts"] = list(cuts)
     # (0.28) face: the face's movements copied too, {names: up to 16 face shapes, v: each frame's values x 1000}
+    # (0.71) up to 32 shapes and values to 3 (x 1000): the game's own expressions, as "Move like a Sims 2 animation"
+    # copies a face, use all of its face shapes, some past 1 as the game stores them
     face = v.get("face")
     if face is not None:
         face = _dict(face, ("names", "v"), "copied face")
         names, vals = face.get("names"), face.get("v")
-        ok = isinstance(names, list) and 1 <= len(names) <= 16 and len(set(map(str, names))) == len(names) \
+        ok = isinstance(names, list) and 1 <= len(names) <= 32 and len(set(map(str, names))) == len(names) \
             and all(isinstance(nm, str) and len(nm) <= 40 and re.fullmatch(WORD, nm) for nm in names) \
             and isinstance(vals, list) and len(vals) == frames * len(names) \
-            and all(not isinstance(n, bool) and isinstance(n, int) and -1000 <= n <= 1000 for n in vals)
+            and all(not isinstance(n, bool) and isinstance(n, int) and -3000 <= n <= 3000 for n in vals)
         if not ok:
             raise Bad("the scene's copied face isn't what the Studio writes")
         out["face"] = {"names": list(names), "v": list(vals)}
@@ -3113,7 +3115,7 @@ def _face_prior():
 
 def _photo_spec(v):
     """A photo Sim as the page sends it: {name, sex, fit {slider: -1..1}, tone 1-4, eye, brow, hair}."""
-    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup", "acc"), "photo Sim")
+    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup", "acc", "sims"), "photo Sim")
     fit = v.get("fit") or {}
     if not isinstance(fit, dict) or len(fit) > 100 or any(not isinstance(k, str) or not (re.fullmatch(SLIDER, k) or k in TEMPLATES) for k in fit):
         raise Bad("that photo Sim's face isn't what the Studio writes")
@@ -3131,6 +3133,7 @@ def _photo_spec(v):
             **({"hshape": _hair_shape(v["hshape"])} if v.get("hshape") and v.get("style") else {}),   # (0.67, D3: their hairstyle made to the photo)
             **({"makeup": _photo_makeup(v["makeup"])} if v.get("makeup") else {}),   # (0.70, B7: the game's make-up, by kind)
             **({"acc": _photo_acc(v["acc"])} if v.get("acc") else {}),   # (0.70c, B8: the game's glasses and jewellery, by menu)
+            **({"sims": True} if v.get("sims") is True else {}),   # (0.71, B4: made with the Sims-style face ticked)
             "v": PHOTO_SPEC if v.get("v") == PHOTO_SPEC else 1,   # (0.64: 2 = the fit in the game's own units and sign; 1 = before)
             **({"tried": PHOTO_SPEC} if v.get("tried") == PHOTO_SPEC and v.get("v") != PHOTO_SPEC else {})}   # (0.64: couldn't be moved; not tried again)
 

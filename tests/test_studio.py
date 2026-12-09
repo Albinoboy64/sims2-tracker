@@ -707,12 +707,17 @@ class SceneFiles(TempCase):
         sc["sims"][0]["motion"] = faced
         self.assertEqual(studio.check_scene(sc)["sims"][0]["motion"], faced)
         for bad in (dict(m, face={"names": ["zb_mouth"], "v": [0, 0]}), dict(m, face={"names": ["a b"], "v": [0, 0, 0]}),
-                    dict(m, face={"names": ["x"], "v": [0, 0, 2000]}), dict(m, face={"names": ["x", "x"], "v": [0] * 6}), dict(m, face=[1])):
+                    dict(m, face={"names": ["x"], "v": [0, 0, 3001]}), dict(m, face={"names": ["x", "x"], "v": [0] * 6}), dict(m, face=[1]),
+                    dict(m, face={"names": ["c%d" % i for i in range(33)], "v": [0] * 99})):
             with self.subTest(bad=str(bad)[-60:]):
                 sc2 = a_scene()
                 sc2["sims"][0]["motion"] = bad
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(sc2)
+        # (0.71) "Move like a Sims 2 animation" copies a face as the game's own expressions: up to 32 shapes, values to 3
+        game = dict(m, face={"names": ["c%d" % i for i in range(32)], "v": [3000, -3000] * 48})
+        sc["sims"][0]["motion"] = game
+        self.assertEqual(studio.check_scene(sc)["sims"][0]["motion"], game)
         # (0.34) movements one after another: up to 7 after the first, each checked as the first is, only with a first
         seq = a_scene()
         seq["sims"][0]["motion"] = m
@@ -834,6 +839,8 @@ class SceneFiles(TempCase):
         got = self.sc.photo_sim(self.sc.save_photo_sim(good)["id"])
         self.assertEqual(got["acc"], good["acc"])
         self.assertNotIn("acc", self.sc.photo_sim(self.sc.save_photo_sim(dict(good, acc={}))["id"]))
+        self.assertIs(self.sc.photo_sim(self.sc.save_photo_sim(dict(good, sims=True))["id"])["sims"], True)   # (0.71: the Sims-style face)
+        self.assertNotIn("sims", self.sc.photo_sim(self.sc.save_photo_sim(dict(good, sims="yes"))["id"]))
         for bad in ({"glasses": "nope"}, {"hat": "eyeglassesthinrims"}, {"glasses": 3}, ["eyeglassesthinrims"], "eyeglassesthinrims"):
             with self.assertRaises(studio.Bad, msg=bad):
                 self.sc.save_photo_sim(dict(good, acc=bad))
