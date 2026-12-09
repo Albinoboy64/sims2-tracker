@@ -856,6 +856,41 @@ round with no measurable gain. Scripts: `b5_exam.py`, `b5_tri.py` (session scrat
 **B6 Body menu:** fit and fat need the outfit shapes and fitness skins (C1, C2), which aren't drawn anywhere yet.
 It moves to 0.72 with them, where a photo Sim's Body menu uses the same machinery.
 
+### 0.69b, the area colour reader (owner, 9 Dec: "an actual colour matching technique")
+
+The photo's colours read area by area, as a colour checker would (`colourAreas`, `areaColours` in scene.js):
+- **Skin:** nine areas (forehead and each side of it, under each eye, each cheek, the nose's bridge, the chin), each
+  only where the segmenter finds face skin; in each, the darkest quarter (shadow, stubble) and brightest sixth (shine)
+  left out and the median of the rest taken. Areas more than 8 L\* from the middle one (a shadowed side, a fringe)
+  are dropped and the rest averaged. Replaces three small spots averaged with everything in them.
+- **Eyes:** each iris's coloured ring (0.4 to 0.9 of its radius) inside the eyelid outline, the pupil, lashes and the
+  window's reflection left out. Replaces a disc at the iris's middle, which was mostly pupil.
+- **Light:** evened by the whites of the eyes, only when they're clearly white (colour within 12 of grey, L\* 50 or
+  more and no darker than the skin). The picture's brightest pixels did best on the exam (95%) but worst on real
+  portraits (12 of 37), because the exam's light change scales the whole picture and real photos don't; a colour cast
+  alone did no better than the whites.
+- **Matched** to the game's tones and iris colours as Studio draws them, read the same way (exam means, seed 4242).
+- **Colour codes:** the dialog shows what it read under the colour menus ("From the photo: Skin #D8A9A7, eyes
+  #4C5E76, hair #440217", with swatches), so the player can see why a choice was made.
+
+| | Before | Area reader |
+|---|---|---|
+| Skin tone, fresh exam (160, seed 777) | 43% | 86% |
+| Skin tone, 37 labelled portraits | 17 | 22 |
+| Eye colour, fresh exam | 38% | 96% |
+| Eye colour, 23 labelled portraits (newly labelled from eye close-ups) | 15 | 18 |
+| SFace / FaceNet, ten tuning portraits | 0.151 / 0.121 | 0.146 / 0.119 (within F4's 0.005) |
+| SFace / FaceNet, the other 26 | 0.118 / 0.109 | 0.119 / 0.116 |
+| Drawn skin's colour gap to the photo, 37 | 12.23 | 12.12 |
+
+- Light eyes are now found (grey, green, light blue: a2, a8, b1, b12, b15, Rod's three); before, almost every eye
+  was dark brown. An iris too dark to read (L\* under 12) stays dark brown, which fixed three dark-eyed portraits.
+- **Still weak:** exposure. A camera exposing for a dark face against a black background brightens it (a4 reads
+  Light), and dim warm light darkens a light face (a1, a10 read Dark). Only 11 of 37 portraits show the eye whites
+  clearly enough to even the light. The player can change any pick.
+- Scripts: `areas_an.py` to `areas_an5.py` (session scratchpad); exam `col-areas-a`, `col-areas-b2`; real
+  `col-real-areas`, `col-real-areas2`; judges `col-f4-hair` / `col-f4-areas`, `col-f4b-hair` / `col-f4b-areas`.
+
 ### Research pass, part 3 (8 Dec; reading only, nothing downloaded)
 Full notes in the session notes (`model_research_8dec_part3.md`). What each open item starts from:
 - **B11 age:** MiVOLO v2 (best open model in a February 2026 test of 34) in the capture helper. Its weights are
@@ -881,3 +916,6 @@ Full notes in the session notes (`model_research_8dec_part3.md`). What each open
 - **0.69:** photo hair colour matched to the game's five colours (exam 30% to 93%, real 18 to 23 of 32);
   skin tone version built but off; several photos measured on the lifelike heads and not built (under 1% gain); Body
   menu moved to 0.72; custom skins parked (none to test).
+- **0.69b:** the area colour reader: skin from nine areas, eyes from the iris ring, light evened by the eye
+  whites; skin tone 43% to 86% on the exam (17 to 22 of 37 real), eyes 38% to 96% (15 to 18 of 23); colour codes
+  shown in the photo dialog.

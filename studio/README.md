@@ -16,6 +16,16 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.69b** (photo Sims' colours; 9 Dec): **skin and eye colours read area by area.**
+  - Skin is read from nine areas of the face the segmenter marks as skin, each without its shadows and shine; eyes
+    from the coloured ring of each iris inside the eyelids, without the pupil or reflections; the light is evened by
+    the whites of the eyes when they're clearly seen. Each is matched to the game's own colours.
+  - Skin tone is now right 86% of the time on the colour exam (43% before) and on 22 of 37 labelled portraits (17);
+    eye colour 96% (38%) and 18 of 23 (15), with grey, green and light blue eyes found where nearly every eye was dark
+    brown before. Both face judges are no worse.
+  - The photo dialog shows the colours it read, as codes with swatches, under the colour menus.
+  - Exposure is still the weak point: a dark face against black can read lighter, and a light face in dim warm light
+    darker. Any pick can be changed.
 - **0.69** (photo Sims' colours; 9 Dec): **hair colour picked against the game's own colours.**
   - The photo dialog now matches the hair's darker half (past the shine) to the game's five hair colours as Studio
     draws them. On a colour exam of photo Sims under changed light it's right 93% of the time (30% before), and on
