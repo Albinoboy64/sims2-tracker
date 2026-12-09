@@ -392,6 +392,32 @@ window.StudioBench = (() => {
     if (o.full) return res;
     return res.map(r => ({name: r.name, gap: r.photo?.faceGap, secs: r.secs && +r.secs.toFixed(1), error: r.error}));
   }
+  // (H2) The game's own saved portrait of a Sim (256 x 256 JPEG; its outline is an "ALFA" segment that ordinary
+  // decoders skip, PackBits: a byte under 128 is followed by that many plus one plain bytes, from 128 up it repeats
+  // the next byte 257 minus it times), laid on the grey drawHead uses and scaled to size. null if it has none.
+  async function gamePortrait(hood, guid, age, size) {
+    const got = await fetch(`/api/face/${encodeURIComponent(hood)}/${guid}/${encodeURIComponent(age)}.jpg`);
+    if (!got.ok) return null;
+    const buf = new Uint8Array(await got.arrayBuffer());
+    let i = 2, A = null;
+    while (i + 4 <= buf.length && buf[i] === 0xFF && buf[i + 1] !== 0xDA) {
+      const L = buf[i + 2] * 256 + buf[i + 3];
+      if (buf[i + 1] === 0xE0 && String.fromCharCode(...buf.subarray(i + 4, i + 8)) === "ALFA") {
+        const src = buf.subarray(i + 8, i + 2 + L), out = [];
+        for (let k = 0; k < src.length;) { const c = src[k++]; if (c < 128) { out.push(...src.subarray(k, k + c + 1)); k += c + 1; } else { const v = src[k++]; for (let j = 0; j < 257 - c; j++) out.push(v); } }
+        A = out;
+      }
+      i += 2 + L;
+    }
+    const bmp = await createImageBitmap(new Blob([buf], {type: "image/jpeg"})), n = bmp.width * bmp.height;
+    const c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
+    const g = c.getContext("2d"); g.drawImage(bmp, 0, 0);
+    if (A && A.length === n) { const im = g.getImageData(0, 0, c.width, c.height); for (let k = 0; k < n; k++) im.data[4 * k + 3] = A[k]; g.putImageData(im, 0, 0); }
+    const cv = document.createElement("canvas"); cv.width = cv.height = size;
+    const h = cv.getContext("2d"); h.fillStyle = "rgb(150,150,150)"; h.fillRect(0, 0, size, size);
+    h.imageSmoothingQuality = "high"; h.drawImage(c, 0, 0, size, size);
+    return cv;
+  }
   // (0.67a) The ground-truth test: saved game Sims (o.sims: [{guid, sex}] of the scene's neighbourhood) drawn by
   // Studio's own face view with their hair, put through the photo pipeline as if each picture were a photo, and the
   // fit measured against the face the game stored for them (bench_truth: mm per point, the best the sliders could
@@ -420,6 +446,12 @@ window.StudioBench = (() => {
       const got = await (await fetch(`/api/face3d/${encodeURIComponent(hood)}/${s.guid}.json`)).json();
       if (got?.error || !got.face) { list.push({name: s.guid, sex: s.sex, error: got?.error || "no face"}); continue; }
       try {   // (a Sim the face view can't draw is listed as missing, the rest go on)
+        if (o.portraits) {   // (H2: o.portraits, the game's own saved portrait as the photo, lit and framed by the game)
+          const cv = await gamePortrait(hood, s.guid, s.age || "Adult", o.size || 720);
+          if (!cv) { list.push({name: s.guid, sex: s.sex, error: "no saved portrait"}); continue; }
+          list.push({name: s.guid, sex: s.sex, age: o.ageHead ? s.age || "Adult" : "Adult", own: s.age || "Adult", blob: await new Promise(r => cv.toBlob(r, "image/jpeg", 0.92))});
+          continue;
+        }
         const h = await StudioScene.drawHead(got.face, o.size || 720, {hair: true, asSeen: true, ...(drawExpr ? {expr: drawExpr} : {})});
         list.push({name: s.guid, sex: s.sex, age: o.ageHead ? s.age || "Adult" : "Adult", own: s.age || "Adult",   // (0.67, B11: o.ageHead fits with their own age's head)
                    blob: await new Promise(r => h.cv.toBlob(r, "image/jpeg", 0.92))});
@@ -433,7 +465,7 @@ window.StudioBench = (() => {
         r.truth = await (await fetch("/api/studio/bench", {method: "POST", headers: {"Content-Type": "application/json"},
           body: JSON.stringify({truth: true, hood, guid: r.name, sex: s.sex, fit: r.fit, moves: r.stats?.moves, made: s.made, age: s.own || "Adult", fitAge: s.age || "Adult"})})).json();
       }
-      await post(o.name, {name: o.name, at: new Date().toISOString(), rounds: o.rounds ?? 3, tries: o.tries || 0, expr: o.expr, smile: o.smile, bestRound: o.bestRound, drawExpr: o.drawExpr, exprAmount: o.exprAmount, seed: o.seed, ageHead: !!o.ageHead, hood,
+      await post(o.name, {name: o.name, at: new Date().toISOString(), rounds: o.rounds ?? 3, tries: o.tries || 0, expr: o.expr, smile: o.smile, bestRound: o.bestRound, drawExpr: o.drawExpr, exprAmount: o.exprAmount, seed: o.seed, ageHead: !!o.ageHead, portraits: !!o.portraits, hood,
                           photos: res.map(r => ({...r, age: list.find(x => x.name === r.name)?.own})), missing: list.filter(x => x.error)});
       return res.map(r => ({name: r.name, ...(r.truth || {}), truth: undefined}));
     }

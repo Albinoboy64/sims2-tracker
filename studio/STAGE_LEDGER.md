@@ -1326,6 +1326,54 @@ final word on likeness.
   and Undo (the Sim drawn again after Undo). The only page errors are the face model's attempts to report home,
   blocked by the page's own rule, as intended.
 
+### H2, the game's own portraits (9 Dec)
+
+**The cut-out.** Every saved portrait carries its outline in an "ALFA" segment (PackBits), which ordinary picture
+readers skip, so it looks like a head on black. Decoded on all 2,155 single-stage portraits in the Legacy saves (each
+exactly 256 x 256); glasses lenses come out half see-through, as in the game. The tracker's portrait reader keeps the
+JPEG whole, so the outline is there for anything that wants it; the tracker still shows portraits on black, as before.
+
+**The portrait camera.** The anthropometry notes (§17) say portraits use the game's thumbnail camera, 20 degrees
+wide, with its position in a gap in the decompile (about 1.4 m from the framing). The tracker has used the UIPieMenu
+rig's camera, 3.39 m away with an 8.5-degree view, since it was fitted on 74 portraits (2 Dec). Both frame the same
+0.50 m at the face; only the perspective differs. Tested on 62 saved Sims (36 adults, 17 elders, 6 children, 3 teens;
+pets left out): each drawn by the tracker's own 3D view in all five portrait head poses, with the best pose kept, and
+its outline compared with the portrait's cut-out (overlap, best shift within 6 px) and its colours where both are solid.
+
+| Camera distance (same framing) | 1.0 m | 1.43 m (20 degrees) | 2.0 m | 3.39 m (today) | 6.0 m |
+|---|---|---|---|---|---|
+| Outline overlap, mean | 0.9099 | 0.9120 | 0.9125 | 0.9123 | 0.9118 |
+| Colour gap, median (of 255) | 16.7 | 15.7 | 16.3 | 16.0 | 15.7 |
+
+The differences are a tenth of the spread between Sims (the nearer camera is closer for 26 of 62), so the portraits
+can't tell the distance apart and the tracker keeps 3.39 m. The best shifts average out to nothing (0.4 px across,
+1.0 px down), so the framing is right. What's left is pose: the shifts reach ±6 px because the game poses portraits
+with its own `a-uipose` set (§17), not the five `a-face-thumbnail` poses the tracker offers. Recorded for later; no
+change made.
+
+**The ground-truth exam on the game's pictures.** `StudioBench.truth({portraits: true})` now puts each Sim's own
+saved portrait (cut out and laid on the exam's grey) through the photo fit instead of Studio's drawing, so the exam
+sees the game's light, hair and lens. Today's defaults, no search, three rounds:
+
+| Sims | Studio's drawing | The game's portrait | Plain head |
+|---|---|---|---|
+| 15 adults | 4.47 mm | 4.65 mm (4 of 15 closer) | 4.43 mm |
+| 7 children (own head) | 2.37 | 2.75 (1 of 7) | 1.85 |
+| 5 teens (own head) | 3.55 | 3.79 (3 of 5) | 3.25 |
+| 7 elders | 4.46 | 4.36 (4 of 7) | 4.23 |
+
+Six Sims have no saved portrait for their age and are left out. On the game's own pictures the fit is about 0.2 mm
+further off than on Studio's drawing (the portraits are 256 px with the face about 90 px high, and lit by the game),
+and still not closer than the plain head on average. So the earlier exam was slightly kind, and its conclusion (the
+face point reading is the limit on game Sims) holds.
+
+**G4, the in-game checks: not done.** The Legacy test copy was backed up
+(`Desktop\Claude\legacy-backup-2026-12-09`) and started through Steam, but the game window can't be controlled until
+it is approved in the Claude app on the PC, which can't be done over Remote Control. The game was closed before a
+neighbourhood was loaded (it rewrites 13 neighbourhood files as it starts; all 138,277 resources read back cleanly).
+No Sim in the saves has both the fit and fat flags (51 fit, 40 fat), so that check needs one made in the game first.
+Still open: an elder standing, a fit and fat Sim, and a Create-a-Sim screenshot.
+
 ### Research pass, part 3 (8 Dec; reading only, nothing downloaded)
 Full notes in the session notes (`model_research_8dec_part3.md`). What each open item starts from:
 - **B11 age:** MiVOLO v2 (best open model in a February 2026 test of 34) in the capture helper. Its weights are
