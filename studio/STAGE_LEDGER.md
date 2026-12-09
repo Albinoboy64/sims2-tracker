@@ -891,6 +891,75 @@ The photo's colours read area by area, as a colour checker would (`colourAreas`,
 - Scripts: `areas_an.py` to `areas_an5.py` (session scratchpad); exam `col-areas-a`, `col-areas-b2`; real
   `col-real-areas`, `col-real-areas2`; judges `col-f4-hair` / `col-f4-areas`, `col-f4b-hair` / `col-f4b-areas`.
 
+### 0.70, make-up and facial hair (B7, B9; 9 Dec)
+
+**Make-up menus (B7).** The photo dialog gains Lipstick, Eyeshadow, Eyeliner and Blush menus listing the game's own
+Create-a-Sim items (26, 20, 2 and 5; `studio/web/makeup.json`, built by `tools/make_makeup_table.py` from the
+anthropometry session's make-up catalogue; items the game applies itself, costumes, face paint and full-face bases
+left out). They're painted on the face texture in the game's layer order (blush, eyeshadow and eyeliner under facial
+hair, lipstick over it), children to elders, as the game offers them.
+
+**Lipstick suggestion.** `makeupColours` reads the lips (between the lip outline and the mouth's opening), the upper
+eyelids and the cheeks as L\*a\*b\* offsets from the forehead's and nose's skin, so light and camera mostly cancel.
+- **Exam with exact answers:** a plain Sim drawn bare and with each item at the four skin tones (216 drawings,
+  `StudioBench.makeupSeen`, all read) gives each item's seen change from bare lips.
+- **Bare reference:** bare lips' offset follows skin lightness in real photos (a straight line per channel, fitted
+  on the 37 a/b/c portraits, nearly all bare).
+- **Rule:** the photo's lips less that line, matched to each lipstick's drawn change at the nearest tone (lightness
+  at a quarter); suggested when the lips are 1.5 of the line's spread from bare and the item is 10 units closer than
+  none, for a woman of teen age or older as the player set her.
+- **Labelled set:** 25 free portraits with make-up (`downloads\makeup-portraits`, Pexels, hashes in SOURCES.txt;
+  d1-d25, 23 faces found), lipstick labelled by family.
+
+| Lipstick suggestion | Result |
+|---|---|
+| Bare portraits given lipstick (37; leave-one-out line) | 0 (a5, a child, is the only near miss) |
+| Make-up portraits with coloured lipstick given one | 12 of 17 (red and orange as Terracotta or Classic red, pink as Bright pink, dark as Dark maroon) |
+| Nude or pale lips given one | 0 of 6 |
+| Drawn Sim's lip colour gap to the photo, 12 given lipstick | 34.2 to 18.6 (all 12 closer) |
+| SFace / FaceNet, 12 given lipstick (no search, paired) | +0.010 (9 of 12 no worse) / +0.017 (10 of 12) |
+| SFace / FaceNet, all 23 | 0.129 to 0.135 / 0.157 to 0.166 |
+| Ten tuning portraits | none given lipstick, so unchanged |
+
+- **Eyeshadow and blush stay menu only:** the eyelid and cheek readings didn't separate made-up from bare faces
+  (eyeshadow: 3 of 11 without it flagged at the margin that found 6 of 10 with it; blush: 2 of 3 found with 2 bare
+  portraits flagged). The brow's shadow and the photo's light outweigh them. Eyeliner is too thin to read.
+- Scripts: `mk_lib.py`, `mk_an.py` to `mk_an7.py`, `mk_dist.py` (session scratchpad); runs `makeup-seen-f`,
+  `makeup-real`, `makeup-real-d`, `mk-d-on` / `mk-d-off`, `mk-a-on`.
+
+**Facial hair suggestion (B9).** 0.63's suggestion (the face recogniser's guess) was dropped when the second judge
+disagreed; B9 retries it by colour round the mouth and jaw.
+- **Reading:** `makeupColours` also reads the moustache's place (between the nose's base and the upper lip), the
+  chin and each side of the jaw below the mouth's corners: colour against the skin, plus speckle (the spread of
+  lightness between the 20th and 80th percentiles, less the skin's own), which is what stubble shows.
+- **Exam with exact answers:** a plain man drawn with each of the dialog's seven choices and none, at four skin tones
+  and five hair colours (160 drawings, `StudioBench.beardSeen`, all read).
+- **Labelled set:** 46 free men's portraits (`downloads\beard-portraits`, Pexels, hashes in SOURCES.txt; e1-e46),
+  plus the 17 men and boys of the a/b/c set: 13 clean-shaven, 13 stubble, 12 moustache, 3 goatee, 22 beard.
+- **Rule:** the three areas less the median of the clean-shaven photos, matched to each choice's drawn change at the
+  photo's tone and any hair colour (the beard's colour then follows the hair picked), lightness at a quarter; None
+  wins unless a choice is 5 units closer. Men of adult age or older, as the game's facial hair is.
+
+| Facial hair suggestion | Result |
+|---|---|
+| Clean-shaven given facial hair | 0 of 13 |
+| With facial hair given some | 32 of 50 (beards often as full stubble; moustaches 4 of 12) |
+| Drawn Sim's jaw colour gap to the photo, 32 given some | closer for 24, 3.7 units on average |
+| SFace / FaceNet, 32 given some (no search, paired) | +0.010 (22 of 32 no worse) / +0.068 (24 of 32) |
+| SFace / FaceNet, all 59 men | 0.120 to 0.126 / 0.067 to 0.104 |
+| Ten tuning portraits (a3 given a moustache, a6 full stubble) | -0.002 / +0.003 (no worse) |
+
+- **Misses:** dark beards on dark skin show little contrast with it (e4, e13, e42 and others), and grey or white
+  beards on light skin likewise (b16). These get no suggestion, the same as before. A learned classifier on the
+  labelled photos did no better (29 to 33 of 63 right) and isn't used.
+- A labelled set for B8 (glasses, sunglasses, earrings, nose rings) was downloaded at the same time:
+  `downloads\accessory-portraits`, g1-g71 (g68 failed to download).
+- **Bench note:** the picture tidy-up keeps only 30 unnamed pictures, so a long bench run lost its early drawings
+  before its results named them. Runs of more than about 25 portraits are now split, and the new portraits are named
+  in `bench\portraits-0.70.json`.
+- Scripts: `bd_an.py` to `bd_an3.py`, `bd_dist.py`, `paired.py`; runs `beard-seen`, `beard-real`, `bd-on-0` to
+  `bd-on-4` (merged `bd-on2`), `bd-off`.
+
 ### Research pass, part 3 (8 Dec; reading only, nothing downloaded)
 Full notes in the session notes (`model_research_8dec_part3.md`). What each open item starts from:
 - **B11 age:** MiVOLO v2 (best open model in a February 2026 test of 34) in the capture helper. Its weights are
@@ -919,3 +988,7 @@ Full notes in the session notes (`model_research_8dec_part3.md`). What each open
 - **0.69b:** the area colour reader: skin from nine areas, eyes from the iris ring, light evened by the eye
   whites; skin tone 43% to 86% on the exam (17 to 22 of 37 real), eyes 38% to 96% (15 to 18 of 23); colour codes
   shown in the photo dialog.
+- **0.70:** make-up menus (the game's lipsticks, eyeshadows, eyeliners and blushers) with a lipstick suggestion
+  (12 of 17 coloured lipsticks found, no bare face given one, lip colour gap 34 to 19, both judges up), and a facial
+  hair suggestion by colour round the jaw (none of 13 clean-shaven given any, 32 of 50 found, FaceNet +0.068). Glasses
+  and jewellery follow as 0.70c.

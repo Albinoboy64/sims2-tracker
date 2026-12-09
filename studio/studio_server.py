@@ -33,7 +33,7 @@ WEB = os.path.join(HERE, "web")
 FILES = {"shell.js": "text/javascript; charset=utf-8", "scene.js": "text/javascript; charset=utf-8",
          "s3math.js": "text/javascript; charset=utf-8", "s3view.js": "text/javascript; charset=utf-8", "studio.css": "text/css; charset=utf-8",
          "bench.js": "text/javascript; charset=utf-8", "mpworker.js": "text/javascript; charset=utf-8",
-         "face_points_model.json": "application/json", "photo_average_moves.json": "application/json"}   # (bench.js: loaded by hand on a scratch tracker only; mpworker.js: 0.35, the pose model in workers)
+         "face_points_model.json": "application/json", "photo_average_moves.json": "application/json", "makeup.json": "application/json"}   # (bench.js: loaded by hand on a scratch tracker only; mpworker.js: 0.35, the pose model in workers)
 
 # MediaPipe (step 10: body points from a video, in the page): Google's tasks-vision 1.2.3 from npm (checked against
 # npm's SHA-512) and its pose model, Apache 2.0, in vendor/mediapipe; served from /studio/mp/ by this fixed list only
@@ -2858,6 +2858,31 @@ PHOTO_BEARDS = ("", "uuface-stubble1", "uuface-stubble2", "uuface-stubble3", "uu
                 "uuface-mustache")
 # (not the "um..." soul patch, wispy beard or thin moustache: those textures are drawn on the game's beard meshes, laid
 # out differently, so painted on the face they show as a dark patch)
+_MAKEUP = {}
+
+
+def photo_makeup():
+    """(0.70, B7) The game's make-up a photo Sim can wear (studio/web/makeup.json, tools/make_makeup_table.py):
+    {kind: {texture: item}}, read once; {} if missing."""
+    if "d" not in _MAKEUP:
+        try:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "makeup.json"), encoding="utf-8") as f:
+                _MAKEUP["d"] = {k: {i["tex"]: i for i in v["items"]} for k, v in json.load(f)["kinds"].items()}
+        except (OSError, ValueError, KeyError, TypeError):
+            _MAKEUP["d"] = {}
+    return _MAKEUP["d"]
+
+
+def _photo_makeup(v):
+    """A photo Sim's make-up, checked: {kind: texture}, each one of the game's for that kind."""
+    if v in (None, {}):
+        return {}
+    table = photo_makeup()
+    if not isinstance(v, dict) or len(v) > len(table) or any(k not in table or v[k] not in table[k] for k in v):
+        raise Bad("that photo Sim isn't what the Studio writes")
+    return dict(v)
+
+
 SLIDER = r"uumod[a-z]{3,40}"
 NOT_FITTED = ("uumodfat", "uumodteethonly", "uumodeyelashbigsmall", "uumodpinchorpullface", "uumodunderneckupdown")
 # (0.63) the game's own range: every Create-a-Sim slider record in Skins.package ("facemodifier") has positivelimit 1.5
@@ -2899,7 +2924,7 @@ def _face_prior():
 
 def _photo_spec(v):
     """A photo Sim as the page sends it: {name, sex, fit {slider: -1..1}, tone 1-4, eye, brow, hair}."""
-    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "pick", "strength", "made", "id", "v", "tried", "age", "hshape"), "photo Sim")
+    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup"), "photo Sim")
     fit = v.get("fit") or {}
     if not isinstance(fit, dict) or len(fit) > 100 or any(not isinstance(k, str) or not (re.fullmatch(SLIDER, k) or k in TEMPLATES) for k in fit):
         raise Bad("that photo Sim's face isn't what the Studio writes")
@@ -2915,6 +2940,7 @@ def _photo_spec(v):
             "pick": int(_num(v.get("pick", 0), 0, 9)), "strength": _num(v.get("strength", 1.5), 0.5, 2),   # (0.49: which face in it, and how closely it was followed)
             **({"age": v["age"]} if v.get("age") in PHOTO_AGES and v["age"] != "Adult" else {}),   # (0.67, B11: the photo's age, which the scene shows them at first)
             **({"hshape": _hair_shape(v["hshape"])} if v.get("hshape") and v.get("style") else {}),   # (0.67, D3: their hairstyle made to the photo)
+            **({"makeup": _photo_makeup(v["makeup"])} if v.get("makeup") else {}),   # (0.70, B7: the game's make-up, by kind)
             "v": PHOTO_SPEC if v.get("v") == PHOTO_SPEC else 1,   # (0.64: 2 = the fit in the game's own units and sign; 1 = before)
             **({"tried": PHOTO_SPEC} if v.get("tried") == PHOTO_SPEC and v.get("v") != PHOTO_SPEC else {})}   # (0.64: couldn't be moved; not tried again)
 
@@ -2932,7 +2958,12 @@ def _photo_names(spec, age):
     fp = face3d.HEAD_PFX[age] if age in (0, 1, 5) else face3d.HEAD_PFX[age] + spec["sex"]
     fp = "af" if fp == "tf" else fp   # (the game has no teen-girl skin: it uses the adult one)
     beard = ["%s-%s" % (spec["beard"], "grey" if age == 4 else spec["hair"])] if spec.get("beard") and spec["sex"] == "m" and age in (3, 4) else []   # (the game's order: skin, eyes, stubble or beard, brows)
-    return ["%sface-s%d" % (fp, spec["tone"]), "uuface-eye-" + spec["eye"]] + beard + ["uuface-brow%s-%s" % (spec["brow"], "grey" if age == 4 else spec["hair"])]
+    # (0.70, B7) make-up in the game's layer order (blush 20, eyeshadow 30, eyeliner 40, under facial hair at 60-70;
+    # lipstick 90, over it), at the ages the game offers each item (children to elders)
+    table, ages = photo_makeup(), {1: "child", 2: "teen", 3: "adult", 4: "elder"}
+    mk = sorted((table[k][t]["layer"], t) for k, t in (spec.get("makeup") or {}).items() if k in table and t in table[k] and ages.get(age) in table[k][t]["ages"])
+    under, over = [t for l, t in mk if l < 60], [t for l, t in mk if l >= 60]
+    return ["%sface-s%d" % (fp, spec["tone"]), "uuface-eye-" + spec["eye"]] + under + beard + over + ["uuface-brow%s-%s" % (spec["brow"], "grey" if age == 4 else spec["hair"])]
 
 
 def photo_parent(spec, age=None):

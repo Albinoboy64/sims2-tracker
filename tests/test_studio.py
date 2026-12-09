@@ -806,6 +806,56 @@ class SceneFiles(TempCase):
         self.assertTrue(os.path.exists(os.path.join(self.sc.root, "photosims-before-0.64-2.json")), "a new copy, the first kept")
         self.assertEqual({x["name"]: x.get("tried") for x in self.sc.photo_sims()["sims"]}["Later"], 2)
 
+    def test_photo_sim_makeup(self):
+        """(0.70, B7) a photo Sim's make-up is kept, one of the game's items per kind, painted in the game's layer order
+        (blush, eyeshadow and eyeliner under facial hair, lipstick over it), children to elders only."""
+        good = {"name": "Mae", "sex": "f", "fit": {}, "tone": 2, "eye": "dkbrown", "brow": "combed", "hair": "brown",
+                "makeup": {"lipstick": "uuface-lip-classicred", "blush": "uuface-makeup", "eyeliner": "uuface-eyeliner"}}
+        got = self.sc.photo_sim(self.sc.save_photo_sim(good)["id"])
+        self.assertEqual(got["makeup"], good["makeup"])
+        self.assertEqual(studio._photo_names(got, 3), ["afface-s2", "uuface-eye-dkbrown", "uuface-makeup", "uuface-eyeliner", "uuface-lip-classicred", "uuface-browcombed-brown"])
+        man = dict(got, sex="m", beard="uuface-stubble2")
+        self.assertEqual(studio._photo_names(man, 3)[2:6], ["uuface-makeup", "uuface-eyeliner", "uuface-stubble2-brown", "uuface-lip-classicred"])
+        for age in (0, 5):   # (toddlers and babies: none)
+            self.assertFalse(any("lip" in n or "makeup" in n for n in studio._photo_names(got, age)), age)
+        self.assertIn("uuface-lip-classicred", studio._photo_names(got, 1))   # (children: the game offers it)
+        self.assertNotIn("makeup", self.sc.photo_sim(self.sc.save_photo_sim(dict(good, makeup={}))["id"]))
+        for bad in ({"lipstick": "uuface-makeup"}, {"lipstick": "../x"}, {"mascara": "uuface-eyeliner"}, ["uuface-lip-black"], "uuface-lip-black"):
+            with self.assertRaises(studio.Bad, msg=bad):
+                self.sc.save_photo_sim(dict(good, makeup=bad))
+        kinds = studio.photo_makeup()
+        self.assertEqual({k: len(v) for k, v in kinds.items()}, {"blush": 5, "eyeshadow": 20, "eyeliner": 2, "lipstick": 26})
+
+    def test_makeup_table_suggestion_figures(self):
+        """(0.70, B7, B9) the make-up table's suggestion figures: every lipstick has its drawn change at all four skin tones,
+        the bare-lips line comes from real photos, and every facial hair choice has 12 figures per tone and hair colour;
+        the tool's line fit and bare reference are the plain maths."""
+        import importlib.util
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        spec = importlib.util.spec_from_file_location("make_makeup_table", os.path.join(root, "tools", "make_makeup_table.py"))
+        mt = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mt)
+        with open(os.path.join(root, "studio", "web", "makeup.json"), encoding="utf-8") as f:
+            t = json.load(f)
+        lips = t["kinds"]["lipstick"]
+        self.assertTrue(all(set(i["seen"]) == {"1", "2", "3", "4"} and all(len(v) == 3 for v in i["seen"].values()) for i in lips["items"]))
+        self.assertEqual((len(lips["bare"]["line"]), lips["bare"]["photos"]), (3, 37))
+        self.assertTrue(all(sd > 0 for _, _, sd in lips["bare"]["line"]))
+        bd = t["beards"]
+        self.assertEqual(set(bd["seen"]), set(studio.PHOTO_BEARDS) - {""})
+        self.assertTrue(all(len(tab) == 20 and all(len(v) == 12 for v in tab.values()) for tab in bd["seen"].values()))
+        self.assertEqual(len(bd["bare"]), 12)
+        rows = [{"skin": [x, 0, 0], "lips": [2 + 0.5 * x, -x, 3]} for x in (40, 50, 60, 70)]
+        line = mt.fit_line(rows)
+        self.assertEqual([round(v, 6) for v in line[0]], [2, 0.5, 0])
+        self.assertEqual([round(v, 6) for v in line[1][:2]], [0, -1])
+        self.assertEqual([round(v, 6) for v in line[2][:2]], [3, 0])
+        area = lambda v: {"upper": [v] * 4, "chin": [v] * 4, "jaw": [v] * 4}
+        seen = {"items": [{"tone": 1, "hair": "brown", "beard": "", "seen": area(1)}, {"tone": 1, "hair": "brown", "beard": "uuface-beard", "seen": area(-9)}]}
+        real = {"items": {"x": area(2), "y": area(4), "z": area(9), "w": None}}
+        got = mt.add_beards({}, seen, real, {"x": "none", "y": "none", "z": "beard", "w": "none"})["beards"]
+        self.assertEqual((got["bare"], got["photos"], got["seen"]), ([3.0] * 12, 2, {"uuface-beard": {"1|brown": [-10.0] * 12}}))
+
     def test_photo_sim_facial_hair_and_templates(self):
         """(0.63) a painted beard is kept, drawn on men as adults and elders only (grey on elders), and only the game's face-layer
         beards are accepted; face templates may join the fit, each within 0..1, sliders within -1.5..1.5."""
@@ -1413,6 +1463,9 @@ class StudioRoutes(TempCase):
                     self.assertLessEqual({"m", "f"}, set(body))
                     self.assertEqual(set(body["carry"]), {"m", "f"})
                     self.assertTrue(all(len(v) == 4 and 0 < v[1] <= 1 for s in "mf" for v in body["carry"][s].values()))
+                elif name == "makeup.json":   # (0.70: the game's make-up and the suggestions' figures)
+                    self.assertEqual(set(body["kinds"]), {"lipstick", "eyeshadow", "eyeliner", "blush"})
+                    self.assertIn("seen", body["beards"])
                 elif name.endswith(".json"):   # (0.67a: the face points model, read as JSON)
                     self.assertEqual(set(body["sexes"]), {"m", "f"})
                 else:

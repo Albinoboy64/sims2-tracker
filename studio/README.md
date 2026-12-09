@@ -16,6 +16,15 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.70** (photo Sims' make-up and facial hair; 9 Dec): **the game's make-up, and lipstick and facial hair picked
+  from the photo.**
+  - Lipstick, Eyeshadow, Eyeliner and Blush menus list the game's own Create-a-Sim make-up, painted in the game's
+    order (facial hair goes over eyeshadow and under lipstick).
+  - Lipstick is suggested when the photo's lips are clearly coloured: 12 of 17 test photos with red, pink, orange or
+    dark lipstick got a close match, and none of 37 bare faces or 6 with nude lips got one.
+  - Facial hair is suggested from the colour round the mouth and jaw: none of 13 clean-shaven men got any, and 32 of
+    50 with facial hair got some (full beards often as full stubble). Both face judges rate the Sims more alike.
+  - Eyeshadow and blush stay as menus only: the photo's light hides them too often to suggest them safely.
 - **0.69b** (photo Sims' colours; 9 Dec): **skin and eye colours read area by area.**
   - Skin is read from nine areas of the face the segmenter marks as skin, each without its shadows and shine; eyes
     from the coloured ring of each iris inside the eyelids, without the pupil or reflections; the light is evened by
