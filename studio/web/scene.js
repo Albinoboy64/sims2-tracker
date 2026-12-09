@@ -3742,9 +3742,9 @@
   // and neutral faces stayed as they were (5.34 to 5.32). Counting the smiling points for less did nothing.
   const PHOTO_DISTINCT = true, PHOTO_CARRY = true, PHOTO_AUTO_SEARCH = false, PHOTO_EXPR = 1;
   // (0.71, B4) the Sims-style face: the carried face with what's distinct about them made stronger, as the game's
-  // artists made Rod Humble (7 mm from the plain head, against real Sims' typical 4.6). Gain 1.5 for now, between the
-  // carried face (people's choice in round 2) and gain 2 (which lost to it 8 to 16 on likeness); round 4 of people's
-  // choices sets it.
+  // artists made Rod Humble (7 mm from the plain head, against real Sims' typical 4.6). Gain 1.5, between the
+  // carried face (people's choice in round 2) and gain 2 (which lost to it 8 to 16 on likeness). Round 4 of people's
+  // choices kept it (9 Dec: gain 1.5 beat gain 2 14 to 3 as the better Sims 2 version of the person).
   const SIMS_STYLE = {gain: 1.5};
   const PHOTO_HAIR_SHAPE = false;   // (0.67, D3: the hairstyle made to the photo; measuring until the exam and people's choices decide)
   async function photoSims(again = false) {

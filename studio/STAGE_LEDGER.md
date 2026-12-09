@@ -1034,8 +1034,13 @@ ticked gives the gain 1.5 face to the last digit, unticked gives the face back t
   "Which is the better Sims 2 version of this person?", pairs carried against gain 1.5, gain 1.5 against 2, gain 1.5
   against bold, gain 2 against bold for each portrait; line-ups for gain 1.5, gain 2 and bold on 8. Its own folder,
   so the owner's test folder stays as it was. `likeness_test.py` gained a per-set question for it.
-- **Until the answers are in,** the tick box uses gain 1.5: between round 2's winner and gain 2, which lost to it on
-  likeness (8 to 16), and the closest of all to the artist's Rod.
+- **The answers (owner, 9 Dec, all 92):** for the better Sims 2 version of the person, Bradley-Terry carried 1.58,
+  gain 1.5 1.25, bold 0.68, gain 2 0.50. Gain 1.5 beat gain 2 14 to 3; carried beat gain 1.5 only 10 to 7; bold and
+  gain 2 drew 8 to 8 (1 can't tell); gain 1.5 against bold 10 to 7. Line-ups (right of five photos; 20% by chance):
+  bold 6 of 8, gain 2 5 of 7, gain 1.5 5 of 8, so every version still looks like the person. Small samples (17
+  pairs a comparison, 7-8 line-ups a version).
+- **Kept: the tick box uses gain 1.5** (the owner chose it from these answers). Stronger settings were clearly liked
+  less; the unticked face stays the default, as it narrowly won.
 
 **Sims-style movement, the face** (`gameFace`; with "Move like a Sims 2 animation" ticked). Each frame's copied
 face is matched to the nearest of the game's own 18 expressions (read from the game, `S.expressions`) or none; a
@@ -1448,7 +1453,7 @@ Full notes in the session notes (`model_research_8dec_part3.md`). What each open
 - **0.70c:** glasses, sunglasses, earrings and nose jewellery from the game, fitted to the face the game's way,
   behind a tick box that's off by default; glasses suggested from the photo (55 of 56 found, none of 112 wrong),
   though FaceNet rates Sims with drawn glasses less alike (-0.038). Make-up is now kept when a photo Sim is saved.
-- **0.71:** the Sims-style face tick box (gain 1.5 for now; round 4 of people's choices sets it), and with "Move like
+- **0.71:** the Sims-style face tick box (gain 1.5, confirmed by round 4 of people's choices), and with "Move like
   a Sims 2 animation" the face snaps to the game's own expressions (right 85 of 304 on the exam, from 47) and the
   hands to the game's own hand library. Studio's head pictures found to be mirror images (left for 0.72c).
 - **0.72:** fat, pregnancy (with maternity outfits) and fitness skins in every whole-body view; the teen skeleton
