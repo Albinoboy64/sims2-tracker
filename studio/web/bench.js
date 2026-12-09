@@ -446,7 +446,7 @@ window.StudioBench = (() => {
     await Studio.scene({});
     const SS = window.StudioScene, S = SS.state;
     await until(() => S.open && S.scene, "the scene");
-    const hood = S.scene.hood, res = [], base = nm => String(nm || "").toLowerCase().replace(/_(black|brown|blonde?|red|grey)$/, "");
+    const hood = S.scene.hood, res = [], base = nm => String(nm || "").toLowerCase().replace(/^casie_/, "").replace(/_(black|brown|blonde?|red|grey)$/, "");
     SS.photoHairHead = o.head;
     try {
       for (const s of o.sims || []) {
@@ -454,7 +454,7 @@ window.StudioBench = (() => {
         const style = got?.face?.hair?.style;
         if (got?.error || !style) { res.push({name: s.guid, error: got?.error || "no hair"}); continue; }
         try {
-          const h = await SS.drawHead(got.face, o.size || 720, {hair: true});
+          const h = await SS.drawHead(got.face, o.size || 720, {hair: true, bg: o.bg || [200, 185, 160]});   // (beige: grey hair vanishes on grey, red on blue)
           const F = (await SS.findFaces(h.cv))[0];
           if (!F) { res.push({name: s.guid, style, error: "no face found"}); continue; }
           const list = await SS.closestHair(h.cv, F.L, s.sex, (style.match(/_(black|brown|blonde?|red|grey)$/) || [, "brown"])[1]);

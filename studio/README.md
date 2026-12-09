@@ -26,6 +26,8 @@ Create parts) fill the window.
   - The photo's expression is read and taken off before the fit, so a smile no longer becomes mouth and jaw shape
     (on game Sims drawn laughing, all 16 came closer to their neutral face).
   - The fit's rounds keep whichever round's drawn face came closest, instead of the last.
+  - The closest hairstyle compares only the hair that shows in front of the head, so buns, ponytails and long hair
+    no longer look bigger than they are (a Sim's own style in the top five 16 times in 17, up from 11).
   - Figures for each are in `STAGE_LEDGER.md` under 0.67.
 
 - **0.64b** (owner's choice, 8 Dec): **photo Sims are fitted on the game's face model**, so the face Studio draws is

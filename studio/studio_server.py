@@ -3239,7 +3239,7 @@ def wardrobe(planner, age, sex, kind, downloads=None):
 
 
 HAIR_GRID = 64   # (0.48) a hairstyle's outline, front on, as 64 x 64 cells
-HAIR_HEAD = False   # (0.67, D1) hair behind the head left out of the outline (measuring; the page can ask for either)
+HAIR_HEAD = True   # (0.67, D1) hair behind the face and bald scalp left out of the outline (hair exam: top five 10 -> 15 of 17)
 
 
 def _front_depths(V, T, box, grid):

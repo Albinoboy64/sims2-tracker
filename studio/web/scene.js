@@ -2985,7 +2985,8 @@
     for (let v = 0; v < n; v++) { sx[v] = size / 2 + flip * (P[3 * v] - cx) * S; sy[v] = size / 2 - (P[3 * v + 2] - cy) * S; sz[v] = flip * P[3 * v + 1]; }
     const cv = document.createElement("canvas"); cv.width = cv.height = size;
     const g = cv.getContext("2d"), im = g.createImageData(size, size), D = im.data, zb = new Float32Array(size * size).fill(-1e9);
-    for (let k = 0; k < D.length; k += 4) { D[k] = D[k + 1] = D[k + 2] = 150; D[k + 3] = 255; }
+    const back = opts.bg || [150, 150, 150];   // (the hair exam's own backdrop: grey hair is lost on grey)
+    for (let k = 0; k < D.length; k += 4) { D[k] = back[0]; D[k + 1] = back[1]; D[k + 2] = back[2]; D[k + 3] = 255; }
     for (let t = 0; t < T.length; t += 3) {
       const a = T[t], b = T[t + 1], c = T[t + 2];
       const ax = sx[a], ay = sy[a], bx = sx[b], by = sy[b], qx = sx[c], qy = sy[c];

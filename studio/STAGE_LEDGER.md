@@ -688,6 +688,33 @@ never saw, less against the other men's (6 pairs, so rough). What it shows:
   for 12 portraits (no search and today's); and line-ups where the Sim made from one of Rod's photos has to be found by
   another of his photos (all three). The search stays as it is (on request only) until the answers are in.
 
+### D1, hair outlines on the whole head (9 Dec)
+Until now each hairstyle's outline counted every hair triangle, including hair that sits behind the head (the back
+of a ponytail, a bun, long hair falling behind). A photo only shows hair in front of the head, so those styles looked
+bigger than they are. New: the outline leaves out hair that the face or the bald scalp (`<stage>hairbald`) covers.
+Each cell keeps the nearest head depth in front, and a hair point counts only if it is at that depth or nearer.
+Elders use the adult scalp, as in the game.
+
+**The hairstyle exam** (`StudioBench.hairs`): 24 game Sims (16 adults, 8 elders) drawn with their own hair. Each
+picture goes through the photo's hairstyle search, and the exam records where their own style comes (colours of one
+style count as one). 7 wear a hat or a Create-a-Sim-only style that isn't in the list, so 17 can be found. Two faults
+in the first run were the exam's, not the search's:
+- "casie_" styles were counted as missed even when they came first.
+- The drawn head's grey backdrop hid grey hair from the photo's hair finder. A blue backdrop hid red hair instead.
+
+Both were fixed: names now match without "casie_", and the exam draws on beige (Studio's head drawing takes a
+backdrop colour, grey by default as before). Four other backdrops gave the same picture:
+
+| Outline | Own style first | In the top five | Median place |
+|---|---|---|---|
+| Every hair triangle (as before) | 7 | 11 | 3 |
+| Hair behind the head left out | **8** | **16** | **2** |
+
+8 Sims came closer and 2 dropped one or two places (an updo 1 → 3, a combed crop 3 → 4). On Rod Humble's three
+real photos his own style (`amhairrodhumble`) went from 17th, 14th and 14th to 5th, 4th and 4th. **Adopted**
+(`HAIR_HEAD`). Still open: very short grey crops on elders score near zero on every backdrop, because the photo's
+hair finder doesn't see them. That is a limit of the hair finder, not of the outline.
+
 ### Research pass, part 3 (8 Dec; reading only, nothing downloaded)
 Full notes in the session notes (`model_research_8dec_part3.md`). What each open item starts from:
 - **B11 age:** MiVOLO v2 (best open model in a February 2026 test of 34) in the capture helper. Its weights are
