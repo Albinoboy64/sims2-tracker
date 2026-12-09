@@ -3218,7 +3218,7 @@
     const all = [];
     let from = 0, total = 1;
     while (from < total) {
-      const got = await api(`/api/studio/photo/hairs.json?hood=${encodeURIComponent(S.scene.hood)}&age=Adult&sex=${ph.spec.sex}&box=${box}&from=${from}&n=40`);
+      const got = await api(`/api/studio/photo/hairs.json?hood=${encodeURIComponent(S.scene.hood)}&age=Adult&sex=${ph.spec.sex}&box=${box}&from=${from}&n=40${PH.hairHead !== undefined ? `&head=${PH.hairHead ? 1 : 0}` : ""}`);
       if (got?.error) throw new Error(got.error);
       total = got.total || 0; from += 40; all.push(...got.items);
       say?.(Math.round(100 * Math.min(from, total) / Math.max(1, total)));
@@ -3589,7 +3589,14 @@
             }
             return {alike: faceAlike(want0, await faceFeatures(h.cv, L, fo)), gap};
           };
-          const clampFit = fit => { for (const nm of Object.keys(fit)) { const tpl = /^[A-Z]/.test(nm); fit[nm] = Math.round(Math.max(tpl ? 0 : -lim, Math.min(tpl ? 1 : lim, fit[nm])) * 1e4) / 1e4; } return fit; };
+          // (0.67, PH.searchHold: each slider kept within that many of real Sims' spreads (the carry table) of where the
+          // search started, so it can only refine the face it was given; measuring)
+          const sdOf = PH.searchHold > 0 ? (await PH.avgP?.catch(() => null))?.carry?.[spec.sex] : null;
+          const hold = sdOf ? Object.fromEntries(Object.entries(sdOf).map(([k, e]) => [k, [(fit0[k] || 0) - PH.searchHold * e[3], (fit0[k] || 0) + PH.searchHold * e[3]]])) : null;
+          const clampFit = fit => { for (const nm of Object.keys(fit)) { const tpl = /^[A-Z]/.test(nm), h = hold?.[nm];
+            let v = Math.max(tpl ? 0 : -lim, Math.min(tpl ? 1 : lim, fit[nm]));
+            if (h) v = Math.max(h[0], Math.min(h[1], v));
+            fit[nm] = Math.round(v * 1e4) / 1e4; } return fit; };
           const start = await look(fit0);
           if (!start) return fit0;   // (no face found on the drawn Sim: nothing to compare against)
           let best = {fit: {...fit0}, ...start};
@@ -3604,7 +3611,7 @@
             const w = Array.from({length: mu}, (_, i) => Math.log(mu + 0.5) - Math.log(i + 1)), ws = w.reduce((t, x) => t + x, 0), wn = w.map(x => x / ws), mueff = 1 / wn.reduce((t, x) => t + x * x, 0);
             const cs = (mueff + 2) / (D + mueff + 5), ds = 1 + cs + 2 * Math.max(0, Math.sqrt((mueff - 1) / (D + 1)) - 1), cc = 4 / (D + 4), c1 = 2 / ((D + 1.3) ** 2 + mueff) * (D + 2) / 3;
             const cmu = Math.min(1 - c1, 2 * (mueff - 2 + 1 / mueff) / ((D + 2) ** 2 + mueff) * (D + 2) / 3), chi = Math.sqrt(D) * (1 - 1 / (4 * D) + 1 / (21 * D * D));
-            let m = names.map(nm => best.fit[nm] || 0), sig = 0.2;
+            let m = names.map(nm => best.fit[nm] || 0), sig = PH.searchSig ?? 0.2;
             const C = new Float64Array(D).fill(1), pc = new Float64Array(D), ps = new Float64Array(D);
             for (let used = 0; used < tries && live();) {
               const pop = [];
@@ -8117,5 +8124,7 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoBestRound(v) { PH.bestRound = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames};
+  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoBestRound(v) { PH.bestRound = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames,
+    closestHair: async (cv, L, sex, hair, say) => closestHair({src: cv, L, spec: {sex, hair}}, await headMap(sex), say),   // (0.67, D1: the bench's hairstyle exam)
+    set photoHairHead(v) { PH.hairHead = v; }};
 })();

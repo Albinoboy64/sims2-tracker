@@ -663,6 +663,31 @@ author are unclear), so the menu ships alone, as the plan allows.
 The exam's fits are all still worse than doing nothing, at every age: the photo reading of a drawn Sim is the limit
 (B13), so these figures compare methods rather than promise likeness.
 
+### The likeness search on the carried face: guard, range and length (9 Dec)
+Find a closer likeness (CMA-ES, 120 tries, the face-points guard at 1.15 of the start's gap) run on the new
+default (carried face, expression taken off, round guard) for the 24 tuning portraits and Rod's three photos. New
+measuring setting `PH.searchHold`: each slider kept within that many real-Sims spreads (the carry table) of where
+the search started, so it can only refine the face it was given.
+
+| Run | Rod's 3 photos apart | Moved from no search | SFace own / margin | FaceNet own / margin | Rod, his other photos: SFace / FaceNet margin |
+|---|---|---|---|---|---|
+| No search | 1.47 mm | | 0.135 / +0.022 | 0.122 / +0.050 | −0.099 / +0.058 |
+| Held within half a spread | 2.57 | 1.28 mm | 0.157 / +0.043 | 0.148 / +0.074 | −0.052 / +0.076 |
+| Held within one spread | 3.50 | 2.12 | 0.184 / +0.069 | 0.172 / +0.100 | −0.041 / +0.080 |
+| Today's search | 5.42 | 4.95 (up to 10.7) | 0.244 / +0.133 | 0.235 / +0.162 | +0.110 / +0.272 |
+
+Margin: a Sim's likeness to its own photo less its mean likeness to the other photos of that sex. The last column
+is the fairest the judges can give: a Sim made from one of Rod's photos against his other two photos, which its search
+never saw, less against the other men's (6 pairs, so rough). What it shows:
+- Both judges' gains grow with how far the search moves, and so does the scatter between one person's photos.
+- Today's search gains much more than the held ones, on the unseen photos too. So by the judges it adds something
+  of the person, not only of the photo. But the judges agreed with the owner no more often than chance in round 1,
+  and the search is built to please them, so this needs people's choices.
+- **Round 3 of people's choices** (`Desktop\Claude\likeness-test\round3`, 114 questions, about 15 minutes):
+  no search, held within one spread, and today's search, in pairs for every portrait and Rod's photos; line-ups
+  for 12 portraits (no search and today's); and line-ups where the Sim made from one of Rod's photos has to be found by
+  another of his photos (all three). The search stays as it is (on request only) until the answers are in.
+
 ### Research pass, part 3 (8 Dec; reading only, nothing downloaded)
 Full notes in the session notes (`model_research_8dec_part3.md`). What each open item starts from:
 - **B11 age:** MiVOLO v2 (best open model in a February 2026 test of 34) in the capture helper. Its weights are

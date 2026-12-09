@@ -3239,19 +3239,20 @@ def wardrobe(planner, age, sex, kind, downloads=None):
 
 
 HAIR_GRID = 64   # (0.48) a hairstyle's outline, front on, as 64 x 64 cells
+HAIR_HEAD = False   # (0.67, D1) hair behind the head left out of the outline (measuring; the page can ask for either)
 
 
-def hair_outline(V, T, box, grid=HAIR_GRID):
-    """Which cells of a grid laid over box (x0, x1, z0, z1, in the head's own space: x across, z up; row 0 at the
-    top, column 0 at x0) the mesh covers seen front on, as bytes (a bit a cell, row by row)."""
+def _front_depths(V, T, box, grid):
+    """For each cell of the grid over box (as hair_outline), the front-most depth (y, the head's forward axis) of the
+    mesh there, or None where it doesn't reach."""
     x0, x1, z0, z1 = box
     cw, ch = (x1 - x0) / grid, (z1 - z0) / grid
+    depth = [None] * (grid * grid)
     if cw <= 0 or ch <= 0:
-        return bytes(grid * grid // 8)
-    on = bytearray(grid * grid // 8)
-    P = [((v[0] - x0) / cw, (z1 - v[2]) / ch) for v in V]
+        return depth
+    P = [((v[0] - x0) / cw, (z1 - v[2]) / ch, v[1]) for v in V]
     for t in T:
-        (ax, ay), (bx, by), (qx, qy) = P[t[0]], P[t[1]], P[t[2]]
+        (ax, ay, ad), (bx, by, bd), (qx, qy, qd) = P[t[0]], P[t[1]], P[t[2]]
         area = (bx - ax) * (qy - ay) - (by - ay) * (qx - ax)
         if abs(area) < 1e-9:
             continue
@@ -3265,11 +3266,30 @@ def hair_outline(V, T, box, grid=HAIR_GRID):
                 w1 = ((qx - px) * (ay - py) - (qy - py) * (ax - px)) / area
                 if w0 >= 0 and w1 >= 0 and w0 + w1 <= 1:
                     i = y * grid + x
-                    on[i >> 3] |= 1 << (i & 7)
+                    d = w0 * ad + w1 * bd + (1 - w0 - w1) * qd
+                    if depth[i] is None or d > depth[i]:
+                        depth[i] = d
+    return depth
+
+
+def hair_outline(V, T, box, grid=HAIR_GRID, head=None):
+    """Which cells of a grid laid over box (x0, x1, z0, z1, in the head's own space: x across, z up; row 0 at the
+    top, column 0 at x0) the mesh covers seen front on, as bytes (a bit a cell, row by row). head (0.67, D1): the
+    head's own meshes [(V, T), ...] (face and bald scalp); hair behind them doesn't count, as a photo can't show it."""
+    depth = _front_depths(V, T, box, grid)
+    shade = [None] * (grid * grid)
+    for hv, ht in head or ():
+        for i, d in enumerate(_front_depths(hv, ht, box, grid)):
+            if d is not None and (shade[i] is None or d > shade[i]):
+                shade[i] = d
+    on = bytearray(grid * grid // 8)
+    for i, d in enumerate(depth):
+        if d is not None and (shade[i] is None or d >= shade[i] - 0.002):   # (within 2 mm of the skin: lying on it)
+            on[i >> 3] |= 1 << (i & 7)
     return bytes(on)
 
 
-def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None):
+def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None, head=False):
     """(0.48) {"total", "items": [[key, name, file, outline (base64 of hair_outline, "" if it can't be read)], ...]}
     for the hairstyles a Sim of this age and sex can wear (wardrobe's, custom content first), count of them from
     start; each worked out once (meshes only, no textures). downloads: that game folder's Downloads, readied first, as
@@ -3283,21 +3303,28 @@ def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None):
         cache = _cache(planner).setdefault("_hair_outlines", {})
         if cache.get("idx") is not planner.install.idx:
             cache.clear(); cache["idx"] = planner.install.idx
+        shade = None
+        if head:   # (0.67, D1: the plain head of that age and sex and its bald scalp, which hide the hair behind them)
+            rig, _why = planner.rig()
+            hm0 = (rig or {}).get("heads", {}).get((age, sex))
+            pfx = {0: "bu", 1: "cu", 2: "t" + sex, 3: "a" + sex, 4: "a" + sex}.get(age, "a" + sex)
+            sc = planner._mesh(pfx + "hairbald")
+            shade = [(m.v, m.t) for m in (hm0, sc) if m and m.v and m.t]
         for key, name, file in items[start:start + count]:
-            got = cache.get((key, box))
+            got = cache.get((key, box, bool(head)))
             if got is None:
                 got = ""
                 try:
                     mname = planner._hair_materials(key)[0]
                     hm = planner._mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
                     if hm and hm.v and hm.t:
-                        got = base64.b64encode(hair_outline(hm.v, hm.t, box)).decode()
+                        got = base64.b64encode(hair_outline(hm.v, hm.t, box, head=shade)).decode()
                 except Exception as e:  # noqa: BLE001 - one odd custom hair shouldn't stop the rest
                     log.info("Studio: the outline of hairstyle %s couldn't be made: %s", key, e)
                     got = ""
                 if len(cache) > 4000:
                     cache.clear(); cache["idx"] = planner.install.idx
-                cache[(key, box)] = got
+                cache[(key, box, bool(head))] = got
             out.append([key, name, file, got])
     return {"total": len(items), "items": out}
 
@@ -3684,7 +3711,9 @@ def handle_get(h, path, qs):
             game = _game_of(h, qs.get("hood", [""])[0])
             if not game:
                 return h._send(404, {"error": "no such neighbourhood"})
-            return h._send(200, hair_outlines(planner, age, sex, box, start, count, os.path.join(game, "Downloads")))
+            head = qs.get("head", [""])[0]
+            head = HAIR_HEAD if head not in ("0", "1") else head == "1"
+            return h._send(200, hair_outlines(planner, age, sex, box, start, count, os.path.join(game, "Downloads"), head))
         if path == "/api/studio/photo/outfits.json":   # (0.50: outfits' looks, for the closest to a photo)
             planner = h._get_planner()
             if planner.status() != "ready":

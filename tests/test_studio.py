@@ -857,6 +857,16 @@ class SceneFiles(TempCase):
         self.assertTrue(all(r < 4 and c < 4 for r, c in cells), cells)
         self.assertEqual(len(studio.hair_outline([], [], (0, 1, 0, 1))), studio.HAIR_GRID ** 2 // 8)
         self.assertEqual(studio.hair_outline([(0, 0, 0)] * 3, [(0, 1, 2)], (1, 1, 0, 1), grid=8), bytes(8))   # (an empty box)
+        # 0.67, D1: hair behind the head (smaller y, the head's forward axis) is hidden; hair in front of it, or where
+        # the head doesn't reach, still counts
+        square = lambda y: ([(0, y, 0), (1, y, 0), (1, y, 1), (0, y, 1)], [(0, 1, 2), (0, 2, 3)])
+        hv, ht = square(-0.1)   # (hair behind)
+        face = ([(0, 0, 0), (0.5, 0, 0), (0.5, 0, 1), (0, 0, 1)], [(0, 1, 2), (0, 2, 3)])   # (the head over the left half)
+        cells = lambda b: sum(bin(c).count("1") for c in b)
+        self.assertEqual(cells(studio.hair_outline(hv, ht, (0, 1, 0, 1), grid=8)), 64)
+        self.assertEqual(cells(studio.hair_outline(hv, ht, (0, 1, 0, 1), grid=8, head=[face])), 32, "only the half the head doesn't cover")
+        fv, ft = square(0.05)   # (hair in front of the head)
+        self.assertEqual(cells(studio.hair_outline(fv, ft, (0, 1, 0, 1), grid=8, head=[face])), 64)
 
     def test_a_photo_sims_kept_photo(self):
         """(0.49) a photo Sim can keep their photo (a picture by its id); Clear and tidying leave it while they name it."""
