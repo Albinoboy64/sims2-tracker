@@ -31,6 +31,8 @@ How each number is made:
 | Expressions against the game's held pose, worst | 0.054 off | within 0.0002 | same | up |
 | Saved Sims, babies, pets (exact paths) | — | identical | identical | same |
 
+The close of stage (0.72c) has the full before and after, every aspect against 0.63: see its section below.
+
 **Known downs carried forward:**
 - **FaceNet 0.268 → 0.256, SFace 0.267 → 0.262 (0.64b, three seeds):** the game's model can't draw some faces the
   tracker's old model could (ears up to twice Ear Size's reach, larger moves on men). Nearly all of it is one
@@ -1145,8 +1147,13 @@ no labelled full-length photos to measure one against, so it waits for them.
   tracker does): 23,513 outputs, 128 changed, the face view's shoulders and the whole body of 64 Sims, every one a
   flagged teen, adult or elder: 49 fit, 8 fat, 5 half way and 2 showing (all 8 fat Sims with a character file to
   draw; the one not showing yet is unchanged, as it should be). No face moved, and no Sim without a flag.
+  **Corrected in 0.72c:** the tool drew every teen on the adult head (it didn't pass the Sim's age), so it
+  couldn't see teens' changes. Run again with ages: 243 Sims changed, the 64 above plus all 191 teens' whole
+  body (skeleton, hair joints and face placement, from C3, and 98 teens' animation list), as C3 and C4 meant.
+  No child, toddler or unflagged adult or elder changed.
 - The offered poses and animations per age and sex: identical before and after C3, C4 and C8 (`offers-before`,
   `offers-c8`).
+  **Corrected in 0.72c:** not quite. Teen boys lost "Stretch and sigh"; fixed in 0.72c (see there).
 - New tests: Body Flags read, `body_shape`, `shaped` on a made-up mesh, the stretched skeleton's rule, clips scaling
   heights only, the stoop layer, the photo Sim's body kept; the page's own checks for the game's ease and overshoot.
 - Fresh-eyes review: nothing serious. Fixed: Create-a-Sim's camera now ends when another scene opens; a photo
@@ -1156,6 +1163,168 @@ no labelled full-length photos to measure one against, so it waits for them.
   keys the stoop's bones (a bone without a key would lose its rest turn).
 - Not done here (on the list for 0.72c or the owner): H2 (the portrait bench in the game's lens and light) and the
   G4 checks in the Legacy game (an elder standing, a fit and fat Sim, a Create-a-Sim screenshot).
+
+### 0.72c, close of stage: fixes found while closing (9 Dec)
+
+- **The regression tool drew children, toddlers and teens on the adult head.** `tools/face_regress.py` called
+  `sim_face` without the Sim's age, which the tracker always passes for anyone younger than a young adult
+  (`server.FACE3D_STAGE`). So until now its every-Sim comparison never saw a child, toddler or teen as the tracker
+  draws them. Fixed (`_age`), and every baseline made again with the fixed tool on 0.63, 0.71 and 0.72's code. The
+  tracker itself was never affected.
+- **What that hid in 0.72: teen boys lost "Stretch and sigh".** With teens drawn at their own age, 0.72 changed all
+  191 teens' whole-body views (expected: the game-built teen skeleton) and dropped one animation from teen boys'
+  list. 0.72 scaled an adult clip's hand targets in height only; the game's rule (STUDIO_DATA.md section 10, and C4
+  in the plan) scales their forward reach too. With both, the arm reaches the stretch's top to within 21 mm, fully
+  straight, as the game draws it; `stance_reaches` now allows hands 25 mm (feet stay at 20 mm). Every age's poses,
+  animations, two-Sim animations and couple poses are now exactly 0.71's (checked per age and sex, 1 to 4).
+- **Head pictures the right way round where it matters.** `drawHead` draws the Sim's mirror image. The fit reads its
+  face points from that picture, and the face sliders can't tell left from right, so the fit is unchanged. But the
+  photo dialog's Sim picture, the likeness judge and the hairstyle match now see the Sim as a camera would
+  (`asSeen`), and the photo's hair grid is turned to match. Hairstyle exam (24 game Sims, 17 findable): own style
+  first 8 to **10**, in the top five 16 to 16, median place 2 to **1**. Control: the old mirrored pictures fed to the
+  new code give 6 first and 15 in the top five, so the hair match now reads left and right the right way.
+- **Fat and pregnant bodies lit as their shape.** The outfits carry a normal change for every blend shape (element
+  0xCB6F3A6A, on all 297 of 300 outfit meshes with a fat shape); `shaped` now applies them, so a fuller belly is
+  shaded as one.
+- **The stoop on bones a clip doesn't turn.** 19 of the 44 adult stands elders borrow leave the forearms and hands
+  at rest; the stoop gave them a turn from zero, dropping their resting turn. It's now added to the resting turn
+  (`_q_euler`). No visible change: the arms' reach-to-target step sets those turns afterwards (hands within 0.1
+  degrees either way), so this only keeps it right if that ever changes.
+- **a1's skin tone (Dark, truly Light): left as it is.** a1 is lit hard from one side (left cheek 0.85, right 0.28).
+  So are a5 and a7 (L* gaps of 45 to 52), whose true tones are Medium and Dark. Every rule tried that reads the lit
+  side (alone, with the middle areas, or the shadowed side dropped, at gaps of 10 to 40 L*) fixes a1 but breaks a5
+  or a7: 20 to 23 of 37 right against today's 22. Not adopted; the tone menu stays the remedy.
+
+**Shared code, 0.63 against 0.72c (face_regress with ages; 9 Dec).**
+- Hashes: 63 before, 63 after, 10 changed: the expression list (laugh and surprise, B1b) and the whole-body baby
+  views' teen stage (3 couples × 3 seeds; teen skeleton and the game's clip scaling). Every Sim face, baby face and
+  pet view identical.
+- Every Sim: 23,513 outputs (18 errors, the same 18 before and after), 243 Sims changed: the 64 flagged teens to
+  elders (fit, fat, pregnant: body only) and all 191 teens' whole-body view (skeleton, hair joints, face placement).
+  No face view changed except flagged Sims' shoulders; no child, toddler, unflagged adult or elder changed; every
+  teen's animation list is as 0.63's.
+- 0.72 to 0.72c alone: 9 hashes (the same baby teen stages: hands now reach forward the game's way) and 201 Sims:
+  191 teens' bodies, 98 teen boys' animation list (the stretch back), 10 fat adults and elders (lighting).
+
+**M1, the other-age test, on 0.72c (9 Dec).** Exactly as recorded at 0.64: of 1,714 Sims made by templates and
+sliders, 1,544 within 0.1 mm on every key (0.63's model: 0). Median mm per point, 0.63 → 0.72c: toddler 0.52 →
+0.027, child 0.22 → 0.034, teen 0.59/0.41 → 0.028/0.034, adult 0.34/0.35 → 0.034/0.035, elder 2.45/3.41 →
+0.033/0.040. Unchanged since 0.64, as it should be (nothing in 0.65-0.72c touched the face model).
+
+**Fresh-eyes review of the whole stage (four reviewers, 0.63 to 0.72c by area; 9 Dec).** Fixed:
+- **Photo dialog (two serious):** the Sims-style face was on for every photo Sim once My photo Sims had loaded
+  (the tick box's setting shared a name with the Sim list; since 0.71), and saved with them; now its own setting.
+  A second photo in the same dialog was read with the first photo's expression (the face shapes were kept under
+  the canvas's name as text); now keyed on the photo itself. The bench cleared that setting before every run, so no
+  number in this ledger was affected; the ground-truth exam would have had it on (`truth` passed its list of Sims as
+  the tick box), but none has run since 0.71.
+- Photo dialog, smaller: the face shapes are read from the photo, not the copy with face boxes drawn on it; their
+  model is closed with the others and tried again after a failed load; the hairstyle match for a child, teen or
+  elder photo compares that age's own hairstyles in its own head's box (it compared adult hair); a photo Sim's
+  children in the scene are drawn again when the photo Sim is changed or removed; the glasses reading is kept only
+  for the current photo; the grey-hair hint (pointing at the Age menu) shows only where that menu is.
+- Create-a-Sim view: only in a panel with its button (it also changed the Faces panel, which has none).
+- Studio server: the move of pre-0.64 photo Sims to the game's model waits until the game's files are read (a
+  Scene opened early marked every old photo Sim as not movable for good), counts a failing install as "try again
+  later" rather than "can't be moved", makes its backup copy only when it changes something (it made one on every
+  try that couldn't finish), keeps the "not movable" mark when the page saves the Sim again, and fits outside the
+  Studio's lock. A photo Sim whose make-up, accessory, hair shape or body the game's tables no longer know is
+  listed without that extra, and saving or removing another photo Sim no longer drops entries that can't be listed.
+  The hairstyle-to-photo route answers an odd custom hairstyle with a clear message and refuses a box with no size;
+  the toddler's scalp is the toddler's ("pu"; it took the baby's); the hair outline cache includes the age and sex;
+  the glasses index is kept in Studio's own folder.
+- Shared code: `game_faces` uses the install the face rig was made for (on a PC with two installs it could read the
+  other one and keep its rig over this one's every run), and reads a broken install once, under a lock; a pregnant
+  Sim's own everyday outfit counts as their own when the maternity one can't be drawn.
+- Tools: `face_regress compare` lists outputs that failed in either run (18, the same in every run: the game's
+  Unsavory Charlatans and Social Bunnies, which have no face to draw), names two Sims with one name apart, and has
+  `--fresh` (every cache made again by the code measured); M1's workers each keep their own cache copy and "every
+  key within 0.1 mm" counts only Sims with every key; the bench's rounds default to the dialog's 3; the likeness test
+  refuses a trial set with one id twice. New tests: hands reach within 25 mm, hand targets' forward reach scaled
+  and a target below the floor kept, the regression tool's ages equal to the tracker's, the migration's new rules,
+  photo Sims kept when an extra no longer passes.
+- Not changed, with the reason: hand targets scale about the clip's own origin while the hips' travel doesn't, so a
+  travelling adult clip on a teen leaves the hands up to 6% of the travel behind; that is the game's own rule (§10),
+  and offered animations travel 0.35 m at most (2 cm). A custom default-replacement head would mislead the
+  game-exact face builder as it did the old model (an edge case, recorded). One unused helper removed
+  (`GameFaces.all_keys`).
+- After the review fixes (`face_regress --fresh`, every cache made again): the 63 hashes are identical to the run
+  before them. Every Sim: 60 outputs moved, the body of 30 adults and elders with no saved outfit at all. 0.72 marked
+  the made-up outfit they're drawn in as "their own" (it counted the first two outfits tried, and with none saved the
+  made-up one was among them); now it isn't. Nothing drawn changed.
+
+**Every aspect, 0.63 against 0.72c (9 Dec).** The frozen 0.63 build (`Desktop\Claude\studio-before-063`, e5ea617)
+and 0.72c run side by side on their own scratch copies of the same saves, same inputs and seeds. "Now" is what the
+photo dialog does by itself (the carried face, your pick from round 2; no search); "now + search" is with Find a
+closer likeness pressed. 0.63 ran its search by itself.
+
+| Aspect | Measure | 0.63 | 0.72c | Verdict |
+|---|---|---|---|---|
+| Saved Sims, babies, pets | 63 exact-path hashes | — | identical but the 10 listed (expressions, babies' teen stage) | same |
+| Every saved Sim's 3D views | 23,513 outputs | — | 273 changed, all listed: flagged bodies, teens' skeleton, made-up outfits' "own" mark | as planned |
+| Other ages from an adult face (M1) | Create-a-Sim Sims within 0.1 mm on all nine keys | 0 of 1,714 | 1,544 | up |
+| Same | median mm a point, toddler to elder | 0.22 to 3.41 | 0.027 to 0.040 | up |
+| Elder woman from an adult face | made at all | no | yes (0.040 mm) | up |
+| Expressions against the game's held pose | worst channel | 0.054 off | within 0.0002 | up |
+| Photo likeness, held-out portraits (10, never tuned on; three seeds) | SFace / FaceNet, now + search | 0.219 / 0.191 | **0.253 / 0.236** (7 and 6 of 10 not worse) | **up** |
+| Same, no search | SFace / FaceNet | | 0.163 / 0.193 | see below |
+| Photo likeness, tuning portraits (10; three seeds) | SFace / FaceNet, now + search | 0.267 / 0.268 | 0.268 / **0.240** | SFace same, **FaceNet down 0.028** |
+| Same, no search | SFace / FaceNet (one run, the same every time) | | 0.153 / 0.128 | see below |
+| People's choices | round 2's pairs (literal is 0.63's way of fitting) | literal 0.21 (Bradley-Terry) | carried 1.87; line-ups 6 in 10 right (chance 2) | up |
+| One person's photos give one face | Rod Humble's three photos, mm apart | up to 9.6 (with its search) | 1.47 (no search) | up |
+| Smiling and laughing photos (game Sims, exact answers) | mm a point, laughing | 8.33 | 6.35 (16 of 16 closer) | up |
+| Children's and teens' photos | mm a point on their own age's head | 2.99 / 3.96 (adult head) | 1.97 / 3.58 | up |
+| Hair colour | exam / labelled portraits | 30% / 18 of 32 | 93% / 23 of 32 | up |
+| Skin tone | exam / labelled portraits | 43% / 17 of 37 | 86% / 22 of 37 | up |
+| Eye colour | exam / labelled portraits | 38% / 15 of 23 | 96% / 18 of 23 | up |
+| Hairstyle match | own style first / top five / median place (24 game Sims) | 7 / 11 / 3 | 10 / 16 / 1 | up |
+| Lipstick | lip colour gap, the 12 given one | 34.2 (none offered) | 18.6; bare lips given one 0 of 37 | up |
+| Facial hair | men with some given some / clean-shaven given some | dropped in 0.63 | 32 of 50 / 0 of 13 | up |
+| Glasses | found / wrongly given | not offered | 55 of 56 / 0 of 112 (off unless ticked) | up |
+| Babies from photo Sims | made | no | yes, by the game's own blend | up |
+| Fat, pregnant and fit Sims | drawn as the game draws them | all slim | 64 flagged Sims; lit by their shape | up |
+| Teen skeleton | built as the game builds it | spare `tuskel` file (helpers up to 33 mm off) | stretched adult skeleton, within 0.075 mm on the bone joints | up |
+| Adult clips on teens | feet where the game puts them | 6% too close in | the game's rule; every age's poses and animations as 0.63's | up |
+| Elders borrowing adult poses | mm from an elder's own stand | 74 | 28 | up |
+| Sims-style movement | ease peak (game 1.34) / expression exam distance | 1.49 / 0.425 | 1.34 / 0.364 | up |
+| Clip copying (golden run, Lindy hop and Hiplet, 8 s each) | torso lengths off / PCK / facing | 0.443 / 25% / 0.43; 0.544 / 5% / 0.12 | identical to four places | same |
+| Speed, making a photo Sim | seconds a portrait (median) | 36 to 57 (search always ran) | 1.1; 37 with Find a closer likeness | up |
+| Speed, copying a clip | seconds for 8 s | 71 / 48 | 71 / 49 | same |
+
+**What isn't better, and why.**
+- **The judges on the dialog's own face (no search), tuning portraits 0.267 / 0.268 → 0.153 / 0.128.** This is the
+  carried face, which round 2 chose over the literal fit by 14 to 10 and 16 to 8 and which picked the right person
+  in line-ups 6 times in 10. Both judges rank faces nearer to a human higher, and in round 1 they agreed with you no
+  more often than chance, so from 0.67 they count only where people's choices agree. On the held-out portraits the
+  same face is level on FaceNet (0.193 against 0.191).
+- **FaceNet with the search, tuning portraits 0.268 → 0.240.** SFace is level (0.268 against 0.267) and both judges
+  are up on the held-out portraits (+0.034 and +0.045). Most of the fall is two portraits, a4 and a5 (FaceNet 0.52
+  to 0.33 and 0.42 to 0.30). a4's skin reads Light where 0.63 read Medium (a dark face against a black background,
+  recorded at 0.69b; the Skin menu puts it right); a5's tone is now right, so its fall is the face itself. How far the search may move the carried face is round 3's question (held
+  within one spread, half a spread, or free), so the search keeps 0.67's setting until those answers are in. The
+  stage's own rule (two rounds without a gain) also stops it: the guard, range and length were each tried in 0.67.
+- **The ground-truth exam's fits are still further off than the plain head** (children 1.97 mm against 1.75,
+  teens 3.58 against 2.76; adults likewise). Each is closer than 0.63's, but reading face points off a drawn Sim is
+  the limit there (B13, B11), so these figures compare methods rather than promise likeness. Elders didn't improve
+  (men 5.04 against 5.01, women 3.48 against 3.46); their sliders reach as far as an adult's.
+- **Face points gap 0.0316 → 0.0384.** By design: the carried face moves away from the photo's exact points towards
+  how much faces vary in the game.
+- **Two clips found nobody on either build** (You da One from 20 s, the walking-away clip): the same on both, so the
+  inputs, not a change; left out of the table.
+
+**Round 5 of people's choices** (`Desktop\Claude\likeness-test-round5`, 50 questions, about 8 minutes; port 8806):
+the held-out portraits, 0.63 against now and now + search, in pairs and line-ups. 0.63's pictures were mirror
+images and are shown turned the right way round, so nothing gives the version away. Its answers are the stage's
+final word on likeness.
+
+**Every function as a player (9 Dec).**
+- Tracker: Babies with Create-a-Sim view on (7 faces drawn), the Faces panel (no Create-a-Sim view there, as it
+  should be), a teen's Whole body with all 15 animations and 17 poses ("Stretch and sigh" plays), a pet (Ariel, large
+  dog), Find anything ("3D faces", Sims by name), Settings. No page errors.
+- Studio: the photo dialog (Sims-style face off until ticked, the Age menu, colours read and shown as codes, Save),
+  the saved Sim kept as an elder with the Sims-style face, Undo and Redo, Remove from My photo Sims with its message
+  and Undo (the Sim drawn again after Undo). The only page errors are the face model's attempts to report home,
+  blocked by the page's own rule, as intended.
 
 ### Research pass, part 3 (8 Dec; reading only, nothing downloaded)
 Full notes in the session notes (`model_research_8dec_part3.md`). What each open item starts from:

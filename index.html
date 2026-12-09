@@ -8394,7 +8394,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
   // up to an adult's size, so a toddler's fills the picture as an adult's does.
   const fp = face.pos; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   for (let i = 0; i < fp.length; i += 3) { x0 = Math.min(x0, fp[i]); x1 = Math.max(x1, fp[i]); z0 = Math.min(z0, fp[i + 2]); z1 = Math.max(z1, fp[i + 2]); }
-  const look = store.get("f3dCas", false) && !opts.whole && !(opts.actors || []).length && !stage.pet ? f3dCasLook(stage) : F3D_LOOK;
+  const look = store.get("f3dCas", false) && $("#f3dCas") && !opts.whole && !(opts.actors || []).length && !stage.pet ? f3dCasLook(stage) : F3D_LOOK;   // (only in a panel with its button, so it can be turned off where it shows)
   let s = (ref ? 1 : F3D_ADULT_FACE / Math.max(0.05, z1 - z0)) / (look.cas ? Math.tan(16 * Math.PI / 180) * canvas.width / canvas.height : Math.tan((look.fov || 8.5) * Math.PI / 360));
   let cz = (z0 + z1) / 2 + (look.cas ? look.up * (z1 - z0) : look.lift || 0);
   let range = [z0, z1];

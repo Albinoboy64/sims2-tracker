@@ -67,6 +67,7 @@ T_AGED, T_OBJD = 0xAC598EAC, 0x4F424A44
 T_GMND = 0x7BA3838C   # geometry node: a shape names it, and it points at the mesh (GMDC) itself
 T_ANIM = 0xFB00791E   # an animation (Sims3D/Sims00.package holds the Sims' own)
 E_MORPH_SLOTS, E_MORPH_DELTAS = 0xDCF2CFDC, 0x5CF2CFE1   # per point: 4 blend shape numbers, and a move for each
+E_MORPH_NORMS = 0xCB6F3A6A   # (0.72c) and each blend shape's change to the shading direction (outfits carry one for every move)
 # The game's facial expressions: its "a-facepose-<name>-loop" animations (adults, teens, elders and children
 # share the face rig), each a single pose of the face's blend shapes. Toddlers have their own few and no
 # expression animations, so they keep a resting face.
@@ -1696,10 +1697,6 @@ class GameFaces:
         p = [math.sumprod(r, x) for r in rows[key]]
         return [p[i:i + 3] for i in range(0, len(p), 3)]
 
-    def all_keys(self, w):
-        """{(age, sex 0 male / 1 female): offsets} for the ten keys the game saves (ages 0-5, both sexes)."""
-        return {(a, s): self.project(w, a, s) for a in self.STAGES for s in (0, 1)}
-
 
 # ---------------------------------------------------------------- parents and children
 
@@ -1902,18 +1899,31 @@ def shaped(mesh, fat=0.0, preg=0.0):
         n = len(mesh.v)
         if len(slots) == n:
             V = [list(p) for p in mesh.v]
+            N = [list(q) for q in mesh.n] if len(getattr(mesh, "n", ())) == n else None
+            turned = set()
             for k in range(4):
                 moves = element(g, E_MORPH_DELTAS, "<3f", rep=k)
                 if len(moves) != n:
                     continue
+                nmoves = element(g, E_MORPH_NORMS, "<3f", rep=k) if N else []
                 for i in range(n):
                     s = slots[i][k]
                     if s < len(w) and w[s]:
                         d = moves[i]
                         V[i] = [V[i][0] + w[s] * d[0], V[i][1] + w[s] * d[1], V[i][2] + w[s] * d[2]]
+                        if len(nmoves) == n:   # (0.72c: lit as the shape it now is, as the game's shader does)
+                            e = nmoves[i]
+                            N[i] = [N[i][0] + w[s] * e[0], N[i][1] + w[s] * e[1], N[i][2] + w[s] * e[2]]
+                            turned.add(i)
+            for i in turned:
+                ln = math.sqrt(N[i][0] ** 2 + N[i][1] ** 2 + N[i][2] ** 2)
+                if ln > 1e-9:
+                    N[i] = [N[i][0] / ln, N[i][1] / ln, N[i][2] / ln]
             out = Mesh.__new__(Mesh)
             out.__dict__.update({k: v for k, v in mesh.__dict__.items() if k != "_shaped"})
             out.v = V
+            if N:
+                out.n = N
     cache[key] = out
     return out
 
@@ -2229,6 +2239,14 @@ def _euler_q(x, y, z):
 
 def _qconj(q):
     return (-q[0], -q[1], -q[2], q[3])
+
+
+def _q_euler(q):
+    """(0.72c) _euler_q undone: the x, y, z degrees (x first, then y, then z) that make quaternion q."""
+    x, y, z, w = q
+    r00, r10, r20 = 1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y)
+    r21, r22 = 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)
+    return (math.degrees(math.atan2(r21, r22)), math.degrees(math.asin(max(-1.0, min(1.0, -r20)))), math.degrees(math.atan2(r10, r00)))
 
 
 def _q_from_axes(x, y, z):
@@ -2600,17 +2618,21 @@ def anim_scale(anim, sk, skeletons, own):
 
 def scaled_anim(anim, k):
     """The animation fitted to a Sim of another size by k (anim_scale) as the game does it (0.72, STUDIO_DATA.md
-    section 10, from 116 teen clips against their adult ones and the engine's code): only heights scale, the hips'
-    (root_trans) and the free hand targets' (hand IK and hand controls); the hips' travel across the floor, the foot
-    targets and every pole stay as they are, so feet land on the same spots. Before 0.72 all three axes of every
-    target were scaled, so a teen's feet landed 6% nearer the middle and travelled 6% less than in the game."""
+    section 10, from 116 teen clips against their adult ones and the engine's code): the hips' height (root_trans)
+    scales, and the free hand targets' (hand IK and hand controls) reach forward and height (y, and z where it's above
+    the floor), their sideways x untouched; the hips' travel across the floor, the foot targets and every pole stay
+    as they are, so feet land on the same spots. Before 0.72 all three axes of every target were scaled, so a teen's
+    feet landed 6% nearer the middle and travelled 6% less than in the game. (0.72c: 0.72 left the hands' forward
+    reach unscaled too, so a teen boy's arms couldn't reach the adult stretch and it was no longer offered.)"""
     if abs(k - 1.0) < 1e-9:
         return anim
     bones = {}
     for name, ch in anim["bones"].items():
         ch = dict(ch)
-        if "pos" in ch and len(ch["pos"]) == 3 and (name == "root_trans" or re.search(r"hand_ikctr|handcontrol", name)):
+        if "pos" in ch and len(ch["pos"]) == 3 and name == "root_trans":
             ch["pos"] = [comp if c < 2 else [(t, v * k) for t, v in comp] for c, comp in enumerate(ch["pos"])]
+        elif "pos" in ch and len(ch["pos"]) == 3 and re.search(r"hand_ikctr|handcontrol", name):
+            ch["pos"] = [ch["pos"][0], [(t, v * k) for t, v in ch["pos"][1]], [(t, v * k if v > 0 else v) for t, v in ch["pos"][2]]]
         bones[name] = ch
     return dict(anim, bones=bones)
 
@@ -2630,18 +2652,27 @@ def scaled_pair_anim(anim, k, k_up):
 ELDER_STOOP = "e-idle-bentspine-fk_anim"
 
 
-def stooped_anim(anim, layer):
+def stooped_anim(anim, layer, sk=None):
     """(Studio 0.72, C8) An adult's standing clip with the game's elder stoop added: e-idle-bentspine-fk, a still
     layer of turns added to the clip's own (upper back +10.8 and +9.2 degrees, neck -8.1, head -14.4, the collarbones
     and hands a little). Elders' own clips carry their stoop already; an adult's stand with it comes to within 28 mm
-    of the elder's own stand on average (74 mm without; the head 36 mm, 134 without)."""
+    of the elder's own stand on average (74 mm without; the head 36 mm, 134 without).
+    A bone the clip doesn't turn (19 of the 44 adult stands leave the forearms and hands at rest) gets the layer added
+    to its resting turn from sk, the Sim's skeleton (0.72c: from 0 before, which lost the rest turn); without sk it's
+    left at rest."""
     bones = dict(anim["bones"])
     for b, ch in (layer or {}).get("bones", {}).items():
         add = [c[0][1] if c else 0.0 for c in ch.get("rot") or []]
         if len(add) != 3 or not any(add):
             continue
         mine = dict(bones.get(b) or {})
-        rot = mine.get("rot") if len(mine.get("rot") or []) == 3 else [[(0.0, 0.0)], [(0.0, 0.0)], [(0.0, 0.0)]]
+        rot = mine.get("rot") if len(mine.get("rot") or []) == 3 else None
+        if rot is None:
+            rest = (sk or {}).get(b)
+            if not rest or not rest.get("q"):
+                continue
+            q = _qmul(_qconj(rest["orient"]), rest["q"]) if rest.get("orient") else rest["q"]   # (pose_skeleton: orient, then the keyed turn)
+            rot = [[(0.0, v)] for v in _q_euler(q)]
         mine["rot"] = [[(t, v + a) for t, v in comp] for comp, a in zip(rot, add)]
         bones[b] = mine
     return dict(anim, bones=bones)
@@ -2998,17 +3029,20 @@ def skin_json(mesh, used=None, weld=None):
     return {"idx": base64.b64encode(bytes(idx)).decode(), "w": _b64("f", w), "joints": _b64("f", joints)}
 
 
-def stance_reaches(sk, anim, bones, within=0.02, tick=0.0):
+def stance_reaches(sk, anim, bones, within=0.02, tick=0.0, hands=0.025):
     """Do the hands and feet of a pose (pose_skeleton) reach the targets the animation gives them, within `within`
-    metres? (Not when the Sim is raised or crouched further than its arms and legs reach, e.g. a child standing
-    on a step for a family picture: such a pose isn't offered rather than drawn with floating feet.)"""
+    metres for the feet and `hands` for the hands? (Not when the Sim is raised or crouched further than its arms and
+    legs reach, e.g. a child standing on a step for a family picture: such a pose isn't offered rather than drawn
+    with floating feet.) (0.72c) Hands get 5 mm more: an adult's stretch on a teen, scaled the game's way, ends with
+    the arm straight 21 mm short of its target, as the game draws it; every age's poses and animations are then
+    exactly those offered before 0.72."""
     num = {n: b["bone"] for n, b in sk.items()}
     for end, goal in (("l_hand", "l_handcontrol0"), ("r_hand", "r_handcontrol0"), ("l_foot", "l_foot_ikctr"), ("r_foot", "r_foot_ikctr")):
         ch = anim["bones"].get(goal) or {}
         weight = anim["ik"].get(goal + "_a")
         if "pos" not in ch or num.get(end) not in bones or (weight and _key_at(weight, tick) < 0.5):
             continue
-        if math.dist(bones[num[end]][1], [_key_at(k, tick) for k in ch["pos"]]) > within:
+        if math.dist(bones[num[end]][1], [_key_at(k, tick) for k in ch["pos"]]) > (hands if end.endswith("hand") else within):
             return False
     return True
 
@@ -3825,14 +3859,31 @@ class Planner:
         """The game-exact face builder (GameFaces) for the install that plays this location's saves, or None if
         there's no install to read. Read once per install and kept."""
         from ts2gen import rig as R
-        inst = install_for(location)
-        res = R.res_folder(inst) if inst else None
+        res = None
+        if location is None:   # (0.72c) the install whose rig is kept (the one playing the saves), so a PC with two installs doesn't read the other's and keep it over this one's
+            kept = self.__dict__.get("_rig_res")
+            if kept is None:
+                try:
+                    with open(self.rig_file, encoding="utf-8") as f:
+                        kept = json.load(f).get("res") or ""
+                except (OSError, ValueError, AttributeError):
+                    kept = ""
+                self._rig_res = kept
+            res = kept if isinstance(kept, str) and kept and os.path.isdir(kept) else None
+        if not res:
+            inst = install_for(location)
+            res = R.res_folder(inst) if inst else None
         if not res:
             return None
         cache = self.__dict__.setdefault("_game_faces", {})
-        if res not in cache:
-            cache[res] = GameFaces(self.model, R.read_sliders(res), self._rig_raw(res)["stages"])
-        return cache[res]
+        with self.__dict__.setdefault("_game_faces_lock", threading.Lock()):
+            if res not in cache:
+                try:
+                    cache[res] = GameFaces(self.model, R.read_sliders(res), self._rig_raw(res)["stages"])
+                except Exception as e:   # (0.72c: an odd install is read once, not again for every Sim)
+                    log.warning("3D faces: couldn't read how the game builds faces: %s", e)
+                    cache[res] = None
+            return cache[res]
 
     def rig(self, location=None):
         """(the engine's face rig, how its mask weights are rounded) for the game that plays this location's saves.
@@ -3901,7 +3952,8 @@ class Planner:
         self.job = {"pct": 4, "text": "Reading how the game builds a baby's face (only the first time)"}
         raw = R.build_rig(res, lambda f: self.__dict__.__setitem__("job", {"pct": 4 + round(3 * f), "text": "Reading how the game builds a baby's face (only the first time)"}))
         try:
-            safefile.write_json(self.rig_file, {"key": key, "rig": raw})
+            safefile.write_json(self.rig_file, {"key": key, "rig": raw, "res": res})   # (0.72c: which install it's for, see game_faces)
+            self._rig_res = res
         except OSError as e:
             log.warning("3D faces: couldn't keep the face rig: %s", e)
         return raw
@@ -4169,7 +4221,7 @@ class Planner:
                 else:
                     an = scaled_anim(an, k)
                 if age == 4 and key in STANCE_KEYS and not name.startswith("e-"):   # (0.72) an elder in an adult's pose: their stoop
-                    an = stooped_anim(an, self._body_res(ELDER_STOOP, read_anim))
+                    an = stooped_anim(an, self._body_res(ELDER_STOOP, read_anim), sk)
                 tick = _stance_moment(an) if "-cas-idle-" in name else 0.0
                 if tick is None:
                     continue
@@ -5273,6 +5325,7 @@ class Planner:
             if shape[1] and (own.get(MATERNITY) or {}).get(8):   # showing: the maternity outfit the game puts them in
                 tries = [own[MATERNITY]] + tries
             keys = [t.get(8) or t.get(4) for t in tries if t]
+            n_own = len(keys)   # (0.72c: their own outfits, the maternity one included, before any made-up choice)
             choices = self.outfit_choices(age, sex, outfit) or self.outfit_choices(age, sex, "everyday")
             rng = orng or random.Random(seed)
             keys += [choices[rng.randrange(len(choices))]] if choices else []
@@ -5282,7 +5335,7 @@ class Planner:
                 entry["body"] = self.body(okey, age, sex, tone, href, P.get("skin_guid", ""), bottom=low,
                                           shape=shape if any(shape[:2]) or shape[2] else None) if okey else None
                 if entry["body"]:
-                    entry["body"]["own"] = okey in keys[:2]
+                    entry["body"]["own"] = okey in keys[:n_own]
                     break
             entry.update(pose_info)
             return entry

@@ -643,7 +643,9 @@ shows its description, and Lots shows the neighbourhood's own story.
   grooming and more). The first time after the update, the tracker reads the game's 3D files again (a few minutes). **Turn slowly** turns it from side to side, as in Create-a-Sim, and
   **Save picture** keeps it as a picture. **Real sizes** draws every age to the
   same scale, as the game makes them (a toddler's head is about two-thirds the
-  size of an adult's); otherwise each face is shown at an adult's size. Elder parents
+  size of an adult's); otherwise each face is shown at an adult's size. **Create-a-Sim
+  view** (in Babies' 3D faces) draws each face with Create-a-Sim's own camera and
+  lights; whole bodies keep their own. Elder parents
   show their grey hair, as in the game. Every face has its neck and shoulders,
   dressed and framed like the game's own portraits: the parents wear their own
   outfits as the game saved them, and the child wears one of the game's outfits
@@ -1244,7 +1246,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   alpha / 255 in the Legacy Collection's program and alpha × (1/255) in the
   Ultimate Collection's; the tracker reads which from the program's code, or its
   layout when the code is packed. The face rig is kept in `face_rig.json` in the
-  data folder (about a second to make). A Sim's face at any age and sex is
+  data folder (about a second to make), with which game install it was made from,
+  so a PC with two installs keeps the one that plays the saves. A Sim's face at any age and sex is
   built the game's way (decompile, checked on the saves): template weights times
   each stage's own template head minus its plain head (the 42 hairneck points
   left out), plus each slider's value times that age's scale on its side times
@@ -1483,7 +1486,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   `pregtop`/`pregbot` shapes, the maternity outfit kept in the Sim's character file
   (kind 256), and the game's `nudesoft`/`nudecut` bare skins, at the Sim's own age
   only (Studio 0.72). Teens' skeleton is the adult's stretched by 0.94 along each
-  joint, as the game builds it, and adult clips on teens scale heights only. Outfits are made in the T pose (arms straight out); the tracker lowers
+  joint, as the game builds it, and adult clips on teens scale as the game's do (the hips'
+  height, and the hands' height and forward reach; the feet and the travel across the floor
+  stay as they are). A fat or pregnant body is lit by the outfit's own normal changes
+  for those shapes. Outfits are made in the T pose (arms straight out); the tracker lowers
   the arms straight down by the sides (fitted to the game's saved portraits:
   better than 78 degrees for 30 of 48 Sims, worse for 5), elbows slightly bent, moving each point of the outfit
   by the game's own bone weights (up to 4 bones a point) about the skeleton's

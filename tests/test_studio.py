@@ -781,11 +781,24 @@ class SceneFiles(TempCase):
         def fake(planner, spec):
             calls.append(spec["name"])
             return ({"uumodnosesmallbig": -0.5}, 0.2) if spec["name"] == "Near" else ({"uumodearsbigsmall": -1.5}, 9.0)
+        class Planner:
+            def __init__(self, state="ready"): self.state = state
+            def status(self): return self.state
+            def game_faces(self): return object()
         was = studio.migrate_photo_fit
         studio.migrate_photo_fit = fake
         try:
-            self.assertEqual(self.sc.migrate_photo_sims(object()), 1)
-            self.assertEqual(self.sc.migrate_photo_sims(object()), 0, "nothing tried twice")
+            self.assertEqual(self.sc.migrate_photo_sims(Planner("building")), 0, "(0.72c) not before the game's files are read")
+            self.assertFalse(os.path.exists(os.path.join(self.sc.root, "photosims-before-0.64.json")), "and no copy made")
+            def broken(planner, spec):
+                raise RuntimeError("the rig couldn't be read")
+            studio.migrate_photo_fit = broken
+            self.assertEqual(self.sc.migrate_photo_sims(Planner()), 0)
+            self.assertFalse(any(x.get("tried") for x in self.sc.photo_sims()["sims"]), "(0.72c) the game's files failing marks nobody")
+            self.assertFalse(os.path.exists(os.path.join(self.sc.root, "photosims-before-0.64.json")), "nothing changed, no copy")
+            studio.migrate_photo_fit = fake
+            self.assertEqual(self.sc.migrate_photo_sims(Planner()), 1)
+            self.assertEqual(self.sc.migrate_photo_sims(Planner()), 0, "nothing tried twice")
         finally:
             studio.migrate_photo_fit = was
         self.assertEqual(calls, ["Near", "Far"])
@@ -797,6 +810,8 @@ class SceneFiles(TempCase):
             self.assertEqual([x["name"] for x in json.load(f)], ["Near", "Far", "New"])
         self.sc.save_photo_sim(dict(base, name="Other", fit={}))   # (saving another keeps the mark: Far isn't tried again)
         self.assertEqual({x["name"]: x.get("tried") for x in self.sc.photo_sims()["sims"]}["Far"], 2)
+        self.sc.save_photo_sim(dict(base, name="Far", fit={"uumodearsbigsmall": 1.0}), "1" * 16)   # (0.72c: nor when the page saves it again without the mark)
+        self.assertEqual({x["name"]: x.get("tried") for x in self.sc.photo_sims()["sims"]}["Far"], 2)
         with open(os.path.join(self.sc.root, "photosims.json"), encoding="utf-8") as f:
             got = json.load(f)
         got.append(dict(base, id="3" * 16, name="Later", fit={"uumodnosesmallbig": 0.1}))
@@ -805,11 +820,28 @@ class SceneFiles(TempCase):
             json.dump(got, f)
         studio.migrate_photo_fit = fake
         try:
-            self.assertEqual(self.sc.migrate_photo_sims(object()), 0)
+            self.assertEqual(self.sc.migrate_photo_sims(Planner()), 0)
         finally:
             studio.migrate_photo_fit = was
         self.assertTrue(os.path.exists(os.path.join(self.sc.root, "photosims-before-0.64-2.json")), "a new copy, the first kept")
         self.assertEqual({x["name"]: x.get("tried") for x in self.sc.photo_sims()["sims"]}["Later"], 2)
+
+    def test_photo_sims_kept_when_an_extra_no_longer_passes(self):
+        """(0.72c) a photo Sim whose make-up the game's tables no longer know is listed without it, and saving or
+        removing another photo Sim keeps every entry of the file, even one that can't be listed at all."""
+        base = {"sex": "f", "tone": 2, "eye": "dkbrown", "brow": "combed", "hair": "brown", "fit": {}, "v": 2}
+        os.makedirs(self.sc.root, exist_ok=True)
+        with open(os.path.join(self.sc.root, "photosims.json"), "w", encoding="utf-8") as f:
+            json.dump([dict(base, id="0" * 16, name="Painted", makeup={"lipstick": "no-such-item"}),
+                       {"id": "1" * 16, "sex": "q", "name": "Damaged"}], f)
+        got = self.sc.photo_sims()["sims"]
+        self.assertEqual([(x["name"], "makeup" in x) for x in got], [("Painted", False)])
+        pid = self.sc.save_photo_sim(dict(base, name="Other"))["id"]
+        self.sc.delete_photo_sim(pid)
+        with open(os.path.join(self.sc.root, "photosims.json"), encoding="utf-8") as f:
+            kept = json.load(f)
+        self.assertEqual([x["name"] for x in kept], ["Painted", "Damaged"])
+        self.assertEqual(kept[0]["makeup"], {"lipstick": "no-such-item"}, "left in the file as it was")
 
     def test_photo_sim_makeup(self):
         """(0.70, B7) a photo Sim's make-up is kept, one of the game's items per kind, painted in the game's layer order

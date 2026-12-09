@@ -33,6 +33,16 @@ def _load(code):
     return db, face3d
 
 
+STAGE = {"Baby": 5, "Toddler": 0, "Child": 1, "Teen": 2, "Young Adult": 3, "Adult": 3, "Elder": 4}   # (server.FACE3D_STAGE)
+
+
+def _age(s):
+    """The age the tracker's 3D faces pass for this Sim (server.py: their stage, None for adults and elders). Before
+    0.72c the tool passed none, so children, toddlers and teens were drawn on the adult head, which the tracker never does."""
+    st = STAGE.get(s.get("age"))
+    return {} if st in (3, 4, None) else {"age": st}
+
+
 def _genes(s):
     """A Sim's genes as server.py passes them to face3d (0.72: with their Body Flags, so fat, pregnant and fit Sims are
     drawn as the tracker draws them; older code ignores the extra key)."""
@@ -59,7 +69,9 @@ CACHES = ("face3d_bases.bin", "face3d_index.json", "face3d_packages.json", "face
 
 def _setup(scratch, code, own=False):
     """own: the 3D faces' caches in a folder of this process's own (copied from the scratch data folder), so
-    workers running side by side never write the same file (one would fail now and then)."""
+    workers running side by side never write the same file (one would fail now and then). With --fresh nothing
+    is copied: every cache is made again by the code being measured, so a change to what's cached that forgot to
+    raise its version still shows."""
     db, face3d = _load(code)
     store = db.Store(os.path.join(scratch, "data", "tracker.db"))
     data = os.path.join(scratch, "data")
@@ -67,7 +79,7 @@ def _setup(scratch, code, own=False):
         import shutil
         import tempfile
         mine = tempfile.mkdtemp(prefix="face_regress_")
-        for n in CACHES:
+        for n in () if os.environ.get("FACE_REGRESS_FRESH") == "1" else CACHES:
             if os.path.exists(os.path.join(data, n)):
                 shutil.copy2(os.path.join(data, n), mine)
         data = mine
@@ -85,8 +97,17 @@ def _human(s):
     return not s.get("species") and not s.get("dead")
 
 
+def _key(out, key):
+    """key, or key #2, #3... if two Sims or pets share a name (each is then still checked)."""
+    n, k = 1, key
+    while k in out:
+        n += 1
+        k = f"{key} #{n}"
+    return k
+
+
 def hashes(scratch, code):
-    db, face3d, store, p = _setup(scratch, code)
+    db, face3d, store, p = _setup(scratch, code, own=os.environ.get("FACE_REGRESS_FRESH") == "1")
     hood = next(h for h in store.hoods() if "Belladonna" in (h.get("name") or ""))
     sims = store.hood(hood["id"])["sims"]
     hood_dir = _hood_dir(scratch, hood)
@@ -97,9 +118,9 @@ def hashes(scratch, code):
         if not f:
             continue
         for args in [dict(), dict(whole=True), dict(whole=True, studio=True), dict(outfit="formal", oseed=5, whole=True)]:
-            key = f"{s['first']} {s['last']} {sorted(args.items())}"
+            key = _key(out, f"{s['first']} {s['last']} {sorted(args.items())}")
             try:
-                out[key] = _split(p.sim_face(f, _genes(s), **args), out)
+                out[key] = _split(p.sim_face(f, _genes(s), **args, **_age(s)), out)
             except Exception as e:
                 out[key] = "error " + type(e).__name__
     couples, seen = [], set()
@@ -118,7 +139,7 @@ def hashes(scratch, code):
             continue
         for seed in (1, 77, 12345):
             for whole in (False, True):
-                key = f"baby {a['first']}+{b['first']} {seed} {whole}"
+                key = _key(out, f"baby {a['first']}+{b['first']} {seed} {whole}")
                 try:
                     out[key] = _split(p.children(fa, fb, _genes(a), _genes(b), seed, whole=whole), out)
                 except Exception as e:
@@ -129,7 +150,7 @@ def hashes(scratch, code):
             continue
         for args in [dict(), dict(whole=True), dict(whole=True, stance="sit"), dict(whole=True, stance="down"),
                      dict(whole=True, anim=(face3d.PET_ANIM_KEYS or [""])[0])]:
-            key = f"pet {s['first']} {sorted(args.items())}"
+            key = _key(out, f"pet {s['first']} {sorted(args.items())}")
             try:
                 out[key] = _split(p.pet_face(f, **args), out)
             except Exception as e:
@@ -173,7 +194,7 @@ def _hood_sims(scratch, face3d, store, p, hood_id, limit):
         tag = f"{hood.get('name') or hood_id} | {s['first']} {s['last']} ({s.get('age')}) {s['guid']}"
         for view, args in (("face", {}), ("whole", {"whole": True})):
             try:
-                face = p.sim_face(f, _genes(s), **args)["face"]
+                face = p.sim_face(f, _genes(s), **args, **_age(s))["face"]
                 _parts(f"{tag} {view}", face, out)
             except Exception as e:
                 out[f"{tag} {view}"] = "error " + type(e).__name__
@@ -212,6 +233,12 @@ def compare(before, after, expect):
                 print("  " + k)
             if len(keys) > 200:
                 print(f"  ... and {len(keys) - 200} more")
+    # (0.72c) an output that failed in both runs compares as unchanged: listed, so a failure can't pass unseen
+    errs = sorted(k for k in a.keys() & b.keys() if str(a[k]).startswith("error") or str(b[k]).startswith("error"))
+    if errs:
+        print(f"\nFailed to draw ({len(errs)}; before -> after):")
+        for k in errs[:200]:
+            print(f"  {k}: {a[k] if str(a[k]).startswith('error') else 'drawn'} -> {b[k] if str(b[k]).startswith('error') else 'drawn'}")
     if other:
         print(f"\n{len(sims_moved)} Sims or outputs changed unexpectedly.")
     return 1 if other or gone else 0
@@ -226,7 +253,10 @@ def main():
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--expect", action="append")
+    ap.add_argument("--fresh", action="store_true", help="make every 3D cache again (see _setup)")
     x = ap.parse_args()
+    if x.fresh:
+        os.environ["FACE_REGRESS_FRESH"] = "1"   # (spawned workers see it too)
     if x.mode == "compare":
         sys.exit(compare(x.a, x.b, x.expect))
     out = hashes(x.a, x.code) if x.mode == "hashes" else sims(x.a, x.code, x.workers, x.limit)

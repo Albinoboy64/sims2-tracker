@@ -39,8 +39,11 @@ def load(path):
     base = os.path.dirname(os.path.abspath(path))
     t["pictures"] = os.path.join(base, t.get("pictures", "."))
     t["results"] = os.path.join(base, t.get("results", os.path.splitext(os.path.basename(path))[0] + "-answers.jsonl"))
-    ids = set()
+    ids, seen = set(), set()
     for tr in t["trials"]:
+        if tr.get("id") in seen:   # (0.72c: answers are matched by trial id)
+            raise ValueError(f"trial {tr.get('id')}: the same id twice")
+        seen.add(tr.get("id"))
         if tr["kind"] == "pair":
             ids.update([tr["photo"], tr["a"][1], tr["b"][1]])
         elif tr["kind"] == "lineup":

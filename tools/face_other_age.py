@@ -32,10 +32,19 @@ KEYS = [(0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1), (3, 0), (3, 1), (4, 0), 
 _P = {}
 
 
+CACHES = ("face3d_bases.bin", "face3d_index.json", "face3d_packages.json", "face_rig.json")
+
+
 def _planner(data):
     if "p" not in _P:
         import face3d
-        p = face3d.Planner(data, lambda: False)
+        import shutil
+        import tempfile
+        mine = tempfile.mkdtemp(prefix="w", dir=os.environ.get("FACE_OTHER_AGE_TMP") or None)   # (0.72c: each worker its own cache folder, so two never write one file)
+        for n in CACHES:
+            if os.path.exists(os.path.join(data, n)):
+                shutil.copy2(os.path.join(data, n), mine)
+        p = face3d.Planner(mine, lambda: False)
         p.install.ready()
         _P["p"], _P["f3"] = p, face3d
         _P["gf"], (_P["rig"], _) = p.game_faces(), p.rig()
@@ -130,9 +139,10 @@ def report(rows):
                       "old_within_0.1": sum(x <= 0.1 for x in o), "new_within_0.1": sum(x <= 0.1 for x in n),
                       "new_worse_by_over_0.1": sum(b - a > 0.1 for a, b in zip(o, n)),
                       "old_not_made": sum(not v[2] for v in vals)}
-        all9 = sum(all(v[1] <= 0.1 for v in r["keys"].values()) for r in rs)
-        res[g] = {"n": len(rs), "all_keys_within_0.1_new": all9,
-                  "all_keys_within_0.1_old": sum(all(v[0] <= 0.1 for v in r["keys"].values()) for r in rs),
+        full = [r for r in rs if len(r["keys"]) == len(per)]   # (0.72c: only Sims with every key the group has count as all within)
+        all9 = sum(all(v[1] <= 0.1 for v in r["keys"].values()) for r in full)
+        res[g] = {"n": len(rs), "all_keys_within_0.1_new": all9, "with_every_key": len(full),
+                  "all_keys_within_0.1_old": sum(all(v[0] <= 0.1 for v in r["keys"].values()) for r in full),
                   "keys": per}
     return res
 
@@ -148,6 +158,9 @@ def main():
     hoods = [h for f in x.folders for h in sorted(glob.glob(os.path.join(f, "*")))
              if os.path.isdir(os.path.join(h, "Characters"))]
     jobs = [(h, x.data, x.limit) for h in hoods]
+    import shutil
+    import tempfile
+    os.environ["FACE_OTHER_AGE_TMP"] = tmp = tempfile.mkdtemp(prefix="face_other_age_")   # (the workers' cache copies, removed at the end)
     rows = []
     if x.workers <= 1:
         for j in jobs:
@@ -157,6 +170,7 @@ def main():
         with mp.get_context("spawn").Pool(min(x.workers, len(jobs))) as pool:
             for part in pool.imap_unordered(_one_folder, jobs):
                 rows += part
+    shutil.rmtree(tmp, ignore_errors=True)
     res = report(rows)
     for g, v in res.items():
         print("%s: %d Sims" % (g, v["n"]), "" if "keys" not in v else

@@ -16,6 +16,23 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.72c** (close of stage: before and after, every function checked, full review; 9 Dec): **fixes found by
+  measuring the whole stage against 0.63.**
+  - Teen boys can play "Stretch and sigh" again (0.72 dropped it), and fat and pregnant bodies are lit as their
+    shape.
+  - The photo dialog: the Sims-style face is off unless ticked (since 0.71 it came on by itself once My photo Sims
+    had loaded), a second photo in the same dialog no longer takes the first one's expression, and a child's, teen's
+    or elder's hairstyle is matched against hairstyles for that age.
+  - The dialog's Sim picture and the hairstyle match see the Sim the right way round; the hairstyle exam's own
+    style comes first for 10 of 24 Sims (8 before).
+  - Photo Sims are kept safe: one whose make-up or other extra the game no longer has is listed without it, and old
+    photo Sims are moved to the game's face model only once the game's files are read.
+  - Create-a-Sim view shows only where its button is.
+  - Measured against 0.63 aspect by aspect (`studio/STAGE_LEDGER.md`, 0.72c). On the ten held-out portraits, with
+    Find a closer likeness, both face judges are up (0.219 / 0.191 to 0.253 / 0.236); on the tuning portraits
+    FaceNet is down 0.028, explained there. Saved Sims, babies and pets are identical except the listed body and
+    expression changes, and clip copying is unchanged. Round 5 of people's choices
+    (`Desktop\Claude\likeness-test-round5`) checks the whole stage on the held-out portraits.
 - **0.72** (bodies, movement and Create-a-Sim's view; 9 Dec): **Sims drawn fat, pregnant or fit as the game
   draws them, and faces as Create-a-Sim shows them.**
   - Fat Sims wear their clothes' fuller shape and the game's softer bare skin, fit Sims its toned one, and pregnant
@@ -117,7 +134,9 @@ Create parts) fill the window.
     longer drawn with their elder skin.
   - `tools\face_regress.py`: every Sim in every neighbourhood hashed part by part, plus 62 Sims, babies and pets,
     against a stored "before". Against 0.63, only the expression list changed (all 23,513 face and body hashes
-    identical; babies and pets identical).
+    identical; babies and pets identical). From 0.72c it draws each Sim at the age the tracker does (before, children,
+    toddlers and teens were drawn on the adult head), `--fresh` makes every 3D cache again with the code measured,
+    and `compare` lists outputs that failed in either run.
   - Photo Sims can be fitted on the game's model (`photo_fit`, Create-a-Sim's units and sign, each slider's own
     adult scale per side, spec version 2, older ones moved within 0.5 mm with the file kept first), but this is
     off (`PHOTO_GAME_MODEL`, or `S2T_STUDIO_GAME_FACES=1` for measuring) until the owner decides: on the ten
@@ -1350,8 +1369,9 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 - Not yet checked in the game itself (0.72): the elder stoop on borrowed poses, a Sim who is both fit and fat, and
   Create-a-Sim's view against a Create-a-Sim screenshot. The Create-a-Sim view isn't kept with a saved scene, and
   the photo dialog doesn't suggest a body shape (Body is chosen by hand).
-- The face pictures Studio draws (the photo dialog, the head views) are mirror images: the Sim's left is on the
-  picture's left. Faces are symmetrical, so it shows only on one-sided items such as a left nose ring (0.71).
+- The photo fit's own working pictures are mirror images (the Sim's left on the picture's left). The face sliders
+  are symmetrical, so the fit isn't affected; from 0.72c the dialog's Sim picture, the likeness judge and the
+  hairstyle match see the Sim the right way round, as a camera would.
 - Sound: the game's voice clips aren't tied to a voice, age or sex yet (its track lists name them only by hashes),
   so a clip can be any Sim's voice; one sound per Sim, plus the scene's music (0.47). Lip sync is checked by eye on
   one Sim, not against the game's own lip sync.

@@ -2493,27 +2493,75 @@ class Scenes:
             return {"sims": []}
         out = []
         for x in got if isinstance(got, list) else []:
-            try:
-                if isinstance(x, dict) and re.fullmatch(r"[0-9a-f]{16}", str(x.get("id", ""))):
-                    out.append(dict(_photo_spec(x), id=x["id"], made=int(x.get("made") or 0)))
-            except (Bad, ValueError, TypeError):
-                continue   # (a damaged entry: left out, the rest listed)
+            if not (isinstance(x, dict) and re.fullmatch(r"[0-9a-f]{16}", str(x.get("id", "")))):
+                continue
+            for y in (x, {k: v for k, v in x.items() if k not in PHOTO_OPTIONAL}):   # (0.72c: an extra the tables no longer know, e.g. a renamed make-up item: the Sim listed without it)
+                try:
+                    out.append(dict(_photo_spec(y), id=x["id"], made=int(x.get("made") or 0)))
+                    break
+                except (Bad, ValueError, TypeError):
+                    continue   # (a damaged entry: left out, the rest listed; it stays in the file)
         return {"sims": out}
+
+    def _photo_file(self):
+        """photosims.json's entries as stored (a list), for saving: entries that can't be listed now are kept as they are."""
+        try:
+            with open(os.path.join(self.root, "photosims.json"), encoding="utf-8") as f:
+                got = json.load(f)
+        except (OSError, ValueError):
+            return []
+        return got if isinstance(got, list) else []
 
     def migrate_photo_sims(self, planner):
         """(0.64) Photo Sims saved before 0.64 re-fitted onto the game's own face model (migrate_photo_fit), each once,
-        with the file kept first as photosims-before-0.64[-n].json (a new copy each time something is to be moved).
+        with the file kept first as photosims-before-0.64[-n].json (a new copy only when something is to be changed).
         One that can't be matched within 0.5 mm at any point, or can't be read, stays as it was (still drawn the old
-        way) and is marked so it isn't tried again. How many were moved."""
+        way) and is marked so it isn't tried again. How many were moved. (0.72c) Only once the game's 3D files are
+        read, and a failure of the game's files rather than of one entry leaves the rest to be tried next time; the
+        fitting runs outside the Studio's lock, so saving a scene doesn't wait for it."""
+        if planner.status() != "ready" or planner.game_faces() is None:
+            return 0
         path = os.path.join(self.root, "photosims.json")
         with _lock:
+            got = self._photo_file()
+            todo = [dict(x) for x in got if isinstance(x, dict) and x.get("v") != PHOTO_SPEC and x.get("tried") != PHOTO_SPEC]
+        if not todo:
+            return 0
+        done = {}   # id -> fit (moved) or None (kept on the old model)
+        for x in todo:
             try:
-                with open(path, encoding="utf-8") as f:
-                    got = json.load(f)
-            except (OSError, ValueError):
-                return 0
-            todo = [x for x in got if isinstance(x, dict) and x.get("v") != PHOTO_SPEC and x.get("tried") != PHOTO_SPEC] if isinstance(got, list) else []
-            if not todo:
+                spec = _photo_spec(x)
+            except (Bad, ValueError, TypeError) as e:   # (a damaged entry: it stays as it was)
+                log.warning("Studio: photo Sim %s can't be read, so it stays on the old face model: %s", x.get("id"), e)
+                done[x.get("id")] = None
+                continue
+            try:
+                r = migrate_photo_fit(planner, spec)
+            except Exception as e:   # noqa: BLE001 - the game's files or an odd install: the rest wait for next time
+                log.warning("Studio: couldn't move photo Sim %s to the game's face model: %s", x.get("id"), e)
+                break
+            if r is None:
+                break   # (the game's face files aren't read: the rest are tried next time)
+            fit, worst = r
+            done[x.get("id")] = fit if fit is not None and worst <= 0.5 else None
+            if done[x.get("id")] is None:
+                log.info("Studio: photo Sim %s kept on the old face model (%.2f mm apart)", x.get("id"), worst)
+        if not done:
+            return 0
+        with _lock:   # (the file read again: a Sim saved meanwhile keeps what it was saved with)
+            got, moved, changed = self._photo_file(), 0, False
+            for x in got:
+                if not isinstance(x, dict) or x.get("id") not in done or x.get("v") == PHOTO_SPEC or x.get("tried") == PHOTO_SPEC:
+                    continue
+                fit = done[x["id"]]
+                if fit is not None:
+                    x["fit"], x["v"] = fit, PHOTO_SPEC
+                    x.pop("tried", None)
+                    moved += 1
+                else:
+                    x["tried"] = PHOTO_SPEC
+                changed = True
+            if not changed:
                 return 0
             try:   # (the file as it was, before anything in it changes; never over an older copy)
                 import shutil
@@ -2525,23 +2573,6 @@ class Scenes:
             except OSError as e:
                 log.warning("Studio: couldn't keep a copy of the photo Sims, so they weren't moved to the game's face model: %s", e)
                 return 0
-            moved = 0
-            for x in todo:
-                try:
-                    r = migrate_photo_fit(planner, _photo_spec(x))
-                except Exception as e:   # (a damaged entry or an odd install: that Sim stays as it was)
-                    log.warning("Studio: couldn't move photo Sim %s to the game's face model: %s", x.get("id"), e)
-                    r = (None, float("inf"))
-                if r is None:
-                    break   # (the game's face files aren't read: the rest are tried next time)
-                fit, worst = r
-                if fit is not None and worst <= 0.5:
-                    x["fit"], x["v"] = fit, PHOTO_SPEC
-                    x.pop("tried", None)
-                    moved += 1
-                else:
-                    x["tried"] = PHOTO_SPEC
-                    log.info("Studio: photo Sim %s kept on the old face model (%.2f mm apart)", x.get("id"), worst)
             try:
                 safefile.write_json(path, got)
             except OSError as e:
@@ -2560,11 +2591,15 @@ class Scenes:
         if pid is not None and not (isinstance(pid, str) and re.fullmatch(r"[0-9a-f]{16}", pid)):
             raise Bad("that photo Sim isn't one the Studio knows")
         with _lock:
-            have = self.photo_sims()["sims"]
-            if not any(x["id"] == pid for x in have) and len(have) >= self.MAX_PHOTO_SIMS:
+            have = self._photo_file()
+            same = lambda x: isinstance(x, dict) and pid is not None and x.get("id") == pid
+            if not any(same(x) for x in have) and len(have) >= self.MAX_PHOTO_SIMS:
                 raise Bad("there are 200 photo Sims already; remove some first")
+            was = next((x for x in have if same(x)), None)
+            if was and was.get("tried") == PHOTO_SPEC and spec.get("v") != PHOTO_SPEC:
+                spec = dict(spec, tried=PHOTO_SPEC)   # (0.72c: one that couldn't be moved to the game's model isn't tried again on every save)
             pid = pid or secrets.token_hex(8)
-            have = [x for x in have if x["id"] != pid]
+            have = [x for x in have if not same(x)]
             have.insert(0, dict(spec, id=pid, made=int(time.time())))
             os.makedirs(self.root, exist_ok=True)
             safefile.write_json(os.path.join(self.root, "photosims.json"), have)
@@ -2576,7 +2611,7 @@ class Scenes:
             was = next((x for x in have if x["id"] == pid), None)
             if not was:
                 raise Bad("that photo Sim isn't there any more")
-            safefile.write_json(os.path.join(self.root, "photosims.json"), [x for x in have if x["id"] != pid])
+            safefile.write_json(os.path.join(self.root, "photosims.json"), [x for x in self._photo_file() if not (isinstance(x, dict) and x.get("id") == pid)])
         return {"was": was}
 
     # Saved poses (step 3): [{id, name, bones: [names], pose: {q, t}}] in <data>/studio/poses.json. A pose fits a Sim
@@ -2932,7 +2967,7 @@ def _acc_index(planner):
             sig.append([p, st.st_size, int(st.st_mtime)])
         except OSError:
             continue
-    path = os.path.join(os.path.dirname(planner.rig_file), "studio_accessories.json")
+    path = os.path.join(os.path.dirname(planner.rig_file), "studio", "studio_accessories.json")   # (0.72c: in Studio's own folder)
     try:
         with open(path, encoding="utf-8") as f:
             kept = json.load(f)
@@ -2949,6 +2984,7 @@ def _acc_index(planner):
                 out[kind][name] = [p] + list(loc[1:])   # (a later pack's copy wins, as in the tracker's index)
     try:
         import safefile
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         safefile.write_json(path, out)
     except Exception as e:  # noqa: BLE001 - kept for this run only; looked through again next time
         log.info("Studio: the glasses list couldn't be kept: %s", e)
@@ -3089,6 +3125,7 @@ def _fit_value(k, x):
 
 
 PHOTO_AGES = {"Child": 1, "Teen": 2, "Adult": 3, "Elder": 4}   # (0.67, B11: the ages a photo can show; young adults use the adult head)
+PHOTO_OPTIONAL = ("makeup", "acc", "hshape", "body")   # (0.72c: a photo Sim's extras that hang on the game's tables; see Scenes.photo_sims)
 PHOTO_SPEC = 2   # (0.64) the photo Sim format: 2 = slider values in Create-a-Sim's units and sign, drawn by the game's formula
 # (0.64) New photo Sims fitted on the game's own face model (photo_fit) rather than the tracker's (photo_fit_tracker), and
 # older ones moved to it. On since 0.64b (owner, 8 Dec), so the face Studio draws is one the game can make. Measured on
@@ -3596,7 +3633,7 @@ def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None, hea
             cache.clear(); cache["idx"] = planner.install.idx
         shade = _head_meshes(planner, age, sex) if head else None   # (0.67, D1: the head and bald scalp hide the hair behind them)
         for key, name, file in items[start:start + count]:
-            got = cache.get((key, box, bool(head)))
+            got = cache.get((key, box, bool(head), age, sex))   # (0.72c: the head and scalp depend on the age and sex)
             if got is None:
                 got = ""
                 try:
@@ -3609,7 +3646,7 @@ def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None, hea
                     got = ""
                 if len(cache) > 4000:
                     cache.clear(); cache["idx"] = planner.install.idx
-                cache[(key, box, bool(head))] = got
+                cache[(key, box, bool(head), age, sex)] = got
             out.append([key, name, file, got])
     return {"total": len(items), "items": out}
 
@@ -3629,7 +3666,7 @@ def _head_meshes(planner, age, sex):
     """[(V, T), ...]: the plain head of that age and sex and its bald scalp (elders wear the adult one)."""
     rig, _why = planner.rig()
     hm0 = (rig or {}).get("heads", {}).get((age, sex))
-    pfx = {0: "bu", 1: "cu", 2: "t" + sex, 3: "a" + sex, 4: "a" + sex}.get(age, "a" + sex)
+    pfx = {5: "bu", 0: "pu", 1: "cu", 2: "t" + sex, 3: "a" + sex, 4: "a" + sex}.get(age, "a" + sex)   # (0.72c: 0 is a toddler, "pu"; 5 a baby)
     sc = planner._mesh(pfx + "hairbald")
     return [(m.v, m.t) for m in (hm0, sc) if m and m.v and m.t]
 
@@ -4220,7 +4257,7 @@ def handle_get(h, path, qs):
             except ValueError:
                 raise Bad("bad request") from None
             if age is None or sex not in ("f", "m") or len(box) != 4 or not all(math.isfinite(b) and abs(b) < 10 for b in box) \
-                    or not 0 <= start < 100000 or not 1 <= count <= 80:
+                    or box[1] - box[0] < 0.01 or box[3] - box[2] < 0.01 or not 0 <= start < 100000 or not 1 <= count <= 80:
                 raise Bad("bad request")
             game = _game_of(h, qs.get("hood", [""])[0])
             if not game:
@@ -4338,7 +4375,9 @@ def handle_post(h, path, body):
                 photo, known = base64.b64decode(str(body.get("hair", "")), validate=True), base64.b64decode(str(body.get("known", "")), validate=True)
             except ValueError:
                 raise Bad("bad request") from None
-            if age is None or sex not in ("f", "m") or not isinstance(key, str) or not re.fullmatch(WEAR_KEY, key) or not isinstance(box, list)                     or len(box) != 4 or not all(type(b) in (int, float) and math.isfinite(b) and abs(b) < 10 for b in box)                     or box[1] <= box[0] or box[3] <= box[2] or len(photo) != HAIR_GRID * HAIR_GRID // 8 or len(known) != len(photo):
+            if age is None or sex not in ("f", "m") or not isinstance(key, str) or not re.fullmatch(WEAR_KEY, key) or not isinstance(box, list) \
+                    or len(box) != 4 or not all(type(b) in (int, float) and math.isfinite(b) and abs(b) < 10 for b in box) \
+                    or box[1] - box[0] < 0.01 or box[3] - box[2] < 0.01 or len(photo) != HAIR_GRID * HAIR_GRID // 8 or len(known) != len(photo):
                 raise Bad("bad request")
             planner = h._get_planner()
             if planner.status() != "ready":
@@ -4350,7 +4389,14 @@ def handle_post(h, path, body):
             more = {}
             if os.environ.get("S2T_STUDIO_BENCH") == "1" and isinstance(body.get("range"), list) and len(body["range"]) == 2:   # (measuring only, on a scratch tracker)
                 more = {"rng": (_num(body["range"][0], 0.3, 1), _num(body["range"][1], 1, 3)), "k": int(_num(body.get("k", HAIR_SHAPE_K), 1, 8))}
-            return h._send(200, hair_shape_fit(planner, age, sex, key, box, photo, known, os.path.join(game, "Downloads"), truth, **more))
+            try:
+                got = hair_shape_fit(planner, age, sex, key, box, photo, known, os.path.join(game, "Downloads"), truth, **more)
+            except Bad:
+                raise
+            except Exception as e:  # noqa: BLE001 - one odd custom hairstyle: a clear message, not a broken page
+                log.warning("Studio: hairstyle %s couldn't be made to the photo: %s", key, e)
+                return h._send(200, {"error": "Couldn't make the hairstyle to the photo: that hairstyle's files couldn't be read. Try again."})
+            return h._send(200, got)
         if path == "/api/studio/video/fetch":   # (only on the player's button press: a direct link to a video file)
             from studio import video
             try:

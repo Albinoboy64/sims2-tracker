@@ -1595,6 +1595,14 @@ class BodyShapeTests(unittest.TestCase):
         self.assertEqual(m.v[0], (0.0, 0.0, 0.0), "the mesh itself is untouched")
         other = self._mesh([("", "other"), ("", "another")])
         self.assertIs(face3d.shaped(other, fat=1.0), other, "a mesh without those shapes keeps its shape")
+        # (0.72c) the shading directions turn with the shape, as the game's own normal changes say
+        lit = self._mesh([("", "fattop"), ("", "pregtop")])
+        lit.n = [(0.0, 1.0, 0.0), (0.0, 1.0, 0.0)]
+        lit._g["els"].append((face3d.E_MORPH_NORMS, 0, struct.pack("<3f", 1.0, -1.0, 0) * 2))
+        lit._g["links"] = [([0, 1, 2, 3],)]
+        g = face3d.shaped(lit, fat=1.0)
+        self.assertEqual([round(x, 6) for x in g.n[0]], [1.0, 0.0, 0.0], "turned and kept one long")
+        self.assertEqual(lit.n[0], (0.0, 1.0, 0.0), "the mesh's own are untouched")
 
     def test_teen_skeleton_is_the_adult_stretched(self):
         sk = {"root": {"parent": None, "t": (0.0, 0.0, 1.0)}, "spine2": {"parent": "root", "t": (0.0, 0.2, 0.0)},
@@ -1617,8 +1625,30 @@ class BodyShapeTests(unittest.TestCase):
         self.assertEqual(out["bones"]["root_trans"]["pos"][:2], an["bones"]["root_trans"]["pos"][:2], "travel across the floor kept")
         self.assertAlmostEqual(out["bones"]["root_trans"]["pos"][2][0][1], 0.94)
         self.assertAlmostEqual(out["bones"]["l_hand_ikctr"]["pos"][2][0][1], 1.2 * 0.94)
+        self.assertAlmostEqual(out["bones"]["l_hand_ikctr"]["pos"][1][0][1], 0.4 * 0.94, msg="(0.72c) the hand's forward reach too")
+        self.assertEqual(out["bones"]["l_hand_ikctr"]["pos"][0], an["bones"]["l_hand_ikctr"]["pos"][0], "its sideways place kept")
+        low = face3d.scaled_anim({"ticks": 1000, "bones": {"r_handcontrol0": {"pos": [[(0, 0.1)], [(0, 0.2)], [(0, -0.05)]]}}}, 0.94)
+        self.assertEqual(low["bones"]["r_handcontrol0"]["pos"][2], [(0, -0.05)], "a hand target below the floor stays put")
         self.assertEqual(out["bones"]["l_foot_ikctr"], an["bones"]["l_foot_ikctr"], "feet land on the same spots")
         self.assertIs(face3d.scaled_anim(an, 1.0), an)
+
+    def test_regress_tool_passes_ages_as_the_tracker(self):
+        """(0.72c) tools/face_regress.py draws each Sim at the age the tracker does (server's FACE3D_STAGE)."""
+        import importlib.util
+        import server
+        spec = importlib.util.spec_from_file_location("face_regress", os.path.join(os.path.dirname(face3d.__file__), "tools", "face_regress.py"))
+        fr = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fr)
+        self.assertEqual(fr.STAGE, server.Handler.FACE3D_STAGE)
+
+    def test_hands_reach_within_25_mm(self):
+        """(0.72c) stance_reaches: hands 25 mm (an adult's stretch on a teen ends 21 mm short, as in the game), feet 20."""
+        sk = {"l_hand": {"bone": 1}, "l_foot": {"bone": 2}}
+        an = {"bones": {"l_handcontrol0": {"pos": [[(0, 0.0)], [(0, 0.0)], [(0, 1.0)]]}, "l_foot_ikctr": {"pos": [[(0, 0.0)], [(0, 0.0)], [(0, 0.0)]]}}, "ik": {}}
+        pose = lambda hand, foot: {1: ((0, 0, 0, 1), (0.0, 0.0, 1.0 - hand)), 2: ((0, 0, 0, 1), (0.0, 0.0, foot))}
+        self.assertTrue(face3d.stance_reaches(sk, an, pose(0.024, 0.019)))
+        self.assertFalse(face3d.stance_reaches(sk, an, pose(0.026, 0.0)))
+        self.assertFalse(face3d.stance_reaches(sk, an, pose(0.0, 0.021)))
 
     def test_elder_stoop_is_added(self):
         layer = {"bones": {"spine1": {"rot": [[(0, 10.0)], [(0, 0.0)], [(0, 0.0)]]}, "head": {"rot": [[(0, -14.0)], [(0, 0.0)], [(0, 0.0)]]},
@@ -1626,8 +1656,18 @@ class BodyShapeTests(unittest.TestCase):
         an = {"ticks": 1000, "bones": {"spine1": {"rot": [[(0, 2.0), (500, 4.0)], [(0, 1.0)], [(0, 0.0)]]}}}
         out = face3d.stooped_anim(an, layer)
         self.assertEqual(out["bones"]["spine1"]["rot"][0], [(0, 12.0), (500, 14.0)])
-        self.assertEqual(out["bones"]["head"]["rot"][0], [(0.0, -14.0)], "a bone the clip doesn't move gets the layer's turn")
+        self.assertNotIn("head", out["bones"], "a bone the clip doesn't move, with no skeleton to say its rest: left at rest")
         self.assertNotIn("still", out["bones"])
+        # (0.72c) with the skeleton: the layer added to the bone's resting turn, its orientation taken out first
+        rest_q = face3d._euler_q(20.0, -30.0, 45.0)
+        for x, want in zip(face3d._q_euler(rest_q), (20.0, -30.0, 45.0)):
+            self.assertAlmostEqual(x, want, places=6)
+        orient = face3d._euler_q(0.0, 0.0, 90.0)
+        sk = {"head": {"q": face3d._qmul(orient, rest_q), "orient": orient}}
+        got = face3d.stooped_anim(an, layer, sk)["bones"]["head"]["rot"]
+        self.assertEqual([round(c[0][1], 6) for c in got], [6.0, -30.0, 45.0], "rest 20, -30, 45 with the stoop's -14")
+        keyed = face3d._qmul(orient, face3d._euler_q(*face3d._q_euler(rest_q)))   # (as pose_skeleton turns a keyed bone)
+        self.assertAlmostEqual(abs(sum(a * b for a, b in zip(keyed, sk["head"]["q"]))), 1.0, places=9, msg="with no stoop, exactly its rest")
         self.assertEqual(an["bones"]["spine1"]["rot"][0], [(0, 2.0), (500, 4.0)], "the clip itself is untouched")
 
 
