@@ -1435,8 +1435,31 @@ game at 2560 x 1440. The test package was taken out of Downloads afterwards; Dow
   So the game loaded neither as a template it offers. What differs from the game's own: its records are XML in
   group 0x2C17B74A named `<age><sex>arch<id>_<id>`; ours are binary, in the tracker's group, named `s2t_...`. The
   game also lists 27 of its 28 adult female sets, the elf among them though its flags are 9, so "odd flags hide it"
-  isn't the rule either (only Alien is left out). Next: the list's code (`kCAFArchetypeBinName`) in the decompile,
-  then a test package per difference. Until then `MadeFolder.save` keeps refusing templates, meshes and models.
+  isn't the rule either (only Alien is left out). Until a route is found `MadeFolder.save` keeps refusing
+  templates, meshes and models.
+- **Gate b research (9 Dec, reading only).** Three sources agree that the list can't be added to:
+  - *The game.* Both test packages above, each with its own property set, part list and family, were left out.
+  - *Mod The Sims, 2005-2007.* AllenABQ's replacement templates (modthesims.info/d/106077) say no way is known of
+    adding templates; his base templates (t=106081) say the number is fixed. Every face template mod found replaces
+    the game's own meshes (default replacements), which the tracker never makes.
+  - *The decompile.* Template property sets are indexed by the same catalogue code as clothing
+    (`FUN_00f7de80`, Code.c 2218000-2218230), and the catalogue has its own "Archetype" category (0x20,
+    Code.c 2192701, 2225017). So the record type itself isn't refused. The face grid (`FUN_009f603f`,
+    Code.c 1144345) fills from a list held by another game object (interface 0xEB7D6513), asked per age and sex.
+    That object is reached only through virtual calls, so the filter that leaves custom templates out couldn't be
+    traced without the class layout. The UI files set no bin name for the grid (`kCAFArchetypeBinName` unset in
+    every ui.package; only `kCAFArchetypesGridNumColumns` and `kArchetypeThumbnailScript` are set).
+  - What this rules out: a fixed count of 27 isn't the rule either, since elders and children have their own
+    counts, and the modders' adult-only templates 21 and 25 follow which property sets exist.
+
+  Routes left, for the owner to choose:
+  1. **A saved Sim** (gates c and e): the photo Sim's face baked into a Sim the player picks in Create-a-Sim, as
+     Body Shop's saved Sims are. Writes outside `Downloads\Sims 2 Tracker made` (the SavedSims folder), so it needs
+     the owner's agreement and its own rules.
+  2. **One test in the game's own group** (0x2C17B74A, a new instance, never a replacement): would show whether the
+     list is filtered by group. The tracker's rules forbid that group, so only with the owner's say, on the Legacy
+     copy, and removed afterwards.
+  3. **Stop here:** photo Sims stay in Studio, which is where they are today.
 - **A Sim made, saved and loaded without the test package:** Gateb Gatebtest (E001_User00490, heavier body) was
   made in Create-a-Sim, put in the Family Bin (the game saved the neighbourhood), and after the package was taken
   out and the game restarted, her family opened and she was drawn normally. Her file holds her own baked face

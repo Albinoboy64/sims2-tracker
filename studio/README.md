@@ -1394,8 +1394,9 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   chosen by hand).
 - Editing a photo Sim: changing the hair colour leaves a chosen hairstyle in its old colour until the hairstyle is
   chosen again (the dialog has the styles list only for a new photo).
-- Face templates into the game: Create-a-Sim didn't list the tracker's test template on 9 Dec (gate b), so the
-  writer still refuses them; why is the next thing to find out.
+- Face templates into the game: Create-a-Sim's template list can't be added to, only replaced (gate b, 9 Dec: the
+  game, its code and Mod The Sims agree), and the tracker never replaces the game's own. So the writer keeps
+  refusing templates; photo Sims would go in as a saved Sim instead, once that's tested (gates c and e).
 - The photo fit's own working pictures are mirror images (the Sim's left on the picture's left). The face sliders
   are symmetrical, so the fit isn't affected; from 0.72c the dialog's Sim picture, the likeness judge and the
   hairstyle match see the Sim the right way round, as a camera would.
