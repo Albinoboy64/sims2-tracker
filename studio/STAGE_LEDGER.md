@@ -803,6 +803,59 @@ one would do:
 - **Not done here:** the tracker's Baby planner itself (index.html) doesn't list photo Sims; Babies points to Scene
   instead. Photo Sims into the game wait for 0.73's gates.
 
+### 0.69, colours, several photos, body (B10, B5, B6, custom skins; 9 Dec)
+
+**B10 colours from the game's own values.** A colour exam was built first (`StudioBench.colours`): photo Sims of
+known skin tone, hair and eye colour (15% elders with grey hair) drawn at 512-720 px, some turned, under changed
+light (brightness 0.6-1.3, warm or cool tint up to 0.15 a channel), saved as JPEG and read back by the dialog's own
+reader. 37 real portraits (a1-a10, b1-b25, c1-c3) were labelled by hand from a contact sheet, borderline ones
+allowing either answer. `tools/studio_colours.py` scores both.
+
+| Colour reader | Exam, seed 777 (160) | Real portraits (labelled) |
+|---|---|---|
+| Hair, today's thresholds | 30% | 18 of 32 |
+| Hair, nearest game colour (adopted) | 93% | 23 of 32 |
+| Skin tone, today's thresholds | 43% | 17 of 37 |
+| Skin tone, nearest game tone (built, off) | 77% | 20 of 37 |
+| Eyes (unchanged) | 38% | 4 of 4 |
+
+- **Hair (adopted, `PHOTO_GAME_COLOURS`):** the segmenter's hair from its darker half (past the shine, which made
+  real black hair read brown), matched in L\*a\*b\* (lightness weighted 0.3) to the exam's means for the game's
+  five colours; grey hair turns on the elder suggestion as before, and the colour picked is then the nearest of
+  the other four.
+  Exam per colour: black 34/34, blond 9 to 23 of 24, brown 4 to 36 of 40, grey 1 to 23 of 29, red 0 to 33 of 33.
+  Real portraits: grey found 6 times in 8 (2), black 5 (3), brown 11 (12, one lost).
+- **Skin tone (built, left off, `PHOTO_GAME_SKIN`):** segmenter face skin, evened by the whites of the eyes when
+  they're seen clearly (white lighter than skin, chroma 10 or less). Better on the exam for every tone and on the
+  real labels (17 to 20), but on 37 portraits the drawn Sim's skin came further from the photo's (colour gap 12.24
+  to 13.21) and it read one deep-skinned boy (b9) as Light. Darker skin in real photos still reads too light under
+  both rules; that's the next thing to fix before it goes on.
+- **Eyes:** the exam's means did worse on real eyes (1 of 4), so the old rule stays.
+- **F4 on the ten tuning portraits (3 seeds), hair only against 0.68:** SFace 0.151 to 0.151, FaceNet 0.114 to
+  0.121, skin gap 12.55 to 12.54: no worse.
+- **Custom skins:** none installed on this PC and none in the scratch saves, so offering them by nearest colour is
+  parked until a test skin is available (the reader can't be checked on nothing).
+
+**B5 several photos of one person, measured on the lifelike heads (B13) before building.** 48 heads, four views
+each (front, selfie, turned 15 and 30 degrees); the photo reading's 3D shape laid on the true head, mm per point.
+
+| Reading | mm |
+|---|---|
+| Front photo alone | 15.31 |
+| Best other single view (turned 30) | 15.07 |
+| Front + turned 30, laid together and averaged | 15.12 |
+| All four averaged | 15.19 |
+| All four, depth from the views (affine factorisation) | 15.20 |
+| Front + selfie, depth from the views | 30.45 |
+
+Averaging views gains at most 0.2 mm (about 1%), and depth from the views is no better than the face reader's own
+until all four are used. The reading's error is mostly its own habit (B13: what every head shares), which more
+photos of the same person repeat rather than cancel. So the multi-photo dialog isn't built: the stopping rule's
+round with no measurable gain. Scripts: `b5_exam.py`, `b5_tri.py` (session scratchpad).
+
+**B6 Body menu:** fit and fat need the outfit shapes and fitness skins (C1, C2), which aren't drawn anywhere yet.
+It moves to 0.72 with them, where a photo Sim's Body menu uses the same machinery.
+
 ### Research pass, part 3 (8 Dec; reading only, nothing downloaded)
 Full notes in the session notes (`model_research_8dec_part3.md`). What each open item starts from:
 - **B11 age:** MiVOLO v2 (best open model in a February 2026 test of 34) in the capture helper. Its weights are
@@ -825,3 +878,6 @@ Full notes in the session notes (`model_research_8dec_part3.md`). What each open
 - **0.64b:** photo Sims fitted on the game's model by default (owner, 8 Dec). `S2T_STUDIO_GAME_FACES=0` brings back
   the 0.63 fit for measuring. Older photo Sims move to it only when they land within 0.5 mm of their old face, with
   the file copied first.
+- **0.69:** photo hair colour matched to the game's five colours (exam 30% to 93%, real 18 to 23 of 32);
+  skin tone version built but off; several photos measured on the lifelike heads and not built (under 1% gain); Body
+  menu moved to 0.72; custom skins parked (none to test).

@@ -3357,14 +3357,14 @@
     const lum = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
     const skin = [50, 280, 151].map(k => at(...P(k), face * 0.03)).reduce((s, c) => s.map((v, i) => v + c[i] / 3), [0, 0, 0]);
     const top = P(10);
-    let hc = at(top[0], top[1] - face * 0.12, face * 0.04), from = "spots";
+    let hc = at(top[0], top[1] - face * 0.12, face * 0.04), from = "spots", hairLo = null, skinSeg = null;
     try {
       const seg = await segModel(), res = seg.segment(cv), mk = res.categoryMask;
       try {
         const MW = mk.width, MH = mk.height, cls = mk.getAsUint8Array(), px = g.getImageData(0, 0, W, H).data;
         const xs = L.slice(0, 468).map(p => p.x * W), ys = L.slice(0, 468).map(p => p.y * H);
         const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), fw = x1 - x0;
-        const pick = (bx0, by0, bx1, by1, want) => {
+        const pick = (bx0, by0, bx1, by1, want, lo = 0.55, hi = 0.9) => {
           const out = [[], [], []], st = Math.max(1, Math.round((bx1 - bx0) / 90));
           for (let y = Math.max(0, Math.round(by0)); y < Math.min(H, by1); y += st) for (let x = Math.max(0, Math.round(bx0)); x < Math.min(W, bx1); x += st) {
             if (cls[Math.min(MH - 1, Math.floor(y * MH / H)) * MW + Math.min(MW - 1, Math.floor(x * MW / W))] !== want) continue;
@@ -3373,14 +3373,18 @@
           if (out[0].length < 40) return null;
           // (the lit part, as the eye takes a colour: the 55th to 90th brightest, past shadow and short of shine)
           const ord = out[0].map((_, i) => i).sort((p, q) => (0.2126 * out[0][p] + 0.7152 * out[1][p] + 0.0722 * out[2][p]) - (0.2126 * out[0][q] + 0.7152 * out[1][q] + 0.0722 * out[2][q]));
-          const use = ord.slice(Math.floor(ord.length * 0.55), Math.max(Math.floor(ord.length * 0.55) + 1, Math.floor(ord.length * 0.9)));
+          const use = ord.slice(Math.floor(ord.length * lo), Math.max(Math.floor(ord.length * lo) + 1, Math.floor(ord.length * hi)));
           return [0, 1, 2].map(c => use.reduce((t, i) => t + out[c][i], 0) / use.length / 255);
         };
         const hr = pick(x0 - 0.6 * fw, y0 - 0.6 * (y1 - y0), x1 + 0.6 * fw, y1 + 0.4 * (y1 - y0), 1);   // (round this head, not someone else's)
         if (hr) { hc = hr; from = "segmenter"; }
+        // (0.69, B10 measuring) the hair's darker half, past the shine, and the face's skin as the segmenter finds it
+        hairLo = pick(x0 - 0.6 * fw, y0 - 0.6 * (y1 - y0), x1 + 0.6 * fw, y1 + 0.4 * (y1 - y0), 1, 0.2, 0.5);
+        skinSeg = pick(x0, y0, x1, y1, 3, 0.3, 0.7);
       } finally { mk?.close?.(); res?.close?.(); }
     } catch (e) { console.warn("photo colours: the segmenter", e); }
-    const ls = lum(skin), tone = ls > 0.62 ? 1 : ls > 0.47 ? 2 : ls > 0.3 ? 3 : 4;
+    const ls = lum(skin);
+    let tone = ls > 0.62 ? 1 : ls > 0.47 ? 2 : ls > 0.3 ? 3 : 4;
     let eye = "dkbrown", ec = null;
     if (L.length > 473) {
       const ir = Math.hypot(P(469)[0] - P(471)[0], P(469)[1] - P(471)[1]) / 2;
@@ -3389,11 +3393,47 @@
       eye = le < 0.12 ? "dkbrown" : ec[2] > ec[0] + 0.03 ? (le > 0.4 ? "ltblue" : "dkblue") : ec[1] > ec[0] && ec[1] > ec[2] ? "green" : sat < 0.06 && le > 0.3 ? "gray" : "dkbrown";
     }
     const [hl, ha, hb] = toLab(hc), hcr = Math.hypot(ha, hb), hh = (Math.atan2(hb, ha) * 180 / Math.PI + 360) % 360;
-    const hair = hl < HAIR_LAB.black ? "black" : hcr > HAIR_LAB.redC && (hh < 45 || hh > 300) ? "red" : hl > HAIR_LAB.blondL && hh > 55 && hh < 105 ? "blond" : "brown";
-    return {tone, eye, hair, grey: hcr < 2.5 && hl > 26,   // (grey: no colour at all; black hair lit by the room keeps a little (the portraits' 2.6-3.3))
-      raw: {skin: +ls.toFixed(3), hairLab: [hl, hcr, hh].map(v => +v.toFixed(1)), eye: ec && ec.map(v => +v.toFixed(3)), from}};
+    let hair = hl < HAIR_LAB.black ? "black" : hcr > HAIR_LAB.redC && (hh < 45 || hh > 300) ? "red" : hl > HAIR_LAB.blondL && hh > 55 && hh < 105 ? "blond" : "brown";
+    let grey = hcr < 2.5 && hl > 26;   // (grey: no colour at all; black hair lit by the room keeps a little (the portraits' 2.6-3.3))
+    // (0.69, B10 measuring) the whites of the eyes, halfway between each iris and the eye's corners: a white the light
+    // falls on, to even the light with
+    let white = null;
+    if (L.length > 473) {
+      const ir = Math.hypot(P(469)[0] - P(471)[0], P(469)[1] - P(471)[1]) / 2;
+      const spots = [[468, 33], [468, 133], [473, 362], [473, 263]].map(([c, e]) => { const a = P(c), b = P(e); return at((a[0] + 1.25 * b[0]) / 2.25, (a[1] + 1.25 * b[1]) / 2.25, Math.max(1, ir * 0.25)); });
+      white = spots.sort((p, q) => lum(q) - lum(p)).slice(0, 2).reduce((s, c) => s.map((v, i) => v + c[i] / 2), [0, 0, 0]);   // (the two brightest: an eyelid or lashes darken the rest)
+    }
+    // (0.69, B10) matched to the game's own colours as Studio draws them (the colour exam's means): the hair's darker
+    // half, past the shine; the face's skin as the segmenter finds it, evened by the whites of the eyes when they're
+    // seen clearly (brighter than the skin and nearly colourless: a smile or an eyelid hides them in most photos)
+    const near = (f, C) => Object.keys(C).reduce((b, k) => { const c = C[k], d = 0.3 * (f[0] - c[0]) ** 2 + (f[1] - c[1]) ** 2 + (f[2] - c[2]) ** 2; return d < b[1] ? [k, d] : b; }, ["", Infinity])[0];
+    const gameCols = PH.gameColours ?? PHOTO_GAME_COLOURS;   // (the bench can set the old rule back, to compare)
+    if (gameCols && hairLo) {
+      const h = near(toLab(hairLo), GAME_HAIR_LAB);
+      grey = h === "grey";
+      hair = grey ? near(toLab(hairLo), Object.fromEntries(Object.entries(GAME_HAIR_LAB).filter(([k]) => k !== "grey"))) : h;
+    }
+    if ((PH.gameSkin ?? PHOTO_GAME_SKIN) && skinSeg) {   // (off: see PHOTO_GAME_SKIN)
+      const lw = white && toLab(white), lk = toLab(skinSeg), even = lw && lw[0] >= lk[0] && Math.hypot(lw[1], lw[2]) <= 10;
+      tone = +near(even ? toLab(skinSeg.map((v, i) => v / Math.max(0.05, white[i]) * 0.8)) : lk, even ? GAME_SKIN_LAB_EVEN : GAME_SKIN_LAB);
+    }
+    const r3 = c => c && c.map(v => +v.toFixed(3));
+    return {tone, eye, hair, grey,
+      raw: {skin: +ls.toFixed(3), hairLab: [hl, hcr, hh].map(v => +v.toFixed(1)), eye: r3(ec), from, skinRgb: r3(skin), hairRgb: r3(hc), white: r3(white), hairLo: r3(hairLo), skinSeg: r3(skinSeg)}};
   }
   const HAIR_LAB = {black: 22, redC: 25, blondL: 55};
+  // (0.69, B10) The game's hair colours and skin tones as Studio's face view draws them, in CIE L*a*b*: the means of the
+  // colour exam (StudioBench.colours, 240 photo Sims of known colours under changed light, seed 4242), hair from its
+  // darker half, past the shine. Hair against the thresholds above: right 93% of the time on a fresh exam (30%), 23 of
+  // 32 labelled portraits (18), grey hair found 6 times in 8 (2); both face judges no worse.
+  // PHOTO_GAME_SKIN, the same for skin tone (the segmenter's face skin, evened by the whites of the eyes when they're
+  // seen clearly), stays off: 77% on the exam (43%) and 20 of 37 portraits (17), but the drawn Sim's skin came further
+  // from the photo's (colour gap 12.2 to 13.2 over 37 portraits) and it read a deep-skinned boy as Light. Eyes keep the
+  // old rule too: the exam's means did worse on real eyes.
+  const PHOTO_GAME_COLOURS = true, PHOTO_GAME_SKIN = false;
+  const GAME_HAIR_LAB = {black: [5.6, 0.1, 0], blond: [39.2, 4.1, 22.2], brown: [9.6, 6.4, 6.3], grey: [44.4, 1.9, 1.0], red: [16.2, 20.5, 21.5]};
+  const GAME_SKIN_LAB = {1: [56.1, 13.4, 20.5], 2: [50.4, 12.7, 22.1], 3: [41.9, 12.4, 23.7], 4: [26.2, 11.6, 23.6]};
+  const GAME_SKIN_LAB_EVEN = {1: [66.8, 13.7, 22.5], 2: [62.2, 14.8, 26.2], 3: [50.9, 14.0, 28.0], 4: [32.5, 14.2, 27.9]};
   const PHOTO_AGES = ["Child", "Teen", "Adult", "Elder"];   // (0.67, B11: the ages a photo can show; young adults use the adult head)
   // (B11 exam: children and teens fit closer on their own age's head; elders closer on the adult head, so an elder's
   // photo is fitted as an adult's, with the adult averages, and only drawn and saved as an elder)
@@ -8158,7 +8198,7 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoBestRound(v) { PH.bestRound = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames,
+  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames,
     closestHair: async (cv, L, sex, hair, say, keep) => closestHair(Object.assign(keep || {}, {src: cv, L, spec: {sex, hair}}), await headMap(sex), say),   // (0.67, D1: the bench's hairstyle exam; keep: an object given the photo's hair, for hairShape)
     hairShape: async (ph, key, truth) => { const was = PH.hairShape; PH.hairShape = true; try { ph.spec.style = key; return await hairShape(ph, key, truth); } finally { PH.hairShape = was; } },   // (0.67, D3: the bench)
     set photoHairHead(v) { PH.hairHead = v; },

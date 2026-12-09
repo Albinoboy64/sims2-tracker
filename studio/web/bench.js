@@ -479,6 +479,46 @@ window.StudioBench = (() => {
                            own: [mean(ow.map(r => r.own.before)), mean(ow.map(r => r.own.after))],
                            truth: [mean(ot.filter(r => r.other.truth).map(r => r.other.truth[0])), mean(ot.filter(r => r.other.truth).map(r => r.other.truth[1]))]} : {})};
   }
+  // (0.69, B10) The colour exam: photo Sims with known skin tone, eye and hair colours (elders' grey too) drawn by
+  // Studio's face view at a few sizes and turns, under changed light (o.light: brightness 0.6-1.3 and a warm or cool
+  // cast, the picture's own pixels scaled), through a JPEG, then read by the photo dialog's colour reader. Saved as
+  // bench/<o.name>.json with the answers, the picks and the raw colours, for tools/studio_colours.py.
+  async function colours(o) {
+    Studio.here = true;
+    await Studio.scene({});
+    const SS = window.StudioScene, S = SS.state;
+    await until(() => S.open && S.scene, "the scene");
+    let seed = o.seed || 4242;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const gauss = () => Math.sqrt(-2 * Math.log(Math.max(1e-9, rnd()))) * Math.cos(2 * Math.PI * rnd());
+    const hood = S.scene.hood, names = Object.keys((await (await fetch("/api/studio/photo/sliders.json")).json()).sliders || {}).filter(n => /^uumod/.test(n));
+    const out = [], t0 = performance.now();
+    for (let t = 0; t < (o.n || 40); t++) {
+      const elder = rnd() < 0.15, sex = rnd() < 0.5 ? "m" : "f";
+      const spec = {name: "", sex, fit: Object.fromEntries(names.map(n => [n, +Math.max(-1, Math.min(1, 0.25 * gauss())).toFixed(3)])), tone: 1 + Math.floor(rnd() * 4),
+                    eye: ["dkbrown", "dkblue", "ltblue", "green", "gray"][Math.floor(rnd() * 5)], brow: "combed", hair: ["black", "brown", "blond", "red"][Math.floor(rnd() * 4)], v: 2};
+      const got = await (await fetch(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(hood)}${elder ? "&age=Elder" : ""}&spec=${encodeURIComponent(JSON.stringify(spec))}`)).json();
+      if (!got?.face) continue;
+      const size = [512, 640, 720][t % 3], turn = rnd() < 0.5 ? [0.3 * (rnd() * 2 - 1), 0.12 * (rnd() * 2 - 1)] : null;
+      const cv = (await SS.drawHead(got.face, size, {hair: true, ...(turn ? {turn} : {})})).cv;
+      const light = o.light === false ? null : {b: 0.6 + 0.7 * rnd(), warm: (rnd() * 2 - 1) * 0.15};
+      if (light) {   // (brighter or darker, warmer or cooler: each pixel's channels scaled, as a camera's exposure and white balance do)
+        const g = cv.getContext("2d"), im = g.getImageData(0, 0, cv.width, cv.height), d = im.data, k = [light.b * (1 + light.warm), light.b, light.b * (1 - light.warm)];
+        for (let i = 0; i < d.length; i += 4) { d[i] = Math.min(255, d[i] * k[0]); d[i + 1] = Math.min(255, d[i + 1] * k[1]); d[i + 2] = Math.min(255, d[i + 2] * k[2]); }
+        g.putImageData(im, 0, 0);
+      }
+      const im = new Image(); im.src = cv.toDataURL("image/jpeg", 0.9); await im.decode();
+      const c2 = document.createElement("canvas"); c2.width = im.width; c2.height = im.height; c2.getContext("2d").drawImage(im, 0, 0);
+      const F = (await SS.findFaces(c2))[0];
+      if (!F) { out.push({spec: {tone: spec.tone, eye: spec.eye, hair: elder ? "grey" : spec.hair, sex}, missed: true}); continue; }
+      const c = await SS.photoColours(c2, F.L);
+      out.push({spec: {tone: spec.tone, eye: spec.eye, hair: elder ? "grey" : spec.hair, sex}, elder, size, turn, light,
+                pick: {tone: c.tone, eye: c.eye, hair: c.grey ? "grey" : c.hair}, raw: c.raw});
+    }
+    await post(o.name, {name: o.name, at: new Date().toISOString(), seed: o.seed || 4242, secs: Math.round((performance.now() - t0) / 1000), items: out});
+    const ok = k => out.filter(x => x.pick && x.pick[k] === x.spec[k]).length / Math.max(1, out.filter(x => x.pick).length);
+    return {n: out.length, missed: out.filter(x => x.missed).length, tone: ok("tone"), eye: ok("eye"), hair: ok("hair")};
+  }
   // (0.67a) Training drawings for the face points model (tools\make_face_points_model.py): the face points found on
   // drawn faces, saved as bench results. o.photo: photo Sims per sex, with random sliders (spread 0.15, 0.3 or 0.45)
   // and most with one or two face templates; o.hoods: game Sims (adults and young adults) of these neighbourhoods,
@@ -555,5 +595,5 @@ window.StudioBench = (() => {
     await post(o.name, out);
     return r.variants.map(v => ({name: v.name, secs: Math.round(v.secs), hands: ["l", "r"].map(sd => v.raw.filter(x => x[sd]).length / v.raw.length), face: v.raw.filter(x => x.face).length / v.raw.length}));
   }
-  return {run, scene, frames, sheet, compare, wobble, soak, shots, same, golden, faceGap, details, photos, truth, hairs, pointsData};
+  return {run, scene, frames, sheet, compare, wobble, soak, shots, same, golden, faceGap, details, photos, truth, hairs, pointsData, colours};
 })();

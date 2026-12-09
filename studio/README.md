@@ -16,6 +16,15 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.69** (photo Sims' colours; 9 Dec): **hair colour picked against the game's own colours.**
+  - The photo dialog now matches the hair's darker half (past the shine) to the game's five hair colours as Studio
+    draws them. On a colour exam of photo Sims under changed light it's right 93% of the time (30% before), and on
+    32 hand-labelled portraits 23 times (18); grey hair is found 6 times in 8 (2). Both face judges are no worse.
+  - Skin tone matched the same way was better on the exam (77% against 43%) but drew the Sim's skin further from
+    the photo's and read some deep skin as Light, so it stays off. Eye colour is unchanged.
+  - Several photos of one person were measured first on the lifelike test heads: combining views brought the face
+    under 1% closer, so the multi-photo dialog isn't built. The Body menu (normal, fit, fat) moves to 0.72 with the
+    fat and fitness drawing it needs. Custom skins wait for a test skin (none are installed).
 - **0.68** (photo Sims across Studio; 9 Dec): **a photo Sim can be a parent.**
   - In Scene, select a photo Sim with another adult or teen (a game Sim or another photo Sim) and Their child adds
     one of their possible children, made the game's way: the photo Sim's faces at every age come from the game's
@@ -123,7 +132,8 @@ Create parts) fill the window.
     photo to photo, and the eyes' whites are too often squinted or shaded. Fair, light and dark skin are still
     sometimes a tone out; the player can change it.
   - Still to do in this step: body shape from the outline, a side photo, custom skins, and hair and clothes picks
-    scored on the harness.
+    scored on the harness. (0.69: hair colour done; the side photo measured and not built; body shape moved to 0.72;
+    custom skins wait for a test skin.)
 - **0.61** (the merged plan's tracking step 4): **hands, face, lip sync and Sims-style movement.**
   - Hands: two more looks along the forearm, past the wrist, when the body's hand points miss a fast hand. Measured
     on five clips (`StudioBench.details`, `tools\studio_details.py`), they found 5-10 points more hands for about a

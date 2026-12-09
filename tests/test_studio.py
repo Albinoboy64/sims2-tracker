@@ -868,6 +868,30 @@ class SceneFiles(TempCase):
         fv, ft = square(0.05)   # (hair in front of the head)
         self.assertEqual(cells(studio.hair_outline(fv, ft, (0, 1, 0, 1), grid=8, head=[face])), 64)
 
+    def test_colour_exam_scores(self):
+        """(0.69, B10) tools/studio_colours.py scores the colour exam and the labelled portraits."""
+        import contextlib, importlib.util
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        spec = importlib.util.spec_from_file_location("studio_colours", os.path.join(root, "tools", "studio_colours.py"))
+        sc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sc)
+        item = lambda t, h, pt, ph: {"spec": {"tone": t, "hair": h, "eye": "green"}, "pick": {"tone": pt, "hair": ph, "eye": "green"}}
+        with open(os.path.join(self.tmp, "ex.json"), "w", encoding="utf-8") as fh:
+            json.dump({"items": [item(1, "red", 1, "red"), item(2, "red", 1, "brown"), {"spec": {}, "pick": None}]}, fh)
+        with open(os.path.join(self.tmp, "real.json"), "w", encoding="utf-8") as fh:
+            json.dump({"items": {"a1": {"pick": {"tone": 2, "hair": "black", "eye": "grey"}}, "a2": {"pick": {"tone": 1, "hair": "red", "eye": "grey"}}}}, fh)
+        with open(os.path.join(self.tmp, "labels.json"), "w", encoding="utf-8") as fh:
+            json.dump({"a1": {"tone": [2, 3], "hair": ["brown"]}, "a2": {"tone": [1]}}, fh)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            sc.exam(self.tmp, ["ex"])
+            sc.real(self.tmp, os.path.join(self.tmp, "labels.json"), ["real"])
+        text = out.getvalue()
+        self.assertIn("ex: 2 read", text)
+        self.assertRegex(text, r"tone\s+0\.50\s+1: 1/1\s+2: 0/1")
+        self.assertRegex(text, r"hair\s+0\.50\s+red: 1/2")
+        self.assertRegex(text, r"real:\n\s+tone\s+2/2\n\s+hair\s+0/1\n\s+eye\s+0/0")
+
     def test_a_photo_sims_children(self):
         """(0.68, E1) a photo Sim as a parent: a parent record with no stored faces (the game's formula makes them,
         GameFaces) and genes from their colours, as Create-a-Sim gives a new Sim, with their dominant face parts drawn
