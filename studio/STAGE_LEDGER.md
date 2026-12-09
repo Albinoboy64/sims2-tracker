@@ -783,6 +783,26 @@ one would do:
   (each slider held within the game's 99% unless a second look at the photo confirms it). If they pick the held
   search, or none, B2 stays unbuilt.
 
+### 0.68, photo Sims as parents (E1, A6; 9 Dec)
+
+- **How:** a photo Sim becomes a parent record of the shape `Planner.parent` gives (`photo_parent`): no stored
+  faces, so `_shape` makes each age's and sex's face from their sliders with GameFaces (the §7 formula: one set of
+  values, every stage head; babies plain). `Planner.children` / `_children` / `_load_parent` take such a record in
+  place of a character file (the game folder then comes from the other parent, or the scene's neighbourhood); a
+  file path is handled exactly as before.
+- **Genes** (`photo_genes`): hair, skin and eye colours on both sides of each gene, as Create-a-Sim gives a new Sim;
+  gene 5's dominant face parts drawn once by `ts2gen.reference.assign_dominant_regions` (the game's FUN_008fd490
+  table) seeded by the photo Sim's id, so they never change. Real Sims in the scratch saves carry 1-7 dominant parts
+  (mostly 3-5), which this matches.
+- **Route:** `/api/studio/kids/<a>/<b>.json` takes `p<16 hex>` for a photo Sim; one no longer in My photo Sims is a
+  404. Scene's Their child offers it for a photo Sim shown as a teen, adult or elder; saved scenes accept `p<id>`
+  parents and carriers.
+- **Checked:** photo + game Sim (red hair and green eyes from the photo Sim reach the baby's genes), photo + photo
+  with twins (13 s, the same roll twice gives the same child), the child drawn in a scene; face_regress 63 of 63
+  identical against HEAD (b2fe5a7), so game Sims' babies, faces and pets are untouched.
+- **Not done here:** the tracker's Baby planner itself (index.html) doesn't list photo Sims; Babies points to Scene
+  instead. Photo Sims into the game wait for 0.73's gates.
+
 ### Research pass, part 3 (8 Dec; reading only, nothing downloaded)
 Full notes in the session notes (`model_research_8dec_part3.md`). What each open item starts from:
 - **B11 age:** MiVOLO v2 (best open model in a February 2026 test of 34) in the capture helper. Its weights are

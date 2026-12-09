@@ -16,6 +16,13 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.68** (photo Sims across Studio; 9 Dec): **a photo Sim can be a parent.**
+  - In Scene, select a photo Sim with another adult or teen (a game Sim or another photo Sim) and Their child adds
+    one of their possible children, made the game's way: the photo Sim's faces at every age come from the game's
+    own formula, and their genes are their hair, skin and eye colours, with dominant face parts drawn once by the
+    game's dice for a new Sim. Game Sims' babies are unchanged (all 63 checks identical).
+  - Babies says where to go for a photo Sim's children (Scene), as it already did for parents from two
+    neighbourhoods. A saved scene keeps such a child.
 - **0.67** (photo Sims, a truer fit; 9 Dec): **faces carried across, an Age menu and smiles taken off.**
   - A photo Sim's face is now what makes the person different from an average person, carried onto the average
     real Sim at the game's own spread. In the owner's blind test (round 2) it came first of six ways, and picked the

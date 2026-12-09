@@ -1574,11 +1574,29 @@ def kids_across(h, ga, gb, qs):
     """(0.22) /api/studio/kids/<a>/<b>.json?ha=<hood>&hb=<hood>&seed=...: two Sims' possible children when the parents
     live in different neighbourhoods (Scene, every face with its skeleton, as the tracker's own child route sends them
     with studio=1). The same roll as that route: face3d.Planner.children takes the two character files, so face3d is
-    unchanged. No First-Born mode (a first child is one of both of them, in one neighbourhood)."""
+    unchanged. No First-Born mode (a first child is one of both of them, in one neighbourhood).
+    (0.68) Either parent may be a photo Sim, "p<id>": its faces made by the game's formula (photo_parent) and its
+    genes from its colours (photo_genes); its ha or hb is the scene's neighbourhood, for the game folder."""
     planner = h._get_planner()
-    A, B = _sim_in(h, qs.get("ha", [""])[0], ga), _sim_in(h, qs.get("hb", [""])[0], gb)
-    if not A or not B or not A[1] or not B[1]:
-        return h._send(404, {"error": "Those Sims aren't in their neighbourhoods any more."})
+
+    def side(g, hood_key):
+        if g[0] == "p":
+            try:
+                spec = _scenes(h).photo_sim(g[1:])
+            except Bad:
+                return None
+            game = _game_of(h, hood_key)
+            if not spec or not game:
+                return None
+            if PHOTO_GAME_MODEL and spec.get("v") != PHOTO_SPEC:   # (a photo Sim saved before 0.64: moved to the game's model first)
+                _scenes(h).migrate_photo_sims(planner)
+                spec = _scenes(h).photo_sim(g[1:]) or spec
+            return ("photo", spec, game)
+        got = _sim_in(h, hood_key, g)
+        return got if got and got[1] else None
+    A, B = side(ga, qs.get("ha", [""])[0]), side(gb, qs.get("hb", [""])[0])
+    if not A or not B:
+        return h._send(404, {"error": "Those Sims aren't in their neighbourhoods or My photo Sims any more."})
     one = lambda k, d="": qs.get(k, [d])[0]
     try:
         seed = int(one("seed", "1")) % 2_000_000_000
@@ -1593,15 +1611,22 @@ def kids_across(h, ga, gb, qs):
         return h._send(400, {"error": "bad request"})
     if planner.status() != "ready":
         return h._send(200, {"error": "The game's 3D files aren't read yet."})
-    a, b = A[2], B[2]
     try:
-        fa, fb = face3d.character_file(A[1], ga), face3d.character_file(B[1], gb)
-        if not fa or not fb:
-            return h._send(200, {"error": "The game hasn't saved a 3D face for one of these Sims yet."})
-        genes = lambda x: dict(x.get("genes") or {}, no_genes=x.get("no_genes", 0))
-        out = planner.children(fa, fb, genes(a), genes(b), seed, sex or None, style or None, outfit, oseed, "",
+        parents, game = [], None
+        for X, g in ((A, ga), (B, gb)):
+            if X[0] == "photo":
+                parents.append((photo_parent(X[1]), photo_genes(X[1], g[1:])))
+                game = game or X[2]
+            else:
+                f = face3d.character_file(X[1], g)
+                if not f:
+                    return h._send(200, {"error": "The game hasn't saved a 3D face for one of these Sims yet."})
+                parents.append((f, dict(X[2].get("genes") or {}, no_genes=X[2].get("no_genes", 0))))
+        (fa, gna), (fb, gnb) = parents
+        out = planner.children(fa, fb, gna, gnb, seed, sex or None, style or None, outfit, oseed, "",
                                carrier="a" if carrier == ga else "b" if carrier == gb else None,
-                               pin=pin, twins=twins == "1", copy_of=None, whole=True, stance=stance, anim="", only="", studio=True)
+                               pin=pin, twins=twins == "1", copy_of=None, whole=True, stance=stance, anim="", only="", studio=True,
+                               game=None if isinstance(fa, str) or isinstance(fb, str) else game)
     except ValueError as e:
         return h._send(200, {"error": str(e) if str(e)[:1].isupper() else "Couldn't make 3D faces for these two Sims: part of their saved faces couldn't be read."})
     except Exception:  # noqa: BLE001 - one odd save or pack file shouldn't break the Studio
@@ -2022,10 +2047,11 @@ def _kid(v):
     if v is None:
         return None
     v = _dict(v, KID_KEYS, "children")
-    out = {"a": _text(v.get("a"), 8, r"[0-9a-f]{8}"), "b": _text(v.get("b"), 8, r"[0-9a-f]{8}"), "seed": _seed(v.get("seed")),
+    parent = r"[0-9a-f]{8}|p[0-9a-f]{16}"   # (0.68: p<id>, a photo Sim)
+    out = {"a": _text(v.get("a"), 17, parent), "b": _text(v.get("b"), 17, parent), "seed": _seed(v.get("seed")),
            "sex": _text(v.get("sex"), 1, r"[mf]"), "style": _text(v.get("style"), 40, r"[a-z]{1,40}"),
            "outfit": _text(v.get("outfit"), 20, WORD), "oseed": _seed(v.get("oseed")), "pin": _text(v.get("pin"), 6, r"[12-]{6}"),
-           "carrier": _text(v.get("carrier"), 8, r"[0-9a-f]{8}"), "twins": _flag(v.get("twins")),
+           "carrier": _text(v.get("carrier"), 17, parent), "twins": _flag(v.get("twins")),
            "firstborn": _text(v.get("firstborn"), 8, r"[0-9a-f]{8}"), "k": _text(v.get("k"), 3, r"[kt]\d{1,2}"),
            "ha": _text(v.get("ha"), 200, r"[^\x00-\x1f]*"), "hb": _text(v.get("hb"), 200, r"[^\x00-\x1f]*")}   # (0.22: each parent's neighbourhood)
     if not out["a"] or not out["b"] or not out["k"]:
@@ -2909,6 +2935,35 @@ def _photo_names(spec, age):
     return ["%sface-s%d" % (fp, spec["tone"]), "uuface-eye-" + spec["eye"]] + beard + ["uuface-brow%s-%s" % (spec["brow"], "grey" if age == 4 else spec["hair"])]
 
 
+def photo_parent(spec, age=None):
+    """(0.68) A photo Sim as a parent record, the shape face3d.Planner.parent gives: no stored faces, so each age's
+    and sex's face is made by the game's own formula from their sliders (GameFaces), as the game replays
+    Create-a-Sim on every stage head when it saves a Sim. age: the life stage drawn (4: their elder skin)."""
+    game_fit = spec.get("v") == PHOTO_SPEC   # (0.64: in the game's own units; older ones in the tracker's)
+    return {"sex": spec["sex"], "shapes": None, "fit": None if game_fit else dict(spec["fit"]), "own": None, "file": None,
+            "game": dict(spec["fit"]) if game_fit else None,
+            "faces": {a: _photo_names(spec, a) for a in (0, 1, 2, 3, 4, 5)}, "tex": _photo_names(spec, 4 if age == 4 else 3), "style": None,
+            "outfits": {}, "outfits_by_age": {}, "skin_guid": ""}
+
+
+def photo_genes(spec, pid):
+    """(0.68) A photo Sim's genes as the tracker reads a saved Sim's ("raw": {gene: [dominant, recessive]}): their hair,
+    skin and eye colours on both sides, as for a Sim made in Create-a-Sim, and their dominant face parts drawn once
+    with the game's own dice and table for a new Sim (ts2gen.reference.assign_dominant_regions), seeded by their id
+    so they never change."""
+    import face3d
+    from ts2gen import reference as R
+    from ts2gen.genetics import GAME_CATALOG
+    by = lambda kind, name: next(it["id"] for it in GAME_CATALOG[kind] if it["name"] == name)   # noqa: E731
+    hair = by("hair", spec["hair"].capitalize())
+    skin = by("skin", ("Light", "Medium", "Medium-Dark", "Dark")[spec["tone"] - 1])
+    eye = by("eye", {v: k for k, v in face3d.EYE_TEX.items()}[spec["eye"]])
+    dna = R.Dna({5: ["", ""]})
+    R.assign_dominant_regions(R.Rng(int(pid[:8], 16)), dna, 1 if spec["sex"] == "f" else 0, R.GAME_DOMINANCE_THRESHOLDS)
+    raw = {"1": [hair, hair], "2": [skin, skin], "3": [eye, eye], "5": dna.get(5), "6": [skin, skin]}
+    return {"hair": [spec["hair"].capitalize()], "skin": [("Light", "Medium", "Medium-Dark", "Dark")[spec["tone"] - 1]], "raw": raw, "no_genes": 0}
+
+
 def photo_face(planner, game, spec, outfit="everyday", oseed=0, stance="", age=None, whole=True):
     """{"face": ...} for a photo Sim, as sim_face gives a saved Sim's (whole body, Studio's skeleton). whole=False: the
     face alone, its head untilted (no body pose), for the photo dialog: quicker, and in the head's own axes."""
@@ -2926,11 +2981,7 @@ def photo_face(planner, game, spec, outfit="everyday", oseed=0, stance="", age=N
             if rig is None:
                 raise ValueError(why)
             planner.job = {"pct": 60, "text": "Making the face"}
-            game_fit = spec.get("v") == PHOTO_SPEC   # (0.64: drawn by the game's own formula, GameFaces, at every age)
-            P = {"sex": spec["sex"], "shapes": None, "fit": None if game_fit else dict(spec["fit"]), "own": None, "file": None,
-                 "game": dict(spec["fit"]) if game_fit else None,
-                 "faces": {a: _photo_names(spec, a) for a in (0, 1, 2, 3, 4, 5)}, "tex": _photo_names(spec, 4 if age == 4 else 3), "style": None,
-                 "outfits": {}, "outfits_by_age": {}, "skin_guid": ""}
+            P = photo_parent(spec, age)   # (0.64: drawn by the game's own formula, GameFaces, at every age)
             genes = {"hair": [spec["hair"].capitalize()], "skin": [("Light", "Medium", "Medium-Dark", "Dark")[spec["tone"] - 1]]}
             face = planner._parent_face(P, genes, 1, outfit, random.Random(oseed or 1), rig,
                                         None if age in (None, 3, 4) else age)   # (an elder: from their elder skin, as a saved elder's)
@@ -3737,7 +3788,7 @@ def handle_get(h, path, qs):
     m = re.fullmatch(r"/api/studio/(uses|use|moves|move)/([^/]{1,80})/([0-9a-fA-F]{1,16})[.]json", path)
     if m:
         return sim_use(h, m.group(1), m.group(2), m.group(3), qs)
-    m = re.fullmatch(r"/api/studio/kids/([0-9a-f]{8})/([0-9a-f]{8})[.]json", path)
+    m = re.fullmatch(r"/api/studio/kids/([0-9a-f]{8}|p[0-9a-f]{16})/([0-9a-f]{8}|p[0-9a-f]{16})[.]json", path)   # (0.68: p<id>, a photo Sim)
     if m:
         return kids_across(h, m.group(1), m.group(2), qs)
     if path == "/api/studio/kidpairs.json":   # (0.36: the interactions with children and toddlers, for the page's menus)

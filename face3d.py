@@ -4362,12 +4362,14 @@ class Planner:
 
     # -- children
     def children(self, file_a, file_b, genes_a, genes_b, seed, sex=None, style=None, outfit="everyday", oseed=0, pose="",
-                 carrier=None, pin="", twins=False, copy_of=None, whole=False, stance="", anim="", only="", studio=False):
+                 carrier=None, pin="", twins=False, copy_of=None, whole=False, stance="", anim="", only="", studio=False, game=None):
         """The children (and their parents beside them). whole: every outfit head to toe, for the bigger view's
         Whole body (the same children and outfits; see body). anim (with whole): one face ("p0", "p1", "k<n>",
         "t<n>": only) sent at rest with its bone data and that animation's frames (see with_anim). studio (with
         whole; Sims 2 Tracker Studio): every face sent at rest with its bone data and its skeleton in the body
-        pose's start (studio_for), as sim_face's studio sends one Sim; off, nothing changes."""
+        pose's start (studio_for), as sim_face's studio sends one Sim; off, nothing changes.
+        file_a, file_b (Sims 2 Tracker Studio): either may instead be a parent record as parent() gives (a photo Sim's,
+        whose faces the game's formula makes); game: the game folder then, when neither is a file."""
         # one family at a time: two quick clicks never build the same caches at once or share the progress bar
         with self.__dict__.setdefault("_work", threading.Lock()):
             try:
@@ -4377,7 +4379,7 @@ class Planner:
                 if studio:
                     self._studio = bool(whole and not self._anim_key)
                 out = self._children(file_a, file_b, genes_a, genes_b, seed, sex, style, outfit, oseed, carrier, pin, twins,
-                                     copy_of)
+                                     copy_of, game)
                 if self.__dict__.get("_studio"):
                     for entry in (out.get("parents") or []) + (out.get("stages") or []) + ((out.get("twin") or {}).get("stages") or []):
                         if isinstance(entry, dict):
@@ -4749,6 +4751,8 @@ class Planner:
         return _drop_private(out)
 
     def _load_parent(self, f, genes, rig):
+        if isinstance(f, dict):   # (a parent record already made: a Studio photo Sim's)
+            return f
         try:
             return self.parent(f, rig)
         except ValueError:
@@ -4758,7 +4762,7 @@ class Planner:
             raise
 
     def _children(self, file_a, file_b, genes_a, genes_b, seed, sex, style, outfit="everyday", oseed=0, carrier=None,
-                  pin="", twins=False, copy_of=None):
+                  pin="", twins=False, copy_of=None, game=None):
         """One possible child of two Sims (two with twins=True), the game's way (see ts2gen/genetics.py):
         - parent 1 is the Sim who carries the baby (the woman; with two men, `carrier` "a" or "b": an alien
           pregnancy); a parent who passes on no genes (an Unsavory Charlatan) leaves the other as both parents;
@@ -4774,7 +4778,9 @@ class Planner:
         from ts2gen import genetics as G
         self.job = {"pct": 2, "text": "Reading the game's 3D files"}
         # the custom content of this game: Downloads, beside the Neighborhoods folder the parents are in
-        game = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(file_a)))))
+        on_disk = [f for f in (file_a, file_b) if isinstance(f, str)]
+        if on_disk:
+            game = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(on_disk[0])))))
         self.install.ready(os.path.join(game, "Downloads"))
         rig, rule_why = self.rig(game)
         catalog = genetics_catalog(self.install.idx)
@@ -4788,8 +4794,8 @@ class Planner:
         else:
             p1_is_a = not (A["sex"] != "f" and B["sex"] == "f")
         P1, P2 = ((A, genes_a, "A"), (B, genes_b, "B")) if p1_is_a else ((B, genes_b, "B"), (A, genes_a, "A"))
-        s1, s2, opposite = G.birth_parents(bool(P1[1].get("no_genes")), bool(P2[1].get("no_genes")),
-                                           os.path.normcase(file_a) == os.path.normcase(file_b))
+        same = os.path.normcase(file_a) == os.path.normcase(file_b) if len(on_disk) == 2 else file_a is file_b
+        s1, s2, opposite = G.birth_parents(bool(P1[1].get("no_genes")), bool(P2[1].get("no_genes")), same)
         pick = {1: P1, 2: P2}
         slots = {1: pick[s1], 2: pick[s2]}
         single = None   # the game makes the baby from one parent alone: who, and why

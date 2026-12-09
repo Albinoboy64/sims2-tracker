@@ -868,6 +868,39 @@ class SceneFiles(TempCase):
         fv, ft = square(0.05)   # (hair in front of the head)
         self.assertEqual(cells(studio.hair_outline(fv, ft, (0, 1, 0, 1), grid=8, head=[face])), 64)
 
+    def test_a_photo_sims_children(self):
+        """(0.68, E1) a photo Sim as a parent: a parent record with no stored faces (the game's formula makes them,
+        GameFaces) and genes from their colours, as Create-a-Sim gives a new Sim, with their dominant face parts drawn
+        once by the game's dice and table from their id; a scene keeps a child with a photo Sim parent."""
+        from ts2gen import reference as R
+        from ts2gen.genetics import GAME_CATALOG
+        good = {"name": "Dolma", "sex": "f", "v": studio.PHOTO_SPEC, "fit": {"uumodnosesmallbig": 0.4}, "tone": 3, "eye": "green", "brow": "combed", "hair": "red"}
+        P = studio.photo_parent(good)
+        self.assertEqual((P["sex"], P["shapes"], P["fit"], P["game"]), ("f", None, None, {"uumodnosesmallbig": 0.4}))
+        self.assertEqual(sorted(P["faces"]), [0, 1, 2, 3, 4, 5])
+        self.assertNotEqual(studio.photo_parent(good, 4)["tex"], P["tex"], "an elder wears their elder skin")
+        self.assertEqual(studio.photo_parent(dict(good, v=None))["fit"], {"uumodnosesmallbig": 0.4}, "an older photo Sim keeps the tracker's units")
+        g = studio.photo_genes(good, "00c0ffee12345678")
+        name = lambda kind, gid: next(it["name"] for it in GAME_CATALOG[kind] if it["id"] == gid)
+        self.assertEqual({k: [name(kind, x) for x in g["raw"][k]] for k, kind in (("1", "hair"), ("2", "skin"), ("3", "eye"), ("6", "skin"))},
+                         {"1": ["Red", "Red"], "2": ["Medium-Dark"] * 2, "3": ["Green", "Green"], "6": ["Medium-Dark"] * 2})
+        parts = g["raw"]["5"][0]
+        self.assertTrue(set(filter(None, parts.split(","))) <= set(R.REGION_TABLE_8), parts)
+        self.assertEqual(g["raw"]["5"][1], "")
+        self.assertEqual(studio.photo_genes(good, "00c0ffee12345678"), g, "the same every time")
+        self.assertGreater(len({studio.photo_genes(good, "%08x00000000" % i)["raw"]["5"][0] for i in range(40)}), 5, "each photo Sim their own")
+        self.assertEqual(g["no_genes"], 0)
+        # face3d takes a parent record in place of a character file
+        import face3d
+        self.assertIs(face3d.Planner._load_parent(None, P, {}, None), P)
+        # a scene keeps a child with a photo Sim parent; other ids are refused
+        kid = {"a": "p00c0ffee12345678", "b": "0000a002", "seed": 5, "k": "k1", "carrier": "p00c0ffee12345678"}
+        self.assertEqual(studio._kid(kid)["a"], "p00c0ffee12345678")
+        for bad in ("p00c0ffee1234567", "p00C0FFEE12345678", "00c0ffee12345678"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(studio.Bad):
+                    studio._kid(dict(kid, a=bad))
+
     def test_a_photo_sims_hair_made_to_the_photo(self):
         """(0.67, D3) a photo Sim's hairstyle can be made to their photo: stored as a short checked list with the
         style; hair outside the head's outline moves in or out from the head, everything inside stays, and the fit
@@ -1423,6 +1456,13 @@ class StudioRoutes(TempCase):
                 self.assertIn("error", r)
         self.assertEqual(self.req("GET", "/api/studio/pair.json?pair=notakey&a=0000a001&ha=x&b=0000a002&hb=x")[0], 400)
         self.assertEqual(self.req("GET", "/api/studio/kids/0000a001/zz.json")[0], 404)
+        # (0.68) a photo Sim parent, "p<id>": one that isn't in My photo Sims is refused; a short or odd id isn't a route
+        code, r = self.req("GET", "/api/studio/kids/p0000000000000000/0000a002.json?ha=nowhere&hb=nowhere&seed=1")
+        self.assertIn(code, (400, 404))
+        self.assertIn("error", r)
+        for bad in ("p00000000", "p000000000000000g", "q0000000000000000"):
+            with self.subTest(bad=bad):
+                self.assertEqual(self.req("GET", "/api/studio/kids/%s/0000a002.json" % bad)[0], 404)
 
     def test_childrens_interactions(self):
         """(0.36) the interactions with children and toddlers: the table is the game's own halves for each pair of

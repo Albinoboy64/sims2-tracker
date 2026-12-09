@@ -214,6 +214,7 @@
     $("#studioToBabies") && ($("#studioToBabies").onclick = () => Studio.open("babies", {a: A.guid, b: B.guid}));
   };
 
+  let photoCount = null;   // (0.68) how many photo Sims there are, asked once: Babies then says where their children are made
   // Babies: the Baby planner, with their possible children in 3D in its own panel (no longer a trip to 3D faces)
   const babyPanel = renderBabyPanel;
   renderBabyPanel = function () {
@@ -223,9 +224,11 @@
     const sims = simsByGuid(), A = sims.get(panel.a || ""), B = sims.get(panel.b || "");
     $("#dActions").innerHTML = partsBar("babies") + hoodSel();
     wireParts(A, B, () => [A, B].filter(x => x && f3dAble(x))); wireHood("babies");
-    // (0.22) parents from two neighbourhoods: Scene makes their children (the same roll)
-    if (typeof hoods !== "undefined" && hoods.length > 1 && !$("#studioAcross")) $("#dBody")?.insertAdjacentHTML("afterbegin",
-      `<p class="hint studio-across" id="studioAcross">For parents from two neighbourhoods, add both in Scene and use Their child there. <button type="button" class="btn link small" id="studioAcrossGo">Open Scene</button></p>`);
+    // (0.22) parents from two neighbourhoods: Scene makes their children (the same roll); (0.68) and a photo Sim's
+    if (photoCount === null) { photoCount = 0; api("/api/studio/photosims").then(r => { photoCount = (r?.sims || []).length; if (photoCount && panel?.kind === "baby") renderPanel(); }).catch(() => { photoCount = null; }); }
+    const across = typeof hoods !== "undefined" && hoods.length > 1;
+    if ((across || photoCount) && !$("#studioAcross")) $("#dBody")?.insertAdjacentHTML("afterbegin",
+      `<p class="hint studio-across" id="studioAcross">For ${photoCount ? (across ? "a photo Sim or parents from two neighbourhoods" : "a photo Sim") : "parents from two neighbourhoods"}, add both in Scene and use Their child there. <button type="button" class="btn link small" id="studioAcrossGo">Open Scene</button></p>`);
     $("#studioAcrossGo") && ($("#studioAcrossGo").onclick = () => Studio.scene({}));
     const sec = $("#babyF3d");
     if (!sec || !A || !B || A.guid === B.guid) return;

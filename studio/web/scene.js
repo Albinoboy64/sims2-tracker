@@ -262,10 +262,12 @@
   const kidWord = (sex, A, B) => `${A?.first || "Their"}${B ? " and " + B.first + "'s" : ""} ${sex === "f" ? "daughter" : "son"}`;
   const kidCache = new Map();
   async function loadKid(a) {
-    const r = a.rec, k = r.kid, ha = k.ha || S.scene.hood, hb = k.hb || S.scene.hood, across = ha !== S.scene.hood || hb !== S.scene.hood;
-    try { await Promise.all([hoodData(ha), hoodData(hb)]); }
+    const r = a.rec, k = r.kid, ha = k.ha || S.scene.hood, hb = k.hb || S.scene.hood;
+    const across = ha !== S.scene.hood || hb !== S.scene.hood || k.a[0] === "p" || k.b[0] === "p";   // (0.68: a photo Sim parent: Studio's own route)
+    try { await Promise.all([hoodData(ha), hoodData(hb), k.a[0] === "p" || k.b[0] === "p" ? photoSims() : null]); }
     catch (e) { a.busy = false; a.err = `Couldn't open their parents' neighbourhood: ${(e.message || "it didn't answer").replace(/\.$/, "")}. Try again.`; return; }
-    const A = whoOf(k.a, ha), B = whoOf(k.b, hb);
+    const parentOf = (g, h) => g[0] === "p" ? (x => x && {first: x.name})((PH.sims || []).find(x => x.id === g.slice(1))) : whoOf(g, h);
+    const A = parentOf(k.a, ha), B = parentOf(k.b, hb);
     try {
       if (!A || !B) { a.err = `${r.name || "Their child"} is left out of the picture: their parents aren't in ${across ? "their neighbourhoods" : "this neighbourhood"} any more.`; a.busy = false; return; }
       const q = new URLSearchParams({seed: k.seed, body: "whole", studio: "1"});
@@ -1458,13 +1460,14 @@
   // a child's ID changes with its age or roll: anyone looking at them keeps looking
   const regard = (from, to) => S.scene.sims.forEach(x => { if (x.look === from) x.look = to; if (x.with === from) x.with = to; });
   // a child added from Babies (the roll as Babies has it) or another roll of the same parents
-  const kidsAble = a => !!a?.sim && !isPet(a) && !isKid(a) && !a.rec.photo && !a.sim.dead && /^(Young Adult|Adult|Elder|Teen)$/.test(a.sim.age || "");
+  const kidsAble = a => !!a?.sim && !isPet(a) && !isKid(a) && !a.sim.dead && /^(Young Adult|Adult|Elder|Teen)$/.test((a.rec.photo ? a.rec.age || "Adult" : a.sim.age) || "");   // (0.68: photo Sims too, at the age shown: a photo of a child has no children)
+  const parentId = a => a.rec.photo ? "p" + a.rec.photo : a.sim.guid;   // (a photo Sim as the child route knows them)
   // (0.22) another roll of two selected Sims' children, from any neighbourhoods
   async function theirChild() {
     const [i, j] = selSims(), A = act(i), B = act(j);
     if (!kidsAble(A) || !kidsAble(B)) return;
     const ha = hoodOf(A.rec), hb = hoodOf(B.rec);
-    await addKids([{a: A.sim.guid, b: B.sim.guid, seed: 1 + Math.floor(Math.random() * 1e9), sex: "", style: "", outfit: "", oseed: 0, pin: "", carrier: "", twins: false, firstborn: "", k: "k1",
+    await addKids([{a: parentId(A), b: parentId(B), seed: 1 + Math.floor(Math.random() * 1e9), sex: "", style: "", outfit: "", oseed: 0, pin: "", carrier: "", twins: false, firstborn: "", k: "k1",
                     ...(ha !== S.scene.hood ? {ha} : {}), ...(hb !== S.scene.hood ? {hb} : {})}]);
     sideAndTop();
   }
