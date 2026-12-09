@@ -151,7 +151,9 @@ Create parts) fill the window.
     kept only if the recogniser finds it more like the photo and the face points stay within 15% of the fit's, so it
     can't wander off the photo's shape. It's CMA-ES (separable), which learns which sliders pay; the head's angle in
     the photo is matched first. About half a minute; Find a closer likeness tries 120 more, and moving How closely to
-    follow the photo fits again without it.
+    follow the photo fits again without it. Since 0.67 the search runs only when asked, and since round 3 of people's
+    choices (9 Dec) each slider stays within one of real Sims' spreads of where it started: people liked the free
+    search's faces least (beaten 24 to 3 by no search), and the held one over the free one 22 to 5.
   - Measured on the ten portraits with two recognisers that don't steer the search, OpenCV's full SFace and FaceNet
     (VGGFace2, `downloads\face-judge2`), averages, higher is more alike. The same code repeats exactly, but any change to the search's path moves the
     averages by up to about 0.02 either way, so only the big steps below are firm:

@@ -3740,7 +3740,7 @@
   // (0.67, B1) the photo's expression is read and taken off before the fit, at full strength: on 16 game Sims drawn
   // laughing it brought all 16 closer to their neutral face (8.33 to 6.62 mm a point), smiling 13 of 16 (6.44 to 6.13),
   // and neutral faces stayed as they were (5.34 to 5.32). Counting the smiling points for less did nothing.
-  const PHOTO_DISTINCT = true, PHOTO_CARRY = true, PHOTO_AUTO_SEARCH = false, PHOTO_EXPR = 1;
+  const PHOTO_DISTINCT = true, PHOTO_CARRY = true, PHOTO_AUTO_SEARCH = false, PHOTO_EXPR = 1, PHOTO_SEARCH_HOLD = 1;
   // (0.71, B4) the Sims-style face: the carried face with what's distinct about them made stronger, as the game's
   // artists made Rod Humble (7 mm from the plain head, against real Sims' typical 4.6). Gain 1.5, between the
   // carried face (people's choice in round 2) and gain 2 (which lost to it 8 to 16 on likeness). Round 4 of people's
@@ -3988,10 +3988,14 @@
             }
             return {alike: faceAlike(want0, await faceFeatures(asSeen(h.cv), asSeenPts(L), fo)), gap};   // (0.72c: as a camera sees the Sim)
           };
-          // (0.67, PH.searchHold: each slider kept within that many of real Sims' spreads (the carry table) of where the
-          // search started, so it can only refine the face it was given; measuring)
-          const sdOf = PH.searchHold > 0 ? (await PH.avgP?.catch(() => null))?.carry?.[spec.sex] : null;
-          const hold = sdOf ? Object.fromEntries(Object.entries(sdOf).map(([k, e]) => [k, [(fit0[k] || 0) - PH.searchHold * e[3], (fit0[k] || 0) + PH.searchHold * e[3]]])) : null;
+          // (0.67) each slider kept within that many of real Sims' spreads (the carry table) of where the search started,
+          // so it can only refine the face it was given. (Round 3 of people's choices, 9 Dec: held within one spread beat
+          // the free search 22 to 5, so the button holds it; PH.searchHold 0 is the free search, for measuring.)
+          const holdBy = PH.searchHold ?? PHOTO_SEARCH_HOLD;
+          const sdOf = holdBy > 0 ? (await (PH.avgP ||= fetch("/studio/photo_average_moves.json").then(r => r.json()).then(a => { if (!a?.carry) throw new Error("no carry table"); return a; },
+                                                                                       e => { PH.avgP = null; throw e; })).catch(() => null))?.carry?.[spec.sex] : null;
+          if (holdBy > 0 && !sdOf) return fit0;   // (the table couldn't be read: no search rather than a free one)
+          const hold = sdOf ? Object.fromEntries(Object.entries(sdOf).map(([k, e]) => [k, [(fit0[k] || 0) - holdBy * e[3], (fit0[k] || 0) + holdBy * e[3]]])) : null;
           const clampFit = fit => { for (const nm of Object.keys(fit)) { const tpl = /^[A-Z]/.test(nm), h = hold?.[nm];
             let v = Math.max(tpl ? 0 : -lim, Math.min(tpl ? 1 : lim, fit[nm]));
             if (h) v = Math.max(h[0], Math.min(h[1], v));

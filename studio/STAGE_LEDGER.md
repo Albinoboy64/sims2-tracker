@@ -693,8 +693,11 @@ never saw, less against the other men's (6 pairs, so rough). What it shows:
   0.25. No search beat today's 24 to 3 and the held one 16 to 11; held beat today's 22 to 5. Line-ups (right of
   five; 20% by chance): today's search 7 of 12, no search 6 of 14, held 0 of 3 (too few to read). So people don't
   see the judges' gain: the further the search moves the face, the less they like it, with no clear gain in being
-  picked out. The default stays no search, and B2's closer look stays unbuilt. Whether "Find a closer likeness"
-  stays on request is the owner's call.
+  picked out. The default stays no search, and B2's closer look stays unbuilt.
+- **Kept (owner's choice): "Find a closer likeness" stays, held within one spread** (`PHOTO_SEARCH_HOLD = 1`;
+  `PH.searchHold = 0` is the free search, for measuring). Checked on three made faces with 40 tries: held, no slider
+  moved more than 1.00 spread from the face it started from; free, up to 4.31. If the spread table can't be read,
+  the button leaves the face as it is rather than searching freely.
 
 ### D1, hair outlines on the whole head (9 Dec)
 Until now each hairstyle's outline counted every hair triangle, including hair that sits behind the head (the back
