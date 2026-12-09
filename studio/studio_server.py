@@ -516,6 +516,7 @@ def room_stage(planner, floor, wall):
 # (hoodmap.lot_from_above). Studio draws that model around the scene, the chosen spot at the scene's middle and the
 # ground there at the floor. Lot files are only ever read (shared, as the game may be saving).
 LOT_WHERE = ("front", "inside", "middle")
+LOT_REACH = 1000.0          # (metres from the lot's corner: any corner further out, or not a number, means a damaged file)
 LOT_GRASS = (86, 112, 48)   # (ours: a lawn green under the lot's ground paint, where the game shows the neighbourhood's grass)
 
 
@@ -586,6 +587,12 @@ def lot_stage(planner, hood_dir, lot_id, where="front"):
     terrain = parts.get("terrain") or []
     if not terrain:
         return None
+    # (0.74: a damaged file's corners can be anything; the game's lots and the street round them stay well inside this)
+    for tris in parts.values():
+        for t in tris:
+            for (X, Y, Z), _ in t:
+                if not (-LOT_REACH <= X <= LOT_REACH and -LOT_REACH <= Y <= LOT_REACH and -LOT_REACH <= Z <= LOT_REACH):
+                    return None
     tex = {}
     for e in p.of_type(hoodmap.T_TXTR):
         d = p.data(e)
@@ -4204,6 +4211,10 @@ def handle_get(h, path, qs):
             except video.VideoError as e:
                 raise Bad(str(e)) from None
             return h._send(200, data, ctype, {"Cache-Control": "private, max-age=86400"})
+        if path == "/api/studio/front":   # (0.74: whether the game's window is in front, so the page's drawing rests)
+            import gamefocus
+            import server
+            return h._send(200, {"game": gamefocus.game_in_front(server.is_game_exe)})
         if path == "/api/studio/helper":   # (0.32: whether the capture helper is set up on this PC)
             from studio import helper
             return h._send(200, {"ready": bool(helper.find())})
@@ -4455,7 +4466,7 @@ def handle_post(h, path, body):
 
 # Every route Studio serves (a test checks each handler's path is listed; one example for each pattern), so the
 # cross-site and hostile-request checks cover them all
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/photosims", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json",
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/sounds/voices1.json",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/photo/hairs.json", "/api/studio/photo/outfits.json"]

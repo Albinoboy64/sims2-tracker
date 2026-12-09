@@ -1374,6 +1374,45 @@ neighbourhood was loaded (it rewrites 13 neighbourhood files as it starts; all 1
 No Sim in the saves has both the fit and fat flags (51 fit, 40 fat), so that check needs one made in the game first.
 Still open: an elder standing, a fit and fat Sim, and a Create-a-Sim screenshot.
 
+### 0.73 and 0.74, the parts that need no game (9 Dec)
+The owner said to save the in-game checks for later and do what can be done now.
+
+**Face templates in the checker (0.73, I1).** How the game builds its own (Base `CASFace.package`, group 0x1C0532FA;
+`Catalog\Skins\Skins.package`, group 0x2C17B74A):
+
+| Piece | Game's own | One layout | The tracker's reader |
+|---|---|---|---|
+| Template property set (0x8C93E35C) | 214, all XML | the same 10 fields in all 214 | exactly those fields; `facearchetype`, flags 0, species 1, one shape, no creator; ages 1-16, sex 1, 2 or 255 |
+| Part list (3IDR) | 214 | one shape | must start with the template's shape |
+| Shape (SHPE) | 685 | 328 with no material of their own | the existing reader; 685 of 685 read |
+| Mesh node (GMND) | 685 | 682 (version 12, no extensions) | rebuilt byte for byte from its name and mesh: 682 of 685 |
+| Model (CRES) | 686 | 518 (one empty "thumbnailExtension" list, one shape, at the origin) | rebuilt byte for byte from its names and shape: 518 of 686 |
+
+- The reader for mesh nodes and models takes out the names and links and insists the bytes are exactly what the
+  builder makes from them, so nothing but that one layout passes. Flipping any byte of the game's own node or model
+  that isn't a letter of a name is refused (a test checks every byte).
+- `dbpf_write.face_template` makes the six pieces (template, part list, shape, mesh node, mesh, model) from one
+  name, an age, a sex, a family ID and the head mesh. A shape now also needs its mesh node to be found.
+- **Not saved yet.** `MadeFolder.save` refuses a package holding a template, mesh node or model until gate b, the
+  in-game test, passes (`AWAITING_GAME_TEST`). The rules in CLAUDE.md and the README say so.
+- **The gate b package.** `tools/cc_template_test.py` remakes the game's adult female "Caus" template under the
+  tracker's name and its own family ID (6 resources, 22,999 bytes). It passed the full check against the Legacy
+  install and its Downloads folder, and was written only to a scratch folder. Open for the in-game test: whether
+  Create-a-Sim lists it, whether a Sim made from it saves and loads, and whether the game misses the 24 expression
+  shapes the game's own template meshes carry (the tracker's mesh writer makes none).
+- Large textures (LIFO) are still refused.
+
+**Lot files fuzzed (0.74).** 3,000 damaged lot files through `lot_stage`: none hung, and every failure was caught by
+the route. A corner that isn't a number already ended in the "no model" message, but a huge one (3e38) drew a lot
+300 million million million metres wide. Lots now need every corner within 1,000 m (the 271 lots in the test saves
+reach 60 m at most). A test runs 400 damaged files and the three odd corners.
+
+**Drawing rests while the game is in front (0.74).** While something plays, the page asks every 2 seconds whether
+the game's window is the one in front (`gamefocus.game_in_front`: it only looks at the front window's program).
+If it is, the 3D drawing stops; the clock, sounds and any recording carry on. Work such as tracking a video doesn't
+pause, so it can finish while the player plays. Not yet seen with the game itself in front (that needs the game
+window, see G4).
+
 ### Research pass, part 3 (8 Dec; reading only, nothing downloaded)
 Full notes in the session notes (`model_research_8dec_part3.md`). What each open item starts from:
 - **B11 age:** MiVOLO v2 (best open model in a February 2026 test of 34) in the capture helper. Its weights are

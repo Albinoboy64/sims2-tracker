@@ -1381,6 +1381,41 @@ class SceneFiles(TempCase):
         self.assertEqual(set(pts(studio.lot_stage(pl, hood, 7, "inside")["body"]["parts"][1])[1::3]), {0.0})   # (among the buildings)
         self.assertIsNone(studio.lot_stage(pl, hood, 8))
         self.assertIsNone(studio.lot_stage(pl, hood, 99))
+        # (0.74) damaged lot files: each one either draws with every number a real number, or gives None, or raises
+        # (the route catches anything and says the lot has no model); none hangs
+        import random
+        import time
+        path = os.path.join(hood, "Lots", "N001_Lot7.package")
+        with open(path, "rb") as f:
+            good = f.read()
+        rnd, drawn = random.Random(74), 0
+        for n in range(400):
+            bad = bytearray(good)
+            for _ in range(rnd.choice((1, 2, 4, 8))):
+                bad[rnd.randrange(len(bad))] ^= rnd.randrange(1, 256)
+            if n % 10 == 0:
+                bad = bad[:rnd.randrange(len(bad))]
+            with open(path, "wb") as f:
+                f.write(bad)
+            t = time.monotonic()
+            try:
+                got = studio.lot_stage(Planner(), hood, 7, studio.LOT_WHERE[n % 3])
+            except Exception:  # noqa: BLE001 - as the route
+                got = None
+            self.assertLess(time.monotonic() - t, 2.0)
+            if got:
+                drawn += 1
+                for part in got["body"]["parts"]:
+                    self.assertTrue(all(math.isfinite(v) and abs(v) <= 2 * studio.LOT_REACH for v in pts(part)))
+        self.assertGreater(drawn, 50)
+        for odd in (float("nan"), float("inf"), 5000.0):   # a corner that isn't a number, or far off the lot
+            terr = quad(0, 0, 20, 20, 4.5, ground)
+            terr[0][0] = ((odd, 0, 4.5), terr[0][0][1])
+            package(path, [(hoodmap.T_GMDC, 0xFFFFFFFF, 1, gmdc([("terrain", terr)]), True),
+                           (hoodmap.T_TXTR, 0xFFFFFFFF, 2, txtr("n001_lot7!terrain_txtr", 8, 8, (0, 0, 0, 0)), False)])
+            self.assertIsNone(studio.lot_stage(Planner(), hood, 7), odd)
+        with open(path, "wb") as f:
+            f.write(good)
         sc = a_scene(lot={"id": 7, "name": "Lot 7", "where": "inside", "turn": 1.5708})
         self.assertEqual(studio.check_scene(sc)["lot"]["where"], "inside")
         self.assertIsNone(studio.check_scene(a_scene())["lot"])
@@ -1990,6 +2025,13 @@ class StudioRoutes(TempCase):
         for path in studio.POST_ROUTES:
             with self.subTest(path=path):
                 self.assertEqual(self.req("POST", path, {}, headers=CROSS_SITE)[0], 403)
+
+    def test_whether_the_game_is_in_front(self):
+        """(0.74) the page's drawing rests while the game's window is in front: the server only looks."""
+        import gamefocus
+        for front in (True, False):
+            with mock.patch.object(gamefocus, "game_in_front", lambda is_game: front and is_game(r"C:\Games\TSBin\Sims2EP9.exe")):
+                self.assertEqual(self.req("GET", "/api/studio/front"), (200, {"game": front}))
 
     def test_every_route_is_listed(self):
         """(0.25) every path handle_get and handle_post answer is in GET_ROUTES or POST_ROUTES (patterns by an example),

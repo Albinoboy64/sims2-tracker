@@ -214,7 +214,8 @@ class CheckerTests(unittest.TestCase):
         bhav = (ccscan.T["BHAV"], w.GROUP, 0x1001, 0, b"x" * 70)
         self.assertRefused(recolour() + [bhav], "game behaviour")
         self.assertRefused(recolour() + [(0x12345678, w.GROUP, 1, 0, b"x")], "doesn't make")
-        self.assertRefused(recolour() + [(cc.T["CRES"], w.GROUP, 1, 0, b"x")], "can't check yet")
+        self.assertRefused(recolour() + [(cc.T["LIFO"], w.GROUP, 1, 0, b"x")], "can't check yet")
+        self.assertRefused(recolour() + [(cc.T["CRES"], w.GROUP, 1, 0, b"x")], "model is cut short")
         self.assertRefused(recolour() + [(cc.T["DIR"], w.GROUP, 1, 0, b"x" * 20)], "uncompressed")
 
     def test_own_group_only(self):
@@ -331,6 +332,13 @@ class MadeFolderTests(unittest.TestCase):
         self.assertEqual(rec["size"], len(self.raw))
         self.assertEqual(self.made.manifest()["made"][0]["file"], "Blue top.package")
 
+    def test_face_templates_not_saved_before_their_in_game_test(self):
+        raw = w.package_bytes(a_template())
+        self.assertTrue(cc.check(raw, world()).ok)
+        with self.assertRaisesRegex(w.Refused, "tested in it"):
+            self.made.save("Face", raw, world())
+        self.assertEqual(self.files(), [])
+
     def test_nothing_written_while_the_game_is_open(self):
         self.open = True
         with self.assertRaisesRegex(w.Refused, "The Sims 2 is open"):
@@ -402,7 +410,8 @@ class FuzzTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.world = world()
-        cls.goods = [w.package_bytes(r) for r in (recolour(), [a_mesh()], [an_anim()], recolour() + [a_mesh(), an_anim()])]
+        cls.goods = [w.package_bytes(r) for r in (recolour(), [a_mesh()], [an_anim()], recolour() + [a_mesh(), an_anim()],
+                                                  a_template())]
 
     def refused(self, raw, case):
         rep = cc.check(raw, self.world)        # (must not raise)
@@ -450,7 +459,7 @@ class FuzzTests(unittest.TestCase):
 
     def test_resources_cut_or_padded_inside(self):
         """Each resource one byte shorter or longer (the package re-laid out round it, so only the resource is wrong)."""
-        for res in (recolour(), [a_mesh()], [an_anim()]):
+        for res in (recolour(), [a_mesh()], [an_anim()], a_template()):
             for k, r in enumerate(res):
                 for d in (r[4][:-1], r[4] + b"\0", r[4][:len(r[4]) // 2], r[4][:12]):
                     bad = list(res)
@@ -488,10 +497,12 @@ class FuzzTests(unittest.TestCase):
                     self.assertIsNotNone(ccscan.texture_size(d))
                 elif e[0] == cc.T["TXMT"]:
                     ccscan.material_textures(d)
-                elif e[0] in (cc.T["GZPS"], cc.T["MMAT"]):
+                elif e[0] in (cc.T["GZPS"], cc.T["MMAT"], cc.T["FACE"]):
                     ccscan.property_set(d)
                 elif e[0] == cc.T["3IDR"]:
                     ccscan.idr_refs(d)
+                elif e[0] in (cc.T["GMND"], cc.T["CRES"]):
+                    cc.read_rcol(d, e[0])
         self.assertGreater(refused, 1500)
 
     def test_junk(self):
@@ -713,6 +724,120 @@ class ReviewFixTests(unittest.TestCase):
                 w.LOCK_WAIT = real
                 w._lock_file(other, False)
         self.made.save("Blue top", self.raw, world())
+
+
+# (0.73) Three of the game's own face template pieces (CASFace.package), byte for byte: the tracker's builders make
+# exactly these layouts, so these must read back and rebuild unchanged.
+GAME_NODE = bytes.fromhex(
+    "0100ffff01000000fa32051c68354bff6d75388687864fac010000008c83a37b0d6347656f6d657472794e6f64658c83a37b0c000000"
+    "10634f626a65637447726170684e6f646500000000040000000000000019616d4172636843706c615f74736c6f6361746f725f676d6e64"
+    "0b6353475265736f75726365000000000200000019616d4172636843706c615f74736c6f6361746f725f676d6e6400010100000000")
+GAME_MODEL = bytes.fromhex(
+    "0100ffff01000000fa32051c046dd2ff330310daf7b16efc0300000033c919e5566d836a175524650d635265736f757263654e6f6465"
+    "33c919e507000000010b6353475265736f7572636500000000020000000f656d41726368456166725f637265731463436f6d706f7369"
+    "74696f6e547265654e6f6465000000000b00000010634f626a65637447726170684e6f6465000000000400000001000000010001000000"
+    "0f656d41726368456166725f637265730100000001000200000000090000001263446174614c697374457874656e73696f6e566d836a01"
+    "0000000a63457874656e73696f6e000000000300000007127468756d626e61696c457874656e73696f6e000000000d6353686170655265"
+    "664e6f646517552465140000000f6352656e64657261626c654e6f646500000000050000000c63426f756e6465644e6f64650000000005"
+    "0000000e635472616e73666f726d4e6f646562642465070000001463436f6d706f736974696f6e547265654e6f6465000000000b000000"
+    "10634f626a65637447726170684e6f646500000000040000000000000004656166720000000000000000000000000000000000000000"
+    "00000000000000000000803fffffff7f0100010000000950726163746963616c00000000010100000001010000000000000000000000"
+    "0000000000ffffffff")
+GAME_SHAPE = bytes.fromhex(
+    "0100ffff0000000001000000f7b16efc06635368617065f7b16efc080000000b6353475265736f7572636500000000020000001461"
+    "6d4172636843706c615f63706c615f736870650d635265666572656e744e6f6465000000000100000010634f626a656374477261706"
+    "84e6f6465000000000400000000000000000000000001000000000000000119616d4172636843706c615f74736c6f6361746f725f676d"
+    "6e6400000000")
+FAMILY = "0b5c7f3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5"
+
+
+def a_template(**over):
+    pos = [(0, 0, 1.6), (0.1, 0, 1.6), (0, 0.1, 1.7), (0.1, 0.1, 1.7)]
+    g = {"name": "face", "pos": pos, "norm": [(0, -1, 0)] * 4, "uv": [(0, 0), (1, 0), (0, 1), (1, 1)],
+         "faces": [0, 1, 2, 1, 3, 2]}
+    args = dict(name="s2t_test_face", age=8, gender=1, family=FAMILY, mesh_groups=[g])
+    args.update(over)
+    return w.face_template(**args)
+
+
+@unittest.skipIf(cc is None, "Studio isn't part of this copy")
+class FaceTemplateTests(unittest.TestCase):
+    def test_the_games_own_pieces_rebuild_exactly(self):
+        node = cc.read_rcol(GAME_NODE, cc.T["GMND"])
+        self.assertEqual(cc.node_bytes(node["name"], node["links"][0][1:]), GAME_NODE)
+        model = cc.read_rcol(GAME_MODEL, cc.T["CRES"])
+        self.assertEqual((model["name"], model["block"]["short"]), ("emArchEafr_cres", "eafr"))
+        self.assertEqual(cc.model_bytes(model["name"], "eafr", model["links"][0][1:]), GAME_MODEL)
+        shape = cc.read_rcol(GAME_SHAPE, cc.T["SHPE"])
+        self.assertEqual((shape["block"]["items"], shape["block"]["parts"]), (["amArchCpla_tslocator_gmnd"], []))
+
+    def test_any_other_layout_refused(self):
+        for raw, t in ((GAME_NODE, cc.T["GMND"]), (GAME_MODEL, cc.T["CRES"])):
+            for k in range(24, len(raw)):
+                bad = bytearray(raw)
+                bad[k] ^= 0x20
+                try:
+                    cc.read_rcol(bytes(bad), t)
+                except cc.Bad:
+                    continue
+                # (only a changed letter in a name can still read: the names are what the reader takes out)
+                self.assertNotEqual(bytes(bad), raw)
+                self.assertTrue(chr(raw[k]).isalpha(), (t, k))
+            with self.assertRaises(cc.Bad):
+                cc.read_rcol(raw + b"\0", t)
+            with self.assertRaises(cc.Bad):
+                cc.read_rcol(raw[:-1], t)
+
+    def test_a_template_passes(self):
+        res = a_template()
+        rep = cc.check(w.package_bytes(res), world())
+        self.assertTrue(rep.ok, rep.problems)
+        kinds = sorted(r["kind"] for r in rep.resources)
+        self.assertEqual(kinds, ["3IDR", "CRES", "FACE", "GMDC", "GMND", "SHPE"])
+        face = next(r for r in res if r[0] == cc.T["FACE"])
+        props = ccscan.property_set(face[4])
+        self.assertEqual((props["type"], props["age"], props["gender"], props["family"]), ("facearchetype", 8, 1, FAMILY))
+
+    def test_template_chain_must_resolve(self):
+        res = a_template()
+        for gone in ("GMND", "GMDC", "SHPE"):
+            rest = [r for r in res if r[0] != cc.T[gone]]
+            rep = cc.check(w.package_bytes(rest), world())
+            self.assertFalse(rep.ok, gone)
+        self.assertRefusedFace([r for r in res if r[0] != cc.T["3IDR"]], "no list of parts")
+
+    def test_template_fields(self):
+        for over, words in ((dict(age=32), "age or sex"), (dict(gender=3), "age or sex"), (dict(family="nope"), "family ID")):
+            self.assertRefusedFace(a_template(**over), words)
+        res = a_template()
+        face = next(r for r in res if r[0] == cc.T["FACE"])
+        for change in ({"flags": 1}, {"species": 2}, {"shapekeyidx": 1}, {"creator": "x"}, {"extra": 1}, {"name": "my face"},
+                       {"age": 8.0}, {"flags": False}, {"species": True}, {"genetic": 0}, {"gender": True}):
+            props = dict(ccscan.property_set(face[4]), **change)
+            bad = [r for r in res if r[0] != cc.T["FACE"]] + [face[:4] + (w.property_set(props),)]
+            rep = cc.check(w.package_bytes(bad), world())
+            self.assertFalse(rep.ok, change)
+
+    def test_template_list_must_start_with_its_shape(self):
+        res = a_template()
+        idr = next(r for r in res if r[0] == cc.T["3IDR"])
+        mesh_key = next(r for r in res if r[0] == cc.T["GMDC"])[:4]
+        shape_key = next(r for r in res if r[0] == cc.T["SHPE"])[:4]
+        game_shape = (cc.T["SHPE"],) + GMND_KEY[1:]
+        for refs in ([mesh_key], [shape_key, mesh_key], [shape_key, shape_key], [game_shape]):
+            bad = [r for r in res if r[0] != cc.T["3IDR"]] + [idr[:4] + (w.part_list(refs),)]
+            self.assertRefusedFace(bad, "isn't just its own shape")
+
+    def test_template_clashing_with_the_games_refused(self):
+        res = a_template()
+        face = next(r for r in res if r[0] == cc.T["FACE"])
+        rep = cc.check(w.package_bytes(res), world(game={GMND_KEY, face[:3] + (0,)}))
+        self.assertFalse(rep.ok)
+
+    def assertRefusedFace(self, res, words):
+        rep = cc.check(w.package_bytes(res), world())
+        self.assertFalse(rep.ok, "should have been refused")
+        self.assertTrue(any(words in p for p in rep.problems), rep.problems)
 
 
 if __name__ == "__main__":

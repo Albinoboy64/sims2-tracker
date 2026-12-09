@@ -33,17 +33,20 @@ PREFIX = "##0x1c050000!"      # the same group as a name prefix, which the game 
 T = {"TXTR": 0x1C4A276C, "TXMT": 0x49596978, "GMDC": 0xAC4F8687, "SHPE": 0xFC6EB1F7, "ANIM": 0xFB00791E,
      "GZPS": 0xEBCF3E27, "MMAT": 0x4C697E5A, "BINX": 0x0C560F39, "3IDR": 0xAC506764, "STR#": 0x53545223,
      "CTSS": 0x43545353, "GMND": 0x7BA3838C, "CRES": 0xE519C933, "LIFO": 0xED534136, "DIR": 0xE86B1EEF,
-     "OBJD": 0x4F424A44}
+     "OBJD": 0x4F424A44, "FACE": 0x8C93E35C}
 NAMES = {v: k for k, v in T.items()}
 WHAT = {T["TXTR"]: "texture", T["TXMT"]: "material", T["GMDC"]: "mesh", T["SHPE"]: "shape", T["ANIM"]: "animation",
         T["GZPS"]: "Create-a-Sim part", T["MMAT"]: "object recolour", T["BINX"]: "catalogue entry",
         T["3IDR"]: "list of parts", T["STR#"]: "text list", T["CTSS"]: "catalogue text", T["GMND"]: "mesh node",
-        T["CRES"]: "model", T["LIFO"]: "large texture"}
+        T["CRES"]: "model", T["LIFO"]: "large texture", T["FACE"]: "face template"}
 RCOL_TYPES = {T["TXTR"]: ("cImageData", "_txtr"), T["TXMT"]: ("cMaterialDefinition", "_txmt"),
               T["GMDC"]: ("cGeometryDataContainer", "_gmdc"), T["SHPE"]: ("cShape", "_shpe"),
-              T["ANIM"]: ("cAnimResourceConst", "_anim")}
-MADE = set(RCOL_TYPES) | {T["GZPS"], T["MMAT"], T["BINX"], T["3IDR"], T["STR#"], T["CTSS"]}
-NOT_YET = {T["GMND"], T["CRES"], T["LIFO"]}   # readable only after the in-game mesh study (plan 0.67, gate G-g)
+              T["ANIM"]: ("cAnimResourceConst", "_anim"), T["GMND"]: ("cGeometryNode", "_gmnd"),
+              T["CRES"]: ("cResourceNode", "_cres")}
+MADE = set(RCOL_TYPES) | {T["GZPS"], T["MMAT"], T["BINX"], T["3IDR"], T["STR#"], T["CTSS"], T["FACE"]}
+NOT_YET = {T["LIFO"]}   # (mesh nodes and models are made only in the one layout the game's face templates use)
+# kinds the checker reads strictly but MadeFolder.save still refuses, until their in-game test (plan 0.73, gate b)
+AWAITING_GAME_TEST = {T["FACE"], T["GMND"], T["CRES"]}
 BEHAVIOUR = set(ccscan.BEHAVIOUR) - {T["STR#"]}
 WATCHED = MADE | NOT_YET | {T["OBJD"], T["DIR"]}   # kinds whose keys a World keeps
 
@@ -302,6 +305,8 @@ def printable(s, what, empty=False):
 def read_rcol(d, t):
     """{"links": [(type, group, instance, instance2)], "name", "block": {...}} of a scene-graph resource with one
     block, read to its last byte."""
+    if t in NODE_READERS:
+        return NODE_READERS[t](d)
     block_name, _ = RCOL_TYPES[t]
     r = R(d, WHAT[t])
     n = r.u32()
@@ -321,6 +326,129 @@ def read_rcol(d, t):
     block = BLOCKS[t](r, ver)
     r.end()
     return {"links": links, "name": name, "version": ver, "block": block}
+
+
+# ---- mesh nodes (GMND) and models (CRES), in the one layout the game's face templates use
+# (CASFace.package: 682 of 685 mesh nodes and 647 of 686 models have exactly this layout, apart from names and
+# links). The tracker makes nothing else of these kinds, so the reader takes the names and links out and insists
+# that the bytes are exactly what the builder makes from them.
+
+def s7_bytes(text):
+    b = text.encode("latin1")
+    if len(b) > MAX_TEXT:
+        raise ValueError("a name is too long")
+    n, out = len(b), bytearray()
+    while True:
+        out.append((n & 0x7F) | (0x80 if n > 0x7F else 0))
+        n >>= 7
+        if not n:
+            return bytes(out) + b
+
+
+def node_bytes(name, mesh):
+    """A mesh node (cGeometryNode version 12) called `name`, drawing the mesh `mesh` (group, instance, instance2)."""
+    t, s = T["GMND"], s7_bytes
+    out = struct.pack("<2I", 0xFFFF0001, 1) + struct.pack("<4I", mesh[0], mesh[1], mesh[2], T["GMDC"])
+    out += struct.pack("<2I", 1, t) + s("cGeometryNode") + struct.pack("<2I", t, 12)
+    out += s("cObjectGraphNode") + struct.pack("<3I", 0, 4, 0) + s(name)
+    out += s("cSGResource") + struct.pack("<2I", 0, 2) + s(name)
+    return out + bytes.fromhex("00010100000000")
+
+
+MODEL_LIST, MODEL_REF = 0x6A836D56, 0x65245517     # cDataListExtension, cShapeRefNode
+MODEL_TAIL = bytes.fromhex("0100010000000950726163746963616c000000000101000000010100000000000000000000000000000000ffffffff")
+
+
+def model_bytes(name, short, shape):
+    """A model (cResourceNode version 7 with an empty "thumbnailExtension" list and one cShapeRefNode, standing
+    still at the origin) called `name`, its node called `short`, using the shape `shape` (group, instance,
+    instance2)."""
+    t, s = T["CRES"], s7_bytes
+    out = struct.pack("<2I", 0xFFFF0001, 1) + struct.pack("<4I", shape[0], shape[1], shape[2], T["SHPE"])
+    out += struct.pack("<4I", 3, t, MODEL_LIST, MODEL_REF)
+    out += s("cResourceNode") + struct.pack("<2I", t, 7) + b"\x01"
+    out += s("cSGResource") + struct.pack("<2I", 0, 2) + s(name)
+    out += s("cCompositionTreeNode") + struct.pack("<2I", 0, 11)
+    out += s("cObjectGraphNode") + struct.pack("<3I", 0, 4, 1) + bytes([1, 0]) + struct.pack("<I", 1) + s(name)
+    out += struct.pack("<I", 1) + bytes([1, 0]) + struct.pack("<I", 2) + b"\x00" + struct.pack("<I", 9)
+    out += s("cDataListExtension") + struct.pack("<2I", MODEL_LIST, 1) + s("cExtension") + struct.pack("<2I", 0, 3)
+    out += b"\x07" + s("thumbnailExtension") + struct.pack("<I", 0)
+    out += s("cShapeRefNode") + struct.pack("<2I", MODEL_REF, 0x14)
+    out += s("cRenderableNode") + struct.pack("<2I", 0, 5) + s("cBoundedNode") + struct.pack("<2I", 0, 5)
+    out += s("cTransformNode") + struct.pack("<2I", 0x65246462, 7)
+    out += s("cCompositionTreeNode") + struct.pack("<2I", 0, 11)
+    out += s("cObjectGraphNode") + struct.pack("<3I", 0, 4, 0) + s(short) + struct.pack("<I", 0)
+    out += struct.pack("<7f", 0, 0, 0, 0, 0, 0, 1) + struct.pack("<I", 0x7FFFFFFF)
+    return out + MODEL_TAIL
+
+
+def _after(d, marker, what):
+    k = d.find(marker)
+    if k < 0:
+        raise Bad(f"The {what} isn't laid out the way the tracker makes it.")
+    r = R(d, what)
+    r.o = k + len(marker)
+    return r.s7()
+
+
+def read_node(d):
+    what = WHAT[T["GMND"]]
+    if len(d) < 24:
+        raise Bad(f"The {what} is cut short.")
+    g, i, i2, lt = struct.unpack_from("<4I", d, 8)
+    name = _after(d, s7_bytes("cSGResource") + struct.pack("<2I", 0, 2), what)
+    if d != node_bytes(name, (g, i, i2)) or lt != T["GMDC"]:
+        raise Bad(f"The {what} isn't laid out the way the tracker makes it.")
+    return {"links": [(lt, g, i, i2)], "name": name, "version": 12, "block": {}}
+
+
+def read_model(d):
+    what = WHAT[T["CRES"]]
+    if len(d) < 24:
+        raise Bad(f"The {what} is cut short.")
+    g, i, i2, lt = struct.unpack_from("<4I", d, 8)
+    name = _after(d, s7_bytes("cSGResource") + struct.pack("<2I", 0, 2), what)
+    short = _after(d, s7_bytes("cTransformNode") + struct.pack("<2I", 0x65246462, 7) + s7_bytes("cCompositionTreeNode")
+                   + struct.pack("<2I", 0, 11) + s7_bytes("cObjectGraphNode") + struct.pack("<3I", 0, 4, 0), what)
+    printable(short, what)
+    if d != model_bytes(name, short, (g, i, i2)) or lt != T["SHPE"]:
+        raise Bad(f"The {what} isn't laid out the way the tracker makes it.")
+    return {"links": [(lt, g, i, i2)], "name": name, "version": 7, "block": {"short": short}}
+
+
+NODE_READERS = {T["GMND"]: read_node, T["CRES"]: read_model}
+
+
+# ---- face templates (property sets of type 0x8C93E35C, as Catalog\Skins\Skins.package holds 214 of them)
+FACE_FIELDS = {"type", "name", "age", "gender", "family", "flags", "genetic", "shapekeyidx", "species", "creator"}
+FACE_AGES = {1, 2, 4, 8, 16}           # toddler, child, teen, adult, elder (babies have only the alien's)
+FACE_GENDERS = {1, 2, 255}             # female, male, both (the game's toddler templates)
+GUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+def check_face(props):
+    """A face template's fields, exactly as the game's own have them: shown in Create-a-Sim (flags 0), for Sims
+    (species 1), one shape (shapekeyidx 0), no creator."""
+    what = WHAT[T["FACE"]]
+    if set(props) != FACE_FIELDS:
+        raise Bad(f"The {what} doesn't have the fields the game's own have.")
+    p = props
+    kinds = {"type": str, "name": str, "family": str, "creator": str, "genetic": float,
+             "age": int, "gender": int, "flags": int, "shapekeyidx": int, "species": int}
+    if any(type(p[k]) is not kind for k, kind in kinds.items()):   # (exactly: a yes/no isn't a number here)
+        raise Bad(f"The {what} holds a value of a kind the game's own don't use.")
+    if p["type"] != "facearchetype":
+        raise Bad(f"The {what} isn't marked as one.")
+    printable(p["name"], what)
+    if not p["name"].lower().startswith("s2t_"):
+        raise Bad(f"The {what} “{p['name']}” isn't named the way the tracker names things.")
+    if p["age"] not in FACE_AGES or p["gender"] not in FACE_GENDERS or isinstance(p["age"], bool) or isinstance(p["gender"], bool):
+        raise Bad(f"The {what} is for an age or sex the game's templates don't use.")
+    if not isinstance(p["family"], str) or not GUID.fullmatch(p["family"]):
+        raise Bad(f"The {what} has no family ID.")
+    if (p["flags"], p["shapekeyidx"], p["species"]) != (0, 0, 1) or p["genetic"] != 0.0 \
+            or p["creator"] != "00000000-0000-0000-0000-000000000000":
+        raise Bad(f"The {what} has settings the tracker doesn't make.")
 
 
 def sg_resource(r):
@@ -923,7 +1051,7 @@ def _check(raw, world, rep):
                 needs.append((lt, lg, li, li2, label(t, name)))
             parsed[(t, g, i, i2)] = res
             _links_of(t, res, name, needs, world, rep)
-        elif t in (T["GZPS"], T["MMAT"], T["BINX"]):
+        elif t in (T["GZPS"], T["MMAT"], T["BINX"], T["FACE"]):
             props = read_cpf(d, WHAT[t])
             parsed[(t, g, i, i2)] = props
             if i2 != 0:
@@ -932,6 +1060,15 @@ def _check(raw, world, rep):
                 _mmat_links(props, needs, world)
             elif t == T["GZPS"] and (T["3IDR"], g, i) not in mine3:
                 raise Bad("A Create-a-Sim part has no list of parts with the same ID, so the game can't find its pieces.")
+            elif t == T["FACE"]:
+                check_face(props)
+                idr = [e for e in entries if e[:3] == (T["3IDR"], g, i)]
+                if not idr:
+                    raise Bad("A face template has no list of parts with the same ID, so the game can't find its shape.")
+                parts = read_idr(raw[idr[0][4]:idr[0][4] + idr[0][5]])
+                shape = [k for k in mine if k[0] == T["SHPE"] and k[2] == i]
+                if len(parts) != 1 or parts[0][0] != T["SHPE"] or [tuple(parts[0])] != shape:
+                    raise Bad("A face template's list of parts isn't just its own shape.")
         elif t == T["3IDR"]:
             if i2 != 0:
                 raise Bad("A list of parts has a second instance number; the game's own have none.")
@@ -979,6 +1116,9 @@ def _links_of(t, res, name, needs, world, rep):
                 g, i, i2 = ccscan.name_key(v, T["TXTR"])
                 needs.append((T["TXTR"], g, i, i2 if g is not None else None, f"the material “{name}”"))
     elif t == T["SHPE"]:
+        for node in b["items"]:
+            g, i, i2 = ccscan.name_key(node, T["GMND"])
+            needs.append((T["GMND"], g, i, i2 if g is not None else None, f"the shape “{name}”"))
         for group, mat in b["parts"]:
             if mat and not ccscan.RUNTIME_MATERIAL.search(mat):
                 g, i, i2 = ccscan.name_key(mat, T["TXMT"])

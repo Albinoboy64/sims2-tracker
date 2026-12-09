@@ -1315,7 +1315,7 @@
   function stopPlay() {
     if (!S.playing) return;
     cancelAnimationFrame(S.playing.raf);
-    const was = S.playing; S.playing = null;
+    const was = S.playing; S.playing = null; S.gameFront = false;   // (0.74: the next play asks afresh)
     soundsOff(was);
     if (was.refVid) { was.refVid.pause(); was.refVid.remove(); }
     if (was.record) { try { was.record.stop(); } catch {} }
@@ -1371,7 +1371,7 @@
         x.shown = {bones, face};
       }
       const c = cam();
-      S.view.draw(c.yaw, -c.pitch * deg, c.zoom, c.lift, c.pan);
+      if (!S.gameFront || me.rec) S.view.draw(c.yaw, -c.pitch * deg, c.zoom, c.lift, c.pan);   // (a recording keeps drawing)
       me.raf = requestAnimationFrame(tick);
     };
     me.raf = requestAnimationFrame(tick);
@@ -2335,7 +2335,7 @@
       a.shown = {bones, face};
       me.move.ms = at * 1000 / r.fps;
       const c = cam();
-      S.view.draw(c.yaw, -c.pitch * deg, c.zoom, c.lift, c.pan);
+      if (!S.gameFront || me.rec) S.view.draw(c.yaw, -c.pitch * deg, c.zoom, c.lift, c.pan);   // (a recording keeps drawing)
       me.raf = requestAnimationFrame(tick);
     };
     me.raf = requestAnimationFrame(tick);
@@ -7443,8 +7443,10 @@
       S.time = at;
       S.view.setLights?.(lights());   // (0.32: copied lighting changes as it plays)
       const t0 = performance.now();
-      S.view.draw(c.yaw, -c.pitch * deg, c.zoom, c.lift, c.pan);
-      if (!record) frameTime(performance.now() - t0);   // (0.33: Auto quality; a recording keeps its quality)
+      if (record || !S.gameFront) {
+        S.view.draw(c.yaw, -c.pitch * deg, c.zoom, c.lift, c.pan);
+        if (!record) frameTime(performance.now() - t0);   // (0.33: Auto quality; a recording keeps its quality)
+      }
       timeBar(true);
       if (end) { stopPlay(); return; }
       me.raf = requestAnimationFrame(tick);
@@ -8585,6 +8587,17 @@
   let resizeT = 0;
   const onResize = () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (S.open) render(); }, 200); };
 
+  // (0.74) While something plays, ask now and then whether the game's window is in front: the drawing rests then (the
+  // clock, sounds and any recording go on), so the game keeps the graphics card. Only asked while playing.
+  const FRONT_MS = 2000;
+  async function checkFront() {
+    if (!S.open || !S.playing || document.hidden) { S.gameFront = false; return; }
+    const p = S.playing;
+    let front = false;
+    try { front = !!(await api("/api/studio/front")).game; } catch { front = false; }
+    S.gameFront = front && S.open && S.playing === p;   // (a late answer after closing or stopping counts for nothing)
+  }
+
   // ---------------------------------------------------------------- open and close
   async function open(opts = {}) {
     if (!data) return;
@@ -8599,6 +8612,7 @@
       window.addEventListener("keydown", outside, true);
       window.addEventListener("resize", onResize);
       S.timer = setInterval(() => autosave(), AUTOSAVE_MS);
+      S.frontTimer = setInterval(checkFront, FRONT_MS);
     }
     if ((opts.scene || opts.guids?.length) && !S.scene) {
       // (0.45) nothing in memory (a Studio window just opened): the last scene as it was left, so starting another
@@ -8647,7 +8661,7 @@
     S.open = false;
     HOODS.clear();   // (other neighbourhoods' Sims fetched again next time: their newest saves)
     const saved = autosave(true);   // (the scene stays in memory; the window goes now)
-    clearInterval(S.timer);
+    clearInterval(S.timer); clearInterval(S.frontTimer); S.gameFront = false;
     window.removeEventListener("keydown", outside, true);
     window.removeEventListener("resize", onResize);
     S.view?.close(); S.view = null; S.viewKey = ""; S.viewSize = "";

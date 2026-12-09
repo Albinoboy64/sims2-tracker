@@ -35,5 +35,18 @@ class Apart(unittest.TestCase):
         self.assertIn(why, ("not front", "no game"))
 
 
+class InFront(unittest.TestCase):
+    """Studio 0.74: whether the game's window is in front (only looks; the real desktop decides the answer)."""
+    def test_false_off_windows(self):
+        with mock.patch.object(os, "name", "posix"):
+            self.assertFalse(gamefocus.game_in_front(lambda p: True))
+
+    @unittest.skipUnless(os.name == "nt", "Windows only")
+    def test_asks_about_the_front_window_only(self):
+        seen = []
+        self.assertFalse(gamefocus.game_in_front(lambda p: seen.append(p) or False))
+        self.assertLessEqual(len(seen), 1)   # (one program, the front window's, or none if Windows wouldn't say)
+
+
 if __name__ == "__main__":
     unittest.main()

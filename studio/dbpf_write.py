@@ -129,6 +129,47 @@ def material(name, kind, props, textures=(), description=""):
     return k + (data,)
 
 
+def shape(name, node):
+    """A shape (version 8) drawing one mesh node by name, with no material of its own, as the game's face templates
+    have it (CASFace.package, 328 of 685)."""
+    body = s7("cReferentNode") + struct.pack("<2I", 0, 1) + s7("cObjectGraphNode") + struct.pack("<3I", 0, 4, 0) + s7("")
+    body += struct.pack("<2I", 0, 1) + bytes([0, 0, 0, 0, 1]) + s7(node) + struct.pack("<I", 0)
+    k, data = rcol(T["SHPE"], name, 8, body)
+    return k + (data,)
+
+
+def geometry_node(name, mesh_key):
+    """A mesh node (GMND) drawing the mesh mesh_key (type, group, instance, instance2), in the face templates' layout."""
+    full = _name(name, "_gmnd")
+    k = key(full[len(PREFIX):], T["GMND"])
+    return k + (cc_check.node_bytes(full, mesh_key[1:]),)
+
+
+def model(name, short, shape_key):
+    """A model (CRES) using the shape shape_key, its node called `short`, in the face templates' layout."""
+    full = _name(name, "_cres")
+    k = key(full[len(PREFIX):], T["CRES"])
+    return k + (cc_check.model_bytes(full, short, shape_key[1:]),)
+
+
+def face_template(name, age, gender, family, mesh_groups):
+    """The resources of a Create-a-Sim face template (plan I1): its property set and list of parts (the same ID),
+    and the shape -> mesh node -> mesh chain with a model, all from `name` (s2t_...). age: 1, 2, 4, 8 or 16;
+    gender: 1 female, 2 male, 255 both; family: a GUID string shared by one template's ages and sexes;
+    mesh_groups: mesh()'s groups, laid out as the stage's head (the game matches corners by texture place)."""
+    m = mesh(name + "_tslocator", mesh_groups)
+    n = geometry_node(name + "_tslocator", m[:4])
+    sh = shape(name, _name(name + "_tslocator", "_gmnd"))
+    mo = model(name, name, sh[:4])
+    inst = sh[2]   # (the template's own ID: its shape's, which the checker has already proved is no one else's)
+    props = property_set({"type": "facearchetype", "name": name, "age": age, "gender": gender, "family": family,
+                          "flags": 0, "genetic": 0.0, "shapekeyidx": 0, "species": 1,
+                          "creator": "00000000-0000-0000-0000-000000000000"})
+    face = (T["FACE"], GROUP, inst, 0, props)
+    parts = (T["3IDR"], GROUP, inst, 0, part_list([sh[:4]]))
+    return [face, parts, sh, n, m, mo]
+
+
 def property_set(props):
     """A binary property set (as Body Shop writes): {key: str | bool | int (unsigned 32-bit) | float}."""
     out = bytearray(b"\xe0\x50\xe7\xcb") + struct.pack("<HI", 2, len(props))
@@ -344,6 +385,8 @@ class MadeFolder:
         rep = cc_check.check(raw, world)
         if not rep.ok:
             raise Refused(f"Couldn't {doing}: {rep.problems[0]}")
+        if any(r["type"] in cc_check.AWAITING_GAME_TEST for r in rep.resources):
+            raise Refused(f"Couldn't {doing}: face templates go into the game only after they've been tested in it.")
         with self._locked(doing):
             m = self.manifest()
             final = os.path.join(self.folder, file_name + ".package")

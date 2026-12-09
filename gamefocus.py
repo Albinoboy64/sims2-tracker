@@ -108,3 +108,35 @@ def give_back(is_game_exe):
         if joined:
             u.AttachThreadInput(me, them, False)
     return False, "refused"
+
+
+def game_in_front(is_game_exe):
+    """Is the game's window the one in front? (Studio 0.74: its 3D drawing rests then, so the game keeps the graphics
+    card.) Only looks: nothing is moved or sent. False off Windows or if Windows won't say."""
+    if os.name != "nt":
+        return False
+    import ctypes
+    from ctypes import wintypes as W
+    try:
+        u, k32 = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
+        u.GetForegroundWindow.restype = W.HWND
+        u.GetWindowThreadProcessId.argtypes = (W.HWND, ctypes.POINTER(W.DWORD))
+        k32.OpenProcess.restype = W.HANDLE
+        k32.OpenProcess.argtypes = (W.DWORD, W.BOOL, W.DWORD)
+        k32.CloseHandle.argtypes = (W.HANDLE,)
+        k32.QueryFullProcessImageNameW.argtypes = (W.HANDLE, W.DWORD, W.LPWSTR, ctypes.POINTER(W.DWORD))
+        front = u.GetForegroundWindow()
+        if not front:
+            return False
+        pid = W.DWORD()
+        u.GetWindowThreadProcessId(front, ctypes.byref(pid))
+        p = k32.OpenProcess(0x1000, False, pid.value)   # PROCESS_QUERY_LIMITED_INFORMATION
+        if not p:
+            return False
+        try:
+            b, n = ctypes.create_unicode_buffer(1024), W.DWORD(1024)
+            return bool(k32.QueryFullProcessImageNameW(p, 0, b, ctypes.byref(n))) and bool(is_game_exe(b.value))
+        finally:
+            k32.CloseHandle(p)
+    except (OSError, AttributeError):
+        return False

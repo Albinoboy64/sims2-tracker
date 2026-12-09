@@ -71,7 +71,8 @@ heading.
   - An object recolour must name an installed object GUID (game or Downloads), and the tracker never adds an object
     GUID of its own.
 - **No behaviour.** No BHAV or other code resources, and no scripts. Only TXTR, TXMT, GMDC, SHPE, ANIM, GZPS, MMAT,
-  BINX, 3IDR, STR# and CTSS. GMND, CRES and LIFO wait for the in-game mesh study.
+  BINX, 3IDR, STR# and CTSS. GMND, CRES and face templates (0x8C93E35C) are checked strictly in the game's
+  face-template layout but not saved until their in-game test; LIFO waits for the in-game mesh study.
 - **Content checks.**
   - Every link resolves, including its second instance.
   - Textures are power-of-two sides up to 1,024 with exact level sizes.

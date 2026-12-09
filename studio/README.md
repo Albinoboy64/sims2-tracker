@@ -1266,7 +1266,11 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 - **No behaviour.**
   - Not allowed: BHAV, BCON, TTAB, TTAs, TRCN, OBJf, OBJD, GLOB, TPRP, compressed parts, Lua or scripts.
   - Allowed kinds: TXTR, TXMT, GMDC, SHPE, ANIM, GZPS, MMAT, BINX, 3IDR, STR# and CTSS.
-  - GMND, CRES and large textures (LIFO) are refused until the mesh study (gate G-g) shows how the game reads them.
+  - Mesh nodes (GMND) and models (CRES) are read only in the one layout the game's own face templates use
+    (682 of 685 mesh nodes and 518 of 686 models in CASFace.package rebuild byte for byte from their names and
+    links), and face templates (property sets of type 0x8C93E35C) only with exactly the game's fields. Saving any of
+    the three is still refused until the in-game test of a face template (gate b).
+  - Large textures (LIFO) are refused until the mesh study (gate G-g) shows how the game reads them.
 - **GUIDs.** The tracker makes no objects, so it never adds an object GUID. An object recolour (MMAT) must name an
   object GUID that's installed, in the game or in Downloads.
 - **Every link resolves.** This covers a material's textures, a shape's materials, a part list's parts, and an
