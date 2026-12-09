@@ -868,6 +868,69 @@ class SceneFiles(TempCase):
         fv, ft = square(0.05)   # (hair in front of the head)
         self.assertEqual(cells(studio.hair_outline(fv, ft, (0, 1, 0, 1), grid=8, head=[face])), 64)
 
+    def test_a_photo_sims_hair_made_to_the_photo(self):
+        """(0.67, D3) a photo Sim's hairstyle can be made to their photo: stored as a short checked list with the
+        style; hair outside the head's outline moves in or out from the head, everything inside stays, and the fit
+        grows a style towards bigger hair in the photo."""
+        good = {"name": "Dolma", "sex": "f", "fit": {}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black", "style": "2c17b74a:0d1af19e"}
+        n = 1 + 2 * studio.HAIR_SHAPE_K
+        shape = [0.1] + [0.0] * (n - 1)
+        self.assertEqual(self.sc.photo_sim(self.sc.save_photo_sim(dict(good, hshape=shape))["id"])["hshape"], shape)
+        self.assertNotIn("hshape", self.sc.photo_sim(self.sc.save_photo_sim(dict(good, style="", hshape=shape))["id"]), "no style, no shape")
+        for bad in ([0.1] * (n - 1), [0.6] + [0.0] * (n - 1), ["x"] * n, {"a": 1}):
+            with self.subTest(bad=bad):
+                with self.assertRaises(studio.Bad):
+                    self.sc.save_photo_sim(dict(good, hshape=bad))
+        # a square head 0.2 across (x across, z up), its outline's centre a little above the middle
+        sq = lambda r, y: ([(-r, y, -r), (r, y, -r), (r, y, r), (-r, y, r)], [(0, 1, 2), (0, 2, 3)])
+        head = [sq(0.1, 0.0)]
+        cx, cz, R = studio.head_profile(head)
+        self.assertAlmostEqual(cx, 0.0)
+        self.assertAlmostEqual(cz, 0.02)
+        self.assertAlmostEqual(R[len(R) // 2], 0.1, places=2, msg="to the right edge")
+        self.assertIsNone(studio.hair_reshape([0.0] * n, (cx, cz, R)))
+        move = studio.hair_reshape([math.log(1.2)] + [0.0] * (n - 1), (cx, cz, R))
+        inside, outside = move([(0.05, 0.3, 0.02), (0.3, 0.5, 0.02)])
+        self.assertEqual(inside, (0.05, 0.3, 0.02), "inside the head's outline: left alone")
+        self.assertAlmostEqual(outside[0], 0.1 + 1.2 * 0.2, places=2)
+        self.assertEqual(outside[1:], (0.5, 0.02), "depth and height kept")
+        far = studio.hair_reshape([3.0] + [0.0] * (n - 1), (cx, cz, R))([(0.3, 0, 0.02)])[0]
+        self.assertAlmostEqual(far[0], 0.1 + studio.HAIR_SHAPE_RANGE[1] * 0.2, places=2, msg="held to the range")
+
+        class Mesh:
+            def __init__(self, vt):
+                self.v, self.t = vt
+
+        class Install:
+            idx = {"gzps": {"h:1": ("hair",), "h:2": ("big",)}}
+
+            def ready(self, _d):
+                pass
+
+        class Planner:
+            install = Install()
+
+            def rig(self):
+                return {"heads": {(3, "f"): Mesh(head[0])}}, None
+
+            def _hair_materials(self, key):
+                return ("small_tslocator_gmdc" if key == "h:1" else "big_tslocator_gmdc", "", {})
+
+            def _mesh(self, name):
+                return {"small": Mesh(sq(0.15, -0.05)), "big": Mesh(sq(0.2, -0.05))}.get(name)
+
+        box = (-0.3, 0.3, -0.28, 0.32)
+        photo = studio.hair_outline(*sq(0.2, -0.05), box, head=head)
+        everywhere = bytes([255]) * (studio.HAIR_GRID ** 2 // 8)
+        got = studio.hair_shape_fit(Planner(), 3, "f", "h:1", box, photo, everywhere, truth="h:2")
+        self.assertGreater(got["after"], got["before"])
+        self.assertGreater(got["shape"][0], 0, "grown")
+        self.assertGreater(got["truth"][1], got["truth"][0])
+        same = studio.hair_shape_fit(Planner(), 3, "f", "h:2", box, photo, everywhere)
+        self.assertEqual(same["shape"], [], "already as big as the photo's: no change")
+        with self.assertRaises(studio.Bad):
+            studio.hair_shape_fit(Planner(), 3, "f", "h:9", box, photo, everywhere)
+
     def test_a_photo_sims_kept_photo(self):
         """(0.49) a photo Sim can keep their photo (a picture by its id); Clear and tidying leave it while they name it."""
         jpeg = base64.b64encode(bytes((0xFF, 0xD8, 0xFF, 0xE0)) + b"z" * 100 + bytes((0xFF, 0xD9))).decode()

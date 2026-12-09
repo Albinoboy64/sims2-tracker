@@ -447,7 +447,7 @@ window.StudioBench = (() => {
     const SS = window.StudioScene, S = SS.state;
     await until(() => S.open && S.scene, "the scene");
     const hood = S.scene.hood, res = [], base = nm => String(nm || "").toLowerCase().replace(/^casie_/, "").replace(/_(black|brown|blonde?|red|grey)$/, "");
-    SS.photoHairHead = o.head;
+    SS.photoHairHead = o.head; SS.photoHairRange = o.range; SS.photoHairK = o.k;
     try {
       for (const s of o.sims || []) {
         const got = await (await fetch(`/api/face3d/${encodeURIComponent(hood)}/${s.guid}.json`)).json();
@@ -457,16 +457,27 @@ window.StudioBench = (() => {
           const h = await SS.drawHead(got.face, o.size || 720, {hair: true, bg: o.bg || [200, 185, 160]});   // (beige: grey hair vanishes on grey, red on blue)
           const F = (await SS.findFaces(h.cv))[0];
           if (!F) { res.push({name: s.guid, style, error: "no face found"}); continue; }
-          const list = await SS.closestHair(h.cv, F.L, s.sex, (style.match(/_(black|brown|blonde?|red|grey)$/) || [, "brown"])[1]);
+          const keep = {};
+          const list = await SS.closestHair(h.cv, F.L, s.sex, (style.match(/_(black|brown|blonde?|red|grey)$/) || [, "brown"])[1], null, keep);
           const rank = list.findIndex(x => (x[4] || [x]).some(c => base(c[1]) === base(style)));
-          res.push({name: s.guid, sex: s.sex, style, rank: rank < 0 ? null : rank + 1, top: list.slice(0, 5).map(x => [base(x[1]), +x[3].toFixed(3)]), n: list.length});
+          const r = {name: s.guid, sex: s.sex, style, rank: rank < 0 ? null : rank + 1, top: list.slice(0, 5).map(x => [base(x[1]), +x[3].toFixed(3)]), n: list.length};
+          if (o.shape) {   // (0.67, D3: the closest other style, and their own, made to the picture; outline overlap before and after)
+            const other = list.find(x => !(x[4] || [x]).some(c => base(c[1]) === base(style)));
+            if (other) { const g = await SS.hairShape(keep, other[0], rank >= 0 ? list[rank][0] : ""); r.other = {style: base(other[1]), before: g.before, after: g.after, shape: g.shape, truth: g.truth}; }
+            if (rank >= 0) { const g = await SS.hairShape(keep, list[rank][0]); r.own = {before: g.before, after: g.after}; }
+          }
+          res.push(r);
         } catch (e) { res.push({name: s.guid, style, error: String(e)}); }
       }
-    } finally { SS.photoHairHead = undefined; }
+    } finally { SS.photoHairHead = SS.photoHairRange = SS.photoHairK = undefined; }
     await post(o.name, {name: o.name, at: new Date().toISOString(), head: o.head, hood, sims: res});
     const ok = res.filter(r => r.rank);
+    const mean = a => a.length ? +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(3) : null, ot = res.filter(r => r.other), ow = res.filter(r => r.own);
     return {first: ok.filter(r => r.rank === 1).length, top5: ok.filter(r => r.rank <= 5).length, found: ok.length, of: res.length,
-            medianRank: ok.length ? ok.map(r => r.rank).sort((a, b) => a - b)[ok.length >> 1] : null};
+            medianRank: ok.length ? ok.map(r => r.rank).sort((a, b) => a - b)[ok.length >> 1] : null,
+            ...(o.shape ? {other: [mean(ot.map(r => r.other.before)), mean(ot.map(r => r.other.after)), ot.filter(r => r.other.shape?.length).length],
+                           own: [mean(ow.map(r => r.own.before)), mean(ow.map(r => r.own.after))],
+                           truth: [mean(ot.filter(r => r.other.truth).map(r => r.other.truth[0])), mean(ot.filter(r => r.other.truth).map(r => r.other.truth[1]))]} : {})};
   }
   // (0.67a) Training drawings for the face points model (tools\make_face_points_model.py): the face points found on
   // drawn faces, saved as bench results. o.photo: photo Sims per sex, with random sliders (spread 0.15, 0.3 or 0.45)

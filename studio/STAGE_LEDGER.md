@@ -715,6 +715,45 @@ real photos his own style (`amhairrodhumble`) went from 17th, 14th and 14th to 5
 (`HAIR_HEAD`). Still open: very short grey crops on elders score near zero on every backdrop, because the photo's
 hair finder doesn't see them. That is a limit of the hair finder, not of the outline.
 
+### D3, the hairstyle made to the photo (9 Dec)
+Built, off by default (`PHOTO_HAIR_SHAPE`), because it waits on people's choices. After the closest style is found,
+the server bends it towards the photo's hair (`hair_shape_fit`):
+- The head's outline seen front on (face and bald scalp) is measured in 72 directions from a point a little above
+  its middle.
+- For each direction, it compares how far the photo's hair reaches past that outline with how far the style's
+  visible hair does. A stray patch further out doesn't count, and nor does a direction where the photo ends before
+  the hair.
+- The ratios become one smooth factor round the head: a short wave series (9 numbers), held gently, and limited to
+  0.9-1.4 of the style's own reach.
+- Hair outside the head's outline moves in or out by that factor. The roots, everything inside the outline, the
+  depth and the back stay as the style made them.
+- The shape is kept only if the outline comes closer to the photo's hair. It is stored with the photo Sim as
+  `hshape` and drawn wherever their own style is (a small `reshape` hook in face3d's hair code, which does nothing
+  unless it's given one).
+
+**The exam:** the 17 game Sims whose style can be found, each starting from the closest style that isn't their own,
+scored on how much of that style's outline overlaps their real style's outline:
+
+| Limit on the factor | Better | Worse | Mean overlap with their real style |
+|---|---|---|---|
+| None (as found) | | | 0.727 |
+| 0.75-1.4, 4 waves | 7 | 2 (−0.014, −0.047) | 0.739 |
+| 0.75-1.4, 2 waves | 7 | 2 | 0.739 |
+| 0.6-1.6, 6 waves | 7 | 2 (−0.028, −0.051) | 0.739 |
+| 0.9-1.6, 4 waves | 8 | 1 | 0.742 |
+| **0.9-1.4, 4 waves (chosen)** | 8 | 2 (−0.004, −0.008) | **0.741** |
+
+The worse cases at the wider limits were short men's crops shrunk too far, following the photo's hair finder, which
+misses the soft edges of short hair. 1.4 was kept as the top limit, because 1.6 gained nothing worth the risk of
+hair the game wouldn't draw. Drawn side by side (closest style, then made to the picture), the made styles move the
+right way with no torn triangles: a short style fills out at the sides towards the real messy cut, and a slicked
+style grows fuller.
+
+The gain is real but small (+0.014 overlap), and the photo's hair finder sets the ceiling: even their own style
+overlaps the picture's hair by only 0.62. **Next:** put it in front of people in the next blind round (same Sim,
+closest style against made to the photo), and switch it on only if they pick it. Recolouring to the photo's own hair
+colour waits for B10 (0.69).
+
 ### Research pass, part 3 (8 Dec; reading only, nothing downloaded)
 Full notes in the session notes (`model_research_8dec_part3.md`). What each open item starts from:
 - **B11 age:** MiVOLO v2 (best open model in a February 2026 test of 34) in the capture helper. Its weights are

@@ -2912,7 +2912,7 @@ def _layer_order(name):
     return int(m.group(1)) if m else 0
 
 
-def hair_json(hm, turns=None, mats=None, tex=None, skip=()):
+def hair_json(hm, turns=None, mats=None, tex=None, skip=(), reshape=None):
     """A hairstyle's mesh with its solid base triangles first ("solid": how many indices), then its solid groups
     that cut out their see-through pixels ("tested": [start index, count, alpha test 1-255] each), then its
     see-through layers in order ("layers": [start index, count] each, or [start, count, alpha test] for one that
@@ -2924,7 +2924,8 @@ def hair_json(hm, turns=None, mats=None, tex=None, skip=()):
     apart: "more" = [[texture, mesh like this one], ...], drawn before the hair. So do groups whose material
     the game draws another way (a fifth value, see _txmt_kind): a "skin" piece (marked "skin": the scalp goes
     under its texture) and a "plain" one (marked "light": 0.5, the game's undimmed lighting, and "oneside" unless
-    it's "plain-both"). Groups named in `skip` (lower case) aren't drawn."""
+    it's "plain-both"). Groups named in `skip` (lower case) aren't drawn. reshape (Studio 0.67, D3): a function
+    giving the mesh's points moved (a photo Sim's hair made to their photo), applied before any head pose."""
     mats = mats or {}
     # (texture, None = the hair's own; kind) -> (solid triangles, [(test, triangles)], [(order, n, test, triangles)])
     pieces = {}
@@ -2948,7 +2949,7 @@ def hair_json(hm, turns=None, mats=None, tex=None, skip=()):
         at += n
     if at != len(hm.t):   # couldn't split it: all see-through, as before
         pieces = {(None, ""): ([], [], [(0, 0, 0, list(hm.t), False)])}
-    V, N = turn_head(hm, hm.v, hm.n, turns)   # a head pose turns the hair with the head (its own bone weights)
+    V, N = turn_head(hm, reshape(hm.v) if reshape else hm.v, hm.n, turns)   # a head pose turns the hair with the head (its own bone weights)
 
     def one(solid, tested, layers, kind=""):
         tris, cut, spans = list(solid), [], []
@@ -3457,12 +3458,12 @@ class Planner:
                 out[sub] = r
         return out
 
-    def _hair_entry(self, key, style, scalp=None, **extra):
+    def _hair_entry(self, key, style, scalp=None, reshape=None, **extra):
         """A catalog hair part ready for the page ({"mesh", "tex", "style", ...}, the mesh's "more" pieces with their
         texture ids), or None if it can't be drawn. A piece whose own texture can't be had is left out.
         scalp (a texture name, see scalp_texture): the Sim's bare scalp, painted under the hair's base as the game
         does (its "SimSkin" pieces: ["scalp id", "hair id"], layered by the page); without one, or if the install
-        hasn't got it, the base shows the hair's texture alone."""
+        hasn't got it, the base shows the hair's texture alone. reshape: as hair_json's."""
         mname, tname, mats = self._hair_materials(key)
         hm = self._mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
         if not (hm and hm.v and hm.uv and tname):
@@ -3475,7 +3476,7 @@ class Planner:
             if extra.get("own"):
                 log.info("3D faces: %s isn't drawn: its texture %s can't be read", style, tname)
             return None
-        mesh = hair_json(hm, self.__dict__.get("_turns"), mats, tname)
+        mesh = hair_json(hm, self.__dict__.get("_turns"), mats, tname, reshape=reshape)
         stid = self._tid("h", scalp) if scalp else None
         if stid and not self._png(stid, lambda: self.tex.raw(scalp, TEXTURE_SIZE)):
             stid = None

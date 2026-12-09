@@ -3216,6 +3216,7 @@
   async function closestHair(ph, map, say) {
     const ours = await photoHair(ph.src, ph.L, map), G = HAIR_GRID, half = PH_SIZE / 2 / map.S;
     const box = [map.cx - half, map.cx + half, map.cy - half, map.cy + half].map(v => Math.round(v * 1e4) / 1e4).join(",");
+    ph.hairMask = {ours, box, flip: map.flip, src: ph.src};   // (0.67, D3: for making the chosen style to the photo)
     const all = [];
     let from = 0, total = 1;
     while (from < total) {
@@ -3243,6 +3244,25 @@
       out.push([key, name, file, any ? both / any : 0, colours]);
     }
     return out.sort((a, b) => b[3] - a[3]).map(x => { const [k, nm, f] = hairIn(x[4], ph.spec.hair); return [k, nm, f, x[3], x[4]]; });
+  }
+  // (0.67, D3) The chosen hairstyle made to the photo's hair: the server moves the hair outside the head's outline in
+  // or out smoothly round the head (studio_server.hair_shape_fit) and says how much closer its outline came. Kept
+  // with the photo Sim as spec.hshape only when it helps; any other style, or none, drops it.
+  async function hairShape(ph, key, truth) {
+    delete ph.spec.hshape;
+    const m = ph.hairMask;
+    if (!(PH.hairShape ?? PHOTO_HAIR_SHAPE) || !m || m.src !== ph.src || !key) return null;
+    const G = HAIR_GRID, hair = new Uint8Array(G * G / 8), known = new Uint8Array(G * G / 8);
+    for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {   // (into the server's way round: a head drawn from behind is mirrored)
+      const j = y * G + x, i = y * G + (m.flip < 0 ? G - 1 - x : x);
+      if (m.ours.known[i]) known[j >> 3] |= 1 << (j & 7);
+      if (m.ours.known[i] && m.ours.hair[i]) hair[j >> 3] |= 1 << (j & 7);
+    }
+    const b64 = a => btoa(String.fromCharCode(...a));
+    const got = await api("/api/studio/photo/hairshape", {hood: S.scene.hood, age: "Adult", sex: ph.spec.sex, key, box: m.box.split(",").map(Number), hair: b64(hair), known: b64(known), ...(truth ? {truth} : {}), ...(PH.hairRange ? {range: PH.hairRange, k: PH.hairK} : {})});   // (hairRange, hairK: the bench's measuring)
+    if (got?.error) throw new Error(got.error);
+    if (got.shape?.length && ph.spec.style === key) ph.spec.hshape = got.shape;
+    return got;
   }
   // which head point each of MediaPipe's face points sits on, for one sex and age (0.67, B11: each age's own head and
   // point order; worked out once per visit)
@@ -3385,6 +3405,7 @@
   // laughing it brought all 16 closer to their neutral face (8.33 to 6.62 mm a point), smiling 13 of 16 (6.44 to 6.13),
   // and neutral faces stayed as they were (5.34 to 5.32). Counting the smiling points for less did nothing.
   const PHOTO_DISTINCT = true, PHOTO_CARRY = true, PHOTO_AUTO_SEARCH = false, PHOTO_EXPR = 1;
+  const PHOTO_HAIR_SHAPE = false;   // (0.67, D3: the hairstyle made to the photo; measuring until the exam and people's choices decide)
   async function photoSims(again = false) {
     if (!PH.sims || again) { const got = await api("/api/studio/photosims"); PH.sims = got.sims || []; }
     return PH.sims;
@@ -4006,7 +4027,11 @@
         if (t.id === "scPhBrow") { sp.brow = t.value; show(); }
         if (t.id === "scPhBeard") { sp.beard = t.value; show(); }
         if (t.id === "scPhOutfit") { const x = (ph.outfits || []).find(s => s[0] === t.value); sp.outfit = t.value; sp.oname = t.value ? (x ? x[1].slice(0, 120) : sp.oname || "") : ""; }
-        if (t.id === "scPhStyle") { const x = [...(ph.styles || [])].find(s => s[0] === t.value); sp.style = t.value; sp.sname = t.value ? (x ? x[1].slice(0, 120) : sp.sname || "") : ""; show(); }
+        if (t.id === "scPhStyle") {
+          const x = [...(ph.styles || [])].find(s => s[0] === t.value); sp.style = t.value; sp.sname = t.value ? (x ? x[1].slice(0, 120) : sp.sname || "") : "";
+          await hairShape(ph, sp.style).catch(er => console.warn("hair shape:", er));   // (0.67, D3: made to the photo too, or none)
+          show();
+        }
         if (t.id === "scPhStrength") { ph.strength = +t.value / 100; const n = ++ph.run; prog.textContent = "Fitting the game's face sliders…"; try { await fitNow(n); if (n !== ph.run) return; prog.textContent = "Done."; settings(); show(); } catch (er) { if (n === ph.run) prog.textContent = `Couldn't fit the face: ${why(er)}. Try again.`; } }
       });
       set.addEventListener("click", async e => {
@@ -4051,7 +4076,12 @@
             const got = await closestHair(ph, map, pct => { if (still()) prog.textContent = `Comparing the hairstyles: ${pct}%`; });
             if (!still()) return;
             ph.styles = got.slice(0, 5);
-            if (ph.styles.length) { ph.spec.style = ph.styles[0][0]; ph.spec.sname = ph.styles[0][1].slice(0, 120); show(); }
+            if (ph.styles.length) {
+              ph.spec.style = ph.styles[0][0]; ph.spec.sname = ph.styles[0][1].slice(0, 120);
+              await hairShape(ph, ph.spec.style).catch(er => console.warn("hair shape:", er));
+              if (!still()) return;
+              show();
+            }
             prog.textContent = ph.styles.length ? "The closest is on them; the others are under Hairstyle." : "Couldn't find a hairstyle to compare: none could be read. Try again.";
           } catch (er) { if (still()) prog.textContent = `Couldn't find the closest hairstyles: ${why(er, "the photo model didn't start")}. Try again.`; console.warn("hairstyles:", er); }
           finally { ph.finding = false; if (box.isConnected) settings(); }
@@ -8126,6 +8156,10 @@
     S.elsewhere = false;
   }
   window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoBestRound(v) { PH.bestRound = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames,
-    closestHair: async (cv, L, sex, hair, say) => closestHair({src: cv, L, spec: {sex, hair}}, await headMap(sex), say),   // (0.67, D1: the bench's hairstyle exam)
-    set photoHairHead(v) { PH.hairHead = v; }};
+    closestHair: async (cv, L, sex, hair, say, keep) => closestHair(Object.assign(keep || {}, {src: cv, L, spec: {sex, hair}}), await headMap(sex), say),   // (0.67, D1: the bench's hairstyle exam; keep: an object given the photo's hair, for hairShape)
+    hairShape: async (ph, key, truth) => { const was = PH.hairShape; PH.hairShape = true; try { ph.spec.style = key; return await hairShape(ph, key, truth); } finally { PH.hairShape = was; } },   // (0.67, D3: the bench)
+    set photoHairHead(v) { PH.hairHead = v; },
+    set photoHairShape(v) { PH.hairShape = v; },
+    set photoHairRange(v) { PH.hairRange = v; },
+    set photoHairK(v) { PH.hairK = v; }};
 })();

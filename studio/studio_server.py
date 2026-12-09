@@ -2873,7 +2873,7 @@ def _face_prior():
 
 def _photo_spec(v):
     """A photo Sim as the page sends it: {name, sex, fit {slider: -1..1}, tone 1-4, eye, brow, hair}."""
-    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "pick", "strength", "made", "id", "v", "tried", "age"), "photo Sim")
+    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "pick", "strength", "made", "id", "v", "tried", "age", "hshape"), "photo Sim")
     fit = v.get("fit") or {}
     if not isinstance(fit, dict) or len(fit) > 100 or any(not isinstance(k, str) or not (re.fullmatch(SLIDER, k) or k in TEMPLATES) for k in fit):
         raise Bad("that photo Sim's face isn't what the Studio writes")
@@ -2888,8 +2888,16 @@ def _photo_spec(v):
             "photo": _text(v.get("photo"), 16, r"[0-9a-f]{16}"),   # (0.49: the photo, only if the player chose to keep it: a picture in studio/pictures)
             "pick": int(_num(v.get("pick", 0), 0, 9)), "strength": _num(v.get("strength", 1.5), 0.5, 2),   # (0.49: which face in it, and how closely it was followed)
             **({"age": v["age"]} if v.get("age") in PHOTO_AGES and v["age"] != "Adult" else {}),   # (0.67, B11: the photo's age, which the scene shows them at first)
+            **({"hshape": _hair_shape(v["hshape"])} if v.get("hshape") and v.get("style") else {}),   # (0.67, D3: their hairstyle made to the photo)
             "v": PHOTO_SPEC if v.get("v") == PHOTO_SPEC else 1,   # (0.64: 2 = the fit in the game's own units and sign; 1 = before)
             **({"tried": PHOTO_SPEC} if v.get("tried") == PHOTO_SPEC and v.get("v") != PHOTO_SPEC else {})}   # (0.64: couldn't be moved; not tried again)
+
+
+def _hair_shape(v):
+    """(0.67, D3) A stored hair shape (hair_reshape's), checked: 1 + 2 * HAIR_SHAPE_K numbers, each -0.5..0.5."""
+    if not isinstance(v, list) or len(v) != 1 + 2 * HAIR_SHAPE_K or any(type(x) not in (int, float) or not -0.5 <= x <= 0.5 for x in v):
+        raise Bad("that photo Sim isn't what the Studio writes")
+    return [round(float(x), 4) for x in v]
 
 
 def _photo_names(spec, age):
@@ -3303,13 +3311,7 @@ def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None, hea
         cache = _cache(planner).setdefault("_hair_outlines", {})
         if cache.get("idx") is not planner.install.idx:
             cache.clear(); cache["idx"] = planner.install.idx
-        shade = None
-        if head:   # (0.67, D1: the plain head of that age and sex and its bald scalp, which hide the hair behind them)
-            rig, _why = planner.rig()
-            hm0 = (rig or {}).get("heads", {}).get((age, sex))
-            pfx = {0: "bu", 1: "cu", 2: "t" + sex, 3: "a" + sex, 4: "a" + sex}.get(age, "a" + sex)
-            sc = planner._mesh(pfx + "hairbald")
-            shade = [(m.v, m.t) for m in (hm0, sc) if m and m.v and m.t]
+        shade = _head_meshes(planner, age, sex) if head else None   # (0.67, D1: the head and bald scalp hide the hair behind them)
         for key, name, file in items[start:start + count]:
             got = cache.get((key, box, bool(head)))
             if got is None:
@@ -3327,6 +3329,232 @@ def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None, hea
                 cache[(key, box, bool(head))] = got
             out.append([key, name, file, got])
     return {"total": len(items), "items": out}
+
+
+# (0.67, D3) A photo Sim's hairstyle made to their photo: the hair outside the head's own outline (seen front on)
+# moved in or out from the head by a smooth factor round the head, so the hairstyle's outline comes closer to the
+# hair in the photo. The roots and everything inside the head's outline stay where they are, the depth is kept (the
+# back stays the style's own), and the factor is held to HAIR_SHAPE_RANGE so it never becomes something the game
+# wouldn't draw. Stored with the photo Sim as "hshape": the factor's logarithm as a short Fourier series round the
+# head (1 + 2 * HAIR_SHAPE_K numbers).
+HAIR_SHAPE_K = 4
+HAIR_SHAPE_RANGE = (0.9, 1.4)   # (shrinking further followed the photo's hair finder, which misses the soft edges of short hair)
+HAIR_SHAPE_BINS = 72
+
+
+def _head_meshes(planner, age, sex):
+    """[(V, T), ...]: the plain head of that age and sex and its bald scalp (elders wear the adult one)."""
+    rig, _why = planner.rig()
+    hm0 = (rig or {}).get("heads", {}).get((age, sex))
+    pfx = {0: "bu", 1: "cu", 2: "t" + sex, 3: "a" + sex, 4: "a" + sex}.get(age, "a" + sex)
+    sc = planner._mesh(pfx + "hairbald")
+    return [(m.v, m.t) for m in (hm0, sc) if m and m.v and m.t]
+
+
+def head_profile(meshes, bins=HAIR_SHAPE_BINS):
+    """(cx, cz, radii): the head seen front on, as a centre (across, up; a little above the middle, so rays reach
+    the sides, top and chin) and its outline's distance from there in each of `bins` directions round it (bin 0
+    pointing left of centre, at -180 degrees, then anticlockwise)."""
+    pts = [(v[0], v[2]) for V, _t in meshes for v in V]
+    if not pts:
+        return None
+    xs, zs = [p[0] for p in pts], [p[1] for p in pts]
+    cx, cz = (min(xs) + max(xs)) / 2, min(zs) + 0.6 * (max(zs) - min(zs))
+    R = [None] * bins
+    gap = 0.25 * min(max(xs) - min(xs), max(zs) - min(zs)) * math.pi / bins   # (a quarter of a direction's width near the outline)
+    for V, T in meshes:   # (along every triangle edge, so a direction between two points still gets its reach)
+        for t in T:
+            for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+                steps = max(1, min(400, math.ceil(math.hypot(V[b][0] - V[a][0], V[b][2] - V[a][2]) / max(gap, 1e-6))))
+                for q in range(steps):
+                    f = q / steps
+                    x, z = V[a][0] + f * (V[b][0] - V[a][0]), V[a][2] + f * (V[b][2] - V[a][2])
+                    r = math.hypot(x - cx, z - cz)
+                    k = int((math.atan2(z - cz, x - cx) + math.pi) / (2 * math.pi) * bins) % bins
+                    if R[k] is None or r > R[k]:
+                        R[k] = r
+    if all(r is None for r in R):
+        return None
+    for k in range(bins):   # (a direction nothing reached: between its nearest neighbours')
+        if R[k] is None:
+            lo = next((R[(k - d) % bins] for d in range(1, bins) if R[(k - d) % bins] is not None), 0.0)
+            hi = next((R[(k + d) % bins] for d in range(1, bins) if R[(k + d) % bins] is not None), 0.0)
+            R[k] = (lo + hi) / 2
+    return cx, cz, R
+
+
+def _head_profile_of(planner, age, sex):
+    """head_profile of that age and sex's plain head and scalp, worked out once per reading of the game's files."""
+    cache = _cache(planner).setdefault("_head_profiles", {})
+    rig = (planner.rig()[0] or {}).get("heads")
+    if cache.get("rig") is not rig:
+        cache.clear(); cache["rig"] = rig
+    if (age, sex) not in cache:
+        cache[(age, sex)] = head_profile(_head_meshes(planner, age, sex))
+    return cache[(age, sex)]
+
+
+def _profile_at(R, a):
+    bins = len(R)
+    u = (a + math.pi) / (2 * math.pi) * bins - 0.5
+    k = math.floor(u)
+    f = u - k
+    return R[k % bins] * (1 - f) + R[(k + 1) % bins] * f
+
+
+def hair_shape_factor(shape, a, rng=HAIR_SHAPE_RANGE):
+    """The reshape's factor in direction a (radians, as head_profile's), held to HAIR_SHAPE_RANGE."""
+    v = shape[0] if shape else 0.0
+    for k in range(1, (len(shape) - 1) // 2 + 1):
+        v += shape[2 * k - 1] * math.cos(k * a) + shape[2 * k] * math.sin(k * a)
+    lo, hi = rng
+    return min(hi, max(lo, math.exp(v)))
+
+
+def hair_reshape(shape, prof, rng=HAIR_SHAPE_RANGE):
+    """A function giving a hair mesh's points (x across, y forward, z up) moved by this shape (see above), or None
+    for no change."""
+    if not shape or not prof or not any(abs(x) > 1e-4 for x in shape):
+        return None
+    cx, cz, R = prof
+
+    def move(V):
+        out = []
+        for v in V:
+            dx, dz = v[0] - cx, v[2] - cz
+            r = math.hypot(dx, dz)
+            a = math.atan2(dz, dx)
+            rs = _profile_at(R, a)
+            if r <= rs or r < 1e-9:
+                out.append((v[0], v[1], v[2]))
+                continue
+            k = (rs + hair_shape_factor(shape, a, rng) * (r - rs)) / r
+            out.append((cx + dx * k, v[1], cz + dz * k))
+        return out
+    return move
+
+
+def _hair_reach(bits, known, box, prof, grid=HAIR_GRID):
+    """For each direction round the head: (how far the hair reaches past the head's outline, in metres, or 0 if none;
+    whether that reach is certain: False where the photo stops before the hair does). bits, known: bytes of a grid as
+    hair_outline's (known None: the whole grid)."""
+    cx, cz, R = prof
+    x0, x1, z0, z1 = box
+    cw, ch = (x1 - x0) / grid, (z1 - z0) / grid
+    bins = len(R)
+    hit = [[] for _ in range(bins)]
+    edge = [None] * bins   # (the nearest unknown cell past the head in each direction)
+    on = lambda b, i: (b[i >> 3] >> (i & 7)) & 1   # noqa: E731
+    for j in range(grid):
+        for i in range(grid):
+            n = j * grid + i
+            x, z = x0 + (i + 0.5) * cw, z1 - (j + 0.5) * ch
+            a = math.atan2(z - cz, x - cx)
+            k = int((a + math.pi) / (2 * math.pi) * bins) % bins
+            out = math.hypot(x - cx, z - cz) - R[k]
+            if out <= 0:
+                continue
+            if known is not None and not on(known, n):
+                edge[k] = out if edge[k] is None else min(edge[k], out)
+            elif on(bits, n):
+                hit[k].append(out)
+    step = 1.6 * max(cw, ch)
+    res = []
+    for k in range(bins):
+        reach = 0.0
+        for d in sorted(hit[k]):   # (outwards from the head while the hair carries on: a stray patch further out doesn't count)
+            if d - reach > step:
+                break
+            reach = d
+        res.append((reach, edge[k] is None or edge[k] > reach + step))
+    return res
+
+
+def _solve(A, b):
+    """x for A x = b (a small square system, Gaussian elimination with pivoting); None if it's singular."""
+    n = len(b)
+    M = [list(A[i]) + [b[i]] for i in range(n)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        if abs(M[p][c]) < 1e-12:
+            return None
+        M[c], M[p] = M[p], M[c]
+        for r in range(n):
+            if r != c:
+                f = M[r][c] / M[c][c]
+                M[r] = [M[r][q] - f * M[c][q] for q in range(n + 1)]
+    return [M[i][n] / M[i][i] for i in range(n)]
+
+
+def _iou(a, b, known, grid=HAIR_GRID):
+    both = any_ = 0
+    for n in range(grid * grid):
+        if known is not None and not (known[n >> 3] >> (n & 7)) & 1:
+            continue
+        p, q = (a[n >> 3] >> (n & 7)) & 1, (b[n >> 3] >> (n & 7)) & 1
+        both += p & q
+        any_ += p | q
+    return both / any_ if any_ else 0.0
+
+
+def hair_shape_fit(planner, age, sex, key, box, photo, known, downloads=None, truth=None, rng=HAIR_SHAPE_RANGE, k=HAIR_SHAPE_K):
+    """(0.67, D3) {"shape": [...] (as hair_reshape's; [] when it doesn't help), "before", "after": how closely the
+    hairstyle's outline matches the photo's hair (shared cells over all, 0-1) before and after}. photo, known: the
+    photo's hair and which cells the photo covers, as hair_outline's bytes over box. truth (the bench's hairstyle
+    exam): the key of the style really worn; adds "truth": [overlap with its outline before, after]. rng, k: the
+    factor's range and the number of waves (the bench's measuring only: stored shapes use the defaults)."""
+    box = tuple(float(b) for b in box)
+    with planner.__dict__.setdefault("_work", threading.Lock()):
+        if downloads:
+            planner.install.ready(downloads)
+        if key not in planner.install.idx.get("gzps", {}):
+            raise Bad("that hairstyle isn't in the game or its Downloads folder")
+        mname = planner._hair_materials(key)[0]
+        hm = planner._mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
+        if not (hm and hm.v and hm.t):
+            raise Bad("that hairstyle's mesh couldn't be read")
+        head = _head_meshes(planner, age, sex)
+        prof = _head_profile_of(planner, age, sex)
+        if not prof:
+            raise Bad("the head's mesh couldn't be read")
+        ours = hair_outline(hm.v, hm.t, box, head=head)
+        before = _iou(ours, photo, known)
+        want, have = _hair_reach(photo, known, box, prof), _hair_reach(ours, None, box, prof)
+        lo, hi = rng
+        cell = max(box[1] - box[0], box[3] - box[2]) / HAIR_GRID
+        rows = []
+        bins = len(prof[2])
+        for d in range(bins):
+            (wp, sure), (hp, _s) = want[d], have[d]
+            if not sure or hp < 1.5 * cell:   # (the photo doesn't show the end, or the style has no hair there to move)
+                continue
+            rows.append(((d + 0.5) / bins * 2 * math.pi - math.pi, math.log(min(hi, max(lo, wp / hp)))))
+        n = 1 + 2 * k
+        shape = []
+        if len(rows) >= n:
+            A = [[0.0] * n for _ in range(n)]
+            b = [0.0] * n
+            for a, y in rows:
+                f = [1.0] + [g for w in range(1, k + 1) for g in (math.cos(w * a), math.sin(w * a))]
+                for i in range(n):
+                    b[i] += f[i] * y
+                    for j in range(n):
+                        A[i][j] += f[i] * f[j]
+            for i in range(n):   # (a gentle hold on each wave, firmer on the finer ones: smooth shapes only)
+                A[i][i] += 0.05 * len(rows) / bins * (1 + (i + 1) // 2) ** 2
+            shape = [round(max(-0.5, min(0.5, v)), 4) for v in _solve(A, b) or []]
+        move = hair_reshape(shape, prof, rng)
+        made = hair_outline(move(hm.v), hm.t, box, head=head) if move else ours
+        after = _iou(made, photo, known)
+        if after <= before:   # (kept only when the outline comes closer to the photo's hair)
+            shape, made, after = [], ours, before
+        out = {"shape": shape, "before": round(before, 4), "after": round(after, 4)}
+        tname = planner._hair_materials(truth)[0] if truth and truth in planner.install.idx.get("gzps", {}) else None
+        tm = planner._mesh(tname[:-len("_tslocator_gmdc")]) if tname else None
+        if tm and tm.v and tm.t:
+            real = hair_outline(tm.v, tm.t, box, head=head)
+            out["truth"] = [round(_iou(ours, real, None), 4), round(_iou(made, real, None), 4)]
+        return out
 
 
 # (0.50) What an outfit looks like, for the closest to a photo: its main colours and how much of each limb it
@@ -3399,9 +3627,10 @@ def outfit_looks(planner, age, sex, start=0, count=25, downloads=None):
     return {"total": len(items), "items": out}
 
 
-def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=None, skin_guid=""):
+def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=None, skin_guid="", hshape=None):
     """The Sim in out (sim_face's or photo_face's) wearing this outfit or hairstyle instead (keys from wardrobe).
-    tone, skin_guid: their skin, as sim_face had it (a custom skin's body under the clothes)."""
+    tone, skin_guid: their skin, as sim_face had it (a custom skin's body under the clothes). hshape (0.67, D3): the
+    hairstyle made to a photo (hair_reshape's shape)."""
     import face3d
     face = out.get("face") or {}
     if tone is None:
@@ -3430,7 +3659,8 @@ def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=N
                 face["body"] = body
             if hair:
                 was = (face.get("hair") or {}).get("more")
-                got = planner._hair_entry(hair, planner.install.idx["gzps"][hair][0], scalp=face3d.scalp_texture(age, sex, tone), own=True)   # (the part's key, then its name, as _parent_face asks)
+                move = hair_reshape(hshape, _head_profile_of(planner, age, sex)) if hshape else None
+                got = planner._hair_entry(hair, planner.install.idx["gzps"][hair][0], scalp=face3d.scalp_texture(age, sex, tone), own=True, reshape=move)   # (the part's key, then its name, as _parent_face asks)
                 if not got:
                     raise Bad("its file couldn't be read")
                 if was:
@@ -3629,7 +3859,7 @@ def handle_get(h, path, qs):
                     own.append((spec["outfit"], None))
                 for o, hk in own:   # (one not made for this age, or gone, leaves the game's)
                     try:
-                        out = wear_on(planner, game, out, age, spec["sex"], stance, o, hk, tone=spec["tone"])
+                        out = wear_on(planner, game, out, age, spec["sex"], stance, o, hk, tone=spec["tone"], hshape=spec.get("hshape") if hk else None)
                     except Bad:
                         pass
                     except Exception as e:  # noqa: BLE001 - an odd custom content file shouldn't stop the Sim being drawn
@@ -3818,6 +4048,25 @@ def handle_post(h, path, body):
                                         _num(body.get("limit", 1), 0.5, SLIDER_LIMIT), _num(body.get("templates", 0), 0, 100))
             return h._send(200, {"fit": fit, **rep,
                                  "v": PHOTO_SPEC if PHOTO_GAME_MODEL else 1})   # (which model the fit is in, kept with the photo Sim)
+        if path == "/api/studio/photo/hairshape":   # (0.67, D3: a hairstyle made to the photo's hair)
+            age, sex, key, box = AGES.get(body.get("age") or "Adult"), body.get("sex"), body.get("key"), body.get("box")
+            try:
+                photo, known = base64.b64decode(str(body.get("hair", "")), validate=True), base64.b64decode(str(body.get("known", "")), validate=True)
+            except ValueError:
+                raise Bad("bad request") from None
+            if age is None or sex not in ("f", "m") or not isinstance(key, str) or not re.fullmatch(WEAR_KEY, key) or not isinstance(box, list)                     or len(box) != 4 or not all(type(b) in (int, float) and math.isfinite(b) and abs(b) < 10 for b in box)                     or box[1] <= box[0] or box[3] <= box[2] or len(photo) != HAIR_GRID * HAIR_GRID // 8 or len(known) != len(photo):
+                raise Bad("bad request")
+            planner = h._get_planner()
+            if planner.status() != "ready":
+                return h._send(200, {"error": "The game's 3D files aren't read yet."})
+            game = _game_of(h, body.get("hood", ""))
+            if not game:
+                return h._send(404, {"error": "no such neighbourhood"})
+            truth = body.get("truth") if isinstance(body.get("truth"), str) and re.fullmatch(WEAR_KEY, body.get("truth")) else None   # (the bench's exam)
+            more = {}
+            if os.environ.get("S2T_STUDIO_BENCH") == "1" and isinstance(body.get("range"), list) and len(body["range"]) == 2:   # (measuring only, on a scratch tracker)
+                more = {"rng": (_num(body["range"][0], 0.3, 1), _num(body["range"][1], 1, 3)), "k": int(_num(body.get("k", HAIR_SHAPE_K), 1, 8))}
+            return h._send(200, hair_shape_fit(planner, age, sex, key, box, photo, known, os.path.join(game, "Downloads"), truth, **more))
         if path == "/api/studio/video/fetch":   # (only on the player's button press: a direct link to a video file)
             from studio import video
             try:
@@ -3880,4 +4129,4 @@ GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/a
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/sounds/voices1.json",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/photo/hairs.json", "/api/studio/photo/outfits.json"]
-POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photo/fit", "/api/studio/bench"]
+POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench"]
