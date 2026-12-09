@@ -1424,8 +1424,56 @@ reach 60 m at most). A test runs 400 damaged files and the three odd corners.
 **Drawing rests while the game is in front (0.74).** While something plays, the page asks every 2 seconds whether
 the game's window is the one in front (`gamefocus.game_in_front`: it only looks at the front window's program).
 If it is, the 3D drawing stops; the clock, sounds and any recording carry on. Work such as tracking a video doesn't
-pause, so it can finish while the player plays. Not yet seen with the game itself in front (that needs the game
-window, see G4).
+pause, so it can finish while the player plays. Seen with the game itself in front on 9 Dec (below).
+
+### In the Legacy game (9 Dec, owner at the PC)
+Run on the Legacy test copy (backed up first to `Desktop\Claude\legacy-backup-2026-12-09`), Belladonna Cove (E001),
+game at 2560 x 1440. The test package was taken out of Downloads afterwards; Downloads holds only its own five mods.
+- **Gate b: not passed.** Create-a-Sim's whole-face list ("Change Face", step 3) holds 27 adult female templates
+  with the tracker's test template in Downloads and 27 without it, and its pictures look the same. A second package,
+  the same template made 15% larger (`cc_template_test.py --marked`) so it would stand out, changed nothing either.
+  So the game loaded neither as a template it offers. What differs from the game's own: its records are XML in
+  group 0x2C17B74A named `<age><sex>arch<id>_<id>`; ours are binary, in the tracker's group, named `s2t_...`. The
+  game also lists 27 of its 28 adult female sets, the elf among them though its flags are 9, so "odd flags hide it"
+  isn't the rule either (only Alien is left out). Next: the list's code (`kCAFArchetypeBinName`) in the decompile,
+  then a test package per difference. Until then `MadeFolder.save` keeps refusing templates, meshes and models.
+- **A Sim made, saved and loaded without the test package:** Gateb Gatebtest (E001_User00490, heavier body) was
+  made in Create-a-Sim, put in the Family Bin (the game saved the neighbourhood), and after the package was taken
+  out and the game restarted, her family opened and she was drawn normally. Her file holds her own baked face
+  (0xCCCEF852), as the notes said: a saved Sim never needs the template again.
+- **Elder standing (C8):** an elder in Create-a-Sim stands with the upper back bent forward and the head ahead of the
+  shoulders (seen side-on in the mirror); the same Sim as an adult stands straight. That matches the stoop Studio
+  adds. Borrowed poses with the stoop aren't compared yet.
+- **Create-a-Sim's face camera (H1):** the face step opens with the pupils 297 px apart at 2560 x 1440 (223 px at
+  1920 x 1080); zoomed fully out with the mouse wheel, 247 px (185 px at 1920 x 1080), against the 190 px Studio's
+  view predicts at 0.67 m. So Studio's view matches the camera's farthest setting within 3%, and the game opens about
+  20% closer. A view at the opening framing would be a small later change.
+- **Fit and fat together:** Create-a-Sim offers only fat; fitness comes from exercise, and a fat Sim loses the
+  weight before getting fit, so normal play doesn't make the pair. Left untested; Gateb (fat) can be compared with
+  Studio's fat drawing later.
+- **Drawing pause:** with the game in front, Studio's check answered `{"game": true}` and Windows reported
+  Sims2EP9 as the front window. So the page stops drawing, as its tests check.
+
+### Fresh-eyes reviews of the whole Studio (0.74, 9 Dec)
+Four read-only reviews (server; scene editing; photo dialog; copying movement). Every confirmed finding was fixed
+except one small one, now in Known issues:
+- **Scene editing:** opening another scene while a slow change was still being made put the old scene's Sims into
+  the new scene's Undo (each scene now has its own number, and changes from another are dropped; opening waits for
+  the change). "Getting the animation ready" could stay up for good after arrowing back to a cached move. Esc in a
+  text box closed the whole Scene (it now just leaves the box). Focus is kept on the picture after opening a scene.
+  A new speech bubble said "Hello!" (now "Hello").
+- **Photo dialog:** the old settings could be saved while a new photo was being fitted, saving the game's plain head
+  with the new photo's colours (the panel now waits). The closest clothes were always looked for at adult age.
+  Ticking Sims-style face threw away moved sliders and a closer likeness. Undo after removing a photo Sim left their
+  children in the scene marked as errors. Editing could drop glasses if the list didn't load. A teen or child photo
+  Sim was named Adult as "their own age" (they now keep the photo's age; scenes from before still open the same).
+- **Copying movement:** a search could finish on a different video chosen meanwhile; Use could start while Find the
+  people was running, and after Use, picking who to follow stayed blocked. A failed search always blamed the pose
+  model. The slower cut search could wait for ever. A swapped Sim's late textures were never freed.
+- **Server:** a damaged or locked photosims.json, kept.json or sounds.json was read as empty and then written over
+  with one entry, losing the rest (now refused, as poses already were; a test checks all three). A link fetch could
+  outlast the 5-minute limit (one byte every 20 s), a system proxy defeated the address check, a bad port gave a bare
+  "bad request", and a video chosen again could be the next one deleted.
 
 ### Research pass, part 3 (8 Dec; reading only, nothing downloaded)
 Full notes in the session notes (`model_research_8dec_part3.md`). What each open item starts from:

@@ -171,10 +171,10 @@
     if (held()) return false;
     settle();
     stopPlay();
-    const before = parts.map(take);
+    const before = parts.map(take), doc = S.docN;
     let r = fn();
     if (r?.then) { S.held = true; try { r = await r; } finally { S.held = false; } }
-    if (!S.open || !S.scene) return false;
+    if (!S.open || !S.scene || S.docN !== doc) return false;   // (0.74: another scene was opened meanwhile: not its step)
     const after = parts.map(take);
     if (JSON.stringify(before) === JSON.stringify(after)) return true;
     S.done.push({parts, before, after});
@@ -185,12 +185,13 @@
   // a drag: the parts before it starts, and the step once it ends (one step per drag, not per movement)
   let dragStep = null;
   const settle = () => { if (dragStep) { clearTimeout(keyStepT); dragEnd(); } };   // (an open run of key presses or a turn: finished first)
-  const dragStart = (parts, kind = "") => { if (held()) return false; settle(); stopPlay(); dragStep = {parts, kind, before: parts.map(take)}; return true; };
+  const dragStart = (parts, kind = "") => { if (held()) return false; settle(); stopPlay(); dragStep = {parts, kind, doc: S.docN, before: parts.map(take)}; return true; };
   const dragEnd = () => {
     if (!dragStep) return;
     const after = dragStep.parts.map(take);
-    if (JSON.stringify(after) !== JSON.stringify(dragStep.before)) {
-      S.done.push({...dragStep, after, at: Date.now()}); if (S.done.length > UNDO_MAX) S.done.shift();
+    if (dragStep.doc === S.docN && JSON.stringify(after) !== JSON.stringify(dragStep.before)) {
+      const {doc, ...one} = dragStep;
+      S.done.push({...one, after, at: Date.now()}); if (S.done.length > UNDO_MAX) S.done.shift();
       S.undone = []; S.dirty = true;
     }
     dragStep = null; sideAndTop();
@@ -1412,7 +1413,7 @@
     try { await hoodData(hood); } catch (e) { return toast(`Couldn't open ${hoodLabel(hood)}: ${(e.message || "it didn't answer").replace(/\.$/, "")}. Try again.`, true); }
     const fresh = guids.filter(g => !S.scene.sims.some(r => sameSim(r, g, hood)));
     if (!fresh.length) return toast(guids.length > 1 ? "They're all in the scene already." : "They're in the scene already.");
-    if (S.scene.sims.length + fresh.length > 64) return toast("A scene holds up to 64 Sims.", true);
+    if (S.scene.sims.length + fresh.length > 64) return toast("Couldn't add them: a scene holds up to 64 Sims. Remove one and try again.", true);
     if (!await change(["sims"], async () => {
       for (const g of fresh) {
         const s = whoOf(g, hood);
@@ -1457,7 +1458,7 @@
     const have = new Set(S.scene.sims.filter(x => x.guid === r.guid).map(x => x.age || own));
     const missing = AGES.filter(k => !have.has(k));
     if (!missing.length) return toast("They're in the scene at every age already.");
-    if (S.scene.sims.length + missing.length > 64) return toast("A scene holds up to 64 Sims.", true);
+    if (S.scene.sims.length + missing.length > 64) return toast("Couldn't add them: a scene holds up to 64 Sims. Remove one and try again.", true);
     if (!await change(["sims"], async () => {
       const at = AGES.indexOf(r.age || own), t = r.place.turn || 0;
       for (const k of missing) {
@@ -1476,7 +1477,7 @@
     const have = new Set(S.scene.sims.filter(x => x.kid && x.kid.a === r.kid.a && x.kid.b === r.kid.b && (x.kid.ha || "") === (r.kid.ha || "") && (x.kid.hb || "") === (r.kid.hb || "") && x.kid.seed === r.kid.seed && x.kid.k[0] === tw).map(x => x.kid.k));
     const missing = [...Array(n).keys()].map(j => tw + j).filter(k => !have.has(k));
     if (!missing.length) return toast("They're in the scene at every age already.");
-    if (S.scene.sims.length + missing.length > 64) return toast("A scene holds up to 64 Sims.", true);
+    if (S.scene.sims.length + missing.length > 64) return toast("Couldn't add them: a scene holds up to 64 Sims. Remove one and try again.", true);
     if (!await change(["sims"], async () => {
       const at = +r.kid.k.slice(1), t = r.place.turn || 0;
       for (const k of missing) {
@@ -1492,7 +1493,7 @@
   // a child's ID changes with its age or roll: anyone looking at them keeps looking
   const regard = (from, to) => S.scene.sims.forEach(x => { if (x.look === from) x.look = to; if (x.with === from) x.with = to; });
   // a child added from Babies (the roll as Babies has it) or another roll of the same parents
-  const kidsAble = a => !!a?.sim && !isPet(a) && !isKid(a) && !a.sim.dead && /^(Young Adult|Adult|Elder|Teen)$/.test((a.rec.photo ? a.rec.age || "Adult" : a.sim.age) || "");   // (0.68: photo Sims too, at the age shown: a photo of a child has no children)
+  const kidsAble = a => !!a?.sim && !isPet(a) && !isKid(a) && !a.sim.dead && /^(Young Adult|Adult|Elder|Teen)$/.test((a.rec.photo ? a.rec.age || a.sim.age : a.sim.age) || "");   // (0.68: photo Sims too, at the age shown: a photo of a child has no children)
   const parentId = a => a.rec.photo ? "p" + a.rec.photo : a.sim.guid;   // (a photo Sim as the child route knows them)
   // (0.22) another roll of two selected Sims' children, from any neighbourhoods
   async function theirChild() {
@@ -1506,7 +1507,7 @@
   async function addKids(kids, at = null) {
     const fresh = kids.filter(k => !S.scene.sims.some(r => r.guid === kidGuid(k)));
     if (!fresh.length) return;
-    if (S.scene.sims.length + fresh.length > 64) return toast("A scene holds up to 64 Sims.", true);
+    if (S.scene.sims.length + fresh.length > 64) return toast("Couldn't add them: a scene holds up to 64 Sims. Remove one and try again.", true);
     await change(["sims"], async () => {
       for (const kid of fresh) {
         const rec = {guid: kidGuid(kid), name: "", stance: "", with: "", expr: "", hands: "", seat: null, place: at ? {...at} : freeSpot(), pose: null, hidden: false, locked: false, kid: {...kid}};
@@ -1802,6 +1803,7 @@
     }
   }
   async function openDoc(doc, id = "") {
+    if (held()) return false;   // (0.74: a change still being made would otherwise land in the new scene's Undo)
     if (doc.hood && doc.hood !== current) {
       const h = hoods.find(x => x.id === doc.hood);
       if (!h) { toast("Couldn't open that scene: its neighbourhood isn't here any more.", true); return false; }
@@ -1810,8 +1812,9 @@
       note?.remove();
       if (current !== doc.hood || !data) { toast(`Couldn't open ${h.name}: the message at the top says why. Try again.`, true); return false; }
     }
-    if (!S.open) return false;   // (closed while it was opening)
+    if (!S.open || held()) return false;   // (closed, or a change started, while it was opening)
     stopPlay();
+    clearTimeout(keyStepT); dragStep = null; S.capDraft = null; S.docN = (S.docN || 0) + 1;
     S.lens = null;   // (0.72: Create-a-Sim's closer camera belongs to the scene it was chosen in)
     S.scene = {...blank(), ...doc, camera: {...blank().camera, ...doc.camera}};
     S.scene.sims = S.scene.sims.map(r => ({...r, place: {...r.place}, seat: r.seat && {...r.seat}}));
@@ -1821,6 +1824,7 @@
     S.id = id; S.sel = []; S.done = []; S.undone = []; S.dirty = false; S.err = ""; S.lastAuto = JSON.stringify(doc); S.time = 0;
     S.viewKey = "";
     shell();
+    $("#scCv")?.focus({preventScroll: true});   // (the window was rebuilt: keyboard users keep their place)
     await refresh();
     return true;
   }
@@ -2114,7 +2118,7 @@
     if (capsOf().length >= 10) return toast("A scene can have up to 10 captions and bubbles.", true);
     const who = selSims().length === 1 ? simRec(selSims()[0]).guid : (S.scene.sims[0]?.guid || "");
     await change(["bg"], () => {
-      S.scene.captions = [...capsOf(), {id: Math.random().toString(16).slice(2, 10), kind, text: kind === "caption" ? "A caption" : kind === "speech" ? "Hello!" : "Hmm…",
+      S.scene.captions = [...capsOf(), {id: Math.random().toString(16).slice(2, 10), kind, text: kind === "caption" ? "A caption" : kind === "speech" ? "Hello" : "Hmm…",
                                         x: 0.5, y: kind === "caption" ? 0.88 : 0.18, who: kind === "caption" ? "" : who}];
     });
     sideAndTop(); draw();
@@ -2285,7 +2289,7 @@
   // MOVE_FAMILIES): choosing one plays it on them; "Hold this moment" keeps the pose they're in, to change by hand.
   const lc = t => String(t || "").charAt(0).toLowerCase() + String(t || "").slice(1);   // (a reason after "Couldn't X:")
   const moveFrames = new Map();   // (the last few animations played, so going back to one is instant)
-  let moveReq = 0, moveTimer = 0;
+  let moveReq = 0, moveTimer = 0, moveFetching = 0;
   const MOVE_TABS = [["poses", "Poses"], ["dances", "Dances"], ["moves", "Moves"]];
   const movesBy = new Map();
   function movesOf(a) {
@@ -2314,10 +2318,11 @@
     if (!a?.sk || !S.view || a.slot === undefined) return;
     const ck = `${moveQuery(a)}|${key}`;
     let got = moveFrames.get(ck);
+    if (got && S.busy === "Getting the animation ready") busy("");   // (0.74: an earlier fetch still under way doesn't keep its progress up)
     if (!got) {
-      busy("Getting the animation ready", 40);
+      busy("Getting the animation ready", 40); moveFetching++;
       try { got = await api(moveQuery(a, "name=" + encodeURIComponent(key))); } catch (e) { got = {error: e.message}; }
-      if (req === moveReq) busy("");
+      if (!--moveFetching && S.busy === "Getting the animation ready") busy("");   // (0.74: the last fetch out clears it, stale or not)
     }
     if (req !== moveReq || act(i) !== a || !S.open) return;   // (another was chosen meanwhile, or the scene changed)
     if (!got?.anim) { S.err = `Couldn't play that: ${lc(got?.error || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; return sideAndTop(); }
@@ -3277,7 +3282,7 @@
     const all = [];
     let from = 0, total = 1;
     while (from < total) {
-      const got = await api(`/api/studio/photo/outfits.json?hood=${encodeURIComponent(S.scene.hood)}&age=Adult&sex=${ph.spec.sex}&from=${from}&n=25`);
+      const got = await api(`/api/studio/photo/outfits.json?hood=${encodeURIComponent(S.scene.hood)}&age=${encodeURIComponent(ph.age || "Adult")}&sex=${ph.spec.sex}&from=${from}&n=25`);
       if (got?.error) throw new Error(got.error);
       total = got.total || 0; from += 25; all.push(...(got.items || []));
       say?.(Math.round(100 * Math.min(from, total) / Math.max(1, total)));
@@ -3754,10 +3759,9 @@
   async function addPhoto(id) {
     const ps = (await photoSims()).find(x => x.id === id);
     if (!ps) return toast("Couldn't add that photo Sim: it isn't there any more. Try again.", true);
-    if (S.scene.sims.length >= 64) return toast("A scene holds up to 64 Sims.", true);
+    if (S.scene.sims.length >= 64) return toast("Couldn't add them: a scene holds up to 64 Sims. Remove one and try again.", true);
     await change(["sims"], async () => {
-      const rec = {guid: id, name: ps.name, stance: "", with: "", expr: "", hands: "", seat: null, place: freeSpot(), pose: null, hidden: false, locked: false, photo: id,
-                   ...(PHOTO_AGES.includes(ps.age) && ps.age !== "Adult" ? {age: ps.age} : {})};   // (0.67, B11: first shown at the photo's age)
+      const rec = {guid: id, name: ps.name, stance: "", with: "", expr: "", hands: "", seat: null, place: freeSpot(), pose: null, hidden: false, locked: false, photo: id};   // (0.74: drawn at their own age, the photo's: loadPhoto)
       S.scene.sims.push(rec); S.actors.push(newActor(rec));
       await refresh();
     });
@@ -3768,17 +3772,18 @@
   async function loadPhoto(a) {
     const r = a.rec;
     try {
-      const q = new URLSearchParams({hood: S.scene.hood, id: r.photo, outfit: r.outfit || "everyday", oseed: r.oseed || 0, age: r.age || "Adult"});
+      const ps = (await photoSims()).find(x => x.id === r.photo), own = PHOTO_AGES.includes(ps?.age) ? ps.age : "Adult";   // (0.74: their own age is the photo's)
+      if (r.age === own) r.age = "";   // (scenes from 0.67-0.73 kept the photo's age as a change of age)
+      const q = new URLSearchParams({hood: S.scene.hood, id: r.photo, outfit: r.outfit || "everyday", oseed: r.oseed || 0, age: r.age || own});
       if (r.stance && !/^(c-|o-|u-)/.test(r.stance)) q.set("stance", r.stance);
       try { await ready3d(); } catch (e) { throw new Error(e.message || "the game's 3D files aren't read yet"); }
       const wq = wearQuery(r), ck = `photo|${q}${wq}`, got = stageCache.get(ck) || await api(`/api/studio/photo/face.json?${q}${wq}`);
       if (got?.error) throw new Error(got.error);
       if (!got?.face?.studio) throw new Error("its skeleton couldn't be read");
       stageCache.delete(ck); stageCache.set(ck, got);
-      const ps = (await photoSims()).find(x => x.id === r.photo);
       if (got.portrait?.lights?.length) F3D_LOOK = got.portrait;
       if (got.expressions && Object.keys(got.expressions).length) S.expressions = got.expressions;
-      a.sim = {guid: r.guid, first: ps?.name || r.name || "A photo Sim", last: "", age: "Adult", gender: ps?.sex === "m" ? "Male" : "Female", photo: true};
+      a.sim = {guid: r.guid, first: ps?.name || r.name || "A photo Sim", last: "", age: own, gender: ps?.sex === "m" ? "Male" : "Female", photo: true};
       r.name = a.sim.first;
       a.stage = got.face; a.start = got.face.studio; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
       applyPending(a);
@@ -3790,7 +3795,7 @@
   }
   // the dialog: a photo, then the face fitted to it beside it, its colours and sliders to change, then Save
   function photoDialog(edit = null) {
-    const ph = {run: 0, accOn: PH.accOn, sims: PH.simsStyle ?? !!edit?.sims, age: edit?.age || "Adult", spec: edit ? {...edit, fit: {...edit.fit}} : null, L: null, cv: null, strength: edit?.strength || 1.5, raw: null, id: edit?.id || null, n: 0};   // (1.5, the default: the photo as it is (0.62: fitNow draws and adjusts until the Sim matches); first, because the face model sees only about half a face's shape)
+    const ph = {run: 0, accOn: PH.accOn ?? (edit ? !!Object.keys(edit.acc || {}).length : undefined), sims: PH.simsStyle ?? !!edit?.sims, age: edit?.age || "Adult", spec: edit ? {...edit, fit: {...edit.fit}} : null, L: null, cv: null, strength: edit?.strength || 1.5, raw: null, id: edit?.id || null, n: 0};   // (1.5, the default: the photo as it is (0.62: fitNow draws and adjusts until the Sim matches); first, because the face model sees only about half a face's shape)
     PH.open = ph;   // (the bench reads the whole fit from here: the dialog shows one slider group, in steps of 5)
     dialog(edit ? `Change ${esc(edit.name)}` : "A Sim from a photo",
       (edit ? "" : `<div class="sc-tools"><button type="button" class="btn small primary" id="scPhFile">Choose a photo…</button>`
@@ -3846,6 +3851,7 @@
       const settings = () => {
         const sp = ph.spec, opt = (list, v) => list.map(([k, t]) => `<option value="${k}"${k === v ? " selected" : ""}>${t}</option>`).join("");
         const grp = store.get("scPhGroup", "nose"), names = Object.keys(S.photoSliders || {});
+        set.inert = false;
         set.innerHTML = field("Name", `<input type="text" id="scPhName" maxlength="60" value="${esc(sp.name)}">`)
           + `<div class="sc-mvrow">${field("Skin", `<select id="scPhTone">${opt(TONES, sp.tone)}</select>`)}${field("Eyes", `<select id="scPhEye">${opt(EYES, sp.eye)}</select>`)}`
           + `${field("Hair colour", `<select id="scPhHair">${opt(HAIRS, sp.hair)}</select>`)}${field("Brows", `<select id="scPhBrow">${opt(BROWS, sp.brow)}</select>`)}`
@@ -4308,6 +4314,7 @@
         if ((PH.distinct ?? PHOTO_DISTINCT) && (PH.carry ?? PHOTO_CARRY) && photoFitAge(ph) === "Adult" && n === ph.run) {
           ph.distinctFit = {...(got.fit || {})};   // (0.71: kept, so the Sims-style face can be ticked on and off without fitting again)
           got = {...got, fit: await carryAcross(got.fit || {}, sex, ph.sims && !PH.styleGain && !PH.fewTop ? SIMS_STYLE : null)};
+          ph.carriedFit = got.fit;   // (0.74: the face as carried across; anything changed after it is kept when Sims-style is ticked)
         }
         if ((PH.tries ?? 0) > 0 && n === ph.run) {   // (the measuring runs)
           try { got = {fit: await closer(n, PH.tries, got.fit || {})}; } catch (e) { console.warn("photo Sim: the likeness search failed, the fit before it is kept", e); }
@@ -4317,6 +4324,7 @@
       const run = async () => {
         if (!ph.cv) return;
         const n = ++ph.run;
+        set.inert = true;   // (0.74: the old settings can't be saved or moved while the new fit is made)
         prog.textContent = "Finding the faces (the first time takes a few seconds)…";
         try {
           if (!ph.faces) {
@@ -4325,7 +4333,7 @@
             ph.faces = got; ph.pick = 0;
           }
           if (n !== ph.run) return;
-          if (!ph.faces.length) { ph.spec = null; set.innerHTML = ""; drawFaces(); prog.textContent = "Couldn't find a face in that photo: none is clear enough. Try another where the face can be seen."; return; }
+          if (!ph.faces.length) { ph.spec = null; set.innerHTML = ""; set.inert = false; drawFaces(); prog.textContent = "Couldn't find a face in that photo: none is clear enough. Try another where the face can be seen."; return; }
           ph.L = ph.faces[ph.pick].L;
           drawFaces();
           const sex = box.querySelector("#scPhSex")?.value || ph.spec?.sex || "f", col = await photoColours(ph.src, ph.L);
@@ -4363,7 +4371,10 @@
           prog.textContent = (ph.faces.length > 1 ? `${ph.faces.length} faces found: click another on the photo to use it. ` : "")
             + (col.grey && ph.age !== "Elder" && box.querySelector("#scPhAge") ? "The hair looks grey: choose Elder under Age for an older face and grey hair." : "Change anything below.");
           settings(); show();
-        } catch (e) { if (n === ph.run) prog.textContent = `Couldn't make the face: ${why(e, "the face model didn't start")}. Try again.`; console.warn("photo Sim:", e); }
+        } catch (e) {
+          if (n === ph.run) { ph.spec = null; set.innerHTML = ""; set.inert = false; prog.textContent = `Couldn't make the face: ${why(e, "the face model didn't start")}. Try again.`; }   // (0.74: a half-made face can't be saved)
+          console.warn("photo Sim:", e);
+        }
       };
       const fin = box.querySelector("#scPhIn");
       box.querySelector("#scPhFile")?.addEventListener("click", () => fin.click());
@@ -4427,10 +4438,12 @@
           const was = ph.sims;
           ph.sims = t.checked;
           try {
-            const base = ph.distinctFit || await uncarry(sp.fit, sp.sex, was ? SIMS_STYLE : null);
+            // (0.74: the kept distinct face only while the face is still as it was carried across; moved sliders or a
+            // closer likeness are worked back from the face as it is now, so they aren't lost)
+            const base = ph.distinctFit && sp.fit === ph.carriedFit ? ph.distinctFit : await uncarry(sp.fit, sp.sex, was ? SIMS_STYLE : null);
             sp.fit = await carryAcross(base, sp.sex, ph.sims ? SIMS_STYLE : null);
-            ph.distinctFit ||= base;
-          } catch (err) { ph.sims = was; t.checked = was; prog.textContent = "Couldn't change the face: the Studio's tables didn't load. Try again."; }
+            ph.distinctFit = base; ph.carriedFit = sp.fit;
+          } catch (err) { ph.sims = was; t.checked = was; prog.textContent = `Couldn't change the face: ${why(err, "the Studio's tables didn't load")}. Try again.`; }
           settings(); show();
         }
         if (t.id === "scPhAcc") { ph.accOn = t.checked; if (t.checked) sp.acc = ph.glasses ? {glasses: (PH.glassesLook || GLASSES_LOOK)[ph.glasses]} : {}; else delete sp.acc; settings(); show(); }
@@ -4470,7 +4483,7 @@
             const was = ph.spec.fit;
             const fit = await closer(n, LIKENESS_TRIES, {...was}, (k, all) => { if (still()) prog.textContent = `Trying slider changes: ${Math.round(100 * k / all)}%`; });
             if (!still()) return;
-            if (!ph.likeness) prog.textContent = "Couldn't look for a closer likeness: the face wasn't found on the Sim's drawing. Try again.";
+            if (!ph.likeness) prog.textContent = "Couldn't look for a closer likeness: the Sim's drawing couldn't be compared with the photo. Try again.";
             else if (ph.spec.fit !== was) prog.textContent = "Stopped: a slider was moved meanwhile, so that change is kept. Try again to look further.";
             else if (ph.likeness[1] > ph.likeness[0]) { ph.spec.fit = fit; show(); prog.textContent = "Found a closer likeness. Undo it by moving How closely to follow the photo."; }
             else prog.textContent = "Couldn't find a closer likeness: none of the changes looked more like the photo.";
@@ -4504,7 +4517,7 @@
           try { got = await api("/api/studio/photosim/delete", {id: ph.id}); } catch (er) { return toast(`Couldn't remove them: ${why(er)}. Try again.`, true); }
           PH.sims = null; closeDialog();
           toast("Removed from My photo Sims", false, 0, {action: {label: "Undo", run: async () => {
-            try { await api("/api/studio/photosim", {sim: got.was, id: got.was.id}); PH.sims = null; S.actors.forEach(a => { if (a.rec.photo === got.was.id) { a.loaded = ""; a.err = ""; } }); await refresh(); render(); sideAndTop(); }
+            try { await api("/api/studio/photosim", {sim: got.was, id: got.was.id}); PH.sims = null; S.actors.forEach(a => { if (a.rec.photo === got.was.id) { a.loaded = ""; a.err = ""; } }); kidsOfPhoto(got.was.id); await refresh(); render(); sideAndTop(); }
             catch (er) { toast(`Couldn't put them back: ${why(er)}. Try again.`, true); }
           }}});
           for (const k of [...stageCache.keys()]) if (k.startsWith("photo|")) stageCache.delete(k);
@@ -4906,7 +4919,13 @@
     // at a time, then a closer look round each cut at a fortieth)
     const v = document.createElement("video");
     v.muted = true; v.preload = "auto"; v.src = url;
-    await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error("the video wouldn't open")); });
+    try {   // (0.74: a time limit, and the copy let go if it never opens)
+      await new Promise((ok, no) => {
+        v.onloadeddata = ok; v.onerror = () => no(new Error("the video wouldn't open"));
+        setTimeout(() => no(new Error("the video took too long to open")), 20000);
+      });
+    } catch (e) { v.removeAttribute("src"); v.load(); throw e; }
+    if (job.off) { v.removeAttribute("src"); v.load(); return null; }
     const STEP = 0.1, w = CUT.w, h = Math.max(8, Math.round(w * v.videoHeight / Math.max(1, v.videoWidth)));
     const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
     const g = cv.getContext("2d", {willReadFrequently: true});
@@ -6781,15 +6800,17 @@
         if (!cutsDone && !cutSpans.some(([a, b]) => a <= f0 && b >= to)) {
           if (MV.cutJob) { MV.cutJob.off = true; MV.cutJob = null; }
           btn.disabled = true; prog.textContent = "Looking for cuts in this part…";
+          const url0 = MV.url;
           const got = await findCuts(MV.url, f0, to, {off: false}, srcFile || (srcId ? `/api/studio/video?id=${srcId}` : null)).catch(() => null);
+          if (!mine() || MV.url !== url0 || !v.isConnected) return;   // (0.74: another video was chosen meanwhile: this search is for the old one)
           btn.disabled = false;
-          if (!mine()) return;
           if (got) { cuts = [...new Set([...cuts, ...got])].sort((x, y) => x - y); cutSpans.push([f0, to]); showCuts(); }
           else showCuts("Couldn't look for cuts in this part: the video didn't open a second time. Try again, or add them with Add a cut here.");
         }
         // (0.29) the cuts inside the part, as frame numbers
         const usedCuts = cuts.slice(), cutFrames = usedCuts.filter(c => c > f0 && c < to).map(c => Math.ceil((c - f0) / step - 1e-6)).filter(k => k > 0 && k < n);
         const job = MV.job = {off: false, url: MV.url, tick: (k, all) => {
+          job.going = true;   // (0.74: the model started; a failure after this is a frame that couldn't be read)
           const t = `Finding the people: ${Math.round(100 * k / all)}%`;
           if (prog.isConnected) prog.textContent = t;
           if (job.bg) { MV.bgProg = `${t} (in the background)`; hint(); }
@@ -6811,8 +6832,8 @@
         try { got = await bodyPoints(v, f0, n, step, job, cutFrames, cutsFound || cutSpans.some(([a, b]) => a <= f0 && b >= to), partPins); }
         catch (e) {
           console.warn("pose model:", e);
-          if (job.bg) { MV.bgJob = null; MV.bgProg = ""; hint(); URL.revokeObjectURL(job.url); toast("Couldn't find the people: the pose model didn't start. Try again.", true); return; }
-          if (MV.job === job && mine()) { prog.textContent = ""; btn.disabled = false; if (bgBtn) bgBtn.hidden = true; toast("Couldn't find the people: the pose model didn't start. Try again.", true); }
+          if (job.bg) { MV.bgJob = null; MV.bgProg = ""; hint(); URL.revokeObjectURL(job.url); toast(`Couldn't find the people: ${job.going ? "a frame of the video couldn't be read" : "the pose model didn't start"}. Try again.`, true); return; }
+          if (MV.job === job && mine()) { prog.textContent = ""; btn.disabled = false; if (bgBtn) bgBtn.hidden = true; toast(`Couldn't find the people: ${job.going ? "a frame of the video couldn't be read" : "the pose model didn't start"}. Try again.`, true); }
           return;
         }
         if (job.bg && !mine()) {   // (found in the background: kept until it's shown)
@@ -7109,6 +7130,7 @@
         toast(`Person ${best + 1} chosen for ${act(i)?.sim?.first || "this Sim"}`);
       });
       const use = async n => {
+        if (MV.job && !MV.job.bg && !MV.job.off) return toast("Wait for Find the people to finish, then try again.", true);   // (0.74: they read the same video)
         const picks = [...body.querySelectorAll("[data-mv-who]")].map(s => [+s.dataset.mvWho, s.value === "" ? -1 : +s.value]).filter(([, j]) => j >= 0 && act(j)?.sk);
         if (!picks.length) return toast("Choose which Sim copies each person.", true);
         if (new Set(picks.map(p => p[1])).size !== picks.length) return toast("Each Sim can copy one person.", true);
@@ -7138,7 +7160,7 @@
               if (job.off || !mine()) return;
             }
           } catch (e) { console.warn("second look:", e); }   // (it only improves what's there: without it, the movement is made as before)
-          finally { if (ub) ub.disabled = false; if (vid) vid.controls = true; if (prog) prog.textContent = ""; }
+          finally { if (ub) ub.disabled = false; if (vid) vid.controls = true; if (prog) prog.textContent = ""; if (MV.job === job) MV.job = null; }
           if (job.off || !mine()) return;
         }
         if (wantHands || wantFace) {
@@ -7152,7 +7174,7 @@
           } catch (e) {
             if (mine()) toast(`Couldn't look closely at the hands and face: ${(e.message || "the model didn't start").replace(/\.$/, "")}. Try again.`, true);
             return;   // (the dialog stays open, so it can be tried again or the boxes unticked)
-          } finally { if (ub) ub.disabled = false; if (vid && !isPhoto) vid.controls = true; if (prog) prog.textContent = ""; }
+          } finally { if (ub) ub.disabled = false; if (vid && !isPhoto) vid.controls = true; if (prog) prog.textContent = ""; if (MV.job === job) MV.job = null; }
           if (job.off || !mine()) return;
         }
         const made = picks.map(([k, j]) => { const {report, ...mo} = motionFrom(act(j), cleanTrack(use.get(k)), feet, true, false, details.get(k) || null, null, game ? "game" : ""); return [j, {...mo, at: at0, name: `${name}, person ${k + 1}`.slice(0, 120), src: ""}]; });   // (the report stays in the page, not in the scene)
@@ -8538,6 +8560,7 @@
     if (e.key === "Tab") return trapTab(e);
     if (e.key === "Escape") {
       e.preventDefault();
+      if (typing && !dlg) { t.blur(); $("#scCv")?.focus({preventScroll: true}); return; }   // (0.74: Esc leaves a text box, as anywhere else; it doesn't close Scene)
       if (dlg) return closeDialog();
       if (S.menu) { const m = S.menu; S.menu = ""; sideAndTop(); $(`#${m}`)?.focus({preventScroll: true}); return; }
       if (S.sheet) { S.sheet = ""; return sideAndTop(); }
@@ -8661,6 +8684,7 @@
     if (S.kidPairs === false) S.kidPairs = null;   // (0.37: the interaction lists asked for again next time)
     if (!S.open) return;
     stopPlay(); soundStop(); mvStopAll(); faceModelClose();
+    S.capDraft = null;
     if (S.refVideo) { URL.revokeObjectURL(S.refVideo.url); S.refVideo = null; }
     S.open = false;
     HOODS.clear();   // (other neighbourhoods' Sims fetched again next time: their newest saves)

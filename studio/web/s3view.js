@@ -268,6 +268,8 @@ void main() {
     setLights(null);
     let closed = false, deadTimer = 0, waiting = 0;
     const upload = (part, src, slot = "tex") => {
+      if (part.gone) return;   // (0.74: swapped or taken away while its picture loaded: nothing to keep it for)
+      if (part[slot] && gl.isTexture(part[slot])) gl.deleteTexture(part[slot]);   // (a second upload replaces the first)
       part[slot] = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, part[slot]);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, src.w, src.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, src.rgba);
@@ -523,7 +525,7 @@ void main() {
     };
     // (step 4) one Sim or piece added, taken away or swapped without making the rest again: its own parts, textures
     // and blend shapes only; the framing stays as it was (the camera is the player's)
-    const freeParts = list => { if (gl.isContextLost()) return; for (const pt of list) { for (const b of [pt.p, pt.t, pt.n, pt.i, pt.bi, pt.bw]) if (b) gl.deleteBuffer(b); for (const t of [pt.tex, pt.eyeTex, pt.topTex]) if (t) gl.deleteTexture(t); } };
+    const freeParts = list => { for (const pt of list) pt.gone = true; if (gl.isContextLost()) return; for (const pt of list) { for (const b of [pt.p, pt.t, pt.n, pt.i, pt.bi, pt.bw]) if (b) gl.deleteBuffer(b); for (const t of [pt.tex, pt.eyeTex, pt.topTex]) if (t) gl.deleteTexture(t); } };
     const addStage = (stg, place, k = count) => {
       const got = partsOf(stg, k);
       parts.push(...got); order();

@@ -25,8 +25,9 @@ onmessage = async e => {
     if (op === "init") { await start(e.data.mode, e.data.numPoses, e.data.heavy); postMessage({id, ok: true}); return; }
     if (op === "detect") {
       const bmp = e.data.bmp;
-      const r = e.data.ts === undefined ? model.detect(bmp) : model.detectForVideo(bmp, e.data.ts);
-      bmp.close?.();
+      let r;
+      try { r = e.data.ts === undefined ? model.detect(bmp) : model.detectForVideo(bmp, e.data.ts); }
+      finally { bmp.close?.(); }   // (0.74: let go even when detecting fails)
       postMessage({id, img: flat(r.landmarks), world: flat(r.worldLandmarks)});
       return;
     }

@@ -16,6 +16,20 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.74** (full check, first in-game gates; 9 Dec): **fixes from four fresh-eyes reviews, and the Legacy game
+  checks.**
+  - Saving never writes over a list of photo Sims, kept pictures or sounds that couldn't be read (it used to lose
+    every entry but the new one).
+  - Undo stays with its own scene; Esc in a text box leaves the box instead of closing Scene; "Getting the animation
+    ready" no longer sticks.
+  - The photo dialog: settings wait while a new photo is fitted, Sims-style face keeps moved sliders, a teen or
+    child photo Sim keeps their own age, and the closest clothes are found for their age.
+  - Copying movement: a search stays with its own video, Use waits for Find the people, and picking works again
+    after Use.
+  - Video links: the 5-minute limit holds even for very slow sites, and a system proxy no longer gets in the way.
+  - In the game: Create-a-Sim doesn't list the tracker's test face template yet, so templates still aren't saved;
+    a Sim made in game saves and loads; the elder stoop and Create-a-Sim's camera match Studio's (see
+    `studio/STAGE_LEDGER.md`).
 - **0.72c** (close of stage: before and after, every function checked, full review; 9 Dec): **fixes found by
   measuring the whole stage against 0.63.**
   - Teen boys can play "Stretch and sigh" again (0.72 dropped it), and fat and pregnant bodies are lit as their
@@ -1360,21 +1374,28 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 - Pets: a back paw's handle (0.36) bends the knee and calf only; the hip is turned with the rings.
 - Look-at is ours: the game's own (cIKStrategyLookAt, Code.c:1922709) is a fixed per-bone share table whose values
   need reading from the running game (see 0.47).
-- A Sim from a photo: a likeness in the game's own sliders, not a portrait (see 0.16); one front photo only (no
-  side photo yet); glasses, facial hair and lipstick are suggested from it, but earrings, eyeshadow and blush
+- A Sim from a photo: a likeness in the game's own sliders, not a portrait (see 0.16); one photo a Sim (several
+  photos of one person were measured in 0.69 and gained under 1%, so they aren't offered); glasses, facial hair and lipstick are suggested from it, but earrings, eyeshadow and blush
   aren't read. The closest hairstyle (0.48) goes by outline only and is
   looked for among adult styles; the closest clothes (0.50) by colour and how much of the arms and legs they
-  cover, not pattern or cut. An elder's face is drawn on the adult head with elder
-  skin, as for Sims without stored shapes. Photo Sims are only in the Studio: nothing is written to the game. The photo is kept only when asked (0.49).
+  cover, not pattern or cut. Elders are fitted on the adult head and drawn on the
+  elder head (0.67). Photo Sims are only in the Studio: nothing is written to the game. The photo is kept only when asked (0.49).
 - Movement from a video: depth comes from one camera, so a limb pointing straight at it can still be placed a little
   short or on the wrong side (the capture helper is the fix). Someone half out of the picture at the edge is followed
   about half the time (0.35). A close-up from behind with the legs out of view isn't tested (no clip of one yet). A
   pose from a photo can put the hands a little high when the arms point at the
   camera. A video copied in an earlier visit plays beside the Sim only while the tracker still has it (the last
   five, and a file from this PC up to 60 MB). Fast spins can confuse which way the person faces.
-- Not yet checked in the game itself (0.72): the elder stoop on borrowed poses, a Sim who is both fit and fat, and
-  Create-a-Sim's view against a Create-a-Sim screenshot. The Create-a-Sim view isn't kept with a saved scene, and
-  the photo dialog doesn't suggest a body shape (Body is chosen by hand).
+- Checked in the Legacy game on 9 Dec (0.74): an elder stands stooped in Create-a-Sim, as Studio draws them, but the
+  stoop on borrowed poses isn't compared yet. Create-a-Sim's face camera, zoomed fully out, puts the pupils 185 px
+  apart at 1920 x 1080 against Studio's 190; the face step opens about 20% closer than that. A Sim who is both fit
+  and fat can't be made in normal play (a fat Sim loses the weight before getting fit), so that case stays untested.
+  The Create-a-Sim view isn't kept with a saved scene, and the photo dialog doesn't suggest a body shape (Body is
+  chosen by hand).
+- Editing a photo Sim: changing the hair colour leaves a chosen hairstyle in its old colour until the hairstyle is
+  chosen again (the dialog has the styles list only for a new photo).
+- Face templates into the game: Create-a-Sim didn't list the tracker's test template on 9 Dec (gate b), so the
+  writer still refuses them; why is the next thing to find out.
 - The photo fit's own working pictures are mirror images (the Sim's left on the picture's left). The face sliders
   are symmetrical, so the fit isn't affected; from 0.72c the dialog's Sim picture, the likeness judge and the
   hairstyle match see the Sim the right way round, as a camera would.

@@ -412,6 +412,44 @@ class SceneFiles(TempCase):
         super().setUp()
         self.sc = studio.Scenes(self.data)
 
+    def test_a_list_file_that_cant_be_read_is_never_written_over(self):
+        # (0.74) a damaged photosims.json, kept.json or sounds.json: shown as empty, and saving refuses rather than
+        # writing the one new entry over every old one
+        os.makedirs(self.sc.root, exist_ok=True)
+        sim = {"name": "Dolma", "sex": "f", "fit": {}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black"}
+        jpg = base64.b64encode(bytes((0xFF, 0xD8, 0xFF, 0xE0)) + b"w" * 100 + bytes((0xFF, 0xD9))).decode()
+        wav = base64.b64encode(b"RIFF" + (36).to_bytes(4, "little") + b"WAVEfmt " + bytes(28)).decode()
+        for name, save in (("photosims.json", lambda: self.sc.save_photo_sim(sim)),
+                           ("kept.json", lambda: self.sc.keep(jpg, ["0000a001"], "N001")),
+                           ("sounds.json", lambda: self.sc.save_sound(wav, "a sound"))):
+            with self.subTest(name=name):
+                path = os.path.join(self.sc.root, name)
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write('[{"id": "0123456789abcdef"}, {"id": ')   # (cut short)
+                with self.assertRaisesRegex(studio.Bad, "couldn't be read"):
+                    save()
+                with open(path, encoding="utf-8") as f:
+                    self.assertTrue(f.read().endswith('{"id": '))   # (kept as it was)
+        self.assertEqual(self.sc.photo_sims(), {"sims": []})
+        with self.assertRaisesRegex(studio.Bad, "couldn't be read"):
+            self.sc.unkeep("0123456789abcdef", "0000a001")
+        os.remove(os.path.join(self.sc.root, "photosims.json"))   # (no file yet: an empty list, and saving works)
+        self.assertRegex(self.sc.save_photo_sim(sim)["id"], r"^[0-9a-f]{16}$")
+
+    def test_a_video_kept_again_counts_as_the_newest(self):
+        # (0.74) choosing a kept video again marks it as recently used, so the next one kept doesn't push it out
+        from studio import video
+        folder = os.path.join(self.data, "videos")
+        vids = [b"\0\0\0\x18ftypmp42" + bytes([k]) * 64 for k in range(video.KEEP + 1)]
+        first = video.keep(vids[0], folder)["id"]
+        for k, v in enumerate(vids[1:video.KEEP], 1):
+            os.utime(os.path.join(folder, first + ".mp4"), (1000, 1000))   # (the first is the oldest)
+            video.keep(v, folder)
+        video.keep(vids[0], folder)   # (chosen again)
+        video.keep(vids[video.KEEP], folder)   # (one more: the oldest other one goes, not the one just chosen)
+        self.assertTrue(os.path.isfile(os.path.join(folder, first + ".mp4")))
+        self.assertEqual(len(os.listdir(folder)), video.KEEP)
+
     def test_save_list_open_delete_and_put_back(self):
         r = self.sc.save(a_scene())
         self.assertRegex(r["id"], r"^[0-9a-f]{16}$")
@@ -1929,7 +1967,7 @@ class StudioRoutes(TempCase):
                 r = Resp(mp4)
                 def broken(n=-1):
                     raise ConnectionResetError("reset")
-                r.read = broken
+                r.read = r.read1 = broken
                 return r
             return Resp(mp4)
         video._open = fake
@@ -1942,7 +1980,8 @@ class StudioRoutes(TempCase):
             for url, why in (("https://example.com/home", "internet"), ("http://127.0.0.1:8722/api/status", "internet"), ("http://localhost/x.mp4", "internet"),
                              ("file:///C:/Windows/win.ini", "http"), ("https://www.youtube.com/watch?v=x", "choose it instead"), ("https://example.com/big.mp4", "200 MB"),
                              ("https://example.com/page.html", "MP4 or WebM"), ("https://user:pw@example.com/a.mp4", "http"), ("http://[::1]/a.mp4", "internet"),
-                             ("http://10.0.0.5/a.mp4", "internet"), ("https://example.com:22/a.mp4", "internet"), ("https://example.com/drops.mp4", "stopped sending")):
+                             ("http://10.0.0.5/a.mp4", "internet"), ("https://example.com:22/a.mp4", "internet"), ("https://example.com/drops.mp4", "stopped sending"),
+                             ("http://example.com:99999/a.mp4", "can use"), ("http://[::1/a.mp4", "can use")):   # (0.74: a broken port or address, said plainly)
                 with self.subTest(url=url):
                     code, r = self.req("POST", "/api/studio/video/fetch", {"url": url})
                     self.assertEqual(code, 400)
@@ -2036,7 +2075,8 @@ class StudioRoutes(TempCase):
     def test_every_route_is_listed(self):
         """(0.25) every path handle_get and handle_post answer is in GET_ROUTES or POST_ROUTES (patterns by an example),
         so the cross-site and hostile-request checks reach them all."""
-        src = open(studio.__file__, encoding="utf-8").read()
+        with open(studio.__file__, encoding="utf-8") as f:
+            src = f.read()
         get_src = src[src.index("def handle_get("):src.index("def handle_post(")]
         post_src = src[src.index("def handle_post("):src.index("GET_ROUTES = [")]
         for part, listed in ((get_src, studio.GET_ROUTES), (post_src, studio.POST_ROUTES)):

@@ -86,7 +86,11 @@ def check_url(url):
     if not isinstance(url, str) or len(url) > 2000:
         raise VideoError("that isn't a link")
     url = url.strip()
-    p = urllib.parse.urlsplit(url)
+    try:   # (0.74: a broken address or port, said plainly rather than as a bad request)
+        p = urllib.parse.urlsplit(url)
+        port = p.port
+    except ValueError:
+        raise VideoError("that link isn't one the Studio can use") from None
     if p.scheme not in ("http", "https") or not p.hostname or p.username or p.password:
         raise VideoError("it needs to be a link starting with http:// or https://")
     host = p.hostname.lower().rstrip(".")
@@ -99,7 +103,7 @@ def check_url(url):
         literal = False
     if host == "localhost" or host.endswith((".localhost", ".local", ".lan", ".home", ".internal")) or (literal and not addr_ok(host)):
         raise VideoError("only links to websites on the internet can be used")
-    if p.port not in (None, 80, 443, 8080, 8443):
+    if port not in (None, 80, 443, 8080, 8443):
         raise VideoError("only links to websites on the internet can be used")
     return url
 
@@ -113,7 +117,8 @@ def _open(url):
     """The response for one request (no redirects followed). Tests replace this."""
     if not _public(urllib.parse.urlsplit(url).hostname):
         raise VideoError("only links to websites on the internet can be used")
-    opener = urllib.request.build_opener(_NoRedirect, _Http, _Https)
+    # (0.74: no proxy, as server.tracker_ping: through one, the check above would look at the proxy, not the website)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect, _Http, _Https)
     req = urllib.request.Request(url, headers={"User-Agent": "Sims2Tracker-Studio", "Accept": "video/mp4, video/webm, */*;q=0.5"})
     return opener.open(req, timeout=30)
 
@@ -148,7 +153,9 @@ def fetch(url, folder):
             if time.monotonic() > end:
                 raise VideoError("the website was sending it too slowly")
             try:
-                chunk = resp.read(1 << 20)
+                # (0.74: read1 returns after one read from the network, so a site sending a byte at a time can't hold
+                # one call past the time limit)
+                chunk = resp.read1(1 << 16) if hasattr(resp, "read1") else resp.read(1 << 16)
             except (OSError, http.client.HTTPException):   # (a connection dropped part-way: said plainly)
                 raise VideoError("the website stopped sending it") from None
             if not chunk:
@@ -176,6 +183,11 @@ def keep(data, folder):
     path = os.path.join(folder, vid + "." + ext)
     if not os.path.isfile(path):
         safefile.write_bytes(path, data)
+    else:
+        try:
+            os.utime(path)   # (0.74: chosen again, so it counts as the newest and isn't the next to go)
+        except OSError:
+            pass
     # (the last few only: older ones go)
     have = sorted((f for f in os.listdir(folder) if re.fullmatch(r"[0-9a-f]{16}\.(mp4|webm)", f)), key=lambda f: os.path.getmtime(os.path.join(folder, f)), reverse=True)
     for f in have[KEEP:]:

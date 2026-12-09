@@ -8,7 +8,10 @@ is written into the game or into Downloads: the package goes into the folder you
 Copying it into the Legacy test copy's Downloads is a step of the in-game test itself, done by hand and undone after.
 
 Usage:
-  py tools/cc_template_test.py <output folder> [--game <game folder>] [--downloads <Downloads folder>]
+  py tools/cc_template_test.py <output folder> [--game <game folder>] [--downloads <Downloads folder>] [--marked]
+
+--marked makes the face 15% larger round its middle, so its picture in Create-a-Sim's template lists stands out
+from the game's own (an exact copy of Caus looks the same as Caus there).
 """
 import argparse
 import os
@@ -57,6 +60,13 @@ def source_groups(game):
     return None
 
 
+def marked(groups, by=1.15):
+    """The same face 15% larger round the middle of its corners: unmistakable in Create-a-Sim's lists."""
+    pts = [p for g in groups for p in g["pos"]]
+    mid = [sum(p[k] for p in pts) / len(pts) for k in range(3)]
+    return [dict(g, pos=[tuple(m + (c - m) * by for c, m in zip(p, mid)) for p in g["pos"]]) for g in groups]
+
+
 def inside(path, folder):
     path, folder = os.path.normcase(os.path.realpath(path)), os.path.normcase(os.path.realpath(folder))
     return path == folder or path.startswith(folder.rstrip("\\/") + os.sep)
@@ -67,6 +77,7 @@ def main(argv=None):
     ap.add_argument("out")
     ap.add_argument("--game", default=LEGACY)
     ap.add_argument("--downloads", default=LEGACY_DOWNLOADS)
+    ap.add_argument("--marked", action="store_true", help="a face 15%% larger, easy to tell apart in game")
     a = ap.parse_args(argv)
     if inside(a.out, a.game) or inside(a.out, a.downloads) or "downloads" in os.path.normcase(os.path.abspath(a.out)).split(os.sep):
         print("The output folder must be outside the game and any Downloads folder.")
@@ -75,6 +86,8 @@ def main(argv=None):
     if not groups:
         print(f"Couldn't find {SOURCE} in the game's CASFace.package.")
         return 1
+    if a.marked:
+        groups = marked(groups)
     res = dbpf_write.face_template(NAME, 8, 1, FAMILY, groups)
     raw = dbpf_write.package_bytes(res)
     world = cc_check.World.from_install(game_packages(a.game), a.downloads)

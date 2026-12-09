@@ -2156,7 +2156,7 @@ class Scenes:
     @staticmethod
     def _read(path, limit=MAX_BODY):
         try:
-            with open(path, "rb") as f:
+            with safefile.open_shared(path) as f:   # (0.74: a save replacing the file meanwhile isn't refused by this read)
                 raw = f.read(limit + 1)
         except FileNotFoundError:
             return None
@@ -2359,13 +2359,27 @@ class Scenes:
     def _kept_path(self):
         return os.path.join(self.root, "kept.json")
 
-    def _kept(self):
+    @staticmethod
+    def _list_file(path, what, strict=False):
+        """A list kept as JSON: [] when there's no file yet. One that's there but can't be read (damaged, or held by
+        another program) is [] for showing, and refused for saving (strict), so saving never writes over it and loses
+        every entry in it (0.74; save_pose already worked this way)."""
         try:
-            with open(self._kept_path(), encoding="utf-8") as f:
-                got = json.load(f)
-            return [k for k in got if isinstance(k, dict) and re.fullmatch(r"[0-9a-f]{16}", str(k.get("id", "")))] if isinstance(got, list) else []
-        except (OSError, ValueError):
+            with safefile.open_shared(path) as f:
+                got = json.loads(f.read().decode("utf-8"))
+        except FileNotFoundError:
             return []
+        except (OSError, ValueError):
+            got = None
+        if isinstance(got, list):
+            return got
+        if strict:
+            raise Bad(f"{what} couldn't be read, so nothing was changed (the file is kept as it is)")
+        return []
+
+    def _kept(self, strict=False):
+        got = self._list_file(self._kept_path(), "the list of kept pictures", strict)
+        return [k for k in got if isinstance(k, dict) and re.fullmatch(r"[0-9a-f]{16}", str(k.get("id", "")))]
 
     def keep(self, b64, guids, hood, scene=None):
         """(0.34: scene, the saved scene it came from, if it was saved, so its Sims' pages can open it again)"""
@@ -2378,8 +2392,9 @@ class Scenes:
         with _lock:
             # (the same picture kept again in the same neighbourhood: its Sims together; one of several neighbourhoods'
             # Sims gets an entry for each, so it shows on every one's page)
-            old = next((k for k in self._kept() if k["id"] == pid and k.get("hood") == hood), None)
-            kept = [k for k in self._kept() if not (k["id"] == pid and k.get("hood") == hood)]
+            have = self._kept(strict=True)
+            old = next((k for k in have if k["id"] == pid and k.get("hood") == hood), None)
+            kept = [k for k in have if not (k["id"] == pid and k.get("hood") == hood)]
             kept.insert(0, {"id": pid, "guids": sorted(set(guids) | set((old or {}).get("guids") or [])), "hood": hood, "made": int(time.time()),
                             **({"scene": scene} if scene else ({"scene": old["scene"]} if old and old.get("scene") else {}))})
             os.makedirs(self.root, exist_ok=True)
@@ -2397,12 +2412,13 @@ class Scenes:
         if not isinstance(pid, str) or not re.fullmatch(r"[0-9a-f]{16}", pid) or not re.fullmatch(r"[0-9a-f]{8}", guid or ""):
             raise Bad("that picture isn't one the Studio knows")
         with _lock:
-            kept, was = self._kept(), None
+            kept, was = self._kept(strict=True), None
             for k in kept:
                 if k["id"] == pid and guid in k.get("guids", []) and (hood is None or k.get("hood") == hood):
                     was = dict(k)
                     k["guids"] = [g for g in k["guids"] if g != guid]
-            safefile.write_json(self._kept_path(), [k for k in kept if k.get("guids")])
+            if was:   # (0.74: nothing found, nothing written)
+                safefile.write_json(self._kept_path(), [k for k in kept if k.get("guids")])
         if not was:
             raise Bad("that picture isn't kept with them any more")
         return {"was": was}
@@ -2417,7 +2433,7 @@ class Scenes:
         if not isinstance(guids, list) or not all(isinstance(g, str) and re.fullmatch(r"[0-9a-f]{8}", g) for g in guids) or not guids:
             raise Bad("those Sims aren't ones the Studio knows")
         with _lock:
-            kept = self._kept()
+            kept = self._kept(strict=True)
             have = next((k for k in kept if k["id"] == pid and k.get("hood") == hood), None)
             if have:
                 have["guids"] = sorted(set(have["guids"]) | set(guids))
@@ -2434,13 +2450,9 @@ class Scenes:
     def _sounds_path(self):
         return os.path.join(self.root, "sounds.json")
 
-    def sounds(self):
-        try:
-            with open(self._sounds_path(), encoding="utf-8") as f:
-                got = json.load(f)
-            return {"sounds": [x for x in got if isinstance(x, dict) and re.fullmatch(r"[0-9a-f]{16}", str(x.get("id", "")))] if isinstance(got, list) else []}
-        except (OSError, ValueError):
-            return {"sounds": []}
+    def sounds(self, strict=False):
+        got = self._list_file(self._sounds_path(), "the list of your sounds", strict)
+        return {"sounds": [x for x in got if isinstance(x, dict) and re.fullmatch(r"[0-9a-f]{16}", str(x.get("id", "")))]}
 
     def save_sound(self, b64, name):
         from studio import sound
@@ -2464,7 +2476,7 @@ class Scenes:
             path = os.path.join(self.root, "sounds", sid + "." + ext)
             if not os.path.isfile(path):
                 safefile.write_bytes(path, raw)
-            have = [x for x in self.sounds()["sounds"] if x["id"] != sid]
+            have = [x for x in self.sounds(strict=True)["sounds"] if x["id"] != sid]
             have.insert(0, {"id": sid, "name": name, "ext": ext, "made": int(time.time())})
             safefile.write_json(self._sounds_path(), have[:self.MAX_SOUNDS])
             for x in have[self.MAX_SOUNDS:]:   # (the oldest past the limit: their files go too)
@@ -2493,11 +2505,7 @@ class Scenes:
     MAX_PHOTO_SIMS = 200
 
     def photo_sims(self):
-        try:
-            with open(os.path.join(self.root, "photosims.json"), encoding="utf-8") as f:
-                got = json.load(f)
-        except (OSError, ValueError):
-            return {"sims": []}
+        got = self._photo_file()
         out = []
         for x in got if isinstance(got, list) else []:
             if not (isinstance(x, dict) and re.fullmatch(r"[0-9a-f]{16}", str(x.get("id", "")))):
@@ -2510,14 +2518,10 @@ class Scenes:
                     continue   # (a damaged entry: left out, the rest listed; it stays in the file)
         return {"sims": out}
 
-    def _photo_file(self):
-        """photosims.json's entries as stored (a list), for saving: entries that can't be listed now are kept as they are."""
-        try:
-            with open(os.path.join(self.root, "photosims.json"), encoding="utf-8") as f:
-                got = json.load(f)
-        except (OSError, ValueError):
-            return []
-        return got if isinstance(got, list) else []
+    def _photo_file(self, strict=False):
+        """photosims.json's entries as stored (a list), for saving: entries that can't be listed now are kept as they are.
+        strict (0.74): a file that's there but can't be read is refused rather than written over."""
+        return self._list_file(os.path.join(self.root, "photosims.json"), "My photo Sims", strict)
 
     def migrate_photo_sims(self, planner):
         """(0.64) Photo Sims saved before 0.64 re-fitted onto the game's own face model (migrate_photo_fit), each once,
@@ -2598,7 +2602,7 @@ class Scenes:
         if pid is not None and not (isinstance(pid, str) and re.fullmatch(r"[0-9a-f]{16}", pid)):
             raise Bad("that photo Sim isn't one the Studio knows")
         with _lock:
-            have = self._photo_file()
+            have = self._photo_file(strict=True)
             same = lambda x: isinstance(x, dict) and pid is not None and x.get("id") == pid
             if not any(same(x) for x in have) and len(have) >= self.MAX_PHOTO_SIMS:
                 raise Bad("there are 200 photo Sims already; remove some first")
@@ -2618,7 +2622,7 @@ class Scenes:
             was = next((x for x in have if x["id"] == pid), None)
             if not was:
                 raise Bad("that photo Sim isn't there any more")
-            safefile.write_json(os.path.join(self.root, "photosims.json"), [x for x in self._photo_file() if not (isinstance(x, dict) and x.get("id") == pid)])
+            safefile.write_json(os.path.join(self.root, "photosims.json"), [x for x in self._photo_file(strict=True) if not (isinstance(x, dict) and x.get("id") == pid)])
         return {"was": was}
 
     # Saved poses (step 3): [{id, name, bones: [names], pose: {q, t}}] in <data>/studio/poses.json. A pose fits a Sim
