@@ -1543,14 +1543,14 @@ def sim_at_age(h, hood_key, guid, qs):
     except Bad:
         return h._send(400, {"error": "bad request"})
     try:
-        out = planner.sim_face(f, dict(sim.get("genes") or {}), outfit, oseed, "", whole=True, stance=stance, studio=True,
+        out = planner.sim_face(f, dict(sim.get("genes") or {}, body=face3d.body_flags(sim)), outfit, oseed, "", whole=True, stance=stance, studio=True,
                                age=None if age == own and age in (3, 4) else age, other_age=age != own)
         if wear or whair:
             sex = {"Female": "f", "Male": "m"}.get(sim.get("gender"), "f")
             m = re.search(r"face-s(\d)", ((out.get("face") or {}).get("tex") or [""])[0] or "")
             tone = int(m.group(1)) if m else face3d.SKIN_NUM.get(((sim.get("genes") or {}).get("skin") or ["Medium"])[0], 2)
             out = wear_on(planner, os.path.dirname(os.path.dirname(hood_dir)), out, age, sex, stance, wear, whair,
-                          tone=tone, skin_guid=face3d.character_info(f).get("skin_guid", ""))
+                          tone=tone, skin_guid=face3d.character_info(f).get("skin_guid", ""), shape=face3d.body_shape(face3d.body_flags(sim)) if age == own else None)
     except Bad as e:
         return h._send(200, {"error": "Couldn't put that on them: %s. Try another." % e})
     except ValueError as e:
@@ -1621,7 +1621,7 @@ def kids_across(h, ga, gb, qs):
                 f = face3d.character_file(X[1], g)
                 if not f:
                     return h._send(200, {"error": "The game hasn't saved a 3D face for one of these Sims yet."})
-                parents.append((f, dict(X[2].get("genes") or {}, no_genes=X[2].get("no_genes", 0))))
+                parents.append((f, dict(X[2].get("genes") or {}, no_genes=X[2].get("no_genes", 0), body=face3d.body_flags(X[2]))))
         (fa, gna), (fb, gnb) = parents
         out = planner.children(fa, fb, gna, gnb, seed, sex or None, style or None, outfit, oseed, "",
                                carrier="a" if carrier == ga else "b" if carrier == gb else None,
@@ -3115,7 +3115,7 @@ def _face_prior():
 
 def _photo_spec(v):
     """A photo Sim as the page sends it: {name, sex, fit {slider: -1..1}, tone 1-4, eye, brow, hair}."""
-    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup", "acc", "sims"), "photo Sim")
+    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup", "acc", "sims", "body"), "photo Sim")
     fit = v.get("fit") or {}
     if not isinstance(fit, dict) or len(fit) > 100 or any(not isinstance(k, str) or not (re.fullmatch(SLIDER, k) or k in TEMPLATES) for k in fit):
         raise Bad("that photo Sim's face isn't what the Studio writes")
@@ -3134,6 +3134,7 @@ def _photo_spec(v):
             **({"makeup": _photo_makeup(v["makeup"])} if v.get("makeup") else {}),   # (0.70, B7: the game's make-up, by kind)
             **({"acc": _photo_acc(v["acc"])} if v.get("acc") else {}),   # (0.70c, B8: the game's glasses and jewellery, by menu)
             **({"sims": True} if v.get("sims") is True else {}),   # (0.71, B4: made with the Sims-style face ticked)
+            **({"body": v["body"]} if v.get("body") in PHOTO_BODIES else {}),   # (0.72, B6: fit or fat, as the game's Body Flags)
             "v": PHOTO_SPEC if v.get("v") == PHOTO_SPEC else 1,   # (0.64: 2 = the fit in the game's own units and sign; 1 = before)
             **({"tried": PHOTO_SPEC} if v.get("tried") == PHOTO_SPEC and v.get("v") != PHOTO_SPEC else {})}   # (0.64: couldn't be moved; not tried again)
 
@@ -3157,6 +3158,9 @@ def _photo_names(spec, age):
     mk = sorted((table[k][t]["layer"], t) for k, t in (spec.get("makeup") or {}).items() if k in table and t in table[k] and ages.get(age) in table[k][t]["ages"])
     under, over = [t for l, t in mk if l < 60], [t for l, t in mk if l >= 60]
     return ["%sface-s%d" % (fp, spec["tone"]), "uuface-eye-" + spec["eye"]] + under + beard + over + ["uuface-brow%s-%s" % (spec["brow"], "grey" if age == 4 else spec["hair"])]
+
+
+PHOTO_BODIES = {"fit": 0x10, "fat": 0x1}   # (0.72, B6) the Body Flags bits a photo Sim's body shape stands for (face3d.body_shape)
 
 
 def photo_parent(spec, age=None):
@@ -3185,7 +3189,8 @@ def photo_genes(spec, pid):
     dna = R.Dna({5: ["", ""]})
     R.assign_dominant_regions(R.Rng(int(pid[:8], 16)), dna, 1 if spec["sex"] == "f" else 0, R.GAME_DOMINANCE_THRESHOLDS)
     raw = {"1": [hair, hair], "2": [skin, skin], "3": [eye, eye], "5": dna.get(5), "6": [skin, skin]}
-    return {"hair": [spec["hair"].capitalize()], "skin": [("Light", "Medium", "Medium-Dark", "Dark")[spec["tone"] - 1]], "raw": raw, "no_genes": 0}
+    return {"hair": [spec["hair"].capitalize()], "skin": [("Light", "Medium", "Medium-Dark", "Dark")[spec["tone"] - 1]], "raw": raw, "no_genes": 0,
+            "body": PHOTO_BODIES.get(spec.get("body"), 0)}   # (0.72: drawn fit or fat as a parent too)
 
 
 def photo_face(planner, game, spec, outfit="everyday", oseed=0, stance="", age=None, whole=True):
@@ -3208,7 +3213,8 @@ def photo_face(planner, game, spec, outfit="everyday", oseed=0, stance="", age=N
             P = photo_parent(spec, age)   # (0.64: drawn by the game's own formula, GameFaces, at every age)
             if spec.get("acc"):   # (0.70c: their glasses and jewellery, only here: Faces and Babies show them without)
                 P["extras"] = acc_extras(planner, spec["acc"], spec["sex"], age if age in (1, 2, 3, 4) else 3)
-            genes = {"hair": [spec["hair"].capitalize()], "skin": [("Light", "Medium", "Medium-Dark", "Dark")[spec["tone"] - 1]]}
+            genes = {"hair": [spec["hair"].capitalize()], "skin": [("Light", "Medium", "Medium-Dark", "Dark")[spec["tone"] - 1]],
+                     "body": PHOTO_BODIES.get(spec.get("body"), 0) if age in (None, 2, 3, 4) else 0}   # (0.72, B6: fit or fat skin and shape, teens to elders)
             face = planner._parent_face(P, genes, 1, outfit, random.Random(oseed or 1), rig,
                                         None if age in (None, 3, 4) else age)   # (an elder: from their elder skin, as a saved elder's)
             if not face:
@@ -3904,10 +3910,10 @@ def outfit_looks(planner, age, sex, start=0, count=25, downloads=None):
     return {"total": len(items), "items": out}
 
 
-def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=None, skin_guid="", hshape=None):
+def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=None, skin_guid="", hshape=None, shape=None):
     """The Sim in out (sim_face's or photo_face's) wearing this outfit or hairstyle instead (keys from wardrobe).
     tone, skin_guid: their skin, as sim_face had it (a custom skin's body under the clothes). hshape (0.67, D3): the
-    hairstyle made to a photo (hair_reshape's shape)."""
+    hairstyle made to a photo (hair_reshape's shape). shape (0.72): face3d.body_shape's, for a fat or fit Sim."""
     import face3d
     face = out.get("face") or {}
     if tone is None:
@@ -3929,7 +3935,7 @@ def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=N
             rig, _ = planner.rig(game)
             href = ((rig or {}).get("heads") or {}).get((age, sex)) or planner.model.head(age, sex)
             if outfit:
-                body = planner.body(outfit, age, sex, tone, href, skin_guid or "")
+                body = planner.body(outfit, age, sex, tone, href, skin_guid or "", shape=shape if shape and (any(shape[:2]) or shape[2]) else None)
                 if not body:
                     raise Bad("its file couldn't be read")
                 body["own"] = False
@@ -4136,14 +4142,15 @@ def handle_get(h, path, qs):
                     own.append((spec["outfit"], None))
                 for o, hk in own:   # (one not made for this age, or gone, leaves the game's)
                     try:
-                        out = wear_on(planner, game, out, age, spec["sex"], stance, o, hk, tone=spec["tone"], hshape=spec.get("hshape") if hk else None)
+                        out = wear_on(planner, game, out, age, spec["sex"], stance, o, hk, tone=spec["tone"], hshape=spec.get("hshape") if hk else None,
+                                      shape=face3d.body_shape(PHOTO_BODIES.get(spec.get("body"), 0) if age in (None, 2, 3, 4) else 0))
                     except Bad:
                         pass
                     except Exception as e:  # noqa: BLE001 - an odd custom content file shouldn't stop the Sim being drawn
                         log.info("Studio: a photo Sim's %s couldn't be put on: %s", "clothes" if o else "hairstyle", e)
                 if wear or whair:
                     try:
-                        out = wear_on(planner, game, out, age, spec["sex"], stance, wear, whair, tone=spec["tone"])
+                        out = wear_on(planner, game, out, age, spec["sex"], stance, wear, whair, tone=spec["tone"], shape=face3d.body_shape(PHOTO_BODIES.get(spec.get("body"), 0) if age in (None, 2, 3, 4) else 0))
                     except Bad as e:
                         return h._send(200, {"error": "Couldn't put that on them: %s. Try another." % e})
                     except Exception:  # noqa: BLE001 - an odd custom content file shouldn't break the Studio

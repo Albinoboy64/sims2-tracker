@@ -249,11 +249,13 @@ void main() {
     // as f3dView's whole-body framing: everything's height range and middle (every Sim and piece), and wide enough
     // for them all; a scene of furniture only is framed at least a Sim's height. opts.frame: another view's framing,
     // kept exactly (Photo draws what the screen shows).
-    const dist = look.dist || 3.3868, anySim = stages.some(st => st?.face);
+    const DIST = look.dist || 3.3868, anySim = stages.some(st => st?.face);
+    let dist = DIST;
     let s = 1.4 * dist / (Math.max(anySim ? 0.2 : 1.8, hi - lo) * canvas.width / canvas.height);
     if (stages.length > 1) s = Math.min(s, 1.6 * dist / Math.max(0.2, xb - xa));
     let cx = (xa + xb) / 2, cz = (lo + hi) / 2;
     if (opts.frame) ({s, cx, cz} = opts.frame);
+    if (opts.frame?.dist) dist = opts.frame.dist;
     const range = [lo, hi];
     const lightL = new Float32Array(24), lightK = new Float32Array(24);
     let lit = null;
@@ -547,6 +549,10 @@ void main() {
     const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], range, gl, poseActor, express, gaze, project, unproject, placed, places, webgl2: true,
       addStage, dropStage, swapStage,
       frame: {s, cx, cz}, setLights, gpuSkin: gpu,
+      // (0.72) the camera's distance from what it looks at (m): Create-a-Sim's face camera is 0.67 m away, against the
+      // portrait camera's 3.39 m (a closer camera, so more perspective); null puts the usual one back. Things are
+      // drawn bigger as the camera comes closer, so the caller sets the zoom it wants after.
+      lens(d) { const want = d > 0.2 && d < 20 ? d : DIST; if (want !== dist) { dist = want; view.frame.dist = want === DIST ? undefined : want; } return dist; },
       draw(yaw, tilt = 0, zoom = 1, lift = 0, pan = view.pan) {
         Object.assign(view, {yaw, tilt, zoom, lift, pan});
         if (gl.isContextLost() || closed) return;

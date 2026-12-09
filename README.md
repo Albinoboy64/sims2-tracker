@@ -1476,8 +1476,14 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   game's templates and sliders, which the children are mixed from, is within
   2 mm for most of the face but can be a few centimetres off for some Sims). The child's outfits come from the parts Create-a-Sim offers for
   that age and kind (no parts flagged hidden from Create-a-Sim, no costumes or
-  uniforms, no university-only clothes for adults). Fatness and fitness aren't
-  shown. Outfits are made in the T pose (arms straight out); the tracker lowers
+  uniforms, no university-only clothes for adults). Fat, pregnant and fit Sims are
+  drawn from the save's Body Flags (person data offset 0xAE: 0x1 fat, 0x2 pregnant
+  and showing, 0x4 half way, 0x8 not yet showing, 0x10 fit; checked on the saves
+  against the fatness value at 0xB0): the outfit's own `fattop`/`fatbot` and
+  `pregtop`/`pregbot` shapes, the maternity outfit kept in the Sim's character file
+  (kind 256), and the game's `nudesoft`/`nudecut` bare skins, at the Sim's own age
+  only (Studio 0.72). Teens' skeleton is the adult's stretched by 0.94 along each
+  joint, as the game builds it, and adult clips on teens scale heights only. Outfits are made in the T pose (arms straight out); the tracker lowers
   the arms straight down by the sides (fitted to the game's saved portraits:
   better than 78 degrees for 30 of 48 Sims, worse for 5), elbows slightly bent, moving each point of the outfit
   by the game's own bone weights (up to 4 bones a point) about the skeleton's

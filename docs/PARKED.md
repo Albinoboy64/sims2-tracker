@@ -8,6 +8,12 @@ Last checked: 6 December 2026, at 7.80.
 
 ## Small tidy-ups
 
+- **For the next tracker release (from Studio 0.72, already on main):** the save reader's decoder is 27 (Body
+  Flags), so every neighbourhood is read once again after the update. Add to What's new: "3D faces can be shown as
+  Create-a-Sim shows them: its own camera and lights." and "Fat, pregnant and fit Sims are drawn that way in the
+  whole-body views, teens on a skeleton built the game's way, and elders stoop in borrowed poses." Take this off
+  when that release is made.
+
 - **Tidy the Live link's header comments** (TS2Tracker.lua lines 1-22 still describe 2 ms and 600-question frames
   and live.json relationships). Do it with the next real Live link change: the tracker compares the script byte for
   byte, so a comment-only change would ask every player to update it and restart the game.

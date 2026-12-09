@@ -768,7 +768,7 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .f3d-kids .f3d-zoom { width: 24px; height: 24px; top: 3px; right: 3px; font-size: .8125rem; }
 .f3d-zoom:hover, .f3d-zoom:focus-visible { background: rgb(0 0 0 / .6); box-shadow: 0 0 0 2px var(--accent); }
 
-#f3dReal[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); font-weight: 700; }
+#f3dReal[aria-pressed="true"], #f3dCas[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); font-weight: 700; }
 .f3d-big { display: grid; grid-template-columns: auto minmax(230px, 270px); gap: 20px; align-items: stretch; justify-content: center; }
 @media (max-width: 760px) { .f3d-big { grid-template-columns: minmax(0, 1fr); } }
 .f3d-big canvas { height: min(72vh, 720px); width: auto; aspect-ratio: 264 / 320; max-width: 100%; border-radius: 14px; background: #1f2328; cursor: grab; touch-action: none; display: block; }
@@ -2108,6 +2108,7 @@ const TOURS = {
     {at: "#treeBtn", title: "Family tree", text: "Anyone's family tree. Click a Sim for their page, or ⤢ for their own tree."},
     {at: "#relBtn", title: "Relationships", text: "Couples, crushes, best friends and enemies across the whole neighbourhood."},
     {go: tourPanel({kind: "baby"}), at: ".f3d-hero, #dBody", title: "Baby planner", text: "Pick any two Sims to see their children: the chances for hair, eyes and skin by the game's own rules, and <b>3D faces</b> of a possible child from toddler to elder. ⤢ opens a bigger face you can turn and save."},
+    {go: tourPanel({kind: "baby"}), at: "#f3dCas, .f3d-hero, #dBody", title: "Create-a-Sim view", text: "With the 3D faces showing, <b>Create-a-Sim view</b> draws each face as Create-a-Sim's own camera and lights show it: closer, a little from the side, and lit from the left. Press it again for the usual portrait look."},
     {at: "#partnerBtn", title: "Find a partner", text: "For a single Sim: who's free, turn-on matches, and what their children could look like."}]},
   hood: {icon: "map", title: "Your neighbourhood", about: "The map, lots, album, stats and guides", steps: [
     {at: "#mapBtn", title: "Map", text: "The neighbourhood drawn from your save. Click a lot for its picture and history; the slider at the bottom goes back through who lived where. <b>Lots</b> at the top lists every lot."},
@@ -6927,6 +6928,7 @@ function f3dHtml(A, B) {
         + `</div><div class="f3d-bar f3d-group" role="group" aria-labelledby="f3dGView"><span class="f3d-glabel" id="f3dGView">View</span>`
         + f3dExprSel(st) + f3dPoseSel(st)
         + `<button class="btn small" id="f3dReal" type="button" aria-pressed="${store.get("f3dReal", false)}" title="Show every age at its real size, as in the game">Real sizes</button>`
+        + `<button class="btn small" id="f3dCas" type="button" aria-pressed="${store.get("f3dCas", false)}" title="Faces as Create-a-Sim's camera and lights show them">Create-a-Sim view</button>`
         + `<button class="btn small" id="f3dBig" type="button" data-f3d-big="k3" title="See a face big, and turn and zoom it">⤢ Bigger view</button>`
         + `<button class="btn small" id="f3dSave" type="button" title="Save all these faces as one picture in your Downloads folder">Save picture</button></div>`)
     + (st?.data && !st.data.first_born ? `<details class="f3d-pins"${(st.pin || "").replace(/-/g, "") ? " open" : ""}><summary>Choose who a face part comes from</summary>`
@@ -7274,6 +7276,7 @@ function f3dShow(d, A, B) {
   f3dExpress();
   $("#f3dSave").onclick = () => f3dSave(out, d, A, B);
   $("#f3dReal").onclick = () => { store.set("f3dReal", !store.get("f3dReal", false)); renderPanel(); };
+  $("#f3dCas").onclick = () => { store.set("f3dCas", !store.get("f3dCas", false)); renderPanel(); };
   $("#dBody").querySelectorAll("[data-f3d-big]").forEach(b => b.onclick = () => f3dBig(d, A, B, b.dataset.f3dBig));
   let yaw = 0, drag = null;
   const redraw = () => views.forEach(v => v && v.draw(yaw));
@@ -8093,6 +8096,19 @@ const F3D_GAME_LOOK = {dist: 3.3868, fov: 8.5, lift: 0.005, lights: [
   [[0.4349, 0.7945, 0.4237], [1.6452, 1.6452, 1.4076]], [[0, 0, -1], [0.864, 0.864, 0.96]], [[-0.9816, 0, 0.1908], [0.84, 0.798, 0.714]],
   [[-0.3803, -0.9168, -0.1222], [0.2976, 0.3963, 0.6]], [[0.2934, -0.829, 0.4761], [0.6912, 0.6668, 0.5633]]]};
 let F3D_LOOK = F3D_GAME_LOOK;
+/* (7.82) "Create-a-Sim view": the face as Create-a-Sim's own camera and lights show it, from the game's podium
+   (CASPodiumArea and CAS_lighting.txt; the anthropometry session's cas_camera_lighting.json). The camera is level,
+   0.67 m from an adult (teen 0.68, child 0.56; the others use the adult's), 6.8 degrees to the Sim's left, a little
+   below the middle of the face; its lens is 54 degrees wide on a 16:9 screen, so 32 degrees tall, which is what is
+   kept here. Lights: key from the left-front 38 degrees up, fill from the right-front, bounce from below, the
+   mirror's bounce from behind on the right, and the skylight from above. Faces only: whole bodies keep their own. */
+const F3D_CAS_LIGHTS = [[[-0.6998, 0.3714, 0.6101], [1.5, 1.3875, 1.305]], [[0.3173, 0.7302, 0.6051], [0.825, 0.7631, 0.7178]],
+  [[-0.1733, 0.7895, -0.5888], [0.7, 0.651, 0.525]], [[0.5972, -0.7913, -0.1311], [0.8, 0.8, 0.8]], [[0, 0, 1], [0.261, 0.2775, 0.3]]];
+const F3D_CAS_CAMERA = {T: [0.677, -0.107], C: [0.555, -0.144], A: [0.669, -0.078]};   // [metres away, height above the face's middle in face heights]
+function f3dCasLook(stage) {
+  const g = F3D_CAS_CAMERA[{Teen: "T", Child: "C"}[stage?.age]] || F3D_CAS_CAMERA.A;   // (parents' faces say "Parent": the adult's)
+  return {dist: g[0], up: g[1], lights: F3D_CAS_LIGHTS, cas: true, yaw: -6.8 * Math.PI / 180};
+}
 const F3D_ADULT_FACE = 0.239;   // an adult's face, chin to crown (m): each face is shown at this size unless Real sizes is on
 // cut: the material's alpha test (0 to 1, 0 = none); blend: 1 for a blended material (its transparency kept)
 /* The photo studio's background (7.77), painted in the picture itself before the Sims, so see-through hair and the
@@ -8378,9 +8394,9 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
   // up to an adult's size, so a toddler's fills the picture as an adult's does.
   const fp = face.pos; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   for (let i = 0; i < fp.length; i += 3) { x0 = Math.min(x0, fp[i]); x1 = Math.max(x1, fp[i]); z0 = Math.min(z0, fp[i + 2]); z1 = Math.max(z1, fp[i + 2]); }
-  const look = F3D_LOOK;
-  let s = (ref ? 1 : F3D_ADULT_FACE / Math.max(0.05, z1 - z0)) / Math.tan((look.fov || 8.5) * Math.PI / 360);
-  let cz = (z0 + z1) / 2 + (look.lift || 0);
+  const look = store.get("f3dCas", false) && !opts.whole && !(opts.actors || []).length && !stage.pet ? f3dCasLook(stage) : F3D_LOOK;
+  let s = (ref ? 1 : F3D_ADULT_FACE / Math.max(0.05, z1 - z0)) / (look.cas ? Math.tan(16 * Math.PI / 180) * canvas.width / canvas.height : Math.tan((look.fov || 8.5) * Math.PI / 360));
+  let cz = (z0 + z1) / 2 + (look.cas ? look.up * (z1 - z0) : look.lift || 0);
   let range = [z0, z1];
   if (opts.whole) {   // the whole Sim, head to toe, filling 90% of the picture's height, centred on its middle
     let lo = 1e9, hi = -1e9;
@@ -8634,6 +8650,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
     draw(yaw, tilt = 0, zoom = 1, lift = 0, pan = view.pan) {
     Object.assign(view, {yaw, tilt, zoom, lift, pan});
     if (gl.isContextLost()) return;
+    yaw += look.yaw || 0;   // (Create-a-Sim's camera stands a little to the Sim's left)
     // a dark backdrop, as the game's own portraits have: hair strands are drawn see-through at their edges, as
     // in the game, and over a light background the gaps between them showed as light streaks
     gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0.122, 0.137, 0.157, 1);

@@ -578,13 +578,38 @@
     }
     return keys;
   }
-  function easeBetween(seq, keys) {
+  // (0.72, C9) the game's own ease across a move (the anthropometry session's survey, anim_style_stats.json: 21,549
+  // turns of 10 degrees or more in the game's dance and social clips, speed in ten equal parts of each, mean 1): a
+  // soft start and end and a flatter top than smoothstep (peak 1.34 against 1.49), highest just before the middle
+  const GAME_SPEED = [0.341, 0.74, 1.156, 1.269, 1.336, 1.327, 1.249, 1.013, 0.701, 0.308];
+  const GAME_POS = GAME_SPEED.reduce((acc, v) => (acc.push(acc[acc.length - 1] + v), acc), [0]).map((x, _, a) => x / a[a.length - 1]);
+  const gameEase = t => { const x = Math.max(0, Math.min(1, t)) * 10, i = Math.min(9, Math.floor(x)); return GAME_POS[i] + (GAME_POS[i + 1] - GAME_POS[i]) * (x - i); };
+  const smoothstep = t => t * t * (3 - 2 * t);
+  // ease: how far along a move is at time t (0-1); over (0.72): the moves (by number) that go past where they stop by
+  // a little and come back, as a quarter of the game's moves do (by 12.5%, within half a second): the last fifth of
+  // the move is the way back
+  function easeBetween(seq, keys, ease = smoothstep, over = null) {
     const out = seq.map(q => q.slice());
     for (let k = 0; k + 1 < keys.length; k++) {
-      const a = keys[k], b = keys[k + 1];
-      for (let f = a + 1; f < b; f++) { const t = (f - a) / (b - a); out[f] = qnorm(slerp(seq[a], seq[b], t * t * (3 - 2 * t))); }
+      const a = keys[k], b = keys[k + 1], past = over && over.has(k) ? OVERSHOOT : 0;
+      for (let f = a + 1; f < b; f++) {
+        const t = (f - a) / (b - a), w = past ? (t < 0.8 ? (1 + past) * ease(t / 0.8) : 1 + past - past * ease((t - 0.8) / 0.2)) : ease(t);
+        out[f] = qnorm(slerp(seq[a], seq[b], w));
+      }
     }
     return out;
+  }
+  const OVERSHOOT = 0.125;
+  // the moves of one bone's turns (seq) between keys that the game would carry past (0.72): of the moves of 10 degrees
+  // or more, the biggest quarter (the game's own share is 25.3%)
+  function overshootMoves(seq, keys) {
+    const big = [];
+    for (let k = 0; k + 1 < keys.length; k++) {
+      const d = angleOfQ(qmul(conj(seq[keys[k]]), seq[keys[k + 1]]));
+      if (d >= 10 * deg) big.push([d, k]);
+    }
+    big.sort((x, y) => y[0] - x[0]);
+    return new Set(big.slice(0, Math.round(big.length / 4)).map(x => x[1]));
   }
   // a turn made bigger (by k, 1.12 = 12% more) away from where the bone rests
   const exaggerate = (q, rest, k) => qnorm(slerp(rest, q, k));
@@ -755,6 +780,13 @@
       const e = easeBetween(seq, [0, 4]);
       t(near(e[0], qa, 1e-9) && near(e[4], qb, 1e-9) && near(e[2], qnorm(slerp(qa, qb, 0.5)), 1e-9), "eased between the poses, the shakes between them gone");
       t(Math.abs(angleOfQ(exaggerate(axisQ([1, 0, 0], 50 * deg), [0, 0, 0, 1], 1.2)) - 60 * deg) < 1e-6, "a turn made a fifth bigger");
+      // (0.72) the game's ease: a move's speed in ten parts is the game's measured one, and a carried-past move goes 12.5% beyond and back
+      const sp10 = Array.from({length: 10}, (_, i) => (gameEase((i + 1) / 10) - gameEase(i / 10)) * 10);
+      t(sp10.every((v, i) => Math.abs(v - GAME_SPEED[i] * 10 / GAME_SPEED.reduce((s, x) => s + x, 0)) < 1e-9) && gameEase(0) === 0 && Math.abs(gameEase(1) - 1) < 1e-12, "the game's own ease");
+      const long = Array.from({length: 21}, (_, f) => axisQ([0, 0, 1], (f < 11 ? 0 : 80) * deg));
+      const over = easeBetween(long, [0, 20], gameEase, new Set([0])), peak = Math.max(...over.map(q => angleOfQ(q)));
+      t(Math.abs(peak - 90 * deg) < 1e-6 && near(over[20], long[20], 1e-9), "a move carried 12.5% past and back");
+      t(overshootMoves([axisQ([0, 0, 1], 0), axisQ([0, 0, 1], 50 * deg), axisQ([0, 0, 1], 45 * deg), axisQ([0, 0, 1], 5 * deg), axisQ([0, 0, 1], 25 * deg), axisQ([0, 0, 1], 60 * deg)], [0, 1, 2, 3, 4, 5]).has(0), "the biggest quarter of the moves are carried past");
     }
     // (0.31) a twitch in a turn series is put back; a steady fast turn isn't
     {
@@ -776,5 +808,5 @@
     return bad;
   }
   window.S3 = {qmul, conj, qrot, add, sub, scale, dot, len, unit, cross, axisQ, deg, fromAxes, skeleton, copySk, world, bonesOf,
-               turnWorld, keepTurn, reach, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, boneFrame, swingTwist, fromSwingTwist, poseScore, bodyHits, bestFit, SCORE_JOINTS, softClampPose, pushOut, bodyRoot, fixDepth, leanFix, steadyTurns, steadyNumbers, keyPoses, easeBetween, exaggerate, fingerAngles, fingerPose, palmTurn, FINGER_BONES, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
+               turnWorld, keepTurn, reach, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, boneFrame, swingTwist, fromSwingTwist, poseScore, bodyHits, bestFit, SCORE_JOINTS, softClampPose, pushOut, bodyRoot, fixDepth, leanFix, steadyTurns, steadyNumbers, keyPoses, easeBetween, gameEase, overshootMoves, exaggerate, fingerAngles, fingerPose, palmTurn, FINGER_BONES, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
 })();

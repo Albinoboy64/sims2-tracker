@@ -2194,8 +2194,8 @@ class Handler(BaseHTTPRequestHandler):
             if not fa or not fb:
                 return self._send(200, {"error": "The game hasn't saved a 3D face for one of these Sims yet."})
             # a Sim who passes on no genes (person data 0xA5: the Unsavory Charlatans) changes who the baby comes from
-            ga = dict(a.get("genes") or {}, no_genes=a.get("no_genes", 0))
-            gb = dict(b.get("genes") or {}, no_genes=b.get("no_genes", 0))
+            ga = dict(a.get("genes") or {}, no_genes=a.get("no_genes", 0), body=face3d.body_flags(a))   # (body: drawn fat, pregnant or fit)
+            gb = dict(b.get("genes") or {}, no_genes=b.get("no_genes", 0), body=face3d.body_flags(b))
             out = planner.children(fa, fb, ga, gb, seed, sex or None, style or None, outfit, oseed, pose,
                                    carrier="a" if carrier == a["guid"] else "b" if carrier == b["guid"] else None,
                                    pin=pin, twins=twins == "1", copy_of=self._copy_of(hood_dir, kid), whole=whole == "whole", stance=stance,
@@ -2287,7 +2287,7 @@ class Handler(BaseHTTPRequestHandler):
             if not f:
                 return self._send(200, {"error": "The game hasn't saved a 3D face for this Sim yet."})
             other = next((s for s in (self.store.hood(hood) or {}).get("sims", []) if s["guid"] == partner), None) if partner else None
-            out = planner.sim_face(f, dict(sim.get("genes") or {}), outfit, oseed, pose, whole=whole == "whole", stance=stance, anim=anim,
+            out = planner.sim_face(f, dict(sim.get("genes") or {}, body=face3d.body_flags(sim)), outfit, oseed, pose, whole=whole == "whole", stance=stance, anim=anim,
                                    studio=studio == "1", age=stage if stage not in (3, 4) else None,
                                    partner=self.FACE3D_STAGE.get(other.get("age")) if other and stance in face3d.COUPLE_STANCE_KEYS else None)
         except ValueError as e:

@@ -1862,6 +1862,62 @@ ARM_BONES = {"l": ({10, 11, 51}, set(range(12, 24)) | {50}, 10, 12, 1),
 ARM_DOWN, ELBOW_BEND = math.radians(90), math.radians(12)
 
 
+# Body shape from the save (Studio 0.72; STUDIO_DATA.md section 21). Person data 0x51 (Body Flags, offset 0xAE): 0x1 fat,
+# 0x2 pregnant and fully showing, 0x4 half way, 0x8 not showing yet, 0x10 fit. The game sets an outfit's blend shapes by
+# name: "fattop" and "fatbot" at 1 for a fat Sim (never in between), "pregtop" and "pregbot" at 1, 0.5 or 0 by the
+# pregnancy's stage (it steps, it doesn't grow day by day). A mesh without one keeps its shape, in the game too (49 of
+# 935 Maxis outfit meshes: toddlers', babies', costumes, and two that name theirs "fatbotwackytempname").
+FAT_MORPHS, PREG_MORPHS = ("fattop", "fatbot"), ("pregtop", "pregbot")
+MATERNITY = 256   # the outfit kind the game dresses a pregnant Sim in once it shows (each Sim's file keeps one)
+
+
+def body_shape(flags):
+    """(fat weight, pregnancy weight, bare skin "" / "cut" / "soft") for a Sim's Body Flags. The bare skin is the
+    game's fitness texture: fit wins over fat, as the game's own fitness value does (nudecut fit, nudesoft fat)."""
+    f = flags if isinstance(flags, int) and not isinstance(flags, bool) else 0
+    return (1.0 if f & 1 else 0.0, 1.0 if f & 2 else 0.5 if f & 4 else 0.0,
+            "cut" if f & 0x10 else "soft" if f & 1 else "")
+
+
+def body_flags(sim):
+    """A saved Sim's Body Flags as the 3D views use them (sent with the genes as "body"): only for teens to elders, the
+    ages the game's fatness and fitness are for. Some children and toddlers carry a flag in the saves (fit or fat from
+    before they grew, or set by the game), and they're drawn as they always were."""
+    return (sim.get("body") or 0) if sim.get("age") in ("Teen", "Young Adult", "Adult", "Elder") else 0
+
+
+def shaped(mesh, fat=0.0, preg=0.0):
+    """The outfit mesh with its fat and pregnancy blend shapes applied at those weights (a copy kept on the mesh, so
+    the same mesh object comes back each time); the mesh itself when neither applies or it has no such shapes."""
+    if not fat and not preg:
+        return mesh
+    cache = mesh.__dict__.setdefault("_shaped", {})
+    key = (fat, preg)
+    if key in cache:
+        return cache[key]
+    out, g = mesh, mesh.__dict__.get("_g") or {}
+    w = [fat if b in FAT_MORPHS else preg if b in PREG_MORPHS else 0.0 for _, b in g.get("morphs") or []]
+    if any(w):
+        slots = element(g, E_MORPH_SLOTS, "<4B")
+        n = len(mesh.v)
+        if len(slots) == n:
+            V = [list(p) for p in mesh.v]
+            for k in range(4):
+                moves = element(g, E_MORPH_DELTAS, "<3f", rep=k)
+                if len(moves) != n:
+                    continue
+                for i in range(n):
+                    s = slots[i][k]
+                    if s < len(w) and w[s]:
+                        d = moves[i]
+                        V[i] = [V[i][0] + w[s] * d[0], V[i][1] + w[s] * d[1], V[i][2] + w[s] * d[2]]
+            out = Mesh.__new__(Mesh)
+            out.__dict__.update({k: v for k, v in mesh.__dict__.items() if k != "_shaped"})
+            out.v = V
+    cache[key] = out
+    return out
+
+
 def posed(mesh):
     """The outfit's vertices and normals with the arms lowered from the T pose to hang by the sides, as Sims
     stand in the game, each vertex moved by its own bone weights (so shoulders and sleeves bend smoothly).
@@ -1980,6 +2036,34 @@ def read_skeleton(d):
            for v in info.values()}
     if sum(1 for v in out.values() if v["parent"] is None) != 1:
         raise ValueError("not one tree")
+    return out
+
+
+# (Studio 0.72, C3) Teens' skeleton as the game builds it (STUDIO_DATA.md sections 6 and 10, Code.c FUN_00edf860):
+# every saved teen points at the adult skeleton with a stretch of 0.94 (286 of 286 teens in the owner's saves; no save
+# names the tuskel file). Each joint but the top node has its local position scaled by f = 1 + (s - 1) * w along its
+# stretch axis (x, y or z), or not at all; a joint without the game's bone data is scaled along y by s. Teens first set
+# the upper arms to their y axis. Rotations are left as they are. The tuskel file differs by up to 33 mm on helper joints
+# (breathing, mouth grip, hair 19 mm) though it agrees within 0.075 mm on the 56 joints the body bends by.
+TEEN_STRETCH = 0.94
+STRETCH_AXES = {"root_trans": (2, 1.0), "l_thigh": (0, 1.0), "r_thigh": (0, 1.0), "spine2": (1, 0.9), "neck": (1, 0.25),
+                "head": (1, 0.25), "l_clavicle": (1, 0.7), "r_clavicle": (1, 0.7), "l_thumb0": (1, 1.0), "r_thumb0": (1, 1.0),
+                "l_upperarm": (1, 1.0), "r_upperarm": (1, 1.0)}   # (the upper arms: teens' own setting)
+STRETCH_NONE = frozenset("head_grip head_ikctr head_ikpole l_eye_grip r_eye_grip l_foot_ikctr r_foot_ikctr l_foot_ikpole "
+                         "r_foot_ikpole l_hand_ikctr r_hand_ikctr l_hand_ikpole r_hand_ikpole l_handcontrol0 r_handcontrol0 "
+                         "l_handcontrol0rot r_handcontrol0rot l_handcontrol1 r_handcontrol1 l_handcontrol1rot r_handcontrol1rot "
+                         "l_toe r_toe l_toe_grip r_toe_grip pelvis root_rot".split())
+
+
+def stretched_skeleton(sk, s=TEEN_STRETCH):
+    """The adult skeleton (read_skeleton) stretched as the game stretches it for a teen (see TEEN_STRETCH)."""
+    out = {}
+    for name, b in sk.items():
+        t = list(b["t"])
+        if b["parent"] is not None and name not in STRETCH_NONE:
+            axis, w = STRETCH_AXES.get(name, (1, 1.0))
+            t[axis] *= 1 + (s - 1) * w
+        out[name] = dict(b, t=tuple(t))
     return out
 
 
@@ -2515,14 +2599,18 @@ def anim_scale(anim, sk, skeletons, own):
 
 
 def scaled_anim(anim, k):
-    """The animation with its hip and target positions scaled by k (anim_scale)."""
+    """The animation fitted to a Sim of another size by k (anim_scale) as the game does it (0.72, STUDIO_DATA.md
+    section 10, from 116 teen clips against their adult ones and the engine's code): only heights scale, the hips'
+    (root_trans) and the free hand targets' (hand IK and hand controls); the hips' travel across the floor, the foot
+    targets and every pole stay as they are, so feet land on the same spots. Before 0.72 all three axes of every
+    target were scaled, so a teen's feet landed 6% nearer the middle and travelled 6% less than in the game."""
     if abs(k - 1.0) < 1e-9:
         return anim
     bones = {}
     for name, ch in anim["bones"].items():
         ch = dict(ch)
-        if "pos" in ch and (name == "root_trans" or re.search(r"ikctr|ikpole|handcontrol", name)):
-            ch["pos"] = [[(t, v * k) for t, v in comp] for comp in ch["pos"]]
+        if "pos" in ch and len(ch["pos"]) == 3 and (name == "root_trans" or re.search(r"hand_ikctr|handcontrol", name)):
+            ch["pos"] = [comp if c < 2 else [(t, v * k) for t, v in comp] for c, comp in enumerate(ch["pos"])]
         bones[name] = ch
     return dict(anim, bones=bones)
 
@@ -2536,6 +2624,26 @@ def scaled_pair_anim(anim, k, k_up):
         if "pos" in ch and (name == "root_trans" or re.search(r"ikctr|ikpole|handcontrol", name)) and len(ch["pos"]) == 3:
             ch["pos"] = [[(t, v * f) for t, v in comp] for comp, f in zip(ch["pos"], (k, k, k_up))]
         bones[name] = ch
+    return dict(anim, bones=bones)
+
+
+ELDER_STOOP = "e-idle-bentspine-fk_anim"
+
+
+def stooped_anim(anim, layer):
+    """(Studio 0.72, C8) An adult's standing clip with the game's elder stoop added: e-idle-bentspine-fk, a still
+    layer of turns added to the clip's own (upper back +10.8 and +9.2 degrees, neck -8.1, head -14.4, the collarbones
+    and hands a little). Elders' own clips carry their stoop already; an adult's stand with it comes to within 28 mm
+    of the elder's own stand on average (74 mm without; the head 36 mm, 134 without)."""
+    bones = dict(anim["bones"])
+    for b, ch in (layer or {}).get("bones", {}).items():
+        add = [c[0][1] if c else 0.0 for c in ch.get("rot") or []]
+        if len(add) != 3 or not any(add):
+            continue
+        mine = dict(bones.get(b) or {})
+        rot = mine.get("rot") if len(mine.get("rot") or []) == 3 else [[(0.0, 0.0)], [(0.0, 0.0)], [(0.0, 0.0)]]
+        mine["rot"] = [[(t, v + a) for t, v in comp] for comp, a in zip(rot, add)]
+        bones[b] = mine
     return dict(anim, bones=bones)
 
 
@@ -3988,6 +4096,7 @@ class Planner:
             want |= {name + "_anim" for name in PAIR_BASES.values()}
             want |= {name + "_anim" for alt in PAIR_SEXED.values() for name in alt.values()}
             want |= {name + "_anim" for _, _, name in FACE_ANIMS}
+            want.add(ELDER_STOOP)   # (0.72)
             want |= {pat.format(l=x) + "_anim" for _, _, pats in PET_STANCES + PET_ANIMS for pat in pats for x in "dlfwk"}
             skels = set(SKELETONS.values()) | {x + "uskel_cres" for x in "dlfwk"}
             out = {}
@@ -4012,6 +4121,9 @@ class Planner:
     def _body_res(self, name, reader):
         """A skeleton or animation read once (reader: read_skeleton or read_anim), or None if it can't be."""
         cache = self.__dict__.setdefault("_bres", {})
+        if name == SKELETONS[2] and reader is read_skeleton and name not in cache:   # (0.72: a teen's is the adult's, stretched)
+            adult = self._body_res("auskel_cres", read_skeleton)
+            cache[name] = stretched_skeleton(adult) if adult else None
         if name not in cache:
             loc = self._body_files().get(name)
             try:
@@ -4056,6 +4168,8 @@ class Planner:
                             log.info("3D faces: %s's hands can't be moved with the other Sim: %s", name, e)
                 else:
                     an = scaled_anim(an, k)
+                if age == 4 and key in STANCE_KEYS and not name.startswith("e-"):   # (0.72) an elder in an adult's pose: their stoop
+                    an = stooped_anim(an, self._body_res(ELDER_STOOP, read_anim))
                 tick = _stance_moment(an) if "-cas-idle-" in name else 0.0
                 if tick is None:
                     continue
@@ -4242,12 +4356,13 @@ class Planner:
             cache[key] = found
         return cache[key]
 
-    def body(self, okey, age, sex, tone, head, skin_guid="", bottom=None):
+    def body(self, okey, age, sex, tone, head, skin_guid="", bottom=None, shape=None):
         """Neck and shoulders for one outfit: the outfit's own mesh (whole outfit or top), kept from the
         chest up, and its texture painted over the game's bare-skin body texture of this age and skin tone
         (the outfit texture is see-through where skin shows, e.g. at the neck). None if it can't be made.
         For the whole body (self._whole, the bigger view's Whole body) nothing is cut off, and a top comes with a
-        bottom: `bottom` (the Sim's own saved one) or one picked for it (bottom_for)."""
+        bottom: `bottom` (the Sim's own saved one) or one picked for it (bottom_for).
+        shape (Studio 0.72): body_shape()'s (fat, pregnancy, bare skin) for the Sim; None is the plain body."""
         v = self.install.idx.get("outfits", {}).get(okey)
         if not v or not head or not head.v:
             return None
@@ -4258,12 +4373,12 @@ class Planner:
         cache = self.__dict__.setdefault("_bodies", {})
 
         def made_for(key):
-            ck = (key, age, sex, round(cut, 3), repr(turns))
+            ck = (key, age, sex, round(cut, 3), repr(turns)) + ((tuple(shape[:2]),) if shape and any(shape[:2]) else ())
             made = cache.get(ck, cache)   # (the cache itself stands for "not there": None means it couldn't be made)
             if made is cache:
                 ov = self.install.idx.get("outfits", {}).get(key)
                 try:
-                    made = self._body_mesh(ov, key, cut, turns, head) if ov else None
+                    made = self._body_mesh(ov, key, cut, turns, head, shape) if ov else None
                 except Exception as e:  # noqa: BLE001 - an odd outfit (often custom content): another one is used
                     log.info("3D faces: outfit %s couldn't be shown: %s", ov[0] if ov else key, e)
                     made = None
@@ -4285,6 +4400,10 @@ class Planner:
                     break
         pfx = {0: "pu", 1: "cu", 2: "t" + sex, 3: "a" + sex, 4: "e" + sex}[age]
         skin_tex = self.skin_body(skin_guid, age, sex) or "%sbodynaked-nude-s%d" % (pfx, max(1, min(4, tone)))
+        if shape and shape[2] and age in (2, 3, 4) and not self.skin_body(skin_guid, age, sex):
+            # (0.72) the game's fitness skin (fit: nudecut, fat: nudesoft), for teens, adults and elders, who have one
+            fit_tex = "%sbodynaked-nude%s-s%d" % (pfx, shape[2], max(1, min(4, tone)))
+            skin_tex = fit_tex if self._layers([fit_tex]) else skin_tex
         parts = []
         for mesh, cloth, skin in made:   # the game's full size (outfits are 1024)
             tex = self._layers([skin_tex, cloth] if skin else [cloth])
@@ -4300,7 +4419,7 @@ class Planner:
                 out["own_bottom"] = under == bottom
         return out
 
-    def _body_mesh(self, v, okey, cut, turns=None, head=None):
+    def _body_mesh(self, v, okey, cut, turns=None, head=None, shape=None):
         pi, g, i = v[1], *okey.split(":")
         d = self.install.get("idr", "%d:%s:%s" % (pi, g, i))
         if not d or len(d) < 12:
@@ -4332,6 +4451,8 @@ class Planner:
         mesh = self._mesh(names[0]) if names else None
         if not mesh or not mesh.v or not mesh.uv:
             return None
+        if shape:   # (0.72) fat and pregnant, by the outfit's own blend shapes
+            mesh = shaped(mesh, *shape[:2])
         weld = seam_weld(mesh, head) if head is not None and turns else None   # (the neck seam stays shut: seam_weld)
         if isinstance(turns, BodyPose):   # Whole body: the game's own pose, every bone
             V, Nm = pose_mesh(mesh, mesh.v, mesh.n, turns, weld)
@@ -5147,6 +5268,10 @@ class Planner:
                 entry["hair"] = entry["hair"] or {"more": []}
                 entry["hair"].setdefault("more", []).append(piece)
             tries = [own.get(OUTFIT_CATS.get(outfit, 1), {}), own.get(1, {})]
+            # (0.72) their body as saved: fat, pregnant, fit (Body Flags, sent with the genes as "body")
+            shape = body_shape((genes or {}).get("body") if not other_age else 0)   # (only at the age they are; see body_flags)
+            if shape[1] and (own.get(MATERNITY) or {}).get(8):   # showing: the maternity outfit the game puts them in
+                tries = [own[MATERNITY]] + tries
             keys = [t.get(8) or t.get(4) for t in tries if t]
             choices = self.outfit_choices(age, sex, outfit) or self.outfit_choices(age, sex, "everyday")
             rng = orng or random.Random(seed)
@@ -5154,7 +5279,8 @@ class Planner:
             for okey in keys:
                 # (their own saved bottom with their own top, for the whole body)
                 low = next((t.get(16) for t in tries if t and t.get(4) == okey and t.get(16)), None)
-                entry["body"] = self.body(okey, age, sex, tone, href, P.get("skin_guid", ""), bottom=low) if okey else None
+                entry["body"] = self.body(okey, age, sex, tone, href, P.get("skin_guid", ""), bottom=low,
+                                          shape=shape if any(shape[:2]) or shape[2] else None) if okey else None
                 if entry["body"]:
                     entry["body"]["own"] = okey in keys[:2]
                     break

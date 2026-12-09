@@ -51,15 +51,28 @@
   const FACE_SLIDERS = [["brow", "Brows", ["l_brow", "r_brow"]], ["eye", "Eyelids", ["l_eye", "r_eye"]], ["corner", "Mouth corners", ["l_ycorner", "r_ycorner"]],
     ["jaw", "Jaw", ["zb_mouth"]], ["lips", "Lips", ["zt_mouth"]], ["cheek", "Cheeks", ["l_cheekpuff", "r_cheekpuff"]], ["nose", "Nose", ["l_scrunch", "r_scrunch"]]];
   // lighting: the game's portrait lights, and three of ours (directions as the game's: they stay with the camera)
+  // (0.72, H1) Create-a-Sim's podium lights (CASPodiumArea, with CAS_lighting.txt's values; the anthropometry
+  // session's cas_camera_lighting.json), towards each light in the Sim's own frame (facing +y, its right +x), each
+  // colour times its strength: the key from the left-front 38 degrees up, the fill from the right-front, the bounce
+  // from below the front, the mirror's bounce from behind on the right, and the CAS skylight (0.3) from above. The
+  // overhead halogens are off for the Sim (only their glow counts), and "objects only" lights furniture.
+  const CAS_LIGHTS = [[[-0.6998, 0.3714, 0.6101], [1.5, 1.3875, 1.305]], [[0.3173, 0.7302, 0.6051], [0.825, 0.7631, 0.7178]],
+    [[-0.1733, 0.7895, -0.5888], [0.7, 0.651, 0.525]], [[0.5972, -0.7913, -0.1311], [0.8, 0.8, 0.8]], [[0, 0, 1], [0.261, 0.2775, 0.3]]];
+  // Create-a-Sim's face cameras (the podium's camera_face_* bones): metres from the Sim, and height above the head
+  // joint as the Sim stands, by the age shown (elders use the adult's, as in the game; no camera for babies)
+  const CAS_ABOVE_HEAD = {Adult: 0.026, Teen: 0.067, Child: 0.037};   // (the camera 1.70, 1.59 and 1.17 m up; heads measured in Studio's standing pose)
+  const CAS_CAMERA = {Adult: [0.669, CAS_ABOVE_HEAD.Adult], Teen: [0.677, CAS_ABOVE_HEAD.Teen], Child: [0.555, CAS_ABOVE_HEAD.Child]};
   const LIGHTS = [["", "As the game lights portraits"],
     ["daylight", "Daylight", [[[0.3, 0.6, 0.75], [1.5, 1.45, 1.35]], [[0, 0, 1], [0.6, 0.7, 0.85]], [[0, 0.8, -0.6], [0.35, 0.33, 0.3]], [[-0.4, -0.9, 0.2], [0.4, 0.45, 0.55]]]],
     ["sunset", "Sunset", [[[0.9, 0.35, 0.15], [1.8, 1.0, 0.5]], [[-0.6, 0.5, 0.4], [0.45, 0.4, 0.6]], [[-0.3, -0.9, 0.3], [0.6, 0.4, 0.3]], [[0, 0, 1], [0.25, 0.22, 0.3]]]],
-    ["night", "Night, with a lamp", [[[0, 0, 1], [0.35, 0.4, 0.6]], [[0, 0.9, 0.4], [0.25, 0.28, 0.4]], [[0.85, 0.3, 0.4], [1.4, 1.0, 0.6]]]]];
+    ["night", "Night, with a lamp", [[[0, 0, 1], [0.35, 0.4, 0.6]], [[0, 0.9, 0.4], [0.25, 0.28, 0.4]], [[0.85, 0.3, 0.4], [1.4, 1.0, 0.6]]]],
+    ["cas", "As Create-a-Sim lights a Sim", CAS_LIGHTS]];
   const TOOLS = [["move", "Select", "Click to select; drag to move it round the floor (V)"],
                  ["pose", "Pose", "Drag the round handles to pose the selected Sim (P)"],
                  ["look", "Look", "Drag to look round the scene (L)"]];
   const VIEWS = [["front", "Front", "Look at the selected Sim from the front"], ["side", "Side", "Look at the selected Sim from the side"],
                  ["top", "Top", "Look down from above"], ["close", "Close-up", "Close up on the selected Sim's face"],
+                 ["cas", "Create-a-Sim", "The face as Create-a-Sim's camera shows it"],
                  ["fit", "Fit", "Fit everyone in (F)"]];
   const ZOOM = [0.3, 12], GAP = 0.7, UNDO_MAX = 200, AUTOSAVE_MS = 5000;
 
@@ -563,7 +576,7 @@
     if (!S3View.able()) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
     const places = [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)];
     S.view = S3View(cv, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: sz.px, places, shadows: () => !S.scene.noshadows && quality() !== "light", ghost: ghostAt});
-    if (S.view) { const raw = S.view.draw; S.view.draw = function (...x) { raw.apply(this, x); fxLive(); }; }   // (step 8: effects and captions follow every picture)
+    if (S.view) { const raw = S.view.draw; S.view.draw = function (...x) { this.lens?.(S.lens); raw.apply(this, x); fxLive(); }; }   // (step 8: effects and captions follow every picture; 0.72: Create-a-Sim's closer camera while its view is on)
     if (S.view) heldFollow(S.view, k => { const a = S.actors.find(x => x.slot === k); return a?.held && heldWant(a) ? a.held.slot : undefined; });
     S.viewSize = sz.w + "x" + sz.h + "@" + sz.px[0]; S.viewSlots = uids([...have, ...its]);
     if (!S.view) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
@@ -691,8 +704,9 @@
     const v = S.view.unproject(dx, dy, S.view.camera.dist, -1), c = cam();
     c.pan = [c.pan[0] - v[0], c.pan[1] - v[1]]; c.lift -= v[2];
   };
-  const resetView = () => Object.assign(cam(), {yaw: 0, pitch: 0, zoom: 1, lift: 0, pan: [0, 0]});
+  const resetView = () => { S.lens = null; return Object.assign(cam(), {yaw: 0, pitch: 0, zoom: 1, lift: 0, pan: [0, 0]}); };
   function fit() {   // everyone (shown) in the middle, the picture zoomed out until they all fit
+    S.lens = null;
     const pts = [];
     for (const a of shown()) for (const b of ["head", "l_foot", "r_foot", "l_hand", "r_hand"]) { const w = worldOf(a, b); if (w) pts.push(w); }
     for (const it of shownItems()) if (it.slot !== undefined) pts.push(S.view.placed([0, 0, 0.4], it.slot));
@@ -704,12 +718,24 @@
     lookAt([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2]);
   }
   function viewOf(key) {
+    S.lens = null;
     if (key === "fit") return fit();
     const i = selSims()[0] ?? 0, a = act(i), t = simRec(i)?.place.turn || 0, hip = a && worldOf(a, "pelvis");
     if (key === "front") { viewTo(-t, 0); cam().zoom = 1; }
     else if (key === "side") { viewTo(-t - Math.PI / 2, 0); cam().zoom = 1; }
     else if (key === "top") { viewTo(cam().yaw, 85); cam().zoom = 1; }
-    else if (key === "close") {
+    else if (key === "cas") {   // (0.72) level at the camera's height, 6.8 degrees to the Sim's left, its lens 32 degrees tall (54 wide at 16:9)
+      const age = /^(Young Adult|Elder)$/.test(a?.rec.age || a?.sim?.age || "") ? "Adult" : a?.rec.age || a?.sim?.age || "Adult", g = CAS_CAMERA[age];
+      const head = a && worldOf(a, "head");
+      if (g && head && S.view?.lens) {
+        S.lens = g[0]; viewTo(-t - 6.8 * deg, 0);
+        cam().zoom = 1 / (Math.tan(16 * deg) * S.view.camera.asp * S.view.frame.s);
+        lookAt([head[0], head[1], head[2] + g[1]]);
+        return;
+      }
+      key = "close";
+    }
+    if (key === "close") {
       viewTo(-t, 0); cam().zoom = 6;
       const head = a && worldOf(a, "head"); if (head) { lookAt([head[0], head[1], head[2] + 0.07]); return; }
     }
@@ -1780,6 +1806,7 @@
     }
     if (!S.open) return false;   // (closed while it was opening)
     stopPlay();
+    S.lens = null;   // (0.72: Create-a-Sim's closer camera belongs to the scene it was chosen in)
     S.scene = {...blank(), ...doc, camera: {...blank().camera, ...doc.camera}};
     S.scene.sims = S.scene.sims.map(r => ({...r, place: {...r.place}, seat: r.seat && {...r.seat}}));
     S.scene.items = S.scene.items.map(r => ({...r, place: {...r.place}}));
@@ -3775,6 +3802,8 @@
         return `<div class="sc-mvrow">` + field("Clothes", `<select id="scPhOutfit"><option value="">The game's choice</option>`
             + list.map(([k, nm, file, sc]) => `<option value="${esc(k)}"${k === sp.outfit ? " selected" : ""}>${esc(wearName(nm))}${file ? " (Downloads)" : ""}${sc >= 0 ? `: ${Math.round(sc * 100)}% alike` : ""}</option>`).join("") + `</select>`)
           + (ph.L ? `<div class="sc-tools"><button type="button" class="btn small" id="scPhOutfitFind"${ph.finding ? " disabled" : ""}>${ph.outfits ? "Look again" : "Find the closest to the photo"}</button></div>` : "")
+          // (0.72, B6) the game's three body shapes: fit and fat change the bare skin, and fat the clothes too
+          + (photoFitAge(ph) !== "Child" ? field("Body", `<select id="scPhBody" title="Their build, as the game's fitness and weight show it">${[["", "Normal"], ["fit", "Fit"], ["fat", "Fat"]].map(([k, t]) => `<option value="${k}"${k === (sp.body || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`) : "")
           + `</div>`;
       };
       const hairStyleHtml = sp => {
@@ -4383,6 +4412,7 @@
         if (t.id === "scPhAcc") { ph.accOn = t.checked; if (t.checked) sp.acc = ph.glasses ? {glasses: (PH.glassesLook || GLASSES_LOOK)[ph.glasses]} : {}; else delete sp.acc; settings(); show(); }
         if (t.id.startsWith("scPhAcc-")) { const k = t.id.slice(8), m = {...(sp.acc || {})}; if (t.value) m[k] = t.value; else delete m[k]; sp.acc = m; show(); }
         if (t.id.startsWith("scPhMk-")) { const k = t.id.slice(7), m = {...(sp.makeup || {})}; if (t.value) m[k] = t.value; else delete m[k]; sp.makeup = m; show(); }
+        if (t.id === "scPhBody") { if (t.value === "fit" || t.value === "fat") sp.body = t.value; else delete sp.body; }
         if (t.id === "scPhOutfit") { const x = (ph.outfits || []).find(s => s[0] === t.value); sp.outfit = t.value; sp.oname = t.value ? (x ? x[1].slice(0, 120) : sp.oname || "") : ""; }
         if (t.id === "scPhStyle") {
           const x = [...(ph.styles || [])].find(s => s[0] === t.value); sp.style = t.value; sp.sname = t.value ? (x ? x[1].slice(0, 120) : sp.sname || "") : "";
@@ -4473,7 +4503,7 @@
           let got;
           try { got = await api("/api/studio/photosim", {sim: {name: sp.name, sex: sp.sex, fit: sp.fit, tone: sp.tone, eye: sp.eye, brow: sp.brow, hair: sp.hair, beard: sp.beard || "", style: sp.style || "", sname: sp.sname || "", outfit: sp.outfit || "", oname: sp.oname || "", photo: sp.photo || "", pick: Math.max(0, Math.min(9, ph.pick || 0)), strength: ph.strength, v: sp.v === 2 ? 2 : 1, ...(ph.age !== "Adult" ? {age: ph.age} : {}),
             ...(sp.hshape && sp.style ? {hshape: sp.hshape} : {}), ...(Object.keys(sp.makeup || {}).length ? {makeup: sp.makeup} : {}),   // (0.70: make-up kept too)
-            ...(ph.accOn && Object.keys(sp.acc || {}).length ? {acc: sp.acc} : {}), ...(ph.sims && photoFitAge(ph) === "Adult" ? {sims: true} : {})}, id: ph.id}); }   // (0.70c: glasses and jewellery, when ticked)
+            ...(ph.accOn && Object.keys(sp.acc || {}).length ? {acc: sp.acc} : {}), ...(ph.sims && photoFitAge(ph) === "Adult" ? {sims: true} : {}), ...(sp.body && photoFitAge(ph) !== "Child" ? {body: sp.body} : {})}, id: ph.id}); }   // (0.70c: glasses and jewellery, when ticked; 0.72: the body shape)
           catch (er) { return toast(`Couldn't save them: ${why(er)}. Try again.`, true); }
           await photoSims(true); closeDialog();
           if (ph.id) {   // (changed: everyone in the scene who is them drawn again)
@@ -5468,6 +5498,7 @@
   // how far the hips rise or drop (mm) and how far the body has turned since the start (milliradians)
   // (0.30) "Move like a Sims 2 animation": the upper body goes pose to pose (M.keyPoses, M.easeBetween), each move a
   // little bigger (12%, within the joint limits after). The legs and hips are left as copied, so planted feet stay put.
+  // (0.72) Eased as the game's own moves are (M.gameEase), the biggest quarter carried 12.5% past and back.
   const STYLE_BONES = ["spine0", "spine1", "spine2", "neck", "head", "l_clavicle", "r_clavicle", "l_upperarm", "r_upperarm", "l_forearm", "r_forearm", "l_hand", "r_hand"];
   function gameStyle(P, base, cuts = null) {
     const ids = STYLE_BONES.map(n => base.at[n]).filter(i => i !== undefined);
@@ -5477,8 +5508,8 @@
     raw[0] = raw[1] ?? 0;
     const speed = raw.map((_, f) => (raw[Math.max(0, f - 1)] + 2 * raw[f] + raw[Math.min(raw.length - 1, f + 1)]) / 4);
     const keys = [...new Set([...M.keyPoses(speed), ...[...(cuts || [])].flatMap(c => [c - 1, c]).filter(f => f > 0 && f < P.length)])].sort((x, y) => x - y);   // (a cut: the shots aren't eased into each other)
-    for (const i of ids) {
-      const eased = M.easeBetween(P.map(p => p.sk.q[i]), keys);
+    for (const i of ids) {   // (0.72: the game's own ease, and a quarter of the big moves carried a little past, as the game's are)
+      const seq = P.map(p => p.sk.q[i]), eased = M.easeBetween(seq, keys, M.gameEase, M.overshootMoves(seq, keys));
       P.forEach((p, f) => { p.sk.q[i] = M.exaggerate(eased[f], base.q[i], 1.12); });
     }
   }
@@ -5520,7 +5551,8 @@
   // (0.71) "Move like a Sims 2 animation" for the face too: each frame's face matched to the nearest of the game's own
   // expressions (S.expressions, read from the game) or none, on the shapes both have. A new one only once it's been
   // nearer for three frames, eased in over 0.4 s, and drawn as the game draws it (every shape the expression has) at
-  // the person's strength. The jaw keeps the person's own opening (their talking) and where they look stays theirs.
+  // the person's strength. The jaw keeps the person's own opening (0.72: while they talk, the game's slow flap instead)
+  // and where they look stays theirs.
   // Gives {names, rows} or null when the game's expressions aren't to hand.
   // Matched on the shapes the face reading sees: not the nose scrunch (never read on a Sim's face, though most of the
   // game's expressions use it), and the jaw counted twice (it's what tells a laugh from a smile, surprise from
@@ -5561,6 +5593,25 @@
     });
     const poseOf = (k, sv) => Object.fromEntries(names.map(n => [n, k !== null && k >= 0 ? (ex[keys[k]][n] || 0) * sv : 0]));
     const EASE = Math.round(0.4 * MOTION_FPS);
+    // (0.72, C9) talking as the game does it: no lip sync (its 252 talk clips are keyed by hand), the jaw opening and
+    // closing about 1.4 times a second (talk_face_channels.json) while the person talks, as wide as they open theirs.
+    // Talking: their jaw moving over the half second round the frame; it flaps from shut, so it starts and stops closed.
+    const jaw = detail.map(r => r?.face ? r.face.zb_mouth || 0 : null), HALF = Math.round(0.5 * MOTION_FPS);
+    const talk = jaw.map((_, f) => {
+      const w = []; for (let o = -HALF; o <= HALF; o++) if (jaw[f + o] != null) w.push(jaw[f + o]);
+      if (w.length < HALF) return 0;
+      const m = w.reduce((a, b) => a + b, 0) / w.length, sd = Math.sqrt(w.reduce((a, b) => a + (b - m) ** 2, 0) / w.length);
+      return sd >= 0.05 ? Math.min(1, [...w].sort((a, b) => a - b)[Math.floor(0.9 * (w.length - 1))]) : 0;
+    });
+    // (when the talking stops, the flap opening at the time closes over the rest of its cycle, so the jaw doesn't snap)
+    let phase = 0, amp = 0;
+    const flap = talk.map(a => {
+      if (a) amp = a;
+      else if (phase % 1 === 0) return 0;
+      phase += 1.4 / MOTION_FPS;
+      if (!a && Math.floor(phase) !== Math.floor(phase - 1.4 / MOTION_FPS)) { phase = 0; return 0; }
+      return amp * (0.5 - 0.5 * Math.cos(2 * Math.PI * phase));
+    });
     let from = null, since = EASE, prevK, last = poseOf(-1, 0);
     const rows = detail.map((r, f) => {
       const k = held[f];
@@ -5568,7 +5619,7 @@
       const target = poseOf(k, strength[f]), w = since >= EASE ? 1 : (t => t * t * (3 - 2 * t))(++since / EASE);
       const out = Object.fromEntries(names.map(n => [n, from && w < 1 ? from[n] + (target[n] - from[n]) * w : target[n]]));
       const fv = r?.face;
-      if (fv) { out.zb_mouth = Math.max(out.zb_mouth || 0, fv.zb_mouth || 0); out.look_x = fv.look_x || 0; out.look_y = fv.look_y || 0; }
+      if (fv) { out.zb_mouth = Math.max(out.zb_mouth || 0, talk[f] || flap[f] ? flap[f] : fv.zb_mouth || 0); out.look_x = fv.look_x || 0; out.look_y = fv.look_y || 0; }
       else { out.zb_mouth = last.zb_mouth || 0; out.look_x = last.look_x || 0; out.look_y = last.look_y || 0; }
       last = out;
       return out;

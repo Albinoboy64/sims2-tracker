@@ -1070,6 +1070,93 @@ pose) instead of the tracker's hand menu, which has a thumbs up and a peace sign
 - Scripts: `rod_style.py`, `make_trials4.py`, `st_sheet.py`, `expr_tune.py`; runs `rs-*`, `st-*` (merged), `st-tick`,
   `expr-exam` (mirrored, not used), `expr-exam2`, `expr-exam3`.
 
+### 0.72, bodies, movement and Create-a-Sim's view (C1-C4, C8, C9, H1, B6; 9 Dec)
+
+**Fat, pregnancy and fitness (C1, C2).** The saves' Body Flags (person data 0x51, offset 0xAE) are now read
+(`sims2data`, decoder 27: one re-read on the next tracker release): 0x1 fat, 0x2 pregnant and showing, 0x4 half way,
+0x8 not showing yet, 0x10 fit. On the scratch saves the 59 Sims with 0x10 read fitness 70-100; of the 41 with 0x1, 26 read 0-30
+and 15 premade Sims with no character file (never drawn) read 100. In every whole-body view (the tracker's and Studio's):
+- fat Sims get their outfit's `fattop`/`fatbot` shapes at full strength (up to 52 mm on a suit) and the game's soft
+  bare skin (`nudesoft`); fit Sims the toned one (`nudecut`); fit wins over fat for the skin, as the game's meter
+  does; teens, adults and elders only (the younger ages have no such skins);
+- pregnant Sims (0x2, 0x4) wear their own maternity outfit from their character file (kind 256) when they have one,
+  as the game dresses them, then the `pregtop`/`pregbot` shapes at 1 or 0.5 (up to 93 mm on a long dress);
+- outfits without those shapes (all toddler and baby ones, costumes, most custom content) keep their shape, as in
+  the game. Checked on Edmund Mole (fat), Julien Cooke (fit), Samantha Ottomas (half way), Pascal Curious (showing)
+  and Brandi Broke (not showing yet: unchanged).
+- Shapes only at the Sim's own age, and only for teens to elders (`body_flags`): 9 children and toddlers carry a
+  flag in the saves (fit, mostly), and they're drawn as they always were. Drawn at another age (Through the ages)
+  everyone is as before.
+
+**The teen skeleton (C3).** Built as the game builds it, from the adult skeleton stretched by 0.94 along each
+joint's own axis and weight (`stretched_skeleton`, `STRETCH_AXES`), instead of the spare `tuskel` file. It matches
+`tuskel` within 0.075 mm on its 57 bone joints; it differs on `breathe_trans` (33 mm) and the five hair joints
+(18-19 mm), which is where the game's own teens differ from `tuskel` too. Hair is weighted to the head here, so
+what's drawn moves at most 0.2 mm (the body) and 0.003 mm (face and hair).
+
+**Clips scaled the game's way (C4).** An adult clip on a smaller Sim now scales only heights: the hips'
+(`root_trans` z) and the free hand targets' (hand IK controls and hand controls); the hips' travel across the floor,
+the foot targets and every pole stay as they are, so feet land where the game puts them. Before, all three axes of
+every target were scaled. Teens use their own t-, t2t- and t2o- clips wherever the game has them, so on the scratch
+saves all 32 teen animations and every teen stance came out unchanged. Two-Sim clips keep one shared floor scale
+(`scaled_pair_anim`, unchanged), so a teen and an adult still meet; the teen skeleton's bone joints move under
+0.1 mm, so their contacts stay as they were.
+
+**The elder stoop (C8).** Elders' own clips carry their stoop already, but they borrow adult ones for waving, thumbs
+up, ta-da and the photo poses. Those now get the game's still layer `e-idle-bentspine-fk` (upper back +10.8 and
++9.2 degrees, neck -8.1, head -14.4, collarbones and hands a little), as the game adds it to elders' idles. An
+adult's stand with it comes within 28 mm of an elder's own stand on average (74 mm without; the head 36 mm against
+134). Not yet checked against the game itself: on the in-game list (G4).
+
+**Sims-style movement from the game's figures (C9).** With "Move like a Sims 2 animation" ticked:
+- each move between key poses is eased with the game's own speed curve (the anthropometry session's 21,549 moves:
+  0.34, 0.74, 1.16, 1.27, 1.34, 1.33, 1.25, 1.01, 0.70, 0.31 of the mean in ten parts; `S3.gameEase`), instead of
+  smoothstep, which peaks higher (1.49 against 1.34);
+- the biggest quarter of the moves of 10 degrees or more go 12.5% past and come back in the last fifth of the move
+  (the game's share: 25.3%, median 12.5%; `S3.overshootMoves`);
+- while the person talks (their jaw moving over half a second), the jaw opens and shuts about 1.4 times a second as
+  wide as they open theirs, starting and stopping shut, as the game's 252 talk clips do; otherwise the jaw is theirs.
+- Ordinary copying is unchanged: the golden run doesn't use the option, so its numbers can't move. Per-joint ranges
+  and speeds (§13) weren't added: the person's own movement already sits inside Studio's joint limits, and capping
+  speed would cut real fast moves. C5 (travel scaled by size) and C7 (head turned on the upright axis only) were
+  left out: both would move the copy away from the person's path and tilt without a way to measure a gain.
+
+**Create-a-Sim's view (H1).** From the podium's camera bones and lights (`cas_camera_lighting.json`):
+- Studio: View, then Create-a-Sim: level, 0.67 m from an adult (teen 0.68, child 0.56; elders use the adult's), 6.8
+  degrees to the Sim's left, the lens 32 degrees tall (54 wide at 16:9). The camera's distance is new in the view
+  (`lens`); any other view, Fit or Home puts the usual one back, and it isn't kept with the scene. Lighting gains
+  "As Create-a-Sim lights a Sim": key from the left-front 38 degrees up (1.5), fill from the right-front (0.825),
+  bounce from below (0.7), the mirror's bounce from behind on the right (0.8) and the skylight (0.3).
+- The tracker's Faces: a "Create-a-Sim view" button beside Real sizes (the one index.html control the owner agreed,
+  with a tour step in "Family & love"); faces only, whole bodies keep their own camera. Its What's new line waits
+  for the next tracker release: "3D faces can be shown as Create-a-Sim shows them: its own camera and lights."
+- Not yet compared with a Create-a-Sim screenshot (G4: the pupils should be about 190 px apart at 1920×1080).
+
+**Body menu for photo Sims (B6).** Clothes gains Body: normal, fit or fat (not for children), kept with the photo
+Sim (`body`, `PHOTO_BODIES`), drawn through the same Body Flags: fat moved one test Sim's clothes up to 46 mm and
+gave the soft skin, fit the toned skin with the same shape. There's no suggestion from the photo: the test set has
+no labelled full-length photos to measure one against, so it waits for them.
+
+**Checks.**
+- `face_regress hashes`: 63 before, 63 after, 9 changed, all the whole-body baby views' teen stage (three couples ×
+  three seeds), from the teen skeleton: body points at most 0.19 mm, face and hair 0.003 mm. Every face, every
+  baby face and every pet view is identical.
+- Every Sim (`face_regress sims`, 0.71's code against 0.72's, the tool now passing each Sim's Body Flags as the
+  tracker does): 23,513 outputs, 128 changed, the face view's shoulders and the whole body of 64 Sims, every one a
+  flagged teen, adult or elder: 49 fit, 8 fat, 5 half way and 2 showing (all 8 fat Sims with a character file to
+  draw; the one not showing yet is unchanged, as it should be). No face moved, and no Sim without a flag.
+- The offered poses and animations per age and sex: identical before and after C3, C4 and C8 (`offers-before`,
+  `offers-c8`).
+- New tests: Body Flags read, `body_shape`, `shaped` on a made-up mesh, the stretched skeleton's rule, clips scaling
+  heights only, the stoop layer, the photo Sim's body kept; the page's own checks for the game's ease and overshoot.
+- Fresh-eyes review: nothing serious. Fixed: Create-a-Sim's camera now ends when another scene opens; a photo
+  Sim's body shape shows only from teen to elder, and as a parent in Babies too; the talking jaw finishes its
+  cycle instead of snapping shut; toddlers got the teen's Create-a-Sim camera. For 0.72c: a fat or pregnant
+  body's lighting still follows the slim shape (the morphs' normals aren't read); and whether every adult stand
+  keys the stoop's bones (a bone without a key would lose its rest turn).
+- Not done here (on the list for 0.72c or the owner): H2 (the portrait bench in the game's lens and light) and the
+  G4 checks in the Legacy game (an elder standing, a fit and fat Sim, a Create-a-Sim screenshot).
+
 ### Research pass, part 3 (8 Dec; reading only, nothing downloaded)
 Full notes in the session notes (`model_research_8dec_part3.md`). What each open item starts from:
 - **B11 age:** MiVOLO v2 (best open model in a February 2026 test of 34) in the capture helper. Its weights are
@@ -1108,3 +1195,7 @@ Full notes in the session notes (`model_research_8dec_part3.md`). What each open
 - **0.71:** the Sims-style face tick box (gain 1.5 for now; round 4 of people's choices sets it), and with "Move like
   a Sims 2 animation" the face snaps to the game's own expressions (right 85 of 304 on the exam, from 47) and the
   hands to the game's own hand library. Studio's head pictures found to be mirror images (left for 0.72c).
+- **0.72:** fat, pregnancy (with maternity outfits) and fitness skins in every whole-body view; the teen skeleton
+  built from the adult one as the game does; adult clips on teens scaled in height only; the elder stoop on borrowed
+  clips; Sims-style movement eased and overshot as the game's own moves, with the game's talking jaw; Create-a-Sim's
+  camera and lights in Studio and the tracker's Faces; a Body menu for photo Sims.

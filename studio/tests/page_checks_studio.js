@@ -525,7 +525,7 @@
     await check("Studio: the rebuilt layout: menus open and close, every top-bar choice is still there", async () => {
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
       for (const id of ["scUndo", "scRedo", "scPhoto", "scAnim", "scSave", "scOpen", "scKeys", "scClose"]) ok(q("#" + id), id + " is in the top bar");
-      eq(qa("#scTop [data-sc-view]").length, 6, "View has the five views and the starting view");
+      eq(qa("#scTop [data-sc-view]").length, 7, "View has the six views (0.72: Create-a-Sim) and the starting view");
       q("#scViewMenu").click();
       ok(!q("#scViewMenu + .sc-menu-pop").hidden, "View opens");
       q("#scCv").dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));

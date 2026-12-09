@@ -16,6 +16,17 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.72** (bodies, movement and Create-a-Sim's view; 9 Dec): **Sims drawn fat, pregnant or fit as the game
+  draws them, and faces as Create-a-Sim shows them.**
+  - Fat Sims wear their clothes' fuller shape and the game's softer bare skin, fit Sims its toned one, and pregnant
+    Sims their own maternity outfit, showing as far along as they are. The tracker's whole-body views do the same.
+  - Teens stand on a skeleton built the game's way, and adult moves played on a teen keep their feet where the game
+    puts them. Elders stoop in the poses they borrow from adults (waving, thumbs up, the photo poses).
+  - With "Move like a Sims 2 animation" ticked, moves speed up and slow down as the game's own do, the bigger ones
+    carry a little past and settle, and a talking Sim's jaw flaps the way it does in the game.
+  - View, then Create-a-Sim: the face from Create-a-Sim's own camera; Lighting has "As Create-a-Sim lights a Sim".
+    The tracker's 3D faces get the same view (a button beside Real sizes).
+  - A Sim from a photo: Body (normal, fit or fat) under Clothes.
 - **0.71** (Sims style for faces and movement; 9 Dec): **a Sims-style face, and copied faces and hands in the
   game's own style.**
   - A Sims-style face tick box in the photo dialog, for adults and elders: what makes the person stand out is made
@@ -1336,6 +1347,9 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   pose from a photo can put the hands a little high when the arms point at the
   camera. A video copied in an earlier visit plays beside the Sim only while the tracker still has it (the last
   five, and a file from this PC up to 60 MB). Fast spins can confuse which way the person faces.
+- Not yet checked in the game itself (0.72): the elder stoop on borrowed poses, a Sim who is both fit and fat, and
+  Create-a-Sim's view against a Create-a-Sim screenshot. The Create-a-Sim view isn't kept with a saved scene, and
+  the photo dialog doesn't suggest a body shape (Body is chosen by hand).
 - The face pictures Studio draws (the photo dialog, the head views) are mirror images: the Sim's left is on the
   picture's left. Faces are symmetrical, so it shows only on one-sided items such as a left nose ring (0.71).
 - Sound: the game's voice clips aren't tied to a voice, age or sex yet (its track lists name them only by hashes),

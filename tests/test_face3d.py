@@ -415,7 +415,7 @@ class Face3dTests(unittest.TestCase):
         held = face3d.read_anim(self._anim("auskel", [hip([(0, 0.95), (1000, 0.95)]), foot, pole], ticks=1000,
                                            ik=[("l_handcontrol1_a", [(0, 1.0)])]))
         self.assertFalse(face3d.anim_plays(sk, held), "a hand on its second target isn't played")
-        # an adult animation on a teen: its hip and targets scaled to the teen's hip height
+        # an adult animation on a teen: its hip's height scaled to the teen's (0.72: heights only, as the game does)
         teen = dict(sk, root_trans=dict(sk["root_trans"], t=(0.0, 0.0, 0.9)))
         adult = {"auskel": sk}
         self.assertEqual(face3d.anim_scale(bob, teen, adult.get, "auskel"), 1.0, "its own skeleton")
@@ -423,7 +423,7 @@ class Face3dTests(unittest.TestCase):
         self.assertIsNone(face3d.anim_scale(bob, teen, {}.get, "tuskel"), "the animation's skeleton isn't to be had")
         small = face3d.scaled_anim(bob, 0.5)
         self.assertAlmostEqual(small["bones"]["root_trans"]["pos"][2][0][1], 0.475, places=6)
-        self.assertAlmostEqual(small["bones"]["l_foot_ikctr"]["pos"][0][0][1], 0.05, places=6)
+        self.assertAlmostEqual(small["bones"]["l_foot_ikctr"]["pos"][0][0][1], 0.1, places=6, msg="(0.72) feet land where the game puts them")
         self.assertIs(face3d.scaled_anim(bob, 1.0), bob)
         self.assertEqual(face3d.anim_names(["{a}-cheer-{s}"], 2, "f"), ["t-cheer-f_anim", "a-cheer-f_anim"], "teens: theirs, then the adults'")
         self.assertEqual(face3d.anim_names(["{a}-cheer-{s}"], 1, "m"), ["c-cheer-m_anim"])
@@ -513,7 +513,7 @@ class Face3dTests(unittest.TestCase):
             self.assertIsNone(p.bottom_for("a:1", 3, "m"), "no men's bottoms here")
             asked = []
 
-            def made(v, key, cut, turns=None, head=None):
+            def made(v, key, cut, turns=None, head=None, shape=None):   # (0.72: shape, a fat or pregnant body)
                 asked.append((key, cut))
                 return [({"pos": key}, "tex-" + key, False)]
             p._body_mesh = made
@@ -1555,6 +1555,80 @@ class Face3dTests(unittest.TestCase):
             self.assertEqual(db["by_key"][next(k for k, v in gz.items() if v[0] == "afhairbraidsup_black")]["group"],
                              db["by_key"][next(k for k, v in gz.items() if v[0] == "tfhairbraidsup_black")]["group"])
 
+
+
+class BodyShapeTests(unittest.TestCase):
+    """(Studio 0.72) fat, pregnancy and fitness (C1, C2), the teen skeleton (C3), clips scaled the game's way (C4)
+    and the elder stoop (C8)."""
+
+    def test_body_flags_to_shape(self):
+        self.assertEqual(face3d.body_shape(0), (0.0, 0.0, ""))
+        self.assertEqual(face3d.body_shape(0x1), (1.0, 0.0, "soft"))
+        self.assertEqual(face3d.body_shape(0x10 | 0x1), (1.0, 0.0, "cut"), "fit wins over fat for the skin")
+        self.assertEqual(face3d.body_shape(0x2)[1], 1.0)
+        self.assertEqual(face3d.body_shape(0x4)[1], 0.5)
+        self.assertEqual(face3d.body_shape(0x8)[1], 0.0, "not showing yet")
+        self.assertEqual(face3d.body_shape(None), (0.0, 0.0, ""))
+        self.assertEqual(face3d.body_shape(True), (0.0, 0.0, ""))
+        self.assertEqual(face3d.body_flags({"age": "Adult", "body": 0x10}), 0x10)
+        self.assertEqual(face3d.body_flags({"age": "Young Adult", "body": 0x1}), 0x1)
+        self.assertEqual(face3d.body_flags({"age": "Child", "body": 0x10}), 0, "children are drawn as they always were")
+        self.assertEqual(face3d.body_flags({"age": "Teen"}), 0)
+
+    def _mesh(self, morphs):
+        m = face3d.Mesh.__new__(face3d.Mesh)
+        m.v = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0)]
+        slots = struct.pack("<4B", 0, 1, 255, 255) * 2   # (morph 0 then morph 1, through delta lists 0 and 1)
+        d0, d1 = struct.pack("<3f", 0, 0.1, 0) * 2, struct.pack("<3f", 0, 0, 0.2) * 2
+        m._g = {"groups": [(0,)], "links": [([0, 1, 2],)], "morphs": morphs,
+                "els": [(face3d.E_MORPH_SLOTS, 0, slots), (face3d.E_MORPH_DELTAS, 0, d0), (face3d.E_MORPH_DELTAS, 1, d1)]}
+        return m
+
+    def test_shaped_applies_the_morphs_by_name(self):
+        m = self._mesh([("", "fattop"), ("", "pregtop")])
+        self.assertIs(face3d.shaped(m), m, "nothing to apply")
+        f = face3d.shaped(m, fat=1.0)
+        self.assertEqual([list(map(lambda x: round(x, 6), p)) for p in f.v], [[0, 0.1, 0], [1, 0.1, 0]])
+        self.assertIs(face3d.shaped(m, fat=1.0), f, "kept, so the same mesh comes back")
+        both = face3d.shaped(m, fat=1.0, preg=0.5)
+        self.assertAlmostEqual(both.v[0][2], 0.1, places=6)
+        self.assertEqual(m.v[0], (0.0, 0.0, 0.0), "the mesh itself is untouched")
+        other = self._mesh([("", "other"), ("", "another")])
+        self.assertIs(face3d.shaped(other, fat=1.0), other, "a mesh without those shapes keeps its shape")
+
+    def test_teen_skeleton_is_the_adult_stretched(self):
+        sk = {"root": {"parent": None, "t": (0.0, 0.0, 1.0)}, "spine2": {"parent": "root", "t": (0.0, 0.2, 0.0)},
+              "neck": {"parent": "spine2", "t": (0.0, 0.1, 0.0)}, "l_thigh": {"parent": "root", "t": (0.1, 0.0, 0.0)},
+              "l_hand_ikctr": {"parent": "root", "t": (0.3, 0.4, 0.5)}, "l_foot": {"parent": "l_thigh", "t": (0.0, 0.4, 0.0)}}
+        t = face3d.stretched_skeleton(sk, 0.94)
+        self.assertEqual(t["root"]["t"], (0.0, 0.0, 1.0), "the top of the tree isn't moved")
+        self.assertAlmostEqual(t["spine2"]["t"][1], 0.2 * (1 - 0.06 * 0.9))
+        self.assertAlmostEqual(t["neck"]["t"][1], 0.1 * (1 - 0.06 * 0.25))
+        self.assertAlmostEqual(t["l_thigh"]["t"][0], 0.1 * 0.94, msg="the thighs along their own axis")
+        self.assertAlmostEqual(t["l_foot"]["t"][1], 0.4 * 0.94, msg="the rest: y, all of it")
+        self.assertEqual(t["l_hand_ikctr"]["t"], (0.3, 0.4, 0.5), "IK controls aren't stretched")
+        self.assertEqual(sk["neck"]["t"], (0.0, 0.1, 0.0), "the adult's is untouched")
+
+    def test_clips_scale_heights_only(self):
+        an = {"ticks": 1000, "bones": {"root_trans": {"pos": [[(0, 1.0)], [(0, 2.0)], [(0, 1.0)]]},
+                                       "l_hand_ikctr": {"pos": [[(0, 0.3)], [(0, 0.4)], [(0, 1.2)]]},
+                                       "l_foot_ikctr": {"pos": [[(0, 0.1)], [(0, 0.2)], [(0, 0.05)]]}}}
+        out = face3d.scaled_anim(an, 0.94)
+        self.assertEqual(out["bones"]["root_trans"]["pos"][:2], an["bones"]["root_trans"]["pos"][:2], "travel across the floor kept")
+        self.assertAlmostEqual(out["bones"]["root_trans"]["pos"][2][0][1], 0.94)
+        self.assertAlmostEqual(out["bones"]["l_hand_ikctr"]["pos"][2][0][1], 1.2 * 0.94)
+        self.assertEqual(out["bones"]["l_foot_ikctr"], an["bones"]["l_foot_ikctr"], "feet land on the same spots")
+        self.assertIs(face3d.scaled_anim(an, 1.0), an)
+
+    def test_elder_stoop_is_added(self):
+        layer = {"bones": {"spine1": {"rot": [[(0, 10.0)], [(0, 0.0)], [(0, 0.0)]]}, "head": {"rot": [[(0, -14.0)], [(0, 0.0)], [(0, 0.0)]]},
+                           "still": {"rot": [[(0, 0.0)], [(0, 0.0)], [(0, 0.0)]]}}}
+        an = {"ticks": 1000, "bones": {"spine1": {"rot": [[(0, 2.0), (500, 4.0)], [(0, 1.0)], [(0, 0.0)]]}}}
+        out = face3d.stooped_anim(an, layer)
+        self.assertEqual(out["bones"]["spine1"]["rot"][0], [(0, 12.0), (500, 14.0)])
+        self.assertEqual(out["bones"]["head"]["rot"][0], [(0.0, -14.0)], "a bone the clip doesn't move gets the layer's turn")
+        self.assertNotIn("still", out["bones"])
+        self.assertEqual(an["bones"]["spine1"]["rot"][0], [(0, 2.0), (500, 4.0)], "the clip itself is untouched")
 
 
 class LookalikeTests(unittest.TestCase):

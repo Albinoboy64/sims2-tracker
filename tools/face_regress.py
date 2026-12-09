@@ -33,6 +33,13 @@ def _load(code):
     return db, face3d
 
 
+def _genes(s):
+    """A Sim's genes as server.py passes them to face3d (0.72: with their Body Flags, so fat, pregnant and fit Sims are
+    drawn as the tracker draws them; older code ignores the extra key)."""
+    import face3d
+    return dict(s.get("genes") or {}, body=face3d.body_flags(s) if hasattr(face3d, "body_flags") else s.get("body", 0))
+
+
 def H(o):
     return hashlib.sha256(json.dumps(o, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
@@ -92,7 +99,7 @@ def hashes(scratch, code):
         for args in [dict(), dict(whole=True), dict(whole=True, studio=True), dict(outfit="formal", oseed=5, whole=True)]:
             key = f"{s['first']} {s['last']} {sorted(args.items())}"
             try:
-                out[key] = _split(p.sim_face(f, dict(s.get("genes") or {}), **args), out)
+                out[key] = _split(p.sim_face(f, _genes(s), **args), out)
             except Exception as e:
                 out[key] = "error " + type(e).__name__
     couples, seen = [], set()
@@ -113,7 +120,7 @@ def hashes(scratch, code):
             for whole in (False, True):
                 key = f"baby {a['first']}+{b['first']} {seed} {whole}"
                 try:
-                    out[key] = _split(p.children(fa, fb, dict(a.get("genes") or {}), dict(b.get("genes") or {}), seed, whole=whole), out)
+                    out[key] = _split(p.children(fa, fb, _genes(a), _genes(b), seed, whole=whole), out)
                 except Exception as e:
                     out[key] = "error " + type(e).__name__
     for s in [x for x in sims if x.get("species") and not x.get("dead")][:4]:
@@ -166,7 +173,7 @@ def _hood_sims(scratch, face3d, store, p, hood_id, limit):
         tag = f"{hood.get('name') or hood_id} | {s['first']} {s['last']} ({s.get('age')}) {s['guid']}"
         for view, args in (("face", {}), ("whole", {"whole": True})):
             try:
-                face = p.sim_face(f, dict(s.get("genes") or {}), **args)["face"]
+                face = p.sim_face(f, _genes(s), **args)["face"]
                 _parts(f"{tag} {view}", face, out)
             except Exception as e:
                 out[f"{tag} {view}"] = "error " + type(e).__name__

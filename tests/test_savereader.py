@@ -117,6 +117,12 @@ class SaveReaderTests(unittest.TestCase):
         self.assertNotIn("influence", S._extra_fields(self.details(age=0x03, o170=("<H", 500)), 0x36, 0, None),
                          "children have no influence")
 
+    def test_body_flags(self):
+        # (Studio 0.72) person data 0xAE: fat, the three pregnancy stages and fit, kept only when one is set
+        self.assertEqual(S._extra_fields(self.details(oAE=("<H", 0x11)), 0x36, 0, None)["body"], 0x11)
+        self.assertEqual(S._extra_fields(self.details(oAE=("<H", 0x24)), 0x36, 0, None)["body"], 0x4, "only the five known bits")
+        self.assertNotIn("body", S._extra_fields(self.details(), 0x36, 0, None))
+
     def test_apartment_life_reputation(self):
         x = S._extra_fields(self.details(o1D4=("<h", -50)), 0x36, 0, None)
         self.assertEqual(x["reputation"], -50)

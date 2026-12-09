@@ -841,6 +841,9 @@ class SceneFiles(TempCase):
         self.assertNotIn("acc", self.sc.photo_sim(self.sc.save_photo_sim(dict(good, acc={}))["id"]))
         self.assertIs(self.sc.photo_sim(self.sc.save_photo_sim(dict(good, sims=True))["id"])["sims"], True)   # (0.71: the Sims-style face)
         self.assertNotIn("sims", self.sc.photo_sim(self.sc.save_photo_sim(dict(good, sims="yes"))["id"]))
+        self.assertEqual(self.sc.photo_sim(self.sc.save_photo_sim(dict(good, body="fat"))["id"])["body"], "fat")   # (0.72, B6: the body shape)
+        self.assertNotIn("body", self.sc.photo_sim(self.sc.save_photo_sim(dict(good, body="huge"))["id"]))
+        self.assertEqual(studio.PHOTO_BODIES, {"fit": 0x10, "fat": 0x1})
         for bad in ({"glasses": "nope"}, {"hat": "eyeglassesthinrims"}, {"glasses": 3}, ["eyeglassesthinrims"], "eyeglassesthinrims"):
             with self.assertRaises(studio.Bad, msg=bad):
                 self.sc.save_photo_sim(dict(good, acc=bad))
