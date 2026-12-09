@@ -754,6 +754,35 @@ overlaps the picture's hair by only 0.62. **Next:** put it in front of people in
 closest style against made to the photo), and switch it on only if they pick it. Recolouring to the photo's own hair
 colour waits for B10 (0.69).
 
+### B3, D2 and B2 after the carried face (9 Dec)
+All three were planned against the old literal fit. The carried face (B14, adopted from round 2) changes what each
+one would do:
+- **B3, a prior from real Sims: retired.** The carried face already places every slider at real Sims' average plus
+  the person's difference times real Sims' spread over people's. So it is centred and spread as real Sims are, which
+  is what B3's prior was for. Adding the prior to the fit underneath would pull the person's difference from
+  people's average, a quantity in human units, towards the Sims' average, counting the same thing twice. On the
+  literal fit it was already tried and not kept (strength 1: FaceNet down 0.016, table above).
+- **D2, the game's head against people's: done by construction.** The carried face removes the average person's
+  photo reading (which holds the human-to-Sim gap: the longer Sim nose, the shorter lower face) and adds the
+  average real Sim. So game-shaped features aren't read as the person's own, which is what D2 was to make sure of in
+  B2 and B4.
+- **B2, a closer look at unusual values: not needed for the default face.** Each carried slider's distance from real
+  Sims' average, in real Sims' spread, is the person's own distance from people's average (at gain 1). So B2's two
+  tests (past the game's 99th percentile, past 2.5 human SD) become one. On the 27 tuning portraits and Rod's photos:
+
+| Run | Sliders past real Sims' 99% (expected by chance: 1%) | At ±1 | Median distance (real Sims' SD) |
+|---|---|---|---|
+| Carried face, no search (the default) | 9 of 1,431 (0.6%) | 0 | 0.65 |
+| Search held within half a spread | 27 (1.9%) | 0 | 0.73 |
+| Search held within one spread | 54 (3.8%) | 0 | 0.86 |
+| Today's search (Find a closer likeness) | **334 (23.3%)** | 9 | 1.34 |
+
+  The default face is no more unusual than real Sims are, so a closer look has nothing to catch. Today's search is
+  another matter: almost a quarter of its sliders end further out than 99 in 100 real Sims, and every portrait has
+  several. That goes into the round 3 decision. If people pick today's search, B2's check is built for its result
+  (each slider held within the game's 99% unless a second look at the photo confirms it). If they pick the held
+  search, or none, B2 stays unbuilt.
+
 ### Research pass, part 3 (8 Dec; reading only, nothing downloaded)
 Full notes in the session notes (`model_research_8dec_part3.md`). What each open item starts from:
 - **B11 age:** MiVOLO v2 (best open model in a February 2026 test of 34) in the capture helper. Its weights are
