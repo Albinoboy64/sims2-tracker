@@ -1475,21 +1475,38 @@ game at 2560 x 1440. The test package was taken out of Downloads afterwards; Dow
   - a BINX catalogue entry, whose 3IDR points to the AGED as the object and to a collection (COLL, type
     `gamesim`) as its bin.
 
-  Create-a-Sim's Sim Bin (the button beside the dice on step 1) shows exactly the 24 adult women of the
-  `gamesim` collection the test Sim pointed to. Its other tab is the player's own collections, and it has no way to
-  save a Sim.
-- **Four tests, none listed.** A premade's records were copied into a package of its own (`tools/savedsim_test.py`,
-  14 or 20 records, read back cleanly) and put in the Legacy copy's new SavedSims folder: under the file's own group
-  (0xFFFFFFFF) with a plain name; the same with a 16-hex-digit name, as Body Shop names its files; with a group of
-  its own (0x7E5A1C0x) and a hex name; and in Downloads instead. Create-a-Sim's Sim Bin stayed at 24 adult women
-  each time, so the game offered none of them. The game was closed by force, so it wrote no Groups.cache, and the
-  test can't show whether the files were opened at all.
-- **Not known yet:** what a real Body Shop file has that a premade's records don't (perhaps a ToolSim bin entry, a
-  name string, a thumbnail, or a resource Body Shop alone writes). The decompile shows the catalogue reading
-  SavedSims at its top level only (Code.c 2224504, 2209557), but the filter goes through virtual calls again.
-- **Next:** one real saved Sim made by Body Shop, from a trusted site (a download that needs the owner's yes), to
-  copy its layout exactly. Then the same test with a photo Sim's face in it.
-- The Legacy copy was put back as it was: the SavedSims folder removed and Downloads back to its five mods.
+  Create-a-Sim's Sim Bin (the button beside the dice on step 1) lists Sims of the age and sex chosen on step 1. Its
+  other tab is the player's own collections, and it has no way to save a Sim.
+- **A mistake in the first four tests.** AGED age 16 is elder (0x10; adult is 8, as `ccscan.AGES` has it), so the
+  "adult women" the tool copied were elder premades, and the tests looked for them in the adult women's list. So the
+  first four tests (plain and hex file names, the file's own group and a group of its own, SavedSims and Downloads)
+  showed nothing either way.
+- **A real saved Sim (10 Dec, owner's yes):** "Toothless Joe" by DinaMarBoobs on Mod The Sims (base game, no custom
+  content; kept in `Desktop\Claude\downloads\savedsim-reference` with its hashes, read only). Its .Sims2Pack holds one
+  SavedSims package, `b4aa8631_9af3ed76.package`, of 15 records, all in group 0xFFFFFFFF (plus the compression
+  directory). Its scene-graph names keep Body Shop's own group text (`#0x6f004a75!`). Its catalogue entry (BINX) points
+  to the AGED and to the saved Sims collection 0x0FFEFEFE:0x0FFE0001, with binidx 1 and objectidx 2. Its AGED and
+  skin GZPS carry fields the premades' lack: product 0, allowedparts 63, a creator ID and validparts 0xFFFFFFFF on
+  the AGED; version 6, product 65535 and priority 0 on the skin. Put in the Legacy copy's SavedSims folder, Joe was
+  listed first among elder men with the custom content star, and loaded.
+- **Gate c passed: a tracker-made saved Sim is listed.** `tools/savedsim_test.py --saved --fields aged,skin` (an
+  elder premade copied into group 0xFFFFFFFF, filed as Joe's file is, with his extra fields) was listed first among
+  elder women with the star, and loaded with her own face and clothes. A man made with only the AGED fields was
+  listed too, but drawn as Joe: both files used AGED 0xFFFFFFFF:1 and the same record numbers, so the game mixed
+  them up. **So each saved Sim needs record numbers no other saved Sim uses.** Whether the extra fields are needed
+  wasn't separated (the woman had both kinds).
+- **Gate e passed: Create-a-Family keeps her.** Named, given an aspiration and turn-ons, and accepted as the
+  "Savedsim" family: the game saved the neighbourhood and wrote her character file (E001_User00491) with her name
+  and her own copy of the face record. Every stored age and sex (24 keys) matches the saved Sim's file within
+  0.024 mm, except the elder keys (her own age), which the game rebuilt (up to 8 mm). So a photo Sim's baked faces
+  would carry into the game, and a born child's genes would then come from that copy.
+- **Left in the Legacy copy:** the Savedsim family in Belladonna Cove's Family Bin (test neighbourhood only; the
+  backup from 9 Dec is unchanged). The SavedSims folder was removed again and Downloads is back to its five mods.
+- **What a real feature would need (owner's decision first):** writing into SavedSims (a new place for the
+  tracker to write, beside `Downloads\Sims 2 Tracker made`); group 0xFFFFFFFF with record numbers unique per Sim,
+  where today's rules require group 0x1C050000; the checker taught AGED, 0xCCCEF852, GMND, CRES and BINX; and a
+  photo Sim's own faces baked for every age and sex by the §7 formula (A6) with its face mesh, in place of the
+  premade's.
 - **A Sim made, saved and loaded without the test package:** Gateb Gatebtest (E001_User00490, heavier body) was
   made in Create-a-Sim, put in the Family Bin (the game saved the neighbourhood), and after the package was taken
   out and the game restarted, her family opened and she was drawn normally. Her file holds her own baked face
