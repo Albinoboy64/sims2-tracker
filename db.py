@@ -28,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(HERE, "tracker.db")
 # Bump when the decoder starts reading something new, so stored neighborhoods
 # are re-read once on start-up (3 = family trees + life-stage portraits).
-DECODER_VERSION = 28  # 28 = voice type for Studio's voices; 27 = body flags (fat, pregnant, fit) for the 3D views; 26 = memories, inventories and wants in base-game-format neighborhoods (Pleasantview, Strangetown, Veronaville until played in a newer game); 25 = bios, household and neighborhood stories, born personality, school, inventory (illness, clubs, rewards), the game that last saved; 24 = wants and fears for every Sim (not just one), pregnancies, base-game careers; 23 = raw genes for the game-exact Baby Planner, "passes on no genes"; 22 = skin tone range genes, alien eyes, game skin names; 21 = reputation, grilled cheese; 20 = hidden skills, fitness, influence, witch magic, learned abilities; 19 = life stories (memories, births, deaths) told once per neighborhood; 18 = life states (vampire, werewolf, PlantSim, zombie, witch); 17 = lots, memories and witches; 16 = pets told apart from Sims (species); 15 = light and dark blue eyes the right way round; 14 = attraction, grades, job performance, interests, college, groups; 13 = where each household lives (University, Downtown...), 12 = Young Adults at college, 11 = turn-ons from pre-Apartment Life records, 10 = hobby enthusiasm and stored chemistry, 9 = talent badges, 8 = turn-ons and genes; 4 = neighborhood pictures, 5 = birthdays + Seasons household fix + health check,
+DECODER_VERSION = 29  # 29 = the real age countdown (0xC2) and the stage length; 28 = voice type for Studio's voices; 27 = body flags (fat, pregnant, fit) for the 3D views; 26 = memories, inventories and wants in base-game-format neighborhoods (Pleasantview, Strangetown, Veronaville until played in a newer game); 25 = bios, household and neighborhood stories, born personality, school, inventory (illness, clubs, rewards), the game that last saved; 24 = wants and fears for every Sim (not just one), pregnancies, base-game careers; 23 = raw genes for the game-exact Baby Planner, "passes on no genes"; 22 = skin tone range genes, alien eyes, game skin names; 21 = reputation, grilled cheese; 20 = hidden skills, fitness, influence, witch magic, learned abilities; 19 = life stories (memories, births, deaths) told once per neighborhood; 18 = life states (vampire, werewolf, PlantSim, zombie, witch); 17 = lots, memories and witches; 16 = pets told apart from Sims (species); 15 = light and dark blue eyes the right way round; 14 = attraction, grades, job performance, interests, college, groups; 13 = where each household lives (University, Downtown...), 12 = Young Adults at college, 11 = turn-ons from pre-Apartment Life records, 10 = hobby enthusiasm and stored chemistry, 9 = talent badges, 8 = turn-ons and genes; 4 = neighborhood pictures, 5 = birthdays + Seasons household fix + health check,
                      # 6 = skills, personality, relationships, wants, lot save times, 7 = aspiration points
 
 # Fields whose changes are written to the history log.
@@ -247,6 +247,9 @@ def diff_snapshots(a, b):
     return log
 
 
+AGES_FROM = "countdown"
+
+
 def _stats_row(data):
     """A small summary of the neighbourhood at this save, for the stats page."""
     sims = {s["guid"]: s for s in data["sims"] if not s.get("species")}   # pets aren't Sims in the stats
@@ -265,14 +268,16 @@ def _stats_row(data):
             if s["age"] in pop:
                 pop[s["age"]] += 1
             skill_pts += sum((s.get("skills") or {}).values())
-            if s.get("age_days_left"):
+            if s.get("age_days_left") is not None:
                 ages[s["guid"]] = [s["age"], s["age_days_left"]]
     away = sorted(s["guid"] for s in sims.values() if s.get("away"))   # out with a community-time mod (audit TM4)
     people = list(sims.values())
     townies = sum(1 for s in people if not s["playable"] and not s["dead"] and (s["first"] or s["last"]))
     return {"pop": pop, "households": households, "members": members, "townies": townies,
             "dead": sum(1 for s in people if s["dead"]), "funds": funds, "skills": round(skill_pts, 1),
-            "ages": ages, "pets": sum(1 for s in data["sims"] if s.get("species") and s.get("playable") and not s["dead"]),
+            # "ages_from": these are the game's real countdowns. Rows without it are from before December 2026, when
+            # the tracker stored each stage's full length here (it never went down), so Rotation leaves them out.
+            "ages": ages, "ages_from": AGES_FROM, "pets": sum(1 for s in data["sims"] if s.get("species") and s.get("playable") and not s["dead"]),
             **({"away": away} if away else {})}
 
 
@@ -1006,13 +1011,16 @@ class Store:
             ups = {x[0]: x[1] for x in self.conn.execute(
                 "SELECT subject, COUNT(*) FROM changes WHERE hood=? AND source='past' AND (old IN (?,?,?) OR substr(old, 2) IN (?,?,?)) "
                 "GROUP BY subject", (hood, *grew, *grew))}
-        ages = (json.loads(r["data"]).get("ages") or {}) if r else {}
+        row = json.loads(r["data"]) if r else {}
+        # only a first reading with the real countdowns: before December 2026 these held each stage's full length
+        ages = (row.get("ages") or {}) if row.get("ages_from") == AGES_FROM else {}
         order, out = ("Baby", "Toddler", "Child", "Teen"), {}
         for g, (age, left) in ages.items():
             length = self.STAGE_DAYS.get(age)
-            if not length or not isinstance(left, (int, float)) or not 0 < left <= length:
+            # a stage's countdown starts at its length less 1 (the bar) and runs to -1
+            if not length or not isinstance(left, (int, float)) or not -1 <= left < length:
                 continue
-            ago, got = length - left, []
+            ago, got = length - 1 - left, []
             if age == "Adult":
                 got.append(["Adult", ago])
             elif age in order[1:]:
@@ -1861,14 +1869,17 @@ class Store:
             prev = e
         return out
 
+    # where a new stage's countdown starts (its length, on the game's default lifespans)
     STAGE_START = {"Toddler": 3, "Child": 7, "Teen": 14, "Adult": 28}
     NEXT_AGE = {"Baby": "Toddler", "Toddler": "Child", "Child": "Teen", "Teen": "Adult"}
 
     @classmethod
     def _days_between(cls, before, after, members):
-        """Sim days a household played between two age-bar snapshots ({guid: [age, days left]}).
-        A household only ages while it's being played, so the drop in its Sims' age bars is
-        the number of days played. Median of the members, so one odd Sim doesn't skew it."""
+        """Sim days a household played between two age-countdown snapshots ({guid: [age, days left]}).
+        A household only ages while it's being played, so the drop in its Sims' countdowns is
+        the number of days played. Median of the members, so one odd Sim doesn't skew it.
+        A Sim who grew up in between ran their old countdown down to -1 (one more 6 pm tick than the days that were
+        left), then started the new stage's at its length."""
         days = []
         for g in members:
             b, a = before.get(g), after.get(g)
@@ -1878,7 +1889,7 @@ class Store:
             if age1 == age0 and left0 >= left1:
                 days.append(left0 - left1)
             elif cls.NEXT_AGE.get(age0) == age1 and age1 in cls.STAGE_START and left1 <= cls.STAGE_START[age1]:
-                days.append(left0 + cls.STAGE_START[age1] - left1)   # grew up during the session
+                days.append(left0 + 1 + cls.STAGE_START[age1] - left1)   # grew up during the session
         if not days:
             return None
         days.sort()
@@ -1940,8 +1951,8 @@ class Store:
             hit = self._ages.get(hood)
             if hit and hit[0] == sig:
                 return hit[1]
-            rows = [(r["stamp"], d.get("ages"), frozenset(d.get("away") or ())) for r in
-                    self.conn.execute("SELECT stamp, data FROM stats WHERE hood=? ORDER BY stamp", (hood,))
+            rows = [(r["stamp"], d.get("ages") if d.get("ages_from") == AGES_FROM else None, frozenset(d.get("away") or ()))
+                    for r in self.conn.execute("SELECT stamp, data FROM stats WHERE hood=? ORDER BY stamp", (hood,))
                     for d in (json.loads(r["data"]),)]
             rows = [(t, a, w) for t, a, w in rows if a is not None]
             self._ages[hood] = (sig, rows)

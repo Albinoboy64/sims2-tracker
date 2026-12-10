@@ -252,7 +252,7 @@ class PageTests(unittest.TestCase):
         hood = {"id": "1~N001", "name": "Test Valley", "stamp": now, "up_next": 1, "order": [1], "sessions": [[now - 3600, now - 60]],
                 "families": [{"id": 1, "name": "Roseland", "funds": 900, "bin": False, "area": "", "last_played": now - 3 * 86400,
                               "members": [{"guid": "0000a001", "first": "Arthur", "last": "Roseland", "gender": "Male", "age": "Teen",
-                                           "age_days_left": 1, "face": False}]}],
+                                           "age_days_left": 0, "face": False}]}],
                 "changes": [{"at": now - 120, "who": "Arthur Roseland", "what": "In the game", "field": "event", "source": "game",
                              "text": "Sim Shrink visit at 165 Sim Lane (seen in the game)"}]}
         calls = []
@@ -296,7 +296,7 @@ class PageTests(unittest.TestCase):
         self.assertGreater(len([c for c in calls if c.startswith("/api/hood/")]), 1, "the page didn't poll again")
         self.assertIn("Roseland", dom, "the household went when the PC stopped answering")
         self.assertIn("Played 3 days ago", dom)
-        self.assertIn("Grows up tomorrow", dom)
+        self.assertIn("Grows up in 1 Sim day<", dom, "a countdown of 0 is the last day: they change at the next 6 pm")
         self.assertIn('aria-hidden="true">AR</span>', dom, "initials when there's no face")
         self.assertRegex(dom, r'id="away"[^>]*>Can.t reach the tracker on your PC\. Is it on, and is this phone on the same Wi-Fi\? Showing what it last sent')
 

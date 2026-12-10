@@ -364,8 +364,9 @@ shows its description, and Lots shows the neighbourhood's own story.
     game saving the whole neighbourhood, not turns.
   - **Before the tracker:** with old copies, Keeping in step also shows the Sim
     days each household played before the tracker started, from the drop in
-    its Sims' age bars from one copy to the next (and from the last copy to the
-    tracker's first reading). The game keeps no record of real time played, so
+    its Sims' age countdowns from one copy to the next (and from the last copy to the
+    tracker's first reading). Saves the tracker recorded before December 2026 don't
+    count: it read each stage's full length then, which never goes down. The game keeps no record of real time played, so
     real time only counts from when the tracker started.
 - A household's panel lists its Sims first, with **Plan**, **Last turn** (what
   happened the last time you played them) and **While you were away** (what
@@ -374,7 +375,11 @@ shows its description, and Lots shows the neighbourhood's own story.
   your own notes, newest first, grouped by the save they came from (game events
   by the play session they happened in). A couple's changes in one save make one
   line. Chips filter by kind of change, and a list picks one household.
-- **Birthdays:** who grows up next, from each Sim's age bar.
+- **Birthdays:** who grows up next, from each Sim's age countdown. The game takes a
+  day off it at 6 pm each Sim day the household is played and changes the Sim once it
+  goes below 0, so a Sim with 2 days left grows up after 3 more Sim days. "Now" means
+  they're due: they grow up once they're awake, or the next time you play them. On
+  their last day the Sim's page says a birthday cake works.
 - **Wants before a turn:** the household up next in Rotation lists each
   Sim's wants and fears from their last save. **⬇ Rotation spreadsheet** (at
   the bottom of Rotation) downloads every household laid out like
@@ -530,7 +535,8 @@ shows its description, and Lots shows the neighbourhood's own story.
   lot**, and everyone outside the household is marked as visiting (since 7.43).
   Since 7.49 Live also shows **This turn**: the Sim days played this round against
   your turn length, counting those since the last save from how far the Sims' age
-  bars have dropped (the way Rotation counts), and how long you've been on the lot.
+  countdowns have dropped (the way Rotation counts; Live link 19 and later, as older
+  ones read the stage's length instead), and how long you've been on the lot.
   Each Sim shows their aspiration meter and Reward points, and **Since the last
   save**: whole skill points gained or lost, and relationships that moved by 5 or
   more (the biggest three). Which meter values make each colour in the game hasn't
@@ -544,7 +550,7 @@ shows its description, and Lots shows the neighbourhood's own story.
   and any rain, snow or hail on the lot. The weather hasn't been checked in the game.
   A Sim who grew up since the save is left out of the turn's Sim days, since their
   age bar started again (since 7.52). Since 7.53 Live starts with **Needs you**:
-  a need or mood in the red, someone growing up tomorrow, or job performance
+  a need or mood in the red, someone growing up at the next 6 pm, or job performance
   falling (the household's own Sims only). Then the lot at a glance (game time,
   weather, Sims here, this turn, time on the lot, money, bills, the lot's value),
   a note when ageing or free will is off, the household, **Visitors** named by
@@ -1034,6 +1040,11 @@ save made while the tracker happens to be reading can't be held up by it.
 Things the tracker can't do yet, or can only guess. Ideas left for later are in
 [docs/PARKED.md](docs/PARKED.md).
 
+- **Sim days from before December 2026:** until then the tracker read each life
+  stage's full length instead of the age countdown, so saves it recorded before
+  that don't add to Rotation's Sim days, and "grew up about N days before the
+  tracker" isn't shown for neighbourhoods it first read before then.
+
 - **The Live link's folder** (Documents\EA Games\<game>\TS2Tracker) is trusted for
   history: a program that writes made-up lines there could add made-up reloads, Sim
   Shrink visits or aspiration changes. Anything able to do that could also change the
@@ -1041,7 +1052,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 
 - **Very short visits:** since 7.53 a lot saved with nothing about its household's
   Sims changed isn't counted as played, because quitting without saving rewrites the
-  lot as it was. A visit so short that nothing changed at all (no age bar, skill,
+  lot as it was. A visit so short that nothing changed at all (no age countdown, skill,
   relationship, memory or money) isn't counted either. Since 7.56 the household's
   relationships are compared too, so a short visit where they only talked counts;
   since 7.57 only when the Live link saw that household played (without it, a lot the
@@ -1218,7 +1229,17 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   The Mod Archive and backups (`modarchive.py`) are in `data\Custom Content
   Archive` (each mod once, by its SHA-256) and `data\Custom Content Backups`
   (a `list.json` per backup, and a `files.zip` if you chose the files).
-- How the save is read: aspiration reward points are stored divided by 10 at
+- How the save is read: the age countdown is person data 91 (SDSC 0xC2), a signed
+  number of days left in the stage. The game takes 1 off at 6 pm each Sim day while
+  ageing is on and the household is played, and changes the Sim once it's below 0
+  and they're awake (an elder dies), so each stage lasts its length plus 1 day; each
+  new stage starts it at the stage's length (person data 156, SDSC 0x144: baby 2,
+  toddler 3, child 7, teen 14, adult 28, elder 10-19 plus an aspiration bonus). A
+  birthday cake works from 0. Before December 2026 the tracker read 0x144 as the days
+  left, so its countdowns never went down: in 82 saves of the owner's game it held
+  only stage lengths, while 0xC2 reads 1 for Olive Specter and 0 for Johnny Smith,
+  premade Sims near the end of their stage (research note `rules_g1_g4_g5.md`, from
+  the game's Age controller). Aspiration reward points are stored divided by 10 at
   SDSC 0x14E; turn-ons and turn-offs are bit flags at 0x178/0x17A and 0x17C/0x17E
   (bits 0–13 follow the game's own list, later ones are 2 places on); genes come
   from each Sim's DNA record (hair 1 black, 2 brown, 3 blond, 4 red; key 6 the
@@ -1436,6 +1457,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   ignored (one dated 2099 held back every later event), more than 50 notes in one
   second are taken once, and adding the Live link won't replace a different
   TS2Tracker.lua already in the Lua folder.
+  Bridge 19 (December 2026, Part 6 of the 3D plan) also reads person data 91, the age
+  countdown: bridges 16 to 18 read only 156, the stage's full length, so Live's ages and
+  Sim days since the save stood still. With an older bridge the tracker ignores its age
+  reading and Live asks for the update.
   Bridge 5 (7.31) reads a
   `keep` line in `want.txt`: the neighbour ids of the household being played
   (simulator global 9), which on a lot already holding 40 Sims take the place of
@@ -1858,7 +1883,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   About a third of memories carry 0/0/0. Whether households share one calendar
   isn't known, so days are only compared within a household. Grow-ups are counted
   back from the first reading's age and days left with stage lengths of 3 (baby), 4
-  (toddler), 8 (child), 15 (teen) and 29 (adult), trimmed to the number of grow-up
+  (toddler), 8 (child), 15 (teen) and 29 (adult) (a stage's countdown starts at its
+  length less 1 and runs to -1; only first readings from December 2026 on, when the
+  tracker started reading the real countdown), trimmed to the number of grow-up
   memories the Sim gained since the game's original copy. The original copy is read
   once per neighbourhood after a save (`hood:<id>:template_read`); its differences
   are stored as `source='template'` rows that only the Timeline shows.

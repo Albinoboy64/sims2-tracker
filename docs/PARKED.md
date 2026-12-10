@@ -6,15 +6,21 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 
 Last checked: 6 December 2026, at 7.80.
 
+## What's new lines waiting for a release
+
+Ready for `WHATS_NEW` in index.html when the owner decides on a release. Take each off here when it's used.
+
+- **Part 6 of the 3D plan (the game's own rules):**
+  - "Ages and birthdays now count down the way the game does. The tracker was reading each life stage's full length
+    instead of the days left, so "grows up in" never went down. A Sim with 2 days left grows up after 3 more Sim
+    days, and "now" means they're due. Rotation's Sim days and Live's days since the save count properly too."
+  - "Live link 19 reads the age countdown while you play. Press “Update the Live link”, then restart the game."
+
 ## Small tidy-ups
 
 - **For the Studio release (7.83):** add to What's new, from Studio 0.78: "Custom content: Look inside every
   file reads every texture, mesh and animation for damage the game doesn't check." Take this off when that
   release is made.
-
-- **Tidy the Live link's header comments** (TS2Tracker.lua lines 1-22 still describe 2 ms and 600-question frames
-  and live.json relationships). Do it with the next real Live link change: the tracker compares the script byte for
-  byte, so a comment-only change would ask every player to update it and restart the game.
 
 ## Waiting on downloads
 

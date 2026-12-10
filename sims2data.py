@@ -196,10 +196,28 @@ def life_stage(d, ver):
     if age == "Adult" and ver >= 0x22 and _u16(d, O_AT_COLLEGE) == 1:
         return "Young Adult"
     return age
-# Days left in the current life stage (the age bar). Fresh Sims start one below the
-# game's stage lengths (toddler 3, child 7, teen 14, adult 28); elders' is randomised.
-# 0 means unknown (e.g. aging off for that Sim), not "today".
-O_AGE_DAYS_LEFT = 0x144
+# The age countdown: days left in the current life stage (person data 91, signed). The game takes 1 off at 6 pm each
+# Sim day while the household is played, and a Sim grows up (an elder dies) once it drops below 0 and they're awake,
+# so a Sim with N left changes after N + 1 more of those 6 pm ticks. 0 is a real value: the last day, when a birthday
+# cake works. It can go below 0 (-1 while the Sim sleeps through it; -500 after the "Age NPCs" option). Each new stage
+# starts it at the stage's length. Until December 2026 (Part 6 of the 3D plan) the tracker read 0x144 here, which is the
+# stage's full length (person data 156), so its "days left" never went down; checked on the scratch saves (10 Dec
+# 2026): 0x144 held only stage lengths in 82 saves of the owner's game, while 0xC2 reads 1 for Olive Specter and 0
+# for Johnny Smith, the premade Sims every player sees near the end of their stage. Research note rules_g1_g4_g5.md.
+O_AGE_DAYS_LEFT = 0xC2
+# The current stage's full length in days (person data 156, the age bar's size): baby 2, toddler 3, child 7, teen
+# 14, adult 28, elder 10-19 plus an aspiration bonus taken when they became an elder. An elixir that pushes the
+# countdown past it raises it to match.
+O_AGE_BAR = 0x144
+AGE_BAR_STAGES = ("Baby", "Toddler", "Child", "Teen", "Adult", "Elder")
+
+
+def age_countdown(d, ver):
+    """(days left, the stage's length) for a Sim who ages by days, else (None, None). Days left is signed: 0 is the
+    last day, and below 0 means due (young adults at college age by semesters, not days)."""
+    if life_stage(d, ver) not in AGE_BAR_STAGES:
+        return None, None
+    return _s16(d, O_AGE_DAYS_LEFT), (_u16(d, O_AGE_BAR) or None)
 # Aspiration reward points (spent in the Aspiration Rewards catalog), stored divided by 10.
 # Checked in game: Isabel Baldwin 32,500 (stored 3,250) and Benjamin Baldwin 8,500 (850).
 O_ASP_POINTS = 0x14E
@@ -1307,8 +1325,7 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
                 "version": ver,
                 "gender": "Female" if _u16(d, O_GENDER) == 1 else "Male",
                 # Young Adults don't age by days (they graduate after their semesters), so no age bar for them.
-                "age_days_left": (_u16(d, O_AGE_DAYS_LEFT) or None)
-                                 if life_stage(d, ver) in ("Baby", "Toddler", "Child", "Teen", "Adult", "Elder") else None,
+                **dict(zip(("age_days_left", "age_bar"), age_countdown(d, ver))),
                 "tree": {"parents": [], "spouses": [], "siblings": [], "children": []},
                 "skills": {k: round(_u16(d, o) / 100, 2) for k, o in SKILLS},
                 "personality": {k: _u16(d, o) // 100 for k, o in PERSONALITY},

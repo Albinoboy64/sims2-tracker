@@ -101,14 +101,17 @@ function faceHtml(s, hood) {
   const ini = (([...(s.first || "?")][0]) + ([...(s.last || " ")][0])).trim().toUpperCase();   // whole characters, as on the PC
   return `<span class="face${sex}" aria-hidden="true">${esc(ini)}</span>`;
 }
+/* Sim days until they grow up, as on the PC: the game's age countdown drops at 6 pm each Sim day and they grow up once
+   it's below 0, so N left is N + 1 days; 0 means due now. */
+const growDays = s => Math.max(0, s.age_days_left + 1);
 function growText(s) {
-  const n = s.age_days_left;
-  return n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${esc(n)} Sim days`;
+  const n = growDays(s);
+  return n === 0 ? "now" : `in ${esc(n)} Sim day${n === 1 ? "" : "s"}`;
 }
 function simHtml(s, hood) {
   const job = s.job || s.career;
   const bits = [s.age, s.aspiration, job ? `${job}${s.level ? ` (level ${s.level})` : ""}` : "", s.grade ? `grade ${s.grade}` : "", s.major || ""].filter(Boolean);
-  const grow = NEXT[s.age] && s.age_days_left != null && s.age_days_left <= 7 ? `<span class="${s.age_days_left <= 2 ? "soon" : ""}">Grows up ${growText(s)}</span>` : "";
+  const grow = NEXT[s.age] && s.age_days_left != null && growDays(s) <= 7 ? `<span class="${growDays(s) <= 2 ? "soon" : ""}">Grows up ${growText(s)}</span>` : "";
   const goal = s.ltw ? `Lifetime want: ${esc(s.ltw)}` : "";
   return `<div class="sim">${faceHtml(s, hood)}`
     + `<div><b>${esc(fullName(s))}</b><span class="muted">${esc(bits.join(" · "))}</span>`
@@ -151,7 +154,7 @@ function render() {
     const all = data.families.flatMap(f => people(f).map(s => ({...s, fam: f.name}))).filter(s => NEXT[s.age] && s.age_days_left != null)
       .sort((a, b) => a.age_days_left - b.age_days_left);
     m.innerHTML = all.length ? `<section class="card">${all.map(s => `<div class="row"><b>${esc(fullName(s))}</b> becomes ${/^[AEIOU]/.test(NEXT[s.age]) ? "an" : "a"} ${esc(NEXT[s.age])}`
-      + ` <span class="${s.age_days_left <= 2 ? "soon" : ""}">${growText(s)}</span><span class="muted">${esc(s.fam)} household</span></div>`).join("")}</section>`
+      + ` <span class="${growDays(s) <= 2 ? "soon" : ""}">${growText(s)}</span><span class="muted">${esc(s.fam)} household</span></div>`).join("")}</section>`
       : `<div class="empty">No birthdays coming up.</div>`;
   } else {
     const list = data.changes.slice(0, shown);

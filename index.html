@@ -3883,10 +3883,16 @@ function moreValue(s, k) {
 }
 const isHeir = s => mine(s, "heir") === "Yes";
 const NEXT_STAGE = {Baby: "Toddler", Toddler: "Child", Child: "Teen", Teen: "Adult", Adult: "Elder"};
+/* When a Sim grows up, from the game's age countdown (age_days_left). The game takes 1 off at 6 pm each Sim day the
+   household is played and changes the Sim once it drops below 0, so N left is N + 1 more Sim days. days 0: due now
+   (once they're awake, or the next time the household is played). cake: a birthday cake works now (0 or below). */
 function bday(s) {
-  if (!s.age_days_left || !NEXT_STAGE[s.age] || s.dead || s.gone) return null;
-  return {days: s.age_days_left, next: NEXT_STAGE[s.age]};
+  if (s.age_days_left == null || !NEXT_STAGE[s.age] || s.dead || s.gone) return null;
+  return {days: Math.max(0, s.age_days_left + 1), next: NEXT_STAGE[s.age], cake: s.age_days_left <= 0};
 }
+const bdayIn = b => b.days ? `in ${b.days} day${b.days === 1 ? "" : "s"}` : "now";
+/* An elder's Sim days left: their countdown runs out the same way, and then their life ends. */
+const elderLeft = s => s.age === "Elder" && s.age_days_left != null && !s.dead && !s.gone ? Math.max(0, s.age_days_left + 1) : null;
 const an = w => (/^[AEIOU]/.test(w) ? "an " : "a ") + w;
 const SEARCH_FIELDS = ["first", "last", "household", "age", "zodiac", "aspiration", "asp2", "ltw", "career", "job", "hobby", "partner", "group", "grade", "life"];
 function searchText(s) {
@@ -4069,7 +4075,7 @@ function renderInner(flashChanges) {
         }
         if (key === "bday") {
           const b = bday(s);
-          return `<td>${b ? `<span class="bday${b.days <= 2 ? " soon" : ""}" title="Becomes ${b.next === "Elder" || b.next === "Adult" ? "an" : "a"} ${b.next} in about ${b.days} Sim day${b.days === 1 ? "" : "s"}">🎂 ${b.days} day${b.days === 1 ? "" : "s"}</span>` : ""}</td>`;
+          return `<td>${b ? `<span class="bday${b.days <= 2 ? " soon" : ""}" title="${b.days ? `Becomes ${an(b.next)} in about ${b.days} Sim day${b.days === 1 ? "" : "s"}` : `Becomes ${an(b.next)} once awake, or when next played`}">🎂 ${b.days ? `${b.days} day${b.days === 1 ? "" : "s"}` : "now"}</span>` : ""}</td>`;
         }
         if (key === "role" || key === "generation") return cell(s, key, autoValue(s.guid, key), flashChanges, next);
         return cell(s, key, s[key] ?? "", flashChanges, next);
@@ -4285,7 +4291,7 @@ function renderSimPanel() {
   const sub = [s.zodiac, whereText(s), liveFor(s.guid) ? "● live from the game" : ""].filter(Boolean).join(" · ");
   const b = !s.dead && bday(s), goal = simGoals(s.guid).find(g => !g.achieved_at);
   const chips = [s.age ? `<span class="chip">${esc(s.age)}</span>` : "",
-    b ? `<span class="chip" title="On their age bar">${esc(b.next)} in ${b.days} day${b.days === 1 ? "" : "s"}</span>` : "",
+    b ? `<span class="chip" title="${b.cake ? "From their age countdown. A birthday cake works now" : "From their age countdown"}">${esc(b.next)} ${bdayIn(b)}</span>` : "",
     isHeir(s) ? `<span class="chip">👑 Heir</span>` : "",
     goal ? `<button class="chip chip-btn" type="button" data-goal-jump title="Their goal, in the ${esc(fam?.name || "")} household's challenge">${esc(goal.title)}</button>` : ""].join("");
   $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">${esc(fullName(s))}${s.dead ? ' <span class="tag grey">died</span>' : ""}${s.gone ? ' <span class="tag grey">left the save</span>' : ""}${expectingTag(s)}${s.no_genes ? ' <span class="tag grey" title="A baby with this NPC takes all genes from the other parent">passes on no genes</span>' : ""}</h2>`
@@ -4331,7 +4337,7 @@ function renderSimPanel() {
       + fact("About", s.bio, true)
       + fact("Health", statusText(s), true)
       + fact("In their inventory", (s.status?.carrying || []).join(", "), true)
-      + (s.age === "Elder" && s.age_days_left && !s.dead ? fact("Age bar", `${s.age_days_left} Sim day${s.age_days_left === 1 ? "" : "s"} left on their elder age bar`, true) : "")
+      + (elderLeft(s) != null ? fact("Age bar", `${elderLeft(s) ? `About ${daysTxt(elderLeft(s))}` : "No Sim days"} left on their elder age bar${s.age_bar ? ` of ${s.age_bar}` : ""}`, true) : "")
       + (fam && fam.household ? fact("Last played", lastPlayedText(fam, true).replace(/^Last played /, ""), true) : "")
       + `</div>`
       + (jumps.length > 2 ? `<nav class="jump" aria-label="Sections">${jumps.map(([id, t]) => `<a href="#sec-${id}" data-jump="sec-${id}">${esc(t)}</a>`).join("")}</nav>` : "")
@@ -4552,6 +4558,7 @@ function liveTurnHtml(l) {
     const got = (rf.round_days || 0) + (since || 0), pct = Math.min(100, Math.round(got / rf.target * 100));
     out += `<div class="fact"><b>This turn</b><span class="turn-prog" title="Sim days played this round, counting those since the last save">${got >= rf.target ? "✓ " : ""}${got} of ${daysTxt(rf.target)}<span class="turn-bar"><i style="width:${pct}%"></i></span></span></div>`;
   } else if (since != null) out += `<div class="fact"><b>Since the last save</b><span>${daysTxt(since)}</span></div>`;
+  else if (l.old_ages) out += `<div class="fact"><b>Since the last save</b><span class="hint">Update the Live link to count Sim days here</span></div>`;
   if (l.lot_since) out += `<div class="fact"><b>Time on the lot</b><span>${esc(dur(Math.max(0, Date.now() / 1000 - l.lot_since)).replace("about ", ""))}</span></div>`;
   return out;
 }
@@ -4564,7 +4571,9 @@ function liveWarnings(fam) {
     const low = Object.entries(x.needs || {}).filter(([, v]) => v <= -60).map(([k]) => (name[k] || k).toLowerCase());
     if (low.length) out.push(`${who}: ${low.join(" and ")} very low`);
     else if (x.mood != null && x.mood <= -60) out.push(`${who} is in a very bad mood`);
-    if (x.age_days_left === 1 && !/elder|young adult/i.test(s.age || "")) out.push(`${who} grows up tomorrow`);
+    // the countdown at 0 is the last day: the game changes them at the next 6 pm (below 0: once they're awake)
+    if (x.age_days_left != null && x.age_days_left <= 0 && !/elder|young adult/i.test(s.age || ""))
+      out.push(x.age_days_left === 0 ? `${who} grows up at 6 pm` : `${who} grows up once awake`);
     if (x.performance != null && x.performance <= -50) out.push(`${who}'s job performance is low`);
   }
   return out.slice(0, 6);
@@ -6779,7 +6788,7 @@ const FB_NAME = {extender: "TS2 Extender", rpc: "Sims2RPC"};
 function fbEldest(A, B) {   // the couple's eldest child together: the one the next first baby probably copies
   const sims = simsByGuid(), bs = new Set(B.tree?.children || []);
   return (A.tree?.children || []).filter(g => bs.has(g)).map(g => sims.get(g)).filter(k => k && k.genes?.raw)
-    .sort((x, y) => AGE_ORDER_JS.indexOf(y.age) - AGE_ORDER_JS.indexOf(x.age) || (x.age_days_left || 99) - (y.age_days_left || 99))[0] || null;
+    .sort((x, y) => AGE_ORDER_JS.indexOf(y.age) - AGE_ORDER_JS.indexOf(x.age) || (x.age_days_left ?? 99) - (y.age_days_left ?? 99))[0] || null;
 }
 function fbLinks(st) {
   const a = (url, t) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a> <small class="hint">(${esc(url)})</small>`;
@@ -9673,7 +9682,7 @@ function birthdaysBody() {
       const items = list.filter(test);
       return items.length ? `<h3 class="sec">${label}</h3>` + items.map(({s, b, fam}) => `<div class="bd-row">${faceHtml(s)}<div><button class="simlink" data-open-sim="${s.guid}">${esc(fullName(s))}</button>`
         + `<small>${esc(s.age)} → ${esc(b.next)} · ${esc(fam.name)} household${fam.lot ? "" : " (family bin)"}</small></div>`
-        + `<span class="bd-days">${b.days}<small> day${b.days === 1 ? "" : "s"}</small></span></div>`).join("") : "";
+        + `<span class="bd-days">${b.days ? `${b.days}<small> day${b.days === 1 ? "" : "s"}</small>` : "now"}</span></div>`).join("") : "";
     }).join("") : `<div class="empty"><h2>No birthdays to show</h2>The game hasn't recorded an age countdown for anyone in a household here.</div>`)
     + `<p class="hint">Days are Sim days from each Sim's age bar. ${offSeen() ? "A mod seems to age some households here while nobody plays them, so these can change between your turns." : "Sims only age while their household is being played, so family-bin households stay as they are."}</p>`;
 }
@@ -11166,7 +11175,7 @@ function renderTree() {
 }
 function hoverHtml(s) {
   const n = notesFor(s.guid).length;
-  const rows = [["Life stage", s.age], ["Birthday", bday(s) ? `${an(bday(s).next)} in ${bday(s).days} day${bday(s).days === 1 ? "" : "s"}` : ""], ["Household", s.household], ["Aspiration", s.aspiration], ["Secondary Asp.", s.asp2], ["Lifetime Want", s.ltw],
+  const rows = [["Life stage", s.age], ["Birthday", bday(s) ? `${an(bday(s).next)} ${bdayIn(bday(s))}` : ""], ["Household", s.household], ["Aspiration", s.aspiration], ["Secondary Asp.", s.asp2], ["Lifetime Want", s.ltw],
     ["Job", s.job ? `${s.job}${s.career ? ` (${s.career}${s.level !== "" ? " " + s.level : ""})` : ""}` : ""], ["Hobby", s.hobby],
     ["Partner", s.partner], ["Role", autoValue(s.guid, "role")], ["Generation", autoValue(s.guid, "generation")], ["Notes", n ? `${n} note${n > 1 ? "s" : ""}` : ""],
     ["Status", s.dead ? "Died" : s.gone ? "Left the save" : ""]].filter(([, v]) => v);
@@ -11289,7 +11298,9 @@ function planItems(f) {
   const sims = simsByGuid(), out = [];
   for (const s of f.members.map(g => sims.get(g)).filter(s => s && !s.dead && !s.gone)) {
     const bits = [];
-    if (s.age_days_left != null && s.age_days_left <= 3) bits.push(`grows up in ${s.age_days_left} day${s.age_days_left === 1 ? "" : "s"}`);
+    const b = bday(s), e = elderLeft(s);
+    if (b && b.days <= 3) bits.push(b.days ? `grows up in ${b.days} day${b.days === 1 ? "" : "s"}` : "grows up once awake");
+    if (e != null && e <= 3) bits.push(`about ${daysTxt(e)} left as an elder`);
     const n = nextReq(s);
     if (n && !n.top) {
       const miss = Object.entries(n.req).filter(([k, need]) => (k === "friends" ? famFriends(f) : skillPts(s.skills?.[k])) < need)
@@ -12647,7 +12658,7 @@ function populationCard() {
   const rows = STAGES.map(a => [a, all.filter(s => s.age === a && s.gender === "Female").length, all.filter(s => s.age === a && s.gender === "Male").length]).filter(r => r[1] + r[2]);
   const single = g => all.filter(s => ["Young Adult", "Adult"].includes(s.age) && s.gender === g && !s.partner).length;
   const w = single("Female"), m = single("Male");
-  const old = all.filter(s => s.age === "Elder" && s.age_days_left && s.age_days_left <= 5 && s.playable).sort((a, b) => a.age_days_left - b.age_days_left);
+  const old = all.filter(s => s.playable && elderLeft(s) != null && elderLeft(s) <= 5).sort((a, b) => elderLeft(a) - elderLeft(b));
   const grown = all.filter(s => ["Young Adult", "Adult"].includes(s.age)).length, elders = all.filter(s => s.age === "Elder").length;
   const warn = [];
   if (Math.min(w, m) < 3 && w + m) warn.push(`Only ${Math.min(w, m)} single ${w < m ? "women" : "men"} are young adults or adults. New households or townies would give your Sims more choice.`);
@@ -12657,7 +12668,7 @@ function populationCard() {
     + rows.map(([a, f, ma]) => `<tr><td>${a}</td><td>${f}</td><td>${ma}</td></tr>`).join("")
     + `<tr class="tot"><td>Total</td><td>${rows.reduce((t, r) => t + r[1], 0)}</td><td>${rows.reduce((t, r) => t + r[2], 0)}</td></tr></tbody></table>`
     + `<p class="pop-line">💍 Single young adults and adults: <b>${w}</b> women, <b>${m}</b> men. <span class="hint">Use 💍 Find a partner in the toolbar.</span></p>`
-    + (old.length ? `<p class="pop-line">⌛ Elders near the end of their age bar: ${old.map(s => `<button class="simlink" data-open-sim="${s.guid}">${esc(fullName(s))}</button> <span class="hint">(${daysTxt(s.age_days_left)})</span>`).join(", ")}</p>` : "")
+    + (old.length ? `<p class="pop-line">⌛ Elders near the end of their age bar: ${old.map(s => `<button class="simlink" data-open-sim="${s.guid}">${esc(fullName(s))}</button> <span class="hint">(${daysTxt(elderLeft(s))})</span>`).join(", ")}</p>` : "")
     + warn.map(x => `<p class="pop-line" style="color:var(--warn)">⚠ ${esc(x)}</p>`).join("") + `</div>`;
 }
 async function openStats() {

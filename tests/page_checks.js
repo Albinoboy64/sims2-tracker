@@ -780,8 +780,14 @@
       eq(lifeText("Witch and PlantSim"), "🧙 Witch and 🌱 PlantSim", "lifeText");
       eq([petAge({age: "Child", species: "Cat"}), petAge({age: "Teen", species: "Small dog"}), petAge({age: "Elder", species: "Cat"})],
          ["kitten", "puppy", "elder"], "petAge");
-      eq(bday({age: "Teen", age_days_left: 3}), {days: 3, next: "Adult"}, "bday");
+      // the age countdown: 3 left is 4 more 6 pm ticks; 0 is the last day (cake works); below 0 is due now
+      eq(bday({age: "Teen", age_days_left: 3}), {days: 4, next: "Adult", cake: false}, "bday");
+      eq(bday({age: "Teen", age_days_left: 0}), {days: 1, next: "Adult", cake: true}, "bday on the last day");
+      eq(bday({age: "Child", age_days_left: -1}), {days: 0, next: "Teen", cake: true}, "bday when due");
+      eq(bdayIn({days: 0}), "now", "due now");
       eq(bday({age: "Elder", age_days_left: 3}), null, "no birthday after Elder");
+      eq(elderLeft({age: "Elder", age_days_left: 3}), 4, "an elder's days left");
+      eq(elderLeft({age: "Adult", age_days_left: 3}), null, "only elders");
       eq([canDate({age: "Child"}), canDate({age: "Teen"}), canDate({age: "Adult", dead: true})], [false, true, false], "canDate");
       eq([!!isTaken({partner: "X (Steady)"}), !!isTaken({partner: "X (Married)"}), !!isTaken({partner: ""})], [false, true, false], "isTaken");
     });
