@@ -259,6 +259,19 @@
       }
     });
   }
+  // (0.81) who the camera follows in a shot: the performer who stands tallest in the video there (the main one in a
+  // close-up or a solo), not just whoever was cast first; null where none of the cast is found in the shot itself
+  function leadOf(s) {
+    const sh = st.p.shots[s];
+    let best = null, top = 0;
+    for (const [w, d] of Object.entries(sh?.who || {})) {
+      const dets = d.i >= 0 ? sh.people[d.i]?.dets || [] : [];
+      if (!dets.length) continue;
+      const tall = dets.reduce((a, q) => a + (q.sz || q.box[3] - q.box[1]), 0) / dets.length;
+      if (tall > top) { top = tall; best = +w; }
+    }
+    return best;
+  }
   const asks = () => st.p.shots.flatMap((sh, s) => Object.entries(sh.who || {}).filter(([, d]) => d.how === "ask").map(([w]) => [s, +w]));
   // who's in each shot (a very short one: as the shot before it)
   function present(s) {
@@ -637,6 +650,26 @@
     }
   }
 
+  // (0.81) a shot longer than a part is split inside the shot: there each Sim carries on from where the part before
+  // left them, instead of their travel across the floor starting again (each part's path starts at its own 0).
+  // carry(n, w, part) gives the [x, y] in mm to add to part n's path for performer w; getPart(n, w) fetches a part.
+  function travelCarry(P, getPart) {
+    const ends = new Map();   // `${n}-${w}`: where part n left performer w, after its own carry, or null
+    const split = n => n > 0 && !P.cuts.some(c => Math.abs(c - P.parts[n][0]) < 0.05);
+    const carry = async (n, w, m) => {
+      if (!split(n) || !m || m.absent || !m.motion?.x?.length) return [0, 0];
+      const key = `${n - 1}-${w}`;
+      if (!ends.has(key)) {
+        const pm = await getPart(n - 1, w);
+        if (!pm || pm.absent || !pm.motion?.x?.length) ends.set(key, null);
+        else { const o = await carry(n - 1, w, pm); ends.set(key, [pm.motion.x.at(-1) + o[0], pm.motion.y.at(-1) + o[1]]); }
+      }
+      const e = ends.get(key);
+      return e ? [e[0] - m.motion.x[0], e[1] - m.motion.y[0]] : [0, 0];
+    };
+    return carry;
+  }
+
   // ---------------------------------------------------------------- 6. drawing it and writing the MP4
   // ISO base media file boxes (ISO/IEC 14496-12), written here: the tracker only appends the bytes it's sent
   const enc = new TextEncoder();
@@ -827,9 +860,15 @@
       // each frame: its part's movement, who's in the shot, and that shot's camera
       const partOf = t => { const ps = P.parts; let q = 0; while (q < ps.length - 1 && t >= ps[q][1] - 1e-6) q++; return q; };
       const loaded = {n: -1, m: []};
+      const partData = async (n, w) => { const r = await fetch(`/api/studio/mv/part?id=${encodeURIComponent(st.id)}&n=${n}&who=${w}`); return r.ok ? r.json() : {absent: true}; };
+      const carry = travelCarry(P, partData);
       const load = async n => {
         if (loaded.n === n) return;
-        loaded.m = await Promise.all(P.cast.map(async (_, w) => { const r = await fetch(`/api/studio/mv/part?id=${encodeURIComponent(st.id)}&n=${n}&who=${w}`); return r.ok ? r.json() : {absent: true}; }));
+        loaded.m = await Promise.all(P.cast.map(async (_, w) => {
+          const m = await partData(n, w), o = await carry(n, w, m);
+          if (!o[0] && !o[1]) return m;
+          return {...m, motion: {...m.motion, x: m.motion.x.map(v => v + o[0]), y: m.motion.y.map(v => v + o[1])}};
+        }));
         loaded.n = n;
       };
       const camAt = (T, t) => {
@@ -844,6 +883,7 @@
         await load(n);
         hidden.clear();
         let lead = -1;
+        const want = leadOf(s);
         P.cast.forEach((_, w) => {
           const part = loaded.m[w], q = slots[w];
           if (!here[w] || !part || part.absent) {
@@ -851,7 +891,7 @@
             const j = its.indexOf(have[q].held); if (j >= 0) hidden.add(have.length + j);   // (and what they hold)
             return;
           }
-          if (lead < 0 && part.cam) lead = w;
+          if (part.cam && (lead < 0 || w === want)) lead = w;
           const px = proxies[w];
           px.rec.motion = {...part.motion, at: P.parts[n][0]};
           k.showAt(px, t, alive);
@@ -956,5 +996,5 @@
     return {asked, shots: st.p.shots};
   }
 
-  window.StudioMusicVideo = {open, findBench, answerBench, partsOf: () => partsOf(), get state() { return st; }, alike, calibrate};
+  window.StudioMusicVideo = {open, findBench, answerBench, partsOf: () => partsOf(), get state() { return st; }, alike, calibrate, travelCarry, leadOf};
 })();

@@ -542,6 +542,21 @@
       await until(() => /Add the Sims who'll perform to the scene first/.test(q("#toast")?.textContent || ""), "the music video maker's own message");
       ok(scripts().includes("/studio/musicvideo.js") && typeof StudioMusicVideo?.open === "function", "musicvideo.js loaded");
       ok(q("#scDialog").hidden, "no music video box for an empty scene");
+      {   // (0.81) a long shot split into parts: each Sim carries on from where the last part left them; not across a cut
+        const mv = (x, y) => ({motion: {x, y}}), parts = {"0-0": mv([0, 500, 1000], [0, 0, 200]), "1-0": mv([0, 300], [0, -100]),
+          "2-0": mv([0, 50], [0, 0]), "0-1": {absent: true}, "1-1": mv([0, 10], [0, 0])};
+        const P = {parts: [[0, 24], [24, 40], [40, 50]], cuts: [40]}, carry = StudioMusicVideo.travelCarry(P, async (n, w) => parts[`${n}-${w}`]);
+        eq(JSON.stringify(await carry(0, 0, parts["0-0"])), "[0,0]", "the first part starts where it is");
+        eq(JSON.stringify(await carry(1, 0, parts["1-0"])), "[1000,200]", "the next part of the same shot carries on");
+        eq(JSON.stringify(await carry(2, 0, parts["2-0"])), "[0,0]", "a part after a cut starts afresh");
+        eq(JSON.stringify(await carry(1, 1, parts["1-1"])), "[0,0]", "someone not in the part before starts afresh");
+        // the camera follows whoever stands tallest in the shot
+        const mst = StudioMusicVideo.state, was = mst.p, det = sz => ({t: 0, box: [0, 0, 1, sz], hip: [0.5, 0.5], sz});
+        mst.p = {shots: [{who: {0: {i: 0}, 1: {i: 1}, 2: {i: -1}}, people: [{dets: [det(0.3), det(0.4)]}, {dets: [det(0.8)]}]}, {who: {}, people: []}]};
+        eq(StudioMusicVideo.leadOf(0), 1, "the close-up's performer leads");
+        eq(StudioMusicVideo.leadOf(1), null, "nobody found: no lead");
+        mst.p = was;
+      }
       // (0.79, 0.80) Add from Mod The Sims and What the tracker put in the game: their boxes open and close
       q("#scFileMenu").click(); q("#scMts").click();
       await until(() => q("#scMtsUrl") && q("#scMtsRead"), "the Add from Mod The Sims box");

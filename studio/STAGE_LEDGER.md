@@ -1908,3 +1908,12 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   from the same records and Undo routes as their own dialogs, so no new writing. Page checks open and close it and
   the Add from Mod The Sims box (which now says to open a neighbourhood first when there isn't one).
 - 12b (recolours) was 0.77; 12c-12e (edited and new meshes, objects) need their in-game gates first.
+
+### 0.81, music video loose ends (10 Dec, overnight run)
+- Travel across a split shot: each part's path starts at 0, so a dancer crossing the stage in a 40-second shot
+  jumped back at 24 s. The drawing now adds where the part before left each performer (chained back to the shot's
+  first part, so carrying on a half-made video works), only where the part boundary isn't a cut. The turn isn't
+  carried (each part sets the facing from its own clearest frame), noted in Known issues.
+- The camera's lead: was the first cast member present; now the one whose found body is tallest in that shot.
+- Page checks with made-up parts and shots; no full make re-run (the music video session's scratch on 8861 was left
+  alone).

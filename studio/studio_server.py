@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "0.80"
+VERSION = "0.81"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -2909,6 +2909,8 @@ WHATS_NEW = [
     ["0.78", ["The tracker's custom content check gains Look inside every file: every texture, mesh and animation in Downloads is read for damage the game doesn't check."]],
     ["0.79", ["Add from Mod The Sims (File menu): paste a page's address, tick the downloads you want, and the tracker gets them, checks them and puts them in Downloads, with Undo."]],
     ["0.80", ["What the tracker put in the game (File menu): every photo Sim, song and recolour Studio added, each with Undo."]],
+    ["0.81", ["Music videos: in a long shot, Sims carry on across the floor instead of starting again every 24 seconds.",
+              "The camera follows the performer who stands out most in each shot, not the first one cast."]],
 ]
 
 

@@ -16,6 +16,12 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.81** (music video loose ends; 10 Dec): where a shot is longer than a part (24 seconds) and is split inside the
+  shot, each Sim now carries on across the floor from where the part before left them instead of jumping back
+  (`travelCarry`; never across a cut, nor for someone absent from the part before). The camera in each shot follows
+  the cast member who stands tallest in the video there (`leadOf`: the singer in a close-up, the soloist), where it
+  followed whoever was cast first. Both checked by the page checks with made-up parts and shots; a full make wasn't
+  run again overnight.
 - **0.80** (mod tools 12f; 10 Dec): **What the tracker put in the game** (Scene's File menu) lists everything Studio
   added to this neighbourhood's game in one place: photo Sims in the Sim Bin, songs on the radio and recolours in
   Create-a-Sim, each with its date and its own Undo (the same as in their own dialogs; nothing is deleted). Items
@@ -1484,9 +1490,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 
 ## Known issues
 
-- Music videos (0.75): a Sim's travel across the floor starts again at each part (parts end at cuts where they can,
-  but a shot longer than 24 seconds is split inside the shot). The camera follows the first performer cast who is in
-  the shot. Effects, captions and speech bubbles aren't drawn. A question left unanswered leaves that performer out
+- Music videos (0.75): a Sim's turn (which way they face) still starts again where a shot longer than 24 seconds is
+  split into parts; their travel carries on (0.81). Effects, captions and speech bubbles aren't drawn. A question left unanswered leaves that performer out
   of that shot. People the people search misses (small, far away or turned away) can't be picked, about 1 in 6
   appearances on the songs measured.
 - A possible child (step 5) uses Studio's own furniture poses (0.37), not the game's plain "o-" seat poses, which
