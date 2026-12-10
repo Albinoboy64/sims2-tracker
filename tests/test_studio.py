@@ -694,6 +694,77 @@ class SceneFiles(TempCase):
                 self.assertTrue(all("{a}" in p for p in pats))
         self.assertTrue(set(studio.USE_BASE) <= uses)
 
+    def test_use_pieces_table(self):
+        # (0.90) knitting and eating name uses that exist, hand targets the game's, bones a Sim has
+        keys = {u[0]: u for u in studio.USES}
+        for k, (model, clip, points, bone, label) in studio.USE_PROPS.items():
+            with self.subTest(k=k):
+                self.assertIn(k, keys)
+                self.assertTrue(clip.startswith("o-") and model and label[:1].isupper())
+                self.assertEqual(set(points), {"l_handcontrol1", "r_handcontrol1"})
+                self.assertIn(bone, ("l_hand", "r_hand"))
+        for k, (spoon, clip, grip, hand, bowl, bowl_bone, label) in studio.USE_EATING.items():
+            with self.subTest(k=k):
+                self.assertIn(k, keys)
+                self.assertEqual(keys[k][2], "dine")   # (the bowl goes at the game's table height)
+                self.assertTrue(clip.startswith("o2a-") and grip.endswith("_grip") and grip.startswith(hand))
+                self.assertTrue(bowl and bowl_bone and label[:1].isupper())
+        self.assertFalse(set(studio.USE_PROPS) & set(studio.USE_EATING))
+
+    @staticmethod
+    def _cres(nodes):
+        """A scene graph of transform nodes only: [(name, [child block numbers], t, q, bone)]."""
+        out = struct.pack("<II", 0, len(nodes)) + struct.pack("<%dI" % len(nodes), *[0x65246462] * len(nodes))
+        for name, kids, t, q, bone in nodes:
+            out += bytes([14]) + b"cTransformNode" + struct.pack("<II", 0x65246462, 7)
+            out += bytes([20]) + b"cCompositionTreeNode" + struct.pack("<II", 0, 11)
+            out += bytes([16]) + b"cObjectGraphNode" + struct.pack("<II", 0, 4) + struct.pack("<I", 0)
+            out += bytes([len(name)]) + name.encode() + struct.pack("<I", len(kids))
+            out += b"".join(struct.pack("<HI", 1, c) for c in kids)
+            out += struct.pack("<3f4fI", *t, *q, bone)
+        return out
+
+    def test_object_skeleton(self):
+        one = (0.0, 0.0, 0.0, 1.0)
+        d = self._cres([("piece", [1], (0, 0, 0), one, 0), ("root_trans", [2], (0, 0.5, 0.25), one, 1),
+                        ("slot_left_ik", [], (0.125, 0, 0), one, 0xFFFFFFFF)])
+        sk = studio.object_skeleton(d)
+        self.assertEqual({n: b["parent"] for n, b in sk.items()}, {"piece": None, "root_trans": "piece", "slot_left_ik": "root_trans"})
+        self.assertEqual(sk["root_trans"]["t"], (0.0, 0.5, 0.25))
+        self.assertEqual((sk["piece"]["bone"], sk["root_trans"]["bone"], sk["slot_left_ik"]["bone"]), (0, 1, None))
+        self.assertFalse(any(b["shape"] for b in sk.values()))
+        W = studio._rest_world(sk, [1.0, 0.0, 0.0])
+        self.assertEqual([round(c, 6) for c in W["slot_left_ik"][1]], [1.125, 0.5, 0.25])
+        for bad in (b"", b"\0" * 12, d[:-10], self._cres([("a", [], (0, 0, 0), one, 0), ("b", [], (0, 0, 0), one, 1)]),
+                    self._cres([("a", [], (0, 0, 0), one, 0), ("a", [], (0, 0, 0), one, 1)]),
+                    self._cres([("a", [], (float("nan"), 0, 0), one, 0)])):
+            with self.subTest(bad=bad[:20]):
+                with self.assertRaises(ValueError):
+                    studio.object_skeleton(bad)
+
+    def test_posed_piece(self):
+        # (0.90) each point skinned by its bone as posed, then in the Sim bone's space; no weights: its one shape's node
+        import face3d
+
+        class Mesh:
+            v = [(0.0, 0.0, 0.0), (0.1, 0.0, 0.0), (0.0, 0.1, 0.0)]
+            n = [(0.0, 0.0, 1.0)] * 3
+            uv = [(0.0, 0.0)] * 3
+        mesh = Mesh()
+        mesh._g = {"joints": [((0.0, 0.0, 0.0, 1.0), (0.0, 0.0, -0.5))]}
+        osk = {"piece": {"parent": None, "bone": None, "shape": False}, "grip": {"parent": "piece", "bone": 0, "shape": True}}
+        W = {"piece": ((0.0, 0.0, 0.0, 1.0), [0.0, 0.0, 0.0]), "grip": ((0.0, 0.0, 0.0, 1.0), [1.0, 2.0, 3.0])}
+        hand = ((0.0, 0.0, 0.0, 1.0), [1.0, 0.0, 0.0])
+        with mock.patch.object(studio, "_object_meshes", lambda *a: iter([("t1", False, 0, mesh, [0, 1, 2], [(0, 1, 2)])])),                 mock.patch.object(face3d, "skin", lambda m: ([[(0, 1.0)]] * 3, None)),                 mock.patch.object(face3d, "mesh_json", lambda V, uv, T, N: {"V": V, "T": T}):
+            got = studio._posed_prop(None, "piece", osk, W, hand)
+            self.assertEqual([[round(c, 6) for c in v] for v in got["parts"][0]["mesh"]["V"]], [[0, 2, 2.5], [0.1, 2, 2.5], [0, 2.1, 2.5]])
+            self.assertIsNone(got["more"])
+        with mock.patch.object(studio, "_object_meshes", lambda *a: iter([("t1", False, 0, mesh, [0, 1, 2], [(0, 1, 2)])])),                 mock.patch.object(face3d, "skin", lambda m: None),                 mock.patch.object(face3d, "mesh_json", lambda V, uv, T, N: {"V": V, "T": T}):
+            got = studio._posed_prop(None, "piece", osk, W, hand)   # (a rigid piece: hung on "grip", its one shape)
+            self.assertEqual([[round(c, 6) for c in v] for v in got["parts"][0]["mesh"]["V"]], [[0, 2, 3], [0.1, 2, 3], [0, 2.1, 3]])
+        with mock.patch.object(studio, "_object_meshes", lambda *a: iter([])):
+            self.assertIsNone(studio._posed_prop(None, "piece", osk, W, hand))
+
     def test_possible_children_in_a_scene(self):
         kid = {"a": "0000a001", "b": "0000a002", "seed": 12345, "sex": "f", "style": "", "outfit": "", "oseed": 0, "pin": "1-2---",
                "carrier": "", "twins": True, "firstborn": "", "k": "t2"}
