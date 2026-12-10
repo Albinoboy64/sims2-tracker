@@ -16,10 +16,20 @@ Create parts) fill the window.
 
 ## What's new
 
-- **1.01** (facing carried across a split shot; 10 Dec): a shot longer than a part (24 s) is copied in parts, and
+- **1.02** (facing carried across a split shot; 10 Dec): a shot longer than a part (24 s) is copied in parts, and
   each part sets a Sim's facing from its own clearest frame, so they could snap round where one part ran on into the
   next. Now the turn starts where the part before left it and eases into the part's own over 1.5 s (`turnCarry`, the
   short way round; not across a cut), as their travel already carried on (0.81).
+- **1.01** (every clip at the size it was made for; 10 Dec): a clip's header stores the stretch it was made at
+  (header float 8: 0.94 on the game's teen-made clips, 1 on the rest), and the game plays it at the Sim's stretch
+  divided by that (`f = stretch / ref`). 0.72 planned this (C4) but the reader never kept the value, so teens' own
+  clips, made at teen size but named for the adults' skeleton, were shrunk a second time: a teen in their own
+  standing idle stood with knees bent to about 133 degrees, against 158 now (28 idles measured). About 700 adult
+  clips are teen-made too (112 `a-`, 501 `a2o-`, 84 `a2a-`, a few more), and adults now play those at 1/0.94: their
+  knees went from 133 to 159 degrees (17 measured), like every other adult clip's 158. In Studio that's warming
+  hands at the fireplace, the shy dance, two reactions, dance practice and the pets' praise. Pets, babies,
+  toddlers, children and objects are all made at 1, so unchanged. This is shared code, so the tracker's own teen
+  views change too (for the next tracker release); every exact face, baby, pet, adult and elder is identical.
 - **1.00** (two people dancing as a couple; 10 Dec): with Move like a Sims 2 animation, a music video's performers and
   the people Scene copies together are now made together (`copyTogether`). Two who dance close together (hips within
   2.5 torso lengths, median) are matched as a couple (`pairMoves`): each move, from both people's key poses, is
@@ -1718,8 +1728,11 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 - Babies (0.96): a baby in arms is placed by a height and distance measured on the game's clips (the game puts it at
   a slot on the carrier that neither half names), so it can sit a few centimetres from where the game holds it. On
   their own, babies lie on the floor in the game's floor poses (in the game they're always held or in a cot, which
-  Studio doesn't have). The game's sitting holds, the toss, the tummy bite, holding two babies and teens' own baby
-  clips aren't in; a teen uses the adults' clips. The game has no toddler expressions beyond six idle loops.
+  Studio doesn't have). The game's sitting holds, the toss, the tummy bite and holding two babies aren't in (see
+  below). A teen uses the adults' holds (the game has no teen holds); its own bounce in the air
+  (`t2b-soc-playwithbaby-standing-loopbounce`) differs from the adults' at a teen's size by 2-3 cm at the chest, and
+  its baby's place can't be measured the way 0.96 measured the adults', so it isn't used. The game has no toddler
+  expressions beyond six idle loops.
 - Holding pets (0.97, 0.98): a held puppy's or kitten's place is measured from the clips, not read from the game
   (it hangs from a point on the Sim the clips don't name). The cat's toss is its middle loop only (its start and
   stop aren't played); a puppy or kitten can be picked up and put down (0.98). Adult dogs can't be held (the game

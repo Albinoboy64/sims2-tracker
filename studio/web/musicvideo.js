@@ -866,7 +866,7 @@
     return carry;
   }
 
-  // (1.01) the facing across a split shot: each part sets it from its own clearest frame, so where a shot runs on into
+  // (1.02) the facing across a split shot: each part sets it from its own clearest frame, so where a shot runs on into
   // the next part the Sim would snap round. Instead the part's turn starts where the part before left it (as that one
   // was drawn, its own carry included) and eases into the part's own over TURN_EASE seconds, linearly; not across a
   // cut. turns(n, w, part) gives part n's turn for performer w as drawn (milliradians), or null to leave it as it is.

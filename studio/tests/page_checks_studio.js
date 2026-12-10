@@ -562,7 +562,7 @@
         eq(JSON.stringify(await carry(1, 0, parts["1-0"])), "[1000,200]", "the next part of the same shot carries on");
         eq(JSON.stringify(await carry(2, 0, parts["2-0"])), "[0,0]", "a part after a cut starts afresh");
         eq(JSON.stringify(await carry(1, 1, parts["1-1"])), "[0,0]", "someone not in the part before starts afresh");
-        // (1.01) and their facing carries on too, easing into the part's own over 1.5 s; not across a cut
+        // (1.02) and their facing carries on too, easing into the part's own over 1.5 s; not across a cut
         const tu = t => ({motion: {fps: 15, turn: t}}), tp = {"0-0": tu([0, 100, 6383]), "1-0": tu(Array(30).fill(500)), "2-0": tu([0, 0]), "1-1": tu([7, 7])};
         const turns = StudioMusicVideo.turnCarry(P, async (n, w) => n === 0 && w === 1 ? {absent: true} : tp[`${n}-${w}`]);
         const t1 = await turns(1, 0, tp["1-0"]);

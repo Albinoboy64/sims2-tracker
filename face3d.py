@@ -2174,7 +2174,7 @@ def read_anim(d):
         r.take("I")
         ticks, ntargets, nevents = r.take("HHH")
         dslen, version, flags, prio, loco, sklen = r.take("BBBBBB")
-        r.take("4I"); r.take("9f")
+        r.take("4I"); f9 = r.take("9f")
         sec = r.o
         skeleton = r.text().lower(); r.text()
         r.pad(sec)
@@ -2198,7 +2198,10 @@ def read_anim(d):
         for t in targets:
             for c in t[3]:
                 c["comp"] = [r.take("HBBI")[:2] for _ in range((c["flags"] >> 29) & 7)]
-        out = {"ticks": ticks, "skeleton": skeleton, "bones": {}, "ik": {}, "morphs": {}}
+        # "ref": the stretch the clip was made at (header float 8): 0.94 on the game's teen-made clips (nearly every
+        # t-, t2t- and t2o- one and about 700 adults'), 1 on the rest; anim_scale divides by it, as the game does
+        ref = f9[7] if 0.5 <= f9[7] <= 2.0 else 1.0
+        out = {"ticks": ticks, "skeleton": skeleton, "bones": {}, "ik": {}, "morphs": {}, "ref": ref}
         pet = {}
         for t in targets:
             for c in t[3]:
@@ -2658,14 +2661,21 @@ def anim_names(entry_patterns, age, sex):
 
 def anim_scale(anim, sk, skeletons, own):
     """How much an animation's positions are scaled for this skeleton (own: its name, "tuskel"; not its top node's,
-    which is "auskel" in the teen's too): 1 for its own, else the ratio of the two skeletons' hip heights (an adult
-    animation on a teen), or None if the animation's skeleton isn't to be had."""
+    which is "auskel" in the teen's too): the Sim's stretch against the animation's skeleton (1 for its own, else the
+    ratio of the two skeletons' hip heights: 0.94 for a teen on the adults' "auskel"), divided by the stretch the
+    clip was made at (read_anim's "ref"), as the game's f = stretch / ref (FUN_00debbd0; STUDIO_DATA.md section 10).
+    So every clip plays at the size it was made for on its own age: a teen's own clips (made at 0.94, on "auskel")
+    at 1 on a teen, an adult clip at 0.94 on them, and an adult clip made at teen size at 1/0.94 on an adult. Before
+    Studio 1.01 the ref was left out, so teens' own clips were shrunk twice (knees bent to about 135 degrees in a
+    standing idle against 160-170 made at their size) and the adults' teen-made ones played too small. None if the
+    animation's skeleton isn't to be had."""
+    ref = anim.get("ref") or 1.0
     if anim.get("skeleton") in (None, own):
-        return 1.0
+        return 1.0 / ref
     other = skeletons(anim["skeleton"])
     if not other or "root_trans" not in other or "root_trans" not in sk:
         return None
-    return sk["root_trans"]["t"][2] / other["root_trans"]["t"][2]
+    return sk["root_trans"]["t"][2] / other["root_trans"]["t"][2] / ref
 
 
 def scaled_anim(anim, k):
