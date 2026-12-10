@@ -1507,6 +1507,43 @@ game at 2560 x 1440. The test package was taken out of Downloads afterwards; Dow
   where today's rules require group 0x1C050000; the checker taught AGED, 0xCCCEF852, GMND, CRES and BINX; and a
   photo Sim's own faces baked for every age and sex by the §7 formula (A6) with its face mesh, in place of the
   premade's.
+
+### Plan: photo Sims into the game as saved Sims (0.73b; owner said yes to planning, 10 Dec)
+Nothing below is built until the owner agrees the rule changes in step 1.
+
+1. **Rules first** (CLAUDE.md "Mods the tracker makes" and Safety, wording for the owner's OK):
+   - **A second place to write:** the game's `SavedSims` folder, for photo Sims only, each on the player's click,
+     with the game closed (asked before and again just before renaming). Everything else stays in
+     `Downloads\Sims 2 Tracker made`.
+   - **Group:** a saved Sim uses 0xFFFFFFFF, the file's own group, as Body Shop's do; everything else stays in
+     0x1C050000.
+   - **Kinds:** in saved Sims only, AGED, the baked face 0xCCCEF852, BINX, the skin GZPS, 3IDR, and the face
+     mesh pieces (GMDC, GMND, SHPE, CRES, TXMT), each with strict checks first. Still no BHAV and no scripts.
+   - **Unchanged:** written under a temporary name, read back, checked, then renamed; never replacing a file;
+     manifest and Undo (moves the file out, never deletes); the lock file; the checker twice.
+   - **No clashes:** the checker's indexes also cover SavedSims, and each Sim's mesh names carry its own id
+     (`s2t_<id>_...`), so no two saved Sims share record numbers.
+   - **Kept as they are:** outfits, hair and skins are the game's own, referenced and never copied.
+2. **In-game gates** (Legacy copy, before any button):
+   - g1: which record draws the face, 0xCCCEF852 or the face mesh (swap one at a time);
+   - g2: two tracker saved Sims and Joe together, each drawn as itself (unique names);
+   - g3: which of the extra AGED and skin fields are needed, and whether a plain file name is enough;
+   - g4: a photo Sim put in at each age (child to elder), and one aged up in play, drawn right;
+   - g5: a baby of a photo Sim in the game, compared with Studio's Babies prediction;
+   - g6: Undo while the Sim is in a family: the family keeps her (her character file has its own copy).
+3. **Build:**
+   - `ts2gen/lxnr.py` gains a writer; parse then write gives the same bytes on every stored face on the PC.
+   - The photo Sim's 24 face keys (every age and sex, with LOD15) from the game's own formula (GameFaces, A6,
+     which matched the game within 0.1 mm on 1,482 of 1,646 Sims).
+   - The face mesh for the age chosen: that age's head with the face moved, expression shapes kept.
+   - AGED from the photo Sim: age, sex, skin tone, hair and eye colours, the outfits picked in Studio.
+   - `studio/savedsim.py` puts it together; `MadeFolder` gains the SavedSims place; `cc_check` learns the new
+     kinds strictly; the fuzz suite covers them.
+   - Studio's photo Sim list gets "Put in the game" (shows the file and asks), and Undo.
+4. **Check:** two photo Sims (one Sims-style) put in, made a family, played on a lot, a baby born; screenshots
+   beside Studio's drawing. Full build, push hidden.
+
+Not in this step: made hair (D3), custom skins, make-up and glasses in the game.
 - **A Sim made, saved and loaded without the test package:** Gateb Gatebtest (E001_User00490, heavier body) was
   made in Create-a-Sim, put in the Family Bin (the game saved the neighbourhood), and after the package was taken
   out and the game restarted, her family opened and she was drawn normally. Her file holds her own baked face

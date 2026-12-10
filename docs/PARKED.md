@@ -66,7 +66,8 @@ pets.
   replaced (in game, the decompile and Mod The Sims agree; `studio/STAGE_LEDGER.md`). A saved Sim works instead
   (gates c and e passed in the Legacy copy, 10 Dec): a test package in SavedSims was listed in Create-a-Sim's Sim Bin,
   kept in a family, and its faces carried into the neighbourhood. A real feature needs new rules (writing into
-  SavedSims, group 0xFFFFFFFF, checker kinds for AGED, faces and meshes). Waits on the owner's choice.
+  SavedSims, group 0xFFFFFFFF, checker kinds for AGED, faces and meshes). Planned as 0.73b in
+  `studio/STAGE_LEDGER.md`; waits on the owner agreeing the rules.
 
 ## Parked by the owner
 
