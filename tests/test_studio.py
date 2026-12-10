@@ -275,6 +275,20 @@ class SceneLayout(unittest.TestCase):
         self.assertTrue(studio.enabled(["--studio"], {}))
         self.assertTrue(studio.enabled([], {"S2T_STUDIO": "1"}))
 
+    def test_switched_on_in_a_released_copy(self):
+        """(7.83) the release build writes ON_FILE beside the studio code: Studio is on with no flag."""
+        import tempfile
+        was = studio.ON_FILE
+        with tempfile.TemporaryDirectory() as d:
+            studio.ON_FILE = os.path.join(d, "switched-on.txt")
+            try:
+                self.assertFalse(studio.enabled([], {}))
+                open(studio.ON_FILE, "w").close()
+                self.assertTrue(studio.enabled([], {}))
+            finally:
+                studio.ON_FILE = was
+        self.assertFalse(os.path.exists(os.path.join(studio.HERE, "switched-on.txt")), "never in the source folder")
+
 
 def a_tone(n, rate, hz=440, amp=8000):
     return [round(amp * math.sin(2 * math.pi * hz * k / rate)) for k in range(n)]
