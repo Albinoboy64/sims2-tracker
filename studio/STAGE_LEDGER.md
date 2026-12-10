@@ -1498,7 +1498,8 @@ game at 2560 x 1440. The test package was taken out of Downloads afterwards; Dow
 - **Gate e passed: Create-a-Family keeps her.** Named, given an aspiration and turn-ons, and accepted as the
   "Savedsim" family: the game saved the neighbourhood and wrote her character file (E001_User00491) with her name
   and her own copy of the face record. Every stored age and sex (24 keys) matches the saved Sim's file within
-  0.024 mm, except the elder keys (her own age), which the game rebuilt (up to 8 mm). So a photo Sim's baked faces
+  0.024 mm, except the two baby keys (0x5 and 0x105, key byte 0 being 5 for babies), which the game rebuilt
+  (up to 8 mm). (First written here as the elder keys: corrected the same day.) So a photo Sim's baked faces
   would carry into the game, and a born child's genes would then come from that copy.
 - **Left in the Legacy copy:** the Savedsim family in Belladonna Cove's Family Bin (test neighbourhood only; the
   backup from 9 Dec is unchanged). The SavedSims folder was removed again and Downloads is back to its five mods.
@@ -1553,9 +1554,26 @@ Not in this step: made hair (D3), custom skins, make-up and glasses in the game.
   the Legacy copy's six neighbourhoods (format versions 2 to 5; 2,560 character files, 15 processes, 1 min 53 s).
 - **Names:** every saved Sim, Joe's too, names its face mesh pieces `age4_0_gmdc7` and so on, so those names (and
   their record numbers) are shared by all of them. What made the test man draw as Joe is for g2 to settle.
-- **Waiting on the desktop:** the in-game run of 10 Dec 01:16 stalled at start-up because the PC's desktop was
-  locked (Windows refused screen capture). The g1 and g2 test files are built (three elder women: two premade
-  copies, and one premade's body with another's baked face).
+- **The desktop:** the first run stalled because Windows' 3D Text screensaver (from 00:51) had the screen, not a
+  lock. It was closed, and the display was held awake only while the checks ran.
+- **g1, passed: the baked face decides the Sim.** A premade's records with another premade's baked face swapped in:
+  Create-a-Sim's preview drew the face from the file's mesh (the first premade's), but once she was saved in a
+  family (Gateone Gatetest, E001_User00492) her baked face was the swapped-in one exactly (every key but the babies'),
+  and the game rebuilt her face mesh from it (within 0.1 mm of the second premade's). So a photo Sim's file needs its
+  face mesh made from the same faces as its baked face record, or the preview and the Sim differ.
+- **g2, passed for the Sims, not for their pictures.** Three saved Sims at once, all using the same names and record
+  numbers (as every Body Shop saved Sim does), each loaded as herself. The Sim Bin's pictures were wrong: two showed
+  Joe, whose file wasn't even there any more. The pictures come from `Thumbnails\CASThumbnails.package` (16,546
+  pictures, all group 0xFFFFFFFF, instance a number the caller passes, Code.c 1384700); it wasn't rewritten by these
+  runs, even after quitting from the game's menu. So the earlier "test man drawn as Joe" was only his picture. Open:
+  how the game numbers and makes a saved Sim's picture (a file the tracker never writes; the rules don't change).
+- **g3, passed: no extra fields or special names needed.** A copy with none of Joe's extra AGED and skin fields, and
+  one with them, both named "Sims 2 Tracker test four/five.package", were both listed and loaded.
+- **g4, part passed:** an adult (age 8) copy was listed among adult women and loaded as an adult; elders as before.
+  Ageing up in play is still to test.
+- **g6, passed:** the Gatetest family's Sim is drawn in the Family Bin after her saved Sim file was removed (her
+  character file has its own copy). Not yet played on a lot (every house tried in Belladonna Cove is lived in).
+- **g5, still to do:** a baby born to a saved Sim, in play.
 - **A Sim made, saved and loaded without the test package:** Gateb Gatebtest (E001_User00490, heavier body) was
   made in Create-a-Sim, put in the Family Bin (the game saved the neighbourhood), and after the package was taken
   out and the game restarted, her family opened and she was drawn normally. Her file holds her own baked face

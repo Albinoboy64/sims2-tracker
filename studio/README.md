@@ -1271,8 +1271,12 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
     else uses it.
   - In saved Sims only, these kinds are allowed besides the usual ones, each with strict checks first: AGED, the
     baked face 0xCCCEF852, the skin GZPS and the face mesh pieces (GMND and CRES). Still no BHAV or scripts.
-  - The checker's indexes cover SavedSims as well, and each Sim's mesh names carry its own id
-    (`s2t_<id>_<suffix>`), so no two saved Sims share record numbers (two that did were drawn as each other).
+  - The checker's indexes cover SavedSims as well. Every Body Shop saved Sim uses the same names and record
+    numbers inside its own file, and three such files loaded each as itself (g2), so names follow Body Shop's
+    unless a test shows the tracker's own (`s2t_<id>_<suffix>`) fix the Sim Bin's pictures (only the pictures got
+    mixed up).
+  - The face mesh in the file is made from the same faces as the baked face record (g1: Create-a-Sim's preview
+    draws the mesh, the Sim in play is built from the record).
   - Outfits, hair and skins are the game's own, referenced and never copied.
   - Everything else here holds: temporary name, read back, checked twice, never replacing a file, the record and
     Undo (which moves the file out, never deletes it), the lock.

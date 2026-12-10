@@ -12,7 +12,7 @@ by hand and undone after.
 Usage:
   py tools/savedsim_test.py <output folder> [--game <game folder>] [--group 0xffffffff] [--pick N] [--name <file>]
 
---pick chooses which elder premade of that sex (0 = the first in the file; AGED age 16 is elder).
+--pick chooses which premade of that sex and --age (0 = the first in the file; AGED age 16 is elder, 8 adult).
 --saved files it the way a Sim saved by Body Shop is filed (found on a real one, 10 Dec): its catalogue entry's
 link list is cut to nothing, the "saved Sims" collection 0x0FFEFEFE:0x0FFE0001 and the AGED, and its bin is that
 collection rather than the premades' own.
@@ -133,14 +133,14 @@ def with_fields(d, add):
     return d[:6] + struct.pack("<I", len(fields)) + body
 
 
-def premade(pkg, pick, gender=1):
+def premade(pkg, pick, gender=1, age=16):
     """(group, [entries]) of the pick'th elder premade (AGED age 16) of that sex in the bins package."""
     seen = 0
     for e in pkg.entries:
         if e[0] != AGED:
             continue
         a = cpf(pkg.data(e))
-        if a.get("age") == 16 and a.get("gender") == gender and a.get("species") == 1:
+        if a.get("age") == age and a.get("gender") == gender and a.get("species") == 1:
             if seen == pick:
                 return e[1], [x for x in pkg.entries if x[1] == e[1]]
             seen += 1
@@ -163,12 +163,13 @@ def main(argv=None):
     ap.add_argument("--fields", default="")
     ap.add_argument("--gender", type=int, default=1)
     ap.add_argument("--face-from", type=int, default=-1)
+    ap.add_argument("--age", type=int, default=16, help="AGED age flag: 8 adult, 16 elder, 4 teen, 2 child")
     a = ap.parse_args(argv)
     if inside(a.out, a.game) or inside(a.out, USER):
         raise SystemExit("the output folder must be outside the game and its user folder")
     new = int(a.group, 16)
     pkg = dbpf.Package(os.path.join(a.game, BINS))
-    old, entries = premade(pkg, a.pick, a.gender)
+    old, entries = premade(pkg, a.pick, a.gender, a.age)
     want = {"aged": AGED, "skin": 0xEBCF3E27}
     patch = {want[w] for w in a.fields.split(",") if w}
     old_text, new_text = ("0x%08x" % old).encode(), ("0x%08x" % new).encode()
@@ -186,7 +187,7 @@ def main(argv=None):
         if a.saved and t == BINX:
             d = set_uint(set_uint(d, "binidx", 1), "objectidx", 2)
         if t == 0xCCCEF852 and a.face_from >= 0:
-            _, other = premade(pkg, a.face_from, a.gender)
+            _, other = premade(pkg, a.face_from, a.gender, a.age)
             d = pkg.data(next(e for e in other if e[0] == 0xCCCEF852))
         if t in patch and i == 1:
             d = with_fields(d, ADD[t])

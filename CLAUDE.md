@@ -65,7 +65,7 @@ heading.
 - **Saved Sims** (owner approved, 10 Dec 2026; full rules in `studio/README.md`). Photo Sims only, into the game's
   `SavedSims` folder, on the player's click with the game closed. Group 0xFFFFFFFF, as Body Shop's; AGED, the baked
   face 0xCCCEF852, the skin GZPS, GMND and CRES allowed there only, with strict checks first. The checker also covers
-  SavedSims, and each Sim's mesh names carry its own id so no two share record numbers. Outfits, hair and skins are
+  SavedSims; names follow Body Shop's (see the README). Outfits, hair and skins are
   the game's own, never copied. Refused until its in-game gates pass.
 - **Names and instances.** Scene-graph names are `##0x1c050000!s2t_<name>_<suffix>`. The instance is the CRC-24 of
   the name OR 0xFF000000, and the second instance is its CRC-32/MPEG-2, as `ccscan.name_key` works them out.
