@@ -1694,11 +1694,19 @@ Full notes in the session notes (`model_research_8dec_part3.md`). What each open
     Sim Bin with the custom content star, loaded with their own faces, skin tones and hair colours, and were accepted
     as the Photosim family (E001_User00496-498). Each character file's face record is the saved Sim file's exactly
     on all 20 non-baby keys (0 mm). Undo then moved the three files out and the empty SavedSims folder was removed.
-    A baby wasn't made this time: g5 already showed a saved Sim's babies follow the exact birth maths once its face
-    record is right, which these are. The game stopped at start-up once with a runtime error while the screensaver
+    Then the family moved into a house, and the Tombstone of Life and Death's "Simulate genetic merger with..." made
+    Bea pregnant by Ben. Their girl Pia (E001_User00499) was born and saved. Her face meshes from
+    `ts2gen.genetics.child_faces` (Bea as parent 1, who gave mouth, jaw and ears) match the game's bit for bit as a
+    baby, toddler, child and teen; as an adult and an elder one coordinate of one point differs in its last bit
+    (0.00000006 mm). Her character file must be read after the game saves from its own menu: until then its index
+    isn't written. The game stopped at start-up once with a runtime error while the screensaver
     was on, and started normally with the screen on.
   - With no hairstyle chosen, a Sim keeps the hairstyle of the premade they're built from, which can be a hat (g49
     got a cowboy hat style). The game's hat styles aren't named as hats, so this is noted rather than guessed at.
+  - The dialog spells out the steps (owner, 10 Dec): choose a hairstyle (with the hat warning when none is chosen,
+    and how to choose one when the photo wasn't kept), close the game, put them in, then in the game add a Sim of the
+    chosen age and sex, open the Sim Bin at the top of the first panel, and find them first with a star. A warning
+    shows when the Sim was changed since the last Save, since the game gets the saved version.
   - Fresh-eyes review: nothing could write outside SavedSims, Downloads' made folder or the data folder, or replace a
     player's file. Fixed from it: a damaged or unfinished save is listed with its Undo; a file that can't be read
     back stays recorded for Undo; a damaged record is shown in the dialog; the game's index is kept only while none

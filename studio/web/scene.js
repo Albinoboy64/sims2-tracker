@@ -3801,21 +3801,38 @@
     catch (er) { got = {error: `Couldn't check what's in the game: ${why(er)}. Try again.`}; }
     ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || ""};
   }
+  // (what the game uses: the face, colours, hair, clothes and make-up as last saved here)
+  const PHOTO_GAME_KEYS = ["name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "outfit", "makeup", "acc"];
+  function photoUnsaved(ph) {
+    const was = PH.sims?.find(x => x.id === ph.id);
+    return !!was && PHOTO_GAME_KEYS.some(k => JSON.stringify(was[k] ?? null) !== JSON.stringify(ph.spec?.[k] ?? null));
+  }
   function photoGameHtml(ph) {
     const g = ph.game;
     if (!g) return "";
     const age = g.age || (PHOTO_AGES.includes(ph.spec?.age) ? ph.spec.age : "Adult"), name = esc(ph.spec?.name || "them");
+    const who = `${age === "Child" ? (ph.spec?.sex === "m" ? "boy" : "girl") : (ph.spec?.sex === "m" ? "man" : "woman")}`, ageWord = age.toLowerCase();
+    const steps = [
+      ph.spec?.style ? "Check their hairstyle and clothes above, and Save any change."
+        : ph.L ? "Choose a hairstyle above with Find the closest to the photo, then Save. <b>Without one they borrow a game Sim's, which can be a hat.</b>"
+        : "<b>No hairstyle is chosen, so they borrow a game Sim's, which can be a hat.</b> To choose one, make them again from the photo with Keep the photo ticked.",
+      "Close The Sims 2, then press Put in the game below.",
+      `In the game, open Create-a-Family and add a Sim. Make them ${/^[AE]/.test(age) ? "an" : "a"} ${ageWord} ${who}: the Sim Bin only lists Sims of the age and sex you've chosen.`,
+      "Press the Sim Bin button at the top of the first panel. In its first tab they come first, with a star: pick them and press the tick.",
+      "Give them a name, an aspiration and turn-ons, then add them to the family as usual."];
     return `<div class="sc-phgame"><h4>In the game</h4>`
-      + hintMore("Puts them in the Sim Bin, ready to move in from Create-a-Family.",
-        "The tracker saves them as a saved Sim in the game's SavedSims folder, as Body Shop does, with the game closed. "
-        + "They wear the game's own hair and clothes (or ones from Downloads) and use the face as last saved here; a body shape "
-        + "of fit or fat isn't carried. Undo moves the file out of the game into the tracker's data folder. The Sim Bin can show "
-        + "an older picture of them until the game draws them again.")
+      + hintMore("Put them in the game, then add them to a family from Create-a-Sim's Sim Bin.",
+        "The tracker saves them as a saved Sim in the game's SavedSims folder, as Body Shop does, only while the game is closed. "
+        + "They wear the game's own hair and clothes (or ones from Downloads). A body shape of fit or fat isn't carried. "
+        + "The Sim Bin can show an older picture of them until the game draws them again; the Sim itself is right. "
+        + "Once they're in a family the game keeps its own copy, so Undo afterwards only takes them out of the Sim Bin.")
+      + `<ol class="sc-phsteps">${steps.map(t => `<li>${t}</li>`).join("")}</ol>`
+      + (photoUnsaved(ph) ? `<p class="hint sc-err">You've changed them since the last Save: press Save first, or the game gets them as they were.</p>` : "")
       + (g.err ? `<p class="hint sc-err" role="alert">${esc(g.err)}</p>` : "")
       + (g.recs?.length ? `<p class="hint">In the game as ${g.recs.map(r => `“${esc(r.file.replace(/\.package$/i, ""))}”${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"}`).join(", ")}.`
-        + ` <button type="button" class="btn small" id="scPhGameUndo"${g.busy ? " disabled" : ""}>Undo</button></p>` : "")
+        + ` <button type="button" class="btn small" id="scPhGameUndo" title="Takes them out of the Sim Bin; nothing is deleted"${g.busy ? " disabled" : ""}>Undo</button></p>` : "")
       + (g.ask
-        ? `<p class="hint">Put ${name} in the game as ${/^[AE]/.test(age) ? "an" : "a"} ${age.toLowerCase()}? Close The Sims 2 first.</p>`
+        ? `<p class="hint">Put ${name} in the game as ${/^[AE]/.test(age) ? "an" : "a"} ${ageWord}? Make sure The Sims 2 is closed.</p>`
           + `<div class="sc-tools"><button type="button" class="btn small primary" id="scPhGameYes"${g.busy ? " disabled" : ""}>Put them in</button>`
           + `<button type="button" class="btn small" id="scPhGameNo"${g.busy ? " disabled" : ""}>Cancel</button></div>`
         : `<div class="sc-tools">${field("Age in the game", `<select id="scPhGameAge">${PHOTO_AGES.map(a => `<option${a === age ? " selected" : ""}>${a}</option>`).join("")}</select>`)}`
@@ -3841,7 +3858,7 @@
       const notes = [got.held ? `${got.held} face ${got.held === 1 ? "value was" : "values were"} brought within the game's range.` : "",
         got.kept_clothes ? "Their own clothes aren't made for that age, so they wear the game's." : "",
         got.needs ? `They use ${got.needs} ${got.needs === 1 ? "item" : "items"} from Downloads, which the game needs to show them.` : ""].filter(Boolean);
-      g.msg = `<p class="hint">Saved. They're in the Sim Bin next time the game starts.${notes.length ? " " + esc(notes.join(" ")) : ""}</p>`;
+      g.msg = `<p class="hint">Saved. Next, start the game and follow steps 3 to 5 above to find them in the Sim Bin.${notes.length ? " " + esc(notes.join(" ")) : ""}</p>`;
     } else g.msg = `<p class="hint">Taken out of the game. The file is kept in the tracker's data folder.</p>`;
     await photoGameState(ph);
     redraw();
@@ -4478,6 +4495,7 @@
       });
       set.addEventListener("change", async e => {
         const t = e.target, sp = ph.spec;
+        if (t.id === "scPhGameAge" && ph.game) { ph.game.age = PHOTO_AGES.includes(t.value) ? t.value : "Adult"; return settings(); }   // (0.73b: the steps name the age)
         if (t.id === "scPhName") sp.name = t.value.trim().slice(0, 60) || "A photo Sim";
         if (t.id === "scPhTone") { sp.tone = +t.value; show(); }
         if (t.id === "scPhEye") { sp.eye = t.value; show(); }

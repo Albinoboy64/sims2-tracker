@@ -16,6 +16,11 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.73b** (photo Sims into the game; 10 Dec): **Put in the game, with Undo.** A saved photo Sim's dialog has an
+  "In the game" part: pick an age, close the game, press Put in the game, and they wait in Create-a-Sim's Sim Bin
+  (first in its first tab, with a star). The dialog lists the steps, warns when no hairstyle is chosen (they'd
+  borrow a game Sim's, which can be a hat) and when the Sim was changed since the last Save. Tested in the Legacy
+  game: three photo Sims made a family, and their baby's face follows the tracker's birth maths.
 - **0.74** (full check, first in-game gates; 9 Dec): **fixes from four fresh-eyes reviews, and the Legacy game
   checks.**
   - Saving never writes over a list of photo Sims, kept pictures or sounds that couldn't be read (it used to lose
