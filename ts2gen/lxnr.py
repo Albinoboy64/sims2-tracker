@@ -68,6 +68,48 @@ def parse(d):
     return {'version': ver, 'shapes': out}
 
 
+def build(version, keys, shapes, tol=1e-4):
+    """The resource's bytes from parse()'s shapes, as the game writes it (Studio 0.73b, for saved Sims): each vector
+    joins the first pool entry within `tol` on every axis, else starts a new one. build(parse(d)) == d on every
+    stored face of the Legacy copy (10 Dec 2026). keys: the order to write them in."""
+    import collections
+    if len(keys) > MAX_KEYS or len(set(keys)) != len(keys):
+        raise ValueError('bad key list')
+    pool, grid, lists = [], collections.defaultdict(list), []
+    for key in keys:
+        out = []
+        for v in shapes[key]:
+            v = tuple(f32(x) for x in v)
+            if len(v) != 3 or any(x != x or abs(x) > 1e6 for x in v):
+                raise ValueError('not a position')
+            cell = tuple(int(round(x / tol)) for x in v)
+            best = None
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for dz in (-1, 0, 1):
+                        for i in grid.get((cell[0] + dx, cell[1] + dy, cell[2] + dz), ()):
+                            p = pool[i]
+                            if (best is None or i < best) and all(abs(p[a] - v[a]) < tol for a in range(3)):
+                                best = i
+            if best is None:
+                best = len(pool)
+                pool.append(v)
+                grid[cell].append(best)
+            out.append(best)
+        if len(out) > 0xFFFF:
+            raise ValueError('too many corners')
+        lists.append(out)
+    if len(pool) > 0xFFFF:
+        raise ValueError('too many distinct vectors')
+    b = [struct.pack('<II', version, len(keys)), struct.pack('<%dI' % len(keys), *keys),
+         struct.pack('<IH', TAG_KEYE, len(pool))]
+    b += [struct.pack('<3f', *p) for p in pool]
+    b.append(struct.pack('<I', TAG_MSTR))
+    b += [struct.pack('<H', len(x)) + struct.pack('<%dH' % len(x), *x) for x in lists]
+    b.append(struct.pack('<I', TAG_DATA))
+    return b"".join(b)
+
+
 def key_of(age, gender, lod=0):
     return (age & 0xFF) | (gender & 0xFF) << 8 | (lod & 0xFF) << 16
 

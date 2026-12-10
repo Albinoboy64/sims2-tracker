@@ -20,7 +20,8 @@ touches their real game or their own copy of the tracker.
   8722-8799, the range the owner's own tracker can use), never the real `Neighborhoods` folder.
   Studio only (owner approved, 6 Dec 2026), each on the player's click, game closed, with Undo and never a default
   replacement: the player's music copied into the game's own Music folders, and Studio dances and poses saved as
-  custom packages in `Downloads\Sims 2 Tracker made` (each kind only after its in-game test). Own video on TVs only
+  custom packages in `Downloads\Sims 2 Tracker made` (each kind only after its in-game test); photo Sims as saved Sims
+  in the game's `SavedSims` folder (owner approved, 10 Dec 2026, after their in-game gates). Own video on TVs only
   once research finds a clean custom-item way and the owner has heard how.
 - Never launch The Sims 2 without asking first. The one standing exception (owner, 6 Dec 2026): Studio's in-game
   tests may start, drive and then close the **Legacy** test copy (`Documents\EA Games\The Sims 2 Legacy`; game
@@ -61,6 +62,11 @@ heading.
   - Resources in key order with no gaps, the index last. The same input always gives the same bytes.
 - **Group.** Everything goes in 0x1C050000 (Body Shop's and SimPE's custom group). The game never uses it, and the
   checker refuses if it ever does.
+- **Saved Sims** (owner approved, 10 Dec 2026; full rules in `studio/README.md`). Photo Sims only, into the game's
+  `SavedSims` folder, on the player's click with the game closed. Group 0xFFFFFFFF, as Body Shop's; AGED, the baked
+  face 0xCCCEF852, the skin GZPS, GMND and CRES allowed there only, with strict checks first. The checker also covers
+  SavedSims, and each Sim's mesh names carry its own id so no two share record numbers. Outfits, hair and skins are
+  the game's own, never copied. Refused until its in-game gates pass.
 - **Names and instances.** Scene-graph names are `##0x1c050000!s2t_<name>_<suffix>`. The instance is the CRC-24 of
   the name OR 0xFF000000, and the second instance is its CRC-32/MPEG-2, as `ccscan.name_key` works them out.
 - **No replacements or clashes.** Never a default replacement, never a clash.

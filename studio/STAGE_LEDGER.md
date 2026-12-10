@@ -1544,6 +1544,18 @@ Nothing below is built until the owner agrees the rule changes in step 1.
    beside Studio's drawing. Full build, push hidden.
 
 Not in this step: made hair (D3), custom skins, make-up and glasses in the game.
+
+### 0.73b, under way (10 Dec)
+- **Rules agreed** by the owner (10 Dec) and written into CLAUDE.md and `studio/README.md` (Mods the tracker
+  makes, Saved Sims). Saving a saved Sim stays refused until gates g1-g6 pass.
+- **The baked face writer** (`ts2gen.lxnr.build`): the pool merge the game's writer uses (each vector joins the
+  first pool entry within 1e-4 on every axis). Parse then build gives the same bytes for all 2,068 stored faces in
+  the Legacy copy's six neighbourhoods (format versions 2 to 5; 2,560 character files, 15 processes, 1 min 53 s).
+- **Names:** every saved Sim, Joe's too, names its face mesh pieces `age4_0_gmdc7` and so on, so those names (and
+  their record numbers) are shared by all of them. What made the test man draw as Joe is for g2 to settle.
+- **Waiting on the desktop:** the in-game run of 10 Dec 01:16 stalled at start-up because the PC's desktop was
+  locked (Windows refused screen capture). The g1 and g2 test files are built (three elder women: two premade
+  copies, and one premade's body with another's baked face).
 - **A Sim made, saved and loaded without the test package:** Gateb Gatebtest (E001_User00490, heavier body) was
   made in Create-a-Sim, put in the Family Bin (the game saved the neighbourhood), and after the package was taken
   out and the game restarted, her family opened and she was drawn normally. Her file holds her own baked face

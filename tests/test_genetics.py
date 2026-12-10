@@ -185,6 +185,28 @@ class Readers(unittest.TestCase):
             with self.assertRaises(ValueError):
                 lxnr.parse(bad)
 
+    def test_face_shape_writer(self):
+        # (Studio 0.73b) parse then build gives the same bytes: the game's merge (first pool vector within 1e-4 on
+        # every axis) and layout. Checked on every stored face in the Legacy copy on 10 Dec 2026.
+        good = (struct.pack('<II', 5, 1) + struct.pack('<I', 5) + struct.pack('<I', lxnr.TAG_KEYE)
+                + struct.pack('<H', 1) + struct.pack('<3f', 0, 0, 0) + struct.pack('<I', lxnr.TAG_MSTR)
+                + struct.pack('<H', 2) + struct.pack('<2H', 0, 0) + struct.pack('<I', lxnr.TAG_DATA))
+        r = lxnr.parse(good)
+        self.assertEqual(lxnr.build(r['version'], [5], r['shapes']), good)
+        rng = random.Random(7)
+        shapes = {k: [(rng.choice((0.0, 0.01, 0.01004)), rng.uniform(-1, 1), 0.0) for _ in range(300)] for k in (0x103, 0x5)}
+        d = lxnr.build(5, [0x103, 0x5], shapes)
+        back = lxnr.parse(d)
+        self.assertEqual(lxnr.build(5, [0x103, 0x5], back['shapes']), d)
+        for k, vs in shapes.items():   # every vector kept within the merge distance
+            for v, w in zip(vs, back['shapes'][k]):
+                self.assertTrue(all(abs(a - b) < 1e-4 for a, b in zip(v, w)))
+        pool = struct.unpack_from('<H', d, 16 + 4)[0]
+        self.assertLess(pool, 600)   # 0.01 and 0.01004 joined
+        for keys, sh in (([1, 1], {1: []}), ([1], {1: [(float('nan'), 0, 0)]})):
+            with self.assertRaises(ValueError):
+                lxnr.build(5, keys, sh)
+
     def test_face_rules(self):
         s = lambda t: struct.pack('<I', len(t)) + t
         d = (struct.pack('<II', 1, 1) + s(b'nose') + s(b'brow') + s(b'up') + s(b'down')

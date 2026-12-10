@@ -19,6 +19,8 @@ collection rather than the premades' own.
 --fields aged,skin adds the fields a real saved Sim's AGED and skin GZPS carry and a premade's lack (product,
 allowedparts, a creator ID and validparts on the AGED; version, product and priority on the skin).
 --gender 1 (female) or 2 (male).
+--face-from N swaps in the baked face (0xCCCEF852) of another premade of the same sex (gate g1: which record draws
+the face, that or the face mesh).
 """
 import argparse
 import os
@@ -160,6 +162,7 @@ def main(argv=None):
     ap.add_argument("--saved", action="store_true")
     ap.add_argument("--fields", default="")
     ap.add_argument("--gender", type=int, default=1)
+    ap.add_argument("--face-from", type=int, default=-1)
     a = ap.parse_args(argv)
     if inside(a.out, a.game) or inside(a.out, USER):
         raise SystemExit("the output folder must be outside the game and its user folder")
@@ -182,6 +185,9 @@ def main(argv=None):
                  + struct.pack("<4I", *SAVED_BIN, 0) + struct.pack("<4I", AGED, new, 1, 0))
         if a.saved and t == BINX:
             d = set_uint(set_uint(d, "binidx", 1), "objectidx", 2)
+        if t == 0xCCCEF852 and a.face_from >= 0:
+            _, other = premade(pkg, a.face_from, a.gender)
+            d = pkg.data(next(e for e in other if e[0] == 0xCCCEF852))
         if t in patch and i == 1:
             d = with_fields(d, ADD[t])
         res.append((t, new, i, i2, d))

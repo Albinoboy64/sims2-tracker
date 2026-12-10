@@ -1263,6 +1263,20 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 - **Group.** Everything goes in 0x1C050000, the custom-content group Body Shop and SimPE use (SimPE's
   `CUSTOM_GROUP`). None of the game's packages use it: checked 7 Dec 2026 on the Legacy install, across 9,013
   groups. The checker refuses to pass anything if the installed game ever does.
+- **Saved Sims (agreed by the owner, 10 Dec 2026; 0.73b, not built yet).** A photo Sim may go into the game as a
+  saved Sim the player loads in Create-a-Sim's Sim Bin, as Body Shop's do (gates c and e passed in the Legacy copy).
+  - Only photo Sims, only into the game's `SavedSims` folder, each on the player's click, with the game closed (asked
+    before and again just before renaming). Everything else still goes only into `Downloads\Sims 2 Tracker made`.
+  - A saved Sim's resources are in 0xFFFFFFFF, the file's own group, as every Body Shop saved Sim's are; nothing
+    else uses it.
+  - In saved Sims only, these kinds are allowed besides the usual ones, each with strict checks first: AGED, the
+    baked face 0xCCCEF852, the skin GZPS and the face mesh pieces (GMND and CRES). Still no BHAV or scripts.
+  - The checker's indexes cover SavedSims as well, and each Sim's mesh names carry its own id
+    (`s2t_<id>_<suffix>`), so no two saved Sims share record numbers (two that did were drawn as each other).
+  - Outfits, hair and skins are the game's own, referenced and never copied.
+  - Everything else here holds: temporary name, read back, checked twice, never replacing a file, the record and
+    Undo (which moves the file out, never deletes it), the lock.
+  - Saving one stays refused until its in-game gates (g1-g6 in `STAGE_LEDGER.md`) pass.
 - **Names and instances.**
   - Scene-graph resources are named `##0x1c050000!s2t_<name>_<suffix>` in lower case, where the suffix is `_txtr`,
     `_txmt`, `_gmdc`, `_shpe` or `_anim`.
