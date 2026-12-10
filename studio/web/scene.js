@@ -6231,19 +6231,33 @@
     const shapes = names.map(k => flat(GAME_HANDS[k]));
     const out = detail.map(r => r && {...r});
     for (const sd of ["l", "r"]) {
-      let cur = -1, want = -1, run = 0;
+      // (0.90) as the game's dances change hands (the anthropometry session's anim_dance_hands.json, 239 dance clips):
+      // about 0.24 changes a second a hand, so a shape is held at least HAND_HOLD seconds; each change ramps over 167 ms
+      // (5 frames at 30 a second, the median) on a Hermite with end slopes 0.4 (finger_ramp_10dec: progress 0.06, 0.14,
+      // ... 0.94), not snapped
+      let cur = -1, want = -1, run = 0, since = 0;
+      const hold = Math.round(HAND_HOLD * MOTION_FPS);
       const pick = detail.map(r => {
+        since++;
         if (!r?.[sd]) return cur;
         const v = flat(r[sd]), d = shapes.map(sh => sh.reduce((s2, x, k) => s2 + Math.abs(x - v[k]), 0)), best = d.indexOf(Math.min(...d));
-        if (cur < 0) cur = best;
-        else if (best !== cur) { if (best === want) run++; else { want = best; run = 1; } if (run >= 3) { cur = best; run = 0; } }
+        if (cur < 0) { cur = best; since = 0; }
+        else if (best !== cur) { if (best === want) run++; else { want = best; run = 1; } if (run >= 3 && since >= hold) { cur = best; run = 0; since = 0; } }
         else run = 0;
         return cur;
       });
+      const R = Math.max(2, Math.round(0.167 * MOTION_FPS)), ramp = s => { const k = 0.4; return s * s * (3 - 2 * s) + k * (s * s * s - 2 * s * s + s) + k * (s * s * s - s * s); };
       const vals = pick.map(k => k >= 0 ? shapes[k] : null);
       vals.forEach((v, f) => {
         if (!v || !out[f]) return;
-        const near = [-1, 0, 1].map(o => vals[f + o] || v), sm = v.map((_, k) => (near[0][k] + 2 * near[1][k] + near[2][k]) / 4);
+        let sm = v;
+        for (let j = 0; j < R; j++) {   // (a change at f - j, from the shape before it: this frame is j + 0.5 steps into the ramp)
+          const c = f - j, a = vals[c - 1];
+          if (c < 1 || !a || pick[c] === pick[c - 1]) continue;
+          const t = ramp((j + 0.5) / R);
+          sm = v.map((x, k) => a[k] + (x - a[k]) * t);
+          break;
+        }
         out[f][sd] = {thumb: sm.slice(0, 3), index: sm.slice(3, 5), mid: sm.slice(5, 7), pinky: sm.slice(7, 9)};
       });
     }
@@ -6255,6 +6269,7 @@
   // reading of a small, blurred hand in a dance video curled fingers one way and the next the other way (claws).
   // A hand the reader didn't find keeps its last shape and eases to relaxed over about a second. Before, the reading
   // was copied as it came.
+  const HAND_HOLD = 1;   // (0.90, seconds: the least a Sims-style hand shape is held; the game's dances change 0.24 a second)
   const HAND_MIX_T = 60;   // (degrees, summed over the nine bends: how fast a farther shape's weight falls off)
   function naturalHands(detail) {
     const names = Object.keys(GAME_HANDS), flat = h => [...h.thumb, ...h.index, ...h.mid, ...h.pinky];
@@ -9498,5 +9513,5 @@
     // (0.75) what the music video maker (musicvideo.js) works with
     kit: {S, M, deg, MOTION_FPS, MOTION_MAX, CAPTURE, act, simRec, isPet, shown, drawnItems, lights, backdropOf, heldFollow, ghostOfActor, cam, tl, showAt, posed, express, draw, stopPlay,
           seekTo, boxOf, hipOf, colourOf, photoPoseOnce, faceModelOnce, faceFeatures, secondLook, facingCheck, detailPass, stillCamera, mp4box, sendVideo,
-          dialog, closeDialog, field, hintMore, busy, lc, spaceFor, sceneTitle, sideAndTop, findCuts, onBeat, naturalHands, GAME_HANDS}};
+          dialog, closeDialog, field, hintMore, busy, lc, spaceFor, sceneTitle, sideAndTop, findCuts, onBeat, naturalHands, gameHands, GAME_HANDS}};
 })();
