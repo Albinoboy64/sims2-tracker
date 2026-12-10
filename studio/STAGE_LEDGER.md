@@ -1569,11 +1569,25 @@ Not in this step: made hair (D3), custom skins, make-up and glasses in the game.
   how the game numbers and makes a saved Sim's picture (a file the tracker never writes; the rules don't change).
 - **g3, passed: no extra fields or special names needed.** A copy with none of Joe's extra AGED and skin fields, and
   one with them, both named "Sims 2 Tracker test four/five.package", were both listed and loaded.
-- **g4, part passed:** an adult (age 8) copy was listed among adult women and loaded as an adult; elders as before.
-  Ageing up in play is still to test.
+- **g4, passed:** an adult (age 8) copy was listed among adult women and loaded as an adult; elders as before.
+  In play (second run, an adult couple from two saved Sims, family Gatefour, moved into a house for sale), the
+  husband was set to his birthday with the testing options and grew up into an elder. His face record afterwards
+  was his saved Sim file's exactly, except the two baby keys the game always rebuilds, and his elder face mesh is
+  built from that record (within 0.015 mm).
 - **g6, passed:** the Gatetest family's Sim is drawn in the Family Bin after her saved Sim file was removed (her
-  character file has its own copy). Not yet played on a lot (every house tried in Belladonna Cove is lived in).
-- **g5, still to do:** a baby born to a saved Sim, in play.
+  character file has its own copy). The second run's couple were then played on a lot with their saved Sim files
+  still in place; Undo with a played family on a lot is covered by the same copy in the character file.
+- **g5, passed: a baby born to two saved Sims matches the tracker's birth maths bit for bit.** Legacy's Tombstone
+  of Life and Death has no "make pregnant" item, but its "Simulate genetic merger with..." made the wife pregnant
+  by the husband (then "Speed up my Pregnancy"); a boy was born and saved (E001_User00495). Run through
+  `ts2gen.genetics.child_faces` with the parents' face records (wife as parent 1; eyes from parent 2, the other
+  five regions from parent 1), his face meshes match at every age, bit for bit: baby 464/464, toddler, child, teen,
+  adult and elder 521/521 each. So a photo Sim's babies follow the same exact path as any Sim's, once its face
+  record is right.
+- **Driving notes:** the game ignores the shift held by the computer-use click, so shift-clicks were sent with
+  Windows' own `keybd_event`/`mouse_event`; the Create-a-Family "add a Sim" button is above the family's portraits
+  (clicking a portrait edits that Sim). Legacy now also holds the family Gatefour (wife, elder husband, baby).
+- **All six gates passed (10 Dec).** Building 0.73b can start.
 - **A Sim made, saved and loaded without the test package:** Gateb Gatebtest (E001_User00490, heavier body) was
   made in Create-a-Sim, put in the Family Bin (the game saved the neighbourhood), and after the package was taken
   out and the game restarted, her family opened and she was drawn normally. Her file holds her own baked face
