@@ -728,6 +728,33 @@ class SceneFiles(TempCase):
         self.assertEqual(studio._hand_binds(chain("head_grip", "bellytarget_surface", "r_handcontrol1"), sk), {})
         self.assertEqual(studio._hand_binds(b"\x00" * 40, sk), {})
 
+    def test_pet_expressions(self):
+        # (0.94) a pet clip's face: brows and mouth at their strongest moment, the lids as they mostly are (a blink
+        # left out), tiny weights dropped; then each kind's list from the first clip of each expression it has
+        from unittest import mock
+        import face3d
+        an = {"ticks": 40, "petmorphs": {"snarl": [(0, 0.0), (20, 1.0), (40, 0.0)], "sniff": [(0, 0.01), (40, 0.01)],
+                                         "l_blideye": [(0, 0.0), (9, 0.0), (10, 1.0), (11, 0.0), (40, 0.0)],
+                                         "r_tlideye": [(0, 0.6), (40, 0.6)]}}
+        self.assertEqual(studio._pet_face_of(an), {"snarl": 1.0, "r_tlideye": 0.6})
+        self.assertIsNone(studio._pet_face_of({"ticks": 10, "petmorphs": {}}))
+        faces = {"d-idle-stand-growl-loop": {"ticks": 4, "petmorphs": {"growl": [(0, 0.8)], "l_angrybrow": [(0, 1.0)]}},
+                 "d-idle-stand-breathe": {"ticks": 4, "petmorphs": {"smile": [(0, 0.36)]}},
+                 "d-idle-stand-whine-loop": {"ticks": 4, "petmorphs": {"smile": [(0, 0.2)]}},   # (too faint: left out)
+                 "f-cap-agressive-hiss": {"ticks": 4, "petmorphs": {"snarl": [(0, 0.9)]}},
+                 "f-idle-stand-growl-loop": {"ticks": 4, "petmorphs": {}}}   # (a clip that moves no face)
+        files = {n + "_anim": (n, 0, 1, False) for n in faces}
+        planner = type("P", (), {})()
+        with mock.patch.object(studio, "_anim_index", return_value=files), mock.patch.object(face3d, "read_res", side_effect=lambda n, *_: n),                 mock.patch.object(face3d, "read_anim", side_effect=lambda n: faces[n]):
+            got = studio.pet_expressions(planner)
+            self.assertIs(studio.pet_expressions(planner), got)   # (worked out once)
+        self.assertEqual(set(got), set(studio.PET_LETTERS))
+        self.assertEqual(got["d"], [["calm", "Calm", {"smile": 0.36}], ["growl", "Growling", {"growl": 0.8, "l_angrybrow": 1.0}]])
+        self.assertEqual(got["f"], [["hiss", "Hissing", {"snarl": 0.9}]])
+        self.assertEqual(got["k"], [])
+        for key, label, pats in studio.PET_EXPRESSIONS:
+            self.assertTrue(key.isalpha() and label[:1].isupper() and label[1:].islower() and pats and all(p.startswith("{l}-") for p in pats))
+
     @staticmethod
     def _cres(nodes):
         """A scene graph of transform nodes only: [(name, [child block numbers], t, q, bone)]."""

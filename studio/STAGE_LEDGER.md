@@ -1958,6 +1958,27 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 0.94, pet expressions (10 Dec)
+- Each kind's face channels (`read_anim`'s petmorphs): dogs 15 (top and bottom lids, angry, sad and outer brows
+  each side; sniff, smile, snarl, growl, howl), cats 11 (pullcorner, snarl, smile; raised, angry and both lids each
+  side), puppies and kittens 3 (sad, smile, closelids). Clips found with Studio's own animation search (the
+  planner's index holds only some pet clips: first try found 1-2 expressions a kind).
+- Picks, sampled 40 times a clip (brows and mouth at their strongest, lids at the median):
+  - large dog: calm smile 0.36; happy smile 0.56, lids 0.33; sad brows 0.73; whining brows 0.70 and angry 0.30;
+    growling angry brows 1.0, growl 0.79, snarl 0.33; howling howl 1.0, sniff 0.35; yawning howl 0.84, lids 0.8;
+    asleep (`floor-sleep-dream1`) lids 1.0. Small dogs the same (they share the clips).
+  - cat: happy smile 1.04, raised brows 0.54, pullcorner 0.7; whining smile 0.91, raised brows 0.88, angry 0.68;
+    hissing snarl 1.0, angry brows 1.0, bottom lids 0.95; yawning; asleep lids 1.0.
+  - puppy and kitten: happy smile 0.56 / 1.06; sad 0.75 / 0.76; whining sad 0.92 / 0.6; yawning; asleep.
+- Left out: sniffing (`idle-sit-sniffaround` peaks on brow moves that aren't a sniff), growling for cats (their
+  growl clip moves no face), hissing for dogs (none).
+- Seen in the page: an elderly large dog growling (brows down, teeth bared), sad, howling, asleep (eyes shut); a
+  kitten sad; an adult cat hissing. A saved pet's expression comes back after a reload, drawn before the pet is
+  selected. The face close-up framed a kitten's forehead and a cat's ears: it now aims halfway between the jaw and
+  the top of the head (the large dog's framing unchanged within 3 cm).
+- Tests: the clip face picker on built keys (a peak, a blink left out, tiny weights dropped) and the per-kind lists
+  from stand-in clips (first clip found, a faint one and a clip with no face left out, worked out once).
+
 ### 0.93, hands on furniture as the game holds them (10 Dec)
 - The IK chains in each use's clip name the second hand target's point by hash (the point, its mirror, then the
   target's channels, 5 bytes apart). Read for all 16 uses: crossed legs and at the table on the front of each thigh,

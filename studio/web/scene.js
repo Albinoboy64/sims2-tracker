@@ -378,6 +378,7 @@
         }
       }
       a.stage = got.face; a.start = start; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
+      if (isPet(a)) loadPetFaces();
       applyPending(a);
     } catch (e) { a.err = `Couldn't put ${a.sim.first || r.name || "this Sim"} in the scene: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; }
     a.busy = false;
@@ -685,9 +686,18 @@
     S.view.poseActor(a.slot, M.bonesOf(sk, M.world(sk)));
     S.view.gaze?.(a.slot, ...(a.rec.look && !isPet(a) ? eyesAt(a, sk) : [0, 0]));
   };
+  // (0.94) a posed pet's expressions: each kind's own (studio_server.PET_EXPRESSIONS: the faces of the game's pet
+  // idles, on that kind's face shapes), asked for once
+  const petFaces = a => (isPet(a) && S.petFaces?.[petLetter(a)]) || [];
+  function loadPetFaces() {
+    if (S.petFacesAsked) return;
+    S.petFacesAsked = true;
+    api("/api/studio/petfaces.json").then(r => { S.petFaces = r?.kinds || {}; }, () => { S.petFacesAsked = false; })
+      .finally(() => { if (S.open) { S.actors.forEach(express); sideAndTop(); draw(); } });
+  }
   // the expression with the face sliders added on top
   const faceWeights = a => {
-    const base = (S.expressions || {})[a.rec.expr] || null, extra = a.rec.face || {};
+    const base = isPet(a) ? petFaces(a).find(x => x[0] === a.rec.expr)?.[2] || null : (S.expressions || {})[a.rec.expr] || null, extra = a.rec.face || {};
     if (!Object.keys(extra).length) return base;
     const w = {...(base || {})};
     for (const [k, v] of Object.entries(extra)) w[k] = (w[k] || 0) + v;
@@ -788,7 +798,11 @@
     }
     if (key === "close") {
       viewTo(-t, 0); cam().zoom = 6;
-      const head = a && worldOf(a, "head"); if (head) { lookAt([head[0], head[1], head[2] + 0.07]); return; }
+      // (0.94) a pet's: halfway between its jaw and the top of its head (pets differ: a cat's head joint is near its ears)
+      const head = a && worldOf(a, "head"), w = isPet(a) && a.sk && M.world(a.sk), at = a?.sk?.at || {};
+      const up = w && at.jaw !== undefined && at.headtarget_surface !== undefined
+        ? (w[at.jaw].t[2] + w[at.headtarget_surface].t[2]) / 2 - w[at.head].t[2] : 0.07;
+      if (head) { lookAt([head[0], head[1], head[2] + up]); return; }
     }
     if (hip && S.view) lookAt([hip[0], hip[1], (S.view.range[0] + S.view.range[1]) / 2]);
   }
@@ -8802,7 +8816,9 @@
         + (a.stage && !isPet(a) ? sec("motion", "Movement from a video", motionHtml(a, r, dis), !!r.motion) : "")
 ;
       const tFace = ""
-        + (isPet(a) ? sec("face", "Head", a.stage ? field("Look at", lookSel(r, dis)) : "") : "")
+        + (isPet(a) ? sec("face", "Head", a.stage ? (petFaces(a).length ? field("Expression", `<select id="scExpr"${a.busy || playing ? " disabled" : ""}>`
+            + [["", "Resting face"], ...petFaces(a)].map(([k, t]) => `<option value="${k}"${k === (r.expr || "") ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`) : "")
+            + field("Look at", lookSel(r, dis)) : "") : "")
         + sec("face", "Face", !isPet(a) && a.stage && S.expressions && Object.keys(S.expressions).length ? field("Expression", `<select id="scExpr"${a.busy || playing ? " disabled" : ""}>`
             + F3D_EXPRESSIONS.filter(([k]) => !k || S.expressions[k]).map(([k, t]) => `<option value="${k}"${k === (r.expr || "") ? " selected" : ""}>${t}</option>`).join("") + `</select>`)
           + field("Look at", lookSel(r, dis))

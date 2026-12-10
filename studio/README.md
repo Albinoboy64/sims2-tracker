@@ -16,6 +16,17 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.94** (pet expressions; 10 Dec): a posed pet's Head section has an Expression menu, each kind's own. The faces
+  come from the game's own pet idles (`PET_EXPRESSIONS`, `pet_expressions`, route `/api/studio/petfaces.json`): for
+  each expression the first of its clips the kind has (`{l}-idle-stand-growl-loop` and so on, `l` the pet's
+  skeleton letter), its face keys sampled 40 times over the clip, the brows and mouth taken at the moment they move
+  most and the lids at their middle value (a blink mid-loop isn't the look). An expression is offered only where its
+  clip moves more than the smile or lids by at least 0.25 (calm, happy and asleep always). Large and small dogs get
+  calm, happy, sad, whining, growling, howling, yawning and asleep; cats calm, happy, whining, hissing, yawning and
+  asleep; puppies and kittens calm, happy, sad, whining, yawning and asleep (their three face shapes: sad, smile,
+  closelids). Worked out once per game (about 2 s), the clips' places kept in `<data>/studio/petfaces.json`. The
+  face close-up aims a pet halfway between its jaw and the top of its head (a cat's head joint is near its ears, a
+  kitten's head is a fifth of a large dog's height).
 - **0.93** (hands on furniture as the game holds them; 10 Dec): most uses of furniture hold a hand by its second
   target (`l/r_handcontrol1`) bound to a point the clip names in its IK chains: each chain stores the CRC-32/MPEG-2
   hashes of the point and its mirror image just before the target's own channels (`_hand_binds`). For every use in
