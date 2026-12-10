@@ -16,6 +16,19 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Faces and photo Sims, part 1** (3D plan B; 11 Dec):
+  - **Create-a-Sim's view as the game's camera** (from the game's camera settings, research R10): it opens where the
+    game's face step opens for the Sim's age (0.67 m from an adult or elder, 0.68 a teen, 0.56 a child, and now 0.46
+    a toddler, who had no Create-a-Sim view before), and the wheel moves it in and out between the game's own limits
+    (0.53 to 0.80 m for an adult) along the game's slightly downward line. The lens is 54 degrees wide whatever the
+    window's shape (it was 32 degrees tall, so a tall window showed less across). The view is kept with a saved
+    scene and comes back when it's opened. The teen camera sat 5.7 cm too high (aimed above the forehead); it's now
+    at the game's height. Camera points on the timeline still use the usual lens.
+  - **Changing a photo Sim's hair colour** now changes their chosen hairstyle to the same style in the new colour.
+    It used to keep the old colour until the hairstyle was chosen again.
+  - **A photo Sim put in the game with no hairstyle chosen** goes in with the hairstyle Studio shows them in. It used
+    to keep the hairstyle of the game's own Sim they're built from, or where that was a hat, the first hairstyle in
+    the game's list (Bigfoot's, for men).
 - **1.03** (fixes from a review of 0.89-1.02; 10 Dec): a separate reading of the dance code found these, each checked
   and fixed. Couples (1.00): two people's key poses were thinned against each other, so interleaved ones fell to a
   few long moves; now each is kept 3 frames from the last kept (Hiplet's pair: 7 of 27 moves shared, against 5 of
@@ -1771,8 +1784,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   looked for among adult styles; the closest clothes (0.50) by colour and how much of the arms and legs they
   cover, not pattern or cut. Elders are fitted on the adult head and drawn on the
   elder head (0.67). A photo Sim put in the game (0.73b) doesn't keep a fit or fat body shape, and the Sim Bin can
-  show an older picture of them until the game draws them again. With no hairstyle chosen they keep the hairstyle of
-  the game's Sim they're built from, which can be a hat. The photo is kept only when asked (0.49).
+  show an older picture of them until the game draws them again. With no hairstyle chosen they go in with the one Studio
+  shows them in. The photo is kept only when asked (0.49).
 - Movement from a video: depth comes from one camera, so a limb pointing straight at it can still be placed a little
   short or on the wrong side (the capture helper is the fix). Someone half out of the picture at the edge is followed
   about half the time (0.35). A close-up from behind with the legs out of view isn't tested (no clip of one yet). A
@@ -1781,12 +1794,12 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   five, and a file from this PC up to 60 MB). Fast spins can confuse which way the person faces.
 - Checked in the Legacy game on 9 Dec (0.74): an elder stands stooped in Create-a-Sim, as Studio draws them, but the
   stoop on borrowed poses isn't compared yet. Create-a-Sim's face camera, zoomed fully out, puts the pupils 185 px
-  apart at 1920 x 1080 against Studio's 190; the face step opens about 20% closer than that. A Sim who is both fit
+  apart at 1920 x 1080 against Studio's 190 at the opening distance; the face step opens about 20% closer than that.
+  Since part 1 of faces and photo Sims, Studio opens at the game's opening distance and zooms out to its farthest. A Sim who is both fit
   and fat can't be made in normal play (a fat Sim loses the weight before getting fit), so that case stays untested.
-  The Create-a-Sim view isn't kept with a saved scene, and the photo dialog doesn't suggest a body shape (Body is
-  chosen by hand).
-- Editing a photo Sim: changing the hair colour leaves a chosen hairstyle in its old colour until the hairstyle is
-  chosen again (the dialog has the styles list only for a new photo).
+  The photo dialog doesn't suggest a body shape (Body is chosen by hand). Create-a-Sim's toddler face camera sits
+  lower than a toddler's head in the game's files, so Studio's toddler view is aimed at the head like the child's
+  until a screenshot from the game shows where it really is.
 - Face templates into the game: Create-a-Sim's template list can't be added to, only replaced (gate b, 9 Dec: the
   game, its code and Mod The Sims agree), and the tracker never replaces the game's own. So the writer keeps
   refusing templates; photo Sims would go in as a saved Sim instead, once that's tested (gates c and e).

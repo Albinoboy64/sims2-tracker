@@ -3790,7 +3790,18 @@ SIM_KEYS = ("guid", "name", "stance", "with", "expr", "hands", "seat", "place", 
 GHOSTS = ("oldage", "drowning", "fire", "electrocution", "starvation", "fright", "illness", "satellite", "flies", "cowplant",
           "sunlight", "rally", "hail", "wishingwell", "murphybed")
 ITEM_KEYS = ("key", "label", "place", "hidden", "locked", "model")
-CAMERA_KEYS = ("yaw", "pitch", "zoom", "lift", "pan")
+CAMERA_KEYS = ("yaw", "pitch", "zoom", "lift", "pan", "cas")   # (B: cas, Create-a-Sim's camera, kept with the scene's own camera only)
+
+
+def _cas_camera(v):
+    """(B) Create-a-Sim's camera as the page keeps it with a scene: {"age": the camera's age, "d": its distance (m)},
+    or None when the scene isn't in that view."""
+    if v is None:
+        return None
+    v = _dict(v, ("age", "d"), "camera")
+    if v.get("age") not in ("Adult", "Teen", "Child", "Toddler"):
+        raise Bad("the scene's camera isn't what the Studio writes")
+    return {"age": v["age"], "d": _num(v.get("d"), 0.3, 1.0)}
 SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair", "couple", "guide", "grid", "points", "light", "free", "noshadows", "room", "timeline", "fx", "captions", "camkeys", "lot", "camtrack", "lighttrack", "music", "refvideo")
 
 
@@ -3863,7 +3874,8 @@ def check_scene(s):
             "sims": out_sims, "items": out_items,
             "camera": {"yaw": _num(cam.get("yaw", 0), -10, 10), "pitch": _num(cam.get("pitch", 0), -90, 90),
                        "zoom": _num(cam.get("zoom", 1), 0.01, 100), "lift": _num(cam.get("lift", 0), -100, 100),
-                       "pan": [_num(pan[0], -1000, 1000), _num(pan[1], -1000, 1000)]},
+                       "pan": [_num(pan[0], -1000, 1000), _num(pan[1], -1000, 1000)],
+                       **({"cas": _cas_camera(cam["cas"])} if cam.get("cas") is not None else {})},
             "backdrop": _text(s.get("backdrop"), 40, WORD), "pair": _text(s.get("pair"), 60, WORD),
             "couple": _text(s.get("couple"), 60, WORD), "guide": _text(s.get("guide"), 20, WORD),
             "grid": _flag(s.get("grid")), "points": _text(s.get("points"), 20, WORD), "light": _text(s.get("light"), 20, WORD),
@@ -5712,6 +5724,18 @@ def wardrobe(planner, age, sex, kind, downloads=None):
     return sorted(once.values(), key=lambda x: (not x[2], x[1]))   # (custom content first)
 
 
+def hair_colours(planner, age, sex, key, downloads=None):
+    """(B) [[key, name, file], ...]: the same hairstyle as key in each colour the game has it in, for a Sim of this age
+    and sex (from wardrobe, so custom content counts), key's own first. Colours of one style share a name but for
+    the colour (`afhairbob_black`, `..._brown`) and the file they're in. [] if key isn't a hair part the game lists."""
+    items = wardrobe(planner, age, sex, "hair", downloads)
+    me = next((x for x in items if x[0] == key), None)
+    stem = lambda nm: re.sub(r"_(?:black|brown|blond|red|grey)(_clone)?$", r"_*", (nm or "").lower())
+    if not me or stem(me[1]) == (me[1] or "").lower():
+        return [me] if me else []
+    return [me] + [x for x in items if x is not me and x[2] == me[2] and stem(x[1]) == stem(me[1])]
+
+
 HAIR_GRID = 64   # (0.48) a hairstyle's outline, front on, as 64 x 64 cells
 HAIR_HEAD = True   # (0.67, D1) hair behind the face and bald scalp left out of the outline (hair exam: top five 10 -> 15 of 17)
 
@@ -6875,6 +6899,19 @@ def handle_get(h, path, qs):
             head = qs.get("head", [""])[0]
             head = HAIR_HEAD if head not in ("0", "1") else head == "1"
             return h._send(200, hair_outlines(planner, age, sex, box, start, count, os.path.join(game, "Downloads"), head))
+        if path == "/api/studio/photo/haircolours.json":   # (B: a chosen hairstyle in another colour, when a photo Sim is changed)
+            planner = h._get_planner()
+            if planner.status() != "ready":
+                return h._send(200, {"error": "The game's 3D files aren't read yet."})
+            age, sex, key = AGES.get(qs.get("age", ["Adult"])[0] or "Adult"), qs.get("sex", [""])[0], qs.get("key", [""])[0]
+            if age is None or sex not in ("f", "m") or not re.fullmatch(r"[0-9a-fA-Fx:]{3,40}", key or ""):
+                raise Bad("bad request")
+            game = _game_of(h, qs.get("hood", [""])[0])
+            if not game:
+                return h._send(404, {"error": "no such neighbourhood"})
+            with planner.__dict__.setdefault("_work", threading.Lock()):
+                planner.install.ready(os.path.join(game, "Downloads"))
+                return h._send(200, {"items": hair_colours(planner, age, sex, key)})
         if path == "/api/studio/photo/outfits.json":   # (0.50: outfits' looks, for the closest to a photo)
             planner = h._get_planner()
             if planner.status() != "ready":
@@ -7115,7 +7152,7 @@ def handle_post(h, path, body):
 GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/gamesongs", "/api/studio/recolours", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/sounds/voices1.json", "/api/studio/voices.json", "/api/studio/voicerun.wav",
-              "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/petfaces.json", "/api/studio/photo/hairs.json", "/api/studio/photo/outfits.json",
+              "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/petfaces.json", "/api/studio/photo/hairs.json", "/api/studio/photo/haircolours.json", "/api/studio/photo/outfits.json",
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file"]
 POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete"]

@@ -246,6 +246,15 @@ class SceneLayout(unittest.TestCase):
         self.assertEqual(sc["camera"]["pan"], [0.0, 0.0])
         self.assertEqual(sc["sims"][1]["hidden"], False)   # (missing on/off settings are off)
 
+    def test_create_a_sims_camera_kept(self):   # (B: the view and its distance, kept with the scene; none when it's off)
+        sc = studio.check_scene(a_scene(camera={"yaw": 0.2, "pitch": 0, "zoom": 1, "lift": 0, "pan": [0, 0], "cas": {"age": "Toddler", "d": 0.462}}))
+        self.assertEqual(sc["camera"]["cas"], {"age": "Toddler", "d": 0.462})
+        self.assertNotIn("cas", studio.check_scene(a_scene())["camera"])
+        self.assertNotIn("cas", studio.check_scene(a_scene(camera={"pan": [0, 0], "cas": None}))["camera"])
+        for bad in ({"age": "Adult", "d": 9}, {"age": "Baby", "d": 0.5}, {"age": "Adult"}, {"age": "Adult", "d": 0.5, "x": 1}, "Adult"):
+            with self.subTest(cas=bad), self.assertRaises(studio.Bad):
+                studio.check_scene(a_scene(camera={"pan": [0, 0], "cas": bad}))
+
     def test_anything_unexpected_is_refused(self):
         bad = [a_scene(v=2), a_scene(extra=1), a_scene(sims="x"), a_scene(name="x" * 81),
                a_scene(sims=[{"guid": "<script>"}]), a_scene(sims=[{"guid": "0000a001", "evil": 1}]),
@@ -1605,6 +1614,19 @@ class SceneFiles(TempCase):
         self.assertEqual([x[0] for x in studio.wardrobe(Planner(), 3, "f", "hair")], ["00000005:00000005", "00000004:00000004"])
         self.assertEqual(studio.wardrobe(Planner(), 3, "f", "outfit")[0][2], "MyTop.package")   # (no Downloads folder given: its name alone)
         self.assertEqual(studio.wardrobe(Planner(), 1, "f", "hair"), [])   # (adult hair isn't for children)
+        # (B) a chosen hairstyle in another colour: the same style's colours in the same file, its own first
+        Planner.install.idx["gzps"].update({"00000006:00000006": ["afhairbob_black", 0], "00000007:00000007": ["afhairbob_red", 1]})
+        db = Planner._hair_db
+        def more(self):
+            d = db(self)
+            d["parts"] += [{"key": "00000006:00000006", "name": "afhairbob_black", "sex": "f", "ages": 8 | 64},
+                           {"key": "00000007:00000007", "name": "afhairbob_red", "sex": "f", "ages": 8 | 64}]   # (a Downloads recolour: another file)
+            d["by_key"] = {p["key"]: p for p in d["parts"]}
+            return d
+        Planner._hair_db = more
+        self.assertEqual([x[0] for x in studio.hair_colours(Planner(), 3, "f", "00000004:00000004")], ["00000004:00000004", "00000006:00000006"])
+        self.assertEqual([x[0] for x in studio.hair_colours(Planner(), 3, "f", "00000005:00000005")], ["00000005:00000005"])
+        self.assertEqual(studio.hair_colours(Planner(), 3, "f", "ffffffff:ffffffff"), [])
         # what they wear can't be something they can't (a child's top on an adult, a hairstyle of the other sex)
         for outfit, hair in (("00000003:00000003", None), ("ffffffff:ffffffff", None), (None, "ffffffff:ffffffff")):
             with self.subTest(outfit=outfit, hair=hair):

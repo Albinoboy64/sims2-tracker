@@ -1958,6 +1958,36 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 3D plan B: faces and photo Sims (10-11 Dec)
+Session B of the 3D plan (worktree `Sims2Tracker-planB`, branch `plan-b-faces`). Each item lists its numbers before
+and after.
+
+**Create-a-Sim's view (R10).**
+- Distances from `babies_pets_faces.json` (R10_CAS_zoom), each age's [opening, nearest, farthest]: adult and elder
+  0.669 / 0.525 / 0.795 m, teen 0.676 / 0.531 / 0.794, child 0.555 / 0.506 / 0.753, toddler 0.462 / 0.392 / 0.592.
+  The wheel moves the camera along its line between the nearest and farthest, dropping by the zoom direction's slope
+  (adult 0.249 m a metre, toddler rising 0.035).
+- Lens, measured in the page on a 1.006-wide canvas: 54.0 degrees across and 53.7 down (was 32 degrees down, so 32
+  across on that canvas: a square or tall window showed far less than the game). The wheel test: 20 steps in stop at
+  0.525 m, 40 out at 0.795 m, the lens 54.0 degrees throughout.
+- Heights above the head joint, from the head joints measured in Studio's standing pose (adult 1.6743 m, teen 1.5804,
+  child 1.1331, toddler 0.585) and the game's camera bones: adult 0.026 and child 0.037 as before; **teen 0.067 →
+  0.010** (it was 5.7 cm above the game's camera). The toddler's bone (0.351 m, tilted 2 degrees up) is below a
+  toddler's head joint, so it isn't in the same frame as the others; the toddler view is aimed 0.02 m above the head
+  joint, level, until a Legacy screenshot settles it (on the list for Part 4b).
+- Kept with the scene (`camera.cas`: the age and distance, checked by `_cas_camera`); a scene saved without it is
+  unchanged byte for byte. Checked by reloading the Studio window: the toddler view came back at 0.462 m and 54
+  degrees.
+
+**Smaller fixes.**
+- Hair colour changed while editing a photo Sim: the chosen style is looked up in the new colour
+  (`/api/studio/photo/haircolours.json`, `hair_colours`: the same name but for the colour, in the same file).
+- No hat as hair in the game: with no hairstyle chosen, `savedsim.pick_hair` took the premade's own hair, and where
+  that was left out of the hair list the alphabetically first style, `amhairbigfoot` for men. On the Ultimate
+  Collection's 133 premades, 13 wear a hat, cap or beret (6 of 28 adult and elder men, 4 of 33 boys, 2 of 42 women,
+  1 of 30 girls) and 8 more a style the list leaves out (semi-bald, or a part the index can't name). Now it takes
+  the style Studio draws them in (the hairstyle plan with seed 1, as `photo_face` draws a photo Sim).
+
 ### 1.03, review fixes (10 Dec)
 - A read-only review (another agent, given the code and no conclusions) of 0.89-1.02's dance, couple, beat and
   carry code: five findings, all confirmed, plus two edge cases; all fixed.

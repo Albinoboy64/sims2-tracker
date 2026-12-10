@@ -16,6 +16,14 @@ Last checked: 6 December 2026, at 7.80.
   and live.json relationships). Do it with the next real Live link change: the tracker compares the script byte for
   byte, so a comment-only change would ask every player to update it and restart the game.
 
+## What's new lines ready (3D plan, B: faces and photo Sims)
+
+For the next release that includes Studio; the owner decides when. Take each off when it's released.
+- "Studio: Create-a-Sim view opens where the game's own camera does for each age, toddlers included, zooms in and
+  out as far as the game's, and is kept with a saved scene."
+- "Studio: changing a photo Sim's hair colour keeps their hairstyle, in the new colour."
+- "Studio: a photo Sim put in the game with no hairstyle chosen goes in with the one Studio shows, never a hat."
+
 ## Waiting on downloads
 
 Each of these needs every fix it covers downloaded once, to read its fingerprint. Downloads need the owner's OK,

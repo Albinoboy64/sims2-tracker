@@ -513,18 +513,26 @@ def _ref(key):
     return (T_GZPS, int(g, 16), int(i, 16), 0)
 
 
-def pick_hair(planner, style, premade_key, sex, stage, colour):
-    """The hair part (key) of the photo Sim's style for this age, sex and colour (elders grey); else the premade's own
-    style in that colour; else the first style the game has for them. None if there's none."""
+def pick_hair(planner, style, premade_key, sex, stage, colour, seed=1):
+    """The hair part (key) of the photo Sim's style for this age, sex and colour (elders grey); else the one Studio
+    draws them in (B: the game's hairstyle plan for a photo Sim, seed 1 as studio_server.photo_face draws it), so the
+    game gets what the player saw and never a hat; else the first style the game has for them. None if there's none.
+    premade_key: kept for older callers, no longer used: a premade's own hair is often a hat (amhairhatcowboydome,
+    g49), and the parts the hair list leaves out (hats, caps, berets) were then replaced by the alphabetically first
+    style, which for men is Bigfoot's."""
+    import random
     db = planner._hair_db()
     want, bit = ("grey" if stage == 4 else colour), face3d.AGE_BITS[stage]
     fits = [p for p in db["parts"] if p["ages"] & bit and p["sex"] in (sex, "u") and p["colour"] == want]
-    for key in (style, premade_key):
-        p = db["by_key"].get(key or "")
-        if p:
-            same = sorted((q for q in fits if q["group"] == p["group"]), key=lambda q: (q["clone"], q["name"]))
-            if same:
-                return same[0]["key"]
+    p = db["by_key"].get(style or "")
+    if p:
+        same = sorted((q for q in fits if q["group"] == p["group"]), key=lambda q: (q["clone"], q["name"]))
+        if same:
+            return same[0]["key"]
+    names = {q["name"]: q["key"] for q in fits}
+    for nm in planner.hair_plan(sex, colour, None, random.Random(seed)).get(stage, []):
+        if nm in names:
+            return names[nm]
     fits.sort(key=lambda q: (q["clone"], q["name"]))
     return fits[0]["key"] if fits else None
 

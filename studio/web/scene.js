@@ -58,10 +58,23 @@
   // overhead halogens are off for the Sim (only their glow counts), and "objects only" lights furniture.
   const CAS_LIGHTS = [[[-0.6998, 0.3714, 0.6101], [1.5, 1.3875, 1.305]], [[0.3173, 0.7302, 0.6051], [0.825, 0.7631, 0.7178]],
     [[-0.1733, 0.7895, -0.5888], [0.7, 0.651, 0.525]], [[0.5972, -0.7913, -0.1311], [0.8, 0.8, 0.8]], [[0, 0, 1], [0.261, 0.2775, 0.3]]];
-  // Create-a-Sim's face cameras (the podium's camera_face_* bones): metres from the Sim, and height above the head
-  // joint as the Sim stands, by the age shown (elders use the adult's, as in the game; no camera for babies)
-  const CAS_ABOVE_HEAD = {Adult: 0.026, Teen: 0.067, Child: 0.037};   // (the camera 1.70, 1.59 and 1.17 m up; heads measured in Studio's standing pose)
-  const CAS_CAMERA = {Adult: [0.669, CAS_ABOVE_HEAD.Adult], Teen: [0.677, CAS_ABOVE_HEAD.Teen], Child: [0.555, CAS_ABOVE_HEAD.Child]};
+  // Create-a-Sim's face cameras (the podium's camera_face_* bones), by the age shown (elders use the adult's, as in
+  // the game; no camera for babies). (B, 10 Dec) From the research's R10 (`babies_pets_faces.json`, CASCamera.txt):
+  // [opening distance, nearest, farthest] in metres from the Sim's upright line (the game opens at the bone, zoom 0,
+  // and the wheel goes between its maxzoom and minzoom), the height above the head joint as the Sim stands (the
+  // camera's height less the head joint's in Studio's standing pose: adult 1.674, teen 1.580, child 1.133), the
+  // camera's angle to the Sim's left (degrees), and how far it drops for each metre it comes in (its zoom
+  // direction's slope). The lens is 54 degrees wide whatever the window's shape (`CAS_WIDE`).
+  // The teen's height was 0.067 until B: 5.7 cm above the game's camera. The toddler's camera bone sits at 0.35 m,
+  // below a toddler's head joint (0.585 m) and tilted only 2 degrees up, so it can't be the same frame as the others;
+  // the toddler camera is aimed like the child's (a little above the head joint, level) until a Legacy screenshot
+  // shows where Create-a-Sim's toddler face camera really is.
+  const CAS_CAMERA = {
+    Adult: {d: [0.669, 0.525, 0.795], above: 0.026, side: 6.8, drop: 0.249},     // (camera 1.70 m up)
+    Teen: {d: [0.676, 0.531, 0.794], above: 0.010, side: 5.8, drop: 0.213},      // (1.59 m)
+    Child: {d: [0.555, 0.506, 0.753], above: 0.037, side: 6.8, drop: 0.177},     // (1.17 m)
+    Toddler: {d: [0.462, 0.392, 0.592], above: 0.02, side: 6.5, drop: -0.035}};   // (see above)
+  const CAS_WIDE = 54;
   const LIGHTS = [["", "As the game lights portraits"],
     ["daylight", "Daylight", [[[0.3, 0.6, 0.75], [1.5, 1.45, 1.35]], [[0, 0, 1], [0.6, 0.7, 0.85]], [[0, 0.8, -0.6], [0.35, 0.33, 0.3]], [[-0.4, -0.9, 0.2], [0.4, 0.45, 0.55]]]],
     ["sunset", "Sunset", [[[0.9, 0.35, 0.15], [1.8, 1.0, 0.5]], [[-0.6, 0.5, 0.4], [0.45, 0.4, 0.6]], [[-0.3, -0.9, 0.3], [0.6, 0.4, 0.3]], [[0, 0, 1], [0.25, 0.22, 0.3]]]],
@@ -619,7 +632,7 @@
     if (!S3View.able()) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
     const places = [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)];
     S.view = S3View(cv, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: sz.px, places, shadows: () => !S.scene.noshadows && quality() !== "light", ghost: ghostAt, lot: lotView, wide: () => !!lotInfo()});
-    if (S.view) { const raw = S.view.draw; S.view.draw = function (...x) { this.lens?.(S.lens); if (camFollow()) x = [x[0], x[1], x[2], cam().lift, cam().pan]; raw.apply(this, x); fxLive(); }; }   // (step 8: effects and captions follow every picture; 0.72: Create-a-Sim's closer camera while its view is on)
+    if (S.view) { const raw = S.view.draw; S.view.draw = function (...x) { this.lens?.(casOn()?.d); if (casOn() && this.frame?.s) x[2] = 1 / (Math.tan(CAS_WIDE / 2 * deg) * this.frame.s); if (camFollow()) x = [x[0], x[1], x[2], cam().lift, cam().pan]; raw.apply(this, x); fxLive(); }; }   // (step 8: effects and captions follow every picture; 0.72: Create-a-Sim's closer camera while its view is on)
     if (S.view) heldFollow(S.view, k => { const a = S.actors.find(x => x.slot === k); return a?.held && heldWant(a) ? a.held.slot : undefined; });
     S.viewSize = sz.w + "x" + sz.h + "@" + sz.px[0]; S.viewSlots = uids([...have, ...its]);
     if (!S.view) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
@@ -741,9 +754,18 @@
   }
 
   // ---- the camera
+  // (B) Create-a-Sim's camera, kept with the scene: {age, d} (d its distance), or null
+  const casAge = a => { const g = a?.rec.age || a?.sim?.age || ""; return /^(Young Adult|Elder)$/.test(g) || !g ? "Adult" : g; };
+  const casOk = v => v && CAS_CAMERA[v.age] && Number.isFinite(v.d) ? {age: v.age, d: Math.max(CAS_CAMERA[v.age].d[1], Math.min(CAS_CAMERA[v.age].d[2], v.d))} : null;
+  const casOn = () => S.scene?.camera?.cas || null;
   const viewTo = (y = cam().yaw, p = cam().pitch) => { cam().yaw = f3dWrap(y); cam().pitch = Math.max(-10, Math.min(85, p)); };
   const lookAt = w => { const b = S.view?.camera?.base; if (!b) return; cam().pan = [w[0] - b[0], w[1]]; cam().lift = w[2] - b[1]; };
   const zoomBy = (f, px, py) => {
+    if (casOn()) {   // (B: R10) Create-a-Sim's camera comes nearer or goes back along its own line, between the game's limits
+      const c = cam(), g = CAS_CAMERA[c.cas.age], d = Math.max(g.d[1], Math.min(g.d[2], c.cas.d / f));
+      c.lift += g.drop * (d - c.cas.d); c.cas = {...c.cas, d};
+      return;
+    }
     const c = cam(), z = Math.max(lotInfo() ? ZOOM_LOT : ZOOM[0], Math.min(ZOOM[1], c.zoom * f)), cv = $("#scCv");   // (13d: further out over a lot, the camera stepping back)
     if (S.view?.camera && cv && px !== undefined) {
       const v = S.view.unproject(px - cv.clientWidth / 2, py - cv.clientHeight / 2, S.view.camera.dist, -1), k = 1 - c.zoom / z;
@@ -765,9 +787,9 @@
     lookAt(w);
     return true;
   };
-  const resetView = () => { S.lens = null; return Object.assign(cam(), {yaw: 0, pitch: 0, zoom: 1, lift: 0, pan: [0, 0]}); };
+  const resetView = () => Object.assign(cam(), {yaw: 0, pitch: 0, zoom: 1, lift: 0, pan: [0, 0], cas: null});
   function fit() {   // everyone (shown) in the middle, the picture zoomed out until they all fit
-    S.lens = null;
+    cam().cas = null;
     const pts = [];
     for (const a of shown()) for (const b of ["head", "l_foot", "r_foot", "l_hand", "r_hand"]) { const w = worldOf(a, b); if (w) pts.push(w); }
     for (const it of shownItems()) if (it.slot !== undefined) pts.push(S.view.placed([0, 0, 0.4], it.slot));
@@ -782,19 +804,18 @@
     lookAt([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2]);
   }
   function viewOf(key) {
-    S.lens = null;
+    cam().cas = null;
     if (key === "fit") return fit();
     const i = selSims()[0] ?? 0, a = act(i), t = simRec(i)?.place.turn || 0, hip = a && worldOf(a, "pelvis");
     if (key === "front") { viewTo(-t, 0); cam().zoom = 1; }
     else if (key === "side") { viewTo(-t - Math.PI / 2, 0); cam().zoom = 1; }
     else if (key === "top") { viewTo(cam().yaw, 85); cam().zoom = 1; }
-    else if (key === "cas") {   // (0.72) level at the camera's height, 6.8 degrees to the Sim's left, its lens 32 degrees tall (54 wide at 16:9)
-      const age = /^(Young Adult|Elder)$/.test(a?.rec.age || a?.sim?.age || "") ? "Adult" : a?.rec.age || a?.sim?.age || "Adult", g = CAS_CAMERA[age];
+    else if (key === "cas") {   // (0.72; B: R10) at the camera's height and angle, its lens 54 degrees wide, opening where the game's does
+      const age = casAge(a), g = CAS_CAMERA[age];
       const head = a && worldOf(a, "head");
       if (g && head && S.view?.lens) {
-        S.lens = g[0]; viewTo(-t - 6.8 * deg, 0);
-        cam().zoom = 1 / (Math.tan(16 * deg) * S.view.camera.asp * S.view.frame.s);
-        lookAt([head[0], head[1], head[2] + g[1]]);
+        cam().cas = {age, d: g.d[0]}; viewTo(-t - g.side * deg, 0);
+        lookAt([head[0], head[1], head[2] + g.above]);
         return;
       }
       key = "close";
@@ -2019,8 +2040,8 @@
     if (!S.open || held()) return false;   // (closed, or a change started, while it was opening)
     stopPlay();
     clearTimeout(keyStepT); dragStep = null; S.capDraft = null; S.docN = (S.docN || 0) + 1;
-    S.lens = null;   // (0.72: Create-a-Sim's closer camera belongs to the scene it was chosen in)
     S.scene = {...blank(), ...doc, camera: {...blank().camera, ...doc.camera}};
+    cam().cas = casOk(cam().cas);   // (B: Create-a-Sim's camera is kept with the scene it was chosen in)
     S.scene.sims = S.scene.sims.map(r => ({...r, place: {...r.place}, seat: r.seat && {...r.seat}}));
     S.scene.items = S.scene.items.map(r => ({...r, place: {...r.place}}));
     S.actors = S.scene.sims.map(newActor);
@@ -4086,8 +4107,8 @@
     const who = `${age === "Child" ? (ph.spec?.sex === "m" ? "boy" : "girl") : (ph.spec?.sex === "m" ? "man" : "woman")}`, ageWord = age.toLowerCase();
     const steps = [
       ph.spec?.style ? "Check their hairstyle and clothes above, and Save any change."
-        : ph.L ? "Choose a hairstyle above with Find the closest to the photo, then Save. <b>Without one they borrow a game Sim's, which can be a hat.</b>"
-        : "<b>No hairstyle is chosen, so they borrow a game Sim's, which can be a hat.</b> To choose one, make them again from the photo with Keep the photo ticked.",
+        : ph.L ? "Choose a hairstyle above with Find the closest to the photo, then Save. Without one they get the hairstyle Studio shows them in."
+        : "No hairstyle is chosen, so they get the hairstyle Studio shows them in. To choose one, make them again from the photo with Keep the photo ticked.",
       "Close The Sims 2, then press Put in the game below.",
       `In the game, open Create-a-Family and add a Sim. Make them ${/^[AE]/.test(age) ? "an" : "a"} ${ageWord} ${who}: the Sim Bin only lists Sims of the age and sex you've chosen.`,
       "Press the Sim Bin button at the top of the first panel. In its first tab they come first, with a star: pick them and press the tick.",
@@ -5100,6 +5121,15 @@
           sp.hair = t.value;
           const at = (ph.styles || []).findIndex(x => x[0] === sp.style || x[4]?.some(c => c[0] === sp.style));   // (0.48: the style in that colour, if it comes in it)
           if (at >= 0) { const x = ph.styles[at], [k, nm, f] = hairIn(x[4], sp.hair); ph.styles[at] = [k, nm, f, x[3], x[4]]; sp.style = k; sp.sname = nm.slice(0, 120); settings(); }
+          else if (sp.style) {   // (B: a photo Sim being changed has no list of styles; their own style is looked up in the new colour)
+            const want = sp.hair, style = sp.style;
+            try {
+              const got = await api(`/api/studio/photo/haircolours.json?hood=${encodeURIComponent(S.scene.hood)}&age=${encodeURIComponent(ph.age || "Adult")}&sex=${sp.sex}&key=${encodeURIComponent(style)}`);
+              if (got?.error) throw new Error(got.error);
+              const [k, nm] = got.items?.length ? hairIn(got.items, want) : [];
+              if (k && ph.spec === sp && sp.hair === want && sp.style === style) { sp.style = k; sp.sname = nm.slice(0, 120); settings(); }
+            } catch (er) { prog.textContent = `Couldn't find their hairstyle in that colour: ${why(er, "the tracker didn't answer")}. Choose the hairstyle again.`; }
+          }
           show();
         }
         if (t.id === "scPhBrow") { sp.brow = t.value; show(); }
@@ -8484,7 +8514,7 @@
   // moving the time along by hand: the Sims with poses on the timeline take that moment's pose, ready to change
   function scrub(at) {
     S.time = Math.max(0, Math.min(tl().len, at));
-    const ca = camTrackAt(S.time) || camAt(S.time); if (ca) Object.assign(cam(), ca, {pan: [...ca.pan], yaw: M.wrap(ca.yaw)});   // (the camera as it is at that moment; a copied orbit's turns brought back within one round)
+    const ca = camTrackAt(S.time) || camAt(S.time); if (ca) Object.assign(cam(), ca, {pan: [...ca.pan], yaw: M.wrap(ca.yaw), cas: null});   // (the camera as it is at that moment; a copied orbit's turns brought back within one round; B: camera points use the usual lens)
     for (const a of S.actors) {
       const got = poseAt(a, S.time);
       if (!got) continue;
