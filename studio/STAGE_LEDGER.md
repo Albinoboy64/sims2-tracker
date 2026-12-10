@@ -1713,8 +1713,16 @@ framing compared against one fixed height. Now:
 - A music video's camera may come in 10 times closer than one clip's (one clip keeps its 4 times), and follows the
   lead's hip height.
 On the close-ups clip the singer's Sim is now framed head and shoulders where the video is. Some shots still aim
-too low, where the performer bends right over; left as it is. The full Vroom file in scratch was copied before
-this fix (the camera is kept with each part), so only the close-ups clip shows it.
+too low, where the performer bends right over; left as it is.
+
+The full Vroom video was then copied again with this camera (50 parts, about 26 minutes; sound identical, 0 decode
+errors). Its project's people search had run before the stature change, so its stored boxes had no stature and the
+first remake still framed close-ups wide; working stature out for those 441 boxes from the same frames (what a new
+project does on its own) and copying again fixed it. The singer now fills the frame in the close-ups at 2:24 and
+2:36. Still not right: on stage shots (0:24, 0:36) the Sim sits higher in the picture than the performer; in group
+shots the Sims stand at their scene places, not where the dancers are, so a group can sit off-centre; and at 2:24
+the singer's Sim sits down, because only her top half is in view and the copied pose crouches (the movement, not
+the camera).
 
 **The golden run (single-clip copying).** Every change to shared code is gated so that only a music video reaches
 it: `cameraFrom`'s new `ref0` argument, and s3view's `hidden`, are unused elsewhere. Measured in the same headless
