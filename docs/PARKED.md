@@ -62,10 +62,6 @@ pets.
   globals hold them while playing isn't known yet; read the game's ObjectScripts.package first, then check in game.
 - **The aspiration meter's colour bands** (person data 160): label Live's aspiration bar with the game's own colours
   once its bands are checked against the meter in the game.
-- **Photo Sims into the game** (Studio gate b, 9 Dec): Create-a-Sim's face template list can't be added to, only
-  replaced (in game, the decompile and Mod The Sims agree; `studio/STAGE_LEDGER.md`). The routes left are a saved
-  Sim the player loads in Create-a-Sim (gates c and e) or a one-off test in the game's own group, which the tracker's
-  rules don't allow without the owner's say. Waits on the owner's choice.
 
 ## Parked by the owner
 

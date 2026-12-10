@@ -292,6 +292,12 @@ class CheckerTests(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_no_downloads_folder_is_an_empty_one_only_when_said(self):
+        """(0.73b) "" stands for a game with no Downloads folder (read, empty); None or a missing folder stays unread."""
+        self.assertTrue(cc.World.from_install([], "").downloads_read)
+        self.assertFalse(cc.World.from_install([], None).downloads_read)
+        self.assertFalse(cc.World.from_install([], os.path.join(tempfile.gettempdir(), "s2t-no-such-folder")).downloads_read)
+
     def test_world_from_install(self):
         """The world is built from package indexes alone (here made-up "game" and "Downloads" folders)."""
         tmp = tempfile.mkdtemp(prefix="s2t-test-")

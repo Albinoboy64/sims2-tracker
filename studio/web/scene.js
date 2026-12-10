@@ -3794,6 +3794,76 @@
     a.busy = false;
   }
   // the dialog: a photo, then the face fitted to it beside it, its colours and sliders to change, then Save
+  // (0.73b) a photo Sim into the game as a saved Sim (Create-a-Family's Sim Bin), on the player's click, and Undo
+  async function photoGameState(ph) {
+    let got = {};
+    try { got = await api(`/api/studio/photosim/ingame?hood=${encodeURIComponent(S.scene.hood || "")}`); }
+    catch (er) { got = {error: `Couldn't check what's in the game: ${why(er)}. Try again.`}; }
+    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || ""};
+  }
+  // (what the game uses: the face, colours, hair, clothes and make-up as last saved here)
+  const PHOTO_GAME_KEYS = ["name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "outfit", "makeup", "acc"];
+  function photoUnsaved(ph) {
+    const was = PH.sims?.find(x => x.id === ph.id);
+    return !!was && PHOTO_GAME_KEYS.some(k => JSON.stringify(was[k] ?? null) !== JSON.stringify(ph.spec?.[k] ?? null));
+  }
+  function photoGameHtml(ph) {
+    const g = ph.game;
+    if (!g) return "";
+    const age = g.age || (PHOTO_AGES.includes(ph.spec?.age) ? ph.spec.age : "Adult"), name = esc(ph.spec?.name || "them");
+    const who = `${age === "Child" ? (ph.spec?.sex === "m" ? "boy" : "girl") : (ph.spec?.sex === "m" ? "man" : "woman")}`, ageWord = age.toLowerCase();
+    const steps = [
+      ph.spec?.style ? "Check their hairstyle and clothes above, and Save any change."
+        : ph.L ? "Choose a hairstyle above with Find the closest to the photo, then Save. <b>Without one they borrow a game Sim's, which can be a hat.</b>"
+        : "<b>No hairstyle is chosen, so they borrow a game Sim's, which can be a hat.</b> To choose one, make them again from the photo with Keep the photo ticked.",
+      "Close The Sims 2, then press Put in the game below.",
+      `In the game, open Create-a-Family and add a Sim. Make them ${/^[AE]/.test(age) ? "an" : "a"} ${ageWord} ${who}: the Sim Bin only lists Sims of the age and sex you've chosen.`,
+      "Press the Sim Bin button at the top of the first panel. In its first tab they come first, with a star: pick them and press the tick.",
+      "Give them a name, an aspiration and turn-ons, then add them to the family as usual."];
+    return `<div class="sc-phgame"><h4>In the game</h4>`
+      + hintMore("Put them in the game, then add them to a family from Create-a-Sim's Sim Bin.",
+        "The tracker saves them as a saved Sim in the game's SavedSims folder, as Body Shop does, only while the game is closed. "
+        + "They wear the game's own hair and clothes (or ones from Downloads). A body shape of fit or fat isn't carried. "
+        + "The Sim Bin can show an older picture of them until the game draws them again; the Sim itself is right. "
+        + "Once they're in a family the game keeps its own copy, so Undo afterwards only takes them out of the Sim Bin.")
+      + `<ol class="sc-phsteps">${steps.map(t => `<li>${t}</li>`).join("")}</ol>`
+      + (photoUnsaved(ph) ? `<p class="hint sc-err">You've changed them since the last Save: press Save first, or the game gets them as they were.</p>` : "")
+      + (g.err ? `<p class="hint sc-err" role="alert">${esc(g.err)}</p>` : "")
+      + (g.recs?.length ? `<p class="hint">In the game as ${g.recs.map(r => `“${esc(r.file.replace(/\.package$/i, ""))}”${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"}`).join(", ")}.`
+        + ` <button type="button" class="btn small" id="scPhGameUndo" title="Takes them out of the Sim Bin; nothing is deleted"${g.busy ? " disabled" : ""}>Undo</button></p>` : "")
+      + (g.ask
+        ? `<p class="hint">Put ${name} in the game as ${/^[AE]/.test(age) ? "an" : "a"} ${ageWord}? Make sure The Sims 2 is closed.</p>`
+          + `<div class="sc-tools"><button type="button" class="btn small primary" id="scPhGameYes"${g.busy ? " disabled" : ""}>Put them in</button>`
+          + `<button type="button" class="btn small" id="scPhGameNo"${g.busy ? " disabled" : ""}>Cancel</button></div>`
+        : `<div class="sc-tools">${field("Age in the game", `<select id="scPhGameAge">${PHOTO_AGES.map(a => `<option${a === age ? " selected" : ""}>${a}</option>`).join("")}</select>`)}`
+          + `<button type="button" class="btn small" id="scPhGameGo" title="Saves them for Create-a-Family; the game must be closed"${g.busy ? " disabled" : ""}>Put in the game</button></div>`)
+      + `<div id="scPhGameMsg" aria-live="polite">${g.msg || ""}</div></div>`;
+  }
+  async function photoGameClick(ph, e, redraw) {
+    const g = ph.game;
+    if (!g || g.busy) return false;
+    if (e.target.closest("#scPhGameGo")) { g.age = document.querySelector("#scPhGameAge")?.value || g.age; g.ask = true; g.msg = ""; redraw(); return true; }
+    if (e.target.closest("#scPhGameNo")) { g.ask = false; redraw(); return true; }
+    const yes = e.target.closest("#scPhGameYes"), undo = e.target.closest("#scPhGameUndo");
+    if (!yes && !undo) return false;
+    g.busy = true; g.msg = progHtml(null, yes ? "Making them for the game" : "Taking them out of the game"); redraw();
+    let got;
+    try {
+      got = yes ? await api("/api/studio/photosim/ingame", {id: ph.id, hood: S.scene.hood || "", age: g.age || "Adult"})
+        : await api("/api/studio/photosim/ingame/undo", {hood: S.scene.hood || "", file: g.recs[g.recs.length - 1].file});
+    } catch (er) { got = {error: `Couldn't ${yes ? "put them in the game" : "undo it"}: ${why(er)}. Try again.`}; }
+    g.busy = false; g.ask = false;
+    if (got?.error) g.msg = `<p class="hint sc-err" role="alert">${esc(got.error)}</p>`;
+    else if (yes) {
+      const notes = [got.held ? `${got.held} face ${got.held === 1 ? "value was" : "values were"} brought within the game's range.` : "",
+        got.kept_clothes ? "Their own clothes aren't made for that age, so they wear the game's." : "",
+        got.needs ? `They use ${got.needs} ${got.needs === 1 ? "item" : "items"} from Downloads, which the game needs to show them.` : ""].filter(Boolean);
+      g.msg = `<p class="hint">Saved. Next, start the game and follow steps 3 to 5 above to find them in the Sim Bin.${notes.length ? " " + esc(notes.join(" ")) : ""}</p>`;
+    } else g.msg = `<p class="hint">Taken out of the game. The file is kept in the tracker's data folder.</p>`;
+    await photoGameState(ph);
+    redraw();
+    return true;
+  }
   function photoDialog(edit = null) {
     const ph = {run: 0, accOn: PH.accOn ?? (edit ? !!Object.keys(edit.acc || {}).length : undefined), sims: PH.simsStyle ?? !!edit?.sims, age: edit?.age || "Adult", spec: edit ? {...edit, fit: {...edit.fit}} : null, L: null, cv: null, strength: edit?.strength || 1.5, raw: null, id: edit?.id || null, n: 0};   // (1.5, the default: the photo as it is (0.62: fitNow draws and adjusts until the Sim matches); first, because the face model sees only about half a face's shape)
     PH.open = ph;   // (the bench reads the whole fit from here: the dialog shows one slider group, in steps of 5)
@@ -3850,6 +3920,7 @@
       };
       const settings = () => {
         const sp = ph.spec, opt = (list, v) => list.map(([k, t]) => `<option value="${k}"${k === v ? " selected" : ""}>${t}</option>`).join("");
+        if (ph.id && sp?.v === 2 && !ph.game) { ph.game = {}; photoGameState(ph).then(() => { if (box.isConnected) settings(); }); }
         const grp = store.get("scPhGroup", "nose"), names = Object.keys(S.photoSliders || {});
         set.inert = false;
         set.innerHTML = field("Name", `<input type="text" id="scPhName" maxlength="60" value="${esc(sp.name)}">`)
@@ -3869,6 +3940,7 @@
           + `<div class="sc-seg" role="group" aria-label="Face sliders">${SLIDER_GROUPS.map(([k, t]) => `<button type="button" class="chip-btn${k === grp ? " on" : ""}" data-ph-grp="${k}" aria-pressed="${k === grp}">${t}</button>`).join("")}</div>`
           + `<div class="sc-phsliders">${names.filter(n => (SLIDER_GROUPS.find(g => g[0] === grp)?.[2] || /x^/).test(n.replace(/^uumod/, ""))).map(n =>
               field(esc(sliderLabel(n)), `<input type="range" min="-100" max="100" step="5" data-ph-slider="${n}" value="${Math.round(100 * (sp.fit[n] || 0))}">`)).join("")}</div>`
+          + (ph.id && ph.spec?.v === 2 ? photoGameHtml(ph) : "")
           + `<div class="sc-dlg-end">${ph.id ? `<button type="button" class="btn" id="scPhDel">Remove from My photo Sims</button>` : ""}<button type="button" class="btn primary" id="scPhSave">${ph.id ? "Save" : "Save and add to the scene"}</button></div>`;
       };
       // (0.62) the face points' moves from the plain head, in the head's own units and axes, for points P (MediaPipe's,
@@ -4423,6 +4495,7 @@
       });
       set.addEventListener("change", async e => {
         const t = e.target, sp = ph.spec;
+        if (t.id === "scPhGameAge" && ph.game) { ph.game.age = PHOTO_AGES.includes(t.value) ? t.value : "Adult"; return settings(); }   // (0.73b: the steps name the age)
         if (t.id === "scPhName") sp.name = t.value.trim().slice(0, 60) || "A photo Sim";
         if (t.id === "scPhTone") { sp.tone = +t.value; show(); }
         if (t.id === "scPhEye") { sp.eye = t.value; show(); }
@@ -4512,6 +4585,7 @@
           finally { ph.finding = false; if (box.isConnected) settings(); }
           return;
         }
+        if (ph.game && await photoGameClick(ph, e, () => { if (box.isConnected) settings(); })) return;
         if (e.target.closest("#scPhDel")) {
           let got;
           try { got = await api("/api/studio/photosim/delete", {id: ph.id}); } catch (er) { return toast(`Couldn't remove them: ${why(er)}. Try again.`, true); }
