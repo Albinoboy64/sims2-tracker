@@ -1528,6 +1528,175 @@ class SceneFiles(TempCase):
         self.assertAlmostEqual(x, 0, 6); self.assertAlmostEqual(y, 1, 6); self.assertAlmostEqual(z, 0, 6)
         self.assertEqual(studio._lot_ref({"id": 3, "where": "front", "things": True})["things"], True)
         self.assertNotIn("things", studio._lot_ref({"id": 3, "where": "front"}))
+        # (13d-13f) the spot, floor, walls, floors shown and things taken off, kept with the scene
+        ref = studio._lot_ref({"id": 3, "at": [12.5, 4], "level": 2, "walls": "cut", "top": 2, "gone": [9, 4, 9]})
+        self.assertEqual((ref["at"], ref["level"], ref["walls"], ref["top"], ref["gone"]), ([12.5, 4.0], 2, "cut", 2, [4, 9]))
+        self.assertEqual(set(studio._lot_ref({"id": 3, "level": 0, "top": 0, "walls": "", "gone": []})), {"id", "name", "where", "turn"})
+        for bad in ({"at": [1]}, {"at": "1,2"}, {"at": [1, float("nan")]}, {"level": 99}, {"level": True}, {"walls": "glass"},
+                    {"gone": [-1]}, {"gone": ["1"]}, {"gone": list(range(studio.LOT_GONE_MAX + 1))}, {"top": 1.5}):
+            with self.subTest(bad=bad):
+                with self.assertRaises(studio.Bad):
+                    studio._lot_ref(dict({"id": 3}, **bad))
+        q = lambda **kw: {k: [v] for k, v in kw.items()}
+        self.assertEqual(studio._lot_query(q(at="3.5,-2", level="2", gone="4,7")), ((3.5, -2.0), 2, (4, 7)))
+        self.assertEqual(studio._lot_query({}), (None, None, ()))
+        for bad in (q(at="3"), q(at="x,1"), q(at="inf,1"), q(level="0"), q(level="2.5"), q(gone="1,-2"), q(gone="a")):
+            with self.subTest(bad=bad):
+                with self.assertRaises(studio.Bad):
+                    studio._lot_query(bad)
+        # (13e) which pieces Sims can use, and a turn about up
+        self.assertEqual([studio.lot_thing_key(m) for m in ("sofaclub", "chairdiningdiner", "chairlivingsocialite", "beddoublecountry", "fridgecheap")],
+                         ["sofa", "diningchair", "armchair", "doublebed", ""])
+        self.assertAlmostEqual(studio._yaw((0, 0, math.sin(0.3), math.cos(0.3))), 0.6, 6)
+
+    def test_walking_round_a_lot(self):
+        # (13d) each floor's height from the lot's c3DArray (instance 1): level 0 a basement, 1 the ground, 3 m a floor
+        import struct as st
+        from helpers import package
+        w, h, dep = 3, 4, 4
+        vals = [(L - 1) * 3.0 + 4.5 + 0.1 * x for L in range(dep) for x in range(w) for y in range(h)]
+        arr = bytes(64) + st.pack("<II", 0x2A51171B, 1) + b"\x08c3DArray" + st.pack("<3I", w, h, dep) + st.pack("<%df" % len(vals), *vals)
+        path = os.path.join(self.tmp, "lv.package")
+        package(path, [(0x2A51171B, 0xFFFFFFFF, 1, arr, False), (0x2A51171B, 0xFFFFFFFF, 0, b"other", False)])
+        from dbpf import Package
+        lv = studio.lot_levels(Package(path))
+        self.assertEqual(lv[:3], (3, 4, 4))
+        self.assertAlmostEqual(studio._level_at(lv, 1, 0, 0), 4.5, 5)
+        self.assertAlmostEqual(studio._level_at(lv, 2, 1.5, 2), 7.65, 5)   # (between corners, in proportion)
+        self.assertAlmostEqual(studio._level_at(lv, 1, 99, -5), 4.7, 5)   # (past the edge: the edge's)
+        self.assertIsNone(studio._level_at(lv, 4, 0, 0))
+        for bad in (st.pack("<3I", 1, 4, 4), st.pack("<3I", 3, 4, 99), st.pack("<3I", 3, 4, 4) + bytes(8)):
+            package(path, [(0x2A51171B, 0xFFFFFFFF, 1, bytes(64) + b"\x08c3DArray" + bad, False)])
+            self.assertIsNone(studio.lot_levels(Package(path)))
+        package(path, [(0x2A51171B, 0xFFFFFFFF, 1, arr.replace(st.pack("<f", 4.5), st.pack("<f", float("nan")), 1), False)])
+        self.assertIsNone(studio.lot_levels(Package(path)))
+        # a lot with two floors built: the first floor offered, and the scene stood on it
+        import hoodmap
+        from helpers import txtr
+        from test_lots_above import gmdc, quad
+        hood = os.path.join(self.tmp, "N001")
+        ground = lambda x, y: (x / 64, 1 - y / 64)
+        wall = [[((5, 10, 4.5), (0, 1)), ((15, 10, 4.5), (1, 1)), ((15, 10, 10.5), (1, 0))], [((5, 10, 4.5), (0, 1)), ((15, 10, 10.5), (1, 0)), ((5, 10, 10.5), (0, 0))]]
+        flat = [4.5 + 3.0 * (L - 1) for L in range(5) for x in range(21) for y in range(21)]
+        levels = bytes(64) + st.pack("<II", 0x2A51171B, 1) + b"\x08c3DArray" + st.pack("<3I", 21, 21, 5) + st.pack("<%df" % len(flat), *flat)
+        package(os.path.join(hood, "Lots", "N001_Lot7.package"), [
+            (hoodmap.T_GMDC, 0xFFFFFFFF, 1, gmdc([("terrain", quad(0, 0, 20, 20, 4.5, ground)), ("walls_0", wall)]), True),
+            (hoodmap.T_TXTR, 0xFFFFFFFF, 2, txtr("n001_lot7!terrain_txtr", 8, 8, (0, 0, 0, 0)), False),
+            (hoodmap.T_TXTR, 0xFFFFFFFF, 3, txtr("n001_lot7!walls_0_txtr", 8, 8, (0, 0, 200, 255)), False),
+            (0x2A51171B, 0xFFFFFFFF, 1, levels, False)])
+        class Planner:
+            pngs = {}
+            def _png(self, key, maker):
+                self.pngs.setdefault(key, maker())
+                return self.pngs[key]
+        got = studio.lot_stage(Planner(), hood, 7, "inside")
+        self.assertEqual(got["lot"]["floors"], [[1, 0.0], [2, 3.0]])   # (the third floor's above every wall: not offered)
+        up = studio.lot_stage(Planner(), hood, 7, "inside", level=2)
+        self.assertEqual((up["lot"]["level"], up["lot"]["floors"]), (2, [[1, -3.0], [2, 0.0]]))
+        def pts(part):
+            return st.unpack("<%df" % (part["mesh"]["n"] * 3), base64.b64decode(part["mesh"]["pos"]))
+        self.assertEqual(min(pts(up["body"]["parts"][0])[2::3]), -3.0)   # (the ground 3 m below the first floor)
+        # a house on a foundation (0.75 m up): among its buildings, the scene stands on its floor unless asked
+        found = [4.5 + (0.75 if L == 2 else 3.0 * (L - 1) if L < 2 else 0.75 + 3.0 * (L - 2)) for L in range(5) for x in range(21) for y in range(21)]
+        package(os.path.join(hood, "Lots", "N001_Lot7.package"), [
+            (hoodmap.T_GMDC, 0xFFFFFFFF, 1, gmdc([("terrain", quad(0, 0, 20, 20, 4.5, ground)), ("walls_0", wall)]), True),
+            (hoodmap.T_TXTR, 0xFFFFFFFF, 2, txtr("n001_lot7!terrain_txtr", 8, 8, (0, 0, 0, 0)), False),
+            (hoodmap.T_TXTR, 0xFFFFFFFF, 3, txtr("n001_lot7!walls_0_txtr", 8, 8, (0, 0, 200, 255)), False),
+            (0x2A51171B, 0xFFFFFFFF, 1, bytes(64) + st.pack("<II", 0x2A51171B, 1) + b"\x08c3DArray" + st.pack("<3I", 21, 21, 5) + st.pack("<%df" % len(found), *found), False)])
+        on = studio.lot_stage(Planner(), hood, 7, "inside")
+        self.assertEqual((on["lot"]["level"], on["lot"]["floors"], on["lot"]["found"]), (2, [[1, -0.75], [2, 0.0], [3, 3.0]], 1))
+        self.assertNotIn("found", got["lot"])   # (no foundation: floors named from the ground)
+        self.assertEqual(studio.lot_stage(Planner(), hood, 7, "inside", level=1)["lot"]["level"], 1)
+        # its floor tiles (instance 0: four numbers a tile) and their names (cStringMap 14): the first floor only over
+        # x 8-11, y 2-5; the scene's spot (10, 7) has none there, so asked for it: the ground, or with near its nearest tile
+        tiles = [0] * (20 * 20 * 5 * 4)
+        for x in range(8, 12):
+            for y in range(2, 6):
+                k = ((3 * 20 + x) * 20 + y) * 4
+                tiles[k:k + 4] = [2, 2, 2, 0]
+        for x in range(0, 20):
+            for y in range(0, 20):
+                k = ((2 * 20 + x) * 20 + y) * 4
+                tiles[k:k + 4] = [1, 1, 1, 1]
+        smap = bytes(64) + b"\x0acStringMap" + st.pack("<I", 2) + b"\x08" + b"8cc25f32" + st.pack("<HI", 1, 400) + b"\x0bfloor_wood1" + st.pack("<HI", 2, 16)
+        package(os.path.join(hood, "Lots", "N001_Lot7.package"), [
+            (hoodmap.T_GMDC, 0xFFFFFFFF, 1, gmdc([("terrain", quad(0, 0, 20, 20, 4.5, ground)), ("walls_0", wall)]), True),
+            (hoodmap.T_TXTR, 0xFFFFFFFF, 2, txtr("n001_lot7!terrain_txtr", 8, 8, (0, 0, 0, 0)), False),
+            (hoodmap.T_TXTR, 0xFFFFFFFF, 3, txtr("n001_lot7!walls_0_txtr", 8, 8, (0, 0, 200, 255)), False),
+            (0x2A51171B, 0xFFFFFFFF, 0, bytes(64) + b"\x08c3DArray" + st.pack("<3I", 20, 20, 5) + st.pack("<%dH" % len(tiles), *tiles), False),
+            (0x2A51171B, 0xFFFFFFFF, 1, bytes(64) + st.pack("<II", 0x2A51171B, 1) + b"\x08c3DArray" + st.pack("<3I", 21, 21, 5) + st.pack("<%df" % len(found), *found), False),
+            (0xCAC4FC40, 0xFFFFFFFF, 0xE, smap, False), (0xCAC4FC40, 0xFFFFFFFF, 0xD, bytes(64) + b"\x0acStringMap" + st.pack("<I", 0), False)])
+        p7 = Package(os.path.join(hood, "Lots", "N001_Lot7.package"))
+        self.assertEqual(studio.lot_tiles(p7)[:3], (20, 20, 5))
+        self.assertEqual(studio._string_map(p7.data(next(e for e in p7.of_type(0xCAC4FC40) if e[2] == 0xE))), {1: "8cc25f32", 2: "floor_wood1"})
+        self.assertEqual(studio._string_map(b"cStringMap" + st.pack("<I", 3) + b"\x05ab"), {})   # (cut short: none)
+        self.assertEqual(studio.lot_stage(Planner(), hood, 7, "inside", level=3)["lot"]["level"], 2)   # (no tile there: the house's own floor)
+        near = studio.lot_stage(Planner(), hood, 7, "inside", level=3, near=True)["lot"]
+        self.assertEqual((near["level"], near["spot"]), (3, [10.5, 5.5]))   # (the nearest tile's middle)
+        # laid with the game's materials: a GUID through the catalogue, a name as it is; one with no picture left out
+        with mock.patch.object(studio, "floor_materials", return_value={"8cc25f32": "floor_slate01"}),                 mock.patch.object(studio, "_material_tex", side_effect=lambda pl, n: {"floor_slate01": "t-slate", "floor_wood1": "t-wood"}.get(n)):
+            parts = studio.lot_floor_parts(Planner(), p7, studio.lot_levels(p7), (0, 20, 0, 20), lambda X, Y, Z: (X, Y, Z))
+            self.assertEqual(sorted((pt["tex"], pt["mesh"]["n"], pt["mesh"]["floor"]) for pt in parts), [("t-slate", 1600, 1), ("t-wood", 64, 1)])
+            wood = next(pt for pt in parts if pt["tex"] == "t-wood")
+            self.assertEqual(sorted(set(pts(wood)[2::3])), [4.5 + 0.75 + 3.0])   # (on the first floor's corners)
+            self.assertEqual(sorted(set(pts(next(pt for pt in parts if pt["tex"] == "t-slate"))[2::3])), [4.5 + 0.75])
+            self.assertEqual(studio.lot_floor_parts(Planner(), p7, studio.lot_levels(p7), (9, 10, 0, 20), lambda X, Y, Z: (X, Y, Z))[0]["mesh"]["n"], 80)   # (only the lot's own ground)
+        with mock.patch.object(studio, "floor_materials", return_value={}), mock.patch.object(studio, "_material_tex", return_value=None):
+            self.assertEqual(studio.lot_floor_parts(Planner(), p7, studio.lot_levels(p7), (0, 20, 0, 20), lambda X, Y, Z: (X, Y, Z)), [])
+
+    def test_things_taken_off_a_lot(self):
+        # (13e, 13f) the things on a lot listed where they stand, those taken off left out, and one as a scene piece
+        def s7(t):
+            return bytes([len(t)]) + t.encode()
+        def rec(model, pos, q):
+            body = struct.pack("<II", 0xFA1C39F7, 17) + s7("cObject") + s7(model) + struct.pack("<I", 0) + struct.pack("<II", 12, 0)
+            return bytes(64) + body + struct.pack("<7f", *pos, *q) + bytes(40)
+        import hoodmap
+        from helpers import package, txtr
+        from test_lots_above import gmdc, quad
+        hood = os.path.join(self.tmp, "N001")
+        ground = lambda x, y: (x / 64, 1 - y / 64)
+        yaw = (0, 0, math.sin(math.pi / 4), math.cos(math.pi / 4))   # (a quarter turn)
+        package(os.path.join(hood, "Lots", "N001_Lot7.package"), [
+            (hoodmap.T_GMDC, 0xFFFFFFFF, 1, gmdc([("terrain", quad(0, 0, 20, 20, 4.5, ground))]), True),
+            (hoodmap.T_TXTR, 0xFFFFFFFF, 2, txtr("n001_lot7!terrain_txtr", 8, 8, (0, 0, 0, 0)), False),
+            (0xFA1C39F7, 0xFFFFFFFF, 10, rec("sofaclub", (12.0, 8.0, 4.5), yaw), False),
+            (0xFA1C39F7, 0xFFFFFFFF, 11, rec("lightingcontroller", (1.0, 1.0, 4.5), (0, 0, 0, 1)), False),
+            (0xFA1C39F7, 0xFFFFFFFF, 12, rec("vaseglass", (10.0, 10.0, 5.5), (0, 0, 0, 1)), False)])
+        piece = ("t1", False, 0, [(1.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 1.0)], [(0, 0)] * 3, [(0, 1, 2)], [(0.0, 0.0, 1.0)] * 3)
+        class Planner:
+            pngs = {}
+            def _png(self, key, maker):
+                self.pngs.setdefault(key, maker())
+                return self.pngs[key]
+            def _objects(self):
+                return {"shpe": {"sofaclub_x_shpe": 1, "vaseglass_x_shpe": 1, "lightingcontroller_x_shpe": 1}}
+            def status(self):
+                return "ready"
+            def object_stage(self, key, model):
+                return {"slots": [[0.5, 0.2, 0.4, 0.0]], "use": "sit"} if (key, model) == ("sofa", "sofaclub") else None
+        with mock.patch.object(studio, "_object_pieces", lambda planner, model, mats: [piece]), \
+                mock.patch.object(studio, "object_models", lambda planner, key: [["sofaclub", "Club"]] if key == "sofa" else []):
+            got = studio.lot_stage(Planner(), hood, 7, "middle", objects=True)
+            things = got["things"]
+            self.assertEqual([t[:3] for t in things], [[0, "sofaclub", "sofa"], [2, "vaseglass", ""]])   # (record numbers; the controller is a hidden helper)
+            self.assertEqual(things[0][4:7], [-2.0, 2.0, 0.0])   # (half turned about the spot at 10, 10)
+            self.assertAlmostEqual(things[0][7], math.pi / 2 + math.pi, 4)
+            self.assertEqual(things[1][6], 1.0)   # (a metre above the floor)
+            self.assertEqual(got["lot"]["things"]["drawn"], 2)
+            less = studio.lot_stage(Planner(), hood, 7, "middle", objects=True, gone=(0,))
+            self.assertEqual([t[0] for t in less["things"]], [2])
+            # the sofa as a scene piece: its own space (its turn taken off, the page's place turns it), its seats
+            sofa = studio.lot_thing(Planner(), hood, 7, 0, 0.25)
+            self.assertEqual((sofa["item"], sofa["use"], sofa["slots"]), ("sofa", "sit", [[0.5, 0.2, 0.65, 0.0]]))
+            p = struct.unpack("<9f", base64.b64decode(sofa["body"]["parts"][0]["mesh"]["pos"]))
+            for a, b in zip(p, (1, 0, 0.25, 0, 0, 0.25, 0, 0, 1.25)):
+                self.assertAlmostEqual(a, b, 5)
+            vase = studio.lot_thing(Planner(), hood, 7, 2)
+            self.assertEqual((vase["item"], vase["slots"], vase["use"]), ("thing", [], ""))
+            for n in (1, 3, -1):   # (a hidden helper, past the end)
+                self.assertIsNone(studio.lot_thing(Planner(), hood, 7, n))
+            self.assertIsNone(studio.lot_thing(Planner(), hood, 99, 0))
 
     def test_a_lot_as_the_backdrop(self):
         # a lot file's own model (ground 20 x 20 tiles at height 4.5, one wall from x 5-15 at y 10, 3 high), drawn
@@ -1553,7 +1722,8 @@ class SceneFiles(TempCase):
         pl = Planner()
         got = studio.lot_stage(pl, hood, 7, "front")
         self.assertTrue(got["room"])
-        self.assertEqual(got["lot"], {"w": 20, "d": 20})
+        self.assertEqual(got["lot"], {"w": 20, "d": 20, "spot": [10.0, 7.0], "level": 1, "floors": [[1, 0.0]]})
+        self.assertEqual([[k for k in ("ground", "wall", "roof") if p["mesh"].get(k)] for p in got["body"]["parts"]], [["ground"], ["wall"]])   # (13d: each part's kind)
         def pts(part):
             return struct.unpack("<%df" % (part["mesh"]["n"] * 3), base64.b64decode(part["mesh"]["pos"]))
         terrain, wall_part = got["body"]["parts"][0], got["body"]["parts"][1]
@@ -1564,6 +1734,11 @@ class SceneFiles(TempCase):
         w, h, fmt, px = pl.pngs[terrain["tex"]]
         self.assertEqual((fmt, px[:4]), (0, bytes(studio.LOT_GRASS) + bytes((255,))))   # (see-through ground laid on the lawn green)
         self.assertEqual(set(pts(studio.lot_stage(pl, hood, 7, "inside")["body"]["parts"][1])[1::3]), {0.0})   # (among the buildings)
+        # (13d) a spot of the player's own: kept on the lot, the wall then 4 m behind; a floor that isn't there: the ground's
+        at = studio.lot_stage(pl, hood, 7, "front", at=(12.0, 6.0), level=3)
+        self.assertEqual((at["lot"]["spot"], at["lot"]["level"]), ([12.0, 6.0], 1))
+        self.assertEqual(set(pts(at["body"]["parts"][1])[1::3]), {-4.0})
+        self.assertEqual(studio.lot_stage(pl, hood, 7, "front", at=(-50.0, 99.0))["lot"]["spot"], [0.0, 20.0])
         self.assertIsNone(studio.lot_stage(pl, hood, 8))
         self.assertIsNone(studio.lot_stage(pl, hood, 99))
         # (0.83) with the things on it asked for: a lot without them (or a planner that can't draw them) is the shell

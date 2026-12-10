@@ -1958,6 +1958,19 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 0.85, lots 13d-13g (10 Dec)
+- Heights: c3DArray 0x2A51171B instance 1, (w+1) x (h+1) corners a level, index x*h + y, level 0 the basement, 1
+  the ground, each 3 m up, a foundation's 0.75 m (checked on E001 Lot 10, N001 Lots 12 and 82).
+- Floors: instance 0 of the same type, four u16 a tile on the same levels; the numbers are cStringMap 0xCAC4FC40
+  instance 14 (0xD is walls, 0x1E fences): hex catalogue GUIDs, all 13 on Lot 10 found in the Catalog packages'
+  0xCCA8E925 property sets (2,168 floors, 0.6 s), plus a few by material name. Laid only over the lot's ground.
+- Picture checks on the scratch copy (port 8805, closed after): Bay View Drive cut away matches the game's look
+  (screenshot sent); first floor stood on with its gym; the bench taken off the lot keeps its place (3, 3 from
+  the next bench) after a double-click move and a floor change, with Carlos seated on it; Follow keeps him central;
+  Put back, Add who lives here ("in the scene already") and the floor names checked.
+- Camera: over a lot, zoomed out steps back (to 80 m) with the far plane 60 m past the target; Sims and rooms as
+  before.
+
 ### 0.84, voices (10 Dec)
 - Index: `studio/voices.py`, from VOICES.md. Real build on the Legacy copy: 59 voice sets, 22.3 s, 29,085 lines,
   90,202 clips; afa 2,910, afb 2,906, ama 2,918, amb 2,913, tfa 3,004, tma 3,005, efa 2,909, ema 2,917, ca 1,626,

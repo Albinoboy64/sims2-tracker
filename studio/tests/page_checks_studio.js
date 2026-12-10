@@ -641,6 +641,36 @@
       await closeScene();
     });
 
+    await check("Studio: a lot's walls, floors and things, and Follow (13d-13g)", async () => {
+      // (no game files here: a stand-in lot as the server sends one, drawn as the panel shows it)
+      await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+      const S = StudioScene.state;
+      ok(q("[data-sc-follow]"), "Follow the selected Sim, in View");
+      S.scene.lot = {id: 7, name: "Lot 7", where: "front", turn: 0, things: true};
+      S.room = {id: "stand-in", key: "room", rec: {place: {x: 0, y: 0, turn: 0}}, slot: undefined,
+                stage: {lot: {w: 20, d: 20, spot: [10, 7], level: 1, floors: [[1, 0], [2, 3]]}, things: [[4, "sofaclub", "sofa", "Sofa club", 1, 2, 0, 0]]}};
+      S.sel = []; q("#scTop [data-sc-tool=move]").click();
+      await until(() => q("#scLotWalls"), "the lot's walls");
+      eq([...q("#scLotWalls").options].map(o => o.textContent), ["Up", "Cut away", "Down"], "walls up, cut away or down");
+      eq([...q("#scLotLevel").options].map(o => o.textContent), ["Ground floor", "First floor"], "the floors to stand on");
+      eq([...q("#scLotTop").options].map(o => o.value), ["0", "1", "2"], "the floors shown");
+      S.room.stage.lot = {...S.room.stage.lot, found: 1, floors: [[1, -0.75], [2, 0], [3, 3]], level: 2}; S.room.stage = {...S.room.stage}; q("#scTop [data-sc-tool=move]").click();
+      await until(() => q("#scLotLevel")?.options.length === 3, "a house on a foundation's floors");
+      eq([...q("#scLotLevel").options].map(o => o.textContent), ["The ground outside", "Ground floor", "First floor"], "named from the foundation's");
+      eq(q("#scLotLevel").value, "2", "stood on its ground floor");
+      const w = q("#scLotWalls"); w.value = "cut"; w.dispatchEvent(new Event("change", {bubbles: true}));
+      await until(() => q("#scLotTop")?.options[0].textContent === "The floor stood on", "cut away: what's above the floor stood on is hidden");
+      ok(q("#scLotHome") && !q("#scLotBack"), "Add who lives here; nothing to put back");
+      S.lotSel = 4; q("#scTop [data-sc-tool=move]").click();
+      await until(() => q("#scLotTake") && q("#scLotDrop"), "a thing on the lot: make it a piece, or take it away");
+      ok(/sit or lie/.test(q("#scSide, #scRight")?.textContent || document.body.textContent), "Sims can use a sofa as a piece");
+      S.lotSel = null; S.scene.lot = {...S.scene.lot, gone: [4, 9]}; q("#scTop [data-sc-tool=move]").click();
+      await until(() => q("#scLotBack"), "Put back");
+      ok(/\(2\)/.test(q("#scLotBack").textContent), "both counted");
+      S.scene.lot = null; S.room = null;
+      await closeScene();
+    });
+
     await check("Studio: a dining set and a room are offered", async () => {
       // (the room's floors and walls come from the game's files, which these checks don't read: only the offer)
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");

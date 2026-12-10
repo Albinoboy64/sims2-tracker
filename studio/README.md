@@ -16,6 +16,18 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.85** (lots 13d-13g; 10 Dec): a lot in Scene can be walked round. **The lot** in the scene panel has **Walls**
+  (Up, Cut away, Down), **Stand on** (each storey, named from a house's foundation where the lot has one) and **Show
+  up to**; cut away or down, everything above the floor stood on is hidden, as the game's cutaway. Double-click the
+  ground to move the scene there (a storey with no floor at that spot drops to the ground; choosing a storey from
+  where it has none goes to its nearest floor). Zoomed out over a lot, the camera steps back rather than widening
+  its lens. The lot's own floor coverings are laid from its tiles (c3DArray 0x2A51171B instance 0, four u16 a tile,
+  named by cStringMap 0xCAC4FC40 instance 14: catalogue GUIDs in hex, looked up in the Catalog packages' 0xCCA8E925
+  property sets), so the house no longer shows its lawn inside and upper floors have floors. Click a thing on the
+  lot to **Make it a scene piece** (kept in its recolour, with the game's seats, so Sims can sit or lie on it; it
+  and anyone on it move with the lot when you walk round or change floor) or **Take it away**; **Put back (n)**
+  returns what was taken away. **Add who lives here** adds the household on the lot and anyone the Live link sees
+  there. **Follow the selected Sim** (View) keeps the camera on them. The lot file is never changed.
 - **0.84** (voices; 10 Dec): a Sim's sound has a third tab, **Their voice**, opened first. The game's voice lines
   are named by speaker and mood (`studio/voices.py`, from `studio/research/VOICES.md`): the event names are read
   from the animations (`vox_…`), each speaker code is added and hashed (CRC-24 and CRC-32/MPEG-2, as `ccscan`), and
@@ -1522,9 +1534,11 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 
 - Voices (0.84): the mood list comes from the event names and may put a few lines in the wrong mood; 1,478 of an
   adult's lines are under "Everything else". Pitch is not changed per Sim.
-- Lots (0.83): custom objects (Downloads) aren't drawn yet, nor are lights lit, doors open or things animated;
-  walls and floors are still the lot's low-detail model, so a window sits on a flat wall. Things can't be moved or
-  used by the Sims yet (13d-13g).
+- Lots (0.83, 0.85): custom objects and custom floors (Downloads) aren't drawn yet, nor are lights lit, doors open
+  or things animated; walls are still the lot's low-detail model, so a window sits on a flat wall. A floor's tile
+  is drawn whole in its most common covering (diagonal floors show one of their two). Things on the lot can't be
+  recoloured or added to from the lot's own catalogue (Add furniture covers the game's pieces). Double-clicking
+  picks the spot on the plane of the floor stood on.
 - Pets (0.82): a posed pet has no expression menu; their faces move only in interactions with Sims.
 - Music videos (0.75): a Sim's turn (which way they face) still starts again where a shot longer than 24 seconds is
   split into parts; their travel carries on (0.81). Effects, captions and speech bubbles aren't drawn. A question left unanswered leaves that performer out

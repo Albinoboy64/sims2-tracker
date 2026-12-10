@@ -8,8 +8,8 @@ Last checked: 6 December 2026, at 7.80.
 
 ## Small tidy-ups
 
-- **For the next tracker release (from Studio 0.72, already on main):** the save reader's decoder is 27 (Body
-  Flags), so every neighbourhood is read once again after the update. Add to What's new: "3D faces can be shown as
+- **For the next tracker release (from Studio 0.72, already on main):** the save reader's decoder is 28 (Body
+  Flags, then voice type), so every neighbourhood is read once again after the update. Add to What's new: "3D faces can be shown as
   Create-a-Sim shows them: its own camera and lights." and "Fat, pregnant and fit Sims are drawn that way in the
   whole-body views, teens on a skeleton built the game's way, and elders stoop in borrowed poses." From Studio 0.78:
   "Custom content: Look inside every file reads every texture, mesh and animation for damage the game doesn't
@@ -62,8 +62,6 @@ pets.
   `r_hand_grip` bones.
 - **Pet expressions:** a posed pet's own expression menu; each kind of pet has its own face channels, so each needs
   its own list taken from the game's pet poses.
-- **Toddler expressions:** their face rig differs from the adults'; the game's toddler face poses need their own
-  reader.
 ## Waiting on game research
 
 - **Open for Business takings and pets' learned commands in Live** (7.56 audit): which person data or simulator

@@ -74,7 +74,7 @@
                  ["top", "Top", "Look down from above"], ["close", "Close-up", "Close up on the selected Sim's face"],
                  ["cas", "Create-a-Sim", "The face as Create-a-Sim's camera shows it"],
                  ["fit", "Fit", "Fit everyone in (F)"]];
-  const ZOOM = [0.3, 12], GAP = 0.7, UNDO_MAX = 200, AUTOSAVE_MS = 5000;
+  const ZOOM = [0.3, 12], ZOOM_LOT = 0.045, GAP = 0.7, UNDO_MAX = 200, AUTOSAVE_MS = 5000;
 
   // ---------------------------------------------------------------- state
   const S = {
@@ -409,15 +409,20 @@
       let r = objCache.get(ck);
       if (!r) {
         // (step 4b) another of the game's styles of this piece, through Studio's own route
-        r = await api(/^cc[0-9a-f]{16}$/.test(model) ? `/api/studio/ccobject.json?id=${model}`   // (0.44: a piece from Downloads)
+        const lm = LOT_MODEL.exec(model);   // (13e: a thing taken off the scene's lot, with its own recolour)
+        r = await api(lm ? `/api/studio/lotthing.json?hood=${encodeURIComponent(S.scene.hood)}&id=${lm[1]}&n=${lm[2]}&dz=${(lm[3] === "m" ? -1 : 1) * lm[4] / 1000}`
+          : /^cc[0-9a-f]{16}$/.test(model) ? `/api/studio/ccobject.json?id=${model}`   // (0.44: a piece from Downloads)
           : model ? `/api/studio/object/${encodeURIComponent(it.key)}.json?model=${encodeURIComponent(model)}` : `/api/face3d/object/${encodeURIComponent(it.key)}.json`);
         if (r?.error || !r?.body) throw new Error(r?.error || "the tracker didn't answer");
+        if (lm) r.model = model;
         objCache.set(ck, r);
       }
       Object.assign(it, {stage: r, use: r.use, slots: r.slots || [], label: r.label});
       it.rec.label = r.label;
     } catch (e) { it.err = `Couldn't add the ${(it.label || "piece").toLowerCase()}: ${(e.message || "").replace(/\.$/, "")}. Try again.`; }
   }
+  // (13e) a thing from the scene's lot: lot_<lot>_<record>_<p or m><its height above the floor, mm>
+  const LOT_MODEL = /^lot_(\d{1,5})_(\d{1,5})_([pm])(\d{1,6})$/;
   const pieceBox = r => {   // a piece's footprint, so it's placed by its middle
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     const bytes = b64 => new Float32Array(Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer);
@@ -582,8 +587,8 @@
     if (!have.length && !its.length) { fxLive(); return true; }
     if (!S3View.able()) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
     const places = [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)];
-    S.view = S3View(cv, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: sz.px, places, shadows: () => !S.scene.noshadows && quality() !== "light", ghost: ghostAt});
-    if (S.view) { const raw = S.view.draw; S.view.draw = function (...x) { this.lens?.(S.lens); raw.apply(this, x); fxLive(); }; }   // (step 8: effects and captions follow every picture; 0.72: Create-a-Sim's closer camera while its view is on)
+    S.view = S3View(cv, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: sz.px, places, shadows: () => !S.scene.noshadows && quality() !== "light", ghost: ghostAt, lot: lotView, wide: () => !!lotInfo()});
+    if (S.view) { const raw = S.view.draw; S.view.draw = function (...x) { this.lens?.(S.lens); if (camFollow()) x = [x[0], x[1], x[2], cam().lift, cam().pan]; raw.apply(this, x); fxLive(); }; }   // (step 8: effects and captions follow every picture; 0.72: Create-a-Sim's closer camera while its view is on)
     if (S.view) heldFollow(S.view, k => { const a = S.actors.find(x => x.slot === k); return a?.held && heldWant(a) ? a.held.slot : undefined; });
     S.viewSize = sz.w + "x" + sz.h + "@" + sz.px[0]; S.viewSlots = uids([...have, ...its]);
     if (!S.view) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
@@ -699,7 +704,7 @@
   const viewTo = (y = cam().yaw, p = cam().pitch) => { cam().yaw = f3dWrap(y); cam().pitch = Math.max(-10, Math.min(85, p)); };
   const lookAt = w => { const b = S.view?.camera?.base; if (!b) return; cam().pan = [w[0] - b[0], w[1]]; cam().lift = w[2] - b[1]; };
   const zoomBy = (f, px, py) => {
-    const c = cam(), z = Math.max(ZOOM[0], Math.min(ZOOM[1], c.zoom * f)), cv = $("#scCv");
+    const c = cam(), z = Math.max(lotInfo() ? ZOOM_LOT : ZOOM[0], Math.min(ZOOM[1], c.zoom * f)), cv = $("#scCv");   // (13d: further out over a lot, the camera stepping back)
     if (S.view?.camera && cv && px !== undefined) {
       const v = S.view.unproject(px - cv.clientWidth / 2, py - cv.clientHeight / 2, S.view.camera.dist, -1), k = 1 - c.zoom / z;
       c.pan = [c.pan[0] + v[0] * k, c.pan[1] + v[1] * k]; c.lift += v[2] * k;
@@ -710,6 +715,15 @@
     if (!S.view?.camera) return;
     const v = S.view.unproject(dx, dy, S.view.camera.dist, -1), c = cam();
     c.pan = [c.pan[0] - v[0], c.pan[1] - v[1]]; c.lift -= v[2];
+  };
+  // (13d) Follow: the camera stays on one Sim as they move (turning and zooming still work); not kept with the scene
+  const camFollow = () => {
+    const a = S.follow && S.actors.find(x => x.rec === S.follow);
+    if (!a) { S.follow = null; return false; }
+    const w = a.slot !== undefined && S.view?.camera && S.view.centre?.(a.slot);
+    if (!w) return false;
+    lookAt(w);
+    return true;
   };
   const resetView = () => { S.lens = null; return Object.assign(cam(), {yaw: 0, pitch: 0, zoom: 1, lift: 0, pan: [0, 0]}); };
   function fit() {   // everyone (shown) in the middle, the picture zoomed out until they all fit
@@ -898,7 +912,7 @@
     for (const b of leg ? LEG : ARM) { const i = a.sk.at[other + "_" + b]; if (i !== undefined) a.sk.q[i] = copy.q[i]; }
   }
   let keyStepT = 0;
-  function place() { placeHandles(); gizmo(); }
+  function place() { placeHandles(); gizmo(); lotMark(); }
   // the round handles on the selected Sim
   function placeHandles() {
     const box = $("#scHandles");
@@ -1606,15 +1620,18 @@
   }
   // the room: a floor and walls in two of the game's coverings; or a lot of the neighbourhood (step 13b), its model
   // around the scene, the chosen spot in the middle
-  const roomId = () => S.scene.lot ? `lot|${S.scene.hood}|${S.scene.lot.id}|${S.scene.lot.where || "front"}|${S.scene.lot.things ? 1 : 0}` : S.scene.room ? S.scene.room.floor + "|" + S.scene.room.wall : "";
+  const lotQuery = l => `${l.things ? "&things=1" : ""}${l.at ? `&at=${l.at.map(c => +c.toFixed(3)).join(",")}` : ""}${l.level ? `&level=${l.level}` : ""}${l.gone?.length ? `&gone=${l.gone.join(",")}` : ""}`;
+  const roomId = () => S.scene.lot ? `lot|${S.scene.hood}|${S.scene.lot.id}|${S.scene.lot.where || "front"}${lotQuery(S.scene.lot)}` : S.scene.room ? S.scene.room.floor + "|" + S.scene.room.wall : "";
   // (fetched each time it's asked for, not kept: quick, and a lot saved again in the game shows as it is now)
   async function loadLot(fromDialog = false) {
     const want = S.scene.lot, id = roomId();
     if (S.room?.id === id) { S.room.rec.place.turn = want.turn || 0; return; }   // (only turned: the view keeps this place)
     try {
-      const r = await api(`/api/studio/lot.json?hood=${encodeURIComponent(S.scene.hood)}&id=${want.id}&where=${want.where || "front"}${want.things ? "&things=1" : ""}`);
+      const near = S.lotNear; S.lotNear = false;   // (13d: a floor chosen from where it has none: its nearest spot)
+      const r = await api(`/api/studio/lot.json?hood=${encodeURIComponent(S.scene.hood)}&id=${want.id}&where=${want.where || "front"}${lotQuery(want)}${near ? "&near=1" : ""}`);
       if (r?.error || !r?.body) throw new Error(r?.error || "the tracker didn't answer");
       S.room = {id, key: "room", rec: {place: {x: 0, y: 0, turn: want.turn || 0}}, stage: r, slot: undefined};
+      if (near && r.lot?.spot && S.scene.lot === want) { S.scene.lot = {...want, at: r.lot.spot}; S.room.id = roomId(); }
     } catch (e) {
       S.room = null;
       if (fromDialog && S.scene.lot === want) S.scene.lot = null;   // (one chosen that can't be drawn isn't kept; a saved scene keeps its lot)
@@ -1690,8 +1707,9 @@
         render(); fit();
       };
       box.querySelector("#scLotGo")?.addEventListener("click", () => {
-        const id = +box.querySelector("#scLotId").value, l = got.lots.find(x => x.id === id);
-        go({id, name: (l?.name || "").slice(0, 120), where: box.querySelector("#scLotWhere").value, turn: +box.querySelector("#scLotTurn").value, things: box.querySelector("#scLotThings").checked});
+        const id = +box.querySelector("#scLotId").value, l = got.lots.find(x => x.id === id), was = S.scene.lot;
+        const kept = was?.id === id ? Object.fromEntries(["level", "walls", "top", "gone"].filter(k => was[k]).map(k => [k, was[k]])) : {};   // (13d: the same lot again keeps its floor, walls and things taken off)
+        go({id, name: (l?.name || "").slice(0, 120), where: box.querySelector("#scLotWhere").value, turn: +box.querySelector("#scLotTurn").value, things: box.querySelector("#scLotThings").checked, ...kept});
       });
       box.querySelector("#scLotOff")?.addEventListener("click", () => go(null));
     });
@@ -1743,6 +1761,142 @@
       box.querySelectorAll("[data-sc-lot]").forEach(b => b.onclick = () => { closeDialog(); setBackdrop("lot:" + b.dataset.scLot); });
     });
   }
+  // ---- (13d-13g) walking round a lot: walls up, cut away or down; the floor stood on and the floors shown; the
+  // spot moved by a double-click on the ground; things on the lot clicked to make them scene pieces or take them
+  // away; and the Sims who live there brought in
+  const FLOOR_NAMES = ["The ground outside", "Ground floor", "First floor", "Second floor", "Third floor", "Fourth floor", "Fifth floor", "Sixth floor"];
+  // each floor's name: where the lot has a house on a foundation (info.found), the ground is outside
+  const floorNames = (f, found) => f.map((_, k) => FLOOR_NAMES[found ? k : k + 1] || `Floor ${k}`);
+  const lotInfo = () => S.scene.lot && S.room?.stage?.lot || null;
+  const lotThing = n => n == null ? null : (S.room?.stage?.things || []).find(t => t[0] === n) || null;
+  // the highest height drawn (m above the scene's floor), or null for every floor
+  // the height everything above is hidden from: under the floor above the one chosen in "Show up to", or (walls cut
+  // away or down, as the game's cutaway) the floor stood on; null for none
+  const lotTop = () => {
+    const info = lotInfo(), f = info?.floors || [], L = S.scene.lot?.top || (S.scene.lot?.walls ? info?.level || 1 : 0);
+    const k = f.findIndex(x => x[0] === L);
+    return k >= 0 && k + 1 < f.length ? f[k + 1][1] - 0.05 : null;
+  };
+  const lotView = () => lotInfo() ? {walls: S.scene.lot.walls || "", top: S.scene.lot.top || S.scene.lot.walls ? lotTop() ?? 1e9 : null} : null;
+  function lotHtml() {
+    const l = S.scene.lot, info = lotInfo();
+    if (!l || !info) return "";
+    const floors = info.floors || [], taken = new Set(S.scene.items.map(it => LOT_MODEL.exec(it.model || "")).filter(m => m && +m[1] === l.id).map(m => +m[2]));
+    const away = (l.gone || []).filter(n => !taken.has(n)).length;
+    const sel = (id, list, v) => `<select id="${id}">${list.map(([k, t]) => `<option value="${k}"${String(k) === String(v) ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+    const names = floorNames(floors, !!info.found);
+    return sec("lot", "The lot", field("Walls", sel("scLotWalls", [["", "Up"], ["cut", "Cut away"], ["down", "Down"]], l.walls || ""))
+      + (floors.length > 1 ? field("Stand on", sel("scLotLevel", floors.map(([L], k) => [L, names[k]]), info.level || 1))
+        + field("Show up to", sel("scLotTop", [[0, l.walls ? "The floor stood on" : "The roof"], ...floors.map(([L], k) => [L, names[k]])], l.top || 0)) : "")
+      + `<div class="sc-tools"><button type="button" class="btn small" id="scLotHome" title="Add the household who lives here, and anyone the Live link sees"${S.playing ? " disabled" : ""}>Add who lives here</button>`
+      + (away ? `<button type="button" class="btn small" id="scLotBack" title="Put back the things taken away">Put back (${away})</button>` : "") + `</div>`
+      + `<p class="hint">Double-click the ground to move the scene there${l.things ? "; click a thing on the lot to move it or take it away" : ""}.</p>`);
+  }
+  // where on the scene's floor (z 0) a point of the picture is, or null where it looks above the horizon
+  function floorAt(px, py) {
+    const cv = $("#scCv"), k = S.view?.camera;
+    if (!cv || !k) return null;
+    const U = S.view.unproject(px - cv.clientWidth / 2, py - cv.clientHeight / 2, 1, -1);
+    const ct = Math.cos(k.tilt), st = Math.sin(k.tilt), F = [ct * Math.sin(k.yaw), ct * Math.cos(k.yaw), -st], T = [k.cx + k.px, k.py, k.cz];
+    const den = U[2] - F[2], d = den ? -(T[2] + k.dist * F[2]) / den : -1;
+    if (!(d > 0) || d > 400) return null;
+    return [0, 1, 2].map(c => T[c] + d * U[c] + (k.dist - d) * F[c]);
+  }
+  // the lot moved under the scene (another spot or floor): the pieces taken off it, and anyone sitting or lying on
+  // them, move with it so they stay where they were in the house (others stay with the camera)
+  function lotCarry(was, now) {
+    if (!was?.spot || !now?.spot || !S.scene.lot) return;
+    const t = S.scene.lot.turn || 0, c = Math.cos(t), sn = Math.sin(t);
+    const ex = now.spot[0] - was.spot[0], ey = now.spot[1] - was.spot[1], dx = c * ex - sn * ey, dy = sn * ex + c * ey;
+    const f0 = (was.floors || []).find(f => f[0] === 1), f1 = (now.floors || []).find(f => f[0] === 1), dz = f0 && f1 ? f1[1] - f0[1] : 0;
+    if (Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6 && Math.abs(dz) < 1e-6) return;
+    S.scene.items.forEach((it, k) => {
+      const m = LOT_MODEL.exec(it.model || "");
+      if (!m || +m[1] !== S.scene.lot.id) return;
+      Object.assign(it.place, {x: it.place.x + dx, y: it.place.y + dy});
+      const z = Math.max(-999999, Math.min(999999, (m[3] === "m" ? -1 : 1) * +m[4] + Math.round(dz * 1000)));
+      it.model = `lot_${m[1]}_${m[2]}_${z < 0 ? "m" : "p"}${Math.abs(z)}`;
+      if (S.items[k]) { S.items[k].stage = null; S.items[k].err = ""; }
+      S.scene.sims.forEach(r => { if (r.seat?.item === k) Object.assign(r.place, {x: r.place.x + dx, y: r.place.y + dy}); });
+    });
+  }
+  async function lotMove(want, words, near = false) {   // the scene's lot with a new spot or floor, and what was taken off it along
+    const was = lotInfo();
+    busy(words, 40);
+    S.lotNear = near;
+    try { await change(["bg", "sims"], async () => { S.scene.lot = {...S.scene.lot, ...want}; await loadRoom(); lotCarry(was, lotInfo()); }); } finally { busy(""); }
+    await refresh();
+  }
+  async function moveSpot(w) {   // the scene's middle moved to that point of the lot (everyone comes along)
+    const l = S.scene.lot, info = lotInfo();
+    if (!l || !info?.spot) return;
+    const t = l.turn || 0, lx = Math.cos(t) * w[0] + Math.sin(t) * w[1], ly = -Math.sin(t) * w[0] + Math.cos(t) * w[1];
+    await lotMove({at: [info.spot[0] - lx, info.spot[1] - ly]}, "Walking round the lot");
+  }
+  function lotThingAt(px, py) {
+    if (!S.view || S.room?.slot === undefined) return null;
+    let best = null, bd = 28;
+    const top = lotView()?.top ?? 1e9;
+    for (const t of S.room.stage?.things || []) {
+      if (t[6] > top) continue;
+      const q = S.view.project([t[4], t[5], t[6] + 0.3], S.room.slot);
+      if (q) { const d = Math.hypot(q.x - px, q.y - py); if (d < bd) { bd = d; best = t[0]; } }
+    }
+    return best;
+  }
+  function lotMark() {   // a ring round the thing on the lot that's selected
+    const el = $("#scLotMark"), t = lotThing(S.lotSel), q = t && S.view && S.room?.slot !== undefined ? S.view.project([t[4], t[5], t[6] + 0.3], S.room.slot) : null;
+    if (!el) return;
+    el.hidden = !q;
+    if (q) Object.assign(el.style, {left: q.x + "px", top: q.y + "px"});
+  }
+  async function lotTake(n) {
+    const t = lotThing(n), l = S.scene.lot;
+    if (!t || !l) return;
+    const c = Math.cos(l.turn || 0), s = Math.sin(l.turn || 0), dz = Math.round(t[6] * 1000);
+    let it = null;
+    if (!await change(["items", "bg"], async () => {
+      it = await newItem(t[2] || "thing", `lot_${l.id}_${n}_${dz < 0 ? "m" : "p"}${Math.min(999999, Math.abs(dz))}`);
+      if (!it) return;
+      Object.assign(it.rec.place, {x: c * t[4] - s * t[5], y: s * t[4] + c * t[5], turn: t[7] + (l.turn || 0)});
+      S.scene.lot = {...l, gone: [...new Set([...(l.gone || []), n])]};
+    })) return;
+    S.lotSel = null;
+    if (it) S.sel = ["i" + (S.scene.items.length - 1)];
+    await refresh();
+  }
+  async function lotDrop(n) {
+    const l = S.scene.lot;
+    if (!l || !lotThing(n)) return;
+    S.lotSel = null;
+    await change(["bg"], () => { S.scene.lot = {...l, gone: [...new Set([...(l.gone || []), n])]}; });
+    await refresh();
+  }
+  async function lotBack() {   // what was taken away put back; things made into scene pieces stay pieces
+    const l = S.scene.lot;
+    if (!l) return;
+    const taken = new Set(S.scene.items.map(it => LOT_MODEL.exec(it.model || "")).filter(m => m && +m[1] === l.id).map(m => +m[2]));
+    await change(["bg"], () => { S.scene.lot = {...l, gone: (l.gone || []).filter(n => taken.has(n))}; });
+    await refresh();
+  }
+  async function lotHome() {   // (13g) the household living on the lot, and the Sims the Live link sees there now
+    const l = S.scene.lot;
+    if (!l) return;
+    let d = null;
+    try { d = await hoodData(S.scene.hood); } catch {}
+    const fams = (d?.families || []).filter(f => f.household && f.lot === l.id);
+    const byGuid = new Map((d?.sims || []).map(x => [x.guid, x]));
+    const guids = fams.flatMap(f => f.members).filter(g => sceneAble(byGuid.get(g)) && !byGuid.get(g).dead);
+    try {
+      const live = (await api("/api/live"))?.live;
+      const home = live?.hood === S.scene.hood && (d?.families || []).find(f => f.id === live.household?.id);
+      if (home?.lot === l.id) for (const g of Object.keys(live.sims || {})) if (sceneAble(byGuid.get(g))) guids.push(g);   // (visitors too: saves don't keep them)
+    } catch {}
+    const all = [...new Set(guids)];
+    if (!all.length) return toast("No one lives on this lot.");
+    await addSims(all, S.scene.hood);
+  }
+
   // ---- framing guides (G9): the frame Photo keeps, with the rest dimmed, and a rule-of-thirds grid
   const GUIDES = [["", "None"], ["square", "Square"], ["4:5", "4:5 (portrait)"], ["16:9", "16:9 (wide)"], ["9:16", "9:16 (tall)"]];
   const guideAspect = g => ({square: 1, "4:5": 0.8, "16:9": 16 / 9, "9:16": 9 / 16})[g] || 0;
@@ -8038,7 +8192,7 @@
     el.innerHTML = `<header class="sc-top" id="scTop"></header>`
       + `<div class="sc-body"><aside class="sc-left" id="scLeft" aria-label="In the scene"></aside>`
       + `<main class="sc-mid"><div class="sc-stage" id="scStage"><canvas id="scCv" tabindex="0" aria-label="The scene. Drag to look round or move, right-drag or Shift+drag to slide the view, scroll to zoom. The ? key lists every key."></canvas>`
-      + `<div id="scFrame" class="sc-frame" hidden aria-hidden="true"><i></i><i></i><i></i><i></i></div><canvas id="scFx" class="sc-fx" hidden aria-hidden="true"></canvas><div id="scCaps" class="sc-caps"></div><svg id="scGizmo" class="sc-gizmo" tabindex="0" role="group" hidden></svg><div id="scHandles" class="f3d-handles"></div><div class="sc-busy" id="scBusy" hidden></div><div class="sc-hello" id="scHello" hidden></div><div class="sc-empty" id="scEmpty" hidden></div></div>`
+      + `<div id="scFrame" class="sc-frame" hidden aria-hidden="true"><i></i><i></i><i></i><i></i></div><div id="scLotMark" class="sc-lotmark" hidden aria-hidden="true"></div><canvas id="scFx" class="sc-fx" hidden aria-hidden="true"></canvas><div id="scCaps" class="sc-caps"></div><svg id="scGizmo" class="sc-gizmo" tabindex="0" role="group" hidden></svg><div id="scHandles" class="f3d-handles"></div><div class="sc-busy" id="scBusy" hidden></div><div class="sc-hello" id="scHello" hidden></div><div class="sc-empty" id="scEmpty" hidden></div></div>`
       + `<div class="sc-time" id="scTime" role="group" aria-label="Timeline" hidden></div>`
       + `<p class="sc-hint" id="scHint" aria-live="polite"></p></main>`
       + `<aside class="sc-right" id="scRight" aria-label="Selected"></aside></div>`
@@ -8102,6 +8256,7 @@
       + `<div class="sc-grp">` + btn("scUndo", "Undo", "Undo the last change (Ctrl+Z)", S.done.length ? "" : " disabled") + btn("scRedo", "Redo", "Redo what was undone (Ctrl+Y)", S.undone.length ? "" : " disabled") + `</div>`
       + `<div class="sc-grp">` + menu("scViewMenu", "View", "Look from the front, side or above, or fit everyone in",
           VIEWS.map(([k, n, tip]) => mi(`data-sc-view="${k}"`, k === "fit" ? "Fit everyone in" : n, tip)).join("") + mi(`data-sc-view="reset"`, "Starting view", "Back to the starting view (Home)")
+          + mi(`data-sc-follow="1" aria-pressed="${!!S.follow}"`, S.follow ? "Stop following" : "Follow the selected Sim", "The camera stays on them as they move")
           + `<div class="sc-mi-head">Quality</div>` + QUALITY.map(([k, n]) => mi(`data-sc-quality="${k}" aria-pressed="${store.get("scQuality", "auto") === k}"`, (store.get("scQuality", "auto") === k ? "✓ " : "") + n + (k === "auto" && store.get("scQuality", "auto") === "auto" ? ` (${QUALITY.find(x => x[0] === Q.auto)[1]} now)` : ""),
             {auto: "Steps down by itself if playing can't keep up", high: "The sharpest picture, with floor shadows", balanced: "A little softer, for slower graphics", light: "Plainest and quickest: no floor shadows"}[k])).join("")) + `</div>`
       + `<div class="sc-grp" role="group" aria-label="Make">` + btn("scPhoto", "Photo", "Save this picture: size, format and more") + btn("scAnim", "Animate", "Poses on a timeline, played back smoothly", ` aria-pressed="${S.anim}"`)
@@ -8438,7 +8593,7 @@
         const k = ii[0], r = S.scene.items[k];
         const styles = S.styles?.[r.key];
         if (!styles && !S.stylesAsked?.[r.key]) { (S.stylesAsked ||= {})[r.key] = 1; modelsOf(r.key).then(list => { if (list.length) (S.styles ||= {})[r.key] = list; else delete S.stylesAsked[r.key]; if (S.open && list.length) right(); }); }
-        html += `<h3 class="sc-sel">${esc(r.label || r.key)}</h3>` + sec("piece", "Furniture", (styles?.length > 1 && !/^cc[0-9a-f]{16}$/.test(r.model || "") ? field("Style", `<select id="scModel"${r.locked || playing ? " disabled" : ""}>`
+        html += `<h3 class="sc-sel">${esc(r.label || r.key)}</h3>` + sec("piece", "Furniture", (styles?.length > 1 && !/^cc[0-9a-f]{16}$/.test(r.model || "") && !LOT_MODEL.test(r.model || "") ? field("Style", `<select id="scModel"${r.locked || playing ? " disabled" : ""}>`
             + styles.map(([m, t], n) => `<option value="${n ? esc(m) : ""}"${(n ? m : "") === (r.model || "") ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`) : "")
           + turnSlider("scItemTurn", r.place.turn, `Turn the ${(r.label || "piece").toLowerCase()}`, r.locked || playing)
           // (0.35) who's on it: each a button that selects them
@@ -8448,6 +8603,12 @@
           + (r.locked ? `<p class="hint">Locked: unlock it on the left to move it.</p>` : `<p class="hint">With Select, drag it round the floor; anyone on it goes with it.</p>`));
       } else html += `<h3 class="sc-sel">${si.length + ii.length} selected</h3><p class="hint">With Select, drag in the picture to move them all together.</p>`
         + (si.length > 1 ? groupHtml(si) + copyHtml(si) : "");
+    } else if (lotThing(S.lotSel)) {   // (13e, 13f) a thing on the lot, clicked
+      const t = lotThing(S.lotSel), use = ["sofa", "loveseat", "armchair", "diningchair", "doublebed", "singlebed"].includes(t[2]);
+      html += `<h3 class="sc-sel">${esc(t[3])}</h3>` + sec("lotthing", "On the lot", `<div class="sc-tools">`
+          + `<button type="button" class="btn small primary" id="scLotTake" title="Move, turn or remove it like the scene's furniture"${playing ? " disabled" : ""}>Make it a scene piece</button>`
+          + `<button type="button" class="btn small" id="scLotDrop" title="Take it off the lot in this scene"${playing ? " disabled" : ""}>Take it away</button></div>`
+          + `<p class="hint">${use ? "As a scene piece, Sims can sit or lie on it from their Pose tab." : "As a scene piece, it can be moved and turned."} The lot file isn't changed.</p>`);
     } else {
       const bg = S.scene.backdrop, booth = (S.extras || []).find(x => x.key === "photobooth");
       html += `<h3 class="sc-sel">Scene</h3>` + sec("scene", "Background", field("Background", `<select id="scBg">`
@@ -8459,6 +8620,7 @@
           + `<div class="sc-tools"><button type="button" class="btn small" id="scLot">${S.scene.lot ? `Change the lot (${esc(S.scene.lot.name || "a lot")})…` : "A lot from this neighbourhood…"}</button></div>`
           + (!booth && S.extras ? `<p class="hint">Nightlife adds the photo booth backdrop.</p>` : "")
           + `<input type="file" id="scPicFile" accept="image/png, image/jpeg, image/webp, image/gif, image/bmp" hidden>`)
+        + lotHtml()
         + sec("light", "Lighting", field("Lighting", `<select id="scLight">${LIGHTS.map(([k, t]) => `<option value="${k}"${k === (S.scene.light || "") ? " selected" : ""}>${t}</option>`).join("")}${S.scene.lighttrack ? `<option value="copied"${S.scene.light === "copied" ? " selected" : ""}>Copied from the video or photo</option>` : ""}</select>`)
           + `<label class="sc-check"><input type="checkbox" id="scShadows"${S.scene.noshadows ? "" : " checked"}> Shadows on the floor</label>`
           + (S.scene.light ? `<p class="hint">Our own lighting, not the game's; it stays with the camera, as the game's portrait lights do.</p>` : ""))
@@ -8506,7 +8668,7 @@
       if (how === "pick" && S.view) {   // Select and move: what's under the pointer is picked; dragging moves the selection
         const i = simAt(e.offsetX, e.offsetY), k = i < 0 ? itemAt(e.offsetX, e.offsetY) : -1, ref = i >= 0 ? "s" + i : k >= 0 ? "i" + k : "";
         if (e.shiftKey) { if (ref) S.sel = S.sel.includes(ref) ? S.sel.filter(r => r !== ref) : [...S.sel, ref]; how = "none"; sideAndTop(); return; }
-        if (ref && !S.sel.includes(ref)) { S.sel = [ref]; sideAndTop(); }
+        if (ref && !S.sel.includes(ref)) { S.sel = [ref]; S.lotSel = null; sideAndTop(); }
         if (!ref) { how = "look"; return; }   // empty floor: look round (a click without moving clears the selection)
         const parts = [...new Set([...selSims().map(x => "s" + x), ...(selItems().length ? ["items"] : []), ...(selItems().length ? S.scene.sims.map((r, x) => r.seat ? "s" + x : null).filter(Boolean) : [])])];
         how = dragStart(parts) ? "move" : "none";
@@ -8535,7 +8697,10 @@
       touches.delete(e.pointerId);
       if (touches.size < 2) was2 = null;
       if (how === "move") dragEnd();
-      else if (how === "look" && !moved && S.tool === "move" && S.sel.length) { S.sel = []; sideAndTop(); }
+      else if (how === "look" && !moved && S.tool === "move" && (S.sel.length || S.lotSel != null || S.room?.stage?.things)) {   // (13e: or a thing on the lot)
+        const n = downAt ? lotThingAt(downAt[0], downAt[1]) : null;
+        if (n != null || S.sel.length || S.lotSel != null) { S.sel = []; S.lotSel = n; sideAndTop(); lotMark(); }
+      }
       else if (how === "look" && !moved && S.tool === "pose" && downAt && S.view) {   // Pose: a click on a Sim selects them; on the one selected, chooses the joint there
         const cur = selSims().length === 1 ? selSims()[0] : -1, here = cur >= 0 ? jointAt(act(cur), downAt[0], downAt[1]) : null;
         if (here) { S.joint = here; S.rtab = "pose"; sideAndTop(); requestAnimationFrame(() => $("#scGizmo")?.focus({preventScroll: true})); }
@@ -8553,7 +8718,9 @@
       const i = simAt(e.offsetX, e.offsetY), a = i >= 0 && act(i), hip = a && worldOf(a, a.sk.at.pelvis !== undefined ? "pelvis" : "root_trans");
       if (hip) { lookAt(hip); redraw(); return; }
       const k = itemAt(e.offsetX, e.offsetY);
-      if (k >= 0) { lookAt(S.view.placed([0, 0, 0.4], S.items[k].slot)); redraw(); }
+      if (k >= 0) { lookAt(S.view.placed([0, 0, 0.4], S.items[k].slot)); redraw(); return; }
+      const w = lotInfo() && !S.playing && floorAt(e.offsetX, e.offsetY);   // (13d: the scene moved to that spot on the lot)
+      if (w) moveSpot(w);
     };
   }
   // the selection moved round the floor by a drag across the picture (locked ones stay)
@@ -8610,6 +8777,13 @@
       const tool = t.closest("[data-sc-tool]"); if (tool) { S.tool = tool.dataset.scTool; store.set("scTool", S.tool); if (S.tool === "pose") S.rtab = "pose"; return sideAndTop(); }
       const qu = t.closest("[data-sc-quality]");
       if (qu) { store.set("scQuality", qu.dataset.scQuality); Q.auto = "high"; Q.n = Q.slow = 0; S.menu = ""; render(); return; }   // (0.33)
+      if (t.closest("[data-sc-follow]")) {   // (13d)
+        S.menu = "";
+        if (S.follow) S.follow = null;
+        else if (selSims().length === 1) S.follow = simRec(selSims()[0]);
+        else { sideAndTop(); return toast("Select one Sim first, then choose Follow."); }
+        sideAndTop(); return redraw();
+      }
       const v = t.closest("[data-sc-view]");
       if (v) { if (v.dataset.scView === "reset") resetView(); else viewOf(v.dataset.scView); return redraw(); }
       const pick = t.closest("[data-sc-pick]");
@@ -8661,6 +8835,7 @@
         scOwnOutfit: async () => { const i = selSims()[0]; await change(["s" + i], async () => { const r = simRec(i); r.oseed = 0; if (r.wear) r.wear = r.wear.hair ? {hair: r.wear.hair, hname: r.wear.hname} : null; act(i).pending = null; await refresh(); }); sideAndTop(); },
         scRoom: () => roomDialog(),
         scLot: () => lotSceneDialog(),
+        scLotTake: () => lotTake(S.lotSel), scLotDrop: () => lotDrop(S.lotSel), scLotBack: () => lotBack(), scLotHome: () => lotHome(),
         scTCam: setCamKey, scTCamDrop: dropCamKey,
         scTCamTrackOff: async () => { await change(["bg"], () => { S.scene.camtrack = null; }); timeBar(); draw(); },
         scMoveHold: holdMove, scMoveStop: () => { stopPlay(); sideAndTop(); }, scMoveKeys: moveToKeys,
@@ -8795,6 +8970,17 @@
       }
       if (t.id === "scGhost") { const i = si[0]; await change(["s" + i], () => { simRec(i).ghost = t.value; }); draw(); return sideAndTop(); }
       if (t.id === "scShadows") { await change(["bg"], () => { S.scene.noshadows = !t.checked; }); return draw(); }
+      if (t.id === "scLotWalls" || t.id === "scLotTop") {   // (13d: drawn differently, nothing fetched)
+        const k = t.id === "scLotWalls" ? "walls" : "top", v = k === "top" ? +t.value : t.value;
+        await change(["bg"], () => { const l = {...S.scene.lot}; if (v) l[k] = v; else delete l[k]; S.scene.lot = l; });
+        if (k === "walls") sideAndTop();   // ("Show up to"'s first choice names what it is now)
+        return draw();
+      }
+      if (t.id === "scLotLevel") {
+        const L = +t.value;
+        await lotMove({at: S.scene.lot.at || lotInfo()?.spot, level: L}, "Going to that floor", true);
+        return sideAndTop();
+      }
       if (t.id === "scLight") { await change(["bg"], () => { S.scene.light = t.value; }); draw(); return sideAndTop(); }
       if (t.id === "scAge") {
         const i = si[0];

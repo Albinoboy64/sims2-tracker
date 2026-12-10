@@ -8,12 +8,12 @@
 "use strict";
 (() => {
   const VS = `#version 300 es
-in vec3 p; in vec2 t; in vec3 n; uniform vec4 frame; uniform vec4 rot; uniform float dist; uniform vec4 place; uniform vec2 pan;
+in vec3 p; in vec2 t; in vec3 n; uniform vec4 frame; uniform vec4 rot; uniform float dist; uniform vec4 place; uniform vec2 pan; uniform float zr;
 uniform vec3 L[8]; uniform vec3 K[8]; uniform float gain;
 // (step 4, G11) skinning on the graphics card, the same sums as f3dView's pose(): each point into its 4 bones by the
 // mesh's bind pose and out to where the bones are now, mixed by its weights; bones not posed are left out
 in vec4 bi; in vec4 bw; uniform int skinned; uniform vec4 B[288]; uniform float H[96];
-out vec2 vt; out vec3 vc;
+out vec2 vt; out vec3 vc; out float wz; out float wn;
 vec3 xf(int b, vec3 v, float w1) { vec4 r0 = B[3 * b], r1 = B[3 * b + 1], r2 = B[3 * b + 2]; return vec3(dot(r0.xyz, v) + r0.w * w1, dot(r1.xyz, v) + r1.w * w1, dot(r2.xyz, v) + r2.w * w1); }
 vec3 turn(vec3 q) { float x = q.x * rot.x - q.y * rot.y, y = q.x * rot.y + q.y * rot.x; return vec3(x, y * rot.z - q.z * rot.w, y * rot.w + q.z * rot.z); }
 void main() {
@@ -32,14 +32,21 @@ void main() {
   vec3 q = turn(pp - vec3(frame.x + pan.x, pan.y, frame.y)), m = turn(nn), dif = vec3(0.0);
   for (int i = 0; i < 8; i++) dif += K[i] * max(dot(m, L[i]), 0.0);
   vc = min(gain * dif, vec3(1.0)); vt = t;
+  wz = pp.z; wn = q.y;   // (13d: its height, and how far in front of what the camera looks at)
   float depth = dist - q.y;
-  gl_Position = vec4(-q.x * frame.z, q.z * frame.z * frame.w, (depth - dist) * depth * 0.125, depth);
+  gl_Position = vec4(-q.x * frame.z, q.z * frame.z * frame.w, (depth - dist) * depth * zr, depth);
 }`;
   const GHOST_ALPHA = 0.55;   // how see-through a ghost is (ours)
+  const WALL_LOW = 0.35;      // (13d) how high walls stay with them cut away or down (ours, as the game's look)
   const FS = `#version 300 es
 precision mediump float; uniform sampler2D tex; uniform float cut; uniform float blend; uniform vec4 ghost; in vec2 vt; in vec3 vc; out vec4 o;
 uniform sampler2D eyeTex; uniform sampler2D topTex; uniform int eyes; uniform vec2 eyeOff;
+in float wz; in float wn; uniform vec4 clip;
 void main() {
+  // (13d) a lot's walls as the game's Walls up, Cutaway and Walls down (ours: cut where they're nearer the camera than
+  // what it looks at, or everywhere, down to clip.z above the floor), roofs off (clip.x 3), and nothing above the
+  // highest floor shown (clip.y)
+  if (clip.x > 2.5 || wz > clip.y || (clip.x > 1.5 && wz > clip.z) || (clip.x > 0.5 && clip.x < 1.5 && wz > clip.z && wn > 0.3)) discard;
   vec4 c = texture(tex, vt);
   // (0.30) where the eyes look, the game's way: its face material's "eyedirection" slides the eye texture inside
   // the eye openings (Code.c:1390049, a two-number texture shift like "alphaTrans", 518090). tex is then the skin
@@ -87,7 +94,7 @@ void main() {
   o = vec4(0.0, 0.0, 0.0, a);
 }`;
   const FLOOR_VS = `#version 300 es
-in vec2 q; uniform float hsz; uniform vec4 frame; uniform vec4 rot; uniform float dist; uniform vec4 place; uniform vec2 pan; out vec2 uv;
+in vec2 q; uniform float hsz; uniform vec4 frame; uniform vec4 rot; uniform float dist; uniform vec4 place; uniform vec2 pan; uniform float zr; out vec2 uv;
 vec3 turn(vec3 v) { float x = v.x * rot.x - v.y * rot.y, y = v.x * rot.y + v.y * rot.x; return vec3(x, y * rot.z - v.z * rot.w, y * rot.w + v.z * rot.z); }
 void main() {
   uv = 0.5 + 0.5 * q;
@@ -95,7 +102,7 @@ void main() {
   vec3 pp = vec3(place.z * p.x - place.w * p.y + place.x, place.w * p.x + place.z * p.y + place.y, p.z);
   vec3 v = turn(pp - vec3(frame.x + pan.x, pan.y, frame.y));
   float depth = dist - v.y;
-  gl_Position = vec4(-v.x * frame.z, v.z * frame.z * frame.w, (depth - dist) * depth * 0.125, depth);
+  gl_Position = vec4(-v.x * frame.z, v.z * frame.z * frame.w, (depth - dist) * depth * zr, depth);
 }`;
   const FLOOR_FS = `#version 300 es
 precision mediump float; uniform sampler2D img; uniform float strength; in vec2 uv; out vec4 o;
@@ -137,7 +144,7 @@ void main() {
     const shadows = new Map();   // actor: {tex: [a, b], fbo: [a, b], half, dirty}
     const setup = () => {
       prog = program(VS, FS);
-      loc = Object.fromEntries(["frame", "rot", "cut", "place", "pan", "blend", "dist", "L", "K", "gain", "tex", "skinned", "B", "H", "ghost", "eyeTex", "topTex", "eyes", "eyeOff"].map(k => [k, gl.getUniformLocation(prog, k)]));
+      loc = Object.fromEntries(["frame", "rot", "cut", "place", "pan", "blend", "dist", "L", "K", "gain", "tex", "skinned", "B", "H", "ghost", "eyeTex", "topTex", "eyes", "eyeOff", "clip", "zr"].map(k => [k, gl.getUniformLocation(prog, k)]));
       Object.assign(loc, {p: gl.getAttribLocation(prog, "p"), t: gl.getAttribLocation(prog, "t"), n: gl.getAttribLocation(prog, "n"),
                           bi: gl.getAttribLocation(prog, "bi"), bw: gl.getAttribLocation(prog, "bw")});
       bgProg = program(BG_VS, BG_FS);
@@ -147,7 +154,7 @@ void main() {
       const U = (pr, names) => Object.fromEntries(names.map(k => [k, gl.getUniformLocation(pr, k)]));
       shLoc = {...U(shProg, ["hsz", "skinned", "B", "H"]), p: gl.getAttribLocation(shProg, "p"), bi: gl.getAttribLocation(shProg, "bi"), bw: gl.getAttribLocation(shProg, "bw")};
       blurLoc = {...U(blurProg, ["img", "dir"]), q: gl.getAttribLocation(blurProg, "q")};
-      floorLoc = {...U(floorProg, ["hsz", "frame", "rot", "dist", "place", "pan", "img", "strength"]), q: gl.getAttribLocation(floorProg, "q")};
+      floorLoc = {...U(floorProg, ["hsz", "frame", "rot", "dist", "place", "pan", "img", "strength", "zr"]), q: gl.getAttribLocation(floorProg, "q")};
       shadows.clear();
       bgBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
       bgTex = null; bgImage = null;
@@ -214,7 +221,7 @@ void main() {
       }
       const skin = m.rig ? {idx: new Uint8Array(bytes(m.rig.idx)), w: new Float32Array(bytes(m.rig.w)), joints: new Float32Array(bytes(m.rig.joints))} : null;
       return toCard({pos, uv, nor, tri, count: tri.length, tex: null, solid: m.solid, tested: m.tested, layers: m.layers, morph: m.morph,
-                     light: m.light || 0.4, oneside: !!m.oneside, type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2, skin});
+                     light: m.light || 0.4, oneside: !!m.oneside, ground: !!m.ground, wall: !!m.wall, roof: !!m.roof, type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2, skin});
     };
     // every stage's parts: outfit, face, then hair (a piece of furniture: its "body" parts and see-through "hair")
     let parts = [];
@@ -407,6 +414,13 @@ void main() {
       gl.bindBuffer(gl.ARRAY_BUFFER, pt.p); gl.bufferSubData(gl.ARRAY_BUFFER, 0, out);
       gl.bindBuffer(gl.ARRAY_BUFFER, pt.n); gl.bufferSubData(gl.ARRAY_BUFFER, 0, nout);
     };
+    // (13d) the middle of an actor's body as it's drawn now (its bones' average), in the scene: what "Follow" looks at
+    const centre = actor => {
+      const B = lastBones[actor]; if (!B) return null;
+      const s = [0, 0, 0]; let n = 0;
+      for (const W of B) if (W) { s[0] += W.t[0]; s[1] += W.t[1]; s[2] += W.t[2]; n++; }
+      return n ? placed([s[0] / n, s[1] / n, s[2] / n], actor) : null;
+    };
     const poseActor = (actor, bones) => { lastBones[actor] = bones; for (const pt of parts) if (pt.actor === actor && pt.skin) pose(pt, bones); dirtyShadow(actor); };
     // ---- (G16) the floor shadows: made again only when that Sim or piece changes (a pose, an expression, added)
     const dirtyShadow = k => { const sh = shadows.get(k); if (sh) sh.dirty = true; };
@@ -473,7 +487,7 @@ void main() {
       if (!ks.length || opts.shadows?.() === false) return;
       const made = ks.map(k => [k, shadowOf(k)]);
       gl.useProgram(floorProg);
-      gl.uniform4fv(floorLoc.frame, cam.frame); gl.uniform4f(floorLoc.rot, ...cam.rot); gl.uniform1f(floorLoc.dist, cam.dist); gl.uniform2f(floorLoc.pan, cam.pan[0], cam.pan[1]);
+      gl.uniform4fv(floorLoc.frame, cam.frame); gl.uniform4f(floorLoc.rot, ...cam.rot); gl.uniform1f(floorLoc.dist, cam.dist); gl.uniform1f(floorLoc.zr, cam.zr); gl.uniform2f(floorLoc.pan, cam.pan[0], cam.pan[1]);
       gl.uniform1f(floorLoc.strength, SHADOW_STRENGTH); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(floorLoc.img, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf); gl.enableVertexAttribArray(floorLoc.q); gl.vertexAttribPointer(floorLoc.q, 2, gl.FLOAT, false, 0, 0);
       // (only the background and a room's floor are drawn before them: laid straight on top, as a floor's depth so
@@ -551,7 +565,7 @@ void main() {
       const cl = v => Math.max(-1, Math.min(1, +v || 0));
       for (const pt of parts) if (pt.actor === actor && pt.eyeAxes) { const L = pt.eyeAxes.left, U = pt.eyeAxes.up; pt.eyeOff = [cl(x) * L[0] + cl(y) * U[0], cl(x) * L[1] + cl(y) * U[1]]; }
     };
-    const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], range, gl, poseActor, express, gaze, project, unproject, placed, places, webgl2: true,
+    const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], range, gl, poseActor, centre, express, gaze, project, unproject, placed, places, webgl2: true,
       addStage, dropStage, swapStage,
       frame: {s, cx, cz}, setLights, gpuSkin: gpu,
       // (0.72) the camera's distance from what it looks at (m): Create-a-Sim's face camera is 0.67 m away, against the
@@ -564,14 +578,29 @@ void main() {
         gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);   // (the size the browser actually gave) gl.clearColor(0.122, 0.137, 0.157, 1);
         gl.enable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         drawBackdrop();
-        gl.uniform4fv(loc.frame, [cx, cz + lift, s * zoom, canvas.width / canvas.height]);
-        view.camera = {cx, cz: cz + lift, px: pan[0], py: pan[1], base: [cx, cz], s: s * zoom, asp: canvas.width / canvas.height, dist, yaw, tilt};
-        gl.uniform2f(loc.pan, pan[0], pan[1]); gl.uniform1f(loc.dist, dist);
+        // (13d) a lot to walk round (opts.wide): zoomed out, the camera steps back instead of widening its lens (so
+        // nearby things aren't blown up), the picture the same size at what it looks at, and the lot drawn as far as
+        // 60 m past that rather than 8 m; Sims and rooms as before
+        const wide = !!opts.wide?.(), dEff = wide ? Math.min(80, Math.max(dist, dist / zoom)) : dist, sEff = s * zoom * dEff / dist, zr = wide ? 1 / (dEff + 60) : 0.125;
+        gl.uniform4fv(loc.frame, [cx, cz + lift, sEff, canvas.width / canvas.height]);
+        view.camera = {cx, cz: cz + lift, px: pan[0], py: pan[1], base: [cx, cz], s: sEff, asp: canvas.width / canvas.height, dist: dEff, yaw, tilt};
+        gl.uniform2f(loc.pan, pan[0], pan[1]); gl.uniform1f(loc.dist, dEff); gl.uniform1f(loc.zr, zr);
         gl.uniform3fv(loc.L, lightL); gl.uniform3fv(loc.K, lightK);
         gl.uniform4f(loc.rot, Math.cos(yaw), Math.sin(yaw), Math.cos(tilt), Math.sin(tilt));
         gl.activeTexture(gl.TEXTURE0); gl.uniform1i(loc.tex, 0);
+        // (13d) a lot's walls, roofs and floors as the scene asks (opts.lot: {walls: "", "cut" or "down", top: the
+        // highest height shown, or null}); everything else drawn whole
+        const lv = opts.lot?.() || null;
+        const clipOf = pt => {
+          if (!pt.under || !lv || pt.ground) return [0, 1e9, 0];
+          const top = lv.top ?? 1e9;
+          if (pt.roof) return [lv.walls || lv.top != null ? 3 : 0, top, 0];
+          if (pt.wall) return [lv.walls === "cut" ? 1 : lv.walls === "down" ? 2 : 0, top, WALL_LOW];
+          return [0, top, 0];
+        };
         const drawPart = (pt, ghost) => {
           const pl = places[pt.actor] || {x: 0, y: 0, turn: 0};
+          gl.uniform4f(loc.clip, ...clipOf(pt), 0);
           gl.uniform4f(loc.place, pl.x || 0, pl.y || 0, Math.cos(pl.turn || 0), Math.sin(pl.turn || 0));
           gl.bindTexture(gl.TEXTURE_2D, pt.tex);
           if (pt.eyeTex && pt.topTex) {
@@ -622,7 +651,7 @@ void main() {
         gl.uniform4f(loc.ghost, 0, 0, 0, 0);
         // a room's floor first, then the shadows on it, then its walls, then everyone and everything else
         for (const pt of parts) if (pt.tex && pt.under && !pt.oneside) drawPart(pt, false);
-        drawShadows({frame: [cx, cz + lift, s * zoom, canvas.width / canvas.height], rot: [Math.cos(yaw), Math.sin(yaw), Math.cos(tilt), Math.sin(tilt)], dist, pan});
+        drawShadows({frame: [cx, cz + lift, sEff, canvas.width / canvas.height], rot: [Math.cos(yaw), Math.sin(yaw), Math.cos(tilt), Math.sin(tilt)], dist: dEff, zr, pan});
         for (const pt of parts) if (pt.tex && pt.under && pt.oneside) drawPart(pt, false);
         const ghosts = new Map();
         for (const pt of parts) {
