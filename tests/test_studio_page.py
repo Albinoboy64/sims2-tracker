@@ -3,6 +3,7 @@ test, in an invisible Edge window with the same made-up neighbourhood as test_pa
 where the studio folder isn't present (Sims 2 Tracker Classic) or Edge isn't installed."""
 import os
 import unittest
+from unittest import mock
 
 import helpers  # noqa: F401 - puts the tracker's folder on the path
 import server
@@ -32,6 +33,12 @@ class StudioPage(test_page.PageTests):
         body = body[:at] + b"<script>" + checks + b"</script>\n" + body[at:]
         self.first_line, self.added = body[:at].count(b"\n") + 1, checks.count(b"\n") + 1
         server.page = lambda: (body, server.csp_for(body))
+        # (0.84) a Sim's voices without the real game's files: naming them reads every installed pack (about 20 s)
+        lines = mock.patch.object(studio, "voice_lines", lambda h, code: {
+            "speaker": code, "name": "Adult woman, voice A", "moods": [["laugh", "Laughing", 1], ["talk", "Chatting", 1]],
+            "lines": [["React, laugh, mild, gig", "laugh", [["base-voice3", "ff000001"]]], ["Soc, talk, read", "talk", [["base-voice3", "ff000002"]]]]})
+        lines.start()
+        self.addCleanup(lines.stop)
 
     def tearDown(self):
         server.STUDIO = self._studio

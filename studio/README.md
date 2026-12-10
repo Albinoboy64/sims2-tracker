@@ -21,8 +21,10 @@ Create parts) fill the window.
   from the animations (`vox_…`), each speaker code is added and hashed (CRC-24 and CRC-32/MPEG-2, as `ccscan`), and
   each name's hit list (0x7B1ACFCD) in the Sound packages gives its clips. The index (29,085 lines and 90,202 clips
   on the Legacy copy, 22 s the first time) is kept as `<data>\studio\voices.json` and made again only when a pack
-  changes. The Sim's own voice is worked out from their age, sex and, for adults, the lowest bit of Voice Type
-  (person data 0xBC, read by the save reader from decoder 28); any other can be picked. A mood menu (14 moods from
+  changes. The Sim's own voice is worked out as the game does it (read from the game's own code; VOICES.md, "How
+  the game picks"): age and sex, University students with the teen voice, ghosts with the ghost voice, and for
+  adults voice A or B from Voice Type (even A, odd B; person data 0xBC, read by the save reader from decoder 28);
+  any other can be picked. A mood menu (14 moods from
   the event names), a line list with Play and Use, and "Talk for (seconds)": a run of one mood's clips picked at
   random from a seed, never the same clip twice running, with short pauses (`voice:<speaker>:<mood>:<secs>:<seed>`
   in the scene, made on the server as one WAV). Lip sync follows the sound as before. Read only; nothing is copied
@@ -1518,9 +1520,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 
 ## Known issues
 
-- Voices (0.84): which of an adult's two voices is "A" (odd or even Voice Type) is a guess until heard in the game,
-  and young adults use the adult voices until checked. The mood list comes from the event names and may put a few
-  lines in the wrong mood; 1,478 of an adult's lines are under "Everything else". Pitch is not changed per Sim.
+- Voices (0.84): the mood list comes from the event names and may put a few lines in the wrong mood; 1,478 of an
+  adult's lines are under "Everything else". Pitch is not changed per Sim.
 - Lots (0.83): custom objects (Downloads) aren't drawn yet, nor are lights lit, doors open or things animated;
   walls and floors are still the lot's low-detail model, so a window sits on a flat wall. Things can't be moved or
   used by the Sims yet (13d-13g).

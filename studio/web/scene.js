@@ -2753,7 +2753,7 @@
         const secs = Math.max(1, Math.min(60, +store.get("scVoSecs", 6) || 6));
         const mood = moodKey === "any" ? "any mood" : (moods.find(m => m[0] === moodKey)?.[1] || "").toLowerCase();
         body.innerHTML = hintMore(act(i)?.sim?.photo ? "Photo Sims have no voice of their own yet: choose one here." : "The game's own voice for this Sim, by mood.",
-            "Adults have one of two voices, which the game picks when they're born or made. Teens, elders and children have one each. Each line plays one of the game's clips for it at random, as the game does.")
+            "Adults have one of two voices, set when they're born or made. Teens, elders and children have one each; University students use the teen voice, and ghosts have their own. Each line plays one of the game's clips for it at random, as the game does.")
           + `<div class="sc-two">` + field("Voice", `<select id="scVoSpk">${VOICES.map(([c, t]) => `<option value="${c}"${c === code ? " selected" : ""}>${esc(t)}${c === own ? " (theirs)" : ""}</option>`).join("")}</select>`)
           + field("Mood", `<select id="scVoMood"><option value="any">Any mood</option>${moods.map(([k, t, n]) => `<option value="${k}"${k === moodKey ? " selected" : ""}>${esc(t)}: ${n}</option>`).join("")}</select>`) + `</div>`
           + `<div class="sc-tools">` + field("Talk for (seconds)", `<input type="number" id="scVoSecs" min="1" max="60" step="1" value="${secs}">`)
@@ -2818,25 +2818,25 @@
       tab(want === "own" ? "own" : want === "voice" && !music ? "voice" : "game");
     });
   }
-  // (0.84) the game's speakers (studio/voices.py SPEAKERS) and the one a Sim has: age and sex from the Sim as shown,
-  // and for adults voice A or B from the lowest bit of their Voice Type (VOICE_BIT, as voices.py)
+  // (0.84) the game's speakers (studio/voices.py SPEAKERS) and the one a Sim has (speakerOf, below)
   const VOICES = [["afa", "Adult woman, voice A"], ["afb", "Adult woman, voice B"], ["ama", "Adult man, voice A"], ["amb", "Adult man, voice B"],
     ["tfa", "Teenage girl"], ["tma", "Teenage boy"], ["efa", "Elderly woman"], ["ema", "Elderly man"], ["ca", "Child"], ["p", "Toddler"], ["b", "Baby"],
     ["afg", "Ghost, adult woman"], ["amg", "Ghost, adult man"], ["tfg", "Ghost, teenage girl"], ["tmg", "Ghost, teenage boy"], ["efg", "Ghost, elderly woman"],
-    ["emg", "Ghost, elderly man"], ["cg", "Ghost, child"], ["sev", "Servo the robot"], ["nda", "Dog"], ["nla", "Large dog"], ["nka", "Cat"],
-    ["ndg", "Ghost dog"], ["nlg", "Ghost large dog"], ["nkg", "Ghost cat"], ["sk", "Skunk"]];
-  const VOICE_BIT = 1;
+    ["emg", "Ghost, elderly man"], ["cg", "Ghost, child"], ["sev", "Servo the robot"], ["nda", "Large dog"], ["nla", "Small dog"], ["nka", "Cat"],
+    ["ndg", "Ghost large dog"], ["nlg", "Ghost small dog"], ["nkg", "Ghost cat"], ["sk", "Skunk"]];
+  // as the game builds it (voices.speaker): University students talk with the teen voice, ghosts with the ghost one,
+  // and an adult's Voice Type picks A (even) or B (odd)
   function speakerOf(a, r) {
-    const sp = String(a?.sim?.species || "").toLowerCase();
-    if (sp) return {"small dog": "nda", "large dog": "nla", cat: "nka"}[sp] || "nda";
-    const age = r?.age || (a?.sim?.age === "Young Adult" ? "Adult" : a?.sim?.age), sex = a?.sim?.gender === "Female" ? "f" : "m";
+    const tail = a?.sim?.dead && r?.ghost ? "g" : "a", sp = String(a?.sim?.species || "").toLowerCase();
+    if (sp) return `n${{"large dog": "d", "small dog": "l", cat: "k"}[sp] || "d"}${tail}`;
+    const age = r?.age || a?.sim?.age, sex = a?.sim?.gender === "Female" ? "f" : "m";
     if (age === "Baby") return "b";
     if (age === "Toddler") return "p";
-    if (age === "Child") return "ca";
-    if (age === "Teen") return `t${sex}a`;
-    if (age === "Elder") return `e${sex}a`;
+    if (age === "Child") return "c" + tail;
+    if (age === "Teen" || age === "Young Adult") return `t${sex}${tail}`;
+    if (age === "Elder") return `e${sex}${tail}`;
     const v = a?.sim?.voice;
-    return `a${sex}${Number.isInteger(v) && (v & 1) === VOICE_BIT ? "b" : "a"}`;
+    return `a${sex}${tail === "g" ? "g" : Number.isInteger(v) && v % 2 ? "b" : "a"}`;
   }
   const VOICE_LINES = new Map();
   async function voiceLines(code) {

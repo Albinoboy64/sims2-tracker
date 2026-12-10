@@ -1969,7 +1969,9 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   browser decoded the WAV (6.0 s, 32 kHz).
 - Mood regexes checked by hand on the event list: hi-fives as happy, "stretch" not disgusted (retch), "poker" and
   "slapper" not angry.
-- Open: VOICE_BIT and young adults, by ear in the game (VOICES.md §6).
+- Settled from the game's own code (10 Dec; VOICES.md, "How the game picks"; the suffix builder read from the
+  running Legacy program and disassembled): even Voice Type is A, odd B; students use the teen voice; ghosts their
+  own; `nda` is the large dog and `nla` the small one (the labels were swapped).
 
 ### 0.83, lots 13c: the things on a lot (10 Dec, overnight run)
 - Format (from the step 13 notes, checked on the scratch copy): 0xFA1C39F7 per placed object; `cObject` block (id

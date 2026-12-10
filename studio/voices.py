@@ -31,8 +31,8 @@ SPEAKERS = (
     ("ema", "Elderly man"), ("ca", "Child"), ("p", "Toddler"), ("b", "Baby"),
     ("afg", "Ghost, adult woman"), ("amg", "Ghost, adult man"), ("tfg", "Ghost, teenage girl"),
     ("tmg", "Ghost, teenage boy"), ("efg", "Ghost, elderly woman"), ("emg", "Ghost, elderly man"), ("cg", "Ghost, child"),
-    ("sev", "Servo the robot"), ("nda", "Dog"), ("nla", "Large dog"), ("nka", "Cat"), ("ndg", "Ghost dog"),
-    ("nlg", "Ghost large dog"), ("nkg", "Ghost cat"), ("sk", "Skunk"))
+    ("sev", "Servo the robot"), ("nda", "Large dog"), ("nla", "Small dog"), ("nka", "Cat"), ("ndg", "Ghost large dog"),
+    ("nlg", "Ghost small dog"), ("nkg", "Ghost cat"), ("sk", "Skunk"))
 CODES = tuple(c for c, _ in SPEAKERS)
 
 # Moods, from words in the event names (checked by hand on the matched lines; the first rule that fits wins).
@@ -254,29 +254,30 @@ def index(voice_sets, folder, progress=None):
         return built
 
 
-def speaker(age, sex, voice_type=None, species=None):
-    """The game's speaker code for a Sim: age ("Adult" and so on), sex "f"/"m", the Voice Type number from their
-    Sim Description (adults: its lowest bit picks voice A or B; see VOICE_BIT), species for pets."""
+def speaker(age, sex, voice_type=None, species=None, ghost=False):
+    """The game's speaker code for a Sim, as the game builds it (Legacy's sound event modifier, read from the running
+    program on 10 Dec 2026; VOICES.md "How the game picks"): babies "b", toddlers "p"; otherwise an age letter (c
+    child, t teen and University students, a adult, e elder; n pet), a sex letter (f, m; pets d large dog, l small
+    dog, k cat) and a voice letter: g for ghosts, a for pets, students, children, teens and elders, and for adults
+    "a" plus Voice Type mod 2 (even A, odd B). age as the tracker names it ("Young Adult" for students)."""
+    tail = "g" if ghost else "a"
     if species:
-        return {"small dog": "nda", "large dog": "nla", "cat": "nka"}.get(str(species).lower())
+        kind = {"large dog": "d", "small dog": "l", "cat": "k"}.get(str(species).lower())
+        return "n%s%s" % (kind, tail) if kind else None
     sex = "f" if sex == "f" else "m"
-    if age in ("Baby",):
+    if age == "Baby":
         return "b"
     if age == "Toddler":
         return "p"
     if age == "Child":
-        return "ca"
-    if age == "Teen":
-        return "t%sa" % sex
+        return "c" + tail
+    if age in ("Teen", "Young Adult"):
+        return "t%s%s" % (sex, tail)
     if age == "Elder":
-        return "e%sa" % sex
-    letter = "a"
-    if isinstance(voice_type, int) and not isinstance(voice_type, bool):
-        letter = "b" if (voice_type & 1) == VOICE_BIT else "a"
-    return "a%s%s" % (sex, letter)
-
-
-VOICE_BIT = 1   # (which lowest bit of Voice Type is voice B: to be settled in the game; see VOICES.md)
+        return "e%s%s" % (sex, tail)
+    if not ghost and isinstance(voice_type, int) and not isinstance(voice_type, bool):
+        tail = "a" if voice_type % 2 == 0 else "b"
+    return "a%s%s" % (sex, tail)
 
 
 # ---- a Sim talking for a while: clips of one mood one after another, as the page's sound "voice:<code>:<mood>:<secs>:<seed>"

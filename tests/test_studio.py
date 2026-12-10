@@ -493,12 +493,16 @@ class GameVoices(TempCase):
                 self.assertEqual(voices.mood(event), mood)
         self.assertEqual(voices.label("vox_react_laugh_mild_gigA"), "React, laugh, mild, gig")
         self.assertEqual(set(voices.MOOD_NAMES), {k for k, _, _ in voices.MOODS} | {"other"})
-        odd, even = 1 if voices.VOICE_BIT else 0, 0 if voices.VOICE_BIT else 1
-        self.assertEqual(voices.speaker("Adult", "f", 28572 | odd), "afb")
-        self.assertEqual(voices.speaker("Adult", "m", 28572 | even), "ama")
+        # (the game's own rule, read from the running Legacy program: even Voice Type is voice A, odd is B)
+        self.assertEqual(voices.speaker("Adult", "f", 43967), "afb")
+        self.assertEqual(voices.speaker("Adult", "m", 28572), "ama")
         self.assertEqual(voices.speaker("Adult", "m"), "ama")   # (no Voice Type: voice A)
-        self.assertEqual([voices.speaker(a, "f", 1) for a in ("Baby", "Toddler", "Child", "Teen", "Elder")], ["b", "p", "ca", "tfa", "efa"])
-        self.assertEqual([voices.speaker("Adult", "f", species=s) for s in ("Small dog", "Large dog", "Cat")], ["nda", "nla", "nka"])
+        self.assertEqual([voices.speaker(a, "f", 1) for a in ("Baby", "Toddler", "Child", "Teen", "Young Adult", "Elder")], ["b", "p", "ca", "tfa", "tfa", "efa"])
+        self.assertEqual([voices.speaker(a, "m", 1, ghost=True) for a in ("Baby", "Child", "Teen", "Adult", "Elder")], ["b", "cg", "tmg", "amg", "emg"])
+        self.assertEqual([voices.speaker("Adult", "f", species=s) for s in ("Large dog", "Small dog", "Cat")], ["nda", "nla", "nka"])
+        self.assertEqual(voices.speaker("Adult", "f", species="Cat", ghost=True), "nkg")
+        self.assertTrue(all(voices.speaker(a, x, v, ghost=g) in voices.CODES for a in ("Baby", "Toddler", "Child", "Teen", "Young Adult", "Adult", "Elder")
+                            for x in "fm" for v in (0, 1) for g in (False, True)))
 
     @unittest.skipUnless(os.name == "nt", "the Speex library is for Windows")
     def test_a_sim_talking_for_a_while(self):

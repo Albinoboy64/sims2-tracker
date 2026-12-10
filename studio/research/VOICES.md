@@ -81,7 +81,7 @@ numbers. Studio already has both checksums (`ccscan.crc24` and `ccscan.crc32_mpe
 Where the names come from: the game's animations. Every animation that makes a Sim speak carries an event with a
 name such as `vox_soc_waveA` or `vox_react_shooA`. A scan of all animation resources (type 0xFB00791E) in the Base
 `Sims3D` packages and every pack's `3D` packages found 5,665 distinct `vox_` event names. The final capital letter
-is the animation's age (A adult, C child, P toddler, B baby, D dog, L large dog, F cat and so on).
+is the animation's age (A adult, C child, P toddler, B baby, D large dog, L small dog, F cat and so on).
 
 To find the voice line, the game adds a speaker code to the lower-case event name. Trying every short code against
 the tracks found exactly these (counts are named tracks):
@@ -97,8 +97,8 @@ the tracks found exactly these (counts are named tracks):
 | `b` | baby | 32 | 7 |
 | `afg`, `amg`, `tfg`, `tmg`, `efg`, `emg`, `cg` | ghost versions (scares, hauntings, a few reactions) | about 50 each, 25 for children | about 12 each |
 | `sev` | Servo the robot | 2,912 | 202 |
-| `nda`, `nla`, `nka` | dog, large dog, cat (Pets) | 162 / 154 / 117 | 33 / 32 / 20 |
-| `ndg`, `nlg`, `nkg` | ghost dog, large dog, cat | 27 / 27 / 17 | 5-7 |
+| `nda`, `nla`, `nka` | large dog, small dog, cat (Pets) | 162 / 154 / 117 | 33 / 32 / 20 |
+| `ndg`, `nlg`, `nkg` | ghost large dog, small dog, cat | 27 / 27 / 17 | 5-7 |
 | `sk` | skunk (uses the cat animations) | 5 | under 1 |
 
 Examples, all in Base Voice3 or Voice5:
@@ -218,16 +218,40 @@ behind a paywall, and asks for a line saying the video is not endorsed by EA ([E
 Built as recommended above in `studio/voices.py` and the "Their voice" tab of a Sim's sound. Measured on the
 Legacy copy: 59 voice sets, 29,085 lines and 90,202 clips, the index made in 22 s and read back in under 0.1 s
 (3.7 MB). An adult has about 2,900 lines, a child 1,626, a toddler 222 and a baby 32. A run of 8 seconds is made
-in about 0.02 s. Lines are listed by a plain form of their event name ("React, laugh, mild, gig"). `VOICE_BIT` (in
-`voices.py` and `scene.js`) is 1 until question 1 below is settled, and young adults use the adult codes.
+in about 0.02 s. Lines are listed by a plain form of their event name ("React, laugh, mild, gig").
+
+## How the game picks (read from the game's own code, 10 Dec 2026)
+
+The owner asked for the open questions to be settled from the decompile. The decompile (`TS2 Decomp.rep/Files/Code.c`)
+shows the start and the age letter but not the whole thing:
+- every voice event carries the Sim's person data 0x3A (age), 0x41 (sex) and 0x58 (Voice Type) to the sound system
+  (FUN_006b9c10, Code.c ~548460, and FUN_006418b4 ~465940, which adds "_" and the speaker code to the event name);
+- the age letter (FUN_006403d4, ~465137): `b` under 2, `p` at 2, `c` for children, `t` for teens, and for adults
+  and elders `t` when person data 0xAF (at college, offset 0x16A) is set, else `a`, or `e` past age 50; `n` for any
+  pet (person data 0xBA, species).
+
+The function that builds the whole code, BuildVoiceSuffixFromObjectId (its strings `%c%c` and `%c%c%c` are in the
+program but not in the decompile), was read from the running Legacy program instead: the game started on the
+Legacy copy, about 300 bytes of its code read from memory (read only, nothing written), disassembled with Capstone,
+and the game closed at its start screen. What it does:
+- age 2 and under: one letter, `b` or `p`;
+- otherwise three letters (two for children): the age letter above; then the sex letter, `m` or `f` from person
+  data 0x41 (0 male, 1 female), or for pets by species 1 `d`, 2 `l`, 3 `k` (large dog, small dog, cat, as the
+  tracker's species and pet skeletons name them); then the voice letter:
+  - `g` if the Sim is a ghost (person data 0x44, lowest bit), checked first;
+  - `a` for pets and for Sims at college;
+  - otherwise `a` plus Voice Type modulo a number chosen by age from two tables in the program (age thresholds
+    1, 2, 15, 18, 50 and above; divisors 1, 1, 1, 1, 2, 1). Only adults have 2, so only adults have two voices:
+    **even Voice Type is voice A, odd is voice B**. Children, teens and elders always get `a`.
+
+So both open questions are answered: odd is B (as Studio already guessed), and University students use the teen
+voice (`tfa`, `tma`). Two corrections came with it: `nla` is the small dog and `nda` the large one (the note had
+them the other way round), and ghosts get their own `g` voices, which Studio now picks for a Sim drawn as a ghost.
 
 ## 6. Open questions
 
-1. **Odd or even for voice a.** One in-game listen settles it: note two adult women in one household, one with an
-   odd Voice Type and one with an even one, and hear which is which against the `afa` and `afb` clips in Studio.
-   No change to the game is needed.
-2. **Young adults.** Do they use the teen codes (`tfa`, `tma`) or the adult ones? Same kind of listen, with a
-   University student.
+1. **Odd or even for voice a.** Answered from the game's code (above): even is `a`, odd is `b`.
+2. **Young adults.** Answered from the game's code: University students use the teen codes (`tfa`, `tma`).
 3. **Pitch.** Does the game shift pitch per Sim, and if so from what? Only worth chasing if the owner hears a
    difference between two Sims with the same voice letter.
 4. **The unnamed 6%.** Probably not worth chasing. If wanted, the remaining names may be in object scripts or the
