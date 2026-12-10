@@ -1347,7 +1347,7 @@ Bradley-Terry: now 2.61, now + search 0.33, 0.63 0.06. Line-ups (which of five p
 - **The search makes faces less like the person,** again (round 3: none 1.64, held 1.10, free 0.25). This round's
   search was the free search: the set was built (9 Dec, 19:49) before the held search was adopted (3bae479, 23:21).
   The judges said the opposite (held-out SFace / FaceNet up with the search), so they stay a guard only.
-- Default unchanged: no search. Whether "Find a closer likeness" stays in the dialog is the owner's call.
+- Default unchanged: no search. The owner chose (10 Dec) to keep "Find a closer likeness" in the dialog, held within one spread, for players who want to try it.
 
 **Every function as a player (9 Dec).**
 - Tracker: Babies with Create-a-Sim view on (7 faces drawn), the Faces panel (no Create-a-Sim view there, as it
