@@ -16,7 +16,7 @@ Create parts) fill the window.
 
 ## What's new
 
-- **0.86** (lot textures at full size; 10 Dec): the lot file's own model is the game's stand-in for the neighbourhood
+- **0.87** (lot textures at full size; 10 Dec): the lot file's own model is the game's stand-in for the neighbourhood
   view (one 128-pixel picture for its ground, one for every few walls), so close up it was a blur. Scene now draws a
   lot from its own records with the game's textures at their full size: the ground's base and paint layers blended in
   the page as `terrain.matShad` does (base and paints every 20 tiles, their detail textures every 4, each paint by its
@@ -26,6 +26,20 @@ Create parts) fill the window.
   see-through where its picture is. The Objects index (`face3d.Planner._objects`) now keeps each texture's LIFOs,
   which hold its bigger sizes: every piece of furniture, wallpaper and floor had been drawn at the small size its
   TXTR holds itself (64-128 pixels); now 256-512. Their ids start `ob-` so a browser doesn't reuse the small copies.
+- **0.86** (music video framing and line-up; 10 Dec): three things the full Vroom Vroom make showed.
+  - **Groups.** In each shot the Sims stand round the one the camera follows as their performers stand round that
+    performer in the video: across the picture, and nearer or further by how tall each looks (`lineUp`, when the
+    video is drawn, so it needs no new copy). On Vroom Vroom's 18 group shots the group's middle was a quarter of the
+    picture's width off and 10 ran off its edge; now 2% and 1.
+  - **Height.** How tall a performer stands is told from the parts of the body that keep their length (torso,
+    shoulders, thighs, shins, upper arms, head), the second largest of their estimates, rather than their box, which
+    shrank as they crouched and pulled the camera back. Half as unsteady within a shot; a one-frame slip is smoothed
+    out of the camera.
+  - **Legs out of view.** A song shown wide has black bars; they're found once (`barsOf`) and count as outside the
+    picture. Knees and feet the pose model is unsure of (under 0.7 in the picture, under 0.9 past its edge) count as
+    unseen, so legs it only guessed aren't copied: in a waist-up close-up it laid a small whole body over the
+    singer's top half and sat her down. Each new shot's unseen limbs start from standing, and a foot out of view
+    isn't planted, so the hips' path doesn't bend the leg out to keep it there.
 - **0.85** (lots 13d-13g; 10 Dec): a lot in Scene can be walked round. **The lot** in the scene panel has **Walls**
   (Up, Cut away, Down), **Stand on** (each storey, named from a house's foundation where the lot has one) and **Show
   up to**; cut away or down, everything above the floor stood on is hidden, as the game's cutaway. Double-click the
@@ -1555,7 +1569,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 - Pets (0.82): a posed pet has no expression menu; their faces move only in interactions with Sims.
 - Music videos (0.75): a Sim's turn (which way they face) still starts again where a shot longer than 24 seconds is
   split into parts; their travel carries on (0.81). Effects, captions and speech bubbles aren't drawn. A question left unanswered leaves that performer out
-  of that shot. People the people search misses (small, far away or turned away) can't be picked, about 1 in 6
+  of that shot. A shot's line-up is one place per Sim (0.86), so dancers who cross each other within a shot keep
+  their own copied travel but not the crossing itself. A Sim is drawn about 3% shorter than their performer (the copy's height reading runs a little low). People the people search misses (small, far away or turned away) can't be picked, about 1 in 6
   appearances on the songs measured.
 - A possible child (step 5) uses Studio's own furniture poses (0.37), not the game's plain "o-" seat poses, which
   come only with a neighbourhood Sim's own stage.

@@ -48,7 +48,7 @@ void main() {
   // what it looks at, or everywhere, down to clip.z above the floor), roofs off (clip.x 3), and nothing above the
   // highest floor shown (clip.y)
   if (clip.x > 2.5 || wz > clip.y || (clip.x > 1.5 && wz > clip.z) || (clip.x > 0.5 && clip.x < 1.5 && wz > clip.z && wn > 0.3)) discard;
-  // (0.86) a lot's ground as the game's terrain shaders lay it (terrain.matShad): vt is the lot's own metres; a
+  // (0.87) a lot's ground as the game's terrain shaders lay it (terrain.matShad): vt is the lot's own metres; a
   // texture every trep.x and its detail every trep.y, laid over by the detail's own see-through; terr 2, a paint
   // layer, is see-through by its blend map (a byte a quarter tile, tmap of them), as the game's alpha test drops
   // the faintest
@@ -303,7 +303,7 @@ void main() {
       gl.generateMipmap(gl.TEXTURE_2D);   // (WebGL 2: any size)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       const an = gl.getExtension("EXT_texture_filter_anisotropic");
-      if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(16, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));   // (0.86: 16, sharper floors and ground seen low)
+      if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(16, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));   // (0.87: 16, sharper floors and ground seen low)
       if (!closed && slot === "tex") view.draw(view.yaw, view.tilt, view.zoom, view.lift, view.pan);
     };
     // (0.30) a face's eye layer: the one named as the game names eye textures (…face-eye-…, or a custom eye), not
@@ -342,7 +342,7 @@ void main() {
       const toUV = d => { const b1 = dot(du, d), b2 = dot(dv, d); return [-(a22 * b1 - a12 * b2) / det, -(a11 * b2 - a12 * b1) / det]; };   // (minus: sliding where it's read moves the picture the other way)
       return {left: toUV([-0.2 * width, 0, 0]), up: toUV([0, 0, 0.16 * width])};
     };
-    // (0.86) a lot's ground layers: its detail, then each paint's picture, detail and blend map, each on the card once
+    // (0.87) a lot's ground layers: its detail, then each paint's picture, detail and blend map, each on the card once
     const layerTex = (img, repeat) => {
       const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -667,7 +667,7 @@ void main() {
             if (loc.bw >= 0) gl.disableVertexAttribArray(loc.bw);
           }
           gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pt.i);
-          if (pt.terr) {   // (0.86) a lot's ground: its base and detail, then each paint layer over it by its blend map
+          if (pt.terr) {   // (0.87) a lot's ground: its base and detail, then each paint layer over it by its blend map
             const T = pt.terrTex, bind = (u, tx) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, tx); };
             gl.uniform2f(loc.trep, pt.terr.rep[0], pt.terr.rep[1]); gl.uniform2f(loc.tmap, ...(pt.terr.map || [1, 1]));
             gl.uniform1i(loc.eyeTex, 1); gl.uniform1i(loc.topTex, 2);

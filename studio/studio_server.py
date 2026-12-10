@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "0.86"
+VERSION = "0.87"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -735,7 +735,7 @@ def lot_floor_parts(planner, pkg, lv, bounds, place):
     return [{"mesh": dict(face3d.mesh_json(V, uv, T, N), floor=1), "tex": tid} for tid, (V, uv, T, N) in groups.items()]
 
 
-# (0.86) A lot's ground, walls and roofs at the game's own full size. The lot file's model (above) is the game's
+# (0.87) A lot's ground, walls and roofs at the game's own full size. The lot file's model (above) is the game's
 # stand-in for the neighbourhood view: one 128-pixel picture for all its ground and one for every few walls, with the
 # windows painted in, so close up it's a blur. They're drawn instead from the lot's own records with the game's
 # textures, laid as its shaders lay them (Materials.package: terrain.matShad, wall.matShad and the roof definitions;
@@ -1379,7 +1379,7 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
         got = planner._png(tid, make)
         return tid if got else None
 
-    # (0.86) the ground, walls and roofs at the game's full size where the lot's records and the game's files allow
+    # (0.87) the ground, walls and roofs at the game's full size where the lot's records and the game's files allow
     st = os.stat(path)
     sig = "l3-%s-%d-%x-%x" % (re.sub(r"[^a-z0-9_]", "", prefix)[:12], lot_id, st.st_mtime_ns, st.st_size)
     place = lambda X, Y, Z: (sx - X, sy - Y, Z - sz)
@@ -4016,7 +4016,10 @@ WHATS_NEW = [
               "Things on a lot can be made scene pieces for Sims to sit or lie on, or taken away and put back.",
               "Add who lives here brings in the household on the lot, and visitors the Live link sees there.",
               "Follow the selected Sim, in View, keeps the camera on them."]],
-    ["0.86", ["A lot's ground, wallpapers, roofs and fences are drawn with the game's own textures at full size.",
+    ["0.86", ["Music videos: in each shot the Sims stand as the dancers do, across the picture and nearer or further, instead of where they were placed in the scene.",
+              "The camera keeps its distance when a performer crouches or bends, and close-ups are framed more steadily.",
+              "Legs hidden below the picture or behind black bars are no longer copied as a crouch or a sit."]],
+    ["0.87", ["A lot's ground, wallpapers, roofs and fences are drawn with the game's own textures at full size.",
               "The ground shows its painted grass, dirt and paths, laid as the game lays them.",
               "Furniture and the things on a lot use their full-size textures too, so close-ups stay sharp."]],
 ]

@@ -6065,8 +6065,19 @@
       root[f] = [(hx - 0.5) * aspect * sc, sc / 1.04];
       // (well outside the picture: a guess. Just past the edge, as feet tucked under someone sitting at the bottom of
       // the frame, the model's guess is usually sound, so that still counts as seen.)
-      const inside = i => p.img[i][0] > -0.2 && p.img[i][0] < 1.2 && p.img[i][1] > -0.2 && p.img[i][1] < 1.2;   // (a fifth of the picture past its edge)
-      return {...p, w: p.w.map((v, i) => [(p.img[i][0] - hx) * aspect * sc, (p.img[i][1] - hy) * sc, v[2], inside(i) ? v[3] : OUT_OF_VIEW])};
+      // (0.86: tr.view, a music video's picture inside any black bars; a fifth of that past its edge)
+      const [vx0, vy0, vx1, vy1] = tr.view || [0, 0, 1, 1], mx = 0.2 * (vx1 - vx0), my = 0.2 * (vy1 - vy0);
+      const inside = i => p.img[i][0] > vx0 - mx && p.img[i][0] < vx1 + mx && p.img[i][1] > vy0 - my && p.img[i][1] < vy1 + my;   // (a fifth of the picture past its edge)
+      // (0.86, a music video's: knees and feet the model is unsure of, under 0.7, count as out of view too. In a
+      // waist-up close-up it lays a small whole body over the top half it sees, hips at the chest and knees beside
+      // them, and scores those knees 0.04 to 0.67, where legs in view mostly score over 0.9; on Vroom Vroom 5.9% of
+      // knees in view scored under 0.7, and a dip of a frame or two is made up by the frames round it, as each point
+      // takes the surest score within three frames). Past the edge of the picture (in a black bar or the fifth beyond
+      // it) the model is only guessing, so there they must score 0.9: in that close-up one frame's knee below the bar
+      // scored 0.69, was taken as seen for the frames round it, and turned the thigh up for the whole shot.
+      const inPicture = i => p.img[i][0] >= vx0 && p.img[i][0] <= vx1 && p.img[i][1] >= vy0 && p.img[i][1] <= vy1;
+      const unsure = (v, i) => tr.view && i >= 25 && (v[3] < 0.7 || (v[3] < 0.9 && !inPicture(i)));
+      return {...p, w: p.w.map((v, i) => [(p.img[i][0] - hx) * aspect * sc, (p.img[i][1] - hy) * sc, v[2], inside(i) && !unsure(v, i) ? v[3] : OUT_OF_VIEW])};
     })};
     return res;
   }
@@ -6129,6 +6140,7 @@
     }
     const res = out.map(pts => pts.map(v => v.slice(0, 3).concat([v[3]])));
     res.cuts = cuts;   // (for motionFrom: the turn and travel carry on across a cut rather than jumping with the camera)
+    if (tr.fresh) res.fresh = true;   // (0.86, a music video's: limbs out of view start each shot from standing)
     // (0.31) the path across the floor from the picture, when the camera stood still: smoothed over about a second
     // (within each shot), gaps filled, and each new shot carrying on from where the last one ended
     // (0.55) with a camera that moved, their place across the picture too: a camera that follows a dancer keeps them
@@ -6313,7 +6325,7 @@
       }
       return q;
     });
-    out.cuts = pts.cuts; out.root = pts.root;
+    out.cuts = pts.cuts; out.root = pts.root; if (pts.fresh) out.fresh = true;
     return out;
   }
   // ref (optional, for the measuring harness): other points to score against, so runs made different ways are
@@ -6381,7 +6393,7 @@
     // second or so, and eases back into what the video shows when it comes back. With both legs out of view the hips'
     // rise and fall isn't taken from guessed ankles either: the last height seen is kept, easing back to standing
     // over a few seconds.
-    const unseen = {};
+    const unseen = {}, footSeen = {};
     if (body && pts.length > 1) {
       const SETS = [["l_upperarm", "l_forearm", "l_hand", 13, 15], ["r_upperarm", "r_forearm", "r_hand", 14, 16], ["l_thigh", "l_calf", "l_foot", 25, 27], ["r_thigh", "r_calf", "r_foot", 26, 28]];
       // (out of view: outside the picture, which the anchoring marks as OUT_OF_VIEW. The model's own low "seen" score
@@ -6397,14 +6409,18 @@
           const b = base.at[n], w = n === a1 ? m : e;
           if (b === undefined || w.every(x => x > 0.999)) continue;
           let hold = null;
-          const fb = P.map((p, f) => (hold = w[f] > 0.999 ? p.sk.q[b].slice() : hold ? M.slerp(hold, base.q[b], 0.06) : base.q[b].slice()));
+          // (0.86, pts.fresh: a music video's new shot is a new moment, so a limb out of view there starts from the
+          // relaxed pose, not as last seen in the shot before: Vroom Vroom's singer sat down in a waist-up close-up)
+          const fb = P.map((p, f) => { if (pts.fresh && pts.cuts?.has(f)) hold = null; return (hold = w[f] > 0.999 ? p.sk.q[b].slice() : hold ? M.slerp(hold, base.q[b], 0.06) : base.q[b].slice()); });
           P.forEach((p, f) => { if (w[f] < 0.999) p.sk.q[b] = M.slerp(fb[f], p.sk.q[b], w[f]); });
         }
       });
+      footSeen.l_foot = sees[2].e; footSeen.r_foot = sees[3].e;
       const legs = sees[2].e.map((x, f) => Math.min(x, sees[3].e[f]));
       if (legs.some(x => x < 0.999)) {
         let hold = 0;
         P.forEach((p, f) => {
+          if (pts.fresh && pts.cuts?.has(f)) hold = 0;   // (0.86: as above, a new shot starts standing)
           hold = legs[f] > 0.999 ? p.lift : hold * 0.98;   // (back to standing over about three seconds)
           if (legs[f] >= 0.999) return;
           const want = legs[f] * p.lift + (1 - legs[f]) * hold, Wd = M.world(p.sk), pi = M.bodyRoot(p.sk), pp = p.sk.parent[pi];
@@ -6457,7 +6473,10 @@
         if (path) cur = across ? [path[f][0], cur[1]] : path[f].slice();   // (0.31: the body goes where the picture has it; planted feet stay put on the floor meanwhile)
         FEET.forEach((n, k) => {
           const at = footAt(p, n);
-          if (!down[f][k]) { delete lock[n]; return; }
+          // (0.86, pts.fresh, a music video's: a foot out of view isn't planted, so it goes with the body. Held at
+          // standing, it sat on the floor and was planted, and the hips' path, from hips the model only guessed in a
+          // waist-up close-up, bent the leg out to keep it there: Vroom Vroom's singer splayed her legs)
+          if (!down[f][k] || (pts.fresh && footSeen[n] && footSeen[n][f] < 0.5)) { delete lock[n]; return; }
           // (a foot that slides more than 10 cm from its spot, as in a shuffle, lets go and plants again where it is;
           // following the picture's path, 18 cm: a longer hold crossed the legs of someone swaying on the spot)
           if (lock[n] && Math.hypot(at[0] + cur[0] - lock[n][0], at[1] + cur[1] - lock[n][1]) > (path ? 0.18 : 0.10)) delete lock[n];

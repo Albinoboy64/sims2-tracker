@@ -1699,7 +1699,7 @@ class SceneFiles(TempCase):
             self.assertIsNone(studio.lot_thing(Planner(), hood, 99, 0))
 
     def test_a_lot_at_full_size(self):
-        # (0.86) a lot's ground paints, walls, roofs and fences from its own records with the game's textures
+        # (0.87) a lot's ground paints, walls, roofs and fences from its own records with the game's textures
         from dbpf import Package
         st = struct
         s1 = lambda x: bytes([len(x)]) + x.encode()
