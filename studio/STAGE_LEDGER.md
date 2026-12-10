@@ -1752,10 +1752,10 @@ about 72%, for the old code and the new alike.
 its timers to about one a second. Copying already rests on purpose while the page is hidden, so the dialog now
 says: "Keep the tracker's window open while it copies: it rests while the window is minimised."
 
-**Licence to check before a public release.** The two re-identification models (`studio/vendor/onnx`,
+**Licence: accepted by the owner (10 Dec).** The two re-identification models (`studio/vendor/onnx`,
 `LICENSE-osnet.txt`) are MIT-licensed code and weights from torchreid. They were trained on Market-1501, MSMT17,
-DukeMTMC and CUHK03, whose own terms are for research. That is common for released re-identification weights, but
-it is the owner's call before Studio is published outside testing.
+DukeMTMC and CUHK03, whose own terms are for research. That is common for released re-identification weights; the
+owner said it's fine, so it doesn't hold back a public release.
 
 **Left for later.**
 - Travel starts again at each part (up to 24 s), so a Sim can jump at a part's edge.
