@@ -2526,9 +2526,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def _cc_run(self, inst_id, folder):
         job = self.app.ccjobs[inst_id]
+        deep = bool(job.get("deep")) and ccscan.deep_available()
+        share = 0.35 if deep else 1.0    # (the deep check, when asked for, takes most of the time: the rest of the bar)
 
         def prog(p):
-            job["progress"] = round(min(p, 0.99), 3)
+            job["progress"] = round(min(p * share, 0.99), 3)
         try:
             prog(0.01)
             # the bar moves with the real work: each part's share is its estimated time (the game's own index takes
@@ -2544,6 +2546,12 @@ class Handler(BaseHTTPRequestHandler):
             game.ready(lambda p: prog(first + rest * p * t_game / total))
             rep = ccscan.scan(folder, game, lambda p: prog(first + rest * (t_game + p * t_scan) / total), stop=lambda: job.get("stop"),
                               cache=cache, save=self._cc_cache_saver(inst_id, folder), planned=planned)
+            if deep and rep.get("exists"):   # (Studio 0.78) every resource read to its end, on the player's click
+                job["phase"], base = "deep", job["progress"]
+                kept = ccscan.deep(rep, planned, lambda p: job.__setitem__("progress", round(min(base + (0.97 - base) * p, 0.97), 3)),
+                                   stop=lambda: job.get("stop"), cache=self._cc_deep_cache(inst_id, folder))
+                self._cc_deep_keep(inst_id, folder, kept)
+                job.pop("phase", None)
             if rep.get("exists"):   # who'd notice if a file went: Sims wearing its parts, lots with its objects
                 prog(first + rest * (t_game + t_scan) / total)
                 location = os.path.dirname(folder)
@@ -2606,11 +2614,22 @@ class Handler(BaseHTTPRequestHandler):
 
     def _update_action(self, body):
         inst_id, action = body.get("instance"), body.get("action")
-        if not isinstance(inst_id, int) or action not in ("prepare", "install", "cancel"):
+        if not isinstance(inst_id, int) or action not in ("prepare", "install", "cancel", "look", "add"):
             return self._send(400, {"error": "bad request"})
         inst, folder = self._cc_folder(inst_id)
         if not inst:
             return self._send(404, {"error": "That game folder isn't known to the tracker."})
+        number = None
+        if action in ("look", "add"):   # (Studio 0.79) a new item from a Mod The Sims page the player pasted
+            url = body.get("url")
+            number = ccsources.page_number(url.strip()) if isinstance(url, str) and len(url) <= 500 else None
+            if not number:
+                return self._send(400, {"error": "That isn't the address of a Mod The Sims download page (modthesims.info/d/ and a number)."})
+            if action == "look":
+                return self._send(200, self._mts_look(inst_id, number))
+            ids = body.get("files")
+            if not isinstance(ids, list) or not ids or len(ids) > 50 or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
+                return self._send(400, {"error": "bad request"})
         with self.app.update_lock:
             job = self.app.updates.get(inst_id) or {}
             if action == "cancel":
@@ -2622,6 +2641,8 @@ class Handler(BaseHTTPRequestHandler):
             if action == "install":
                 if job.get("state") != "ready":
                     return self._send(409, {"error": "There's no update ready to install."})
+                if job.get("damaged"):
+                    return self._send(409, {"error": "Couldn't install it: a file in it is damaged inside, and the game may crash on it. Try another download."})
                 if self.watcher.game_running or game_start_time() is not None:
                     return self._send(409, {"error": game_open_error()})
                 job["state"] = "installing"
@@ -2631,6 +2652,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.app.updates[inst_id] = {"state": "running", "progress": 0.0, "text": "Starting…", "started": time.time()}
         if action == "install":
             return self._send(200, self._update_install(inst_id, folder))
+        if action == "add":
+            threading.Thread(target=self._mts_add, args=(inst_id, folder, number, ids), daemon=True, name="cc-add").start()
+            return self._send(200, {"ok": True})
 
         def give_back(code, reply):
             self.app.updates.pop(inst_id, None)
@@ -2737,6 +2761,120 @@ class Handler(BaseHTTPRequestHandler):
             job.update(state="error", error="Something went wrong. The details are in tracker.log.")
             shutil.rmtree(work, ignore_errors=True)
 
+    MTS_FOLDER = "Sims 2 Tracker downloads"   # (Studio 0.79) where new items from Mod The Sims go, one folder each
+
+    def _mts_look(self, inst_id, number):
+        """A Mod The Sims page's title and downloads, for the player to pick from (read now, nothing kept)."""
+        try:
+            page = ccsources.read_page(number)
+        except OSError:
+            return {"error": "Couldn't read the page: Mod The Sims couldn't be reached. Check the internet connection and try again."}
+        except ValueError as e:
+            return {"error": str(e)}
+        have = sorted(r for r, e in self.app.sources.all(inst_id).items() if e.get("page") == number)
+        return {"number": number, "url": page["url"], "title": page["title"], "images": page["images"][:4], "have": have[:20],
+                "files": [{"file": f["file"], "name": f["name"]} for f in page["files"]]}
+
+    @staticmethod
+    def _folder_name(title):
+        """A Mod The Sims page title as a folder name Windows accepts."""
+        name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', " ", title)
+        name = re.sub(r"\s+", " ", name).strip(" .")[:60].strip(" .")
+        return name if name and name.upper().split(".")[0] not in ("CON", "PRN", "AUX", "NUL", "COM1", "LPT1") else "Download"
+
+    def _mts_add(self, inst_id, folder, number, ids):
+        """Download the picked files from a Mod The Sims page, unpack them into the tracker's own folder, plan them
+        into Downloads\\Sims 2 Tracker downloads\\<page title>, and check Downloads as it would be afterwards (with
+        the deep check where Studio is). Nothing in Downloads changes here; Install puts them in, with Undo."""
+        job = self.app.updates[inst_id]
+        incoming = os.path.join(self.watcher.data_dir, modchanges.ROOT_NAME, "_incoming")
+        os.makedirs(incoming, exist_ok=True)
+        work = tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=incoming)
+        job["_work"] = work
+        skipped = []
+
+        def stopped():
+            if not job.get("stop"):
+                return False
+            shutil.rmtree(work, ignore_errors=True)
+            with self.app.update_lock:
+                if self.app.updates.get(inst_id) is job:
+                    self.app.updates.pop(inst_id, None)
+            return True
+        try:
+            job["text"] = "Reading the page on Mod The Sims…"
+            page = ccsources.read_page(number)
+            chosen = [f for f in page["files"] if f["file"] in ids]
+            if not chosen:
+                raise ValueError("Those downloads aren't on the page any more. Read the page again.")
+            home = os.path.join(self.MTS_FOLDER, self._folder_name(page["title"]))
+            add, used = [], set()
+            for k, f in enumerate(chosen):
+                if stopped():
+                    return
+                job["text"] = f"Downloading from Mod The Sims ({k + 1} of {len(chosen)})…"
+                job["progress"] = 0.6 * k / len(chosen)
+                name = re.sub(r'[\\/:*?"<>|]', "_", f["name"])
+                dest = os.path.join(work, "dl", str(f["file"]), name)
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                data = ccsources._get(f["url"])
+                savebackup.check_space(incoming, len(data), "this download")
+                with open(dest, "wb") as out:
+                    out.write(data)
+                try:
+                    pkgs = ccsources.unpack(dest, os.path.join(work, "x", str(f["file"])))
+                except (ValueError, OSError, zipfile.BadZipFile) as e:
+                    skipped.append(f"{f['name']}: {e}")
+                    continue
+                for p in sorted(pkgs, key=lambda p: os.path.basename(p).lower()):
+                    base = os.path.basename(p)
+                    stem, ext = os.path.splitext(base)
+                    pick, n = base, 2
+                    while pick.lower() in used or os.path.exists(os.path.join(folder, home, pick)):
+                        pick, n = f"{stem} ({n}){ext}", n + 1
+                    used.add(pick.lower())
+                    add.append([os.path.join(home, pick), p])
+            if not add:
+                raise ValueError("None of those downloads has a file the game reads (a .package) in it."
+                                 + (f" {skipped[0]}" if skipped else ""))
+            if stopped():
+                return
+            job["text"] = "Checking your custom content with it in…"
+            job["progress"] = 0.7
+            overlay = dict((rel, pkg) for rel, pkg in add)
+            game = self._game_index().ready()
+            cache = self._cc_cache(inst_id, folder)
+            before = {(f["kind"], tuple(f["files"])) for f in ccscan.scan(folder, game, stop=stopped, cache=cache)["findings"]}
+            after = ccscan.scan(folder, game, overlay=overlay, stop=stopped, cache=cache)
+            new = [f for f in after["findings"] if (f["kind"], tuple(f["files"])) not in before and set(f["files"]) & set(overlay)
+                   and f["level"] in ("problem", "note")]
+            damaged = []
+            if ccscan.deep_available():
+                from studio import cc_deep
+                job["text"] = "Looking inside every file…"
+                job["progress"] = 0.9
+                for rel, pkg in add:
+                    found = cc_deep.problems(pkg, limit=1)
+                    if found:
+                        damaged.append({"file": rel, "detail": found[0]})
+            if stopped():
+                return
+            item = {"title": page["title"], "page": number, "replace": [], "add": add, "_page": page, "kept": [],
+                    "reason": f"added from Mod The Sims: {page['title']}"}
+            job.update(state="ready", progress=1.0, text="", items=[{k: v for k, v in item.items() if k != "_page"}],
+                       skipped=skipped, problems=[f for f in new if f["level"] == "problem"],
+                       notes=[f for f in new if f["level"] == "note"], damaged=damaged, folder=home, _items=[item])
+        except InterruptedError:
+            return
+        except (OSError, ValueError, zipfile.BadZipFile) as e:
+            log.warning("Getting a Mod The Sims download ready failed: %s", e)
+            job.update(state="error", error=friendly(e, "get the download ready"))
+            shutil.rmtree(work, ignore_errors=True)
+        except Exception:  # noqa: BLE001
+            log.exception("Getting a Mod The Sims download ready failed")
+            job.update(state="error", error="Something went wrong. The details are in tracker.log.")
+            shutil.rmtree(work, ignore_errors=True)
+
     @staticmethod
     def _update_plan(title, number, page, rels, pkgs, every=False):
         """What one download replaces: a package with the same name as one of yours replaces it; the rest of the
@@ -2759,7 +2897,7 @@ class Handler(BaseHTTPRequestHandler):
             for it in job.get("_items", []):
                 for rel, pkg in it["replace"] + it["add"]:
                     try:
-                        done.append(self.app.changes.install(inst_id, folder, pkg, rel, f"update: {it['title']}"))
+                        done.append(self.app.changes.install(inst_id, folder, pkg, rel, it.get("reason") or f"update: {it['title']}"))
                     except (OSError, ValueError) as e:
                         errors.append(f"{rel}: {e}")
                 if it.get("page") and it.get("_page"):
@@ -3074,6 +3212,27 @@ class Handler(BaseHTTPRequestHandler):
             return {}
         return saved["files"]
 
+    def _cc_deep_file(self, inst_id):
+        return os.path.join(self.watcher.data_dir, f"ccdeep_cache-{int(inst_id)}.json")
+
+    def _cc_deep_cache(self, inst_id, folder):
+        """What the last deep check found in each package (ccscan.deep), or {}: only for this folder and version."""
+        try:
+            with open(self._cc_deep_file(inst_id), encoding="utf-8") as f:
+                saved = json.load(f)
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(saved, dict) or saved.get("v") != ccscan.DEEP_CACHE_VERSION or saved.get("folder") != self._cc_cache_sign(folder)                 or not isinstance(saved.get("files"), dict):
+            return {}
+        return saved["files"]
+
+    def _cc_deep_keep(self, inst_id, folder, files):
+        try:
+            safefile.write_json(self._cc_deep_file(inst_id), {"v": ccscan.DEEP_CACHE_VERSION, "folder": self._cc_cache_sign(folder), "files": files},
+                                separators=(",", ":"))
+        except (OSError, TypeError, ValueError) as e:   # only a cache: the check itself still stands
+            log.warning("Couldn't keep the deep check's cache: %s", e)
+
     def _cc_cache_saver(self, inst_id, folder):
         path, sign = self._cc_cache_file(inst_id), self._cc_cache_sign(folder)
 
@@ -3141,6 +3300,7 @@ class Handler(BaseHTTPRequestHandler):
                 job = {"state": "idle"}
         return 200, {"game": inst.get("label") or os.path.basename(inst["path"]), "folder": folder,
                      "exists": os.path.isdir(folder), "game_mods": self._first_born(location=inst["path"]),
+                     "deep_available": ccscan.deep_available(),
                      **{k: v for k, v in job.items() if k != "stop"},
                      **({"elapsed": round(time.time() - job["started"], 1)} if job.get("state") == "running" and job.get("started") else {})}
 
@@ -4041,7 +4201,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, self._order_plan(folder, clashes))
             if path == "/api/ccscan":   # start (or stop) a custom content check: it only reads files
                 inst_id = body.get("instance")
-                if not isinstance(inst_id, int) or body.get("action", "start") not in ("start", "stop", "show"):
+                if not isinstance(inst_id, int) or body.get("action", "start") not in ("start", "stop", "show", "deep"):
                     return self._send(400, {"error": "bad request"})
                 inst, folder = self._cc_folder(inst_id)
                 if not inst:
@@ -4061,7 +4221,8 @@ class Handler(BaseHTTPRequestHandler):
                     if job and job["state"] == "running":
                         return self._send(200, {"ok": True, "already": True})
                     self.app.ccjobs[inst_id] = {"state": "running", "progress": 0.0, "started": time.time(),
-                                                "last_took": self._cc_last_took(inst_id, job)}
+                                                "last_took": self._cc_last_took(inst_id, job),
+                                                **({"deep": True} if body.get("action") == "deep" else {})}
                 threading.Thread(target=self._cc_run, args=(inst_id, folder), daemon=True, name="cc-check").start()
                 return self._send(200, {"ok": True})
 

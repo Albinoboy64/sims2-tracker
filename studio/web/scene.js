@@ -3960,6 +3960,97 @@
       load().then(() => { if (body.isConnected) draw(); });
     });
   }
+  // (0.79) An item from a Mod The Sims page the player pastes: the tracker's own update route reads the page, downloads
+  // the picked files, unpacks them, checks Downloads with them in (and looks inside every file), then installs them
+  // into Downloads\Sims 2 Tracker downloads\<page title> with the game closed. Undo is the Custom content page's.
+  function mtsDialog() {
+    const inst = parseInt(S.scene.hood, 10);
+    const st = {url: store.get("scMtsUrl", ""), page: null, pick: new Set(), job: null, msg: "", busy: false};
+    const bad = t => `<p class="hint sc-err" role="alert">${esc(t)}</p>`;
+    dialog("Add from Mod The Sims", `<div id="scMtsBody"></div>`, box => {
+      const body = box.querySelector("#scMtsBody");
+      let timer = 0;
+      const poll = async () => {
+        clearTimeout(timer);
+        if (!body.isConnected) return;
+        let got;
+        try { got = (await api(`/api/ccsources?instance=${inst}`)).update; } catch (er) { st.msg = bad(`Couldn't follow the download: ${why(er)}. Try again.`); return draw(); }
+        st.job = got;
+        if (got.state === "running") timer = setTimeout(poll, 800);
+        draw();
+      };
+      const files = j => j.items.flatMap(it => it.add.map(([rel]) => rel));
+      const draw = () => {
+        const j = st.job, run = j?.state === "running", ready = j?.state === "ready" && j.folder;
+        let h = hintMore("Custom content from a Mod The Sims page, put in your Downloads folder in a folder of its own.",
+            "The tracker downloads only from Mod The Sims, and only what you tick. Before anything goes in, it unpacks the download, checks your Downloads folder "
+            + "with it in, and looks inside every file for damage the game doesn't check. A damaged file isn't installed. Installing needs the game closed. "
+            + "The item is linked to its page, so the Custom content page can find updates for it, and its Undo takes it out again (nothing is deleted).")
+          + `<ol class="sc-phsteps"><li>Find the item on Mod The Sims and copy the address of its page.</li><li>Paste it here and press Read the page.</li>`
+          + `<li>Tick the downloads you want, then Get it ready.</li><li>Close The Sims 2 and press Install.</li></ol>`
+          + `<div class="sc-tools">${field("Page address", `<input type="url" id="scMtsUrl" value="${esc(st.url)}" placeholder="https://modthesims.info/d/…" size="38"${run || st.busy ? " disabled" : ""}>`)}`
+          + `<button type="button" class="btn small" id="scMtsRead"${run || st.busy ? " disabled" : ""}>Read the page</button></div>`;
+        if (st.page && !ready && !run) {
+          h += `<h4>${esc(st.page.title)}</h4>`
+            + (st.page.have.length ? `<p class="hint">Already in your Downloads from this page: ${esc(st.page.have.join(", "))}. The Custom content page's Updates keeps it up to date.</p>` : "")
+            + `<div class="sc-mtsfiles" role="group" aria-label="Downloads on the page">${st.page.files.map(f => `<label><input type="checkbox" data-mts-file="${f.file}"${st.pick.has(f.file) ? " checked" : ""}> ${esc(f.name)}</label>`).join("")}</div>`
+            + `<div class="sc-tools"><button type="button" class="btn small primary" id="scMtsGo" title="Downloads, unpacks and checks it; nothing changes yet"${st.pick.size && !st.busy ? "" : " disabled"}>Get it ready</button></div>`;
+        }
+        if (run) h += progHtml(j.progress || 0, j.text || "Working");
+        if (j?.state === "error") h += bad(j.error || "Couldn't get it ready. Try again.");
+        if (ready) {
+          const list = files(j);
+          h += `<h4>Ready to install</h4><p class="hint">Into <code>Downloads\\${esc(j.folder)}</code>:</p><ul>${list.map(r => `<li>${esc(r.split(/[\\/]/).pop())}</li>`).join("")}</ul>`
+            + (j.skipped?.length ? `<p class="hint">Left out: ${esc(j.skipped.join("; "))}</p>` : "")
+            + (j.damaged?.length ? bad(`It can't be installed: ${j.damaged.map(d => `${d.file.split(/[\\/]/).pop()}: ${d.detail}`).join(" ")} Try another download from the page.`) : "")
+            + (j.problems?.length ? `<div class="banner" role="status">⚠ <div><b>The check found ${j.problems.length === 1 ? "a problem" : j.problems.length + " problems"} with it in.</b><ul>${j.problems.map(f => `<li>${esc(f.detail)}</li>`).join("")}</ul>You can still install it, and Undo takes it out again.</div></div>` : "")
+            + (j.notes?.length ? `<p class="hint">Worth a look: ${esc(j.notes.map(f => f.detail).join(" "))}</p>` : "")
+            + (!j.damaged?.length && !j.problems?.length ? `<p class="hint">Checked: nothing wrong found.</p>` : "")
+            + `<div class="sc-tools">${j.damaged?.length ? "" : `<button type="button" class="btn small primary" id="scMtsInstall" title="Puts it in Downloads; the game must be closed"${st.busy ? " disabled" : ""}>Install</button>`}`
+            + `<button type="button" class="btn small" id="scMtsCancel"${st.busy ? " disabled" : ""}>Cancel</button></div>`;
+        } else if (j?.state === "ready") h += `<p class="hint">An update from the Custom content page is waiting to be installed or cancelled there first.</p>`;
+        body.innerHTML = h + `<div aria-live="polite">${st.msg}</div>`;
+      };
+      body.addEventListener("change", e => {
+        const f = e.target.closest("[data-mts-file]");
+        if (f) { st.pick[f.checked ? "add" : "delete"](+f.dataset.mtsFile); draw(); }
+      });
+      body.addEventListener("click", async e => {
+        if (st.busy) return;
+        const read = e.target.closest("#scMtsRead"), go = e.target.closest("#scMtsGo"), inst_ = e.target.closest("#scMtsInstall"), cancel = e.target.closest("#scMtsCancel");
+        if (!read && !go && !inst_ && !cancel) return;
+        st.busy = true; st.msg = "";
+        try {
+          if (read) {
+            st.url = body.querySelector("#scMtsUrl").value.trim(); store.set("scMtsUrl", st.url);
+            st.msg = progHtml(null, "Reading the page on Mod The Sims"); draw();
+            const got = await api("/api/ccupdate", {instance: inst, action: "look", url: st.url});
+            st.msg = got.error ? bad(got.error) : "";
+            st.page = got.error ? null : got; st.pick = new Set(got.files?.length === 1 ? [got.files[0].file] : []);
+          } else if (go) {
+            await api("/api/ccupdate", {instance: inst, action: "add", url: st.url, files: [...st.pick]});
+            st.busy = false; return poll();
+          } else if (inst_) {
+            st.msg = progHtml(null, "Installing"); draw();
+            const got = await api("/api/ccupdate", {instance: inst, action: "install"});
+            st.msg = got.errors?.length ? bad(`Couldn't install all of it: ${got.errors.join("; ")}. Try again.`)
+              : `<p class="hint">Installed: ${got.installed.length} file${got.installed.length === 1 ? "" : "s"}. It's in the game next time it starts. The Custom content page's Undo takes it out again.</p>`;
+            st.page = null; st.pick.clear();
+            st.job = null;
+          } else {
+            await api("/api/ccupdate", {instance: inst, action: "cancel"});
+            st.job = null;
+          }
+        } catch (er) {
+          st.msg = bad(/^(Couldn't|Close) /.test(er?.message || "") ? er.message
+            : `Couldn't ${read ? "read the page" : inst_ ? "install it" : go ? "get it ready" : "cancel it"}: ${why(er)}. Try again.`);
+        }
+        st.busy = false; draw();
+      });
+      body.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "scMtsUrl") { e.preventDefault(); body.querySelector("#scMtsRead")?.click(); } });
+      draw(); poll();
+    });
+  }
   // (0.77) A photo Sim's hairstyle or clothes in a new colour, as a recolour in the game (Create-a-Sim lists it), with
   // Undo. preset: {key, colour "#rrggbb", name, from} (from the photo dialog: the photo's own colour)
   const RECOLOUR_KIND = {hair: "hair", top: "top", bottom: "bottom", body: "outfit"};
@@ -7894,7 +7985,8 @@
           mi(`id="scSave"`, "Save scene", "Keep this scene to open again later (Ctrl+S)") + mi(`id="scOpen"`, "Open or start a scene", "Open a saved scene, or start a new one")
           + mi(`id="scMusicVideo"`, "Make a music video…", "Copy a whole song's dancers onto this scene's Sims")
           + mi(`id="scGameSong"`, "Put a song in the game…", "Your own song on one of the game's radio stations")
-          + mi(`id="scRecolour"`, "Recolour hair or clothes for the game…", "A photo Sim's hairstyle or clothes in your own colour")) + `</div>`
+          + mi(`id="scRecolour"`, "Recolour hair or clothes for the game…", "A photo Sim's hairstyle or clothes in your own colour")
+          + mi(`id="scMts"`, "Add from Mod The Sims…", "An item from a Mod The Sims page, checked, with Undo")) + `</div>`
       + `<span class="sc-gap"></span>`
       + `<div class="sc-sheets">` + btn("scShowLeft", "In the scene", "Show the list of Sims and furniture", ` aria-expanded="${S.sheet === "left"}"`)
       + btn("scShowRight", "Selected", "Show the settings for what's selected", ` aria-expanded="${S.sheet === "right"}"`) + `</div>`
@@ -8426,7 +8518,7 @@
       if (pts) { S.scene.points = pts.dataset.scPoints; return sideAndTop(); }
       const id = t.closest("button")?.id;
       const acts = {
-        scUndo: () => step(true), scRedo: () => step(false), scPhoto: pictureDialog, scRecLoop: recordLoop, scSave: saveDialog, scOpen: openDialog, scMusicVideo: musicVideo, scGameSong: songDialog, scRecolour: () => recolourDialog(), scKeys: keysCard, scClose: close,
+        scUndo: () => step(true), scRedo: () => step(false), scPhoto: pictureDialog, scRecLoop: recordLoop, scSave: saveDialog, scOpen: openDialog, scMusicVideo: musicVideo, scGameSong: songDialog, scRecolour: () => recolourDialog(), scMts: mtsDialog, scKeys: keysCard, scClose: close,
         scShowLeft: () => { S.sheet = S.sheet === "left" ? "" : "left"; sideAndTop(); }, scShowRight: () => { S.sheet = S.sheet === "right" ? "" : "right"; sideAndTop(); },
         scRemove: removeSel, scErrX: () => { S.err = ""; S.actors.forEach(a => { if (a.sim || a.rec.kid) a.err = ""; }); S.items.forEach(it => { it.err = ""; }); sideAndTop(); retryPictures(); refresh(); draw(); },
         scPlay: () => S.scene.pair && playPair(S.scene.pair), scStop: () => { stopPlay(); sideAndTop(); },

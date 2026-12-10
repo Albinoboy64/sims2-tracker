@@ -16,6 +16,18 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.79** (mod tools 12a; 10 Dec): **Add from Mod The Sims** (Scene's File menu). Paste the address of a Mod The
+  Sims download page, tick the downloads you want and press Get it ready: the tracker downloads them from Mod The
+  Sims only, unpacks them, checks your Downloads folder with them in and looks inside every file. Install (game
+  closed) puts them in `Downloads\Sims 2 Tracker downloads\<page title>`, linked to the page so Updates can find
+  newer versions, and the Custom content page's Undo takes them out again. A file damaged inside isn't installed.
+  Tried with a real page (Michelle's base game frame recolours): read, downloaded, checked and installed in 18
+  seconds on a scratch tracker, then undone.
+- **0.78** (the deep check; 10 Dec): the tracker's custom content check gains **Look inside every file** (beside
+  Check again, only where Studio is part of the tracker). It reads every texture, mesh and animation in Downloads to
+  its last byte, the parts the game reads without checking, and lists a damaged one under "Damaged inside" with what
+  to do. Slower the first time (about 20 seconds for a 150 MB package on one core, several files at once); each
+  file's answer is kept, so later checks read only new or changed files. Nothing it reads is ever changed.
 - **0.77** (recolours into the game; 10 Dec): **Recolour hair or clothes for the game** (Scene's File menu, and two
   buttons in a photo Sim's dialog that start from the photo's own hair or clothes colour). The game's own hairstyle
   or outfit gets a new texture in the chosen colour, as Body Shop makes a recolour, and goes into the Sims 2 Tracker
@@ -1277,6 +1289,33 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   - Undo moves the file out of Downloads into `<data>\made\undone`, because the game loads every .package in
     Downloads at any depth. A file changed since it was made is left alone, and nothing is ever deleted. Saves and the game's own files are never written. In-game tests use the Legacy copy only, never the
   Ultimate Collection.
+- **Adding from Mod The Sims (0.79).** The tracker's own update route (`/api/ccupdate`) with two more actions,
+  owner approved 10 Dec 2026: `look` reads a page the player pasted (`ccsources.read_page`, Mod The Sims' own
+  domains only) and `add` gets the ticked downloads ready in the tracker's `_incoming` folder (unpacked by
+  `ccsources.unpack`, the normal check run with them laid over Downloads, and the deep check on each package).
+  Install is the update's own: `modchanges.install` with the game closed, a record first and Undo, never over a file
+  that's there (a name already used gets " (2)"). The folder is `Sims 2 Tracker downloads\<page title>`, the title
+  made safe for Windows and kept to 60 characters. Refused: a damaged file, a page with no package in its downloads,
+  a second job while one is waiting.
+  - Undo's record folder goes to the Recycle Bin when the set is closed; Windows asks before deleting one whose path
+    is too long for the Bin (seen with a scratch tracker in a deep temp folder), and nothing goes without that yes.
+- **The deep check (0.78).** `studio/cc_deep.py`, run by `ccscan.deep` when the player presses Look inside every
+  file. Not `cc_check`: that checker is for what the tracker writes and refuses much that is fine in other people's
+  files (a third of the game's own textures and meshes fail it: big textures kept in another file, formats the
+  tracker never writes, meshes without texture places). The deep readers look only for damage: data that runs past
+  its end or stops short of it, a picture whose size doesn't match its format, a triangle, outline or bone that
+  points at nothing, an animation whose length doesn't add up, a resource that can't be unpacked.
+  - **Measured on the game:** `tools\deep_survey.py "<game folder>"` reads every package in an install. On the
+    Legacy game's 4,468 packages (32,394 animations, 34,990 meshes, 37,190 textures) it finds nothing, each read to
+    its last byte; textures before version 9 and meshes before version 4 (82 and 550 of the game's) are skipped, not
+    reported. Run it again whenever a reader changes: a reader that flags the game's own files would warn players
+    about good custom content.
+  - **Never raises:** the readers raise only `cc_check.Bad` whatever the bytes (fuzzed in `tests\test_cc_deep.py`),
+    and a file that can't be read at all is the normal check's to report.
+  - **How it runs:** in helper processes at the lowest priority (the biggest files first), skipping files the
+    normal check already found broken, made for another game or too big, and anything over 256 MB. Each file's
+    answer is kept in `<data>\ccdeep_cache-<game folder>.json` by size and modified time; a file that couldn't be
+    read is tried again next time.
 - **Recolours (0.77).** `studio/recolour.py` makes a recolour of an installed part (game or Downloads) as Body
   Shop does, and only through `MadeFolder.save` (record kind "recolour"):
   - **Which parts.** Hair, tops, bottoms and full outfits that Create-a-Sim shows (flags bit 1 clear). For hair,

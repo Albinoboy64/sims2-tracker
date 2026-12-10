@@ -360,6 +360,29 @@ class CheckRouteTests(TempCase):
         self.httpd.app.ccjobs[self.inst]["state"] = "done"
         self.assertNotIn("elapsed", self.req("GET", f"/api/ccscan?instance={self.inst}")[1])
 
+    @unittest.skipUnless(ccscan.deep_available(), "Studio isn't part of this copy")
+    def test_the_deep_check_on_click(self):
+        """Studio 0.78: "Look inside every file" adds what the deep check finds, and keeps each file's answer."""
+        from studio import dbpf_write as w
+        from test_ccwriter import an_anim
+        bad = list(an_anim())
+        bad[4] = bad[4][:-6]
+        with open(os.path.join(self.game, "Downloads", "z.package"), "wb") as f:
+            f.write(w.package_bytes([tuple(bad)]))
+        self.assertTrue(self.req("GET", f"/api/ccscan?instance={self.inst}")[1]["deep_available"])
+        self.assertEqual(self.req("POST", "/api/ccscan", {"instance": self.inst, "action": "deep"})[0], 200)
+        st = wait_for(lambda: (lambda s: s if s["state"] != "running" else None)(self.req("GET", f"/api/ccscan?instance={self.inst}")[1]), "the check")
+        self.assertEqual(st["state"], "done")
+        found = [f for f in st["report"]["findings"] if f["kind"] == "damaged_inside"]
+        self.assertEqual([f["files"] for f in found], [["z.package"]])
+        self.assertEqual(st["report"]["deep"], {"files": 3, "found": 1})
+        with open(os.path.join(self.data, f"ccdeep_cache-{self.inst}.json"), encoding="utf-8") as f:
+            self.assertEqual(sorted(json.load(f)["files"]), ["x.package", "y.package", "z.package"])
+        # an ordinary check afterwards doesn't look inside
+        self.assertEqual(self.req("POST", "/api/ccscan", {"instance": self.inst})[0], 200)
+        st = wait_for(lambda: (lambda s: s if s["state"] != "running" else None)(self.req("GET", f"/api/ccscan?instance={self.inst}")[1]), "the check")
+        self.assertNotIn("deep", st["report"])
+
     def test_show_a_file_in_file_explorer(self):
         shown = []
         real, server.show_in_explorer = server.show_in_explorer, shown.append

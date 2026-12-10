@@ -1868,3 +1868,37 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   re-identification models, colour and face, a bar set from each song's own spread), asked about where unsure,
   copied onto their own Sims in kept parts and drawn in the page as an MP4 with the song's own sound. Vroom Vroom:
   23% asked, 0.8% wrong or missed after answering; a 3:22 song drawn in 10 s. Golden run unchanged.
+
+### 0.78, the deep check in the tracker's Downloads check (10 Dec, overnight run)
+- The owner agreed (10 Dec) that Studio's checker joins the tracker's Downloads check as a deep check. Running
+  `cc_check`'s strict readers over every Legacy package first showed why it can't join as it is: 4,352 meshes without
+  texture places, 24,722 textures kept partly in another file, 2,411 in formats the tracker never writes, and
+  hundreds more the strict rules refuse. So the deep check has its own readers (`studio/cc_deep.py`) that look only
+  for damage.
+- Calibrated on the game until nothing was found: the channel header is 16 bytes before its flags, an animated
+  texture's shared fields come once before its frames and each frame ends with 8 bytes, names in animations can be
+  long, and a mesh's outlines give their triangle count before their corners. Then each kind was read to its last
+  byte, still with nothing found on the game's 104,574 textures, meshes and animations (28 s for the whole install
+  on 14 processes).
+- Tests: good files pass, a cut-off, a wrong picture size and a triangle past its corners are found, 4,500 damaged
+  resources and 300 damaged packages raise nothing but Bad; the Downloads part and the route (`action: "deep"`,
+  `deep_available`, the kept answers).
+- On a scratch tracker: Look inside every file found the damaged test dance and nothing in the five Legacy mods or a
+  copy of a 149 MB game package (22 s the first time, under 4 s the second).
+- Not done: the bar stands still while one very big file is read (the time shown still moves).
+
+### 0.79, add from Mod The Sims (mod tools 12a; 10 Dec, overnight run)
+- The owner agreed (10 Dec) that mod tools may install a Mod The Sims item the player picks, into its own "Sims 2
+  Tracker downloads" folder, with the game closed, checked, recorded and with Undo.
+- Built on the update route the tracker already has (download, unpack, check, install with Undo), so the only new
+  writing is a new folder name: `look` and `add` actions, the deep check on each new package, and a dialog in
+  Studio's File menu.
+- Tests (Mod The Sims stood in for): a page read, bad addresses and file lists refused, the picked file planned into
+  its folder, the clash with an older copy reported, nothing written before Install, linked to its page after, Undo
+  taking it out; a damaged download refused at Install.
+- Live, on a scratch tracker: Michelle's "Base Game Frame Recolours" page read (12 downloads listed), one ticked,
+  downloaded, unpacked (5 packages), checked (nothing wrong; notes on long paths in the deep temp folder and two
+  versions of one recolour inside the download itself) and installed in 18 s, linked for updates. Undo moved the
+  five files out; Windows then asked before deleting Undo's own record folder, whose path was too long for the
+  Recycle Bin in the deep temp folder (the existing behaviour: nothing is deleted without that yes).
+- Not done: an in-game look at the installed item (the files are the author's own, copied unchanged).

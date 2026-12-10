@@ -21,8 +21,10 @@ touches their real game or their own copy of the tracker.
   Studio only (owner approved, 6 Dec 2026), each on the player's click, game closed, with Undo and never a default
   replacement: the player's music copied into the game's own Music folders, and Studio dances and poses saved as
   custom packages in `Downloads\Sims 2 Tracker made` (each kind only after its in-game test); photo Sims as saved Sims
-  in the game's `SavedSims` folder (owner approved, 10 Dec 2026, after their in-game gates). Own video on TVs only
-  once research finds a clean custom-item way and the owner has heard how.
+  in the game's `SavedSims` folder (owner approved, 10 Dec 2026, after their in-game gates); and an item from a Mod
+  The Sims page the player pastes, into `Downloads\Sims 2 Tracker downloads\<page title>` through the update route
+  (`modchanges.install`: game closed, checked, recorded, Undo; owner approved 10 Dec 2026, tested on Legacy only).
+  Own video on TVs only once research finds a clean custom-item way and the owner has heard how.
 - Never launch The Sims 2 without asking first. The one standing exception (owner, 6 Dec 2026): Studio's in-game
   tests may start, drive and then close the **Legacy** test copy (`Documents\EA Games\The Sims 2 Legacy`; game
   `C:\Program Files (x86)\Steam\steamapps\common\The Sims 2 Legacy Collection\EP9\TSBin\Sims2EP9.exe`), backing up
@@ -74,6 +76,9 @@ heading.
   `MadeFolder.save` only (record kind "recolour"). Each part keeps a catalogue entry (BINX and its 3IDR naming the
   game's STR# and collection 0x6C4F359D), checked strictly; a package never holds a collection. Bump maps stay the
   game's; never a default replacement. Full rules in `studio/README.md`.
+- **The deep check** (0.78): `studio/cc_deep.py` reads other people's packages for damage, for the tracker's
+  Downloads check (`ccscan.deep`, on the player's click). It only reads. Its readers must give nothing on the game's
+  own packages: run `py -B tools\deep_survey.py "<game folder>"` after any change to them.
 - **Names and instances.** Scene-graph names are `##0x1c050000!s2t_<name>_<suffix>`. The instance is the CRC-24 of
   the name OR 0xFF000000, and the second instance is its CRC-32/MPEG-2, as `ccscan.name_key` works them out.
 - **No replacements or clashes.** Never a default replacement, never a clash.

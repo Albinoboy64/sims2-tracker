@@ -2121,6 +2121,7 @@ const TOURS = {
     {go: tourPanel({kind: "versions"}), at: "#dTabs, #dBody", title: "Four tabs", text: "<b>Versions</b> and <b>Backups</b> for each neighbourhood, <b>Storage</b> for where everything is kept, and <b>Settings</b> for automatic backups. Everything asks first and works with the game closed."}]},
   cc: {icon: "puzzle_piece", title: "Custom content", about: "Checking, tidying and updating your mods safely", steps: [
     {at: "#ccBtn", title: "Custom content", text: "Checks everything in your Downloads folder: damaged files, mods that clash, missing meshes or textures and duplicates, each in plain words."},
+    {go: () => openCc(), at: "#ccview [data-cc=deep], #ccview", title: "Look inside every file", text: "Where Studio is part of the tracker, <b>Look inside every file</b> also reads every texture, mesh and animation for damage the game itself doesn't check. It's slower the first time; after that only new or changed files are read."},
     {go: () => openCc(), at: "#ccview", title: "Safe changes, only on your click", text: "<b>Put aside</b> moves a file out of Downloads (never deleted), with the game closed, and <b>Undo</b> puts everything back. The page opens on the last check; <b>Check again</b> is at the top."},
     {at: "#ccview", title: "Game mods and the Live link", text: "<b>Game mods</b> lists mods next to the game's program. It can install, update or undo TS2 Extender for you, and turn the Live link on or off (the Live panel has the same). <b>Recommended fixes</b> links to the fixes that suit your copy of the game."}]},
   extras: {icon: "settings", title: "Settings, phone & export", about: "Settings, the phone view, updates and Excel", steps: [
@@ -4997,6 +4998,7 @@ $("#dBody").addEventListener("click", e => {
    meshes and textures, duplicates, heavy items. It only reads the files. */
 const CC_KIND = {
   broken: ["💥", "Damaged files", "The game can't read these properly. A damaged file can crash the game."],
+  damaged_inside: ["💥", "Damaged inside", "Found by looking inside every file: a texture, mesh or animation that doesn't add up."],
   wrong_game: ["🎮", "Made for another Sims game", "Packages for The Sims 3 or 4 don't work in The Sims 2."],
   too_big: ["🐘", "Too big to check", "Files too big for the tracker to look inside, so they weren't checked."],
   sims2pack: ["📦", "Not installed", "A .sims2pack file has to be installed; the game doesn't read it from Downloads."],
@@ -5075,7 +5077,7 @@ async function ccRefresh(autoStart) {
     const pct = Math.round((st.progress || 0) * 100);
     $("#ccBody").innerHTML = `<h3 style="margin-top:0">Checking your custom content…</h3>`
       + `<p class="hint">${st.started && !ccLast && !st.last_took ? "The first check takes a minute or two. After that this page opens on the last result, and checks again only when you ask." : "It only reads your files."}</p>`
-      + progHtml(pct, pct < 15 ? "Listing the game's own files, so it can tell what's yours" : "Reading every file in your Downloads folder")
+      + progHtml(pct, st.phase === "deep" ? "Looking inside every texture, mesh and animation" : pct < 15 && !st.deep ? "Listing the game's own files, so it can tell what's yours" : "Reading every file in your Downloads folder")
       + `<p class="hint cc-time" aria-live="off">${ccTimeText(st)}</p>`
       + `<button class="btn small" data-cc="stop">Stop</button>`;
     ccTimer = setTimeout(() => ccRefresh(false), 900);
@@ -5568,11 +5570,12 @@ function renderCc() {
   const jumps = [["ccFind", "Findings"], st.game_mods?.install && ["ccGm", "Game mods"], ccArch && ["ccArchive", "Archive"], ccArch && ["ccBackups", "Backups"]].filter(Boolean);
   let html = `<div class="cc-sub" role="toolbar" aria-label="Custom content">`
     + `<button class="btn small" data-cc="start">Check again</button>`
+    + (st.deep_available ? `<button class="btn small" data-cc="deep" title="Reads every texture, mesh and animation; slower the first time">Look inside every file</button>` : "")
     + (Object.values(ccSrc.sources).some(e => e.page) || ccCheck ? `<button class="btn small" data-cc-jump="ccUpd">Updates</button>` : "")
     + (ccMods?.open ? `<button class="btn small" data-cc-undo>Undo</button>` : "")
     + (r.findings.some(f => f.order?.length > 1) ? `<button class="btn small" data-cc-order title="Pick a winner for each clash; the tracker renames the fewest files">Load order</button>` : "")
     + `<span class="cc-jumps">${jumps.map(([id, t]) => `<button class="btn link small" data-cc-jump="${id}">${t}</button>`).join("")}</span>`
-    + `<small class="hint">${st.finished ? `Last checked ${esc(when(st.finished))}${took > 1 ? ` (took ${took < 90 ? took + " seconds" : Math.round(took / 60) + " minutes"})` : ""}` : ""}</small></div>`;
+    + `<small class="hint">${st.finished ? `Last checked ${esc(when(st.finished))}${took > 1 ? ` (took ${took < 90 ? took + " seconds" : Math.round(took / 60) + " minutes"})` : ""}${r.deep ? ", looking inside every file" : ""}` : ""}</small></div>`;
   html += gmStatusHtml(st.game_mods) + ccAskBackupHtml() + ccModsHtml() + ccUpdatesHtml() + `<div class="tiles" id="ccFind" role="group" aria-label="Show">`
     + `<button type="button" class="tile" data-ccf="all" aria-pressed="${ccFilter === "all"}"><b>Files in Downloads</b><span>${r.packages.toLocaleString()}</span><small>packages · ${size(r.size)}${r.files > r.packages ? ` · ${r.files - r.packages} other files` : ""}</small></button>`
     + `<button type="button" class="tile" data-ccf="problem" aria-pressed="${ccFilter === "problem"}"><b>Problems</b><span>${c.problem || 0}</span><small>stop things working</small></button>`
