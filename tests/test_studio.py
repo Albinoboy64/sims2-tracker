@@ -2437,6 +2437,18 @@ class StudioRoutes(TempCase):
         self.assertEqual(studio._cc_label("pose_wave-02"), "Pose wave 2")
         self.assertEqual(studio._cc_move_key("a-" + "x" * 50 + "_anim"), "cc:{a}-" + "x" * 50)   # (moves_for leaves out keys over 60)
 
+    def test_dance_library_without_a_skeleton(self):
+        """(0.91) The game's dances for matching: no skeleton (a baby, or nothing installed) gives an empty library at
+        the copy's frame rate, worked out once per age and sex."""
+        class NoBody:
+            def _body_res(self, *a):
+                return None
+        p = NoBody()
+        got = studio.dance_library(p, 3, "f")
+        self.assertEqual((got["fps"], got["clips"], got["bones"][:2]), (studio.DANCE_FPS, [], ["spine0", "spine1"]))
+        self.assertIs(studio.dance_library(p, 3, "f"), got)
+        self.assertEqual(studio.dance_library(p, 5, "m")["clips"], [])
+
     def test_background_pictures(self):
         soi, eoi = bytes((0xFF, 0xD8, 0xFF, 0xE0)), bytes((0xFF, 0xD9))
         jpeg = soi + bytes(200) + eoi

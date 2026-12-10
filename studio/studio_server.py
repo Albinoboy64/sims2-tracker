@@ -2903,6 +2903,57 @@ def move_anim(planner, age, sex, key, tick=None):
     return None
 
 
+# (0.91) The game's own dances as a library for "Move like a Sims 2 animation": a copied dance's moves are matched to
+# the nearest stretch of one of these and blended towards it (scene.js gameMoves). Only the upper body's turns: the
+# legs and hips stay as copied, so planted feet stay put.
+DANCE_BONES = ("spine0", "spine1", "spine2", "neck", "head", "l_clavicle", "r_clavicle", "l_upperarm", "r_upperarm",
+               "l_forearm", "r_forearm", "l_hand", "r_hand")
+DANCE_FPS = 15   # (scene.js MOTION_FPS: a copied movement's frames a second)
+
+
+def dance_library(planner, age, sex):
+    """Every dance in the Dances menu (moves_for) this age and sex has, as the Sim's own skeleton plays it: {"fps",
+    "bones": DANCE_BONES, "clips": [{"key", "group", "label", "frames", "q": base64 float32, per frame per bone
+    (qx, qy, qz, qw) relative to its parent, as a copied movement's}]}. Worked out once per age and sex, kept with
+    the planner."""
+    import face3d
+    cache = _cache(planner).setdefault("_dances", {})
+    if (age, sex) in cache:
+        return cache[(age, sex)]
+    skn = face3d.SKELETONS.get(age)
+    sk = planner._body_res(skn, face3d.read_skeleton) if skn and age != 5 else None
+    clips = []
+    if sk and all(b in sk for b in DANCE_BONES):
+        with _USE_LOCK:
+            files = _move_files(planner)
+        for key, menu, group, label in moves_for(planner, age, sex):
+            if menu != "dances" or key.startswith("cc:"):
+                continue
+            for name in face3d.anim_names([key], age, sex):
+                loc = files.get(name)
+                if not loc:
+                    continue
+                try:
+                    an = face3d.read_anim(face3d.read_res(*loc))
+                    k = face3d.anim_scale(an, sk, lambda tag: planner._body_res(tag + "_cres", face3d.read_skeleton), skn[:-5])
+                    if not k:
+                        continue
+                    an = face3d.scaled_anim(an, k)
+                    n = max(2, int(round(an["ticks"] * DANCE_FPS / 1000)))
+                    data = []
+                    for f in range(n):
+                        local = {}
+                        face3d.pose_skeleton(sk, an, f * 1000 / DANCE_FPS, None, local)
+                        for b in DANCE_BONES:
+                            data += list(local[b][0])
+                    clips.append({"key": key, "group": group, "label": label, "frames": n, "q": face3d._b64("f", data)})
+                    break
+                except (OSError, ValueError, KeyError, TypeError, IndexError, ZeroDivisionError, struct.error):
+                    continue
+    cache[(age, sex)] = out = {"fps": DANCE_FPS, "bones": list(DANCE_BONES), "clips": clips}
+    return out
+
+
 # ---------------------------------------------------------------- any life stage (G5)
 # A Sim drawn at another life stage than their own: the game keeps every Sim's face shapes for every age (in their
 # character file, read by face3d.Planner._shape) and the face textures saved for each age. face3d.Planner.sim_face
@@ -3084,6 +3135,8 @@ def sim_use(h, what, hood_key, guid, qs):
     try:
         if what == "moves":
             return h._send(200, {"moves": moves_for(planner, age, sex)})
+        if what == "move" and qs.get("dances", [""])[0] == "1":   # (0.91: the game's dances, for matching)
+            return h._send(200, dance_library(planner, age, sex))
         if what == "move":
             key, tick = qs.get("name", [""])[0], qs.get("tick", [""])[0]
             if key not in {x[0] for x in moves_for(planner, age, sex)} or not re.fullmatch(r"(\d{1,6}(\.\d{1,3})?)?", tick):

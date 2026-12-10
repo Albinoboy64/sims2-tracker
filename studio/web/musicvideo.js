@@ -831,6 +831,7 @@
       const pts = window.StudioScene.cleanTrack(looked);
       // (0.87) the song's beats in this part, as frames: "Move like a Sims 2 animation" comes to rest on them
       if (P.opts.game && P.beat?.beats) pts.beats = P.beat.beats.filter(b => b >= t0 && b <= t0 + (N - 1) * step).map(b => Math.round((b - t0) / step));
+      if (P.opts.game && k.CAPTURE.match) { const lib = await k.danceLib(a); if (job.off) return; if (lib) pts.lib = lib; }   // (0.91: moves matched to the game's dances)
       const m = window.StudioScene.motionFrom(a, pts, P.opts.feet, false, false, detail, null, P.opts.game ? "game" : "");
       const {report, ...motion} = m;
       const cam = P.opts.camera ? window.StudioScene.cameraFrom(camTrack(looked.f, w, t0, step), frames, motion, false, t0, a, framing()) : null;
