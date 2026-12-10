@@ -1958,6 +1958,30 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 0.100, every clip at the size it was made for (10 Dec)
+- Found looking at teens' own baby clips: `t2b-`/`b2t-soc-playwithbaby-standing-*` are the full-body ones (44
+  bones, like the adults'); the plain `t2b-` ones are upper-body layers (33 bones), as the adults' `-sit` ones.
+- Header float 8 (f9[7]) over all 25,043 clips: 1.0 or 0.94 only. 0.94 on t- 193 of 203, t2t- 238 of 242, t2o- 334
+  of 335, a- 112 of 3,196, a2o- 501 of 3,590, a2a- 84 of 1,737, a2c- 15, a2p- 8, o2a- 2. Every c-, p-, b-, pet and
+  object clip 1.0.
+- Every teen clip is named for "auskel" (113 of 117 sampled with their hips at about 0.95 m, the teen's height), so
+  anim_scale gave them 0.94 again. `read_anim` now keeps the value ("ref") and `anim_scale` divides by it.
+- Knees (the straighter of the two at the clip's stance moment, degrees, median): teens' own idles 132.8 before,
+  158.0 after (28; under 150: 28 before, 9 after); adults on teen-made clips 133.3 before, 158.6 after (17; under
+  150: 17, 4); every other adult clip 157.6 both (367; 121 under 150 both).
+- face_regress (scratch saves): hashes 63, the 9 changed are the three couples' children in the whole-body view,
+  and of those only the teen stage (toddler, child, adult, elder, baby, parents, poses and portraits identical).
+  Every Sim: 573 keys changed, all teens' whole body, face on the body and hair (191 teens); no plain face, adult,
+  elder, child, toddler, baby or pet. (The two Unsavory Charlatans' unreadable-file entries are listed both runs.)
+- Offered lists (two teens, two adults, two elders, drawn at their own age): animations, poses, pairs, couple poses
+  and object poses identical. Poses drawn differently: teen girl 10 of 22, teen boy 7 of 18; adults and elders 0.
+  (The scratch offers script passed no age, so it drew teens as adults; fixed for this run.)
+- Studio: the uses' only teen-made clip is warming hands at the fireplace; 15 of the moves (the shy dance, two
+  aspiration reactions, dance practice) and the five pets' praise loops.
+- Teens' own bounce in the air: against the adults' at 0.94, the carrier differs by 2.2-3.2 cm (head, chest,
+  shoulders) and 6.5 cm at the hips, the baby's half by 4.4 cm. Its arms follow only their targets, so the hands
+  can't be met against the baby to place it (0.64-0.74 m off with the targets left out): not used.
+
 ### 0.99, body points for fat and pregnant Sims (10 Dec)
 - The adult skeleton's twins, against the plain point on the same bone (m): belly fat +0.029 forward, pregnant
   +0.080; left and right hip fat 0.029 out and 0.039 back. Teens' the same (on the stretched skeleton).

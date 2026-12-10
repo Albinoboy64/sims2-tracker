@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "0.99"
+VERSION = "0.100"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -5011,6 +5011,7 @@ WHATS_NEW = [
     ["0.97", ["Sims can pick up pets: hug a cat or toss them in the air, and hold, snuggle, tickle or toss a puppy or kitten, with the game's own animations."]],
     ["0.98", ["Puppies and kittens can be picked up and put down, stroked and shaken playfully in a Sim's arms."]],
     ["0.99", ["A fat or pregnant Sim's hands rest on their own belly and hips when lying in bed or lounging, as in the game."]],
+    ["0.100", ["Teens stand up straight in their own poses: they were drawn with bent knees. Some adult poses and dances are fixed the same way."]],
 ]
 
 
