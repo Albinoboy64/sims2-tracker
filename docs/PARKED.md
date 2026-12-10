@@ -8,14 +8,9 @@ Last checked: 6 December 2026, at 7.80.
 
 ## Small tidy-ups
 
-- **For the next tracker release (from Studio 0.72, already on main):** the save reader's decoder is 28 (Body
-  Flags, then voice type), so every neighbourhood is read once again after the update. Add to What's new: "3D faces can be shown as
-  Create-a-Sim shows them: its own camera and lights." and "Fat, pregnant and fit Sims are drawn that way in the
-  whole-body views, teens on a skeleton built the game's way, and elders stoop in borrowed poses." From Studio 0.78:
-  "Custom content: Look inside every file reads every texture, mesh and animation for damage the game doesn't
-  check (only where Studio is part of the tracker)." From Studio 1.01: "Teens stand up straight in their own poses
-  in the whole-body views (they were drawn with bent knees)." Take this off
-  when that release is made.
+- **For the Studio release (7.83):** add to What's new, from Studio 0.78: "Custom content: Look inside every
+  file reads every texture, mesh and animation for damage the game doesn't check." Take this off when that
+  release is made.
 
 - **Tidy the Live link's header comments** (TS2Tracker.lua lines 1-22 still describe 2 ms and 600-question frames
   and live.json relationships). Do it with the next real Live link change: the tracker compares the script byte for

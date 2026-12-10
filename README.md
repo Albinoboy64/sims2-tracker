@@ -630,6 +630,8 @@ shows its description, and Lots shows the neighbourhood's own story.
   the 3D picture comes back on its own with everything as it was. Since 7.81 that also covers the browser
   dropping a picture because too many 3D pictures are open at once (Their children shows up to 14), which used to
   leave the Photo studio blank with only its handles.
+  Since 7.82 **Create-a-Sim view** shows a face with Create-a-Sim's own camera and lights, and the whole-body
+  views draw fat, pregnant and fit Sims that way, with teens on their own skeleton and standing up straight.
   **Reset pose** goes back to the body pose's start, **Undo** (or Ctrl+Z) steps back
   one change at a time, and **Save picture** keeps it in your Downloads folder.
   **Face animation** (in the bigger view) plays one of the game's own face
@@ -1103,6 +1105,12 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 - **Photo studio arms with nothing to hold:** relaxing in bed holds the hands on the
   bed itself in the game, which the studio can't do yet, so those arms stand out to
   the sides.
+- **Whole-body animations** (found 10 December 2026, to be fixed next): switching
+  animations cuts straight over, where the game fades over a quarter of a second;
+  one-off animations loop round, where the game holds their last pose; and some
+  run up to a frame early (1,366 clips are more than 0.1 s out by the end).
+- **Elders in borrowed adult poses** get an added stoop the game doesn't give
+  them; it will be taken out.
 - **Photo studio bed spots** are worked out from the bed's shape (0.77 m from the
   headboard, a third of a metre either side of the middle of a double bed): the game
   keeps them in the bed's own model file, which isn't read yet. Right for the two beds
