@@ -610,12 +610,18 @@
         const nh = kt.naturalHands(rows), near = (h, g) => Math.abs(h.index[1] - g.index[1]) < 12;
         ok(near(nh[5].l, G.fist) && near(nh[12].l, G.fist), "a fist stays a fist over a short gap");
         ok(near(nh[39].l, G.relaxed), `a hand unseen for long eases to relaxed (${nh[39].l.index[1]})`);
+        // (0.90) Sims-style hands: a shape held a second at least, each change ramped rather than snapped
+        const flick = Array.from({length: 60}, (_, f) => ({l: Math.floor(f / 4) % 2 ? G.open : G.fist})), gh = kt.gameHands(flick);
+        const fistNow = gh.map(r => r.l.index[1] > 90), changes = fistNow.filter((x, f) => f && x !== fistNow[f - 1]).length;
+        ok(changes <= 60 / (kt.MOTION_FPS * 1) + 1, `a hand flicking every 4 frames changes shape at most once a second (${changes})`);
+        const step = kt.gameHands(Array.from({length: 40}, (_, f) => ({l: f < 20 ? G.fist : G.open}))).map(r => r.l.index[1]);
+        ok(step.some(x => x > 5 && x < 93), `a change ramps through between (${step.slice(20, 26).map(Math.round)})`);
         // (0.87) a seated person's thighs, read sloping down, raised to level; a standing person left alone
         const M3 = kt.M, pose = (kneeFwd, kneeDown) => { const p = Array.from({length: 33}, () => [0, 0, 1]);
           for (const [sx, h, k, a, he, to] of [[-0.1, 23, 25, 27, 29, 31], [0.1, 24, 26, 28, 30, 32]]) { p[h] = [sx, 0, 0.5]; p[k] = [sx, kneeFwd, 0.5 - kneeDown]; p[a] = [sx, kneeFwd + 0.02, 0.07 - kneeDown + 0.19]; p[he] = [sx, kneeFwd - 0.02, 0.05 - kneeDown + 0.19]; p[to] = [sx, kneeFwd + 0.15, 0.05 - kneeDown + 0.19]; }
           return p; };
         const sat = Array.from({length: 24}, () => pose(0.28, 0.19)), w = M3.seatFix(sat);
-        ok(w[12] > 0.9 && Math.abs(sat[12][25][2] - 0.5) < 0.02, `a seated person's knees come up to the seat (${sat[12][25][2].toFixed(3)})`);
+        ok(w[12] > 0.9 && Math.abs(sat[12][25][2] - (0.5 - 0.338 * Math.sin(7 * Math.PI / 180))) < 0.01, `a seated person's thighs come up to 7 degrees below level (${sat[12][25][2].toFixed(3)})`);
         const stood = Array.from({length: 12}, () => pose(0.02, 0.45)); M3.seatFix(stood);
         ok(Math.abs(stood[6][25][2] - 0.05) < 1e-9, "standing legs left alone");
         const brief = Array.from({length: 12}, () => pose(0.28, 0.19)); M3.seatFix(brief);

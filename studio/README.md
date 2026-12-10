@@ -16,7 +16,13 @@ Create parts) fill the window.
 
 ## What's new
 
-- **0.89** (natural hands, chair sitting, poses on the beat; 10 Dec): copied hands are a blend of the game's own hand
+- **0.90** (game timing for hands, seated thighs; 10 Dec): from the anthropometry session's reading of the game's
+  dance and sitting clips. Move like a Sims 2 animation holds each hand shape for at least a second (`HAND_HOLD`;
+  the game's energetic dances change a hand's shape 0.24 times a second) and ramps each change over 167 ms on a
+  Hermite with end slopes 0.4, the game's finger ramp. Measured on Hiplet, Lindy and Bharatanatyam: shape changes
+  1.0-1.7 a second down to 0.5-0.6. A copied sit now rests the thighs 7 degrees below level (the game's chairs use
+  5-9) instead of level. The game itself doesn't put dances on the beat: its solo moves chain on each clip's end and
+  drift, so 0.89's beat landing is Studio's own.- **0.89** (natural hands, chair sitting, poses on the beat; 10 Dec): copied hands are a blend of the game's own hand
   shapes (`naturalHands`: each frame's mix of the six shapes nearest the person's, eased over three frames), kept
   through gaps of up to six frames where the hand reader lost the hand, and easing to the game's relaxed hand over
   a second when it's gone for longer. The wrist turns halfway between the body reader's rough hand points and the

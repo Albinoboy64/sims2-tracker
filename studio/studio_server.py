@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "0.89"
+VERSION = "0.90"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -4645,6 +4645,8 @@ WHATS_NEW = [
               "Wrists follow the dancer's palm more closely and stay within the bends the game's own dances use.",
               "Someone sitting on a chair in the video now sits, instead of standing with bent knees.",
               "Music videos with Move like a Sims 2 animation: the poses land on the song's beat."]],
+    ["0.90", ["Move like a Sims 2 animation: hands hold each shape for at least a second and ease into the next, as the game's dances do.",
+              "Seated Sims rest their thighs at the game's own slight slope."]],
 ]
 
 

@@ -1958,6 +1958,21 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 0.90, game timing for hands, seated thighs (10 Dec)
+- Source: TS2Anthropometry notes\anim_blend_dance_sit.md and anim_dance_sit_hands.md (read-only work on the game's
+  25,043 clips). Dance hands: library-pose changes 0.24 a second a hand in energetic dances; a change takes a median
+  5 frames at 30 a second (p10 2, p90 18; 2.4% snap); ramp = Hermite with Catmull-Rom end slopes, median k 0.43/0.45,
+  mean progress 0.06 ... 0.94. Sitting: thighs -9 (dining), -5 (living chair, sofa), -7 (stool) degrees.
+- `gameHands`: a new shape needs 3 frames nearer (as before) and `HAND_HOLD` (1 s) since the last change; ramp over
+  round(0.167 x MOTION_FPS) frames, k 0.4. Changes a second (nearest library shape each frame, old rule / new;
+  includes the ramp's passing frames): Hiplet L 1.12/0.62, R 0.99/0.50; Lindy L 0.50/0.50, R 0.87/0.62;
+  Bharatanatyam L 1.74/0.62, R 0.25/0.12. A 2 s hold would come nearer the game's 0.24 but loses gestures in
+  hand-led dances.
+- `S3.seatFix`: target thigh 83 degrees from straight down (`SEAT_THIGH`), was 90.
+- Golden (flags on): Hiplet err2 0.0461, err3 0.0675, jitter 0.0419, wrists as 0.89 (identical); Lindy 0.0433, in
+  its spread.
+- Not used, for later: clip cross-fades are a linear 233 ms per joint; looped clips wrap without blending (first and
+  last pose must match); the game doesn't align dances to the beat (Base dance bounce 433 ms, solo loops drift).
 ### 0.89, natural hands, chair sitting, poses on the beat (10 Dec)
 - Hands (`naturalHands`, off the Sims-style path, which keeps `gameHands`' snapping): a softmin mix of the six
   game hand shapes (`exp(-(d - nearest) / 60)` on the summed angle difference), gaps of up to 6 frames keep the hand

@@ -450,12 +450,15 @@
   // a thigh 34 degrees below level, so the hips dropped a quarter of a metre and the Sim stood with bent knees. A sit is
   // told apart by both legs at once, held for 1.2 s or more: the knee well in front of the hip, the thigh at
   // least 35 degrees off straight down, the shin hanging (more down than forward) and the foot not behind the hips (a
-  // crouch keeps the feet under the hips; a knee lift is one leg). Then each thigh is raised towards level about the
+  // crouch keeps the feet under the hips; a knee lift is one leg). Then each thigh is raised to the game's 7 degrees below level about the
   // hip (keeping its length; eased in and out over the frames round it), the shin keeping its slant, so the hips come
   // down onto the seat as the feet go to the floor.
   // P: each frame's points in the person's space (bodyFrame's pts: x their right, y their front, z up), changed in place;
   // gives each frame's seat weight (0 standing to 1 seated)
   const LEG_PTS = [[MPP.lhip, MPP.lkn, [MPP.lank, 29, 31]], [MPP.rhip, MPP.rkn, [MPP.rank, 30, 32]]];
+  // (0.90) the game's seated thighs: 5-9 degrees below level (dining chair -9, living chair and sofa -5, stool -7;
+  // the anthropometry session's anim_sitting.json), so 7 below rather than level
+  const SEAT_THIGH = 83 * deg;
   function seatFix(P, minRun = 18) {
     const seated = P.map(p => !!p && LEG_PTS.every(([h, k, [a]]) => {
       const t = sub(p[k], p[h]), s = sub(p[a], p[k]), lt = len(t), ls = len(s);
@@ -472,9 +475,9 @@
       if (!p || w[f] <= 0) return;
       for (const [h, k, ends] of LEG_PTS) {
         const t = sub(p[k], p[h]), off = Math.acos(Math.max(-1, Math.min(1, -t[2] / Math.max(1e-6, len(t)))));
-        if (off >= 90 * deg) continue;
+        if (off >= SEAT_THIGH) continue;
         // (turned about the hip's side-to-side line, in the leg's own up-and-forward plane)
-        const side = unit(cross(t, [0, 0, -1])), q = axisQ(side, -(90 * deg - off) * w[f]);
+        const side = unit(cross(t, [0, 0, -1])), q = axisQ(side, -(SEAT_THIGH - off) * w[f]);
         const k2 = add(p[h], qrot(q, t)), mv = sub(k2, p[k]);
         for (let c = 0; c < 3; c++) p[k][c] = k2[c];
         for (const e of ends) if (p[e]) for (let c = 0; c < 3; c++) p[e][c] += mv[c];
