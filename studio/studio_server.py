@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "0.90"
+VERSION = "0.91"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -1912,8 +1912,22 @@ def _object_pieces(planner, model, mats):
     ck = (model, tuple(sorted(mats.items())))
     if ck in cache:
         return cache[ck]
-    objs = planner._objects()
     out = []
+    for tid, blended, alpha, mesh, used, tris in _object_meshes(planner, model, mats):
+        new = {j: i for i, j in enumerate(used)}
+        N = [mesh.n[j] for j in used] if len(mesh.n) == len(mesh.v) else [(0.0, 0.0, 1.0)] * len(used)
+        out.append((tid, blended, alpha, [mesh.v[j] for j in used], [mesh.uv[j] for j in used], [(new[a], new[b], new[c]) for a, b, c in tris], N))
+    while len(cache) >= 400:
+        cache.pop(next(iter(cache)))
+    cache[ck] = out
+    return out
+
+
+def _object_meshes(planner, model, mats):
+    """(0.91) _object_pieces' meshes as read: (tid, blended, alpha_test, the whole face3d.Mesh, the corners this
+    material uses in order, its triangles in the mesh's own numbering), for what needs the mesh's bone weights."""
+    import face3d
+    objs = planner._objects()
     for sname in sorted(n for n in objs["shpe"] if n.startswith(model + "_") and not re.search(r"thumbnail|lod\d|shadow", n)):
         sd = planner._obj_res("shpe", sname)
         texts = face3d._sg_texts(sd or b"")
@@ -1950,14 +1964,7 @@ def _object_pieces(planner, model, mats):
             used = sorted({j for t in tris for j in t})
             if used[-1] >= min(len(mesh.v), len(mesh.uv)):
                 continue   # (a mesh in pieces whose corners this reader can't match up)
-            new = {j: i for i, j in enumerate(used)}
-            N = [mesh.n[j] for j in used] if len(mesh.n) == len(mesh.v) else [(0.0, 0.0, 1.0)] * len(used)
-            out.append((tid, face3d._txmt_blended(md2), face3d._txmt_alpha_test(md2), [mesh.v[j] for j in used],
-                        [mesh.uv[j] for j in used], [(new[a], new[b], new[c]) for a, b, c in tris], N))
-    while len(cache) >= 400:
-        cache.pop(next(iter(cache)))
-    cache[ck] = out
-    return out
+            yield tid, face3d._txmt_blended(md2), face3d._txmt_alpha_test(md2), mesh, used, tris
 
 
 def lot_thing_key(model):
@@ -2074,7 +2081,8 @@ def lot_thing(planner, hood_dir, lot_id, n, dz=0.0):
 # More things a Sim can do on a piece, from the game's own object animations ("a2o-...", adults; "c2o-..." where the
 # game has a child's), posed at a moment of the loop as the photo studio's body poses are (face3d.pose_skeleton).
 # Each says which pieces it's for (face3d.OBJECTS' uses: "sit" living-room seats, "dine" dining chairs, "bed"),
-# or "" for a body pose anywhere. Things held (a bowl, knitting) aren't drawn: the game attaches them as objects.
+# or "" for a body pose anywhere. Things held (a bowl, knitting) are pieces the game hands over: USE_PROPS and
+# USE_EATING (0.91).
 # The game holds most of these hands to points on the piece it attaches while it plays (the hand targets
 # "l_handcontrol1" and "r_handcontrol1", with only a few centimetres of offset in the animation); those points
 # aren't in its files, so the arms had no keys and stood straight out. Where a hand is held like that, ours: each
@@ -2146,6 +2154,249 @@ def _rest_hands(sk, an, tick, local, holds):
         F._two_bone(sk, local, W, s + "_upperarm", s + "_forearm", s + "_hand", goal, pole, W[s + "_hand"][0])
         local[s + "_hand"] = ((0.0, 0.0, 0.0, 1.0), local[s + "_hand"][1])   # (the wrist straight)
         W = F._skeleton_world(sk, local)
+# (0.91) What the game hands a Sim for some of these: a piece with a skeleton of its own and its own clip, made to play
+# beside the Sim's (the knitting needles and yarn, accessoryknitting, with "o-idle-knit-knitting-<seat>-loop" beside
+# the Sim's "a-idle-knit-<seat>-loop"; the same length). The piece's root is the Sim clip's own origin: at the same
+# moment its hand points (slot_left_ik, slot_right_ik, at the ends of its handleft and handright bones) are where the
+# Sim's second hand targets are held (l_handcontrol1, r_handcontrol1, keyed a few centimetres off them, which the
+# game attaches there while it plays). Checked on the living-room loop: the needles 23 cm in front of the chest at
+# shoulder height, the yarn hanging to the lap. Each: the piece, its clip, which hand target goes to which point,
+# and the bone it's drawn on (it moves with that hand if the pose is changed after).
+USE_PROPS = {"u-knit": ("accessoryknitting", "o-idle-knit-knitting-sittingliving-loop",
+                        {"l_handcontrol1": "slot_left_ik", "r_handcontrol1": "slot_right_ik"}, "l_hand", "Knitting"),
+             "u-dineknit": ("accessoryknitting", "o-idle-knit-knitting-sittingdining-loop",
+                            {"l_handcontrol1": "slot_left_ik", "r_handcontrol1": "slot_right_ik"}, "l_hand", "Knitting")}
+_OBJ_BLOCKS = {0x65246462: b"cTransformNode", 0x65245517: b"cShapeRefNode", 0xE9075BC5: b"cBoneDataExtension",
+               0x6A836D56: b"cDataListExtension", 0xE519C933: b"cResourceNode"}
+
+
+def object_skeleton(d):
+    """(0.91) A held piece's own skeleton from its scene graph (CRES), in face3d.read_skeleton's form ({name:
+    {"parent", "t", "q", "bone", "orient": None}}): its transform nodes, and the transform inside each shape
+    reference (where its mesh hangs). The bone numbers are the ones its mesh's weights use. ValueError if it can't be
+    read whole (a block of another kind, a broken tree)."""
+    tag = bytes([14]) + b"cTransformNode" + struct.pack("<I", 0x65246462)
+    try:
+        links = struct.unpack_from("<I", d, 4)[0] if struct.unpack_from("<I", d, 0)[0] == 0xFFFF0001 else None
+        o = 8 + 16 * links if links is not None else 4 + 12 * struct.unpack_from("<I", d, 0)[0]
+        nb = struct.unpack_from("<I", d, o)[0]
+        if not 0 < nb <= 500:
+            raise ValueError("block count")
+        types = struct.unpack_from("<%dI" % nb, d, o + 4)
+        o += 4 + 4 * nb
+        info = {}
+        for bi, t in enumerate(types):
+            nm = _OBJ_BLOCKS.get(t)
+            if nm is None:
+                raise ValueError("block type %08x" % t)
+            j = d.find(bytes([len(nm)]) + nm + struct.pack("<I", t), o)
+            if j < 0:
+                raise ValueError("block not found")
+            o = j + 1
+            if t not in (0x65246462, 0x65245517):
+                continue
+            k = d.find(tag, j)
+            if k < 0 or (t == 0x65246462 and k != j):
+                raise ValueError("no transform")
+            o = k + 1 + 14 + 8
+            for nm2 in (b"cCompositionTreeNode", b"cObjectGraphNode"):
+                if d[o + 1:o + 1 + len(nm2)] != nm2:
+                    raise ValueError("transform layout")
+                o += 1 + len(nm2) + 8
+            ne = struct.unpack_from("<I", d, o)[0]
+            if ne > 50:
+                raise ValueError("extension count")
+            o += 4 + 6 * ne
+            n = d[o]
+            name = d[o + 1:o + 1 + n].decode("latin1").lower() or "shape%d" % bi
+            o += 1 + n
+            nk = struct.unpack_from("<I", d, o)[0]
+            if nk > 200:
+                raise ValueError("child count")
+            kids = [struct.unpack_from("<I", d, o + 4 + 6 * c + 2)[0] for c in range(nk)]
+            o += 4 + 6 * nk
+            tx, q = struct.unpack_from("<3f", d, o), struct.unpack_from("<4f", d, o + 12)
+            bone = struct.unpack_from("<I", d, o + 28)[0]
+            o += 32
+            if not all(math.isfinite(c) for c in tx + q) or name in {v["name"] for v in info.values()}:
+                raise ValueError("bad transform")
+            info[bi] = {"name": name, "kids": kids, "t": tx, "q": q, "bone": bone if bone < 1000 else None, "shape": t == 0x65245517}
+    except (struct.error, IndexError, UnicodeDecodeError) as e:
+        raise ValueError("unreadable scene graph: %s" % e)
+    for v in info.values():
+        for c in v["kids"]:
+            if c in info:
+                info[c]["parent"] = v["name"]
+    out = {v["name"]: {"parent": v.get("parent"), "t": v["t"], "q": v["q"], "bone": v["bone"], "orient": None, "shape": v["shape"]}
+           for v in info.values()}
+    if sum(1 for v in out.values() if v["parent"] is None) != 1:
+        raise ValueError("not one tree")
+    return out
+
+
+def _posed_prop(planner, model, osk, W, bone_frame):
+    """(0.91) A held piece's meshes posed by its own skeleton W (pose_skeleton's world_out for osk), each point
+    blended by its bone weights as the game skins it, then put in bone_frame's space ((q, t) in the same room: the
+    Sim's bone it's drawn on). {"parts": [...], "more": [...] or None}, or None if the piece can't be had."""
+    import face3d
+    by_num = {b["bone"]: n for n, b in osk.items() if b["bone"] is not None}
+    bq, bt = bone_frame
+    back = face3d._qconj(bq)
+    parts, more, seen = [], [], {}
+    for tid, blended, alpha, mesh, used, tris in _object_meshes(planner, model, {}):
+        if id(mesh) not in seen:
+            sk = face3d.skin(mesh)
+            g = mesh.__dict__.get("_g") or {}
+            seen[id(mesh)] = (sk, g.get("joints") or [])
+        sk, joints = seen[id(mesh)]
+        V, N = [], []
+        for j in used:
+            v = mesh.v[j]
+            nv = mesh.n[j] if len(mesh.n) == len(mesh.v) else (0.0, 0.0, 1.0)
+            ws = sk[0][j] if sk else []
+            p, nn, tot = [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], 0.0
+            for num, w in ws:
+                name = by_num.get(num)
+                if name is None or name not in W or num >= len(joints):
+                    continue
+                jq, jt = joints[num]
+                wq, wt = W[name]
+                inb = [a + b for a, b in zip(face3d._qrot(jq, v), jt)]   # (into the bone's space as bound, then out as posed)
+                at = [a + b for a, b in zip(face3d._qrot(wq, inb), wt)]
+                rn = face3d._qrot(wq, face3d._qrot(jq, nv))
+                p = [a + w * b for a, b in zip(p, at)]
+                nn = [a + w * b for a, b in zip(nn, rn)]
+                tot += w
+            if tot < 1e-6:   # (no weights: where its one shape hangs as posed, else the piece's root)
+                shapes = [n for n, b in osk.items() if b.get("shape")]
+                wq, wt = W[shapes[0] if len(shapes) == 1 else next(n for n, b in osk.items() if b["parent"] is None)]
+                p, nn, tot = [a + b for a, b in zip(face3d._qrot(wq, v), wt)], face3d._qrot(wq, nv), 1.0
+            p = [c / tot for c in p]
+            V.append(tuple(face3d._qrot(back, [a - b for a, b in zip(p, bt)])))
+            N.append(tuple(face3d._unit(face3d._qrot(back, nn))))
+        new = {j: i for i, j in enumerate(used)}
+        piece = face3d.mesh_json(V, [mesh.uv[j] for j in used], [(new[a], new[b], new[c]) for a, b, c in tris], N)
+        if blended:
+            more.append({"mesh": dict(piece, solid=0, **({"tested": [[0, len(tris) * 3, alpha]]} if alpha else {})), "tex": tid})
+        else:
+            parts.append({"mesh": piece, "tex": tid})
+    return {"parts": parts, "more": more or None} if parts or more else None
+
+
+def _held_targets(planner, files, entry, k, tick):
+    """(0.91) For a use with a piece (USE_PROPS): (its skeleton, its pose's world_out, {hand target: its point's
+    (q, t)}) at this moment of its clip, in the Sim clip's room, sized by k as the Sim's hand targets are
+    (face3d.scaled_anim); None if the game hasn't got it."""
+    import face3d
+    model, clip, points = entry[0], entry[1], entry[2]
+    loc = files.get(clip + "_anim")
+    d = planner._obj_res("cres", model + "_cres")
+    if not loc or not d:
+        return None
+    try:
+        osk = object_skeleton(d)
+        oan = face3d.read_anim(face3d.read_res(*loc))
+    except (OSError, ValueError):
+        return None
+    if abs(k - 1.0) > 1e-9:   # (its root up and forward by the Sim's size, across as it is: as the hand targets are)
+        ch = oan["bones"].get("root_trans")
+        if ch and "pos" in ch:
+            ch = dict(ch, pos=[ch["pos"][0], [(t, v * k) for t, v in ch["pos"][1]], [(t, v * k if v > 0 else v) for t, v in ch["pos"][2]]])
+            oan = dict(oan, bones=dict(oan["bones"], root_trans=ch))
+    W = {}
+    face3d.pose_skeleton(osk, oan, tick, world_out=W)
+    if not all(p in W for p in points.values()):
+        return None
+    return osk, W, {goal: W[p] for goal, p in points.items()}
+
+
+# (0.91) Eating from a bowl: the game snaps a spoon to the Sim's right hand grip, turned by a pose clip of its own
+# (the clip's events: "show spoon", utensilSpoon on R_Hand_grip with o2a-bowl-eat-loopSlurp-table-spoon-in-LHand-pose),
+# and sets the bowl (with its food on the bowl's slot_bowl_0) on the table's eating slot, which is 0.8 m up on every
+# dining table the game has (slot_table_eat_*, checked on all of them, 10 Dec 2026). Studio doesn't know which table
+# place is the Sim's, so the bowl goes at that height under where the spoon dips lowest in the clip's loop. Each: the spoon, its pose, the grip and the bone it's drawn on; the bowl's pieces and the bone it's drawn on; the
+# label.
+USE_EATING = {"u-eat": ("utensilspoon", "o2a-bowl-eat-loopslurp-table-spoon-in-lhand-pose", "r_hand_grip", "r_hand",
+                        ("bowl", "foodeatbowl"), "pelvis", "Bowl and spoon")}
+_TABLE_EAT_HEIGHT = 0.8   # (metres above the floor: the game's dining tables' eating slots)
+
+
+def _rest_world(osk, at):
+    """A piece's skeleton at rest, every node's (q, t) in the room with its root at the point at."""
+    import face3d
+    W = face3d._skeleton_world(osk, {n: (b["q"], list(b["t"])) for n, b in osk.items()})
+    return {n: (q, [a + b for a, b in zip(t, at)]) for n, (q, t) in W.items()}
+
+
+def _eat_props(planner, files, entry, sk, an, local):
+    """(0.91) The spoon in the Sim's hand and the bowl in front of them for an eating use (USE_EATING), as
+    {"pieces": [...], "label"}; None if the game hasn't got them. local: the Sim as posed."""
+    import face3d
+    spoon, clip, grip, hand, bowl, bowl_bone, label = entry
+    d, loc = planner._obj_res("cres", spoon + "_cres"), files.get(clip + "_anim")
+    world = face3d._skeleton_world(sk, local)
+    if not d or not loc or grip not in world or hand not in world or bowl_bone not in world:
+        return None
+    try:
+        ssk = object_skeleton(d)
+        Wsp = {}
+        face3d.pose_skeleton(ssk, face3d.read_anim(face3d.read_res(*loc)), 0.0, world_out=Wsp)
+    except (OSError, ValueError, KeyError):
+        return None
+
+    def in_hand(W):   # (the spoon as posed, at the grip of the Sim posed as W)
+        gq, gt = W[grip]
+        return {n: (face3d._qmul(gq, q), [a + b for a, b in zip(face3d._qrot(gq, t), gt)]) for n, (q, t) in Wsp.items()}
+    pieces = []
+    got = _posed_prop(planner, spoon, ssk, in_hand(world), world[hand])
+    if got:
+        pieces.append(dict(got, bone=hand))
+    # where the spoon's food dips lowest over the loop: its centre, carried by the node its mesh hangs on
+    shapes = [n for n, b in ssk.items() if b.get("shape")]
+    food = []
+    for x in _object_meshes(planner, spoon, {}):
+        m = x[3]
+        at = 0
+        for g, n in zip(m.groups, m.group_sizes):
+            if g.lower() == "food":
+                food = sorted({j for t in m.t[at:at + n] for j in t})
+            at += n
+        if food:
+            break
+    if len(shapes) != 1 or not food:
+        return {"pieces": pieces, "label": label} if pieces else None
+    fc = [sum(m.v[j][i] for j in food) / len(food) for i in range(3)]
+    low = None
+    steps = 40
+    for s in range(steps):
+        W = {}
+        face3d.pose_skeleton(sk, an, an["ticks"] * s / steps, world_out=W)
+        q, t = in_hand(W)[shapes[0]]
+        p = [a + b for a, b in zip(face3d._qrot(q, fc), t)]
+        if p[2] < (low[2] if low else 1e9):
+            low = p
+    # in the room of the Sim as posed now: the loop's Sim root (root_trans) to this pose's
+    W = {}
+    face3d.pose_skeleton(sk, an, 0.0, world_out=W)
+    base = [low[0] - W["root_trans"][1][0] + world["root_trans"][1][0], low[1] - W["root_trans"][1][1] + world["root_trans"][1][1],
+            _TABLE_EAT_HEIGHT]
+    slot = None
+    for model in bowl:
+        bd = planner._obj_res("cres", model + "_cres")
+        try:
+            bsk = object_skeleton(bd) if bd else None
+        except ValueError:
+            bsk = None
+        if not bsk:
+            continue
+        Wb = _rest_world(bsk, slot or base)
+        slot = slot or (Wb["slot_bowl_0"][1] if "slot_bowl_0" in Wb else None)
+        got = _posed_prop(planner, model, bsk, Wb, world[bowl_bone])
+        if got:
+            pieces.append(dict(got, bone=bowl_bone))
+    return {"pieces": pieces, "label": label} if pieces else None
+
+
 USES_FORMAT = 1   # (raise when what the saved index keeps changes)
 
 
@@ -2160,7 +2411,8 @@ def _use_files(planner):
     if "_anims" in cache:
         return cache["_anims"]
     import face3d
-    want = {pat.format(a=a) + "_anim" for _, _, _, pats, _ in USES for pat in pats for a in "pctae"} | set(USE_BASE_CHILD.values())
+    want = ({pat.format(a=a) + "_anim" for _, _, _, pats, _ in USES for pat in pats for a in "pctae"} | set(USE_BASE_CHILD.values())
+            | {p[1] + "_anim" for p in USE_PROPS.values()} | {p[1] + "_anim" for p in USE_EATING.values()})
     idx = planner.install.idx
     pkgs = [p for p in idx["pkgs"][:idx.get("cc_from", len(idx["pkgs"]))] if re.match(r"(sims0|objects\d)", os.path.basename(p).lower())]
     sig = [USES_FORMAT, hashlib.sha256(" ".join(sorted(want)).encode()).hexdigest()[:16], face3d.Install._sig(pkgs)]   # (a new pose in USES: read again)
@@ -2238,25 +2490,47 @@ def _use_pose(planner, age, sex, key, entry):
             an = face3d.scaled_anim(an, k)
             tick = face3d._stance_moment(an)
             local, tick = {}, 0.0 if tick is None else tick
-            face3d.pose_skeleton(sk, an, tick, None, local)
-            _rest_hands(sk, an, tick, local, entry[4])
             base = planner._body_res(USE_BASE[entry[2]], face3d.read_anim) if entry[2] in USE_BASE and age in (2, 3, 4) else None
             if age == 1 and files.get(USE_BASE_CHILD.get(entry[2], "")):   # (0.36: a child, against a child's own idle there)
                 try:
                     base = face3d.read_anim(face3d.read_res(*files[USE_BASE_CHILD[entry[2]]]))
                 except (OSError, ValueError, KeyError, TypeError, struct.error):
                     base = None   # (unreadable: the pose as it comes, as before 0.36)
-            if base and "pelvis" in sk and "root_trans" in local:
-                kb = face3d.anim_scale(base, sk, lambda tag: planner._body_res(tag + "_cres", face3d.read_skeleton), skn[:-5])
-                if kb:
-                    bl, b0 = {}, face3d.scaled_anim(base, kb)
-                    face3d.pose_skeleton(sk, b0, face3d._stance_moment(b0) or 0.0, None, bl)
-                    want, got = face3d._skeleton_world(sk, bl)["pelvis"][1], face3d._skeleton_world(sk, local)["pelvis"][1]
-                    q, t = local["root_trans"]
-                    local["root_trans"] = (q, [t[0] + want[0] - got[0], t[1] + want[1] - got[1], t[2]])
+            kb = base and face3d.anim_scale(base, sk, lambda tag: planner._body_res(tag + "_cres", face3d.read_skeleton), skn[:-5])
+            b0 = face3d.scaled_anim(base, kb) if kb else None
+            if b0 and "root_trans" not in an["bones"]:
+                # (0.91) a clip that moves only the upper body (eating from a bowl, dozing: the game plays it over the
+                # seat's own idle): the hips and legs from that idle, the clip's bones over them
+                bl = {}
+                face3d.pose_skeleton(sk, b0, face3d._stance_moment(b0) or 0.0, None, bl)
+                psk = {n: dict(b, q=bl[n][0], t=bl[n][1]) for n, b in sk.items()}
+            else:
+                psk = sk
+            held = _held_targets(planner, files, USE_PROPS[key], k, tick) if key in USE_PROPS else None
+            if held:   # (0.91) the hands on the piece the game hands them, where its own clip has it now
+                # (pose_skeleton bends an arm to its second target only where the clip keys its first: keyed here as
+                # nothing, so the arm goes to the piece)
+                firsts = {g[:-1] + "0": {} for g in held[2] if g[:-1] + "0" not in an["bones"]}
+                face3d.pose_skeleton(psk, dict(an, bones=dict(an["bones"], **firsts)), tick, None, local, attach=held[2])
+                world = face3d._skeleton_world(psk, local)
+                bone = USE_PROPS[key][3]
+                got = _posed_prop(planner, USE_PROPS[key][0], held[0], held[1], world[bone]) if bone in world else None
+                prop = got and {"pieces": [dict(got, bone=bone)], "label": USE_PROPS[key][4]}
+            else:
+                face3d.pose_skeleton(psk, an, tick, None, local)
+                _rest_hands(psk, an, tick, local, entry[4])
+                prop = _eat_props(planner, files, USE_EATING[key], psk, an, local) if key in USE_EATING else None
+            if b0 and "pelvis" in sk and "root_trans" in local:
+                bl = {}
+                face3d.pose_skeleton(psk, b0, face3d._stance_moment(b0) or 0.0, None, bl)
+                want, got = face3d._skeleton_world(psk, bl)["pelvis"][1], face3d._skeleton_world(psk, local)["pelvis"][1]
+                q, t = local["root_trans"]
+                local["root_trans"] = (q, [t[0] + want[0] - got[0], t[1] + want[1] - got[1], t[2]])
         except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError, struct.error):
             continue
-        cache[ck] = {"studio": face3d.studio_json(sk, local), "use": entry[2], "key": key}
+        cache[ck] = {"studio": face3d.studio_json(psk, local), "use": entry[2], "key": key}
+        if prop:   # (0.91) {"pieces": [{"bone", "parts", "more"}], "label", "key"}: each piece posed in its bone's space
+            cache[ck]["prop"] = dict(prop, key=key)
         break
     return cache[ck]
 
@@ -4427,6 +4701,9 @@ WHATS_NEW = [
               "Music videos with Move like a Sims 2 animation: the poses land on the song's beat."]],
     ["0.90", ["Move like a Sims 2 animation: hands hold each shape for at least a second and ease into the next, as the game's dances do.",
               "Seated Sims rest their thighs at the game's own slight slope."]],
+    ["0.91", ["Knitting draws the game's needles and yarn in the Sim's hands, held where the game holds them.",
+              "Eating from a bowl draws the spoon in the hand and the bowl of cereal on the table.",
+              "Eating and dozing sit down on the chair: before, the Sim stood in front of it."]],
 ]
 
 

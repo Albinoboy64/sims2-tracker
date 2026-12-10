@@ -1958,6 +1958,24 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 0.91, knitting needles, bowl and spoon (10 Dec)
+- Knitting: `accessoryknitting` (GMDC 198 corners, 9 joints, joint number = bone number), its clips
+  `o-idle-knit-knitting-sittingliving-loop` / `-sittingdining-loop` the same length as the Sim's (1,525 ticks). Its
+  root is the Sim clip's origin: the needles 23 cm in front of the chest at shoulder height. The Sim clips key
+  l/r_handcontrol1 a few centimetres off the piece's `slot_left_ik` / `slot_right_ik` (handcontrol1_a = 1); with the
+  game's own pairing (l to slot_left_ik) both hands reach their points within 0.4 mm. The swapped pairing put each
+  hand 7-10 cm off; on screen the game's pairing crosses the needles between the hands as the game draws them.
+  Rest pose skins back onto the mesh within 3e-8 m. Teens: the piece's root up and forward by the stretch, as the
+  hand targets.
+- Eating: `a2o-bowl-eat-loopnormal-table` events: spoon (`utensilspoon`) on `R_Hand_grip` posed by
+  `o2a-bowl-eat-loopSlurp-table-spoon-in-LHand-pose`; bowl on the table's `slot_table_eat_0`; `foodEatBowl` on the
+  bowl's `slot_bowl_0` (1.2 cm up). Every dining table's eat slots are 0.80 m up (11 tables read). The spoon's food
+  dips lowest at 0.74 m in the loop, so the bowl at 0.80 m has the spoon reach its bottom.
+- Eating and dozing clips key no root or legs (checked across all 16 uses: only those two). Before: the Sim stood
+  at the chair (root 1.01 m); now the seat idle's hips and legs (root 0.605 m dining, 0.563 m living, as the other
+  seated uses).
+- Tests: object_skeleton on a built scene graph (tree, transforms, six broken ones refused), posed-piece skinning
+  and the rigid fallback, the two tables.
 ### 0.90, game timing for hands, seated thighs (10 Dec)
 - Source: TS2Anthropometry notes\anim_blend_dance_sit.md and anim_dance_sit_hands.md (read-only work on the game's
   25,043 clips). Dance hands: library-pose changes 0.24 a second a hand in energetic dances; a change takes a median

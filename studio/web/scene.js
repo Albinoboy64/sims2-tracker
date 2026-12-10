@@ -315,7 +315,7 @@
         const uk = `kid|${st.age}|${sex}|${r.stance}`;
         let u = useCache.get(uk);
         try { u ||= await api(`/api/studio/use/${encodeURIComponent(S.scene.hood)}/${r.guid}.json?use=${encodeURIComponent(r.stance)}&${kidUseQuery(a)}`); } catch (e2) { u = {error: e2.message}; }
-        if (u?.studio) { useCache.set(uk, u); start = u.studio; }
+        if (u?.studio) { useCache.set(uk, u); start = u.studio; a.useProp = u.prop || null; }
         else { S.err = `Couldn't use that pose for ${r.name || "their child"}: ${(u?.error || "it couldn't be read").replace(/\.$/, "")}. Try again with another pose.`; r.stance = ""; r.seat = null; a.pending = null; }
       }
       a.stage = st; a.start = start; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
@@ -368,7 +368,7 @@
         const uk = `${hood}|${a.sim.guid}|${r.age || ""}|${useKey}`;
         let u = useCache.get(uk);
         try { u ||= await api(`/api/studio/use/${encodeURIComponent(hood)}/${a.sim.guid}.json?use=${encodeURIComponent(useKey)}${r.age ? "&age=" + encodeURIComponent(r.age) : ""}`); } catch (e) { u = {error: e.message}; }
-        if (u?.studio) { useCache.set(uk, u); start = u.studio; }
+        if (u?.studio) { useCache.set(uk, u); start = u.studio; a.useProp = u.prop || null; }
         else {   // (a pose this game or age hasn't got: they stand instead, and are still drawn)
           S.err = `Couldn't use that pose for ${a.sim.first || r.name || "this Sim"}: ${(u?.error || "it couldn't be read").replace(/\.$/, "")}. Try again with another pose.`;
           r.stance = ""; r.seat = null; a.pending = null;
@@ -437,7 +437,10 @@
   // whose points are all tied to the hand bone, so the view moves it with the hand as it skins the Sim (every pose,
   // move and dance). rec.hold is "<item>|<l or r>"; a.held is what's drawn for it ({key, stage, rec}).
   const heldOf = r => { const m = /^([a-z]+)\|([lr])$/.exec(r?.hold || ""); return m ? {item: m[1], hand: m[2]} : null; };
-  const heldWant = a => { const h = heldOf(a.rec); return h && a.sk && !isPet(a) && a.sk.at[h.hand + "_hand"] !== undefined ? `${h.item}|${h.hand}` : ""; };
+  // (0.91) a use with pieces of its own (knitting, a bowl and spoon: studio_server.USE_PROPS and USE_EATING) draws
+  // those instead, each on the bone it came posed for, while the Sim is in that use
+  const useHeld = a => a.useProp?.pieces?.length && a.rec.stance === a.useProp.key && a.sk && !isPet(a) && a.useProp.pieces.every(p => a.sk.at[p.bone] !== undefined);
+  const heldWant = a => { if (useHeld(a)) return `use:${a.useProp.key}|${a.useProp.pieces.map(p => p.bone).join(",")}`; const h = heldOf(a.rec); return h && a.sk && !isPet(a) && a.sk.at[h.hand + "_hand"] !== undefined ? `${h.item}|${h.hand}` : ""; };
   async function heldList() {
     if (S.heldList?.length) return S.heldList;
     if (S.heldAsking) return S.heldAsking;
@@ -464,6 +467,16 @@
   async function loadHeld(a) {
     const want = heldWant(a);
     if (!want) { a.held = null; return; }
+    if (want.startsWith("use:")) {   // (0.91: each piece already posed in its bone's space, so tied to it as it comes)
+      const ns = a.useProp.pieces.map(p => a.sk.num[a.sk.at[p.bone]]), key = `${want}|${ns.join(",")}`;
+      if (a.held?.key === key) return;
+      if (!ns.every(n => n >= 0 && n < 96)) { a.held = null; return; }
+      const rigged = a.useProp.pieces.map((p, i) => heldRig({body: {parts: p.parts}, hair: p.more ? {more: p.more} : null}, ns[i], [], "r"));
+      const more = rigged.flatMap(r => r.hair?.more || []);
+      const stage = {body: {parts: rigged.flatMap(r => r.body.parts)}, hair: more.length ? {more} : null};
+      a.held = {key, owner: a, label: a.useProp.label, stage, rec: {get place() { return a.rec.place; }, get hidden() { return a.rec.hidden; }}};
+      return;
+    }
     const [item, hand] = want.split("|"), n = a.sk.num[a.sk.at[hand + "_hand"]];
     const key = `${want}|${n}`;
     if (a.held?.key === key) return;
