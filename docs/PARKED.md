@@ -79,6 +79,18 @@ pets.
 - **X4: checks on GitHub** (left for now on 3 December 2026). Run the source checks and tests on GitHub on every
   push, and GitHub's CodeQL security scan for the Python code and the page. Releases would still be made on the
   owner's PC.
+- **Studio: the player's video on TVs in the game** (set aside on 10 December 2026, after the first in-game test). The
+  plan was option A of `studio/research/TV.md`: a small AVI in one of the channel folders the game made in the user
+  folder (`Movies\Broadcast\TvMusic` and so on), recorded and undone like songs. What the test found on the Legacy
+  copy: two 10-second test clips at 128 x 128 and 15 frames a second, one uncompressed and one Microsoft Video 1
+  (16-bit), both with 22,050 Hz PCM sound. Both played in Windows' own AVI reader. In game, a TV switched to
+  SimStation Dance showed a plain grey screen. Only the first clip by name (the uncompressed one) can have been tried,
+  so Microsoft Video 1 is still untested in game. The game imports AVIFIL32 and MSVFW32, so it reads AVIs through
+  Windows' video codecs, and an uncompressed clip has none. Next steps if it's picked up: try the Video 1 clip alone,
+  then a few seconds of the game's own video capture (VP6) in the same folder, to tell a format problem from a folder
+  the game doesn't read. The in-game channel menu lists SimStation Sports, Sims Broadcasting Network (SBN),
+  KidsTube, SimStation Dance and The Yummy Channel; the workout channel is only reached through Work Out. The
+  prototype writer and checker are not in the repo.
 
 ## Not doing
 
