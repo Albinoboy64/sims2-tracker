@@ -1958,6 +1958,33 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 0.86, lot textures at full size (10 Dec)
+- Cause: the lot's own GMDC is the neighbourhood stand-in (terrain_txtr and walls_N_txtr 128 x 128, windows painted
+  in). Replaced, part by part, from the lot's records (formats in studio_server's 0.86 notes): paints 0x4B58975B and
+  blend maps 0x6B943B43 (0x5CBC + k), wall graph 0x0A284D0B with layer 0x8A84D7B0 and cStringMap 13, roofs
+  0xAB9406AA with the catalogue's 0xACA8EA06 texturetop, fences by GUID in the wall layer with 0x2CB230B8's
+  post/rail/diagrail models. The shaders' scales from Materials.package (terrain.matShad: canvas 20 tiles, detail 4,
+  alpha test 10/255, diffuse 0.9; roof definitions clamp their texture).
+- Roof atlas: every game roof is 5 x 5 cells (roof-tile-key numbers them; roof-template shows green plain tiles,
+  yellow ridge caps, orange valleys). The plain cell is row 3, column 0: it tiles best on 24 of 31 roofs by a
+  seam test and is plain on the template. Hips run corner to corner in the cells, so the game lays a cell per floor
+  tile seen from above; ours does the same with the rows along the eave.
+- Small textures everywhere: Planner._objects indexed TXTRs only, and most Objects textures keep their bigger sizes
+  in LIFOs, so every piece fell back to the TXTR's own 64-128 px level. LIFOs now indexed (OBJECTS_FORMAT 2, the
+  saved index made again once, 15 s cold on this PC): wallpapers 64 x 128 to 256 x 512, floors and the club sofa
+  64-128 to 512 x 512, roof cells 26 to 102 px. Ids now "ob-" (the browser keeps textures a day). Lot 10 with its
+  things: 194 textures, 77 MB unpacked in the page (museum 52, Central Park 19).
+- Shared code: face_regress hashes before (HEAD 9e43193) and after: 63 of 63 identical (Sims, babies, pets).
+- Fences: the stand-in drew its pictures solid, so their see-through parts were black (a black band along the back
+  fence of 310 Bay View Drive); now the game's models, and the stand-in's other walls alpha-cut at 0.5.
+- Timing: first lot after start 4.6 s (catalogue 0.7, ground textures 1.0, walls 1.15, fences 0.8, things 1.4);
+  later lots 0.6-1.9 s.
+- Picture checks on the scratch copy (port 8805, closed after): 310 Bay View Drive's roofs in rows of red tiles, the
+  back fence as the white courtyard fence, wallpapers and stone paving sharp at close range, a window's opening on
+  its frame; Belladonna Cove Art Museum and Central Park drawn without errors.
+- Left: ridge caps, hips and valleys (the game's roof mesh picks cells per piece); custom wallpapers, fences and
+  roofs; a foundation's brick sides (no texture named; the game draws them with deck support models).
+
 ### 0.85, lots 13d-13g (10 Dec)
 - Heights: c3DArray 0x2A51171B instance 1, (w+1) x (h+1) corners a level, index x*h + y, level 0 the basement, 1
   the ground, each 3 m up, a foundation's 0.75 m (checked on E001 Lot 10, N001 Lots 12 and 82).

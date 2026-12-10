@@ -42,11 +42,28 @@ void main() {
 precision mediump float; uniform sampler2D tex; uniform float cut; uniform float blend; uniform vec4 ghost; in vec2 vt; in vec3 vc; out vec4 o;
 uniform sampler2D eyeTex; uniform sampler2D topTex; uniform int eyes; uniform vec2 eyeOff;
 in float wz; in float wn; uniform vec4 clip;
+uniform int terr; uniform vec2 trep; uniform vec2 tmap; uniform float tdet;
 void main() {
   // (13d) a lot's walls as the game's Walls up, Cutaway and Walls down (ours: cut where they're nearer the camera than
   // what it looks at, or everywhere, down to clip.z above the floor), roofs off (clip.x 3), and nothing above the
   // highest floor shown (clip.y)
   if (clip.x > 2.5 || wz > clip.y || (clip.x > 1.5 && wz > clip.z) || (clip.x > 0.5 && clip.x < 1.5 && wz > clip.z && wn > 0.3)) discard;
+  // (0.86) a lot's ground as the game's terrain shaders lay it (terrain.matShad): vt is the lot's own metres; a
+  // texture every trep.x and its detail every trep.y, laid over by the detail's own see-through; terr 2, a paint
+  // layer, is see-through by its blend map (a byte a quarter tile, tmap of them), as the game's alpha test drops
+  // the faintest
+  if (terr > 0) {
+    vec4 d = texture(eyeTex, vt * trep.y);
+    vec3 col = mix(texture(tex, vt * trep.x).rgb, d.rgb, tdet * d.a);
+    float a = 1.0;
+    if (terr == 2) {
+      vec2 m = (vt * 4.0 + 0.5) / tmap;
+      a = (m.x < 0.0 || m.y < 0.0 || m.x > 1.0 || m.y > 1.0) ? 0.0 : texture(topTex, m).a;
+      if (a < 10.0 / 255.0) discard;
+    }
+    o = vec4(min(2.0 * col * vc, vec3(1.0)), a);
+    return;
+  }
   vec4 c = texture(tex, vt);
   // (0.30) where the eyes look, the game's way: its face material's "eyedirection" slides the eye texture inside
   // the eye openings (Code.c:1390049, a two-number texture shift like "alphaTrans", 518090). tex is then the skin
@@ -144,7 +161,7 @@ void main() {
     const shadows = new Map();   // actor: {tex: [a, b], fbo: [a, b], half, dirty}
     const setup = () => {
       prog = program(VS, FS);
-      loc = Object.fromEntries(["frame", "rot", "cut", "place", "pan", "blend", "dist", "L", "K", "gain", "tex", "skinned", "B", "H", "ghost", "eyeTex", "topTex", "eyes", "eyeOff", "clip", "zr"].map(k => [k, gl.getUniformLocation(prog, k)]));
+      loc = Object.fromEntries(["frame", "rot", "cut", "place", "pan", "blend", "dist", "L", "K", "gain", "tex", "skinned", "B", "H", "ghost", "eyeTex", "topTex", "eyes", "eyeOff", "clip", "zr", "terr", "trep", "tmap", "tdet"].map(k => [k, gl.getUniformLocation(prog, k)]));
       Object.assign(loc, {p: gl.getAttribLocation(prog, "p"), t: gl.getAttribLocation(prog, "t"), n: gl.getAttribLocation(prog, "n"),
                           bi: gl.getAttribLocation(prog, "bi"), bw: gl.getAttribLocation(prog, "bw")});
       bgProg = program(BG_VS, BG_FS);
@@ -221,7 +238,7 @@ void main() {
       }
       const skin = m.rig ? {idx: new Uint8Array(bytes(m.rig.idx)), w: new Float32Array(bytes(m.rig.w)), joints: new Float32Array(bytes(m.rig.joints))} : null;
       return toCard({pos, uv, nor, tri, count: tri.length, tex: null, solid: m.solid, tested: m.tested, layers: m.layers, morph: m.morph,
-                     light: m.light || 0.4, oneside: !!m.oneside, ground: !!m.ground, wall: !!m.wall, roof: !!m.roof, type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2, skin});
+                     light: m.light || 0.4, oneside: !!m.oneside, ground: !!m.ground, wall: !!m.wall, roof: !!m.roof, repeat: !!m.repeat, terr: m.terr || null, cutAt: +m.cut || 0, type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2, skin});
     };
     // every stage's parts: outfit, face, then hair (a piece of furniture: its "body" parts and see-through "hair")
     let parts = [];
@@ -280,13 +297,13 @@ void main() {
       part[slot] = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, part[slot]);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, src.w, src.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, src.rgba);
-      const wrap = part.kind === "hair" ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+      const wrap = part.kind === "hair" || part.repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.generateMipmap(gl.TEXTURE_2D);   // (WebGL 2: any size)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       const an = gl.getExtension("EXT_texture_filter_anisotropic");
-      if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+      if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(16, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));   // (0.86: 16, sharper floors and ground seen low)
       if (!closed && slot === "tex") view.draw(view.yaw, view.tilt, view.zoom, view.lift, view.pan);
     };
     // (0.30) a face's eye layer: the one named as the game names eye textures (…face-eye-…, or a custom eye), not
@@ -325,7 +342,33 @@ void main() {
       const toUV = d => { const b1 = dot(du, d), b2 = dot(dv, d); return [-(a22 * b1 - a12 * b2) / det, -(a11 * b2 - a12 * b1) / det]; };   // (minus: sliding where it's read moves the picture the other way)
       return {left: toUV([-0.2 * width, 0, 0]), up: toUV([0, 0, 0.16 * width])};
     };
+    // (0.86) a lot's ground layers: its detail, then each paint's picture, detail and blend map, each on the card once
+    const layerTex = (img, repeat) => {
+      const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, img.w, img.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, img.rgba);
+      const wrap = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      const an = gl.getExtension("EXT_texture_filter_anisotropic");
+      if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(16, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+      return t;
+    };
+    const blankTex = () => blank && gl.isTexture(blank) ? blank : (blank = layerTex({w: 1, h: 1, rgba: new Uint8Array([255, 255, 255, 255])}, true));
+    let blank = null;
+    const terrFor = part => {
+      const ids = [part.terr.detail, ...part.terr.paints.flat()];
+      return Promise.all(ids.map(id => id ? f3dTex(id) : null)).then(imgs => {
+        if (gl.isContextLost() || closed || part.gone) return;
+        let k = 1;
+        const mk = (img, rep) => img ? layerTex(img, rep) : null;
+        part.terrTex = {detail: mk(imgs[0], true), paints: part.terr.paints.map(() => [mk(imgs[k++], true), mk(imgs[k++], true), mk(imgs[k++], false)])};
+        view.draw(view.yaw, view.tilt, view.zoom, view.lift, view.pan);
+      });
+    };
     const texFor = (part, ids) => {
+      if (part.terr && !part.terrTex) terrFor(part);
       if (ids?.coat) {
         const flat = [...ids.coat.flatMap(([t, m]) => [t, m]), ids.alpha];
         return Promise.all(flat.map(id => id ? f3dTex(id) : null)).then(imgs => {
@@ -542,7 +585,7 @@ void main() {
     };
     // (step 4) one Sim or piece added, taken away or swapped without making the rest again: its own parts, textures
     // and blend shapes only; the framing stays as it was (the camera is the player's)
-    const freeParts = list => { for (const pt of list) pt.gone = true; if (gl.isContextLost()) return; for (const pt of list) { for (const b of [pt.p, pt.t, pt.n, pt.i, pt.bi, pt.bw]) if (b) gl.deleteBuffer(b); for (const t of [pt.tex, pt.eyeTex, pt.topTex]) if (t) gl.deleteTexture(t); } };
+    const freeParts = list => { for (const pt of list) pt.gone = true; if (gl.isContextLost()) return; for (const pt of list) { for (const b of [pt.p, pt.t, pt.n, pt.i, pt.bi, pt.bw]) if (b) gl.deleteBuffer(b); for (const t of [pt.tex, pt.eyeTex, pt.topTex, pt.terrTex?.detail, ...(pt.terrTex?.paints || []).flat()]) if (t) gl.deleteTexture(t); } };
     const addStage = (stg, place, k = count) => {
       const got = partsOf(stg, k);
       parts.push(...got); order();
@@ -624,10 +667,30 @@ void main() {
             if (loc.bw >= 0) gl.disableVertexAttribArray(loc.bw);
           }
           gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pt.i);
+          if (pt.terr) {   // (0.86) a lot's ground: its base and detail, then each paint layer over it by its blend map
+            const T = pt.terrTex, bind = (u, tx) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, tx); };
+            gl.uniform2f(loc.trep, pt.terr.rep[0], pt.terr.rep[1]); gl.uniform2f(loc.tmap, ...(pt.terr.map || [1, 1]));
+            gl.uniform1i(loc.eyeTex, 1); gl.uniform1i(loc.topTex, 2);
+            bind(1, T?.detail || blankTex()); bind(2, blankTex()); gl.uniform1f(loc.tdet, T?.detail ? 1 : 0); bind(0, pt.tex);
+            gl.uniform1i(loc.terr, 1);
+            gl.drawElements(gl.TRIANGLES, pt.count, pt.type, 0);
+            if (T) {
+              gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL); gl.depthMask(false);
+              gl.uniform1i(loc.terr, 2);
+              for (const [c, d, a] of T.paints) {
+                if (!c || !a) continue;
+                bind(0, c); bind(1, d || blankTex()); bind(2, a); gl.uniform1f(loc.tdet, d ? 1 : 0);
+                gl.drawElements(gl.TRIANGLES, pt.count, pt.type, 0);
+              }
+              gl.disable(gl.BLEND); gl.depthFunc(gl.LESS); gl.depthMask(true);
+            }
+            gl.uniform1i(loc.terr, 0); gl.activeTexture(gl.TEXTURE0);
+            return;
+          }
           // hair and see-through layers exactly as f3dView draws them (solid base, alpha-tested parts, blended layers)
           const solid = pt.kind === "hair" ? Math.min(pt.solid ?? 0, pt.count) : pt.count;
           if (pt.kind === "hair") { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); } else gl.disable(gl.POLYGON_OFFSET_FILL);
-          gl.uniform1f(loc.cut, 0.0); gl.uniform1f(loc.blend, 0.0);
+          gl.uniform1f(loc.cut, pt.cutAt); gl.uniform1f(loc.blend, 0.0);   // (cutAt: a lot's stand-in fences, see-through where their picture is)
           if (pt.under && pt.oneside) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); }   // (a room's walls: not drawn from behind; their triangles turn the other way to the game's)
           if (solid) gl.drawElements(gl.TRIANGLES, solid, pt.type, 0);
           if (pt.under && pt.oneside) gl.disable(gl.CULL_FACE);
@@ -690,7 +753,7 @@ void main() {
       clearTimeout(deadTimer);
       if (closed) return;
       setup();
-      for (const pt of parts) { toCard(pt); pt.tex = pt.eyeTex = pt.topTex = null; pt.eyeAxes = null; }   // (0.30: the eye layers too, made again with the face's)
+      for (const pt of parts) { toCard(pt); pt.tex = pt.eyeTex = pt.topTex = pt.terrTex = null; pt.eyeAxes = null; } blank = null;   // (0.30: the eye layers too, made again with the face's)
       textures();
       view.draw(view.yaw, view.tilt, view.zoom, view.lift, view.pan);
       view.onRestore?.();

@@ -16,6 +16,16 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.86** (lot textures at full size; 10 Dec): the lot file's own model is the game's stand-in for the neighbourhood
+  view (one 128-pixel picture for its ground, one for every few walls), so close up it was a blur. Scene now draws a
+  lot from its own records with the game's textures at their full size: the ground's base and paint layers blended in
+  the page as `terrain.matShad` does (base and paints every 20 tiles, their detail textures every 4, each paint by its
+  blend map), the walls from the wall graph and layer with their wallpapers on each side (openings cut for doors,
+  windows and arches), fences and railings as the game's own post and rail models (catalogue 0x2CB230B8), and roofs
+  with the plain-tile cell of their 5 x 5 atlas laid a cell to a floor tile. The stand-in's remaining walls are
+  see-through where its picture is. The Objects index (`face3d.Planner._objects`) now keeps each texture's LIFOs,
+  which hold its bigger sizes: every piece of furniture, wallpaper and floor had been drawn at the small size its
+  TXTR holds itself (64-128 pixels); now 256-512. Their ids start `ob-` so a browser doesn't reuse the small copies.
 - **0.85** (lots 13d-13g; 10 Dec): a lot in Scene can be walked round. **The lot** in the scene panel has **Walls**
   (Up, Cut away, Down), **Stand on** (each storey, named from a house's foundation where the lot has one) and **Show
   up to**; cut away or down, everything above the floor stood on is hidden, as the game's cutaway. Double-click the
@@ -1535,7 +1545,10 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 - Voices (0.84): the mood list comes from the event names and may put a few lines in the wrong mood; 1,478 of an
   adult's lines are under "Everything else". Pitch is not changed per Sim.
 - Lots (0.83, 0.85): custom objects and custom floors (Downloads) aren't drawn yet, nor are lights lit, doors open
-  or things animated; walls are still the lot's low-detail model, so a window sits on a flat wall. A floor's tile
+  or things animated. Roofs are drawn with their plain tiles only (no ridge caps, hips or valleys), and custom
+  wallpapers, fences and roofs (Downloads) and a foundation's brick sides keep the lot's low-detail picture. The
+  first lot opened after starting takes 2-3 seconds longer while the game's catalogue and ground textures are read.
+  A floor's tile
   is drawn whole in its most common covering (diagonal floors show one of their two). Things on the lot can't be
   recoloured or added to from the lot's own catalogue (Add furniture covers the game's pieces). Double-clicking
   picks the spot on the plane of the floor stood on.

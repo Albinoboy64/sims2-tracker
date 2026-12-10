@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "0.85"
+VERSION = "0.86"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -486,7 +486,7 @@ def _material_tex(planner, name):
     tex = _cover_texture(planner, name)
     if not tex:
         return None
-    tid = planner._tid("o", tex)
+    tid = planner._tid("ob", tex)
     ok = planner._png(tid, lambda: planner.tex._load(tex, face3d.TEXTURE_SIZE, decode=False, get=lambda k: planner._obj_res("txtr", k)))
     return tid if ok else None
 
@@ -735,6 +735,526 @@ def lot_floor_parts(planner, pkg, lv, bounds, place):
     return [{"mesh": dict(face3d.mesh_json(V, uv, T, N), floor=1), "tex": tid} for tid, (V, uv, T, N) in groups.items()]
 
 
+# (0.86) A lot's ground, walls and roofs at the game's own full size. The lot file's model (above) is the game's
+# stand-in for the neighbourhood view: one 128-pixel picture for all its ground and one for every few walls, with the
+# windows painted in, so close up it's a blur. They're drawn instead from the lot's own records with the game's
+# textures, laid as its shaders lay them (Materials.package: terrain.matShad, wall.matShad and the roof definitions;
+# the records read on the Legacy copy's Belladonna Cove and N001 lots, 10 Dec 2026):
+# - ground: the lot's 0x4B58975B names its base texture and its paint layers in order; 0x6B943B43 c2DArray instance
+#   0x5CBC + k holds layer k's blend, a byte a quarter tile (4 w + 1 by 4 h + 1, x major). The base and each paint
+#   repeat every 20 tiles and their "_detail" textures every 4, the detail laid over by its own see-through
+#   (canvasBaseTextureScale, paintTextureScale, canvasDetailTextureScale, paintDetailTextureScale). The page blends
+#   them (s3view's ground passes). The game's terrain shape is kept: it has the holes for pools and basements.
+# - walls: the wall graph 0x0A284D0B (nodes: id, x, y, level; walls: id, node, room, node, room) and the wall layer
+#   0x8A84D7B0 (each wall's type and its pattern on the left and on the right, looking from its first node to its
+#   second; 65535 for none, as fences), patterns by cStringMap 13 (catalogue GUIDs in hex, or material names). A
+#   wall on level g stands from floor level g + 1 to g + 2 (lot_levels). A wallpaper is a tile across and a storey
+#   high; a deck's skirt has its pattern over its own height. Doors, windows and arches cut openings their size.
+#   Walls with a side the game's files don't name a texture for (a foundation's brick: the game draws it with its
+#   deck support models) keep the stand-in's pictures, now see-through where the stand-in's are.
+# - fences and railings: the wall layer gives a fence's catalogue GUID (0x2CB230B8) where a wall gives its kind; the
+#   entry names its post, rail and diagonal rail models, the rail a tile long (the diagonal 1.41) along its +x.
+# - roofs: 0xAB9406AA lists each roof's corners, level and pattern (a catalogue GUID); the catalogue's roof entry
+#   (0xACA8EA06) names its top texture. That's a 5 x 5 atlas (roof-tile-key, roof-template: plain tiles, ridge caps,
+#   hips, valleys) the game's roof mesh picks cells from, a cell to a floor tile seen from above (its hips run
+#   corner to corner). The plain cell is laid that way, its rows of tiles along the eave; ridges aren't capped.
+LOT_PAINTS = 0x4B58975B
+LOT_PAINT_MAP = 0x6B943B43
+LOT_PAINT_FIRST = 0x5CBC
+LOT_PAINT_LAYERS = 32
+LOT_CANVAS_TILES = 20.0   # (tiles a ground or paint texture covers)
+LOT_DETAIL_TILES = 4.0    # (tiles a detail texture covers)
+LOT_WALL_GRAPH = 0x0A284D0B
+LOT_WALL_LAYER = 0x8A84D7B0
+LOT_WALL_MAP = 0xD
+LOT_WALLS_MAX = 20000
+LOT_WALL_HALF = 0.075     # (half a wall's thickness: ours, as the game's look; the stand-in's walls have none)
+LOT_SKIRTS = (4, 23)      # (wall types with their pattern over their own height: a deck's skirt, a foundation's side)
+LOT_OPENING = re.compile(r"^(door|window|arch)")
+LOT_ROOFS = 0xAB9406AA
+NO_PATTERN = 0xFFFF
+
+
+def lot_ground_textures(planner):
+    """{name: place} of the game's ground textures (Textures and CarryForward packages: the 3D index leaves them
+    out), read once."""
+    _models = _cache(planner)
+    if "_groundtex" not in _models:
+        import face3d
+        out = {}
+        idx = planner.install.idx or {}
+        pkgs = idx.get("pkgs") or []
+        for p in pkgs[:idx.get("cc_from", len(pkgs))]:
+            if os.path.basename(p).lower() not in ("textures.package", "carryforward.sgfiles.package"):
+                continue
+            try:
+                with safefile.open_shared(p) as fh:
+                    total = os.fstat(fh.fileno()).st_size
+                    for t, g, i, i2, off, size, comp in face3d._package_index(p):
+                        if t not in (face3d.T_TXTR, face3d.T_LIFO) or size > 32 << 20:
+                            continue
+                        name = face3d.bare((face3d._sgname(face3d._read_from(fh, off, size, comp, limit=300, total=total)) or "").split("!")[-1])
+                        if re.match(r"(terrain|lottexture)", name):
+                            out.setdefault(name, (p, off, size, comp))
+            except (OSError, ValueError, struct.error):
+                continue
+        _models["_groundtex"] = out
+    return _models["_groundtex"]
+
+
+def _ground_tex(planner, name):
+    """A picture id for one of the game's ground textures at full size, or None if the game hasn't got it."""
+    import face3d
+    have = lot_ground_textures(planner)
+    if not name or name + "_txtr" not in have:
+        return None
+    tid = planner._tid("g", name)
+    get = lambda k: face3d.read_res(*have[face3d.bare(k)]) if face3d.bare(k) in have else None
+    return tid if planner._png(tid, lambda: planner.tex._load(name, face3d.TEXTURE_SIZE, decode=False, get=get)) else None
+
+
+ROOF_CELLS = 5         # (a roof texture is a 5 x 5 atlas: plain tiles, ridge caps, hips and valleys; roof-tile-key numbers them)
+ROOF_PLAIN = (3, 0)    # (row and column of the plain field of tiles on every game roof, as roof-template shows)
+
+
+def _roof_tex(planner, name):
+    """A picture id for a roof's plain tiles: one cell of its atlas, which the game lays one to a floor tile."""
+    import face3d
+    if not name or name + "_txtr" not in planner._objects()["txtr"]:
+        return None
+
+    def make():
+        w, h, px = planner.tex._load(name, face3d.TEXTURE_SIZE, get=lambda k: planner._obj_res("txtr", k))
+        cw, ch = w / ROOF_CELLS, h / ROOF_CELLS
+        r, c = ROOF_PLAIN
+        x0, x1, y0, y1 = round(c * cw), round((c + 1) * cw), round(r * ch), round((r + 1) * ch)
+        rows = b"".join(bytes(px[4 * (y * w + x0):4 * (y * w + x1)]) for y in range(y0, y1))
+        return x1 - x0, y1 - y0, 0, rows
+
+    tid = planner._tid("ob", name + "-plain")
+    return tid if planner._png(tid, make) else None
+
+
+def lot_paints(pkg):
+    """(base texture, [paint layer textures]) of a lot's ground, or None."""
+    for e in pkg.of_type(LOT_PAINTS):
+        d = pkg.data(e)
+        k = d.find(struct.pack("<I", LOT_PAINTS))
+        if k < 0:
+            return None
+        try:
+            k += 16   # (its type, version, width, height)
+            n = d[k]
+            base = d[k + 1:k + 1 + n].decode("latin1").lower()
+            k += 1 + n
+            cnt, = struct.unpack_from("<I", d, k)
+            k += 4
+            names = []
+            for _ in range(min(cnt, LOT_PAINT_LAYERS)):
+                n = d[k]
+                names.append(d[k + 1:k + 1 + n].decode("latin1").lower())
+                k += 1 + n
+        except (struct.error, IndexError):
+            return None
+        if k > len(d):
+            return None   # (cut short: a name runs past the end)
+        return base, names
+    return None
+
+
+def lot_paint_map(pkg, k):
+    """(w, h, blend bytes x major) of a lot's paint layer k, or None."""
+    for e in pkg.of_type(LOT_PAINT_MAP):
+        if e[2] != LOT_PAINT_FIRST + k:
+            continue
+        d = pkg.data(e)
+        j = d.find(b"\x08c2DArray")
+        if j < 0:
+            return None
+        try:
+            w, h = struct.unpack_from("<2I", d, j + 9)
+        except struct.error:
+            return None
+        body = d[j + 17:j + 17 + w * h]
+        if not (2 <= w <= 1201 and 2 <= h <= 1201) or len(body) != w * h:
+            return None
+        return w, h, body
+    return None
+
+
+def lot_ground(planner, pkg, sig):
+    """(base picture id, the page's ground layers {"detail", "paints": [[picture, detail, blend]], "map": [w, h],
+    "rep": [...]}) of a lot's ground at full size, or None (then the stand-in's picture is drawn). sig: a name for
+    this lot file as saved (its blend pictures are named from it)."""
+    got = lot_paints(pkg)
+    if not got:
+        return None
+    base, names = got
+    btex = _ground_tex(planner, base)
+    if not btex:
+        return None
+    out = {"detail": _ground_tex(planner, base + "_detail"), "paints": [], "rep": [1 / LOT_CANVAS_TILES, 1 / LOT_DETAIL_TILES]}
+    for k, nm in enumerate(names):
+        m = lot_paint_map(pkg, k)
+        if not m or not any(m[2]):
+            continue
+        c = _ground_tex(planner, nm)
+        if not c:
+            continue
+        w, h, body = m
+
+        def make(w=w, h=h, body=body):   # (one row a y, x across, so the page reads it at (x, y))
+            alpha = b"".join(body[y::h] for y in range(h))
+            px = bytearray(b"\xff" * (4 * w * h))
+            px[3::4] = alpha
+            return w, h, 0, bytes(px)
+        tid = "%s-p%d" % (sig, k)
+        if not planner._png(tid, make):
+            continue
+        out["paints"].append([c, _ground_tex(planner, nm + "_detail"), tid])
+        out["map"] = [w, h]
+    return btex, out
+
+
+def _wall_layer(pkg):
+    """{wall id: (type, left pattern, right pattern)} from a lot's biggest wall layer, or {}."""
+    best = {}
+    for e in pkg.of_type(LOT_WALL_LAYER):
+        d = pkg.data(e)
+        k = d.find(b"\x0acWallLayer")
+        if k < 0:
+            continue
+        try:
+            n, = struct.unpack_from("<i", d, k + 11)
+            if not 0 <= n <= LOT_WALLS_MAX:
+                continue
+            got = {}
+            for j in range(n):
+                i, t, a, b = struct.unpack_from("<iiHH", d, k + 15 + 12 * j)
+                got[i] = (t, a, b)
+        except struct.error:
+            continue
+        if len(got) > len(best):
+            best = got
+    return best
+
+
+def _wall_graph(pkg, ids):
+    """[(id, (x1, y1), (x2, y2), level)] of a lot's walls in ids, from the wall graph holding most of them."""
+    best = []
+    for e in pkg.of_type(LOT_WALL_GRAPH):
+        d = pkg.data(e)
+        k = d.find(b"\x0acWallGraph")
+        if k < 0:
+            continue
+        try:
+            k += 11
+            n = struct.unpack_from("<9i", d, k)[8]
+            k += 36
+            if not 0 <= n <= 4 * LOT_WALLS_MAX:
+                continue
+            nodes = {}
+            for j in range(n):
+                i, x, y, lv = struct.unpack_from("<iffi", d, k + 16 * j)
+                nodes[i] = (x, y, lv)
+            k += 16 * n
+            m, = struct.unpack_from("<i", d, k)
+            if not 0 <= m <= 4 * LOT_WALLS_MAX:
+                continue
+            k += 4 + 4 * m
+            ne, = struct.unpack_from("<i", d, k)
+            if not 0 <= ne <= LOT_WALLS_MAX:
+                continue
+            k += 4
+            got = []
+            for j in range(ne):
+                wid, a, _, b, _ = struct.unpack_from("<5i", d, k + 20 * j)
+                if wid in ids and a in nodes and b in nodes:
+                    (x1, y1, lv), (x2, y2, _) = nodes[a], nodes[b]
+                    if all(math.isfinite(v) and abs(v) <= LOT_REACH for v in (x1, y1, x2, y2)):
+                        got.append((wid, (x1, y1), (x2, y2), lv))
+        except struct.error:
+            continue
+        if len(got) > len(best):
+            best = got
+    return best
+
+
+def lot_openings(planner, pkg, gone=()):
+    """[[corner, ...]] of the doors, windows and arches on a lot: each one's box (its meshes' own, turned as it
+    stands) in the lot's space, eight corners."""
+    out, gone = [], set(gone)
+    for n_rec, e in enumerate(pkg.of_type(0xFA1C39F7)):
+        if n_rec in gone:
+            continue
+        rec = lot_object_record(pkg.data(e))
+        if not rec or not LOT_OPENING.match(rec[0]):
+            continue
+        model, mats, pos, q = rec
+        pts = [v for pc in _object_pieces(planner, model, mats) for v in pc[3]]
+        if not pts:
+            continue
+        lo = [min(p[c] for p in pts) for c in range(3)]
+        hi = [max(p[c] for p in pts) for c in range(3)]
+        corners = []
+        for cx in (lo[0], hi[0]):
+            for cy in (lo[1], hi[1]):
+                for cz in (lo[2], hi[2]):
+                    w = _qturn(q, (cx, cy, cz))
+                    corners.append((w[0] + pos[0], w[1] + pos[1], w[2] + pos[2]))
+        out.append(corners)
+    return out
+
+
+def lot_wall_parts(planner, pkg, lv, place, turn, openings=()):
+    """(parts, drawn): a lot's walls with their wallpapers at full size as page parts (one per wallpaper), and the
+    walls drawn [(x1, y1, x2, y2, bottom, top)] in the lot's space, for leaving the stand-in's out there."""
+    import face3d
+    lay = _wall_layer(pkg)
+    if not lay or not lv:
+        return [], []
+    walls = _wall_graph(pkg, lay)
+    names = {}
+    for e in pkg.of_type(0xCAC4FC40):
+        if e[2] == LOT_WALL_MAP:
+            names = _string_map(pkg.data(e))
+    mats, texs, groups, drawn = floor_materials(planner), {}, {}, []
+    W, H, LD, hv = lv
+
+    def tex_of(num):
+        if num == NO_PATTERN:
+            return None
+        if num not in texs:
+            nm = names.get(num, "")
+            nm = mats.get(nm, nm)
+            texs[num] = next((t for t in (_material_tex(planner, c) for c in (nm, "wall_" + nm) if re.fullmatch(r"[a-z0-9_]+", c)) if t), None) if nm else None
+        return texs[num]
+
+    def height(L, x, y):
+        i, j = int(round(x)), int(round(y))
+        return hv[(L * W + i) * H + j] if 0 <= L < LD and 0 <= i < W and 0 <= j < H else None
+
+    for wid, (x1, y1), (x2, y2), g in walls:
+        kind, a, b = lay[wid]
+        ta, tb = tex_of(a), tex_of(b)
+        dx, dy = x2 - x1, y2 - y1
+        ln = math.hypot(dx, dy)
+        if not (ta or tb) or (a != NO_PATTERN and not ta) or (b != NO_PATTERN and not tb) or not 0.5 <= ln <= 2.0:
+            continue   # (a side the game's files haven't got, as a foundation's brick, which its own models draw: the stand-in's kept)
+        z1, z2 = height(g + 1, x1, y1), height(g + 1, x2, y2)
+        if z1 is None or z2 is None:
+            continue
+        t1, t2 = height(g + 2, x1, y1), height(g + 2, x2, y2)
+        t1 = t1 if t1 is not None and t1 > z1 + 0.05 else z1 + 3.0
+        t2 = t2 if t2 is not None and t2 > z2 + 0.05 else z2 + 3.0
+        drawn.append((x1, y1, x2, y2, min(z1, z2), max(t1, t2)))
+        ux, uy = dx / ln, dy / ln
+        nx, ny = -uy, ux   # (its left)
+        bot = lambda s: z1 + (z2 - z1) * s / ln
+        top = lambda s: t1 + (t2 - t1) * s / ln
+        # (openings through this wall: their extent along it and their heights, where they cross its line)
+        holes = []
+        for corners in openings:
+            ss = [(p[0] - x1) * ux + (p[1] - y1) * uy for p in corners]
+            ds = [(p[0] - x1) * nx + (p[1] - y1) * ny for p in corners]
+            zs = [p[2] for p in corners]
+            if min(ds) < -0.02 and max(ds) > 0.02 and max(ds) - min(ds) < 2.0 and min(ss) < ln - 0.05 and max(ss) > 0.05 \
+                    and min(zs) < max(t1, t2) and max(zs) > min(z1, z2):
+                holes.append((max(0.0, min(ss)), min(ln, max(ss)), min(zs), max(zs)))
+        cuts = sorted({0.0, ln, *[h[0] for h in holes], *[h[1] for h in holes]})
+        span = None if kind in LOT_SKIRTS else 3.0
+        for side, tid in ((1, ta), (-1, tb)):
+            if not tid:
+                continue
+            V, uv, T, N = groups.setdefault(tid, ([], [], [], []))
+            ox, oy = side * nx * LOT_WALL_HALF, side * ny * LOT_WALL_HALF
+            normal = turn(side * nx, side * ny, 0.0)
+            for sa, sb in zip(cuts, cuts[1:]):
+                if sb - sa < 1e-3:
+                    continue
+                mid = (sa + sb) / 2
+                over = sorted((h[2], h[3]) for h in holes if h[0] <= mid <= h[1])
+                bands, lo_z = [], None
+                for hz0, hz1 in over + [(None, None)]:   # (the wall between the openings above each other)
+                    bands.append((lo_z, hz0))
+                    lo_z = hz1 if lo_z is None or hz1 is None else max(lo_z, hz1)
+                for za, zb in bands:
+                    q = []
+                    for s in (sa, sb):
+                        b_, t_ = bot(s), top(s)
+                        lo = b_ if za is None else min(max(za, b_), t_)
+                        hi = t_ if zb is None else min(max(zb, b_), t_)
+                        q.append((s, lo, hi))
+                    if all(hi - lo < 1e-3 for _, lo, hi in q):
+                        continue
+                    k = len(V)
+                    for s, z in ((q[0][0], q[0][1]), (q[1][0], q[1][1]), (q[1][0], q[1][2]), (q[0][0], q[0][2])):
+                        V.append(place(x1 + ux * s + ox, y1 + uy * s + oy, z))
+                        u = s / ln if side < 0 else 1.0 - s / ln   # (the picture the right way round from its side)
+                        tall = span or max(top(s) - bot(s), 0.05)
+                        uv.append((u, (top(s) - z) / tall))
+                        N.append(normal)
+                    T += [(k, k + 1, k + 2), (k, k + 2, k + 3)]
+        tid = ta or tb   # (the top: a strip of the wallpaper's top edge)
+        V, uv, T, N = groups.setdefault(tid, ([], [], [], []))
+        k = len(V)
+        for x, y, z in ((x1 + nx * LOT_WALL_HALF, y1 + ny * LOT_WALL_HALF, t1), (x2 + nx * LOT_WALL_HALF, y2 + ny * LOT_WALL_HALF, t2),
+                        (x2 - nx * LOT_WALL_HALF, y2 - ny * LOT_WALL_HALF, t2), (x1 - nx * LOT_WALL_HALF, y1 - ny * LOT_WALL_HALF, t1)):
+            V.append(place(x, y, z))
+            uv.append((0.5, 0.01))
+            N.append((0.0, 0.0, 1.0))
+        T += [(k, k + 1, k + 2), (k, k + 2, k + 3)]
+    parts = [{"mesh": dict(face3d.mesh_json(V, uv, T, N), wall=1, repeat=1), "tex": tid} for tid, (V, uv, T, N) in groups.items()]
+    return parts, drawn
+
+
+def _on_drawn_wall(drawn, tri):
+    """Whether a stand-in wall triangle lies on walls drawn at full size (each of its corners on one of them)."""
+    def on(X, Y, Z):
+        for x1, y1, x2, y2, lo, hi in drawn:
+            ln = math.hypot(x2 - x1, y2 - y1)
+            s = ((X - x1) * (x2 - x1) + (Y - y1) * (y2 - y1)) / ln
+            d = abs((X - x1) * (y2 - y1) - (Y - y1) * (x2 - x1)) / ln
+            if d <= 0.05 and -0.05 <= s <= ln + 0.05 and lo - 0.1 <= Z <= hi + 0.1:
+                return True
+        return False
+    return all(on(*p) for p, _ in tri)
+
+
+LOT_FENCES = 0x2CB230B8   # (a fence's catalogue entry: its GUID, post, rail and diagonal rail models)
+
+
+def _lot_catalogue(planner):
+    """Read the game's catalogue once for what lots name by GUID: roofs' top textures and fences' models."""
+    _models = _cache(planner)
+    if "_roofs" not in _models or "_fences" not in _models:
+        import discovery
+        from dbpf import Package
+        roofs, fences, paths = {}, {}, []
+        for root in discovery.game_folders(discovery.game_installs()):
+            for dp, dn, fn in os.walk(root):
+                parts = set(dp.lower().split(os.sep))
+                if "tsdata" in parts and "catalog" in parts and "locale" not in parts:
+                    paths += [os.path.join(dp, f) for f in fn if f.lower().endswith(".package")]
+        for path in sorted(paths):
+            try:
+                pk = Package(path)
+                for e in pk.of_type(0xACA8EA06):
+                    t = pk.data(e)[:4096].decode("utf-8", "replace")
+                    g = re.search(r'key="guid"[^>]*>(\d+)<', t)
+                    m = re.search(r'key="texturetop"[^>]*>([a-z0-9_\-]{1,80})<', t, re.I)
+                    if g and m and re.search(r'key="type"[^>]*>roof<', t):
+                        roofs[int(g.group(1))] = m.group(1).lower()
+                for e in pk.of_type(LOT_FENCES):
+                    kv = dict(re.findall(r'key="(guid|post|rail|diagrail)"[^>]*>([^<]{1,80})<', pk.data(e)[:4096].decode("utf-8", "replace")))
+                    if kv.get("guid", "").isdigit() and re.fullmatch(r"[A-Za-z0-9_]+", kv.get("rail", "")):
+                        fences[int(kv["guid"])] = tuple(kv.get(k, "").lower() for k in ("post", "rail", "diagrail"))
+            except (OSError, ValueError, struct.error):
+                continue
+        _models["_roofs"], _models["_fences"] = roofs, fences
+    return _models
+
+
+def fence_models(planner):
+    """{catalogue GUID: (post, rail, diagonal rail)} model names for the game's fences and railings (read once). A
+    lot's wall layer gives a fence's GUID where a wall gives its kind."""
+    return _lot_catalogue(planner)["_fences"]
+
+
+def lot_fence_parts(planner, pkg, lv, place, turn):
+    """(parts, more, drawn): a lot's fences and railings as the game's own models (a rail along each tile edge, the
+    diagonal rail across a tile, sloped where its ends differ in height as on stairs, and a post at each corner),
+    solid parts and see-through ones (more) as lot_objects gives them, and where they stand as lot_wall_parts'
+    drawn, for leaving the stand-in's pictures out there."""
+    import face3d
+    lay = _wall_layer(pkg)
+    if not lay or not lv:
+        return [], [], []
+    fences = fence_models(planner)
+    W, H, LD, hv = lv
+
+    def height(L, x, y):
+        i, j = int(round(x)), int(round(y))
+        return hv[(L * W + i) * H + j] if 0 <= L < LD and 0 <= i < W and 0 <= j < H else None
+
+    merged, drawn, posts = {}, [], {}
+
+    def lay_piece(pieces, x1, y1, z1, x2, y2, z2, reach):
+        dx, dy = x2 - x1, y2 - y1
+        ln = math.hypot(dx, dy) or 1.0
+        c, s = dx / ln, dy / ln
+        top = 0.0
+        for tid, blended, alpha, V, uv, T, N in pieces:
+            m = merged.setdefault((tid, blended, alpha), ([], [], [], []))
+            base = len(m[0])
+            for vx, vy, vz in V:
+                f = min(1.0, max(0.0, vx / reach)) if reach else 0.0
+                m[0].append(place(x1 + vx * c * ln / (reach or ln) - vy * s, y1 + vx * s * ln / (reach or ln) + vy * c, z1 + (z2 - z1) * f + vz))
+                top = max(top, vz)
+            m[1].extend(uv)
+            m[2].extend((a + base, b + base, cc + base) for a, b, cc in T)
+            m[3].extend(turn(nx * c - ny * s, nx * s + ny * c, nz) for nx, ny, nz in N)
+        return top
+
+    for wid, (x1, y1), (x2, y2), g in _wall_graph(pkg, lay):
+        models = fences.get(lay[wid][0] & 0xFFFFFFFF)
+        if not models:
+            continue
+        z1, z2 = height(g + 1, x1, y1), height(g + 1, x2, y2)
+        ln = math.hypot(x2 - x1, y2 - y1)
+        if z1 is None or z2 is None or not 0.5 <= ln <= 2.0:
+            continue
+        diag = abs(x2 - x1) > 0.01 and abs(y2 - y1) > 0.01
+        rail = models[2] if diag and models[2] else models[1]
+        pieces = _object_pieces(planner, rail, {})
+        if not pieces:
+            continue
+        reach = math.sqrt(2.0) if diag else 1.0   # (the length the game's rail models are made to)
+        top = lay_piece(pieces, x1, y1, z1, x2, y2, z2, reach)
+        for x, y, z in ((x1, y1, z1), (x2, y2, z2)):
+            posts.setdefault((round(x, 2), round(y, 2), round(z, 2)), models[0])
+        drawn.append((x1, y1, x2, y2, min(z1, z2), max(z1, z2) + max(top, 0.3) + 0.05))
+    for (x, y, z), post in posts.items():
+        pieces = _object_pieces(planner, post, {}) if post else []
+        if pieces:
+            lay_piece(pieces, x, y, z, x + 1.0, y, z, 0.0)
+    parts, more = [], []
+    for (tid, blended, alpha), (V, uv, T, N) in merged.items():
+        piece = face3d.mesh_json(V, uv, T, N)
+        if blended:
+            more.append({"mesh": dict(piece, solid=0, **({"tested": [[0, len(T) * 3, alpha]]} if alpha else {})), "tex": tid})
+        else:
+            parts.append({"mesh": dict(piece, **({"cut": alpha / 255} if alpha else {})), "tex": tid})
+    return parts, more, drawn
+
+
+def roof_patterns(planner):
+    """{catalogue GUID: roof top texture name} for the game's roofs (read once)."""
+    return _lot_catalogue(planner)["_roofs"]
+
+
+def lot_roofs(pkg):
+    """[(x0, x1, y0, y1, pattern GUID)] of a lot's roofs, or []."""
+    for e in pkg.of_type(LOT_ROOFS):
+        d = pkg.data(e)
+        k = d.find(struct.pack("<I", LOT_ROOFS))
+        if k < 0:
+            return []
+        try:
+            ver, n = struct.unpack_from("<2I", d, k + 4)
+            size = 44 if ver >= 3 else 36
+            if not 0 <= n <= 4096:
+                return []
+            out = []
+            for j in range(n):
+                _, xa, ya, _, xb, yb, _, _, guid = struct.unpack_from("<iffiffiiI", d, k + 12 + size * j)
+                out.append((min(xa, xb), max(xa, xb), min(ya, yb), max(ya, yb), guid))
+            return out
+        except struct.error:
+            return []
+    return []
+
+
 def _level_at(lv, level, x, y):
     """A floor's height at (x, y) on the lot (between grid corners, in proportion), or None past its levels."""
     w, h, dep, vals = lv
@@ -859,15 +1379,50 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
         got = planner._png(tid, make)
         return tid if got else None
 
-    out = []
+    # (0.86) the ground, walls and roofs at the game's full size where the lot's records and the game's files allow
+    st = os.stat(path)
+    sig = "l3-%s-%d-%x-%x" % (re.sub(r"[^a-z0-9_]", "", prefix)[:12], lot_id, st.st_mtime_ns, st.st_size)
+    place = lambda X, Y, Z: (sx - X, sy - Y, Z - sz)
+    turn = lambda nx, ny, nz: (-nx, -ny, nz)
+    try:
+        ground = lot_ground(planner, p, sig)
+    except Exception as e:  # noqa: BLE001 - the stand-in's ground picture instead
+        log.info("Studio: a lot's ground couldn't be read: %s", e)
+        ground = None
+    try:
+        wall_parts, drawn = lot_wall_parts(planner, p, lv, place, turn, lot_openings(planner, p, gone))
+    except Exception as e:  # noqa: BLE001 - the stand-in's walls instead
+        log.info("Studio: a lot's walls couldn't be read: %s", e)
+        wall_parts, drawn = [], []
+    try:
+        fence_parts, fence_more, fence_drawn = lot_fence_parts(planner, p, lv, place, turn)
+    except Exception as e:  # noqa: BLE001 - the stand-in's fences instead
+        log.info("Studio: a lot's fences couldn't be read: %s", e)
+        fence_parts, fence_more, fence_drawn = [], [], []
+    drawn = drawn + fence_drawn
+    try:
+        roofs, roof_tex = lot_roofs(p), roof_patterns(planner)
+    except Exception as e:  # noqa: BLE001 - the stand-in's roof picture instead
+        log.info("Studio: a lot's roofs couldn't be read: %s", e)
+        roofs, roof_tex = [], {}
+
+    def roof_of(tri):   # (the roof a triangle belongs to: the smallest whose corners, a tile out for the eaves, hold its middle)
+        if not roofs:
+            return None
+        cx, cy = sum(v[0][0] for v in tri) / 3, sum(v[0][1] for v in tri) / 3
+        hold = [r for r in roofs if r[0] - 1 <= cx <= r[1] + 1 and r[2] - 1 <= cy <= r[3] + 1]
+        guid = min(hold, key=lambda r: (r[1] - r[0]) * (r[3] - r[2]))[4] if hold else max({r[4] for r in roofs}, key=[r[4] for r in roofs].count)
+        return _roof_tex(planner, roof_tex.get(guid))
+
+    out, groups = [], {}
     for name, tris in parts.items():
         kind = "terrain" if name == "terrain" else "walls" if name.startswith("walls") else "roofs" if name.startswith("roo") else ""
         if not kind:
             continue   # (the "slices": flat pictures of objects, left out for now)
-        tid = texture(name if kind == "walls" else kind)
+        full = kind == "terrain" and ground
+        tid = ground[0] if full else texture(name if kind == "walls" else kind)
         if not tid:
             continue
-        V, uv, T, N = [], [], [], []
         for tri in tris:
             (p0, _), (p1, _), (p2, _) = tri
             ux, uy, uz = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
@@ -876,21 +1431,45 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
             ln = math.sqrt(nx * nx + ny * ny + nz * nz) or 1.0
             if kind != "walls" and nz < 0:
                 nx, ny, nz = -nx, -ny, -nz
+            if kind == "walls" and drawn and abs(nz) < 0.3 * ln and _on_drawn_wall(drawn, tri):
+                continue   # (drawn at full size)
+            rt = roof_of(tri) if kind == "roofs" else None
+            key = (kind, rt or tid)
+            V, uv, T, N = groups.setdefault(key, ([], [], [], []))
             k = len(V)
+            hx, hy = (nx / ln, ny / ln) if rt else (0.0, 0.0)
+            down = math.hypot(hx, hy)
             for (X, Y, Z), t in tri:   # (half turned about the spot: the lot's front faces Scene's camera, the buildings behind the Sims)
                 V.append((sx - X, sy - Y, Z - sz))
-                uv.append(t if t and kind != "roofs" else (su[0] * X + su[1], sv[0] * Y + sv[1]))
+                if full:
+                    uv.append((X, Y))   # (the lot's own metres: the page lays each texture at its own scale)
+                elif rt and down > 0.05:   # (one cell to a floor tile seen from above, its rows of tiles along the eave, as the game lays them)
+                    ex, ey = -hy / down, hx / down
+                    uv.append((X * ex + Y * ey, (X * hx + Y * hy) / down))
+                elif rt:
+                    uv.append((X, Y))
+                else:
+                    uv.append(t if t and kind != "roofs" else (su[0] * X + su[1], sv[0] * Y + sv[1]))
                 N.append((-nx / ln, -ny / ln, nz / ln))
             T.append((k, k + 1, k + 2))
+    for (kind, tid), (V, uv, T, N) in groups.items():
+        if not T:
+            continue
         # (13d) which kind each part is, for the page's walls up, cut away or down, and its floors shown
-        out.append({"mesh": dict(face3d.mesh_json(V, uv, T, N), **{"terrain": {"ground": 1}, "walls": {"wall": 1}, "roofs": {"roof": 1}}[kind]), "tex": tid})
+        extra = {"terrain": {"ground": 1}, "walls": {"wall": 1, "cut": 0.5}, "roofs": {"roof": 1}}[kind]   # (the stand-in's fences: see-through where the game's are)
+        if kind == "terrain" and ground:
+            extra = dict(extra, repeat=1, terr=ground[1])
+        elif kind == "roofs" and tid != texture("roofs"):
+            extra = dict(extra, repeat=1)
+        out.append({"mesh": dict(face3d.mesh_json(V, uv, T, N), **extra), "tex": tid})
+    out += wall_parts + fence_parts
     if not out:
         return None
     try:
         out += lot_floor_parts(planner, p, lv, (min(xs), max(xs), min(ys), max(ys)), lambda X, Y, Z: (sx - X, sy - Y, Z - sz))
     except Exception as e:  # noqa: BLE001 - the lot is still drawn without its floors
         log.info("Studio: a lot's floors couldn't be laid: %s", e)
-    more, things, listed = [], None, None
+    more, things, listed = list(fence_more), None, None
     if objects:   # (0.83: the things on the lot, each the game's own model where it stands)
         try:
             got = lot_objects(planner, p, lambda X, Y, Z: (sx - X, sy - Y, Z - sz), lambda nx, ny, nz: (-nx, -ny, nz), gone)
@@ -899,7 +1478,7 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
             got = None
         if got:
             out += got["parts"]
-            more = got["more"]
+            more += got["more"]
             things = got["counts"]
             listed = got["things"]
     info = {"w": round(max(xs) - min(xs)), "d": round(max(ys) - min(ys)), "spot": [round(sx, 3), round(sy, 3)], "level": level, "floors": floors}
@@ -1022,7 +1601,7 @@ def _object_pieces(planner, model, mats):
             tex = face3d._txmt_texture(md2) if md2 else None
             if not tex:
                 continue
-            tid = planner._tid("o", tex)
+            tid = planner._tid("ob", tex)
             if not planner._png(tid, lambda name=tex: planner.tex._load(name, face3d.TEXTURE_SIZE, decode=False, get=lambda key: planner._obj_res("txtr", key))):
                 continue
             used = sorted({j for t in tris for j in t})
@@ -3437,6 +4016,9 @@ WHATS_NEW = [
               "Things on a lot can be made scene pieces for Sims to sit or lie on, or taken away and put back.",
               "Add who lives here brings in the household on the lot, and visitors the Live link sees there.",
               "Follow the selected Sim, in View, keeps the camera on them."]],
+    ["0.86", ["A lot's ground, wallpapers, roofs and fences are drawn with the game's own textures at full size.",
+              "The ground shows its painted grass, dirt and paths, laid as the game lays them.",
+              "Furniture and the things on a lot use their full-size textures too, so close-ups stay sharp."]],
 ]
 
 
