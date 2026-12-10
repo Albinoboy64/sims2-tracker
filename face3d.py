@@ -2609,6 +2609,13 @@ STANCES = [("stand", "Standing", ["{a}-pose-neutral-stand-cas", "{a}-pose-neutra
           [("photo%d" % k, "Photo pose %d" % k, ["{a}-uipose-{s}%02d" % k]) for k in range(1, 9)]
 STANCE_KEYS = [k for k, _, _ in STANCES]
 AGE_LETTER = {0: "p", 1: "c", 2: "t", 3: "a", 4: "e", 5: "b"}
+BABY_BODY = "bubodynaked"   # (Studio 0.95) the game's baby body outfit (every skin tone: its texture is the tone's own)
+# (Studio 0.95) a baby's own body poses, lying on their back as the game's babies do on their own: the game's "stand"
+# for a baby is the in-arms pose, a metre up
+BABY_STANCES = [("stand", "Lying awake", ["b-floor-idle-loopbreathe"]),
+                ("b-sleep", "Asleep", ["b-floor-sleep-loopbreathe"]),
+                ("b-cry", "Crying", ["b-floor-cry-loopfastsquall"])]
+BABY_STANCE_KEYS = [k for k, _, _ in BABY_STANCES]
 
 
 def _stance_moment(anim):
@@ -4187,13 +4194,14 @@ class Planner:
         """{name: (package, offset, size, compressed)} of the game's Sim skeletons and the animations STANCES may
         use, found once (in the Sims3D packages, where expressions() finds the faces' animations)."""
         if self.__dict__.get("_bfiles") is None:
-            want = {pat.format(a=a, s=x) + "_anim" for _, _, pats in STANCES + ANIMS for pat in pats for a in "pctae" for x in "fm"}
+            want = {pat.format(a=a, s=x) + "_anim" for _, _, pats in STANCES + ANIMS for pat in pats for a in "pctaeb" for x in "fm"}   # (b: Studio's babies)
             want |= {pat + "_anim" for _, _, pats in PAIR_ANIMS + COUPLE_STANCES for pat in pats}
             want |= {pat + "_anim" for _, _, _, pats in OBJECT_POSES for pat in pats}
             want |= {name + "_anim" for name in PAIR_BASES.values()}
             want |= {name + "_anim" for alt in PAIR_SEXED.values() for name in alt.values()}
             want |= {name + "_anim" for _, _, name in FACE_ANIMS}
             want.add(ELDER_STOOP)   # (0.72)
+            want |= {pat + "_anim" for _, _, pats in BABY_STANCES for pat in pats}   # (Studio 0.95)
             want |= {pat.format(l=x) + "_anim" for _, _, pats in PET_STANCES + PET_ANIMS for pat in pats for x in "dlfwk"}
             skels = set(SKELETONS.values()) | {x + "uskel_cres" for x in "dlfwk"}
             out = {}
@@ -4236,6 +4244,8 @@ class Planner:
         age; both halves are then scaled across the floor by one amount, as Planner.pair scales an interaction's
         (scaled_pair_anim), so a teen and an adult line up. Each scaled to its own Sim, an arm round the
         shoulder floated or sank."""
+        if age == 5 and not self.__dict__.get("_studio"):   # (Studio 0.95: a baby's body poses are Studio's Scene's only)
+            return None
         cache = self.__dict__.setdefault("_stances", {})
         head = self.__dict__.get("_head_turns")
         partner = partner if key in COUPLE_STANCE_KEYS and partner not in (None, age) else None
@@ -4243,7 +4253,7 @@ class Planner:
         if ck not in cache:
             cache[ck] = None
             sk = self._body_res(SKELETONS.get(age, "auskel_cres"), read_skeleton)
-            entry = next((x for x in STANCES + COUPLE_STANCES + [(k, lab, pats) for k, lab, _, pats in OBJECT_POSES] if x[0] == key), None)
+            entry = next((x for x in (BABY_STANCES if age == 5 else STANCES + COUPLE_STANCES + [(k, lab, pats) for k, lab, _, pats in OBJECT_POSES]) if x[0] == key), None)
             for name in (anim_names(entry[2], age, sex) if entry and sk else []):   # (teens and elders: then the adults')
                 an = self._body_res(name, read_anim)
                 k = anim_scale(an, sk, lambda tag: self._body_res(tag + "_cres", read_skeleton),
@@ -4283,7 +4293,7 @@ class Planner:
 
     def stances(self, age, sex):
         """The body poses offered for this age and sex (STANCE_KEYS that work)."""
-        return [k for k in STANCE_KEYS if self._stance(age, sex, k)]
+        return [k for k in (BABY_STANCE_KEYS if age == 5 else STANCE_KEYS) if self._stance(age, sex, k)]
 
     def _anim(self, age, sex, key):
         """(skeleton, animation scaled to it) for one of ANIMS at this age and sex, or None if none of the game's
@@ -4495,7 +4505,7 @@ class Planner:
                 if low:
                     made, under = list(made) + list(low), bkey
                     break
-        pfx = {0: "pu", 1: "cu", 2: "t" + sex, 3: "a" + sex, 4: "e" + sex}[age]
+        pfx = {0: "pu", 1: "cu", 2: "t" + sex, 3: "a" + sex, 4: "e" + sex, 5: "bu"}[age]   # (5: Studio's babies, BABY_BODY)
         skin_tex = self.skin_body(skin_guid, age, sex) or "%sbodynaked-nude-s%d" % (pfx, max(1, min(4, tone)))
         if shape and shape[2] and age in (2, 3, 4) and not self.skin_body(skin_guid, age, sex):
             # (0.72) the game's fitness skin (fit: nudecut, fat: nudesoft), for teens, adults and elders, who have one
@@ -5382,6 +5392,8 @@ class Planner:
             choices = self.outfit_choices(age, sex, outfit) or self.outfit_choices(age, sex, "everyday")
             rng = orng or random.Random(seed)
             keys += [choices[rng.randrange(len(choices))]] if choices else []
+            if age == 5 and self.__dict__.get("_studio"):   # (Studio 0.95) a baby's body: the game's one baby body, hidden from Create-a-Sim
+                keys += [k for k, v in self.install.idx.get("outfits", {}).items() if v[0].startswith(BABY_BODY)][:1]
             for okey in keys:
                 # (their own saved bottom with their own top, for the whole body)
                 low = next((t.get(16) for t in tries if t and t.get(4) == okey and t.get(16)), None)

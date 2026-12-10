@@ -2254,7 +2254,7 @@ class Handler(BaseHTTPRequestHandler):
         if studio not in ("", "1") or (studio and whole != "whole") or (partner and not studio):
             return self._send(400, {"error": "bad request"})
         if outfit not in face3d.OUTFIT_CATS or pose not in [""] + face3d.HEAD_POSES or whole not in ("", "whole") \
-                or stance not in [""] + face3d.STANCE_KEYS + face3d.PET_STANCE_KEYS + face3d.COUPLE_STANCE_KEYS + face3d.OBJECT_POSE_KEYS \
+                or stance not in [""] + face3d.STANCE_KEYS + face3d.PET_STANCE_KEYS + face3d.COUPLE_STANCE_KEYS + face3d.OBJECT_POSE_KEYS + face3d.BABY_STANCE_KEYS \
                 or anim not in [""] + face3d.ANIM_KEYS + face3d.PET_ANIM_KEYS + face3d.PAIR_ANIM_KEYS \
                 or (anim and whole != "whole"):
             return self._send(400, {"error": "bad request"})

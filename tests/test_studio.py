@@ -2388,23 +2388,30 @@ class StudioRoutes(TempCase):
     def test_childrens_interactions(self):
         """(0.36) the interactions with children and toddlers: the table is the game's own halves for each pair of
         ages, the list goes to the page, and the route takes only ages, sexes and a key it has for those ages."""
-        kinds = {"a2a": ("a2a-", "a2a-"), "a2c": ("a2c-", "c2a-"), "c2c": ("c2c-", "c2c-"), "a2p": ("a2p-", "p2a-"), "c2p": ("c2p-", "p2c-"), "p2p": ("p2p-", "p2p-")}
+        kinds = {"a2a": ("a2a-", "a2a-"), "a2c": ("a2c-", "c2a-"), "c2c": ("c2c-", "c2c-"), "a2p": ("a2p-", "p2a-"), "c2p": ("c2p-", "p2c-"), "p2p": ("p2p-", "p2p-"),
+                 "a2b": (("a2b-", "a-idle-carrybaby"), ("b2a-", "b-idle-carrybaby"))}   # (0.95: the carry is the game's carrying idle)
         seen = set()
         for key, label, kind, dist, a, b in studio.KID_PAIRS:
             with self.subTest(key=key, kind=kind):
                 self.assertNotIn((key, kind), seen)
                 seen.add((key, kind))
                 self.assertTrue(a.startswith(kinds[kind][0]) and b.startswith(kinds[kind][1]), (a, b))
-                self.assertTrue(dist in ("shared", "carried", "bed", "sofa") or (isinstance(dist, (int, float)) and 0 < dist < 1.5), dist)
+                self.assertTrue(dist in ("shared", "carried", "bed", "sofa", "baby") or (isinstance(dist, (int, float)) and 0 < dist < 1.5), dist)
+                self.assertEqual(dist == "baby", key in studio.BABY_PLACE)   # (0.95: a baby in arms is placed by BABY_PLACE)
                 self.assertTrue(label[:1].isupper() and len(label.split()) <= 5 and "!" not in label, label)
         self.assertEqual(studio.kid_kind(3, 1), "a2c")
         self.assertEqual(studio.kid_kind(1, 3), None)   # (the older one leads: the page swaps them)
         self.assertEqual(studio.kid_kind(0, 0), "p2p")
         self.assertEqual(studio.kid_kind(3, 3), "a2a")   # (0.38: two teens or older: Studio's few beside face3d's own)
+        self.assertEqual([studio.kid_kind(a, 5) for a in (2, 3, 4)], ["a2b"] * 3)   # (0.95: a teen or older with a baby)
+        self.assertEqual([studio.kid_kind(1, 5), studio.kid_kind(5, 3), studio.kid_kind(5, 5)], [None] * 3)
+        self.assertTrue(all(0 <= f < 0.5 and 0.5 < up < 2.0 for f, up in studio.BABY_PLACE.values()))
         self.assertTrue(set(studio.KID_BASES) <= {p[0] for p in studio.KID_PAIRS})
         code, r = self.req("GET", "/api/studio/kidpairs.json")
         self.assertEqual(code, 200)
         self.assertEqual(len(r["pairs"]), len(studio.KID_PAIRS))
+        self.assertNotIn("baby", [p[3] for p in r["pairs"]])   # (the page plays a baby in arms on the carrier's spot)
+        self.assertIn(["bbounce", "Hold and bounce", "a2b", "shared"], r["pairs"])
         for q in ("pair=hug&aa=3&sa=f&ab=3&sb=m", "pair=hug&aa=1&sa=f&ab=3&sb=m", "pair=hug&aa=x&sa=f&ab=1&sb=m",
                   "pair=hug&aa=3&sa=q&ab=1&sb=m", "pair=notakey&aa=3&sa=f&ab=1&sb=m", "pair=marymack&aa=3&sa=f&ab=1&sb=m"):
             with self.subTest(q=q):
@@ -2443,6 +2450,21 @@ class StudioRoutes(TempCase):
                 self.assertEqual(self.req("GET", "/api/studio/kidpair.json?" + q)[0], 400)
         self.assertIn("error", self.req("GET", "/api/studio/kidpair.json?pair=praise&aa=3&sa=f&pet=d")[1])
 
+    def test_baby_poses_are_studio_only(self):
+        """(0.95) a baby's body poses: the game's own lying clips, offered only in Studio (the tracker's own views of a
+        baby stay as they were: face3d asks for none outside it), with Studio's own labels on the page."""
+        import face3d
+        self.assertEqual(face3d.BABY_STANCE_KEYS[0], "stand")
+        self.assertTrue(all(len(p) == 1 and p[0].startswith("b-floor-") for _, _, p in face3d.BABY_STANCES))
+
+        class Tracker:   # (no photo studio: _stance answers before reading anything)
+            pass
+        self.assertIsNone(face3d.Planner._stance(Tracker(), 5, "m", "stand"))
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web", "scene.js"), encoding="utf-8") as f:
+            page = f.read()
+        labels = re.search(r"const BABY_POSES = \{([^}]*)\}", page).group(1)
+        self.assertEqual(re.findall(r'"?([\w-]+)"?: "', labels), face3d.BABY_STANCE_KEYS)
+
     def test_first_hand_targets_fill_only_what_is_missing(self):
         """(0.38) a half held only by second targets gets a first one with the same weight; one with its own keeps it."""
         k = lambda v: [[(0, v)], [(0, v)], [(0, v)]]   # noqa: E731
@@ -2453,6 +2475,17 @@ class StudioRoutes(TempCase):
         own = {"bones": {"r_handcontrol0": {"pos": k(0.2)}, "r_handcontrol1": {"pos": k(0.1)}}, "ik": {"r_handcontrol0_a": [(0, 1.0)], "r_handcontrol1_a": [(0, 0.0)]}}
         self.assertEqual(studio._with_first_targets(own), own)
         self.assertNotIn("r_handcontrol0", studio._with_first_targets(held_only)["bones"])
+        # (0.95) a first target never used (weight 0 all through) beside a second is dropped, so the arm holds by the
+        # second (patting a baby); one in use, or without a second, stays
+        unused = {"bones": {"l_handcontrol0": {"pos": k(0.9)}, "l_handcontrol0rot": {}, "l_handcontrol1": {"pos": k(0.1)}},
+                  "ik": {"l_handcontrol0_a": [(0, 0.0), (1, 0.0)], "l_handcontrol1_a": [(0, 1.0)]}}
+        got = studio._unused_first_targets(unused)
+        self.assertEqual(sorted(got["bones"]), ["l_handcontrol1"])
+        self.assertEqual(got["ik"], {"l_handcontrol1_a": [(0, 1.0)]})
+        self.assertIn("l_handcontrol0", unused["bones"])   # (the clip itself untouched)
+        self.assertEqual(studio._unused_first_targets(own), own)
+        alone = {"bones": {"r_handcontrol0": {"pos": k(0.2)}}, "ik": {"r_handcontrol0_a": [(0, 0.0)]}}
+        self.assertEqual(studio._unused_first_targets(alone), alone)
 
     def test_furniture_from_downloads(self):
         """(0.44) custom furniture: the list and a piece are asked for by a short id only, and a view of Downloads'

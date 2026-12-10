@@ -3009,7 +3009,15 @@ KID_PAIRS = [("joke", "Tell a joke", "a2c", 0.7, "a2c-insidejoke-accept-teller",
              ("grapple", "Grapple", "a2a", "shared", "a2a-soc-fightattack-fighter-loopgrapple", "a2a-soc-fightattack-fightee-loopgrapple"),
              ("tackle", "Tackle", "a2a", "shared", "a2a-soc-fightattack-fighter-looptackle", "a2a-soc-fightattack-fightee-loopdodge"),
              ("headlock", "Headlock", "a2a", "shared", "a2a-soc-fightattack-fighter-loopheadlock", "a2a-soc-fightattack-fightee-loopheadlock"),
-             ("hug", "Hug", "p2p", 0.32, "p2p-toddlerhug-accepter", "p2p-toddlerhug-acceptee")]
+             ("hug", "Hug", "p2p", 0.32, "p2p-toddlerhug-accepter", "p2p-toddlerhug-acceptee"),
+             # (0.95) a teen or older with a baby: the game's own pairs (BABY_PLACE says where the baby is held)
+             ("bcarry", "Carry them", "a2b", "baby", "a-idle-carrybaby-breathe", "b-idle-carrybaby-breathe"),
+             ("bbounce", "Hold and bounce", "a2b", "baby", "a2b-soc-holdbaby-loopbounce", "b2a-soc-holdbaby-loopbounce"),
+             ("bnuzzle", "Nuzzle", "a2b", "baby", "a2b-soc-holdbaby-loopnuzzle", "b2a-soc-holdbaby-loopnuzzle"),
+             ("bpat", "Pat their back", "a2b", "baby", "a2b-soc-holdbaby-looppat", "b2a-soc-holdbaby-looppat"),
+             ("bplay", "Bounce in the air", "a2b", "baby", "a2b-soc-playwithbaby-loopbounce", "b2a-soc-playwithbaby-loopbounce"),
+             ("bportl", "Portrait, left arm", "a2b", "shared", "a2b-portraitpose-holdleftarm", "b2a-portraitpose-holdleftarm"),
+             ("bportr", "Portrait, right arm", "a2b", "shared", "a2b-portraitpose-holdrightarm", "b2a-portraitpose-holdrightarm")]
 CARRY_LIFT = 0.05   # (a carried toddler's hips this far above the carrier's, in metres)
 # Where each held hand hangs (pair_frames' attach_to): the game's own "...target_surface" bones, the places on a body
 # its animations hold, chosen by trying every bone of the other Sim for the keyed target and keeping those in reach
@@ -3017,15 +3025,25 @@ CARRY_LIFT = 0.05   # (a carried toddler's hips this far above the carrier's, in
 # hands on the carrier's right shoulder and back; a toss holds both hips)
 _CARRY_HOLD = {"a": {"l": ("l_hiptarget_surface",), "r": ("backtarget_surface", "r_hiptarget_surface", "l_shouldertarget_surface")},
                "b": {"l": ("r_shouldertarget_surface",), "r": ("backtarget_surface", "r_shouldertarget_surface")}}
+# (0.95) A baby in arms: the game puts the baby where its slot on the carrier says, which neither half keys, so the
+# baby's half is moved (forward, up; metres at adult size) to where the carrier's hand targets are within an arm's
+# reach (0.42-0.5 m from the shoulder) all through and the baby is as far from the carrier's spine as in the game's
+# own portrait holds, which are made in one space (0.19-0.21 m): found by trying places on every frame. The hands
+# hold the baby's bottom and back (the bones each half's hand targets name: bottomtarget_surface, spine_grip). The
+# carry is the game's own carrying idle; the portrait poses need no moving.
+BABY_PLACE = {"bcarry": (0.32, 1.14), "bbounce": (0.10, 0.84), "bnuzzle": (0.12, 0.84), "bpat": (0.14, 0.84), "bplay": (0.0, 1.5)}
+_BABY_HOLD = {"a": {"l": ("bottomtarget_surface",), "r": ("spine_grip",)}}
 KID_ATTACH = {"carry": _CARRY_HOLD, "snuggle": _CARRY_HOLD,
               "tossup": {"a": {"l": ("l_hiptarget_surface",), "r": ("r_hiptarget_surface",)}},
-              "pillow": {"a": ("own:r_hand",), "b": ("own:r_hand",)}}   # (0.38: the pillow in their own right hand, as face3d.PAIR_ATTACH)
+              "pillow": {"a": ("own:r_hand",), "b": ("own:r_hand",)},   # (0.38: the pillow in their own right hand, as face3d.PAIR_ATTACH)
+              "bcarry": _BABY_HOLD, "bbounce": _BABY_HOLD, "bnuzzle": _BABY_HOLD, "bpat": _BABY_HOLD,   # (0.95)
+              "bplay": {"a": {"l": ("spine_grip",), "r": ("spine_grip",)}}}
 KID_BASES = {"bedplay": "a2o-bed-relax-loop-breathe"}   # (0.38: the pose a pair is laid over, as face3d.PAIR_BASES)
 KID_FLOORED = {"grapple", "tackle", "headlock"}   # (0.41: kept above the floor, frame by frame)
 # (0.41) the second Sim moved across the floor (metres, in the first's frame) before the hands are worked out: found by
 # trying places for the headlock's other Sim until the first's hands reach a bone of theirs in every frame
 KID_SHIFT = {"headlock": (0.0, -0.25)}
-KID_KINDS = {"a2a": ((2, 3, 4), (2, 3, 4)), "a2c": ((2, 3, 4), (1,)), "c2c": ((1,), (1,)), "a2p": ((2, 3, 4), (0,)), "c2p": ((1,), (0,)), "p2p": ((0,), (0,))}
+KID_KINDS = {"a2a": ((2, 3, 4), (2, 3, 4)), "a2c": ((2, 3, 4), (1,)), "c2c": ((1,), (1,)), "a2p": ((2, 3, 4), (0,)), "c2p": ((1,), (0,)), "p2p": ((0,), (0,)), "a2b": ((2, 3, 4), (5,))}
 KID_PAIRS_FORMAT = 1
 # (0.37) A teen or older with a pet: the game's halves by the pet's skeleton letter (face3d.pet_letter: d large dog,
 # l small dog, f cat, w puppy, k kitten), "{p}" in the names; the Sim leads. dist as KID_PAIRS, set by eye.
@@ -3119,6 +3137,11 @@ def _pair_of(planner, key, specs, dist, touch=None):
     dist = dist * k if isinstance(dist, (int, float)) else dist
     if touch and isinstance(dist, (int, float)):
         dist = face3d.pair_distance(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, touch)
+    if dist == "baby":   # (0.95: held where BABY_PLACE says)
+        fwd, up = BABY_PLACE[key]
+        halves[1][1] = _shifted(halves[1][1], 0.0, fwd * k, up * k, halves[1][0])
+        halves[0][1] = _unused_first_targets(halves[0][1])
+        dist = "shared"
     if dist == "carried":
         WA, WB = {}, {}
         face3d.pose_skeleton(halves[0][0], halves[0][1], 0.0, world_out=WA)
@@ -3227,6 +3250,19 @@ def _lifted(anim, up, sk):
     if "pos" not in bones.get("root_trans", {}):
         bones["root_trans"] = dict(bones.get("root_trans", {}), pos=[[(0, rest[0])], [(0, rest[1])], [(0, rest[2] + up)]])
     return dict(anim, bones=bones)
+
+
+def _unused_first_targets(anim):
+    """(0.95) An animation without the first hand targets it never uses (weight 0 all through) where the hand holds
+    the other Sim by its second: patting a baby keys one for the left hand, which left that arm at rest, held out."""
+    bones, ik = dict(anim["bones"]), dict(anim["ik"])
+    for side in "lr":
+        w0, w1 = ik.get(side + "_handcontrol0_a"), ik.get(side + "_handcontrol1_a")
+        if w0 is not None and w1 and all(abs(v) < 1e-6 for _, v in w0):
+            for n in ("_handcontrol0", "_handcontrol0rot", "_handcontrol0_noxyzoffset"):
+                bones.pop(side + n, None)
+            ik.pop(side + "_handcontrol0_a")
+    return dict(anim, bones=bones, ik=ik)
 
 
 def _with_first_targets(anim):
@@ -6424,7 +6460,8 @@ def handle_get(h, path, qs):
     if m:
         return kids_across(h, m.group(1), m.group(2), qs)
     if path == "/api/studio/kidpairs.json":   # (0.36: the interactions with children and toddlers, for the page's menus)
-        return h._send(200, {"pairs": [[k, lab, kind, d] for k, lab, kind, d, *_ in KID_PAIRS],
+        # ("baby": held at BABY_PLACE from the carrier's own spot, so "shared" to the page)
+        return h._send(200, {"pairs": [[k, lab, kind, "shared" if d == "baby" else d] for k, lab, kind, d, *_ in KID_PAIRS],
                              "pets": [[k, lab, pets, d] for k, lab, pets, d, *_ in PET_PAIRS]})
     if path == "/api/studio/kidpair.json":
         return kid_pair_route(h, qs)
