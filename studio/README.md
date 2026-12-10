@@ -16,7 +16,7 @@ Create parts) fill the window.
 
 ## What's new
 
-- **0.88** (natural hands, chair sitting, poses on the beat; 10 Dec): copied hands are a blend of the game's own hand
+- **0.89** (natural hands, chair sitting, poses on the beat; 10 Dec): copied hands are a blend of the game's own hand
   shapes (`naturalHands`: each frame's mix of the six shapes nearest the person's, eased over three frames), kept
   through gaps of up to six frames where the hand reader lost the hand, and easing to the game's relaxed hand over
   a second when it's gone for longer. The wrist turns halfway between the body reader's rough hand points and the
@@ -28,6 +28,16 @@ Create parts) fill the window.
   from its autocorrelation, a dynamic-programming beat chain; nothing when no beat stands out) and each key pose
   comes to rest on the nearest beat or half beat (`onBeat`). Measured: Hiplet's body copy unchanged to the last
   digit; its wrists' middle bend 29 to 35 degrees (left), 35 to 38 (right).
+- **0.88** (roof caps, valleys and the right storey heights; 10 Dec): the gaps 0.87 left on lots.
+  - **Storeys.** A lot's level tables start from its lowest level: -1 on lots with a pool, 0 on the rest (the wall
+    graph's header says which). They were read as if every lot started from -1, so on lots without a pool every wall
+    and fence stood a storey too high, through the roof. They're now made to start from -1 on every lot.
+  - **Roofs.** Ridges and hips get the ridge-cap cell of the roof's atlas down each side, and valleys (where two roofs
+    cut into each other) the valley cell. Each is drawn only where it shows, not where another roof piece lies over it.
+  - **Walls under roofs.** A wall stops just under the roof over it; an attic wall (the game's gables) goes up to it.
+  - **Depth.** The page's depth is now a camera lens's, so walls just under a big roof no longer show through as
+    pale stripes across its middle.
+  - **Foundations.** The brick sides come from the game's catalogue scripts ("foundationbrick" is wall_brick_base).
 - **0.87** (lot textures at full size; 10 Dec): the lot file's own model is the game's stand-in for the neighbourhood
   view (one 128-pixel picture for its ground, one for every few walls), so close up it was a blur. Scene now draws a
   lot from its own records with the game's textures at their full size: the ground's base and paint layers blended in
@@ -1571,8 +1581,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 - Voices (0.84): the mood list comes from the event names and may put a few lines in the wrong mood; 1,478 of an
   adult's lines are under "Everything else". Pitch is not changed per Sim.
 - Lots (0.83, 0.85): custom objects and custom floors (Downloads) aren't drawn yet, nor are lights lit, doors open
-  or things animated. Roofs are drawn with their plain tiles only (no ridge caps, hips or valleys), and custom
-  wallpapers, fences and roofs (Downloads) and a foundation's brick sides keep the lot's low-detail picture. The
+  or things animated. Custom wallpapers, fences and roofs (Downloads) keep the lot's low-detail picture: the
+  catalogue readers look only in the game's folders, and the Legacy copy has no custom content to check them on. The
   first lot opened after starting takes 2-3 seconds longer while the game's catalogue and ground textures are read.
   A floor's tile
   is drawn whole in its most common covering (diagonal floors show one of their two). Things on the lot can't be
@@ -1584,7 +1594,7 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   of that shot. A shot's line-up is one place per Sim (0.86), so dancers who cross each other within a shot keep
   their own copied travel but not the crossing itself. A Sim is drawn about 3% shorter than their performer (the copy's height reading runs a little low). People the people search misses (small, far away or turned away) can't be picked, about 1 in 6
   appearances on the songs measured.
-- Copying (0.88): a sit shorter than 1.2 s (quick sit-to-stand repeats) is still copied as a half stand. The beat
+- Copying (0.89): a sit shorter than 1.2 s (quick sit-to-stand repeats) is still copied as a half stand. The beat
   is found only where one stands out; a live recording with a crowd gets none, and its poses stay where the person
   paused.- A possible child (step 5) uses Studio's own furniture poses (0.37), not the game's plain "o-" seat poses, which
   come only with a neighbourhood Sim's own stage.

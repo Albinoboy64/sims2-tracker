@@ -7,6 +7,15 @@
    (F3D_BACKDROPS) or {image} (an ImageBitmap). Returns null without WebGL 2. */
 "use strict";
 (() => {
+  // (0.88) depth as a camera's lens gives it, between the nearest and farthest drawn (what it looks at, 1 / zr either
+  // side; never nearer than 10 cm): the graphics card reads it in proportion across each triangle, which a depth in
+  // proportion to the distance itself doesn't survive. A lot's roofs are triangles 15 m across, and with the old depth
+  // the walls just under them showed through their middles.
+  const ZCLIP = `float zclip(float depth, float dist, float zr) {
+  float nr = max(0.1, dist - 1.0 / zr), fr = dist + 1.0 / zr;
+  return ((fr + nr) * depth - 2.0 * fr * nr) / (fr - nr);
+}
+`;
   const VS = `#version 300 es
 in vec3 p; in vec2 t; in vec3 n; uniform vec4 frame; uniform vec4 rot; uniform float dist; uniform vec4 place; uniform vec2 pan; uniform float zr;
 uniform vec3 L[8]; uniform vec3 K[8]; uniform float gain;
@@ -16,7 +25,7 @@ in vec4 bi; in vec4 bw; uniform int skinned; uniform vec4 B[288]; uniform float 
 out vec2 vt; out vec3 vc; out float wz; out float wn;
 vec3 xf(int b, vec3 v, float w1) { vec4 r0 = B[3 * b], r1 = B[3 * b + 1], r2 = B[3 * b + 2]; return vec3(dot(r0.xyz, v) + r0.w * w1, dot(r1.xyz, v) + r1.w * w1, dot(r2.xyz, v) + r2.w * w1); }
 vec3 turn(vec3 q) { float x = q.x * rot.x - q.y * rot.y, y = q.x * rot.y + q.y * rot.x; return vec3(x, y * rot.z - q.z * rot.w, y * rot.w + q.z * rot.z); }
-void main() {
+${ZCLIP}void main() {
   vec3 P = p, N = n;
   if (skinned == 1) {
     vec3 sp = vec3(0.0), sn = vec3(0.0); float tot = 0.0;
@@ -34,7 +43,7 @@ void main() {
   vc = min(gain * dif, vec3(1.0)); vt = t;
   wz = pp.z; wn = q.y;   // (13d: its height, and how far in front of what the camera looks at)
   float depth = dist - q.y;
-  gl_Position = vec4(-q.x * frame.z, q.z * frame.z * frame.w, (depth - dist) * depth * zr, depth);
+  gl_Position = vec4(-q.x * frame.z, q.z * frame.z * frame.w, zclip(depth, dist, zr), depth);
 }`;
   const GHOST_ALPHA = 0.55;   // how see-through a ghost is (ours)
   const WALL_LOW = 0.35;      // (13d) how high walls stay with them cut away or down (ours, as the game's look)
@@ -113,13 +122,13 @@ void main() {
   const FLOOR_VS = `#version 300 es
 in vec2 q; uniform float hsz; uniform vec4 frame; uniform vec4 rot; uniform float dist; uniform vec4 place; uniform vec2 pan; uniform float zr; out vec2 uv;
 vec3 turn(vec3 v) { float x = v.x * rot.x - v.y * rot.y, y = v.x * rot.y + v.y * rot.x; return vec3(x, y * rot.z - v.z * rot.w, y * rot.w + v.z * rot.z); }
-void main() {
+${ZCLIP}void main() {
   uv = 0.5 + 0.5 * q;
   vec3 p = vec3(q * hsz, 0.003);
   vec3 pp = vec3(place.z * p.x - place.w * p.y + place.x, place.w * p.x + place.z * p.y + place.y, p.z);
   vec3 v = turn(pp - vec3(frame.x + pan.x, pan.y, frame.y));
   float depth = dist - v.y;
-  gl_Position = vec4(-v.x * frame.z, v.z * frame.z * frame.w, (depth - dist) * depth * zr, depth);
+  gl_Position = vec4(-v.x * frame.z, v.z * frame.z * frame.w, zclip(depth, dist, zr), depth);
 }`;
   const FLOOR_FS = `#version 300 es
 precision mediump float; uniform sampler2D img; uniform float strength; in vec2 uv; out vec4 o;
