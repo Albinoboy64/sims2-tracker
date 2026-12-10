@@ -328,7 +328,12 @@
       await Studio.scene({guids: [sim("Arthur").guid]});
       await until(() => sceneOpen() && S.scene.sims.length === 1, "Arthur in the scene");
       await StudioScene.soundDialog(0);
-      await until(() => q("#scSndBody") && (q("#scSndSet") || /didn.t find/.test(q("#scSndBody").textContent) || q("[data-snd-tab=own].on")), "the sound picker", 20000);
+      await until(() => q("#scSndBody") && (q("#scSndSet") || q("#scVoSpk") || /didn.t find/.test(q("#scSndBody").textContent) || q("[data-snd-tab=own].on")), "the sound picker", 20000);
+      // (0.84) a Sim's picker opens on their own voice (here with no game files: it says so)
+      if (q("[data-snd-tab=voice].on")) ok(q("#scVoSpk") || /didn.t find the game.s voice files/.test(q("#scSndBody").textContent), "Their voice, or why not");
+      eq(StudioScene.speakerOf({sim: {age: "Adult", gender: "Female", voice: 28573}}, {}), "af" + (28573 & 1 ? "b" : "a"), "an adult's voice from their Voice Type");
+      eq([["Teen", "Male"], ["Elder", "Female"], ["Child", "Male"], ["Young Adult", "Male"]].map(([age, gender]) => StudioScene.speakerOf({sim: {age, gender}}, {})), ["tma", "efa", "ca", "ama"], "other ages' voices");
+      eq(StudioScene.speakerOf({sim: {species: "Large dog"}}, {}), "nla", "a large dog's voice");
       q("[data-snd-tab=own]").click();
       await until(() => /None yet|Use/.test(q("#scSndBody").textContent), "your own sounds");
       ok(q("#scSndFile") && q("#scSndMic"), "Add a sound file and Record with the microphone");

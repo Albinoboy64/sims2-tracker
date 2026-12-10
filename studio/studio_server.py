@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "0.83"
+VERSION = "0.84"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -2190,11 +2190,12 @@ def _wear(v):
 
 
 def _sim_sound(v):
-    """A Sim's sound on the timeline (step 9): {src: "game:<set>:<clip>" or "own:<id>", at: seconds, lips: lip sync on}."""
+    """A Sim's sound on the timeline (step 9): {src: "game:<set>:<clip>", "own:<id>" or (0.84) "voice:<speaker>:<mood>:
+    <seconds>:<seed>" (studio/voices.py), at: seconds, lips: lip sync on}."""
     if v is None:
         return None
     v = _dict(v, ("src", "at", "lips", "name"), "sounds")
-    src = _text(v.get("src"), 80, r"game:[a-z0-9_.-]{1,60}:[0-9a-f]{8}|own:[0-9a-f]{16}")
+    src = _text(v.get("src"), 80, r"game:[a-z0-9_.-]{1,60}:[0-9a-f]{8}|own:[0-9a-f]{16}|voice:[a-z]{1,3}:[a-z]{2,10}:[0-9]{1,2}:[0-9]{1,9}")
     if not src:
         raise Bad("a Sim's sound in the scene isn't what the Studio writes")
     return {"src": src, "at": _num(v.get("at", 0), 0, 60), "lips": _flag(v.get("lips", True)), "name": _text(v.get("name"), 120)}
@@ -3103,6 +3104,7 @@ WHATS_NEW = [
     ["0.82", ["Pets' faces move in their interactions with Sims, as the game moves them: eyes, brows, smiles and growls."]],
     ["0.83", ["A lot now shows the things on it: the game's own furniture, windows, fences and plants where they stand, in their colours.",
               "Things on the lot can be switched off in the lot box, for a quicker, plainer backdrop."]],
+    ["0.84", ["Sims can talk in the game's own voices: Their voice, in a Sim's sound, picks lines by mood, or a run of them for a few seconds."]],
 ]
 
 
@@ -4254,6 +4256,28 @@ def _sound_sets(h, fresh=False):
     return sound.sound_sets(pkgs)
 
 
+def voice_lines(h, code):
+    """(0.84) {speaker, name, moods: [[key, name, lines]], lines: [[name, mood, clips]]} of one speaker's voice lines
+    (studio/voices.py); made from the game's files the first time (about half a minute), then kept."""
+    from studio import voices
+    if code not in voices.CODES:
+        return {"error": "Couldn't list that voice: it isn't one the tracker knows. Try again."}
+    sets = [x for x in _sound_sets(h) if x["group"] == "voice"]
+    if not sets:
+        return {"error": "Couldn't list the voices: the tracker didn't find the game's voice files.", "lines": [], "moods": []}
+    try:
+        idx = voices.index(sets, _scenes(h).root)
+    except (OSError, ValueError, struct.error) as e:
+        return {"error": "Couldn't name the game's voices: %s. Try again." % (getattr(e, "strerror", None) or e)}
+    got = voices.lines_for(idx, code)
+    count = {}
+    for l in got:
+        count[l[1]] = count.get(l[1], 0) + 1
+    return {"speaker": code, "name": dict(voices.SPEAKERS)[code],
+            "moods": [[k, t, count[k]] for k, t in voices.MOOD_NAMES.items() if count.get(k)],
+            "lines": [[voices.label(e), m, c] for e, m, c in got]}
+
+
 def _send_path(h, path, ctype, extra):
     """(0.75) A big file sent from the disk in pieces, never read whole into memory (a finished 1080-line music video
     can be several hundred MB), with the tracker's own security headers."""
@@ -4866,6 +4890,21 @@ def handle_get(h, path, qs):
             except (OSError, ValueError, struct.error, IndexError):
                 return h._send(200, {"error": "Couldn't play that sound: the game's file couldn't be read. Try again."})
             return h._send(200, data, ctype, {"Cache-Control": "private, max-age=86400"})
+        if path == "/api/studio/voices.json":   # (0.84: the game's voice lines for one speaker, by mood)
+            return h._send(200, voice_lines(h, qs.get("code", [""])[0]))
+        if path == "/api/studio/voicerun.wav":   # (0.84: a speaker talking for a while in one mood)
+            from studio import sound, voices
+            m = voices.SOURCE.fullmatch("voice:%s:%s:%s:%s" % tuple(qs.get(k, [""])[0] for k in ("code", "mood", "secs", "seed")))
+            if not m:
+                return h._send(200, {"error": "Couldn't play that voice: it isn't one the tracker knows. Try again."})
+            try:
+                sets = [x for x in _sound_sets(h) if x["group"] == "voice"]
+                data = voices.run(sets, voices.index(sets, _scenes(h).root), m.group(1), m.group(2), int(m.group(3)), int(m.group(4)))
+            except sound.SoundError as e:
+                return h._send(200, {"error": "Couldn't play that voice: %s. Try again." % e})
+            except (OSError, ValueError, struct.error, IndexError):
+                return h._send(200, {"error": "Couldn't play that voice: the game's files couldn't be read. Try again."})
+            return h._send(200, data, "audio/wav", {"Cache-Control": "private, max-age=86400"})
         if path == "/api/studio/kept":
             return h._send(200, _scenes(h).kept(qs.get("hood", [""])[0], qs.get("guid", [""])[0]))
         if path == "/api/studio/extras":
@@ -5126,7 +5165,7 @@ def handle_post(h, path, body):
 # cross-site and hostile-request checks cover them all
 GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/gamesongs", "/api/studio/recolours", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
-              "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/sounds/voices1.json",
+              "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/sounds/voices1.json", "/api/studio/voices.json", "/api/studio/voicerun.wav",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/photo/hairs.json", "/api/studio/photo/outfits.json",
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file"]
 POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench",

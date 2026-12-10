@@ -123,6 +123,11 @@ class SaveReaderTests(unittest.TestCase):
         self.assertEqual(S._extra_fields(self.details(oAE=("<H", 0x24)), 0x36, 0, None)["body"], 0x4, "only the five known bits")
         self.assertNotIn("body", S._extra_fields(self.details(), 0x36, 0, None))
 
+    def test_voice_type(self):
+        # (Studio 0.84) person data 0x58, Voice Type: the whole number is kept (its lowest bit picks an adult's voice)
+        self.assertEqual(S._extra_fields(self.details(oBC=("<H", 28573)), 0x36, 0, None)["voice"], 28573)
+        self.assertEqual(S._extra_fields(self.details(), 0x36, 0, None)["voice"], 0)
+
     def test_apartment_life_reputation(self):
         x = S._extra_fields(self.details(o1D4=("<h", -50)), 0x36, 0, None)
         self.assertEqual(x["reputation"], -50)

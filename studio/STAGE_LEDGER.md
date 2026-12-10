@@ -1940,6 +1940,19 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 0.84, voices (10 Dec)
+- Index: `studio/voices.py`, from VOICES.md. Real build on the Legacy copy: 59 voice sets, 22.3 s, 29,085 lines,
+  90,202 clips; afa 2,910, afb 2,906, ama 2,918, amb 2,913, tfa 3,004, tma 3,005, efa 2,909, ema 2,917, ca 1,626,
+  p 222, b 32, sev 2,909, nda 160. Cached file 3.7 MB, read back in 0.07 s.
+- Runs: 8 s runs for afa laugh, amb talk, ca cry and nda (any mood) in 0.01-0.02 s each, 32 kHz mono, voiced 22-53%
+  of the time.
+- Page, on the scratch copy (port 8804, closed after): Mary Gavigan (Voice Type 43967, odd) shown as "Adult woman,
+  voice B (theirs)"; 14 moods with counts; Laughing 45 lines; Use put `voice:afb:laugh:6:<seed>` on her, and the
+  browser decoded the WAV (6.0 s, 32 kHz).
+- Mood regexes checked by hand on the event list: hi-fives as happy, "stretch" not disgusted (retch), "poker" and
+  "slapper" not angry.
+- Open: VOICE_BIT and young adults, by ear in the game (VOICES.md §6).
+
 ### 0.83, lots 13c: the things on a lot (10 Dec, overnight run)
 - Format (from the step 13 notes, checked on the scratch copy): 0xFA1C39F7 per placed object; `cObject` block (id
   0xFA1C39F7, version 17) either right after the 64-byte name or after a cAnimatable block; model name, a name list,

@@ -2533,7 +2533,9 @@
   const SND = {ctx: null, bufs: new Map(), sizes: new Map(), sets: null, own: null, hear: null, hearN: 0, rec: null};
   const SOUND_KEEP = 24e6;   // (decoded sounds kept: about 24 million samples, 96 MB, a few minutes of music)
   const audioCtx = () => (SND.ctx ||= new (window.AudioContext || window.webkitAudioContext)());
-  const soundUrl = src => src.startsWith("own:") ? `/api/studio/mysound?id=${src.slice(4)}` : `/api/studio/sound/${src.split(":")[1]}/${src.split(":")[2]}.wav`;
+  const soundUrl = src => src.startsWith("own:") ? `/api/studio/mysound?id=${src.slice(4)}`
+    : src.startsWith("voice:") ? (([, code, mood, secs, seed]) => `/api/studio/voicerun.wav?code=${code}&mood=${mood}&secs=${secs}&seed=${seed}`)(src.split(":"))
+    : `/api/studio/sound/${src.split(":")[1]}/${src.split(":")[2]}.wav`;
   const SOUND_GROUPS = [["voice", "Voices"], ["music", "Music and radio"], ["sfx", "Sound effects"], ["other", "Other sounds"]];
   function soundBuf(src) {
     if (SND.bufs.has(src)) return SND.bufs.get(src);
@@ -2686,18 +2688,19 @@
   // the sound picker: the game's sounds by set, or the player's own
   const PAGE = 40;
   async function soundDialog(i) {
-    const music = i === "music", r = music ? {name: "the scene"} : simRec(i), want = store.get(music ? "scMusTab" : "scSndTab", "game");
+    const music = i === "music", r = music ? {name: "the scene"} : simRec(i), want = store.get(music ? "scMusTab" : "scSndTab", music ? "game" : "voice");
     let sets;
     try { sets = await soundSets(); } catch (e) { return toast(`Couldn't list the game's sounds: ${lc(e.message)}. Try again.`, true); }
     const choose = async (src, name) => { closeDialog(); await setSound(i, {src, at: music ? 0 : S.time >= tl().len - 0.05 ? 0 : Math.round(S.time * 10) / 10, ...(music ? {} : {lips: !isPet(act(i))}), name: name.slice(0, 120)}); };
     dialog(music ? "Music for the scene" : `A sound for ${esc(act(i)?.sim?.first || r.name || "this Sim")}`,
-      `<div class="sc-seg" role="tablist" aria-label="Where the sound comes from"><button type="button" class="chip-btn" data-snd-tab="game" role="tab">The game's</button><button type="button" class="chip-btn" data-snd-tab="own" role="tab">Your own</button></div>`
+      `<div class="sc-seg" role="tablist" aria-label="Where the sound comes from">${music ? "" : `<button type="button" class="chip-btn" data-snd-tab="voice" role="tab">Their voice</button>`}<button type="button" class="chip-btn" data-snd-tab="game" role="tab">The game's</button><button type="button" class="chip-btn" data-snd-tab="own" role="tab">Your own</button></div>`
       + `<div id="scSndBody"></div>`, box => {
       const body = box.querySelector("#scSndBody");
       const tab = async which => {
         store.set(music ? "scMusTab" : "scSndTab", which);
         box.querySelectorAll("[data-snd-tab]").forEach(b => { const on = b.dataset.sndTab === which; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
         if (which === "game") return gameTab();
+        if (which === "voice") return voiceTab();
         body.innerHTML = `<p class="hint">Loading your sounds…</p>`;
         let own;
         try { own = await ownSounds(); } catch (e) { body.innerHTML = `<p class="err">Couldn't list your sounds: ${esc(lc(e.message))}. Try again.</p>`; return; }
@@ -2735,6 +2738,44 @@
         };
         rec.start(); rec.cut = setTimeout(() => { if (rec.state !== "inactive") { rec.keep = true; rec.stop(); } }, 30000);
         btn.textContent = "Stop recording"; btn.classList.add("on");
+      };
+      // (0.84) the game's voices by who is speaking and the mood of the line (studio/voices.py)
+      const voiceTab = async (code = store.get("scVoSpk:" + (r.guid || ""), "") || speakerOf(act(i), r), moodKey = store.get("scVoMood", "talk"), page = 0) => {
+        body.innerHTML = progHtml(null, "Naming the game's voices. The first time takes about half a minute");
+        let got;
+        try { got = await voiceLines(code); } catch (e) { got = {error: `Couldn't list the voices: ${lc(e.message).replace(/\.$/, "")}. Try again.`}; }
+        if (!body.isConnected || box.querySelector("[data-snd-tab=voice]:not(.on)")) return;
+        if (got.error) { body.innerHTML = `<p class="err">${esc(got.error)}</p>`; return; }
+        const own = speakerOf(act(i), r), moods = got.moods || [];
+        if (moodKey !== "any" && !moods.some(m => m[0] === moodKey)) moodKey = "any";
+        const lines = (got.lines || []).filter(l => moodKey === "any" || l[1] === moodKey);
+        const pages = Math.max(1, Math.ceil(lines.length / PAGE)), pg = Math.max(0, Math.min(pages - 1, page));
+        const secs = Math.max(1, Math.min(60, +store.get("scVoSecs", 6) || 6));
+        const mood = moodKey === "any" ? "any mood" : (moods.find(m => m[0] === moodKey)?.[1] || "").toLowerCase();
+        body.innerHTML = hintMore(act(i)?.sim?.photo ? "Photo Sims have no voice of their own yet: choose one here." : "The game's own voice for this Sim, by mood.",
+            "Adults have one of two voices, which the game picks when they're born or made. Teens, elders and children have one each. Each line plays one of the game's clips for it at random, as the game does.")
+          + `<div class="sc-two">` + field("Voice", `<select id="scVoSpk">${VOICES.map(([c, t]) => `<option value="${c}"${c === code ? " selected" : ""}>${esc(t)}${c === own ? " (theirs)" : ""}</option>`).join("")}</select>`)
+          + field("Mood", `<select id="scVoMood"><option value="any">Any mood</option>${moods.map(([k, t, n]) => `<option value="${k}"${k === moodKey ? " selected" : ""}>${esc(t)}: ${n}</option>`).join("")}</select>`) + `</div>`
+          + `<div class="sc-tools">` + field("Talk for (seconds)", `<input type="number" id="scVoSecs" min="1" max="60" step="1" value="${secs}">`)
+          + `<button type="button" class="btn small" id="scVoHear" title="A different run of lines each time">Play</button>`
+          + `<button type="button" class="btn small primary" id="scVoUse">Use</button></div>`
+          + `<h4>Lines${lines.length ? `: ${lines.length.toLocaleString("en-GB")}` : ""}</h4>`
+          + `<div class="sc-sndlist" id="scVoLines">${lines.slice(pg * PAGE, pg * PAGE + PAGE).map((l, k) => { const n = pg * PAGE + k;
+              return `<div class="sc-sndrow"><button type="button" class="btn small" data-vo-hear="${n}">Play</button><span>${esc(l[0])}</span><button type="button" class="btn small primary" data-vo-use="${n}">Use</button></div>`; }).join("") || `<p class="hint">None for this voice.</p>`}</div>`
+          + (pages > 1 ? `<div class="sc-tools sc-sndpages"><button type="button" class="btn small" data-vo-page="${pg - 1}"${pg ? "" : " disabled"}>Earlier</button><span>${pg + 1} of ${pages}</span><button type="button" class="btn small" data-vo-page="${pg + 1}"${pg < pages - 1 ? "" : " disabled"}>Later</button></div>` : "");
+        const run = () => `voice:${code}:${moodKey}:${Math.max(1, Math.min(60, Math.round(+body.querySelector("#scVoSecs").value || 6)))}:${Math.floor(Math.random() * 1e9)}`;
+        const clipOf = n => { const c = lines[n][2][Math.floor(Math.random() * lines[n][2].length)]; return `game:${c[0]}:${c[1]}`; };
+        body.querySelector("#scVoSpk").onchange = e => { store.set("scVoSpk:" + (r.guid || ""), e.target.value === own ? "" : e.target.value); voiceTab(e.target.value, moodKey); };
+        body.querySelector("#scVoMood").onchange = e => { store.set("scVoMood", e.target.value); voiceTab(code, e.target.value); };
+        body.querySelector("#scVoSecs").onchange = e => store.set("scVoSecs", Math.max(1, Math.min(60, Math.round(+e.target.value || 6))));
+        body.querySelector("#scVoHear").onclick = e => hear(run(), e.currentTarget);
+        body.querySelector("#scVoUse").onclick = () => { const src = run(); choose(src, `${got.name}, ${mood}, ${src.split(":")[3]} seconds`); };
+        body.querySelector("#scVoLines").onclick = e => {
+          const h = e.target.closest("[data-vo-hear]"), u = e.target.closest("[data-vo-use]");
+          if (h) return hear(clipOf(+h.dataset.voHear), h);
+          if (u) return choose(clipOf(+u.dataset.voUse), `${got.name}: ${lines[+u.dataset.voUse][0]}`);
+        };
+        body.querySelectorAll("[data-vo-page]").forEach(b => { b.onclick = () => voiceTab(code, moodKey, +b.dataset.voPage); });
       };
       const gameTab = () => {
         if (!sets.length) { body.innerHTML = `<p class="hint">The tracker didn't find the game's sound files.</p>`; return; }
@@ -2774,8 +2815,35 @@
         if (t.dataset.sndUse) return choose(t.dataset.sndUse, t.dataset.sndName || "A sound");
       });
 
-      tab(want === "own" ? "own" : "game");
+      tab(want === "own" ? "own" : want === "voice" && !music ? "voice" : "game");
     });
+  }
+  // (0.84) the game's speakers (studio/voices.py SPEAKERS) and the one a Sim has: age and sex from the Sim as shown,
+  // and for adults voice A or B from the lowest bit of their Voice Type (VOICE_BIT, as voices.py)
+  const VOICES = [["afa", "Adult woman, voice A"], ["afb", "Adult woman, voice B"], ["ama", "Adult man, voice A"], ["amb", "Adult man, voice B"],
+    ["tfa", "Teenage girl"], ["tma", "Teenage boy"], ["efa", "Elderly woman"], ["ema", "Elderly man"], ["ca", "Child"], ["p", "Toddler"], ["b", "Baby"],
+    ["afg", "Ghost, adult woman"], ["amg", "Ghost, adult man"], ["tfg", "Ghost, teenage girl"], ["tmg", "Ghost, teenage boy"], ["efg", "Ghost, elderly woman"],
+    ["emg", "Ghost, elderly man"], ["cg", "Ghost, child"], ["sev", "Servo the robot"], ["nda", "Dog"], ["nla", "Large dog"], ["nka", "Cat"],
+    ["ndg", "Ghost dog"], ["nlg", "Ghost large dog"], ["nkg", "Ghost cat"], ["sk", "Skunk"]];
+  const VOICE_BIT = 1;
+  function speakerOf(a, r) {
+    const sp = String(a?.sim?.species || "").toLowerCase();
+    if (sp) return {"small dog": "nda", "large dog": "nla", cat: "nka"}[sp] || "nda";
+    const age = r?.age || (a?.sim?.age === "Young Adult" ? "Adult" : a?.sim?.age), sex = a?.sim?.gender === "Female" ? "f" : "m";
+    if (age === "Baby") return "b";
+    if (age === "Toddler") return "p";
+    if (age === "Child") return "ca";
+    if (age === "Teen") return `t${sex}a`;
+    if (age === "Elder") return `e${sex}a`;
+    const v = a?.sim?.voice;
+    return `a${sex}${Number.isInteger(v) && (v & 1) === VOICE_BIT ? "b" : "a"}`;
+  }
+  const VOICE_LINES = new Map();
+  async function voiceLines(code) {
+    if (VOICE_LINES.has(code)) return VOICE_LINES.get(code);
+    const got = await api(`/api/studio/voices.json?code=${encodeURIComponent(code)}`);
+    if (!got.error) VOICE_LINES.set(code, got);
+    return got;
   }
   // (sounds for the timeline: ready before it plays, so they start in time)
   async function soundsReady(who) {
@@ -9117,7 +9185,7 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.simsStyle = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames,
+  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.simsStyle = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, speakerOf, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames,
     closestHair: async (cv, L, sex, hair, say, keep) => closestHair(Object.assign(keep || {}, {src: cv, L, spec: {sex, hair}}), await headMap(sex), say),   // (0.67, D1: the bench's hairstyle exam; keep: an object given the photo's hair, for hairShape)
     hairShape: async (ph, key, truth) => { const was = PH.hairShape; PH.hairShape = true; try { ph.spec.style = key; return await hairShape(ph, key, truth); } finally { PH.hairShape = was; } },   // (0.67, D3: the bench)
     set photoHairHead(v) { PH.hairHead = v; },

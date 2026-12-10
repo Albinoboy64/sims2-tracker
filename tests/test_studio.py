@@ -407,6 +407,126 @@ class GameSounds(TempCase):
                     sound.game_sound(listed, key, inst)
 
 
+def package_with_inst2(path, resources):
+    """A package with second instance numbers (index version 7.2), as the game's Sound packages: [(type, group,
+    instance, instance2, bytes)], uncompressed."""
+    body, index = bytearray(), []
+    for t, g, i, i2, data in resources:
+        index.append((t, g, i, i2, 96 + len(body), len(data)))
+        body += data
+    head = bytearray(96)
+    head[:4] = b"DBPF"
+    struct.pack_into("<II", head, 4, 1, 1)
+    struct.pack_into("<2I", head, 0x24, len(index), 96 + len(body))
+    struct.pack_into("<I", head, 0x3C, 2)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(bytes(head) + bytes(body) + b"".join(struct.pack("<6I", *e) for e in index))
+    return path
+
+
+@unittest.skipUnless(sound, "the studio folder isn't here")
+class GameVoices(TempCase):
+    """(0.84) The game's voices named by speaker and mood (studio/voices.py)."""
+
+    def made_up_game(self):
+        from studio import voices
+        root = os.path.join(self.tmp, "Game")
+        clip = spx_clip(3) if os.name == "nt" else b"SPX1\x01" + bytes(20)
+        hits = lambda *clips: struct.pack("<II", 0x38, len(clips)) + b"".join(struct.pack("<II", c, 0x1234) for c in clips)
+        laugh, wave = voices.line_key("vox_react_laugh_mild_gigA_afa"), voices.line_key("vox_soc_waveA_tma")
+        package_with_inst2(os.path.join(root, "EP6", "TSData", "Res", "Sound", "Voice1.package"), [
+            (sound.T_SOUND, 1, 0x10, 0x1234, clip), (sound.T_SOUND, 1, 0x11, 0x1234, clip), (sound.T_SOUND, 1, 0x12, 0x1234, clip),
+            (voices.T_TRACK, 1, *laugh, b"<track/>"), (voices.T_HITS, 1, *laugh, hits(0x10, 0x11)),
+            (voices.T_HITS, 1, *wave, hits(0x12, 0x99)),        # (a clip that isn't there is left out)
+            (voices.T_HITS, 1, *voices.line_key("vox_nobody_hereA_afa"), hits(0x10))])   # (no animation names it)
+        package_with_inst2(os.path.join(root, "EP6", "TSData", "Res", "Sims3D", "Anims.package"), [
+            (voices.T_ANIM, 1, 0x50, 0, b"\x00\x10vox_react_laugh_mild_gigA\x00stuff vox_soc_waveA\x00"),
+            (voices.T_ANIM, 1, 0x51, 0, b"no voice here")])
+        pkgs = [os.path.join(dp, f) for dp, _, fn in os.walk(root) for f in fn]
+        return [x for x in sound.sound_sets(pkgs) if x["group"] == "voice"]
+
+    def test_the_names_are_the_games_checksums(self):
+        import ccscan
+        from studio import voices
+        for name in ("vox_soc_wavea_tfa", "splash", "vox_react_laugh_mild_giga_afa"):
+            self.assertEqual(voices.line_key(name), (0xFF000000 | ccscan.crc24(name.encode()), ccscan.crc32_mpeg2(name.encode())))
+        self.assertEqual(voices.line_key("VOX_Soc_WaveA_TFA"), voices.line_key("vox_soc_wavea_tfa"))   # (lower case first)
+        # the research note's examples, checked against the base game's packages
+        self.assertEqual(voices.line_key("vox_react_laugh_mild_giga_afa"), (0xFF9DA5DE, 0x1869E182))
+        self.assertEqual(voices.line_key("vox_soc_wavea_tfa"), (0xFFEAE9B7, 0x70FD39A6))
+
+    def test_lines_by_speaker_and_mood(self):
+        from studio import voices
+        sets = self.made_up_game()
+        idx = voices.build(sets)
+        self.assertEqual(idx["lines"]["afa"], [["vox_react_laugh_mild_gigA", "laugh", [["ep6-voice1", "00000010"], ["ep6-voice1", "00000011"]]]])
+        self.assertEqual(idx["lines"]["tma"], [["vox_soc_waveA", "greet", [["ep6-voice1", "00000012"]]]])
+        self.assertEqual(sum(len(v) for v in idx["lines"].values()), 2)
+        self.assertEqual(voices.lines_for(idx, "afa", "laugh"), idx["lines"]["afa"])
+        self.assertEqual(voices.lines_for(idx, "afa", "cry"), [])
+        self.assertEqual(voices.lines_for(idx, "afa", "any"), idx["lines"]["afa"])
+
+    def test_the_index_is_kept_until_a_pack_changes(self):
+        from studio import voices
+        sets = self.made_up_game()
+        folder = os.path.join(self.tmp, "data")
+        voices._kept.update(path=None, index=None)
+        with mock.patch.object(voices, "build", wraps=voices.build) as b:
+            first = voices.index(sets, folder)
+            self.assertTrue(os.path.isfile(os.path.join(folder, "voices.json")))
+            voices._kept.update(path=None, index=None)   # (read back from the data folder, not made again)
+            self.assertEqual(voices.index(sets, folder)["lines"], first["lines"])
+            self.assertEqual(b.call_count, 1)
+            anim = os.path.join(self.tmp, "Game", "EP6", "TSData", "Res", "Sims3D", "Anims.package")
+            os.utime(anim, (time.time() + 10, time.time() + 10))
+            voices.index(sets, folder)
+            self.assertEqual(b.call_count, 2)
+
+    def test_moods_names_and_speakers(self):
+        from studio import voices
+        for event, mood in (("vox_react_laugh_mild_gigA", "laugh"), ("vox_react_cry_sobA", "cry"), ("vox_soc_waveA", "greet"),
+                            ("vox_soc_talk_readA", "talk"), ("vox_react_shock_stndA", "surprised"), ("vox_recept_retchA", "disgusted"),
+                            ("vox_maj_stretchA", "tired"), ("vox_soc_hslaper_hifiveA", "happy"), ("vox_ctable_poker_anteA", "other"),
+                            ("vox_openmic_sing_aA", "sing"), ("vox_taichi_low_lpbA", "other"), ("vox_attract_thumbsdownA", "angry")):
+            with self.subTest(event=event):
+                self.assertEqual(voices.mood(event), mood)
+        self.assertEqual(voices.label("vox_react_laugh_mild_gigA"), "React, laugh, mild, gig")
+        self.assertEqual(set(voices.MOOD_NAMES), {k for k, _, _ in voices.MOODS} | {"other"})
+        odd, even = 1 if voices.VOICE_BIT else 0, 0 if voices.VOICE_BIT else 1
+        self.assertEqual(voices.speaker("Adult", "f", 28572 | odd), "afb")
+        self.assertEqual(voices.speaker("Adult", "m", 28572 | even), "ama")
+        self.assertEqual(voices.speaker("Adult", "m"), "ama")   # (no Voice Type: voice A)
+        self.assertEqual([voices.speaker(a, "f", 1) for a in ("Baby", "Toddler", "Child", "Teen", "Elder")], ["b", "p", "ca", "tfa", "efa"])
+        self.assertEqual([voices.speaker("Adult", "f", species=s) for s in ("Small dog", "Large dog", "Cat")], ["nda", "nla", "nka"])
+
+    @unittest.skipUnless(os.name == "nt", "the Speex library is for Windows")
+    def test_a_sim_talking_for_a_while(self):
+        from studio import voices
+        import wave
+        sets = self.made_up_game()
+        idx = voices.build(sets)
+        got = wave.open(io.BytesIO(voices.run(sets, idx, "afa", "laugh", 2, 7)))
+        self.assertEqual((got.getframerate(), got.getnchannels(), got.getnframes()), (32000, 1, 64000))
+        self.assertEqual(voices.run(sets, idx, "afa", "any", 2, 7), voices.run(sets, idx, "afa", "any", 2, 7))   # (the same seed, the same run)
+        for code, mood, secs in (("afa", "cry", 2), ("zzz", "laugh", 2), ("afa", "sulky", 2), ("afa", "laugh", 0), ("afa", "laugh", 61)):
+            with self.subTest(code=code, mood=mood, secs=secs):
+                with self.assertRaises(sound.SoundError):
+                    voices.run(sets, idx, code, mood, secs, 1)
+
+    @unittest.skipUnless(studio, "the studio folder isn't here")
+    def test_a_voice_in_a_scene(self):
+        sc = a_scene()
+        sc["sims"][0]["sound"] = {"src": "voice:afa:laugh:8:123456", "at": 0, "lips": True, "name": "Adult woman, voice A, laughing, 8 seconds"}
+        self.assertEqual(studio.check_scene(sc)["sims"][0]["sound"]["src"], "voice:afa:laugh:8:123456")
+        for bad in ("voice:afa:laugh:100:1", "voice:AFA:laugh:8:1", "voice:afa:laugh:8:-1", "voice:afa::8:1"):
+            with self.subTest(bad=bad):
+                sc2 = a_scene()
+                sc2["sims"][0]["sound"] = {"src": bad}
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(sc2)
+
+
 @unittest.skipUnless(studio, "the studio folder isn't here")
 class SceneFiles(TempCase):
     def setUp(self):

@@ -213,6 +213,14 @@ videos with game voices are shared publicly, EA's content policy allows fan vide
 projects, including YouTube monetisation through the partner programme, but not selling them or putting them
 behind a paywall, and asks for a line saying the video is not endorsed by EA ([EA's content policy][eapolicy]).
 
+## Built (Studio 0.84, 10 Dec 2026)
+
+Built as recommended above in `studio/voices.py` and the "Their voice" tab of a Sim's sound. Measured on the
+Legacy copy: 59 voice sets, 29,085 lines and 90,202 clips, the index made in 22 s and read back in under 0.1 s
+(3.7 MB). An adult has about 2,900 lines, a child 1,626, a toddler 222 and a baby 32. A run of 8 seconds is made
+in about 0.02 s. Lines are listed by a plain form of their event name ("React, laugh, mild, gig"). `VOICE_BIT` (in
+`voices.py` and `scene.js`) is 1 until question 1 below is settled, and young adults use the adult codes.
+
 ## 6. Open questions
 
 1. **Odd or even for voice a.** One in-game listen settles it: note two adult women in one household, one with an
