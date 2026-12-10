@@ -610,6 +610,22 @@
         const nh = kt.naturalHands(rows), near = (h, g) => Math.abs(h.index[1] - g.index[1]) < 12;
         ok(near(nh[5].l, G.fist) && near(nh[12].l, G.fist), "a fist stays a fist over a short gap");
         ok(near(nh[39].l, G.relaxed), `a hand unseen for long eases to relaxed (${nh[39].l.index[1]})`);
+        // (0.91) a copied dance's moves matched to the game's own: a move the game has is blended towards it (60%,
+        // hands 30%); one nothing in the game is near is left alone
+        {
+          const names = ["spine0", "spine1", "spine2", "neck", "head", "l_clavicle", "r_clavicle", "l_upperarm", "r_upperarm", "l_forearm", "r_forearm", "l_hand", "r_hand"];
+          const turned = [0, 0, Math.sin(20 * Math.PI / 180), Math.cos(20 * Math.PI / 180)], n = 12;
+          const data = new Float32Array(n * names.length * 4); for (let i = 0; i < n * names.length; i++) data.set(turned, i * 4);
+          const u8 = new Uint8Array(data.buffer); let bin = ""; for (const x of u8) bin += String.fromCharCode(x);
+          const lib = kt.danceLibFrom({fps: kt.MOTION_FPS, bones: names, clips: [{key: "k", label: "Test", group: "Rave", frames: n, q: btoa(bin)}]});
+          ok(lib && lib.clips[0].n === n, "the game's dances read");
+          const base = {at: Object.fromEntries(names.map((nm, i) => [nm, i]))}, frames = () => Array.from({length: n}, () => ({sk: {q: names.map(() => [0, 0, 0, 1])}}));
+          const angle = q => 2 * Math.acos(Math.min(1, Math.abs(q[3]))) * 180 / Math.PI;
+          const near = frames(), got = kt.gameMoves(near, base, [0, 6, 11], lib, Array.from({length: n}, () => names.map(() => turned.slice())));
+          ok(got && got.moves === 2 && Math.abs(angle(near[5].sk.q[7]) - 24) < 0.5 && Math.abs(angle(near[5].sk.q[11]) - 12) < 0.5, `a game move blended towards (${angle(near[5].sk.q[7]).toFixed(1)}, hand ${angle(near[5].sk.q[11]).toFixed(1)})`);
+          const far = frames(); kt.gameMoves(far, base, [0, 6, 11], lib, Array.from({length: n}, () => names.map(() => [0, 0, 0, 1])));
+          ok(angle(far[5].sk.q[7]) < 2, `a move the game hasn't got left alone (${angle(far[5].sk.q[7]).toFixed(1)})`);
+        }
         // (0.90) Sims-style hands: a shape held a second at least, each change ramped rather than snapped
         const flick = Array.from({length: 60}, (_, f) => ({l: Math.floor(f / 4) % 2 ? G.open : G.fist})), gh = kt.gameHands(flick);
         const fistNow = gh.map(r => r.l.index[1] > 90), changes = fistNow.filter((x, f) => f && x !== fistNow[f - 1]).length;
