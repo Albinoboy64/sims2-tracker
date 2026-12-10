@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "0.95"
+VERSION = "0.96"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -4892,6 +4892,9 @@ WHATS_NEW = [
               "The close-up now frames a pet's face, from a kitten to a large dog."]],
     ["0.95", ["Dancing in the game's moves also uses each game dance mirrored, so a dancer leading with their left arm finds a match.",
               "Partner dances (couples rave, slow dance) are matched too, and each game move is played a little faster or slower to keep the dancer's timing."]],
+    ["0.96", ["Babies can be added to a scene: lying awake, asleep or crying, as the game's babies lie.",
+              "A teen or older can carry a baby, hold and bounce them, nuzzle them, pat their back or bounce them in the air, with the game's own animations.",
+              "Two portrait poses hold a baby in the left or right arm."]],
 ]
 
 

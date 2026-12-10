@@ -16,6 +16,21 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.96** (babies in Scene, and carrying them; 10 Dec): a baby can be added to a scene (Add a Sim lists them as
+  before). Its body is the game's one baby body (`bubodynaked`, hidden from Create-a-Sim, drawn in the baby's own
+  skin tone) on the baby skeleton (`buskel`), added only for Studio (face3d `BABY_BODY`, `_studio`). Its body poses
+  are the game's own floor loops, lying on the back (`BABY_STANCES`: Lying awake, Asleep, Crying); the game's
+  "stand" for a baby is the in-arms pose a metre up, so it isn't offered. A teen, adult or elder with a baby gets
+  seven interactions (`KID_KINDS` "a2b"): Carry them (the game's carrying idle,
+  `a-idle-carrybaby-breathe` with the baby's own), Hold and bounce, Nuzzle, Pat their back, Bounce in the air, and
+  the two portrait holds (left and right arm). The portrait poses are made in one space; for the others the game
+  puts the baby at a slot on the carrier that neither half names, so the baby's half is moved forward and up
+  (`BABY_PLACE`) to where the carrier's hand targets (on the baby's bottom and back: `bottomtarget_surface`,
+  `spine_grip`) are within an arm's reach all through and the baby is as far from the carrier's spine as in the
+  game's own portrait holds (0.19-0.21 m). The pat's unused first target for the left hand (weight 0 all through)
+  is dropped so that hand holds the baby. "Fit everyone in" allows for a frame shorter than a grown Sim, so a lone
+  baby lying down (or a lone pet) is no longer zoomed three times too close. 63 of 63 regression hashes and all
+  23,513 per-Sim outputs unchanged.
 - **0.95** (more game moves to dance in; 10 Dec): dancing in the game's moves (0.92) now also tries every game
   dance mirrored left to right (each bone's change from rest reflected, as the pose tools mirror), one half of each
   of the game's partner dances (couples rave, slow dance, close dance, for teens to elders; 12 loops), and each move
@@ -1644,7 +1659,6 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   is drawn whole in its most common covering (diagonal floors show one of their two). Things on the lot can't be
   recoloured or added to from the lot's own catalogue (Add furniture covers the game's pieces). Double-clicking
   picks the spot on the plane of the floor stood on.
-- Pets (0.82): a posed pet has no expression menu; their faces move only in interactions with Sims.
 - Music videos (0.75): a Sim's turn (which way they face) still starts again where a shot longer than 24 seconds is
   split into parts; their travel carries on (0.81). Effects, captions and speech bubbles aren't drawn. A question left unanswered leaves that performer out
   of that shot. A shot's line-up is one place per Sim (0.86), so dancers who cross each other within a shot keep
@@ -1657,9 +1671,12 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   to hold, so two people dancing together each match on their own.
 - A possible child (step 5) uses Studio's own furniture poses (0.37), not the game's plain "o-" seat poses, which
   come only with a neighbourhood Sim's own stage.
-- Carrying a baby isn't in (Scene draws from toddler up). Holding a pet (a cat's hug, the toss, a tickle) isn't in
-  yet (see 0.37), nor a pet's face shapes (a pet's head has 15 blend shapes, not read yet). The game has no toddler
-  expressions beyond six idle loops.
+- Babies (0.96): a baby in arms is placed by a height and distance measured on the game's clips (the game puts it at
+  a slot on the carrier that neither half names), so it can sit a few centimetres from where the game holds it. On
+  their own, babies lie on the floor in the game's floor poses (in the game they're always held or in a cot, which
+  Studio doesn't have). The game's sitting holds, the toss, the tummy bite, holding two babies and teens' own baby
+  clips aren't in; a teen uses the adults' clips. Holding a pet (a cat's hug, the toss, a tickle) isn't in yet (see
+  0.37). The game has no toddler expressions beyond six idle loops.
 
 - The bowl goes at the game's table height in front of the Sim, not on the table's own eating place, so at a table
   of another height it sits a little high or low. With no table near, only the spoon is drawn (0.93).
@@ -1700,8 +1717,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 - The photo fit's own working pictures are mirror images (the Sim's left on the picture's left). The face sliders
   are symmetrical, so the fit isn't affected; from 0.72c the dialog's Sim picture, the likeness judge and the
   hairstyle match see the Sim the right way round, as a camera would.
-- Sound: the game's voice clips aren't tied to a voice, age or sex yet (its track lists name them only by hashes),
-  so a clip can be any Sim's voice; one sound per Sim, plus the scene's music (0.47). Lip sync is checked by eye on
+- Sound: one sound per Sim, plus the scene's music (0.47); the game's voice clips are tied to a voice, age and sex
+  since 0.84. Lip sync is checked by eye on
   one Sim, not against the game's own lip sync.
 
 ## For the owner

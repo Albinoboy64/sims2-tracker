@@ -1958,6 +1958,35 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 0.96, babies in Scene and carrying them (10 Dec)
+- The baby's whole body in Studio: face3d gains Studio-only paths (the outfit `bubodynaked_nude_s5`, key
+  `2c17b74a:cc9c4600`, hidden and category 128, so `outfit_choices` never offers it; the body texture
+  `bubodynaked-nude-s<tone>`; the skeleton `buskel_cres`, 93 nodes). Before: `/api/face3d/...?studio=1` for a baby
+  sent a face with no body, no skeleton and no poses; now one body part and the studio skeleton (about 6 s cold).
+- Baby clips found (all `b-`): the floor loops (`b-floor-idle/sleep-loopbreathe`, `b-floor-cry-loopfastsquall`,
+  pelvis 6 cm up, lying on the back), `b-pose-neutral-stand` (the in-arms pose, pelvis 1.03 m up: not offered),
+  `b-uipose-01..04` (held up, 1.5 m), the carrying idle and the `b2a-` halves of every `a2b-` social.
+- Placing a baby in arms (no half keys the slot). Tried first: a constant lift alone, chosen so the hand targets sit
+  0.42 m from the shoulders (0.84 m for the holds): the arm-length rule alone fits a whole ring of places, and on
+  screen the baby sat inside the carrier's chest. Then the game's portrait holds, made in one space, measured as the
+  truth: the baby's trunk joints 0.19 m (left arm) and 0.21 m (right arm) from the carrier's spine. Clearance against
+  forward distance at the 0.84 m lift: hold and bounce 0.128 at 0, 0.176 at 0.08, 0.204 at 0.12; nuzzle 0.120,
+  0.160, 0.188; pat 0.086, 0.143, 0.177. Picked (forward, up): carry 0.32, 1.14 (clearance about 0.19, hand target
+  0.47-0.5 m from the shoulder); hold and bounce 0.10, 0.84; nuzzle 0.12, 0.84; pat 0.14, 0.84; bounce in the air
+  0, 1.5 (clearance 0.32).
+- Hands on the baby, an adult woman with a baby boy, worst over the loop (nearest baby joint): carry 0.08 m (left;
+  the right arm is the clip's own, under the baby); hold and bounce 0.07 / 0.06; nuzzle 0.07 / 0.06; pat 0.07 /
+  0.09 (left 0.72 before its unused first target was dropped: the arm stood out at rest); bounce in the air
+  0.09 / 0.07; portraits 0.04 / 0.06 and 0.08 / 0.07.
+- Seen in the page (front and side): carried across the arms at the waist, clear of the body; held upright against
+  the chest with the head by the shoulder (bounce, nuzzle, pat); lifted above the head in front; both portrait
+  holds; lying awake, asleep and crying on their own. "Fit everyone in" on a lone lying baby showed only its legs
+  (frame 0.2 m tall, then zoomed 3.1 times): now the whole baby.
+- Regression (face3d and server.py touched): `tools/face_regress.py` hashes 63 before, 63 after, 0 changed; sims
+  23,513 before, 23,513 after, 0 changed (the same 18 Unsavory Charlatan files fail to draw before and after).
+- Tests: the a2b kind and its pairs, `BABY_PLACE`, the list sent to the page, the unused first target, and that
+  face3d offers a baby's poses only in Studio.
+
 ### 0.95, more game moves to dance in (10 Dec)
 - Mirrored (`withMirrors`, `CAPTURE.mirrorMoves`): each library clip reflected as `S3.mirror` does (a bone's change
   from the Sim's resting skeleton, in its parent's room space, y and z of the turn negated, put on the other side's
