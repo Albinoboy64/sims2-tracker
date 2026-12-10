@@ -16,6 +16,18 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.88** (natural hands, chair sitting, poses on the beat; 10 Dec): copied hands are a blend of the game's own hand
+  shapes (`naturalHands`: each frame's mix of the six shapes nearest the person's, eased over three frames), kept
+  through gaps of up to six frames where the hand reader lost the hand, and easing to the game's relaxed hand over
+  a second when it's gone for longer. The wrist turns halfway between the body reader's rough hand points and the
+  hand reader's palm (`palmFromHand`), and a bend past 40 degrees is softened towards 70 (`S3.easeWrist`; the game's
+  dances bend a wrist 22-25 degrees in the middle, 71-76 at most). A person seated on a chair, seen from the front,
+  was read with their thighs sloping down and copied as a stand with bent knees; a sit held for 1.2 s or more (both
+  knees well in front of the hips, shins hanging, feet not behind) now raises the thighs to level (`S3.seatFix`).
+  Music videos with Move like a Sims 2 animation find the song's beat once (`beatsFrom`: spectral flux, the tempo
+  from its autocorrelation, a dynamic-programming beat chain; nothing when no beat stands out) and each key pose
+  comes to rest on the nearest beat or half beat (`onBeat`). Measured: Hiplet's body copy unchanged to the last
+  digit; its wrists' middle bend 29 to 35 degrees (left), 35 to 38 (right).
 - **0.87** (lot textures at full size; 10 Dec): the lot file's own model is the game's stand-in for the neighbourhood
   view (one 128-pixel picture for its ground, one for every few walls), so close up it was a blur. Scene now draws a
   lot from its own records with the game's textures at their full size: the ground's base and paint layers blended in
@@ -1572,7 +1584,9 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   of that shot. A shot's line-up is one place per Sim (0.86), so dancers who cross each other within a shot keep
   their own copied travel but not the crossing itself. A Sim is drawn about 3% shorter than their performer (the copy's height reading runs a little low). People the people search misses (small, far away or turned away) can't be picked, about 1 in 6
   appearances on the songs measured.
-- A possible child (step 5) uses Studio's own furniture poses (0.37), not the game's plain "o-" seat poses, which
+- Copying (0.88): a sit shorter than 1.2 s (quick sit-to-stand repeats) is still copied as a half stand. The beat
+  is found only where one stands out; a live recording with a crowd gets none, and its poses stay where the person
+  paused.- A possible child (step 5) uses Studio's own furniture poses (0.37), not the game's plain "o-" seat poses, which
   come only with a neighbourhood Sim's own stage.
 - Carrying a baby isn't in (Scene draws from toddler up). Holding a pet (a cat's hug, the toss, a tickle) isn't in
   yet (see 0.37), nor a pet's face shapes (a pet's head has 15 blend shapes, not read yet). The game has no toddler

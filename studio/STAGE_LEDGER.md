@@ -1958,6 +1958,33 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 0.88, natural hands, chair sitting, poses on the beat (10 Dec)
+- Hands (`naturalHands`, off the Sims-style path, which keeps `gameHands`' snapping): a softmin mix of the six
+  game hand shapes (`exp(-(d - nearest) / 60)` on the summed angle difference), gaps of up to 6 frames keep the hand
+  pass's filling, longer ones hold the last mix and ease to relaxed over 15 frames; mixes eased over 3 frames each
+  side. Game dances (30 clips, this session's survey): wrist bend median 22-25, p90 about 50, p99 71-76 degrees;
+  finger shapes fist 39%, relaxed 9%.
+- Palm (`palmFromHand`): the hand reader's wrist-to-index and wrist-to-little-knuckle directions, carried through
+  `detailPass`'s smoothing (`lPalm`, `rPalm`, `lSeen`, `rSeen`). Its 3D directions agree with its own 2D points
+  (median 10 and 14 degrees in the picture plane, Bharatanatyam clip); against the body reader's rough hand points the
+  palm normal was 70-80 degrees apart. Used at half weight (`PALM_MIX` 0.5): full weight raised Hiplet's left wrist
+  median from 29 to 45 degrees, half to 35. Wrist easing (`S3.easeWrist`): tanh knee at 40 towards 70 degrees, twist
+  kept.
+- Golden run (flags off against on): Hiplet err2 0.0461 / 0.0461, err3 0.0675 / 0.0675, jitter 0.0419 / 0.0419
+  (body unchanged); wrists (median, p90, p95) left [29, 56, 66] to [35, 63, 66], right [35, 51, 60] to [38, 56, 71].
+  Lindy within its usual spread (err2 0.056-0.082 over six runs, on and off alike).
+- Sitting (`S3.seatFix`, after `bodyFrame`): CDC chair-stand clip (Commons, public domain) read knees 0.28 m in front
+  of the hips and 0.19 m below (thighs 34 degrees down), so the hips dropped 0.25 m and the Sim stood with bent knees.
+  Both legs: thigh over 35 degrees from straight down, knee in front by 0.4 of the thigh, shin more down than
+  forward, foot not behind the hips; run of 18 frames (1.2 s) or more, weights eased over 4 frames. A first try at 8
+  frames fired on Hiplet (16 frames of a dancer on her toes seen from behind) and moved its err2; at 18 it doesn't.
+  Sits of 38-40 s and 42-44 s copied seated; quick sit-to-stand repeats under 1.2 s still half stand.
+- Beat (`beatsFrom`, musicvideo.js, once a song, `P.beat`, only with Move like a Sims 2 animation): 11,025 a second,
+  512-sample frames every 128, log spectral flux less its half-second average; tempo the best autocorrelation lag at
+  60-200 a minute weighted towards 120; refused when that lag's value is under twice the median (live swing band
+  1.1x, two dance tracks 6x and 22x); beats a dynamic-programming chain (Ellis 2007). Clicks at 90, 128 and 174
+  found within 0.5% and 15 ms. Tracks against a bass-band check: 103 and 169 agree (169 is twice its 84 peak).
+  `onBeat`: each key pose (not the first or last) to the nearest beat or half beat within a third of a beat.
 ### 0.87, lot textures at full size (10 Dec)
 - Cause: the lot's own GMDC is the neighbourhood stand-in (terrain_txtr and walls_N_txtr 128 x 128, windows painted
   in). Replaced, part by part, from the lot's records (formats in studio_server's 0.86 notes): paints 0x4B58975B and

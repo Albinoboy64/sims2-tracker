@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "0.87"
+VERSION = "0.88"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
