@@ -1760,10 +1760,10 @@ about 72%, for the old code and the new alike.
 its timers to about one a second. Copying already rests on purpose while the page is hidden, so the dialog now
 says: "Keep the tracker's window open while it copies: it rests while the window is minimised."
 
-**Licence to check before a public release.** The two re-identification models (`studio/vendor/onnx`,
+**Licence: accepted by the owner (10 Dec).** The two re-identification models (`studio/vendor/onnx`,
 `LICENSE-osnet.txt`) are MIT-licensed code and weights from torchreid. They were trained on Market-1501, MSMT17,
-DukeMTMC and CUHK03, whose own terms are for research. That is common for released re-identification weights, but
-it is the owner's call before Studio is published outside testing.
+DukeMTMC and CUHK03, whose own terms are for research. That is common for released re-identification weights; the
+owner said it's fine, so it doesn't hold back a public release.
 
 **Left for later.**
 - Travel starts again at each part (up to 24 s), so a Sim can jump at a part's edge.
@@ -1772,6 +1772,32 @@ it is the owner's call before Studio is published outside testing.
 - Unanswered questions are left out of the video.
 - The people search misses about 1 in 6 appearances: small, far-off dancers, and dancers in matching black.
 - A held-out song: the setting was tuned on both measured songs, so a new song will do somewhat worse.
+
+### 0.76, songs into the game (10 Dec, overnight run)
+Scene's File menu, Put a song in the game: the page sends the song in 2 MB pieces (`/api/studio/gamesong/piece`,
+the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/studio/gamesong` checks it and
+`MadeFolder.save_song` writes it into `Music\<station>` (place "music", with its station, in the per-game record).
+- **The check against real files.** All 389 station songs in the Legacy install's Sound packages (Pop, Jazz, CAS,
+  Buy, Build and the rest, every one MPEG-1 Layer III at 44.1 kHz) pass. The 275 sound effects at 32 kHz and the six
+  at 22.05 kHz are refused, and they aren't station music. The only songs elsewhere on the PC were 44 test WAVs inside
+  a Python library, all unusual kinds (24-bit, float, big-endian, cut short), and all were refused with a reason.
+- **In the Legacy game.** A 208-second Pop song taken from the game's own files was put in as "Sims 2 Tracker Studio
+  test song" (the same writer as the button). After a restart the game listed it with Pop's own songs in Options,
+  Audio, switched on. The station's `settings` file wasn't changed by the tracker, and wasn't changed by the game
+  either (it's written when the list is changed). Undo then moved the song out.
+- **The dialog** (scratch copy): a 5 MB song sent in three pieces and saved, listed with its station, and undone.
+  The steps name where the song is found in the game.
+
+### 0.77, recolours into the game (10 Dec, overnight run)
+- In the Legacy game (game closed while saving, opened after): a green recolour of the high-collar jacket outfit
+  came first among everyday full outfits in Create-a-Sim, drawn right; a blue recolour of pagepunk hair came first
+  under black, drawn with its strands; made a teen, the Sim kept the blue hair (the family link across ages works).
+  The first try without catalogue entries wasn't listed at all, which is why every part now carries a BINX.
+- Blue hair first went under grey (nearest colour), which adults can't pick: grey is now for elders only.
+- Both packages passed the checker against the Legacy game and Downloads, before writing and from the disk; Undo
+  moved them out. Through the dialog on the scratch tracker: an outfit saved, listed, refused a second time with a
+  plain message, and undone; a maroon shirt in a portrait read as maroon for "Clothes in the photo's colour".
+- Not done: a smaller texture format (DXT) would make outfits about a quarter of the size (a 1,024 outfit is 5.6 MB).
 
 ## Version notes
 
@@ -1850,3 +1876,81 @@ it is the owner's call before Studio is published outside testing.
   re-identification models, colour and face, a bar set from each song's own spread), asked about where unsure,
   copied onto their own Sims in kept parts and drawn in the page as an MP4 with the song's own sound. Vroom Vroom:
   23% asked, 0.8% wrong or missed after answering; a 3:22 song drawn in 10 s. Golden run unchanged.
+
+### 0.78, the deep check in the tracker's Downloads check (10 Dec, overnight run)
+- The owner agreed (10 Dec) that Studio's checker joins the tracker's Downloads check as a deep check. Running
+  `cc_check`'s strict readers over every Legacy package first showed why it can't join as it is: 4,352 meshes without
+  texture places, 24,722 textures kept partly in another file, 2,411 in formats the tracker never writes, and
+  hundreds more the strict rules refuse. So the deep check has its own readers (`studio/cc_deep.py`) that look only
+  for damage.
+- Calibrated on the game until nothing was found: the channel header is 16 bytes before its flags, an animated
+  texture's shared fields come once before its frames and each frame ends with 8 bytes, names in animations can be
+  long, and a mesh's outlines give their triangle count before their corners. Then each kind was read to its last
+  byte, still with nothing found on the game's 104,574 textures, meshes and animations (28 s for the whole install
+  on 14 processes).
+- Tests: good files pass, a cut-off, a wrong picture size and a triangle past its corners are found, 4,500 damaged
+  resources and 300 damaged packages raise nothing but Bad; the Downloads part and the route (`action: "deep"`,
+  `deep_available`, the kept answers).
+- On a scratch tracker: Look inside every file found the damaged test dance and nothing in the five Legacy mods or a
+  copy of a 149 MB game package (22 s the first time, under 4 s the second).
+- Not done: the bar stands still while one very big file is read (the time shown still moves).
+
+### 0.79, add from Mod The Sims (mod tools 12a; 10 Dec, overnight run)
+- The owner agreed (10 Dec) that mod tools may install a Mod The Sims item the player picks, into its own "Sims 2
+  Tracker downloads" folder, with the game closed, checked, recorded and with Undo.
+- Built on the update route the tracker already has (download, unpack, check, install with Undo), so the only new
+  writing is a new folder name: `look` and `add` actions, the deep check on each new package, and a dialog in
+  Studio's File menu.
+- Tests (Mod The Sims stood in for): a page read, bad addresses and file lists refused, the picked file planned into
+  its folder, the clash with an older copy reported, nothing written before Install, linked to its page after, Undo
+  taking it out; a damaged download refused at Install.
+- Live, on a scratch tracker: Michelle's "Base Game Frame Recolours" page read (12 downloads listed), one ticked,
+  downloaded, unpacked (5 packages), checked (nothing wrong; notes on long paths in the deep temp folder and two
+  versions of one recolour inside the download itself) and installed in 18 s, linked for updates. Undo moved the
+  five files out; Windows then asked before deleting Undo's own record folder, whose path was too long for the
+  Recycle Bin in the deep temp folder (the existing behaviour: nothing is deleted without that yes).
+- Not done: an in-game look at the installed item (the files are the author's own, copied unchanged).
+
+### 0.80, what the tracker put in the game (mod tools 12f; 10 Dec, overnight run)
+- One list in the File menu of everything Studio added to the neighbourhood's game (saved Sims, songs, recolours),
+  from the same records and Undo routes as their own dialogs, so no new writing. Page checks open and close it and
+  the Add from Mod The Sims box (which now says to open a neighbourhood first when there isn't one).
+- 12b (recolours) was 0.77; 12c-12e (edited and new meshes, objects) need their in-game gates first.
+
+### 0.81, music video loose ends (10 Dec, overnight run)
+- Travel across a split shot: each part's path starts at 0, so a dancer crossing the stage in a 40-second shot
+  jumped back at 24 s. The drawing now adds where the part before left each performer (chained back to the shot's
+  first part, so carrying on a half-made video works), only where the part boundary isn't a cut. The turn isn't
+  carried (each part sets the facing from its own clearest frame), noted in Known issues.
+- The camera's lead: was the first cast member present; now the one whose found body is tallest in that shot.
+- Page checks with made-up parts and shots; no full make re-run (the music video session's scratch on 8861 was left
+  alone).
+
+### 0.82, pet faces (10 Dec, overnight run)
+- Found: pet heads carry 15 blend shapes (dogs; cats 8, puppies and kittens a few, e.g. `closelids`, `sad`) in
+  groups `dufaceblends`, `lufaceblends`, `fufaceblends`, `wufaceblends`, `kufaceblends`, and the game's EP4 pet
+  animations key them on targets of the same names (thousands of clips; the lids sit near 1 most of the time, a
+  growl, howl or yawn moves the mouth). The animation reader dropped them (it kept only `faceblends`).
+- Built: `read_anim` keeps them as `petmorphs` (not `morphs`, so the tracker's pet animations hash the same);
+  Studio's pair maker merges them into the pet's half; `pet_face(studio=True)` adds the head's shapes
+  (`pet_morphs`, piece by piece, as only the face piece of the head mesh has them; cut to the drawn points);
+  s3view's express takes the pet groups. Checked on 8 pets of the scratch copy (each head's shape count matches
+  its drawn points) and on praise with a large dog (13 face channels on the pet's half).
+- Regression: 63 of 63 hashes identical against 0.81's code. A unit test for the piece-by-piece read.
+- Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
+  (0.36-0.38); PARKED.md updated.
+
+### 0.83, lots 13c: the things on a lot (10 Dec, overnight run)
+- Format (from the step 13 notes, checked on the scratch copy): 0xFA1C39F7 per placed object; `cObject` block (id
+  0xFA1C39F7, version 17) either right after the 64-byte name or after a cAnimatable block; model name, a name list,
+  u32 12, the recolour pairs (material, mesh group), then x, y, z and a quaternion. Positions are in the lot model's
+  metres (terrain 0-50 on a 5×5 lot; objects 0-48.5). 598 of 616 records read on the biggest lot (the rest are
+  other block layouts, left out).
+- Drawn: game pieces by model name from the Objects index (as Studio's furniture), recolour applied per mesh
+  group, shadows and lower-detail copies left out, merged by picture. Not drawn: custom objects (not in the index:
+  22-56 a lot, counted in `lot.things.custom`), invisible helpers.
+- Sizes: the biggest lot 24 MB of mesh data at 400k triangles, so the cap is 250k and it's a tick box.
+- Seen in Scene on the scratch tracker (port 8803, closed after): the coffee shop's tables, chairs, sofa, counter
+  and windows in place and in their colours; a house's front fence. Tests: the record reader (both layouts,
+  damaged and cut-short records), the turn, the scene's lot setting, the shell unchanged without things.
+- Also: the furniture-prop route (knitting, bowls) traced and written into PARKED.md; not built tonight.

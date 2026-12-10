@@ -1383,6 +1383,28 @@ class SceneFiles(TempCase):
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(sc2)
 
+    def test_the_things_on_a_lot(self):
+        # (0.83) a placed object's record, in both of the game's layouts (with a cAnimatable block before it or not)
+        def s7(t):
+            return bytes([len(t)]) + t.encode()
+        def rec(model, mats, pos, q, animatable=True):
+            head = bytes(64) + (struct.pack("<II", 0x7D4F2BB8, 16) + s7("cAnimatable") if animatable else b"")
+            body = struct.pack("<II", 0xFA1C39F7, 17) + s7("cObject") + s7(model) + struct.pack("<I", 1) + s7(model)
+            body += struct.pack("<II", 12, len(mats)) + b"".join(s7(m) + s7(g) for m, g in mats)
+            return head + body + struct.pack("<7f", *pos, *q) + bytes(40)
+        got = studio.lot_object_record(rec("chairLivingSocialite", [("chairlivingsocialite_chair_blue", "Chair")], (18.5, 32.5, 4.5), (0, 0, 0.7071, 0.7071)))
+        self.assertEqual(got[:3], ("chairlivingsocialite", {"chair": "chairlivingsocialite_chair_blue"}, (18.5, 32.5, 4.5)))
+        self.assertAlmostEqual(got[3][2], 0.70710678, 5)
+        self.assertEqual(studio.lot_object_record(rec("chimney", [], (13.5, 28.5, 9.5), (0, 0, 0, 1), animatable=False))[0], "chimney")
+        self.assertIsNone(studio.lot_object_record(rec("x", [], (float("nan"), 0, 0), (0, 0, 0, 1))))   # (damaged: not drawn)
+        self.assertIsNone(studio.lot_object_record(rec("x", [], (0, 0, 0), (0, 0, 0, 0))))
+        self.assertIsNone(studio.lot_object_record(rec("x", [], (0, 0, 0), (0, 0, 0, 1))[:120]))   # (cut short)
+        self.assertIsNone(studio.lot_object_record(b"nothing here"))
+        x, y, z = studio._qturn((0, 0, math.sin(math.pi / 4), math.cos(math.pi / 4)), (1, 0, 0))   # (a quarter turn about up)
+        self.assertAlmostEqual(x, 0, 6); self.assertAlmostEqual(y, 1, 6); self.assertAlmostEqual(z, 0, 6)
+        self.assertEqual(studio._lot_ref({"id": 3, "where": "front", "things": True})["things"], True)
+        self.assertNotIn("things", studio._lot_ref({"id": 3, "where": "front"}))
+
     def test_a_lot_as_the_backdrop(self):
         # a lot file's own model (ground 20 x 20 tiles at height 4.5, one wall from x 5-15 at y 10, 3 high), drawn
         # around the spot asked for, half turned so the buildings stand behind the Sims, the ground there at 0
@@ -1420,6 +1442,8 @@ class SceneFiles(TempCase):
         self.assertEqual(set(pts(studio.lot_stage(pl, hood, 7, "inside")["body"]["parts"][1])[1::3]), {0.0})   # (among the buildings)
         self.assertIsNone(studio.lot_stage(pl, hood, 8))
         self.assertIsNone(studio.lot_stage(pl, hood, 99))
+        # (0.83) with the things on it asked for: a lot without them (or a planner that can't draw them) is the shell
+        self.assertEqual(studio.lot_stage(pl, hood, 7, "front", objects=True), got)
         # (0.74) damaged lot files: each one either draws with every number a real number, or gives None, or raises
         # (the route catches anything and says the lot has no model); none hangs
         import random
@@ -2057,6 +2081,86 @@ class StudioRoutes(TempCase):
             self.assertEqual(sorted(os.listdir(os.path.join(game, "SavedSims"))), ["Sims 2 Tracker Dolma 2.package"])
             self.assertIn("no record", self.req("POST", "/api/studio/photosim/ingame/undo", {"hood": "x", "file": "Sims 2 Tracker Dolma.package"})[1]["error"])
             self.assertEqual(len(self.req("GET", "/api/studio/photosim/ingame?hood=x")[1]["sims"]), 1)
+
+    def test_a_song_into_the_game_and_undo(self):
+        """(0.76) A song sent in pieces, put in a station the game made, listed, refused while the game is open, and
+        undone (the game folder a temporary one)."""
+        import base64 as b64m
+        import test_gamemusic
+        from studio import dbpf_write
+        game = os.path.join(self.data, "song game")
+        for d in ("Downloads", os.path.join("Music", "pop")):
+            os.makedirs(os.path.join(game, d))
+        running = [False]
+        song = test_gamemusic.mp3(3)
+        send = lambda at, piece, total=len(song): self.req("POST", "/api/studio/gamesong/piece", {"at": at, "total": total, "b64": b64m.b64encode(piece).decode()})
+        for body in ({"at": -1, "total": 5, "b64": "AAAA"}, {"at": 0, "total": 10 ** 9, "b64": "AAAA"}, {"at": 0, "total": 2, "b64": "AAAA"},
+                     {"at": True, "total": 5, "b64": "AAAA"}, {"at": 0, "total": 5, "b64": "!!"}):
+            self.assertEqual(self.req("POST", "/api/studio/gamesong/piece", body)[0], 400, body)
+        self.assertEqual(self.req("GET", "/api/studio/gamesongs?hood=nowhere")[1]["stations"], [])
+        with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g2"), lambda: running[0]))),                 mock.patch.object(studio, "_game_running", lambda: running[0]):
+            self.assertEqual(self.req("GET", "/api/studio/gamesongs?hood=x")[1], {"stations": [{"key": "pop", "name": "Pop"}], "songs": []})
+            half = len(song) // 2
+            self.assertEqual(send(0, song[:half]), (200, {"have": half}))
+            self.assertEqual(send(half + 5, song[half:])[0], 400)          # (a gap: refused)
+            self.assertEqual(send(half, song[half:]), (200, {"have": len(song)}))
+            for body in ({"station": "../pop", "total": len(song)}, {"station": "pop", "total": 0}):
+                self.assertEqual(self.req("POST", "/api/studio/gamesong", dict(body, hood="x"))[0], 400)
+            self.assertIn("wasn't all sent", self.req("POST", "/api/studio/gamesong", {"hood": "x", "station": "pop", "total": len(song) + 1})[1]["error"])
+            self.assertIn("no station", self.req("POST", "/api/studio/gamesong", {"hood": "x", "station": "rock", "total": len(song)})[1]["error"])
+            running[0] = True
+            self.assertIn("is open", self.req("POST", "/api/studio/gamesong", {"hood": "x", "station": "pop", "total": len(song)})[1]["error"])
+            running[0] = False
+            code, got = self.req("POST", "/api/studio/gamesong", {"hood": "x", "station": "pop", "total": len(song), "name": "My <song>: 1"})
+            self.assertEqual((code, got.get("file"), got.get("station_name"), got.get("seconds")), (200, "Sims 2 Tracker My song 1.mp3", "Pop", 3), got)
+            with open(os.path.join(game, "Music", "pop", "Sims 2 Tracker My song 1.mp3"), "rb") as fh:
+                self.assertEqual(fh.read(), song)
+            self.assertIn("wasn't all sent", self.req("POST", "/api/studio/gamesong", {"hood": "x", "station": "pop", "total": len(song)})[1]["error"])   # (the piece file went)
+            send(0, song)
+            self.assertEqual(self.req("POST", "/api/studio/gamesong", {"hood": "x", "station": "pop", "total": len(song), "name": "My song 1"})[1]["file"], "Sims 2 Tracker My song 1 2.mp3")
+            listed = self.req("GET", "/api/studio/gamesongs?hood=x")[1]["songs"]
+            self.assertEqual([(r["file"], r["station"], r["state"]) for r in listed], [("Sims 2 Tracker My song 1.mp3", "pop", "saved"), ("Sims 2 Tracker My song 1 2.mp3", "pop", "saved")])
+            send(0, song[:417] + b"junk" + song[421:])
+            self.assertIn("damaged or unusual", self.req("POST", "/api/studio/gamesong", {"hood": "x", "station": "pop", "total": len(song)})[1]["error"])
+            self.assertEqual(self.req("POST", "/api/studio/gamesong/undo", {"hood": "x", "file": "Sims 2 Tracker My song 1.mp3"}), (200, {"ok": True}))
+            self.assertEqual(sorted(os.listdir(os.path.join(game, "Music", "pop"))), ["Sims 2 Tracker My song 1 2.mp3"])
+            self.assertIn("no record", self.req("POST", "/api/studio/gamesong/undo", {"hood": "x", "file": "Sims 2 Tracker My song 1.mp3"})[1]["error"])
+
+    def test_a_recolour_into_the_game_and_undo(self):
+        """(0.77) A hairstyle recoloured: shown, refused for a bad key or colour, refused while the game is open,
+        saved into the made folder (checked by the real checker), listed, and undone (the game's parts stood in for)."""
+        import test_recolour
+        from studio import dbpf_write
+        for body in ({"key": "x", "colour": "#112233"}, {"key": "2c17b74a:00000001", "colour": "red"}, {"key": "2c17b74a:00000001"}):
+            self.assertEqual(self.req("POST", "/api/studio/recolour", dict(body, hood="x"))[0], 400, body)
+        self.assertIn("aren't read yet", self.req("POST", "/api/studio/recolour", {"hood": "x", "key": "2c17b74a:00000001", "colour": "#2a5adc"})[1]["error"])
+        self.assertEqual(self.req("GET", "/api/studio/recolours?hood=nowhere"), (200, {"recolours": []}))
+        game = os.path.join(self.data, "recolour game")
+        os.makedirs(os.path.join(game, "Downloads"))
+        running = [False]
+        planner = mock.Mock(status=lambda: "ready", game_faces=lambda: object())
+        fake, world = test_recolour.FakeGame(), test_recolour.world()    # (one world, as the server keeps it)
+        with mock.patch.object(server.Handler, "_get_planner", lambda h: planner),                 mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g3"), lambda: running[0]))),                 mock.patch.object(studio, "_recolour_source", lambda planner, install: fake),                 mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: world),                 mock.patch.object(studio, "_game_running", lambda: running[0]):
+            got = self.req("POST", "/api/studio/recolour/preview", {"hood": "x", "key": "2c17b74a:00000001", "colour": "#2a5adc"})[1]
+            self.assertTrue(got["png"].startswith("data:image/png;base64,"), got)
+            self.assertEqual((got["kind"], got["tone"], got["parts"]), ("hair", "black", 2))
+            self.assertIn("can't find", self.req("POST", "/api/studio/recolour/preview", {"hood": "x", "key": "2c17b74a:00000099", "colour": "#2a5adc"})[1]["error"])
+            running[0] = True
+            self.assertIn("is open", self.req("POST", "/api/studio/recolour", {"hood": "x", "key": "2c17b74a:00000001", "colour": "#2a5adc", "name": "Bea hair"})[1]["error"])
+            running[0] = False
+            code, got = self.req("POST", "/api/studio/recolour", {"hood": "x", "key": "2c17b74a:00000001", "colour": "#2a5adc", "name": "Bea's <hair>"})
+            self.assertEqual((code, got.get("file"), got.get("tone"), got.get("parts")), (200, "Sims 2 Tracker Bea s hair hair.package", "black", 2), got)
+            folder = os.path.join(game, "Downloads", dbpf_write.FOLDER)
+            self.assertEqual(os.listdir(folder), ["Sims 2 Tracker Bea s hair hair.package"])
+            got = self.req("POST", "/api/studio/recolour", {"hood": "x", "key": "2c17b74a:00000001", "colour": "#2a5adc", "name": "Bea's <hair>"})[1]
+            self.assertIn("already there", got.get("error", ""), got)     # (the same recolour again)
+            self.assertEqual(len(os.listdir(folder)), 1)
+            listed = self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]
+            self.assertEqual([(r["file"], r["state"]) for r in listed], [("Sims 2 Tracker Bea s hair hair.package", "saved")])
+            self.assertIn("no record", self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": "Sims 2 Tracker other.package"})[1]["error"])
+            self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": "Sims 2 Tracker Bea s hair hair.package"}), (200, {"ok": True}))
+            self.assertEqual(os.listdir(folder), [])
+            self.assertEqual(self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"], [])
 
     def test_photo_sims_through_the_routes(self):
         sim = {"name": "Dolma", "sex": "f", "fit": {"uumodnosesmallbig": 0.4}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black"}

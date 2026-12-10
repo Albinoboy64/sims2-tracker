@@ -11,7 +11,9 @@ Last checked: 6 December 2026, at 7.80.
 - **For the next tracker release (from Studio 0.72, already on main):** the save reader's decoder is 27 (Body
   Flags), so every neighbourhood is read once again after the update. Add to What's new: "3D faces can be shown as
   Create-a-Sim shows them: its own camera and lights." and "Fat, pregnant and fit Sims are drawn that way in the
-  whole-body views, teens on a skeleton built the game's way, and elders stoop in borrowed poses." Take this off
+  whole-body views, teens on a skeleton built the game's way, and elders stoop in borrowed poses." From Studio 0.78:
+  "Custom content: Look inside every file reads every texture, mesh and animation for damage the game doesn't
+  check (only where Studio is part of the tracker)." Take this off
   when that release is made.
 
 - **Tidy the Live link's header comments** (TS2Tracker.lua lines 1-22 still describe 2 ms and 600-question frames
@@ -45,15 +47,21 @@ here when it's built. Already built in Studio's Scene (hidden from releases unti
 furniture styles, the dining set, rooms with soft shadows, using furniture, Sims lying on one side in bed, and posing
 pets.
 
-- **The playful cuddle in bed:** fails the "do the legs reach" check (its leg targets sit under the covers); offer it
-  with that check relaxed for beds, after a look.
+- **Built in Studio's Scene since:** the playful cuddle in bed ("Play in bed", 0.38, laid over relaxing in bed);
+  children, toddlers and babies together (0.36-0.37, each skeleton's own scale); Sims with pets (0.37: praise, scold,
+  play and more); pet faces in those interactions (0.82). They come to the classic Photo studio with stage 2.
 - **More furniture:** things held while a Sim uses a piece (a bowl, knitting needles): Studio's Holding has the
   game's hand props (0.46), not yet the ones its furniture animations hand over.
-- **Children, toddlers and babies together:** the game's `a2c`, `c2c` and toddler animations, with each skeleton's
-  own scale.
-- **Pets with Sims:** the game's Sim-with-dog and Sim-with-cat animations (`a2d`, `a2f`); the classic Photo studio
-  still can't pose pets (Studio's Scene can).
-- **Pet faces:** a pet's head has 15 blend shapes, unused so far: pet expressions and face animations.
+- **Things held while using furniture (found 10 Dec):** the game's knitting is the `accessoryknitting` piece, with
+  its own skeleton (root, two hands, a yarn chain, and the points `slot_left_ik`, `slot_right_ik` the Sim's hands
+  reach for) and its own clips `o-idle-knit-knitting-<sittingliving|sittingdining|standing>-<start|loop|stop>`, made
+  to play with the Sim's `a-idle-knit-...` clips. Drawing it the game's way needs an object-skeleton reader (the
+  piece's CRES has a block face3d's `read_skeleton` doesn't read) and skinning to that skeleton; then the Sim's
+  hands go to those two points instead of Studio's "together". Eating: `a2o-bowl-eat-...` keys only the Sim; the
+  spoon has a pose clip on its own `utensilspoon` skeleton; the props hang from the Sim's `l_hand_grip` and
+  `r_hand_grip` bones.
+- **Pet expressions:** a posed pet's own expression menu; each kind of pet has its own face channels, so each needs
+  its own list taken from the game's pet poses.
 - **Toddler expressions:** their face rig differs from the adults'; the game's toddler face poses need their own
   reader.
 ## Waiting on game research

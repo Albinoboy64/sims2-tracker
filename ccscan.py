@@ -1155,3 +1155,107 @@ def _inspect(t, g, i, i2, stored, comp, rel, guids, needs, big_tex, big_mesh):
         if isinstance(mat, str) and mat:
             grp, ii, ii2 = name_key(mat, T["TXMT"])
             needs.append((rel, T["TXMT"], grp, ii, ii2, f"material “{mat.split('!')[-1]}”"))
+
+
+# ---------------------------------------------------------------- the deep check (Studio 0.78, when asked for)
+# Studio's deep check (studio/cc_deep.py) reads every resource of every package: each compressed one unpacked and
+# every texture, mesh and animation read to its end. The game's loader checks none of these, so a damaged one can
+# crash the game or draw nonsense. It's offered only where Studio's folder is there, and only on the player's
+# click: it takes minutes on a big folder the first time (each file's answer is kept, so later checks are quick).
+DEEP_CACHE_VERSION = 1
+DEEP_LIMIT = 256 << 20       # a package bigger than this isn't looked inside (the normal check notes it)
+
+
+def deep_available():
+    try:
+        from studio import cc_deep  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def _deep_one(path):
+    """(problems, error) for one package, in a helper process."""
+    try:
+        from studio import cc_deep
+        return cc_deep.problems(path), None
+    except MemoryError:
+        return [], "memory"
+    except Exception as e:  # noqa: BLE001 - one file's trouble never stops the check
+        return [], type(e).__name__
+
+
+def deep(rep, planned, progress=None, stop=None, cache=None, workers=None):
+    """Add the deep check's findings to a scan() report `rep` (made from `planned`, plan()'s result). `cache` is
+    {path inside Downloads: {"size", "mtime", "found"}}; returns the new cache (only the files there now). Files
+    the normal check already found broken, for another game or too big are left out."""
+    from studio import cc_deep  # noqa: F401  (only offered where it's there)
+    cache = cache if isinstance(cache, dict) else {}
+    skip = {f for x in rep["findings"] if x["kind"] in ("broken", "wrong_game", "too_big") for f in x["files"]}
+    todo, kept, found = [], {}, {}
+    for path, rel in planned["pairs"]:
+        st = planned["stats"].get(path)
+        if st is None or _skipped(rel.lower()) or not rel.lower().endswith(".package") or rel in skip or st.st_size > DEEP_LIMIT:
+            continue
+        old = cache.get(rel)
+        if isinstance(old, dict) and old.get("size") == st.st_size and old.get("mtime") == st.st_mtime_ns \
+                and isinstance(old.get("found"), list) and all(isinstance(x, str) for x in old["found"]):
+            kept[rel] = old
+            found[rel] = old["found"][:5]
+        else:
+            todo.append((path, rel, st))
+    todo.sort(key=lambda t: -t[2].st_size)      # (the biggest first, so the helpers finish together)
+    total = max(1.0, sum(st.st_size for _, _, st in todo))
+    done = 0.0
+
+    def took(path, rel, st, got):
+        nonlocal done
+        problems, err = got
+        if err is None:      # (a file that couldn't be read at all isn't kept: it's tried again next time)
+            kept[rel] = {"size": st.st_size, "mtime": st.st_mtime_ns, "found": [str(x)[:300] for x in problems[:5]]}
+            found[rel] = kept[rel]["found"]
+        done += st.st_size
+        if progress:
+            progress(min(1.0, done / total))
+    workers = workers or max(1, min(8, (os.cpu_count() or 2) - 1))
+    pool = None
+    if workers > 1 and len(todo) > 4:
+        try:
+            import concurrent.futures
+            import multiprocessing
+            pool = concurrent.futures.ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn"),
+                                                          initializer=face3d._lowest_priority)
+        except Exception:  # noqa: BLE001 - one core always works
+            pool = None
+    try:
+        if pool:
+            futures = {pool.submit(_deep_one, p): (p, rel, st) for p, rel, st in todo}
+            for fut in concurrent.futures.as_completed(futures):
+                if stop and stop():
+                    raise InterruptedError("stopped")
+                try:
+                    got = fut.result()
+                except Exception as e:  # noqa: BLE001 - a helper that died: that file is tried again next time
+                    got = ([], type(e).__name__)
+                took(*futures[fut], got)
+        else:
+            for p, rel, st in todo:
+                if stop and stop():
+                    raise InterruptedError("stopped")
+                took(p, rel, st, _deep_one(p))
+    finally:
+        if pool:
+            pool.shutdown(wait=False, cancel_futures=True)
+    for rel in sorted(found, key=str.lower):
+        got = found[rel]
+        if got:
+            more = f" It has {len(got) - 1} more problem{'s' if len(got) > 2 else ''} like this." if len(got) > 1 else ""
+            rep["findings"].append({"kind": "damaged_inside", "level": "problem", "files": [rel], "detail": got[0] + more,
+                                    "what": "The game reads these parts without checking them, so it may crash or draw something wrong. "
+                                            "Download the file again from where it came from, or put it aside.",
+                                    "items": got if len(got) > 1 else []})
+    rank = {"problem": 0, "note": 1, "info": 2}
+    rep["findings"].sort(key=lambda x: (rank[x["level"]], x["kind"], x["files"][0].lower() if x["files"] else ""))
+    rep["counts"] = {lv: sum(1 for x in rep["findings"] if x["level"] == lv) for lv in rank}
+    rep["deep"] = {"files": len(kept), "found": sum(1 for v in found.values() if v)}
+    return kept

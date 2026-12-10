@@ -102,6 +102,30 @@ def cc_mesh(path, mesh, groups, parts):
 
 
 class Face3dTests(unittest.TestCase):
+    def test_a_pets_blend_shapes_piece_by_piece(self):
+        # (Studio 0.82) a pet's head in two pieces: only the second carries blend shapes; the first moves nothing
+        class M:
+            pass
+        m = M()
+        m.v = [(0, 0, 0)] * 3
+        S, D = face3d.E_MORPH_SLOTS, face3d.E_MORPH_DELTAS
+        els = [(face3d.E_POS, 0, struct.pack("<6f", *[0] * 6)), (face3d.E_POS, 0, struct.pack("<3f", 0, 0, 0)),
+               (S, 0, bytes([0, 0, 0, 0])), (D, 0, struct.pack("<3f", 1, 2, 3))]
+        m._g = {"morphs": [("dufaceblends", "smile")], "groups": [(0, "eyel", []), (1, "face", [])],
+                "links": [([0], 2), ([1, 2, 3], 1)], "els": els}
+        got = face3d.pet_morphs(m)
+        self.assertEqual(got["names"], ["smile"])
+        self.assertEqual(got["groups"], ["dufaceblends"])
+        d = struct.unpack("<36f", base64.b64decode(got["d"]))
+        self.assertEqual(d[:24], (0.0,) * 24)
+        self.assertEqual(d[24:27], (1.0, 2.0, 3.0))
+        self.assertEqual(d[27:], (0.0,) * 9)   # (the other three slots move nothing)
+        cut = face3d._morph_points(got, [2, 0])
+        self.assertEqual(struct.unpack("<24f", base64.b64decode(cut["d"]))[:3], (1.0, 2.0, 3.0))
+        self.assertEqual(len(base64.b64decode(cut["idx"])), 8)
+        m._g["morphs"] = []
+        self.assertIsNone(face3d.pet_morphs(m))
+
     def test_reads_a_mesh(self):
         m = face3d.Mesh(gmdc_bytes([(0, 0, 0), (1, 0, 0), (0, 0, 1)], [(0, 0), (1, 0), (0, 1)], [0, 1, 2]))
         self.assertEqual(m.v, [(0, 0, 0), (1, 0, 0), (0, 0, 1)])

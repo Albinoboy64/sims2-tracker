@@ -302,6 +302,53 @@ class UpdateRouteTests(TempCase):
             self.assertNotEqual(f.read(), self.new_pkg, "Undo brings the old version back")
         self.assertTrue(all("modthesims.info" in u for u in self.fetched))
 
+    def test_add_a_new_item_from_a_page(self):
+        """Studio 0.79: a page the player pasted, the downloads they picked, into its own folder, with Undo."""
+        self.page = page_html("Easy Sofa: Comfy / edition?", [(1001, 500, "Sofa.zip"), (1002, 500, "Other.zip")])
+        code, r = self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "look", "url": "https://modthesims.info/d/289442/easy-sofa.html"})
+        self.assertEqual((code, r["title"], [f["file"] for f in r["files"]], r["have"]), (200, "Easy Sofa: Comfy / edition?", [1001, 1002], []))
+        for bad in ("https://example.com/d/1", "", None, 5, "x" * 600):
+            self.assertEqual(self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "look", "url": bad})[0], 400, bad)
+        for bad in ([], None, ["1001"], [True], list(range(60))):
+            self.assertEqual(self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "add", "url": "https://modthesims.info/d/289442", "files": bad})[0], 400, bad)
+        self.assertEqual(self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "add", "url": "https://modthesims.info/d/289442", "files": [1001]})[0], 200)
+        job = wait_for(lambda: (lambda j: j if j["state"] != "running" else None)(self.req("GET", f"/api/ccsources?instance={self.inst}")[1]["update"]), "the download")
+        self.assertEqual(job["state"], "ready", job)
+        home = os.path.join("Sims 2 Tracker downloads", "Easy Sofa Comfy edition")
+        self.assertEqual(job["folder"], home)
+        rel = os.path.join(home, "sofa.package")
+        self.assertEqual([[r_ for r_, _ in it["add"]] for it in job["items"]], [[rel]])
+        self.assertEqual([(f["kind"], f["files"]) for f in job["problems"]], [("conflict", [os.path.join("Hacks", "sofa.package"), rel])])
+        self.assertEqual(job["damaged"], [])
+        self.assertFalse(os.path.exists(os.path.join(self.dl, home)), "nothing changes until you click Install")
+        code, r = self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "install"})
+        self.assertEqual((code, r["installed"]), (200, [rel]))
+        with open(os.path.join(self.dl, rel), "rb") as f:
+            self.assertEqual(f.read(), self.new_pkg)
+        self.assertEqual(self.httpd.app.sources.all(self.inst)[rel]["page"], 289442, "linked to its page, for updates")
+        self.assertEqual(self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "look", "url": "https://modthesims.info/d/289442"})[1]["have"], [rel])
+        self.req("POST", "/api/mods", {"instance": self.inst, "action": "undo"})
+        self.assertFalse(os.path.exists(os.path.join(self.dl, rel)), "Undo takes it out again")
+        self.assertTrue(all("modthesims.info" in u for u in self.fetched))
+
+    def test_a_damaged_download_isnt_installed(self):
+        if not __import__("ccscan").deep_available():
+            self.skipTest("Studio isn't part of this copy")
+        from studio import dbpf_write as w
+        from test_ccwriter import an_anim
+        bad = list(an_anim())
+        bad[4] = bad[4][:-6]
+        self.zip = zip_of({"dance.package": w.package_bytes([tuple(bad)])})
+        self.page = page_html("Dance", [(1001, 500, "Dance.zip")])
+        self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "add", "url": "https://modthesims.info/d/5", "files": [1001]})
+        job = wait_for(lambda: (lambda j: j if j["state"] != "running" else None)(self.req("GET", f"/api/ccsources?instance={self.inst}")[1]["update"]), "the download")
+        self.assertEqual([d["file"] for d in job["damaged"]], [os.path.join("Sims 2 Tracker downloads", "Dance", "dance.package")])
+        code, r = self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "install"})
+        self.assertEqual(code, 409)
+        self.assertIn("damaged inside", r["error"])
+        self.assertFalse(os.path.exists(os.path.join(self.dl, "Sims 2 Tracker downloads")))
+        self.assertEqual(self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "cancel"})[0], 200)
+
     def test_cancel_while_an_update_is_got_ready_stops_it(self):
         """Audit SV14: Cancel while an update was being got ready said ok and did nothing."""
         import threading as _threading

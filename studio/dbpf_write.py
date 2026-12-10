@@ -298,14 +298,31 @@ def _good_name(file_name):
         not re.fullmatch(r"(con|prn|aux|nul|com\d|lpt\d)", stem, re.I)
 
 
-PLACES = ("downloads", "savedsims")   # where a made file goes: Downloads\Sims 2 Tracker made, or (0.73b) SavedSims
+PLACES = ("downloads", "savedsims", "music")   # where a made file goes: Downloads\Sims 2 Tracker made, (0.73b) SavedSims,
+                                              # or (0.76) a station's folder in the game's Music folder (a song)
+KINDS = ("recolour",)    # (0.77) what a made file in Downloads is, where the record says (none: older records)
+SAFE_SONG = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _\-]{0,80}\.(mp3|wav)")
+
+
+def _good_song(file_name):
+    """(0.76) A song's file name: as a package's, ending .mp3 or .wav."""
+    stem = file_name[:-4] if isinstance(file_name, str) else ""
+    return bool(SAFE_SONG.fullmatch(file_name or "")) and not stem.endswith(" ") and \
+        not re.fullmatch(r"(con|prn|aux|nul|com\d|lpt\d)", stem, re.I)
 
 
 def _good_record(r):
-    return (isinstance(r, dict) and _good_name(r.get("file")) and r.get("state") in STATES
+    if not isinstance(r, dict):
+        return False
+    music = r.get("place") == "music"
+    if music and not (_good_song(r.get("file")) and isinstance(r.get("station"), str)
+                      and re.fullmatch(r"[a-z]{2,20}", r["station"])):
+        return False
+    return ((music or _good_name(r.get("file"))) and r.get("state") in STATES
             and r.get("place", "downloads") in PLACES
             and isinstance(r.get("sha256"), str) and re.fullmatch(r"[0-9a-f]{64}", r["sha256"]) is not None
             and (r.get("undone") is None or isinstance(r["undone"], dict))
+            and (r.get("kind") is None or isinstance(r["kind"], str) and re.fullmatch(r"[a-z]{1,20}", r["kind"]) is not None)
             and (r.get("sha256_on_disk") is None or isinstance(r["sha256_on_disk"], str)))
 
 
@@ -320,17 +337,20 @@ class MadeFolder:
         self.downloads = os.path.abspath(downloads)
         self.folder = os.path.join(self.downloads, FOLDER)
         self.saved_sims = os.path.join(os.path.dirname(self.downloads), "SavedSims")
+        self.music = os.path.join(os.path.dirname(self.downloads), "Music")   # (0.76) the game's stations' folders
         self.home = os.path.join(os.path.abspath(data_dir), "made")
         self.game_open = game_open
         self.lock = threading.Lock()
 
     def _closed(self, what, place="downloads"):
         if self.game_open():
-            where = "its SavedSims folder" if place == "savedsims" else "Downloads"
+            where = {"savedsims": "its SavedSims folder", "music": "its Music folder"}.get(place, "Downloads")
             raise Refused(f"Couldn't {what}: The Sims 2 is open, and it reads {where} while it runs. Try again once the game is closed.")
 
-    def _place_of(self, place):
+    def _place_of(self, place, station=None):
         """(folder, its name for messages, the checker, the checker for a file) of a place."""
+        if place == "music":
+            return os.path.join(self.music, station), f"Music\\{station}", None, None
         if place == "savedsims":
             return self.saved_sims, "SavedSims", cc_check.check_saved_sim, cc_check.check_saved_sim_file
         return self.folder, FOLDER, cc_check.check, cc_check.check_file
@@ -387,13 +407,13 @@ class MadeFolder:
         except OSError as e:
             raise Refused(f"Couldn't {what}: the record of made files couldn't be written ({e.strerror or e}).") from None
 
-    def save(self, file_name, raw, world, what="the item", place="downloads", tag=None):
+    def save(self, file_name, raw, world, what="the item", place="downloads", tag=None, kind=None):
         """Write a checked package as `file_name`.package. Returns its manifest record; raises Refused. What it
         wrote into Downloads is added to `world`, so a second package with the same IDs is refused. place
         "savedsims" (0.73b): a saved Sim, into the game's SavedSims folder."""
         doing = f"save {what}"
-        if place not in PLACES:
-            raise Refused(f"Couldn't {doing}: the tracker only saves into Downloads or SavedSims.")
+        if place not in ("downloads", "savedsims"):   # (songs go through save_song)
+            raise Refused(f"Couldn't {doing}: the tracker only saves packages into Downloads or SavedSims.")
         folder, label, check, check_file = self._place_of(place)
         if not isinstance(file_name, str) or not _good_name(file_name + ".package"):
             raise Refused(f"Couldn't {doing}: its file name can only have letters, digits, spaces, '-' and '_'.")
@@ -430,6 +450,7 @@ class MadeFolder:
                 rec = {"file": file_name + ".package", "sha256": digest, "size": len(raw), "made": round(time.time()),
                        "what": what, "state": "pending", **({"place": place} if place != "downloads" else {}),
                        **({"tag": tag} if isinstance(tag, str) and re.fullmatch(r"[0-9a-f]{16}", tag) else {}),
+                       **({"kind": kind} if kind in KINDS else {}),
                        "resources": [[r["type"], r["group"], r["instance"], r["instance2"]] for r in rep.resources],
                        "needs_downloads": [list(n) for n in rep.needs_downloads], "undone": None}
                 m["made"].append(rec)
@@ -466,17 +487,92 @@ class MadeFolder:
                 raise Refused(f"Couldn't {doing}: the saved file doesn't match what was written. It's in “{label}”; Undo moves it out.")
             return rec
 
+    def save_song(self, file_name, raw, station, what="the song"):
+        """(0.76) Write a checked song (gamemusic.check_song) as `file_name` (.mp3 or .wav) into the game's
+        Music\\<station> folder, which the game must have made. Recorded and undone like a package (place "music")."""
+        from studio import gamemusic
+        doing = f"put {what} in the game"
+        if not isinstance(file_name, str) or not _good_song(file_name):
+            raise Refused(f"Couldn't {doing}: its file name can only have letters, digits, spaces, '-' and '_'.")
+        if not isinstance(station, str) or not gamemusic.STATION.fullmatch(station) or \
+                station not in {k for k, _ in gamemusic.stations(self.music)}:
+            raise Refused(f"Couldn't {doing}: the game has no station called that. Start the game once, then try again.")
+        try:
+            kind, _ = gamemusic.check_song(raw)
+        except gamemusic.SongError as e:
+            raise Refused(f"Couldn't {doing}: {e}.") from None
+        if not file_name.lower().endswith("." + kind):
+            raise Refused(f"Couldn't {doing}: it's {'a WAV' if kind == 'wav' else 'an MP3'}, so its name must end .{kind}.")
+        folder, label, _, _ = self._place_of("music", station)
+        self._closed(doing, "music")
+        with self._locked(doing):
+            m = self.manifest()
+            final = os.path.join(folder, file_name)
+            if os.path.lexists(final):
+                raise Refused(f"Couldn't {doing}: a file called “{file_name}” is already in that station, and the tracker never replaces one.")
+            tmp = f"{final}.{os.getpid()}.{secrets.token_hex(4)}{safefile.TEMP}"   # (not .mp3 or .wav: the game skips it)
+            digest = hashlib.sha256(raw).hexdigest()
+            rec = None
+            try:
+                with open(tmp, "xb") as f:
+                    f.write(raw)
+                    f.flush()
+                    os.fsync(f.fileno())
+                with open(tmp, "rb") as f:
+                    back = f.read(gamemusic.MAX_SONG + 1)
+                if back != raw:
+                    raise Refused(f"Couldn't {doing}: the file read back from the disk wasn't what was written.")
+                try:
+                    gamemusic.check_song(back)
+                except gamemusic.SongError as e:
+                    raise Refused(f"Couldn't {doing}: on the disk, {e}.") from None
+                self._closed(doing, "music")
+                rec = {"file": file_name, "sha256": digest, "size": len(raw), "made": round(time.time()), "what": what,
+                       "state": "pending", "place": "music", "station": station, "resources": [], "needs_downloads": [],
+                       "undone": None}
+                m["made"].append(rec)
+                self._write_manifest(m, doing)    # recorded before it has its name: Undo can always find it
+                _place(tmp, final)
+            except FileExistsError:
+                raise Refused(f"Couldn't {doing}: a file with that name appeared meanwhile, so nothing was replaced.") from None
+            except OSError as e:
+                raise Refused(f"Couldn't {doing}: {e.strerror or e}.") from None
+            finally:
+                if os.path.exists(tmp):
+                    try:
+                        os.remove(tmp)
+                    except OSError:
+                        pass
+                if rec is not None and not os.path.exists(final):
+                    m["made"].remove(rec)
+                    try:
+                        self._write_manifest(m, doing)
+                    except Refused:
+                        pass
+            try:
+                on_disk = sha256(final)
+            except OSError as e:
+                raise Refused(f"Couldn't {doing}: the saved file couldn't be read back ({e.strerror or e}). It's in “{label}”; Undo moves it out.") from None
+            rec["state"] = "saved" if on_disk == digest else "damaged"
+            if on_disk != digest:
+                rec["sha256_on_disk"] = on_disk
+            self._write_manifest(m, doing)
+            if on_disk != digest:
+                raise Refused(f"Couldn't {doing}: the saved file doesn't match what was written. It's in “{label}”; Undo moves it out.")
+            return rec
+
     def undo(self, file_name, place="downloads"):
         """Move a package the tracker made out of Downloads (or SavedSims) into the data folder. Raises Refused."""
-        if not isinstance(file_name, str) or not _good_name(file_name) or place not in PLACES:
+        good = _good_song if place == "music" else _good_name
+        if not isinstance(file_name, str) or not good(file_name) or place not in PLACES:
             raise Refused("Couldn't undo it: the tracker has no record of making that file.")
-        folder, label, _, _ = self._place_of(place)
         with self._locked("undo it"):
             m = self.manifest()
             rec = next((r for r in reversed(m["made"]) if r["file"] == file_name and r.get("place", "downloads") == place
                         and not r.get("undone")), None)
             if rec is None:
                 raise Refused("Couldn't undo it: the tracker has no record of making that file.")
+            folder, label, _, _ = self._place_of(place, rec.get("station"))
             self._closed("undo it", place)
             src = os.path.join(folder, file_name)
             if not os.path.isfile(src):

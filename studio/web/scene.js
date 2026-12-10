@@ -1606,13 +1606,13 @@
   }
   // the room: a floor and walls in two of the game's coverings; or a lot of the neighbourhood (step 13b), its model
   // around the scene, the chosen spot in the middle
-  const roomId = () => S.scene.lot ? `lot|${S.scene.hood}|${S.scene.lot.id}|${S.scene.lot.where || "front"}` : S.scene.room ? S.scene.room.floor + "|" + S.scene.room.wall : "";
+  const roomId = () => S.scene.lot ? `lot|${S.scene.hood}|${S.scene.lot.id}|${S.scene.lot.where || "front"}|${S.scene.lot.things ? 1 : 0}` : S.scene.room ? S.scene.room.floor + "|" + S.scene.room.wall : "";
   // (fetched each time it's asked for, not kept: quick, and a lot saved again in the game shows as it is now)
   async function loadLot(fromDialog = false) {
     const want = S.scene.lot, id = roomId();
     if (S.room?.id === id) { S.room.rec.place.turn = want.turn || 0; return; }   // (only turned: the view keeps this place)
     try {
-      const r = await api(`/api/studio/lot.json?hood=${encodeURIComponent(S.scene.hood)}&id=${want.id}&where=${want.where || "front"}`);
+      const r = await api(`/api/studio/lot.json?hood=${encodeURIComponent(S.scene.hood)}&id=${want.id}&where=${want.where || "front"}${want.things ? "&things=1" : ""}`);
       if (r?.error || !r?.body) throw new Error(r?.error || "the tracker didn't answer");
       S.room = {id, key: "room", rec: {place: {x: 0, y: 0, turn: want.turn || 0}}, stage: r, slot: undefined};
     } catch (e) {
@@ -1667,13 +1667,14 @@
     let got = null;
     try { got = await api(`/api/studio/lots.json?hood=${encodeURIComponent(S.scene.hood)}`); } catch {}
     if (!got?.lots) { S.err = `Couldn't list the neighbourhood's lots: ${why({message: got?.error})}. Try again.`; return render(); }
-    const now = S.scene.lot || {id: got.lots[0]?.id, where: "front", turn: 0};
+    const now = S.scene.lot || {id: got.lots[0]?.id, where: "front", turn: 0, things: true};
     const WHERE = [["front", "In front of the buildings"], ["inside", "Among the buildings"], ["middle", "The middle of the lot"]];
     const TURNS = [[0, "As built"], [Math.PI / 2, "A quarter turn left"], [Math.PI, "A half turn"], [-Math.PI / 2, "A quarter turn right"]];
     dialog("A lot", got.lots.length ? field("Lot", `<select id="scLotId">${got.lots.map(l => `<option value="${l.id}"${l.id === now.id ? " selected" : ""}>${esc(l.name)} · ${esc(l.kind)}${l.size ? " · " + esc(l.size) : ""}</option>`).join("")}</select>`)
         + field("Where the scene is", `<select id="scLotWhere">${WHERE.map(([k, t]) => `<option value="${k}"${k === (now.where || "front") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
         + field("Turn the lot", `<select id="scLotTurn">${TURNS.map(([k, t]) => `<option value="${k}"${Math.abs(k - (now.turn || 0)) < 1e-6 ? " selected" : ""}>${t}</option>`).join("")}</select>`)
-        + `<p class="hint">The lot as the neighbourhood view shows it, from its saved file: ground, walls and roofs; things on it come later.</p>`
+        + `<label class="sc-check"><input type="checkbox" id="scLotThings"${now.things ? " checked" : ""}> Things on the lot</label>`
+        + `<p class="hint">The lot from its saved file: ground, walls and roofs as the neighbourhood view shows them, and the game's own furniture and objects where they stand.</p>`
         + `<div class="sc-dlg-end">${S.scene.lot ? `<button type="button" class="btn" id="scLotOff">No lot</button>` : ""}<button type="button" class="btn primary" id="scLotGo">Use this lot</button></div>`
       : `<p class="hint">This neighbourhood has no lot files yet.</p>`, box => {
       const go = async lot => {
@@ -1690,7 +1691,7 @@
       };
       box.querySelector("#scLotGo")?.addEventListener("click", () => {
         const id = +box.querySelector("#scLotId").value, l = got.lots.find(x => x.id === id);
-        go({id, name: (l?.name || "").slice(0, 120), where: box.querySelector("#scLotWhere").value, turn: +box.querySelector("#scLotTurn").value});
+        go({id, name: (l?.name || "").slice(0, 120), where: box.querySelector("#scLotWhere").value, turn: +box.querySelector("#scLotTurn").value, things: box.querySelector("#scLotThings").checked});
       });
       box.querySelector("#scLotOff")?.addEventListener("click", () => go(null));
     });
@@ -3837,13 +3838,33 @@
           + `<button type="button" class="btn small" id="scPhGameNo"${g.busy ? " disabled" : ""}>Cancel</button></div>`
         : `<div class="sc-tools">${field("Age in the game", `<select id="scPhGameAge">${PHOTO_AGES.map(a => `<option${a === age ? " selected" : ""}>${a}</option>`).join("")}</select>`)}`
           + `<button type="button" class="btn small" id="scPhGameGo" title="Saves them for Create-a-Family; the game must be closed"${g.busy ? " disabled" : ""}>Put in the game</button></div>`)
-      + `<div id="scPhGameMsg" aria-live="polite">${g.msg || ""}</div></div>`;
+      + `<div id="scPhGameMsg" aria-live="polite">${g.msg || ""}</div>`
+      + (!photoUnsaved(ph) && ph.L && ((ph.spec?.style && ph.codes?.hair) || (ph.spec?.outfit && ph.src))
+        ? `<p class="hint">Their hairstyle or clothes can also go in the game in the photo's own colours, to pick in Create-a-Sim.</p><div class="sc-tools">`
+          + (ph.spec.style && ph.codes?.hair ? `<button type="button" class="btn small" id="scPhRecHair" title="Their hairstyle in the photo's hair colour">Hair in the photo's colour…</button>` : "")
+          + (ph.spec.outfit && ph.src ? `<button type="button" class="btn small" id="scPhRecCloth" title="Their clothes in the photo's clothes colour">Clothes in the photo's colour…</button>` : "") + `</div>` : "")
+      + `</div>`;
   }
   async function photoGameClick(ph, e, redraw) {
     const g = ph.game;
     if (!g || g.busy) return false;
     if (e.target.closest("#scPhGameGo")) { g.age = document.querySelector("#scPhGameAge")?.value || g.age; g.ask = true; g.msg = ""; redraw(); return true; }
     if (e.target.closest("#scPhGameNo")) { g.ask = false; redraw(); return true; }
+    if (e.target.closest("#scPhRecHair")) {   // (0.77: a recolour in the photo's hair colour)
+      recolourDialog({key: ph.spec.style, colour: ph.codes.hair.toLowerCase(), name: ph.spec.name, label: `${ph.spec.name}'s hairstyle`, from: true});
+      return true;
+    }
+    if (e.target.closest("#scPhRecCloth")) {   // (the clothes' colour where the photo shows them: the top, else the legs)
+      g.busy = true; g.msg = progHtml(null, "Reading the clothes' colour in the photo"); redraw();
+      let me = null;
+      try { me = await photoLook(ph); } catch (er) { g.msg = `<p class="hint sc-err" role="alert">Couldn't read the clothes' colour: ${esc(why(er))}. Try again.</p>`; }
+      g.busy = false;
+      const c = me && (me.top || me.low);
+      if (!c) { if (me) g.msg = `<p class="hint sc-err" role="alert">Couldn't read the clothes' colour: they weren't seen clearly in the photo. Choose a colour in the File menu's Recolour instead.</p>`; redraw(); return true; }
+      g.msg = ""; redraw();
+      recolourDialog({key: ph.spec.outfit, colour: "#" + c.map(v => v.toString(16).padStart(2, "0")).join(""), name: ph.spec.name, label: `${ph.spec.name}'s everyday clothes`, from: true});
+      return true;
+    }
     const yes = e.target.closest("#scPhGameYes"), undo = e.target.closest("#scPhGameUndo");
     if (!yes && !undo) return false;
     g.busy = true; g.msg = progHtml(null, yes ? "Making them for the game" : "Taking them out of the game"); redraw();
@@ -3863,6 +3884,311 @@
     await photoGameState(ph);
     redraw();
     return true;
+  }
+  // (0.76) The player's own song into one of the game's stations, with Undo. Sent in pieces (a request holds 4 MB).
+  const SONG_MAX = 60_000_000, SONG_PIECE = 2_000_000;
+  function songDialog() {
+    const st = {file: null, busy: false, msg: "", list: null, stations: [], err: ""};
+    const hood = () => S.scene.hood || "";
+    const load = async () => {
+      let got;
+      try { got = await api(`/api/studio/gamesongs?hood=${encodeURIComponent(hood())}`); }
+      catch (er) { got = {error: `Couldn't check the game's music: ${why(er)}. Try again.`}; }
+      st.list = got.songs || []; st.stations = got.stations || []; st.err = got.error || "";
+    };
+    dialog("Put a song in the game", `<div id="scSongBody"></div>`, box => {
+      const body = box.querySelector("#scSongBody");
+      const draw = () => {
+        const pick = store.get("scSongStation", "pop"), have = st.stations.some(x => x.key === pick) ? pick : st.stations[0]?.key;
+        body.innerHTML = hintMore("Your own song, played on one of the game's radio stations.",
+            "The tracker copies it into the game's Music folder, where the game keeps its own stations' songs, only while the game is closed. "
+            + "MP3 and WAV songs at 44.1 kHz work, like the game's own music. Undo moves the song out of the game into the tracker's data folder; nothing is deleted.")
+          + `<ol class="sc-phsteps"><li>Close The Sims 2.</li><li>Choose the song and a station, then press Put in the game.</li>`
+          + `<li>In the game, turn on a stereo or radio and pick that station. Songs for Create-a-Sim, Buy mode or Build mode play there instead.</li>`
+          + `<li>Your song is listed with the station's own in the game's Options, then Audio, where it can be switched off.</li></ol>`
+          + (st.err ? `<p class="hint sc-err" role="alert">${esc(st.err)}</p>` : "")
+          + `<div class="sc-songpick"><div class="sc-tools"><button type="button" class="btn small" id="scSongFile"${st.busy ? " disabled" : ""}>Choose a song…</button>`
+          + `<span class="hint">${st.file ? esc(st.file.name) : "No song chosen"}</span></div>`
+          + `<input type="file" id="scSongIn" accept=".mp3,.wav,audio/mpeg,audio/wav" hidden>`
+          + `<div class="sc-tools">${field("Station", `<select id="scSongStation"${st.stations.length ? "" : " disabled"}>${st.stations.map(x => `<option value="${esc(x.key)}"${x.key === have ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`)}`
+          + `<button type="button" class="btn small primary" id="scSongGo" title="Copies it into that station; the game must be closed"${st.file && st.stations.length && !st.busy ? "" : " disabled"}>Put in the game</button></div></div>`
+          + `<div id="scSongMsg" aria-live="polite">${st.msg}</div>`
+          + (st.list?.length ? `<h4>In the game</h4><ul class="sc-songs">${st.list.map((r, i) => `<li>“${esc(r.file.replace(/\.(mp3|wav)$/i, "").replace(/^Sims 2 Tracker /, ""))}” on ${esc(r.station_name)}`
+              + `${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"} <button type="button" class="btn small" data-song-undo="${i}" title="Takes it out of the game; nothing is deleted"${st.busy ? " disabled" : ""}>Undo</button></li>`).join("")}</ul>` : "");
+      };
+      body.addEventListener("click", async e => {
+        if (st.busy) return;
+        if (e.target.closest("#scSongFile")) return body.querySelector("#scSongIn").click();
+        const undo = e.target.closest("[data-song-undo]"), go = e.target.closest("#scSongGo");
+        if (!undo && !go) return;
+        st.busy = true;
+        let got;
+        try {
+          if (undo) {
+            st.msg = progHtml(null, "Taking it out of the game"); draw();
+            got = await api("/api/studio/gamesong/undo", {hood: hood(), file: st.list[+undo.dataset.songUndo].file});
+            if (!got.error) st.msg = `<p class="hint">Taken out of the game. The song is kept in the tracker's data folder.</p>`;
+          } else {
+            const f = st.file, station = body.querySelector("#scSongStation").value;
+            store.set("scSongStation", station);
+            const buf = new Uint8Array(await f.arrayBuffer());
+            for (let at = 0; at < buf.length; at += SONG_PIECE) {
+              st.msg = progHtml(at / buf.length, "Sending the song"); draw();
+              await api("/api/studio/gamesong/piece", {at, total: buf.length, b64: toB64(buf.subarray(at, at + SONG_PIECE))});
+            }
+            st.msg = progHtml(null, "Checking it and putting it in the game"); draw();
+            got = await api("/api/studio/gamesong", {hood: hood(), station, total: buf.length, name: f.name.replace(/\.[^.]+$/, "")});
+            if (!got.error) {
+              st.msg = `<p class="hint">Saved. It's on ${esc(got.station_name)} next time the game starts.</p>`;
+              st.file = null;
+            }
+          }
+        } catch (er) { got = {error: `Couldn't ${undo ? "undo it" : "put it in the game"}: ${why(er)}. Try again.`}; }
+        st.busy = false;
+        if (got?.error) st.msg = `<p class="hint sc-err" role="alert">${esc(got.error)}</p>`;
+        await load(); draw();
+      });
+      body.addEventListener("change", e => {
+        if (e.target.id === "scSongStation") store.set("scSongStation", e.target.value);
+        if (e.target.id !== "scSongIn") return;
+        const f = e.target.files[0]; e.target.value = "";
+        if (!f) return;
+        if (f.size > SONG_MAX) { st.msg = `<p class="hint sc-err" role="alert">Couldn't use that song: it's bigger than 60 MB. Try a shorter one.</p>`; return draw(); }
+        if (!/\.(mp3|wav)$/i.test(f.name)) { st.msg = `<p class="hint sc-err" role="alert">Couldn't use that song: the game plays MP3 and WAV songs. Try one of those.</p>`; return draw(); }
+        st.file = f; st.msg = ""; draw();
+      });
+      body.innerHTML = progHtml(null, "Looking at the game's music");
+      load().then(() => { if (body.isConnected) draw(); });
+    });
+  }
+  // (0.80, mod tools 12f) Everything the tracker put into this neighbourhood's game, in one list: photo Sims in the
+  // Sim Bin, songs on the radio and recolours, each with its own Undo (the same routes as their own dialogs).
+  const MADE_KINDS = [
+    {key: "sims", list: "/api/studio/photosim/ingame", undo: "/api/studio/photosim/ingame/undo", title: "Sims in the Sim Bin",
+     name: r => (r.what || r.file).replace(/^Sims 2 Tracker /, "")},
+    {key: "songs", list: "/api/studio/gamesongs", undo: "/api/studio/gamesong/undo", title: "Songs on the radio",
+     name: r => `“${r.file.replace(/\.(mp3|wav)$/i, "").replace(/^Sims 2 Tracker /, "")}” on ${r.station_name}`},
+    {key: "recolours", list: "/api/studio/recolours", undo: "/api/studio/recolour/undo", title: "Recolours in Create-a-Sim",
+     name: r => r.what || r.file}];
+  function madeDialog() {
+    const hood = () => S.scene.hood || "";
+    const st = {lists: {}, errs: [], msg: "", busy: false};
+    const load = async () => {
+      st.errs = [];
+      await Promise.all(MADE_KINDS.map(async k => {
+        try {
+          const got = await api(`${k.list}?hood=${encodeURIComponent(hood())}`);
+          st.lists[k.key] = got[k.key] || [];
+          if (got.error) st.errs.push(got.error);
+        } catch (er) { st.lists[k.key] = []; st.errs.push(`Couldn't list ${k.title.toLowerCase()}: ${why(er)}. Try again.`); }
+      }));
+    };
+    dialog("What the tracker put in the game", `<div id="scMadeBody"></div>`, box => {
+      const body = box.querySelector("#scMadeBody");
+      const when = t => t ? new Date(t * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"}) : "";
+      const draw = () => {
+        const all = MADE_KINDS.filter(k => st.lists[k.key]?.length);
+        body.innerHTML = hintMore("Everything Studio put into this neighbourhood's game, with Undo for each.",
+            "Undo needs the game closed. It moves the file out of the game into the tracker's data folder, so nothing is deleted. "
+            + "Items added from Mod The Sims are on the Custom content page, whose Undo takes them out.")
+          + [...new Set(st.errs)].map(e => `<p class="hint sc-err" role="alert">${esc(e)}</p>`).join("")
+          + (all.length ? all.map(k => `<h4>${k.title}</h4><ul class="sc-songs">${st.lists[k.key].map((r, i) => `<li>${esc(k.name(r))}`
+              + `${r.made ? ` <span class="hint">${esc(when(r.made))}</span>` : ""}${r.state === "saved" ? "" : " <span class=\"hint\">(not saved properly: Undo takes it out)</span>"}`
+              + ` <button type="button" class="btn small" data-made-undo="${k.key}:${i}" title="Takes it out of the game; nothing is deleted"${st.busy ? " disabled" : ""}>Undo</button></li>`).join("")}</ul>`).join("")
+            : `<p class="hint">Nothing yet. Photo Sims, songs and recolours you put in the game are listed here.</p>`)
+          + `<div aria-live="polite">${st.msg}</div>`;
+      };
+      body.addEventListener("click", async e => {
+        const b = e.target.closest("[data-made-undo]");
+        if (!b || st.busy) return;
+        const [key, i] = b.dataset.madeUndo.split(":"), k = MADE_KINDS.find(x => x.key === key), r = st.lists[key][+i];
+        st.busy = true; st.msg = progHtml(null, "Taking it out of the game"); draw();
+        try {
+          const got = await api(k.undo, {hood: hood(), file: r.file});
+          st.msg = got.error ? `<p class="hint sc-err" role="alert">${esc(got.error)}</p>` : `<p class="hint">Taken out of the game: ${esc(k.name(r))}. It's kept in the tracker's data folder.</p>`;
+        } catch (er) { st.msg = `<p class="hint sc-err" role="alert">${esc(/^(Couldn't|Close) /.test(er?.message || "") ? er.message : `Couldn't undo it: ${why(er)}. Try again.`)}</p>`; }
+        st.busy = false;
+        await load(); draw();
+      });
+      body.innerHTML = progHtml(null, "Looking at what's in the game");
+      load().then(() => { if (body.isConnected) draw(); });
+    });
+  }
+  // (0.79) An item from a Mod The Sims page the player pastes: the tracker's own update route reads the page, downloads
+  // the picked files, unpacks them, checks Downloads with them in (and looks inside every file), then installs them
+  // into Downloads\Sims 2 Tracker downloads\<page title> with the game closed. Undo is the Custom content page's.
+  function mtsDialog() {
+    const inst = parseInt(S.scene.hood, 10);
+    const st = {url: store.get("scMtsUrl", ""), page: null, pick: new Set(), job: null, msg: "", busy: false};
+    const bad = t => `<p class="hint sc-err" role="alert">${esc(t)}</p>`;
+    dialog("Add from Mod The Sims", `<div id="scMtsBody"></div>`, box => {
+      const body = box.querySelector("#scMtsBody");
+      let timer = 0;
+      const poll = async () => {
+        clearTimeout(timer);
+        if (!body.isConnected) return;
+        let got;
+        try { got = (await api(`/api/ccsources?instance=${inst}`)).update; } catch (er) { st.msg = bad(`Couldn't follow the download: ${why(er)}. Try again.`); return draw(); }
+        st.job = got;
+        if (got.state === "running") timer = setTimeout(poll, 800);
+        draw();
+      };
+      const files = j => j.items.flatMap(it => it.add.map(([rel]) => rel));
+      const draw = () => {
+        const j = st.job, run = j?.state === "running", ready = j?.state === "ready" && j.folder;
+        let h = hintMore("Custom content from a Mod The Sims page, put in your Downloads folder in a folder of its own.",
+            "The tracker downloads only from Mod The Sims, and only what you tick. Before anything goes in, it unpacks the download, checks your Downloads folder "
+            + "with it in, and looks inside every file for damage the game doesn't check. A damaged file isn't installed. Installing needs the game closed. "
+            + "The item is linked to its page, so the Custom content page can find updates for it, and its Undo takes it out again (nothing is deleted).")
+          + `<ol class="sc-phsteps"><li>Find the item on Mod The Sims and copy the address of its page.</li><li>Paste it here and press Read the page.</li>`
+          + `<li>Tick the downloads you want, then Get it ready.</li><li>Close The Sims 2 and press Install.</li></ol>`
+          + `<div class="sc-tools">${field("Page address", `<input type="url" id="scMtsUrl" value="${esc(st.url)}" placeholder="https://modthesims.info/d/…" size="38"${run || st.busy ? " disabled" : ""}>`)}`
+          + `<button type="button" class="btn small" id="scMtsRead"${run || st.busy ? " disabled" : ""}>Read the page</button></div>`;
+        if (st.page && !ready && !run) {
+          h += `<h4>${esc(st.page.title)}</h4>`
+            + (st.page.have.length ? `<p class="hint">Already in your Downloads from this page: ${esc(st.page.have.join(", "))}. The Custom content page's Updates keeps it up to date.</p>` : "")
+            + `<div class="sc-mtsfiles" role="group" aria-label="Downloads on the page">${st.page.files.map(f => `<label><input type="checkbox" data-mts-file="${f.file}"${st.pick.has(f.file) ? " checked" : ""}> ${esc(f.name)}</label>`).join("")}</div>`
+            + `<div class="sc-tools"><button type="button" class="btn small primary" id="scMtsGo" title="Downloads, unpacks and checks it; nothing changes yet"${st.pick.size && !st.busy ? "" : " disabled"}>Get it ready</button></div>`;
+        }
+        if (run) h += progHtml(j.progress || 0, j.text || "Working");
+        if (j?.state === "error") h += bad(j.error || "Couldn't get it ready. Try again.");
+        if (ready) {
+          const list = files(j);
+          h += `<h4>Ready to install</h4><p class="hint">Into <code>Downloads\\${esc(j.folder)}</code>:</p><ul>${list.map(r => `<li>${esc(r.split(/[\\/]/).pop())}</li>`).join("")}</ul>`
+            + (j.skipped?.length ? `<p class="hint">Left out: ${esc(j.skipped.join("; "))}</p>` : "")
+            + (j.damaged?.length ? bad(`It can't be installed: ${j.damaged.map(d => `${d.file.split(/[\\/]/).pop()}: ${d.detail}`).join(" ")} Try another download from the page.`) : "")
+            + (j.problems?.length ? `<div class="banner" role="status">⚠ <div><b>The check found ${j.problems.length === 1 ? "a problem" : j.problems.length + " problems"} with it in.</b><ul>${j.problems.map(f => `<li>${esc(f.detail)}</li>`).join("")}</ul>You can still install it, and Undo takes it out again.</div></div>` : "")
+            + (j.notes?.length ? `<p class="hint">Worth a look: ${esc(j.notes.map(f => f.detail).join(" "))}</p>` : "")
+            + (!j.damaged?.length && !j.problems?.length ? `<p class="hint">Checked: nothing wrong found.</p>` : "")
+            + `<div class="sc-tools">${j.damaged?.length ? "" : `<button type="button" class="btn small primary" id="scMtsInstall" title="Puts it in Downloads; the game must be closed"${st.busy ? " disabled" : ""}>Install</button>`}`
+            + `<button type="button" class="btn small" id="scMtsCancel"${st.busy ? " disabled" : ""}>Cancel</button></div>`;
+        } else if (j?.state === "ready") h += `<p class="hint">An update from the Custom content page is waiting to be installed or cancelled there first.</p>`;
+        body.innerHTML = h + `<div aria-live="polite">${st.msg}</div>`;
+      };
+      body.addEventListener("change", e => {
+        const f = e.target.closest("[data-mts-file]");
+        if (f) { st.pick[f.checked ? "add" : "delete"](+f.dataset.mtsFile); draw(); }
+      });
+      body.addEventListener("click", async e => {
+        if (st.busy) return;
+        if (!inst) return;
+        const read = e.target.closest("#scMtsRead"), go = e.target.closest("#scMtsGo"), inst_ = e.target.closest("#scMtsInstall"), cancel = e.target.closest("#scMtsCancel");
+        if (!read && !go && !inst_ && !cancel) return;
+        st.busy = true; st.msg = "";
+        try {
+          if (read) {
+            st.url = body.querySelector("#scMtsUrl").value.trim(); store.set("scMtsUrl", st.url);
+            st.msg = progHtml(null, "Reading the page on Mod The Sims"); draw();
+            const got = await api("/api/ccupdate", {instance: inst, action: "look", url: st.url});
+            st.msg = got.error ? bad(got.error) : "";
+            st.page = got.error ? null : got; st.pick = new Set(got.files?.length === 1 ? [got.files[0].file] : []);
+          } else if (go) {
+            await api("/api/ccupdate", {instance: inst, action: "add", url: st.url, files: [...st.pick]});
+            st.busy = false; return poll();
+          } else if (inst_) {
+            st.msg = progHtml(null, "Installing"); draw();
+            const got = await api("/api/ccupdate", {instance: inst, action: "install"});
+            st.msg = got.errors?.length ? bad(`Couldn't install all of it: ${got.errors.join("; ")}. Try again.`)
+              : `<p class="hint">Installed: ${got.installed.length} file${got.installed.length === 1 ? "" : "s"}. It's in the game next time it starts. The Custom content page's Undo takes it out again.</p>`;
+            st.page = null; st.pick.clear();
+            st.job = null;
+          } else {
+            await api("/api/ccupdate", {instance: inst, action: "cancel"});
+            st.job = null;
+          }
+        } catch (er) {
+          st.msg = bad(/^(Couldn't|Close) /.test(er?.message || "") ? er.message
+            : `Couldn't ${read ? "read the page" : inst_ ? "install it" : go ? "get it ready" : "cancel it"}: ${why(er)}. Try again.`);
+        }
+        st.busy = false; draw();
+      });
+      body.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "scMtsUrl") { e.preventDefault(); body.querySelector("#scMtsRead")?.click(); } });
+      if (!inst) st.msg = bad("Open a neighbourhood first: items are added to the game that plays it.");
+      draw();
+      if (inst) poll();
+    });
+  }
+  // (0.77) A photo Sim's hairstyle or clothes in a new colour, as a recolour in the game (Create-a-Sim lists it), with
+  // Undo. preset: {key, colour "#rrggbb", name, from} (from the photo dialog: the photo's own colour)
+  const RECOLOUR_KIND = {hair: "hair", top: "top", bottom: "bottom", body: "outfit"};
+  function recolourDialog(preset = null) {
+    const st = {busy: false, msg: "", list: null, err: "", parts: [], key: preset?.key || "", colour: preset?.colour || store.get("scRecolour", "#3a5fcd"), pic: null, info: null, n: 0};
+    const hood = () => S.scene.hood || "";
+    const load = async () => {
+      let got;
+      try { got = await api(`/api/studio/recolours?hood=${encodeURIComponent(hood())}`); }
+      catch (er) { got = {error: `Couldn't check what's in the game: ${why(er)}. Try again.`}; }
+      st.list = got.recolours || []; st.err = got.error || "";
+      const sims = await photoSims().catch(() => []);
+      st.parts = sims.flatMap(x => [x.style ? {key: x.style, label: `${x.name}'s hairstyle`, name: x.name} : null,
+        x.outfit ? {key: x.outfit, label: `${x.name}'s everyday clothes`, name: x.name} : null]).filter((p, i, all) => p && all.findIndex(q => q?.key === p.key) === i);   // (one entry a part, though several Sims wear it)
+      if (preset?.key && !st.parts.some(p => p.key === preset.key)) st.parts.unshift({key: preset.key, label: preset.label || "The chosen part", name: preset.name || "Recolour"});
+      if (!st.parts.some(p => p.key === st.key)) st.key = st.parts[0]?.key || "";
+    };
+    const look = async () => {   // (the part's texture in the new colour, and what Create-a-Sim lists it under)
+      const n = ++st.n;
+      if (!st.key) { st.pic = st.info = null; return; }
+      let got;
+      try { await ready3d(); got = await api("/api/studio/recolour/preview", {hood: hood(), key: st.key, colour: st.colour}); }
+      catch (er) { got = {error: `Couldn't show the new colour: ${why(er)}. Try again.`}; }
+      if (n !== st.n) return;
+      st.pic = got.png || null; st.info = got.error ? null : got;
+      if (got.error) st.msg = `<p class="hint sc-err" role="alert">${esc(got.error)}</p>`;
+    };
+    const where = info => !info ? "" : info.kind === "hair"
+      ? `In Create-a-Sim's hair, pick the ${esc(info.tone)} colour: the new hair comes first. A Sim keeps it as they grow up${info.parts > 1 ? "" : " where the game has that hairstyle for their new age"}.`
+      : `In Create-a-Sim's clothes, it comes first among the ${info.kind === "body" ? "full outfits" : info.kind === "top" ? "tops" : "bottoms"} for its age.`;
+    dialog("Recolour hair or clothes for the game", `<div id="scRecBody"></div>`, box => {
+      const body = box.querySelector("#scRecBody");
+      const draw = () => {
+        body.innerHTML = hintMore("A photo Sim's hairstyle or clothes in a colour of your own, to pick in Create-a-Sim.",
+            "The tracker makes a recolour, as Body Shop does: the game's own hairstyle or clothes with a new texture, never replacing the game's. "
+            + "It's checked twice and saved into the Sims 2 Tracker made folder in Downloads, only while the game is closed. "
+            + "Undo moves it out of Downloads into the tracker's data folder; nothing is deleted. A Sim already wearing it goes back to the game's own when it's gone.")
+          + `<ol class="sc-phsteps"><li>Close The Sims 2.</li><li>Choose the hairstyle or clothes and a colour, then press Put in the game.</li>`
+          + `<li>${st.info ? where(st.info) : "In Create-a-Sim, the new colour comes first in its list."}</li></ol>`
+          + (st.err ? `<p class="hint sc-err" role="alert">${esc(st.err)}</p>` : "")
+          + (st.parts.length
+            ? `<div class="sc-songpick">${field("Hairstyle or clothes", `<select id="scRecPart">${st.parts.map(p => `<option value="${esc(p.key)}"${p.key === st.key ? " selected" : ""}>${esc(p.label)}</option>`).join("")}</select>`)}`
+              + `<div class="sc-tools">${field("Colour", `<input type="color" id="scRecColour" value="${esc(st.colour)}">`)}`
+              + (preset?.from && st.colour === preset.colour ? `<span class="hint">The photo's own colour</span>` : "")
+              + `<button type="button" class="btn small primary" id="scRecGo" title="Saves it for Create-a-Sim; the game must be closed"${st.key && !st.busy && st.info ? "" : " disabled"}>Put in the game</button></div>`
+              + (st.pic ? `<img class="sc-recpic" src="${st.pic}" alt="The new colour on its texture" width="128" height="128">` : "") + `</div>`
+            : `<p class="hint">No photo Sim has a hairstyle or clothes chosen yet. Make one with A Sim from a photo, and choose their hairstyle and clothes there.</p>`)
+          + `<div id="scRecMsg" aria-live="polite">${st.msg}</div>`
+          + (st.list?.length ? `<h4>In the game</h4><ul class="sc-songs">${st.list.map((r, i) => `<li>“${esc(r.file.replace(/\.package$/i, "").replace(/^Sims 2 Tracker /, ""))}”`
+              + `${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"} <button type="button" class="btn small" data-rec-undo="${i}" title="Takes it out of the game; nothing is deleted"${st.busy ? " disabled" : ""}>Undo</button></li>`).join("")}</ul>` : "");
+      };
+      const again = async () => { st.msg = ""; draw(); await look(); if (body.isConnected) draw(); };
+      body.addEventListener("click", async e => {
+        if (st.busy) return;
+        const undo = e.target.closest("[data-rec-undo]"), go = e.target.closest("#scRecGo");
+        if (!undo && !go) return;
+        st.busy = true;
+        let got;
+        try {
+          if (undo) {
+            st.msg = progHtml(null, "Taking it out of the game"); draw();
+            got = await api("/api/studio/recolour/undo", {hood: hood(), file: st.list[+undo.dataset.recUndo].file});
+            if (!got.error) st.msg = `<p class="hint">Taken out of the game. The file is kept in the tracker's data folder.</p>`;
+          } else {
+            st.msg = progHtml(null, "Making the recolour and checking it"); draw();
+            const part = st.parts.find(p => p.key === st.key);
+            got = await api("/api/studio/recolour", {hood: hood(), key: st.key, colour: st.colour, name: part?.name || "Recolour"});
+            if (!got.error) st.msg = `<p class="hint">Saved. Next time the game starts, ${where(got).replace(/^In /, "in ")}${got.needs ? ` It uses ${got.needs === 1 ? "an item" : got.needs + " items"} from Downloads, which must stay there.` : ""}</p>`;
+          }
+        } catch (er) { got = {error: `Couldn't ${undo ? "undo it" : "put it in the game"}: ${why(er)}. Try again.`}; }
+        st.busy = false;
+        if (got?.error) st.msg = `<p class="hint sc-err" role="alert">${esc(got.error)}</p>`;
+        await load(); draw();
+      });
+      body.addEventListener("change", e => {
+        if (e.target.id === "scRecPart") { st.key = e.target.value; again(); }
+        if (e.target.id === "scRecColour") { st.colour = e.target.value; store.set("scRecolour", st.colour); again(); }
+      });
+      body.innerHTML = progHtml(null, "Reading the game's hair and clothes");
+      load().then(look).then(() => { if (body.isConnected) draw(); });
+    });
   }
   function photoDialog(edit = null) {
     const ph = {run: 0, accOn: PH.accOn ?? (edit ? !!Object.keys(edit.acc || {}).length : undefined), sims: PH.simsStyle ?? !!edit?.sims, age: edit?.age || "Adult", spec: edit ? {...edit, fit: {...edit.fit}} : null, L: null, cv: null, strength: edit?.strength || 1.5, raw: null, id: edit?.id || null, n: 0};   // (1.5, the default: the photo as it is (0.62: fitNow draws and adjusts until the Sim matches); first, because the face model sees only about half a face's shape)
@@ -4652,6 +4978,8 @@
             if (!box.isConnected || ph.src !== src) return;
             ph.faces = faces; ph.pick = Math.min(edit.pick || 0, Math.max(0, faces.length - 1));
             ph.L = faces[ph.pick]?.L || null;
+            if (ph.L) { try { ph.codes = (await photoColours(src, ph.L)).codes; } catch {} }   // (0.77: the photo's colours, for a recolour in them)
+            if (!box.isConnected || ph.src !== src) return;
             drawFaces(); settings();
             prog.textContent = ph.L ? "Their photo, as kept. Change anything below." : "Their photo, as kept; the face model couldn't find the face in it again.";
           } catch (er) { if (box.isConnected && ph.src === src) { drawFaces(); prog.textContent = `Their photo, as kept. Couldn't find the face in it: ${why(er, "the face model didn't start")}. Try again later.`; } }
@@ -7712,7 +8040,11 @@
       + (S.playing?.loopMs ? btn("scRecLoop", S.playing.rec ? "Recording…" : "Record one loop", "Save one run of what's playing as a video", S.playing.rec ? " disabled" : "") : "") + `</div>`
       + `<div class="sc-grp">` + menu("scFileMenu", "File", "Save this scene, or open another",
           mi(`id="scSave"`, "Save scene", "Keep this scene to open again later (Ctrl+S)") + mi(`id="scOpen"`, "Open or start a scene", "Open a saved scene, or start a new one")
-          + mi(`id="scMusicVideo"`, "Make a music video…", "Copy a whole song's dancers onto this scene's Sims")) + `</div>`
+          + mi(`id="scMusicVideo"`, "Make a music video…", "Copy a whole song's dancers onto this scene's Sims")
+          + mi(`id="scGameSong"`, "Put a song in the game…", "Your own song on one of the game's radio stations")
+          + mi(`id="scRecolour"`, "Recolour hair or clothes for the game…", "A photo Sim's hairstyle or clothes in your own colour")
+          + mi(`id="scMts"`, "Add from Mod The Sims…", "An item from a Mod The Sims page, checked, with Undo")
+          + mi(`id="scMade"`, "What the tracker put in the game…", "Saved Sims, songs and recolours it made, each with Undo")) + `</div>`
       + `<span class="sc-gap"></span>`
       + `<div class="sc-sheets">` + btn("scShowLeft", "In the scene", "Show the list of Sims and furniture", ` aria-expanded="${S.sheet === "left"}"`)
       + btn("scShowRight", "Selected", "Show the settings for what's selected", ` aria-expanded="${S.sheet === "right"}"`) + `</div>`
@@ -8244,7 +8576,7 @@
       if (pts) { S.scene.points = pts.dataset.scPoints; return sideAndTop(); }
       const id = t.closest("button")?.id;
       const acts = {
-        scUndo: () => step(true), scRedo: () => step(false), scPhoto: pictureDialog, scRecLoop: recordLoop, scSave: saveDialog, scOpen: openDialog, scMusicVideo: musicVideo, scKeys: keysCard, scClose: close,
+        scUndo: () => step(true), scRedo: () => step(false), scPhoto: pictureDialog, scRecLoop: recordLoop, scSave: saveDialog, scOpen: openDialog, scMusicVideo: musicVideo, scGameSong: songDialog, scRecolour: () => recolourDialog(), scMts: mtsDialog, scMade: madeDialog, scKeys: keysCard, scClose: close,
         scShowLeft: () => { S.sheet = S.sheet === "left" ? "" : "left"; sideAndTop(); }, scShowRight: () => { S.sheet = S.sheet === "right" ? "" : "right"; sideAndTop(); },
         scRemove: removeSel, scErrX: () => { S.err = ""; S.actors.forEach(a => { if (a.sim || a.rec.kid) a.err = ""; }); S.items.forEach(it => { it.err = ""; }); sideAndTop(); retryPictures(); refresh(); draw(); },
         scPlay: () => S.scene.pair && playPair(S.scene.pair), scStop: () => { stopPlay(); sideAndTop(); },

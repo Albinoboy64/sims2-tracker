@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "0.75"
+VERSION = "0.83"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -574,7 +574,7 @@ def _height_at(tris, x, y):
     return best or 0.0
 
 
-def lot_stage(planner, hood_dir, lot_id, where="front"):
+def lot_stage(planner, hood_dir, lot_id, where="front", objects=False):
     """A lot as the page draws a room: {"body": {"parts": [...]}, "room": True, "lot": {...}}, or None if its file
     has no model. where: the spot at the scene's middle ("front": before the buildings on the lot's front side,
     "inside": the middle of the buildings, "middle": the middle of the lot)."""
@@ -678,8 +678,191 @@ def lot_stage(planner, hood_dir, lot_id, where="front"):
         out.append({"mesh": face3d.mesh_json(V, uv, T, N), "tex": tid})
     if not out:
         return None
-    return {"body": {"parts": out}, "hair": None, "room": True, "noshadow": True, "noframe": True, "label": "Lot", "slots": [], "use": "",
-            "lot": {"w": round(max(xs) - min(xs)), "d": round(max(ys) - min(ys))}}
+    more, things = [], None
+    if objects:   # (0.83: the things on the lot, each the game's own model where it stands)
+        try:
+            got = lot_objects(planner, p, lambda X, Y, Z: (sx - X, sy - Y, Z - sz), lambda nx, ny, nz: (-nx, -ny, nz))
+        except Exception as e:  # noqa: BLE001 - the lot shell is still drawn without them
+            log.info("Studio: a lot's objects couldn't be drawn: %s", e)
+            got = None
+        if got:
+            out += got["parts"]
+            more = got["more"]
+            things = got["counts"]
+    return {"body": {"parts": out}, "hair": {"more": more} if more else None, "room": True, "noshadow": True, "noframe": True, "label": "Lot", "slots": [], "use": "",
+            "lot": dict({"w": round(max(xs) - min(xs)), "d": round(max(ys) - min(ys))}, **({"things": things} if things else {}))}
+
+
+# ---------------------------------------------------------------- the things on a lot (0.83, the plan's 13c)
+# Each placed object has a record (0xFA1C39F7, "cObject": OpenTS2 and the step 13 notes) with its model's name, the
+# materials it's dressed in (its recolour: material, then the mesh group it's for), and where it stands on the lot
+# (x, y, z in metres from the lot's corner, the same space as the lot's own model, then a quaternion x, y, z, w).
+# The model is the game's own piece by that name (the Objects packages' index, as furniture is drawn), its shadows
+# and lower-detail copies left out. Custom objects aren't in that index yet, so they're counted and left out.
+LOT_TRIS = 250000       # (at most this many triangles of objects on one lot: a big community lot stays drawable)
+LOT_OBJ_SKIP = re.compile(r"^(nullmodel|.*marker|.*controller|.*portal.*|.*emitter.*)$")   # (the game's invisible helpers)
+
+
+def _s7(d, o):
+    """A 7-bit-length string at o (WDB style): (text, the offset after it). ValueError past the end."""
+    n = sh = 0
+    while True:
+        if o >= len(d) or sh > 28:
+            raise ValueError("cut short")
+        b = d[o]
+        o += 1
+        n |= (b & 0x7F) << sh
+        sh += 7
+        if b < 0x80:
+            break
+    if o + n > len(d):
+        raise ValueError("cut short")
+    return d[o:o + n].decode("latin1"), o + n
+
+
+def lot_object_record(d):
+    """One placed object's record: (model name, {mesh group: material}, (x, y, z), (qx, qy, qz, qw)), or None if it
+    can't be read. The record starts with its block's 64-byte name and sometimes a cAnimatable block before it."""
+    k = d.find(b"\x07cObject")
+    if k < 8 or struct.unpack_from("<I", d, k - 8)[0] != 0xFA1C39F7:
+        return None
+    try:
+        o = k + 8
+        model, o = _s7(d, o)
+        n, = struct.unpack_from("<I", d, o)
+        o += 4
+        if n > 64:
+            return None
+        for _ in range(n):
+            _, o = _s7(d, o)
+        _, ns = struct.unpack_from("<II", d, o)
+        o += 8
+        if ns > 256:
+            return None
+        mats = {}
+        for _ in range(ns):
+            mat, o = _s7(d, o)
+            group, o = _s7(d, o)
+            mats[group.lower()] = mat.lower()
+        vals = struct.unpack_from("<7f", d, o)
+    except (struct.error, ValueError, UnicodeDecodeError):
+        return None
+    if not all(math.isfinite(v) and abs(v) <= LOT_REACH for v in vals):
+        return None
+    q = vals[3:]
+    ln = math.sqrt(sum(c * c for c in q))
+    if not 0.9 < ln < 1.1:
+        return None
+    return model.lower(), mats, vals[:3], tuple(c / ln for c in q)
+
+
+def _qturn(q, v):
+    x, y, z, w = q
+    tx, ty, tz = 2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0])
+    return (v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx)
+
+
+def _object_pieces(planner, model, mats):
+    """A game piece's meshes in its own space, dressed in mats where given: [(tid, blended, alpha_test, V, uv, T, N)];
+    cached per model and recolour. [] if the game hasn't got it."""
+    import face3d
+    cache = planner.__dict__.setdefault("_lotpieces", {})
+    ck = (model, tuple(sorted(mats.items())))
+    if ck in cache:
+        return cache[ck]
+    objs = planner._objects()
+    out = []
+    for sname in sorted(n for n in objs["shpe"] if n.startswith(model + "_") and not re.search(r"thumbnail|lod\d|shadow", n)):
+        sd = planner._obj_res("shpe", sname)
+        texts = face3d._sg_texts(sd or b"")
+        node = next((x for x in texts if x.endswith("_gmnd") and "lod" not in x), None)
+        md = planner._obj_res("gmdc", node.split("!")[-1][:-5] + "_gmdc") if node else None
+        if not md:
+            continue
+        k = texts.index(node) + 1
+        groups = {}
+        while k + 1 < len(texts):
+            groups[texts[k]] = texts[k + 1].split("!")[-1]
+            k += 2
+        try:
+            mesh = face3d.Mesh(md)
+        except (ValueError, struct.error, IndexError):
+            continue
+        if not mesh.v or not mesh.uv:
+            continue
+        at = 0
+        for gname, n in zip(mesh.groups, mesh.group_sizes):
+            tris = mesh.t[at:at + n]
+            at += n
+            g = gname.lower()
+            mat = mats.get(g) or groups.get(g)
+            if not mat or not tris or "shadow" in g or "shadow" in mat or "opacity" in mat:
+                continue
+            md2 = planner._obj_res("txmt", mat + "_txmt")
+            tex = face3d._txmt_texture(md2) if md2 else None
+            if not tex:
+                continue
+            tid = planner._tid("o", tex)
+            if not planner._png(tid, lambda name=tex: planner.tex._load(name, face3d.TEXTURE_SIZE, decode=False, get=lambda key: planner._obj_res("txtr", key))):
+                continue
+            used = sorted({j for t in tris for j in t})
+            if used[-1] >= min(len(mesh.v), len(mesh.uv)):
+                continue   # (a mesh in pieces whose corners this reader can't match up)
+            new = {j: i for i, j in enumerate(used)}
+            N = [mesh.n[j] for j in used] if len(mesh.n) == len(mesh.v) else [(0.0, 0.0, 1.0)] * len(used)
+            out.append((tid, face3d._txmt_blended(md2), face3d._txmt_alpha_test(md2), [mesh.v[j] for j in used],
+                        [mesh.uv[j] for j in used], [(new[a], new[b], new[c]) for a, b, c in tris], N))
+    while len(cache) >= 400:
+        cache.pop(next(iter(cache)))
+    cache[ck] = out
+    return out
+
+
+def lot_objects(planner, pkg, place, turn):
+    """The things on a lot as page parts: {"parts": solid [{mesh, tex}], "more": see-through ones, "counts": {"drawn",
+    "custom", "hidden"}}, merged by texture. place(X, Y, Z) and turn(nx, ny, nz): the lot's own space to the
+    scene's (lot_stage's half turn about the spot), for points and for normals."""
+    import face3d
+    have = planner._objects()["shpe"]
+    known = {n.split("_", 1)[0] for n in have}
+    merged, counts, tris = {}, {"drawn": 0, "custom": 0, "hidden": 0}, 0
+    for e in pkg.of_type(0xFA1C39F7):
+        rec = lot_object_record(pkg.data(e))
+        if not rec:
+            continue
+        model, mats, pos, q = rec
+        if LOT_OBJ_SKIP.match(model):
+            continue
+        if model not in known:
+            counts["custom"] += 1
+            continue
+        pieces = _object_pieces(planner, model, mats)
+        if not pieces:
+            counts["custom"] += 1
+            continue
+        size = sum(len(pc[5]) for pc in pieces)
+        if tris + size > LOT_TRIS:
+            counts["hidden"] += 1
+            continue
+        tris += size
+        counts["drawn"] += 1
+        for tid, blended, alpha, V, uv, T, N in pieces:
+            m = merged.setdefault((tid, blended, alpha), ([], [], [], []))
+            base = len(m[0])
+            for v in V:
+                w = _qturn(q, v)
+                m[0].append(place(w[0] + pos[0], w[1] + pos[1], w[2] + pos[2]))
+            m[1].extend(uv)
+            m[2].extend((a + base, b + base, c + base) for a, b, c in T)
+            m[3].extend(turn(*_qturn(q, nv)) for nv in N)
+    parts, more = [], []
+    for (tid, blended, alpha), (V, uv, T, N) in merged.items():
+        piece = face3d.mesh_json(V, uv, T, N)
+        if blended:
+            more.append({"mesh": dict(piece, solid=0, **({"tested": [[0, len(T) * 3, alpha]]} if alpha else {})), "tex": tid})
+        else:
+            parts.append({"mesh": piece, "tex": tid})
+    return {"parts": parts, "more": more, "counts": counts} if counts["drawn"] else None
 
 
 # ---------------------------------------------------------------- Sims using furniture (step 4b)
@@ -1302,6 +1485,8 @@ def _pair_of(planner, key, specs, dist, touch=None):
         if not sk or not loc:
             return None
         an = face3d.read_anim(face3d.read_res(*loc))
+        if an and isinstance(age, str) and an.get("petmorphs"):   # (0.82: a pet's half keeps its face, as the game moves it)
+            an = dict(an, morphs={**an["morphs"], **an["petmorphs"]})
         k = face3d.anim_scale(an, sk, lambda tag: planner._body_res(tag + "_cres", face3d.read_skeleton), skn[:-5]) if an else None
         if not k:
             return None
@@ -2120,14 +2305,18 @@ def _lighttrack(v):
 
 
 def _lot_ref(v):
-    """A scene's lot (step 13b): {"id": its lot number, "name", "where": front, inside or middle, "turn"}, or None."""
+    """A scene's lot (step 13b): {"id": its lot number, "name", "where": front, inside or middle, "turn"}, or None;
+    (0.83) "things": true where the things on it are drawn too (scenes saved before have none)."""
     if v is None:
         return None
-    v = _dict(v, ("id", "name", "where", "turn"), "lot")
+    v = _dict(v, ("id", "name", "where", "turn", "things"), "lot")
     lid = v.get("id")
     if isinstance(lid, bool) or not isinstance(lid, int) or not 0 <= lid <= 99999 or v.get("where", "front") not in LOT_WHERE:
         raise Bad("the scene's lot isn't what the Studio writes")
-    return {"id": lid, "name": _text(v.get("name"), 120), "where": v.get("where", "front"), "turn": _num(v.get("turn", 0), -100, 100)}
+    out = {"id": lid, "name": _text(v.get("name"), 120), "where": v.get("where", "front"), "turn": _num(v.get("turn", 0), -100, 100)}
+    if _flag(v.get("things")):
+        out["things"] = True
+    return out
 
 
 def _room(v):
@@ -2902,6 +3091,18 @@ WHATS_NEW = [
               "Studio asks only where it isn't sure who someone is.",
               "A whole song is copied in parts and kept as it goes, so you can stop and carry on later.",
               "The finished video is an MP4 at 720 or 1080 lines, with the song's own sound."]],
+    ["0.76", ["Put a song in the game (File menu): your own MP3 or WAV on one of the game's radio stations, with Undo.",
+              "A photo Sim can be put in the game from their dialog, with the steps to find them in Create-a-Sim's Sim Bin."]],
+    ["0.77", ["Recolour hair or clothes for the game (File menu): a photo Sim's hairstyle or clothes in your own colour, to pick in Create-a-Sim, with Undo.",
+              "From a photo Sim's dialog, their hair or clothes in the photo's own colours."]],
+    ["0.78", ["The tracker's custom content check gains Look inside every file: every texture, mesh and animation in Downloads is read for damage the game doesn't check."]],
+    ["0.79", ["Add from Mod The Sims (File menu): paste a page's address, tick the downloads you want, and the tracker gets them, checks them and puts them in Downloads, with Undo."]],
+    ["0.80", ["What the tracker put in the game (File menu): every photo Sim, song and recolour Studio added, each with Undo."]],
+    ["0.81", ["Music videos: in a long shot, Sims carry on across the floor instead of starting again every 24 seconds.",
+              "The camera follows the performer who stands out most in each shot, not the first one cast."]],
+    ["0.82", ["Pets' faces move in their interactions with Sims, as the game moves them: eyes, brows, smiles and growls."]],
+    ["0.83", ["A lot now shows the things on it: the game's own furniture, windows, fences and plants where they stand, in their colours.",
+              "Things on the lot can be switched off in the lot box, for a quicker, plainer backdrop."]],
 ]
 
 
@@ -4191,6 +4392,246 @@ def photo_sim_out_of_game(h, sc, body):
     return {"ok": True}
 
 
+# (0.76) The player's own songs into the game's stations. The page sends a song in pieces (a request body holds at most
+# 4 MB) into <data>/studio/gamesong.part, then asks for it to go into a station; the part file is removed after.
+SONG_PART = "gamesong.part"
+
+
+def _song_part(sc):
+    return os.path.join(sc.root, SONG_PART)
+
+
+def game_song_piece(sc, body):
+    """Add one piece of the song being sent (at the offset the page says; 0 starts again)."""
+    from studio import gamemusic
+    at, total, b64 = body.get("at"), body.get("total"), body.get("b64")
+    if not isinstance(at, int) or not isinstance(total, int) or not isinstance(b64, str) or isinstance(at, bool) \
+            or not 0 <= at < total <= gamemusic.MAX_SONG or len(b64) > MAX_BODY:
+        raise Bad("bad request")
+    try:
+        piece = base64.b64decode(b64, validate=True)
+    except ValueError:
+        raise Bad("that isn't part of a song") from None
+    if not piece or at + len(piece) > total:
+        raise Bad("that piece doesn't fit the song")
+    path = _song_part(sc)
+    with _lock:
+        os.makedirs(sc.root, exist_ok=True)
+        have = os.path.getsize(path) if os.path.isfile(path) else 0
+        if at == 0:
+            have = 0
+        elif at != have:
+            raise Bad("a piece of the song went missing. Choose it again")
+        with open(path, "r+b" if at else "wb") as f:
+            f.seek(at)
+            f.write(piece)
+            f.truncate()
+    return {"have": at + len(piece)}
+
+
+def game_songs(h, sc, hood_key):
+    """The game's stations and the songs the tracker put in them (not undone): {stations, songs}."""
+    from studio import dbpf_write, gamemusic
+    try:
+        _, _, made = _ingame_place(h, sc, hood_key)
+    except Bad as e:
+        return {"stations": [], "songs": [], "error": "Couldn't find the game's music: %s. Open a neighbourhood first." % e}
+    stations = [{"key": k, "name": t} for k, t in gamemusic.stations(made.music)]
+    try:
+        m = made.manifest()
+    except dbpf_write.Refused as e:
+        return {"stations": stations, "songs": [], "error": str(e)}
+    names = dict(gamemusic.STATIONS)
+    songs = [{"file": r["file"], "station": r["station"], "station_name": names.get(r["station"], r["station"]),
+              "what": r.get("what"), "made": r.get("made"), "state": r["state"]}
+             for r in m["made"] if r.get("place") == "music" and not r.get("undone")
+             and (r["state"] != "pending" or os.path.isfile(os.path.join(made.music, r["station"], r["file"])))]
+    return {"stations": stations, "songs": songs}
+
+
+def game_song_in(h, sc, body):
+    """Put the song sent in pieces into a station of the neighbourhood's game (the player's click, game closed)."""
+    from studio import dbpf_write, gamemusic
+    station, total, name = body.get("station"), body.get("total"), body.get("name")
+    if not isinstance(station, str) or not gamemusic.STATION.fullmatch(station) or not isinstance(total, int) \
+            or isinstance(total, bool) or not 0 < total <= gamemusic.MAX_SONG:
+        raise Bad("bad request")
+    _, _, made = _ingame_place(h, sc, body.get("hood", ""))
+    if _game_running():
+        return {"error": "Couldn't put it in the game: The Sims 2 is open. Close the game, then try again."}
+    path = _song_part(sc)
+    try:
+        with open(path, "rb") as f:
+            raw = f.read(gamemusic.MAX_SONG + 1)
+    except OSError:
+        return {"error": "Couldn't put it in the game: the song wasn't all sent. Choose it again."}
+    if len(raw) != total:
+        return {"error": "Couldn't put it in the game: the song wasn't all sent. Choose it again."}
+    try:
+        kind, seconds = gamemusic.check_song(raw)
+    except gamemusic.SongError as e:
+        return {"error": "Couldn't put it in the game: %s." % e}
+    title = re.sub(r"[^A-Za-z0-9 _-]+", " ", name if isinstance(name, str) else "")
+    title = re.sub(r" {2,}", " ", title).strip()[:50].strip() or "A song"
+    stem, n = "Sims 2 Tracker " + title, 2
+    while os.path.lexists(os.path.join(made.music, station, "%s.%s" % (stem, kind))):
+        stem, n = "Sims 2 Tracker %s %d" % (title, n), n + 1
+    try:
+        rec = made.save_song("%s.%s" % (stem, kind), raw, station, "the song “%s”" % title)
+    except dbpf_write.Refused as e:
+        return {"error": str(e)}
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    return {"file": rec["file"], "station": station, "station_name": dict(gamemusic.STATIONS).get(station, station),
+            "seconds": round(seconds)}
+
+
+def game_song_out(h, sc, body):
+    """Undo: the song moved out of the station's folder into the tracker's data folder (never deleted)."""
+    from studio import dbpf_write
+    _, _, made = _ingame_place(h, sc, body.get("hood", ""))
+    try:
+        made.undo(body.get("file"), "music")
+    except dbpf_write.Refused as e:
+        return {"error": str(e)}
+    return {"ok": True}
+
+
+# (0.77) Recolours of the game's own hairstyles and clothes, into Downloads\Sims 2 Tracker made (studio/recolour.py)
+PART_KEY = re.compile(r"[0-9a-f]{8}:[0-9a-f]{8}")
+HEX_COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
+RECOLOUR_KINDS = {"hair": "hair", "top": "top", "bottom": "bottom", "body": "outfit"}
+
+
+def _recolour_args(body):
+    key, colour = body.get("key"), body.get("colour")
+    if not isinstance(key, str) or not PART_KEY.fullmatch(key) or not isinstance(colour, str) or not HEX_COLOUR.fullmatch(colour):
+        raise Bad("bad request")
+    return key, tuple(int(colour[k:k + 2], 16) for k in (1, 3, 5))
+
+
+def _recolour_source(planner, install):
+    """recolour.InstallSource for the 3D files' index and this install's catalogue packages, kept on the planner
+    (so it goes when an idle planner is let go) while its index and the install are the same."""
+    from studio import recolour, savedsim
+    with _lock:
+        got = getattr(planner, "_s2t_recolour", None)
+        if got and got[0] is planner.install.idx and got[1] == install:
+            return got[2]
+    src = recolour.InstallSource(planner.install, planner.tex, savedsim.bins_files(install))
+    with _lock:
+        planner._s2t_recolour = (planner.install.idx, install, src)
+    return src
+
+
+def _recolour_ready(h, sc, hood, doing):
+    """(planner, install, MadeFolder) or {"error"} when the 3D files aren't read."""
+    planner = h._get_planner()
+    if planner.status() != "ready" or planner.game_faces() is None:
+        return {"error": "Couldn't %s: the game's 3D files aren't read yet. Try again in a moment." % doing}
+    _, install, made = _ingame_place(h, sc, hood)
+    return planner, install, made
+
+
+def recolour_preview(h, sc, body):
+    """A small picture of the part's texture in the new colour: {png (data: URL), kind, tone, parts}."""
+    from studio import recolour
+    key, colour = _recolour_args(body)
+    got = _recolour_ready(h, sc, body.get("hood", ""), "show the new colour")
+    if isinstance(got, dict):
+        return got
+    planner, install, _ = got
+    src = _recolour_source(planner, install)
+    try:
+        parts = recolour.parts_for(src, key)
+        pic = recolour.preview(src, key, colour)
+    except recolour.RecolourError as e:
+        return {"error": "Couldn't show the new colour: %s." % e}
+    if pic is None:
+        return {"error": "Couldn't show the new colour: its texture can't be read from the game."}
+    kind = recolour.OUTFITS[recolour.props_of(parts[0][1])["outfit"]]
+    tone = recolour.shown_tone(parts, recolour.nearest_hair(recolour.lab(colour))) if kind == "hair" else None
+    return {"png": "data:image/png;base64," + base64.b64encode(face3d_png(*pic)).decode(), "kind": kind,
+            "tone": tone, "parts": len(parts)}
+
+
+def face3d_png(w, h, rgba):
+    import face3d
+    return face3d.png(w, h, rgba)
+
+
+def recolours_in_game(h, sc, hood_key):
+    """The recolours the tracker put into this neighbourhood's game (not undone)."""
+    from studio import dbpf_write
+    try:
+        _, _, made = _ingame_place(h, sc, hood_key)
+        m = made.manifest()
+    except dbpf_write.Refused as e:
+        return {"recolours": [], "error": str(e)}
+    except Bad:
+        return {"recolours": []}
+    out = [{"file": r["file"], "what": r.get("what"), "made": r.get("made"), "state": r["state"]}
+           for r in m["made"] if r.get("kind") == "recolour" and r.get("place", "downloads") == "downloads" and not r.get("undone")
+           and (r["state"] != "pending" or os.path.isfile(os.path.join(made.folder, r["file"])))]
+    return {"recolours": out}
+
+
+def recolour_into_game(h, sc, body):
+    """Make the recolour and save it into the "Sims 2 Tracker made" folder in Downloads (the player's click, the game closed:
+    MadeFolder.save checks that, checks the package twice and writes it safely)."""
+    from studio import dbpf_write, recolour
+    key, colour = _recolour_args(body)
+    name = body.get("name")
+    title = re.sub(r"[^A-Za-z0-9 _-]+", " ", name if isinstance(name, str) else "")
+    title = re.sub(r" {2,}", " ", title).strip()[:40].strip() or "Recolour"
+    got = _recolour_ready(h, sc, body.get("hood", ""), "put the recolour in the game")
+    if isinstance(got, dict):
+        return got
+    planner, install, made = got
+    if _game_running():
+        return {"error": "Couldn't put the recolour in the game: The Sims 2 is open. Close the game, then try again."}
+    try:
+        res = recolour.make(_recolour_source(planner, install), key, colour, title)
+    except recolour.RecolourError as e:
+        return {"error": "Couldn't put the recolour in the game: %s." % e}
+    raw = dbpf_write.package_bytes(res["resources"])
+    kind = RECOLOUR_KINDS.get(res["kind"], "outfit")
+    mine = {tuple(r[:4]) for r in res["resources"]}
+    try:
+        have = made.manifest()["made"]
+    except dbpf_write.Refused as e:
+        return {"error": str(e)}
+    if any(r.get("kind") == "recolour" and not r.get("undone") and os.path.isfile(os.path.join(made.folder, r["file"]))
+           and mine & {tuple(x) for x in r.get("resources") or ()} for r in have):
+        return {"error": "Couldn't put the recolour in the game: that %s in that colour is already there. Choose another colour, "
+                         "or Undo the one in the game first." % ("hairstyle" if kind == "hair" else "outfit")}
+    stem, n = "Sims 2 Tracker %s %s" % (title, kind), 2
+    while os.path.lexists(os.path.join(made.folder, stem + ".package")):
+        stem, n = "Sims 2 Tracker %s %s %d" % (title, kind, n), n + 1
+    world = _saved_sim_world(install, made.downloads)
+    try:
+        rec = made.save(stem, raw, world, "the %s recolour “%s”" % (kind, title), kind="recolour")
+    except dbpf_write.Refused as e:
+        return {"error": str(e)}
+    return {"file": rec["file"], "kind": res["kind"], "tone": res["hairtone"], "parts": res["parts"],
+            "needs": len(rec.get("needs_downloads") or [])}
+
+
+def recolour_out_of_game(h, sc, body):
+    """Undo: the recolour's file moved out of Downloads into the tracker's data folder (never deleted)."""
+    from studio import dbpf_write
+    _, _, made = _ingame_place(h, sc, body.get("hood", ""))
+    try:
+        if not any(r.get("kind") == "recolour" and r.get("file") == body.get("file") for r in made.manifest()["made"]):
+            return {"error": "Couldn't undo it: the tracker has no record of that recolour."}
+        made.undo(body.get("file"), "downloads")
+    except dbpf_write.Refused as e:
+        return {"error": str(e)}
+    return {"ok": True}
+
+
 def handle_get(h, path, qs):
     """A GET under /studio/ or /api/studio/. h is server.Handler; returns its reply."""
     if path.startswith("/studio/mp/"):
@@ -4272,7 +4713,7 @@ def handle_get(h, path, qs):
             if where not in LOT_WHERE:
                 raise Bad("bad request")
             try:
-                got = lot_stage(planner, hood_dir, lid, where)
+                got = lot_stage(planner, hood_dir, lid, where, objects=qs.get("things", [""])[0] == "1")
             except Exception:  # noqa: BLE001 - one odd lot file shouldn't break the Studio
                 got = None
             return h._send(200, got or {"error": "That lot's file has no model the Studio can draw yet (the game makes one when the lot is saved)."})
@@ -4301,6 +4742,10 @@ def handle_get(h, path, qs):
             return h._send(200, {"sliders": got})
         if path == "/api/studio/photosim/ingame":   # (0.73b: the photo Sims put into this neighbourhood's game)
             return h._send(200, photo_sims_in_game(h, _scenes(h), qs.get("hood", [""])[0]))
+        if path == "/api/studio/recolours":   # (0.77: the recolours put into this neighbourhood's game)
+            return h._send(200, recolours_in_game(h, _scenes(h), qs.get("hood", [""])[0]))
+        if path == "/api/studio/gamesongs":   # (0.76: the game's stations and the songs put in them)
+            return h._send(200, game_songs(h, _scenes(h), qs.get("hood", [""])[0]))
         if path == "/api/studio/photosims":
             planner = h._get_planner()
             if PHOTO_GAME_MODEL and planner.status() == "ready":   # (0.64: older photo Sims moved to the game's face model, once)
@@ -4534,6 +4979,18 @@ def handle_post(h, path, body):
             return h._send(200, photo_sim_into_game(h, sc, body))
         if path == "/api/studio/photosim/ingame/undo":
             return h._send(200, photo_sim_out_of_game(h, sc, body))
+        if path == "/api/studio/recolour/preview":   # (0.77: a hairstyle or clothes in a new colour, into the game)
+            return h._send(200, recolour_preview(h, sc, body))
+        if path == "/api/studio/recolour":
+            return h._send(200, recolour_into_game(h, sc, body))
+        if path == "/api/studio/recolour/undo":
+            return h._send(200, recolour_out_of_game(h, sc, body))
+        if path == "/api/studio/gamesong/piece":   # (0.76: a song into the game, sent in pieces, on the player's click)
+            return h._send(200, game_song_piece(sc, body))
+        if path == "/api/studio/gamesong":
+            return h._send(200, game_song_in(h, sc, body))
+        if path == "/api/studio/gamesong/undo":
+            return h._send(200, game_song_out(h, sc, body))
         if path == "/api/studio/photo/fit":
             rows, deltas = body.get("rows"), body.get("d")
             if body.get("sex") not in ("f", "m") or not isinstance(rows, list) or not isinstance(deltas, list) or not 10 <= len(rows) == len(deltas) <= 600:
@@ -4667,10 +5124,10 @@ def handle_post(h, path, body):
 
 # Every route Studio serves (a test checks each handler's path is listed; one example for each pattern), so the
 # cross-site and hostile-request checks cover them all
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json",
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/gamesongs", "/api/studio/recolours", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/sounds/voices1.json",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/photo/hairs.json", "/api/studio/photo/outfits.json",
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file"]
-POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench",
+POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete"]

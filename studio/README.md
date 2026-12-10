@@ -16,6 +16,57 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.83** (lots 13c, the things on a lot; 10 Dec): each placed object's record in the lot file (0xFA1C39F7,
+  `cObject`, in two layouts: with a cAnimatable block before it or not) gives its model's name, its recolour (the
+  material for each mesh group) and where it stands (x, y, z in metres from the lot's corner, the lot model's own
+  space, then a quaternion). Each is drawn as the game's own piece by that name, dressed in its recolour, turned and
+  placed, then laid out with the lot (`lot_objects`); pieces sharing a picture are merged, so a lot of 300 things is
+  about 100 drawing parts. The game's invisible helpers (markers, controllers, car portals, the null model) are left
+  out; at most 250,000 triangles of things on one lot. A tick box in the lot box, "Things on the lot", on for a new
+  lot (scenes saved before keep their bare lot). Checked on the scratch copy: the coffee shop (208 things, 2 s) and
+  a 4×3 house (301 things, 3 s) drawn in place and in their colours; the biggest lot (421 things) in 7 s. Read only.
+- **0.82** (pet faces; 10 Dec): a pet's head has 15 blend shapes (eyelids, brows, sniff, smile, snarl, growl, howl;
+  cats, puppies and kittens fewer, under their own names), which the game's pet animations move. Studio's Scene now
+  reads them: the pet's half of each interaction with a Sim (praise, scold, play and so on) carries its face frames,
+  and the pet's head is drawn with its blend shapes. A pet's head comes in pieces and only the face carries them, so
+  `face3d.pet_morphs` reads them piece by piece. Shared code, Studio only: the animation reader keeps a pet's face
+  apart (`petmorphs`), and `pet_face` adds the shapes only for Studio, so the tracker's own views are unchanged
+  (`tools/face_regress.py hashes`: 63 of 63 identical). Not yet: an expression menu for a posed pet (each kind of
+  pet has its own channels, so it needs its own list from the game's poses).
+- **0.81** (music video loose ends; 10 Dec): where a shot is longer than a part (24 seconds) and is split inside the
+  shot, each Sim now carries on across the floor from where the part before left them instead of jumping back
+  (`travelCarry`; never across a cut, nor for someone absent from the part before). The camera in each shot follows
+  the cast member who stands tallest in the video there (`leadOf`: the singer in a close-up, the soloist), where it
+  followed whoever was cast first. Both checked by the page checks with made-up parts and shots; a full make wasn't
+  run again overnight.
+- **0.80** (mod tools 12f; 10 Dec): **What the tracker put in the game** (Scene's File menu) lists everything Studio
+  added to this neighbourhood's game in one place: photo Sims in the Sim Bin, songs on the radio and recolours in
+  Create-a-Sim, each with its date and its own Undo (the same as in their own dialogs; nothing is deleted). Items
+  added from Mod The Sims stay on the Custom content page, whose Undo covers them. Mod tools 12c-12e (edited and new
+  clothes and hair, objects) still wait on their in-game gates.
+- **0.79** (mod tools 12a; 10 Dec): **Add from Mod The Sims** (Scene's File menu). Paste the address of a Mod The
+  Sims download page, tick the downloads you want and press Get it ready: the tracker downloads them from Mod The
+  Sims only, unpacks them, checks your Downloads folder with them in and looks inside every file. Install (game
+  closed) puts them in `Downloads\Sims 2 Tracker downloads\<page title>`, linked to the page so Updates can find
+  newer versions, and the Custom content page's Undo takes them out again. A file damaged inside isn't installed.
+  Tried with a real page (Michelle's base game frame recolours): read, downloaded, checked and installed in 18
+  seconds on a scratch tracker, then undone.
+- **0.78** (the deep check; 10 Dec): the tracker's custom content check gains **Look inside every file** (beside
+  Check again, only where Studio is part of the tracker). It reads every texture, mesh and animation in Downloads to
+  its last byte, the parts the game reads without checking, and lists a damaged one under "Damaged inside" with what
+  to do. Slower the first time (about 20 seconds for a 150 MB package on one core, several files at once); each
+  file's answer is kept, so later checks read only new or changed files. Nothing it reads is ever changed.
+- **0.77** (recolours into the game; 10 Dec): **Recolour hair or clothes for the game** (Scene's File menu, and two
+  buttons in a photo Sim's dialog that start from the photo's own hair or clothes colour). The game's own hairstyle
+  or outfit gets a new texture in the chosen colour, as Body Shop makes a recolour, and goes into the Sims 2 Tracker
+  made folder in Downloads with Undo. Never a replacement: the game's own stays as it is. A hairstyle is recoloured
+  across every age the game has it for, listed under the nearest of Create-a-Sim's colours (black, brown, blond or
+  red; grey only for elders). Seen in the Legacy game: a green outfit came first among everyday full outfits, a blue
+  hairstyle first under black, and a Sim kept the blue hair when made a teen.
+- **0.76** (songs into the game; 10 Dec): **Put a song in the game** (Scene's File menu). Your own MP3 or WAV goes
+  into one of the game's radio stations, or Create-a-Sim, Buy or Build mode's music, with Undo. Only songs like the
+  game's own pass (MP3 or 16-bit WAV at 44.1 kHz, no free-format MP3s, nothing damaged inside), and the game must be
+  closed. Seen in the Legacy game: the song was listed with the Pop station's own in Options, Audio.
 - **0.75** (music videos; 10 Dec): **Make a music video, in Scene's File menu.**
   - Choose a song's video (MP4 or WebM, up to 5 minutes), pause on each performer and click them once, and choose
     the Sim who plays them (up to 6). Studio finds the shots, then finds each performer in every shot by their look:
@@ -1266,6 +1317,58 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   - Undo moves the file out of Downloads into `<data>\made\undone`, because the game loads every .package in
     Downloads at any depth. A file changed since it was made is left alone, and nothing is ever deleted. Saves and the game's own files are never written. In-game tests use the Legacy copy only, never the
   Ultimate Collection.
+- **Adding from Mod The Sims (0.79).** The tracker's own update route (`/api/ccupdate`) with two more actions,
+  owner approved 10 Dec 2026: `look` reads a page the player pasted (`ccsources.read_page`, Mod The Sims' own
+  domains only) and `add` gets the ticked downloads ready in the tracker's `_incoming` folder (unpacked by
+  `ccsources.unpack`, the normal check run with them laid over Downloads, and the deep check on each package).
+  Install is the update's own: `modchanges.install` with the game closed, a record first and Undo, never over a file
+  that's there (a name already used gets " (2)"). The folder is `Sims 2 Tracker downloads\<page title>`, the title
+  made safe for Windows and kept to 60 characters. Refused: a damaged file, a page with no package in its downloads,
+  a second job while one is waiting.
+  - Undo's record folder goes to the Recycle Bin when the set is closed; Windows asks before deleting one whose path
+    is too long for the Bin (seen with a scratch tracker in a deep temp folder), and nothing goes without that yes.
+- **The deep check (0.78).** `studio/cc_deep.py`, run by `ccscan.deep` when the player presses Look inside every
+  file. Not `cc_check`: that checker is for what the tracker writes and refuses much that is fine in other people's
+  files (a third of the game's own textures and meshes fail it: big textures kept in another file, formats the
+  tracker never writes, meshes without texture places). The deep readers look only for damage: data that runs past
+  its end or stops short of it, a picture whose size doesn't match its format, a triangle, outline or bone that
+  points at nothing, an animation whose length doesn't add up, a resource that can't be unpacked.
+  - **Measured on the game:** `tools\deep_survey.py "<game folder>"` reads every package in an install. On the
+    Legacy game's 4,468 packages (32,394 animations, 34,990 meshes, 37,190 textures) it finds nothing, each read to
+    its last byte; textures before version 9 and meshes before version 4 (82 and 550 of the game's) are skipped, not
+    reported. Run it again whenever a reader changes: a reader that flags the game's own files would warn players
+    about good custom content.
+  - **Never raises:** the readers raise only `cc_check.Bad` whatever the bytes (fuzzed in `tests\test_cc_deep.py`),
+    and a file that can't be read at all is the normal check's to report.
+  - **How it runs:** in helper processes at the lowest priority (the biggest files first), skipping files the
+    normal check already found broken, made for another game or too big, and anything over 256 MB. Each file's
+    answer is kept in `<data>\ccdeep_cache-<game folder>.json` by size and modified time; a file that couldn't be
+    read is tried again next time.
+- **Recolours (0.77).** `studio/recolour.py` makes a recolour of an installed part (game or Downloads) as Body
+  Shop does, and only through `MadeFolder.save` (record kind "recolour"):
+  - **Which parts.** Hair, tops, bottoms and full outfits that Create-a-Sim shows (flags bit 1 clear). For hair,
+    every shown part of the same family in the same hair colour, so the style keeps its colour as a Sim ages.
+  - **Each part.** A new property set (GZPS) copied from the game's with its own name (`s2t_...`), a new family GUID
+    (uuid5, so the same request gives the same bytes), creator zero, flags even, product dropped and hairtone set to
+    the nearest of black, brown, blond or red (grey for elders only); a part list (3IDR) copied with the base
+    material swapped for ours; a new material (TXMT) with only its base texture changed (bump maps stay the game's,
+    found by name); a new texture (TXTR, 32-bit, every level made).
+  - **Catalogue entry.** Each part also needs a BINX and its own 3IDR (empty slot, the game's STR#, the game's
+    collection 0x6C4F359D, our GZPS), copied from the game's entry in `globalcatbin.bundle.package`; without it
+    Create-a-Sim doesn't list the part (seen in game). The checker reads a BINX strictly: exactly the game's seven
+    values, a list with the same ID whose part is in the package, a STR#, a collection and an empty or texture icon.
+    A package never holds a collection (COLL) itself.
+  - **Colour.** The texture's mean colour (solid pixels) moves to the target in Lab: lightness scaled, a and b
+    shifted, so the shading and strands stay. Up to 1,024 pixels a side; a 512 hair texture makes about 1.4 MB.
+  - **Refused** where the part, its material, its texture or its catalogue entry can't be read, and when the same
+    part in the same colour is already in the game (Undo that one first).
+- **Songs (0.76).** The player's own song goes into a station's folder in the game's `Music` folder
+  (`MadeFolder.save_song`), only a folder the game made, with the same temporary name, read back, record ("music",
+  with its station) and Undo as a package. `gamemusic.check_song` reads it whole first and again from the disk: MP3
+  must be MPEG-1 Layer III frames at 44.1 kHz back to back from after any ID3v2 tag to an ID3v1 or APE tag at most
+  (a variable bit rate is fine, free format isn't); WAV must be RIFF with one 16-bit PCM format chunk at 44.1 kHz
+  and one data chunk, every chunk inside the file. 1 second to 15 minutes, 60 MB at most. All 389 station songs the
+  Legacy game ships pass. The game's own `settings` file in each station is never touched.
 - **Layout.**
   - Header version 1.1. Index version 7, type 2: 24-byte entries with the second instance. SimPE calls this 7.2 and
     the Mod The Sims wiki 7.1. It's what most of the Legacy game's 4,468 packages use (2,767 are 1.1 with type 2).
@@ -1404,9 +1507,12 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 
 ## Known issues
 
-- Music videos (0.75): a Sim's travel across the floor starts again at each part (parts end at cuts where they can,
-  but a shot longer than 24 seconds is split inside the shot). The camera follows the first performer cast who is in
-  the shot. Effects, captions and speech bubbles aren't drawn. A question left unanswered leaves that performer out
+- Lots (0.83): custom objects (Downloads) aren't drawn yet, nor are lights lit, doors open or things animated;
+  walls and floors are still the lot's low-detail model, so a window sits on a flat wall. Things can't be moved or
+  used by the Sims yet (13d-13g).
+- Pets (0.82): a posed pet has no expression menu; their faces move only in interactions with Sims.
+- Music videos (0.75): a Sim's turn (which way they face) still starts again where a shot longer than 24 seconds is
+  split into parts; their travel carries on (0.81). Effects, captions and speech bubbles aren't drawn. A question left unanswered leaves that performer out
   of that shot. People the people search misses (small, far away or turned away) can't be picked, about 1 in 6
   appearances on the songs measured.
 - A possible child (step 5) uses Studio's own furniture poses (0.37), not the game's plain "o-" seat poses, which
