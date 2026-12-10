@@ -16,6 +16,14 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.99** (hands on a fat or pregnant body; 10 Dec): the skeleton has a twin of the belly and hip points for fat
+  and pregnant Sims (`bellytarget_surface_fat`, `_pregnant`, `l_hiptarget_surface_fat` and the right), on the same
+  bones, and the game sets two body weights by those endings from Body Flags: `_fat` 0 or 1 and `_pregnant` 0, 0.5
+  or 1 (`FUN_007ad9e0`, beside the fat and pregnancy shapes). Furniture poses now move each point towards its twin
+  by those weights (`_shaped_points`; both added on the belly, ours, as only it has two), for a saved Sim at their
+  own age and a fat photo Sim, as their bodies are drawn. Six poses use them: four in bed with both hands on the
+  belly (2.9 cm further out fat, 4 and 8 cm by pregnancy stage) and lounging on a sofa with a hand on the hip
+  (4.9 cm). Other Sims' poses are unchanged (cached apart).
 - **0.98** (more with puppies and kittens; 10 Dec): Pick up and Put down (the game's `soc-givelove-start` and
   `-stop`, the pet's halves `-start-onfloor` and `-stop-onfloor`), Stroke them (`looppet`) and Shake playfully
   (`playwith-loopshake`). Stroking and shaking ride in the palm as 0.97's holds do. Picking up is made with the
@@ -1710,8 +1718,9 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 
 - The bowl goes at the game's table height in front of the Sim, not on the table's own eating place, so at a table
   of another height it sits a little high or low. With no table near, only the spoon is drawn (0.93).
-- Hands on furniture follow the game's points on the Sim's own body (0.93), but the game reads the fat and pregnant
-  versions of the belly and hip points for those Sims; Studio uses the plain ones.
+- Hands on furniture follow the game's points on the Sim's own body (0.93), with the fat and pregnant versions for
+  those Sims (0.99). How the game mixes them while blending a body point in and out isn't known (Studio moves the
+  point all the way, at the weights the game sets).
 
 - A ghost's cause of death is chosen by hand: the game keeps it on the Sim's grave, which the tracker doesn't read.
 - Couple portrait poses (Arm round the shoulder and the rest) look the same as in the tracker's photo studio, where

@@ -1958,6 +1958,20 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 0.99, body points for fat and pregnant Sims (10 Dec)
+- The adult skeleton's twins, against the plain point on the same bone (m): belly fat +0.029 forward, pregnant
+  +0.080; left and right hip fat 0.029 out and 0.039 back. Teens' the same (on the stretched skeleton).
+- The game: `FUN_007ad9e0` sets the Sim's body weights `_fat` = flags & 1 and `_pregnant` = 1 / 0.5 / 0 (bit 2,
+  bit 4, neither), the same values it gives the fattop/fatbot and pregtop/pregbot shapes.
+- Furniture poses binding a hand to those points (adult woman's clips): u-relax, u-bedtv, u-bedmusic, u-bedlaugh
+  (both hands on the belly), u-lounge (left on the hip; the right on the head), u-remote (left on the hip, but its
+  arm isn't held there at the pose's moment, so it doesn't move).
+- Measured on the posed skeleton (adult woman and man, teen girl, elder man): the hands move 0.029 (fat), 0.040
+  (pregnant, middle stage), 0.080 (late), lounging 0.049 (fat); the hand stays the same distance from its point as
+  a plain Sim's (0.126-0.151 belly, 0.299-0.319 hip, the clip's own offset). Plain Sims' poses: the skeleton is the
+  same object, so identical.
+- face3d.py unchanged.
+
 ### 0.98, more with puppies and kittens; baby clips tried (10 Dec)
 - New pet pairs (puppy and kitten): `soc-givelove-start` / `-stop` with the pet's `-start-onfloor` /
   `-stop-onfloor`, `soc-givelove-looppet`, `soc-playwith-loopshake`.
