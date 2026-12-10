@@ -1045,6 +1045,14 @@ class Face3dTests(unittest.TestCase):
                 q2.install.idx = p.install.idx
                 self.assertEqual(q2._objects()["cres"], {"sofaclub_cres": (pkg, 0, 10, 0)})
                 self.assertEqual(len(reads), 3, "a damaged index: made again")
+            # a texture's bigger sizes (its LIFOs) are kept with the TXTRs, so pieces are drawn at their full size
+            d2 = os.path.join(d, "data2")
+            os.makedirs(d2)
+            s = face3d.Planner(d2)
+            s.install.idx = p.install.idx
+            names = iter(["#0x1!wall-x_txtr", "#0x1!wall-x0_lifo"])
+            with mock.patch.object(face3d, "_package_index", lambda path: [(face3d.T_TXTR, 0, 0, 0, 0, 10, 0), (face3d.T_LIFO, 0, 0, 0, 20, 30, 0)]),                     mock.patch.object(face3d, "_read_from", lambda *a, **k: b""), mock.patch.object(face3d, "_sgname", lambda b: next(names)):
+                self.assertEqual(s._objects()["txtr"], {"wall-x_txtr": (pkg, 0, 10, 0), "wall-x0_lifo": (pkg, 20, 30, 0)})
             calls = []
             with mock.patch.object(p, "_pair", lambda *a: calls.append(a) or {"dist": 0.7}):
                 p.pair(3, "m", 3, "f", "chat"); p.pair(3, "m", 3, "f", "chat"); p.pair(3, "m", 2, "f", "chat")

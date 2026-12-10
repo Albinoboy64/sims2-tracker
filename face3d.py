@@ -4780,7 +4780,9 @@ class Planner:
         return tid if self._png(tid, lambda: self.tex.raw(name, TEXTURE_SIZE)) else None
 
     # -- furniture (7.77): the game's own pieces in the photo studio
-    OBJECTS_FORMAT = 1   # raise when what _objects keeps changes: a saved index is then made again
+    OBJECTS_FORMAT = 2   # raise when what _objects keeps changes: a saved index is then made again (2: LIFOs kept)
+    # (with the LIFOs, pieces' pictures are their full size: their ids start "ob-", not the old "o-", so a browser
+    # doesn't keep showing the small copies it was sent before for the day it may keep them)
 
     def _objects(self):
         """{kind: {name: (package, offset, size, compressed)}} of the scene-graph resources in the game's Objects
@@ -4788,7 +4790,9 @@ class Planner:
         data folder (objects_file) with each package's size and time, so later runs don't read them again; it's
         made again when any of them changes, or one is added or gone."""
         if self.__dict__.get("_objidx") is None:
-            kinds = {T_CRES: "cres", T_SHPE: "shpe", T_GMND: "gmnd", T_GMDC: "gmdc", T_TXMT: "txmt", T_TXTR: "txtr"}
+            # (a texture's bigger sizes are often LIFOs beside its TXTR, named "<texture><level>_lifo": kept with the
+            # TXTRs, or every piece is drawn at the small size its TXTR holds itself)
+            kinds = {T_CRES: "cres", T_SHPE: "shpe", T_GMND: "gmnd", T_GMDC: "gmdc", T_TXMT: "txmt", T_TXTR: "txtr", T_LIFO: "txtr"}
             out = {v: {} for v in kinds.values()}
             idx = self.install.idx
             pkgs = [p for p in idx["pkgs"][:idx.get("cc_from", len(idx["pkgs"]))] if re.match(r"objects\d+\.package$", os.path.basename(p).lower())]
@@ -4884,7 +4888,7 @@ class Planner:
                 mat = mats.get(gname.lower())
                 if not mat or not tris:
                     continue
-                tid = self._tid("o", mat[0])
+                tid = self._tid("ob", mat[0])
                 if not self._png(tid, lambda name=mat[0]: self.tex._load(name, TEXTURE_SIZE, decode=False, get=lambda key: self._obj_res("txtr", key))):
                     continue
                 used = sorted({j for t in tris for j in t})

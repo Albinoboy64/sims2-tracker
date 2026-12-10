@@ -1698,6 +1698,124 @@ class SceneFiles(TempCase):
                 self.assertIsNone(studio.lot_thing(Planner(), hood, 7, n))
             self.assertIsNone(studio.lot_thing(Planner(), hood, 99, 0))
 
+    def test_a_lot_at_full_size(self):
+        # (0.87) a lot's ground paints, walls, roofs and fences from its own records with the game's textures
+        from dbpf import Package
+        st = struct
+        s1 = lambda x: bytes([len(x)]) + x.encode()
+        path = os.path.join(self.tmp, "lot.package")
+        guid = 0xAD0F207E   # (a fence's catalogue GUID, kept signed in the wall layer)
+        paints = bytes(64) + st.pack("<4I", studio.LOT_PAINTS, 7, 2, 2) + s1("Lottexture-test-01") + st.pack("<I", 2) + s1("terrain-grass-b-paint") + s1("terrain-cover-a-paint")
+        blend = lambda w, h, body: bytes(64) + b"\x08c2DArray" + st.pack("<2I", w, h) + bytes(body)
+        layer = bytes(64) + b"\x0acWallLayer" + st.pack("<i", 4) + st.pack("<iiHH", 1, 1, 1, studio.NO_PATTERN) + st.pack("<iiHH", 2, 1, 2, studio.NO_PATTERN) \
+            + st.pack("<iiHH", 3, guid - (1 << 32), studio.NO_PATTERN, studio.NO_PATTERN) + st.pack("<iiHH", 4, guid - (1 << 32), studio.NO_PATTERN, studio.NO_PATTERN)
+        nodes = [(1, 1.0, 1.0, 0), (2, 3.0, 1.0, 0), (3, 3.0, 3.0, 0), (4, 1.0, 2.0, 0), (5, 2.0, 3.0, 0)]
+        graph = bytes(64) + b"\x0acWallGraph" + st.pack("<9i", 0, 0, 0, 0, 0, 0, 0, 0, len(nodes)) + b"".join(st.pack("<iffi", *n) for n in nodes) \
+            + st.pack("<i", 1) + st.pack("<i", 0) + st.pack("<i", 4) + st.pack("<5i", 1, 1, 0, 2, 0) + st.pack("<5i", 2, 2, 0, 3, 0) \
+            + st.pack("<5i", 3, 1, 0, 4, 0) + st.pack("<5i", 4, 4, 0, 5, 0)
+        smap = bytes(64) + b"\x0acStringMap" + st.pack("<I", 2) + s1("wall_paint1") + st.pack("<HI", 1, 4) + s1("wall_brick9") + st.pack("<HI", 2, 4)
+        roofs = bytes(64) + st.pack("<3I", studio.LOT_ROOFS, 3, 1) + st.pack("<iffiffiiI", 0, 0.0, 0.0, 1, 4.0, 3.0, 0, 0, 77) + bytes(8)
+        package(path, [(studio.LOT_PAINTS, 0xFFFFFFFF, 1, paints, False),
+                       (studio.LOT_PAINT_MAP, 0xFFFFFFFF, studio.LOT_PAINT_FIRST, blend(3, 2, [1, 2, 3, 4, 5, 6]), False),
+                       (studio.LOT_PAINT_MAP, 0xFFFFFFFF, studio.LOT_PAINT_FIRST + 1, blend(3, 2, [0] * 6), False),
+                       (studio.LOT_WALL_LAYER, 0xFFFFFFFF, 4, layer, False), (studio.LOT_WALL_LAYER, 0xFFFFFFFF, 5, bytes(64) + b"\x0acWallLayer" + st.pack("<i", 0), False),
+                       (studio.LOT_WALL_GRAPH, 0xFFFFFFFF, 5, graph, False), (0xCAC4FC40, 0xFFFFFFFF, studio.LOT_WALL_MAP, smap, False),
+                       (studio.LOT_ROOFS, 0xFFFFFFFF, 1, roofs, False)])
+        pk = Package(path)
+        self.assertEqual(studio.lot_paints(pk), ("lottexture-test-01", ["terrain-grass-b-paint", "terrain-cover-a-paint"]))
+        self.assertEqual(studio.lot_paint_map(pk, 0), (3, 2, bytes([1, 2, 3, 4, 5, 6])))
+        self.assertIsNone(studio.lot_paint_map(pk, 5))
+        self.assertEqual(studio.lot_roofs(pk), [(0.0, 4.0, 0.0, 3.0, 77)])
+        lay = studio._wall_layer(pk)
+        self.assertEqual(lay[3], (guid - (1 << 32), studio.NO_PATTERN, studio.NO_PATTERN))   # (the biggest layer, not the empty one)
+        self.assertEqual(studio._wall_graph(pk, lay), [(1, (1.0, 1.0), (3.0, 1.0), 0), (2, (3.0, 1.0), (3.0, 3.0), 0), (3, (1.0, 1.0), (1.0, 2.0), 0), (4, (1.0, 2.0), (2.0, 3.0), 0)])
+        self.assertEqual(studio._wall_graph(pk, {1}), [(1, (1.0, 1.0), (3.0, 1.0), 0)])
+        package(path, [(studio.LOT_PAINTS, 0xFFFFFFFF, 1, paints[:-8], False), (studio.LOT_WALL_GRAPH, 0xFFFFFFFF, 5, graph[:120], False)])
+        self.assertIsNone(studio.lot_paints(Package(path)))   # (cut short)
+        self.assertEqual(studio._wall_graph(Package(path), lay), [])
+
+        class Planner:
+            pngs = {}
+            def _png(self, key, maker):
+                self.pngs.setdefault(key, maker())
+                return self.pngs[key]
+            def _tid(self, kind, name):
+                return "%s-%s" % (kind, name)
+        # the ground: the base and the painted layer with its blend as a picture (a row a y); an empty layer left out
+        have = {"lottexture-test-01", "lottexture-test-01_detail", "terrain-grass-b-paint", "terrain-cover-a-paint"}
+        with mock.patch.object(studio, "_ground_tex", lambda pl, n: "g-" + n if n in have else None):
+            base, g = studio.lot_ground(Planner(), pk, "sig")
+        self.assertEqual((base, g["detail"], g["paints"], g["map"], g["rep"]), ("g-lottexture-test-01", "g-lottexture-test-01_detail",
+                         [["g-terrain-grass-b-paint", None, "sig-p0"]], [3, 2], [1 / 20, 1 / 4]))
+        w, h, fmt, px = Planner.pngs["sig-p0"]
+        self.assertEqual((w, h, fmt, px[3::4], px[0::4]), (3, 2, 0, bytes([1, 3, 5, 2, 4, 6]), b"\xff" * 6))
+        # the walls: 6 m of storey heights; wall 1 (2 m, its left side papered, a door through its first metre) cut
+        # round the door; wall 2's left names a pattern with no texture (a foundation's brick): the stand-in's kept
+        W = H = 5
+        hv = [{0: 0.0, 1: 4.5, 2: 7.5}[L] for L in range(3) for x in range(W) for y in range(H)]
+        lv = (W, H, 3, hv)
+        door = [(x, y, z) for x in (1.2, 1.8) for y in (0.9, 1.1) for z in (4.5, 6.5)]
+        with mock.patch.object(studio, "floor_materials", return_value={}), \
+                mock.patch.object(studio, "_material_tex", side_effect=lambda pl, n: {"wall_paint1": "t-paint"}.get(n)):
+            parts, drawn = studio.lot_wall_parts(Planner(), pk, lv, lambda X, Y, Z: (X, Y, Z), lambda *n: n, [door])
+        self.assertEqual(drawn, [(1.0, 1.0, 3.0, 1.0, 4.5, 7.5)])
+        self.assertEqual([(pt["tex"], pt["mesh"]["wall"], pt["mesh"]["repeat"]) for pt in parts], [("t-paint", 1, 1)])
+        P = st.unpack("<%df" % (parts[0]["mesh"]["n"] * 3), base64.b64decode(parts[0]["mesh"]["pos"]))
+        tri = st.unpack("<%dH" % (len(base64.b64decode(parts[0]["mesh"]["tri"])) // 2), base64.b64decode(parts[0]["mesh"]["tri"]))
+        def covers(x, z):   # (a triangle of the left face over this point)
+            for a, b, c in zip(tri[0::3], tri[1::3], tri[2::3]):
+                q = [(P[3 * i], P[3 * i + 1], P[3 * i + 2]) for i in (a, b, c)]
+                if any(abs(v[1] - (1.0 + studio.LOT_WALL_HALF)) > 1e-4 for v in q):
+                    continue
+                (x0, _, z0), (x1, _, z1), (x2, _, z2) = q
+                d = (x1 - x0) * (z2 - z0) - (x2 - x0) * (z1 - z0)
+                if abs(d) < 1e-9:
+                    continue
+                l1 = ((x - x0) * (z2 - z0) - (x2 - x0) * (z - z0)) / d
+                l2 = ((x1 - x0) * (z - z0) - (x - x0) * (z1 - z0)) / d
+                if l1 >= -1e-6 and l2 >= -1e-6 and l1 + l2 <= 1 + 1e-6:
+                    return True
+            return False
+        self.assertFalse(covers(1.5, 5.0))   # (the doorway)
+        self.assertTrue(covers(1.5, 7.0))    # (above the door)
+        self.assertTrue(covers(2.5, 5.0))    # (beside it)
+        on = [((1.5, 1.0, 5.0), None), ((2.5, 1.0, 5.0), None), ((2.5, 1.0, 7.0), None)]
+        self.assertTrue(studio._on_drawn_wall(drawn, on))
+        self.assertFalse(studio._on_drawn_wall(drawn, [((1.5, 1.5, 5.0), None)] + on[1:]))   # (off the wall's line)
+        # the fences: the rail along each edge (the diagonal one across a tile), sloped where its ends differ, a post
+        # at each corner; a see-through piece apart
+        rail = ("t-rail", False, 0, [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 0.0, 1.0)], [(0, 0)] * 3, [(0, 1, 2)], [(0.0, -1.0, 0.0)] * 3)
+        post = ("t-post", True, 128, [(0.0, 0.0, 0.0), (0.1, 0.0, 0.0), (0.0, 0.0, 1.2)], [(0, 0)] * 3, [(0, 1, 2)], [(0.0, -1.0, 0.0)] * 3)
+        hv2 = [4.5 + (0.5 if (L == 1 and (x, y) == (1, 2)) else 0.0) + 3.0 * (L - 1) if L else 0.0 for L in range(3) for x in range(W) for y in range(H)]
+        got = []
+        with mock.patch.object(studio, "fence_models", return_value={guid: ("fpost", "frail", "fdiag")}), \
+                mock.patch.object(studio, "_object_pieces", lambda pl, model, mats: got.append(model) or ([post] if model == "fpost" else [rail])):
+            parts, more, drawn = studio.lot_fence_parts(Planner(), pk, (W, H, 3, hv2), lambda X, Y, Z: (X, Y, Z), lambda *n: n)
+        self.assertEqual(sorted(set(got)), ["fdiag", "fpost", "frail"])
+        self.assertEqual(len(drawn), 2)
+        self.assertEqual(drawn[0][:5], (1.0, 1.0, 1.0, 2.0, 4.5))
+        self.assertAlmostEqual(drawn[0][5], 5.0 + 1.0 + 0.05, 5)   # (to the rail's top at its higher end)
+        self.assertEqual([pt["tex"] for pt in parts], ["t-rail"])
+        R = st.unpack("<%df" % (parts[0]["mesh"]["n"] * 3), base64.b64decode(parts[0]["mesh"]["pos"]))
+        self.assertEqual([round(v, 4) for v in R[:9]], [1.0, 1.0, 4.5, 1.0, 2.0, 5.0, 1.0, 2.0, 6.0])   # (along +y, rising 0.5)
+        self.assertEqual([round(v, 4) for v in R[9:15]], [1.0, 2.0, 5.0, round(1.0 + 1 / math.sqrt(2), 4), round(2.0 + 1 / math.sqrt(2), 4), round(5.0 - 0.5 / math.sqrt(2), 4)])   # (the diagonal, made 1.41 long: a metre of it goes 0.71 of the way down)
+        self.assertEqual(len(more), 1)
+        self.assertEqual((more[0]["tex"], more[0]["mesh"]["n"], more[0]["mesh"]["tested"]), ("t-post", 9, [[0, 9, 128]]))   # (three corners)
+        with mock.patch.object(studio, "fence_models", return_value={}):
+            self.assertEqual(studio.lot_fence_parts(Planner(), pk, (W, H, 3, hv2), lambda *p: p, lambda *n: n), ([], [], []))
+        # a roof's plain tiles: row 3, column 0 of its 5 x 5 atlas
+        class Tex:
+            def _load(self, name, want, decode=True, get=None):
+                return 10, 10, bytes(v for y in range(10) for x in range(10) for v in (x, y, 0, 255))
+        rp = Planner()
+        rp.tex = Tex()
+        rp._objects = lambda: {"txtr": {"roof-redtile_txtr": 1}}
+        rp._obj_res = lambda kind, name: None
+        self.assertEqual(studio._roof_tex(rp, "roof-redtile"), "ob-roof-redtile-plain")
+        w, h, fmt, px = rp.pngs["ob-roof-redtile-plain"]
+        self.assertEqual((w, h, fmt, sorted(set(px[0::4])), sorted(set(px[1::4]))), (2, 2, 0, [0, 1], [6, 7]))
+        self.assertIsNone(studio._roof_tex(rp, "roof-none"))
+
     def test_a_lot_as_the_backdrop(self):
         # a lot file's own model (ground 20 x 20 tiles at height 4.5, one wall from x 5-15 at y 10, 3 high), drawn
         # around the spot asked for, half turned so the buildings stand behind the Sims, the ground there at 0
