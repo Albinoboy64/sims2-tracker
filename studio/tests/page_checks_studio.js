@@ -542,6 +542,15 @@
       await until(() => /Add the Sims who'll perform to the scene first/.test(q("#toast")?.textContent || ""), "the music video maker's own message");
       ok(scripts().includes("/studio/musicvideo.js") && typeof StudioMusicVideo?.open === "function", "musicvideo.js loaded");
       ok(q("#scDialog").hidden, "no music video box for an empty scene");
+      // (0.79, 0.80) Add from Mod The Sims and What the tracker put in the game: their boxes open and close
+      q("#scFileMenu").click(); q("#scMts").click();
+      await until(() => q("#scMtsUrl") && q("#scMtsRead"), "the Add from Mod The Sims box");
+      ok(!q("#scMtsGo") && !q("#scMtsInstall"), "nothing to get ready before a page is read");
+      q("#scDialog [data-sc-dlg-close]").click();
+      q("#scFileMenu").click(); q("#scMade").click();
+      await until(() => /Nothing yet|Couldn't|Undo/.test(q("#scMadeBody")?.textContent || "") && !q("#scMadeBody .prog, #scMadeBody progress"), "the What the tracker made box");
+      ok(/What the tracker put in the game/.test(q("#scDialog")?.textContent || ""), "its title");
+      q("#scDialog [data-sc-dlg-close]").click();
       q("#scAnim").click();
       await until(() => !q("#scTime").hidden, "the timeline");
       ok(q("#scTMore") && q("#scTLen") && q("#scTAlive") && q("#scTDrop"), "the timeline's More holds length, breathing and Remove");

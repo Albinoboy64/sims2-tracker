@@ -1902,3 +1902,9 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   five files out; Windows then asked before deleting Undo's own record folder, whose path was too long for the
   Recycle Bin in the deep temp folder (the existing behaviour: nothing is deleted without that yes).
 - Not done: an in-game look at the installed item (the files are the author's own, copied unchanged).
+
+### 0.80, what the tracker put in the game (mod tools 12f; 10 Dec, overnight run)
+- One list in the File menu of everything Studio added to the neighbourhood's game (saved Sims, songs, recolours),
+  from the same records and Undo routes as their own dialogs, so no new writing. Page checks open and close it and
+  the Add from Mod The Sims box (which now says to open a neighbourhood first when there isn't one).
+- 12b (recolours) was 0.77; 12c-12e (edited and new meshes, objects) need their in-game gates first.

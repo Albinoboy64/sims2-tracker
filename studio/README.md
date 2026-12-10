@@ -16,6 +16,11 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.80** (mod tools 12f; 10 Dec): **What the tracker put in the game** (Scene's File menu) lists everything Studio
+  added to this neighbourhood's game in one place: photo Sims in the Sim Bin, songs on the radio and recolours in
+  Create-a-Sim, each with its date and its own Undo (the same as in their own dialogs; nothing is deleted). Items
+  added from Mod The Sims stay on the Custom content page, whose Undo covers them. Mod tools 12c-12e (edited and new
+  clothes and hair, objects) still wait on their in-game gates.
 - **0.79** (mod tools 12a; 10 Dec): **Add from Mod The Sims** (Scene's File menu). Paste the address of a Mod The
   Sims download page, tick the downloads you want and press Get it ready: the tracker downloads them from Mod The
   Sims only, unpacks them, checks your Downloads folder with them in and looks inside every file. Install (game

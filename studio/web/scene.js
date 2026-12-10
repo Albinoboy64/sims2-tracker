@@ -3960,6 +3960,59 @@
       load().then(() => { if (body.isConnected) draw(); });
     });
   }
+  // (0.80, mod tools 12f) Everything the tracker put into this neighbourhood's game, in one list: photo Sims in the
+  // Sim Bin, songs on the radio and recolours, each with its own Undo (the same routes as their own dialogs).
+  const MADE_KINDS = [
+    {key: "sims", list: "/api/studio/photosim/ingame", undo: "/api/studio/photosim/ingame/undo", title: "Sims in the Sim Bin",
+     name: r => (r.what || r.file).replace(/^Sims 2 Tracker /, "")},
+    {key: "songs", list: "/api/studio/gamesongs", undo: "/api/studio/gamesong/undo", title: "Songs on the radio",
+     name: r => `“${r.file.replace(/\.(mp3|wav)$/i, "").replace(/^Sims 2 Tracker /, "")}” on ${r.station_name}`},
+    {key: "recolours", list: "/api/studio/recolours", undo: "/api/studio/recolour/undo", title: "Recolours in Create-a-Sim",
+     name: r => r.what || r.file}];
+  function madeDialog() {
+    const hood = () => S.scene.hood || "";
+    const st = {lists: {}, errs: [], msg: "", busy: false};
+    const load = async () => {
+      st.errs = [];
+      await Promise.all(MADE_KINDS.map(async k => {
+        try {
+          const got = await api(`${k.list}?hood=${encodeURIComponent(hood())}`);
+          st.lists[k.key] = got[k.key] || [];
+          if (got.error) st.errs.push(got.error);
+        } catch (er) { st.lists[k.key] = []; st.errs.push(`Couldn't list ${k.title.toLowerCase()}: ${why(er)}. Try again.`); }
+      }));
+    };
+    dialog("What the tracker put in the game", `<div id="scMadeBody"></div>`, box => {
+      const body = box.querySelector("#scMadeBody");
+      const when = t => t ? new Date(t * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"}) : "";
+      const draw = () => {
+        const all = MADE_KINDS.filter(k => st.lists[k.key]?.length);
+        body.innerHTML = hintMore("Everything Studio put into this neighbourhood's game, with Undo for each.",
+            "Undo needs the game closed. It moves the file out of the game into the tracker's data folder, so nothing is deleted. "
+            + "Items added from Mod The Sims are on the Custom content page, whose Undo takes them out.")
+          + [...new Set(st.errs)].map(e => `<p class="hint sc-err" role="alert">${esc(e)}</p>`).join("")
+          + (all.length ? all.map(k => `<h4>${k.title}</h4><ul class="sc-songs">${st.lists[k.key].map((r, i) => `<li>${esc(k.name(r))}`
+              + `${r.made ? ` <span class="hint">${esc(when(r.made))}</span>` : ""}${r.state === "saved" ? "" : " <span class=\"hint\">(not saved properly: Undo takes it out)</span>"}`
+              + ` <button type="button" class="btn small" data-made-undo="${k.key}:${i}" title="Takes it out of the game; nothing is deleted"${st.busy ? " disabled" : ""}>Undo</button></li>`).join("")}</ul>`).join("")
+            : `<p class="hint">Nothing yet. Photo Sims, songs and recolours you put in the game are listed here.</p>`)
+          + `<div aria-live="polite">${st.msg}</div>`;
+      };
+      body.addEventListener("click", async e => {
+        const b = e.target.closest("[data-made-undo]");
+        if (!b || st.busy) return;
+        const [key, i] = b.dataset.madeUndo.split(":"), k = MADE_KINDS.find(x => x.key === key), r = st.lists[key][+i];
+        st.busy = true; st.msg = progHtml(null, "Taking it out of the game"); draw();
+        try {
+          const got = await api(k.undo, {hood: hood(), file: r.file});
+          st.msg = got.error ? `<p class="hint sc-err" role="alert">${esc(got.error)}</p>` : `<p class="hint">Taken out of the game: ${esc(k.name(r))}. It's kept in the tracker's data folder.</p>`;
+        } catch (er) { st.msg = `<p class="hint sc-err" role="alert">${esc(/^(Couldn't|Close) /.test(er?.message || "") ? er.message : `Couldn't undo it: ${why(er)}. Try again.`)}</p>`; }
+        st.busy = false;
+        await load(); draw();
+      });
+      body.innerHTML = progHtml(null, "Looking at what's in the game");
+      load().then(() => { if (body.isConnected) draw(); });
+    });
+  }
   // (0.79) An item from a Mod The Sims page the player pastes: the tracker's own update route reads the page, downloads
   // the picked files, unpacks them, checks Downloads with them in (and looks inside every file), then installs them
   // into Downloads\Sims 2 Tracker downloads\<page title> with the game closed. Undo is the Custom content page's.
@@ -4017,6 +4070,7 @@
       });
       body.addEventListener("click", async e => {
         if (st.busy) return;
+        if (!inst) return;
         const read = e.target.closest("#scMtsRead"), go = e.target.closest("#scMtsGo"), inst_ = e.target.closest("#scMtsInstall"), cancel = e.target.closest("#scMtsCancel");
         if (!read && !go && !inst_ && !cancel) return;
         st.busy = true; st.msg = "";
@@ -4048,7 +4102,9 @@
         st.busy = false; draw();
       });
       body.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "scMtsUrl") { e.preventDefault(); body.querySelector("#scMtsRead")?.click(); } });
-      draw(); poll();
+      if (!inst) st.msg = bad("Open a neighbourhood first: items are added to the game that plays it.");
+      draw();
+      if (inst) poll();
     });
   }
   // (0.77) A photo Sim's hairstyle or clothes in a new colour, as a recolour in the game (Create-a-Sim lists it), with
@@ -7986,7 +8042,8 @@
           + mi(`id="scMusicVideo"`, "Make a music video…", "Copy a whole song's dancers onto this scene's Sims")
           + mi(`id="scGameSong"`, "Put a song in the game…", "Your own song on one of the game's radio stations")
           + mi(`id="scRecolour"`, "Recolour hair or clothes for the game…", "A photo Sim's hairstyle or clothes in your own colour")
-          + mi(`id="scMts"`, "Add from Mod The Sims…", "An item from a Mod The Sims page, checked, with Undo")) + `</div>`
+          + mi(`id="scMts"`, "Add from Mod The Sims…", "An item from a Mod The Sims page, checked, with Undo")
+          + mi(`id="scMade"`, "What the tracker put in the game…", "Saved Sims, songs and recolours it made, each with Undo")) + `</div>`
       + `<span class="sc-gap"></span>`
       + `<div class="sc-sheets">` + btn("scShowLeft", "In the scene", "Show the list of Sims and furniture", ` aria-expanded="${S.sheet === "left"}"`)
       + btn("scShowRight", "Selected", "Show the settings for what's selected", ` aria-expanded="${S.sheet === "right"}"`) + `</div>`
@@ -8518,7 +8575,7 @@
       if (pts) { S.scene.points = pts.dataset.scPoints; return sideAndTop(); }
       const id = t.closest("button")?.id;
       const acts = {
-        scUndo: () => step(true), scRedo: () => step(false), scPhoto: pictureDialog, scRecLoop: recordLoop, scSave: saveDialog, scOpen: openDialog, scMusicVideo: musicVideo, scGameSong: songDialog, scRecolour: () => recolourDialog(), scMts: mtsDialog, scKeys: keysCard, scClose: close,
+        scUndo: () => step(true), scRedo: () => step(false), scPhoto: pictureDialog, scRecLoop: recordLoop, scSave: saveDialog, scOpen: openDialog, scMusicVideo: musicVideo, scGameSong: songDialog, scRecolour: () => recolourDialog(), scMts: mtsDialog, scMade: madeDialog, scKeys: keysCard, scClose: close,
         scShowLeft: () => { S.sheet = S.sheet === "left" ? "" : "left"; sideAndTop(); }, scShowRight: () => { S.sheet = S.sheet === "right" ? "" : "right"; sideAndTop(); },
         scRemove: removeSel, scErrX: () => { S.err = ""; S.actors.forEach(a => { if (a.sim || a.rec.kid) a.err = ""; }); S.items.forEach(it => { it.err = ""; }); sideAndTop(); retryPictures(); refresh(); draw(); },
         scPlay: () => S.scene.pair && playPair(S.scene.pair), scStop: () => { stopPlay(); sideAndTop(); },
