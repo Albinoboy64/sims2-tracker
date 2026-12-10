@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "0.91"
+VERSION = "0.93"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -2083,11 +2083,14 @@ def lot_thing(planner, hood_dir, lot_id, n, dz=0.0):
 # Each says which pieces it's for (face3d.OBJECTS' uses: "sit" living-room seats, "dine" dining chairs, "bed"),
 # or "" for a body pose anywhere. Things held (a bowl, knitting) are pieces the game hands over: USE_PROPS and
 # USE_EATING (0.91).
-# The game holds most of these hands to points on the piece it attaches while it plays (the hand targets
-# "l_handcontrol1" and "r_handcontrol1", with only a few centimetres of offset in the animation); those points
-# aren't in its files, so the arms had no keys and stood straight out. Where a hand is held like that, ours: each
-# hand rests on a point on the Sim's own body (HOLD: "lap" on its thigh, "together" in front of the lap, "belly",
-# "head" behind it), the arm bent to reach it (face3d._two_bone), the elbow out and back.
+# The game holds most of these hands by a second target ("l_handcontrol1", "r_handcontrol1", a few centimetres of
+# offset in the animation) bound to a point; the arms have no keys of their own. (0.93) The clip names that point
+# in its IK chains (by CRC-32 hash, the point and its mirror image before the target's channels: _hand_binds), and
+# for every use here it's a point on the Sim's own skeleton: the front of each thigh on chairs and sofas, the belly
+# in bed, the head and a hip lounging, the other wrist by the fire. Those hands go there as the game puts them. Ours,
+# only where a hand's point isn't one of the Sim's (none of these today): it rests on a point on the Sim's own body
+# (HOLD: "lap" on its thigh, "together" in front of the lap, "belly", "head" behind it), the arm bent to reach it
+# (face3d._two_bone), the elbow out and back.
 USES = [("u-crossleg", "Sitting, legs crossed", "sit", ["{a}2o-chairliving-idle-crossedlegs-breathe"], ("together", "together")),
         ("u-doze", "Dozing", "sit", ["{a}2o-chairliving-idle-snoozeloop"], ("lap", "lap")),
         ("u-knit", "Knitting", "sit", ["{a}-idle-knit-sittingliving-loop"], ("together", "together")),
@@ -2116,13 +2119,66 @@ USE_BASE_CHILD = {"sit": "c-idle-outdoor-chairliving-deepbreath_anim", "dine": "
                   "bed": "c2o-bed-relax-loopbreathe_anim"}
 
 
-def _rest_hands(sk, an, tick, local, holds):
+def _crc32_mpeg2(data):
+    crc = 0xFFFFFFFF
+    for b in data:
+        crc ^= b << 24
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x04C11DB7 if crc & 0x80000000 else crc << 1) & 0xFFFFFFFF
+    return crc
+
+
+def _hand_binds(d, sk):
+    """(0.93) {"l_handcontrol1" or "r_handcontrol1": the node of the Sim's skeleton sk it's bound to} from a clip's
+    IK chains (d, the clip as stored). Each target there is the CRC-32/MPEG-2 hash of its point, of that point's
+    mirror image (left and right swapped), then its channels, five bytes apart; a point that isn't one of the Sim's
+    (on the piece) is left out."""
+    names = {struct.pack("<I", _crc32_mpeg2(n.encode())): n for n in sk}
+    flip = lambda n: n[0].translate(str.maketrans("lr", "rl")) + n[1:] if n[:2] in ("l_", "r_") else n
+    out = {}
+    for goal in ("l_handcontrol1", "r_handcontrol1"):
+        h = struct.pack("<I", _crc32_mpeg2(goal.encode()))
+        at = d.find(h)
+        while at >= 0:
+            a, b = names.get(d[at - 10:at - 6]), names.get(d[at - 5:at - 1])
+            if a and b and flip(a) == b and "handcontrol" not in a:
+                out[goal] = a
+            at = d.find(h, at + 1)
+    return out
+
+
+def _bound_hands(sk, an, tick, local, binds):
+    """(0.93) The Sim posed with each hand in binds on its point (pose_skeleton's attach), as the game holds it:
+    the target's turn from its own channel, its place from its "_noxyzoffset" channel where the clip keys it there,
+    both in the point's space. local is filled. Returns the sides done."""
+    import face3d as F
+    binds = {g: n for g, n in binds.items() if an["ik"].get(g + "_a") is not None and F._key_at(an["ik"][g + "_a"], tick) >= 0.5}
+    if not binds:   # (none held by its point now)
+        F.pose_skeleton(sk, an, tick, None, local)
+        return set()
+    bones = dict(an["bones"])
+    for g in binds:
+        off = bones.get(g + "_noxyzoffset", {}).get("pos")
+        if off and "pos" not in bones.get(g, {}):
+            bones[g] = dict(bones.get(g, {}), pos=off)
+        if g[:-1] + "0" not in bones:   # (an arm goes to its second target only where the clip keys its first)
+            bones[g[:-1] + "0"] = {}
+    a2 = dict(an, bones=bones)
+    W = {}
+    F.pose_skeleton(sk, a2, tick, None, {}, world_out=W)   # (where the points are: the arms they're on don't move them)
+    attach = {g: W[n] for g, n in binds.items() if n in W}
+    F.pose_skeleton(sk, a2, tick, None, local, attach=attach)
+    return {g[0] for g in attach}
+
+
+def _rest_hands(sk, an, tick, local, holds, done=()):
     """Ours (see USES): each hand the game holds to the piece (its second target on, its arm unkeyed) bent to rest
-    on a point on the Sim's own body instead. local: pose_skeleton's locals, changed in place."""
+    on a point on the Sim's own body instead. local: pose_skeleton's locals, changed in place. done: the sides
+    already on the game's own points (0.93)."""
     import face3d as F
     W = F._skeleton_world(sk, local)
-    need = [s for s in "lr" if (an["ik"].get(s + "_handcontrol1_a") is not None and F._key_at(an["ik"][s + "_handcontrol1_a"], tick) >= 0.5
-                               and "rot" not in an["bones"].get(s + "_upperarm", {}))]
+    need = [s for s in "lr" if (s not in done and an["ik"].get(s + "_handcontrol1_a") is not None and F._key_at(an["ik"][s + "_handcontrol1_a"], tick) >= 0.5
+                                and "rot" not in an["bones"].get(s + "_upperarm", {}))]
     if not need or not all(n in W for n in ("l_thigh", "r_thigh", "l_calf", "r_calf", "spine0", "head")):
         return
     unit = lambda v: (lambda n: [c / n for c in v])(math.sqrt(sum(c * c for c in v)) or 1.0)
@@ -2393,7 +2449,7 @@ def _eat_props(planner, files, entry, sk, an, local):
         slot = slot or (Wb["slot_bowl_0"][1] if "slot_bowl_0" in Wb else None)
         got = _posed_prop(planner, model, bsk, Wb, world[bowl_bone])
         if got:
-            pieces.append(dict(got, bone=bowl_bone))
+            pieces.append(dict(got, bone=bowl_bone, table=True))   # (0.93: the page shows it only at a table)
     return {"pieces": pieces, "label": label} if pieces else None
 
 
@@ -2483,7 +2539,8 @@ def _use_pose(planner, age, sex, key, entry):
         if not loc:
             continue
         try:
-            an = face3d.read_anim(face3d.read_res(*loc))
+            raw = face3d.read_res(*loc)
+            an = face3d.read_anim(raw)
             k = face3d.anim_scale(an, sk, lambda tag: planner._body_res(tag + "_cres", face3d.read_skeleton), skn[:-5])
             if not k:
                 continue
@@ -2517,8 +2574,9 @@ def _use_pose(planner, age, sex, key, entry):
                 got = _posed_prop(planner, USE_PROPS[key][0], held[0], held[1], world[bone]) if bone in world else None
                 prop = got and {"pieces": [dict(got, bone=bone)], "label": USE_PROPS[key][4]}
             else:
-                face3d.pose_skeleton(psk, an, tick, None, local)
-                _rest_hands(psk, an, tick, local, entry[4])
+                binds = _hand_binds(raw, psk)
+                done = _bound_hands(psk, an, tick, local, binds)
+                _rest_hands(psk, an, tick, local, entry[4], done)
                 prop = _eat_props(planner, files, USE_EATING[key], psk, an, local) if key in USE_EATING else None
             if b0 and "pelvis" in sk and "root_trans" in local:
                 bl = {}
@@ -4651,6 +4709,9 @@ WHATS_NEW = [
     ["0.91", ["Knitting draws the game's needles and yarn in the Sim's hands, held where the game holds them.",
               "Eating from a bowl draws the spoon in the hand and the bowl of cereal on the table.",
               "Eating and dozing sit down on the chair: before, the Sim stood in front of it."]],
+    ["0.93", ["Sims on furniture rest their hands where the game puts them: on their thighs, belly, hip or under the head.",
+              "The bowl only appears when a dining table is in front of the Sim.",
+              "Scenes saved with someone eating or dozing standing up now sit them down."]],
 ]
 
 

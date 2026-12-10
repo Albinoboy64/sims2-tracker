@@ -16,6 +16,17 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.93** (hands on furniture as the game holds them; 10 Dec): most uses of furniture hold a hand by its second
+  target (`l/r_handcontrol1`) bound to a point the clip names in its IK chains: each chain stores the CRC-32/MPEG-2
+  hashes of the point and its mirror image just before the target's own channels (`_hand_binds`). For every use in
+  Studio the point is on the Sim's own skeleton: the front of each thigh sitting (`l/r_thighfronttarget_surface`),
+  the belly in bed (`bellytarget_surface`), the head and the left hip lounging on a sofa (`head_grip`,
+  `l_hiptarget_surface`). The target's place in the point's space is keyed on its `_noxyzoffset` channel (a few
+  centimetres sitting, 32 cm along the hip lounging) and its turn on the target's own channel; `_bound_hands` poses
+  the arms there. Studio's own resting places (0.8) are now used only where a hand's point isn't one of the Sim's;
+  no use needs them today. The fireplace hands stay in the room (the clip holds both by the first target). The
+  bowl is drawn only while a dining table is within reach of the Sim, and a scene saved before 0.91 with someone
+  eating or dozing standing (hips more than 20 cm above the seated pose) takes the seated pose when it's opened.
 - **0.91** (knitting needles, bowl and spoon; 10 Dec): the pieces the game hands a Sim on furniture are drawn.
   Knitting (living chair, sofa and dining chair) is the game's `accessoryknitting` piece, read with its own
   skeleton (`object_skeleton`, from its scene graph) and posed by its own clip at the Sim clip's moment; the Sim's
@@ -24,7 +35,7 @@ Create parts) fill the window.
   both), and the bowl with its cereal at 0.8 m, every dining table's eating slot, under where the spoon dips lowest.
   The eating and dozing clips move only the upper body (the game plays them over the seat's idle), so they now take
   the hips and legs from that idle: before 0.91 those Sims stood in front of the chair. A scene saved with one of
-  them keeps its saved pose until the pose is picked again. Each piece is drawn on its Sim's bone (knitting and
+  them kept its saved pose until the pose was picked again (sat down on opening since 0.93). Each piece is drawn on its Sim's bone (knitting and
   spoon on a hand, the bowl on the hips) and moves with it. Shared code unchanged.
 - **0.90** (game timing for hands, seated thighs; 10 Dec): from the anthropometry session's reading of the game's
   dance and sitting clips. Move like a Sims 2 animation holds each hand shape for at least a second (`HAND_HOLD`;
@@ -1618,9 +1629,10 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   yet (see 0.37), nor a pet's face shapes (a pet's head has 15 blend shapes, not read yet). The game has no toddler
   expressions beyond six idle loops.
 
-- Hands on furniture are ours (see 0.8): where the game holds a hand to the piece, Studio rests it on the Sim's own
-  body instead (knitting's hands go to the needles since 0.91). The bowl goes at the game's table height in front
-  of the Sim, not on a table's own place, so with no table it stands in the air.
+- The bowl goes at the game's table height in front of the Sim, not on the table's own eating place, so at a table
+  of another height it sits a little high or low. With no table near, only the spoon is drawn (0.93).
+- Hands on furniture follow the game's points on the Sim's own body (0.93), but the game reads the fat and pregnant
+  versions of the belly and hip points for those Sims; Studio uses the plain ones.
 
 - A ghost's cause of death is chosen by hand: the game keeps it on the Sim's grave, which the tracker doesn't read.
 - Couple portrait poses (Arm round the shoulder and the rest) look the same as in the tracker's photo studio, where

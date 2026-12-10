@@ -711,6 +711,23 @@ class SceneFiles(TempCase):
                 self.assertTrue(bowl and bowl_bone and label[:1].isupper())
         self.assertFalse(set(studio.USE_PROPS) & set(studio.USE_EATING))
 
+    def test_hand_binds(self):
+        # (0.93) the hand targets' points read from a clip's IK chains as the game stores them: the point's hash,
+        # its mirror's, then the target's channels, five bytes apart; a point on the piece (not the Sim's) left out
+        import ccscan
+        for n in ("l_handcontrol1", "bellytarget_surface", "head_grip"):
+            self.assertEqual(studio._crc32_mpeg2(n.encode()), ccscan.crc32_mpeg2(n.encode()))
+        h = lambda n: struct.pack("<I", studio._crc32_mpeg2(n.encode()))
+        chain = lambda a, b, goal: h(a) + b"\x00" + h(b) + b"\x00" + h(goal) + b"\x00" + h(goal + "rot")
+        sk = {"l_thighfronttarget_surface": {}, "r_thighfronttarget_surface": {}, "bellytarget_surface": {}, "head_grip": {}}
+        d = (b"\x07" * 13 + chain("l_thighfronttarget_surface", "r_thighfronttarget_surface", "l_handcontrol1")
+             + chain("bellytarget_surface", "bellytarget_surface", "r_handcontrol1") + b"\x01" * 9)
+        self.assertEqual(studio._hand_binds(d, sk), {"l_handcontrol1": "l_thighfronttarget_surface", "r_handcontrol1": "bellytarget_surface"})
+        # a point that isn't the Sim's, a pair that aren't mirror images, and no chain at all
+        self.assertEqual(studio._hand_binds(chain("bowl_slot", "bowl_slot", "l_handcontrol1"), sk), {})
+        self.assertEqual(studio._hand_binds(chain("head_grip", "bellytarget_surface", "r_handcontrol1"), sk), {})
+        self.assertEqual(studio._hand_binds(b"\x00" * 40, sk), {})
+
     @staticmethod
     def _cres(nodes):
         """A scene graph of transform nodes only: [(name, [child block numbers], t, q, bone)]."""
