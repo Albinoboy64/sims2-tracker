@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "0.90"
+VERSION = "0.91"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -1924,7 +1924,7 @@ def _object_pieces(planner, model, mats):
 
 
 def _object_meshes(planner, model, mats):
-    """(0.90) _object_pieces' meshes as read: (tid, blended, alpha_test, the whole face3d.Mesh, the corners this
+    """(0.91) _object_pieces' meshes as read: (tid, blended, alpha_test, the whole face3d.Mesh, the corners this
     material uses in order, its triangles in the mesh's own numbering), for what needs the mesh's bone weights."""
     import face3d
     objs = planner._objects()
@@ -2081,7 +2081,8 @@ def lot_thing(planner, hood_dir, lot_id, n, dz=0.0):
 # More things a Sim can do on a piece, from the game's own object animations ("a2o-...", adults; "c2o-..." where the
 # game has a child's), posed at a moment of the loop as the photo studio's body poses are (face3d.pose_skeleton).
 # Each says which pieces it's for (face3d.OBJECTS' uses: "sit" living-room seats, "dine" dining chairs, "bed"),
-# or "" for a body pose anywhere. Things held (a bowl, knitting) aren't drawn: the game attaches them as objects.
+# or "" for a body pose anywhere. Things held (a bowl, knitting) are pieces the game hands over: USE_PROPS and
+# USE_EATING (0.91).
 # The game holds most of these hands to points on the piece it attaches while it plays (the hand targets
 # "l_handcontrol1" and "r_handcontrol1", with only a few centimetres of offset in the animation); those points
 # aren't in its files, so the arms had no keys and stood straight out. Where a hand is held like that, ours: each
@@ -2153,7 +2154,7 @@ def _rest_hands(sk, an, tick, local, holds):
         F._two_bone(sk, local, W, s + "_upperarm", s + "_forearm", s + "_hand", goal, pole, W[s + "_hand"][0])
         local[s + "_hand"] = ((0.0, 0.0, 0.0, 1.0), local[s + "_hand"][1])   # (the wrist straight)
         W = F._skeleton_world(sk, local)
-# (0.90) What the game hands a Sim for some of these: a piece with a skeleton of its own and its own clip, made to play
+# (0.91) What the game hands a Sim for some of these: a piece with a skeleton of its own and its own clip, made to play
 # beside the Sim's (the knitting needles and yarn, accessoryknitting, with "o-idle-knit-knitting-<seat>-loop" beside
 # the Sim's "a-idle-knit-<seat>-loop"; the same length). The piece's root is the Sim clip's own origin: at the same
 # moment its hand points (slot_left_ik, slot_right_ik, at the ends of its handleft and handright bones) are where the
@@ -2170,7 +2171,7 @@ _OBJ_BLOCKS = {0x65246462: b"cTransformNode", 0x65245517: b"cShapeRefNode", 0xE9
 
 
 def object_skeleton(d):
-    """(0.90) A held piece's own skeleton from its scene graph (CRES), in face3d.read_skeleton's form ({name:
+    """(0.91) A held piece's own skeleton from its scene graph (CRES), in face3d.read_skeleton's form ({name:
     {"parent", "t", "q", "bone", "orient": None}}): its transform nodes, and the transform inside each shape
     reference (where its mesh hangs). The bone numbers are the ones its mesh's weights use. ValueError if it can't be
     read whole (a block of another kind, a broken tree)."""
@@ -2234,7 +2235,7 @@ def object_skeleton(d):
 
 
 def _posed_prop(planner, model, osk, W, bone_frame):
-    """(0.90) A held piece's meshes posed by its own skeleton W (pose_skeleton's world_out for osk), each point
+    """(0.91) A held piece's meshes posed by its own skeleton W (pose_skeleton's world_out for osk), each point
     blended by its bone weights as the game skins it, then put in bone_frame's space ((q, t) in the same room: the
     Sim's bone it's drawn on). {"parts": [...], "more": [...] or None}, or None if the piece can't be had."""
     import face3d
@@ -2283,7 +2284,7 @@ def _posed_prop(planner, model, osk, W, bone_frame):
 
 
 def _held_targets(planner, files, entry, k, tick):
-    """(0.90) For a use with a piece (USE_PROPS): (its skeleton, its pose's world_out, {hand target: its point's
+    """(0.91) For a use with a piece (USE_PROPS): (its skeleton, its pose's world_out, {hand target: its point's
     (q, t)}) at this moment of its clip, in the Sim clip's room, sized by k as the Sim's hand targets are
     (face3d.scaled_anim); None if the game hasn't got it."""
     import face3d
@@ -2309,7 +2310,7 @@ def _held_targets(planner, files, entry, k, tick):
     return osk, W, {goal: W[p] for goal, p in points.items()}
 
 
-# (0.90) Eating from a bowl: the game snaps a spoon to the Sim's right hand grip, turned by a pose clip of its own
+# (0.91) Eating from a bowl: the game snaps a spoon to the Sim's right hand grip, turned by a pose clip of its own
 # (the clip's events: "show spoon", utensilSpoon on R_Hand_grip with o2a-bowl-eat-loopSlurp-table-spoon-in-LHand-pose),
 # and sets the bowl (with its food on the bowl's slot_bowl_0) on the table's eating slot, which is 0.8 m up on every
 # dining table the game has (slot_table_eat_*, checked on all of them, 10 Dec 2026). Studio doesn't know which table
@@ -2328,7 +2329,7 @@ def _rest_world(osk, at):
 
 
 def _eat_props(planner, files, entry, sk, an, local):
-    """(0.90) The spoon in the Sim's hand and the bowl in front of them for an eating use (USE_EATING), as
+    """(0.91) The spoon in the Sim's hand and the bowl in front of them for an eating use (USE_EATING), as
     {"pieces": [...], "label"}; None if the game hasn't got them. local: the Sim as posed."""
     import face3d
     spoon, clip, grip, hand, bowl, bowl_bone, label = entry
@@ -2498,7 +2499,7 @@ def _use_pose(planner, age, sex, key, entry):
             kb = base and face3d.anim_scale(base, sk, lambda tag: planner._body_res(tag + "_cres", face3d.read_skeleton), skn[:-5])
             b0 = face3d.scaled_anim(base, kb) if kb else None
             if b0 and "root_trans" not in an["bones"]:
-                # (0.90) a clip that moves only the upper body (eating from a bowl, dozing: the game plays it over the
+                # (0.91) a clip that moves only the upper body (eating from a bowl, dozing: the game plays it over the
                 # seat's own idle): the hips and legs from that idle, the clip's bones over them
                 bl = {}
                 face3d.pose_skeleton(sk, b0, face3d._stance_moment(b0) or 0.0, None, bl)
@@ -2506,7 +2507,7 @@ def _use_pose(planner, age, sex, key, entry):
             else:
                 psk = sk
             held = _held_targets(planner, files, USE_PROPS[key], k, tick) if key in USE_PROPS else None
-            if held:   # (0.90) the hands on the piece the game hands them, where its own clip has it now
+            if held:   # (0.91) the hands on the piece the game hands them, where its own clip has it now
                 # (pose_skeleton bends an arm to its second target only where the clip keys its first: keyed here as
                 # nothing, so the arm goes to the piece)
                 firsts = {g[:-1] + "0": {} for g in held[2] if g[:-1] + "0" not in an["bones"]}
@@ -2528,7 +2529,7 @@ def _use_pose(planner, age, sex, key, entry):
         except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError, struct.error):
             continue
         cache[ck] = {"studio": face3d.studio_json(psk, local), "use": entry[2], "key": key}
-        if prop:   # (0.90) {"pieces": [{"bone", "parts", "more"}], "label", "key"}: each piece posed in its bone's space
+        if prop:   # (0.91) {"pieces": [{"bone", "parts", "more"}], "label", "key"}: each piece posed in its bone's space
             cache[ck]["prop"] = dict(prop, key=key)
         break
     return cache[ck]
@@ -4647,6 +4648,9 @@ WHATS_NEW = [
               "Music videos with Move like a Sims 2 animation: the poses land on the song's beat."]],
     ["0.90", ["Move like a Sims 2 animation: hands hold each shape for at least a second and ease into the next, as the game's dances do.",
               "Seated Sims rest their thighs at the game's own slight slope."]],
+    ["0.91", ["Knitting draws the game's needles and yarn in the Sim's hands, held where the game holds them.",
+              "Eating from a bowl draws the spoon in the hand and the bowl of cereal on the table.",
+              "Eating and dozing sit down on the chair: before, the Sim stood in front of it."]],
 ]
 
 

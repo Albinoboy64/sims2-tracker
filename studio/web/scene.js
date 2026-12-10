@@ -437,7 +437,7 @@
   // whose points are all tied to the hand bone, so the view moves it with the hand as it skins the Sim (every pose,
   // move and dance). rec.hold is "<item>|<l or r>"; a.held is what's drawn for it ({key, stage, rec}).
   const heldOf = r => { const m = /^([a-z]+)\|([lr])$/.exec(r?.hold || ""); return m ? {item: m[1], hand: m[2]} : null; };
-  // (0.90) a use with pieces of its own (knitting, a bowl and spoon: studio_server.USE_PROPS and USE_EATING) draws
+  // (0.91) a use with pieces of its own (knitting, a bowl and spoon: studio_server.USE_PROPS and USE_EATING) draws
   // those instead, each on the bone it came posed for, while the Sim is in that use
   const useHeld = a => a.useProp?.pieces?.length && a.rec.stance === a.useProp.key && a.sk && !isPet(a) && a.useProp.pieces.every(p => a.sk.at[p.bone] !== undefined);
   const heldWant = a => { if (useHeld(a)) return `use:${a.useProp.key}|${a.useProp.pieces.map(p => p.bone).join(",")}`; const h = heldOf(a.rec); return h && a.sk && !isPet(a) && a.sk.at[h.hand + "_hand"] !== undefined ? `${h.item}|${h.hand}` : ""; };
@@ -467,7 +467,7 @@
   async function loadHeld(a) {
     const want = heldWant(a);
     if (!want) { a.held = null; return; }
-    if (want.startsWith("use:")) {   // (0.90: each piece already posed in its bone's space, so tied to it as it comes)
+    if (want.startsWith("use:")) {   // (0.91: each piece already posed in its bone's space, so tied to it as it comes)
       const ns = a.useProp.pieces.map(p => a.sk.num[a.sk.at[p.bone]]), key = `${want}|${ns.join(",")}`;
       if (a.held?.key === key) return;
       if (!ns.every(n => n >= 0 && n < 96)) { a.held = null; return; }

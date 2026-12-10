@@ -695,7 +695,7 @@ class SceneFiles(TempCase):
         self.assertTrue(set(studio.USE_BASE) <= uses)
 
     def test_use_pieces_table(self):
-        # (0.90) knitting and eating name uses that exist, hand targets the game's, bones a Sim has
+        # (0.91) knitting and eating name uses that exist, hand targets the game's, bones a Sim has
         keys = {u[0]: u for u in studio.USES}
         for k, (model, clip, points, bone, label) in studio.USE_PROPS.items():
             with self.subTest(k=k):
@@ -743,7 +743,7 @@ class SceneFiles(TempCase):
                     studio.object_skeleton(bad)
 
     def test_posed_piece(self):
-        # (0.90) each point skinned by its bone as posed, then in the Sim bone's space; no weights: its one shape's node
+        # (0.91) each point skinned by its bone as posed, then in the Sim bone's space; no weights: its one shape's node
         import face3d
 
         class Mesh:
