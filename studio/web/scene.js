@@ -5354,7 +5354,8 @@
   // (0.19) thresholds of 0.3, as MediaPipe's own guidance suggests for small or unusual poses; the picture model for
   // close looks at a small person is a second one, in IMAGE mode
   // (0.27) how the analysis runs (the measuring harness switches these to compare)
-  const CAPTURE = {heavy: true, smooth: true, body: true, depth: true, anchor: true, second: true, ease: true, facing: true};   // (0.58: second, the second look; ease, lost limbs easing to a relaxed stance)
+  const CAPTURE = {heavy: true, smooth: true, body: true, depth: true, anchor: true, second: true, ease: true, facing: true,   // (0.58: second, the second look; ease, lost limbs easing to a relaxed stance)
+                   palm: true, natural: true, wrist: true, seat: true};   // (0.87: the wrist turned by the hand reader's palm, hands as a mix of the game's shapes, wrists eased into the game's range)
   const MAX_SCENE_MOTION = 400000;   // (numbers in all the Sims' copied movement: studio_server.py's MAX_SCENE_MOTION)
   // (0.27) heavy: MediaPipe's most accurate pose model, for each person's own close look (slower; the search for people
   // keeps the full one)
@@ -6185,14 +6186,29 @@
   // little bigger (12%, within the joint limits after). The legs and hips are left as copied, so planted feet stay put.
   // (0.72) Eased as the game's own moves are (M.gameEase), the biggest quarter carried 12.5% past and back.
   const STYLE_BONES = ["spine0", "spine1", "spine2", "neck", "head", "l_clavicle", "r_clavicle", "l_upperarm", "r_upperarm", "l_forearm", "r_forearm", "l_hand", "r_hand"];
-  function gameStyle(P, base, cuts = null) {
+  // (0.87) with the song's beats (frames), each pose comes to rest on the nearest beat or half beat, as a dance's do,
+  // when one is within a third of a beat; a pose with no beat near stays where the person paused
+  function onBeat(keys, beats, n) {
+    if (!beats?.length || beats.length < 2) return keys;
+    const marks = [];
+    beats.forEach((b, j) => { marks.push(b); if (j + 1 < beats.length) marks.push(Math.round((b + beats[j + 1]) / 2)); });
+    const gap = (beats[beats.length - 1] - beats[0]) / (beats.length - 1), reach = Math.max(1, Math.round(gap / 3));
+    const out = keys.map((k, j) => {
+      if (j === 0 || j === keys.length - 1) return k;
+      let best = k, d = reach + 1;
+      for (const m of marks) if (Math.abs(m - k) < d) { d = Math.abs(m - k); best = m; }
+      return d <= reach ? Math.max(1, Math.min(n - 2, best)) : k;
+    });
+    return [...new Set(out)].sort((x, y) => x - y);
+  }
+  function gameStyle(P, base, cuts = null, beats = null) {
     const ids = STYLE_BONES.map(n => base.at[n]).filter(i => i !== undefined);
     if (P.length < 4 || !ids.length) return;
     const ang = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3])));
     const raw = P.map((p, f) => f ? ids.reduce((s2, i) => s2 + ang(p.sk.q[i], P[f - 1].sk.q[i]), 0) : 0);
     raw[0] = raw[1] ?? 0;
     const speed = raw.map((_, f) => (raw[Math.max(0, f - 1)] + 2 * raw[f] + raw[Math.min(raw.length - 1, f + 1)]) / 4);
-    const keys = [...new Set([...M.keyPoses(speed), ...[...(cuts || [])].flatMap(c => [c - 1, c]).filter(f => f > 0 && f < P.length)])].sort((x, y) => x - y);   // (a cut: the shots aren't eased into each other)
+    const keys = [...new Set([...onBeat(M.keyPoses(speed), beats, P.length), ...[...(cuts || [])].flatMap(c => [c - 1, c]).filter(f => f > 0 && f < P.length)])].sort((x, y) => x - y);   // (a cut: the shots aren't eased into each other)
     for (const i of ids) {   // (0.72: the game's own ease, and a quarter of the big moves carried a little past, as the game's are)
       const seq = P.map(p => p.sk.q[i]), eased = M.easeBetween(seq, keys, M.gameEase, M.overshootMoves(seq, keys));
       P.forEach((p, f) => { p.sk.q[i] = M.exaggerate(eased[f], base.q[i], 1.12); });
@@ -6229,6 +6245,48 @@
         if (!v || !out[f]) return;
         const near = [-1, 0, 1].map(o => vals[f + o] || v), sm = v.map((_, k) => (near[0][k] + 2 * near[1][k] + near[2][k]) / 4);
         out[f][sd] = {thumb: sm.slice(0, 3), index: sm.slice(3, 5), mid: sm.slice(5, 7), pinky: sm.slice(7, 9)};
+      });
+    }
+    return out;
+  }
+  // (0.87) the hands as the person's, but always a hand a Sim could make: each frame's reading laid on the game's own
+  // hand shapes (GAME_HANDS), as a mix of the nearest ones (weights falling off with distance, so the nearest
+  // dominates), the weights eased over about 0.2 s. A mix of real hand shapes is itself a natural hand, where the raw
+  // reading of a small, blurred hand in a dance video curled fingers one way and the next the other way (claws).
+  // A hand the reader didn't find keeps its last shape and eases to relaxed over about a second. Before, the reading
+  // was copied as it came.
+  const HAND_MIX_T = 60;   // (degrees, summed over the nine bends: how fast a farther shape's weight falls off)
+  function naturalHands(detail) {
+    const names = Object.keys(GAME_HANDS), flat = h => [...h.thumb, ...h.index, ...h.mid, ...h.pinky];
+    const shapes = names.map(k => flat(GAME_HANDS[k])), relaxed = names.indexOf("relaxed");
+    const out = detail.map(r => r && {...r});
+    for (const sd of ["l", "r"]) {
+      let last = null, gone = 0;
+      // (the pass fills the fingers in between the frames it found the hand: a gap of up to six frames keeps that
+      // filling, a longer one counts as not found)
+      const seen = detail.map(r => !!r?.[sd] && r[sd + "Seen"] !== false);
+      const gapAt = seen.map((x, f) => { if (x) return 0; let a = f, b = f; while (a >= 0 && !seen[a]) a--; while (b < seen.length && !seen[b]) b++; return b - a - 1; });
+      const W = detail.map((r, f) => {
+        if (r?.[sd] && (seen[f] || gapAt[f] <= 6)) {
+          const v = flat(r[sd]), d = shapes.map(sh => sh.reduce((s2, x, k) => s2 + Math.abs(x - v[k]), 0)), lo = Math.min(...d);
+          const w = d.map(x => Math.exp(-(x - lo) / HAND_MIX_T)), sw = w.reduce((a, b) => a + b, 0);
+          last = w.map(x => x / sw); gone = 0;
+          return last;
+        }
+        if (!last) return null;
+        gone++;   // (not found: towards relaxed, all the way after about a second)
+        const k = Math.min(1, gone / 15);
+        return last.map((x, j) => x * (1 - k) + (j === relaxed ? k : 0));
+      });
+      const firstSeen = W.findIndex(Boolean);
+      if (firstSeen < 0) continue;
+      for (let f = 0; f < firstSeen; f++) W[f] = W[firstSeen];
+      // (eased both ways over neighbouring frames, so a shape comes in over about three frames each side)
+      const E = W.map((w, f) => { const acc = w.map(() => 0); let sw = 0; for (let k = -3; k <= 3; k++) { const o = W[f + k]; if (!o) continue; const wt = 4 - Math.abs(k); o.forEach((x, j) => { acc[j] += wt * x; }); sw += wt; } return acc.map(x => x / sw); });
+      E.forEach((w, f) => {
+        if (!out[f]) return;
+        const v = shapes[0].map((_, k) => shapes.reduce((s2, sh, j) => s2 + w[j] * sh[k], 0));
+        out[f][sd] = {thumb: v.slice(0, 3), index: v.slice(3, 5), mid: v.slice(5, 7), pinky: v.slice(7, 9)};
       });
     }
     return out;
@@ -6325,7 +6383,28 @@
       }
       return q;
     });
-    out.cuts = pts.cuts; out.root = pts.root; if (pts.fresh) out.fresh = true;
+    out.cuts = pts.cuts; out.root = pts.root; if (pts.fresh) out.fresh = true; if (pts.beats) out.beats = pts.beats;
+    return out;
+  }
+  // (0.87) the wrist's turn from the hand reader's palm where it found the hand: the body reader's index and little-
+  // finger points (19/20 and 17/18) put on the lines the hand reader has from the wrist to those knuckles, at their own
+  // distance from the wrist, so the hand turns as the palm does. The body reader's three hand points are rough (it
+  // reads the whole body at once); its palm was often bent well off the person's.
+  let PALM_MIX = 0.5;
+  function palmFromHand(pts, detail) {
+    const out = pts.map((p, f) => {
+      const r = detail[f];
+      if (!p || !r || !(r.lPalm || r.rPalm)) return p;
+      const q = p.map(v => v.slice());
+      for (const [s, wr, pk, ix] of [["l", 15, 17, 19], ["r", 16, 18, 20]]) {
+        const pl = r[s + "Palm"];
+        if (!pl) continue;
+        const reach = (k, dir) => { const L = Math.hypot(p[k][0] - p[wr][0], p[k][1] - p[wr][1], p[k][2] - p[wr][2]) || 0.08, own = M.unit(M.sub(p[k], p[wr])), hd = M.unit(dir), u = M.unit(own.map((c, j) => (1 - PALM_MIX) * c + PALM_MIX * hd[j])); for (let c = 0; c < 3; c++) q[k][c] = p[wr][c] + u[c] * L; };
+        reach(ix, pl[0]); reach(pk, pl[1]);
+      }
+      return q;
+    });
+    out.cuts = pts.cuts; out.root = pts.root; if (pts.fresh) out.fresh = true; if (pts.beats) out.beats = pts.beats;
     return out;
   }
   // ref (optional, for the measuring harness): other points to score against, so runs made different ways are
@@ -6336,8 +6415,11 @@
     // (0.30) with the face copied, the head turns as the face model has it: the ears and nose are placed round where
     // the body model has the head, turned as the face is (its ahead and left), so the head's turn comes from it
     if (detail?.some(r => r?.head)) pts = headFromFace(pts, detail);
+    if (CAPTURE.palm && detail?.some(r => r?.lPalm || r?.rPalm)) pts = palmFromHand(pts, detail);
     // (0.28) limbs pointing at the camera given their full length back first
     for (const p of (CAPTURE.depth && !quick ? M.fixDepth(pts) : pts)) frames.push(M.bodyFrame(p, frames.length ? frames[frames.length - 1].heading : null));
+    // (0.87) a seated person's thighs, read sloping down from the front, raised to level so the Sim sits (M.seatFix)
+    const seatW = CAPTURE.seat && !quick && CAPTURE.body ? M.seatFix(frames.map(f => f.pts)) : null;
     // (0.30) the way they face at the start: from the first frame they're clearly seen (hips their usual width apart),
     // not a blur at the start of a shot, whose guessed facing turned the whole copy sideways
     const hipW = frames.map(fr => Math.hypot(fr.pts[23][0] - fr.pts[24][0], fr.pts[23][1] - fr.pts[24][1])), hipMed = hipW.slice().sort((x, y) => x - y)[hipW.length >> 1] || 0;
@@ -6499,12 +6581,14 @@
     // (0.27) hands brought back out of the chest; then, for every frame, any joint a reach bent past its limit is put
     // back at it (a hard stop only for those: joints already within their range aren't touched again)
     // (0.28) each wrist turned so the palm lies as the person's does, and, from the closer pass, every finger bent
-    const hands = style === "game" && detail ? gameHands(detail) : detail;   // (0.30: the game's own hand shapes)
+    // (0.87: otherwise a mix of the game's own shapes nearest the person's, naturalHands, and each wrist eased into the
+    // bends the game's dances use)
+    const hands = style === "game" && detail ? gameHands(detail) : detail && CAPTURE.natural ? naturalHands(detail) : detail;   // (0.30: the game's own hand shapes)
     const gface = style === "game" && hasFace ? gameFace(detail) : null, faceNames = gface ? gface.names : FACE_CHANNELS;   // (0.71: the game's own expressions)
     if (body) P.forEach((p, f) => {
-      for (const sd of ["l", "r"]) { M.palmTurn(p.sk, sd, p.fr.pts); if (hands?.[f]?.[sd]) M.fingerPose(p.sk, sd, hands[f][sd]); }
+      for (const sd of ["l", "r"]) { M.palmTurn(p.sk, sd, p.fr.pts); if (CAPTURE.wrist) M.easeWrist(p.sk, base, sd); if (hands?.[f]?.[sd]) M.fingerPose(p.sk, sd, hands[f][sd]); }
     });
-    if (body && style === "game") gameStyle(P, base, pts.cuts);
+    if (body && style === "game") gameStyle(P, base, pts.cuts, pts.beats);
     if (body) for (const p of P) { M.pushOut(p.sk, LIMBS); if (!S.scene.free) p.limits += M.clampPose(p.sk, base); }
     // (0.31) steadied, last: twitches (a joint far off for a frame while the frames either side agree) put back in
     // every bone, the hands' turn (from three noisy points of the hand) smoothed over about five frames, and jumps in
@@ -6813,7 +6897,14 @@
             (r.landmarks || []).forEach((L, n) => { const wx = cx - side / 2 + L[0].x * side, wy = cy - side / 2 + L[0].y * side, dd = Math.hypot(wx - a[0], wy - a[1]); if (dd < bd) { bd = dd; best = n; } });
             // (a look along the forearm is wider, so its wrist must still be near the body's: the other hand, in a clap, isn't)
             const near = arm ? Math.min(side * 0.6, Math.max(2 * d, 0.5 * fa)) : Math.max(side * 0.6, 2 * d);
-            if (best >= 0 && bd < near && r.worldLandmarks?.[best]) { row[s] = M.fingerAngles(r.worldLandmarks[best].map(q => [q.x, q.y, q.z])); row[s + "Try"] = handTries.indexOf(t); break; }
+            if (best >= 0 && bd < near && r.worldLandmarks?.[best]) {
+              const H = r.worldLandmarks[best].map(q => [q.x, q.y, q.z]);
+              row[s] = M.fingerAngles(H); row[s + "Try"] = handTries.indexOf(t);
+              // (0.87) the palm as the hand reader sees it, from the wrist to the index and little-finger knuckles, in
+              // the same axes as the body points (across, down, away): for the wrist's turn (palmFromHand)
+              row[s + "Palm"] = [M.sub(H[5], H[0]), M.sub(H[17], H[0])].map(v => v.map(c => +c.toFixed(4)));
+              break;
+            }
           }
         }
         if (fm) {
@@ -6849,6 +6940,13 @@
     for (const n of FACE_CHANNELS) series(f => out[f].face?.[n], (f, val) => { (res[f].face ||= {})[n] = val; });
     for (let j = 0; j < 6; j++) series(f => out[f].head?.[j], (f, val) => { (res[f].head ||= [0, 0, 0, 0, 0, 0])[j] = val; });   // (0.30: the head's turn, smoothed and filled)
     res.forEach((r, f) => { r.headSeen = !!(out[f].head || out[f - 1]?.head || out[f + 1]?.head); });   // (where the face itself was seen, or a frame from it)
+    // (0.87) where each hand itself was found (the fingers are filled in between), and its palm, smoothed as the rest,
+    // only at the frames found and the two either side of them (elsewhere the body reader's hand points turn the wrist)
+    for (const s of ["l", "r"]) {
+      res.forEach((r, f) => { r[s + "Seen"] = !!out[f][s]; });
+      const near = f => [-2, -1, 0, 1, 2].some(o => out[f + o]?.[s + "Palm"]);
+      for (const [v, c] of [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2]]) series(f => out[f][s + "Palm"]?.[v]?.[c], (f, val) => { if (near(f)) ((res[f][s + "Palm"] ||= [[0, 0, 0], [0, 0, 0]])[v][c] = val); });
+    }
     res.handsSeen = opts.hands ? ["l", "r"].map(s => out.filter(r => r[s]).length / Math.max(1, out.length)) : null;
     res.faceSeen = opts.face ? out.filter(r => r.face).length / Math.max(1, out.length) : null;
     if (opts.raw) res.raw = out;   // (0.61 measuring: each frame's own finding, before smoothing and filling)
@@ -9400,5 +9498,5 @@
     // (0.75) what the music video maker (musicvideo.js) works with
     kit: {S, M, deg, MOTION_FPS, MOTION_MAX, CAPTURE, act, simRec, isPet, shown, drawnItems, lights, backdropOf, heldFollow, ghostOfActor, cam, tl, showAt, posed, express, draw, stopPlay,
           seekTo, boxOf, hipOf, colourOf, photoPoseOnce, faceModelOnce, faceFeatures, secondLook, facingCheck, detailPass, stillCamera, mp4box, sendVideo,
-          dialog, closeDialog, field, hintMore, busy, lc, spaceFor, sceneTitle, sideAndTop, findCuts}};
+          dialog, closeDialog, field, hintMore, busy, lc, spaceFor, sceneTitle, sideAndTop, findCuts, onBeat, naturalHands, GAME_HANDS}};
 })();

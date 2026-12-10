@@ -483,6 +483,76 @@
     } catch (e) { body(`<p class="err">Couldn't find the video's cuts: ${esc(why(e))}. Try again.</p>`); }
   }
   // the song's picture inside any black bars (barsOf), from its own video
+  // (0.87) the song's beat, for "Move like a Sims 2 animation": the copy's poses come to rest on it, as a dance does.
+  // The sound at 11,025 a second, one channel; how much new sound starts in each 12 ms (the rise in each frequency's
+  // loudness, summed: spectral flux), less its local average; the tempo is the step (60-200 a minute) at which that
+  // repeats most, leaning towards 120 a minute as songs mostly do; then the beats are the best chain of onsets that
+  // steps about that far each time (dynamic programming, as Ellis's beat tracker does: a chain pays for each step's
+  // distance from the tempo). Gives {bpm, beats: [seconds]} or null when the sound can't be read.
+  // samples: a Float32Array of the sound at `rate` (tests give clicks)
+  function beatsFrom(samples, rate) {
+    const N = 512, hop = 128, fr = rate / hop, nF = Math.floor((samples.length - N) / hop);
+    if (nF < fr * 4) return null;
+    const win = Float32Array.from({length: N}, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N));
+    const re = new Float32Array(N), im = new Float32Array(N), half = N / 2;
+    let prev = new Float32Array(half), cur = new Float32Array(half);
+    const flux = new Float32Array(nF);
+    const fft = () => {   // (in place, radix 2)
+      for (let i = 1, j = 0; i < N; i++) { let b = N >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
+      for (let len = 2; len <= N; len <<= 1) {
+        const a = -2 * Math.PI / len, wr = Math.cos(a), wi = Math.sin(a);
+        for (let i = 0; i < N; i += len) { let cr = 1, ci = 0; for (let j = 0; j < len / 2; j++) { const u = i + j, v = u + len / 2, tr = re[v] * cr - im[v] * ci, ti = re[v] * ci + im[v] * cr; re[v] = re[u] - tr; im[v] = im[u] - ti; re[u] += tr; im[u] += ti; const nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr; } }
+      }
+    };
+    for (let f = 0; f < nF; f++) {
+      for (let i = 0; i < N; i++) { re[i] = samples[f * hop + i] * win[i]; im[i] = 0; }
+      fft();
+      let s = 0;
+      for (let k = 1; k < half; k++) { cur[k] = Math.log1p(100 * Math.hypot(re[k], im[k])); if (f) s += Math.max(0, cur[k] - prev[k]); }
+      flux[f] = s; [prev, cur] = [cur, prev];
+    }
+    // (less its average over about half a second round it, and scaled)
+    const W = Math.round(fr * 0.25), env = new Float32Array(nF), cum = new Float64Array(nF + 1);
+    for (let f = 0; f < nF; f++) cum[f + 1] = cum[f] + flux[f];
+    let sd = 0;
+    for (let f = 0; f < nF; f++) { const a = Math.max(0, f - W), b = Math.min(nF, f + W + 1); env[f] = Math.max(0, flux[f] - (cum[b] - cum[a]) / (b - a)); sd += env[f] * env[f]; }
+    sd = Math.sqrt(sd / nF) || 1;
+    for (let f = 0; f < nF; f++) env[f] /= sd;
+    // the tempo: the autocorrelation's best lag between 60 and 200 a minute, weighted towards 120 (log-normal, an octave wide)
+    const lo = Math.floor(fr * 60 / 200), hi = Math.ceil(fr * 60 / 60);
+    const ac = L => { let s = 0; for (let f = L; f < nF; f++) s += env[f] * env[f - L]; return s / (nF - L); };
+    const all = [];
+    let best = lo, bestV = -Infinity;
+    for (let L = lo; L <= hi; L++) {
+      const a = ac(L), v = a * Math.exp(-0.5 * Math.log2(60 * fr / L / 120) ** 2);
+      all.push(a);
+      if (v > bestV) { bestV = v; best = L; }
+    }
+    // (no clear beat, as in a live recording with a crowd: the chosen step's repeat under twice the typical one's.
+    // Measured: two dance tracks 6 and 22 times, a 14 s live swing band 1.1)
+    if (ac(best) < 2 * all.slice().sort((x, y) => x - y)[all.length >> 1]) return null;
+    // (the lag refined between its neighbours, so a tempo between two whole frames isn't rounded)
+    const y0 = ac(best - 1), y1 = ac(best), y2 = ac(best + 1), den = y0 - 2 * y1 + y2, period = best + (den < 0 ? 0.5 * (y0 - y2) / den : 0);
+    const score = new Float32Array(nF), from = new Int32Array(nF).fill(-1);
+    for (let f = 0; f < nF; f++) {
+      let bs = 0, bp = -1;
+      for (let p = Math.max(0, Math.round(f - 2 * period)); p <= f - Math.round(period / 2); p++) { const s = score[p] - 100 * Math.log((f - p) / period) ** 2; if (bp < 0 || s > bs) { bs = s; bp = p; } }
+      score[f] = env[f] + (bp >= 0 ? bs : 0); from[f] = bp;
+    }
+    let end = nF - 1;
+    for (let f = Math.max(0, nF - Math.ceil(period)); f < nF; f++) if (score[f] > score[end]) end = f;
+    const beats = [];
+    for (let f = end; f >= 0; f = from[f]) beats.unshift(+((f * hop + N / 2) / rate).toFixed(3));
+    return {bpm: +(60 * fr / period).toFixed(2), beats};
+  }
+  async function beatsOf(url) {
+    const buf = await (await fetch(url)).arrayBuffer(), ac = new (window.AudioContext || window.webkitAudioContext)();
+    try {
+      const a = await ac.decodeAudioData(buf), rate = 11025, off = new OfflineAudioContext(1, Math.ceil(a.duration * rate), rate), src = off.createBufferSource();
+      src.buffer = a; src.connect(off.destination); src.start();
+      return beatsFrom((await off.startRendering()).getChannelData(0), rate);
+    } finally { ac.close(); }
+  }
   async function viewOf() {
     const v = document.createElement("video");
     v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = st.url;
@@ -670,6 +740,7 @@
     const todo = P.parts.map((_, n) => n).filter(n => P.cast.some((_, w) => !done.has(`${n}-${w}`)));
     if (!todo.length) return renderStep();
     if (!P.view) { try { P.view = await viewOf(); await save(); } catch { P.view = null; } }   // (a song cast before 0.86)
+    if (P.opts.game && P.beat === undefined) { try { P.beat = await beatsOf(st.url); } catch { P.beat = null; } await save(); }   // (0.87: once a song)
     body(`<div id="mvProg">${progHtml(100 * (P.parts.length - todo.length) / P.parts.length, "Copying the movement")}</div><p class="hint" id="mvEta"></p>`
       + `<p class="hint">Keep the tracker's window open while it copies: it rests while the window is minimised.</p>`
       + `<div class="sc-dlg-end"><button type="button" class="btn" id="mvStop">Stop</button></div>`);
@@ -757,7 +828,10 @@
       if (k.CAPTURE.facing) await k.facingCheck(v, looked, t0, step, sub);
       const detail = P.opts.hands || P.opts.face ? await k.detailPass(v, looked, t0, step, {hands: P.opts.hands, face: P.opts.face}, sub) : null;
       if (job.off) return;
-      const m = window.StudioScene.motionFrom(a, window.StudioScene.cleanTrack(looked), P.opts.feet, false, false, detail, null, P.opts.game ? "game" : "");
+      const pts = window.StudioScene.cleanTrack(looked);
+      // (0.87) the song's beats in this part, as frames: "Move like a Sims 2 animation" comes to rest on them
+      if (P.opts.game && P.beat?.beats) pts.beats = P.beat.beats.filter(b => b >= t0 && b <= t0 + (N - 1) * step).map(b => Math.round((b - t0) / step));
+      const m = window.StudioScene.motionFrom(a, pts, P.opts.feet, false, false, detail, null, P.opts.game ? "game" : "");
       const {report, ...motion} = m;
       const cam = P.opts.camera ? window.StudioScene.cameraFrom(camTrack(looked.f, w, t0, step), frames, motion, false, t0, a, framing()) : null;
       await keep(w, {motion, cam, seen: Math.round(1000 * looked.f.filter(Boolean).length / N) / 1000});
@@ -1108,5 +1182,5 @@
     return {asked, shots: st.p.shots};
   }
 
-  window.StudioMusicVideo = {open, findBench, answerBench, partsOf: () => partsOf(), get state() { return st; }, alike, calibrate, travelCarry, leadOf, stature, barsOf, lineUp};
+  window.StudioMusicVideo = {open, findBench, answerBench, partsOf: () => partsOf(), get state() { return st; }, alike, calibrate, travelCarry, leadOf, stature, barsOf, lineUp, beatsFrom};
 })();

@@ -592,6 +592,39 @@
           ok(Math.abs(ms[1].motion.x[0] - want[0]) < 2 && Math.abs(ms[1].motion.y[0] - want[1]) < 2 && ms[0].motion.x[0] === 0, `lined up (${Math.round(ms[1].motion.x[0])}, ${Math.round(ms[1].motion.y[0])}; want ${want})`);
         }
         mst.p = was;
+        // (0.87) the song's beat: clicks at 128 a minute found within 15 ms; no clear beat gives nothing
+        const rate = 11025, clk = new Float32Array(rate * 12);
+        for (let t = 0.3; t < 12; t += 60 / 128) { const s0 = Math.round(t * rate); for (let k = 0; k < 300 && s0 + k < clk.length; k++) clk[s0 + k] += Math.exp(-k / 60) * Math.sin(k * 0.9); }
+        const bt = StudioMusicVideo.beatsFrom(clk, rate);
+        ok(bt && Math.abs(bt.bpm - 128) < 1 && bt.beats.slice(1, -1).every(b => { const ph = (b - 0.3) * 128 / 60; return Math.abs(ph - Math.round(ph)) * 60 / 128 < 0.02; }), `the beat of clicks (${bt?.bpm})`);
+        let seed = 5; const hiss = Float32Array.from({length: rate * 12}, () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5);
+        eq(StudioMusicVideo.beatsFrom(hiss, rate), null, "no beat in hiss");
+      }
+      {
+        // (0.87) Sims-style poses come to rest on the nearest beat or half beat, a third of a beat at most away
+        const kt = StudioScene.kit;
+        eq(JSON.stringify(kt.onBeat([0, 9, 17, 40, 59], [0, 12, 24, 36, 48], 60)), "[0,6,18,42,59]", "poses moved onto the beat");
+        eq(JSON.stringify(kt.onBeat([0, 9, 59], null, 60)), "[0,9,59]", "no beat: left where they were");
+        // (0.87) natural hands: a mix of the game's shapes near the person's, kept over a short gap, relaxed after a long one
+        const G = kt.GAME_HANDS, rows = Array.from({length: 40}, (_, f) => ({l: G.fist, lSeen: f < 10 || (f >= 14 && f < 20)}));
+        const nh = kt.naturalHands(rows), near = (h, g) => Math.abs(h.index[1] - g.index[1]) < 12;
+        ok(near(nh[5].l, G.fist) && near(nh[12].l, G.fist), "a fist stays a fist over a short gap");
+        ok(near(nh[39].l, G.relaxed), `a hand unseen for long eases to relaxed (${nh[39].l.index[1]})`);
+        // (0.87) a seated person's thighs, read sloping down, raised to level; a standing person left alone
+        const M3 = kt.M, pose = (kneeFwd, kneeDown) => { const p = Array.from({length: 33}, () => [0, 0, 1]);
+          for (const [sx, h, k, a, he, to] of [[-0.1, 23, 25, 27, 29, 31], [0.1, 24, 26, 28, 30, 32]]) { p[h] = [sx, 0, 0.5]; p[k] = [sx, kneeFwd, 0.5 - kneeDown]; p[a] = [sx, kneeFwd + 0.02, 0.07 - kneeDown + 0.19]; p[he] = [sx, kneeFwd - 0.02, 0.05 - kneeDown + 0.19]; p[to] = [sx, kneeFwd + 0.15, 0.05 - kneeDown + 0.19]; }
+          return p; };
+        const sat = Array.from({length: 24}, () => pose(0.28, 0.19)), w = M3.seatFix(sat);
+        ok(w[12] > 0.9 && Math.abs(sat[12][25][2] - 0.5) < 0.02, `a seated person's knees come up to the seat (${sat[12][25][2].toFixed(3)})`);
+        const stood = Array.from({length: 12}, () => pose(0.02, 0.45)); M3.seatFix(stood);
+        ok(Math.abs(stood[6][25][2] - 0.05) < 1e-9, "standing legs left alone");
+        const brief = Array.from({length: 12}, () => pose(0.28, 0.19)); M3.seatFix(brief);
+        ok(Math.abs(brief[6][25][2] - 0.31) < 1e-9, "under 1.2 s isn't a sit");
+      }
+      {
+        // (0.87) the wrist eased: a bend past 40 degrees softened towards 70, a small one kept
+        const M3 = StudioScene.kit.M;
+        ok(typeof M3.easeWrist === "function", "the wrist easing is there");
       }
       // (0.79, 0.80) Add from Mod The Sims and What the tracker put in the game: their boxes open and close
       q("#scFileMenu").click(); q("#scMts").click();

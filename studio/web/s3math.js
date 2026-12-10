@@ -320,6 +320,23 @@
     keepTurn(sk, h, qnorm(qmul(qmul(Fp, conj(Fs)), W[h].q)));
     return true;
   }
+  // (0.87) a copied wrist kept to the bends the game's own dances use: measured on 30 of its dance clips (300 moments,
+  // hand against forearm), the bend's median is 22-25 degrees, its 90th percentile about 50 and its 99th 71-76; a copy
+  // from a dance video bent one wrist 46 degrees most of the time (the hand's turn read from three rough points),
+  // which creases the Sim's skin into a hard edge at the wrist. The swing off the start pose is left alone up to
+  // `knee` degrees and eased (tanh) towards `most` past it; the twist stays as it is (clampPose limits it).
+  function easeWrist(sk, start, s, knee = 40, most = 70) {
+    const i = sk.at[s + "_hand"];
+    if (i === undefined) return false;
+    const q = sk.q[i], q0 = start.q[i], d = qmul(conj(q0), q), a = axisOf(sk, i), p = d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
+    let twist = qnorm([a[0] * p, a[1] * p, a[2] * p, d[3]]);
+    if (!isFinite(twist[3])) twist = [0, 0, 0, 1];
+    const swing = qmul(d, conj(twist)), ang = angleOf(swing);
+    if (ang <= knee * deg) return false;
+    const want = soften(ang, most * deg, knee / most);
+    sk.q[i] = qnorm(qmul(q0, qmul(capTurn(swing, want), twist)));
+    return true;
+  }
   // one side's arm, hand and leg posed as the other side's, mirrored across the Sim's middle (their x is to their
   // right, so a turn's y and z change sign): each bone's change from the start, in the Sim's own space
   const MIRRORED = ["clavicle", "upperarm", "forearm", "wrist", "hand", "thumb0", "thumb1", "thumb2", "index0", "index1",
@@ -427,6 +444,43 @@
       });
     });
     return out;
+  }
+  // (0.87) sitting. Seen from the front, a seated person's thighs point at the camera, and the pose model reads them
+  // sloping down: on the chair-stand clip (CDC, Commons) the knees came 0.28 m in front of the hips and 0.19 m below,
+  // a thigh 34 degrees below level, so the hips dropped a quarter of a metre and the Sim stood with bent knees. A sit is
+  // told apart by both legs at once, held for 1.2 s or more: the knee well in front of the hip, the thigh at
+  // least 35 degrees off straight down, the shin hanging (more down than forward) and the foot not behind the hips (a
+  // crouch keeps the feet under the hips; a knee lift is one leg). Then each thigh is raised towards level about the
+  // hip (keeping its length; eased in and out over the frames round it), the shin keeping its slant, so the hips come
+  // down onto the seat as the feet go to the floor.
+  // P: each frame's points in the person's space (bodyFrame's pts: x their right, y their front, z up), changed in place;
+  // gives each frame's seat weight (0 standing to 1 seated)
+  const LEG_PTS = [[MPP.lhip, MPP.lkn, [MPP.lank, 29, 31]], [MPP.rhip, MPP.rkn, [MPP.rank, 30, 32]]];
+  function seatFix(P, minRun = 18) {
+    const seated = P.map(p => !!p && LEG_PTS.every(([h, k, [a]]) => {
+      const t = sub(p[k], p[h]), s = sub(p[a], p[k]), lt = len(t), ls = len(s);
+      if (lt < 1e-3 || ls < 1e-3) return false;
+      const off = Math.acos(Math.max(-1, Math.min(1, -t[2] / lt)));
+      return off > 35 * deg && t[1] > 0.4 * lt && -s[2] > 0.6 * ls && p[a][1] > -0.05;
+    }));
+    // (only runs of minRun frames (1.2 s at 15 a second) or more: a sit is held. A stride, a jump or the second of a
+    // dancer stepping on her toes seen from behind (Hiplet, 16 frames, thighs read reaching forward) isn't a sit)
+    const keep = seated.slice();
+    for (let f = 0; f < P.length;) { if (!seated[f]) { f++; continue; } let e = f; while (e < P.length && seated[e]) e++; if (e - f < minRun) for (let g = f; g < e; g++) keep[g] = false; f = e; }
+    const w = keep.map((_, f) => { let sw = 0, sv = 0; for (let m = -4; m <= 4; m++) { if (keep[f + m] === undefined) continue; const k = 5 - Math.abs(m); sv += k * (keep[f + m] ? 1 : 0); sw += k; } return sv / sw; });
+    P.forEach((p, f) => {
+      if (!p || w[f] <= 0) return;
+      for (const [h, k, ends] of LEG_PTS) {
+        const t = sub(p[k], p[h]), off = Math.acos(Math.max(-1, Math.min(1, -t[2] / Math.max(1e-6, len(t)))));
+        if (off >= 90 * deg) continue;
+        // (turned about the hip's side-to-side line, in the leg's own up-and-forward plane)
+        const side = unit(cross(t, [0, 0, -1])), q = axisQ(side, -(90 * deg - off) * w[f]);
+        const k2 = add(p[h], qrot(q, t)), mv = sub(k2, p[k]);
+        for (let c = 0; c < 3; c++) p[k][c] = k2[c];
+        for (const e of ends) if (p[e]) for (let c = 0; c < 3; c++) p[e][c] += mv[c];
+      }
+    });
+    return w;
   }
   const chestOf = P => frameOf(sub(mid(P[MPP.lsh], P[MPP.rsh]), mid(P[MPP.lhip], P[MPP.rhip])), sub(P[MPP.rsh], P[MPP.lsh]));
   // (0.30) the head's turn from the ears and the nose: across from ear to ear, ahead from between the ears to the nose.
@@ -808,5 +862,5 @@
     return bad;
   }
   window.S3 = {qmul, conj, qrot, add, sub, scale, dot, len, unit, cross, axisQ, deg, fromAxes, skeleton, copySk, world, bonesOf,
-               turnWorld, keepTurn, reach, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, boneFrame, swingTwist, fromSwingTwist, poseScore, bodyHits, bestFit, SCORE_JOINTS, softClampPose, pushOut, bodyRoot, fixDepth, leanFix, steadyTurns, steadyNumbers, keyPoses, easeBetween, gameEase, overshootMoves, exaggerate, fingerAngles, fingerPose, palmTurn, FINGER_BONES, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
+               turnWorld, keepTurn, reach, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, boneFrame, swingTwist, fromSwingTwist, poseScore, bodyHits, bestFit, SCORE_JOINTS, softClampPose, pushOut, bodyRoot, fixDepth, leanFix, steadyTurns, steadyNumbers, keyPoses, easeBetween, gameEase, overshootMoves, exaggerate, fingerAngles, fingerPose, palmTurn, easeWrist, seatFix, FINGER_BONES, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
 })();
