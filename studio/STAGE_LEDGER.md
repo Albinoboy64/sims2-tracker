@@ -2058,6 +2058,15 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   - Lindy: 0.0823 / 0.0694, 0.1013 / 0.0847, 0.0853 / 0.1016; 20, 0.103 / 0.086, 0.15 / 0.17, 14 / 17, 8, 1, 19
     (unmatched 0.0672). Lindy varies a lot from run to run; the partner loop matched once.
 - Normal copying unchanged: Hiplet golden err2 0.0461, err3 0.0675, jitter 0.0419.
+- Seen side by side (JumpStyle: dancer, unmatched, 0.92, 0.95): the dancer's moves kept, no arm on the wrong side
+  from a mirrored match, small changes from 0.92.
+- Tried, not adopted: a beat from the dancer's own movement where the song gives none (Scene's copy, live
+  recordings), for poses to land evenly in time. Envelopes at 15 a second from the plain copy (upper body slowing,
+  speeding up, stillness, the hips' bounce, and mixes), each through beatsFrom's tempo and beat chain. On the two
+  clips whose 8 s had a readable song beat (JumpStyle 84.6 a minute, you da one 103.1), the movement's beats fell
+  within a frame of the song's 7-54% of the time (chance about 30%), tempos off by 5-100%; the bounce repeats most
+  clearly (4-5 times the median) but at 65-70 a minute on four of five clips whatever the music, so a pattern of
+  the copy, not the dance. Too unsure to move poses by.
 
 ### 0.94, pet expressions (10 Dec)
 - Each kind's face channels (`read_anim`'s petmorphs): dogs 15 (top and bottom lids, angry, sad and outer brows
