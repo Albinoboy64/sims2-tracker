@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "1.02"
+VERSION = "1.03"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -5020,6 +5020,8 @@ WHATS_NEW = [
               "Couples rave's moves are now among the game's dances matched, and the Shoulder shake dance is no longer called \"Shoulders hake\"."]],
     ["1.01", ["Teens stand up straight in their own poses: they were drawn with bent knees. Some adult poses and dances are fixed the same way."]],
     ["1.02", ["In a music video, a Sim no longer snaps round where a long shot runs on from one part of the copy to the next: they carry on facing the way they were."]],
+    ["1.03", ["Two people dancing as a couple share more of the game's partner dance moves, and making them no longer holds up the page or the Stop button.",
+              "In a music video, a Sim copied without moving across the floor no longer jumps back to their place partway through a long shot."]],
 ]
 
 

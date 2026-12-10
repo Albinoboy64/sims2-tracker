@@ -16,6 +16,16 @@ Create parts) fill the window.
 
 ## What's new
 
+- **1.03** (fixes from a review of 0.89-1.02; 10 Dec): a separate reading of the dance code found these, each checked
+  and fixed. Couples (1.00): two people's key poses were thinned against each other, so interleaved ones fell to a
+  few long moves; now each is kept 3 frames from the last kept (Hiplet's pair: 7 of 27 moves shared, against 5 of
+  21, and both a little closer to their dancers, 0.0547 to 0.0534 and 0.0979 to 0.0972). Each person's own best match
+  is worked out once, not once per close pair, and the page is let go between people and pairs, so Stop works while
+  they're made. Facing (1.02): the ease stops at a cut inside the part. Travel (0.81): a part copied without travel
+  (its path rejected) kept the Sim at their place, so they jumped back mid-shot; now it carries on from where the
+  part before left them. A library with no clips to match no longer stops the copy; partner clip names match
+  whatever their case. The beat note now says what it does: every pose between the song's first and last beat
+  lands on a beat or half beat.
 - **1.02** (facing carried across a split shot; 10 Dec): a shot longer than a part (24 s) is copied in parts, and
   each part sets a Sim's facing from its own clearest frame, so they could snap round where one part ran on into the
   next. Now the turn starts where the part before left it and eases into the part's own over 1.5 s (`turnCarry`, the

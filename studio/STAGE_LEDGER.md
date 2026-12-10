@@ -1958,6 +1958,25 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 1.03, review fixes (10 Dec)
+- A read-only review (another agent, given the code and no conclusions) of 0.89-1.02's dance, couple, beat and
+  carry code: five findings, all confirmed, plus two edge cases; all fixed.
+  - `pairMoves` key thinning compared with the previous raw key: A [0,4,8,12,16] with B [0,2,6,10,14,16] left [0,16].
+    Now against the last kept (page check: [0,4,8,11] from [0,4,8,11] and [0,2,6,10,11]).
+  - Cost: `ownBest` cached per person and move (`pairing.own`); `copyTogether` async, a pause between each make and
+    pair, `job.off` checked (music video Stop).
+  - `turnCarry`'s ease ran across a cut inside the part: now ends at its first cut (page check).
+  - `travelCarry` left out parts without x (travel rejected): the Sim went back to their place mid-shot. Now such a
+    part is carried as staying put (page check: [800, 0]).
+  - `onBeat`'s comment: reach a third of a beat against marks every half beat snaps every key inside the beats;
+    behaviour kept (measured in 0.89), comment made true.
+  - `gameMoves` with no clips (partner dances only, and those off) skips the move rather than throwing; partner
+    halves paired case-blind.
+- Hiplet pair again (forced closeness, as for 1.00): 7 of 27 moves shared (couples rave head bob 4, backbend 2, drop
+  move 1); err2 0.0547 / 0.0534 and 0.0979 / 0.0972 apart / together. you da one: 0 of 21 this run (1 of 24 before;
+  its tracking varies).
+- Left: an empty library from a passing read failure is kept until the tracker restarts (as other Studio caches).
+
 ### 1.02, facing carried across a split shot (10 Dec)
 - `turnCarry(P, getPart)` (musicvideo.js, used when drawing beside `travelCarry`): at a part boundary that isn't a cut,
   the gap between the part before's last turn as drawn (its own carry included, worked out once per part) and this

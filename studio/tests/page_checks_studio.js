@@ -555,20 +555,23 @@
       ok(scripts().includes("/studio/musicvideo.js") && typeof StudioMusicVideo?.open === "function", "musicvideo.js loaded");
       ok(q("#scDialog").hidden, "no music video box for an empty scene");
       {   // (0.81) a long shot split into parts: each Sim carries on from where the last part left them; not across a cut
-        const mv = (x, y) => ({motion: {x, y}}), parts = {"0-0": mv([0, 500, 1000], [0, 0, 200]), "1-0": mv([0, 300], [0, -100]),
+        const mv = (x, y) => ({motion: {x, y, lift: x.map(() => 0)}}), parts = {"0-2": mv([0, 800], [0, 0]), "1-2": {motion: {lift: [0, 0]}}, "0-0": mv([0, 500, 1000], [0, 0, 200]), "1-0": mv([0, 300], [0, -100]),
           "2-0": mv([0, 50], [0, 0]), "0-1": {absent: true}, "1-1": mv([0, 10], [0, 0])};
         const P = {parts: [[0, 24], [24, 40], [40, 50]], cuts: [40]}, carry = StudioMusicVideo.travelCarry(P, async (n, w) => parts[`${n}-${w}`]);
         eq(JSON.stringify(await carry(0, 0, parts["0-0"])), "[0,0]", "the first part starts where it is");
         eq(JSON.stringify(await carry(1, 0, parts["1-0"])), "[1000,200]", "the next part of the same shot carries on");
         eq(JSON.stringify(await carry(2, 0, parts["2-0"])), "[0,0]", "a part after a cut starts afresh");
         eq(JSON.stringify(await carry(1, 1, parts["1-1"])), "[0,0]", "someone not in the part before starts afresh");
+        eq(JSON.stringify(await carry(1, 2, parts["1-2"])), "[800,0]", "a part copied without travel stays where the part before left them");
         // (1.02) and their facing carries on too, easing into the part's own over 1.5 s; not across a cut
-        const tu = t => ({motion: {fps: 15, turn: t}}), tp = {"0-0": tu([0, 100, 6383]), "1-0": tu(Array(30).fill(500)), "2-0": tu([0, 0]), "1-1": tu([7, 7])};
+        const tu = t => ({motion: {fps: 15, turn: t}}), tp = {"0-0": tu([0, 100, 6383]), "1-0": tu(Array(30).fill(500)), "2-0": tu([0, 0]), "1-1": tu([7, 7]), "1-3": {motion: {fps: 15, turn: Array(30).fill(500), cuts: [5]}}};
         const turns = StudioMusicVideo.turnCarry(P, async (n, w) => n === 0 && w === 1 ? {absent: true} : tp[`${n}-${w}`]);
         const t1 = await turns(1, 0, tp["1-0"]);
         eq(JSON.stringify([t1[0], t1[11], t1[22], t1[29]]), "[100,291,483,500]", "the facing carries on across a split, the short way round, then eases into its own");
         eq(await turns(2, 0, tp["2-0"]), null, "after a cut the facing is the part's own");
         eq(await turns(1, 1, tp["1-1"]), null, "someone not in the part before keeps their own facing");
+        const tp3 = {...tp, "0-3": tp["0-0"]}, t3 = await StudioMusicVideo.turnCarry(P, async (n, w) => tp3[`${n}-${w}`])(1, 3, tp["1-3"]);
+        eq(JSON.stringify([t3[0], t3[5], t3[6]]), "[100,500,500]", "the facing's ease ends at a cut inside the part");
         // the camera follows whoever stands tallest in the shot
         const mst = StudioMusicVideo.state, was = mst.p, det = sz => ({t: 0, box: [0, 0, 1, sz], hip: [0.5, 0.5], sz});
         mst.p = {shots: [{who: {0: {i: 0}, 1: {i: 1}, 2: {i: -1}}, people: [{dets: [det(0.3), det(0.4)]}, {dets: [det(0.8)]}]}, {who: {}, people: []}]};
@@ -651,6 +654,8 @@
           const who = pose => ({lib: libP, base: {at: base.at}, before: Array.from({length: n}, () => pose.map(q => q.slice())), keys: [0, 6, 11]});
           const duo = kt.pairMoves(who(turn(li2, qa)), who(turn(ri, qb)));
           ok(duo && duo.used === 2 && duo.a[0].c === 0 && duo.b[0].c === 1 && duo.a[0].s === duo.b[0].s, `a couple shares the game's partner dance (${duo && duo.used} of ${duo && duo.of})`);
+          const wk = (pose, keys) => ({...who(pose), keys}), mixed = kt.pairMoves(wk(turn(li2, qa), [0, 4, 8, 11]), wk(turn(ri, qb), [0, 2, 6, 10, 11]));
+          eq(JSON.stringify(mixed && mixed.keys), "[0,4,8,11]", "two people's key poses merged, none closer than 3 frames, without thinning each other out");
           const solo = kt.pairMoves(who(turn(li2, qa)), who(turn(ri, qo)));
           ok(solo && solo.used === 0, `someone dancing their own move isn't paired (${solo && solo.used})`);
           const pl = frames(); kt.gameMoves(pl, base, [0, 11], libP, Array.from({length: n}, () => turn(ri, qb)), null, {keys: duo.keys, segs: duo.b});

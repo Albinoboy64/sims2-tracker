@@ -837,7 +837,8 @@
     }
     // (1.00) everyone's movement made together: two performers dancing as a couple can share one of the game's
     // partner dances (copyTogether)
-    const made = k.copyTogether(ready);
+    const made = await k.copyTogether(ready, job);
+    if (job.off) return;
     for (const [q, {w, a, looked}] of ready.entries()) {
       if (job.off) return;
       const {report, ...motion} = made[q];
@@ -852,16 +853,19 @@
   function travelCarry(P, getPart) {
     const ends = new Map();   // `${n}-${w}`: where part n left performer w, after its own carry, or null
     const split = n => n > 0 && !P.cuts.some(c => Math.abs(c - P.parts[n][0]) < 0.05);
+    // (1.03: a part copied without travel, its path rejected, stays where it is: x and y 0 throughout, carried as such,
+    // so the Sim doesn't jump back to their place mid-shot)
+    const at0 = (m, f) => [m.motion.x?.at(f) || 0, m.motion.y?.at(f) || 0];
     const carry = async (n, w, m) => {
-      if (!split(n) || !m || m.absent || !m.motion?.x?.length) return [0, 0];
+      if (!split(n) || !m || m.absent || !m.motion?.lift?.length) return [0, 0];
       const key = `${n - 1}-${w}`;
       if (!ends.has(key)) {
         const pm = await getPart(n - 1, w);
-        if (!pm || pm.absent || !pm.motion?.x?.length) ends.set(key, null);
-        else { const o = await carry(n - 1, w, pm); ends.set(key, [pm.motion.x.at(-1) + o[0], pm.motion.y.at(-1) + o[1]]); }
+        if (!pm || pm.absent || !pm.motion?.lift?.length) ends.set(key, null);
+        else { const o = await carry(n - 1, w, pm), e = at0(pm, -1); ends.set(key, [e[0] + o[0], e[1] + o[1]]); }
       }
-      const e = ends.get(key);
-      return e ? [e[0] - m.motion.x[0], e[1] - m.motion.y[0]] : [0, 0];
+      const e = ends.get(key), s0 = at0(m, 0);
+      return e ? [e[0] - s0[0], e[1] - s0[1]] : [0, 0];
     };
     return carry;
   }
@@ -883,7 +887,8 @@
         const pm = await getPart(n - 1, w);
         if (pm && !pm.absent && pm.motion?.turn?.length) {
           const before = (await turns(n - 1, w, pm)) || pm.motion.turn, wrap = x => x - 2000 * Math.PI * Math.round(x / (2000 * Math.PI));
-          const d = wrap(before.at(-1) - t[0]), L = Math.max(1, Math.round(TURN_EASE * (m.motion.fps || 15)));
+          // (eased only up to the part's first cut: the next shot has its own facing)
+          const d = wrap(before.at(-1) - t[0]), L = Math.max(1, Math.min(Math.round(TURN_EASE * (m.motion.fps || 15)), ...(m.motion.cuts || []).filter(c => c > 0)));
           if (Math.abs(d) >= 1) out = t.map((v, f) => Math.max(-63000, Math.min(63000, Math.round(v + d * Math.max(0, 1 - f / L)))));
         }
       }
@@ -1090,7 +1095,7 @@
         loaded.m = await Promise.all(P.cast.map(async (_, w) => {
           const m = await partData(n, w), o = await carry(n, w, m), tn = await turns(n, w, m);
           if (!o[0] && !o[1] && !tn) return m;
-          return {...m, motion: {...m.motion, ...(o[0] || o[1] ? {x: m.motion.x.map(v => v + o[0]), y: m.motion.y.map(v => v + o[1])} : {}), ...(tn ? {turn: tn} : {})}};
+          return {...m, motion: {...m.motion, ...(o[0] || o[1] ? {x: (m.motion.x || m.motion.lift.map(() => 0)).map(v => v + o[0]), y: (m.motion.y || m.motion.lift.map(() => 0)).map(v => v + o[1])} : {}), ...(tn ? {turn: tn} : {})}};
         }));
         loaded.n = n;
         if (P.opts.camera) lineUp(n, loaded.m, placeOf, k.S.view?.camera?.dist || 3.3868);
