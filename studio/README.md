@@ -16,7 +16,16 @@ Create parts) fill the window.
 
 ## What's new
 
-- **0.91** (knitting needles, bowl and spoon; 10 Dec): the pieces the game hands a Sim on furniture are drawn.
+- **0.92** (dancing in the game's own moves; 10 Dec): Move like a Sims 2 animation now matches each move of a copied
+  dance (key pose to key pose, so beat to beat where the song has one) to the nearest stretch of the same length in
+  any of the game's 65 dances in the Dances menu (`studio_server.dance_library`: upper-body turns at 15 a second,
+  worked out once per age and sex, about 5 s), and blends the Sim towards it (`gameMoves`). As motion matching does:
+  four moments of each move compared bone by bone, arms weighted most; carrying on in the same dance is free and
+  changing dance costs a little, so moves flow as the game plays a dance through; a change of dance is faded
+  linearly over the game's own 233 ms. Blend 60% (hands 30%), less the further the nearest game move is, none past a
+  limit, so the dancer's own moves stay theirs. Legs and hips stay as copied. Measured (Sims style, matching off and
+  on, closeness to the dancer err2): Hiplet 0.0555 to 0.0542, JumpStyle 0.0621 to 0.0645, Lindy 0.0674 to 0.0850
+  (within its wide run-to-run spread for err2, err3 worse); on average a third of each pose comes from the game.- **0.91** (knitting needles, bowl and spoon; 10 Dec): the pieces the game hands a Sim on furniture are drawn.
   Knitting (living chair, sofa and dining chair) is the game's `accessoryknitting` piece, read with its own
   skeleton (`object_skeleton`, from its scene graph) and posed by its own clip at the Sim clip's moment; the Sim's
   hands go to its two hand points (`slot_left_ik`, `slot_right_ik`) as the game attaches its second hand targets
@@ -1612,7 +1621,11 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   appearances on the songs measured.
 - Copying (0.89): a sit shorter than 1.2 s (quick sit-to-stand repeats) is still copied as a half stand. The beat
   is found only where one stands out; a live recording with a crowd gets none, and its poses stay where the person
-  paused.- A possible child (step 5) uses Studio's own furniture poses (0.37), not the game's plain "o-" seat poses, which
+  paused.
+- Dancing in the game's moves (0.92): partner dances are matched to the game's solo dances, so arms that hold a
+  partner drift towards solo moves (Lindy: closeness to the dancer down a quarter). Game moves aren't mirrored left to
+  right yet, and aren't stretched to the beat.
+- A possible child (step 5) uses Studio's own furniture poses (0.37), not the game's plain "o-" seat poses, which
   come only with a neighbourhood Sim's own stage.
 - Carrying a baby isn't in (Scene draws from toddler up). Holding a pet (a cat's hug, the toss, a tickle) isn't in
   yet (see 0.37), nor a pet's face shapes (a pet's head has 15 blend shapes, not read yet). The game has no toddler

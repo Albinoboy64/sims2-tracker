@@ -1958,6 +1958,26 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 0.92, dancing in the game's own moves (10 Dec)
+- Library (`dance_library`, route `/api/studio/move/<hood>/<guid>.json?dances=1`): every clip in the Dances menu
+  (On the spot, Goofy, Rave, Slap dance, Fire dance; 65 for an adult woman, 3,982 frames), the Sim's own skeleton
+  posed at 15 a second, turns of the 13 upper-body bones relative to their parents (the copy's space). 5.3 s the
+  first time per age and sex, then kept with the planner.
+- Matching (`gameMoves`, after `gameStyle`, on the copy as it was before the easing): each key-to-key move against
+  every stretch of the same length in every clip (loops wrap), at four moments, distance mean of w x (1 - dot^2)
+  (arms 2, clavicles and spine 1, hands, neck and head 0.5). Carrying on in the same clip from where the last move
+  ended costs 0, changing costs `MATCH.change` 0.01. Blend `MATCH.mix` 0.6 (hands 0.3) x confidence (1 at distance
+  0.03 or less, 0 at 0.12 or more). Switches faded linearly over 2 x round(0.117 x 15) frames, centred.
+- Measured, Sims style, matching off / on (8 s each, err2, err3, jitter; moves, median distance, mean blend,
+  different dances):
+  - Hiplet (30 s): 0.0555 / 0.0542, 0.0793 / 0.0783, 0.0465 / 0.0467; 22 moves, 0.067, 0.35, 13 dances (top: Easy
+    head bob A, Hard hand flow up B).
+  - JumpStyle (10 s): 0.0621 / 0.0645, 0.0877 / 0.0908, 0.0684 / 0.0694; 20, 0.081, 0.26, 10 (top: rave C medium).
+  - Lindy (5 s): 0.0674 / 0.0850, 0.0919 / 0.1336, 0.1084 / 0.0923; 23, 0.047, 0.34, 9. Partner dancing (arms
+    holding a partner) matched to solo moves: the largest loss; err2 within Lindy's run-to-run spread, err3 not.
+- Seen side by side (JumpStyle): the dancer's moves kept, arms a little more like the rave clips, head steadier.
+- Normal copying unchanged: Hiplet golden err2 0.0461, err3 0.0675, jitter 0.0419 (as 0.90).
+- Not done: mirrored clips (left-right swapped) as more matches; time-stretching a game move to the beat.
 ### 0.91, knitting needles, bowl and spoon (10 Dec)
 - Knitting: `accessoryknitting` (GMDC 198 corners, 9 joints, joint number = bone number), its clips
   `o-idle-knit-knitting-sittingliving-loop` / `-sittingdining-loop` the same length as the Sim's (1,525 ticks). Its
