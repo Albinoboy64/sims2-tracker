@@ -16,6 +16,10 @@ Create parts) fill the window.
 
 ## What's new
 
+- **1.01** (facing carried across a split shot; 10 Dec): a shot longer than a part (24 s) is copied in parts, and
+  each part sets a Sim's facing from its own clearest frame, so they could snap round where one part ran on into the
+  next. Now the turn starts where the part before left it and eases into the part's own over 1.5 s (`turnCarry`, the
+  short way round; not across a cut), as their travel already carried on (0.81).
 - **1.00** (two people dancing as a couple; 10 Dec): with Move like a Sims 2 animation, a music video's performers and
   the people Scene copies together are now made together (`copyTogether`). Two who dance close together (hips within
   2.5 torso lengths, median) are matched as a couple (`pairMoves`): each move, from both people's key poses, is
@@ -1699,8 +1703,7 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   is drawn whole in its most common covering (diagonal floors show one of their two). Things on the lot can't be
   recoloured or added to from the lot's own catalogue (Add furniture covers the game's pieces). Double-clicking
   picks the spot on the plane of the floor stood on.
-- Music videos (0.75): a Sim's turn (which way they face) still starts again where a shot longer than 24 seconds is
-  split into parts; their travel carries on (0.81). Effects, captions and speech bubbles aren't drawn. A question left unanswered leaves that performer out
+- Music videos (0.75): Effects, captions and speech bubbles aren't drawn. A question left unanswered leaves that performer out
   of that shot. A shot's line-up is one place per Sim (0.86), so dancers who cross each other within a shot keep
   their own copied travel but not the crossing itself. A Sim is drawn about 3% shorter than their performer (the copy's height reading runs a little low). People the people search misses (small, far away or turned away) can't be picked, about 1 in 6
   appearances on the songs measured.

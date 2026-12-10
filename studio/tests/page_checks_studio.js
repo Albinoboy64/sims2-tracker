@@ -562,6 +562,13 @@
         eq(JSON.stringify(await carry(1, 0, parts["1-0"])), "[1000,200]", "the next part of the same shot carries on");
         eq(JSON.stringify(await carry(2, 0, parts["2-0"])), "[0,0]", "a part after a cut starts afresh");
         eq(JSON.stringify(await carry(1, 1, parts["1-1"])), "[0,0]", "someone not in the part before starts afresh");
+        // (1.01) and their facing carries on too, easing into the part's own over 1.5 s; not across a cut
+        const tu = t => ({motion: {fps: 15, turn: t}}), tp = {"0-0": tu([0, 100, 6383]), "1-0": tu(Array(30).fill(500)), "2-0": tu([0, 0]), "1-1": tu([7, 7])};
+        const turns = StudioMusicVideo.turnCarry(P, async (n, w) => n === 0 && w === 1 ? {absent: true} : tp[`${n}-${w}`]);
+        const t1 = await turns(1, 0, tp["1-0"]);
+        eq(JSON.stringify([t1[0], t1[11], t1[22], t1[29]]), "[100,291,483,500]", "the facing carries on across a split, the short way round, then eases into its own");
+        eq(await turns(2, 0, tp["2-0"]), null, "after a cut the facing is the part's own");
+        eq(await turns(1, 1, tp["1-1"]), null, "someone not in the part before keeps their own facing");
         // the camera follows whoever stands tallest in the shot
         const mst = StudioMusicVideo.state, was = mst.p, det = sz => ({t: 0, box: [0, 0, 1, sz], hip: [0.5, 0.5], sz});
         mst.p = {shots: [{who: {0: {i: 0}, 1: {i: 1}, 2: {i: -1}}, people: [{dets: [det(0.3), det(0.4)]}, {dets: [det(0.8)]}]}, {who: {}, people: []}]};

@@ -866,6 +866,33 @@
     return carry;
   }
 
+  // (1.01) the facing across a split shot: each part sets it from its own clearest frame, so where a shot runs on into
+  // the next part the Sim would snap round. Instead the part's turn starts where the part before left it (as that one
+  // was drawn, its own carry included) and eases into the part's own over TURN_EASE seconds, linearly; not across a
+  // cut. turns(n, w, part) gives part n's turn for performer w as drawn (milliradians), or null to leave it as it is.
+  const TURN_EASE = 1.5;
+  function turnCarry(P, getPart) {
+    const split = n => n > 0 && !P.cuts.some(c => Math.abs(c - P.parts[n][0]) < 0.05);
+    const drawn = new Map();   // `${n}-${w}`: part n's turn as drawn, or null if unchanged
+    const turns = async (n, w, m) => {
+      const key = `${n}-${w}`;
+      if (drawn.has(key)) return drawn.get(key);
+      let out = null;
+      const t = m?.motion?.turn;
+      if (split(n) && !m.absent && t?.length) {
+        const pm = await getPart(n - 1, w);
+        if (pm && !pm.absent && pm.motion?.turn?.length) {
+          const before = (await turns(n - 1, w, pm)) || pm.motion.turn, wrap = x => x - 2000 * Math.PI * Math.round(x / (2000 * Math.PI));
+          const d = wrap(before.at(-1) - t[0]), L = Math.max(1, Math.round(TURN_EASE * (m.motion.fps || 15)));
+          if (Math.abs(d) >= 1) out = t.map((v, f) => Math.max(-63000, Math.min(63000, Math.round(v + d * Math.max(0, 1 - f / L)))));
+        }
+      }
+      drawn.set(key, out);
+      return out;
+    };
+    return turns;
+  }
+
   // ---------------------------------------------------------------- 6. drawing it and writing the MP4
   // ISO base media file boxes (ISO/IEC 14496-12), written here: the tracker only appends the bytes it's sent
   const enc = new TextEncoder();
@@ -1057,13 +1084,13 @@
       const partOf = t => { const ps = P.parts; let q = 0; while (q < ps.length - 1 && t >= ps[q][1] - 1e-6) q++; return q; };
       const loaded = {n: -1, m: []};
       const partData = async (n, w) => { const r = await fetch(`/api/studio/mv/part?id=${encodeURIComponent(st.id)}&n=${n}&who=${w}`); return r.ok ? r.json() : {absent: true}; };
-      const carry = travelCarry(P, partData);
+      const carry = travelCarry(P, partData), turns = turnCarry(P, partData);
       const load = async n => {
         if (loaded.n === n) return;
         loaded.m = await Promise.all(P.cast.map(async (_, w) => {
-          const m = await partData(n, w), o = await carry(n, w, m);
-          if (!o[0] && !o[1]) return m;
-          return {...m, motion: {...m.motion, x: m.motion.x.map(v => v + o[0]), y: m.motion.y.map(v => v + o[1])}};
+          const m = await partData(n, w), o = await carry(n, w, m), tn = await turns(n, w, m);
+          if (!o[0] && !o[1] && !tn) return m;
+          return {...m, motion: {...m.motion, ...(o[0] || o[1] ? {x: m.motion.x.map(v => v + o[0]), y: m.motion.y.map(v => v + o[1])} : {}), ...(tn ? {turn: tn} : {})}};
         }));
         loaded.n = n;
         if (P.opts.camera) lineUp(n, loaded.m, placeOf, k.S.view?.camera?.dist || 3.3868);
@@ -1190,5 +1217,5 @@
     return {asked, shots: st.p.shots};
   }
 
-  window.StudioMusicVideo = {open, findBench, answerBench, partsOf: () => partsOf(), get state() { return st; }, alike, calibrate, travelCarry, leadOf, stature, barsOf, lineUp, beatsFrom};
+  window.StudioMusicVideo = {open, findBench, answerBench, partsOf: () => partsOf(), get state() { return st; }, alike, calibrate, travelCarry, turnCarry, leadOf, stature, barsOf, lineUp, beatsFrom};
 })();

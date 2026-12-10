@@ -1958,6 +1958,14 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 1.01, facing carried across a split shot (10 Dec)
+- `turnCarry(P, getPart)` (musicvideo.js, used when drawing beside `travelCarry`): at a part boundary that isn't a cut,
+  the gap between the part before's last turn as drawn (its own carry included, worked out once per part) and this
+  part's first, wrapped to the short way round, is added in full at the start and less each frame to none after
+  `TURN_EASE` 1.5 s (23 frames at 15 a second); a gap under 1 milliradian is left. Not across a cut, nor for
+  someone absent from the part before. Page checks: carried and eased, cut, absent.
+- Checked on the page checks only: no long-shot song was made again.
+
 ### 1.00, two people dancing as a couple (10 Dec)
 - `copyTogether(list)` (music video parts, Scene's copy of several people, captureBench `opts.pair`): each made with
   motionFrom, which keeps its matching inputs on the motion (`pairing`: lib, base, before, keys; not enumerable, so
