@@ -1331,6 +1331,24 @@ the held-out portraits, 0.63 against now and now + search, in pairs and line-ups
 images and are shown turned the right way round, so nothing gives the version away. Its answers are the stage's
 final word on likeness.
 
+**Round 5 answered (10 Dec, the owner, 50 of 50).**
+
+| Pair | Picked | Can't tell |
+|---|---|---|
+| 0.63 against now | now 10, 0.63 0 | 0 |
+| 0.63 against now + search | now + search 9, 0.63 1 | 0 |
+| now against now + search | now 9, now + search 0 | 1 |
+
+Bradley-Terry: now 2.61, now + search 0.33, 0.63 0.06. Line-ups (which of five photos the Sim was made from, chance
+2 in 10): now 7 of 10 right; 0.63 3 of 10 (3 of the 4 it tried; "can't tell" on the other 6).
+
+- **The stage passes on people's word:** today's photo Sim beat 0.63's on every one of the ten held-out portraits,
+  and was placed in a line-up more than twice as often.
+- **The search makes faces less like the person,** again (round 3: none 1.64, held 1.10, free 0.25). This round's
+  search was the free search: the set was built (9 Dec, 19:49) before the held search was adopted (3bae479, 23:21).
+  The judges said the opposite (held-out SFace / FaceNet up with the search), so they stay a guard only.
+- Default unchanged: no search. Whether "Find a closer likeness" stays in the dialog is the owner's call.
+
 **Every function as a player (9 Dec).**
 - Tracker: Babies with Create-a-Sim view on (7 faces drawn), the Faces panel (no Create-a-Sim view there, as it
   should be), a teen's Whole body with all 15 animations and 17 poses ("Stretch and sigh" plays), a pet (Ariel, large
