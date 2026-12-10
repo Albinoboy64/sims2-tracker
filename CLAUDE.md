@@ -113,6 +113,12 @@ heading.
   gets much slower or faster.
 - To wait for something in a test, use `helpers.wait_for(test, what)`, not a sleep loop: it returns as soon as the
   thing happens and fails with a clear message after 20 s.
+- To prove a change to the save reading, Today, Rotation, Legacy and challenges, family trees or the phone view
+  changes only what it should: `py -B tools\app_regress.py record <out.json.gz> --saves <folder of save copies>
+  [--owner-db <copy of a tracker.db>]` before (from the parent commit, in a scratch `git worktree`) and after, then
+  `compare before after --expect tools\expected\<change>.txt`, with the expected differences written first. It
+  reads every neighbourhood into a temporary data folder and draws every panel in an invisible Edge window with the
+  clock stopped; about 95 s for 10 neighbourhoods, and two runs give identical records.
 - To try a change by hand on real-looking data: `py tools\scratch_server.py <scratch folder> --copy-saves` (copies
   the saves once, then runs the tracker on the copy at http://127.0.0.1:8801/ with its own data folder, no update
   check). Delete the scratch folder afterwards. Never run any copy of the tracker on ports 8722-8799 (the
