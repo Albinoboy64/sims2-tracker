@@ -20,19 +20,20 @@ import math
 import os
 import re
 import secrets
+import shutil
 import struct
 import threading
 import time
 
 import safefile
 
-VERSION = "0.64b"
+VERSION = "0.75"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
 FILES = {"shell.js": "text/javascript; charset=utf-8", "scene.js": "text/javascript; charset=utf-8",
          "s3math.js": "text/javascript; charset=utf-8", "s3view.js": "text/javascript; charset=utf-8", "studio.css": "text/css; charset=utf-8",
-         "bench.js": "text/javascript; charset=utf-8", "mpworker.js": "text/javascript; charset=utf-8",
+         "bench.js": "text/javascript; charset=utf-8", "mpworker.js": "text/javascript; charset=utf-8", "musicvideo.js": "text/javascript; charset=utf-8",
          "face_points_model.json": "application/json", "photo_average_moves.json": "application/json", "makeup.json": "application/json", "accessories.json": "application/json"}   # (bench.js: loaded by hand on a scratch tracker only; mpworker.js: 0.35, the pose model in workers)
 
 # MediaPipe (step 10: body points from a video, in the page): Google's tasks-vision 1.2.3 from npm (checked against
@@ -44,7 +45,8 @@ MP_FILES = {"vision_bundle.mjs": "text/javascript; charset=utf-8", "vision_wasm_
             "pose_landmarker_heavy.task": "application/octet-stream", "selfie_multiclass_256x256.tflite": "application/octet-stream",
             "mp4box.all.min.js": "text/javascript; charset=utf-8",
             "ort.wasm.min.mjs": "text/javascript; charset=utf-8", "ort-wasm-simd-threaded.mjs": "text/javascript; charset=utf-8",
-            "ort-wasm-simd-threaded.wasm": "application/wasm", "face_recognition_sface_2021dec_int8.onnx": "application/octet-stream"}
+            "ort-wasm-simd-threaded.wasm": "application/wasm", "face_recognition_sface_2021dec_int8.onnx": "application/octet-stream",
+            "osnet_ain_x1_0.onnx": "application/octet-stream", "osnet_x1_0_market.onnx": "application/octet-stream"}
 WORKER_POLICY = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'none'; base-uri 'none'"
 # (0.25) each file's SHA-256 as it was checked when added: a changed file is never served (as sound.py's SPEEX_SHA256)
 MP_SHA256 = {"vision_bundle.mjs": "fb0c02c296f44ce0cc324ba16bd646d8773eb4a7847db4019cc4d0430db7a9b5",
@@ -61,7 +63,10 @@ MP_SHA256 = {"vision_bundle.mjs": "fb0c02c296f44ce0cc324ba16bd646d8773eb4a7847db
              "ort.wasm.min.mjs": "c21d9c326d453a4a61398270c804d5979e118540597cb0c07f7b3d64e6098234",
              "ort-wasm-simd-threaded.mjs": "30ed0b5cd1182ede931fea448afb567d4dc705ec957af09f108a2be5f770dac3",
              "ort-wasm-simd-threaded.wasm": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d",
-             "face_recognition_sface_2021dec_int8.onnx": "2b0e941e6f16cc048c20aee0c8e31f569118f65d702914540f7bfdc14048d78a"}
+             "face_recognition_sface_2021dec_int8.onnx": "2b0e941e6f16cc048c20aee0c8e31f569118f65d702914540f7bfdc14048d78a",
+             # (0.75, in vendor/onnx: the two person re-identification models for the music video's cast; see LICENSE-osnet.txt)
+             "osnet_ain_x1_0.onnx": "0770473ae337eacc8fd8922e112c6eff63e78f299f065be5d2436ef05485ba01",
+             "osnet_x1_0_market.onnx": "603f2e2b16ce3f401c8804faebd0797d1548f8fd774f36adf9382efd4972f1c5"}
 log = logging.getLogger("tracker")   # (0.48: the tracker's own log)
 _mp_ok = {}   # (name: (size, mtime) last found to match, so a file is hashed once, not on every request)
 
@@ -83,7 +88,7 @@ def downloads_folder():
 
 
 MP_HOME = {"mp4box.all.min.js": os.path.join(HERE, "vendor", "mp4box"),
-           **{n: os.path.join(HERE, "vendor", "onnx") for n in ("ort.wasm.min.mjs", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm", "face_recognition_sface_2021dec_int8.onnx")}}   # (a vendored file kept apart from MediaPipe's)
+           **{n: os.path.join(HERE, "vendor", "onnx") for n in ("ort.wasm.min.mjs", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm", "face_recognition_sface_2021dec_int8.onnx", "osnet_ain_x1_0.onnx", "osnet_x1_0_market.onnx")}}   # (a vendored file kept apart from MediaPipe's)
 
 
 def mp_file(name):
@@ -2689,7 +2694,8 @@ class Scenes:
 
     # (0.25) what Help's About Studio lists: each part of the Studio's data folder
     USAGE_PARTS = (("scenes", "Saved scenes"), ("removed", "Deleted scenes kept for Undo"), ("autosave.json", "The scene kept as you left it"),
-                   ("pictures", "Pictures (backgrounds and kept pictures)"), ("sounds", "Your sounds"), ("videos", "Videos from links and copied movements"))
+                   ("pictures", "Pictures (backgrounds and kept pictures)"), ("sounds", "Your sounds"), ("videos", "Videos from links and copied movements"),
+                   ("musicvideos", "Music videos (their song, movement and finished video)"))
 
     def usage(self):
         """{"total": bytes, "parts": [[key, label, bytes], ...]} the Studio keeps in the data folder; anything else
@@ -2728,6 +2734,11 @@ class Scenes:
             else:
                 folder = os.path.join(self.root, what)
                 pat = r"[0-9a-f]{16}\.json" if what == "removed" else r"[0-9a-f]{16}\.(mp4|webm)"
+                if what == "removed" and os.path.isdir(os.path.join(folder, "musicvideos")):   # (0.75: music videos moved aside)
+                    for f in os.listdir(os.path.join(folder, "musicvideos")):
+                        if re.fullmatch(r"[0-9a-f]{16}", f):
+                            shutil.rmtree(os.path.join(folder, "musicvideos", f), ignore_errors=True)
+                            gone += 1
                 for f in (os.listdir(folder) if os.path.isdir(folder) else []):
                     if re.fullmatch(pat, f):
                         try:
@@ -2887,6 +2898,10 @@ WHATS_NEW = [
     ["0.62", ["Photo Sims look more like the photo: the face is checked and adjusted a few times.", "Hair colour is read from the whole of the hair, so short and tied-back hair no longer comes out red."]],
     ["0.63", ["Photo Sims look much more like the photo: after the first fit, the Studio tries over a hundred small face changes and keeps the ones a face recogniser finds more alike.",
               "Men made from a photo can have stubble, a beard, a goatee or a moustache."]],
+    ["0.75", ["Make a music video (File menu): choose a song's video, click each performer once, and Studio finds them in every shot and copies them onto your Sims.",
+              "Studio asks only where it isn't sure who someone is.",
+              "A whole song is copied in parts and kept as it goes, so you can stop and carry on later.",
+              "The finished video is an MP4 at 720 or 1080 lines, with the song's own sound."]],
 ]
 
 
@@ -4038,6 +4053,25 @@ def _sound_sets(h, fresh=False):
     return sound.sound_sets(pkgs)
 
 
+def _send_path(h, path, ctype, extra):
+    """(0.75) A big file sent from the disk in pieces, never read whole into memory (a finished 1080-line music video
+    can be several hundred MB), with the tracker's own security headers."""
+    import shutil
+    import server
+    with open(path, "rb") as f:
+        size = os.fstat(f.fileno()).st_size
+        h.send_response(200)
+        h.send_header("Content-Type", ctype)
+        h.send_header("Content-Length", str(size))
+        for k, v in {**server.SECURITY_HEADERS, **extra}.items():
+            h.send_header(k, v)
+        h.end_headers()
+        try:
+            shutil.copyfileobj(f, h.wfile, 1 << 20)
+        except (ConnectionError, OSError):
+            h.close_connection = True   # (the window closed or reloaded part way)
+
+
 def _scenes(h):
     data_dir = os.path.dirname(os.path.abspath(h.store.path))
     return Scenes(data_dir)
@@ -4215,6 +4249,27 @@ def handle_get(h, path, qs):
             except video.VideoError as e:
                 raise Bad(str(e)) from None
             return h._send(200, data, ctype, {"Cache-Control": "private, max-age=86400"})
+        if path.startswith("/api/studio/mv/"):   # (0.75) music videos, kept so a whole song can be made in parts
+            from studio import musicvideo
+            mvs = musicvideo.MusicVideos(_scenes(h).root)
+            q = lambda k: qs.get(k, [""])[0]   # noqa: E731
+            try:
+                if path == "/api/studio/mv/list":
+                    return h._send(200, {"videos": mvs.list()})
+                if path == "/api/studio/mv/project":
+                    return h._send(200, mvs.get(q("id")))
+                if path == "/api/studio/mv/video":
+                    ctype, p = mvs.video(q("id"))
+                    return _send_path(h, p, ctype, {"Cache-Control": "private, max-age=86400"})
+                if path == "/api/studio/mv/part":
+                    return h._send(200, mvs.part(q("id"), q("n"), q("who")), "application/json; charset=utf-8")
+                if path == "/api/studio/mv/file":
+                    name, p = mvs.file(q("id"))
+                    from urllib.parse import quote
+                    return _send_path(h, p, "video/mp4", {"Cache-Control": "no-store", "Content-Disposition": "attachment; filename*=UTF-8''" + quote(name)})
+            except musicvideo.MusicVideoError as e:
+                raise Bad(str(e)) from None
+            return h._send(404, {"error": "not found"})
         if path == "/api/studio/front":   # (0.74: whether the game's window is in front, so the page's drawing rests)
             import gamefocus
             import server
@@ -4430,6 +4485,28 @@ def handle_post(h, path, body):
                 return h._send(200, (helper.upload_part if path.endswith("part") else helper.start)(os.path.join(sc.root, "videos"), body))
             except (helper.HelperError, video.VideoError) as e:
                 raise Bad(str(e)) from None
+        if path.startswith("/api/studio/mv/"):   # (0.75) music videos
+            from studio import musicvideo
+            mvs = musicvideo.MusicVideos(sc.root)
+            try:
+                if path == "/api/studio/mv/save":
+                    mid = body.get("id")
+                    return h._send(200, mvs.save(mid if mid else None, body.get("project"), body.get("video"), os.path.join(sc.root, "videos")))
+                if path == "/api/studio/mv/part":
+                    return h._send(200, mvs.save_part(body.get("id"), body.get("n"), body.get("who"), body.get("data")))
+                if path == "/api/studio/mv/out":
+                    return h._send(200, mvs.out(body.get("id"), body))
+                if path == "/api/studio/mv/drop":
+                    return h._send(200, mvs.drop_parts(body.get("id")))
+                if path == "/api/studio/mv/delete":
+                    return h._send(200, mvs.delete(body.get("id")))
+            except musicvideo.MusicVideoError as e:
+                raise Bad(str(e)) from None
+            except Exception as e:  # noqa: BLE001 - a full disk or a file in use: said plainly
+                if not isinstance(e, OSError):
+                    raise
+                raise Bad("the tracker couldn't write it (" + (e.strerror or "the disk said no").lower() + ")") from None
+            return h._send(404, {"error": "not found"})
         if path == "/api/studio/keep":
             return h._send(200, sc.keep(body.get("data"), body.get("guids"), body.get("hood"), body.get("scene")))
         if path == "/api/studio/clear":
@@ -4473,5 +4550,7 @@ def handle_post(h, path, body):
 GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/sounds/voices1.json",
-              "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/photo/hairs.json", "/api/studio/photo/outfits.json"]
-POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench"]
+              "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/photo/hairs.json", "/api/studio/photo/outfits.json",
+              "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file"]
+POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench",
+               "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete"]

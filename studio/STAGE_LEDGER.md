@@ -1513,6 +1513,130 @@ Full notes in the session notes (`model_research_8dec_part3.md`). What each open
   by spread (about 15%, 30% and 45% steps). Colour cues (skin, brows, hair) count as much as shape for faces people
   know, and big eye changes cost likeness first.
 
+### 0.75, music videos: cast once, copied in parts, drawn as an MP4 (10 Dec)
+Plan items 0.75-0.77 in one version. File menu, Make a music video: a song's video, the performers clicked once,
+found again in every shot by their look, each copied onto their own Sim in parts, then drawn in the page as an MP4
+with the song's own sound. Files: `studio/musicvideo.py` (the folder per video, checked JSON, the MP4 written in
+pieces at the offset the page gives), `studio/web/musicvideo.js` (the dialog, the people search, the matching, the
+MP4 writer), and two small hooks in `scene.js` (`StudioScene.kit`, and `cameraFrom` taking the framing to keep) and
+`s3view.js` (`hidden`: a Sim not in a shot isn't drawn and casts no shadow).
+
+**Hand labels.** Two songs labelled by hand from a YOLO + ByteTrack pass (offline, in the measuring scratch only):
+Vroom Vroom (5 performers, 127 cuts, 313 people of whom 145 are the cast) and Hiplet (6 performers, 111 people).
+Every decision is one (shot, performer) pair: found right, found wrong, rightly absent, missed, or asked.
+
+**Which look to go by (offline, labelled boxes, from the click alone).** Rank-1 from the click, of 120 (Vroom):
+
+| Look | Vroom rank-1 | Vroom asks at 2% wrong | Hiplet rank-1 (of 63) |
+|---|---|---|---|
+| Colour of clothes and hair alone (colourOf) | 41/104 | never under 2% | 29 |
+| Person re-identification, OSNet-AIN (MSMT17 + Duke + CUHK03) | 100 | 36% | 16 |
+| OSNet plain (Market-1501) | 66 | 43% | 49 |
+| Face (SFace, where the head is 24 px or more) | 56/84 | 20% | |
+| AIN + 0.5 face | 105 | 9% (0 wrong) | 26 |
+| AIN 0.5 + plain 0.5 + colour 0.5 + face 0.25 | | 16% (5 wrong, 3 missed) | 47 (19% asks) |
+
+No single look carries both songs: the AIN model is best on Vroom's sharp, front-on stage and worst on Hiplet's
+dancers in near-identical black; the plain model the other way round. So the page adds both, with colour and the
+face. The bar for "sure" is set from each song's own spread: the 95th centile of scores between people seen in the
+same frame (always different people), measured on the song before anything is decided.
+
+**In the page (the real people search, MediaPipe pose, not YOLO).** The first run found only 2 of 5 people in wide
+shots: 57 of 125 labelled appearances of the cast had a page person to match, and 54 decisions were missed because
+the page never found the person. Fixed with three overlapping squares across a wide frame as well as the whole frame,
+linking a person's frames by hip distance as well as overlap, joining a person split into two pieces, and setting
+the bar from same-frame pairs only. After: 105/125 found on Vroom, 40/69 on Hiplet (small, far-off dancers in black).
+The setting was then tuned on the page's own features exported from both songs (`StudioMusicVideo.findBench`,
+replayed offline with every question answered rightly), choosing the fewest questions with no more than 2 in 100
+wrong or missed on either song: AIN 0.7, plain 0.5, colour 0.5, face 0.25, sure at the bar, a 0.3 band below it
+for "ask", 0.05 margin over the runner-up.
+
+| In the page, tuned setting | Questions | Wrong + missed after answering | Missed (never found) |
+|---|---|---|---|
+| Vroom Vroom (515 decisions) | 23% | 1.2% (replay) | 11 |
+| Hiplet (114 decisions) | 51% | 1.8% (replay) | 3 |
+
+Tuned on both songs with no song held out, so a new song will do somewhat worse; the bar from the song's own
+spread is what carries it to a new one. The looks of 117 shots took 245 s on Vroom (3.3 minutes of song), the cut
+search 6.4 s.
+
+**End to end in the real dialog** (scratch tracker, port 8861, clicks driven by script, answers from the labels):
+
+| Clip | What it tests | Result |
+|---|---|---|
+| ATE the Apple Dance (15 s, one shot, 2 performers) | the whole path, small | copied, drawn and kept; sound identical; 0 decode errors |
+| Vroom Vroom (3:22, 117 shots, 5 performers) | a full song | finding 245 s; 121 questions answered; 0.8% wrong or missed after that; copied in 10 parts (about 6 minutes per crowded 23 s part at full speed); drawn and kept; sound identical; 0 decode errors |
+| Vroom close-ups (30 s cut from Vroom, 1 performer, 24 shots) | close-ups and the camera | 151 s from Go to the finished file; sound identical; 0 decode errors |
+
+Drawing the whole of Vroom Vroom again (6,075 frames, 1280 by 720, 30 a second, H.264 in the page) took 10.2 s on
+the RTX 4070. The page's memory stayed between 114 and 127 MB throughout, sampled every 2 s, with no climb. "Sound
+identical" means the AAC packets in the made file hash the same as the song's (sha256 over every packet); the
+edit list keeps the song's leading silence, so the picture and the sound line up as in the source.
+
+**The camera on close-ups.** The first full make framed each close-up as a wide shot: the pose model loses a
+performer who shows only head and shoulders, so the camera had nothing to follow and stayed where it was, and the
+framing compared against one fixed height. Now:
+- The camera follows each performer's stature, not their box. Where their feet are out of the picture, stature is
+  told from shoulder width, ear span and nose-to-shoulder height (about 0.23, 0.09 and 0.10 of a person's height),
+  taking the middle of the three.
+- Frames the pose model lost are filled from where the people search found them in that shot.
+- The starting framing is the scene camera's own, so a Sim is drawn as tall in the picture as their performer is in
+  the video.
+- A music video's camera may come in 10 times closer than one clip's (one clip keeps its 4 times), and follows the
+  lead's hip height.
+On the close-ups clip the singer's Sim is now framed head and shoulders where the video is. Some shots still aim
+too low, where the performer bends right over; left as it is. The full Vroom file in scratch was copied before
+this fix (the camera is kept with each part), so only the close-ups clip shows it.
+
+**The golden run (single-clip copying).** Every change to shared code is gated so that only a music video reaches
+it: `cameraFrom`'s new `ref0` argument, and s3view's `hidden`, are unused elsewhere. Measured in the same headless
+Edge against the unchanged commit (c0e4253, in a temporary checkout on the same port):
+
+| Clip | Unchanged commit | 0.75 |
+|---|---|---|
+| Hiplet, 30-38 s: torso lengths off / PCK / facing | 0.1038 / 0.9244 / 0.0844 | identical to four places |
+| Lindy hop, 5-13 s: same | 0.2274 / 0.6365 / 0.2969; again 0.1970 / 0.6856 / 0.2395 | 0.2128 / 0.6315 / 0.1945 |
+| Copy time, Lindy / Hiplet | 179 to 185 s / 61 s | 174 s / 54 s |
+
+Lindy varies by about this much from one run to the next on the same code (the second look's timing), and 0.75
+falls inside that spread. These numbers aren't comparable with 0.72c's (0.443 / 25% / 0.43): that run was in the
+app's own browser pane, where the pose model saw the Lindy dancer in every frame; in headless Edge it sees them in
+about 72%, for the old code and the new alike.
+
+**Found and fixed in review.**
+- Closing the dialog stops any job and lets go of the song and the looks.
+- A song whose length the browser reports as unknown (some WebM files) is measured by seeking to the end.
+- The made MP4 keeps several edit-list entries, so a song with leading silence stays in time. The encoder is always
+  closed, even after an error.
+- A lost graphics context stops the drawing with a message, and it carries on from where it stopped.
+- A performer hidden from a shot has the thing they hold hidden too.
+- The file is sent to the tracker in slices, with the state kept on the last slice. Frames out of order stop it.
+- Each cast Sim's pose and expression are put back when the drawing ends.
+- Keeping only the last 3 music videos never moves one being worked on, or one touched in the last 10 minutes.
+  Folders with no project, over a day old, go.
+- A finished video sits in its own `made` folder, so it can never take the song's place. A name Windows reserves
+  (CON, NUL and so on) gets "Music video " in front. The old file stays until the new one is whole.
+- The song and the finished video are streamed from disk in 1 MB pieces, never read whole into memory.
+- Removing a performer clears their answers and the copied parts that included them.
+- The time-left guess weighs each part by how many performers are in it, and waits 20 s before showing.
+
+**The window must stay open while copying.** Edge gives a minimised or hidden window no animation frames and slows
+its timers to about one a second. Copying already rests on purpose while the page is hidden, so the dialog now
+says: "Keep the tracker's window open while it copies: it rests while the window is minimised."
+
+**Licence to check before a public release.** The two re-identification models (`studio/vendor/onnx`,
+`LICENSE-osnet.txt`) are MIT-licensed code and weights from torchreid. They were trained on Market-1501, MSMT17,
+DukeMTMC and CUHK03, whose own terms are for research. That is common for released re-identification weights, but
+it is the owner's call before Studio is published outside testing.
+
+**Left for later.**
+- Travel starts again at each part (up to 24 s), so a Sim can jump at a part's edge.
+- The camera follows the first cast performer in a shot.
+- No effects, captions or cross-fades.
+- Unanswered questions are left out of the video.
+- The people search misses about 1 in 6 appearances: small, far-off dancers, and dancers in matching black.
+- A held-out song: the setting was tuned on both measured songs, so a new song will do somewhat worse.
+
 ## Version notes
 
 - **0.64** (4e0f662): the game's face model, the held-pose expressions, the regression and other-age tools. Photo
@@ -1540,3 +1664,7 @@ Full notes in the session notes (`model_research_8dec_part3.md`). What each open
   built from the adult one as the game does; adult clips on teens scaled in height only; the elder stoop on borrowed
   clips; Sims-style movement eased and overshot as the game's own moves, with the game's talking jaw; Create-a-Sim's
   camera and lights in Studio and the tracker's Faces; a Body menu for photo Sims.
+- **0.75:** music videos: a whole song's performers clicked once and found again in every shot by their look (two
+  re-identification models, colour and face, a bar set from each song's own spread), asked about where unsure,
+  copied onto their own Sims in kept parts and drawn in the page as an MP4 with the song's own sound. Vroom Vroom:
+  23% asked, 0.8% wrong or missed after answering; a 3:22 song drawn in 10 s. Golden run unchanged.

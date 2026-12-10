@@ -1,0 +1,39 @@
+Studio 0.75: the two person re-identification models (music video maker, "cast once").
+
+osnet_ain_x1_0.onnx
+  OSNet-AIN x1.0, Torchreid's multi-source checkpoint (trained on MSMT17, DukeMTMC-reID and CUHK03), as published
+  without its classifier by LibreYOLO at https://huggingface.co/LibreYOLO/LibreReID-osnet (osnet_ain_x1_0.pt,
+  sha256 34c24e98b6b70c8b62480f846fd0d581aa2fd1535bc0276aecf1f10430b731d1, MIT), loaded strictly into Torchreid's
+  layout and exported to ONNX (opset 17) on 10 Dec 2026; its answers match the PyTorch model's within 0.00001.
+osnet_x1_0_market.onnx
+  OSNet x1.0 trained on Market-1501, Qualcomm AI Hub Models release v0.68.0 (osnet-onnx-float.zip,
+  sha256 a02b7d17d71fbc318ed8dfee0a412af5abec759c9ebb9e369a43a6f3a3caf432; model page
+  https://huggingface.co/qualcomm/OSNet, MIT), saved again as one file with its weights inside; answers identical.
+
+Both take a 256 x 128 RGB picture of one person (values 0 to 1 for the Market model; ImageNet's mean and spread
+taken off for the AIN model) and give 512 numbers. The datasets they were trained on carry research-oriented terms;
+the weights themselves are published under the MIT licence by their authors (see the model pages).
+
+Network and original weights: Torchreid (deep-person-reid) by Kaiyang Zhou, MIT licence:
+
+MIT License
+
+Copyright (c) 2018 Kaiyang Zhou
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

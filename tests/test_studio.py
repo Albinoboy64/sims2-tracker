@@ -11,6 +11,7 @@ import math
 import os
 import re
 import struct
+import time
 import unittest
 from unittest import mock
 import urllib.error
@@ -51,7 +52,7 @@ class StudioSources(unittest.TestCase):
         """(0.24) a second function of the same name silently replaces the first (Photo once opened A Sim from a photo)."""
         import collections
         web = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web")
-        for name in ("scene.js", "shell.js", "s3math.js", "s3view.js"):
+        for name in ("scene.js", "shell.js", "s3math.js", "s3view.js", "musicvideo.js"):
             with open(os.path.join(web, name), encoding="utf-8") as f:
                 src = f.read()
             names = re.findall(r"^\s{2}(?:async\s+)?function\s+(\w+)\s*\(", src, re.M) + re.findall(r"^\s{2}(?:const|let)\s+(\w+)\s*=", src, re.M)
@@ -2136,6 +2137,126 @@ class StudioRoutes(TempCase):
         self.assertEqual(self.req("GET", "/api/studio/info")[0], 404)
         self.assertEqual(self.req("GET", "/studio/shell.js")[0], 404)
         self.assertIsNone(self.req("GET", "/api/status")[1]["studio"])
+
+
+    def test_a_music_video_made_in_pieces(self):
+        """(0.75) a music video through its routes: kept with a copy of its song, movement kept part by part, the video
+        written in pieces (a stopped write carried on from where it got to, past bytes cut off), then given back whole."""
+        song = bytes(4) + b"ftypisom" + bytes(500)
+        code, r = self.req("POST", "/api/studio/video/part", {"index": 0, "data": base64.b64encode(song).decode(), "last": True})
+        self.assertEqual(code, 200)
+        project = {"v": 1, "name": "Vroom Vroom", "dur": 202.4, "cuts": [1.5, 3.25], "cast": [{"sim": "0000a001", "name": "Ann", "t": 20.9}],
+                   "shots": [{"t0": 0, "t1": 1.5, "who": {"0": {"i": 0, "how": "sure", "v": 0.81}}}]}
+        code, made = self.req("POST", "/api/studio/mv/save", {"project": project, "video": r["id"]})
+        self.assertEqual(code, 200)
+        mid = made["id"]
+        self.assertRegex(mid, r"^[0-9a-f]{16}$")
+        self.assertEqual(self.req("GET", f"/api/studio/mv/video?id={mid}")[1], song)
+        self.assertEqual(self.req("GET", "/api/studio/mv/list")[1]["videos"][0]["name"], "Vroom Vroom")
+        part = {"motion": {"fps": 15, "bones": ["pelvis"], "q": [0, 0, 0, 10000], "lift": [0], "turn": [0]}, "cam": None}
+        self.assertEqual(self.req("POST", "/api/studio/mv/part", {"id": mid, "n": 3, "who": 1, "data": part})[0], 200)
+        self.assertEqual(self.req("GET", f"/api/studio/mv/part?id={mid}&n=3&who=1")[1], part)
+        got = self.req("GET", f"/api/studio/mv/project?id={mid}")[1]
+        self.assertEqual((got["project"]["cast"][0]["name"], got["parts"], got["out"]["size"]), ("Ann", ["3-1"], 0))
+        b = lambda x: base64.b64encode(x).decode()   # noqa: E731
+        self.assertEqual(self.req("POST", "/api/studio/mv/out", {"id": mid, "op": "start", "data": b(b"head" + bytes(12))})[1], {"size": 16})
+        self.assertEqual(self.req("POST", "/api/studio/mv/out", {"id": mid, "op": "add", "at": 16, "data": b(b"AAAA"), "state": {"frames": 1}})[1], {"size": 20})
+        self.assertEqual(self.req("POST", "/api/studio/mv/out", {"id": mid, "op": "add", "at": 20, "data": b(b"lost")})[1], {"size": 24})
+        # (the page stopped after its last kept state: it carries on from that state's offset, the bytes after it cut off)
+        out = self.req("GET", f"/api/studio/mv/project?id={mid}")[1]["out"]
+        self.assertEqual((out["size"], out["state"]), (24, {"frames": 1}))
+        self.assertEqual(self.req("POST", "/api/studio/mv/out", {"id": mid, "op": "add", "at": 20, "data": b(b"BB")})[1], {"size": 22})
+        self.assertEqual(self.req("POST", "/api/studio/mv/out", {"id": mid, "op": "patch", "at": 4, "data": b(b"XY")})[1], {"size": 22})
+        self.assertEqual(self.req("POST", "/api/studio/mv/out", {"id": mid, "op": "end", "name": "Vroom Vroom/../x"})[1], {"file": "Vroom Vroom..x.mp4"})
+        code, data = self.req("GET", f"/api/studio/mv/file?id={mid}")
+        self.assertEqual((code, data), (200, b"headXY" + bytes(10) + b"AAAABB"))
+        self.assertEqual(self.req("GET", f"/api/studio/mv/project?id={mid}")[1]["out"]["file"], "Vroom Vroom..x.mp4")
+        # what the page sends wrongly is refused, and nothing outside the music video's folder is touched
+        for path, body in (("/api/studio/mv/out", {"id": mid, "op": "add", "at": 99, "data": b(b"x")}),
+                           ("/api/studio/mv/out", {"id": mid, "op": "patch", "at": 5000, "data": b(b"x")}),
+                           ("/api/studio/mv/out", {"id": mid, "op": "add", "at": 0, "data": "not base64!"}),
+                           ("/api/studio/mv/out", {"id": mid, "op": "delete"}),
+                           ("/api/studio/mv/out", {"id": "../../x", "op": "start", "data": ""}),
+                           ("/api/studio/mv/part", {"id": mid, "n": 400, "who": 0, "data": {}}),
+                           ("/api/studio/mv/part", {"id": mid, "n": 1, "who": 6, "data": {}}),
+                           ("/api/studio/mv/part", {"id": mid, "n": True, "who": 0, "data": {}}),
+                           ("/api/studio/mv/part", {"id": mid, "n": 1, "who": 0, "data": {"bad key!": 1}}),
+                           ("/api/studio/mv/part", {"id": mid, "n": 1, "who": 0, "data": {"x": "y" * 301}}),
+                           ("/api/studio/mv/save", {"id": mid, "project": {"a": [[[[[[[[[[1]]]]]]]]]]}}),
+                           ("/api/studio/mv/save", {"project": {"name": "x"}, "video": "../videos/x"}),
+                           ("/api/studio/mv/save", {"id": "0123456789abcdef", "project": {"name": "x"}}),
+                           ("/api/studio/mv/delete", {"id": "zz"})):
+            with self.subTest(path=path, body=str(body)[:60]):
+                self.assertEqual(self.req("POST", path, body)[0], 400)
+        for path in (f"/api/studio/mv/part?id={mid}&n=../1&who=0", f"/api/studio/mv/part?id={mid}&n=9&who=0", "/api/studio/mv/project?id=..%2F..",
+                     "/api/studio/mv/file?id=0123456789abcdef", "/api/studio/mv/nothing"):
+            with self.subTest(path=path):
+                self.assertIn(self.req("GET", path)[0], (400, 404))
+        # dropped movement goes with any half-written video; a removed music video is moved aside, never deleted
+        self.assertEqual(self.req("POST", "/api/studio/mv/drop", {"id": mid})[0], 200)
+        self.assertEqual(self.req("GET", f"/api/studio/mv/project?id={mid}")[1]["parts"], [])
+        self.assertEqual(self.req("POST", "/api/studio/mv/delete", {"id": mid})[0], 200)
+        self.assertEqual(self.req("GET", "/api/studio/mv/list")[1]["videos"], [])
+        self.assertTrue(os.path.isdir(os.path.join(self.data, "studio", "removed", "musicvideos", mid)))
+        self.assertEqual(self.req("POST", "/api/studio/clear", {"what": "removed"})[0], 200)
+        self.assertFalse(os.path.exists(os.path.join(self.data, "studio", "removed", "musicvideos", mid)))
+
+    def test_only_the_last_three_music_videos_are_kept(self):
+        """(0.75) starting a fourth music video moves the oldest aside."""
+        from studio import musicvideo
+        song = base64.b64encode(bytes(4) + b"ftypisom" + bytes(100)).decode()
+        vid = self.req("POST", "/api/studio/video/part", {"index": 0, "data": song, "last": True})[1]["id"]
+        root = os.path.join(self.data, "studio", "musicvideos")
+
+        def age(mid, at):   # (everything in its folder last written then)
+            for dp, dn, fn in os.walk(os.path.join(root, mid)):
+                for x in dn + fn:
+                    os.utime(os.path.join(dp, x), (at, at))
+        ids = []
+        for k in range(4):
+            ids.append(self.req("POST", "/api/studio/mv/save", {"project": {"name": f"Song {k}"}, "video": vid})[1]["id"])
+            age(ids[-1], 1_000_000 + k)   # (each a second newer than the last)
+        kept = [r["id"] for r in self.req("GET", "/api/studio/mv/list")[1]["videos"]]
+        self.assertEqual(kept, ids[:0:-1])
+        self.assertEqual(musicvideo.KEEP, 3)
+        self.assertTrue(os.path.isdir(os.path.join(self.data, "studio", "removed", "musicvideos", ids[0])))
+        # the oldest by its project, but its movement written a moment ago (being made in another window): kept
+        os.utime(os.path.join(root, ids[1], "parts"), None)
+        ids.append(self.req("POST", "/api/studio/mv/save", {"project": {"name": "Song 4"}, "video": vid})[1]["id"])
+        self.assertTrue(os.path.isdir(os.path.join(root, ids[1])), "one being worked on isn't moved aside")
+        self.assertFalse(os.path.isdir(os.path.join(root, ids[2])), "the oldest one not being worked on is")
+        # a folder left without its project (stopped while the song was copied in) goes once it's a day old
+        stray = os.path.join(root, "00000000000000ff")
+        os.makedirs(stray)
+        with open(os.path.join(stray, "source.mp4"), "wb") as f:
+            f.write(bytes(10))
+        age("00000000000000ff", time.time() - 2 * 86400)
+        self.req("POST", "/api/studio/mv/save", {"project": {"name": "Song 5"}, "video": vid})
+        self.assertFalse(os.path.isdir(stray))
+
+    def test_a_finished_music_video_never_takes_the_songs_place(self):
+        """(0.75, review) a song called "source" or a Windows device name, and one made again: the song's own copy is
+        never written over, and the old video stays until the new one is whole."""
+        song = bytes(4) + b"ftypisom" + bytes(100)
+        vid = self.req("POST", "/api/studio/video/part", {"index": 0, "data": base64.b64encode(song).decode(), "last": True})[1]["id"]
+        b = lambda x: base64.b64encode(x).decode()   # noqa: E731
+        for name, want in (("source", "source.mp4"), ("Source", "Source.mp4"), ("CON", "Music video CON.mp4"), ("nul.txt", "Music video nul.txt.mp4")):
+            with self.subTest(name=name):
+                mid = self.req("POST", "/api/studio/mv/save", {"project": {"name": name}, "video": vid})[1]["id"]
+                self.req("POST", "/api/studio/mv/out", {"id": mid, "op": "start", "data": b(b"one")})
+                self.assertEqual(self.req("POST", "/api/studio/mv/out", {"id": mid, "op": "end", "name": name})[1], {"file": want})
+                self.assertEqual(self.req("GET", f"/api/studio/mv/video?id={mid}")[1], song)
+                self.assertEqual(self.req("GET", f"/api/studio/mv/file?id={mid}")[1], b"one")
+                # made again: the first stays until the second is finished, and a stopped write's state doesn't carry over
+                self.assertEqual(self.req("POST", "/api/studio/mv/out", {"id": mid, "op": "start", "data": b(b"tw")})[0], 200)
+                self.req("POST", "/api/studio/mv/out", {"id": mid, "op": "add", "at": 2, "data": b(b"o"), "state": {"frames": 1}})
+                self.assertEqual(self.req("GET", f"/api/studio/mv/file?id={mid}")[1], b"one")
+                self.assertEqual(self.req("POST", "/api/studio/mv/out", {"id": mid, "op": "start", "data": b(b"tw")})[0], 200)
+                self.assertIsNone(self.req("GET", f"/api/studio/mv/project?id={mid}")[1]["out"]["state"])
+                self.req("POST", "/api/studio/mv/out", {"id": mid, "op": "add", "at": 2, "data": b(b"o")})
+                self.req("POST", "/api/studio/mv/out", {"id": mid, "op": "end", "name": "Second"})
+                self.assertEqual(self.req("GET", f"/api/studio/mv/file?id={mid}")[1], b"two")
+                self.assertEqual(self.req("GET", f"/api/studio/mv/project?id={mid}")[1]["out"]["file"], "Second.mp4")
 
 
 if __name__ == "__main__":

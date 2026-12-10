@@ -464,9 +464,12 @@ void main() {
     };
     // (G3) a ghost's colour, [r, g, b] from 0 to 1, or null for a Sim drawn as in life (opts.ghost, per actor)
     const ghostOf = k => opts.ghost?.(k) || null;
+    // (0.75) one left out of this picture altogether, and casting no shadow (opts.hidden, per actor: a music video's
+    // performer who isn't in the shot)
+    const hiddenOf = k => !!opts.hidden?.(k);
     const freeShadow = k => { const sh = shadows.get(k); if (!sh) return; if (!gl.isContextLost()) { sh.tex.forEach(t => gl.deleteTexture(t)); sh.fbo.forEach(f => gl.deleteFramebuffer(f)); } shadows.delete(k); };
     const drawShadows = (cam) => {
-      const ks = [...new Set(parts.filter(pt => pt.tex && !pt.under && !ghostOf(pt.actor)).map(pt => pt.actor))];   // (ghosts and rooms cast none)
+      const ks = [...new Set(parts.filter(pt => pt.tex && !pt.under && !ghostOf(pt.actor) && !hiddenOf(pt.actor)).map(pt => pt.actor))];   // (ghosts and rooms cast none)
       if (!ks.length || opts.shadows?.() === false) return;
       const made = ks.map(k => [k, shadowOf(k)]);
       gl.useProgram(floorProg);
@@ -623,7 +626,7 @@ void main() {
         for (const pt of parts) if (pt.tex && pt.under && pt.oneside) drawPart(pt, false);
         const ghosts = new Map();
         for (const pt of parts) {
-          if (!pt.tex || pt.under) continue;
+          if (!pt.tex || pt.under || hiddenOf(pt.actor)) continue;
           const g = ghostOf(pt.actor);
           if (g) (ghosts.get(pt.actor) || ghosts.set(pt.actor, [g, []]).get(pt.actor))[1].push(pt);
           else drawPart(pt, false);

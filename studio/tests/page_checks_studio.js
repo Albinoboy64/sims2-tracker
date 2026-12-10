@@ -537,6 +537,11 @@
       await until(() => !q("#scDialog").hidden, "Open or start a scene");
       ok(q("#scFileMenu + .sc-menu-pop").hidden, "a choice closes the menu");
       q("#scDialog [data-sc-dlg-close]").click();
+      // (0.75) the music video maker loads its own file when it's first opened; an empty scene asks for Sims first
+      q("#scFileMenu").click(); q("#scMusicVideo").click();
+      await until(() => /Add the Sims who'll perform to the scene first/.test(q("#toast")?.textContent || ""), "the music video maker's own message");
+      ok(scripts().includes("/studio/musicvideo.js") && typeof StudioMusicVideo?.open === "function", "musicvideo.js loaded");
+      ok(q("#scDialog").hidden, "no music video box for an empty scene");
       q("#scAnim").click();
       await until(() => !q("#scTime").hidden, "the timeline");
       ok(q("#scTMore") && q("#scTLen") && q("#scTAlive") && q("#scTDrop"), "the timeline's More holds length, breathing and Remove");

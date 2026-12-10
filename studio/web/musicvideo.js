@@ -1,0 +1,960 @@
+/* Sims 2 Tracker Studio: the music video maker (0.75), opened from Scene's File menu.
+
+   A whole song (up to 5 minutes) copied onto the scene's Sims and saved as an MP4:
+   1. The song: a video file, kept by the tracker (studio/musicvideo.py) so a long job can carry on another day. Its
+      cuts are found as Copy movement finds them (findCuts).
+   2. Cast once: the player clicks each performer once and says which Sim plays them.
+   3. Found in every shot by their look: three frames of each shot, the people in them (the photo pose model), linked
+      from frame to frame, and each described by two person re-identification models (OSNet-AIN and OSNet, in
+      vendor/onnx: LICENSE-osnet.txt), the colours of their clothes and hair (colourOf, as light-free shares of red,
+      green and blue) and their face where it's big enough (SFace). Measured on two hand-labelled music videos
+      (STAGE_LEDGER.md, 0.75): any one of these alone is wrong too often; together, with the bar for "sure" set from
+      each song's own spread of scores between people seen in the same frame (always different people), no more than
+      about one choice in fifty is wrong or missed, and between a quarter and a half are asked.
+   4. Asked only where it's unsure: the player clicks the person, or says they aren't in that shot.
+   5. Made in parts of up to 24 seconds, ending at cuts where it can: each part's people found with the clicks and
+      the sure picks as pins (bodyPoints), then each performer's movement (motionFrom) and the camera (cameraFrom,
+      from the shot's first performer), each kept by the tracker as it's done. Stopped or closed: it carries on from
+      the next part.
+   6. Drawn at 720 or 1080 lines, 30 frames a second, in a view of its own (S3View, with a performer who isn't in a
+      shot left out), encoded in the page (WebCodecs, H.264) and written by the tracker as it goes, also carrying on
+      where it stopped. The song's own sound goes in: from an MP4, its AAC samples copied exactly; from a WebM, its
+      sound encoded as AAC.
+   Everything happens on this PC; the video and the Sims never leave it. */
+(() => {
+  "use strict";
+  const K = () => window.StudioScene.kit;
+  // (STAGE_LEDGER 0.75: the setting measured on the page's own finds in both hand-labelled songs, the most sure picks
+  // with no more than 2 choices in 100 wrong or missed on either; q95 is used when a song has too few people side by
+  // side to measure its own)
+  const MATCH = {ain: 0.7, market: 0.5, chroma: 0.5, chromaOff: 0.75, face: 0.25, faceOff: 0.3, above: 0, band: 0.3, margin: 0.05, q95: 1.1, minPairs: 20};
+  const SAMPLES = [0.25, 0.5, 0.75], SHORT_SHOT = 0.4, PART_MAX = 24, PART_MIN = 4, OUT_FPS = 30, KEY_EVERY = 2 * OUT_FPS, PIECE = 2_000_000;
+  const SIZES = {"720": [1280, 720], "1080": [1920, 1080]}, MAX_CAST = 6;
+  const MAX_SECONDS = 300;
+  const st = {p: null, id: "", blob: null, url: "", feats: null, job: null, box: null};
+
+  // ---------------------------------------------------------------- small helpers
+  const $q = s => st.box?.querySelector(s);
+  const save = () => api("/api/studio/mv/save", {id: st.id, project: st.p});
+  const b64 = u8 => { let s = ""; for (let q = 0; q < u8.length; q += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(q, q + 0x8000)); return btoa(s); };
+  const why = e => K().lc(String(e?.message || e || "the tracker didn't answer")).replace(/[.\s]*$/, "");
+  const fmt = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+  const dot = (a, b) => { let s = 0; for (let k = 0; k < a.length; k++) s += a[k] * b[k]; return s; };
+  const unit = v => { const n = Math.hypot(...v) || 1; return Float32Array.from(v, x => x / n); };
+  const nameOf = w => { const c = st.p.cast[w], i = simIndex(c); return i >= 0 ? (K().act(i)?.sim?.first || K().simRec(i).name.split(" ")[0] || c.name) : c.name; };
+  const simIndex = c => K().S.scene.sims.findIndex(r => r.guid === c.sim);
+  const people = () => K().S.actors.map((a, i) => [i, a]).filter(([, a]) => a.sk && !K().isPet(a));
+  const shotAt = t => { const S2 = st.p.shots; let lo = 0, hi = S2.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (S2[m].t0 <= t) lo = m; else hi = m - 1; } return lo; };
+
+  // ---------------------------------------------------------------- the look models (ONNX Runtime Web, as SFace)
+  let reidP = null;
+  const reidModels = () => (reidP ||= (async () => {
+    const ort = await import("/studio/mp/ort.wasm.min.mjs");
+    ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = false;   // (no workers: the page's policy allows none)
+    ort.env.wasm.wasmPaths = {mjs: "/studio/mp/ort-wasm-simd-threaded.mjs", wasm: "/studio/mp/ort-wasm-simd-threaded.wasm"};
+    const one = async name => {
+      const r = await fetch("/studio/mp/" + name);
+      if (!r.ok) throw new Error("the look models' files are missing or changed");
+      return ort.InferenceSession.create(new Uint8Array(await r.arrayBuffer()), {executionProviders: ["wasm"]});
+    };
+    return {ort, ain: await one("osnet_ain_x1_0.onnx"), market: await one("osnet_x1_0_market.onnx")};
+  })().catch(e => { reidP = null; throw e; }));
+  const MEAN = [0.485, 0.456, 0.406], SD = [0.229, 0.224, 0.225];
+  const crop128 = document.createElement("canvas"); crop128.width = 128; crop128.height = 256;
+  // both models' 512 numbers for one person: their box squeezed to 128 by 256, as the models were trained
+  async function bodyFeatures(src, box) {
+    const {ort, ain, market} = await reidModels(), W = src.width, H = src.height;
+    const g = crop128.getContext("2d", {willReadFrequently: true});
+    g.fillStyle = "#000"; g.fillRect(0, 0, 128, 256);
+    g.drawImage(src, box[0] * W, box[1] * H, Math.max(1, (box[2] - box[0]) * W), Math.max(1, (box[3] - box[1]) * H), 0, 0, 128, 256);
+    const d = g.getImageData(0, 0, 128, 256).data, N = 128 * 256, raw = new Float32Array(3 * N), norm = new Float32Array(3 * N);
+    for (let q = 0; q < N; q++) for (let c = 0; c < 3; c++) { const v = d[4 * q + c] / 255; raw[c * N + q] = v; norm[c * N + q] = (v - MEAN[c]) / SD[c]; }
+    const a = await ain.run({[ain.inputNames[0]]: new ort.Tensor("float32", norm, [1, 3, 256, 128])});
+    const m = await market.run({[market.inputNames[0]]: new ort.Tensor("float32", raw, [1, 3, 256, 128])});
+    return {ain: unit(a[ain.outputNames[0]].data), market: unit(m[market.outputNames[0]].data)};
+  }
+  // the face's features where it's big enough to tell (its head looked at close, as findFaces does), else null
+  const headCv = document.createElement("canvas"); headCv.width = headCv.height = 256;
+  async function faceOf(src, img) {
+    const W = src.width, H = src.height, head = img.slice(0, 11), xs = head.map(q => q[0] * W), ys = head.map(q => q[1] * H);
+    const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+    if (span < 24) return null;   // (a face under about 28 pixels across: too small to tell, as measured)
+    const side = span * 2.6, cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2;
+    const g = headCv.getContext("2d", {willReadFrequently: true});
+    g.fillStyle = "#000"; g.fillRect(0, 0, 256, 256);
+    g.drawImage(src, cx - side / 2, cy - side / 2, side, side, 0, 0, 256, 256);
+    try {
+      const fl = await K().faceModelOnce(), L = (fl.detect(headCv).faceLandmarks || [])[0];
+      return L ? await K().faceFeatures(headCv, L) : null;
+    } catch { return null; }
+  }
+  // colours as shares of red, green and blue (the light on them left out), and how alike two people's are: 1 the same
+  const chroma = col => col ? col.map(c => c ? (s => c.map(v => v / s))(Math.max(1, c[0] + c[1] + c[2])) : null) : null;
+  const WT = [1, 0.6, 1, 0.7];
+  const chromaAlike = (a, b) => {
+    if (!a || !b) return null;
+    const ds = [];
+    for (let k = 0; k < 4; k++) if (a[k] && b[k]) ds.push(WT[k] * Math.hypot(a[k][0] - b[k][0], a[k][1] - b[k][1], a[k][2] - b[k][2]));
+    return ds.length ? 1 - 4 * (0.75 * ds.reduce((x, y) => x + y, 0) / ds.length + 0.25 * Math.max(...ds)) : null;
+  };
+  // how alike two people look: the two body models, then colour and face where both show them (STAGE_LEDGER 0.75)
+  function alike(A, B) {
+    let v = MATCH.ain * dot(A.ain, B.ain) + MATCH.market * dot(A.market, B.market);
+    const c = chromaAlike(A.chroma, B.chroma);
+    if (c !== null) v += MATCH.chroma * (c - MATCH.chromaOff);
+    if (A.face && B.face) v += MATCH.face * (dot(A.face, B.face) - MATCH.faceOff);
+    return v;
+  }
+
+  // ---------------------------------------------------------------- the people in one frame
+  // [{img (33 points 0-1), box (0-1, padded to the whole body), hip}], each at least 15% of the picture's height.
+  // The pose model looks at a square picture, so in a wide frame it finds two or three of a row of five dancers: the
+  // whole frame is looked at, then three overlapping squares across it (or down a tall one), and someone found twice
+  // is kept once.
+  const tileCv = document.createElement("canvas");
+  // how tall someone would stand, in frame heights, from their points: the box their points make, unless they're cut
+  // off (a close-up), when it's told from their shoulders' width, their ears' and how far the nose is above the
+  // shoulders (about 0.23, 0.09 and 0.10 of a person's height), the middle one of the three
+  function stature(img, asp) {
+    const ys = img.map(q => q[1]), bh = Math.max(...ys) - Math.min(...ys);
+    const d = (a, b) => Math.hypot((img[a][0] - img[b][0]) * asp, img[a][1] - img[b][1]);
+    const est = [d(11, 12) / 0.23, d(7, 8) / 0.09, Math.abs((img[11][1] + img[12][1]) / 2 - img[0][1]) / 0.10].filter(x => isFinite(x) && x > 0).sort((a, b) => a - b);
+    const mid = est.length ? est[Math.floor(est.length / 2)] : 0;
+    return mid > 1.25 * bh ? mid : bh;
+  }
+  async function peopleIn(cv) {
+    const pm = await K().photoPoseOnce(), W = cv.width, H = cv.height, side = Math.min(W, H), out = [];
+    const looks = [[0, 0, W, H], ...(Math.max(W, H) > 1.2 * side ? [0, 0.5, 1].map(f => W > H ? [Math.round(f * (W - side)), 0, side, side] : [0, Math.round(f * (H - side)), side, side]) : [])];
+    tileCv.width = tileCv.height = Math.min(side, 720);
+    for (const [x0, y0, w0, h0] of looks) {
+      let src = cv;
+      if (w0 !== W || h0 !== H) { tileCv.getContext("2d").drawImage(cv, x0, y0, w0, h0, 0, 0, tileCv.width, tileCv.height); src = tileCv; }
+      for (const L of pm.detect(src).landmarks || []) {
+        const img = L.map(q => [(x0 + q.x * w0) / W, (y0 + q.y * h0) / H]), bx = K().boxOf(img), w = bx[2] - bx[0], h = bx[3] - bx[1];
+        const box = [Math.max(0, bx[0] - 0.12 * w), Math.max(0, bx[1] - 0.12 * h), Math.min(1, bx[2] + 0.12 * w), Math.min(1, bx[3] + 0.04 * h)];
+        if (box[3] - box[1] < 0.15 || box[2] - box[0] < 0.02) continue;
+        const hip = [(img[23][0] + img[24][0]) / 2, (img[23][1] + img[24][1]) / 2];
+        if (out.some(o => iou(o.box, box) > 0.4 || Math.hypot((o.hip[0] - hip[0]) * W / H, o.hip[1] - hip[1]) < 0.2 * Math.max(h, o.box[3] - o.box[1]))) continue;   // (found already)
+        out.push({img, box, hip, sz: stature(img, W / H)});
+      }
+    }
+    return out;
+  }
+  // a frame's look at each of them
+  async function describe(cv, list) {
+    const small = document.createElement("canvas"); small.width = 160; small.height = Math.max(1, Math.round(160 * cv.height / cv.width));
+    small.getContext("2d").drawImage(cv, 0, 0, small.width, small.height);
+    for (const p of list) {
+      Object.assign(p, await bodyFeatures(cv, p.box));
+      p.col = K().colourOf({img: p.img}, small);
+      p.face = await faceOf(cv, p.img);
+    }
+    return list;
+  }
+  const frameCv = document.createElement("canvas");
+  function grab(v) {
+    const k = Math.min(1, 1280 / Math.max(1, v.videoWidth));
+    frameCv.width = Math.round(v.videoWidth * k); frameCv.height = Math.round(v.videoHeight * k);
+    frameCv.getContext("2d", {willReadFrequently: true}).drawImage(v, 0, 0, frameCv.width, frameCv.height);
+    return frameCv;
+  }
+  const iou = (a, b) => {
+    const iw = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])), ih = Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+    const u = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - iw * ih;
+    return u > 0 ? iw * ih / u : 0;
+  };
+  // one person across a shot's frames: their looks averaged, their largest face kept
+  function summary(dets) {
+    const mean = k => unit(dets.reduce((s, d) => s.map((v, q) => v + d[k][q]), new Float32Array(512)));
+    const parts = [0, 1, 2, 3].map(j => { const vs = dets.map(d => d.col?.[j]).filter(Boolean); return vs.length ? [0, 1, 2].map(c => vs.reduce((s, v) => s + v[c], 0) / vs.length) : null; });
+    const faced = dets.filter(d => d.face);
+    return {ain: mean("ain"), market: mean("market"), chroma: parts.some(Boolean) ? chroma(parts) : null, face: faced.length ? faced[0].face : null};
+  }
+
+  // ---------------------------------------------------------------- 3. finding the cast in every shot
+  // st.feats[s] = [{look, dets: [{t, box, hip}]}]; the project keeps the boxes and times (not the looks)
+  async function findAll(v, job, say) {
+    const P = st.p, feats = [];
+    for (let s = 0; s < P.shots.length; s++) {
+      const sh = P.shots[s];
+      feats.push([]);
+      if (sh.t1 - sh.t0 < SHORT_SHOT) { sh.people = []; continue; }
+      const times = sh.t1 - sh.t0 < 1 ? [0.5] : SAMPLES, asp = (st.p.vw || 16) / (st.p.vh || 9);
+      let tracks = [];
+      for (const [fi, q] of times.entries()) {
+        if (job.off) return false;
+        const t = Math.round((sh.t0 + q * (sh.t1 - sh.t0)) * 1000) / 1000;
+        await K().seekTo(v, t);
+        const cv = grab(v), found = await describe(cv, await peopleIn(cv));
+        // (linked to the frame before by how much their boxes overlap, as measured, or by their hips being close)
+        const near = (a, d) => Math.max(iou(a.box, d.box), 1 - Math.hypot((a.hip[0] - d.hip[0]) * asp, a.hip[1] - d.hip[1]) / (0.5 * (a.box[3] - a.box[1])));
+        const pairs = [];
+        tracks.forEach((tr, ti) => found.forEach((d, j) => { const o = near(tr.at(-1), d); if (o > 0.3) pairs.push([o, ti, j]); }));
+        const usedT = new Set(), used = new Set();
+        for (const [, ti, j] of pairs.sort((a, b) => b[0] - a[0])) if (!usedT.has(ti) && !used.has(j)) { usedT.add(ti); used.add(j); tracks[ti].push({...found[j], t, fi}); }
+        found.forEach((d, j) => { if (!used.has(j)) tracks.push([{...found[j], t, fi}]); });
+      }
+      // (one person in two pieces, never in the same frame and looking alike: put back together)
+      for (let a = 0; a < tracks.length; a++) for (let b = a + 1; b < tracks.length; b++) {
+        const A = tracks[a], B = tracks[b];
+        if (!A || !B || A.some(x => B.some(y => y.fi === x.fi))) continue;
+        const sa = summary(A), sb = summary(B);
+        if (0.5 * dot(sa.ain, sb.ain) + 0.5 * dot(sa.market, sb.market) >= 0.8) { tracks[a] = [...A, ...B].sort((x, y) => x.fi - y.fi); tracks[b] = null; b = a; }
+      }
+      tracks = tracks.filter(Boolean);
+      sh.people = tracks.map(dets => ({dets: dets.map(d => ({t: d.t, box: d.box.map(x => Math.round(x * 1000) / 1000), hip: d.hip.map(x => Math.round(x * 1000) / 1000), sz: Math.round(d.sz * 1000) / 1000}))}));
+      feats[s] = tracks.map(dets => ({...summary(dets), fis: dets.map(d => d.fi)}));
+      say(Math.round(100 * (s + 1) / P.shots.length), `Looking through shot ${s + 1} of ${P.shots.length}`);
+    }
+    st.feats = feats;
+    return true;
+  }
+  // each performer's clicked look, matched to the person in their shot nearest the click
+  function castShots() {
+    const P = st.p;
+    for (const c of P.cast) {
+      const s = shotAt(c.t), list = P.shots[s].people || [];
+      let best = -1, bd = 1e9;
+      list.forEach((p, i) => { const d = Math.min(...p.dets.map(q => Math.hypot(q.hip[0] - c.x, q.hip[1] - c.y) + (c.x >= q.box[0] && c.x <= q.box[2] && c.y >= q.box[1] && c.y <= q.box[3] ? 0 : 0.3))); if (d < bd) { bd = d; best = i; } });
+      c.shot = s; c.person = bd < 0.5 ? best : -1;
+    }
+  }
+  // the bar for "sure", from this song's own scores between people seen in the same frame (always different people)
+  function calibrate() {
+    const neg = [];
+    st.feats.forEach(list => { for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) if (list[i].fis.some(f => list[j].fis.includes(f))) neg.push(alike(list[i], list[j])); });
+    neg.sort((a, b) => a - b);
+    const q95 = neg.length >= MATCH.minPairs ? neg[Math.min(neg.length - 1, Math.floor(0.95 * (neg.length - 1) + 0.5))] : MATCH.q95;
+    const hi = q95 + MATCH.above;
+    return {q95, hi, lo: hi - MATCH.band, pairs: neg.length};
+  }
+  // every shot in order, each performer given out one to one, best first: sure where the score clears the bar and
+  // beats the next best for them by the margin; absent where no one comes close; asked otherwise. Picks (and the
+  // player's answers) join that performer's looks for the shots after.
+  function assign() {
+    const P = st.p, F = st.feats, cal = P.cal = calibrate(), gal = P.cast.map((c, w) => [c.look]);
+    P.cast.forEach((c, w) => { if (c.person >= 0 && F[c.shot]?.[c.person]) gal[w].push(F[c.shot][c.person]); });
+    P.shots.forEach((sh, s) => {
+      const list = F[s] || [], ans = sh.ans || {};
+      sh.who = {};
+      if (!list.length && !(sh.t1 - sh.t0 < SHORT_SHOT)) { P.cast.forEach((_, w) => { sh.who[w] = {i: -1, how: "none"}; }); return; }
+      if (!list.length) return;
+      const leftI = new Set(list.map((_, i) => i)), leftW = new Set();
+      P.cast.forEach((c, w) => {
+        const fixed = c.shot === s && c.person >= 0 ? {i: c.person, how: "click"} : ans[w] !== undefined && ans[w] < list.length ? {i: ans[w], how: "asked"} : null;
+        if (fixed) { sh.who[w] = fixed; if (fixed.i >= 0) { leftI.delete(fixed.i); if (fixed.how === "asked") gal[w].push(list[fixed.i]); } }
+        else leftW.add(w);
+      });
+      const sc = new Map();
+      for (const w of leftW) for (const i of leftI) sc.set(w + ":" + i, Math.max(...gal[w].map(g => alike(g, list[i]))));
+      while (leftW.size) {
+        let best = null;
+        for (const w of [...leftW].sort((a, b) => a - b)) for (const i of [...leftI].sort((a, b) => a - b)) { const v = sc.get(w + ":" + i); if (best === null || v > best[0]) best = [v, w, i]; }
+        if (!best) { for (const w of leftW) sh.who[w] = {i: -1, how: "absent"}; break; }
+        const [v, w, i] = best, others = [...leftI].filter(j => j !== i).map(j => sc.get(w + ":" + j)), next = others.length ? Math.max(...others) : -1;
+        if (v < cal.lo) { for (const w2 of leftW) sh.who[w2] = {i: -1, how: "absent"}; break; }
+        if (v >= cal.hi && v - next >= MATCH.margin) { sh.who[w] = {i, how: "sure", v: Math.round(v * 1000) / 1000}; gal[w].push(list[i]); leftI.delete(i); leftW.delete(w); continue; }
+        sh.who[w] = {i: -1, how: "ask", guess: i, v: Math.round(v * 1000) / 1000};
+        leftW.delete(w);
+      }
+    });
+  }
+  const asks = () => st.p.shots.flatMap((sh, s) => Object.entries(sh.who || {}).filter(([, d]) => d.how === "ask").map(([w]) => [s, +w]));
+  // who's in each shot (a very short one: as the shot before it)
+  function present(s) {
+    const P = st.p;
+    for (let k = s; k >= 0; k--) {
+      const sh = P.shots[k];
+      if (sh.who && Object.keys(sh.who).length) return P.cast.map((_, w) => (sh.who[w]?.i ?? -1) >= 0);
+      if (sh.t1 - sh.t0 >= SHORT_SHOT) break;
+    }
+    return P.cast.map(() => false);
+  }
+
+  // ---------------------------------------------------------------- the dialog
+  function open() {
+    const k = K();
+    if (!people().length) return toast("Add the Sims who'll perform to the scene first.", true);
+    if (k.S.playing) k.stopPlay();
+    st.job && (st.job.off = true);
+    k.dialog("Make a music video", `<div id="mvBody"><p class="hint">Looking for music videos you started…</p></div>`, box => {
+      st.box = box; box.classList.add("sc-mvdlg");
+      // (closed, or another dialog opened over it: the song, up to 200 MB, let go)
+      new MutationObserver((_, ob) => { if (!box.isConnected) { ob.disconnect(); if (st.box === box) release(); } }).observe($q("#scDialog") || document.body, {childList: true});
+    });
+    api("/api/studio/mv/list").then(r => start(r.videos || [])).catch(() => start([]));
+  }
+  function release() {
+    if (st.job) st.job.off = true;
+    if (st.url) URL.revokeObjectURL(st.url);
+    st.url = null; st.blob = null; st.feats = null; st.looks = new Map(); st.box = null;
+  }
+  const body = html => { const b = $q("#mvBody"); if (b) b.innerHTML = html; return b; };
+  function start(kept) {
+    const k = K();
+    const b = body(k.hintMore("Choose the song's video. Then click each performer once, and Studio finds them in every shot.",
+        "Each performer is copied onto a Sim in this scene, in the scene's setting, and the camera follows the video's shots. A whole song takes a long time to copy, often most of an hour, and it's kept as it goes, so you can stop and carry on later. Only the last three music videos are kept. The video never leaves this PC.")
+      + `<div class="sc-tools"><button type="button" class="btn small primary" id="mvFile">Choose the song's video…</button></div>`
+      + `<input type="file" id="mvFileIn" accept="video/mp4, video/webm, .mp4, .webm" hidden>`
+      + (kept.length ? `<h4>Carry on</h4><ul class="sc-list">${kept.map(r => `<li><span>${esc(r.name || "A music video")}${r.file ? " (made)" : r.parts ? ` (${r.parts} pieces of movement kept)` : ""}</span>`
+        + `<button type="button" class="btn small" data-mv-open="${esc(r.id)}">${r.file ? "Open" : "Carry on"}</button><button type="button" class="btn small" data-mv-del="${esc(r.id)}" title="Move it to the tracker's removed folder">Remove</button></li>`).join("")}</ul>` : ""));
+    if (!b) return;
+    const fin = $q("#mvFileIn");
+    $q("#mvFile").onclick = () => fin.click();
+    fin.onchange = () => { const f = fin.files[0]; fin.value = ""; if (f) newSong(f); };
+    b.querySelectorAll("[data-mv-open]").forEach(x => x.onclick = () => reopen(x.dataset.mvOpen));
+    b.querySelectorAll("[data-mv-del]").forEach(x => x.onclick = async () => {
+      try { await api("/api/studio/mv/delete", {id: x.dataset.mvDel}); toast("Removed"); open(); }
+      catch (e) { toast(`Couldn't remove it: ${why(e)}. Try again.`, true); }
+    });
+  }
+  // ---- 1. the song
+  async function newSong(file) {
+    const k = K();
+    if (!/\.(mp4|webm)$/i.test(file.name) && !/^video\/(mp4|webm)/.test(file.type)) return toast("Couldn't use that file: it isn't an MP4 or WebM video. Try another.", true);
+    const url = URL.createObjectURL(file), v = document.createElement("video");
+    v.muted = true; v.preload = "metadata"; v.src = url;
+    let dur = await new Promise(ok => { v.onloadedmetadata = () => ok(v.duration); v.onerror = () => ok(0); });
+    if (dur === Infinity) {   // (a WebM recorded live doesn't say how long it is: a seek to the end tells)
+      dur = await new Promise(ok => { const t = setTimeout(() => ok(0), 15000); v.ondurationchange = () => { if (Number.isFinite(v.duration)) { clearTimeout(t); ok(v.duration); } }; v.currentTime = 1e7; });
+    }
+    const vw = v.videoWidth, vh = v.videoHeight;
+    v.removeAttribute("src"); v.load();
+    if (!dur || !vw) { URL.revokeObjectURL(url); return toast("Couldn't open that video: its picture couldn't be read. Try it saved as an MP4 (H.264).", true); }
+    if (dur > MAX_SECONDS + 1) { URL.revokeObjectURL(url); return toast("Couldn't use that video: it's over 5 minutes long. Try a shorter one.", true); }
+    if (!await k.spaceFor(Math.ceil(file.size / 1e6) * 3 + 300, "this music video")) { URL.revokeObjectURL(url); return; }
+    const job = st.job = {off: false};
+    body(`<div id="mvProg">${progHtml(0, "Sending the video to the tracker")}</div>`);
+    try {
+      const vid = await k.sendVideo(file, pct => { const e = $q("#mvProg"); if (e) e.innerHTML = progHtml(pct, "Sending the video to the tracker"); }, () => job.off || !st.box?.isConnected);
+      if (!vid) { URL.revokeObjectURL(url); return; }
+      st.p = {v: 1, name: file.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Music video", dur: Math.round(dur * 1000) / 1000, vw, vh, kind: /webm/i.test(file.type) || /\.webm$/i.test(file.name) ? "webm" : "mp4",
+              stage: "cuts", cuts: [], shots: [], cast: [], opts: null, parts: []};
+      st.id = (await api("/api/studio/mv/save", {project: st.p, video: vid})).id;
+      if (st.url) URL.revokeObjectURL(st.url);
+      st.blob = file; st.url = url; st.feats = null; st.looks = new Map();
+      await cutsStep();
+    } catch (e) { URL.revokeObjectURL(url); body(`<p class="err">Couldn't start the music video: ${esc(why(e))}. Try again.</p>`); }
+  }
+  // the song fetched from the tracker, and its performers' Sims checked to be in this scene
+  async function songAndSims() {
+    const missing = st.p.cast.filter(c => simIndex(c) < 0).map(c => c.name);
+    if (missing.length) throw new Error(`${missing.join(" and ")} ${missing.length === 1 ? "isn't" : "aren't"} in this scene. Open the scene it was made in`);
+    if (st.url) return;
+    const r = await fetch(`/api/studio/mv/video?id=${encodeURIComponent(st.id)}`);
+    if (!r.ok) throw new Error("its video isn't kept any more");
+    st.blob = await r.blob(); st.url = URL.createObjectURL(st.blob);
+  }
+  async function reopen(id) {
+    body(`<div id="mvProg">${progHtml(null, "Opening it")}</div>`);
+    try {
+      const got = await api(`/api/studio/mv/project?id=${encodeURIComponent(id)}`);
+      if (st.url) URL.revokeObjectURL(st.url);
+      st.id = id; st.p = got.project; st.feats = null; st.looks = new Map(); st.url = null; st.blob = null;
+      if (got.out?.file) return doneStep(got.out.file);   // (saving it needs neither the scene's Sims nor the song)
+      await songAndSims();
+      if (st.p.stage === "cuts") return cutsStep();
+      if (st.p.stage === "cast" || st.p.stage === "find") return castStep();
+      if (st.p.stage === "ask") return askStep();
+      return makeStep(got.parts || [], got.out);
+    } catch (e) { body(`<p class="err">Couldn't open that music video: ${esc(why(e))}. Try again.</p>`); }
+  }
+  async function cutsStep() {
+    const k = K(), job = st.job = {off: false, tick: (a, n) => { const e = $q("#mvProg"); if (e) e.innerHTML = progHtml(100 * a / n, "Finding where the video cuts between shots"); }};
+    body(`<div id="mvProg">${progHtml(0, "Finding where the video cuts between shots")}</div>`);
+    try {
+      const cuts = await k.findCuts(st.url, 0, st.p.dur, job, st.p.kind === "mp4" ? st.blob : null);
+      if (!cuts) return;
+      const P = st.p, b = [0, ...cuts.filter(c => c > 0.05 && c < P.dur - 0.05), P.dur];
+      P.cuts = b.slice(1, -1);
+      P.shots = b.slice(0, -1).map((t0, i) => ({t0, t1: b[i + 1]}));
+      P.stage = "cast";
+      await save();
+      castStep();
+    } catch (e) { body(`<p class="err">Couldn't find the video's cuts: ${esc(why(e))}. Try again.</p>`); }
+  }
+  // ---- 2. cast once
+  function castStep() {
+    const k = K(), P = st.p;
+    const rows = P.cast.map((c, w) => `<li><span>${esc(nameOf(w))}, clicked at ${fmt(c.t)}</span><button type="button" class="btn small" data-mv-uncast="${w}">Remove</button></li>`).join("");
+    const b = body(`<p class="hint">${P.shots.length === 1 ? "The video is one shot." : `The video has ${P.shots.length} shots.`} Pause on a performer and click them, then choose their Sim. Up to ${MAX_CAST}.</p>`
+      + `<div class="sc-mvview"><video id="mvVid" muted playsinline controls preload="auto"></video><canvas id="mvDots" aria-hidden="true"></canvas></div>`
+      + `<div id="mvPick"></div>`
+      + (rows ? `<ul class="sc-list">${rows}</ul>` : "")
+      + `<div class="sc-dlg-end"><button type="button" class="btn primary" id="mvFind"${P.cast.length ? "" : " disabled"}>Find them in every shot</button></div>`);
+    if (!b) return;
+    const v = $q("#mvVid"), dots = $q("#mvDots");
+    v.src = st.url;
+    b.querySelectorAll("[data-mv-uncast]").forEach(x => x.onclick = async () => {
+      P.cast.splice(+x.dataset.mvUncast, 1); P.stage = "cast"; P.parts = [];
+      P.shots.forEach(sh => { delete sh.ans; delete sh.who; });   // (kept by place in the cast, which has just changed)
+      await api("/api/studio/mv/drop", {id: st.id}).catch(() => {});
+      await save().catch(() => {}); castStep();
+    });
+    $q("#mvFind").onclick = () => findStep();
+    // a click on the picture: the person there (as the photo pose model finds them), then whose Sim plays them
+    v.addEventListener("click", async e => {
+      if (P.cast.length >= MAX_CAST) return toast(`Up to ${MAX_CAST} performers.`, true);
+      e.preventDefault();
+      v.pause();
+      const r = v.getBoundingClientRect(), sc = Math.min(r.width / v.videoWidth, r.height / v.videoHeight), ox = (r.width - v.videoWidth * sc) / 2, oy = (r.height - v.videoHeight * sc) / 2;
+      const x = (e.clientX - r.left - ox) / (v.videoWidth * sc), y = (e.clientY - r.top - oy) / (v.videoHeight * sc);
+      if (x < 0 || y < 0 || x > 1 || y > 1 || y > 0.9) return;   // (the controls along the bottom stay the video's)
+      const t = v.currentTime, cv = grab(v), pick = $q("#mvPick");
+      pick.innerHTML = `<p class="hint">Finding who's there…</p>`;
+      let found;
+      try { found = await peopleIn(cv); } catch (err) { pick.innerHTML = `<p class="err">Couldn't find anyone there: ${esc(why(err))}. Try again.</p>`; return; }
+      const near = found.map(p => [p, (x >= p.box[0] && x <= p.box[2] && y >= p.box[1] && y <= p.box[3] ? 0 : 1) + Math.hypot(p.hip[0] - x, p.hip[1] - y)]).sort((a2, b2) => a2[1] - b2[1])[0];
+      if (!near || near[1] > 1.3) { pick.innerHTML = `<p class="hint">No one was found there. Try a frame where they're clearer.</p>`; return; }
+      const p = near[0], g = dots.getContext("2d");
+      dots.width = r.width; dots.height = r.height;
+      g.strokeStyle = "#4fc3f7"; g.lineWidth = 3;
+      g.strokeRect(ox + p.box[0] * v.videoWidth * sc, oy + p.box[1] * v.videoHeight * sc, (p.box[2] - p.box[0]) * v.videoWidth * sc, (p.box[3] - p.box[1]) * v.videoHeight * sc);
+      const taken = new Set(P.cast.map(c => c.sim)), free = people().filter(([i]) => !taken.has(k.simRec(i).guid));
+      if (!free.length) { pick.innerHTML = `<p class="hint">Every Sim in the scene has a performer. Add another Sim to the scene first.</p>`; return; }
+      pick.innerHTML = `<div class="sc-two">${k.field("Played by", `<select id="mvWho">${free.map(([i, a]) => `<option value="${i}">${esc(a.sim?.first || k.simRec(i).name)}</option>`).join("")}</select>`)}`
+        + `<button type="button" class="btn small primary" id="mvCastAdd">Add to the cast</button></div>`;
+      $q("#mvCastAdd").onclick = async () => {
+        const i = +$q("#mvWho").value, rec = k.simRec(i);
+        pick.innerHTML = `<p class="hint">Taking their look…</p>`;
+        try {
+          const [d] = await describe(cv, [p]);
+          P.cast.push({sim: rec.guid, name: (k.act(i)?.sim?.first || rec.name.split(" ")[0] || "Sim").slice(0, 60), t: Math.round(t * 1000) / 1000, x: Math.round(p.hip[0] * 1000) / 1000, y: Math.round(p.hip[1] * 1000) / 1000,
+                       box: p.box.map(q => Math.round(q * 1000) / 1000), look: null});
+          st.looks ||= new Map(); st.looks.set(rec.guid, summary([d]));
+          P.stage = "cast";
+          await save();
+          castStep();
+        } catch (err) { pick.innerHTML = `<p class="err">Couldn't take their look: ${esc(why(err))}. Try again.</p>`; }
+      };
+    });
+  }
+  // ---- 3. find them, then 4. ask
+  async function findStep() {
+    const k = K(), P = st.p, job = st.job = {off: false};
+    // (a performer clicked in an earlier visit: their look taken again from the frame they were clicked in)
+    const v = document.createElement("video");
+    v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = st.url;
+    body(`<div id="mvProg">${progHtml(0, "Looking at the performers")}</div><div class="sc-dlg-end"><button type="button" class="btn" id="mvStop">Stop</button></div>`);
+    $q("#mvStop").onclick = () => { job.off = true; castStep(); };
+    const say = (pct, text) => { const e = $q("#mvProg"); if (e) e.innerHTML = progHtml(pct, text); if (!st.box?.isConnected) job.off = true; };
+    try {
+      await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error("the video wouldn't open")); });
+      st.looks ||= new Map();
+      for (const c of P.cast) {
+        if (st.looks.has(c.sim)) continue;
+        await k.seekTo(v, c.t);
+        const cv = grab(v), found = await peopleIn(cv);
+        const p = found.sort((a, b) => Math.hypot(a.hip[0] - c.x, a.hip[1] - c.y) - Math.hypot(b.hip[0] - c.x, b.hip[1] - c.y))[0];
+        if (!p) throw new Error(`${c.name} couldn't be found where they were clicked. Remove them and click them again`);
+        st.looks.set(c.sim, summary(await describe(cv, [p])));
+      }
+      P.cast.forEach(c => { c.look = null; });
+      const t0 = performance.now();
+      if (!await findAll(v, job, say)) return;
+      P.cast.forEach(c => { c.look = st.looks.get(c.sim); });
+      castShots();
+      assign();
+      P.findSecs = Math.round((performance.now() - t0) / 100) / 10;
+      P.stage = "ask";
+      const looks = P.cast.map(c => c.look);
+      P.cast.forEach(c => { c.look = null; });   // (the looks stay in the page: the tracker keeps the boxes and choices)
+      try { await save(); } finally { P.cast.forEach((c, w) => { c.look = looks[w]; }); }
+      askStep();
+    } catch (e) { if (!job.off) body(`<p class="err">Couldn't find the performers: ${esc(why(e))}. Try again.</p>`); }
+    finally { v.removeAttribute("src"); v.load(); }
+  }
+  function askStep() {
+    const k = K(), P = st.p, left = asks(), sure = P.shots.reduce((n, sh) => n + Object.values(sh.who || {}).filter(d => d.how === "sure").length, 0);
+    const answered = P.shots.reduce((n, sh) => n + Object.keys(sh.ans || {}).length, 0);
+    if (!left.length) return optionsStep();
+    const [s, w] = left[0], sh = P.shots[s], list = sh.people || [];
+    const b = body(`<p class="hint">Found by their look ${sure === 1 ? "once" : sure + " times"}. ${answered ? `You've answered ${answered}. ` : ""}${left.length === 1 ? "One question left." : `${left.length} questions left.`}</p>`
+      + `<h4>Which one is ${esc(nameOf(w))}?</h4><p class="hint">At ${fmt(sh.t0)}, in a shot of ${(sh.t1 - sh.t0).toFixed(1)} s.</p>`
+      + `<div class="sc-mvview"><canvas id="mvAskCv" style="position:static;display:block;width:100%;height:auto" role="img" aria-label="A frame from that shot, each person numbered"></canvas></div>`
+      + `<div class="sc-tools">${list.map((_, i) => `<button type="button" class="btn small" data-mv-ans="${i}">${i + 1}</button>`).join("")}`
+      + `<button type="button" class="btn small" data-mv-ans="-1">Not in this shot</button></div>`
+      + `<div class="sc-dlg-end"><button type="button" class="btn" id="mvSkipAll" title="Leave them out of the shots still asked about">Leave the rest out</button></div>`);
+    if (!b) return;
+    const cv = $q("#mvAskCv"), v = document.createElement("video");
+    v.muted = true; v.preload = "auto"; v.src = st.url;
+    const mid = list[0]?.dets[Math.floor(list[0].dets.length / 2)]?.t ?? (sh.t0 + sh.t1) / 2;
+    v.onloadeddata = async () => {
+      await k.seekTo(v, mid);
+      const sc = Math.min(1, 960 / v.videoWidth);
+      cv.width = Math.round(v.videoWidth * sc); cv.height = Math.round(v.videoHeight * sc);
+      const g = cv.getContext("2d");
+      g.drawImage(v, 0, 0, cv.width, cv.height);
+      v.removeAttribute("src"); v.load();
+      g.lineWidth = 3; g.font = `bold ${Math.round(cv.height / 14)}px system-ui, sans-serif`;
+      list.forEach((p, i) => {
+        const d = p.dets.reduce((a, q) => Math.abs(q.t - mid) < Math.abs(a.t - mid) ? q : a, p.dets[0]), x = d.box[0] * cv.width, y = d.box[1] * cv.height;
+        g.strokeStyle = "#4fc3f7"; g.strokeRect(x, y, (d.box[2] - d.box[0]) * cv.width, (d.box[3] - d.box[1]) * cv.height);
+        g.fillStyle = "rgba(0,0,0,0.6)"; g.fillRect(x, y, cv.height / 10, cv.height / 10);
+        g.fillStyle = "#fff"; g.fillText(String(i + 1), x + cv.height / 40, y + cv.height / 13);
+      });
+    };
+    b.querySelectorAll("[data-mv-ans]").forEach(x => x.onclick = async () => {
+      (sh.ans ||= {})[w] = +x.dataset.mvAns;
+      if (st.feats) assign();   // (the answer joins their looks: later shots may be sure now)
+      else sh.who[w] = {i: +x.dataset.mvAns, how: "asked"};
+      await save().catch(() => {});
+      askStep();
+    });
+    $q("#mvSkipAll").onclick = async () => { for (const [s2, w2] of asks()) { (P.shots[s2].ans ||= {})[w2] = -1; P.shots[s2].who[w2] = {i: -1, how: "asked"}; } await save().catch(() => {}); optionsStep(); };
+  }
+  // ---- 5. choices, then made in parts
+  function optionsStep() {
+    const k = K(), P = st.p, o = P.opts || {hands: store.get("scMvHands", true), face: store.get("scMvFace", true), game: store.get("scMvGame", false), feet: true, camera: true, size: "720"};
+    const seen = P.cast.map((_, w) => P.shots.filter(sh => (sh.who?.[w]?.i ?? -1) >= 0).length);
+    const b = body(`<p class="hint">${P.cast.map((c, w) => `${esc(nameOf(w))} is in ${seen[w] === 1 ? "1 shot" : seen[w] + " shots"}`).join(", ")}.</p>`
+      + `<label class="sc-check"><input type="checkbox" id="mvHands"${o.hands ? " checked" : ""}> Copy their hands</label>`
+      + `<label class="sc-check"><input type="checkbox" id="mvFace"${o.face ? " checked" : ""}> Copy their faces</label>`
+      + `<label class="sc-check"><input type="checkbox" id="mvGame"${o.game ? " checked" : ""}> Move like a Sims 2 animation</label>`
+      + `<label class="sc-check"><input type="checkbox" id="mvFeet"${o.feet ? " checked" : ""}> Keep feet on the floor</label>`
+      + `<label class="sc-check" title="Each shot's camera follows the video's"><input type="checkbox" id="mvCam"${o.camera ? " checked" : ""}> Copy the camera</label>`
+      + k.field("Size", `<select id="mvSize"><option value="720"${o.size === "720" ? " selected" : ""}>720 lines (1280 by 720)</option><option value="1080"${o.size === "1080" ? " selected" : ""}>1080 lines (1920 by 1080)</option></select>`)
+      + k.hintMore("The Sims perform where they stand in the scene, with its background or lot behind them.", "Set up the scene's camera as you'd like the video's usual shot: closer shots in the video come closer from there. Copying the movement takes a long time, often most of an hour for a whole song; it's kept as it goes, so you can stop and carry on later.")
+      + `<div class="sc-dlg-end"><button type="button" class="btn" id="mvBack">Change the cast</button><button type="button" class="btn primary" id="mvGo">Make the video</button></div>`);
+    if (!b) return;
+    $q("#mvBack").onclick = async () => { P.stage = "cast"; P.parts = []; await api("/api/studio/mv/drop", {id: st.id}).catch(() => {}); await save().catch(() => {}); castStep(); };
+    $q("#mvGo").onclick = async () => {
+      const now = {hands: $q("#mvHands").checked, face: $q("#mvFace").checked, game: $q("#mvGame").checked, feet: $q("#mvFeet").checked, camera: $q("#mvCam").checked, size: $q("#mvSize").value === "1080" ? "1080" : "720"};
+      store.set("scMvHands", now.hands); store.set("scMvFace", now.face); store.set("scMvGame", now.game);
+      const changed = P.opts && ["hands", "face", "game", "feet", "camera"].some(x => P.opts[x] !== now[x]);
+      if (changed) await api("/api/studio/mv/drop", {id: st.id}).catch(() => {});
+      P.opts = now; P.parts = partsOf(); P.stage = "make";
+      try { await save(); } catch (e) { return toast(`Couldn't keep the choices: ${why(e)}. Try again.`, true); }
+      makeStep(changed ? [] : null);
+    };
+  }
+  // stretches of up to 24 seconds, each ending at a cut where there's one after the first 4 seconds
+  function partsOf() {
+    const P = st.p, out = [];
+    let a = 0;
+    while (a < P.dur - 1e-3) {
+      let b = Math.min(P.dur, a + PART_MAX);
+      if (b < P.dur) { const c = P.cuts.filter(x => x > a + PART_MIN && x <= b); if (c.length) b = c.at(-1); }
+      out.push([Math.round(a * 1000) / 1000, Math.round(b * 1000) / 1000]);
+      a = b;
+    }
+    return out;
+  }
+  // the framing the camera copy starts from: how tall a Sim stands in the finished picture with the scene's own camera
+  // (s3view's project: a 1.7 m Sim, the frame's scale times the zoom, over the lens distance, at the video's width to
+  // height), so each Sim is drawn as tall in the picture as their performer is in the video, close-ups included
+  function framing() {
+    const k = K(), [W, H] = SIZES[st.p.opts?.size] || SIZES["720"], fr = k.S.view?.frame || {s: 1}, c = k.S.scene.camtrack ? {zoom: k.S.scene.camtrack.zoom[0]} : k.cam();
+    return {hgt: Math.max(0.05, 1.7 * fr.s * (c.zoom || 1) * (W / H) / (k.S.view?.camera?.dist || 3.3868) / 2), fromMid: [0, 0], centre: true};
+  }
+  async function makeStep(have = null) {
+    const k = K(), P = st.p, job = st.job = {off: false};
+    if (have === null) { try { have = (await api(`/api/studio/mv/project?id=${encodeURIComponent(st.id)}`)).parts || []; } catch { have = []; } }
+    const done = new Set(have);
+    const todo = P.parts.map((_, n) => n).filter(n => P.cast.some((_, w) => !done.has(`${n}-${w}`)));
+    if (!todo.length) return renderStep();
+    body(`<div id="mvProg">${progHtml(100 * (P.parts.length - todo.length) / P.parts.length, "Copying the movement")}</div><p class="hint" id="mvEta"></p>`
+      + `<p class="hint">Keep the tracker's window open while it copies: it rests while the window is minimised.</p>`
+      + `<div class="sc-dlg-end"><button type="button" class="btn" id="mvStop">Stop</button></div>`);
+    $q("#mvStop").onclick = () => { job.off = true; };
+    const v = document.createElement("video");
+    v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = st.url;
+    const t0 = performance.now();
+    try {
+      await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error("the video wouldn't open")); });
+      // (the time left goes by each part's length times how many performers are in it: a crowded part takes far
+      // longer than one with a single dancer: on Vroom Vroom, about 10 minutes for a 23-second part with five)
+      const work = n => { const [a, b] = P.parts[n], on = new Set(); P.shots.forEach(sh => { if (sh.t1 > a && sh.t0 < b) for (const [w, d] of Object.entries(sh.who || {})) if (d.i >= 0) on.add(w); }); return (b - a) * (0.2 + on.size); };
+      let done = 0;
+      for (const [j, n] of todo.entries()) {
+        const say = (frac, text) => {
+          if (!st.box?.isConnected) job.off = true;
+          const e = $q("#mvProg"); if (e) e.innerHTML = progHtml(100 * (P.parts.length - todo.length + j + frac) / P.parts.length, text);
+        };
+        await makePart(v, n, job, say);
+        if (job.off) break;
+        done += work(n);
+        const rate = (performance.now() - t0) / 1000 / done, left = todo.slice(j + 1).reduce((s, m) => s + work(m), 0) * rate;
+        // (no guess until there's been real work to go by: a part with nobody in it takes no time)
+        const e = $q("#mvEta"), mins = Math.max(1, Math.round(left / 60));
+        if (e && performance.now() - t0 > 20000) e.textContent = `About ${mins} minute${mins === 1 ? "" : "s"} left for the movement, then the video is drawn.`;
+      }
+    } catch (e) { if (!job.off) body(`<p class="err">Couldn't copy the movement: ${esc(why(e))}. Try again.</p>`); return; }
+    finally { v.removeAttribute("src"); v.load(); }
+    if (job.off) { if (st.box?.isConnected) body(`<p class="hint">Stopped. What's been copied is kept: carry on from File, Make a music video.</p>`); return; }
+    renderStep();
+  }
+  // what the camera follows: each frame, their hips and how tall they'd stand (stature, so a close-up comes in close),
+  // as a few points; where the pose model lost them (often a close-up, only a head and shoulders showing), from where
+  // the people search found them in that shot
+  function camTrack(f, w, t0, step) {
+    const P = st.p, asp = (P.vw || 16) / (P.vh || 9);
+    const pts = (hip, h) => { const img = Array.from({length: 33}, () => [hip[0], hip[1]]); img[0] = [hip[0], hip[1] - 0.52 * h]; img[31] = [hip[0] - 0.1 * h / asp, hip[1] + 0.48 * h]; img[32] = [hip[0] + 0.1 * h / asp, hip[1] + 0.48 * h]; return {img}; };
+    return f.map((p, k) => {
+      if (p) return pts([(p.img[23][0] + p.img[24][0]) / 2, (p.img[23][1] + p.img[24][1]) / 2], stature(p.img, asp));
+      const t = t0 + k * step, sh = P.shots[shotAt(t)], d = sh?.who?.[w];
+      if (!d || d.i < 0 || !sh.people?.[d.i]) return null;
+      const q = sh.people[d.i].dets.reduce((a2, x) => Math.abs(x.t - t) < Math.abs(a2.t - t) ? x : a2);
+      return pts(q.hip, q.sz || (q.box[3] - q.box[1]) / 1.16);
+    });
+  }
+  async function makePart(v, n, job, say) {
+    const k = K(), P = st.p, [t0, t1] = P.parts[n], step = 1 / k.MOTION_FPS;
+    const N = Math.max(2, Math.min(k.MOTION_MAX * k.MOTION_FPS, Math.floor((t1 - t0) / step + 1e-6) + 1));
+    const cutFrames = P.cuts.filter(c => c > t0 && c < t0 + (N - 1) * step).map(c => Math.ceil((c - t0) / step - 1e-6));
+    const pinK = t => { const x = (t - t0) / step, q = Math.max(0, Math.min(N - 1, Math.round(x))); return cutFrames.includes(q) && x < q - 1e-6 ? q - 1 : q; };
+    const pins = [];
+    P.shots.forEach(sh => {
+      if (sh.t1 <= t0 || sh.t0 >= t1) return;
+      P.cast.forEach((_, w) => { const d = sh.who?.[w]; if (d && d.i >= 0) for (const q of sh.people[d.i].dets) if (q.t >= t0 && q.t < t1) pins.push({who: w, k: pinK(q.t), x: q.hip[0], y: q.hip[1]}); });
+    });
+    const inPart = new Set(pins.map(p => p.who));
+    const keep = (w, data) => api("/api/studio/mv/part", {id: st.id, n, who: w, data});
+    if (!inPart.size) { for (const w of P.cast.keys()) await keep(w, {absent: true}); return; }
+    say(0, `Finding the performers in ${fmt(t0)} to ${fmt(t1)}`);
+    const live = {get off() { return job.off; }, tick: (a, m) => say(0.6 * a / m, `Finding the performers in ${fmt(t0)} to ${fmt(t1)}`)};   // (stopped when the player stops)
+    const frames = await window.StudioScene.bodyPoints(v, t0, N, step, live, cutFrames, true, pins);
+    if (job.off) return;
+    if (!frames) throw new Error("the people in it couldn't be followed");
+    const tracks = window.StudioScene.follow(frames);
+    tracks.forEach(t => { t.aspect = frames.vw / frames.vh; t.cuts = frames.cuts; t.stillCamera = k.stillCamera(frames, t); });
+    for (const w of P.cast.keys()) {
+      if (job.off) return;
+      const i = simIndex(P.cast[w]), a = k.act(i), tr = inPart.has(w) && tracks.find(t => t.pick === w);
+      if (!tr || !a?.sk) { await keep(w, {absent: true}); continue; }
+      const what = `Copying ${nameOf(w)}'s movement in ${fmt(t0)} to ${fmt(t1)}`, span = 0.4 / P.cast.length, at = 0.6 + span * w;
+      say(at, what);
+      // (the closer looks report as they go: the second look the first fifth of this Sim's share, the hands and face the rest)
+      const looked = {...tr, f: tr.f.slice()}, sub = {get off() { return job.off; }, tick: (a2, m2) => say(at + span * (0.2 + 0.8 * a2 / Math.max(1, m2)), what)};
+      if (k.CAPTURE.second) await k.secondLook(v, looked, t0, step, sub, (a2, m2) => say(at + span * 0.2 * a2 / Math.max(1, m2), what));
+      if (k.CAPTURE.facing) await k.facingCheck(v, looked, t0, step, sub);
+      const detail = P.opts.hands || P.opts.face ? await k.detailPass(v, looked, t0, step, {hands: P.opts.hands, face: P.opts.face}, sub) : null;
+      if (job.off) return;
+      const m = window.StudioScene.motionFrom(a, window.StudioScene.cleanTrack(looked), P.opts.feet, false, false, detail, null, P.opts.game ? "game" : "");
+      const {report, ...motion} = m;
+      const cam = P.opts.camera ? window.StudioScene.cameraFrom(camTrack(looked.f, w, t0, step), frames, motion, false, t0, a, framing()) : null;
+      await keep(w, {motion, cam, seen: Math.round(1000 * looked.f.filter(Boolean).length / N) / 1000});
+    }
+  }
+
+  // ---------------------------------------------------------------- 6. drawing it and writing the MP4
+  // ISO base media file boxes (ISO/IEC 14496-12), written here: the tracker only appends the bytes it's sent
+  const enc = new TextEncoder();
+  const cat = list => { const n = list.reduce((s, x) => s + x.length, 0), o = new Uint8Array(n); let p = 0; for (const x of list) { o.set(x, p); p += x.length; } return o; };
+  const u8 = (...x) => Uint8Array.from(x);
+  const u16 = n => u8(n >>> 8 & 255, n & 255);
+  const u32 = n => u8(n >>> 24 & 255, n >>> 16 & 255, n >>> 8 & 255, n & 255);
+  const u64 = n => cat([u32(Math.floor(n / 2 ** 32)), u32(n >>> 0)]);
+  const box = (type, ...parts) => { const b = cat(parts.flat()); return cat([u32(8 + b.length), enc.encode(type), b]); };
+  const full = (type, ver, flags, ...parts) => box(type, u8(ver, flags >>> 16 & 255, flags >>> 8 & 255, flags & 255), ...parts);
+  const MATRIX = cat([0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000].map(u32));
+  const zeros = n => new Uint8Array(n);
+  function trak(id, kind, dur, mvTs, ts, mediaDur, w, h, stsd, tab, elst) {
+    const vid = kind === "vide";
+    return box("trak",
+      full("tkhd", 0, 3, u32(0), u32(0), u32(id), u32(0), u32(dur), zeros(8), u16(0), u16(0), u16(vid ? 0 : 0x100), u16(0), MATRIX, u32(vid ? w * 65536 : 0), u32(vid ? h * 65536 : 0)),
+      elst ? box("edts", full("elst", 0, 0, u32(elst.length), elst.map(x => cat([u32(x.dur), u32(x.media), u32(0x10000)])))) : [],
+      box("mdia",
+        full("mdhd", 0, 0, u32(0), u32(0), u32(ts), u32(mediaDur), u16(0x55c4), u16(0)),
+        full("hdlr", 0, 0, u32(0), enc.encode(kind), zeros(12), enc.encode(vid ? "Video\0" : "Sound\0")),
+        box("minf",
+          vid ? full("vmhd", 0, 1, zeros(8)) : full("smhd", 0, 0, zeros(4)),
+          box("dinf", full("dref", 0, 0, u32(1), full("url ", 0, 1))),
+          box("stbl", stsd,
+            full("stts", 0, 0, u32(tab.stts.length), tab.stts.map(([c, d]) => cat([u32(c), u32(d)]))),
+            tab.stss ? full("stss", 0, 0, u32(tab.stss.length), tab.stss.map(u32)) : [],
+            full("stsc", 0, 0, u32(1), u32(1), u32(1), u32(1)),
+            full("stsz", 0, 0, u32(0), u32(tab.sizes.length), tab.sizes.map(u32)),
+            full("co64", 0, 0, u32(tab.offsets.length), tab.offsets.map(u64))))));
+  }
+  const runs = durs => { const out = []; for (const d of durs) { if (out.length && out.at(-1)[1] === d) out.at(-1)[0]++; else out.push([1, d]); } return out; };
+  // the song's sound as samples to copy: {ts, sizes, durs, data (one array), stsd (its sample description, exactly
+  // as the song has it, or made for AAC encoded here), elst (the song's own start trim, if any)}
+  async function soundOf() {
+    const buf = new Uint8Array(await st.blob.arrayBuffer());
+    if (st.p.kind === "mp4") {
+      const MP4Box = await K().mp4box(), file = MP4Box.createFile();
+      let info = null;
+      file.onReady = i => { info = i; };
+      const ab = buf.buffer.slice(0); ab.fileStart = 0; file.appendBuffer(ab); file.flush();
+      const tr = info?.audioTracks?.[0];
+      if (!tr) return null;
+      const trk = file.getTrackById(tr.id), sd = trk.mdia.minf.stbl.stsd, samples = trk.samples || [];
+      if (!samples.length || !(sd.start >= 0)) return null;
+      const stsd = buf.slice(sd.start, sd.start + sd.size);   // (the song's own sample description, byte for byte)
+      const data = cat(samples.map(s => buf.subarray(s.offset, s.offset + s.size)));
+      // (the song's own edits, in the file's thousandths: a silent start kept as one, then where the sound starts;
+      // a length of 0, as fragmented files have, means "to the end")
+      const E = trk.edts?.elst?.entries || [], mts = info.timescale || 1000, aDur = samples.reduce((t, x) => t + x.duration, 0), edits = [];
+      if (E[0] && E[0].media_time < 0 && E[0].segment_duration > 0) edits.push({media: -1, dur: Math.round(E[0].segment_duration * 1000 / mts)});
+      const e = E.find(x => x.media_time >= 0);
+      if (e) edits.push({media: e.media_time, dur: e.segment_duration > 0 ? Math.round(e.segment_duration * 1000 / mts) : Math.max(0, Math.round((aDur - e.media_time) * 1000 / tr.timescale))});
+      return {ts: tr.timescale, sizes: samples.map(s => s.size), durs: samples.map(s => s.duration), data, stsd, elst: edits.length ? edits : null, copied: true};
+    }
+    // (a WebM: its sound decoded and encoded as AAC, two channels, 192 kbit/s)
+    if (typeof AudioEncoder === "undefined") return null;
+    const pcm = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(buf.buffer.slice(0));
+    const cfg = {codec: "mp4a.40.2", sampleRate: 48000, numberOfChannels: 2, bitrate: 192000};
+    if (!(await AudioEncoder.isConfigSupported(cfg).catch(() => ({}))).supported) return null;
+    const chunks = [];
+    let desc = null, bad = null;
+    const ae = new AudioEncoder({output: (c, md) => { const d = new Uint8Array(c.byteLength); c.copyTo(d); chunks.push(d); if (md?.decoderConfig?.description) desc = new Uint8Array(md.decoderConfig.description); }, error: e => { bad = e; }});
+    try {
+      ae.configure(cfg);
+      const L = pcm.getChannelData(0), R = pcm.numberOfChannels > 1 ? pcm.getChannelData(1) : L, STEP = 4800;
+      for (let i = 0; i < L.length; i += STEP) {
+        const n = Math.min(STEP, L.length - i), planar = new Float32Array(2 * n);
+        planar.set(L.subarray(i, i + n), 0); planar.set(R.subarray(i, i + n), n);
+        const ad = new AudioData({format: "f32-planar", sampleRate: 48000, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(i * 1e6 / 48000), data: planar});
+        try { ae.encode(ad); } finally { ad.close(); }
+      }
+      await ae.flush();
+    } finally { try { ae.close(); } catch {} }
+    if (bad || !desc || !chunks.length) return null;
+    // an MPEG-4 audio sample description: mp4a, then its esds (ES, decoder config, the AAC's own config, SL)
+    const dl = n => u8(0x80, 0x80, 0x80, n);
+    const dsi = cat([u8(5), dl(desc.length), desc]), dcd = cat([u8(4), dl(13 + dsi.length), u8(0x40, 0x15, 0, 0, 0), u32(192000), u32(192000), dsi]);
+    const es = cat([u8(3), dl(3 + dcd.length + 6), u16(1), u8(0), dcd, u8(6), dl(1), u8(2)]);
+    const mp4a = box("mp4a", zeros(6), u16(1), zeros(8), u16(2), u16(16), u16(0), u16(0), u32(48000 * 65536), full("esds", 0, 0, es));
+    return {ts: 48000, sizes: chunks.map(c => c.length), durs: chunks.map(() => 1024), data: cat(chunks), stsd: full("stsd", 0, 0, u32(1), mp4a), elst: null, copied: false};
+  }
+  function renderStep() {
+    const P = st.p;
+    body(`<div id="mvProg">${progHtml(0, "Drawing the video")}</div><p class="hint" id="mvEta"></p><div class="sc-dlg-end"><button type="button" class="btn" id="mvStop">Stop</button></div>`);
+    const job = st.job = {off: false};
+    $q("#mvStop").onclick = () => { job.off = true; };
+    renderAll(job).catch(e => e?.restart ? renderAll(job, true) : Promise.reject(e)).then(name => {
+      if (job.off || !name) { if (st.box?.isConnected) body(`<p class="hint">Stopped. What's been drawn is kept: carry on from File, Make a music video.</p>`); return; }
+      P.stage = "done"; save().catch(() => {});
+      doneStep(name);
+    }).catch(e => { if (st.box?.isConnected) body(`<p class="err">Couldn't draw the video: ${esc(why(e))}. Try again.</p>`); });
+  }
+  function doneStep(name) {
+    body(`<p>The music video is made: ${esc(name)}.</p><div class="sc-dlg-end"><button type="button" class="btn" id="mvAgain" title="Draw it again with the scene as it is now">Draw it again</button><button type="button" class="btn primary" id="mvGet">Save to your Downloads folder</button></div>`);
+    $q("#mvGet").onclick = () => { const a = document.createElement("a"); a.href = `/api/studio/mv/file?id=${encodeURIComponent(st.id)}`; a.download = name; document.body.appendChild(a); a.click(); a.remove(); toast("Saved to your Downloads folder"); };
+    $q("#mvAgain").onclick = async () => {
+      try { await songAndSims(); } catch (e) { return toast(`Couldn't draw it again: ${why(e)}. Try again.`, true); }
+      renderStep();
+    };
+  }
+  // the video, frame by frame: carried on from where the tracker's copy got to, if it matches
+  async function renderAll(job, fresh = false) {
+    const k = K(), P = st.p, [W, H] = SIZES[P.opts?.size] || SIZES["720"], N = Math.max(1, Math.round(P.dur * OUT_FPS));
+    if (typeof VideoEncoder === "undefined") throw new Error("this window can't encode video");
+    let codec = "avc1.640028", cfg = {codec, width: W, height: H, bitrate: W >= 1920 ? 10_000_000 : 6_000_000, framerate: OUT_FPS, avc: {format: "avc"}, latencyMode: "quality"};
+    if (!(await VideoEncoder.isConfigSupported(cfg).catch(() => ({}))).supported) { cfg = {...cfg, codec: codec = "avc1.42E028"}; if (!(await VideoEncoder.isConfigSupported(cfg).catch(() => ({}))).supported) throw new Error("this window can't encode H.264 video"); }
+    const say = (pct, text) => { if (!st.box?.isConnected) job.off = true; const e = $q("#mvProg"); if (e) e.innerHTML = progHtml(pct, text); };
+    // where the tracker's copy got to
+    const got = await api(`/api/studio/mv/project?id=${encodeURIComponent(st.id)}`);
+    let S0 = got.out?.state, at = got.out?.size || 0;
+    const ok0 = S0 && S0.v === 1 && S0.w === W && S0.h === H && S0.codec === codec && S0.n === N && S0.at <= at && S0.frames > 0;
+    if (!ok0 || fresh) S0 = null; else at = S0.at;
+    // the scene's view of its own, as Photo makes one
+    const have = k.shown(), its = k.drawnItems(), cast = P.cast.map(c => simIndex(c));
+    const slots = cast.map(i => have.indexOf(k.act(i)));
+    if (slots.some(x => x < 0)) throw new Error("a performer's Sim is hidden in the scene");
+    const ids = new Set(), walk = o => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === "object") for (const [key, val] of Object.entries(o)) {
+      if (key === "tex" || key === "coat") (Array.isArray(val) ? val.flat(2) : [val]).forEach(t => typeof t === "string" ? ids.add(t) : walk(t)); else if (key !== "pos" && key !== "uv" && key !== "tri") walk(val); } };
+    walk([have.map(a => a.stage), its.map(it => it.stage)]);
+    say(0, "Getting the Sims ready");
+    await Promise.all([...ids].map(f3dTex));
+    const big = document.createElement("canvas"), hidden = new Set();
+    let lost = false;
+    big.addEventListener("webglcontextlost", () => { lost = true; });
+    big.addEventListener("webglcontextrestored", () => { lost = false; });
+    let ready; const isReady = new Promise(r => { ready = r; });
+    const view = S3View(big, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: k.backdropOf, size: [W, H], onReady: () => ready(), shadows: () => !k.S.scene.noshadows,
+      ghost: q => q < have.length ? k.ghostOfActor(have[q]) : null, hidden: q => hidden.has(q), places: [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)]});
+    if (!view) throw new Error("3D isn't available");
+    k.heldFollow(view, q => { const j = have[q] ? its.indexOf(have[q].held) : -1; return j >= 0 ? have.length + j : undefined; });
+    const before = cast.map(i => k.act(i)?.shown || null);   // (the scene's own view as it was, put back after)
+    const proxies = cast.map(i => { const a = k.act(i); a.blinks ||= {seed: Math.random() * 1000}; return {...a, rec: {...a.rec, keys: [], motion: null, more: []}, blinks: a.blinks}; });
+    let enc2 = null;
+    try {
+      await Promise.race([isReady, new Promise(r => setTimeout(r, 6000))]);
+      view.setLights(k.lights());
+      have.forEach((a, q) => {   // (everyone else as they are in the scene)
+        if (a.shown) { if (a.shown.face) view.express(a.shown.face, q); view.poseActor(q, a.shown.bones); return; }
+        if (a.sk) view.poseActor(q, k.M.bonesOf(a.sk, k.M.world(a.sk)));
+      });
+      // the sound first (all of it, right after the file's start), then the pictures as they're made
+      let snd, avcC = S0 ? Uint8Array.from(S0.avcC) : null, sizes = S0 ? S0.sizes.slice() : [], keys = S0 ? S0.keys.slice() : [];
+      const ftyp = box("ftyp", enc.encode("isom"), u32(0x200), enc.encode("isomiso2avc1mp41"));
+      const mdatAt = ftyp.length;
+      if (!S0) {
+        say(0, "Copying the song's sound");
+        snd = await soundOf();
+        const head = cat([ftyp, u32(1), enc.encode("mdat"), u64(0)]);
+        await api("/api/studio/mv/out", {id: st.id, op: "start", data: b64(head)});
+        at = head.length;
+        const aState = snd ? {ts: snd.ts, sizes: snd.sizes, durs: runs(snd.durs), stsd: Array.from(snd.stsd), elst: snd.elst, copied: snd.copied, at} : null;
+        if (snd) for (let p = 0; p < snd.data.length; p += PIECE) {
+          const piece = snd.data.subarray(p, p + PIECE);
+          await api("/api/studio/mv/out", {id: st.id, op: "add", at, data: b64(piece)});
+          at += piece.length;
+        }
+        S0 = {v: 1, w: W, h: H, codec, n: N, fps: OUT_FPS, frames: 0, at, video0: at, sizes: [], keys: [], avcC: [], sound: aState};
+        await api("/api/studio/mv/out", {id: st.id, op: "add", at, data: "", state: S0});
+      }
+      const state = S0, first = state.frames;
+      // the encoder: its pieces gathered and sent about 2 MB at a time, with what's needed to carry on
+      let pend = [], pendBytes = 0, sentFrames = first, outFrames = first, encErr = null, lastTs = -1;
+      enc2 = new VideoEncoder({
+        output: (c, md) => {
+          const d = new Uint8Array(c.byteLength); c.copyTo(d);
+          if (md?.decoderConfig?.description) { const desc = new Uint8Array(md.decoderConfig.description); if (avcC && avcC.join() !== desc.join()) encErr = Object.assign(new Error("the picture's settings changed"), {restart: true}); avcC = desc; }
+          // (the file has no reordering table: frames must come out in order, as Chromium's H.264 encoder gives them)
+          if (c.timestamp < lastTs) encErr = new Error("the video encoder put frames out of order");
+          lastTs = c.timestamp;
+          if (c.type === "key") keys.push(outFrames + 1);
+          sizes.push(d.length); pend.push(d); pendBytes += d.length; outFrames++;
+        },
+        error: e => { encErr = e; }});
+      enc2.configure(cfg);
+      const flush = async () => {
+        if (!pend.length) return;
+        const data = cat(pend), n = pend.length;
+        pend = []; pendBytes = 0;
+        // (in slices the tracker takes; what's needed to carry on goes with the last, so a stop between slices
+        // carries on from the last whole send)
+        const s2 = {...state, frames: sentFrames + n, at: at + data.length, sizes: sizes.slice(0, sentFrames + n), keys: keys.filter(x => x <= sentFrames + n), avcC: Array.from(avcC || [])};
+        for (let p = 0; p < data.length; p += PIECE) {
+          const last = p + PIECE >= data.length, piece = data.subarray(p, p + PIECE);
+          await api("/api/studio/mv/out", {id: st.id, op: "add", at: at + p, data: b64(piece), ...(last ? {state: s2} : {})});
+        }
+        at += data.length; sentFrames += n;
+      };
+      // each frame: its part's movement, who's in the shot, and that shot's camera
+      const partOf = t => { const ps = P.parts; let q = 0; while (q < ps.length - 1 && t >= ps[q][1] - 1e-6) q++; return q; };
+      const loaded = {n: -1, m: []};
+      const load = async n => {
+        if (loaded.n === n) return;
+        loaded.m = await Promise.all(P.cast.map(async (_, w) => { const r = await fetch(`/api/studio/mv/part?id=${encodeURIComponent(st.id)}&n=${n}&who=${w}`); return r.ok ? r.json() : {absent: true}; }));
+        loaded.n = n;
+      };
+      const camAt = (T, t) => {
+        const n = T.zoom.length, f = Math.max(0, Math.min(n - 1, (t - T.at) * T.fps)), f0 = Math.floor(f), f1 = Math.min(n - 1, f0 + 1), w = f - f0, mix = q => T[q][f0] + (T[q][f1] - T[q][f0]) * w;
+        return {yaw: mix("yaw"), pitch: T.pitch, zoom: mix("zoom"), lift: mix("lift"), pan: [mix("px"), mix("py")]};
+      };
+      const alive = k.tl().alive !== false, t0 = performance.now();
+      for (let f = first; f < N; f++) {
+        if (job.off || encErr) break;
+        if (lost) throw new Error("the 3D picture was lost (what's drawn so far is kept, so carry on from File, Make a music video)");
+        const t = f / OUT_FPS, n = partOf(t), s = shotAt(t), here = present(s);
+        await load(n);
+        hidden.clear();
+        let lead = -1;
+        P.cast.forEach((_, w) => {
+          const part = loaded.m[w], q = slots[w];
+          if (!here[w] || !part || part.absent) {
+            hidden.add(q);
+            const j = its.indexOf(have[q].held); if (j >= 0) hidden.add(have.length + j);   // (and what they hold)
+            return;
+          }
+          if (lead < 0 && part.cam) lead = w;
+          const px = proxies[w];
+          px.rec.motion = {...part.motion, at: P.parts[n][0]};
+          k.showAt(px, t, alive);
+          if (px.shown) { view.poseActor(q, px.shown.bones); view.express(px.shown.face, q); }
+        });
+        const c = P.opts.camera && lead >= 0 ? camAt({...loaded.m[lead].cam, at: P.parts[n][0]}, t) : k.cam();
+        view.draw(c.yaw, -c.pitch * k.deg, c.zoom, c.lift, c.pan);
+        const vf = new VideoFrame(big, {timestamp: Math.round(f * 1e6 / OUT_FPS), duration: Math.round(1e6 / OUT_FPS)});
+        enc2.encode(vf, {keyFrame: f === first || f % KEY_EVERY === 0});
+        vf.close();
+        while (enc2.encodeQueueSize > 3 && !encErr) await new Promise(r => { enc2.addEventListener("dequeue", r, {once: true}); setTimeout(r, 100); });
+        if (pendBytes >= PIECE) await flush();
+        if (f % 15 === 0) {
+          const rate = (performance.now() - t0) / 1000 / Math.max(1, f - first + 1);
+          say(100 * f / N, `Drawing the video: ${fmt(t)} of ${fmt(P.dur)}`);
+          const e = $q("#mvEta"), mins = Math.max(1, Math.round((N - f) * rate / 60)); if (e) e.textContent = `About ${mins} minute${mins === 1 ? "" : "s"} left.`;
+        }
+      }
+      if (encErr) throw encErr;
+      await enc2.flush();
+      await flush();
+      if (job.off) return null;
+      // the index at the end, then the media box's length put in at the start, then renamed
+      say(100, "Finishing the file");
+      const vidOffsets = [];
+      let o = state.video0;
+      for (const z of sizes) { vidOffsets.push(o); o += z; }
+      const mdatEnd = o, mvDur = Math.round(P.dur * 1000), snd2 = state.sound;
+      const avcBox = box("avcC", avcC);
+      const avc1 = box("avc1", zeros(6), u16(1), zeros(16), u16(W), u16(H), u32(0x480000), u32(0x480000), u32(0), u16(1), zeros(32), u16(0x18), u16(0xffff), avcBox);
+      const traks = [trak(1, "vide", mvDur, 1000, OUT_FPS * 1000, sizes.length * 1000, W, H, full("stsd", 0, 0, u32(1), avc1),
+                          {stts: [[sizes.length, 1000]], stss: keys, sizes, offsets: vidOffsets}, null)];
+      if (snd2) {
+        const aOff = []; let ao = mdatAt + 16;
+        for (const z of snd2.sizes) { aOff.push(ao); ao += z; }
+        const aDur = snd2.durs.reduce((s2, [c2, d]) => s2 + c2 * d, 0);
+        traks.push(trak(2, "soun", snd2.elst ? snd2.elst.reduce((t, x) => t + x.dur, 0) : Math.round(aDur * 1000 / snd2.ts), 1000, snd2.ts, aDur, 0, 0, Uint8Array.from(snd2.stsd), {stts: snd2.durs, sizes: snd2.sizes, offsets: aOff}, snd2.elst));
+      }
+      const mvhd = full("mvhd", 0, 0, u32(0), u32(0), u32(1000), u32(mvDur), u32(0x10000), u16(0x100), zeros(10), MATRIX, zeros(24), u32(snd2 ? 3 : 2));
+      const moov = box("moov", mvhd, ...traks);
+      await api("/api/studio/mv/out", {id: st.id, op: "add", at: mdatEnd, data: b64(moov)});
+      await api("/api/studio/mv/out", {id: st.id, op: "patch", at: mdatAt + 8, data: b64(u64(mdatEnd - mdatAt))});
+      const fin = await api("/api/studio/mv/out", {id: st.id, op: "end", name: P.name});
+      P.renderSecs = Math.round((performance.now() - t0) / 100) / 10;
+      return fin.file;
+    } finally {
+      try { enc2?.close(); } catch {}
+      view.close();
+      cast.forEach((i, j) => {
+        const a = k.act(i), was = before[j];
+        if (!a) return;
+        a.shown = was;
+        if (was && a.slot !== undefined && k.S.view) { k.S.view.poseActor(a.slot, was.bones); k.S.view.express(was.face, a.slot); }
+        else { k.posed(a); k.express(a); }
+      });
+      k.draw();
+    }
+  }
+
+  // ---------------------------------------------------------------- for the measuring scripts (scratch trackers only)
+  // findBench({blob, kind, clicks: [{t, x, y, sim}]}): the cuts, the people in each shot and who was found where, as
+  // the dialog would have them, without the dialog
+  async function findBench(o) {
+    const k = K(), t0 = performance.now();
+    st.blob = o.blob; st.url = URL.createObjectURL(o.blob);
+    const v = document.createElement("video");
+    v.muted = true; v.preload = "auto"; v.src = st.url;
+    await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error("the video wouldn't open")); });
+    st.p = {v: 1, name: "bench", dur: v.duration, vw: v.videoWidth, vh: v.videoHeight, kind: o.kind || "mp4", cuts: [], shots: [], cast: [], parts: []};
+    const cuts = o.cuts || await k.findCuts(st.url, 0, v.duration, {off: false}, o.kind === "webm" ? null : o.blob);
+    const b = [0, ...cuts.filter(c => c > 0.05 && c < v.duration - 0.05), v.duration];
+    st.p.cuts = b.slice(1, -1); st.p.shots = b.slice(0, -1).map((x, i) => ({t0: x, t1: b[i + 1]}));
+    const t1 = performance.now();
+    st.looks = new Map();
+    for (const c of o.clicks) {
+      await k.seekTo(v, c.t);
+      const cv = grab(v), found = await peopleIn(cv);
+      const p = found.sort((a, b2) => Math.hypot(a.hip[0] - c.x, a.hip[1] - c.y) - Math.hypot(b2.hip[0] - c.x, b2.hip[1] - c.y))[0];
+      st.p.cast.push({sim: c.sim, name: c.sim, t: c.t, x: p ? p.hip[0] : c.x, y: p ? p.hip[1] : c.y});
+      if (p) st.looks.set(c.sim, summary(await describe(cv, [p])));
+    }
+    await findAll(v, {off: false}, () => {});
+    st.p.cast.forEach(c => { c.look = st.looks.get(c.sim); });
+    castShots(); assign();
+    const secs = (performance.now() - t1) / 1000;
+    st.p.cast.forEach(c => { c.look = null; });
+    v.removeAttribute("src"); v.load(); URL.revokeObjectURL(st.url);
+    const project = st.p;
+    return {cutSecs: (t1 - t0) / 1000, findSecs: secs, cal: project.cal, cast: project.cast, shots: project.shots, project};
+  }
+  // asks the bench answers by a function ask(shot, who) -> person index or -1, as the player would; the counts
+  function answerBench(ask) {
+    let asked = 0;
+    for (;;) {
+      const left = asks();
+      if (!left.length) break;
+      const [s, w] = left[0];
+      (st.p.shots[s].ans ||= {})[w] = ask(s, w);
+      asked++;
+      assign();
+    }
+    return {asked, shots: st.p.shots};
+  }
+
+  window.StudioMusicVideo = {open, findBench, answerBench, partsOf: () => partsOf(), get state() { return st; }, alike, calibrate};
+})();

@@ -16,6 +16,19 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.75** (music videos; 10 Dec): **Make a music video, in Scene's File menu.**
+  - Choose a song's video (MP4 or WebM, up to 5 minutes), pause on each performer and click them once, and choose
+    the Sim who plays them (up to 6). Studio finds the shots, then finds each performer in every shot by their look:
+    their build and clothes (two person re-identification models), the colours of their clothes and hair, and their
+    face where it's big enough.
+  - Where it isn't sure, it asks: a frame from the shot with each person numbered. On the two songs measured, between
+    a quarter and a half of the choices were asked, and one or two in a hundred were wrong or missed after that.
+  - Each performer's movement is copied onto their Sim with the usual choices (hands, face, Sims 2 animation, feet,
+    camera), in parts of up to 24 seconds that are kept as they're made. Stop at any time and carry on later from
+    the File menu.
+  - The video is drawn in the page as an MP4 (720 or 1080 lines, 30 frames a second), in the scene's own setting.
+    The song's sound is copied byte for byte from an MP4 (a WebM's is turned into AAC). The last 3 music videos are
+    kept.
 - **0.74** (full check, first in-game gates; 9 Dec): **fixes from four fresh-eyes reviews, and the Legacy game
   checks.**
   - Saving never writes over a list of photo Sims, kept pictures or sounds that couldn't be read (it used to lose
@@ -1352,6 +1365,11 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 - `web/scene.js`, `web/s3math.js` and `web/s3view.js`: loaded the first time Scene opens. Scene draws with its own
   WebGL 2 view and the same server routes as the Photo studio. One scene object holds everything; Undo and Redo keep
   only the parts a change touched (one Sim with their pose, the furniture list, the background), 200 steps.
+- `musicvideo.py` and `web/musicvideo.js` (0.75): the music video maker. The page file loads the first time it's
+  opened from Scene's File menu and uses Scene's own copying and drawing (`StudioScene.kit`). Each music video is a
+  folder in `<data>\studio\musicvideos` (the last 3): its song, the project as plain checked JSON, each part's
+  movement, and the MP4 as it's written (the page sends pieces with the offset they go at, so a stopped write carries
+  on). Its two person re-identification models are in `vendor/onnx` (`LICENSE-osnet.txt`), pinned by hash.
 - `dbpf_write.py` and `cc_check.py` (0.66): the package writer, its builders and the made folder, and the strict
   checker. See "Mods the tracker makes"; tests in `tests\test_ccwriter.py`.
 - Tests: `tests\test_studio.py` (layout, files, routes, hostile requests) and `tests\test_studio_page.py` (its own
@@ -1359,6 +1377,11 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 
 ## Known issues
 
+- Music videos (0.75): a Sim's travel across the floor starts again at each part (parts end at cuts where they can,
+  but a shot longer than 24 seconds is split inside the shot). The camera follows the first performer cast who is in
+  the shot. Effects, captions and speech bubbles aren't drawn. A question left unanswered leaves that performer out
+  of that shot. People the people search misses (small, far away or turned away) can't be picked, about 1 in 6
+  appearances on the songs measured.
 - A possible child (step 5) uses Studio's own furniture poses (0.37), not the game's plain "o-" seat poses, which
   come only with a neighbourhood Sim's own stage.
 - Carrying a baby isn't in (Scene draws from toddler up). Holding a pet (a cat's hug, the toss, a tickle) isn't in

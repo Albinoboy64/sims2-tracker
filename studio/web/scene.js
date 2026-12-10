@@ -4673,17 +4673,19 @@
   // the camera track: each frame's turn, zoom, pan and height, from the scene's camera as it is now
   // (a copy made again starts from the scene's own camera, not from wherever the last copy had left it: a track's
   // first frame is that camera; in orbit mode the camera looks at the lead Sim's hips, so it goes round them)
-  function cameraFrom(track, frames, motion, orbit, at, lead) {
+  function cameraFrom(track, frames, motion, orbit, at, lead, ref0 = null) {
     const T = S.scene.camtrack, now = cam();
     const c0 = T ? {yaw: T.yaw[0], pitch: T.pitch, zoom: T.zoom[0], lift: T.lift[0], pan: [T.px[0], T.py[0]]} : {...now, pan: [...now.pan]};
-    const hip0 = orbit && lead && worldOf(lead, "pelvis"), b = S.view?.camera?.base;
+    // (0.75: ref0.centre, a music video's: the camera centred on the lead Sim, as in orbit mode, since several Sims
+    // stand apart and the scene's camera looks at none of them in particular)
+    const hip0 = (orbit || ref0?.centre) && lead && worldOf(lead, "pelvis"), b = S.view?.camera?.base;
     if (hip0 && b) { c0.pan = [hip0[0] - b[0], hip0[1]]; c0.lift = hip0[2] - b[1]; }
     const n = motion.lift.length, W = frames.vw || 1, H = frames.vh || 1, bg = backgroundMoves(frames, track);
     const lt = lead?.rec?.place?.turn || 0, lc = Math.cos(lt), ls = Math.sin(lt);   // (the lead's travel, from their own space into the room's)
     const travelAt = f => motion.x && !orbit ? [(lc * motion.x[f] - ls * motion.y[f]) / 1000, (ls * motion.x[f] + lc * motion.y[f]) / 1000] : [0, 0];
     const fe = {zoom: oneEuro(MOTION_FPS, 0.8, 0.2), px: oneEuro(MOTION_FPS, 0.8, 0.2), py: oneEuro(MOTION_FPS, 0.8, 0.2), lift: oneEuro(MOTION_FPS, 0.8, 0.2), yaw: oneEuro(MOTION_FPS, 1, 0.3)};
     const out = {at, fps: MOTION_FPS, pitch: c0.pitch, yaw: [], zoom: [], px: [], py: [], lift: []};
-    let ref = null, last = null;
+    let ref = ref0 ? {hgt: ref0.hgt, fromMid: [...ref0.fromMid]} : null, last = null;   // (0.75: ref0, the music video's: one framing for every part of a song)
     for (let f = 0; f < n; f++) {
       const p = track[f] || last;
       if (bg[f]?.cut) for (const k in fe) fe[k].reset();   // (a cut: no smoothing across it)
@@ -4694,14 +4696,15 @@
       const fromMid = [(hip[0] - 0.5) * W / H / hgt, (hip[1] - 0.5) / hgt];
       ref ||= {hgt, fromMid};
       const yaw = c0.yaw + (orbit ? (motion.turn[f] - motion.turn[0]) / 1000 : 0);   // (0.55: from the scene's camera as it is)
-      const zoom = Math.max(ZOOM[0], Math.min(ZOOM[1], c0.zoom * Math.max(0.25, Math.min(4, hgt / ref.hgt))));
+      const zr = ref0?.centre ? [0.1, 30] : [0.25, 4];   // (0.75: a music video's close-ups come in far closer than one clip's steps)
+      const zoom = Math.max(ZOOM[0], Math.min(ZOOM[1], c0.zoom * Math.max(zr[0], Math.min(zr[1], hgt / ref.hgt))));
       const dxb = fromMid[0] - ref.fromMid[0], dyb = fromMid[1] - ref.fromMid[1];
       out.yaw.push(fe.yaw.f(yaw)); out.zoom.push(fe.zoom.f(zoom));
       // (0.27) a Sim that travels across the floor is followed, and the person's place in the picture is laid on top: a
       // camera that tracked the dancer keeps them where they were in shot, a still one lets them cross it
       const tw = travelAt(f);
       out.px.push(fe.px.f(c0.pan[0] + tw[0] + dxb * SIM_HEIGHT * Math.cos(yaw))); out.py.push(fe.py.f(c0.pan[1] + tw[1] - dxb * SIM_HEIGHT * Math.sin(yaw)));
-      out.lift.push(fe.lift.f(c0.lift + dyb * SIM_HEIGHT));
+      out.lift.push(fe.lift.f(c0.lift + dyb * SIM_HEIGHT + (ref0?.centre ? (motion.lift[f] || 0) / 1000 : 0)));   // (0.75: centred on the lead, so their hips' rise and fall is followed as their travel is)
     }
     for (const k of ["yaw", "zoom", "px", "py", "lift"]) out[k] = out[k].map(v => Math.round(v * 1000) / 1000);
     return out;
@@ -6612,6 +6615,14 @@
       + (m && !dis ? fixAdvice(a, r) : "")
       + (m && MOTION_REPORTS.get(r.guid) ? hintMore(esc(reportHead(MOTION_REPORTS.get(r.guid))), esc(reportLine(MOTION_REPORTS.get(r.guid), S.scene.free))) : "");
   }
+  // (0.75) the music video maker, in musicvideo.js: loaded the first time it's opened
+  let mvP = null;
+  async function musicVideo() {
+    try {
+      await (mvP ||= new Promise((ok, no) => document.head.appendChild(Object.assign(document.createElement("script"), {src: "/studio/musicvideo.js", onload: ok, onerror: () => { mvP = null; no(new Error("its files didn't load")); }}))));
+      window.StudioMusicVideo.open();
+    } catch (e) { toast(`Couldn't open the music video maker: ${lc(e.message || "it didn't load").replace(/\.$/, "")}. Try again.`, true); }
+  }
   // the dialog: a video (a file, or a direct link fetched on the button), the part to use and its speed, then who is who
   // restore (0.29): a search finished in the background, shown again as it was left
   function motionDialog(i, restore = null) {
@@ -7626,7 +7637,8 @@
       + `<div class="sc-grp" role="group" aria-label="Make">` + btn("scPhoto", "Photo", "Save this picture: size, format and more") + btn("scAnim", "Animate", "Poses on a timeline, played back smoothly", ` aria-pressed="${S.anim}"`)
       + (S.playing?.loopMs ? btn("scRecLoop", S.playing.rec ? "Recording…" : "Record one loop", "Save one run of what's playing as a video", S.playing.rec ? " disabled" : "") : "") + `</div>`
       + `<div class="sc-grp">` + menu("scFileMenu", "File", "Save this scene, or open another",
-          mi(`id="scSave"`, "Save scene", "Keep this scene to open again later (Ctrl+S)") + mi(`id="scOpen"`, "Open or start a scene", "Open a saved scene, or start a new one")) + `</div>`
+          mi(`id="scSave"`, "Save scene", "Keep this scene to open again later (Ctrl+S)") + mi(`id="scOpen"`, "Open or start a scene", "Open a saved scene, or start a new one")
+          + mi(`id="scMusicVideo"`, "Make a music video…", "Copy a whole song's dancers onto this scene's Sims")) + `</div>`
       + `<span class="sc-gap"></span>`
       + `<div class="sc-sheets">` + btn("scShowLeft", "In the scene", "Show the list of Sims and furniture", ` aria-expanded="${S.sheet === "left"}"`)
       + btn("scShowRight", "Selected", "Show the settings for what's selected", ` aria-expanded="${S.sheet === "right"}"`) + `</div>`
@@ -8158,7 +8170,7 @@
       if (pts) { S.scene.points = pts.dataset.scPoints; return sideAndTop(); }
       const id = t.closest("button")?.id;
       const acts = {
-        scUndo: () => step(true), scRedo: () => step(false), scPhoto: pictureDialog, scRecLoop: recordLoop, scSave: saveDialog, scOpen: openDialog, scKeys: keysCard, scClose: close,
+        scUndo: () => step(true), scRedo: () => step(false), scPhoto: pictureDialog, scRecLoop: recordLoop, scSave: saveDialog, scOpen: openDialog, scMusicVideo: musicVideo, scKeys: keysCard, scClose: close,
         scShowLeft: () => { S.sheet = S.sheet === "left" ? "" : "left"; sideAndTop(); }, scShowRight: () => { S.sheet = S.sheet === "right" ? "" : "right"; sideAndTop(); },
         scRemove: removeSel, scErrX: () => { S.err = ""; S.actors.forEach(a => { if (a.sim || a.rec.kid) a.err = ""; }); S.items.forEach(it => { it.err = ""; }); sideAndTop(); retryPictures(); refresh(); draw(); },
         scPlay: () => S.scene.pair && playPair(S.scene.pair), scStop: () => { stopPlay(); sideAndTop(); },
@@ -8705,5 +8717,9 @@
     set photoHairHead(v) { PH.hairHead = v; },
     set photoHairShape(v) { PH.hairShape = v; },
     set photoHairRange(v) { PH.hairRange = v; },
-    set photoHairK(v) { PH.hairK = v; }};
+    set photoHairK(v) { PH.hairK = v; },
+    // (0.75) what the music video maker (musicvideo.js) works with
+    kit: {S, M, deg, MOTION_FPS, MOTION_MAX, CAPTURE, act, simRec, isPet, shown, drawnItems, lights, backdropOf, heldFollow, ghostOfActor, cam, tl, showAt, posed, express, draw, stopPlay,
+          seekTo, boxOf, hipOf, colourOf, photoPoseOnce, faceModelOnce, faceFeatures, secondLook, facingCheck, detailPass, stillCamera, mp4box, sendVideo,
+          dialog, closeDialog, field, hintMore, busy, lc, spaceFor, sceneTitle, sideAndTop, findCuts}};
 })();
