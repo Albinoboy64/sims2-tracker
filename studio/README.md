@@ -16,6 +16,10 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.76** (songs into the game; 10 Dec): **Put a song in the game** (Scene's File menu). Your own MP3 or WAV goes
+  into one of the game's radio stations, or Create-a-Sim, Buy or Build mode's music, with Undo. Only songs like the
+  game's own pass (MP3 or 16-bit WAV at 44.1 kHz, no free-format MP3s, nothing damaged inside), and the game must be
+  closed. Seen in the Legacy game: the song was listed with the Pop station's own in Options, Audio.
 - **0.75** (music videos; 10 Dec): **Make a music video, in Scene's File menu.**
   - Choose a song's video (MP4 or WebM, up to 5 minutes), pause on each performer and click them once, and choose
     the Sim who plays them (up to 6). Studio finds the shots, then finds each performer in every shot by their look:
@@ -1266,6 +1270,13 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   - Undo moves the file out of Downloads into `<data>\made\undone`, because the game loads every .package in
     Downloads at any depth. A file changed since it was made is left alone, and nothing is ever deleted. Saves and the game's own files are never written. In-game tests use the Legacy copy only, never the
   Ultimate Collection.
+- **Songs (0.76).** The player's own song goes into a station's folder in the game's `Music` folder
+  (`MadeFolder.save_song`), only a folder the game made, with the same temporary name, read back, record ("music",
+  with its station) and Undo as a package. `gamemusic.check_song` reads it whole first and again from the disk: MP3
+  must be MPEG-1 Layer III frames at 44.1 kHz back to back from after any ID3v2 tag to an ID3v1 or APE tag at most
+  (a variable bit rate is fine, free format isn't); WAV must be RIFF with one 16-bit PCM format chunk at 44.1 kHz
+  and one data chunk, every chunk inside the file. 1 second to 15 minutes, 60 MB at most. All 389 station songs the
+  Legacy game ships pass. The game's own `settings` file in each station is never touched.
 - **Layout.**
   - Header version 1.1. Index version 7, type 2: 24-byte entries with the second instance. SimPE calls this 7.2 and
     the Mod The Sims wiki 7.1. It's what most of the Legacy game's 4,468 packages use (2,767 are 1.1 with type 2).

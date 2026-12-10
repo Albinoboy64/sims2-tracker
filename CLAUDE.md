@@ -67,6 +67,9 @@ heading.
   face 0xCCCEF852, the skin GZPS, GMND and CRES allowed there only, with strict checks first. The checker also covers
   SavedSims; names follow Body Shop's (see the README). Outfits, hair and skins are
   the game's own, never copied. Its in-game gates passed (10 Dec); built in Studio 0.73b.
+- **Songs** (0.76): the player's own MP3 or WAV into a station's folder in the game's `Music` folder, through
+  `MadeFolder.save_song` only, checked by `studio/gamemusic.check_song` before and after writing (MP3 or 16-bit WAV
+  at 44.1 kHz, like the game's own), with the same record and Undo. Never into a folder the game didn't make.
 - **Names and instances.** Scene-graph names are `##0x1c050000!s2t_<name>_<suffix>`. The instance is the CRC-24 of
   the name OR 0xFF000000, and the second instance is its CRC-32/MPEG-2, as `ccscan.name_key` works them out.
 - **No replacements or clashes.** Never a default replacement, never a clash.

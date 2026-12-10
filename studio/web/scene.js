@@ -3864,6 +3864,82 @@
     redraw();
     return true;
   }
+  // (0.76) The player's own song into one of the game's stations, with Undo. Sent in pieces (a request holds 4 MB).
+  const SONG_MAX = 60_000_000, SONG_PIECE = 2_000_000;
+  function songDialog() {
+    const st = {file: null, busy: false, msg: "", list: null, stations: [], err: ""};
+    const hood = () => S.scene.hood || "";
+    const load = async () => {
+      let got;
+      try { got = await api(`/api/studio/gamesongs?hood=${encodeURIComponent(hood())}`); }
+      catch (er) { got = {error: `Couldn't check the game's music: ${why(er)}. Try again.`}; }
+      st.list = got.songs || []; st.stations = got.stations || []; st.err = got.error || "";
+    };
+    dialog("Put a song in the game", `<div id="scSongBody"></div>`, box => {
+      const body = box.querySelector("#scSongBody");
+      const draw = () => {
+        const pick = store.get("scSongStation", "pop"), have = st.stations.some(x => x.key === pick) ? pick : st.stations[0]?.key;
+        body.innerHTML = hintMore("Your own song, played on one of the game's radio stations.",
+            "The tracker copies it into the game's Music folder, where the game keeps its own stations' songs, only while the game is closed. "
+            + "MP3 and WAV songs at 44.1 kHz work, like the game's own music. Undo moves the song out of the game into the tracker's data folder; nothing is deleted.")
+          + `<ol class="sc-phsteps"><li>Close The Sims 2.</li><li>Choose the song and a station, then press Put in the game.</li>`
+          + `<li>In the game, turn on a stereo or radio and pick that station. Songs for Create-a-Sim, Buy mode or Build mode play there instead.</li>`
+          + `<li>Your song is listed with the station's own in the game's Options, then Audio, where it can be switched off.</li></ol>`
+          + (st.err ? `<p class="hint sc-err" role="alert">${esc(st.err)}</p>` : "")
+          + `<div class="sc-songpick"><div class="sc-tools"><button type="button" class="btn small" id="scSongFile"${st.busy ? " disabled" : ""}>Choose a song…</button>`
+          + `<span class="hint">${st.file ? esc(st.file.name) : "No song chosen"}</span></div>`
+          + `<input type="file" id="scSongIn" accept=".mp3,.wav,audio/mpeg,audio/wav" hidden>`
+          + `<div class="sc-tools">${field("Station", `<select id="scSongStation"${st.stations.length ? "" : " disabled"}>${st.stations.map(x => `<option value="${esc(x.key)}"${x.key === have ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`)}`
+          + `<button type="button" class="btn small primary" id="scSongGo" title="Copies it into that station; the game must be closed"${st.file && st.stations.length && !st.busy ? "" : " disabled"}>Put in the game</button></div></div>`
+          + `<div id="scSongMsg" aria-live="polite">${st.msg}</div>`
+          + (st.list?.length ? `<h4>In the game</h4><ul class="sc-songs">${st.list.map((r, i) => `<li>“${esc(r.file.replace(/\.(mp3|wav)$/i, "").replace(/^Sims 2 Tracker /, ""))}” on ${esc(r.station_name)}`
+              + `${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"} <button type="button" class="btn small" data-song-undo="${i}" title="Takes it out of the game; nothing is deleted"${st.busy ? " disabled" : ""}>Undo</button></li>`).join("")}</ul>` : "");
+      };
+      body.addEventListener("click", async e => {
+        if (st.busy) return;
+        if (e.target.closest("#scSongFile")) return body.querySelector("#scSongIn").click();
+        const undo = e.target.closest("[data-song-undo]"), go = e.target.closest("#scSongGo");
+        if (!undo && !go) return;
+        st.busy = true;
+        let got;
+        try {
+          if (undo) {
+            st.msg = progHtml(null, "Taking it out of the game"); draw();
+            got = await api("/api/studio/gamesong/undo", {hood: hood(), file: st.list[+undo.dataset.songUndo].file});
+            if (!got.error) st.msg = `<p class="hint">Taken out of the game. The song is kept in the tracker's data folder.</p>`;
+          } else {
+            const f = st.file, station = body.querySelector("#scSongStation").value;
+            store.set("scSongStation", station);
+            const buf = new Uint8Array(await f.arrayBuffer());
+            for (let at = 0; at < buf.length; at += SONG_PIECE) {
+              st.msg = progHtml(at / buf.length, "Sending the song"); draw();
+              await api("/api/studio/gamesong/piece", {at, total: buf.length, b64: toB64(buf.subarray(at, at + SONG_PIECE))});
+            }
+            st.msg = progHtml(null, "Checking it and putting it in the game"); draw();
+            got = await api("/api/studio/gamesong", {hood: hood(), station, total: buf.length, name: f.name.replace(/\.[^.]+$/, "")});
+            if (!got.error) {
+              st.msg = `<p class="hint">Saved. It's on ${esc(got.station_name)} next time the game starts.</p>`;
+              st.file = null;
+            }
+          }
+        } catch (er) { got = {error: `Couldn't ${undo ? "undo it" : "put it in the game"}: ${why(er)}. Try again.`}; }
+        st.busy = false;
+        if (got?.error) st.msg = `<p class="hint sc-err" role="alert">${esc(got.error)}</p>`;
+        await load(); draw();
+      });
+      body.addEventListener("change", e => {
+        if (e.target.id === "scSongStation") store.set("scSongStation", e.target.value);
+        if (e.target.id !== "scSongIn") return;
+        const f = e.target.files[0]; e.target.value = "";
+        if (!f) return;
+        if (f.size > SONG_MAX) { st.msg = `<p class="hint sc-err" role="alert">Couldn't use that song: it's bigger than 60 MB. Try a shorter one.</p>`; return draw(); }
+        if (!/\.(mp3|wav)$/i.test(f.name)) { st.msg = `<p class="hint sc-err" role="alert">Couldn't use that song: the game plays MP3 and WAV songs. Try one of those.</p>`; return draw(); }
+        st.file = f; st.msg = ""; draw();
+      });
+      body.innerHTML = progHtml(null, "Looking at the game's music");
+      load().then(() => { if (body.isConnected) draw(); });
+    });
+  }
   function photoDialog(edit = null) {
     const ph = {run: 0, accOn: PH.accOn ?? (edit ? !!Object.keys(edit.acc || {}).length : undefined), sims: PH.simsStyle ?? !!edit?.sims, age: edit?.age || "Adult", spec: edit ? {...edit, fit: {...edit.fit}} : null, L: null, cv: null, strength: edit?.strength || 1.5, raw: null, id: edit?.id || null, n: 0};   // (1.5, the default: the photo as it is (0.62: fitNow draws and adjusts until the Sim matches); first, because the face model sees only about half a face's shape)
     PH.open = ph;   // (the bench reads the whole fit from here: the dialog shows one slider group, in steps of 5)
@@ -7712,7 +7788,8 @@
       + (S.playing?.loopMs ? btn("scRecLoop", S.playing.rec ? "Recording…" : "Record one loop", "Save one run of what's playing as a video", S.playing.rec ? " disabled" : "") : "") + `</div>`
       + `<div class="sc-grp">` + menu("scFileMenu", "File", "Save this scene, or open another",
           mi(`id="scSave"`, "Save scene", "Keep this scene to open again later (Ctrl+S)") + mi(`id="scOpen"`, "Open or start a scene", "Open a saved scene, or start a new one")
-          + mi(`id="scMusicVideo"`, "Make a music video…", "Copy a whole song's dancers onto this scene's Sims")) + `</div>`
+          + mi(`id="scMusicVideo"`, "Make a music video…", "Copy a whole song's dancers onto this scene's Sims")
+          + mi(`id="scGameSong"`, "Put a song in the game…", "Your own song on one of the game's radio stations")) + `</div>`
       + `<span class="sc-gap"></span>`
       + `<div class="sc-sheets">` + btn("scShowLeft", "In the scene", "Show the list of Sims and furniture", ` aria-expanded="${S.sheet === "left"}"`)
       + btn("scShowRight", "Selected", "Show the settings for what's selected", ` aria-expanded="${S.sheet === "right"}"`) + `</div>`
@@ -8244,7 +8321,7 @@
       if (pts) { S.scene.points = pts.dataset.scPoints; return sideAndTop(); }
       const id = t.closest("button")?.id;
       const acts = {
-        scUndo: () => step(true), scRedo: () => step(false), scPhoto: pictureDialog, scRecLoop: recordLoop, scSave: saveDialog, scOpen: openDialog, scMusicVideo: musicVideo, scKeys: keysCard, scClose: close,
+        scUndo: () => step(true), scRedo: () => step(false), scPhoto: pictureDialog, scRecLoop: recordLoop, scSave: saveDialog, scOpen: openDialog, scMusicVideo: musicVideo, scGameSong: songDialog, scKeys: keysCard, scClose: close,
         scShowLeft: () => { S.sheet = S.sheet === "left" ? "" : "left"; sideAndTop(); }, scShowRight: () => { S.sheet = S.sheet === "right" ? "" : "right"; sideAndTop(); },
         scRemove: removeSel, scErrX: () => { S.err = ""; S.actors.forEach(a => { if (a.sim || a.rec.kid) a.err = ""; }); S.items.forEach(it => { it.err = ""; }); sideAndTop(); retryPictures(); refresh(); draw(); },
         scPlay: () => S.scene.pair && playPair(S.scene.pair), scStop: () => { stopPlay(); sideAndTop(); },

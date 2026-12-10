@@ -2058,6 +2058,50 @@ class StudioRoutes(TempCase):
             self.assertIn("no record", self.req("POST", "/api/studio/photosim/ingame/undo", {"hood": "x", "file": "Sims 2 Tracker Dolma.package"})[1]["error"])
             self.assertEqual(len(self.req("GET", "/api/studio/photosim/ingame?hood=x")[1]["sims"]), 1)
 
+    def test_a_song_into_the_game_and_undo(self):
+        """(0.76) A song sent in pieces, put in a station the game made, listed, refused while the game is open, and
+        undone (the game folder a temporary one)."""
+        import base64 as b64m
+        import test_gamemusic
+        from studio import dbpf_write
+        game = os.path.join(self.data, "song game")
+        for d in ("Downloads", os.path.join("Music", "pop")):
+            os.makedirs(os.path.join(game, d))
+        running = [False]
+        song = test_gamemusic.mp3(3)
+        send = lambda at, piece, total=len(song): self.req("POST", "/api/studio/gamesong/piece", {"at": at, "total": total, "b64": b64m.b64encode(piece).decode()})
+        for body in ({"at": -1, "total": 5, "b64": "AAAA"}, {"at": 0, "total": 10 ** 9, "b64": "AAAA"}, {"at": 0, "total": 2, "b64": "AAAA"},
+                     {"at": True, "total": 5, "b64": "AAAA"}, {"at": 0, "total": 5, "b64": "!!"}):
+            self.assertEqual(self.req("POST", "/api/studio/gamesong/piece", body)[0], 400, body)
+        self.assertEqual(self.req("GET", "/api/studio/gamesongs?hood=nowhere")[1]["stations"], [])
+        with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g2"), lambda: running[0]))),                 mock.patch.object(studio, "_game_running", lambda: running[0]):
+            self.assertEqual(self.req("GET", "/api/studio/gamesongs?hood=x")[1], {"stations": [{"key": "pop", "name": "Pop"}], "songs": []})
+            half = len(song) // 2
+            self.assertEqual(send(0, song[:half]), (200, {"have": half}))
+            self.assertEqual(send(half + 5, song[half:])[0], 400)          # (a gap: refused)
+            self.assertEqual(send(half, song[half:]), (200, {"have": len(song)}))
+            for body in ({"station": "../pop", "total": len(song)}, {"station": "pop", "total": 0}):
+                self.assertEqual(self.req("POST", "/api/studio/gamesong", dict(body, hood="x"))[0], 400)
+            self.assertIn("wasn't all sent", self.req("POST", "/api/studio/gamesong", {"hood": "x", "station": "pop", "total": len(song) + 1})[1]["error"])
+            self.assertIn("no station", self.req("POST", "/api/studio/gamesong", {"hood": "x", "station": "rock", "total": len(song)})[1]["error"])
+            running[0] = True
+            self.assertIn("is open", self.req("POST", "/api/studio/gamesong", {"hood": "x", "station": "pop", "total": len(song)})[1]["error"])
+            running[0] = False
+            code, got = self.req("POST", "/api/studio/gamesong", {"hood": "x", "station": "pop", "total": len(song), "name": "My <song>: 1"})
+            self.assertEqual((code, got.get("file"), got.get("station_name"), got.get("seconds")), (200, "Sims 2 Tracker My song 1.mp3", "Pop", 3), got)
+            with open(os.path.join(game, "Music", "pop", "Sims 2 Tracker My song 1.mp3"), "rb") as fh:
+                self.assertEqual(fh.read(), song)
+            self.assertIn("wasn't all sent", self.req("POST", "/api/studio/gamesong", {"hood": "x", "station": "pop", "total": len(song)})[1]["error"])   # (the piece file went)
+            send(0, song)
+            self.assertEqual(self.req("POST", "/api/studio/gamesong", {"hood": "x", "station": "pop", "total": len(song), "name": "My song 1"})[1]["file"], "Sims 2 Tracker My song 1 2.mp3")
+            listed = self.req("GET", "/api/studio/gamesongs?hood=x")[1]["songs"]
+            self.assertEqual([(r["file"], r["station"], r["state"]) for r in listed], [("Sims 2 Tracker My song 1.mp3", "pop", "saved"), ("Sims 2 Tracker My song 1 2.mp3", "pop", "saved")])
+            send(0, song[:417] + b"junk" + song[421:])
+            self.assertIn("damaged or unusual", self.req("POST", "/api/studio/gamesong", {"hood": "x", "station": "pop", "total": len(song)})[1]["error"])
+            self.assertEqual(self.req("POST", "/api/studio/gamesong/undo", {"hood": "x", "file": "Sims 2 Tracker My song 1.mp3"}), (200, {"ok": True}))
+            self.assertEqual(sorted(os.listdir(os.path.join(game, "Music", "pop"))), ["Sims 2 Tracker My song 1 2.mp3"])
+            self.assertIn("no record", self.req("POST", "/api/studio/gamesong/undo", {"hood": "x", "file": "Sims 2 Tracker My song 1.mp3"})[1]["error"])
+
     def test_photo_sims_through_the_routes(self):
         sim = {"name": "Dolma", "sex": "f", "fit": {"uumodnosesmallbig": 0.4}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black"}
         code, got = self.req("POST", "/api/studio/photosim", {"sim": sim})

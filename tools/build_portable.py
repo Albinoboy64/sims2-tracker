@@ -840,7 +840,7 @@ def run_tests():
     took = {"test_phone": 9.4, "test_server": 7.1, "test_recovery": 6.2, "test_live": 6.0, "test_tidy": 5.7, "test_genetics": 3.2,
             "test_versions": 2.2, "test_modinstall": 2.2, "test_ccsources": 1.9, "test_modchanges": 1.7, "test_modarchive": 1.6,
             "test_ccscan": 1.6, "test_routes": 1.4, "test_map": 1.2, "test_past": 1.1, "test_games": 1.0,
-            "test_studio_page": 10.0, "test_studio": 1.0, "test_savedsim": 17.5}   # (Studio's own, while it's built: skipped without its folder)
+            "test_studio_page": 10.0, "test_studio": 1.0, "test_savedsim": 17.5, "test_gamemusic": 0.6}   # (Studio's own, while it's built: skipped without its folder)
     halves = [[], [], []]
     for m in sorted(others, key=lambda m: -took.get(m, 0.5)):   # each to the group with the least so far
         min(halves, key=lambda g: sum(took.get(x, 0.5) for x in g)).append(m)

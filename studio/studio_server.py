@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "0.75"
+VERSION = "0.76"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -2902,6 +2902,8 @@ WHATS_NEW = [
               "Studio asks only where it isn't sure who someone is.",
               "A whole song is copied in parts and kept as it goes, so you can stop and carry on later.",
               "The finished video is an MP4 at 720 or 1080 lines, with the song's own sound."]],
+    ["0.76", ["Put a song in the game (File menu): your own MP3 or WAV on one of the game's radio stations, with Undo.",
+              "A photo Sim can be put in the game from their dialog, with the steps to find them in Create-a-Sim's Sim Bin."]],
 ]
 
 
@@ -4191,6 +4193,113 @@ def photo_sim_out_of_game(h, sc, body):
     return {"ok": True}
 
 
+# (0.76) The player's own songs into the game's stations. The page sends a song in pieces (a request body holds at most
+# 4 MB) into <data>/studio/gamesong.part, then asks for it to go into a station; the part file is removed after.
+SONG_PART = "gamesong.part"
+
+
+def _song_part(sc):
+    return os.path.join(sc.root, SONG_PART)
+
+
+def game_song_piece(sc, body):
+    """Add one piece of the song being sent (at the offset the page says; 0 starts again)."""
+    from studio import gamemusic
+    at, total, b64 = body.get("at"), body.get("total"), body.get("b64")
+    if not isinstance(at, int) or not isinstance(total, int) or not isinstance(b64, str) or isinstance(at, bool) \
+            or not 0 <= at < total <= gamemusic.MAX_SONG or len(b64) > MAX_BODY:
+        raise Bad("bad request")
+    try:
+        piece = base64.b64decode(b64, validate=True)
+    except ValueError:
+        raise Bad("that isn't part of a song") from None
+    if not piece or at + len(piece) > total:
+        raise Bad("that piece doesn't fit the song")
+    path = _song_part(sc)
+    with _lock:
+        os.makedirs(sc.root, exist_ok=True)
+        have = os.path.getsize(path) if os.path.isfile(path) else 0
+        if at == 0:
+            have = 0
+        elif at != have:
+            raise Bad("a piece of the song went missing. Choose it again")
+        with open(path, "r+b" if at else "wb") as f:
+            f.seek(at)
+            f.write(piece)
+            f.truncate()
+    return {"have": at + len(piece)}
+
+
+def game_songs(h, sc, hood_key):
+    """The game's stations and the songs the tracker put in them (not undone): {stations, songs}."""
+    from studio import dbpf_write, gamemusic
+    try:
+        _, _, made = _ingame_place(h, sc, hood_key)
+    except Bad as e:
+        return {"stations": [], "songs": [], "error": "Couldn't find the game's music: %s. Open a neighbourhood first." % e}
+    stations = [{"key": k, "name": t} for k, t in gamemusic.stations(made.music)]
+    try:
+        m = made.manifest()
+    except dbpf_write.Refused as e:
+        return {"stations": stations, "songs": [], "error": str(e)}
+    names = dict(gamemusic.STATIONS)
+    songs = [{"file": r["file"], "station": r["station"], "station_name": names.get(r["station"], r["station"]),
+              "what": r.get("what"), "made": r.get("made"), "state": r["state"]}
+             for r in m["made"] if r.get("place") == "music" and not r.get("undone")
+             and (r["state"] != "pending" or os.path.isfile(os.path.join(made.music, r["station"], r["file"])))]
+    return {"stations": stations, "songs": songs}
+
+
+def game_song_in(h, sc, body):
+    """Put the song sent in pieces into a station of the neighbourhood's game (the player's click, game closed)."""
+    from studio import dbpf_write, gamemusic
+    station, total, name = body.get("station"), body.get("total"), body.get("name")
+    if not isinstance(station, str) or not gamemusic.STATION.fullmatch(station) or not isinstance(total, int) \
+            or isinstance(total, bool) or not 0 < total <= gamemusic.MAX_SONG:
+        raise Bad("bad request")
+    _, _, made = _ingame_place(h, sc, body.get("hood", ""))
+    if _game_running():
+        return {"error": "Couldn't put it in the game: The Sims 2 is open. Close the game, then try again."}
+    path = _song_part(sc)
+    try:
+        with open(path, "rb") as f:
+            raw = f.read(gamemusic.MAX_SONG + 1)
+    except OSError:
+        return {"error": "Couldn't put it in the game: the song wasn't all sent. Choose it again."}
+    if len(raw) != total:
+        return {"error": "Couldn't put it in the game: the song wasn't all sent. Choose it again."}
+    try:
+        kind, seconds = gamemusic.check_song(raw)
+    except gamemusic.SongError as e:
+        return {"error": "Couldn't put it in the game: %s." % e}
+    title = re.sub(r"[^A-Za-z0-9 _-]+", " ", name if isinstance(name, str) else "")
+    title = re.sub(r" {2,}", " ", title).strip()[:50].strip() or "A song"
+    stem, n = "Sims 2 Tracker " + title, 2
+    while os.path.lexists(os.path.join(made.music, station, "%s.%s" % (stem, kind))):
+        stem, n = "Sims 2 Tracker %s %d" % (title, n), n + 1
+    try:
+        rec = made.save_song("%s.%s" % (stem, kind), raw, station, "the song “%s”" % title)
+    except dbpf_write.Refused as e:
+        return {"error": str(e)}
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    return {"file": rec["file"], "station": station, "station_name": dict(gamemusic.STATIONS).get(station, station),
+            "seconds": round(seconds)}
+
+
+def game_song_out(h, sc, body):
+    """Undo: the song moved out of the station's folder into the tracker's data folder (never deleted)."""
+    from studio import dbpf_write
+    _, _, made = _ingame_place(h, sc, body.get("hood", ""))
+    try:
+        made.undo(body.get("file"), "music")
+    except dbpf_write.Refused as e:
+        return {"error": str(e)}
+    return {"ok": True}
+
+
 def handle_get(h, path, qs):
     """A GET under /studio/ or /api/studio/. h is server.Handler; returns its reply."""
     if path.startswith("/studio/mp/"):
@@ -4301,6 +4410,8 @@ def handle_get(h, path, qs):
             return h._send(200, {"sliders": got})
         if path == "/api/studio/photosim/ingame":   # (0.73b: the photo Sims put into this neighbourhood's game)
             return h._send(200, photo_sims_in_game(h, _scenes(h), qs.get("hood", [""])[0]))
+        if path == "/api/studio/gamesongs":   # (0.76: the game's stations and the songs put in them)
+            return h._send(200, game_songs(h, _scenes(h), qs.get("hood", [""])[0]))
         if path == "/api/studio/photosims":
             planner = h._get_planner()
             if PHOTO_GAME_MODEL and planner.status() == "ready":   # (0.64: older photo Sims moved to the game's face model, once)
@@ -4534,6 +4645,12 @@ def handle_post(h, path, body):
             return h._send(200, photo_sim_into_game(h, sc, body))
         if path == "/api/studio/photosim/ingame/undo":
             return h._send(200, photo_sim_out_of_game(h, sc, body))
+        if path == "/api/studio/gamesong/piece":   # (0.76: a song into the game, sent in pieces, on the player's click)
+            return h._send(200, game_song_piece(sc, body))
+        if path == "/api/studio/gamesong":
+            return h._send(200, game_song_in(h, sc, body))
+        if path == "/api/studio/gamesong/undo":
+            return h._send(200, game_song_out(h, sc, body))
         if path == "/api/studio/photo/fit":
             rows, deltas = body.get("rows"), body.get("d")
             if body.get("sex") not in ("f", "m") or not isinstance(rows, list) or not isinstance(deltas, list) or not 10 <= len(rows) == len(deltas) <= 600:
@@ -4667,10 +4784,10 @@ def handle_post(h, path, body):
 
 # Every route Studio serves (a test checks each handler's path is listed; one example for each pattern), so the
 # cross-site and hostile-request checks cover them all
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json",
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/gamesongs", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/sounds/voices1.json",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/photo/hairs.json", "/api/studio/photo/outfits.json",
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file"]
-POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench",
+POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete"]

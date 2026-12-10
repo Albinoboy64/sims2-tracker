@@ -1765,6 +1765,21 @@ owner said it's fine, so it doesn't hold back a public release.
 - The people search misses about 1 in 6 appearances: small, far-off dancers, and dancers in matching black.
 - A held-out song: the setting was tuned on both measured songs, so a new song will do somewhat worse.
 
+### 0.76, songs into the game (10 Dec, overnight run)
+Scene's File menu, Put a song in the game: the page sends the song in 2 MB pieces (`/api/studio/gamesong/piece`,
+the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/studio/gamesong` checks it and
+`MadeFolder.save_song` writes it into `Music\<station>` (place "music", with its station, in the per-game record).
+- **The check against real files.** All 389 station songs in the Legacy install's Sound packages (Pop, Jazz, CAS,
+  Buy, Build and the rest, every one MPEG-1 Layer III at 44.1 kHz) pass. The 275 sound effects at 32 kHz and the six
+  at 22.05 kHz are refused, and they aren't station music. The only songs elsewhere on the PC were 44 test WAVs inside
+  a Python library, all unusual kinds (24-bit, float, big-endian, cut short), and all were refused with a reason.
+- **In the Legacy game.** A 208-second Pop song taken from the game's own files was put in as "Sims 2 Tracker Studio
+  test song" (the same writer as the button). After a restart the game listed it with Pop's own songs in Options,
+  Audio, switched on. The station's `settings` file wasn't changed by the tracker, and wasn't changed by the game
+  either (it's written when the list is changed). Undo then moved the song out.
+- **The dialog** (scratch copy): a 5 MB song sent in three pieces and saved, listed with its station, and undone.
+  The steps name where the song is found in the game.
+
 ## Version notes
 
 - **0.64** (4e0f662): the game's face model, the held-pose expressions, the regression and other-age tools. Photo
