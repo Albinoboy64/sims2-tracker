@@ -1460,6 +1460,36 @@ game at 2560 x 1440. The test package was taken out of Downloads afterwards; Dow
      list is filtered by group. The tracker's rules forbid that group, so only with the owner's say, on the Legacy
      copy, and removed afterwards.
   3. **Stop here:** photo Sims stay in Studio, which is where they are today.
+
+  The owner chose the saved Sim (10 Dec).
+
+### Saved Sim route, first look (10 Dec)
+- **What a Sim the game can offer looks like.** No SavedSims folder or Body Shop exists on this PC, but the game's
+  own premade Sims are kept the same way in `Catalog\Bins\globalcatbin.bundle.package` (208 of them, each in its own
+  group). Each has:
+  - AGED, the body record (age, sex, skin, hair and eye colours, outfit list);
+  - 0xCCCEF852, the baked face;
+  - a skin GZPS;
+  - the face mesh chain (GMDC, GMND and SHPE, two of each where there's a LOD15, plus CRES and a TXMT);
+  - three 3IDR link lists;
+  - a BINX catalogue entry, whose 3IDR points to the AGED as the object and to a collection (COLL, type
+    `gamesim`) as its bin.
+
+  Create-a-Sim's Sim Bin (the button beside the dice on step 1) shows exactly the 24 adult women of the
+  `gamesim` collection the test Sim pointed to. Its other tab is the player's own collections, and it has no way to
+  save a Sim.
+- **Four tests, none listed.** A premade's records were copied into a package of its own (`tools/savedsim_test.py`,
+  14 or 20 records, read back cleanly) and put in the Legacy copy's new SavedSims folder: under the file's own group
+  (0xFFFFFFFF) with a plain name; the same with a 16-hex-digit name, as Body Shop names its files; with a group of
+  its own (0x7E5A1C0x) and a hex name; and in Downloads instead. Create-a-Sim's Sim Bin stayed at 24 adult women
+  each time, so the game offered none of them. The game was closed by force, so it wrote no Groups.cache, and the
+  test can't show whether the files were opened at all.
+- **Not known yet:** what a real Body Shop file has that a premade's records don't (perhaps a ToolSim bin entry, a
+  name string, a thumbnail, or a resource Body Shop alone writes). The decompile shows the catalogue reading
+  SavedSims at its top level only (Code.c 2224504, 2209557), but the filter goes through virtual calls again.
+- **Next:** one real saved Sim made by Body Shop, from a trusted site (a download that needs the owner's yes), to
+  copy its layout exactly. Then the same test with a photo Sim's face in it.
+- The Legacy copy was put back as it was: the SavedSims folder removed and Downloads back to its five mods.
 - **A Sim made, saved and loaded without the test package:** Gateb Gatebtest (E001_User00490, heavier body) was
   made in Create-a-Sim, put in the Family Bin (the game saved the neighbourhood), and after the package was taken
   out and the game restarted, her family opened and she was drawn normally. Her file holds her own baked face
