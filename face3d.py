@@ -1126,6 +1126,42 @@ def face_morphs(head, V=None, turns=None):
             "d": _b64("f", [c for v in range(n) for k in range(4) for c in moves[k][v]])}
 
 
+def pet_morphs(mesh):
+    """(Studio 0.82) A pet head's blend shapes as face_morphs gives a Sim's. A pet's head comes in pieces (the face,
+    eyes, teeth and tongue each their own linkage) and only some carry blend shapes, so they're read piece by piece
+    in the order element() joins the points, a piece without them moving nothing. None if there are none."""
+    g = mesh.__dict__.get("_g")
+    if not g or not g.get("morphs"):
+        return None
+    idx, d, seen = bytearray(), [], []
+    for li, *_ in g["groups"]:
+        if li in seen or li >= len(g["links"]):
+            continue
+        seen.append(li)
+        n = g["links"][li][1]
+        els = [g["els"][k] for k in g["links"][li][0]]
+        slots = next((e[2] for e in els if e[0] == E_MORPH_SLOTS and e[1] == 0 and e[2]), b"")
+        moves = [next((e[2] for e in els if e[0] == E_MORPH_DELTAS and e[1] == k and e[2]), b"") for k in range(4)]
+        if len(slots) != 4 * n:
+            idx += bytes(4 * n); d += [0.0] * (12 * n)
+            continue
+        idx += slots
+        m = [list(struct.iter_unpack("<3f", x)) if len(x) == 12 * n else [(0.0, 0.0, 0.0)] * n for x in moves]
+        d += [c for v in range(n) for k in range(4) for c in m[k][v]]
+    if len(idx) != 4 * len(mesh.v):
+        return None
+    return {"names": [b for _, b in g["morphs"]], "groups": [a for a, _ in g["morphs"]],
+            "idx": base64.b64encode(bytes(idx)).decode(), "d": _b64("f", d)}
+
+
+def _morph_points(morph, used):
+    """face_morphs' blend shapes for only the points `used` (in that order), as a piece made of them is numbered."""
+    idx = base64.b64decode(morph["idx"])
+    d = struct.unpack("<%df" % (len(base64.b64decode(morph["d"])) // 4), base64.b64decode(morph["d"]))
+    return dict(morph, idx=base64.b64encode(bytes(c for j in used for c in idx[4 * j:4 * j + 4])).decode(),
+                d=_b64("f", [x for j in used for x in d[12 * j:12 * j + 12]]))
+
+
 def facepose(d):
     """{blend shape: weight} of a face pose animation (cAnimResourceConst). Its channel names come as one run of
     zero-ended names, then a record per channel (u16 key count, u16 format, a placeholder), and the keys at the
@@ -2119,6 +2155,9 @@ class _Reader:
 
 
 _FACE_TARGETS = ("faceblends", "topteethblends", "botteethblends")   # an animation's face: blend shape weights
+# (Studio 0.82) a pet's face in its own animations (eyelids, brows, sniff, smile, snarl, growl, howl): kept apart as
+# "petmorphs", so the tracker's own pet views stay as they are; Studio's pet interactions use them
+_PET_FACE_TARGETS = ("dufaceblends", "lufaceblends", "fufaceblends", "wufaceblends", "kufaceblends")
 
 
 def read_anim(d):
@@ -2160,6 +2199,7 @@ def read_anim(d):
             for c in t[3]:
                 c["comp"] = [r.take("HBBI")[:2] for _ in range((c["flags"] >> 29) & 7)]
         out = {"ticks": ticks, "skeleton": skeleton, "bones": {}, "ik": {}, "morphs": {}}
+        pet = {}
         for t in targets:
             for c in t[3]:
                 kind = (c["flags"] >> 22) & 7
@@ -2167,6 +2207,9 @@ def read_anim(d):
                 keys = [_anim_keys(r, nk, packed, dur) for nk, packed in c["comp"]]
                 if t[2] in _FACE_TARGETS and kind == 0 and len(keys) == 1:   # the face's blend shapes (expressions)
                     out["morphs"][c["name"]] = keys[0]
+                    continue
+                if t[2] in _PET_FACE_TARGETS and kind == 0 and len(keys) == 1:
+                    pet[c["name"]] = keys[0]
                     continue
                 if t[2] != skeleton:   # the body (auskel, tuskel, cuskel, puskel: the animation names its skeleton)
                     continue
@@ -2176,6 +2219,8 @@ def read_anim(d):
                     out["bones"].setdefault(c["name"], {})["pos"] = keys
                 elif kind == 0 and len(keys) == 1 and c["name"].endswith("_a"):
                     out["ik"][c["name"]] = keys[0]
+        if pet:
+            out["petmorphs"] = pet
     except (struct.error, IndexError, UnicodeDecodeError) as e:
         raise ValueError("unreadable animation: %s" % e)
     if not out["bones"] and not out["morphs"]:
@@ -4711,6 +4756,10 @@ class Planner:
                         piece = mesh_json([V[j] for j in used], [mesh.uv[j] for j in used], [(new[a], new[b], new[c]) for a, b, c in tris], nor)
                         if played or studio:
                             piece["rig"] = skin_json(mesh, used)
+                        if studio and gname == "face" and stage["face"] is None:   # (Studio 0.82: its blend shapes, for its face in interactions)
+                            got = pet_morphs(mesh)
+                            if got:
+                                piece["morph"] = _morph_points(got, used)
                         if gname == "face" and stage["face"] is None:
                             stage["face"], stage["tex"] = piece, tex
                         elif tex["alpha"]:

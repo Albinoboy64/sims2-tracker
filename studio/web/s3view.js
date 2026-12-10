@@ -492,7 +492,7 @@ void main() {
       dirtyShadow(actor);
       for (const rig of rigs) {
         if (rig.pt.actor !== actor) continue;
-        const w = rig.names.map((nm, k) => weights && /^(faceblends|topteethblends|botteethblends)$/.test(rig.groups[k]) ? weights[nm] || 0 : 0);
+        const w = rig.names.map((nm, k) => weights && /^(faceblends|topteethblends|botteethblends|[dlfwk]ufaceblends)$/.test(rig.groups[k]) ? weights[nm] || 0 : 0);
         const p = rig.base.slice();
         if (weights) for (let v = 0; v < p.length / 3; v++) for (let k = 0; k < 4; k++) {
           const f = w[rig.idx[4 * v + k]];

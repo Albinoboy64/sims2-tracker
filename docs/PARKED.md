@@ -47,15 +47,13 @@ here when it's built. Already built in Studio's Scene (hidden from releases unti
 furniture styles, the dining set, rooms with soft shadows, using furniture, Sims lying on one side in bed, and posing
 pets.
 
-- **The playful cuddle in bed:** fails the "do the legs reach" check (its leg targets sit under the covers); offer it
-  with that check relaxed for beds, after a look.
+- **Built in Studio's Scene since:** the playful cuddle in bed ("Play in bed", 0.38, laid over relaxing in bed);
+  children, toddlers and babies together (0.36-0.37, each skeleton's own scale); Sims with pets (0.37: praise, scold,
+  play and more); pet faces in those interactions (0.82). They come to the classic Photo studio with stage 2.
 - **More furniture:** things held while a Sim uses a piece (a bowl, knitting needles): Studio's Holding has the
   game's hand props (0.46), not yet the ones its furniture animations hand over.
-- **Children, toddlers and babies together:** the game's `a2c`, `c2c` and toddler animations, with each skeleton's
-  own scale.
-- **Pets with Sims:** the game's Sim-with-dog and Sim-with-cat animations (`a2d`, `a2f`); the classic Photo studio
-  still can't pose pets (Studio's Scene can).
-- **Pet faces:** a pet's head has 15 blend shapes, unused so far: pet expressions and face animations.
+- **Pet expressions:** a posed pet's own expression menu; each kind of pet has its own face channels, so each needs
+  its own list taken from the game's pet poses.
 - **Toddler expressions:** their face rig differs from the adults'; the game's toddler face poses need their own
   reader.
 ## Waiting on game research

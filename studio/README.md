@@ -16,6 +16,14 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.82** (pet faces; 10 Dec): a pet's head has 15 blend shapes (eyelids, brows, sniff, smile, snarl, growl, howl;
+  cats, puppies and kittens fewer, under their own names), which the game's pet animations move. Studio's Scene now
+  reads them: the pet's half of each interaction with a Sim (praise, scold, play and so on) carries its face frames,
+  and the pet's head is drawn with its blend shapes. A pet's head comes in pieces and only the face carries them, so
+  `face3d.pet_morphs` reads them piece by piece. Shared code, Studio only: the animation reader keeps a pet's face
+  apart (`petmorphs`), and `pet_face` adds the shapes only for Studio, so the tracker's own views are unchanged
+  (`tools/face_regress.py hashes`: 63 of 63 identical). Not yet: an expression menu for a posed pet (each kind of
+  pet has its own channels, so it needs its own list from the game's poses).
 - **0.81** (music video loose ends; 10 Dec): where a shot is longer than a part (24 seconds) and is split inside the
   shot, each Sim now carries on across the floor from where the part before left them instead of jumping back
   (`travelCarry`; never across a cut, nor for someone absent from the part before). The camera in each shot follows
@@ -1490,6 +1498,7 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 
 ## Known issues
 
+- Pets (0.82): a posed pet has no expression menu; their faces move only in interactions with Sims.
 - Music videos (0.75): a Sim's turn (which way they face) still starts again where a shot longer than 24 seconds is
   split into parts; their travel carries on (0.81). Effects, captions and speech bubbles aren't drawn. A question left unanswered leaves that performer out
   of that shot. People the people search misses (small, far away or turned away) can't be picked, about 1 in 6

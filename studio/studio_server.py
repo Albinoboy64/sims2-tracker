@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "0.81"
+VERSION = "0.82"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -1302,6 +1302,8 @@ def _pair_of(planner, key, specs, dist, touch=None):
         if not sk or not loc:
             return None
         an = face3d.read_anim(face3d.read_res(*loc))
+        if an and isinstance(age, str) and an.get("petmorphs"):   # (0.82: a pet's half keeps its face, as the game moves it)
+            an = dict(an, morphs={**an["morphs"], **an["petmorphs"]})
         k = face3d.anim_scale(an, sk, lambda tag: planner._body_res(tag + "_cres", face3d.read_skeleton), skn[:-5]) if an else None
         if not k:
             return None
@@ -2911,6 +2913,7 @@ WHATS_NEW = [
     ["0.80", ["What the tracker put in the game (File menu): every photo Sim, song and recolour Studio added, each with Undo."]],
     ["0.81", ["Music videos: in a long shot, Sims carry on across the floor instead of starting again every 24 seconds.",
               "The camera follows the performer who stands out most in each shot, not the first one cast."]],
+    ["0.82", ["Pets' faces move in their interactions with Sims, as the game moves them: eyes, brows, smiles and growls."]],
 ]
 
 

@@ -1917,3 +1917,17 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - The camera's lead: was the first cast member present; now the one whose found body is tallest in that shot.
 - Page checks with made-up parts and shots; no full make re-run (the music video session's scratch on 8861 was left
   alone).
+
+### 0.82, pet faces (10 Dec, overnight run)
+- Found: pet heads carry 15 blend shapes (dogs; cats 8, puppies and kittens a few, e.g. `closelids`, `sad`) in
+  groups `dufaceblends`, `lufaceblends`, `fufaceblends`, `wufaceblends`, `kufaceblends`, and the game's EP4 pet
+  animations key them on targets of the same names (thousands of clips; the lids sit near 1 most of the time, a
+  growl, howl or yawn moves the mouth). The animation reader dropped them (it kept only `faceblends`).
+- Built: `read_anim` keeps them as `petmorphs` (not `morphs`, so the tracker's pet animations hash the same);
+  Studio's pair maker merges them into the pet's half; `pet_face(studio=True)` adds the head's shapes
+  (`pet_morphs`, piece by piece, as only the face piece of the head mesh has them; cut to the drawn points);
+  s3view's express takes the pet groups. Checked on 8 pets of the scratch copy (each head's shape count matches
+  its drawn points) and on praise with a large dog (13 face channels on the pet's half).
+- Regression: 63 of 63 hashes identical against 0.81's code. A unit test for the piece-by-piece read.
+- Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
+  (0.36-0.38); PARKED.md updated.
