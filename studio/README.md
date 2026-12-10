@@ -16,6 +16,15 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.83** (lots 13c, the things on a lot; 10 Dec): each placed object's record in the lot file (0xFA1C39F7,
+  `cObject`, in two layouts: with a cAnimatable block before it or not) gives its model's name, its recolour (the
+  material for each mesh group) and where it stands (x, y, z in metres from the lot's corner, the lot model's own
+  space, then a quaternion). Each is drawn as the game's own piece by that name, dressed in its recolour, turned and
+  placed, then laid out with the lot (`lot_objects`); pieces sharing a picture are merged, so a lot of 300 things is
+  about 100 drawing parts. The game's invisible helpers (markers, controllers, car portals, the null model) are left
+  out; at most 250,000 triangles of things on one lot. A tick box in the lot box, "Things on the lot", on for a new
+  lot (scenes saved before keep their bare lot). Checked on the scratch copy: the coffee shop (208 things, 2 s) and
+  a 4×3 house (301 things, 3 s) drawn in place and in their colours; the biggest lot (421 things) in 7 s. Read only.
 - **0.82** (pet faces; 10 Dec): a pet's head has 15 blend shapes (eyelids, brows, sniff, smile, snarl, growl, howl;
   cats, puppies and kittens fewer, under their own names), which the game's pet animations move. Studio's Scene now
   reads them: the pet's half of each interaction with a Sim (praise, scold, play and so on) carries its face frames,
@@ -1498,6 +1507,9 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 
 ## Known issues
 
+- Lots (0.83): custom objects (Downloads) aren't drawn yet, nor are lights lit, doors open or things animated;
+  walls and floors are still the lot's low-detail model, so a window sits on a flat wall. Things can't be moved or
+  used by the Sims yet (13d-13g).
 - Pets (0.82): a posed pet has no expression menu; their faces move only in interactions with Sims.
 - Music videos (0.75): a Sim's turn (which way they face) still starts again where a shot longer than 24 seconds is
   split into parts; their travel carries on (0.81). Effects, captions and speech bubbles aren't drawn. A question left unanswered leaves that performer out

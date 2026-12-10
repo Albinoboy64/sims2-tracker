@@ -1931,3 +1931,18 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Regression: 63 of 63 hashes identical against 0.81's code. A unit test for the piece-by-piece read.
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
+
+### 0.83, lots 13c: the things on a lot (10 Dec, overnight run)
+- Format (from the step 13 notes, checked on the scratch copy): 0xFA1C39F7 per placed object; `cObject` block (id
+  0xFA1C39F7, version 17) either right after the 64-byte name or after a cAnimatable block; model name, a name list,
+  u32 12, the recolour pairs (material, mesh group), then x, y, z and a quaternion. Positions are in the lot model's
+  metres (terrain 0-50 on a 5×5 lot; objects 0-48.5). 598 of 616 records read on the biggest lot (the rest are
+  other block layouts, left out).
+- Drawn: game pieces by model name from the Objects index (as Studio's furniture), recolour applied per mesh
+  group, shadows and lower-detail copies left out, merged by picture. Not drawn: custom objects (not in the index:
+  22-56 a lot, counted in `lot.things.custom`), invisible helpers.
+- Sizes: the biggest lot 24 MB of mesh data at 400k triangles, so the cap is 250k and it's a tick box.
+- Seen in Scene on the scratch tracker (port 8803, closed after): the coffee shop's tables, chairs, sofa, counter
+  and windows in place and in their colours; a house's front fence. Tests: the record reader (both layouts,
+  damaged and cut-short records), the turn, the scene's lot setting, the shell unchanged without things.
+- Also: the furniture-prop route (knitting, bowls) traced and written into PARKED.md; not built tonight.

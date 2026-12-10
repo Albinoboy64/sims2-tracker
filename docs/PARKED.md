@@ -52,6 +52,14 @@ pets.
   play and more); pet faces in those interactions (0.82). They come to the classic Photo studio with stage 2.
 - **More furniture:** things held while a Sim uses a piece (a bowl, knitting needles): Studio's Holding has the
   game's hand props (0.46), not yet the ones its furniture animations hand over.
+- **Things held while using furniture (found 10 Dec):** the game's knitting is the `accessoryknitting` piece, with
+  its own skeleton (root, two hands, a yarn chain, and the points `slot_left_ik`, `slot_right_ik` the Sim's hands
+  reach for) and its own clips `o-idle-knit-knitting-<sittingliving|sittingdining|standing>-<start|loop|stop>`, made
+  to play with the Sim's `a-idle-knit-...` clips. Drawing it the game's way needs an object-skeleton reader (the
+  piece's CRES has a block face3d's `read_skeleton` doesn't read) and skinning to that skeleton; then the Sim's
+  hands go to those two points instead of Studio's "together". Eating: `a2o-bowl-eat-...` keys only the Sim; the
+  spoon has a pose clip on its own `utensilspoon` skeleton; the props hang from the Sim's `l_hand_grip` and
+  `r_hand_grip` bones.
 - **Pet expressions:** a posed pet's own expression menu; each kind of pet has its own face channels, so each needs
   its own list taken from the game's pet poses.
 - **Toddler expressions:** their face rig differs from the adults'; the game's toddler face poses need their own

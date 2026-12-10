@@ -1383,6 +1383,28 @@ class SceneFiles(TempCase):
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(sc2)
 
+    def test_the_things_on_a_lot(self):
+        # (0.83) a placed object's record, in both of the game's layouts (with a cAnimatable block before it or not)
+        def s7(t):
+            return bytes([len(t)]) + t.encode()
+        def rec(model, mats, pos, q, animatable=True):
+            head = bytes(64) + (struct.pack("<II", 0x7D4F2BB8, 16) + s7("cAnimatable") if animatable else b"")
+            body = struct.pack("<II", 0xFA1C39F7, 17) + s7("cObject") + s7(model) + struct.pack("<I", 1) + s7(model)
+            body += struct.pack("<II", 12, len(mats)) + b"".join(s7(m) + s7(g) for m, g in mats)
+            return head + body + struct.pack("<7f", *pos, *q) + bytes(40)
+        got = studio.lot_object_record(rec("chairLivingSocialite", [("chairlivingsocialite_chair_blue", "Chair")], (18.5, 32.5, 4.5), (0, 0, 0.7071, 0.7071)))
+        self.assertEqual(got[:3], ("chairlivingsocialite", {"chair": "chairlivingsocialite_chair_blue"}, (18.5, 32.5, 4.5)))
+        self.assertAlmostEqual(got[3][2], 0.70710678, 5)
+        self.assertEqual(studio.lot_object_record(rec("chimney", [], (13.5, 28.5, 9.5), (0, 0, 0, 1), animatable=False))[0], "chimney")
+        self.assertIsNone(studio.lot_object_record(rec("x", [], (float("nan"), 0, 0), (0, 0, 0, 1))))   # (damaged: not drawn)
+        self.assertIsNone(studio.lot_object_record(rec("x", [], (0, 0, 0), (0, 0, 0, 0))))
+        self.assertIsNone(studio.lot_object_record(rec("x", [], (0, 0, 0), (0, 0, 0, 1))[:120]))   # (cut short)
+        self.assertIsNone(studio.lot_object_record(b"nothing here"))
+        x, y, z = studio._qturn((0, 0, math.sin(math.pi / 4), math.cos(math.pi / 4)), (1, 0, 0))   # (a quarter turn about up)
+        self.assertAlmostEqual(x, 0, 6); self.assertAlmostEqual(y, 1, 6); self.assertAlmostEqual(z, 0, 6)
+        self.assertEqual(studio._lot_ref({"id": 3, "where": "front", "things": True})["things"], True)
+        self.assertNotIn("things", studio._lot_ref({"id": 3, "where": "front"}))
+
     def test_a_lot_as_the_backdrop(self):
         # a lot file's own model (ground 20 x 20 tiles at height 4.5, one wall from x 5-15 at y 10, 3 high), drawn
         # around the spot asked for, half turned so the buildings stand behind the Sims, the ground there at 0
@@ -1420,6 +1442,8 @@ class SceneFiles(TempCase):
         self.assertEqual(set(pts(studio.lot_stage(pl, hood, 7, "inside")["body"]["parts"][1])[1::3]), {0.0})   # (among the buildings)
         self.assertIsNone(studio.lot_stage(pl, hood, 8))
         self.assertIsNone(studio.lot_stage(pl, hood, 99))
+        # (0.83) with the things on it asked for: a lot without them (or a planner that can't draw them) is the shell
+        self.assertEqual(studio.lot_stage(pl, hood, 7, "front", objects=True), got)
         # (0.74) damaged lot files: each one either draws with every number a real number, or gives None, or raises
         # (the route catches anything and says the lot has no model); none hangs
         import random

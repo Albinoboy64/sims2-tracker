@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "0.82"
+VERSION = "0.83"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -574,7 +574,7 @@ def _height_at(tris, x, y):
     return best or 0.0
 
 
-def lot_stage(planner, hood_dir, lot_id, where="front"):
+def lot_stage(planner, hood_dir, lot_id, where="front", objects=False):
     """A lot as the page draws a room: {"body": {"parts": [...]}, "room": True, "lot": {...}}, or None if its file
     has no model. where: the spot at the scene's middle ("front": before the buildings on the lot's front side,
     "inside": the middle of the buildings, "middle": the middle of the lot)."""
@@ -678,8 +678,191 @@ def lot_stage(planner, hood_dir, lot_id, where="front"):
         out.append({"mesh": face3d.mesh_json(V, uv, T, N), "tex": tid})
     if not out:
         return None
-    return {"body": {"parts": out}, "hair": None, "room": True, "noshadow": True, "noframe": True, "label": "Lot", "slots": [], "use": "",
-            "lot": {"w": round(max(xs) - min(xs)), "d": round(max(ys) - min(ys))}}
+    more, things = [], None
+    if objects:   # (0.83: the things on the lot, each the game's own model where it stands)
+        try:
+            got = lot_objects(planner, p, lambda X, Y, Z: (sx - X, sy - Y, Z - sz), lambda nx, ny, nz: (-nx, -ny, nz))
+        except Exception as e:  # noqa: BLE001 - the lot shell is still drawn without them
+            log.info("Studio: a lot's objects couldn't be drawn: %s", e)
+            got = None
+        if got:
+            out += got["parts"]
+            more = got["more"]
+            things = got["counts"]
+    return {"body": {"parts": out}, "hair": {"more": more} if more else None, "room": True, "noshadow": True, "noframe": True, "label": "Lot", "slots": [], "use": "",
+            "lot": dict({"w": round(max(xs) - min(xs)), "d": round(max(ys) - min(ys))}, **({"things": things} if things else {}))}
+
+
+# ---------------------------------------------------------------- the things on a lot (0.83, the plan's 13c)
+# Each placed object has a record (0xFA1C39F7, "cObject": OpenTS2 and the step 13 notes) with its model's name, the
+# materials it's dressed in (its recolour: material, then the mesh group it's for), and where it stands on the lot
+# (x, y, z in metres from the lot's corner, the same space as the lot's own model, then a quaternion x, y, z, w).
+# The model is the game's own piece by that name (the Objects packages' index, as furniture is drawn), its shadows
+# and lower-detail copies left out. Custom objects aren't in that index yet, so they're counted and left out.
+LOT_TRIS = 250000       # (at most this many triangles of objects on one lot: a big community lot stays drawable)
+LOT_OBJ_SKIP = re.compile(r"^(nullmodel|.*marker|.*controller|.*portal.*|.*emitter.*)$")   # (the game's invisible helpers)
+
+
+def _s7(d, o):
+    """A 7-bit-length string at o (WDB style): (text, the offset after it). ValueError past the end."""
+    n = sh = 0
+    while True:
+        if o >= len(d) or sh > 28:
+            raise ValueError("cut short")
+        b = d[o]
+        o += 1
+        n |= (b & 0x7F) << sh
+        sh += 7
+        if b < 0x80:
+            break
+    if o + n > len(d):
+        raise ValueError("cut short")
+    return d[o:o + n].decode("latin1"), o + n
+
+
+def lot_object_record(d):
+    """One placed object's record: (model name, {mesh group: material}, (x, y, z), (qx, qy, qz, qw)), or None if it
+    can't be read. The record starts with its block's 64-byte name and sometimes a cAnimatable block before it."""
+    k = d.find(b"\x07cObject")
+    if k < 8 or struct.unpack_from("<I", d, k - 8)[0] != 0xFA1C39F7:
+        return None
+    try:
+        o = k + 8
+        model, o = _s7(d, o)
+        n, = struct.unpack_from("<I", d, o)
+        o += 4
+        if n > 64:
+            return None
+        for _ in range(n):
+            _, o = _s7(d, o)
+        _, ns = struct.unpack_from("<II", d, o)
+        o += 8
+        if ns > 256:
+            return None
+        mats = {}
+        for _ in range(ns):
+            mat, o = _s7(d, o)
+            group, o = _s7(d, o)
+            mats[group.lower()] = mat.lower()
+        vals = struct.unpack_from("<7f", d, o)
+    except (struct.error, ValueError, UnicodeDecodeError):
+        return None
+    if not all(math.isfinite(v) and abs(v) <= LOT_REACH for v in vals):
+        return None
+    q = vals[3:]
+    ln = math.sqrt(sum(c * c for c in q))
+    if not 0.9 < ln < 1.1:
+        return None
+    return model.lower(), mats, vals[:3], tuple(c / ln for c in q)
+
+
+def _qturn(q, v):
+    x, y, z, w = q
+    tx, ty, tz = 2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0])
+    return (v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx)
+
+
+def _object_pieces(planner, model, mats):
+    """A game piece's meshes in its own space, dressed in mats where given: [(tid, blended, alpha_test, V, uv, T, N)];
+    cached per model and recolour. [] if the game hasn't got it."""
+    import face3d
+    cache = planner.__dict__.setdefault("_lotpieces", {})
+    ck = (model, tuple(sorted(mats.items())))
+    if ck in cache:
+        return cache[ck]
+    objs = planner._objects()
+    out = []
+    for sname in sorted(n for n in objs["shpe"] if n.startswith(model + "_") and not re.search(r"thumbnail|lod\d|shadow", n)):
+        sd = planner._obj_res("shpe", sname)
+        texts = face3d._sg_texts(sd or b"")
+        node = next((x for x in texts if x.endswith("_gmnd") and "lod" not in x), None)
+        md = planner._obj_res("gmdc", node.split("!")[-1][:-5] + "_gmdc") if node else None
+        if not md:
+            continue
+        k = texts.index(node) + 1
+        groups = {}
+        while k + 1 < len(texts):
+            groups[texts[k]] = texts[k + 1].split("!")[-1]
+            k += 2
+        try:
+            mesh = face3d.Mesh(md)
+        except (ValueError, struct.error, IndexError):
+            continue
+        if not mesh.v or not mesh.uv:
+            continue
+        at = 0
+        for gname, n in zip(mesh.groups, mesh.group_sizes):
+            tris = mesh.t[at:at + n]
+            at += n
+            g = gname.lower()
+            mat = mats.get(g) or groups.get(g)
+            if not mat or not tris or "shadow" in g or "shadow" in mat or "opacity" in mat:
+                continue
+            md2 = planner._obj_res("txmt", mat + "_txmt")
+            tex = face3d._txmt_texture(md2) if md2 else None
+            if not tex:
+                continue
+            tid = planner._tid("o", tex)
+            if not planner._png(tid, lambda name=tex: planner.tex._load(name, face3d.TEXTURE_SIZE, decode=False, get=lambda key: planner._obj_res("txtr", key))):
+                continue
+            used = sorted({j for t in tris for j in t})
+            if used[-1] >= min(len(mesh.v), len(mesh.uv)):
+                continue   # (a mesh in pieces whose corners this reader can't match up)
+            new = {j: i for i, j in enumerate(used)}
+            N = [mesh.n[j] for j in used] if len(mesh.n) == len(mesh.v) else [(0.0, 0.0, 1.0)] * len(used)
+            out.append((tid, face3d._txmt_blended(md2), face3d._txmt_alpha_test(md2), [mesh.v[j] for j in used],
+                        [mesh.uv[j] for j in used], [(new[a], new[b], new[c]) for a, b, c in tris], N))
+    while len(cache) >= 400:
+        cache.pop(next(iter(cache)))
+    cache[ck] = out
+    return out
+
+
+def lot_objects(planner, pkg, place, turn):
+    """The things on a lot as page parts: {"parts": solid [{mesh, tex}], "more": see-through ones, "counts": {"drawn",
+    "custom", "hidden"}}, merged by texture. place(X, Y, Z) and turn(nx, ny, nz): the lot's own space to the
+    scene's (lot_stage's half turn about the spot), for points and for normals."""
+    import face3d
+    have = planner._objects()["shpe"]
+    known = {n.split("_", 1)[0] for n in have}
+    merged, counts, tris = {}, {"drawn": 0, "custom": 0, "hidden": 0}, 0
+    for e in pkg.of_type(0xFA1C39F7):
+        rec = lot_object_record(pkg.data(e))
+        if not rec:
+            continue
+        model, mats, pos, q = rec
+        if LOT_OBJ_SKIP.match(model):
+            continue
+        if model not in known:
+            counts["custom"] += 1
+            continue
+        pieces = _object_pieces(planner, model, mats)
+        if not pieces:
+            counts["custom"] += 1
+            continue
+        size = sum(len(pc[5]) for pc in pieces)
+        if tris + size > LOT_TRIS:
+            counts["hidden"] += 1
+            continue
+        tris += size
+        counts["drawn"] += 1
+        for tid, blended, alpha, V, uv, T, N in pieces:
+            m = merged.setdefault((tid, blended, alpha), ([], [], [], []))
+            base = len(m[0])
+            for v in V:
+                w = _qturn(q, v)
+                m[0].append(place(w[0] + pos[0], w[1] + pos[1], w[2] + pos[2]))
+            m[1].extend(uv)
+            m[2].extend((a + base, b + base, c + base) for a, b, c in T)
+            m[3].extend(turn(*_qturn(q, nv)) for nv in N)
+    parts, more = [], []
+    for (tid, blended, alpha), (V, uv, T, N) in merged.items():
+        piece = face3d.mesh_json(V, uv, T, N)
+        if blended:
+            more.append({"mesh": dict(piece, solid=0, **({"tested": [[0, len(T) * 3, alpha]]} if alpha else {})), "tex": tid})
+        else:
+            parts.append({"mesh": piece, "tex": tid})
+    return {"parts": parts, "more": more, "counts": counts} if counts["drawn"] else None
 
 
 # ---------------------------------------------------------------- Sims using furniture (step 4b)
@@ -2122,14 +2305,18 @@ def _lighttrack(v):
 
 
 def _lot_ref(v):
-    """A scene's lot (step 13b): {"id": its lot number, "name", "where": front, inside or middle, "turn"}, or None."""
+    """A scene's lot (step 13b): {"id": its lot number, "name", "where": front, inside or middle, "turn"}, or None;
+    (0.83) "things": true where the things on it are drawn too (scenes saved before have none)."""
     if v is None:
         return None
-    v = _dict(v, ("id", "name", "where", "turn"), "lot")
+    v = _dict(v, ("id", "name", "where", "turn", "things"), "lot")
     lid = v.get("id")
     if isinstance(lid, bool) or not isinstance(lid, int) or not 0 <= lid <= 99999 or v.get("where", "front") not in LOT_WHERE:
         raise Bad("the scene's lot isn't what the Studio writes")
-    return {"id": lid, "name": _text(v.get("name"), 120), "where": v.get("where", "front"), "turn": _num(v.get("turn", 0), -100, 100)}
+    out = {"id": lid, "name": _text(v.get("name"), 120), "where": v.get("where", "front"), "turn": _num(v.get("turn", 0), -100, 100)}
+    if _flag(v.get("things")):
+        out["things"] = True
+    return out
 
 
 def _room(v):
@@ -2914,6 +3101,8 @@ WHATS_NEW = [
     ["0.81", ["Music videos: in a long shot, Sims carry on across the floor instead of starting again every 24 seconds.",
               "The camera follows the performer who stands out most in each shot, not the first one cast."]],
     ["0.82", ["Pets' faces move in their interactions with Sims, as the game moves them: eyes, brows, smiles and growls."]],
+    ["0.83", ["A lot now shows the things on it: the game's own furniture, windows, fences and plants where they stand, in their colours.",
+              "Things on the lot can be switched off in the lot box, for a quicker, plainer backdrop."]],
 ]
 
 
@@ -4524,7 +4713,7 @@ def handle_get(h, path, qs):
             if where not in LOT_WHERE:
                 raise Bad("bad request")
             try:
-                got = lot_stage(planner, hood_dir, lid, where)
+                got = lot_stage(planner, hood_dir, lid, where, objects=qs.get("things", [""])[0] == "1")
             except Exception:  # noqa: BLE001 - one odd lot file shouldn't break the Studio
                 got = None
             return h._send(200, got or {"error": "That lot's file has no model the Studio can draw yet (the game makes one when the lot is saved)."})

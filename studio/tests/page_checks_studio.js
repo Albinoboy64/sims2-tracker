@@ -624,6 +624,7 @@
       StudioScene.state.sel = []; StudioScene.lotSceneDialog();
       await until(() => q("#scLotId") || /no lot files/.test(q("#scDialog").textContent), "the lot list, or why there's none", 15000);
       if (q("#scLotId")) ok(q("#scLotWhere") && q("#scLotTurn") && q("#scLotGo"), "where the scene is, the turn, Use this lot");
+      if (q("#scLotId")) ok(q("#scLotThings")?.checked, "the things on the lot, on for a new lot");
       q("#scDialog [data-sc-dlg-close]").click();
       await closeScene();
     });

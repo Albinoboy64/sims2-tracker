@@ -1606,13 +1606,13 @@
   }
   // the room: a floor and walls in two of the game's coverings; or a lot of the neighbourhood (step 13b), its model
   // around the scene, the chosen spot in the middle
-  const roomId = () => S.scene.lot ? `lot|${S.scene.hood}|${S.scene.lot.id}|${S.scene.lot.where || "front"}` : S.scene.room ? S.scene.room.floor + "|" + S.scene.room.wall : "";
+  const roomId = () => S.scene.lot ? `lot|${S.scene.hood}|${S.scene.lot.id}|${S.scene.lot.where || "front"}|${S.scene.lot.things ? 1 : 0}` : S.scene.room ? S.scene.room.floor + "|" + S.scene.room.wall : "";
   // (fetched each time it's asked for, not kept: quick, and a lot saved again in the game shows as it is now)
   async function loadLot(fromDialog = false) {
     const want = S.scene.lot, id = roomId();
     if (S.room?.id === id) { S.room.rec.place.turn = want.turn || 0; return; }   // (only turned: the view keeps this place)
     try {
-      const r = await api(`/api/studio/lot.json?hood=${encodeURIComponent(S.scene.hood)}&id=${want.id}&where=${want.where || "front"}`);
+      const r = await api(`/api/studio/lot.json?hood=${encodeURIComponent(S.scene.hood)}&id=${want.id}&where=${want.where || "front"}${want.things ? "&things=1" : ""}`);
       if (r?.error || !r?.body) throw new Error(r?.error || "the tracker didn't answer");
       S.room = {id, key: "room", rec: {place: {x: 0, y: 0, turn: want.turn || 0}}, stage: r, slot: undefined};
     } catch (e) {
@@ -1667,13 +1667,14 @@
     let got = null;
     try { got = await api(`/api/studio/lots.json?hood=${encodeURIComponent(S.scene.hood)}`); } catch {}
     if (!got?.lots) { S.err = `Couldn't list the neighbourhood's lots: ${why({message: got?.error})}. Try again.`; return render(); }
-    const now = S.scene.lot || {id: got.lots[0]?.id, where: "front", turn: 0};
+    const now = S.scene.lot || {id: got.lots[0]?.id, where: "front", turn: 0, things: true};
     const WHERE = [["front", "In front of the buildings"], ["inside", "Among the buildings"], ["middle", "The middle of the lot"]];
     const TURNS = [[0, "As built"], [Math.PI / 2, "A quarter turn left"], [Math.PI, "A half turn"], [-Math.PI / 2, "A quarter turn right"]];
     dialog("A lot", got.lots.length ? field("Lot", `<select id="scLotId">${got.lots.map(l => `<option value="${l.id}"${l.id === now.id ? " selected" : ""}>${esc(l.name)} · ${esc(l.kind)}${l.size ? " · " + esc(l.size) : ""}</option>`).join("")}</select>`)
         + field("Where the scene is", `<select id="scLotWhere">${WHERE.map(([k, t]) => `<option value="${k}"${k === (now.where || "front") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
         + field("Turn the lot", `<select id="scLotTurn">${TURNS.map(([k, t]) => `<option value="${k}"${Math.abs(k - (now.turn || 0)) < 1e-6 ? " selected" : ""}>${t}</option>`).join("")}</select>`)
-        + `<p class="hint">The lot as the neighbourhood view shows it, from its saved file: ground, walls and roofs; things on it come later.</p>`
+        + `<label class="sc-check"><input type="checkbox" id="scLotThings"${now.things ? " checked" : ""}> Things on the lot</label>`
+        + `<p class="hint">The lot from its saved file: ground, walls and roofs as the neighbourhood view shows them, and the game's own furniture and objects where they stand.</p>`
         + `<div class="sc-dlg-end">${S.scene.lot ? `<button type="button" class="btn" id="scLotOff">No lot</button>` : ""}<button type="button" class="btn primary" id="scLotGo">Use this lot</button></div>`
       : `<p class="hint">This neighbourhood has no lot files yet.</p>`, box => {
       const go = async lot => {
@@ -1690,7 +1691,7 @@
       };
       box.querySelector("#scLotGo")?.addEventListener("click", () => {
         const id = +box.querySelector("#scLotId").value, l = got.lots.find(x => x.id === id);
-        go({id, name: (l?.name || "").slice(0, 120), where: box.querySelector("#scLotWhere").value, turn: +box.querySelector("#scLotTurn").value});
+        go({id, name: (l?.name || "").slice(0, 120), where: box.querySelector("#scLotWhere").value, turn: +box.querySelector("#scLotTurn").value, things: box.querySelector("#scLotThings").checked});
       });
       box.querySelector("#scLotOff")?.addEventListener("click", () => go(null));
     });
