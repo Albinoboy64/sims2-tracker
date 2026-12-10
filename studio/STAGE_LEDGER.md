@@ -1954,3 +1954,33 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   and windows in place and in their colours; a house's front fence. Tests: the record reader (both layouts,
   damaged and cut-short records), the turn, the scene's lot setting, the shell unchanged without things.
 - Also: the furniture-prop route (knitting, bowls) traced and written into PARKED.md; not built tonight.
+
+### 0.86, music video framing and line-up (10 Dec)
+- The three faults the full Vroom Vroom make (0.81 camera) showed: stage shots framed by a box that shrank when the
+  performer crouched, group shots off-centre or off the edge (every Sim stood where the scene placed them), and the
+  singer sat down in a waist-up close-up at 2:24.
+- Height (`stature`): each part that keeps its length gives a height by its share of a person's height (torso 0.302,
+  shoulders 0.191, thigh and shin 0.239, upper arm 0.153, nose above the shoulders 0.106, ear to ear 0.080; with the
+  whole body in view, the eye-to-heel box over 0.93), the second largest taken, points outside the picture left out.
+  Shares tuned on 487 Vroom sightings; within-shot spread on close-ups 0.037 to 0.019. The camera track takes the
+  median of 5 frames within the shot, which removed a one-frame jump at 0:24.
+- Black bars (`barsOf`): 24 frames sampled once per song (`P.view`, also filled in for a song cast before); a row or
+  column is picture if lit (luma over 32) in 15% of them. Vroom: [0, 0.139, 1, 0.861].
+- Line-up (`lineUp`, when drawing, so no new copy needed): per shot, each Sim's place against the lead's, across
+  from the picture and nearer or further by their size against the lead's (clamped 0.5-2.5), the median over the
+  shot, added to their copied travel. Shots too short to have sightings copy the shot before.
+- Legs out of view (scene.js, only for tracks the music video maker marks: `view` and `fresh`, set in
+  musicvideo.js alone): points in the bars or past them count as out of view; knees and feet under 0.7 in the
+  picture, or under 0.9 past its edge, count as unseen (5.9% of Vroom's in-view knees score under 0.7); a new shot's
+  unseen limbs start from standing; a foot out of view isn't planted. 2:24 had three causes in turn: one frame's
+  knee below the bar at 0.69, spread over four frames by the smoothing; then a planted foot that the hips' path bent
+  out; then, in the next shot, a small whole body the model laid over her top half (hips at her chest, knees 0.59 to
+  0.67). After all three the thigh holds the standing pose through both close-ups.
+- Full make, 0.81 camera to 0.86: group shots' middle off (median) 0.236 to 0.022, spread ratio 1.01 (|log| mean
+  0.06), off the edge 10 to 1 of 18; single-performer shots' size ratio median 0.92 to 0.97, |log| mean 0.12 to
+  0.04, |dx| median 0.008, top edge 0.079 to 0.051. 0 decode errors, sound identical; the copy 1,412 s.
+- Still open: 1:48 is a dark shot with two of the five found, drawn as a pair; a Sim reads about 3% shorter than the
+  performer (README Known issues).
+- Regression (golden run, same port, data and photo, against e2901cd): Hiplet identical in every measure; Lindy,
+  which varies run to run, err2 0.053 against 0.063-0.087 for the earlier runs. Page checks for stature (steady
+  between standing and crouching, legs in a bar left out) and the line-up offsets.

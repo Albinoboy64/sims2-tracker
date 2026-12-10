@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "0.83"
+VERSION = "0.86"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -3103,6 +3103,9 @@ WHATS_NEW = [
     ["0.82", ["Pets' faces move in their interactions with Sims, as the game moves them: eyes, brows, smiles and growls."]],
     ["0.83", ["A lot now shows the things on it: the game's own furniture, windows, fences and plants where they stand, in their colours.",
               "Things on the lot can be switched off in the lot box, for a quicker, plainer backdrop."]],
+    ["0.86", ["Music videos: in each shot the Sims stand as the dancers do, across the picture and nearer or further, instead of where they were placed in the scene.",
+              "The camera keeps its distance when a performer crouches or bends, and close-ups are framed more steadily.",
+              "Legs hidden below the picture or behind black bars are no longer copied as a crouch or a sit."]],
 ]
 
 

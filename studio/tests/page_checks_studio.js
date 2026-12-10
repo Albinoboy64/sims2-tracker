@@ -555,6 +555,30 @@
         mst.p = {shots: [{who: {0: {i: 0}, 1: {i: 1}, 2: {i: -1}}, people: [{dets: [det(0.3), det(0.4)]}, {dets: [det(0.8)]}]}, {who: {}, people: []}]};
         eq(StudioMusicVideo.leadOf(0), 1, "the close-up's performer leads");
         eq(StudioMusicVideo.leadOf(1), null, "nobody found: no lead");
+        // (0.86) how tall someone stands: steady when they crouch, and points in black bars left out
+        const H = 0.5, asp = 16 / 9, body = (hipY, crouch) => {
+          const p = Array.from({length: 33}, () => [0.5, hipY]), at = (i, dx, y) => { p[i] = [0.5 + dx * H / asp, y]; };
+          const sy = hipY - 0.302 * H, ny = sy - 0.106 * H;
+          at(0, 0, ny); at(2, -0.03, ny - 0.02 * H); at(5, 0.03, ny - 0.02 * H); at(7, -0.04, ny); at(8, 0.04, ny);
+          at(11, -0.0955, sy); at(12, 0.0955, sy); at(13, -0.1, sy + 0.153 * H); at(14, 0.1, sy + 0.153 * H);
+          at(23, -0.05, hipY); at(24, 0.05, hipY);
+          const ky = crouch ? hipY : hipY + 0.239 * H, kx = crouch ? 0.239 : 0.05, ay = ky + 0.239 * H;
+          at(25, -kx, ky); at(26, kx, ky); at(27, -kx, ay); at(28, kx, ay); at(29, -kx, ay + 0.01 * H); at(30, kx, ay + 0.01 * H); at(31, -kx, ay + 0.02 * H); at(32, kx, ay + 0.02 * H);
+          return p;
+        };
+        const up = StudioMusicVideo.stature(body(0.5, false), asp, [0, 0, 1, 1]), low = StudioMusicVideo.stature(body(0.7, true), asp, [0, 0, 1, 1]);
+        ok(Math.abs(up / H - 1) < 0.1 && Math.abs(low / up - 1) < 0.1, `standing and crouching about as tall (${up.toFixed(3)}, ${low.toFixed(3)})`);
+        const cut = body(0.5, false); for (const i of [25, 26, 27, 28, 29, 30, 31, 32]) cut[i] = [cut[i][0], 0.52];   // (legs squeezed up into the bar below 0.51)
+        ok(Math.abs(StudioMusicVideo.stature(cut, asp, [0, 0, 1, 0.51]) / H - 1) < 0.15, "legs in the bars are left out");
+        // (0.86) a group lined up as in the video: someone to the lead's right goes right; someone smaller, further back
+        const flat = n2 => new Array(n2).fill(0), part = () => ({motion: {fps: 15, lift: flat(3), x: flat(3), y: flat(3)}, cam: {fps: 15, pitch: 0, yaw: flat(3), zoom: [1, 1, 1], px: flat(3), py: flat(3), lift: flat(3)}});
+        const dq = (x, sz) => ({t: 0.05, box: [x - 0.05, 0.2, x + 0.05, 0.2 + sz], hip: [x, 0.5], sz});
+        for (const [sz, want] of [[0.5, [-1511, 0]], [0.25, [-3022, -3387]]]) {
+          mst.p = {vw: 16, vh: 9, parts: [[0, 0.2]], cast: [{}, {}], shots: [{t0: 0, t1: 0.2, who: {0: {i: 0}, 1: {i: 1}}, people: [{dets: [dq(0.5, 0.5)]}, {dets: [dq(0.75, sz)]}]}]};
+          const ms = [part(), part()];
+          StudioMusicVideo.lineUp(0, ms, () => ({x: 0, y: 0, turn: 0}), 3.3868);
+          ok(Math.abs(ms[1].motion.x[0] - want[0]) < 2 && Math.abs(ms[1].motion.y[0] - want[1]) < 2 && ms[0].motion.x[0] === 0, `lined up (${Math.round(ms[1].motion.x[0])}, ${Math.round(ms[1].motion.y[0])}; want ${want})`);
+        }
         mst.p = was;
       }
       // (0.79, 0.80) Add from Mod The Sims and What the tracker put in the game: their boxes open and close

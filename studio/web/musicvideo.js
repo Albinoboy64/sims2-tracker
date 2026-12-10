@@ -112,15 +112,52 @@
   // whole frame is looked at, then three overlapping squares across it (or down a tall one), and someone found twice
   // is kept once.
   const tileCv = document.createElement("canvas");
-  // how tall someone would stand, in frame heights, from their points: the box their points make, unless they're cut
-  // off (a close-up), when it's told from their shoulders' width, their ears' and how far the nose is above the
-  // shoulders (about 0.23, 0.09 and 0.10 of a person's height), the middle one of the three
-  function stature(img, asp) {
-    const ys = img.map(q => q[1]), bh = Math.max(...ys) - Math.min(...ys);
+  // how tall someone would stand, in frame heights, from their points (0.86). Each part that keeps its length
+  // whatever the pose gives a height by its usual share of a person's: the torso 0.302, shoulders 0.191, thigh and
+  // shin 0.239 each, upper arm 0.153, nose above the shoulders 0.106, ear to ear 0.080 (measured on Vroom Vroom's
+  // dancers where they stand straight and wholly in view, the upper quarter, as a part turned towards the camera only
+  // looks shorter). The second largest is taken, so one stray point doesn't carry it; with the whole body in view,
+  // its height over 0.93 (eyes to heels) counts as one more. Before, it was the box, which shrank as someone crouched,
+  // so the camera drew back. Points outside view (the picture inside any black bars) are left out: the model only
+  // guesses at them. On Vroom Vroom, half as unsteady within a shot, and within 6% of a standing height on average.
+  function stature(img, asp, view = st.p?.view) {
+    const [x0, y0, x1, y1] = view || [0, 0, 1, 1], in_ = (...ix) => ix.every(i => img[i] && img[i][0] >= x0 && img[i][0] <= x1 && img[i][1] >= y0 && img[i][1] <= y1);
     const d = (a, b) => Math.hypot((img[a][0] - img[b][0]) * asp, img[a][1] - img[b][1]);
-    const est = [d(11, 12) / 0.23, d(7, 8) / 0.09, Math.abs((img[11][1] + img[12][1]) / 2 - img[0][1]) / 0.10].filter(x => isFinite(x) && x > 0).sort((a, b) => a - b);
-    const mid = est.length ? est[Math.floor(est.length / 2)] : 0;
-    return mid > 1.25 * bh ? mid : bh;
+    const mid = (a, b) => [(img[a][0] + img[b][0]) / 2, (img[a][1] + img[b][1]) / 2];
+    const ys = img.map(q => q[1]), bh = Math.max(...ys) - Math.min(...ys), est = [];
+    if (in_(11, 12)) {
+      est.push(d(11, 12) / 0.191);
+      if (in_(0)) est.push(Math.abs(mid(11, 12)[1] - img[0][1]) / 0.106);
+      if (in_(23, 24)) { const s = mid(11, 12), h = mid(23, 24); est.push(Math.hypot((s[0] - h[0]) * asp, s[1] - h[1]) / 0.302); }
+      if (in_(13, 14)) est.push(Math.max(d(11, 13), d(12, 14)) / 0.153);
+    }
+    if (in_(7, 8)) est.push(d(7, 8) / 0.080);
+    if (in_(23, 24, 25, 26)) est.push(Math.max(d(23, 25), d(24, 26)) / 0.239);
+    if (in_(25, 26, 27, 28)) est.push(Math.max(d(25, 27), d(26, 28)) / 0.239);
+    if (in_(0, 27, 28, 29, 30, 31, 32)) est.push(bh / 0.93);
+    const e = est.filter(x => isFinite(x) && x > 0).sort((a, b) => b - a);
+    return e.length ? e[Math.min(1, e.length - 1)] : bh / 0.93;
+  }
+  // the picture inside any black bars, [x0, y0, x1, y1] in 0-1 (0.86): rows and columns lit in at least 15% of 24
+  // frames across the song that show anything at all. A film shown wide (Vroom Vroom: 0.136 to 0.864 of the height)
+  // otherwise has its performers' legs "seen" in the bars, where the pose model only guessed them.
+  async function barsOf(v, dur) {
+    const k = K(), W = 192, H = Math.max(8, Math.round(W * (v.videoHeight || 9) / (v.videoWidth || 16))), cv = document.createElement("canvas");
+    cv.width = W; cv.height = H;
+    const g = cv.getContext("2d", {willReadFrequently: true}), rows = new Array(H).fill(0), cols = new Array(W).fill(0);
+    let lit = 0;
+    for (let i = 0; i < 24; i++) {
+      await k.seekTo(v, dur * (0.02 + 0.96 * i / 23));
+      g.drawImage(v, 0, 0, W, H);
+      const px = g.getImageData(0, 0, W, H).data, r = new Array(H).fill(false), c = new Array(W).fill(false);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = 4 * (y * W + x); if (0.3 * px[o] + 0.59 * px[o + 1] + 0.11 * px[o + 2] > 32) { r[y] = true; c[x] = true; } }
+      if (!r.some(Boolean)) continue;
+      lit++; r.forEach((b, y) => { if (b) rows[y]++; }); c.forEach((b, x) => { if (b) cols[x]++; });
+    }
+    if (lit < 4) return [0, 0, 1, 1];
+    const span = (a, n) => { const on = a.map(x => x >= 0.15 * lit); let lo = on.indexOf(true), hi = on.lastIndexOf(true) + 1; if (lo < 0) return [0, 1]; if (lo < 0.03 * n) lo = 0; if (hi > 0.97 * n) hi = n; return hi - lo < 0.5 * n ? [0, 1] : [lo / n, hi / n]; };
+    const [a, b] = span(cols, W), [c, d] = span(rows, H), r3 = x => Math.round(x * 1000) / 1000;
+    return [r3(a), r3(c), r3(b), r3(d)];
   }
   async function peopleIn(cv) {
     const pm = await K().photoPoseOnce(), W = cv.width, H = cv.height, side = Math.min(W, H), out = [];
@@ -272,6 +309,64 @@
     }
     return best;
   }
+  // a part's camera track at time t
+  function camAt(T, t) {
+    const n = T.zoom.length, f = Math.max(0, Math.min(n - 1, (t - T.at) * T.fps)), f0 = Math.floor(f), f1 = Math.min(n - 1, f0 + 1), w = f - f0, mix = q => T[q][f0] + (T[q][f1] - T[q][f0]) * w;
+    return {yaw: mix("yaw"), pitch: T.pitch, zoom: mix("zoom"), lift: mix("lift"), pan: [mix("px"), mix("py")]};
+  }
+  // who the camera follows in shot s: the one leadOf picks if they're in it, else the first in it with a camera
+  // (ms: each cast member's part, here: who's in the shot)
+  function leadIn(s, ms, here) {
+    const ok = w => here[w] && ms[w] && !ms[w].absent && ms[w].cam, want = leadOf(s);
+    return want !== null && ok(want) ? want : st.p.cast.findIndex((_, w) => ok(w));
+  }
+  // (0.86) each shot's line-up: the Sims stood round the one the camera follows as their performers stand round that
+  // performer in the video, across the picture and nearer or further (by how tall each looks against them). Before,
+  // they stood at their places in the scene, so a row of five dancers came out bunched or partly out of the picture
+  // (on Vroom Vroom's 18 group shots, the middle of the group was a quarter of the picture's width off, and 10 ran off
+  // its edge; now 3% and 1). One move per Sim per shot (the middle of what each moment of the shot asks for), added
+  // to their travel for that shot only; whoever the camera follows stays where they are. n: the part; ms: each cast
+  // member's part, changed in place; placeOf(w): their place in the scene; dist: the scene camera's distance, m.
+  // A performer's place in the picture says where they stand: across, at their distance, by a 1.7 m person's height
+  // in the picture (as the camera's framing goes), and further by how much shorter they look than the lead.
+  function lineUp(n, ms, placeOf, dist) {
+    const P = st.p, [p0, p1] = P.parts[n], asp = (P.vw || 16) / (P.vh || 9);
+    const tall = q => q.sz || (q.box[3] - q.box[1]) / 1.16, med = xs => xs.slice().sort((a, b) => a - b)[xs.length >> 1];
+    const where = (w, f) => {   // (their hips' place on the floor, m: their place, plus their travel at frame f)
+      const pl = placeOf(w), m = ms[w].motion, c = Math.cos(pl.turn || 0), sn = Math.sin(pl.turn || 0), x = (m.x?.[f] || 0) / 1000, y = (m.y?.[f] || 0) / 1000;
+      return [(pl.x || 0) + c * x - sn * y, (pl.y || 0) + sn * x + c * y];
+    };
+    // (a very short shot with no one found in it shows who the shot before showed, as present() has it: so it's lined
+    // up as that one was)
+    const srcOf = s => { for (let j = s; j >= 0; j--) { const x = P.shots[j]; if (x.who && Object.keys(x.who).length) return j; if (x.t1 - x.t0 >= SHORT_SHOT) break; } return -1; };
+    P.shots.forEach((sh, s) => {
+      if (sh.t1 <= p0 || sh.t0 >= p1) return;
+      const src = srcOf(s), here = present(s), L = leadIn(s, ms, here), from = P.shots[src], dL = from?.who?.[L];
+      if (L < 0 || !dL || dL.i < 0) return;
+      const lead = from.people[dL.i].dets, T = {...ms[L].cam, at: p0}, fps = ms[L].motion.fps || K().MOTION_FPS, nf = ms[L].motion.lift.length;
+      const fOf = t => Math.max(0, Math.min(nf - 1, Math.round((t - p0) * fps)));
+      P.cast.forEach((_, w) => {
+        const d = from.who?.[w];
+        if (w === L || !here[w] || !ms[w] || ms[w].absent || !d || d.i < 0) return;
+        const asks = [];
+        for (const q of from.people[d.i].dets) {
+          const qL = lead.reduce((a, x) => Math.abs(x.t - q.t) < Math.abs(a.t - q.t) ? x : a);   // (the lead's nearest in the shot: the search looks only every 0.4 s or so)
+          const sw = tall(q), sL = tall(qL), yaw = camAt(T, q.t).yaw, f = fOf(q.t);
+          const across = 1.7 * asp * ((q.hip[0] - 0.5) / sw - (qL.hip[0] - 0.5) / sL), back = dist * (Math.max(0.5, Math.min(2.5, sL / sw)) - 1);
+          // (s3view: the picture's right is (-cos yaw, sin yaw) on the floor, away from the camera (-sin yaw, -cos yaw))
+          const want = [-across * Math.cos(yaw) - back * Math.sin(yaw), across * Math.sin(yaw) - back * Math.cos(yaw)];
+          const a = where(w, f), b = where(L, f);
+          asks.push([want[0] - (a[0] - b[0]), want[1] - (a[1] - b[1])]);
+        }
+        if (!asks.length) return;
+        const mv = [med(asks.map(v => v[0])), med(asks.map(v => v[1]))], pl = placeOf(w), c = Math.cos(pl.turn || 0), sn = Math.sin(pl.turn || 0);
+        const own = [(c * mv[0] + sn * mv[1]) * 1000, (-sn * mv[0] + c * mv[1]) * 1000];   // (into their own turn, in mm, as their travel is)
+        const m = ms[w] = {...ms[w], motion: {...ms[w].motion}}, len = m.motion.lift.length;
+        m.motion.x = (m.motion.x || new Array(len).fill(0)).slice(); m.motion.y = (m.motion.y || new Array(len).fill(0)).slice();
+        for (let f = 0; f < len; f++) { const t = p0 + f / fps; if (t >= sh.t0 - 1e-6 && t < sh.t1 - 1e-6) { m.motion.x[f] += own[0]; m.motion.y[f] += own[1]; } }
+      });
+    });
+  }
   const asks = () => st.p.shots.flatMap((sh, s) => Object.entries(sh.who || {}).filter(([, d]) => d.how === "ask").map(([w]) => [s, +w]));
   // who's in each shot (a very short one: as the shot before it)
   function present(s) {
@@ -381,10 +476,18 @@
       const P = st.p, b = [0, ...cuts.filter(c => c > 0.05 && c < P.dur - 0.05), P.dur];
       P.cuts = b.slice(1, -1);
       P.shots = b.slice(0, -1).map((t0, i) => ({t0, t1: b[i + 1]}));
+      P.view = await viewOf();
       P.stage = "cast";
       await save();
       castStep();
     } catch (e) { body(`<p class="err">Couldn't find the video's cuts: ${esc(why(e))}. Try again.</p>`); }
+  }
+  // the song's picture inside any black bars (barsOf), from its own video
+  async function viewOf() {
+    const v = document.createElement("video");
+    v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = st.url;
+    try { await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error("the video wouldn't open")); }); return await barsOf(v, st.p.dur); }
+    finally { v.removeAttribute("src"); v.load(); }
   }
   // ---- 2. cast once
   function castStep() {
@@ -566,6 +669,7 @@
     const done = new Set(have);
     const todo = P.parts.map((_, n) => n).filter(n => P.cast.some((_, w) => !done.has(`${n}-${w}`)));
     if (!todo.length) return renderStep();
+    if (!P.view) { try { P.view = await viewOf(); await save(); } catch { P.view = null; } }   // (a song cast before 0.86)
     body(`<div id="mvProg">${progHtml(100 * (P.parts.length - todo.length) / P.parts.length, "Copying the movement")}</div><p class="hint" id="mvEta"></p>`
       + `<p class="hint">Keep the tracker's window open while it copies: it rests while the window is minimised.</p>`
       + `<div class="sc-dlg-end"><button type="button" class="btn" id="mvStop">Stop</button></div>`);
@@ -603,12 +707,20 @@
   function camTrack(f, w, t0, step) {
     const P = st.p, asp = (P.vw || 16) / (P.vh || 9);
     const pts = (hip, h) => { const img = Array.from({length: 33}, () => [hip[0], hip[1]]); img[0] = [hip[0], hip[1] - 0.52 * h]; img[31] = [hip[0] - 0.1 * h / asp, hip[1] + 0.48 * h]; img[32] = [hip[0] + 0.1 * h / asp, hip[1] + 0.48 * h]; return {img}; };
-    return f.map((p, k) => {
-      if (p) return pts([(p.img[23][0] + p.img[24][0]) / 2, (p.img[23][1] + p.img[24][1]) / 2], stature(p.img, asp));
+    const raw = f.map((p, k) => {
+      if (p) return [(p.img[23][0] + p.img[24][0]) / 2, (p.img[23][1] + p.img[24][1]) / 2, stature(p.img, asp)];
       const t = t0 + k * step, sh = P.shots[shotAt(t)], d = sh?.who?.[w];
       if (!d || d.i < 0 || !sh.people?.[d.i]) return null;
       const q = sh.people[d.i].dets.reduce((a2, x) => Math.abs(x.t - t) < Math.abs(a2.t - t) ? x : a2);
-      return pts(q.hip, q.sz || (q.box[3] - q.box[1]) / 1.16);
+      return [q.hip[0], q.hip[1], q.sz || (q.box[3] - q.box[1]) / 1.16];
+    });
+    // (0.86) a frame that jumps from the ones round it (the pose model's slip, or a glance at someone else) is put
+    // back to the middle of the five frames round it in the same shot, so the camera doesn't lurch for a frame
+    const shot = raw.map((_, k) => shotAt(t0 + k * step)), med = xs => xs.slice().sort((a, b) => a - b)[xs.length >> 1];
+    return raw.map((r, k) => {
+      if (!r) return null;
+      const near = []; for (let j = k - 2; j <= k + 2; j++) if (raw[j] && shot[j] === shot[k]) near.push(raw[j]);
+      return pts([med(near.map(x => x[0])), med(near.map(x => x[1]))], med(near.map(x => x[2])));
     });
   }
   async function makePart(v, n, job, say) {
@@ -630,7 +742,9 @@
     if (job.off) return;
     if (!frames) throw new Error("the people in it couldn't be followed");
     const tracks = window.StudioScene.follow(frames);
-    tracks.forEach(t => { t.aspect = frames.vw / frames.vh; t.cuts = frames.cuts; t.stillCamera = k.stillCamera(frames, t); });
+    // (0.86: view, the picture inside any black bars, so limbs in the bars count as out of view; fresh, each shot's
+    // unseen limbs start from standing rather than as last seen in the shot before)
+    tracks.forEach(t => { t.aspect = frames.vw / frames.vh; t.cuts = frames.cuts; t.stillCamera = k.stillCamera(frames, t); if (P.view) t.view = P.view; t.fresh = true; });
     for (const w of P.cast.keys()) {
       if (job.off) return;
       const i = simIndex(P.cast[w]), a = k.act(i), tr = inPart.has(w) && tracks.find(t => t.pick === w);
@@ -870,11 +984,9 @@
           return {...m, motion: {...m.motion, x: m.motion.x.map(v => v + o[0]), y: m.motion.y.map(v => v + o[1])}};
         }));
         loaded.n = n;
+        if (P.opts.camera) lineUp(n, loaded.m, placeOf, k.S.view?.camera?.dist || 3.3868);
       };
-      const camAt = (T, t) => {
-        const n = T.zoom.length, f = Math.max(0, Math.min(n - 1, (t - T.at) * T.fps)), f0 = Math.floor(f), f1 = Math.min(n - 1, f0 + 1), w = f - f0, mix = q => T[q][f0] + (T[q][f1] - T[q][f0]) * w;
-        return {yaw: mix("yaw"), pitch: T.pitch, zoom: mix("zoom"), lift: mix("lift"), pan: [mix("px"), mix("py")]};
-      };
+      const placeOf = w => have[slots[w]]?.rec?.place || {x: 0, y: 0, turn: 0};
       const alive = k.tl().alive !== false, t0 = performance.now();
       for (let f = first; f < N; f++) {
         if (job.off || encErr) break;
@@ -996,5 +1108,5 @@
     return {asked, shots: st.p.shots};
   }
 
-  window.StudioMusicVideo = {open, findBench, answerBench, partsOf: () => partsOf(), get state() { return st; }, alike, calibrate, travelCarry, leadOf};
+  window.StudioMusicVideo = {open, findBench, answerBench, partsOf: () => partsOf(), get state() { return st; }, alike, calibrate, travelCarry, leadOf, stature, barsOf, lineUp};
 })();
