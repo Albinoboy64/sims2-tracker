@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "0.97"
+VERSION = "0.99"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -2587,26 +2587,49 @@ def _use_files(planner):
     return out
 
 
-def use_pose(planner, age, sex, key):
+def use_pose(planner, age, sex, key, shape=(0.0, 0.0)):
     """{"studio": the Sim's skeleton in that use's pose (face3d.studio_json), "use": its kind} for an age (face3d's
-    stage numbers) and sex ("f"/"m"), or None if the game has no animation for it that reads."""
+    stage numbers) and sex ("f"/"m"), or None if the game has no animation for it that reads. shape (0.99): the
+    Sim's fat and pregnancy weights (face3d.body_shape's first two), which move the body points hands rest on."""
     import face3d
     entry = next((u for u in USES if u[0] == key), None)
     if not entry or age not in face3d.SKELETONS or age == 5 or sex not in ("f", "m"):
         return None
     with _USE_LOCK:
-        return _use_pose(planner, age, sex, key, entry)
+        return _use_pose(planner, age, sex, key, entry, tuple(shape))
 
 
-def _use_pose(planner, age, sex, key, entry):
+def _shaped_points(sk, fat, preg):
+    """(0.99) The skeleton with its body points moved for a fat or pregnant Sim, as the game does: it sets two body
+    weights by name, "_fat" (Body Flags' fat bit, 0 or 1) and "_pregnant" (0, 0.5 or 1), from the same flags as
+    the outfits' fat and pregnancy shapes (FUN_007ad9e0), and the skeleton has a twin of each point a hand can rest
+    on, named with that ending, on the same bone (the belly 2.9 cm further forward fat, 8 cm pregnant; the hips
+    3-4 cm further out fat). Each point moves towards its twin by its weight (both together: both moves added, as
+    only the belly has two, ours). The skeleton itself when neither applies."""
+    if not fat and not preg:
+        return sk
+    out = dict(sk)
+    for n, b in sk.items():
+        t = list(b["t"])
+        for end, w in (("_fat", fat), ("_pregnant", preg)):
+            twin = sk.get(n + end)
+            if w and twin and twin.get("parent") == b.get("parent"):
+                t = [a + w * (c - o) for a, c, o in zip(t, twin["t"], b["t"])]
+        if t != list(b["t"]):
+            out[n] = dict(b, t=t)
+    return out
+
+
+def _use_pose(planner, age, sex, key, entry, shape=(0.0, 0.0)):
     import face3d
     cache = _cache(planner).setdefault("_uses", {})
-    ck = (age, sex, key)
+    ck = (age, sex, key) + ((shape,) if any(shape) else ())
     if ck in cache:
         return cache[ck]
     cache[ck] = None
     skn = face3d.SKELETONS[age]
     sk = planner._body_res(skn, face3d.read_skeleton)
+    sk = sk and _shaped_points(sk, *shape)
     files = _use_files(planner)
     for name in face3d.anim_names(entry[3], age, sex) if sk else []:
         loc = files.get(name)
@@ -3061,10 +3084,16 @@ PET_PAIRS = [("praise", "Praise", "dlfwk", 0.8, "a2{p}-soc-praise-loop1", "{p}2a
              ("hold", "Hold them", "wk", "held", "a2{p}-soc-givelove-loophold", "{p}2a-soc-givelove-loophold"),
              ("snuggle", "Snuggle", "wk", "held", "a2{p}-soc-givelove-loopsnuggle", "{p}2a-soc-givelove-loopsnuggle"),
              ("tickle", "Tickle", "wk", "held", "a2{p}-soc-playwith-looptickle", "{p}2a-soc-playwith-looptickle"),
-             ("tossup", "Toss in the air", "wk", "held", "a2{p}-soc-play-tossinair-loop1", "{p}2a-soc-play-tossinair-loop1")]
+             ("tossup", "Toss in the air", "wk", "held", "a2{p}-soc-play-tossinair-loop1", "{p}2a-soc-play-tossinair-loop1"),
+             # (0.98) more of the same: stroking and shaking in the palm, and picking up and putting down, whose pet
+             # half lifts itself facing the Sim (the hands meet it within 5-6 cm at 0.7 m, 11 cm or more elsewhere)
+             ("stroke", "Stroke them", "wk", "held", "a2{p}-soc-givelove-looppet", "{p}2a-soc-givelove-looppet"),
+             ("shake", "Shake playfully", "wk", "held", "a2{p}-soc-playwith-loopshake", "{p}2a-soc-playwith-loopshake"),
+             ("pickup", "Pick up", "wk", 0.7, "a2{p}-soc-givelove-start", "{p}2a-soc-givelove-start-onfloor"),
+             ("putdown", "Put down", "wk", 0.7, "a2{p}-soc-givelove-stop", "{p}2a-soc-givelove-stop-onfloor")]
 # (0.97) the pairs that hold the pet: each hand on the pet's own point the clip names (_hand_binds), its arm worked
 # whenever either target holds (_arms_by_second)
-PET_HOLDS = {"hug", "toss", "hold", "snuggle", "tickle", "tossup"}
+PET_HOLDS = {"hug", "toss", "hold", "snuggle", "tickle", "tossup", "stroke", "shake", "pickup", "putdown"}
 # Where a hand touches the pet, the distance is fine-tuned so it does (face3d.pair_distance, as for a kiss): the
 # Sim's joints, the pet's, and the gap when touching
 PET_TOUCH = {"praise": (("r_hand", "l_hand"), ("head",), 0.1), "razzle": (("r_hand", "l_hand"), ("head",), 0.1)}
@@ -3655,6 +3684,7 @@ def sim_use(h, what, hood_key, guid, qs):
         return h._send(200, {"error": "The game's 3D files aren't read yet."})
     hood = h._hood(hood_key)
     sim = next((x for x in (h.store.hood(hood) or {}).get("sims", []) if x["guid"] == guid), None) if hood else None
+    ps = None
     if not sim and hood and re.fullmatch(r"[0-9a-f]{16}", guid):   # (a photo Sim: an adult of their sex, at any age asked for)
         ps = next((x for x in _scenes(h).photo_sims()["sims"] if x["id"] == guid), None)
         sim = ps and {"age": "Adult", "gender": "Female" if ps["sex"] == "f" else "Male"}
@@ -3685,7 +3715,11 @@ def sim_use(h, what, hood_key, guid, qs):
         key = qs.get("use", [""])[0]
         if key not in USE_KEYS:
             return h._send(400, {"error": "bad request"})
-        got = use_pose(planner, age, sex, key)
+        import face3d
+        # (0.99) their body points as fat or pregnant where their body is drawn so: a saved Sim at their own age, a
+        # photo Sim (fat or not, never pregnant) from teen to elder, as sim_at_age and photo_face draw them
+        flags = (PHOTO_BODIES.get(ps.get("body"), 0) if age in (2, 3, 4) else 0) if ps else face3d.body_flags(sim) if age == own else 0
+        got = use_pose(planner, age, sex, key, face3d.body_shape(flags)[:2])
     except Exception:  # noqa: BLE001 - one odd game file shouldn't break the Studio
         got = None
     return h._send(200, got or {"error": "The game hasn't got that pose for this Sim."})
@@ -4980,6 +5014,8 @@ WHATS_NEW = [
               "A teen or older can carry a baby, hold and bounce them, nuzzle them, pat their back or bounce them in the air, with the game's own animations.",
               "Two portrait poses hold a baby in the left or right arm."]],
     ["0.97", ["Sims can pick up pets: hug a cat or toss them in the air, and hold, snuggle, tickle or toss a puppy or kitten, with the game's own animations."]],
+    ["0.98", ["Puppies and kittens can be picked up and put down, stroked and shaken playfully in a Sim's arms."]],
+    ["0.99", ["A fat or pregnant Sim's hands rest on their own belly and hips when lying in bed or lounging, as in the game."]],
 ]
 
 

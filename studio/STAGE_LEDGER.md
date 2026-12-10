@@ -1958,6 +1958,43 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 0.99, body points for fat and pregnant Sims (10 Dec)
+- The adult skeleton's twins, against the plain point on the same bone (m): belly fat +0.029 forward, pregnant
+  +0.080; left and right hip fat 0.029 out and 0.039 back. Teens' the same (on the stretched skeleton).
+- The game: `FUN_007ad9e0` sets the Sim's body weights `_fat` = flags & 1 and `_pregnant` = 1 / 0.5 / 0 (bit 2,
+  bit 4, neither), the same values it gives the fattop/fatbot and pregtop/pregbot shapes.
+- Furniture poses binding a hand to those points (adult woman's clips): u-relax, u-bedtv, u-bedmusic, u-bedlaugh
+  (both hands on the belly), u-lounge (left on the hip; the right on the head), u-remote (left on the hip, but its
+  arm isn't held there at the pose's moment, so it doesn't move).
+- Measured on the posed skeleton (adult woman and man, teen girl, elder man): the hands move 0.029 (fat), 0.040
+  (pregnant, middle stage), 0.080 (late), lounging 0.049 (fat); the hand stays the same distance from its point as
+  a plain Sim's (0.126-0.151 belly, 0.299-0.319 hip, the clip's own offset). Plain Sims' poses: the skeleton is the
+  same object, so identical.
+- face3d.py unchanged.
+
+### 0.98, more with puppies and kittens; baby clips tried (10 Dec)
+- New pet pairs (puppy and kitten): `soc-givelove-start` / `-stop` with the pet's `-start-onfloor` /
+  `-stop-onfloor`, `soc-givelove-looppet`, `soc-playwith-loopshake`.
+- Picking up: the pet's half lifts itself (root 0.12 m to 1.36 m), so it isn't hung. Facing the Sim, hands' meeting
+  error by distance (kitten / puppy, m): 0.6 0.111 / 0.120; 0.65 0.073 / 0.078; 0.7 0.060 / 0.051; 0.75 0.082 /
+  0.071; 0.8 0.120 / 0.113. Adopted 0.7, the cat's. At 0.7 the pick-up's last pose puts the kitten's root within
+  about 5 cm of where the palm hold has it. Putting down: 0.32-0.35 at every distance (its hands let go rather than
+  meet), so the pick-up's 0.7, since its first and last poses are the pick-up's last and first.
+- Held hands after the arm solve (adult woman): stroke, shake and pick up 0.000 m; put down right hand up to 0.089
+  (kitten) and 0.072 (puppy), the arm at full stretch.
+- Babies hang from no hand target (their holds key none to hang from), so 0.96's measured places stand.
+- Tried and left out:
+  - seated holds (`-sit`): the carrier's half keys only the spine, arms and head, a layer over a seated pose. Laid
+    over the sofa cuddle's base (`a-idle-outdoor-chairliving-deepbreath`), the baby's pelvis and head matched to
+    where the standing holds keep them in the carrier's chest frame: best 0.231-0.272 m off, at the search's edge.
+    A different hold (the baby on the lap, likely), so no place for it.
+  - tummy bite and lift up high (`playwithbaby-loopbitetummy`, `-loophigh`) at bounce in the air's place (0, 1.5):
+    hands within reach (0.12-0.47 m) and clear of the spine (0.16, 0.28 m), but the baby's own pelvis swings
+    0.2 to -0.18 m (tummy) and 0.2 to -0.32 m (high) front to back, so it passes up to 0.25 m behind the carrier's
+    head. Seen on screen. The baby rides a moving point on the carrier that neither half names.
+  - two babies at once (`portraitpose-holdtwobabies`): needs three Sims in one interaction.
+- Seen in the page: a kitten picked up from the floor, stroked, shaken. face3d.py unchanged.
+
 ### 0.97, holding pets (10 Dec)
 - The game's clips (`a2{f,k,w}-`, Studio's animation search): the cat's `soc-hug-accept` (one clip, picks the cat up
   and puts it down) and `soc-play-tossinair` (start, two loops, stop); puppies' and kittens' `soc-givelove-loophold`

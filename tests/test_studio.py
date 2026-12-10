@@ -2442,9 +2442,10 @@ class StudioRoutes(TempCase):
                 self.assertTrue(pets and set(pets) <= set(studio.PET_LETTERS), pets)
                 for l in pets:   # (the same social, each side, for every pet it's offered for)
                     aa, bb = a.format(p=l), b.format(p=l)
-                    self.assertTrue(aa == "a2" + l + aa[3:] and bb == l + "2a" + aa[3:], (aa, bb))
+                    self.assertTrue(aa == "a2" + l + aa[3:] and bb in (l + "2a" + aa[3:], l + "2a" + aa[3:] + "-onfloor"), (aa, bb))   # (0.98: picking up)
                 self.assertTrue(dist in ("shared", "held") or isinstance(dist, (int, float)), dist)
-                self.assertEqual(dist == "held", key in studio.PET_HOLDS and "f" not in pets)   # (0.97: a cat faces the Sim)
+                if dist == "held":   # (0.97: a puppy or kitten in the palm; a cat, and a pet being picked up, face the Sim)
+                    self.assertTrue(key in studio.PET_HOLDS and "f" not in pets, key)
         self.assertTrue(studio.PET_HOLDS <= seen)
         self.assertEqual(len(r := self.req("GET", "/api/studio/kidpairs.json")[1]["pets"]), len(studio.PET_PAIRS))
         self.assertIn(["hold", "Hold them", "wk", "shared"], r)   # (a pet in the palm plays on the Sim's own spot)
@@ -2485,6 +2486,29 @@ class StudioRoutes(TempCase):
         self.assertEqual(got["ik"]["l_handcontrol0_a"], [(0, 1.0), (50, 1.0)])
         self.assertNotIn("r_handcontrol0_a", anim["ik"])   # (the clip itself untouched)
         self.assertEqual(studio._arms_by_second({"bones": {}, "ik": {"l_handcontrol0_a": [(0, 0.2)]}})["ik"], {"l_handcontrol0_a": [(0, 0.2)]})
+
+    def test_body_points_for_fat_and_pregnant_sims(self):
+        """(0.99) a fat or pregnant Sim's body points move towards their "_fat" and "_pregnant" twins by the game's
+        weights (both added on the belly); a twin on another bone is ignored, and a plain Sim's skeleton is the same
+        object, so nothing changes for them."""
+        q = (0.0, 0.0, 0.0, 1.0)
+        sk = {"root_rot": {"parent": None, "q": q, "t": [0.0, 0.0, 0.0]},
+              "pelvis": {"parent": "root_rot", "q": q, "t": [0.0, 0.0, 1.0]},
+              "bellytarget_surface": {"parent": "root_rot", "q": q, "t": [0.0, 0.117, 1.155]},
+              "bellytarget_surface_fat": {"parent": "root_rot", "q": q, "t": [0.0, 0.146, 1.155]},
+              "bellytarget_surface_pregnant": {"parent": "root_rot", "q": q, "t": [0.0, 0.197, 1.155]},
+              "l_hiptarget_surface": {"parent": "pelvis", "q": q, "t": [-0.107, -0.087, 0.1]},
+              "l_hiptarget_surface_fat": {"parent": "root_rot", "q": q, "t": [-0.5, -0.5, 0.5]}}
+        self.assertIs(studio._shaped_points(sk, 0.0, 0.0), sk)
+        fat = studio._shaped_points(sk, 1.0, 0.0)
+        self.assertEqual([round(v, 6) for v in fat["bellytarget_surface"]["t"]], [0.0, 0.146, 1.155])
+        self.assertEqual(fat["l_hiptarget_surface"]["t"], [-0.107, -0.087, 0.1])   # (its twin isn't on its bone)
+        self.assertEqual(sk["bellytarget_surface"]["t"], [0.0, 0.117, 1.155])   # (the skeleton itself untouched)
+        half = studio._shaped_points(sk, 0.0, 0.5)
+        self.assertEqual([round(v, 6) for v in half["bellytarget_surface"]["t"]], [0.0, 0.157, 1.155])
+        both = studio._shaped_points(sk, 1.0, 1.0)
+        self.assertEqual([round(v, 6) for v in both["bellytarget_surface"]["t"]], [0.0, 0.226, 1.155])
+        self.assertIs(both["pelvis"], sk["pelvis"])
 
     def test_baby_poses_are_studio_only(self):
         """(0.95) a baby's body poses: the game's own lying clips, offered only in Studio (the tracker's own views of a
