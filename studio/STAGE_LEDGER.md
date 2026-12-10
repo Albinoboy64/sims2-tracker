@@ -1331,6 +1331,24 @@ the held-out portraits, 0.63 against now and now + search, in pairs and line-ups
 images and are shown turned the right way round, so nothing gives the version away. Its answers are the stage's
 final word on likeness.
 
+**Round 5 answered (10 Dec, the owner, 50 of 50).**
+
+| Pair | Picked | Can't tell |
+|---|---|---|
+| 0.63 against now | now 10, 0.63 0 | 0 |
+| 0.63 against now + search | now + search 9, 0.63 1 | 0 |
+| now against now + search | now 9, now + search 0 | 1 |
+
+Bradley-Terry: now 2.61, now + search 0.33, 0.63 0.06. Line-ups (which of five photos the Sim was made from, chance
+2 in 10): now 7 of 10 right; 0.63 3 of 10 (3 of the 4 it tried; "can't tell" on the other 6).
+
+- **The stage passes on people's word:** today's photo Sim beat 0.63's on every one of the ten held-out portraits,
+  and was placed in a line-up more than twice as often.
+- **The search makes faces less like the person,** again (round 3: none 1.64, held 1.10, free 0.25). This round's
+  search was the free search: the set was built (9 Dec, 19:49) before the held search was adopted (3bae479, 23:21).
+  The judges said the opposite (held-out SFace / FaceNet up with the search), so they stay a guard only.
+- Default unchanged: no search. The owner chose (10 Dec) to keep "Find a closer likeness" in the dialog, held within one spread, for players who want to try it.
+
 **Every function as a player (9 Dec).**
 - Tracker: Babies with Create-a-Sim view on (7 faces drawn), the Faces panel (no Create-a-Sim view there, as it
   should be), a teen's Whole body with all 15 animations and 17 poses ("Stretch and sigh" plays), a pet (Ariel, large
@@ -1940,21 +1958,6 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
-### 0.83, lots 13c: the things on a lot (10 Dec, overnight run)
-- Format (from the step 13 notes, checked on the scratch copy): 0xFA1C39F7 per placed object; `cObject` block (id
-  0xFA1C39F7, version 17) either right after the 64-byte name or after a cAnimatable block; model name, a name list,
-  u32 12, the recolour pairs (material, mesh group), then x, y, z and a quaternion. Positions are in the lot model's
-  metres (terrain 0-50 on a 5×5 lot; objects 0-48.5). 598 of 616 records read on the biggest lot (the rest are
-  other block layouts, left out).
-- Drawn: game pieces by model name from the Objects index (as Studio's furniture), recolour applied per mesh
-  group, shadows and lower-detail copies left out, merged by picture. Not drawn: custom objects (not in the index:
-  22-56 a lot, counted in `lot.things.custom`), invisible helpers.
-- Sizes: the biggest lot 24 MB of mesh data at 400k triangles, so the cap is 250k and it's a tick box.
-- Seen in Scene on the scratch tracker (port 8803, closed after): the coffee shop's tables, chairs, sofa, counter
-  and windows in place and in their colours; a house's front fence. Tests: the record reader (both layouts,
-  damaged and cut-short records), the turn, the scene's lot setting, the shell unchanged without things.
-- Also: the furniture-prop route (knitting, bowls) traced and written into PARKED.md; not built tonight.
-
 ### 0.86, music video framing and line-up (10 Dec)
 - The three faults the full Vroom Vroom make (0.81 camera) showed: stage shots framed by a box that shrank when the
   performer crouched, group shots off-centre or off the edge (every Sim stood where the scene placed them), and the
@@ -1984,3 +1987,46 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Regression (golden run, same port, data and photo, against e2901cd): Hiplet identical in every measure; Lindy,
   which varies run to run, err2 0.053 against 0.063-0.087 for the earlier runs. Page checks for stature (steady
   between standing and crouching, legs in a bar left out) and the line-up offsets.
+
+### 0.85, lots 13d-13g (10 Dec)
+- Heights: c3DArray 0x2A51171B instance 1, (w+1) x (h+1) corners a level, index x*h + y, level 0 the basement, 1
+  the ground, each 3 m up, a foundation's 0.75 m (checked on E001 Lot 10, N001 Lots 12 and 82).
+- Floors: instance 0 of the same type, four u16 a tile on the same levels; the numbers are cStringMap 0xCAC4FC40
+  instance 14 (0xD is walls, 0x1E fences): hex catalogue GUIDs, all 13 on Lot 10 found in the Catalog packages'
+  0xCCA8E925 property sets (2,168 floors, 0.6 s), plus a few by material name. Laid only over the lot's ground.
+- Picture checks on the scratch copy (port 8805, closed after): Bay View Drive cut away matches the game's look
+  (screenshot sent); first floor stood on with its gym; the bench taken off the lot keeps its place (3, 3 from
+  the next bench) after a double-click move and a floor change, with Carlos seated on it; Follow keeps him central;
+  Put back, Add who lives here ("in the scene already") and the floor names checked.
+- Camera: over a lot, zoomed out steps back (to 80 m) with the far plane 60 m past the target; Sims and rooms as
+  before.
+
+### 0.84, voices (10 Dec)
+- Index: `studio/voices.py`, from VOICES.md. Real build on the Legacy copy: 59 voice sets, 22.3 s, 29,085 lines,
+  90,202 clips; afa 2,910, afb 2,906, ama 2,918, amb 2,913, tfa 3,004, tma 3,005, efa 2,909, ema 2,917, ca 1,626,
+  p 222, b 32, sev 2,909, nda 160. Cached file 3.7 MB, read back in 0.07 s.
+- Runs: 8 s runs for afa laugh, amb talk, ca cry and nda (any mood) in 0.01-0.02 s each, 32 kHz mono, voiced 22-53%
+  of the time.
+- Page, on the scratch copy (port 8804, closed after): Mary Gavigan (Voice Type 43967, odd) shown as "Adult woman,
+  voice B (theirs)"; 14 moods with counts; Laughing 45 lines; Use put `voice:afb:laugh:6:<seed>` on her, and the
+  browser decoded the WAV (6.0 s, 32 kHz).
+- Mood regexes checked by hand on the event list: hi-fives as happy, "stretch" not disgusted (retch), "poker" and
+  "slapper" not angry.
+- Settled from the game's own code (10 Dec; VOICES.md, "How the game picks"; the suffix builder read from the
+  running Legacy program and disassembled): even Voice Type is A, odd B; students use the teen voice; ghosts their
+  own; `nda` is the large dog and `nla` the small one (the labels were swapped).
+
+### 0.83, lots 13c: the things on a lot (10 Dec, overnight run)
+- Format (from the step 13 notes, checked on the scratch copy): 0xFA1C39F7 per placed object; `cObject` block (id
+  0xFA1C39F7, version 17) either right after the 64-byte name or after a cAnimatable block; model name, a name list,
+  u32 12, the recolour pairs (material, mesh group), then x, y, z and a quaternion. Positions are in the lot model's
+  metres (terrain 0-50 on a 5×5 lot; objects 0-48.5). 598 of 616 records read on the biggest lot (the rest are
+  other block layouts, left out).
+- Drawn: game pieces by model name from the Objects index (as Studio's furniture), recolour applied per mesh
+  group, shadows and lower-detail copies left out, merged by picture. Not drawn: custom objects (not in the index:
+  22-56 a lot, counted in `lot.things.custom`), invisible helpers.
+- Sizes: the biggest lot 24 MB of mesh data at 400k triangles, so the cap is 250k and it's a tick box.
+- Seen in Scene on the scratch tracker (port 8803, closed after): the coffee shop's tables, chairs, sofa, counter
+  and windows in place and in their colours; a house's front fence. Tests: the record reader (both layouts,
+  damaged and cut-short records), the turn, the scene's lot setting, the shell unchanged without things.
+- Also: the furniture-prop route (knitting, bowls) traced and written into PARKED.md; not built tonight.

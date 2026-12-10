@@ -166,7 +166,11 @@ OBJ_FAMILY = {"sofa": "sofa", "loveseat": "loveseat", "armchair": "chairliving",
               "diningtable": "tabledining", "coffeetable": "tablecoffee", "doublebed": "beddouble", "singlebed": "bedsingle",
               "plant": "plant", "lamp": "lightingfloor", "bookcase": "bookcase", "fireplace": "fireplace", "stereo": "stereo",
               "rug": "rug"}
-WORDS = sorted(set("""art nouveau atomic age colonial country club worn expensive camel back modern steel frame sectional diner jock
+WORDS = sorted(set("""wall mounted shelves shelf sculpture bowling trophy accessory teacup trash can mailbox counter
+fridge cheap stove oven sink toilet shower bath tub mirror painting picture computer television phone alarm smoke
+detector fire light lighting ceiling window door table end coffee desk dresser lamp hanging plant bush tree flower
+bed chair sofa bench toy box crib aquarium stair staircase railing fence gate hedge pool ladder grill barbecue tub hot
+art nouveau atomic age colonial country club worn expensive camel back modern steel frame sectional diner jock
 luxury concave convex connector end left right single no arm value plain striped loft lounge quaint mission medieval
 moroccan tiki hotel groovy egg socialite surfer sporty teddy bear comfy designer folding gearhead bohemian bench arbor
 bone park klippan ektorp karlstad poang skruvsta wine glass diamond cutout goth heart basic canopy murphy oriental malm
@@ -521,6 +525,8 @@ def room_stage(planner, floor, wall):
 # (hoodmap.lot_from_above). Studio draws that model around the scene, the chosen spot at the scene's middle and the
 # ground there at the floor. Lot files are only ever read (shared, as the game may be saving).
 LOT_WHERE = ("front", "inside", "middle")
+LOT_WALLS = ("cut", "down")   # (13d: walls cut away in front of the camera, or down; up when neither)
+LOT_GONE_MAX = 2000           # (at most this many things taken off one lot)
 LOT_REACH = 1000.0          # (metres from the lot's corner: any corner further out, or not a number, means a damaged file)
 LOT_GRASS = (86, 112, 48)   # (ours: a lawn green under the lot's ground paint, where the game shows the neighbourhood's grass)
 
@@ -574,10 +580,181 @@ def _height_at(tris, x, y):
     return best or 0.0
 
 
-def lot_stage(planner, hood_dir, lot_id, where="front", objects=False):
+# (13d) each floor's height: the lot's c3DArray 0x2A51171B, instance 1 (OpenTS2's notes; checked on the Legacy copy's
+# lots, 10 Dec 2026): width, height and levels (u32 each, after the block's name), then a float per grid corner per
+# level, the corner at (x, y) at x * height + y. Level 0 is a basement's floor, level 1 the ground floor (the ground
+# itself where nothing's built), each level above 3 m higher. Floors are drawn from the scene's floor up to the one
+# chosen; Sims stand on the floor chosen.
+LOT_LEVELS_MAX = 16
+LOT_FOUNDATION = 1.5   # (a floor less than this above the ground is a foundation's: the game's are 0.75 m, on the Legacy copy)
+# (13d) A lot's floor coverings: the imposter model has none (the house shows its lawn inside, and upper floors are
+# open air), so they're laid from the lot's own tiles. c3DArray 0x2A51171B instance 0 holds four u16 numbers a tile
+# (its quarters) for w x h tiles on each level, in the same order and on the same levels as the heights (instance 1,
+# a corner more each way); 0 is no floor. The numbers are a cStringMap's (0xCAC4FC40, instance 14): the game's own
+# floors by their catalogue GUID in hex, a few by material name. The catalogue (0xCCA8E925 property sets in the
+# Catalog packages) gives each GUID's material. Read on the Legacy copy's Belladonna Cove and N001 lots, 10 Dec 2026.
+LOT_FLOOR_MAP = 0xE
+LOT_TILES_MAX = 40000   # (at most this many floor tiles on one lot)
+
+
+def lot_levels(pkg):
+    """(width, height, levels, heights) of a lot's floor heights, or None if its file hasn't any the Studio can read."""
+    for e in pkg.of_type(0x2A51171B):
+        if e[2] != 1:
+            continue
+        d = pkg.data(e)
+        k = d.find(b"\x08c3DArray")
+        if k < 0:
+            return None
+        try:
+            w, h, dep = struct.unpack_from("<3I", d, k + 9)
+            if not (2 <= w <= 300 and 2 <= h <= 300 and 1 <= dep <= LOT_LEVELS_MAX):
+                return None
+            vals = struct.unpack_from("<%df" % (w * h * dep), d, k + 21)
+        except struct.error:
+            return None
+        if not all(math.isfinite(v) and abs(v) <= LOT_REACH for v in vals):
+            return None
+        return w, h, dep, vals
+    return None
+
+
+def _string_map(d):
+    """A cStringMap's {number: name}, or {} if it doesn't read."""
+    k = d.find(b"cStringMap")
+    out = {}
+    if k < 0:
+        return out
+    try:
+        k += 10
+        n, = struct.unpack_from("<I", d, k)
+        k += 4
+        for _ in range(min(n, 4096)):
+            ln = d[k]
+            name = d[k + 1:k + 1 + ln].decode("latin1").lower()
+            k += 1 + ln
+            num, _cnt = struct.unpack_from("<HI", d, k)
+            k += 6
+            out[num] = name
+    except (struct.error, IndexError):
+        return {}
+    return out
+
+
+def lot_tiles(pkg):
+    """A lot's floor tiles: (w, h, levels, numbers: four a tile), or None if it has none or they don't read."""
+    for e in pkg.of_type(0x2A51171B):
+        if e[2] != 0:
+            continue
+        d = pkg.data(e)
+        k = d.find(b"\x08c3DArray")
+        if k < 0:
+            return None
+        try:
+            w, h, dep = struct.unpack_from("<3I", d, k + 9)
+            if not (1 <= w <= 300 and 1 <= h <= 300 and 1 <= dep <= LOT_LEVELS_MAX):
+                return None
+            return w, h, dep, struct.unpack_from("<%dH" % (w * h * dep * 4), d, k + 21)
+        except struct.error:
+            return None
+    return None
+
+
+def floor_materials(planner):
+    """{catalogue GUID in hex: floor material name} for the game's own floors (read once)."""
+    _models = _cache(planner)
+    if "_floormats" not in _models:
+        import discovery
+        from dbpf import Package
+        out, paths = {}, []
+        for root in discovery.game_folders(discovery.game_installs()):   # (the Catalog folders: the 3D index leaves them out)
+            for dp, dn, fn in os.walk(root):
+                parts = set(dp.lower().split(os.sep))
+                if "tsdata" in parts and "catalog" in parts and "locale" not in parts:
+                    paths += [os.path.join(dp, f) for f in fn if f.lower().endswith(".package")]
+        for path in sorted(paths):
+            try:
+                pk = Package(path)
+                for e in pk.of_type(0xCCA8E925):
+                    t = pk.data(e)[:4096].decode("utf-8", "replace")
+                    g = re.search(r'key="guid"[^>]*>(\d+)<', t)
+                    m = re.search(r'key="material"[^>]*>([a-z0-9_]{1,80})<', t, re.I)
+                    if g and m:
+                        out["%x" % int(g.group(1))] = m.group(1).lower()
+            except (OSError, ValueError, struct.error):
+                continue
+        _models["_floormats"] = out
+    return _models["_floormats"]
+
+
+def lot_floor_parts(planner, pkg, lv, bounds, place):
+    """(13d) The floor coverings laid on a lot, as page parts [{mesh, tex}] (one per covering), each tile at its own
+    level's corner heights; bounds (x0, x1, y0, y1): the lot's ground (the street round it is left out); place(X, Y,
+    Z): the lot's space to the scene's. Coverings the game's files don't have (custom floors) are left out."""
+    import face3d
+    tiles = lot_tiles(pkg)
+    if not tiles or not lv:
+        return []
+    w, h, dep, vals = tiles
+    names = {}
+    for e in pkg.of_type(0xCAC4FC40):
+        if e[2] == LOT_FLOOR_MAP:
+            names = _string_map(pkg.data(e))
+    if not names:
+        return []
+    mats, texs, groups, count = floor_materials(planner), {}, {}, 0
+    W, H, LD, hv = lv
+    x0, x1, y0, y1 = bounds
+    for L in range(min(dep, LD)):
+        for x in range(max(0, int(math.ceil(x0))), min(w, int(x1), W - 1)):
+            for y in range(max(0, int(math.ceil(y0))), min(h, int(y1), H - 1)):
+                k = ((L * w + x) * h + y) * 4
+                q = [v for v in vals[k:k + 4] if v]
+                if not q:
+                    continue
+                num = max(set(q), key=q.count)
+                if num not in texs:
+                    nm = names.get(num, "")
+                    nm = mats.get(nm, nm)
+                    texs[num] = next((t for t in (_material_tex(planner, c) for c in (nm, "floor_" + nm) if re.fullmatch(r"[a-z0-9_]+", c)) if t), None) if nm else None
+                tid = texs[num]
+                if not tid:
+                    continue
+                count += 1
+                if count > LOT_TILES_MAX:
+                    break
+                lift = 0.01 if L <= 1 else 0.0   # (ground-level floors just over the lot's ground)
+                at = lambda i, j: hv[(L * W + i) * H + j] + lift
+                V, uv, T, N = groups.setdefault(tid, ([], [], [], []))
+                b = len(V)
+                for (i, j), t in (((x, y), (0, 1)), ((x + 1, y), (1, 1)), ((x + 1, y + 1), (1, 0)), ((x, y + 1), (0, 0))):
+                    V.append(place(i, j, at(i, j)))
+                    uv.append(t)
+                    N.append((0.0, 0.0, 1.0))
+                T += [(b, b + 1, b + 2), (b, b + 2, b + 3)]
+    return [{"mesh": dict(face3d.mesh_json(V, uv, T, N), floor=1), "tex": tid} for tid, (V, uv, T, N) in groups.items()]
+
+
+def _level_at(lv, level, x, y):
+    """A floor's height at (x, y) on the lot (between grid corners, in proportion), or None past its levels."""
+    w, h, dep, vals = lv
+    if not 0 <= level < dep:
+        return None
+    x, y = min(max(x, 0.0), w - 1.0), min(max(y, 0.0), h - 1.0)
+    x0, y0 = min(int(x), w - 2), min(int(y), h - 2)
+    fx, fy = x - x0, y - y0
+    at = lambda i, j: vals[level * w * h + i * h + j]
+    return (at(x0, y0) * (1 - fx) * (1 - fy) + at(x0 + 1, y0) * fx * (1 - fy)
+            + at(x0, y0 + 1) * (1 - fx) * fy + at(x0 + 1, y0 + 1) * fx * fy)
+
+
+def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, level=None, gone=(), near=False):
     """A lot as the page draws a room: {"body": {"parts": [...]}, "room": True, "lot": {...}}, or None if its file
     has no model. where: the spot at the scene's middle ("front": before the buildings on the lot's front side,
-    "inside": the middle of the buildings, "middle": the middle of the lot)."""
+    "inside": the middle of the buildings, "middle": the middle of the lot); (13d) at: (x, y) on the lot instead,
+    level: the floor the scene stands on (1 the ground; None: a house's floor where the spot is on its foundation,
+    else the ground), gone: the things on the lot left out (their record numbers: taken into the scene or removed),
+    near: a floor asked for with no tile at the spot goes to its nearest tile (else to the ground)."""
     import face3d
     import hoodmap
     from dbpf import Package
@@ -613,7 +790,37 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False):
         sx, sy = (min(w[0] for w in walls) + max(w[0] for w in walls)) / 2, max(min(ys) + 1.0, min(w[1] for w in walls) - 3.0)
     else:
         sx, sy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    if at is not None:   # (13d: a spot the player picked, kept on the lot)
+        sx, sy = min(max(at[0], min(xs)), max(xs)), min(max(at[1], min(ys)), max(ys))
     sz = _height_at(terrain, sx, sy)
+    lv = lot_levels(p)
+    tiles = lot_tiles(p)
+    if level and level > 1 and tiles and lv:   # (a floor with no tile at the spot, as off the house: the ground instead)
+        tw, th, tdep, tv = tiles
+        i, j = int(sx), int(sy)
+        on = lambda a, b: level < tdep and 0 <= a < tw and 0 <= b < th and any(tv[((level * tw + a) * th + b) * 4:((level * tw + a) * th + b) * 4 + 4])
+        if not on(i, j):
+            best = min(((a - i) ** 2 + (b - j) ** 2, a, b) for a in range(tw) for b in range(th) if on(a, b)) if near and level < tdep else None
+            if best and min(xs) <= best[1] + 0.5 <= max(xs) and min(ys) <= best[2] + 0.5 <= max(ys):
+                sx, sy = best[1] + 0.5, best[2] + 0.5
+                sz = _height_at(terrain, sx, sy)
+            else:
+                level = None
+    top = max((z for z in (v[0][2] for n, tris in parts.items() if n.startswith("walls") for t in tris for v in t)), default=sz)
+    floors = [[1, 0.0]]
+    if lv:
+        ground = _level_at(lv, 1, sx, sy)
+        for L in range(2, lv[2]):
+            z = _level_at(lv, L, sx, sy)
+            if z is None or z > top - 0.5:   # (a floor with nothing built on it: not offered)
+                break
+            floors.append([L, z - ground])
+        if level is None and len(floors) > 1 and 0 < floors[1][1] < LOT_FOUNDATION:   # (on a foundation: its floor)
+            level = 2
+        if level and level > 1 and any(L == level for L, _ in floors):
+            sz += dict(floors)[level]
+    level = level if any(L == level for L, _ in floors) else 1
+    floors = [[L, round(z - (sz - _height_at(terrain, sx, sy)), 3)] for L, z in floors]
     # (the ground's texture mapping, for the roofs, which have none: u = a x + c, v = b y + d, as the map's pictures)
     ground = [v for t in terrain for v in t if v[1]]
     su, sv = (1 / 64, 0.0), (-1 / 64, 1.0)
@@ -675,13 +882,18 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False):
                 uv.append(t if t and kind != "roofs" else (su[0] * X + su[1], sv[0] * Y + sv[1]))
                 N.append((-nx / ln, -ny / ln, nz / ln))
             T.append((k, k + 1, k + 2))
-        out.append({"mesh": face3d.mesh_json(V, uv, T, N), "tex": tid})
+        # (13d) which kind each part is, for the page's walls up, cut away or down, and its floors shown
+        out.append({"mesh": dict(face3d.mesh_json(V, uv, T, N), **{"terrain": {"ground": 1}, "walls": {"wall": 1}, "roofs": {"roof": 1}}[kind]), "tex": tid})
     if not out:
         return None
-    more, things = [], None
+    try:
+        out += lot_floor_parts(planner, p, lv, (min(xs), max(xs), min(ys), max(ys)), lambda X, Y, Z: (sx - X, sy - Y, Z - sz))
+    except Exception as e:  # noqa: BLE001 - the lot is still drawn without its floors
+        log.info("Studio: a lot's floors couldn't be laid: %s", e)
+    more, things, listed = [], None, None
     if objects:   # (0.83: the things on the lot, each the game's own model where it stands)
         try:
-            got = lot_objects(planner, p, lambda X, Y, Z: (sx - X, sy - Y, Z - sz), lambda nx, ny, nz: (-nx, -ny, nz))
+            got = lot_objects(planner, p, lambda X, Y, Z: (sx - X, sy - Y, Z - sz), lambda nx, ny, nz: (-nx, -ny, nz), gone)
         except Exception as e:  # noqa: BLE001 - the lot shell is still drawn without them
             log.info("Studio: a lot's objects couldn't be drawn: %s", e)
             got = None
@@ -689,8 +901,16 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False):
             out += got["parts"]
             more = got["more"]
             things = got["counts"]
+            listed = got["things"]
+    info = {"w": round(max(xs) - min(xs)), "d": round(max(ys) - min(ys)), "spot": [round(sx, 3), round(sy, 3)], "level": level, "floors": floors}
+    if lv and lv[2] > 2:   # (a house on a foundation anywhere on the lot: its floors are named from the foundation's)
+        W, H, _, hv = lv
+        if any(0 < hv[2 * W * H + k] - hv[W * H + k] < LOT_FOUNDATION for k in range(W * H)):
+            info["found"] = 1
+    if things:
+        info["things"] = things
     return {"body": {"parts": out}, "hair": {"more": more} if more else None, "room": True, "noshadow": True, "noframe": True, "label": "Lot", "slots": [], "use": "",
-            "lot": dict({"w": round(max(xs) - min(xs)), "d": round(max(ys) - min(ys))}, **({"things": things} if things else {}))}
+            "lot": info, **({"things": listed} if listed else {})}
 
 
 # ---------------------------------------------------------------- the things on a lot (0.83, the plan's 13c)
@@ -818,15 +1038,31 @@ def _object_pieces(planner, model, mats):
     return out
 
 
-def lot_objects(planner, pkg, place, turn):
+def lot_thing_key(model):
+    """(13e) Which of the photo studio's kinds of furniture (OBJ_FAMILY) a game piece is, so Sims can sit or lie on
+    it as on those, or "" for anything else."""
+    return next((k for k, fam in sorted(OBJ_FAMILY.items(), key=lambda kv: -len(kv[1])) if model.startswith(fam)), "")
+
+
+def _yaw(q):
+    """The turn about up of a quaternion (x, y, z, w), in radians."""
+    x, y, z, w = q
+    return math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+
+
+def lot_objects(planner, pkg, place, turn, gone=()):
     """The things on a lot as page parts: {"parts": solid [{mesh, tex}], "more": see-through ones, "counts": {"drawn",
-    "custom", "hidden"}}, merged by texture. place(X, Y, Z) and turn(nx, ny, nz): the lot's own space to the
-    scene's (lot_stage's half turn about the spot), for points and for normals."""
+    "custom", "hidden"}, "things": [[record number, model, kind (lot_thing_key), label, x, y, z, turn]]}, merged by
+    texture. place(X, Y, Z) and turn(nx, ny, nz): the lot's own space to the scene's (lot_stage's half turn about
+    the spot), for points and for normals. gone: record numbers left out (13f: taken into the scene or removed)."""
     import face3d
     have = planner._objects()["shpe"]
     known = {n.split("_", 1)[0] for n in have}
-    merged, counts, tris = {}, {"drawn": 0, "custom": 0, "hidden": 0}, 0
-    for e in pkg.of_type(0xFA1C39F7):
+    merged, counts, tris, listed = {}, {"drawn": 0, "custom": 0, "hidden": 0}, 0, []
+    gone = set(gone)
+    for n_rec, e in enumerate(pkg.of_type(0xFA1C39F7)):
+        if n_rec in gone:
+            continue
         rec = lot_object_record(pkg.data(e))
         if not rec:
             continue
@@ -846,6 +1082,9 @@ def lot_objects(planner, pkg, place, turn):
             continue
         tris += size
         counts["drawn"] += 1
+        sp = place(*pos)   # (where it stands, as the page places a piece: a half turn more, for lot_stage's)
+        listed.append([n_rec, model, lot_thing_key(model), _words(model)[:60] or "A thing on the lot",
+                       round(sp[0], 3), round(sp[1], 3), round(sp[2], 3), round(_yaw(q) + math.pi, 4)])
         for tid, blended, alpha, V, uv, T, N in pieces:
             m = merged.setdefault((tid, blended, alpha), ([], [], [], []))
             base = len(m[0])
@@ -862,7 +1101,51 @@ def lot_objects(planner, pkg, place, turn):
             more.append({"mesh": dict(piece, solid=0, **({"tested": [[0, len(T) * 3, alpha]]} if alpha else {})), "tex": tid})
         else:
             parts.append({"mesh": piece, "tex": tid})
-    return {"parts": parts, "more": more, "counts": counts} if counts["drawn"] else None
+    return {"parts": parts, "more": more, "counts": counts, "things": listed} if counts["drawn"] else None
+
+
+def lot_thing(planner, hood_dir, lot_id, n, dz=0.0):
+    """(13e, 13f) One thing on a lot as a piece of the scene's own: the page draws, moves and turns it like the
+    furniture (in its own space, its recolour on the lot kept, any tilt it has on the lot kept too; dz: its height
+    above the scene's floor), with the seat or bed spots of its kind (lot_thing_key) where it's one Sims can use.
+    None if it can't be had."""
+    import face3d
+    from dbpf import Package
+    path = _lot_files(hood_dir).get(lot_id)
+    if not path:
+        return None
+    pkg = Package(path)
+    recs = pkg.of_type(0xFA1C39F7)
+    if not 0 <= n < len(recs):
+        return None
+    rec = lot_object_record(pkg.data(recs[n]))
+    if not rec or LOT_OBJ_SKIP.match(rec[0]):
+        return None
+    model, mats, _, q = rec
+    pieces = _object_pieces(planner, model, mats)
+    if not pieces:
+        return None
+    a = -_yaw(q)
+    back = (0.0, 0.0, math.sin(a / 2), math.cos(a / 2))   # (its turn about up taken off: the page's place turns it)
+    parts, more = [], []
+    for tid, blended, alpha, V, uv, T, N in pieces:
+        P2 = [_qturn(back, _qturn(q, v)) for v in V]
+        piece = face3d.mesh_json([(x, y, z + dz) for x, y, z in P2], uv, T, [_qturn(back, _qturn(q, nv)) for nv in N])
+        if blended:
+            more.append({"mesh": dict(piece, solid=0, **({"tested": [[0, len(T) * 3, alpha]]} if alpha else {})), "tex": tid})
+        else:
+            parts.append({"mesh": piece, "tex": tid})
+    key = lot_thing_key(model)
+    slots, use = [], ""
+    if key and model in {b for b, _ in object_models(planner, key)}:
+        try:
+            st = planner.object_stage(key, model)
+        except Exception:  # noqa: BLE001 - drawn without seats
+            st = None
+        if st:
+            slots, use = [[x, y, z + dz, t] for x, y, z, t in st["slots"]], st["use"]
+    return {"body": {"parts": parts}, "hair": {"more": more} if more else None, "slots": slots, "use": use,
+            "label": _words(model)[:60] or "A thing on the lot", "item": key or "thing"}
 
 
 # ---------------------------------------------------------------- Sims using furniture (step 4b)
@@ -2190,11 +2473,12 @@ def _wear(v):
 
 
 def _sim_sound(v):
-    """A Sim's sound on the timeline (step 9): {src: "game:<set>:<clip>" or "own:<id>", at: seconds, lips: lip sync on}."""
+    """A Sim's sound on the timeline (step 9): {src: "game:<set>:<clip>", "own:<id>" or (0.84) "voice:<speaker>:<mood>:
+    <seconds>:<seed>" (studio/voices.py), at: seconds, lips: lip sync on}."""
     if v is None:
         return None
     v = _dict(v, ("src", "at", "lips", "name"), "sounds")
-    src = _text(v.get("src"), 80, r"game:[a-z0-9_.-]{1,60}:[0-9a-f]{8}|own:[0-9a-f]{16}")
+    src = _text(v.get("src"), 80, r"game:[a-z0-9_.-]{1,60}:[0-9a-f]{8}|own:[0-9a-f]{16}|voice:[a-z]{1,3}:[a-z]{2,10}:[0-9]{1,2}:[0-9]{1,9}")
     if not src:
         raise Bad("a Sim's sound in the scene isn't what the Studio writes")
     return {"src": src, "at": _num(v.get("at", 0), 0, 60), "lips": _flag(v.get("lips", True)), "name": _text(v.get("name"), 120)}
@@ -2304,18 +2588,63 @@ def _lighttrack(v):
     return {"at": _num(v.get("at", 0), 0, 60), "fps": fps, "v": out}
 
 
+def _lot_query(qs):
+    """(13d) A lot request's spot (at=x,y), floor (level=n, or None for lot_stage's own choice) and things left out
+    (gone=n,n,...); Bad if they're odd."""
+    at, level, gone = None, None, ()
+    try:
+        if qs.get("at", [""])[0]:
+            x, y = (float(c) for c in qs["at"][0].split(","))
+            if not all(math.isfinite(c) and abs(c) <= LOT_REACH for c in (x, y)):
+                raise ValueError
+            at = (x, y)
+        level = int(qs["level"][0]) if qs.get("level", [""])[0] else None
+        if level is not None and not 1 <= level < LOT_LEVELS_MAX:
+            raise ValueError
+        g = qs.get("gone", [""])[0]
+        gone = tuple(int(c) for c in g.split(",")) if g else ()
+        if len(gone) > LOT_GONE_MAX or not all(0 <= c < 100000 for c in gone):
+            raise ValueError
+    except (ValueError, TypeError):
+        raise Bad("bad request") from None
+    return at, level, gone
+
+
 def _lot_ref(v):
     """A scene's lot (step 13b): {"id": its lot number, "name", "where": front, inside or middle, "turn"}, or None;
     (0.83) "things": true where the things on it are drawn too (scenes saved before have none)."""
     if v is None:
         return None
-    v = _dict(v, ("id", "name", "where", "turn", "things"), "lot")
+    v = _dict(v, ("id", "name", "where", "turn", "things", "at", "level", "walls", "top", "gone"), "lot")
     lid = v.get("id")
     if isinstance(lid, bool) or not isinstance(lid, int) or not 0 <= lid <= 99999 or v.get("where", "front") not in LOT_WHERE:
         raise Bad("the scene's lot isn't what the Studio writes")
     out = {"id": lid, "name": _text(v.get("name"), 120), "where": v.get("where", "front"), "turn": _num(v.get("turn", 0), -100, 100)}
     if _flag(v.get("things")):
         out["things"] = True
+    # (13d-13f) a spot of the player's own, the floor stood on, walls cut away or down, the floors shown, and the things
+    # taken off the lot
+    at = v.get("at")
+    if at is not None:
+        if not isinstance(at, list) or len(at) != 2:
+            raise Bad("the scene's lot isn't what the Studio writes")
+        out["at"] = [_num(at[0], -LOT_REACH, LOT_REACH), _num(at[1], -LOT_REACH, LOT_REACH)]
+    for k in ("level", "top"):
+        n = v.get(k)
+        if n is not None:
+            if isinstance(n, bool) or not isinstance(n, int) or not 0 <= n < LOT_LEVELS_MAX:
+                raise Bad("the scene's lot isn't what the Studio writes")
+            if n:
+                out[k] = n
+    walls = _text(v.get("walls"), 8, "|".join(LOT_WALLS))
+    if walls:
+        out["walls"] = walls
+    gone = v.get("gone")
+    if gone is not None:
+        if not isinstance(gone, list) or len(gone) > LOT_GONE_MAX or not all(isinstance(n, int) and not isinstance(n, bool) and 0 <= n < 100000 for n in gone):
+            raise Bad("the scene's lot isn't what the Studio writes")
+        if gone:
+            out["gone"] = sorted(set(gone))
     return out
 
 
@@ -3103,6 +3432,11 @@ WHATS_NEW = [
     ["0.82", ["Pets' faces move in their interactions with Sims, as the game moves them: eyes, brows, smiles and growls."]],
     ["0.83", ["A lot now shows the things on it: the game's own furniture, windows, fences and plants where they stand, in their colours.",
               "Things on the lot can be switched off in the lot box, for a quicker, plainer backdrop."]],
+    ["0.84", ["Sims can talk in the game's own voices: Their voice, in a Sim's sound, picks lines by mood, or a run of them for a few seconds."]],
+    ["0.85", ["Walk round a lot: its own floors, walls cut away or down, each storey to stand on, and double-click to move there.",
+              "Things on a lot can be made scene pieces for Sims to sit or lie on, or taken away and put back.",
+              "Add who lives here brings in the household on the lot, and visitors the Live link sees there.",
+              "Follow the selected Sim, in View, keeps the camera on them."]],
     ["0.86", ["Music videos: in each shot the Sims stand as the dancers do, across the picture and nearer or further, instead of where they were placed in the scene.",
               "The camera keeps its distance when a performer crouches or bends, and close-ups are framed more steadily.",
               "Legs hidden below the picture or behind black bars are no longer copied as a crouch or a sit."]],
@@ -4257,6 +4591,28 @@ def _sound_sets(h, fresh=False):
     return sound.sound_sets(pkgs)
 
 
+def voice_lines(h, code):
+    """(0.84) {speaker, name, moods: [[key, name, lines]], lines: [[name, mood, clips]]} of one speaker's voice lines
+    (studio/voices.py); made from the game's files the first time (about half a minute), then kept."""
+    from studio import voices
+    if code not in voices.CODES:
+        return {"error": "Couldn't list that voice: it isn't one the tracker knows. Try again."}
+    sets = [x for x in _sound_sets(h) if x["group"] == "voice"]
+    if not sets:
+        return {"error": "Couldn't list the voices: the tracker didn't find the game's voice files.", "lines": [], "moods": []}
+    try:
+        idx = voices.index(sets, _scenes(h).root)
+    except (OSError, ValueError, struct.error) as e:
+        return {"error": "Couldn't name the game's voices: %s. Try again." % (getattr(e, "strerror", None) or e)}
+    got = voices.lines_for(idx, code)
+    count = {}
+    for l in got:
+        count[l[1]] = count.get(l[1], 0) + 1
+    return {"speaker": code, "name": dict(voices.SPEAKERS)[code],
+            "moods": [[k, t, count[k]] for k, t in voices.MOOD_NAMES.items() if count.get(k)],
+            "lines": [[voices.label(e), m, c] for e, m, c in got]}
+
+
 def _send_path(h, path, ctype, extra):
     """(0.75) A big file sent from the disk in pieces, never read whole into memory (a finished 1080-line music video
     can be several hundred MB), with the tracker's own security headers."""
@@ -4715,11 +5071,33 @@ def handle_get(h, path, qs):
             where = qs.get("where", ["front"])[0]
             if where not in LOT_WHERE:
                 raise Bad("bad request")
+            at, level, gone = _lot_query(qs)
             try:
-                got = lot_stage(planner, hood_dir, lid, where, objects=qs.get("things", [""])[0] == "1")
+                got = lot_stage(planner, hood_dir, lid, where, objects=qs.get("things", [""])[0] == "1", at=at, level=level, gone=gone,
+                                near=qs.get("near", [""])[0] == "1")
             except Exception:  # noqa: BLE001 - one odd lot file shouldn't break the Studio
                 got = None
             return h._send(200, got or {"error": "That lot's file has no model the Studio can draw yet (the game makes one when the lot is saved)."})
+        if path == "/api/studio/lotthing.json":   # (13e: one thing on a lot, as a piece of the scene's own)
+            hood = h._hood(qs.get("hood", [""])[0])
+            hood_dir = h.watcher.hood_path(hood) if hood else None
+            if not hood_dir:
+                return h._send(404, {"error": "no such neighbourhood"})
+            try:
+                lid, n = int(qs.get("id", [""])[0]), int(qs.get("n", [""])[0])
+                dz = float(qs.get("dz", ["0"])[0])
+            except ValueError:
+                raise Bad("bad request") from None
+            if not (0 <= lid <= 99999 and 0 <= n < 100000 and math.isfinite(dz) and abs(dz) <= 100):
+                raise Bad("bad request")
+            planner = h._get_planner()
+            if planner.status() != "ready":
+                return h._send(200, {"error": "The game's 3D files aren't read yet."})
+            try:
+                got = lot_thing(planner, hood_dir, lid, n, dz)
+            except Exception:  # noqa: BLE001 - one odd lot file shouldn't break the Studio
+                got = None
+            return h._send(200, got or {"error": "It isn't on the lot any more (the lot may have been saved again in the game)."})
         if path == "/api/studio/wardrobe.json":   # (what an age and sex can wear: the game's and custom content)
             planner = h._get_planner()
             if planner.status() != "ready":
@@ -4869,6 +5247,21 @@ def handle_get(h, path, qs):
             except (OSError, ValueError, struct.error, IndexError):
                 return h._send(200, {"error": "Couldn't play that sound: the game's file couldn't be read. Try again."})
             return h._send(200, data, ctype, {"Cache-Control": "private, max-age=86400"})
+        if path == "/api/studio/voices.json":   # (0.84: the game's voice lines for one speaker, by mood)
+            return h._send(200, voice_lines(h, qs.get("code", [""])[0]))
+        if path == "/api/studio/voicerun.wav":   # (0.84: a speaker talking for a while in one mood)
+            from studio import sound, voices
+            m = voices.SOURCE.fullmatch("voice:%s:%s:%s:%s" % tuple(qs.get(k, [""])[0] for k in ("code", "mood", "secs", "seed")))
+            if not m:
+                return h._send(200, {"error": "Couldn't play that voice: it isn't one the tracker knows. Try again."})
+            try:
+                sets = [x for x in _sound_sets(h) if x["group"] == "voice"]
+                data = voices.run(sets, voices.index(sets, _scenes(h).root), m.group(1), m.group(2), int(m.group(3)), int(m.group(4)))
+            except sound.SoundError as e:
+                return h._send(200, {"error": "Couldn't play that voice: %s. Try again." % e})
+            except (OSError, ValueError, struct.error, IndexError):
+                return h._send(200, {"error": "Couldn't play that voice: the game's files couldn't be read. Try again."})
+            return h._send(200, data, "audio/wav", {"Cache-Control": "private, max-age=86400"})
         if path == "/api/studio/kept":
             return h._send(200, _scenes(h).kept(qs.get("hood", [""])[0], qs.get("guid", [""])[0]))
         if path == "/api/studio/extras":
@@ -5127,9 +5520,9 @@ def handle_post(h, path, body):
 
 # Every route Studio serves (a test checks each handler's path is listed; one example for each pattern), so the
 # cross-site and hostile-request checks cover them all
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/gamesongs", "/api/studio/recolours", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json",
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/gamesongs", "/api/studio/recolours", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
-              "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/sounds/voices1.json",
+              "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/sounds/voices1.json", "/api/studio/voices.json", "/api/studio/voicerun.wav",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/photo/hairs.json", "/api/studio/photo/outfits.json",
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file"]
 POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench",

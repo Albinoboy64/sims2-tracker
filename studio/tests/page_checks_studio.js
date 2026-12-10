@@ -328,7 +328,19 @@
       await Studio.scene({guids: [sim("Arthur").guid]});
       await until(() => sceneOpen() && S.scene.sims.length === 1, "Arthur in the scene");
       await StudioScene.soundDialog(0);
-      await until(() => q("#scSndBody") && (q("#scSndSet") || /didn.t find/.test(q("#scSndBody").textContent) || q("[data-snd-tab=own].on")), "the sound picker", 20000);
+      await until(() => q("#scSndBody") && (q("#scSndSet") || q("#scVoSpk") || /didn.t find/.test(q("#scSndBody").textContent) || q("[data-snd-tab=own].on")), "the sound picker", 20000);
+      // (0.84) a Sim's picker opens on their own voice (the test's stand-in list of two lines), by mood
+      if (q("[data-snd-tab=voice].on")) {
+        await until(() => q("#scVoSpk"), "Their voice");
+        const uses = () => q("#scVoLines")?.querySelectorAll("[data-vo-use]").length;
+        eq([q("#scVoSpk").value, q("#scVoMood").value, uses()], ["ama", "talk", 1], "Arthur's own voice, chatting first");
+        q("#scVoMood").value = "any"; q("#scVoMood").dispatchEvent(new Event("change"));
+        await until(() => uses() === 2, "every line in any mood");
+      }
+      eq(StudioScene.speakerOf({sim: {age: "Adult", gender: "Female", voice: 28573}}, {}), "af" + (28573 & 1 ? "b" : "a"), "an adult's voice from their Voice Type");
+      eq([["Teen", "Male"], ["Elder", "Female"], ["Child", "Male"], ["Young Adult", "Male"]].map(([age, gender]) => StudioScene.speakerOf({sim: {age, gender}}, {})), ["tma", "efa", "ca", "tma"], "other ages' voices (students: the teen voice)");
+      eq([StudioScene.speakerOf({sim: {species: "Large dog"}}, {}), StudioScene.speakerOf({sim: {species: "Small dog"}}, {})], ["nda", "nla"], "dogs' voices");
+      eq(StudioScene.speakerOf({sim: {age: "Adult", gender: "Male", voice: 3, dead: true}}, {ghost: "oldage"}), "amg", "a ghost's voice");
       q("[data-snd-tab=own]").click();
       await until(() => /None yet|Use/.test(q("#scSndBody").textContent), "your own sounds");
       ok(q("#scSndFile") && q("#scSndMic"), "Add a sound file and Record with the microphone");
@@ -650,6 +662,36 @@
       if (q("#scLotId")) ok(q("#scLotWhere") && q("#scLotTurn") && q("#scLotGo"), "where the scene is, the turn, Use this lot");
       if (q("#scLotId")) ok(q("#scLotThings")?.checked, "the things on the lot, on for a new lot");
       q("#scDialog [data-sc-dlg-close]").click();
+      await closeScene();
+    });
+
+    await check("Studio: a lot's walls, floors and things, and Follow (13d-13g)", async () => {
+      // (no game files here: a stand-in lot as the server sends one, drawn as the panel shows it)
+      await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+      const S = StudioScene.state;
+      ok(q("[data-sc-follow]"), "Follow the selected Sim, in View");
+      S.scene.lot = {id: 7, name: "Lot 7", where: "front", turn: 0, things: true};
+      S.room = {id: "stand-in", key: "room", rec: {place: {x: 0, y: 0, turn: 0}}, slot: undefined,
+                stage: {lot: {w: 20, d: 20, spot: [10, 7], level: 1, floors: [[1, 0], [2, 3]]}, things: [[4, "sofaclub", "sofa", "Sofa club", 1, 2, 0, 0]]}};
+      S.sel = []; q("#scTop [data-sc-tool=move]").click();
+      await until(() => q("#scLotWalls"), "the lot's walls");
+      eq([...q("#scLotWalls").options].map(o => o.textContent), ["Up", "Cut away", "Down"], "walls up, cut away or down");
+      eq([...q("#scLotLevel").options].map(o => o.textContent), ["Ground floor", "First floor"], "the floors to stand on");
+      eq([...q("#scLotTop").options].map(o => o.value), ["0", "1", "2"], "the floors shown");
+      S.room.stage.lot = {...S.room.stage.lot, found: 1, floors: [[1, -0.75], [2, 0], [3, 3]], level: 2}; S.room.stage = {...S.room.stage}; q("#scTop [data-sc-tool=move]").click();
+      await until(() => q("#scLotLevel")?.options.length === 3, "a house on a foundation's floors");
+      eq([...q("#scLotLevel").options].map(o => o.textContent), ["The ground outside", "Ground floor", "First floor"], "named from the foundation's");
+      eq(q("#scLotLevel").value, "2", "stood on its ground floor");
+      const w = q("#scLotWalls"); w.value = "cut"; w.dispatchEvent(new Event("change", {bubbles: true}));
+      await until(() => q("#scLotTop")?.options[0].textContent === "The floor stood on", "cut away: what's above the floor stood on is hidden");
+      ok(q("#scLotHome") && !q("#scLotBack"), "Add who lives here; nothing to put back");
+      S.lotSel = 4; q("#scTop [data-sc-tool=move]").click();
+      await until(() => q("#scLotTake") && q("#scLotDrop"), "a thing on the lot: make it a piece, or take it away");
+      ok(/sit or lie/.test(q("#scSide, #scRight")?.textContent || document.body.textContent), "Sims can use a sofa as a piece");
+      S.lotSel = null; S.scene.lot = {...S.scene.lot, gone: [4, 9]}; q("#scTop [data-sc-tool=move]").click();
+      await until(() => q("#scLotBack"), "Put back");
+      ok(/\(2\)/.test(q("#scLotBack").textContent), "both counted");
+      S.scene.lot = null; S.room = null;
       await closeScene();
     });
 

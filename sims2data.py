@@ -65,6 +65,9 @@ O_INTERESTS = 0x104
 INTERESTS = ["Politics", "Money", "Environment", "Crime", "Entertainment", "Culture", "Food", "Health", "Fashion",
              "Sports", "Paranormal", "Travel", "Work", "Weather", "Animals", "School", "Toys", "Sci-Fi"]
 O_FATNESS = 0xB0
+# Voice Type (person data 0x58, the game's own label): a number drawn at birth or creation. Only its lowest bit is
+# used: it picks between an adult's two voices (studio/voices.py; research in studio/research/VOICES.md).
+O_VOICE = 0xBC
 O_BODY_FLAGS = 0xAE   # person data 0x51: 0x1 fat, 0x2 / 0x4 / 0x8 pregnant (showing, half way, not yet), 0x10 fit
 # Person data entry N lives at 0x0C + 2*N (entry 0x20 person type = 0x4C, 0xB2 influence = 0x170).
 # 0xEA (entry 0x6F) was the hidden romance skill, but since Seasons the game uses it for a PlantSim's
@@ -173,6 +176,7 @@ def _extra_fields(d, ver, career_guid, fam):
     # the opposite (fatness, 0-1000). Checked in game (Belladonna Cove, 2026-12-02): Isabel Baldwin
     # (stored 100) shows the meter about nine-tenths full, Benjamin (200) about eight-tenths, Sofia (400) six.
     if not species(d, ver):
+        out["voice"] = _u16(d, O_VOICE)
         out["fitness"] = round(100 - min(_u16(d, O_FATNESS), 1000) / 10)
         # Body Flags (STUDIO_DATA.md section 21), for the 3D views: drawn fat, pregnant or fit as the game draws them.
         # Checked on the scratch saves: the 59 Sims with 0x10 read fitness 70-100; of the 41 with 0x1, 26 read 0-30, and

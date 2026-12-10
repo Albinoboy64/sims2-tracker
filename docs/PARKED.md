@@ -8,8 +8,8 @@ Last checked: 6 December 2026, at 7.80.
 
 ## Small tidy-ups
 
-- **For the next tracker release (from Studio 0.72, already on main):** the save reader's decoder is 27 (Body
-  Flags), so every neighbourhood is read once again after the update. Add to What's new: "3D faces can be shown as
+- **For the next tracker release (from Studio 0.72, already on main):** the save reader's decoder is 28 (Body
+  Flags, then voice type), so every neighbourhood is read once again after the update. Add to What's new: "3D faces can be shown as
   Create-a-Sim shows them: its own camera and lights." and "Fat, pregnant and fit Sims are drawn that way in the
   whole-body views, teens on a skeleton built the game's way, and elders stoop in borrowed poses." From Studio 0.78:
   "Custom content: Look inside every file reads every texture, mesh and animation for damage the game doesn't
@@ -62,8 +62,6 @@ pets.
   `r_hand_grip` bones.
 - **Pet expressions:** a posed pet's own expression menu; each kind of pet has its own face channels, so each needs
   its own list taken from the game's pet poses.
-- **Toddler expressions:** their face rig differs from the adults'; the game's toddler face poses need their own
-  reader.
 ## Waiting on game research
 
 - **Open for Business takings and pets' learned commands in Live** (7.56 audit): which person data or simulator
@@ -79,6 +77,18 @@ pets.
 - **X4: checks on GitHub** (left for now on 3 December 2026). Run the source checks and tests on GitHub on every
   push, and GitHub's CodeQL security scan for the Python code and the page. Releases would still be made on the
   owner's PC.
+- **Studio: the player's video on TVs in the game** (set aside on 10 December 2026, after the first in-game test). The
+  plan was option A of `studio/research/TV.md`: a small AVI in one of the channel folders the game made in the user
+  folder (`Movies\Broadcast\TvMusic` and so on), recorded and undone like songs. What the test found on the Legacy
+  copy: two 10-second test clips at 128 x 128 and 15 frames a second, one uncompressed and one Microsoft Video 1
+  (16-bit), both with 22,050 Hz PCM sound. Both played in Windows' own AVI reader. In game, a TV switched to
+  SimStation Dance showed a plain grey screen. Only the first clip by name (the uncompressed one) can have been tried,
+  so Microsoft Video 1 is still untested in game. The game imports AVIFIL32 and MSVFW32, so it reads AVIs through
+  Windows' video codecs, and an uncompressed clip has none. Next steps if it's picked up: try the Video 1 clip alone,
+  then a few seconds of the game's own video capture (VP6) in the same folder, to tell a format problem from a folder
+  the game doesn't read. The in-game channel menu lists SimStation Sports, Sims Broadcasting Network (SBN),
+  KidsTube, SimStation Dance and The Yummy Channel; the workout channel is only reached through Work Out. The
+  prototype writer and checker are not in the repo.
 
 ## Not doing
 

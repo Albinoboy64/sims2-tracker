@@ -215,6 +215,14 @@ first, and option A later.
 - Writing `.movie` (MAD) files: no public tool can make them.
 - Anything in Program Files, and asking the owner to install codec packs.
 
+## Test, 10 December 2026: set aside
+
+The owner chose option A, and one in-game test was run on the Legacy copy. Two test clips went into
+`Movies\Broadcast\TvMusic`: one uncompressed, one Microsoft Video 1, both 128 x 128 at 15 frames a second with PCM
+sound, and both played in Windows' own AVI reader. On a TV switched to SimStation Dance the screen stayed plain grey.
+Clips play in name order, so only the uncompressed one can have been tried. The owner then set the TV idea aside. The
+clips were removed and nothing was saved on the lot. What would come next is in `docs/PARKED.md`.
+
 ## 4. Open questions
 
 1. Which format the Legacy game plays from the user folder: its own capture film, uncompressed, Cinepak or
