@@ -634,6 +634,22 @@
           const rest = {at: base.at, parent: names.map(() => -1), q: names.map(() => [0, 0, 0, 1]), t: names.map(() => [0, 0, 0])}, mine = names.map((nm, i) => i === ri ? [0, 0, -s15, c15] : [0, 0, 0, 1]);
           const right = frames(), got2 = kt.gameMoves(right, rest, [0, 6, 11], lib2, Array.from({length: n}, () => mine.map(q => q.slice())));
           ok(got2 && got2.mirrored === 2 && got2.blend > 0.5, `a game move mirrored to match (${got2 && got2.mirrored} of 2, blend ${got2 && got2.blend})`);
+          // (1.00) a couple matched together: one dancing the slow dance's first half, the other its second, share it;
+          // someone dancing their own move isn't pulled into a partner dance
+          const li2 = names.indexOf("l_upperarm"), turn = (b, q) => names.map((_, i) => i === b ? q : [0, 0, 0, 1]);
+          const qa = [0, 0, Math.sin(10 * Math.PI / 180), Math.cos(10 * Math.PI / 180)], qb = [Math.sin(10 * Math.PI / 180), 0, 0, Math.cos(10 * Math.PI / 180)], qo = [-Math.sin(Math.PI / 4), 0, 0, Math.cos(Math.PI / 4)];
+          const clipOf = (key, label, group, pose) => { const f32 = new Float32Array(n * names.length * 4); for (let f = 0; f < n; f++) pose.forEach((q, b) => f32.set(q, (f * names.length + b) * 4)); const u = new Uint8Array(f32.buffer); let t = ""; for (const x of u) t += String.fromCharCode(x); return {key, label, group, frames: n, q: btoa(t)}; };
+          const libP = kt.danceLibFrom({fps: kt.MOTION_FPS, bones: names, clips: [clipOf("a2a-slowdance-sima-loop1", "Slow dance (A)", "Partner dances", turn(li2, qa)),
+            clipOf("a2a-slowdance-simb-loop1", "Slow dance (B)", "Partner dances", turn(ri, qb)), clipOf("rave", "Own move", "Rave", turn(ri, qo))]});
+          const who = pose => ({lib: libP, base: {at: base.at}, before: Array.from({length: n}, () => pose.map(q => q.slice())), keys: [0, 6, 11]});
+          const duo = kt.pairMoves(who(turn(li2, qa)), who(turn(ri, qb)));
+          ok(duo && duo.used === 2 && duo.a[0].c === 0 && duo.b[0].c === 1 && duo.a[0].s === duo.b[0].s, `a couple shares the game's partner dance (${duo && duo.used} of ${duo && duo.of})`);
+          const solo = kt.pairMoves(who(turn(li2, qa)), who(turn(ri, qo)));
+          ok(solo && solo.used === 0, `someone dancing their own move isn't paired (${solo && solo.used})`);
+          const pl = frames(); kt.gameMoves(pl, base, [0, 11], libP, Array.from({length: n}, () => turn(ri, qb)), null, {keys: duo.keys, segs: duo.b});
+          ok(angle(pl[5].sk.q[ri]) > 10, `the couple's moves are the ones danced (${angle(pl[5].sk.q[ri]).toFixed(1)})`);
+          const tr = (x, k2) => ({aspect: 1, f: Array.from({length: 9}, () => ({img: Array.from({length: 33}, (_, i) => i === 11 || i === 12 ? [x, 0.3] : i === 23 || i === 24 ? [x, 0.5 + k2] : [x, 0.4])}))});
+          ok(kt.closeTogether(tr(0.4, 0), tr(0.6, 0)) && !kt.closeTogether(tr(0.1, 0), tr(0.9, 0)), "people dancing together told from people apart");
         }
         // (0.90) Sims-style hands: a shape held a second at least, each change ramped rather than snapped
         const flick = Array.from({length: 60}, (_, f) => ({l: Math.floor(f / 4) % 2 ? G.open : G.fist})), gh = kt.gameHands(flick);

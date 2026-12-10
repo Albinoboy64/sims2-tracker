@@ -5404,7 +5404,7 @@
   // close looks at a small person is a second one, in IMAGE mode
   // (0.27) how the analysis runs (the measuring harness switches these to compare)
   const CAPTURE = {heavy: true, smooth: true, body: true, depth: true, anchor: true, second: true, ease: true, facing: true,   // (0.58: second, the second look; ease, lost limbs easing to a relaxed stance)
-                   palm: true, natural: true, wrist: true, seat: true, match: true, mirrorMoves: true, partnerMoves: true};   // (0.87: the wrist turned by the hand reader's palm, hands as a mix of the game's shapes, wrists eased into the game's range)
+                   palm: true, natural: true, wrist: true, seat: true, match: true, mirrorMoves: true, partnerMoves: true, pairs: true};   // (0.87: the wrist turned by the hand reader's palm, hands as a mix of the game's shapes, wrists eased into the game's range)
   const MAX_SCENE_MOTION = 400000;   // (numbers in all the Sims' copied movement: studio_server.py's MAX_SCENE_MOTION)
   // (0.27) heavy: MediaPipe's most accurate pose model, for each person's own close look (slower; the search for people
   // keeps the full one)
@@ -6275,7 +6275,7 @@
   // dancer's own) is blended less: fully from MATCH.good, not at all past MATCH.poor. Legs and hips stay as copied.
   // P: the frames (changed in place); before: each frame's copied turns of lib.bones, before gameStyle's easing.
   // Gives {moves, near (median distance), blend (mean), dances: how many different, top: [[label, moves]...]} or null.
-  const MATCH = {mix: 0.6, hands: 0.3, change: 0.01, good: 0.03, poor: 0.12, stretch: [0.8, 1, 1.25]};   // (0.95: stretch, a game move played this much faster or slower to fit the dancer's timing)
+  const MATCH = {mix: 0.6, hands: 0.3, change: 0.01, good: 0.03, poor: 0.12, stretch: [0.8, 1, 1.25], pair: 0.02, near: 2.5};   // (0.95: stretch, a game move played this much faster or slower to fit the dancer's timing)
   const MATCH_W = {l_upperarm: 2, r_upperarm: 2, l_forearm: 2, r_forearm: 2, l_clavicle: 1, r_clavicle: 1, l_hand: 0.5, r_hand: 0.5, neck: 0.5, head: 0.5};
   function danceLibFrom(r) {
     if (!r?.clips?.length || !Array.isArray(r.bones) || r.fps !== MOTION_FPS) return null;
@@ -6312,9 +6312,26 @@
     });
     return (lib.all = [...lib.clips, ...mirrored]);
   }
-  function gameMoves(P, base, keys, lib0, before, cuts = null) {
+  // the clips a Sim's moves are matched against: the library, mirrored too, partner dances as CAPTURE says
+  function clipsFor(lib0, base) {
     const own = CAPTURE.mirrorMoves ? withMirrors(lib0, base) : lib0.clips;
-    const lib = {...lib0, clips: CAPTURE.partnerMoves ? own : own.filter(c => c.group !== "Partner dances")};
+    return CAPTURE.partnerMoves ? own : own.filter(c => c.group !== "Partner dances");
+  }
+  // how far a copied move (frames a + js of before) is from a clip's stretch starting at frame s, played r times as fast
+  function moveDist(before, a, js, Q, F, s, r, w, nb, sw) {
+    let d = 0;
+    for (const j of js) {
+      const src = before[a + j], o = (Math.round(s + j * r) % F) * nb * 4;
+      for (let bi = 0; bi < nb; bi++) { const q = src[bi], p = o + bi * 4, dt = q[0] * Q[p] + q[1] * Q[p + 1] + q[2] * Q[p + 2] + q[3] * Q[p + 3]; d += w[bi] * (1 - dt * dt); }
+    }
+    return d / (sw * js.length);
+  }
+  const sampleAt = n => n <= 4 ? [...Array(n).keys()] : [0, 1, 2, 3].map(t => Math.round(t * (n - 1) / 3));   // (four moments of a move)
+  // plan (1.00): a couple's moves chosen together (pairMoves), {keys, segs: [{c, s, r} or null for each move]}: those
+  // moves are this half of the game's partner dance, the others matched on their own as before
+  function gameMoves(P, base, keys, lib0, before, cuts = null, plan = null) {
+    const lib = {...lib0, clips: clipsFor(lib0, base)};
+    if (plan) keys = plan.keys;
     const nb = lib.bones.length, ids = lib.bones.map(n => base.at[n]);
     if (ids.some(i => i === undefined) || keys.length < 2 || before.some(r => r.some(q => !q))) return null;
     const w = lib.bones.map(n => MATCH_W[n] ?? 1), sw = w.reduce((s, x) => s + x, 0), cut = new Set(cuts || []);
@@ -6323,17 +6340,13 @@
     for (let k = 0; k + 1 < keys.length; k++) {
       const a = keys[k], b = keys[k + 1], n = b - a + 1;
       if (b - a === 1 && cut.has(b)) { segs.push({a, b, skip: true}); prev = null; continue; }   // (across a cut: nothing to match)
-      const js = n <= 4 ? [...Array(n).keys()] : [0, 1, 2, 3].map(t => Math.round(t * (n - 1) / 3));
+      const js = sampleAt(n), set = plan?.segs[k];
       let best = null;
-      lib.clips.forEach((c, ci) => {
+      if (set && lib.clips[set.c]) { const c = lib.clips[set.c]; best = {c: set.c, s: set.s, r: set.r, d: moveDist(before, a, js, c.q, c.n, set.s, set.r, w, nb, sw), pair: true}; }
+      else lib.clips.forEach((c, ci) => {
         const F = c.n, Q = c.q;
         for (const r of MATCH.stretch) for (let s = 0; s < F; s++) {   // (the game's dances loop: a stretch may run on past the end into the start)
-          let d = 0;
-          for (const j of js) {
-            const src = before[a + j], o = (Math.round(s + j * r) % F) * nb * 4;
-            for (let bi = 0; bi < nb; bi++) { const q = src[bi], p = o + bi * 4, dt = q[0] * Q[p] + q[1] * Q[p + 1] + q[2] * Q[p + 2] + q[3] * Q[p + 3]; d += w[bi] * (1 - dt * dt); }
-          }
-          d /= sw * js.length;
+          const d = moveDist(before, a, js, Q, F, s, r, w, nb, sw);
           const cost = d + (prev && prev.c === ci && prev.end === s ? 0 : MATCH.change);
           if (!best || cost < best.cost) best = {c: ci, s, r, d, cost};
         }
@@ -6375,7 +6388,92 @@
     const ds = used.map(s => s.d).sort((x, y) => x - y);
     return {moves: used.length, near: ds.length ? +ds[ds.length >> 1].toFixed(4) : null, blend: +(blend / P.length).toFixed(3),
             dances: count.size, top: [...count].sort((x, y) => y[1] - x[1]).slice(0, 5), mirrored: used.filter(s => lib.clips[s.c].key.endsWith("|m")).length,
-            partner: used.filter(s => lib.clips[s.c].group === "Partner dances").length, stretched: used.filter(s => s.r !== 1).length};
+            partner: used.filter(s => lib.clips[s.c].group === "Partner dances").length, stretched: used.filter(s => s.r !== 1).length, paired: used.filter(s => s.pair).length};
+  }
+  // (1.00) two people dancing together, matched as a couple: each move (from both people's key poses) compared with
+  // the two halves of each of the game's partner dances at the same moment (couples rave, slow dance, close dance,
+  // either person as either half, the couple mirrored too), carrying on in the same dance costing nothing. A move is
+  // danced as the couple's where that fits them both nearly as well as each person's own best match does (on
+  // average within MATCH.pair), so the two stay in step in one game dance; other moves are matched one by one.
+  // A, B: motionFrom's matching inputs (motion.pairing: lib, base, before, keys), the same frames. Gives
+  // {keys, a: plan segs for A, b: for B, used: moves danced together, of, top: [[label, moves]...]} or null.
+  function pairMoves(A, B, cuts = null) {
+    if (!A || !B || A.before.length !== B.before.length || A.lib.bones.join() !== B.lib.bones.join()) return null;
+    const ca = clipsFor(A.lib, A.base), cb = clipsFor(B.lib, B.base), nb = A.lib.bones.length;
+    const half = new Map(cb.map((c, i) => [c.key, i])), other = k => k.replace(/-sim([ab])-/, (_, x) => `-sim${x === "a" ? "b" : "a"}-`);
+    const duos = [];
+    ca.forEach((c, i) => { if (c.group !== "Partner dances") return; const j = half.get(other(c.key)); if (j !== undefined && j !== i && cb[j].n === c.n && other(c.key) !== c.key) duos.push([i, j]); });
+    if (!duos.length) return null;
+    const cut = new Set(cuts || []), w = A.lib.bones.map(n => MATCH_W[n] ?? 1), sw = w.reduce((s, x) => s + x, 0);
+    const all = [...new Set([...A.keys, ...B.keys])].sort((x, y) => x - y);
+    const keys = all.filter((k, i) => i === 0 || i === all.length - 1 || cut.has(k) || cut.has(k + 1) || k - all[i - 1] >= 3);
+    const ownBest = (X, clips, a, js) => { let m = Infinity; for (const c of clips) for (const r of MATCH.stretch) for (let s = 0; s < c.n; s++) m = Math.min(m, moveDist(X.before, a, js, c.q, c.n, s, r, w, nb, sw)); return m; };
+    const pa = [], pb = [], count = new Map();
+    let prev = null, used = 0, of = 0;
+    for (let k = 0; k + 1 < keys.length; k++) {
+      const a = keys[k], b = keys[k + 1], n = b - a + 1;
+      if (b - a === 1 && cut.has(b)) { pa.push(null); pb.push(null); prev = null; continue; }
+      const js = sampleAt(n);
+      let best = null;
+      duos.forEach(([i, j], di) => {
+        const F = ca[i].n;
+        for (const r of MATCH.stretch) for (let s = 0; s < F; s++) {
+          const d = (moveDist(A.before, a, js, ca[i].q, F, s, r, w, nb, sw) + moveDist(B.before, a, js, cb[j].q, F, s, r, w, nb, sw)) / 2;
+          const cost = d + (prev && prev.di === di && prev.end === s ? 0 : MATCH.change);
+          if (!best || cost < best.cost) best = {di, i, j, s, r, d, cost};
+        }
+      });
+      of++;
+      const alone = (ownBest(A, ca, a, js) + ownBest(B, cb, a, js)) / 2;
+      if (best.d <= alone + MATCH.pair && best.d < MATCH.poor) {
+        best.end = Math.round(best.s + (n - 1) * best.r) % ca[best.i].n; prev = best; used++;
+        pa.push({c: best.i, s: best.s, r: best.r}); pb.push({c: best.j, s: best.s, r: best.r});
+        const l = ca[best.i].label.replace(/ \([AB]\)/, ""); count.set(l, (count.get(l) || 0) + 1);
+      } else { pa.push(null); pb.push(null); prev = null; }
+    }
+    return {keys, a: pa, b: pb, used, of, top: [...count].sort((x, y) => y[1] - x[1]).slice(0, 3)};
+  }
+  // (1.00) whether two followed people dance together: their hips within MATCH.near torso lengths (median) over the
+  // frames where both are seen, and both seen in at least a third of the frames
+  function closeTogether(A, B) {
+    const d = apartOf(A, B);
+    return d !== null && d <= MATCH.near;
+  }
+  // (median hip distance in torso lengths, or null when they're seen together in under a third of the frames)
+  function apartOf(A, B) {
+    const asp = A.aspect || 1, n = Math.min(A.f.length, B.f.length), ds = [];
+    for (let f = 0; f < n; f++) {
+      const p = A.f[f], q = B.f[f];
+      if (!p?.img || !q?.img) continue;
+      const hp = hipOf(p), hq = hipOf(q);
+      ds.push(Math.hypot((hp[0] - hq[0]) * asp, hp[1] - hq[1]) / ((torsoOf(p) + torsoOf(q)) / 2));
+    }
+    if (!n || ds.length < n / 3) return null;
+    return ds.sort((x, y) => x - y)[ds.length >> 1];
+  }
+  // (1.00) everyone copied at once (the music video maker's part, Scene's copy of several people): each made on their
+  // own, then each couple dancing close together (closeTogether) with moves the game's partner dances fit (pairMoves)
+  // made again with those moves, the couple with the most moves together first. list: [{pts, track, make(pts)}].
+  function copyTogether(list) {
+    const ms = list.map(x => x.make(x.pts));
+    if (!CAPTURE.match || !CAPTURE.partnerMoves || !CAPTURE.pairs || list.length < 2) return ms;
+    const found = [];
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      if (!ms[i]?.pairing || !ms[j]?.pairing || !list[i].track || !list[j].track || !closeTogether(list[i].track, list[j].track)) continue;
+      const plan = pairMoves(ms[i].pairing, ms[j].pairing, list[i].pts.cuts);
+      if (plan?.used) found.push({i, j, plan});
+    }
+    const taken = new Set();
+    for (const {i, j, plan} of found.sort((x, y) => y.plan.used - x.plan.used)) {
+      if (taken.has(i) || taken.has(j)) continue;
+      taken.add(i); taken.add(j);
+      [[i, plan.a, j], [j, plan.b, i]].forEach(([k, segs, w]) => {
+        const m = list[k].make(Object.assign(list[k].pts.slice(), list[k].pts, {pairPlan: {keys: plan.keys, segs}}));   // (the points are a list with fields: kept a list)
+        if (m.report?.matched) m.report.matched.pair = {with: w, moves: plan.used, of: plan.of, top: plan.top};
+        ms[k] = m;
+      });
+    }
+    return ms;
   }
   // the hands as the game shapes them, the nearest to the person's, a new shape only once it's been nearer for three
   // frames (no flicker), then eased over 3 frames
@@ -6561,7 +6659,7 @@
       }
       return q;
     });
-    out.cuts = pts.cuts; out.root = pts.root; if (pts.fresh) out.fresh = true; if (pts.beats) out.beats = pts.beats; if (pts.lib) out.lib = pts.lib;
+    out.cuts = pts.cuts; out.root = pts.root; if (pts.fresh) out.fresh = true; if (pts.beats) out.beats = pts.beats; if (pts.lib) out.lib = pts.lib; if (pts.pairPlan) out.pairPlan = pts.pairPlan;
     return out;
   }
   // (0.87) the wrist's turn from the hand reader's palm where it found the hand: the body reader's index and little-
@@ -6582,7 +6680,7 @@
       }
       return q;
     });
-    out.cuts = pts.cuts; out.root = pts.root; if (pts.fresh) out.fresh = true; if (pts.beats) out.beats = pts.beats; if (pts.lib) out.lib = pts.lib;
+    out.cuts = pts.cuts; out.root = pts.root; if (pts.fresh) out.fresh = true; if (pts.beats) out.beats = pts.beats; if (pts.lib) out.lib = pts.lib; if (pts.pairPlan) out.pairPlan = pts.pairPlan;
     return out;
   }
   // ref (optional, for the measuring harness): other points to score against, so runs made different ways are
@@ -6766,12 +6864,12 @@
     if (body) P.forEach((p, f) => {
       for (const sd of ["l", "r"]) { M.palmTurn(p.sk, sd, p.fr.pts); if (CAPTURE.wrist) M.easeWrist(p.sk, base, sd); if (hands?.[f]?.[sd]) M.fingerPose(p.sk, sd, hands[f][sd]); }
     });
-    let matched = null;
+    let matched = null, pairing = null;
     if (body && style === "game") {
       // (0.91) the moves matched to the game's own dances, on the copy as it was before the pose-to-pose easing
       const lib = CAPTURE.match ? pts.lib : null, before = lib ? P.map(p => lib.bones.map(n => base.at[n] === undefined ? null : p.sk.q[base.at[n]].slice())) : null;
       const keys = gameStyle(P, base, pts.cuts, pts.beats);
-      if (lib && keys) matched = gameMoves(P, base, keys, lib, before, pts.cuts);
+      if (lib && keys) { matched = gameMoves(P, base, keys, lib, before, pts.cuts, pts.pairPlan || null); pairing = {lib, base, before, keys}; }   // (1.00: pairing, for copyTogether)
     }
     if (body) for (const p of P) { M.pushOut(p.sk, LIMBS); if (!S.scene.free) p.limits += M.clampPose(p.sk, base); }
     // (0.31) steadied, last: twitches (a joint far off for a frame while the frames either side agree) put back in
@@ -6820,7 +6918,9 @@
     if (matched) report.matched = matched;
     report.unseenArms = Math.max(unseen.l_upperarm || 0, unseen.r_upperarm || 0); report.unseenLegs = Math.max(unseen.l_thigh || 0, unseen.r_thigh || 0);
     const cutList = [...(pts.cuts || [])].filter(c => c > 0 && c < turn.length).sort((x, y) => x - y).slice(0, 400);   // (0.55: where the shots change, so nothing is blended across them)
-    return {fps: MOTION_FPS, bones, q, lift, turn, ...(travels ? {x: tx, y: ty} : {}), ...(cutList.length ? {cuts: cutList} : {}), ...(hasFace ? {face: {names: faceNames.slice(), v: face}} : {}), report};
+    const res = {fps: MOTION_FPS, bones, q, lift, turn, ...(travels ? {x: tx, y: ty} : {}), ...(cutList.length ? {cuts: cutList} : {}), ...(hasFace ? {face: {names: faceNames.slice(), v: face}} : {}), report};
+    if (pairing) Object.defineProperty(res, "pairing", {value: pairing});   // (not kept: left out when the motion is copied or saved)
+    return res;
   }
   // (0.28) the closer pass, for the people being copied: each frame, a square round each wrist for MediaPipe's hand model
   // (its 21 points give every finger's bend) and, if asked, one round the head for the face model (its 52 face
@@ -7172,10 +7272,23 @@
     const t1b = performance.now(), detail = opts.hands || opts.face ? await detailPass(v, looked, from, step, opts) : null, t1c = performance.now();
     const ct = cleanTrack(looked);
     if (opts.style === "game" && CAPTURE.match) ct.lib = await danceLib(a);   // (0.91)
-    const m = motionFrom(a, ct, true, false, false, detail, null, opts.style || ""), t2 = performance.now();
+    // (1.00 measuring: opts.pair, a second Sim, copies the person dancing nearest the first onto them, the two
+    // copied together as copyTogether does; gives motion2)
+    let m, m2 = null;
+    const other = opts.pair === undefined ? null : tracks.filter(t => t !== lead && t.f.filter(Boolean).length > n / 3).map(t => [t, apartOf(lead, t) ?? 99]).sort((x, y) => x[1] - y[1])[0]?.[0];
+    if (other && act(opts.pair)?.sk) {
+      const b = act(opts.pair), looked2 = {...other, f: other.f.slice()};
+      if (opts.second !== false && CAPTURE.second) await secondLook(v, looked2, from, step);
+      if (CAPTURE.facing) await facingCheck(v, looked2, from, step);
+      const detail2 = opts.hands || opts.face ? await detailPass(v, looked2, from, step, opts) : null, ct2 = cleanTrack(looked2);
+      if (opts.style === "game" && CAPTURE.match) ct2.lib = await danceLib(b);
+      [m, m2] = copyTogether([{pts: ct, track: looked, make: p => motionFrom(a, p, true, false, false, detail, null, opts.style || "")},
+                              {pts: ct2, track: looked2, make: p => motionFrom(b, p, true, false, false, detail2, null, opts.style || "")}]);
+    } else m = motionFrom(a, ct, true, false, false, detail, null, opts.style || "");
+    const t2 = performance.now();
     v.removeAttribute("src"); v.load();
     return {report: m.report, people: tracks.length, seen: lead.f.filter(Boolean).length / n, frames: n,
-            secTrack: (t1 - t0) / 1000, secSecond: (t1f - t1a) / 1000, secFacing: (t1b - t1f) / 1000, secDetail: (t1c - t1b) / 1000, secRetarget: (t2 - t1c) / 1000, motion: m, track: lead, looked, tracks, detail, second, facing};
+            secTrack: (t1 - t0) / 1000, secSecond: (t1f - t1a) / 1000, secFacing: (t1b - t1f) / 1000, secDetail: (t1c - t1b) / 1000, secRetarget: (t2 - t1c) / 1000, motion: m, motion2: m2, apart: other ? apartOf(lead, other) : null, track: lead, looked, tracks, detail, second, facing};
   }
   // (0.60) the same through the capture helper (GVHMR on the graphics card), as the dialog's Use the capture helper
   // does it: opts.helperId (a kept video's id), opts.still (the camera stood still), opts.pins and opts.cuts (as above:
@@ -8118,7 +8231,9 @@
         }
         const libs = game && CAPTURE.match ? new Map(await Promise.all(picks.map(async ([, j]) => [j, await danceLib(act(j))]))) : null;   // (0.91: the game's dances, to match the moves to)
         if (!mine()) return;
-        const made = picks.map(([k, j]) => { const pts = cleanTrack(use.get(k)); if (libs?.get(j)) pts.lib = libs.get(j); const {report, ...mo} = motionFrom(act(j), pts, feet, true, false, details.get(k) || null, null, game ? "game" : ""); return [j, {...mo, at: at0, name: `${name}, person ${k + 1}`.slice(0, 120), src: ""}]; });   // (the report stays in the page, not in the scene)
+        // (1.00: copied together, so two people dancing as a couple can share one of the game's partner dances)
+        const together = copyTogether(picks.map(([k, j]) => { const pts = cleanTrack(use.get(k)); if (libs?.get(j)) pts.lib = libs.get(j); return {pts, track: use.get(k), make: p2 => motionFrom(act(j), p2, feet, true, false, details.get(k) || null, null, game ? "game" : "")}; }));
+        const made = picks.map(([k, j], q) => { const {report, ...mo} = together[q]; return [j, {...mo, at: at0, name: `${name}, person ${k + 1}`.slice(0, 120), src: ""}]; });   // (the report stays in the page, not in the scene)
         // (0.28) the scene's limit on copied movement (as the tracker checks it when saving: MAX_SCENE_MOTION), checked
         // now rather than when the scene saves; fingers and the face make each copy bigger
         const size = mo => mo ? mo.q.length + (mo.face ? mo.face.v.length : 0) : 0, mine2 = new Set(made.map(([j]) => j));
@@ -9689,5 +9804,5 @@
     // (0.75) what the music video maker (musicvideo.js) works with
     kit: {S, M, deg, MOTION_FPS, MOTION_MAX, CAPTURE, act, simRec, isPet, shown, drawnItems, lights, backdropOf, heldFollow, ghostOfActor, cam, tl, showAt, posed, express, draw, stopPlay,
           seekTo, boxOf, hipOf, colourOf, photoPoseOnce, faceModelOnce, faceFeatures, secondLook, facingCheck, detailPass, stillCamera, mp4box, sendVideo,
-          dialog, closeDialog, field, hintMore, busy, lc, spaceFor, sceneTitle, sideAndTop, findCuts, onBeat, naturalHands, gameHands, GAME_HANDS, danceLib, danceLibFrom, gameMoves, MATCH}};
+          dialog, closeDialog, field, hintMore, busy, lc, spaceFor, sceneTitle, sideAndTop, findCuts, onBeat, naturalHands, gameHands, GAME_HANDS, danceLib, danceLibFrom, gameMoves, MATCH, pairMoves, closeTogether, copyTogether}};
 })();

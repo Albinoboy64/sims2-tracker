@@ -445,7 +445,7 @@ class Face3dTests(unittest.TestCase):
         self.assertEqual(face3d.anim_scale(bob, teen, adult.get, "auskel"), 1.0, "its own skeleton")
         self.assertAlmostEqual(face3d.anim_scale(bob, teen, adult.get, "tuskel"), 0.9, places=6)
         self.assertIsNone(face3d.anim_scale(bob, teen, {}.get, "tuskel"), "the animation's skeleton isn't to be had")
-        # (Studio 0.100) divided by the stretch the clip was made at, as the game's f = stretch / ref: a teen-made
+        # (Studio 1.01) divided by the stretch the clip was made at, as the game's f = stretch / ref: a teen-made
         # clip (ref 0.94, on the adults' skeleton) plays at its own size on a teen, and 1/0.94 on an adult
         self.assertEqual(bob["ref"], 1.0, "a header without a usable stretch counts as 1")
         made_teen = dict(bob, ref=0.94)

@@ -16,7 +16,7 @@ Create parts) fill the window.
 
 ## What's new
 
-- **0.100** (every clip at the size it was made for; 10 Dec): a clip's header stores the stretch it was made at
+- **1.01** (every clip at the size it was made for; 10 Dec): a clip's header stores the stretch it was made at
   (header float 8: 0.94 on the game's teen-made clips, 1 on the rest), and the game plays it at the Sim's stretch
   divided by that (`f = stretch / ref`). 0.72 planned this (C4) but the reader never kept the value, so teens' own
   clips, made at teen size but named for the adults' skeleton, were shrunk a second time: a teen in their own
@@ -26,6 +26,16 @@ Create parts) fill the window.
   hands at the fireplace, the shy dance, two reactions, dance practice and the pets' praise. Pets, babies,
   toddlers, children and objects are all made at 1, so unchanged. This is shared code, so the tracker's own teen
   views change too (for the next tracker release); every exact face, baby, pet, adult and elder is identical.
+- **1.00** (two people dancing as a couple; 10 Dec): with Move like a Sims 2 animation, a music video's performers and
+  the people Scene copies together are now made together (`copyTogether`). Two who dance close together (hips within
+  2.5 torso lengths, median) are matched as a couple (`pairMoves`): each move, from both people's key poses, is
+  compared with the two halves of every game partner dance at the same moment (either person as either half, the
+  couple mirrored too), and where one fits them both nearly as well as their own best matches it's danced by both,
+  in step; the other moves are matched one by one as before. The library now finds couples rave's 28 moves (missed
+  before, as their names carry a level: `a2a-couplesdance-rave-beg-sima-posaheadbob`), 40 partner moves in all. Shared
+  moves found: Hiplet's two front dancers 5 of 21 (couples rave head bob), you da one 1 of 24, a Lindy hop couple 0
+  to 1 of about 23 (the game has nothing like its one-hand swing). Closeness to the dancers about the same (Hiplet
+  0.0525 to 0.0542, 0.0978 to 0.0981). The Dances menu's Shoulder shake was labelled "Shoulders hake".
 - **0.99** (hands on a fat or pregnant body; 10 Dec): the skeleton has a twin of the belly and hip points for fat
   and pregnant Sims (`bellytarget_surface_fat`, `_pregnant`, `l_hiptarget_surface_fat` and the right), on the same
   bones, and the game sets two body weights by those endings from Body Flags: `_fat` 0 or 1 and `_pregnant` 0, 0.5
@@ -1707,8 +1717,9 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 - Copying (0.89): a sit shorter than 1.2 s (quick sit-to-stand repeats) is still copied as a half stand. The beat
   is found only where one stands out; a live recording with a crowd gets none, and its poses stay where the person
   paused.
-- Dancing in the game's moves (0.92, 0.95): only one half of each partner dance is matched, with no partner drawn
-  to hold, so two people dancing together each match on their own.
+- Dancing as a couple (1.00): the two Sims keep their own places and facing from the video, not the game's partner
+  dance positions, so hands that hold in the game don't meet. Partner dancing unlike the game's (Lindy hop's swing)
+  stays matched one by one.
 - A possible child (step 5) uses Studio's own furniture poses (0.37), not the game's plain "o-" seat poses, which
   come only with a neighbourhood Sim's own stage.
 - Babies (0.96): a baby in arms is placed by a height and distance measured on the game's clips (the game puts it at

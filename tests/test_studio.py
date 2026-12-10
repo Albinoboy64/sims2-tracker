@@ -2645,6 +2645,19 @@ class StudioRoutes(TempCase):
         self.assertEqual(studio._cc_label("pose_wave-02"), "Pose wave 2")
         self.assertEqual(studio._cc_move_key("a-" + "x" * 50 + "_anim"), "cc:{a}-" + "x" * 50)   # (moves_for leaves out keys over 60)
 
+    def test_partner_dance_moves(self):
+        """(1.00) The game's partner dances for matching a couple: couples rave's moves at each level and the slow and
+        close dances' loops, not their joining, turning or ending clips; move names in plain words."""
+        rx = studio.PAIR_DANCES
+        for n in ("a2a-couplesdance-rave-beg-sima-posaheadbob", "a2a-couplesdance-rave-dif-simb-posbswitchplaces",
+                  "a2a-slowdance-sima-loop3", "a2a-closedance-simb-loop1"):
+            self.assertTrue(rx.fullmatch(n), n)
+        for n in ("a2a-couplesdance-rave-join-sima-accept", "a2a-slowdance-sima-turn90cw", "a2a-slowdance-simb-endgood",
+                  "a2a-closedance-hotsmooch-smoocher-accept", "a2a-slowdance-sima-dancestart"):
+            self.assertFalse(rx.fullmatch(n), n)
+        self.assertEqual(studio._move_label("beg-posashouldershake", "Rave"), "Easy: shoulder shake (A)")
+        self.assertEqual(studio._move_label("switchplaces", "Partner dances"), "Switch places")
+
     def test_dance_library_without_a_skeleton(self):
         """(0.91) The game's dances for matching: no skeleton (a baby, or nothing installed) gives an empty library at
         the copy's frame rate, worked out once per age and sex."""

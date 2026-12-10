@@ -2666,8 +2666,8 @@ def anim_scale(anim, sk, skeletons, own):
     clip was made at (read_anim's "ref"), as the game's f = stretch / ref (FUN_00debbd0; STUDIO_DATA.md section 10).
     So every clip plays at the size it was made for on its own age: a teen's own clips (made at 0.94, on "auskel")
     at 1 on a teen, an adult clip at 0.94 on them, and an adult clip made at teen size at 1/0.94 on an adult. Before
-    0.100 the ref was left out, so teens' own clips were shrunk twice (knees bent to about 135 degrees in a standing
-    idle against 160-170 made at their size) and the adults' teen-made ones played too small. None if the
+    Studio 1.01 the ref was left out, so teens' own clips were shrunk twice (knees bent to about 135 degrees in a
+    standing idle against 160-170 made at their size) and the adults' teen-made ones played too small. None if the
     animation's skeleton isn't to be had."""
     ref = anim.get("ref") or 1.0
     if anim.get("skeleton") in (None, own):

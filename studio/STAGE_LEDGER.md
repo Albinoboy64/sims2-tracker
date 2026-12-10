@@ -1958,7 +1958,7 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
-### 0.100, every clip at the size it was made for (10 Dec)
+### 1.01, every clip at the size it was made for (10 Dec)
 - Found looking at teens' own baby clips: `t2b-`/`b2t-soc-playwithbaby-standing-*` are the full-body ones (44
   bones, like the adults'); the plain `t2b-` ones are upper-body layers (33 bones), as the adults' `-sit` ones.
 - Header float 8 (f9[7]) over all 25,043 clips: 1.0 or 0.94 only. 0.94 on t- 193 of 203, t2t- 238 of 242, t2o- 334
@@ -1981,6 +1981,28 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Teens' own bounce in the air: against the adults' at 0.94, the carrier differs by 2.2-3.2 cm (head, chest,
   shoulders) and 6.5 cm at the hips, the baby's half by 4.4 cm. Its arms follow only their targets, so the hands
   can't be met against the baby to place it (0.64-0.74 m off with the targets left out): not used.
+### 1.00, two people dancing as a couple (10 Dec)
+- `copyTogether(list)` (music video parts, Scene's copy of several people, captureBench `opts.pair`): each made with
+  motionFrom, which keeps its matching inputs on the motion (`pairing`: lib, base, before, keys; not enumerable, so
+  never saved); pairs that are close (`apartOf`: median hip distance in torso lengths over frames both are seen, at
+  least a third; `MATCH.near` 2.5) and share moves (`pairMoves`) are made again with `pts.pairPlan`, most shared
+  first, each person in one pair at most.
+- `pairMoves`: keys merged from both (3 frames apart at least, cuts kept); duos = A's partner clip with B's other half
+  (`-sima-`/`-simb-` swapped, same length; mirrored with mirrored); per move, every duo, stretch and start, distance
+  the mean of the two halves' `moveDist`, carrying on free and changing `MATCH.change`; shared where under
+  `MATCH.poor` and within `MATCH.pair` 0.02 of the mean of each person's own best. `gameMoves(..., plan)` uses the
+  plan's keys and its clip for shared moves (marked `pair`, counted as `paired`).
+- Library: `PAIR_DANCES` now `couplesdance-rave-(beg|med|dif)-sim[ab]-<move>` (not join, start, accept, reject) and
+  slow and close dance `loop<n>`: 40 for an adult (28 + 12); before, the rave's level in the name hid all 28.
+- Measured (8 s, Sims style, apart / together; err2 for each person; shared moves; apart in torso lengths):
+  - Hiplet (30 s): 0.0525 / 0.0542, 0.0978 / 0.0981; 5 of 21 (couples rave easy head bob 3); 2.72 apart, so shared
+    only with the closeness check loosened (the bench's forced run).
+  - you da one (5 s): 0.0502 / 0.0465, 0.0466 / 0.0460; 1 of 24 (drop move); 2.28 apart.
+  - Lindy (5 s): pairMoves on its couple's copies, 0-1 of 20-24 moves shared (11-12 with no closeness-to-own limit);
+    the tracking found 5 or 6 people and a different second dancer from run to run, so whole-copy numbers vary.
+- Bug found by the bench and fixed before release: a person's points are a list with fields; remaking a couple copied
+  them as a plain object.
+- Normal copying unchanged: Hiplet golden err2 0.0461, err3 0.0675, jitter 0.0419.
 
 ### 0.99, body points for fat and pregnant Sims (10 Dec)
 - The adult skeleton's twins, against the plain point on the same bone (m): belly fat +0.029 forward, pregnant
