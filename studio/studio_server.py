@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "0.94"
+VERSION = "0.95"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -4854,6 +4854,8 @@ WHATS_NEW = [
               "Scenes saved with someone eating or dozing standing up now sit them down."]],
     ["0.94", ["Pets have expressions: happy, sad, whining, growling, howling, hissing, yawning and asleep, as each kind of pet makes them in the game.",
               "The close-up now frames a pet's face, from a kitten to a large dog."]],
+    ["0.95", ["Dancing in the game's moves also uses each game dance mirrored, so a dancer leading with their left arm finds a match.",
+              "Partner dances (couples rave, slow dance) are matched too, and each game move is played a little faster or slower to keep the dancer's timing."]],
 ]
 
 

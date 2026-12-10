@@ -1958,6 +1958,25 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 0.95, more game moves to dance in (10 Dec)
+- Mirrored (`withMirrors`, `CAPTURE.mirrorMoves`): each library clip reflected as `S3.mirror` does (a bone's change
+  from the Sim's resting skeleton, in its parent's room space, y and z of the turn negated, put on the other side's
+  bone), worked out once per library. Partner dances (`PAIR_DANCES`, `CAPTURE.partnerMoves`): the loops of each
+  Sim's half of couples rave, slow dance and close dance from Base and Nightlife (joins, turns, ends and kisses left
+  out), adults' clips scaled for teens and elders; 12 for an adult woman. Stretch (`MATCH.stretch` 0.8, 1, 1.25): a
+  matched stretch sampled at s + j x r, continuation judged from where the stretched move ends.
+- Library: 77 clips, 5,410 frames (154 clips with mirrors), 8.7 s the first time (the partner index then kept in
+  `<data>/studio/pairdances.json`).
+- Measured, Sims style, 8 s each (err2, err3, jitter; moves, median distance, mean blend, dances, mirrored, partner,
+  stretched), 0.92's matching / 0.95's:
+  - Hiplet: 0.0542 / 0.0547, 0.0784 / 0.0790, 0.0466 / 0.0482; 22, 0.067 / 0.063, 0.35 / 0.38, 13 / 13, 14,
+    0, 19 (unmatched 0.0555).
+  - JumpStyle: 0.0645 / 0.0644, 0.0908 / 0.0909, 0.0694 / 0.0696; 20, 0.081 / 0.075, 0.26 / 0.28, 10 / 12, 10, 0,
+    16 (unmatched 0.0621).
+  - Lindy: 0.0823 / 0.0694, 0.1013 / 0.0847, 0.0853 / 0.1016; 20, 0.103 / 0.086, 0.15 / 0.17, 14 / 17, 8, 1, 19
+    (unmatched 0.0672). Lindy varies a lot from run to run; the partner loop matched once.
+- Normal copying unchanged: Hiplet golden err2 0.0461, err3 0.0675, jitter 0.0419.
+
 ### 0.94, pet expressions (10 Dec)
 - Each kind's face channels (`read_anim`'s petmorphs): dogs 15 (top and bottom lids, angry, sad and outer brows
   each side; sniff, smile, snarl, growl, howl), cats 11 (pullcorner, snarl, smile; raised, angry and both lids each
