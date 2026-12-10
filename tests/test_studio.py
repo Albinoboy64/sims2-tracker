@@ -2120,12 +2120,15 @@ class SceneFiles(TempCase):
                 bad = bad[:rnd.randrange(len(bad))]
             with open(path, "wb") as f:
                 f.write(bad)
-            t = time.monotonic()
+            # its own processor time, so other programs on a busy PC can't fail it (once 2.13 s by the clock against
+            # 0.8-1.0 s at most when quiet); the clock still catches a file that hangs
+            t, c = time.monotonic(), time.process_time()
             try:
                 got = studio.lot_stage(Planner(), hood, 7, studio.LOT_WHERE[n % 3])
             except Exception:  # noqa: BLE001 - as the route
                 got = None
-            self.assertLess(time.monotonic() - t, 2.0)
+            self.assertLess(time.process_time() - c, 2.0, "a damaged lot file took too long")
+            self.assertLess(time.monotonic() - t, 10.0, "a damaged lot file hung")
             if got:
                 drawn += 1
                 for part in got["body"]["parts"]:
