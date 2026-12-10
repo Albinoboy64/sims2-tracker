@@ -180,8 +180,11 @@
     S.done.push({parts, before, after});
     if (S.done.length > UNDO_MAX) S.done.shift();
     S.undone = []; S.dirty = true;
+    tableCheck();
     return true;
   };
+  // (0.93) a table shown, hidden or moved: a bowl that stands on it comes or goes (usePieces)
+  const tableCheck = () => { if (S.actors.some(a => a.useProp?.pieces?.some(p => p.table))) syncHeld().then(() => { if (S.open) render(); }); };
   // a drag: the parts before it starts, and the step once it ends (one step per drag, not per movement)
   let dragStep = null;
   const settle = () => { if (dragStep) { clearTimeout(keyStepT); dragEnd(); } };   // (an open run of key presses or a turn: finished first)
@@ -194,7 +197,7 @@
       S.done.push({...one, after, at: Date.now()}); if (S.done.length > UNDO_MAX) S.done.shift();
       S.undone = []; S.dirty = true;
     }
-    dragStep = null; sideAndTop();
+    dragStep = null; sideAndTop(); tableCheck();
   };
   const step = async back => {
     if (held()) return;
@@ -375,6 +378,7 @@
         }
       }
       a.stage = got.face; a.start = start; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
+      if (isPet(a)) loadPetFaces();
       applyPending(a);
     } catch (e) { a.err = `Couldn't put ${a.sim.first || r.name || "this Sim"} in the scene: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; }
     a.busy = false;
@@ -386,13 +390,16 @@
     return /^c-/.test(a.rec.stance || "") && r !== undefined && t?.[r] && Math.abs(x0) > 0.02 && Math.abs(t[r][0] + x0) < 0.005;
   };
   const sideFix = (a, t) => { if (oldSide(a, t)) { const r = a.sk.at.root_trans; t[r] = [-t[r][0], t[r][1], t[r][2]]; } return t; };
+  // (0.93) eating and dozing at the table were drawn standing behind the chair before 0.91, and a scene saved then
+  // kept that pose: one whose hips are far above the chair's is left for the seated one
+  const stoodUp = (a, p) => { const r = a.sk.at.root_trans; return /^u-(eat|doze)$/.test(a.rec.stance || "") && r !== undefined && p.t?.[r] && a.sk.t[r] && p.t[r][2] - a.sk.t[r][2] > 0.2; };
   function applyPending(a) {
     const p = a.pending;
     a.pending = null;
     if (p) a.pins = null;   // (a whole pose put on, by Undo or a saved pose: pins let go)
     if (p && a.sk && p.t?.length === a.sk.t.length) sideFix(a, p.t);
     if (a.rec.keys?.some(k => oldSide(a, k.t))) a.rec.keys = a.rec.keys.map(k => ({...k, t: sideFix(a, k.t.map(x => x.slice()))}));
-    if (!p || !a.sk || p.q.length !== a.sk.q.length) { if (a.sk && a.rec.hands) handShape(a, a.rec.hands); return; }
+    if (!p || !a.sk || p.q.length !== a.sk.q.length || stoodUp(a, p)) { if (a.sk && a.rec.hands) handShape(a, a.rec.hands); return; }
     a.sk.q = p.q.map(x => x.slice()); a.sk.t = p.t.map(x => x.slice());
   }
   function syncItems() {   // the furniture's drawings follow the scene's list (each kind and style fetched once)
@@ -439,8 +446,19 @@
   const heldOf = r => { const m = /^([a-z]+)\|([lr])$/.exec(r?.hold || ""); return m ? {item: m[1], hand: m[2]} : null; };
   // (0.91) a use with pieces of its own (knitting, a bowl and spoon: studio_server.USE_PROPS and USE_EATING) draws
   // those instead, each on the bone it came posed for, while the Sim is in that use
-  const useHeld = a => a.useProp?.pieces?.length && a.rec.stance === a.useProp.key && a.sk && !isPet(a) && a.useProp.pieces.every(p => a.sk.at[p.bone] !== undefined);
-  const heldWant = a => { if (useHeld(a)) return `use:${a.useProp.key}|${a.useProp.pieces.map(p => p.bone).join(",")}`; const h = heldOf(a.rec); return h && a.sk && !isPet(a) && a.sk.at[h.hand + "_hand"] !== undefined ? `${h.item}|${h.hand}` : ""; };
+  // (0.93) a piece that stands on the table (the bowl) only where a dining table is in front of the Sim, so it never
+  // floats in the air at a chair on its own
+  const BOXES = new WeakMap();
+  const tableNear = a => S.items.some(it => {
+    if (it.rec.hidden || !it.stage || !/table/i.test(`${it.key} ${it.rec.model || ""}`) || /coffee|end|side|night|desk|counter/i.test(it.key)) return false;
+    const b = BOXES.get(it.stage) || BOXES.set(it.stage, pieceBox(it.stage)).get(it.stage);
+    const p = it.rec.place, t = p.turn || 0, c = Math.cos(t), sn = Math.sin(t), mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2;
+    const x = p.x + c * mx - sn * my, y = p.y + sn * mx + c * my, half = Math.max(b.x1 - b.x0, b.y1 - b.y0) / 2;
+    return Math.hypot(x - a.rec.place.x, y - a.rec.place.y) < half + 0.6;
+  });
+  const usePieces = a => (a.useProp?.pieces || []).filter(p => !p.table || tableNear(a));
+  const useHeld = a => usePieces(a).length && a.rec.stance === a.useProp.key && a.sk && !isPet(a) && usePieces(a).every(p => a.sk.at[p.bone] !== undefined);
+  const heldWant = a => { if (useHeld(a)) return `use:${a.useProp.key}|${usePieces(a).map(p => p.bone).join(",")}`; const h = heldOf(a.rec); return h && a.sk && !isPet(a) && a.sk.at[h.hand + "_hand"] !== undefined ? `${h.item}|${h.hand}` : ""; };
   async function heldList() {
     if (S.heldList?.length) return S.heldList;
     if (S.heldAsking) return S.heldAsking;
@@ -468,10 +486,10 @@
     const want = heldWant(a);
     if (!want) { a.held = null; return; }
     if (want.startsWith("use:")) {   // (0.91: each piece already posed in its bone's space, so tied to it as it comes)
-      const ns = a.useProp.pieces.map(p => a.sk.num[a.sk.at[p.bone]]), key = `${want}|${ns.join(",")}`;
+      const pcs = usePieces(a), ns = pcs.map(p => a.sk.num[a.sk.at[p.bone]]), key = `${want}|${ns.join(",")}`;
       if (a.held?.key === key) return;
       if (!ns.every(n => n >= 0 && n < 96)) { a.held = null; return; }
-      const rigged = a.useProp.pieces.map((p, i) => heldRig({body: {parts: p.parts}, hair: p.more ? {more: p.more} : null}, ns[i], [], "r"));
+      const rigged = pcs.map((p, i) => heldRig({body: {parts: p.parts}, hair: p.more ? {more: p.more} : null}, ns[i], [], "r"));
       const more = rigged.flatMap(r => r.hair?.more || []);
       const stage = {body: {parts: rigged.flatMap(r => r.body.parts)}, hair: more.length ? {more} : null};
       a.held = {key, owner: a, label: a.useProp.label, stage, rec: {get place() { return a.rec.place; }, get hidden() { return a.rec.hidden; }}};
@@ -668,9 +686,18 @@
     S.view.poseActor(a.slot, M.bonesOf(sk, M.world(sk)));
     S.view.gaze?.(a.slot, ...(a.rec.look && !isPet(a) ? eyesAt(a, sk) : [0, 0]));
   };
+  // (0.94) a posed pet's expressions: each kind's own (studio_server.PET_EXPRESSIONS: the faces of the game's pet
+  // idles, on that kind's face shapes), asked for once
+  const petFaces = a => (isPet(a) && S.petFaces?.[petLetter(a)]) || [];
+  function loadPetFaces() {
+    if (S.petFacesAsked) return;
+    S.petFacesAsked = true;
+    api("/api/studio/petfaces.json").then(r => { S.petFaces = r?.kinds || {}; }, () => { S.petFacesAsked = false; })
+      .finally(() => { if (S.open) { S.actors.forEach(express); sideAndTop(); draw(); } });
+  }
   // the expression with the face sliders added on top
   const faceWeights = a => {
-    const base = (S.expressions || {})[a.rec.expr] || null, extra = a.rec.face || {};
+    const base = isPet(a) ? petFaces(a).find(x => x[0] === a.rec.expr)?.[2] || null : (S.expressions || {})[a.rec.expr] || null, extra = a.rec.face || {};
     if (!Object.keys(extra).length) return base;
     const w = {...(base || {})};
     for (const [k, v] of Object.entries(extra)) w[k] = (w[k] || 0) + v;
@@ -771,7 +798,11 @@
     }
     if (key === "close") {
       viewTo(-t, 0); cam().zoom = 6;
-      const head = a && worldOf(a, "head"); if (head) { lookAt([head[0], head[1], head[2] + 0.07]); return; }
+      // (0.94) a pet's: halfway between its jaw and the top of its head (pets differ: a cat's head joint is near its ears)
+      const head = a && worldOf(a, "head"), w = isPet(a) && a.sk && M.world(a.sk), at = a?.sk?.at || {};
+      const up = w && at.jaw !== undefined && at.headtarget_surface !== undefined
+        ? (w[at.jaw].t[2] + w[at.headtarget_surface].t[2]) / 2 - w[at.head].t[2] : 0.07;
+      if (head) { lookAt([head[0], head[1], head[2] + up]); return; }
     }
     if (hip && S.view) lookAt([hip[0], hip[1], (S.view.range[0] + S.view.range[1]) / 2]);
   }
@@ -8810,7 +8841,9 @@
         + (a.stage && !isPet(a) ? sec("motion", "Movement from a video", motionHtml(a, r, dis), !!r.motion) : "")
 ;
       const tFace = ""
-        + (isPet(a) ? sec("face", "Head", a.stage ? field("Look at", lookSel(r, dis)) : "") : "")
+        + (isPet(a) ? sec("face", "Head", a.stage ? (petFaces(a).length ? field("Expression", `<select id="scExpr"${a.busy || playing ? " disabled" : ""}>`
+            + [["", "Resting face"], ...petFaces(a)].map(([k, t]) => `<option value="${k}"${k === (r.expr || "") ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`) : "")
+            + field("Look at", lookSel(r, dis)) : "") : "")
         + sec("face", "Face", !isPet(a) && a.stage && S.expressions && Object.keys(S.expressions).length ? field("Expression", `<select id="scExpr"${a.busy || playing ? " disabled" : ""}>`
             + F3D_EXPRESSIONS.filter(([k]) => !k || S.expressions[k]).map(([k, t]) => `<option value="${k}"${k === (r.expr || "") ? " selected" : ""}>${t}</option>`).join("") + `</select>`)
           + field("Look at", lookSel(r, dis))

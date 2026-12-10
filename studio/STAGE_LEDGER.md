@@ -1958,6 +1958,45 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 0.94, pet expressions (10 Dec)
+- Each kind's face channels (`read_anim`'s petmorphs): dogs 15 (top and bottom lids, angry, sad and outer brows
+  each side; sniff, smile, snarl, growl, howl), cats 11 (pullcorner, snarl, smile; raised, angry and both lids each
+  side), puppies and kittens 3 (sad, smile, closelids). Clips found with Studio's own animation search (the
+  planner's index holds only some pet clips: first try found 1-2 expressions a kind).
+- Picks, sampled 40 times a clip (brows and mouth at their strongest, lids at the median):
+  - large dog: calm smile 0.36; happy smile 0.56, lids 0.33; sad brows 0.73; whining brows 0.70 and angry 0.30;
+    growling angry brows 1.0, growl 0.79, snarl 0.33; howling howl 1.0, sniff 0.35; yawning howl 0.84, lids 0.8;
+    asleep (`floor-sleep-dream1`) lids 1.0. Small dogs the same (they share the clips).
+  - cat: happy smile 1.04, raised brows 0.54, pullcorner 0.7; whining smile 0.91, raised brows 0.88, angry 0.68;
+    hissing snarl 1.0, angry brows 1.0, bottom lids 0.95; yawning; asleep lids 1.0.
+  - puppy and kitten: happy smile 0.56 / 1.06; sad 0.75 / 0.76; whining sad 0.92 / 0.6; yawning; asleep.
+- Left out: sniffing (`idle-sit-sniffaround` peaks on brow moves that aren't a sniff), growling for cats (their
+  growl clip moves no face), hissing for dogs (none).
+- Seen in the page: an elderly large dog growling (brows down, teeth bared), sad, howling, asleep (eyes shut); a
+  kitten sad; an adult cat hissing. A saved pet's expression comes back after a reload, drawn before the pet is
+  selected. The face close-up framed a kitten's forehead and a cat's ears: it now aims halfway between the jaw and
+  the top of the head (the large dog's framing unchanged within 3 cm).
+- Tests: the clip face picker on built keys (a peak, a blink left out, tiny weights dropped) and the per-kind lists
+  from stand-in clips (first clip found, a faint one and a clip with no face left out, worked out once).
+
+### 0.93, hands on furniture as the game holds them (10 Dec)
+- The IK chains in each use's clip name the second hand target's point by hash (the point, its mirror, then the
+  target's channels, 5 bytes apart). Read for all 16 uses: crossed legs and at the table on the front of each thigh,
+  relaxing, TV, music and laughing in bed on the belly, lounging and the remote on the head (right) and left hip;
+  knitting on the piece (0.91); napping, sleeping on one side and the fireplace hold both hands by the first target
+  in the room; eating, dozing and bouncing key their arms. Every skeleton from baby to elder has the points.
+- The target's place in the point's space is keyed on `l/r_handcontrol1_noxyzoffset` (the target channel keys only
+  a turn): crossed legs (0.041, 0.011, -0.027) m, lounging hip (-0.013, 0.024, 0.317) m. Posed with it, each hand
+  lands on its target: hand-to-point distance equals the offset's length (0.050 m crossed legs; 0.12 m head, 0.30 m
+  hip lounging), for adults, teens and elders alike. Hands on the thighs sit 0.09-0.10 m above the thigh line (the
+  anthropometry notes' reading of the same clips gave 0.12 m).
+- The fireplace clip binds the right hand to the left wrist (`l_bracelet_grip`) but keys that target off
+  (only `_handcontrol0_a`), so its hands stay where the room target puts them.
+- Seen in the page: crossed legs on a sofa (hands on the thighs), lounging (head on the hand, other hand on the
+  hip), relaxing in bed (hands on the belly). The bowl hides with the table hidden and comes back with it shown;
+  an eating pose saved 0.45 m too high is replaced by the seated one, a 0.1 m change of the player's kept.
+- Tests: the chain reader on built bytes (the point's pair, a point not on the Sim, a mismatched pair, none), and
+  its hash against ccscan's.
 ### 0.92, dancing in the game's own moves (10 Dec)
 - Library (`dance_library`, route `/api/studio/move/<hood>/<guid>.json?dances=1`): every clip in the Dances menu
   (On the spot, Goofy, Rave, Slap dance, Fire dance; 65 for an adult woman, 3,982 frames), the Sim's own skeleton

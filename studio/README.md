@@ -16,6 +16,28 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.94** (pet expressions; 10 Dec): a posed pet's Head section has an Expression menu, each kind's own. The faces
+  come from the game's own pet idles (`PET_EXPRESSIONS`, `pet_expressions`, route `/api/studio/petfaces.json`): for
+  each expression the first of its clips the kind has (`{l}-idle-stand-growl-loop` and so on, `l` the pet's
+  skeleton letter), its face keys sampled 40 times over the clip, the brows and mouth taken at the moment they move
+  most and the lids at their middle value (a blink mid-loop isn't the look). An expression is offered only where its
+  clip moves more than the smile or lids by at least 0.25 (calm, happy and asleep always). Large and small dogs get
+  calm, happy, sad, whining, growling, howling, yawning and asleep; cats calm, happy, whining, hissing, yawning and
+  asleep; puppies and kittens calm, happy, sad, whining, yawning and asleep (their three face shapes: sad, smile,
+  closelids). Worked out once per game (about 2 s), the clips' places kept in `<data>/studio/petfaces.json`. The
+  face close-up aims a pet halfway between its jaw and the top of its head (a cat's head joint is near its ears, a
+  kitten's head is a fifth of a large dog's height).
+- **0.93** (hands on furniture as the game holds them; 10 Dec): most uses of furniture hold a hand by its second
+  target (`l/r_handcontrol1`) bound to a point the clip names in its IK chains: each chain stores the CRC-32/MPEG-2
+  hashes of the point and its mirror image just before the target's own channels (`_hand_binds`). For every use in
+  Studio the point is on the Sim's own skeleton: the front of each thigh sitting (`l/r_thighfronttarget_surface`),
+  the belly in bed (`bellytarget_surface`), the head and the left hip lounging on a sofa (`head_grip`,
+  `l_hiptarget_surface`). The target's place in the point's space is keyed on its `_noxyzoffset` channel (a few
+  centimetres sitting, 32 cm along the hip lounging) and its turn on the target's own channel; `_bound_hands` poses
+  the arms there. Studio's own resting places (0.8) are now used only where a hand's point isn't one of the Sim's;
+  no use needs them today. The fireplace hands stay in the room (the clip holds both by the first target). The
+  bowl is drawn only while a dining table is within reach of the Sim, and a scene saved before 0.91 with someone
+  eating or dozing standing (hips more than 20 cm above the seated pose) takes the seated pose when it's opened.
 - **0.92** (dancing in the game's own moves; 10 Dec): Move like a Sims 2 animation now matches each move of a copied
   dance (key pose to key pose, so beat to beat where the song has one) to the nearest stretch of the same length in
   any of the game's 65 dances in the Dances menu (`studio_server.dance_library`: upper-body turns at 15 a second,
@@ -25,7 +47,8 @@ Create parts) fill the window.
   linearly over the game's own 233 ms. Blend 60% (hands 30%), less the further the nearest game move is, none past a
   limit, so the dancer's own moves stay theirs. Legs and hips stay as copied. Measured (Sims style, matching off and
   on, closeness to the dancer err2): Hiplet 0.0555 to 0.0542, JumpStyle 0.0621 to 0.0645, Lindy 0.0674 to 0.0850
-  (within its wide run-to-run spread for err2, err3 worse); on average a third of each pose comes from the game.- **0.91** (knitting needles, bowl and spoon; 10 Dec): the pieces the game hands a Sim on furniture are drawn.
+  (within its wide run-to-run spread for err2, err3 worse); on average a third of each pose comes from the game.
+- **0.91** (knitting needles, bowl and spoon; 10 Dec): the pieces the game hands a Sim on furniture are drawn.
   Knitting (living chair, sofa and dining chair) is the game's `accessoryknitting` piece, read with its own
   skeleton (`object_skeleton`, from its scene graph) and posed by its own clip at the Sim clip's moment; the Sim's
   hands go to its two hand points (`slot_left_ik`, `slot_right_ik`) as the game attaches its second hand targets
@@ -33,7 +56,7 @@ Create parts) fill the window.
   both), and the bowl with its cereal at 0.8 m, every dining table's eating slot, under where the spoon dips lowest.
   The eating and dozing clips move only the upper body (the game plays them over the seat's idle), so they now take
   the hips and legs from that idle: before 0.91 those Sims stood in front of the chair. A scene saved with one of
-  them keeps its saved pose until the pose is picked again. Each piece is drawn on its Sim's bone (knitting and
+  them kept its saved pose until the pose was picked again (sat down on opening since 0.93). Each piece is drawn on its Sim's bone (knitting and
   spoon on a hand, the bowl on the hips) and moves with it. Shared code unchanged.
 - **0.90** (game timing for hands, seated thighs; 10 Dec): from the anthropometry session's reading of the game's
   dance and sitting clips. Move like a Sims 2 animation holds each hand shape for at least a second (`HAND_HOLD`;
@@ -1631,9 +1654,10 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   yet (see 0.37), nor a pet's face shapes (a pet's head has 15 blend shapes, not read yet). The game has no toddler
   expressions beyond six idle loops.
 
-- Hands on furniture are ours (see 0.8): where the game holds a hand to the piece, Studio rests it on the Sim's own
-  body instead (knitting's hands go to the needles since 0.91). The bowl goes at the game's table height in front
-  of the Sim, not on a table's own place, so with no table it stands in the air.
+- The bowl goes at the game's table height in front of the Sim, not on the table's own eating place, so at a table
+  of another height it sits a little high or low. With no table near, only the spoon is drawn (0.93).
+- Hands on furniture follow the game's points on the Sim's own body (0.93), but the game reads the fat and pregnant
+  versions of the belly and hip points for those Sims; Studio uses the plain ones.
 
 - A ghost's cause of death is chosen by hand: the game keeps it on the Sim's grave, which the tracker doesn't read.
 - Couple portrait poses (Arm round the shoulder and the rest) look the same as in the tracker's photo studio, where

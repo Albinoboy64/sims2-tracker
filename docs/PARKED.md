@@ -50,9 +50,7 @@ pets.
 - **Built in Studio's Scene since:** the playful cuddle in bed ("Play in bed", 0.38, laid over relaxing in bed);
   children, toddlers and babies together (0.36-0.37, each skeleton's own scale); Sims with pets (0.37: praise, scold,
   play and more); pet faces in those interactions (0.82); knitting needles, a bowl and spoon in the hands of Sims
-  using furniture (0.91). They come to the classic Photo studio with stage 2.
-- **Pet expressions:** a posed pet's own expression menu; each kind of pet has its own face channels, so each needs
-  its own list taken from the game's pet poses.
+  using furniture (0.91); hands placed on furniture where the game holds them (0.93); a posed pet's own expressions (0.94). They come to the classic Photo studio with stage 2.
 ## Waiting on game research
 
 - **Open for Business takings and pets' learned commands in Live** (7.56 audit): which person data or simulator

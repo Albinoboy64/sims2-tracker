@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "0.92"
+VERSION = "0.94"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -285,6 +285,80 @@ def held_stage(planner, key):
     if not got:
         return None
     return dict(got, label=label, item=key, use="", slots=[], hand=hand, grip=list(grip), held=True)
+
+# (0.94) A posed pet's expressions, from the game's own pet clips. A pet's head has its own face shapes by kind
+# (dogs 15: lids, angry, sad and raised brows, sniff, smile, snarl, growl, howl; cats 11 with "pullcorner" and
+# raised brows; puppies and kittens 3: sad, smile, closelids), keyed in its animations, not in face poses as a Sim's
+# are. Each expression is the face of one of the game's own idle loops for that kind (the first of the clips named
+# that the game has: {l} is the pet's letter, pet_letter): its strongest moment for the brows and mouth, and the
+# lids as they mostly are over the clip (a blink in the middle of a loop isn't the look). A kind gets an expression
+# only where its clip moves the face (asleep and calm by their lids or smile alone).
+PET_EXPRESSIONS = [
+    ("calm", "Calm", ["{l}-idle-stand-breathe", "{l}-idle-down-breathe", "{l}-uipose-pose1"]),
+    ("happy", "Happy", ["{l}-idle-sit-breathe-pant-loop", "{l}-idle-down-breathe-pant-loop", "{l}-idle-stand-listen-loop"]),
+    ("sad", "Sad", ["{l}-idle-stand-breathe-sad-loop", "{l}-idle-sit-breathe-sad-loop", "{l}-idle-down-whine"]),
+    ("whine", "Whining", ["{l}-idle-stand-whine-loop", "{l}-idle-down-whine-loop", "{l}-idle-sit-whine"]),
+    ("growl", "Growling", ["{l}-idle-stand-growl-loop", "{l}-idle-sit-growl-loop"]),
+    ("hiss", "Hissing", ["{l}-cap-agressive-hiss"]),
+    ("howl", "Howling", ["{l}-idle-stand-howl", "{l}-idle-sit-howl"]),
+    ("yawn", "Yawning", ["{l}-idle-sit-yawn", "{l}-idle-down-yawn"]),
+    ("asleep", "Asleep", ["{l}-floor-sleep-loop2", "{l}-floor-sleep-loop1", "{l}-floor-sleep-pose", "{l}-idle-floor-sleep-pose", "{l}-floor-sleep-dream1"]),
+]
+PET_LETTERS = "dlfwk"
+PET_EXPR_FORMAT = 1
+_PET_LIDS = re.compile(r"lid")
+
+
+def _pet_face_of(an):
+    """{face shape: weight} for one pet clip (PET_EXPRESSIONS): the brows and mouth at the moment they move most,
+    the lids at their middle value over the clip. None without face keys."""
+    import face3d
+    pm = an.get("petmorphs") or {}
+    if not pm:
+        return None
+    n = 40
+    ts = [an["ticks"] * k / n for k in range(n)]
+    at = {c: [face3d._key_at(keys, t) for t in ts] for c, keys in pm.items()}
+    face = [c for c in at if not _PET_LIDS.search(c)]
+    peak = max(range(n), key=lambda k: sum(abs(at[c][k]) for c in face)) if face else 0
+    out = {}
+    for c, v in at.items():
+        w = sorted(v)[n // 2] if _PET_LIDS.search(c) else v[peak]
+        if abs(w) >= 0.02:
+            out[c] = round(max(-1.5, min(1.5, w)), 3)
+    return out
+
+
+def pet_expressions(planner):
+    """(0.94) {pet letter: [[key, label, {face shape: weight}], ...]} for PET_EXPRESSIONS, worked out once per
+    planner; a kind's list is empty when the game hasn't got its clips."""
+    cache = _cache(planner)
+    if "_pet_expr" in cache:
+        return cache["_pet_expr"]
+    import face3d
+    files = _anim_index(planner, re.compile("|".join(re.escape(pat).replace(re.escape("{l}"), "[%s]" % PET_LETTERS)
+                                                     for _, _, pats in PET_EXPRESSIONS for pat in pats)), "_pet_expr_files", "petfaces.json", PET_EXPR_FORMAT)
+    out = {}
+    for letter in PET_LETTERS:
+        rows = []
+        for key, label, pats in PET_EXPRESSIONS:
+            for pat in pats:
+                loc = files.get(pat.format(l=letter) + "_anim")
+                try:
+                    an = face3d.read_anim(face3d.read_res(*loc)) if loc else None
+                except (OSError, ValueError, KeyError):
+                    an = None
+                face = _pet_face_of(an) if an else None
+                if not face:
+                    continue
+                moved = max((abs(w) for c, w in face.items() if not _PET_LIDS.search(c) and c != "smile"), default=0)
+                if key in ("calm", "asleep", "happy") or moved >= 0.25:
+                    rows.append([key, label, face])
+                break
+        out[letter] = rows
+    cache["_pet_expr"] = out
+    return out
+
 
 # (0.44) Furniture from the game's Downloads folder (read only, as Try on reads custom content): a piece is offered
 # when its scene graph (CRES) has the game's own seat or bed spots ("slot_0"...), so a Sim can use it. It's drawn by
@@ -2083,11 +2157,14 @@ def lot_thing(planner, hood_dir, lot_id, n, dz=0.0):
 # Each says which pieces it's for (face3d.OBJECTS' uses: "sit" living-room seats, "dine" dining chairs, "bed"),
 # or "" for a body pose anywhere. Things held (a bowl, knitting) are pieces the game hands over: USE_PROPS and
 # USE_EATING (0.91).
-# The game holds most of these hands to points on the piece it attaches while it plays (the hand targets
-# "l_handcontrol1" and "r_handcontrol1", with only a few centimetres of offset in the animation); those points
-# aren't in its files, so the arms had no keys and stood straight out. Where a hand is held like that, ours: each
-# hand rests on a point on the Sim's own body (HOLD: "lap" on its thigh, "together" in front of the lap, "belly",
-# "head" behind it), the arm bent to reach it (face3d._two_bone), the elbow out and back.
+# The game holds most of these hands by a second target ("l_handcontrol1", "r_handcontrol1", a few centimetres of
+# offset in the animation) bound to a point; the arms have no keys of their own. (0.93) The clip names that point
+# in its IK chains (by CRC-32 hash, the point and its mirror image before the target's channels: _hand_binds), and
+# for every use here it's a point on the Sim's own skeleton: the front of each thigh on chairs and sofas, the belly
+# in bed, the head and a hip lounging, the other wrist by the fire. Those hands go there as the game puts them. Ours,
+# only where a hand's point isn't one of the Sim's (none of these today): it rests on a point on the Sim's own body
+# (HOLD: "lap" on its thigh, "together" in front of the lap, "belly", "head" behind it), the arm bent to reach it
+# (face3d._two_bone), the elbow out and back.
 USES = [("u-crossleg", "Sitting, legs crossed", "sit", ["{a}2o-chairliving-idle-crossedlegs-breathe"], ("together", "together")),
         ("u-doze", "Dozing", "sit", ["{a}2o-chairliving-idle-snoozeloop"], ("lap", "lap")),
         ("u-knit", "Knitting", "sit", ["{a}-idle-knit-sittingliving-loop"], ("together", "together")),
@@ -2116,13 +2193,66 @@ USE_BASE_CHILD = {"sit": "c-idle-outdoor-chairliving-deepbreath_anim", "dine": "
                   "bed": "c2o-bed-relax-loopbreathe_anim"}
 
 
-def _rest_hands(sk, an, tick, local, holds):
+def _crc32_mpeg2(data):
+    crc = 0xFFFFFFFF
+    for b in data:
+        crc ^= b << 24
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x04C11DB7 if crc & 0x80000000 else crc << 1) & 0xFFFFFFFF
+    return crc
+
+
+def _hand_binds(d, sk):
+    """(0.93) {"l_handcontrol1" or "r_handcontrol1": the node of the Sim's skeleton sk it's bound to} from a clip's
+    IK chains (d, the clip as stored). Each target there is the CRC-32/MPEG-2 hash of its point, of that point's
+    mirror image (left and right swapped), then its channels, five bytes apart; a point that isn't one of the Sim's
+    (on the piece) is left out."""
+    names = {struct.pack("<I", _crc32_mpeg2(n.encode())): n for n in sk}
+    flip = lambda n: n[0].translate(str.maketrans("lr", "rl")) + n[1:] if n[:2] in ("l_", "r_") else n
+    out = {}
+    for goal in ("l_handcontrol1", "r_handcontrol1"):
+        h = struct.pack("<I", _crc32_mpeg2(goal.encode()))
+        at = d.find(h)
+        while at >= 0:
+            a, b = names.get(d[at - 10:at - 6]), names.get(d[at - 5:at - 1])
+            if a and b and flip(a) == b and "handcontrol" not in a:
+                out[goal] = a
+            at = d.find(h, at + 1)
+    return out
+
+
+def _bound_hands(sk, an, tick, local, binds):
+    """(0.93) The Sim posed with each hand in binds on its point (pose_skeleton's attach), as the game holds it:
+    the target's turn from its own channel, its place from its "_noxyzoffset" channel where the clip keys it there,
+    both in the point's space. local is filled. Returns the sides done."""
+    import face3d as F
+    binds = {g: n for g, n in binds.items() if an["ik"].get(g + "_a") is not None and F._key_at(an["ik"][g + "_a"], tick) >= 0.5}
+    if not binds:   # (none held by its point now)
+        F.pose_skeleton(sk, an, tick, None, local)
+        return set()
+    bones = dict(an["bones"])
+    for g in binds:
+        off = bones.get(g + "_noxyzoffset", {}).get("pos")
+        if off and "pos" not in bones.get(g, {}):
+            bones[g] = dict(bones.get(g, {}), pos=off)
+        if g[:-1] + "0" not in bones:   # (an arm goes to its second target only where the clip keys its first)
+            bones[g[:-1] + "0"] = {}
+    a2 = dict(an, bones=bones)
+    W = {}
+    F.pose_skeleton(sk, a2, tick, None, {}, world_out=W)   # (where the points are: the arms they're on don't move them)
+    attach = {g: W[n] for g, n in binds.items() if n in W}
+    F.pose_skeleton(sk, a2, tick, None, local, attach=attach)
+    return {g[0] for g in attach}
+
+
+def _rest_hands(sk, an, tick, local, holds, done=()):
     """Ours (see USES): each hand the game holds to the piece (its second target on, its arm unkeyed) bent to rest
-    on a point on the Sim's own body instead. local: pose_skeleton's locals, changed in place."""
+    on a point on the Sim's own body instead. local: pose_skeleton's locals, changed in place. done: the sides
+    already on the game's own points (0.93)."""
     import face3d as F
     W = F._skeleton_world(sk, local)
-    need = [s for s in "lr" if (an["ik"].get(s + "_handcontrol1_a") is not None and F._key_at(an["ik"][s + "_handcontrol1_a"], tick) >= 0.5
-                               and "rot" not in an["bones"].get(s + "_upperarm", {}))]
+    need = [s for s in "lr" if (s not in done and an["ik"].get(s + "_handcontrol1_a") is not None and F._key_at(an["ik"][s + "_handcontrol1_a"], tick) >= 0.5
+                                and "rot" not in an["bones"].get(s + "_upperarm", {}))]
     if not need or not all(n in W for n in ("l_thigh", "r_thigh", "l_calf", "r_calf", "spine0", "head")):
         return
     unit = lambda v: (lambda n: [c / n for c in v])(math.sqrt(sum(c * c for c in v)) or 1.0)
@@ -2393,7 +2523,7 @@ def _eat_props(planner, files, entry, sk, an, local):
         slot = slot or (Wb["slot_bowl_0"][1] if "slot_bowl_0" in Wb else None)
         got = _posed_prop(planner, model, bsk, Wb, world[bowl_bone])
         if got:
-            pieces.append(dict(got, bone=bowl_bone))
+            pieces.append(dict(got, bone=bowl_bone, table=True))   # (0.93: the page shows it only at a table)
     return {"pieces": pieces, "label": label} if pieces else None
 
 
@@ -2483,7 +2613,8 @@ def _use_pose(planner, age, sex, key, entry):
         if not loc:
             continue
         try:
-            an = face3d.read_anim(face3d.read_res(*loc))
+            raw = face3d.read_res(*loc)
+            an = face3d.read_anim(raw)
             k = face3d.anim_scale(an, sk, lambda tag: planner._body_res(tag + "_cres", face3d.read_skeleton), skn[:-5])
             if not k:
                 continue
@@ -2517,8 +2648,9 @@ def _use_pose(planner, age, sex, key, entry):
                 got = _posed_prop(planner, USE_PROPS[key][0], held[0], held[1], world[bone]) if bone in world else None
                 prop = got and {"pieces": [dict(got, bone=bone)], "label": USE_PROPS[key][4]}
             else:
-                face3d.pose_skeleton(psk, an, tick, None, local)
-                _rest_hands(psk, an, tick, local, entry[4])
+                binds = _hand_binds(raw, psk)
+                done = _bound_hands(psk, an, tick, local, binds)
+                _rest_hands(psk, an, tick, local, entry[4], done)
                 prop = _eat_props(planner, files, USE_EATING[key], psk, an, local) if key in USE_EATING else None
             if b0 and "pelvis" in sk and "root_trans" in local:
                 bl = {}
@@ -2909,6 +3041,7 @@ PET_PAIRS = [("praise", "Praise", "dlfwk", 0.8, "a2{p}-soc-praise-loop1", "{p}2a
 # Sim's joints, the pet's, and the gap when touching
 PET_TOUCH = {"praise": (("r_hand", "l_hand"), ("head",), 0.1), "razzle": (("r_hand", "l_hand"), ("head",), 0.1)}
 PET_LETTERS = "dlfwk"
+PET_EXPR_FORMAT = 1
 
 
 def kid_kind(age_a, age_b):
@@ -4716,6 +4849,11 @@ WHATS_NEW = [
               "Eating and dozing sit down on the chair: before, the Sim stood in front of it."]],
     ["0.92", ["Move like a Sims 2 animation now dances in the game's own moves: each move is matched to the closest part of a game dance and blended towards it.",
               "The dancer's rhythm and direction stay, and moves the game has nothing like stay the dancer's own."]],
+    ["0.93", ["Sims on furniture rest their hands where the game puts them: on their thighs, belly, hip or under the head.",
+              "The bowl only appears when a dining table is in front of the Sim.",
+              "Scenes saved with someone eating or dozing standing up now sit them down."]],
+    ["0.94", ["Pets have expressions: happy, sad, whining, growling, howling, hissing, yawning and asleep, as each kind of pet makes them in the game.",
+              "The close-up now frames a pet's face, from a kitten to a large dog."]],
 ]
 
 
@@ -6583,6 +6721,15 @@ def handle_get(h, path, qs):
             if not game:
                 return h._send(404, {"error": "no such neighbourhood"})
             return h._send(200, outfit_looks(planner, age, sex, start, count, os.path.join(game, "Downloads")))
+        if path == "/api/studio/petfaces.json":   # (0.94: a posed pet's expressions, by kind)
+            planner = h._get_planner()
+            if planner.status() != "ready":
+                return h._send(200, {"kinds": {}})
+            try:
+                return h._send(200, {"kinds": pet_expressions(planner)})
+            except Exception:  # noqa: BLE001 - one odd game file shouldn't break the Studio: no expressions for now
+                log.info("Studio: pets' expressions couldn't be read", exc_info=True)
+                return h._send(200, {"kinds": {}})
         if path == "/api/studio/held.json":   # (0.46: things a Sim holds)
             planner, key = h._get_planner(), qs.get("item", [""])[0]
             if not key:
@@ -6799,7 +6946,7 @@ def handle_post(h, path, body):
 GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/gamesongs", "/api/studio/recolours", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/sounds/voices1.json", "/api/studio/voices.json", "/api/studio/voicerun.wav",
-              "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/photo/hairs.json", "/api/studio/photo/outfits.json",
+              "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/petfaces.json", "/api/studio/photo/hairs.json", "/api/studio/photo/outfits.json",
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file"]
 POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete"]
