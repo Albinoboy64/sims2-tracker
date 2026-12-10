@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "0.76"
+VERSION = "0.77"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -2904,6 +2904,8 @@ WHATS_NEW = [
               "The finished video is an MP4 at 720 or 1080 lines, with the song's own sound."]],
     ["0.76", ["Put a song in the game (File menu): your own MP3 or WAV on one of the game's radio stations, with Undo.",
               "A photo Sim can be put in the game from their dialog, with the steps to find them in Create-a-Sim's Sim Bin."]],
+    ["0.77", ["Recolour hair or clothes for the game (File menu): a photo Sim's hairstyle or clothes in your own colour, to pick in Create-a-Sim, with Undo.",
+              "From a photo Sim's dialog, their hair or clothes in the photo's own colours."]],
 ]
 
 
@@ -4300,6 +4302,139 @@ def game_song_out(h, sc, body):
     return {"ok": True}
 
 
+# (0.77) Recolours of the game's own hairstyles and clothes, into Downloads\Sims 2 Tracker made (studio/recolour.py)
+PART_KEY = re.compile(r"[0-9a-f]{8}:[0-9a-f]{8}")
+HEX_COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
+RECOLOUR_KINDS = {"hair": "hair", "top": "top", "bottom": "bottom", "body": "outfit"}
+
+
+def _recolour_args(body):
+    key, colour = body.get("key"), body.get("colour")
+    if not isinstance(key, str) or not PART_KEY.fullmatch(key) or not isinstance(colour, str) or not HEX_COLOUR.fullmatch(colour):
+        raise Bad("bad request")
+    return key, tuple(int(colour[k:k + 2], 16) for k in (1, 3, 5))
+
+
+def _recolour_source(planner, install):
+    """recolour.InstallSource for the 3D files' index and this install's catalogue packages, kept on the planner
+    (so it goes when an idle planner is let go) while its index and the install are the same."""
+    from studio import recolour, savedsim
+    with _lock:
+        got = getattr(planner, "_s2t_recolour", None)
+        if got and got[0] is planner.install.idx and got[1] == install:
+            return got[2]
+    src = recolour.InstallSource(planner.install, planner.tex, savedsim.bins_files(install))
+    with _lock:
+        planner._s2t_recolour = (planner.install.idx, install, src)
+    return src
+
+
+def _recolour_ready(h, sc, hood, doing):
+    """(planner, install, MadeFolder) or {"error"} when the 3D files aren't read."""
+    planner = h._get_planner()
+    if planner.status() != "ready" or planner.game_faces() is None:
+        return {"error": "Couldn't %s: the game's 3D files aren't read yet. Try again in a moment." % doing}
+    _, install, made = _ingame_place(h, sc, hood)
+    return planner, install, made
+
+
+def recolour_preview(h, sc, body):
+    """A small picture of the part's texture in the new colour: {png (data: URL), kind, tone, parts}."""
+    from studio import recolour
+    key, colour = _recolour_args(body)
+    got = _recolour_ready(h, sc, body.get("hood", ""), "show the new colour")
+    if isinstance(got, dict):
+        return got
+    planner, install, _ = got
+    src = _recolour_source(planner, install)
+    try:
+        parts = recolour.parts_for(src, key)
+        pic = recolour.preview(src, key, colour)
+    except recolour.RecolourError as e:
+        return {"error": "Couldn't show the new colour: %s." % e}
+    if pic is None:
+        return {"error": "Couldn't show the new colour: its texture can't be read from the game."}
+    kind = recolour.OUTFITS[recolour.props_of(parts[0][1])["outfit"]]
+    tone = recolour.shown_tone(parts, recolour.nearest_hair(recolour.lab(colour))) if kind == "hair" else None
+    return {"png": "data:image/png;base64," + base64.b64encode(face3d_png(*pic)).decode(), "kind": kind,
+            "tone": tone, "parts": len(parts)}
+
+
+def face3d_png(w, h, rgba):
+    import face3d
+    return face3d.png(w, h, rgba)
+
+
+def recolours_in_game(h, sc, hood_key):
+    """The recolours the tracker put into this neighbourhood's game (not undone)."""
+    from studio import dbpf_write
+    try:
+        _, _, made = _ingame_place(h, sc, hood_key)
+        m = made.manifest()
+    except dbpf_write.Refused as e:
+        return {"recolours": [], "error": str(e)}
+    except Bad:
+        return {"recolours": []}
+    out = [{"file": r["file"], "what": r.get("what"), "made": r.get("made"), "state": r["state"]}
+           for r in m["made"] if r.get("kind") == "recolour" and r.get("place", "downloads") == "downloads" and not r.get("undone")
+           and (r["state"] != "pending" or os.path.isfile(os.path.join(made.folder, r["file"])))]
+    return {"recolours": out}
+
+
+def recolour_into_game(h, sc, body):
+    """Make the recolour and save it into the "Sims 2 Tracker made" folder in Downloads (the player's click, the game closed:
+    MadeFolder.save checks that, checks the package twice and writes it safely)."""
+    from studio import dbpf_write, recolour
+    key, colour = _recolour_args(body)
+    name = body.get("name")
+    title = re.sub(r"[^A-Za-z0-9 _-]+", " ", name if isinstance(name, str) else "")
+    title = re.sub(r" {2,}", " ", title).strip()[:40].strip() or "Recolour"
+    got = _recolour_ready(h, sc, body.get("hood", ""), "put the recolour in the game")
+    if isinstance(got, dict):
+        return got
+    planner, install, made = got
+    if _game_running():
+        return {"error": "Couldn't put the recolour in the game: The Sims 2 is open. Close the game, then try again."}
+    try:
+        res = recolour.make(_recolour_source(planner, install), key, colour, title)
+    except recolour.RecolourError as e:
+        return {"error": "Couldn't put the recolour in the game: %s." % e}
+    raw = dbpf_write.package_bytes(res["resources"])
+    kind = RECOLOUR_KINDS.get(res["kind"], "outfit")
+    mine = {tuple(r[:4]) for r in res["resources"]}
+    try:
+        have = made.manifest()["made"]
+    except dbpf_write.Refused as e:
+        return {"error": str(e)}
+    if any(r.get("kind") == "recolour" and not r.get("undone") and os.path.isfile(os.path.join(made.folder, r["file"]))
+           and mine & {tuple(x) for x in r.get("resources") or ()} for r in have):
+        return {"error": "Couldn't put the recolour in the game: that %s in that colour is already there. Choose another colour, "
+                         "or Undo the one in the game first." % ("hairstyle" if kind == "hair" else "outfit")}
+    stem, n = "Sims 2 Tracker %s %s" % (title, kind), 2
+    while os.path.lexists(os.path.join(made.folder, stem + ".package")):
+        stem, n = "Sims 2 Tracker %s %s %d" % (title, kind, n), n + 1
+    world = _saved_sim_world(install, made.downloads)
+    try:
+        rec = made.save(stem, raw, world, "the %s recolour “%s”" % (kind, title), kind="recolour")
+    except dbpf_write.Refused as e:
+        return {"error": str(e)}
+    return {"file": rec["file"], "kind": res["kind"], "tone": res["hairtone"], "parts": res["parts"],
+            "needs": len(rec.get("needs_downloads") or [])}
+
+
+def recolour_out_of_game(h, sc, body):
+    """Undo: the recolour's file moved out of Downloads into the tracker's data folder (never deleted)."""
+    from studio import dbpf_write
+    _, _, made = _ingame_place(h, sc, body.get("hood", ""))
+    try:
+        if not any(r.get("kind") == "recolour" and r.get("file") == body.get("file") for r in made.manifest()["made"]):
+            return {"error": "Couldn't undo it: the tracker has no record of that recolour."}
+        made.undo(body.get("file"), "downloads")
+    except dbpf_write.Refused as e:
+        return {"error": str(e)}
+    return {"ok": True}
+
+
 def handle_get(h, path, qs):
     """A GET under /studio/ or /api/studio/. h is server.Handler; returns its reply."""
     if path.startswith("/studio/mp/"):
@@ -4410,6 +4545,8 @@ def handle_get(h, path, qs):
             return h._send(200, {"sliders": got})
         if path == "/api/studio/photosim/ingame":   # (0.73b: the photo Sims put into this neighbourhood's game)
             return h._send(200, photo_sims_in_game(h, _scenes(h), qs.get("hood", [""])[0]))
+        if path == "/api/studio/recolours":   # (0.77: the recolours put into this neighbourhood's game)
+            return h._send(200, recolours_in_game(h, _scenes(h), qs.get("hood", [""])[0]))
         if path == "/api/studio/gamesongs":   # (0.76: the game's stations and the songs put in them)
             return h._send(200, game_songs(h, _scenes(h), qs.get("hood", [""])[0]))
         if path == "/api/studio/photosims":
@@ -4645,6 +4782,12 @@ def handle_post(h, path, body):
             return h._send(200, photo_sim_into_game(h, sc, body))
         if path == "/api/studio/photosim/ingame/undo":
             return h._send(200, photo_sim_out_of_game(h, sc, body))
+        if path == "/api/studio/recolour/preview":   # (0.77: a hairstyle or clothes in a new colour, into the game)
+            return h._send(200, recolour_preview(h, sc, body))
+        if path == "/api/studio/recolour":
+            return h._send(200, recolour_into_game(h, sc, body))
+        if path == "/api/studio/recolour/undo":
+            return h._send(200, recolour_out_of_game(h, sc, body))
         if path == "/api/studio/gamesong/piece":   # (0.76: a song into the game, sent in pieces, on the player's click)
             return h._send(200, game_song_piece(sc, body))
         if path == "/api/studio/gamesong":
@@ -4784,10 +4927,10 @@ def handle_post(h, path, body):
 
 # Every route Studio serves (a test checks each handler's path is listed; one example for each pattern), so the
 # cross-site and hostile-request checks cover them all
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/gamesongs", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json",
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/gamesongs", "/api/studio/recolours", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/sounds/voices1.json",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/photo/hairs.json", "/api/studio/photo/outfits.json",
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file"]
-POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench",
+POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete"]

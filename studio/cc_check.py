@@ -33,12 +33,12 @@ PREFIX = "##0x1c050000!"      # the same group as a name prefix, which the game 
 T = {"TXTR": 0x1C4A276C, "TXMT": 0x49596978, "GMDC": 0xAC4F8687, "SHPE": 0xFC6EB1F7, "ANIM": 0xFB00791E,
      "GZPS": 0xEBCF3E27, "MMAT": 0x4C697E5A, "BINX": 0x0C560F39, "3IDR": 0xAC506764, "STR#": 0x53545223,
      "CTSS": 0x43545353, "GMND": 0x7BA3838C, "CRES": 0xE519C933, "LIFO": 0xED534136, "DIR": 0xE86B1EEF,
-     "OBJD": 0x4F424A44, "FACE": 0x8C93E35C}
+     "OBJD": 0x4F424A44, "FACE": 0x8C93E35C, "COLL": 0x6C4F359D}
 NAMES = {v: k for k, v in T.items()}
 WHAT = {T["TXTR"]: "texture", T["TXMT"]: "material", T["GMDC"]: "mesh", T["SHPE"]: "shape", T["ANIM"]: "animation",
         T["GZPS"]: "Create-a-Sim part", T["MMAT"]: "object recolour", T["BINX"]: "catalogue entry",
         T["3IDR"]: "list of parts", T["STR#"]: "text list", T["CTSS"]: "catalogue text", T["GMND"]: "mesh node",
-        T["CRES"]: "model", T["LIFO"]: "large texture", T["FACE"]: "face template"}
+        T["CRES"]: "model", T["LIFO"]: "large texture", T["FACE"]: "face template", T["COLL"]: "catalogue collection"}
 RCOL_TYPES = {T["TXTR"]: ("cImageData", "_txtr"), T["TXMT"]: ("cMaterialDefinition", "_txmt"),
               T["GMDC"]: ("cGeometryDataContainer", "_gmdc"), T["SHPE"]: ("cShape", "_shpe"),
               T["ANIM"]: ("cAnimResourceConst", "_anim"), T["GMND"]: ("cGeometryNode", "_gmnd"),
@@ -48,7 +48,9 @@ NOT_YET = {T["LIFO"]}   # (mesh nodes and models are made only in the one layout
 # kinds the checker reads strictly but MadeFolder.save still refuses, until their in-game test (plan 0.73, gate b)
 AWAITING_GAME_TEST = {T["FACE"], T["GMND"], T["CRES"]}
 BEHAVIOUR = set(ccscan.BEHAVIOUR) - {T["STR#"]}
-WATCHED = MADE | NOT_YET | {T["OBJD"], T["DIR"]}   # kinds whose keys a World keeps
+WATCHED = MADE | NOT_YET | {T["OBJD"], T["DIR"], T["COLL"]}   # kinds whose keys a World keeps (0.77: the game's
+# catalogue collections, which a catalogue entry names but the tracker never makes)
+BINX_KEYS = {"binidx", "creatorid", "iconidx", "objectidx", "sortindex", "stringindex", "stringsetidx"}
 
 # Limits for what the tracker makes (the game's own items stay well inside them)
 MAX_PACKAGE = 64 << 20
@@ -446,6 +448,27 @@ FACE_FIELDS = {"type", "name", "age", "gender", "family", "flags", "genetic", "s
 FACE_AGES = {1, 2, 4, 8, 16}           # toddler, child, teen, adult, elder (babies have only the alien's)
 FACE_GENDERS = {1, 2, 255}             # female, male, both (the game's toddler templates)
 GUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+def check_binx(props, raw, entries, g, i, mine):
+    """(0.77) A catalogue entry, as the game's own for its Create-a-Sim parts (globalcatbin): exactly its seven
+    values, and its list of parts (the same ID) naming one of this package's own Create-a-Sim parts at objectidx, a
+    text list at stringsetidx, a catalogue collection at binidx and nothing (or a texture) at iconidx."""
+    if set(props) != BINX_KEYS:
+        raise Bad("A catalogue entry hasn't the values the game's own have.")
+    if any(not isinstance(props[k], int) or isinstance(props[k], bool) for k in BINX_KEYS - {"creatorid"}):
+        raise Bad("A catalogue entry has a value that isn't a number.")
+    idr = [e for e in entries if e[:3] == (T["3IDR"], g, i)]
+    if not idr:
+        raise Bad("A catalogue entry has no list of parts with the same ID.")
+    refs = read_idr(raw[idr[0][4]:idr[0][4] + idr[0][5]])
+    want = {"objectidx": (T["GZPS"],), "stringsetidx": (T["STR#"],), "binidx": (T["COLL"],), "iconidx": (0, T["TXTR"])}
+    for k, kinds in want.items():
+        n = props[k]
+        if not 0 <= n < len(refs) or refs[n][0] not in kinds:
+            raise Bad("A catalogue entry's list of parts doesn't hold what its values say.")
+    if tuple(refs[props["objectidx"]]) not in mine:
+        raise Bad("A catalogue entry is for a Create-a-Sim part that isn't in the package.")
 
 
 def check_face(props):
@@ -1082,6 +1105,8 @@ def _check(raw, world, rep):
                 _mmat_links(props, needs, world)
             elif t == T["GZPS"] and (T["3IDR"], g, i) not in mine3:
                 raise Bad("A Create-a-Sim part has no list of parts with the same ID, so the game can't find its pieces.")
+            elif t == T["BINX"]:
+                check_binx(props, raw, entries, g, i, mine)
             elif t == T["FACE"]:
                 check_face(props)
                 idr = [e for e in entries if e[:3] == (T["3IDR"], g, i)]
@@ -1094,7 +1119,15 @@ def _check(raw, world, rep):
         elif t == T["3IDR"]:
             if i2 != 0:
                 raise Bad("A list of parts has a second instance number; the game's own have none.")
-            for lt, lg, li, li2 in read_idr(d):
+            empty = set()     # (an empty slot only where a catalogue entry with this ID keeps "no icon")
+            binx = next((e for e in entries if e[:3] == (T["BINX"], g, i)), None)
+            if binx is not None:
+                icon = read_cpf(raw[binx[4]:binx[4] + binx[5]], WHAT[T["BINX"]]).get("iconidx")
+                if isinstance(icon, int) and not isinstance(icon, bool):
+                    empty.add(icon)
+            for n, (lt, lg, li, li2) in enumerate(read_idr(d)):
+                if (lt, lg, li, li2) == (0, 0, 0, 0) and n in empty:
+                    continue
                 needs.append((lt, lg, li, li2, "a list of parts"))
         else:
             if i2 != 0:

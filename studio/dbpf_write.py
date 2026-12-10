@@ -300,6 +300,7 @@ def _good_name(file_name):
 
 PLACES = ("downloads", "savedsims", "music")   # where a made file goes: Downloads\Sims 2 Tracker made, (0.73b) SavedSims,
                                               # or (0.76) a station's folder in the game's Music folder (a song)
+KINDS = ("recolour",)    # (0.77) what a made file in Downloads is, where the record says (none: older records)
 SAFE_SONG = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _\-]{0,80}\.(mp3|wav)")
 
 
@@ -321,6 +322,7 @@ def _good_record(r):
             and r.get("place", "downloads") in PLACES
             and isinstance(r.get("sha256"), str) and re.fullmatch(r"[0-9a-f]{64}", r["sha256"]) is not None
             and (r.get("undone") is None or isinstance(r["undone"], dict))
+            and (r.get("kind") is None or isinstance(r["kind"], str) and re.fullmatch(r"[a-z]{1,20}", r["kind"]) is not None)
             and (r.get("sha256_on_disk") is None or isinstance(r["sha256_on_disk"], str)))
 
 
@@ -405,7 +407,7 @@ class MadeFolder:
         except OSError as e:
             raise Refused(f"Couldn't {what}: the record of made files couldn't be written ({e.strerror or e}).") from None
 
-    def save(self, file_name, raw, world, what="the item", place="downloads", tag=None):
+    def save(self, file_name, raw, world, what="the item", place="downloads", tag=None, kind=None):
         """Write a checked package as `file_name`.package. Returns its manifest record; raises Refused. What it
         wrote into Downloads is added to `world`, so a second package with the same IDs is refused. place
         "savedsims" (0.73b): a saved Sim, into the game's SavedSims folder."""
@@ -448,6 +450,7 @@ class MadeFolder:
                 rec = {"file": file_name + ".package", "sha256": digest, "size": len(raw), "made": round(time.time()),
                        "what": what, "state": "pending", **({"place": place} if place != "downloads" else {}),
                        **({"tag": tag} if isinstance(tag, str) and re.fullmatch(r"[0-9a-f]{16}", tag) else {}),
+                       **({"kind": kind} if kind in KINDS else {}),
                        "resources": [[r["type"], r["group"], r["instance"], r["instance2"]] for r in rep.resources],
                        "needs_downloads": [list(n) for n in rep.needs_downloads], "undone": None}
                 m["made"].append(rec)

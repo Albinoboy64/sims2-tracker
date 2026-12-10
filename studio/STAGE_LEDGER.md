@@ -1780,6 +1780,17 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - **The dialog** (scratch copy): a 5 MB song sent in three pieces and saved, listed with its station, and undone.
   The steps name where the song is found in the game.
 
+### 0.77, recolours into the game (10 Dec, overnight run)
+- In the Legacy game (game closed while saving, opened after): a green recolour of the high-collar jacket outfit
+  came first among everyday full outfits in Create-a-Sim, drawn right; a blue recolour of pagepunk hair came first
+  under black, drawn with its strands; made a teen, the Sim kept the blue hair (the family link across ages works).
+  The first try without catalogue entries wasn't listed at all, which is why every part now carries a BINX.
+- Blue hair first went under grey (nearest colour), which adults can't pick: grey is now for elders only.
+- Both packages passed the checker against the Legacy game and Downloads, before writing and from the disk; Undo
+  moved them out. Through the dialog on the scratch tracker: an outfit saved, listed, refused a second time with a
+  plain message, and undone; a maroon shirt in a portrait read as maroon for "Clothes in the photo's colour".
+- Not done: a smaller texture format (DXT) would make outfits about a quarter of the size (a 1,024 outfit is 5.6 MB).
+
 ## Version notes
 
 - **0.64** (4e0f662): the game's face model, the held-pose expressions, the regression and other-age tools. Photo

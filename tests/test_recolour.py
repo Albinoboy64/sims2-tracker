@@ -1,0 +1,287 @@
+"""Studio 0.77: recolours of the game's own hairstyles and clothes (studio/recolour.py) and the checker's rules for
+catalogue entries. Everything happens in memory or in a temporary folder: a stand-in for the game's parts, nothing
+read from a real install. Skipped where the studio folder isn't present (Sims 2 Tracker Classic)."""
+import os
+import shutil
+import struct
+import tempfile
+import unittest
+
+import helpers  # noqa: F401  (puts the repo on the path)
+
+try:
+    from studio import cc_check as cc
+    from studio import dbpf_write as w
+    from studio import recolour as rc
+except ImportError:
+    cc = w = rc = None
+
+GAME = 0x1C0532FA
+SKINS = 0x2C17B74A
+CRES = (0xE519C933, GAME, 0xFFE4E09C, 0xB77679DA)
+SHPE = (0xFC6EB1F7, GAME, 0xFF5E8692, 0x92D0B032)
+STR = (0x53545223, 0x7FC1695F, 1, 0)
+COLL = (0x6C4F359D, 0x7FC1695F, 0x0CDBC411, 0)
+FAMILY = "1bfa1cac-5e22-483e-9304-a15a7baf1caf"
+
+
+def game_part(name, age, tone="00000002-0000-0000-0000-000000000000", outfit=1, flags=0):
+    """A game part's property items, kinds as the game's own binary ones."""
+    S, U, I, F = 0x0B8BEA18, 0xEB61E4F7, 0x0C264712, 0xABC78708
+    return [(U, "age", age), (U, "category", 895), (S, "creator", "00000000-0000-0000-0000-000000000000"),
+            (S, "family", FAMILY), (U, "fitness", 0), (U, "flags", flags), (U, "gender", 1), (F, "genetic", 0.0),
+            (S, "hairtone", tone), (S, "name", name), (U, "numoverrides", 1), (U, "outfit", outfit),
+            (U, "override0resourcekeyidx", 2), (I, "override0shape", 0), (S, "override0subset", "hair"),
+            (U, "product", 1), (U, "resourcekeyidx", 0), (U, "shapekeyidx", 1), (S, "type", "skin")]
+
+
+class FakeGame:
+    """The game's parts, materials, textures and catalogue entries, in memory."""
+
+    def __init__(self, size=16):
+        self.mat = w.material("s2t_game_hair_brown", "SimSkin", [("stdMatBaseTextureName", "ufhair-brown"),
+                                                             ("stdMatAlphaBlendMode", "none"),
+                                                             ("stdMatNormalMapTextureName", "ufhair-bump")], ["ufhair-brown"])
+        self.mkey = self.mat[:3]
+        self.parts = {"2c17b74a:00000001": game_part("afhairtest_brown", 72),
+                      "2c17b74a:00000002": game_part("tfhairtest_brown", 4),
+                      "2c17b74a:00000003": game_part("afhairtest_black", 72, tone="00000001-0000-0000-0000-000000000000"),
+                      "2c17b74a:00000004": game_part("afhairtest_hidden", 72, flags=1),
+                      "2c17b74a:00000005": game_part("efhairtest_grey", 16, tone="00000005-0000-0000-0000-000000000000"),
+                      "2c17b74a:00000010": game_part("afbodytest_orange", 72, tone="00000000-0000-0000-0000-000000000000", outfit=8),
+                      "2c17b74a:00000011": game_part("afhairface", 72, outfit=2)}
+        px = bytearray()
+        for k in range(size * size):
+            v = 60 + (k * 7) % 80
+            px += bytes((v, v * 2 // 3, v // 2, 255 if k % 5 else 0))
+        self.px = (size, size, bytes(px))
+
+    def part(self, key):
+        return self.parts.get(key)
+
+    def parts_list(self, key):
+        return [CRES, SHPE, self.mat[:4]]
+
+    def family(self, fam):
+        return [k for k, v in self.parts.items() if rc.props_of(v)["family"] == fam]
+
+    def catalogue(self, key):
+        if key not in self.parts:
+            return None
+        U, S = 0xEB61E4F7, 0x0B8BEA18
+        items = [(U, "binidx", 2), (S, "creatorid", "00000000-0000-0000-0000-000000000000"), (U, "iconidx", 0),
+                 (U, "objectidx", 3), (U, "sortindex", 30), (U, "stringindex", 36), (U, "stringsetidx", 1)]
+        g, i = (int(x, 16) for x in key.split(":"))
+        return items, [(0, 0, 0, 0), STR, COLL, (cc.T["GZPS"], g, i, 0)]
+
+    def ref(self, t, g, i):
+        return self.mat[4] if (t, g, i) == self.mkey else None
+
+    def texture(self, name, want=1024):
+        return self.px if name == "ufhair-brown" else None
+
+
+def world():
+    # (the bump map the material names is the game's, found by its name's instance in any group)
+    i, i2 = cc.ccscan.name_key("ufhair-bump", cc.T["TXTR"])[-2:]
+    game = {CRES, SHPE, STR, COLL, (cc.T["TXTR"], GAME, i, i2)}
+    return cc.World(game, {GAME, SKINS, 0x7FC1695F}, {}, set(), {})
+
+
+@unittest.skipIf(rc is None, "Studio isn't part of this copy")
+class PropertySets(unittest.TestCase):
+    def test_binary_round_trip_keeps_each_kind(self):
+        items = game_part("afhairtest_brown", 72) + [(0x0C264712, "signed", -5), (0xCBA908E1, "yes", True)]
+        self.assertEqual(rc.cpf_items(rc.cpf_bytes(items)), [(t, k, v) for t, k, v in items])
+        self.assertEqual(cc.read_cpf(rc.cpf_bytes(items), "x")["signed"], 2 ** 32 - 5)   # (the checker reads it unsigned)
+
+    def test_xml(self):
+        x = b'<?xml version="1.0"?><cGZPropertySetString><AnyUint32 key="age">8</AnyUint32><AnyString key="name">a</AnyString></cGZPropertySetString>'
+        self.assertEqual(rc.cpf_items(x), [(0xEB61E4F7, "age", 8), (0x0B8BEA18, "name", "a")])
+
+
+@unittest.skipIf(rc is None, "Studio isn't part of this copy")
+class Colours(unittest.TestCase):
+    def test_lab_round_trip(self):
+        for c in ((0, 0, 0), (255, 255, 255), (40, 90, 220), (200, 120, 30)):
+            self.assertTrue(all(abs(a - b) <= 1 for a, b in zip(rc.rgb(rc.lab(c)), c)), c)
+
+    def test_the_texture_moves_to_the_colour_and_keeps_its_shading(self):
+        size, _, px = FakeGame().px
+        new, src = rc.recolour_pixels(size, size, px, (40, 90, 220))
+        self.assertEqual(new[3::4], px[3::4])                       # (transparency untouched)
+        got = rc.mean_lab(size, size, new)
+        want = rc.lab((40, 90, 220))
+        self.assertLess(max(abs(a - b) for a, b in zip(got, want)), 4, (got, want))
+        lum = lambda d, k: sum(d[4 * k:4 * k + 3])
+        pairs = [(a, b) for a in range(0, 60, 7) for b in range(1, 60, 11) if lum(px, a) > lum(px, b) + 30]
+        self.assertTrue(pairs)
+        self.assertTrue(all(lum(new, a) >= lum(new, b) for a, b in pairs))   # (lighter places stay lighter)
+
+    def test_too_big_or_wrong_size(self):
+        with self.assertRaises(rc.RecolourError):
+            rc.recolour_pixels(2048, 1024, bytes(2048 * 1024 * 4), (1, 2, 3))
+        with self.assertRaises(rc.RecolourError):
+            rc.recolour_pixels(4, 4, bytes(10), (1, 2, 3))
+
+    def test_every_size_smallest_first_in_the_games_order(self):
+        levels = rc.mip_levels(4, 2, bytes([10, 20, 30, 40]) * 8)
+        self.assertEqual([len(x) for x in levels], [4, 8, 32])
+        self.assertEqual(levels[-1][:4], bytes([30, 20, 10, 40]))     # (BGRA)
+
+    def test_hair_colours(self):
+        self.assertEqual(rc.nearest_hair(rc.lab((20, 15, 12))), "black")
+        self.assertEqual(rc.nearest_hair(rc.lab((200, 200, 200))), "blond")     # (never grey below elder)
+        self.assertEqual(rc.nearest_hair(rc.lab((200, 200, 200)), elder=True), "grey")
+
+
+@unittest.skipIf(rc is None, "Studio isn't part of this copy")
+class Making(unittest.TestCase):
+    def kinds(self, res):
+        return [r[0] for r in res]
+
+    def test_a_hair_recolour_covers_the_style_in_that_colour_and_passes_the_checker(self):
+        g = FakeGame()
+        got = rc.make(g, "2c17b74a:00000001", (40, 90, 220), "Bea's hair")
+        self.assertEqual((got["parts"], got["kind"], got["hairtone"]), (2, "hair", "black"))   # (not the black, hidden or elder ones)
+        res = got["resources"]
+        k = self.kinds(res)
+        self.assertEqual((k.count(cc.T["GZPS"]), k.count(cc.T["BINX"]), k.count(cc.T["3IDR"]), k.count(cc.T["TXMT"]), k.count(cc.T["TXTR"])), (2, 2, 4, 1, 1))
+        raw = w.package_bytes(res)
+        rep = cc.check(raw, world())
+        self.assertTrue(rep.ok, rep.problems)
+        parts = [rc.props_of(rc.cpf_items(r[4])) for r in res if r[0] == cc.T["GZPS"]]
+        self.assertEqual({p["family"] for p in parts}.__len__(), 1)
+        self.assertNotEqual(parts[0]["family"], FAMILY)
+        self.assertEqual({p["hairtone"] for p in parts}, {"00000001-0000-0000-0000-000000000000"})
+        self.assertTrue(all("product" not in p and p["name"].startswith("s2t_beashair_") for p in parts))
+        mat = next(r for r in res if r[0] == cc.T["TXMT"])
+        block = cc.read_rcol(mat[4], cc.T["TXMT"])["block"]
+        self.assertTrue(block["props"]["stdMatBaseTextureName"].startswith(w.PREFIX + "s2t_"))
+        self.assertEqual(block["props"]["stdMatNormalMapTextureName"], "ufhair-bump")     # (the bump map stays the game's)
+        for r in res:
+            if r[0] == cc.T["3IDR"]:
+                refs = cc.read_idr(r[4])
+                self.assertNotIn(g.mat[:4], refs)       # (the game's material swapped for the new one)
+        self.assertEqual(rc.make(g, "2c17b74a:00000001", (40, 90, 220), "Bea's hair")["resources"], res)   # (the same every time)
+
+    def test_clothes(self):
+        got = rc.make(FakeGame(), "2c17b74a:00000010", (40, 170, 70), "Bea's clothes")
+        self.assertEqual((got["parts"], got["kind"], got["hairtone"]), (1, "body", None))
+        self.assertTrue(cc.check(w.package_bytes(got["resources"]), world()).ok)
+
+    def test_refusals(self):
+        g = FakeGame()
+        for key, col, why in (("2c17b74a:00000099", (1, 2, 3), "can't find"), ("2c17b74a:00000011", (1, 2, 3), "only hair"),
+                              ("2c17b74a:00000001", (1, 2), "isn't one"), ("2c17b74a:00000001", (1, 2, 300), "isn't one"),
+                              ("2c17b74a:00000001", (1.0, 2, 3), "isn't one")):
+            with self.assertRaisesRegex(rc.RecolourError, why):
+                rc.make(g, key, col, "x")
+        g.catalogue = lambda key: None
+        with self.assertRaisesRegex(rc.RecolourError, "catalogue entry"):
+            rc.make(g, "2c17b74a:00000001", (1, 2, 3), "x")
+        g = FakeGame()
+        g.texture = lambda name, want=1024: None
+        with self.assertRaisesRegex(rc.RecolourError, "texture can't be read"):
+            rc.make(g, "2c17b74a:00000001", (1, 2, 3), "x")
+        g = FakeGame()
+        g.ref = lambda t, gg, i: None
+        with self.assertRaisesRegex(rc.RecolourError, "materials isn't in the game"):
+            rc.make(g, "2c17b74a:00000001", (1, 2, 3), "x")
+
+    def test_an_elder_only_hairstyle_stays_under_grey(self):
+        got = rc.make(FakeGame(), "2c17b74a:00000005", (40, 90, 220), "x")
+        self.assertEqual((got["parts"], got["hairtone"]), (1, "grey"))
+        part = next(r for r in got["resources"] if r[0] == cc.T["GZPS"])
+        self.assertEqual(rc.props_of(rc.cpf_items(part[4]))["hairtone"], "00000005-0000-0000-0000-000000000000")
+
+    def test_a_style_with_too_many_parts_is_refused_not_cut_short(self):
+        g = FakeGame()
+        for k in range(20, 20 + rc.MAX_PARTS):
+            g.parts["2c17b74a:%08x" % k] = game_part("afhairtest_more%d" % k, 72)
+        with self.assertRaisesRegex(rc.RecolourError, "more parts"):
+            rc.make(g, "2c17b74a:00000001", (1, 2, 3), "x")
+
+    def test_preview(self):
+        w_, h, px = rc.preview(FakeGame(), "2c17b74a:00000001", (40, 90, 220))
+        self.assertEqual((w_, h, len(px)), (16, 16, 16 * 16 * 4))
+
+
+@unittest.skipIf(rc is None, "Studio isn't part of this copy")
+class CatalogueEntryChecks(unittest.TestCase):
+    def setUp(self):
+        self.res = rc.make(FakeGame(), "2c17b74a:00000010", (40, 170, 70), "x")["resources"]
+
+    def swap(self, kind, fn):
+        out = []
+        for r in self.res:
+            if r[0] == kind:
+                r = r[:4] + (fn(r),)
+            out.append(r)
+        return out
+
+    def refused(self, res, why):
+        rep = cc.check(w.package_bytes(res), world())
+        self.assertFalse(rep.ok)
+        self.assertIn(why, rep.problems[0])
+
+    def test_its_values(self):
+        def extra(r):
+            return rc.cpf_bytes(rc.cpf_items(r[4]) + [(0xEB61E4F7, "more", 1)])
+        self.refused(self.swap(cc.T["BINX"], extra), "values the game's own have")
+
+    def test_its_list(self):
+        binx = next(r for r in self.res if r[0] == cc.T["BINX"])
+        bad = [r for r in self.res if r[:3] != (cc.T["3IDR"],) + binx[1:3]]
+        self.refused(bad, "no list of parts")
+        game_part_ = (cc.T["GZPS"], SKINS, 0x10, 0)
+        for refs, why in (([(0, 0, 0, 0), STR, COLL], "doesn't hold"), ([(0, 0, 0, 0), STR, STR, binx[:4]], "doesn't hold"),
+                          ([(0, 0, 0, 0), STR, COLL, game_part_], "isn't in the package")):
+            res = [r if r[:3] != (cc.T["3IDR"],) + binx[1:3] else r[:4] + (w.part_list(refs),) for r in self.res]
+            self.refused(res, why)
+
+    def test_an_empty_slot_only_at_the_icon(self):
+        gz = next(r for r in self.res if r[0] == cc.T["GZPS"])
+        idr = next(r for r in self.res if r[:3] == (cc.T["3IDR"],) + gz[1:3])
+        res = [r if r is not idr else r[:4] + (w.part_list(cc.read_idr(r[4]) + [(0, 0, 0, 0)]),) for r in self.res]
+        self.refused(res, "isn't in the package, the game or Downloads")
+        binx = next(r for r in self.res if r[0] == cc.T["BINX"])
+
+        def icon_at_1(r):
+            return rc.cpf_bytes([(t, k, 1 if k == "iconidx" else v) for t, k, v in rc.cpf_items(r[4])])
+        self.refused(self.swap(cc.T["BINX"], icon_at_1), "doesn't hold")    # (slot 1 holds the text list)
+
+    def test_a_package_never_holds_a_collection(self):
+        self.refused(self.res + [(cc.T["COLL"], w.GROUP, 5, 0, b"x" * 8)], "doesn't make")
+
+
+@unittest.skipIf(rc is None, "Studio isn't part of this copy")
+class Saving(unittest.TestCase):
+    def test_saved_recorded_and_undone(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        dl = os.path.join(tmp, "Downloads")
+        os.makedirs(dl)
+        made = w.MadeFolder(dl, os.path.join(tmp, "data"), lambda: False)
+        raw = w.package_bytes(rc.make(FakeGame(), "2c17b74a:00000001", (40, 90, 220), "x")["resources"])
+        rec = made.save("Sims 2 Tracker x hair", raw, world(), "the hair recolour", kind="recolour")
+        self.assertEqual((rec["state"], rec["kind"]), ("saved", "recolour"))
+        self.assertTrue(os.path.isfile(os.path.join(dl, w.FOLDER, "Sims 2 Tracker x hair.package")))
+        self.assertEqual(made.manifest()["made"][0]["kind"], "recolour")
+        made.undo("Sims 2 Tracker x hair.package")
+        self.assertEqual(os.listdir(os.path.join(dl, w.FOLDER)), [])
+        # (a kind a later copy made is left alone; one that isn't a plain word means the record is damaged)
+        path = os.path.join(tmp, "data", "made", "manifest.json")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text.replace('"kind": "recolour"', '"kind": "dance"'))
+        self.assertEqual(made.manifest()["made"][0]["kind"], "dance")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text.replace('"kind": "recolour"', '"kind": "<b>"'))
+        with self.assertRaises(w.Refused):
+            made.save("Sims 2 Tracker y hair", raw, world(), "the hair recolour", kind="recolour")
+
+
+if __name__ == "__main__":
+    unittest.main()

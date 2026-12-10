@@ -3837,13 +3837,33 @@
           + `<button type="button" class="btn small" id="scPhGameNo"${g.busy ? " disabled" : ""}>Cancel</button></div>`
         : `<div class="sc-tools">${field("Age in the game", `<select id="scPhGameAge">${PHOTO_AGES.map(a => `<option${a === age ? " selected" : ""}>${a}</option>`).join("")}</select>`)}`
           + `<button type="button" class="btn small" id="scPhGameGo" title="Saves them for Create-a-Family; the game must be closed"${g.busy ? " disabled" : ""}>Put in the game</button></div>`)
-      + `<div id="scPhGameMsg" aria-live="polite">${g.msg || ""}</div></div>`;
+      + `<div id="scPhGameMsg" aria-live="polite">${g.msg || ""}</div>`
+      + (!photoUnsaved(ph) && ph.L && ((ph.spec?.style && ph.codes?.hair) || (ph.spec?.outfit && ph.src))
+        ? `<p class="hint">Their hairstyle or clothes can also go in the game in the photo's own colours, to pick in Create-a-Sim.</p><div class="sc-tools">`
+          + (ph.spec.style && ph.codes?.hair ? `<button type="button" class="btn small" id="scPhRecHair" title="Their hairstyle in the photo's hair colour">Hair in the photo's colour…</button>` : "")
+          + (ph.spec.outfit && ph.src ? `<button type="button" class="btn small" id="scPhRecCloth" title="Their clothes in the photo's clothes colour">Clothes in the photo's colour…</button>` : "") + `</div>` : "")
+      + `</div>`;
   }
   async function photoGameClick(ph, e, redraw) {
     const g = ph.game;
     if (!g || g.busy) return false;
     if (e.target.closest("#scPhGameGo")) { g.age = document.querySelector("#scPhGameAge")?.value || g.age; g.ask = true; g.msg = ""; redraw(); return true; }
     if (e.target.closest("#scPhGameNo")) { g.ask = false; redraw(); return true; }
+    if (e.target.closest("#scPhRecHair")) {   // (0.77: a recolour in the photo's hair colour)
+      recolourDialog({key: ph.spec.style, colour: ph.codes.hair.toLowerCase(), name: ph.spec.name, label: `${ph.spec.name}'s hairstyle`, from: true});
+      return true;
+    }
+    if (e.target.closest("#scPhRecCloth")) {   // (the clothes' colour where the photo shows them: the top, else the legs)
+      g.busy = true; g.msg = progHtml(null, "Reading the clothes' colour in the photo"); redraw();
+      let me = null;
+      try { me = await photoLook(ph); } catch (er) { g.msg = `<p class="hint sc-err" role="alert">Couldn't read the clothes' colour: ${esc(why(er))}. Try again.</p>`; }
+      g.busy = false;
+      const c = me && (me.top || me.low);
+      if (!c) { if (me) g.msg = `<p class="hint sc-err" role="alert">Couldn't read the clothes' colour: they weren't seen clearly in the photo. Choose a colour in the File menu's Recolour instead.</p>`; redraw(); return true; }
+      g.msg = ""; redraw();
+      recolourDialog({key: ph.spec.outfit, colour: "#" + c.map(v => v.toString(16).padStart(2, "0")).join(""), name: ph.spec.name, label: `${ph.spec.name}'s everyday clothes`, from: true});
+      return true;
+    }
     const yes = e.target.closest("#scPhGameYes"), undo = e.target.closest("#scPhGameUndo");
     if (!yes && !undo) return false;
     g.busy = true; g.msg = progHtml(null, yes ? "Making them for the game" : "Taking them out of the game"); redraw();
@@ -3938,6 +3958,88 @@
       });
       body.innerHTML = progHtml(null, "Looking at the game's music");
       load().then(() => { if (body.isConnected) draw(); });
+    });
+  }
+  // (0.77) A photo Sim's hairstyle or clothes in a new colour, as a recolour in the game (Create-a-Sim lists it), with
+  // Undo. preset: {key, colour "#rrggbb", name, from} (from the photo dialog: the photo's own colour)
+  const RECOLOUR_KIND = {hair: "hair", top: "top", bottom: "bottom", body: "outfit"};
+  function recolourDialog(preset = null) {
+    const st = {busy: false, msg: "", list: null, err: "", parts: [], key: preset?.key || "", colour: preset?.colour || store.get("scRecolour", "#3a5fcd"), pic: null, info: null, n: 0};
+    const hood = () => S.scene.hood || "";
+    const load = async () => {
+      let got;
+      try { got = await api(`/api/studio/recolours?hood=${encodeURIComponent(hood())}`); }
+      catch (er) { got = {error: `Couldn't check what's in the game: ${why(er)}. Try again.`}; }
+      st.list = got.recolours || []; st.err = got.error || "";
+      const sims = await photoSims().catch(() => []);
+      st.parts = sims.flatMap(x => [x.style ? {key: x.style, label: `${x.name}'s hairstyle`, name: x.name} : null,
+        x.outfit ? {key: x.outfit, label: `${x.name}'s everyday clothes`, name: x.name} : null]).filter((p, i, all) => p && all.findIndex(q => q?.key === p.key) === i);   // (one entry a part, though several Sims wear it)
+      if (preset?.key && !st.parts.some(p => p.key === preset.key)) st.parts.unshift({key: preset.key, label: preset.label || "The chosen part", name: preset.name || "Recolour"});
+      if (!st.parts.some(p => p.key === st.key)) st.key = st.parts[0]?.key || "";
+    };
+    const look = async () => {   // (the part's texture in the new colour, and what Create-a-Sim lists it under)
+      const n = ++st.n;
+      if (!st.key) { st.pic = st.info = null; return; }
+      let got;
+      try { await ready3d(); got = await api("/api/studio/recolour/preview", {hood: hood(), key: st.key, colour: st.colour}); }
+      catch (er) { got = {error: `Couldn't show the new colour: ${why(er)}. Try again.`}; }
+      if (n !== st.n) return;
+      st.pic = got.png || null; st.info = got.error ? null : got;
+      if (got.error) st.msg = `<p class="hint sc-err" role="alert">${esc(got.error)}</p>`;
+    };
+    const where = info => !info ? "" : info.kind === "hair"
+      ? `In Create-a-Sim's hair, pick the ${esc(info.tone)} colour: the new hair comes first. A Sim keeps it as they grow up${info.parts > 1 ? "" : " where the game has that hairstyle for their new age"}.`
+      : `In Create-a-Sim's clothes, it comes first among the ${info.kind === "body" ? "full outfits" : info.kind === "top" ? "tops" : "bottoms"} for its age.`;
+    dialog("Recolour hair or clothes for the game", `<div id="scRecBody"></div>`, box => {
+      const body = box.querySelector("#scRecBody");
+      const draw = () => {
+        body.innerHTML = hintMore("A photo Sim's hairstyle or clothes in a colour of your own, to pick in Create-a-Sim.",
+            "The tracker makes a recolour, as Body Shop does: the game's own hairstyle or clothes with a new texture, never replacing the game's. "
+            + "It's checked twice and saved into the Sims 2 Tracker made folder in Downloads, only while the game is closed. "
+            + "Undo moves it out of Downloads into the tracker's data folder; nothing is deleted. A Sim already wearing it goes back to the game's own when it's gone.")
+          + `<ol class="sc-phsteps"><li>Close The Sims 2.</li><li>Choose the hairstyle or clothes and a colour, then press Put in the game.</li>`
+          + `<li>${st.info ? where(st.info) : "In Create-a-Sim, the new colour comes first in its list."}</li></ol>`
+          + (st.err ? `<p class="hint sc-err" role="alert">${esc(st.err)}</p>` : "")
+          + (st.parts.length
+            ? `<div class="sc-songpick">${field("Hairstyle or clothes", `<select id="scRecPart">${st.parts.map(p => `<option value="${esc(p.key)}"${p.key === st.key ? " selected" : ""}>${esc(p.label)}</option>`).join("")}</select>`)}`
+              + `<div class="sc-tools">${field("Colour", `<input type="color" id="scRecColour" value="${esc(st.colour)}">`)}`
+              + (preset?.from && st.colour === preset.colour ? `<span class="hint">The photo's own colour</span>` : "")
+              + `<button type="button" class="btn small primary" id="scRecGo" title="Saves it for Create-a-Sim; the game must be closed"${st.key && !st.busy && st.info ? "" : " disabled"}>Put in the game</button></div>`
+              + (st.pic ? `<img class="sc-recpic" src="${st.pic}" alt="The new colour on its texture" width="128" height="128">` : "") + `</div>`
+            : `<p class="hint">No photo Sim has a hairstyle or clothes chosen yet. Make one with A Sim from a photo, and choose their hairstyle and clothes there.</p>`)
+          + `<div id="scRecMsg" aria-live="polite">${st.msg}</div>`
+          + (st.list?.length ? `<h4>In the game</h4><ul class="sc-songs">${st.list.map((r, i) => `<li>“${esc(r.file.replace(/\.package$/i, "").replace(/^Sims 2 Tracker /, ""))}”`
+              + `${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"} <button type="button" class="btn small" data-rec-undo="${i}" title="Takes it out of the game; nothing is deleted"${st.busy ? " disabled" : ""}>Undo</button></li>`).join("")}</ul>` : "");
+      };
+      const again = async () => { st.msg = ""; draw(); await look(); if (body.isConnected) draw(); };
+      body.addEventListener("click", async e => {
+        if (st.busy) return;
+        const undo = e.target.closest("[data-rec-undo]"), go = e.target.closest("#scRecGo");
+        if (!undo && !go) return;
+        st.busy = true;
+        let got;
+        try {
+          if (undo) {
+            st.msg = progHtml(null, "Taking it out of the game"); draw();
+            got = await api("/api/studio/recolour/undo", {hood: hood(), file: st.list[+undo.dataset.recUndo].file});
+            if (!got.error) st.msg = `<p class="hint">Taken out of the game. The file is kept in the tracker's data folder.</p>`;
+          } else {
+            st.msg = progHtml(null, "Making the recolour and checking it"); draw();
+            const part = st.parts.find(p => p.key === st.key);
+            got = await api("/api/studio/recolour", {hood: hood(), key: st.key, colour: st.colour, name: part?.name || "Recolour"});
+            if (!got.error) st.msg = `<p class="hint">Saved. Next time the game starts, ${where(got).replace(/^In /, "in ")}${got.needs ? ` It uses ${got.needs === 1 ? "an item" : got.needs + " items"} from Downloads, which must stay there.` : ""}</p>`;
+          }
+        } catch (er) { got = {error: `Couldn't ${undo ? "undo it" : "put it in the game"}: ${why(er)}. Try again.`}; }
+        st.busy = false;
+        if (got?.error) st.msg = `<p class="hint sc-err" role="alert">${esc(got.error)}</p>`;
+        await load(); draw();
+      });
+      body.addEventListener("change", e => {
+        if (e.target.id === "scRecPart") { st.key = e.target.value; again(); }
+        if (e.target.id === "scRecColour") { st.colour = e.target.value; store.set("scRecolour", st.colour); again(); }
+      });
+      body.innerHTML = progHtml(null, "Reading the game's hair and clothes");
+      load().then(look).then(() => { if (body.isConnected) draw(); });
     });
   }
   function photoDialog(edit = null) {
@@ -4728,6 +4830,8 @@
             if (!box.isConnected || ph.src !== src) return;
             ph.faces = faces; ph.pick = Math.min(edit.pick || 0, Math.max(0, faces.length - 1));
             ph.L = faces[ph.pick]?.L || null;
+            if (ph.L) { try { ph.codes = (await photoColours(src, ph.L)).codes; } catch {} }   // (0.77: the photo's colours, for a recolour in them)
+            if (!box.isConnected || ph.src !== src) return;
             drawFaces(); settings();
             prog.textContent = ph.L ? "Their photo, as kept. Change anything below." : "Their photo, as kept; the face model couldn't find the face in it again.";
           } catch (er) { if (box.isConnected && ph.src === src) { drawFaces(); prog.textContent = `Their photo, as kept. Couldn't find the face in it: ${why(er, "the face model didn't start")}. Try again later.`; } }
@@ -7789,7 +7893,8 @@
       + `<div class="sc-grp">` + menu("scFileMenu", "File", "Save this scene, or open another",
           mi(`id="scSave"`, "Save scene", "Keep this scene to open again later (Ctrl+S)") + mi(`id="scOpen"`, "Open or start a scene", "Open a saved scene, or start a new one")
           + mi(`id="scMusicVideo"`, "Make a music video…", "Copy a whole song's dancers onto this scene's Sims")
-          + mi(`id="scGameSong"`, "Put a song in the game…", "Your own song on one of the game's radio stations")) + `</div>`
+          + mi(`id="scGameSong"`, "Put a song in the game…", "Your own song on one of the game's radio stations")
+          + mi(`id="scRecolour"`, "Recolour hair or clothes for the game…", "A photo Sim's hairstyle or clothes in your own colour")) + `</div>`
       + `<span class="sc-gap"></span>`
       + `<div class="sc-sheets">` + btn("scShowLeft", "In the scene", "Show the list of Sims and furniture", ` aria-expanded="${S.sheet === "left"}"`)
       + btn("scShowRight", "Selected", "Show the settings for what's selected", ` aria-expanded="${S.sheet === "right"}"`) + `</div>`
@@ -8321,7 +8426,7 @@
       if (pts) { S.scene.points = pts.dataset.scPoints; return sideAndTop(); }
       const id = t.closest("button")?.id;
       const acts = {
-        scUndo: () => step(true), scRedo: () => step(false), scPhoto: pictureDialog, scRecLoop: recordLoop, scSave: saveDialog, scOpen: openDialog, scMusicVideo: musicVideo, scGameSong: songDialog, scKeys: keysCard, scClose: close,
+        scUndo: () => step(true), scRedo: () => step(false), scPhoto: pictureDialog, scRecLoop: recordLoop, scSave: saveDialog, scOpen: openDialog, scMusicVideo: musicVideo, scGameSong: songDialog, scRecolour: () => recolourDialog(), scKeys: keysCard, scClose: close,
         scShowLeft: () => { S.sheet = S.sheet === "left" ? "" : "left"; sideAndTop(); }, scShowRight: () => { S.sheet = S.sheet === "right" ? "" : "right"; sideAndTop(); },
         scRemove: removeSel, scErrX: () => { S.err = ""; S.actors.forEach(a => { if (a.sim || a.rec.kid) a.err = ""; }); S.items.forEach(it => { it.err = ""; }); sideAndTop(); retryPictures(); refresh(); draw(); },
         scPlay: () => S.scene.pair && playPair(S.scene.pair), scStop: () => { stopPlay(); sideAndTop(); },

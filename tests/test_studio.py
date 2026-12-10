@@ -2102,6 +2102,42 @@ class StudioRoutes(TempCase):
             self.assertEqual(sorted(os.listdir(os.path.join(game, "Music", "pop"))), ["Sims 2 Tracker My song 1 2.mp3"])
             self.assertIn("no record", self.req("POST", "/api/studio/gamesong/undo", {"hood": "x", "file": "Sims 2 Tracker My song 1.mp3"})[1]["error"])
 
+    def test_a_recolour_into_the_game_and_undo(self):
+        """(0.77) A hairstyle recoloured: shown, refused for a bad key or colour, refused while the game is open,
+        saved into the made folder (checked by the real checker), listed, and undone (the game's parts stood in for)."""
+        import test_recolour
+        from studio import dbpf_write
+        for body in ({"key": "x", "colour": "#112233"}, {"key": "2c17b74a:00000001", "colour": "red"}, {"key": "2c17b74a:00000001"}):
+            self.assertEqual(self.req("POST", "/api/studio/recolour", dict(body, hood="x"))[0], 400, body)
+        self.assertIn("aren't read yet", self.req("POST", "/api/studio/recolour", {"hood": "x", "key": "2c17b74a:00000001", "colour": "#2a5adc"})[1]["error"])
+        self.assertEqual(self.req("GET", "/api/studio/recolours?hood=nowhere"), (200, {"recolours": []}))
+        game = os.path.join(self.data, "recolour game")
+        os.makedirs(os.path.join(game, "Downloads"))
+        running = [False]
+        planner = mock.Mock(status=lambda: "ready", game_faces=lambda: object())
+        fake, world = test_recolour.FakeGame(), test_recolour.world()    # (one world, as the server keeps it)
+        with mock.patch.object(server.Handler, "_get_planner", lambda h: planner),                 mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g3"), lambda: running[0]))),                 mock.patch.object(studio, "_recolour_source", lambda planner, install: fake),                 mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: world),                 mock.patch.object(studio, "_game_running", lambda: running[0]):
+            got = self.req("POST", "/api/studio/recolour/preview", {"hood": "x", "key": "2c17b74a:00000001", "colour": "#2a5adc"})[1]
+            self.assertTrue(got["png"].startswith("data:image/png;base64,"), got)
+            self.assertEqual((got["kind"], got["tone"], got["parts"]), ("hair", "black", 2))
+            self.assertIn("can't find", self.req("POST", "/api/studio/recolour/preview", {"hood": "x", "key": "2c17b74a:00000099", "colour": "#2a5adc"})[1]["error"])
+            running[0] = True
+            self.assertIn("is open", self.req("POST", "/api/studio/recolour", {"hood": "x", "key": "2c17b74a:00000001", "colour": "#2a5adc", "name": "Bea hair"})[1]["error"])
+            running[0] = False
+            code, got = self.req("POST", "/api/studio/recolour", {"hood": "x", "key": "2c17b74a:00000001", "colour": "#2a5adc", "name": "Bea's <hair>"})
+            self.assertEqual((code, got.get("file"), got.get("tone"), got.get("parts")), (200, "Sims 2 Tracker Bea s hair hair.package", "black", 2), got)
+            folder = os.path.join(game, "Downloads", dbpf_write.FOLDER)
+            self.assertEqual(os.listdir(folder), ["Sims 2 Tracker Bea s hair hair.package"])
+            got = self.req("POST", "/api/studio/recolour", {"hood": "x", "key": "2c17b74a:00000001", "colour": "#2a5adc", "name": "Bea's <hair>"})[1]
+            self.assertIn("already there", got.get("error", ""), got)     # (the same recolour again)
+            self.assertEqual(len(os.listdir(folder)), 1)
+            listed = self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]
+            self.assertEqual([(r["file"], r["state"]) for r in listed], [("Sims 2 Tracker Bea s hair hair.package", "saved")])
+            self.assertIn("no record", self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": "Sims 2 Tracker other.package"})[1]["error"])
+            self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": "Sims 2 Tracker Bea s hair hair.package"}), (200, {"ok": True}))
+            self.assertEqual(os.listdir(folder), [])
+            self.assertEqual(self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"], [])
+
     def test_photo_sims_through_the_routes(self):
         sim = {"name": "Dolma", "sex": "f", "fit": {"uumodnosesmallbig": 0.4}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black"}
         code, got = self.req("POST", "/api/studio/photosim", {"sim": sim})

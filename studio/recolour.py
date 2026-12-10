@@ -1,0 +1,447 @@
+"""Studio 0.77: recolours of the game's own hairstyles and clothes (plan I5 and mod tools 12b).
+
+A recolour is the game's own part in a new colour. Nothing of the game's is copied or replaced: the new part names
+the game's own model and shape (by their IDs, as Body Shop's recolours do) and brings only a new texture and the
+materials that use it. Per part of the game's (STUDIO_DATA.md section 18, cc_formats.json "recolour_minimum"):
+- a Create-a-Sim part (GZPS) with the game's part's every property, but its own name and a new family ID shared by
+  the whole recolour, so a Sim who grows up keeps it where it has a part for the new age;
+- its list of parts (3IDR, the same ID) as the game's, with each material swapped for the new one;
+- a new material (TXMT) per material of the game's that the part lists, the same in every way but the texture;
+- a new texture (TXTR) per texture those materials name, recoloured (32-bit, every size made here);
+- a catalogue entry (BINX) and its list of parts, as the game's own entry for that part (in its globalcatbin
+  package) but naming the new part: Create-a-Sim lists a part only through one (seen in the Legacy game, 10 Dec,
+  where a recolour without one wasn't listed).
+
+A hair recolour covers the picked hairstyle in its colour at every age the game gives it that colour (its family
+and hair colour), and is put in the hair colour nearest the new one, so Create-a-Sim lists it with that colour
+and the Sim's children inherit that colour (cc_formats.json "hair_binning"). Clothes cover the one part picked.
+Everything goes through dbpf_write (names, layout) and is checked by cc_check before and after saving."""
+import math
+import re
+import struct
+import uuid
+import zlib
+from xml.etree import ElementTree
+
+from studio import cc_check
+from studio import dbpf_write as w
+
+T = cc_check.T
+CPF_MAGIC = b"\xe0\x50\xe7\xcb"
+CPF_TYPES = {"AnyString": 0x0B8BEA18, "AnyUint32": 0xEB61E4F7, "AnySint32": 0x0C264712, "AnyBoolean": 0xCBA908E1,
+             "AnyFloat32": 0xABC78708}
+HAIRTONES = {"black": 1, "brown": 2, "blond": 3, "red": 4, "grey": 5}
+# the game's five hair colours, mean lightness and colour (L*a*b*) of their textures (scene.js GAME_HAIR_LAB, from
+# hair_eye_colours.json): a recolour is put in the nearest
+HAIR_LAB = {"black": (5.6, 0.1, 0.0), "blond": (39.2, 4.1, 22.2), "brown": (9.6, 6.4, 6.3), "grey": (44.4, 1.9, 1.0),
+            "red": (16.2, 20.5, 21.5)}
+OUTFITS = {1: "hair", 4: "top", 8: "body", 16: "bottom"}   # (the kinds a recolour is made for: not faces or make-up)
+MAX_PARTS = 12           # parts in one recolour (a hairstyle in one colour has at most 6 in the game)
+MAX_PIXELS = 1024 * 1024
+SOLID = 128              # alpha from which a pixel counts towards the texture's colour (hair strands fade out)
+FAMILY_NS = uuid.UUID("5a3f6d1c-2b7e-4f0a-9c1d-7e2b3a4c5d6e")   # (new family IDs are made from the recolour's name)
+
+
+class RecolourError(Exception):
+    """Why a recolour couldn't be made, in the player's words."""
+
+
+# ---------------------------------------------------------------- property sets, keeping each value's own kind
+
+def cpf_items(d):
+    """[(kind code, key, value)] of a game property set, binary or XML, in its own order."""
+    if d[:4] == CPF_MAGIC:
+        o = 6
+        n = struct.unpack_from("<I", d, o)[0]; o += 4
+        out = []
+        for _ in range(n):
+            typ, kl = struct.unpack_from("<2I", d, o); o += 8
+            key = d[o:o + kl].decode("latin1"); o += kl
+            if typ == 0x0B8BEA18:
+                vl = struct.unpack_from("<I", d, o)[0]; o += 4
+                v = d[o:o + vl].decode("latin1"); o += vl
+            elif typ == 0xCBA908E1:
+                v = bool(d[o]); o += 1
+            elif typ in (0xEB61E4F7, 0x0C264712):
+                v = struct.unpack_from("<i" if typ == 0x0C264712 else "<I", d, o)[0]; o += 4
+            elif typ == 0xABC78708:
+                v = struct.unpack_from("<f", d, o)[0]; o += 4
+            else:
+                raise RecolourError("the game's part has a value of a kind the tracker doesn't know")
+            out.append((typ, key, v))
+        return out
+    root = ElementTree.fromstring(d.decode("utf-8"))
+    out = []
+    for el in root:
+        tag, key = el.tag, el.get("key") or ""
+        if tag not in CPF_TYPES:
+            raise RecolourError("the game's part has a value of a kind the tracker doesn't know")
+        out.append((CPF_TYPES[tag], key, cc_check.xml_value(tag, (el.text or "").strip(), "part")))
+    return out
+
+
+def cpf_bytes(items):
+    """A binary property set (version 2, as Body Shop writes) from [(kind code, key, value)]."""
+    out = bytearray(CPF_MAGIC) + struct.pack("<HI", 2, len(items))
+    for typ, key, v in items:
+        kb = key.encode("latin1")
+        out += struct.pack("<2I", typ, len(kb)) + kb
+        if typ == 0x0B8BEA18:
+            vb = str(v).encode("latin1")
+            out += struct.pack("<I", len(vb)) + vb
+        elif typ == 0xCBA908E1:
+            out += bytes([bool(v)])
+        elif typ == 0x0C264712:
+            out += struct.pack("<i", v)
+        elif typ == 0xEB61E4F7:
+            out += struct.pack("<I", v)
+        else:
+            out += struct.pack("<f", v)
+    return bytes(out)
+
+
+def props_of(items):
+    return {k: v for _, k, v in items}
+
+
+# ---------------------------------------------------------------- colours
+
+def _lin(c):
+    c /= 255.0
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def _srgb(c):
+    c = 12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
+    return max(0, min(255, round(c * 255)))
+
+
+def _f(t):
+    return t ** (1 / 3) if t > 216 / 24389 else (24389 / 27 * t + 16) / 116
+
+
+def _fi(t):
+    return t ** 3 if t ** 3 > 216 / 24389 else (116 * t - 16) / (24389 / 27)
+
+
+def lab(rgb):
+    """sRGB (0-255) to L*a*b* (D65)."""
+    r, g, b = (_lin(float(c)) for c in rgb)
+    x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047
+    y = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883
+    fx, fy, fz = _f(x), _f(y), _f(z)
+    return 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)
+
+
+def rgb(lab_):
+    L, a, b = lab_
+    fy = (L + 16) / 116
+    x, y, z = _fi(fy + a / 500) * 0.95047, _fi(fy), _fi(fy - b / 200) * 1.08883
+    r = 3.2406 * x - 1.5372 * y - 0.4986 * z
+    g = -0.9689 * x + 1.8758 * y + 0.0415 * z
+    bb = 0.0557 * x - 0.2040 * y + 1.0570 * z
+    return tuple(_srgb(max(0.0, c)) for c in (r, g, bb))
+
+
+def nearest_hair(lab_, elder=False):
+    """The game's hair colour nearest a colour: black, brown, blond or red (Create-a-Sim's colours below elder,
+    which has grey alone)."""
+    if elder:
+        return "grey"
+    return min((k for k in HAIR_LAB if k != "grey"), key=lambda k: sum((p - q) ** 2 for p, q in zip(HAIR_LAB[k], lab_)))
+
+
+def mean_lab(width, height, rgba):
+    """The mean L*a*b* of a texture's solid pixels (all of them if none is solid), from a sample of at most 4,096."""
+    n = width * height
+    step = max(1, n // 4096)
+    pts = [rgba[4 * k:4 * k + 4] for k in range(0, n, step)]
+    solid = [p for p in pts if p[3] >= SOLID] or pts
+    labs = [lab(p[:3]) for p in solid]
+    return tuple(sum(c[j] for c in labs) / len(labs) for j in range(3))
+
+
+def recolour_pixels(width, height, rgba, target):
+    """The texture moved to the target colour (sRGB) the way a painter would: its mean colour becomes the target's,
+    lighter and darker places staying lighter and darker in the same proportion (lightness scaled, colour shifted),
+    and transparency untouched. Returns (RGBA bytes, the source's mean L*a*b*)."""
+    if width * height > MAX_PIXELS or len(rgba) != width * height * 4:
+        raise RecolourError("its texture is larger than the tracker recolours")
+    src = mean_lab(width, height, rgba)
+    tl, ta, tb = lab(target)
+    scale = tl / src[0] if src[0] > 0.5 else 1.0
+    da, db = ta - src[1], tb - src[2]
+    memo = {}
+    out = bytearray(rgba)
+    for k in range(0, len(rgba), 4):
+        c = rgba[k:k + 3]
+        got = memo.get(c)
+        if got is None:
+            L, a, b = lab(c)
+            got = memo[c] = bytes(rgb((min(100.0, L * scale), a + da, b + db)))
+        out[k:k + 3] = got
+    return bytes(out), src
+
+
+def mip_levels(width, height, rgba):
+    """Every size of a texture, smallest first, each half the last (2 by 2 averaged), as BGRA (the game's 32-bit
+    order)."""
+    levels = [(width, height, rgba)]
+    while width > 1 or height > 1:
+        nw, nh = max(1, width // 2), max(1, height // 2)
+        src = levels[-1][2]
+        out = bytearray(nw * nh * 4)
+        for y in range(nh):
+            for x in range(nw):
+                xs = (2 * x, min(width - 1, 2 * x + 1)) if width > 1 else (0, 0)
+                ys = (2 * y, min(height - 1, 2 * y + 1)) if height > 1 else (0, 0)
+                q = 4 * (y * nw + x)
+                for j in range(4):
+                    out[q + j] = sum(src[4 * (yy * width + xx) + j] for yy in ys for xx in xs) // 4
+        levels.append((nw, nh, bytes(out)))
+        width, height = nw, nh
+    bgra = []
+    for lw, lh, px in reversed(levels):
+        b = bytearray(px)
+        b[0::4], b[2::4] = px[2::4], px[0::4]
+        bgra.append(bytes(b))
+    return bgra
+
+
+# ---------------------------------------------------------------- the recolour
+
+def slug(text):
+    s = re.sub(r"[^a-z0-9]+", "", (text or "").lower())[:24]
+    return s or "recolour"
+
+
+def _source_textures(mat):
+    """The colour texture a game material uses (its base texture), lower case: [name] or []. Its other textures
+    (a bump map) are the game's own and stay so."""
+    n = mat["props"].get("stdMatBaseTextureName", "")
+    return [n.lower()] if n and n.lower() not in ("null", "none") else []
+
+
+def parts_for(src, key):
+    """The game's parts a recolour of part `key` covers: for hair, the style in that colour at every age (its family
+    and hair colour, shown ones only); otherwise the part itself. [(key, property items, list of parts)]."""
+    items = src.part(key)
+    if items is None:
+        raise RecolourError("the tracker can't find that part in the game")
+    props = props_of(items)
+    if props.get("outfit") not in OUTFITS:
+        raise RecolourError("only hair, tops, bottoms and outfits are recoloured")
+    out = [(key, items)]
+    if props.get("outfit") == 1 and str(props.get("family", "")).strip("0-"):
+        for other in src.family(props["family"]):
+            if other == key:
+                continue
+            o = src.part(other)
+            op = props_of(o) if o else {}
+            if o and op.get("hairtone") == props.get("hairtone") and op.get("outfit") == 1 and not op.get("flags", 0) & 1:
+                out.append((other, o))
+    if len(out) > MAX_PARTS:
+        raise RecolourError("that hairstyle has more parts than the tracker recolours at once")
+    return [(k, it, src.parts_list(k)) for k, it in out]
+
+
+def make(src, key, target, label):
+    """The resources of a recolour of the game's part `key` in `target` (sRGB 0-255 triple), named after `label`.
+    {"resources", "parts", "kind", "hairtone", "name"}; RecolourError if it can't be made."""
+    if not (isinstance(target, (list, tuple)) and len(target) == 3 and all(isinstance(c, int) and 0 <= c <= 255 for c in target)):
+        raise RecolourError("the colour isn't one the tracker can use")
+    parts = parts_for(src, key)
+    kind = OUTFITS[props_of(parts[0][1])["outfit"]]
+    hex6 = "%02x%02x%02x" % tuple(target)
+    first = props_of(parts[0][1]).get("name", "part")
+    stem = re.sub(r"_[a-z]+$", "", str(first).lower()) if kind == "hair" else str(first).lower()
+    base = "s2t_%s_%s_%s" % (slug(label), slug(stem[2:] if len(stem) > 2 else stem), hex6)
+    family = str(uuid.uuid5(FAMILY_NS, base))
+    tone = nearest_hair(lab(target)) if kind == "hair" else None
+    cats = []
+    for pkey, items, refs in parts:
+        cat = src.catalogue(pkey)
+        if cat is None:
+            raise RecolourError("the game has no catalogue entry for it, so Create-a-Sim wouldn't list it")
+        cats.append(cat)
+    res, tex_names, mat_keys = [], {}, {}
+    for n, (pkey, items, refs) in enumerate(parts):
+        new_refs = []
+        for r in refs:
+            if r[0] != T["TXMT"]:
+                new_refs.append(tuple(r))
+                continue
+            if r[:3] not in mat_keys:
+                d = src.ref(*r[:3])
+                if d is None:
+                    raise RecolourError("one of its materials isn't in the game")
+                mat = _material(d)
+                names = _source_textures(mat)
+                if not names:
+                    raise RecolourError("one of its materials has no texture")
+                for t in names:
+                    if t not in tex_names:
+                        tex_names[t] = "%s_%d" % (base, len(tex_names))
+                mname = "%s_m%d" % (base, len(mat_keys))
+                props = [(k, w.PREFIX + tex_names[v.lower()] if k.startswith("stdMatBase") and k.endswith("TextureName")
+                          and v and v.lower() in tex_names else v) for k, v in mat["props"].items()]
+                texs = [w.PREFIX + tex_names[t.lower()] if t and t.lower() in tex_names else t for t in mat["textures"]]
+                m = w.material(mname, mat["kind"], props, texs, description=w.PREFIX + mname)
+                res.append(m)
+                mat_keys[r[:3]] = m[:4]
+            new_refs.append(mat_keys[r[:3]])
+        name = "%s_%d" % (base, n)
+        inst = zlib.crc32(name.encode()) | 0x80000000
+        new_items = []
+        for typ, k, v in items:
+            if k == "product":
+                continue
+            if k == "name":
+                v = name
+            elif k == "family":
+                v = family
+            elif k == "hairtone" and tone and props_of(items).get("age") != 16:
+                v = "%08x-0000-0000-0000-000000000000" % HAIRTONES[tone]
+            elif k == "creator":
+                v = "00000000-0000-0000-0000-000000000000"
+            elif k == "flags":
+                v = v & ~1
+            new_items.append((typ, k, v))
+        res.append((T["GZPS"], w.GROUP, inst, 0, cpf_bytes(new_items)))
+        res.append((T["3IDR"], w.GROUP, inst, 0, w.part_list(new_refs)))
+        bitems, brefs = cats[n]
+        bprops = props_of(bitems)
+        brefs = list(brefs[:max(bprops[k] for k in ("binidx", "iconidx", "objectidx", "stringsetidx")) + 1])
+        brefs[bprops["objectidx"]] = (T["GZPS"], w.GROUP, inst, 0)
+        binst = zlib.crc32((name + "_binx").encode()) | 0x80000000
+        bitems = [(typ, k, "00000000-0000-0000-0000-000000000000" if k == "creatorid" else v) for typ, k, v in bitems]
+        res.append((T["BINX"], w.GROUP, binst, 0, cpf_bytes(bitems)))
+        res.append((T["3IDR"], w.GROUP, binst, 0, w.part_list(brefs)))
+    for source, mine in tex_names.items():
+        got = src.texture(source)
+        if got is None:
+            raise RecolourError("its texture can't be read from the game")
+        tw, th, px = got
+        if tw & (tw - 1) or th & (th - 1) or max(tw, th) > cc_check.MAX_TEXTURE:
+            raise RecolourError("its texture is a size the tracker doesn't make")
+        new, _ = recolour_pixels(tw, th, px, tuple(target))
+        res.append(w.texture(mine, tw, th, 1, mip_levels(tw, th, new)))
+    return {"resources": res, "parts": len(parts), "kind": kind, "hairtone": shown_tone(parts, tone), "name": base}
+
+
+def shown_tone(parts, tone):
+    """The colour Create-a-Sim lists a hair recolour under: an elder-only style keeps the game's grey."""
+    if tone and all(props_of(items).get("age") == 16 for _, items, _ in parts):
+        return "grey"
+    return tone
+
+
+def _material(d):
+    """A game material's kind, properties and textures, or RecolourError."""
+    try:
+        return cc_check.read_rcol(d, T["TXMT"])["block"]
+    except cc_check.Bad:
+        raise RecolourError("one of its materials is a kind the tracker doesn't recolour") from None
+
+
+def preview(src, key, target, size=128):
+    """(width, height, RGBA) of the recoloured texture of a part's first material, at most `size` wide."""
+    parts = parts_for(src, key)
+    for r in parts[0][2]:
+        if r[0] == T["TXMT"]:
+            d = src.ref(*r[:3])
+            if d:
+                names = _source_textures(_material(d))
+                got = src.texture(names[0], size) if names else None
+                if got:
+                    return got[0], got[1], recolour_pixels(got[0], got[1], got[2], tuple(target))[0]
+    return None
+
+
+class InstallSource:
+    """The game's parts, materials and textures, from 3D faces' index of the install (face3d.Install)."""
+
+    def __init__(self, install, textures, catalogues=()):
+        """catalogues: the game's globalcatbin packages (savedsim.bins_files), where its catalogue entries are."""
+        self.ins, self.tex = install, textures
+        self._fam = None
+        self._catalogue_files = list(catalogues)
+        self._cat = None
+
+    def catalogue(self, key):
+        """(property items, list of parts) of the game's catalogue entry for part `key`, or None."""
+        if self._cat is None:     # (built whole, then shared: another request never sees it half made)
+            import dbpf
+            cat = {}
+            for path in self._catalogue_files:
+                try:
+                    pk = dbpf.Package(path)
+                except (OSError, ValueError):
+                    continue
+                lists = {e[1:3]: e for e in pk.entries if e[0] == T["3IDR"]}
+                for e in pk.entries:
+                    if e[0] != T["BINX"] or e[1:3] not in lists:
+                        continue
+                    try:
+                        items = cpf_items(pk.data(e))
+                        refs = cc_check.read_idr(pk.data(lists[e[1:3]]))
+                        n = props_of(items).get("objectidx")
+                        nums = all(isinstance(v, int) and not isinstance(v, bool) for k, v in props_of(items).items() if k != "creatorid")
+                        if set(props_of(items)) == cc_check.BINX_KEYS and nums and 0 <= n < len(refs) and refs[n][0] == T["GZPS"]:
+                            cat.setdefault("%08x:%08x" % refs[n][1:3], (items, refs))
+                    except (RecolourError, cc_check.Bad, struct.error, ValueError, UnicodeDecodeError, ElementTree.ParseError):
+                        continue
+            self._cat = cat
+        return self._cat.get(key)
+
+    def _entry(self, key):
+        """A hair part's or clothes part's index entry ([name, package number, ...]), or None."""
+        return self.ins.idx["gzps"].get(key) or self.ins.idx.get("outfits", {}).get(key)
+
+    def _pkg(self, key):
+        import dbpf
+        entry = self._entry(key)
+        if not entry:
+            return None, None
+        g, i = (int(x, 16) for x in key.split(":"))
+        try:
+            pk = dbpf.open_cached(self.ins.idx["pkgs"][entry[1]])
+        except (OSError, ValueError, IndexError):
+            return None, None
+        return pk, (g, i)
+
+    def part(self, key):
+        pk, gi = self._pkg(key)
+        if pk is None:
+            return None
+        e = next((e for e in pk.entries if e[0] == T["GZPS"] and e[1:3] == gi), None)
+        try:
+            return cpf_items(pk.data(e)) if e else None
+        except (RecolourError, struct.error, ValueError, UnicodeDecodeError, ElementTree.ParseError, cc_check.Bad):
+            return None
+
+    def parts_list(self, key):
+        entry = self._entry(key)
+        g, i = key.split(":")
+        d = self.ins.get("idr", "%d:%s:%s" % (entry[1], g, i))
+        try:
+            return cc_check.read_idr(d) if d else []
+        except cc_check.Bad:
+            raise RecolourError("its list of parts can't be read") from None
+
+    def family(self, fam):
+        if self._fam is None:
+            fam = {}
+            for k, v in self.ins.idx["gzps"].items():
+                if len(v) > 2 and v[2]:
+                    fam.setdefault(v[2], []).append(k)
+            self._fam = fam
+        return self._fam.get(fam, [])
+
+    def ref(self, t, g, i):
+        return self.ins.ref(t, g, i)
+
+    def texture(self, name, want=1024):
+        got = self.tex.rgba(name, want)
+        return got if got and got[0] * got[1] * 4 == len(got[2]) else None

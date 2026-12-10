@@ -16,6 +16,13 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.77** (recolours into the game; 10 Dec): **Recolour hair or clothes for the game** (Scene's File menu, and two
+  buttons in a photo Sim's dialog that start from the photo's own hair or clothes colour). The game's own hairstyle
+  or outfit gets a new texture in the chosen colour, as Body Shop makes a recolour, and goes into the Sims 2 Tracker
+  made folder in Downloads with Undo. Never a replacement: the game's own stays as it is. A hairstyle is recoloured
+  across every age the game has it for, listed under the nearest of Create-a-Sim's colours (black, brown, blond or
+  red; grey only for elders). Seen in the Legacy game: a green outfit came first among everyday full outfits, a blue
+  hairstyle first under black, and a Sim kept the blue hair when made a teen.
 - **0.76** (songs into the game; 10 Dec): **Put a song in the game** (Scene's File menu). Your own MP3 or WAV goes
   into one of the game's radio stations, or Create-a-Sim, Buy or Build mode's music, with Undo. Only songs like the
   game's own pass (MP3 or 16-bit WAV at 44.1 kHz, no free-format MP3s, nothing damaged inside), and the game must be
@@ -1270,6 +1277,24 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   - Undo moves the file out of Downloads into `<data>\made\undone`, because the game loads every .package in
     Downloads at any depth. A file changed since it was made is left alone, and nothing is ever deleted. Saves and the game's own files are never written. In-game tests use the Legacy copy only, never the
   Ultimate Collection.
+- **Recolours (0.77).** `studio/recolour.py` makes a recolour of an installed part (game or Downloads) as Body
+  Shop does, and only through `MadeFolder.save` (record kind "recolour"):
+  - **Which parts.** Hair, tops, bottoms and full outfits that Create-a-Sim shows (flags bit 1 clear). For hair,
+    every shown part of the same family in the same hair colour, so the style keeps its colour as a Sim ages.
+  - **Each part.** A new property set (GZPS) copied from the game's with its own name (`s2t_...`), a new family GUID
+    (uuid5, so the same request gives the same bytes), creator zero, flags even, product dropped and hairtone set to
+    the nearest of black, brown, blond or red (grey for elders only); a part list (3IDR) copied with the base
+    material swapped for ours; a new material (TXMT) with only its base texture changed (bump maps stay the game's,
+    found by name); a new texture (TXTR, 32-bit, every level made).
+  - **Catalogue entry.** Each part also needs a BINX and its own 3IDR (empty slot, the game's STR#, the game's
+    collection 0x6C4F359D, our GZPS), copied from the game's entry in `globalcatbin.bundle.package`; without it
+    Create-a-Sim doesn't list the part (seen in game). The checker reads a BINX strictly: exactly the game's seven
+    values, a list with the same ID whose part is in the package, a STR#, a collection and an empty or texture icon.
+    A package never holds a collection (COLL) itself.
+  - **Colour.** The texture's mean colour (solid pixels) moves to the target in Lab: lightness scaled, a and b
+    shifted, so the shading and strands stay. Up to 1,024 pixels a side; a 512 hair texture makes about 1.4 MB.
+  - **Refused** where the part, its material, its texture or its catalogue entry can't be read, and when the same
+    part in the same colour is already in the game (Undo that one first).
 - **Songs (0.76).** The player's own song goes into a station's folder in the game's `Music` folder
   (`MadeFolder.save_song`), only a folder the game made, with the same temporary name, read back, record ("music",
   with its station) and Undo as a package. `gamemusic.check_song` reads it whole first and again from the disk: MP3
