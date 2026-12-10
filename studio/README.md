@@ -16,6 +16,14 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.95** (more game moves to dance in; 10 Dec): dancing in the game's moves (0.92) now also tries every game
+  dance mirrored left to right (each bone's change from rest reflected, as the pose tools mirror), one half of each
+  of the game's partner dances (couples rave, slow dance, close dance, for teens to elders; 12 loops), and each move
+  played 0.8, 1 or 1.25 times as fast, so a game move keeps the dancer's timing. 77 clips, 154 with mirrors; the
+  library takes about 9 s the first time. Measured (Sims style, err2 with 0.92's matching / now; median distance to
+  the nearest game move): Hiplet 0.0542 / 0.0547, 0.067 / 0.063; JumpStyle 0.0645 / 0.0644, 0.081 / 0.075; Lindy
+  0.0823 / 0.0694, 0.103 / 0.086. Closer game moves, so a little more of each pose comes from the game (Hiplet 35%
+  to 38%), with the Sim as close to the dancer as before; Lindy back near its unmatched 0.067.
 - **0.94** (pet expressions; 10 Dec): a posed pet's Head section has an Expression menu, each kind's own. The faces
   come from the game's own pet idles (`PET_EXPRESSIONS`, `pet_expressions`, route `/api/studio/petfaces.json`): for
   each expression the first of its clips the kind has (`{l}-idle-stand-growl-loop` and so on, `l` the pet's
@@ -1645,9 +1653,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 - Copying (0.89): a sit shorter than 1.2 s (quick sit-to-stand repeats) is still copied as a half stand. The beat
   is found only where one stands out; a live recording with a crowd gets none, and its poses stay where the person
   paused.
-- Dancing in the game's moves (0.92): partner dances are matched to the game's solo dances, so arms that hold a
-  partner drift towards solo moves (Lindy: closeness to the dancer down a quarter). Game moves aren't mirrored left to
-  right yet, and aren't stretched to the beat.
+- Dancing in the game's moves (0.92, 0.95): only one half of each partner dance is matched, with no partner drawn
+  to hold, so two people dancing together each match on their own.
 - A possible child (step 5) uses Studio's own furniture poses (0.37), not the game's plain "o-" seat poses, which
   come only with a neighbourhood Sim's own stage.
 - Carrying a baby isn't in (Scene draws from toddler up). Holding a pet (a cat's hug, the toss, a tickle) isn't in

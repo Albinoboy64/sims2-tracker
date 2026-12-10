@@ -5404,7 +5404,7 @@
   // close looks at a small person is a second one, in IMAGE mode
   // (0.27) how the analysis runs (the measuring harness switches these to compare)
   const CAPTURE = {heavy: true, smooth: true, body: true, depth: true, anchor: true, second: true, ease: true, facing: true,   // (0.58: second, the second look; ease, lost limbs easing to a relaxed stance)
-                   palm: true, natural: true, wrist: true, seat: true, match: true};   // (0.87: the wrist turned by the hand reader's palm, hands as a mix of the game's shapes, wrists eased into the game's range)
+                   palm: true, natural: true, wrist: true, seat: true, match: true, mirrorMoves: true, partnerMoves: true};   // (0.87: the wrist turned by the hand reader's palm, hands as a mix of the game's shapes, wrists eased into the game's range)
   const MAX_SCENE_MOTION = 400000;   // (numbers in all the Sims' copied movement: studio_server.py's MAX_SCENE_MOTION)
   // (0.27) heavy: MediaPipe's most accurate pose model, for each person's own close look (slower; the search for people
   // keeps the full one)
@@ -6275,7 +6275,7 @@
   // dancer's own) is blended less: fully from MATCH.good, not at all past MATCH.poor. Legs and hips stay as copied.
   // P: the frames (changed in place); before: each frame's copied turns of lib.bones, before gameStyle's easing.
   // Gives {moves, near (median distance), blend (mean), dances: how many different, top: [[label, moves]...]} or null.
-  const MATCH = {mix: 0.6, hands: 0.3, change: 0.01, good: 0.03, poor: 0.12};
+  const MATCH = {mix: 0.6, hands: 0.3, change: 0.01, good: 0.03, poor: 0.12, stretch: [0.8, 1, 1.25]};   // (0.95: stretch, a game move played this much faster or slower to fit the dancer's timing)
   const MATCH_W = {l_upperarm: 2, r_upperarm: 2, l_forearm: 2, r_forearm: 2, l_clavicle: 1, r_clavicle: 1, l_hand: 0.5, r_hand: 0.5, neck: 0.5, head: 0.5};
   function danceLibFrom(r) {
     if (!r?.clips?.length || !Array.isArray(r.bones) || r.fps !== MOTION_FPS) return null;
@@ -6290,7 +6290,31 @@
     if (!danceLibs.has(k)) danceLibs.set(k, api(moveQuery(a, "dances=1")).then(danceLibFrom).catch(() => { danceLibs.delete(k); return null; }));
     return danceLibs.get(k);
   }
-  function gameMoves(P, base, keys, lib, before, cuts = null) {
+  // (0.95) every dance mirrored too (left and right swapped, as the pose tools mirror: each bone's change from where
+  // it rests, reflected across the Sim's middle), so a dancer leading with their left can match a move the game
+  // leads with the right. Worked out once per library, on the Sim's own resting skeleton.
+  function withMirrors(lib, base) {
+    if (lib.all) return lib.all;
+    if (!base.parent || !base.q) return lib.clips;
+    const nb = lib.bones.length, W = M.world(base), ids = lib.bones.map(n => base.at[n]);
+    const other = lib.bones.map(n => { const m = /^([lr])_(.+)$/.exec(n), o = m ? (m[1] === "l" ? "r_" : "l_") + m[2] : n; return lib.bones.indexOf(o); });
+    if (other.some(k => k < 0)) return (lib.all = lib.clips);
+    const par = i => { const p = base.parent[i]; return p < 0 ? [0, 0, 0, 1] : W[p].q; };
+    const mirrored = lib.clips.map(c => {
+      const q = new Float32Array(c.q.length);
+      for (let f = 0; f < c.n; f++) for (let bi = 0; bi < nb; bi++) {
+        const o = (f * nb + bi) * 4, i = ids[bi], j = ids[other[bi]], Pi = par(i), Pj = par(j);
+        const C = M.qmul(M.qmul(Pi, M.qmul([c.q[o], c.q[o + 1], c.q[o + 2], c.q[o + 3]], M.conj(base.q[i]))), M.conj(Pi));
+        const r = M.qmul(M.qmul(M.qmul(M.conj(Pj), [C[0], -C[1], -C[2], C[3]]), Pj), base.q[j]), l = Math.hypot(...r) || 1;
+        q.set(r.map(x => x / l), (f * nb + other[bi]) * 4);
+      }
+      return {...c, key: c.key + "|m", label: c.label + ", mirrored", q};
+    });
+    return (lib.all = [...lib.clips, ...mirrored]);
+  }
+  function gameMoves(P, base, keys, lib0, before, cuts = null) {
+    const own = CAPTURE.mirrorMoves ? withMirrors(lib0, base) : lib0.clips;
+    const lib = {...lib0, clips: CAPTURE.partnerMoves ? own : own.filter(c => c.group !== "Partner dances")};
     const nb = lib.bones.length, ids = lib.bones.map(n => base.at[n]);
     if (ids.some(i => i === undefined) || keys.length < 2 || before.some(r => r.some(q => !q))) return null;
     const w = lib.bones.map(n => MATCH_W[n] ?? 1), sw = w.reduce((s, x) => s + x, 0), cut = new Set(cuts || []);
@@ -6303,18 +6327,18 @@
       let best = null;
       lib.clips.forEach((c, ci) => {
         const F = c.n, Q = c.q;
-        for (let s = 0; s < F; s++) {   // (the game's dances loop: a stretch may run on past the end into the start)
+        for (const r of MATCH.stretch) for (let s = 0; s < F; s++) {   // (the game's dances loop: a stretch may run on past the end into the start)
           let d = 0;
           for (const j of js) {
-            const src = before[a + j], o = ((s + j) % F) * nb * 4;
+            const src = before[a + j], o = (Math.round(s + j * r) % F) * nb * 4;
             for (let bi = 0; bi < nb; bi++) { const q = src[bi], p = o + bi * 4, dt = q[0] * Q[p] + q[1] * Q[p + 1] + q[2] * Q[p + 2] + q[3] * Q[p + 3]; d += w[bi] * (1 - dt * dt); }
           }
           d /= sw * js.length;
           const cost = d + (prev && prev.c === ci && prev.end === s ? 0 : MATCH.change);
-          if (!best || cost < best.cost) best = {c: ci, s, d, cost};
+          if (!best || cost < best.cost) best = {c: ci, s, r, d, cost};
         }
       });
-      best.a = a; best.b = b; best.end = (best.s + n - 1) % lib.clips[best.c].n;
+      best.a = a; best.b = b; best.end = Math.round(best.s + (n - 1) * best.r) % lib.clips[best.c].n;
       best.conf = Math.max(0, Math.min(1, (MATCH.poor - best.d) / (MATCH.poor - MATCH.good)));
       segs.push(best); prev = best;
     }
@@ -6326,7 +6350,7 @@
       for (let f = Math.max(0, first ? sg.a : sg.a - h); f <= Math.min(P.length - 1, last ? sg.b : sg.b + h); f++) {
         const up = first ? 1 : Math.min(1, (f - (sg.a - h)) / (2 * h)), down = last ? 1 : Math.min(1, (sg.b + h - f) / (2 * h)), fade = Math.max(0, Math.min(up, down));
         if (fade <= 0) continue;
-        const o = ((((sg.s + f - sg.a) % F) + F) % F) * nb * 4, t = tgt[f] ||= {fade: 0, mix: 0, q: lib.bones.map(() => [0, 0, 0, 0])};
+        const o = ((((Math.round(sg.s + (f - sg.a) * sg.r)) % F) + F) % F) * nb * 4, t = tgt[f] ||= {fade: 0, mix: 0, q: lib.bones.map(() => [0, 0, 0, 0])};
         t.fade += fade; t.mix += fade * sg.conf;
         for (let bi = 0; bi < nb; bi++) {
           const p = o + bi * 4, ref = P[f].sk.q[ids[bi]], sgn = ref[0] * c.q[p] + ref[1] * c.q[p + 1] + ref[2] * c.q[p + 2] + ref[3] * c.q[p + 3] < 0 ? -1 : 1;
@@ -6350,7 +6374,8 @@
     for (const s of used) count.set(lib.clips[s.c].label, (count.get(lib.clips[s.c].label) || 0) + 1);
     const ds = used.map(s => s.d).sort((x, y) => x - y);
     return {moves: used.length, near: ds.length ? +ds[ds.length >> 1].toFixed(4) : null, blend: +(blend / P.length).toFixed(3),
-            dances: count.size, top: [...count].sort((x, y) => y[1] - x[1]).slice(0, 5)};
+            dances: count.size, top: [...count].sort((x, y) => y[1] - x[1]).slice(0, 5), mirrored: used.filter(s => lib.clips[s.c].key.endsWith("|m")).length,
+            partner: used.filter(s => lib.clips[s.c].group === "Partner dances").length, stretched: used.filter(s => s.r !== 1).length};
   }
   // the hands as the game shapes them, the nearest to the person's, a new shape only once it's been nearer for three
   // frames (no flicker), then eased over 3 frames

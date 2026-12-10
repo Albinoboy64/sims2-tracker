@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "0.94"
+VERSION = "0.95"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -3352,6 +3352,8 @@ def move_anim(planner, age, sex, key, tick=None):
 DANCE_BONES = ("spine0", "spine1", "spine2", "neck", "head", "l_clavicle", "r_clavicle", "l_upperarm", "r_upperarm",
                "l_forearm", "r_forearm", "l_hand", "r_hand")
 DANCE_FPS = 15   # (scene.js MOTION_FPS: a copied movement's frames a second)
+# (0.95) the partner dances' loops, each Sim's half (sima/simb), without the joining, turning and ending clips
+PAIR_DANCES = re.compile(r"a2a-(?:couplesdance-rave|slowdance|closedance)-sim[ab]-(?!.*(?:join|start|stop|end|accept|reject|trans|turn|step|kiss|smooch))[a-z0-9-]+", re.I)
 
 
 def dance_library(planner, age, sex):
@@ -3368,11 +3370,19 @@ def dance_library(planner, age, sex):
     clips = []
     if sk and all(b in sk for b in DANCE_BONES):
         with _USE_LOCK:
-            files = _move_files(planner)
-        for key, menu, group, label in moves_for(planner, age, sex):
-            if menu != "dances" or key.startswith("cc:"):
-                continue
-            for name in face3d.anim_names([key], age, sex):
+            files = dict(_move_files(planner))
+            # (0.95) one half of each of the game's partner dances too (couples rave, slow dance, close dance: Base and
+            # Nightlife), so a dancer holding a partner has moves to match; teens and elders take the adults' (scaled)
+            pairs = _anim_index(planner, PAIR_DANCES, "_pairdances", "pairdances.json", 1) if age in (2, 3, 4) else {}
+        files.update(pairs)
+        wanted = [(key, group, label) for key, menu, group, label in moves_for(planner, age, sex) if menu == "dances" and not key.startswith("cc:")]
+        for n in sorted(pairs):
+            m = re.fullmatch(r"a2a-(couplesdance-rave|slowdance|closedance)-sim([ab])-(.+)", n[:-5].lower())
+            if m:
+                wanted.append((n[:-5], "Partner dances", "%s %s (%s)" % ({"couplesdance-rave": "Couples rave", "slowdance": "Slow dance",
+                               "closedance": "Close dance"}[m.group(1)], _move_label(m.group(3), "Partner dances").lower(), m.group(2).upper())))
+        for key, group, label in wanted:
+            for name in ([key + "_anim"] if key.startswith("a2a-") else face3d.anim_names([key], age, sex)):
                 loc = files.get(name)
                 if not loc:
                     continue
@@ -4880,6 +4890,8 @@ WHATS_NEW = [
               "Scenes saved with someone eating or dozing standing up now sit them down."]],
     ["0.94", ["Pets have expressions: happy, sad, whining, growling, howling, hissing, yawning and asleep, as each kind of pet makes them in the game.",
               "The close-up now frames a pet's face, from a kitten to a large dog."]],
+    ["0.95", ["Dancing in the game's moves also uses each game dance mirrored, so a dancer leading with their left arm finds a match.",
+              "Partner dances (couples rave, slow dance) are matched too, and each game move is played a little faster or slower to keep the dancer's timing."]],
 ]
 
 

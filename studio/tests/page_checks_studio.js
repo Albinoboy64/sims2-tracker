@@ -625,6 +625,15 @@
           ok(got && got.moves === 2 && Math.abs(angle(near[5].sk.q[7]) - 24) < 0.5 && Math.abs(angle(near[5].sk.q[11]) - 12) < 0.5, `a game move blended towards (${angle(near[5].sk.q[7]).toFixed(1)}, hand ${angle(near[5].sk.q[11]).toFixed(1)})`);
           const far = frames(); kt.gameMoves(far, base, [0, 6, 11], lib, Array.from({length: n}, () => names.map(() => [0, 0, 0, 1])));
           ok(angle(far[5].sk.q[7]) < 2, `a move the game hasn't got left alone (${angle(far[5].sk.q[7]).toFixed(1)})`);
+          // (0.95) the game's moves mirrored: a dancer raising the right arm matches a game move raising the left
+          const s15 = Math.sin(15 * Math.PI / 180), c15 = Math.cos(15 * Math.PI / 180), li = names.indexOf("l_upperarm"), ri = names.indexOf("r_upperarm");
+          const one = new Float32Array(n * names.length * 4);
+          for (let f = 0; f < n; f++) for (let b = 0; b < names.length; b++) one.set(b === li ? [0, 0, s15, c15] : [0, 0, 0, 1], (f * names.length + b) * 4);
+          const u8b = new Uint8Array(one.buffer); let bin2 = ""; for (const x of u8b) bin2 += String.fromCharCode(x);
+          const lib2 = kt.danceLibFrom({fps: kt.MOTION_FPS, bones: names, clips: [{key: "k", label: "Left", group: "Rave", frames: n, q: btoa(bin2)}]});
+          const rest = {at: base.at, parent: names.map(() => -1), q: names.map(() => [0, 0, 0, 1]), t: names.map(() => [0, 0, 0])}, mine = names.map((nm, i) => i === ri ? [0, 0, -s15, c15] : [0, 0, 0, 1]);
+          const right = frames(), got2 = kt.gameMoves(right, rest, [0, 6, 11], lib2, Array.from({length: n}, () => mine.map(q => q.slice())));
+          ok(got2 && got2.mirrored === 2 && got2.blend > 0.5, `a game move mirrored to match (${got2 && got2.mirrored} of 2, blend ${got2 && got2.blend})`);
         }
         // (0.90) Sims-style hands: a shape held a second at least, each change ramped rather than snapped
         const flick = Array.from({length: 60}, (_, f) => ({l: Math.floor(f / 4) % 2 ? G.open : G.fist})), gh = kt.gameHands(flick);
