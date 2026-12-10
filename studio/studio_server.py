@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "0.87"
+VERSION = "0.88"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -597,8 +597,35 @@ LOT_FLOOR_MAP = 0xE
 LOT_TILES_MAX = 40000   # (at most this many floor tiles on one lot)
 
 
+def _lowest_level(pkg):
+    """(0.88) The lowest level a lot's level tables start from: -1 where it has a pool's level under the ground, 0
+    where it hasn't (the wall graph's header says which, its third number; read on the Legacy copy's 264 lots against
+    the game's own stand-in models). -1, as the tables were first read, if it doesn't say."""
+    for e in pkg.of_type(LOT_WALL_GRAPH):
+        d = pkg.data(e)
+        k = d.find(b"\x0acWallGraph")
+        try:
+            low = struct.unpack_from("<9i", d, k + 11)[2] if k >= 0 else None
+        except struct.error:
+            low = None
+        if low in (-1, 0):
+            return low
+    return -1
+
+
+def _from_level_minus_one(pkg, w, h, dep, vals, per, empty):
+    """A level table laid as the Studio reads them, its first level -1 (a wall on level g on its g + 1 and g + 2, the
+    ground floor its second): one that starts at level 0 gets the level under it added, as empty (floor tiles) or
+    as level 0's own heights."""
+    if _lowest_level(pkg) == 0 and dep < LOT_LEVELS_MAX:
+        first = (0,) * (w * h * per) if empty else vals[:w * h * per]
+        return w, h, dep + 1, tuple(first) + tuple(vals)
+    return w, h, dep, vals
+
+
 def lot_levels(pkg):
-    """(width, height, levels, heights) of a lot's floor heights, or None if its file hasn't any the Studio can read."""
+    """(width, height, levels, heights) of a lot's floor heights, or None if its file hasn't any the Studio can read;
+    its first level is -1 whichever the lot starts from (_from_level_minus_one)."""
     for e in pkg.of_type(0x2A51171B):
         if e[2] != 1:
             continue
@@ -615,7 +642,7 @@ def lot_levels(pkg):
             return None
         if not all(math.isfinite(v) and abs(v) <= LOT_REACH for v in vals):
             return None
-        return w, h, dep, vals
+        return _from_level_minus_one(pkg, w, h, dep, vals, 1, False)
     return None
 
 
@@ -654,7 +681,7 @@ def lot_tiles(pkg):
             w, h, dep = struct.unpack_from("<3I", d, k + 9)
             if not (1 <= w <= 300 and 1 <= h <= 300 and 1 <= dep <= LOT_LEVELS_MAX):
                 return None
-            return w, h, dep, struct.unpack_from("<%dH" % (w * h * dep * 4), d, k + 21)
+            return _from_level_minus_one(pkg, w, h, dep, struct.unpack_from("<%dH" % (w * h * dep * 4), d, k + 21), 4, True)
         except struct.error:
             return None
     return None
@@ -747,17 +774,22 @@ def lot_floor_parts(planner, pkg, lv, bounds, place):
 #   them (s3view's ground passes). The game's terrain shape is kept: it has the holes for pools and basements.
 # - walls: the wall graph 0x0A284D0B (nodes: id, x, y, level; walls: id, node, room, node, room) and the wall layer
 #   0x8A84D7B0 (each wall's type and its pattern on the left and on the right, looking from its first node to its
-#   second; 65535 for none, as fences), patterns by cStringMap 13 (catalogue GUIDs in hex, or material names). A
-#   wall on level g stands from floor level g + 1 to g + 2 (lot_levels). A wallpaper is a tile across and a storey
-#   high; a deck's skirt has its pattern over its own height. Doors, windows and arches cut openings their size.
-#   Walls with a side the game's files don't name a texture for (a foundation's brick: the game draws it with its
-#   deck support models) keep the stand-in's pictures, now see-through where the stand-in's are.
+#   second; 65535 for none, as fences), patterns by cStringMap 13 (catalogue GUIDs in hex, or material names, or
+#   (0.88) the catalogue scripts' own names, as "foundationbrick"). A wall on level g stands from floor level g + 1
+#   to g + 2 of lot_levels, whose tables always start from level -1 (0.88: the lot's own tables start from 0 where
+#   it has no pool, and are made to start from -1; before, every wall on those lots stood a storey too high). A
+#   wallpaper is a tile across and a storey high; a deck's skirt has its pattern over its own height. Doors, windows
+#   and arches cut openings their size. (0.88) A wall under a roof stops just under it, and an attic wall (the
+#   game's gables) goes up to the roof over it. Walls with a side no texture is found for (custom wallpapers in
+#   Downloads) keep the stand-in's pictures, see-through where the stand-in's are.
 # - fences and railings: the wall layer gives a fence's catalogue GUID (0x2CB230B8) where a wall gives its kind; the
 #   entry names its post, rail and diagonal rail models, the rail a tile long (the diagonal 1.41) along its +x.
 # - roofs: 0xAB9406AA lists each roof's corners, level and pattern (a catalogue GUID); the catalogue's roof entry
 #   (0xACA8EA06) names its top texture. That's a 5 x 5 atlas (roof-tile-key, roof-template: plain tiles, ridge caps,
 #   hips, valleys) the game's roof mesh picks cells from, a cell to a floor tile seen from above (its hips run
-#   corner to corner). The plain cell is laid that way, its rows of tiles along the eave; ridges aren't capped.
+#   corner to corner). The plain cell is laid that way, its rows of tiles along the eave. (0.88) Ridges and hips get
+#   a strip of the ridge-cap cell down each side, valleys (where two roofs cut into each other) a strip of the
+#   valley cell, each only where it shows (_roof_lines, _roof_seen).
 LOT_PAINTS = 0x4B58975B
 LOT_PAINT_MAP = 0x6B943B43
 LOT_PAINT_FIRST = 0x5CBC
@@ -769,6 +801,9 @@ LOT_WALL_LAYER = 0x8A84D7B0
 LOT_WALL_MAP = 0xD
 LOT_WALLS_MAX = 20000
 LOT_WALL_HALF = 0.075     # (half a wall's thickness: ours, as the game's look; the stand-in's walls have none)
+LOT_ATTIC = 3            # (the game's attic walls, walls.txt "verticalSpan floorToRoof": up to the roof over them)
+LOT_ROOF_STEP = 0.25    # (how finely a wall's top follows the roof over it, in metres)
+LOT_ROOF_GAP = 0.1      # (how far under a roof a wall cut to it stops: far enough that the two never flicker)
 LOT_SKIRTS = (4, 23)      # (wall types with their pattern over their own height: a deck's skirt, a foundation's side)
 LOT_OPENING = re.compile(r"^(door|window|arch)")
 LOT_ROOFS = 0xAB9406AA
@@ -815,10 +850,18 @@ def _ground_tex(planner, name):
 
 ROOF_CELLS = 5         # (a roof texture is a 5 x 5 atlas: plain tiles, ridge caps, hips and valleys; roof-tile-key numbers them)
 ROOF_PLAIN = (3, 0)    # (row and column of the plain field of tiles on every game roof, as roof-template shows)
+ROOF_CAP = (3, 3)      # (a ridge cap along the cell's top edge: the cap over its top 0.36, its shadow to 0.40)
+ROOF_CAP_W = 0.40      # (how far the cap reaches down each side of a ridge or hip, in floor tiles seen from above)
+ROOF_VALLEY = (1, 1)   # (a valley's gutter along the cell's diagonal, top left to bottom right)
+ROOF_VALLEY_W = 0.17   # (half the gutter's width across the diagonal, in tiles)
+ROOF_VALLEY_RUN = 0.6  # (the part of the diagonal sampled, away from the cell's corners: 0.85 of a tile along it)
+ROOF_SLOPED = 0.25     # (a roof face steeper than this, its normal's height, is a gable end or a wall: no caps or gutters)
 
 
-def _roof_tex(planner, name):
-    """A picture id for a roof's plain tiles: one cell of its atlas, which the game lays one to a floor tile."""
+def _roof_tex(planner, name, part="plain"):
+    """A picture id for part of a roof's atlas, which the game lays a cell to a floor tile: "plain" its field of
+    tiles, "cap" the strip of ridge cap down one side of a ridge or hip (u along the ridge, v down from it), "valley"
+    the strip of gutter up one side of a valley (u along it, v out from its middle)."""
     import face3d
     if not name or name + "_txtr" not in planner._objects()["txtr"]:
         return None
@@ -826,13 +869,175 @@ def _roof_tex(planner, name):
     def make():
         w, h, px = planner.tex._load(name, face3d.TEXTURE_SIZE, get=lambda k: planner._obj_res("txtr", k))
         cw, ch = w / ROOF_CELLS, h / ROOF_CELLS
-        r, c = ROOF_PLAIN
-        x0, x1, y0, y1 = round(c * cw), round((c + 1) * cw), round(r * ch), round((r + 1) * ch)
+        if part == "valley":   # (the diagonal band turned to lie along u: the gutter's middle at v = 0)
+            r, c = ROOF_VALLEY
+            ow, oh = max(8, round(cw * ROOF_VALLEY_RUN * math.sqrt(2))), max(2, round(ch * ROOF_VALLEY_W))
+            out = bytearray()
+            for j in range(oh):
+                off = (j + 0.5) / oh * ROOF_VALLEY_W / math.sqrt(2)
+                for i in range(ow):
+                    a = (1 - ROOF_VALLEY_RUN) / 2 + ROOF_VALLEY_RUN * (i + 0.5) / ow
+                    x = min(w - 1, max(0, int((c + a + off) * cw)))
+                    y = min(h - 1, max(0, int((r + a - off) * ch)))
+                    out += px[4 * (y * w + x):4 * (y * w + x) + 4]
+            return ow, oh, 0, bytes(out)
+        r, c = ROOF_CAP if part == "cap" else ROOF_PLAIN
+        x0, x1, y0 = round(c * cw), round((c + 1) * cw), round(r * ch)
+        y1 = y0 + max(2, round(ch * ROOF_CAP_W)) if part == "cap" else round((r + 1) * ch)
         rows = b"".join(bytes(px[4 * (y * w + x0):4 * (y * w + x1)]) for y in range(y0, y1))
         return x1 - x0, y1 - y0, 0, rows
 
-    tid = planner._tid("ob", name + "-plain")
+    tid = planner._tid("ob", name + "-" + part)
     return tid if planner._png(tid, make) else None
+
+
+def _roof_lines(faces):
+    """Where a lot's roofs need caps and gutters, from its stand-in roof triangles faces [(roof, corners, up normal)]:
+    [("cap" | "valley", face index, (a, b), w)]: a strip on that face from the line a-b towards w (a unit direction in
+    the face, across the line). A ridge or hip is an edge two faces of a roof share where they meet like a roof's top
+    (each lies below the other's plane); a valley is where two roofs cut into each other (the game's own valleys: one
+    roof's faces never meet that way), drawn on the part of each face that's above the other."""
+    def sub(p, q):
+        return (p[0] - q[0], p[1] - q[1], p[2] - q[2])
+
+    def dot(p, q):
+        return p[0] * q[0] + p[1] * q[1] + p[2] * q[2]
+
+    def across(n, a, b, toward):   # (the unit direction in a face, square to a-b, on toward's side)
+        e = sub(b, a)
+        w = (n[1] * e[2] - n[2] * e[1], n[2] * e[0] - n[0] * e[2], n[0] * e[1] - n[1] * e[0])
+        ln = math.sqrt(dot(w, w)) or 1.0
+        w = (w[0] / ln, w[1] / ln, w[2] / ln)
+        return w if dot(w, sub(toward, a)) >= 0 else (-w[0], -w[1], -w[2])
+
+    out, edges = [], {}
+    key = lambda p: (round(p[0], 3), round(p[1], 3), round(p[2], 3))
+    for i, (_, P, n) in enumerate(faces):
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            edges.setdefault(tuple(sorted((key(P[a]), key(P[b])))), []).append((i, 3 - a - b))
+    for (a, b), share in edges.items():
+        if len(share) != 2:
+            continue
+        (i, fi), (j, fj) = share
+        if faces[i][0] != faces[j][0] or dot(faces[i][2], faces[j][2]) > 0.985 or min(faces[i][2][2], faces[j][2][2]) < ROOF_SLOPED:
+            continue
+        if dot(faces[i][2], sub(faces[j][1][fj], a)) < -0.01:   # (convex: the other face's far corner below this one)
+            for f, far in ((i, fi), (j, fj)):
+                out.append(("cap", f, (a, b), across(faces[f][2], a, b, faces[f][1][far])))
+    for i in range(len(faces)):   # (two roofs cutting into each other: the line where their triangles meet)
+        for j in range(i + 1, len(faces)):
+            (ri, Pi, ni), (rj, Pj, nj) = faces[i], faces[j]
+            if ri == rj or dot(ni, nj) > 0.985 or min(ni[2], nj[2]) < ROOF_SLOPED:
+                continue
+            if any(max(p[k] for p in Pi) < min(p[k] for p in Pj) - 0.01 or max(p[k] for p in Pj) < min(p[k] for p in Pi) - 0.01 for k in range(3)):
+                continue
+            seg = _tri_cut(Pi, ni, Pj, nj)
+            if not seg or math.dist(*seg) < 0.1:
+                continue
+            a, b = seg
+            mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2)
+            for f, (n, other_n, other_p) in ((i, (ni, nj, Pj[0])), (j, (nj, ni, Pi[0]))):
+                w = across(n, a, b, (mid[0] + n[0], mid[1] + n[1], mid[2] + n[2]))
+                w = w if dot(other_n, sub((mid[0] + 0.1 * w[0], mid[1] + 0.1 * w[1], mid[2] + 0.1 * w[2]), other_p)) > 0 else (-w[0], -w[1], -w[2])
+                out.append(("valley", f, (a, b), w))
+    return _roof_seen(faces, out)
+
+
+def _roof_seen(faces, lines):
+    """The parts of the cap and valley lines that show on the roofs' top surface: roofs that overlap (the game builds
+    one roof per piece, and pieces often run into each other) hide each other's hips and make crossings inside or along
+    their ridges. A cap is kept where the surface falls away on both sides of it, a valley where it rises on both;
+    the same strip twice (two overlapping pieces lying in one plane) is drawn once."""
+    # (lines are faces' (roof, corners, normal) indices with their strips, as _roof_lines gives them)
+    cells = {}
+    for i, (_, P, n) in enumerate(faces):
+        if n[2] < 0.05:
+            continue
+        for cx in range(int(math.floor(min(p[0] for p in P))), int(math.floor(max(p[0] for p in P))) + 1):
+            for cy in range(int(math.floor(min(p[1] for p in P))), int(math.floor(max(p[1] for p in P))) + 1):
+                cells.setdefault((cx, cy), []).append(i)
+
+    def top(x, y, cap):   # (the highest roof over a point up to cap, or None: a roof well above is another layer, such
+        # as a higher roof's eaves, which hides nothing from the side)
+        best = None
+        for i in cells.get((int(math.floor(x)), int(math.floor(y))), ()):
+            (x1, y1, z1), (x2, y2, z2), (x3, y3, z3) = faces[i][1]
+            d = (y2 - y3) * (x1 - x3) + (x3 - x2) * (y1 - y3)
+            if abs(d) < 1e-9:
+                continue
+            u = ((y2 - y3) * (x - x3) + (x3 - x2) * (y - y3)) / d
+            v = ((y3 - y1) * (x - x3) + (x1 - x3) * (y - y3)) / d
+            if min(u, v, 1 - u - v) < -1e-4:
+                continue
+            z = u * z1 + v * z2 + (1 - u - v) * z3
+            if z <= cap:
+                best = z if best is None or z > best else best
+        return best
+
+    out, seen = [], set()
+    for kind, f, (a, b), w in lines:
+        ln = math.dist(a, b)
+        ex, ey = b[0] - a[0], b[1] - a[1]
+        el = math.hypot(ex, ey)
+        if el < 1e-6:
+            continue
+        px, py = -ey / el, ex / el   # (across the line, on the ground)
+        steps = max(2, int(math.ceil(ln / 0.2)))
+        ok = []
+        for k in range(steps + 1):
+            t = min(max(k / steps, 0.03), 0.97)
+            x, y, z = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t)
+            up = 0.3 if kind == "cap" else 0.8
+            h, s1, s2 = top(x, y, z + 0.3), top(x + px * 0.25, y + py * 0.25, z + up), top(x - px * 0.25, y - py * 0.25, z + up)
+            good = h is not None and abs(h - z) < 0.04
+            if good and kind == "cap":   # (the surface falls away on both sides, or ends there)
+                good = all(s is None or s < z - 0.02 for s in (s1, s2))
+            elif good:   # (a valley: the surface rises on both sides)
+                good = s1 is not None and s2 is not None and s1 > z + 0.02 and s2 > z + 0.02
+            ok.append(good)
+        k = 0
+        while k <= steps:   # (each run of seen samples becomes one strip)
+            if not ok[k]:
+                k += 1
+                continue
+            m = k
+            while m + 1 <= steps and ok[m + 1]:
+                m += 1
+            if m > k:
+                t0, t1 = (0.0 if k == 0 else k / steps), (1.0 if m == steps else m / steps)
+                p0 = tuple(a[c] + (b[c] - a[c]) * t0 for c in range(3))
+                p1 = tuple(a[c] + (b[c] - a[c]) * t1 for c in range(3))
+                sig = (kind, tuple(sorted((tuple(round(c, 2) for c in p0), tuple(round(c, 2) for c in p1)))), tuple(round(c, 1) for c in w))
+                if sig not in seen:
+                    seen.add(sig)
+                    out.append((kind, f, (p0, p1), w))
+            k = m + 1
+    return out
+
+
+def _tri_cut(P, n, Q, m):
+    """The segment where triangles P and Q (with their normals n and m) cross, or None."""
+    def side(T, nn, o):
+        return [nn[0] * (p[0] - o[0]) + nn[1] * (p[1] - o[1]) + nn[2] * (p[2] - o[2]) for p in T]
+
+    def cuts(T, d):   # (where the triangle's edges cross the other's plane)
+        out = []
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            if (d[a] < 0) != (d[b] < 0) and abs(d[a] - d[b]) > 1e-9:
+                t = d[a] / (d[a] - d[b])
+                out.append(tuple(T[a][k] + t * (T[b][k] - T[a][k]) for k in range(3)))
+        return out if len(out) == 2 else None
+
+    sp, sq = cuts(P, side(P, m, Q[0])), cuts(Q, side(Q, n, P[0]))
+    if not sp or not sq:
+        return None
+    line = (n[1] * m[2] - n[2] * m[1], n[2] * m[0] - n[0] * m[2], n[0] * m[1] - n[1] * m[0])
+    at = lambda p: p[0] * line[0] + p[1] * line[1] + p[2] * line[2]
+    sp.sort(key=at)
+    sq.sort(key=at)
+    lo = sp[0] if at(sp[0]) > at(sq[0]) else sq[0]
+    hi = sp[1] if at(sp[1]) < at(sq[1]) else sq[1]
+    return (lo, hi) if at(hi) - at(lo) > 1e-6 else None
 
 
 def lot_paints(pkg):
@@ -1006,9 +1211,34 @@ def lot_openings(planner, pkg, gone=()):
     return out
 
 
-def lot_wall_parts(planner, pkg, lv, place, turn, openings=()):
+def _roof_over(roofs):
+    """roof_at(x, y, above): the height of the lowest roof over (x, y) that's higher than above (the lot's roof
+    triangles [(p0, p1, p2)], seen from above), or None."""
+    boxes = [(min(p[0] for p in T), max(p[0] for p in T), min(p[1] for p in T), max(p[1] for p in T), T) for T in roofs]
+
+    def roof_at(x, y, above):
+        best = None
+        for x0, x1, y0, y1, ((ax, ay, az), (bx, by, bz), (cx, cy, cz)) in boxes:
+            if not (x0 - 1e-6 <= x <= x1 + 1e-6 and y0 - 1e-6 <= y <= y1 + 1e-6):
+                continue
+            d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+            if abs(d) < 1e-9:
+                continue
+            l1 = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / d
+            l2 = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / d
+            if l1 < -1e-6 or l2 < -1e-6 or l1 + l2 > 1 + 1e-6:
+                continue
+            z = l1 * az + l2 * bz + (1 - l1 - l2) * cz
+            if z > above and (best is None or z < best):
+                best = z
+        return best
+    return roof_at
+
+
+def lot_wall_parts(planner, pkg, lv, place, turn, openings=(), roofs=()):
     """(parts, drawn): a lot's walls with their wallpapers at full size as page parts (one per wallpaper), and the
-    walls drawn [(x1, y1, x2, y2, bottom, top)] in the lot's space, for leaving the stand-in's out there."""
+    walls drawn [(x1, y1, x2, y2, bottom, top)] in the lot's space, for leaving the stand-in's out there. roofs: the
+    lot's roof triangles; a wall under a roof is cut to it, as the game cuts them (one beside a lower roof isn't)."""
     import face3d
     lay = _wall_layer(pkg)
     if not lay or not lv:
@@ -1026,7 +1256,7 @@ def lot_wall_parts(planner, pkg, lv, place, turn, openings=()):
             return None
         if num not in texs:
             nm = names.get(num, "")
-            nm = mats.get(nm, nm)
+            nm = mats.get(nm) or _catalog_scripts(planner)["walls"].get(nm) or nm
             texs[num] = next((t for t in (_material_tex(planner, c) for c in (nm, "wall_" + nm) if re.fullmatch(r"[a-z0-9_]+", c)) if t), None) if nm else None
         return texs[num]
 
@@ -1034,6 +1264,7 @@ def lot_wall_parts(planner, pkg, lv, place, turn, openings=()):
         i, j = int(round(x)), int(round(y))
         return hv[(L * W + i) * H + j] if 0 <= L < LD and 0 <= i < W and 0 <= j < H else None
 
+    roof_at = _roof_over(roofs) if roofs else None
     for wid, (x1, y1), (x2, y2), g in walls:
         kind, a, b = lay[wid]
         ta, tb = tex_of(a), tex_of(b)
@@ -1047,11 +1278,38 @@ def lot_wall_parts(planner, pkg, lv, place, turn, openings=()):
         t1, t2 = height(g + 2, x1, y1), height(g + 2, x2, y2)
         t1 = t1 if t1 is not None and t1 > z1 + 0.05 else z1 + 3.0
         t2 = t2 if t2 is not None and t2 > z2 + 0.05 else z2 + 3.0
-        drawn.append((x1, y1, x2, y2, min(z1, z2), max(t1, t2)))
         ux, uy = dx / ln, dy / ln
         nx, ny = -uy, ux   # (its left)
         bot = lambda s: z1 + (z2 - z1) * s / ln
-        top = lambda s: t1 + (t2 - t1) * s / ln
+        rim = lambda s: t1 + (t2 - t1) * s / ln   # (its own top, which its wallpaper is laid from)
+        under, attic = {}, kind == LOT_ATTIC
+        if roof_at:   # (a roof over the wall, both sides of it, lower than its top: the wall stops at the roof; an attic
+            # wall, the game's gables, goes from its floor up to the roof over it, however high)
+            for k in range(int(math.ceil(ln / LOT_ROOF_STEP)) + 1):
+                s = min(ln, k * LOT_ROOF_STEP)
+                X, Y, above = x1 + ux * s, y1 + uy * s, bot(s) - 0.05   # (a roof from the wall's foot up: one whose eaves
+                # sit on this floor covers the walls built on it, which the game hides under it)
+                zs = [roof_at(X + nx * d, Y + ny * d, above) for d in (-0.2, 0.0, 0.2)]
+                if attic:   # (the lowest of the roof over its middle and its faces: on a slope neither face shows through)
+                    near = [z for z in (*zs, *[roof_at(X + nx * d, Y + ny * d, above) for d in (-0.05, 0.05)]) if z is not None]
+                    if near:
+                        under[s] = min(near) - LOT_ROOF_GAP
+                elif None not in zs and min(zs) < rim(s) - 0.01:
+                    under[s] = min(zs) - LOT_ROOF_GAP
+        cut_at = sorted(under)
+        drawn.append((x1, y1, x2, y2, min(z1, z2), max(t1, t2, *under.values())))
+        if under and len(under) == int(math.ceil(ln / LOT_ROOF_STEP)) + 1 and all(z < bot(s) + 0.05 for s, z in under.items()):
+            continue   # (wholly under the roof)
+
+        def top(s):
+            if not under:
+                return rim(s)
+            r = math.inf if attic else rim(s)
+            for sa, sb in zip(cut_at, cut_at[1:]):   # (between two cut points the roof's height is read off in proportion)
+                if sa <= s <= sb and sb - sa <= LOT_ROOF_STEP + 1e-6:
+                    f = (s - sa) / (sb - sa) if sb > sa else 0.0
+                    return max(bot(s), min(r, under[sa] + (under[sb] - under[sa]) * f))
+            return max(bot(s), min(r, under[s])) if s in under else rim(s)
         # (openings through this wall: their extent along it and their heights, where they cross its line)
         holes = []
         for corners in openings:
@@ -1061,7 +1319,7 @@ def lot_wall_parts(planner, pkg, lv, place, turn, openings=()):
             if min(ds) < -0.02 and max(ds) > 0.02 and max(ds) - min(ds) < 2.0 and min(ss) < ln - 0.05 and max(ss) > 0.05 \
                     and min(zs) < max(t1, t2) and max(zs) > min(z1, z2):
                 holes.append((max(0.0, min(ss)), min(ln, max(ss)), min(zs), max(zs)))
-        cuts = sorted({0.0, ln, *[h[0] for h in holes], *[h[1] for h in holes]})
+        cuts = sorted({0.0, ln, *[h[0] for h in holes], *[h[1] for h in holes], *cut_at})
         span = None if kind in LOT_SKIRTS else 3.0
         for side, tid in ((1, ta), (-1, tb)):
             if not tid:
@@ -1091,10 +1349,12 @@ def lot_wall_parts(planner, pkg, lv, place, turn, openings=()):
                     for s, z in ((q[0][0], q[0][1]), (q[1][0], q[1][1]), (q[1][0], q[1][2]), (q[0][0], q[0][2])):
                         V.append(place(x1 + ux * s + ox, y1 + uy * s + oy, z))
                         u = s / ln if side < 0 else 1.0 - s / ln   # (the picture the right way round from its side)
-                        tall = span or max(top(s) - bot(s), 0.05)
-                        uv.append((u, (top(s) - z) / tall))
+                        tall = span or max(rim(s) - bot(s), 0.05)
+                        uv.append((u, (rim(s) - z) / tall))
                         N.append(normal)
                     T += [(k, k + 1, k + 2), (k, k + 2, k + 3)]
+        if under:
+            continue   # (its top's under the roof)
         tid = ta or tb   # (the top: a strip of the wallpaper's top edge)
         V, uv, T, N = groups.setdefault(tid, ([], [], [], []))
         k = len(V)
@@ -1124,6 +1384,62 @@ def _on_drawn_wall(drawn, tri):
 LOT_FENCES = 0x2CB230B8   # (a fence's catalogue entry: its GUID, post, rail and diagonal rail models)
 
 
+def _prop_set(d):
+    """{key: value} of a game property set (0xCCA8E925, 0x2CB230B8 and the like), binary or XML; {} if it can't be
+    read. Most catalogue entries are XML, but some packs' (the base game's catpatterns bundle) are binary."""
+    if d[:4] == b"\xe0\x50\xe7\xcb":
+        out = {}
+        try:
+            o, n = 10, struct.unpack_from("<I", d, 6)[0]
+            for _ in range(min(n, 512)):
+                typ, kl = struct.unpack_from("<2I", d, o); o += 8
+                key = d[o:o + kl].decode("latin1").lower(); o += kl
+                if typ == 0x0B8BEA18:
+                    vl = struct.unpack_from("<I", d, o)[0]; o += 4
+                    out[key] = d[o:o + vl].decode("latin1"); o += vl
+                elif typ == 0xCBA908E1:
+                    out[key] = str(d[o]); o += 1
+                elif typ in (0xEB61E4F7, 0x0C264712, 0xABC78708):
+                    out[key] = str(struct.unpack_from({0xEB61E4F7: "<I", 0x0C264712: "<i", 0xABC78708: "<f"}[typ], d, o)[0]); o += 4
+                else:
+                    break   # (a kind not known: what came before is kept)
+        except (struct.error, IndexError):
+            pass
+        return out
+    t = d[:8192].decode("utf-8", "replace")
+    return {k.lower(): v for k, v in re.findall(r'key="([A-Za-z0-9_]{1,40})"[^>]*>([^<]{0,200})<', t)}
+
+
+def _catalog_scripts(planner):
+    """The game's own catalogue scripts (TSData/Res/Catalog/Scripts), read once: {"walls": {pattern name: material},
+    "roofs": {pattern id: top texture}}. Lots name a few things by these rather than by catalogue GUID: a foundation's
+    sides ("foundationbrick", the material wall_brick_base), a bare wall ("blank", wall_wallBoard), deck skirts and pool
+    lips; and a roof with no pattern chosen is roofPattern 0 (roof-manor)."""
+    _models = _cache(planner)
+    if "_scripts" not in _models:
+        import discovery
+        walls, roofs = {}, {}
+        paths = []
+        for root in discovery.game_folders(discovery.game_installs()):
+            for dp, dn, fn in os.walk(root):
+                if [p.lower() for p in dp.split(os.sep)[-4:]] == ["tsdata", "res", "catalog", "scripts"]:
+                    paths += [os.path.join(dp, f) for f in fn if f.lower() in ("wallpatterns.txt", "roofpatterns.txt")]
+        for path in sorted(paths):
+            try:
+                with open(path, encoding="latin1") as f:
+                    s = f.read()
+            except OSError:
+                continue
+            if os.path.basename(path).lower().startswith("wall"):
+                for m in re.finditer(r'^\s*wallPattern\s+"([^"]{1,80})"\s*\n\s*material\s+"([^"]{1,80})"', s, re.M):
+                    walls.setdefault(m.group(1).lower(), m.group(2).lower())
+            else:
+                for m in re.finditer(r'^\s*roofPattern\s+(\d+)\s*\n\s*rooftop\s+"([^"]{1,80})"', s, re.M):
+                    roofs.setdefault(int(m.group(1)), m.group(2).lower())
+        _models["_scripts"] = {"walls": walls, "roofs": roofs}
+    return _models["_scripts"]
+
+
 def _lot_catalogue(planner):
     """Read the game's catalogue once for what lots name by GUID: roofs' top textures and fences' models."""
     _models = _cache(planner)
@@ -1140,13 +1456,12 @@ def _lot_catalogue(planner):
             try:
                 pk = Package(path)
                 for e in pk.of_type(0xACA8EA06):
-                    t = pk.data(e)[:4096].decode("utf-8", "replace")
-                    g = re.search(r'key="guid"[^>]*>(\d+)<', t)
-                    m = re.search(r'key="texturetop"[^>]*>([a-z0-9_\-]{1,80})<', t, re.I)
-                    if g and m and re.search(r'key="type"[^>]*>roof<', t):
-                        roofs[int(g.group(1))] = m.group(1).lower()
+                    kv = _prop_set(pk.data(e))
+                    g, top = kv.get("guid", ""), kv.get("texturetop", "")
+                    if g.isdigit() and kv.get("type", "").lower() == "roof" and re.fullmatch(r"[A-Za-z0-9_\-]{1,80}", top):
+                        roofs[int(g)] = top.lower()
                 for e in pk.of_type(LOT_FENCES):
-                    kv = dict(re.findall(r'key="(guid|post|rail|diagrail)"[^>]*>([^<]{1,80})<', pk.data(e)[:4096].decode("utf-8", "replace")))
+                    kv = _prop_set(pk.data(e))   # (the base game's own fences are binary sets)
                     if kv.get("guid", "").isdigit() and re.fullmatch(r"[A-Za-z0-9_]+", kv.get("rail", "")):
                         fences[int(kv["guid"])] = tuple(kv.get(k, "").lower() for k in ("post", "rail", "diagrail"))
             except (OSError, ValueError, struct.error):
@@ -1242,7 +1557,7 @@ def lot_roofs(pkg):
             return []
         try:
             ver, n = struct.unpack_from("<2I", d, k + 4)
-            size = 44 if ver >= 3 else 36
+            size = {1: 36, 2: 40}.get(ver, 44)   # (2 adds the pitch, 3 one more number; the pattern stays at byte 32)
             if not 0 <= n <= 4096:
                 return []
             out = []
@@ -1390,7 +1705,8 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
         log.info("Studio: a lot's ground couldn't be read: %s", e)
         ground = None
     try:
-        wall_parts, drawn = lot_wall_parts(planner, p, lv, place, turn, lot_openings(planner, p, gone))
+        roof_tris = [tuple(v[0] for v in tri) for n, tris in parts.items() if n.startswith("roo") for tri in tris]
+        wall_parts, drawn = lot_wall_parts(planner, p, lv, place, turn, lot_openings(planner, p, gone), roof_tris)
     except Exception as e:  # noqa: BLE001 - the stand-in's walls instead
         log.info("Studio: a lot's walls couldn't be read: %s", e)
         wall_parts, drawn = [], []
@@ -1408,13 +1724,14 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
 
     def roof_of(tri):   # (the roof a triangle belongs to: the smallest whose corners, a tile out for the eaves, hold its middle)
         if not roofs:
-            return None
+            return None, None
         cx, cy = sum(v[0][0] for v in tri) / 3, sum(v[0][1] for v in tri) / 3
         hold = [r for r in roofs if r[0] - 1 <= cx <= r[1] + 1 and r[2] - 1 <= cy <= r[3] + 1]
         guid = min(hold, key=lambda r: (r[1] - r[0]) * (r[3] - r[2]))[4] if hold else max({r[4] for r in roofs}, key=[r[4] for r in roofs].count)
-        return _roof_tex(planner, roof_tex.get(guid))
+        name = roof_tex.get(guid) or _catalog_scripts(planner)["roofs"].get(guid)
+        return name, _roof_tex(planner, name)
 
-    out, groups = [], {}
+    out, groups, roof_faces = [], {}, []
     for name, tris in parts.items():
         kind = "terrain" if name == "terrain" else "walls" if name.startswith("walls") else "roofs" if name.startswith("roo") else ""
         if not kind:
@@ -1433,7 +1750,9 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
                 nx, ny, nz = -nx, -ny, -nz
             if kind == "walls" and drawn and abs(nz) < 0.3 * ln and _on_drawn_wall(drawn, tri):
                 continue   # (drawn at full size)
-            rt = roof_of(tri) if kind == "roofs" else None
+            atlas, rt = roof_of(tri) if kind == "roofs" else (None, None)
+            if rt:
+                roof_faces.append((name, atlas, [v[0] for v in tri], (nx / ln, ny / ln, nz / ln)))
             key = (kind, rt or tid)
             V, uv, T, N = groups.setdefault(key, ([], [], [], []))
             k = len(V)
@@ -1452,6 +1771,30 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
                     uv.append(t if t and kind != "roofs" else (su[0] * X + su[1], sv[0] * Y + sv[1]))
                 N.append((-nx / ln, -ny / ln, nz / ln))
             T.append((k, k + 1, k + 2))
+    try:   # (ridge and hip caps, and the gutters where roofs meet, from the atlas as the game lays them)
+        lines = _roof_lines([(f[0], f[2], f[3]) for f in roof_faces]) if len(roof_faces) < 800 else []
+    except Exception as e:  # noqa: BLE001 - the roofs are still drawn, without them
+        log.info("Studio: a lot's roof caps couldn't be worked out: %s", e)
+        lines = []
+    for what, f, (a, b), w in lines:
+        tid = _roof_tex(planner, roof_faces[f][1], what)
+        if not tid:
+            continue
+        n = roof_faces[f][3]
+        flat = math.hypot(w[0], w[1])
+        reach = (ROOF_CAP_W if what == "cap" else ROOF_VALLEY_W) / max(flat, 0.3)   # (so many tiles seen from above)
+        lift = 0.02 if what == "cap" else 0.015
+        ln = math.dist(a, b)
+        run = 1.0 if what == "cap" else ROOF_VALLEY_RUN * math.sqrt(2)
+        V, uv, T, N = groups.setdefault(("roofs", tid), ([], [], [], []))
+        k = len(V)
+        for (X, Y, Z), u, v in ((a, 0.0, 0.0), (b, ln / run, 0.0), (tuple(b[i] + reach * w[i] for i in range(3)), ln / run, 1.0),
+                                (tuple(a[i] + reach * w[i] for i in range(3)), 0.0, 1.0)):
+            X, Y, Z = X + lift * n[0], Y + lift * n[1], Z + lift * n[2]
+            V.append((sx - X, sy - Y, Z - sz))
+            uv.append((u, min(max(v, 0.002), 0.998)))
+            N.append((-n[0], -n[1], n[2]))
+        T += [(k, k + 1, k + 2), (k, k + 2, k + 3)]
     for (kind, tid), (V, uv, T, N) in groups.items():
         if not T:
             continue
@@ -4022,6 +4365,9 @@ WHATS_NEW = [
     ["0.87", ["A lot's ground, wallpapers, roofs and fences are drawn with the game's own textures at full size.",
               "The ground shows its painted grass, dirt and paths, laid as the game lays them.",
               "Furniture and the things on a lot use their full-size textures too, so close-ups stay sharp."]],
+    ["0.88", ["Houses without a pool stand at their right height: their walls were a storey too high.",
+              "Roofs have their ridge caps, hips and valleys, and walls stop under the roof instead of showing through it.",
+              "A foundation's brick sides are drawn with the game's own brick."]],
 ]
 
 

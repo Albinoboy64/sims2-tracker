@@ -1958,6 +1958,37 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 0.88, roof caps, valleys and storey heights (10 Dec)
+- Storeys: the wall graph's header (`<9i>` after "cWallGraph") is (0, 0, lowest level, w, h, levels, ...); the
+  lowest level is -1 on lots with a pool level and 0 on the rest, and the level tables (0x2A51171B, heights and floor
+  tiles) start from it. The code read every lot as starting from -1, so on lots without a pool each wall stood a
+  storey high. Now level -1 is added under level 0 (its heights, no tiles). Checked against the stand-in's own wall
+  tops on the Legacy copy's 264 lots with walls: lots matching went from 39 to 173; lots with walls too high from 201
+  to 33, mostly attic walls, which are now cut to the roof. 322 Bay View Drive now offers the ground outside, ground
+  floor and first floor, and stands on its 0.75 m foundation.
+- Caps and valleys (`_roof_lines`, from the stand-in's roof triangles): a ridge or hip is an edge two faces of one
+  roof share where each lies below the other's plane; a valley is where two roofs cut into each other. Faces steeper
+  than a wall's slope are skipped. Cap strips are 0.40 of a cell (cell row 3, column 3), valleys 0.17 (cell 1, 1,
+  along its diagonal). `_roof_seen` keeps a line only where it is the top surface (another roof within 0.3 m above a
+  cap, or 0.8 m above a valley, counts as over it) and the surface falls away (caps) or rises (valleys) on both
+  sides, in 0.2 m samples; overlapping coplanar pieces are drawn once. Over 268 lots (209 with roofs): 5,614 caps,
+  5,726 valleys, 2.88 s in all, slowest lot 0.43 s.
+- Walls under roofs: sampled every 0.25 m, a wall stops 0.1 m under the lowest roof over it and both its faces; an
+  attic wall (walls.txt kind 3, "verticalSpan floorToRoof") goes up to it; one wholly under a roof isn't drawn.
+- Depth (s3view `zclip`): the old depth was linear in distance, which the card interpolates wrongly across big
+  triangles; a roof 15 m across let the walls 10 cm under it show through as pale stripes (proved by moving them
+  1.5 m down: the stripes went). Now a lens's depth between the nearest (at least 10 cm) and farthest drawn, 24-bit.
+  Sims close up, rooms and the lot views checked after.
+- Foundations: walls.txt kind 23 walls with "foundationbrick", named in the catalogue scripts (wallPatterns.txt:
+  material wall_brick_base, texture ob-wall-brickchimneyredaged-base). The sides of a wall: the layer's first
+  pattern is on the left looking from the first node to the second, with the graph's second room (its first room
+  is on the right in 23,525 of 24,102 walls between a room and outside), so the brick and the shared sidings land outside on 322 and 310 Bay View Drive.
+- Picture checks on the scratch copy (port 8805, closed after): 322 Bay View Drive's hip roof with caps, its two
+  storeys and foundation brick close up; 310 Bay View Drive (a pool lot, its tables unchanged) as before with caps;
+  Lot 2's thatch with ridge and hip caps.
+- Left: custom wallpapers, fences and roofs (Downloads): the catalogue readers look only in the game's folders and
+  the Legacy copy has no custom content to test them on (README Known issues).
+
 ### 0.87, lot textures at full size (10 Dec)
 - Cause: the lot's own GMDC is the neighbourhood stand-in (terrain_txtr and walls_N_txtr 128 x 128, windows painted
   in). Replaced, part by part, from the lot's records (formats in studio_server's 0.86 notes): paints 0x4B58975B and

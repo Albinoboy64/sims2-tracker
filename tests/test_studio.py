@@ -1816,6 +1816,134 @@ class SceneFiles(TempCase):
         self.assertEqual((w, h, fmt, sorted(set(px[0::4])), sorted(set(px[1::4]))), (2, 2, 0, [0, 1], [6, 7]))
         self.assertIsNone(studio._roof_tex(rp, "roof-none"))
 
+    def test_roof_caps_valleys_and_levels(self):
+        # (0.88) roof caps and valleys, walls cut to the roof over them, the catalogue's own scripts and property sets,
+        # older roof records, and the level tables read from level -1 whichever level a lot starts from
+        from dbpf import Package
+        from helpers import package
+        st = struct
+        # property sets: binary (the base game's catpatterns bundle; cut short, nothing) and XML
+        item = lambda typ, key, val: st.pack("<2I", typ, len(key)) + key.encode() + val
+        cpf = b"\xe0\x50\xe7\xcb" + st.pack("<HI", 2, 4) + item(0x0B8BEA18, "Post", st.pack("<I", 5) + b"fpost") \
+            + item(0xEB61E4F7, "guid", st.pack("<I", 77)) + item(0xCBA908E1, "notInCatalog", b"\x01") + item(0xABC78708, "cost", st.pack("<f", 2.5))
+        self.assertEqual(studio._prop_set(cpf), {"post": "fpost", "guid": "77", "notincatalog": "1", "cost": "2.5"})
+        self.assertEqual(studio._prop_set(cpf[:20]), {})
+        xml = b'<cGZPropertySetString><AnyString key="Post" type="0x0b8bea18">fpost</AnyString><AnyUint32 key="guid">77</AnyUint32>'
+        self.assertEqual(studio._prop_set(xml), {"post": "fpost", "guid": "77"})
+        # the catalogue scripts: wall patterns' materials and roof pattern 0's top
+        scripts = os.path.join(self.tmp, "Game", "Base", "TSData", "Res", "Catalog", "Scripts")
+        os.makedirs(scripts)
+        with open(os.path.join(scripts, "wallPatterns.txt"), "w") as f:
+            f.write('version 1\n\nwallPattern "foundationBrick"\nmaterial "wall_brick_base"\n\nwallPattern "blank"\n   material "wall_wallBoard"\n')
+        with open(os.path.join(scripts, "roofPatterns.txt"), "w") as f:
+            f.write('roofPattern 0\nrooftop "roof-manor"\n')
+        class Bare:
+            pass
+        with mock.patch("discovery.game_installs", return_value=[]), mock.patch("discovery.game_folders", return_value=[os.path.join(self.tmp, "Game")]):
+            self.assertEqual(studio._catalog_scripts(Bare()), {"walls": {"foundationbrick": "wall_brick_base", "blank": "wall_wallboard"}, "roofs": {0: "roof-manor"}})
+        # older roof records: 36 bytes (version 1) and 40 (2, with its pitch); the pattern at byte 32 in each
+        path = os.path.join(self.tmp, "roofs.package")
+        rec = lambda x, g: st.pack("<iffiffiiI", 0, x, 0.0, 1, x + 2.0, 3.0, 0, 0, g)
+        for ver, extra in ((1, b""), (2, st.pack("<f", 0.5))):
+            package(path, [(studio.LOT_ROOFS, 0xFFFFFFFF, 1, bytes(64) + st.pack("<3I", studio.LOT_ROOFS, ver, 2) + rec(0.0, 5) + extra + rec(4.0, 6) + extra, False)])
+            self.assertEqual(studio.lot_roofs(Package(path)), [(0.0, 2.0, 0.0, 3.0, 5), (4.0, 6.0, 0.0, 3.0, 6)])
+        # where two triangles cross
+        cut = studio._tri_cut([(0, 0, 0), (2, 0, 0), (0, 2, 0)], (0, 0, 1), [(0.5, -1, -1), (0.5, 3, -1), (0.5, 1, 2)], (1, 0, 0))
+        self.assertEqual(sorted(tuple(round(v, 6) for v in p) for p in cut), [(0.5, 0.0, 0.0), (0.5, 1.5, 0.0)])
+        self.assertIsNone(studio._tri_cut([(0, 0, 0), (2, 0, 0), (0, 2, 0)], (0, 0, 1), [(5, -1, -1), (5, 3, -1), (5, 1, 2)], (1, 0, 0)))
+        # caps and valleys: a gable along x (its ridge at y 2), one along y (ridge at x 2) over the same square
+        def faces(part, tris):
+            out = []
+            for P in tris:
+                u, v = [P[1][k] - P[0][k] for k in range(3)], [P[2][k] - P[0][k] for k in range(3)]
+                n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+                ln = math.sqrt(sum(c * c for c in n))
+                n = tuple(c / ln for c in n)
+                out.append((part, P, n if n[2] >= 0 else tuple(-c for c in n)))
+            return out
+        def gable_x(part, lift=0.0, rise=1.0):
+            a, b = (lambda x, y: (x, y, 1.0 + lift)), (lambda x, y: (x, y, 1.0 + rise + lift))
+            return faces(part, [[a(0, 0), a(4, 0), b(4, 2)], [a(0, 0), b(4, 2), b(0, 2)], [b(0, 2), b(4, 2), a(4, 4)], [b(0, 2), a(4, 4), a(0, 4)]])
+        gable_y = faces("rooves_1", [[(0, 0, 1.0), (2, 0, 2.0), (2, 4, 2.0)], [(0, 0, 1.0), (2, 4, 2.0), (0, 4, 1.0)],
+                                     [(2, 0, 2.0), (4, 4, 1.0), (2, 4, 2.0)], [(2, 0, 2.0), (4, 0, 1.0), (4, 4, 1.0)]])
+        one = studio._roof_lines(gable_x("rooves_0"))
+        self.assertEqual([(k, f, a, b) for k, f, (a, b), w in one], [("cap", 1, (0.0, 2.0, 2.0), (4.0, 2.0, 2.0)), ("cap", 2, (0.0, 2.0, 2.0), (4.0, 2.0, 2.0))])
+        self.assertLess(one[0][3][1], 0)   # (each strip down its own side)
+        self.assertGreater(one[1][3][1], 0)
+        self.assertEqual(studio._roof_lines(gable_x("rooves_0", rise=8.0)), [])   # (too steep for a cap: a wall's slope)
+        both = gable_x("rooves_0") + gable_y
+        lines = studio._roof_lines(both)
+        valleys = [(a, b) for k, f, (a, b), w in lines if k == "valley"]
+        self.assertTrue(valleys)
+        for a, b in valleys:   # (along the diagonals where the two meet, lower than both ridges)
+            for p in (a, b):
+                self.assertAlmostEqual(abs(p[0] - 2), abs(p[1] - 2), 4)
+                self.assertAlmostEqual(p[2], 2 - abs(p[0] - 2) / 2, 4)
+        self.assertEqual({both[f][0] for k, f, l, w in lines if k == "cap"}, {"rooves_0", "rooves_1"})
+        # a roof just under another (one piece over another, as the game builds them) shows none of its own lines;
+        # one well under it, as under a higher roof's eaves, still does
+        for lift, kept in ((0.1, {"rooves_9"}), (3.0, {"rooves_0", "rooves_9"})):
+            pair = gable_x("rooves_0") + gable_x("rooves_9", lift)
+            self.assertEqual({pair[f][0] for k, f, l, w in studio._roof_lines(pair)}, kept)
+        # the cap and valley strips cut from the atlas: the cap's top of cell (3, 3), the valley's band along cell (1, 1)
+        class Tex:
+            def _load(self, name, want, decode=True, get=None):
+                return 10, 10, bytes(v for y in range(10) for x in range(10) for v in (x, y, 0, 255))
+        class Planner:
+            def __init__(self):
+                self.pngs = {}
+            def _png(self, key, maker):
+                self.pngs.setdefault(key, maker())
+                return self.pngs[key]
+            def _tid(self, kind, name):
+                return "%s-%s" % (kind, name)
+        rp = Planner()
+        rp.tex = Tex()
+        rp._objects = lambda: {"txtr": {"roof-redtile_txtr": 1}}
+        rp._obj_res = lambda kind, name: None
+        self.assertEqual(studio._roof_tex(rp, "roof-redtile", "cap"), "ob-roof-redtile-cap")
+        w, h, fmt, px = rp.pngs["ob-roof-redtile-cap"]
+        self.assertEqual((w, h, sorted(set(px[0::4])), sorted(set(px[1::4]))), (2, 2, [6, 7], [6, 7]))
+        self.assertEqual(studio._roof_tex(rp, "roof-redtile", "valley"), "ob-roof-redtile-valley")
+        w, h, fmt, px = rp.pngs["ob-roof-redtile-valley"]
+        self.assertEqual((w, h, sorted(set(px[0::4])), sorted(set(px[1::4]))), (8, 2, [2, 3], [2, 3]))
+        # walls cut to the roof over them: one wall (1, 1)-(3, 1), a storey from 4.5 to 7.5, its left side papered
+        def lot(kind, low=0):
+            layer = bytes(64) + b"\x0acWallLayer" + st.pack("<i", 1) + st.pack("<iiHH", 1, kind, 1, studio.NO_PATTERN)
+            nodes = [(1, 1.0, 1.0, 0), (2, 3.0, 1.0, 0)]
+            graph = bytes(64) + b"\x0acWallGraph" + st.pack("<9i", 0, 0, low, 5, 5, 3, 0, 0, len(nodes)) + b"".join(st.pack("<iffi", *n) for n in nodes) \
+                + st.pack("<i", 1) + st.pack("<i", 0) + st.pack("<i", 1) + st.pack("<5i", 1, 1, 0, 2, 0)
+            smap = bytes(64) + b"\x0acStringMap" + st.pack("<I", 1) + bytes([11]) + b"wall_paint1" + st.pack("<HI", 1, 4)
+            package(path, [(studio.LOT_WALL_LAYER, 0xFFFFFFFF, 4, layer, False), (studio.LOT_WALL_GRAPH, 0xFFFFFFFF, 5, graph, False),
+                           (0xCAC4FC40, 0xFFFFFFFF, studio.LOT_WALL_MAP, smap, False)])
+            return Package(path)
+        lv = (5, 5, 3, [{0: 0.0, 1: 4.5, 2: 7.5}[L] for L in range(3) for x in range(5) for y in range(5)])
+        slope = lambda z0: [((0.0, 0.0, z0), (4.0, 0.0, z0 + 2.0), (4.0, 2.0, z0 + 2.0)), ((0.0, 0.0, z0), (4.0, 2.0, z0 + 2.0), (0.0, 2.0, z0))]
+        def tops(kind, roofs):   # (the wall's top at each end, or None if it isn't drawn)
+            with mock.patch.object(studio, "floor_materials", return_value={}), \
+                    mock.patch.object(studio, "_material_tex", side_effect=lambda pl, n: {"wall_paint1": "t-paint"}.get(n)):
+                parts, drawn = studio.lot_wall_parts(Planner(), lot(kind), lv, lambda X, Y, Z: (X, Y, Z), lambda *n: n, (), roofs)
+            if not parts:
+                return None
+            P = st.unpack("<%df" % (parts[0]["mesh"]["n"] * 3), base64.b64decode(parts[0]["mesh"]["pos"]))
+            return [round(max(P[k + 2] for k in range(0, len(P), 3) if abs(P[k] - x) < 1e-6), 4) for x in (1.0, 3.0)]
+        self.assertEqual(tops(1, ()), [7.5, 7.5])
+        self.assertEqual(tops(1, slope(5.5)), [round(6.0 - studio.LOT_ROOF_GAP, 4), round(7.0 - studio.LOT_ROOF_GAP, 4)])   # (under the slope)
+        self.assertEqual(tops(1, slope(7.5)), [7.5, 7.5])   # (a roof above it: its own height)
+        self.assertEqual(tops(studio.LOT_ATTIC, slope(7.5)), [round(8.0 - studio.LOT_ROOF_GAP, 4), round(9.0 - studio.LOT_ROOF_GAP, 4)])   # (a gable: up to the roof)
+        self.assertIsNone(tops(1, [((0.0, 0.0, 4.5), (4.0, 0.0, 4.5), (4.0, 2.0, 4.5)), ((0.0, 0.0, 4.5), (4.0, 2.0, 4.5), (0.0, 2.0, 4.5))]))   # (wholly under)
+        # the level tables: a lot starting from level 0 gets level -1 added under it (level 0's heights; no floor tiles)
+        hv = [float(L) for L in range(2) for x in range(2) for y in range(2)]
+        tiles = [L + 1 for L in range(2) for x in range(2) for y in range(2) for k in range(4)]
+        for low, want_lv, want_tiles in ((-1, (2, 2, 2, tuple(hv)), (2, 2, 2, tuple(tiles))),
+                                         (0, (2, 2, 3, (0.0,) * 4 + tuple(hv)), (2, 2, 3, (0,) * 16 + tuple(tiles)))):
+            graph = bytes(64) + b"\x0acWallGraph" + st.pack("<9i", 0, 0, low, 2, 2, 2, 0, 0, 0) + st.pack("<3i", 0, 0, 0)
+            package(path, [(studio.LOT_WALL_GRAPH, 0xFFFFFFFF, 5, graph, False),
+                           (0x2A51171B, 0xFFFFFFFF, 1, bytes(64) + b"\x08c3DArray" + st.pack("<3I", 2, 2, 2) + st.pack("<8f", *hv), False),
+                           (0x2A51171B, 0xFFFFFFFF, 0, bytes(64) + b"\x08c3DArray" + st.pack("<3I", 2, 2, 2) + st.pack("<32H", *tiles), False)])
+            pk = Package(path)
+            self.assertEqual((studio._lowest_level(pk), studio.lot_levels(pk), studio.lot_tiles(pk)), (low, want_lv, want_tiles))
+
     def test_a_lot_as_the_backdrop(self):
         # a lot file's own model (ground 20 x 20 tiles at height 4.5, one wall from x 5-15 at y 10, 3 high), drawn
         # around the spot asked for, half turned so the buildings stand behind the Sims, the ground there at 0
