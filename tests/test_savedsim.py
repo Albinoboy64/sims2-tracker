@@ -1,0 +1,455 @@
+"""Studio 0.73b: photo Sims as saved Sims (studio/savedsim.py), their checker (cc_check.check_saved_sim) and saving
+them into a SavedSims folder (dbpf_write.MadeFolder). The saved Sims here are built from the game's own premades, so
+the tests read the Legacy copy's install (read only) and are skipped where it isn't installed; everything written goes
+into a temporary folder. The face itself is left plain here (a stand-in for the game's face model): the real face
+model is checked by the scratch runs and the in-game test in studio/STAGE_LEDGER.md."""
+import copy
+import hashlib
+import os
+import random
+import shutil
+import struct
+import tempfile
+import types
+import unittest
+
+import helpers  # noqa: F401 - (puts the tracker folder on the path)
+import ccscan
+import dbpf
+
+try:
+    from studio import cc_check as cc
+    from studio import dbpf_write as w
+    from studio import savedsim as ss
+    from studio import studio_server
+except ImportError:
+    cc = w = ss = studio_server = None
+
+LEGACY = os.environ.get("S2T_TEST_GAME") or r"C:\Program Files (x86)\Steam\steamapps\common\The Sims 2 Legacy Collection"
+INTERNAL = "couldn't be read ("
+HAVE = ss is not None and os.path.isdir(os.path.join(LEGACY, "Base", "TSData", "Res", "Catalog", "Bins"))
+
+
+class FakeFaces:
+    """A stand-in for face3d.GameFaces with no templates or sliders: every face comes out as the plain head."""
+    TEMPLATES = ["Base"]
+    names_sliders = []
+
+    def __init__(self):
+        self.stages = {"%d|%d|0|0" % (a, s): {"uv": [], "v": [], "alpha": {}} for a in range(6) for s in (0, 1)}
+
+    def project(self, w, age, sex):
+        return []
+
+    def scale(self, name, age, value):
+        return 1.0
+
+
+class FakePlanner:
+    """Enough of face3d.Planner for savedsim.make: the faces above, no far-detail meshes, one hairstyle (the
+    premade's own, in every colour) and no outfits (so the premade's own clothes are kept)."""
+
+    def __init__(self, hair_key, sex):
+        self.model = types.SimpleNamespace(mesh=lambda name: None)
+        self.install = types.SimpleNamespace(idx={"outfits": {}})
+        parts = [{"key": hair_key, "group": "g", "sex": sex, "colour": c, "ages": 0xFF, "clone": False, "name": "hair_" + c}
+                 for c in ss.HAIR_TONES]
+        self.db = {"parts": parts, "by_key": {hair_key: parts[0]}}
+
+    def game_faces(self):
+        return FakeFaces()
+
+    def _hair_db(self):
+        return self.db
+
+    def bottom_for(self, top, age, sex):
+        return None
+
+
+def spec(sex="f", tone=2, **over):
+    s = {"name": "Test Person", "sex": sex, "fit": {"uumodnosesize": 0.5}, "tone": tone, "eye": "green", "brow": "bushy",
+         "hair": "black", "beard": "", "style": "", "outfit": "", "v": 2}
+    s.update(over)
+    return s
+
+
+_built = {}
+
+
+def build(age="Adult", sex="f", tone=2, **over):
+    """A saved Sim (savedsim.make's result), made once a test run for each set of arguments."""
+    key = repr((age, sex, tone, sorted(over.items())))
+    if key not in _built:
+        _built[key] = _build(age, sex, tone, **over)
+    return _built[key]
+
+
+def _build(age, sex, tone, **over):
+    flag, gender = ss.AGES[age][0], 1 if sex == "f" else 2
+    base = next(p for p in ss.premades(LEGACY) if (p["age"], p["gender"], p["tone"]) == (flag, gender, tone))
+    pkg = dbpf.Package(base["path"])
+    aged = next(e for e in pkg.entries if e[1] == base["group"] and e[0] == ss.T_AGED)
+    idr = next(e for e in pkg.entries if e[1] == base["group"] and e[0] == ss.T_IDR and e[2] == 1)
+    a, refs = ss.props(pkg.data(aged)), ss.read_parts(pkg.data(idr))[1]
+    hair = next(refs[a["le%d_0" % k]] for k in range(a["listcnt"]) if int(a["lk%d" % k]) == ss.K_HAIR)
+    planner = FakePlanner("%08x:%08x" % hair[1:3], sex)
+    return ss.make(planner, LEGACY, spec(sex, tone, **over), studio_server._photo_names, age)
+
+
+_worlds = {}
+
+
+def world_for(raws, **over):
+    """A world holding what the saved Sims link to (their parts and face textures) and the game's premade pieces (a
+    fresh copy each call: tests change their own)."""
+    key = (tuple(hashlib.sha256(r).hexdigest() for r in raws), repr(sorted(over.items())))
+    if key not in _worlds:
+        _worlds[key] = _world_for(raws, **over)
+    return copy.deepcopy(_worlds[key])
+
+
+def _world_for(raws, **over):
+    game = set()
+    for raw in raws:
+        pkg = dbpf.Package("x", raw=raw)
+        for e in pkg.entries:
+            d = pkg.data(e)
+            if e[0] == ss.T_IDR:
+                game |= {tuple(r) for r in ss.read_parts(d)[1] if r[1] not in (0, ss.GROUP)}
+            if e[0] == ss.T_TXMT:
+                for k, v in cc.read_rcol(d, e[0])["block"]["props"].items():
+                    if k.startswith("baseTexture"):
+                        game.add((cc.T["TXTR"], 0x1C0532FA) + ccscan.name_key(v, cc.T["TXTR"])[1:])
+    args = {"game": game, "game_groups": {0x1C0532FA}, "downloads": {}}
+    args.update(over)
+    wld = cc.World(**args)
+    for p in ss.bins_files(LEGACY):
+        wld.add_premades(p)
+    return wld
+
+
+def replace(raw, t, change, inst=None):
+    """The package with one resource's bytes changed by change(bytes)."""
+    pkg = dbpf.Package("x", raw=raw)
+    res = []
+    for e in pkg.entries:
+        d = pkg.data(e)
+        if e[0] == t and (inst is None or e[2] == inst):
+            d = change(d)
+        res.append(tuple(e[:4]) + (d,))
+    return w.package_bytes(res)
+
+
+@unittest.skipUnless(HAVE, "needs the Studio and the Legacy copy's install")
+class SavedSimTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.adult = build()
+        cls.teen = build("Teen", "m", 4, hair="red", beard="uuface-stubble2")
+        cls.world = world_for([cls.adult["raw"], cls.teen["raw"]])
+
+    def refused(self, raw, words=None, wld=None):
+        rep = cc.check_saved_sim(raw, wld or self.world)
+        self.assertFalse(rep.ok, "should have been refused")
+        self.assertFalse(any(INTERNAL in p for p in rep.problems), rep.problems)
+        if words:
+            self.assertTrue(any(words in p for p in rep.problems), rep.problems)
+
+    def test_made_saved_sims_pass(self):
+        for got in (self.adult, self.teen):
+            rep = cc.check_saved_sim(got["raw"], self.world)
+            self.assertTrue(rep.ok, rep.problems)
+            self.assertEqual(len(rep.resources), 14)
+            self.assertTrue(all(r["group"] == 0xFFFFFFFF for r in rep.resources))
+
+    def test_every_age_and_tone_has_a_premade(self):
+        have = {(p["age"], p["gender"], p["tone"]) for p in ss.premades(LEGACY)}
+        for flag, _ in ss.AGES.values():
+            for gender in (1, 2):
+                for tone in (1, 2, 3, 4):
+                    self.assertIn((flag, gender, tone), have)
+
+    def test_same_photo_sim_same_bytes(self):
+        self.assertEqual(_build("Adult", "f", 2)["raw"], self.adult["raw"])
+
+    def test_the_ordinary_checker_refuses_a_saved_sim(self):
+        """Saved Sims go only into SavedSims: the Downloads checker (cc_check.check) never passes one."""
+        self.assertFalse(cc.check(self.adult["raw"], self.world).ok)
+
+    def test_what_the_sim_is(self):
+        pkg = dbpf.Package("x", raw=self.teen["raw"])
+        a = ss.props(next(pkg.data(e) for e in pkg.entries if e[0] == ss.T_AGED))
+        self.assertEqual((a["age"], a["gender"], a["skincolor"][:8], a["haircolor"][:8]), (4, 2, "00000004", "00000004"))
+        self.assertAlmostEqual(a["stretch"], 0.94, 5)
+        mat = cc.read_rcol(next(pkg.data(e) for e in pkg.entries if e[0] == ss.T_TXMT), ss.T_TXMT)["block"]["props"]
+        self.assertEqual([mat["baseTexture%d" % k] for k in range(int(mat["numTexturesToComposite"]))],
+                         ["tmface-s4", "uuface-eye-green", "uuface-browbushy-red"])   # (no stubble on teens, as the game)
+        self.assertIn(a["eyecolor"] + ",", [mat["cafOverlay%d" % k] for k in range(int(mat["cafNumOverlays"]))])
+        bx = next(pkg.data(e) for e in pkg.entries if e[0] == ss.T_BINX)
+        self.assertEqual((ss.props(bx)["binidx"], ss.props(bx)["objectidx"]), (1, 2))
+
+    def test_written_values_are_create_a_sims(self):
+        got, held = ss.written_fit({"uumodnosesize": 1.4, "uumodjawwidth": -0.05, "uumodeyesize": 0.5, "Heart": 1.2})
+        self.assertEqual(got, {"uumodnosesize": 1.0, "uumodeyesize": 0.5, "Heart": 1.0})
+        self.assertEqual(held, 3)
+
+    def test_file_names(self):
+        self.assertEqual(ss.file_stem("Ada  O'Brien!"), "Sims 2 Tracker Ada O Brien")
+        self.assertEqual(ss.file_stem(""), "Sims 2 Tracker photo Sim")
+        self.assertTrue(w._good_name(ss.file_stem("x" * 200) + ".package"))
+
+    def test_needs_the_games_premades(self):
+        wld = world_for([self.adult["raw"]])
+        wld.premade_parts = set()
+        self.refused(self.adult["raw"], "game's own Sims couldn't be read", wld)
+
+    def test_unread_game_or_downloads_refused(self):
+        self.refused(self.adult["raw"], wld=world_for([self.adult["raw"]], game=None))
+        self.refused(self.adult["raw"], wld=world_for([self.adult["raw"]], downloads=None))
+
+    def test_a_part_the_game_hasnt_got_refused(self):
+        wld = world_for([self.adult["raw"]])
+        wld._game = {k for k in wld._game if k >> 96 != ss.T_GZPS}
+        self.refused(self.adult["raw"], "isn't in the game or Downloads", wld)
+
+    def test_a_part_in_downloads_is_noted(self):
+        pkg = dbpf.Package("x", raw=self.adult["raw"])
+        refs = ss.read_parts(next(pkg.data(e) for e in pkg.entries if e[0] == ss.T_IDR and e[2] == 1))[1]
+        hair = tuple(refs[3])
+        wld = world_for([self.adult["raw"]])
+        wld._game.discard(cc._k4(*hair))
+        wld.add_download(hair, "hair.package")
+        rep = cc.check_saved_sim(self.adult["raw"], wld)
+        self.assertTrue(rep.ok, rep.problems)
+        self.assertEqual(rep.needs_downloads, [hair[:3] + ("hair.package",)])
+
+    def test_never_over_one_of_the_games_own(self):
+        pkg = dbpf.Package("x", raw=self.adult["raw"])
+        mesh = next(tuple(e[:4]) for e in pkg.entries if e[0] == ss.T_GMDC)
+        wld = world_for([self.adult["raw"]])
+        wld._game.add(cc._k4(*mesh))
+        self.refused(self.adult["raw"], "would replace it", wld)
+
+    def test_description_changes_refused(self):
+        for change, words in (({"age": (ss.U32, 32)}, "age or sex"), ({"gender": (ss.U32, 3)}, "age or sex"),
+                              ({"stretch": (ss.F32, 0.94)}, "height"), ({"product": (ss.U32, 1)}, "fields"),
+                              ({"listcnt": (ss.U32, 6)}, None), ({"fitness": (ss.U32, 2)}, "settings"),
+                              ({"skincolor": (ss.STR, "00000005-0000-0000-0000-000000000000")}, "colour"),
+                              ({"eyecolor": (ss.STR, ss.ZERO_GUID)}, "ID"), ({"lk0": (ss.STR, "65536")}, "wear"),
+                              ({"le0_0": (ss.U32, 4)}, "wear"), ({"lk2": (ss.STR, "65537")}, None)):
+            self.refused(replace(self.adult["raw"], ss.T_AGED, lambda d: ss.with_values(d, change)), words)
+
+    def test_skin_part_must_match(self):
+        for change in ({"skintone": (ss.STR, "00000001-0000-0000-0000-000000000000")}, {"flags": (ss.U32, 0)},
+                       {"hairtone": (ss.STR, "00000002-0000-0000-0000-000000000000")}, {"extra": (ss.U32, 0)}):
+            self.refused(replace(self.adult["raw"], ss.T_GZPS, lambda d: ss.with_values(d, change)))
+
+    def test_catalogue_entry_filed_as_body_shops(self):
+        for change in ({"binidx": (ss.U32, 4)}, {"objectidx": (ss.U32, 3)}, {"iconidx": (ss.STR, "0")}):
+            self.refused(replace(self.adult["raw"], ss.T_BINX, lambda d: ss.with_values(d, change)), "Body Shop")
+
+    def test_face_record_checked(self):
+        from ts2gen import lxnr
+
+        def edit(fn):
+            def change(d):
+                got = lxnr.parse(d)
+                keys = list(got["shapes"])
+                fn(got["shapes"], keys)
+                return lxnr.build(got["version"], keys, got["shapes"])
+            return change
+
+        def far(sh, keys):
+            sh[3][0] = (0.0, 0.5, 0.0)
+
+        def drop(sh, keys):
+            keys.remove(0xF0105)
+
+        def short(sh, keys):
+            sh[3] = sh[3][:-2]
+        for fn, words in ((far, "further"), (drop, "laid out"), (short, "number of corners")):
+            self.refused(replace(self.adult["raw"], cc.SAVED["FACE_RECORD"], edit(fn)), words)
+        self.refused(replace(self.adult["raw"], cc.SAVED["FACE_RECORD"], lambda d: d + b"\0"), "left over")
+
+        def pool(d, at_vector, first):   # (a pooled vector's numbers set by hand)
+            n = struct.unpack_from("<I", d, 4)[0]
+            at = 8 + 4 * n + 4 + 2 + 12 * at_vector
+            return d[:at] + struct.pack("<3f", *first) + d[at + 12:]
+
+        def twin(d):   # (the second vector within 1e-4 of the first: the game's writer would have merged them)
+            n = struct.unpack_from("<I", d, 4)[0]
+            a = struct.unpack_from("<3f", d, 8 + 4 * n + 6)
+            return pool(d, 1, (a[0] + 5e-5, a[1], a[2]))
+        self.refused(replace(self.adult["raw"], cc.SAVED["FACE_RECORD"], lambda d: pool(d, 0, (float("nan"), 0, 0))), "real number")
+        self.refused(replace(self.adult["raw"], cc.SAVED["FACE_RECORD"], twin), "written the way")
+
+    def test_premade_pieces_must_be_unchanged(self):
+        for t in (ss.T_GMND, ss.T_CRES, ss.T_SHPE):
+            self.refused(replace(self.adult["raw"], t, lambda d: d[:-1] + bytes([d[-1] ^ 1])), "unchanged" if t != ss.T_SHPE else None)
+
+    def test_material_checked(self):
+        def prop(k, v):
+            def change(d):
+                m = cc.read_rcol(d, ss.T_TXMT)["block"]
+                old = dict(m, props=list(m["props"].items()))
+                props = dict(m["props"])
+                if v is None:
+                    props.pop(k)
+                else:
+                    props[k] = v
+                return d[:-len(ss._material_body(old))] + ss._material_body(dict(m, props=sorted(props.items())))
+            return change
+        for k, v in (("stdMatSpecPower", "3"), ("baseTexture0", "afface-s1"), ("compositeBaseTextureName", "x-diffuse"),
+                     ("cafOverlay0", "zz,"), ("paramAge", "4"), ("extra", "1"), ("baseTexture1", "uuface eye"),
+                     ("cafSkinTone", "00000001-0000-0000-0000-000000000000"), ("numTexturesToComposite", "40")):
+            self.refused(replace(self.adult["raw"], ss.T_TXMT, prop(k, v)), None)
+
+    def test_a_face_texture_the_game_hasnt_got_refused(self):
+        wld = world_for([self.adult["raw"]])
+        wld._game_ti = {k for k in wld._game_ti if k >> 32 != cc.T["TXTR"]}
+        self.refused(self.adult["raw"], "isn't one of the game's own", wld)
+
+
+@unittest.skipUnless(HAVE, "needs the Studio and the Legacy copy's install")
+class SavedSimFuzzTests(unittest.TestCase):
+    """Broken saved Sims: the checker never raises, refuses every broken header, index and cut, and a damaged byte
+    inside passes only where it's a free value (a position, a texture place)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.good = build()["raw"]
+        cls.world = world_for([cls.good])
+
+    def refused(self, raw, case):
+        rep = cc.check_saved_sim(raw, self.world)
+        self.assertFalse(rep.ok, case)
+        self.assertTrue(rep.problems[0].endswith("."), (case, rep.problems))
+        self.assertFalse(any(INTERNAL in p for p in rep.problems), (case, rep.problems))
+
+    def test_cuts_and_additions(self):
+        for cut in range(0, len(self.good), len(self.good) // 150):
+            self.refused(self.good[:cut], "cut at %d" % cut)
+        for extra in (b"\0", b"\0" * 24, b"DBPF"):
+            self.refused(self.good + extra, "added")
+
+    def test_header_and_index(self):
+        rnd = random.Random(73)
+        raw = self.good
+        for off in range(4, 96, 4):
+            cur = struct.unpack_from("<I", raw, off)[0]
+            for val in {0, 1, 0xFFFFFFFF, cur + 1, rnd.getrandbits(32)} - {cur}:
+                bad = bytearray(raw)
+                struct.pack_into("<I", bad, off, val)
+                self.refused(bytes(bad), "header %#x" % off)
+        count, off = struct.unpack_from("<2I", raw, 0x24)
+        for k in range(count):
+            for field in range(6):
+                at = off + 24 * k + 4 * field
+                cur = struct.unpack_from("<I", raw, at)[0]
+                for val in {cur ^ 1, 0, rnd.getrandbits(32)} - {cur}:
+                    bad = bytearray(raw)
+                    struct.pack_into("<I", bad, at, val)
+                    self.refused(bytes(bad), "entry %d field %d" % (k, field))
+
+    def test_each_resource_cut_or_padded(self):
+        pkg = dbpf.Package("x", raw=self.good)
+        res = [tuple(e[:4]) + (pkg.data(e),) for e in pkg.entries]
+        for k, r in enumerate(res):
+            for d in (r[4][:-1], r[4] + b"\0", r[4][:len(r[4]) // 2]):
+                bad = list(res)
+                bad[k] = r[:4] + (d,)
+                self.refused(w.package_bytes(bad), "resource %d" % k)
+
+    def test_random_damage(self):
+        rnd = random.Random(2027)
+        pkg = dbpf.Package("x", raw=self.good)
+        free = []   # (where the meshes' and the face record's numbers are: a changed one there can still be a good Sim)
+        for e in pkg.entries:
+            if e[0] in (ss.T_GMDC, cc.SAVED["FACE_RECORD"]):
+                free.append((e[4], e[4] + e[5]))
+        refused = 0
+        for n in range(300):
+            bad = bytearray(self.good)
+            spots = sorted({rnd.randrange(len(bad)) for _ in range(rnd.choice((1, 2, 4)))})
+            for s in spots:
+                bad[s] ^= rnd.randrange(1, 256)
+            rep = cc.check_saved_sim(bytes(bad), self.world)
+            self.assertFalse(any(INTERNAL in p for p in rep.problems), rep.problems)
+            if rep.ok:
+                self.assertTrue(all(any(a <= s < b for a, b in free) for s in spots), "a change outside the free values passed")
+            else:
+                refused += 1
+        self.assertGreater(refused, 50)
+
+    def test_junk(self):
+        rnd = random.Random(10)
+        for n in range(200):
+            size = rnd.choice((0, 1, 96, 120, 1000))
+            self.refused(bytes(rnd.getrandbits(8) for _ in range(size)), "junk")
+        self.refused(None, "not bytes")
+
+
+@unittest.skipUnless(HAVE, "needs the Studio and the Legacy copy's install")
+class SavedSimFolderTests(unittest.TestCase):
+    """Saving into SavedSims: the same temporary name, read back, record and Undo as Downloads."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.raw = build()["raw"]
+        cls.world = world_for([cls.raw])
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="s2t-test-")
+        self.user = os.path.join(self.tmp, "The Sims 2")
+        self.downloads = os.path.join(self.user, "Downloads")
+        os.makedirs(self.downloads)
+        self.open = False
+        self.made = w.MadeFolder(self.downloads, os.path.join(self.tmp, "data"), lambda: self.open)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def files(self):
+        return sorted(os.path.relpath(os.path.join(d, f), self.user) for d, _, fs in os.walk(self.user) for f in fs)
+
+    def test_saved_into_savedsims_and_undone(self):
+        rec = self.made.save("Sims 2 Tracker Test", self.raw, self.world, "the saved Sim", place="savedsims")
+        self.assertEqual(self.files(), [os.path.join("SavedSims", "Sims 2 Tracker Test.package")])
+        self.assertEqual((rec["place"], rec["state"]), ("savedsims", "saved"))
+        self.assertEqual(self.made.manifest()["made"][0]["place"], "savedsims")
+        with self.assertRaises(w.Refused):
+            self.made.undo("Sims 2 Tracker Test.package")        # (not in Downloads)
+        self.made.undo("Sims 2 Tracker Test.package", "savedsims")
+        self.assertEqual(self.files(), [])
+        kept = [os.path.join(d, f) for d, _, fs in os.walk(os.path.join(self.tmp, "data", "made", "undone")) for f in fs]
+        self.assertEqual(len(kept), 1)
+
+    def test_never_while_the_game_is_open(self):
+        self.open = True
+        with self.assertRaises(w.Refused) as e:
+            self.made.save("Sims 2 Tracker Test", self.raw, self.world, place="savedsims")
+        self.assertIn("SavedSims", str(e.exception))
+        self.assertEqual(self.files(), [])
+
+    def test_never_over_a_file(self):
+        os.makedirs(os.path.join(self.user, "SavedSims"))
+        with open(os.path.join(self.user, "SavedSims", "Sims 2 Tracker Test.package"), "wb") as f:
+            f.write(b"theirs")
+        with self.assertRaises(w.Refused):
+            self.made.save("Sims 2 Tracker Test", self.raw, self.world, place="savedsims")
+        with open(os.path.join(self.user, "SavedSims", "Sims 2 Tracker Test.package"), "rb") as f:
+            self.assertEqual(f.read(), b"theirs")
+
+    def test_each_place_takes_only_its_own(self):
+        with self.assertRaises(w.Refused):
+            self.made.save("Sims 2 Tracker Test", self.raw, self.world)       # a saved Sim into Downloads
+        recolour = [(cc.T["TXTR"], cc.GROUP) + cc.name_key("##0x1c050000!s2t_x_txtr", cc.T["TXTR"])[1:] + (b"x",)]
+        with self.assertRaises(w.Refused):
+            self.made.save("Something", w.package_bytes(recolour), self.world, place="savedsims")
+        with self.assertRaises(w.Refused):
+            self.made.save("Something", self.raw, self.world, place="elsewhere")
+        self.assertEqual(self.files(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

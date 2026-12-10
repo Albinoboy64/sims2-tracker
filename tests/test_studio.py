@@ -2013,6 +2013,50 @@ class StudioRoutes(TempCase):
         with self.assertRaisesRegex(video.VideoError, "internet"):
             conn.connect()
 
+    def test_photo_sim_into_the_game_and_undo(self):
+        """(0.73b) Put in the game: refused while the 3D files aren't read; then (the maker and the checker stood in
+        for, the game folder a temporary one) saved into SavedSims with a record, listed, refused while the game is
+        open, and Undo moves the file out."""
+        from studio import cc_check, dbpf_write, savedsim
+        sim = {"name": "Dolma", "sex": "f", "fit": {"uumodnosesmallbig": 0.4}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black", "v": 2}
+        sid = self.req("POST", "/api/studio/photosim", {"sim": sim})[1]["id"]
+        for body in ({"id": "nope"}, {"id": sid, "age": "Toddler"}):
+            self.assertEqual(self.req("POST", "/api/studio/photosim/ingame", body)[0], 400)
+        code, got = self.req("POST", "/api/studio/photosim/ingame", {"id": sid, "hood": "nowhere"})
+        self.assertEqual(code, 200)
+        self.assertIn("aren't read yet", got["error"])          # (no 3D files in the test game)
+        self.assertEqual(self.req("GET", "/api/studio/photosim/ingame?hood=nowhere"), (200, {"sims": []}))
+        game = os.path.join(self.data, "fake game")
+        os.makedirs(os.path.join(game, "Downloads"))
+        running = [False]
+
+        def ok(*a):
+            return cc_check.Report()
+        planner = mock.Mock(status=lambda: "ready", game_faces=lambda: object())
+        made = {"raw": b"made", "file": "Sims 2 Tracker Dolma", "age": "Teen", "held": 2, "kept_clothes": False, "hair": None}
+        with mock.patch.object(server.Handler, "_get_planner", lambda h: planner), \
+                mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g"), lambda: running[0]))), \
+                mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: object()), \
+                mock.patch.object(studio, "_game_running", lambda: running[0]), \
+                mock.patch.object(savedsim, "make", lambda planner, install, spec, names, age: dict(made, age=age or "Adult")), \
+                mock.patch.object(cc_check, "check_saved_sim", ok), mock.patch.object(cc_check, "check_saved_sim_file", ok):
+            code, got = self.req("POST", "/api/studio/photosim/ingame", {"id": sid, "hood": "x", "age": "Teen"})
+            self.assertEqual((code, got.get("file"), got.get("age"), got.get("held")), (200, "Sims 2 Tracker Dolma.package", "Teen", 2), got)
+            with open(os.path.join(game, "SavedSims", "Sims 2 Tracker Dolma.package"), "rb") as fh:
+                self.assertEqual(fh.read(), b"made")
+            got = self.req("POST", "/api/studio/photosim/ingame", {"id": sid, "hood": "x"})[1]     # (a second: its own name)
+            self.assertEqual(got.get("file"), "Sims 2 Tracker Dolma 2.package", got)
+            listed = self.req("GET", "/api/studio/photosim/ingame?hood=x")[1]["sims"]
+            self.assertEqual([(r["file"], r["tag"], r["state"]) for r in listed], [("Sims 2 Tracker Dolma.package", sid, "saved"), ("Sims 2 Tracker Dolma 2.package", sid, "saved")])
+            running[0] = True
+            self.assertIn("is open", self.req("POST", "/api/studio/photosim/ingame", {"id": sid, "hood": "x"})[1]["error"])
+            self.assertIn("is open", self.req("POST", "/api/studio/photosim/ingame/undo", {"hood": "x", "file": "Sims 2 Tracker Dolma.package"})[1]["error"])
+            running[0] = False
+            self.assertEqual(self.req("POST", "/api/studio/photosim/ingame/undo", {"hood": "x", "file": "Sims 2 Tracker Dolma.package"}), (200, {"ok": True}))
+            self.assertEqual(sorted(os.listdir(os.path.join(game, "SavedSims"))), ["Sims 2 Tracker Dolma 2.package"])
+            self.assertIn("no record", self.req("POST", "/api/studio/photosim/ingame/undo", {"hood": "x", "file": "Sims 2 Tracker Dolma.package"})[1]["error"])
+            self.assertEqual(len(self.req("GET", "/api/studio/photosim/ingame?hood=x")[1]["sims"]), 1)
+
     def test_photo_sims_through_the_routes(self):
         sim = {"name": "Dolma", "sex": "f", "fit": {"uumodnosesmallbig": 0.4}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black"}
         code, got = self.req("POST", "/api/studio/photosim", {"sim": sim})

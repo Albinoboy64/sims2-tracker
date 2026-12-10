@@ -1668,3 +1668,41 @@ Full notes in the session notes (`model_research_8dec_part3.md`). What each open
   built from the adult one as the game does; adult clips on teens scaled in height only; the elder stoop on borrowed
   clips; Sims-style movement eased and overshot as the game's own moves, with the game's talking jaw; Create-a-Sim's
   camera and lights in Studio and the tracker's Faces; a Body menu for photo Sims.
+- **0.73b:** photo Sims into the game as saved Sims (owner, 10 Dec, after gates g1-g6). "Put in the game" in a
+  saved photo Sim's dialog, with an Age in the game menu, a second click to confirm, and Undo.
+  - `studio/savedsim.py` starts from one of the game's own premades of that age, sex and skin tone (133 premades
+    pass the strict reading, covering every age, sex and tone), keeps its own pieces byte for byte, and changes:
+    the baked face record (every key of every age and sex, LOD0 and LOD15, by the game's formula from one set of
+    written values: sliders with Create-a-Sim's dead zone and ±1, templates 0-1); the face meshes moved by the same
+    offsets (within 0.15 mm of the record); the face material's layers (skin, eyes, facial hair, make-up, brows, as
+    the photo Sim's); the description (age, sex, skin, eye and hair colours, the teen's 0.94 height); the hair and
+    the chosen clothes (the game's own, or the premade's when theirs aren't made for that age).
+  - `cc_check.check_saved_sim` reads every resource strictly: exactly the kinds a saved Sim has, all in
+    0xFFFFFFFF, none over the game's own (the game's UserData and NeighborhoodTemplate folders left out: their
+    character files share the premades' numbers by design), the description's fields and values, the skin part,
+    every part the Sim wears in the game or Downloads, the face record laid out as the game writes it (each key's
+    corners, nothing moved over 10 cm, the vectors pooled as the game pools them; a check in 1 ms instead of
+    rebuilding the record in 0.6 s), the premade's own pieces unchanged, every face texture one of the game's.
+  - Tests: `tests/test_savedsim.py` (28, about 17 s, skipped where the Legacy install isn't there): made Sims pass,
+    each rule refused, and fuzzing (every header and index field, each resource cut or padded, 150 cuts, 300 random
+    byte changes passing only inside the meshes' and face record's free numbers, junk); saving and Undo into a
+    temporary SavedSims. `test_studio` covers the routes with the maker stood in for.
+  - Tried by hand on a scratch copy of the Legacy saves: Test Ana saved (346 KB) into the copy's SavedSims, listed
+    with Undo, and Undo moved the file into the data folder's `undone`.
+  - In the Legacy game (10 Dec): three photo Sims put in with the same code as the button (b25 with the Sims-style
+    face, made an adult; g49 from a portrait; Test Ben), 340-361 KB each. All three were listed in Create-a-Sim's
+    Sim Bin with the custom content star, loaded with their own faces, skin tones and hair colours, and were accepted
+    as the Photosim family (E001_User00496-498). Each character file's face record is the saved Sim file's exactly
+    on all 20 non-baby keys (0 mm). Undo then moved the three files out and the empty SavedSims folder was removed.
+    A baby wasn't made this time: g5 already showed a saved Sim's babies follow the exact birth maths once its face
+    record is right, which these are. The game stopped at start-up once with a runtime error while the screensaver
+    was on, and started normally with the screen on.
+  - With no hairstyle chosen, a Sim keeps the hairstyle of the premade they're built from, which can be a hat (g49
+    got a cowboy hat style). The game's hat styles aren't named as hats, so this is noted rather than guessed at.
+  - Fresh-eyes review: nothing could write outside SavedSims, Downloads' made folder or the data folder, or replace a
+    player's file. Fixed from it: a damaged or unfinished save is listed with its Undo; a file that can't be read
+    back stays recorded for Undo; a damaged record is shown in the dialog; the game's index is kept only while none
+    of its 1,700 packages changes (0.2 s to check) and never when the game couldn't be read; a game with no Downloads
+    folder counts as empty Downloads without borrowing a temporary folder; "Try again" left off where it can't help.
+  - Not carried: a fit or fat body shape (AGED fitness stays 0). The Sim Bin keeps its own picture cache, so a Sim
+    saved under a name used before can show the old picture until the game draws it again.

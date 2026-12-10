@@ -4043,6 +4043,120 @@ def _scenes(h):
     return Scenes(data_dir)
 
 
+# ---- 0.73b: a photo Sim into the game as a saved Sim (studio/savedsim.py; written only by dbpf_write.MadeFolder) ----
+_saved_world = {"key": None, "world": None}
+
+
+def _game_running():
+    import server
+    return server.running_game() is not None
+
+
+def _ingame_place(h, sc, hood_key):
+    """(game folder, its install, MadeFolder) for the neighbourhood's game; Bad if it can't be found. Each game folder
+    keeps its own record of what was made, in <data>/studio/games/<id>."""
+    import discovery
+    from studio import dbpf_write
+    game = _game_of(h, hood_key)
+    if not game or not os.path.isdir(game):
+        raise Bad("the game's folder for this neighbourhood wasn't found")
+    install = discovery.install_for(game)
+    if not install:
+        raise Bad("the game that plays this neighbourhood wasn't found")
+    gid = hashlib.sha1(os.path.normcase(os.path.abspath(game)).encode("utf-8")).hexdigest()[:12]
+    made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(sc.root, "games", gid), _game_running)
+    return game, install, made
+
+
+def _saved_sim_world(install, downloads):
+    """cc_check's world for saved Sims: the install's packages (savedsim.game_packages) and Downloads (none there if
+    the game has no Downloads folder). Kept while neither changes (each package's size and time), so a second saved
+    Sim doesn't wait for the game's 1,700 packages again; a world that couldn't read the game isn't kept."""
+    from studio import cc_check, savedsim
+    pkgs = savedsim.game_packages(install)
+
+    def stamp(paths):
+        out = []
+        for p in paths:
+            try:
+                st = os.stat(p)
+                out.append((p, st.st_size, st.st_mtime_ns))
+            except OSError:
+                out.append((p, -1, -1))
+        return tuple(out)
+    dl = sorted(os.path.join(dp, f) for dp, _, fs in os.walk(downloads) for f in fs if f.lower().endswith(".package"))
+    key = (os.path.normcase(install), os.path.normcase(downloads), stamp(pkgs), stamp(dl))
+    with _lock:
+        if _saved_world["key"] == key:
+            return _saved_world["world"]
+    world = cc_check.World.from_install(pkgs, downloads if os.path.isdir(downloads) else "")
+    if world.game_read and world.premade_parts:
+        with _lock:
+            _saved_world.update(key=key, world=world)
+    return world
+
+
+def photo_sims_in_game(h, sc, hood_key):
+    """The photo Sims the tracker put into this neighbourhood's game (not undone): [{file, tag, what, made, needs}]."""
+    from studio import dbpf_write
+    try:
+        _, _, made = _ingame_place(h, sc, hood_key)
+        m = made.manifest()
+    except dbpf_write.Refused as e:
+        return {"sims": [], "error": str(e)}
+    except Bad:
+        return {"sims": []}
+    # every one still there, also a damaged or unfinished save (so its Undo shows): pending ones only while the file is
+    out = [{"file": r["file"], "tag": r.get("tag"), "what": r.get("what"), "made": r.get("made"), "state": r["state"],
+            "needs": len(r.get("needs_downloads") or [])}
+           for r in m["made"] if r.get("place") == "savedsims" and not r.get("undone")
+           and (r["state"] != "pending" or os.path.isfile(os.path.join(made.saved_sims, r["file"])))]
+    return {"sims": out}
+
+
+def photo_sim_into_game(h, sc, body):
+    """Make the photo Sim body["id"] as a saved Sim and save it into the game's SavedSims folder (the player's
+    click, with the game closed: MadeFolder.save checks that, checks the package and writes it safely)."""
+    from studio import dbpf_write, savedsim
+    sid, age = body.get("id"), body.get("age") or None
+    if not isinstance(sid, str) or not re.fullmatch(r"[0-9a-f]{16}", sid) or (age is not None and age not in savedsim.AGES):
+        raise Bad("bad request")
+    spec = next((x for x in sc.photo_sims()["sims"] if x["id"] == sid), None)
+    if spec is None:
+        raise Bad("that photo Sim isn't one the Studio knows")
+    planner = h._get_planner()
+    if planner.status() != "ready" or planner.game_faces() is None:
+        return {"error": "Couldn't put them in the game: the game's 3D files aren't read yet. Try again in a moment."}
+    game, install, made = _ingame_place(h, sc, body.get("hood", ""))
+    if _game_running():
+        return {"error": "Couldn't put them in the game: The Sims 2 is open. Close the game, then try again."}
+    try:
+        got = savedsim.make(planner, install, spec, _photo_names, age)
+    except savedsim.Cannot as e:
+        return {"error": "Couldn't put them in the game: %s." % e}
+    world = _saved_sim_world(install, made.downloads)
+    stem, n = got["file"], 2
+    while os.path.lexists(os.path.join(made.saved_sims, stem + ".package")):
+        stem, n = "%s %d" % (got["file"], n), n + 1
+    try:
+        rec = made.save(stem, got["raw"], world, "the saved Sim “%s”" % spec["name"], place="savedsims", tag=sid)
+    except dbpf_write.Refused as e:
+        return {"error": str(e)}
+    return {"file": rec["file"], "age": got["age"], "held": got["held"], "kept_clothes": got["kept_clothes"],
+            "needs": len(rec.get("needs_downloads") or [])}
+
+
+def photo_sim_out_of_game(h, sc, body):
+    """Undo: the saved Sim's file moved out of SavedSims into the tracker's data folder (never deleted)."""
+    from studio import dbpf_write
+    _, _, made = _ingame_place(h, sc, body.get("hood", ""))
+    try:
+        made.undo(body.get("file"), "savedsims")
+    except dbpf_write.Refused as e:
+        return {"error": str(e)}
+    return {"ok": True}
+
+
 def handle_get(h, path, qs):
     """A GET under /studio/ or /api/studio/. h is server.Handler; returns its reply."""
     if path.startswith("/studio/mp/"):
@@ -4151,6 +4265,8 @@ def handle_get(h, path, qs):
             got = {n: 1 for n in names if re.fullmatch(SLIDER, n) and n not in NOT_FITTED}
             got.update({n: 2 for n in TEMPLATES if n in names})   # (face templates: 0-1 mixes, which the dialog's slider list leaves out)
             return h._send(200, {"sliders": got})
+        if path == "/api/studio/photosim/ingame":   # (0.73b: the photo Sims put into this neighbourhood's game)
+            return h._send(200, photo_sims_in_game(h, _scenes(h), qs.get("hood", [""])[0]))
         if path == "/api/studio/photosims":
             planner = h._get_planner()
             if PHOTO_GAME_MODEL and planner.status() == "ready":   # (0.64: older photo Sims moved to the game's face model, once)
@@ -4359,6 +4475,10 @@ def handle_post(h, path, body):
             return h._send(200, sc.save_photo_sim(body.get("sim"), body.get("id")))
         if path == "/api/studio/photosim/delete":
             return h._send(200, sc.delete_photo_sim(body.get("id")))
+        if path == "/api/studio/photosim/ingame":   # (0.73b: into the game as a saved Sim, on the player's click)
+            return h._send(200, photo_sim_into_game(h, sc, body))
+        if path == "/api/studio/photosim/ingame/undo":
+            return h._send(200, photo_sim_out_of_game(h, sc, body))
         if path == "/api/studio/photo/fit":
             rows, deltas = body.get("rows"), body.get("d")
             if body.get("sex") not in ("f", "m") or not isinstance(rows, list) or not isinstance(deltas, list) or not 10 <= len(rows) == len(deltas) <= 600:
@@ -4470,8 +4590,8 @@ def handle_post(h, path, body):
 
 # Every route Studio serves (a test checks each handler's path is listed; one example for each pattern), so the
 # cross-site and hostile-request checks cover them all
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json",
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/sounds/voices1.json",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/photo/hairs.json", "/api/studio/photo/outfits.json"]
-POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench"]
+POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench"]

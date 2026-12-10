@@ -1,0 +1,656 @@
+"""Studio 0.73b: a photo Sim as a saved Sim, a package for the game's SavedSims folder that Create-a-Sim's Sim Bin
+lists, as Body Shop's saved Sims are (gates g1-g6 in STAGE_LEDGER.md; rules in studio/README.md, Saved Sims).
+
+How one is made. Nothing here writes a file: make() returns the package's bytes, and only MadeFolder.save (dbpf_write)
+writes, after the checker (cc_check.check_saved_sim) has passed them.
+- The start is one of the game's own premade Sims of the same life stage, sex and skin tone, from
+  Catalog\\Bins\\globalcatbin.bundle.package: its 14 records (the AGED, the baked face 0xCCCEF852, the skin part, the
+  face mesh pieces, its material, three part lists and the catalogue entry), moved to the file's own group
+  0xFFFFFFFF as every Body Shop saved Sim is. Their names stay (every saved Sim shares them; g2).
+- The baked face is the photo Sim's: for each of its 24 keys (six life stages, both sexes, near and far detail) the
+  premade's own corners and texture places are kept and each corner's offset is the photo Sim's, built by the game's
+  formula (face3d.GameFaces: templates and sliders, the same values at every age). The far-detail (LOD15) keys use the
+  game's far-detail heads, templates and sliders the same way. Slider values are held within Create-a-Sim's -1..1 with
+  its dead zone (|v| < 0.075 is 0), as a Sim saved from Create-a-Sim would have them.
+- The face meshes the Sim Bin's preview draws are moved by the same amounts (g1: the preview draws the file's mesh,
+  play uses the baked face, so they must agree).
+- Skin tone (the premade already has it), eye colour, brows, facial hair and make-up are set in the face's material
+  and the AGED the way Create-a-Sim writes them; hair and clothes are the game's (or Downloads') own parts, linked by
+  their keys and never copied.
+- The catalogue entry is filed as Body Shop files a saved Sim (the "saved Sims" collection).
+"""
+import hashlib
+import math
+import os
+import re
+import struct
+
+import dbpf
+import face3d
+from ts2gen import lxnr
+
+T_AGED, T_IDR, T_GZPS, T_BINX = 0xAC598EAC, 0xAC506764, 0xEBCF3E27, 0x0C560F39
+T_GMDC, T_GMND, T_CRES, T_SHPE, T_TXMT, T_FACE = 0xAC4F8687, 0x7BA3838C, 0xE519C933, 0xFC6EB1F7, 0x49596978, lxnr.T_LXNR
+T_OVERLAY = 0x2C1FD8A1
+GROUP = 0xFFFFFFFF                                  # a package's own group, as every Body Shop saved Sim uses
+SAVED_BIN = (0x6C4F359D, 0x0FFEFEFE, 0x0FFE0001)    # the "saved Sims" collection a Body Shop saved Sim is filed in
+BINS = ("Catalog", "Bins", "globalcatbin.bundle.package")
+# the records a premade (and so a saved Sim) has, by kind: 3 part lists, 2 meshes and 2 mesh nodes
+KINDS = sorted([T_FACE, T_AGED, T_IDR, T_GZPS, T_GMDC, T_GMND, T_GMDC, T_CRES, T_IDR, T_SHPE, T_BINX, T_IDR, T_TXMT, T_GMND])
+AGES = {"Child": (2, 1), "Teen": (4, 2), "Adult": (8, 3), "Elder": (16, 4)}   # AGED age flag, face stage
+HAIR_TONES = ("black", "brown", "blond", "red", "grey")   # the game's hair tones 1-5
+ZERO_GUID = "00000000-0000-0000-0000-000000000000"
+DEAD_ZONE, LIMIT = 0.075, 1.0    # Create-a-Sim snaps |v| < 0.075 to 0; Studio writes within -1..1 (plan A5)
+# the parts a Sim wears, by their AGED key: hair, face (their own skin part), top, whole body, bottom
+K_HAIR, K_FACE, K_TOP, K_BODY, K_BOTTOM = 0x10001, 0x10002, 0x10004, 0x10008, 0x10010
+
+CPF = bytes.fromhex("e050e7cb")   # a binary property set starts so
+U32, STR, BOOL, F32, S32 = 0xEB61E4F7, 0x0B8BEA18, 0xCBA908E1, 0xABC78708, 0x0C264712
+
+
+class Cannot(ValueError):
+    """Why a saved Sim couldn't be made, as a plain sentence."""
+
+
+# ---------------------------------------------------------------- property sets, field by field
+XML_KINDS = {"AnyUint32": U32, "AnyString": STR, "AnySint32": S32, "AnyBoolean": BOOL, "AnyFloat32": F32}
+
+
+def _xml_fields(d):
+    """An XML property set (some of the game's own are) as fields, each of the kind its tag says."""
+    import xml.etree.ElementTree as ElementTree
+    if b"<!" in d:
+        raise Cannot("a premade's record isn't a property set the tracker reads")
+    try:
+        root = ElementTree.fromstring(d.decode("utf-8"))
+    except (ElementTree.ParseError, UnicodeDecodeError, ValueError):
+        raise Cannot("a premade's record isn't a property set the tracker reads") from None
+    out = []
+    for el in root:
+        t, text = XML_KINDS.get(el.tag), (el.text or "").strip()
+        if t is None or not el.get("key"):
+            raise Cannot("a premade's record isn't a property set the tracker reads")
+        try:
+            v = (text if t == STR else text.lower() in ("true", "1") if t == BOOL else float(text) if t == F32
+                 else int(text, 0))
+            out.append((t, el.get("key"), raw_of(t, v)))
+        except (ValueError, struct.error):
+            raise Cannot("a premade's record isn't a property set the tracker reads") from None
+    return out
+
+
+def fields(d):
+    """A property set as [(type, key, raw value bytes)] in file order (kinds kept exactly). An XML one (some of the
+    game's catalogue entries) is read as the binary one Body Shop writes."""
+    if d[:5] == b"<?xml":
+        return _xml_fields(d)
+    if d[:4] != b"\xe0\x50\xe7\xcb" or struct.unpack_from("<H", d, 4)[0] != 2:
+        raise Cannot("a premade's record isn't a property set the tracker reads")
+    o, out = 10, []
+    for _ in range(struct.unpack_from("<I", d, 6)[0]):
+        t, n = struct.unpack_from("<II", d, o)
+        o += 8
+        k = d[o:o + n].decode("latin1")
+        o += n
+        size = struct.unpack_from("<I", d, o)[0] + 4 if t == STR else 1 if t == BOOL else 4
+        out.append((t, k, d[o:o + size]))
+        o += size
+    if o != len(d):
+        raise Cannot("a premade's record isn't a property set the tracker reads")
+    return out
+
+
+def value(f):
+    t, _, raw = f
+    if t == STR:
+        return raw[4:].decode("latin1")
+    if t == BOOL:
+        return bool(raw[0])
+    if t == F32:
+        return struct.unpack("<f", raw)[0]
+    return struct.unpack("<i" if t == S32 else "<I", raw)[0]
+
+
+def props(d):
+    return {k: value((t, k, raw)) for t, k, raw in fields(d)}
+
+
+def raw_of(t, v):
+    if t == STR:
+        b = str(v).encode("latin1")
+        return struct.pack("<I", len(b)) + b
+    if t == BOOL:
+        return bytes([1 if v else 0])
+    if t == F32:
+        return struct.pack("<f", v)
+    return struct.pack("<i" if t == S32 else "<I", v)
+
+
+def property_set(fs):
+    """Bytes from [(type, key, raw)], the keys in the game's order (sorted, as every premade's are)."""
+    fs = sorted(fs, key=lambda f: f[1])
+    body = b"".join(struct.pack("<II", t, len(k)) + k.encode("latin1") + raw for t, k, raw in fs)
+    return b"\xe0\x50\xe7\xcb" + struct.pack("<HI", 2, len(fs)) + body
+
+
+def with_values(d, changes, drop=()):
+    """A property set with some values changed or added ({key: (type, value)}) and keys matching `drop` left out."""
+    fs = [f for f in fields(d) if f[1] not in changes and not any(re.fullmatch(p, f[1]) for p in drop)]
+    fs += [(t, k, raw_of(t, v)) for k, (t, v) in changes.items()]
+    return property_set(fs)
+
+
+def part_list(refs, head=0xDEADBEEF):
+    return struct.pack("<3I", head, 2, len(refs)) + b"".join(struct.pack("<4I", *r) for r in refs)
+
+
+def read_parts(d):
+    head, ver, n = struct.unpack_from("<3I", d)
+    if ver != 2 or len(d) != 12 + 16 * n:
+        raise Cannot("a premade's part list isn't one the tracker reads")
+    return head, [struct.unpack_from("<4I", d, 12 + 16 * k) for k in range(n)]
+
+
+# ---------------------------------------------------------------- the game's premades and overlays
+_PREMADES, _OVERLAYS = {}, {}
+
+
+def bins_files(install):
+    """The globalcatbin packages of an install (the base game's and each pack's), in the game's order."""
+    out = []
+    for root, dirs, files in os.walk(install):
+        dirs.sort()
+        here = os.path.normcase(root)
+        if here.endswith(os.path.normcase(os.path.join(*BINS[:2]))):
+            out += [os.path.join(root, f) for f in sorted(files) if f.lower() == BINS[2]]
+    return out
+
+
+def game_packages(install):
+    """The install's packages for the saved-Sim checker's world (cc_check.World.from_install). The game's own
+    UserData and NeighborhoodTemplate folders are left out: their character files are copies of the premades, sharing
+    the saved Sims' own resource numbers by design, so they aren't resources a saved Sim could replace."""
+    out = []
+    for root, dirs, files in os.walk(install):
+        dirs[:] = sorted(d for d in dirs if d.lower() not in ("userdata", "neighborhoodtemplate"))
+        out += [os.path.join(root, f) for f in sorted(files) if f.lower().endswith(".package")]
+    return out
+
+
+def premades(install):
+    """Every human premade with the full record set: [{"path", "group", "age", "gender", "tone"}], read once per
+    install (keyed by the files' sizes and times)."""
+    paths = bins_files(install)
+    sig = []
+    for p in paths:
+        try:
+            st = os.stat(p)
+            sig.append((p, st.st_size, st.st_mtime_ns))
+        except OSError:
+            continue
+    got = _PREMADES.get(install)
+    if got and got[0] == sig:
+        return got[1]
+    out = []
+    for p, _, _ in sig:
+        try:
+            pkg = dbpf.Package(p)
+        except (OSError, ValueError):
+            continue
+        by = {}
+        for e in pkg.entries:
+            by.setdefault(e[1], []).append(e)
+        for g, ents in sorted(by.items()):
+            aged = [e for e in ents if e[0] == T_AGED and e[2] == 1]
+            if not aged or sorted(e[0] for e in ents) != KINDS:
+                continue
+            try:
+                a = props(pkg.data(aged[0]))
+            except (Cannot, struct.error, ValueError, IndexError, UnicodeError):
+                continue
+            tone = str(a.get("skincolor", ""))
+            if a.get("species") != 1 or not re.fullmatch(r"0000000[1-4]-0000-0000-0000-000000000000", tone)                     or not _usable(pkg, ents, a):
+                continue
+            binary = all(pkg.data(e)[:4] == CPF for e in ents if e[0] in (T_AGED, T_GZPS, T_BINX))
+            out.append({"path": p, "group": g, "age": a.get("age"), "gender": a.get("gender"), "tone": int(tone[7]),
+                        "binary": binary})
+    out.sort(key=lambda x: not x["binary"])   # (those stored as Body Shop stores them first: the in-game gates used them)
+    _PREMADES[install] = (sig, out)
+    return out
+
+
+def _usable(pkg, ents, a):
+    """Whether a premade is laid out exactly as the checker (cc_check.check_saved_sim) wants a saved Sim: its
+    description and skin part with the fields every plain premade has, and its meshes, shape and material readable
+    by the strict readers. (Some premades carry extra fields or an older layout: those are left alone.)"""
+    from studio import cc_check
+    try:
+        if {k for k in a if not re.fullmatch(r"l[eks]\d+(_0)?", k)} != cc_check.AGED_FIELDS or a.get("age") not in cc_check.SAVED_STAGES:
+            return False
+        if (a["activecat"], a["fitness"], a["validparts"], a["skeletonkeyidx"], a["creatorid"]) != (1, 0, 65535, 2, ZERO_GUID):
+            return False
+        for e in ents:
+            d = pkg.data(e)
+            if e[0] == T_GZPS:
+                sk = props(d)
+                if set(sk) != set(cc_check.SKIN_FIELDS) or any(sk[k] != v for k, v in cc_check.SKIN_FIELDS.items()
+                                                                if k not in ("age", "gender", "hairtone", "skintone")):
+                    return False
+            elif e[0] in (T_TXMT, T_SHPE, T_GMDC):
+                r = cc_check.read_rcol(d, e[0])
+                if e[0] == T_TXMT and not re.fullmatch(r"#0x[0-9a-f]{8}!ss_customFace_0x[0-9a-f]{8}_[0-5]_[01]_cmpm_txmt", r["name"]):
+                    return False
+        return True
+    except (cc_check.Bad, Cannot, struct.error, ValueError, KeyError, IndexError, UnicodeError):
+        return False
+
+
+def overlay_families(install):
+    """{overlay name ("uuface_eye_dkblue"): family GUID} from the install's Skins packages, read once."""
+    got = _OVERLAYS.get(install)
+    if got is not None:
+        return got
+    out = {}
+    for root, dirs, files in os.walk(install):
+        dirs.sort()
+        for f in sorted(files):
+            if f.lower() != "skins.package":
+                continue
+            try:
+                pkg = dbpf.Package(os.path.join(root, f))
+            except (OSError, ValueError):
+                continue
+            for e in pkg.entries:
+                if e[0] != T_OVERLAY:
+                    continue
+                try:
+                    d = pkg.data(e)
+                    p = props(d) if d[:4] == b"\xe0\x50\xe7\xcb" else dict(re.findall(r'key="([^"]+)"[^>]*>([^<]*)<', d.decode("utf-8", "replace")))
+                except (Cannot, struct.error, ValueError, IndexError, UnicodeError):
+                    continue
+                name, fam = str(p.get("name", "")).lower(), str(p.get("family", "")).lower()
+                if name and re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", fam):
+                    out.setdefault(name, fam)
+    _OVERLAYS[install] = out
+    return out
+
+
+# ---------------------------------------------------------------- the face
+def written_fit(fit):
+    """A photo Sim's face values as a Sim saved from Create-a-Sim has them: templates 0..1, sliders within -1..1
+    with the dead zone. (values, how many were brought in)."""
+    out, held = {}, 0
+    for k, v in fit.items():
+        v = float(v)
+        if re.fullmatch(r"uumod[a-z]+", k):
+            w = 0.0 if abs(v) < DEAD_ZONE else max(-LIMIT, min(LIMIT, v))
+        else:
+            w = max(0.0, min(1.0, v))
+        held += abs(w - v) > 1e-6
+        if w:
+            out[k] = w
+    return out, held
+
+
+def _head_name(age, s01, lod15=False):
+    pf = face3d.HEAD_PFX[age]
+    pf = pf if len(pf) == 2 else pf + ("f" if s01 else "m")
+    return pf + "Face" + ("LOD15" if lod15 else "")
+
+
+def _far_offsets(planner, gf, w, age, s01):
+    """(head, offsets) on a stage's far-detail head (LOD15), by the same formula on the game's far-detail meshes
+    (<stage>Arch<name>LOD15, <slider>LOD15); the hairneck points take no template term. None if the game hasn't the
+    head. Measured on the premades: within 0.1 mm at the median and 2.2 mm at most of what the game stored."""
+    model = planner.model
+    H = model.mesh(_head_name(age, s01, True))
+    if not H:
+        return None
+    n = len(H.v)
+    st = gf.stages.get("%d|%d|0|0" % (3 if age == 7 else age, s01)) or {}
+    hn = [p for p, h in zip(st.get("v", []), st.get("alpha", {}).get("hairneck") or []) if h]
+    lock = {j for j, v in enumerate(H.v) if hn and min(math.dist(v, q) for q in hn) < 1e-3}
+    at = {}
+    for j, (u, v) in enumerate(H.uv):
+        at.setdefault(face3d._key(u, v), []).append(j)
+    off = [[0.0, 0.0, 0.0] for _ in range(n)]
+    pf = _head_name(age, s01)[:-4]
+    for t in gf.TEMPLATES:
+        x = w.get(t, 0.0)
+        m = model.mesh(pf + "Arch" + t + "LOD15") if x else None
+        if not m:
+            continue
+        lut = {}
+        for i, (u, v) in enumerate(m.uv):
+            lut.setdefault(face3d._key(u, v), i)
+        for j, (u, v) in enumerate(H.uv):
+            i = lut.get(face3d._key(u, v))
+            if i is not None and j not in lock:
+                for c in range(3):
+                    off[j][c] += x * (m.v[i][c] - H.v[j][c])
+    if age != 5:
+        af = model.mesh("afFaceLOD15")
+        al = {}
+        for i, (u, v) in enumerate(af.uv if af else ()):
+            al.setdefault(face3d._key(u, v), i)
+        for s in gf.names_sliders:
+            x = w.get(s, 0.0)
+            m = model.mesh(s + "LOD15") if x and af else None
+            if not m:
+                continue
+            x *= gf.scale(s, age, x)
+            for q, (u, v) in zip(m.v, m.uv):
+                k = face3d._key(u, v)
+                i, js = al.get(k), at.get(k)
+                if i is None or js is None:
+                    continue
+                d = [af.v[i][c] - q[c] for c in range(3)]
+                d = [y if abs(y) >= 1e-4 else 0.0 for y in d]
+                if math.hypot(*d) < 1e-4:
+                    continue
+                for j in js:
+                    for c in range(3):
+                        off[j][c] += x * d[c]
+    return H, off
+
+
+def face_shapes(planner, w, base_raw):
+    """The baked face record (bytes) for face values `w`, on the corners and texture places of a premade's own
+    record `base_raw`; and {key: (old {uv: offset}, new {uv: offset})} for moving the face meshes the same way."""
+    gf = planner.game_faces()
+    if gf is None:
+        raise Cannot("the game's face sliders aren't read yet")
+    parsed = lxnr.parse(base_raw)
+    shapes, keys = parsed["shapes"], list(parsed["shapes"])
+    out, moved = {}, {}
+    for key in keys:
+        age, s01, lod = key & 0xFF, (key >> 8) & 0xFF, (key >> 16) & 0xFF
+        if age not in (0, 1, 2, 3, 4, 5) or s01 not in (0, 1) or lod not in (0, 15):
+            raise Cannot("a premade's face record has a key the tracker doesn't know")
+        if lod == 0:
+            st = gf.stages.get("%d|%d|0|0" % (age, s01))
+            if not st:
+                raise Cannot("the game's head for one of the ages isn't read")
+            uvs, offs = st["uv"], gf.project(w, age, s01)
+        else:
+            got = _far_offsets(planner, gf, w, age, s01)
+            uvs, offs = (got[0].uv, got[1]) if got else ([], [])
+        lut = {}
+        for uv, o in zip(uvs, offs):
+            lut.setdefault(face3d._key(uv[0], uv[1]), o)
+        vec, old, new = shapes[key], {}, {}
+        res = []
+        for k in range(0, len(vec), 2):
+            o, uv = vec[k], vec[k + 1]
+            kk = face3d._key(uv[0], uv[1])
+            x = lut.get(kk, (0.0, 0.0, 0.0))
+            old.setdefault(kk, o)
+            new.setdefault(kk, tuple(x))
+            res += [tuple(x), uv]
+        out[key] = res
+        moved[key] = (old, new)
+    return lxnr.build(parsed["version"], keys, out), moved
+
+
+def _gmdc_positions(d):
+    """(offset, count) of a face mesh's own positions (the one position element that isn't a blend shape)."""
+    o = [0]
+
+    def u32():
+        v = struct.unpack_from("<I", d, o[0])[0]
+        o[0] += 4
+        return v
+
+    def s7():
+        n = shift = 0
+        while True:
+            b = d[o[0]]
+            o[0] += 1
+            n |= (b & 0x7F) << shift
+            shift += 7
+            if not b & 0x80:
+                break
+        o[0] += n
+    if u32() != 0xFFFF0001:
+        raise Cannot("a premade's face mesh isn't laid out as the tracker expects")
+    n = u32()   # (not "o[0] += 16 * u32()": that would lose u32's own step forward)
+    o[0] += 16 * n
+    n = u32()
+    o[0] += 4 * n
+    s7(); u32(); ver = u32(); s7(); u32(); u32(); s7()
+    found = []
+    for _ in range(u32()):
+        u32(); ident = u32(); rep = u32(); u32(); u32(); size = u32()
+        at = o[0]
+        o[0] += size
+        ic = u32()
+        o[0] += ic * (2 if ver == 4 else 4)
+        if ident == face3d.E_POS and rep == 0 and size and not ic:   # (the empty ones are unused slots)
+            found.append((at, size // 12))
+    if len(found) != 1:
+        raise Cannot("a premade's face mesh isn't laid out as the tracker expects")
+    return found[0]
+
+
+def move_mesh(d, old, new):
+    """A face mesh with each point moved from its old offset to its new one (matched by texture place); points the
+    record doesn't cover (inside the mouth) stay."""
+    m = face3d.Mesh(d)
+    at, n = _gmdc_positions(d)
+    if n != len(m.v) or len(m.uv) != n:
+        raise Cannot("a premade's face mesh isn't laid out as the tracker expects")
+    out = bytearray(d)
+    for j, (p, uv) in enumerate(zip(m.v, m.uv)):
+        k = face3d._key(uv[0], uv[1])
+        a, b = old.get(k), new.get(k)
+        if a is None or b is None:
+            continue
+        struct.pack_into("<3f", out, at + 12 * j, *(p[c] - a[c] + b[c] for c in range(3)))
+    return bytes(out)
+
+
+# ---------------------------------------------------------------- the face's material
+def s7(text):
+    b = text.encode("latin1")
+    n, out = len(b), bytearray()
+    while True:
+        out.append((n & 0x7F) | (0x80 if n > 0x7F else 0))
+        n >>= 7
+        if not n:
+            return bytes(out) + b
+
+
+def _material_body(m):
+    out = s7(m["description"]) + s7(m["kind"]) + struct.pack("<I", len(m["props"]))
+    for k, v in m["props"]:
+        out += s7(k) + s7(v)
+    return out + struct.pack("<I", len(m["textures"])) + b"".join(s7(t) for t in m["textures"])
+
+
+def face_material(d, layers, families, stage, s01, tone, hair):
+    """The premade's face material with the photo Sim's layers (skin first; then eyes, make-up, facial hair and
+    brows in the game's order), their overlay families, tones, stage and sex. Everything else stays."""
+    from studio import cc_check
+    m = cc_check.read_rcol(d, T_TXMT)["block"]
+    old = dict(m)
+    old["props"] = list(m["props"].items())
+    body = _material_body(old)
+    if not d.endswith(body):
+        raise Cannot("a premade's face material isn't laid out as the tracker expects")
+    fams = sorted({families[x.replace("-", "_")] for x in layers[1:]})
+    tones = {"cafSkinTone": "0000000%d-0000-0000-0000-000000000000" % tone,
+             "cafHairTone": "0000000%d-0000-0000-0000-000000000000" % hair}
+    props, done = [], set()
+    for k, v in m["props"].items():
+        if re.fullmatch(r"baseTexture\d+", k):
+            if "base" not in done:
+                props += [("baseTexture%d" % n, t) for n, t in enumerate(layers)]
+                done.add("base")
+            continue
+        if re.fullmatch(r"cafOverlay\d+", k):
+            if "caf" not in done:
+                props += [("cafOverlay%d" % n, g + ",") for n, g in enumerate(fams)]
+                done.add("caf")
+            continue
+        v = {"cafNumOverlays": str(len(fams)), "numTexturesToComposite": str(len(layers)),
+             "compositeBaseTextureName": composite_name(layers), "stdMatBaseTextureName": layers[0],
+             "paramAge": str(stage), "paramGender": str(s01), **tones}.get(k, v)
+        props.append((k, v))
+    if done != {"base", "caf"}:
+        raise Cannot("a premade's face material isn't laid out as the tracker expects")
+    props.sort(key=lambda kv: kv[0])
+    new = dict(m, props=props, textures=[layers[0], composite_name(layers)])
+    return d[:-len(body)] + _material_body(new)
+
+
+def composite_name(layers):
+    return "_".join(x.replace("-", "_") for x in layers) + "-diffuse"
+
+
+# ---------------------------------------------------------------- hair and clothes
+def _ref(key):
+    g, i = key.split(":")
+    return (T_GZPS, int(g, 16), int(i, 16), 0)
+
+
+def pick_hair(planner, style, premade_key, sex, stage, colour):
+    """The hair part (key) of the photo Sim's style for this age, sex and colour (elders grey); else the premade's own
+    style in that colour; else the first style the game has for them. None if there's none."""
+    db = planner._hair_db()
+    want, bit = ("grey" if stage == 4 else colour), face3d.AGE_BITS[stage]
+    fits = [p for p in db["parts"] if p["ages"] & bit and p["sex"] in (sex, "u") and p["colour"] == want]
+    for key in (style, premade_key):
+        p = db["by_key"].get(key or "")
+        if p:
+            same = sorted((q for q in fits if q["group"] == p["group"]), key=lambda q: (q["clone"], q["name"]))
+            if same:
+                return same[0]["key"]
+    fits.sort(key=lambda q: (q["clone"], q["name"]))
+    return fits[0]["key"] if fits else None
+
+
+def pick_clothes(planner, outfit, sex, stage):
+    """[(AGED part key, part key)] for the photo Sim's everyday clothes at this age: a whole outfit, or a top with a
+    bottom to go with it. None if their outfit isn't made for this age and sex (the premade's own are kept then)."""
+    v = planner.install.idx.get("outfits", {}).get(outfit or "")
+    if not v:
+        return None
+    ages, gender, part = v[2] or 0, v[3] or 0, v[5]
+    if not ages & (8 if stage == 3 else face3d.AGE_BITS[stage]) or (gender and not gender & face3d.GENDER_BITS[sex]):
+        return None
+    if part == 8:
+        return [(K_BODY, outfit)]
+    if part == 4:
+        bottom = planner.bottom_for(outfit, stage, sex)
+        return [(K_TOP, outfit), (K_BOTTOM, bottom)] if bottom else None
+    return None
+
+
+# ---------------------------------------------------------------- the whole Sim
+def file_stem(name):
+    """The package's file name (without ".package"): "Sims 2 Tracker <name>", letters, digits and spaces only."""
+    clean = re.sub(r"[^A-Za-z0-9 ]+", " ", name or "")
+    clean = re.sub(r" +", " ", clean).strip()[:40].strip()
+    return "Sims 2 Tracker " + (clean or "photo Sim")
+
+
+def make(planner, install, spec, photo_names, age=None):
+    """A photo Sim (studio_server's spec) as a saved Sim package: {"raw": bytes, "file": stem, "age", "held": how many
+    face values were brought within -1..1 or the dead zone, "kept_clothes": True if their chosen clothes weren't made
+    for this age, "hair": the hair part used}. photo_names(spec, stage): the face's texture layers. Raises Cannot."""
+    age = age if age in AGES else spec.get("age") if spec.get("age") in AGES else "Adult"
+    flag, stage = AGES[age]
+    sex = spec["sex"]
+    gender, s01 = (1, 1) if sex == "f" else (2, 0)
+    tone, colour = spec["tone"], spec["hair"]
+    if spec.get("v") != 2:
+        raise Cannot("this photo Sim was made before the tracker used the game's own face sliders; fit the face again first")
+    base = next((p for p in premades(install) if (p["age"], p["gender"], p["tone"]) == (flag, gender, tone)), None)
+    if base is None:
+        raise Cannot("the game's own Sims of this age, sex and skin tone couldn't be read")
+    pkg = dbpf.Package(base["path"])
+    ents = [e for e in pkg.entries if e[1] == base["group"]]
+    data = {(e[0], e[2], e[3]): pkg.data(e) for e in ents}
+    one = lambda t, i=None: next(v for (tt, ii, _), v in data.items() if tt == t and (i is None or ii == i))   # noqa: E731
+    w, held = written_fit(spec["fit"])
+    face_raw, moved = face_shapes(planner, w, one(T_FACE, 1))
+
+    # the AGED's parts: hair, face, clothes, then the naked parts Create-a-Sim draws (as the premade has them)
+    head, idr = read_parts(one(T_IDR, 1))
+    a = props(one(T_AGED, 1))
+    n = a["listcnt"]
+    wear = [(int(a["lk%d" % k]), idr[a["le%d_0" % k]]) for k in range(n)]
+    if any(int(a.get("ls%d" % k, 0) or 0) != 1 for k in range(n)) or idr[1] != (0, 0, 0, 0) or idr[0][0] != T_CRES:
+        raise Cannot("a premade's list of parts isn't laid out as the tracker expects")
+    own_hair = next(("%08x:%08x" % r[1:3] for k, r in wear if k == K_HAIR), None)
+    hair = pick_hair(planner, spec.get("style"), own_hair, sex, stage, colour)
+    if hair is None:
+        raise Cannot("the game has no hairstyle for this age in that colour")
+    clothes = pick_clothes(planner, spec.get("outfit"), sex, stage)
+    out_wear = []
+    for k, r in wear:
+        if k == K_HAIR:
+            out_wear.append((k, _ref(hair)))
+        elif k in (K_TOP, K_BODY, K_BOTTOM):
+            if clothes is None:
+                out_wear.append((k, r))
+        else:
+            out_wear.append((k, r))
+    if clothes is not None:
+        at = next(n for n, (k, _) in enumerate(out_wear) if k == K_FACE) + 1
+        out_wear[at:at] = [(k, _ref(x)) for k, x in clothes]
+    new_idr = [idr[0], idr[1], idr[2]] + [r for _, r in out_wear]
+    new_idr = [(t, GROUP if g == base["group"] else g, i, i2) for t, g, i, i2 in new_idr]
+    hair_tone = HAIR_TONES.index(colour) + 1
+    fams = overlay_families(install)
+    eye = fams.get("uuface_eye_" + spec["eye"])
+    layers = photo_names(spec, stage)
+    missing = [x for x in layers[1:] if x.replace("-", "_") not in fams]
+    if eye is None or missing:
+        raise Cannot("the game's record for “%s” couldn't be found" % (missing[0] if missing else "uuface-eye-" + spec["eye"]))
+    changes = {"eyecolor": (STR, eye), "haircolor": (STR, "0000000%d-0000-0000-0000-000000000000" % hair_tone),
+               "listcnt": (U32, len(out_wear))}
+    for k, (key, _) in enumerate(out_wear):
+        changes["le%d_0" % k] = (U32, 3 + k)
+        changes["lk%d" % k] = (STR, str(key))
+        changes["ls%d" % k] = (STR, "1")
+    aged = with_values(one(T_AGED, 1), changes, drop=(r"le\d+_0", r"lk\d+", r"ls\d+"))
+    skin = with_values(one(T_GZPS, 1), {"hairtone": (STR, "0000000%d-0000-0000-0000-000000000000" % hair_tone)})
+
+    res = []
+    old_text = ("0x%08x" % base["group"]).encode()
+    binx = next(k for k in data if k[0] == T_BINX)
+    for (t, i, i2), d in sorted(data.items()):
+        if t == T_FACE:
+            d = face_raw
+        elif t == T_AGED:
+            d = aged
+        elif t == T_GZPS:
+            d = skin
+        elif t == T_IDR and i == 1:
+            d = part_list(new_idr, head)
+        elif t == T_IDR and i == binx[1]:
+            d = part_list([(0, 0, 0, 0), SAVED_BIN + (0,), (T_AGED, GROUP, 1, 0)], read_parts(d)[0])
+        elif t == T_IDR:
+            h, refs = read_parts(d)
+            d = part_list([(tt, GROUP if g == base["group"] else g, ii, jj) for tt, g, ii, jj in refs], h)
+        elif t == T_BINX:
+            d = with_values(d, {"binidx": (U32, 1), "objectidx": (U32, 2)})
+        elif t == T_GMDC:
+            name = d[:400]
+            m = re.search(rb"age(\d)_0(LOD15)?_gmdc", name)
+            if not m or int(m.group(1)) != stage:
+                raise Cannot("a premade's face mesh isn't the one for its age")
+            key = stage | s01 << 8 | (0xF0000 if m.group(2) else 0)
+            if key not in moved:
+                raise Cannot("a premade's face record lacks its own age")
+            d = move_mesh(d, *moved[key])
+        elif t == T_TXMT:
+            d = face_material(d, layers, fams, stage, s01, tone, hair_tone)
+        d = d.replace(old_text, b"0xffffffff")   # (names carry the group as text, the same length)
+        res.append((t, GROUP, i, i2, d))
+    from studio import dbpf_write
+    raw = dbpf_write.package_bytes(res)
+    return {"raw": raw, "file": file_stem(spec.get("name")), "age": age, "held": held,
+            "kept_clothes": clothes is None and bool(spec.get("outfit")), "hair": hair, "sha256": hashlib.sha256(raw).hexdigest(),
+            "base": "%08x" % base["group"]}

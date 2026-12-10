@@ -111,8 +111,11 @@ class World:
     the checker then refuses, as a clash could no longer be ruled out. Keys are kept as packed numbers (about
     750,000 for the whole game)."""
 
-    def __init__(self, game=None, game_groups=(), downloads=None, object_guids=(), skeletons=None):
+    def __init__(self, game=None, game_groups=(), downloads=None, object_guids=(), skeletons=None, premade_parts=()):
         self.game_read = game is not None
+        # (0.73b) SHA-256 of each game premade's face mesh nodes, model and shape as a saved Sim carries them
+        # (premade_part): a saved Sim's pieces of those kinds must be one of these exactly
+        self.premade_parts = set(premade_parts)
         self.downloads_read = downloads is not None
         self._game, self._game_ti, groups = set(), set(), set()
         for k in game or ():
@@ -126,6 +129,18 @@ class World:
             self.add_download(k, f)
         self.object_guids = set(object_guids)
         self.skeletons = dict(skeletons or {})        # skeleton tag ("auskel") -> set of bone names
+
+    def add_premades(self, path):
+        """(0.73b) Note the face mesh nodes, models and shapes of the premade Sims in a catalogue bins package (the
+        game's own globalcatbin.bundle.package in Catalog, Bins), as a saved Sim made from one carries them."""
+        try:
+            pkg = dbpf.Package(path)
+            groups = {e[1] for e in pkg.entries if e[0] == SAVED["AGED"] and e[2] == 1}
+            for e in pkg.entries:
+                if e[1] in groups and e[0] in PREMADE_KINDS:
+                    self.premade_parts.add(premade_part(pkg.data(e), e[1]))
+        except (OSError, ValueError, struct.error):
+            pass
 
     def add_download(self, k, file):
         """Note a resource in Downloads (from_install, and each package the tracker saves there)."""
@@ -158,6 +173,8 @@ class World:
         import face3d
         skel_keys = {ccscan.name_key(s + "_cres", T["CRES"])[1]: s for s in skeleton_tags}
         game, groups, guids, skel_res = set(), set(), set(), {}
+        # (a saved Sim's description and baked face aren't in WATCHED: their group, 0xFFFFFFFF, is each saved Sim
+        # file's own, and the game never looks for them by number outside that file, so no clash is possible)
 
         def read(path, on_entry):
             try:
@@ -194,7 +211,12 @@ class World:
             except ValueError:
                 pass
         wld = cls(game if read_any else None, groups, None, guids, skeletons)
-        if downloads_folder and os.path.isdir(downloads_folder):
+        for path in game_packages:
+            if os.path.basename(path).lower() == "globalcatbin.bundle.package":
+                wld.add_premades(path)
+        if downloads_folder == "":   # (0.73b: a game with no Downloads folder: nothing there, so nothing to clash with)
+            wld.downloads_read = True
+        elif downloads_folder and os.path.isdir(downloads_folder):
             wld.downloads_read = True
             for dp, _, files in os.walk(downloads_folder):
                 for fn in files:
@@ -1144,3 +1166,343 @@ def _mmat_links(props, needs, world):
     needs.append((T["CRES"], g, i, i2 if g is not None else None, f"the object recolour for “{model}”"))
     g, i, i2 = ccscan.name_key(mat, T["TXMT"])
     needs.append((T["TXMT"], g, i, i2 if g is not None else None, f"the object recolour for “{model}”"))
+
+
+# ---------------------------------------------------------------- saved Sims (Studio 0.73b)
+# A photo Sim as a saved Sim for the game's SavedSims folder (studio/savedsim.py; rules in studio/README.md, Saved
+# Sims). Only check_saved_sim passes one: exactly the 14 records a game premade has, in the file's own group
+# 0xFFFFFFFF as every Body Shop saved Sim's are, each read strictly. The face mesh nodes, model and shape are the
+# premade's own, unchanged (their digests come from the game's file, World.add_premades); everything else is checked
+# field by field against what every one of the game's premades has (measured on the Legacy copy's 367, 10 Dec).
+SAVED = {"AGED": 0xAC598EAC, "FACE_RECORD": 0xCCCEF852}
+SAVED_GROUP = 0xFFFFFFFF
+PREMADE_KINDS = (T["GMND"], T["CRES"], T["SHPE"])
+SAVED_KINDS = sorted([SAVED["FACE_RECORD"], SAVED["AGED"], T["3IDR"], T["3IDR"], T["3IDR"], T["GZPS"], T["GMDC"], T["GMDC"],
+                      T["GMND"], T["GMND"], T["CRES"], T["SHPE"], T["BINX"], T["TXMT"]])
+SAVED_BIN = (0x6C4F359D, 0x0FFEFEFE, 0x0FFE0001, 0)       # the "saved Sims" collection Body Shop files one in
+SAVED_STAGES = {2: 1, 4: 2, 8: 3, 16: 4}                   # AGED age flag -> face stage (child, teen, adult, elder)
+SAVED_PARTS = {0x10001: "hair", 0x10002: "face", 0x10004: "top", 0x10008: "body", 0x10010: "bottom",
+               0x800001: "naked", 0x800002: "naked", 0x800004: "naked", 0x800008: "naked", 0x800010: "naked"}
+AGED_FIELDS = {"activecat", "age", "creatorid", "eyecolor", "fitness", "gender", "haircolor", "listcnt", "skeletonkeyidx",
+               "skincolor", "species", "stretch", "validparts"}
+SKIN_FIELDS = {"age": 0, "category": 0, "creator": "00000000-0000-0000-0000-000000000000",
+               "family": "00000000-0000-0000-0000-000000000000", "fitness": 0, "flags": 1, "gender": 0, "genetic": 0.0,
+               "hairtone": "", "name": "", "numoverrides": 0, "outfit": 2, "resourcekeyidx": 0, "shapekeyidx": 1, "shoe": 0,
+               "skintone": "", "species": 1, "type": "skin"}
+BINX_FIELDS = {"binidx": 1, "creatorid": "00000000-0000-0000-0000-000000000000", "iconidx": 0, "objectidx": 2,
+               "sortindex": None, "stringindex": 0, "stringsetidx": 0}
+# every premade's face material has exactly these besides its layers, tones, stage and sex
+FACE_MATERIAL = {
+    "deprecatedStdMatInvDiffuseCoeffMultiplier": "1", "eyeGizmoEnable": "true", "reflectivity": "0", "stdMatAlphaBlendMode": "none",
+    "stdMatAlphaMultiplier": "1.000000", "stdMatAlphaRefValue": "127", "stdMatAlphaTestEnabled": "0",
+    "stdMatBaseTextureAddressingU": "tile", "stdMatBaseTextureAddressingV": "tile", "stdMatBaseTextureAlphaReplicate": "0",
+    "stdMatBaseTextureEnabled": "true", "stdMatCullMode": "cullClockwise", "stdMatDiffCoef": "1,1,1,1",
+    "stdMatEmissiveCoef": "0,0,0", "stdMatEnvCubeBlurFactor": "0.000000", "stdMatEnvCubeCoef": "0,0,0",
+    "stdMatEnvCubeLockedToCamera": "0", "stdMatEnvCubeMode": "none", "stdMatFillMode": "solid", "stdMatLayer": "0",
+    "stdMatLightingEnabled": "1", "stdMatMinLightRangeHint": "4", "stdMatSpecCoef": "0.099,0.099,0.099", "stdMatSpecPower": "2",
+    "stdMatTextureCoordAnimMode": "none", "stdMatTextureCoordAnimNumTiles": "1.000000,1.000000",
+    "stdMatTextureCoordTfAnimOrigin": "0.500000,0.500000", "stdMatTextureCoordTfAnimRotSpeed": "0.000000",
+    "stdMatTextureCoordTfAnimRotStartEnd": "0.000000,1.000000", "stdMatTextureCoordTfAnimRotWaveform": "triangular",
+    "stdMatTextureCoordTfAnimScaleSpeed": "0.000000", "stdMatTextureCoordTfAnimScaleStartEnd": "0.000000,1.000000",
+    "stdMatTextureCoordTfAnimScaleWaveform": "triangular", "stdMatTextureCoordTfAnimTransEnd": "0.000000,0.000000",
+    "stdMatTextureCoordTfAnimTransSpeed": "0.000000", "stdMatTextureCoordTfAnimTransStart": "0.000000,0.000000",
+    "stdMatTextureCoordTfAnimTransWaveform": "triangular", "stdMatTextureCoordTileAnimSpeed": "0.000000",
+    "stdMatUntexturedDiffAlpha": "1"}
+# the corners each key of the baked face holds (the same in all 367 premades): ages 0-4 and babies (5), LOD 0 and 15
+FACE_CORNERS = {**{a | s << 8: 2211 for a in range(5) for s in (0, 1)}, **{5 | s << 8: 2052 for s in (0, 1)},
+                **{0xF0000 | a | s << 8: 1335 for a in range(5) for s in (0, 1)}, **{0xF0005 | s << 8: 1176 for s in (0, 1)}}
+EMPTY_LIST = 0x43464B4B    # every premade has an empty part list with this number
+MAX_FACE_OFFSET = 0.1      # metres a face point may move from the plain head (the game's own stay well inside)
+TONE = re.compile(r"0000000([1-5])-0000-0000-0000-000000000000")
+LAYER = re.compile(r"[a-z]{2}face-s[1-4]|uuface-[a-z0-9\-]{1,60}")
+
+
+def premade_part(d, group):
+    """The digest a premade's mesh node, model or shape has once moved to a saved Sim's own group (its name carries
+    the group as text: savedsim.make makes the same change)."""
+    import hashlib
+    return hashlib.sha256(bytes(d).replace(("0x%08x" % group).encode(), b"0xffffffff")).hexdigest()
+
+
+def check_saved_sim(raw, world):
+    """Report on a saved Sim package (bytes) against `world`. Never raises for a bad file."""
+    rep = Report()
+    try:
+        _check_saved_sim(raw, world, rep)
+    except Bad as e:
+        rep.refuse(str(e))
+    except (struct.error, ValueError, IndexError, KeyError, TypeError, OverflowError, MemoryError, RecursionError, AttributeError) as e:
+        rep.refuse(f"The package couldn't be read ({type(e).__name__}).")
+    return rep
+
+
+def check_saved_sim_file(path, world):
+    rep = Report()
+    try:
+        with open(path, "rb") as f:
+            raw = f.read(MAX_PACKAGE + 1)
+    except OSError as e:
+        rep.refuse(f"The file couldn't be read: {e.strerror or e}.")
+        return rep
+    return check_saved_sim(raw, world)
+
+
+def _binary_props(d, what, keys):
+    """A binary property set (as Body Shop writes saved Sims) with exactly these keys, each value of one kind."""
+    if d[:4] != b"\xe0\x50\xe7\xcb":
+        raise Bad(f"The {what} isn't a property set as Body Shop writes one.")
+    p = read_cpf(d, what)
+    if set(p) != set(keys):
+        raise Bad(f"The {what} doesn't have the fields the game's own have.")
+    return p
+
+
+def _guid(v, what):
+    if not isinstance(v, str) or not GUID.fullmatch(v) or v == "00000000-0000-0000-0000-000000000000":
+        raise Bad(f"The {what} has no proper ID.")
+    return v
+
+
+def _sg_name(name, t, pattern, i, i2, what):
+    """A saved Sim's scene-graph name: "#0xffffffff!" then the premades' own name; the IDs as the game works them out."""
+    printable(name, what)
+    if not name.startswith("#0xffffffff!") or not re.fullmatch(pattern, name[12:]):
+        raise Bad(f"The {what} “{name}” isn't named the way the game's own saved Sims are.")
+    if ccscan.name_key(name[12:], t)[1:] != (i, i2):
+        raise Bad(f"The {what} “{name}” has an ID that doesn't match its name.")
+    return name[12:]
+
+
+def _check_saved_sim(raw, world, rep):
+    if not isinstance(raw, (bytes, bytearray)):
+        raise Bad("That isn't a file's contents.")
+    raw = bytes(raw)
+    entries = read_header(raw)
+    if not world.game_read:
+        raise Bad("The game's own files couldn't be read, so the tracker can't check what this Sim wears.")
+    if not world.downloads_read:
+        raise Bad("The Downloads folder couldn't be read, so the tracker can't check what this Sim wears.")
+    if not world.premade_parts:
+        raise Bad("The game's own Sims couldn't be read, so the tracker can't check this Sim's face pieces.")
+    if sorted(e[0] for e in entries) != SAVED_KINDS:
+        raise Bad("The package doesn't hold exactly the records a saved Sim has.")
+    for t, g, i, i2, _, _ in entries:
+        if g != SAVED_GROUP:
+            raise Bad(f"{label(t).capitalize()} isn't in the saved Sim's own group.")
+        if i2 and t not in RCOL_TYPES:
+            raise Bad(f"{label(t).capitalize()} has a second instance number; the game's own have none.")
+        if world.has(t, g, i, i2) == "game":
+            raise Bad(f"{label(t).capitalize()} has the same ID as one of the game's own: it would replace it.")
+    seen, comp, has2 = dbpf.read_index(lambda o, n: raw[o:o + n], len(raw))
+    if comp or not has2 or sorted(seen) != sorted(entries):
+        raise Bad("The tracker's own package reader sees this file differently.")
+    data = {}
+    for t, g, i, i2, off, size in entries:
+        data.setdefault(t, []).append(((i, i2), raw[off:off + size]))
+    keys = {e[:4] for e in entries}
+
+    def only(t, i, what):
+        got = [d for (ii, jj), d in data[t] if (ii, jj) == (i, 0)]
+        if not got:
+            raise Bad(f"The saved Sim has no {what} where the game looks for it.")
+        return got[0]
+
+    # the Sim: age, sex, tones, eyes and the parts they wear
+    aged = only(SAVED["AGED"], 1, "description (AGED)")
+    n = read_cpf(aged, "Sim's description").get("listcnt") if aged[:4] == b"\xe0\x50\xe7\xcb" else None
+    if type(n) is not int or not 3 <= n <= 12:
+        raise Bad("The Sim's description doesn't say what they wear.")
+    listed = {f"{x}{k}" for k in range(n) for x in ("le", "lk", "ls")} - {f"le{k}" for k in range(n)} | {f"le{k}_0" for k in range(n)}
+    a = _binary_props(aged, "Sim's description", AGED_FIELDS | listed)
+    stage = SAVED_STAGES.get(a["age"]) if type(a["age"]) is int else None
+    if stage is None or a["gender"] not in (1, 2) or type(a["gender"]) is not int:
+        raise Bad("The Sim's description is for an age or sex Studio doesn't make.")
+    if (a["species"], a["activecat"], a["fitness"], a["validparts"], a["skeletonkeyidx"], a["creatorid"]) != \
+            (1, 1, 0, 65535, 2, "00000000-0000-0000-0000-000000000000") or any(type(a[k]) is not int for k in ("species", "activecat", "fitness", "validparts", "skeletonkeyidx")):
+        raise Bad("The Sim's description has settings the game's own Sims don't.")
+    if type(a["stretch"]) is not float or abs(a["stretch"] - (0.94 if stage == 2 else 1.0)) > 1e-6:
+        raise Bad("The Sim's description has a height the game doesn't give that age.")
+    hair_tone, skin_tone = TONE.fullmatch(str(a["haircolor"])), TONE.fullmatch(str(a["skincolor"]))
+    if not hair_tone or not skin_tone or skin_tone.group(1) == "5":
+        raise Bad("The Sim's description has a hair or skin colour the game doesn't have.")
+    eye = _guid(a["eyecolor"], "Sim's eye colour")
+    wear = []
+    for k in range(n):
+        le, lk, ls = a[f"le{k}_0"], a[f"lk{k}"], a[f"ls{k}"]
+        if type(le) is not int or le != 3 + k or not isinstance(lk, str) or not lk.isdigit() or int(lk) not in SAVED_PARTS or ls != "1":
+            raise Bad("The Sim's description lists what they wear in a way the game's own don't.")
+        wear.append(int(lk))
+    kinds = [SAVED_PARTS[x] for x in wear]
+    if kinds.count("hair") != 1 or kinds.count("face") != 1 or len(set(wear)) != len(wear) or \
+            not (kinds.count("body") == 1 and "top" not in kinds and "bottom" not in kinds or
+                 kinds.count("body") == 0 and kinds.count("top") == 1 and kinds.count("bottom") == 1):
+        raise Bad("The Sim's description doesn't give them hair, a face and one set of clothes.")
+    refs = read_idr(only(T["3IDR"], 1, "list of parts"))
+    if len(refs) != 3 + n:
+        raise Bad("The Sim's list of parts doesn't match their description.")
+    cres = [k for k in keys if k[0] == T["CRES"]][0]
+    if tuple(refs[0]) != cres or tuple(refs[1]) != (0, 0, 0, 0) or refs[2][0] != T["CRES"] or refs[2][1] == SAVED_GROUP:
+        raise Bad("The Sim's list of parts doesn't start as the game's own Sims' do.")
+    for x, r in zip(wear, refs[3:]):
+        if SAVED_PARTS[x] == "face":
+            if tuple(r) != (T["GZPS"], SAVED_GROUP, 1, 0):
+                raise Bad("The Sim's face isn't their own skin part.")
+        elif r[0] != T["GZPS"] or r[1] == SAVED_GROUP or r[3] != 0:
+            raise Bad("The Sim wears a part that isn't one of the game's or Downloads' own.")
+    for r in refs[2:]:
+        if tuple(r) != (T["GZPS"], SAVED_GROUP, 1, 0):
+            where = world.has(*r)
+            if where is None:
+                rep.refuse(f"The Sim wears {label(r[0])} (ID {r[2]:08X}) that isn't in the game or Downloads.")
+            elif where != "game":
+                rep.needs_downloads.append((r[0], r[1], r[2], where))
+    # their skin part
+    skin = _binary_props(only(T["GZPS"], 1, "skin part"), "skin part", SKIN_FIELDS)
+    for k, v in SKIN_FIELDS.items():
+        if k in ("age", "gender", "hairtone", "skintone"):
+            continue
+        if skin[k] != v or type(skin[k]) is not type(v):
+            raise Bad("The Sim's skin part has settings the game's own Sims' don't.")
+    if (skin["age"], skin["gender"], skin["hairtone"], skin["skintone"]) != (a["age"], a["gender"], a["haircolor"], a["skincolor"]):
+        raise Bad("The Sim's skin part doesn't match their description.")
+    # the face meshes, their nodes, the model and the shape
+    names = {}
+    for t, pattern in ((T["GMDC"], r"age[0-4]_0(LOD15)?_gmdc"), (T["GMND"], r"age[0-4]_0(LOD15)?_gmnd"),
+                       (T["CRES"], r"age[0-4]_0_cres"), (T["SHPE"], r"age[0-4]_00_shpe")):
+        for (i, i2), d in data[t]:
+            if t in PREMADE_KINDS:
+                if premade_part(d, SAVED_GROUP) not in world.premade_parts:
+                    raise Bad(f"The saved Sim's {WHAT[t]} isn't one of the game's own Sims', unchanged.")
+                name = sg_name_of(d, t)
+            else:
+                res = read_rcol(d, t)
+                name = res["name"]
+                if res["links"]:
+                    raise Bad(f"The saved Sim's {WHAT[t]} links to something the game's own don't.")
+            base = _sg_name(name, t, pattern, i, i2, WHAT[t])
+            if int(base[3]) != stage:
+                raise Bad(f"The saved Sim's {WHAT[t]} is for another age.")
+            names[(t, base)] = (i, i2)
+    if len(names) != 6:
+        raise Bad("The saved Sim has two face pieces of one name.")
+    shape = read_rcol(data[T["SHPE"]][0][1], T["SHPE"])["block"]
+    if sorted(shape["items"]) != sorted(f"#0xffffffff!age{stage}_0{x}_gmnd" for x in ("", "LOD15")) or len(shape["parts"]) != 1:
+        raise Bad("The saved Sim's face shape doesn't draw its own face pieces.")
+    for (i, i2), d in data[T["GMND"]] + data[T["CRES"]]:
+        g, li, li2, lt = struct.unpack_from("<4I", d, 8)
+        if (lt, g, li, li2) not in keys:
+            raise Bad("A saved Sim's face piece links to something outside the file.")
+    # the face's material
+    (mi, mi2), md = data[T["TXMT"]][0]
+    mat = read_rcol(md, T["TXMT"])
+    mname = _sg_name(mat["name"], T["TXMT"], r"ss_customFace_0x[0-9a-f]{8}_[0-5]_[01]_cmpm_txmt", mi, mi2, "material")
+    if shape["parts"][0] != ("face", mname[:-5].lower()) or mat["links"]:
+        raise Bad("The saved Sim's face shape doesn't use its own material.")
+    m, p = mat["block"], mat["block"]["props"]
+    if m["kind"] != "SimSkin" or any(p.get(k) != v for k, v in FACE_MATERIAL.items()):
+        raise Bad("The saved Sim's face material has settings the game's own Sims' don't.")
+    try:
+        layers_n, over_n = int(p.get("numTexturesToComposite", "")), int(p.get("cafNumOverlays", ""))
+    except ValueError:
+        raise Bad("The saved Sim's face material doesn't say how many layers it has.") from None
+    if not 2 <= layers_n <= 12 or not 1 <= over_n < layers_n:
+        raise Bad("The saved Sim's face material has too many or too few layers.")
+    layers = [p.get(f"baseTexture{k}", "") for k in range(layers_n)]
+    overlays = [p.get(f"cafOverlay{k}", "") for k in range(over_n)]
+    want = set(FACE_MATERIAL) | {"numTexturesToComposite", "cafNumOverlays", "cafSkinTone", "cafHairTone", "compositeBaseTextureName",
+                                 "paramAge", "paramGender", "stdMatBaseTextureName"} | {f"baseTexture{k}" for k in range(layers_n)} | \
+        {f"cafOverlay{k}" for k in range(over_n)}
+    if set(p) != want:
+        raise Bad("The saved Sim's face material doesn't have the fields the game's own have.")
+    if not all(LAYER.fullmatch(x) for x in layers) or not layers[0].endswith("-s" + skin_tone.group(1)) or LAYER.fullmatch(layers[0]).group(0).startswith("uu"):
+        raise Bad("The saved Sim's face material has a layer the game's own faces don't use.")
+    if not all(x.endswith(",") and GUID.fullmatch(x[:-1]) for x in overlays) or overlays != sorted(set(overlays)) or eye + "," not in overlays:
+        raise Bad("The saved Sim's face material lists its layers' families in a way the game's own don't.")
+    if (p["stdMatBaseTextureName"], p["compositeBaseTextureName"], p["cafSkinTone"], p["cafHairTone"], p["paramAge"], p["paramGender"]) != \
+            (layers[0], "_".join(x.replace("-", "_") for x in layers) + "-diffuse", a["skincolor"], a["haircolor"], str(stage), "1" if a["gender"] == 1 else "0") \
+            or m["textures"] != [layers[0], p["compositeBaseTextureName"]]:
+        raise Bad("The saved Sim's face material doesn't match their description.")
+    for x in layers:
+        g, i, _ = ccscan.name_key(x, T["TXTR"])
+        if world.has(T["TXTR"], None, i) != "game":
+            rep.refuse(f"The saved Sim's face uses the texture “{x}”, which isn't one of the game's own.")
+    # filed as Body Shop files a saved Sim
+    (bi, bi2), bd = data[T["BINX"]][0]
+    bx = _binary_props(bd, "catalogue entry", BINX_FIELDS)
+    if bi2 or any(v is not None and (bx[k] != v or type(bx[k]) is not type(v)) for k, v in BINX_FIELDS.items()) \
+            or type(bx["sortindex"]) is not int or bx["sortindex"] > 1000:
+        raise Bad("The saved Sim's catalogue entry isn't filed as Body Shop files a saved Sim.")
+    if [tuple(r) for r in read_idr(only(T["3IDR"], bi, "catalogue entry's list"))] != [(0, 0, 0, 0), SAVED_BIN, (SAVED["AGED"], SAVED_GROUP, 1, 0)]:
+        raise Bad("The saved Sim's catalogue entry isn't filed as Body Shop files a saved Sim.")
+    other = [(i, d) for (i, i2), d in data[T["3IDR"]] if i not in (1, bi)]
+    if len(other) != 1 or other[0][0] != EMPTY_LIST or read_idr(other[0][1]):
+        raise Bad("The saved Sim has a list of parts the game's own Sims don't.")
+    # the baked face (last: the biggest): the game's own layout, every key, every corner, nothing far off
+    _check_face_record(only(SAVED["FACE_RECORD"], 1, "face record"))
+    for k in keys:
+        rep.resources.append({"type": k[0], "group": k[1], "instance": k[2], "instance2": k[3], "name": None, "kind": NAMES.get(k[0], "%08X" % k[0])})
+
+
+def sg_name_of(d, t):
+    """The name of a premade's mesh node or model (after its cSGResource)."""
+    k = d.find(s7_bytes("cSGResource") + struct.pack("<2I", 0, 2))
+    if k < 0:
+        raise Bad(f"The saved Sim's {WHAT[t]} has no name.")
+    r = R(d, WHAT[t])
+    r.o = k + 12 + 8
+    return r.s7()
+
+
+def _check_face_record(face):
+    """A saved Sim's baked face (0xCCCEF852): every key the game writes with each face's own number of corners,
+    every offset a real number within MAX_FACE_OFFSET, every texture place in range, and the vectors pooled the way
+    the game's writer pools them (ts2gen.lxnr.build: in order of first use, no two within 1e-4 on every axis), so
+    the bytes are the ones the game itself would write for that face."""
+    from ts2gen import lxnr
+    import collections
+    r = R(face, "face record")
+    ver, n = r.take("2I")
+    if ver not in (4, 5) or n != len(FACE_CORNERS):
+        raise Bad("The Sim's face record isn't laid out as the game's own are.")
+    keys = [r.u32() for _ in range(n)]
+    if set(keys) != set(FACE_CORNERS) or r.u32() != lxnr.TAG_KEYE:
+        raise Bad("The Sim's face record isn't laid out as the game's own are.")
+    k = r.u16()
+    pool = [r.floats(3) for _ in range(k)]
+    if r.u32() != lxnr.TAG_MSTR:
+        raise Bad("The Sim's face record isn't laid out as the game's own are.")
+    first, offset_at, uv_at = 0, set(), set()
+    for key in keys:
+        c = r.u16()
+        if c != 2 * FACE_CORNERS[key]:
+            raise Bad("The Sim's face record has a face with the wrong number of corners.")
+        idx = r.take("%dH" % c) if c > 1 else (r.u16(),)
+        for j, x in enumerate(idx):
+            if x > first:
+                raise Bad("The Sim's face record isn't written the way the game writes one.")
+            if x == first:
+                first += 1
+            (uv_at if j & 1 else offset_at).add(x)
+    if r.u32() != lxnr.TAG_DATA:
+        raise Bad("The Sim's face record isn't laid out as the game's own are.")
+    r.end()
+    if first != k:
+        raise Bad("The Sim's face record isn't written the way the game writes one.")
+    for x in offset_at:
+        if any(abs(v) > MAX_FACE_OFFSET for v in pool[x]):
+            raise Bad("The Sim's face record moves a point further than the game's own faces do.")
+    for x in uv_at:
+        u, v, z = pool[x]
+        if z != 0 or not (-1 <= u <= 2 and -1 <= v <= 2):
+            raise Bad("The Sim's face record has a texture place the game's own faces don't.")
+    tol, grid = 1e-4, collections.defaultdict(list)
+    for x, p in enumerate(pool):
+        cell = tuple(int(round(v / tol)) for v in p)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for dz in (-1, 0, 1):
+                    for y in grid.get((cell[0] + dx, cell[1] + dy, cell[2] + dz), ()):
+                        q = pool[y]
+                        if all(abs(q[a] - p[a]) < tol for a in range(3)):
+                            raise Bad("The Sim's face record isn't written the way the game writes one.")
+        grid[cell].append(x)
