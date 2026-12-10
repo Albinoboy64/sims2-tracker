@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "0.96"
+VERSION = "0.97"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -3052,9 +3052,18 @@ PET_PAIRS = [("praise", "Praise", "dlfwk", 0.8, "a2{p}-soc-praise-loop1", "{p}2a
              ("yell", "Yell at", "dlf", 1.0, "a2{p}-soc-petyellat-accept", "{p}2a-soc-petyellat-accept"),
              ("rubbelly", "Rub their belly", "dl", 0.95, "a2{p}-soc-rubbelly-loop1", "{p}2a-soc-rubbelly-loop1"),
              ("razzle", "Play rough", "dl", 0.7, "a2{p}-soc-playrazzle-loop1", "{p}2a-soc-playrazzle-loop1"),
-             ("playdead", "Play dead", "dlf", 1.1, "a2{p}-soc-command-succeedplaydead", "{p}2a-soc-command-succeedplaydead")]
-# (Not here yet: the cat's hug, the toss and a puppy's or kitten's tickle, which hold the pet. Pets have none of the "...target_surface" bones the
-# toddler carry hangs its hands on, so the arms didn't find the pet: one up, one out, the kitten out of sight.)
+             ("playdead", "Play dead", "dlf", 1.1, "a2{p}-soc-command-succeedplaydead", "{p}2a-soc-command-succeedplaydead"),
+             # (0.97) the pet held (PET_HOLDS): a cat facing the Sim, as the other socials (the hands meet it where
+             # they take hold within 3 cm at 0.7 m, 25 cm or more any other way); a puppy or kitten in the palm ("held")
+             ("hug", "Hug", "f", 0.7, "a2{p}-soc-hug-accept", "{p}2a-soc-hug-accept"),
+             ("toss", "Toss in the air", "f", 0.7, "a2{p}-soc-play-tossinair-loop1", "{p}2a-soc-play-tossinair-loop1"),
+             ("hold", "Hold them", "wk", "held", "a2{p}-soc-givelove-loophold", "{p}2a-soc-givelove-loophold"),
+             ("snuggle", "Snuggle", "wk", "held", "a2{p}-soc-givelove-loopsnuggle", "{p}2a-soc-givelove-loopsnuggle"),
+             ("tickle", "Tickle", "wk", "held", "a2{p}-soc-playwith-looptickle", "{p}2a-soc-playwith-looptickle"),
+             ("tossup", "Toss in the air", "wk", "held", "a2{p}-soc-play-tossinair-loop1", "{p}2a-soc-play-tossinair-loop1")]
+# (0.97) the pairs that hold the pet: each hand on the pet's own point the clip names (_hand_binds), its arm worked
+# whenever either target holds (_arms_by_second)
+PET_HOLDS = {"hug", "toss", "hold", "snuggle", "tickle", "tossup"}
 # Where a hand touches the pet, the distance is fine-tuned so it does (face3d.pair_distance, as for a kiss): the
 # Sim's joints, the pet's, and the gap when touching
 PET_TOUCH = {"praise": (("r_hand", "l_hand"), ("head",), 0.1), "razzle": (("r_hand", "l_hand"), ("head",), 0.1)}
@@ -3107,14 +3116,15 @@ def _pair_of(planner, key, specs, dist, touch=None):
     import face3d
     with _USE_LOCK:
         files = _anim_index(planner, re.compile("|".join(re.escape(n) for n in _pair_names())), "_kid_pair_files", "kidpairs.json", KID_PAIRS_FORMAT)
-    halves = []
+    halves, raw, attach_to = [], [], None
     for age, name in specs:
         skn = age + "uskel_cres" if isinstance(age, str) else face3d.SKELETONS.get(age)
         sk = planner._body_res(skn, face3d.read_skeleton) if skn else None
         loc = files.get(name + "_anim")
         if not sk or not loc:
             return None
-        an = face3d.read_anim(face3d.read_res(*loc))
+        raw.append(face3d.read_res(*loc))
+        an = face3d.read_anim(raw[-1])
         if an and isinstance(age, str) and an.get("petmorphs"):   # (0.82: a pet's half keeps its face, as the game moves it)
             an = dict(an, morphs={**an["morphs"], **an["petmorphs"]})
         k = face3d.anim_scale(an, sk, lambda tag: planner._body_res(tag + "_cres", face3d.read_skeleton), skn[:-5]) if an else None
@@ -3137,6 +3147,12 @@ def _pair_of(planner, key, specs, dist, touch=None):
     dist = dist * k if isinstance(dist, (int, float)) else dist
     if touch and isinstance(dist, (int, float)):
         dist = face3d.pair_distance(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, touch)
+    if key in PET_HOLDS and isinstance(specs[1][0], str):   # (0.97: a pet in the Sim's arms)
+        if dist == "held":
+            halves[1][1] = _held_pet(halves[1][1], halves[1][0], halves[0][1], halves[0][0])
+            dist = "shared"
+        halves[0][1] = _arms_by_second(halves[0][1])
+        attach_to = {"a": {g[0]: (b,) for g, b in _hand_binds(raw[0], halves[1][0]).items()}}
     if dist == "baby":   # (0.95: held where BABY_PLACE says)
         fwd, up = BABY_PLACE[key]
         halves[1][1] = _shifted(halves[1][1], 0.0, fwd * k, up * k, halves[1][0])
@@ -3155,7 +3171,7 @@ def _pair_of(planner, key, specs, dist, touch=None):
             h[1] = _with_first_targets(h[1])
     if key in KID_FLOORED and dist == "shared" and all(isinstance(a, int) for a, _ in specs):
         _floor_both(halves)
-    return face3d.pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, attach_to=KID_ATTACH.get(key))
+    return face3d.pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, attach_to=attach_to or KID_ATTACH.get(key))
 
 
 def pet_pair(planner, key, age_a, sex_a, letter):
@@ -3174,6 +3190,51 @@ def pet_pair(planner, key, age_a, sex_a, letter):
             cache.pop(next(iter(cache)))
         cache[ck] = got
         return got
+
+
+PALM_FLOOR = 0.25   # (0.97: a pet's half whose root stays under this height is made on the floor, to be carried)
+
+
+def _held_pet(pet, psk, carrier, csk, side="l"):
+    """(0.97) A pet's half carried in the Sim's palm, as the game holds a puppy or kitten: neither half says where the
+    pet goes (the game hangs it from a point on the Sim), and the pet's own half stays on the floor even while the
+    Sim lifts it overhead. Measured on the game's clips: of the carrier's hand, its grip, and the left hand's first
+    target with and without its turn, only the target with its turn (the hand's own frame, as pose_skeleton turns
+    the hand) keeps the other hand on the pet's rump within an arm's reach in every clip (0.13-0.49 m from the
+    shoulder; 0.61-0.64 m in the toss, past reach, by its place alone). The pet's root is keyed frame by frame in
+    that frame. A half made lifted already (the cat's hug and toss) is left as it is."""
+    import face3d as F
+    rt = pet["bones"].get("root_trans", {})
+    base_q, base_t = psk["root_trans"]["q"], list(psk["root_trans"]["t"])
+    T = min(pet["ticks"], carrier["ticks"])
+    n = max(2, int(round(T * F.ANIM_FPS / 1000)) + 1)
+    ticks = [T * i / (n - 1) for i in range(n)]
+    at = lambda t: [F._key_at(k, t) for k in rt["pos"]] if "pos" in rt else base_t   # noqa: E731
+    if max(at(t)[2] for t in ticks) >= PALM_FLOOR:
+        return pet
+    goal, turn = carrier["bones"].get(side + "_handcontrol0", {}), carrier["bones"].get(side + "_handcontrol0rot", {})
+    if "pos" not in goal:
+        return pet
+
+    def node(ch, name, t, rest):
+        if "rot" in ch:
+            q = F._euler_q(*(F._key_at(k, t) for k in ch["rot"]))
+            return F._qmul(csk[name]["orient"], q) if name in csk and csk[name].get("orient") else q
+        return csk[name]["q"] if name in csk else rest
+    pos, rot, last = [[], [], []], [[], [], []], None
+    for t in ticks:
+        pq = F._qmul(node(goal, side + "_handcontrol0", t, (0.0, 0.0, 0.0, 1.0)), node(turn, side + "_handcontrol0rot", t, F._HAND_ROT))
+        pt = [F._key_at(k, t) for k in goal["pos"]]
+        q = F._qmul(pq, base_q)
+        p = [a + b for a, b in zip(F._qrot(pq, at(t)), pt)]
+        e = list(F._q_euler(q))
+        if last:   # (each angle kept within half a turn of the last, so the keys between turn the short way)
+            e = [v + 360.0 * round((w - v) / 360.0) for v, w in zip(e, last)]
+        last = e
+        for c in range(3):
+            pos[c].append((t, p[c]))
+            rot[c].append((t, e[c]))
+    return dict(pet, bones={**pet["bones"], "root_trans": {**rt, "pos": pos, "rot": rot}})
 
 
 def _shifted(anim, dx, dy, dz, sk):
@@ -3250,6 +3311,24 @@ def _lifted(anim, up, sk):
     if "pos" not in bones.get("root_trans", {}):
         bones["root_trans"] = dict(bones.get("root_trans", {}), pos=[[(0, rest[0])], [(0, rest[1])], [(0, rest[2] + up)]])
     return dict(anim, bones=bones)
+
+
+def _arms_by_second(anim):
+    """(0.97) An animation whose arms bend whenever either hand target holds: face3d's arm solver works an arm only
+    while its first target's weight is on, and holding a pet keys the second (on the pet) with the first at 0 or not
+    keyed at all, which left that arm hanging. Each first weight becomes the larger of the two at every key of
+    either; the first target's own place is unchanged."""
+    import face3d as F
+    bones, ik = dict(anim["bones"]), dict(anim["ik"])
+    for side in "lr":
+        w1 = ik.get(side + "_handcontrol1_a")
+        if not w1 or side + "_handcontrol1" not in bones:
+            continue
+        w0 = ik.get(side + "_handcontrol0_a")
+        ticks = sorted({t for t, _ in w1} | {t for t, _ in (w0 or [])})
+        ik[side + "_handcontrol0_a"] = [(t, max(F._key_at(w1, t), F._key_at(w0, t) if w0 else 0.0)) for t in ticks]
+        bones.setdefault(side + "_handcontrol0", {})
+    return dict(anim, bones=bones, ik=ik)
 
 
 def _unused_first_targets(anim):
@@ -4895,6 +4974,7 @@ WHATS_NEW = [
     ["0.96", ["Babies can be added to a scene: lying awake, asleep or crying, as the game's babies lie.",
               "A teen or older can carry a baby, hold and bounce them, nuzzle them, pat their back or bounce them in the air, with the game's own animations.",
               "Two portrait poses hold a baby in the left or right arm."]],
+    ["0.97", ["Sims can pick up pets: hug a cat or toss them in the air, and hold, snuggle, tickle or toss a puppy or kitten, with the game's own animations."]],
 ]
 
 
@@ -6477,7 +6557,7 @@ def handle_get(h, path, qs):
     if path == "/api/studio/kidpairs.json":   # (0.36: the interactions with children and toddlers, for the page's menus)
         # ("baby": held at BABY_PLACE from the carrier's own spot, so "shared" to the page)
         return h._send(200, {"pairs": [[k, lab, kind, "shared" if d == "baby" else d] for k, lab, kind, d, *_ in KID_PAIRS],
-                             "pets": [[k, lab, pets, d] for k, lab, pets, d, *_ in PET_PAIRS]})
+                             "pets": [[k, lab, pets, "shared" if d == "held" else d] for k, lab, pets, d, *_ in PET_PAIRS]})
     if path == "/api/studio/kidpair.json":
         return kid_pair_route(h, qs)
     if path == "/api/studio/pair.json":

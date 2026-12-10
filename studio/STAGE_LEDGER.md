@@ -1958,6 +1958,36 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 0.97, holding pets (10 Dec)
+- The game's clips (`a2{f,k,w}-`, Studio's animation search): the cat's `soc-hug-accept` (one clip, picks the cat up
+  and puts it down) and `soc-play-tossinair` (start, two loops, stop); puppies' and kittens' `soc-givelove-loophold`
+  and `-loopsnuggle`, `soc-playwith-looptickle`, `soc-play-tossinair`, and the animal officer's `npccop-carry` (left
+  out). No small or large adult dog holds.
+- Hand points from the clips' IK chains (`_hand_binds` against the pet skeleton): cat hug and toss, both hands on
+  `shouldertarget_surface`; puppy and kitten hold, tickle and toss, the right hand on `rumptarget_surface`, the left
+  on its own first target; snuggle, the left on the shoulder as well. (0.37 had looked for the toddler's points and
+  found none.)
+- Where the pet goes, tried and measured (hands' meeting error where a hand switches from its first target to the
+  pet, and the held hand's distance from its shoulder):
+  - kittens' and puppies' halves keep their root at the floor (0, 0.05, 0) all through, while the Sim's left
+    target climbs from 1.31 to 1.82 m in the toss's start: the pet hangs from the Sim. Same-spot meeting gave
+    0.14 m forward from tickle and 0.33 m from snuggle (disagreeing), so it isn't a fixed place.
+  - hung from (right-hand reach, min-max, m): the left hand 0.20-0.45 with its turn, 0.29-0.62 without; its grip
+    0.20-0.40 / 0.27-0.60; the left first target with its turn 0.13-0.49 over hold, snuggle, tickle and toss
+    (kitten and puppy), without its turn 0.21-0.54, by place alone 0.22-0.64 (toss loop 0.59-0.64, past the arm).
+    Adopted: the target with its turn, the hand's own frame (the toss loop 0.42-0.49).
+  - cats: their half lifts itself (root up to 1.49 m), so it isn't hung. Same spot as the Sim: meeting 0.75 m
+    (hug), 0.62 (toss start). Facing the Sim, by distance (hug / toss start, m): 0.5 0.207 / 0.205; 0.6 0.109 /
+    0.106; 0.7 0.032 / 0.017; 0.8 0.102 / 0.097. Adopted 0.7, held hands 0.57-0.61 m from the shoulder at most.
+- Held hands' distance from their point after the arm solve: 0.86 m (the right arm hanging) until either target
+  bends the arm (`_arms_by_second`); then 0.000 for every hand of every held pair, for an adult woman and a teen boy
+  (cat 0.68 m apart for the teen, the pair scale).
+- Seen in the page: a kitten held to the chest (front and side, clear of the body), snuggled, tickled lying in the
+  left hand, tossed overhead; a large-dog puppy held; an adult cat hugged to the face and held out under the forelegs.
+- face3d.py and server.py unchanged, so no regression run. Tests: the held-pet frame (a quarter turn about x,
+  every frame keyed, a lifted half and a Sim without a target left alone, angles the short way), the arm weights,
+  the table and the route.
+
 ### 0.96, babies in Scene and carrying them (10 Dec)
 - The baby's whole body in Studio: face3d gains Studio-only paths (the outfit `bubodynaked_nude_s5`, key
   `2c17b74a:cc9c4600`, hidden and category 128, so `outfit_choices` never offers it; the body texture

@@ -16,6 +16,21 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.97** (holding pets; 10 Dec): a teen or older can hug a cat or toss them in the air, and hold, snuggle,
+  tickle or toss a puppy or kitten (`PET_HOLDS`), with the game's own clips. Pets do have target points
+  (`shouldertarget_surface`, `rumptarget_surface`): each hand goes to the one the clip names in its IK chains
+  (`_hand_binds`, as for furniture in 0.93). Where the pet goes was measured from the clips, since neither half says:
+  - a cat stands facing the Sim 0.7 m away, as for the other socials: there the hands meet the cat where they take
+    hold within 3 cm (hug) and 2 cm (toss), against 25 cm or more same-way round or at any other distance;
+  - a puppy's or kitten's own half stays on the floor even while the Sim lifts it overhead, so the game hangs it
+    from the Sim. Of the left hand, its grip and the left hand's first target with and without its turn, only the
+    target with its turn keeps the right hand on the pet's rump within reach in every clip (0.13-0.49 m from the
+    shoulder; by its place alone 0.61-0.64 m in the toss, past an arm's 0.54 m), so the pet rides in that frame
+    (`_held_pet`), keyed every frame.
+  
+  The arm solver bent an arm only while its first target was on, and these clips hold by the second with the
+  first off, so for these pairs either one bends it (`_arms_by_second`). Every held hand lands on its point, for an
+  adult woman and a teen boy.
 - **0.96** (babies in Scene, and carrying them; 10 Dec): a baby can be added to a scene (Add a Sim lists them as
   before). Its body is the game's one baby body (`bubodynaked`, hidden from Create-a-Sim, drawn in the baby's own
   skin tone) on the baby skeleton (`buskel`), added only for Studio (face3d `BABY_BODY`, `_studio`). Its body poses
@@ -815,7 +830,7 @@ Create parts) fill the window.
     Sim's are, so a possible child from Babies lounges on a sofa as a neighbourhood child does.
   - **Looked into, not added:** the game has no toddler expressions to read, only six idle loops from the toddler's
     pie menu. Held pet interactions (a cat's hug, the toss, a puppy's or kitten's tickle) are left out: pets have
-    none of the target bones the toddler carry hangs its hands on, and the arms missed the pet.
+    none of the target bones the toddler carry hangs its hands on, and the arms missed the pet. (In since 0.97.)
 
 - **0.36** (children and pets together, from the plan):
   - **Interactions with children and toddlers:** two Sims where one or both are a child or toddler get the game's
@@ -1675,8 +1690,11 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   a slot on the carrier that neither half names), so it can sit a few centimetres from where the game holds it. On
   their own, babies lie on the floor in the game's floor poses (in the game they're always held or in a cot, which
   Studio doesn't have). The game's sitting holds, the toss, the tummy bite, holding two babies and teens' own baby
-  clips aren't in; a teen uses the adults' clips. Holding a pet (a cat's hug, the toss, a tickle) isn't in yet (see
-  0.37). The game has no toddler expressions beyond six idle loops.
+  clips aren't in; a teen uses the adults' clips. The game has no toddler expressions beyond six idle loops.
+- Holding pets (0.97): a held puppy's or kitten's place is measured from the clips, not read from the game (it
+  hangs from a point on the Sim the clips don't name). Only the loops are in: the cat's toss is its middle loop, and
+  the game's picking up and putting down (start and stop clips) aren't played, except in the cat's hug, which is
+  one clip. Adult dogs can't be held (the game has no such clips).
 
 - The bowl goes at the game's table height in front of the Sim, not on the table's own eating place, so at a table
   of another height it sits a little high or low. With no table near, only the spoon is drawn (0.93).

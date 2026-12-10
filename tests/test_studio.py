@@ -2443,12 +2443,48 @@ class StudioRoutes(TempCase):
                 for l in pets:   # (the same social, each side, for every pet it's offered for)
                     aa, bb = a.format(p=l), b.format(p=l)
                     self.assertTrue(aa == "a2" + l + aa[3:] and bb == l + "2a" + aa[3:], (aa, bb))
-                self.assertTrue(dist == "shared" or isinstance(dist, (int, float)), dist)
+                self.assertTrue(dist in ("shared", "held") or isinstance(dist, (int, float)), dist)
+                self.assertEqual(dist == "held", key in studio.PET_HOLDS and "f" not in pets)   # (0.97: a cat faces the Sim)
+        self.assertTrue(studio.PET_HOLDS <= seen)
         self.assertEqual(len(r := self.req("GET", "/api/studio/kidpairs.json")[1]["pets"]), len(studio.PET_PAIRS))
+        self.assertIn(["hold", "Hold them", "wk", "shared"], r)   # (a pet in the palm plays on the Sim's own spot)
         for q in ("pair=praise&aa=3&sa=f&pet=z", "pair=praise&aa=1&sa=f&pet=d", "pair=rubbelly&aa=3&sa=f&pet=f", "pair=praise&aa=3&sa=x&pet=d", "pair=praise&aa=3&sa=f&pet=dd"):
             with self.subTest(q=q):
                 self.assertEqual(self.req("GET", "/api/studio/kidpair.json?" + q)[0], 400)
         self.assertIn("error", self.req("GET", "/api/studio/kidpair.json?pair=praise&aa=3&sa=f&pet=d")[1])
+
+    def test_pet_held_in_the_palm(self):
+        """(0.97) a puppy's or kitten's half, made on the floor, is carried in the Sim's left palm: its root keyed in the
+        frame of the left hand's first target with that target's turn; a half made lifted, or a Sim half with no such
+        target, is left alone; the angles go the short way round between keys."""
+        k = lambda *v: [[(0, x), (1000, x)] for x in v]   # noqa: E731
+        psk = {"root_trans": {"q": (0.0, 0.0, 0.0, 1.0), "t": (0.0, 0.0, 0.0)}}
+        pet = {"ticks": 1000, "bones": {"root_trans": {"pos": k(0.0, 0.05, 0.0)}, "root_rot": {"rot": k(0, 0, 10)}}, "ik": {}}
+        carrier = {"ticks": 1000, "bones": {"l_handcontrol0": {"pos": k(0.1, 0.3, 1.3)}, "l_handcontrol0rot": {"rot": k(90.0, 0.0, 0.0)}}, "ik": {}}
+        got = studio._held_pet(pet, psk, carrier, {})
+        rt = got["bones"]["root_trans"]
+        for c, want in enumerate((0.1, 0.3, 1.35)):   # (turned a quarter about x, the pet's 5 cm forward is 5 cm up)
+            self.assertTrue(all(abs(v - want) < 1e-9 for _, v in rt["pos"][c]), (c, rt["pos"][c][:2]))
+        self.assertTrue(all(abs(v - w) < 1e-6 for c, w in enumerate((90.0, 0.0, 0.0)) for _, v in rt["rot"][c]))
+        self.assertEqual(len(rt["pos"][0]), 31)   # (a key every frame at 30 a second)
+        self.assertEqual(got["bones"]["root_rot"], pet["bones"]["root_rot"])
+        self.assertIs(studio._held_pet(dict(pet, bones={"root_trans": {"pos": k(0.0, 0.1, 1.2)}}), psk, carrier, {})["bones"]["root_trans"]["pos"][2][0][1], 1.2)
+        self.assertIs(studio._held_pet(pet, psk, {"ticks": 1000, "bones": {}, "ik": {}}, {}), pet)
+        turning = dict(carrier, bones={**carrier["bones"], "l_handcontrol0rot": {"rot": [[(0, 0.0)], [(0, 0.0)], [(0, 170.0), (1000, 190.0)]]}})
+        z = [v for _, v in studio._held_pet(pet, psk, turning, {})["bones"]["root_trans"]["rot"][2]]
+        self.assertTrue(all(abs(b - a) < 1.0 for a, b in zip(z, z[1:])), z[12:20])
+
+    def test_arms_work_by_either_hand_target(self):
+        """(0.97) holding a pet keys the hand's second target with the first off or missing: each first weight becomes
+        the larger of the two, so the arm reaches; a side without a second target is left alone."""
+        anim = {"bones": {"r_handcontrol1": {"pos": []}, "l_handcontrol1": {"pos": []}, "l_handcontrol0": {"pos": []}},
+                "ik": {"r_handcontrol1_a": [(0, 1.0), (100, 0.0)], "l_handcontrol0_a": [(0, 0.0), (50, 1.0)], "l_handcontrol1_a": [(0, 1.0), (50, 0.0)]}}
+        got = studio._arms_by_second(anim)
+        self.assertEqual(got["ik"]["r_handcontrol0_a"], [(0, 1.0), (100, 0.0)])
+        self.assertIn("r_handcontrol0", got["bones"])
+        self.assertEqual(got["ik"]["l_handcontrol0_a"], [(0, 1.0), (50, 1.0)])
+        self.assertNotIn("r_handcontrol0_a", anim["ik"])   # (the clip itself untouched)
+        self.assertEqual(studio._arms_by_second({"bones": {}, "ik": {"l_handcontrol0_a": [(0, 0.2)]}})["ik"], {"l_handcontrol0_a": [(0, 0.2)]})
 
     def test_baby_poses_are_studio_only(self):
         """(0.95) a baby's body poses: the game's own lying clips, offered only in Studio (the tracker's own views of a
