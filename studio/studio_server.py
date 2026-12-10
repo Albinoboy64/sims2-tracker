@@ -2796,6 +2796,7 @@ def _move_label(rest, group):
             tok = tok[4:]
         tok = re.sub(r"(?<=.)loop([a-d])$", r" \1", tok)   # ("confusedloopa": the slap dance's confused part A)
         tok = tok.replace("bdance", "breakdance ")
+        tok = tok.replace("shouldershake", "shoulder shake").replace("switchplaces", "switch places")   # (1.00: not "shoulders hake")
         if tok:
             out.append(tok if " " in tok else _move_words(tok))
     text = " ".join(out).strip()
@@ -3431,8 +3432,12 @@ def move_anim(planner, age, sex, key, tick=None):
 DANCE_BONES = ("spine0", "spine1", "spine2", "neck", "head", "l_clavicle", "r_clavicle", "l_upperarm", "r_upperarm",
                "l_forearm", "r_forearm", "l_hand", "r_hand")
 DANCE_FPS = 15   # (scene.js MOTION_FPS: a copied movement's frames a second)
-# (0.95) the partner dances' loops, each Sim's half (sima/simb), without the joining, turning and ending clips
-PAIR_DANCES = re.compile(r"a2a-(?:couplesdance-rave|slowdance|closedance)-sim[ab]-(?!.*(?:join|start|stop|end|accept|reject|trans|turn|step|kiss|smooch))[a-z0-9-]+", re.I)
+# (0.95) the partner dances' moves, each Sim's half (sima/simb): couples rave's moves at each level (a2a-couplesdance-
+# rave-beg-sima-posaheadbob; 1.00, before only the slow and close dances were found), and the slow and close dances'
+# loops; not the joining, accepting, turning, stepping or ending clips
+PAIR_DANCES = re.compile(r"a2a-(?:couplesdance-rave-(?:beg|med|dif)-sim[ab]-(?!.*(?:join|start|accept|reject))[a-z0-9-]+"
+                         r"|(?:slowdance|closedance)-sim[ab]-loop\d+)", re.I)
+_PAIR_NAME = re.compile(r"a2a-(couplesdance-rave-(?:beg|med|dif)|slowdance|closedance)-sim([ab])-(.+)")
 
 
 def dance_library(planner, age, sex):
@@ -3456,10 +3461,10 @@ def dance_library(planner, age, sex):
         files.update(pairs)
         wanted = [(key, group, label) for key, menu, group, label in moves_for(planner, age, sex) if menu == "dances" and not key.startswith("cc:")]
         for n in sorted(pairs):
-            m = re.fullmatch(r"a2a-(couplesdance-rave|slowdance|closedance)-sim([ab])-(.+)", n[:-5].lower())
+            m = _PAIR_NAME.fullmatch(n[:-5].lower())
             if m:
-                wanted.append((n[:-5], "Partner dances", "%s %s (%s)" % ({"couplesdance-rave": "Couples rave", "slowdance": "Slow dance",
-                               "closedance": "Close dance"}[m.group(1)], _move_label(m.group(3), "Partner dances").lower(), m.group(2).upper())))
+                kind = {"slowdance": "Slow dance", "closedance": "Close dance"}.get(m.group(1)) or "Couples rave, " + {"beg": "easy", "med": "medium", "dif": "hard"}[m.group(1)[-3:]]
+                wanted.append((n[:-5], "Partner dances", "%s: %s (%s)" % (kind, _move_label(re.sub(r"^pos[abc]", "", m.group(3)), "Partner dances").lower(), m.group(2).upper())))
         for key, group, label in wanted:
             for name in ([key + "_anim"] if key.startswith("a2a-") else face3d.anim_names([key], age, sex)):
                 loc = files.get(name)

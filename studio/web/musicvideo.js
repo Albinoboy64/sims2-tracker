@@ -816,6 +816,7 @@
     // (0.86: view, the picture inside any black bars, so limbs in the bars count as out of view; fresh, each shot's
     // unseen limbs start from standing rather than as last seen in the shot before)
     tracks.forEach(t => { t.aspect = frames.vw / frames.vh; t.cuts = frames.cuts; t.stillCamera = k.stillCamera(frames, t); if (P.view) t.view = P.view; t.fresh = true; });
+    const ready = [];
     for (const w of P.cast.keys()) {
       if (job.off) return;
       const i = simIndex(P.cast[w]), a = k.act(i), tr = inPart.has(w) && tracks.find(t => t.pick === w);
@@ -832,8 +833,14 @@
       // (0.87) the song's beats in this part, as frames: "Move like a Sims 2 animation" comes to rest on them
       if (P.opts.game && P.beat?.beats) pts.beats = P.beat.beats.filter(b => b >= t0 && b <= t0 + (N - 1) * step).map(b => Math.round((b - t0) / step));
       if (P.opts.game && k.CAPTURE.match) { const lib = await k.danceLib(a); if (job.off) return; if (lib) pts.lib = lib; }   // (0.91: moves matched to the game's dances)
-      const m = window.StudioScene.motionFrom(a, pts, P.opts.feet, false, false, detail, null, P.opts.game ? "game" : "");
-      const {report, ...motion} = m;
+      ready.push({w, a, looked, pts, track: looked, make: p2 => window.StudioScene.motionFrom(a, p2, P.opts.feet, false, false, detail, null, P.opts.game ? "game" : "")});
+    }
+    // (1.00) everyone's movement made together: two performers dancing as a couple can share one of the game's
+    // partner dances (copyTogether)
+    const made = k.copyTogether(ready);
+    for (const [q, {w, a, looked}] of ready.entries()) {
+      if (job.off) return;
+      const {report, ...motion} = made[q];
       const cam = P.opts.camera ? window.StudioScene.cameraFrom(camTrack(looked.f, w, t0, step), frames, motion, false, t0, a, framing()) : null;
       await keep(w, {motion, cam, seen: Math.round(1000 * looked.f.filter(Boolean).length / N) / 1000});
     }
