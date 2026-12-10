@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "0.97"
+VERSION = "0.98"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -3060,10 +3060,16 @@ PET_PAIRS = [("praise", "Praise", "dlfwk", 0.8, "a2{p}-soc-praise-loop1", "{p}2a
              ("hold", "Hold them", "wk", "held", "a2{p}-soc-givelove-loophold", "{p}2a-soc-givelove-loophold"),
              ("snuggle", "Snuggle", "wk", "held", "a2{p}-soc-givelove-loopsnuggle", "{p}2a-soc-givelove-loopsnuggle"),
              ("tickle", "Tickle", "wk", "held", "a2{p}-soc-playwith-looptickle", "{p}2a-soc-playwith-looptickle"),
-             ("tossup", "Toss in the air", "wk", "held", "a2{p}-soc-play-tossinair-loop1", "{p}2a-soc-play-tossinair-loop1")]
+             ("tossup", "Toss in the air", "wk", "held", "a2{p}-soc-play-tossinair-loop1", "{p}2a-soc-play-tossinair-loop1"),
+             # (0.98) more of the same: stroking and shaking in the palm, and picking up and putting down, whose pet
+             # half lifts itself facing the Sim (the hands meet it within 5-6 cm at 0.7 m, 11 cm or more elsewhere)
+             ("stroke", "Stroke them", "wk", "held", "a2{p}-soc-givelove-looppet", "{p}2a-soc-givelove-looppet"),
+             ("shake", "Shake playfully", "wk", "held", "a2{p}-soc-playwith-loopshake", "{p}2a-soc-playwith-loopshake"),
+             ("pickup", "Pick up", "wk", 0.7, "a2{p}-soc-givelove-start", "{p}2a-soc-givelove-start-onfloor"),
+             ("putdown", "Put down", "wk", 0.7, "a2{p}-soc-givelove-stop", "{p}2a-soc-givelove-stop-onfloor")]
 # (0.97) the pairs that hold the pet: each hand on the pet's own point the clip names (_hand_binds), its arm worked
 # whenever either target holds (_arms_by_second)
-PET_HOLDS = {"hug", "toss", "hold", "snuggle", "tickle", "tossup"}
+PET_HOLDS = {"hug", "toss", "hold", "snuggle", "tickle", "tossup", "stroke", "shake", "pickup", "putdown"}
 # Where a hand touches the pet, the distance is fine-tuned so it does (face3d.pair_distance, as for a kiss): the
 # Sim's joints, the pet's, and the gap when touching
 PET_TOUCH = {"praise": (("r_hand", "l_hand"), ("head",), 0.1), "razzle": (("r_hand", "l_hand"), ("head",), 0.1)}
@@ -4975,6 +4981,7 @@ WHATS_NEW = [
               "A teen or older can carry a baby, hold and bounce them, nuzzle them, pat their back or bounce them in the air, with the game's own animations.",
               "Two portrait poses hold a baby in the left or right arm."]],
     ["0.97", ["Sims can pick up pets: hug a cat or toss them in the air, and hold, snuggle, tickle or toss a puppy or kitten, with the game's own animations."]],
+    ["0.98", ["Puppies and kittens can be picked up and put down, stroked and shaken playfully in a Sim's arms."]],
 ]
 
 

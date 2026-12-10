@@ -16,6 +16,13 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.98** (more with puppies and kittens; 10 Dec): Pick up and Put down (the game's `soc-givelove-start` and
+  `-stop`, the pet's halves `-start-onfloor` and `-stop-onfloor`), Stroke them (`looppet`) and Shake playfully
+  (`playwith-loopshake`). Stroking and shaking ride in the palm as 0.97's holds do. Picking up is made with the
+  pet facing the Sim, as the cat's holds are: at 0.7 m the hands meet the pet where they take hold within 5-6 cm,
+  against 11 cm or more at any other distance; putting down starts and ends in the same poses, so it stands there
+  too. Every hand lands on its point except, for a moment in putting down, the right at full stretch (7-9 cm
+  short). Tried and left out (see Known issues): the babies' seated holds, the tummy bite and lift up high.
 - **0.97** (holding pets; 10 Dec): a teen or older can hug a cat or toss them in the air, and hold, snuggle,
   tickle or toss a puppy or kitten (`PET_HOLDS`), with the game's own clips. Pets do have target points
   (`shouldertarget_surface`, `rumptarget_surface`): each hand goes to the one the clip names in its IK chains
@@ -1691,10 +1698,15 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   their own, babies lie on the floor in the game's floor poses (in the game they're always held or in a cot, which
   Studio doesn't have). The game's sitting holds, the toss, the tummy bite, holding two babies and teens' own baby
   clips aren't in; a teen uses the adults' clips. The game has no toddler expressions beyond six idle loops.
-- Holding pets (0.97): a held puppy's or kitten's place is measured from the clips, not read from the game (it
-  hangs from a point on the Sim the clips don't name). Only the loops are in: the cat's toss is its middle loop, and
-  the game's picking up and putting down (start and stop clips) aren't played, except in the cat's hug, which is
-  one clip. Adult dogs can't be held (the game has no such clips).
+- Holding pets (0.97, 0.98): a held puppy's or kitten's place is measured from the clips, not read from the game
+  (it hangs from a point on the Sim the clips don't name). The cat's toss is its middle loop only (its start and
+  stop aren't played); a puppy or kitten can be picked up and put down (0.98). Adult dogs can't be held (the game
+  has no such clips).
+- Babies, left out in 0.98: the seated holds are the carrier's upper body only, laid over a seated pose, and the
+  baby's half isn't held where the standing holds have it (matched against the carrier's chest, 23-27 cm off at
+  best), so where it goes is unknown. The tummy bite and lift up high swing the baby 30-50 cm back in its own clip,
+  so at a fixed place it passes behind the carrier's head: the game carries it on a moving point neither clip
+  names.
 
 - The bowl goes at the game's table height in front of the Sim, not on the table's own eating place, so at a table
   of another height it sits a little high or low. With no table near, only the spoon is drawn (0.93).
