@@ -107,7 +107,7 @@
   async function sceneHere(opts = {}) {
     Studio.part = "scene"; store.set("studioPart", "scene");
     try {
-      loading ||= script("/studio/s3math.js").then(() => script("/studio/s3view.js")).then(() => script("/studio/scene.js"));
+      loading ||= script("/studio/s3math.js").then(() => script("/studio/s3view.js")).then(() => script("/studio/gamedance.js")).then(() => script("/studio/scene.js"));
       await loading;
     } catch (e) { loading = null; return toast(`Couldn't open Scene: ${e.message}. Try again.`, true); }
     await window.StudioScene.open(opts);

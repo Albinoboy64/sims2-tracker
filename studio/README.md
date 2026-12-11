@@ -1804,13 +1804,14 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 - Hot tubs (1.05): only the raised tub is offered, and one taken from a lot can't be sat in (the sunken tub's seats
   are at floor level, below a lot's floor that isn't cut for it). Two Sims together in a tub (cuddles, kisses) aren't
   offered: where the game puts the second Sim isn't decoded.
-- Music videos (0.75): Effects, captions and speech bubbles aren't drawn. A question left unanswered leaves that performer out
+- Music videos (0.75): there are no cross-fades between shots (the song's own video cuts are kept as they are). A
+  question left unanswered leaves that performer out
   of that shot. A shot's line-up is one place per Sim (0.86), so dancers who cross each other within a shot keep
   their own copied travel but not the crossing itself. A Sim is drawn about 3% shorter than their performer (the copy's height reading runs a little low). People the people search misses (small, far away or turned away) can't be picked, about 1 in 6
   appearances on the songs measured.
 - Copying (0.89): a sit shorter than 1.2 s (quick sit-to-stand repeats) is still copied as a half stand. The beat
-  is found only where one stands out; a live recording with a crowd gets none, and its poses stay where the person
-  paused.
+  (music videos, and from 1.05 Scene's own copies in the Sims' style) is found only where one stands out; a live
+  recording with a crowd gets none, and its poses stay where the person paused.
 - Dancing as a couple (1.00): the two Sims keep their own places and facing from the video, not the game's partner
   dance positions, so hands that hold in the game don't meet. Partner dancing unlike the game's (Lindy hop's swing)
   stays matched one by one.

@@ -78,6 +78,49 @@ For the next release that includes Studio; the owner decides when. Take each off
 - "Studio: Scene's View has Game portrait, framed as the game frames a Sim's saved portrait."
 - "Studio: short grey hair in a photo is found, so an elder's crop gets a matching hairstyle."
 
+## What's new lines ready (3D plan, A: dances and copying from video)
+
+For the next release that includes Studio; the owner decides when. Take each off when it's released.
+- "Studio: Dance as the game does, in Animate's Dances: the game's own rave, couples, slow, close, classic, slap,
+  goofy, fire, poplocking, hula and hobby practice dances, each move picked as the game picks it, with a dance skill
+  to set. Shy Sims dance the shy moves, and dancers near each other turn and step together."
+- "Studio: Sims blink at the same moments every time a scene or music video is made, and lip sync is worked out from
+  the sound before it plays, so a recording comes out the same each time."
+- "Studio: copied movements in the Sims' style join, and switch between the game's moves, with the game's own fade."
+- "Studio: music videos show the scene's camera effects, captions and speech bubbles."
+- "Studio: copying a dance in the Sims' style in Scene puts its poses on the song's beat, as music videos do."
+
+## Waiting on a later turn (3D plan A: dances)
+
+- **Peak speeds of Sims-style copies:** measured on the five golden clips (the median of each turn's top speed):
+  the head 73-109 degrees a second against the research's 204 for the game's dance heads; the upper arms had too
+  few turns (2-5 a clip) and too many tracking spikes to compare with its 318. Not tuned until the same measure
+  is run on the game's own dance clips, so the two are counted the same way.
+- **Part 3A items not reached in plan A's turn** (each needs a full Vroom Vroom remake, a new song or new clips):
+  quick sits under 1.2 s (README Known issues), game moves stretched to land on the beat, dancers crossing in a
+  shot, the people search's 1 in 6, the dark shot at 1:48, Sims drawn 3% short, the held-out song, and 1.02's
+  facing carry on a full remake. Copy from video's hard cases (a limb pointing at the camera, people half out of
+  the picture, fast spins, walking away) need clips: a close-up dancer filmed from behind wasn't found on
+  Wikimedia Commons in a first search.
+- **Tried, not adopted: the closest match for questions left unanswered** (music videos). A button gave each
+  performer still asked about to the closest person in that shot. On Vroom Vroom's 143 questions (labels from the
+  hand-checked 0.84 make), the performer wasn't in the shot for 94; where they were (49) the closest was right 36
+  times. So it would put the right person in 36 of 143 and a wrong one in 107: leaving them out stays the rule.
+  Worth trying again only with a test for "not here" that beats the present cal.lo bar.
+- **Children's dances:** the game has its own child clips (`c-solodance-*`, `c2c-slowdance-*`), but Scene's moves
+  list doesn't offer children at all yet; add them with the moves list for children, not before.
+- **The rave's electric sphere and the fire dance's sticks:** the clips play, but Studio has no sphere object and
+  draws no sticks or flames, so a fire dancer's hands hold nothing.
+- **Tired dancing:** the game lays a tired face over rave moves when Energy is under 25; Scene has no Energy setting
+  to take it from.
+- **Music video performers mouthing the song:** the plan asked for lip sync worked out from the song so a music
+  video's Sims mouth the words. Not done: Part 5 leaves sound-driven lip sync for singers as it is (its correlation
+  with a singer's mouth was about 0), and Copy face already moves each performer's mouth from the video. Lip sync
+  from a Sim's own sound is now worked out before it plays (the same every time); the owner decides whether
+  performers should also mouth the song, with Copy face off.
+- **Each Sim's own dance skill from the save:** the setting is for the whole dance; the save's hidden dance skill
+  token isn't read by the tracker yet.
+
 ## Waiting on the owner or a later turn (3D plan B)
 
 - **Hair made to the photo (D3, `PHOTO_HAIR_SHAPE`, off):** the blind round is ready in
