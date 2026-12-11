@@ -107,7 +107,9 @@ class ReaderFuzz(unittest.TestCase):
         reader_fuzz.CPU_LIMIT = 0.01
         try:
             with self.assertRaisesRegex(reader_fuzz.Finding, "processor seconds"):
-                reader_fuzz.timed("slow", lambda: sum(range(3_000_000)))
+                # (about 0.3 s: Windows counts a thread's processor time in 15.6 ms ticks, so a job of a few ticks
+                # can be counted as none on a busy machine)
+                reader_fuzz.timed("slow", lambda: sum(range(20_000_000)))
         finally:
             reader_fuzz.CPU_LIMIT = old
 
