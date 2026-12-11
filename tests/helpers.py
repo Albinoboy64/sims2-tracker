@@ -135,12 +135,51 @@ def qfs_literal(data):
     return struct.pack("<I", 9 + len(out)) + b"\x10\xfb" + len(data).to_bytes(3, "big") + bytes(out)
 
 
+def qfs_compress(data):
+    """QFS-compress `data` for real (back-references as well as literal runs), as the game's own files are: the
+    game reads a part as compressed only when it's stored smaller than its full size (research G8)."""
+    out, n, i, lit, last = bytearray(), len(data), 0, 0, {}
+
+    def literals(upto):              # runs of 4 to 112 bytes; up to 3 are left for the next command to carry
+        nonlocal lit
+        while upto - lit >= 4:
+            k = min(112, (upto - lit) // 4 * 4)
+            out.append(0xE0 + (k - 4) // 4)
+            out.extend(data[lit:lit + k])
+            lit += k
+    while i + 4 <= n:
+        j = last.get(data[i:i + 4])
+        last[data[i:i + 4]] = i
+        if j is None or i - j > 131072:
+            i += 1
+            continue
+        size = 4
+        while i + size < n and size < 1028 and data[j + size] == data[i + size]:
+            size += 1
+        off = i - j - 1
+        literals(i)
+        plain = i - lit
+        if size <= 10 and off < 1024:
+            out += bytes((((off >> 3) & 0x60) | ((size - 3) << 2) | plain, off & 0xFF))
+        elif size <= 67 and off < 16384:
+            out += bytes((0x80 | (size - 4), (plain << 6) | (off >> 8), off & 0xFF))
+        else:
+            out += bytes((0xC0 | ((off >> 16) << 4) | (((size - 5) >> 8) << 2) | plain, (off >> 8) & 0xFF, off & 0xFF, (size - 5) & 0xFF))
+        out.extend(data[lit:i])
+        i += size
+        lit = i
+    literals(n)
+    out.append(0xFC + n - lit)
+    out.extend(data[lit:])
+    return struct.pack("<I", 9 + len(out)) + b"\x10\xfb" + n.to_bytes(3, "big") + bytes(out)
+
+
 def package(path, resources):
     """A real DBPF package: resources = [(type, group, instance, bytes, compress?)]."""
     import dbpf
     body, index, comp = bytearray(), [], []
     for t, g, i, data, packed in resources:
-        stored = qfs_literal(data) if packed else data
+        stored = qfs_compress(data) if packed else data
         index.append((t, g, i, 96 + len(body), len(stored)))
         if packed:
             comp.append(struct.pack("<4I", t, g, i, len(data)))

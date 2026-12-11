@@ -55,9 +55,17 @@ DETAILED_MESH = 20000     # triangles; the game's own hair and clothes are a few
 LONG_PATH = 250           # Windows' classic limit is 260 characters for a whole path
 CHUNK = 1 << 20           # whole files are hashed this much at a time (audit CS2)
 MAX_PART = 64 << 20       # a part bigger than this is hashed but not looked inside: no real one comes near it
-CACHE_VERSION = 1         # raise when read_package's record changes: older cached records are then read again
+CACHE_VERSION = 2         # raise when read_package's record changes: older cached records are then read again
+#                           (2: the game's own loader rules, research G8)
 SAVE_EVERY = 30           # seconds between saves of the per-file cache during a check (a Stop keeps what's done)
-STATES = ("ok", "broken", "wrong_game", "too_big")
+STATES = ("ok", "broken", "crash", "wrong_game", "too_big")
+# What to do about a damaged file, by what the game does with it (research G8: the game refuses a package whose
+# header or index doesn't add up, but opens one with a damaged part and only that part fails).
+FIX_REFUSED = "Download it again from where you got it, or remove it. The game won't open it, so nothing in it can show up."
+FIX_CRASH = "Remove it, or download it again from where you got it. Damage like this can crash the game while it loads."
+FIX_PARTS = ("Download it again from where you got it. The game opens the rest of the file, but whatever uses these "
+             "parts may be missing or look wrong.")
+FIX_LOCKED = "Close any program that might be using it, then check again."
 # How long the parts of a check take, for a progress bar that moves evenly (measured on a Ryzen 7 with an NVMe drive;
 # only the proportions matter). Reading from the drive and hashing let go of Python's lock, so packages are read
 # ahead on READERS threads: that helps most the first time, when the files come off the drive.
@@ -722,7 +730,7 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
             if rec is None:
                 got, raw_rec = (reading.pop(path).result() if path in reading else _read(path))
                 if got == "oserror":         # locked or gone for now: not cached, so the next check tries again
-                    broken.append((rel, f"Windows couldn't read it ({raw_rec.strerror or raw_rec})."))
+                    broken.append((rel, f"Windows couldn't read it ({raw_rec.strerror or raw_rec}).", FIX_LOCKED))
                     continue
                 rec = _record(raw_rec)
                 if mine:
@@ -732,8 +740,8 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
             state, why, digest, r = rec
             if digest:
                 digests.setdefault(digest, []).append(rel)
-            if state == "broken":
-                broken.append((rel, why))
+            if state in ("broken", "crash"):
+                broken.append((rel, why, FIX_CRASH if state == "crash" else FIX_REFUSED))
                 continue
             if state == "wrong_game":
                 wrong_game.append(rel)
@@ -755,8 +763,11 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
             needs.extend((rel, *x) for x in r["needs"])
             big_tex.extend((rel, *x) for x in r["tex"])
             big_mesh.extend((rel, *x) for x in r["mesh"])
-            if r["bad"]:
-                broken.append((rel, f"{r['bad']} of its parts can't be read."))
+            if r["bad"] or r["cut"]:
+                why = " ".join(x for x in (
+                    f"{r['cut']} of its parts run past the end of the file (it's cut short)." if r["cut"] else "",
+                    f"{r['bad']} of its parts can't be read." if r["bad"] else "") if x)
+                broken.append((rel, why, FIX_PARTS))
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
     if save:
@@ -765,8 +776,8 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
     if progress:
         progress(min(1.0, done / total))
     # ---- files the game can't use
-    for rel, why in broken:
-        add("broken", "problem", [rel], why, "Download it again from where you got it, or remove it. A damaged package can crash the game.")
+    for rel, why, fix in broken:
+        add("broken", "problem", [rel], why, fix)
     for rel in wrong_game:
         add("wrong_game", "problem", [rel], "This package was made for The Sims 3 or The Sims 4, so The Sims 2 can't use it.", "Remove it.")
     for rel in too_big:
@@ -975,7 +986,7 @@ def read_package(path):
     looks at are read by seeking. Every place and size comes from dbpf's checked index reader, and a part over
     MAX_PART is hashed but not looked inside, so a damaged or made-up file can't make it use much memory."""
     rec = {"state": "ok", "why": "", "digest": "", "beh": [], "scene": [], "loose": [], "local": [], "guids": [],
-           "needs": [], "tex": [], "mesh": [], "bad": 0}
+           "needs": [], "tex": [], "mesh": [], "bad": 0, "cut": 0}
     with open(path, "rb", buffering=0) as f:
         total = os.fstat(f.fileno()).st_size
         if total == 0:
@@ -998,10 +1009,15 @@ def read_package(path):
             return {**rec, "state": "wrong_game"}
         try:
             entries = _index(read, total)
-        except ValueError as e:
-            return {**rec, "state": "broken", "why": str(e)}
+        except dbpf.Damaged as e:
+            if e.why == "limit":
+                return {**rec, "state": "too_big"}
+            return {**rec, "state": "crash" if e.why == "crash" else "broken", "why": _words(e)}
         guids, needs, big_tex, big_mesh = {}, [], [], []
         for t, g, i, i2, off, sz, comp in entries:
+            if off + sz > total:         # the game opens the file; only this part can't be read (G8 8.3)
+                rec["cut"] += 1
+                continue
             if t not in WANTED and t != T["3IDR"]:
                 continue
             if sz > MAX_PART:
@@ -1015,7 +1031,7 @@ def read_package(path):
             else:
                 stored = read(off, sz)
                 digest, look = hashlib.blake2b(stored, digest_size=12).hexdigest(), True
-            if comp and stored[4:6] != b"\x10\xfb":
+            if comp and _block_size(stored) != comp:   # the game refuses a block that isn't the size listed (G8 8.6)
                 rec["bad"] += 1
                 continue
             rec["loose"].append([t, i])
@@ -1070,26 +1086,54 @@ def _record(rec):
         "tex": [(s(nm, 120), n(w), n(h)) for nm, w, h in rec["tex"]],
         "mesh": [(s(nm, 120), n(tris)) for nm, tris in rec["mesh"]],
         "bad": n(rec["bad"]),
+        "cut": n(rec["cut"]),
     }
     return state, why, digest, parts
 
 
 def _entries(raw):
-    """The package's index through dbpf's one reader (audit D9), with the scan's own plain words for damage."""
-    return _index(lambda o, n: raw[o:o + n], len(raw))
+    """The package's index through dbpf's one reader (audit D9): [type, group, inst, inst2, offset, size,
+    compressed?], parts past the end of the file left out. A package the game won't open raises ValueError with
+    the scan's own plain words."""
+    try:
+        got = _index(lambda o, n: raw[o:o + n], len(raw))
+    except dbpf.Damaged as e:
+        raise ValueError(_words(e)) from None
+    return [[t, g, i, i2, o, s, bool(c)] for t, g, i, i2, o, s, c in got if o + s <= len(raw)]
 
 
 def _index(read, total):
-    """_entries for a file read by seeking: `read(offset, size)` gives bytes, `total` is the file's length."""
-    if total < 96:
-        raise ValueError("The file is cut short.")
+    """Every index entry of a file read by seeking (`read(offset, size)` gives bytes, `total` is the file's
+    length), as [type, group, inst, inst2, offset, size, unpacked size if compressed else 0]. Parts past the end
+    of the file are kept, for the caller to count; a package the game won't open raises dbpf.Damaged."""
+    entries, comp, _ = dbpf.read_index(read, total, bad_entry="keep")
+    return [[t, g, i, i2, o, s, comp.get((t, g, i, i2), 0) if s < comp.get((t, g, i, i2), 0) else 0]
+            for t, g, i, i2, o, s in entries]
+
+
+def _block_size(stored):
+    """The unpacked size a compressed part's own header gives, or None if it isn't a block the game reads."""
     try:
-        entries, comp, _ = dbpf.read_index(read, total, bad_entry="raise")
-    except dbpf.Damaged as e:
-        if "runs past the end of the file" in str(e) and "resource" in str(e):
-            raise ValueError("Some of its parts are missing (the file is cut short).") from None
-        raise ValueError("Its list of contents is cut short or damaged.") from None
-    return [[t, g, i, i2, o, s, (t, g, i, i2) in comp] for t, g, i, i2, o, s in entries]
+        return dbpf.qfs_size(stored)[0]
+    except dbpf.Damaged:
+        return None
+
+
+def _words(e):
+    """The scan's plain words for a package dbpf.read_index refused (a dbpf.Damaged)."""
+    m = str(e)
+    if e.why == "crash":
+        return ("It claims to hold far more parts than the file can. The game makes room for all of them before it "
+                "looks, so it can run out of memory.")
+    if e.why == "game":
+        return "It's a kind of package The Sims 2 can't open."
+    if "kind the game can't read" in m:
+        return "Its list of contents is of a kind The Sims 2 can't read."
+    if "spare space" in m:
+        return "Its list of free space is damaged."
+    if "not a DBPF package" in m:
+        return "The file is cut short."
+    return "Its list of contents is cut short or damaged."
 
 
 def _inspect(t, g, i, i2, stored, comp, rel, guids, needs, big_tex, big_mesh):
@@ -1162,7 +1206,7 @@ def _inspect(t, g, i, i2, stored, comp, rel, guids, needs, big_tex, big_mesh):
 # every texture, mesh and animation read to its end. The game's loader checks none of these, so a damaged one can
 # crash the game or draw nonsense. It's offered only where Studio's folder is there, and only on the player's
 # click: it takes minutes on a big folder the first time (each file's answer is kept, so later checks are quick).
-DEEP_CACHE_VERSION = 1
+DEEP_CACHE_VERSION = 2   # (2: parts unpacked by the game's own loader rules, research G8)
 DEEP_LIMIT = 256 << 20       # a package bigger than this isn't looked inside (the normal check notes it)
 
 

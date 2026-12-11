@@ -903,6 +903,7 @@ class Face3dTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             def pkg(name, count, entries=b""):
                 h = bytearray(96); h[:4] = b"DBPF"
+                struct.pack_into("<2I", h, 4, 1, 1)   # version 1.1 (0.x and 1.0 always have 20-byte entries)
                 struct.pack_into("<3I", h, 0x20, 7, count, 96); struct.pack_into("<I", h, 0x3C, 2)
                 p = os.path.join(d, name); open(p, "wb").write(bytes(h) + entries); return p
             self.assertEqual(face3d._package_index(pkg("huge.package", 0xFFFFFFF0)), [], "an index bigger than the file")

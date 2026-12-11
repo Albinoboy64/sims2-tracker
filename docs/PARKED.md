@@ -12,6 +12,10 @@ Last checked: 6 December 2026, at 7.80.
   file reads every texture, mesh and animation for damage the game doesn't check." Take this off when that
   release is made.
 
+- **For the next release, from the Part 6 Downloads work:** add to What's new: "Custom content: the Damaged files
+  check now follows the game's own loader. It says which files the game won't open, which can crash it while it
+  loads, and which open with only some parts missing." Take this off when that release is made.
+
 - **Tidy the Live link's header comments** (TS2Tracker.lua lines 1-22 still describe 2 ms and 600-question frames
   and live.json relationships). Do it with the next real Live link change: the tracker compares the script byte for
   byte, so a comment-only change would ask every player to update it and restart the game.
@@ -51,6 +55,19 @@ pets.
 
 - **Open for Business takings and pets' learned commands in Live** (7.56 audit): which person data or simulator
   globals hold them while playing isn't known yet; read the game's ObjectScripts.package first, then check in game.
+- **Packages the game finds inside other files** (research G8 8.2): when a header fails the game's check, the
+  game looks for a 16-byte marker in 512-byte steps and opens a package found after it. A normal Downloads file
+  never has the marker, so the tracker doesn't follow this: such a file is called damaged. Follow it only if one
+  turns up in a player's Downloads.
+- **Which copy wins** when one package holds the same part twice, or two Downloads files do (G8 8.7): not found in
+  the game's code yet. The Downloads check keeps saying "probably" for these.
+- **Compressed blocks that read outside themselves** (G8 8.6): the game's decoder doesn't check the end of the
+  block or copies from before its start (it reads stray memory: wrong pictures or, rarely, a crash). The tracker
+  refuses such a block, so the deep check reports it as damage; whether the game crashes on one is unproven, so
+  the words say "may".
+- **The 3D faces' reader and the size a compressed part must unpack to** (G8 8.6): `face3d._read_from` unpacks a
+  part listed as compressed without checking its block gives the listed size, which the game refuses. Only
+  damaged custom content can differ, so it was left for a face session (face3d.py changes need face_regress).
 - **The aspiration meter's colour bands** (person data 160): label Live's aspiration bar with the game's own colours
   once its bands are checked against the meter in the game.
 

@@ -85,7 +85,7 @@ class WriterTests(unittest.TestCase):
         self.assertEqual(raw[0x40:96], bytes(32))
         entries, comp, has2 = dbpf.read_index(lambda o, n: raw[o:o + n], len(raw))
         self.assertTrue(has2)
-        self.assertEqual(comp, set())
+        self.assertEqual(comp, {})
         self.assertEqual([e[:4] for e in entries], sorted(e[:4] for e in entries))
 
     def test_same_resources_same_bytes_whatever_the_order(self):

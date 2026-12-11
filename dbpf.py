@@ -2,77 +2,144 @@
 
 Read-only: the tracker never writes to game files.
 
-Handles index versions 7.0 and 7.1 and QFS/RefPack-compressed resources.
+Handles index types 1 and 2 (7.1 and 7.2) and QFS/RefPack-compressed resources, by the game's own loader's rules
+(research G8, from the decompiled game; the README's "How the game opens a package" has them in plain words):
+- the header is checked as the game checks it (version, where the index and the spare-space list sit, how many of
+  each), and a package the game refuses is refused here too;
+- 24-byte index entries only for index type 2, 20-byte for type 1; 0.x and 1.0 packages always use 20 bytes;
+- an entry that runs past the end of the file breaks only that part, as in the game;
+- a part is compressed only when the game's own compression list (one DIR record, with the game's own group and
+  instance) lists it at a size bigger than it's stored at, and its block must unpack to exactly that size;
+- both compression signatures the game reads (0x10FB and 0x11FB).
 """
 import struct
 import safefile
 
 T_DIR = 0xE86B1EEF
+DIR_KEY = (T_DIR, 0xE86B1EEF, 0x286B1F03, 0)   # the only compression list the game reads (G8 8.5)
+COUNT_LIMIT = 0x7FFFFFF   # the game refuses an index or spare-space list claiming this many entries or more (G8 8.2)
+CRASH_BYTES = 256 << 20   # an index claiming this much memory more than the file holds can crash the game (G8 8.3)
+QFS_MAX = 0x1000000       # the biggest part the game unpacks (16 MB, G8 8.6)
 
 
 class Damaged(ValueError, IndexError, struct.error):
     """A package or compressed block that's cut short or doesn't add up. A ValueError, and also the IndexError and
-    struct.error a damaged file used to cause, so every caller that coped with those copes with this."""
+    struct.error a damaged file used to cause, so every caller that coped with those copes with this.
+    `why` says what the game does with it: "refused" (the game won't open the package), "crash" (it can crash the
+    game while it loads), "game" (made for another game), "part" (only that part can't be read), "limit" (more
+    than the tracker looks inside; the game may be fine with it)."""
+
+    def __init__(self, msg="", why="refused"):
+        super().__init__(msg)
+        self.why = why
+
+    def __reduce__(self):    # (kept whole when it crosses to or from a helper process)
+        return type(self), (str(self), self.why)
 
 
-MAX_ENTRIES = 2_000_000   # far more than any real package holds
+MAX_ENTRIES = 2_000_000   # far more than any real package holds: the tracker's own limit, not the game's
+
+
+def header(h, total):
+    """The header fields the game uses, checked as the game checks them (G8 8.2, `FUN_00daaeb0`): a dict, or
+    Damaged. `h` is the first 96 bytes and `total` the file's length."""
+    if len(h) < 96 or h[:4] != b"DBPF":
+        raise Damaged("not a DBPF package, or cut short before its index")
+    major, minor = struct.unpack_from("<2I", h, 4)
+    cnt, off, isize, hcnt, hoff, hsize, itype = struct.unpack_from("<7I", h, 0x24)
+    if major >= 2:
+        raise Damaged(f"it's package version {major}, made for another game", "game")
+    if not (major == 1 and minor != 0):
+        itype = 1          # 0.x and 1.0: the game always reads five numbers per entry
+    if itype not in (1, 2):
+        raise Damaged(f"its index is of a kind the game can't read (type {itype})")
+    if cnt >= COUNT_LIMIT or hcnt >= COUNT_LIMIT:
+        raise Damaged("its header claims an impossible number of parts")
+    if not (off < total and off + isize <= total):
+        raise Damaged("its index runs past the end of the file")
+    if not (hoff < total and hoff + hsize <= total):
+        raise Damaged("its list of spare space runs past the end of the file")
+    return {"major": major, "minor": minor, "count": cnt, "offset": off, "type": itype,
+            "holes": hcnt, "hole_offset": hoff, "hole_size": hsize}
 
 
 def read_index(read, total, bad_entry="raise"):
     """The index of a package: (entries, compressed, has_inst2). The one reader every part of the tracker uses
-    (audit D9). `read(offset, size)` gives bytes of the file and `total` is its length. Every size and place the
-    index claims is checked against the file first. An entry that runs past the end of the file raises Damaged
-    (bad_entry="raise"), is left out ("skip"), or is kept for the caller to check when it reads it ("keep").
-    entries: [(type, group, inst, inst2, offset, size)]; compressed: the (type, group, inst, inst2) of every
-    resource listed in the DIR record (QFS-compressed)."""
-    h = read(0, 96)
-    if len(h) < 96 or h[:4] != b"DBPF":
-        raise Damaged("not a DBPF package, or cut short before its index")
-    cnt, off = struct.unpack_from("<2I", h, 0x24)
-    has_inst2 = struct.unpack_from("<I", h, 0x3C)[0] >= 2
+    (audit D9), following the game's loader (G8). `read(offset, size)` gives bytes of the file and `total` is its
+    length. A package the game won't open raises Damaged. An entry that runs past the end of the file (the game
+    opens the package, and only that part can't be read) raises Damaged with why "part" (bad_entry="raise"), is
+    left out ("skip"), or is kept for the caller to check when it reads it ("keep").
+    entries: [(type, group, inst, inst2, offset, size)]; compressed: {(type, group, inst, inst2): unpacked size} of
+    every part the game reads as QFS-compressed."""
+    hd = header(read(0, 96), total)
+    cnt, off, has_inst2 = hd["count"], hd["offset"], hd["type"] == 2
     esz = 24 if has_inst2 else 20
-    if cnt > MAX_ENTRIES or off > total or cnt * esz > total - off:
+    if cnt * esz > total - off:    # the game sets aside room for every entry first, then refuses the short read
+        if cnt * esz >= CRASH_BYTES:
+            raise Damaged(f"its index claims {cnt:,} parts, far more than the file holds", "crash")
         raise Damaged("its index runs past the end of the file")
+    if cnt > MAX_ENTRIES:
+        raise Damaged(f"it has {cnt:,} parts, more than the tracker looks inside", "limit")
     raw = read(off, cnt * esz)
     if len(raw) < cnt * esz:
         raise Damaged("its index runs past the end of the file")
-    entries = []
+    hcnt, hoff = hd["holes"], hd["hole_offset"]
+    if hcnt and not ((hoff == 0 or 0x60 <= hoff < total) and hcnt == hd["hole_size"] // 8):
+        raise Damaged("its list of spare space doesn't add up")   # (G8 8.4)
+    entries, stored, dir_entry = [], {}, None
     for k in range(cnt):
         if has_inst2:
             t, g, i, i2, o, s = struct.unpack_from("<6I", raw, k * esz)
         else:
             t, g, i, o, s = struct.unpack_from("<5I", raw, k * esz)
             i2 = 0
+        stored.setdefault((t, g, i, i2), s)
+        if dir_entry is None and (t, g, i, i2) == DIR_KEY:
+            dir_entry = (o, s)
         if o + s > total and bad_entry != "keep":
             if bad_entry == "raise":
-                raise Damaged("a resource runs past the end of the file")
+                raise Damaged("a part runs past the end of the file", "part")
             continue
         entries.append((t, g, i, i2, o, s))
-    compressed = set()
-    rs = 20 if has_inst2 else 16
-    for e in entries:
-        if e[0] == T_DIR and e[4] + e[5] <= total:
-            d = read(e[4], e[5])
-            for q in range(0, len(d) - rs + 1, rs):
-                if has_inst2:
-                    compressed.add(struct.unpack_from("<4I", d, q))
-                else:
-                    compressed.add(struct.unpack_from("<3I", d, q) + (0,))
+    compressed = {}
+    if dir_entry and dir_entry[0] + dir_entry[1] <= total:
+        rs = 20 if has_inst2 else 16
+        d = read(*dir_entry)
+        listed = {}
+        for q in range(0, len(d) - rs + 1, rs):
+            if has_inst2:
+                t, g, i, i2, size = struct.unpack_from("<5I", d, q)
+            else:
+                t, g, i, size = struct.unpack_from("<4I", d, q)
+                i2 = 0
+            listed[(t, g, i, i2)] = size
+        for key, size in listed.items():   # compressed only when stored smaller than its full size (G8 8.5)
+            if key in stored and stored[key] < size:
+                compressed[key] = size
     return entries, compressed, has_inst2
 
 
-def qfs_decompress(data, limit=None):
-    """Decompress a Sims 2 QFS (RefPack) block. `data` starts at the 9-byte
-    header: uint32 compressed size, 0x10FB magic, 24-bit BE uncompressed size.
+def qfs_size(data):
+    """(unpacked size, where the commands start) of a QFS block, or Damaged ("part"). `data` starts at the
+    package's 4-byte stored size, then the signature: 0x10FB with the 24-bit BE unpacked size at 6, or 0x11FB
+    (a 24-bit packed size at 6, then the unpacked size at 9), the two the game reads (G8 8.6)."""
+    if len(data) < 9 or data[5] != 0xFB or data[4] not in (0x10, 0x11) or (data[4] == 0x11 and len(data) < 12):
+        raise Damaged("not QFS", "part")
+    at = 6 if data[4] == 0x10 else 9
+    return (data[at] << 16) | (data[at + 1] << 8) | data[at + 2], at + 3
+
+
+def qfs_decompress(data, limit=None, size=None):
+    """Decompress a Sims 2 QFS (RefPack) block. `data` starts at its header (see qfs_size).
     With `limit`, stop once about that many bytes are out (for reading just a header). Without it, a block that
-    is cut short or points outside itself raises Damaged rather than giving bytes padded with zeros."""
-    if len(data) < 9 or data[4] != 0x10 or data[5] != 0xFB:
-        raise ValueError("not QFS")
-    out_len = (data[6] << 16) | (data[7] << 8) | data[8]
+    is cut short or points outside itself raises Damaged rather than giving bytes padded with zeros. `size` is the
+    unpacked size the package lists: the game refuses a block whose own size is different (G8 8.6)."""
+    out_len, i = qfs_size(data)
+    if size is not None and out_len != size:
+        raise Damaged(f"compressed block holds {out_len} bytes, but the package lists {size}", "part")
     stop = min(out_len, limit + 64) if limit else out_len   # a little past the limit: the last command may run over it
     out = bytearray(stop)
     o = 0
-    i = 9
     n = len(data)
     strict = not limit
     while i < n and o < stop:
@@ -80,7 +147,7 @@ def qfs_decompress(data, limit=None):
         need = 2 if c0 < 0x80 else 3 if c0 < 0xC0 else 4 if c0 < 0xE0 else 1
         if i + need > n:
             if strict:
-                raise Damaged("compressed block cut short")
+                raise Damaged("compressed block cut short", "part")
             break
         if c0 < 0x80:
             c1 = data[i + 1]
@@ -111,7 +178,7 @@ def qfs_decompress(data, limit=None):
             off = 0
             i += 1
         if strict and (i + plain > n or (copy and off > o + plain)):
-            raise Damaged("compressed block cut short" if i + plain > n else "compressed block points before its start")
+            raise Damaged("compressed block cut short" if i + plain > n else "compressed block points before its start", "part")
         if plain:
             out[o:o + plain] = data[i:i + plain]
             i += plain
@@ -127,7 +194,7 @@ def qfs_decompress(data, limit=None):
         if c0 >= 0xFC:
             break
     if strict and o != out_len:
-        raise Damaged(f"compressed block gives {o} bytes, not {out_len}")
+        raise Damaged(f"compressed block gives {o} bytes, not {out_len}", "part")
     return bytes(out[:o]) if limit else bytes(out)
 
 
@@ -144,17 +211,18 @@ class Package:
         try:   # entries past the end are kept: data() refuses them when asked, so the rest still reads
             self.entries, self.compressed, self.has_inst2 = read_index(lambda o, n: raw[o:o + n], len(raw), bad_entry="keep")
         except Damaged as e:
-            raise Damaged(f"{path}: {e}") from None
+            raise Damaged(f"{path}: {e}", e.why) from None
 
     def data(self, e):
         t, g, i, i2, off, sz = e
         if off + sz > len(self.raw):
-            raise Damaged("a resource runs past the end of the file")
-        if (t, g, i, i2) not in self.compressed:
+            raise Damaged("a part runs past the end of the file", "part")
+        size = self.compressed.get((t, g, i, i2))
+        if size is None or sz >= size:     # (the game reads a part raw unless it's stored smaller than listed)
             return self.raw[off:off + sz]
         d = self._unpacked.get(off)
         if d is None:
-            d = self._unpacked[off] = qfs_decompress(self.raw[off:off + sz])
+            d = self._unpacked[off] = qfs_decompress(self.raw[off:off + sz], size=size)
         return d
 
     def of_type(self, t):
