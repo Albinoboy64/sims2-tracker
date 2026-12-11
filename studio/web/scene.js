@@ -2359,7 +2359,8 @@
         ctx.fillStyle = "rgba(0,0,0,0.55)"; roundRect(ctx, x - bw / 2, y - bh / 2, bw, bh, font * 0.3); ctx.fill();
         ctx.fillStyle = "#fff";
       } else {
-        const hp = c.who && headPx(c.who);
+        // (1.05: opts.headShare, a picture drawn elsewhere (a music video): where the Sim's head is there, as shares)
+        const hs = c.who && opts.headShare ? opts.headShare(c.who) : null, hp = hs ? {x: hs.x * cw, y: hs.y * ch} : c.who && !opts.headShare && headPx(c.who);
         ctx.fillStyle = "#fff"; ctx.strokeStyle = "#222"; ctx.lineWidth = Math.max(1.5, 2 * sx);
         if (hp) {   // the tail: to the Sim's head (a speech bubble), or little circles (a thought)
           const hx = (hp.x - fr.x) * sx, hy = (hp.y - fr.y) * sy, ax = x, ay = y + (hy > y ? bh / 2 : -bh / 2);
@@ -6661,7 +6662,7 @@
   // dancer's own) is blended less: fully from MATCH.good, not at all past MATCH.poor. Legs and hips stay as copied.
   // P: the frames (changed in place); before: each frame's copied turns of lib.bones, before gameStyle's easing.
   // Gives {moves, near (median distance), blend (mean), dances: how many different, top: [[label, moves]...]} or null.
-  const MATCH = {mix: 0.6, hands: 0.3, change: 0.01, good: 0.03, poor: 0.12, stretch: [0.8, 1, 1.25], pair: 0.02, near: 2.5};   // (0.95: stretch, a game move played this much faster or slower to fit the dancer's timing)
+  const MATCH = {mix: 0.6, hands: 0.3, change: 0.01, good: 0.03, poor: 0.12, stretch: [0.8, 1, 1.25], pair: 0.02, near: 2.8};   // (0.95: stretch, a game move played this much faster or slower to fit the dancer's timing; 1.05: near 2.5 to 2.8, so Hiplet's front pair counts as a couple)
   const MATCH_W = {l_upperarm: 2, r_upperarm: 2, l_forearm: 2, r_forearm: 2, l_clavicle: 1, r_clavicle: 1, l_hand: 0.5, r_hand: 0.5, neck: 0.5, head: 0.5};
   function danceLibFrom(r) {
     if (!r?.clips?.length || !Array.isArray(r.bones) || r.fps !== MOTION_FPS) return null;
@@ -6673,7 +6674,8 @@
   function danceLib(a) {
     if (!a?.sim?.guid || !a.rec) return Promise.resolve(null);
     const k = moveQuery(a);
-    if (!danceLibs.has(k)) danceLibs.set(k, api(moveQuery(a, "dances=1")).then(danceLibFrom).catch(() => { danceLibs.delete(k); return null; }));
+    // (1.05: nothing read, or nothing to read yet, isn't kept either: the next copy asks again)
+    if (!danceLibs.has(k)) danceLibs.set(k, api(moveQuery(a, "dances=1")).then(danceLibFrom).then(lib => { if (!lib) danceLibs.delete(k); return lib; }, () => { danceLibs.delete(k); return null; }));
     return danceLibs.get(k);
   }
   // (0.95) every dance mirrored too (left and right swapped, as the pose tools mirror: each bone's change from where
@@ -8074,9 +8076,21 @@
   }
   // (0.75) the music video maker, in musicvideo.js: loaded the first time it's opened
   let mvP = null;
+  const mvLoad = () => (mvP ||= new Promise((ok, no) => document.head.appendChild(Object.assign(document.createElement("script"), {src: "/studio/musicvideo.js", onload: ok, onerror: () => { mvP = null; no(new Error("its files didn't load")); }}))));
+  // (1.05, plan A) the beat of a video copied in the Sims' style, as the music video maker finds a song's (its
+  // beatsOf): poses then come to rest on the beat (gameStyle) in Scene's own copies too. Once a video; none when the
+  // sound can't be read or has no clear beat.
+  async function videoBeats(url) {
+    if (!url) return null;
+    if (MV.beatsFor?.url === url) return MV.beatsFor.got;
+    let got = null;
+    try { await mvLoad(); got = await window.StudioMusicVideo.beatsOf(url); } catch { got = null; }
+    MV.beatsFor = {url, got};
+    return got;
+  }
   async function musicVideo() {
     try {
-      await (mvP ||= new Promise((ok, no) => document.head.appendChild(Object.assign(document.createElement("script"), {src: "/studio/musicvideo.js", onload: ok, onerror: () => { mvP = null; no(new Error("its files didn't load")); }}))));
+      await mvLoad();
       window.StudioMusicVideo.open();
     } catch (e) { toast(`Couldn't open the music video maker: ${lc(e.message || "it didn't load").replace(/\.$/, "")}. Try again.`, true); }
   }
@@ -8646,9 +8660,11 @@
           if (job.off || !mine()) return;
         }
         const libs = game && CAPTURE.match ? new Map(await Promise.all(picks.map(async ([, j]) => [j, await danceLib(act(j))]))) : null;   // (0.91: the game's dances, to match the moves to)
+        const beat = game && !isPhoto ? await videoBeats(MV.url) : null;   // (1.05: on the beat, as music videos are)
         if (!mine()) return;
+        const beatFrames = n => beat?.beats ? beat.beats.filter(b => b >= from && b <= from + (n - 1) * step).map(b => Math.round((b - from) / step)) : null;
         // (1.00: copied together, so two people dancing as a couple can share one of the game's partner dances)
-        const together = await copyTogether(picks.map(([k, j]) => { const pts = cleanTrack(use.get(k)); if (libs?.get(j)) pts.lib = libs.get(j); return {pts, track: use.get(k), make: p2 => motionFrom(act(j), p2, feet, true, false, details.get(k) || null, null, game ? "game" : "")}; }));
+        const together = await copyTogether(picks.map(([k, j]) => { const pts = cleanTrack(use.get(k)); if (libs?.get(j)) pts.lib = libs.get(j); if (beatFrames(pts.length)?.length) pts.beats = beatFrames(pts.length); return {pts, track: use.get(k), make: p2 => motionFrom(act(j), p2, feet, true, false, details.get(k) || null, null, game ? "game" : "")}; }));
         if (!mine()) return;
         const made = picks.map(([k, j], q) => { const {report, ...mo} = together[q]; return [j, {...mo, at: at0, name: `${name}, person ${k + 1}`.slice(0, 120), src: ""}]; });   // (the report stays in the page, not in the scene)
         // (0.28) the scene's limit on copied movement (as the tracker checks it when saving: MAX_SCENE_MOTION), checked
@@ -10229,7 +10245,7 @@
     set photoHairRange(v) { PH.hairRange = v; },
     set photoHairK(v) { PH.hairK = v; },
     // (0.75) what the music video maker (musicvideo.js) works with
-    kit: {S, M, deg, blinkSeed, lipTrack, MOTION_FPS, MOTION_MAX, CAPTURE, act, simRec, isPet, shown, drawnItems, lights, backdropOf, heldFollow, ghostOfActor, cam, tl, showAt, posed, express, draw, stopPlay,
+    kit: {S, M, deg, blinkSeed, lipTrack, compose, fxOn, MOTION_FPS, MOTION_MAX, CAPTURE, act, simRec, isPet, shown, drawnItems, lights, backdropOf, heldFollow, ghostOfActor, cam, tl, showAt, posed, express, draw, stopPlay,
           seekTo, boxOf, hipOf, colourOf, photoPoseOnce, faceModelOnce, faceFeatures, secondLook, facingCheck, detailPass, stillCamera, mp4box, sendVideo,
           dialog, closeDialog, field, hintMore, busy, lc, spaceFor, sceneTitle, sideAndTop, findCuts, onBeat, naturalHands, gameHands, GAME_HANDS, danceLib, danceLibFrom, gameMoves, MATCH, pairMoves, closeTogether, copyTogether}};
 })();

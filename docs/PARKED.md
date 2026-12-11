@@ -67,6 +67,8 @@ For the next release that includes Studio; the owner decides when. Take each off
 - "Studio: Sims blink at the same moments every time a scene or music video is made, and lip sync is worked out from
   the sound before it plays, so a recording comes out the same each time."
 - "Studio: copied movements in the Sims' style join, and switch between the game's moves, with the game's own fade."
+- "Studio: music videos show the scene's camera effects, captions and speech bubbles."
+- "Studio: copying a dance in the Sims' style in Scene puts its poses on the song's beat, as music videos do."
 
 ## Waiting on a later turn (3D plan A: dances)
 

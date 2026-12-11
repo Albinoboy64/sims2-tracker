@@ -2741,14 +2741,15 @@ class StudioRoutes(TempCase):
 
     def test_dance_library_without_a_skeleton(self):
         """(0.91) The game's dances for matching: no skeleton (a baby, or nothing installed) gives an empty library at
-        the copy's frame rate, worked out once per age and sex."""
+        the copy's frame rate. (1.05) An empty one isn't kept: the files may not have been readable yet."""
         class NoBody:
             def _body_res(self, *a):
                 return None
         p = NoBody()
         got = studio.dance_library(p, 3, "f")
         self.assertEqual((got["fps"], got["clips"], got["bones"][:2]), (studio.DANCE_FPS, [], ["spine0", "spine1"]))
-        self.assertIs(studio.dance_library(p, 3, "f"), got)
+        self.assertIsNot(studio.dance_library(p, 3, "f"), got)
+        self.assertNotIn((3, "f"), studio._cache(p).get("_dances", {}))
         self.assertEqual(studio.dance_library(p, 5, "m")["clips"], [])
 
     def test_background_pictures(self):

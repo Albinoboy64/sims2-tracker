@@ -968,6 +968,15 @@
       await Studio.scene({guids: [a.guid]});
       await until(() => sceneOpen() && S.scene.sims.length === 1, "a Sim in the scene");
       eq(kt.blinkSeed(S.actors[0]), kt.blinkSeed(S.actors[0]), "blinks from the Sim's own id");
+      // (1.05) a music video's frames get the scene's captions, a bubble pointing where the video has the Sim's head
+      const was = S.scene.captions, asked = [];
+      S.scene.captions = [{id: "t1", kind: "speech", text: "Hi", x: 0.5, y: 0.25, who: a.guid}];
+      try {
+        const src = document.createElement("canvas"), out = document.createElement("canvas"); src.width = out.width = 320; src.height = out.height = 180;
+        const g = out.getContext("2d");
+        kt.compose(src, g, 320, 180, {headShare: guid => { asked.push(guid); return {x: 0.5, y: 0.9}; }});
+        ok(kt.fxOn() && asked[0] === a.guid && g.getImageData(160, 45, 1, 1).data[3] > 0 && g.getImageData(160, 110, 1, 1).data[3] > 0, "the bubble and its tail drawn on the frame");
+      } finally { S.scene.captions = was; }
       S.sel = ["s0"];
       await StudioScene.gameDance();
       await until(() => /Select a teen or older to dance/.test(q("#toast")?.textContent || ""), "the message for a Sim who can't be drawn");

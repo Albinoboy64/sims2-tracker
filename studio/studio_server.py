@@ -3526,7 +3526,9 @@ def dance_library(planner, age, sex):
                     break
                 except (OSError, ValueError, KeyError, TypeError, IndexError, ZeroDivisionError, struct.error):
                     continue
-    cache[(age, sex)] = out = {"fps": DANCE_FPS, "bones": list(DANCE_BONES), "clips": clips}
+    out = {"fps": DANCE_FPS, "bones": list(DANCE_BONES), "clips": clips}
+    if clips:   # (1.05: an empty library, from files that couldn't be read just then, isn't kept, so it's tried again)
+        cache[(age, sex)] = out
     return out
 
 
