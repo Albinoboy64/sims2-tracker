@@ -718,6 +718,29 @@ class SceneFiles(TempCase):
                 self.assertTrue(all("{a}" in p for p in pats))
         self.assertTrue(set(studio.USE_BASE) <= uses)
 
+    def test_seat_lift_for_hot_tubs(self):
+        # (1.05) a hot tub's soaks play from its corner seat slots, all at one height: the Sim lifted to it; any other
+        # piece's clips play from the floor, and an unreadable or uneven tub lifts nobody
+        class P:
+            def __init__(self, got):
+                self.got = got
+
+            def object_stage(self, key, model=None):
+                if isinstance(self.got, Exception):
+                    raise self.got
+                return self.got if key == "hottub" else None
+        tub = {"slots": [[1.2643, 1.263, 0.9111, 2.3562], [1.2643, 0.263, 0.9111, 0.7854], [0.2643, 0.263, 0.9111, -0.7854]]}
+        self.assertAlmostEqual(studio._seat_lift(P(tub), "tub"), 0.911)
+        self.assertEqual(studio._seat_lift(P(tub), "dine"), 0.0)
+        self.assertEqual(studio._seat_lift(P(tub), ""), 0.0)
+        self.assertEqual(studio._seat_lift(P(None), "tub"), 0.0)
+        self.assertEqual(studio._seat_lift(P({"slots": [[0, 0, 0.9, 0], [0, 0, 0.5, 0]]}), "tub"), 0.0)
+        self.assertEqual(studio._seat_lift(P(ValueError("damaged")), "tub"), 0.0)
+        tubs = [u for u in studio.USES if u[2] == "tub"]
+        self.assertEqual(len(tubs), 4)
+        self.assertTrue(all(p.startswith("{a}2o-hottub-soak-") for u in tubs for p in u[3]))
+        self.assertIn("u-floorsit", {u[0] for u in studio.USES if u[2] == ""})
+
     def test_use_pieces_table(self):
         # (0.91) knitting and eating name uses that exist, hand targets the game's, bones a Sim has
         keys = {u[0]: u for u in studio.USES}

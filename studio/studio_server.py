@@ -2255,7 +2255,7 @@ def lot_thing(planner, hood_dir, lot_id, n, dz=0.0):
 # ---------------------------------------------------------------- Sims using furniture (step 4b)
 # More things a Sim can do on a piece, from the game's own object animations ("a2o-...", adults; "c2o-..." where the
 # game has a child's), posed at a moment of the loop as the photo studio's body poses are (face3d.pose_skeleton).
-# Each says which pieces it's for (face3d.OBJECTS' uses: "sit" living-room seats, "dine" dining chairs, "bed"),
+# Each says which pieces it's for (face3d.OBJECTS' uses: "sit" living-room seats, "dine" dining chairs, "bed", "tub"),
 # or "" for a body pose anywhere. Things held (a bowl, knitting) are pieces the game hands over: USE_PROPS and
 # USE_EATING (0.91).
 # The game holds most of these hands by a second target ("l_handcontrol1", "r_handcontrol1", a few centimetres of
@@ -2281,7 +2281,16 @@ USES = [("u-crossleg", "Sitting, legs crossed", "sit", ["{a}2o-chairliving-idle-
         ("u-bounce", "Bouncing on it", "sit", ["{a}2o-sofa-playful-bounce-loop1"], ("lap", "lap")),
         ("u-remote", "Lounging with the remote", "sit", ["{a}2o-sofa-lounge-idle-loopremoteuse"], ("head", "belly")),
         ("u-bedlaugh", "Laughing at TV in bed", "bed", ["{a}2o-bed-relax-tv-looplaugh"], ("belly", "belly")),
-        ("u-warmhands", "Warming hands by the fire", "", ["{a}2o-fireplace-warmhands"], ("together", "together"))]
+        ("u-warmhands", "Warming hands by the fire", "", ["{a}2o-fireplace-warmhands"], ("together", "together")),
+        # (1.05) the hot tub's soaks, each played from a corner seat's slot (adults' clips only: children can't use
+        # one, and teens and elders take the adults')
+        ("u-tubsoak", "Soaking in the hot tub", "tub", ["{a}2o-hottub-soak-loop1"], ("lap", "lap")),
+        ("u-tubtalk", "Chatting in the hot tub", "tub", ["{a}2o-hottub-soak-loop-talkidle"], ("lap", "lap")),
+        ("u-tubback", "Leaning back in the hot tub", "tub", ["{a}2o-hottub-soak-loop2"], ("lap", "lap")),
+        ("u-tubfloat", "Floating in the hot tub", "tub", ["{a}2o-hottub-soak-loop3"], ("lap", "lap")),
+        # (1.05) sitting on the floor itself, as at a campfire or hanging out: the game's cross-legged idle, its hips
+        # 0.083 m up with the Sim on the floor (research list D 1a; no seat object)
+        ("u-floorsit", "Sitting on the floor, legs crossed", "", ["{a}-idle-crosslegged-breathe"], ("lap", "lap"))]
 USE_KEYS = [k for k, *_ in USES]
 # Each use is placed where the game's plain pose for that piece puts the Sim (the photo studio's seat and bed spots
 # are measured with these): its hips moved across the floor to where that pose has them. The game's own seated
@@ -2707,6 +2716,21 @@ def use_pose(planner, age, sex, key, shape=(0.0, 0.0)):
         return _use_pose(planner, age, sex, key, entry, tuple(shape))
 
 
+def _seat_lift(planner, use):
+    """(1.05) How far above the floor a use's clips play from (metres), for pieces whose seat slots aren't on the
+    floor: a hot tub's four corner seats, slot0-3_grip, which the game's soak clips play from (research list D 1b;
+    the raised tub's at 0.911 m, its seat 0.457 m below each). 0 for every other piece: their clips play from the
+    floor. The page puts the Sim on the slot's x, y and turn (seatPlace) but has no height of its own."""
+    if use != "tub":
+        return 0.0
+    try:
+        st = planner.object_stage("hottub")
+    except Exception:  # noqa: BLE001 - an unreadable tub: its clips from the floor, as the page would have them
+        return 0.0
+    zs = {round(s[2], 3) for s in (st or {}).get("slots") or []}
+    return zs.pop() if len(zs) == 1 else 0.0
+
+
 def _shaped_points(sk, fat, preg):
     """(0.99) The skeleton with its body points moved for a fat or pregnant Sim, as the game does: it sets two body
     weights by name, "_fat" (Body Flags' fat bit, 0 or 1) and "_pregnant" (0, 0.5 or 1), from the same flags as
@@ -2789,6 +2813,10 @@ def _use_pose(planner, age, sex, key, entry, shape=(0.0, 0.0)):
                 want, got = face3d._skeleton_world(psk, bl)["pelvis"][1], face3d._skeleton_world(psk, local)["pelvis"][1]
                 q, t = local["root_trans"]
                 local["root_trans"] = (q, [t[0] + want[0] - got[0], t[1] + want[1] - got[1], t[2]])
+            lift = _seat_lift(planner, entry[2])
+            if lift and "root_trans" in local:   # (1.05) played from a seat slot above the floor: the Sim lifted to it
+                q, t = local["root_trans"]
+                local["root_trans"] = (q, [t[0], t[1], t[2] + lift])
         except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError, struct.error):
             continue
         cache[ck] = {"studio": face3d.studio_json(psk, local), "use": entry[2], "key": key}

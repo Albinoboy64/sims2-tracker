@@ -3926,7 +3926,8 @@ OBJECTS = [("sofa", "Sofa", "sofaclub", "sit"), ("loveseat", "Loveseat", "lovese
            ("doublebed", "Double bed", "beddoublecountry", "bed"), ("singlebed", "Single bed", "bedsinglecheap", "bed"),
            ("plant", "Potted plant", "plantficus", ""), ("lamp", "Floor lamp", "lightingfloorclublamptorch", ""),
            ("bookcase", "Bookcase", "bookcasecolonial", ""), ("fireplace", "Fireplace", "fireplacemantlecolonial", ""),
-           ("stereo", "Stereo", "stereomoderate", ""), ("rug", "Rug", "rugclassic", "")]
+           ("stereo", "Stereo", "stereomoderate", ""), ("rug", "Rug", "rugclassic", ""),
+           ("hottub", "Hot tub", "hottubraisedvalue", "tub")]   # (Studio 1.05: "tub", four corner seats)
 OBJECT_KEYS = [k for k, *_ in OBJECTS]
 # Body poses on furniture (a Sim's place is then one of the piece's slots): key, label, what it's for, the game's
 # animation (the pose is its first moment). Sitting on a living-room seat or a dining chair, lying in bed.
@@ -5571,6 +5572,9 @@ class Planner:
                "slots": [[round(t[0], 4), round(t[1], 4), round(t[2], 4), round(2 * math.atan2(q[2], q[3]), 4)]
                          for _, (t, q) in sorted(slots.items(), key=lambda kv: int(kv[0].split("_")[1]))]}
         out.update(object_places(nodes, use))
+        if use == "tub":   # (Studio 1.05) a hot tub's four corner seats, slot0-3_grip, each turned to face the middle
+            grips = sorted((int(m.group(1)), v) for n, v in (out.get("points") or {}).items() for m in [re.fullmatch(r"slot(\d)_grip", n)] if m)
+            out["slots"] = [list(v) for _, v in grips]
         if model is not None:
             out["model"] = model
         if use == "sit":

@@ -17,6 +17,25 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Lots, furniture and objects, part 1** (3D plan C, Studio 1.05; 11 Dec):
+  - **Furniture on its joints.** A piece's mesh with no joint list hangs on the scene-graph node it's named after
+    (`<model>_<node>_gmdc`), as the game draws it. Dining chairs (0.30 m up), bar stools (0.554 m) and the Murphy bed
+    were drawn sunk into the floor; their seat tops now match the research on 46 of 46 dining chairs and 17 of 17
+    stools within 1 cm. Sofas, loveseats and living chairs were already right.
+  - **Every piece's own places** (`face3d.object_nodes`, `object_places`): each slot, route, grip and surface point in
+    its scene graph, placed through its parents, and for beds the places Sims lie (pillow end only, each side's route
+    and whether it's mirrored). Part D uses them.
+  - **Base-game lots** store their things in an older record layout (versions 15 and 16), which was skipped: 3,330
+    more things are now drawn. The first lot opened after a start takes 2.9 s, down from 7.0 s, as the lot tables are
+    kept in the data folder.
+  - **The bowl** a Sim eats from sits on the table's own eating slot when they're at one of its places.
+  - **Double-click** on a lot lands on the ground or floor under the pointer, on any storey.
+  - **Hot tubs.** Add furniture has a hot tub (the raised one). Its four corner seats come from its own file
+    (`slot0-3_grip`, each facing the middle), and On furniture offers soaking, chatting, leaning back and floating,
+    each played from the seat slot as the game plays them: the Sim's hips 0.123 m above the seat, which is 0.457 m
+    below the slot (research list D 1b). Teens, adults and elders; the game has no child hot tub clips.
+  - **Sitting on the floor.** Body pose has Sitting on the floor, legs crossed: the game's cross-legged idle, as at a
+    campfire or hanging out, with the hips 0.083 m up (research list D 1a). Children too.
 - **Faces and photo Sims, part 1** (3D plan B; 11 Dec):
   - **Create-a-Sim's view as the game's camera** (from the game's camera settings, research R10): it opens where the
     game's face step opens for the Sim's age (0.67 m from an adult or elder, 0.68 a teen, 0.56 a child, and now 0.46
@@ -1763,6 +1782,9 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   A floor's tile
   is drawn whole in its most common covering (diagonal floors show one of their two). Things on the lot can't be
   recoloured or added to from the lot's own catalogue (Add furniture covers the game's pieces).
+- Hot tubs (1.05): only the raised tub is offered, and one taken from a lot can't be sat in (the sunken tub's seats
+  are at floor level, below a lot's floor that isn't cut for it). Two Sims together in a tub (cuddles, kisses) aren't
+  offered: where the game puts the second Sim isn't decoded.
 - Music videos (0.75): Effects, captions and speech bubbles aren't drawn. A question left unanswered leaves that performer out
   of that shot. A shot's line-up is one place per Sim (0.86), so dancers who cross each other within a shot keep
   their own copied travel but not the crossing itself. A Sim is drawn about 3% shorter than their performer (the copy's height reading runs a little low). People the people search misses (small, far away or turned away) can't be picked, about 1 in 6
