@@ -956,6 +956,13 @@
       ok(!run("rave", {}, 200, alone).some(a => /turn-pos|tile2tile/.test(a)), "no turns or steps with no one near");
       ok(run("rave", {}, 200, crowd).some(a => /turn-pos/.test(a)), "turns with dancers around");
       eq([G.levelOf(4), G.levelOf(5), G.levelOf(749), G.levelOf(750)], [0, 1, 9, 10], "skill levels at the game's totals");
+      // (1.05, review) Stop drops the move already picked: its ending comes from the pose before it (mark), not after
+      { const c = G.family("rave").make({seed: 7, skill: 5}); let m = null, mv = null;
+        for (let i = 0; i < 400 && !(mv && /trans-posa2[bc]/.test(mv.a)); i++) { m = c.mark(); mv = c.next(null); }
+        ok(mv && m === "A" && c.end(m).length === 0 && c.end().length === 1, `a dropped change of pose isn't undone at the end (${mv?.a})`); }
+      { const c = G.family("close").make({seed: 3, skill: 5}); let m = null, mv = null;
+        for (let i = 0; i < 400 && !(mv && /transtoclosedance/.test(mv.a)); i++) { m = c.mark(); mv = c.next(null); }
+        ok(mv && (m === "slow" && /slowdance/.test(c.end(m)[0].a)), `a dropped change to the close dance ends slow (${mv?.a})`); }
       const pr = run("practice", {}, 5);
       eq([pr[0], pr.length], ["a-signatureidle-hobby-dance-practiceposes-start", 2], "practice poses: a start and one loop");
       // (1.05) lip sync worked out before a sound plays: silence keeps the mouth shut, a voice opens it, the same each time

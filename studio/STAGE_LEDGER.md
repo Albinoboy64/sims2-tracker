@@ -2863,3 +2863,26 @@ decide `PHOTO_HAIR_SHAPE`.
   and windows in place and in their colours; a house's front fence. Tests: the record reader (both layouts,
   damaged and cut-short records), the turn, the scene's lot setting, the shell unchanged without things.
 - Also: the furniture-prop route (knitting, bowls) traced and written into PARKED.md; not built tonight.
+
+## Code review of 1.03-1.05 (11 Dec, plan Part 5)
+Three fresh-eyes read-only reviews (playback, Studio server and Scene, dances and music video), each finding checked
+against the code first. Fixed:
+- `faced_forward` turned a free hand target's turn node (`l_handcontrol0rot`) as well as the target, so both hands of
+  the children's chair idles came out half round (checked on cuskel with the game's two chair clips: 180° before,
+  0.0° after). It now runs inside the body pose's error guard too.
+- `trimmed_anim` re-timed every channel but the plain reach weight; a partly held arm blended a bone twice where
+  the forearm's parent is the upper arm (not on the game's skeletons); `pair_frames` rounded its frame count to even
+  where `anim_frame_count` rounds half up (clips exactly half a frame long now get their last frame).
+- face_regress anims, main 56d47fd against the fixes: 10 of 1,838 changed, all explained: the four child chair
+  poses (hands turned round, fingertips up to 80 mm), and six pair clips exactly half a frame long (holdhands 322.5,
+  c2c apologise 256.5, c2c cheerup 214.5, bedspoon) gaining their last frame (sampled frames identical; the 2° the
+  tool shows is its rounding floor). Offers 71 of 71 identical.
+- Stop in a game-style dance chose its ending from the chooser's state after the move it had already picked and
+  then dropped: each pick now notes the state before it (`mark`), and Stop ends from that.
+- A couple pose saved before 1.04 whose partner never opened kept `oneSpot` on the record, which the server refuses,
+  so every autosave failed: it isn't saved now.
+- `lot_tables` saved a half-read copy when a package couldn't be read: such a read isn't saved, so it's read again.
+- The film grain is seeded (a music video carried on later keeps its grain); `okToDrop` asks when it can't tell;
+  gamedance.js's header no longer says game dances repeat (each Dance press is a new seed).
+- Left: `lot_thing` draws a lamp taken off a lit lot unlit; the lot tables' signature doesn't see a new package
+  inside an existing Catalog folder; a damaged scene graph could recurse in `node_skeleton` (game files only).

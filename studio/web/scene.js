@@ -2174,7 +2174,8 @@
     const sc = S.scene;
     return {...sc, sims: sc.sims.map((r, i) => {
       const a = act(i), pose = a?.sk ? {q: a.sk.q.map(x => x.map(c => Math.round(c * 1e5) / 1e5)), t: a.sk.t.map(x => x.map(c => Math.round(c * 1e5) / 1e5))} : r.pose || null;
-      return {...r, pose};
+      const {oneSpot, ...kept} = r;   // (1.04: asMade's flag isn't saved; a partner that never opened would keep it, and the server refuses it)
+      return {...kept, pose};
     }), items: sc.items.map(it => ({key: it.key, label: it.label || "", place: it.place, hidden: !!it.hidden, locked: !!it.locked, model: it.model || ""})),
       camera: {...sc.camera, pan: [...sc.camera.pan]}};
   }
@@ -2408,7 +2409,7 @@
       if (!grainPat) {
         const n = document.createElement("canvas"); n.width = n.height = 128;
         const nc = n.getContext("2d"), img = nc.createImageData(128, 128);
-        for (let i = 0; i < img.data.length; i += 4) { const v = Math.random() * 255; img.data.set([v, v, v, 40], i); }
+        let z = 0x2545F491; for (let i = 0; i < img.data.length; i += 4) { z ^= z << 13; z ^= z >>> 17; z ^= z << 5; const v = (z >>> 0) % 256; img.data.set([v, v, v, 40], i); }   // (seeded: a music video carried on later keeps the same grain)
         nc.putImageData(img, 0, 0); grainPat = n;
       }
       ctx.globalCompositeOperation = "overlay"; ctx.fillStyle = ctx.createPattern(grainPat, "repeat"); ctx.fillRect(0, 0, w, h);
@@ -2894,15 +2895,17 @@
   }
   // the next move of a unit (gamedance.js), its queue first; null when the dance is over
   function gdPick(u, units) {
-    if (u.queue.length) return u.queue.shift();
+    if (u.queue.length) { u.marks = null; return u.queue.shift(); }
     if (u.done) return null;
     if (u.stopping) { u.done = true; return null; }
+    u.marks = u.chs.map(c => c.mark?.());   // (each chooser's state before this pick: Stop drops it and ends from here)
     const mv = u.kind === "group" ? u.chs.map(c => c.next()) : u.chs[0].next(u.fam.key === "rave" ? gdCtx(u, units) : null);
     if (!mv || (Array.isArray(mv) && mv.some(m => !m))) { u.stopping = true; u.queue = gdEnd(u); return gdPick(u, units); }
     if ([mv].flat().some(m => m.ends)) u.done = true;
     return mv;
   }
-  const gdEnd = u => u.kind === "group" ? (e => (e[0]?.length ? e[0].map((_, j) => e.map(x => x[j] || x[0])) : []))(u.chs.map(c => c.end())) : u.chs[0].end();
+  const gdEnd = (u, marks = null) => u.kind === "group" ? (e => (e[0]?.length ? e[0].map((_, j) => e.map(x => x[j] || x[0])) : []))(u.chs.map((c, j) => c.end(marks?.[j])))
+    : u.chs[0].end(marks?.[0]);
   // a move's clips for each of the unit's Sims, ready to play: {len, runs: [{r, len, first, last}]}
   async function gdLoad(u, mv) {
     if (u.kind === "pair") { const got = await gdPairClip(u.who[0], u.who[1], mv.a, mv.b); return {runs: got.runs, len: Math.max(...got.runs.map(x => x.len)), mv}; }
@@ -3010,7 +3013,8 @@
     if (!g) return;
     if (g.stopping) { stopPlay(true); return sideAndTop(); }
     g.stopping = true;
-    for (const u of g.units) { if (u.done) continue; u.stopping = true; u.queue = gdEnd(u); gdQueueNext(u, g.units, S.playing); }
+    // (the move waiting is dropped: the ending is chosen from the state before it was picked, not after)
+    for (const u of g.units) { if (u.done) continue; u.stopping = true; u.queue = gdEnd(u, u.next ? u.marks : null); gdQueueNext(u, g.units, S.playing); }
     sideAndTop();
   }
   function gdHtml(a) {

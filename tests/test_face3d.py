@@ -1237,6 +1237,12 @@ class Face3dTests(unittest.TestCase):
         self.assertEqual([round(F[0][1], 6) for F in got["bones"]["l_foot_ikctr"]["pos"]], [-0.07, 0.2, 0.1], "the foot's target turned with it")
         ahead = dict(back, bones=dict(back["bones"], root_rot={"rot": k(-20.0, 0.0, 0.0)}))
         self.assertIs(face3d.faced_forward(sk, ahead, 0.0), ahead)
+        # (1.05 review) a free hand target's turn node is local to the target: the target is turned, its turn node
+        # isn't (turning both left the hands half round in the game's chair idles)
+        rotted = dict(back, bones=dict(back["bones"], l_handcontrol0={"pos": k(0.1, 0.2, 0.6)}, l_handcontrol0rot={"rot": k(10.0, 20.0, 30.0)}))
+        got = face3d.faced_forward(sk, rotted, 0.0)
+        self.assertIs(got["bones"]["l_handcontrol0rot"], rotted["bones"]["l_handcontrol0rot"])
+        self.assertIsNot(got["bones"]["l_handcontrol0"], rotted["bones"]["l_handcontrol0"])
 
     def test_legs_posed_before_the_arms(self):
         """(Studio 1.04, part D) A hand resting on a thigh reaches for it where the leg ends up, so the legs are bent

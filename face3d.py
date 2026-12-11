@@ -2714,7 +2714,7 @@ def pose_skeleton(sk, anim, tick=0.0, turns=None, locals_out=None, attach=None, 
             if eff >= 0.999:
                 _two_bone(sk, local, W, upper, mid, end, gt, where(pole)[1], gq)
             else:   # partly held: the reached arm blended with the arm's own keys by the weight
-                chain = [n for n in (upper, sk[mid]["parent"], mid, sk[end]["parent"], end) if n in sk]
+                chain = list(dict.fromkeys(n for n in (upper, sk[mid]["parent"], mid, sk[end]["parent"], end) if n in sk))   # (once each)
                 own = {n: local[n] for n in chain}
                 _two_bone(sk, local, W, upper, mid, end, gt, where(pole)[1], gq)
                 for n in chain:
@@ -3078,7 +3078,8 @@ def trimmed_anim(anim, start, end):
         return [(t, _key_at(keys, t0 + t)) for t in times]
     bones = {name: {kind: [cut(comp) for comp in comps] for kind, comps in ch.items()} for name, ch in anim["bones"].items()}
     return dict(anim, ticks=int(times[-1]), bones=bones, ik={k: cut(v) for k, v in anim["ik"].items()},
-                morphs={k: cut(v) for k, v in anim.get("morphs", {}).items()})
+                morphs={k: cut(v) for k, v in anim.get("morphs", {}).items()},
+                reach={k: cut(v) for k, v in (anim.get("reach") or {}).items()})   # (1.05 review: the reach weight too)
 
 
 # Two Sims together (7.76): the game's paired social animations ("a2a-...", one for each Sim). key, label, how
@@ -3374,7 +3375,7 @@ def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS, attach_to=None, loop=Tru
     # (Studio 1.04, R12) the second Sim's half stretched to the first's length, as the game locks the following half
     # to the leading one (the first Sim, who starts it, leads); before, both were cut to the shorter
     anB = stretched_anim(anB, anA["ticks"])
-    frames = max(1, int(round(anA["ticks"] * fps / 1000)))
+    frames = max(1, int(anA["ticks"] * fps / 1000 + 0.5))   # (rounded half up, as anim_frame_count)
     ticks = [f * 1000 / fps for f in range(frames)]
     first = {}
     for who, sk, an in (("a", skA, anA), ("b", skB, anB)):
@@ -4026,8 +4027,10 @@ def faced_forward(sk, anim, tick):
     bones = dict(anim["bones"])
     bones["root_trans"] = dict(anim["bones"].get("root_trans", {}), pos=still(t), rot=rot_keys("root_trans", _qmul(_HALF_TURN, q)))
     for name in anim["bones"]:
-        base = name[:-3] if name.endswith("rot") and _IK_CONTROLS.match(name) else name
-        if not (re.search(r"_(ikctr|ikpole)$", name) or (_IK_CONTROLS.match(name) and kinds.get(base, 0) == 0)):
+        if name.endswith("rot") and _IK_CONTROLS.match(name):
+            continue   # (1.05 review: a target's turn node is local to the target, which is turned already: turning it
+            # again left both hands half round in the children's chair idles)
+        if not (re.search(r"_(ikctr|ikpole)$", name) or (_IK_CONTROLS.match(name) and kinds.get(name, 0) == 0)):
             continue   # (a hand target on a bone holds an offset from it: turned with it)
         q, t = keyed(name)
         bones[name] = dict(anim["bones"][name], pos=still([2 * rx - t[0], 2 * ry - t[1], t[2]]), rot=rot_keys(name, _qmul(_HALF_TURN, q)))
@@ -4996,10 +4999,10 @@ class Planner:
                 tick = _stance_moment(an) if "-cas-idle-" in name else 0.0
                 if tick is None:
                     continue
-                if key in ("o-sit", "o-dine"):   # (Studio 1.04, part D: a child's chair idle keys a half turn)
-                    an = faced_forward(sk, an, tick)
                 aims = {}
                 try:
+                    if key in ("o-sit", "o-dine"):   # (Studio 1.04, part D: a child's chair idle keys a half turn)
+                        an = faced_forward(sk, an, tick)   # (1.05 review: inside the guard, as the posing it does)
                     bones = pose_skeleton(sk, an, tick, head, aims_out=aims)
                 except (KeyError, ValueError, ZeroDivisionError) as e:
                     log.info("3D faces: %s can't be used for a body pose: %s", name, e)

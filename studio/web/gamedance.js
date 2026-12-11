@@ -3,7 +3,8 @@
    and list_d_seats_dances_shy.md, data dance_chooser.json; EXACT there unless a comment says otherwise). This file
    only decides which clip plays next; scene.js plays them, fading each into the next as Part 2's rule does.
    Every random draw comes from a seeded source, so the same dance with the same seed always picks the same moves
-   (a recording or a music video comes out the same each time).
+   (the checks rely on it). Scene gives each press of Dance a new seed, so each dance is a new mix, as in the game;
+   game dances aren't recorded or saved.
    Clip names are the game's, lower case, without "_anim". A move is {a: name, b?: name (a partner dance's second
    half), mirror?: true, ends?: true (the dance is over after it)}. */
 (() => {
@@ -117,8 +118,10 @@
     return {
       first: () => [],   // (no intro clip: the first move plays at once, from pose A)
       next: move,
-      // the end: after the move playing, back to pose A (from A, nothing)
-      end: () => (st.ending = true, st.pose === "A" ? [] : [{a: RV + RAVE[st.pose].to.A, ends: true}]),
+      // the end: after the move playing, back to pose A (from A, nothing). mark(): the pose now, so a Stop that drops
+      // a move already picked ends from the pose before it (end(mark) with that pose)
+      mark: () => st.pose,
+      end: (from = st.pose) => (st.ending = true, from === "A" || !RAVE[from] ? [] : [{a: RV + RAVE[from].to.A, ends: true}]),
       level: () => levelOf(st.xp), shy: isShy};
   }
 
@@ -265,7 +268,8 @@
         const k = level >= 10 ? rnd.rand(5) : level < 4 ? rnd.rand(4) : rnd.coin() ? rnd.rand(5) : rnd.rand(4);
         return both(SD, "loop" + (k + 1));
       },
-      end: () => [state === "close" ? {a: CD + "simsa-endgood", b: CD + "simsb-endgood", ends: true} : {...both(SD, "endgood"), ends: true}]};
+      mark: () => state,   // (as rave's: a dropped change to the close dance doesn't choose the ending)
+      end: (from = state) => [from === "close" ? {a: CD + "simsa-endgood", b: CD + "simsb-endgood", ends: true} : {...both(SD, "endgood"), ends: true}]};
   }
 
   // the families offered, in the order the menu lists them. pair: two Sims (the first selected leads); skill: which

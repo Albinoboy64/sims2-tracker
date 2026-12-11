@@ -739,7 +739,7 @@
   // (1.04) copied movement can take most of an hour: ask before a change throws it away
   async function okToDrop(what) {
     let n = 0;
-    try { n = ((await api(`/api/studio/mv/project?id=${encodeURIComponent(st.id)}`)).parts || []).length; } catch { n = 0; }
+    try { n = ((await api(`/api/studio/mv/project?id=${encodeURIComponent(st.id)}`)).parts || []).length; } catch { n = 1; }   // (not known: ask)
     return !n || sure(`${what}?`, "The movement copied so far is thrown away, and copying starts again when you make the video.", what, true);
   }
   async function makeStep(have = null) {

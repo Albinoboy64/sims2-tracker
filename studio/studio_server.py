@@ -830,8 +830,8 @@ def lot_tables(planner):
         except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError):
             pass   # (none yet, or damaged: read again)
     ground, mats, cat, scripts = lot_ground_textures(planner), floor_materials(planner), _lot_catalogue(planner), _catalog_scripts(planner)
-    if not path or roots is None:
-        return
+    if not path or roots is None or _models.get("_lot_partial"):
+        return   # (a file that couldn't be read: used for now, not saved, so it's read again next time)
     tex_pkgs = sorted({v[0] for v in ground.values()})
     pkgs, script_files = _game_catalogue_files(planner)
     files = tex_pkgs + list(pkgs) + list(script_files)
@@ -860,6 +860,7 @@ def floor_materials(planner):
                     if g and m:
                         out["%x" % int(g.group(1))] = m.group(1).lower()
             except (OSError, ValueError, struct.error):
+                _models["_lot_partial"] = True   # (1.05: lot_tables won't save a half-read copy)
                 continue
         _models["_floormats"] = out
     return _models["_floormats"]
@@ -1006,6 +1007,7 @@ def lot_ground_textures(planner):
                         if re.match(r"(terrain|lottexture)", name):
                             out.setdefault(name, (p, off, size, comp))
             except (OSError, ValueError, struct.error):
+                _models["_lot_partial"] = True   # (1.05: lot_tables won't save a half-read copy)
                 continue
         _models["_groundtex"] = out
     return _models["_groundtex"]
@@ -1597,6 +1599,7 @@ def _catalog_scripts(planner):
                 with open(path, encoding="latin1") as f:
                     s = f.read()
             except OSError:
+                _models["_lot_partial"] = True   # (1.05: lot_tables won't save a half-read copy)
                 continue
             if os.path.basename(path).lower().startswith("wall"):
                 for m in re.finditer(r'^\s*wallPattern\s+"([^"]{1,80})"\s*\n\s*material\s+"([^"]{1,80})"', s, re.M):
@@ -1627,6 +1630,7 @@ def _lot_catalogue(planner):
                     if kv.get("guid", "").isdigit() and re.fullmatch(r"[A-Za-z0-9_]+", kv.get("rail", "")):
                         fences[int(kv["guid"])] = tuple(kv.get(k, "").lower() for k in ("post", "rail", "diagrail"))
             except (OSError, ValueError, struct.error):
+                _models["_lot_partial"] = True   # (1.05: lot_tables won't save a half-read copy)
                 continue
         _models["_roofs"], _models["_fences"] = roofs, fences
     return _models

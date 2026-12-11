@@ -33,6 +33,10 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
 - Small fixes in Studio: the song upload and Mod The Sims bars show their real progress, Scene's busy bar no longer
   shows made-up percentages, the photo box shows the height of the size chosen, Babies has one First-Born mode box,
   Back says Babies and Faces, and a music video asks before a change throws away copied movement. (Studio 1.04)
+- Fixes from a code review: a child sitting on a chair no longer has both hands turned the wrong way round; Stop
+  ends a game-style dance from the pose the Sim is really in; a scene with an old couple pose whose partner has
+  gone saves again; lots read again after a game file couldn't be read; a music video keeps the same grain when
+  carried on later. (Studio 1.05)
 - Dining chairs, bar stools and the Murphy bed stand on the floor at the game's own height, in Scene and on lots;
   they were drawn sunk into it. Six pieces that gave an error when picked (two double beds, a single bed, a
   fireplace and two floor lamps) now draw. (Studio 1.05)

@@ -11,6 +11,7 @@ import math
 import os
 import re
 import struct
+import tempfile
 import time
 import unittest
 from unittest import mock
@@ -2702,6 +2703,27 @@ class StudioRoutes(TempCase):
         turning = dict(carrier, bones={**carrier["bones"], "l_handcontrol0rot": {"rot": [[(0, 0.0)], [(0, 0.0)], [(0, 170.0), (1000, 190.0)]]}})
         z = [v for _, v in studio._held_pet(pet, psk, turning, {})["bones"]["root_trans"]["rot"][2]]
         self.assertTrue(all(abs(b - a) < 1.0 for a, b in zip(z, z[1:])), z[12:20])
+
+    def test_lot_tables_not_saved_half_read(self):
+        """(1.05, review) a catalogue or texture package that couldn't be read is skipped for now, but the lot tables
+        aren't saved then, so the next start reads them again rather than keeping the gap until a file changes."""
+        from unittest import mock
+        import discovery
+        with tempfile.TemporaryDirectory() as d:
+            class P:
+                objects_file = os.path.join(d, "objects.json")
+            for partial in (True, False):
+                pl = P()
+                def reader(key, val):
+                    def f(planner):
+                        if partial:
+                            studio._cache(planner)["_lot_partial"] = True
+                        studio._cache(planner)[key] = val
+                        return val
+                    return f
+                with mock.patch.object(discovery, "game_folders", lambda *a: []), mock.patch.object(discovery, "game_installs", lambda: []),                         mock.patch.object(studio, "lot_ground_textures", reader("_groundtex", {})), mock.patch.object(studio, "floor_materials", reader("_floormats", {})),                         mock.patch.object(studio, "_lot_catalogue", lambda planner: {"_roofs": {}, "_fences": {}}),                         mock.patch.object(studio, "_catalog_scripts", reader("_scripts", {"walls": {}, "roofs": {}})),                         mock.patch.object(studio, "_game_catalogue_files", lambda planner: ([], [])):
+                    studio.lot_tables(pl)
+                self.assertEqual(os.path.exists(os.path.join(d, "studio_lot_tables.json")), not partial, partial)
 
     def test_the_crib_is_for_babies_only(self):
         """(1.04, part D, R5) the crib's uses are the game's baby crib loops, offered to a baby only, and a baby gets
