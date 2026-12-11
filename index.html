@@ -4574,7 +4574,7 @@ function liveWarnings(fam) {
     // the countdown at 0 is the last day: the game changes them at the next 6 pm (below 0: once they're awake)
     if (x.age_days_left != null && x.age_days_left <= 0 && !/elder|young adult/i.test(s.age || ""))
       out.push(x.age_days_left === 0 ? `${who} grows up at 6 pm` : `${who} grows up once awake`);
-    if (x.performance != null && x.performance <= -50) out.push(`${who}'s job performance is low`);
+    if (x.performance != null && x.performance < -30) out.push(`${who} is ${perfWord(x.performance).toLowerCase()}`);
   }
   return out.slice(0, 6);
 }
@@ -11288,10 +11288,15 @@ function promoHtml(s) {
     return {ok: have >= need, html: `${esc(label)}: <b>${have}</b> of ${need}`};
   });
   const missing = rows.filter(r => !r.ok);
+  const said = n.c.texts?.[n.next - 2];   // pets: the game's text for this level names the command the next one needs
+  if (n.c.texts) return `<h3 class="sec">Next promotion</h3><div class="promo">`
+    + `<div>To become <b>${esc(n.title || "level " + n.next)}</b> (level ${n.next}):</div>`
+    + (said ? `<p class="hint">The game says: ${esc(said)}</p>` : "")
+    + `<div class="hint" style="margin-top:6px">Pets are promoted for the commands they're taught, along with job performance.</div></div>`;
   return `<h3 class="sec">Next promotion</h3><div class="promo">`
     + `<div>To become <b>${esc(n.title || "level " + n.next)}</b> (level ${n.next}):</div>`
     + (rows.length ? `<ul>${rows.map(r => `<li>${r.ok ? '<span class="ok">✓</span> ' : ""}${r.html}</li>`).join("")}</ul>` : "")
-    + `<div class="hint" style="margin-top:6px">${missing.length ? `Still needs ${missing.length} thing${missing.length > 1 ? "s" : ""} above.` : `<span class="ok">✓ Has everything needed.</span>`} Promotions also need a good mood and job performance.</div></div>`;
+    + `<div class="hint" style="margin-top:6px">${missing.length ? `Still needs ${missing.length} thing${missing.length > 1 ? "s" : ""} above.` : `<span class="ok">✓ Has everything needed.</span>`} A promotion is possible once job performance is above 15 and certain from 45.</div></div>`;
 }
 /* Everything worth knowing before you play the household that's up next. */
 function planItems(f) {
@@ -11416,12 +11421,14 @@ function likesGender(a, b) {
 }
 const GRADE_WORD = {"A+": "top of the class", A: "excellent", B: "good", C: "average", D: "struggling", F: "failing"};
 const YEARS = ["Freshman", "Sophomore", "Junior", "Senior"];
-const perfWord = v => v >= 60 ? "Doing great" : v >= 20 ? "Doing well" : v > -20 ? "About average" : v > -60 ? "Slipping" : "At risk of demotion";
+/* The game's own rules (JobDataGlobals "Get Paid"): promoted when performance > 15 + rand(30), so possible above 15 and
+   certain from 45 once the skills and family friends are there; demoted below -30 - rand(30); fired at -60 or lower. */
+const perfWord = v => v >= 45 ? "Doing great" : v > 15 ? "Doing well" : v >= -30 ? "About average" : v > -60 ? "At risk of demotion" : "At risk of being fired";
 function perfHtml(s) {
   if (s.performance == null || !s.career) return "";
   const v = s.performance, pct = Math.round((v + 100) / 2);
-  const word = perfWord(v).toLowerCase() + (v >= 60 ? ", close to a promotion" : "");
-  return `<div class="fact"><b>Job performance</b><span title="${v} on the game's scale from -100 to 100"><span class="perf-bar"><i style="width:${pct}%"></i></span> ${word}</span></div>`;
+  const word = perfWord(v).toLowerCase() + (v >= 45 ? ", due a promotion" : v > 15 ? ", may be promoted" : "");
+  return `<div class="fact"><b>Job performance</b><span title="${v} from -100 to 100; half their mood is added each shift"><span class="perf-bar"><i style="width:${pct}%"></i></span> ${word}</span></div>`;
 }
 function wantsHtml(s) {
   if (!s.wants?.length && !s.fears?.length) return "";

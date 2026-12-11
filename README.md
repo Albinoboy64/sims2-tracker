@@ -277,7 +277,10 @@ Family Funds, Talent Badges) and **Love & family** (partner, legacy role,
 turn-ons and turn-off, an estimate of what their children with their partner
 could look like, and their genes). Below that: what they still need for their
 **next promotion**, their 7 skills, 5 personality traits, and current Wants &
-Fears. A Sim (or pet) who is pregnant shows **🤰 Expecting a baby** (or twins!),
+Fears. Job performance follows the game's own rules: a promotion is possible once it's above 15 and certain from 45
+(with the skills and family friends), demotion is possible below −30, and −60 or lower means being fired. Half the
+Sim's mood is added to it each time they leave for work. Pets are promoted for the commands they're taught: their
+page shows the game's own text naming the next one. Teen and elder part-time jobs have 3 levels, pet jobs 4. A Sim (or pet) who is pregnant shows **🤰 Expecting a baby** (or twins!),
 with the father on hover; the history notes when a pregnancy starts and when
 the baby is born. The page also shows the Sim's **biography** from
 Create-a-Sim, **illness** (and when they've just got better), their **hobby
@@ -551,7 +554,7 @@ shows its description, and Lots shows the neighbourhood's own story.
   A Sim who grew up since the save is left out of the turn's Sim days, since their
   age bar started again (since 7.52). Since 7.53 Live starts with **Needs you**:
   a need or mood in the red, someone growing up at the next 6 pm, or job performance
-  falling (the household's own Sims only). Then the lot at a glance (game time,
+  low enough for a demotion (below −30) or the sack (−60) (the household's own Sims only). Then the lot at a glance (game time,
   weather, Sims here, this turn, time on the lot, money, bills, the lot's value),
   a note when ageing or free will is off, the household, **Visitors** named by
   their job (Maid, Mail Carrier, Sim Shrink...), and anyone not seen on the lot.

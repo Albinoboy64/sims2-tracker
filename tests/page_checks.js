@@ -788,6 +788,8 @@
       eq(bday({age: "Elder", age_days_left: 3}), null, "no birthday after Elder");
       eq(elderLeft({age: "Elder", age_days_left: 3}), 4, "an elder's days left");
       eq(elderLeft({age: "Adult", age_days_left: 3}), null, "only elders");
+      // job performance in words, at the game's promotion (above 15, certain from 45), demotion (below -30) and firing (-60) points
+      eq([45, 44, 16, 15, -30, -31, -59, -60].map(perfWord).join("|"), "Doing great|Doing well|Doing well|About average|About average|At risk of demotion|At risk of demotion|At risk of being fired", "performance words");
       eq([canDate({age: "Child"}), canDate({age: "Teen"}), canDate({age: "Adult", dead: true})], [false, true, false], "canDate");
       eq([!!isTaken({partner: "X (Steady)"}), !!isTaken({partner: "X (Married)"}), !!isTaken({partner: ""})], [false, true, false], "isTaken");
     });
@@ -1540,7 +1542,7 @@
                    home: {bills: [401, 25], lot_value: 8800, objects_value: 23452, ageing: false, free_will: 0}};
         openPanel({kind: "live"});   // read straight away (see the 7.49 check)
         const t = q("#dBody").textContent, warn = q("#dBody .live-warn")?.textContent || "";
-        ok(warn.includes(`${a.first}: hunger and bladder very low`) && warn.includes(`${b.first} is in a very bad mood`) && warn.includes(`${a.first}'s job performance is low`), "the warnings: " + warn);
+        ok(warn.includes(`${a.first}: hunger and bladder very low`) && warn.includes(`${b.first} is in a very bad mood`) && warn.includes(`${a.first} is at risk of being fired`), "the warnings: " + warn);
         ok(!warn.includes(v.first), "visitors aren't warned about");
         ok(/Sims here\s*2 \+ 1 visitor/.test(t), "the head count");
         const vis = q("#dBody .live-visitor");

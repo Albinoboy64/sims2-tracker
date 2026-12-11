@@ -15,6 +15,9 @@ Ready for `WHATS_NEW` in index.html when the owner decides on a release. Take ea
     instead of the days left, so "grows up in" never went down. A Sim with 2 days left grows up after 3 more Sim
     days, and "now" means they're due. Rotation's Sim days and Live's days since the save count properly too."
   - "Live link 19 reads the age countdown while you play. Press “Update the Live link”, then restart the game."
+  - "Job performance words follow the game's rules: promotion possible above 15 and certain from 45, demotion below
+    −30, fired at −60. Teen and elder part-time jobs show their 3 levels, pet jobs their 4, and a pet's page shows
+    the game's own text for the command it needs next."
 
 ## Small tidy-ups
 

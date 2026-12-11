@@ -412,6 +412,7 @@ def compare(before, after, expect=None, show=6):
 
 
 def main():
+    sys.stdout.reconfigure(errors="replace")   # page text has arrows and emoji; a Windows console can't show them all
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("record")

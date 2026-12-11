@@ -67,6 +67,26 @@ class Tables(TempCase):
         self.assertEqual(majors, {"11112222": "Biology"})
         self.assertEqual(tokens, {"33334444": "Memory - First Kiss"})
 
+    def test_pet_careers_four_levels_short_tables_and_their_texts(self):
+        """The game's pet careers list their 4 levels twice (dogs, then cats) and keep 9 or 10 values a table, with the
+        count in byte 64 (research note G5). They're read as 4 levels, padded to 11, with each level's text."""
+        def short(label, values):
+            return label.encode().ljust(64, b"\0") + bytes([len(values), 0]) + struct.pack("<%dh" % len(values), *values)
+        lv = [("Extra", "Taught to Sit next."), ("Understudy", "Speak next."), ("Stunt Double", "Roll Over next."), ("Star", "Top.")]
+        texts = ["Unemployed"] + [x for _ in range(2) for t in lv for x in t]
+        path = os.path.join(self.tmp, "objects.package")
+        package(path, [(B.T_OBJD, JOB_GROUP, 1, objd("JobData - Pet - ShowBiz", 0xD175CC2D), False),
+                       (B.T_BCON, JOB_GROUP, 2, short("Tuning - Daily Wages", [0, 125, 220, 388, 737, 0, 0, 0, 0, 0]), False),
+                       (B.T_BCON, JOB_GROUP, 3, short("Tuning - Hours per Day", [0, 7, 6, 5, 4, 7, 7, 7, 7]), False),
+                       (B.T_STR, JOB_GROUP, 0x93, strings(*texts), False)])
+        careers = {}
+        self.assertEqual(B.scan_careers(path, careers), 1)
+        c = careers["d175cc2d"]
+        self.assertEqual(c["titles"], ["Extra", "Understudy", "Stunt Double", "Star"], "4 levels, not 8")
+        self.assertEqual(c["texts"][0], "Taught to Sit next.")
+        self.assertEqual(c["job"]["pay"], [0, 125, 220, 388, 737, 0, 0, 0, 0, 0, 0])
+        self.assertEqual(c["job"]["hours"], [0, 7, 6, 5, 4, 7, 7, 7, 7, 0, 0])
+
     def test_wants_by_their_number(self):
         wants = {}
         self.assertEqual(B.scan_wants(os.path.join(self.game_files(), "Base", "TSData", "Res", "Wants", "Wants.package"), wants), 1)

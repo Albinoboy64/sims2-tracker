@@ -1209,8 +1209,8 @@ def perf_word(v):
     """Job performance in words, the same as the tracker's page."""
     if v is None:
         return ""
-    return ("Doing great" if v >= 60 else "Doing well" if v >= 20 else "About average" if v > -20
-            else "Slipping" if v > -60 else "At risk of demotion")
+    return ("Doing great" if v >= 45 else "Doing well" if v > 15 else "About average" if v >= -30
+            else "At risk of demotion" if v > -60 else "At risk of being fired")
 
 
 def top_interests(s):
@@ -1332,6 +1332,8 @@ def career_requirements():
             out[guid] = {"levels": len(c["titles"]), "titles": c["titles"], "req": req,
                          "name": sims2data.CAREER_ALIASES.get(c["name"], c["name"]), "object": c.get("object", ""),
                          "job": c.get("job") or {}}
+            if c.get("texts"):
+                out[guid]["texts"] = c["texts"]   # pet careers: the game's text for each level names the next command
     return out
 
 
