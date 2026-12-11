@@ -185,6 +185,16 @@ def _extra_fields(d, ver, career_guid, fam):
             out["body"] = _u16(d, O_BODY_FLAGS) & 0x1F
     if ver >= 0x22 and stage in ("Young Adult", "Adult", "Elder") and _u16(d, O_INFLUENCE):
         out["influence"] = _u16(d, O_INFLUENCE)
+    if ver >= 0x33 and not species(d, ver) and len(d) >= O_BENEFITS_SPENT + 2:
+        joy = lifetime_happiness(_s16(d, O_LIFETIME_HAPPINESS))
+        if joy:
+            out["happiness"] = joy
+            out["benefit_points"] = max(0, _s16(d, O_BENEFIT_POINTS))
+            nxt = next_benefit(joy, out["benefit_points"])
+            if nxt:
+                out["benefit_next"] = list(nxt)
+            if _s16(d, O_BENEFITS_SPENT) > 0:
+                out["benefits_spent"] = _s16(d, O_BENEFITS_SPENT)
     end = GUID_OFFSET.get(ver)
     if ver >= 0x36 and len(d) >= O_REPUTATION + 2 and (end is None or end >= O_REPUTATION + 2) and _s16(d, O_REPUTATION):
         out["reputation"] = max(-100, min(100, _s16(d, O_REPUTATION)))
@@ -220,6 +230,38 @@ def age_countdown(d, ver):
     if life_stage(d, ver) not in AGE_BAR_STAGES:
         return None, None
     return _s16(d, O_AGE_DAYS_LEFT), (_u16(d, O_AGE_BAR) or None)
+# Lifetime happiness (Free Time and later): person data 216, the game's Lifetime Aspiration Meter, 0 to 30,000. Each
+# Sim hour the played household's Sims gain or lose points by how full their aspiration meter is, and some life events
+# pay once (the Lua script LongTermAspiration, read from the Legacy Collection's ObjectScripts.package: research G2).
+# Passing 2,000, 4,000, 6,000, 9,000 and every 3,000 after it up to 30,000 raises their Aspiration Benefit Points
+# (person data 217, kept at the most they've reached, never lowered) to 2, 3, 4 ... 9, 11, 13 and 16; person data 218
+# is how many they've spent on Lifetime Aspiration Benefits. Checked on every save copy of both games (11 Dec 2026,
+# 3,822 Sims): every value is 0-30,000 and no Sim holds fewer benefit points than their happiness gives. 903 of the
+# 1,031 Legacy Sims with any hold exactly one of the script's own starting values for their age (gLTADefaultValues,
+# by how full their aspiration meter was); the rest have been played (Benjamin Baldwin 10,540: 5 points).
+O_LIFETIME_HAPPINESS, O_BENEFIT_POINTS, O_BENEFITS_SPENT = 0x1BC, 0x1BE, 0x1C0
+HAPPINESS_MAX = 30000
+BENEFIT_LEVELS = ((0, 0), (2000, 2), (4000, 3), (6000, 4), (9000, 5), (12000, 6), (15000, 7), (18000, 8),
+                  (21000, 9), (24000, 11), (27000, 13), (30000, 16))
+
+
+def lifetime_happiness(raw):
+    """The stored value -> what the game uses: below -10,000 means full (the script's own rule), and it's kept 0-30,000."""
+    if raw < -10000:
+        return HAPPINESS_MAX
+    return max(0, min(HAPPINESS_MAX, raw))
+
+
+def next_benefit(happiness, have=0):
+    """(happiness needed, the Aspiration Benefit Points they'll have then) for the next step that brings new points,
+    or None once all 16 are theirs. Points once reached are kept, so a Sim whose happiness fell gains nothing until
+    they pass the step beyond the most they've had."""
+    for at, points in BENEFIT_LEVELS:
+        if points > have and happiness < at:
+            return at, points
+    return None
+
+
 # Aspiration reward points (spent in the Aspiration Rewards catalog), stored divided by 10.
 # Checked in game: Isabel Baldwin 32,500 (stored 3,250) and Benjamin Baldwin 8,500 (850).
 O_ASP_POINTS = 0x14E
@@ -539,6 +581,10 @@ def _u16(d, o):
 
 def _u32(d, o):
     return struct.unpack_from("<I", d, o)[0] if o + 4 <= len(d) else 0
+
+
+def _s32(d, o):
+    return struct.unpack_from("<i", d, o)[0]
 
 
 def load_table(name):
@@ -861,56 +907,89 @@ def _want_marker_re(inst16):
     return re.compile(rb"[\x07-\x0b]\x00\x00\x00" + re.escape(struct.pack("<H", inst16)))
 
 
-def _wants_fears(d, inst):
-    """Current wants and fears from the wants/fears record of the Sim with SDSC instance `inst`.
+# Each lifetime want, want and fear entry: the marker (the entry's own version 7, 8 or 10, then the Sim's instance),
+# the want's GUID, the kind of value it holds (a byte), the value, then the points the game pays when it comes true
+# (signed; fears are negative), from version 10 the University influence it pays, and one flag byte. The value's
+# size by kind, measured on every save copy of both games (11 Dec 2026, 31,000 entries): 6, 8, 10, 10, 8, 10, 10 for
+# kinds 0-6, except kind 1 in a version 7 entry, which keeps 6. The points are the ones this want was offered with,
+# so a want tree's own score (Benjamin Baldwin's "Ask back to my place" holds 500, the want's file 1,000) is
+# already in them. Of 33,165 entries in both games' saves, 28,011 hold the want file's score and 2,817 one of its want
+# trees' scores; the rest were adjusted when offered (Meet at 500 rather than 1,000), so the stored number is shown.
+WANT_VALUE_LEN = {0: 6, 1: 8, 2: 10, 3: 10, 4: 8, 5: 10, 6: 10}
 
-    After the lifetime want come two lists, each preceded by uint32 (slots, count):
-    wants (up to 4) then fears (up to 3). Entries start with want_marker(inst), then the
-    want's GUID. Anything that doesn't add up returns ([], []) rather than guessing.
 
-    The base game's records (version 1, kept by Pleasantview, Strangetown and Veronaville until they're played
-    in a newer game) have no lifetime want: the wants' count is at offset 4, and each entry starts with its own
-    version 7 or 8 instead of 0x0A (checked 2026-12-02 on the Legacy Collection's untouched neighbourhoods)."""
-    if len(d) < 12:
-        return [], []
-    has_ltw = _u32(d, 0) >= 6
-    if has_ltw and len(d) < 19:
-        return [], []
-    starts = []
+def _want_entry(d, pos, marker):
+    """One entry at `pos` -> (guid, value or None, points, where the next one starts). ValueError if it isn't one."""
+    if not marker.match(d, pos):
+        raise ValueError("no want entry where one should start")
+    ver, kind = d[pos], d[pos + 10] if pos + 10 < len(d) else None
+    size = 6 if (kind == 1 and ver == 7) else WANT_VALUE_LEN.get(kind)
+    if size is None:
+        raise ValueError("a want holds a kind of value the tracker doesn't know")
+    at = pos + 11 + size
+    end = at + (8 if ver >= 10 else 4) + 1
+    if end > len(d):
+        raise ValueError("a want runs past the end of its record")
+    val = _u16(d, pos + 11) if kind in (1, 3, 4) else None
+    return _u32(d, pos + 6), val, _s32(d, at), end
+
+
+def _want_lists(d, inst):
+    """The wants/fears record of the Sim with SDSC instance `inst` -> (lifetime want, wants, fears), each entry
+    (guid, value, points); the lifetime want is None when they have none. Anything that doesn't add up raises
+    ValueError rather than guessing.
+
+    The record starts with its version. From version 6 the next uint32 is how many lifetime wants follow (0 or 1:
+    children, and adults who haven't been given one, have none), then two lists, each preceded by uint32
+    (slots, count): wants (up to 4) then fears (up to 3). The base game's records (version 1, kept by Pleasantview,
+    Strangetown and Veronaville until they're played in a newer game) have no lifetime want and give each list's
+    count alone (checked 2026-12-02 on the Legacy Collection's untouched neighbourhoods). Before Part 6 of the 3D
+    plan (11 Dec 2026) the reader always skipped a lifetime want, so 119 Sims without one in the Legacy saves, every
+    child among them, showed no wants at all."""
     marker = _want_marker_re(inst & 0xFFFF)
-    m = marker.search(d, 8)
-    while m and len(starts) < 12:
-        starts.append(m.start())
-        m = marker.search(d, m.start() + 6)
-    if len(starts) < (2 if has_ltw else 1):
-        return [], []
-
-    def entry(pos):
-        if pos + 13 > len(d):
-            raise ValueError("a want runs past the end of its record")
-        g = _u32(d, pos + 6)
-        val = _u16(d, pos + 11) if d[pos + 10] in (1, 3, 4) else None
-        return want_name(g, val)
-
+    new = _u32(d, 0) >= 6
+    pos, ltw = 8 if new else 4, None
+    if new:
+        n = _u32(d, 4)
+        if n > 1:
+            raise ValueError("more than one lifetime want")
+        if n:
+            g, v, pts, pos = _want_entry(d, pos, marker)
+            ltw = (g, v, pts)
     out = []
-    k = 1 if has_ltw else 0  # skip the lifetime want
     for limit in (4, 3):
-        if k >= len(starts):
-            out.append([])
-            continue
-        count = _u32(d, starts[k] - 4)
+        if new:
+            pos += 4                       # the list's slots
+        count = _u32(d, pos)
+        pos += 4
         if count > limit:
-            return [], []
-        names = []
-        for j in range(count):
-            if k + j >= len(starts):
-                return [], []
-            n = entry(starts[k + j])
-            if n:
-                names.append(n)
-        out.append(names)
-        k += count
-    return out[0], out[1]
+            raise ValueError("more wants than the game has places for")
+        got = []
+        for _ in range(count):
+            g, v, pts, pos = _want_entry(d, pos, marker)
+            got.append((g, v, pts))
+        out.append(got)
+    return ltw, out[0], out[1]
+
+
+def _named(entries):
+    """[(guid, value, points)] -> ([name], [points]) for the wants the tracker can name."""
+    names, points = [], []
+    for g, v, pts in entries:
+        n = want_name(g, v)
+        if n:
+            names.append(n)
+            points.append(pts)
+    return names, points
+
+
+def _wants_fears(d, inst):
+    """Current wants and fears (names) of the Sim with SDSC instance `inst`; ([], []) if the record doesn't add up."""
+    try:
+        _, wants, fears = _want_lists(d, inst)
+    except (ValueError, struct.error, IndexError):
+        return [], []
+    return _named(wants)[0], _named(fears)[0]
 
 
 # The record's layouts, (slot has a marker field, bytes between an item's flags and its value count). Checked
@@ -1361,7 +1440,17 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
             try:
                 swaf = p.data(e)
                 sims[g]["ltw"] = _ltw(swaf)[0]
-                sims[g]["wants"], sims[g]["fears"] = _wants_fears(swaf, e[2])
+                try:
+                    ltw, wants, fears = _want_lists(swaf, e[2])
+                except (ValueError, struct.error, IndexError):
+                    ltw, wants, fears = None, [], []
+                for key, entries in (("want", wants), ("fear", fears)):
+                    names, points = _named(entries)
+                    sims[g][key + "s"] = names
+                    if names:
+                        sims[g][key + "_points"] = points   # the points each one pays, in the same order
+                if ltw and sims[g]["ltw"]:
+                    sims[g]["ltw_points"] = ltw[2]
             except Exception:  # noqa: BLE001 - counted, and the stored wants are kept (db.Store.ingest)
                 sims[g]["ltw"], sims[g]["wants"], sims[g]["fears"] = "", [], []
                 unread.setdefault("wants_of", []).append(g)

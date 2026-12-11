@@ -181,7 +181,8 @@ class NeighborhoodMemoriesCutShort(unittest.TestCase):
 class BaseGameWants(unittest.TestCase):
     def test_version_1_records(self):
         meet, marry = 0x0D9ACDBC, 0x0D9ACDD3   # from wants.json, as in test_saveparts
-        entry = lambda ver, inst, g: struct.pack("<IHI", ver, inst, g) + b"\x01" + struct.pack("<I", 0) + b"\0" * 8 + b"\x06"
+        # a kind 1 value takes 6 bytes in a version 7 entry and 8 in a version 8 one; then the points and a flag
+        entry = lambda ver, inst, g: struct.pack("<IHI", ver, inst, g) + b"\x01" + b"\0" * (6 if ver == 7 else 8) + struct.pack("<i", 500) + b"\x06"
         rec = (struct.pack("<II", 1, 2) + entry(8, 3, meet) + entry(7, 3, marry)
                + struct.pack("<I", 1) + entry(7, 3, meet))
         self.assertEqual(S._wants_fears(rec, 3), (["Meet", "Marry"], ["Meet"]))
