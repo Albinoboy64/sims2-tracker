@@ -3335,6 +3335,75 @@ def _pair_of(planner, key, specs, dist, touch=None):
                               loop=any(face3d.clip_loops(name) for _, name in specs), objects=objects)
 
 
+def pair_prop(planner, key, age, sex, who):
+    """(1.04, part D; owner, 11 Dec: draw it) The thing a Sim holds in a two-Sim clip (face3d.PAIR_OBJECTS: the
+    pillow in a pillow fight), for one half: {"pieces": [{"parts", "more", "bone"}], "label"}, its meshes posed by its
+    own clip's first moment and placed in the hand bone's space (as USE_PROPS' pieces are), so the page ties it to
+    that bone; None if there's none or it can't be had. who: "a" or "b", the half. Children (age 1) hold it in the
+    children's pillow fight (KID_PAIRS), teens and older in the adults' (face3d.PAIRS)."""
+    import face3d
+    if key not in face3d.PAIR_OBJECTS or who not in ("a", "b") or sex not in ("f", "m"):
+        return None
+    grip, model = face3d.PAIR_OBJECTS[key]
+    col = 0 if who == "a" else 1
+    if age == 1:
+        entry = next((p for p in KID_PAIRS if p[0] == key and p[2] == "c2c"), None)
+        name = entry and entry[4 + col]
+    elif age in (2, 3, 4):
+        entry = next((p for p in face3d.PAIRS if p[0] == key), None)
+        name = entry and face3d.PAIR_SEXED.get(entry[3 + col], {}).get(sex, entry[3 + col])
+    else:
+        return None
+    sk = planner._body_res(face3d.SKELETONS.get(age, ""), face3d.read_skeleton)
+    d = planner._obj_res("cres", model + "_cres")
+    if not name or not sk or not d:
+        return None
+    if age == 1:
+        with _USE_LOCK:
+            files = _anim_index(planner, re.compile("|".join(re.escape(n) for n in _pair_names())), "_kid_pair_files", "kidpairs.json", KID_PAIRS_FORMAT)
+        loc = files.get(face3d.held_clip(name) + "_anim")
+        oan = face3d.read_anim(face3d.read_res(*loc)) if loc else None
+    else:
+        oan = planner._body_res(face3d.held_clip(name) + "_anim", face3d.read_anim)
+    if not oan:
+        return None
+    try:
+        osk = object_skeleton(d)
+    except ValueError:
+        return None
+    S = {}
+    face3d.pose_skeleton(sk, {"ticks": 0, "bones": {}, "ik": {}}, 0.0, world_out=S)
+    if grip not in S or "r_hand" not in S:
+        return None
+    W = {}
+    face3d.pose_skeleton(osk, oan, 0.0, world_out=W)
+    gq, gt = S[grip]
+    W = {n: (face3d._qmul(gq, q), [a + b for a, b in zip(face3d._qrot(gq, t), gt)]) for n, (q, t) in W.items()}
+    got = _posed_prop(planner, model, osk, W, S["r_hand"])
+    return got and {"pieces": [dict(got, bone="r_hand")], "label": "Pillow"}
+
+
+def pair_prop_route(h, qs):
+    """/api/studio/pairprop.json?pair=<key>&who=<a|b>&age=<face3d age>&sex=<f|m>: pair_prop."""
+    try:
+        age = int(qs.get("age", [""])[0])
+    except ValueError:
+        return h._send(400, {"error": "bad request"})
+    key, who, sex = (qs.get(n, [""])[0] for n in ("pair", "who", "sex"))
+    import face3d
+    if key not in face3d.PAIR_OBJECTS or who not in ("a", "b") or sex not in ("f", "m") or age not in (1, 2, 3, 4):
+        return h._send(400, {"error": "bad request"})
+    planner = h._get_planner()
+    if planner.status() != "ready":
+        return h._send(200, {"error": "The game's 3D files aren't read yet."})
+    try:
+        got = pair_prop(planner, key, age, sex, who)
+    except Exception:  # noqa: BLE001 - one odd game file shouldn't break the Studio
+        log.info("Studio: the pillow couldn't be drawn", exc_info=True)
+        got = None
+    return h._send(200, got or {"error": "The tracker couldn't read that from the game."})
+
+
 def pet_pair(planner, key, age_a, sex_a, letter):
     """(0.37) A PET_PAIRS animation for a teen or older (face3d age 2 to 4) and a pet (its letter), kept as kid_pair's are."""
     entry = next((p for p in PET_PAIRS if p[0] == key and letter in p[2]), None)
@@ -6756,6 +6825,8 @@ def handle_get(h, path, qs):
                              "pets": [[k, lab, pets, "shared" if d == "held" else d] for k, lab, pets, d, *_ in PET_PAIRS]})
     if path == "/api/studio/kidpair.json":
         return kid_pair_route(h, qs)
+    if path == "/api/studio/pairprop.json":
+        return pair_prop_route(h, qs)
     if path == "/api/studio/pair.json":
         return pair_across(h, qs)
     try:
@@ -7276,7 +7347,7 @@ def handle_post(h, path, body):
 # cross-site and hostile-request checks cover them all
 GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/gamesongs", "/api/studio/recolours", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
-              "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/sounds/voices1.json", "/api/studio/voices.json", "/api/studio/voicerun.wav",
+              "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/pairprop.json", "/api/studio/sounds/voices1.json", "/api/studio/voices.json", "/api/studio/voicerun.wav",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/petfaces.json", "/api/studio/photo/hairs.json", "/api/studio/photo/haircolours.json", "/api/studio/photo/outfits.json",
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file"]
 POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench",

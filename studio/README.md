@@ -887,7 +887,8 @@ Create parts) fill the window.
     Studio pair, not only the carries (`_with_first_targets`): a romantic booth pose's arm goes round the other Sim
     instead of out to the side. That also reaches the children's slow dance, pillow fight (since 1.04 the left hand
     on the pillow's far corner, the pillow hung from their right hand grip in its own clip, as face3d does for
-    adults) and dance on their feet.
+    adults; the pillow itself drawn in their hands, `pair_prop`, stiff as at its clip's start) and dance on their
+    feet.
   - **On furniture:** Bouncing on it and Lounging with the remote on a sofa, Laughing at TV in bed.
 
 - **0.37** (the rest of children and pets):

@@ -1994,7 +1994,14 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   others 6-95 cm). Hung there, each Sim's hands stay 22-27 cm apart (the pillow's corners are 25 cm apart), where
   on the Sim's own right hand they were 2-16 cm. The left wrist comes out of a backwards twist (forearm to hand
   87-177 degrees before, 25-125 after; standing 18, seated 59). face_regress: hashes 63/63 and offers 71/71
-  identical, anims only the three pillow fights changed. The pillow itself isn't drawn yet (owner: draw it).
+  identical, anims only the three pillow fights changed.
+- **The pillow drawn** (owner, 11 Dec: draw it). studio_server pair_prop and /api/studio/pairprop.json: the pillow's
+  meshes posed by its own clip's first moment, hung from the Sim's r_hand_grip at rest and placed in the r_hand
+  bone's space, so Scene ties it to the hand as it does USE_PROPS' pieces (scene.js a.pairProp, set by playPair,
+  put away by stopPlay). About 64 cm long, as the game's. Checked on screen: Mary and Jonathan each swing their own,
+  held by the top corners, and both are gone when it stops. Not in the tracker's own Photo studio: with Studio on,
+  Scene takes its place, and with Studio off there's no route to draw it from. The pillow's own bends (its sag
+  bones) aren't played: it's drawn stiff, posed as at the clip's start.
 - **Left to the end:** bed play's free hand targets miss by up to 24 cm over the relax base,
   waiting for the bed's slots (C); a grapple misses by up to 11 cm in 3% of frames.
 

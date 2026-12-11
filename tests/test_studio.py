@@ -2526,6 +2526,25 @@ class StudioRoutes(TempCase):
         z = [v for _, v in studio._held_pet(pet, psk, turning, {})["bones"]["root_trans"]["rot"][2]]
         self.assertTrue(all(abs(b - a) < 1.0 for a, b in zip(z, z[1:])), z[12:20])
 
+    def test_the_pillow_is_drawn_only_for_a_held_thing(self):
+        """(1.04, part D; owner: draw it) pair_prop gives a pillow fight's pillow for either half, and nothing for a
+        pair with nothing held, a half or sex that isn't one, or a baby; the route checks the same before reading."""
+        class P:
+            def _body_res(self, *a):
+                raise AssertionError("nothing read for a bad request")
+        for args in (("hug", 3, "f", "a"), ("pillow", 3, "f", "c"), ("pillow", 3, "x", "a"), ("pillow", 5, "f", "a")):
+            self.assertIsNone(studio.pair_prop(P(), *args), args)
+        sent = []
+
+        class H:
+            def _send(self, code, body):
+                sent.append((code, body))
+        for qs in ({"pair": ["pillow"], "who": ["a"], "age": ["9"], "sex": ["f"]}, {"pair": ["hug"], "who": ["a"], "age": ["3"], "sex": ["f"]},
+                   {"pair": ["pillow"], "who": ["a"], "age": ["x"], "sex": ["f"]}):
+            studio.pair_prop_route(H(), qs)
+        self.assertEqual([c for c, _ in sent], [400, 400, 400])
+        self.assertIn("/api/studio/pairprop.json", studio.GET_ROUTES)
+
     def test_baby_hung_from_the_carrier(self):
         """(1.04, part D, R5) a baby in arms hangs from a bone of the carrier as the game's slots hang it: the baby's
         keyed root offset is taken in that bone's frame as the carrier moves and turns, frame by frame; a carrier

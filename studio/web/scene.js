@@ -487,7 +487,10 @@
     return Math.hypot(x - a.rec.place.x, y - a.rec.place.y) < half + 0.6;
   });
   const tableNear = a => !!tableAt(a);
-  const usePieces = a => (a.useProp?.pieces || []).filter(p => !p.table || tableNear(a));
+  // (1.04, part D) a two-Sim clip's held thing (the pillow in a pillow fight: a.pairProp, studio_server.pair_prop),
+  // drawn the same way while that pair plays
+  const propOf = a => a.pairProp || a.useProp;
+  const usePieces = a => (propOf(a)?.pieces || []).filter(p => !p.table || tableNear(a));
   // (1.05) a piece that stands on the table (p.at: where it stands, in its bone's space) moved onto the nearest of that
   // table's own eating slots (slot_table_eat_*, from its file), as the game sets the bowl; [x, y, z] in the bone's
   // space, or null to leave it where the server put it (no table slots near enough)
@@ -510,8 +513,8 @@
     const dx = best.x - w[0], dy = best.y - w[1], mdx = ac * dx + as * dy, mdy = -as * dx + ac * dy;
     return M.qrot(M.conj(B.q), [mdx, mdy, 0]);
   };
-  const useHeld = a => usePieces(a).length && a.rec.stance === a.useProp.key && a.sk && !isPet(a) && usePieces(a).every(p => a.sk.at[p.bone] !== undefined);
-  const heldWant = a => { if (useHeld(a)) return `use:${a.useProp.key}|${usePieces(a).map(p => p.bone).join(",")}`; const h = heldOf(a.rec); return h && a.sk && !isPet(a) && a.sk.at[h.hand + "_hand"] !== undefined ? `${h.item}|${h.hand}` : ""; };
+  const useHeld = a => usePieces(a).length && (a.pairProp || a.rec.stance === a.useProp.key) && a.sk && !isPet(a) && usePieces(a).every(p => a.sk.at[p.bone] !== undefined);
+  const heldWant = a => { if (useHeld(a)) return `use:${propOf(a).key}|${usePieces(a).map(p => p.bone).join(",")}`; const h = heldOf(a.rec); return h && a.sk && !isPet(a) && a.sk.at[h.hand + "_hand"] !== undefined ? `${h.item}|${h.hand}` : ""; };
   async function heldList() {
     if (S.heldList?.length) return S.heldList;
     if (S.heldAsking) return S.heldAsking;
@@ -546,7 +549,7 @@
       const rigged = pcs.map((p, i) => heldRig({body: {parts: p.parts}, hair: p.more ? {more: p.more} : null}, ns[i], shift[i] || [], "r"));
       const more = rigged.flatMap(r => r.hair?.more || []);
       const stage = {body: {parts: rigged.flatMap(r => r.body.parts)}, hair: more.length ? {more} : null};
-      a.held = {key, owner: a, label: a.useProp.label, stage, rec: {get place() { return a.rec.place; }, get hidden() { return a.rec.hidden; }}};
+      a.held = {key, owner: a, label: propOf(a).label, stage, rec: {get place() { return a.rec.place; }, get hidden() { return a.rec.hidden; }}};
       return;
     }
     const [item, hand] = want.split("|"), n = a.sk.num[a.sk.at[hand + "_hand"]];
@@ -1488,10 +1491,15 @@
     if (was.record) { try { was.record.stop(); } catch {} }
     if (was.rec && was.rec.state !== "inactive") { try { was.rec.stop(); } catch {} }
     for (const a of was.who) { a.shown = null; posed(a); express(a); }
+    if (was.who.some(a => a.pairProp)) {   // (1.04: the pillow put away with the pair)
+      for (const a of was.who) a.pairProp = null;
+      syncHeld().then(() => { if (S.open && !S.playing) render(); });
+    }
     if (fade && !was.timeline) fadeBack(was.who, held);
     if (was.timeline) { S.playCam = null; scrub(S.time); sideAndTop(); }
     if (Q.redo) { Q.redo = false; setTimeout(() => { if (S.open && !S.playing) render(); }, 0); }   // (0.33: Auto's simpler drawing, now)
   }
+  const PAIR_PROPS = new Set(["pillow"]);   // (face3d.PAIR_OBJECTS' keys)
   async function playPair(key) {
     let [i, j] = selSims();
     const info = pairsFor(act(i), act(j)).find(p => p[0] === key);
@@ -1513,6 +1521,17 @@
       finally { busy(""); }
       if (act(i) !== A || act(j) !== B) { got = null; return; }   // (the scene changed meanwhile)
       S.scene.pair = key;
+      // (1.04, part D) what each of them holds (the pillow), tied to their hand as a use's pieces are
+      A.pairProp = B.pairProp = null;
+      if (PAIR_PROPS.has(key) && !info[4]?.pet) {
+        await Promise.all([[A, "a"], [B, "b"]].map(async ([x, who]) => {
+          try {
+            const r = await api(`/api/studio/pairprop.json?${new URLSearchParams({pair: key, who, age: ageCode(x), sex: sexOf(x)})}`);
+            if (r?.pieces?.length) x.pairProp = {key: `pair-${key}`, label: r.label, pieces: r.pieces};
+          } catch {}   // (drawn without it: the hands still hold where it would be)
+        }));
+      }
+      if (A.held || B.held || A.pairProp || B.pairProp) { await loadHeld(A); await loadHeld(B); }
       const pa = simRec(i).place, t = pa.turn || 0;
       if (info[2] === "sofa" || info[2] === "bed") {
         const it = pieceFor(info[2]), s0 = it.slots[0], s1 = it.slots[1];
