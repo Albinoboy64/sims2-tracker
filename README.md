@@ -1052,6 +1052,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   that don't add to Rotation's Sim days, and "grew up about N days before the
   tracker" isn't shown for neighbourhoods it first read before then.
 
+- **Moving house:** a household that moves to another lot, or into or out of the
+  Family Bin, shows its new lot and money, but the Timeline doesn't list the move
+  itself. A move is listed only when a Sim joins or leaves a household.
+
 - **The Live link's folder** (Documents\EA Games\<game>\TS2Tracker) is trusted for
   history: a program that writes made-up lines there could add made-up reloads, Sim
   Shrink visits or aspiration changes. Anything able to do that could also change the
@@ -1249,7 +1253,11 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   the game's Age controller). Checked in the game (Legacy, 11 Dec 2026): after one Sim
   day 0xC2 went 28 → 27 (adult), 26 → 25 (elder) and 2 → 1 (baby) while 0x144 stayed;
   after the third 6 pm the baby read −1 and stayed a baby while asleep, grew up the next
-  afternoon as a toddler with 3 of 3, and was at 2 after the next 6 pm. Aspiration reward points are stored divided by 10 at
+  afternoon as a toddler with 3 of 3, and was at 2 after the next 6 pm. A second check
+  (Ottomas, 11 Dec 2026): newborn twins started at 2 of 2 and were at 0 two 6 pms later;
+  the game's notice "Tommy will grow up in just one day at 6 pm" came with Tommy at 0,
+  and he grew into a child with 7 of 7. When a Sim dies the game also empties their
+  partner and household in the same save. Aspiration reward points are stored divided by 10 at
   SDSC 0x14E; turn-ons and turn-offs are bit flags at 0x178/0x17A and 0x17C/0x17E
   (bits 0–13 follow the game's own list, later ones are 2 places on); genes come
   from each Sim's DNA record (hair 1 black, 2 brown, 3 blond, 4 red; key 6 the

@@ -45,6 +45,7 @@ class WordsTests(unittest.TestCase):
         self.assertEqual(self.text("funds", "1000", "750"), "Family Funds §1,000 → §750 (−§250)")
         self.assertEqual(self.text("love", "", "Bella Goth"), "Fell in love with Bella Goth")
         self.assertEqual(self.text("partner", "Bella Goth", ""), "No longer with Bella Goth")
+        self.assertEqual(phone.change_text({"field": "new", "old": "", "new": "Ada", "subject": "0000a001", "baby": True}, "New", {}), "New baby")
         self.assertEqual(self.text("aspiration", "Family", "Romance"), "Aspiration: Family → Romance")
         self.assertEqual(self.text("career", "Business", ""), "Career cleared (was Business)")
 

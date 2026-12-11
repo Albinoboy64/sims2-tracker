@@ -21,6 +21,8 @@ Ready for `WHATS_NEW` in index.html when the owner decides on a release. Take ea
   - "Friends, best friends and enemies follow the game's own marks, so a Sim's page matches their Relationships
     panel in the game."
   - "Live names each Sim's aspiration meter by the game's levels: Platinum, Gold, OK, Low and Near failure."
+  - "The Timeline says “New baby” for a newborn, and a Sim who dies no longer also shows as leaving their partner
+    and household."
 
 ## Small tidy-ups
 
@@ -68,9 +70,15 @@ pets.
   stats rows would let it count an elder's grow-up back too. Predicting an adult's elder length needs the game's
   "OBJD field 14" (the research takes it as the Sim ID's low word; Husbandtest's 26 fits 19 + 7 for gold, but the
   premade townie elders don't follow it), so it waits for an adult-to-elder check in the Legacy game.
-- **Births, deaths and a move read back from a Legacy save** (Part 6, item 3): the ageing check passed in game
-  (11 Dec), but setting up a birth or a death needs the game's testing menu, which didn't appear when driven from
-  here. Best done with the owner at the PC.
+- **An elder's death of old age, read back from a Legacy save** (Part 6, item 3): the move, a birth (twins), a
+  grow-up and three deaths were read back on 11 Dec, but the deaths were of hunger (the household was left at full
+  speed); Dora Ottomas would have died of old age two Sim days later. An old-age death and an adult becoming an elder
+  are best done with the owner at the PC, feeding the family.
+- **A household moving house isn't in the Timeline** (Part 6, item 3): moving the Ottomas household out of the
+  Family Bin onto lot 107 logged only its money (§35,642 → §5,353, the lot's §30,289 price, exactly right). The
+  tracker reads the new lot, but logs a move only when a Sim changes household. A household "moved to <lot>" row
+  (and "moved to the Family Bin") would need a new kind of change in `db.ingest` and `diff_snapshots`, and a check of
+  Rotation's "played" rule, which counts a household that moved.
 - **A single neighbourhood's first read has no percentage of its own** (Part 6, item 9): 0.1-2.8 s each on this
   PC's warm disk, longer on a slow disk (the 7.59 friend). A per-file share from `sims2data.load_neighborhood` would
   need the shared save reader changed, so it waits for a proof that Studio's output stays the same.

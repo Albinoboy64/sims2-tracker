@@ -1589,7 +1589,12 @@ class Store:
         return rows
 
     def history(self, hood, subject=None, limit=200, past=False):
-        """Newest first. Life stories from before the tracker (source 'past') only when asked for."""
+        """Newest first. Life stories from before the tracker (source 'past') only when asked for.
+
+        Checked against Legacy saves (Part 6, 11 Dec 2026): when a Sim dies the game also empties their partner and
+        household, so the same save logs "partner" and "household" cleared; those two rows are left out next to the
+        death, as they aren't a break-up or a move. A "new" row is marked `baby` when the Sim was a baby (born or
+        adopted: Create-a-Sim can't make babies), so the page and the phone view can say so."""
         q = "SELECT * FROM changes WHERE hood=? AND source != 'template'" + ("" if past else " AND source != 'past'")
         args = [hood]
         if subject:
@@ -1599,8 +1604,25 @@ class Store:
         args.append(limit)
         with self.lock:
             rows = [dict(r) for r in self.conn.execute(q, args)]
+            news = {r["subject"] for r in rows if r["field"] == "new"}
+            babies = set()
+            if news:
+                marks = ",".join("?" * len(news))
+                babies = {r["subject"] for r in self.conn.execute(
+                    f"SELECT DISTINCT subject FROM changes WHERE hood=? AND field='age' AND old='Baby' AND subject IN ({marks})",
+                    [hood, *news])}
+                for r in self.conn.execute(f"SELECT guid, data FROM sims WHERE hood=? AND guid IN ({marks})", [hood, *news]):
+                    try:
+                        if json.loads(r["data"]).get("age") == "Baby":
+                            babies.add(r["guid"])
+                    except (TypeError, ValueError, AttributeError):
+                        pass
+        died = {(r["subject"], r["stamp"]) for r in rows if r["field"] == "dead" and r["new"] == "Yes"}
+        rows = [r for r in rows if not (r["field"] in ("partner", "household") and not r["new"] and (r["subject"], r["stamp"]) in died)]
         for r in rows:
             r["label"] = LABELS.get(r["field"], r["field"])
+            if r["field"] == "new" and r["subject"] in babies:
+                r["baby"] = True
         return rows
 
     def set_rotation_order(self, hood, fam_ids):
