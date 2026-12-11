@@ -870,9 +870,11 @@ class Watcher(threading.Thread):
         if (have and sims2data.TABLES_VERSION >= build_tables.TABLES_VERSION and not self._packs_added()
                 and not self._tables_partial()):
             return
-        self.progress = {"busy": True, "message": "Reading career and want names from your game…"}
+        said = "Reading career and want names from your game…"
+        self.progress = {"busy": True, "message": said, "pct": 0}
         try:
-            if build_tables.build(say=lambda m: log.info("tables: %s", m)):
+            if build_tables.build(say=lambda m: log.info("tables: %s", m),
+                                  progress=lambda f: setattr(self, "progress", {"busy": True, "message": said, "pct": round(100 * f)})):
                 sims2data.reload_tables()
                 log.info("Career and want names read from the game.")
         except Exception:  # noqa: BLE001

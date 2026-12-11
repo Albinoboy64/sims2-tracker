@@ -115,10 +115,12 @@ def scan_wants(path, wants):
     return n
 
 
-def build(roots=None, say=print):
+def build(roots=None, say=print, progress=None):
     """Read career and want names from the installed game(s) and write careers.json and
     wants.json next to this file. Returns True if anything was found. These come from each
-    player's own game, so they match their packs (and EA's text isn't shipped with the tracker)."""
+    player's own game, so they match their packs (and EA's text isn't shipped with the tracker).
+    progress(fraction) is told how far it has got, by the size of the files read (about 20 s on a first start
+    with every pack, so the start screen shows a real percentage: Part 6, item 9)."""
     import discovery
     roots = discovery.game_folders(roots or discovery.game_installs()) or [r for r in DEFAULT_ROOTS if os.path.isdir(r)]
     if not roots:
@@ -126,20 +128,30 @@ def build(roots=None, say=print):
         return False
     careers, wants, majors, tokens = {}, {}, {}, {}
     skipped = []   # files that couldn't be read this time: the tables are read again later (SR5)
+    files = []
     for root in roots:
-        for path in sorted(glob.glob(os.path.join(root, "**", "objects.package"), recursive=True)):
-            if "Locale" not in path:
-                try:
-                    say(f"{scan_careers(path, careers, majors, tokens):4d} careers  {path}")
-                except Exception as e:  # noqa: BLE001  one damaged file shouldn't stop the rest
-                    say(f"skipped {path}: {e}")
-                    skipped.append(path)
-        for path in sorted(glob.glob(os.path.join(root, "**", "Wants", "Wants.package"), recursive=True)):
-            try:
+        files += [("careers", p) for p in sorted(glob.glob(os.path.join(root, "**", "objects.package"), recursive=True))
+                  if "Locale" not in p]
+        files += [("wants", p) for p in sorted(glob.glob(os.path.join(root, "**", "Wants", "Wants.package"), recursive=True))]
+
+    def size(p):
+        try:
+            return os.path.getsize(p)
+        except OSError:
+            return 0
+    total, done = sum(size(p) for _, p in files) or 1, 0
+    for kind, path in files:
+        try:
+            if kind == "careers":
+                say(f"{scan_careers(path, careers, majors, tokens):4d} careers  {path}")
+            else:
                 say(f"{scan_wants(path, wants):4d} wants    {path}")
-            except Exception as e:  # noqa: BLE001
-                say(f"skipped {path}: {e}")
-                skipped.append(path)
+        except Exception as e:  # noqa: BLE001  one damaged file shouldn't stop the rest
+            say(f"skipped {path}: {e}")
+            skipped.append(path)
+        done += size(path)
+        if progress:
+            progress(min(done / total, 1.0))
     if not careers and not wants:
         return False
     careers["_version"] = TABLES_VERSION

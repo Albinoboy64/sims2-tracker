@@ -104,6 +104,15 @@ class Tables(TempCase):
         self.assertEqual((careers["_version"], careers["_majors"], "_skipped" in careers), (B.TABLES_VERSION, {"11112222": "Biology"}, False))
         self.assertEqual(list(wants), ["abcd0001"])
 
+    def test_build_tells_how_far_it_has_got(self):
+        """About 20 s on a first start with every pack, so the start screen shows a real percentage (Part 6, item 9)."""
+        root, got = self.game_files(), []
+        with mock.patch.object(B, "HERE", self.tmp):
+            self.assertTrue(B.build([root], say=lambda m: None, progress=got.append))
+        self.assertEqual(len(got), 2, "once after each file read")
+        self.assertEqual(got, sorted(got))
+        self.assertEqual(got[-1], 1.0)
+
     def test_nothing_found_writes_nothing(self):
         empty = os.path.join(self.tmp, "Empty")
         os.makedirs(empty)
