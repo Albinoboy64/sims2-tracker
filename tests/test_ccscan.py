@@ -212,6 +212,48 @@ class ScanTests(TempCase):
         self.assertIn("zz_mine\\tuning.package comes after Hacks\\tuning.package", c["why"])
         self.assertIn("Load last", c["how"])   # 7.40: the tracker renames it (z_), the player no longer has to
 
+    def test_a_part_listed_twice_in_one_file(self):
+        """G8 follow-up 1: the game uses the first copy (in a small package), so the scan does too."""
+        key = (T["BCON"], 0x7F17E3A4, 0x2002)
+        first, second = bhav("Tuning", b"\x24"), bhav("Tuning", b"\x48")
+        self.put("a.package", [(*key, first, False), (*key, second, False)])
+        self.put("b.package", [(*key, first, False)])
+        self.put("same.package", [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("Same"), False)] * 2)
+        rep = ccscan.scan(self.dl, FakeGame())
+        tw = {f["files"][0]: f for f in rep["findings"] if f["kind"] == "twice_inside"}
+        self.assertEqual((tw["a.package"]["level"], tw["same.package"]["level"]), ("note", "info"))
+        self.assertIn("lists 1 part twice, with different contents. The game uses only the first copy", tw["a.package"]["detail"])
+        self.assertEqual(tw["a.package"]["items"], ["BCON (group 7F17E3A4, 2002)"])
+        self.assertIn("exactly the same both times", tw["same.package"]["detail"])
+        kinds = self.kinds(rep)
+        self.assertIn(("same_change", ("a.package", "b.package")), kinds)   # the first copy is the one compared
+        self.assertNotIn("conflict", {k for k, _ in kinds})
+        # 64 entries or more, with over 32 in that type and group: the game's sort can put either copy first
+        self.put("big.package", [(*key, first, False), (*key, second, False)]
+                 + [(key[0], key[1], 0x3000 + n, bhav("Other"), False) for n in range(40)]
+                 + [(T["BHAV"], 0x7FD46CD0, 0x4000 + n, bhav("Other"), False) for n in range(30)])
+        rep = ccscan.scan(self.dl, FakeGame())
+        big = [f for f in rep["findings"] if f["kind"] == "twice_inside" and f["files"] == ["big.package"]][0]
+        self.assertIn("usually the first, but in a file this big it can be either", big["detail"])
+
+    def test_a_downloads_folder_on_a_drive_not_listed_in_name_order(self):
+        self.put("x\\tuning.package", [(T["BCON"], 0x7F17E3A4, 0x2002, bhav("Tuning", b"\x24"), False)])
+        self.put("y\\tuning.package", [(T["BCON"], 0x7F17E3A4, 0x2002, bhav("Tuning", b"\x48"), False)])
+        rep = ccscan.scan(self.dl, FakeGame())
+        self.assertEqual(rep["drive"], "NTFS")   # (the test folder is on this PC's own drive)
+        self.assertNotIn("unsorted_drive", {f["kind"] for f in rep["findings"]})
+        old = ccscan.drive_format
+        ccscan.drive_format = lambda folder: "FAT32"
+        try:
+            rep = ccscan.scan(self.dl, FakeGame())
+        finally:
+            ccscan.drive_format = old
+        note = [f for f in rep["findings"] if f["kind"] == "unsorted_drive"]
+        self.assertEqual((len(note), note[0]["level"], note[0]["files"]), (1, "note", []))
+        self.assertIn("on a FAT32 drive", note[0]["detail"])
+        c = [f for f in rep["findings"] if f["kind"] == "conflict"][0]
+        self.assertIn("on a FAT32 drive, which Windows doesn't list in name order", c["why"])
+
     def test_replacements_of_the_game(self):
         self.put("blue sky.package", [(T["TXTR"], 0x1C050000, 0xFF0000AA, txtr("sky_txtr", 256, 256), False)])
         game = FakeGame(scene=[(T["TXTR"], 0x1C050000, 0xFF0000AA)])

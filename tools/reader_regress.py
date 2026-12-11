@@ -8,8 +8,8 @@ run: every .package under each folder, read by the tracker's code (or by another
 example the code as it was, unpacked with git archive). For each file it keeps a hash of:
 - index: what dbpf.read_index gives (entries, which parts are compressed, entry size), or the error;
 - faces: face3d._package_index (the 3D faces' and Downloads index);
-- scan: ccscan.read_package's record (the Downloads check), with a zero count of parts past the end left out
-  (older code has no such count);
+- scan: ccscan.read_package's record (the Downloads check), with a zero count of parts past the end and an empty
+  list of parts listed twice left out (older code has neither);
 - data (with --data): every part's bytes as dbpf.Package gives them (the save reader's view), or the error.
 With the current code it also counts, per file, the game's loader rules the file meets (research G8), for the
 report.
@@ -125,6 +125,8 @@ def one(job):
         rec = ccscan.read_package(path)
         if rec.get("cut") == 0:
             rec.pop("cut")
+        if rec.get("twice") == []:
+            rec.pop("twice")
         out["scan"] = _h(rec)
         out["scan_state"] = rec["state"]
     except Exception as e:  # noqa: BLE001
