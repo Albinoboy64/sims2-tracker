@@ -56,8 +56,10 @@ DETAILED_MESH = 20000     # triangles; the game's own hair and clothes are a few
 LONG_PATH = 250           # Windows' classic limit is 260 characters for a whole path
 CHUNK = 1 << 20           # whole files are hashed this much at a time (audit CS2)
 MAX_PART = 64 << 20       # a part bigger than this is hashed but not looked inside: no real one comes near it
-CACHE_VERSION = 2         # raise when read_package's record changes: older cached records are then read again
-#                           (2: the game's own loader rules, research G8)
+CACHE_VERSION = 3         # raise when read_package's record changes: older cached records are then read again
+#                           (2: the game's own loader rules, research G8; 3: packages wrapped in other files and
+#                           parts listed twice, G8 follow-up)
+MAX_TWICE = 50            # parts listed twice in one package kept in its record, at most
 SAVE_EVERY = 30           # seconds between saves of the per-file cache during a check (a Stop keeps what's done)
 STATES = ("ok", "broken", "crash", "wrong_game", "too_big")
 # What to do about a damaged file, by what the game does with it (research G8: the game refuses a package whose
@@ -600,6 +602,30 @@ def _skipped(low):
     return low.endswith((".sims2pack",) + ARCHIVES + PROGRAMS + OFF) or ".package." in low or not low.endswith(".package")
 
 
+UNSORTED_DRIVES = {"FAT", "FAT12", "FAT16", "FAT32", "EXFAT"}   # drives Windows doesn't list in name order
+
+
+def drive_format(folder):
+    """The file system of the drive a folder is on ("NTFS", "FAT32", "exFAT", ...), or "" if Windows doesn't say.
+    Only NTFS lists a folder in name order; FAT32 and exFAT (memory sticks, some external drives) list files in
+    about the order they were added, and that's the order the game reads them in (G8 follow-up 2)."""
+    if os.name != "nt":
+        return ""
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.GetVolumePathNameW.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
+    k.GetVolumeInformationW.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD, ctypes.c_void_p,
+                                        ctypes.c_void_p, ctypes.c_void_p, wintypes.LPWSTR, wintypes.DWORD]
+    root = ctypes.create_unicode_buffer(1024)
+    if not k.GetVolumePathNameW(os.path.abspath(folder), root, 1024):
+        return ""
+    fs = ctypes.create_unicode_buffer(64)
+    if not k.GetVolumeInformationW(root.value, None, 0, None, None, None, fs, 64):
+        return ""
+    return fs.value
+
+
 def plan(folder, cache=None, overlay=None, without=()):
     """What scan() will do with this folder: the files in the game's load order with their sizes, which packages
     must be read (not in `cache`, or changed since) and the seconds it should take, so a progress bar can move
@@ -652,6 +678,11 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
     if not rep["exists"]:
         return rep
     find = rep["findings"]
+    try:
+        rep["drive"] = drive_format(folder)
+    except (OSError, AttributeError, ValueError):
+        rep["drive"] = ""
+    unsorted = rep["drive"].upper() in UNSORTED_DRIVES
 
     def add(kind, level, files, detail, what, **extra):
         find.append({"kind": kind, "level": level, "files": files, "detail": detail, "what": what, **extra})
@@ -670,6 +701,7 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
     needs = []                              # (file, type, group, instance, instance2, label)
     big_tex, big_mesh = [], []
     broken, wrong_game, too_big = [], [], []
+    twice = []                              # (file, parts it lists more than once)
     pkgs = []
     cache = cache if isinstance(cache, dict) else {}
     if overlay or without:
@@ -764,6 +796,8 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
             needs.extend((rel, *x) for x in r["needs"])
             big_tex.extend((rel, *x) for x in r["tex"])
             big_mesh.extend((rel, *x) for x in r["mesh"])
+            if r["twice"]:
+                twice.append((rel, r["twice"]))
             if r["bad"] or r["cut"]:
                 why = " ".join(x for x in (
                     f"{r['cut']} of its parts run past the end of the file (it's cut short)." if r["cut"] else "",
@@ -784,6 +818,20 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
     for rel in too_big:
         add("too_big", "note", [rel], "This file is too big for the tracker to look inside, so it wasn't checked.",
             "Nothing to do if the game runs fine with it. Very big merged files can be slow to load: unmerging it (with the tool that merged it) lets the tracker check each part.")
+    for rel, parts in twice:
+        differ = [x for x in parts if not x[4]]
+        label = lambda x: NAMES.get(x[0], "%08x" % x[0]) + f" (group {x[1]:08X}, {x[2]:04X})"
+        n = len(differ) or len(parts)
+        s = "s" if n > 1 else ""
+        if differ:
+            which = ("The game uses only the first copy of each, so the other is ignored." if all(x[5] for x in differ) else
+                     "The game uses only one copy of each: usually the first, but in a file this big it can be either.")
+            add("twice_inside", "note", [rel], f"This file lists {n} part{s} twice, with different contents. {which}",
+                "Usually nothing to do. If the item looks or acts wrong in game, the file may have been put together by mistake: download it again, or ask its creator for a fixed version.",
+                items=[label(x) for x in differ][:12])
+        else:
+            add("twice_inside", "info", [rel], f"This file lists {n} part{s} twice, exactly the same both times.",
+                "Nothing to do: the game uses one copy and ignores the other.", items=[label(x) for x in parts][:12])
     # ---- the same file twice (anything else these copies share follows from that, so it isn't listed again)
     twin = {}
     by_folders = {}   # copies spread over the same folders (a set installed twice) make one finding
@@ -816,7 +864,9 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
         folders = len({os.path.dirname(f).lower() for f in files}) > 1
         why = ("The game reads your Downloads folder in name order, as Windows lists it (capitals don't matter, and _ and [ come "
                "after letters" + ("; each folder counts at its own name's place" if folders else "") + "). When two files change "
-               f"the same thing, the one it reads last is the one you get. {last} comes after {before}.")
+               f"the same thing, the one it reads last is the one you get. {last} comes after {before}."
+               + (f" But your Downloads folder is on a {rep['drive']} drive, which Windows doesn't list in name order, so "
+                  "the game may read them in another order." if unsorted else ""))
         how = ("To let another one win instead, press Load last on it: the tracker puts z_ in front of its name so it comes later "
                "(with the game closed), and Undo puts the name back. Two mods that change the same thing usually can't both work, so this only swaps which one you get.")
         return {"order": files, "why": why, "how": how}
@@ -958,6 +1008,12 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
     for rel, name, tris in big_mesh:
         add("big_mesh", "note", [rel], f"A very detailed mesh: {tris:,} triangles{(' (' + name + ')') if name else ''}.",
             "Very detailed meshes slow the game down where many are on screen. Fine for a few items.")
+    if unsorted and pkgs:
+        add("unsorted_drive", "note", [], f"Your Downloads folder is on a {rep['drive']} drive (a memory stick or some external "
+            "drives). Windows lists files there in about the order they were copied, not by name, so when two mods clash the "
+            "game may use a different one from the one shown here, and Load last may not change it.",
+            "Nothing to do unless mods clash. If they do, keep only the one you want, or move the game's user folder to a "
+            "drive formatted as NTFS, such as your main drive.")
     if rep["packages"] > 8000 or rep["size"] > 6e9:
         add("many", "note", [], f"{rep['packages']:,} packages, {rep['size'] / 1e9:.1f} GB.",
             "A big Downloads folder makes the game slow to load and uses more memory. Removing what you don't use helps; merging files (with a CC merger) loads faster.")
@@ -988,7 +1044,7 @@ def read_package(path):
     looks at are read by seeking. Every place and size comes from dbpf's checked index reader, and a part over
     MAX_PART is hashed but not looked inside, so a damaged or made-up file can't make it use much memory."""
     rec = {"state": "ok", "why": "", "digest": "", "beh": [], "scene": [], "loose": [], "local": [], "guids": [],
-           "needs": [], "tex": [], "mesh": [], "bad": 0, "cut": 0}
+           "needs": [], "tex": [], "mesh": [], "bad": 0, "cut": 0, "twice": []}
     with open(path, "rb", buffering=0) as f:
         total = os.fstat(f.fileno()).st_size
         if total == 0:
@@ -1015,8 +1071,12 @@ def read_package(path):
             if head[:4] != b"DBPF" and "not a DBPF package" in str(e):
                 return {**rec, "state": "broken", "why": "It isn't a Sims package at all (damaged, or renamed from something else)."}
             return {**rec, "state": "crash" if e.why == "crash" else "broken", "why": _words(e)}
-        guids, needs, big_tex, big_mesh = {}, [], [], []
+        rec["twice"] = _twice(read, total, entries)
+        guids, needs, big_tex, big_mesh, seen = {}, [], [], [], set()
         for t, g, i, i2, off, sz, comp in entries:
+            if (t, g, i, i2) in seen:    # a part listed twice: the game reads only one copy (follow-up 1)
+                continue
+            seen.add((t, g, i, i2))
             if off + sz > total:         # the game opens the file; only this part can't be read (G8 8.3)
                 rec["cut"] += 1
                 continue
@@ -1063,6 +1123,39 @@ def read_package(path):
     return rec
 
 
+def _part_digest(read, total, off, sz):
+    """A hash of one part's stored bytes, read 1 MB at a time (a part running past the end gives its place)."""
+    if off + sz > total:
+        return f"cut {off} {sz}"
+    d = hashlib.blake2b(digest_size=12)
+    for o in range(off, off + sz, CHUNK):
+        d.update(read(o, min(CHUNK, off + sz - o)))
+    return d.hexdigest()
+
+
+def _twice(read, total, entries):
+    """Parts a package lists more than once, as [type, group, inst, inst2, same, first]: `same` when every copy
+    holds the same bytes, `first` when the game surely uses the first copy. Research G8 follow-up 1: the game
+    sorts a package's index before looking parts up. With under 64 entries the first copy wins if there are 33
+    or fewer; with 64 or more it wins if that type and group have 32 or fewer entries. Past that the sort
+    reorders equal entries, so which copy the game uses can't be told."""
+    copies, groups = {}, {}
+    for t, g, i, i2, off, sz, _ in entries:
+        copies.setdefault((t, g, i, i2), []).append((off, sz))
+        groups[(t, g)] = groups.get((t, g), 0) + 1
+    out, n = [], len(entries)
+    for key, places in copies.items():
+        if len(places) < 2:
+            continue
+        if len(out) == MAX_TWICE:
+            break
+        places = list(dict.fromkeys(places))
+        same = len(places) == 1 or len({_part_digest(read, total, o, s) for o, s in places}) == 1
+        first = n <= 33 if n < 64 else groups[key[:2]] <= 32
+        out.append([*key, same, first])
+    return out
+
+
 def _record(rec):
     """(state, why, digest, parts) from a read_package record, checked field by field: a cached record is only
     trusted as far as it has the right shape (anything else raises, and the file is read again)."""
@@ -1089,6 +1182,7 @@ def _record(rec):
         "mesh": [(s(nm, 120), n(tris)) for nm, tris in rec["mesh"]],
         "bad": n(rec["bad"]),
         "cut": n(rec["cut"]),
+        "twice": [(n(t), n(g), n(i), n(i2), bool(same), bool(first)) for t, g, i, i2, same, first in rec["twice"][:MAX_TWICE]],
     }
     return state, why, digest, parts
 

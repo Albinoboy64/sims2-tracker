@@ -76,7 +76,8 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
   damaged when you compare or restore it, one damaged record no longer blanks a neighbourhood map, and one
   damaged Sim no longer makes a neighbourhood take minutes to open." and "Custom content: the check now knows
   which of two clashing files the game really uses (names in brackets or with _ load later than it used to say),
-  and Load last picks names that really load last." Take this off when that release is made.
+  and Load last picks names that really load last. It also points out a file that lists the same part twice,
+  and a Downloads folder on a memory stick, where it can't tell which clashing file wins." Take this off when that release is made.
 
 ## What's new lines ready (3D plan, B: faces and photo Sims)
 
