@@ -705,12 +705,14 @@
   // ease: how far along a move is at time t (0-1); over (0.72): the moves (by number) that go past where they stop by
   // a little and come back, as the game's keyed moves do (OVERSHOOT_SHARE of them, by OVERSHOOT, within half a
   // second): the last fifth of the move is the way back
-  function easeBetween(seq, keys, ease = smoothstep, over = null) {
+  // span (1.06, plan A trial): the share of the time between two poses that the move takes, the pose held for the rest
+  // first, so the move still arrives on its key (a beat, in a dance); 1, the move takes the whole time, as before
+  function easeBetween(seq, keys, ease = smoothstep, over = null, span = 1) {
     const out = seq.map(q => q.slice());
     for (let k = 0; k + 1 < keys.length; k++) {
       const a = keys[k], b = keys[k + 1], past = over && over.has(k) ? OVERSHOOT : 0;
       for (let f = a + 1; f < b; f++) {
-        const t = (f - a) / (b - a), w = past ? (t < 0.8 ? (1 + past) * ease(t / 0.8) : 1 + past - past * ease((t - 0.8) / 0.2)) : ease(t);
+        const t0 = (f - a) / (b - a), t = span >= 1 ? t0 : Math.max(0, (t0 - (1 - span)) / span), w = past ? (t < 0.8 ? (1 + past) * ease(t / 0.8) : 1 + past - past * ease((t - 0.8) / 0.2)) : ease(t);
         out[f] = qnorm(slerp(seq[a], seq[b], w));
       }
     }
@@ -918,6 +920,8 @@
       seq[0] = qa; seq[4] = qb;
       const e = easeBetween(seq, [0, 4]);
       t(near(e[0], qa, 1e-9) && near(e[4], qb, 1e-9) && near(e[2], qnorm(slerp(qa, qb, 0.5)), 1e-9), "eased between the poses, the shakes between them gone");
+      const half = easeBetween(seq, [0, 4], smoothstep, null, 0.5);   // (1.06: a move in half the time, held first, still arriving on its key)
+      t(near(half[1], qa, 1e-9) && near(half[2], qa, 1e-9) && near(half[3], qnorm(slerp(qa, qb, 0.5)), 1e-9) && near(half[4], qb, 1e-9), "a quicker move held first, arriving on its key");
       t(Math.abs(angleOfQ(exaggerate(axisQ([1, 0, 0], 50 * deg), [0, 0, 0, 1], 1.2)) - 60 * deg) < 1e-6, "a turn made a fifth bigger");
       // (0.72) the game's ease: a move's speed in ten parts is the game's measured one, and a carried-past move goes 12.5% beyond and back
       const sp10 = Array.from({length: 10}, (_, i) => (gameEase((i + 1) / 10) - gameEase(i / 10)) * 10);

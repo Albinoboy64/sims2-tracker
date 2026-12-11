@@ -2006,12 +2006,38 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
     still moments): the head 73-109 degrees a second on the five clips; the game's own 105 dance clips counted the
     same way 154 (middle half 105-223), upper arms 325 and 335. The copies' upper arms had too few turns (2-5 a clip)
     and were too spiky (87 to 2,408) to compare. A copied head moves at half to two-thirds of the game's speed; not
-    tuned (it would exaggerate the dancer's movement; PARKED.md).
+    tuned (it would exaggerate the dancer's movement; PARKED.md; 1.06's trial below found it wouldn't).
   - Quick sits: the CDC clip's sits all last 27-32 frames; the only shorter seated run (Hiplet's misread, 8 frames)
     has the hips lower (0.72 of leg length) than the real sits (0.80-0.89), so the 18-frame rule stays (PARKED.md).
   - The golden run is one clip at a time, so joins between movements aren't in it.
 - **Tried, not adopted:** "Use the closest for the rest" for music video questions: on Vroom Vroom's 143
   questions the performer wasn't in the shot for 94, and the closest was right in 36 of the other 49 (PARKED.md).
+
+### 1.06 trial, Sims style's pace (11 Dec; 3D plan A; off until the owner chooses)
+- **What slows Sims style**: each move, key to key, measured on the five golden clips (8 s each) and the game's 105
+  solo dance clips (top speed, size and length of every turn of 10 degrees or more between still moments, and the
+  share of frames moving faster than 20 degrees a second). Medians:
+
+  | | head speed | head move | head moving | forearm speed | forearm moving |
+  |---|---|---|---|---|---|
+  | The game's dances | 154 | 11.4 deg | 74% | 210, 232 | 76%, 77% |
+  | Copy as it is | 103 | 13.5 deg | 77% | 319, 310 | 77%, 76% |
+  | Sims style | 85 | 10.6 deg | 83% | 165, 136 | 84%, 80% |
+
+  A move is the same size as the game's: Sims style is slower because each move is spread over the whole time to
+  the next pose, so the body is almost never still. The plain copy is faster than Sims style, so a quicker Sims
+  style moves nearer the dancer, not past them.
+- **`CAPTURE.pace`** (scene.js; `M.easeBetween`'s new `span`): each move is made in that share of its time, the
+  pose before held first, so it still arrives on its key (the beat). 1 is as before (byte-identical: the old
+  formula). Golden clips, Sims style, err2 at pace 1 / 0.75 / 0.6 / 0.5: Hiplet 0.0549 / 0.0554 / 0.0568 / 0.0582,
+  JumpStyle 0.0651 / 0.0661 / 0.0676 / 0.0690, You da one 0.0608 / 0.0613 / 0.0629 / 0.0644, Ghana 0.0772 / 0.0787
+  / 0.0803 / 0.0815, Lindy 0.0686 / 0.0747 / 0.0793 / 0.0703 (varies run to run). Speeds and stillness at 0.75 /
+  0.6 / 0.5: head 98 / 100 / 106 deg/s, moving 81% / 76% / 73%; forearms 175, 162 / 163, 166 / 158, 189.
+- **Why only a fifth faster**: with the game-move blend off (`CAPTURE.match`), pace 0.5 nearly doubles the head
+  (48 to 88 deg/s on Hiplet and You da one): most of a Sims-style head's speed comes from the matched game moves,
+  which keep their own timing. Speeding those up too would play the game's own moves faster than the game does.
+- **For the owner**: side-by-side video (You da one, Sims style as it is on the left, pace 0.5 on the right):
+  `plan-a-pace-trial.webm` in the plan chat's notes folder. Left at 1 (off) until the owner chooses.
 
 ### 0.78, the deep check in the tracker's Downloads check (10 Dec, overnight run)
 - The owner agreed (10 Dec) that Studio's checker joins the tracker's Downloads check as a deep check. Running

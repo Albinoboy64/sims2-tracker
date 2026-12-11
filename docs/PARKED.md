@@ -114,7 +114,10 @@ For the next release that includes Studio; the owner decides when. Take each off
   the game's own 105 dance clips, counted the same way, at 154 (middle half 105-223; the research's 204 counted
   every key). Upper arms: the game's 325 and 335 (middle half about 136-700); the copies had too few turns (2-5 a
   clip) and too many tracking spikes to compare. So a copied head moves at half to two-thirds of a game dancer's.
-  Not tuned: speeding it up would exaggerate the dancer's own movement, a change of look for the owner to decide.
+  1.06 trial (STAGE_LEDGER): the moves are the game's size; Sims style is slow because each one fills the whole
+  time to the next pose (head moving 83% of the time, the game's 74%). `CAPTURE.pace` makes each move in part of
+  its time, holding the pose first: at 0.5 the head goes 85 to 106 deg/s, still 73% of the time, err2 up about
+  6%. Left at 1 (off) until the owner has watched the side-by-side video and chosen.
 - **Quick sits under 1.2 s** (README Known issues): no clip to measure a change on. The CDC chair-stand clip's sits
   all last 27-32 frames (1.8-2.1 s, all copied seated); the only shorter seated run on the clips at hand is Hiplet's
   misread (8 frames at 32.2 s, a dancer on her toes seen from behind). The hips' drop doesn't tell them apart (hip
