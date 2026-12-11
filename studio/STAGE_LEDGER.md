@@ -1981,6 +1981,11 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   "cob-wall_faaa0045", "cob-floor_c430d337", "cob-floor_5aa9fded", and 3 of the 7 lamps drawn (the lot's 360
   hidden things are its triangle budget, as before). Custom material names carry their own group prefix
   ("##0x7fcbf1d1!floor_c430d337"): read bare.
+- Lamps lit (lot.json lit=1 when the scene's light is Sunset or Night; LIT_PART): of the game's 982 "_unlit" lamp
+  materials 977 have a "_lit" twin, 698 of them pointing at a picture of their own. Pleasantview lots asked with
+  and without lit (the first 30 of 38 in the time allowed): lots 11, 18 and 49 change (1, 2 and 6 pictures, e.g.
+  lightingfloorquaint-shade-beigelit, lightingtabledesginershade-plainshadeon); nothing else on any lot changes.
+  Pictures of Lot 49's quaint floor lamp by daylight and at night in the plan notes.
 - Foundation brick sides: already drawn since 0.88 (wall kind 23, "foundationbrick" from the catalogue scripts).
 - Bowl: moved from the hand's reach onto the table's nearest slot_table_eat_ point (within 0.3 m; none at the dining
   set's between-tile places, so it stays put there).

@@ -718,6 +718,22 @@ class SceneFiles(TempCase):
                 self.assertTrue(all("{a}" in p for p in pats))
         self.assertTrue(set(studio.USE_BASE) <= uses)
 
+    def test_lamps_lit_on_a_lot(self):
+        # (1.05) an unlit part takes its lit twin where the piece has one; nothing else changes
+        class P:
+            have = {"lamp_shade_pink_lit_txmt", "lamp_bulb_unlit_txmt", "lamp_base_txmt"}
+
+            def _obj_res(self, kind, name):
+                return b"x" if name in self.have else None
+        self.assertEqual(studio._lit_material(P(), "lamp_shade_pink_unlit"), "lamp_shade_pink_lit")
+        self.assertEqual(studio._lit_material(P(), "lamp_bulb_unlit"), "lamp_bulb_unlit")   # (no lit twin: kept)
+        self.assertEqual(studio._lit_material(P(), "lamp_base"), "lamp_base")
+        self.assertEqual(studio._lit_material(P(), "lamp_shade_pink_lit"), "lamp_shade_pink_lit")
+        self.assertEqual(studio._lit_material(P(), "lamp_unlitshade"), "lamp_unlitshade")   # (only the whole word)
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web", "scene.js"), encoding="utf-8") as f:
+            page = f.read()
+        self.assertIn('LOT_LIT.includes(S.scene.light) ? "&lit=1"', page)
+
     def test_seat_lift_for_hot_tubs(self):
         # (1.05) a hot tub's soaks play from its corner seat slots, all at one height: the Sim lifted to it; any other
         # piece's clips play from the floor, and an unreadable or uneven tub lifts nobody

@@ -1854,13 +1854,14 @@ def _level_at(lv, level, x, y):
             + at(x0, y0 + 1) * (1 - fx) * fy + at(x0 + 1, y0 + 1) * fx * fy)
 
 
-def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, level=None, gone=(), near=False):
+def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, level=None, gone=(), near=False, lit=False):
     """A lot as the page draws a room: {"body": {"parts": [...]}, "room": True, "lot": {...}}, or None if its file
     has no model. where: the spot at the scene's middle ("front": before the buildings on the lot's front side,
     "inside": the middle of the buildings, "middle": the middle of the lot); (13d) at: (x, y) on the lot instead,
     level: the floor the scene stands on (1 the ground; None: a house's floor where the spot is on its foundation,
     else the ground), gone: the things on the lot left out (their record numbers: taken into the scene or removed),
-    near: a floor asked for with no tile at the spot goes to its nearest tile (else to the ground)."""
+    near: a floor asked for with no tile at the spot goes to its nearest tile (else to the ground); lit (1.05): the
+    lot's lights on, for an evening or night scene."""
     import face3d
     import hoodmap
     from dbpf import Package
@@ -2091,7 +2092,7 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
     more, things, listed = list(fence_more), None, None
     if objects:   # (0.83: the things on the lot, each the game's own model where it stands)
         try:
-            got = lot_objects(planner, p, lambda X, Y, Z: (sx - X, sy - Y, Z - sz), lambda nx, ny, nz: (-nx, -ny, nz), gone)
+            got = lot_objects(planner, p, lambda X, Y, Z: (sx - X, sy - Y, Z - sz), lambda nx, ny, nz: (-nx, -ny, nz), gone, lit)
         except Exception as e:  # noqa: BLE001 - the lot shell is still drawn without them
             log.info("Studio: a lot's objects couldn't be drawn: %s", e)
             got = None
@@ -2190,17 +2191,17 @@ def _qturn(q, v):
     return (v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx)
 
 
-def _object_pieces(planner, model, mats):
+def _object_pieces(planner, model, mats, lit=False):
     """A game piece's meshes in its own space, dressed in mats where given: [(tid, blended, alpha_test, V, uv, T, N)];
-    cached per model and recolour. [] if the game hasn't got it."""
+    cached per model and recolour. [] if the game hasn't got it. lit (1.05): lights switched on (_lit_material)."""
     import face3d
     cache = planner.__dict__.setdefault("_lotpieces", {})
-    ck = (model, tuple(sorted(mats.items())))
+    ck = (model, tuple(sorted(mats.items())), bool(lit))
     if ck in cache:
         return cache[ck]
     out = []
     nodes = planner.object_nodes(model) if hasattr(planner, "object_nodes") else {}
-    for tid, blended, alpha, mesh, used, tris in _object_meshes(planner, model, mats):
+    for tid, blended, alpha, mesh, used, tris in _object_meshes(planner, model, mats, lit):
         # (1.05) a mesh with no joint list of its own drawn on its node, as the game does (a dining chair 0.30 m up,
         # where it was drawn into the floor); kept on the mesh, which each of its materials shares
         if getattr(mesh, "placed", None) is None:
@@ -2233,9 +2234,23 @@ def _shapes_of(planner, objs, model):
     return sorted(n for n in near if n.startswith(model + "_") and not re.search(r"thumbnail|lod\d|shadow", n))
 
 
-def _object_meshes(planner, model, mats):
+# (1.05, C) Lights on a lot. A lamp's glowing parts have two materials, "<lamp>_<part>_unlit" and "_lit" (977 of the
+# game's 982 unlit ones have a lit twin, and 698 of those a brighter picture of their own, as
+# lightingfloorquaint-shade-yellow and -yellowlit), and the game swaps one for the other as the light goes on.
+# With lit, a part drawn in its unlit material takes its lit one where the piece has it.
+LIT_PART = re.compile(r"_unlit(?=_|$)")
+
+
+def _lit_material(planner, mat):
+    """mat's lit twin where it's an unlit one and the twin is there, else mat."""
+    twin = LIT_PART.sub("_lit", mat)
+    return twin if twin != mat and planner._obj_res("txmt", twin + "_txmt") else mat
+
+
+def _object_meshes(planner, model, mats, lit=False):
     """(0.91) _object_pieces' meshes as read: (tid, blended, alpha_test, the whole face3d.Mesh, the corners this
-    material uses in order, its triangles in the mesh's own numbering), for what needs the mesh's bone weights."""
+    material uses in order, its triangles in the mesh's own numbering), for what needs the mesh's bone weights.
+    lit (1.05): lights switched on, each unlit part in its lit material."""
     import face3d
     objs = planner._objects()
     for sname in _shapes_of(planner, objs, model):
@@ -2265,6 +2280,8 @@ def _object_meshes(planner, model, mats):
             mat = mats.get(g) or groups.get(g)
             if not mat or not tris or "shadow" in g or "shadow" in mat or "opacity" in mat:
                 continue
+            if lit:
+                mat = _lit_material(planner, mat)
             md2 = planner._obj_res("txmt", mat + "_txmt")
             tex = face3d._txmt_texture(md2) if md2 else None
             if not tex:
@@ -2290,11 +2307,12 @@ def _yaw(q):
     return math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
 
 
-def lot_objects(planner, pkg, place, turn, gone=()):
+def lot_objects(planner, pkg, place, turn, gone=(), lit=False):
     """The things on a lot as page parts: {"parts": solid [{mesh, tex}], "more": see-through ones, "counts": {"drawn",
     "custom", "hidden"}, "things": [[record number, model, kind (lot_thing_key), label, x, y, z, turn]]}, merged by
     texture. place(X, Y, Z) and turn(nx, ny, nz): the lot's own space to the scene's (lot_stage's half turn about
-    the spot), for points and for normals. gone: record numbers left out (13f: taken into the scene or removed)."""
+    the spot), for points and for normals. gone: record numbers left out (13f: taken into the scene or removed).
+    lit (1.05): the lights on (_lit_material)."""
     import face3d
     have = planner._objects()["shpe"]
     known = {n.split("_", 1)[0] for n in have}
@@ -2312,7 +2330,7 @@ def lot_objects(planner, pkg, place, turn, gone=()):
         if model not in known:
             counts["custom"] += 1
             continue
-        pieces = _object_pieces(planner, model, mats)
+        pieces = _object_pieces(planner, model, mats, lit)
         if not pieces:
             counts["custom"] += 1
             continue
@@ -6955,7 +6973,7 @@ def handle_get(h, path, qs):
             at, level, gone = _lot_query(qs)
             try:
                 got = lot_stage(planner, hood_dir, lid, where, objects=qs.get("things", [""])[0] == "1", at=at, level=level, gone=gone,
-                                near=qs.get("near", [""])[0] == "1")
+                                near=qs.get("near", [""])[0] == "1", lit=qs.get("lit", [""])[0] == "1")
             except Exception:  # noqa: BLE001 - one odd lot file shouldn't break the Studio
                 got = None
             return h._send(200, got or {"error": "That lot's file has no model the Studio can draw yet (the game makes one when the lot is saved)."})
