@@ -5688,7 +5688,7 @@ def hair_colours(planner, age, sex, key, downloads=None):
     the colour (`afhairbob_black`, `..._brown`) and the file they're in. [] if key isn't a hair part the game lists."""
     items = wardrobe(planner, age, sex, "hair", downloads)
     me = next((x for x in items if x[0] == key), None)
-    stem = lambda nm: re.sub(r"_(?:black|brown|blond|red|grey)(_clone)?$", r"_*", (nm or "").lower())
+    stem = lambda nm: re.sub(r"_(?:black|brown|blond|red|grey)(_clone)?$", r"_*\1", (nm or "").lower())
     if not me or stem(me[1]) == (me[1] or "").lower():
         return [me] if me else []
     return [me] + [x for x in items if x is not me and x[2] == me[2] and stem(x[1]) == stem(me[1])]
