@@ -731,6 +731,12 @@ class Face3dTests(unittest.TestCase):
             p._stance = lambda age, sex, key, partner=None: pose if key == "stand" else None
             self.assertEqual(p.studio_for({"_who": (3, "f")})["studio"], rows, "Standing when the pose asked for isn't to be had")
             self.assertEqual(p.studio_for({}), {})
+            # (Studio 1.04, part D) a child or toddler gets the furniture poses the game has for their age, not pairs
+            p._stance = lambda age, sex, key, partner=None: pose if key in ("stand", "o-sit", "o-relax") else None
+            got = p.studio_for({"_who": (1, "m")})
+            self.assertEqual([k for k, *_ in got["object_poses"]], ["o-sit", "o-relax"])
+            self.assertNotIn("pairs", got)
+            self.assertEqual([k for k, *_ in p.studio_for({"_who": (0, "f")})["object_poses"]], ["o-sit", "o-relax"])
 
     def test_whole_body_adds_a_bottom_and_keeps_everything_else(self):
         # 7.68: the bigger view's Whole body. Bottoms (catalog outfit 16) are in the index but never picked as an
@@ -1197,6 +1203,40 @@ class Face3dTests(unittest.TestCase):
                 for hand in (bones.values() if isinstance(bones, dict) else [bones]):   # (each hand's, or both)
                     self.assertTrue(hand and all(b in face3d._ATTACH_TO or b.startswith("own:") for b in hand), key)
         self.assertEqual(face3d.PAIR_ATTACH["pillow"]["a"], ("own:r_hand",))
+        # (Studio 1.04, part D) the pillow hangs from the Sim's hand grip in its own clip, named after the Sim's
+        self.assertTrue(set(face3d.PAIR_OBJECTS) <= set(face3d.PAIR_KEYS))
+        self.assertEqual(face3d.PAIR_OBJECTS["pillow"], ("r_hand_grip", "accessorypillow"))
+        self.assertEqual([face3d.held_clip(n) for n in ("a2a-pillowfight-fighter-loop1", "c2c-pillowfight-fightee-loop1")],
+                         ["o2a-pillowfight-fighter-loop1", "o2c-pillowfight-fightee-loop1"])
+        osk = face3d.node_skeleton({"pillow": {"parent": None, "t": [0, 0, 0], "q": [0, 0, 0, 1]},
+                                    "corner": {"parent": "pillow", "t": [-0.2, 0.03, 0], "q": [0, 0, 0, 1]}})
+        W = {}
+        face3d.pose_skeleton(osk, {"ticks": 1000, "bones": {}, "ik": {}}, 0.0, world_out=W)
+        self.assertEqual([round(x, 6) for x in W["corner"][1]], [-0.2, 0.03, 0.0])
+        self.assertEqual(face3d.pair_frames(sk, an, sk, an, 0.5, objects={"a": ("nothing", osk, an)})["a"]["held"], {},
+                         "a held thing on a bone the Sim hasn't got is left out")
+
+    def test_a_chair_clip_facing_backwards_is_turned_round(self):
+        """(Studio 1.04, part D) the children's chair idles key a half turn on root_rot that the game doesn't draw (it
+        seats a Sim along the slot): the pose is turned half round about the vertical through the root, its foot
+        targets with it; a clip facing forwards is left as it is."""
+        h = math.sqrt(0.5)
+        sk = {"top": {"parent": None, "bone": None, "q": (0.0, 0.0, 0.0, 1.0), "t": [0.0, 0.0, 0.0], "orient": None},
+              "root_trans": {"parent": "top", "bone": 0, "q": (0.0, h, h, 0.0), "t": [0.0, 0.0, 0.5], "orient": None},
+              "root_rot": {"parent": "root_trans", "bone": 1, "q": (0.0, 0.0, 0.0, 1.0), "t": [0.0, 0.0, 0.0], "orient": None},
+              "l_foot_ikctr": {"parent": "top", "bone": None, "q": (0.0, 0.0, 0.0, 1.0), "t": [0.0, 0.0, 0.0], "orient": None}}
+        k = lambda *v: [[(0, x)] for x in v]   # noqa: E731
+        back = {"ticks": 1000, "ik": {}, "bones": {"root_trans": {"pos": k(0.0, -0.1, 0.5)}, "root_rot": {"rot": k(-20.0, 180.0, 0.0)},
+                                                   "l_foot_ikctr": {"pos": k(0.07, -0.4, 0.1)}}}
+        got = face3d.faced_forward(sk, back, 0.0)
+        W = {}
+        face3d.pose_skeleton(sk, got, 0.0, world_out=W)
+        front = face3d._qrot(W["root_rot"][0], face3d._qrot(face3d._qconj(sk["root_trans"]["q"]), (0.0, 1.0, 0.0)))
+        self.assertGreater(front[1], 0.9, "facing the Sim's front, as the game seats them")
+        self.assertEqual([round(x, 6) for x in W["root_trans"][1]], [0.0, -0.1, 0.5], "turned about the root, not moved")
+        self.assertEqual([round(F[0][1], 6) for F in got["bones"]["l_foot_ikctr"]["pos"]], [-0.07, 0.2, 0.1], "the foot's target turned with it")
+        ahead = dict(back, bones=dict(back["bones"], root_rot={"rot": k(-20.0, 0.0, 0.0)}))
+        self.assertIs(face3d.faced_forward(sk, ahead, 0.0), ahead)
 
     def test_legs_posed_before_the_arms(self):
         """(Studio 1.04, part D) A hand resting on a thigh reaches for it where the leg ends up, so the legs are bent
@@ -1246,7 +1286,7 @@ class Face3dTests(unittest.TestCase):
         an = face3d.read_anim(self._anim("auskel", [("root_trans", 4, [(0x10, [(0, 0.0)]), (0x10, [(0, 0.0)]), (0x10, [(0, 1.0)])])], ticks=1000))
         seen = {}
 
-        def frames(skA, anA, skB, anB, dist, attach_to=None, loop=True):
+        def frames(skA, anA, skB, anB, dist, attach_to=None, loop=True, objects=None):
             seen["dist"], seen["z"] = dist, [anA["bones"]["root_trans"]["pos"][2][0][1], anB["bones"]["root_trans"]["pos"][2][0][1]]
             return {"dist": dist}
         with mock.patch.object(p, "_anim", lambda age, sex, key: (sk, an)), \

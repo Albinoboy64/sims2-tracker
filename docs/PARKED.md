@@ -22,7 +22,11 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
   a hug) holds its last pose until you play it again. Couple portraits stand as the game stands them, the second Sim
   on the first one's left. (Studio 1.04)
 - Hands resting on a knee or thigh land on it (sitting with legs crossed, praising a pet), and elders can rub a sore
-  knee. A baby in arms is held where the game holds it, across the chest or up on the shoulder. (Studio 1.04)
+  knee. A baby held up to bounce, nuzzle or pat on the back sits up on the shoulder, where the game holds it. (Studio 1.04)
+- Children sit on chairs in their own seated poses in the photo studio, and a pet's back leg swings from the hip
+  when you drag its paw. (Studio 1.04)
+- In a pillow fight, each Sim holds the pillow by both corners, a pillow's width apart, rather than with both hands
+  together. (Studio 1.04)
 - Dining chairs, bar stools and the Murphy bed stand on the floor at the game's own height, in Scene and on lots;
   they were drawn sunk into it. Six pieces that gave an error when picked (two double beds, a single bed, a
   fireplace and two floor lamps) now draw. (Studio 1.05)

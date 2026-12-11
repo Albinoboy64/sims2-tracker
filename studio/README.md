@@ -145,9 +145,9 @@ Create parts) fill the window.
   seven interactions (`KID_KINDS` "a2b"): Carry them (the game's carrying idle,
   `a-idle-carrybaby-breathe` with the baby's own), Hold and bounce, Nuzzle, Pat their back, Bounce in the air, and
   the two portrait holds (left and right arm). The portrait poses are made in one space; for the others the game
-  hangs the baby from a slot on the carrier (since 1.04, part D: `BABY_HUNG`, the carrying idle from the belly point,
-  the standing holds from `root_grip`, the baby's keyed root taken in that bone's frame every frame; Bounce in the
-  air keeps 0.95's `BABY_PLACE`, moved forward and up by an amount found by trying). The carrier's hands hold the
+  hangs the baby from a slot on the carrier (since 1.04, part D: `BABY_HUNG`, the standing holds from `root_grip`,
+  the baby's keyed root taken in that bone's frame every frame; Carry them and Bounce in the air keep 0.95's
+  `BABY_PLACE`, moved forward and up by an amount found by trying, which matches the game's two-arm cradle). The carrier's hands hold the
   baby's bottom and back (`bottomtarget_surface`, `spine_grip`). The pat's unused first target for the left hand (weight 0 all through)
   is dropped so that hand holds the baby. "Fit everyone in" allows for a frame shorter than a grown Sim, so a lone
   baby lying down (or a lone pet) is no longer zoomed three times too close. 63 of 63 regression hashes and all
@@ -916,8 +916,9 @@ Create parts) fill the window.
     bed as face3d lays its bed pairs: `KID_BASES`).
   - **Held hands:** halves that hold the other Sim only by the game's second hand targets now reach them in every
     Studio pair, not only the carries (`_with_first_targets`): a romantic booth pose's arm goes round the other Sim
-    instead of out to the side. That also reaches the children's slow dance, pillow fight (the pillow kept in their
-    own right hand, as face3d does for adults) and dance on their feet.
+    instead of out to the side. That also reaches the children's slow dance, pillow fight (since 1.04 the left hand
+    on the pillow's far corner, the pillow hung from their right hand grip in its own clip, as face3d does for
+    adults) and dance on their feet.
   - **On furniture:** Bouncing on it and Lounging with the remote on a sofa, Laughing at TV in bed.
 
 - **0.37** (the rest of children and pets):
@@ -951,8 +952,9 @@ Create parts) fill the window.
   - **Children on furniture:** a child's poses on a seat or bed are lined up against a child's own sitting idle
     (`c-idle-outdoor-chairliving-deepbreath` and the rest), as an adult's are against an adult's, so a child lounging
     on a sofa lies along the seat rather than beside it (only across the floor: the height is the pose's own).
-  - **Pets' back legs:** each back paw has a handle; the knee and calf bend to reach and the thigh stays (the
-    two-bone reach then lands the paw exactly; from the thigh it missed by 15 cm).
+  - **Pets' back legs:** each back paw has a handle; the knee and calf bend to reach (a two-bone reach from the
+    thigh missed by 15 cm). Since 1.04 the hip swings first, so the hip-to-paw line points at the drag, and the
+    whole leg moves from the hip.
   - **Story pages (G6):** Photo's "Add to a story page" collects up to six shots; "Story page" lays them out two
     across with a caption under each and a title, saved as one picture.
   - **Tried and left out:** carrying a toddler (and the snuggle and toss, which start from a carry). The game aims
@@ -1805,10 +1807,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 - Dancing as a couple (1.00): the two Sims keep their own places and facing from the video, not the game's partner
   dance positions, so hands that hold in the game don't meet. Partner dancing unlike the game's (Lindy hop's swing)
   stays matched one by one.
-- A possible child (step 5) uses Studio's own furniture poses (0.37), not the game's plain "o-" seat poses, which
-  come only with a neighbourhood Sim's own stage.
-- Babies (0.96): a baby in arms is placed by a height and distance measured on the game's clips (the game puts it at
-  a slot on the carrier that neither half names), so it can sit a few centimetres from where the game holds it. On
+- Babies (0.96, 1.04): a baby held to bounce, nuzzle or pat hangs from the carrier's hand grip as the game's slots
+  hang it; carrying and Bounce in the air keep a height and distance measured on the game's clips. On
   their own, babies lie on the floor in the game's floor poses (in the game they're always held or in a cot, which
   Studio doesn't have). The game's sitting holds, the toss, the tummy bite and holding two babies aren't in (see
   below). A teen uses the adults' holds (the game has no teen holds); its own bounce in the air
@@ -1832,9 +1832,6 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   point all the way, at the weights the game sets).
 
 - A ghost's cause of death is chosen by hand: the game keeps it on the Sim's grave, which the tracker doesn't read.
-- Couple portrait poses (Arm round the shoulder and the rest) look the same as in the tracker's photo studio, where
-  the two Sims stand closer together than they seem to in the game: to compare in game.
-- Pets: a back paw's handle (0.36) bends the knee and calf only; the hip is turned with the rings.
 - Look-at is ours: the game's own (cIKStrategyLookAt, Code.c:1922709) is a fixed per-bone share table whose values
   need reading from the running game (see 0.47).
 - A Sim from a photo: a likeness in the game's own sliders, not a portrait (see 0.16); one photo a Sim (several

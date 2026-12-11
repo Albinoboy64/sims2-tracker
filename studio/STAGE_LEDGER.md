@@ -1983,7 +1983,7 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   ("##0x7fcbf1d1!floor_c430d337"): read bare.
 - Lamps lit (lot.json lit=1 when the scene's light is Sunset or Night; LIT_PART): of the game's 982 "_unlit" lamp
   materials 977 have a "_lit" twin, 698 of them pointing at a picture of their own. Pleasantview lots asked with
-  and without lit (the first 30 of 38 in the time allowed): lots 11, 18 and 49 change (1, 2 and 6 pictures, e.g.
+  and without lit (those read in the 38 s allowed, up to lot 77): lots 11, 18 and 49 change (1, 2 and 6 pictures, e.g.
   lightingfloorquaint-shade-beigelit, lightingtabledesginershade-plainshadeon); nothing else on any lot changes.
   Pictures of Lot 49's quaint floor lamp by daylight and at night in the plan notes.
 - Foundation brick sides: already drawn since 0.88 (wall kind 23, "foundationbrick" from the catalogue scripts).
@@ -1993,6 +1993,45 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   porch (ground floor), balcony (first floor) and grass each landed on their own level.
 - Checks: face_regress hashes 63/63 identical; offers 63 identical, 8 changed as listed first (uses child, teen,
   adult, elder gain only u-tub* and u-floorsit).
+
+### 1.04, children's own seat poses and pets' whole back leg (11 Dec; 3D plan part D)
+- **Seat poses by age** (face3d OBJECT_POSES). The plain seat poses named the adults' clips, so a child had the
+  adults' sit shrunk to their size: hips 0.41 m on a living chair and 0.44 m at a dining chair, inside a 0.49 m seat.
+  Each age now has its own clip first (teens and elders then the adults', as everywhere): a child sits with
+  c-idle-outdoor-chairliving/chairdining-deepbreath (hips 0.55 and 0.57 m, feet off the floor, the height Studio's
+  own child uses have had since 0.36) and lies asleep on their back with c2o-bed-sleep-back-loop. The game has no
+  child relax-in-bed clip and no toddler clip for any of the four, so those aren't offered. Studio's photo studio
+  stage (studio_for) now lists the furniture poses for children and toddlers too (before: teens up), so the tracker's
+  photo studio seats a possible child; Studio's Scene keeps its own child uses. Clips read in memory only, so no index
+  version change.
+- **Pets' back legs** (s3math reach with [hip, upper]): the hip swings first so the hip-to-paw line points at the
+  drag, then the knee and calf bend for the distance; the paw lands exactly and keeps its turn (self-test). Before,
+  only the knee and calf bent. Checked on screen with a large dog, side on.
+- **Children face the table** (face3d faced_forward). The children's chair idles (c-idle-outdoor-chairdining and
+  chairliving, c2o-chairdining-sitfwd-breathe-45) key a half turn on root_rot, where the adults' clips and the
+  child's own putting a plate down (c2o-chairdining-putplate) key none and the getting-out clips key 0 to 180
+  degrees: the game takes the root's heading as the Sim's facing and seats them along the slot. Drawn as keyed, a
+  child sat facing away from the table, in Studio's child uses since 0.36/0.91 (eating from a bowl) as well. A seat
+  pose facing more than three eighths of a turn backwards is now turned half round about the vertical through its
+  root, its foot and free hand targets with it: a child's knees 17-23 cm in front of the hips, as an adult's.
+- **The Legacy screenshots (4d, 11 Dec).** Relaxing in bed: "the left lies across with its fingertips at the
+  midline, the right's fingers just above it", so each wrist is out to its own side, the right a little higher,
+  as drawn (wrists 11 and 14 cm out, the right 6 cm higher); the Sim-frame reading put the wrists at the groin and
+  the chest. Carrying (the two-arm cradle): the baby at about 1.05-1.22 m, on the forearms at elbow height, so
+  carrying goes back to its measured place (1.09-1.28 m; hung from the belly point it was 1.23-1.36 m). The standing
+  holds (bounce, nuzzle, pat) weren't shown and stay hung from root_grip, to compare in game. The game offered no
+  seated hold: with a baby in arms, Sit put the baby down first.
+- **The pillow fight's pillow** (face3d PAIR_OBJECTS, pair_frames' objects). The left hand's reach chain names
+  the pillow's slot_accessorypillow_leftcorner_surface (C's reading). The pillow's own clip for each half
+  (o2a-/o2c-pillowfight-*, the Sim's clip with "o2" and their age letter in front) keys its root still at
+  (0.042, 0.004, 0), its right corner on the bone it hangs from. Of the Sim's right-side bones, only r_hand_grip
+  keeps both halves' left hands within reach all through the loop (r_hand: up to 7 cm out in 2 frames of 30;
+  others 6-95 cm). Hung there, each Sim's hands stay 22-27 cm apart (the pillow's corners are 25 cm apart), where
+  on the Sim's own right hand they were 2-16 cm. The left wrist comes out of a backwards twist (forearm to hand
+  87-177 degrees before, 25-125 after; standing 18, seated 59). face_regress: hashes 63/63 and offers 71/71
+  identical, anims only the three pillow fights changed. The pillow itself isn't drawn yet (owner: draw it).
+- **Left to the end:** bed play's free hand targets miss by up to 24 cm over the relax base,
+  waiting for the bed's slots (C); a grapple misses by up to 11 cm in 3% of frames.
 
 ### 1.05, furniture on its joints, bed places, older lots, the first lot (11 Dec; 3D plan part C)
 - Joints: a piece's mesh with no joint list ("<piece>_chairdining_rot_gmdc"; "_tslocator_gmdc" meshes are in the
@@ -2050,6 +2089,11 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   exactly either way. Bounce in the air keeps its BABY_PLACE (no slot named). Regression: only the four holds change
   (the baby moves up to 28 cm). Checked by drawing both skeletons side and front; a Legacy screenshot of a standing
   hold is asked for.
+- **Relaxing in bed and lounging, against the Legacy game** (4d screenshots, 11 Dec). The relax hands' offsets are
+  in the belly point's own frame, as the code already took them: the wrists sit level with the belly point, 11 and
+  14 cm either side, so the fingers meet across the tummy, as the game shows (side and front). Taken in the Sim's
+  frame instead, one wrist would be at the groin and the other on the chest. Lounging on a sofa: the head on one hand,
+  the other hand on the hip, as R4 read it and as drawn.
 - **Already settled by part 1:** the puppy and kitten put-down; the lounge, bed, nap, sleeping and fireplace hands
   land on their targets; the remote's left hand is on the clip's own keys at the moment drawn, as the clip says (its
   hip weight is 0 from 0.5 s to 1.7 s, while it uses the remote). The children drawn as adults through `sim_face`

@@ -2939,6 +2939,9 @@ def _use_pose(planner, age, sex, key, entry, shape=(0.0, 0.0)):
                     base = None   # (unreadable: the pose as it comes, as before 0.36)
             kb = base and face3d.anim_scale(base, sk, lambda tag: planner._body_res(tag + "_cres", face3d.read_skeleton), skn[:-5])
             b0 = face3d.scaled_anim(base, kb) if kb else None
+            if entry[2] in ("sit", "dine"):   # (1.04, part D: a child's chair clips key a half turn the game doesn't draw)
+                an = face3d.faced_forward(sk, an, tick)
+                b0 = b0 and face3d.faced_forward(sk, b0, face3d._stance_moment(b0) or 0.0)
             if b0 and "root_trans" not in an["bones"]:
                 # (0.91) a clip that moves only the upper body (eating from a bowl, dozing: the game plays it over the
                 # seat's own idle): the hips and legs from that idle, the clip's bones over them
@@ -3346,12 +3349,14 @@ _CARRY_HOLD = {"a": {"l": ("l_hiptarget_surface",), "r": ("backtarget_surface", 
 # own portrait holds, which are made in one space (0.19-0.21 m): found by trying places on every frame. The hands
 # hold the baby's bottom and back (the bones each half's hand targets name: bottomtarget_surface, spine_grip). The
 # carry is the game's own carrying idle; the portrait poses need no moving.
-BABY_PLACE = {"bplay": (0.0, 1.5)}
-# (1.04, part D, R5) The rest hang from the carrier, as the game does: its containment slots hang a baby from one of
-# the Sim's bones, and the baby's half keys its root as a small offset in that bone's frame (the clip's name says
-# which: the carrying idle is "carry-belly", the standing holds start and end at "carry-root"). The crib hand-over
-# lands within 2.4 cm this way (the research's check). Before, each was moved by a fixed amount found by trying.
-BABY_HUNG = {"bcarry": "bellytarget_surface", "bbounce": "root_grip", "bnuzzle": "root_grip", "bpat": "root_grip"}
+BABY_PLACE = {"bcarry": (0.32, 1.14), "bplay": (0.0, 1.5)}
+# (1.04, part D, R5) The standing holds hang from the carrier, as the game does: its containment slots hang a baby
+# from one of the Sim's bones, and the baby's half keys its root as a small offset in that bone's frame (the holds
+# start and end at "carry-root"; the crib hand-over lands within 2.4 cm this way, the research's check). Before, each
+# was moved by a fixed amount found by trying. Carrying stays as measured: hung from the belly point ("carry-belly")
+# it lay 1.23-1.36 m up, where the Legacy game shows the two-arm cradle at about 1.05-1.22 m, on the forearms at
+# elbow height (4d screenshots, 11 Dec), and the measured place gives 1.09-1.28 m.
+BABY_HUNG = {"bbounce": "root_grip", "bnuzzle": "root_grip", "bpat": "root_grip"}
 _BABY_HOLD = {"a": {"l": ("bottomtarget_surface",), "r": ("spine_grip",)}}
 KID_ATTACH = {"carry": _CARRY_HOLD, "snuggle": _CARRY_HOLD,
               "tossup": {"a": {"l": ("l_hiptarget_surface",), "r": ("r_hiptarget_surface",)}},
@@ -3364,7 +3369,13 @@ KID_FLOORED = {"grapple", "tackle", "headlock"}   # (0.41: kept above the floor,
 # trying places for the headlock's other Sim until the first's hands reach a bone of theirs in every frame
 KID_SHIFT = {"headlock": (0.0, -0.25)}
 KID_KINDS = {"a2a": ((2, 3, 4), (2, 3, 4)), "a2c": ((2, 3, 4), (1,)), "c2c": ((1,), (1,)), "a2p": ((2, 3, 4), (0,)), "c2p": ((1,), (0,)), "p2p": ((0,), (0,)), "a2b": ((2, 3, 4), (5,))}
-KID_PAIRS_FORMAT = 1
+KID_PAIRS_FORMAT = 2   # (1.04, part D: 2, with the held pillow's own clips)
+_PAIR_OBJECTS = ("pillow",)   # (face3d.PAIR_OBJECTS' keys: face3d is imported late)
+
+
+def face3d_held_clip(name):
+    import face3d
+    return face3d.held_clip(name)
 # (0.37) A teen or older with a pet: the game's halves by the pet's skeleton letter (face3d.pet_letter: d large dog,
 # l small dog, f cat, w puppy, k kitten), "{p}" in the names; the Sim leads. dist as KID_PAIRS, set by eye.
 PET_PAIRS = [("praise", "Praise", "dlfwk", 0.8, "a2{p}-soc-praise-loop1", "{p}2a-soc-praise-loop1"),
@@ -3429,7 +3440,8 @@ _KID_LOCK = threading.Lock()
 
 def _pair_names():
     """Every animation KID_PAIRS and PET_PAIRS name (the pets' for each letter they're for)."""
-    return [n for p in KID_PAIRS for n in p[4:6]] + [t.format(p=x) for p in PET_PAIRS for x in p[2] for t in p[4:6]] + list(KID_BASES.values())
+    return ([n for p in KID_PAIRS for n in p[4:6]] + [t.format(p=x) for p in PET_PAIRS for x in p[2] for t in p[4:6]] + list(KID_BASES.values())
+            + [face3d_held_clip(n) for p in KID_PAIRS if p[0] in _PAIR_OBJECTS for n in p[4:6]])   # (1.04: the pillow's own clips)
 
 
 def _kid_pair(planner, entry, ck):
@@ -3498,8 +3510,12 @@ def _pair_of(planner, key, specs, dist, touch=None):
         dist = "shared"
     if key in KID_FLOORED and dist == "shared" and all(isinstance(a, int) for a, _ in specs):
         _floor_both(halves)
+    objects = {}
+    if key in face3d.PAIR_OBJECTS and all(isinstance(a, int) for a, _ in specs):   # (1.04, part D: the pillow, held as the game holds it)
+        objects = planner.pair_objects(key, [name for _, name in specs],
+                                       lambda n: face3d.read_anim(face3d.read_res(*files[n + "_anim"])) if n + "_anim" in files else None)
     return face3d.pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, attach_to=attach_to or KID_ATTACH.get(key),
-                              loop=any(face3d.clip_loops(name) for _, name in specs))
+                              loop=any(face3d.clip_loops(name) for _, name in specs), objects=objects)
 
 
 def pet_pair(planner, key, age_a, sex_a, letter):
