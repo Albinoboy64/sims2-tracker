@@ -33,11 +33,17 @@
   async function post(part, body) {
     await fetch("/__regress", {method: "POST", body: JSON.stringify({part, body})});
   }
-  const loading = () => /Loading…|Reading…|Loading the|Working it out/.test(q("#dBody")?.textContent || "");
+  // Requests the page has made and not yet finished: some boxes (a household's Last turn and While you were away)
+  // fill in quietly after a fetch, with no "Loading…" text to wait for.
+  let pending = 0;
+  const realFetch = window.fetch.bind(window);
+  window.fetch = (...a) => { pending++; return realFetch(...a).finally(() => setTimeout(() => pending--, 0)); };
+  const loading = () => pending > 0 || /Loading…|Reading…|Loading the|Working it out/.test(q("#dBody")?.textContent || "");
   async function settle() {
     await sleep(0);
     if (!loading()) { await sleep(0); if (!loading()) return; }
     try { await until(() => !loading(), "loading", 8000); } catch { errors.push("still loading: " + (panel && panel.kind)); }
+    await sleep(0);
   }
   const SKIP_TAB = /3d|faces|looks/i;   // 3D views draw with WebGL: not part of this record (face_regress has them)
   async function panelText(p, out, key) {

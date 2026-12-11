@@ -242,9 +242,12 @@ LIFE_FLAGS = ((0x400, "Witch"), (0x100, "PlantSim"), (0x20, "Werewolf"), (0x0C, 
 
 
 def life_states(d):
-    """The Sim's life states (a Sim can have more than one, e.g. a zombie werewolf)."""
+    """The Sim's life states (a Sim can have more than one, e.g. a zombie werewolf). Each needs all its bits: 0x4
+    on its own is the game's "permanent platinum" (person data 84 bit 2, set when the lifetime want is fulfilled:
+    research note G2), not half a vampire. The 4 vampires in the save copies (Downtown's counts and contessas) all
+    have 0xC (Part 6, item 10)."""
     v = _u16(d, O_LIFE)
-    return [name for bit, name in LIFE_FLAGS if v & bit]
+    return [name for bit, name in LIFE_FLAGS if v & bit == bit]
 SPECIES = {1: "Large dog", 2: "Small dog", 3: "Cat"}
 PET_GROUPS = {"Stray pet", "Pet up for adoption", "Pet for sale"}
 

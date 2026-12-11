@@ -63,8 +63,32 @@ pets.
 
 - **Open for Business takings and pets' learned commands in Live** (7.56 audit): which person data or simulator
   globals hold them while playing isn't known yet; read the game's ObjectScripts.package first, then check in game.
-- **The aspiration meter's colour bands** (person data 160): label Live's aspiration bar with the game's own colours
-  once its bands are checked against the meter in the game.
+- **Elder lifespans before the tracker** (Part 6): `db.grew_before` skips elders because the first reading's row
+  keeps only the countdown, not each elder's own bar (10-19 days plus an aspiration bonus). Keeping `age_bar` in the
+  stats rows would let it count an elder's grow-up back too. Predicting an adult's elder length needs the game's
+  "OBJD field 14" (the research takes it as the Sim ID's low word; Husbandtest's 26 fits 19 + 7 for gold, but the
+  premade townie elders don't follow it), so it waits for an adult-to-elder check in the Legacy game.
+- **Births, deaths and a move read back from a Legacy save** (Part 6, item 3): the ageing check passed in game
+  (11 Dec), but setting up a birth or a death needs the game's testing menu, which didn't appear when driven from
+  here. Best done with the owner at the PC.
+- **A single neighbourhood's first read has no percentage of its own** (Part 6, item 9): 0.1-2.8 s each on this
+  PC's warm disk, longer on a slow disk (the 7.59 friend). A per-file share from `sims2data.load_neighborhood` would
+  need the shared save reader changed, so it waits for a proof that Studio's output stays the same.
+
+## For the owner to decide in Part 8 (the game keeps these; the tracker doesn't show them yet)
+
+From the Part 6 research (notes G1-G6). Nothing here is built.
+- **Lifetime happiness** (person data 216, with unlock points 217 and unlocks spent 218): the Mansion & Garden
+  lifetime aspiration points each Sim has earned, and the thresholds for its rewards. Could show on a Sim's page.
+- **Want points** (each want's `score` in the game's want files, or its `scoreOverride`): how many aspiration points
+  each of a Sim's wants and fears is worth. The wants themselves are already read. The game picks wants by score, not
+  at random, but nothing about which wants come next is promised.
+- **The aspiration meter from the save** (person data 160, now named by the game's levels in Live): a Sim's page
+  could show Platinum / Gold / OK / Low / Near failure as of the last save, for every Sim, not just on the lot.
+- **Permanent platinum** (person data 84, value 0x4, set when the lifetime want is fulfilled): a mark on the Sim's
+  page.
+- **Age in days** (person data 92 holds the days lived in earlier stages; with the countdown and the bar that gives
+  a Sim's whole age in Sim days).
 
 ## Parked by the owner
 
