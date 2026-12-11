@@ -28,6 +28,8 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
   fireplace and two floor lamps) now draw. (Studio 1.05)
 - Lots saved by the base game show all their furniture, doors and windows (they store things the older way, which
   was skipped). The first lot opened after a start is as quick as the ones after it. (Studio 1.05)
+- Double-clicking a lot moves the scene to the ground or floor under the pointer, on any storey: a slope, a porch
+  on a foundation or a balcony upstairs. A bowl being eaten from sits on the table's own place for it. (Studio 1.05)
 - **Part 6 of the 3D plan (the game's own rules):**
   - "Ages and birthdays now count down the way the game does. The tracker was reading each life stage's full length
     instead of the days left, so "grows up in" never went down. A Sim with 2 days left grows up after 3 more Sim

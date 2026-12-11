@@ -2545,7 +2545,9 @@ def _held_targets(planner, files, entry, k, tick):
 # (the clip's events: "show spoon", utensilSpoon on R_Hand_grip with o2a-bowl-eat-loopSlurp-table-spoon-in-LHand-pose),
 # and sets the bowl (with its food on the bowl's slot_bowl_0) on the table's eating slot, which is 0.8 m up on every
 # dining table the game has (slot_table_eat_*, checked on all of them, 10 Dec 2026). Studio doesn't know which table
-# place is the Sim's, so the bowl goes at that height under where the spoon dips lowest in the clip's loop. Each: the spoon, its pose, the grip and the bone it's drawn on; the bowl's pieces and the bone it's drawn on; the
+# place is the Sim's, so the bowl goes at that height under where the spoon dips lowest in the clip's loop; (1.05) the
+# page then moves it onto the nearest eating slot of the table in front of the Sim, when the table's file has them.
+# Each: the spoon, its pose, the grip and the bone it's drawn on; the bowl's pieces and the bone it's drawn on; the
 # label.
 USE_EATING = {"u-eat": ("utensilspoon", "o2a-bowl-eat-loopslurp-table-spoon-in-lhand-pose", "r_hand_grip", "r_hand",
                         ("bowl", "foodeatbowl"), "pelvis", "Bowl and spoon")}
@@ -2620,11 +2622,16 @@ def _eat_props(planner, files, entry, sk, an, local):
             bsk = None
         if not bsk:
             continue
-        Wb = _rest_world(bsk, slot or base)
+        root = slot or base
+        Wb = _rest_world(bsk, root)
         slot = slot or (Wb["slot_bowl_0"][1] if "slot_bowl_0" in Wb else None)
         got = _posed_prop(planner, model, bsk, Wb, world[bowl_bone])
         if got:
-            pieces.append(dict(got, bone=bowl_bone, table=True))   # (0.93: the page shows it only at a table)
+            # (1.05) where this piece stands, in its bone's space: the page moves it from there onto the eating slot
+            # of the table in front of the Sim (slot_table_eat_*, object_stage's points)
+            bq, bt = world[bowl_bone]
+            at = face3d._qrot(face3d._qconj(bq), [a - b for a, b in zip(root, bt)])
+            pieces.append(dict(got, bone=bowl_bone, table=True, at=[round(x, 5) for x in at]))   # (0.93: only at a table)
     return {"pieces": pieces, "label": label} if pieces else None
 
 
