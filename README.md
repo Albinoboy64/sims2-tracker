@@ -545,8 +545,9 @@ shows its description, and Lots shows the neighbourhood's own story.
   ones read the stage's length instead), and how long you've been on the lot.
   Each Sim shows their aspiration meter and Reward points, and **Since the last
   save**: whole skill points gained or lost, and relationships that moved by 5 or
-  more (the biggest three). Which meter values make each colour in the game hasn't
-  been checked, so Live shows only the bar. Since 7.50 (Live link 12) the Sim you
+  more (the biggest three). The meter is named by the game's own levels: **Platinum**
+  from 75, **Gold** from 50, OK from 0, Low from −50 and **Near failure** below that
+  (the game's aspiration failure comes at −99). Since 7.50 (Live link 12) the Sim you
   have selected in the game comes first with a **Selected** tag, and each Sim says
   what they're doing: who they're with, or the object they're using ("Using: Bed"),
   and "(on their own)" when they chose it themselves. Object names are the game's

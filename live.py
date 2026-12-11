@@ -41,9 +41,8 @@ AGE_BRIDGE = 19
 I_ASP_POINTS, I_INFLUENCE, I_REPUTATION = index(sd.O_ASP_POINTS), index(sd.O_INFLUENCE), index(sd.O_REPUTATION)
 I_HOBBY, I_INTERESTS, I_NID = index(sd.O_HOBBY_ENTHUSIASM), index(sd.O_INTERESTS), 31
 # The aspiration meter: the game's "Aspiration Score" (its PersonData table, read in game 2026-12-02: -17 and 31 for
-# two teens), below 0 towards aspiration failure, above towards platinum. Which values make each colour of the
-# meter hasn't been checked in game, so the page shows a bar with the needs' Low / OK / High words, not the game's
-# colours (7.49).
+# two teens), from -100 to 100. Its levels come from the game's "Aspiration - Get Level" (research note G2, Part 6):
+# platinum from 75, gold from 50, then 25, 0 and -50; failure at -99 or lower. The page names them (aspWord).
 I_ASP_SCORE = 160
 # The game's own motive numbers (its MotiveIndex table, read in game 2026-12-02); -100 to 100.
 NEEDS = [("hunger", 7), ("comfort", 6), ("bladder", 9), ("energy", 5), ("fun", 15), ("social", 14),

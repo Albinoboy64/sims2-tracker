@@ -795,6 +795,7 @@
       eq(relTags([0, 0, 40, 40, REL.friend], [0, 0, 60, 60, REL.best], null, null).join("|"), "🤝 Friends", "the other Sim's flag alone doesn't make best friends");
       eq(relTags(null, [0, 0, -60, -60, REL.enemy], null, null).join("|"), "😠 Enemies", "no row of their own: the other side counts");
       eq(relTags([0, 0, -10, -70, 0], [0, 0, 0, 0, REL.enemy], null, null).join("|"), "", "an enemy needs their own flag");
+      eq([75, 74, 50, 49, 0, -1, -50, -51].map(aspWord).join("|"), "Platinum|Gold|Gold|OK|OK|Low|Low|Near failure", "aspiration levels");
       eq([canDate({age: "Child"}), canDate({age: "Teen"}), canDate({age: "Adult", dead: true})], [false, true, false], "canDate");
       eq([!!isTaken({partner: "X (Steady)"}), !!isTaken({partner: "X (Married)"}), !!isTaken({partner: ""})], [false, true, false], "isTaken");
     });

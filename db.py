@@ -997,7 +997,8 @@ class Store:
         """{guid: [[stage, days]]}: about how many game days before the tracker each Sim grew up into a stage,
         counted back from their stage and days left at the tracker's first reading on default lifespans (H9).
         Toddler to teen chain back; adult only into adult (a university young adult's length isn't known);
-        nothing for elders (a random length) or a Sim whose days left don't fit the default length. Only as many
+        nothing for elders (each has their own length, 10-19 days plus an aspiration bonus, which the first
+        reading's row doesn't keep) or a Sim whose days left don't fit the default length. Only as many
         grow-ups as the Sim's own "grew up" memories show beyond those in the game's original copy of a Maxis
         neighbourhood: its ready-made Sims began at their stage. Nothing until that copy has been read."""
         start = self.tracking_start(hood)

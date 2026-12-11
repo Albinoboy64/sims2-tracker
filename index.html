@@ -4616,10 +4616,13 @@ function liveTurnDone(l) {
   const f = l.household, rf = f ? rot().fams?.[f.id] : null;
   return rf?.in !== false && rf?.target && (rf.round_days || 0) + (l.days_since_save || 0) >= rf.target;
 }
+/* The game's aspiration levels ("Aspiration - Get Level", research note G2): platinum from 75, gold from 50, then 25, 0
+   and -50; failure at -99 or lower. Decay alone stops at -70. */
+const aspWord = v => v >= 75 ? "Platinum" : v >= 50 ? "Gold" : v >= 0 ? "OK" : v >= -50 ? "Low" : "Near failure";
 function liveAspHtml(s, x) {
   if (x.asp_meter == null || /baby|toddler/i.test(s.age || "")) return "";
   const v = x.asp_meter;
-  return `<div class="bars live-asp"><span class="lbl">Aspiration</span><span class="bar need${v < -30 ? " low" : v < 20 ? " mid" : ""}" title="${v} on the game's scale from −100 to 100"><i style="width:${Math.round((v + 100) / 2)}%"></i></span><span class="val">${v < -30 ? "Low" : v < 60 ? "OK" : "High"}</span></div>`
+  return `<div class="bars live-asp"><span class="lbl">Aspiration</span><span class="bar need${v < -50 ? " low" : v < 0 ? " mid" : ""}" title="${v}: gold from 50, platinum from 75, failure at −99"><i style="width:${Math.round((v + 100) / 2)}%"></i></span><span class="val">${aspWord(v)}</span></div>`
     + ((x.asp_points ?? s.asp_points) ? `<small class="hint live-points">${(x.asp_points ?? s.asp_points).toLocaleString()} Reward points</small>` : "");   // (from the save since Live link 16)
 }
 function liveDoingHtml(d, sims) {   // what the Sim is busy with (Live link 12)

@@ -20,6 +20,7 @@ Ready for `WHATS_NEW` in index.html when the owner decides on a release. Take ea
     the game's own text for the command it needs next."
   - "Friends, best friends and enemies follow the game's own marks, so a Sim's page matches their Relationships
     panel in the game."
+  - "Live names each Sim's aspiration meter by the game's levels: Platinum, Gold, OK, Low and Near failure."
 
 ## Small tidy-ups
 
