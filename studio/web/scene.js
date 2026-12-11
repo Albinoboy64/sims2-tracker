@@ -479,14 +479,37 @@
   // (0.93) a piece that stands on the table (the bowl) only where a dining table is in front of the Sim, so it never
   // floats in the air at a chair on its own
   const BOXES = new WeakMap();
-  const tableNear = a => S.items.some(it => {
+  const tableAt = a => S.items.find(it => {
     if (it.rec.hidden || !it.stage || !/table/i.test(`${it.key} ${it.rec.model || ""}`) || /coffee|end|side|night|desk|counter/i.test(it.key)) return false;
     const b = BOXES.get(it.stage) || BOXES.set(it.stage, pieceBox(it.stage)).get(it.stage);
     const p = it.rec.place, t = p.turn || 0, c = Math.cos(t), sn = Math.sin(t), mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2;
     const x = p.x + c * mx - sn * my, y = p.y + sn * mx + c * my, half = Math.max(b.x1 - b.x0, b.y1 - b.y0) / 2;
     return Math.hypot(x - a.rec.place.x, y - a.rec.place.y) < half + 0.6;
   });
+  const tableNear = a => !!tableAt(a);
   const usePieces = a => (a.useProp?.pieces || []).filter(p => !p.table || tableNear(a));
+  // (1.05) a piece that stands on the table (p.at: where it stands, in its bone's space) moved onto the nearest of that
+  // table's own eating slots (slot_table_eat_*, from its file), as the game sets the bowl; [x, y, z] in the bone's
+  // space, or null to leave it where the server put it (no table slots near enough)
+  const tableShift = (a, p) => {
+    const tb = p.table && p.at && tableAt(a), pts = tb && Object.entries(tb.stage.points || {}).filter(([n]) => /^slot_table_eat_/.test(n));
+    const i = a.sk.at[p.bone];
+    if (!pts?.length || i === undefined) return null;
+    const B = M.world(a.sk)[i], m = M.qrot(B.q, p.at).map((v, k) => v + B.t[k]);
+    const ap = a.rec.place, ac = Math.cos(ap.turn || 0), as = Math.sin(ap.turn || 0);
+    const w = [ac * m[0] - as * m[1] + ap.x, as * m[0] + ac * m[1] + ap.y];
+    const tp = tb.rec.place, tc = Math.cos(tp.turn || 0), ts = Math.sin(tp.turn || 0);
+    let best = null;
+    for (const [, s] of pts) {
+      const x = tc * s[0] - ts * s[1] + tp.x, y = ts * s[0] + tc * s[1] + tp.y, d = Math.hypot(x - w[0], y - w[1]);
+      if (!best || d < best.d) best = {d, x, y};
+    }
+    // (the Sim isn't at one of the table's places, such as the dining set's middle chairs between a long table's two:
+    // left where the spoon dips. At a place the spoon's spot is about 13 cm from the slot.)
+    if (best.d > 0.3) return null;
+    const dx = best.x - w[0], dy = best.y - w[1], mdx = ac * dx + as * dy, mdy = -as * dx + ac * dy;
+    return M.qrot(M.conj(B.q), [mdx, mdy, 0]);
+  };
   const useHeld = a => usePieces(a).length && a.rec.stance === a.useProp.key && a.sk && !isPet(a) && usePieces(a).every(p => a.sk.at[p.bone] !== undefined);
   const heldWant = a => { if (useHeld(a)) return `use:${a.useProp.key}|${usePieces(a).map(p => p.bone).join(",")}`; const h = heldOf(a.rec); return h && a.sk && !isPet(a) && a.sk.at[h.hand + "_hand"] !== undefined ? `${h.item}|${h.hand}` : ""; };
   async function heldList() {
@@ -516,10 +539,11 @@
     const want = heldWant(a);
     if (!want) { a.held = null; return; }
     if (want.startsWith("use:")) {   // (0.91: each piece already posed in its bone's space, so tied to it as it comes)
-      const pcs = usePieces(a), ns = pcs.map(p => a.sk.num[a.sk.at[p.bone]]), key = `${want}|${ns.join(",")}`;
+      const pcs = usePieces(a), ns = pcs.map(p => a.sk.num[a.sk.at[p.bone]]), shift = pcs.map(p => tableShift(a, p));
+      const key = `${want}|${ns.join(",")}|${shift.map(s => s ? s.map(v => v.toFixed(3)).join(" ") : "").join(",")}`;
       if (a.held?.key === key) return;
       if (!ns.every(n => n >= 0 && n < 96)) { a.held = null; return; }
-      const rigged = pcs.map((p, i) => heldRig({body: {parts: p.parts}, hair: p.more ? {more: p.more} : null}, ns[i], [], "r"));
+      const rigged = pcs.map((p, i) => heldRig({body: {parts: p.parts}, hair: p.more ? {more: p.more} : null}, ns[i], shift[i] || [], "r"));
       const more = rigged.flatMap(r => r.hair?.more || []);
       const stage = {body: {parts: rigged.flatMap(r => r.body.parts)}, hair: more.length ? {more} : null};
       a.held = {key, owner: a, label: a.useProp.label, stage, rec: {get place() { return a.rec.place; }, get hidden() { return a.rec.hidden; }}};
@@ -1938,6 +1962,60 @@
     if (!(d > 0) || d > 400) return null;
     return [0, 1, 2].map(c => T[c] + d * U[c] + (k.dist - d) * F[c]);
   }
+  // (1.05) the lot's ground and floor tiles as drawn, each [is a floor tile, its triangles' corners], read once a lot
+  const LOT_TRIS = new WeakMap();
+  const lotTris = st => {
+    if (LOT_TRIS.has(st)) return LOT_TRIS.get(st);
+    const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer, out = [];
+    for (const pt of st.body?.parts || []) {
+      const m = pt.mesh;
+      if (!m?.pos || !m.tri || !(m.ground || m.floor)) continue;
+      const p = new Float32Array(bytes(m.pos)), t = m.tri32 ? new Uint32Array(bytes(m.tri)) : new Uint16Array(bytes(m.tri)), v = new Float32Array(3 * t.length);
+      for (let i = 0; i < t.length; i++) for (let c = 0; c < 3; c++) v[3 * i + c] = p[3 * t[i] + c];
+      out.push([!!m.floor, v]);
+    }
+    LOT_TRIS.set(st, out);
+    return out;
+  };
+  // (1.05) the lot's ground or floor under a point of the picture, as drawn (a slope, a foundation, another storey):
+  // {at: [x, y, z] in the scene, level: the floor it's on}, or the scene's own floor (z 0) where the lot has none
+  function lotFloorAt(px, py) {
+    const flat = floorAt(px, py), cv = $("#scCv"), k = S.view?.camera, info = lotInfo(), pl = S.room && S.view?.places?.[S.room.slot];
+    const level = info?.level || 1;
+    if (!cv || !k || !pl || !S.room.stage) return flat && {at: flat, level};
+    const U = S.view.unproject(px - cv.clientWidth / 2, py - cv.clientHeight / 2, 1, -1);
+    const ct = Math.cos(k.tilt), st = Math.sin(k.tilt), F = [ct * Math.sin(k.yaw), ct * Math.cos(k.yaw), -st];
+    const O = [k.cx + k.px + k.dist * F[0], k.py + k.dist * F[1], k.cz + k.dist * F[2]], D = [U[0] - F[0], U[1] - F[1], U[2] - F[2]];
+    // (into the lot's own space: the scene's turned and carried back)
+    const c = Math.cos(pl.turn || 0), sn = Math.sin(pl.turn || 0), back = v => [c * v[0] + sn * v[1], -sn * v[0] + c * v[1], v[2]];
+    const o = back([O[0] - (pl.x || 0), O[1] - (pl.y || 0), O[2]]), dr = back(D), top = lotView()?.top ?? 1e9;
+    let best = null;
+    for (const [isFloor, v] of lotTris(S.room.stage)) {
+      for (let i = 0; i < v.length; i += 9) {
+        if (v[i + 2] > top || v[i + 5] > top || v[i + 8] > top) continue;   // (hidden above the floor shown)
+        const e1 = [v[i + 3] - v[i], v[i + 4] - v[i + 1], v[i + 5] - v[i + 2]], e2 = [v[i + 6] - v[i], v[i + 7] - v[i + 1], v[i + 8] - v[i + 2]];
+        const h = [dr[1] * e2[2] - dr[2] * e2[1], dr[2] * e2[0] - dr[0] * e2[2], dr[0] * e2[1] - dr[1] * e2[0]];
+        const a = e1[0] * h[0] + e1[1] * h[1] + e1[2] * h[2];
+        if (Math.abs(a) < 1e-12) continue;
+        const s = [o[0] - v[i], o[1] - v[i + 1], o[2] - v[i + 2]], u = (s[0] * h[0] + s[1] * h[1] + s[2] * h[2]) / a;
+        if (u < 0 || u > 1) continue;
+        const q = [s[1] * e1[2] - s[2] * e1[1], s[2] * e1[0] - s[0] * e1[2], s[0] * e1[1] - s[1] * e1[0]];
+        const w = (dr[0] * q[0] + dr[1] * q[1] + dr[2] * q[2]) / a;
+        if (w < 0 || u + w > 1) continue;
+        const d = (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) / a;
+        if (d > 0 && (!best || d < best.d)) best = {d, isFloor};
+      }
+    }
+    if (!best) return flat && {at: flat, level};
+    const at = [0, 1, 2].map(i => O[i] + best.d * D[i]);
+    // (the floor it's on: the ground, or the storey whose height here is nearest the tile's)
+    let L = 1;
+    if (best.isFloor) {
+      const fl = info?.floors || [[1, 0]];
+      L = fl.reduce((b, f) => Math.abs(f[1] - at[2]) < Math.abs(b[1] - at[2]) ? f : b, fl[0])[0];
+    }
+    return {at, level: L};
+  }
   // the lot moved under the scene (another spot or floor): the pieces taken off it, and anyone sitting or lying on
   // them, move with it so they stay where they were in the house (others stay with the camera)
   function lotCarry(was, now) {
@@ -1963,11 +2041,13 @@
     try { await change(["bg", "sims"], async () => { S.scene.lot = {...S.scene.lot, ...want}; await loadRoom(); lotCarry(was, lotInfo()); }); } finally { busy(""); }
     await refresh();
   }
-  async function moveSpot(w) {   // the scene's middle moved to that point of the lot (everyone comes along)
+  async function moveSpot(w, level) {   // the scene's middle moved to that point of the lot (everyone comes along)
     const l = S.scene.lot, info = lotInfo();
     if (!l || !info?.spot) return;
     const t = l.turn || 0, lx = Math.cos(t) * w[0] + Math.sin(t) * w[1], ly = -Math.sin(t) * w[0] + Math.cos(t) * w[1];
-    await lotMove({at: [info.spot[0] - lx, info.spot[1] - ly]}, "Walking round the lot");
+    // (1.05) onto the floor the pointer was on: another storey, or the ground off a house's foundation
+    const on = level && level !== (info.level || 1) ? {level} : {};
+    await lotMove({at: [info.spot[0] - lx, info.spot[1] - ly], ...on}, on.level ? "Going to that floor" : "Walking round the lot");
   }
   function lotThingAt(px, py) {
     if (!S.view || S.room?.slot === undefined) return null;
@@ -9294,8 +9374,8 @@
       if (hip) { lookAt(hip); redraw(); return; }
       const k = itemAt(e.offsetX, e.offsetY);
       if (k >= 0) { lookAt(S.view.placed([0, 0, 0.4], S.items[k].slot)); redraw(); return; }
-      const w = lotInfo() && !S.playing && floorAt(e.offsetX, e.offsetY);   // (13d: the scene moved to that spot on the lot)
-      if (w) moveSpot(w);
+      const w = lotInfo() && !S.playing && lotFloorAt(e.offsetX, e.offsetY);   // (13d: the scene moved to that spot on the lot)
+      if (w) moveSpot(w.at, w.level);
     };
   }
   // the selection moved round the floor by a drag across the picture (locked ones stay)

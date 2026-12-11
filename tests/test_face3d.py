@@ -1390,6 +1390,63 @@ class Face3dTests(unittest.TestCase):
         self.assertTrue(all(use in ("", "sit", "dine", "bed") for *_, use in face3d.OBJECTS))
         self.assertTrue(all(use in ("sit", "dine", "bed") for _, _, use, _ in face3d.OBJECT_POSES))
 
+    def test_furniture_nodes_joints_and_places(self):
+        # Studio 1.05 (C): every node of a piece's scene graph placed through its parents; a mesh with no joint list
+        # hangs on the node it's named for (a dining chair's seat 0.30 m up); a bed's lying places by side
+        s7 = lambda t: bytes([len(t)]) + t
+        T_TR, T_LIGHT, T_RES = 0x65246462, 0x253D2018, 0xE519C933
+
+        def node(name, t, kids=(), q=(0, 0, 0, 1)):
+            return (s7(b"cTransformNode") + struct.pack("<2I", T_TR, 7) + s7(b"cCompositionTreeNode") + struct.pack("<2I", 0, 11)
+                    + s7(b"cObjectGraphNode") + struct.pack("<2I", 0, 4) + struct.pack("<I", 0) + s7(name)
+                    + struct.pack("<I", len(kids)) + b"".join(struct.pack("<BBI", 1, 0, k) for k in kids)
+                    + struct.pack("<3f", *t) + struct.pack("<4f", *q) + struct.pack("<I", 0xFFFFFFFF))
+
+        def cres(blocks):
+            head = struct.pack("<II", 0xFFFF0001, 0) + struct.pack("<I", len(blocks)) + struct.pack("<%dI" % len(blocks), *[t for t, _ in blocks])
+            return head + b"".join(b for _, b in blocks)
+        light = s7(b"cLightRefNode") + struct.pack("<2I", T_LIGHT, 10) + b"\x00" * 30
+        blocks = [(T_RES, s7(b"cResourceNode") + struct.pack("<2I", T_RES, 7) + s7(b"cSGResource") + b"\x00" * 8 + s7(b"chair_cres")),
+                  (T_TR, node(b"chairdining", (0, 0, 0), kids=(2, 3, 5))),
+                  (T_TR, node(b"slot_chairdining_0", (0, 0, 0))),
+                  (T_TR, node(b"chairdining_trans", (0, 0, 0.15), kids=(4,))),
+                  (T_TR, node(b"chairdining_rot", (0, 0, 0.15))),
+                  (T_LIGHT, light),   # (a kind of block the reader doesn't know: stepped over)
+                  (T_TR, node(b"route_chairdining_0_e", (0.7, 0.05, 0), q=(0, 0, math.sin(math.pi / 4), math.cos(math.pi / 4))))]
+        nodes = face3d.object_nodes(cres(blocks))
+        self.assertAlmostEqual(nodes["chairdining_rot"]["at"][2], 0.30, places=5, msg="the seat's node, through its parent")
+        self.assertEqual(nodes["chairdining_rot"]["parent"], "chairdining_trans")
+        self.assertIn("route_chairdining_0_e", nodes, "a block after one of an unknown kind is still read")
+        self.assertAlmostEqual(face3d.node_yaw(nodes["route_chairdining_0_e"]["turn"]), math.pi / 2, places=5)
+        self.assertEqual(face3d.object_nodes(b"\x00" * 12), {}, "an unreadable graph: nothing")
+        self.assertEqual(face3d.mesh_joint("chairclub", "chairclub_chairdining_rot_gmdc"), "chairdining_rot")
+        self.assertIsNone(face3d.mesh_joint("chairclub", "chairclub_tslocator_gmdc"), "a mesh in the piece's own space")
+        self.assertIsNone(face3d.mesh_joint("chairclub", "other_root_rot_gmdc"))
+
+        class M:
+            v, n, _g = [(0.0, 0.0, -0.3), (0.0, 0.0, 0.2)], [(0.0, 0.0, 1.0)] * 2, {"joints": []}
+        moved, _ = face3d.on_joint(M, nodes, "chairdining_rot")
+        self.assertEqual([round(p[2], 5) for p in moved], [0.0, 0.5], "drawn on its node: its foot on the floor")
+
+        class J(M):
+            _g = {"joints": [((0, 0, 0, 1), (0, 0, 0))]}
+        self.assertIs(face3d.on_joint(J, nodes, "chairdining_rot")[0], J.v, "a mesh with its own joints is left as it is")
+        self.assertIs(face3d.on_joint(M, nodes, None)[0], M.v)
+        # a double bed: slots 0 and 1 at the pillow end lie (slot 0 from the east route, slot 1 mirrored from the
+        # west); slots 2 and 3 at the foot don't
+        turn = lambda deg: (0, 0, math.sin(math.radians(deg) / 2), math.cos(math.radians(deg) / 2))
+        bed = {n: {"at": at, "turn": turn(yaw), "shape": False} for n, at, yaw in [
+            ("slot_0", (0.891, 0.5, 0), 0), ("slot_1", (0.109, 0.5, 0), 0), ("slot_2", (0.891, 1.5, 0), 0), ("slot_3", (0.109, 1.5, 0), 0),
+            ("route_0_e", (1.81, 0.51, 0), 90), ("route_1_w", (-0.81, 0.51, 0), -90), ("route_2_e", (1.81, 1.5, 0), 90),
+            ("l_pillow_trans", (0.891, -0.063, 0.697), 0), ("slot_beddouble_firegrow0_fx", (0.4, 0.5, 0.7), 0),
+            ("beddouble", (0, 0, 0), 0)]}
+        got = face3d.object_places(bed, "bed")
+        self.assertEqual([(e["slot"], e["side"], e["mirror"]) for e in got["lie"]], [("slot_0", "e", False), ("slot_1", "w", True)])
+        self.assertAlmostEqual(got["lie"][0]["at"][3], math.pi / 2, places=3, msg="lying with the route's heading")
+        self.assertNotIn("slot_beddouble_firegrow0_fx", got["points"], "the fire effects' spots aren't places")
+        self.assertNotIn("beddouble", got["points"])
+        self.assertNotIn("lie", face3d.object_places(bed, "sit"), "only a bed lies")
+
     def test_hair_follows_the_head_in_whole_body(self):
         # 7.76: long hair weighted to the skeleton's hair bones (60-64) flicked out at the shoulders in Whole body:
         # their weight goes to the head (7), for Sims; a pet's bone numbers mean other bones and are left alone

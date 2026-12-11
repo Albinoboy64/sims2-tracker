@@ -1990,6 +1990,42 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   face index doesn't read (C's object reading); bed play's free hand targets miss by up to 24 cm over the relax base,
   waiting for the bed's slots (C); a grapple misses by up to 11 cm in 3% of frames.
 
+### 1.05, furniture on its joints, bed places, older lots, the first lot (11 Dec; 3D plan part C)
+- Joints: a piece's mesh with no joint list ("<piece>_chairdining_rot_gmdc"; "_tslocator_gmdc" meshes are in the
+  piece's own space) hangs on the scene-graph node it's named for (face3d.object_nodes, mesh_joint, on_joint).
+  Dining chairs' chairdining_rot rests 0.30 m up and bar stools' root_rot 0.554 m (R2), so every dining chair, 11
+  of 17 bar stools and the Murphy bed were drawn sunk into the floor. Seat tops by a ray down at the hip point
+  (slot + the clip's hip offset), every installed seat: dining chairs 0.153 / 0.194 / 0.505 (min / median / max,
+  48 drawn under the floor) to 0.453 / 0.493 / 0.514 (0), matching the research on 46 of 46 within 1 cm; bar stools
+  0.138 / 0.158 / 0.718 (11 under) to 0.692 / 0.712 / 0.718 (0), 17 of 17. Sofas (48), loveseats (21) and
+  living chairs (32) are all object-space meshes and unchanged (seat tops 0.42-0.53; sofaClub 0.518-0.522 against
+  the research's 0.515-0.517). Downloads furniture goes through the same object_stage, so it follows the rule.
+- The furniture index read 300 bytes of each scene graph for its name, and a graph lists 4 bytes per block first:
+  every double bed (127 blocks), the baby carrier and 92 more were missed (8,204 named before, 8,298 after; 3
+  cut-off names such as "sto" gone; no other entry lost or moved). OBJECTS_FORMAT 3 reads it again once. Downloads'
+  furniture list had the same 300-byte cut ("a bed's only scene graph is its thumbnail's").
+- Bed places for part D: object_stage gives "lie" (slot, the route it's got into from, its side and whether the
+  clip is mirrored: research R4) and "points" (every slot, route, grip and surface node, placed through its
+  parents; fire effect spots left out). A bed's "slots" stay the measured ones until D lays Sims at "lie".
+  The pillow fight's object bone 3794347146 is accessorypillow's slot_accessorypillow_leftcorner_surface
+  ((-0.218, 0.035, 0) from the pillow's root, under topleftcorner_rot); the Murphy bed's unresolved 008db46f and
+  4980d3e2 are its slot_1_bed and slot_0_bed.
+- object_stage over every piece of every kind (462): 179 identical, 181 gain only "points", 49 dining chairs and
+  the Murphy bed lifted, 37 double and 21 single beds gain "lie", 7 pieces with a mesh on a joint (fireplaces, a
+  bookcase, a living chair) move that part onto it, and 8 that raised an error (a mesh with fewer texture points
+  than corners, which the lots already skipped) now draw 6 and give "can't read" for 2.
+- Older lot records: object records of block version 15 and 16 (base-game lots) give each mesh name its own
+  material list, where version 17 has one list after a number of its own. 3,330 of 3,335 unread records with a
+  model now read (the 5 left are "null" routing helpers); nameless records and effect, step-over and conversation
+  helpers no longer count as custom things (E001 Lot 10's "not drawn" 36 to 5).
+- First lot: the ground textures, floors, roofs, fences and wall patterns were each read once per run, and the game
+  folder walked three times (lot_ground_textures 2.8 s, floor_materials 1.5, the catalogue 1.0). Now one walk and a
+  saved copy (studio_lot_tables.json beside the furniture index, made again when a file's size or time changes).
+  With E001 Lot 10's 301 things: first lot 7.0 s before, 2.9 s after; later lots 1.9-2.3 s both. Also a shape
+  index by name (each piece looked through 9,800 names) and labels worked out once per model.
+- Checks: face_regress hashes 63/63, offers 71/71, anims 1,806/1,806 identical (expected none); 8,298 scene graphs
+  whole and 12,000 damaged copies through object_nodes, object_places and object_slots, no error, none over 2 s.
+
 ### 1.04, legs before arms and babies hung from the carrier (11 Dec; 3D plan part D, first steps)
 - **Legs posed before the arms** (face3d `_limb_order`). A hand resting on the Sim's own leg reached for the leg as
   keyed, before the leg was bent to its own target: the crossed-legs uses' hands missed their thighs by 6-10 cm (the
