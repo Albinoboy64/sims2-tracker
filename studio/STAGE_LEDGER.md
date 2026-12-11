@@ -1896,6 +1896,67 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   copied onto their own Sims in kept parts and drawn in the page as an MP4 with the song's own sound. Vroom Vroom:
   23% asked, 0.8% wrong or missed after answering; a 3:22 song drawn in 10 s. Golden run unchanged.
 
+### 1.05, dances as the game does, its fade in copies, repeatable renders (11 Dec; 3D plan A)
+- **Dance as the game does** (Animate, Dances: `studio/web/gamedance.js` decides each move, scene.js plays it,
+  `studio_server.game_dance_anim` and `game_dance_pair` give the clips). From the research's chooser decode
+  (`TS2Anthropometry/data/dance_chooser.json`, notes `dance_chooser_r14.md`, `list_d_seats_dances_shy.md`):
+  - Solo rave: skill bands 0-2, 3-6, 7-10 from the experience totals (global BCON 0x150, one a move), the type roll
+    (50/65/75/100), the repeat rule, pose changes 50/50 to either other pose. Shy (Outgoing 0-1 points and the most
+    extreme of the five traits, a coin flip on ties; never a child, a photo Sim or a Sim with no personality): the
+    six shy loops only. Specials when others dance the same dance within 2 tiles in the right direction: the
+    clockwise quarter turn (mirrored for the left), the step to the next tile only facing one of the room's four
+    ways with that tile free. Couples rave (join start and accept, pose A only, no transitions, no outro); goofy;
+    the slap dance in step for everyone selected (the shared move and variant tables); the fire dance lit and
+    unlit (its own skill 0-3, a burn ends it); poplocking; streaking's hula (six clips at random); the hobby
+    practice poses (start, one loop, stop); Nightlife's slow and close dances and Apartment Life's classic dance
+    (same age only, with the dip kiss).
+  - Clips the game never picks (list D) stay out: a page check runs every family's chooser and finds none.
+  - Every clip each family can choose was fetched through the tracker on the scratch copy: 92 one-Sim clips and
+    30 partner pairs (adult with elder), none refused or missing.
+  - Each move fades into the next with Part 2's rule (`S3.fadeMs`, 233 ms or half the shorter clip, centred on the
+    end, `S3.fadePose`). A move that ends turned or a tile away carries the Sim on from there: the last clip's own
+    turn (hip line, start to end, 30 degrees or more, to the nearest eighth) and its root's place, laid on the next
+    clip's start. Measured on the clips: the rave turns end at -84.7 and -85.5 degrees (a quarter turn), mirrored
+    +84.7; the slap dance's turns at +90.05, -90.08 and 178.7; the slow dance's step 1.00 m, its turn a quarter
+    about the pair's middle (both halves -90 degrees, 0.35 m and 0.35 m); a hip line compared across two clips
+    misread pose B's turn as 45 degrees (pose B stands at an angle that differs by clip), so the turn is each
+    clip's own.
+  - Partner dances: each half starts at its own origin facing ahead, so the second Sim stands facing the first at
+    the game's social distance (0.7 m, `face3d.SOCIAL_DISTANCE`, sized to the two by `pair_frames`).
+  - Not in: children's dances, the rave's electric sphere, the fire sticks, the tired face (no Energy setting),
+    each Sim's own dance skill from the save (PARKED.md).
+- **The game's fade in copies.** `gameMoves` switches between matched game moves with the same fade (21%, 50% and
+  79% on the frames round a switch at 15 a second, each bone slerped), where it was a weighted sum over 4 frames.
+  Two movements copied in the Sims' style join with it too (the movement now keeps `style: "game"`); other joins keep
+  the 0.4 s cosine, whose comment had called it the game's.
+- **Overshoot** from the research recount: keyed ("timed") channels overshoot in 15.7% of moves by a median 8%,
+  which is what Studio's key poses are; the 25% at 12.5% was the frame-by-frame channels'.
+- **Repeatable renders.** Blinks are seeded from the Sim's id and place in the scene. Lip sync is worked out from the
+  whole sound before it plays, 60 steps a second, as the live analyser read it (a 1,024-sample window, Blackman, the
+  analyser's smoothing): the same every time, whatever the frame rate.
+- **Music videos** draw the scene's effects, captions and bubbles (a bubble points at the Sim's head in that frame).
+- **Scene's copies on the beat**: Sims-style copies in Scene find the clip's beat as music videos do.
+- **The dance library** isn't kept when it came back empty (files not readable yet), by the tracker or the page.
+- **Couple closeness** for partner-dance matching 2.5 to 2.8 torso lengths, so Hiplet's front pair (2.72) counts as
+  a couple. Survey of every pair seen together on the five golden clips: Hiplet 2.72; You da one 1.43, 1.52, 1.59,
+  1.62, then 3.19 and up; JumpStyle 5.70; nothing else between 2.5 and 2.8.
+- **Measured** (golden clips, 8 s, same port, data and photo; before = main 710051f, after = this branch; err2,
+  err3, jitter):
+  - Normal copying: Hiplet 0.0461, 0.0675, 0.0419 both; JumpStyle 0.0543, 0.0809, 0.0751 both; You da one 0.0573,
+    0.0715, 0.0241 both; Ghana 0.0735, 0.0926, 0.0548 both. Lindy 0.1165 / 0.0739, 0.1741 / 0.1036, 0.0833 / 0.1521:
+    the code it runs is unchanged; Lindy varies from run to run (0.95's notes).
+  - Sims style (game moves), before / after: Hiplet 0.0550 / 0.0549, 0.0792 / 0.0794, 0.0484 / 0.0492; JumpStyle
+    0.0651 / 0.0651, 0.0916 / 0.0917, 0.0699 / 0.0701; Lindy 0.0759 / 0.0679, 0.0967 / 0.0888, 0.0887 / 0.0941
+    (18 / 23 moves); You da one 0.0616 / 0.0608, 0.0819 / 0.0809, 0.0262 / 0.0269; Ghana 0.0776 / 0.0772, 0.1008 /
+    0.1009, 0.0580 / 0.0582. The game's shorter fade costs 0.2-2.7% jitter, 6% on Lindy.
+  - Peak speeds of the Sims-style copies (the median of each turn's top speed, turns of 10 degrees or more between
+    still moments): the head 73-109 degrees a second on the five clips, against the research's 204 for the game's
+    dance heads; upper arms too few turns (2-5 a clip) and too spiky (87 to 2,408) to compare with its 318. Not
+    tuned: parked until the same measure runs on the game's own dance clips.
+  - The golden run is one clip at a time, so joins between movements aren't in it.
+- **Tried, not adopted:** "Use the closest for the rest" for music video questions: on Vroom Vroom's 143
+  questions the performer wasn't in the shot for 94, and the closest was right in 36 of the other 49 (PARKED.md).
+
 ### 0.78, the deep check in the tracker's Downloads check (10 Dec, overnight run)
 - The owner agreed (10 Dec) that Studio's checker joins the tracker's Downloads check as a deep check. Running
   `cc_check`'s strict readers over every Legacy package first showed why it can't join as it is: 4,352 meshes without

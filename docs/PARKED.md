@@ -83,6 +83,16 @@ For the next release that includes Studio; the owner decides when. Take each off
 
 ## Waiting on a later turn (3D plan A: dances)
 
+- **Peak speeds of Sims-style copies:** measured on the five golden clips (the median of each turn's top speed):
+  the head 73-109 degrees a second against the research's 204 for the game's dance heads; the upper arms had too
+  few turns (2-5 a clip) and too many tracking spikes to compare with its 318. Not tuned until the same measure
+  is run on the game's own dance clips, so the two are counted the same way.
+- **Part 3A items not reached in plan A's turn** (each needs a full Vroom Vroom remake, a new song or new clips):
+  quick sits under 1.2 s (README Known issues), game moves stretched to land on the beat, dancers crossing in a
+  shot, the people search's 1 in 6, the dark shot at 1:48, Sims drawn 3% short, the held-out song, and 1.02's
+  facing carry on a full remake. Copy from video's hard cases (a limb pointing at the camera, people half out of
+  the picture, fast spins, walking away) need clips: a close-up dancer filmed from behind wasn't found on
+  Wikimedia Commons in a first search.
 - **Tried, not adopted: the closest match for questions left unanswered** (music videos). A button gave each
   performer still asked about to the closest person in that shot. On Vroom Vroom's 143 questions (labels from the
   hand-checked 0.84 make), the performer wasn't in the shot for 94; where they were (49) the closest was right 36
