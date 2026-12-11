@@ -154,6 +154,27 @@ class WriterTests(unittest.TestCase):
         self.assertEqual([round(v, 4) for _, v in a["bones"]["spine0"]["rot"][0]], [0.0, 0.3, 0.0])
         self.assertEqual(a["bones"]["root_trans"]["pos"][1], [(0, 1.0), (1000, 1.0)])
 
+    def test_animation_curves_and_size_round_trip(self):
+        """(1.04, plan 1g) Keys go out with real curve slopes and come back as face3d draws them; the made-at size is
+        1.0; a part with its own in and out slopes is written with both (0x12)."""
+        raw = an_anim()[4]
+        a = face3d.read_anim(raw)
+        self.assertEqual(a["ref"], 1.0)
+        rot = a["bones"]["spine0"]["rot"][0]
+        want = w.curve_slopes([(0, 0.0), (500, 0.3), (1000, 0.0)])
+        for (gi, go), (wi, wo) in zip(rot.slopes, want):
+            self.assertAlmostEqual(gi, wi, delta=abs(wi) / 500 + 1e-12)
+            self.assertAlmostEqual(go, wo, delta=abs(wo) / 500 + 1e-12)
+        self.assertAlmostEqual(face3d._key_at(rot, 250), 0.3 * 0.5 + 0.125 * (0.0006 * 500), places=3)   # Hermite midpoint
+        for v in (0.0, 1e-7, -0.00123, 0.5, -3.75, 900.0):
+            self.assertAlmostEqual(face3d._slope(w.slope_u16(v)), v, delta=abs(v) / 1000 + 5e-10)   # (its smallest step)
+        keys = face3d.Keys([(0, 0.0), (1000, 1.0)])
+        keys.slopes = [(0.0, 0.0005), (0.002, 0.0)]
+        b = face3d.read_anim(an_anim(channels=[("spine0", 3, [keys] * 3)])[4])
+        got = b["bones"]["spine0"]["rot"][0].slopes
+        self.assertAlmostEqual(got[0][1], 0.0005, delta=1e-6)
+        self.assertAlmostEqual(got[1][0], 0.002, delta=1e-5)
+
     def test_scan_sees_a_healthy_package(self):
         tmp = tempfile.mkdtemp(prefix="s2t-test-")
         try:
@@ -264,6 +285,13 @@ class CheckerTests(unittest.TestCase):
         self.assertRefused([an_anim(channels=[("spine0", 0, [[(0, 1.0), (2000, 1.0)]])])], "after its end")
         self.assertRefused([an_anim(data_version=5)], "version 5")
         self.assertRefused([an_anim(channels=[("spine0", 3, [[(0, 1.0)]] * 2)])], "kind of channel")
+        steep = face3d.Keys([(0, 0.0), (1000, 1.0)])
+        steep.slopes = [(0.0, 0.01), (0.01, 0.0)]          # ten times the slope between the keys
+        self.assertRefused([an_anim(channels=[("spine0", 3, [steep] * 3)])], "steeper than its keys")
+        k, d = an_anim()[:4], bytearray(an_anim()[4])
+        at = d.index(struct.pack("<9f", *([0.0] * 7 + [1.0, 0.0])))
+        struct.pack_into("<f", d, at + 28, 0.0)            # the made-at size the writer used to leave at 0
+        self.assertRefused([k + (bytes(d),)], "size it was made at")
 
     def test_object_recolour_needs_an_installed_object(self):
         mm = (cc.T["MMAT"], w.GROUP, 0x5172A002, 0, w.property_set({"modelName": "chairdining_cres", "name": "##0x1c050000!s2t_test_top_blue",

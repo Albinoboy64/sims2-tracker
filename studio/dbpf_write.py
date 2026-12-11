@@ -14,6 +14,7 @@
 import contextlib
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -231,15 +232,62 @@ def mesh(name, groups, joints=()):
     return k + (data,)
 
 
+def slope_u16(v):
+    """A curve slope (change a millisecond) as the game stores it (R11, face3d._slope): sign bit 15, exponent bits
+    10-14, mantissa bits 0-9, +/- 2^(e-21) * m/1024 with no hidden bit; the smallest exponent that holds it, so the
+    most precise. Steeper than the format holds is clamped (about 1,023 a millisecond)."""
+    if not v or not math.isfinite(v):
+        return 0
+    sign, a = (0x8000 if v < 0 else 0), abs(v)
+    for e in range(32):
+        m = round(a * 1024 / math.ldexp(1.0, e - 21))
+        if m <= 1023:
+            return sign | (e << 10) | m if m else 0
+    return sign | (31 << 10) | 1023
+
+
+def _neighbours(keys, i):
+    """The nearest keys before and after key i at another time (keys in time order), or None (as cc_check's)."""
+    t = keys[i][0]
+    j = i - 1
+    while j >= 0 and keys[j][0] == t:
+        j -= 1
+    k = i + 1
+    while k < len(keys) and keys[k][0] == t:
+        k += 1
+    return (keys[j] if j >= 0 else None), (keys[k] if k < len(keys) else None)
+
+
+def curve_slopes(keys):
+    """Slopes for timed keys the way that keeps the curve smooth and never steeper than the keys either side: at each
+    key the change from the key before to the key after over their time apart (the two neighbouring segments'
+    slopes averaged by length), one-sided at the ends. Gives [(in, out)] a millisecond."""
+    out = []
+    for i, (t, v) in enumerate(keys):
+        a, b = _neighbours(keys, i)
+        a, b = a or (t, v), b or (t, v)
+        dt = b[0] - a[0]
+        v = (b[1] - a[1]) / dt if dt > 0 else 0.0
+        out.append((v, v))
+    return out
+
+
 def animation(name, skeleton, ticks, channels, data_version=7):
-    """An animation for `skeleton` ("auskel"), `ticks` milliseconds long, with plain-float keys.
+    """An animation for `skeleton` ("auskel"), `ticks` milliseconds long, with plain-float timed keys.
     channels: [(bone, kind, [[(tick, value), ...] for each part])]; kind 3 turns (x, y, z degrees... as the game
-    keys them), 4 positions, 0 a single value. Laid out as the game's writer (FUN_00e13490) writes it."""
+    keys them), 4 positions, 0 a single value. Laid out as the game's writer (FUN_00e13490) writes it.
+    (Studio 1.04, plan 1g) Keys carry real curve slopes, since the game draws a Hermite curve between timed keys (R11,
+    R16): a part's keys may bring their own as `.slopes` [(in, out)] (face3d.Keys), else curve_slopes works them
+    out; one slope a key (kind 0x11) where in and out agree, else two (0x12). Until 1.04 every slope was 0, which the
+    game would draw as a stop at every key. Header float 7, the stretch the clip was made at, is 1.0 (as the game's
+    adult clips; 0 before 1.04, which the game divides by when it fits a clip to a Sim's size)."""
     if not 1 <= len(channels) <= 4096:
         raise ValueError("an animation moves 1 to 4096 channels")
     sk = skeleton.encode("latin1")
     slot = struct.pack("<I", cc_check.SLOT)             # the game's writer puts this wherever a pointer lives
-    hdr = struct.pack("<3H2BI", ticks, 1, 0, 0, data_version, len(sk) << 24) + slot * 4 + struct.pack("<9f", *([0.0] * 9))
+    f9 = [0.0] * 9
+    f9[7] = 1.0                                         # the reference stretch (read_anim's "ref")
+    hdr = struct.pack("<3H2BI", ticks, 1, 0, 0, data_version, len(sk) << 24) + slot * 4 + struct.pack("<9f", *f9)
     body = hdr
     sec = len(body)
     body += sk + b"\0" + b"\0"                          # skeleton tag, then an empty animation name
@@ -255,13 +303,18 @@ def animation(name, skeleton, ticks, channels, data_version=7):
     for bone, kind, parts in channels:
         body += bone.encode("latin1") + b"\0"
     body += bytes(range((len(body) - sec) % 4))
+    parts_slopes = []
     for bone, kind, parts in channels:
         for keys in parts:
-            body += struct.pack("<HBB", len(keys), 1 | (4 << 2), 0) + slot   # timed keys, plain floats
-    for bone, kind, parts in channels:
-        for keys in parts:
-            for t, v in keys:
-                body += struct.pack("<Hf", t, v) + b"\0\0"                      # time, value, a flat tangent
+            sl = getattr(keys, "slopes", None)
+            sl = [tuple(x) for x in sl] if sl and len(sl) == len(keys) else curve_slopes(keys)
+            sl = [(slope_u16(a), slope_u16(b)) for a, b in sl]
+            two = any(a != b for a, b in sl)
+            parts_slopes.append((keys, sl, two))
+            body += struct.pack("<HBB", len(keys), (2 if two else 1) | (4 << 2), 0) + slot   # timed keys, plain floats
+    for keys, sl, two in parts_slopes:
+        for (t, v), (a, b) in zip(keys, sl):
+            body += struct.pack("<Hf", t, v) + (struct.pack("<2H", a, b) if two else struct.pack("<H", a))
     k, data = rcol(T["ANIM"], name, 7, struct.pack("<I", len(body)) + body)
     return k + (data,)
 

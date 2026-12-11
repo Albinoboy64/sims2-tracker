@@ -16,6 +16,8 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
   tummy, hip or head. (Studio 1.04)
 - Elders stand upright in the poses they borrow from adults, as they do in the game, and can rub an elbow, rub a hand
   or ease a stiff neck. Adults and elders can cry. (Studio 1.04)
+- More Body poses in 3D faces: the personality poses (active, mean, nice, serious, shy, sloppy) where a hand rests on
+  the Sim's own hip or thigh, and two-Sim moves play in full at the first Sim's pace. (Studio 1.04)
 
 ## Small tidy-ups
 

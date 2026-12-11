@@ -2942,13 +2942,14 @@ BABY_STANCE_KEYS = [k for k, _, _ in BABY_STANCES]
 
 def _stance_moment(anim):
     """The moment of a Create-a-Sim stance loop to hold: halfway through if it can be, else the nearest quarter or
-    eighth, where neither hand is held by its second target (handcontrol1: its values only make sense against
-    something the game attaches it to while playing, which isn't known here; the first target and the arms' own
-    keys are). None if there's no such moment."""
+    eighth, where neither hand is held by a target on another Sim or an object (_held_elsewhere: its place only
+    makes sense against something the game attaches while playing; since Studio 1.04 a hand on the Sim's own body
+    is drawn, as anim_plays allows). None if there's no such moment."""
     n = anim["ticks"]
+    elsewhere = [w for side in "lr" for w in _held_elsewhere(anim, side)]
     for f in (0.5, 0.375, 0.625, 0.25, 0.75, 0.125, 0.875):
         t = n * f
-        if all(_key_at(anim["ik"][w], t) < 0.5 for w in ("l_handcontrol1_a", "r_handcontrol1_a") if w in anim["ik"]):
+        if all(_key_at(anim["ik"][w], t) < 0.5 for w in elsewhere):
             return t
     return None
 
@@ -3039,6 +3040,25 @@ def scaled_pair_anim(anim, k, k_up):
             ch["pos"] = [keys_mapped(comp, f) for comp, f in zip(ch["pos"], (k, k, k_up))]
         bones[name] = ch
     return dict(anim, bones=bones)
+
+
+def stretched_anim(anim, ticks):
+    """(Studio 1.04, R12) anim played over `ticks` instead of its own length: every key's time scaled by the same
+    amount and its curve slopes (per millisecond) by the inverse, so the curve keeps its shape. The game plays the
+    following half of a two-Sim animation this way, stretched to the leading half's length and locked to its phase."""
+    own = anim.get("ticks") or 0
+    if not own or not ticks or own == ticks:
+        return anim
+    f = ticks / own
+
+    def st(keys):
+        sl = getattr(keys, "slopes", None)
+        out = [(t * f, v) for t, v in keys]
+        return Keys(out, [(a / f, b / f) for a, b in sl]) if sl else out
+    bones = {name: {kind: [st(comp) for comp in comps] for kind, comps in ch.items()} for name, ch in anim["bones"].items()}
+    return dict(anim, ticks=ticks, bones=bones, ik={k: st(v) for k, v in anim["ik"].items()},
+                morphs={k: st(v) for k, v in anim.get("morphs", {}).items()},
+                reach={k: st(v) for k, v in (anim.get("reach") or {}).items()})
 
 
 def trimmed_anim(anim, start, end):
@@ -3284,7 +3304,10 @@ def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS, attach_to=None):
         rel = ((0.0, 0.0, 1.0, 0.0), [0.0, float(dist), 0.0])   # B's frame in A's (turned half round), and A's in B's: the same
     else:
         rel = ((0.0, 0.0, 0.0, 1.0), [0.0, 0.0, 0.0])
-    frames = max(1, int(round(min(anA["ticks"], anB["ticks"]) * fps / 1000)))
+    # (Studio 1.04, R12) the second Sim's half stretched to the first's length, as the game locks the following half
+    # to the leading one (the first Sim, who starts it, leads); before, both were cut to the shorter
+    anB = stretched_anim(anB, anA["ticks"])
+    frames = max(1, int(round(anA["ticks"] * fps / 1000)))
     ticks = [f * 1000 / fps for f in range(frames)]
     first = {}
     for who, sk, an in (("a", skA, anA), ("b", skB, anB)):
@@ -4747,6 +4770,7 @@ class Planner:
             h[1] = over_base(scaled_pair_anim(h[1], k, h[2]), scaled_pair_anim(base, k, h[2]) if base else None)
             if len(entry) > 5:
                 h[1] = trimmed_anim(h[1], *entry[5])
+        halves[1][1] = stretched_anim(halves[1][1], halves[0][1]["ticks"])   # (Studio 1.04, R12: before the distance is tuned)
         dist = entry[2]
         if isinstance(dist, (int, float)):
             dist *= k

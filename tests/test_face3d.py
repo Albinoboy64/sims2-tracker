@@ -499,6 +499,23 @@ class Face3dTests(unittest.TestCase):
         self.assertEqual(at(500), at(80))
         self.assertAlmostEqual(at(500)[1][2], 0.94 + 0.04 * (80 - 67) / 33, places=5, msg="held at 80 ms, between its keys")
 
+    def test_second_half_stretched_to_the_first(self):
+        # Studio 1.04 (R12): the following half of a two-Sim animation plays over the leading half's length, every key
+        # time scaled and its curve slopes (per ms) scaled back, so the curve keeps its shape
+        curve = face3d.Keys([(0, 0.0), (500, 1.0)], [(0.004, 0.004), (0.002, 0.002)])
+        an = {"ticks": 500, "bones": {"pelvis": {"rot": [curve, [(0, 1.0)], [(0, 2.0), (500, 3.0)]]}},
+              "ik": {"l_handcontrol0_a": [(0, 1.0), (500, 0.0)]}, "morphs": {}, "reach": {}}
+        out = face3d.stretched_anim(an, 1000)
+        self.assertEqual(out["ticks"], 1000)
+        got = out["bones"]["pelvis"]["rot"][0]
+        self.assertEqual(list(got), [(0, 0.0), (1000, 1.0)])
+        self.assertEqual(got.slopes, [(0.002, 0.002), (0.001, 0.001)])
+        for t in (0, 130, 250, 370, 500):
+            self.assertAlmostEqual(face3d._key_at(got, 2 * t), face3d._key_at(curve, t), places=9)
+        self.assertEqual(out["ik"]["l_handcontrol0_a"], [(0, 1.0), (1000, 0.0)])
+        self.assertIs(face3d.stretched_anim(an, 500), an)   # (already that long)
+        self.assertEqual(an["bones"]["pelvis"]["rot"][2], [(0, 2.0), (500, 3.0)])   # (the clip itself untouched)
+
     def test_helpers_keep_the_curve(self):
         # Studio 1.04: a helper that sizes or moves a clip by one amount keeps each key's slopes (scaled with it); one
         # that changes values another way samples the curve at the game's evenly spaced times, drawn straight

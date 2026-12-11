@@ -1668,6 +1668,14 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   - Key kinds and fixed-point values, plain and timed, stay inside what the game's own encoders allow.
   - Keys are in time order and not past the end. Two keys may share a time, as in the game's own.
   - Every skeleton channel names a bone that skeleton has.
+  - (1.04, plan 1g) Each key's curve slopes are no steeper than the keys either side of it, so the game's curve
+    can't swing far past them. Until 1.04 the writer stored every slope as 0, which the game, drawing a Hermite
+    curve between timed keys, would show as a stop at every key; it now works each slope out from the keys either
+    side (or keeps a clip's own, with in and out slopes where they differ).
+  - (1.04) Header float 7, the size the clip was made at, is between 0.5 and 2.0: the game divides by it to fit a
+    clip to a Sim (0.94 on its teen-made clips, 1.0 on adults'). The writer used to leave it at 0 and now writes
+    1.0. Nothing in Studio saves an animation yet: a clip written this way is loaded in the Legacy game (part 4b of
+    the 3D plan) before any dance or pose is saved for players.
 - **Property sets.** Binary (as Body Shop writes them) or XML. An XML value must be the kind its label says: a
   number in range, true or false, or a real number.
 - **Checked twice.** The checker reads every byte before writing and again from the disk afterwards.

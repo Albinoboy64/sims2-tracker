@@ -1958,6 +1958,22 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 1.04, pair clips stretched as the game does, and the animation writer (11 Dec; 3D plan Parts 1f and 1g)
+- **Pair clips (1f, R12).** The second Sim's half is time-stretched to the first's length (key times by f, slopes
+  by 1/f, reach and morph keys too) instead of both being cut to the shorter one. Hand to its target, every pair:
+  none worse; the big hug 8.2 cm at most (0.6% of frames over 5 cm) to 0. With the second Sim leading instead the
+  numbers are the same to 0.1 cm, so the first leads (which half the game takes isn't in the decompile). The
+  Create-a-Sim idle moment (_stance_moment) refuses only hands held on another Sim or an object, as anim_plays.
+  Offered Body poses gain, losing none: the personality idles (active, mean, nice, serious, shy, sloppy) for adults
+  and elders, four for teen boys, shy for children. The teen girl's Relaxed is now her own clip at its middle, hands
+  on her hip and thigh (within 1.2 cm; up to 34 cm from before, where the arm hung free). Every other change: pair
+  frame counts (the stretch) and Studio uses with nothing moved. To be looked at on screen with Part 2's
+  screenshots.
+- **The writer (1g).** dbpf_write.animation keeps real curve slopes (its own, or worked out from the keys either
+  side; 0x12 with in and out slopes where they differ) and writes the made-at size as 1.0; cc_check refuses a
+  slope steeper than the keys either side and a made-at size outside 0.5-2.0. Round trip tested through face3d's
+  reader. Not yet loaded in game: nothing saves an animation until part 4b has.
+
 ### 1.04, hands as the game reaches them, and elders as the game has them (11 Dec; 3D plan Parts 1d and 1e)
 - **Reach (1d, R4/R7/R13).** The clips' reach chains are read (per chain 0x46 bytes, then 0x2B per target: kind 0
   free, 1 on the Sim's own bone, 2 on the other Sim or an object; bone, channel, turn and offset channel by
