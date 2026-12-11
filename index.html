@@ -694,6 +694,8 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .perf-bar { display: inline-block; width: 90px; height: 9px; border-radius: 5px; background: var(--line); overflow: hidden; vertical-align: middle; position: relative; }
 .perf-bar i { display: block; height: 100%; background: var(--accent); }
 .perf-bar::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--muted); }
+.happy-bar::after { display: none; }
+.chip2 .pts { font-weight: 500; opacity: .8; font-variant-numeric: tabular-nums; }
 .tag.chem-pos { background: var(--accent-soft); color: var(--accent-strong); }
 .tag.chem-neg { background: var(--warn-soft); color: var(--ink); }
 .factors { font-size: 0.75rem; }
@@ -1788,7 +1790,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
       <div class="menu-panel col-panel">
         <div class="col-group"><div class="col-list" data-group="base"></div></div>
         <div class="menu-head">More columns</div>
-        <div class="col-group"><label><input type="checkbox" id="showAsp"><span>Aspiration reward points<small>Points each Sim can spend in the Rewards catalog.</small></span></label></div>
+        <div class="col-group"><label><input type="checkbox" id="showAsp"><span>Aspiration points<small>Reward points to spend, and lifetime happiness.</small></span></label></div>
         <div class="col-group"><label><input type="checkbox" id="showSkills"><span>Skills<small>Cooking, Mechanical, Charisma, Body, Logic, Creativity, Cleaning, from 0 to 10.</small></span></label><details class="col-pick"><summary>Choose of the 7</summary><div class="col-list" data-group="sk"></div></details></div>
         <div class="col-group"><label><input type="checkbox" id="showPers"><span>Personality<small>Neat, Outgoing, Active, Playful, Nice, from 0 to 10.</small></span></label><details class="col-pick"><summary>Choose of the 5</summary><div class="col-list" data-group="pe"></div></details></div>
         <div class="col-group"><label><input type="checkbox" id="showInterests"><span>Interests<small>Politics, Money, Environment and the other topics Sims like to talk about, from 0 to 10.</small></span></label><details class="col-pick"><summary>Choose of the 18</summary><div class="col-list" data-group="in"></div></details></div>
@@ -3735,7 +3737,8 @@ function colGroups() {
   if (!has(x => x.asp2)) hide.add("asp2");
   return [
     ["base", null, COLS.filter(c => !hide.has(c[0]))],
-    ["asp", "showAsp", [["asp_points", "Reward points", "num", "Aspiration reward points: what the Sim can spend in the Aspiration Rewards catalog. From your save."]]],
+    ["asp", "showAsp", [["asp_points", "Reward points", "num", "Aspiration reward points: what the Sim can spend in the Aspiration Rewards catalog. From your save."]]
+      .concat(has(x => x.happiness) ? [["happiness", "Lifetime happiness", "num", "Lifetime happiness, 0 to 30,000 (Free Time). From your save."]] : [])],
     ["sk", "showSkills", SKILLS.map(([k, n]) => ["sk_" + k, n, "sk", `${n} skill (0–10), from your save.`])],
     ["pe", "showPers", TRAITS.map(([k, n, o]) => ["pe_" + k, n, "sk", `${n} personality points (0 = ${o}, 10 = ${n}).`])],
     ["more", "showMore", MORE_COLS.filter(([k]) => has(x => moreValue(x, k)))],
@@ -4064,6 +4067,7 @@ function renderInner(flashChanges) {
         if (key.startsWith("sk_")) { const v = s.skills?.[key.slice(3)]; if (v == null) return `<td class="sk"></td>`;
           const p = skillPts(v); return `<td class="sk${p >= 10 ? " max" : p ? " some" : ""}" title="${esc(v)}">${p}</td>`; }
         if (key === "asp_points") return `<td class="num">${s.asp_points ? s.asp_points.toLocaleString() : ""}</td>`;
+        if (key === "happiness") return `<td class="num">${s.happiness ? s.happiness.toLocaleString() : ""}</td>`;
         if (key === "looks") return `<td class="looks">${looksButtons(s, false)}</td>`;
         if (key.startsWith("x_")) return cell(s, key, moreValue(s, key), flashChanges, next);
         if (key.startsWith("in_")) { const v = s.interests?.[+key.slice(3)]; return `<td class="sk${v ? " some" : ""}">${v == null ? "" : Math.round(v)}</td>`; }
@@ -4320,8 +4324,9 @@ function renderSimPanel() {
     const fold = (title, inner) => inner ? `<details class="fold"><summary>${title}</summary>${inner}</details>` : "";
     const life = group("life", "Life &amp; aims", fact("Aspiration", s.aspiration) + fact("Secondary Aspiration", s.asp2)
           + fact("Aspiration Reward Points", s.asp_points ? s.asp_points.toLocaleString() + " to spend in the Rewards catalog" : "")
+          + happinessHtml(s)
           + fact("Zodiac", s.zodiac) + fact("Hobby they were born to love", s.hobby) + fact("Hobby club", s.status?.club ? `Member of the ${s.status.club} club` : "")
-          + fact("Lifetime Want", s.ltw, true)
+          + fact("Lifetime Want", s.ltw ? s.ltw + (s.ltw_points ? ` (${aspPts(s.ltw_points)} points)` : "") : "", true)
           + hobbyHtml(s));
     const work = group("work", "Work &amp; money", fact("Career", career) + fact("Job", s.job) + perfHtml(s) + fact("Family Funds", money(s.funds))
           + fact("Family friends", s.family_friends != null && s.playable ? `${s.family_friends} (careers need these for some promotions)` : "")
@@ -11557,12 +11562,27 @@ function perfHtml(s) {
   const word = perfWord(v).toLowerCase() + (v >= 45 ? ", due a promotion" : v > 15 ? ", may be promoted" : "");
   return `<div class="fact"><b>Job performance</b><span title="${v} from -100 to 100; half their mood is added each shift"><span class="perf-bar"><i style="width:${pct}%"></i></span> ${word}</span></div>`;
 }
+/* Lifetime happiness (Free Time): the game's Lifetime Aspiration Meter, 0 to 30,000, and the Aspiration Benefit Points
+   it has unlocked. benefit_next is [happiness needed, benefit points then], from sims2data.next_benefit. */
+const aspPts = n => (n < 0 ? "−" : "") + Math.abs(n).toLocaleString();
+function happinessHtml(s) {
+  if (!s.happiness) return "";
+  const h = s.happiness, pct = Math.round(h / 300), bp = s.benefit_points || 0, nx = s.benefit_next;
+  const more = nx ? nx[1] - bp : 0;
+  const next = nx ? `${more === 1 ? "the next" : more + " more"} at ${nx[0].toLocaleString()} (${(nx[0] - h).toLocaleString()} to go)` : "all 16 unlocked";
+  return `<div class="fact"><b>Lifetime happiness</b><span title="The game's Lifetime Aspiration Meter, from 0 to 30,000"><span class="perf-bar happy-bar"><i style="width:${pct}%"></i></span> ${h.toLocaleString()} of 30,000</span></div>`
+    + fact("Aspiration Benefit Points", `${bp}${s.benefits_spent ? ` (${s.benefits_spent} spent)` : ""} · ${next}`);
+}
 function wantsHtml(s) {
   if (!s.wants?.length && !s.fears?.length) return "";
+  const chip = (w, i, fear) => {
+    const p = (fear ? s.fear_points : s.want_points)?.[i];
+    return `<span class="chip2${fear ? " fear" : ""}">${fear ? "⚡" : "⭐"} ${esc(w)}${p ? ` <span class="pts" title="Aspiration points ${fear ? "lost" : "gained"} if it comes true">${p > 0 ? "+" : ""}${aspPts(p)}</span>` : ""}</span>`;
+  };
   return `<h3 class="sec">Wants &amp; fears</h3>`
-    + (s.wants?.length ? `<div class="chips">${s.wants.map(w => `<span class="chip2">⭐ ${esc(w)}</span>`).join("")}</div>` : "")
-    + (s.fears?.length ? `<div class="chips" style="margin-top:6px">${s.fears.map(w => `<span class="chip2 fear">⚡ ${esc(w)}</span>`).join("")}</div>` : "")
-    + `<p class="hint">As they were the last time this household was played.</p>`;
+    + (s.wants?.length ? `<div class="chips">${s.wants.map((w, i) => chip(w, i, false)).join("")}</div>` : "")
+    + (s.fears?.length ? `<div class="chips" style="margin-top:6px">${s.fears.map((w, i) => chip(w, i, true)).join("")}</div>` : "")
+    + `<p class="hint">As they were the last time this household was played, with the points each one pays.</p>`;
 }
 async function setHeir(guid, on) {
   try { await api(`/api/notes/${encodeURIComponent(current)}`, {key: guid, field: "heir", value: on ? "Yes" : ""});
@@ -13766,7 +13786,7 @@ function sortVal(s, key) {
   if (key === "bday") return bday(s)?.days ?? null;
   if (key === "looks") return LOOK_RANK[mine(s, "looks")] ?? null;
   if (key === "notes") return notesFor(s.guid).length || null;
-  if (key === "asp_points" || key === "level") return num(s[key]);
+  if (key === "asp_points" || key === "happiness" || key === "level") return num(s[key]);
   if (key === "generation") return num(autoValue(s.guid, key));
   if (key === "role") return autoValue(s.guid, key) || null;
   if (key.startsWith("sk_")) return num(s.skills?.[key.slice(3)]);

@@ -216,6 +216,29 @@
       eq(navStack.length, 0, "the history wasn't forgotten once everything closed");
     });
 
+    await check("Part 6: lifetime happiness and the points each want and fear pays, on a Sim's page", async () => {
+      const s = data.sims.find(x => x.playable && !x.dead && !x.species && !x.gone);
+      const was = {...s}, n = v => v.toLocaleString();
+      Object.assign(s, {happiness: 10540, benefit_points: 5, benefit_next: [12000, 6], ltw: "Become Tycoon", ltw_points: 25000,
+                        wants: ["Meet", "Marry"], want_points: [500, 8000], fears: ["Be sick"], fear_points: [-1000]});
+      try {
+        openPanel({kind: "sim", guid: s.guid, tab: "overview"});
+        await until(() => panel?.kind === "sim" && q("#dBody .happy-bar"), "the lifetime happiness bar");
+        const t = q("#dBody").textContent;
+        ok(t.includes(`${n(10540)} of 30,000`), "the happiness figure");
+        ok(t.includes(`5 · the next at ${n(12000)} (${n(1460)} to go)`), "the next benefit point");
+        ok(t.includes(`Become Tycoon (${n(25000)} points)`), "the lifetime want's points");
+        eq(qa("#dBody .chip2 .pts").map(x => x.textContent), ["+500", "+" + n(8000), "−" + n(1000)], "points on the wants and fears");
+        Object.assign(s, {happiness: 30000, benefit_points: 16}); delete s.benefit_next;
+        renderPanel(); await sleep(0);
+        ok(q("#dBody").textContent.includes("16 · all 16 unlocked"), "a full meter");
+      } finally {
+        for (const k of Object.keys(s)) if (!(k in was)) delete s[k];
+        Object.assign(s, was);
+        await closeAll();
+      }
+    });
+
     await check("v6.84: the tracker's own questions instead of Windows' boxes, and Undo for quick changes", async () => {
       const src = [...document.scripts].map(x => x.textContent).join("\n").replace(/window\.confirm = /g, "");
       ok(!/(^|[^.\w])confirm\(/m.test(src), "a native confirm box is left in the page");

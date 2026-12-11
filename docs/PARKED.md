@@ -9,6 +9,8 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
+- A Sim's page shows their lifetime happiness, with how far it is to the next Aspiration Benefit Point, and the
+  points each want and fear pays. Children's wants now show too.
 - 3D animations play with the game's own timing and smooth curves, so dances, poses and the Photo studio move as they
   do in the game. (Studio 1.04)
 - Hands in two-Sim poses go where the game puts them: on the other Sim's back, neck, shoulder or hand, and a puppy or
@@ -214,11 +216,6 @@ pets.
 ## For the owner to decide in Part 8 (the game keeps these; the tracker doesn't show them yet)
 
 From the Part 6 research (notes G1-G6). Nothing here is built.
-- **Lifetime happiness** (person data 216, with unlock points 217 and unlocks spent 218): the Mansion & Garden
-  lifetime aspiration points each Sim has earned, and the thresholds for its rewards. Could show on a Sim's page.
-- **Want points** (each want's `score` in the game's want files, or its `scoreOverride`): how many aspiration points
-  each of a Sim's wants and fears is worth. The wants themselves are already read. The game picks wants by score, not
-  at random, but nothing about which wants come next is promised.
 - **The aspiration meter from the save** (person data 160, now named by the game's levels in Live): a Sim's page
   could show Platinum / Gold / OK / Low / Near failure as of the last save, for every Sim, not just on the lot.
 - **Permanent platinum** (person data 84, value 0x4, set when the lifetime want is fulfilled): a mark on the Sim's
