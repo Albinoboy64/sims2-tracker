@@ -1963,7 +1963,7 @@ class SceneFiles(TempCase):
                 return "ready"
             def object_stage(self, key, model):
                 return {"slots": [[0.5, 0.2, 0.4, 0.0]], "use": "sit"} if (key, model) == ("sofa", "sofaclub") else None
-        with mock.patch.object(studio, "_object_pieces", lambda planner, model, mats: [piece]), \
+        with mock.patch.object(studio, "_object_pieces", lambda planner, model, mats, lit=False: [piece]), \
                 mock.patch.object(studio, "object_models", lambda planner, key: [["sofaclub", "Club"]] if key == "sofa" else []):
             got = studio.lot_stage(Planner(), hood, 7, "middle", objects=True)
             things = got["things"]
