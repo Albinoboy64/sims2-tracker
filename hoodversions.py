@@ -21,6 +21,7 @@ import stat
 import threading
 import time
 import zipfile
+import zlib
 
 import safefile
 import savebackup
@@ -317,11 +318,27 @@ def _safe_names(z):
     return names
 
 
+DAMAGED_BACKUP = "That backup file is damaged, so it wasn't used. Nothing was changed."
+
+
+def zip_damage(e):
+    """True if `e`, raised while reading a zip, means the zip itself is damaged (found by fuzzing, 3D plan Part 6):
+    packed data that doesn't unpack, a header from a later zip format, or a place Windows can't seek to. A full
+    disk or a file in use is not damage."""
+    return isinstance(e, (zlib.error, EOFError, NotImplementedError, zipfile.LargeZipFile)) or         (isinstance(e, OSError) and e.errno == errno.EINVAL)
+
+
 def extract_backup(zip_path, dst, progress=None):
     """Unpack a neighbourhood backup into the folder `dst` (which mustn't exist yet). The backup has to be
     of the same neighbourhood folder (e.g. both N001)."""
     want = os.path.basename(dst)
-    with zipfile.ZipFile(zip_path) as z:
+    try:
+        z = zipfile.ZipFile(zip_path)
+    except Exception as e:  # noqa: BLE001 - only damage is said as damage
+        if zip_damage(e):
+            raise ValueError(DAMAGED_BACKUP) from None
+        raise
+    with z:
         names = _safe_names(z)
         tops = {n.replace("\\", "/").split("/")[0] for n in names}
         if len(tops) != 1:
@@ -331,8 +348,14 @@ def extract_backup(zip_path, dst, progress=None):
             raise ValueError(f"That backup is of the {top} folder, not {want}.")
         if not any(n.lower() == f"{top}/{top}_neighborhood.package".lower() for n in names):
             raise ValueError("That backup doesn't look like a neighbourhood.")
-        if z.testzip():
-            raise ValueError("That backup file is damaged, so it wasn't used. Nothing was changed.")
+        try:
+            bad = z.testzip()
+        except Exception as e:  # noqa: BLE001 - only damage is said as damage
+            if zip_damage(e):
+                raise ValueError(DAMAGED_BACKUP) from None
+            raise
+        if bad:
+            raise ValueError(DAMAGED_BACKUP)
         total = sum(i.file_size for i in z.infolist())
         _need_space(os.path.dirname(dst), total)
         tmp = dst + safefile.TEMP
@@ -340,7 +363,12 @@ def extract_backup(zip_path, dst, progress=None):
         try:
             done = 0
             for info in z.infolist():
-                got = z.extract(info, tmp)
+                try:
+                    got = z.extract(info, tmp)
+                except Exception as e:  # noqa: BLE001 - only damage is said as damage
+                    if zip_damage(e):
+                        raise ValueError(DAMAGED_BACKUP) from None
+                    raise
                 if not info.is_dir():   # keep the game's file times: a lot file's time is when its household was last played
                     try:
                         t = time.mktime(info.date_time + (0, 0, -1))

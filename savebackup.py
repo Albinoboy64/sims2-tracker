@@ -403,6 +403,14 @@ def read_backup(zip_path, work_dir):
                     raise ValueError("That backup doesn't look right.")
                 z.extract(n, tmp)
         folder = os.path.join(tmp, top)
+    except Exception as e:  # noqa: BLE001 - the callers catch ValueError and zipfile.BadZipFile only
+        import hoodversions
+        sims2data.CHARACTERS.forget(tmp)
+        shutil.rmtree(tmp, ignore_errors=True)
+        if hoodversions.zip_damage(e):
+            raise ValueError("That backup file is damaged.") from None
+        raise
+    try:
         return sims2data.load_neighborhood(folder, with_faces=False)
     finally:
         sims2data.CHARACTERS.forget(tmp)

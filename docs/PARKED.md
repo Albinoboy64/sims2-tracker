@@ -14,7 +14,9 @@ Last checked: 6 December 2026, at 7.80.
 
 - **For the next release, from the Part 6 Downloads work:** add to What's new: "Custom content: the Damaged files
   check now follows the game's own loader. It says which files the game won't open, which can crash it while it
-  loads, and which open with only some parts missing." Take this off when that release is made.
+  loads, and which open with only some parts missing." and "Small fixes: a damaged backup file now says it's
+  damaged when you compare or restore it, one damaged record no longer blanks a neighbourhood map, and one
+  damaged Sim no longer makes a neighbourhood take minutes to open." Take this off when that release is made.
 
 - **Tidy the Live link's header comments** (TS2Tracker.lua lines 1-22 still describe 2 ms and 600-question frames
   and live.json relationships). Do it with the next real Live link change: the tracker compares the script byte for

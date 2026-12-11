@@ -317,6 +317,9 @@ EYE_GENES = {"32dee745": "Dark Brown", "e43f3360": "Light Blue", "2d6839c5": "Da
 # Skin tone names are the game's own (its "skintone" catalog records, Catalog\Skins\Skins.package).
 SKIN_GENES = {"00000001": "Light", "00000002": "Medium", "00000003": "Medium-Dark", "00000004": "Dark"}
 GUID_OFFSET = {0x20: 0x162, 0x2C: 0x19E, 0x33: 0x1D6, 0x36: 0x1DC}
+# For record versions the tracker hasn't seen, the character ID is looked for only up to here: well past the known
+# offsets above, and it keeps a damaged record size from making the search read megabytes (found by fuzzing).
+GUID_SEARCH_END = 0x800
 O_NO_GENES = 0x156   # person data index 0xA5 (offset 0x0C + 2 x index): "passes on no genes"
 
 # Skills and personality, stored as 0-1000 (the game shows 0-10). Skill offsets were
@@ -703,7 +706,7 @@ def _sim_guid(d, version, known, guessed=None):
         if off is None or off + 4 > len(d):
             return None
         return _u32(d, off)
-    for o in range(0x160, len(d) - 3, 2):
+    for o in range(0x160, min(len(d), GUID_SEARCH_END) - 3, 2):
         g = _u32(d, o)
         if g in known:
             return g
@@ -724,7 +727,7 @@ def guess_guid_offsets(records, known):
     for ver, ds in by_ver.items():
         hits = {}
         for d in ds:
-            for o in range(0x160, len(d) - 3, 2):
+            for o in range(0x160, min(len(d), GUID_SEARCH_END) - 3, 2):
                 if _u32(d, o) in known:
                     hits[o] = hits.get(o, 0) + 1
         best = max(hits.items(), key=lambda kv: (kv[1], -kv[0]), default=(None, 0))

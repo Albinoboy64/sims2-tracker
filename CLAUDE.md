@@ -111,6 +111,11 @@ heading.
   parts (12-21 s each); the other test files take about 70 s one after another and run in three groups balanced by
   each file's measured time (`took` in `tools\build_portable.py`; 32 s down to 22 s). Update `took` when a test file
   gets much slower or faster.
+- After a change to the package readers (`dbpf.py`, `ccscan.read_package`, `cc.py`, `face3d._package_index`) or any
+  reader of game files: `py -B tools\reader_regress.py run` with `--code` on the old code (`git archive`) and
+  without, on a copy of a user folder and on the game folder, then `compare` (everything identical except the
+  changes listed first); and `py -B tools\reader_fuzz.py <copy of a user folder>` (damaged copies through every
+  reader). The readers follow the game's own loader (research G8; README "How the game opens a package").
 - To wait for something in a test, use `helpers.wait_for(test, what)`, not a sleep loop: it returns as soon as the
   thing happens and fails with a clear message after 20 s.
 - To try a change by hand on real-looking data: `py tools\scratch_server.py <scratch folder> --copy-saves` (copies
