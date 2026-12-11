@@ -1374,6 +1374,12 @@ Create parts) fill the window.
   pixels) in `<data>\studio\pictures`, listed in `kept.json`, shown under "Studio pictures" on each pictured Sim's
   page with Remove and Undo; never written to the game's Album. Not yet: story pages (several shots and text as one
   picture), MP4, sound (step 9).
+- **1.04**: couple poses as the game stands them (R8, checked in game 11 Dec 2026): each half played as made, the
+  second Sim 0.7 m to the first one's left; 0.12's mirror is gone. A scene saved with a couple on one spot opens
+  with each Sim moved to where it was drawn (twice its own sideways offset across), so it looks as it did; a pose
+  saved mirrored is put back as made. Wedding line-ups put the couple on the marks either side of the middle. Two
+  elders get no couple pose, as in the game. Animations: one-offs hold their last frame, the next fades in over
+  233 ms (S3.fadePose), and Stop fades back to the pose.
 - **0.12** (owner's requests): couple poses the right way round. The game's six couple portrait poses came with each
   Sim's offset to one side mirrored, so the two stood on the wrong sides: an arm round the shoulder reached into the
   air and a kiss on the cheek missed (each hand 50-80 cm from the other Sim). Mirrored back when Scene loads a couple

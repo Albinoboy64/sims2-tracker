@@ -1958,6 +1958,28 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 1.04, changing animations and couple portraits as the game does (11 Dec; 3D plan Part 2)
+- **Loops and one-offs (2d, R6, 4a).** face3d.clip_loops: a clip loops when the game names it so ("-loop", a
+  breathing idle, a dance); the frames carry "loop". A one-off holds its last frame (in game: held 0.75-1.0 s, then
+  the next move eased in over 0.15-0.35 s). The tracker's Whole body gains Play again for one-offs.
+- **The fade (2a-2c, R1).** The frames carry "parents" (each bone's nearest drawn parent), and the pages blend each
+  bone's turn and place relative to it over 233 ms (half a clip under 467 ms), straight-line weight: F3D_FADE in
+  index.html, S3.fadePose in s3math.js, the same sums, each with its own tests (an arm keeps its length half way).
+  Used by the tracker's Whole body (animation to animation; a still Body pose has no bones, so None cuts back), its
+  Photo studio (play from the posed Sims, Stop back to them) and Studio's two-Sim moves, game moves and Stop. Not
+  done: a bone the new clip doesn't key staying on the old clip (our frames carry every bone).
+- **Couple portraits (2e, R8, 4a).** COUPLE_GAP 0.7: the second Sim on the first one's left, both facing the same
+  way, halves as made; couple_contacts finds the partner on that mark. Measured on the six poses, adult pair (hand
+  nearest the partner's body, hips apart): one spot as the tracker had them 11-53 cm and B on A's right in all six;
+  Studio's mirror 7-19 cm; the game's marks 8-15 cm, hips 0.32-0.48 m (in game 0.35-0.40), B on A's left in all six.
+  Studio's mirror gone; a scene saved with a couple on one spot opens with each Sim moved to where it was drawn.
+  Two elders get no couple pose (in game: Pictest and the Goodies).
+- **Regression (1f against Part 2).** Faces and babies' faces identical; the whole-body hashes that changed carry the
+  offered Body poses (1f) and the pets' new frame fields. Offered lists identical. Animations: 115 outputs and the
+  pairs gain "loop" and "parents" with nothing moved; the teen-with-adult couple poses move the hand on the partner
+  2-54 mm (to where the partner stands on the game's mark, as drawn); same-age couple poses don't change.
+- **2f.** s3view.js's skinning comment brought up to date.
+
 ### 1.04, pair clips stretched as the game does, and the animation writer (11 Dec; 3D plan Parts 1f and 1g)
 - **Pair clips (1f, R12).** The second Sim's half is time-stretched to the first's length (key times by f, slopes
   by 1/f, reach and morph keys too) instead of both being cut to the shorter one. Hand to its target, every pair:

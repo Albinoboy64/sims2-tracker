@@ -88,6 +88,21 @@
       ok(data.pets.some(p => p.first === "Porthos"), "Porthos isn't among the pets");
     });
 
+    await check("Studio 1.04: an animation fades into the next over 233 ms, each limb keeping its length", async () => {
+      const F = window.F3D_FADE || F3D_FADE, ax = (q, deg) => { const h = deg * Math.PI / 360; return [0, Math.sin(h), 0, Math.cos(h)]; };
+      // a shoulder at 1.4 m, an upper arm and forearm 0.3 m each, posed down and then up
+      const anim = {bones: [0, 1, 2], parents: [-1, 0, 1]}, tree = F.treeOf(anim);
+      const pose = (a, b) => { const s = {q: ax(0, a), t: [0, 0, 1.4]}, r = x => [x[0] * Math.cos(a * Math.PI / 180), 0, -x[0] * Math.sin(a * Math.PI / 180)];
+        const e = r([0.3, 0, 0]), el = {q: s.q, t: [e[0], 0, 1.4 + e[2]]};
+        return [s, el, {q: s.q, t: [el.t[0] + e[0], 0, el.t[2] + e[2]]}]; };
+      const down = pose(80), up = pose(-80);
+      ok(JSON.stringify(F.blend(down, up, 0, tree)[2].t) === JSON.stringify(down[2].t.map(Number)) || Math.hypot(...F.blend(down, up, 0, tree)[2].t.map((c, i) => c - down[2].t[i])) < 1e-9, "a fade doesn't start on the old pose");
+      ok(F.blend(down, up, 1, tree) === up, "a fade doesn't end on the new pose");
+      const mid = F.blend(down, up, 0.5, tree), d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      ok(Math.abs(d(mid[1].t, mid[0].t) - 0.3) < 1e-9 && Math.abs(d(mid[2].t, mid[1].t) - 0.3) < 1e-9, "the arm changed length half way through a fade");
+      ok(Math.abs(F.fadeMs(4000) - 700 / 3) < 1e-9 && F.fadeMs(300) === 150, "a fade isn't 233 ms, or half a short clip");
+    });
+
     await check("names from the save are shown as text, never run", async () => {
       ok(qa("#grid .simlink").some(b => b.textContent.startsWith("<img")), "the trap name isn't shown as text");
       ok(qa("#grid .hh-name").some(b => /<b>bold<\/b>/i.test(b.textContent)), "the trap household isn't shown as text");

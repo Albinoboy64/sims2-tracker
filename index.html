@@ -7333,6 +7333,72 @@ const F3D_HAND_SHAPES = {open: {thumb: [0, 0, 0], index: [0, 0], mid: [0, 0], pi
   thumbsup: {thumb: [0, 0, 0], index: [82, 95], mid: [86, 96], pinky: [88, 98]},
   peace: {thumb: [40, -20, -60], index: [0, 0], mid: [0, 0], pinky: [88, 98]}};
 let f3dStudioView = null;   // (7.80) the photo studio's 3D view, as f3dBigView is the bigger view's (page checks look at it)
+/* (Studio 1.04, plan 2b) Changing from one animation or pose to another as the game does: over 233 ms (half the clip
+   if it's shorter than 467 ms), a straight-line weight, each bone's turn and place blended relative to its parent
+   (spherically, or a plain blend when the two turns are nearly the same), so limbs keep their length on the way.
+   bones: [bone number] = {q, t} in the room; a tree says each bone's nearest drawn parent (treeOf: face3d's "parents"
+   with the frames; treeOfSk: a posed skeleton). The same sums as Studio's S3.fadePose. */
+const F3D_FADE = (() => {
+  const MS = 700 / 3;
+  const qmul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+  const conj = q => [-q[0], -q[1], -q[2], q[3]];
+  const qrot = (q, v) => {
+    const [x, y, z, w] = q, tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]);
+    return [v[0] + w * tx + (y * tz - z * ty), v[1] + w * ty + (z * tx - x * tz), v[2] + w * tz + (x * ty - y * tx)];
+  };
+  const slerp = (a, b, t) => {
+    let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+    const s = d < 0 ? -1 : 1; d *= s;
+    if (d > 0.9995) { const q = a.map((c, i) => c + (s * b[i] - c) * t), n = Math.hypot(...q) || 1; return q.map(c => c / n); }
+    const th = Math.acos(d), k0 = Math.sin((1 - t) * th) / Math.sin(th), k1 = s * Math.sin(t * th) / Math.sin(th);
+    return a.map((c, i) => k0 * c + k1 * b[i]);
+  };
+  const lerp = (a, b, t) => [0, 1, 2].map(c => a[c] + (b[c] - a[c]) * t);
+  const local = (P, X) => { const c = conj(P.q); return {q: qmul(c, X.q), t: qrot(c, [X.t[0] - P.t[0], X.t[1] - P.t[1], X.t[2] - P.t[2]])}; };
+  const fadeMs = clipMs => Math.max(1, Math.min(MS, (clipMs || 0) / 2 || MS));
+  const treeOf = anim => {
+    if (!anim?.parents || anim.parents.length !== anim.bones?.length) return null;
+    const parent = {}, order = [], seen = new Set(), add = k => {
+      if (seen.has(k)) return;
+      seen.add(k);
+      if (anim.parents[k] >= 0) add(anim.parents[k]);
+      order.push(anim.bones[k]);
+    };
+    anim.bones.forEach((b, k) => { parent[b] = anim.parents[k] >= 0 ? anim.bones[anim.parents[k]] : -1; });
+    anim.bones.forEach((b, k) => add(k));
+    return {order, parent};
+  };
+  const treeOfSk = sk => {
+    if (!sk?.num) return null;
+    const parent = {}, order = [];
+    sk.num.forEach((n, i) => {
+      if (n < 0) return;
+      let p = sk.parent[i];
+      while (p >= 0 && sk.num[p] < 0) p = sk.parent[p];
+      parent[n] = p >= 0 ? sk.num[p] : -1; order.push(n);
+    });
+    return {order, parent};
+  };
+  const blend = (from, to, w, tree) => {
+    if (!from || !to || w >= 1) return to;
+    w = Math.max(0, w);
+    const out = [], order = tree?.order || to.map((x, b) => b).filter(b => to[b]);
+    for (const b of order) {
+      const f = from[b], g = to[b];
+      if (!g) continue;
+      if (!f) { out[b] = g; continue; }
+      const p = tree ? tree.parent[b] : -1;
+      if (p === undefined || p < 0 || !from[p] || !to[p] || !out[p]) { out[b] = {q: slerp(f.q, g.q, w), t: lerp(f.t, g.t, w)}; continue; }
+      const lf = local(from[p], f), lg = local(to[p], g), q = slerp(lf.q, lg.q, w), t = lerp(lf.t, lg.t, w), P = out[p];
+      const r = qrot(P.q, t);
+      out[b] = {q: qmul(P.q, q), t: [r[0] + P.t[0], r[1] + P.t[1], r[2] + P.t[2]]};
+    }
+    to.forEach((g, b) => { if (g && !out[b]) out[b] = g; });
+    return out;
+  };
+  return {MS, fadeMs, treeOf, treeOfSk, blend};
+})();
 function f3dStudio(d, who) {
   if (!d?.fetchSim || !who.length) return;
   F3D_LOOK = d.portrait?.lights?.length ? d.portrait : F3D_GAME_LOOK;
@@ -7595,12 +7661,16 @@ function f3dStudio(d, who) {
   const pieceFor = where => items.find(it => it.slots.length > 1 && it.use === (where === "sofa" ? "sit" : "bed"));
   const pairsFor = (a, b) => (a?.stage?.pairs || []).filter(([k, , d, r]) => r.includes("a") && (typeof d !== "string" || !["sofa", "bed"].includes(d) || pieceFor(d))
     && (b?.stage?.pairs || []).some(p => p[0] === k && p[3].includes("b")));
-  const couplesFor = (a, b) => (a?.stage?.couples || []).filter(([k, , r]) => r.includes("a") && (b?.stage?.couples || []).some(p => p[0] === k && p[2].includes("b")));
+  // (Studio 1.04, 4a in game) the game gives two elders no couple portrait pose (an elder with an adult can have one)
+  const couplesFor = (a, b) => (a?.sim?.age === "Elder" && b?.sim?.age === "Elder" ? [] : a?.stage?.couples || []).filter(([k, , r]) => r.includes("a") && (b?.stage?.couples || []).some(p => p[0] === k && p[2].includes("b")));
   const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
   const frameReader = anim => {   // face3d.anim_frames: every bone's place in the room, ANIM_FPS frames a second
     const data = new Float32Array(bytes(anim.data)), nb = anim.bones.length;
     const morph = anim.morph && {names: anim.morph.names, data: new Float32Array(bytes(anim.morph.data))};
-    return {fps: anim.fps, frames: anim.frames, bonesAt: at => {
+    return {fps: anim.fps, frames: anim.frames, once: anim.loop === false, tree: F3D_FADE.treeOf(anim),
+      // (Studio 1.04) the frame it's at after ms: a one-off holds its last, a loop goes round
+      frameAt: ms => anim.loop === false ? Math.min(ms * anim.fps / 1000, anim.frames - 1) : (ms * anim.fps / 1000) % anim.frames,
+      bonesAt: at => {
       const f0 = Math.floor(at) % anim.frames, f1 = (f0 + 1) % anim.frames, w = at - Math.floor(at), bones = [];
       anim.bones.forEach((b, k) => {
         const o = 7 * (f0 * nb + k), p = 7 * (f1 * nb + k);
@@ -7616,11 +7686,32 @@ function f3dStudio(d, who) {
       return out;
     }};
   };
-  const stopPlay = () => {
+  // (Studio 1.04) Sims faded from the moment they were shown at back to their own poses, over the game's 233 ms
+  let fading = null;
+  const fadeBack = (who, held) => {
+    const t0 = performance.now(), me = fading = {raf: 0};
+    const tick = now => {
+      if (fading !== me || playing || closed || !view) return;
+      const w = (now - t0) / F3D_FADE.MS;
+      for (const x of who) {
+        if (!x.sk || x.slot === undefined) continue;
+        const to = bonesOf(x.sk, world(x.sk));
+        view.poseActor(x.i, held.get(x) ? F3D_FADE.blend(held.get(x), to, w, F3D_FADE.treeOfSk(x.sk)) : to);
+      }
+      view.draw(yaw, -pitch * deg, zoom, lift, pan);
+      if (w < 1) me.raf = requestAnimationFrame(tick);
+      else fading = null;
+    };
+    me.raf = requestAnimationFrame(tick);
+  };
+  const stopPlay = (fade = false) => {
+    if (fading) { cancelAnimationFrame(fading.raf); fading = null; }
     if (!playing) return;
     cancelAnimationFrame(playing.raf);
     const was = playing; playing = null;
+    const held = new Map(was.who.map(x => [x, x.shown?.bones]));
     for (const x of was.who) { posed(x); view?.express(d.expressions?.[x.expr] || null, x.i); }
+    if (fade) fadeBack(was.who, held);
   };
   const playPair = async key => {
     stopPlay(); playErr = "";
@@ -7651,6 +7742,8 @@ function f3dStudio(d, who) {
       if (closed) return;
       show();
       const runs = [[A, frameReader(ra.face.anim)], [B, frameReader(rb.face.anim)]], t0 = performance.now();
+      // (Studio 1.04) each faded in from the pose it had, over the game's 233 ms (F3D_FADE)
+      const from = new Map([A, B].map(x => [x, x.sk ? bonesOf(x.sk, world(x.sk)) : null]));
       const me = playing = {who: [A, B], raf: 0};
       place();   // (no handles while it plays; Stop on, posing off)
       $("#f3dStudioStop") && ($("#f3dStudioStop").disabled = false);
@@ -7660,8 +7753,10 @@ function f3dStudio(d, who) {
       const tick = now => {
         if (playing !== me || closed || !view) return;
         for (const [x, r] of runs) {
-          const at = ((now - t0) * r.fps / 1000) % r.frames;
-          const face = r.faceAt(at), bones = r.bonesAt(at);
+          const ms = now - t0, at = r.frameAt(ms), fadeMs = F3D_FADE.fadeMs(r.frames * 1000 / r.fps);
+          let bones = r.bonesAt(at);
+          if (from.get(x) && ms < fadeMs) bones = F3D_FADE.blend(from.get(x), bones, ms / fadeMs, r.tree);
+          const face = r.faceAt(at);
           if (face) view.express(face, x.i);
           view.poseActor(x.i, bones);
           x.shown = {bones, face};   // (Save picture keeps this moment)
@@ -7682,8 +7777,12 @@ function f3dStudio(d, who) {
     const A = actors[sel], B = actors[other];
     coupleKey = key;
     A.stance = key ? `c-${key}-a` : ""; B.stance = key ? `c-${key}-b` : "";
-    if (key) Object.assign(places[B.i], places[A.i]);   // (the game's couple portraits are made in one space)
-    else Object.assign(places[B.i], {x: places[A.i].x - gap, y: places[A.i].y, turn: places[A.i].turn});
+    // (Studio 1.04, R8 and the 4a in-game check) as the game stands a couple portrait: the second Sim 0.7 m to the
+    // first one's left, both facing the same way, each half played as made (before, both stood on one spot, which put
+    // them on the wrong sides)
+    const pa = places[A.i], t = pa.turn || 0;
+    if (key) Object.assign(places[B.i], {x: pa.x - gap * Math.cos(t), y: pa.y - gap * Math.sin(t), turn: t});
+    else Object.assign(places[B.i], {x: pa.x - gap, y: pa.y, turn: pa.turn});
     A.busy = B.busy = true; show();
     await load(A, B); await load(B, A);
     if (!closed) show();
@@ -7886,7 +7985,7 @@ function f3dStudio(d, who) {
       if (!pairsFor(actors[sel], actors[other]).some(p => p[0] === pairKey)) pairKey = "";
       if (was && pairKey) playPair(pairKey); else show();
     });
-    $("#f3dStudioStop") && ($("#f3dStudioStop").onclick = () => { stopPlay(); show(); });
+    $("#f3dStudioStop") && ($("#f3dStudioStop").onclick = () => { stopPlay(true); show(); });
     $("#f3dStudioCouple") && ($("#f3dStudioCouple").onchange = e => couplePose(e.target.value));
     $("#f3dStudioAdd").onchange = e => { if (e.target.value) addItem(e.target.value); };
     lb.querySelectorAll("[data-item-del]").forEach(btn => btn.onclick = () => {
@@ -8595,10 +8694,15 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
       const ms = now - me.t0 - me.away;
       if (ms !== me.last) {
         me.last = ms;
+        // (Studio 1.04) a one-off plays once and holds its last frame, as the game does; a loop goes round
+        const bodyAt = bodyAnim && (bodyAnim.once ? Math.min(ms * bodyAnim.fps / 1000, bodyAnim.frames - 1) : (ms * bodyAnim.fps / 1000) % bodyAnim.frames);
         if (faceAnim) faceTo(morphAt(faceAnim.morph, faceAnim.frames, (ms * faceAnim.fps / 1000) % faceAnim.frames));
-        else if (bodyAnim?.morph) faceTo(morphAt(bodyAnim.morph, bodyAnim.frames, (ms * bodyAnim.fps / 1000) % bodyAnim.frames));
+        else if (bodyAnim?.morph) faceTo(morphAt(bodyAnim.morph, bodyAnim.frames, bodyAt));
         if (bodyAnim) {
-          const bones = bodyAnim.bonesAt((ms * bodyAnim.fps / 1000) % bodyAnim.frames);
+          let bones = bodyAnim.bonesAt(bodyAt);
+          // (Studio 1.04) faded in from the pose shown before over the game's 233 ms (F3D_FADE)
+          if (bodyAnim.from && ms < bodyAnim.fadeMs) bones = F3D_FADE.blend(bodyAnim.from, bones, ms / bodyAnim.fadeMs, bodyAnim.tree);
+          bodyAnim.shown = bones;
           for (const pt of bodyAnim.skinned) pose(pt, bones);
         }
         view.draw(view.yaw, view.tilt, view.zoom, view.lift);
@@ -8608,8 +8712,10 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
     me.raf = requestAnimationFrame(tick);
   };
   const halt = () => { if (playing) { cancelAnimationFrame(playing.raf); clearTimeout(playing.raf); } playing = null; };
-  // a body animation (face3d.anim_frames) on the meshes sent at rest with their bone data
-  const play = anim => {
+  // a body animation (face3d.anim_frames) on the meshes sent at rest with their bone data; from: what shown() gave
+  // (another animation's moment), to fade in from
+  const play = (anim, from = null) => {
+    halt();
     bodyAnim = null;
     const data = new Float32Array(bytes(anim.data)), nb = anim.bones.length, skinned = parts.filter(pt => pt.skin);
     if (!skinned.length || !anim.frames) { if (!faceAnim) halt(); return false; }
@@ -8623,10 +8729,13 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
       });
       return bones;
     };
-    bodyAnim = {fps: anim.fps, frames: anim.frames, bonesAt, skinned, morph: decodeMorph(anim.morph)};
+    bodyAnim = {fps: anim.fps, frames: anim.frames, bonesAt, skinned, morph: decodeMorph(anim.morph), once: anim.loop === false,
+                tree: F3D_FADE.treeOf(anim), from: from?.bones || null, fadeMs: F3D_FADE.fadeMs(anim.frames * 1000 / anim.fps), shown: null};
     loop();
     return true;
   };
+  // the body animation's moment on screen now (for the next one to fade in from), or null
+  const shown = () => bodyAnim?.shown ? {bones: bodyAnim.shown} : null;
   // a face animation (face3d.FACE_ANIMS: {fps, frames, names, data}); null stops it (the body's own face, or the
   // chosen expression, comes back)
   const playFace = fa => {
@@ -8661,7 +8770,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
     const pl = places[actor] || {turn: 0}, c = Math.cos(pl.turn || 0), sn = Math.sin(pl.turn || 0);
     return [c * x + sn * y, -sn * x + c * y, z];
   };
-  const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], range, gl, express, play, playFace, stop, poseActor, project, unproject, placed, places,
+  const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], range, gl, express, play, playFace, stop, shown, poseActor, project, unproject, placed, places,
     // pan (the photo studio): the point looked at moved across the floor from the middle, [x, y] in metres
     draw(yaw, tilt = 0, zoom = 1, lift = 0, pan = view.pan) {
     Object.assign(view, {yaw, tilt, zoom, lift, pan});
@@ -8767,7 +8876,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
 /* The bigger view: one face filling most of the window, in the same pop-up as the life-stage pictures.
    Drag to turn it (sideways and up and down), scroll or + and - to zoom, arrow keys to turn it too;
    the buttons switch between the parents and each age. */
-let f3dBigView = null;
+let f3dBigView = null, bigShownKey = null;
 function f3dBig(d, A, B, key) {
   F3D_LOOK = d.portrait?.lights?.length ? d.portrait : F3D_GAME_LOOK;
   const kid = d.sex === "f" ? "daughter" : "son";
@@ -8824,6 +8933,9 @@ function f3dBig(d, A, B, key) {
   const show = () => {
     const it = items[cur];
     $("#lbTitle").textContent = it.title;
+    // (Studio 1.04) the moment of the animation on screen, for the next one of this Sim's to fade in from
+    const fadeFrom = f3dBigView && bigShownKey === it.key ? f3dBigView.shown?.() : null;
+    bigShownKey = it.key;
     f3dBigView?.close();
     const spinning = !!spin;
     stopSpin();
@@ -8847,7 +8959,9 @@ function f3dBig(d, A, B, key) {
         + (whole && posed?.stances?.length > 1 ? `<label class="f3d-field"><span>Body pose</span><select id="f3dStance"${wholeBusy || animKey ? " disabled" : ""}${animKey ? ' title="Choose None under Animation to pick a pose"' : ""}>`
           + posed.stances.map(k => `<option value="${esc(k)}"${k === (posed.stance || "stand") ? " selected" : ""}>${esc(F3D_STANCES[k] || k)}</option>`).join("") + `</select></label>` : "")
         + (whole && posed?.anims?.length ? `<label class="f3d-field"><span>Animation</span><select id="f3dAnim"${animBusy ? " disabled" : ""}><option value="">None</option>`
-          + posed.anims.map(k => `<option value="${esc(k)}"${k === animKey ? " selected" : ""}>${esc(F3D_ANIMS[k] || k)}</option>`).join("") + `</select></label>` : "")
+          + posed.anims.map(k => `<option value="${esc(k)}"${k === animKey ? " selected" : ""}>${esc(F3D_ANIMS[k] || k)}</option>`).join("") + `</select></label>`
+          // (Studio 1.04) a one-off holds its last pose, as in the game: this plays it again
+          + (animKey && stage?.anim?.loop === false ? `<button type="button" class="btn small" id="f3dAnimAgain" title="Play the animation again from the start">Play again</button>` : "") : "")
         + (stage?.pet ? "" : `<label class="f3d-field"><span>Face</span><select id="f3dFaceAnim"><option value="">Still</option>`
           + F3D_FACE_ANIMS.map(([k, t]) => `<option value="${k}"${k === faceKey ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select></label>`)
         + (!whole && d.fetchWhole ? `<p class="hint">Body poses and animations are in Whole body.</p>` : "")
@@ -8857,7 +8971,7 @@ function f3dBig(d, A, B, key) {
       + `<button type="button" class="btn small" id="f3dBigSave" title="Save this face as a picture in your Downloads folder">Save picture</button></div></div></div>`;
     const cv = $("#f3dBigCv");
     f3dBigView = stage ? f3dView(cv, stage, ref, () => $("#f3dBigWait")?.remove(), {whole, roomy: !!(animKey && stage.anim)}) : null;
-    if (f3dBigView && animKey && stage.anim) f3dBigView.play(stage.anim);
+    if (f3dBigView && animKey && stage.anim) f3dBigView.play(stage.anim, fadeFrom);
     if (f3dBigView && faceKey && F3D_FACE_GOT.get(faceKey)) f3dBigView.playFace(F3D_FACE_GOT.get(faceKey));
     if (f3dBigView) f3dBigView.onDead = () => { if (!closed) show(); };   // (7.81) taken away for good: made again
     if (!stage) $("#f3dBigWait").textContent = "This face couldn't be shown head to toe.";
@@ -8914,6 +9028,7 @@ function f3dBig(d, A, B, key) {
       if (got?.error || !got) { faceErr = `Couldn't play the face animation: ${(got?.error || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; faceKey = ""; return show(); }
       if (faceKey === e.target.value) f3dBigView?.playFace(got);
     });
+    $("#f3dAnimAgain") && ($("#f3dAnimAgain").onclick = () => { if (f3dBigView && stage?.anim) f3dBigView.play(stage.anim, f3dBigView.shown()); });
     // an animation for this face: asked for once, then kept; None goes back to the pose
     $("#f3dAnim") && ($("#f3dAnim").onchange = async e => {
       const key = e.target.value, at = `${key}|${it.key}`;

@@ -18,6 +18,9 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
   or ease a stiff neck. Adults and elders can cry. (Studio 1.04)
 - More Body poses in 3D faces: the personality poses (active, mean, nice, serious, shy, sloppy) where a hand rests on
   the Sim's own hip or thigh, and two-Sim moves play in full at the first Sim's pace. (Studio 1.04)
+- Animations change smoothly, fading into the next over a quarter of a second as in the game, and a one-off (a shrug,
+  a hug) holds its last pose until you play it again. Couple portraits stand as the game stands them, the second Sim
+  on the first one's left. (Studio 1.04)
 
 ## Small tidy-ups
 

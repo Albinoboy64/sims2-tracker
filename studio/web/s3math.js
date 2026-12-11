@@ -617,6 +617,54 @@
     const th = Math.acos(d), k0 = Math.sin((1 - t) * th) / Math.sin(th), k1 = s * Math.sin(t * th) / Math.sin(th);
     return a.map((c, i) => k0 * c + k1 * b[i]);
   };
+  // (Studio 1.04, plan 2b) changing from one animation or pose to another as the game does: over 233 ms (half the
+  // clip if it's shorter than 467 ms), a straight-line weight, each bone's turn and place blended relative to its
+  // parent (slerp, a plain blend when the turns are nearly the same), so limbs keep their length on the way. bones:
+  // [bone number] = {q, t}; a tree gives each bone's nearest drawn parent (treeOf: face3d's "parents" with the frames;
+  // treeOfSk: a skeleton). The same sums as the tracker's F3D_FADE (index.html).
+  const FADE_MS = 700 / 3;
+  const fadeMs = clipMs => Math.max(1, Math.min(FADE_MS, (clipMs || 0) / 2 || FADE_MS));
+  const treeOf = anim => {
+    if (!anim?.parents || anim.parents.length !== anim.bones?.length) return null;
+    const parent = {}, order = [], seen = new Set(), put = k => {
+      if (seen.has(k)) return;
+      seen.add(k);
+      if (anim.parents[k] >= 0) put(anim.parents[k]);
+      order.push(anim.bones[k]);
+    };
+    anim.bones.forEach((b, k) => { parent[b] = anim.parents[k] >= 0 ? anim.bones[anim.parents[k]] : -1; });
+    anim.bones.forEach((b, k) => put(k));
+    return {order, parent};
+  };
+  const treeOfSk = sk => {
+    if (!sk?.num) return null;
+    const parent = {}, order = [];
+    sk.num.forEach((n, i) => {
+      if (n < 0) return;
+      let p = sk.parent[i];
+      while (p >= 0 && sk.num[p] < 0) p = sk.parent[p];
+      parent[n] = p >= 0 ? sk.num[p] : -1; order.push(n);
+    });
+    return {order, parent};
+  };
+  const fadePose = (from, to, w, tree) => {
+    if (!from || !to || w >= 1) return to;
+    w = Math.max(0, w);
+    const out = [], order = tree?.order || to.map((x, b) => b).filter(b => to[b]);
+    const local = (P, X) => { const c = conj(P.q); return {q: qmul(c, X.q), t: qrot(c, sub(X.t, P.t))}; };
+    const lerp = (a, b) => add(a, scale(sub(b, a), w));
+    for (const b of order) {
+      const f = from[b], g = to[b];
+      if (!g) continue;
+      if (!f) { out[b] = g; continue; }
+      const p = tree ? tree.parent[b] : -1;
+      if (p === undefined || p < 0 || !from[p] || !to[p] || !out[p]) { out[b] = {q: slerp(f.q, g.q, w), t: lerp(f.t, g.t)}; continue; }
+      const lf = local(from[p], f), lg = local(to[p], g), P = out[p];
+      out[b] = {q: qmul(P.q, slerp(lf.q, lg.q, w)), t: add(qrot(P.q, lerp(lf.t, lg.t)), P.t)};
+    }
+    to.forEach((g, b) => { if (g && !out[b]) out[b] = g; });
+    return out;
+  };
   const near = (a, b, e = 1e-6) => (Array.isArray(a) ? a.every((c, i) => Math.abs(c - b[i]) < e) : Math.abs(a - b) < e);
   // (0.30) "move like a Sims 2 animation": the game's own animations go pose to pose, each move easing out of one
   // pose and into the next, where a person's movement is full of small shakes and drifts. seq: each frame's turns of
@@ -753,6 +801,17 @@
     const qn = axisQ([0, 0, 1], 90 * deg).map(c => -c);   // (the same turn written the other way)
     t(near(slerp([0, 0, 0, 1], qn, 0.5).map(Math.abs), axisQ([0, 0, 1], 45 * deg)), "the shorter way round, however the turn is written");
     t(near(slerp(q90, q90, 0.3), q90), "between a turn and itself it stays");
+    // (1.04) a fade between two poses: the ends are the poses, and an arm keeps its length half way
+    const fArm = skeleton([["root", -1, 0, 0, 0, 0, 1, 0, 0, 0], ["up", 0, 1, 0, 0, 0, 1, 0, 0, 1.4], ["fore", 1, 2, 0, 0, 0, 1, 0.3, 0, 0], ["hand", 2, 3, 0, 0, 0, 1, 0.3, 0, 0]]);
+    const fDown = copySk(fArm), fUp = copySk(fArm);
+    fDown.q[1] = axisQ([0, 1, 0], 80 * deg); fUp.q[1] = axisQ([0, 1, 0], -80 * deg); fUp.q[2] = axisQ([0, 0, 1], 60 * deg);
+    const Bd = bonesOf(fDown, world(fDown)), Bu = bonesOf(fUp, world(fUp)), tr = treeOfSk(fArm);
+    t(near(fadePose(Bd, Bu, 0, tr)[3].t, Bd[3].t, 1e-9) && near(fadePose(Bd, Bu, 1, tr)[3].t, Bu[3].t, 1e-9), "a fade starts and ends on its poses");
+    const fMid = fadePose(Bd, Bu, 0.5, tr);
+    t(Math.abs(len(sub(fMid[2].t, fMid[1].t)) - 0.3) < 1e-9 && Math.abs(len(sub(fMid[3].t, fMid[2].t)) - 0.3) < 1e-9, "half way through a fade the arm keeps its length");
+    t(near(fadeMs(5000), FADE_MS) && near(fadeMs(300), 150), "a fade takes 233 ms, or half a short clip");
+    const tf = treeOf({bones: [3, 1, 2], parents: [2, -1, 1]});
+    t(tf.order.join() === "1,2,3" && tf.parent[3] === 2 && tf.parent[1] === -1, "the frames' parents put each bone after its parent");
     // an elbow sent towards a pole bends that way, and the hand still reaches
     const limb = skeleton([["root", -1, 0, 0, 0, 0, 1, 0, 0, 0], ["up", 0, 1, 0, 0, 0, 1, 0, 0, 0], ["mid", 1, 2, 0, 0, 0, 1, 0, 0.3, 0], ["end", 2, 3, 0, 0, 0, 1, 0, 0.3, 0]]);
     reach(limb, "up", "mid", "end", [0, 0.4, 0], [0, 0.2, 1]);
@@ -865,5 +924,6 @@
     return bad;
   }
   window.S3 = {qmul, conj, qrot, add, sub, scale, dot, len, unit, cross, axisQ, deg, fromAxes, skeleton, copySk, world, bonesOf,
+               FADE_MS, fadeMs, treeOf, treeOfSk, fadePose,
                turnWorld, keepTurn, reach, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, boneFrame, swingTwist, fromSwingTwist, poseScore, bodyHits, bestFit, SCORE_JOINTS, softClampPose, pushOut, bodyRoot, fixDepth, leanFix, steadyTurns, steadyNumbers, keyPoses, easeBetween, gameEase, overshootMoves, exaggerate, fingerAngles, fingerPose, palmTurn, easeWrist, seatFix, FINGER_BONES, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
 })();

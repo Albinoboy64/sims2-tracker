@@ -3208,10 +3208,33 @@ def anim_plays(sk, anim, roam=False):
     return True
 
 
-def anim_frames(sk, anim, turns=None):
+def clip_loops(name):
+    """(Studio 1.04, plan 2d; R6) Whether a clip is played as a loop. The game's caller decides (a clip's file has no
+    loop flag), and the clips it loops are named so: "-loop", a breathing idle, a dance. Everything else plays once
+    and holds its last frame, as the game holds a one-off until the next move fades in (checked in game, 4a)."""
+    n = (name or "").lower()
+    return "loop" in n or "breathe" in n or "-dance" in n
+
+
+def drawn_parents(sk, nums):
+    """(Studio 1.04, plan 2a) For each bone in nums, the place in nums of its nearest drawn parent (a bone with a
+    number), or -1: what the page needs to fade one pose into another bone by bone, relative to its parent."""
+    at = {b["bone"]: name for name, b in sk.items() if b["bone"] is not None}
+    where = {n: i for i, n in enumerate(nums)}
+    out = []
+    for n in nums:
+        p = sk[at[n]]["parent"]
+        while p is not None and sk[p]["bone"] is None:
+            p = sk[p]["parent"]
+        out.append(where.get(sk[p]["bone"], -1) if p is not None else -1)
+    return out
+
+
+def anim_frames(sk, anim, turns=None, loop=True):
     """Every frame of an animation (ANIM_FPS a second) as the page plays it: {"fps", "frames", "bones": [bone
     numbers], "data": base64 float32, per frame per bone (qx, qy, qz, qw, x, y, z) in the room, "morph": its face
-    (morph_frames) or None}."""
+    (morph_frames) or None, "parents" (drawn_parents), "loop": whether it loops (clip_loops) or plays once and holds
+    its last frame}."""
     nums = sorted(b["bone"] for b in sk.values() if b["bone"] is not None)
     frames = anim_frame_count(anim["ticks"])
     data = []
@@ -3220,22 +3243,36 @@ def anim_frames(sk, anim, turns=None):
         for n in nums:
             q, t = bones[n]
             data += list(q) + list(t)
-    return {"fps": ANIM_FPS, "frames": frames, "bones": nums, "data": _b64("f", data), "morph": morph_frames(anim, frames)}
+    return {"fps": ANIM_FPS, "frames": frames, "bones": nums, "data": _b64("f", data), "morph": morph_frames(anim, frames),
+            "parents": drawn_parents(sk, nums), "loop": bool(loop)}
 
 
 _ATTACH_TO = ("spine2", "neck", "l_clavicle", "r_clavicle", "head", "spine1", "spine0", "pelvis", "l_upperarm", "r_upperarm",
               "l_forearm", "r_forearm", "l_hand", "r_hand")
 
 
-def couple_contacts(an, raw, sk0, other_raw, osk, other, tick, near=0.15):
+# (Studio 1.04, R8 and the 4a in-game check) The game stands a couple portrait's two Sims on marks this far apart, the
+# second Sim (the "-b" half) to the first one's left, both facing the camera, and plays both halves as made: the
+# clips' own offsets close the gap (the hips end 0.35-0.40 m apart). Before 1.04 the tracker stood both on one spot,
+# which put them on the wrong sides, and Studio mirrored the offsets (the right sides, too close).
+COUPLE_GAP = 0.7
+
+
+def couple_contacts(an, raw, sk0, other_raw, osk, other, tick, near=0.15, shift=0.0):
     """A couple pose's hands that touch the other Sim, moved with them (7.80): an (this Sim's half, scaled) with each
     hand target that the game's pose puts on the other Sim (within `near` of one of their bones, both halves posed
     on the animation's own skeleton sk0: raw, other_raw) kept at the same place on that bone as the other Sim is
     drawn (osk, other: their skeleton and half as scaled). A teen and an adult share one scale across the floor, but
-    each keeps their own height, so an adult's hand on a teen's shoulder floated above it."""
+    each keeps their own height, so an adult's hand on a teen's shoulder floated above it. shift: where the other
+    Sim stands across this one's space (x; Studio 1.04: -COUPLE_GAP for the first Sim, whose partner is on their
+    left, +COUPLE_GAP for the second)."""
     W0, W1, M = {}, {}, {}
     pose_skeleton(sk0, other_raw, tick, world_out=W0)
     pose_skeleton(osk, other, tick, world_out=W1)
+    if shift:
+        for W in (W0, W1):
+            for n, (q, t) in list(W.items()):
+                W[n] = (q, [t[0] + shift, t[1], t[2]])
     bones = dict(an["bones"])
     for side in "lr":
         goal = side + "_handcontrol0"
@@ -3290,7 +3327,7 @@ def pair_distance(skA, anA, skB, anB, dist, touch, ticks=None):
     return best[1] if best and best[0] < 9 else dist
 
 
-def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS, attach_to=None):
+def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS, attach_to=None, loop=True):
     """Both Sims' frames of a two-Sim animation (PAIRS), each as anim_frames gives one, worked out together (7.78):
     a hand target on the other Sim is placed on the bone of theirs the clip's reach chain names (Studio 1.04, R4: a
     hug's hands on the back, a kiss's on the neck, holding hands on the other's hand grips), its keyed place
@@ -3420,7 +3457,8 @@ def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS, attach_to=None):
                 q, tt = bones[n]
                 data += list(q) + list(tt)
         out[who] = {"fps": fps, "frames": frames, "bones": nums, "data": _b64("f", data), "morph": morph_frames(an, frames),
-                    "held": {side: bone for side, bone in sides.items() if bone}}
+                    "held": {side: bone for side, bone in sides.items() if bone}, "parents": drawn_parents(sk, nums),
+                    "loop": bool(loop)}
     out["dist"] = dist   # (where the second Sim stands: the page places them by it)
     return out
 
@@ -4676,7 +4714,8 @@ class Planner:
                     oraw, sk0 = self._body_res(oname, read_anim), self._body_res((raw.get("skeleton") or "") + "_cres", read_skeleton)
                     if kp and oraw and sk0 and oraw.get("skeleton") == raw.get("skeleton"):
                         try:
-                            an, _ = couple_contacts(an, raw, sk0, oraw, psk, scaled_pair_anim(oraw, (k + kp) / 2, kp), 0.0)
+                            an, _ = couple_contacts(an, raw, sk0, oraw, psk, scaled_pair_anim(oraw, (k + kp) / 2, kp), 0.0,
+                                                    shift=-COUPLE_GAP if key.endswith("-a") else COUPLE_GAP)
                         except (KeyError, ValueError, ZeroDivisionError) as e:
                             log.info("3D faces: %s's hands can't be moved with the other Sim: %s", name, e)
                 else:
@@ -4776,7 +4815,8 @@ class Planner:
             dist *= k
             if key in PAIR_TOUCH:
                 dist = pair_distance(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, PAIR_TOUCH[key])
-        return pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, attach_to=PAIR_ATTACH.get(key))
+        return pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, attach_to=PAIR_ATTACH.get(key),
+                           loop=clip_loops(entry[3]) or clip_loops(entry[4]))
 
     def face_anim(self, key):
         """One of FACE_ANIMS frame by frame (morph_frames, with "fps" and "frames"), or None if it can't be had."""
@@ -5136,7 +5176,8 @@ class Planner:
                 if sk and whole:
                     stage["anims"] = [k for k in PET_ANIM_KEYS if self._pet_anim(letter, PET_ANIMS, k)]
                 if played:
-                    stage["anim"] = anim_frames(sk, played)
+                    entry = next((e for e in PET_ANIMS if e[0] == anim), None)
+                    stage["anim"] = anim_frames(sk, played, loop=any(clip_loops(n) for n in entry[2]) if entry else True)
                 for (t, name) in sorted(k for k in res if k[0] == T_SHPE and k[1].startswith("age%d_" % mage)):
                     sd = res[(t, name)]
                     texts = [x.decode("latin1").lower() for x in re.findall(rb"[\x20-\x7e]{4,}", sd)]
@@ -5380,7 +5421,8 @@ class Planner:
         """{"anim": frames} for one face (its age and sex as _pose_turns noted them), or {} if it can't play."""
         who = entry.get("_who")
         got = self._anim(*who, self._anim_key) if who else None
-        return {"anim": anim_frames(*got)} if got else {}
+        entry = next((e for e in ANIMS if e[0] == self._anim_key), None)
+        return {"anim": anim_frames(*got, loop=any(clip_loops(n) for n in entry[2]) if entry else True)} if got else {}
 
     def with_anim(self, out, only):
         """A family reply cut down to the one face being animated ("p0", "p1", "k<n>", "t<n>"; the others None, in

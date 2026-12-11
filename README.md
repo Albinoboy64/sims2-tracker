@@ -1125,11 +1125,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 - **Photo studio relaxing in bed:** the hands rest on the Sim's own tummy, as the
   game's animation says. Whether their small offset is measured from the tummy or
   from the Sim is still being checked, so they may sit a few centimetres out.
-- **Whole-body animations** (found 10 December 2026, to be fixed next): switching
-  animations cuts straight over, where the game fades over a quarter of a second;
-  and one-off animations loop round, where the game holds their last pose.
-- **Studio couple portraits** stand on the wrong sides: the game puts the second
-  Sim 0.7 m to the first one's left.
+- **Whole-body animations fade only between animations:** going back from an
+  animation to a still body pose (None) in 3D faces changes straight over, because
+  the still poses are drawn without bones. In the Photo studio and Studio, Stop
+  fades back.
 - **Photo studio bed spots** are worked out from the bed's shape (0.77 m from the
   headboard, a third of a metre either side of the middle of a double bed): the game
   keeps them in the bed's own model file, which isn't read yet. Right for the two beds
@@ -1622,7 +1621,19 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   space, so both stand on one spot. A hand held by its second target ("handcontrol1") on the other Sim reaches
   the bone the clip names (pair_frames). The fight loops begin and end with both Sims sunk below the
   floor (inside the game's dust cloud), so only their middle part is played. The couple poses
-  ("a2a-couple-sima/simb-portraitpose-...") were made in one space too.
+  ("a2a-couple-sima/simb-portraitpose-...") are played as made with the second Sim standing 0.7 m to the first
+  one's left, both facing the same way, as the game stands them on its portrait marks (Studio 1.04; R8, and the
+  game's own family pictures checked 11 Dec 2026): the clips' own offsets close the gap, to hips 0.32-0.48 m apart
+  with the nearest hand 8-15 cm from the partner. Two elders get no couple pose, as in the game; an elder with an
+  adult can have one. Until 1.04 both stood on one spot, which put them on the wrong sides.
+- Changing animations (Studio 1.04, R1 and R6, checked in game 11 Dec 2026): a clip loops only when the game names
+  it so ("-loop", a breathing idle, a dance: `face3d.clip_loops`, sent as "loop" with the frames); any other plays
+  once and holds its last frame, as the game holds a one-off until the next move fades in (Play again plays it
+  again). The next animation fades in over 233 ms (half the clip if it's shorter than 467 ms) with a straight-line
+  weight, each bone's turn and place blended relative to its nearest drawn parent ("parents" with the frames), so
+  limbs keep their length on the way (`F3D_FADE` in the page, `S3.fadePose` in Studio). Stop in the Photo studio
+  and in Studio fades back the same way. A bone the new clip doesn't key is blended like the rest (the game keeps
+  it on the old clip; our frames carry every bone).
 - Pets (7.75): a pet's character file holds its own finished meshes, per life stage ("age3_<n>_gmdc" adults,
   "age4" elders, "age5" puppies and kittens; <n>: 0 head with eyes and teeth, 1 body, 2 fur cards, 3 tail, 4
   ears), with the breed's shape already in them, and a material per mesh group. Each material (SimSkin) paints the

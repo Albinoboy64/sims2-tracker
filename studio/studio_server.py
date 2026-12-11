@@ -3201,7 +3201,8 @@ def _pair_of(planner, key, specs, dist, touch=None):
         dist = "shared"
     if key in KID_FLOORED and dist == "shared" and all(isinstance(a, int) for a, _ in specs):
         _floor_both(halves)
-    return face3d.pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, attach_to=attach_to or KID_ATTACH.get(key))
+    return face3d.pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, attach_to=attach_to or KID_ATTACH.get(key),
+                              loop=any(face3d.clip_loops(name) for _, name in specs))
 
 
 def pet_pair(planner, key, age_a, sex_a, letter):
@@ -3404,7 +3405,7 @@ def move_anim(planner, age, sex, key, tick=None):
                 continue
             an = face3d.scaled_anim(an, k)
             if tick is None:
-                return {"anim": face3d.anim_frames(sk, an), "ticks": an["ticks"]}
+                return {"anim": face3d.anim_frames(sk, an, loop=face3d.clip_loops(name)), "ticks": an["ticks"]}
             local = {}
             face3d.pose_skeleton(sk, an, max(0.0, min(float(an["ticks"]), tick)), None, local)
             return {"studio": face3d.studio_json(sk, local)}

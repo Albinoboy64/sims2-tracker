@@ -1197,6 +1197,35 @@ class Face3dTests(unittest.TestCase):
                     self.assertTrue(hand and all(b in face3d._ATTACH_TO or b.startswith("own:") for b in hand), key)
         self.assertEqual(face3d.PAIR_ATTACH["pillow"]["a"], ("own:r_hand",))
 
+    def test_loops_parents_and_couple_marks(self):
+        """(Studio 1.04, plan 2) A clip loops only when the game names it so; frames say each bone's drawn parent;
+        a couple pose's contacts are found with the partner on the game's mark."""
+        self.assertTrue(all(face3d.clip_loops(n) for n in ("a-react-cheer-loopclap-standing", "a-cas-idle-breathe-f",
+                                                            "a-dance-inplace-shoulderpump", "a2a-closedance-sima-loop1")))
+        self.assertFalse(any(face3d.clip_loops(n) for n in ("a-react-shrug-standing", "a2a-soc-hugfriendly-hugger-accept",
+                                                             "a-idle-elder-armships-wtr-massageelbow")))
+        sk = face3d.read_skeleton(self._skeleton(self.ARM))
+        an = face3d.read_anim(self._anim("auskel", [("root_trans", 4, [(0x10, [(0, 0.0)])] * 3)], ticks=500))
+        got = face3d.anim_frames(sk, an, loop=False)
+        self.assertFalse(got["loop"])
+        self.assertTrue(face3d.anim_frames(sk, an)["loop"])
+        names = {b["bone"]: n for n, b in sk.items() if b["bone"] is not None}
+        for k, p in zip(got["bones"], got["parents"]):
+            up = sk[names[k]]["parent"]
+            while up is not None and sk[up]["bone"] is None:
+                up = sk[up]["parent"]
+            self.assertEqual(p, got["bones"].index(sk[up]["bone"]) if up is not None else -1)
+        self.assertEqual(face3d.COUPLE_GAP, 0.7)
+
+        def posed(sk, an, tick, world_out=None, **k):
+            world_out["spine2"] = ((0.0, 0.0, 0.0, 1.0), [0.0, 0.0, 1.2])
+        raw = {"bones": {"l_handcontrol0": {"pos": [[(0, -0.65)], [(0, 0.0)], [(0, 1.25)]]}}, "ik": {}}
+        from unittest import mock
+        with mock.patch.object(face3d, "pose_skeleton", posed):
+            self.assertEqual(face3d.couple_contacts(raw, raw, None, {}, None, {}, 0.0)[1], {}, "one spot: too far")
+            self.assertEqual(face3d.couple_contacts(raw, raw, None, {}, None, {}, 0.0, shift=-0.7)[1], {"l": "spine2"},
+                             "the partner on the first Sim's left: the hand on them")
+
     def test_two_sims_line_up(self):
         # 7.79: the hand-kiss partner's half follows their sex; one scale for both halves; touching pairs fine-tuned
         self.assertEqual(face3d.PAIR_SEXED["a2a-soc-kisshand-kissee-accept-female"]["m"], "a2a-soc-kisshand-kissee-accept-male")
@@ -1207,7 +1236,7 @@ class Face3dTests(unittest.TestCase):
         an = face3d.read_anim(self._anim("auskel", [("root_trans", 4, [(0x10, [(0, 0.0)]), (0x10, [(0, 0.0)]), (0x10, [(0, 1.0)])])], ticks=1000))
         seen = {}
 
-        def frames(skA, anA, skB, anB, dist, attach_to=None):
+        def frames(skA, anA, skB, anB, dist, attach_to=None, loop=True):
             seen["dist"], seen["z"] = dist, [anA["bones"]["root_trans"]["pos"][2][0][1], anB["bones"]["root_trans"]["pos"][2][0][1]]
             return {"dist": dist}
         with mock.patch.object(p, "_anim", lambda age, sex, key: (sk, an)), \

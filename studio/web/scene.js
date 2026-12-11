@@ -362,11 +362,9 @@
       if (got.portrait?.lights?.length) F3D_LOOK = got.portrait;
       if (got.expressions && Object.keys(got.expressions).length) S.expressions = got.expressions;
       let start = got.face.studio;
-      // (couple poses) The game's couple portraits come with each Sim's offset to one side mirrored: as read, the two
-      // stood on the wrong sides, an arm round the shoulder reached into the air (hands 50-80 cm from the other Sim)
-      // and a kiss on the cheek missed. Mirrored back, each pose's hands land on the other Sim (10-20 cm: the
-      // shoulder, the waist, the cheek), checked for all six (ours; the shared photo studio code is unchanged).
-      if (/^c-/.test(r.stance || "")) start = start.map(row => row[0] === "root_trans" ? [...row.slice(0, 7), -row[7], ...row.slice(8)] : row);
+      // (couple poses, 1.04) played as made, with the second Sim standing 0.7 m to the first one's left, as the game
+      // does (R8, checked in game 11 Dec). 0.12-1.03 stood both on one spot with each Sim's sideways offset mirrored:
+      // the right sides, but too close; a scene saved then is moved to match when it opens (asMade).
       if (useKey) {
         const uk = `${hood}|${a.sim.guid}|${r.age || ""}|${useKey}`;
         let u = useCache.get(uk);
@@ -384,12 +382,28 @@
     a.busy = false;
   }
   // a saved pose (or one put back by Undo) on a skeleton that has the same bones
-  // a couple pose's root as Studio drew it before 0.12 (its sideways offset not yet mirrored back): turned round
+  // (1.04) a couple pose's root as Studio drew it in 0.12-1.03, its sideways offset mirrored (x0: the body pose's own,
+  // as made): put back as made. A pose saved before 0.12 already has it as made.
   const oldSide = (a, t) => {
     const r = a.sk?.at.root_trans, x0 = r !== undefined ? (a.start0?.t[r]?.[0] ?? 0) : 0;   // (start0: the body pose's own skeleton)
     return /^c-/.test(a.rec.stance || "") && r !== undefined && t?.[r] && Math.abs(x0) > 0.02 && Math.abs(t[r][0] + x0) < 0.005;
   };
   const sideFix = (a, t) => { if (oldSide(a, t)) { const r = a.sk.at.root_trans; t[r] = [-t[r][0], t[r][1], t[r][2]]; } return t; };
+  // (1.04) a couple standing on one spot, as Studio stood them before 1.04, drew each Sim with its sideways offset
+  // mirrored: each is moved so it's drawn where it was, now played as made (its place by twice its offset across)
+  const asMade = a => {
+    const rec = a.rec, r = a.sk?.at.root_trans, x0 = r !== undefined ? (a.start0?.t[r]?.[0] ?? 0) : 0;
+    if (!/^c-/.test(rec.stance || "") || !rec.with || Math.abs(x0) < 0.02) return;
+    const o = S.scene.sims.find(x => x.guid === rec.with && /^c-/.test(x.stance || ""));
+    if (!o || o.place.x !== rec.place.x || o.place.y !== rec.place.y) return;   // (only the old one-spot layout)
+    rec.oneSpot = o.oneSpot = 1;   // (each moves when it's opened: the partner may open after this one has moved)
+  };
+  const moveAsMade = a => {
+    if (!a.rec.oneSpot || !a.sk) return;
+    const r = a.sk.at.root_trans, x0 = a.start0?.t[r]?.[0] ?? 0, t = a.rec.place.turn || 0;
+    a.rec.place.x -= 2 * x0 * Math.cos(t); a.rec.place.y -= 2 * x0 * Math.sin(t);
+    delete a.rec.oneSpot;
+  };
   // (0.93) eating and dozing at the table were drawn standing behind the chair before 0.91, and a scene saved then
   // kept that pose: one whose hips are far above the chair's is left for the seated one
   const stoodUp = (a, p) => { const r = a.sk.at.root_trans; return /^u-(eat|doze)$/.test(a.rec.stance || "") && r !== undefined && p.t?.[r] && a.sk.t[r] && p.t[r][2] - a.sk.t[r][2] > 0.2; };
@@ -398,6 +412,7 @@
     a.pending = null;
     if (p) a.pins = null;   // (a whole pose put on, by Undo or a saved pose: pins let go)
     if (p && a.sk && p.t?.length === a.sk.t.length) sideFix(a, p.t);
+    asMade(a); moveAsMade(a);
     if (a.rec.keys?.some(k => oldSide(a, k.t))) a.rec.keys = a.rec.keys.map(k => ({...k, t: sideFix(a, k.t.map(x => x.slice()))}));
     if (!p || !a.sk || p.q.length !== a.sk.q.length || stoodUp(a, p)) { if (a.sk && a.rec.hands) handShape(a, a.rec.hands); return; }
     a.sk.q = p.q.map(x => x.slice()); a.sk.t = p.t.map(x => x.slice());
@@ -1355,12 +1370,16 @@
   const pairsFor = (a, b) => kidPairsFor(a, b) || (ex => [...adultPairsFor(a, b).filter(p => !ex.some(e => e[0] === p[0])), ...ex])(extraPairsFor(a, b));
   const adultPairsFor = (a, b) => (a?.rec?.age || b?.rec?.age || isKid(a) || isKid(b) ? [] : a?.stage?.pairs || []).filter(([k, , d, r]) => r.includes("a") && (typeof d !== "string" || !["sofa", "bed"].includes(d) || pieceFor(d))
     && (b?.stage?.pairs || []).some(p => p[0] === k && p[3].includes("b")));
-  const couplesFor = (a, b) => (a?.rec?.age || b?.rec?.age || isKid(a) || isKid(b) || hoodOf(a?.rec) !== hoodOf(b?.rec) ? [] : a?.stage?.couples || []).filter(([k, , r]) => r.includes("a") && (b?.stage?.couples || []).some(p => p[0] === k && p[2].includes("b")));
+  // (1.04, 4a in game: two elders get no couple portrait pose; an elder with an adult can)
+  const couplesFor = (a, b) => (a?.rec?.age || b?.rec?.age || isKid(a) || isKid(b) || hoodOf(a?.rec) !== hoodOf(b?.rec) || (ageCode(a) === 4 && ageCode(b) === 4) ? [] : a?.stage?.couples || []).filter(([k, , r]) => r.includes("a") && (b?.stage?.couples || []).some(p => p[0] === k && p[2].includes("b")));
   const frameReader = anim => {   // face3d.anim_frames: every bone's place in the room, anim.fps frames a second
     const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
     const d = new Float32Array(bytes(anim.data)), nb = anim.bones.length;
     const morph = anim.morph && {names: anim.morph.names, data: new Float32Array(bytes(anim.morph.data))};
-    return {fps: anim.fps, frames: anim.frames, bonesAt: at => {
+    return {fps: anim.fps, frames: anim.frames, once: anim.loop === false, tree: M.treeOf(anim),
+      // (1.04) the frame it's at after ms: a one-off holds its last (as the game does), a loop goes round
+      frameAt: ms => anim.loop === false ? Math.min(ms * anim.fps / 1000, anim.frames - 1) : (ms * anim.fps / 1000) % anim.frames,
+      bonesAt: at => {
       const f0 = Math.floor(at) % anim.frames, f1 = (f0 + 1) % anim.frames, w = at - Math.floor(at), bones = [];
       anim.bones.forEach((b, k) => {
         const o = 7 * (f0 * nb + k), p = 7 * (f1 * nb + k);
@@ -1376,15 +1395,39 @@
       return out;
     }};
   };
-  function stopPlay() {
+  // (1.04) what a Sim shows now, for the next animation to fade in from: the moment being played, else its pose
+  const shownBones = a => a?.shown?.bones || (a?.sk ? M.bonesOf(a.sk, M.world(a.sk)) : null);
+  // (1.04) Sims faded from the moment they were shown at back to their own poses, over the game's 233 ms
+  let fading = null;
+  function fadeBack(who, held) {
+    const t0 = performance.now(), me = fading = {raf: 0};
+    const tick = now => {
+      if (fading !== me || S.playing || !S.open || !S.view) return;
+      const w = (now - t0) / M.FADE_MS;
+      for (const a of who) {
+        if (!a.sk || a.slot === undefined || !held.get(a)) continue;
+        const sk = a.rec.look ? looking(a) : a.sk;
+        S.view.poseActor(a.slot, M.fadePose(held.get(a), M.bonesOf(sk, M.world(sk)), w, M.treeOfSk(sk)));
+      }
+      const c = cam();
+      S.view.draw(c.yaw, -c.pitch * deg, c.zoom, c.lift, c.pan);
+      if (w < 1) me.raf = requestAnimationFrame(tick);
+      else { fading = null; who.forEach(posed); }
+    };
+    me.raf = requestAnimationFrame(tick);
+  }
+  function stopPlay(fade = false) {
+    if (fading) { cancelAnimationFrame(fading.raf); fading = null; }
     if (!S.playing) return;
     cancelAnimationFrame(S.playing.raf);
     const was = S.playing; S.playing = null; S.gameFront = false;   // (0.74: the next play asks afresh)
+    const held = new Map(was.who.map(a => [a, (was.move || was.key) && a.shown?.bones]));
     soundsOff(was);
     if (was.refVid) { was.refVid.pause(); was.refVid.remove(); }
     if (was.record) { try { was.record.stop(); } catch {} }
     if (was.rec && was.rec.state !== "inactive") { try { was.rec.stop(); } catch {} }
     for (const a of was.who) { a.shown = null; posed(a); express(a); }
+    if (fade && !was.timeline) fadeBack(was.who, held);
     if (was.timeline) { S.playCam = null; scrub(S.time); sideAndTop(); }
     if (Q.redo) { Q.redo = false; setTimeout(() => { if (S.open && !S.playing) render(); }, 0); }   // (0.33: Auto's simpler drawing, now)
   }
@@ -1394,6 +1437,7 @@
     if (!info || !S.view) return;
     if (info[4]?.swap) [i, j] = [j, i];   // (0.36: the older one leads, as the game's halves are made)
     const A = act(i), B = act(j);
+    const from = new Map([A, B].map(x => [x, shownBones(x)]));   // (1.04: each fades in from what it showed)
     let got;
     await change(["s" + i, "s" + j, "bg"], async () => {
       busy(`Getting ${A.sim.first} and ${B.sim.first} ready`, 30);
@@ -1429,7 +1473,9 @@
     const tick = now => {
       if (S.playing !== me || !S.open || !S.view) return;
       for (const [x, r] of runs) {
-        const at = ((now - t0) * r.fps / 1000) % r.frames, face = r.faceAt(at), bones = r.bonesAt(at);
+        const ms = now - t0, at = r.frameAt(ms), face = r.faceAt(at), fadeMs = M.fadeMs(r.frames * 1000 / r.fps);
+        let bones = r.bonesAt(at);
+        if (from.get(x) && ms < fadeMs) bones = M.fadePose(from.get(x), bones, ms / fadeMs, r.tree);
         if (face && x.slot !== undefined) S.view.express(face, x.slot);
         if (x.slot !== undefined) S.view.poseActor(x.slot, bones);
         x.shown = {bones, face};
@@ -1451,8 +1497,12 @@
       if (key) { a.seat = null; b.seat = null; }
       a.stance = key ? `c-${key}-a` : ""; b.stance = key ? `c-${key}-b` : "";
       a.with = key ? b.guid : ""; b.with = key ? a.guid : "";
-      if (key) Object.assign(b.place, a.place);   // (the game's couple portraits are made in one space)
+      // (1.04, R8 and the 4a in-game check) as the game stands a couple portrait: the second Sim 0.7 m to the first
+      // one's left, facing the same way, each half played as made
+      const t = a.place.turn || 0;
+      if (key) Object.assign(b.place, {x: a.place.x - GAP * Math.cos(t), y: a.place.y - GAP * Math.sin(t), turn: t});
       else Object.assign(b.place, {x: a.place.x - GAP, y: a.place.y, turn: a.place.turn});
+      delete a.oneSpot; delete b.oneSpot;
       act(i).pending = act(j).pending = null;
       await refresh();
     });
@@ -2517,6 +2567,7 @@
     moveTimer = setTimeout(() => playMoveNow(i, key, req), 250);
   }
   async function playMoveNow(i, key, req) {
+    const from = shownBones(act(i));   // (1.04: faded in from what the Sim showed, another move's moment or its pose)
     stopPlay();
     const a = act(i);
     if (!a?.sk || !S.view || a.slot === undefined) return;
@@ -2538,7 +2589,9 @@
     place(); sideAndTop();
     const tick = now => {
       if (S.playing !== me || !S.open || !S.view || a.slot === undefined) return;
-      const at = ((now - t0) * r.fps / 1000) % r.frames, bones = r.bonesAt(at), face = r.faceAt(at);
+      const ms = now - t0, at = r.frameAt(ms), face = r.faceAt(at), fadeMs = M.fadeMs(r.frames * 1000 / r.fps);
+      let bones = r.bonesAt(at);
+      if (from && ms < fadeMs) bones = M.fadePose(from, bones, ms / fadeMs, r.tree);
       if (face) S.view.express(face, a.slot);
       S.view.poseActor(a.slot, bones);
       a.shown = {bones, face};
@@ -8922,8 +8975,11 @@
         const [i, j] = pair, a = simRec(i), b = simRec(j);
         S.scene.couple = couple;
         a.stance = `c-${couple}-a`; b.stance = `c-${couple}-b`; a.with = b.guid; b.with = a.guid; a.pose = b.pose = null;
-        Object.assign(b.place, a.place, {x: (a.place.x + b.place.x) / 2, y: (a.place.y + b.place.y) / 2});
-        Object.assign(a.place, b.place);   // (the game's couple portraits are made in one space)
+        // (1.04) the couple on the game's marks either side of the middle, the second Sim on the first one's left
+        const mx = (a.place.x + b.place.x) / 2, my = (a.place.y + b.place.y) / 2, ct = Math.cos(face), st = Math.sin(face);
+        Object.assign(a.place, {x: mx + ct * GAP / 2, y: my + st * GAP / 2, turn: face});
+        Object.assign(b.place, {x: mx - ct * GAP / 2, y: my - st * GAP / 2, turn: face});
+        delete a.oneSpot; delete b.oneSpot;
         act(i).pending = act(j).pending = null; startAgain(i); startAgain(j);
       }
     });
@@ -9264,7 +9320,7 @@
         scUndo: () => step(true), scRedo: () => step(false), scPhoto: pictureDialog, scRecLoop: recordLoop, scSave: saveDialog, scOpen: openDialog, scMusicVideo: musicVideo, scGameSong: songDialog, scRecolour: () => recolourDialog(), scMts: mtsDialog, scMade: madeDialog, scKeys: keysCard, scClose: close,
         scShowLeft: () => { S.sheet = S.sheet === "left" ? "" : "left"; sideAndTop(); }, scShowRight: () => { S.sheet = S.sheet === "right" ? "" : "right"; sideAndTop(); },
         scRemove: removeSel, scErrX: () => { S.err = ""; S.actors.forEach(a => { if (a.sim || a.rec.kid) a.err = ""; }); S.items.forEach(it => { it.err = ""; }); sideAndTop(); retryPictures(); refresh(); draw(); },
-        scPlay: () => S.scene.pair && playPair(S.scene.pair), scStop: () => { stopPlay(); sideAndTop(); },
+        scPlay: () => S.scene.pair && playPair(S.scene.pair), scStop: () => { stopPlay(true); sideAndTop(); },
         scSwap: () => {
           const was = !!S.playing; stopPlay();
           const [i, j] = selSims(); S.sel = ["s" + j, "s" + i];
@@ -9281,7 +9337,7 @@
         scLotTake: () => lotTake(S.lotSel), scLotDrop: () => lotDrop(S.lotSel), scLotBack: () => lotBack(), scLotHome: () => lotHome(),
         scTCam: setCamKey, scTCamDrop: dropCamKey,
         scTCamTrackOff: async () => { await change(["bg"], () => { S.scene.camtrack = null; }); timeBar(); draw(); },
-        scMoveHold: holdMove, scMoveStop: () => { stopPlay(); sideAndTop(); }, scMoveKeys: moveToKeys,
+        scMoveHold: holdMove, scMoveStop: () => { stopPlay(true); sideAndTop(); }, scMoveKeys: moveToKeys,
         scAnim: () => {
           S.anim = !S.anim;
           if (!S.anim && S.playing?.timeline) stopPlay();
