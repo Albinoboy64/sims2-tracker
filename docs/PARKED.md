@@ -22,7 +22,9 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
   a hug) holds its last pose until you play it again. Couple portraits stand as the game stands them, the second Sim
   on the first one's left. (Studio 1.04)
 - Hands resting on a knee or thigh land on it (sitting with legs crossed, praising a pet), and elders can rub a sore
-  knee. A baby in arms is held where the game holds it, across the chest or up on the shoulder. (Studio 1.04)
+  knee. A baby held up to bounce, nuzzle or pat on the back sits up on the shoulder, where the game holds it. (Studio 1.04)
+- Children sit on chairs in their own seated poses in the photo studio, and a pet's back leg swings from the hip
+  when you drag its paw. (Studio 1.04)
 - **Part 6 of the 3D plan (the game's own rules):**
   - "Ages and birthdays now count down the way the game does. The tracker was reading each life stage's full length
     instead of the days left, so "grows up in" never went down. A Sim with 2 days left grows up after 3 more Sim

@@ -3762,12 +3762,68 @@ OBJECTS = [("sofa", "Sofa", "sofaclub", "sit"), ("loveseat", "Loveseat", "lovese
            ("stereo", "Stereo", "stereomoderate", ""), ("rug", "Rug", "rugclassic", "")]
 OBJECT_KEYS = [k for k, *_ in OBJECTS]
 # Body poses on furniture (a Sim's place is then one of the piece's slots): key, label, what it's for, the game's
-# animation (the pose is its first moment). Sitting on a living-room seat or a dining chair, lying in bed.
-OBJECT_POSES = [("o-sit", "Sitting", "sit", ["a-idle-outdoor-chairliving-deepbreath"]),
-                ("o-dine", "Sitting at the table", "dine", ["a-idle-outdoor-chairdining-deepbreath"]),
-                ("o-sleepback", "Asleep on their back", "bed", ["a2o-bed-sleep-back-loop"]),
-                ("o-relax", "Relaxing in bed", "bed", ["a2o-bed-relax-loop-breathe"])]
+# animation (the pose is its first moment). Sitting on a living-room seat or a dining chair, lying in bed. Each age
+# its own clip, teens and elders then the adults' (Studio 1.04, part D: a child had the adults' sit shrunk to their
+# size, the hips 13 cm below where the child's own c-idle clip seats them, inside the chair).
+OBJECT_POSES = [("o-sit", "Sitting", "sit", ["{a}-idle-outdoor-chairliving-deepbreath"]),
+                ("o-dine", "Sitting at the table", "dine", ["{a}-idle-outdoor-chairdining-deepbreath"]),
+                ("o-sleepback", "Asleep on their back", "bed", ["{a}2o-bed-sleep-back-loop"]),
+                ("o-relax", "Relaxing in bed", "bed", ["{a}2o-bed-relax-loop-breathe"])]
 OBJECT_POSE_KEYS = [k for k, *_ in OBJECT_POSES]
+_HALF_TURN = (0.0, 0.0, 1.0, 0.0)   # half a turn about the vertical
+
+
+def faced_forward(sk, anim, tick):
+    """(Studio 1.04, part D) anim, or, if it faces the Sim backwards, its pose at tick turned half round about the
+    vertical through the root. The game takes a clip's root heading as the Sim's own facing (as walking moves the Sim)
+    and seats a Sim along the chair's slot whatever the clip keys there: the children's chair idles
+    (c-idle-outdoor-chairdining/chairliving-*, c2o-chairdining-sitfwd-breathe-45) key a half turn on root_rot, where
+    the adults' and the child's own putting a plate down (c2o-chairdining-putplate) key none, and the getting-out
+    clips key 0 to 180 degrees. Drawn as keyed, a child sat facing away from the table. Only the pose at tick is kept
+    (still keys): the root, and the foot and free hand targets, which are in the Sim's own space, turned with it."""
+    if not all(n in sk for n in ("root_trans", "root_rot")):
+        return anim
+    W = {}
+    pose_skeleton(sk, anim, tick, world_out=W)
+    rest = _skeleton_world(sk, {n: (b["q"], b["t"]) for n, b in sk.items()})
+    h = _qrot(W["root_rot"][0], _qrot(_qconj(rest["root_rot"][0]), (0.0, 1.0, 0.0)))   # (where the Sim's front is now)
+    if not h[1] < -abs(h[0]):   # (turned less than three eighths of a turn: as keyed)
+        return anim
+    kinds = {}
+    for s in "lr":
+        for t in ((anim.get("chains") or {}).get(s + "_hand") or {}).get("targets", []):
+            ch = t.get("channel") or _crc_lookup(t.get("channel_h"))
+            if ch:
+                kinds.setdefault(ch, t.get("type"))
+
+    def keyed(name):
+        ch = anim["bones"].get(name, {})
+        q, t = (sk[name]["q"], list(sk[name]["t"])) if name in sk else ((0.0, 0.0, 0.0, 1.0), [0.0, 0.0, 0.0])
+        if "rot" in ch:
+            q = _euler_q(*(_key_at(k, tick) for k in ch["rot"]))
+            if name in sk and sk[name].get("orient"):
+                q = _qmul(sk[name]["orient"], q)
+        if "pos" in ch:
+            t = [_key_at(k, tick) for k in ch["pos"]]
+        return q, t
+
+    def still(v):
+        return [[(0.0, float(x))] for x in v]
+
+    def rot_keys(name, q):
+        o = sk.get(name, {}).get("orient") if name in sk else None
+        return still(_q_euler(_qmul(_qconj(o), q) if o else q))
+    q, t = keyed("root_trans")
+    rx, ry = t[0], t[1]
+    bones = dict(anim["bones"])
+    bones["root_trans"] = dict(anim["bones"].get("root_trans", {}), pos=still(t), rot=rot_keys("root_trans", _qmul(_HALF_TURN, q)))
+    for name in anim["bones"]:
+        base = name[:-3] if name.endswith("rot") and _IK_CONTROLS.match(name) else name
+        if not (re.search(r"_(ikctr|ikpole)$", name) or (_IK_CONTROLS.match(name) and kinds.get(base, 0) == 0)):
+            continue   # (a hand target on a bone holds an offset from it: turned with it)
+        q, t = keyed(name)
+        bones[name] = dict(anim["bones"][name], pos=still([2 * rx - t[0], 2 * ry - t[1], t[2]]), rot=rot_keys(name, _qmul(_HALF_TURN, q)))
+    return dict(anim, bones=bones)
 
 
 def mesh_json(V, uv, tris, normals=None):
@@ -4647,7 +4703,7 @@ class Planner:
         if self.__dict__.get("_bfiles") is None:
             want = {pat.format(a=a, s=x) + "_anim" for _, _, pats in STANCES + ANIMS for pat in pats for a in "pctaeb" for x in "fm"}   # (b: Studio's babies)
             want |= {pat + "_anim" for _, _, pats in PAIR_ANIMS + COUPLE_STANCES for pat in pats}
-            want |= {pat + "_anim" for _, _, _, pats in OBJECT_POSES for pat in pats}
+            want |= {pat.format(a=a) + "_anim" for _, _, _, pats in OBJECT_POSES for pat in pats for a in "pctae"}
             want |= {name + "_anim" for name in PAIR_BASES.values()}
             want |= {name + "_anim" for alt in PAIR_SEXED.values() for name in alt.values()}
             want |= {name + "_anim" for _, _, name in FACE_ANIMS}
@@ -4731,6 +4787,8 @@ class Planner:
                 tick = _stance_moment(an) if "-cas-idle-" in name else 0.0
                 if tick is None:
                     continue
+                if key in ("o-sit", "o-dine"):   # (Studio 1.04, part D: a child's chair idle keys a half turn)
+                    an = faced_forward(sk, an, tick)
                 aims = {}
                 try:
                     bones = pose_skeleton(sk, an, tick, head, aims_out=aims)
@@ -5417,10 +5475,14 @@ class Planner:
                 out["pairs"] = [[k, lab, dist, "".join(r for r in "ab" if self._anim(age, sex, "pair-%s-%s" % (k, r)))]
                                 for k, lab, dist, *_ in PAIRS]
                 out["couples"] = [[k, lab, "".join(r for r in "ab" if self._stance(age, sex, "c-%s-%s" % (k, r)))] for k, lab in COUPLE_POSES]
-                out["object_poses"] = [[k, lab, use] for k, lab, use, _ in OBJECT_POSES if self._stance(age, sex, k)]
             except Exception as e:  # noqa: BLE001 - the studio still opens for posing without them
                 log.info("3D faces: two Sims' animations can't be listed: %s", e)
                 out.pop("pairs", None)
+        if age in (0, 1, 2, 3, 4):   # (Studio 1.04, part D) the furniture poses the game has for this age: children's
+            try:                     # own sitting, dining and relaxing in bed, a toddler's relaxing (before, teens up only)
+                out["object_poses"] = [[k, lab, use] for k, lab, use, _ in OBJECT_POSES if self._stance(age, sex, k)]
+            except Exception as e:  # noqa: BLE001 - the studio still opens for posing without them
+                log.info("3D faces: the furniture poses can't be listed: %s", e)
         return out
 
     def anim_for(self, entry):

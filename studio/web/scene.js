@@ -32,9 +32,10 @@
   // (G4) a pet's: its own skeleton's bones (face3d's pet skeletons: front legs as arms, back legs with a knee)
   const PET_HANDLES = [["head", "Head: drag to turn or nod it"], ["l_hand", "Front paw: drag to move the leg"], ["r_hand", "Front paw: drag to move the leg"],
                        ["l_foot", "Back paw: drag to move the leg"], ["r_foot", "Back paw: drag to move the leg"]];
-  // (0.36) a pet's back leg has three bones above the paw (thigh, knee, calf): the knee and calf bend to reach, the
-  // thigh stays as it is (the two-bone reach lands the paw exactly; from the thigh it missed by 15 cm)
-  const limbOf = (a, n) => isPet(a) && /^[lr]_foot$/.test(n) && a.sk?.at[n[0] + "_knee"] !== undefined ? [n[0] + "_knee", n[0] + "_calf", n] : LIMBS[n];
+  // (0.36) a pet's back leg has three bones above the paw (thigh, knee, calf): the knee and calf bend to reach (a
+  // two-bone reach from the thigh missed by 15 cm); since 1.04 (part D) the thigh swings first, so the whole leg
+  // moves from the hip as a drag swings it, and the paw still lands exactly
+  const limbOf = (a, n) => isPet(a) && /^[lr]_foot$/.test(n) && a.sk?.at[n[0] + "_knee"] !== undefined ? [[n[0] + "_thigh", n[0] + "_knee"], n[0] + "_calf", n] : LIMBS[n];
   const PET_JOINTS = [["neck0", "Neck"], ["neck1", "Top of the neck"], ["head", "Head"], ["jaw", "Jaw"], ["spine0", "Lower back"], ["spine1", "Middle of the back"],
     ["spine2", "Shoulders"], ["tail0", "Base of the tail"], ["tail2", "Middle of the tail"], ["tail4", "End of the tail"],
     ...["l", "r"].flatMap(s => { const side = s === "l" ? "Left" : "Right"; return [[s + "_upear0", `${side} ear`], [s + "_flopear0", `${side} ear`],
@@ -1154,7 +1155,7 @@
     const W = M.world(a.sk);
     for (const [n, p] of Object.entries(P)) {
       const L = limbOf(a, n);
-      if (n === except || !L || a.sk.at[n] === undefined || (joint && L.includes(joint))) continue;
+      if (n === except || !L || a.sk.at[n] === undefined || (joint && L.flat().includes(joint))) continue;
       if (M.len(M.sub(W[a.sk.at[n]].t, p)) < 1e-4) continue;
       M.reach(a.sk, ...L, p);
     }
