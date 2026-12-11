@@ -1198,6 +1198,15 @@ class Face3dTests(unittest.TestCase):
                     self.assertTrue(hand and all(b in face3d._ATTACH_TO or b.startswith("own:") for b in hand), key)
         self.assertEqual(face3d.PAIR_ATTACH["pillow"]["a"], ("own:r_hand",))
 
+    def test_legs_posed_before_the_arms(self):
+        """(Studio 1.04, part D) A hand resting on a thigh reaches for it where the leg ends up, so the legs are bent
+        first; an arm holding the other arm still goes after it."""
+        names = [limb[2] for limb in face3d._limb_order({}, {"chains": {}})]
+        self.assertEqual(names, ["l_foot", "r_foot", "l_hand", "r_hand"])
+        held = {"chains": {"l_hand": {"targets": [{"type": 1, "bone": "r_hand"}]}}}
+        sk = {"r_hand": {"parent": "r_forearm"}, "r_forearm": {"parent": "r_upperarm"}, "r_upperarm": {"parent": None}}
+        self.assertEqual([limb[2] for limb in face3d._limb_order(sk, held)], ["l_foot", "r_foot", "r_hand", "l_hand"])
+
     def test_loops_parents_and_couple_marks(self):
         """(Studio 1.04, plan 2) A clip loops only when the game names it so; frames say each bone's drawn parent;
         a couple pose's contacts are found with the partner on the game's mark."""

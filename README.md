@@ -1152,8 +1152,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 - **Photo studio hands on the other Sim:** the hands now go to the part of the other
   Sim the game's own animation names (the back, the neck, a shoulder, a hand), and
   most two-Sim poses land exactly. In a pillow fight, bed play and a few moments of
-  a grapple or a big hug, the two Sims aren't yet placed exactly where the game
-  puts them, so a hand there can still be a little off or keep its own pose.
+  a grapple, the two Sims aren't yet placed exactly where the game puts them, so a
+  hand there can still be a little off or keep its own pose.
 - **Photo studio relaxing in bed:** the hands rest on the Sim's own tummy, as the
   game's animation says. Whether their small offset is measured from the tummy or
   from the Sim is still being checked, so they may sit a few centimetres out.

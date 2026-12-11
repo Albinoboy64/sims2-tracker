@@ -3060,7 +3060,12 @@ _CARRY_HOLD = {"a": {"l": ("l_hiptarget_surface",), "r": ("backtarget_surface", 
 # own portrait holds, which are made in one space (0.19-0.21 m): found by trying places on every frame. The hands
 # hold the baby's bottom and back (the bones each half's hand targets name: bottomtarget_surface, spine_grip). The
 # carry is the game's own carrying idle; the portrait poses need no moving.
-BABY_PLACE = {"bcarry": (0.32, 1.14), "bbounce": (0.10, 0.84), "bnuzzle": (0.12, 0.84), "bpat": (0.14, 0.84), "bplay": (0.0, 1.5)}
+BABY_PLACE = {"bplay": (0.0, 1.5)}
+# (1.04, part D, R5) The rest hang from the carrier, as the game does: its containment slots hang a baby from one of
+# the Sim's bones, and the baby's half keys its root as a small offset in that bone's frame (the clip's name says
+# which: the carrying idle is "carry-belly", the standing holds start and end at "carry-root"). The crib hand-over
+# lands within 2.4 cm this way (the research's check). Before, each was moved by a fixed amount found by trying.
+BABY_HUNG = {"bcarry": "bellytarget_surface", "bbounce": "root_grip", "bnuzzle": "root_grip", "bpat": "root_grip"}
 _BABY_HOLD = {"a": {"l": ("bottomtarget_surface",), "r": ("spine_grip",)}}
 KID_ATTACH = {"carry": _CARRY_HOLD, "snuggle": _CARRY_HOLD,
               "tossup": {"a": {"l": ("l_hiptarget_surface",), "r": ("r_hiptarget_surface",)}},
@@ -3187,7 +3192,13 @@ def _pair_of(planner, key, specs, dist, touch=None):
             halves[1][1] = _held_pet(halves[1][1], halves[1][0], halves[0][1], halves[0][0])
             dist = "shared"
         attach_to = {"a": {g[0]: (b,) for g, b in _hand_binds(raw[0], halves[1][0]).items()}}
-    if dist == "baby":   # (0.95: held where BABY_PLACE says)
+    if dist == "baby" and key in BABY_HUNG:   # (1.04: hung from the carrier's bone, frame by frame)
+        hung = _hung_baby(halves[1][1], halves[1][0], halves[0][1], halves[0][0], BABY_HUNG[key])
+        if hung is None:
+            return None
+        halves[1][1] = hung
+        dist = "shared"
+    elif dist == "baby":   # (0.95: held where BABY_PLACE says)
         fwd, up = BABY_PLACE[key]
         halves[1][1] = _shifted(halves[1][1], 0.0, fwd * k, up * k, halves[1][0])
         dist = "shared"
@@ -3224,6 +3235,42 @@ def pet_pair(planner, key, age_a, sex_a, letter):
 
 
 PALM_FLOOR = 0.25   # (0.97: a pet's half whose root stays under this height is made on the floor, to be carried)
+
+
+def _hung_baby(baby, bsk, carrier, csk, bone):
+    """(1.04, part D, R5) A baby's half hung from a bone of the carrier, as the game's containment slots hang it: the
+    baby's keyed root (its turn and place) is taken in that bone's frame as the carrier moves, frame by frame, and
+    written back as the baby's root in the room. None if the carrier has no such bone."""
+    import face3d as F
+    if bone not in csk:
+        return None
+    rt = baby["bones"].get("root_trans", {})
+    base_q, base_t = bsk["root_trans"]["q"], list(bsk["root_trans"]["t"])
+    T = carrier["ticks"]
+    n = max(2, int(round(T * F.ANIM_FPS / 1000)) + 1)
+    ticks = [T * i / (n - 1) for i in range(n)]
+    tb = baby["ticks"] or T
+    pos, rot, last = [[], [], []], [[], [], []], None
+    for t in ticks:
+        W = {}
+        F.pose_skeleton(csk, carrier, t, world_out=W)
+        bq, bt = W[bone]
+        u = t * tb / T if T else 0.0   # (the baby's half follows the carrier's clock, as pair_frames stretches it)
+        lq = F._euler_q(*(F._key_at(c, u) for c in rt["rot"])) if "rot" in rt else base_q
+        if "rot" in rt and bsk["root_trans"].get("orient"):
+            lq = F._qmul(bsk["root_trans"]["orient"], lq)
+        lt = [F._key_at(c, u) for c in rt["pos"]] if "pos" in rt else base_t
+        q = F._qmul(bq, lq)
+        p = [a + b for a, b in zip(F._qrot(bq, lt), bt)]
+        orient = bsk["root_trans"].get("orient")   # (pose_skeleton puts the joint's orientation before keyed turns)
+        e = list(F._q_euler(F._qmul(F._qconj(orient), q) if orient else q))
+        if last:   # (each angle kept within half a turn of the last, so the keys between turn the short way)
+            e = [v + 360.0 * round((w - v) / 360.0) for v, w in zip(e, last)]
+        last = e
+        for c in range(3):
+            pos[c].append((u, p[c]))
+            rot[c].append((u, e[c]))
+    return dict(baby, bones={**baby["bones"], "root_trans": {**rt, "pos": pos, "rot": rot}})
 
 
 def _held_pet(pet, psk, carrier, csk, side="l"):

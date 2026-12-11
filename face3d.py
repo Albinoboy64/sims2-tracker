@@ -2587,10 +2587,11 @@ def _on_arm(sk, anim, side, other):
 
 
 def _limb_order(sk, anim):
-    """_LIMBS with an arm whose hand holds the other arm posed after it."""
-    if _on_arm(sk, anim, "l", "r") and not _on_arm(sk, anim, "r", "l"):
-        return [_LIMBS[1], _LIMBS[0]] + _LIMBS[2:]
-    return _LIMBS
+    """The legs first (Studio 1.04, part D: a hand resting on a thigh reaches for the thigh where the leg ends up; no
+    foot's target hangs on an arm), then the arms, an arm whose hand holds the other arm posed after it. Before, the
+    arms went first and a seated Sim's hands aimed at the thighs as keyed, up to 21 cm below where the legs end up."""
+    arms = [_LIMBS[1], _LIMBS[0]] if _on_arm(sk, anim, "l", "r") and not _on_arm(sk, anim, "r", "l") else _LIMBS[:2]
+    return _LIMBS[2:] + arms
 
 
 def _hand_aim(sk, anim, tick, room, W, side, attach=None):

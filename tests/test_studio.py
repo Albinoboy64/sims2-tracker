@@ -2437,7 +2437,7 @@ class StudioRoutes(TempCase):
                 seen.add((key, kind))
                 self.assertTrue(a.startswith(kinds[kind][0]) and b.startswith(kinds[kind][1]), (a, b))
                 self.assertTrue(dist in ("shared", "carried", "bed", "sofa", "baby") or (isinstance(dist, (int, float)) and 0 < dist < 1.5), dist)
-                self.assertEqual(dist == "baby", key in studio.BABY_PLACE)   # (0.95: a baby in arms is placed by BABY_PLACE)
+                self.assertEqual(dist == "baby", (key in studio.BABY_PLACE) != (key in studio.BABY_HUNG))   # (a baby in arms: hung from the carrier, 1.04, or placed, 0.95)
                 self.assertTrue(label[:1].isupper() and len(label.split()) <= 5 and "!" not in label, label)
         self.assertEqual(studio.kid_kind(3, 1), "a2c")
         self.assertEqual(studio.kid_kind(1, 3), None)   # (the older one leads: the page swaps them)
@@ -2446,6 +2446,7 @@ class StudioRoutes(TempCase):
         self.assertEqual([studio.kid_kind(a, 5) for a in (2, 3, 4)], ["a2b"] * 3)   # (0.95: a teen or older with a baby)
         self.assertEqual([studio.kid_kind(1, 5), studio.kid_kind(5, 3), studio.kid_kind(5, 5)], [None] * 3)
         self.assertTrue(all(0 <= f < 0.5 and 0.5 < up < 2.0 for f, up in studio.BABY_PLACE.values()))
+        self.assertEqual(set(studio.BABY_HUNG.values()), {"bellytarget_surface", "root_grip"})   # (1.04, R5: the game's own slot bones)
         self.assertTrue(set(studio.KID_BASES) <= {p[0] for p in studio.KID_PAIRS})
         code, r = self.req("GET", "/api/studio/kidpairs.json")
         self.assertEqual(code, 200)
@@ -2514,6 +2515,29 @@ class StudioRoutes(TempCase):
         turning = dict(carrier, bones={**carrier["bones"], "l_handcontrol0rot": {"rot": [[(0, 0.0)], [(0, 0.0)], [(0, 170.0), (1000, 190.0)]]}})
         z = [v for _, v in studio._held_pet(pet, psk, turning, {})["bones"]["root_trans"]["rot"][2]]
         self.assertTrue(all(abs(b - a) < 1.0 for a, b in zip(z, z[1:])), z[12:20])
+
+    def test_baby_hung_from_the_carrier(self):
+        """(1.04, part D, R5) a baby in arms hangs from a bone of the carrier as the game's slots hang it: the baby's
+        keyed root offset is taken in that bone's frame as the carrier moves and turns, frame by frame; a carrier
+        without the bone gives nothing."""
+        q = (0.0, 0.0, 0.0, 1.0)
+        k = lambda *v: [[(0, x), (1000, x)] for x in v]   # noqa: E731
+        csk = {"root_trans": {"parent": None, "bone": 0, "q": q, "t": [0.0, 0.0, 0.0]},
+               "root_grip": {"parent": "root_trans", "bone": None, "q": q, "t": [0.0, 0.1, 1.2]}}
+        bsk = {"root_trans": {"parent": None, "bone": 0, "q": q, "t": [0.0, 0.0, 0.0]}}
+        baby = {"ticks": 1000, "bones": {"root_trans": {"pos": k(0.0, 0.05, 0.0), "rot": k(0.0, 0.0, 0.0)}}, "ik": {}}
+        walking = {"ticks": 1000, "ik": {}, "bones": {"root_trans": {"pos": [[(0, 0.0), (1000, 1.0)], [(0, 0.0)], [(0, 0.0)]]}}}
+        got = studio._hung_baby(baby, bsk, walking, csk, "root_grip")["bones"]["root_trans"]
+        self.assertEqual(len(got["pos"][0]), 31)   # (a key every frame at 30 a second)
+        for (t, x), (_, y), (_, z) in zip(*got["pos"]):
+            self.assertAlmostEqual(x, t / 1000)
+            self.assertAlmostEqual(y, 0.15)
+            self.assertAlmostEqual(z, 1.2)
+        turned = {"ticks": 1000, "ik": {}, "bones": {"root_trans": {"rot": k(0.0, 0.0, 90.0)}}}
+        got = studio._hung_baby(baby, bsk, turned, csk, "root_grip")["bones"]["root_trans"]
+        self.assertEqual([round(c[0][1], 6) for c in got["pos"]], [-0.15, 0.0, 1.2])   # (the bone and the offset turned with the carrier)
+        self.assertAlmostEqual(got["rot"][2][0][1], 90.0, places=4)
+        self.assertIsNone(studio._hung_baby(baby, bsk, walking, csk, "bellytarget_surface"))
 
     def test_body_points_for_fat_and_pregnant_sims(self):
         """(0.99) a fat or pregnant Sim's body points move towards their "_fat" and "_pregnant" twins by the game's

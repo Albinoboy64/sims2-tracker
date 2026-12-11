@@ -1959,6 +1959,31 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 1.04, legs before arms and babies hung from the carrier (11 Dec; 3D plan part D, first steps)
+- **Legs posed before the arms** (face3d `_limb_order`). A hand resting on the Sim's own leg reached for the leg as
+  keyed, before the leg was bent to its own target: the crossed-legs uses' hands missed their thighs by 6-10 cm (the
+  thigh as keyed sat up to 21 cm below where the leg ends up). No foot's target hangs on an arm, so the legs now go
+  first. Hand to its leg target as finally drawn, before and after: praising a pet 9-16 cm to 0; the teen girl's
+  Relaxed 7.3 cm to 0; crossed legs on a sofa and at the table 6-10 cm to 0.
+- **Regression (anims, 1192f5e against this).** Faces and babies' faces identical; the children's whole-body views
+  change (their poses). 26 animation outputs change, all with a hand on a leg: the crossed-legs uses, the teen
+  girl's Relaxed and Breathe, praising each kind of pet, sofa cuddles and apologising (adults' and children's).
+  Offered lists: elders gain the knee rub (its hand now reaches the thigh; it missed by 32 mm); nothing lost.
+- **Babies in arms hung from the carrier** (studio `_hung_baby`, `BABY_HUNG`; R5). The game's containment slots hang
+  a baby from one of the Sim's bones, and the baby's half keys its root as a small offset in that bone's frame:
+  the carrying idle from `bellytarget_surface` ("carry-belly"), the standing holds (bounce, nuzzle, pat) from
+  `root_grip` ("carry-root"); the research's crib hand-over lands within 2.4 cm this way. Before, BABY_PLACE moved
+  each by a fixed amount found by trying. Now, for an adult carrier: carrying, the baby across the front of the chest
+  at 1.23-1.36 m (was 1.09-1.28 m); the holds, upright with its head over the left shoulder, 1.18-1.63 m (was
+  1.03-1.48 m), as the research measured the game's (pelvis 1.44 m, head 1.60 m). The hands hold the baby
+  exactly either way. Bounce in the air keeps its BABY_PLACE (no slot named). Regression: only the four holds change
+  (the baby moves up to 28 cm). Checked by drawing both skeletons side and front; a Legacy screenshot of a standing
+  hold is asked for.
+- **Already settled by part 1:** the puppy and kitten put-down; the lounge, bed, nap, sleeping and fireplace hands
+  land on their targets; the remote's left hand is on the clip's own keys at the moment drawn, as the clip says (its
+  hip weight is 0 from 0.5 s to 1.7 s, while it uses the remote). The children drawn as adults through `sim_face`
+  was the regression tool's own mistake, fixed in 0.72c.
+
 ### 1.04, changing animations and couple portraits as the game does (11 Dec; 3D plan Part 2)
 - **Loops and one-offs (2d, R6, 4a).** face3d.clip_loops: a clip loops when the game names it so ("-loop", a
   breathing idle, a dance); the frames carry "loop". A one-off holds its last frame (in game: held 0.75-1.0 s, then

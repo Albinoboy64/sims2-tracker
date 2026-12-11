@@ -114,10 +114,10 @@ Create parts) fill the window.
   seven interactions (`KID_KINDS` "a2b"): Carry them (the game's carrying idle,
   `a-idle-carrybaby-breathe` with the baby's own), Hold and bounce, Nuzzle, Pat their back, Bounce in the air, and
   the two portrait holds (left and right arm). The portrait poses are made in one space; for the others the game
-  puts the baby at a slot on the carrier that neither half names, so the baby's half is moved forward and up
-  (`BABY_PLACE`) to where the carrier's hand targets (on the baby's bottom and back: `bottomtarget_surface`,
-  `spine_grip`) are within an arm's reach all through and the baby is as far from the carrier's spine as in the
-  game's own portrait holds (0.19-0.21 m). The pat's unused first target for the left hand (weight 0 all through)
+  hangs the baby from a slot on the carrier (since 1.04, part D: `BABY_HUNG`, the carrying idle from the belly point,
+  the standing holds from `root_grip`, the baby's keyed root taken in that bone's frame every frame; Bounce in the
+  air keeps 0.95's `BABY_PLACE`, moved forward and up by an amount found by trying). The carrier's hands hold the
+  baby's bottom and back (`bottomtarget_surface`, `spine_grip`). The pat's unused first target for the left hand (weight 0 all through)
   is dropped so that hand holds the baby. "Fit everyone in" allows for a frame shorter than a grown Sim, so a lone
   baby lying down (or a lone pet) is no longer zoomed three times too close. 63 of 63 regression hashes and all
   23,513 per-Sim outputs unchanged.
