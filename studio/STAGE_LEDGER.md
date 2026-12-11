@@ -2080,6 +2080,19 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   and without lit (those read in the 38 s allowed, up to lot 77): lots 11, 18 and 49 change (1, 2 and 6 pictures, e.g.
   lightingfloorquaint-shade-beigelit, lightingtabledesginershade-plainshadeon); nothing else on any lot changes.
   Pictures of Lot 49's quaint floor lamp by daylight and at night in the plan notes.
+- Things moving (lot.json "moves"; LOT_LOOPS, LOT_DOORS): 6,671 object clips in the game; doors play o-door-open-cw
+  and -ccw (25 frames, 0.84 s, keying r_door_rot), fans o-ceilingfan-spinlow-loop (44 frames), the windmill
+  o-windmillloopslow (174). Each moving mesh is hung on its node, so a frame is the node's turn and shift from rest,
+  sent as P D P^-1 in the scene (the lot's place P); the page poses them as bones (30 a second). A one-leaf door's
+  two clips swing opposite ways on every door tried; which way is from its route spots (route_door_0_n/_s, a
+  diagonal door's _nw/_se). The game keeps two records per doorway (one per side, turned to face, or two the same),
+  each the whole door: the first is drawn (Pleasantview, first 50 lots: 226 moving doors). The installed
+  neighbourhoods' lots have 11 grandfather clocks (kept still, bone-weighted) and no fans or windmills.
+- Moving textures (_uv_anim): 172 of the game's 19,281 materials move theirs, 83 as a strip of pictures ("tile",
+  e.g. lightingwallcolonial_flame_lit 4 by 1 at 10 a second, pinballmachineshark_score 4 by 20 at 15) and 89 slid
+  ("transform"). A flame's mesh spans the whole strip (u and v 0 to 1), so one picture is shown at a time. 11 of
+  Pleasantview's lots have one; on Lot 36's pinball machine only its score display changes between frames
+  (703 pixels, nothing else).
 - Foundation brick sides: already drawn since 0.88 (wall kind 23, "foundationbrick" from the catalogue scripts).
 - Bowl: moved from the hand's reach onto the table's nearest slot_table_eat_ point (within 0.3 m; none at the dining
   set's between-tile places, so it stays put there).
