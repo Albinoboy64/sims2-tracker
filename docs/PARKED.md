@@ -30,6 +30,8 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
 - A pillow fight in Scene has the game's own pillows, held by both corners, rather than two empty hands held together.
   (Studio 1.04)
 - Scene has a crib: a baby can lie in it awake, asleep or crying, as in the game. (Studio 1.04)
+- In Scene a teen or older can put a baby in the crib, lift them out and carry them, or tuck them in, with the
+  game's own animations. (Studio 1.05)
 - Small fixes in Studio: the song upload and Mod The Sims bars show their real progress, Scene's busy bar no longer
   shows made-up percentages, the photo box shows the height of the size chosen, Babies has one First-Born mode box,
   Back says Babies and Faces, and a music video asks before a change throws away copied movement. (Studio 1.04)
@@ -76,7 +78,8 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
   damaged when you compare or restore it, one damaged record no longer blanks a neighbourhood map, and one
   damaged Sim no longer makes a neighbourhood take minutes to open." and "Custom content: the check now knows
   which of two clashing files the game really uses (names in brackets or with _ load later than it used to say),
-  and Load last picks names that really load last." Take this off when that release is made.
+  and Load last picks names that really load last. It also points out a file that lists the same part twice,
+  and a Downloads folder on a memory stick, where it can't tell which clashing file wins." Take this off when that release is made.
 
 ## What's new lines ready (3D plan, B: faces and photo Sims)
 

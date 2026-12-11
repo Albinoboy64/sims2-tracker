@@ -929,8 +929,17 @@ Create parts) fill the window.
     cribCheap and its other styles, `OBJ_FAMILY`), with its one place at the game's `slot_crib_0`. A baby on it
     lies awake, asleep or crying in the game's own crib loops (`USES` "u-crib...", the "b2o-crib-..." clips, offered
     to babies only), raised by the slot's 0.5 m (`CRIB_SLOT_Z`), as the scene puts a Sim at a slot's place on the
-    floor. Not in the tracker's own photo studio. Putting a baby in and lifting them out (the two-Sim hand-overs)
-    isn't there yet.
+    floor. Not in the tracker's own photo studio.
+  - **At the crib** (1.05, R5): with a teen or older and a baby selected, Put in the crib, Lift out of the crib
+    and Tuck in (`KID_PAIRS` "cribput", "cribget", "cribtuck"). The carrier stands at the crib's
+    `route_crib_0_n`, facing it, as the game routes them. The baby's half is the game's own parts one after the
+    other (`CRIB_PARTS`): "in hand" hung from the carrier's belly point (`bellytarget_surface`), as the game's
+    containment slot hangs it, and "in crib" keyed from `slot_crib_0`. At the join the baby moves 2.5 cm in one
+    frame (the research's check found 2.4 cm). The put's parts run 342 ms past the carrier's half, so the baby's
+    last moment lying down is left off rather than stretching either half; the tuck-in's baby sleeps through it.
+    After a put the baby lies in the crib; a lift-out played to its end goes on into Carry them, and both leave
+    the carrier turned half round, as their clips end, ready to walk away. The crib's own moving parts aren't
+    played (it's drawn still).
 
 - **0.37** (the rest of children and pets):
   - **Carrying a toddler:** Carry them, Snuggle and Toss in the air are back, now held properly. Both halves of the
@@ -1823,9 +1832,9 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   stays matched one by one.
 - Babies (0.96, 1.04): a baby held to bounce, nuzzle or pat hangs from the carrier's hand grip as the game's slots
   hang it; carrying and Bounce in the air keep a height and distance measured on the game's clips. On
-  their own, babies lie on the floor in the game's floor poses (in the game they're always held or in a cot, which
-  Studio doesn't have). The game's sitting holds, the toss, the tummy bite and holding two babies aren't in (see
-  below). A teen uses the adults' holds (the game has no teen holds); its own bounce in the air
+  their own, babies lie on the floor in the game's floor poses, or in a crib (1.04; in the game they're always held
+  or in a crib). The toss, the tummy bite and holding two babies aren't in (see below), nor the sitting holds: in
+  the Legacy game (11 Dec), Sit with a baby in arms put the baby down first, so no seated hold was seen to place. A teen uses the adults' holds (the game has no teen holds); its own bounce in the air
   (`t2b-soc-playwithbaby-standing-loopbounce`) differs from the adults' at a teen's size by 2-3 cm at the chest, and
   its baby's place can't be measured the way 0.96 measured the adults', so it isn't used. The game has no toddler
   expressions beyond six idle loops.
