@@ -21,6 +21,9 @@
   // ---- its styles
   document.head.appendChild(Object.assign(document.createElement("link"), {rel: "stylesheet", href: "/studio/studio.css"}));
 
+  // ---- the Back link names Studio's parts as Studio does (1.04: it said "Back to the Baby planner" in Babies)
+  Object.assign(NAV_NAME, {baby: "Babies", faces: "Faces"});
+
   // ---- the side bar
   const rel = $("#relBtn"), baby = $("#babyBtn"), faces = $("#facesBtn");
   baby.hidden = faces.hidden = true;   // (still there for F and B, and for anything that clicks them)
@@ -250,7 +253,7 @@
     if (panel.f3d.firstborn !== want) { panel.f3d.firstborn = want; panel.f3d.data = null; }
     if (!fbState[current]) api(`/api/hood/${encodeURIComponent(current)}/firstborn`).then(r => { fbState[current] = r || {}; if (panel?.kind === "baby") renderPanel(); }).catch(() => {});
     sec.outerHTML = f3dHtml(A, B)
-      + (fbKid ? `<label class="fb-mode"><input type="checkbox" id="studioFb"${want ? " checked" : ""}> <b>First-Born mode:</b> show the likely first baby of your next play session, a copy of ${esc(fbKid.first)}</label>` : "");
+      + (fbKid && !$("#fbMode") ? `<label class="fb-mode"><input type="checkbox" id="studioFb"${want ? " checked" : ""}> <b>First-Born mode:</b> show the likely first baby of your next play session, a copy of ${esc(fbKid.first)}</label>` : "");
     $("#studioFb") && ($("#studioFb").onchange = e => { f3dFb[pk] = e.target.checked ? fbKid.guid : ""; renderPanel(); });
     f3dWire(A, B);
     if (panel.f3dGo) { panel.f3dGo = false; f3dLoad(A, B); }

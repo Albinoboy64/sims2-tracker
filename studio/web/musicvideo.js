@@ -573,6 +573,7 @@
     const v = $q("#mvVid"), dots = $q("#mvDots");
     v.src = st.url;
     b.querySelectorAll("[data-mv-uncast]").forEach(x => x.onclick = async () => {
+      if (!await okToDrop(`Remove ${nameOf(+x.dataset.mvUncast)}`)) return;
       P.cast.splice(+x.dataset.mvUncast, 1); P.stage = "cast"; P.parts = [];
       P.shots.forEach(sh => { delete sh.ans; delete sh.who; });   // (kept by place in the cast, which has just changed)
       await api("/api/studio/mv/drop", {id: st.id}).catch(() => {});
@@ -704,11 +705,12 @@
       + k.hintMore("The Sims perform where they stand in the scene, with its background or lot behind them.", "Set up the scene's camera as you'd like the video's usual shot: closer shots in the video come closer from there. Copying the movement takes a long time, often most of an hour for a whole song; it's kept as it goes, so you can stop and carry on later.")
       + `<div class="sc-dlg-end"><button type="button" class="btn" id="mvBack">Change the cast</button><button type="button" class="btn primary" id="mvGo">Make the video</button></div>`);
     if (!b) return;
-    $q("#mvBack").onclick = async () => { P.stage = "cast"; P.parts = []; await api("/api/studio/mv/drop", {id: st.id}).catch(() => {}); await save().catch(() => {}); castStep(); };
+    $q("#mvBack").onclick = async () => { if (!await okToDrop("Change the cast")) return; P.stage = "cast"; P.parts = []; await api("/api/studio/mv/drop", {id: st.id}).catch(() => {}); await save().catch(() => {}); castStep(); };
     $q("#mvGo").onclick = async () => {
       const now = {hands: $q("#mvHands").checked, face: $q("#mvFace").checked, game: $q("#mvGame").checked, feet: $q("#mvFeet").checked, camera: $q("#mvCam").checked, size: $q("#mvSize").value === "1080" ? "1080" : "720"};
-      store.set("scMvHands", now.hands); store.set("scMvFace", now.face); store.set("scMvGame", now.game);
       const changed = P.opts && ["hands", "face", "game", "feet", "camera"].some(x => P.opts[x] !== now[x]);
+      if (changed && !await okToDrop("Copy again with these options")) return;
+      store.set("scMvHands", now.hands); store.set("scMvFace", now.face); store.set("scMvGame", now.game);
       if (changed) await api("/api/studio/mv/drop", {id: st.id}).catch(() => {});
       P.opts = now; P.parts = partsOf(); P.stage = "make";
       try { await save(); } catch (e) { return toast(`Couldn't keep the choices: ${why(e)}. Try again.`, true); }
@@ -733,6 +735,12 @@
   function framing() {
     const k = K(), [W, H] = SIZES[st.p.opts?.size] || SIZES["720"], fr = k.S.view?.frame || {s: 1}, c = k.S.scene.camtrack ? {zoom: k.S.scene.camtrack.zoom[0]} : k.cam();
     return {hgt: Math.max(0.05, 1.7 * fr.s * (c.zoom || 1) * (W / H) / (k.S.view?.camera?.dist || 3.3868) / 2), fromMid: [0, 0], centre: true};
+  }
+  // (1.04) copied movement can take most of an hour: ask before a change throws it away
+  async function okToDrop(what) {
+    let n = 0;
+    try { n = ((await api(`/api/studio/mv/project?id=${encodeURIComponent(st.id)}`)).parts || []).length; } catch { n = 0; }
+    return !n || sure(`${what}?`, "The movement copied so far is thrown away, and copying starts again when you make the video.", what, true);
   }
   async function makeStep(have = null) {
     const k = K(), P = st.p, job = st.job = {off: false};

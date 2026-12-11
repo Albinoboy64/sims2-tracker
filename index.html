@@ -8130,7 +8130,7 @@ function f3dStudio(d, who) {
     if (!act) return;
     // (the arrows, Page Up and Page Down only on the picture itself, so they still move round the side's buttons)
     if (/^(Arrow|Page|Home)/.test(e.key) && e.target.id !== "f3dStudioCv") return;
-    e.preventDefault(); act(); redraw();
+    e.preventDefault(); e.stopPropagation(); act(); redraw();   // (not on to the side bar's own keys: S, A, D, E and F open panels there)
   };
   $("#lightbox").addEventListener("keydown", keys);
   lbCleanup = () => { closed = true; if (playing) cancelAnimationFrame(playing.raf); playing = null; view?.close(); view = f3dStudioView = null; $("#lightbox").removeEventListener("keydown", keys); };

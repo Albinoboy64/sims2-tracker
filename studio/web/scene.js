@@ -1509,7 +1509,7 @@
     const from = new Map([A, B].map(x => [x, shownBones(x)]));   // (1.04: each fades in from what it showed)
     let got;
     await change(["s" + i, "s" + j, "bg"], async () => {
-      busy(`Getting ${A.sim.first} and ${B.sim.first} ready`, 30);
+      busy(`Getting ${A.sim.first} and ${B.sim.first} ready`);
       try {
         const ha = hoodOf(A.rec), hb = hoodOf(B.rec);   // (0.22: from two neighbourhoods, Studio's own route; only their ages and sexes count)
         got = await api(info[4]?.pet ? `/api/studio/kidpair.json?${new URLSearchParams({pair: key, aa: ageCode(A), sa: sexOf(A), pet: info[4].pet})}`
@@ -1634,7 +1634,7 @@
     S.scene.items.push(rec);
     const it = {key, rec, stage: null, use: "", slots: [], label, err: "", slot: undefined};
     S.items.push(it);
-    busy(`Fetching the ${label.toLowerCase()}`, 50);
+    busy(`Fetching the ${label.toLowerCase()}`);
     await loadItem(it);
     busy("");
     if (it.err) { S.scene.items.pop(); S.items.pop(); S.err = it.err; return null; }
@@ -1725,7 +1725,7 @@
     if (!await change(["items", "sims"], async () => {
       try { await ready3d(); } catch (e) { if (e.message) S.err = `Couldn't change the style: ${e.message}. Try again.`; return; }
       it.rec.model = model; it.err = "";
-      busy("Fetching that style", 50);
+      busy("Fetching that style");
       await loadItem(it);
       busy("");
       if (it.err) {
@@ -1833,7 +1833,7 @@
     } catch (e) { S.room = null; if (S.scene.room === want) S.scene.room = null; S.err = `Couldn't make the room: ${(e.message || "").replace(/\.$/, "")}. Try again.`; }
   }
   async function roomDialog() {
-    busy("Reading the game's floors and walls", 30);
+    busy("Reading the game's floors and walls");
     let m = null;
     try { m = await api("/api/studio/rooms"); } catch {}
     busy("");
@@ -1880,7 +1880,7 @@
           const was = S.scene.lot, wasRoom = S.scene.room;
           S.scene.lot = lot; S.err = "";
           if (lot) S.scene.room = null;   // (a lot or a room, not both)
-          busy(lot ? "Reading the lot" : "", 40);
+          busy(lot ? "Reading the lot" : "");
           try { await loadRoom(true); } finally { busy(""); }
           if (lot && !S.room) { S.scene.lot = was; S.scene.room = wasRoom; await loadRoom(); }   // (one that couldn't be drawn isn't kept)
         });
@@ -1920,7 +1920,7 @@
     if (f.size > 25e6) return toast("Couldn't use that picture: it's bigger than 25 MB. Try a smaller one.", true);
     let img;
     try { img = await createImageBitmap(f); } catch { return toast("Couldn't use that picture: it isn't a picture this window can read. Try a JPEG or PNG file.", true); }
-    busy("Keeping the picture", 50);
+    busy("Keeping the picture");
     try {
       const k = Math.min(1, 2048 / Math.max(img.width, img.height)), c = document.createElement("canvas");
       c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
@@ -2056,7 +2056,7 @@
   }
   async function lotMove(want, words, near = false) {   // the scene's lot with a new spot or floor, and what was taken off it along
     const was = lotInfo();
-    busy(words, 40);
+    busy(words);
     S.lotNear = near;
     try { await change(["bg", "sims"], async () => { S.scene.lot = {...S.scene.lot, ...want}; await loadRoom(); lotCarry(was, lotInfo()); }); } finally { busy(""); }
     await refresh();
@@ -2318,7 +2318,7 @@
     const walk = o => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) {
       if (k === "tex" || k === "coat") (Array.isArray(v) ? v.flat(2) : [v]).forEach(t => typeof t === "string" ? ids.add(t) : walk(t)); else if (k !== "pos" && k !== "uv" && k !== "tri") walk(v); } };
     walk([have.map(a => a.stage), its.map(it => it.stage)]);
-    busy("Making the picture", 40);
+    busy("Making the picture");
     let blob = null, keepOut = null;
     try {
       await Promise.all([...ids].map(f3dTex));
@@ -2528,13 +2528,15 @@
 
   // Photo (step 8): a size, PNG or JPG, and whether to keep it with the Sims in it (G7)
   const SIZES = [["window", "As the window"], ["1080", "1080p (1080 pixels tall)"], ["2160", "4K (2160 pixels tall)"], ["custom", "Another height…"]];
+  // the height a size gives, shown greyed out beside it (1.04: it showed the custom 1440 whatever was chosen)
+  const sizeH = (size, own) => size === "custom" ? own || 1440 : size === "window" ? (fr => Math.round(fr.h * ($("#scCv").height / ($("#scCv").clientHeight || 1))))(frameRect()) : +size || 1080;
   function pictureDialog() {   // (the picture saved from the scene; photoDialog is a Sim from a photo)
     const have = shown();
     if (!S.view || (!have.length && !drawnItems().length)) return toast("Add a Sim or a piece of furniture first.");
     const p = store.get("scPhoto", {size: "1080", fmt: "png", h: 1440});
     const keepable = have.filter(a => a.sim && !isKid(a) && !a.rec.photo);   // (photo Sims have no page in the tracker)
     dialog("Photo", field("Size", `<select id="scPSize">${SIZES.map(([k, t]) => `<option value="${k}"${p.size === k ? " selected" : ""}>${t}</option>`).join("")}</select>`)
-      + field("Height in pixels", `<input type="number" id="scPH" min="200" max="4320" step="10" value="${p.h || 1440}"${p.size === "custom" ? "" : " disabled"}>`)
+      + field("Height in pixels", `<input type="number" id="scPH" min="200" max="4320" step="10" value="${sizeH(p.size, p.h)}"${p.size === "custom" ? "" : " disabled"}>`)
       + field("Format", `<select id="scPFmt"><option value="png"${p.fmt !== "jpg" ? " selected" : ""}>PNG (sharpest)</option><option value="jpg"${p.fmt === "jpg" ? " selected" : ""}>JPG (smaller file)</option></select>`)
       + (keepable.length ? `<label class="sc-check"><input type="checkbox" id="scPKeep"${p.keep ? " checked" : ""}> Keep it with ${esc(keepable.length > 2 ? "the Sims in it" : keepable.map(a => a.sim.first).join(" and "))} too</label>` : "")
       + `<p class="hint">It goes to your Downloads folder; kept pictures also show on each Sim's page, never in the game.</p>`
@@ -2542,11 +2544,11 @@
       + `<button type="button" class="btn" id="scPAdd" title="Collect this shot for a page of several, with captions"${STORY.shots.length >= STORY_MAX ? " disabled" : ""}>Add to a story page</button>`
       + `<button type="button" class="btn primary" id="scPGo">Save picture</button></div>`, box => {
       const sz = box.querySelector("#scPSize"), hi = box.querySelector("#scPH");
-      sz.onchange = () => { hi.disabled = sz.value !== "custom"; };
+      sz.onchange = () => { hi.disabled = sz.value !== "custom"; hi.value = sizeH(sz.value, store.get("scPhoto", {}).h); };
       box.querySelector("#scPAdd").onclick = () => { closeDialog(); photo({size: "1080", fmt: "jpg", story: true}); };
       box.querySelector("#scPStory") && (box.querySelector("#scPStory").onclick = storyDialog);
       box.querySelector("#scPGo").onclick = () => {
-        const o = {size: sz.value, h: Math.max(200, Math.min(4320, +hi.value || 1440)), fmt: box.querySelector("#scPFmt").value, keep: !!box.querySelector("#scPKeep")?.checked};
+        const o = {size: sz.value, h: sz.value === "custom" ? Math.max(200, Math.min(4320, +hi.value || 1440)) : p.h || 1440, fmt: box.querySelector("#scPFmt").value, keep: !!box.querySelector("#scPKeep")?.checked};
         store.set("scPhoto", o); closeDialog(); photo(o);
       };
     });
@@ -2571,7 +2573,7 @@
     });
   }
   async function saveStory() {
-    busy("Making the story page", 50);
+    busy("Making the story page");
     try {
       const imgs = await Promise.all(STORY.shots.map(s => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("a shot couldn't be read")); i.src = s.url; })));
       const cols = imgs.length > 1 ? 2 : 1, W = 2000, pad = 40, cw = (W - pad * (cols + 1)) / cols, font = "Segoe UI, system-ui, sans-serif";
@@ -2668,7 +2670,7 @@
     const n = S.scene.sims.map(r => (r.name || "").split(" ")[0]).filter(Boolean);
     return S.scene.name || (n.length ? (n.length > 2 ? `${n.slice(0, -1).join(", ")} and ${n.at(-1)}` : n.join(" and ")) : "New scene");
   };
-  function busy(text, pct = 0) {
+  function busy(text, pct = null) {   // (a moving bar unless the real share done is known: no made-up percentages)
     S.busy = text;
     const box = $("#scBusy");
     if (!box) return;
@@ -2713,7 +2715,7 @@
     let got = moveFrames.get(ck);
     if (got && S.busy === "Getting the animation ready") busy("");   // (0.74: an earlier fetch still under way doesn't keep its progress up)
     if (!got) {
-      busy("Getting the animation ready", 40); moveFetching++;
+      busy("Getting the animation ready"); moveFetching++;
       try { got = await api(moveQuery(a, "name=" + encodeURIComponent(key))); } catch (e) { got = {error: e.message}; }
       if (!--moveFetching && S.busy === "Getting the animation ready") busy("");   // (0.74: the last fetch out clears it, stale or not)
     }
@@ -2772,7 +2774,7 @@
       return [have, ""];
     };
     { const [ok, why] = room(); if (!ok) return toast(why, true); }
-    busy("Putting it on the timeline", 30);
+    busy("Putting it on the timeline");
     const poses = [];
     try {
       for (const t of ticks) {
@@ -2934,7 +2936,7 @@
       const ch = mk(A), m0 = ch.first()[0] || null;
       let dd = 0.7;
       if (m0) {
-        busy(`Getting ${A.sim.first} and ${B.sim.first} ready`, 30);
+        busy(`Getting ${A.sim.first} and ${B.sim.first} ready`);
         try { dd = (await gdPairClip(A, B, m0.a, m0.b)).dist; } catch (e) { busy(""); return no(`Couldn't play that dance: ${lc(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`); }
         busy("");
       }
@@ -3501,7 +3503,7 @@
     const want = [...new Set([...who.map(a => a.rec.sound?.src), S.scene.music?.src].filter(Boolean))], bufs = new Map();
     if (!want.length) return bufs;
     try { await audioCtx().resume?.(); } catch {}
-    busy("Getting the sounds ready", 20);
+    busy("Getting the sounds ready");
     try {
       for (const src of want) {
         try { bufs.set(src, await soundBuf(src)); }
@@ -4671,7 +4673,7 @@
             store.set("scSongStation", station);
             const buf = new Uint8Array(await f.arrayBuffer());
             for (let at = 0; at < buf.length; at += SONG_PIECE) {
-              st.msg = progHtml(at / buf.length, "Sending the song"); draw();
+              st.msg = progHtml(100 * at / buf.length, "Sending the song"); draw();
               await api("/api/studio/gamesong/piece", {at, total: buf.length, b64: toB64(buf.subarray(at, at + SONG_PIECE))});
             }
             st.msg = progHtml(null, "Checking it and putting it in the game"); draw();
@@ -4788,7 +4790,7 @@
             + `<div class="sc-mtsfiles" role="group" aria-label="Downloads on the page">${st.page.files.map(f => `<label><input type="checkbox" data-mts-file="${f.file}"${st.pick.has(f.file) ? " checked" : ""}> ${esc(f.name)}</label>`).join("")}</div>`
             + `<div class="sc-tools"><button type="button" class="btn small primary" id="scMtsGo" title="Downloads, unpacks and checks it; nothing changes yet"${st.pick.size && !st.busy ? "" : " disabled"}>Get it ready</button></div>`;
         }
-        if (run) h += progHtml(j.progress || 0, j.text || "Working");
+        if (run) h += progHtml(j.progress != null ? j.progress * 100 : null, j.text || "Working");   // (the job counts 0-1, as the Custom content page reads it)
         if (j?.state === "error") h += bad(j.error || "Couldn't get it ready. Try again.");
         if (ready) {
           const list = files(j);
@@ -9574,7 +9576,7 @@
           + `<p class="hint">${use ? "As a scene piece, Sims can sit or lie on it from their Pose tab." : "As a scene piece, it can be moved and turned."} The lot file isn't changed.</p>`);
     } else {
       const bg = S.scene.backdrop, booth = (S.extras || []).find(x => x.key === "photobooth");
-      html += `<h3 class="sc-sel">Scene</h3>` + sec("scene", "Background", field("Background", `<select id="scBg">`
+      html += `<h3 class="sc-sel">Scene</h3>` + sec("scene", "Background", field(S.scene.lot ? "Sky behind the lot" : "Background", `<select id="scBg">`
           + F3D_BACKDROPS.map(([k, t]) => `<option value="${k}"${k === bg ? " selected" : ""}>${t}</option>`).join("")
           + (booth || bg === "photobooth" ? `<option value="photobooth"${bg === "photobooth" ? " selected" : ""}>Photo booth backdrop</option>` : "")
           + (isPicture(bg) ? `<option value="${esc(bg)}" selected>${bg.startsWith("lot:") ? "A lot's picture" : "Your own picture"}</option>` : "")
