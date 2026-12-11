@@ -21,6 +21,19 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
 - Animations change smoothly, fading into the next over a quarter of a second as in the game, and a one-off (a shrug,
   a hug) holds its last pose until you play it again. Couple portraits stand as the game stands them, the second Sim
   on the first one's left. (Studio 1.04)
+- **Part 6 of the 3D plan (the game's own rules):**
+  - "Ages and birthdays now count down the way the game does. The tracker was reading each life stage's full length
+    instead of the days left, so "grows up in" never went down. A Sim with 2 days left grows up after 3 more Sim
+    days, and "now" means they're due. Rotation's Sim days and Live's days since the save count properly too."
+  - "Live link 19 reads the age countdown while you play. Press “Update the Live link”, then restart the game."
+  - "Job performance words follow the game's rules: promotion possible above 15 and certain from 45, demotion below
+    −30, fired at −60. Teen and elder part-time jobs show their 3 levels, pet jobs their 4, and a pet's page shows
+    the game's own text for the command it needs next."
+  - "Friends, best friends and enemies follow the game's own marks, so a Sim's page matches their Relationships
+    panel in the game."
+  - "Live names each Sim's aspiration meter by the game's levels: Platinum, Gold, OK, Low and Near failure."
+  - "The Timeline says “New baby” for a newborn, and a Sim who dies no longer also shows as leaving their partner
+    and household."
 
 ## Small tidy-ups
 
@@ -31,10 +44,6 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
   damaged Sim no longer makes a neighbourhood take minutes to open." and "Custom content: the check now knows
   which of two clashing files the game really uses (names in brackets or with _ load later than it used to say),
   and Load last picks names that really load last." Take this off when that release is made.
-
-- **Tidy the Live link's header comments** (TS2Tracker.lua lines 1-22 still describe 2 ms and 600-question frames
-  and live.json relationships). Do it with the next real Live link change: the tracker compares the script byte for
-  byte, so a comment-only change would ask every player to update it and restart the game.
 
 ## What's new lines ready (3D plan, B: faces and photo Sims)
 
@@ -101,8 +110,38 @@ pets.
 - **An index type other than 1 or 2** (G8 follow-up, side finding): the decompile suggests the game reads such
   entries from no memory at all and crashes, but Ghidra's view of that spot is unreliable. The check says "may
   crash"; a debugger check in the game would settle it.
-- **The aspiration meter's colour bands** (person data 160): label Live's aspiration bar with the game's own colours
-  once its bands are checked against the meter in the game.
+- **Elder lifespans before the tracker** (Part 6): `db.grew_before` skips elders because the first reading's row
+  keeps only the countdown, not each elder's own bar (10-19 days plus an aspiration bonus). Keeping `age_bar` in the
+  stats rows would let it count an elder's grow-up back too. Predicting an adult's elder length needs the game's
+  "OBJD field 14" (the research takes it as the Sim ID's low word; Husbandtest's 26 fits 19 + 7 for gold, but the
+  premade townie elders don't follow it), so it waits for an adult-to-elder check in the Legacy game.
+- **An elder's death of old age, read back from a Legacy save** (Part 6, item 3): the move, a birth (twins), a
+  grow-up and three deaths were read back on 11 Dec, but the deaths were of hunger (the household was left at full
+  speed); Dora Ottomas would have died of old age two Sim days later. An old-age death and an adult becoming an elder
+  are best done with the owner at the PC, feeding the family.
+- **A household moving house isn't in the Timeline** (Part 6, item 3): moving the Ottomas household out of the
+  Family Bin onto lot 107 logged only its money (§35,642 → §5,353, the lot's §30,289 price, exactly right). The
+  tracker reads the new lot, but logs a move only when a Sim changes household. A household "moved to <lot>" row
+  (and "moved to the Family Bin") would need a new kind of change in `db.ingest` and `diff_snapshots`, and a check of
+  Rotation's "played" rule, which counts a household that moved.
+- **A single neighbourhood's first read has no percentage of its own** (Part 6, item 9): 0.1-2.8 s each on this
+  PC's warm disk, longer on a slow disk (the 7.59 friend). A per-file share from `sims2data.load_neighborhood` would
+  need the shared save reader changed, so it waits for a proof that Studio's output stays the same.
+
+## For the owner to decide in Part 8 (the game keeps these; the tracker doesn't show them yet)
+
+From the Part 6 research (notes G1-G6). Nothing here is built.
+- **Lifetime happiness** (person data 216, with unlock points 217 and unlocks spent 218): the Mansion & Garden
+  lifetime aspiration points each Sim has earned, and the thresholds for its rewards. Could show on a Sim's page.
+- **Want points** (each want's `score` in the game's want files, or its `scoreOverride`): how many aspiration points
+  each of a Sim's wants and fears is worth. The wants themselves are already read. The game picks wants by score, not
+  at random, but nothing about which wants come next is promised.
+- **The aspiration meter from the save** (person data 160, now named by the game's levels in Live): a Sim's page
+  could show Platinum / Gold / OK / Low / Near failure as of the last save, for every Sim, not just on the lot.
+- **Permanent platinum** (person data 84, value 0x4, set when the lifetime want is fulfilled): a mark on the Sim's
+  page.
+- **Age in days** (person data 92 holds the days lived in earlier stages; with the countdown and the bar that gives
+  a Sim's whole age in Sim days).
 
 ## Parked by the owner
 

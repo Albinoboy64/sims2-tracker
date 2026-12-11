@@ -870,9 +870,11 @@ class Watcher(threading.Thread):
         if (have and sims2data.TABLES_VERSION >= build_tables.TABLES_VERSION and not self._packs_added()
                 and not self._tables_partial()):
             return
-        self.progress = {"busy": True, "message": "Reading career and want names from your game…"}
+        said = "Reading career and want names from your game…"
+        self.progress = {"busy": True, "message": said, "pct": 0}
         try:
-            if build_tables.build(say=lambda m: log.info("tables: %s", m)):
+            if build_tables.build(say=lambda m: log.info("tables: %s", m),
+                                  progress=lambda f: setattr(self, "progress", {"busy": True, "message": said, "pct": round(100 * f)})):
                 sims2data.reload_tables()
                 log.info("Career and want names read from the game.")
         except Exception:  # noqa: BLE001
@@ -1209,8 +1211,8 @@ def perf_word(v):
     """Job performance in words, the same as the tracker's page."""
     if v is None:
         return ""
-    return ("Doing great" if v >= 60 else "Doing well" if v >= 20 else "About average" if v > -20
-            else "Slipping" if v > -60 else "At risk of demotion")
+    return ("Doing great" if v >= 45 else "Doing well" if v > 15 else "About average" if v >= -30
+            else "At risk of demotion" if v > -60 else "At risk of being fired")
 
 
 def top_interests(s):
@@ -1332,6 +1334,8 @@ def career_requirements():
             out[guid] = {"levels": len(c["titles"]), "titles": c["titles"], "req": req,
                          "name": sims2data.CAREER_ALIASES.get(c["name"], c["name"]), "object": c.get("object", ""),
                          "job": c.get("job") or {}}
+            if c.get("texts"):
+                out[guid]["texts"] = c["texts"]   # pet careers: the game's text for each level names the next command
     return out
 
 

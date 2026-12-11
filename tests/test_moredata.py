@@ -40,6 +40,19 @@ class SimDetails(unittest.TestCase):
         self.assertNotIn("born_personality", S._extra_fields(odd, 0x36, 0, None))
 
 
+class AgeCountdown(unittest.TestCase):
+    """Part 6 of the 3D plan: the age countdown is person data 91 (0xC2, signed), and 0x144 (person data 156) is the
+    stage's full length, which the tracker read as the days left until December 2026 (research note G1)."""
+    def test_countdown_and_stage_length(self):
+        self.assertEqual(S.age_countdown(sdsc("Teen", x0C2=("<h", 9), x144=("<H", 14)), 0x36), (9, 14))
+        self.assertEqual(S.age_countdown(sdsc("Child", x0C2=("<h", 0), x144=("<H", 7)), 0x36), (0, 7), "0 is the last day")
+        self.assertEqual(S.age_countdown(sdsc("Adult", x0C2=("<h", -500), x144=("<H", 28)), 0x36), (-500, 28),
+                         "signed: the Age NPCs option sets -500")
+        self.assertEqual(S.age_countdown(sdsc("Elder", x0C2=("<h", 3)), 0x36), (3, None))
+        college = sdsc("Adult", x0C2=("<h", 5), x144=("<H", 28), **{"x%03X" % S.O_AT_COLLEGE: ("<H", 1)})
+        self.assertEqual(S.age_countdown(college, 0x36), (None, None), "young adults age by semesters")
+
+
 class Inventory(unittest.TestCase):
     NAMES = {1: "Disease - Token", 2: "Token - Disease Immunity", 3: "Token - Hobby - Membership",
              4: "Career - Tiki", 5: "Sculpture - Table - Tiki", 6: "Memory - Love - First Kiss",

@@ -795,8 +795,22 @@
       eq(lifeText("Witch and PlantSim"), "🧙 Witch and 🌱 PlantSim", "lifeText");
       eq([petAge({age: "Child", species: "Cat"}), petAge({age: "Teen", species: "Small dog"}), petAge({age: "Elder", species: "Cat"})],
          ["kitten", "puppy", "elder"], "petAge");
-      eq(bday({age: "Teen", age_days_left: 3}), {days: 3, next: "Adult"}, "bday");
+      // the age countdown: 3 left is 4 more 6 pm ticks; 0 is the last day (cake works); below 0 is due now
+      eq(bday({age: "Teen", age_days_left: 3}), {days: 4, next: "Adult", cake: false}, "bday");
+      eq(bday({age: "Teen", age_days_left: 0}), {days: 1, next: "Adult", cake: true}, "bday on the last day");
+      eq(bday({age: "Child", age_days_left: -1}), {days: 0, next: "Teen", cake: true}, "bday when due");
+      eq(bdayIn({days: 0}), "now", "due now");
       eq(bday({age: "Elder", age_days_left: 3}), null, "no birthday after Elder");
+      eq(elderLeft({age: "Elder", age_days_left: 3}), 4, "an elder's days left");
+      eq(elderLeft({age: "Adult", age_days_left: 3}), null, "only elders");
+      // job performance in words, at the game's promotion (above 15, certain from 45), demotion (below -30) and firing (-60) points
+      eq([45, 44, 16, 15, -30, -31, -59, -60].map(perfWord).join("|"), "Doing great|Doing well|Doing well|About average|About average|At risk of demotion|At risk of demotion|At risk of being fired", "performance words");
+      // relationships follow the first Sim's own game flags (set both ways at once): no "one way" best friends
+      eq(relTags([0, 0, 60, 60, REL.best], [0, 0, 40, 40, REL.friend], null, null).join("|"), "⭐ Best friends", "own best friend flag");
+      eq(relTags([0, 0, 40, 40, REL.friend], [0, 0, 60, 60, REL.best], null, null).join("|"), "🤝 Friends", "the other Sim's flag alone doesn't make best friends");
+      eq(relTags(null, [0, 0, -60, -60, REL.enemy], null, null).join("|"), "😠 Enemies", "no row of their own: the other side counts");
+      eq(relTags([0, 0, -10, -70, 0], [0, 0, 0, 0, REL.enemy], null, null).join("|"), "", "an enemy needs their own flag");
+      eq([75, 74, 50, 49, 0, -1, -50, -51].map(aspWord).join("|"), "Platinum|Gold|Gold|OK|OK|Low|Low|Near failure", "aspiration levels");
       eq([canDate({age: "Child"}), canDate({age: "Teen"}), canDate({age: "Adult", dead: true})], [false, true, false], "canDate");
       eq([!!isTaken({partner: "X (Steady)"}), !!isTaken({partner: "X (Married)"}), !!isTaken({partner: ""})], [false, true, false], "isTaken");
     });
@@ -1549,7 +1563,7 @@
                    home: {bills: [401, 25], lot_value: 8800, objects_value: 23452, ageing: false, free_will: 0}};
         openPanel({kind: "live"});   // read straight away (see the 7.49 check)
         const t = q("#dBody").textContent, warn = q("#dBody .live-warn")?.textContent || "";
-        ok(warn.includes(`${a.first}: hunger and bladder very low`) && warn.includes(`${b.first} is in a very bad mood`) && warn.includes(`${a.first}'s job performance is low`), "the warnings: " + warn);
+        ok(warn.includes(`${a.first}: hunger and bladder very low`) && warn.includes(`${b.first} is in a very bad mood`) && warn.includes(`${a.first} is at risk of being fired`), "the warnings: " + warn);
         ok(!warn.includes(v.first), "visitors aren't warned about");
         ok(/Sims here\s*2 \+ 1 visitor/.test(t), "the head count");
         const vis = q("#dBody .live-visitor");

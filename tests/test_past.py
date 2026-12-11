@@ -137,19 +137,27 @@ class MemoryDayTests(TempCase):
         """H9: only as many grow-ups as the Sim's "grew up" memories show (a ready-made Sim began at their stage)."""
         sims = [sim("0000a001", "Ann", age="Teen", age_days_left=10), sim("0000a002", "Bo", age="Adult", age_days_left=20),
                 sim("0000a003", "Cy", age="Elder", age_days_left=5), sim("0000a004", "Di", age="Teen", age_days_left=40),
-                sim("0000a005", "Ed", age="Toddler", age_days_left=4), sim("0000a006", "Fay", age="Teen", age_days_left=3)]
+                sim("0000a005", "Ed", age="Toddler", age_days_left=3), sim("0000a006", "Fay", age="Teen", age_days_left=3)]
         up = ["Grow Up - Good", "", 2]
         past = {"0000a001": [up, ["*Grow Up - Bad", "", None], up], "0000a002": [up], "0000a003": [up], "0000a004": [up], "0000a005": [up]}
         self.store.ingest({"id": self.home, **hood(sims, past=past)})
         self.assertEqual(self.store.hood(self.home)["grew_before"], {}, "not until the game's original copy has been looked for")
         self.store.set_setting(f"hood:{self.home}:template_read", "none")   # one the player made
+        # the countdown starts at the stage's length less 1 (teen 14) and runs to -1: Ann's 10 left is 4 days in
         self.assertEqual(self.store.hood(self.home)["grew_before"],
-                         {"0000a001": [["Teen", 5], ["Child", 13], ["Toddler", 17]], "0000a002": [["Adult", 9]], "0000a005": [["Toddler", 0]]})
+                         {"0000a001": [["Teen", 4], ["Child", 12], ["Toddler", 16]], "0000a002": [["Adult", 8]], "0000a005": [["Toddler", 0]]})
         # a Maxis one: Ann's first grow-up and Bo's were already in the game's original copy
         tpl = {**hood(sims), "past": {"0000a001": [up], "0000a002": [up]}, "rels": None}
         now = self.store.hood(self.home)
         self.store.add_template_diff(self.home, tpl, {"sims": now["sims"], "families": now["families"], "rels": None})
-        self.assertEqual(self.store.hood(self.home)["grew_before"], {"0000a001": [["Teen", 5], ["Child", 13]], "0000a005": [["Toddler", 0]]})
+        self.assertEqual(self.store.hood(self.home)["grew_before"], {"0000a001": [["Teen", 4], ["Child", 12]], "0000a005": [["Toddler", 0]]})
+        # a first reading from before December 2026 held each stage's full length, not the countdown: nothing is guessed
+        with self.store.lock, self.store.conn:
+            row = self.store.conn.execute("SELECT stamp, data FROM stats WHERE hood=?", (self.home,)).fetchone()
+            d = json.loads(row["data"])
+            d.pop("ages_from")
+            self.store.conn.execute("UPDATE stats SET data=? WHERE hood=? AND stamp=?", (json.dumps(d), self.home, row["stamp"]))
+        self.assertEqual(self.store.hood(self.home)["grew_before"], {})
 
     def test_what_changed_since_the_neighbourhood_was_new(self):
         t0 = time.time() - 100

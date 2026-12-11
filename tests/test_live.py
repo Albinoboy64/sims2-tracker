@@ -33,7 +33,7 @@ def snapshot(sims=None, rels=None, clock=None, **extra):
 def person(**over):
     p = {str(i): 0 for i in range(0, 230)}
     p.update({"2": 400, "3": 450, "5": 700, "6": 600, "7": 100, "9": 1000, "10": 850, "11": 0, "12": 300, "15": 0,
-              "17": 0, "18": 210, "31": 24, "63": 65516, "82": 100, "156": 28, "161": 850, "228": 0})
+              "17": 0, "18": 210, "31": 24, "63": 65516, "82": 100, "91": 20, "156": 28, "161": 850, "228": 0})
     p.update({str(k): v for k, v in over.items()})
     return {k: v for k, v in p.items() if int(k) in {2, 3, 5, 6, 7, 9, 10, 11, 12, 15, 17, 18, 31, 46, 58, 63, 82, 91,
                                                        156, 160, 161, 162, 178, 216, 217, 228, 80, 166, 155} | set(range(124, 142)) | set(range(204, 214))}
@@ -150,7 +150,11 @@ class LiveTest(unittest.TestCase):
         self.assertEqual(f["personality"], {"neat": 1, "outgoing": 6, "active": 4, "playful": 7, "nice": 4})
         self.assertEqual(f["performance"], -20)          # 65516 is -20 as a signed number
         self.assertEqual(f["fitness"], 90)
-        self.assertEqual(f["age_days_left"], 28)
+        self.assertEqual(f["age_days_left"], 20, "the countdown (person data 91), not the stage length (156)")
+        g = live.sim_fields({int(k): v for k, v in person(**{"91": 65535}).items()}, {}, HOOD["sims"][0])
+        self.assertEqual(g["age_days_left"], -1, "signed: overdue while asleep")
+        g = live.sim_fields({int(k): v for k, v in person(**{"91": 0}).items()}, {}, HOOD["sims"][0])
+        self.assertEqual(g["age_days_left"], 0, "0 is the last day, not unknown")
         self.assertEqual(f["asp_points"], 8500)
         self.assertEqual(f["needs"]["hunger"], 44)
         self.assertEqual(f["needs"]["bladder"], -3)
@@ -233,9 +237,9 @@ class LiveTest(unittest.TestCase):
                                 dict(HOOD["sims"][1], age_days_left=9, age="Adult"), HOOD["sims"][2]],
                     families=[{"id": 1, "name": "Goth", "household": True, "lot": 11, "members": ["aaaa0001", "aaaa0002"]}],
                     rels=[["aaaa0001", "aaaa0002", 30, 60, 1, 0], ["aaaa0002", "aaaa0001", 10, 10, 0, 0]])
-        don = person(**{"156": 17, "58": 0x13, str(live.SKILL_IDX["cooking"]): 350, str(live.SKILL_IDX["logic"]): 520,
+        don = person(**{"91": 17, "58": 0x13, str(live.SKILL_IDX["cooking"]): 350, str(live.SKILL_IDX["logic"]): 520,
                         "160": 65531})   # 3 days on; Cooking 3.5, Logic 5.2; meter -5
-        mort = person(**{"156": 6, "31": 1, "58": 0x13})
+        mort = person(**{"91": 6, "31": 1, "58": 0x13})
         self.put(snapshot(sims=[{"nid": 24, "name": "N001_User00011 - Don", "p": don, "m": {}},
                                 {"nid": 1, "name": "N001_User00000 - Mortimer", "p": mort, "m": {}}],
                           rels=[[24, 1, 45, 0, 60, 0], [1, 24, 12, 0, 10, 0]]))
@@ -247,8 +251,18 @@ class LiveTest(unittest.TestCase):
         self.assertEqual(c["aaaa0001"]["rels"], [["aaaa0002", 15]])
         self.assertNotIn("rels", c.get("aaaa0002", {}), "a move of 2 isn't worth showing")
         # a Sim who grew up since the save doesn't count; nothing found, nothing said
-        self.put(snapshot(sims=[{"nid": 24, "name": "N001_User00011 - Don", "p": person(**{"156": 25, "58": 0x33}), "m": {}}]))
+        self.put(snapshot(sims=[{"nid": 24, "name": "N001_User00011 - Don", "p": person(**{"91": 25, "58": 0x33}), "m": {}}]))
         self.assertIsNone(live.for_hood(live.read(self.tmp), 3, lambda k: hood)["days_since_save"])
+        # Live links 16-18 asked for the stage length (156) and not the countdown: no age reading, and Live asks for
+        # the update (Part 6 of the 3D plan)
+        old = {k: v for k, v in don.items() if k != "91"}
+        self.put(snapshot(sims=[{"nid": 24, "name": "N001_User00011 - Don", "p": old, "m": {}}], bridge=18))
+        v = live.for_hood(live.read(self.tmp), 3, lambda k: hood)
+        self.assertIsNone(v["days_since_save"])
+        self.assertNotIn("age_days_left", v["sims"]["aaaa0001"])
+        self.assertTrue(v["old_ages"])
+        self.put(snapshot(sims=[{"nid": 24, "name": "N001_User00011 - Don", "p": don, "m": {}}], bridge=19))
+        self.assertFalse(live.for_hood(live.read(self.tmp), 3, lambda k: hood)["old_ages"])
 
     def test_turn_days_leave_out_sims_who_grew_up(self):
         """Audit after 7.51: twins saved as babies with 3 days left are toddlers with 2 left after 5 Sim days. Their
@@ -259,10 +273,10 @@ class LiveTest(unittest.TestCase):
                 {"guid": "y1", "instance": 4, "first": "Uni", "age": "Young Adult", "age_days_left": 5}]
         hood = {"sims": sims, "families": [{"id": 1, "name": "Twin", "household": True, "lot": 11, "members": ["p1", "t1", "t2", "y1"]}],
                 "lots": [], "rels": []}
-        self.put(snapshot(sims=[{"nid": 1, "name": "N001_User00001 - Mum", "p": person(**{"31": 1, "156": 15, "58": 0x13}), "m": {}},
-                                {"nid": 2, "name": "N001_User00002 - Ann", "p": person(**{"31": 2, "156": 2, "58": 0x02}), "m": {}},
-                                {"nid": 3, "name": "N001_User00003 - Bea", "p": person(**{"31": 3, "156": 2, "58": 0x02}), "m": {}},
-                                {"nid": 4, "name": "N001_User00004 - Uni", "p": person(**{"31": 4, "156": 0, "58": 0x13}), "m": {}}]))
+        self.put(snapshot(sims=[{"nid": 1, "name": "N001_User00001 - Mum", "p": person(**{"31": 1, "91": 15, "58": 0x13}), "m": {}},
+                                {"nid": 2, "name": "N001_User00002 - Ann", "p": person(**{"31": 2, "91": 2, "58": 0x02}), "m": {}},
+                                {"nid": 3, "name": "N001_User00003 - Bea", "p": person(**{"31": 3, "91": 2, "58": 0x02}), "m": {}},
+                                {"nid": 4, "name": "N001_User00004 - Uni", "p": person(**{"31": 4, "91": 0, "58": 0x13}), "m": {}}]))
         v = live.for_hood(live.read(self.tmp), 3, lambda k: hood)
         self.assertEqual(v["days_since_save"], 5, "Mum's 5 and the student's 5 (Young Adult saved, Adult code live)")
 
@@ -484,7 +498,7 @@ class BridgeScriptTest(unittest.TestCase):
         self.assertEqual(sorted(x["nid"] for x in s["sims"]), [1, 24])
         don = next(x for x in s["sims"] if x["nid"] == 24)
         self.assertEqual(don["person"][63], 630)
-        self.assertEqual(sorted(don["person"]), [31, 46, 58, 63, 80, 155, 156, 160, 166])   # bridge 16: only what changes
+        self.assertEqual(sorted(don["person"]), [31, 46, 58, 63, 80, 91, 155, 156, 160, 166])   # bridge 16: only what changes (19: and 91)
         self.assertEqual(don["motives"][7], 2)
         self.assertEqual(sorted(don["motives"]), [3, 5, 6, 7, 8, 9, 13, 14, 15])            # mood and the eight needs
         self.assertEqual(s["rels"], [], "relationships come from the save since bridge 16")

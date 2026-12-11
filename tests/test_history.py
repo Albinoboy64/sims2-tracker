@@ -78,5 +78,32 @@ class HistoryTests(TempCase):
         self.assertIn(("major", "Undeclared", "Biology"), got)
 
 
+    def saves(self, *readings):
+        for when, sims in readings:
+            fams = [{"id": 1, "name": "Contrary", "lot": 11, "funds": 100, "household": True,
+                     "members": [s["guid"] for s in sims if s.get("household")], "lot_saved": None, "area": ""}]
+            self.store.ingest({"id": self.home, "stamp": when, "name": "Test Valley", "families": fams, "sims": sims, "rels": []})
+
+    def test_a_death_isnt_also_a_break_up_or_a_move(self):
+        """Part 6 (Legacy, 11 Dec 2026): a Sim who dies loses their partner and household in the same save."""
+        t = time.time()
+        wife = sim(guid="00000abd", first="Mary", age="Adult", partner="Rick Contrary")
+        self.saves((t, [sim(age="Adult", partner="Mary Contrary"), wife]),
+                   (t + 10, [sim(age="Adult", partner="Mary Contrary"), dict(wife, partner="Rick Contrary", household="Contrary")]),
+                   (t + 20, [sim(age="Adult", partner=""), dict(wife, dead=True, partner="", household="")]))
+        mary = {(r["field"], r["old"], r["new"]) for r in self.store.history(self.home, "00000abd")}
+        self.assertEqual(mary, {("dead", "", "Yes")})
+        self.assertIn(("partner", "Mary Contrary", ""), self.logged())   # the one left behind is still told
+
+    def test_a_new_baby_is_marked(self):
+        t = time.time()
+        twins = [sim(guid="00000ab%d" % i, first="Twin%d" % i, age="Baby") for i in (1, 2)]
+        self.saves((t, [sim(age="Adult")]), (t + 10, [sim(age="Adult")] + twins),
+                   (t + 20, [sim(age="Adult"), dict(twins[0], age="Toddler"), twins[1]]),
+                   (t + 30, [sim(age="Adult"), dict(twins[0], age="Toddler"), twins[1], sim(guid="00000ac0", first="Kid", age="Child")]))
+        news = {r["subject"]: r.get("baby", False) for r in self.store.history(self.home) if r["field"] == "new"}
+        self.assertEqual(news, {"00000ab1": True, "00000ab2": True, "00000ac0": False})
+
+
 if __name__ == "__main__":
     unittest.main()

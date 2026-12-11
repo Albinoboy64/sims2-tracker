@@ -1,0 +1,2 @@
+# app_regress expected differences: Live's aspiration meter named by the game's levels (Part 6, research note G2).
+# Written before the change. Live isn't part of the record, so nothing here should differ.

@@ -202,14 +202,20 @@ class RoundNumberTests(TempCase):
         with self.store.lock, self.store.conn:   # the first reading (the tracker's own), then two copies before it
             self.store.conn.execute("INSERT INTO settings VALUES (?,?)", (f"hood:{self.home}:old_copies", json.dumps(
                 [{"date": 1000, "label": "a", "sims": 3}, {"date": 2000, "label": "b", "sims": 3}])))
-            self.store.conn.execute("INSERT INTO stats VALUES (?,?,?)", (self.home, 3000, json.dumps({"ages": bars([20, 25, 2])})))
+            self.store.conn.execute("INSERT INTO stats VALUES (?,?,?)", (self.home, 3000, json.dumps({"ages": bars([20, 25, 2]), "ages_from": "countdown"})))
             for t, left in ((1000, [27, 25, 7]), (2000, [23, 25, 5])):
-                self.store.conn.execute("INSERT INTO stats VALUES (?,?,?)", (self.home, t, json.dumps({"ages": bars(left)})))
+                self.store.conn.execute("INSERT INTO stats VALUES (?,?,?)", (self.home, t, json.dumps({"ages": bars(left), "ages_from": "countdown"})))
         self.store._ages.clear()
         b = self.rot()["before"]
         # Pleasant 27 -> 23 -> 20: 7 days in two turns; Goth not played; Broke's child 7 -> 5 -> 2: 5 days
         self.assertEqual(b["fams"], {"1": {"days": 7, "turns": 2}, "3": {"days": 5, "turns": 2}})
         self.assertEqual((b["from"], b["to"], b["copies"]), (1000, 3000, 2))
+        # rows from before December 2026 held each stage's full length (it never went down): left out, not counted
+        with self.store.lock, self.store.conn:
+            self.store.conn.execute("UPDATE stats SET data=? WHERE hood=? AND stamp=1000", (json.dumps({"ages": bars([28, 28, 7])}), self.home))
+        self.store._ages.clear()
+        b = self.rot()["before"]
+        self.assertEqual((b["fams"], b["copies"]), ({"1": {"days": 3, "turns": 1}, "3": {"days": 3, "turns": 1}}, 1))
 
     def test_bad_values_are_refused(self):
         for bad in (5, {"n": 0, "at": 1}, {"n": True, "at": 1}, {"n": 3}, {"n": 3, "at": "x"}, {"n": 3, "at": 1, "x": 1}):

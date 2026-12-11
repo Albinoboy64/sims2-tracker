@@ -24,7 +24,8 @@ REQ_LABELS = {"Skill Req - Cooking": "cooking", "Skill Req - Mechanical": "mecha
 # Work hours and pay per level (index = level), straight from the game's career tuning.
 JOB_LABELS = {"Tuning - Daily Wages": "pay", "Tuning - Start Hour": "start", "Tuning - Hours per Day": "hours",
               "Tuning - Work Day Flags": "days"}
-TABLES_VERSION = 5   # bump when careers.json gains new fields, so it's read again from the game (5 = inventory names)
+TABLES_VERSION = 6   # bump when careers.json gains new fields, so it's read again from the game (5 = inventory names,
+                     # 6 = pet careers: 4 levels, short tables, the game's level texts)
 # Names of the things a Sim's inventory can hold (memories, tokens, career rewards, carried objects).
 INVENTORY_PREFIXES = ("Memory - ", "Token - ", "Disease - ", "Controller - ", "Career - ", "Aspiration - ",
                       "Sculpture - ", "Painting - ", "Witch - ", "Collection - ", "Potion - ")
@@ -65,14 +66,17 @@ def scan_careers(path, careers, majors=None, tokens=None):
             # Promotion requirements: "Skill Req - Logic" etc., one value per level (index = level).
             d = p.data(e)
             label = d[:64].split(b"\0")[0].decode("latin-1")
+            # Byte 64 holds how many values follow. Most tables have 11 (index = level), the pet careers'
+            # 9 or 10: read what's there and fill up with 0 (Part 6, research note G5).
+            n = min(d[64] or 11, 11, max(0, (len(d) - 66) // 2)) if len(d) > 66 else 0
             key = REQ_LABELS.get(label)
-            if key and len(d) >= 66 + 22:
-                vals = list(struct.unpack_from("<11h", d, 66))
+            if key and n:
+                vals = list(struct.unpack_from("<%dh" % n, d, 66)) + [0] * (11 - n)
                 if any(vals):
                     c.setdefault("req", {})[key] = vals
             job = JOB_LABELS.get(label)
-            if job and len(d) >= 66 + 22:
-                vals = list(struct.unpack_from("<11H", d, 66))
+            if job and n:
+                vals = list(struct.unpack_from("<%dH" % n, d, 66)) + [0] * (11 - n)
                 if job == "days":
                     vals = [bin(v & 0x7F).count("1") for v in vals]   # one bit per weekday: count them
                 c.setdefault("job", {})[job] = vals
@@ -84,9 +88,17 @@ def scan_careers(path, careers, majors=None, tokens=None):
             s = english(read_strings(p.data(e)))
             # [0]="Unemployed", then (title, description) pairs per level
             titles = [s[2 * lvl - 1] for lvl in range(1, 11) if 2 * lvl - 1 < len(s) and s[2 * lvl - 1]]
+            texts = [s[2 * lvl] if 2 * lvl < len(s) else "" for lvl in range(1, len(titles) + 1)]
+            half = len(titles) // 2
+            if half and len(titles) % 2 == 0 and titles[:half] == titles[half:]:
+                # The pet careers list their 4 levels twice (dogs, then cats): 4 levels, not 8.
+                titles, texts = titles[:half], texts[:half]
             if titles:
                 c["titles"] = titles
                 found += 1
+                if objname.startswith("JobData - Pet"):
+                    # Pets are promoted for the commands they're taught; each level's text names the next one.
+                    c["texts"] = texts
     return found
 
 
@@ -103,10 +115,12 @@ def scan_wants(path, wants):
     return n
 
 
-def build(roots=None, say=print):
+def build(roots=None, say=print, progress=None):
     """Read career and want names from the installed game(s) and write careers.json and
     wants.json next to this file. Returns True if anything was found. These come from each
-    player's own game, so they match their packs (and EA's text isn't shipped with the tracker)."""
+    player's own game, so they match their packs (and EA's text isn't shipped with the tracker).
+    progress(fraction) is told how far it has got, by the size of the files read (about 20 s on a first start
+    with every pack, so the start screen shows a real percentage: Part 6, item 9)."""
     import discovery
     roots = discovery.game_folders(roots or discovery.game_installs()) or [r for r in DEFAULT_ROOTS if os.path.isdir(r)]
     if not roots:
@@ -114,20 +128,30 @@ def build(roots=None, say=print):
         return False
     careers, wants, majors, tokens = {}, {}, {}, {}
     skipped = []   # files that couldn't be read this time: the tables are read again later (SR5)
+    files = []
     for root in roots:
-        for path in sorted(glob.glob(os.path.join(root, "**", "objects.package"), recursive=True)):
-            if "Locale" not in path:
-                try:
-                    say(f"{scan_careers(path, careers, majors, tokens):4d} careers  {path}")
-                except Exception as e:  # noqa: BLE001  one damaged file shouldn't stop the rest
-                    say(f"skipped {path}: {e}")
-                    skipped.append(path)
-        for path in sorted(glob.glob(os.path.join(root, "**", "Wants", "Wants.package"), recursive=True)):
-            try:
+        files += [("careers", p) for p in sorted(glob.glob(os.path.join(root, "**", "objects.package"), recursive=True))
+                  if "Locale" not in p]
+        files += [("wants", p) for p in sorted(glob.glob(os.path.join(root, "**", "Wants", "Wants.package"), recursive=True))]
+
+    def size(p):
+        try:
+            return os.path.getsize(p)
+        except OSError:
+            return 0
+    total, done = sum(size(p) for _, p in files) or 1, 0
+    for kind, path in files:
+        try:
+            if kind == "careers":
+                say(f"{scan_careers(path, careers, majors, tokens):4d} careers  {path}")
+            else:
                 say(f"{scan_wants(path, wants):4d} wants    {path}")
-            except Exception as e:  # noqa: BLE001
-                say(f"skipped {path}: {e}")
-                skipped.append(path)
+        except Exception as e:  # noqa: BLE001  one damaged file shouldn't stop the rest
+            say(f"skipped {path}: {e}")
+            skipped.append(path)
+        done += size(path)
+        if progress:
+            progress(min(done / total, 1.0))
     if not careers and not wants:
         return False
     careers["_version"] = TABLES_VERSION
