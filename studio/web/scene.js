@@ -775,6 +775,7 @@
     for (const a of S.actors) if (a.rec.look && !a.shown) posed(a);   // (they follow the camera, or the Sim they look at, as either moves)
     S.view.draw(c.yaw, -c.pitch * deg, c.zoom, c.lift, c.pan);
     place();
+    lotLifeStart();   // (1.05: a lot's fans and doors)
   }
   const worldOf = (a, bone) => { const i = a.sk?.at[bone]; return i === undefined || a.slot === undefined ? null : S.view.placed(M.world(a.sk)[i].t, a.slot); };
   const projectOf = (a, p) => S.view && a.slot !== undefined ? S.view.project(p, a.slot) : null;
@@ -1819,6 +1820,50 @@
       S.err = `Couldn't put the scene on that lot: ${w}.${/saved/.test(w) ? " Save the lot in the game, then try again." : " Try again."}`;
     }
   }
+  // ---- (1.05, C) life on a lot: ceiling fans and windmills turn with the game's own clips, and a door opens as a Sim
+  // stands in it, away from them (the game's two door clips, one each way), then shuts again when they've gone (the
+  // lot's "moves": bones the lot's moving parts are bound to, posed here 30 times a second); and with "flicker", its
+  // moving textures (candle flames, screens: the view moves them as it draws) drawn again 15 times a second
+  const LOT_DOOR_NEAR = 0.8;   // (m from where a Sim stands in a doorway: ours, about a step either side of it)
+  const lotLife = {raf: 0, t0: 0, last: 0, flick: 0, doors: new Map(), clips: new WeakMap(), view: null, room: null};
+  const lotClip = c => { let d = lotLife.clips.get(c); if (!d) { d = new Float32Array(Uint8Array.from(atob(c.data), ch => ch.charCodeAt(0)).buffer); lotLife.clips.set(c, d); } return d; };
+  function lotLifeTick(now) {
+    lotLife.raf = 0;
+    const moves = S.room?.stage?.moves || [], flicker = !!S.room?.stage?.flicker && quality() !== "light";   // (Light quality: flames keep still)
+    if (!S.open || !S.view || (!moves.length && !flicker) || S.room.slot === undefined) return;
+    lotLife.raf = requestAnimationFrame(lotLifeTick);
+    if (document.hidden || now - lotLife.last < 1000 / 30) return;
+    const dt = lotLife.last ? Math.min(0.2, (now - lotLife.last) / 1000) : 0;
+    lotLife.last = now;
+    let changed = lotLife.view !== S.view || lotLife.room !== S.room;
+    if (lotLife.room !== S.room) lotLife.doors.clear();
+    lotLife.view = S.view; lotLife.room = S.room;
+    const tn = -(S.room.rec.place.turn || 0), c = Math.cos(tn), sn = Math.sin(tn);   // (the Sims' places in the lot's own turn)
+    const sims = shown().map(a => a.rec.place).filter(Boolean).map(p => [c * (p.x || 0) - sn * (p.y || 0), sn * (p.x || 0) + c * (p.y || 0)]);
+    const bones = [];
+    for (const m of moves) {
+      let clip = m.clips[0], f;
+      if (m.kind === "door") {
+        const d = lotLife.doors.get(m.n) || {p: 0, k: 0};
+        const near = Math.abs(m.at[2]) < 1.2 ? sims.find(([x, y]) => Math.hypot(x - m.at[0], y - m.at[1]) < LOT_DOOR_NEAR) : null;   // (on the floor shown)
+        if (near && d.p === 0) {   // (swung away from the Sim: the clip that opens to the other side)
+          const side = (near[0] - m.at[0]) * m.north[0] + (near[1] - m.at[1]) * m.north[1] >= 0 ? 1 : -1;
+          d.k = Math.max(0, m.swing.indexOf(-side));
+        }
+        const p = Math.max(0, Math.min(1, d.p + (near ? 1 : -1) * dt * m.fps / Math.max(1, m.clips[d.k].frames - 1)));
+        if (p !== d.p) changed = true;
+        d.p = p; lotLife.doors.set(m.n, d);
+        clip = m.clips[d.k]; f = Math.round(p * (clip.frames - 1));
+      } else { f = Math.floor((now - lotLife.t0) / 1000 * m.fps) % clip.frames; changed = true; }
+      const D = lotClip(clip), nb = m.bones.length;
+      m.bones.forEach((b, i) => { const o = 7 * (f * nb + i); bones[b] = {q: [D[o], D[o + 1], D[o + 2], D[o + 3]], t: [D[o + 4], D[o + 5], D[o + 6]]}; });
+    }
+    if (flicker && now - lotLife.flick >= 1000 / 15) { lotLife.flick = now; changed = true; }
+    if (!changed) return;
+    if (moves.length) S.view.poseActor(S.room.slot, bones);
+    if (!S.playing && !fading) { const k = cam(); S.view.draw(k.yaw, -k.pitch * deg, k.zoom, k.lift, k.pan); }
+  }
+  const lotLifeStart = () => { if (!lotLife.raf && S.open && (S.room?.stage?.moves?.length || (S.room?.stage?.flicker && quality() !== "light"))) { lotLife.t0 ||= performance.now(); lotLife.raf = requestAnimationFrame(lotLifeTick); } };
   async function loadRoom(fromDialog = false) {
     if (S.scene.lot) return loadLot(fromDialog);
     const want = S.scene.room;

@@ -2038,6 +2038,108 @@ class SceneFiles(TempCase):
                 self.assertIsNone(studio.lot_thing(Planner(), hood, 7, n))
             self.assertIsNone(studio.lot_thing(Planner(), hood, 99, 0))
 
+    def test_doors_and_fans_moving_on_a_lot(self):
+        # (1.05, C) a lot's door and fan moving with the game's clips: their moving meshes bound to bones, each move's
+        # frames in the scene, a door's side and swing, and the second record of a doorway left out
+        def s7(t):
+            return bytes([len(t)]) + t.encode()
+        def rec(model, pos, q):
+            body = struct.pack("<II", 0xFA1C39F7, 17) + s7("cObject") + s7(model) + struct.pack("<I", 0) + struct.pack("<II", 12, 0)
+            return bytes(64) + body + struct.pack("<7f", *pos, *q) + bytes(40)
+        import face3d
+        import hoodmap
+        from helpers import txtr
+        from test_lots_above import gmdc, quad
+        hood = os.path.join(self.tmp, "N001")
+        half = (0, 0, 1.0, 0.0)   # (a half turn about up)
+        package(os.path.join(hood, "Lots", "N001_Lot7.package"), [
+            (hoodmap.T_GMDC, 0xFFFFFFFF, 1, gmdc([("terrain", quad(0, 0, 20, 20, 4.5, lambda x, y: (x / 64, 1 - y / 64)))]), True),
+            (hoodmap.T_TXTR, 0xFFFFFFFF, 2, txtr("n001_lot7!terrain_txtr", 8, 8, (0, 0, 0, 0)), False),
+            (0xFA1C39F7, 0xFFFFFFFF, 10, rec("doorvalue", (12.0, 8.0, 4.5), (0, 0, 0, 1)), False),
+            (0xFA1C39F7, 0xFFFFFFFF, 11, rec("doorvalue", (12.0, 9.0, 4.5), half), False),   # (the doorway's other record)
+            (0xFA1C39F7, 0xFFFFFFFF, 12, rec("ceilingfan", (8.0, 8.0, 7.0), (0, 0, 0, 1)), False)])
+        tri = [(0, 1, 2)]
+        leaf = ("t-leaf", False, 0, [(-0.4, 0.5, 0.0), (0.4, 0.5, 0.0), (0.4, 0.5, 2.0)], [(0, 0)] * 3, tri, [(0.0, 1.0, 0.0)] * 3)
+        frame = ("t-frame", False, 0, [(-0.5, 0.5, 0.0), (0.5, 0.5, 0.0), (0.5, 0.5, 2.0)], [(0, 0)] * 3, tri, [(0.0, 1.0, 0.0)] * 3)
+        blades = ("t-fan", False, 0, [(0.0, 0.0, 0.0), (0.5, 0.0, 0.0), (0.0, 0.5, 0.0)], [(0, 0)] * 3, tri, [(0.0, 0.0, 1.0)] * 3)
+        door_nodes = {"slot_door_0": {"at": (0.0, 0.5, 0.0)}, "route_door_0_n": {"at": (0.0, 1.0, 0.0)},
+                      "route_door_0_s": {"at": (0.0, 0.0, 0.0)}, "r_door_rot": {"at": (-0.4, 0.5, 0.0)}, "r_door_n": {"at": (-0.4, 0.5, 0.0)}}
+        nodes = {"doorvalue": door_nodes, "ceilingfan": {"fan_rot": {"at": (0.0, 0.0, 0.0)}}}
+        qturn = lambda deg: (0.0, 0.0, math.sin(math.radians(deg) / 2), math.cos(math.radians(deg) / 2))
+        def track(planner, model, clip):   # (the leaf turned about its hinge at x -0.4: +90 one way, -90 the other)
+            if model == "ceilingfan":
+                return 4, {"fan_rot": [(qturn(90 * f), (0.0, 0.0, 0.0)) for f in range(4)]}
+            sign = 1 if clip.endswith("-cw") else -1
+            out = []
+            for f in range(3):
+                q = qturn(sign * 45 * f)
+                r = face3d._qrot(q, (-0.4, 0.5, 0.0))
+                out.append((q, (-0.4 - r[0], 0.5 - r[1], 0.0 - r[2])))
+            return 3, {"r_door_n": out}
+        def node_pieces(planner, model, mats, lit=False):
+            return {"r_door_n": [leaf], None: [frame]} if model == "doorvalue" else {"fan_rot": [blades]}
+        class Planner:
+            pngs = {}
+            def _png(self, key, maker):
+                self.pngs.setdefault(key, maker())
+                return self.pngs[key]
+            def _objects(self):
+                return {"shpe": {"doorvalue_x_shpe": 1, "ceilingfan_x_shpe": 1}}
+            def status(self):
+                return "ready"
+            def object_nodes(self, model):
+                return nodes.get(model, {})
+        with mock.patch.object(studio, "_object_pieces", lambda planner, model, mats, lit=False: [leaf, frame] if model == "doorvalue" else [blades]), \
+                mock.patch.object(studio, "_node_track", track), mock.patch.object(studio, "_object_node_pieces", node_pieces):
+            got = studio.lot_stage(Planner(), hood, 7, "middle", objects=True)
+        self.assertEqual([t[:2] for t in got["things"]], [[0, "doorvalue"], [2, "ceilingfan"]])   # (one door for the doorway)
+        moves = got["moves"]
+        self.assertEqual([(m["n"], m["kind"], m["bones"], [c["frames"] for c in m["clips"]]) for m in moves],
+                         [(0, "door", [0], [3, 3]), (2, "loop", [1], [4])])
+        door = moves[0]
+        self.assertEqual(door["at"], [-2.0, 1.5, 0.0])   # (its slot, half turned about the spot at 10, 10)
+        self.assertEqual(door["north"], [-0.0, -1.0, 0.0])   # (its north route spot, turned as the lot is)
+        self.assertEqual(door["swing"], [1, -1])   # (cw opens to its north side, ccw to its south)
+        # each frame is P D P^-1: the leaf's far corner, placed at rest, lands where the clip puts it, placed
+        D = struct.unpack("<%df" % (7 * 3), base64.b64decode(door["clips"][0]["data"]))
+        q, t = D[14:18], D[18:21]
+        place = lambda x, y, z: (10 - x, 10 - y, z - 4.5)
+        rest = place(12.4, 8.5, 4.5)
+        w = face3d._qrot(q, rest)
+        moved = face3d._qrot(qturn(90), (0.8, 0.0, 0.0))
+        for a, b in zip([w[i] + t[i] for i in range(3)], place(12.0 - 0.4 + moved[0], 8.5 + moved[1], 4.5)):
+            self.assertAlmostEqual(a, b, 4)
+        # the moving meshes carry a rig to their bone; the frame stays with the still parts
+        rigged = [pt for pt in got["body"]["parts"] if "rig" in pt["mesh"]]
+        self.assertEqual(sorted(pt["tex"] for pt in rigged), ["t-fan", "t-leaf"])
+        leafpart = next(pt for pt in rigged if pt["tex"] == "t-leaf")
+        self.assertEqual(list(base64.b64decode(leafpart["mesh"]["rig"]["idx"])), [0, 0, 0, 0] * 3)
+        self.assertEqual(len(base64.b64decode(next(pt for pt in rigged if pt["tex"] == "t-fan")["mesh"]["rig"]["joints"])), 4 * 7 * 2)
+        self.assertNotIn("rig", next(pt for pt in got["body"]["parts"] if pt["tex"] == "t-frame")["mesh"])
+        # a two-leaf door, a piece no clip moves, and a lot out of bone numbers keep still
+        self.assertIsNone(studio.lot_move_kind("door2tilewidemedieval", {"r_door_rot": {}, "l_door_rot": {}}))
+        self.assertIsNone(studio.lot_move_kind("sofaclub", {}))
+        self.assertEqual(studio.lot_move_kind("ceilingfanmoroccan", {}), ("loop", ["o-ceilingfan-spinlow-loop"]))
+        with mock.patch.object(studio, "_node_track", track), mock.patch.object(studio, "_object_node_pieces", node_pieces):
+            self.assertIsNone(studio._lot_moving(Planner(), "ceilingfan", {}, False, (0, 0, 0), (0, 0, 0, 1), place, 0, studio.LOT_MOVE_BONES))
+
+    def test_moving_textures(self):
+        # (1.05, C) a material's moving texture as the game's says it: a strip of pictures, or slid along
+        def props(**kw):
+            return {"stdMatTextureCoordAnimMode": kw.pop("mode"), **{"stdMatTextureCoord" + k: v for k, v in kw.items()}}
+        cases = [(props(mode="tile", AnimNumTiles="4.000000,1.000000", TileAnimSpeed="10.000000"), {"tile": [4, 1, 10.0]}),
+                 (props(mode="transform", TfAnimTransStart="0.000000,0.000000", TfAnimTransEnd="1.000000,0.000000",
+                        TfAnimTransSpeed="0.300000", TfAnimTransWaveform="sawtooth"), {"move": [0.0, 0.0, 1.0, 0.0, 0.3, "sawtooth"]}),
+                 (props(mode="transform", TfAnimTransSpeed="0.100000"), None),   # (from nowhere to nowhere: still)
+                 (props(mode="tile", AnimNumTiles="1.000000,1.000000", TileAnimSpeed="5.000000"), None),
+                 (props(mode="tile", AnimNumTiles="x,1", TileAnimSpeed="5"), None),
+                 (props(mode="none"), None)]
+        for pr, want in cases:
+            with mock.patch("face3d._txmt_props", return_value=pr):
+                self.assertEqual(studio._uv_anim(b"...stdMatTextureCoordAnimMode..."), want, pr)
+        self.assertIsNone(studio._uv_anim(b"no moving texture"))
+        self.assertIsNone(studio._uv_anim(None))
+
     def test_a_lot_at_full_size(self):
         # (0.87) a lot's ground paints, walls, roofs and fences from its own records with the game's textures
         from dbpf import Package

@@ -48,6 +48,8 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
   Sims can also sit cross-legged on the floor, as at a campfire. (Studio 1.05)
 - At sunset or night, a lot's lamps are switched on: their shades and bulbs show the game's lit pictures.
   (Studio 1.05)
+- A door on a lot opens as a Sim stands in the doorway and shuts again when they move off. Ceiling fans turn, and
+  flames, stereo lights and pinball scores move. (Studio 1.05)
 - Custom content on a lot is drawn: things, floors, wallpapers, fences and roofs from your Downloads folder.
   (Studio 1.05)
 - Floors beside a diagonal wall are drawn in both their coverings, so they meet along the wall instead of in steps.
@@ -148,10 +150,15 @@ For the next release that includes Studio; the owner decides when. Take each off
 
 ## Waiting on a later turn (3D plan C: lots)
 
-- **Doors open and things moving on a lot (fans, fountains, TVs, flickering fires):** a door opens by an object
-  animation on its own joints, and moving things play object animations or slide their textures
-  (stdMatTextureCoordAnimMode). A lot's things are drawn as still meshes merged by texture, so each would need to be
-  drawn as a piece of its own with its clip; not started in plan C's first pass.
+- **Doors with two leaves, and the grandfather clock:** the game's door clips key only the right-hand leaf, so
+  French, sliding and closet doors keep still (their own clips, such as o-slidingdooropen, weren't tried). The
+  clock's pendulum is weighted to a joint by number and nothing found names which node that is (1.05).
+- **Things the game moves only while used, and textures that turn or grow:** sprinklers, stereos playing, TVs
+  showing a channel and fireplaces burning need the game's state for each, which a lot's records don't say plainly;
+  a material's TfAnimRot and TfAnimScale (the game's stdmatuvanimation set) aren't drawn.
+- **Things standing in another thing's slot (candles on a table, a vase on a shelf):** their records say where they
+  stand on the thing they're in, not on the lot, so they're drawn at the lot's corner (found 11 Dec; drawn so before plan C).
+  Each needs its container's slot (its record's slot and parent fields, not read yet).
 - **Lamps lighting the room:** at Sunset and Night a lot's lamps take the game's lit pictures (1.05), but the page's
   lights are the scene's own three or four, so a lamp doesn't brighten what's round it.
 - **Recolouring a lot's things, and the lot's own catalogue in Add furniture:** a thing's recolours are its MMATs
