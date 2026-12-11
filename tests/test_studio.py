@@ -52,7 +52,7 @@ class StudioSources(unittest.TestCase):
         """(0.24) a second function of the same name silently replaces the first (Photo once opened A Sim from a photo)."""
         import collections
         web = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web")
-        for name in ("scene.js", "shell.js", "s3math.js", "s3view.js", "musicvideo.js"):
+        for name in ("scene.js", "shell.js", "s3math.js", "s3view.js", "musicvideo.js", "gamedance.js"):
             with open(os.path.join(web, name), encoding="utf-8") as f:
                 src = f.read()
             names = re.findall(r"^\s{2}(?:async\s+)?function\s+(\w+)\s*\(", src, re.M) + re.findall(r"^\s{2}(?:const|let)\s+(\w+)\s*=", src, re.M)
@@ -67,6 +67,47 @@ class StudioSources(unittest.TestCase):
             got = re.search(r"const MAX_SCENE_MOTION = (\d+);", f.read())
         self.assertIsNotNone(got)
         self.assertEqual(int(got.group(1)), studio.MAX_SCENE_MOTION)
+
+
+class GameDances(unittest.TestCase):
+    """(1.05, plan A) Dance as the game does: the tracker gives only the game's own dance clips, by name."""
+
+    def test_only_dance_clips_by_name(self):
+        for name in ("a-solodance-rave-beg-posaheadbob", "a-dance-shy-loopstep", "a-slapdance-turnleft", "a-firedance-teach-ee-fail",
+                     "a2a-poplocking-dancer-failure-loop2", "a-signatureidle-hobby-dance-practiceposes-start", "a2a-couplesdance-rave-join-sima-start"):
+            self.assertTrue(studio.GAME_DANCE_SOLO.fullmatch(name), name)
+        for name in ("a-walk", "a-solodance-rave-../x", "c-solodance-rave-beg-posaheadbob", "a-solodance-rave-beg-posaheadbob ", "a-sit-dining"):
+            self.assertFalse(studio.GAME_DANCE_SOLO.fullmatch(name), name)
+        for name in ("a2a-slowdance-sima-loop1", "a2a-slowdance-dipkiss-loop-dippee", "a2a-closedance-simsb-endgood", "a2a-couplesdance-rave-dif-simb-posabackbend"):
+            self.assertTrue(studio.GAME_DANCE_PAIR.fullmatch(name), name)
+        self.assertFalse(studio.GAME_DANCE_PAIR.fullmatch("a-solodance-rave-beg-posaheadbob"))
+
+    def test_every_clip_the_page_asks_for_is_allowed(self):
+        """Each clip name written in gamedance.js is one the tracker gives (a clip it refused would stop the dance)."""
+        web = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web")
+        with open(os.path.join(web, "gamedance.js"), encoding="utf-8") as f:
+            src = f.read()
+        whole = [n for n in re.findall(r'"(a2?a?-[a-z0-9-]+)"', src) if not n.endswith("-")]
+        self.assertGreater(len(whole), 10)
+        for n in whole:
+            self.assertTrue(studio.GAME_DANCE_SOLO.fullmatch(n) or studio.GAME_DANCE_PAIR.fullmatch(n), n)
+
+    def test_mirroring_twice_gives_the_clip_back(self):
+        q0 = (0.0, 0.0, 0.0, 1.0)
+        tilt = (0.0, 0.0, math.sin(0.2), math.cos(0.2))
+        sk = {"root": {"bone": 0, "parent": None, "q": q0, "t": (0, 0, 0)},
+              "l_arm": {"bone": 1, "parent": "root", "q": tilt, "t": (-0.2, 0, 1.4)},
+              "r_arm": {"bone": 2, "parent": "root", "q": (0.0, 0.0, -math.sin(0.2), math.cos(0.2)), "t": (0.2, 0, 1.4)}}
+        lift = (math.sin(0.4), 0.0, 0.0, math.cos(0.4))
+        frame = [*q0, 0.0, 0.0, 0.0, *lift, -0.2, 0.1, 1.4, *sk["r_arm"]["q"], 0.2, 0.0, 1.4]
+        fr = {"bones": [0, 1, 2], "frames": 1, "data": base64.b64encode(struct.pack("<21f", *frame)).decode(), "morph": None}
+        once = studio._mirrored_frames(sk, fr)
+        got = struct.unpack("<21f", base64.b64decode(once["data"]))
+        self.assertAlmostEqual(got[14 + 4], 0.2, places=5)     # (the left arm's place is now the right's, mirrored)
+        self.assertAlmostEqual(got[14 + 5], 0.1, places=5)
+        back = struct.unpack("<21f", base64.b64decode(studio._mirrored_frames(sk, once)["data"]))
+        for a, b in zip(back, struct.unpack("<21f", struct.pack("<21f", *frame))):
+            self.assertAlmostEqual(a, b, places=5)
 
 
 class CaptureHelper(TempCase):

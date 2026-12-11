@@ -58,6 +58,24 @@ For the next release that includes Studio; the owner decides when. Take each off
 - "Studio: Scene's View has Game portrait, framed as the game frames a Sim's saved portrait."
 - "Studio: short grey hair in a photo is found, so an elder's crop gets a matching hairstyle."
 
+## What's new lines ready (3D plan, A: dances and copying from video)
+
+For the next release that includes Studio; the owner decides when. Take each off when it's released.
+- "Studio: Dance as the game does, in Animate's Dances: the game's own rave, couples, slow, close, classic, slap,
+  goofy, fire, poplocking, hula and hobby practice dances, each move picked as the game picks it, with a dance skill
+  to set. Shy Sims dance the shy moves, and dancers near each other turn and step together."
+
+## Waiting on a later turn (3D plan A: dances)
+
+- **Children's dances:** the game has its own child clips (`c-solodance-*`, `c2c-slowdance-*`), but Scene's moves
+  list doesn't offer children at all yet; add them with the moves list for children, not before.
+- **The rave's electric sphere and the fire dance's sticks:** the clips play, but Studio has no sphere object and
+  draws no sticks or flames, so a fire dancer's hands hold nothing.
+- **Tired dancing:** the game lays a tired face over rave moves when Energy is under 25; Scene has no Energy setting
+  to take it from.
+- **Each Sim's own dance skill from the save:** the setting is for the whole dance; the save's hidden dance skill
+  token isn't read by the tracker yet.
+
 ## Waiting on the owner or a later turn (3D plan B)
 
 - **Hair made to the photo (D3, `PHOTO_HAIR_SHAPE`, off):** the blind round is ready in

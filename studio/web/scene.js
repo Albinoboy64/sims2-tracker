@@ -1457,7 +1457,7 @@
     if (!S.playing) return;
     cancelAnimationFrame(S.playing.raf);
     const was = S.playing; S.playing = null; S.gameFront = false;   // (0.74: the next play asks afresh)
-    const held = new Map(was.who.map(a => [a, (was.move || was.key) && a.shown?.bones]));
+    const held = new Map(was.who.map(a => [a, (was.move || was.key || was.gd) && a.shown?.bones]));
     soundsOff(was);
     if (was.refVid) { was.refVid.pause(); was.refVid.remove(); }
     if (was.record) { try { was.record.stop(); } catch {} }
@@ -2697,6 +2697,231 @@
     if (opened) onResize();
     toast(poses.length === 1 ? "Added a pose to the timeline." : `Added ${poses.length} poses to the timeline.`);
   }
+  // ---------------------------------------------------------------- (1.05, plan A) dance as the game does
+  // The game's own dance choosers (gamedance.js decides each move; the clips come from studio_server's
+  // game_dance_anim and game_dance_pair). Each selected Sim dances (a partner dance: the first selected leads the
+  // second; a slap dance: everyone in step), each move faded into the next as the game does it when one clip runs
+  // into the next (Part 2: 233 ms, a straight-line weight, centred on the end of the clip, so it starts 117 ms
+  // before), fingers and bounce straight from the clips. Where a move ends somewhere else (a special's quarter turn
+  // or its step to the next tile, a slap dance's turn, the slow dance's turn and step), the next move carries on from
+  // there, as the game snaps the Sim to their new tile and facing: worked out from the clips themselves, the next
+  // clip's start laid on the last one's end (a turn of 30 degrees or more, to the nearest eighth of a turn, or a
+  // shift of a quarter of a tile or more; less is left to the fade). Stop plays the dance's own ending (Stop again
+  // ends it at once); then the Sims fade back to where they stand. Nothing is saved but a partner's place.
+  const GD = {clips: new Map(), mix: 0};   // (clips fetched, by Sim and name: the latest 80)
+  const GD_SNAP = {turn: 30 * deg, step: 0.25};
+  const gdFam = () => GameDance.family(store.get("scGdFam", "rave")) || GameDance.FAMILIES[0];
+  const gdMax = f => f.skill === "own" ? 3 : 10;
+  const gdSkill = f => Math.max(0, Math.min(gdMax(f), Math.round(+store.get(f.skill === "own" ? "scGdOwn" : "scGdSkill", f.skill === "own" ? 1 : 5) || 0)));
+  // (each Sim's bone numbers for where a clip stands and which way it faces)
+  const gdNums = a => { const n = k => (a.sk.at[k] !== undefined ? a.sk.num[a.sk.at[k]] : -1); return {root: n("root_trans") >= 0 ? n("root_trans") : n("pelvis"), l: n("l_thigh"), r: n("r_thigh")}; };
+  // where a clip's root is at a frame (in the clip's own space) and which way it faces (the angle of the line from
+  // the left thigh to the right: 0 when facing ahead)
+  function gdRoot(r, at, nums) {
+    const b = r.bonesAt(at), R = b[nums.root], L = b[nums.l], Rt = b[nums.r];
+    return {x: R ? R.t[0] : 0, y: R ? R.t[1] : 0, th: L && Rt ? Math.atan2(Rt.t[1] - L.t[1], Rt.t[0] - L.t[0]) : 0};
+  }
+  const gdRun = (a, anim) => { const r = frameReader(anim), nums = gdNums(a); return {r, len: r.frames / r.fps * 1000, first: gdRoot(r, 0, nums), last: gdRoot(r, r.frames - 1, nums)}; };
+  async function gdClip(a, name, mirror) {
+    const k = `${moveQuery(a)}|${name}|${mirror ? 1 : 0}`;
+    if (!GD.clips.has(k)) {
+      GD.clips.set(k, api(moveQuery(a, `game=1&name=${encodeURIComponent(name)}${mirror ? "&mirror=1" : ""}`)).then(got => {
+        if (!got?.anim) throw new Error(got?.error || "the tracker didn't answer");
+        return got.anim;
+      }));
+      while (GD.clips.size > 80) GD.clips.delete(GD.clips.keys().next().value);
+    }
+    try { return gdRun(a, await GD.clips.get(k)); } catch (e) { GD.clips.delete(k); throw e; }
+  }
+  async function gdPairClip(A, B, na, nb) {
+    const k = `pair|${ageCode(A)}${sexOf(A)}|${ageCode(B)}${sexOf(B)}|${na}|${nb}`;
+    if (!GD.clips.has(k)) {
+      GD.clips.set(k, api(`/api/studio/gamedancepair.json?${new URLSearchParams({a: na, b: nb, aa: ageCode(A), sa: sexOf(A), ab: ageCode(B), sb: sexOf(B)})}`).then(got => {
+        if (!got?.a || !got?.b) throw new Error(got?.error || "the tracker didn't answer");
+        return got;
+      }));
+      while (GD.clips.size > 80) GD.clips.delete(GD.clips.keys().next().value);
+    }
+    try { const got = await GD.clips.get(k); return {runs: [gdRun(A, got.a), gdRun(B, got.b)], dist: got.dist}; } catch (e) { GD.clips.delete(k); throw e; }
+  }
+  // a clip's bones carried to where the dance has taken the Sim (T: a turn about their up direction and a shift, in
+  // their own space)
+  function gdPlaced(bones, T) {
+    if (!T.yaw && !T.x && !T.y) return bones;
+    const q = M.axisQ([0, 0, 1], T.yaw), out = [];
+    bones.forEach((b, n) => { if (b) { const t = M.qrot(q, b.t); out[n] = {q: M.qmul(q, b.q), t: [t[0] + T.x, t[1] + T.y, t[2]]}; } });
+    return out;
+  }
+  // the next clip laid on where the last one ended (see above): T for the next clip, from the last one's T. The turn
+  // is the last clip's own, start to end (the stance differs from pose to pose, so a hip line is only compared
+  // within one clip); the place is the next clip's start root laid on the last one's end.
+  function gdSnap(T, prev, start) {
+    const end = prev.last;
+    let rel = M.wrap(end.th - prev.first.th);
+    rel = Math.abs(rel) >= GD_SNAP.turn ? Math.round(rel / (Math.PI / 4)) * Math.PI / 4 : 0;
+    const c0 = Math.cos(T.yaw), s0 = Math.sin(T.yaw), pe = [c0 * end.x - s0 * end.y + T.x, s0 * end.x + c0 * end.y + T.y];
+    const yaw = M.wrap(T.yaw + rel), c = Math.cos(yaw), s = Math.sin(yaw), rs = [c * start.x - s * start.y, s * start.x + c * start.y];
+    if (!rel && Math.hypot(pe[0] - rs[0] - T.x, pe[1] - rs[1] - T.y) < GD_SNAP.step) return T;
+    return {yaw, x: pe[0] - rs[0], y: pe[1] - rs[1]};
+  }
+  // where a dancing Sim is in the room and which way they face (radians, 0 along x), as their move ends
+  function gdWhere(u, k) {
+    const a = u.who[k], seg = u.segs[u.segs.length - 1], run = seg?.runs[k], p = a.rec.place, T = run?.T || {yaw: 0, x: 0, y: 0};
+    const e = run ? run.last : {x: 0, y: 0, th: 0}, c0 = Math.cos(T.yaw), s0 = Math.sin(T.yaw);
+    const lx = c0 * e.x - s0 * e.y + T.x, ly = s0 * e.x + c0 * e.y + T.y, c = Math.cos(p.turn || 0), s = Math.sin(p.turn || 0);
+    return {x: p.x + c * lx - s * ly, y: p.y + s * lx + c * ly, face: (p.turn || 0) + T.yaw + Math.PI / 2};   // (facing as the game has the Sim: snapped)
+  }
+  // what a solo rave's specials see (gamedance.js ctx): the other Sims dancing the same dance within 2 tiles (the
+  // game counts tiles: here the larger of the two room distances, rounded), by direction clockwise from ahead
+  function gdCtx(u, units) {
+    const me = gdWhere(u, 0), around = Array(8).fill(0), tile = d => Math.max(Math.abs(d[0]), Math.abs(d[1]));
+    for (const v of units) {
+      if (v === u || v.fam.key !== u.fam.key) continue;
+      v.who.forEach((_, k) => {
+        const o = gdWhere(v, k), d = [o.x - me.x, o.y - me.y];
+        if (tile(d) >= 2.5 || Math.hypot(...d) < 1e-3) return;
+        around[((Math.round(-M.wrap(Math.atan2(d[1], d[0]) - me.face) / (Math.PI / 4)) % 8) + 8) % 8]++;
+      });
+    }
+    const side = s => { const x = me.x + Math.cos(me.face - s * Math.PI / 2), y = me.y + Math.sin(me.face - s * Math.PI / 2);   // (the tile a step goes to: free of every Sim)
+      return S.actors.some(b => b !== u.who[0] && b.rec?.place && Math.hypot(b.rec.place.x - x, b.rec.place.y - y) < 0.6); };
+    const turn = ((me.face % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2);
+    return {around, cardinal: Math.min(turn, Math.PI / 2 - turn) < 6 * deg, blockedRight: side(1), blockedLeft: side(-1), outgoing: u.who[0].sim?.personality?.outgoing ?? null};
+  }
+  // the next move of a unit (gamedance.js), its queue first; null when the dance is over
+  function gdPick(u, units) {
+    if (u.queue.length) return u.queue.shift();
+    if (u.done) return null;
+    if (u.stopping) { u.done = true; return null; }
+    const mv = u.kind === "group" ? u.chs.map(c => c.next()) : u.chs[0].next(u.fam.key === "rave" ? gdCtx(u, units) : null);
+    if (!mv || (Array.isArray(mv) && mv.some(m => !m))) { u.stopping = true; u.queue = gdEnd(u); return gdPick(u, units); }
+    if ([mv].flat().some(m => m.ends)) u.done = true;
+    return mv;
+  }
+  const gdEnd = u => u.kind === "group" ? (e => (e[0]?.length ? e[0].map((_, j) => e.map(x => x[j] || x[0])) : []))(u.chs.map(c => c.end())) : u.chs[0].end();
+  // a move's clips for each of the unit's Sims, ready to play: {len, runs: [{r, len, first, last}]}
+  async function gdLoad(u, mv) {
+    if (u.kind === "pair") { const got = await gdPairClip(u.who[0], u.who[1], mv.a, mv.b); return {runs: got.runs, len: Math.max(...got.runs.map(x => x.len)), mv}; }
+    const ms = u.kind === "group" ? mv : [mv], runs = await Promise.all(u.who.map((a, k) => gdClip(a, ms[k].a, ms[k].mirror)));
+    return {runs, len: Math.max(...runs.map(x => x.len)), mv};   // (a group in step: the longest sets the pace, the rest hold)
+  }
+  function gdQueueNext(u, units, me) {
+    const mv = gdPick(u, units);
+    if (!mv) { u.next = null; return; }
+    const p = u.next = {mv, ready: null, err: null};
+    gdLoad(u, mv).then(x => { p.ready = x; }).catch(e => { p.err = e; if (S.playing === me && u.next === p) { u.done = true; u.next = null; S.err = `Couldn't play that dance: ${lc(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; sideAndTop(); } });
+  }
+  async function gameDance() {
+    const f = gdFam(), si = selSims(), ok = si.filter(i => { const a = act(i); return a?.sk && a.slot !== undefined && a.sim && !isPet(a) && !isKid(a) && grown(ageCode(a)) && !a.rec.locked && !a.busy; });
+    const no = msg => { toast(msg, true); sideAndTop(); };
+    if (!ok.length) return no("Select a teen or older to dance.");
+    if (ok.some(i => seated(act(i)))) return no("Stand them up to dance: they're seated or in a couple pose.");
+    if (ok.some(i => copiedMoves(simRec(i)).length)) return no("A Sim has a movement copied from a video, which would play instead: remove it to dance.");
+    if (f.pair && ok.length !== 2) return no(`${f.label} is for two Sims: select two, the first to lead.`);
+    if (f.same && ageCode(act(ok[0])) !== ageCode(act(ok[1]))) return no("The classic dance is for two Sims of the same age, as in the game.");
+    clearTimeout(moveTimer); ++moveReq;
+    const from = new Map(ok.map(i => [act(i), shownBones(act(i))]));
+    stopPlay();
+    const skill = gdSkill(f), mix = ++GD.mix;
+    const mk = (a, extra = {}) => f.make({seed: GameDance.seedOf(`${a.rec.guid}|${f.key}|${mix}`), skill, personality: a.sim?.personality || null, isChild: ageCode(a) === 1, ...extra});
+    let units;
+    if (f.pair) {
+      const [i, j] = ok, A = act(i), B = act(j);
+      // (the second Sim faces the first the game's social distance away, sized to the two, as the partner dances
+      // start: kept, with Undo; the first move is fetched first, which gives the distance)
+      const ch = mk(A), m0 = ch.first()[0] || null;
+      let dd = 0.7;
+      if (m0) {
+        busy(`Getting ${A.sim.first} and ${B.sim.first} ready`, 30);
+        try { dd = (await gdPairClip(A, B, m0.a, m0.b)).dist; } catch (e) { busy(""); return no(`Couldn't play that dance: ${lc(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`); }
+        busy("");
+      }
+      const pa = simRec(i).place, t = pa.turn || 0;
+      if (typeof dd !== "number") dd = 0.7;
+      await change(["s" + j], () => { simRec(j).seat = null; Object.assign(simRec(j).place, {x: pa.x - dd * Math.sin(t), y: pa.y + dd * Math.cos(t), turn: t + Math.PI}); });
+      if (act(i) !== A || act(j) !== B || !S.open) return;
+      render();
+      units = [{fam: f, kind: "pair", who: [A, B], chs: [ch]}];
+    } else if (f.key === "slap") {
+      const group = GameDance.seedOf(`slap|${mix}|${ok.map(i => simRec(i).guid).join(",")}`);
+      units = [{fam: f, kind: "group", who: ok.map(act), chs: ok.map(i => mk(act(i), {group}))}];
+    } else units = ok.map(i => ({fam: f, kind: "solo", who: [act(i)], chs: [mk(act(i))]}));
+    for (const u of units) { u.segs = []; u.queue = [...(u.kind === "group" ? (e => e[0].map((_, j) => e.map(x => x[j] || x[0])))(u.chs.map(c => c.first())) : u.chs[0].first())]; u.done = false; u.stopping = false; u.next = null; }
+    const who = units.flatMap(u => u.who), t0 = performance.now();
+    const me = S.playing = {who, raf: 0, gd: {units, fam: f}, loopMs: 0};
+    for (const u of units) gdQueueNext(u, units, me);
+    place(); sideAndTop();
+    const tick = now => {
+      if (S.playing !== me || !S.open || !S.view) return;
+      const ms = now - t0;
+      let live = 0;
+      for (const u of units) {
+        // the next move starts as this one is about to end (centred on its end), or as soon as it's ready
+        const cur = u.segs[u.segs.length - 1], n = u.next;
+        if (n?.ready) {
+          const F = cur ? Math.min(M.fadeMs(cur.len), M.fadeMs(n.ready.len)) : M.fadeMs(n.ready.len), due = cur ? cur.t0 + cur.len - F / 2 : 0;
+          if (ms >= due) {
+            const runs = n.ready.runs.map((x, k) => { const was = cur?.runs[k]; return {...x, T: was ? gdSnap(was.T, was, x.first) : {yaw: 0, x: 0, y: 0}}; });
+            u.segs.push({t0: cur && ms - due < 50 ? due : ms, len: n.ready.len, F, runs, mv: n.mv});   // (late: from now, the last move held meanwhile)
+            if (u.segs.length > 3) u.segs.shift();
+            gdQueueNext(u, units, me);
+          }
+        }
+        const last = u.segs[u.segs.length - 1];
+        if (u.next || (last && ms < last.t0 + last.len)) live++;
+        u.who.forEach((a, k) => {
+          if (a.slot === undefined) return;
+          let s = u.segs.length - 1;
+          while (s > 0 && u.segs[s].t0 > ms) s--;
+          const seg = u.segs[s];
+          let bones = null, face = null;
+          if (seg) {
+            const run = seg.runs[k], at = Math.min(Math.max(0, ms - seg.t0) * run.r.fps / 1000, run.r.frames - 1);
+            bones = gdPlaced(run.r.bonesAt(at), run.T); face = run.r.faceAt(at);
+            const w = (ms - seg.t0) / seg.F;
+            if (w < 1) {
+              const pr = s > 0 ? u.segs[s - 1] : null, prun = pr?.runs[k];
+              const fromB = prun ? gdPlaced(prun.r.bonesAt(Math.min(Math.max(0, ms - pr.t0) * prun.r.fps / 1000, prun.r.frames - 1)), prun.T) : (s === 0 && u.segs.length <= 1 ? from.get(a) : null);
+              if (fromB) bones = M.fadePose(fromB, bones, w, run.r.tree);
+            }
+          } else bones = from.get(a);   // (the first move still on its way: as they stood)
+          if (!bones) return;
+          if (face) S.view.express(face, a.slot);
+          S.view.poseActor(a.slot, bones);
+          a.shown = {bones, face};
+        });
+      }
+      const c = cam();
+      if (!S.gameFront || me.rec) S.view.draw(c.yaw, -c.pitch * deg, c.zoom, c.lift, c.pan);
+      if (!live) { stopPlay(true); sideAndTop(); return; }   // (the dance is over: back to where they stand)
+      me.raf = requestAnimationFrame(tick);
+    };
+    me.raf = requestAnimationFrame(tick);
+    const shyOnes = units.filter(u => u.kind === "solo" && u.chs[0].shy).map(u => u.who[0].sim?.first || "This Sim");
+    if (shyOnes.length) toast(`${shyOnes.join(" and ")} ${shyOnes.length > 1 ? "are" : "is"} shy, so ${shyOnes.length > 1 ? "they dance" : "dances"} only the shy moves, as in the game.`);
+  }
+  // Stop: the dance's own ending after the move playing (the one waiting is dropped); pressed again, at once
+  function gameDanceStop() {
+    const g = S.playing?.gd;
+    if (!g) return;
+    if (g.stopping) { stopPlay(true); return sideAndTop(); }
+    g.stopping = true;
+    for (const u of g.units) { if (u.done) continue; u.stopping = true; u.queue = gdEnd(u); gdQueueNext(u, g.units, S.playing); }
+    sideAndTop();
+  }
+  function gdHtml(a) {
+    const f = gdFam(), g = S.playing?.gd, dis = a.rec.locked || a.busy || (S.playing && !g);
+    const skill = f.skill ? `<label class="sc-field"><span>${f.skill === "own" ? "Skill at this dance" : "Dance skill"}</span><select id="scGdSkill" title="${f.skill === "own" ? "This dance's own skill, 0 to 3" : "Grows as they dance, as in the game"}"${dis ? " disabled" : ""}>`
+      + [...Array(gdMax(f) + 1).keys()].map(v => `<option value="${v}"${v === gdSkill(f) ? " selected" : ""}>${v}</option>`).join("") + `</select></label>` : "";
+    const why = f.pair ? "Select two Sims: the first leads." : f.key === "slap" ? "Everyone selected dances in step." : f.key === "rave" ? "Dancers near each other turn and step as in the game." : "Each selected Sim dances.";
+    return `<details class="sc-more" data-sc-fold="gamedance"${(store.get("scFolds", {}).gamedance ?? true) ? " open" : ""}><summary>Dance as the game does</summary>`
+      + `<label class="sc-field"><span>Dance</span><select id="scGdFam"${dis ? " disabled" : ""}>${GameDance.FAMILIES.map(x => `<option value="${x.key}"${x.key === f.key ? " selected" : ""}>${esc(x.label)}</option>`).join("")}</select></label>`
+      + skill
+      + `<div class="sc-tools"><button type="button" class="btn small primary" id="scGdGo"${dis ? " disabled" : ""} title="The game's own moves, chosen as the game chooses them">Dance</button>`
+      + `<button type="button" class="btn small" id="scGdStop"${g ? "" : " disabled"} title="${g?.stopping ? "Stop at once" : "Finish with the dance's own ending"}">${g?.stopping ? "Stop now" : "Stop"}</button></div>`
+      + `<p class="hint">${why}</p></details>`;
+  }
+
   // (0.40) Our own dances, not the game's: each a run of beats, every beat the hands' places (from the shoulders,
   // chest or hips, in an adult's measurements scaled to the Sim as quick poses do: x to their right, y forward, z up),
   // a sway of the hips (feet kept where they stand) and a turn of the head. Choosing one puts its beats on the
@@ -2803,6 +3028,7 @@
     const groups = [...new Set(shown.map(x => x[2]))];
     const playing = S.playing?.move;
     return `<div class="sc-seg" role="group" aria-label="Poses, dances and moves">${MOVE_TABS.map(([k, t]) => `<button type="button" class="chip-btn${tab === k ? " on" : ""}" data-sc-movetab="${k}" aria-pressed="${tab === k}">${t}</button>`).join("")}</div>`
+      + (tab === "dances" ? gdHtml(a) : "")
       + `<label class="sc-field"><span class="sr">Find</span><input type="search" id="scMoveFind" placeholder="Find…" value="${esc(S.moveFind)}" aria-label="Find a pose, dance or move"></label>`
       + (shown.length ? `<select id="scMove" size="8" aria-label="${esc(MOVE_TABS.find(x => x[0] === tab)[1])}"${a.rec.locked || a.busy || (S.playing && !playing) ? " disabled" : ""}>`
         + groups.map(g => `<optgroup label="${esc(g)}">${shown.filter(x => x[2] === g).map(x => `<option value="${esc(x[0])}"${playing?.key === x[0] ? " selected" : ""}>${esc(x[3])}</option>`).join("")}</optgroup>`).join("") + `</select>`
@@ -9412,7 +9638,8 @@
         scLotTake: () => lotTake(S.lotSel), scLotDrop: () => lotDrop(S.lotSel), scLotBack: () => lotBack(), scLotHome: () => lotHome(),
         scTCam: setCamKey, scTCamDrop: dropCamKey,
         scTCamTrackOff: async () => { await change(["bg"], () => { S.scene.camtrack = null; }); timeBar(); draw(); },
-        scMoveHold: holdMove, scMoveStop: () => { stopPlay(true); sideAndTop(); }, scMoveKeys: moveToKeys,
+        scMoveHold: holdMove, scMoveStop: () => { if (S.playing?.gd) return gameDanceStop(); stopPlay(true); sideAndTop(); }, scMoveKeys: moveToKeys,
+        scGdGo: () => gameDance(), scGdStop: () => gameDanceStop(),
         scAnim: () => {
           S.anim = !S.anim;
           if (!S.anim && S.playing?.timeline) stopPlay();
@@ -9483,6 +9710,8 @@
       if (t.dataset.scCapwho) { const id = t.dataset.scCapwho; await change(["bg"], () => { S.scene.captions = capsOf().map(c => c.id === id ? {...c, who: t.value} : c); }); return draw(); }
       if (t.dataset.scCaptext) { const id = t.dataset.scCaptext; S.capDraft = null; await change(["bg"], () => { S.scene.captions = capsOf().map(c => c.id === id ? {...c, text: capText(t.value)} : c); }); return draw(); }
       if (t.id === "scMirrorLive") { store.set("scMirrorLive", t.checked); return; }
+      if (t.id === "scGdFam") { store.set("scGdFam", t.value); return right(); }   // (1.05)
+      if (t.id === "scGdSkill") { store.set(gdFam().skill === "own" ? "scGdOwn" : "scGdSkill", +t.value); return; }
       if (t.id === "scMove" && t.value) return t.value.startsWith("ours:") ? chooseOurDance(si[0], t.value.slice(5)) : playMove(si[0], t.value);
       if (t.id === "scTLen" || t.id === "scTLoop" || t.id === "scTAlive") {
         await change(["bg"], () => {
@@ -9946,7 +10175,7 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoEyeSpan(v) { PH.eyeSpan = v; }, set photoAvgOverride(v) { PH.avgOverride = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.simsStyle = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, get photoStyle() { return PH.open?.spec?.style || ""; }, get photoHshape() { return PH.open?.spec?.hshape || null; }, get photoSpec() { return PH.open?.spec ? JSON.parse(JSON.stringify(PH.open.spec)) : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, speakerOf, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames,
+  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoEyeSpan(v) { PH.eyeSpan = v; }, set photoAvgOverride(v) { PH.avgOverride = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.simsStyle = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, get photoStyle() { return PH.open?.spec?.style || ""; }, get photoHshape() { return PH.open?.spec?.hshape || null; }, get photoSpec() { return PH.open?.spec ? JSON.parse(JSON.stringify(PH.open.spec)) : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, speakerOf, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames, gameDance, gameDanceStop, gameDanceClip: (i, name, mirror) => gdClip(S.actors[i], name, mirror),
     closestHair: async (cv, L, sex, hair, say, keep) => closestHair(Object.assign(keep || {}, {src: cv, L, spec: {sex, hair}}), await headMap(sex), say),   // (0.67, D1: the bench's hairstyle exam; keep: an object given the photo's hair, for hairShape)
     hairShape: async (ph, key, truth) => { const was = PH.hairShape; PH.hairShape = true; try { ph.spec.style = key; return await hairShape(ph, key, truth); } finally { PH.hairShape = was; } },   // (0.67, D3: the bench)
     set photoHairHead(v) { PH.hairHead = v; },

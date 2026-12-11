@@ -940,6 +940,33 @@
         await until(() => q("#babyColours") && !q("#babyPhotoScene"), "two Sims from the save get the full planner again");
       } finally { await api("/api/studio/photosim/delete", {id: made.id}); }
     });
+    await check("Studio: dance as the game does: the game's own choosers, and a message for Sims who can't dance", async () => {   // (1.05, plan A)
+      const S = StudioScene.state, G = window.GameDance;
+      ok(G && G.FAMILIES.length === 12, "the twelve dances");
+      for (const f of G.FAMILIES) {
+        const cs = [...G.clipsOf(f.key)];
+        ok(cs.length && !cs.some(c => G.NEVER.test(c)), `${f.key}: no clip the game never picks`);
+      }
+      const run = (key, o, n = 60, ctx = null) => { const c = G.family(key).make({seed: 7, skill: 5, ...o}); return [...c.first(), ...Array.from({length: n}, () => c.next(ctx))].filter(Boolean).map(m => m.a); };
+      eq(run("rave", {}), run("rave", {}), "the same seed, the same dance");
+      const quiet = {nice: 5, active: 5, playful: 5, outgoing: 0, neat: 5};
+      ok(run("rave", {personality: quiet}).every(a => a.startsWith("a-dance-shy-")), "a shy Sim dances only the shy moves");
+      ok(!run("rave", {personality: null}).some(a => a.startsWith("a-dance-shy-")), "a Sim with no personality is never shy");
+      const alone = {around: Array(8).fill(0), cardinal: true, outgoing: 5}, crowd = {around: [0, 1, 1, 1, 1, 1, 1, 1], cardinal: true, outgoing: 5};
+      ok(!run("rave", {}, 200, alone).some(a => /turn-pos|tile2tile/.test(a)), "no turns or steps with no one near");
+      ok(run("rave", {}, 200, crowd).some(a => /turn-pos/.test(a)), "turns with dancers around");
+      eq([G.levelOf(4), G.levelOf(5), G.levelOf(749), G.levelOf(750)], [0, 1, 9, 10], "skill levels at the game's totals");
+      const pr = run("practice", {}, 5);
+      eq([pr[0], pr.length], ["a-signatureidle-hobby-dance-practiceposes-start", 2], "practice poses: a start and one loop");
+      const a = sim("Arthur");
+      await Studio.scene({guids: [a.guid]});
+      await until(() => sceneOpen() && S.scene.sims.length === 1, "a Sim in the scene");
+      S.sel = ["s0"];
+      await StudioScene.gameDance();
+      await until(() => /Select a teen or older to dance/.test(q("#toast")?.textContent || ""), "the message for a Sim who can't be drawn");
+      ok(!S.playing, "nothing plays");
+      await closeScene();
+    });
     const rest = errors.splice(0);
     await fetch("/__page_checks", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({checks, errors: rest})});
   }

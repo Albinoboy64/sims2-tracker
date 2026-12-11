@@ -34,6 +34,7 @@ WEB = os.path.join(HERE, "web")
 FILES = {"shell.js": "text/javascript; charset=utf-8", "scene.js": "text/javascript; charset=utf-8",
          "s3math.js": "text/javascript; charset=utf-8", "s3view.js": "text/javascript; charset=utf-8", "studio.css": "text/css; charset=utf-8",
          "bench.js": "text/javascript; charset=utf-8", "mpworker.js": "text/javascript; charset=utf-8", "musicvideo.js": "text/javascript; charset=utf-8",
+         "gamedance.js": "text/javascript; charset=utf-8",
          "face_points_model.json": "application/json", "photo_average_moves.json": "application/json", "makeup.json": "application/json", "accessories.json": "application/json"}   # (bench.js: loaded by hand on a scratch tracker only; mpworker.js: 0.35, the pose model in workers)
 
 # MediaPipe (step 10: body points from a video, in the page): Google's tasks-vision 1.2.3 from npm (checked against
@@ -3151,11 +3152,14 @@ def _kid_pair(planner, entry, ck):
     return _pair_of(planner, key, [(age_a, entry[4]), (age_b, entry[5])], entry[3])
 
 
-def _pair_of(planner, key, specs, dist, touch=None):
-    """(0.37) Two halves [(face3d age, or a pet's letter; animation name)] worked out together (see kid_pair)."""
+def _pair_of(planner, key, specs, dist, touch=None, files=None, loop=None):
+    """(0.37) Two halves [(face3d age, or a pet's letter; animation name)] worked out together (see kid_pair).
+    (Plan A) files: another index to find the halves in (game_dance_pair's); loop: False for a one-off whatever the
+    names say (a dance chooser's move plays once)."""
     import face3d
-    with _USE_LOCK:
-        files = _anim_index(planner, re.compile("|".join(re.escape(n) for n in _pair_names())), "_kid_pair_files", "kidpairs.json", KID_PAIRS_FORMAT)
+    if files is None:
+        with _USE_LOCK:
+            files = _anim_index(planner, re.compile("|".join(re.escape(n) for n in _pair_names())), "_kid_pair_files", "kidpairs.json", KID_PAIRS_FORMAT)
     halves, raw, attach_to = [], [], None
     for age, name in specs:
         skn = age + "uskel_cres" if isinstance(age, str) else face3d.SKELETONS.get(age)
@@ -3213,7 +3217,7 @@ def _pair_of(planner, key, specs, dist, touch=None):
     if key in KID_FLOORED and dist == "shared" and all(isinstance(a, int) for a, _ in specs):
         _floor_both(halves)
     return face3d.pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, attach_to=attach_to or KID_ATTACH.get(key),
-                              loop=any(face3d.clip_loops(name) for _, name in specs))
+                              loop=any(face3d.clip_loops(name) for _, name in specs) if loop is None else loop)
 
 
 def pet_pair(planner, key, age_a, sex_a, letter):
@@ -3526,6 +3530,130 @@ def dance_library(planner, age, sex):
     return out
 
 
+# (Plan A) "Dance as the game does": every clip the game's own dance choosers play (the research's R14 and list D,
+# TS2Anthropometry dance_chooser.json), for the page's chooser (studio/web/gamedance.js), which decides what plays
+# next. One Sim's clips: solo rave (moves, pose changes, shy loops, the turn and step specials), goofy, slap, the
+# fire dance, poplocking's performer, streaking's hula and the hobby practice poses; teens and elders take the adults'
+# (scaled), as the game does. Partner dances (both halves at once, game_dance_pair): couples rave (its join and its
+# moves), Nightlife's slow and close dance and Apartment Life's (the same clips, with the dip kiss). The patterns are
+# families, not the chooser's lists: which clips it picks (and the ones it never does) is gamedance.js's.
+GAME_DANCES_FORMAT = 1
+_GD_SOLO = (r"(?:solodance-(?:rave|goofy)-[a-z0-9-]+|dance-(?:shy-loop[a-z]+|hula)|slapdance-[a-z0-9-]+|firedance-[a-z0-9-]+"
+            r"|signatureidle-hobby-dance-practiceposes-[a-z0-9]+)")
+GAME_DANCE_SOLO = re.compile(r"a-%s|a2a-poplocking-dancer-[a-z0-9-]+|a2a-couplesdance-rave-(?:med|join)-sim[ab]-[a-z0-9-]+" % _GD_SOLO)   # (the last: four of streaking's six, one Sim's half danced alone)
+GAME_DANCE_PAIR = re.compile(r"a2a-(?:couplesdance-rave-(?:beg|med|dif|join)-sim[ab]-[a-z0-9-]+|slowdance-(?:sim[ab]-[a-z0-9]+|dipkiss-loop-dipp(?:er|ee))"
+                             r"|closedance-sims?[ab]-[a-z0-9]+|slowdance-transtoclosedance-sim[ab]|closedance-transtoslowdance-sim[ab])")
+# (where the second Sim stands for each partner dance: each half was made at its own spot facing forward (both start
+# at the middle of their own space), so the second faces the first the game's social distance away (face3d's
+# SOCIAL_DISTANCE, 0.7 tiles), as the social that starts them routes them; the slow dance's start then brings them
+# together. Checked on the clips: the slow dance's turn ends exactly where the next loop starts in a frame turned a
+# quarter round about the middle of that gap, for both halves at once (STAGE_LEDGER, plan A))
+GAME_DANCE_DIST = {"couplesdance": 0.7, "slowdance": 0.7, "closedance": 0.7}
+
+
+def _game_dance_files(planner):
+    rx = re.compile(r"[pctae]-%s|%s" % (_GD_SOLO, GAME_DANCE_PAIR.pattern.replace("a2a-(?:", "a2a-(?:poplocking-dancer-[a-z0-9-]+|", 1)))
+    with _USE_LOCK:
+        return _anim_index(planner, rx, "_game_dances", "gamedances.json", GAME_DANCES_FORMAT)
+
+
+def _mirrored_frames(sk, fr):
+    """face3d.anim_frames' frames mirrored across the Sim's middle (x is to their right), left and right swapped: each
+    bone's turn from its resting turn, in the Sim's space, reflected (y and z change sign) onto the other side's
+    bone, its place mirrored. A special's turn to the left is the turn to the right played so (the game's mirror
+    flag on Animate Sim, R14)."""
+    import face3d
+    name_of = {b["bone"]: n for n, b in sk.items() if b["bone"] is not None}
+    rest = face3d._skeleton_world(sk, {n: (b["q"], b["t"]) for n, b in sk.items()})
+    nums = fr["bones"]
+    at = {n: k for k, n in enumerate(nums)}
+    swap = lambda n: ("r_" + n[2:]) if n.startswith("l_") else ("l_" + n[2:]) if n.startswith("r_") else n
+    other = [at.get(sk.get(swap(name_of[n]), {}).get("bone"), k) for k, n in enumerate(nums)]
+    d = list(struct.unpack("<%df" % (len(nums) * 7 * fr["frames"]), base64.b64decode(fr["data"])))
+    out = d[:]
+    nb = len(nums)
+    for f in range(fr["frames"]):
+        for k, n in enumerate(nums):
+            o, j = 7 * (f * nb + k), other[k]
+            q = d[o:o + 4]
+            r0 = rest[name_of[n]][0]
+            c = face3d._qmul(q, (-r0[0], -r0[1], -r0[2], r0[3]))
+            q2 = face3d._qmul((c[0], -c[1], -c[2], c[3]), rest[name_of[nums[j]]][0])
+            p = 7 * (f * nb + j)
+            out[p:p + 7] = list(q2) + [-d[o + 4], d[o + 5], d[o + 6]]
+    m = fr.get("morph")
+    if m:
+        m = dict(m, names=[swap(x) for x in m["names"]])
+    return dict(fr, data=face3d._b64("f", out), morph=m)
+
+
+def game_dance_anim(planner, age, sex, name, mirror=False):
+    """One clip a dance chooser plays (GAME_DANCE_SOLO), on this age and sex's own skeleton: {"anim":
+    face3d.anim_frames, played once (the chooser picks the next as it ends), "ticks"}, or None. mirror: played
+    mirrored (_mirrored_frames)."""
+    import face3d
+    if age not in (2, 3, 4) or not GAME_DANCE_SOLO.fullmatch(name):
+        return None
+    skn = face3d.SKELETONS.get(age)
+    sk = planner._body_res(skn, face3d.read_skeleton) if skn else None
+    files = _game_dance_files(planner)
+    for n in ([name + "_anim"] if name.startswith("a2a-") else face3d.anim_names(["{a}" + name[1:]], age, sex)) if sk else []:
+        loc = files.get(n)
+        if not loc:
+            continue
+        try:
+            an = face3d.read_anim(face3d.read_res(*loc))
+            k = face3d.anim_scale(an, sk, lambda tag: planner._body_res(tag + "_cres", face3d.read_skeleton), skn[:-5])
+            if not k:
+                continue
+            an = face3d.scaled_anim(an, k)
+            fr = face3d.anim_frames(sk, an, loop=False)
+            return {"anim": _mirrored_frames(sk, fr) if mirror else fr, "ticks": an["ticks"]}
+        except (OSError, ValueError, KeyError, TypeError, IndexError, ZeroDivisionError, struct.error):
+            continue
+    return None
+
+
+def game_dance_pair(planner, age_a, sex_a, age_b, sex_b, na, nb):
+    """Both halves of one partner-dance clip (GAME_DANCE_PAIR), worked out together as the adults' interactions are
+    (one size for both, the second half locked to the first's length): {"a", "b"} as face3d.pair_frames gives them,
+    played once, or None. Teens and older; kept as kid_pair's are."""
+    if not (age_a in (2, 3, 4) and age_b in (2, 3, 4) and GAME_DANCE_PAIR.fullmatch(na) and GAME_DANCE_PAIR.fullmatch(nb)):
+        return None
+    family = na.split("-")[1]
+    cache = _cache(planner).setdefault("_game_dance_pairs", {})
+    ck = (na, nb, age_a, sex_a, age_b, sex_b)
+    with _KID_LOCK:
+        if ck in cache:
+            cache[ck] = cache.pop(ck)
+            return cache[ck]
+        got = _pair_of(planner, "", [(age_a, na), (age_b, nb)], GAME_DANCE_DIST.get(family, "shared"), files=_game_dance_files(planner), loop=False)
+        while len(cache) >= 24:
+            cache.pop(next(iter(cache)))
+        cache[ck] = got
+        return got
+
+
+def game_dance_pair_route(h, qs):
+    """/api/studio/gamedancepair.json?a=<clip>&b=<clip>&aa=<age>&sa=<f|m>&ab=<age>&sb=<f|m> (ages as face3d's: 2 teen
+    to 4 elder): a partner dance's two halves (game_dance_pair). Only ages and sexes count, so photo Sims dance too."""
+    planner = h._get_planner()
+    try:
+        ages = [int(qs.get(n, [""])[0]) for n in ("aa", "ab")]
+    except ValueError:
+        return h._send(400, {"error": "bad request"})
+    sexes, names = [qs.get(n, [""])[0] for n in ("sa", "sb")], [qs.get(n, [""])[0] for n in ("a", "b")]
+    if not all(s in ("f", "m") for s in sexes) or not all(a in (2, 3, 4) for a in ages) or not all(GAME_DANCE_PAIR.fullmatch(n) for n in names):
+        return h._send(400, {"error": "bad request"})
+    if planner.status() != "ready":
+        return h._send(200, {"error": "The game's 3D files aren't read yet."})
+    try:
+        got = game_dance_pair(planner, ages[0], sexes[0], ages[1], sexes[1], *names)
+    except Exception:  # noqa: BLE001 - one odd animation shouldn't break the Studio
+        got = None
+    return h._send(200, got if got else {"error": "The game's animation for that couldn't be read."})
+
+
 # ---------------------------------------------------------------- any life stage (G5)
 # A Sim drawn at another life stage than their own: the game keeps every Sim's face shapes for every age (in their
 # character file, read by face3d.Planner._shape) and the face textures saved for each age. face3d.Planner.sim_face
@@ -3710,6 +3838,12 @@ def sim_use(h, what, hood_key, guid, qs):
             return h._send(200, {"moves": moves_for(planner, age, sex)})
         if what == "move" and qs.get("dances", [""])[0] == "1":   # (0.91: the game's dances, for matching)
             return h._send(200, dance_library(planner, age, sex))
+        if what == "move" and qs.get("game", [""])[0] == "1":   # (Plan A: one clip of "Dance as the game does")
+            name = qs.get("name", [""])[0]
+            if not GAME_DANCE_SOLO.fullmatch(name):
+                return h._send(400, {"error": "bad request"})
+            got = game_dance_anim(planner, age, sex, name, qs.get("mirror", [""])[0] == "1")
+            return h._send(200, got or {"error": "The game's animation for that couldn't be read."})
         if what == "move":
             key, tick = qs.get("name", [""])[0], qs.get("tick", [""])[0]
             if key not in {x[0] for x in moves_for(planner, age, sex)} or not re.fullmatch(r"(\d{1,6}(\.\d{1,3})?)?", tick):
@@ -6639,6 +6773,8 @@ def handle_get(h, path, qs):
         return kid_pair_route(h, qs)
     if path == "/api/studio/pair.json":
         return pair_across(h, qs)
+    if path == "/api/studio/gamedancepair.json":   # (Plan A)
+        return game_dance_pair_route(h, qs)
     try:
         if path == "/api/studio/info":
             sc = _scenes(h)
@@ -7157,7 +7293,7 @@ def handle_post(h, path, body):
 # cross-site and hostile-request checks cover them all
 GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/gamesongs", "/api/studio/recolours", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
-              "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/sounds/voices1.json", "/api/studio/voices.json", "/api/studio/voicerun.wav",
+              "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/gamedancepair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/sounds/voices1.json", "/api/studio/voices.json", "/api/studio/voicerun.wav",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/petfaces.json", "/api/studio/photo/hairs.json", "/api/studio/photo/haircolours.json", "/api/studio/photo/outfits.json",
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file"]
 POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench",
