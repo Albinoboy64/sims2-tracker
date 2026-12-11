@@ -557,6 +557,8 @@ def _cover_texture(planner, name):
     import face3d
     md = planner._obj_res("txmt", name + "_txmt")
     tex = face3d._txmt_texture(md) if md else None
+    if tex and tex.startswith("##"):   # (1.05: a custom covering's, named with its group as custom content tools do)
+        tex = face3d.bare(tex)
     have = planner._objects()["txtr"]
     return next((t for t in (tex, tex and tex + "-base") if t and t + "_txtr" in have), None)
 
@@ -877,7 +879,7 @@ def lot_floor_parts(planner, pkg, lv, bounds, place):
             names = _string_map(pkg.data(e))
     if not names:
         return []
-    mats, texs, groups, count = floor_materials(planner), {}, {}, 0
+    mats, texs, groups, count = {**floor_materials(planner), **_cc_cat(planner)["floormats"]}, {}, {}, 0
     W, H, LD, hv = lv
     x0, x1, y0, y1 = bounds
 
@@ -1419,7 +1421,7 @@ def lot_wall_parts(planner, pkg, lv, place, turn, openings=(), roofs=()):
     for e in pkg.of_type(0xCAC4FC40):
         if e[2] == LOT_WALL_MAP:
             names = _string_map(pkg.data(e))
-    mats, texs, groups, drawn = floor_materials(planner), {}, {}, []
+    mats, texs, groups, drawn = {**floor_materials(planner), **_cc_cat(planner)["floormats"]}, {}, {}, []
     W, H, LD, hv = lv
 
     def tex_of(num):
@@ -1631,8 +1633,8 @@ def _lot_catalogue(planner):
 
 def fence_models(planner):
     """{catalogue GUID: (post, rail, diagonal rail)} model names for the game's fences and railings (read once). A
-    lot's wall layer gives a fence's GUID where a wall gives its kind."""
-    return _lot_catalogue(planner)["_fences"]
+    lot's wall layer gives a fence's GUID where a wall gives its kind. (1.05) Downloads' own too."""
+    return {**_lot_catalogue(planner)["_fences"], **_cc_cat(planner)["fences"]}
 
 
 def lot_fence_parts(planner, pkg, lv, place, turn):
@@ -1703,8 +1705,118 @@ def lot_fence_parts(planner, pkg, lv, place, turn):
 
 
 def roof_patterns(planner):
-    """{catalogue GUID: roof top texture name} for the game's roofs (read once)."""
-    return _lot_catalogue(planner)["_roofs"]
+    """{catalogue GUID: roof top texture name} for the game's roofs (read once), and (1.05) Downloads' own."""
+    return {**_lot_catalogue(planner)["_roofs"], **_cc_cat(planner)["roofs"]}
+
+
+# (Studio 1.05, part C) Custom content on lots. A lot names its things by model and its floors, wallpapers, fences
+# and roofs by catalogue GUID; any of them may be in the game's Downloads folder rather than the game. lot_planner
+# gives lot_stage and lot_thing the furniture index with Downloads' object parts over the game's (as the game loads
+# Downloads after its own packages) and Downloads' catalogue entries for floors, walls, fences and roofs. Only
+# packages holding an object (OBJD), a recolour (MMAT) or one of those catalogue entries are read, so a folder of
+# clothes and hair costs only its index. Where Downloads has none of them, lots are drawn as before, unchanged.
+LOT_CC_CATALOGUE = (0xCCA8E925, 0xACA8EA06, LOT_FENCES)
+
+
+class _LotView(_CCObjects):
+    """_CCObjects for a lot: the game's index and Downloads' together, Downloads' first; a texture of Downloads'
+    gets a picture id of its own (a game texture keeps its usual one); the Studio's lists are the planner's."""
+
+    def __init__(self, planner, idx, cat):
+        super().__init__(planner, idx)
+        self.cc_cat = cat
+        self.__dict__["_studio_lists"] = _cache(planner)
+        self._merged = None
+
+    def _objects(self):
+        game = self._planner._objects()
+        if self._merged is None or self._merged[0] is not game:
+            self._merged = (game, {k: {**game.get(k, {}), **self._idx.get(k, {})} for k in set(game) | set(self._idx)})
+        return self._merged[1]
+
+    def _tid(self, kind, name, *a):
+        import face3d
+        cc = face3d.bare(name) + "_txtr" in self._idx.get("txtr", {})
+        return self._planner._tid(("c" if cc else "") + kind, name, *a)
+
+    def object_nodes(self, base):
+        import face3d
+        return face3d.Planner.object_nodes(self, base)
+
+
+def _hood_downloads(hood_dir):
+    """The Downloads folder of the game a neighbourhood folder is in (beside its Neighborhoods folder)."""
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(hood_dir))), "Downloads")
+
+
+def _cc_cat(planner):
+    """Downloads' floors and walls ({GUID in hex: material}), roofs and fences (as the game's tables), for a
+    lot_planner view; empty ones for the planner itself."""
+    return getattr(planner, "cc_cat", None) or {"floormats": {}, "roofs": {}, "fences": {}}
+
+
+def lot_planner(planner, downloads=None):
+    """(1.05) The planner to draw a lot with: a _LotView when Downloads has objects, recolours or lot coverings,
+    else the planner itself. Worked out once per reading of the install."""
+    import face3d
+    install = getattr(planner, "install", None)
+    if downloads and install is not None:
+        try:
+            install.ready(downloads)
+        except Exception as e:  # noqa: BLE001 - the game's own things are still drawn
+            log.info("Studio: Downloads couldn't be read for a lot: %s", e)
+    idx = getattr(install, "idx", None)
+    if not idx:
+        return planner
+    cache = _cache(planner)
+    got = cache.get("_cc_lot")
+    if got and got[0] is idx:
+        return got[1] or planner
+    with _CC_OBJ_LOCK:
+        got = cache.get("_cc_lot")
+        if got and got[0] is idx:
+            return got[1] or planner
+        kinds = {face3d.T_CRES: "cres", face3d.T_SHPE: "shpe", face3d.T_GMND: "gmnd", face3d.T_GMDC: "gmdc", face3d.T_TXMT: "txmt",
+                 face3d.T_TXTR: "txtr", face3d.T_LIFO: "txtr"}
+        parts, cat, found = {v: {} for v in kinds.values()}, {"floormats": {}, "roofs": {}, "fences": {}}, 0
+        wanted = {face3d.T_OBJD, face3d.T_MMAT, *LOT_CC_CATALOGUE}
+        for p in idx["pkgs"][idx.get("cc_from", len(idx["pkgs"])):]:
+            try:
+                entries = list(face3d._package_index(p))
+                if not any(e[0] in wanted for e in entries):
+                    continue
+                found += 1
+                with safefile.open_shared(p) as fh:
+                    total = os.fstat(fh.fileno()).st_size
+                    for t, g, i, i2, off, size, comp in entries:
+                        if size > 32 << 20:
+                            continue
+                        kind = kinds.get(t)
+                        if kind:
+                            name = face3d._sgname(face3d._read_from(fh, off, size, comp, limit=2400 if kind == "cres" else 300, total=total))
+                            if name:
+                                parts[kind].setdefault(face3d.bare(name), (p, off, size, comp))
+                        elif t in LOT_CC_CATALOGUE and size <= 1 << 20:
+                            kv = _prop_set(face3d._read_from(fh, off, size, comp, total=total))
+                            gid = kv.get("guid", "")
+                            if not gid.isdigit():
+                                continue
+                            if t == LOT_FENCES:
+                                if re.fullmatch(r"[A-Za-z0-9_]+", face3d.bare(kv.get("rail", ""))):
+                                    cat["fences"].setdefault(int(gid), tuple(face3d.bare(kv.get(k, "")) for k in ("post", "rail", "diagrail")))
+                            elif kv.get("type", "").lower() == "roof":
+                                top = face3d.bare(kv.get("texturetop", ""))
+                                if re.fullmatch(r"[a-z0-9_\-]{1,80}", top):
+                                    cat["roofs"].setdefault(int(gid), top)
+                            else:
+                                mat = face3d.bare(kv.get("material", ""))
+                                if re.fullmatch(r"[a-z0-9_]{1,80}", mat):
+                                    cat["floormats"].setdefault("%x" % int(gid), mat)
+            except (OSError, ValueError, struct.error):
+                continue
+        view = _LotView(planner, parts, cat) if found and (any(parts.values()) or any(cat.values())) else None
+        cache["_cc_lot"] = (idx, view)
+        return view or planner
 
 
 def lot_roofs(pkg):
@@ -1755,6 +1867,7 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
     path = _lot_files(hood_dir).get(lot_id)
     if not path:
         return None
+    planner = lot_planner(planner, _hood_downloads(hood_dir))   # (1.05: with Downloads' things and coverings)
     try:
         lot_tables(planner)   # (1.05: from the data folder where they were read before)
     except Exception as e:  # noqa: BLE001 - each table is read on its own when it's wanted, as before
@@ -2241,6 +2354,7 @@ def lot_thing(planner, hood_dir, lot_id, n, dz=0.0):
     path = _lot_files(hood_dir).get(lot_id)
     if not path:
         return None
+    planner = lot_planner(planner, _hood_downloads(hood_dir))
     pkg = Package(path)
     recs = pkg.of_type(0xFA1C39F7)
     if not 0 <= n < len(recs):

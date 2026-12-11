@@ -34,6 +34,12 @@ Create parts) fill the window.
     (`slot0-3_grip`, each facing the middle), and On furniture offers soaking, chatting, leaning back and floating,
     each played from the seat slot as the game plays them: the Sim's hips 0.123 m above the seat, which is 0.457 m
     below the slot (research list D 1b). Teens, adults and elders; the game has no child hot tub clips.
+  - **Custom content on lots.** Things, floors, wallpapers, fences and roofs from the game's Downloads folder are drawn
+    on a lot as the game's own are: Downloads' parts are looked up before the game's, as the game loads them, and
+    only packages holding an object, a recolour or a lot covering are read (clothes and hair cost nothing). Tried
+    on a scratch copy of 113 Wright Way with a lamp and two floors and a wallpaper from Mod The Sims: the floor
+    under the house, which showed the grass before, is the custom mosaic, and three of the seven lamps are drawn
+    (the rest are among the things left out to keep the lot quick).
   - **Diagonal floors.** A floor tile beside a diagonal wall is drawn in both its coverings, each half its own, so
     a floor meets the next along the wall instead of in steps. A tile's four numbers are its quarters, the triangles
     to its x-1, y+1, x+1 and y-1 edges, found from 2,154 half-floored tiles on the installed lots.
@@ -1778,9 +1784,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 
 - Voices (0.84): the mood list comes from the event names and may put a few lines in the wrong mood; 1,478 of an
   adult's lines are under "Everything else". Pitch is not changed per Sim.
-- Lots (0.83, 0.85): custom objects and custom floors (Downloads) aren't drawn yet, nor are lights lit, doors open
-  or things animated. Custom wallpapers, fences and roofs (Downloads) keep the lot's low-detail picture: the
-  catalogue readers look only in the game's folders, and the Legacy copy has no custom content to check them on.
+- Lots (0.83, 0.85): lights aren't lit, doors open or things animated. Custom fences and roofs (Downloads) are read
+  as custom floors and wallpapers are (1.05), but only those, a custom lamp and the game's own were tried on a lot.
   Modular stairs and a few windows (windowtech) are listed as not drawn: their shapes aren't named after them.
   Things on the lot can't be recoloured or added to from the lot's own catalogue (Add furniture covers the game's pieces).
 - Hot tubs (1.05): only the raised tub is offered, and one taken from a lot can't be sat in (the sunken tub's seats

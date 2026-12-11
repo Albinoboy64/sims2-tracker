@@ -1971,6 +1971,16 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   lots' ~2,000 half-floored tiles, the floored half meets floored neighbours across those edges (e.g. values 0 and 1
   covered: x-1 same 477, y+1 same 495; x+1 empty 509, y-1 empty 511). 714 tiles with two coverings and 2,154 half covered were drawn whole in one;
   now each quarter in its own (Pleasantview Lot 12's wood deck and white paving meet along the railing, not in steps).
+- Custom content on lots (lot_planner, _LotView): Downloads packages holding an OBJD, MMAT or a floor/wall, roof or
+  fence catalogue entry are indexed (CRES, SHPE, GMND, GMDC, TXMT, TXTR, LIFO names, Downloads' over the game's)
+  and their catalogue GUIDs added to the lot tables; textures of Downloads' get "cob-" ids. Tried with three Mod
+  The Sims downloads (an Etagere floor lamp, Honeywell's mosaic floors, sailfindragon's stone tile floor and wall;
+  hashes and sources in Desktop\Claude\downloads\lot-cc-test) on a scratch copy of 113 Wright Way with two
+  floors, a wallpaper and the 7 garden uplights switched to them: base code 80 things "not drawn" and the house's
+  ground floor bare (grass through it); now 9 not drawn, the mosaic floor laid, the wallpaper and floor textures
+  "cob-wall_faaa0045", "cob-floor_c430d337", "cob-floor_5aa9fded", and 3 of the 7 lamps drawn (the lot's 360
+  hidden things are its triangle budget, as before). Custom material names carry their own group prefix
+  ("##0x7fcbf1d1!floor_c430d337"): read bare.
 - Foundation brick sides: already drawn since 0.88 (wall kind 23, "foundationbrick" from the catalogue scripts).
 - Bowl: moved from the hand's reach onto the table's nearest slot_table_eat_ point (within 0.3 m; none at the dining
   set's between-tile places, so it stays put there).
