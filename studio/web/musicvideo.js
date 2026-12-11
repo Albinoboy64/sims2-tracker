@@ -1029,7 +1029,7 @@
     if (!view) throw new Error("3D isn't available");
     k.heldFollow(view, q => { const j = have[q] ? its.indexOf(have[q].held) : -1; return j >= 0 ? have.length + j : undefined; });
     const before = cast.map(i => k.act(i)?.shown || null);   // (the scene's own view as it was, put back after)
-    const proxies = cast.map(i => { const a = k.act(i); a.blinks ||= {seed: Math.random() * 1000}; return {...a, rec: {...a.rec, keys: [], motion: null, more: []}, blinks: a.blinks}; });
+    const proxies = cast.map(i => { const a = k.act(i); a.blinks ||= {seed: k.blinkSeed(a)}; return {...a, rec: {...a.rec, keys: [], motion: null, more: []}, blinks: a.blinks}; });
     let enc2 = null;
     try {
       await Promise.race([isReady, new Promise(r => setTimeout(r, 6000))]);

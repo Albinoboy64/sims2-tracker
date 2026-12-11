@@ -1033,6 +1033,16 @@ class SceneFiles(TempCase):
                 sc2["sims"][0]["motion"] = bad
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(sc2)
+        # (1.05) a movement copied in the Sims' style says so, so its join with the next is the game's fade
+        styled = dict(m, style="game")
+        sc["sims"][0]["motion"] = styled
+        self.assertEqual(studio.check_scene(sc)["sims"][0]["motion"], styled)
+        for bad in (dict(m, style="real"), dict(m, style=1), dict(m, style="")):
+            with self.subTest(bad=str(bad)[-30:]):
+                sc2 = a_scene()
+                sc2["sims"][0]["motion"] = bad
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(sc2)
         # (0.55) where the shots change: frames inside the movement, rising
         cut = dict(m, cuts=[1])
         sc["sims"][0]["motion"] = cut

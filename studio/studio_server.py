@@ -4109,7 +4109,7 @@ def _motion(v):
     turn: the body's turn per frame (milliradians)."""
     if v is None:
         return None
-    v = _dict(v, ("at", "fps", "bones", "q", "lift", "turn", "x", "y", "face", "name", "src", "cuts"), "copied movement")
+    v = _dict(v, ("at", "fps", "bones", "q", "lift", "turn", "x", "y", "face", "name", "src", "cuts", "style"), "copied movement")
     fps = v.get("fps")
     bones = v.get("bones")
     if fps not in (10, 12, 15, 20, 24, 25, 30) or not isinstance(bones, list) or not 1 <= len(bones) <= 48 or \
@@ -4136,6 +4136,11 @@ def _motion(v):
            "name": _text(v.get("name"), 120), "src": _text(v.get("src"), 200)}
     if x is not None:
         out["x"], out["y"] = list(x), list(y)
+    # (1.05) style: "game" for a movement copied in the Sims' style (it joins the next as the game fades its clips)
+    if v.get("style") is not None:
+        if v.get("style") != "game":
+            raise Bad("the scene's copied movement isn't what the Studio writes")
+        out["style"] = "game"
     # (0.55) cuts: the frames where a new shot starts, rising, so playback doesn't blend across them
     cuts = v.get("cuts")
     if cuts is not None:

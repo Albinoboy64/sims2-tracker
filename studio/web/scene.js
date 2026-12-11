@@ -3106,12 +3106,8 @@
       const off = at - s.at;
       if (off >= buf.duration || s.at >= len) continue;
       const node = ctx.createBufferSource(); node.buffer = buf;
-      let out = node;
-      if (s.lips && !isPet(a)) {
-        const an = ctx.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = 0.3;
-        node.connect(an); out = an; me.nodes.push(an);
-        me.lips.set(a, {an, freq: new Uint8Array(an.frequencyBinCount), time: new Float32Array(an.fftSize), open: 0, wide: 0});
-      }
+      const out = node;
+      if (s.lips && !isPet(a)) me.lips.set(a, lipTrack(buf));   // (1.05: worked out before it plays)
       out.connect(ctx.destination);
       if (me.dest) out.connect(me.dest);
       const when = ctx.currentTime + Math.max(0, -off);
@@ -3138,24 +3134,59 @@
     me.nodes = []; me.lips?.clear();
   }
   // lip sync (ours): the jaw opens with how loud the voice is; bright sounds (ee, s) widen the mouth, dark ones
-  // (oo, o) round it. Read from the sound as it plays, so it fits any voice, the game's or a recording.
-  function lipsOf(a) {
-    const l = S.playing?.lips?.get(a);
-    if (!l) return null;
-    l.an.getFloatTimeDomainData(l.time);
-    let sum = 0; for (const v of l.time) sum += v * v;
-    const db = 10 * Math.log10(sum / l.time.length + 1e-10);
-    const open = Math.max(0, Math.min(1, (db + 48) / 30));
-    l.an.getByteFrequencyData(l.freq);
-    const hz = SND.ctx.sampleRate / l.an.fftSize, band = (lo, hi) => { let t = 0, n = 0; for (let k = Math.floor(lo / hz); k < Math.min(l.freq.length, hi / hz); k++) { t += l.freq[k]; n++; } return n ? t / n : 0; };
-    const lo = band(200, 900), hi = band(1800, 5000), wide = open > 0.05 ? Math.max(-1, Math.min(1, (hi - lo * 0.55) / 60)) : 0;
-    l.open += (open - l.open) * (open > l.open ? 0.6 : 0.35);   // (opens quickly, closes a little slower)
-    l.wide += (wide - l.wide) * 0.3;
-    return l;
+  // (oo, o) round it. (1.05, plan A) Worked out from the whole sound before it plays, 60 steps a second, as the
+  // page's live reading did it (a 1,024-sample window, its loudness, and the level of 200-900 Hz against 1.8-5 kHz,
+  // smoothed as the browser's analyser smooths), so a Sim mouths a sound the same way every time it plays or is
+  // recorded, whatever the frame rate; read live, it differed with each run.
+  const LIP_FPS = 60, LIP_N = 1024;
+  const lipCache = new WeakMap();
+  function lipTrack(buf) {
+    if (lipCache.has(buf)) return lipCache.get(buf);
+    const sr = buf.sampleRate, len = buf.length, mono = new Float32Array(len);
+    for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < len; i++) mono[i] += d[i] / buf.numberOfChannels; }
+    const frames = Math.ceil(buf.duration * LIP_FPS), open = new Float32Array(frames), wide = new Float32Array(frames);
+    const win = Float32Array.from({length: LIP_N}, (_, i) => 0.42 - 0.5 * Math.cos(2 * Math.PI * i / LIP_N) + 0.08 * Math.cos(4 * Math.PI * i / LIP_N));   // (Blackman, as the analyser's)
+    const re = new Float32Array(LIP_N), im = new Float32Array(LIP_N), mag = new Float32Array(LIP_N / 2), hz = sr / LIP_N;
+    const bits = Math.log2(LIP_N), rev = Uint16Array.from({length: LIP_N}, (_, i) => { let r = 0; for (let b = 0; b < bits; b++) r |= ((i >> b) & 1) << (bits - 1 - b); return r; });
+    const fft = () => {
+      for (let i = 0; i < LIP_N; i++) { const j = rev[i]; if (j > i) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
+      for (let size = 2; size <= LIP_N; size *= 2) {
+        const half = size / 2, step = -2 * Math.PI / size;
+        for (let s = 0; s < LIP_N; s += size) for (let k = 0; k < half; k++) {
+          const c = Math.cos(step * k), sn = Math.sin(step * k), a = s + k, b = a + half;
+          const tr = re[b] * c - im[b] * sn, ti = re[b] * sn + im[b] * c;
+          re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+        }
+      }
+    };
+    const band = (lo, hi) => { let t = 0, n = 0; for (let k = Math.floor(lo / hz); k < Math.min(mag.length, hi / hz); k++) { t += Math.max(0, Math.min(255, Math.floor(255 / 70 * (20 * Math.log10(mag[k] + 1e-12) + 100)))); n++; } return n ? t / n : 0; };
+    let o = 0, w = 0;
+    for (let f = 0; f < frames; f++) {
+      const end = Math.min(len, Math.round((f + 1) * sr / LIP_FPS)), start = end - LIP_N;
+      let sum = 0;
+      for (let i = 0; i < LIP_N; i++) { const v = start + i >= 0 ? mono[start + i] : 0; sum += v * v; re[i] = v * win[i]; im[i] = 0; }
+      fft();
+      for (let k = 0; k < mag.length; k++) mag[k] = 0.3 * mag[k] + 0.7 * Math.hypot(re[k], im[k]) / LIP_N;
+      const db = 10 * Math.log10(sum / LIP_N + 1e-10), op = Math.max(0, Math.min(1, (db + 48) / 30));
+      const lo = band(200, 900), hi = band(1800, 5000), wd = op > 0.05 ? Math.max(-1, Math.min(1, (hi - lo * 0.55) / 60)) : 0;
+      o += (op - o) * (op > o ? 0.6 : 0.35);   // (opens quickly, closes a little slower)
+      w += (wd - w) * 0.3;
+      open[f] = o; wide[f] = w;
+    }
+    const got = {open, wide};
+    lipCache.set(buf, got);
+    return got;
+  }
+  // a Sim's mouth at a moment of the timeline, while their sound plays with lip sync on: {open, wide} or null
+  function lipsOf(a, at) {
+    const tr = S.playing?.lips?.get(a), s = a.rec.sound;
+    if (!tr || !s) return null;
+    const f = Math.floor((at - s.at) * LIP_FPS);
+    return f >= 0 && f < tr.open.length ? {open: tr.open[f], wide: tr.wide[f]} : null;
   }
   const LIP = {jaw: 0.85, lips: 0.35, corner: 0.3};   // (how far each blend shape goes at a full voice: jaw + opens, lips + lifts the upper lip, - rounds it; checked by eye)
-  function withLips(face, a) {
-    const l = lipsOf(a);
+  function withLips(face, a, at) {
+    const l = lipsOf(a, at);
     if (!l || l.open < 0.01) return face;
     const f = {...(face || {})}, add = (k, v) => { f[k] = Math.max(-1, Math.min(1, (f[k] || 0) + v)); };
     add("zb_mouth", LIP.jaw * l.open);
@@ -6711,31 +6742,35 @@
       best.conf = Math.max(0, Math.min(1, (MATCH.poor - best.d) / (MATCH.poor - MATCH.good)));
       segs.push(best); prev = best;
     }
-    // each frame's target: the matched stretches, a switch faded linearly over 2h frames centred on it
-    const h = Math.max(1, Math.round(0.117 * MOTION_FPS)), tgt = P.map(() => null);
+    // each frame's target: the matched stretches, each switch faded as the game fades one clip into the next (Part 2:
+    // M.fadeMs, 233 ms or half the shorter move, a straight-line weight centred on the switch, each bone turned along
+    // the shortest way): at 15 frames a second the frames either side of a switch get 21%, 50% and 79% of the next
+    // move. (Before 1.05: a weighted sum over 4 frames, from 12.5% to 87.5%.)
+    const dt = 1000 / MOTION_FPS, tgt = P.map(() => null);
+    const fadeAt = k => (k <= 0 || k >= segs.length || segs[k - 1].skip || segs[k].skip) ? 0 : Math.min(M.fadeMs((segs[k - 1].b - segs[k - 1].a) * dt), M.fadeMs((segs[k].b - segs[k].a) * dt));
     segs.forEach((sg, k) => {
       if (sg.skip) return;
-      const c = lib.clips[sg.c], F = c.n, first = k === 0 || segs[k - 1].skip, last = k === segs.length - 1 || segs[k + 1].skip;
-      for (let f = Math.max(0, first ? sg.a : sg.a - h); f <= Math.min(P.length - 1, last ? sg.b : sg.b + h); f++) {
-        const up = first ? 1 : Math.min(1, (f - (sg.a - h)) / (2 * h)), down = last ? 1 : Math.min(1, (sg.b + h - f) / (2 * h)), fade = Math.max(0, Math.min(up, down));
+      const c = lib.clips[sg.c], F = c.n, Fa = fadeAt(k), Fb = fadeAt(k + 1);
+      for (let f = Math.max(0, sg.a - Math.ceil(Fa / 2 / dt)); f <= Math.min(P.length - 1, sg.b + Math.ceil(Fb / 2 / dt)); f++) {
+        const up = Fa ? Math.min(1, 0.5 + (f - sg.a) * dt / Fa) : (f >= sg.a ? 1 : 0), down = Fb ? Math.min(1, 0.5 - (f - sg.b) * dt / Fb) : (f <= sg.b ? 1 : 0), fade = Math.max(0, Math.min(up, down));
         if (fade <= 0) continue;
-        const o = ((((Math.round(sg.s + (f - sg.a) * sg.r)) % F) + F) % F) * nb * 4, t = tgt[f] ||= {fade: 0, mix: 0, q: lib.bones.map(() => [0, 0, 0, 0])};
-        t.fade += fade; t.mix += fade * sg.conf;
-        for (let bi = 0; bi < nb; bi++) {
-          const p = o + bi * 4, ref = P[f].sk.q[ids[bi]], sgn = ref[0] * c.q[p] + ref[1] * c.q[p + 1] + ref[2] * c.q[p + 2] + ref[3] * c.q[p + 3] < 0 ? -1 : 1;
-          for (let e = 0; e < 4; e++) t.q[bi][e] += fade * sgn * c.q[p + e];
-        }
+        const o = ((((Math.round(sg.s + (f - sg.a) * sg.r)) % F) + F) % F) * nb * 4, t = tgt[f] ||= [];
+        t.push({fade, conf: sg.conf, q: lib.bones.map((_, bi) => { const p = o + bi * 4; return [c.q[p], c.q[p + 1], c.q[p + 2], c.q[p + 3]]; })});
       }
     });
     let blend = 0;
     tgt.forEach((t, f) => {
-      if (!t || t.fade <= 0) return;
-      const m = MATCH.mix * t.mix / t.fade;
+      if (!t?.length) return;
+      // (on a switch both moves are here, their weights adding to 1; elsewhere one, whole)
+      const tot = t.reduce((s, x) => s + x.fade, 0);
+      if (tot <= 0) return;
+      const m = MATCH.mix * t.reduce((s, x) => s + x.fade * x.conf, 0) / tot;
       blend += m;
       lib.bones.forEach((n, bi) => {
-        const q = t.q[bi], l = Math.hypot(...q);
+        let q = t[0].q[bi];
+        if (t.length > 1) q = M.slerp(q, t[1].q[bi], t[1].fade / tot);
+        const i = ids[bi], l = Math.hypot(...q);
         if (l < 1e-6) return;
-        const i = ids[bi];
         P[f].sk.q[i] = M.slerp(P[f].sk.q[i], q.map(x => x / l), /^[lr]_hand$/.test(n) ? m * MATCH.hands / MATCH.mix : m);
       });
     });
@@ -7291,7 +7326,7 @@
     if (matched) report.matched = matched;
     report.unseenArms = Math.max(unseen.l_upperarm || 0, unseen.r_upperarm || 0); report.unseenLegs = Math.max(unseen.l_thigh || 0, unseen.r_thigh || 0);
     const cutList = [...(pts.cuts || [])].filter(c => c > 0 && c < turn.length).sort((x, y) => x - y).slice(0, 400);   // (0.55: where the shots change, so nothing is blended across them)
-    const res = {fps: MOTION_FPS, bones, q, lift, turn, ...(travels ? {x: tx, y: ty} : {}), ...(cutList.length ? {cuts: cutList} : {}), ...(hasFace ? {face: {names: faceNames.slice(), v: face}} : {}), report};
+    const res = {fps: MOTION_FPS, bones, q, lift, turn, ...(style === "game" ? {style: "game"} : {}), ...(travels ? {x: tx, y: ty} : {}), ...(cutList.length ? {cuts: cutList} : {}), ...(hasFace ? {face: {names: faceNames.slice(), v: face}} : {}), report};
     if (pairing) Object.defineProperty(res, "pairing", {value: pairing});   // (not kept: left out when the motion is copied or saved)
     return res;
   }
@@ -7708,9 +7743,13 @@
   // a Sim as their copied movement has them at this moment of the timeline (before it starts: as posed; after it
   // ends: its last frame). sk is a copy, changed in place.
   // (0.34) a Sim's movements, one after another: the first, then the more after it. Each starts where the last ended;
-  // for its first JOIN seconds it eases from the last one's final pose into its own, along the game's own cosine
-  // S-curve (its animation crossfade), so one move flows into the next.
+  // for its first JOIN seconds it eases from the last one's final pose into its own along a cosine S-curve, so one
+  // move flows into the next. (1.05) Two movements copied in the Sims' style join as the game fades one clip into the
+  // next instead (Part 2: M.fadeMs, 233 ms or half the shorter, a straight-line weight centred on the join); the
+  // cosine was thought to be the game's, but the game's fade is a straight line.
   const JOIN = 0.4;
+  const gameJoin = (list, k) => k > 0 && list[k].style === "game" && list[k - 1].style === "game"
+    ? Math.min(M.fadeMs((moveEnd(list[k - 1]) - list[k - 1].at) * 1000), M.fadeMs((moveEnd(list[k]) - list[k].at) * 1000)) / 1000 : 0;
   const copiedMoves = r => [r?.motion, ...(r?.more || [])].filter(Boolean);
   const moveEnd = m => m.at + (m.lift.length - 1) / m.fps;
   function moved(a, sk, at) {
@@ -7718,8 +7757,12 @@
     if (!list.length || !sk || at < list[0].at) return sk;
     let k = list.length - 1;
     while (k > 0 && at < list[k].at) k--;
-    if (k > 0 && at - list[k].at < JOIN) {   // (the join: from the last one's final pose into this one)
-      const A = movedOne(list[k - 1], M.copySk(sk), at), B = movedOne(list[k], M.copySk(sk), at), w = 0.5 - 0.5 * Math.cos(Math.PI * (at - list[k].at) / JOIN);
+    // (1.05: a Sims-style join starts half its fade before the next movement, which holds its first frame till then)
+    if (k + 1 < list.length && gameJoin(list, k + 1) && at > list[k + 1].at - gameJoin(list, k + 1) / 2) k++;
+    const G = gameJoin(list, k);
+    if (G ? Math.abs(at - list[k].at) < G / 2 : k > 0 && at - list[k].at < JOIN) {   // (the join: from the last one's final pose into this one)
+      const A = movedOne(list[k - 1], M.copySk(sk), at), B = movedOne(list[k], M.copySk(sk), Math.max(at, list[k].at));
+      const w = G ? 0.5 + (at - list[k].at) / G : 0.5 - 0.5 * Math.cos(Math.PI * (at - list[k].at) / JOIN);
       for (let i = 0; i < sk.q.length; i++) { sk.q[i] = M.slerp(A.q[i], B.q[i], w); const s = Math.hypot(...sk.q[i]) || 1; sk.q[i] = sk.q[i].map(c => c / s); }
       for (let i = 0; i < sk.t.length; i++) sk.t[i] = A.t[i].map((c, j) => c + (B.t[i][j] - c) * w);
       return sk;
@@ -8804,9 +8847,12 @@
       if (i !== undefined) sk.q[i] = M.qmul(sk.q[i], M.axisQ([1, 0, 0], -b * amt * deg));
     }
   }
-  // blinking (ours): eyes closed for 0.15 s, every 2 to 6 seconds, at each Sim's own times
+  // blinking (ours): eyes closed for 0.15 s, every 2 to 6 seconds, at each Sim's own times. (1.05) The times come from
+  // the Sim's own id, so a Sim blinks at the same moments every time a scene or music video is made (it was a new
+  // draw each time the scene opened); two of the same Sim in a scene differ by their place in it.
+  const blinkSeed = a => { let h = 0x811C9DC5; for (const c of `${a.rec?.guid || a.rec?.photo || a.sim?.guid || ""}|${S.actors.indexOf(a)}`) { h ^= c.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h % 100000 / 100; };
   function blinkAt(a, at) {
-    a.blinks ||= {seed: Math.random() * 1000};
+    a.blinks ||= {seed: blinkSeed(a)};
     const rnd = n => { const x = Math.sin(a.blinks.seed + n * 12.9898) * 43758.5453; return x - Math.floor(x); };
     let t = rnd(0) * 3, n = 1;
     while (t + 0.15 < at) { t += 2 + 4 * rnd(n++); if (n > 500) break; }
@@ -8821,7 +8867,7 @@
     if (got) Object.assign(a.rec.place, got.place);
     const look = a.rec.look ? looking({...a, sk}) : sk;
     sk = look;
-    a.blinks ||= {seed: Math.random() * 1000};
+    a.blinks ||= {seed: blinkSeed(a)};
     if (alive && !isPet(a)) breathe(sk, at, a.blinks.seed % 1);
     const bones = M.bonesOf(sk, M.world(sk));
     S.view.poseActor(a.slot, bones);
@@ -8831,7 +8877,7 @@
     const gz = a.rec.look && !isPet(a) ? eyesAt(a, sk) : [0, 0];
     if (w.look_x !== undefined || w.look_y !== undefined) { gz[0] = w.look_x || 0; gz[1] = w.look_y || 0; delete w.look_x; delete w.look_y; }
     S.view.gaze?.(a.slot, gz[0], gz[1]);
-    const face = withLips(bl ? {...w, l_eye: Math.max(w.l_eye || 0, bl), r_eye: Math.max(w.r_eye || 0, bl)} : (Object.keys(w).length ? w : null), a);
+    const face = withLips(bl ? {...w, l_eye: Math.max(w.l_eye || 0, bl), r_eye: Math.max(w.r_eye || 0, bl)} : (Object.keys(w).length ? w : null), a, at);
     S.view.express(face, a.slot);
     a.shown = {sk, bones, face};   // (as a pair animation's: Photo draws what's shown)
   }
@@ -10183,7 +10229,7 @@
     set photoHairRange(v) { PH.hairRange = v; },
     set photoHairK(v) { PH.hairK = v; },
     // (0.75) what the music video maker (musicvideo.js) works with
-    kit: {S, M, deg, MOTION_FPS, MOTION_MAX, CAPTURE, act, simRec, isPet, shown, drawnItems, lights, backdropOf, heldFollow, ghostOfActor, cam, tl, showAt, posed, express, draw, stopPlay,
+    kit: {S, M, deg, blinkSeed, lipTrack, MOTION_FPS, MOTION_MAX, CAPTURE, act, simRec, isPet, shown, drawnItems, lights, backdropOf, heldFollow, ghostOfActor, cam, tl, showAt, posed, express, draw, stopPlay,
           seekTo, boxOf, hipOf, colourOf, photoPoseOnce, faceModelOnce, faceFeatures, secondLook, facingCheck, detailPass, stillCamera, mp4box, sendVideo,
           dialog, closeDialog, field, hintMore, busy, lc, spaceFor, sceneTitle, sideAndTop, findCuts, onBeat, naturalHands, gameHands, GAME_HANDS, danceLib, danceLibFrom, gameMoves, MATCH, pairMoves, closeTogether, copyTogether}};
 })();

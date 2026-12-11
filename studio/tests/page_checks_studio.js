@@ -958,9 +958,16 @@
       eq([G.levelOf(4), G.levelOf(5), G.levelOf(749), G.levelOf(750)], [0, 1, 9, 10], "skill levels at the game's totals");
       const pr = run("practice", {}, 5);
       eq([pr[0], pr.length], ["a-signatureidle-hobby-dance-practiceposes-start", 2], "practice poses: a start and one loop");
+      // (1.05) lip sync worked out before a sound plays: silence keeps the mouth shut, a voice opens it, the same each time
+      const kt = StudioScene.kit, ab = new AudioBuffer({length: 48000, sampleRate: 48000, numberOfChannels: 1}), ch = ab.getChannelData(0);
+      for (let i = 24000; i < 48000; i++) ch[i] = 0.3 * Math.sin(2 * Math.PI * 300 * i / 48000);
+      const lt = kt.lipTrack(ab), lt2 = kt.lipTrack(new AudioBuffer({length: 48000, sampleRate: 48000, numberOfChannels: 1}));
+      ok(lt.open.length === 60 && lt.open[20] < 0.01 && lt.open[50] > 0.5 && lt.wide[50] < 0, `the mouth from the sound (${lt.open[20]}, ${lt.open[50]}, ${lt.wide[50]})`);
+      ok(lt2.open.every(v => v === 0), "silence: no mouth");
       const a = sim("Arthur");
       await Studio.scene({guids: [a.guid]});
       await until(() => sceneOpen() && S.scene.sims.length === 1, "a Sim in the scene");
+      eq(kt.blinkSeed(S.actors[0]), kt.blinkSeed(S.actors[0]), "blinks from the Sim's own id");
       S.sel = ["s0"];
       await StudioScene.gameDance();
       await until(() => /Select a teen or older to dance/.test(q("#toast")?.textContent || ""), "the message for a Sim who can't be drawn");

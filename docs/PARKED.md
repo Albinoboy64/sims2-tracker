@@ -64,6 +64,9 @@ For the next release that includes Studio; the owner decides when. Take each off
 - "Studio: Dance as the game does, in Animate's Dances: the game's own rave, couples, slow, close, classic, slap,
   goofy, fire, poplocking, hula and hobby practice dances, each move picked as the game picks it, with a dance skill
   to set. Shy Sims dance the shy moves, and dancers near each other turn and step together."
+- "Studio: Sims blink at the same moments every time a scene or music video is made, and lip sync is worked out from
+  the sound before it plays, so a recording comes out the same each time."
+- "Studio: copied movements in the Sims' style join, and switch between the game's moves, with the game's own fade."
 
 ## Waiting on a later turn (3D plan A: dances)
 
@@ -73,6 +76,11 @@ For the next release that includes Studio; the owner decides when. Take each off
   draws no sticks or flames, so a fire dancer's hands hold nothing.
 - **Tired dancing:** the game lays a tired face over rave moves when Energy is under 25; Scene has no Energy setting
   to take it from.
+- **Music video performers mouthing the song:** the plan asked for lip sync worked out from the song so a music
+  video's Sims mouth the words. Not done: Part 5 leaves sound-driven lip sync for singers as it is (its correlation
+  with a singer's mouth was about 0), and Copy face already moves each performer's mouth from the video. Lip sync
+  from a Sim's own sound is now worked out before it plays (the same every time); the owner decides whether
+  performers should also mouth the song, with Copy face off.
 - **Each Sim's own dance skill from the save:** the setting is for the whole dance; the save's hidden dance skill
   token isn't read by the tracker yet.
 
