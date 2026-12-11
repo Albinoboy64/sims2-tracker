@@ -557,6 +557,8 @@ def _cover_texture(planner, name):
     import face3d
     md = planner._obj_res("txmt", name + "_txmt")
     tex = face3d._txmt_texture(md) if md else None
+    if tex and tex.startswith("##"):   # (1.05: a custom covering's, named with its group as custom content tools do)
+        tex = face3d.bare(tex)
     have = planner._objects()["txtr"]
     return next((t for t in (tex, tex and tex + "-base") if t and t + "_txtr" in have), None)
 
@@ -877,36 +879,59 @@ def lot_floor_parts(planner, pkg, lv, bounds, place):
             names = _string_map(pkg.data(e))
     if not names:
         return []
-    mats, texs, groups, count = floor_materials(planner), {}, {}, 0
+    mats, texs, groups, count = {**floor_materials(planner), **_cc_cat(planner)["floormats"]}, {}, {}, 0
     W, H, LD, hv = lv
     x0, x1, y0, y1 = bounds
+
+    def tex_of(num):   # (a covering's picture, or None: none laid there, or one the game's files haven't got)
+        if not num:
+            return None
+        if num not in texs:
+            nm = names.get(num, "")
+            nm = mats.get(nm, nm)
+            texs[num] = next((t for t in (_material_tex(planner, c) for c in (nm, "floor_" + nm) if re.fullmatch(r"[a-z0-9_]+", c)) if t), None) if nm else None
+        return texs[num]
     for L in range(min(dep, LD)):
         for x in range(max(0, int(math.ceil(x0))), min(w, int(x1), W - 1)):
             for y in range(max(0, int(math.ceil(y0))), min(h, int(y1), H - 1)):
                 k = ((L * w + x) * h + y) * 4
-                q = [v for v in vals[k:k + 4] if v]
-                if not q:
-                    continue
-                num = max(set(q), key=q.count)
-                if num not in texs:
-                    nm = names.get(num, "")
-                    nm = mats.get(nm, nm)
-                    texs[num] = next((t for t in (_material_tex(planner, c) for c in (nm, "floor_" + nm) if re.fullmatch(r"[a-z0-9_]+", c)) if t), None) if nm else None
-                tid = texs[num]
-                if not tid:
+                four = vals[k:k + 4]
+                if not any(four):
                     continue
                 count += 1
                 if count > LOT_TILES_MAX:
                     break
                 lift = 0.01 if L <= 1 else 0.0   # (ground-level floors just over the lot's ground)
                 at = lambda i, j: hv[(L * W + i) * H + j] + lift
-                V, uv, T, N = groups.setdefault(tid, ([], [], [], []))
-                b = len(V)
-                for (i, j), t in (((x, y), (0, 1)), ((x + 1, y), (1, 1)), ((x + 1, y + 1), (1, 0)), ((x, y + 1), (0, 0))):
-                    V.append(place(i, j, at(i, j)))
-                    uv.append(t)
-                    N.append((0.0, 0.0, 1.0))
-                T += [(b, b + 1, b + 2), (b, b + 2, b + 3)]
+                corner = {(x, y): (0, 1), (x + 1, y): (1, 1), (x + 1, y + 1): (1, 0), (x, y + 1): (0, 0)}
+                if len(set(four)) == 1:   # (one covering: the tile whole, two triangles)
+                    tid = tex_of(four[0])
+                    if not tid:
+                        continue
+                    V, uv, T, N = groups.setdefault(tid, ([], [], [], []))
+                    b = len(V)
+                    for (i, j), t in corner.items():
+                        V.append(place(i, j, at(i, j)))
+                        uv.append(t)
+                        N.append((0.0, 0.0, 1.0))
+                    T += [(b, b + 1, b + 2), (b, b + 2, b + 3)]
+                    continue
+                # (1.05) a tile's four values are its quarters, each a triangle from the tile's middle to one edge:
+                # the x-1, y+1, x+1 and y-1 edges in that order (from 2,154 half-floored tiles beside diagonal walls on
+                # the installed lots: the floored half always meets floored neighbours across exactly those edges).
+                # A diagonal floor is two quarters of each covering.
+                mid = (sum(at(i, j) for i, j in corner) / 4)
+                for num, (p, q) in zip(four, (((x, y + 1), (x, y)), ((x + 1, y + 1), (x, y + 1)), ((x + 1, y), (x + 1, y + 1)), ((x, y), (x + 1, y)))):
+                    tid = tex_of(num)
+                    if not tid:
+                        continue
+                    V, uv, T, N = groups.setdefault(tid, ([], [], [], []))
+                    b = len(V)
+                    for (i, j), t, z in ((p, corner[p], at(*p)), (q, corner[q], at(*q)), ((x + 0.5, y + 0.5), (0.5, 0.5), mid)):
+                        V.append(place(i, j, z))
+                        uv.append(t)
+                        N.append((0.0, 0.0, 1.0))
+                    T.append((b, b + 1, b + 2))
     return [{"mesh": dict(face3d.mesh_json(V, uv, T, N), floor=1), "tex": tid} for tid, (V, uv, T, N) in groups.items()]
 
 
@@ -1396,7 +1421,7 @@ def lot_wall_parts(planner, pkg, lv, place, turn, openings=(), roofs=()):
     for e in pkg.of_type(0xCAC4FC40):
         if e[2] == LOT_WALL_MAP:
             names = _string_map(pkg.data(e))
-    mats, texs, groups, drawn = floor_materials(planner), {}, {}, []
+    mats, texs, groups, drawn = {**floor_materials(planner), **_cc_cat(planner)["floormats"]}, {}, {}, []
     W, H, LD, hv = lv
 
     def tex_of(num):
@@ -1608,8 +1633,8 @@ def _lot_catalogue(planner):
 
 def fence_models(planner):
     """{catalogue GUID: (post, rail, diagonal rail)} model names for the game's fences and railings (read once). A
-    lot's wall layer gives a fence's GUID where a wall gives its kind."""
-    return _lot_catalogue(planner)["_fences"]
+    lot's wall layer gives a fence's GUID where a wall gives its kind. (1.05) Downloads' own too."""
+    return {**_lot_catalogue(planner)["_fences"], **_cc_cat(planner)["fences"]}
 
 
 def lot_fence_parts(planner, pkg, lv, place, turn):
@@ -1680,8 +1705,118 @@ def lot_fence_parts(planner, pkg, lv, place, turn):
 
 
 def roof_patterns(planner):
-    """{catalogue GUID: roof top texture name} for the game's roofs (read once)."""
-    return _lot_catalogue(planner)["_roofs"]
+    """{catalogue GUID: roof top texture name} for the game's roofs (read once), and (1.05) Downloads' own."""
+    return {**_lot_catalogue(planner)["_roofs"], **_cc_cat(planner)["roofs"]}
+
+
+# (Studio 1.05, part C) Custom content on lots. A lot names its things by model and its floors, wallpapers, fences
+# and roofs by catalogue GUID; any of them may be in the game's Downloads folder rather than the game. lot_planner
+# gives lot_stage and lot_thing the furniture index with Downloads' object parts over the game's (as the game loads
+# Downloads after its own packages) and Downloads' catalogue entries for floors, walls, fences and roofs. Only
+# packages holding an object (OBJD), a recolour (MMAT) or one of those catalogue entries are read, so a folder of
+# clothes and hair costs only its index. Where Downloads has none of them, lots are drawn as before, unchanged.
+LOT_CC_CATALOGUE = (0xCCA8E925, 0xACA8EA06, LOT_FENCES)
+
+
+class _LotView(_CCObjects):
+    """_CCObjects for a lot: the game's index and Downloads' together, Downloads' first; a texture of Downloads'
+    gets a picture id of its own (a game texture keeps its usual one); the Studio's lists are the planner's."""
+
+    def __init__(self, planner, idx, cat):
+        super().__init__(planner, idx)
+        self.cc_cat = cat
+        self.__dict__["_studio_lists"] = _cache(planner)
+        self._merged = None
+
+    def _objects(self):
+        game = self._planner._objects()
+        if self._merged is None or self._merged[0] is not game:
+            self._merged = (game, {k: {**game.get(k, {}), **self._idx.get(k, {})} for k in set(game) | set(self._idx)})
+        return self._merged[1]
+
+    def _tid(self, kind, name, *a):
+        import face3d
+        cc = face3d.bare(name) + "_txtr" in self._idx.get("txtr", {})
+        return self._planner._tid(("c" if cc else "") + kind, name, *a)
+
+    def object_nodes(self, base):
+        import face3d
+        return face3d.Planner.object_nodes(self, base)
+
+
+def _hood_downloads(hood_dir):
+    """The Downloads folder of the game a neighbourhood folder is in (beside its Neighborhoods folder)."""
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(hood_dir))), "Downloads")
+
+
+def _cc_cat(planner):
+    """Downloads' floors and walls ({GUID in hex: material}), roofs and fences (as the game's tables), for a
+    lot_planner view; empty ones for the planner itself."""
+    return getattr(planner, "cc_cat", None) or {"floormats": {}, "roofs": {}, "fences": {}}
+
+
+def lot_planner(planner, downloads=None):
+    """(1.05) The planner to draw a lot with: a _LotView when Downloads has objects, recolours or lot coverings,
+    else the planner itself. Worked out once per reading of the install."""
+    import face3d
+    install = getattr(planner, "install", None)
+    if downloads and install is not None:
+        try:
+            install.ready(downloads)
+        except Exception as e:  # noqa: BLE001 - the game's own things are still drawn
+            log.info("Studio: Downloads couldn't be read for a lot: %s", e)
+    idx = getattr(install, "idx", None)
+    if not idx:
+        return planner
+    cache = _cache(planner)
+    got = cache.get("_cc_lot")
+    if got and got[0] is idx:
+        return got[1] or planner
+    with _CC_OBJ_LOCK:
+        got = cache.get("_cc_lot")
+        if got and got[0] is idx:
+            return got[1] or planner
+        kinds = {face3d.T_CRES: "cres", face3d.T_SHPE: "shpe", face3d.T_GMND: "gmnd", face3d.T_GMDC: "gmdc", face3d.T_TXMT: "txmt",
+                 face3d.T_TXTR: "txtr", face3d.T_LIFO: "txtr"}
+        parts, cat, found = {v: {} for v in kinds.values()}, {"floormats": {}, "roofs": {}, "fences": {}}, 0
+        wanted = {face3d.T_OBJD, face3d.T_MMAT, *LOT_CC_CATALOGUE}
+        for p in idx["pkgs"][idx.get("cc_from", len(idx["pkgs"])):]:
+            try:
+                entries = list(face3d._package_index(p))
+                if not any(e[0] in wanted for e in entries):
+                    continue
+                found += 1
+                with safefile.open_shared(p) as fh:
+                    total = os.fstat(fh.fileno()).st_size
+                    for t, g, i, i2, off, size, comp in entries:
+                        if size > 32 << 20:
+                            continue
+                        kind = kinds.get(t)
+                        if kind:
+                            name = face3d._sgname(face3d._read_from(fh, off, size, comp, limit=2400 if kind == "cres" else 300, total=total))
+                            if name:
+                                parts[kind].setdefault(face3d.bare(name), (p, off, size, comp))
+                        elif t in LOT_CC_CATALOGUE and size <= 1 << 20:
+                            kv = _prop_set(face3d._read_from(fh, off, size, comp, total=total))
+                            gid = kv.get("guid", "")
+                            if not gid.isdigit():
+                                continue
+                            if t == LOT_FENCES:
+                                if re.fullmatch(r"[A-Za-z0-9_]+", face3d.bare(kv.get("rail", ""))):
+                                    cat["fences"].setdefault(int(gid), tuple(face3d.bare(kv.get(k, "")) for k in ("post", "rail", "diagrail")))
+                            elif kv.get("type", "").lower() == "roof":
+                                top = face3d.bare(kv.get("texturetop", ""))
+                                if re.fullmatch(r"[a-z0-9_\-]{1,80}", top):
+                                    cat["roofs"].setdefault(int(gid), top)
+                            else:
+                                mat = face3d.bare(kv.get("material", ""))
+                                if re.fullmatch(r"[a-z0-9_]{1,80}", mat):
+                                    cat["floormats"].setdefault("%x" % int(gid), mat)
+            except (OSError, ValueError, struct.error):
+                continue
+        view = _LotView(planner, parts, cat) if found and (any(parts.values()) or any(cat.values())) else None
+        cache["_cc_lot"] = (idx, view)
+        return view or planner
 
 
 def lot_roofs(pkg):
@@ -1719,19 +1854,21 @@ def _level_at(lv, level, x, y):
             + at(x0, y0 + 1) * (1 - fx) * fy + at(x0 + 1, y0 + 1) * fx * fy)
 
 
-def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, level=None, gone=(), near=False):
+def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, level=None, gone=(), near=False, lit=False):
     """A lot as the page draws a room: {"body": {"parts": [...]}, "room": True, "lot": {...}}, or None if its file
     has no model. where: the spot at the scene's middle ("front": before the buildings on the lot's front side,
     "inside": the middle of the buildings, "middle": the middle of the lot); (13d) at: (x, y) on the lot instead,
     level: the floor the scene stands on (1 the ground; None: a house's floor where the spot is on its foundation,
     else the ground), gone: the things on the lot left out (their record numbers: taken into the scene or removed),
-    near: a floor asked for with no tile at the spot goes to its nearest tile (else to the ground)."""
+    near: a floor asked for with no tile at the spot goes to its nearest tile (else to the ground); lit (1.05): the
+    lot's lights on, for an evening or night scene."""
     import face3d
     import hoodmap
     from dbpf import Package
     path = _lot_files(hood_dir).get(lot_id)
     if not path:
         return None
+    planner = lot_planner(planner, _hood_downloads(hood_dir))   # (1.05: with Downloads' things and coverings)
     try:
         lot_tables(planner)   # (1.05: from the data folder where they were read before)
     except Exception as e:  # noqa: BLE001 - each table is read on its own when it's wanted, as before
@@ -1955,7 +2092,7 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
     more, things, listed = list(fence_more), None, None
     if objects:   # (0.83: the things on the lot, each the game's own model where it stands)
         try:
-            got = lot_objects(planner, p, lambda X, Y, Z: (sx - X, sy - Y, Z - sz), lambda nx, ny, nz: (-nx, -ny, nz), gone)
+            got = lot_objects(planner, p, lambda X, Y, Z: (sx - X, sy - Y, Z - sz), lambda nx, ny, nz: (-nx, -ny, nz), gone, lit)
         except Exception as e:  # noqa: BLE001 - the lot shell is still drawn without them
             log.info("Studio: a lot's objects couldn't be drawn: %s", e)
             got = None
@@ -2054,17 +2191,17 @@ def _qturn(q, v):
     return (v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx)
 
 
-def _object_pieces(planner, model, mats):
+def _object_pieces(planner, model, mats, lit=False):
     """A game piece's meshes in its own space, dressed in mats where given: [(tid, blended, alpha_test, V, uv, T, N)];
-    cached per model and recolour. [] if the game hasn't got it."""
+    cached per model and recolour. [] if the game hasn't got it. lit (1.05): lights switched on (_lit_material)."""
     import face3d
     cache = planner.__dict__.setdefault("_lotpieces", {})
-    ck = (model, tuple(sorted(mats.items())))
+    ck = (model, tuple(sorted(mats.items())), bool(lit))
     if ck in cache:
         return cache[ck]
     out = []
     nodes = planner.object_nodes(model) if hasattr(planner, "object_nodes") else {}
-    for tid, blended, alpha, mesh, used, tris in _object_meshes(planner, model, mats):
+    for tid, blended, alpha, mesh, used, tris in _object_meshes(planner, model, mats, lit):
         # (1.05) a mesh with no joint list of its own drawn on its node, as the game does (a dining chair 0.30 m up,
         # where it was drawn into the floor); kept on the mesh, which each of its materials shares
         if getattr(mesh, "placed", None) is None:
@@ -2097,9 +2234,23 @@ def _shapes_of(planner, objs, model):
     return sorted(n for n in near if n.startswith(model + "_") and not re.search(r"thumbnail|lod\d|shadow", n))
 
 
-def _object_meshes(planner, model, mats):
+# (1.05, C) Lights on a lot. A lamp's glowing parts have two materials, "<lamp>_<part>_unlit" and "_lit" (977 of the
+# game's 982 unlit ones have a lit twin, and 698 of those a brighter picture of their own, as
+# lightingfloorquaint-shade-yellow and -yellowlit), and the game swaps one for the other as the light goes on.
+# With lit, a part drawn in its unlit material takes its lit one where the piece has it.
+LIT_PART = re.compile(r"_unlit(?=_|$)")
+
+
+def _lit_material(planner, mat):
+    """mat's lit twin where it's an unlit one and the twin is there, else mat."""
+    twin = LIT_PART.sub("_lit", mat)
+    return twin if twin != mat and planner._obj_res("txmt", twin + "_txmt") else mat
+
+
+def _object_meshes(planner, model, mats, lit=False):
     """(0.91) _object_pieces' meshes as read: (tid, blended, alpha_test, the whole face3d.Mesh, the corners this
-    material uses in order, its triangles in the mesh's own numbering), for what needs the mesh's bone weights."""
+    material uses in order, its triangles in the mesh's own numbering), for what needs the mesh's bone weights.
+    lit (1.05): lights switched on, each unlit part in its lit material."""
     import face3d
     objs = planner._objects()
     for sname in _shapes_of(planner, objs, model):
@@ -2129,6 +2280,8 @@ def _object_meshes(planner, model, mats):
             mat = mats.get(g) or groups.get(g)
             if not mat or not tris or "shadow" in g or "shadow" in mat or "opacity" in mat:
                 continue
+            if lit:
+                mat = _lit_material(planner, mat)
             md2 = planner._obj_res("txmt", mat + "_txmt")
             tex = face3d._txmt_texture(md2) if md2 else None
             if not tex:
@@ -2154,11 +2307,12 @@ def _yaw(q):
     return math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
 
 
-def lot_objects(planner, pkg, place, turn, gone=()):
+def lot_objects(planner, pkg, place, turn, gone=(), lit=False):
     """The things on a lot as page parts: {"parts": solid [{mesh, tex}], "more": see-through ones, "counts": {"drawn",
     "custom", "hidden"}, "things": [[record number, model, kind (lot_thing_key), label, x, y, z, turn]]}, merged by
     texture. place(X, Y, Z) and turn(nx, ny, nz): the lot's own space to the scene's (lot_stage's half turn about
-    the spot), for points and for normals. gone: record numbers left out (13f: taken into the scene or removed)."""
+    the spot), for points and for normals. gone: record numbers left out (13f: taken into the scene or removed).
+    lit (1.05): the lights on (_lit_material)."""
     import face3d
     have = planner._objects()["shpe"]
     known = {n.split("_", 1)[0] for n in have}
@@ -2176,7 +2330,7 @@ def lot_objects(planner, pkg, place, turn, gone=()):
         if model not in known:
             counts["custom"] += 1
             continue
-        pieces = _object_pieces(planner, model, mats)
+        pieces = _object_pieces(planner, model, mats, lit)
         if not pieces:
             counts["custom"] += 1
             continue
@@ -2218,6 +2372,7 @@ def lot_thing(planner, hood_dir, lot_id, n, dz=0.0):
     path = _lot_files(hood_dir).get(lot_id)
     if not path:
         return None
+    planner = lot_planner(planner, _hood_downloads(hood_dir))
     pkg = Package(path)
     recs = pkg.of_type(0xFA1C39F7)
     if not 0 <= n < len(recs):
@@ -2255,7 +2410,7 @@ def lot_thing(planner, hood_dir, lot_id, n, dz=0.0):
 # ---------------------------------------------------------------- Sims using furniture (step 4b)
 # More things a Sim can do on a piece, from the game's own object animations ("a2o-...", adults; "c2o-..." where the
 # game has a child's), posed at a moment of the loop as the photo studio's body poses are (face3d.pose_skeleton).
-# Each says which pieces it's for (face3d.OBJECTS' uses: "sit" living-room seats, "dine" dining chairs, "bed"),
+# Each says which pieces it's for (face3d.OBJECTS' uses: "sit" living-room seats, "dine" dining chairs, "bed", "tub"),
 # or "" for a body pose anywhere. Things held (a bowl, knitting) are pieces the game hands over: USE_PROPS and
 # USE_EATING (0.91).
 # The game holds most of these hands by a second target ("l_handcontrol1", "r_handcontrol1", a few centimetres of
@@ -2285,7 +2440,16 @@ USES = [("u-crossleg", "Sitting, legs crossed", "sit", ["{a}2o-chairliving-idle-
         # (1.04, part D, R5) a baby in a crib, the game's own crib loops (babies only: no other age has them)
         ("u-cribawake", "Lying awake in the crib", "crib", ["{a}2o-crib-idle-loopbreathe"], ("", "")),
         ("u-cribsleep", "Asleep in the crib", "crib", ["{a}2o-crib-sleep-loopbreathe"], ("", "")),
-        ("u-cribcry", "Crying in the crib", "crib", ["{a}2o-crib-cry-loopfastsquall"], ("", ""))]
+        ("u-cribcry", "Crying in the crib", "crib", ["{a}2o-crib-cry-loopfastsquall"], ("", "")),
+        # (1.05) the hot tub's soaks, each played from a corner seat's slot (adults' clips only: children can't use
+        # one, and teens and elders take the adults')
+        ("u-tubsoak", "Soaking in the hot tub", "tub", ["{a}2o-hottub-soak-loop1"], ("lap", "lap")),
+        ("u-tubtalk", "Chatting in the hot tub", "tub", ["{a}2o-hottub-soak-loop-talkidle"], ("lap", "lap")),
+        ("u-tubback", "Leaning back in the hot tub", "tub", ["{a}2o-hottub-soak-loop2"], ("lap", "lap")),
+        ("u-tubfloat", "Floating in the hot tub", "tub", ["{a}2o-hottub-soak-loop3"], ("lap", "lap")),
+        # (1.05) sitting on the floor itself, as at a campfire or hanging out: the game's cross-legged idle, its hips
+        # 0.083 m up with the Sim on the floor (research list D 1a; no seat object)
+        ("u-floorsit", "Sitting on the floor, legs crossed", "", ["{a}-idle-crosslegged-breathe"], ("lap", "lap"))]
 USE_KEYS = [k for k, *_ in USES]
 # (1.04, part D, R5) The crib's slot is 0.5 m up in every crib (cribCheap and templateCrib: slot_crib_0 at z 0.500),
 # and the baby's crib loops key the root from it (0.121 m along, 0.053 m up, lying down); the scene puts a Sim at a
@@ -2715,6 +2879,21 @@ def use_pose(planner, age, sex, key, shape=(0.0, 0.0)):
         return _use_pose(planner, age, sex, key, entry, tuple(shape))
 
 
+def _seat_lift(planner, use):
+    """(1.05) How far above the floor a use's clips play from (metres), for pieces whose seat slots aren't on the
+    floor: a hot tub's four corner seats, slot0-3_grip, which the game's soak clips play from (research list D 1b;
+    the raised tub's at 0.911 m, its seat 0.457 m below each). 0 for every other piece: their clips play from the
+    floor. The page puts the Sim on the slot's x, y and turn (seatPlace) but has no height of its own."""
+    if use != "tub":
+        return 0.0
+    try:
+        st = planner.object_stage("hottub")
+    except Exception:  # noqa: BLE001 - an unreadable tub: its clips from the floor, as the page would have them
+        return 0.0
+    zs = {round(s[2], 3) for s in (st or {}).get("slots") or []}
+    return zs.pop() if len(zs) == 1 else 0.0
+
+
 def _shaped_points(sk, fat, preg):
     """(0.99) The skeleton with its body points moved for a fat or pregnant Sim, as the game does: it sets two body
     weights by name, "_fat" (Body Flags' fat bit, 0 or 1) and "_pregnant" (0, 0.5 or 1), from the same flags as
@@ -2802,6 +2981,10 @@ def _use_pose(planner, age, sex, key, entry, shape=(0.0, 0.0)):
                 want, got = face3d._skeleton_world(psk, bl)["pelvis"][1], face3d._skeleton_world(psk, local)["pelvis"][1]
                 q, t = local["root_trans"]
                 local["root_trans"] = (q, [t[0] + want[0] - got[0], t[1] + want[1] - got[1], t[2]])
+            lift = _seat_lift(planner, entry[2])
+            if lift and "root_trans" in local:   # (1.05) played from a seat slot above the floor: the Sim lifted to it
+                q, t = local["root_trans"]
+                local["root_trans"] = (q, [t[0], t[1], t[2] + lift])
         except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError, struct.error):
             continue
         cache[ck] = {"studio": face3d.studio_json(psk, local), "use": entry[2], "key": key}
@@ -6889,7 +7072,7 @@ def handle_get(h, path, qs):
             at, level, gone = _lot_query(qs)
             try:
                 got = lot_stage(planner, hood_dir, lid, where, objects=qs.get("things", [""])[0] == "1", at=at, level=level, gone=gone,
-                                near=qs.get("near", [""])[0] == "1")
+                                near=qs.get("near", [""])[0] == "1", lit=qs.get("lit", [""])[0] == "1")
             except Exception:  # noqa: BLE001 - one odd lot file shouldn't break the Studio
                 got = None
             return h._send(200, got or {"error": "That lot's file has no model the Studio can draw yet (the game makes one when the lot is saved)."})

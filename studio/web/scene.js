@@ -1799,7 +1799,8 @@
   }
   // the room: a floor and walls in two of the game's coverings; or a lot of the neighbourhood (step 13b), its model
   // around the scene, the chosen spot in the middle
-  const lotQuery = l => `${l.things ? "&things=1" : ""}${l.at ? `&at=${l.at.map(c => +c.toFixed(3)).join(",")}` : ""}${l.level ? `&level=${l.level}` : ""}${l.gone?.length ? `&gone=${l.gone.join(",")}` : ""}`;
+  const LOT_LIT = ["sunset", "night"];   // (1.05: the scene lights in which a lot's lamps are on, in their own lit materials)
+  const lotQuery = l => `${l.things ? "&things=1" : ""}${l.at ? `&at=${l.at.map(c => +c.toFixed(3)).join(",")}` : ""}${l.level ? `&level=${l.level}` : ""}${l.gone?.length ? `&gone=${l.gone.join(",")}` : ""}${l.things && LOT_LIT.includes(S.scene.light) ? "&lit=1" : ""}`;
   const roomId = () => S.scene.lot ? `lot|${S.scene.hood}|${S.scene.lot.id}|${S.scene.lot.where || "front"}${lotQuery(S.scene.lot)}` : S.scene.room ? S.scene.room.floor + "|" + S.scene.room.wall : "";
   // (fetched each time it's asked for, not kept: quick, and a lot saved again in the game shows as it is now)
   async function loadLot(fromDialog = false) {
@@ -9655,7 +9656,7 @@
         await lotMove({at: S.scene.lot.at || lotInfo()?.spot, level: L}, "Going to that floor", true);
         return sideAndTop();
       }
-      if (t.id === "scLight") { await change(["bg"], () => { S.scene.light = t.value; }); draw(); return sideAndTop(); }
+      if (t.id === "scLight") { await change(["bg"], async () => { S.scene.light = t.value; if (S.scene.lot) await loadRoom(); }); draw(); return sideAndTop(); }   // (1.05: a lot's lamps go on or off)
       if (t.id === "scAge") {
         const i = si[0];
         // (their partner in a couple pose stands normally again too: one step of Undo for both)

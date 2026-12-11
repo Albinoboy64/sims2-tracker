@@ -1959,6 +1959,41 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 1.05, hot tubs, sitting on the floor, diagonal floors, the bowl, double-click (11 Dec; 3D plan part C)
+- Hot tub (hottubraisedvalue): its CRES slot0-3_grip are the four corner seats, at (1.264, 1.263), (1.264, 0.263),
+  (0.264, 0.263), (0.264, 1.263), all 0.911 m up, turned 135, 45, -45 and -135 degrees (each facing the middle);
+  water at 0.904. The soaks (a2o-hottub-soak-loop1/2/3, -talkidle) play from the slot: Studio lifts the Sim's root
+  to the slot height. Seated in u-tubtalk: root 0.577 m (seat 0.454 + the clip's 0.123), pelvis 0.67, head 1.171
+  (27 cm above the water). Adult clips only in the game; teens and elders take them, children have none.
+- Floor sit (a-idle-crosslegged-breathe, c- for children): hip joints 0.083 m, root (0, -0.125, 0.066), feet 0.036,
+  head 0.653, as research list D 1a.
+- Diagonal floors: a tile's four values are quarters (triangles to the x-1, y+1, x+1, y-1 edges). On the installed
+  lots' ~2,000 half-floored tiles, the floored half meets floored neighbours across those edges (e.g. values 0 and 1
+  covered: x-1 same 477, y+1 same 495; x+1 empty 509, y-1 empty 511). 714 tiles with two coverings and 2,154 half covered were drawn whole in one;
+  now each quarter in its own (Pleasantview Lot 12's wood deck and white paving meet along the railing, not in steps).
+- Custom content on lots (lot_planner, _LotView): Downloads packages holding an OBJD, MMAT or a floor/wall, roof or
+  fence catalogue entry are indexed (CRES, SHPE, GMND, GMDC, TXMT, TXTR, LIFO names, Downloads' over the game's)
+  and their catalogue GUIDs added to the lot tables; textures of Downloads' get "cob-" ids. Tried with three Mod
+  The Sims downloads (an Etagere floor lamp, Honeywell's mosaic floors, sailfindragon's stone tile floor and wall;
+  hashes and sources in Desktop\Claude\downloads\lot-cc-test) on a scratch copy of 113 Wright Way with two
+  floors, a wallpaper and the 7 garden uplights switched to them: base code 80 things "not drawn" and the house's
+  ground floor bare (grass through it); now 9 not drawn, the mosaic floor laid, the wallpaper and floor textures
+  "cob-wall_faaa0045", "cob-floor_c430d337", "cob-floor_5aa9fded", and 3 of the 7 lamps drawn (the lot's 360
+  hidden things are its triangle budget, as before). Custom material names carry their own group prefix
+  ("##0x7fcbf1d1!floor_c430d337"): read bare.
+- Lamps lit (lot.json lit=1 when the scene's light is Sunset or Night; LIT_PART): of the game's 982 "_unlit" lamp
+  materials 977 have a "_lit" twin, 698 of them pointing at a picture of their own. Pleasantview lots asked with
+  and without lit (those read in the 38 s allowed, up to lot 77): lots 11, 18 and 49 change (1, 2 and 6 pictures, e.g.
+  lightingfloorquaint-shade-beigelit, lightingtabledesginershade-plainshadeon); nothing else on any lot changes.
+  Pictures of Lot 49's quaint floor lamp by daylight and at night in the plan notes.
+- Foundation brick sides: already drawn since 0.88 (wall kind 23, "foundationbrick" from the catalogue scripts).
+- Bowl: moved from the hand's reach onto the table's nearest slot_table_eat_ point (within 0.3 m; none at the dining
+  set's between-tile places, so it stays put there).
+- Double-click: a ray against the lot's ground and floor triangles (skipping cut-away storeys); 113 Wright Way patio,
+  porch (ground floor), balcony (first floor) and grass each landed on their own level.
+- Checks: face_regress hashes 63/63 identical; offers 63 identical, 8 changed as listed first (uses child, teen,
+  adult, elder gain only u-tub* and u-floorsit).
+
 ### 1.04, children's own seat poses and pets' whole back leg (11 Dec; 3D plan part D)
 - **Seat poses by age** (face3d OBJECT_POSES). The plain seat poses named the adults' clips, so a child had the
   adults' sit shrunk to their size: hips 0.41 m on a living chair and 0.44 m at a dining chair, inside a 0.49 m seat.

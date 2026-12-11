@@ -35,6 +35,14 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
   was skipped). The first lot opened after a start is as quick as the ones after it. (Studio 1.05)
 - Double-clicking a lot moves the scene to the ground or floor under the pointer, on any storey: a slope, a porch
   on a foundation or a balcony upstairs. A bowl being eaten from sits on the table's own place for it. (Studio 1.05)
+- Scene has a hot tub. Sims can soak, chat, lean back or float in any of its four corner seats, as the game seats them.
+  Sims can also sit cross-legged on the floor, as at a campfire. (Studio 1.05)
+- At sunset or night, a lot's lamps are switched on: their shades and bulbs show the game's lit pictures.
+  (Studio 1.05)
+- Custom content on a lot is drawn: things, floors, wallpapers, fences and roofs from your Downloads folder.
+  (Studio 1.05)
+- Floors beside a diagonal wall are drawn in both their coverings, so they meet along the wall instead of in steps.
+  (Studio 1.05)
 - **Part 6 of the 3D plan (the game's own rules):**
   - "Ages and birthdays now count down the way the game does. The tracker was reading each life stage's full length
     instead of the days left, so "grows up in" never went down. A Sim with 2 days left grows up after 3 more Sim
@@ -85,6 +93,21 @@ For the next release that includes Studio; the owner decides when. Take each off
   bare ones (0.70); earrings need 40 or more labelled photos to judge (0.70c has under 40).
 - **Look-alike scores on GameFaces:** left on the old face model (reason in STAGE_LEDGER, "3D plan B"); moving it
   re-ranks every pair and nothing measures whether the new order is better.
+
+## Waiting on a later turn (3D plan C: lots)
+
+- **Doors open and things moving on a lot (fans, fountains, TVs, flickering fires):** a door opens by an object
+  animation on its own joints, and moving things play object animations or slide their textures
+  (stdMatTextureCoordAnimMode). A lot's things are drawn as still meshes merged by texture, so each would need to be
+  drawn as a piece of its own with its clip; not started in plan C's first pass.
+- **Lamps lighting the room:** at Sunset and Night a lot's lamps take the game's lit pictures (1.05), but the page's
+  lights are the scene's own three or four, so a lamp doesn't brighten what's round it.
+- **Recolouring a lot's things, and the lot's own catalogue in Add furniture:** a thing's recolours are its MMATs
+  (per mesh part); a menu for a thing taken into the scene is the natural place. Not started.
+- **Two Sims in one hot tub, and the sunken tub:** the second Sim's place in the game's hot tub pair clips isn't
+  decoded; the sunken tub's seats are at floor level, under a lot floor that isn't cut for it.
+- **Lots' hidden things:** a busy lot draws its things up to a triangle budget (LOT_TRIS) and leaves the rest out
+  (360 of 750 on 113 Wright Way); which to leave out is first come, not nearest the scene.
 
 ## Waiting on downloads
 
