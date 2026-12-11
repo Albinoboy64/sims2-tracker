@@ -1,0 +1,10 @@
+# app_regress expected differences: the Timeline after the Legacy known-answer exams (Part 6, 11 Dec 2026).
+# Written before the change. Format: <glob> <reason>.
+#
+# A Sim new in a save who was a baby (born or adopted) reads "New baby" instead of "Appeared in your save", on the
+# PC page and the phone view. The owner's history copy has two such Sims, both in 1~E001; nothing else is new there
+# as a baby, and the fresh save readings have no history yet.
+owner:1~E001/* two new babies named as such
+#
+# A Sim who dies also has their partner and household emptied by the game in the same save. Those two rows are left
+# out next to the death. The owner's history copy has no deaths with them, so nothing else should change.

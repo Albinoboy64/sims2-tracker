@@ -2587,10 +2587,11 @@ def _on_arm(sk, anim, side, other):
 
 
 def _limb_order(sk, anim):
-    """_LIMBS with an arm whose hand holds the other arm posed after it."""
-    if _on_arm(sk, anim, "l", "r") and not _on_arm(sk, anim, "r", "l"):
-        return [_LIMBS[1], _LIMBS[0]] + _LIMBS[2:]
-    return _LIMBS
+    """The legs first (Studio 1.04, part D: a hand resting on a thigh reaches for the thigh where the leg ends up; no
+    foot's target hangs on an arm), then the arms, an arm whose hand holds the other arm posed after it. Before, the
+    arms went first and a seated Sim's hands aimed at the thighs as keyed, up to 21 cm below where the legs end up."""
+    arms = [_LIMBS[1], _LIMBS[0]] if _on_arm(sk, anim, "l", "r") and not _on_arm(sk, anim, "r", "l") else _LIMBS[:2]
+    return _LIMBS[2:] + arms
 
 
 def _hand_aim(sk, anim, tick, room, W, side, attach=None):
@@ -2713,7 +2714,7 @@ def pose_skeleton(sk, anim, tick=0.0, turns=None, locals_out=None, attach=None, 
             if eff >= 0.999:
                 _two_bone(sk, local, W, upper, mid, end, gt, where(pole)[1], gq)
             else:   # partly held: the reached arm blended with the arm's own keys by the weight
-                chain = [n for n in (upper, sk[mid]["parent"], mid, sk[end]["parent"], end) if n in sk]
+                chain = list(dict.fromkeys(n for n in (upper, sk[mid]["parent"], mid, sk[end]["parent"], end) if n in sk))   # (once each)
                 own = {n: local[n] for n in chain}
                 _two_bone(sk, local, W, upper, mid, end, gt, where(pole)[1], gq)
                 for n in chain:
@@ -2947,13 +2948,14 @@ BABY_STANCE_KEYS = [k for k, _, _ in BABY_STANCES]
 
 def _stance_moment(anim):
     """The moment of a Create-a-Sim stance loop to hold: halfway through if it can be, else the nearest quarter or
-    eighth, where neither hand is held by its second target (handcontrol1: its values only make sense against
-    something the game attaches it to while playing, which isn't known here; the first target and the arms' own
-    keys are). None if there's no such moment."""
+    eighth, where neither hand is held by a target on another Sim or an object (_held_elsewhere: its place only
+    makes sense against something the game attaches while playing; since Studio 1.04 a hand on the Sim's own body
+    is drawn, as anim_plays allows). None if there's no such moment."""
     n = anim["ticks"]
+    elsewhere = [w for side in "lr" for w in _held_elsewhere(anim, side)]
     for f in (0.5, 0.375, 0.625, 0.25, 0.75, 0.125, 0.875):
         t = n * f
-        if all(_key_at(anim["ik"][w], t) < 0.5 for w in ("l_handcontrol1_a", "r_handcontrol1_a") if w in anim["ik"]):
+        if all(_key_at(anim["ik"][w], t) < 0.5 for w in elsewhere):
             return t
     return None
 
@@ -3046,6 +3048,25 @@ def scaled_pair_anim(anim, k, k_up):
     return dict(anim, bones=bones)
 
 
+def stretched_anim(anim, ticks):
+    """(Studio 1.04, R12) anim played over `ticks` instead of its own length: every key's time scaled by the same
+    amount and its curve slopes (per millisecond) by the inverse, so the curve keeps its shape. The game plays the
+    following half of a two-Sim animation this way, stretched to the leading half's length and locked to its phase."""
+    own = anim.get("ticks") or 0
+    if not own or not ticks or own == ticks:
+        return anim
+    f = ticks / own
+
+    def st(keys):
+        sl = getattr(keys, "slopes", None)
+        out = [(t * f, v) for t, v in keys]
+        return Keys(out, [(a / f, b / f) for a, b in sl]) if sl else out
+    bones = {name: {kind: [st(comp) for comp in comps] for kind, comps in ch.items()} for name, ch in anim["bones"].items()}
+    return dict(anim, ticks=ticks, bones=bones, ik={k: st(v) for k, v in anim["ik"].items()},
+                morphs={k: st(v) for k, v in anim.get("morphs", {}).items()},
+                reach={k: st(v) for k, v in (anim.get("reach") or {}).items()})
+
+
 def trimmed_anim(anim, start, end):
     """The part of an animation from start to end (fractions of its length), its keys sampled ANIM_FPS a second
     from there, so it loops by itself."""
@@ -3057,7 +3078,8 @@ def trimmed_anim(anim, start, end):
         return [(t, _key_at(keys, t0 + t)) for t in times]
     bones = {name: {kind: [cut(comp) for comp in comps] for kind, comps in ch.items()} for name, ch in anim["bones"].items()}
     return dict(anim, ticks=int(times[-1]), bones=bones, ik={k: cut(v) for k, v in anim["ik"].items()},
-                morphs={k: cut(v) for k, v in anim.get("morphs", {}).items()})
+                morphs={k: cut(v) for k, v in anim.get("morphs", {}).items()},
+                reach={k: cut(v) for k, v in (anim.get("reach") or {}).items()})   # (1.05 review: the reach weight too)
 
 
 # Two Sims together (7.76): the game's paired social animations ("a2a-...", one for each Sim). key, label, how
@@ -3128,6 +3150,28 @@ PAIR_SEXED = {"a2a-soc-kisshand-kissee-accept-female": {"m": "a2a-soc-kisshand-k
 # to their own shoulders (a fifth of the arm's length) that the arms folded up; these keep each hand half to all
 # of an arm's length away all through: the first Sim's on the other's head and back, the second's on the back.
 PAIR_ATTACH = {"pillow": {"a": ("own:r_hand",), "b": ("own:r_hand",)}}
+# (Studio 1.04, part D) What a two-Sim clip's Sims hold, as the game holds it: {pair key: (the Sim's bone it hangs
+# from, the object's name)}. The pillow's own clip (the Sim's clip's name with "o2" and the Sim's age letter in
+# front: a2a-pillowfight-fighter-loop1 -> o2a-pillowfight-fighter-loop1, c2c- -> o2c-) keys its root still, its
+# right corner on that bone, and the free hand's reach chain names its left corner
+# (slot_accessorypillow_leftcorner_surface). Measured on both halves' loops: hung from r_hand_grip both left hands
+# stay within reach all through (from r_hand, up to 7 cm out of reach in 2 frames of 30; any other bone, more).
+# PAIR_ATTACH's own right hand stays for when the pillow can't be read.
+PAIR_OBJECTS = {"pillow": ("r_hand_grip", "accessorypillow")}
+
+
+def held_clip(name):
+    """The held object's own clip for a Sim's half of a two-Sim clip (PAIR_OBJECTS)."""
+    return "o2" + name[0] + name[3:]
+
+
+def node_skeleton(nodes):
+    """A scene graph's nodes (object_nodes) as a skeleton pose_skeleton can pose, each node its own bone (its name
+    known to reach chains, which name bones by their CRC)."""
+    for n in nodes:
+        crc_name(n)
+    return {n: {"parent": v["parent"], "t": list(v["t"]), "q": tuple(v["q"]), "bone": i, "orient": None}
+            for i, (n, v) in enumerate(nodes.items())}
 # Pairs whose distance is fine-tuned so they touch (pair_distance): the first Sim's joints, the second's, and how far
 # apart those joints are when they touch (two head bones when lips meet; a head and the hand it kisses; two hands).
 # The others keep the distance measured for them (their contact is a hand on a chest or back, a bone inside the body).
@@ -3193,10 +3237,33 @@ def anim_plays(sk, anim, roam=False):
     return True
 
 
-def anim_frames(sk, anim, turns=None):
+def clip_loops(name):
+    """(Studio 1.04, plan 2d; R6) Whether a clip is played as a loop. The game's caller decides (a clip's file has no
+    loop flag), and the clips it loops are named so: "-loop", a breathing idle, a dance. Everything else plays once
+    and holds its last frame, as the game holds a one-off until the next move fades in (checked in game, 4a)."""
+    n = (name or "").lower()
+    return "loop" in n or "breathe" in n or "-dance" in n
+
+
+def drawn_parents(sk, nums):
+    """(Studio 1.04, plan 2a) For each bone in nums, the place in nums of its nearest drawn parent (a bone with a
+    number), or -1: what the page needs to fade one pose into another bone by bone, relative to its parent."""
+    at = {b["bone"]: name for name, b in sk.items() if b["bone"] is not None}
+    where = {n: i for i, n in enumerate(nums)}
+    out = []
+    for n in nums:
+        p = sk[at[n]]["parent"]
+        while p is not None and sk[p]["bone"] is None:
+            p = sk[p]["parent"]
+        out.append(where.get(sk[p]["bone"], -1) if p is not None else -1)
+    return out
+
+
+def anim_frames(sk, anim, turns=None, loop=True):
     """Every frame of an animation (ANIM_FPS a second) as the page plays it: {"fps", "frames", "bones": [bone
     numbers], "data": base64 float32, per frame per bone (qx, qy, qz, qw, x, y, z) in the room, "morph": its face
-    (morph_frames) or None}."""
+    (morph_frames) or None, "parents" (drawn_parents), "loop": whether it loops (clip_loops) or plays once and holds
+    its last frame}."""
     nums = sorted(b["bone"] for b in sk.values() if b["bone"] is not None)
     frames = anim_frame_count(anim["ticks"])
     data = []
@@ -3205,22 +3272,36 @@ def anim_frames(sk, anim, turns=None):
         for n in nums:
             q, t = bones[n]
             data += list(q) + list(t)
-    return {"fps": ANIM_FPS, "frames": frames, "bones": nums, "data": _b64("f", data), "morph": morph_frames(anim, frames)}
+    return {"fps": ANIM_FPS, "frames": frames, "bones": nums, "data": _b64("f", data), "morph": morph_frames(anim, frames),
+            "parents": drawn_parents(sk, nums), "loop": bool(loop)}
 
 
 _ATTACH_TO = ("spine2", "neck", "l_clavicle", "r_clavicle", "head", "spine1", "spine0", "pelvis", "l_upperarm", "r_upperarm",
               "l_forearm", "r_forearm", "l_hand", "r_hand")
 
 
-def couple_contacts(an, raw, sk0, other_raw, osk, other, tick, near=0.15):
+# (Studio 1.04, R8 and the 4a in-game check) The game stands a couple portrait's two Sims on marks this far apart, the
+# second Sim (the "-b" half) to the first one's left, both facing the camera, and plays both halves as made: the
+# clips' own offsets close the gap (the hips end 0.35-0.40 m apart). Before 1.04 the tracker stood both on one spot,
+# which put them on the wrong sides, and Studio mirrored the offsets (the right sides, too close).
+COUPLE_GAP = 0.7
+
+
+def couple_contacts(an, raw, sk0, other_raw, osk, other, tick, near=0.15, shift=0.0):
     """A couple pose's hands that touch the other Sim, moved with them (7.80): an (this Sim's half, scaled) with each
     hand target that the game's pose puts on the other Sim (within `near` of one of their bones, both halves posed
     on the animation's own skeleton sk0: raw, other_raw) kept at the same place on that bone as the other Sim is
     drawn (osk, other: their skeleton and half as scaled). A teen and an adult share one scale across the floor, but
-    each keeps their own height, so an adult's hand on a teen's shoulder floated above it."""
+    each keeps their own height, so an adult's hand on a teen's shoulder floated above it. shift: where the other
+    Sim stands across this one's space (x; Studio 1.04: -COUPLE_GAP for the first Sim, whose partner is on their
+    left, +COUPLE_GAP for the second)."""
     W0, W1, M = {}, {}, {}
     pose_skeleton(sk0, other_raw, tick, world_out=W0)
     pose_skeleton(osk, other, tick, world_out=W1)
+    if shift:
+        for W in (W0, W1):
+            for n, (q, t) in list(W.items()):
+                W[n] = (q, [t[0] + shift, t[1], t[2]])
     bones = dict(an["bones"])
     for side in "lr":
         goal = side + "_handcontrol0"
@@ -3275,7 +3356,7 @@ def pair_distance(skA, anA, skB, anB, dist, touch, ticks=None):
     return best[1] if best and best[0] < 9 else dist
 
 
-def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS, attach_to=None):
+def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS, attach_to=None, loop=True, objects=None):
     """Both Sims' frames of a two-Sim animation (PAIRS), each as anim_frames gives one, worked out together (7.78):
     a hand target on the other Sim is placed on the bone of theirs the clip's reach chain names (Studio 1.04, R4: a
     hug's hands on the back, a kiss's on the neck, holding hands on the other's hand grips), its keyed place
@@ -3284,12 +3365,17 @@ def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS, attach_to=None):
     ("handcontrol1") whose arm the clip doesn't key goes to the first of attach_to (PAIR_ATTACH's entry, each Sim's
     bones to try) or _ATTACH_TO that keeps the target within the arm's reach all through, as before 1.04.
     dist: PAIRS' third value (a number: the second Sim stands that far in front of the first, facing them; else
-    the two share one spot)."""
+    the two share one spot). objects (Studio 1.04, part D): {"a" or "b": (the Sim's bone, the object's skeleton
+    (node_skeleton), its clip)} for a thing that Sim holds (PAIR_OBJECTS); a reach chain naming one of its bones
+    takes it as it hangs from that bone, frame by frame."""
     if isinstance(dist, (int, float)):
         rel = ((0.0, 0.0, 1.0, 0.0), [0.0, float(dist), 0.0])   # B's frame in A's (turned half round), and A's in B's: the same
     else:
         rel = ((0.0, 0.0, 0.0, 1.0), [0.0, 0.0, 0.0])
-    frames = max(1, int(round(min(anA["ticks"], anB["ticks"]) * fps / 1000)))
+    # (Studio 1.04, R12) the second Sim's half stretched to the first's length, as the game locks the following half
+    # to the leading one (the first Sim, who starts it, leads); before, both were cut to the shorter
+    anB = stretched_anim(anB, anA["ticks"])
+    frames = max(1, int(anA["ticks"] * fps / 1000 + 0.5))   # (rounded half up, as anim_frame_count)
     ticks = [f * 1000 / fps for f in range(frames)]
     first = {}
     for who, sk, an in (("a", skA, anA), ("b", skB, anB)):
@@ -3299,13 +3385,28 @@ def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS, attach_to=None):
             pose_skeleton(sk, an, t, world_out=W)
             ws.append(W)
         first[who] = ws
+    objw = {}
+    for who, (bone, osk, oan) in (objects or {}).items():
+        oan = stretched_anim(oan, anA["ticks"])   # (played with the Sim's half, which follows the first's length)
+        ws = []
+        for t in ticks:
+            W = {}
+            pose_skeleton(osk, oan, t, world_out=W)
+            ws.append(W)
+        if bone in first[who][0]:
+            objw[who] = (bone, ws)
 
     def placed(q, t):
         rq, rt = rel
         return _qmul(rq, q), [a + b for a, b in zip(_qrot(rq, t), rt)]
 
     def carrier(who, bone, k):
-        """Where the bone a hand hangs from is at frame k, in the Sim's own frame ("own:": their own bone)."""
+        """Where the bone a hand hangs from is at frame k, in the Sim's own frame ("own:": their own bone; or a bone
+        of what they hold, objects)."""
+        if who in objw and bone in objw[who][1][k]:
+            cq, ct = first[who][k][objw[who][0]]
+            bq, bt = objw[who][1][k][bone]
+            return _qmul(cq, bq), [a + b for a, b in zip(_qrot(cq, bt), ct)]
         if bone.startswith("own:"):
             return first[who][k].get(bone[4:])
         got = first["b" if who == "a" else "a"][k].get(bone)
@@ -3402,7 +3503,8 @@ def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS, attach_to=None):
                 q, tt = bones[n]
                 data += list(q) + list(tt)
         out[who] = {"fps": fps, "frames": frames, "bones": nums, "data": _b64("f", data), "morph": morph_frames(an, frames),
-                    "held": {side: bone for side, bone in sides.items() if bone}}
+                    "held": {side: bone for side, bone in sides.items() if bone}, "parents": drawn_parents(sk, nums),
+                    "loop": bool(loop)}
     out["dist"] = dist   # (where the second Sim stands: the page places them by it)
     return out
 
@@ -3689,6 +3791,173 @@ def object_slots(d):
     return out
 
 
+_T_TRANSFORM, _T_SHAPEREF = 0x65246462, 0x65245517
+
+
+def _sg_block_at(d, o, t):
+    """Where the next block of type t starts at or after o (its class name's length byte), or -1. A scene graph's
+    blocks each begin with their class name ("cTransformNode"...) and type id; the name is found by its length."""
+    pat = struct.pack("<I", t)
+    j = d.find(pat, o)
+    while j >= 0:
+        for n in range(3, 48):
+            s = j - n
+            if s >= 1 and s - 1 >= o and d[s - 1] == n and d[s:s + 1] == b"c" and all(48 <= c < 123 for c in d[s:j]):
+                return s - 1
+        j = d.find(pat, j + 1)
+    return -1
+
+
+def object_nodes(d):
+    """(Studio 1.05, C) Every named transform in a piece's scene graph (CRES), placed in the piece's own space:
+    {name: {"parent", "t" (x, y, z), "q" (x, y, z, w), "at" (x, y, z) and "turn" (its quaternion) in the piece's
+    space, "shape": True for a shape's own node}}. The game hangs each mesh without a joint list on the node it's
+    named for ("<piece>_chairdining_rot_gmdc" on chairdining_rot, 0.30 m up on dining chairs), and Sims' places
+    ("slot_0", "route_0_e", "slot_bedsingle_relax_0", "slot0_grip") are nodes too. Blocks of kinds this doesn't
+    know (lights, extensions) are stepped over by their names. {} if the graph can't be read."""
+    tag = bytes([14]) + b"cTransformNode" + struct.pack("<I", _T_TRANSFORM)
+    try:
+        links = struct.unpack_from("<I", d, 4)[0] if struct.unpack_from("<I", d, 0)[0] == 0xFFFF0001 else None
+        o = 8 + 16 * links if links is not None else 4 + 12 * struct.unpack_from("<I", d, 0)[0]
+        nb = struct.unpack_from("<I", d, o)[0]
+        if not 0 < nb <= 2000:
+            return {}
+        types = struct.unpack_from("<%dI" % nb, d, o + 4)
+        o += 4 + 4 * nb
+        info = {}
+        for bi, t in enumerate(types):
+            j = _sg_block_at(d, o, t)
+            if j < 0:
+                return {} if not info else _object_nodes_out(info)
+            o = j + 1
+            if t not in (_T_TRANSFORM, _T_SHAPEREF):
+                continue
+            k = d.find(tag, j)
+            if k < 0 or (t == _T_TRANSFORM and k != j):
+                continue
+            p = k + 1 + 14 + 8
+            for nm2 in (b"cCompositionTreeNode", b"cObjectGraphNode"):
+                if d[p + 1:p + 1 + len(nm2)] != nm2:
+                    raise ValueError("transform layout")
+                p += 1 + len(nm2) + 8
+            ne = struct.unpack_from("<I", d, p)[0]
+            if ne > 200:
+                raise ValueError("extension count")
+            p += 4 + 6 * ne
+            n = d[p]
+            name = d[p + 1:p + 1 + n].decode("latin1").lower() or "shape%d" % bi
+            p += 1 + n
+            nk = struct.unpack_from("<I", d, p)[0]
+            if nk > 500:
+                raise ValueError("child count")
+            kids = [struct.unpack_from("<I", d, p + 4 + 6 * c + 2)[0] for c in range(nk)]
+            p += 4 + 6 * nk
+            tx, q = struct.unpack_from("<3f", d, p), struct.unpack_from("<4f", d, p + 12)
+            if not all(math.isfinite(c) for c in tx + q):
+                continue
+            ln = math.sqrt(sum(c * c for c in q)) or 1.0
+            info[bi] = {"name": name, "kids": kids, "t": tx, "q": tuple(c / ln for c in q), "shape": t == _T_SHAPEREF}
+            o = p + 28
+    except (struct.error, IndexError, UnicodeDecodeError, ValueError):
+        return {}
+    return _object_nodes_out(info)
+
+
+def _object_nodes_out(info):
+    parent = {}
+    for bi, v in info.items():
+        for c in v["kids"]:
+            if c in info and c != bi:
+                parent.setdefault(c, bi)
+    out, seen = {}, set()
+    for bi, v in info.items():
+        if v["name"] in seen:
+            continue
+        seen.add(v["name"])
+        # (its place in the piece: up its parents to the root; a loop in a damaged graph stops where it repeats)
+        q, t, at, chain = v["q"], list(v["t"]), bi, {bi}
+        while at in parent and parent[at] not in chain:
+            at = parent[at]
+            chain.add(at)
+            pq, pt = info[at]["q"], info[at]["t"]
+            q, t = _qmul(pq, q), [a + b for a, b in zip(pt, _qrot(pq, t))]
+        out[v["name"]] = {"parent": info[parent[bi]]["name"] if bi in parent else None, "t": v["t"], "q": v["q"],
+                          "at": tuple(t), "turn": tuple(q), "shape": v["shape"]}
+    return out
+
+
+def node_yaw(q):
+    """A node's turn about up (radians), as object_stage's slots give it."""
+    return 2 * math.atan2(q[2], q[3]) if abs(q[0]) < 1e-4 and abs(q[1]) < 1e-4 else math.atan2(
+        2 * (q[3] * q[2] + q[0] * q[1]), 1 - 2 * (q[1] * q[1] + q[2] * q[2]))
+
+
+def mesh_joint(model, gmdc_name):
+    """The scene-graph node a piece's mesh hangs on, by its name ("<model>_chairdining_rot_gmdc" ->
+    "chairdining_rot"), or None for one in the piece's own space ("_tslocator_gmdc", or one named otherwise)."""
+    g = (gmdc_name or "").split("!")[-1].lower()
+    if not g.startswith(model + "_") or not g.endswith("_gmdc") or g.endswith("_tslocator_gmdc"):
+        return None
+    return g[len(model) + 1:-5] or None
+
+
+def on_joint(mesh, nodes, joint):
+    """(Studio 1.05, C) A mesh with no joint list of its own, as the game draws it: on its node (object_nodes), so
+    a dining chair stands on the floor rather than 0.30 m into it. Returns (points, normals) moved, or the mesh's
+    own when it carries joints, the node isn't there or it sits at the piece's origin unturned."""
+    nd = nodes.get(joint) if joint else None
+    g = getattr(mesh, "_g", None) or {}
+    if not nd or g.get("joints"):
+        return mesh.v, mesh.n
+    q, t = nd["turn"], nd["at"]
+    if max(abs(c) for c in t) < 1e-6 and abs(abs(q[3]) - 1) < 1e-9:
+        return mesh.v, mesh.n
+    return ([tuple(a + b for a, b in zip(_qrot(q, v), t)) for v in mesh.v], [tuple(_qrot(q, n)) for n in mesh.n])
+
+
+_PLACE_NODE = re.compile(r"(?!.*_fx$)(?:.*(slot|pillow).*|route_.*|.*_grip|.*target_surface|.*seatgrab_surface)")
+_BED_SLOT = re.compile(r"slot_(?:bedsingle_)?(\d+)")
+
+
+def object_places(nodes, use=""):
+    """(Studio 1.05, C) The places on a piece Sims use, read from its scene graph (object_nodes), in the piece's own
+    space: {"points": {node: [x, y, z, turn]}} for its slots, routes, grips and surfaces; and for a bed, "lie": where
+    a Sim lies, one per side it can get in from. The game plays a bed's lying loops at "slot_N" (or
+    "slot_bedsingle_N") with the Sim keeping the heading of the route spot it got in from ("route_N_e" turned +90°,
+    its head at the pillow end), and on the west side ("_w") the clip is mirrored (research R4: the getin clip's
+    0.92 m is the gap from route to slot; the mirror is inferred from the pillows). Each "lie" entry: {"slot", "at":
+    [x, y, z, the route's turn], "route", "from": the route spot [x, y, z, turn], "side": "e" or "w", "mirror"}.
+    Only the slots at the pillow end lie (a double bed's slot_2 and slot_3, at the foot, are where Sims sit up)."""
+    pts = {}
+    for n, v in nodes.items():
+        if v["shape"] or not _PLACE_NODE.fullmatch(n):
+            continue
+        pts[n] = [round(v["at"][0], 4), round(v["at"][1], 4), round(v["at"][2], 4), round(node_yaw(v["turn"]), 4)]
+    out = {"points": dict(sorted(pts.items()))} if pts else {}
+    if use != "bed":
+        return out
+    slots = {n: p for n, p in pts.items() if _BED_SLOT.fullmatch(n)}
+    if not slots:
+        return out
+    pillows = [p for n, p in pts.items() if "pillow" in n]
+    head_y = min(p[1] for p in pillows) if pillows else min(p[1] for p in slots.values())
+    near = min(abs(p[1] - head_y) for p in slots.values())
+    lie = []
+    for n, p in sorted(slots.items(), key=lambda kv: int(_BED_SLOT.fullmatch(kv[0]).group(1))):
+        if abs(p[1] - head_y) > near + 0.3:
+            continue   # (the foot end)
+        num = _BED_SLOT.fullmatch(n).group(1)
+        stem = "route_bedsingle_%s_" % num if "bedsingle" in n else "route_%s_" % num
+        for side in ("e", "w"):
+            r = pts.get(stem + side)
+            if r:
+                lie.append({"slot": n, "at": [p[0], p[1], p[2], r[3]], "route": stem + side, "from": r, "side": side,
+                            "mirror": side == "w"})
+    if lie:
+        out["lie"] = lie
+    return out
+
+
 # The game's furniture in the photo studio (7.77): key, label, the piece's name in the game's files (its shapes are
 # "<name>_..._shpe"), and what Sims can do with it (OBJECT_POSES). One of each kind, picked from the base game.
 OBJECTS = [("sofa", "Sofa", "sofaclub", "sit"), ("loveseat", "Loveseat", "loveseatclub", "sit"),
@@ -3697,15 +3966,75 @@ OBJECTS = [("sofa", "Sofa", "sofaclub", "sit"), ("loveseat", "Loveseat", "lovese
            ("doublebed", "Double bed", "beddoublecountry", "bed"), ("singlebed", "Single bed", "bedsinglecheap", "bed"),
            ("plant", "Potted plant", "plantficus", ""), ("lamp", "Floor lamp", "lightingfloorclublamptorch", ""),
            ("bookcase", "Bookcase", "bookcasecolonial", ""), ("fireplace", "Fireplace", "fireplacemantlecolonial", ""),
-           ("stereo", "Stereo", "stereomoderate", ""), ("rug", "Rug", "rugclassic", "")]
+           ("stereo", "Stereo", "stereomoderate", ""), ("rug", "Rug", "rugclassic", ""),
+           ("crib", "Crib", "cribcheap", "crib"),   # (Studio 1.04, part D: a baby lies in it, Studio's crib uses)
+           ("hottub", "Hot tub", "hottubraisedvalue", "tub")]   # (Studio 1.05: "tub", four corner seats)
 OBJECT_KEYS = [k for k, *_ in OBJECTS]
 # Body poses on furniture (a Sim's place is then one of the piece's slots): key, label, what it's for, the game's
-# animation (the pose is its first moment). Sitting on a living-room seat or a dining chair, lying in bed.
-OBJECT_POSES = [("o-sit", "Sitting", "sit", ["a-idle-outdoor-chairliving-deepbreath"]),
-                ("o-dine", "Sitting at the table", "dine", ["a-idle-outdoor-chairdining-deepbreath"]),
-                ("o-sleepback", "Asleep on their back", "bed", ["a2o-bed-sleep-back-loop"]),
-                ("o-relax", "Relaxing in bed", "bed", ["a2o-bed-relax-loop-breathe"])]
+# animation (the pose is its first moment). Sitting on a living-room seat or a dining chair, lying in bed. Each age
+# its own clip, teens and elders then the adults' (Studio 1.04, part D: a child had the adults' sit shrunk to their
+# size, the hips 13 cm below where the child's own c-idle clip seats them, inside the chair).
+OBJECT_POSES = [("o-sit", "Sitting", "sit", ["{a}-idle-outdoor-chairliving-deepbreath"]),
+                ("o-dine", "Sitting at the table", "dine", ["{a}-idle-outdoor-chairdining-deepbreath"]),
+                ("o-sleepback", "Asleep on their back", "bed", ["{a}2o-bed-sleep-back-loop"]),
+                ("o-relax", "Relaxing in bed", "bed", ["{a}2o-bed-relax-loop-breathe"])]
 OBJECT_POSE_KEYS = [k for k, *_ in OBJECT_POSES]
+_HALF_TURN = (0.0, 0.0, 1.0, 0.0)   # half a turn about the vertical
+
+
+def faced_forward(sk, anim, tick):
+    """(Studio 1.04, part D) anim, or, if it faces the Sim backwards, its pose at tick turned half round about the
+    vertical through the root. The game takes a clip's root heading as the Sim's own facing (as walking moves the Sim)
+    and seats a Sim along the chair's slot whatever the clip keys there: the children's chair idles
+    (c-idle-outdoor-chairdining/chairliving-*, c2o-chairdining-sitfwd-breathe-45) key a half turn on root_rot, where
+    the adults' and the child's own putting a plate down (c2o-chairdining-putplate) key none, and the getting-out
+    clips key 0 to 180 degrees. Drawn as keyed, a child sat facing away from the table. Only the pose at tick is kept
+    (still keys): the root, and the foot and free hand targets, which are in the Sim's own space, turned with it."""
+    if not all(n in sk for n in ("root_trans", "root_rot")):
+        return anim
+    W = {}
+    pose_skeleton(sk, anim, tick, world_out=W)
+    rest = _skeleton_world(sk, {n: (b["q"], b["t"]) for n, b in sk.items()})
+    h = _qrot(W["root_rot"][0], _qrot(_qconj(rest["root_rot"][0]), (0.0, 1.0, 0.0)))   # (where the Sim's front is now)
+    if not h[1] < -abs(h[0]):   # (turned less than three eighths of a turn: as keyed)
+        return anim
+    kinds = {}
+    for s in "lr":
+        for t in ((anim.get("chains") or {}).get(s + "_hand") or {}).get("targets", []):
+            ch = t.get("channel") or _crc_lookup(t.get("channel_h"))
+            if ch:
+                kinds.setdefault(ch, t.get("type"))
+
+    def keyed(name):
+        ch = anim["bones"].get(name, {})
+        q, t = (sk[name]["q"], list(sk[name]["t"])) if name in sk else ((0.0, 0.0, 0.0, 1.0), [0.0, 0.0, 0.0])
+        if "rot" in ch:
+            q = _euler_q(*(_key_at(k, tick) for k in ch["rot"]))
+            if name in sk and sk[name].get("orient"):
+                q = _qmul(sk[name]["orient"], q)
+        if "pos" in ch:
+            t = [_key_at(k, tick) for k in ch["pos"]]
+        return q, t
+
+    def still(v):
+        return [[(0.0, float(x))] for x in v]
+
+    def rot_keys(name, q):
+        o = sk.get(name, {}).get("orient") if name in sk else None
+        return still(_q_euler(_qmul(_qconj(o), q) if o else q))
+    q, t = keyed("root_trans")
+    rx, ry = t[0], t[1]
+    bones = dict(anim["bones"])
+    bones["root_trans"] = dict(anim["bones"].get("root_trans", {}), pos=still(t), rot=rot_keys("root_trans", _qmul(_HALF_TURN, q)))
+    for name in anim["bones"]:
+        if name.endswith("rot") and _IK_CONTROLS.match(name):
+            continue   # (1.05 review: a target's turn node is local to the target, which is turned already: turning it
+            # again left both hands half round in the children's chair idles)
+        if not (re.search(r"_(ikctr|ikpole)$", name) or (_IK_CONTROLS.match(name) and kinds.get(name, 0) == 0)):
+            continue   # (a hand target on a bone holds an offset from it: turned with it)
+        q, t = keyed(name)
+        bones[name] = dict(anim["bones"][name], pos=still([2 * rx - t[0], 2 * ry - t[1], t[2]]), rot=rot_keys(name, _qmul(_HALF_TURN, q)))
+    return dict(anim, bones=bones)
 
 
 def mesh_json(V, uv, tris, normals=None):
@@ -4585,7 +4914,8 @@ class Planner:
         if self.__dict__.get("_bfiles") is None:
             want = {pat.format(a=a, s=x) + "_anim" for _, _, pats in STANCES + ANIMS for pat in pats for a in "pctaeb" for x in "fm"}   # (b: Studio's babies)
             want |= {pat + "_anim" for _, _, pats in PAIR_ANIMS + COUPLE_STANCES for pat in pats}
-            want |= {pat + "_anim" for _, _, _, pats in OBJECT_POSES for pat in pats}
+            want |= {held_clip(n) + "_anim" for p in PAIRS if p[0] in PAIR_OBJECTS for n in p[3:5]}
+            want |= {pat.format(a=a) + "_anim" for _, _, _, pats in OBJECT_POSES for pat in pats for a in "pctae"}
             want |= {name + "_anim" for name in PAIR_BASES.values()}
             want |= {name + "_anim" for alt in PAIR_SEXED.values() for name in alt.values()}
             want |= {name + "_anim" for _, _, name in FACE_ANIMS}
@@ -4658,7 +4988,8 @@ class Planner:
                     oraw, sk0 = self._body_res(oname, read_anim), self._body_res((raw.get("skeleton") or "") + "_cres", read_skeleton)
                     if kp and oraw and sk0 and oraw.get("skeleton") == raw.get("skeleton"):
                         try:
-                            an, _ = couple_contacts(an, raw, sk0, oraw, psk, scaled_pair_anim(oraw, (k + kp) / 2, kp), 0.0)
+                            an, _ = couple_contacts(an, raw, sk0, oraw, psk, scaled_pair_anim(oraw, (k + kp) / 2, kp), 0.0,
+                                                    shift=-COUPLE_GAP if key.endswith("-a") else COUPLE_GAP)
                         except (KeyError, ValueError, ZeroDivisionError) as e:
                             log.info("3D faces: %s's hands can't be moved with the other Sim: %s", name, e)
                 else:
@@ -4670,6 +5001,8 @@ class Planner:
                     continue
                 aims = {}
                 try:
+                    if key in ("o-sit", "o-dine"):   # (Studio 1.04, part D: a child's chair idle keys a half turn)
+                        an = faced_forward(sk, an, tick)   # (1.05 review: inside the guard, as the posing it does)
                     bones = pose_skeleton(sk, an, tick, head, aims_out=aims)
                 except (KeyError, ValueError, ZeroDivisionError) as e:
                     log.info("3D faces: %s can't be used for a body pose: %s", name, e)
@@ -4752,12 +5085,32 @@ class Planner:
             h[1] = over_base(scaled_pair_anim(h[1], k, h[2]), scaled_pair_anim(base, k, h[2]) if base else None)
             if len(entry) > 5:
                 h[1] = trimmed_anim(h[1], *entry[5])
+        halves[1][1] = stretched_anim(halves[1][1], halves[0][1]["ticks"])   # (Studio 1.04, R12: before the distance is tuned)
         dist = entry[2]
         if isinstance(dist, (int, float)):
             dist *= k
             if key in PAIR_TOUCH:
                 dist = pair_distance(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, PAIR_TOUCH[key])
-        return pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, attach_to=PAIR_ATTACH.get(key))
+        return pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, attach_to=PAIR_ATTACH.get(key),
+                           loop=clip_loops(entry[3]) or clip_loops(entry[4]),
+                           objects=self.pair_objects(key, [PAIR_SEXED.get(entry[3], {}).get(sex_a, entry[3]), PAIR_SEXED.get(entry[4], {}).get(sex_b, entry[4])]))
+
+    def pair_objects(self, key, names, clip=None):
+        """(Studio 1.04, part D) pair_frames' objects for a two-Sim clip whose Sims hold something (PAIR_OBJECTS),
+        each Sim's half named in names; {} if there's nothing held or it can't be read (the hands then hang from
+        PAIR_ATTACH's bones, as before). clip(name): another way to read an animation (Studio's own index)."""
+        if key not in PAIR_OBJECTS:
+            return {}
+        bone, base = PAIR_OBJECTS[key]
+        nodes = self.object_nodes(base)
+        if not nodes:
+            return {}
+        osk, out = node_skeleton(nodes), {}
+        for who, name in zip("ab", names):
+            oan = (clip or (lambda n: self._body_res(n + "_anim", read_anim)))(held_clip(name))
+            if oan:
+                out[who] = (bone, osk, oan)
+        return out
 
     def face_anim(self, key):
         """One of FACE_ANIMS frame by frame (morph_frames, with "fps" and "frames"), or None if it can't be had."""
@@ -5117,7 +5470,8 @@ class Planner:
                 if sk and whole:
                     stage["anims"] = [k for k in PET_ANIM_KEYS if self._pet_anim(letter, PET_ANIMS, k)]
                 if played:
-                    stage["anim"] = anim_frames(sk, played)
+                    entry = next((e for e in PET_ANIMS if e[0] == anim), None)
+                    stage["anim"] = anim_frames(sk, played, loop=any(clip_loops(n) for n in entry[2]) if entry else True)
                 for (t, name) in sorted(k for k in res if k[0] == T_SHPE and k[1].startswith("age%d_" % mage)):
                     sd = res[(t, name)]
                     texts = [x.decode("latin1").lower() for x in re.findall(rb"[\x20-\x7e]{4,}", sd)]
@@ -5181,7 +5535,8 @@ class Planner:
         return tid if self._png(tid, lambda: self.tex.raw(name, TEXTURE_SIZE)) else None
 
     # -- furniture (7.77): the game's own pieces in the photo studio
-    OBJECTS_FORMAT = 2   # raise when what _objects keeps changes: a saved index is then made again (2: LIFOs kept)
+    OBJECTS_FORMAT = 3   # raise when what _objects keeps changes: a saved index is then made again (2: LIFOs kept;
+    # 3: scene graphs read far enough to find their names, Studio 1.05)
     # (with the LIFOs, pieces' pictures are their full size: their ids start "ob-", not the old "o-", so a browser
     # doesn't keep showing the small copies it was sent before for the day it may keep them)
 
@@ -5219,7 +5574,9 @@ class Planner:
                             kind = kinds.get(t)
                             if not kind or size > 32 << 20:
                                 continue
-                            name = _sgname(_read_from(fh, off, size, comp, limit=300, total=total))
+                            # (a scene graph lists its blocks' kinds before its name, 4 bytes each: every
+                            # double bed has 127 and the baby carrier more, so 300 bytes missed 94 of them)
+                            name = _sgname(_read_from(fh, off, size, comp, limit=2400 if kind == "cres" else 300, total=total))
                             if name:
                                 out[kind].setdefault(name.split("!")[-1], (p, off, size, comp))
                 except (OSError, ValueError, struct.error):
@@ -5240,6 +5597,25 @@ class Planner:
         except (OSError, ValueError):
             return None
 
+    def object_nodes(self, base):
+        """(Studio 1.05, C) object_nodes of a piece by the name its files start with: its own scene graph
+        ("<base>_cres"), else any other of its graphs but the catalogue pictures'. Cached; {} if there's none."""
+        cache = self.__dict__.setdefault("_objnodes", {})
+        if base not in cache:
+            cres = self._objects()["cres"]
+            d = self._obj_res("cres", base + "_cres") if base + "_cres" in cres else None
+            got = object_nodes(d) if d else {}
+            if not got:   # (no graph of its own name: another of its graphs, but not the catalogue pictures')
+                for n in sorted(n for n in cres if n.startswith(base + "_") and n != base + "_cres" and "thumbnail" not in n):
+                    d = self._obj_res("cres", n)
+                    got = object_nodes(d) if d else {}
+                    if got:
+                        break
+            while len(cache) >= 600:
+                cache.pop(next(iter(cache)))
+            cache[base] = got
+        return cache[base]
+
     def object_stage(self, key, model=None):
         """One of OBJECTS as the page draws it: {"body": {"parts": [{"mesh", "tex"}]} (one per material, its
         shadows left out), "hair": see-through parts or None, "slots": [[x, y, z, turn]] where Sims sit or lie,
@@ -5258,11 +5634,13 @@ class Planner:
             base = model
         objs = self._objects()
         parts, more = [], []
+        nodes = Planner.object_nodes(self, base)   # (as Planner's own: Studio's Downloads view passes itself)
         for sname in sorted(n for n in objs["shpe"] if n.startswith(base + "_") and not re.search(r"thumbnail|lod\d|shadow", n)):
             sd = self._obj_res("shpe", sname)
             texts = _sg_texts(sd or b"")
             node = next((x for x in texts if x.endswith("_gmnd") and "lod" not in x), None)
-            md = self._obj_res("gmdc", node.split("!")[-1][:-5] + "_gmdc") if node else None
+            gname_ = node.split("!")[-1][:-5] + "_gmdc" if node else None
+            md = self._obj_res("gmdc", gname_) if node else None
             if not md:
                 continue
             k = texts.index(node) + 1
@@ -5282,6 +5660,7 @@ class Planner:
                 continue
             if not mesh.v or not mesh.uv:
                 continue
+            mv, mn = on_joint(mesh, nodes, mesh_joint(base, gname_))   # (a mesh with no joints: on its node)
             at = 0
             for gname, n in zip(mesh.groups, mesh.group_sizes):
                 tris = mesh.t[at:at + n]
@@ -5293,9 +5672,11 @@ class Planner:
                 if not self._png(tid, lambda name=mat[0]: self.tex._load(name, TEXTURE_SIZE, decode=False, get=lambda key: self._obj_res("txtr", key))):
                     continue
                 used = sorted({j for t in tris for j in t})
+                if used[-1] >= min(len(mv), len(mesh.uv)):
+                    continue   # (1.05: a mesh in pieces whose corners this reader can't match up, as the lots skip)
                 new = {j: i for i, j in enumerate(used)}
-                nor = [mesh.n[j] for j in used] if len(mesh.n) == len(mesh.v) else None
-                piece = mesh_json([mesh.v[j] for j in used], [mesh.uv[j] for j in used], [(new[a], new[b], new[c]) for a, b, c in tris], nor)
+                nor = [mn[j] for j in used] if len(mn) == len(mv) else None
+                piece = mesh_json([mv[j] for j in used], [mesh.uv[j] for j in used], [(new[a], new[b], new[c]) for a, b, c in tris], nor)
                 if mat[1]:
                     more.append({"mesh": dict(piece, solid=0, **({"tested": [[0, len(tris) * 3, mat[2]]]} if mat[2] else {})), "tex": tid})
                 else:
@@ -5304,11 +5685,18 @@ class Planner:
             cache[ck] = None
             return None
         slots = {}
-        for cname in (n for n in objs["cres"] if n.startswith(base + "_")):
-            slots.update(object_slots(self._obj_res("cres", cname) or b""))
+        if use != "bed":   # (a bed's own places are in "lie" below; its "slots" stay the measured ones the page uses)
+            for cname in (n for n in objs["cres"] if n.startswith(base + "_")):
+                slots.update(object_slots(self._obj_res("cres", cname) or b""))
         out = {"body": {"parts": parts}, "hair": {"more": more} if more else None, "use": use, "label": label, "item": key,
                "slots": [[round(t[0], 4), round(t[1], 4), round(t[2], 4), round(2 * math.atan2(q[2], q[3]), 4)]
                          for _, (t, q) in sorted(slots.items(), key=lambda kv: int(kv[0].split("_")[1]))]}
+        out.update(object_places(nodes, use))
+        if use == "crib":   # (Studio 1.04, part D, R5: a baby lies at the crib's slot_crib_0, 0.5 m up in every crib)
+            out["slots"] = [[round(c, 4) for c in p] for n, p in sorted((out.get("points") or {}).items()) if re.fullmatch(r"slot_crib_\d+", n)]
+        if use == "tub":   # (Studio 1.05) a hot tub's four corner seats, slot0-3_grip, each turned to face the middle
+            grips = sorted((int(m.group(1)), v) for n, v in (out.get("points") or {}).items() for m in [re.fullmatch(r"slot(\d)_grip", n)] if m)
+            out["slots"] = [list(v) for _, v in grips]
         if model is not None:
             out["model"] = model
         if use == "sit":
@@ -5351,17 +5739,22 @@ class Planner:
                 out["pairs"] = [[k, lab, dist, "".join(r for r in "ab" if self._anim(age, sex, "pair-%s-%s" % (k, r)))]
                                 for k, lab, dist, *_ in PAIRS]
                 out["couples"] = [[k, lab, "".join(r for r in "ab" if self._stance(age, sex, "c-%s-%s" % (k, r)))] for k, lab in COUPLE_POSES]
-                out["object_poses"] = [[k, lab, use] for k, lab, use, _ in OBJECT_POSES if self._stance(age, sex, k)]
             except Exception as e:  # noqa: BLE001 - the studio still opens for posing without them
                 log.info("3D faces: two Sims' animations can't be listed: %s", e)
                 out.pop("pairs", None)
+        if age in (0, 1, 2, 3, 4):   # (Studio 1.04, part D) the furniture poses the game has for this age: children's
+            try:                     # own sitting, dining and relaxing in bed, a toddler's relaxing (before, teens up only)
+                out["object_poses"] = [[k, lab, use] for k, lab, use, _ in OBJECT_POSES if self._stance(age, sex, k)]
+            except Exception as e:  # noqa: BLE001 - the studio still opens for posing without them
+                log.info("3D faces: the furniture poses can't be listed: %s", e)
         return out
 
     def anim_for(self, entry):
         """{"anim": frames} for one face (its age and sex as _pose_turns noted them), or {} if it can't play."""
         who = entry.get("_who")
         got = self._anim(*who, self._anim_key) if who else None
-        return {"anim": anim_frames(*got)} if got else {}
+        entry = next((e for e in ANIMS if e[0] == self._anim_key), None)
+        return {"anim": anim_frames(*got, loop=any(clip_loops(n) for n in entry[2]) if entry else True)} if got else {}
 
     def with_anim(self, out, only):
         """A family reply cut down to the one face being animated ("p0", "p1", "k<n>", "t<n>"; the others None, in

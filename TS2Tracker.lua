@@ -1,9 +1,10 @@
--- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 18).
+-- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 19).
 -- Put here by the Sims 2 Tracker; turn it off in the tracker (Custom content, Game mods) to take it away.
 -- It only reads: it never changes a Sim, a lot or anything else in the game. It only writes files in its own
 -- folder, Documents\EA Games\<game>\TS2Tracker:
---   live.json      where the game is now, and while a lot is loaded, the game clock and the needs, skills and
---                  relationships of the Sims on that lot (rewritten every few seconds there, every minute elsewhere)
+--   live.json      where the game is now, and while a lot is loaded, the game clock and the mood, needs and a few
+--                  values of the Sims on that lot, such as job performance and the age countdown (rewritten every
+--                  few seconds there, every minute elsewhere; skills and relationships come from the save)
 --   session.jsonl  one line each time a neighbourhood or a lot is loaded, and a "lot_ready" line once the Sims
 --                  on a lot are found (which household, which lot)
 --   events.jsonl   things challenges count: a Sim Shrink arriving on the lot, and a Sim's aspiration changing
@@ -15,11 +16,11 @@
 -- And only about Sims and objects while the game runs in live mode: leaving a lot (the game paused, mode 3) closed
 -- the game in a test, so then it only reads the clock until play goes on.
 -- Every call to the game is inside pcall, and every list is capped (40 Sims, 64 values, 200 pairs).
--- Looking over the lot for Sims is spread over many frames, about 2 ms of each at most (bridge 4): done in one go,
--- a big lot meant up to 16,000 questions to the game in a single frame every 30 seconds, a possible stutter.
+-- Looking over the lot for Sims is spread over many frames, about 1 ms of each at most (bridge 4, 1 ms since 16):
+-- done in one go, a big lot meant up to 16,000 questions to the game in a single frame every 30 seconds.
 -- On a lot with more than 40 Sims (a whole neighbourhood on one lot), the household being played is kept first (bridge 5).
--- Reading those Sims and their relationships is spread over frames the same way, about 600 questions a frame at most
--- (bridge 7): in one go, a full lot meant up to 8,400 questions to the game in one frame every few seconds.
+-- Reading those Sims is spread over frames the same way (bridge 7): in one go, a full lot meant up to 8,400
+-- questions to the game in one frame every few seconds.
 -- An object the game didn't answer for as a Sim was never asked again that visit, so Sims asked while the lot was
 -- still settling could stay missing for hours (Smiths, Strangetown, 5 Dec 2026). While a Sim of the household being
 -- played isn't found, the next passes ask every object again (bridge 8).
@@ -66,9 +67,11 @@
 -- 5 seconds; paused and mode are read every frame for that. Readings slow down to every 15 seconds at most (was 32),
 -- and the tracker waits a minute for live.json from Live link 18 (30 s before), so it never takes a busy lot as left. An event noted just before leaving a lot is written, not lost. want.txt's household list is used only while
 -- that household is the one being played. The frame's work is inside pcall too.
+-- Bridge 19 (Part 6 of the 3D plan, December 2026): the age countdown, person data 91, is read live too. 156 is the
+-- stage's full length, which never counts down, so Live's ages and "days since the save" needed 91.
 if TS2Extender == nil then return end
 
-local BRIDGE = 18
+local BRIDGE = 19
 local dir = GetUserDirectory() .. "/TS2Tracker"
 pcall(EnsureDirectory, dir)
 local each = string.gmatch or string.gfind
@@ -79,13 +82,14 @@ if okv and v then ext = tostring(v) end
 
 -- What is read (the game's own numbering: its PersonData, MotiveIndex and SimulatorGlobal label tables).
 -- Person data: personality 2 3 5 6 7, skills 9 10 11 12 15 17 18, neighbour id 31, aspiration 46, age 58,
--- job performance 63, fatness 82, age days 91 156, aspiration meter 160 162, reward points 161,
+-- job performance 63, fatness 82, age countdown 91 and stage length 156, aspiration meter 160 162, reward points 161,
 -- interests 124-141, NPC type 155, influence 178, hobby enthusiasm 204-213, lifetime aspiration 216 217,
 -- reputation 228, current interaction object 80, chosen by the Sim themselves 166 (bridge 12).
 -- Since bridge 16 only these are read live (the rest comes from the save): neighbour id 31, aspiration 46, age 58,
--- job performance 63, age bar 156, aspiration meter 160, NPC type 155, current interaction object 80, free will 166.
-local PERSON = {31, 46, 58, 63, 156, 160, 155, 80, 166}
-local NPERSON = 9
+-- job performance 63, age bar 156, aspiration meter 160, NPC type 155, current interaction object 80, free will 166;
+-- and since bridge 19 the age countdown 91.
+local PERSON = {31, 46, 58, 63, 156, 160, 155, 80, 166, 91}
+local NPERSON = 10
 local MOTIVES = {3, 5, 6, 7, 8, 9, 13, 14, 15}   -- mood and the eight needs (the game's MotiveIndex)
 local NMOTIVES = 9
 -- Clock and place: hour 0, day 1, selected Sim 3 (bridge 12), minute 5, money 13 and 14 (bridge 13), free will 30,

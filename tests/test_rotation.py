@@ -4,6 +4,8 @@ import unittest
 
 from helpers import TempCase
 
+import db
+
 FAMS = {1: "Alto", 2: "Burb", 3: "Capp", 4: "Dreamer"}
 
 
@@ -218,3 +220,10 @@ class AgeCacheTests(TempCase):
         self.assertIs(self.store._age_rows(self.home), first, "read once")
         save(2000.0, 18)
         self.assertEqual(len(self.store._age_rows(self.home)), len(first) + 1, "the new save is in")
+
+    def test_days_across_a_grow_up(self):
+        """A child on their last day (0 left) who is a teen with 12 left: the 6 pm tick took them to -1 and they grew
+        up (1 day), then the teen countdown started at 14 and dropped twice (2 days) (Part 6, research note G1)."""
+        self.assertEqual(db.Store._days_between({"g": ["Child", 0]}, {"g": ["Teen", 12]}, ["g"]), 3)
+        self.assertEqual(db.Store._days_between({"g": ["Adult", 20]}, {"g": ["Adult", 17]}, ["g"]), 3)
+        self.assertEqual(db.Store._days_between({"g": ["Adult", 0]}, {"g": ["Adult", -1]}, ["g"]), 1, "asleep through it")

@@ -1,0 +1,19 @@
+# app_regress expected differences: lifetime happiness and the points each want and fear pays (Part 6/8, the
+# owner's decision of 11 Dec night). Written before the change. Format: <glob> <reason>.
+#
+# Save reading: Free Time records give happiness, benefit_points and benefit_next (benefits_spent only if any).
+# Each want and fear list gets its points (want_points, fear_points), a lifetime want its ltw_points. Sims with no
+# lifetime want (children, adults never given one) now have their wants read, and a Sim with no wants at the moment
+# no longer has their fears shown as wants (with a stray "Is Born" as a fear).
+saves:*/sim/* happiness, benefit and points fields; wants and fears of Sims without a lifetime want
+# Sim's page: the lifetime happiness bar and benefit points under Life & aims, the lifetime want's points, the
+# points on each want and fear, and the hint's new words.
+saves:*/page.tracker/sim/*/overview lifetime happiness, benefit points, points on wants, fears and the lifetime want
+# The owner's history copy is read by an older tracker: no points yet, so only the hint's words change.
+owner:*/page.tracker/sim/*/overview the wants hint's new words
+# The household page's wants list and the plans that name the first two wants: children and adults with no
+# lifetime want now have wants, and fears no longer show as wants.
+# (First written with the tab named "overview": the household page's tab is "members". Corrected after the first compare.)
+saves:*/page.tracker/family/*/members the household's wants list gains the Sims without a lifetime want
+saves:*/page.tracker/rotation/now the plan names the wants of Sims without a lifetime want
+saves:*/page.tracker/today/* Today's plan names the wants of Sims without a lifetime want

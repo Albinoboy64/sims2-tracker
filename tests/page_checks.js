@@ -88,6 +88,21 @@
       ok(data.pets.some(p => p.first === "Porthos"), "Porthos isn't among the pets");
     });
 
+    await check("Studio 1.04: an animation fades into the next over 233 ms, each limb keeping its length", async () => {
+      const F = window.F3D_FADE || F3D_FADE, ax = (q, deg) => { const h = deg * Math.PI / 360; return [0, Math.sin(h), 0, Math.cos(h)]; };
+      // a shoulder at 1.4 m, an upper arm and forearm 0.3 m each, posed down and then up
+      const anim = {bones: [0, 1, 2], parents: [-1, 0, 1]}, tree = F.treeOf(anim);
+      const pose = (a, b) => { const s = {q: ax(0, a), t: [0, 0, 1.4]}, r = x => [x[0] * Math.cos(a * Math.PI / 180), 0, -x[0] * Math.sin(a * Math.PI / 180)];
+        const e = r([0.3, 0, 0]), el = {q: s.q, t: [e[0], 0, 1.4 + e[2]]};
+        return [s, el, {q: s.q, t: [el.t[0] + e[0], 0, el.t[2] + e[2]]}]; };
+      const down = pose(80), up = pose(-80);
+      ok(JSON.stringify(F.blend(down, up, 0, tree)[2].t) === JSON.stringify(down[2].t.map(Number)) || Math.hypot(...F.blend(down, up, 0, tree)[2].t.map((c, i) => c - down[2].t[i])) < 1e-9, "a fade doesn't start on the old pose");
+      ok(F.blend(down, up, 1, tree) === up, "a fade doesn't end on the new pose");
+      const mid = F.blend(down, up, 0.5, tree), d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      ok(Math.abs(d(mid[1].t, mid[0].t) - 0.3) < 1e-9 && Math.abs(d(mid[2].t, mid[1].t) - 0.3) < 1e-9, "the arm changed length half way through a fade");
+      ok(Math.abs(F.fadeMs(4000) - 700 / 3) < 1e-9 && F.fadeMs(300) === 150, "a fade isn't 233 ms, or half a short clip");
+    });
+
     await check("names from the save are shown as text, never run", async () => {
       ok(qa("#grid .simlink").some(b => b.textContent.startsWith("<img")), "the trap name isn't shown as text");
       ok(qa("#grid .hh-name").some(b => /<b>bold<\/b>/i.test(b.textContent)), "the trap household isn't shown as text");
@@ -199,6 +214,29 @@
       await closeAll();
       await sleep(20);
       eq(navStack.length, 0, "the history wasn't forgotten once everything closed");
+    });
+
+    await check("Part 6: lifetime happiness and the points each want and fear pays, on a Sim's page", async () => {
+      const s = data.sims.find(x => x.playable && !x.dead && !x.species && !x.gone);
+      const was = {...s}, n = v => v.toLocaleString();
+      Object.assign(s, {happiness: 10540, benefit_points: 5, benefit_next: [12000, 6], ltw: "Become Tycoon", ltw_points: 25000,
+                        wants: ["Meet", "Marry"], want_points: [500, 8000], fears: ["Be sick"], fear_points: [-1000]});
+      try {
+        openPanel({kind: "sim", guid: s.guid, tab: "overview"});
+        await until(() => panel?.kind === "sim" && q("#dBody .happy-bar"), "the lifetime happiness bar");
+        const t = q("#dBody").textContent;
+        ok(t.includes(`${n(10540)} of 30,000`), "the happiness figure");
+        ok(t.includes(`5 · the next at ${n(12000)} (${n(1460)} to go)`), "the next benefit point");
+        ok(t.includes(`Become Tycoon (${n(25000)} points)`), "the lifetime want's points");
+        eq(qa("#dBody .chip2 .pts").map(x => x.textContent), ["+500", "+" + n(8000), "−" + n(1000)], "points on the wants and fears");
+        Object.assign(s, {happiness: 30000, benefit_points: 16}); delete s.benefit_next;
+        renderPanel(); await sleep(0);
+        ok(q("#dBody").textContent.includes("16 · all 16 unlocked"), "a full meter");
+      } finally {
+        for (const k of Object.keys(s)) if (!(k in was)) delete s[k];
+        Object.assign(s, was);
+        await closeAll();
+      }
     });
 
     await check("v6.84: the tracker's own questions instead of Windows' boxes, and Undo for quick changes", async () => {
@@ -780,8 +818,22 @@
       eq(lifeText("Witch and PlantSim"), "🧙 Witch and 🌱 PlantSim", "lifeText");
       eq([petAge({age: "Child", species: "Cat"}), petAge({age: "Teen", species: "Small dog"}), petAge({age: "Elder", species: "Cat"})],
          ["kitten", "puppy", "elder"], "petAge");
-      eq(bday({age: "Teen", age_days_left: 3}), {days: 3, next: "Adult"}, "bday");
+      // the age countdown: 3 left is 4 more 6 pm ticks; 0 is the last day (cake works); below 0 is due now
+      eq(bday({age: "Teen", age_days_left: 3}), {days: 4, next: "Adult", cake: false}, "bday");
+      eq(bday({age: "Teen", age_days_left: 0}), {days: 1, next: "Adult", cake: true}, "bday on the last day");
+      eq(bday({age: "Child", age_days_left: -1}), {days: 0, next: "Teen", cake: true}, "bday when due");
+      eq(bdayIn({days: 0}), "now", "due now");
       eq(bday({age: "Elder", age_days_left: 3}), null, "no birthday after Elder");
+      eq(elderLeft({age: "Elder", age_days_left: 3}), 4, "an elder's days left");
+      eq(elderLeft({age: "Adult", age_days_left: 3}), null, "only elders");
+      // job performance in words, at the game's promotion (above 15, certain from 45), demotion (below -30) and firing (-60) points
+      eq([45, 44, 16, 15, -30, -31, -59, -60].map(perfWord).join("|"), "Doing great|Doing well|Doing well|About average|About average|At risk of demotion|At risk of demotion|At risk of being fired", "performance words");
+      // relationships follow the first Sim's own game flags (set both ways at once): no "one way" best friends
+      eq(relTags([0, 0, 60, 60, REL.best], [0, 0, 40, 40, REL.friend], null, null).join("|"), "⭐ Best friends", "own best friend flag");
+      eq(relTags([0, 0, 40, 40, REL.friend], [0, 0, 60, 60, REL.best], null, null).join("|"), "🤝 Friends", "the other Sim's flag alone doesn't make best friends");
+      eq(relTags(null, [0, 0, -60, -60, REL.enemy], null, null).join("|"), "😠 Enemies", "no row of their own: the other side counts");
+      eq(relTags([0, 0, -10, -70, 0], [0, 0, 0, 0, REL.enemy], null, null).join("|"), "", "an enemy needs their own flag");
+      eq([75, 74, 50, 49, 0, -1, -50, -51].map(aspWord).join("|"), "Platinum|Gold|Gold|OK|OK|Low|Low|Near failure", "aspiration levels");
       eq([canDate({age: "Child"}), canDate({age: "Teen"}), canDate({age: "Adult", dead: true})], [false, true, false], "canDate");
       eq([!!isTaken({partner: "X (Steady)"}), !!isTaken({partner: "X (Married)"}), !!isTaken({partner: ""})], [false, true, false], "isTaken");
     });
@@ -1534,7 +1586,7 @@
                    home: {bills: [401, 25], lot_value: 8800, objects_value: 23452, ageing: false, free_will: 0}};
         openPanel({kind: "live"});   // read straight away (see the 7.49 check)
         const t = q("#dBody").textContent, warn = q("#dBody .live-warn")?.textContent || "";
-        ok(warn.includes(`${a.first}: hunger and bladder very low`) && warn.includes(`${b.first} is in a very bad mood`) && warn.includes(`${a.first}'s job performance is low`), "the warnings: " + warn);
+        ok(warn.includes(`${a.first}: hunger and bladder very low`) && warn.includes(`${b.first} is in a very bad mood`) && warn.includes(`${a.first} is at risk of being fired`), "the warnings: " + warn);
         ok(!warn.includes(v.first), "visitors aren't warned about");
         ok(/Sims here\s*2 \+ 1 visitor/.test(t), "the head count");
         const vis = q("#dBody .live-visitor");

@@ -499,6 +499,23 @@ class Face3dTests(unittest.TestCase):
         self.assertEqual(at(500), at(80))
         self.assertAlmostEqual(at(500)[1][2], 0.94 + 0.04 * (80 - 67) / 33, places=5, msg="held at 80 ms, between its keys")
 
+    def test_second_half_stretched_to_the_first(self):
+        # Studio 1.04 (R12): the following half of a two-Sim animation plays over the leading half's length, every key
+        # time scaled and its curve slopes (per ms) scaled back, so the curve keeps its shape
+        curve = face3d.Keys([(0, 0.0), (500, 1.0)], [(0.004, 0.004), (0.002, 0.002)])
+        an = {"ticks": 500, "bones": {"pelvis": {"rot": [curve, [(0, 1.0)], [(0, 2.0), (500, 3.0)]]}},
+              "ik": {"l_handcontrol0_a": [(0, 1.0), (500, 0.0)]}, "morphs": {}, "reach": {}}
+        out = face3d.stretched_anim(an, 1000)
+        self.assertEqual(out["ticks"], 1000)
+        got = out["bones"]["pelvis"]["rot"][0]
+        self.assertEqual(list(got), [(0, 0.0), (1000, 1.0)])
+        self.assertEqual(got.slopes, [(0.002, 0.002), (0.001, 0.001)])
+        for t in (0, 130, 250, 370, 500):
+            self.assertAlmostEqual(face3d._key_at(got, 2 * t), face3d._key_at(curve, t), places=9)
+        self.assertEqual(out["ik"]["l_handcontrol0_a"], [(0, 1.0), (1000, 0.0)])
+        self.assertIs(face3d.stretched_anim(an, 500), an)   # (already that long)
+        self.assertEqual(an["bones"]["pelvis"]["rot"][2], [(0, 2.0), (500, 3.0)])   # (the clip itself untouched)
+
     def test_helpers_keep_the_curve(self):
         # Studio 1.04: a helper that sizes or moves a clip by one amount keeps each key's slopes (scaled with it); one
         # that changes values another way samples the curve at the game's evenly spaced times, drawn straight
@@ -714,6 +731,12 @@ class Face3dTests(unittest.TestCase):
             p._stance = lambda age, sex, key, partner=None: pose if key == "stand" else None
             self.assertEqual(p.studio_for({"_who": (3, "f")})["studio"], rows, "Standing when the pose asked for isn't to be had")
             self.assertEqual(p.studio_for({}), {})
+            # (Studio 1.04, part D) a child or toddler gets the furniture poses the game has for their age, not pairs
+            p._stance = lambda age, sex, key, partner=None: pose if key in ("stand", "o-sit", "o-relax") else None
+            got = p.studio_for({"_who": (1, "m")})
+            self.assertEqual([k for k, *_ in got["object_poses"]], ["o-sit", "o-relax"])
+            self.assertNotIn("pairs", got)
+            self.assertEqual([k for k, *_ in p.studio_for({"_who": (0, "f")})["object_poses"]], ["o-sit", "o-relax"])
 
     def test_whole_body_adds_a_bottom_and_keeps_everything_else(self):
         # 7.68: the bigger view's Whole body. Bottoms (catalog outfit 16) are in the index but never picked as an
@@ -1180,6 +1203,84 @@ class Face3dTests(unittest.TestCase):
                 for hand in (bones.values() if isinstance(bones, dict) else [bones]):   # (each hand's, or both)
                     self.assertTrue(hand and all(b in face3d._ATTACH_TO or b.startswith("own:") for b in hand), key)
         self.assertEqual(face3d.PAIR_ATTACH["pillow"]["a"], ("own:r_hand",))
+        # (Studio 1.04, part D) the pillow hangs from the Sim's hand grip in its own clip, named after the Sim's
+        self.assertTrue(set(face3d.PAIR_OBJECTS) <= set(face3d.PAIR_KEYS))
+        self.assertEqual(face3d.PAIR_OBJECTS["pillow"], ("r_hand_grip", "accessorypillow"))
+        self.assertEqual([face3d.held_clip(n) for n in ("a2a-pillowfight-fighter-loop1", "c2c-pillowfight-fightee-loop1")],
+                         ["o2a-pillowfight-fighter-loop1", "o2c-pillowfight-fightee-loop1"])
+        osk = face3d.node_skeleton({"pillow": {"parent": None, "t": [0, 0, 0], "q": [0, 0, 0, 1]},
+                                    "corner": {"parent": "pillow", "t": [-0.2, 0.03, 0], "q": [0, 0, 0, 1]}})
+        W = {}
+        face3d.pose_skeleton(osk, {"ticks": 1000, "bones": {}, "ik": {}}, 0.0, world_out=W)
+        self.assertEqual([round(x, 6) for x in W["corner"][1]], [-0.2, 0.03, 0.0])
+        self.assertEqual(face3d.pair_frames(sk, an, sk, an, 0.5, objects={"a": ("nothing", osk, an)})["a"]["held"], {},
+                         "a held thing on a bone the Sim hasn't got is left out")
+
+    def test_a_chair_clip_facing_backwards_is_turned_round(self):
+        """(Studio 1.04, part D) the children's chair idles key a half turn on root_rot that the game doesn't draw (it
+        seats a Sim along the slot): the pose is turned half round about the vertical through the root, its foot
+        targets with it; a clip facing forwards is left as it is."""
+        h = math.sqrt(0.5)
+        sk = {"top": {"parent": None, "bone": None, "q": (0.0, 0.0, 0.0, 1.0), "t": [0.0, 0.0, 0.0], "orient": None},
+              "root_trans": {"parent": "top", "bone": 0, "q": (0.0, h, h, 0.0), "t": [0.0, 0.0, 0.5], "orient": None},
+              "root_rot": {"parent": "root_trans", "bone": 1, "q": (0.0, 0.0, 0.0, 1.0), "t": [0.0, 0.0, 0.0], "orient": None},
+              "l_foot_ikctr": {"parent": "top", "bone": None, "q": (0.0, 0.0, 0.0, 1.0), "t": [0.0, 0.0, 0.0], "orient": None}}
+        k = lambda *v: [[(0, x)] for x in v]   # noqa: E731
+        back = {"ticks": 1000, "ik": {}, "bones": {"root_trans": {"pos": k(0.0, -0.1, 0.5)}, "root_rot": {"rot": k(-20.0, 180.0, 0.0)},
+                                                   "l_foot_ikctr": {"pos": k(0.07, -0.4, 0.1)}}}
+        got = face3d.faced_forward(sk, back, 0.0)
+        W = {}
+        face3d.pose_skeleton(sk, got, 0.0, world_out=W)
+        front = face3d._qrot(W["root_rot"][0], face3d._qrot(face3d._qconj(sk["root_trans"]["q"]), (0.0, 1.0, 0.0)))
+        self.assertGreater(front[1], 0.9, "facing the Sim's front, as the game seats them")
+        self.assertEqual([round(x, 6) for x in W["root_trans"][1]], [0.0, -0.1, 0.5], "turned about the root, not moved")
+        self.assertEqual([round(F[0][1], 6) for F in got["bones"]["l_foot_ikctr"]["pos"]], [-0.07, 0.2, 0.1], "the foot's target turned with it")
+        ahead = dict(back, bones=dict(back["bones"], root_rot={"rot": k(-20.0, 0.0, 0.0)}))
+        self.assertIs(face3d.faced_forward(sk, ahead, 0.0), ahead)
+        # (1.05 review) a free hand target's turn node is local to the target: the target is turned, its turn node
+        # isn't (turning both left the hands half round in the game's chair idles)
+        rotted = dict(back, bones=dict(back["bones"], l_handcontrol0={"pos": k(0.1, 0.2, 0.6)}, l_handcontrol0rot={"rot": k(10.0, 20.0, 30.0)}))
+        got = face3d.faced_forward(sk, rotted, 0.0)
+        self.assertIs(got["bones"]["l_handcontrol0rot"], rotted["bones"]["l_handcontrol0rot"])
+        self.assertIsNot(got["bones"]["l_handcontrol0"], rotted["bones"]["l_handcontrol0"])
+
+    def test_legs_posed_before_the_arms(self):
+        """(Studio 1.04, part D) A hand resting on a thigh reaches for it where the leg ends up, so the legs are bent
+        first; an arm holding the other arm still goes after it."""
+        names = [limb[2] for limb in face3d._limb_order({}, {"chains": {}})]
+        self.assertEqual(names, ["l_foot", "r_foot", "l_hand", "r_hand"])
+        held = {"chains": {"l_hand": {"targets": [{"type": 1, "bone": "r_hand"}]}}}
+        sk = {"r_hand": {"parent": "r_forearm"}, "r_forearm": {"parent": "r_upperarm"}, "r_upperarm": {"parent": None}}
+        self.assertEqual([limb[2] for limb in face3d._limb_order(sk, held)], ["l_foot", "r_foot", "r_hand", "l_hand"])
+
+    def test_loops_parents_and_couple_marks(self):
+        """(Studio 1.04, plan 2) A clip loops only when the game names it so; frames say each bone's drawn parent;
+        a couple pose's contacts are found with the partner on the game's mark."""
+        self.assertTrue(all(face3d.clip_loops(n) for n in ("a-react-cheer-loopclap-standing", "a-cas-idle-breathe-f",
+                                                            "a-dance-inplace-shoulderpump", "a2a-closedance-sima-loop1")))
+        self.assertFalse(any(face3d.clip_loops(n) for n in ("a-react-shrug-standing", "a2a-soc-hugfriendly-hugger-accept",
+                                                             "a-idle-elder-armships-wtr-massageelbow")))
+        sk = face3d.read_skeleton(self._skeleton(self.ARM))
+        an = face3d.read_anim(self._anim("auskel", [("root_trans", 4, [(0x10, [(0, 0.0)])] * 3)], ticks=500))
+        got = face3d.anim_frames(sk, an, loop=False)
+        self.assertFalse(got["loop"])
+        self.assertTrue(face3d.anim_frames(sk, an)["loop"])
+        names = {b["bone"]: n for n, b in sk.items() if b["bone"] is not None}
+        for k, p in zip(got["bones"], got["parents"]):
+            up = sk[names[k]]["parent"]
+            while up is not None and sk[up]["bone"] is None:
+                up = sk[up]["parent"]
+            self.assertEqual(p, got["bones"].index(sk[up]["bone"]) if up is not None else -1)
+        self.assertEqual(face3d.COUPLE_GAP, 0.7)
+
+        def posed(sk, an, tick, world_out=None, **k):
+            world_out["spine2"] = ((0.0, 0.0, 0.0, 1.0), [0.0, 0.0, 1.2])
+        raw = {"bones": {"l_handcontrol0": {"pos": [[(0, -0.65)], [(0, 0.0)], [(0, 1.25)]]}}, "ik": {}}
+        from unittest import mock
+        with mock.patch.object(face3d, "pose_skeleton", posed):
+            self.assertEqual(face3d.couple_contacts(raw, raw, None, {}, None, {}, 0.0)[1], {}, "one spot: too far")
+            self.assertEqual(face3d.couple_contacts(raw, raw, None, {}, None, {}, 0.0, shift=-0.7)[1], {"l": "spine2"},
+                             "the partner on the first Sim's left: the hand on them")
 
     def test_two_sims_line_up(self):
         # 7.79: the hand-kiss partner's half follows their sex; one scale for both halves; touching pairs fine-tuned
@@ -1191,7 +1292,7 @@ class Face3dTests(unittest.TestCase):
         an = face3d.read_anim(self._anim("auskel", [("root_trans", 4, [(0x10, [(0, 0.0)]), (0x10, [(0, 0.0)]), (0x10, [(0, 1.0)])])], ticks=1000))
         seen = {}
 
-        def frames(skA, anA, skB, anB, dist, attach_to=None):
+        def frames(skA, anA, skB, anB, dist, attach_to=None, loop=True, objects=None):
             seen["dist"], seen["z"] = dist, [anA["bones"]["root_trans"]["pos"][2][0][1], anB["bones"]["root_trans"]["pos"][2][0][1]]
             return {"dist": dist}
         with mock.patch.object(p, "_anim", lambda age, sex, key: (sk, an)), \
@@ -1304,8 +1405,65 @@ class Face3dTests(unittest.TestCase):
         shape = b"\x01\x02" + s7(b"#0x1!sofaclub_tslocator_gmnd") + s7(b"fabric") + s7(b"sofaclub_fabric_red") + b"\x00\t" + s7(b"groundshadow")
         self.assertEqual(face3d._sg_texts(shape), ["#0x1!sofaclub_tslocator_gmnd", "fabric", "sofaclub_fabric_red", "groundshadow"])
         self.assertEqual(len(face3d.OBJECT_KEYS), len(set(face3d.OBJECT_KEYS)))
-        self.assertTrue(all(use in ("", "sit", "dine", "bed") for *_, use in face3d.OBJECTS))
+        self.assertTrue(all(use in ("", "sit", "dine", "bed", "crib", "tub") for *_, use in face3d.OBJECTS))
         self.assertTrue(all(use in ("sit", "dine", "bed") for _, _, use, _ in face3d.OBJECT_POSES))
+
+    def test_furniture_nodes_joints_and_places(self):
+        # Studio 1.05 (C): every node of a piece's scene graph placed through its parents; a mesh with no joint list
+        # hangs on the node it's named for (a dining chair's seat 0.30 m up); a bed's lying places by side
+        s7 = lambda t: bytes([len(t)]) + t
+        T_TR, T_LIGHT, T_RES = 0x65246462, 0x253D2018, 0xE519C933
+
+        def node(name, t, kids=(), q=(0, 0, 0, 1)):
+            return (s7(b"cTransformNode") + struct.pack("<2I", T_TR, 7) + s7(b"cCompositionTreeNode") + struct.pack("<2I", 0, 11)
+                    + s7(b"cObjectGraphNode") + struct.pack("<2I", 0, 4) + struct.pack("<I", 0) + s7(name)
+                    + struct.pack("<I", len(kids)) + b"".join(struct.pack("<BBI", 1, 0, k) for k in kids)
+                    + struct.pack("<3f", *t) + struct.pack("<4f", *q) + struct.pack("<I", 0xFFFFFFFF))
+
+        def cres(blocks):
+            head = struct.pack("<II", 0xFFFF0001, 0) + struct.pack("<I", len(blocks)) + struct.pack("<%dI" % len(blocks), *[t for t, _ in blocks])
+            return head + b"".join(b for _, b in blocks)
+        light = s7(b"cLightRefNode") + struct.pack("<2I", T_LIGHT, 10) + b"\x00" * 30
+        blocks = [(T_RES, s7(b"cResourceNode") + struct.pack("<2I", T_RES, 7) + s7(b"cSGResource") + b"\x00" * 8 + s7(b"chair_cres")),
+                  (T_TR, node(b"chairdining", (0, 0, 0), kids=(2, 3, 5))),
+                  (T_TR, node(b"slot_chairdining_0", (0, 0, 0))),
+                  (T_TR, node(b"chairdining_trans", (0, 0, 0.15), kids=(4,))),
+                  (T_TR, node(b"chairdining_rot", (0, 0, 0.15))),
+                  (T_LIGHT, light),   # (a kind of block the reader doesn't know: stepped over)
+                  (T_TR, node(b"route_chairdining_0_e", (0.7, 0.05, 0), q=(0, 0, math.sin(math.pi / 4), math.cos(math.pi / 4))))]
+        nodes = face3d.object_nodes(cres(blocks))
+        self.assertAlmostEqual(nodes["chairdining_rot"]["at"][2], 0.30, places=5, msg="the seat's node, through its parent")
+        self.assertEqual(nodes["chairdining_rot"]["parent"], "chairdining_trans")
+        self.assertIn("route_chairdining_0_e", nodes, "a block after one of an unknown kind is still read")
+        self.assertAlmostEqual(face3d.node_yaw(nodes["route_chairdining_0_e"]["turn"]), math.pi / 2, places=5)
+        self.assertEqual(face3d.object_nodes(b"\x00" * 12), {}, "an unreadable graph: nothing")
+        self.assertEqual(face3d.mesh_joint("chairclub", "chairclub_chairdining_rot_gmdc"), "chairdining_rot")
+        self.assertIsNone(face3d.mesh_joint("chairclub", "chairclub_tslocator_gmdc"), "a mesh in the piece's own space")
+        self.assertIsNone(face3d.mesh_joint("chairclub", "other_root_rot_gmdc"))
+
+        class M:
+            v, n, _g = [(0.0, 0.0, -0.3), (0.0, 0.0, 0.2)], [(0.0, 0.0, 1.0)] * 2, {"joints": []}
+        moved, _ = face3d.on_joint(M, nodes, "chairdining_rot")
+        self.assertEqual([round(p[2], 5) for p in moved], [0.0, 0.5], "drawn on its node: its foot on the floor")
+
+        class J(M):
+            _g = {"joints": [((0, 0, 0, 1), (0, 0, 0))]}
+        self.assertIs(face3d.on_joint(J, nodes, "chairdining_rot")[0], J.v, "a mesh with its own joints is left as it is")
+        self.assertIs(face3d.on_joint(M, nodes, None)[0], M.v)
+        # a double bed: slots 0 and 1 at the pillow end lie (slot 0 from the east route, slot 1 mirrored from the
+        # west); slots 2 and 3 at the foot don't
+        turn = lambda deg: (0, 0, math.sin(math.radians(deg) / 2), math.cos(math.radians(deg) / 2))
+        bed = {n: {"at": at, "turn": turn(yaw), "shape": False} for n, at, yaw in [
+            ("slot_0", (0.891, 0.5, 0), 0), ("slot_1", (0.109, 0.5, 0), 0), ("slot_2", (0.891, 1.5, 0), 0), ("slot_3", (0.109, 1.5, 0), 0),
+            ("route_0_e", (1.81, 0.51, 0), 90), ("route_1_w", (-0.81, 0.51, 0), -90), ("route_2_e", (1.81, 1.5, 0), 90),
+            ("l_pillow_trans", (0.891, -0.063, 0.697), 0), ("slot_beddouble_firegrow0_fx", (0.4, 0.5, 0.7), 0),
+            ("beddouble", (0, 0, 0), 0)]}
+        got = face3d.object_places(bed, "bed")
+        self.assertEqual([(e["slot"], e["side"], e["mirror"]) for e in got["lie"]], [("slot_0", "e", False), ("slot_1", "w", True)])
+        self.assertAlmostEqual(got["lie"][0]["at"][3], math.pi / 2, places=3, msg="lying with the route's heading")
+        self.assertNotIn("slot_beddouble_firegrow0_fx", got["points"], "the fire effects' spots aren't places")
+        self.assertNotIn("beddouble", got["points"])
+        self.assertNotIn("lie", face3d.object_places(bed, "sit"), "only a bed lies")
 
     def test_hair_follows_the_head_in_whole_body(self):
         # 7.76: long hair weighted to the skeleton's hair bones (60-64) flicked out at the shoulders in Whole body:

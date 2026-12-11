@@ -694,6 +694,8 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .perf-bar { display: inline-block; width: 90px; height: 9px; border-radius: 5px; background: var(--line); overflow: hidden; vertical-align: middle; position: relative; }
 .perf-bar i { display: block; height: 100%; background: var(--accent); }
 .perf-bar::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--muted); }
+.happy-bar::after { display: none; }
+.chip2 .pts { font-weight: 500; opacity: .8; font-variant-numeric: tabular-nums; }
 .tag.chem-pos { background: var(--accent-soft); color: var(--accent-strong); }
 .tag.chem-neg { background: var(--warn-soft); color: var(--ink); }
 .factors { font-size: 0.75rem; }
@@ -1788,7 +1790,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
       <div class="menu-panel col-panel">
         <div class="col-group"><div class="col-list" data-group="base"></div></div>
         <div class="menu-head">More columns</div>
-        <div class="col-group"><label><input type="checkbox" id="showAsp"><span>Aspiration reward points<small>Points each Sim can spend in the Rewards catalog.</small></span></label></div>
+        <div class="col-group"><label><input type="checkbox" id="showAsp"><span>Aspiration points<small>Reward points to spend, and lifetime happiness.</small></span></label></div>
         <div class="col-group"><label><input type="checkbox" id="showSkills"><span>Skills<small>Cooking, Mechanical, Charisma, Body, Logic, Creativity, Cleaning, from 0 to 10.</small></span></label><details class="col-pick"><summary>Choose of the 7</summary><div class="col-list" data-group="sk"></div></details></div>
         <div class="col-group"><label><input type="checkbox" id="showPers"><span>Personality<small>Neat, Outgoing, Active, Playful, Nice, from 0 to 10.</small></span></label><details class="col-pick"><summary>Choose of the 5</summary><div class="col-list" data-group="pe"></div></details></div>
         <div class="col-group"><label><input type="checkbox" id="showInterests"><span>Interests<small>Politics, Money, Environment and the other topics Sims like to talk about, from 0 to 10.</small></span></label><details class="col-pick"><summary>Choose of the 18</summary><div class="col-list" data-group="in"></div></details></div>
@@ -3735,7 +3737,8 @@ function colGroups() {
   if (!has(x => x.asp2)) hide.add("asp2");
   return [
     ["base", null, COLS.filter(c => !hide.has(c[0]))],
-    ["asp", "showAsp", [["asp_points", "Reward points", "num", "Aspiration reward points: what the Sim can spend in the Aspiration Rewards catalog. From your save."]]],
+    ["asp", "showAsp", [["asp_points", "Reward points", "num", "Aspiration reward points: what the Sim can spend in the Aspiration Rewards catalog. From your save."]]
+      .concat(has(x => x.happiness) ? [["happiness", "Lifetime happiness", "num", "Lifetime happiness, 0 to 30,000 (Free Time). From your save."]] : [])],
     ["sk", "showSkills", SKILLS.map(([k, n]) => ["sk_" + k, n, "sk", `${n} skill (0–10), from your save.`])],
     ["pe", "showPers", TRAITS.map(([k, n, o]) => ["pe_" + k, n, "sk", `${n} personality points (0 = ${o}, 10 = ${n}).`])],
     ["more", "showMore", MORE_COLS.filter(([k]) => has(x => moreValue(x, k)))],
@@ -3890,10 +3893,16 @@ function moreValue(s, k) {
 }
 const isHeir = s => mine(s, "heir") === "Yes";
 const NEXT_STAGE = {Baby: "Toddler", Toddler: "Child", Child: "Teen", Teen: "Adult", Adult: "Elder"};
+/* When a Sim grows up, from the game's age countdown (age_days_left). The game takes 1 off at 6 pm each Sim day the
+   household is played and changes the Sim once it drops below 0, so N left is N + 1 more Sim days. days 0: due now
+   (once they're awake, or the next time the household is played). cake: a birthday cake works now (0 or below). */
 function bday(s) {
-  if (!s.age_days_left || !NEXT_STAGE[s.age] || s.dead || s.gone) return null;
-  return {days: s.age_days_left, next: NEXT_STAGE[s.age]};
+  if (s.age_days_left == null || !NEXT_STAGE[s.age] || s.dead || s.gone) return null;
+  return {days: Math.max(0, s.age_days_left + 1), next: NEXT_STAGE[s.age], cake: s.age_days_left <= 0};
 }
+const bdayIn = b => b.days ? `in ${b.days} day${b.days === 1 ? "" : "s"}` : "now";
+/* An elder's Sim days left: their countdown runs out the same way, and then their life ends. */
+const elderLeft = s => s.age === "Elder" && s.age_days_left != null && !s.dead && !s.gone ? Math.max(0, s.age_days_left + 1) : null;
 const an = w => (/^[AEIOU]/.test(w) ? "an " : "a ") + w;
 const SEARCH_FIELDS = ["first", "last", "household", "age", "zodiac", "aspiration", "asp2", "ltw", "career", "job", "hobby", "partner", "group", "grade", "life"];
 function searchText(s) {
@@ -4058,6 +4067,7 @@ function renderInner(flashChanges) {
         if (key.startsWith("sk_")) { const v = s.skills?.[key.slice(3)]; if (v == null) return `<td class="sk"></td>`;
           const p = skillPts(v); return `<td class="sk${p >= 10 ? " max" : p ? " some" : ""}" title="${esc(v)}">${p}</td>`; }
         if (key === "asp_points") return `<td class="num">${s.asp_points ? s.asp_points.toLocaleString() : ""}</td>`;
+        if (key === "happiness") return `<td class="num">${s.happiness ? s.happiness.toLocaleString() : ""}</td>`;
         if (key === "looks") return `<td class="looks">${looksButtons(s, false)}</td>`;
         if (key.startsWith("x_")) return cell(s, key, moreValue(s, key), flashChanges, next);
         if (key.startsWith("in_")) { const v = s.interests?.[+key.slice(3)]; return `<td class="sk${v ? " some" : ""}">${v == null ? "" : Math.round(v)}</td>`; }
@@ -4076,7 +4086,7 @@ function renderInner(flashChanges) {
         }
         if (key === "bday") {
           const b = bday(s);
-          return `<td>${b ? `<span class="bday${b.days <= 2 ? " soon" : ""}" title="Becomes ${b.next === "Elder" || b.next === "Adult" ? "an" : "a"} ${b.next} in about ${b.days} Sim day${b.days === 1 ? "" : "s"}">🎂 ${b.days} day${b.days === 1 ? "" : "s"}</span>` : ""}</td>`;
+          return `<td>${b ? `<span class="bday${b.days <= 2 ? " soon" : ""}" title="${b.days ? `Becomes ${an(b.next)} in about ${b.days} Sim day${b.days === 1 ? "" : "s"}` : `Becomes ${an(b.next)} once awake, or when next played`}">🎂 ${b.days ? `${b.days} day${b.days === 1 ? "" : "s"}` : "now"}</span>` : ""}</td>`;
         }
         if (key === "role" || key === "generation") return cell(s, key, autoValue(s.guid, key), flashChanges, next);
         return cell(s, key, s[key] ?? "", flashChanges, next);
@@ -4292,7 +4302,7 @@ function renderSimPanel() {
   const sub = [s.zodiac, whereText(s), liveFor(s.guid) ? "● live from the game" : ""].filter(Boolean).join(" · ");
   const b = !s.dead && bday(s), goal = simGoals(s.guid).find(g => !g.achieved_at);
   const chips = [s.age ? `<span class="chip">${esc(s.age)}</span>` : "",
-    b ? `<span class="chip" title="On their age bar">${esc(b.next)} in ${b.days} day${b.days === 1 ? "" : "s"}</span>` : "",
+    b ? `<span class="chip" title="${b.cake ? "From their age countdown. A birthday cake works now" : "From their age countdown"}">${esc(b.next)} ${bdayIn(b)}</span>` : "",
     isHeir(s) ? `<span class="chip">👑 Heir</span>` : "",
     goal ? `<button class="chip chip-btn" type="button" data-goal-jump title="Their goal, in the ${esc(fam?.name || "")} household's challenge">${esc(goal.title)}</button>` : ""].join("");
   $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">${esc(fullName(s))}${s.dead ? ' <span class="tag grey">died</span>' : ""}${s.gone ? ' <span class="tag grey">left the save</span>' : ""}${expectingTag(s)}${s.no_genes ? ' <span class="tag grey" title="A baby with this NPC takes all genes from the other parent">passes on no genes</span>' : ""}</h2>`
@@ -4314,8 +4324,9 @@ function renderSimPanel() {
     const fold = (title, inner) => inner ? `<details class="fold"><summary>${title}</summary>${inner}</details>` : "";
     const life = group("life", "Life &amp; aims", fact("Aspiration", s.aspiration) + fact("Secondary Aspiration", s.asp2)
           + fact("Aspiration Reward Points", s.asp_points ? s.asp_points.toLocaleString() + " to spend in the Rewards catalog" : "")
+          + happinessHtml(s)
           + fact("Zodiac", s.zodiac) + fact("Hobby they were born to love", s.hobby) + fact("Hobby club", s.status?.club ? `Member of the ${s.status.club} club` : "")
-          + fact("Lifetime Want", s.ltw, true)
+          + fact("Lifetime Want", s.ltw ? s.ltw + (s.ltw_points ? ` (${aspPts(s.ltw_points)} points)` : "") : "", true)
           + hobbyHtml(s));
     const work = group("work", "Work &amp; money", fact("Career", career) + fact("Job", s.job) + perfHtml(s) + fact("Family Funds", money(s.funds))
           + fact("Family friends", s.family_friends != null && s.playable ? `${s.family_friends} (careers need these for some promotions)` : "")
@@ -4338,7 +4349,7 @@ function renderSimPanel() {
       + fact("About", s.bio, true)
       + fact("Health", statusText(s), true)
       + fact("In their inventory", (s.status?.carrying || []).join(", "), true)
-      + (s.age === "Elder" && s.age_days_left && !s.dead ? fact("Age bar", `${s.age_days_left} Sim day${s.age_days_left === 1 ? "" : "s"} left on their elder age bar`, true) : "")
+      + (elderLeft(s) != null ? fact("Age bar", `${elderLeft(s) ? `About ${daysTxt(elderLeft(s))}` : "No Sim days"} left on their elder age bar${s.age_bar ? ` of ${s.age_bar}` : ""}`, true) : "")
       + (fam && fam.household ? fact("Last played", lastPlayedText(fam, true).replace(/^Last played /, ""), true) : "")
       + `</div>`
       + (jumps.length > 2 ? `<nav class="jump" aria-label="Sections">${jumps.map(([id, t]) => `<a href="#sec-${id}" data-jump="sec-${id}">${esc(t)}</a>`).join("")}</nav>` : "")
@@ -4559,6 +4570,7 @@ function liveTurnHtml(l) {
     const got = (rf.round_days || 0) + (since || 0), pct = Math.min(100, Math.round(got / rf.target * 100));
     out += `<div class="fact"><b>This turn</b><span class="turn-prog" title="Sim days played this round, counting those since the last save">${got >= rf.target ? "✓ " : ""}${got} of ${daysTxt(rf.target)}<span class="turn-bar"><i style="width:${pct}%"></i></span></span></div>`;
   } else if (since != null) out += `<div class="fact"><b>Since the last save</b><span>${daysTxt(since)}</span></div>`;
+  else if (l.old_ages) out += `<div class="fact"><b>Since the last save</b><span class="hint">Update the Live link to count Sim days here</span></div>`;
   if (l.lot_since) out += `<div class="fact"><b>Time on the lot</b><span>${esc(dur(Math.max(0, Date.now() / 1000 - l.lot_since)).replace("about ", ""))}</span></div>`;
   return out;
 }
@@ -4571,8 +4583,10 @@ function liveWarnings(fam) {
     const low = Object.entries(x.needs || {}).filter(([, v]) => v <= -60).map(([k]) => (name[k] || k).toLowerCase());
     if (low.length) out.push(`${who}: ${low.join(" and ")} very low`);
     else if (x.mood != null && x.mood <= -60) out.push(`${who} is in a very bad mood`);
-    if (x.age_days_left === 1 && !/elder|young adult/i.test(s.age || "")) out.push(`${who} grows up tomorrow`);
-    if (x.performance != null && x.performance <= -50) out.push(`${who}'s job performance is low`);
+    // the countdown at 0 is the last day: the game changes them at the next 6 pm (below 0: once they're awake)
+    if (x.age_days_left != null && x.age_days_left <= 0 && !/elder|young adult/i.test(s.age || ""))
+      out.push(x.age_days_left === 0 ? `${who} grows up at 6 pm` : `${who} grows up once awake`);
+    if (x.performance != null && x.performance < -30) out.push(`${who} is ${perfWord(x.performance).toLowerCase()}`);
   }
   return out.slice(0, 6);
 }
@@ -4614,10 +4628,13 @@ function liveTurnDone(l) {
   const f = l.household, rf = f ? rot().fams?.[f.id] : null;
   return rf?.in !== false && rf?.target && (rf.round_days || 0) + (l.days_since_save || 0) >= rf.target;
 }
+/* The game's aspiration levels ("Aspiration - Get Level", research note G2): platinum from 75, gold from 50, then 25, 0
+   and -50; failure at -99 or lower. Decay alone stops at -70. */
+const aspWord = v => v >= 75 ? "Platinum" : v >= 50 ? "Gold" : v >= 0 ? "OK" : v >= -50 ? "Low" : "Near failure";
 function liveAspHtml(s, x) {
   if (x.asp_meter == null || /baby|toddler/i.test(s.age || "")) return "";
   const v = x.asp_meter;
-  return `<div class="bars live-asp"><span class="lbl">Aspiration</span><span class="bar need${v < -30 ? " low" : v < 20 ? " mid" : ""}" title="${v} on the game's scale from −100 to 100"><i style="width:${Math.round((v + 100) / 2)}%"></i></span><span class="val">${v < -30 ? "Low" : v < 60 ? "OK" : "High"}</span></div>`
+  return `<div class="bars live-asp"><span class="lbl">Aspiration</span><span class="bar need${v < -50 ? " low" : v < 0 ? " mid" : ""}" title="${v}: gold from 50, platinum from 75, failure at −99"><i style="width:${Math.round((v + 100) / 2)}%"></i></span><span class="val">${aspWord(v)}</span></div>`
     + ((x.asp_points ?? s.asp_points) ? `<small class="hint live-points">${(x.asp_points ?? s.asp_points).toLocaleString()} Reward points</small>` : "");   // (from the save since Live link 16)
 }
 function liveDoingHtml(d, sims) {   // what the Sim is busy with (Live link 12)
@@ -4982,7 +4999,8 @@ function renderLocalStars(body, sims) {
   const live = sims.filter(s => !s.dead && !s.gone);
   const by = new Map(sims.map(s => [s.guid, s]));
   const friends = new Map();
-  for (const [a, b, daily] of data.rels || []) if (daily >= 50 && by.has(a) && by.has(b)) friends.set(a, (friends.get(a) || 0) + 1);
+  // the game's own friend and best friend flags (set both ways at once), not one Sim's daily score
+  for (const [a, b, , , f] of data.rels || []) if (f & (REL.friend | REL.best) && by.has(a) && by.has(b) && !by.get(b).dead) friends.set(a, (friends.get(a) || 0) + 1);
   const desc = new Map();
   const countDesc = (g, seen = new Set()) => {
     const s = by.get(g); if (!s || seen.has(g)) return 0; seen.add(g);
@@ -6788,7 +6806,7 @@ const FB_NAME = {extender: "TS2 Extender", rpc: "Sims2RPC"};
 function fbEldest(A, B) {   // the couple's eldest child together: the one the next first baby probably copies
   const sims = simsByGuid(), bs = new Set(B.tree?.children || []);
   return (A.tree?.children || []).filter(g => bs.has(g)).map(g => sims.get(g)).filter(k => k && k.genes?.raw)
-    .sort((x, y) => AGE_ORDER_JS.indexOf(y.age) - AGE_ORDER_JS.indexOf(x.age) || (x.age_days_left || 99) - (y.age_days_left || 99))[0] || null;
+    .sort((x, y) => AGE_ORDER_JS.indexOf(y.age) - AGE_ORDER_JS.indexOf(x.age) || (x.age_days_left ?? 99) - (y.age_days_left ?? 99))[0] || null;
 }
 function fbLinks(st) {
   const a = (url, t) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a> <small class="hint">(${esc(url)})</small>`;
@@ -7322,7 +7340,7 @@ const F3D_BACKDROPS = [["dark", "Dark grey", [[0, "#1f2328"], [1, "#1f2328"]]], 
 /* The game's furniture the studio offers (face3d.OBJECTS). */
 const F3D_OBJECTS = [["sofa", "Sofa"], ["loveseat", "Loveseat"], ["armchair", "Armchair"], ["diningchair", "Dining chair"], ["diningtable", "Dining table"],
   ["coffeetable", "Coffee table"], ["doublebed", "Double bed"], ["singlebed", "Single bed"], ["plant", "Potted plant"], ["lamp", "Floor lamp"],
-  ["bookcase", "Bookcase"], ["fireplace", "Fireplace"], ["stereo", "Stereo"], ["rug", "Rug"]];
+  ["bookcase", "Bookcase"], ["fireplace", "Fireplace"], ["stereo", "Stereo"], ["rug", "Rug"], ["hottub", "Hot tub"]];
 const f3dBackdropCss = stops => `linear-gradient(${stops.map(([at, c]) => `${c} ${Math.round(at * 100)}%`).join(", ")})`;
 /* Hand shapes (degrees): each finger's two joints curled about their own z axis (the right hand's way; the left's
    mirrored), the thumb's base swung about z and its joints curled about x (checked against the game's animations). */
@@ -7335,6 +7353,72 @@ const F3D_HAND_SHAPES = {open: {thumb: [0, 0, 0], index: [0, 0], mid: [0, 0], pi
   thumbsup: {thumb: [0, 0, 0], index: [82, 95], mid: [86, 96], pinky: [88, 98]},
   peace: {thumb: [40, -20, -60], index: [0, 0], mid: [0, 0], pinky: [88, 98]}};
 let f3dStudioView = null;   // (7.80) the photo studio's 3D view, as f3dBigView is the bigger view's (page checks look at it)
+/* (Studio 1.04, plan 2b) Changing from one animation or pose to another as the game does: over 233 ms (half the clip
+   if it's shorter than 467 ms), a straight-line weight, each bone's turn and place blended relative to its parent
+   (spherically, or a plain blend when the two turns are nearly the same), so limbs keep their length on the way.
+   bones: [bone number] = {q, t} in the room; a tree says each bone's nearest drawn parent (treeOf: face3d's "parents"
+   with the frames; treeOfSk: a posed skeleton). The same sums as Studio's S3.fadePose. */
+const F3D_FADE = (() => {
+  const MS = 700 / 3;
+  const qmul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+  const conj = q => [-q[0], -q[1], -q[2], q[3]];
+  const qrot = (q, v) => {
+    const [x, y, z, w] = q, tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]);
+    return [v[0] + w * tx + (y * tz - z * ty), v[1] + w * ty + (z * tx - x * tz), v[2] + w * tz + (x * ty - y * tx)];
+  };
+  const slerp = (a, b, t) => {
+    let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+    const s = d < 0 ? -1 : 1; d *= s;
+    if (d > 0.9995) { const q = a.map((c, i) => c + (s * b[i] - c) * t), n = Math.hypot(...q) || 1; return q.map(c => c / n); }
+    const th = Math.acos(d), k0 = Math.sin((1 - t) * th) / Math.sin(th), k1 = s * Math.sin(t * th) / Math.sin(th);
+    return a.map((c, i) => k0 * c + k1 * b[i]);
+  };
+  const lerp = (a, b, t) => [0, 1, 2].map(c => a[c] + (b[c] - a[c]) * t);
+  const local = (P, X) => { const c = conj(P.q); return {q: qmul(c, X.q), t: qrot(c, [X.t[0] - P.t[0], X.t[1] - P.t[1], X.t[2] - P.t[2]])}; };
+  const fadeMs = clipMs => Math.max(1, Math.min(MS, (clipMs || 0) / 2 || MS));
+  const treeOf = anim => {
+    if (!anim?.parents || anim.parents.length !== anim.bones?.length) return null;
+    const parent = {}, order = [], seen = new Set(), add = k => {
+      if (seen.has(k)) return;
+      seen.add(k);
+      if (anim.parents[k] >= 0) add(anim.parents[k]);
+      order.push(anim.bones[k]);
+    };
+    anim.bones.forEach((b, k) => { parent[b] = anim.parents[k] >= 0 ? anim.bones[anim.parents[k]] : -1; });
+    anim.bones.forEach((b, k) => add(k));
+    return {order, parent};
+  };
+  const treeOfSk = sk => {
+    if (!sk?.num) return null;
+    const parent = {}, order = [];
+    sk.num.forEach((n, i) => {
+      if (n < 0) return;
+      let p = sk.parent[i];
+      while (p >= 0 && sk.num[p] < 0) p = sk.parent[p];
+      parent[n] = p >= 0 ? sk.num[p] : -1; order.push(n);
+    });
+    return {order, parent};
+  };
+  const blend = (from, to, w, tree) => {
+    if (!from || !to || w >= 1) return to;
+    w = Math.max(0, w);
+    const out = [], order = tree?.order || to.map((x, b) => b).filter(b => to[b]);
+    for (const b of order) {
+      const f = from[b], g = to[b];
+      if (!g) continue;
+      if (!f) { out[b] = g; continue; }
+      const p = tree ? tree.parent[b] : -1;
+      if (p === undefined || p < 0 || !from[p] || !to[p] || !out[p]) { out[b] = {q: slerp(f.q, g.q, w), t: lerp(f.t, g.t, w)}; continue; }
+      const lf = local(from[p], f), lg = local(to[p], g), q = slerp(lf.q, lg.q, w), t = lerp(lf.t, lg.t, w), P = out[p];
+      const r = qrot(P.q, t);
+      out[b] = {q: qmul(P.q, q), t: [r[0] + P.t[0], r[1] + P.t[1], r[2] + P.t[2]]};
+    }
+    to.forEach((g, b) => { if (g && !out[b]) out[b] = g; });
+    return out;
+  };
+  return {MS, fadeMs, treeOf, treeOfSk, blend};
+})();
 function f3dStudio(d, who) {
   if (!d?.fetchSim || !who.length) return;
   F3D_LOOK = d.portrait?.lights?.length ? d.portrait : F3D_GAME_LOOK;
@@ -7597,12 +7681,16 @@ function f3dStudio(d, who) {
   const pieceFor = where => items.find(it => it.slots.length > 1 && it.use === (where === "sofa" ? "sit" : "bed"));
   const pairsFor = (a, b) => (a?.stage?.pairs || []).filter(([k, , d, r]) => r.includes("a") && (typeof d !== "string" || !["sofa", "bed"].includes(d) || pieceFor(d))
     && (b?.stage?.pairs || []).some(p => p[0] === k && p[3].includes("b")));
-  const couplesFor = (a, b) => (a?.stage?.couples || []).filter(([k, , r]) => r.includes("a") && (b?.stage?.couples || []).some(p => p[0] === k && p[2].includes("b")));
+  // (Studio 1.04, 4a in game) the game gives two elders no couple portrait pose (an elder with an adult can have one)
+  const couplesFor = (a, b) => (a?.sim?.age === "Elder" && b?.sim?.age === "Elder" ? [] : a?.stage?.couples || []).filter(([k, , r]) => r.includes("a") && (b?.stage?.couples || []).some(p => p[0] === k && p[2].includes("b")));
   const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
   const frameReader = anim => {   // face3d.anim_frames: every bone's place in the room, ANIM_FPS frames a second
     const data = new Float32Array(bytes(anim.data)), nb = anim.bones.length;
     const morph = anim.morph && {names: anim.morph.names, data: new Float32Array(bytes(anim.morph.data))};
-    return {fps: anim.fps, frames: anim.frames, bonesAt: at => {
+    return {fps: anim.fps, frames: anim.frames, once: anim.loop === false, tree: F3D_FADE.treeOf(anim),
+      // (Studio 1.04) the frame it's at after ms: a one-off holds its last, a loop goes round
+      frameAt: ms => anim.loop === false ? Math.min(ms * anim.fps / 1000, anim.frames - 1) : (ms * anim.fps / 1000) % anim.frames,
+      bonesAt: at => {
       const f0 = Math.floor(at) % anim.frames, f1 = (f0 + 1) % anim.frames, w = at - Math.floor(at), bones = [];
       anim.bones.forEach((b, k) => {
         const o = 7 * (f0 * nb + k), p = 7 * (f1 * nb + k);
@@ -7618,11 +7706,32 @@ function f3dStudio(d, who) {
       return out;
     }};
   };
-  const stopPlay = () => {
+  // (Studio 1.04) Sims faded from the moment they were shown at back to their own poses, over the game's 233 ms
+  let fading = null;
+  const fadeBack = (who, held) => {
+    const t0 = performance.now(), me = fading = {raf: 0};
+    const tick = now => {
+      if (fading !== me || playing || closed || !view) return;
+      const w = (now - t0) / F3D_FADE.MS;
+      for (const x of who) {
+        if (!x.sk || x.slot === undefined) continue;
+        const to = bonesOf(x.sk, world(x.sk));
+        view.poseActor(x.i, held.get(x) ? F3D_FADE.blend(held.get(x), to, w, F3D_FADE.treeOfSk(x.sk)) : to);
+      }
+      view.draw(yaw, -pitch * deg, zoom, lift, pan);
+      if (w < 1) me.raf = requestAnimationFrame(tick);
+      else fading = null;
+    };
+    me.raf = requestAnimationFrame(tick);
+  };
+  const stopPlay = (fade = false) => {
+    if (fading) { cancelAnimationFrame(fading.raf); fading = null; }
     if (!playing) return;
     cancelAnimationFrame(playing.raf);
     const was = playing; playing = null;
+    const held = new Map(was.who.map(x => [x, x.shown?.bones]));
     for (const x of was.who) { posed(x); view?.express(d.expressions?.[x.expr] || null, x.i); }
+    if (fade) fadeBack(was.who, held);
   };
   const playPair = async key => {
     stopPlay(); playErr = "";
@@ -7653,6 +7762,8 @@ function f3dStudio(d, who) {
       if (closed) return;
       show();
       const runs = [[A, frameReader(ra.face.anim)], [B, frameReader(rb.face.anim)]], t0 = performance.now();
+      // (Studio 1.04) each faded in from the pose it had, over the game's 233 ms (F3D_FADE)
+      const from = new Map([A, B].map(x => [x, x.sk ? bonesOf(x.sk, world(x.sk)) : null]));
       const me = playing = {who: [A, B], raf: 0};
       place();   // (no handles while it plays; Stop on, posing off)
       $("#f3dStudioStop") && ($("#f3dStudioStop").disabled = false);
@@ -7662,8 +7773,10 @@ function f3dStudio(d, who) {
       const tick = now => {
         if (playing !== me || closed || !view) return;
         for (const [x, r] of runs) {
-          const at = ((now - t0) * r.fps / 1000) % r.frames;
-          const face = r.faceAt(at), bones = r.bonesAt(at);
+          const ms = now - t0, at = r.frameAt(ms), fadeMs = F3D_FADE.fadeMs(r.frames * 1000 / r.fps);
+          let bones = r.bonesAt(at);
+          if (from.get(x) && ms < fadeMs) bones = F3D_FADE.blend(from.get(x), bones, ms / fadeMs, r.tree);
+          const face = r.faceAt(at);
           if (face) view.express(face, x.i);
           view.poseActor(x.i, bones);
           x.shown = {bones, face};   // (Save picture keeps this moment)
@@ -7684,8 +7797,12 @@ function f3dStudio(d, who) {
     const A = actors[sel], B = actors[other];
     coupleKey = key;
     A.stance = key ? `c-${key}-a` : ""; B.stance = key ? `c-${key}-b` : "";
-    if (key) Object.assign(places[B.i], places[A.i]);   // (the game's couple portraits are made in one space)
-    else Object.assign(places[B.i], {x: places[A.i].x - gap, y: places[A.i].y, turn: places[A.i].turn});
+    // (Studio 1.04, R8 and the 4a in-game check) as the game stands a couple portrait: the second Sim 0.7 m to the
+    // first one's left, both facing the same way, each half played as made (before, both stood on one spot, which put
+    // them on the wrong sides)
+    const pa = places[A.i], t = pa.turn || 0;
+    if (key) Object.assign(places[B.i], {x: pa.x - gap * Math.cos(t), y: pa.y - gap * Math.sin(t), turn: t});
+    else Object.assign(places[B.i], {x: pa.x - gap, y: pa.y, turn: pa.turn});
     A.busy = B.busy = true; show();
     await load(A, B); await load(B, A);
     if (!closed) show();
@@ -7888,7 +8005,7 @@ function f3dStudio(d, who) {
       if (!pairsFor(actors[sel], actors[other]).some(p => p[0] === pairKey)) pairKey = "";
       if (was && pairKey) playPair(pairKey); else show();
     });
-    $("#f3dStudioStop") && ($("#f3dStudioStop").onclick = () => { stopPlay(); show(); });
+    $("#f3dStudioStop") && ($("#f3dStudioStop").onclick = () => { stopPlay(true); show(); });
     $("#f3dStudioCouple") && ($("#f3dStudioCouple").onchange = e => couplePose(e.target.value));
     $("#f3dStudioAdd").onchange = e => { if (e.target.value) addItem(e.target.value); };
     lb.querySelectorAll("[data-item-del]").forEach(btn => btn.onclick = () => {
@@ -8020,7 +8137,7 @@ function f3dStudio(d, who) {
     if (!act) return;
     // (the arrows, Page Up and Page Down only on the picture itself, so they still move round the side's buttons)
     if (/^(Arrow|Page|Home)/.test(e.key) && e.target.id !== "f3dStudioCv") return;
-    e.preventDefault(); act(); redraw();
+    e.preventDefault(); e.stopPropagation(); act(); redraw();   // (not on to the side bar's own keys: S, A, D, E and F open panels there)
   };
   $("#lightbox").addEventListener("keydown", keys);
   lbCleanup = () => { closed = true; if (playing) cancelAnimationFrame(playing.raf); playing = null; view?.close(); view = f3dStudioView = null; $("#lightbox").removeEventListener("keydown", keys); };
@@ -8597,10 +8714,15 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
       const ms = now - me.t0 - me.away;
       if (ms !== me.last) {
         me.last = ms;
+        // (Studio 1.04) a one-off plays once and holds its last frame, as the game does; a loop goes round
+        const bodyAt = bodyAnim && (bodyAnim.once ? Math.min(ms * bodyAnim.fps / 1000, bodyAnim.frames - 1) : (ms * bodyAnim.fps / 1000) % bodyAnim.frames);
         if (faceAnim) faceTo(morphAt(faceAnim.morph, faceAnim.frames, (ms * faceAnim.fps / 1000) % faceAnim.frames));
-        else if (bodyAnim?.morph) faceTo(morphAt(bodyAnim.morph, bodyAnim.frames, (ms * bodyAnim.fps / 1000) % bodyAnim.frames));
+        else if (bodyAnim?.morph) faceTo(morphAt(bodyAnim.morph, bodyAnim.frames, bodyAt));
         if (bodyAnim) {
-          const bones = bodyAnim.bonesAt((ms * bodyAnim.fps / 1000) % bodyAnim.frames);
+          let bones = bodyAnim.bonesAt(bodyAt);
+          // (Studio 1.04) faded in from the pose shown before over the game's 233 ms (F3D_FADE)
+          if (bodyAnim.from && ms < bodyAnim.fadeMs) bones = F3D_FADE.blend(bodyAnim.from, bones, ms / bodyAnim.fadeMs, bodyAnim.tree);
+          bodyAnim.shown = bones;
           for (const pt of bodyAnim.skinned) pose(pt, bones);
         }
         view.draw(view.yaw, view.tilt, view.zoom, view.lift);
@@ -8610,8 +8732,10 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
     me.raf = requestAnimationFrame(tick);
   };
   const halt = () => { if (playing) { cancelAnimationFrame(playing.raf); clearTimeout(playing.raf); } playing = null; };
-  // a body animation (face3d.anim_frames) on the meshes sent at rest with their bone data
-  const play = anim => {
+  // a body animation (face3d.anim_frames) on the meshes sent at rest with their bone data; from: what shown() gave
+  // (another animation's moment), to fade in from
+  const play = (anim, from = null) => {
+    halt();
     bodyAnim = null;
     const data = new Float32Array(bytes(anim.data)), nb = anim.bones.length, skinned = parts.filter(pt => pt.skin);
     if (!skinned.length || !anim.frames) { if (!faceAnim) halt(); return false; }
@@ -8625,10 +8749,13 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
       });
       return bones;
     };
-    bodyAnim = {fps: anim.fps, frames: anim.frames, bonesAt, skinned, morph: decodeMorph(anim.morph)};
+    bodyAnim = {fps: anim.fps, frames: anim.frames, bonesAt, skinned, morph: decodeMorph(anim.morph), once: anim.loop === false,
+                tree: F3D_FADE.treeOf(anim), from: from?.bones || null, fadeMs: F3D_FADE.fadeMs(anim.frames * 1000 / anim.fps), shown: null};
     loop();
     return true;
   };
+  // the body animation's moment on screen now (for the next one to fade in from), or null
+  const shown = () => bodyAnim?.shown ? {bones: bodyAnim.shown} : null;
   // a face animation (face3d.FACE_ANIMS: {fps, frames, names, data}); null stops it (the body's own face, or the
   // chosen expression, comes back)
   const playFace = fa => {
@@ -8663,7 +8790,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
     const pl = places[actor] || {turn: 0}, c = Math.cos(pl.turn || 0), sn = Math.sin(pl.turn || 0);
     return [c * x + sn * y, -sn * x + c * y, z];
   };
-  const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], range, gl, express, play, playFace, stop, poseActor, project, unproject, placed, places,
+  const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], range, gl, express, play, playFace, stop, shown, poseActor, project, unproject, placed, places,
     // pan (the photo studio): the point looked at moved across the floor from the middle, [x, y] in metres
     draw(yaw, tilt = 0, zoom = 1, lift = 0, pan = view.pan) {
     Object.assign(view, {yaw, tilt, zoom, lift, pan});
@@ -8769,7 +8896,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
 /* The bigger view: one face filling most of the window, in the same pop-up as the life-stage pictures.
    Drag to turn it (sideways and up and down), scroll or + and - to zoom, arrow keys to turn it too;
    the buttons switch between the parents and each age. */
-let f3dBigView = null;
+let f3dBigView = null, bigShownKey = null;
 function f3dBig(d, A, B, key) {
   F3D_LOOK = d.portrait?.lights?.length ? d.portrait : F3D_GAME_LOOK;
   const kid = d.sex === "f" ? "daughter" : "son";
@@ -8826,6 +8953,9 @@ function f3dBig(d, A, B, key) {
   const show = () => {
     const it = items[cur];
     $("#lbTitle").textContent = it.title;
+    // (Studio 1.04) the moment of the animation on screen, for the next one of this Sim's to fade in from
+    const fadeFrom = f3dBigView && bigShownKey === it.key ? f3dBigView.shown?.() : null;
+    bigShownKey = it.key;
     f3dBigView?.close();
     const spinning = !!spin;
     stopSpin();
@@ -8849,7 +8979,9 @@ function f3dBig(d, A, B, key) {
         + (whole && posed?.stances?.length > 1 ? `<label class="f3d-field"><span>Body pose</span><select id="f3dStance"${wholeBusy || animKey ? " disabled" : ""}${animKey ? ' title="Choose None under Animation to pick a pose"' : ""}>`
           + posed.stances.map(k => `<option value="${esc(k)}"${k === (posed.stance || "stand") ? " selected" : ""}>${esc(F3D_STANCES[k] || k)}</option>`).join("") + `</select></label>` : "")
         + (whole && posed?.anims?.length ? `<label class="f3d-field"><span>Animation</span><select id="f3dAnim"${animBusy ? " disabled" : ""}><option value="">None</option>`
-          + posed.anims.map(k => `<option value="${esc(k)}"${k === animKey ? " selected" : ""}>${esc(F3D_ANIMS[k] || k)}</option>`).join("") + `</select></label>` : "")
+          + posed.anims.map(k => `<option value="${esc(k)}"${k === animKey ? " selected" : ""}>${esc(F3D_ANIMS[k] || k)}</option>`).join("") + `</select></label>`
+          // (Studio 1.04) a one-off holds its last pose, as in the game: this plays it again
+          + (animKey && stage?.anim?.loop === false ? `<button type="button" class="btn small" id="f3dAnimAgain" title="Play the animation again from the start">Play again</button>` : "") : "")
         + (stage?.pet ? "" : `<label class="f3d-field"><span>Face</span><select id="f3dFaceAnim"><option value="">Still</option>`
           + F3D_FACE_ANIMS.map(([k, t]) => `<option value="${k}"${k === faceKey ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select></label>`)
         + (!whole && d.fetchWhole ? `<p class="hint">Body poses and animations are in Whole body.</p>` : "")
@@ -8859,7 +8991,7 @@ function f3dBig(d, A, B, key) {
       + `<button type="button" class="btn small" id="f3dBigSave" title="Save this face as a picture in your Downloads folder">Save picture</button></div></div></div>`;
     const cv = $("#f3dBigCv");
     f3dBigView = stage ? f3dView(cv, stage, ref, () => $("#f3dBigWait")?.remove(), {whole, roomy: !!(animKey && stage.anim)}) : null;
-    if (f3dBigView && animKey && stage.anim) f3dBigView.play(stage.anim);
+    if (f3dBigView && animKey && stage.anim) f3dBigView.play(stage.anim, fadeFrom);
     if (f3dBigView && faceKey && F3D_FACE_GOT.get(faceKey)) f3dBigView.playFace(F3D_FACE_GOT.get(faceKey));
     if (f3dBigView) f3dBigView.onDead = () => { if (!closed) show(); };   // (7.81) taken away for good: made again
     if (!stage) $("#f3dBigWait").textContent = "This face couldn't be shown head to toe.";
@@ -8916,6 +9048,7 @@ function f3dBig(d, A, B, key) {
       if (got?.error || !got) { faceErr = `Couldn't play the face animation: ${(got?.error || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; faceKey = ""; return show(); }
       if (faceKey === e.target.value) f3dBigView?.playFace(got);
     });
+    $("#f3dAnimAgain") && ($("#f3dAnimAgain").onclick = () => { if (f3dBigView && stage?.anim) f3dBigView.play(stage.anim, f3dBigView.shown()); });
     // an animation for this face: asked for once, then kept; None goes back to the pose
     $("#f3dAnim") && ($("#f3dAnim").onchange = async e => {
       const key = e.target.value, at = `${key}|${it.key}`;
@@ -9469,7 +9602,7 @@ function describe(c) {
   switch (c.field) {
     case "past": case "memory": return pastText(c);
     case "picture": return `📷 ${c.new ? esc(c.new) : "A picture"}<br><img class="feed-pic" src="/api/pic/${encodeURIComponent(current)}/${encodeURIComponent(c.old)}?thumb=1" alt="${esc(c.new || "A picture from the album")}" loading="lazy" data-pic="${esc(c.old)}" role="button" tabindex="0">`;
-    case "new": return "Appeared in your save";
+    case "new": return c.baby ? "👶 New baby" : "Appeared in your save";
     case "gone": return c.new ? "Left the save (moved away, deleted or merged)" : "Came back to the save";
     case "dead": return c.new === "Yes" ? "Died 🕊" : "Came back to life";
     case "event":   // seen in the game through the Live link (bridge 3)
@@ -9683,7 +9816,7 @@ function birthdaysBody() {
       const items = list.filter(test);
       return items.length ? `<h3 class="sec">${label}</h3>` + items.map(({s, b, fam}) => `<div class="bd-row">${faceHtml(s)}<div><button class="simlink" data-open-sim="${s.guid}">${esc(fullName(s))}</button>`
         + `<small>${esc(s.age)} → ${esc(b.next)} · ${esc(fam.name)} household${fam.lot ? "" : " (family bin)"}</small></div>`
-        + `<span class="bd-days">${b.days}<small> day${b.days === 1 ? "" : "s"}</small></span></div>`).join("") : "";
+        + `<span class="bd-days">${b.days ? `${b.days}<small> day${b.days === 1 ? "" : "s"}</small>` : "now"}</span></div>`).join("") : "";
     }).join("") : `<div class="empty"><h2>No birthdays to show</h2>The game hasn't recorded an age countdown for anyone in a household here.</div>`)
     + `<p class="hint">Days are Sim days from each Sim's age bar. ${offSeen() ? "A mod seems to age some households here while nobody plays them, so these can change between your turns." : "Sims only age while their household is being played, so family-bin households stay as they are."}</p>`;
 }
@@ -11176,7 +11309,7 @@ function renderTree() {
 }
 function hoverHtml(s) {
   const n = notesFor(s.guid).length;
-  const rows = [["Life stage", s.age], ["Birthday", bday(s) ? `${an(bday(s).next)} in ${bday(s).days} day${bday(s).days === 1 ? "" : "s"}` : ""], ["Household", s.household], ["Aspiration", s.aspiration], ["Secondary Asp.", s.asp2], ["Lifetime Want", s.ltw],
+  const rows = [["Life stage", s.age], ["Birthday", bday(s) ? `${an(bday(s).next)} ${bdayIn(bday(s))}` : ""], ["Household", s.household], ["Aspiration", s.aspiration], ["Secondary Asp.", s.asp2], ["Lifetime Want", s.ltw],
     ["Job", s.job ? `${s.job}${s.career ? ` (${s.career}${s.level !== "" ? " " + s.level : ""})` : ""}` : ""], ["Hobby", s.hobby],
     ["Partner", s.partner], ["Role", autoValue(s.guid, "role")], ["Generation", autoValue(s.guid, "generation")], ["Notes", n ? `${n} note${n > 1 ? "s" : ""}` : ""],
     ["Status", s.dead ? "Died" : s.gone ? "Left the save" : ""]].filter(([, v]) => v);
@@ -11289,17 +11422,24 @@ function promoHtml(s) {
     return {ok: have >= need, html: `${esc(label)}: <b>${have}</b> of ${need}`};
   });
   const missing = rows.filter(r => !r.ok);
+  const said = n.c.texts?.[n.next - 2];   // pets: the game's text for this level names the command the next one needs
+  if (n.c.texts) return `<h3 class="sec">Next promotion</h3><div class="promo">`
+    + `<div>To become <b>${esc(n.title || "level " + n.next)}</b> (level ${n.next}):</div>`
+    + (said ? `<p class="hint">The game says: ${esc(said)}</p>` : "")
+    + `<div class="hint" style="margin-top:6px">Pets are promoted for the commands they're taught, along with job performance.</div></div>`;
   return `<h3 class="sec">Next promotion</h3><div class="promo">`
     + `<div>To become <b>${esc(n.title || "level " + n.next)}</b> (level ${n.next}):</div>`
     + (rows.length ? `<ul>${rows.map(r => `<li>${r.ok ? '<span class="ok">✓</span> ' : ""}${r.html}</li>`).join("")}</ul>` : "")
-    + `<div class="hint" style="margin-top:6px">${missing.length ? `Still needs ${missing.length} thing${missing.length > 1 ? "s" : ""} above.` : `<span class="ok">✓ Has everything needed.</span>`} Promotions also need a good mood and job performance.</div></div>`;
+    + `<div class="hint" style="margin-top:6px">${missing.length ? `Still needs ${missing.length} thing${missing.length > 1 ? "s" : ""} above.` : `<span class="ok">✓ Has everything needed.</span>`} A promotion is possible once job performance is above 15 and certain from 45.</div></div>`;
 }
 /* Everything worth knowing before you play the household that's up next. */
 function planItems(f) {
   const sims = simsByGuid(), out = [];
   for (const s of f.members.map(g => sims.get(g)).filter(s => s && !s.dead && !s.gone)) {
     const bits = [];
-    if (s.age_days_left != null && s.age_days_left <= 3) bits.push(`grows up in ${s.age_days_left} day${s.age_days_left === 1 ? "" : "s"}`);
+    const b = bday(s), e = elderLeft(s);
+    if (b && b.days <= 3) bits.push(b.days ? `grows up in ${b.days} day${b.days === 1 ? "" : "s"}` : "grows up once awake");
+    if (e != null && e <= 3) bits.push(`about ${daysTxt(e)} left as an elder`);
     const n = nextReq(s);
     if (n && !n.top) {
       const miss = Object.entries(n.req).filter(([k, need]) => (k === "friends" ? famFriends(f) : skillPts(s.skills?.[k])) < need)
@@ -11415,19 +11555,36 @@ function likesGender(a, b) {
 }
 const GRADE_WORD = {"A+": "top of the class", A: "excellent", B: "good", C: "average", D: "struggling", F: "failing"};
 const YEARS = ["Freshman", "Sophomore", "Junior", "Senior"];
-const perfWord = v => v >= 60 ? "Doing great" : v >= 20 ? "Doing well" : v > -20 ? "About average" : v > -60 ? "Slipping" : "At risk of demotion";
+/* The game's own rules (JobDataGlobals "Get Paid"): promoted when performance > 15 + rand(30), so possible above 15 and
+   certain from 45 once the skills and family friends are there; demoted below -30 - rand(30); fired at -60 or lower. */
+const perfWord = v => v >= 45 ? "Doing great" : v > 15 ? "Doing well" : v >= -30 ? "About average" : v > -60 ? "At risk of demotion" : "At risk of being fired";
 function perfHtml(s) {
   if (s.performance == null || !s.career) return "";
   const v = s.performance, pct = Math.round((v + 100) / 2);
-  const word = perfWord(v).toLowerCase() + (v >= 60 ? ", close to a promotion" : "");
-  return `<div class="fact"><b>Job performance</b><span title="${v} on the game's scale from -100 to 100"><span class="perf-bar"><i style="width:${pct}%"></i></span> ${word}</span></div>`;
+  const word = perfWord(v).toLowerCase() + (v >= 45 ? ", due a promotion" : v > 15 ? ", may be promoted" : "");
+  return `<div class="fact"><b>Job performance</b><span title="${v} from -100 to 100; half their mood is added each shift"><span class="perf-bar"><i style="width:${pct}%"></i></span> ${word}</span></div>`;
+}
+/* Lifetime happiness (Free Time): the game's Lifetime Aspiration Meter, 0 to 30,000, and the Aspiration Benefit Points
+   it has unlocked. benefit_next is [happiness needed, benefit points then], from sims2data.next_benefit. */
+const aspPts = n => (n < 0 ? "−" : "") + Math.abs(n).toLocaleString();
+function happinessHtml(s) {
+  if (!s.happiness) return "";
+  const h = s.happiness, pct = Math.round(h / 300), bp = s.benefit_points || 0, nx = s.benefit_next;
+  const more = nx ? nx[1] - bp : 0;
+  const next = nx ? `${more === 1 ? "the next" : more + " more"} at ${nx[0].toLocaleString()} (${(nx[0] - h).toLocaleString()} to go)` : "all 16 unlocked";
+  return `<div class="fact"><b>Lifetime happiness</b><span title="The game's Lifetime Aspiration Meter, from 0 to 30,000"><span class="perf-bar happy-bar"><i style="width:${pct}%"></i></span> ${h.toLocaleString()} of 30,000</span></div>`
+    + fact("Aspiration Benefit Points", `${bp}${s.benefits_spent ? ` (${s.benefits_spent} spent)` : ""} · ${next}`);
 }
 function wantsHtml(s) {
   if (!s.wants?.length && !s.fears?.length) return "";
+  const chip = (w, i, fear) => {
+    const p = (fear ? s.fear_points : s.want_points)?.[i];
+    return `<span class="chip2${fear ? " fear" : ""}">${fear ? "⚡" : "⭐"} ${esc(w)}${p ? ` <span class="pts" title="Aspiration points ${fear ? "lost" : "gained"} if it comes true">${p > 0 ? "+" : ""}${aspPts(p)}</span>` : ""}</span>`;
+  };
   return `<h3 class="sec">Wants &amp; fears</h3>`
-    + (s.wants?.length ? `<div class="chips">${s.wants.map(w => `<span class="chip2">⭐ ${esc(w)}</span>`).join("")}</div>` : "")
-    + (s.fears?.length ? `<div class="chips" style="margin-top:6px">${s.fears.map(w => `<span class="chip2 fear">⚡ ${esc(w)}</span>`).join("")}</div>` : "")
-    + `<p class="hint">As they were the last time this household was played.</p>`;
+    + (s.wants?.length ? `<div class="chips">${s.wants.map((w, i) => chip(w, i, false)).join("")}</div>` : "")
+    + (s.fears?.length ? `<div class="chips" style="margin-top:6px">${s.fears.map((w, i) => chip(w, i, true)).join("")}</div>` : "")
+    + `<p class="hint">As they were the last time this household was played, with the points each one pays.</p>`;
 }
 async function setHeir(guid, on) {
   try { await api(`/api/notes/${encodeURIComponent(current)}`, {key: guid, field: "heir", value: on ? "Yes" : ""});
@@ -11511,10 +11668,12 @@ function relTags(r, back, s, o) {
   else if (g & REL.love) t.push(`💕 ${esc(o.first)} is in love`);
   if (!(f & REL.love) && f & REL.crush) t.push(`💘 ${esc(s.first)} has a crush`);
   if (!(g & REL.love) && g & REL.crush) t.push(`💘 ${esc(o.first)} has a crush`);
-  if (f & REL.best && g & REL.best) t.push("⭐ Best friends");
-  else if (f & REL.best || g & REL.best) t.push("⭐ Best friend (one way)");
-  else if (f & REL.friend || g & REL.friend) t.push("🤝 Friends");
-  if (f & REL.enemy || g & REL.enemy) t.push("😠 Enemies");
+  // The game sets friend, best friend and enemy on both Sims at once (research note G6). The odd pair a save holds one
+  // way is shown as the first Sim's own panel in the game shows it; with no first Sim, either side counts.
+  const own = r ? f : g;
+  if (own & REL.best) t.push("⭐ Best friends");
+  else if (own & REL.friend) t.push("🤝 Friends");
+  if (own & REL.enemy) t.push("😠 Enemies");
   const c = s && o ? chemTag(s.guid, o.guid, s, o) : "";
   if (c) t.push(c);
   return t;
@@ -11529,7 +11688,9 @@ function simRelsHtml(s) {
   const mineRels = (data.rels || []).filter(r => r[0] === s.guid || r[1] === s.guid);
   const others = [...new Set(mineRels.map(r => r[0] === s.guid ? r[1] : r[0]))].map(g => sims.get(g)).filter(Boolean);
   const rows = others.map(o => {
-    const r = relNow(s.guid, o.guid), back = relNow(o.guid, s.guid), f = (r?.[4] || 0) | (back?.[4] || 0);
+    const r = relNow(s.guid, o.guid), back = relNow(o.guid, s.guid);
+    // romance from either side; friends, best friends and enemies from this Sim's own flags, as the game's panel shows them
+    const f = ((r?.[4] || 0) | (back?.[4] || 0)) & ~(REL.friend | REL.best | REL.enemy) | ((r ? r[4] : back?.[4]) || 0) & (REL.friend | REL.best | REL.enemy);
     const score = (isRomance(f) ? 5000 : 0) + (f & (REL.love | REL.crush) ? 3000 : 0) + (f & REL.best ? 2000 : 0) + (f & REL.enemy ? 1500 : 0) + (f & REL.friend ? 1000 : 0) + Math.abs(r?.[3] || 0);
     return {o, r, back, f, score};
   }).sort((a, b) => b.score - a.score);
@@ -11541,7 +11702,7 @@ function simRelsHtml(s) {
   const take = test => rows.filter(x => !used.has(x.o.guid) && test(x)).map(x => (used.add(x.o.guid), x));
   const html = group("Love", take(x => isRomance(x.f) || x.f & (REL.love | REL.crush)))
     + group("Best friends", take(x => x.f & REL.best))
-    + group("Enemies", take(x => x.f & REL.enemy || (x.r?.[3] ?? 0) <= -50))
+    + group("Enemies", take(x => x.f & REL.enemy))
     + group("Friends", take(x => x.f & REL.friend))
     + group("Other Sims they know", take(x => Math.abs(x.r?.[3] || 0) >= 25 || Math.abs(x.r?.[2] || 0) >= 25).slice(0, 15));
   return (html || `<div class="empty"><h2>No close relationships yet</h2>Friendships, crushes and rivalries show up here as they happen in your game.</div>`)
@@ -11560,7 +11721,7 @@ function renderRelsPanel() {
     if (!inHH(a) && !inHH(b)) continue;
     const k = pairKey(a, b), back = relOf(b, a), g = back?.[4] || 0;
     if (isRomance(f | g) && !seen.has("c" + k)) { seen.add("c" + k); couples.push([a, b, f | g]); }
-    if (f & REL.best && g & REL.best && !seen.has("b" + k)) { seen.add("b" + k); best.push([a, b]); }
+    if ((f | g) & REL.best && !seen.has("b" + k)) { seen.add("b" + k); best.push([a, b]); }
     if ((f | g) & REL.enemy && !seen.has("e" + k)) { seen.add("e" + k); enemies.push([a, b]); }
     if (inHH(a) && f & (REL.crush | REL.love) && !isRomance(f | g)) {
       const mutual = g & (REL.crush | REL.love);
@@ -12657,7 +12818,7 @@ function populationCard() {
   const rows = STAGES.map(a => [a, all.filter(s => s.age === a && s.gender === "Female").length, all.filter(s => s.age === a && s.gender === "Male").length]).filter(r => r[1] + r[2]);
   const single = g => all.filter(s => ["Young Adult", "Adult"].includes(s.age) && s.gender === g && !s.partner).length;
   const w = single("Female"), m = single("Male");
-  const old = all.filter(s => s.age === "Elder" && s.age_days_left && s.age_days_left <= 5 && s.playable).sort((a, b) => a.age_days_left - b.age_days_left);
+  const old = all.filter(s => s.playable && elderLeft(s) != null && elderLeft(s) <= 5).sort((a, b) => elderLeft(a) - elderLeft(b));
   const grown = all.filter(s => ["Young Adult", "Adult"].includes(s.age)).length, elders = all.filter(s => s.age === "Elder").length;
   const warn = [];
   if (Math.min(w, m) < 3 && w + m) warn.push(`Only ${Math.min(w, m)} single ${w < m ? "women" : "men"} are young adults or adults. New households or townies would give your Sims more choice.`);
@@ -12667,7 +12828,7 @@ function populationCard() {
     + rows.map(([a, f, ma]) => `<tr><td>${a}</td><td>${f}</td><td>${ma}</td></tr>`).join("")
     + `<tr class="tot"><td>Total</td><td>${rows.reduce((t, r) => t + r[1], 0)}</td><td>${rows.reduce((t, r) => t + r[2], 0)}</td></tr></tbody></table>`
     + `<p class="pop-line">💍 Single young adults and adults: <b>${w}</b> women, <b>${m}</b> men. <span class="hint">Use 💍 Find a partner in the toolbar.</span></p>`
-    + (old.length ? `<p class="pop-line">⌛ Elders near the end of their age bar: ${old.map(s => `<button class="simlink" data-open-sim="${s.guid}">${esc(fullName(s))}</button> <span class="hint">(${daysTxt(s.age_days_left)})</span>`).join(", ")}</p>` : "")
+    + (old.length ? `<p class="pop-line">⌛ Elders near the end of their age bar: ${old.map(s => `<button class="simlink" data-open-sim="${s.guid}">${esc(fullName(s))}</button> <span class="hint">(${daysTxt(elderLeft(s))})</span>`).join(", ")}</p>` : "")
     + warn.map(x => `<p class="pop-line" style="color:var(--warn)">⚠ ${esc(x)}</p>`).join("") + `</div>`;
 }
 async function openStats() {
@@ -13627,7 +13788,7 @@ function sortVal(s, key) {
   if (key === "bday") return bday(s)?.days ?? null;
   if (key === "looks") return LOOK_RANK[mine(s, "looks")] ?? null;
   if (key === "notes") return notesFor(s.guid).length || null;
-  if (key === "asp_points" || key === "level") return num(s[key]);
+  if (key === "asp_points" || key === "happiness" || key === "level") return num(s[key]);
   if (key === "generation") return num(autoValue(s.guid, key));
   if (key === "role") return autoValue(s.guid, key) || null;
   if (key.startsWith("sk_")) return num(s.skills?.[key.slice(3)]);

@@ -17,6 +17,62 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Lots, furniture and objects, part 1** (3D plan C, Studio 1.05; 11 Dec):
+  - **Furniture on its joints.** A piece's mesh with no joint list hangs on the scene-graph node it's named after
+    (`<model>_<node>_gmdc`), as the game draws it. Dining chairs (0.30 m up), bar stools (0.554 m) and the Murphy bed
+    were drawn sunk into the floor; their seat tops now match the research on 46 of 46 dining chairs and 17 of 17
+    stools within 1 cm. Sofas, loveseats and living chairs were already right.
+  - **Every piece's own places** (`face3d.object_nodes`, `object_places`): each slot, route, grip and surface point in
+    its scene graph, placed through its parents, and for beds the places Sims lie (pillow end only, each side's route
+    and whether it's mirrored). Part D uses them.
+  - **Base-game lots** store their things in an older record layout (versions 15 and 16), which was skipped: 3,330
+    more things are now drawn. The first lot opened after a start takes 2.9 s, down from 7.0 s, as the lot tables are
+    kept in the data folder.
+  - **The bowl** a Sim eats from sits on the table's own eating slot when they're at one of its places.
+  - **Double-click** on a lot lands on the ground or floor under the pointer, on any storey.
+  - **Hot tubs.** Add furniture has a hot tub (the raised one). Its four corner seats come from its own file
+    (`slot0-3_grip`, each facing the middle), and On furniture offers soaking, chatting, leaning back and floating,
+    each played from the seat slot as the game plays them: the Sim's hips 0.123 m above the seat, which is 0.457 m
+    below the slot (research list D 1b). Teens, adults and elders; the game has no child hot tub clips.
+  - **Custom content on lots.** Things, floors, wallpapers, fences and roofs from the game's Downloads folder are drawn
+    on a lot as the game's own are: Downloads' parts are looked up before the game's, as the game loads them, and
+    only packages holding an object, a recolour or a lot covering are read (clothes and hair cost nothing). Tried
+    on a scratch copy of 113 Wright Way with a lamp and two floors and a wallpaper from Mod The Sims: the floor
+    under the house, which showed the grass before, is the custom mosaic, and three of the seven lamps are drawn
+    (the rest are among the things left out to keep the lot quick).
+  - **Lamps on at sunset and night.** With the scene's light at Sunset or Night, a lot's lamps take their lit
+    materials, as the game swaps them when a light goes on (977 of the game's 982 unlit lamp parts have a lit twin,
+    698 with a brighter picture of their own). Changing the light redraws the lot.
+  - **Diagonal floors.** A floor tile beside a diagonal wall is drawn in both its coverings, each half its own, so
+    a floor meets the next along the wall instead of in steps. A tile's four numbers are its quarters, the triangles
+    to its x-1, y+1, x+1 and y-1 edges, found from 2,154 half-floored tiles on the installed lots.
+  - **Sitting on the floor.** Body pose has Sitting on the floor, legs crossed: the game's cross-legged idle, as at a
+    campfire or hanging out, with the hips 0.083 m up (research list D 1a). Children too.
+- **Faces and photo Sims, part 1** (3D plan B; 11 Dec):
+  - **Create-a-Sim's view as the game's camera** (from the game's camera settings, research R10): it opens where the
+    game's face step opens for the Sim's age (0.67 m from an adult or elder, 0.68 a teen, 0.56 a child, and now 0.46
+    a toddler, who had no Create-a-Sim view before), and the wheel moves it in and out between the game's own limits
+    (0.53 to 0.80 m for an adult) along the game's slightly downward line. The lens is 54 degrees wide whatever the
+    window's shape (it was 32 degrees tall, so a tall window showed less across). The view is kept with a saved
+    scene and comes back when it's opened. The teen camera sat 5.7 cm too high (aimed above the forehead); it's now
+    at the game's height. Camera points on the timeline still use the usual lens.
+  - **Changing a photo Sim's hair colour** now changes their chosen hairstyle to the same style in the new colour.
+    It used to keep the old colour until the hairstyle was chosen again.
+  - **A photo Sim put in the game with no hairstyle chosen** goes in with the hairstyle Studio shows them in. It used
+    to keep the hairstyle of the game's own Sim they're built from, or where that was a hat, the first hairstyle in
+    the game's list (Bigfoot's, for men).
+  - **Babies lists photo Sims as parents.** Both parent menus have a My photo Sims group (teens and older). With a
+    photo Sim chosen, Open in Scene brings both parents and a possible child of theirs, made the way Scene's Their
+    child makes it. The colour chances and face parts still need two Sims from the neighbourhood. Scene also finds a
+    photo Sim made since it last listed them (it used to say they weren't there any more).
+  - **Game portrait view.** View has Game portrait: the game's own portrait camera (3.39 m away, 8.5 degrees across the
+    picture's shorter side, level with the middle of the face). A test on 40 saved Sims (below, R9) found the game
+    poses most portraits in Photo pose 6, so a Sim in that pose looks as their saved portrait does.
+  - **Short grey hair is found in a photo.** The photo's hair finder took short grey or white hair for something else,
+    so an elder's crop matched nothing and the closest hairstyle was a guess (a ponytail for a close crop). Grey above
+    the forehead now counts as hair: on the hairstyle test the two short grey crops went from almost no match to 0.71
+    and 0.63, no other Sim's pick got worse, and no pick changed on 34 photos of people without grey hair (a bald man
+    stays bald).
 - **1.03** (fixes from a review of 0.89-1.02; 10 Dec): a separate reading of the dance code found these, each checked
   and fixed. Couples (1.00): two people's key poses were thinned against each other, so interleaved ones fell to a
   few long moves; now each is kept 3 frames from the last kept (Hiplet's pair: 7 of 27 moves shared, against 5 of
@@ -89,10 +145,10 @@ Create parts) fill the window.
   seven interactions (`KID_KINDS` "a2b"): Carry them (the game's carrying idle,
   `a-idle-carrybaby-breathe` with the baby's own), Hold and bounce, Nuzzle, Pat their back, Bounce in the air, and
   the two portrait holds (left and right arm). The portrait poses are made in one space; for the others the game
-  puts the baby at a slot on the carrier that neither half names, so the baby's half is moved forward and up
-  (`BABY_PLACE`) to where the carrier's hand targets (on the baby's bottom and back: `bottomtarget_surface`,
-  `spine_grip`) are within an arm's reach all through and the baby is as far from the carrier's spine as in the
-  game's own portrait holds (0.19-0.21 m). The pat's unused first target for the left hand (weight 0 all through)
+  hangs the baby from a slot on the carrier (since 1.04, part D: `BABY_HUNG`, the standing holds from `root_grip`,
+  the baby's keyed root taken in that bone's frame every frame; Carry them and Bounce in the air keep 0.95's
+  `BABY_PLACE`, moved forward and up by an amount found by trying, which matches the game's two-arm cradle). The carrier's hands hold the
+  baby's bottom and back (`bottomtarget_surface`, `spine_grip`). The pat's unused first target for the left hand (weight 0 all through)
   is dropped so that hand holds the baby. "Fit everyone in" allows for a frame shorter than a grown Sim, so a lone
   baby lying down (or a lone pet) is no longer zoomed three times too close. 63 of 63 regression hashes and all
   23,513 per-Sim outputs unchanged.
@@ -124,7 +180,8 @@ Create parts) fill the window.
   centimetres sitting, 32 cm along the hip lounging) and its turn on the target's own channel; `_bound_hands` poses
   the arms there. Studio's own resting places (0.8) are now used only where a hand's point isn't one of the Sim's;
   no use needs them today. The fireplace hands stay in the room (the clip holds both by the first target). The
-  bowl is drawn only while a dining table is within reach of the Sim, and a scene saved before 0.91 with someone
+  bowl is drawn only while a dining table is within reach of the Sim (1.05: on that table's own eating slot when the Sim
+  sits at one of its places), and a scene saved before 0.91 with someone
   eating or dozing standing (hips more than 20 cm above the seated pose) takes the seated pose when it's opened.
 - **0.92** (dancing in the game's own moves; 10 Dec): Move like a Sims 2 animation now matches each move of a copied
   dance (key pose to key pose, so beat to beat where the song has one) to the nearest stretch of the same length in
@@ -859,9 +916,17 @@ Create parts) fill the window.
     bed as face3d lays its bed pairs: `KID_BASES`).
   - **Held hands:** halves that hold the other Sim only by the game's second hand targets now reach them in every
     Studio pair, not only the carries (`_with_first_targets`): a romantic booth pose's arm goes round the other Sim
-    instead of out to the side. That also reaches the children's slow dance, pillow fight (the pillow kept in their
-    own right hand, as face3d does for adults) and dance on their feet.
+    instead of out to the side. That also reaches the children's slow dance, pillow fight (since 1.04 the left hand
+    on the pillow's far corner, the pillow hung from their right hand grip in its own clip, as face3d does for
+    adults; the pillow itself drawn in their hands, `pair_prop`, stiff as at its clip's start) and dance on their
+    feet.
   - **On furniture:** Bouncing on it and Lounging with the remote on a sofa, Laughing at TV in bed.
+  - **The crib** (1.04, part D, R5): a piece of its own in Add furniture (face3d.OBJECTS "crib", the game's
+    cribCheap and its other styles, `OBJ_FAMILY`), with its one place at the game's `slot_crib_0`. A baby on it
+    lies awake, asleep or crying in the game's own crib loops (`USES` "u-crib...", the "b2o-crib-..." clips, offered
+    to babies only), raised by the slot's 0.5 m (`CRIB_SLOT_Z`), as the scene puts a Sim at a slot's place on the
+    floor. Not in the tracker's own photo studio. Putting a baby in and lifting them out (the two-Sim hand-overs)
+    isn't there yet.
 
 - **0.37** (the rest of children and pets):
   - **Carrying a toddler:** Carry them, Snuggle and Toss in the air are back, now held properly. Both halves of the
@@ -894,8 +959,9 @@ Create parts) fill the window.
   - **Children on furniture:** a child's poses on a seat or bed are lined up against a child's own sitting idle
     (`c-idle-outdoor-chairliving-deepbreath` and the rest), as an adult's are against an adult's, so a child lounging
     on a sofa lies along the seat rather than beside it (only across the floor: the height is the pose's own).
-  - **Pets' back legs:** each back paw has a handle; the knee and calf bend to reach and the thigh stays (the
-    two-bone reach then lands the paw exactly; from the thigh it missed by 15 cm).
+  - **Pets' back legs:** each back paw has a handle; the knee and calf bend to reach (a two-bone reach from the
+    thigh missed by 15 cm). Since 1.04 the hip swings first, so the hip-to-paw line points at the drag, and the
+    whole leg moves from the hip.
   - **Story pages (G6):** Photo's "Add to a story page" collects up to six shots; "Story page" lays them out two
     across with a caption under each and a title, saved as one picture.
   - **Tried and left out:** carrying a toddler (and the snuggle and toss, which start from a carry). The game aims
@@ -1374,6 +1440,12 @@ Create parts) fill the window.
   pixels) in `<data>\studio\pictures`, listed in `kept.json`, shown under "Studio pictures" on each pictured Sim's
   page with Remove and Undo; never written to the game's Album. Not yet: story pages (several shots and text as one
   picture), MP4, sound (step 9).
+- **1.04**: couple poses as the game stands them (R8, checked in game 11 Dec 2026): each half played as made, the
+  second Sim 0.7 m to the first one's left; 0.12's mirror is gone. A scene saved with a couple on one spot opens
+  with each Sim moved to where it was drawn (twice its own sideways offset across), so it looks as it did; a pose
+  saved mirrored is put back as made. Wedding line-ups put the couple on the marks either side of the middle. Two
+  elders get no couple pose, as in the game. Animations: one-offs hold their last frame, the next fades in over
+  233 ms (S3.fadePose), and Stop fades back to the pose.
 - **0.12** (owner's requests): couple poses the right way round. The game's six couple portrait poses came with each
   Sim's offset to one side mirrored, so the two stood on the wrong sides: an arm round the shoulder reached into the
   air and a kiss on the cheek missed (each hand 50-80 cm from the other Sim). Mirrored back when Scene loads a couple
@@ -1668,6 +1740,14 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   - Key kinds and fixed-point values, plain and timed, stay inside what the game's own encoders allow.
   - Keys are in time order and not past the end. Two keys may share a time, as in the game's own.
   - Every skeleton channel names a bone that skeleton has.
+  - (1.04, plan 1g) Each key's curve slopes are no steeper than the keys either side of it, so the game's curve
+    can't swing far past them. Until 1.04 the writer stored every slope as 0, which the game, drawing a Hermite
+    curve between timed keys, would show as a stop at every key; it now works each slope out from the keys either
+    side (or keeps a clip's own, with in and out slopes where they differ).
+  - (1.04) Header float 7, the size the clip was made at, is between 0.5 and 2.0: the game divides by it to fit a
+    clip to a Sim (0.94 on its teen-made clips, 1.0 on adults'). The writer used to leave it at 0 and now writes
+    1.0. Nothing in Studio saves an animation yet: a clip written this way is loaded in the Legacy game (part 4b of
+    the 3D plan) before any dance or pose is saved for players.
 - **Property sets.** Binary (as Body Shop writes them) or XML. An XML value must be the kind its label says: a
   number in range, true or false, or a real number.
 - **Checked twice.** The checker reads every byte before writing and again from the disk afterwards.
@@ -1716,28 +1796,27 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 
 - Voices (0.84): the mood list comes from the event names and may put a few lines in the wrong mood; 1,478 of an
   adult's lines are under "Everything else". Pitch is not changed per Sim.
-- Lots (0.83, 0.85): custom objects and custom floors (Downloads) aren't drawn yet, nor are lights lit, doors open
-  or things animated. Custom wallpapers, fences and roofs (Downloads) keep the lot's low-detail picture: the
-  catalogue readers look only in the game's folders, and the Legacy copy has no custom content to check them on. The
-  first lot opened after starting takes 2-3 seconds longer while the game's catalogue and ground textures are read.
-  A floor's tile
-  is drawn whole in its most common covering (diagonal floors show one of their two). Things on the lot can't be
-  recoloured or added to from the lot's own catalogue (Add furniture covers the game's pieces). Double-clicking
-  picks the spot on the plane of the floor stood on.
-- Music videos (0.75): Effects, captions and speech bubbles aren't drawn. A question left unanswered leaves that performer out
+- Lots (0.83, 0.85): doors aren't drawn open and nothing on a lot moves; lamps lit at Sunset and Night (1.05) take
+  the game's lit pictures but don't light the room. Custom fences and roofs (Downloads) are read
+  as custom floors and wallpapers are (1.05), but only those, a custom lamp and the game's own were tried on a lot.
+  Modular stairs and a few windows (windowtech) are listed as not drawn: their shapes aren't named after them.
+  Things on the lot can't be recoloured or added to from the lot's own catalogue (Add furniture covers the game's pieces).
+- Hot tubs (1.05): only the raised tub is offered, and one taken from a lot can't be sat in (the sunken tub's seats
+  are at floor level, below a lot's floor that isn't cut for it). Two Sims together in a tub (cuddles, kisses) aren't
+  offered: where the game puts the second Sim isn't decoded.
+- Music videos (0.75): there are no cross-fades between shots (the song's own video cuts are kept as they are). A
+  question left unanswered leaves that performer out
   of that shot. A shot's line-up is one place per Sim (0.86), so dancers who cross each other within a shot keep
   their own copied travel but not the crossing itself. A Sim is drawn about 3% shorter than their performer (the copy's height reading runs a little low). People the people search misses (small, far away or turned away) can't be picked, about 1 in 6
   appearances on the songs measured.
 - Copying (0.89): a sit shorter than 1.2 s (quick sit-to-stand repeats) is still copied as a half stand. The beat
-  is found only where one stands out; a live recording with a crowd gets none, and its poses stay where the person
-  paused.
+  (music videos, and from 1.05 Scene's own copies in the Sims' style) is found only where one stands out; a live
+  recording with a crowd gets none, and its poses stay where the person paused.
 - Dancing as a couple (1.00): the two Sims keep their own places and facing from the video, not the game's partner
   dance positions, so hands that hold in the game don't meet. Partner dancing unlike the game's (Lindy hop's swing)
   stays matched one by one.
-- A possible child (step 5) uses Studio's own furniture poses (0.37), not the game's plain "o-" seat poses, which
-  come only with a neighbourhood Sim's own stage.
-- Babies (0.96): a baby in arms is placed by a height and distance measured on the game's clips (the game puts it at
-  a slot on the carrier that neither half names), so it can sit a few centimetres from where the game holds it. On
+- Babies (0.96, 1.04): a baby held to bounce, nuzzle or pat hangs from the carrier's hand grip as the game's slots
+  hang it; carrying and Bounce in the air keep a height and distance measured on the game's clips. On
   their own, babies lie on the floor in the game's floor poses (in the game they're always held or in a cot, which
   Studio doesn't have). The game's sitting holds, the toss, the tummy bite and holding two babies aren't in (see
   below). A teen uses the adults' holds (the game has no teen holds); its own bounce in the air
@@ -1761,9 +1840,6 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   point all the way, at the weights the game sets).
 
 - A ghost's cause of death is chosen by hand: the game keeps it on the Sim's grave, which the tracker doesn't read.
-- Couple portrait poses (Arm round the shoulder and the rest) look the same as in the tracker's photo studio, where
-  the two Sims stand closer together than they seem to in the game: to compare in game.
-- Pets: a back paw's handle (0.36) bends the knee and calf only; the hip is turned with the rings.
 - Look-at is ours: the game's own (cIKStrategyLookAt, Code.c:1922709) is a fixed per-bone share table whose values
   need reading from the running game (see 0.47).
 - A Sim from a photo: a likeness in the game's own sliders, not a portrait (see 0.16); one photo a Sim (several
@@ -1772,8 +1848,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   looked for among adult styles; the closest clothes (0.50) by colour and how much of the arms and legs they
   cover, not pattern or cut. Elders are fitted on the adult head and drawn on the
   elder head (0.67). A photo Sim put in the game (0.73b) doesn't keep a fit or fat body shape, and the Sim Bin can
-  show an older picture of them until the game draws them again. With no hairstyle chosen they keep the hairstyle of
-  the game's Sim they're built from, which can be a hat. The photo is kept only when asked (0.49).
+  show an older picture of them until the game draws them again. With no hairstyle chosen they go in with the one Studio
+  shows them in. The photo is kept only when asked (0.49).
 - Movement from a video: depth comes from one camera, so a limb pointing straight at it can still be placed a little
   short or on the wrong side (the capture helper is the fix). Someone half out of the picture at the edge is followed
   about half the time (0.35). A close-up from behind with the legs out of view isn't tested (no clip of one yet). A
@@ -1782,12 +1858,16 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   five, and a file from this PC up to 60 MB). Fast spins can confuse which way the person faces.
 - Checked in the Legacy game on 9 Dec (0.74): an elder stands stooped in Create-a-Sim, as Studio draws them. (On
   11 Dec the game showed elders upright in borrowed adult clips, so 1.04 took the added stoop off.) Create-a-Sim's face camera, zoomed fully out, puts the pupils 185 px
-  apart at 1920 x 1080 against Studio's 190; the face step opens about 20% closer than that. A Sim who is both fit
+  apart at 1920 x 1080 against Studio's 190 at the opening distance; the face step opens about 20% closer than that.
+  Since part 1 of faces and photo Sims, Studio opens at the game's opening distance and zooms out to its farthest. A Sim who is both fit
   and fat can't be made in normal play (a fat Sim loses the weight before getting fit), so that case stays untested.
-  The Create-a-Sim view isn't kept with a saved scene, and the photo dialog doesn't suggest a body shape (Body is
-  chosen by hand).
-- Editing a photo Sim: changing the hair colour leaves a chosen hairstyle in its old colour until the hairstyle is
-  chosen again (the dialog has the styles list only for a new photo).
+  The photo dialog doesn't suggest a body shape (Body is chosen by hand). Create-a-Sim's toddler face camera sits
+  lower than a toddler's head in the game's files, so Studio's toddler view is aimed at the head like the child's
+  until a screenshot from the game shows where it really is.
+- Game portrait view (part 1 of faces and photo Sims): boys and toddlers have no photo poses in Scene's Body pose
+  menu (the game has them, `c-uipose-m01`..`08` and `p-uipose-`; the menu's list comes from the face code), and a
+  child's portrait camera height isn't known yet, so a child's portrait framing can be up to 10 px off at 256 px.
+  Which of the eight photo poses the game picks for a portrait isn't in its files: most are pose 6.
 - Face templates into the game: Create-a-Sim's template list can't be added to, only replaced (gate b, 9 Dec: the
   game, its code and Mod The Sims agree), and the tracker never replaces the game's own. So the writer keeps
   refusing templates; photo Sims would go in as a saved Sim instead, once that's tested (gates c and e).

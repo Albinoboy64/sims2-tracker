@@ -62,6 +62,9 @@ class FakePlanner:
     def _hair_db(self):
         return self.db
 
+    def hair_plan(self, sex, colour, prefer, rnd):   # (B: the hairstyle Studio draws a photo Sim in with none chosen)
+        return {age: ["hair_" + ("grey" if age == 4 else colour)] for age in range(5)}
+
     def bottom_for(self, top, age, sex):
         return None
 
@@ -138,6 +141,25 @@ def replace(raw, t, change, inst=None):
             d = change(d)
         res.append(tuple(e[:4]) + (d,))
     return w.package_bytes(res)
+
+
+@unittest.skipUnless(ss is not None, "needs the Studio")
+class PickHairTests(unittest.TestCase):
+    """(B) With no hairstyle chosen, a photo Sim goes into the game in the hairstyle Studio draws them in, never the
+    premade's own (often a hat) or the alphabetically first style (Bigfoot's, for men)."""
+
+    def planner(self):
+        parts = [{"key": "k:" + nm, "group": nm.rsplit("_", 1)[0], "sex": "m", "colour": nm.rsplit("_", 1)[1], "ages": 8, "clone": False, "name": nm}
+                 for nm in ("amhairbigfoot_brown", "amhairshort_brown", "amhairshort_black", "amhairmessy_brown")]
+        db = {"parts": parts, "by_key": {p["key"]: p for p in parts}}
+        return types.SimpleNamespace(_hair_db=lambda: db, hair_plan=lambda sex, colour, prefer, rnd: {3: ["amhairmessy_" + colour, "amhairshort_" + colour]})
+
+    def test_chosen_style_in_its_colour(self):
+        self.assertEqual(ss.pick_hair(self.planner(), "k:amhairshort_black", None, "m", 3, "brown"), "k:amhairshort_brown")
+
+    def test_no_style_gets_what_studio_draws(self):
+        self.assertEqual(ss.pick_hair(self.planner(), "", "k:amhairhatcowboydome_brown", "m", 3, "brown"), "k:amhairmessy_brown")
+        self.assertEqual(ss.pick_hair(self.planner(), "", "k:amhairshort_brown", "m", 3, "black"), "k:amhairshort_black")   # (the plan's first that comes in black)
 
 
 @unittest.skipUnless(HAVE, "needs the Studio and the Legacy copy's install")

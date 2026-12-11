@@ -120,7 +120,7 @@ def change_text(c, label, names, subject_name=""):
     if f == "picture":
         return f"New picture: {new}" if new else "A new picture in the album"
     if f == "new":
-        return "Appeared in your save"
+        return "New baby" if c.get("baby") else "Appeared in your save"
     if f == "gone":
         return "Left the save (moved away, deleted or merged)" if new else "Came back to the save"
     if f == "dead":

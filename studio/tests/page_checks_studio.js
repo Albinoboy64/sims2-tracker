@@ -537,7 +537,7 @@
     await check("Studio: the rebuilt layout: menus open and close, every top-bar choice is still there", async () => {
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
       for (const id of ["scUndo", "scRedo", "scPhoto", "scAnim", "scSave", "scOpen", "scKeys", "scClose"]) ok(q("#" + id), id + " is in the top bar");
-      eq(qa("#scTop [data-sc-view]").length, 7, "View has the six views (0.72: Create-a-Sim) and the starting view");
+      eq(qa("#scTop [data-sc-view]").length, 8, "View has the seven views (0.72: Create-a-Sim; B: Game portrait) and the starting view");
       q("#scViewMenu").click();
       ok(!q("#scViewMenu + .sc-menu-pop").hidden, "View opens");
       q("#scCv").dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
@@ -905,8 +905,6 @@
       await closeScene();
     });
 
-    const rest = errors.splice(0);
-    await fetch("/__page_checks", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({checks, errors: rest})});
     await check("Studio: Babies' Open in Scene brings both parents and their possible child", async () => {
       const S = StudioScene.state, a = sim("Arthur"), b = sim("Beatrice");
       openPanel({kind: "baby", a: a.guid, b: b.guid}); await sleep(200);
@@ -919,6 +917,81 @@
       ok(/^c[0-9a-f]+d1$/.test(S.scene.sims[2].guid), "the child's own ID");
       await closeScene();
     });
+    await check("Studio: Babies lists photo Sims as parents and opens their child in Scene", async () => {   // (3D plan B)
+      const S = StudioScene.state, a = sim("Arthur"), b = sim("Beatrice");
+      const made = await api("/api/studio/photosim", {sim: {name: "Pema", sex: "f", fit: {}, tone: 3, eye: "dkbrown", brow: "combed", hair: "black"}});
+      ok(/^[0-9a-f]{16}$/.test(made?.id || ""), `the photo Sim saved: ${JSON.stringify(made)}`);
+      try {
+        openPanel({kind: "baby", a: a.guid, b: b.guid}); await sleep(200);
+        await until(() => qa("#babyB optgroup[label='My photo Sims'] option").some(o => o.value === "p" + made.id), "the photo Sim in the second picker");
+        const pick = q("#babyB"); pick.value = "p" + made.id; pick.dispatchEvent(new Event("change"));
+        await until(() => q("#babyPhotoScene"), "the photo parents' card");
+        eq(q("#babyB").value, "p" + made.id, "the photo Sim stays picked");
+        ok(!q("#babyColours") && /Pema/.test(q(".baby-card").textContent), "no colour chances, and the photo Sim named");
+        q("#babyPhotoScene").click();
+        await until(() => sceneOpen() && S.scene.sims.length === 3, "the Sim, the photo Sim and their child in Scene");
+        eq(S.scene.sims.slice(0, 2).map(r => r.photo || r.guid), [a.guid, made.id], "the Sim, then the photo Sim");
+        const k = S.scene.sims[2].kid;
+        ok(k && k.a === a.guid && k.b === "p" + made.id && k.k === "k1", `the child of both: ${JSON.stringify(k)}`);
+        await closeScene();
+        openPanel({kind: "baby", a: a.guid, b: b.guid}); await sleep(200);
+        await until(() => q("#babyB optgroup[label='My photo Sims']"), "the photo Sims listed");
+        q("#babyB").value = b.guid; q("#babyB").dispatchEvent(new Event("change"));
+        await until(() => q("#babyColours") && !q("#babyPhotoScene"), "two Sims from the save get the full planner again");
+      } finally { await api("/api/studio/photosim/delete", {id: made.id}); }
+    });
+    await check("Studio: dance as the game does: the game's own choosers, and a message for Sims who can't dance", async () => {   // (1.05, plan A)
+      const S = StudioScene.state, G = window.GameDance;
+      ok(G && G.FAMILIES.length === 12, "the twelve dances");
+      for (const f of G.FAMILIES) {
+        const cs = [...G.clipsOf(f.key)];
+        ok(cs.length && !cs.some(c => G.NEVER.test(c)), `${f.key}: no clip the game never picks`);
+      }
+      const run = (key, o, n = 60, ctx = null) => { const c = G.family(key).make({seed: 7, skill: 5, ...o}); return [...c.first(), ...Array.from({length: n}, () => c.next(ctx))].filter(Boolean).map(m => m.a); };
+      eq(run("rave", {}), run("rave", {}), "the same seed, the same dance");
+      const quiet = {nice: 5, active: 5, playful: 5, outgoing: 0, neat: 5};
+      ok(run("rave", {personality: quiet}).every(a => a.startsWith("a-dance-shy-")), "a shy Sim dances only the shy moves");
+      ok(!run("rave", {personality: null}).some(a => a.startsWith("a-dance-shy-")), "a Sim with no personality is never shy");
+      const alone = {around: Array(8).fill(0), cardinal: true, outgoing: 5}, crowd = {around: [0, 1, 1, 1, 1, 1, 1, 1], cardinal: true, outgoing: 5};
+      ok(!run("rave", {}, 200, alone).some(a => /turn-pos|tile2tile/.test(a)), "no turns or steps with no one near");
+      ok(run("rave", {}, 200, crowd).some(a => /turn-pos/.test(a)), "turns with dancers around");
+      eq([G.levelOf(4), G.levelOf(5), G.levelOf(749), G.levelOf(750)], [0, 1, 9, 10], "skill levels at the game's totals");
+      // (1.05, review) Stop drops the move already picked: its ending comes from the pose before it (mark), not after
+      { const c = G.family("rave").make({seed: 7, skill: 5}); let m = null, mv = null;
+        for (let i = 0; i < 400 && !(mv && /trans-posa2[bc]/.test(mv.a)); i++) { m = c.mark(); mv = c.next(null); }
+        ok(mv && m === "A" && c.end(m).length === 0 && c.end().length === 1, `a dropped change of pose isn't undone at the end (${mv?.a})`); }
+      { const c = G.family("close").make({seed: 3, skill: 5}); let m = null, mv = null;
+        for (let i = 0; i < 400 && !(mv && /transtoclosedance/.test(mv.a)); i++) { m = c.mark(); mv = c.next(null); }
+        ok(mv && (m === "slow" && /slowdance/.test(c.end(m)[0].a)), `a dropped change to the close dance ends slow (${mv?.a})`); }
+      const pr = run("practice", {}, 5);
+      eq([pr[0], pr.length], ["a-signatureidle-hobby-dance-practiceposes-start", 2], "practice poses: a start and one loop");
+      // (1.05) lip sync worked out before a sound plays: silence keeps the mouth shut, a voice opens it, the same each time
+      const kt = StudioScene.kit, ab = new AudioBuffer({length: 48000, sampleRate: 48000, numberOfChannels: 1}), ch = ab.getChannelData(0);
+      for (let i = 24000; i < 48000; i++) ch[i] = 0.3 * Math.sin(2 * Math.PI * 300 * i / 48000);
+      const lt = kt.lipTrack(ab), lt2 = kt.lipTrack(new AudioBuffer({length: 48000, sampleRate: 48000, numberOfChannels: 1}));
+      ok(lt.open.length === 60 && lt.open[20] < 0.01 && lt.open[50] > 0.5 && lt.wide[50] < 0, `the mouth from the sound (${lt.open[20]}, ${lt.open[50]}, ${lt.wide[50]})`);
+      ok(lt2.open.every(v => v === 0), "silence: no mouth");
+      const a = sim("Arthur");
+      await Studio.scene({guids: [a.guid]});
+      await until(() => sceneOpen() && S.scene.sims.length === 1, "a Sim in the scene");
+      eq(kt.blinkSeed(S.actors[0]), kt.blinkSeed(S.actors[0]), "blinks from the Sim's own id");
+      // (1.05) a music video's frames get the scene's captions, a bubble pointing where the video has the Sim's head
+      const was = S.scene.captions, asked = [];
+      S.scene.captions = [{id: "t1", kind: "speech", text: "Hi", x: 0.5, y: 0.25, who: a.guid}];
+      try {
+        const src = document.createElement("canvas"), out = document.createElement("canvas"); src.width = out.width = 320; src.height = out.height = 180;
+        const g = out.getContext("2d");
+        kt.compose(src, g, 320, 180, {headShare: guid => { asked.push(guid); return {x: 0.5, y: 0.9}; }});
+        ok(kt.fxOn() && asked[0] === a.guid && g.getImageData(160, 45, 1, 1).data[3] > 0 && g.getImageData(160, 110, 1, 1).data[3] > 0, "the bubble and its tail drawn on the frame");
+      } finally { S.scene.captions = was; }
+      S.sel = ["s0"];
+      await StudioScene.gameDance();
+      await until(() => /Select a teen or older to dance/.test(q("#toast")?.textContent || ""), "the message for a Sim who can't be drawn");
+      ok(!S.playing, "nothing plays");
+      await closeScene();
+    });
+    const rest = errors.splice(0);
+    await fetch("/__page_checks", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({checks, errors: rest})});
   }
   addEventListener("load", () => setTimeout(() => run().catch(e => fetch("/__page_checks", {
     method: "POST", headers: {"Content-Type": "application/json"},

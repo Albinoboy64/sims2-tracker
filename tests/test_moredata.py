@@ -40,6 +40,19 @@ class SimDetails(unittest.TestCase):
         self.assertNotIn("born_personality", S._extra_fields(odd, 0x36, 0, None))
 
 
+class AgeCountdown(unittest.TestCase):
+    """Part 6 of the 3D plan: the age countdown is person data 91 (0xC2, signed), and 0x144 (person data 156) is the
+    stage's full length, which the tracker read as the days left until December 2026 (research note G1)."""
+    def test_countdown_and_stage_length(self):
+        self.assertEqual(S.age_countdown(sdsc("Teen", x0C2=("<h", 9), x144=("<H", 14)), 0x36), (9, 14))
+        self.assertEqual(S.age_countdown(sdsc("Child", x0C2=("<h", 0), x144=("<H", 7)), 0x36), (0, 7), "0 is the last day")
+        self.assertEqual(S.age_countdown(sdsc("Adult", x0C2=("<h", -500), x144=("<H", 28)), 0x36), (-500, 28),
+                         "signed: the Age NPCs option sets -500")
+        self.assertEqual(S.age_countdown(sdsc("Elder", x0C2=("<h", 3)), 0x36), (3, None))
+        college = sdsc("Adult", x0C2=("<h", 5), x144=("<H", 28), **{"x%03X" % S.O_AT_COLLEGE: ("<H", 1)})
+        self.assertEqual(S.age_countdown(college, 0x36), (None, None), "young adults age by semesters")
+
+
 class Inventory(unittest.TestCase):
     NAMES = {1: "Disease - Token", 2: "Token - Disease Immunity", 3: "Token - Hobby - Membership",
              4: "Career - Tiki", 5: "Sculpture - Table - Tiki", 6: "Memory - Love - First Kiss",
@@ -168,7 +181,8 @@ class NeighborhoodMemoriesCutShort(unittest.TestCase):
 class BaseGameWants(unittest.TestCase):
     def test_version_1_records(self):
         meet, marry = 0x0D9ACDBC, 0x0D9ACDD3   # from wants.json, as in test_saveparts
-        entry = lambda ver, inst, g: struct.pack("<IHI", ver, inst, g) + b"\x01" + struct.pack("<I", 0) + b"\0" * 8 + b"\x06"
+        # a kind 1 value takes 6 bytes in a version 7 entry and 8 in a version 8 one; then the points and a flag
+        entry = lambda ver, inst, g: struct.pack("<IHI", ver, inst, g) + b"\x01" + b"\0" * (6 if ver == 7 else 8) + struct.pack("<i", 500) + b"\x06"
         rec = (struct.pack("<II", 1, 2) + entry(8, 3, meet) + entry(7, 3, marry)
                + struct.pack("<I", 1) + entry(7, 3, meet))
         self.assertEqual(S._wants_fears(rec, 3), (["Meet", "Marry"], ["Meet"]))

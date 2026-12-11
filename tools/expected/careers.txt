@@ -1,0 +1,13 @@
+# app_regress expected differences: careers by the game's own rules (Part 6 of the 3D plan, research note G5).
+# Written before the change. Format: <glob> <reason>.
+#
+# Job performance words at the game's points: promotion possible above 15 and certain from 45, demotion below -30,
+# fired at -60 or lower. The promotion hint no longer asks for a good mood. The teen and elder part-time jobs have
+# 3 levels, not 6 (the game lists them twice), so a level 3 teen or elder is at the top.
+saves:*/page.tracker/sim/*/overview job performance words, the promotion hint, top of a teen or elder job
+owner:*/page.tracker/sim/*/overview job performance words, the promotion hint, top of a teen or elder job
+# Found by the compare, not listed beforehand: a household's "Next promotions" no longer offers a level 3 teen or
+# elder a promotion to the repeated title (Dora -> Playground Monitor). (The grid's Job Perf. column isn't shown by
+# default, so it doesn't differ.)
+saves:*/page.tracker/family/*/members Next promotions: no promotion past level 3 in a teen or elder job
+owner:*/page.tracker/family/*/members Next promotions: no promotion past level 3 in a teen or elder job

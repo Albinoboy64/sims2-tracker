@@ -44,8 +44,20 @@
   const keepTurn = (a, i, q) => { const W = world(a), p = a.parent[i]; a.q[i] = qmul(p < 0 ? [0, 0, 0, 1] : conj(W[p].q), q); };
   // bend upper and mid (shoulder and elbow, hip and knee) so that end reaches target, the joint bending the way it
   // does now, end keeping its turn (face3d._two_bone). Too far away: as far as the limb goes, pointing at it.
-  // pole (optional): a point the elbow or knee bends towards; without it the joint keeps the way it bends now
+  // pole (optional): a point the elbow or knee bends towards; without it the joint keeps the way it bends now.
+  // upper as [hip, upper] (Studio 1.04, part D: a pet's back leg, three bones above the paw): the hip swings first so
+  // the line from it to the end points at the target, then upper and mid bend for the distance; the end keeps its turn
   const reach = (a, upper, mid, end, target, pole = null) => {
+    if (Array.isArray(upper)) {
+      const [hip, up] = upper, H = a.at[hip], E0 = a.at[end];
+      if (H === undefined || E0 === undefined) return reach(a, up, mid, end, target, pole);
+      const W0 = world(a), endQ0 = W0[E0].q, from = unit(sub(W0[E0].t, W0[H].t)), to = unit(sub(target, W0[H].t));
+      const ax = cross(from, to), s = len(ax);
+      if (s > 1e-6) turnWorld(a, H, scale(ax, 1 / s), Math.atan2(s, dot(from, to)));
+      const ok = reach(a, up, mid, end, target, pole);
+      keepTurn(a, E0, endQ0);
+      return ok;
+    }
     const [U, M, E] = [upper, mid, end].map(n => a.at[n]);
     if ([U, M, E].some(i => i === undefined)) return false;
     let W = world(a);
@@ -617,6 +629,54 @@
     const th = Math.acos(d), k0 = Math.sin((1 - t) * th) / Math.sin(th), k1 = s * Math.sin(t * th) / Math.sin(th);
     return a.map((c, i) => k0 * c + k1 * b[i]);
   };
+  // (Studio 1.04, plan 2b) changing from one animation or pose to another as the game does: over 233 ms (half the
+  // clip if it's shorter than 467 ms), a straight-line weight, each bone's turn and place blended relative to its
+  // parent (slerp, a plain blend when the turns are nearly the same), so limbs keep their length on the way. bones:
+  // [bone number] = {q, t}; a tree gives each bone's nearest drawn parent (treeOf: face3d's "parents" with the frames;
+  // treeOfSk: a skeleton). The same sums as the tracker's F3D_FADE (index.html).
+  const FADE_MS = 700 / 3;
+  const fadeMs = clipMs => Math.max(1, Math.min(FADE_MS, (clipMs || 0) / 2 || FADE_MS));
+  const treeOf = anim => {
+    if (!anim?.parents || anim.parents.length !== anim.bones?.length) return null;
+    const parent = {}, order = [], seen = new Set(), put = k => {
+      if (seen.has(k)) return;
+      seen.add(k);
+      if (anim.parents[k] >= 0) put(anim.parents[k]);
+      order.push(anim.bones[k]);
+    };
+    anim.bones.forEach((b, k) => { parent[b] = anim.parents[k] >= 0 ? anim.bones[anim.parents[k]] : -1; });
+    anim.bones.forEach((b, k) => put(k));
+    return {order, parent};
+  };
+  const treeOfSk = sk => {
+    if (!sk?.num) return null;
+    const parent = {}, order = [];
+    sk.num.forEach((n, i) => {
+      if (n < 0) return;
+      let p = sk.parent[i];
+      while (p >= 0 && sk.num[p] < 0) p = sk.parent[p];
+      parent[n] = p >= 0 ? sk.num[p] : -1; order.push(n);
+    });
+    return {order, parent};
+  };
+  const fadePose = (from, to, w, tree) => {
+    if (!from || !to || w >= 1) return to;
+    w = Math.max(0, w);
+    const out = [], order = tree?.order || to.map((x, b) => b).filter(b => to[b]);
+    const local = (P, X) => { const c = conj(P.q); return {q: qmul(c, X.q), t: qrot(c, sub(X.t, P.t))}; };
+    const lerp = (a, b) => add(a, scale(sub(b, a), w));
+    for (const b of order) {
+      const f = from[b], g = to[b];
+      if (!g) continue;
+      if (!f) { out[b] = g; continue; }
+      const p = tree ? tree.parent[b] : -1;
+      if (p === undefined || p < 0 || !from[p] || !to[p] || !out[p]) { out[b] = {q: slerp(f.q, g.q, w), t: lerp(f.t, g.t)}; continue; }
+      const lf = local(from[p], f), lg = local(to[p], g), P = out[p];
+      out[b] = {q: qmul(P.q, slerp(lf.q, lg.q, w)), t: add(qrot(P.q, lerp(lf.t, lg.t)), P.t)};
+    }
+    to.forEach((g, b) => { if (g && !out[b]) out[b] = g; });
+    return out;
+  };
   const near = (a, b, e = 1e-6) => (Array.isArray(a) ? a.every((c, i) => Math.abs(c - b[i]) < e) : Math.abs(a - b) < e);
   // (0.30) "move like a Sims 2 animation": the game's own animations go pose to pose, each move easing out of one
   // pose and into the next, where a person's movement is full of small shakes and drifts. seq: each frame's turns of
@@ -643,8 +703,8 @@
   const gameEase = t => { const x = Math.max(0, Math.min(1, t)) * 10, i = Math.min(9, Math.floor(x)); return GAME_POS[i] + (GAME_POS[i + 1] - GAME_POS[i]) * (x - i); };
   const smoothstep = t => t * t * (3 - 2 * t);
   // ease: how far along a move is at time t (0-1); over (0.72): the moves (by number) that go past where they stop by
-  // a little and come back, as a quarter of the game's moves do (by 12.5%, within half a second): the last fifth of
-  // the move is the way back
+  // a little and come back, as the game's keyed moves do (OVERSHOOT_SHARE of them, by OVERSHOOT, within half a
+  // second): the last fifth of the move is the way back
   function easeBetween(seq, keys, ease = smoothstep, over = null) {
     const out = seq.map(q => q.slice());
     for (let k = 0; k + 1 < keys.length; k++) {
@@ -656,9 +716,12 @@
     }
     return out;
   }
-  const OVERSHOOT = 0.125;
+  // (1.05, plan A) the research recount (anim_dance_sit_hands.md): the game's timed channels, keys with their own
+  // curves as Studio's key poses are, overshoot in 15.7% of moves, by a median 8%; the 25% at 12.5% (0.72's figures)
+  // was the frame-by-frame channels', which are captured motion rather than keys
+  const OVERSHOOT = 0.08, OVERSHOOT_SHARE = 0.157;
   // the moves of one bone's turns (seq) between keys that the game would carry past (0.72): of the moves of 10 degrees
-  // or more, the biggest quarter (the game's own share is 25.3%)
+  // or more, the biggest OVERSHOOT_SHARE
   function overshootMoves(seq, keys) {
     const big = [];
     for (let k = 0; k + 1 < keys.length; k++) {
@@ -666,7 +729,7 @@
       if (d >= 10 * deg) big.push([d, k]);
     }
     big.sort((x, y) => y[0] - x[0]);
-    return new Set(big.slice(0, Math.round(big.length / 4)).map(x => x[1]));
+    return new Set(big.slice(0, Math.round(big.length * OVERSHOOT_SHARE)).map(x => x[1]));
   }
   // a turn made bigger (by k, 1.12 = 12% more) away from where the bone rests
   const exaggerate = (q, rest, k) => qnorm(slerp(rest, q, k));
@@ -695,6 +758,14 @@
     t(near(W[3].q.map(Math.abs), handQ.map(Math.abs), 1e-6), "reaching keeps the hand's turn");
     reach(arm, "upper", "mid", "end", [0, 5, 0]);
     t(len(world(arm)[3].t) <= 0.6 + 1e-6, "a point out of reach: as far as the arm goes");
+    // (1.04) a pet's back leg, three bones above the paw: the hip swings and the paw still lands, keeping its turn
+    const leg = skeleton([["root", -1, 0, 0, 0, 0, 1, 0, 0, 0], ["thigh", 0, 1, 0, 0, 0, 1, 0, 0, 0], ["knee", 1, 2, 0, 0, 0, 1, 0, 0.2, 0],
+                          ["calf", 2, 3, 0.2, 0, 0, 0.98, 0, 0.2, 0], ["foot", 3, 4, 0, 0, 0, 1, 0, 0.2, 0]]);
+    const pawQ = world(leg)[4].q, thighQ = leg.q[1].slice();
+    reach(leg, ["thigh", "knee"], "calf", "foot", [0.25, 0.4, 0.05]);
+    t(near(world(leg)[4].t, [0.25, 0.4, 0.05], 1e-4), "a back paw reaches its point");
+    t(!near(leg.q[1], thighQ, 1e-3), "the hip swings with the paw");
+    t(near(world(leg)[4].q.map(Math.abs), pawQ.map(Math.abs), 1e-6), "the paw keeps its turn");
     const cp = copySk(arm); cp.q[1][0] = 9;
     t(arm.q[1][0] !== 9, "a copied skeleton is its own");
     // limits: an elbow can't bend past 150 degrees or backwards; a head can't turn past 40
@@ -753,6 +824,17 @@
     const qn = axisQ([0, 0, 1], 90 * deg).map(c => -c);   // (the same turn written the other way)
     t(near(slerp([0, 0, 0, 1], qn, 0.5).map(Math.abs), axisQ([0, 0, 1], 45 * deg)), "the shorter way round, however the turn is written");
     t(near(slerp(q90, q90, 0.3), q90), "between a turn and itself it stays");
+    // (1.04) a fade between two poses: the ends are the poses, and an arm keeps its length half way
+    const fArm = skeleton([["root", -1, 0, 0, 0, 0, 1, 0, 0, 0], ["up", 0, 1, 0, 0, 0, 1, 0, 0, 1.4], ["fore", 1, 2, 0, 0, 0, 1, 0.3, 0, 0], ["hand", 2, 3, 0, 0, 0, 1, 0.3, 0, 0]]);
+    const fDown = copySk(fArm), fUp = copySk(fArm);
+    fDown.q[1] = axisQ([0, 1, 0], 80 * deg); fUp.q[1] = axisQ([0, 1, 0], -80 * deg); fUp.q[2] = axisQ([0, 0, 1], 60 * deg);
+    const Bd = bonesOf(fDown, world(fDown)), Bu = bonesOf(fUp, world(fUp)), tr = treeOfSk(fArm);
+    t(near(fadePose(Bd, Bu, 0, tr)[3].t, Bd[3].t, 1e-9) && near(fadePose(Bd, Bu, 1, tr)[3].t, Bu[3].t, 1e-9), "a fade starts and ends on its poses");
+    const fMid = fadePose(Bd, Bu, 0.5, tr);
+    t(Math.abs(len(sub(fMid[2].t, fMid[1].t)) - 0.3) < 1e-9 && Math.abs(len(sub(fMid[3].t, fMid[2].t)) - 0.3) < 1e-9, "half way through a fade the arm keeps its length");
+    t(near(fadeMs(5000), FADE_MS) && near(fadeMs(300), 150), "a fade takes 233 ms, or half a short clip");
+    const tf = treeOf({bones: [3, 1, 2], parents: [2, -1, 1]});
+    t(tf.order.join() === "1,2,3" && tf.parent[3] === 2 && tf.parent[1] === -1, "the frames' parents put each bone after its parent");
     // an elbow sent towards a pole bends that way, and the hand still reaches
     const limb = skeleton([["root", -1, 0, 0, 0, 0, 1, 0, 0, 0], ["up", 0, 1, 0, 0, 0, 1, 0, 0, 0], ["mid", 1, 2, 0, 0, 0, 1, 0, 0.3, 0], ["end", 2, 3, 0, 0, 0, 1, 0, 0.3, 0]]);
     reach(limb, "up", "mid", "end", [0, 0.4, 0], [0, 0.2, 1]);
@@ -842,8 +924,8 @@
       t(sp10.every((v, i) => Math.abs(v - GAME_SPEED[i] * 10 / GAME_SPEED.reduce((s, x) => s + x, 0)) < 1e-9) && gameEase(0) === 0 && Math.abs(gameEase(1) - 1) < 1e-12, "the game's own ease");
       const long = Array.from({length: 21}, (_, f) => axisQ([0, 0, 1], (f < 11 ? 0 : 80) * deg));
       const over = easeBetween(long, [0, 20], gameEase, new Set([0])), peak = Math.max(...over.map(q => angleOfQ(q)));
-      t(Math.abs(peak - 90 * deg) < 1e-6 && near(over[20], long[20], 1e-9), "a move carried 12.5% past and back");
-      t(overshootMoves([axisQ([0, 0, 1], 0), axisQ([0, 0, 1], 50 * deg), axisQ([0, 0, 1], 45 * deg), axisQ([0, 0, 1], 5 * deg), axisQ([0, 0, 1], 25 * deg), axisQ([0, 0, 1], 60 * deg)], [0, 1, 2, 3, 4, 5]).has(0), "the biggest quarter of the moves are carried past");
+      t(Math.abs(peak - 80 * (1 + OVERSHOOT) * deg) < 1e-6 && near(over[20], long[20], 1e-9), "a move carried OVERSHOOT past and back");
+      t(overshootMoves([axisQ([0, 0, 1], 0), axisQ([0, 0, 1], 50 * deg), axisQ([0, 0, 1], 45 * deg), axisQ([0, 0, 1], 5 * deg), axisQ([0, 0, 1], 25 * deg), axisQ([0, 0, 1], 60 * deg)], [0, 1, 2, 3, 4, 5]).has(0), "the biggest moves are carried past");
     }
     // (0.31) a twitch in a turn series is put back; a steady fast turn isn't
     {
@@ -865,5 +947,6 @@
     return bad;
   }
   window.S3 = {qmul, conj, qrot, add, sub, scale, dot, len, unit, cross, axisQ, deg, fromAxes, skeleton, copySk, world, bonesOf,
+               FADE_MS, fadeMs, treeOf, treeOfSk, fadePose,
                turnWorld, keepTurn, reach, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, boneFrame, swingTwist, fromSwingTwist, poseScore, bodyHits, bestFit, SCORE_JOINTS, softClampPose, pushOut, bodyRoot, fixDepth, leanFix, steadyTurns, steadyNumbers, keyPoses, easeBetween, gameEase, overshootMoves, exaggerate, fingerAngles, fingerPose, palmTurn, easeWrist, seatFix, FINGER_BONES, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
 })();

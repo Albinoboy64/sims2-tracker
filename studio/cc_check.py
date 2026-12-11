@@ -743,7 +743,9 @@ def read_anim_block(r, ver):
     if version not in ANIM_VERSIONS:
         raise Bad(f"The animation's data is version {version}; the tracker writes {' or '.join(map(str, ANIM_VERSIONS))}.")
     slots(r, 4)                                # places the game fills in once it's loaded
-    r.floats(9)
+    f9 = r.floats(9)
+    if not 0.5 <= f9[7] <= 2.0:                # (1.04) the stretch the clip was made at: the game divides by it
+        raise Bad("The animation's size it was made at is missing or out of range.")
     skel_len = flags >> 24
     sec = r.o
     skeleton = r.cstr(255)
@@ -840,11 +842,18 @@ def pad(r, start):
         raise Bad("The animation isn't padded the way the game writes it.")
 
 
+def slope_value(u):
+    """A stored curve slope (as face3d._slope; R11)."""
+    v = math.ldexp((u & 0x3FF) / 1024, ((u >> 10) & 31) - 21)
+    return -v if u & 0x8000 else v
+
+
 def anim_keys(r, count, kind, comp, dur, name):
     if count > MAX_KEYS or count == 0:
         raise Bad(f"The animation channel “{name}” has no keys, or too many.")
     last = -1
     limit = ANIM_LIMITS.get(comp)
+    timed = []
     for _ in range(count):
         if kind == 0:
             if comp == 4:
@@ -867,10 +876,29 @@ def anim_keys(r, count, kind, comp, dur, name):
             if abs(v) > TIMED_LIMITS[comp]:
                 raise Bad(f"The animation channel “{name}” has a value past what the game's own writer allows.")
             t &= 0x7FFF
-        r.raw(2 if kind == 1 else 4)
+        sl = r.take("H") if kind == 1 else r.take("2H")
+        sl = (slope_value(sl), slope_value(sl)) if kind == 1 else (slope_value(sl[0]), slope_value(sl[1]))
         if t < last or t > dur:      # (the game's own sometimes give two keys the same time)
             raise Bad(f"The animation channel “{name}” has keys out of order or after its end.")
         last = t
+        timed.append((t, v, sl))
+    curve_ok(timed, name)
+
+
+def curve_ok(keys, name):
+    """(1.04) Each key's slopes no steeper than the segments either side of it (with room for the stored slopes'
+    rounding), so the game's curve between keys can't swing far past them; the writer's curve_slopes always is."""
+    for i, (t, v, (a, b)) in enumerate(keys):
+        j = i - 1
+        while j >= 0 and keys[j][0] == t:      # the nearest keys at another time (as dbpf_write._neighbours)
+            j -= 1
+        k = i + 1
+        while k < len(keys) and keys[k][0] == t:
+            k += 1
+        near = [abs(keys[x][1] - v) / (abs(keys[x][0] - t)) for x in (j, k) if 0 <= x < len(keys)]
+        steep = max(near, default=0.0) * 1.01 + 1e-9
+        if abs(a) > steep or abs(b) > steep:
+            raise Bad(f"The animation channel “{name}” has a curve steeper than its keys.")
 
 
 # ---------------------------------------------------------------- other resources

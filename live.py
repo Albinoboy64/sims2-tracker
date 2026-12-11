@@ -35,12 +35,14 @@ def index(offset):
 SKILL_IDX = {k: index(o) for k, o in sd.SKILLS}
 PERSONALITY_IDX = {k: index(o) for k, o in sd.PERSONALITY}
 I_JOB_PERF, I_FATNESS, I_AGE_DAYS = index(sd.O_JOB_PERF), index(sd.O_FATNESS), index(sd.O_AGE_DAYS_LEFT)
+# The age countdown is person data 91 (sims2data.O_AGE_DAYS_LEFT). Live links 16 to 18 asked for 156 instead, the
+# stage's full length, which never counts down: their age reading isn't used, and Live asks for the update (19).
+AGE_BRIDGE = 19
 I_ASP_POINTS, I_INFLUENCE, I_REPUTATION = index(sd.O_ASP_POINTS), index(sd.O_INFLUENCE), index(sd.O_REPUTATION)
 I_HOBBY, I_INTERESTS, I_NID = index(sd.O_HOBBY_ENTHUSIASM), index(sd.O_INTERESTS), 31
 # The aspiration meter: the game's "Aspiration Score" (its PersonData table, read in game 2026-12-02: -17 and 31 for
-# two teens), below 0 towards aspiration failure, above towards platinum. Which values make each colour of the
-# meter hasn't been checked in game, so the page shows a bar with the needs' Low / OK / High words, not the game's
-# colours (7.49).
+# two teens), from -100 to 100. Its levels come from the game's "Aspiration - Get Level" (research note G2, Part 6):
+# platinum from 75, gold from 50, then 25, 0 and -50; failure at -99 or lower. The page names them (aspWord).
 I_ASP_SCORE = 160
 # The game's own motive numbers (its MotiveIndex table, read in game 2026-12-02); -100 to 100.
 NEEDS = [("hunger", 7), ("comfort", 6), ("bladder", 9), ("energy", 5), ("fun", 15), ("social", 14),
@@ -194,8 +196,8 @@ def sim_fields(person, motives, saved=None):
         out["performance"] = max(-100, min(100, _s16(person[I_JOB_PERF])))
     if I_FATNESS in person and saved.get("fitness") is not None:
         out["fitness"] = round(100 - min(max(person[I_FATNESS], 0), 1000) / 10)
-    if I_AGE_DAYS in person and saved.get("age_days_left"):
-        out["age_days_left"] = person[I_AGE_DAYS] or saved["age_days_left"]
+    if I_AGE_DAYS in person and saved.get("age_days_left") is not None:
+        out["age_days_left"] = _s16(person[I_AGE_DAYS])   # 0 and below are real values (the last day, overdue)
     if I_ASP_POINTS in person:
         out["asp_points"] = max(person[I_ASP_POINTS], 0) * 10
     if I_ASP_SCORE in person:
@@ -239,7 +241,8 @@ def for_hood(snap, inst_id, hood_of, key_of=None):
     out = {"hood": key if h else None, "where": snap["where"], "age": round(snap["age"], 1), "ms": snap["ms"],
            "clock": clock_text(snap["clock"]), "sims": {}, "rels": [], "new": [], "household": None, "lot": None,
            "lot_id": None, "area": None, "unseen": [], "changes": {}, "days_since_save": None,
-           "selected": None, "funds": None, "weather": snap.get("weather") or {}, "home": home(snap["clock"])}
+           "selected": None, "funds": None, "weather": snap.get("weather") or {}, "home": home(snap["clock"]),
+           "old_ages": bool(snap.get("bridge")) and snap["bridge"] < AGE_BRIDGE}
     if not h:
         return out
     by_nid = {s.get("instance"): s for s in h["sims"]}
@@ -283,14 +286,16 @@ def for_hood(snap, inst_id, hood_of, key_of=None):
     if f:
         # Sim days played since the household's last save: how far its Sims' age bars have dropped, the way Rotation
         # counts a turn (the median, so one odd Sim doesn't skew it; a Sim who grew up meanwhile doesn't count) (7.49)
-        # (audit after 7.51: a baby who became a toddler has a new, shorter bar, so the "drop" was too small; and
-        # a bar of 0, which the Sim's fields replace with the saved value, counted as no days)
+        # (audit after 7.51: a baby who became a toddler has a new, shorter bar, so the "drop" was too small)
+        # Part 6 of the 3D plan (December 2026): from the real countdown (person data 91, Live link 19); before that
+        # both numbers were the stage's full length, so this was always 0.
         drops = []
         adult = {"Young Adult": "Adult"}
         for g in set(f.get("members") or []):
             sv, (bar, stage) = by_guid.get(g), raw.get(g, (None, None))
-            if not sv or not sv.get("age_days_left") or bar is None:
+            if not sv or sv.get("age_days_left") is None or bar is None:
                 continue
+            bar = _s16(bar)
             now = sd.AGES.get(stage)
             if now is None or adult.get(now, now) != adult.get(sv.get("age"), sv.get("age")):
                 continue   # grew up since the save (or the stage isn't known): their bar started again

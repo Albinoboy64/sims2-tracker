@@ -1,0 +1,2 @@
+# app_regress expected differences: a life state needs all its bits (Part 6, item 10; research note G2).
+# Written before the change. No Sim in the save copies has person data 84's 0x4 without 0x8, so nothing should differ.

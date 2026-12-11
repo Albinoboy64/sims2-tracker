@@ -272,12 +272,17 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
 ### A Sim's Overview
 
 Next birthday, then **Life & aims** (aspiration, Aspiration Reward Points,
-zodiac, hobby, Lifetime Want, their goals), **Work & money** (career,
+lifetime happiness with the Aspiration Benefit Points it has unlocked and how far
+it is to the next one, zodiac, hobby, Lifetime Want and its points, their goals), **Work & money** (career,
 Family Funds, Talent Badges) and **Love & family** (partner, legacy role,
 turn-ons and turn-off, an estimate of what their children with their partner
 could look like, and their genes). Below that: what they still need for their
 **next promotion**, their 7 skills, 5 personality traits, and current Wants &
-Fears. A Sim (or pet) who is pregnant shows **🤰 Expecting a baby** (or twins!),
+Fears with the Aspiration points each one pays (a fear's are taken away). The tracker
+doesn't say which wants come next: the game picks them from the Sim's situation. Job performance follows the game's own rules: a promotion is possible once it's above 15 and certain from 45
+(with the skills and family friends), demotion is possible below −30, and −60 or lower means being fired. Half the
+Sim's mood is added to it each time they leave for work. Pets are promoted for the commands they're taught: their
+page shows the game's own text naming the next one. Teen and elder part-time jobs have 3 levels, pet jobs 4. A Sim (or pet) who is pregnant shows **🤰 Expecting a baby** (or twins!),
 with the father on hover; the history notes when a pregnancy starts and when
 the baby is born. The page also shows the Sim's **biography** from
 Create-a-Sim, **illness** (and when they've just got better), their **hobby
@@ -364,8 +369,9 @@ shows its description, and Lots shows the neighbourhood's own story.
     game saving the whole neighbourhood, not turns.
   - **Before the tracker:** with old copies, Keeping in step also shows the Sim
     days each household played before the tracker started, from the drop in
-    its Sims' age bars from one copy to the next (and from the last copy to the
-    tracker's first reading). The game keeps no record of real time played, so
+    its Sims' age countdowns from one copy to the next (and from the last copy to the
+    tracker's first reading). Saves the tracker recorded before December 2026 don't
+    count: it read each stage's full length then, which never goes down. The game keeps no record of real time played, so
     real time only counts from when the tracker started.
 - A household's panel lists its Sims first, with **Plan**, **Last turn** (what
   happened the last time you played them) and **While you were away** (what
@@ -374,7 +380,11 @@ shows its description, and Lots shows the neighbourhood's own story.
   your own notes, newest first, grouped by the save they came from (game events
   by the play session they happened in). A couple's changes in one save make one
   line. Chips filter by kind of change, and a list picks one household.
-- **Birthdays:** who grows up next, from each Sim's age bar.
+- **Birthdays:** who grows up next, from each Sim's age countdown. The game takes a
+  day off it at 6 pm each Sim day the household is played and changes the Sim once it
+  goes below 0, so a Sim with 2 days left grows up after 3 more Sim days. "Now" means
+  they're due: they grow up once they're awake, or the next time you play them. On
+  their last day the Sim's page says a birthday cake works.
 - **Wants before a turn:** the household up next in Rotation lists each
   Sim's wants and fears from their last save. **⬇ Rotation spreadsheet** (at
   the bottom of Rotation) downloads every household laid out like
@@ -441,6 +451,9 @@ shows its description, and Lots shows the neighbourhood's own story.
 - **Relationships:** couples first, then crushes, love triangles, best
   friends, enemies and Sims without friends, with jump chips, a household filter,
   the Baby planner for each couple and Find a partner for Sims with no friends.
+  Friends, best friends and enemies are the game's own: it marks both Sims at once when the daily score (friends)
+  or the lifetime score (best friends, enemies) reaches 50 or −50 both ways. A Sim's page shows them as that Sim's
+  Relationships panel in the game does, and "Most friends" counts the game's friends, not one Sim's daily score.
 - **Baby planner:** pick any two Sims, townies included, and see the exact
   chances for their children's hair and eye colours, skin tone and face parts.
   They are the game's own rules, read from its program and checked against a
@@ -530,11 +543,13 @@ shows its description, and Lots shows the neighbourhood's own story.
   lot**, and everyone outside the household is marked as visiting (since 7.43).
   Since 7.49 Live also shows **This turn**: the Sim days played this round against
   your turn length, counting those since the last save from how far the Sims' age
-  bars have dropped (the way Rotation counts), and how long you've been on the lot.
+  countdowns have dropped (the way Rotation counts; Live link 19 and later, as older
+  ones read the stage's length instead), and how long you've been on the lot.
   Each Sim shows their aspiration meter and Reward points, and **Since the last
   save**: whole skill points gained or lost, and relationships that moved by 5 or
-  more (the biggest three). Which meter values make each colour in the game hasn't
-  been checked, so Live shows only the bar. Since 7.50 (Live link 12) the Sim you
+  more (the biggest three). The meter is named by the game's own levels: **Platinum**
+  from 75, **Gold** from 50, OK from 0, Low from −50 and **Near failure** below that
+  (the game's aspiration failure comes at −99). Since 7.50 (Live link 12) the Sim you
   have selected in the game comes first with a **Selected** tag, and each Sim says
   what they're doing: who they're with, or the object they're using ("Using: Bed"),
   and "(on their own)" when they chose it themselves. Object names are the game's
@@ -544,8 +559,8 @@ shows its description, and Lots shows the neighbourhood's own story.
   and any rain, snow or hail on the lot. The weather hasn't been checked in the game.
   A Sim who grew up since the save is left out of the turn's Sim days, since their
   age bar started again (since 7.52). Since 7.53 Live starts with **Needs you**:
-  a need or mood in the red, someone growing up tomorrow, or job performance
-  falling (the household's own Sims only). Then the lot at a glance (game time,
+  a need or mood in the red, someone growing up at the next 6 pm, or job performance
+  low enough for a demotion (below −30) or the sack (−60) (the household's own Sims only). Then the lot at a glance (game time,
   weather, Sims here, this turn, time on the lot, money, bills, the lot's value),
   a note when ageing or free will is off, the household, **Visitors** named by
   their job (Maid, Mail Carrier, Sim Shrink...), and anyone not seen on the lot.
@@ -1059,6 +1074,15 @@ save made while the tracker happens to be reading can't be held up by it.
 Things the tracker can't do yet, or can only guess. Ideas left for later are in
 [docs/PARKED.md](docs/PARKED.md).
 
+- **Sim days from before December 2026:** until then the tracker read each life
+  stage's full length instead of the age countdown, so saves it recorded before
+  that don't add to Rotation's Sim days, and "grew up about N days before the
+  tracker" isn't shown for neighbourhoods it first read before then.
+
+- **Moving house:** a household that moves to another lot, or into or out of the
+  Family Bin, shows its new lot and money, but the Timeline doesn't list the move
+  itself. A move is listed only when a Sim joins or leaves a household.
+
 - **The Live link's folder** (Documents\EA Games\<game>\TS2Tracker) is trusted for
   history: a program that writes made-up lines there could add made-up reloads, Sim
   Shrink visits or aspiration changes. Anything able to do that could also change the
@@ -1066,7 +1090,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 
 - **Very short visits:** since 7.53 a lot saved with nothing about its household's
   Sims changed isn't counted as played, because quitting without saving rewrites the
-  lot as it was. A visit so short that nothing changed at all (no age bar, skill,
+  lot as it was. A visit so short that nothing changed at all (no age countdown, skill,
   relationship, memory or money) isn't counted either. Since 7.56 the household's
   relationships are compared too, so a short visit where they only talked counts;
   since 7.57 only when the Live link saw that household played (without it, a lot the
@@ -1132,17 +1156,13 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   tracker doesn't say it's covered.
 - **Photo studio hands on the other Sim:** the hands now go to the part of the other
   Sim the game's own animation names (the back, the neck, a shoulder, a hand), and
-  most two-Sim poses land exactly. In a pillow fight, bed play and a few moments of
-  a grapple or a big hug, the two Sims aren't yet placed exactly where the game
-  puts them, so a hand there can still be a little off or keep its own pose.
-- **Photo studio relaxing in bed:** the hands rest on the Sim's own tummy, as the
-  game's animation says. Whether their small offset is measured from the tummy or
-  from the Sim is still being checked, so they may sit a few centimetres out.
-- **Whole-body animations** (found 10 December 2026, to be fixed next): switching
-  animations cuts straight over, where the game fades over a quarter of a second;
-  and one-off animations loop round, where the game holds their last pose.
-- **Studio couple portraits** stand on the wrong sides: the game puts the second
-  Sim 0.7 m to the first one's left.
+  most two-Sim poses land exactly. In bed play and a few moments of a grapple, the
+  two Sims aren't yet placed exactly where the game puts them, so a hand there can
+  still be a little off or keep its own pose.
+- **Whole-body animations fade only between animations:** going back from an
+  animation to a still body pose (None) in 3D faces changes straight over, because
+  the still poses are drawn without bones. In the Photo studio and Studio, Stop
+  fades back.
 - **Photo studio bed spots** are worked out from the bed's shape (0.77 m from the
   headboard, a third of a metre either side of the middle of a double bed): the game
   keeps them in the bed's own model file, which isn't read yet. Right for the two beds
@@ -1250,8 +1270,33 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   The Mod Archive and backups (`modarchive.py`) are in `data\Custom Content
   Archive` (each mod once, by its SHA-256) and `data\Custom Content Backups`
   (a `list.json` per backup, and a `files.zip` if you chose the files).
-- How the save is read: aspiration reward points are stored divided by 10 at
-  SDSC 0x14E; turn-ons and turn-offs are bit flags at 0x178/0x17A and 0x17C/0x17E
+- How the save is read: the age countdown is person data 91 (SDSC 0xC2), a signed
+  number of days left in the stage. The game takes 1 off at 6 pm each Sim day while
+  ageing is on and the household is played, and changes the Sim once it's below 0
+  and they're awake (an elder dies), so each stage lasts its length plus 1 day; each
+  new stage starts it at the stage's length (person data 156, SDSC 0x144: baby 2,
+  toddler 3, child 7, teen 14, adult 28, elder 10-19 plus an aspiration bonus). A
+  birthday cake works from 0. Before December 2026 the tracker read 0x144 as the days
+  left, so its countdowns never went down: in 82 saves of the owner's game it held
+  only stage lengths, while 0xC2 reads 1 for Olive Specter and 0 for Johnny Smith,
+  premade Sims near the end of their stage (research note `rules_g1_g4_g5.md`, from
+  the game's Age controller). Checked in the game (Legacy, 11 Dec 2026): after one Sim
+  day 0xC2 went 28 → 27 (adult), 26 → 25 (elder) and 2 → 1 (baby) while 0x144 stayed;
+  after the third 6 pm the baby read −1 and stayed a baby while asleep, grew up the next
+  afternoon as a toddler with 3 of 3, and was at 2 after the next 6 pm. A second check
+  (Ottomas, 11 Dec 2026): newborn twins started at 2 of 2 and were at 0 two 6 pms later;
+  the game's notice "Tommy will grow up in just one day at 6 pm" came with Tommy at 0,
+  and he grew into a child with 7 of 7. When a Sim dies the game also empties their
+  partner and household in the same save. Aspiration reward points are stored divided by 10 at
+  SDSC 0x14E. Lifetime happiness (Free Time and later) is at 0x1BC (person data 216, 0 to
+  30,000), the Aspiration Benefit Points it has unlocked at 0x1BE (the most reached, never
+  lowered) and those spent at 0x1C0; the steps (2,000, 4,000, 6,000, 9,000, then every 3,000,
+  giving 2, 3, 4 … 9, 11, 13 and 16 points) come from the game's own LongTermAspiration
+  script. Checked on every save copy of both games (11 Dec 2026, 3,822 Sims): all within
+  0-30,000, none holding fewer points than their happiness gives, and 903 of the 1,031
+  Legacy Sims with any holding exactly one of the script's own starting values for their age. Each want and fear entry stores the points
+  it pays when it comes true (after its value, then the University influence, then a flag
+  byte), so a want tree's own score is already in it; turn-ons and turn-offs are bit flags at 0x178/0x17A and 0x17C/0x17E
   (bits 0–13 follow the game's own list, later ones are 2 places on); genes come
   from each Sim's DNA record (hair 1 black, 2 brown, 3 blond, 4 red; key 6 the
   skin tone shown, key 2 the two "skin range" genes, 1 light to 4 dark);
@@ -1468,6 +1513,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   ignored (one dated 2099 held back every later event), more than 50 notes in one
   second are taken once, and adding the Live link won't replace a different
   TS2Tracker.lua already in the Lua folder.
+  Bridge 19 (December 2026, Part 6 of the 3D plan) also reads person data 91, the age
+  countdown: bridges 16 to 18 read only 156, the stage's full length, so Live's ages and
+  Sim days since the save stood still. With an older bridge the tracker ignores its age
+  reading and Live asks for the update.
   Bridge 5 (7.31) reads a
   `keep` line in `want.txt`: the neighbour ids of the household being played
   (simulator global 9), which on a lot already holding 40 Sims take the place of
@@ -1586,7 +1635,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   "Route - Social Distance" (objects.package, Globals group 0x7FD46CD0, instance 0x227) sends a Sim to global
   routing slot 33, else one of slots 23-30, else 34, all 0.7 tiles from the other Sim (the global SLOT resource,
   instance 0x64). Make out is made facing (0 m apart: their heads 0.10 to 0.25 m apart, not 0.65 m on one spot), and
-  a pillow fight's left hand holds the pillow in the Sim's own right hand (PAIR_ATTACH, with "own:" bones). Two-Sim
+  a pillow fight's left hand holds the far corner of the pillow, which hangs from the Sim's right hand grip
+  (`r_hand_grip`) in its own animation (`o2a-`/`o2c-pillowfight-*`, PAIR_OBJECTS; before Studio 1.04 the hand went
+  to the right hand itself, so the two hands almost touched). Two-Sim
   animations are kept once worked out (the latest 16), and the furniture index is saved in the data folder as
   face3d_objects.json with each Objects package's size and time. Every 3D view keeps its parts' points and
   textures so that after webglcontextlost / webglcontextrestored it rebuilds its programs, buffers and textures and
@@ -1619,11 +1670,23 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   their materials' and textures' own resources there (read by name, the install index isn't needed). A piece's
   seats are the "slot_<n>" transform nodes in its scene graph (a sofa's three at 0.8 m apart); the sitting
   animation ("a-idle-outdoor-chairliving-deepbreath") has the Sim 0.18 m further forward than a living-room seat's
-  slot, where its back meets the cushions; a dining chair seats at its middle. Beds have no slots in their files:
-  the sleeping animations ("a2o-bed-sleep-back-loop", "a2o-bed-relax-loop-breathe", in the Objects packages) lie a
-  Sim along their x axis, head first, so the Sim stands 0.77 m from the headboard (the back, -y), turned to face
-  the foot, two side by side in a double bed. The 3D views kept only 1 m either side of the middle of the view in
-  depth; a Sim sitting far back was cut away from the front, so it's 8 m now.
+  slot, where its back meets the cushions; a dining chair seats at its middle. For beds the photo studio still uses
+  measured spots: the sleeping animations ("a2o-bed-sleep-back-loop", "a2o-bed-relax-loop-breathe", in the Objects
+  packages) lie a Sim along their x axis, head first, so the Sim stands 0.77 m from the headboard (the back, -y),
+  turned to face the foot, two side by side in a double bed. The 3D views kept only 1 m either side of the middle of
+  the view in depth; a Sim sitting far back was cut away from the front, so it's 8 m now.
+- Furniture's own places and joints (Studio 1.05): every node of a piece's scene graph (CRES) is placed through its
+  parents (face3d.object_nodes). A mesh with no joint list of its own ("<piece>_chairdining_rot_gmdc", as opposed to
+  "_tslocator_gmdc", which is in the piece's own space) hangs on the node it's named for: a dining chair's
+  chairdining_rot rests 0.30 m up (chairdining_trans 0.15 + chairdining_rot 0.15) and a bar stool's root_rot
+  0.554 m, so both were drawn sunk into the floor until 1.05 (every dining chair, 11 of 17 bar stools and the Murphy
+  bed). Seat tops then match the research's ray casts on all 46 dining chairs and 17 stools to 1 cm (median 0.492
+  and 0.712 m). Beds do have places in their files; the furniture index read only the first 300 bytes of each scene
+  graph for its name, and a graph lists 4 bytes per block before it (every double bed has 127 blocks, the baby
+  carrier more), so 94 graphs were missed. A bed lies a Sim at "slot_N" ("slot_bedsingle_N") with the heading of the
+  route spot it got in from ("route_N_e" +90°; the getin clip's 0.92 m is the gap from route to slot), mirrored on
+  the west side (inferred from the paired pillows); object_stage gives these as "lie", and every slot, route, grip
+  and surface node as "points" (research R4).
 - Studio and two Sims (7.76): long hairstyles are weighted partly to the skeleton's hair bones (c_, f_, r_, l_ and
   b_hair, numbers 60-64 at every age, hanging from the head's "head_grip"); the game moves them with the hair's own
   motion, and at the skeleton's rest they point outwards, so posed on the skeleton the hair flicked out at the
@@ -1635,7 +1698,19 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   space, so both stand on one spot. A hand held by its second target ("handcontrol1") on the other Sim reaches
   the bone the clip names (pair_frames). The fight loops begin and end with both Sims sunk below the
   floor (inside the game's dust cloud), so only their middle part is played. The couple poses
-  ("a2a-couple-sima/simb-portraitpose-...") were made in one space too.
+  ("a2a-couple-sima/simb-portraitpose-...") are played as made with the second Sim standing 0.7 m to the first
+  one's left, both facing the same way, as the game stands them on its portrait marks (Studio 1.04; R8, and the
+  game's own family pictures checked 11 Dec 2026): the clips' own offsets close the gap, to hips 0.32-0.48 m apart
+  with the nearest hand 8-15 cm from the partner. Two elders get no couple pose, as in the game; an elder with an
+  adult can have one. Until 1.04 both stood on one spot, which put them on the wrong sides.
+- Changing animations (Studio 1.04, R1 and R6, checked in game 11 Dec 2026): a clip loops only when the game names
+  it so ("-loop", a breathing idle, a dance: `face3d.clip_loops`, sent as "loop" with the frames); any other plays
+  once and holds its last frame, as the game holds a one-off until the next move fades in (Play again plays it
+  again). The next animation fades in over 233 ms (half the clip if it's shorter than 467 ms) with a straight-line
+  weight, each bone's turn and place blended relative to its nearest drawn parent ("parents" with the frames), so
+  limbs keep their length on the way (`F3D_FADE` in the page, `S3.fadePose` in Studio). Stop in the Photo studio
+  and in Studio fades back the same way. A bone the new clip doesn't key is blended like the rest (the game keeps
+  it on the old clip; our frames carry every bone).
 - Pets (7.75): a pet's character file holds its own finished meshes, per life stage ("age3_<n>_gmdc" adults,
   "age4" elders, "age5" puppies and kittens; <n>: 0 head with eyes and teeth, 1 body, 2 fur cards, 3 tail, 4
   ears), with the breed's shape already in them, and a material per mesh group. Each material (SimSkin) paints the
@@ -1899,7 +1974,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   (the tracker shows the game's stored chemistry figure instead), and grave
   locations aren't stored in a way the tracker can read. Wants and fears are
   stored for most Sims (each entry carries its Sim's own number: until v6.71 the
-  tracker only recognised one Sim's). Pregnancy: the "Controller - Pregnancy"
+  tracker only recognised one Sim's). A record starts with how many lifetime wants
+  it holds (0 or 1); until December 2026 the tracker always skipped one, so children
+  and adults without a lifetime want showed no wants. Pregnancy: the "Controller - Pregnancy"
   token (0xED4CB1A4) in the expecting Sim's inventory holds the father's Sim
   number (value 2) and how many babies (value 4), checked on a save made just
   before a birth. Base-game records (version 0x20, the Legacy Collection's
@@ -1945,7 +2022,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   About a third of memories carry 0/0/0. Whether households share one calendar
   isn't known, so days are only compared within a household. Grow-ups are counted
   back from the first reading's age and days left with stage lengths of 3 (baby), 4
-  (toddler), 8 (child), 15 (teen) and 29 (adult), trimmed to the number of grow-up
+  (toddler), 8 (child), 15 (teen) and 29 (adult) (a stage's countdown starts at its
+  length less 1 and runs to -1; only first readings from December 2026 on, when the
+  tracker started reading the real countdown), trimmed to the number of grow-up
   memories the Sim gained since the game's original copy. The original copy is read
   once per neighbourhood after a save (`hood:<id>:template_read`); its differences
   are stored as `source='template'` rows that only the Timeline shows.

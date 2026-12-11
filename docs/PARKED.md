@@ -9,6 +9,8 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
+- A Sim's page shows their lifetime happiness, with how far it is to the next Aspiration Benefit Point, and the
+  points each want and fear pays. Children's wants now show too.
 - 3D animations play with the game's own timing and smooth curves, so dances, poses and the Photo studio move as they
   do in the game. (Studio 1.04)
 - Hands in two-Sim poses go where the game puts them: on the other Sim's back, neck, shoulder or hand, and a puppy or
@@ -16,6 +18,53 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
   tummy, hip or head. (Studio 1.04)
 - Elders stand upright in the poses they borrow from adults, as they do in the game, and can rub an elbow, rub a hand
   or ease a stiff neck. Adults and elders can cry. (Studio 1.04)
+- More Body poses in 3D faces: the personality poses (active, mean, nice, serious, shy, sloppy) where a hand rests on
+  the Sim's own hip or thigh, and two-Sim moves play in full at the first Sim's pace. (Studio 1.04)
+- Animations change smoothly, fading into the next over a quarter of a second as in the game, and a one-off (a shrug,
+  a hug) holds its last pose until you play it again. Couple portraits stand as the game stands them, the second Sim
+  on the first one's left. (Studio 1.04)
+- Hands resting on a knee or thigh land on it (sitting with legs crossed, praising a pet), and elders can rub a sore
+  knee. A baby held up to bounce, nuzzle or pat on the back sits up on the shoulder, where the game holds it. (Studio 1.04)
+- Children sit on chairs in their own seated poses in the photo studio, and a pet's back leg swings from the hip
+  when you drag its paw. (Studio 1.04)
+- A pillow fight in Scene has the game's own pillows, held by both corners, rather than two empty hands held together.
+  (Studio 1.04)
+- Scene has a crib: a baby can lie in it awake, asleep or crying, as in the game. (Studio 1.04)
+- Small fixes in Studio: the song upload and Mod The Sims bars show their real progress, Scene's busy bar no longer
+  shows made-up percentages, the photo box shows the height of the size chosen, Babies has one First-Born mode box,
+  Back says Babies and Faces, and a music video asks before a change throws away copied movement. (Studio 1.04)
+- Fixes from a code review: a child sitting on a chair no longer has both hands turned the wrong way round; Stop
+  ends a game-style dance from the pose the Sim is really in; a scene with an old couple pose whose partner has
+  gone saves again; lots read again after a game file couldn't be read; a music video keeps the same grain when
+  carried on later. (Studio 1.05)
+- Dining chairs, bar stools and the Murphy bed stand on the floor at the game's own height, in Scene and on lots;
+  they were drawn sunk into it. Six pieces that gave an error when picked (two double beds, a single bed, a
+  fireplace and two floor lamps) now draw. (Studio 1.05)
+- Lots saved by the base game show all their furniture, doors and windows (they store things the older way, which
+  was skipped). The first lot opened after a start is as quick as the ones after it. (Studio 1.05)
+- Double-clicking a lot moves the scene to the ground or floor under the pointer, on any storey: a slope, a porch
+  on a foundation or a balcony upstairs. A bowl being eaten from sits on the table's own place for it. (Studio 1.05)
+- Scene has a hot tub. Sims can soak, chat, lean back or float in any of its four corner seats, as the game seats them.
+  Sims can also sit cross-legged on the floor, as at a campfire. (Studio 1.05)
+- At sunset or night, a lot's lamps are switched on: their shades and bulbs show the game's lit pictures.
+  (Studio 1.05)
+- Custom content on a lot is drawn: things, floors, wallpapers, fences and roofs from your Downloads folder.
+  (Studio 1.05)
+- Floors beside a diagonal wall are drawn in both their coverings, so they meet along the wall instead of in steps.
+  (Studio 1.05)
+- **Part 6 of the 3D plan (the game's own rules):**
+  - "Ages and birthdays now count down the way the game does. The tracker was reading each life stage's full length
+    instead of the days left, so "grows up in" never went down. A Sim with 2 days left grows up after 3 more Sim
+    days, and "now" means they're due. Rotation's Sim days and Live's days since the save count properly too."
+  - "Live link 19 reads the age countdown while you play. Press “Update the Live link”, then restart the game."
+  - "Job performance words follow the game's rules: promotion possible above 15 and certain from 45, demotion below
+    −30, fired at −60. Teen and elder part-time jobs show their 3 levels, pet jobs their 4, and a pet's page shows
+    the game's own text for the command it needs next."
+  - "Friends, best friends and enemies follow the game's own marks, so a Sim's page matches their Relationships
+    panel in the game."
+  - "Live names each Sim's aspiration meter by the game's levels: Platinum, Gold, OK, Low and Near failure."
+  - "The Timeline says “New baby” for a newborn, and a Sim who dies no longer also shows as leaving their partner
+    and household."
 
 ## Small tidy-ups
 
@@ -28,9 +77,90 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
   and Load last picks names that really load last. It also points out a file that lists the same part twice,
   and a Downloads folder on a memory stick, where it can't tell which clashing file wins." Take this off when that release is made.
 
-- **Tidy the Live link's header comments** (TS2Tracker.lua lines 1-22 still describe 2 ms and 600-question frames
-  and live.json relationships). Do it with the next real Live link change: the tracker compares the script byte for
-  byte, so a comment-only change would ask every player to update it and restart the game.
+## What's new lines ready (3D plan, B: faces and photo Sims)
+
+For the next release that includes Studio; the owner decides when. Take each off when it's released.
+- "Studio: Create-a-Sim view opens where the game's own camera does for each age, toddlers included, zooms in and
+  out as far as the game's, and is kept with a saved scene."
+- "Studio: changing a photo Sim's hair colour keeps their hairstyle, in the new colour."
+- "Studio: a photo Sim put in the game with no hairstyle chosen goes in with the one Studio shows, never a hat."
+- "Studio: Babies lists photo Sims as parents and opens their possible child in Scene."
+- "Studio: Scene's View has Game portrait, framed as the game frames a Sim's saved portrait."
+- "Studio: short grey hair in a photo is found, so an elder's crop gets a matching hairstyle."
+
+## What's new lines ready (3D plan, A: dances and copying from video)
+
+For the next release that includes Studio; the owner decides when. Take each off when it's released.
+- "Studio: Dance as the game does, in Animate's Dances: the game's own rave, couples, slow, close, classic, slap,
+  goofy, fire, poplocking, hula and hobby practice dances, each move picked as the game picks it, with a dance skill
+  to set. Shy Sims dance the shy moves, and dancers near each other turn and step together."
+- "Studio: Sims blink at the same moments every time a scene or music video is made, and lip sync is worked out from
+  the sound before it plays, so a recording comes out the same each time."
+- "Studio: copied movements in the Sims' style join, and switch between the game's moves, with the game's own fade."
+- "Studio: music videos show the scene's camera effects, captions and speech bubbles."
+- "Studio: copying a dance in the Sims' style in Scene puts its poses on the song's beat, as music videos do."
+
+## Waiting on a later turn (3D plan A: dances)
+
+- **Peak speeds of Sims-style copies:** measured on the five golden clips (the median of each turn's top speed):
+  the head 73-109 degrees a second against the research's 204 for the game's dance heads; the upper arms had too
+  few turns (2-5 a clip) and too many tracking spikes to compare with its 318. Not tuned until the same measure
+  is run on the game's own dance clips, so the two are counted the same way.
+- **Part 3A items not reached in plan A's turn** (each needs a full Vroom Vroom remake, a new song or new clips):
+  quick sits under 1.2 s (README Known issues), game moves stretched to land on the beat, dancers crossing in a
+  shot, the people search's 1 in 6, the dark shot at 1:48, Sims drawn 3% short, the held-out song, and 1.02's
+  facing carry on a full remake. Copy from video's hard cases (a limb pointing at the camera, people half out of
+  the picture, fast spins, walking away) need clips: a close-up dancer filmed from behind wasn't found on
+  Wikimedia Commons in a first search.
+- **Tried, not adopted: the closest match for questions left unanswered** (music videos). A button gave each
+  performer still asked about to the closest person in that shot. On Vroom Vroom's 143 questions (labels from the
+  hand-checked 0.84 make), the performer wasn't in the shot for 94; where they were (49) the closest was right 36
+  times. So it would put the right person in 36 of 143 and a wrong one in 107: leaving them out stays the rule.
+  Worth trying again only with a test for "not here" that beats the present cal.lo bar.
+- **Children's dances:** the game has its own child clips (`c-solodance-*`, `c2c-slowdance-*`), but Scene's moves
+  list doesn't offer children at all yet; add them with the moves list for children, not before.
+- **The rave's electric sphere and the fire dance's sticks:** the clips play, but Studio has no sphere object and
+  draws no sticks or flames, so a fire dancer's hands hold nothing.
+- **Tired dancing:** the game lays a tired face over rave moves when Energy is under 25; Scene has no Energy setting
+  to take it from.
+- **Music video performers mouthing the song:** the plan asked for lip sync worked out from the song so a music
+  video's Sims mouth the words. Not done: Part 5 leaves sound-driven lip sync for singers as it is (its correlation
+  with a singer's mouth was about 0), and Copy face already moves each performer's mouth from the video. Lip sync
+  from a Sim's own sound is now worked out before it plays (the same every time); the owner decides whether
+  performers should also mouth the song, with Copy face off.
+- **Each Sim's own dance skill from the save:** the setting is for the whole dance; the save's hidden dance skill
+  token isn't read by the tracker yet.
+
+## Waiting on the owner or a later turn (3D plan B)
+
+- **Hair made to the photo (D3, `PHOTO_HAIR_SHAPE`, off):** the blind round is ready in
+  `Desktop\Claude\likeness-test-hairshape` (README inside, about 10 minutes). The owner's answers decide it.
+- **Fit or fat body kept in the game:** a saved Sim's AGED fitness and the fat body are new fields written into the
+  game, so each needs its in-game test on the Legacy copy first (the game's turn was taken by other chats on 11 Dec),
+  and a fit-and-fat Sim can't be made in normal play.
+- **Skin tone from the game's colours for darker skin, body shape from full-length photos, custom skins from test
+  skins:** approved downloads, not reached in plan B's first pass. Each needs its labelled set (darker-skinned
+  portraits with known tones, full-length photos labelled thin, average, heavy and fit, one or two test skins from
+  Mod The Sims), saved in its own folder with hashes and licence.
+- **Earrings, eyeshadow and blush from the photo:** eyeshadow and blush readings didn't separate made-up faces from
+  bare ones (0.70); earrings need 40 or more labelled photos to judge (0.70c has under 40).
+- **Look-alike scores on GameFaces:** left on the old face model (reason in STAGE_LEDGER, "3D plan B"); moving it
+  re-ranks every pair and nothing measures whether the new order is better.
+
+## Waiting on a later turn (3D plan C: lots)
+
+- **Doors open and things moving on a lot (fans, fountains, TVs, flickering fires):** a door opens by an object
+  animation on its own joints, and moving things play object animations or slide their textures
+  (stdMatTextureCoordAnimMode). A lot's things are drawn as still meshes merged by texture, so each would need to be
+  drawn as a piece of its own with its clip; not started in plan C's first pass.
+- **Lamps lighting the room:** at Sunset and Night a lot's lamps take the game's lit pictures (1.05), but the page's
+  lights are the scene's own three or four, so a lamp doesn't brighten what's round it.
+- **Recolouring a lot's things, and the lot's own catalogue in Add furniture:** a thing's recolours are its MMATs
+  (per mesh part); a menu for a thing taken into the scene is the natural place. Not started.
+- **Two Sims in one hot tub, and the sunken tub:** the second Sim's place in the game's hot tub pair clips isn't
+  decoded; the sunken tub's seats are at floor level, under a lot floor that isn't cut for it.
+- **Lots' hidden things:** a busy lot draws its things up to a triangle budget (LOT_TRIS) and leaves the rest out
+  (360 of 750 on 113 Wright Way); which to leave out is first come, not nearest the scene.
 
 ## Waiting on downloads
 
@@ -70,8 +200,33 @@ pets.
 - **An index type other than 1 or 2** (G8 follow-up, side finding): the decompile suggests the game reads such
   entries from no memory at all and crashes, but Ghidra's view of that spot is unreliable. The check says "may
   crash"; a debugger check in the game would settle it.
-- **The aspiration meter's colour bands** (person data 160): label Live's aspiration bar with the game's own colours
-  once its bands are checked against the meter in the game.
+- **Elder lifespans before the tracker** (Part 6): `db.grew_before` skips elders because the first reading's row
+  keeps only the countdown, not each elder's own bar (10-19 days plus an aspiration bonus). Keeping `age_bar` in the
+  stats rows would let it count an elder's grow-up back too. Predicting an adult's elder length needs the game's
+  "OBJD field 14" (the research takes it as the Sim ID's low word; Husbandtest's 26 fits 19 + 7 for gold, but the
+  premade townie elders don't follow it), so it waits for an adult-to-elder check in the Legacy game.
+- **An elder's death of old age, read back from a Legacy save** (Part 6, item 3): the move, a birth (twins), a
+  grow-up and three deaths were read back on 11 Dec, but the deaths were of hunger (the household was left at full
+  speed); Dora Ottomas would have died of old age two Sim days later. An old-age death and an adult becoming an elder
+  are best done with the owner at the PC, feeding the family.
+- **A household moving house isn't in the Timeline** (Part 6, item 3): moving the Ottomas household out of the
+  Family Bin onto lot 107 logged only its money (§35,642 → §5,353, the lot's §30,289 price, exactly right). The
+  tracker reads the new lot, but logs a move only when a Sim changes household. A household "moved to <lot>" row
+  (and "moved to the Family Bin") would need a new kind of change in `db.ingest` and `diff_snapshots`, and a check of
+  Rotation's "played" rule, which counts a household that moved.
+- **A single neighbourhood's first read has no percentage of its own** (Part 6, item 9): 0.1-2.8 s each on this
+  PC's warm disk, longer on a slow disk (the 7.59 friend). A per-file share from `sims2data.load_neighborhood` would
+  need the shared save reader changed, so it waits for a proof that Studio's output stays the same.
+
+## For the owner to decide in Part 8 (the game keeps these; the tracker doesn't show them yet)
+
+From the Part 6 research (notes G1-G6). Nothing here is built.
+- **The aspiration meter from the save** (person data 160, now named by the game's levels in Live): a Sim's page
+  could show Platinum / Gold / OK / Low / Near failure as of the last save, for every Sim, not just on the lot.
+- **Permanent platinum** (person data 84, value 0x4, set when the lifetime want is fulfilled): a mark on the Sim's
+  page.
+- **Age in days** (person data 92 holds the days lived in earlier stages; with the countdown and the bar that gives
+  a Sim's whole age in Sim days).
 
 ## Parked by the owner
 

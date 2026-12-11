@@ -1,0 +1,34 @@
+# app_regress expected differences: the real age countdown (Part 6 of the 3D plan, item 1, first of all).
+# Written before the change. Format: <glob> <reason>.
+#
+# Save reading: every Sim who ages by days gets the countdown (0xC2) in age_days_left and the stage length in age_bar.
+saves:*/sim/* age_days_left read from 0xC2 (was the stage length at 0x144), new age_bar field
+# The stats rows carry the countdowns and the "ages_from" marker.
+saves:*/stats stats rows keep ages with the countdown marker (the stats reply leaves ages out, so only the marker shows)
+# The phone view's data carries age_days_left for each Sim.
+saves:*/phone the phone view sends the real countdown
+# Growing up from the countdown: N left is N + 1 Sim days, 0 or below is "now".
+saves:*/page.phone/* phone: Grows up in N + 1 Sim days, "now" when due
+owner:*/page.phone/* phone: the stored stage lengths are now read as countdowns, one day more
+saves:*/page.tracker/grid table: the birthday column counts from the real countdown
+owner:*/page.tracker/grid table: birthday column one day more from the stored values
+saves:*/page.tracker/sim/*/head Sim's page heading: the birthday chip from the countdown
+saves:*/page.tracker/sim/*/overview Sim's page: birthday chip and the elder age bar line from the countdown
+owner:*/page.tracker/sim/*/head Sim's page heading: the birthday chip one day more
+owner:*/page.tracker/sim/*/overview Sim's page: birthday chip one day more; elder age bar line wording
+saves:*/page.tracker/rotation/bdays Birthdays tab from the countdown
+owner:*/page.tracker/rotation/bdays Birthdays tab one day more
+saves:*/page.tracker/rotation/now the plan for the next session: growing up soon, elders' last days
+owner:*/page.tracker/rotation/now the plan for the next session: growing up soon, elders' last days
+saves:*/page.tracker/family/*/members a household's members list shows the birthday from the countdown
+owner:*/page.tracker/family/*/members a household's members list shows the birthday one day more
+saves:*/page.tracker/today/* Today: birthdays and the plan from the countdown
+owner:*/page.tracker/today/* Today: birthdays one day more
+# Sim days played: rows from before the fix are left out, so a session's days from them go (owner's history).
+owner:*/page.tracker/rotation/log the play log's Sim days per session: old rows no longer counted
+owner:*/rotation rotation's Sim days: old rows (stage lengths) no longer counted
+# History from before the tracker: grow-ups counted back only from a first reading with real countdowns.
+saves:*/hood.grew_before grow-ups counted back from the real countdown (length less 1)
+owner:*/hood.grew_before the owner's first readings held stage lengths: nothing guessed now
+saves:*/page.tracker/sim/*/history "grew up about N days before the tracker" from the real countdown
+owner:*/page.tracker/sim/*/history "grew up about N days before the tracker" no longer from stage lengths

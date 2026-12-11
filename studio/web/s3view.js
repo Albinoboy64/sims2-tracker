@@ -412,8 +412,9 @@ void main() {
       });
     };
     const textures = () => Promise.all(parts.map(pt => texFor(pt, pt.texIds))).then(() => { if (!closed) opts.onReady?.(); });
-    // expressions (the face's blend shapes, as f3dView's express) and poses (skinning on the processor for now, as
-    // f3dView's pose: step 4 moves it to the graphics card)
+    // expressions (the face's blend shapes, as f3dView's express) and poses: a part with its bones on the graphics
+    // card (G11, pt.gpu) is skinned there from the bones' matrices; any other part is skinned on the processor, as
+    // f3dView's pose
     const rigOf = pt => ({pt, idx: Uint8Array.from(atob(pt.morph.idx), ch => ch.charCodeAt(0)),
                                d: new Float32Array(bytes(pt.morph.d)), names: pt.morph.names, groups: pt.morph.groups, base: pt.pos.slice()});
     let rigs = parts.filter(pt => pt.morph).map(rigOf);
@@ -581,7 +582,7 @@ void main() {
       const cy = Math.cos(k.yaw), sy = Math.sin(k.yaw), ct = Math.cos(k.tilt), st = Math.sin(k.tilt);
       const qx = x * cy - y * sy, y1 = x * sy + y * cy, qy = y1 * ct - z * st, qz = y1 * st + z * ct, depth = k.dist - qy;
       const nx = -qx * k.s / depth, ny = qz * k.s * k.asp / depth;
-      return {x: (nx + 1) / 2 * canvas.clientWidth, y: (1 - ny) / 2 * canvas.clientHeight, depth};
+      return {x: (nx + 1) / 2 * (canvas.clientWidth || canvas.width), y: (1 - ny) / 2 * (canvas.clientHeight || canvas.height), depth};   // (1.05: a view off the page, as music videos draw in, in its own pixels)
     };
     const unproject = (dx, dy, depth, actor = 0) => {
       const k = view.camera; if (!k) return [0, 0, 0];
