@@ -1896,6 +1896,18 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   copied onto their own Sims in kept parts and drawn in the page as an MP4 with the song's own sound. Vroom Vroom:
   23% asked, 0.8% wrong or missed after answering; a 3:22 song drawn in 10 s. Golden run unchanged.
 
+### 1.05, the animal officer's carry; bed play set aside (11 Dec; plan Part 5)
+- Carry them (wk): `a2{w,k}-npccop-carry` is a still pose (0 ticks, 30 bones), the pet's half
+  `{w,k}2a-npccop-carry-loopbreathe` a 1,000 ms loop with its root on the floor, as the palm holds. The right hand's
+  target is on the pet's rump (type 2), the left's on the Sim's own spine2 (type 1, offset 0.121, -0.021, 0.374 in
+  that bone's frame). `_held_pet` now hangs the pet from that point as the bone moves (posed each frame), and a
+  still half takes the other half's length. Hands to the pet's nearest bone: 4.0-4.5 cm (puppy and kitten), as the
+  palm holds. The 90 other pairs byte-identical.
+- Bed play (a2a-bed-cuddler/cuddlee-playin, loops 1-4), measured again: the free (type 0) hand targets sit
+  0.5-1.4 m from the shoulder however they're framed (the Sim's space, the root's place, its place and turn, the
+  turn alone), and every weight is 1. So the miss isn't the arm or the slots: which frame the game keeps these in
+  is a question for the research chat (asked in the coordination note). Left as it is.
+
 ### 1.05, the tosses start to end; a cat plays dead (11 Dec; plan Part 5)
 - PET_SEQUENCES: "toss" (cat) and "tossup" (puppy, kitten) play start, loop1, loop2 and stop one after another as a
   one-off (`_pet_names`, the halves joined by `_joined_anim`), in place of loop1 looping. Each part is the same length

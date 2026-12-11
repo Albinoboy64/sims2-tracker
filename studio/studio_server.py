@@ -3662,7 +3662,7 @@ KID_FLOORED = {"grapple", "tackle", "headlock"}   # (0.41: kept above the floor,
 # trying places for the headlock's other Sim until the first's hands reach a bone of theirs in every frame
 KID_SHIFT = {"headlock": (0.0, -0.25)}
 KID_KINDS = {"a2a": ((2, 3, 4), (2, 3, 4)), "a2c": ((2, 3, 4), (1,)), "c2c": ((1,), (1,)), "a2p": ((2, 3, 4), (0,)), "c2p": ((1,), (0,)), "p2p": ((0,), (0,)), "a2b": ((2, 3, 4), (5,))}
-KID_PAIRS_FORMAT = 4   # (1.04, part D: 2, with the held pillow's own clips; 1.05: 3, the crib's; 4, the tosses' parts)
+KID_PAIRS_FORMAT = 5   # (1.04, part D: 2, with the held pillow's own clips; 1.05: 3, the crib's; 4, the tosses' parts; 5, the carry)
 # (1.05, Part 5, R5) The crib's hand-overs and tuck-in. Every crib is cribCheap_cres or templateCrib_cres, the same
 # nodes: the carrier stands at route_crib_0_n facing the crib, and the baby lies at slot_crib_0. The baby's half is
 # the game's own parts one after the other: "hand" hung from the carrier's belly point, as the game's containment slot
@@ -3705,10 +3705,13 @@ PET_PAIRS = [("praise", "Praise", "dlfwk", 0.8, "a2{p}-soc-praise-loop1", "{p}2a
              ("stroke", "Stroke them", "wk", "held", "a2{p}-soc-givelove-looppet", "{p}2a-soc-givelove-looppet"),
              ("shake", "Shake playfully", "wk", "held", "a2{p}-soc-playwith-loopshake", "{p}2a-soc-playwith-loopshake"),
              ("pickup", "Pick up", "wk", 0.7, "a2{p}-soc-givelove-start", "{p}2a-soc-givelove-start-onfloor"),
-             ("putdown", "Put down", "wk", 0.7, "a2{p}-soc-givelove-stop", "{p}2a-soc-givelove-stop-onfloor")]
+             ("putdown", "Put down", "wk", 0.7, "a2{p}-soc-givelove-stop", "{p}2a-soc-givelove-stop-onfloor"),
+             # (1.05) the animal officer's carry: a still pose, the pet against the chest, the left hand's target on
+             # the Sim's own spine2 (the hands meet the pet within 4-5 cm, as the palm holds)
+             ("carry", "Carry them", "wk", "held", "a2{p}-npccop-carry", "{p}2a-npccop-carry-loopbreathe")]
 # (0.97) the pairs that hold the pet: each hand on the pet's own point the clip names (_hand_binds), its arm worked
 # whenever either target holds (since 1.04 face3d's own reach: each hand's targets blended by their weights)
-PET_HOLDS = {"hug", "toss", "hold", "snuggle", "tickle", "tossup", "stroke", "shake", "pickup", "putdown"}
+PET_HOLDS = {"hug", "toss", "hold", "snuggle", "tickle", "tossup", "stroke", "shake", "pickup", "putdown", "carry"}
 # (1.05, Part 5) The tosses as the game plays them: the start, both loops and the end one after another (each part the
 # same length in both halves), in place of the first loop on its own. The name in PET_PAIRS is the first loop's.
 PET_SEQUENCES = {"toss": ("start", "loop1", "loop2", "stop"), "tossup": ("start", "loop1", "loop2", "stop")}
@@ -3802,6 +3805,8 @@ def _pair_of(planner, key, specs, dist, touch=None, files=None, loop=None):
         if not k:
             return None
         halves.append([sk, an, k])
+    if not halves[0][1]["ticks"] and halves[1][1]["ticks"]:   # (1.05: a still pose, the animal officer's carry, held
+        halves[0][1] = dict(halves[0][1], ticks=halves[1][1]["ticks"])   # for the other half's loop)
     k = (halves[0][2] + halves[1][2]) / 2
     base = None
     if key in KID_BASES and isinstance(specs[0][0], int):   # (0.38: laid over its pose, the rest of the body from it)
@@ -4134,7 +4139,7 @@ def _held_pet(pet, psk, carrier, csk, side="l"):
     import face3d as F
     rt = pet["bones"].get("root_trans", {})
     base_q, base_t = psk["root_trans"]["q"], list(psk["root_trans"]["t"])
-    T = min(pet["ticks"], carrier["ticks"])
+    T = min(pet["ticks"], carrier["ticks"]) or pet["ticks"]   # (a carrier's still pose holds through the pet's loop)
     n = max(2, int(round(T * F.ANIM_FPS / 1000)) + 1)
     ticks = [T * i / (n - 1) for i in range(n)]
     at = lambda t: [F._key_at(k, t) for k in rt["pos"]] if "pos" in rt else base_t   # noqa: E731
@@ -4143,6 +4148,9 @@ def _held_pet(pet, psk, carrier, csk, side="l"):
     goal, turn = carrier["bones"].get(side + "_handcontrol0", {}), carrier["bones"].get(side + "_handcontrol0rot", {})
     if "pos" not in goal:
         return pet
+    first = next(iter(((carrier.get("chains") or {}).get(side + "_hand") or {}).get("targets", [])), {})
+    on = first.get("bone") if first.get("type") == 1 else None   # (1.05: held against the Sim's own bone, the animal
+    # officer's carry: the target is keyed in that bone's frame, which moves with the Sim)
 
     def node(ch, name, t, rest):
         if "rot" in ch:
@@ -4153,6 +4161,13 @@ def _held_pet(pet, psk, carrier, csk, side="l"):
     for t in ticks:
         pq = F._qmul(node(goal, side + "_handcontrol0", t, (0.0, 0.0, 0.0, 1.0)), node(turn, side + "_handcontrol0rot", t, F._HAND_ROT))
         pt = [F._key_at(k, t) for k in goal["pos"]]
+        if on:
+            W = {}
+            F.pose_skeleton(csk, carrier, t, world_out=W)
+            if on not in W:
+                return pet
+            bq, bt = W[on]
+            pq, pt = F._qmul(bq, pq), [a + b for a, b in zip(F._qrot(bq, pt), bt)]
         q = F._qmul(pq, base_q)
         p = [a + b for a, b in zip(F._qrot(pq, at(t)), pt)]
         e = list(F._q_euler(q))

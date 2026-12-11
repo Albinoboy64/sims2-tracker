@@ -126,6 +126,10 @@ Create parts) fill the window.
   against 11 cm or more at any other distance; putting down starts and ends in the same poses, so it stands there
   too. Every hand lands on its point except, for a moment in putting down, the right at full stretch (7-9 cm
   short). Tried and left out (see Known issues): the babies' seated holds, the tummy bite and lift up high.
+- **1.05** (pets, 11 Dec): the tosses play start, both loops and the end once (`PET_SEQUENCES`), as the game does;
+  a cat's Play dead uses the game's short pair; and Carry them, the animal officer's carry (`npccop-carry`, a still
+  pose with the pet's breathing loop): the pet held against the chest, hung from the left hand's target, which the
+  clip keys on the Sim's own `spine2` (`_held_pet`). Both hands meet the pet within 4-5 cm.
 - **0.97** (holding pets; 10 Dec): a teen or older can hug a cat or toss them in the air, and hold, snuggle,
   tickle or toss a puppy or kitten (`PET_HOLDS`), with the game's own clips. Pets do have target points
   (`shouldertarget_surface`, `rumptarget_surface`): each hand goes to the one the clip names in its IK chains
@@ -1816,6 +1820,9 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   as custom floors and wallpapers are (1.05), but only those, a custom lamp and the game's own were tried on a lot.
   Modular stairs and a few windows (windowtech) are listed as not drawn: their shapes aren't named after them.
   Things on the lot can't be recoloured or added to from the lot's own catalogue (Add furniture covers the game's pieces).
+- Play in bed (0.38): the hands don't land where the game's clip sends them (its targets are 0.5-1.4 m from the
+  shoulder in any frame tried, 1.05), so the arms reach out stiffly. Which frame the game keeps them in is asked of
+  the research.
 - Hot tubs (1.05): only the raised tub is offered, and one taken from a lot can't be sat in (the sunken tub's seats
   are at floor level, below a lot's floor that isn't cut for it). Two Sims together in a tub (cuddles, kisses) aren't
   offered: where the game puts the second Sim isn't decoded.

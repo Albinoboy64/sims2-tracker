@@ -2774,7 +2774,7 @@ class StudioRoutes(TempCase):
                 self.assertTrue(pets and set(pets) <= set(studio.PET_LETTERS), pets)
                 for l in pets:   # (the same social, each side, for every pet it's offered for)
                     aa, bb = a.format(p=l), b.format(p=l)
-                    self.assertTrue(aa == "a2" + l + aa[3:] and bb in (l + "2a" + aa[3:], l + "2a" + aa[3:] + "-onfloor"), (aa, bb))   # (0.98: picking up)
+                    self.assertTrue(aa == "a2" + l + aa[3:] and bb in (l + "2a" + aa[3:], l + "2a" + aa[3:] + "-onfloor", l + "2a" + aa[3:] + "-loopbreathe"), (aa, bb))   # (0.98: picking up; 1.05: the carry, a still pose with a breathing pet)
                 self.assertTrue(dist in ("shared", "held") or isinstance(dist, (int, float)), dist)
                 if dist == "held":   # (0.97: a puppy or kitten in the palm; a cat, and a pet being picked up, face the Sim)
                     self.assertTrue(key in studio.PET_HOLDS and "f" not in pets, key)
