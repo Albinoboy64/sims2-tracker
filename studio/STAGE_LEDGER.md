@@ -1896,6 +1896,14 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   copied onto their own Sims in kept parts and drawn in the page as an MP4 with the song's own sound. Vroom Vroom:
   23% asked, 0.8% wrong or missed after answering; a 3:22 song drawn in 10 s. Golden run unchanged.
 
+### 1.05, play with baby measured again (11 Dec; plan Part 5)
+- Tummy bite, lift up high and bounce in the air hung frame by frame from carrier bones (_hung_baby, adult woman):
+  root_grip: hands 5-9 cm, but the baby 8-9 cm from the carrier's spine2/neck bones (inside the chest) and bounce
+  in the air 47 cm below 0.96's place; spine2: 10-37 cm clear, lift up high 30-64 cm in front, bounce 20-30 cm
+  low; neck about the same; r_hand_grip past reach (hands 1.1-1.6 m). None matches 0.96's measured bounce, so the
+  game's point is unknown: asked of the research (coordination note). The teen's own bounce hangs on the same
+  answer. All left as they were; nothing changed in code.
+
 ### 1.05, the animal officer's carry; bed play set aside (11 Dec; plan Part 5)
 - Carry them (wk): `a2{w,k}-npccop-carry` is a still pose (0 ticks, 30 bones), the pet's half
   `{w,k}2a-npccop-carry-loopbreathe` a 1,000 ms loop with its root on the floor, as the palm holds. The right hand's
