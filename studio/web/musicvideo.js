@@ -17,7 +17,8 @@
       from the shot's first performer), each kept by the tracker as it's done. Stopped or closed: it carries on from
       the next part.
    6. Drawn at 720 or 1080 lines, 30 frames a second, in a view of its own (S3View, with a performer who isn't in a
-      shot left out), encoded in the page (WebCodecs, H.264) and written by the tracker as it goes, also carrying on
+      shot left out, and from 1.05 the scene's camera effects and captions over it), encoded in the page (WebCodecs,
+      H.264) and written by the tracker as it goes, also carrying on
       where it stopped. The song's own sound goes in: from an MP4, its AAC samples copied exactly; from a WebM, its
       sound encoded as AAC.
    Everything happens on this PC; the video and the Sims never leave it. */
@@ -1029,7 +1030,7 @@
     if (!view) throw new Error("3D isn't available");
     k.heldFollow(view, q => { const j = have[q] ? its.indexOf(have[q].held) : -1; return j >= 0 ? have.length + j : undefined; });
     const before = cast.map(i => k.act(i)?.shown || null);   // (the scene's own view as it was, put back after)
-    const proxies = cast.map(i => { const a = k.act(i); a.blinks ||= {seed: Math.random() * 1000}; return {...a, rec: {...a.rec, keys: [], motion: null, more: []}, blinks: a.blinks}; });
+    const proxies = cast.map(i => { const a = k.act(i); a.blinks ||= {seed: k.blinkSeed(a)}; return {...a, rec: {...a.rec, keys: [], motion: null, more: []}, blinks: a.blinks}; });
     let enc2 = null;
     try {
       await Promise.race([isReady, new Promise(r => setTimeout(r, 6000))]);
@@ -1102,6 +1103,7 @@
       };
       const placeOf = w => have[slots[w]]?.rec?.place || {x: 0, y: 0, turn: 0};
       const alive = k.tl().alive !== false, t0 = performance.now();
+      const fx = k.fxOn() ? (cv => ({cv, ctx: cv.getContext("2d")}))(Object.assign(document.createElement("canvas"), {width: W, height: H})) : null;
       for (let f = first; f < N; f++) {
         if (job.off || encErr) break;
         if (lost) throw new Error("the 3D picture was lost (what's drawn so far is kept, so carry on from File, Make a music video)");
@@ -1125,7 +1127,15 @@
         });
         const c = P.opts.camera && lead >= 0 ? camAt({...loaded.m[lead].cam, at: P.parts[n][0]}, t) : k.cam();
         view.draw(c.yaw, -c.pitch * k.deg, c.zoom, c.lift, c.pan);
-        const vf = new VideoFrame(big, {timestamp: Math.round(f * 1e6 / OUT_FPS), duration: Math.round(1e6 / OUT_FPS)});
+        // (1.05, plan A) the scene's camera effects, captions and bubbles, drawn over each frame as Photo and Scene's
+        // videos draw them; a bubble points at its Sim's head in this frame, and at nothing while they're out of the shot
+        if (fx) k.compose(big, fx.ctx, W, H, {headShare: g => {
+          const q = have.findIndex(a => a.rec.guid === g), w = slots.indexOf(q), a = have[q];
+          if (q < 0 || hidden.has(q) || !a?.sk || a.sk.at.head === undefined) return null;
+          const b = (w >= 0 ? proxies[w].shown : a.shown)?.bones?.[a.sk.num[a.sk.at.head]], p = b && view.project([b.t[0], b.t[1], b.t[2] + 0.12], q);
+          return p ? {x: p.x / W, y: p.y / H} : null;
+        }});
+        const vf = new VideoFrame(fx ? fx.cv : big, {timestamp: Math.round(f * 1e6 / OUT_FPS), duration: Math.round(1e6 / OUT_FPS)});
         enc2.encode(vf, {keyFrame: f === first || f % KEY_EVERY === 0});
         vf.close();
         while (enc2.encodeQueueSize > 3 && !encErr) await new Promise(r => { enc2.addEventListener("dequeue", r, {once: true}); setTimeout(r, 100); });
@@ -1222,5 +1232,5 @@
     return {asked, shots: st.p.shots};
   }
 
-  window.StudioMusicVideo = {open, findBench, answerBench, partsOf: () => partsOf(), get state() { return st; }, alike, calibrate, travelCarry, turnCarry, leadOf, stature, barsOf, lineUp, beatsFrom};
+  window.StudioMusicVideo = {open, findBench, answerBench, partsOf: () => partsOf(), get state() { return st; }, alike, calibrate, travelCarry, turnCarry, leadOf, stature, barsOf, lineUp, beatsFrom, beatsOf};
 })();

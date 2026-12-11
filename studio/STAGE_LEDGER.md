@@ -1896,6 +1896,67 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   copied onto their own Sims in kept parts and drawn in the page as an MP4 with the song's own sound. Vroom Vroom:
   23% asked, 0.8% wrong or missed after answering; a 3:22 song drawn in 10 s. Golden run unchanged.
 
+### 1.05, dances as the game does, its fade in copies, repeatable renders (11 Dec; 3D plan A)
+- **Dance as the game does** (Animate, Dances: `studio/web/gamedance.js` decides each move, scene.js plays it,
+  `studio_server.game_dance_anim` and `game_dance_pair` give the clips). From the research's chooser decode
+  (`TS2Anthropometry/data/dance_chooser.json`, notes `dance_chooser_r14.md`, `list_d_seats_dances_shy.md`):
+  - Solo rave: skill bands 0-2, 3-6, 7-10 from the experience totals (global BCON 0x150, one a move), the type roll
+    (50/65/75/100), the repeat rule, pose changes 50/50 to either other pose. Shy (Outgoing 0-1 points and the most
+    extreme of the five traits, a coin flip on ties; never a child, a photo Sim or a Sim with no personality): the
+    six shy loops only. Specials when others dance the same dance within 2 tiles in the right direction: the
+    clockwise quarter turn (mirrored for the left), the step to the next tile only facing one of the room's four
+    ways with that tile free. Couples rave (join start and accept, pose A only, no transitions, no outro); goofy;
+    the slap dance in step for everyone selected (the shared move and variant tables); the fire dance lit and
+    unlit (its own skill 0-3, a burn ends it); poplocking; streaking's hula (six clips at random); the hobby
+    practice poses (start, one loop, stop); Nightlife's slow and close dances and Apartment Life's classic dance
+    (same age only, with the dip kiss).
+  - Clips the game never picks (list D) stay out: a page check runs every family's chooser and finds none.
+  - Every clip each family can choose was fetched through the tracker on the scratch copy: 92 one-Sim clips and
+    30 partner pairs (adult with elder), none refused or missing.
+  - Each move fades into the next with Part 2's rule (`S3.fadeMs`, 233 ms or half the shorter clip, centred on the
+    end, `S3.fadePose`). A move that ends turned or a tile away carries the Sim on from there: the last clip's own
+    turn (hip line, start to end, 30 degrees or more, to the nearest eighth) and its root's place, laid on the next
+    clip's start. Measured on the clips: the rave turns end at -84.7 and -85.5 degrees (a quarter turn), mirrored
+    +84.7; the slap dance's turns at +90.05, -90.08 and 178.7; the slow dance's step 1.00 m, its turn a quarter
+    about the pair's middle (both halves -90 degrees, 0.35 m and 0.35 m); a hip line compared across two clips
+    misread pose B's turn as 45 degrees (pose B stands at an angle that differs by clip), so the turn is each
+    clip's own.
+  - Partner dances: each half starts at its own origin facing ahead, so the second Sim stands facing the first at
+    the game's social distance (0.7 m, `face3d.SOCIAL_DISTANCE`, sized to the two by `pair_frames`).
+  - Not in: children's dances, the rave's electric sphere, the fire sticks, the tired face (no Energy setting),
+    each Sim's own dance skill from the save (PARKED.md).
+- **The game's fade in copies.** `gameMoves` switches between matched game moves with the same fade (21%, 50% and
+  79% on the frames round a switch at 15 a second, each bone slerped), where it was a weighted sum over 4 frames.
+  Two movements copied in the Sims' style join with it too (the movement now keeps `style: "game"`); other joins keep
+  the 0.4 s cosine, whose comment had called it the game's.
+- **Overshoot** from the research recount: keyed ("timed") channels overshoot in 15.7% of moves by a median 8%,
+  which is what Studio's key poses are; the 25% at 12.5% was the frame-by-frame channels'.
+- **Repeatable renders.** Blinks are seeded from the Sim's id and place in the scene. Lip sync is worked out from the
+  whole sound before it plays, 60 steps a second, as the live analyser read it (a 1,024-sample window, Blackman, the
+  analyser's smoothing): the same every time, whatever the frame rate.
+- **Music videos** draw the scene's effects, captions and bubbles (a bubble points at the Sim's head in that frame).
+- **Scene's copies on the beat**: Sims-style copies in Scene find the clip's beat as music videos do.
+- **The dance library** isn't kept when it came back empty (files not readable yet), by the tracker or the page.
+- **Couple closeness** for partner-dance matching 2.5 to 2.8 torso lengths, so Hiplet's front pair (2.72) counts as
+  a couple. Survey of every pair seen together on the five golden clips: Hiplet 2.72; You da one 1.43, 1.52, 1.59,
+  1.62, then 3.19 and up; JumpStyle 5.70; nothing else between 2.5 and 2.8.
+- **Measured** (golden clips, 8 s, same port, data and photo; before = main 710051f, after = this branch; err2,
+  err3, jitter):
+  - Normal copying: Hiplet 0.0461, 0.0675, 0.0419 both; JumpStyle 0.0543, 0.0809, 0.0751 both; You da one 0.0573,
+    0.0715, 0.0241 both; Ghana 0.0735, 0.0926, 0.0548 both. Lindy 0.1165 / 0.0739, 0.1741 / 0.1036, 0.0833 / 0.1521:
+    the code it runs is unchanged; Lindy varies from run to run (0.95's notes).
+  - Sims style (game moves), before / after: Hiplet 0.0550 / 0.0549, 0.0792 / 0.0794, 0.0484 / 0.0492; JumpStyle
+    0.0651 / 0.0651, 0.0916 / 0.0917, 0.0699 / 0.0701; Lindy 0.0759 / 0.0679, 0.0967 / 0.0888, 0.0887 / 0.0941
+    (18 / 23 moves); You da one 0.0616 / 0.0608, 0.0819 / 0.0809, 0.0262 / 0.0269; Ghana 0.0776 / 0.0772, 0.1008 /
+    0.1009, 0.0580 / 0.0582. The game's shorter fade costs 0.2-2.7% jitter, 6% on Lindy.
+  - Peak speeds of the Sims-style copies (the median of each turn's top speed, turns of 10 degrees or more between
+    still moments): the head 73-109 degrees a second on the five clips, against the research's 204 for the game's
+    dance heads; upper arms too few turns (2-5 a clip) and too spiky (87 to 2,408) to compare with its 318. Not
+    tuned: parked until the same measure runs on the game's own dance clips.
+  - The golden run is one clip at a time, so joins between movements aren't in it.
+- **Tried, not adopted:** "Use the closest for the rest" for music video questions: on Vroom Vroom's 143
+  questions the performer wasn't in the shot for 94, and the closest was right in 36 of the other 49 (PARKED.md).
+
 ### 0.78, the deep check in the tracker's Downloads check (10 Dec, overnight run)
 - The owner agreed (10 Dec) that Studio's checker joins the tracker's Downloads check as a deep check. Running
   `cc_check`'s strict readers over every Legacy package first showed why it can't join as it is: 4,352 meshes without
@@ -1959,6 +2020,41 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 1.05, hot tubs, sitting on the floor, diagonal floors, the bowl, double-click (11 Dec; 3D plan part C)
+- Hot tub (hottubraisedvalue): its CRES slot0-3_grip are the four corner seats, at (1.264, 1.263), (1.264, 0.263),
+  (0.264, 0.263), (0.264, 1.263), all 0.911 m up, turned 135, 45, -45 and -135 degrees (each facing the middle);
+  water at 0.904. The soaks (a2o-hottub-soak-loop1/2/3, -talkidle) play from the slot: Studio lifts the Sim's root
+  to the slot height. Seated in u-tubtalk: root 0.577 m (seat 0.454 + the clip's 0.123), pelvis 0.67, head 1.171
+  (27 cm above the water). Adult clips only in the game; teens and elders take them, children have none.
+- Floor sit (a-idle-crosslegged-breathe, c- for children): hip joints 0.083 m, root (0, -0.125, 0.066), feet 0.036,
+  head 0.653, as research list D 1a.
+- Diagonal floors: a tile's four values are quarters (triangles to the x-1, y+1, x+1, y-1 edges). On the installed
+  lots' ~2,000 half-floored tiles, the floored half meets floored neighbours across those edges (e.g. values 0 and 1
+  covered: x-1 same 477, y+1 same 495; x+1 empty 509, y-1 empty 511). 714 tiles with two coverings and 2,154 half covered were drawn whole in one;
+  now each quarter in its own (Pleasantview Lot 12's wood deck and white paving meet along the railing, not in steps).
+- Custom content on lots (lot_planner, _LotView): Downloads packages holding an OBJD, MMAT or a floor/wall, roof or
+  fence catalogue entry are indexed (CRES, SHPE, GMND, GMDC, TXMT, TXTR, LIFO names, Downloads' over the game's)
+  and their catalogue GUIDs added to the lot tables; textures of Downloads' get "cob-" ids. Tried with three Mod
+  The Sims downloads (an Etagere floor lamp, Honeywell's mosaic floors, sailfindragon's stone tile floor and wall;
+  hashes and sources in Desktop\Claude\downloads\lot-cc-test) on a scratch copy of 113 Wright Way with two
+  floors, a wallpaper and the 7 garden uplights switched to them: base code 80 things "not drawn" and the house's
+  ground floor bare (grass through it); now 9 not drawn, the mosaic floor laid, the wallpaper and floor textures
+  "cob-wall_faaa0045", "cob-floor_c430d337", "cob-floor_5aa9fded", and 3 of the 7 lamps drawn (the lot's 360
+  hidden things are its triangle budget, as before). Custom material names carry their own group prefix
+  ("##0x7fcbf1d1!floor_c430d337"): read bare.
+- Lamps lit (lot.json lit=1 when the scene's light is Sunset or Night; LIT_PART): of the game's 982 "_unlit" lamp
+  materials 977 have a "_lit" twin, 698 of them pointing at a picture of their own. Pleasantview lots asked with
+  and without lit (those read in the 38 s allowed, up to lot 77): lots 11, 18 and 49 change (1, 2 and 6 pictures, e.g.
+  lightingfloorquaint-shade-beigelit, lightingtabledesginershade-plainshadeon); nothing else on any lot changes.
+  Pictures of Lot 49's quaint floor lamp by daylight and at night in the plan notes.
+- Foundation brick sides: already drawn since 0.88 (wall kind 23, "foundationbrick" from the catalogue scripts).
+- Bowl: moved from the hand's reach onto the table's nearest slot_table_eat_ point (within 0.3 m; none at the dining
+  set's between-tile places, so it stays put there).
+- Double-click: a ray against the lot's ground and floor triangles (skipping cut-away storeys); 113 Wright Way patio,
+  porch (ground floor), balcony (first floor) and grass each landed on their own level.
+- Checks: face_regress hashes 63/63 identical; offers 63 identical, 8 changed as listed first (uses child, teen,
+  adult, elder gain only u-tub* and u-floorsit).
+
 ### 1.04, children's own seat poses and pets' whole back leg (11 Dec; 3D plan part D)
 - **Seat poses by age** (face3d OBJECT_POSES). The plain seat poses named the adults' clips, so a child had the
   adults' sit shrunk to their size: hips 0.41 m on a living chair and 0.44 m at a dining chair, inside a 0.49 m seat.
@@ -1994,7 +2090,22 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   others 6-95 cm). Hung there, each Sim's hands stay 22-27 cm apart (the pillow's corners are 25 cm apart), where
   on the Sim's own right hand they were 2-16 cm. The left wrist comes out of a backwards twist (forearm to hand
   87-177 degrees before, 25-125 after; standing 18, seated 59). face_regress: hashes 63/63 and offers 71/71
-  identical, anims only the three pillow fights changed. The pillow itself isn't drawn yet (owner: draw it).
+  identical, anims only the three pillow fights changed.
+- **The crib** (R5). face3d.OBJECTS gains "crib" (cribcheap; object_stage gives its slot_crib_N points as its
+  places: (0.3, 0.102, 0.5), turned 90 degrees, in every crib read), Studio's Add furniture lists it (scene.js
+  furniture(), not the tracker's F3D_OBJECTS) with every style (OBJ_FAMILY "crib"). USES gains u-cribawake,
+  u-cribsleep and u-cribcry (b2o-crib-idle/sleep/cry loops), babies only (use_pose refuses them at other ages and
+  refuses a baby anything else; sim_use asks at age 5 for a baby), each lifted by CRIB_SLOT_Z = 0.5. Read on the
+  game's files: the baby's hips at 0.554 m, head 0.56, lying along the crib. Checked on screen (Belladonna Cove's
+  baby, from above: on the mattress, in the middle). Left: the put-in and lift-out hand-overs (a2b-crib-put /
+  -get with b2a-crib-put-puttee / -gettee, R5's 2.4 cm check), and the tuck-in.
+- **The pillow drawn** (owner, 11 Dec: draw it). studio_server pair_prop and /api/studio/pairprop.json: the pillow's
+  meshes posed by its own clip's first moment, hung from the Sim's r_hand_grip at rest and placed in the r_hand
+  bone's space, so Scene ties it to the hand as it does USE_PROPS' pieces (scene.js a.pairProp, set by playPair,
+  put away by stopPlay). About 64 cm long, as the game's. Checked on screen: Mary and Jonathan each swing their own,
+  held by the top corners, and both are gone when it stops. Not in the tracker's own Photo studio: with Studio on,
+  Scene takes its place, and with Studio off there's no route to draw it from. The pillow's own bends (its sag
+  bones) aren't played: it's drawn stiff, posed as at the clip's start.
 - **Left to the end:** bed play's free hand targets miss by up to 24 cm over the relax base,
   waiting for the bed's slots (C); a grapple misses by up to 11 cm in 3% of frames.
 

@@ -35,6 +35,7 @@ WEB = os.path.join(HERE, "web")
 FILES = {"shell.js": "text/javascript; charset=utf-8", "scene.js": "text/javascript; charset=utf-8",
          "s3math.js": "text/javascript; charset=utf-8", "s3view.js": "text/javascript; charset=utf-8", "studio.css": "text/css; charset=utf-8",
          "bench.js": "text/javascript; charset=utf-8", "mpworker.js": "text/javascript; charset=utf-8", "musicvideo.js": "text/javascript; charset=utf-8",
+         "gamedance.js": "text/javascript; charset=utf-8",
          "face_points_model.json": "application/json", "photo_average_moves.json": "application/json", "makeup.json": "application/json", "accessories.json": "application/json"}   # (bench.js: loaded by hand on a scratch tracker only; mpworker.js: 0.35, the pose model in workers)
 
 # MediaPipe (step 10: body points from a video, in the page): Google's tasks-vision 1.2.3 from npm (checked against
@@ -171,7 +172,7 @@ def extras(planner):
 OBJ_FAMILY = {"sofa": "sofa", "loveseat": "loveseat", "armchair": "chairliving", "diningchair": "chairdining",
               "diningtable": "tabledining", "coffeetable": "tablecoffee", "doublebed": "beddouble", "singlebed": "bedsingle",
               "plant": "plant", "lamp": "lightingfloor", "bookcase": "bookcase", "fireplace": "fireplace", "stereo": "stereo",
-              "rug": "rug"}
+              "rug": "rug", "crib": "crib"}
 WORDS = sorted(set("""wall mounted shelves shelf sculpture bowling trophy accessory teacup trash can mailbox counter
 fridge cheap stove oven sink toilet shower bath tub mirror painting picture computer television phone alarm smoke
 detector fire light lighting ceiling window door table end coffee desk dresser lamp hanging plant bush tree flower
@@ -557,6 +558,8 @@ def _cover_texture(planner, name):
     import face3d
     md = planner._obj_res("txmt", name + "_txmt")
     tex = face3d._txmt_texture(md) if md else None
+    if tex and tex.startswith("##"):   # (1.05: a custom covering's, named with its group as custom content tools do)
+        tex = face3d.bare(tex)
     have = planner._objects()["txtr"]
     return next((t for t in (tex, tex and tex + "-base") if t and t + "_txtr" in have), None)
 
@@ -877,36 +880,59 @@ def lot_floor_parts(planner, pkg, lv, bounds, place):
             names = _string_map(pkg.data(e))
     if not names:
         return []
-    mats, texs, groups, count = floor_materials(planner), {}, {}, 0
+    mats, texs, groups, count = {**floor_materials(planner), **_cc_cat(planner)["floormats"]}, {}, {}, 0
     W, H, LD, hv = lv
     x0, x1, y0, y1 = bounds
+
+    def tex_of(num):   # (a covering's picture, or None: none laid there, or one the game's files haven't got)
+        if not num:
+            return None
+        if num not in texs:
+            nm = names.get(num, "")
+            nm = mats.get(nm, nm)
+            texs[num] = next((t for t in (_material_tex(planner, c) for c in (nm, "floor_" + nm) if re.fullmatch(r"[a-z0-9_]+", c)) if t), None) if nm else None
+        return texs[num]
     for L in range(min(dep, LD)):
         for x in range(max(0, int(math.ceil(x0))), min(w, int(x1), W - 1)):
             for y in range(max(0, int(math.ceil(y0))), min(h, int(y1), H - 1)):
                 k = ((L * w + x) * h + y) * 4
-                q = [v for v in vals[k:k + 4] if v]
-                if not q:
-                    continue
-                num = max(set(q), key=q.count)
-                if num not in texs:
-                    nm = names.get(num, "")
-                    nm = mats.get(nm, nm)
-                    texs[num] = next((t for t in (_material_tex(planner, c) for c in (nm, "floor_" + nm) if re.fullmatch(r"[a-z0-9_]+", c)) if t), None) if nm else None
-                tid = texs[num]
-                if not tid:
+                four = vals[k:k + 4]
+                if not any(four):
                     continue
                 count += 1
                 if count > LOT_TILES_MAX:
                     break
                 lift = 0.01 if L <= 1 else 0.0   # (ground-level floors just over the lot's ground)
                 at = lambda i, j: hv[(L * W + i) * H + j] + lift
-                V, uv, T, N = groups.setdefault(tid, ([], [], [], []))
-                b = len(V)
-                for (i, j), t in (((x, y), (0, 1)), ((x + 1, y), (1, 1)), ((x + 1, y + 1), (1, 0)), ((x, y + 1), (0, 0))):
-                    V.append(place(i, j, at(i, j)))
-                    uv.append(t)
-                    N.append((0.0, 0.0, 1.0))
-                T += [(b, b + 1, b + 2), (b, b + 2, b + 3)]
+                corner = {(x, y): (0, 1), (x + 1, y): (1, 1), (x + 1, y + 1): (1, 0), (x, y + 1): (0, 0)}
+                if len(set(four)) == 1:   # (one covering: the tile whole, two triangles)
+                    tid = tex_of(four[0])
+                    if not tid:
+                        continue
+                    V, uv, T, N = groups.setdefault(tid, ([], [], [], []))
+                    b = len(V)
+                    for (i, j), t in corner.items():
+                        V.append(place(i, j, at(i, j)))
+                        uv.append(t)
+                        N.append((0.0, 0.0, 1.0))
+                    T += [(b, b + 1, b + 2), (b, b + 2, b + 3)]
+                    continue
+                # (1.05) a tile's four values are its quarters, each a triangle from the tile's middle to one edge:
+                # the x-1, y+1, x+1 and y-1 edges in that order (from 2,154 half-floored tiles beside diagonal walls on
+                # the installed lots: the floored half always meets floored neighbours across exactly those edges).
+                # A diagonal floor is two quarters of each covering.
+                mid = (sum(at(i, j) for i, j in corner) / 4)
+                for num, (p, q) in zip(four, (((x, y + 1), (x, y)), ((x + 1, y + 1), (x, y + 1)), ((x + 1, y), (x + 1, y + 1)), ((x, y), (x + 1, y)))):
+                    tid = tex_of(num)
+                    if not tid:
+                        continue
+                    V, uv, T, N = groups.setdefault(tid, ([], [], [], []))
+                    b = len(V)
+                    for (i, j), t, z in ((p, corner[p], at(*p)), (q, corner[q], at(*q)), ((x + 0.5, y + 0.5), (0.5, 0.5), mid)):
+                        V.append(place(i, j, z))
+                        uv.append(t)
+                        N.append((0.0, 0.0, 1.0))
+                    T.append((b, b + 1, b + 2))
     return [{"mesh": dict(face3d.mesh_json(V, uv, T, N), floor=1), "tex": tid} for tid, (V, uv, T, N) in groups.items()]
 
 
@@ -1396,7 +1422,7 @@ def lot_wall_parts(planner, pkg, lv, place, turn, openings=(), roofs=()):
     for e in pkg.of_type(0xCAC4FC40):
         if e[2] == LOT_WALL_MAP:
             names = _string_map(pkg.data(e))
-    mats, texs, groups, drawn = floor_materials(planner), {}, {}, []
+    mats, texs, groups, drawn = {**floor_materials(planner), **_cc_cat(planner)["floormats"]}, {}, {}, []
     W, H, LD, hv = lv
 
     def tex_of(num):
@@ -1608,8 +1634,8 @@ def _lot_catalogue(planner):
 
 def fence_models(planner):
     """{catalogue GUID: (post, rail, diagonal rail)} model names for the game's fences and railings (read once). A
-    lot's wall layer gives a fence's GUID where a wall gives its kind."""
-    return _lot_catalogue(planner)["_fences"]
+    lot's wall layer gives a fence's GUID where a wall gives its kind. (1.05) Downloads' own too."""
+    return {**_lot_catalogue(planner)["_fences"], **_cc_cat(planner)["fences"]}
 
 
 def lot_fence_parts(planner, pkg, lv, place, turn):
@@ -1680,8 +1706,118 @@ def lot_fence_parts(planner, pkg, lv, place, turn):
 
 
 def roof_patterns(planner):
-    """{catalogue GUID: roof top texture name} for the game's roofs (read once)."""
-    return _lot_catalogue(planner)["_roofs"]
+    """{catalogue GUID: roof top texture name} for the game's roofs (read once), and (1.05) Downloads' own."""
+    return {**_lot_catalogue(planner)["_roofs"], **_cc_cat(planner)["roofs"]}
+
+
+# (Studio 1.05, part C) Custom content on lots. A lot names its things by model and its floors, wallpapers, fences
+# and roofs by catalogue GUID; any of them may be in the game's Downloads folder rather than the game. lot_planner
+# gives lot_stage and lot_thing the furniture index with Downloads' object parts over the game's (as the game loads
+# Downloads after its own packages) and Downloads' catalogue entries for floors, walls, fences and roofs. Only
+# packages holding an object (OBJD), a recolour (MMAT) or one of those catalogue entries are read, so a folder of
+# clothes and hair costs only its index. Where Downloads has none of them, lots are drawn as before, unchanged.
+LOT_CC_CATALOGUE = (0xCCA8E925, 0xACA8EA06, LOT_FENCES)
+
+
+class _LotView(_CCObjects):
+    """_CCObjects for a lot: the game's index and Downloads' together, Downloads' first; a texture of Downloads'
+    gets a picture id of its own (a game texture keeps its usual one); the Studio's lists are the planner's."""
+
+    def __init__(self, planner, idx, cat):
+        super().__init__(planner, idx)
+        self.cc_cat = cat
+        self.__dict__["_studio_lists"] = _cache(planner)
+        self._merged = None
+
+    def _objects(self):
+        game = self._planner._objects()
+        if self._merged is None or self._merged[0] is not game:
+            self._merged = (game, {k: {**game.get(k, {}), **self._idx.get(k, {})} for k in set(game) | set(self._idx)})
+        return self._merged[1]
+
+    def _tid(self, kind, name, *a):
+        import face3d
+        cc = face3d.bare(name) + "_txtr" in self._idx.get("txtr", {})
+        return self._planner._tid(("c" if cc else "") + kind, name, *a)
+
+    def object_nodes(self, base):
+        import face3d
+        return face3d.Planner.object_nodes(self, base)
+
+
+def _hood_downloads(hood_dir):
+    """The Downloads folder of the game a neighbourhood folder is in (beside its Neighborhoods folder)."""
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(hood_dir))), "Downloads")
+
+
+def _cc_cat(planner):
+    """Downloads' floors and walls ({GUID in hex: material}), roofs and fences (as the game's tables), for a
+    lot_planner view; empty ones for the planner itself."""
+    return getattr(planner, "cc_cat", None) or {"floormats": {}, "roofs": {}, "fences": {}}
+
+
+def lot_planner(planner, downloads=None):
+    """(1.05) The planner to draw a lot with: a _LotView when Downloads has objects, recolours or lot coverings,
+    else the planner itself. Worked out once per reading of the install."""
+    import face3d
+    install = getattr(planner, "install", None)
+    if downloads and install is not None:
+        try:
+            install.ready(downloads)
+        except Exception as e:  # noqa: BLE001 - the game's own things are still drawn
+            log.info("Studio: Downloads couldn't be read for a lot: %s", e)
+    idx = getattr(install, "idx", None)
+    if not idx:
+        return planner
+    cache = _cache(planner)
+    got = cache.get("_cc_lot")
+    if got and got[0] is idx:
+        return got[1] or planner
+    with _CC_OBJ_LOCK:
+        got = cache.get("_cc_lot")
+        if got and got[0] is idx:
+            return got[1] or planner
+        kinds = {face3d.T_CRES: "cres", face3d.T_SHPE: "shpe", face3d.T_GMND: "gmnd", face3d.T_GMDC: "gmdc", face3d.T_TXMT: "txmt",
+                 face3d.T_TXTR: "txtr", face3d.T_LIFO: "txtr"}
+        parts, cat, found = {v: {} for v in kinds.values()}, {"floormats": {}, "roofs": {}, "fences": {}}, 0
+        wanted = {face3d.T_OBJD, face3d.T_MMAT, *LOT_CC_CATALOGUE}
+        for p in idx["pkgs"][idx.get("cc_from", len(idx["pkgs"])):]:
+            try:
+                entries = list(face3d._package_index(p))
+                if not any(e[0] in wanted for e in entries):
+                    continue
+                found += 1
+                with safefile.open_shared(p) as fh:
+                    total = os.fstat(fh.fileno()).st_size
+                    for t, g, i, i2, off, size, comp in entries:
+                        if size > 32 << 20:
+                            continue
+                        kind = kinds.get(t)
+                        if kind:
+                            name = face3d._sgname(face3d._read_from(fh, off, size, comp, limit=2400 if kind == "cres" else 300, total=total))
+                            if name:
+                                parts[kind].setdefault(face3d.bare(name), (p, off, size, comp))
+                        elif t in LOT_CC_CATALOGUE and size <= 1 << 20:
+                            kv = _prop_set(face3d._read_from(fh, off, size, comp, total=total))
+                            gid = kv.get("guid", "")
+                            if not gid.isdigit():
+                                continue
+                            if t == LOT_FENCES:
+                                if re.fullmatch(r"[A-Za-z0-9_]+", face3d.bare(kv.get("rail", ""))):
+                                    cat["fences"].setdefault(int(gid), tuple(face3d.bare(kv.get(k, "")) for k in ("post", "rail", "diagrail")))
+                            elif kv.get("type", "").lower() == "roof":
+                                top = face3d.bare(kv.get("texturetop", ""))
+                                if re.fullmatch(r"[a-z0-9_\-]{1,80}", top):
+                                    cat["roofs"].setdefault(int(gid), top)
+                            else:
+                                mat = face3d.bare(kv.get("material", ""))
+                                if re.fullmatch(r"[a-z0-9_]{1,80}", mat):
+                                    cat["floormats"].setdefault("%x" % int(gid), mat)
+            except (OSError, ValueError, struct.error):
+                continue
+        view = _LotView(planner, parts, cat) if found and (any(parts.values()) or any(cat.values())) else None
+        cache["_cc_lot"] = (idx, view)
+        return view or planner
 
 
 def lot_roofs(pkg):
@@ -1719,19 +1855,21 @@ def _level_at(lv, level, x, y):
             + at(x0, y0 + 1) * (1 - fx) * fy + at(x0 + 1, y0 + 1) * fx * fy)
 
 
-def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, level=None, gone=(), near=False):
+def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, level=None, gone=(), near=False, lit=False):
     """A lot as the page draws a room: {"body": {"parts": [...]}, "room": True, "lot": {...}}, or None if its file
     has no model. where: the spot at the scene's middle ("front": before the buildings on the lot's front side,
     "inside": the middle of the buildings, "middle": the middle of the lot); (13d) at: (x, y) on the lot instead,
     level: the floor the scene stands on (1 the ground; None: a house's floor where the spot is on its foundation,
     else the ground), gone: the things on the lot left out (their record numbers: taken into the scene or removed),
-    near: a floor asked for with no tile at the spot goes to its nearest tile (else to the ground)."""
+    near: a floor asked for with no tile at the spot goes to its nearest tile (else to the ground); lit (1.05): the
+    lot's lights on, for an evening or night scene."""
     import face3d
     import hoodmap
     from dbpf import Package
     path = _lot_files(hood_dir).get(lot_id)
     if not path:
         return None
+    planner = lot_planner(planner, _hood_downloads(hood_dir))   # (1.05: with Downloads' things and coverings)
     try:
         lot_tables(planner)   # (1.05: from the data folder where they were read before)
     except Exception as e:  # noqa: BLE001 - each table is read on its own when it's wanted, as before
@@ -1955,7 +2093,7 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
     more, things, listed = list(fence_more), None, None
     if objects:   # (0.83: the things on the lot, each the game's own model where it stands)
         try:
-            got = lot_objects(planner, p, lambda X, Y, Z: (sx - X, sy - Y, Z - sz), lambda nx, ny, nz: (-nx, -ny, nz), gone)
+            got = lot_objects(planner, p, lambda X, Y, Z: (sx - X, sy - Y, Z - sz), lambda nx, ny, nz: (-nx, -ny, nz), gone, lit)
         except Exception as e:  # noqa: BLE001 - the lot shell is still drawn without them
             log.info("Studio: a lot's objects couldn't be drawn: %s", e)
             got = None
@@ -2054,17 +2192,17 @@ def _qturn(q, v):
     return (v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx)
 
 
-def _object_pieces(planner, model, mats):
+def _object_pieces(planner, model, mats, lit=False):
     """A game piece's meshes in its own space, dressed in mats where given: [(tid, blended, alpha_test, V, uv, T, N)];
-    cached per model and recolour. [] if the game hasn't got it."""
+    cached per model and recolour. [] if the game hasn't got it. lit (1.05): lights switched on (_lit_material)."""
     import face3d
     cache = planner.__dict__.setdefault("_lotpieces", {})
-    ck = (model, tuple(sorted(mats.items())))
+    ck = (model, tuple(sorted(mats.items())), bool(lit))
     if ck in cache:
         return cache[ck]
     out = []
     nodes = planner.object_nodes(model) if hasattr(planner, "object_nodes") else {}
-    for tid, blended, alpha, mesh, used, tris in _object_meshes(planner, model, mats):
+    for tid, blended, alpha, mesh, used, tris in _object_meshes(planner, model, mats, lit):
         # (1.05) a mesh with no joint list of its own drawn on its node, as the game does (a dining chair 0.30 m up,
         # where it was drawn into the floor); kept on the mesh, which each of its materials shares
         if getattr(mesh, "placed", None) is None:
@@ -2097,9 +2235,23 @@ def _shapes_of(planner, objs, model):
     return sorted(n for n in near if n.startswith(model + "_") and not re.search(r"thumbnail|lod\d|shadow", n))
 
 
-def _object_meshes(planner, model, mats):
+# (1.05, C) Lights on a lot. A lamp's glowing parts have two materials, "<lamp>_<part>_unlit" and "_lit" (977 of the
+# game's 982 unlit ones have a lit twin, and 698 of those a brighter picture of their own, as
+# lightingfloorquaint-shade-yellow and -yellowlit), and the game swaps one for the other as the light goes on.
+# With lit, a part drawn in its unlit material takes its lit one where the piece has it.
+LIT_PART = re.compile(r"_unlit(?=_|$)")
+
+
+def _lit_material(planner, mat):
+    """mat's lit twin where it's an unlit one and the twin is there, else mat."""
+    twin = LIT_PART.sub("_lit", mat)
+    return twin if twin != mat and planner._obj_res("txmt", twin + "_txmt") else mat
+
+
+def _object_meshes(planner, model, mats, lit=False):
     """(0.91) _object_pieces' meshes as read: (tid, blended, alpha_test, the whole face3d.Mesh, the corners this
-    material uses in order, its triangles in the mesh's own numbering), for what needs the mesh's bone weights."""
+    material uses in order, its triangles in the mesh's own numbering), for what needs the mesh's bone weights.
+    lit (1.05): lights switched on, each unlit part in its lit material."""
     import face3d
     objs = planner._objects()
     for sname in _shapes_of(planner, objs, model):
@@ -2129,6 +2281,8 @@ def _object_meshes(planner, model, mats):
             mat = mats.get(g) or groups.get(g)
             if not mat or not tris or "shadow" in g or "shadow" in mat or "opacity" in mat:
                 continue
+            if lit:
+                mat = _lit_material(planner, mat)
             md2 = planner._obj_res("txmt", mat + "_txmt")
             tex = face3d._txmt_texture(md2) if md2 else None
             if not tex:
@@ -2154,11 +2308,12 @@ def _yaw(q):
     return math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
 
 
-def lot_objects(planner, pkg, place, turn, gone=()):
+def lot_objects(planner, pkg, place, turn, gone=(), lit=False):
     """The things on a lot as page parts: {"parts": solid [{mesh, tex}], "more": see-through ones, "counts": {"drawn",
     "custom", "hidden"}, "things": [[record number, model, kind (lot_thing_key), label, x, y, z, turn]]}, merged by
     texture. place(X, Y, Z) and turn(nx, ny, nz): the lot's own space to the scene's (lot_stage's half turn about
-    the spot), for points and for normals. gone: record numbers left out (13f: taken into the scene or removed)."""
+    the spot), for points and for normals. gone: record numbers left out (13f: taken into the scene or removed).
+    lit (1.05): the lights on (_lit_material)."""
     import face3d
     have = planner._objects()["shpe"]
     known = {n.split("_", 1)[0] for n in have}
@@ -2176,7 +2331,7 @@ def lot_objects(planner, pkg, place, turn, gone=()):
         if model not in known:
             counts["custom"] += 1
             continue
-        pieces = _object_pieces(planner, model, mats)
+        pieces = _object_pieces(planner, model, mats, lit)
         if not pieces:
             counts["custom"] += 1
             continue
@@ -2218,6 +2373,7 @@ def lot_thing(planner, hood_dir, lot_id, n, dz=0.0):
     path = _lot_files(hood_dir).get(lot_id)
     if not path:
         return None
+    planner = lot_planner(planner, _hood_downloads(hood_dir))
     pkg = Package(path)
     recs = pkg.of_type(0xFA1C39F7)
     if not 0 <= n < len(recs):
@@ -2255,7 +2411,7 @@ def lot_thing(planner, hood_dir, lot_id, n, dz=0.0):
 # ---------------------------------------------------------------- Sims using furniture (step 4b)
 # More things a Sim can do on a piece, from the game's own object animations ("a2o-...", adults; "c2o-..." where the
 # game has a child's), posed at a moment of the loop as the photo studio's body poses are (face3d.pose_skeleton).
-# Each says which pieces it's for (face3d.OBJECTS' uses: "sit" living-room seats, "dine" dining chairs, "bed"),
+# Each says which pieces it's for (face3d.OBJECTS' uses: "sit" living-room seats, "dine" dining chairs, "bed", "tub"),
 # or "" for a body pose anywhere. Things held (a bowl, knitting) are pieces the game hands over: USE_PROPS and
 # USE_EATING (0.91).
 # The game holds most of these hands by a second target ("l_handcontrol1", "r_handcontrol1", a few centimetres of
@@ -2281,8 +2437,25 @@ USES = [("u-crossleg", "Sitting, legs crossed", "sit", ["{a}2o-chairliving-idle-
         ("u-bounce", "Bouncing on it", "sit", ["{a}2o-sofa-playful-bounce-loop1"], ("lap", "lap")),
         ("u-remote", "Lounging with the remote", "sit", ["{a}2o-sofa-lounge-idle-loopremoteuse"], ("head", "belly")),
         ("u-bedlaugh", "Laughing at TV in bed", "bed", ["{a}2o-bed-relax-tv-looplaugh"], ("belly", "belly")),
-        ("u-warmhands", "Warming hands by the fire", "", ["{a}2o-fireplace-warmhands"], ("together", "together"))]
+        ("u-warmhands", "Warming hands by the fire", "", ["{a}2o-fireplace-warmhands"], ("together", "together")),
+        # (1.04, part D, R5) a baby in a crib, the game's own crib loops (babies only: no other age has them)
+        ("u-cribawake", "Lying awake in the crib", "crib", ["{a}2o-crib-idle-loopbreathe"], ("", "")),
+        ("u-cribsleep", "Asleep in the crib", "crib", ["{a}2o-crib-sleep-loopbreathe"], ("", "")),
+        ("u-cribcry", "Crying in the crib", "crib", ["{a}2o-crib-cry-loopfastsquall"], ("", "")),
+        # (1.05) the hot tub's soaks, each played from a corner seat's slot (adults' clips only: children can't use
+        # one, and teens and elders take the adults')
+        ("u-tubsoak", "Soaking in the hot tub", "tub", ["{a}2o-hottub-soak-loop1"], ("lap", "lap")),
+        ("u-tubtalk", "Chatting in the hot tub", "tub", ["{a}2o-hottub-soak-loop-talkidle"], ("lap", "lap")),
+        ("u-tubback", "Leaning back in the hot tub", "tub", ["{a}2o-hottub-soak-loop2"], ("lap", "lap")),
+        ("u-tubfloat", "Floating in the hot tub", "tub", ["{a}2o-hottub-soak-loop3"], ("lap", "lap")),
+        # (1.05) sitting on the floor itself, as at a campfire or hanging out: the game's cross-legged idle, its hips
+        # 0.083 m up with the Sim on the floor (research list D 1a; no seat object)
+        ("u-floorsit", "Sitting on the floor, legs crossed", "", ["{a}-idle-crosslegged-breathe"], ("lap", "lap"))]
 USE_KEYS = [k for k, *_ in USES]
+# (1.04, part D, R5) The crib's slot is 0.5 m up in every crib (cribCheap and templateCrib: slot_crib_0 at z 0.500),
+# and the baby's crib loops key the root from it (0.121 m along, 0.053 m up, lying down); the scene puts a Sim at a
+# slot's place on the floor, so the baby is raised by the slot's height.
+CRIB_SLOT_Z = 0.5
 # Each use is placed where the game's plain pose for that piece puts the Sim (the photo studio's seat and bed spots
 # are measured with these): its hips moved across the floor to where that pose has them. The game's own seated
 # idles ("a-idle-knit-sittingliving...") start from another place on the seat (behind the sofa's back, unmoved).
@@ -2649,7 +2822,7 @@ def _use_files(planner):
     if "_anims" in cache:
         return cache["_anims"]
     import face3d
-    want = ({pat.format(a=a) + "_anim" for _, _, _, pats, _ in USES for pat in pats for a in "pctae"} | set(USE_BASE_CHILD.values())
+    want = ({pat.format(a=a) + "_anim" for _, _, use, pats, _ in USES for pat in pats for a in ("b" if use == "crib" else "pctae")} | set(USE_BASE_CHILD.values())
             | {p[1] + "_anim" for p in USE_PROPS.values()} | {p[1] + "_anim" for p in USE_EATING.values()})
     idx = planner.install.idx
     pkgs = [p for p in idx["pkgs"][:idx.get("cc_from", len(idx["pkgs"]))] if re.match(r"(sims0|objects\d)", os.path.basename(p).lower())]
@@ -2701,10 +2874,25 @@ def use_pose(planner, age, sex, key, shape=(0.0, 0.0)):
     Sim's fat and pregnancy weights (face3d.body_shape's first two), which move the body points hands rest on."""
     import face3d
     entry = next((u for u in USES if u[0] == key), None)
-    if not entry or age not in face3d.SKELETONS or age == 5 or sex not in ("f", "m"):
-        return None
+    if not entry or age not in face3d.SKELETONS or (age == 5) != (entry[2] == "crib") or sex not in ("f", "m"):
+        return None   # (a baby only in the crib, and only a baby there)
     with _USE_LOCK:
         return _use_pose(planner, age, sex, key, entry, tuple(shape))
+
+
+def _seat_lift(planner, use):
+    """(1.05) How far above the floor a use's clips play from (metres), for pieces whose seat slots aren't on the
+    floor: a hot tub's four corner seats, slot0-3_grip, which the game's soak clips play from (research list D 1b;
+    the raised tub's at 0.911 m, its seat 0.457 m below each). 0 for every other piece: their clips play from the
+    floor. The page puts the Sim on the slot's x, y and turn (seatPlace) but has no height of its own."""
+    if use != "tub":
+        return 0.0
+    try:
+        st = planner.object_stage("hottub")
+    except Exception:  # noqa: BLE001 - an unreadable tub: its clips from the floor, as the page would have them
+        return 0.0
+    zs = {round(s[2], 3) for s in (st or {}).get("slots") or []}
+    return zs.pop() if len(zs) == 1 else 0.0
 
 
 def _shaped_points(sk, fat, preg):
@@ -2750,6 +2938,8 @@ def _use_pose(planner, age, sex, key, entry, shape=(0.0, 0.0)):
             if not k:
                 continue
             an = face3d.scaled_anim(an, k)
+            if entry[2] == "crib":
+                an = _lifted(an, CRIB_SLOT_Z, sk)
             tick = face3d._stance_moment(an)
             local, tick = {}, 0.0 if tick is None else tick
             base = planner._body_res(USE_BASE[entry[2]], face3d.read_anim) if entry[2] in USE_BASE and age in (2, 3, 4) else None
@@ -2792,6 +2982,10 @@ def _use_pose(planner, age, sex, key, entry, shape=(0.0, 0.0)):
                 want, got = face3d._skeleton_world(psk, bl)["pelvis"][1], face3d._skeleton_world(psk, local)["pelvis"][1]
                 q, t = local["root_trans"]
                 local["root_trans"] = (q, [t[0] + want[0] - got[0], t[1] + want[1] - got[1], t[2]])
+            lift = _seat_lift(planner, entry[2])
+            if lift and "root_trans" in local:   # (1.05) played from a seat slot above the floor: the Sim lifted to it
+                q, t = local["root_trans"]
+                local["root_trans"] = (q, [t[0], t[1], t[2] + lift])
         except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError, struct.error):
             continue
         cache[ck] = {"studio": face3d.studio_json(psk, local), "use": entry[2], "key": key}
@@ -3266,11 +3460,14 @@ def _kid_pair(planner, entry, ck):
     return _pair_of(planner, key, [(age_a, entry[4]), (age_b, entry[5])], entry[3])
 
 
-def _pair_of(planner, key, specs, dist, touch=None):
-    """(0.37) Two halves [(face3d age, or a pet's letter; animation name)] worked out together (see kid_pair)."""
+def _pair_of(planner, key, specs, dist, touch=None, files=None, loop=None):
+    """(0.37) Two halves [(face3d age, or a pet's letter; animation name)] worked out together (see kid_pair).
+    (Plan A) files: another index to find the halves in (game_dance_pair's); loop: False for a one-off whatever the
+    names say (a dance chooser's move plays once)."""
     import face3d
-    with _USE_LOCK:
-        files = _anim_index(planner, re.compile("|".join(re.escape(n) for n in _pair_names())), "_kid_pair_files", "kidpairs.json", KID_PAIRS_FORMAT)
+    if files is None:
+        with _USE_LOCK:
+            files = _anim_index(planner, re.compile("|".join(re.escape(n) for n in _pair_names())), "_kid_pair_files", "kidpairs.json", KID_PAIRS_FORMAT)
     halves, raw, attach_to = [], [], None
     for age, name in specs:
         skn = age + "uskel_cres" if isinstance(age, str) else face3d.SKELETONS.get(age)
@@ -3332,7 +3529,76 @@ def _pair_of(planner, key, specs, dist, touch=None):
         objects = planner.pair_objects(key, [name for _, name in specs],
                                        lambda n: face3d.read_anim(face3d.read_res(*files[n + "_anim"])) if n + "_anim" in files else None)
     return face3d.pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, attach_to=attach_to or KID_ATTACH.get(key),
-                              loop=any(face3d.clip_loops(name) for _, name in specs), objects=objects)
+                              loop=any(face3d.clip_loops(name) for _, name in specs) if loop is None else loop, objects=objects)
+
+
+def pair_prop(planner, key, age, sex, who):
+    """(1.04, part D; owner, 11 Dec: draw it) The thing a Sim holds in a two-Sim clip (face3d.PAIR_OBJECTS: the
+    pillow in a pillow fight), for one half: {"pieces": [{"parts", "more", "bone"}], "label"}, its meshes posed by its
+    own clip's first moment and placed in the hand bone's space (as USE_PROPS' pieces are), so the page ties it to
+    that bone; None if there's none or it can't be had. who: "a" or "b", the half. Children (age 1) hold it in the
+    children's pillow fight (KID_PAIRS), teens and older in the adults' (face3d.PAIRS)."""
+    import face3d
+    if key not in face3d.PAIR_OBJECTS or who not in ("a", "b") or sex not in ("f", "m"):
+        return None
+    grip, model = face3d.PAIR_OBJECTS[key]
+    col = 0 if who == "a" else 1
+    if age == 1:
+        entry = next((p for p in KID_PAIRS if p[0] == key and p[2] == "c2c"), None)
+        name = entry and entry[4 + col]
+    elif age in (2, 3, 4):
+        entry = next((p for p in face3d.PAIRS if p[0] == key), None)
+        name = entry and face3d.PAIR_SEXED.get(entry[3 + col], {}).get(sex, entry[3 + col])
+    else:
+        return None
+    sk = planner._body_res(face3d.SKELETONS.get(age, ""), face3d.read_skeleton)
+    d = planner._obj_res("cres", model + "_cres")
+    if not name or not sk or not d:
+        return None
+    if age == 1:
+        with _USE_LOCK:
+            files = _anim_index(planner, re.compile("|".join(re.escape(n) for n in _pair_names())), "_kid_pair_files", "kidpairs.json", KID_PAIRS_FORMAT)
+        loc = files.get(face3d.held_clip(name) + "_anim")
+        oan = face3d.read_anim(face3d.read_res(*loc)) if loc else None
+    else:
+        oan = planner._body_res(face3d.held_clip(name) + "_anim", face3d.read_anim)
+    if not oan:
+        return None
+    try:
+        osk = object_skeleton(d)
+    except ValueError:
+        return None
+    S = {}
+    face3d.pose_skeleton(sk, {"ticks": 0, "bones": {}, "ik": {}}, 0.0, world_out=S)
+    if grip not in S or "r_hand" not in S:
+        return None
+    W = {}
+    face3d.pose_skeleton(osk, oan, 0.0, world_out=W)
+    gq, gt = S[grip]
+    W = {n: (face3d._qmul(gq, q), [a + b for a, b in zip(face3d._qrot(gq, t), gt)]) for n, (q, t) in W.items()}
+    got = _posed_prop(planner, model, osk, W, S["r_hand"])
+    return got and {"pieces": [dict(got, bone="r_hand")], "label": "Pillow"}
+
+
+def pair_prop_route(h, qs):
+    """/api/studio/pairprop.json?pair=<key>&who=<a|b>&age=<face3d age>&sex=<f|m>: pair_prop."""
+    try:
+        age = int(qs.get("age", [""])[0])
+    except ValueError:
+        return h._send(400, {"error": "bad request"})
+    key, who, sex = (qs.get(n, [""])[0] for n in ("pair", "who", "sex"))
+    import face3d
+    if key not in face3d.PAIR_OBJECTS or who not in ("a", "b") or sex not in ("f", "m") or age not in (1, 2, 3, 4):
+        return h._send(400, {"error": "bad request"})
+    planner = h._get_planner()
+    if planner.status() != "ready":
+        return h._send(200, {"error": "The game's 3D files aren't read yet."})
+    try:
+        got = pair_prop(planner, key, age, sex, who)
+    except Exception:  # noqa: BLE001 - one odd game file shouldn't break the Studio
+        log.info("Studio: the pillow couldn't be drawn", exc_info=True)
+        got = None
+    return h._send(200, got or {"error": "The tracker couldn't read that from the game."})
 
 
 def pet_pair(planner, key, age_a, sex_a, letter):
@@ -3641,8 +3907,134 @@ def dance_library(planner, age, sex):
                     break
                 except (OSError, ValueError, KeyError, TypeError, IndexError, ZeroDivisionError, struct.error):
                     continue
-    cache[(age, sex)] = out = {"fps": DANCE_FPS, "bones": list(DANCE_BONES), "clips": clips}
+    out = {"fps": DANCE_FPS, "bones": list(DANCE_BONES), "clips": clips}
+    if clips:   # (1.05: an empty library, from files that couldn't be read just then, isn't kept, so it's tried again)
+        cache[(age, sex)] = out
     return out
+
+
+# (Plan A) "Dance as the game does": every clip the game's own dance choosers play (the research's R14 and list D,
+# TS2Anthropometry dance_chooser.json), for the page's chooser (studio/web/gamedance.js), which decides what plays
+# next. One Sim's clips: solo rave (moves, pose changes, shy loops, the turn and step specials), goofy, slap, the
+# fire dance, poplocking's performer, streaking's hula and the hobby practice poses; teens and elders take the adults'
+# (scaled), as the game does. Partner dances (both halves at once, game_dance_pair): couples rave (its join and its
+# moves), Nightlife's slow and close dance and Apartment Life's (the same clips, with the dip kiss). The patterns are
+# families, not the chooser's lists: which clips it picks (and the ones it never does) is gamedance.js's.
+GAME_DANCES_FORMAT = 1
+_GD_SOLO = (r"(?:solodance-(?:rave|goofy)-[a-z0-9-]+|dance-(?:shy-loop[a-z]+|hula)|slapdance-[a-z0-9-]+|firedance-[a-z0-9-]+"
+            r"|signatureidle-hobby-dance-practiceposes-[a-z0-9]+)")
+GAME_DANCE_SOLO = re.compile(r"a-%s|a2a-poplocking-dancer-[a-z0-9-]+|a2a-couplesdance-rave-(?:med|join)-sim[ab]-[a-z0-9-]+" % _GD_SOLO)   # (the last: four of streaking's six, one Sim's half danced alone)
+GAME_DANCE_PAIR = re.compile(r"a2a-(?:couplesdance-rave-(?:beg|med|dif|join)-sim[ab]-[a-z0-9-]+|slowdance-(?:sim[ab]-[a-z0-9]+|dipkiss-loop-dipp(?:er|ee))"
+                             r"|closedance-sims?[ab]-[a-z0-9]+|slowdance-transtoclosedance-sim[ab]|closedance-transtoslowdance-sim[ab])")
+# (where the second Sim stands for each partner dance: each half was made at its own spot facing forward (both start
+# at the middle of their own space), so the second faces the first the game's social distance away (face3d's
+# SOCIAL_DISTANCE, 0.7 tiles), as the social that starts them routes them; the slow dance's start then brings them
+# together. Checked on the clips: the slow dance's turn ends exactly where the next loop starts in a frame turned a
+# quarter round about the middle of that gap, for both halves at once (STAGE_LEDGER, plan A))
+GAME_DANCE_DIST = {"couplesdance": 0.7, "slowdance": 0.7, "closedance": 0.7}
+
+
+def _game_dance_files(planner):
+    rx = re.compile(r"[pctae]-%s|%s" % (_GD_SOLO, GAME_DANCE_PAIR.pattern.replace("a2a-(?:", "a2a-(?:poplocking-dancer-[a-z0-9-]+|", 1)))
+    with _USE_LOCK:
+        return _anim_index(planner, rx, "_game_dances", "gamedances.json", GAME_DANCES_FORMAT)
+
+
+def _mirrored_frames(sk, fr):
+    """face3d.anim_frames' frames mirrored across the Sim's middle (x is to their right), left and right swapped: each
+    bone's turn from its resting turn, in the Sim's space, reflected (y and z change sign) onto the other side's
+    bone, its place mirrored. A special's turn to the left is the turn to the right played so (the game's mirror
+    flag on Animate Sim, R14)."""
+    import face3d
+    name_of = {b["bone"]: n for n, b in sk.items() if b["bone"] is not None}
+    rest = face3d._skeleton_world(sk, {n: (b["q"], b["t"]) for n, b in sk.items()})
+    nums = fr["bones"]
+    at = {n: k for k, n in enumerate(nums)}
+    swap = lambda n: ("r_" + n[2:]) if n.startswith("l_") else ("l_" + n[2:]) if n.startswith("r_") else n
+    other = [at.get(sk.get(swap(name_of[n]), {}).get("bone"), k) for k, n in enumerate(nums)]
+    d = list(struct.unpack("<%df" % (len(nums) * 7 * fr["frames"]), base64.b64decode(fr["data"])))
+    out = d[:]
+    nb = len(nums)
+    for f in range(fr["frames"]):
+        for k, n in enumerate(nums):
+            o, j = 7 * (f * nb + k), other[k]
+            q = d[o:o + 4]
+            r0 = rest[name_of[n]][0]
+            c = face3d._qmul(q, (-r0[0], -r0[1], -r0[2], r0[3]))
+            q2 = face3d._qmul((c[0], -c[1], -c[2], c[3]), rest[name_of[nums[j]]][0])
+            p = 7 * (f * nb + j)
+            out[p:p + 7] = list(q2) + [-d[o + 4], d[o + 5], d[o + 6]]
+    m = fr.get("morph")
+    if m:
+        m = dict(m, names=[swap(x) for x in m["names"]])
+    return dict(fr, data=face3d._b64("f", out), morph=m)
+
+
+def game_dance_anim(planner, age, sex, name, mirror=False):
+    """One clip a dance chooser plays (GAME_DANCE_SOLO), on this age and sex's own skeleton: {"anim":
+    face3d.anim_frames, played once (the chooser picks the next as it ends), "ticks"}, or None. mirror: played
+    mirrored (_mirrored_frames)."""
+    import face3d
+    if age not in (2, 3, 4) or not GAME_DANCE_SOLO.fullmatch(name):
+        return None
+    skn = face3d.SKELETONS.get(age)
+    sk = planner._body_res(skn, face3d.read_skeleton) if skn else None
+    files = _game_dance_files(planner)
+    for n in ([name + "_anim"] if name.startswith("a2a-") else face3d.anim_names(["{a}" + name[1:]], age, sex)) if sk else []:
+        loc = files.get(n)
+        if not loc:
+            continue
+        try:
+            an = face3d.read_anim(face3d.read_res(*loc))
+            k = face3d.anim_scale(an, sk, lambda tag: planner._body_res(tag + "_cres", face3d.read_skeleton), skn[:-5])
+            if not k:
+                continue
+            an = face3d.scaled_anim(an, k)
+            fr = face3d.anim_frames(sk, an, loop=False)
+            return {"anim": _mirrored_frames(sk, fr) if mirror else fr, "ticks": an["ticks"]}
+        except (OSError, ValueError, KeyError, TypeError, IndexError, ZeroDivisionError, struct.error):
+            continue
+    return None
+
+
+def game_dance_pair(planner, age_a, sex_a, age_b, sex_b, na, nb):
+    """Both halves of one partner-dance clip (GAME_DANCE_PAIR), worked out together as the adults' interactions are
+    (one size for both, the second half locked to the first's length): {"a", "b"} as face3d.pair_frames gives them,
+    played once, or None. Teens and older; kept as kid_pair's are."""
+    if not (age_a in (2, 3, 4) and age_b in (2, 3, 4) and GAME_DANCE_PAIR.fullmatch(na) and GAME_DANCE_PAIR.fullmatch(nb)):
+        return None
+    family = na.split("-")[1]
+    cache = _cache(planner).setdefault("_game_dance_pairs", {})
+    ck = (na, nb, age_a, sex_a, age_b, sex_b)
+    with _KID_LOCK:
+        if ck in cache:
+            cache[ck] = cache.pop(ck)
+            return cache[ck]
+        got = _pair_of(planner, "", [(age_a, na), (age_b, nb)], GAME_DANCE_DIST.get(family, "shared"), files=_game_dance_files(planner), loop=False)
+        while len(cache) >= 24:
+            cache.pop(next(iter(cache)))
+        cache[ck] = got
+        return got
+
+
+def game_dance_pair_route(h, qs):
+    """/api/studio/gamedancepair.json?a=<clip>&b=<clip>&aa=<age>&sa=<f|m>&ab=<age>&sb=<f|m> (ages as face3d's: 2 teen
+    to 4 elder): a partner dance's two halves (game_dance_pair). Only ages and sexes count, so photo Sims dance too."""
+    planner = h._get_planner()
+    try:
+        ages = [int(qs.get(n, [""])[0]) for n in ("aa", "ab")]
+    except ValueError:
+        return h._send(400, {"error": "bad request"})
+    sexes, names = [qs.get(n, [""])[0] for n in ("sa", "sb")], [qs.get(n, [""])[0] for n in ("a", "b")]
+    if not all(s in ("f", "m") for s in sexes) or not all(a in (2, 3, 4) for a in ages) or not all(GAME_DANCE_PAIR.fullmatch(n) for n in names):
+        return h._send(400, {"error": "bad request"})
+    if planner.status() != "ready":
+        return h._send(200, {"error": "The game's 3D files aren't read yet."})
+    try:
+        got = game_dance_pair(planner, ages[0], sexes[0], ages[1], sexes[1], *names)
+    except Exception:  # noqa: BLE001 - one odd animation shouldn't break the Studio
+        got = None
+    return h._send(200, got if got else {"error": "The game's animation for that couldn't be read."})
 
 
 # ---------------------------------------------------------------- any life stage (G5)
@@ -3819,6 +4211,8 @@ def sim_use(h, what, hood_key, guid, qs):
     if not sim or sim.get("species"):
         return h._send(404, {"error": "That Sim isn't in this neighbourhood any more."})
     own = AGES.get("Adult" if sim.get("age") == "Young Adult" else sim.get("age"))
+    if sim.get("age") == "Baby" and what in ("uses", "use"):   # (1.04, part D: a baby's crib uses)
+        own = 5
     want = qs.get("age", [""])[0]
     age = AGES.get(want) if want else own
     sex = {"Female": "f", "Male": "m"}.get(sim.get("gender"))
@@ -3829,6 +4223,12 @@ def sim_use(h, what, hood_key, guid, qs):
             return h._send(200, {"moves": moves_for(planner, age, sex)})
         if what == "move" and qs.get("dances", [""])[0] == "1":   # (0.91: the game's dances, for matching)
             return h._send(200, dance_library(planner, age, sex))
+        if what == "move" and qs.get("game", [""])[0] == "1":   # (Plan A: one clip of "Dance as the game does")
+            name = qs.get("name", [""])[0]
+            if not GAME_DANCE_SOLO.fullmatch(name):
+                return h._send(400, {"error": "bad request"})
+            got = game_dance_anim(planner, age, sex, name, qs.get("mirror", [""])[0] == "1")
+            return h._send(200, got or {"error": "The game's animation for that couldn't be read."})
         if what == "move":
             key, tick = qs.get("name", [""])[0], qs.get("tick", [""])[0]
             if key not in {x[0] for x in moves_for(planner, age, sex)} or not re.fullmatch(r"(\d{1,6}(\.\d{1,3})?)?", tick):
@@ -4094,7 +4494,7 @@ def _motion(v):
     turn: the body's turn per frame (milliradians)."""
     if v is None:
         return None
-    v = _dict(v, ("at", "fps", "bones", "q", "lift", "turn", "x", "y", "face", "name", "src", "cuts"), "copied movement")
+    v = _dict(v, ("at", "fps", "bones", "q", "lift", "turn", "x", "y", "face", "name", "src", "cuts", "style"), "copied movement")
     fps = v.get("fps")
     bones = v.get("bones")
     if fps not in (10, 12, 15, 20, 24, 25, 30) or not isinstance(bones, list) or not 1 <= len(bones) <= 48 or \
@@ -4121,6 +4521,11 @@ def _motion(v):
            "name": _text(v.get("name"), 120), "src": _text(v.get("src"), 200)}
     if x is not None:
         out["x"], out["y"] = list(x), list(y)
+    # (1.05) style: "game" for a movement copied in the Sims' style (it joins the next as the game fades its clips)
+    if v.get("style") is not None:
+        if v.get("style") != "game":
+            raise Bad("the scene's copied movement isn't what the Studio writes")
+        out["style"] = "game"
     # (0.55) cuts: the frames where a new shot starts, rising, so playback doesn't blend across them
     cuts = v.get("cuts")
     if cuts is not None:
@@ -6756,8 +7161,12 @@ def handle_get(h, path, qs):
                              "pets": [[k, lab, pets, "shared" if d == "held" else d] for k, lab, pets, d, *_ in PET_PAIRS]})
     if path == "/api/studio/kidpair.json":
         return kid_pair_route(h, qs)
+    if path == "/api/studio/pairprop.json":
+        return pair_prop_route(h, qs)
     if path == "/api/studio/pair.json":
         return pair_across(h, qs)
+    if path == "/api/studio/gamedancepair.json":   # (Plan A)
+        return game_dance_pair_route(h, qs)
     try:
         if path == "/api/studio/info":
             sc = _scenes(h)
@@ -6806,7 +7215,7 @@ def handle_get(h, path, qs):
             at, level, gone = _lot_query(qs)
             try:
                 got = lot_stage(planner, hood_dir, lid, where, objects=qs.get("things", [""])[0] == "1", at=at, level=level, gone=gone,
-                                near=qs.get("near", [""])[0] == "1")
+                                near=qs.get("near", [""])[0] == "1", lit=qs.get("lit", [""])[0] == "1")
             except Exception:  # noqa: BLE001 - one odd lot file shouldn't break the Studio
                 got = None
             return h._send(200, got or {"error": "That lot's file has no model the Studio can draw yet (the game makes one when the lot is saved)."})
@@ -7276,7 +7685,7 @@ def handle_post(h, path, body):
 # cross-site and hostile-request checks cover them all
 GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/gamesongs", "/api/studio/recolours", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
-              "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/sounds/voices1.json", "/api/studio/voices.json", "/api/studio/voicerun.wav",
+              "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/gamedancepair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/pairprop.json", "/api/studio/sounds/voices1.json", "/api/studio/voices.json", "/api/studio/voicerun.wav",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/petfaces.json", "/api/studio/photo/hairs.json", "/api/studio/photo/haircolours.json", "/api/studio/photo/outfits.json",
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file"]
 POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench",

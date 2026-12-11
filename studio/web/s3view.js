@@ -582,7 +582,7 @@ void main() {
       const cy = Math.cos(k.yaw), sy = Math.sin(k.yaw), ct = Math.cos(k.tilt), st = Math.sin(k.tilt);
       const qx = x * cy - y * sy, y1 = x * sy + y * cy, qy = y1 * ct - z * st, qz = y1 * st + z * ct, depth = k.dist - qy;
       const nx = -qx * k.s / depth, ny = qz * k.s * k.asp / depth;
-      return {x: (nx + 1) / 2 * canvas.clientWidth, y: (1 - ny) / 2 * canvas.clientHeight, depth};
+      return {x: (nx + 1) / 2 * (canvas.clientWidth || canvas.width), y: (1 - ny) / 2 * (canvas.clientHeight || canvas.height), depth};   // (1.05: a view off the page, as music videos draw in, in its own pixels)
     };
     const unproject = (dx, dy, depth, actor = 0) => {
       const k = view.camera; if (!k) return [0, 0, 0];

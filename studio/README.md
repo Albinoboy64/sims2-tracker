@@ -17,6 +17,37 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Lots, furniture and objects, part 1** (3D plan C, Studio 1.05; 11 Dec):
+  - **Furniture on its joints.** A piece's mesh with no joint list hangs on the scene-graph node it's named after
+    (`<model>_<node>_gmdc`), as the game draws it. Dining chairs (0.30 m up), bar stools (0.554 m) and the Murphy bed
+    were drawn sunk into the floor; their seat tops now match the research on 46 of 46 dining chairs and 17 of 17
+    stools within 1 cm. Sofas, loveseats and living chairs were already right.
+  - **Every piece's own places** (`face3d.object_nodes`, `object_places`): each slot, route, grip and surface point in
+    its scene graph, placed through its parents, and for beds the places Sims lie (pillow end only, each side's route
+    and whether it's mirrored). Part D uses them.
+  - **Base-game lots** store their things in an older record layout (versions 15 and 16), which was skipped: 3,330
+    more things are now drawn. The first lot opened after a start takes 2.9 s, down from 7.0 s, as the lot tables are
+    kept in the data folder.
+  - **The bowl** a Sim eats from sits on the table's own eating slot when they're at one of its places.
+  - **Double-click** on a lot lands on the ground or floor under the pointer, on any storey.
+  - **Hot tubs.** Add furniture has a hot tub (the raised one). Its four corner seats come from its own file
+    (`slot0-3_grip`, each facing the middle), and On furniture offers soaking, chatting, leaning back and floating,
+    each played from the seat slot as the game plays them: the Sim's hips 0.123 m above the seat, which is 0.457 m
+    below the slot (research list D 1b). Teens, adults and elders; the game has no child hot tub clips.
+  - **Custom content on lots.** Things, floors, wallpapers, fences and roofs from the game's Downloads folder are drawn
+    on a lot as the game's own are: Downloads' parts are looked up before the game's, as the game loads them, and
+    only packages holding an object, a recolour or a lot covering are read (clothes and hair cost nothing). Tried
+    on a scratch copy of 113 Wright Way with a lamp and two floors and a wallpaper from Mod The Sims: the floor
+    under the house, which showed the grass before, is the custom mosaic, and three of the seven lamps are drawn
+    (the rest are among the things left out to keep the lot quick).
+  - **Lamps on at sunset and night.** With the scene's light at Sunset or Night, a lot's lamps take their lit
+    materials, as the game swaps them when a light goes on (977 of the game's 982 unlit lamp parts have a lit twin,
+    698 with a brighter picture of their own). Changing the light redraws the lot.
+  - **Diagonal floors.** A floor tile beside a diagonal wall is drawn in both its coverings, each half its own, so
+    a floor meets the next along the wall instead of in steps. A tile's four numbers are its quarters, the triangles
+    to its x-1, y+1, x+1 and y-1 edges, found from 2,154 half-floored tiles on the installed lots.
+  - **Sitting on the floor.** Body pose has Sitting on the floor, legs crossed: the game's cross-legged idle, as at a
+    campfire or hanging out, with the hips 0.083 m up (research list D 1a). Children too.
 - **Faces and photo Sims, part 1** (3D plan B; 11 Dec):
   - **Create-a-Sim's view as the game's camera** (from the game's camera settings, research R10): it opens where the
     game's face step opens for the Sim's age (0.67 m from an adult or elder, 0.68 a teen, 0.56 a child, and now 0.46
@@ -887,8 +918,15 @@ Create parts) fill the window.
     Studio pair, not only the carries (`_with_first_targets`): a romantic booth pose's arm goes round the other Sim
     instead of out to the side. That also reaches the children's slow dance, pillow fight (since 1.04 the left hand
     on the pillow's far corner, the pillow hung from their right hand grip in its own clip, as face3d does for
-    adults) and dance on their feet.
+    adults; the pillow itself drawn in their hands, `pair_prop`, stiff as at its clip's start) and dance on their
+    feet.
   - **On furniture:** Bouncing on it and Lounging with the remote on a sofa, Laughing at TV in bed.
+  - **The crib** (1.04, part D, R5): a piece of its own in Add furniture (face3d.OBJECTS "crib", the game's
+    cribCheap and its other styles, `OBJ_FAMILY`), with its one place at the game's `slot_crib_0`. A baby on it
+    lies awake, asleep or crying in the game's own crib loops (`USES` "u-crib...", the "b2o-crib-..." clips, offered
+    to babies only), raised by the slot's 0.5 m (`CRIB_SLOT_Z`), as the scene puts a Sim at a slot's place on the
+    floor. Not in the tracker's own photo studio. Putting a baby in and lifting them out (the two-Sim hand-overs)
+    isn't there yet.
 
 - **0.37** (the rest of children and pets):
   - **Carrying a toddler:** Carry them, Snuggle and Toss in the air are back, now held properly. Both halves of the
@@ -1758,20 +1796,22 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 
 - Voices (0.84): the mood list comes from the event names and may put a few lines in the wrong mood; 1,478 of an
   adult's lines are under "Everything else". Pitch is not changed per Sim.
-- Lots (0.83, 0.85): custom objects and custom floors (Downloads) aren't drawn yet, nor are lights lit, doors open
-  or things animated. Custom wallpapers, fences and roofs (Downloads) keep the lot's low-detail picture: the
-  catalogue readers look only in the game's folders, and the Legacy copy has no custom content to check them on.
+- Lots (0.83, 0.85): doors aren't drawn open and nothing on a lot moves; lamps lit at Sunset and Night (1.05) take
+  the game's lit pictures but don't light the room. Custom fences and roofs (Downloads) are read
+  as custom floors and wallpapers are (1.05), but only those, a custom lamp and the game's own were tried on a lot.
   Modular stairs and a few windows (windowtech) are listed as not drawn: their shapes aren't named after them.
-  A floor's tile
-  is drawn whole in its most common covering (diagonal floors show one of their two). Things on the lot can't be
-  recoloured or added to from the lot's own catalogue (Add furniture covers the game's pieces).
-- Music videos (0.75): Effects, captions and speech bubbles aren't drawn. A question left unanswered leaves that performer out
+  Things on the lot can't be recoloured or added to from the lot's own catalogue (Add furniture covers the game's pieces).
+- Hot tubs (1.05): only the raised tub is offered, and one taken from a lot can't be sat in (the sunken tub's seats
+  are at floor level, below a lot's floor that isn't cut for it). Two Sims together in a tub (cuddles, kisses) aren't
+  offered: where the game puts the second Sim isn't decoded.
+- Music videos (0.75): there are no cross-fades between shots (the song's own video cuts are kept as they are). A
+  question left unanswered leaves that performer out
   of that shot. A shot's line-up is one place per Sim (0.86), so dancers who cross each other within a shot keep
   their own copied travel but not the crossing itself. A Sim is drawn about 3% shorter than their performer (the copy's height reading runs a little low). People the people search misses (small, far away or turned away) can't be picked, about 1 in 6
   appearances on the songs measured.
 - Copying (0.89): a sit shorter than 1.2 s (quick sit-to-stand repeats) is still copied as a half stand. The beat
-  is found only where one stands out; a live recording with a crowd gets none, and its poses stay where the person
-  paused.
+  (music videos, and from 1.05 Scene's own copies in the Sims' style) is found only where one stands out; a live
+  recording with a crowd gets none, and its poses stay where the person paused.
 - Dancing as a couple (1.00): the two Sims keep their own places and facing from the video, not the game's partner
   dance positions, so hands that hold in the game don't meet. Partner dancing unlike the game's (Lindy hop's swing)
   stays matched one by one.

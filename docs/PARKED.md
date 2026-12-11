@@ -27,8 +27,9 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
   knee. A baby held up to bounce, nuzzle or pat on the back sits up on the shoulder, where the game holds it. (Studio 1.04)
 - Children sit on chairs in their own seated poses in the photo studio, and a pet's back leg swings from the hip
   when you drag its paw. (Studio 1.04)
-- In a pillow fight, each Sim holds the pillow by both corners, a pillow's width apart, rather than with both hands
-  together. (Studio 1.04)
+- A pillow fight in Scene has the game's own pillows, held by both corners, rather than two empty hands held together.
+  (Studio 1.04)
+- Scene has a crib: a baby can lie in it awake, asleep or crying, as in the game. (Studio 1.04)
 - Dining chairs, bar stools and the Murphy bed stand on the floor at the game's own height, in Scene and on lots;
   they were drawn sunk into it. Six pieces that gave an error when picked (two double beds, a single bed, a
   fireplace and two floor lamps) now draw. (Studio 1.05)
@@ -36,6 +37,14 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
   was skipped). The first lot opened after a start is as quick as the ones after it. (Studio 1.05)
 - Double-clicking a lot moves the scene to the ground or floor under the pointer, on any storey: a slope, a porch
   on a foundation or a balcony upstairs. A bowl being eaten from sits on the table's own place for it. (Studio 1.05)
+- Scene has a hot tub. Sims can soak, chat, lean back or float in any of its four corner seats, as the game seats them.
+  Sims can also sit cross-legged on the floor, as at a campfire. (Studio 1.05)
+- At sunset or night, a lot's lamps are switched on: their shades and bulbs show the game's lit pictures.
+  (Studio 1.05)
+- Custom content on a lot is drawn: things, floors, wallpapers, fences and roofs from your Downloads folder.
+  (Studio 1.05)
+- Floors beside a diagonal wall are drawn in both their coverings, so they meet along the wall instead of in steps.
+  (Studio 1.05)
 - **Part 6 of the 3D plan (the game's own rules):**
   - "Ages and birthdays now count down the way the game does. The tracker was reading each life stage's full length
     instead of the days left, so "grows up in" never went down. A Sim with 2 days left grows up after 3 more Sim
@@ -71,6 +80,49 @@ For the next release that includes Studio; the owner decides when. Take each off
 - "Studio: Scene's View has Game portrait, framed as the game frames a Sim's saved portrait."
 - "Studio: short grey hair in a photo is found, so an elder's crop gets a matching hairstyle."
 
+## What's new lines ready (3D plan, A: dances and copying from video)
+
+For the next release that includes Studio; the owner decides when. Take each off when it's released.
+- "Studio: Dance as the game does, in Animate's Dances: the game's own rave, couples, slow, close, classic, slap,
+  goofy, fire, poplocking, hula and hobby practice dances, each move picked as the game picks it, with a dance skill
+  to set. Shy Sims dance the shy moves, and dancers near each other turn and step together."
+- "Studio: Sims blink at the same moments every time a scene or music video is made, and lip sync is worked out from
+  the sound before it plays, so a recording comes out the same each time."
+- "Studio: copied movements in the Sims' style join, and switch between the game's moves, with the game's own fade."
+- "Studio: music videos show the scene's camera effects, captions and speech bubbles."
+- "Studio: copying a dance in the Sims' style in Scene puts its poses on the song's beat, as music videos do."
+
+## Waiting on a later turn (3D plan A: dances)
+
+- **Peak speeds of Sims-style copies:** measured on the five golden clips (the median of each turn's top speed):
+  the head 73-109 degrees a second against the research's 204 for the game's dance heads; the upper arms had too
+  few turns (2-5 a clip) and too many tracking spikes to compare with its 318. Not tuned until the same measure
+  is run on the game's own dance clips, so the two are counted the same way.
+- **Part 3A items not reached in plan A's turn** (each needs a full Vroom Vroom remake, a new song or new clips):
+  quick sits under 1.2 s (README Known issues), game moves stretched to land on the beat, dancers crossing in a
+  shot, the people search's 1 in 6, the dark shot at 1:48, Sims drawn 3% short, the held-out song, and 1.02's
+  facing carry on a full remake. Copy from video's hard cases (a limb pointing at the camera, people half out of
+  the picture, fast spins, walking away) need clips: a close-up dancer filmed from behind wasn't found on
+  Wikimedia Commons in a first search.
+- **Tried, not adopted: the closest match for questions left unanswered** (music videos). A button gave each
+  performer still asked about to the closest person in that shot. On Vroom Vroom's 143 questions (labels from the
+  hand-checked 0.84 make), the performer wasn't in the shot for 94; where they were (49) the closest was right 36
+  times. So it would put the right person in 36 of 143 and a wrong one in 107: leaving them out stays the rule.
+  Worth trying again only with a test for "not here" that beats the present cal.lo bar.
+- **Children's dances:** the game has its own child clips (`c-solodance-*`, `c2c-slowdance-*`), but Scene's moves
+  list doesn't offer children at all yet; add them with the moves list for children, not before.
+- **The rave's electric sphere and the fire dance's sticks:** the clips play, but Studio has no sphere object and
+  draws no sticks or flames, so a fire dancer's hands hold nothing.
+- **Tired dancing:** the game lays a tired face over rave moves when Energy is under 25; Scene has no Energy setting
+  to take it from.
+- **Music video performers mouthing the song:** the plan asked for lip sync worked out from the song so a music
+  video's Sims mouth the words. Not done: Part 5 leaves sound-driven lip sync for singers as it is (its correlation
+  with a singer's mouth was about 0), and Copy face already moves each performer's mouth from the video. Lip sync
+  from a Sim's own sound is now worked out before it plays (the same every time); the owner decides whether
+  performers should also mouth the song, with Copy face off.
+- **Each Sim's own dance skill from the save:** the setting is for the whole dance; the save's hidden dance skill
+  token isn't read by the tracker yet.
+
 ## Waiting on the owner or a later turn (3D plan B)
 
 - **Hair made to the photo (D3, `PHOTO_HAIR_SHAPE`, off):** the blind round is ready in
@@ -86,6 +138,21 @@ For the next release that includes Studio; the owner decides when. Take each off
   bare ones (0.70); earrings need 40 or more labelled photos to judge (0.70c has under 40).
 - **Look-alike scores on GameFaces:** left on the old face model (reason in STAGE_LEDGER, "3D plan B"); moving it
   re-ranks every pair and nothing measures whether the new order is better.
+
+## Waiting on a later turn (3D plan C: lots)
+
+- **Doors open and things moving on a lot (fans, fountains, TVs, flickering fires):** a door opens by an object
+  animation on its own joints, and moving things play object animations or slide their textures
+  (stdMatTextureCoordAnimMode). A lot's things are drawn as still meshes merged by texture, so each would need to be
+  drawn as a piece of its own with its clip; not started in plan C's first pass.
+- **Lamps lighting the room:** at Sunset and Night a lot's lamps take the game's lit pictures (1.05), but the page's
+  lights are the scene's own three or four, so a lamp doesn't brighten what's round it.
+- **Recolouring a lot's things, and the lot's own catalogue in Add furniture:** a thing's recolours are its MMATs
+  (per mesh part); a menu for a thing taken into the scene is the natural place. Not started.
+- **Two Sims in one hot tub, and the sunken tub:** the second Sim's place in the game's hot tub pair clips isn't
+  decoded; the sunken tub's seats are at floor level, under a lot floor that isn't cut for it.
+- **Lots' hidden things:** a busy lot draws its things up to a triangle budget (LOT_TRIS) and leaves the rest out
+  (360 of 750 on 113 Wright Way); which to leave out is first come, not nearest the scene.
 
 ## Waiting on downloads
 
