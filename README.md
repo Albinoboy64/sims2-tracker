@@ -958,6 +958,26 @@ each version and backup is kept.
 - A 🍼 reminder to roll the pacifier in Create-a-Sim appears when the game opens.
 - **? Help** (top right) explains everything inside the app, in the same groups as the side bar, with a search box. Its **Tours** button has a short tour for each part.
 
+### Studio
+
+Since 7.83 **Studio** is part of the tracker (it makes the download about 120 MB,
+for its face and pose models). It has five parts: **Faces** and **Babies** open in
+the side drawer, and **Scene**, **Create a Sim** and **Create** fill the window.
+Scene poses Sims, babies and pets with the game's own furniture, lots and
+animations, and makes music videos from a video you choose. Create a Sim makes a
+Sim from a photo. A few things write into the game, each only when you click,
+with the game closed, and each with Undo:
+
+- a photo Sim saved into the game's `SavedSims` folder;
+- your own songs copied into one of the game's radio station folders;
+- recolours of the game's own hair and clothes, saved into
+  `Downloads\Sims 2 Tracker made` (never replacing anything already there);
+- an item from a Mod The Sims page you paste, into
+  `Downloads\Sims 2 Tracker downloads`.
+
+A video from a link you paste is fetched only when you press **Get it** (public
+addresses only, MP4 or WebM, up to 200 MB and 5 minutes).
+
 ## Your data
 
 Your notes, heirs, rotation order, challenges and goals, ratings, history and pictures
@@ -1108,6 +1128,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 - **Whole-body animations** (found 10 December 2026, to be fixed next): switching
   animations cuts straight over, where the game fades over a quarter of a second;
   and one-off animations loop round, where the game holds their last pose.
+- **Studio couple portraits** stand on the wrong sides: the game puts the second
+  Sim 0.7 m to the first one's left.
 - **Photo studio bed spots** are worked out from the bed's shape (0.77 m from the
   headboard, a third of a metre either side of the middle of a double bed): the game
   keeps them in the bed's own model file, which isn't read yet. Right for the two beds

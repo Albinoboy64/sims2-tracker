@@ -19,10 +19,6 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
 
 ## Small tidy-ups
 
-- **For the Studio release (7.83):** add to What's new, from Studio 0.78: "Custom content: Look inside every
-  file reads every texture, mesh and animation for damage the game doesn't check." Take this off when that
-  release is made.
-
 - **Tidy the Live link's header comments** (TS2Tracker.lua lines 1-22 still describe 2 ms and 600-question frames
   and live.json relationships). Do it with the next real Live link change: the tracker compares the script byte for
   byte, so a comment-only change would ask every player to update it and restart the game.

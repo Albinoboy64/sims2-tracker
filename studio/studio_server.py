@@ -1,8 +1,8 @@
-"""Sims 2 Tracker Studio: the server side (stage 1, hidden from releases).
+"""Sims 2 Tracker Studio: the server side (part of releases, switched on, since 7.83).
 
 The tracker's server (server.py) hands every request under /studio/ and /api/studio/ to this module, but only when
-the studio folder is present and the tracker was started with --studio (or S2T_STUDIO=1); see enabled(). The
-released zip never carries this folder (tools/build_portable.py copies only APP_FILES).
+the studio folder is present and Studio is switched on: in a released copy (the build writes ON_FILE), or a copy
+started with --studio (or S2T_STUDIO=1); see enabled(). Copies run from these source files stay classic.
 
 What it does:
 - serves the Studio's own page scripts and styles from studio/web (a fixed list of names, nothing else);
@@ -125,12 +125,17 @@ NAME_LEN = 80
 _lock = threading.Lock()
 
 
+ON_FILE = os.path.join(HERE, "switched-on.txt")   # (7.83) written by the release build (tools/build_portable.py)
+
+
 def enabled(argv=None, environ=None):
-    """Studio is on when its folder is here and the tracker was asked for it (stage 1: test builds and Studio work
-    only). Other copies of the tracker, and every test that doesn't ask, keep the classic page."""
+    """Studio is on when its folder is here and it's switched on: a released copy (ON_FILE, since 7.83), or a copy
+    started with --studio or S2T_STUDIO=1. Copies run from source, and every test that doesn't ask, keep the classic
+    page."""
     argv = list(argv if argv is not None else [])
     environ = environ if environ is not None else os.environ
-    return os.path.isfile(os.path.join(WEB, "shell.js")) and ("--studio" in argv or environ.get("S2T_STUDIO") == "1")
+    return os.path.isfile(os.path.join(WEB, "shell.js")) and ("--studio" in argv or environ.get("S2T_STUDIO") == "1"
+                                                             or os.path.isfile(ON_FILE))
 
 
 # ---------------------------------------------------------------- the photo booth backdrop (0.2)

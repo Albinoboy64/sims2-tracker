@@ -1,6 +1,6 @@
 # Sims 2 Tracker Studio
 
-Studio is being built here, on `main` but hidden from releases (stage 1 of the Studio plan). It has five parts:
+Studio is part of releases, switched on, since tracker 7.83 (before that it was hidden: stage 1). It has five parts:
 Faces, Babies, Scene, Create a Sim and Create. Faces and Babies open in the side drawer; Scene (and later the two
 Create parts) fill the window.
 
@@ -11,8 +11,9 @@ Create parts) fill the window.
   data folder (a copy of yours, made once; automatic neighbourhood backups switched off there, because they'd only
   repeat yours), its own port (8850) and no update check. A new build keeps its data folder.
 - **Scratch tracker:** `py tools\scratch_server.py <scratch folder> --copy-saves --studio --port 8811`.
-- Studio is on only when this folder is present and the tracker is started with `--studio` (or `S2T_STUDIO=1`).
-  The released zip never contains this folder (`tools\build_portable.py` copies only `APP_FILES`).
+- Studio is on when this folder is present and either the copy is a release (the build writes
+  `studio\switched-on.txt`; `tools\build_portable.py`, `studio_files()`) or the tracker is started with `--studio`
+  (or `S2T_STUDIO=1`). Copies run from these source files stay classic unless asked.
 
 ## What's new
 

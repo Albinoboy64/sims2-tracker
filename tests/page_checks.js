@@ -1791,9 +1791,9 @@
         up(q("#todayBtn")); await sleep(600);
         eq(calls.length, 0, "it acted with the setting off");
         store.set("gameFocus", true);
-        up(q("#todayBtn")); await sleep(600);
-        eq(calls.length, 1, "a click didn't hand focus back");
-        q("#q").focus(); up(q("#q")); await sleep(600);
+        gameOpen = true; up(q("#todayBtn"));   // (set again: the page's own status check can reset it meanwhile)
+        await until(() => calls.length === 1, "a click didn't hand focus back");
+        gameOpen = true; q("#q").focus(); up(q("#q")); await sleep(600);
         eq(calls.length, 1, "it handed focus back while typing in the search box");
         q("#q").blur(); gameOpen = false;
         up(q("#todayBtn")); await sleep(600);

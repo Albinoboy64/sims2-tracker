@@ -16,7 +16,7 @@ class ZipCheckTests(TempCase):
         path = os.path.join(self.tmp, name)
         top = "Sims 2 Tracker/"
         with zipfile.ZipFile(path, "w") as z:
-            for f in build_portable.APP_FILES:
+            for f in build_portable.APP_FILES + build_portable.studio_files() + [build_portable.STUDIO_ON]:   # (7.83: Studio too)
                 if f != drop:
                     z.writestr(top + "app/" + f, f'VERSION = "{ver}"\n' if f == "server.py" else "x")
             for n in ("Sims 2 Tracker.exe", "Read me.txt", *extra):
@@ -35,7 +35,7 @@ class ZipCheckTests(TempCase):
         self.check(self.make())
 
     def test_a_missing_file_a_stray_file_or_the_wrong_version_stops_it(self):
-        for path, ver in ((self.make(drop="db.py", name="a.zip"), "9.9"), (self.make(extra=("data/tracker.db",), name="b.zip"), "9.9"), (self.make(name="c.zip"), "9.8")):
+        for path, ver in ((self.make(drop="db.py", name="a.zip"), "9.9"), (self.make(drop=build_portable.STUDIO_ON, name="d.zip"), "9.9"), (self.make(extra=("data/tracker.db",), name="b.zip"), "9.9"), (self.make(name="c.zip"), "9.8")):
             with self.assertRaises(SystemExit):
                 self.check(path, ver)
 
