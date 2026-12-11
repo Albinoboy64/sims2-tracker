@@ -17,6 +17,29 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Review fixes** (3D plan A, Studio 1.06; 11 Dec), from the Part 5 closing review of Studio since 7.83:
+  - **Partner dances** check that the same two Sims are still chosen once the first move has loaded, as two-Sim
+    moves do. An Undo meanwhile used to move whoever was then in the second place, and keep that as a step.
+  - **Old one-spot couples** (scenes made before 1.04) move each half when it opens, so a scene saved in between
+    (the autosave every 5 seconds, or closing) had one half moved and the other not, drawn twice its sideways offset
+    out. While a couple is half moved, both are saved on the spot they shared, to be moved as a whole when it opens
+    (`oneSpotOf`; checked in Scene: saved half moved and opened again, both land where a whole move puts them).
+  - **Fades and moves.** A Sim a change moves (the baby put in the crib or taken to the carrier, the carrier turned
+    as a hand-over ends, the partner brought to face the lead) isn't faded from what they showed before: that was
+    drawn in their new place, so the baby flashed about 1 m away. A move chosen while another plays lets it go on
+    until the new one has loaded, and fades from the moment it reached then (before, the Sim showed its own pose
+    while it loaded and then snapped back). Lifting out of the crib goes on into carrying; if that can't start,
+    Studio stops rather than stay playing with nothing moving.
+  - **Create-a-Sim's camera** in camera points and music videos: a point keeps the zoom that draws the face the same
+    size with the usual lens (it kept the zoom from before Create-a-Sim's view, so the face came out about ten times
+    smaller), and a music video frames and draws with the same (`camUsual`).
+  - **Wedding guests** are lined up on the middle of the couple's two heads, each by their own head: with each half
+    standing as made (1.04) the heads are 0.28 m apart and both to one side of the couple's middle, and a lone guest
+    stood behind the first one's head. Each guest is now 0.17 m clear of the nearer head (measured with the arm on
+    the shoulder, one and two guests).
+  - **Dance seeds:** a second copy of one Sim gets a seed of its own, so two copies don't dance in step; everyone
+    else's seed is as it was. Flames and other moving textures in a music video follow the video's own time
+    (`view.clock`), not how long each frame took to make.
 - **Sims style moves more briskly** (3D plan A, Studio 1.06; 11 Dec): with Move like a Sims 2 animation, each move
   is made in half the time to the next pose, the pose before held first, so it still lands on its beat. Before,
   every move filled the whole time, so a copy was almost never still: the head moved 83% of the time against the

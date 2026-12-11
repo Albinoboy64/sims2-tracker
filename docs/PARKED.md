@@ -108,6 +108,18 @@ For the next release that includes Studio; the owner decides when. Take each off
 - "Studio: copying a dance in the Sims' style in Scene puts its poses on the song's beat, as music videos do."
 - "Studio: dances copied in the Sims' style move more briskly, holding each pose before moving on, as the game's own
   dancers do."
+- "Studio: a partner dance can no longer move the wrong Sim if you press Undo while it's getting ready."
+- "Studio: a couple from a scene made before Studio 1.04 is no longer left out of place if the scene is saved while
+  it's still opening."
+- "Studio: putting a baby in the crib or lifting one out no longer makes the baby or the Sim carrying them jump when
+  it starts or stops."
+- "Studio: camera points and music videos made with the Create-a-Sim camera show the face at the size you saw it."
+- "Studio: if carrying a baby can't start after lifting them out of the crib, Studio no longer stays stuck playing."
+- "Studio: choosing another move while one plays carries on from where the Sim is, with no snap back while the new
+  one loads."
+- "Studio: wedding guests stand where their faces show beside the couple's heads, not behind them."
+- "Studio: two copies of one Sim dancing as the game does no longer dance exactly in step."
+- "Studio: candle flames and other moving textures in a music video move at the video's own speed."
 
 ## Waiting on a later turn (3D plan A: dances)
 
@@ -285,3 +297,4 @@ Checked against 7.21 on 3 December 2026.
 | I-GH2: warn about an unpatched disc copy | Needs an unchecked table of patch versions, where a wrong entry would warn falsely |
 | I-FE2: the 2,000-entry limit | Needs 2,000 separate clicks; not reachable in practice |
 | I-PG2: neighbourhood name in Undo | Undo already names the neighbourhood when it matters (after a switch) |
+| Studio: rave moves fixed by the seed with several dancers (1.06 review) | Who's near is read where the others are at that moment, as the game reads it, so it depends on when each clip arrives. Nothing replays a dance from its seed (each dance gets a new one), and fixing it would mean holding the quicker dancers back or reading where the others were a move ago |

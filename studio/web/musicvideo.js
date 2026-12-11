@@ -733,8 +733,9 @@
   // (s3view's project: a 1.7 m Sim, the frame's scale times the zoom, over the lens distance, at the video's width to
   // height), so each Sim is drawn as tall in the picture as their performer is in the video, close-ups included
   function framing() {
-    const k = K(), [W, H] = SIZES[st.p.opts?.size] || SIZES["720"], fr = k.S.view?.frame || {s: 1}, c = k.S.scene.camtrack ? {zoom: k.S.scene.camtrack.zoom[0]} : k.cam();
-    return {hgt: Math.max(0.05, 1.7 * fr.s * (c.zoom || 1) * (W / H) / (k.S.view?.camera?.dist || 3.3868) / 2), fromMid: [0, 0], centre: true};
+    // (1.06 review: Create-a-Sim's camera as the usual lens draws it, as the video does; k.camUsual)
+    const k = K(), [W, H] = SIZES[st.p.opts?.size] || SIZES["720"], fr = k.S.view?.frame || {s: 1}, u = k.camUsual(k.S.view), c = k.S.scene.camtrack ? {zoom: k.S.scene.camtrack.zoom[0]} : u;
+    return {hgt: Math.max(0.05, 1.7 * fr.s * (c.zoom || 1) * (W / H) / u.dist / 2), fromMid: [0, 0], centre: true};
   }
   // (1.04) copied movement can take most of an hour: ask before a change throws it away
   async function okToDrop(what) {
@@ -1107,7 +1108,7 @@
           return {...m, motion: {...m.motion, ...(o[0] || o[1] ? {x: (m.motion.x || m.motion.lift.map(() => 0)).map(v => v + o[0]), y: (m.motion.y || m.motion.lift.map(() => 0)).map(v => v + o[1])} : {}), ...(tn ? {turn: tn} : {})}};
         }));
         loaded.n = n;
-        if (P.opts.camera) lineUp(n, loaded.m, placeOf, k.S.view?.camera?.dist || 3.3868);
+        if (P.opts.camera) lineUp(n, loaded.m, placeOf, k.camUsual(k.S.view).dist);
       };
       const placeOf = w => have[slots[w]]?.rec?.place || {x: 0, y: 0, turn: 0};
       const alive = k.tl().alive !== false, t0 = performance.now();
@@ -1133,7 +1134,8 @@
           k.showAt(px, t, alive);
           if (px.shown) { view.poseActor(q, px.shown.bones); view.express(px.shown.face, q); }
         });
-        const c = P.opts.camera && lead >= 0 ? camAt({...loaded.m[lead].cam, at: P.parts[n][0]}, t) : k.cam();
+        const c = P.opts.camera && lead >= 0 ? camAt({...loaded.m[lead].cam, at: P.parts[n][0]}, t) : k.camUsual(view);   // (1.06 review: Create-a-Sim's camera as this view's usual lens draws it)
+        view.clock = t;   // (1.06 review: a flame moves with the video's own time, however long a frame takes to make)
         view.draw(c.yaw, -c.pitch * k.deg, c.zoom, c.lift, c.pan);
         // (1.05, plan A) the scene's camera effects, captions and bubbles, drawn over each frame as Photo and Scene's
         // videos draw them; a bubble points at its Sim's head in this frame, and at nothing while they're out of the shot

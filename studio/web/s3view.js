@@ -160,10 +160,10 @@ void main() {
 
   // (1.05, C) where a moving texture is now, as the game's materials move them (stdMatTextureCoordAnimMode): "tile",
   // a strip of nx by ny pictures shown one after another, fps a second (a candle's flame), the mesh's points spanning
-  // the whole strip; or "move", slid from (x0, y0) to (x1, y1) speed times a second, sawtooth, triangular or sine
-  const uvAt = a => {
+  // the whole strip; or "move", slid from (x0, y0) to (x1, y1) speed times a second, sawtooth, triangular or sine.
+  // s: the time in seconds (1.06 review: a video's own frame time, view.clock; the clock on the wall when live)
+  const uvAt = (a, s = performance.now() / 1000) => {
     if (!a) return [1, 1, 0, 0];
-    const s = performance.now() / 1000;
     if (a.tile) { const [nx, ny, fps] = a.tile, i = Math.floor(s * fps) % Math.max(1, nx * ny); return [1 / nx, 1 / ny, (i % nx) / nx, Math.floor(i / nx) / ny]; }
     const [x0, y0, x1, y1, sp, wave] = a.move, f = ((s * sp) % 1 + 1) % 1;
     const w = wave === "triangular" ? 1 - Math.abs(2 * f - 1) : wave === "sine" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * f) : f;
@@ -630,7 +630,9 @@ void main() {
       const cl = v => Math.max(-1, Math.min(1, +v || 0));
       for (const pt of parts) if (pt.actor === actor && pt.eyeAxes) { const L = pt.eyeAxes.left, U = pt.eyeAxes.up; pt.eyeOff = [cl(x) * L[0] + cl(y) * U[0], cl(x) * L[1] + cl(y) * U[1]]; }
     };
-    const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], range, gl, poseActor, centre, express, gaze, project, unproject, placed, places, webgl2: true,
+    // (1.06 review) usual: the usual lens's distance (lens puts it back); clock: the time moving textures are drawn at,
+    // in seconds (a video sets each frame's; null, the clock on the wall)
+    const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], usual: DIST, clock: null, range, gl, poseActor, centre, express, gaze, project, unproject, placed, places, webgl2: true,
       addStage, dropStage, swapStage,
       frame: {s, cx, cz}, setLights, gpuSkin: gpu,
       // (0.72) the camera's distance from what it looks at (m): Create-a-Sim's face camera is 0.67 m away, against the
@@ -665,7 +667,7 @@ void main() {
         };
         const drawPart = (pt, ghost) => {
           const pl = places[pt.actor] || {x: 0, y: 0, turn: 0};
-          gl.uniform4f(loc.uvx, ...uvAt(pt.uvanim));
+          gl.uniform4f(loc.uvx, ...uvAt(pt.uvanim, view.clock ?? performance.now() / 1000));
           gl.uniform4f(loc.clip, ...clipOf(pt), 0);
           gl.uniform4f(loc.place, pl.x || 0, pl.y || 0, Math.cos(pl.turn || 0), Math.sin(pl.turn || 0));
           gl.bindTexture(gl.TEXTURE_2D, pt.tex);

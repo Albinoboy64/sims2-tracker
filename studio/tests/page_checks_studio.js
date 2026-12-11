@@ -990,6 +990,42 @@
       ok(!S.playing, "nothing plays");
       await closeScene();
     });
+    await check("Studio: 1.06 review: a half-moved couple saved whole, Create-a-Sim's camera for camera points, copies' dance seeds", async () => {
+      const S = StudioScene.state, kt = StudioScene.kit, a = sim("Arthur"), b = sim("Beatrice");
+      await Studio.scene({guids: [a.guid, b.guid]});
+      await until(() => sceneOpen() && S.scene.sims.length === 2, "two Sims in the scene");
+      // an old one-spot couple, the first moved as made and the second not yet: saved on the spot they shared
+      const [A, B] = S.scene.sims, keep = [{...A.place}, {...B.place}];
+      try {
+        Object.assign(A, {stance: "c-armonshoulder-a", with: B.guid}); Object.assign(B, {stance: "c-armonshoulder-b", with: A.guid});
+        Object.assign(A.place, {x: 0.26, y: 0}); Object.assign(B.place, {x: 0, y: 0});
+        A.oneSpot = {x: 0, y: 0, moved: true, to: {x: 0.26, y: 0}}; B.oneSpot = {x: 0, y: 0, moved: false};
+        let d = StudioScene.sceneDoc();
+        ok(d.sims.every(r => r.place.x === 0 && r.place.y === 0 && !("oneSpot" in r)), "a couple half moved is saved on the spot they shared");
+        A.place.x = 0.9; d = StudioScene.sceneDoc();
+        eq(d.sims[0].place.x, 0.9, "one the player has moved on since is saved where they put it");
+        A.place.x = 0.26; A.oneSpot.moved = B.oneSpot.moved = true; B.oneSpot.to = {x: 0, y: 0}; d = StudioScene.sceneDoc();
+        eq(d.sims[0].place.x, 0.26, "both moved: saved where they are");
+      } finally {
+        delete A.oneSpot; delete B.oneSpot; Object.assign(A, {stance: "", with: ""}); Object.assign(B, {stance: "", with: ""});
+        Object.assign(A.place, keep[0]); Object.assign(B.place, keep[1]);
+      }
+      // a camera point or a music video from Create-a-Sim's camera: drawn by the usual lens at the same size
+      const c = kt.cam(), was = {...c, pan: [...c.pan]}, view = {usual: 3.3868, frame: {s: 2}, camera: {dist: 0.669}};
+      try {
+        Object.assign(c, {cas: {age: "Adult", d: 0.669}, zoom: 0.5});
+        const u = kt.camUsual(view);
+        ok(Math.abs(u.zoom - 3.3868 / (Math.tan(27 * Math.PI / 180) * 0.669 * 2)) < 1e-9 && u.dist === 3.3868 && u.cas === null, `Create-a-Sim's camera for the usual lens (${u.zoom})`);
+        c.cas = null;
+        const n = kt.camUsual(view);
+        ok(n.zoom === 0.5 && n.dist === 0.669, "any other camera as it is");
+      } finally { Object.assign(c, was); }
+      // dance seeds: a second copy of one Sim gets its own; a Sim there once keeps theirs
+      const x = {rec: {guid: "g1"}}, y = {rec: {guid: "g2"}}, x2 = {rec: {guid: "g1"}};
+      eq([StudioScene.gdSeedKey(x, [x, y], "rave", 3), StudioScene.gdSeedKey(y, [x, y], "rave", 3)], ["g1|rave|3", "g2|rave|3"], "seeds as before for Sims there once");
+      eq(StudioScene.gdSeedKey(x2, [x, y, x2], "rave", 3), "g1|rave|3|1", "a second copy of one Sim gets a seed of its own");
+      await closeScene();
+    });
     const rest = errors.splice(0);
     await fetch("/__page_checks", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({checks, errors: rest})});
   }
