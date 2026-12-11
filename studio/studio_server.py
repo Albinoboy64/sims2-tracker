@@ -1,8 +1,8 @@
-"""Sims 2 Tracker Studio: the server side (stage 1, hidden from releases).
+"""Sims 2 Tracker Studio: the server side (part of releases, switched on, since 7.83).
 
 The tracker's server (server.py) hands every request under /studio/ and /api/studio/ to this module, but only when
-the studio folder is present and the tracker was started with --studio (or S2T_STUDIO=1); see enabled(). The
-released zip never carries this folder (tools/build_portable.py copies only APP_FILES).
+the studio folder is present and Studio is switched on: in a released copy (the build writes ON_FILE), or a copy
+started with --studio (or S2T_STUDIO=1); see enabled(). Copies run from these source files stay classic.
 
 What it does:
 - serves the Studio's own page scripts and styles from studio/web (a fixed list of names, nothing else);
@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "1.03"
+VERSION = "1.04"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -125,12 +125,17 @@ NAME_LEN = 80
 _lock = threading.Lock()
 
 
+ON_FILE = os.path.join(HERE, "switched-on.txt")   # (7.83) written by the release build (tools/build_portable.py)
+
+
 def enabled(argv=None, environ=None):
-    """Studio is on when its folder is here and the tracker was asked for it (stage 1: test builds and Studio work
-    only). Other copies of the tracker, and every test that doesn't ask, keep the classic page."""
+    """Studio is on when its folder is here and it's switched on: a released copy (ON_FILE, since 7.83), or a copy
+    started with --studio or S2T_STUDIO=1. Copies run from source, and every test that doesn't ask, keep the classic
+    page."""
     argv = list(argv if argv is not None else [])
     environ = environ if environ is not None else os.environ
-    return os.path.isfile(os.path.join(WEB, "shell.js")) and ("--studio" in argv or environ.get("S2T_STUDIO") == "1")
+    return os.path.isfile(os.path.join(WEB, "shell.js")) and ("--studio" in argv or environ.get("S2T_STUDIO") == "1"
+                                                             or os.path.isfile(ON_FILE))
 
 
 # ---------------------------------------------------------------- the photo booth backdrop (0.2)
@@ -2431,7 +2436,7 @@ def _held_targets(planner, files, entry, k, tick):
     if abs(k - 1.0) > 1e-9:   # (its root up and forward by the Sim's size, across as it is: as the hand targets are)
         ch = oan["bones"].get("root_trans")
         if ch and "pos" in ch:
-            ch = dict(ch, pos=[ch["pos"][0], [(t, v * k) for t, v in ch["pos"][1]], [(t, v * k if v > 0 else v) for t, v in ch["pos"][2]]])
+            ch = dict(ch, pos=[ch["pos"][0], face3d.keys_mapped(ch["pos"][1], k), face3d.keys_resampled(ch["pos"][2], lambda v: v * k if v > 0 else v)])
             oan = dict(oan, bones=dict(oan["bones"], root_trans=ch))
     W = {}
     face3d.pose_skeleton(osk, oan, tick, world_out=W)
@@ -3092,7 +3097,7 @@ PET_PAIRS = [("praise", "Praise", "dlfwk", 0.8, "a2{p}-soc-praise-loop1", "{p}2a
              ("pickup", "Pick up", "wk", 0.7, "a2{p}-soc-givelove-start", "{p}2a-soc-givelove-start-onfloor"),
              ("putdown", "Put down", "wk", 0.7, "a2{p}-soc-givelove-stop", "{p}2a-soc-givelove-stop-onfloor")]
 # (0.97) the pairs that hold the pet: each hand on the pet's own point the clip names (_hand_binds), its arm worked
-# whenever either target holds (_arms_by_second)
+# whenever either target holds (since 1.04 face3d's own reach: each hand's targets blended by their weights)
 PET_HOLDS = {"hug", "toss", "hold", "snuggle", "tickle", "tossup", "stroke", "shake", "pickup", "putdown"}
 # Where a hand touches the pet, the distance is fine-tuned so it does (face3d.pair_distance, as for a kiss): the
 # Sim's joints, the pet's, and the gap when touching
@@ -3181,12 +3186,10 @@ def _pair_of(planner, key, specs, dist, touch=None):
         if dist == "held":
             halves[1][1] = _held_pet(halves[1][1], halves[1][0], halves[0][1], halves[0][0])
             dist = "shared"
-        halves[0][1] = _arms_by_second(halves[0][1])
         attach_to = {"a": {g[0]: (b,) for g, b in _hand_binds(raw[0], halves[1][0]).items()}}
     if dist == "baby":   # (0.95: held where BABY_PLACE says)
         fwd, up = BABY_PLACE[key]
         halves[1][1] = _shifted(halves[1][1], 0.0, fwd * k, up * k, halves[1][0])
-        halves[0][1] = _unused_first_targets(halves[0][1])
         dist = "shared"
     if dist == "carried":
         WA, WB = {}, {}
@@ -3196,9 +3199,6 @@ def _pair_of(planner, key, specs, dist, touch=None):
             return None
         halves[1][1] = _lifted(halves[1][1], WA["pelvis"][1][2] - WB["pelvis"][1][2] + CARRY_LIFT, halves[1][0])
         dist = "shared"
-    if all(isinstance(a, int) for a, _ in specs):   # (0.38: every Sims' half that holds the other only by second targets; pets as they were)
-        for h in halves:
-            h[1] = _with_first_targets(h[1])
     if key in KID_FLOORED and dist == "shared" and all(isinstance(a, int) for a, _ in specs):
         _floor_both(halves)
     return face3d.pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, attach_to=attach_to or KID_ATTACH.get(key))
@@ -3270,13 +3270,14 @@ def _held_pet(pet, psk, carrier, csk, side="l"):
 def _shifted(anim, dx, dy, dz, sk):
     """(0.41) An animation moved by (dx, dy, dz): its root and its targets made where the Sim stands (feet, poles,
     first hand targets), as _lifted raises one."""
+    import face3d
     rest = list((sk.get("root_trans") or {}).get("t") or [0.0, 0.0, 0.0])
     d = (dx, dy, dz)
     bones = {}
     for name, ch in anim["bones"].items():
         ch = dict(ch)
         if "pos" in ch and len(ch["pos"]) == 3 and (name == "root_trans" or re.search(r"ikctr|ikpole|handcontrol0$", name)):
-            ch["pos"] = [[(t, v + d[c]) for t, v in ch["pos"][c]] or [(0, (rest[c] if name == "root_trans" else 0.0) + d[c])] for c in range(3)]
+            ch["pos"] = [face3d.keys_mapped(ch["pos"][c], add=d[c]) or [(0, (rest[c] if name == "root_trans" else 0.0) + d[c])] for c in range(3)]
         bones[name] = ch
     if "pos" not in bones.get("root_trans", {}):
         bones["root_trans"] = dict(bones.get("root_trans", {}), pos=[[(0, rest[c] + d[c])] for c in range(3)])
@@ -3331,60 +3332,17 @@ def _lifted(anim, up, sk):
     """(0.37) An animation raised by up metres: its root, its foot and hand pole targets and its first hand targets
     (made where the Sim stands), not its second targets (on the other Sim). A root or height the animation doesn't
     key is given one: the skeleton's resting place, raised."""
+    import face3d
     rest = list((sk.get("root_trans") or {}).get("t") or [0.0, 0.0, 0.0])
     bones = {}
     for name, ch in anim["bones"].items():
         ch = dict(ch)
         if "pos" in ch and len(ch["pos"]) == 3 and (name == "root_trans" or re.search(r"ikctr|ikpole|handcontrol0$", name)):
-            ch["pos"] = [ch["pos"][0], ch["pos"][1], [(t, v + up) for t, v in ch["pos"][2]] or [(0, (rest[2] if name == "root_trans" else 0.0) + up)]]
+            ch["pos"] = [ch["pos"][0], ch["pos"][1], face3d.keys_mapped(ch["pos"][2], add=up) or [(0, (rest[2] if name == "root_trans" else 0.0) + up)]]
         bones[name] = ch
     if "pos" not in bones.get("root_trans", {}):
         bones["root_trans"] = dict(bones.get("root_trans", {}), pos=[[(0, rest[0])], [(0, rest[1])], [(0, rest[2] + up)]])
     return dict(anim, bones=bones)
-
-
-def _arms_by_second(anim):
-    """(0.97) An animation whose arms bend whenever either hand target holds: face3d's arm solver works an arm only
-    while its first target's weight is on, and holding a pet keys the second (on the pet) with the first at 0 or not
-    keyed at all, which left that arm hanging. Each first weight becomes the larger of the two at every key of
-    either; the first target's own place is unchanged."""
-    import face3d as F
-    bones, ik = dict(anim["bones"]), dict(anim["ik"])
-    for side in "lr":
-        w1 = ik.get(side + "_handcontrol1_a")
-        if not w1 or side + "_handcontrol1" not in bones:
-            continue
-        w0 = ik.get(side + "_handcontrol0_a")
-        ticks = sorted({t for t, _ in w1} | {t for t, _ in (w0 or [])})
-        ik[side + "_handcontrol0_a"] = [(t, max(F._key_at(w1, t), F._key_at(w0, t) if w0 else 0.0)) for t in ticks]
-        bones.setdefault(side + "_handcontrol0", {})
-    return dict(anim, bones=bones, ik=ik)
-
-
-def _unused_first_targets(anim):
-    """(0.95) An animation without the first hand targets it never uses (weight 0 all through) where the hand holds
-    the other Sim by its second: patting a baby keys one for the left hand, which left that arm at rest, held out."""
-    bones, ik = dict(anim["bones"]), dict(anim["ik"])
-    for side in "lr":
-        w0, w1 = ik.get(side + "_handcontrol0_a"), ik.get(side + "_handcontrol1_a")
-        if w0 is not None and w1 and all(abs(v) < 1e-6 for _, v in w0):
-            for n in ("_handcontrol0", "_handcontrol0rot", "_handcontrol0_noxyzoffset"):
-                bones.pop(side + n, None)
-            ik.pop(side + "_handcontrol0_a")
-    return dict(anim, bones=bones, ik=ik)
-
-
-def _with_first_targets(anim):
-    """(0.37) face3d's pose_skeleton bends an arm only when the animation names its first hand target
-    (l_/r_handcontrol0); the game's carries name only the second (handcontrol1, on the other Sim), so a resting first
-    one is added where it's missing: the arm is then worked out from the second, as for a hug."""
-    bones, ik = dict(anim["bones"]), dict(anim["ik"])
-    for side in "lr":
-        w1 = side + "_handcontrol1_a"
-        if side + "_handcontrol1" in bones and w1 in ik and side + "_handcontrol0" not in bones and side + "_handcontrol0_a" not in ik:
-            bones[side + "_handcontrol0"] = {"pos": [[(0, 0.0)], [(0, 0.0)], [(0, 0.0)]]}
-            ik[side + "_handcontrol0_a"] = ik[w1]   # (only where the hand has no first target of its own: theirs stand)   # (held exactly when the second is: let go, the arm keeps its own keys)
-    return dict(anim, bones=bones, ik=ik)
 
 
 def kid_pair_route(h, qs):

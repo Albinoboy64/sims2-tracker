@@ -41,7 +41,8 @@ def check_zip(ver):
     with zipfile.ZipFile(ZIP) as z:
         names = z.namelist()
         top = "Sims 2 Tracker/"
-        missing = [f for f in build_portable.APP_FILES if top + "app/" + f not in names]
+        missing = [f for f in build_portable.APP_FILES + build_portable.studio_files() + [build_portable.STUDIO_ON]
+                   if top + "app/" + f not in names]
         stray = [n for n in names if n.startswith(top + "data/") or "/tests/" in n or "__pycache__" in n or n.endswith(".pyc") and "/app/" in n]
         for needed in ("Sims 2 Tracker.exe", "Read me.txt"):
             if top + needed not in names:

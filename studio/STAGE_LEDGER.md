@@ -1959,6 +1959,74 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 1.04, hands as the game reaches them, and elders as the game has them (11 Dec; 3D plan Parts 1d and 1e)
+- **Reach (1d, R4/R7/R13).** The clips' reach chains are read (per chain 0x46 bytes, then 0x2B per target: kind 0
+  free, 1 on the Sim's own bone, 2 on the other Sim or an object; bone, channel, turn and offset channel by
+  CRC-32/MPEG-2), and the plain "handcontrol0" weight. Each hand goes to its targets blended by their weights (held
+  0-1, place and turn), the plain weight blends the reached arm with the arm's own keys (all 2,306 clips where it
+  lets go key the arm: checked), and the forearm's twist bone takes 0.75 of the hand's twist. A target the clip keys
+  only the turn of sits on its bone (the skeleton's resting l_handcontrol1 is a metre out: sofa cuddles had reached
+  a metre off). Several targets on one channel: the first (when the game moves on is a research question).
+- **Pairs.** pair_frames puts a hand on the bone of the other Sim the chain names (PAIR_HOLD gone; PAIR_ATTACH kept
+  for the pillow, an object's bone), unless that leaves it out of reach in more than one frame in ten (Sims not yet
+  placed as the game places them; part D). Studio's three workarounds for the old 0.5 switch (_with_first_targets,
+  _arms_by_second, _unused_first_targets) are gone.
+- **Measured** (hand to its blended target, held frames, 1c code against 1d): no pair worse; puppy and kitten put
+  down 19-20 cm to 0 at most, pick up 2-5 cm to 0; hug, kiss, peck, romantic and leap hugs, slow dances, holding
+  hands, bed spoon, make out (old medians 2-86 cm) to 0; sofa cuddles 175 and 184 cm at most to 0 and 0.5 cm; bed
+  kiss and bed make out to 0. Still off (all better than before): kid bed play (24 cm at most), the pillow fights
+  (21 and 14 cm), a grapple (23 cm, 2% of frames), a big hug (8 cm, 0.6%). Relaxing in bed now rests both hands
+  12-15 cm either side of the tummy point (the arms stood out to the sides).
+- **Elders (1e, R3, checked in game on 11 Dec).** No stoop added to an adult's clip (stooped_anim and
+  e-idle-bentspine-fk gone): elders' borrowed poses move up to 13 cm at the head (the upper back 20 degrees). The
+  game's elder idles offered to elders: an elbow, a hand, a stiff neck (the knee rub misses its thigh by 32 mm).
+- **What's offered.** anim_plays checks every frame, and only refuses a hand held on another Sim or an object (one
+  on the Sim's own body is drawn): "Cry" offered to teens, adults and elders; a teen girl's Breathe is now her own
+  clip (it fell back to the adults' before). Nothing lost in any of the 71 offered lists.
+- **Regression (anims, 1c against 1d+1e).** Changed: 663 outputs, nearly all only the forearm twist bones (l_wrist
+  in 229, r_wrist in 249: turned up to 66 degrees, nothing moved more than 0.1 mm); 40 move more than 5 mm: the bed
+  relax hands (up to 1.03 m, the fix), the elders' borrowed poses (10-13 cm), the child's Neat (19 cm, a hand partly
+  on its second target at the held moment, now blended) and the teen yawn (11.5 mm). 40 new outputs (the elder
+  idles at every age; none offered under elders).
+
+### 1.04, the game's key times and curves (11 Dec; 3D plan Parts 0 and 1a-1c)
+- **Measuring first (Part 0).** `tools/face_regress.py` gains `anims` (1,766 outputs: every offered animation, body,
+  couple and furniture pose, Studio's uses, every 8th move, the dance library, pairs, kid and pet pairs, face
+  animations, expressions, pet expressions and four pets' animations, for every age and both sexes; hashes plus every
+  5th frame thinned, so `compare` sizes a change in mm and degrees; 3 minutes on 8 workers) and `offers` (every list
+  a player is offered, per age and sex, two-Sim interactions and Studio's pairs included; `compare` names what was
+  gained or lost). `tools/playback_check.py` works out the research's R16 values from the game's own clips.
+- **1a key times.** Evenly spaced keys at the game's own times (key i at round(i x 33.333332 + 0.16666667) in more
+  than float32 precision: 0, 33, 67, 100, 133 ms), not spread over the channel's own length field, which the game
+  never reads. A clip's clock stops at its header length (5,318 clips key past it).
+- **1b curves.** Timed keys keep their stored slopes (kind 1 one slope both ways; kind 2 in and out; the float kinds
+  0x11 and 0x12) and are drawn as the game's Hermite curve (`Keys`, `_key_at`). Helpers that size or shift a clip by
+  one amount keep the slopes (`keys_mapped`: scaled_pair_anim, the hips' height and hands' reach in scaled_anim,
+  stooped_anim, `_shifted`, `_lifted`, `_held_targets`); those that change values another way sample the curve at
+  the game's times (`keys_resampled`: a hand's height in scaled_anim and `_held_targets`). `facepose` reads its keys
+  with the shared decoder, so a time's top bit is the value's lowest bit, as everywhere else.
+- **1c one frame count.** `anim_frame_count` (round half up, as the page) in `anim_frames`, `anim_plays`,
+  `morph_frames` and `face_anim`. Checking every frame in `anim_plays` (0.3 s more for an adult's list) dropped the
+  hand kiss: at 4.2 s its kisser's left hand hands over to a target 85 cm away at a weight of exactly 0.5, which
+  today's switch at 0.5 can't reach. So the 40-moment check stays until hands blend by weight (1d).
+- **Checks.** `playback_check.py`: 22 of 22 within 0.00001 (20 rows, the hula recheck, and the clock stopping at the
+  header: a2o-sloppy-trashsalvage-start holds 181.50 past 3,250 ms, not its last key's 156.54). Slopes read over all
+  25,043 clips: median ratio to the neighbours' central difference 0.999 (as the research), 60.3% within 2% on the
+  adults' dances (the research: 73-80% on 49 of them), 47.2% over every clip. Unit tests on made-up keys (the game's
+  times, every slope slot, the curve, the clock, the helpers).
+- **Regression (anims, 1,702 outputs before the pets were added).** Changed: animations 103 of 160 (median 84 mm),
+  every dance clip, moves 112 of 142, pairs 58 of 58, kid pairs 37 of 52, pet pairs 37 of 38, uses 88 of 112, the
+  Create-a-Sim idles held mid-clip (34 of 250 body poses, median 7 mm), face animations 12 of 26, still expressions
+  8 of 18 (largest 0.063: the embarrassed smile's nose, 1.0 to 1.063, the curve's own overshoot), pet faces 23 of 34.
+  Unchanged: Standing, the photo, couple and furniture poses (216 of 250 body poses; 144 of 144 couple poses), and the
+  quick set's faces and babies (63 hashes: only the pets' breathe and the expressions changed). Offered lists
+  identical, hand kiss included. Feet: one pair (a teen and an elder fighting) dips 4 mm below the floor.
+- **Large moves explained.** The biggest (up to 1.06 m on one frame, a rave move) are the old reader landing a frame
+  half-way through a stored jump of nearly 360 degrees (r_upperarm x from 100.85 to -250.15 between two keys 33 ms
+  apart); with the game's times the frames land on the keys.
+- Left: how the game blends between two keys that jump by nearly a whole turn (listed for the research chat); clips moving
+  more than 2 cm are looked at on screen with 1d, when hands blend.
+
 ### 3D plan B: faces and photo Sims (10-11 Dec)
 Session B of the 3D plan (worktree `Sims2Tracker-planB`, branch `plan-b-faces`). Each item lists its numbers before
 and after.
