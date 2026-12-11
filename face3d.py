@@ -207,7 +207,8 @@ def genetics_catalog(idx=None):
 def _package_index(path):
     """[(type, group, inst, inst2, offset, size, compressed)] read from the package's index only. Every size
     and place the file claims is checked against its real length first (a damaged or made-up package could
-    otherwise claim gigabytes), and entries that point outside the file are left out."""
+    otherwise claim gigabytes), and entries that point outside the file are left out. compressed: the part's full
+    size as the package's compression list gives it (the game reads it as compressed), or 0."""
     with safefile.open_shared(path) as f:   # (shared: the game may delete or rename a save file meanwhile, audit 7.56)
         def read(o, n):
             f.seek(o)
@@ -216,7 +217,7 @@ def _package_index(path):
             entries, comp, _ = _dbpf.read_index(read, os.fstat(f.fileno()).st_size, bad_entry="skip")
         except _dbpf.Damaged:
             return []
-    return [[t, g, i, i2, o, s, (t, g, i, i2) in comp] for t, g, i, i2, o, s in entries]
+    return [[t, g, i, i2, o, s, comp.get((t, g, i, i2), 0)] for t, g, i, i2, o, s in entries]
 
 
 def read_res(path, off, size, comp, limit=None):
@@ -227,13 +228,17 @@ def read_res(path, off, size, comp, limit=None):
 
 def _read_from(f, off, size, comp, limit=None, total=None):
     """Like read_res, from a file that's already open (unbuffered: only the bytes asked for are read).
-    `total`: the file's length, if the caller knows it (else it's asked for)."""
+    `total`: the file's length, if the caller knows it (else it's asked for). `comp`: the full size from
+    _package_index; a whole part must unpack to exactly that, or the game refuses it (G8 8.6). True (or a short
+    read with `limit`) skips that check."""
     if off + size > (total if total is not None else os.fstat(f.fileno()).st_size):
         raise ValueError("the resource runs past the end of its file")
     f.seek(off)
     d = f.read(size if not limit else min(size, limit * 4 + 64))
     if comp:
-        return _qfs(d, limit)
+        if limit or comp is True:
+            return _qfs(d, limit)
+        return _qfs(d, size=comp)
     return d[:limit] if limit else d
 
 

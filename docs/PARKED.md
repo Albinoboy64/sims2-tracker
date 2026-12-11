@@ -67,9 +67,6 @@ pets.
   block or copies from before its start (it reads stray memory: wrong pictures or, rarely, a crash). The tracker
   refuses such a block, so the deep check reports it as damage; whether the game crashes on one is unproven, so
   the words say "may".
-- **The 3D faces' reader and the size a compressed part must unpack to** (G8 8.6): `face3d._read_from` unpacks a
-  part listed as compressed without checking its block gives the listed size, which the game refuses. Only
-  damaged custom content can differ, so it was left for a face session (face3d.py changes need face_regress).
 - **The aspiration meter's colour bands** (person data 160): label Live's aspiration bar with the game's own colours
   once its bands are checked against the meter in the game.
 

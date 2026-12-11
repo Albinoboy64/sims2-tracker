@@ -22,7 +22,7 @@ class IndexTests(TempCase):
             raw = f.read()
         p = dbpf.Package(path)
         return ({(e[0], e[1], e[2], (e[0], e[1], e[2], e[3]) in p.compressed) for e in p.entries},
-                {(e[0], e[1], e[2], e[6]) for e in face3d._package_index(path)},
+                {(e[0], e[1], e[2], bool(e[6])) for e in face3d._package_index(path)},   # (it holds the full size)
                 {(e[0], e[1], e[2], e[6]) for e in ccscan._entries(raw)})
 
     def test_every_reader_agrees(self):
@@ -225,6 +225,16 @@ class GameLoaderRuleTests(TempCase):
         with open(path, "wb") as f:
             f.write(raw)
         self.assertEqual(ccscan.read_package(path)["bad"], 0, "only parts the scan looks at are counted")
+        # the 3D faces' reader too: a whole read is refused, a quick look at the start still works
+        e = face3d._package_index(path)[0]
+        self.assertEqual(e[6], len(data) + 1)
+        with self.assertRaises(ValueError):
+            face3d.read_res(path, *e[4:7])
+        self.assertTrue(face3d.read_res(path, *e[4:7], limit=8).startswith(data[:8]))
+        good = build([(T_B, 3, 4, 0, small)], dir_records=[(T_B, 3, 4, 0, len(data))])
+        with open(path, "wb") as f:
+            f.write(good)
+        self.assertEqual(face3d.read_res(path, *face3d._package_index(path)[0][4:7]), data)
 
     def test_the_second_signature(self):
         data = b"a block with the packed size too " * 8
