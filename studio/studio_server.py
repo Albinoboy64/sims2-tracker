@@ -13,6 +13,7 @@ What it does:
 It never reads or writes saves or game files.
 """
 import base64
+import functools
 import hashlib
 import json
 import logging
@@ -196,6 +197,7 @@ shelf book case mantle hearth stereo boom box speaker cabinet chest end night so
 bunk crib cot sleigh four poster platform""".split()), key=len, reverse=True)
 
 
+@functools.lru_cache(maxsize=4096)
 def _words(name):
     """'expensivecamelback' -> 'Expensive camel back': the longest known word at each point, digits kept apart."""
     out, i = [], 0
@@ -450,7 +452,7 @@ def cc_furniture(planner):
                         if t != face3d.T_CRES or size > 32 << 20:
                             continue
                         d = face3d._read_from(fh, off, size, comp, total=total)
-                        name = face3d.bare(face3d._sgname(d[:300]) or "")
+                        name = face3d.bare(face3d._sgname(d) or "")   # (1.05: whole, as a bed's name comes after 500 bytes)
                         if not name.endswith("_cres"):
                             continue
                         sp = face3d.object_slots(d)
@@ -464,7 +466,7 @@ def cc_furniture(planner):
                         kind = kinds.get(t)
                         if not kind or size > 32 << 20:
                             continue
-                        name = face3d._sgname(face3d._read_from(fh, off, size, comp, limit=300, total=total))
+                        name = face3d._sgname(face3d._read_from(fh, off, size, comp, limit=2400 if kind == "cres" else 300, total=total))
                         if name:
                             parts[kind].setdefault(face3d.bare(name), (p, off, size, comp))
             except (OSError, ValueError, struct.error):
@@ -767,19 +769,86 @@ def lot_tiles(pkg):
     return None
 
 
+def _game_catalogue_files(planner):
+    """(catalogue packages, catalogue scripts) of the game's own folders, sorted: one walk through them, kept (1.05:
+    the floors, roofs, fences and wall patterns each walked the whole game, about a second each)."""
+    _models = _cache(planner)
+    if "_catfiles" not in _models:
+        import discovery
+        pkgs, scripts = [], []
+        for root in discovery.game_folders(discovery.game_installs()):
+            for dp, dn, fn in os.walk(root):
+                low = [x.lower() for x in dp.split(os.sep)]
+                if "tsdata" in low and "catalog" in low and "locale" not in low:
+                    pkgs += [os.path.join(dp, f) for f in fn if f.lower().endswith(".package")]
+                if low[-4:] == ["tsdata", "res", "catalog", "scripts"]:
+                    scripts += [os.path.join(dp, f) for f in fn if f.lower() in ("wallpatterns.txt", "roofpatterns.txt")]
+        _models["_catfiles"] = (sorted(pkgs), sorted(scripts))
+    return _models["_catfiles"]
+
+
+LOT_TABLES_FORMAT = 1   # (raise when what lot_tables keeps changes: the saved copy is then made again)
+
+
+def lot_tables(planner):
+    """(1.05) The tables every lot needs, read from the game once: ground textures, floors, roofs, fences and wall
+    patterns. Saved in the data folder beside the furniture index (studio_lot_tables.json) with each file's size and
+    time, so the first lot after a start is as quick as the ones after it (4.6 s measured first, 1-2 s later); made
+    again when any of those files changes, or the game folders' contents do."""
+    import discovery
+    _models = _cache(planner)
+    keys = ("_groundtex", "_floormats", "_roofs", "_fences", "_scripts")
+    if all(k in _models for k in keys):
+        return
+    folder = os.path.dirname(getattr(planner, "objects_file", "") or "")
+    path = os.path.join(folder, "studio_lot_tables.json") if folder else None
+    try:
+        roots = [[r, sorted(os.listdir(r))] for r in discovery.game_folders(discovery.game_installs())]
+    except OSError:
+        roots = None
+
+    def sig(files):
+        import face3d
+        return [LOT_TABLES_FORMAT, roots, face3d.Install._sig(files)]
+    if path and roots is not None:
+        try:
+            with open(path, encoding="utf-8") as f:
+                saved = json.load(f)
+            files = saved["files"]
+            if isinstance(files, list) and all(isinstance(x, str) for x in files) and saved["sig"] == json.loads(json.dumps(sig(files))):
+                ground = {n: (files[v[0]],) + tuple(v[1:]) for n, v in saved["ground"].items() if type(v[0]) is int and 0 <= v[0] < len(files) and len(v) == 4}
+                got = {"_groundtex": ground, "_floormats": {str(k): str(v) for k, v in saved["floormats"].items()},
+                       "_roofs": {int(k): str(v) for k, v in saved["roofs"].items()},
+                       "_fences": {int(k): tuple(str(x) for x in v) for k, v in saved["fences"].items()},
+                       "_scripts": {"walls": {str(k): str(v) for k, v in saved["scripts"]["walls"].items()},
+                                    "roofs": {int(k): str(v) for k, v in saved["scripts"]["roofs"].items()}}}
+                for k, v in got.items():
+                    _models.setdefault(k, v)
+                return
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError):
+            pass   # (none yet, or damaged: read again)
+    ground, mats, cat, scripts = lot_ground_textures(planner), floor_materials(planner), _lot_catalogue(planner), _catalog_scripts(planner)
+    if not path or roots is None:
+        return
+    tex_pkgs = sorted({v[0] for v in ground.values()})
+    pkgs, script_files = _game_catalogue_files(planner)
+    files = tex_pkgs + list(pkgs) + list(script_files)
+    at = {p: k for k, p in enumerate(files)}
+    try:
+        safefile.write_json(path, {"sig": sig(files), "files": files,
+                                   "ground": {n: [at[v[0]]] + list(v[1:]) for n, v in ground.items()},
+                                   "floormats": mats, "roofs": cat["_roofs"], "fences": cat["_fences"], "scripts": scripts})
+    except OSError as e:
+        log.info("Studio: the lot tables couldn't be saved: %s", e)
+
+
 def floor_materials(planner):
     """{catalogue GUID in hex: floor material name} for the game's own floors (read once)."""
     _models = _cache(planner)
     if "_floormats" not in _models:
-        import discovery
         from dbpf import Package
-        out, paths = {}, []
-        for root in discovery.game_folders(discovery.game_installs()):   # (the Catalog folders: the 3D index leaves them out)
-            for dp, dn, fn in os.walk(root):
-                parts = set(dp.lower().split(os.sep))
-                if "tsdata" in parts and "catalog" in parts and "locale" not in parts:
-                    paths += [os.path.join(dp, f) for f in fn if f.lower().endswith(".package")]
-        for path in sorted(paths):
+        out, paths = {}, _game_catalogue_files(planner)[0]   # (the Catalog folders: the 3D index leaves them out)
+        for path in paths:
             try:
                 pk = Package(path)
                 for e in pk.of_type(0xCCA8E925):
@@ -1497,14 +1566,8 @@ def _catalog_scripts(planner):
     lips; and a roof with no pattern chosen is roofPattern 0 (roof-manor)."""
     _models = _cache(planner)
     if "_scripts" not in _models:
-        import discovery
         walls, roofs = {}, {}
-        paths = []
-        for root in discovery.game_folders(discovery.game_installs()):
-            for dp, dn, fn in os.walk(root):
-                if [p.lower() for p in dp.split(os.sep)[-4:]] == ["tsdata", "res", "catalog", "scripts"]:
-                    paths += [os.path.join(dp, f) for f in fn if f.lower() in ("wallpatterns.txt", "roofpatterns.txt")]
-        for path in sorted(paths):
+        for path in _game_catalogue_files(planner)[1]:
             try:
                 with open(path, encoding="latin1") as f:
                     s = f.read()
@@ -1524,15 +1587,9 @@ def _lot_catalogue(planner):
     """Read the game's catalogue once for what lots name by GUID: roofs' top textures and fences' models."""
     _models = _cache(planner)
     if "_roofs" not in _models or "_fences" not in _models:
-        import discovery
         from dbpf import Package
-        roofs, fences, paths = {}, {}, []
-        for root in discovery.game_folders(discovery.game_installs()):
-            for dp, dn, fn in os.walk(root):
-                parts = set(dp.lower().split(os.sep))
-                if "tsdata" in parts and "catalog" in parts and "locale" not in parts:
-                    paths += [os.path.join(dp, f) for f in fn if f.lower().endswith(".package")]
-        for path in sorted(paths):
+        roofs, fences = {}, {}
+        for path in _game_catalogue_files(planner)[0]:
             try:
                 pk = Package(path)
                 for e in pk.of_type(0xACA8EA06):
@@ -1676,6 +1733,10 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
     path = _lot_files(hood_dir).get(lot_id)
     if not path:
         return None
+    try:
+        lot_tables(planner)   # (1.05: from the data folder where they were read before)
+    except Exception as e:  # noqa: BLE001 - each table is read on its own when it's wanted, as before
+        log.info("Studio: the lot tables couldn't be had: %s", e)
     p = Package(path)
     gmdc = list(p.of_type(hoodmap.T_GMDC))
     if not gmdc:
@@ -1922,7 +1983,7 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
 # The model is the game's own piece by that name (the Objects packages' index, as furniture is drawn), its shadows
 # and lower-detail copies left out. Custom objects aren't in that index yet, so they're counted and left out.
 LOT_TRIS = 250000       # (at most this many triangles of objects on one lot: a big community lot stays drawable)
-LOT_OBJ_SKIP = re.compile(r"^(nullmodel|.*marker|.*controller|.*portal.*|.*emitter.*)$")   # (the game's invisible helpers)
+LOT_OBJ_SKIP = re.compile(r"^(|null|nomodel|nullmodel|.*marker|.*controller|.*portal.*|.*emitter.*|.*effectsholder|stepoverobject|groupconversation.*)$")   # (the game's invisible helpers)
 
 
 def _s7(d, o):
@@ -1949,23 +2010,33 @@ def lot_object_record(d):
     if k < 8 or struct.unpack_from("<I", d, k - 8)[0] != 0xFA1C39F7:
         return None
     try:
+        ver = struct.unpack_from("<I", d, k - 4)[0]
         o = k + 8
         model, o = _s7(d, o)
         n, = struct.unpack_from("<I", d, o)
         o += 4
         if n > 64:
             return None
-        for _ in range(n):
-            _, o = _s7(d, o)
-        _, ns = struct.unpack_from("<II", d, o)
-        o += 8
-        if ns > 256:
-            return None
         mats = {}
-        for _ in range(ns):
-            mat, o = _s7(d, o)
-            group, o = _s7(d, o)
-            mats[group.lower()] = mat.lower()
+
+        def pairs(o):
+            ns, = struct.unpack_from("<I", d, o)
+            o += 4
+            if ns > 256:
+                raise ValueError("too many")
+            for _ in range(ns):
+                mat, o = _s7(d, o)
+                group, o = _s7(d, o)
+                mats.setdefault(group.lower(), mat.lower())
+            return o
+        if ver >= 17:   # (the names, then one list of (material, mesh group) after a number of its own)
+            for _ in range(n):
+                _, o = _s7(d, o)
+            o = pairs(o + 4)
+        else:   # (1.05: blocks of version 15 and 16, saved by the base game: each name followed by its own list)
+            for _ in range(n):
+                _, o = _s7(d, o)
+                o = pairs(o)
         vals = struct.unpack_from("<7f", d, o)
     except (struct.error, ValueError, UnicodeDecodeError):
         return None
@@ -1993,14 +2064,38 @@ def _object_pieces(planner, model, mats):
     if ck in cache:
         return cache[ck]
     out = []
+    nodes = planner.object_nodes(model) if hasattr(planner, "object_nodes") else {}
     for tid, blended, alpha, mesh, used, tris in _object_meshes(planner, model, mats):
+        # (1.05) a mesh with no joint list of its own drawn on its node, as the game does (a dining chair 0.30 m up,
+        # where it was drawn into the floor); kept on the mesh, which each of its materials shares
+        if getattr(mesh, "placed", None) is None:
+            mesh.placed = face3d.on_joint(mesh, nodes, getattr(mesh, "joint", None))
+        mv, mn = mesh.placed
         new = {j: i for i, j in enumerate(used)}
-        N = [mesh.n[j] for j in used] if len(mesh.n) == len(mesh.v) else [(0.0, 0.0, 1.0)] * len(used)
-        out.append((tid, blended, alpha, [mesh.v[j] for j in used], [mesh.uv[j] for j in used], [(new[a], new[b], new[c]) for a, b, c in tris], N))
+        N = [mn[j] for j in used] if len(mn) == len(mv) else [(0.0, 0.0, 1.0)] * len(used)
+        out.append((tid, blended, alpha, [mv[j] for j in used], [mesh.uv[j] for j in used], [(new[a], new[b], new[c]) for a, b, c in tris], N))
     while len(cache) >= 400:
         cache.pop(next(iter(cache)))
     cache[ck] = out
     return out
+
+
+def _shapes_of(planner, objs, model):
+    """(1.05) A piece's own shapes ("<model>_..._shpe", but not its pictures, lower-detail copies or shadows),
+    sorted, from an index of the shapes by the name before their first "_" kept with this index (every piece on a
+    lot looked through all 9,800 names)."""
+    cache = planner.__dict__.setdefault("_shapes_by", {})
+    shpe = objs["shpe"]
+    if cache.get("of") is not shpe:
+        by = {}
+        for n in shpe:
+            if "_" in n:
+                by.setdefault(n.split("_", 1)[0], []).append(n)
+        cache.clear()
+        cache.update(of=shpe, by=by)
+    # (a model's own name may hold "_": then its shapes are under the part before it)
+    near = cache["by"].get(model.split("_", 1)[0], ())
+    return sorted(n for n in near if n.startswith(model + "_") and not re.search(r"thumbnail|lod\d|shadow", n))
 
 
 def _object_meshes(planner, model, mats):
@@ -2008,7 +2103,7 @@ def _object_meshes(planner, model, mats):
     material uses in order, its triangles in the mesh's own numbering), for what needs the mesh's bone weights."""
     import face3d
     objs = planner._objects()
-    for sname in sorted(n for n in objs["shpe"] if n.startswith(model + "_") and not re.search(r"thumbnail|lod\d|shadow", n)):
+    for sname in _shapes_of(planner, objs, model):
         sd = planner._obj_res("shpe", sname)
         texts = face3d._sg_texts(sd or b"")
         node = next((x for x in texts if x.endswith("_gmnd") and "lod" not in x), None)
@@ -2026,6 +2121,7 @@ def _object_meshes(planner, model, mats):
             continue
         if not mesh.v or not mesh.uv:
             continue
+        mesh.joint = face3d.mesh_joint(model, node.split("!")[-1][:-5] + "_gmdc")   # (1.05: the node it hangs on, if any)
         at = 0
         for gname, n in zip(mesh.groups, mesh.group_sizes):
             tris = mesh.t[at:at + n]
@@ -2450,7 +2546,9 @@ def _held_targets(planner, files, entry, k, tick):
 # (the clip's events: "show spoon", utensilSpoon on R_Hand_grip with o2a-bowl-eat-loopSlurp-table-spoon-in-LHand-pose),
 # and sets the bowl (with its food on the bowl's slot_bowl_0) on the table's eating slot, which is 0.8 m up on every
 # dining table the game has (slot_table_eat_*, checked on all of them, 10 Dec 2026). Studio doesn't know which table
-# place is the Sim's, so the bowl goes at that height under where the spoon dips lowest in the clip's loop. Each: the spoon, its pose, the grip and the bone it's drawn on; the bowl's pieces and the bone it's drawn on; the
+# place is the Sim's, so the bowl goes at that height under where the spoon dips lowest in the clip's loop; (1.05) the
+# page then moves it onto the nearest eating slot of the table in front of the Sim, when the table's file has them.
+# Each: the spoon, its pose, the grip and the bone it's drawn on; the bowl's pieces and the bone it's drawn on; the
 # label.
 USE_EATING = {"u-eat": ("utensilspoon", "o2a-bowl-eat-loopslurp-table-spoon-in-lhand-pose", "r_hand_grip", "r_hand",
                         ("bowl", "foodeatbowl"), "pelvis", "Bowl and spoon")}
@@ -2525,11 +2623,16 @@ def _eat_props(planner, files, entry, sk, an, local):
             bsk = None
         if not bsk:
             continue
-        Wb = _rest_world(bsk, slot or base)
+        root = slot or base
+        Wb = _rest_world(bsk, root)
         slot = slot or (Wb["slot_bowl_0"][1] if "slot_bowl_0" in Wb else None)
         got = _posed_prop(planner, model, bsk, Wb, world[bowl_bone])
         if got:
-            pieces.append(dict(got, bone=bowl_bone, table=True))   # (0.93: the page shows it only at a table)
+            # (1.05) where this piece stands, in its bone's space: the page moves it from there onto the eating slot
+            # of the table in front of the Sim (slot_table_eat_*, object_stage's points)
+            bq, bt = world[bowl_bone]
+            at = face3d._qrot(face3d._qconj(bq), [a - b for a, b in zip(root, bt)])
+            pieces.append(dict(got, bone=bowl_bone, table=True, at=[round(x, 5) for x in at]))   # (0.93: only at a table)
     return {"pieces": pieces, "label": label} if pieces else None
 
 
@@ -3084,7 +3187,13 @@ KID_FLOORED = {"grapple", "tackle", "headlock"}   # (0.41: kept above the floor,
 # trying places for the headlock's other Sim until the first's hands reach a bone of theirs in every frame
 KID_SHIFT = {"headlock": (0.0, -0.25)}
 KID_KINDS = {"a2a": ((2, 3, 4), (2, 3, 4)), "a2c": ((2, 3, 4), (1,)), "c2c": ((1,), (1,)), "a2p": ((2, 3, 4), (0,)), "c2p": ((1,), (0,)), "p2p": ((0,), (0,)), "a2b": ((2, 3, 4), (5,))}
-KID_PAIRS_FORMAT = 1
+KID_PAIRS_FORMAT = 2   # (1.04, part D: 2, with the held pillow's own clips)
+_PAIR_OBJECTS = ("pillow",)   # (face3d.PAIR_OBJECTS' keys: face3d is imported late)
+
+
+def face3d_held_clip(name):
+    import face3d
+    return face3d.held_clip(name)
 # (0.37) A teen or older with a pet: the game's halves by the pet's skeleton letter (face3d.pet_letter: d large dog,
 # l small dog, f cat, w puppy, k kitten), "{p}" in the names; the Sim leads. dist as KID_PAIRS, set by eye.
 PET_PAIRS = [("praise", "Praise", "dlfwk", 0.8, "a2{p}-soc-praise-loop1", "{p}2a-soc-praise-loop1"),
@@ -3149,7 +3258,8 @@ _KID_LOCK = threading.Lock()
 
 def _pair_names():
     """Every animation KID_PAIRS and PET_PAIRS name (the pets' for each letter they're for)."""
-    return [n for p in KID_PAIRS for n in p[4:6]] + [t.format(p=x) for p in PET_PAIRS for x in p[2] for t in p[4:6]] + list(KID_BASES.values())
+    return ([n for p in KID_PAIRS for n in p[4:6]] + [t.format(p=x) for p in PET_PAIRS for x in p[2] for t in p[4:6]] + list(KID_BASES.values())
+            + [face3d_held_clip(n) for p in KID_PAIRS if p[0] in _PAIR_OBJECTS for n in p[4:6]])   # (1.04: the pillow's own clips)
 
 
 def _kid_pair(planner, entry, ck):
@@ -3221,8 +3331,12 @@ def _pair_of(planner, key, specs, dist, touch=None, files=None, loop=None):
         dist = "shared"
     if key in KID_FLOORED and dist == "shared" and all(isinstance(a, int) for a, _ in specs):
         _floor_both(halves)
+    objects = {}
+    if key in face3d.PAIR_OBJECTS and all(isinstance(a, int) for a, _ in specs):   # (1.04, part D: the pillow, held as the game holds it)
+        objects = planner.pair_objects(key, [name for _, name in specs],
+                                       lambda n: face3d.read_anim(face3d.read_res(*files[n + "_anim"])) if n + "_anim" in files else None)
     return face3d.pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, attach_to=attach_to or KID_ATTACH.get(key),
-                              loop=any(face3d.clip_loops(name) for _, name in specs) if loop is None else loop)
+                              loop=any(face3d.clip_loops(name) for _, name in specs) if loop is None else loop, objects=objects)
 
 
 def pet_pair(planner, key, age_a, sex_a, letter):

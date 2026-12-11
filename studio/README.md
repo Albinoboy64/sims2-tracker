@@ -149,7 +149,8 @@ Create parts) fill the window.
   centimetres sitting, 32 cm along the hip lounging) and its turn on the target's own channel; `_bound_hands` poses
   the arms there. Studio's own resting places (0.8) are now used only where a hand's point isn't one of the Sim's;
   no use needs them today. The fireplace hands stay in the room (the clip holds both by the first target). The
-  bowl is drawn only while a dining table is within reach of the Sim, and a scene saved before 0.91 with someone
+  bowl is drawn only while a dining table is within reach of the Sim (1.05: on that table's own eating slot when the Sim
+  sits at one of its places), and a scene saved before 0.91 with someone
   eating or dozing standing (hips more than 20 cm above the seated pose) takes the seated pose when it's opened.
 - **0.92** (dancing in the game's own moves; 10 Dec): Move like a Sims 2 animation now matches each move of a copied
   dance (key pose to key pose, so beat to beat where the song has one) to the nearest stretch of the same length in
@@ -884,8 +885,9 @@ Create parts) fill the window.
     bed as face3d lays its bed pairs: `KID_BASES`).
   - **Held hands:** halves that hold the other Sim only by the game's second hand targets now reach them in every
     Studio pair, not only the carries (`_with_first_targets`): a romantic booth pose's arm goes round the other Sim
-    instead of out to the side. That also reaches the children's slow dance, pillow fight (the pillow kept in their
-    own right hand, as face3d does for adults) and dance on their feet.
+    instead of out to the side. That also reaches the children's slow dance, pillow fight (since 1.04 the left hand
+    on the pillow's far corner, the pillow hung from their right hand grip in its own clip, as face3d does for
+    adults) and dance on their feet.
   - **On furniture:** Bouncing on it and Lounging with the remote on a sofa, Laughing at TV in bed.
 
 - **0.37** (the rest of children and pets):
@@ -1758,12 +1760,11 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   adult's lines are under "Everything else". Pitch is not changed per Sim.
 - Lots (0.83, 0.85): custom objects and custom floors (Downloads) aren't drawn yet, nor are lights lit, doors open
   or things animated. Custom wallpapers, fences and roofs (Downloads) keep the lot's low-detail picture: the
-  catalogue readers look only in the game's folders, and the Legacy copy has no custom content to check them on. The
-  first lot opened after starting takes 2-3 seconds longer while the game's catalogue and ground textures are read.
+  catalogue readers look only in the game's folders, and the Legacy copy has no custom content to check them on.
+  Modular stairs and a few windows (windowtech) are listed as not drawn: their shapes aren't named after them.
   A floor's tile
   is drawn whole in its most common covering (diagonal floors show one of their two). Things on the lot can't be
-  recoloured or added to from the lot's own catalogue (Add furniture covers the game's pieces). Double-clicking
-  picks the spot on the plane of the floor stood on.
+  recoloured or added to from the lot's own catalogue (Add furniture covers the game's pieces).
 - Music videos (0.75): there are no cross-fades between shots (the song's own video cuts are kept as they are). A
   question left unanswered leaves that performer out of that shot, unless Use the closest for the rest gives them
   to the closest match there (right about MVRIGHT of the time on Vroom Vroom's questions). A shot's line-up is one place per Sim (0.86), so dancers who cross each other within a shot keep

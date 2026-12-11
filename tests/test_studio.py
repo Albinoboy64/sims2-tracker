@@ -1727,6 +1727,16 @@ class SceneFiles(TempCase):
         self.assertIsNone(studio.lot_object_record(rec("x", [], (0, 0, 0), (0, 0, 0, 0))))
         self.assertIsNone(studio.lot_object_record(rec("x", [], (0, 0, 0), (0, 0, 0, 1))[:120]))   # (cut short)
         self.assertIsNone(studio.lot_object_record(b"nothing here"))
+        # (1.05) blocks of version 15 and 16 (the base game's lots): each mesh name followed by its own list
+        def rec16(model, names, pos, q, ver=16):
+            body = struct.pack("<II", 0xFA1C39F7, ver) + s7("cObject") + s7(model) + struct.pack("<I", len(names))
+            for name, mats in names:
+                body += s7(name) + struct.pack("<I", len(mats)) + b"".join(s7(m) + s7(g) for m, g in mats)
+            return bytes(64) + body + struct.pack("<7f", *pos, *q) + bytes(40)
+        got = studio.lot_object_record(rec16("chairDiningOriental", [("chairDiningOriental", [("chairdiningoriental_wood_darkwood", "wood")])], (3.5, 15.5, 0.0), (0, 0, 0, 1)))
+        self.assertEqual(got[:3], ("chairdiningoriental", {"wood": "chairdiningoriental_wood_darkwood"}, (3.5, 15.5, 0.0)))
+        self.assertEqual(studio.lot_object_record(rec16("windowtwotilewideloft", [], (15.5, 10.5, 3.0), (0, 0, 0, 1), ver=15))[2], (15.5, 10.5, 3.0))
+        self.assertTrue(studio.LOT_OBJ_SKIP.match("") and studio.LOT_OBJ_SKIP.match("null"), "nameless records are helpers, not custom things")
         x, y, z = studio._qturn((0, 0, math.sin(math.pi / 4), math.cos(math.pi / 4)), (1, 0, 0))   # (a quarter turn about up)
         self.assertAlmostEqual(x, 0, 6); self.assertAlmostEqual(y, 1, 6); self.assertAlmostEqual(z, 0, 6)
         self.assertEqual(studio._lot_ref({"id": 3, "where": "front", "things": True})["things"], True)
