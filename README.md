@@ -960,6 +960,26 @@ each version and backup is kept.
 - A 🍼 reminder to roll the pacifier in Create-a-Sim appears when the game opens.
 - **? Help** (top right) explains everything inside the app, in the same groups as the side bar, with a search box. Its **Tours** button has a short tour for each part.
 
+### Studio
+
+Since 7.83 **Studio** is part of the tracker (it makes the download about 120 MB,
+for its face and pose models). It has five parts: **Faces** and **Babies** open in
+the side drawer, and **Scene**, **Create a Sim** and **Create** fill the window.
+Scene poses Sims, babies and pets with the game's own furniture, lots and
+animations, and makes music videos from a video you choose. Create a Sim makes a
+Sim from a photo. A few things write into the game, each only when you click,
+with the game closed, and each with Undo:
+
+- a photo Sim saved into the game's `SavedSims` folder;
+- your own songs copied into one of the game's radio station folders;
+- recolours of the game's own hair and clothes, saved into
+  `Downloads\Sims 2 Tracker made` (never replacing anything already there);
+- an item from a Mod The Sims page you paste, into
+  `Downloads\Sims 2 Tracker downloads`.
+
+A video from a link you paste is fetched only when you press **Get it** (public
+addresses only, MP4 or WebM, up to 200 MB and 5 minutes).
+
 ## Your data
 
 Your notes, heirs, rotation order, challenges and goals, ratings, history and pictures
@@ -1103,20 +1123,19 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 - **Object Limit Fix on the Legacy Collection:** the Mod The Sims list points to
   TS2 Extender for this, but TS2 Extender's own notes never mention it, so the
   tracker doesn't say it's covered.
-- **Photo studio hands on the other Sim:** where the game puts a hand that holds the
-  other Sim isn't in its animation files, so the tracker picks the nearest part of
-  them the hand can reach. Hugs, cuddles and the slow dance look right; in a make out,
-  a headlock and making out in bed the hands can be a little off, and the headlock's
-  two Sims don't come close enough for its arms to reach round the other's head.
-- **Photo studio arms with nothing to hold:** relaxing in bed holds the hands on the
-  bed itself in the game, which the studio can't do yet, so those arms stand out to
-  the sides.
+- **Photo studio hands on the other Sim:** the hands now go to the part of the other
+  Sim the game's own animation names (the back, the neck, a shoulder, a hand), and
+  most two-Sim poses land exactly. In a pillow fight, bed play and a few moments of
+  a grapple or a big hug, the two Sims aren't yet placed exactly where the game
+  puts them, so a hand there can still be a little off or keep its own pose.
+- **Photo studio relaxing in bed:** the hands rest on the Sim's own tummy, as the
+  game's animation says. Whether their small offset is measured from the tummy or
+  from the Sim is still being checked, so they may sit a few centimetres out.
 - **Whole-body animations** (found 10 December 2026, to be fixed next): switching
   animations cuts straight over, where the game fades over a quarter of a second;
-  one-off animations loop round, where the game holds their last pose; and some
-  run up to a frame early (1,366 clips are more than 0.1 s out by the end).
-- **Elders in borrowed adult poses** get an added stoop the game doesn't give
-  them; it will be taken out.
+  and one-off animations loop round, where the game holds their last pose.
+- **Studio couple portraits** stand on the wrong sides: the game puts the second
+  Sim 0.7 m to the first one's left.
 - **Photo studio bed spots** are worked out from the bed's shape (0.77 m from the
   headboard, a third of a metre either side of the middle of a double bed): the game
   keeps them in the bed's own model file, which isn't read yet. Right for the two beds
@@ -1582,10 +1601,12 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 - Cuddles and held hands (7.78): the furniture pairs ("a2a-sofa-cuddler/cuddlee-...", "a2a-bed-...", in the
   Objects packages) were made in one space with the piece, from a sofa's first seat or a double bed's middle, and
   key only some bones (not a sofa cuddle's legs or hips): the game plays them over a sitting or lying pose, so
-  they're laid over one here (over_base). A hand held by its second target ("handcontrol1") whose arm the
-  animation doesn't key is placed on the other Sim at play time; which bone carries it isn't in the animation, so
-  both Sims are worked out together (pair_frames) and it's the first of the other Sim's upper back, neck,
-  collarbones, head... that keeps the keyed target within the arm's reach all through.
+  they're laid over one here (over_base). Both Sims are worked out together (pair_frames): a hand target on the
+  other Sim goes on the bone of theirs the clip's reach chain names (Studio 1.04, see below), and only for a clip
+  that names none they have (a pillow is the game's object) is it the first of the other Sim's upper back, neck,
+  collarbones, head... that keeps the keyed target within the arm's reach all through. A named bone that would
+  leave the target out of reach in more than one frame in ten (the Sims not yet placed as the game places them on
+  a bed or sofa) is left out, and that arm keeps its own keys.
 - Furniture (7.77): the game's pieces are put together from their shapes in the Objects packages
   ("<name>_..._shpe": the mesh node, then (mesh group, material) pairs; shadows and opacity planes left out), with
   their materials' and textures' own resources there (read by name, the install index isn't needed). A piece's
@@ -1604,8 +1625,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   the game's fist and clap animations). Two Sims' animations are the game's "a2a-" pairs, one for each Sim: most were
   made with each Sim at its own spot facing forward, so the second stands in front of the first facing them (0.42 m
   for a hug to 0.62 m for a chat, from where hands meet); a few (making out, a back rub, a headlock) were made in one
-  space, so both stand on one spot. A hand held by its second target ("handcontrol1", the other Sim or an object)
-  follows the arm's own keys, which the pairs carry. The fight loops begin and end with both Sims sunk below the
+  space, so both stand on one spot. A hand held by its second target ("handcontrol1") on the other Sim reaches
+  the bone the clip names (pair_frames). The fight loops begin and end with both Sims sunk below the
   floor (inside the game's dust cloud), so only their middle part is played. The couple poses
   ("a2a-couple-sima/simb-portraitpose-...") were made in one space too.
 - Pets (7.75): a pet's character file holds its own finished meshes, per life stage ("age3_<n>_gmdc" adults,
@@ -1649,14 +1670,20 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   (pose_skeleton per frame, the hands and feet bent to their targets each time).
   The page moves the points itself each frame, the same way as pose_mesh, so it
   plays without asking again. An animation is offered only if, all the way
-  through, the hands and feet reach their targets (within 2 cm), the Sim stays
-  within 35 cm of where it started and neither hand uses its second target.
+  through (every frame played, since Studio 1.04), the hands and feet reach their
+  targets (within 2 cm), the Sim stays within 35 cm of where it started and
+  neither hand is held by a target on another Sim or an object (a hand on the
+  Sim's own body, such as an elder rubbing their elbow, is fine). Elders also get
+  the game's elder idles ("a-idle-elder-...": an elbow, a hand, a stiff neck;
+  the knee rub misses its thigh by 32 mm, so it isn't offered).
   Teens and elders use the adults' animations, as in the game: elders share the
   adult skeleton, and for teens the hip and target positions are scaled by the
   two skeletons' hip heights (0.94), which puts every hand and foot exactly on
   its target (the teen skeleton's top node is called "auskel" too, so the
   skeleton is known by its file's name). The body poses do the same for teens
-  and elders. The game's camera poses ("camerapose-...-breathe") are held poses
+  and elders. An elder plays an adult's clip upright, as in the game (checked in
+  the Legacy game, 11 Dec 2026): their stoop is in their own clips only, so the
+  stoop 0.72 added on top of adults' poses is gone (Studio 1.04). The game's camera poses ("camerapose-...-breathe") are held poses
   with a little breathing, so they're body poses here, not animations.
 - Body poses (7.70): in Whole body the Sim is posed with the game's own skeleton
   and animations. The skeletons are resources of their own (Sims3D/Sims06:
@@ -1667,18 +1694,41 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   bones). An animation (cAnimResourceConst; layout learnt from the OpenTS2
   project's notes, keyframe packing confirmed in the decompiled game: packed
   kinds 0/4/12 evenly spaced /128 /1024 /4096, 1/5/13 timed /128 /2048 /8192
-  with 17-bit values, 16-18 floats, ticks in milliseconds, 30 keys a second)
+  with 17-bit values, 16-18 floats, ticks in milliseconds, 30 keys a second;
+  Studio 1.04: evenly spaced key i is at round(i x 33.333332 + 0.16666667) ms
+  worked out in more than single precision, so 0, 33, 67, 100, 133 ms, and the
+  channel's own length field is ignored, as the game ignores it; timed keys carry
+  curve slopes, one used both ways for kinds 1/5/13 and 17, an in and an out slope
+  for kinds 2/6/14 and 18, drawn as the game's Hermite curve; before the first key
+  the first value holds, after the last the last, and a clip's clock stops at the
+  length in its header, which 5,318 clips key past. Checked against the research's
+  values worked out from the decompiled game (`tools/playback_check.py`, 22 checks
+  within 0.00001))
   sets bones' turns as x, y, z degrees (x first) and places, replacing the rest
   values. Arms and legs mostly aren't keyed: the animation places the hand and
   foot targets in the room ("handcontrol0", "foot_ikctr") and poles for the
   elbows and knees, and they're bent to reach them (two-bone inverse
   kinematics; every standing pose's hands and feet land exactly on their
   targets). Only the adult skeleton has nodes for the hand targets, and the
-  toddler's none for the feet: the animations carry them anyway. A hand is only
-  held by a target while the animation's weight says so; the second hand target
-  ("handcontrol1") is attached to something only known while the game plays, so
-  a Create-a-Sim stance is held at a moment (halfway, else the nearest quarter or
-  eighth) where neither hand uses it. A pose is offered only if it reads and its
+  toddler's none for the feet: the animations carry them anyway. Each hand has
+  up to two targets, each with a weight ("handcontrol0_a", "handcontrol1_a",
+  adding up to 1), and the hand goes to the two blended by their weights, place
+  and turn (Studio 1.04; before, it switched at 0.5, which left a puppy put down
+  7-9 cm short). A plain "handcontrol0" weight (no "_a") brings the whole arm in
+  and out of the reach; every clip that has one keys the arm too, so a let-go arm
+  is back on its own keys. Which bone each target is on is in the clip's reach
+  chains, after the keys: per chain a 0x46-byte record (tag f005ba11 twice, its
+  target count at +10, the CRC-32/MPEG-2 of the upper joint's name at +26, the
+  hand's or foot's at +36, the pole's at +46, a further root joint at +51 for the
+  seated baby holds), then 0x2B bytes per target (its kind at +12: 0 free in the
+  Sim's space, 1 on one of the Sim's own bones such as the belly or a hip, 2 on
+  the other Sim or an object; the bone at +13, its mirror at +18, the target
+  channel at +23, its turn at +28 and the channel carrying its offset at +33).
+  A target the clip keys only the turn of sits on its bone itself. The forearm's
+  twist bone ("l_wrist", between the elbow and the hand) takes 0.75 of the hand's
+  turn about the forearm, as the game's reach does. A Create-a-Sim stance is held
+  at a moment (halfway, else the nearest quarter or eighth) where neither hand
+  uses a target on the other Sim. A pose is offered only if it reads and its
   hands and feet reach their targets within 2 cm on that age's skeleton (not,
   for example, a child standing on a step for a family picture). The head view
   and the small faces are unchanged: checked byte for byte against 7.69 on 96

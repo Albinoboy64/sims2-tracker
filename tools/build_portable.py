@@ -29,6 +29,25 @@ APP_FILES = ["server.py", "pictures.py", "challenges.py", "phone.py", "ccdeps.py
              "gamemods.py", "gamefocus.py", "modinstall.py", "bridge.py", "live.py", "TS2Tracker.lua", "ts2gen/__init__.py", "ts2gen/genetics.py", "ts2gen/reference.py", "ts2gen/lxnr.py",
              "ts2gen/faceinfo.py", "ts2gen/rig.py",
              "index.html", "phone.html"]   # careers.json / wants.json are built from the player's own game on first start
+# (7.83) Studio goes in too, switched on: everything in studio/ the player's copy uses (its code, page, models and
+# their licences), not its tests, research notes, test-build scripts or developer notes.
+STUDIO_SKIP_DIRS = {"tests", "research", "__pycache__"}
+STUDIO_SKIP_FILES = {"run_test_build.py", "test_build.py", "STAGE_LEDGER.md", "README.md"}
+STUDIO_ON = "studio/switched-on.txt"   # studio_server.ON_FILE: switches Studio on in the released copy
+
+
+def studio_files():
+    """The studio files a released copy carries, as paths like APP_FILES's (none if the folder isn't here)."""
+    out, top = [], os.path.join(ROOT, "studio")
+    for dirpath, dirnames, filenames in os.walk(top):
+        dirnames[:] = sorted(d for d in dirnames if d not in STUDIO_SKIP_DIRS)
+        for fn in sorted(filenames):
+            rel = os.path.relpath(os.path.join(dirpath, fn), ROOT).replace(os.sep, "/")
+            if fn not in STUDIO_SKIP_FILES and not fn.endswith(".pyc") and rel != STUDIO_ON:
+                out.append(rel)
+    return out
+
+
 CSC = r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 
 # Parts of Python the tracker never uses (keeps the download small). The tracker has no
@@ -915,10 +934,14 @@ def main():
     if kept:
         shutil.move(kept, os.path.join(OUT, "data"))
         print("kept the existing data folder")
-    for f in APP_FILES:
-        os.makedirs(os.path.dirname(os.path.join(OUT, "app", f)), exist_ok=True)   # ts2gen/ is a folder of its own
+    studio = studio_files()
+    for f in APP_FILES + studio:
+        os.makedirs(os.path.dirname(os.path.join(OUT, "app", f)), exist_ok=True)   # ts2gen/ and studio/ are folders of their own
         shutil.copy2(os.path.join(ROOT, f), os.path.join(OUT, "app", f))
-    print("app copied")
+    if studio:
+        with open(os.path.join(OUT, "app", STUDIO_ON), "w", encoding="utf-8") as f:
+            f.write("Studio is switched on in this copy of Sims 2 Tracker.\n")
+    print("app copied" + (f" with Studio ({len(studio)} files)" if studio else ""))
     embed = newest_embed()
     if embed:
         size = copy_runtime_from_embed(embed, os.path.join(OUT, "runtime"))

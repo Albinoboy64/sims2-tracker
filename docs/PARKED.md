@@ -6,11 +6,18 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 
 Last checked: 6 December 2026, at 7.80.
 
-## Small tidy-ups
+## What's new, ready for the next release
 
-- **For the Studio release (7.83):** add to What's new, from Studio 0.78: "Custom content: Look inside every
-  file reads every texture, mesh and animation for damage the game doesn't check." Take this off when that
-  release is made.
+Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
+- 3D animations play with the game's own timing and smooth curves, so dances, poses and the Photo studio move as they
+  do in the game. (Studio 1.04)
+- Hands in two-Sim poses go where the game puts them: on the other Sim's back, neck, shoulder or hand, and a puppy or
+  kitten is put down without the hand falling short. Relaxing in bed and lounging rest the hands on the Sim's own
+  tummy, hip or head. (Studio 1.04)
+- Elders stand upright in the poses they borrow from adults, as they do in the game, and can rub an elbow, rub a hand
+  or ease a stiff neck. Adults and elders can cry. (Studio 1.04)
+
+## Small tidy-ups
 
 - **For the next release, from the Part 6 Downloads work:** add to What's new: "Custom content: the Damaged files
   check now follows the game's own loader. It says which files the game won't open, which can crash it while it

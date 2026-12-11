@@ -1191,10 +1191,11 @@ def facepose(d):
             cnt, fmt = struct.unpack("<H", cnt)[0], struct.unpack("<H", fmt)[0]
             if fmt == 0x0C and cnt == 1:
                 keys = [(0, struct.unpack_from("<h", d, q)[0])]; q += 2
-            elif fmt == 0x0D and 1 <= cnt <= 64:
-                keys = [(t & 0x7FFF, v) for t, v, _ in struct.iter_unpack("<Hhh", d[q:q + 6 * cnt])]; q += 6 * cnt
-                if len(keys) != cnt:
-                    return None
+            elif fmt == 0x0D and 1 <= cnt <= 64:   # (Studio 1.04: read as read_anim reads kind 1 keys, slopes and all)
+                r = _Reader(d, q)
+                keys = _anim_keys(r, cnt, fmt)
+                keys = keys_mapped(keys, 4096)   # (/8192 per 17 bits; the weights below are /4096)
+                q = r.o
             else:
                 return None
             chans.append((name, keys))
@@ -1205,7 +1206,7 @@ def facepose(d):
     mid = max((t for _, keys in chans for t, _ in keys), default=0) / 2
     out = {}
     for name, keys in chans:
-        v = _key_at(sorted(keys), mid)
+        v = _key_at(keys, mid)
         if v:
             out[name] = round(v / 4096, 4)
     return out
@@ -2069,6 +2070,7 @@ def read_skeleton(d):
             exts = [struct.unpack_from("<I", d, o + 4 + 6 * k + 2)[0] for k in range(ne)]
             o += 4 + 6 * ne
             n = d[o]; name = d[o + 1:o + 1 + n].decode("latin1").lower(); o += 1 + n
+            crc_name(name)   # (Studio 1.04: so a reach chain's bone hashes read back as names)
             nk = struct.unpack_from("<I", d, o)[0]; o += 4
             if nk > 200:
                 raise ValueError("child count %d" % nk)
@@ -2165,11 +2167,49 @@ _FACE_TARGETS = ("faceblends", "topteethblends", "botteethblends")   # an animat
 _PET_FACE_TARGETS = ("dufaceblends", "lufaceblends", "fufaceblends", "wufaceblends", "kufaceblends")
 
 
-def read_anim(d):
-    """{"ticks": length (milliseconds), "skeleton": its name, "bones": {bone name: {"rot": [keys x, keys y, keys z],
-    "pos": [...]}}, "ik": {name: weight keys}} of a Sim animation (the body only: the target named after its
-    skeleton; keys are [(tick, value), ...]). ValueError for anything else, so an animation this reader doesn't
-    understand is left out, never drawn wrong."""
+def _crc_table():
+    out = []
+    for i in range(256):
+        c = i << 24
+        for _ in range(8):
+            c = ((c << 1) ^ 0x04C11DB7) & 0xFFFFFFFF if c & 0x80000000 else (c << 1) & 0xFFFFFFFF
+        out.append(c)
+    return out
+
+
+_CRC_T = _crc_table()
+_CRC_NAMES = {}   # (Studio 1.04) CRC-32/MPEG-2 of a name -> the name: every skeleton node and clip channel read so far
+
+
+def crc_name(name):
+    """A name's CRC-32/MPEG-2 (lower case), as a clip's reach chains name bones and channels; remembered, so the
+    hash can be turned back into the name (_crc_lookup)."""
+    c = 0xFFFFFFFF
+    for b in name.lower().encode("latin1"):
+        c = ((c << 8) & 0xFFFFFFFF) ^ _CRC_T[((c >> 24) ^ b) & 0xFF]
+    _CRC_NAMES[c] = name.lower()
+    return c
+
+
+def _crc_lookup(h):
+    return _CRC_NAMES.get(h) if h else None
+
+
+# (the names a clip's chains use, known before any skeleton is read: a clip read first still finds its chains)
+for _n in ("bellytarget_surface", "head_grip", "root_grip", "backtarget_surface", "rumptarget_surface", "shouldertarget_surface",
+           "neck_grip", "spine0", "spine1", "spine2", "pelvis", "root_trans", "bottomtarget_surface", "spine_grip"):
+    crc_name(_n)
+for _s in "lr":
+    for _n in ("upperarm", "forearm", "hand", "hand_ikpole", "handcontrol0", "handcontrol1", "thigh", "calf", "foot", "foot_ikctr",
+               "foot_ikpole", "shouldertarget_surface", "hiptarget_surface", "thighfronttarget_surface", "thightarget_surface",
+               "upperarmtarget_surface", "forearmtarget_surface", "calftarget_surface", "hand_grip", "bracelet_grip", "ankle_grip"):
+        crc_name(_s + "_" + _n)
+
+
+def _anim_parse(d):
+    """(Studio 1.04: read_anim's reading on its own, so any clip's channels can be had, an object's too) (ticks, the
+    skeleton's name, the reference stretch, [(target name, [{"name", "flags", "keys": [one key list per
+    component]}])]). ValueError if it isn't an animation this reader understands."""
     k = d.find(b"cAnimResourceConst")
     if k < 0:
         raise ValueError("not an animation")
@@ -2185,8 +2225,8 @@ def read_anim(d):
         r.pad(sec)
         targets = []
         for _ in range(ntargets):
-            r.take("II"); kind, nch = r.take("HH"); r.take("BB"); r.take("H"); r.take("3I")
-            targets.append([kind, nch, None, []])
+            r.take("II"); kind, nch = r.take("HH"); nik, _ = r.take("BB"); r.take("H"); r.take("3I")
+            targets.append([kind, nch, None, [], nik])
         sec = r.o
         for t in targets:
             t[2] = r.text().lower()
@@ -2203,44 +2243,144 @@ def read_anim(d):
         for t in targets:
             for c in t[3]:
                 c["comp"] = [r.take("HBBI")[:2] for _ in range((c["flags"] >> 29) & 7)]
-        # "ref": the stretch the clip was made at (header float 8): 0.94 on the game's teen-made clips (nearly every
-        # t-, t2t- and t2o- one and about 700 adults'), 1 on the rest; anim_scale divides by it, as the game does
-        ref = f9[7] if 0.5 <= f9[7] <= 2.0 else 1.0
-        out = {"ticks": ticks, "skeleton": skeleton, "bones": {}, "ik": {}, "morphs": {}, "ref": ref}
-        pet = {}
+        # (Studio 1.04, R11) the channel's own 15-bit length (flags & 0x7FFF) is never read by the game: its evenly
+        # spaced keys come at fixed times (_baked_tick), and the clip stops at the header's length
         for t in targets:
             for c in t[3]:
-                kind = (c["flags"] >> 22) & 7
-                dur = (c["flags"] & 0x7FFF) or ticks
-                keys = [_anim_keys(r, nk, packed, dur) for nk, packed in c["comp"]]
-                if t[2] in _FACE_TARGETS and kind == 0 and len(keys) == 1:   # the face's blend shapes (expressions)
-                    out["morphs"][c["name"]] = keys[0]
-                    continue
-                if t[2] in _PET_FACE_TARGETS and kind == 0 and len(keys) == 1:
-                    pet[c["name"]] = keys[0]
-                    continue
-                if t[2] != skeleton:   # the body (auskel, tuskel, cuskel, puskel: the animation names its skeleton)
-                    continue
-                if kind == 3 and len(keys) == 3:
-                    out["bones"].setdefault(c["name"], {})["rot"] = keys
-                elif kind == 4 and len(keys) == 3:
-                    out["bones"].setdefault(c["name"], {})["pos"] = keys
-                elif kind == 0 and len(keys) == 1 and c["name"].endswith("_a"):
-                    out["ik"][c["name"]] = keys[0]
-        if pet:
-            out["petmorphs"] = pet
+                c["keys"] = [_anim_keys(r, nk, packed) for nk, packed in c["comp"]]
+                crc_name(c["name"])
     except (struct.error, IndexError, UnicodeDecodeError) as e:
         raise ValueError("unreadable animation: %s" % e)
+    chains = _anim_chains(d, r.o, targets)
+    # "ref": the stretch the clip was made at (header float 8): 0.94 on the game's teen-made clips (nearly every
+    # t-, t2t- and t2o- one and about 700 adults'), 1 on the rest; anim_scale divides by it, as the game does
+    ref = f9[7] if 0.5 <= f9[7] <= 2.0 else 1.0
+    return ticks, skeleton, ref, [(t[2], t[3], chains.get(t[2], [])) for t in targets]
+
+
+def _anim_chains(d, o, targets):
+    """(Studio 1.04, from the research's R4/R13 reading of the game's clips) The reach chains after the keys (from
+    byte o): {target name: [{"upper", "end", "pole", "root", "targets": [{"type" (0 free, in the Sim's space; 1 a
+    bone of the Sim's own; 2 a bone on the other Sim or object), "bone", "channel", "rot", "offset"}]}]}, names from
+    their CRC-32/MPEG-2 (None where unknown, the hash kept under "<name>_h"). A chain record is 0x46 bytes (its
+    target count at +10, the upper joint's hash at +26, the end's at +36, the pole's at +46, a further root joint at
+    +51 for the seated baby holds), each target 0x2B bytes (type at +12, bone at +13, channel at +23, its turn at
+    +28, its offset channel at +33). Anything that doesn't read leaves no chains: the clip plays as before 1.04."""
+    out = {}
+    try:
+        recs = []
+        for t in targets:
+            for _ in range(t[4]):
+                raw = d[o:o + 0x46]
+                if len(raw) < 0x46:
+                    raise ValueError("cut short")
+                recs.append((t[2], raw))
+                o += 0x46
+        for tname, raw in recs:
+            ch = {"targets": []}
+            for k, off in (("upper", 26), ("end", 36), ("pole", 46), ("root", 51)):
+                h = struct.unpack_from("<I", raw, off)[0]
+                ch[k], ch[k + "_h"] = _crc_lookup(h), h
+            for _ in range(struct.unpack_from("<H", raw, 0x0A)[0]):
+                tr = d[o:o + 0x2B]
+                if len(tr) < 0x2B:
+                    raise ValueError("cut short")
+                o += 0x2B
+                tg = {"type": tr[12]}
+                for k, off in (("bone", 13), ("channel", 23), ("rot", 28), ("offset", 33)):
+                    h = struct.unpack_from("<I", tr, off)[0]
+                    tg[k], tg[k + "_h"] = _crc_lookup(h), h
+                ch["targets"].append(tg)
+            out.setdefault(tname, []).append(ch)
+    except (ValueError, struct.error, IndexError):
+        return {}
+    return out
+
+
+def anim_channels(d):
+    """(Studio 1.04) {"ticks", "skeleton", "targets": {target name: [{"name", "kind" (3 turn, 4 place, 0 one
+    value...), "keys": [key list per component]}]}} of any animation (a Sim's or an object's): the keys as the game
+    reads them, for checks against its own values. A bone can have a turn and a place channel of the same name."""
+    ticks, skeleton, ref, targets = _anim_parse(d)
+    return {"ticks": ticks, "skeleton": skeleton,
+            "targets": {n: [{"name": c["name"], "kind": (c["flags"] >> 22) & 7, "keys": c["keys"]} for c in chans] for n, chans, _ in targets},
+            "chains": {n: ch for n, _, ch in targets if ch}}
+
+
+def read_anim(d):
+    """{"ticks": length (milliseconds), "skeleton": its name, "bones": {bone name: {"rot": [keys x, keys y, keys z],
+    "pos": [...]}}, "ik": {name: weight keys}} of a Sim animation (the body only: the target named after its
+    skeleton; keys are [(tick, value), ...]). ValueError for anything else, so an animation this reader doesn't
+    understand is left out, never drawn wrong."""
+    ticks, skeleton, ref, targets = _anim_parse(d)
+    out = {"ticks": ticks, "skeleton": skeleton, "bones": {}, "ik": {}, "morphs": {}, "ref": ref, "chains": {}, "reach": {}}
+    pet = {}
+    for tname, chans, chains in targets:
+        if tname == skeleton:   # (Studio 1.04) each arm's and leg's reach chain, by its end bone ("l_hand")
+            out["chains"] = {(c["end"] or _crc_lookup(c["end_h"])): c for c in chains if c["end"] or _crc_lookup(c["end_h"])}
+        for c in chans:
+            kind = (c["flags"] >> 22) & 7
+            keys = c["keys"]
+            if tname in _FACE_TARGETS and kind == 0 and len(keys) == 1:   # the face's blend shapes (expressions)
+                out["morphs"][c["name"]] = keys[0]
+                continue
+            if tname in _PET_FACE_TARGETS and kind == 0 and len(keys) == 1:
+                pet[c["name"]] = keys[0]
+                continue
+            if tname != skeleton:   # the body (auskel, tuskel, cuskel, puskel: the animation names its skeleton)
+                continue
+            if kind == 3 and len(keys) == 3:
+                out["bones"].setdefault(c["name"], {})["rot"] = keys
+            elif kind == 4 and len(keys) == 3:
+                out["bones"].setdefault(c["name"], {})["pos"] = keys
+            elif kind == 0 and len(keys) == 1 and c["name"].endswith("_a"):
+                out["ik"][c["name"]] = keys[0]
+            elif kind == 0 and len(keys) == 1 and re.fullmatch(r"[lr]_handcontrol0", c["name"]):
+                # (Studio 1.04, R13) the plain weight: the whole arm's reach on or off (the arm then back on its own keys)
+                out["reach"][c["name"]] = keys[0]
+    if pet:
+        out["petmorphs"] = pet
     if not out["bones"] and not out["morphs"]:
         raise ValueError("nothing for a Sim in this animation")
     return out
 
 
-def _anim_keys(r, count, packed, dur):
-    """One component's keys [(tick, value), ...]. packed: low 2 bits the curve (0 values only, evenly spaced; 1 time,
-    value, one tangent; 2 time, value, two tangents), bit 4 plain floats, else bits 2-4 a fixed-point kind: 0 ->
-    /128, 1 -> /1024, 3 -> /4096 for evenly spaced keys, and /128, /2048, /8192 for timed ones, whose value takes
-    the top bit of its 16-bit time as its lowest bit (17 bits in all)."""
+class Keys(list):
+    """(Studio 1.04) A component's timed keys [(tick, value), ...] with the curve slopes the game stores with them:
+    slopes[i] = (in, out), in value units per millisecond. _key_at draws a curve between such keys (the game's
+    Hermite curve); a plain list, or one whose slopes are None, is drawn straight, as evenly spaced keys are."""
+    __slots__ = ("slopes",)
+
+    def __init__(self, items=(), slopes=None):
+        super().__init__(items)
+        self.slopes = slopes
+
+
+_F33, _F16 = struct.unpack("<2f", struct.pack("<2f", 1000 / 30, 1 / 6))   # (33.333332 and 0.16666667 as float32s)
+
+
+def _baked_tick(i):
+    """The tick of evenly spaced key i, as the game places it (R16, from FUN_00e29c50): ROUND(i * 33.333332f +
+    0.16666667f) with the sum held in more than float32 precision, so 0, 33, 67, 100, 133, 167, 200 ... The sum is
+    just under a half at i = 1, 4, 7 ..., so key 1 is at 33, not 34 (a plain round(i * 33.333 + 0.167) is wrong).
+    Before Studio 1.04 the keys were spread over the channel's own length, so most clips ran up to a frame early."""
+    return math.floor(i * _F33 + _F16 + 0.5)
+
+
+def _slope(u):
+    """A stored curve slope (u16): sign bit 15, exponent bits 10-14, mantissa bits 0-9, +/- 2^(e-21) * m/1024 a
+    millisecond, with no hidden bit (R11)."""
+    v = math.ldexp((u & 0x3FF) / 1024, ((u >> 10) & 31) - 21)
+    return -v if u & 0x8000 else v
+
+
+def _anim_keys(r, count, packed):
+    """One component's keys. packed: low 2 bits the curve (0 values only, evenly spaced at the game's own times,
+    _baked_tick; 1 time, value, one slope used both ways; 2 time, value, in slope, out slope), bit 4 plain floats,
+    else bits 2-4 a fixed-point kind: 0 -> /128, 1 -> /1024, 3 -> /4096 for evenly spaced keys, and /128, /2048,
+    /8192 for timed ones, whose value takes the top bit of its 16-bit time as its lowest bit (17 bits in all).
+    Timed keys come back as Keys with their slopes (R11: kind 1's slope at +4; kind 2's in at +4 and out at +6; the
+    float kinds 0x11 one at +6, 0x12 in at +6 and out at +8)."""
     curve = packed & 3
     if curve == 3:
         raise ValueError("curve 3")
@@ -2251,12 +2391,10 @@ def _anim_keys(r, count, packed, dur):
         if div is None:
             raise ValueError("value kind %d" % sel)
         div = div[0] if curve == 0 else div[1]
-    out = []
+    if curve == 0:
+        return [(_baked_tick(i), r.take("h") / div if fixed else r.take("f")) for i in range(count)]
+    out, slopes = Keys(), []
     for i in range(count):
-        if curve == 0:
-            v = r.take("h") / div if fixed else r.take("f")
-            out.append((dur * i / max(1, count), v))
-            continue
         t = r.take("H")
         if fixed:
             raw = r.take("H")
@@ -2267,21 +2405,66 @@ def _anim_keys(r, count, packed, dur):
             t &= 0x7FFF
         else:
             v = r.take("f")
-        r.take("H" if curve == 1 else "HH")
+        if curve == 1:
+            a = _slope(r.take("H"))
+            slopes.append((a, a))
+        else:
+            a, b = r.take("HH")
+            slopes.append((_slope(a), _slope(b)))
         out.append((t, v))
+    out.slopes = slopes
     return out
 
 
 def _key_at(keys, tick):
-    """A component's value at a tick (straight between keys; the first before them, the last after)."""
+    """A component's value at a tick, as the game works it out (R16): the first key's value before it and the last
+    key's after it; between, the segment from the last key at or before the tick, drawn straight for evenly spaced
+    keys and as the game's Hermite curve for timed ones (Keys: m0 = out slope x span, m1 = the next key's in slope x
+    span). Before Studio 1.04 timed keys were drawn straight too."""
     if not keys:
         return 0.0
     if tick <= keys[0][0]:
         return keys[0][1]
-    for (t0, v0), (t1, v1) in zip(keys, keys[1:]):
-        if tick <= t1:
-            return v0 + (v1 - v0) * ((tick - t0) / (t1 - t0) if t1 > t0 else 1.0)
-    return keys[-1][1]
+    if tick >= keys[-1][0]:
+        return keys[-1][1]
+    i = 0
+    for j in range(1, len(keys)):
+        if keys[j][0] > tick:
+            break
+        i = j
+    (t0, p0), (t1, p1) = keys[i], keys[i + 1]
+    if t1 <= t0:
+        return p1
+    d = t1 - t0
+    s = (tick - t0) / d
+    sl = getattr(keys, "slopes", None)
+    if not sl:
+        return p0 + (p1 - p0) * s
+    m0, m1 = sl[i][1] * d, sl[i + 1][0] * d
+    return (((2 * p0 - 2 * p1 + m0 + m1) * s + (3 * p1 - 3 * p0 - 2 * m0 - m1)) * s + m0) * s + p0
+
+
+def keys_mapped(keys, scale=1.0, add=0.0):
+    """(Studio 1.04) keys with every value v made v * scale + add, their curve slopes scaled with them, so the curve
+    is the same curve, moved (the helpers that size or shift a clip by one amount)."""
+    sl = getattr(keys, "slopes", None)
+    return Keys([(t, v * scale + add) for t, v in keys], [(a * scale, b * scale) for a, b in sl] if sl else None)
+
+
+def keys_resampled(keys, fn):
+    """(Studio 1.04) keys with fn applied to every value. A curve (Keys with slopes) is first sampled at the game's
+    evenly spaced times and at its own keys, so fn applies to the curve as drawn and the result is drawn straight
+    between close samples; straight keys keep their own times."""
+    sl = getattr(keys, "slopes", None)
+    if not sl or len(keys) < 2:
+        return [(t, fn(v)) for t, v in keys]
+    a, b = keys[0][0], keys[-1][0]
+    times, i = {t for t, _ in keys}, 0
+    while _baked_tick(i) < b:
+        if _baked_tick(i) > a:
+            times.add(_baked_tick(i))
+        i += 1
+    return [(t, fn(_key_at(keys, t))) for t in sorted(times)]
 
 
 def _euler_q(x, y, z):
@@ -2357,7 +2540,128 @@ _LIMBS = [("l_upperarm", "l_forearm", "l_hand", "l_handcontrol0", "l_hand_ikpole
           ("r_thigh", "r_calf", "r_foot", "r_foot_ikctr", "r_foot_ikpole", None)]
 
 
-def pose_skeleton(sk, anim, tick=0.0, turns=None, locals_out=None, attach=None, world_out=None):
+def _qslerp(a, b, f):
+    """The shortest turn from quaternion a towards b, a fraction f of the way (f 0: a; 1: b)."""
+    d = sum(x * y for x, y in zip(a, b))
+    if d < 0:
+        b, d = tuple(-x for x in b), -d
+    if d > 0.9995:
+        q = [x + (y - x) * f for x, y in zip(a, b)]
+    else:
+        th = math.acos(d)
+        sa, sb = math.sin((1 - f) * th) / math.sin(th), math.sin(f * th) / math.sin(th)
+        q = [sa * x + sb * y for x, y in zip(a, b)]
+    n = math.sqrt(sum(x * x for x in q)) or 1.0
+    return tuple(x / n for x in q)
+
+
+def hand_weights(anim, side, tick):
+    """(Studio 1.04) [(target channel, weight 0-1), ...] for a hand: each of its targets' "_a" weight, held between 0
+    and 1 (the curves overshoot a little); a keyed first target without a weight holds the hand fully."""
+    out = []
+    for k in "01":
+        goal = "%s_handcontrol%s" % (side, k)
+        w = anim["ik"].get(goal + "_a")
+        if w is not None:
+            out.append((goal, min(1.0, max(0.0, _key_at(w, tick)))))
+        elif k == "0" and "pos" in anim["bones"].get(goal, {}):
+            out.append((goal, 1.0))
+    return out
+
+
+def _own_bones(anim, side):
+    """The Sim's own bones a hand's targets are on (kind 1 in its reach chain)."""
+    chain = (anim.get("chains") or {}).get(side + "_hand") or {}
+    return [t.get("bone") or _crc_lookup(t.get("bone_h")) for t in chain.get("targets", []) if t.get("type") == 1]
+
+
+def _on_arm(sk, anim, side, other):
+    """Is one of this hand's own-bone targets on the other arm (the headlock's hands clasped: the left on the right
+    wrist's grip)?"""
+    for b in _own_bones(anim, side):
+        while b in sk:
+            if b == other + "_upperarm":
+                return True
+            b = sk[b]["parent"]
+    return False
+
+
+def _limb_order(sk, anim):
+    """_LIMBS with an arm whose hand holds the other arm posed after it."""
+    if _on_arm(sk, anim, "l", "r") and not _on_arm(sk, anim, "r", "l"):
+        return [_LIMBS[1], _LIMBS[0]] + _LIMBS[2:]
+    return _LIMBS
+
+
+def _hand_aim(sk, anim, tick, room, W, side, attach=None):
+    """(Studio 1.04) Where a hand reaches now, as the game's clips say (R4, R7, R13): ((turn, place) in the room, the
+    weight of the reach), or None if no target holds it. Each target is placed by its kind in the clip's reach chain:
+    free (its keyed place, in the Sim's space), on one of the Sim's own bones (that bone as it moves now, with the
+    target's keyed offset in the bone's own frame: the belly or hip point a relaxing Sim's hands rest on), or on the
+    other Sim or object (attach, from pair_frames). The targets are blended by their weights, place and turn, as the
+    game cross-fades them, and the plain weight (R13's "handcontrol0" without "_a") brings the whole arm in and out.
+    A target that can't be placed (on another Sim, with nobody there) gives its share back to the arm's own keys.
+    Before 1.04 each hand switched to whichever target's weight was 0.5 or more."""
+    chain = (anim.get("chains") or {}).get(side + "_hand") or {}
+    kinds = {}
+    for t in chain.get("targets", []):   # (several targets on one channel: the first; when the game moves to the next
+        ch = t.get("channel") or _crc_lookup(t.get("channel_h"))   # isn't in the records, a question for the research)
+        if ch:
+            kinds.setdefault(ch, t)
+    def keyed(name):
+        """A target channel's keyed (turn, place); what the clip doesn't key is none (the target on its bone itself,
+        not the skeleton's resting node, which for l_handcontrol1 is a metre out)."""
+        ch = anim["bones"].get(name) or {}
+        q, t = room.get(name) or ((0.0, 0.0, 0.0, 1.0), [0.0, 0.0, 0.0])
+        return (q if "rot" in ch else (0.0, 0.0, 0.0, 1.0)), (t if "pos" in ch else [0.0, 0.0, 0.0])
+
+    got, lost = [], 0.0
+    for goal, w in hand_weights(anim, side, tick):
+        if w <= 1e-6:
+            continue
+        tg = kinds.get(goal)
+        kind = tg["type"] if tg else (0 if goal.endswith("0") else 2)
+        rot = goal + "rot"
+        rq = room[rot][0] if rot in room else sk[rot]["q"] if rot in sk else _HAND_ROT
+        if kind == 0:
+            at = room.get(goal) if "pos" in anim["bones"].get(goal, {}) else None   # (keyed in the clip only)
+            if at is None:
+                lost += w
+                continue
+            q, t = at
+        elif kind == 1:
+            bone = tg.get("bone") or _crc_lookup(tg.get("bone_h"))
+            off = tg.get("offset") or _crc_lookup(tg.get("offset_h"))
+            if bone not in W:
+                lost += w
+                continue
+            bq, bt = W[bone]
+            ot = keyed(off if off and "pos" in anim["bones"].get(off, {}) else goal)[1]
+            q, t = _qmul(bq, keyed(goal)[0]), [a + b for a, b in zip(_qrot(bq, ot), bt)]
+        else:
+            if not (attach and goal in attach):
+                lost += w
+                continue
+            aq, ap = attach[goal]
+            gq, gt = keyed(goal)
+            q, t = _qmul(aq, gq), [a + b for a, b in zip(_qrot(aq, gt), ap)]
+        got.append((w, _qmul(q, rq), t))
+    total = sum(w for w, _, _ in got)
+    if total <= 1e-6:
+        return None
+    q, t, acc = got[0][1], list(got[0][2]), got[0][0]
+    for w, gq, gt in got[1:]:
+        acc += w
+        q = _qslerp(q, gq, w / acc)
+        t = [a + (b - a) * w / acc for a, b in zip(t, gt)]
+    eff = min(1.0, total)   # (the share a target that can't be placed had goes back to the arm's own keys)
+    plain = (anim.get("reach") or {}).get(side + "_handcontrol0")
+    if plain is not None and "rot" in anim["bones"].get(side + "_upperarm", {}):   # (every clip with it keys the arm: checked)
+        eff *= min(1.0, max(0.0, _key_at(plain, tick)))
+    return (q, t), eff
+
+
+def pose_skeleton(sk, anim, tick=0.0, turns=None, locals_out=None, attach=None, world_out=None, aims_out=None):
     """{bone number: (q, t)}, each bone's place in the room for this moment of the animation: the animated bones
     turned and moved as it says, then each arm and leg bent (two-bone inverse kinematics) so the hand or foot
     reaches its target, the elbow or knee towards its pole, the hand or foot turned as its target is (the feet's
@@ -2365,6 +2669,8 @@ def pose_skeleton(sk, anim, tick=0.0, turns=None, locals_out=None, attach=None, 
     has nodes for the hand targets (and the toddler's none for the feet): the animations carry them all the same,
     so a target the skeleton lacks is taken from the animation as it stands. turns: a head pose, {bone number:
     (x, y, z) degrees} added on the neck and head about their own axes."""
+    if anim.get("ticks") and tick > anim["ticks"]:   # (Studio 1.04, R6/R16: a clip's clock stops at its header's length)
+        tick = float(anim["ticks"])
     local = {n: (b["q"], list(b["t"])) for n, b in sk.items()}
     room = {}   # targets in the room: (q, t)
     for name, ch in anim["bones"].items():
@@ -2389,34 +2695,36 @@ def pose_skeleton(sk, anim, tick=0.0, turns=None, locals_out=None, attach=None, 
 
     def where(name):
         return room.get(name) or (W[name] if name in sk else None)
-    for upper, mid, end, goal, pole, weight in _LIMBS:
-        if not all(n in sk for n in (upper, mid, end)) or goal not in anim["bones"] or where(pole) is None:
-            continue   # (only a limb the animation gives a target: else its own keys, or its rest, stand)
-        if weight and anim["ik"].get(weight) is not None and _key_at(anim["ik"][weight], tick) < 0.5:
-            continue   # this hand isn't held by its target now
-        held = weight and weight.replace("control0", "control1")
-        if held and anim["ik"].get(held) is not None and _key_at(anim["ik"][held], tick) >= 0.5:
-            goal1 = goal.replace("control0", "control1")
-            if not (attach and goal1 in attach and goal1 in room):
-                continue   # (7.76) held by its second target (on the other Sim or an object): the arm's own keys stand
-            # (7.78) that target is on the other Sim (pair_frames found where): its keyed place is relative to it
-            aq, at = attach[goal1]
-            gq, gt = _qmul(aq, room[goal1][0]), [a + b for a, b in zip(_qrot(aq, room[goal1][1]), at)]
-            rot = goal1 + "rot"
-            _two_bone(sk, local, W, upper, mid, end, gt, where(pole)[1], _qmul(gq, room[rot][0] if rot in room else _HAND_ROT))
+    firm = {}
+    for upper, mid, end, goal, pole, weight in _limb_order(sk, anim):
+        if not all(n in sk for n in (upper, mid, end)) or where(pole) is None:
             continue
+        if weight:   # an arm: its hand targets blended by their weights (Studio 1.04, R7/R13)
+            aim = _hand_aim(sk, anim, tick, room, W, end[0], attach)
+            if aim is None:
+                firm[end] = 0.0
+                continue   # (no target holds this hand now: its own keys, or its rest, stand)
+            (gq, gt), eff = aim
+            firm[end] = eff
+            other = ("r" if end[0] == "l" else "l") + "_hand"
+            if aims_out is not None:   # (stance_reaches: where each hand was sent, and how firmly; a hand held on the
+                # other arm counts only while that arm is held too, as it's posed first)
+                aims_out[end] = (gt, eff if not _on_arm(sk, anim, end[0], other[0]) or firm.get(other, 1.0) >= 0.999 else 0.0)
+            if eff >= 0.999:
+                _two_bone(sk, local, W, upper, mid, end, gt, where(pole)[1], gq)
+            else:   # partly held: the reached arm blended with the arm's own keys by the weight
+                chain = [n for n in (upper, sk[mid]["parent"], mid, sk[end]["parent"], end) if n in sk]
+                own = {n: local[n] for n in chain}
+                _two_bone(sk, local, W, upper, mid, end, gt, where(pole)[1], gq)
+                for n in chain:
+                    local[n] = (_qslerp(own[n][0], local[n][0], eff), local[n][1])
+                W.update(_skeleton_world(sk, local))
+            continue
+        if goal not in anim["bones"]:
+            continue   # (only a leg the animation gives a target: else its own keys, or its rest, stand)
         gq, gt = where(goal)
-        if "hand" in goal:
-            # the hand takes its target's turn as it is: the target's own, then its "...rot" node's (-90 degrees about
-            # x at rest). Checked against the game's animations, 2026-12-06: where a hand is held by its target and
-            # its arm is keyed too, the keyed hand and its target's turn agree within about 2 degrees (with the rest
-            # pose's offset added, as before 7.74, they were 90 degrees apart: twisted wrists)
-            rot = goal + "rot"
-            end_q = _qmul(gq, room[rot][0] if rot in room else sk[rot]["q"] if rot in sk else _HAND_ROT)
-        else:   # a foot: its target rests exactly as the foot does
-            rest_goal = rest[goal][0] if goal in sk else rest[end][0]
-            end_q = _qmul(gq, _qmul(_qconj(rest_goal), rest[end][0]))
-        _two_bone(sk, local, W, upper, mid, end, gt, where(pole)[1], end_q)
+        rest_goal = rest[goal][0] if goal in sk else rest[end][0]   # a foot: its target rests exactly as the foot does
+        _two_bone(sk, local, W, upper, mid, end, gt, where(pole)[1], _qmul(gq, _qmul(_qconj(rest_goal), rest[end][0])))
     W = _skeleton_world(sk, local)
     if locals_out is not None:   # (the photo studio: each bone's turn and place relative to its parent)
         locals_out.update(local)
@@ -2478,6 +2786,17 @@ def _two_bone(sk, local, W, upper, mid, end, target, pole, end_q):
     bend = math.acos(max(-1.0, min(1.0, sum(x * y for x, y in zip(y_ax, fore)))))
     local[mid] = ((math.sin(bend / 2), 0.0, 0.0, math.cos(bend / 2)), local[mid][1])
     W.update(_skeleton_world(sk, local))
+    twist = sk[end]["parent"]
+    if twist != mid and sk.get(twist, {}).get("parent") == mid:
+        # (Studio 1.04, R7) an arm: the forearm's twist bone (l_wrist, between the elbow and the hand) takes 0.75 of the
+        # hand's turn about the forearm's length (its y), as the game's reach does; the hand keeps its turn in the room
+        rel = _qmul(_qconj(W[mid][0]), end_q)
+        if rel[3] < 0:
+            rel = tuple(-c for c in rel)   # (the shorter way round)
+        n = math.hypot(rel[1], rel[3]) or 1.0
+        half = 0.75 * math.atan2(rel[1] / n, rel[3] / n)
+        local[twist] = ((0.0, math.sin(half), 0.0, math.cos(half)), local[twist][1])
+        W.update(_skeleton_world(sk, local))
     local[end] = (_qmul(_qconj(W[sk[end]["parent"]][0]), end_q), local[end][1])
 
 
@@ -2653,9 +2972,20 @@ ANIMS = [("cheer", "Cheer", ["{a}-react-cheer-loopclap-standing"]),
          ("dance3", "Dance, arm swing", ["{a}-dance-inplace-armswingdance"]), ("jacks", "Jumping jacks", ["{a}-active-standing-workout-jumpingjack-loop"]),
          ("stretch", "Side stretch", ["{a}-active-standing-workout-stretchside"]), ("breathe", "Breathe", ["{a}-cas-idle-breathe-{s}", "{a}-cas-idle-breathe"]),
          ("lookaround", "Look around", ["{a}-cas-idle-lookaround-{s}"]), ("casstretch", "Stretch and sigh", ["{a}-cas-idle-stretch-{s}"]),
-         ("tapfoot", "Tap foot", ["{a}-cas-idle-tapfoot-{s}"])]
+         ("tapfoot", "Tap foot", ["{a}-cas-idle-tapfoot-{s}"]),
+         # (Studio 1.04) the game's elder idles (adult-named, played by elders only)
+         ("elbow", "Rub an elbow", ["a-idle-elder-armships-wtr-massageelbow"]), ("hand", "Rub a hand", ["a-idle-elder-armships-wtr-massagehand"]),
+         ("knee", "Rub a knee", ["a-idle-elder-armsside-wtc-rubknee"]), ("neck", "Ease a stiff neck", ["a-idle-elder-armsx-wtr-kinkneck"])]
 ANIM_KEYS = [k for k, _, _ in ANIMS]
+ELDER_ANIMS = {"elbow", "hand", "knee", "neck"}   # (offered to elders only)
 ANIM_FPS = 30   # the game's evenly spaced keys come every 33.3 ms (the decompiled key decoder)
+
+
+def anim_frame_count(ticks):
+    """(Studio 1.04) How many frames a clip of this length is played in, ANIM_FPS a second: its length in frames,
+    rounded half up (as the page's Math.round), at least one. Every place that plays or checks a clip uses this, so
+    the frames checked are the frames played (before, anim_plays rounded down and the rest rounded to even)."""
+    return max(1, int(ticks * ANIM_FPS / 1000 + 0.5))
 
 
 def anim_names(entry_patterns, age, sex):
@@ -2697,9 +3027,9 @@ def scaled_anim(anim, k):
     for name, ch in anim["bones"].items():
         ch = dict(ch)
         if "pos" in ch and len(ch["pos"]) == 3 and name == "root_trans":
-            ch["pos"] = [comp if c < 2 else [(t, v * k) for t, v in comp] for c, comp in enumerate(ch["pos"])]
+            ch["pos"] = [comp if c < 2 else keys_mapped(comp, k) for c, comp in enumerate(ch["pos"])]
         elif "pos" in ch and len(ch["pos"]) == 3 and re.search(r"hand_ikctr|handcontrol", name):
-            ch["pos"] = [ch["pos"][0], [(t, v * k) for t, v in ch["pos"][1]], [(t, v * k if v > 0 else v) for t, v in ch["pos"][2]]]
+            ch["pos"] = [ch["pos"][0], keys_mapped(ch["pos"][1], k), keys_resampled(ch["pos"][2], lambda v: v * k if v > 0 else v)]
         bones[name] = ch
     return dict(anim, bones=bones)
 
@@ -2711,37 +3041,8 @@ def scaled_pair_anim(anim, k, k_up):
     for name, ch in anim["bones"].items():
         ch = dict(ch)
         if "pos" in ch and (name == "root_trans" or re.search(r"ikctr|ikpole|handcontrol", name)) and len(ch["pos"]) == 3:
-            ch["pos"] = [[(t, v * f) for t, v in comp] for comp, f in zip(ch["pos"], (k, k, k_up))]
+            ch["pos"] = [keys_mapped(comp, f) for comp, f in zip(ch["pos"], (k, k, k_up))]
         bones[name] = ch
-    return dict(anim, bones=bones)
-
-
-ELDER_STOOP = "e-idle-bentspine-fk_anim"
-
-
-def stooped_anim(anim, layer, sk=None):
-    """(Studio 0.72, C8) An adult's standing clip with the game's elder stoop added: e-idle-bentspine-fk, a still
-    layer of turns added to the clip's own (upper back +10.8 and +9.2 degrees, neck -8.1, head -14.4, the collarbones
-    and hands a little). Elders' own clips carry their stoop already; an adult's stand with it comes to within 28 mm
-    of the elder's own stand on average (74 mm without; the head 36 mm, 134 without).
-    A bone the clip doesn't turn (19 of the 44 adult stands leave the forearms and hands at rest) gets the layer added
-    to its resting turn from sk, the Sim's skeleton (0.72c: from 0 before, which lost the rest turn); without sk it's
-    left at rest."""
-    bones = dict(anim["bones"])
-    for b, ch in (layer or {}).get("bones", {}).items():
-        add = [c[0][1] if c else 0.0 for c in ch.get("rot") or []]
-        if len(add) != 3 or not any(add):
-            continue
-        mine = dict(bones.get(b) or {})
-        rot = mine.get("rot") if len(mine.get("rot") or []) == 3 else None
-        if rot is None:
-            rest = (sk or {}).get(b)
-            if not rest or not rest.get("q"):
-                continue
-            q = _qmul(_qconj(rest["orient"]), rest["q"]) if rest.get("orient") else rest["q"]   # (pose_skeleton: orient, then the keyed turn)
-            rot = [[(0.0, v)] for v in _q_euler(q)]
-        mine["rot"] = [[(t, v + a) for t, v in comp] for comp, a in zip(rot, add)]
-        bones[b] = mine
     return dict(anim, bones=bones)
 
 
@@ -2814,9 +3115,8 @@ PAIR_BASES = {"sofacuddle": "a-idle-outdoor-chairliving-deepbreath", "sofacuddle
 
 # A half the game has for each sex (7.79): the name in PAIRS, and the other sex's ("f" or "m") in its place
 PAIR_SEXED = {"a2a-soc-kisshand-kissee-accept-female": {"m": "a2a-soc-kisshand-kissee-accept-male"}}
-# Pairs whose second targets are the other Sim's hands even where the arms are keyed (holding hands): only the second
-# Sim's hands go to the first's (both reaching for the other's would chase each other), each to the hand facing it
-PAIR_HOLD = {"holdhands": {"b": {"l": "r_hand", "r": "l_hand"}}}
+# (Holding hands, 7.80-1.03 PAIR_HOLD: now from the clips' own reach chains, which name the second Sim's hands' grips
+# as each one's target and give the first Sim's hands none.)
 # (7.80) Where a held hand may go, for pairs where the first reachable bone of _ATTACH_TO was wrong (a visual pass on
 # the game's animations; the animation files don't say): each Sim's bones to try, in order, still within reach
 # (or, as {"l": ..., "r": ...}, each hand's).
@@ -2852,6 +3152,22 @@ COUPLE_STANCES = [("c-%s-%s" % (k, r), lab, ["a2a-couple-sim%s-portraitpose-%s" 
 COUPLE_STANCE_KEYS = [k for k, _, _ in COUPLE_STANCES]
 
 
+def _held_elsewhere(anim, side):
+    """The weight channels of a hand's targets on another Sim or an object (kind 2 in its reach chain, or a second
+    target the clip has no chain for): a hand on the Sim's own body (kind 1: an elder rubbing their own elbow) or
+    free in their space is drawn on its own."""
+    chain = (anim.get("chains") or {}).get(side + "_hand") or {}
+    kinds = {}
+    for t in chain.get("targets", []):
+        kinds.setdefault(t.get("channel") or _crc_lookup(t.get("channel_h")), t.get("type"))   # (the first, as _hand_aim)
+    out = []
+    for k in "01":
+        goal = "%s_handcontrol%s" % (side, k)
+        if goal + "_a" in anim["ik"] and kinds.get(goal, 2 if k == "1" else 0) == 2:
+            out.append(goal + "_a")
+    return out
+
+
 def anim_plays(sk, anim, roam=False):
     """Does an animation play right on this skeleton all the way through (see ANIMS)? roam: it may move the Sim
     about (two Sims' animations: one steps in to the other)."""
@@ -2859,14 +3175,16 @@ def anim_plays(sk, anim, roam=False):
     hipname = "pelvis" if "pelvis" in num else "root_trans"
     if num.get(hipname) is None:
         return False
-    frames = max(1, int(anim["ticks"] * ANIM_FPS / 1000))
+    frames = anim_frame_count(anim["ticks"])
     start = None
-    for f in range(0, frames + 1, max(1, frames // 40)):
+    elsewhere = [w for side in "lr" for w in _held_elsewhere(anim, side)]
+    for f in range(0, frames + 1):   # (Studio 1.04: every frame played, now hands blend; about 40 moments before)
         t = min(anim["ticks"], f * 1000 / ANIM_FPS)
-        if not roam and any(_key_at(anim["ik"][w], t) >= 0.5 for w in ("l_handcontrol1_a", "r_handcontrol1_a") if w in anim["ik"]):
-            return False   # (two Sims' animations: a hand held by its second target follows its arm's own keys)
-        bones = pose_skeleton(sk, anim, t)
-        if not stance_reaches(sk, anim, bones, tick=t):
+        if not roam and any(_key_at(anim["ik"][w], t) >= 0.5 for w in elsewhere):
+            return False   # (a hand held on another Sim or an object, which a Sim on their own hasn't got)
+        aims = {}
+        bones = pose_skeleton(sk, anim, t, aims_out=aims)
+        if not stance_reaches(sk, anim, bones, tick=t, aims=aims):
             return False
         hip = bones[num[hipname]][1]
         start = start or hip
@@ -2880,7 +3198,7 @@ def anim_frames(sk, anim, turns=None):
     numbers], "data": base64 float32, per frame per bone (qx, qy, qz, qw, x, y, z) in the room, "morph": its face
     (morph_frames) or None}."""
     nums = sorted(b["bone"] for b in sk.values() if b["bone"] is not None)
-    frames = max(1, int(round(anim["ticks"] * ANIM_FPS / 1000)))
+    frames = anim_frame_count(anim["ticks"])
     data = []
     for f in range(frames):
         bones = pose_skeleton(sk, anim, f * 1000 / ANIM_FPS, turns)
@@ -2957,15 +3275,16 @@ def pair_distance(skA, anA, skB, anB, dist, touch, ticks=None):
     return best[1] if best and best[0] < 9 else dist
 
 
-def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS, hold=None, attach_to=None):
+def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS, attach_to=None):
     """Both Sims' frames of a two-Sim animation (PAIRS), each as anim_frames gives one, worked out together (7.78):
-    a hand held by its second target ("handcontrol1") whose arm the animation doesn't key reaches for the other
-    Sim, where the game puts it at play time. Which of the other Sim's bones carries the target isn't in the
-    animation, so it's the first of _ATTACH_TO that keeps the target within the arm's reach all through (a hug's
-    hands on the back, a cuddle's arm round the shoulders); the target's keyed place is relative to that bone.
+    a hand target on the other Sim is placed on the bone of theirs the clip's reach chain names (Studio 1.04, R4: a
+    hug's hands on the back, a kiss's on the neck, holding hands on the other's hand grips), its keyed place
+    relative to that bone, and pose_skeleton blends it with the hand's other target by their weights. For a clip
+    whose chain names no bone the other Sim has (an object's, as the pillow's), a hand held by its second target
+    ("handcontrol1") whose arm the clip doesn't key goes to the first of attach_to (PAIR_ATTACH's entry, each Sim's
+    bones to try) or _ATTACH_TO that keeps the target within the arm's reach all through, as before 1.04.
     dist: PAIRS' third value (a number: the second Sim stands that far in front of the first, facing them; else
-    the two share one spot). Arms the animation keys keep their keys, as before. attach_to: PAIR_ATTACH's entry,
-    the bones to try for each Sim in place of _ATTACH_TO."""
+    the two share one spot)."""
     if isinstance(dist, (int, float)):
         rel = ((0.0, 0.0, 1.0, 0.0), [0.0, float(dist), 0.0])   # B's frame in A's (turned half round), and A's in B's: the same
     else:
@@ -2992,14 +3311,48 @@ def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS, hold=None, attach_to=Non
         got = first["b" if who == "a" else "a"][k].get(bone)
         return placed(*got) if got else None
 
+    def reaches(who, an, side, goal, bone):
+        """Does the target on this bone stay within the arm's reach in at least 9 in 10 of the frames it holds the
+        hand (weight 0.5 or more)? Where the two Sims aren't placed as the game places them (on a bed or sofa, until
+        their slots are read), a hand would reach out at nothing: its arm keeps its own keys there instead."""
+        w = an["ik"].get(goal + "_a")
+        held = [k for k, t in enumerate(ticks) if w is None or _key_at(w, t) >= 0.5]
+        if not held:
+            return True
+        W0 = first[who][0]
+        arm = (math.dist(W0[side + "_upperarm"][1], W0[side + "_forearm"][1])
+               + math.dist(W0[side + "_forearm"][1], W0[side + "_hand"][1]))
+        ch = an["bones"][goal]
+        ok = 0
+        for k in held:
+            bq, bt = carrier(who, bone, k)
+            off = [_key_at(c, ticks[k]) for c in ch["pos"]] if "pos" in ch else [0.0, 0.0, 0.0]
+            target = [a + b for a, b in zip(_qrot(bq, off), bt)]
+            ok += math.dist(target, first[who][k][side + "_upperarm"][1]) <= arm * 1.02
+        return ok >= 0.9 * len(held)
+
+    def named(who, an, side):
+        """(Studio 1.04) {target channel: the other Sim's bone it's on}, as the clip's reach chain names them (R4: a
+        hug's hands on the back, a kiss's on the neck), where it stays in reach (reaches); a bone the other Sim
+        hasn't got (a pillow's, an object's) is left to choose."""
+        out, seen = {}, set()
+        if not all(side + n in first[who][0] for n in ("_upperarm", "_forearm", "_hand")):
+            return out
+        for t in ((an.get("chains") or {}).get(side + "_hand") or {}).get("targets", []):
+            bone, goal = t.get("bone") or _crc_lookup(t.get("bone_h")), t.get("channel") or _crc_lookup(t.get("channel_h"))
+            if goal in seen:
+                continue   # (several targets on one channel: the first, as _hand_aim)
+            seen.add(goal)
+            if t.get("type") == 2 and bone and goal and goal in an["bones"] and carrier(who, bone, 0) is not None                     and reaches(who, an, side, goal, bone):
+                out[goal] = bone
+        return out
+
     def choose(who, sk, an, side):
         """The bone the hand's second target hangs from (the other Sim's, or "own:" a bone of their own), or None
-        (the arm keeps its keys)."""
+        (the arm keeps its keys): for a clip whose reach chain doesn't name one the other Sim has (attach_to, or the
+        first of _ATTACH_TO in reach), as before 1.04."""
         w1 = side + "_handcontrol1_a"
         keyed = "rot" in an["bones"].get(side + "_upperarm", {})
-        if hold is not None:   # (PAIR_HOLD: set hands, or none)
-            bone = hold.get(who, {}).get(side)
-            return bone if bone and w1 in an["ik"] and side + "_handcontrol1" in an["bones"] else None
         if w1 not in an["ik"] or keyed or side + "_handcontrol1" not in an["bones"]:
             return None
         held = [k for k, t in enumerate(ticks) if _key_at(an["ik"][w1], t) >= 0.5]
@@ -3028,11 +3381,22 @@ def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS, hold=None, attach_to=Non
 
     out = {}
     for who, sk, an in (("a", skA, anA), ("b", skB, anB)):
-        sides = {side: choose(who, sk, an, side) for side in "lr"}
+        binds = {}
+        for side in "lr":
+            got = named(who, an, side)
+            if side + "_handcontrol1" not in got and not any(t.get("type") == 2 and (t.get("channel") or _crc_lookup(t.get("channel_h"))) == side + "_handcontrol1"
+                                                              and (t.get("bone") or _crc_lookup(t.get("bone_h"))) in first["b" if who == "a" else "a"][0]
+                                                              for t in ((an.get("chains") or {}).get(side + "_hand") or {}).get("targets", [])):
+                bone = choose(who, sk, an, side)
+                if bone:
+                    got[side + "_handcontrol1"] = bone
+            binds.update(got)
+        sides = {side: binds.get(side + "_handcontrol1") or next((b for g, b in binds.items() if g[0] == side), None) for side in "lr"}
         nums = sorted(b["bone"] for b in sk.values() if b["bone"] is not None)
         data = []
         for k, t in enumerate(ticks):
-            attach = {side + "_handcontrol1": carrier(who, bone, k) for side, bone in sides.items() if bone}
+            attach = {goal: carrier(who, bone, k) for goal, bone in binds.items()}
+            attach = {g: v for g, v in attach.items() if v is not None}
             bones = pose_skeleton(sk, an, t, attach=attach or None)
             for n in nums:
                 q, tt = bones[n]
@@ -3050,7 +3414,7 @@ def morph_frames(anim, frames=None):
     names = [n for n, keys in sorted(anim.get("morphs", {}).items()) if any(abs(v) > 1e-4 for _, v in keys)]
     if not names:
         return None
-    frames = frames or max(1, int(round(anim["ticks"] * ANIM_FPS / 1000)))
+    frames = frames or anim_frame_count(anim["ticks"])
     data = [_key_at(anim["morphs"][n], f * 1000 / ANIM_FPS) for f in range(frames) for n in names]
     return {"names": names, "data": _b64("f", data)}
 
@@ -3096,20 +3460,30 @@ def skin_json(mesh, used=None, weld=None):
     return {"idx": base64.b64encode(bytes(idx)).decode(), "w": _b64("f", w), "joints": _b64("f", joints)}
 
 
-def stance_reaches(sk, anim, bones, within=0.02, tick=0.0, hands=0.025):
+def stance_reaches(sk, anim, bones, within=0.02, tick=0.0, hands=0.025, aims=None):
     """Do the hands and feet of a pose (pose_skeleton) reach the targets the animation gives them, within `within`
     metres for the feet and `hands` for the hands? (Not when the Sim is raised or crouched further than its arms and
     legs reach, e.g. a child standing on a step for a family picture: such a pose isn't offered rather than drawn
     with floating feet.) (0.72c) Hands get 5 mm more: an adult's stretch on a teen, scaled the game's way, ends with
     the arm straight 21 mm short of its target, as the game draws it; every age's poses and animations are then
-    exactly those offered before 0.72."""
+    exactly those offered before 0.72. aims (Studio 1.04: pose_skeleton's aims_out): where each hand was sent and how
+    firmly; a hand is checked only while fully held (a hand partly let go is meant to be off its target), against the
+    blended place it was sent to."""
     num = {n: b["bone"] for n, b in sk.items()}
     for end, goal in (("l_hand", "l_handcontrol0"), ("r_hand", "r_handcontrol0"), ("l_foot", "l_foot_ikctr"), ("r_foot", "r_foot_ikctr")):
-        ch = anim["bones"].get(goal) or {}
-        weight = anim["ik"].get(goal + "_a")
-        if "pos" not in ch or num.get(end) not in bones or (weight and _key_at(weight, tick) < 0.5):
+        if num.get(end) not in bones:
             continue
-        if math.dist(bones[num[end]][1], [_key_at(k, tick) for k in ch["pos"]]) > (hands if end.endswith("hand") else within):
+        if aims is not None and end.endswith("hand"):
+            if end not in aims or aims[end][1] < 0.999:
+                continue
+            want = aims[end][0]
+        else:
+            ch = anim["bones"].get(goal) or {}
+            weight = anim["ik"].get(goal + "_a")
+            if "pos" not in ch or (weight and _key_at(weight, tick) < 0.5):
+                continue
+            want = [_key_at(k, tick) for k in ch["pos"]]
+        if math.dist(bones[num[end]][1], want) > (hands if end.endswith("hand") else within):
             return False
     return True
 
@@ -4215,7 +4589,6 @@ class Planner:
             want |= {name + "_anim" for name in PAIR_BASES.values()}
             want |= {name + "_anim" for alt in PAIR_SEXED.values() for name in alt.values()}
             want |= {name + "_anim" for _, _, name in FACE_ANIMS}
-            want.add(ELDER_STOOP)   # (0.72)
             want |= {pat + "_anim" for _, _, pats in BABY_STANCES for pat in pats}   # (Studio 0.95)
             want |= {pat.format(l=x) + "_anim" for _, _, pats in PET_STANCES + PET_ANIMS for pat in pats for x in "dlfwk"}
             skels = set(SKELETONS.values()) | {x + "uskel_cres" for x in "dlfwk"}
@@ -4290,17 +4663,18 @@ class Planner:
                             log.info("3D faces: %s's hands can't be moved with the other Sim: %s", name, e)
                 else:
                     an = scaled_anim(an, k)
-                if age == 4 and key in STANCE_KEYS and not name.startswith("e-"):   # (0.72) an elder in an adult's pose: their stoop
-                    an = stooped_anim(an, self._body_res(ELDER_STOOP, read_anim), sk)
+                # (Studio 1.04, R3 and the 4a in-game check: an elder plays an adult's clip upright, as the game does;
+                # their stoop is in their own clips only. 0.72-1.03 added e-idle-bentspine-fk on top.)
                 tick = _stance_moment(an) if "-cas-idle-" in name else 0.0
                 if tick is None:
                     continue
+                aims = {}
                 try:
-                    bones = pose_skeleton(sk, an, tick, head)
+                    bones = pose_skeleton(sk, an, tick, head, aims_out=aims)
                 except (KeyError, ValueError, ZeroDivisionError) as e:
                     log.info("3D faces: %s can't be used for a body pose: %s", name, e)
                     continue
-                if stance_reaches(sk, an, bones, tick=tick):
+                if stance_reaches(sk, an, bones, tick=tick, aims=aims):
                     cache[ck] = BodyPose(bones, "%s/%d/%s/%s" % (name, age, repr(head), partner))
                     cache[ck].made = (sk, an, tick)   # (for the photo studio's start pose)
                     break
@@ -4319,6 +4693,8 @@ class Planner:
             cache[ck] = None
             sk = self._body_res(SKELETONS.get(age, "auskel_cres"), read_skeleton)
             entry = next((x for x in ANIMS + PAIR_ANIMS if x[0] == key), None)
+            if key in ELDER_ANIMS and age != 4:
+                entry = None   # (the game's elder idles: elders only)
             for name in (anim_names(entry[2], age, sex) if entry and sk else []):
                 an = self._body_res(name, read_anim)
                 k = anim_scale(an, sk, lambda tag: self._body_res(tag + "_cres", read_skeleton),
@@ -4381,7 +4757,7 @@ class Planner:
             dist *= k
             if key in PAIR_TOUCH:
                 dist = pair_distance(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, PAIR_TOUCH[key])
-        return pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, hold=PAIR_HOLD.get(key), attach_to=PAIR_ATTACH.get(key))
+        return pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, attach_to=PAIR_ATTACH.get(key))
 
     def face_anim(self, key):
         """One of FACE_ANIMS frame by frame (morph_frames, with "fps" and "frames"), or None if it can't be had."""
@@ -4389,13 +4765,13 @@ class Planner:
         an = self._body_res(entry[2] + "_anim", read_anim) if entry else None
         if not an:
             return None
-        frames = max(1, int(round(an["ticks"] * ANIM_FPS / 1000)))
+        frames = anim_frame_count(an["ticks"])
         got = morph_frames(an, frames)
         return dict(got, fps=ANIM_FPS, frames=frames) if got else None
 
     def animations(self, age, sex):
-        """The animations offered for this age and sex (ANIM_KEYS that play right)."""
-        return [k for k in ANIM_KEYS if self._anim(age, sex, k)]
+        """The animations offered for this age and sex (ANIM_KEYS that play right; ELDER_ANIMS for elders only)."""
+        return [k for k in ANIM_KEYS if (age == 4 or k not in ELDER_ANIMS) and self._anim(age, sex, k)]
 
     def _rest_pose(self, age):
         """The skeleton at rest for an animation: the meshes are sent unmoved, with their bone data (BodyPose.skin)."""
