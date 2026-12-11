@@ -355,7 +355,7 @@ window.StudioBench = (() => {
     const S = window.StudioScene.state;
     await until(() => S.open && S.scene, "the scene");
     const was = StudioScene.photoRounds, wasTries = StudioScene.photoTries, res = [];   // (undefined: the page's own default)
-    StudioScene.photoRounds = o.rounds ?? 3;   /* (0.72c: the dialog's own 3 unless asked) */ StudioScene.photoTries = o.tries || 0; StudioScene.photoLimit = o.limit; StudioScene.photoTemplates = o.templates; StudioScene.photoScore = o.score; StudioScene.photoSmile = o.smile; StudioScene.photoSeed = o.seed; StudioScene.photoMakeupSuggest = o.makeupSuggest; StudioScene.photoBeardSuggest = o.beardSuggest; StudioScene.photoAccOn = o.accOn; StudioScene.photoGlassesSuggest = o.glassesSuggest; StudioScene.photoExpr = o.expr; StudioScene.photoRefine = o.refine; StudioScene.photoLmFit = o.lmFit; StudioScene.photoLmRidge = o.lmRidge; StudioScene.photoLmReg = o.lmReg; StudioScene.photoPointRounds = o.pointRounds; StudioScene.photoPointGain = o.pointGain; StudioScene.photoLmAim = o.lmAim; StudioScene.photoAimGain = o.aimGain; StudioScene.photoDistinct = o.distinct; StudioScene.photoCarry = o.carry; StudioScene.photoStyleGain = o.styleGain; StudioScene.photoFewTop = o.fewTop; StudioScene.photoFewPush = o.fewPush; StudioScene.photoFewKeep = o.fewKeep; StudioScene.photoSimsStyle = o.sims; StudioScene.photoStyleLimit = o.styleLimit; StudioScene.photoBestRound = o.bestRound; StudioScene.photoSearchHold = o.searchHold; StudioScene.photoSearchSig = o.searchSig;   // (0.67, B14: the distinct face and B4's gain or few features)
+    StudioScene.photoRounds = o.rounds ?? 3;   /* (0.72c: the dialog's own 3 unless asked) */ StudioScene.photoTries = o.tries || 0; StudioScene.photoLimit = o.limit; StudioScene.photoTemplates = o.templates; StudioScene.photoScore = o.score; StudioScene.photoSmile = o.smile; StudioScene.photoEyeSpan = o.eyeSpan; StudioScene.photoHairShape = o.hairShape; StudioScene.photoAvgOverride = o.avgOverride; StudioScene.photoSeed = o.seed; StudioScene.photoMakeupSuggest = o.makeupSuggest; StudioScene.photoBeardSuggest = o.beardSuggest; StudioScene.photoAccOn = o.accOn; StudioScene.photoGlassesSuggest = o.glassesSuggest; StudioScene.photoExpr = o.expr; StudioScene.photoRefine = o.refine; StudioScene.photoLmFit = o.lmFit; StudioScene.photoLmRidge = o.lmRidge; StudioScene.photoLmReg = o.lmReg; StudioScene.photoPointRounds = o.pointRounds; StudioScene.photoPointGain = o.pointGain; StudioScene.photoLmAim = o.lmAim; StudioScene.photoAimGain = o.aimGain; StudioScene.photoDistinct = o.distinct; StudioScene.photoCarry = o.carry; StudioScene.photoStyleGain = o.styleGain; StudioScene.photoFewTop = o.fewTop; StudioScene.photoFewPush = o.fewPush; StudioScene.photoFewKeep = o.fewKeep; StudioScene.photoSimsStyle = o.sims; StudioScene.photoStyleLimit = o.styleLimit; StudioScene.photoBestRound = o.bestRound; StudioScene.photoSearchHold = o.searchHold; StudioScene.photoSearchSig = o.searchSig;   // (0.67, B14: the distinct face and B4's gain or few features)
     try {
       for (const p of o.list) {
         const t = performance.now();
@@ -375,7 +375,17 @@ window.StudioBench = (() => {
         if (!box.querySelector("#scPhSave")) { res.push({name: p.name, error: prog()}); StudioScene.closeDialog(); continue; }
         const secs = (performance.now() - t) / 1000;
         await sleep(1500);   // (the fitted face drawn)
+        if (o.findHair) {   // (B: the closest hairstyle put on, as its button does; with o.hairShape, made to the photo too)
+          box.querySelector("#scPhStyleFind")?.click();
+          await until(() => /^(The closest is on them|Couldn't find)/.test(prog()), "the closest hairstyle", 300000);
+          await sleep(1500);
+        }
         const val = id => box.querySelector(id)?.selectedOptions?.[0]?.textContent || box.querySelector(id)?.value || "";
+        let headPic = null;
+        if (o.findHair && StudioScene.photoSpec) {   // (B: the whole head with its hair, front on, for the hair-shape round)
+          const f = await (await fetch(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(StudioScene.state.scene.hood)}&age=${encodeURIComponent(p.age || "Adult")}&spec=${encodeURIComponent(JSON.stringify(StudioScene.photoSpec))}`)).json();
+          if (f?.face) headPic = await jpeg((await StudioScene.drawHead(f.face, o.headSize || 480, {hair: true, asSeen: true, bg: [128, 128, 128], frame: 0.6, rise: 0.15})).cv);
+        }
         const photoCv = box.querySelector("#scPhPhoto"), simCv = box.querySelector("#scPhSim");
         const P = (await StudioScene.findFaces(photoCv))[0], Q = (await StudioScene.findFaces(simCv))[0];
         const stats = {...(StudioScene.photoStats || {}), steady: P ? await steadiness(photoCv, P.L) : null, skinGap: P && Q ? skinGap(photoCv, P.L, simCv, Q.L) : null,
@@ -384,11 +394,11 @@ window.StudioBench = (() => {
         for (const [k, v] of Object.entries(StudioScene.photoFit || {})) if (v) fit[k] = v;
         res.push({name: p.name, secs, photo: {tone: val("#scPhTone"), eye: val("#scPhEye"), hair: val("#scPhHair"), beard: box.querySelector("#scPhBeard")?.value || "", makeup: Object.fromEntries(["lipstick", "eyeshadow", "eyeliner", "blush"].map(k => [k, box.querySelector("#scPhMk-" + k)?.value || ""]).filter(x => x[1])), acc: Object.fromEntries(["glasses", "earrings", "nose"].map(k => [k, box.querySelector("#scPhAcc-" + k)?.value || ""]).filter(x => x[1])), photoPic: await jpeg(photoCv), simPic: await jpeg(simCv),
                   faceGap: P && Q ? +faceGap(Q.L, P.L, simCv.width, simCv.height, photoCv.width, photoCv.height).toFixed(4) : null,
-                  colours: await rawColours(blob)}, fit, stats});
+                  colours: await rawColours(blob), ...(o.findHair ? {style: StudioScene.photoStyle || "", hshape: StudioScene.photoHshape || null, spec: StudioScene.photoSpec, headPic} : {})}, fit, stats});
         StudioScene.closeDialog();
       }
-    } finally { StudioScene.photoRounds = was; StudioScene.photoTries = wasTries; StudioScene.photoLimit = undefined; StudioScene.photoTemplates = undefined; StudioScene.photoScore = undefined; StudioScene.photoMakeupSuggest = undefined; StudioScene.photoBeardSuggest = undefined; StudioScene.photoAccOn = undefined; StudioScene.photoGlassesSuggest = undefined; StudioScene.photoSmile = undefined; StudioScene.photoSeed = undefined; StudioScene.photoExpr = undefined; StudioScene.photoRefine = undefined; StudioScene.photoLmFit = undefined; StudioScene.photoLmRidge = undefined; StudioScene.photoLmReg = undefined; StudioScene.photoPointRounds = undefined; StudioScene.photoPointGain = undefined; StudioScene.photoLmAim = undefined; StudioScene.photoAimGain = undefined; StudioScene.photoDistinct = undefined; StudioScene.photoCarry = undefined; StudioScene.photoStyleGain = undefined; StudioScene.photoFewTop = undefined; StudioScene.photoFewPush = undefined; StudioScene.photoFewKeep = undefined; StudioScene.photoSimsStyle = undefined; StudioScene.photoStyleLimit = undefined; StudioScene.photoBestRound = undefined; StudioScene.photoSearchHold = undefined; StudioScene.photoSearchSig = undefined; }
-    await post(o.name, {name: o.name, at: new Date().toISOString(), rounds: o.rounds ?? 3, tries: o.tries || 0, limit: o.limit, templates: o.templates, score: o.score, smile: o.smile, prior: o.prior, seed: o.seed, expr: o.expr, refine: o.refine, lmFit: o.lmFit, lmRidge: o.lmRidge, lmReg: o.lmReg, pointRounds: o.pointRounds, pointGain: o.pointGain, lmAim: o.lmAim, aimGain: o.aimGain, distinct: o.distinct, carry: o.carry, styleGain: o.styleGain, fewTop: o.fewTop, fewPush: o.fewPush, fewKeep: o.fewKeep, sims: o.sims, styleLimit: o.styleLimit, bestRound: o.bestRound, searchHold: o.searchHold, searchSig: o.searchSig, photos: res});
+    } finally { StudioScene.photoRounds = was; StudioScene.photoTries = wasTries; StudioScene.photoLimit = undefined; StudioScene.photoTemplates = undefined; StudioScene.photoScore = undefined; StudioScene.photoMakeupSuggest = undefined; StudioScene.photoBeardSuggest = undefined; StudioScene.photoAccOn = undefined; StudioScene.photoGlassesSuggest = undefined; StudioScene.photoSmile = undefined; StudioScene.photoEyeSpan = undefined; StudioScene.photoHairShape = undefined; StudioScene.photoAvgOverride = undefined; StudioScene.photoSeed = undefined; StudioScene.photoExpr = undefined; StudioScene.photoRefine = undefined; StudioScene.photoLmFit = undefined; StudioScene.photoLmRidge = undefined; StudioScene.photoLmReg = undefined; StudioScene.photoPointRounds = undefined; StudioScene.photoPointGain = undefined; StudioScene.photoLmAim = undefined; StudioScene.photoAimGain = undefined; StudioScene.photoDistinct = undefined; StudioScene.photoCarry = undefined; StudioScene.photoStyleGain = undefined; StudioScene.photoFewTop = undefined; StudioScene.photoFewPush = undefined; StudioScene.photoFewKeep = undefined; StudioScene.photoSimsStyle = undefined; StudioScene.photoStyleLimit = undefined; StudioScene.photoBestRound = undefined; StudioScene.photoSearchHold = undefined; StudioScene.photoSearchSig = undefined; }
+    await post(o.name, {name: o.name, at: new Date().toISOString(), rounds: o.rounds ?? 3, tries: o.tries || 0, limit: o.limit, templates: o.templates, score: o.score, smile: o.smile, eyeSpan: o.eyeSpan, avgOverride: !!o.avgOverride, hairShape: o.hairShape, prior: o.prior, seed: o.seed, expr: o.expr, refine: o.refine, lmFit: o.lmFit, lmRidge: o.lmRidge, lmReg: o.lmReg, pointRounds: o.pointRounds, pointGain: o.pointGain, lmAim: o.lmAim, aimGain: o.aimGain, distinct: o.distinct, carry: o.carry, styleGain: o.styleGain, fewTop: o.fewTop, fewPush: o.fewPush, fewKeep: o.fewKeep, sims: o.sims, styleLimit: o.styleLimit, bestRound: o.bestRound, searchHold: o.searchHold, searchSig: o.searchSig, photos: res});
     if (o.full) return res;
     return res.map(r => ({name: r.name, gap: r.photo?.faceGap, secs: r.secs && +r.secs.toFixed(1), error: r.error}));
   }
@@ -513,8 +523,9 @@ window.StudioBench = (() => {
     await Studio.scene({});
     const SS = window.StudioScene, S = SS.state;
     await until(() => S.open && S.scene, "the scene");
-    const hood = S.scene.hood, res = [], base = nm => String(nm || "").toLowerCase().replace(/^casie_/, "").replace(/_(black|brown|blonde?|red|grey)$/, "");
-    SS.photoHairHead = o.head; SS.photoHairRange = o.range; SS.photoHairK = o.k;
+    const hood = o.hood || S.scene.hood, res = [], base = nm =>   // (B: o.hood, the exam's Sims from another neighbourhood)
+      String(nm || "").toLowerCase().replace(/^casie_/, "").replace(/_(black|brown|blonde?|red|grey)$/, "");
+    SS.photoHairHead = o.head; SS.photoHairRange = o.range; SS.photoHairK = o.k; SS.photoGreyHair = o.grey;
     try {
       for (const s of o.sims || []) {
         const got = await (await fetch(`/api/face3d/${encodeURIComponent(hood)}/${s.guid}.json`)).json();
@@ -536,8 +547,8 @@ window.StudioBench = (() => {
           res.push(r);
         } catch (e) { res.push({name: s.guid, style, error: String(e)}); }
       }
-    } finally { SS.photoHairHead = SS.photoHairRange = SS.photoHairK = undefined; }
-    await post(o.name, {name: o.name, at: new Date().toISOString(), head: o.head, hood, sims: res});
+    } finally { SS.photoHairHead = SS.photoHairRange = SS.photoHairK = SS.photoGreyHair = undefined; }
+    await post(o.name, {name: o.name, at: new Date().toISOString(), head: o.head, grey: o.grey, hood, sims: res});
     const ok = res.filter(r => r.rank);
     const mean = a => a.length ? +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(3) : null, ot = res.filter(r => r.other), ow = res.filter(r => r.own);
     return {first: ok.filter(r => r.rank === 1).length, top5: ok.filter(r => r.rank <= 5).length, found: ok.length, of: res.length,

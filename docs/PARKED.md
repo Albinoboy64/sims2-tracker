@@ -25,6 +25,23 @@ For the next release that includes Studio; the owner decides when. Take each off
 - "Studio: a photo Sim put in the game with no hairstyle chosen goes in with the one Studio shows, never a hat."
 - "Studio: Babies lists photo Sims as parents and opens their possible child in Scene."
 - "Studio: Scene's View has Game portrait, framed as the game frames a Sim's saved portrait."
+- "Studio: short grey hair in a photo is found, so an elder's crop gets a matching hairstyle."
+
+## Waiting on the owner or a later turn (3D plan B)
+
+- **Hair made to the photo (D3, `PHOTO_HAIR_SHAPE`, off):** the blind round is ready in
+  `Desktop\Claude\likeness-test-hairshape` (README inside, about 10 minutes). The owner's answers decide it.
+- **Fit or fat body kept in the game:** a saved Sim's AGED fitness and the fat body are new fields written into the
+  game, so each needs its in-game test on the Legacy copy first (the game's turn was taken by other chats on 11 Dec),
+  and a fit-and-fat Sim can't be made in normal play.
+- **Skin tone from the game's colours for darker skin, body shape from full-length photos, custom skins from test
+  skins:** approved downloads, not reached in plan B's first pass. Each needs its labelled set (darker-skinned
+  portraits with known tones, full-length photos labelled thin, average, heavy and fit, one or two test skins from
+  Mod The Sims), saved in its own folder with hashes and licence.
+- **Earrings, eyeshadow and blush from the photo:** eyeshadow and blush readings didn't separate made-up faces from
+  bare ones (0.70); earrings need 40 or more labelled photos to judge (0.70c has under 40).
+- **Look-alike scores on GameFaces:** left on the old face model (reason in STAGE_LEDGER, "3D plan B"); moving it
+  re-ranks every pair and nothing measures whether the new order is better.
 
 ## Waiting on downloads
 

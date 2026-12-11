@@ -3351,7 +3351,7 @@
     const flip = opts.back ? -1 : 1;
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (let v = 0; v < n; v++) { x0 = Math.min(x0, P[3 * v]); x1 = Math.max(x1, P[3 * v]); y0 = Math.min(y0, P[3 * v + 2]); y1 = Math.max(y1, P[3 * v + 2]); }
-    const S = size * 0.82 / Math.max(x1 - x0, y1 - y0), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const S = size * (opts.frame || 0.82) / Math.max(x1 - x0, y1 - y0), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2 + (opts.rise || 0) * (y1 - y0);   // (B: frame and rise, a wider picture with room for hair above)
     const sx = new Float32Array(n), sy = new Float32Array(n), sz = new Float32Array(n);
     for (let v = 0; v < n; v++) { sx[v] = size / 2 + flip * (P[3 * v] - cx) * S; sy[v] = size / 2 - (P[3 * v + 2] - cy) * S; sz[v] = flip * P[3 * v + 1]; }
     const cv = document.createElement("canvas"); cv.width = cv.height = size;
@@ -3447,6 +3447,7 @@
   // hairstyle's outline on the same head comes from the tracker (hair_outlines). Scored by overlap (cells inside the
   // photo only, so hair cut off by its edge doesn't count against a long style). Ours, a guide: the player chooses.
   const HAIR_GRID = 64;
+  const HAIR_GREY = true, HAIR_GREY_LIGHT = 90, HAIR_GREY_SAT = 0.16;   // (B: short grey crops found; adopted on the hairstyle exam, STAGE_LEDGER "3D plan B")
   let segP = null;
   let segM = null;
   const segModel = () => {
@@ -3524,12 +3525,30 @@
       for (let k = 0; k < Math.min(468, L.length, map.L.length); k++) { P.push([L[k].x * src.width, L[k].y * src.height]); R.push([map.L[k][0], map.L[k][1]]); }
       const [c, s, tx, ty] = laySimilar(P, R), q = c * c + s * s || 1;
       const G = HAIR_GRID, cell = PH_SIZE / G, hair = new Uint8Array(G * G), known = new Uint8Array(G * G);
+      // (B, short grey crops) the segmenter calls short grey or white hair "other" or even clothes, never hair, so an
+      // elder's crop scored nothing against every style. Above the forehead (the head picture's point 10) and between
+      // the face's sides, a cell of those classes whose colour is grey (little saturation, not dark) counts as hair.
+      // A coloured hat stays a hat; face skin is left alone, as a brown crop's shading reads grey too.
+      const grey = (PH.greyHair ?? HAIR_GREY) && map.L[10] && map.L[234] && map.L[454];
+      const img = grey ? src.getContext("2d").getImageData(0, 0, src.width, src.height).data : null;
+      const top = grey ? map.L[10][1] : 0, wide = grey ? 0.1 * Math.abs(map.L[454][0] - map.L[234][0]) : 0;
+      const left = grey ? Math.min(map.L[234][0], map.L[454][0]) - wide : 0, right = grey ? Math.max(map.L[234][0], map.L[454][0]) + wide : 0;
+      const greyAt = (px, py) => {   // (a 3 x 3 average, so one bright pixel doesn't decide)
+        let r = 0, g = 0, b = 0, n = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const X = Math.min(src.width - 1, Math.max(0, Math.floor(px) + dx)), Y = Math.min(src.height - 1, Math.max(0, Math.floor(py) + dy)), o = 4 * (Y * src.width + X);
+          r += img[o]; g += img[o + 1]; b += img[o + 2]; n++;
+        }
+        const hi = Math.max(r, g, b) / n, lo = Math.min(r, g, b) / n;
+        return hi >= HAIR_GREY_LIGHT && (hi - lo) / hi < HAIR_GREY_SAT;
+      };
       for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
         const rx = (x + 0.5) * cell - tx, ry = (y + 0.5) * cell - ty;
         const px = (c * rx + s * ry) / q, py = (-s * rx + c * ry) / q;   // (back into the photo)
         if (px < 0 || py < 0 || px >= src.width || py >= src.height) continue;
-        const mx = Math.min(W - 1, Math.floor(px * W / src.width)), my = Math.min(H - 1, Math.floor(py * H / src.height));
-        known[y * G + x] = 1; hair[y * G + x] = cls[my * W + mx] === 1 ? 1 : 0;   // (class 1: hair)
+        const mx = Math.min(W - 1, Math.floor(px * W / src.width)), my = Math.min(H - 1, Math.floor(py * H / src.height)), k = cls[my * W + mx];
+        known[y * G + x] = 1; hair[y * G + x] = k === 1 ? 1 : 0;   // (class 1: hair)
+        if (grey && k >= 4 && (y + 0.5) * cell < top && (x + 0.5) * cell > left && (x + 0.5) * cell < right && greyAt(px, py)) hair[y * G + x] = 1;   // (4 clothes, 5 other; not 3, face skin: a brown crop's shading is grey too)
       }
       return {hair, known};
     } finally { mk?.close?.(); res?.close?.(); }
@@ -4583,7 +4602,18 @@
         for (let k = 0; k < Math.min(468, P.length); k++) if (map.vert[k] >= 0) pairs.push(k);
         if (pairs.length < 40) throw new Error("too few face points matched");
         const Q = pairs.map(k => [P[k].x * w, P[k].y * h, P[k].z * w]), R = pairs.map(k => map.L[k]);
-        const laid = lay(Q, R), by = new Map();
+        let laid = lay(Q, R);
+        // (B, measuring only: PH.eyeSpan) sized by the outer eye corners (33, 263) instead of every point, so the photo's
+        // proportions are read in eye spans, the anthropometry notes' unit (the most reliable span on a photo and a
+        // mesh); the average moves it's set against must be read the same way (PH.avgOverride)
+        if (PH.eyeSpan && P[33] && P[263] && map.L[33] && map.L[263]) {   // (the corners needn't be matched to head points)
+          const d3 = (A, B) => Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]), pt = q => [q.x * w, q.y * h, q.z * w];
+          const sc = d3(laid[0], laid[laid.length - 1]) / (d3(Q[0], Q[Q.length - 1]) || 1);   // (lay's own size: a turn keeps distances)
+          const f = d3(map.L[33], map.L[263]) / ((sc * d3(pt(P[33]), pt(P[263]))) || 1);
+          const mr = [0, 1, 2].map(i => R.reduce((t, p) => t + p[i], 0) / R.length);
+          laid = laid.map(p => p.map((x, i) => mr[i] + f * (x - mr[i])));
+        }
+        const by = new Map();
         pairs.forEach((k, j) => {
           const d = [(laid[j][0] - R[j][0]) / map.S * map.flip, -(laid[j][2] - R[j][2]) / map.S * map.flip, -(laid[j][1] - R[j][1]) / map.S], v = map.vert[k];
           const was = by.get(v) || [0, 0, 0, 0];
@@ -4600,8 +4630,8 @@
       const photoWant = async (map, sex, ph) => {
         const raw = movesOf(map, ph.L, ph.cv.width, ph.cv.height);
         if (!(PH.distinct ?? PHOTO_DISTINCT) || photoFitAge(ph) !== "Adult") return {raw, want: raw, rows: [...raw.keys()]};   // (the averages are for the adult head)
-        const avg = (await (PH.avgP ||= fetch("/studio/photo_average_moves.json").then(r => r.json()).then(a => { if (!a?.[sex]) throw new Error("no average moves"); return a; },
-                                                                                   e => { PH.avgP = null; throw e; })))[sex];
+        const avg = PH.avgOverride?.[sex] || (await (PH.avgP ||= fetch("/studio/photo_average_moves.json").then(r => r.json()).then(a => { if (!a?.[sex]) throw new Error("no average moves"); return a; },
+                                                                                   e => { PH.avgP = null; throw e; })))[sex];   // (B: PH.avgOverride, measuring only)
         const want = new Map();
         for (const [v, d] of raw) { const a = avg[v]; if (a) want.set(v, d.map((x, i) => x - a[i])); }   // (points the average lacks are left out)
         return {raw, want, rows: [...want.keys()]};
@@ -9860,11 +9890,11 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.simsStyle = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, speakerOf, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames,
+  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoEyeSpan(v) { PH.eyeSpan = v; }, set photoAvgOverride(v) { PH.avgOverride = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.simsStyle = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, get photoStyle() { return PH.open?.spec?.style || ""; }, get photoHshape() { return PH.open?.spec?.hshape || null; }, get photoSpec() { return PH.open?.spec ? JSON.parse(JSON.stringify(PH.open.spec)) : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, speakerOf, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames,
     closestHair: async (cv, L, sex, hair, say, keep) => closestHair(Object.assign(keep || {}, {src: cv, L, spec: {sex, hair}}), await headMap(sex), say),   // (0.67, D1: the bench's hairstyle exam; keep: an object given the photo's hair, for hairShape)
     hairShape: async (ph, key, truth) => { const was = PH.hairShape; PH.hairShape = true; try { ph.spec.style = key; return await hairShape(ph, key, truth); } finally { PH.hairShape = was; } },   // (0.67, D3: the bench)
     set photoHairHead(v) { PH.hairHead = v; },
-    set photoHairShape(v) { PH.hairShape = v; },
+    set photoHairShape(v) { PH.hairShape = v; }, set photoGreyHair(v) { PH.greyHair = v; },
     set photoHairRange(v) { PH.hairRange = v; },
     set photoHairK(v) { PH.hairK = v; },
     // (0.75) what the music video maker (musicvideo.js) works with

@@ -36,6 +36,11 @@ Create parts) fill the window.
   - **Game portrait view.** View has Game portrait: the game's own portrait camera (3.39 m away, 8.5 degrees across the
     picture's shorter side, level with the middle of the face). A test on 40 saved Sims (below, R9) found the game
     poses most portraits in Photo pose 6, so a Sim in that pose looks as their saved portrait does.
+  - **Short grey hair is found in a photo.** The photo's hair finder took short grey or white hair for something else,
+    so an elder's crop matched nothing and the closest hairstyle was a guess (a ponytail for a close crop). Grey above
+    the forehead now counts as hair: on the hairstyle test the two short grey crops went from almost no match to 0.71
+    and 0.63, no other Sim's pick got worse, and no pick changed on 34 photos of people without grey hair (a bald man
+    stays bald).
 - **1.03** (fixes from a review of 0.89-1.02; 10 Dec): a separate reading of the dance code found these, each checked
   and fixed. Couples (1.00): two people's key poses were thinned against each other, so interleaved ones fell to a
   few long moves; now each is kept 3 frames from the last kept (Hiplet's pair: 7 of 27 moves shared, against 5 of

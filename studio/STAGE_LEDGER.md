@@ -724,7 +724,8 @@ backdrop colour, grey by default as before). Four other backdrops gave the same 
 8 Sims came closer and 2 dropped one or two places (an updo 1 → 3, a combed crop 3 → 4). On Rod Humble's three
 real photos his own style (`amhairrodhumble`) went from 17th, 14th and 14th to 5th, 4th and 4th. **Adopted**
 (`HAIR_HEAD`). Still open: very short grey crops on elders score near zero on every backdrop, because the photo's
-hair finder doesn't see them. That is a limit of the hair finder, not of the outline.
+hair finder doesn't see them. That is a limit of the hair finder, not of the outline. (Found in 3D plan B,
+`HAIR_GREY`.)
 
 ### D3, the hairstyle made to the photo (9 Dec)
 Built, off by default (`PHOTO_HAIR_SHAPE`), because it waits on people's choices. After the closest style is found,
@@ -2025,6 +2026,74 @@ are solid. 40 Veronaville Sims (27 adults, 5 elders, 4 children, 3 teens, 1 todd
   against her saved portrait.
 - Not changed: the tracker's own 3D faces (index.html) keep their five head poses, and children's poses aren't
   framed yet.
+
+**The photo fit's four tries (F4 and the identity margin).** Ten tuning portraits (a1-a10), no likeness search
+(3 rounds, so each run is exact and repeatable), judged by SFace and FaceNet. Better needs both judges' means up
+0.01 and 7 of 10 portraits not worse; no worse means neither mean falls more than 0.005. The identity margin is the
+Sim's likeness to their own photo minus its mean likeness to the other photos of the same sex.
+
+| Run | SFace | FaceNet | Margin SFace / FaceNet | Against today |
+|---|---|---|---|---|
+| Today's face (carried, gain 1) | 0.154 | 0.128 | +0.055 / +0.069 | |
+| Mouth and chin trusted less when smiling, half (`smile: 0.5`) | 0.155 | 0.117 | +0.055 / +0.055 | worse (FaceNet −0.011) |
+| Mouth and chin trusted less when smiling, full (`smile: 1`) | 0.152 | 0.135 | +0.052 / +0.067 | no worse, not better |
+| Distances in eye spans (`eyeSpan`, own average) | 0.157 | 0.120 | +0.058 / +0.059 | worse (FaceNet −0.009) |
+| Sims style, gain 1.5 on everything (the tick box) | 0.169 | 0.149 | +0.074 / +0.087 | |
+| Sims style, top 2 / 3 / 4 features at 2 spreads | 0.128 / 0.137 / 0.132 | 0.083 / 0.091 / 0.103 | +0.021-0.030 / +0.031-0.047 | worse than gain 1.5 by 0.03-0.04 and 0.05-0.07 |
+| Eye spans with Sims style 1.5 | 0.168 | 0.138 | +0.072 / +0.080 | worse than gain 1.5 (FaceNet −0.011) |
+
+- **Eye spans** (`PH.eyeSpan`, bench `eyeSpan`): the photo's points are laid on the head by every point, then
+  sized so the outer eye corners match (point 33 has no head vertex, so the span is measured from the full point
+  sets). It needs its own average person, made the way `photo_average_moves.json` was (the 24 tuning portraits with
+  a face, the expression's moves taken off); the same script rebuilds the shipped average exactly (difference 0.0),
+  and the eye-span average differs from it by 59% (men) and 84% (women) of its size, because a Sim's eyes span more
+  of the face. Not adopted: FaceNet falls on both faces.
+- **The reader's bias per measure:** not built. `reader_bias_portraits.json` is the same MediaPipe reader on eight
+  men from the same Pexels portrait sets. The distinct face (0.67) already takes off the average person's moves read
+  by that reader on 24 such portraits (10 men, 14 women), which is the human average plus the reader's bias, per head
+  point rather than per measure. Taking the eight-man bias off as well would take it off twice.
+- **Smiling:** the expression's own moves already come off before the fit (B1), so trusting the mouth less on top of
+  that changes little either way. Not adopted.
+- **A few features at about 2 spreads:** loses clearly to gain 1.5 on both judges and the margin, as it lost to
+  carried in the owner's round 2 (10 to 14, line-ups at chance). Gain 1.5 stays the Sims-style face.
+- Kept as measuring options (off): `eyeSpan`, `avgOverride` (an average person given by the bench).
+
+**The old face model: left as it is, with its reason.** The plan was to move `FaceModel.basis` to `GameFaces` where
+M1 passes (GameFaces: 0.027-0.040 mm from the game's stored faces, 1,544 of 1,714 Sims). The tracker's made faces
+already use GameFaces wherever a Sim has no stored shapes (0.64, `_shape`'s "game" route), and stored shapes come
+first, so FaceModel is drawn only on an install where GameFaces can't be built. What's left on it is the look-alike
+score (`Lookalikes`, outside B's part), which uses FaceModel's columns only as a distance between two fitted faces.
+Moving it would re-rank every look-alike pair in every neighbourhood, and nothing measures whether the new ranking is
+better (no right answers exist for "looks alike"). So it stays, and the move goes to the open list with that reason.
+
+**Short grey crops found (`HAIR_GREY`, adopted).** D1 left very short grey crops scoring near zero against every
+style. Reading the segmenter on four Strangetown elders showed why: above the forehead it calls short grey hair
+"other" (class 5) or even clothes (class 4), and only a ponytail gets class 1. Now a cell above the head picture's
+point 10, between the face's sides (widened 10%), counts as hair when the segmenter calls it clothes or other and its
+3 x 3 colour is grey (brightest channel 90 or more, saturation under 0.16). Face skin (class 3) is left out: on a
+first try that included it, a brown crop's shading read grey and his own style dropped from 4th to 7th.
+
+| The hairstyle exam (24 Strangetown Sims, `hair-b-base` against `hair-b-grey2`) | Before | After |
+|---|---|---|
+| Own style first / in the top five / median place (17 findable) | 10 / 16 / 1 | 10 / 16 / 1 |
+| amhairchoppypeak_grey, overlap with the best style | 0.002 (first only by a tie at nothing) | 0.709 (his own) |
+| casie_amhairclosecrop_grey (not in the list), best style | ponytail, 0.005 | short combed, 0.629 |
+| afhairfrenchbraid_grey, own place | 13th | 11th |
+| casie_afhairfeather_grey, best style | rosettes, 0.065 | flowers, 0.673 |
+| Any Sim's own style placed lower | | none |
+
+- On the 34 real portraits no top-three pick changed (two scores moved by under 0.01). The bald man (b3) stays at
+  almost no hair. A white hat band (a cowboy hat, not in the list) now counts as hair, as a hat would on a photo if
+  it's grey.
+
+**The hair-shape blind round, ready for the owner** (`Desktop\Claude\likeness-test-hairshape`, README.txt inside).
+Each of the 34 portraits with a face (24 tuning, 10 held out) went through the photo dialog with Find the closest
+hairstyle pressed, once as today (`hr-near-*`) and once with D3's shape on (`hr-made-*`); both runs picked the same
+style every time. The made shape was kept (its outline came closer to the photo's hair) for 29; for a2, b3 (bald),
+b5, b10 and b23 it wasn't, so they have no pair. Each Sim is drawn whole-head, front on, through `drawHead`'s new
+`frame` and `rise` (0.6 and 0.15; the defaults leave every other drawing as it was). 29 pairs, each asked twice
+with the sides shuffled, about 10 minutes. The page was opened once to check it (no answers given). The answers
+decide `PHOTO_HAIR_SHAPE`.
 
 ### 1.03, review fixes (10 Dec)
 - A read-only review (another agent, given the code and no conclusions) of 0.89-1.02's dance, couple, beat and
