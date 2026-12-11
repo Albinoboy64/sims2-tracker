@@ -880,33 +880,56 @@ def lot_floor_parts(planner, pkg, lv, bounds, place):
     mats, texs, groups, count = floor_materials(planner), {}, {}, 0
     W, H, LD, hv = lv
     x0, x1, y0, y1 = bounds
+
+    def tex_of(num):   # (a covering's picture, or None: none laid there, or one the game's files haven't got)
+        if not num:
+            return None
+        if num not in texs:
+            nm = names.get(num, "")
+            nm = mats.get(nm, nm)
+            texs[num] = next((t for t in (_material_tex(planner, c) for c in (nm, "floor_" + nm) if re.fullmatch(r"[a-z0-9_]+", c)) if t), None) if nm else None
+        return texs[num]
     for L in range(min(dep, LD)):
         for x in range(max(0, int(math.ceil(x0))), min(w, int(x1), W - 1)):
             for y in range(max(0, int(math.ceil(y0))), min(h, int(y1), H - 1)):
                 k = ((L * w + x) * h + y) * 4
-                q = [v for v in vals[k:k + 4] if v]
-                if not q:
-                    continue
-                num = max(set(q), key=q.count)
-                if num not in texs:
-                    nm = names.get(num, "")
-                    nm = mats.get(nm, nm)
-                    texs[num] = next((t for t in (_material_tex(planner, c) for c in (nm, "floor_" + nm) if re.fullmatch(r"[a-z0-9_]+", c)) if t), None) if nm else None
-                tid = texs[num]
-                if not tid:
+                four = vals[k:k + 4]
+                if not any(four):
                     continue
                 count += 1
                 if count > LOT_TILES_MAX:
                     break
                 lift = 0.01 if L <= 1 else 0.0   # (ground-level floors just over the lot's ground)
                 at = lambda i, j: hv[(L * W + i) * H + j] + lift
-                V, uv, T, N = groups.setdefault(tid, ([], [], [], []))
-                b = len(V)
-                for (i, j), t in (((x, y), (0, 1)), ((x + 1, y), (1, 1)), ((x + 1, y + 1), (1, 0)), ((x, y + 1), (0, 0))):
-                    V.append(place(i, j, at(i, j)))
-                    uv.append(t)
-                    N.append((0.0, 0.0, 1.0))
-                T += [(b, b + 1, b + 2), (b, b + 2, b + 3)]
+                corner = {(x, y): (0, 1), (x + 1, y): (1, 1), (x + 1, y + 1): (1, 0), (x, y + 1): (0, 0)}
+                if len(set(four)) == 1:   # (one covering: the tile whole, two triangles)
+                    tid = tex_of(four[0])
+                    if not tid:
+                        continue
+                    V, uv, T, N = groups.setdefault(tid, ([], [], [], []))
+                    b = len(V)
+                    for (i, j), t in corner.items():
+                        V.append(place(i, j, at(i, j)))
+                        uv.append(t)
+                        N.append((0.0, 0.0, 1.0))
+                    T += [(b, b + 1, b + 2), (b, b + 2, b + 3)]
+                    continue
+                # (1.05) a tile's four values are its quarters, each a triangle from the tile's middle to one edge:
+                # the x-1, y+1, x+1 and y-1 edges in that order (from 2,154 half-floored tiles beside diagonal walls on
+                # the installed lots: the floored half always meets floored neighbours across exactly those edges).
+                # A diagonal floor is two quarters of each covering.
+                mid = (sum(at(i, j) for i, j in corner) / 4)
+                for num, (p, q) in zip(four, (((x, y + 1), (x, y)), ((x + 1, y + 1), (x, y + 1)), ((x + 1, y), (x + 1, y + 1)), ((x, y), (x + 1, y)))):
+                    tid = tex_of(num)
+                    if not tid:
+                        continue
+                    V, uv, T, N = groups.setdefault(tid, ([], [], [], []))
+                    b = len(V)
+                    for (i, j), t, z in ((p, corner[p], at(*p)), (q, corner[q], at(*q)), ((x + 0.5, y + 0.5), (0.5, 0.5), mid)):
+                        V.append(place(i, j, z))
+                        uv.append(t)
+                        N.append((0.0, 0.0, 1.0))
+                    T.append((b, b + 1, b + 2))
     return [{"mesh": dict(face3d.mesh_json(V, uv, T, N), floor=1), "tex": tid} for tid, (V, uv, T, N) in groups.items()]
 
 

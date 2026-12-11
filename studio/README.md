@@ -34,6 +34,9 @@ Create parts) fill the window.
     (`slot0-3_grip`, each facing the middle), and On furniture offers soaking, chatting, leaning back and floating,
     each played from the seat slot as the game plays them: the Sim's hips 0.123 m above the seat, which is 0.457 m
     below the slot (research list D 1b). Teens, adults and elders; the game has no child hot tub clips.
+  - **Diagonal floors.** A floor tile beside a diagonal wall is drawn in both its coverings, each half its own, so
+    a floor meets the next along the wall instead of in steps. A tile's four numbers are its quarters, the triangles
+    to its x-1, y+1, x+1 and y-1 edges, found from 2,154 half-floored tiles on the installed lots.
   - **Sitting on the floor.** Body pose has Sitting on the floor, legs crossed: the game's cross-legged idle, as at a
     campfire or hanging out, with the hips 0.083 m up (research list D 1a). Children too.
 - **Faces and photo Sims, part 1** (3D plan B; 11 Dec):
@@ -1779,9 +1782,7 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   or things animated. Custom wallpapers, fences and roofs (Downloads) keep the lot's low-detail picture: the
   catalogue readers look only in the game's folders, and the Legacy copy has no custom content to check them on.
   Modular stairs and a few windows (windowtech) are listed as not drawn: their shapes aren't named after them.
-  A floor's tile
-  is drawn whole in its most common covering (diagonal floors show one of their two). Things on the lot can't be
-  recoloured or added to from the lot's own catalogue (Add furniture covers the game's pieces).
+  Things on the lot can't be recoloured or added to from the lot's own catalogue (Add furniture covers the game's pieces).
 - Hot tubs (1.05): only the raised tub is offered, and one taken from a lot can't be sat in (the sunken tub's seats
   are at floor level, below a lot's floor that isn't cut for it). Two Sims together in a tub (cuddles, kisses) aren't
   offered: where the game puts the second Sim isn't decoded.

@@ -1821,9 +1821,15 @@ class SceneFiles(TempCase):
         # laid with the game's materials: a GUID through the catalogue, a name as it is; one with no picture left out
         with mock.patch.object(studio, "floor_materials", return_value={"8cc25f32": "floor_slate01"}),                 mock.patch.object(studio, "_material_tex", side_effect=lambda pl, n: {"floor_slate01": "t-slate", "floor_wood1": "t-wood"}.get(n)):
             parts = studio.lot_floor_parts(Planner(), p7, studio.lot_levels(p7), (0, 20, 0, 20), lambda X, Y, Z: (X, Y, Z))
-            self.assertEqual(sorted((pt["tex"], pt["mesh"]["n"], pt["mesh"]["floor"]) for pt in parts), [("t-slate", 1600, 1), ("t-wood", 64, 1)])
+            # (1.05: the wood tiles' fourth quarter, the y-1 one, has no covering: three triangles a tile, 9 corners)
+            self.assertEqual(sorted((pt["tex"], pt["mesh"]["n"], pt["mesh"]["floor"]) for pt in parts), [("t-slate", 1600, 1), ("t-wood", 144, 1)])
             wood = next(pt for pt in parts if pt["tex"] == "t-wood")
             self.assertEqual(sorted(set(pts(wood)[2::3])), [4.5 + 0.75 + 3.0])   # (on the first floor's corners)
+            P = pts(wood)
+            for t in range(0, len(P) // 3, 3):   # (each quarter: two corners of the tile, then its middle)
+                (ax, ay), (bx, by), (mx, my) = [(P[3 * (t + i)], P[3 * (t + i) + 1]) for i in range(3)]
+                self.assertEqual((mx % 1, my % 1), (0.5, 0.5))
+                self.assertFalse(ay == by == my - 0.5, "the y-1 quarter is left bare")
             self.assertEqual(sorted(set(pts(next(pt for pt in parts if pt["tex"] == "t-slate"))[2::3])), [4.5 + 0.75])
             self.assertEqual(studio.lot_floor_parts(Planner(), p7, studio.lot_levels(p7), (9, 10, 0, 20), lambda X, Y, Z: (X, Y, Z))[0]["mesh"]["n"], 80)   # (only the lot's own ground)
         with mock.patch.object(studio, "floor_materials", return_value={}), mock.patch.object(studio, "_material_tex", return_value=None):

@@ -1959,6 +1959,26 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 1.05, hot tubs, sitting on the floor, diagonal floors, the bowl, double-click (11 Dec; 3D plan part C)
+- Hot tub (hottubraisedvalue): its CRES slot0-3_grip are the four corner seats, at (1.264, 1.263), (1.264, 0.263),
+  (0.264, 0.263), (0.264, 1.263), all 0.911 m up, turned 135, 45, -45 and -135 degrees (each facing the middle);
+  water at 0.904. The soaks (a2o-hottub-soak-loop1/2/3, -talkidle) play from the slot: Studio lifts the Sim's root
+  to the slot height. Seated in u-tubtalk: root 0.577 m (seat 0.454 + the clip's 0.123), pelvis 0.67, head 1.171
+  (27 cm above the water). Adult clips only in the game; teens and elders take them, children have none.
+- Floor sit (a-idle-crosslegged-breathe, c- for children): hip joints 0.083 m, root (0, -0.125, 0.066), feet 0.036,
+  head 0.653, as research list D 1a.
+- Diagonal floors: a tile's four values are quarters (triangles to the x-1, y+1, x+1, y-1 edges). On the installed
+  lots' ~2,000 half-floored tiles, the floored half meets floored neighbours across those edges (e.g. values 0 and 1
+  covered: x-1 same 477, y+1 same 495; x+1 empty 509, y-1 empty 511). 714 tiles with two coverings and 2,154 half covered were drawn whole in one;
+  now each quarter in its own (Pleasantview Lot 12's wood deck and white paving meet along the railing, not in steps).
+- Foundation brick sides: already drawn since 0.88 (wall kind 23, "foundationbrick" from the catalogue scripts).
+- Bowl: moved from the hand's reach onto the table's nearest slot_table_eat_ point (within 0.3 m; none at the dining
+  set's between-tile places, so it stays put there).
+- Double-click: a ray against the lot's ground and floor triangles (skipping cut-away storeys); 113 Wright Way patio,
+  porch (ground floor), balcony (first floor) and grass each landed on their own level.
+- Checks: face_regress hashes 63/63 identical; offers 63 identical, 8 changed as listed first (uses child, teen,
+  adult, elder gain only u-tub* and u-floorsit).
+
 ### 1.05, furniture on its joints, bed places, older lots, the first lot (11 Dec; 3D plan part C)
 - Joints: a piece's mesh with no joint list ("<piece>_chairdining_rot_gmdc"; "_tslocator_gmdc" meshes are in the
   piece's own space) hangs on the scene-graph node it's named for (face3d.object_nodes, mesh_joint, on_joint).
