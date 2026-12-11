@@ -2988,3 +2988,36 @@ against the code first. Fixed:
   gamedance.js's header no longer says game dances repeat (each Dance press is a new seed).
 - Left: `lot_thing` draws a lamp taken off a lit lot unlit; the lot tables' signature doesn't see a new package
   inside an existing Catalog folder; a damaged scene graph could recurse in `node_skeleton` (game files only).
+
+## Part 5 closing pass (11 Dec, evening, plan chat)
+
+- **Against the 7.83 release** (face_regress on a scratch copy of the Legacy saves): every Sim, 23,641 outputs: no face
+  or baby's face changed; only whole bodies (1,801), body poses (1,687) and animations (1,686) differ, as Parts 1, 2
+  and D meant (the same 18 template Sims fail to draw in both). Offers: nothing lost except children's and toddlers'
+  Relaxing in bed, lost in 1.04 part D (each age's own clip, and the game has none for them): given back, the
+  adults' clip at their size as 7.83 had it. Gained since 7.83: cry, elder idles, body poses, uses, crib and pet pairs.
+- **The 4b in-game checks** (notes folder `4b-ingame-findings.md`): Studio's dining-chair sit matches the game's side
+  view (upright, thighs level, hands on the thighs, feet under the knees); Stop in a game-style dance matches the
+  game's (the move finishes, one transition, then still).
+- **Fresh-eyes review fixes** (four reviewers, by area):
+  - `_two_bone` brings the world pose up to date after the hand's own turn, so a target on a bone under that hand
+    (the other hand on `r_hand_grip`) is found where the reached hand is.
+  - `over_base` keeps the base's reach chains and plain reach weights where the half has none (sofa pairs over the
+    chair idle keep the thigh target's bone).
+  - `node_skeleton` cuts a parent link that would close a loop (a damaged scene graph recursed in `_skeleton_world`),
+    and a parent that isn't in the graph.
+  - `frame_times`: a clip played once has its end (the pose the game holds, R6) as its last frame, the count kept.
+  - The writer's slopes are monotone (Fritsch and Carlson) from the values as stored (float32), and slopes it's given
+    are held to the checker's rule; the checker's rule is per segment (out slope at most 3 times the segment after,
+    in slope 3 times the one before): a quick move's slope carried into a hold, which bulged to 4.3 times the step,
+    is refused. Stricter, never looser.
+  - `_joined_anim` counts only a first target as held without a weight (as `hand_weights`); `_held_pet` finds a
+    chain bone given only by its hash.
+  - Page: a first tick timed before t0 holds frame 0 (it read before frame 0, NaN bones); the bigger view carries on
+    a clip when drawn again; an overdue elder shows "no Sim days left"; aspiration at -99 or lower is "Failure";
+    "age bar" for the countdown everywhere players read it.
+  - Studio's scene.js findings (nine) went to session A.
+- **face_regress, main 6554f66 against these fixes:** offers 4 of 71 changed (children and toddlers gain Relaxing in
+  bed); hashes 1 of 63 (a toddler's object pose list); anims 50 of 1,843, all one-offs' last frame (moves and pet
+  animations, up to 26 mm on the pets' Attention end, otherwise the tool's 2° rounding floor) and the four new child
+  and toddler relax poses.

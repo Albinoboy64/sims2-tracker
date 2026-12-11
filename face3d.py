@@ -2799,6 +2799,9 @@ def _two_bone(sk, local, W, upper, mid, end, target, pole, end_q):
         local[twist] = ((0.0, math.sin(half), 0.0, math.cos(half)), local[twist][1])
         W.update(_skeleton_world(sk, local))
     local[end] = (_qmul(_qconj(W[sk[end]["parent"]][0]), end_q), local[end][1])
+    # (Studio 1.06) and the hand's own turn, so a target on a bone below it (the other hand's grip on this hand's
+    # r_hand_grip) is found where the reached hand put it, not where the clip had it
+    W.update(_skeleton_world(sk, local))
 
 
 _WELDS = {}   # (outfit mesh, head mesh) -> seam_weld
@@ -2990,6 +2993,16 @@ def anim_frame_count(ticks):
     return max(1, int(ticks * ANIM_FPS / 1000 + 0.5))
 
 
+def frame_times(ticks, frames, loop=True):
+    """(Studio 1.06) The moment (ms) each of a clip's frames shows: ANIM_FPS a second; for a clip played once
+    (loop False) the last frame is its end, the pose the game holds (R6: at the clip's length), rather than up to a
+    frame and a half before it. The count, and so the clip's length on the page, stays the same."""
+    out = [f * 1000 / ANIM_FPS for f in range(frames)]
+    if not loop and frames > 1:
+        out[-1] = max(out[-1], float(ticks))
+    return out
+
+
 def anim_names(entry_patterns, age, sex):
     """The animation names to try for an age: its own letter first, then (teens and elders) the adults'."""
     letters = [AGE_LETTER.get(age, "a")] + (["a"] if age in (2, 4) else [])
@@ -3170,8 +3183,19 @@ def node_skeleton(nodes):
     known to reach chains, which name bones by their CRC)."""
     for n in nodes:
         crc_name(n)
-    return {n: {"parent": v["parent"], "t": list(v["t"]), "q": tuple(v["q"]), "bone": i, "orient": None}
-            for i, (n, v) in enumerate(nodes.items())}
+    out = {n: {"parent": v["parent"] if v["parent"] in nodes else None, "t": list(v["t"]), "q": tuple(v["q"]), "bone": i,
+               "orient": None} for i, (n, v) in enumerate(nodes.items())}
+    # (Studio 1.06) a damaged scene graph whose names make a loop (a -> b -> a) would recurse for ever in
+    # _skeleton_world: the link that closes it is cut, so that node becomes a top node
+    for n in out:
+        seen, p = {n}, out[n]["parent"]
+        while p is not None:
+            if p in seen:
+                out[n]["parent"] = None
+                break
+            seen.add(p)
+            p = out[p]["parent"]
+    return out
 # Pairs whose distance is fine-tuned so they touch (pair_distance): the first Sim's joints, the second's, and how far
 # apart those joints are when they touch (two head bones when lips meet; a head and the hand it kisses; two hands).
 # The others keep the distance measured for them (their contact is a hand on a chest or back, a bone inside the body).
@@ -3184,7 +3208,13 @@ def over_base(anim, base):
     """anim laid over base: base's bones, targets and weights where anim has none of its own."""
     if not base:
         return anim
-    return dict(anim, bones={**base["bones"], **anim["bones"]}, ik={**base["ik"], **anim["ik"]})
+    out = dict(anim, bones={**base["bones"], **anim["bones"]}, ik={**base["ik"], **anim["ik"]})
+    # (Studio 1.06) with each target's chain (what it's bound to) and the plain reach weights, so a hand held only by
+    # the base (a sofa pair over the chair idle) keeps its bone rather than being read as free
+    for k in ("chains", "reach"):
+        if base.get(k) or anim.get(k):
+            out[k] = {**(base.get(k) or {}), **(anim.get(k) or {})}
+    return out
 # Each Sim's half as an animation key ("pair-hug-a", "pair-hug-b"), played as ANIMS are
 PAIR_ANIMS = [("pair-%s-%s" % (p[0], r), p[1], [nm]) for p in PAIRS for r, nm in (("a", p[3]), ("b", p[4]))]
 PAIR_WINDOWS = {"pair-%s-%s" % (p[0], r): p[5] for p in PAIRS if len(p) > 5 for r in "ab"}
@@ -3267,12 +3297,12 @@ def anim_frames(sk, anim, turns=None, loop=True):
     nums = sorted(b["bone"] for b in sk.values() if b["bone"] is not None)
     frames = anim_frame_count(anim["ticks"])
     data = []
-    for f in range(frames):
-        bones = pose_skeleton(sk, anim, f * 1000 / ANIM_FPS, turns)
+    for f, ms in enumerate(frame_times(anim["ticks"], frames, loop)):
+        bones = pose_skeleton(sk, anim, ms, turns)
         for n in nums:
             q, t = bones[n]
             data += list(q) + list(t)
-    return {"fps": ANIM_FPS, "frames": frames, "bones": nums, "data": _b64("f", data), "morph": morph_frames(anim, frames),
+    return {"fps": ANIM_FPS, "frames": frames, "bones": nums, "data": _b64("f", data), "morph": morph_frames(anim, frames, loop),
             "parents": drawn_parents(sk, nums), "loop": bool(loop)}
 
 
@@ -3509,7 +3539,7 @@ def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS, attach_to=None, loop=Tru
     return out
 
 
-def morph_frames(anim, frames=None):
+def morph_frames(anim, frames=None, loop=True):
     """An animation's face, frame by frame (ANIM_FPS a second): {"names": [blend shape], "data": base64 float32, per
     frame per name its weight (1 = full)}, or None if it moves no blend shape. Body animations carry their faces
     this way too (a Sim yawns with its face), as do the game's face animations (FACE_ANIMS)."""
@@ -3517,7 +3547,7 @@ def morph_frames(anim, frames=None):
     if not names:
         return None
     frames = frames or anim_frame_count(anim["ticks"])
-    data = [_key_at(anim["morphs"][n], f * 1000 / ANIM_FPS) for f in range(frames) for n in names]
+    data = [_key_at(anim["morphs"][n], ms) for ms in frame_times(anim["ticks"], frames, loop) for n in names]
     return {"names": names, "data": _b64("f", data)}
 
 
@@ -3977,7 +4007,9 @@ OBJECT_KEYS = [k for k, *_ in OBJECTS]
 OBJECT_POSES = [("o-sit", "Sitting", "sit", ["{a}-idle-outdoor-chairliving-deepbreath"]),
                 ("o-dine", "Sitting at the table", "dine", ["{a}-idle-outdoor-chairdining-deepbreath"]),
                 ("o-sleepback", "Asleep on their back", "bed", ["{a}2o-bed-sleep-back-loop"]),
-                ("o-relax", "Relaxing in bed", "bed", ["{a}2o-bed-relax-loop-breathe"])]
+                ("o-relax", "Relaxing in bed", "bed", ["{a}2o-bed-relax-loop-breathe", "a2o-bed-relax-loop-breathe"])]
+# (Studio 1.06) the game has no relaxing-in-bed clip for children or toddlers; they keep the adults' at their size, as
+# 7.83 offered it, so nothing offered is lost
 OBJECT_POSE_KEYS = [k for k, *_ in OBJECT_POSES]
 _HALF_TURN = (0.0, 0.0, 1.0, 0.0)   # half a turn about the vertical
 

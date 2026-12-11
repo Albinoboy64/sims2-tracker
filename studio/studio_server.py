@@ -4005,7 +4005,8 @@ def _joined_anim(parts, total, loop_last=False):
     # the target's place, not held (0) where it doesn't (its place is carried over from a neighbouring part, so it
     # mustn't count as held). A target some part doesn't key gets its weight written out for that reason. The plain
     # reach weight a part doesn't key is 1, the arm reaching as far as its targets say (_hand_aim's no cap).
-    held = lambda an, m: 1.0 if "pos" in an["bones"].get(m[:-2], {}) else 0.0   # noqa: E731
+    # (1.06 review: only a first target, _handcontrol0, counts as held without a weight, as hand_weights has it)
+    held = lambda an, m: 1.0 if m[:-2].endswith("_handcontrol0") and "pos" in an["bones"].get(m[:-2], {}) else 0.0   # noqa: E731
     targets = {b for an, _ in parts for b in an["bones"] if re.fullmatch(r"[lr]_handcontrol\d", b)}
     patchy = [b + "_a" for b in sorted(targets) if any("pos" not in an["bones"].get(b, {}) for an, _ in parts)]
     # (The reach chains are the first part's, as the parts' own are today: the tosses' start names every target the
@@ -4162,7 +4163,7 @@ def _held_pet(pet, psk, carrier, csk, side="l"):
     if "pos" not in goal:
         return pet
     first = next(iter(((carrier.get("chains") or {}).get(side + "_hand") or {}).get("targets", [])), {})
-    on = first.get("bone") if first.get("type") == 1 else None   # (1.05: held against the Sim's own bone, the animal
+    on = (first.get("bone") or F._crc_lookup(first.get("bone_h"))) if first.get("type") == 1 else None   # (1.05: held against the Sim's own bone, the animal
     # officer's carry: the target is keyed in that bone's frame, which moves with the Sim)
 
     def node(ch, name, t, rest):

@@ -1817,6 +1817,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 
 ## Known issues
 
+- Standing a seated Sim up (Body pose: Standing, or Not on furniture) leaves them where they sat, inside the
+  chair, where the game steps them out in front. Drag them clear before they dance or walk (1.06).
 - Voices (0.84): the mood list comes from the event names and may put a few lines in the wrong mood; 1,478 of an
   adult's lines are under "Everything else". Pitch is not changed per Sim.
 - Lots (0.83, 0.85): doors with two leaves, the grandfather clock and things the game animates only while used
