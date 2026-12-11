@@ -5980,7 +5980,7 @@
   // close looks at a small person is a second one, in IMAGE mode
   // (0.27) how the analysis runs (the measuring harness switches these to compare)
   const CAPTURE = {heavy: true, smooth: true, body: true, depth: true, anchor: true, second: true, ease: true, facing: true,   // (0.58: second, the second look; ease, lost limbs easing to a relaxed stance)
-                   palm: true, natural: true, wrist: true, seat: true, match: true, mirrorMoves: true, partnerMoves: true, pairs: true, pace: 1};   // (0.87: the wrist turned by the hand reader's palm, hands as a mix of the game's shapes, wrists eased into the game's range)
+                   palm: true, natural: true, wrist: true, seat: true, match: true, mirrorMoves: true, partnerMoves: true, pairs: true, pace: 0.5};   // (0.87: the wrist turned by the hand reader's palm, hands as a mix of the game's shapes, wrists eased into the game's range)
   const MAX_SCENE_MOTION = 400000;   // (numbers in all the Sims' copied movement: studio_server.py's MAX_SCENE_MOTION)
   // (0.27) heavy: MediaPipe's most accurate pose model, for each person's own close look (slower; the search for people
   // keeps the full one)
@@ -6835,7 +6835,8 @@
     raw[0] = raw[1] ?? 0;
     const speed = raw.map((_, f) => (raw[Math.max(0, f - 1)] + 2 * raw[f] + raw[Math.min(raw.length - 1, f + 1)]) / 4);
     const keys = [...new Set([...onBeat(M.keyPoses(speed), beats, P.length), ...[...(cuts || [])].flatMap(c => [c - 1, c]).filter(f => f > 0 && f < P.length)])].sort((x, y) => x - y);   // (a cut: the shots aren't eased into each other)
-    // (1.06 trial, CAPTURE.pace: each move made in that share of its time, held at the pose before, for the game's quicker moves)
+    // (1.06, CAPTURE.pace 0.5, the owner's choice: each move made in half its time, held at the pose before, so moves
+    // come and go as briskly as the game's and the body is still about as often; 1, as before)
     for (const i of ids) {   // (0.72: the game's own ease, and a quarter of the big moves carried a little past, as the game's are)
       const seq = P.map(p => p.sk.q[i]), eased = M.easeBetween(seq, keys, M.gameEase, M.overshootMoves(seq, keys), CAPTURE.pace);
       P.forEach((p, f) => { p.sk.q[i] = M.exaggerate(eased[f], base.q[i], 1.12); });

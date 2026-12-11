@@ -17,6 +17,12 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Sims style moves more briskly** (3D plan A, Studio 1.06; 11 Dec): with Move like a Sims 2 animation, each move
+  is made in half the time to the next pose, the pose before held first, so it still lands on its beat. Before,
+  every move filled the whole time, so a copy was almost never still: the head moved 83% of the time against the
+  game's 74%. Now 73%, and the head turns at 106 degrees a second where it turned at 85 (the game's own dances
+  154: the matched game moves keep their own timing). Copies already made keep their movement; copy again to get
+  the new pace. The copy sits about 6% further from the dancer (`CAPTURE.pace`; measured in STAGE_LEDGER 1.06).
 - **Lots, furniture and objects, part 1** (3D plan C, Studio 1.05; 11 Dec):
   - **Furniture on its joints.** A piece's mesh with no joint list hangs on the scene-graph node it's named after
     (`<model>_<node>_gmdc`), as the game draws it. Dining chairs (0.30 m up), bar stools (0.554 m) and the Murphy bed

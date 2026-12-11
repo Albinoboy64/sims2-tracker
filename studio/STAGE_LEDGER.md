@@ -2013,7 +2013,7 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - **Tried, not adopted:** "Use the closest for the rest" for music video questions: on Vroom Vroom's 143
   questions the performer wasn't in the shot for 94, and the closest was right in 36 of the other 49 (PARKED.md).
 
-### 1.06 trial, Sims style's pace (11 Dec; 3D plan A; off until the owner chooses)
+### 1.06, Sims style's pace (11 Dec; 3D plan A; on at 0.5, the owner's choice)
 - **What slows Sims style**: each move, key to key, measured on the five golden clips (8 s each) and the game's 105
   solo dance clips (top speed, size and length of every turn of 10 degrees or more between still moments, and the
   share of frames moving faster than 20 degrees a second). Medians:
@@ -2037,7 +2037,14 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   (48 to 88 deg/s on Hiplet and You da one): most of a Sims-style head's speed comes from the matched game moves,
   which keep their own timing. Speeding those up too would play the game's own moves faster than the game does.
 - **For the owner**: side-by-side video (You da one, Sims style as it is on the left, pace 0.5 on the right):
-  `plan-a-pace-trial.webm` in the plan chat's notes folder. Left at 1 (off) until the owner chooses.
+  `plan-a-pace-trial.webm` in the plan chat's notes folder. The owner chose it (11 Dec): 0.5 is the default.
+- **Golden run with 0.5 as the default** (Sims style only; plain copying doesn't go through the pace), err2, err3,
+  jitter: Hiplet 0.0582, 0.0848, 0.0551; JumpStyle 0.0690, 0.0964, 0.0769; You da one 0.0644, 0.0860, 0.0321; Ghana
+  0.0815, 0.1058, 0.0627, each the same as the trial at 0.5; Lindy 0.0881, 0.1197, 0.1487 (varies run to run).
+  Head 106 deg/s, moving 72%; forearms 172 and 189 deg/s, moving 68% and 69%.
+- **Saved scenes and kept copies**: a scene with a Sims-style copy and two plain copies (the second kept after the
+  first) made at pace 1, saved through the tracker and opened again at 0.5, comes back with every value of every
+  copy as saved, and plays. Copying runs only when a copy is made, never when a scene opens.
 
 ### 0.78, the deep check in the tracker's Downloads check (10 Dec, overnight run)
 - The owner agreed (10 Dec) that Studio's checker joins the tracker's Downloads check as a deep check. Running

@@ -106,18 +106,15 @@ For the next release that includes Studio; the owner decides when. Take each off
 - "Studio: copied movements in the Sims' style join, and switch between the game's moves, with the game's own fade."
 - "Studio: music videos show the scene's camera effects, captions and speech bubbles."
 - "Studio: copying a dance in the Sims' style in Scene puts its poses on the song's beat, as music videos do."
+- "Studio: dances copied in the Sims' style move more briskly, holding each pose before moving on, as the game's own
+  dancers do."
 
 ## Waiting on a later turn (3D plan A: dances)
 
-- **Peak speeds of Sims-style copies** (the median of each turn's top speed, turns of 10 degrees or more between
-  still moments, 15 frames a second): the copies' heads turn at 73-109 degrees a second on the five golden clips;
-  the game's own 105 dance clips, counted the same way, at 154 (middle half 105-223; the research's 204 counted
-  every key). Upper arms: the game's 325 and 335 (middle half about 136-700); the copies had too few turns (2-5 a
-  clip) and too many tracking spikes to compare. So a copied head moves at half to two-thirds of a game dancer's.
-  1.06 trial (STAGE_LEDGER): the moves are the game's size; Sims style is slow because each one fills the whole
-  time to the next pose (head moving 83% of the time, the game's 74%). `CAPTURE.pace` makes each move in part of
-  its time, holding the pose first: at 0.5 the head goes 85 to 106 deg/s, still 73% of the time, err2 up about
-  6%. Left at 1 (off) until the owner has watched the side-by-side video and chosen.
+- **Sims-style heads still slower than the game's** (1.06, STAGE_LEDGER): with the pace at 0.5 (on, the owner's
+  choice) a copied head turns at 106 degrees a second against the game's 154. The rest comes from the matched game
+  moves, which keep their own timing; speeding those up would play the game's moves faster than the game does, so
+  it's left.
 - **Quick sits under 1.2 s** (README Known issues): no clip to measure a change on. The CDC chair-stand clip's sits
   all last 27-32 frames (1.8-2.1 s, all copied seated); the only shorter seated run on the clips at hand is Hiplet's
   misread (8 frames at 32.2 s, a dancer on her toes seen from behind). The hips' drop doesn't tell them apart (hip
