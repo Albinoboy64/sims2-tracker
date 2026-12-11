@@ -790,6 +790,11 @@
       eq(elderLeft({age: "Adult", age_days_left: 3}), null, "only elders");
       // job performance in words, at the game's promotion (above 15, certain from 45), demotion (below -30) and firing (-60) points
       eq([45, 44, 16, 15, -30, -31, -59, -60].map(perfWord).join("|"), "Doing great|Doing well|Doing well|About average|About average|At risk of demotion|At risk of demotion|At risk of being fired", "performance words");
+      // relationships follow the first Sim's own game flags (set both ways at once): no "one way" best friends
+      eq(relTags([0, 0, 60, 60, REL.best], [0, 0, 40, 40, REL.friend], null, null).join("|"), "⭐ Best friends", "own best friend flag");
+      eq(relTags([0, 0, 40, 40, REL.friend], [0, 0, 60, 60, REL.best], null, null).join("|"), "🤝 Friends", "the other Sim's flag alone doesn't make best friends");
+      eq(relTags(null, [0, 0, -60, -60, REL.enemy], null, null).join("|"), "😠 Enemies", "no row of their own: the other side counts");
+      eq(relTags([0, 0, -10, -70, 0], [0, 0, 0, 0, REL.enemy], null, null).join("|"), "", "an enemy needs their own flag");
       eq([canDate({age: "Child"}), canDate({age: "Teen"}), canDate({age: "Adult", dead: true})], [false, true, false], "canDate");
       eq([!!isTaken({partner: "X (Steady)"}), !!isTaken({partner: "X (Married)"}), !!isTaken({partner: ""})], [false, true, false], "isTaken");
     });

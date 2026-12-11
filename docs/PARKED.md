@@ -18,6 +18,8 @@ Ready for `WHATS_NEW` in index.html when the owner decides on a release. Take ea
   - "Job performance words follow the game's rules: promotion possible above 15 and certain from 45, demotion below
     −30, fired at −60. Teen and elder part-time jobs show their 3 levels, pet jobs their 4, and a pet's page shows
     the game's own text for the command it needs next."
+  - "Friends, best friends and enemies follow the game's own marks, so a Sim's page matches their Relationships
+    panel in the game."
 
 ## Small tidy-ups
 

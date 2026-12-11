@@ -4984,7 +4984,8 @@ function renderLocalStars(body, sims) {
   const live = sims.filter(s => !s.dead && !s.gone);
   const by = new Map(sims.map(s => [s.guid, s]));
   const friends = new Map();
-  for (const [a, b, daily] of data.rels || []) if (daily >= 50 && by.has(a) && by.has(b)) friends.set(a, (friends.get(a) || 0) + 1);
+  // the game's own friend and best friend flags (set both ways at once), not one Sim's daily score
+  for (const [a, b, , , f] of data.rels || []) if (f & (REL.friend | REL.best) && by.has(a) && by.has(b) && !by.get(b).dead) friends.set(a, (friends.get(a) || 0) + 1);
   const desc = new Map();
   const countDesc = (g, seen = new Set()) => {
     const s = by.get(g); if (!s || seen.has(g)) return 0; seen.add(g);
@@ -11519,10 +11520,12 @@ function relTags(r, back, s, o) {
   else if (g & REL.love) t.push(`💕 ${esc(o.first)} is in love`);
   if (!(f & REL.love) && f & REL.crush) t.push(`💘 ${esc(s.first)} has a crush`);
   if (!(g & REL.love) && g & REL.crush) t.push(`💘 ${esc(o.first)} has a crush`);
-  if (f & REL.best && g & REL.best) t.push("⭐ Best friends");
-  else if (f & REL.best || g & REL.best) t.push("⭐ Best friend (one way)");
-  else if (f & REL.friend || g & REL.friend) t.push("🤝 Friends");
-  if (f & REL.enemy || g & REL.enemy) t.push("😠 Enemies");
+  // The game sets friend, best friend and enemy on both Sims at once (research note G6). The odd pair a save holds one
+  // way is shown as the first Sim's own panel in the game shows it; with no first Sim, either side counts.
+  const own = r ? f : g;
+  if (own & REL.best) t.push("⭐ Best friends");
+  else if (own & REL.friend) t.push("🤝 Friends");
+  if (own & REL.enemy) t.push("😠 Enemies");
   const c = s && o ? chemTag(s.guid, o.guid, s, o) : "";
   if (c) t.push(c);
   return t;
@@ -11537,7 +11540,9 @@ function simRelsHtml(s) {
   const mineRels = (data.rels || []).filter(r => r[0] === s.guid || r[1] === s.guid);
   const others = [...new Set(mineRels.map(r => r[0] === s.guid ? r[1] : r[0]))].map(g => sims.get(g)).filter(Boolean);
   const rows = others.map(o => {
-    const r = relNow(s.guid, o.guid), back = relNow(o.guid, s.guid), f = (r?.[4] || 0) | (back?.[4] || 0);
+    const r = relNow(s.guid, o.guid), back = relNow(o.guid, s.guid);
+    // romance from either side; friends, best friends and enemies from this Sim's own flags, as the game's panel shows them
+    const f = ((r?.[4] || 0) | (back?.[4] || 0)) & ~(REL.friend | REL.best | REL.enemy) | ((r ? r[4] : back?.[4]) || 0) & (REL.friend | REL.best | REL.enemy);
     const score = (isRomance(f) ? 5000 : 0) + (f & (REL.love | REL.crush) ? 3000 : 0) + (f & REL.best ? 2000 : 0) + (f & REL.enemy ? 1500 : 0) + (f & REL.friend ? 1000 : 0) + Math.abs(r?.[3] || 0);
     return {o, r, back, f, score};
   }).sort((a, b) => b.score - a.score);
@@ -11549,7 +11554,7 @@ function simRelsHtml(s) {
   const take = test => rows.filter(x => !used.has(x.o.guid) && test(x)).map(x => (used.add(x.o.guid), x));
   const html = group("Love", take(x => isRomance(x.f) || x.f & (REL.love | REL.crush)))
     + group("Best friends", take(x => x.f & REL.best))
-    + group("Enemies", take(x => x.f & REL.enemy || (x.r?.[3] ?? 0) <= -50))
+    + group("Enemies", take(x => x.f & REL.enemy))
     + group("Friends", take(x => x.f & REL.friend))
     + group("Other Sims they know", take(x => Math.abs(x.r?.[3] || 0) >= 25 || Math.abs(x.r?.[2] || 0) >= 25).slice(0, 15));
   return (html || `<div class="empty"><h2>No close relationships yet</h2>Friendships, crushes and rivalries show up here as they happen in your game.</div>`)
@@ -11568,7 +11573,7 @@ function renderRelsPanel() {
     if (!inHH(a) && !inHH(b)) continue;
     const k = pairKey(a, b), back = relOf(b, a), g = back?.[4] || 0;
     if (isRomance(f | g) && !seen.has("c" + k)) { seen.add("c" + k); couples.push([a, b, f | g]); }
-    if (f & REL.best && g & REL.best && !seen.has("b" + k)) { seen.add("b" + k); best.push([a, b]); }
+    if ((f | g) & REL.best && !seen.has("b" + k)) { seen.add("b" + k); best.push([a, b]); }
     if ((f | g) & REL.enemy && !seen.has("e" + k)) { seen.add("e" + k); enemies.push([a, b]); }
     if (inHH(a) && f & (REL.crush | REL.love) && !isRomance(f | g)) {
       const mutual = g & (REL.crush | REL.love);

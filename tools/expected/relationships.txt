@@ -1,0 +1,11 @@
+# app_regress expected differences: relationships by the game's own flags (Part 6 of the 3D plan, research note G6).
+# Written before the change. Format: <glob> <reason>.
+#
+# The game sets and clears friend, best friend and enemy on both Sims at once (daily >= 50, lifetime >= 50,
+# lifetime <= -50, each both ways). A Sim's page now follows that Sim's own flags, as the game's Relationships panel
+# does: no "Best friend (one way)", and no enemy from one Sim's lifetime score alone.
+saves:*/page.tracker/sim/*/rels a Sim's relationships from their own flags; enemies only with the game's flag
+owner:*/page.tracker/sim/*/rels a Sim's relationships from their own flags; enemies only with the game's flag
+# The Relationships panel lists a pair as best friends when either Sim has the flag, as it already did for enemies.
+saves:*/page.tracker/rels/* best friends where either Sim has the game's flag
+owner:*/page.tracker/rels/* best friends where either Sim has the game's flag

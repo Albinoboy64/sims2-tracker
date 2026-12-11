@@ -449,6 +449,9 @@ shows its description, and Lots shows the neighbourhood's own story.
 - **Relationships:** couples first, then crushes, love triangles, best
   friends, enemies and Sims without friends, with jump chips, a household filter,
   the Baby planner for each couple and Find a partner for Sims with no friends.
+  Friends, best friends and enemies are the game's own: it marks both Sims at once when the daily score (friends)
+  or the lifetime score (best friends, enemies) reaches 50 or −50 both ways. A Sim's page shows them as that Sim's
+  Relationships panel in the game does, and "Most friends" counts the game's friends, not one Sim's daily score.
 - **Baby planner:** pick any two Sims, townies included, and see the exact
   chances for their children's hair and eye colours, skin tone and face parts.
   They are the game's own rules, read from its program and checked against a
