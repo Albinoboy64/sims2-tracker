@@ -1421,8 +1421,14 @@
     if (S.kidPairs === false) return [];   // (couldn't be had: said once, asked again when Scene opens again)
     if (!S.kidPairs) { loadKidPairs(); return []; }
     const kind = kidKind(x, y) || kidKind(y, x), swap = !kidKind(x, y);
-    return S.kidPairs.filter(p => p[2] === kind).map(([k, lab, , d]) => [k, lab, d, "ab", {kid: true, swap}]);
+    return S.kidPairs.filter(p => p[2] === kind && (p[3] !== "crib" || cribFor(p[0], swap ? a : b) >= 0)).map(([k, lab, , d]) => [k, lab, d, "ab", {kid: true, swap}]);
   }
+  // (1.05, Part 5, R5) the crib a hand-over or tuck-in happens at: the one the baby lies in, or for putting them in, the
+  // first crib nobody lies in; -1 if there's none
+  const cribIn = a => (k => S.items[k]?.use === "crib" && !S.items[k].rec.hidden ? k : -1)(a?.rec?.seat?.item);
+  const cribFor = (key, baby) => key === "cribput"
+    ? (cribIn(baby) >= 0 ? -1 : S.items.findIndex((it, k) => it.use === "crib" && !it.rec.hidden && it.slots.length && !S.actors.some(x => x.rec?.seat?.item === k)))
+    : cribIn(baby);
   // (0.38) two teens or older: Studio's own few (the photo booth's poses, playing in bed) beside face3d's list
   function extraPairsFor(a, b) {
     if (!a?.sim || !b?.sim || isPet(a) || isPet(b) || !(grown(ageCode(a)) && grown(ageCode(b)))) return [];
@@ -1490,6 +1496,7 @@
     if (was.refVid) { was.refVid.pause(); was.refVid.remove(); }
     if (was.record) { try { was.record.stop(); } catch {} }
     if (was.rec && was.rec.state !== "inactive") { try { was.rec.stop(); } catch {} }
+    if (was.after) was.after();   // (1.05: where a crib's hand-over leaves them)
     for (const a of was.who) { a.shown = null; posed(a); express(a); }
     if (was.who.some(a => a.pairProp)) {   // (1.04: the pillow put away with the pair)
       for (const a of was.who) a.pairProp = null;
@@ -1533,7 +1540,17 @@
       }
       if (A.held || B.held || A.pairProp || B.pairProp) { await loadHeld(A); await loadHeld(B); }
       const pa = simRec(i).place, t = pa.turn || 0;
-      if (info[2] === "sofa" || info[2] === "bed") {
+      if (info[2] === "crib") {   // (1.05: the carrier at the crib's route node, facing it; the baby's half is in the carrier's frame)
+        const k = cribFor(key, B), it = S.items[k], o = got.crib;
+        if (!it || !o) { got = null; S.err = "Couldn't play that: the crib isn't there any more. Try again."; return; }
+        const p = it.rec.place, tt = p.turn || 0, c = Math.cos(tt), sn = Math.sin(tt);
+        const spot = {x: p.x + c * o[0] - sn * o[1], y: p.y + sn * o[0] + c * o[1], turn: tt + o[3]};
+        simRec(i).seat = null; Object.assign(simRec(i).place, spot);
+        if (key === "cribput") { simRec(j).seat = {item: k, slot: 0}; simRec(j).stance = "u-cribawake"; }   // (where they'll be after)
+        else if (key === "cribget") { simRec(j).seat = null; simRec(j).stance = ""; }
+        if (key !== "cribtuck") { simRec(j).with = ""; act(j).pending = null; }
+        Object.assign(simRec(j).place, spot);
+      } else if (info[2] === "sofa" || info[2] === "bed") {
         const it = pieceFor(info[2]), s0 = it.slots[0], s1 = it.slots[1];
         const o = info[2] === "sofa" ? s0 : [(s0[0] + s1[0]) / 2, (s0[1] + s1[1]) / 2, 0, s0[3]];
         const p = it.rec.place, tt = p.turn || 0, c = Math.cos(tt), sn = Math.sin(tt);
@@ -1549,9 +1566,25 @@
     render();
     const runs = [[A, frameReader(got.a)], [B, frameReader(got.b)]], t0 = performance.now();
     const me = S.playing = {who: [A, B], raf: 0, key, loopMs: Math.max(...runs.map(([, r]) => r.frames / r.fps)) * 1000};
+    if (info[2] === "crib") {
+      // (1.05) the baby back in the crib when it stops (put in, tucked in); a hand-over played to its end leaves the
+      // carrier turned as the clip does (half round, to walk away), and lifting out goes on into carrying them
+      me.after = () => {
+        const ended = performance.now() - t0 >= me.loopMs;
+        if (key !== "cribget") seatPlace(j);
+        if (got.turned && key !== "cribtuck" && ended) { simRec(i).place.turn = (simRec(i).place.turn || 0) + got.turned; S.dirty = true; }
+        // (the baby's own pose for where they are now, in the crib or out of it, fetched as choosing a use does)
+        if (key === "cribput" || (key === "cribget" && !ended)) setTimeout(() => { if (S.open && !S.playing) refresh(); }, 0);
+      };
+      if (key === "cribget") {
+        me.then = "bcarry";
+        api(`/api/studio/kidpair.json?${new URLSearchParams({pair: "bcarry", aa: ageCode(A), sa: sexOf(A), ab: ageCode(B), sb: sexOf(B)})}`).catch(() => {});   // (ready for then)
+      }
+    }
     place(); sideAndTop();
     const tick = now => {
       if (S.playing !== me || !S.open || !S.view) return;
+      if (me.then && now - t0 >= me.loopMs) { playPair(me.then); return; }
       for (const [x, r] of runs) {
         const ms = now - t0, at = r.frameAt(ms), face = r.faceAt(at), fadeMs = M.fadeMs(r.frames * 1000 / r.fps);
         let bones = r.bonesAt(at);

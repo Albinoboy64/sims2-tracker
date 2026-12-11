@@ -1896,6 +1896,25 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   copied onto their own Sims in kept parts and drawn in the page as an MP4 with the song's own sound. Vroom Vroom:
   23% asked, 0.8% wrong or missed after answering; a 3:22 song drawn in 10 s. Golden run unchanged.
 
+### 1.05, at the crib: put in, lift out, tuck in (11 Dec; plan Part 5)
+- KID_PAIRS "cribput", "cribget", "cribtuck" (a2b, dist "crib"); the baby's half from CRIB_PARTS, joined by
+  `_joined_anim` (30 keys a second, a turn kept within half a turn across a join), the "hand" parts hung from the
+  carrier's bellytarget_surface over the carrier's same stretch of time (`_cut_anim`, `_hung_baby`), the "crib"
+  parts keyed in slot_crib_0's frame in the carrier's (`_root_framed`). The crib's nodes from object_stage
+  (cribcheap): route_crib_0_n (0.1, 1.0, 0, half a turn), slot_crib_0 (0.3, 0.1024, 0.5, a quarter turn), so the
+  slot is (-0.2, 0.898, 0.5) in the carrier's frame, turned a quarter less a half.
+- Measured (adult woman, baby boy): the put's join moves the baby's pelvis 2.5 cm in one frame (the research's
+  check: 2.4 cm); the lift-out's join 4.0 cm at the fast lift. The biggest frame-to-frame move elsewhere is the
+  put's swing up (7.7 cm a frame, about 2.3 m/s, as in the 4d screenshots). Hands to the nearest baby bone: the
+  put 2-9 cm while holding (to 4.3 s), then letting go; the lift-out 3-10 cm once it has the baby (from 1.5 s);
+  the tuck-in's left hand comes to 6 cm, its right stays 40 cm off (the blanket, which isn't drawn).
+- Game data read: both hand-overs end with the carrier turned half round on the spot (the hips 180 and 178
+  degrees; the left foot's toe points back), as the 4d pick-up shows her walking off with the baby; the root
+  doesn't turn, so the pair's `turned` (from the hips) is what the page adds to the carrier's turn when a
+  hand-over has played to its end. The tuck-in ends as it started.
+- Toddlers' crib clips (a2p-crib-put/get/tuckin, p2a halves, p2o cry loops, the escape) are there too; Studio's crib
+  is for babies only, so they aren't used. The crib's own clips (o2a-crib-*, two bones) aren't played.
+
 ### 1.05, dances as the game does, its fade in copies, repeatable renders (11 Dec; 3D plan A)
 - **Dance as the game does** (Animate, Dances: `studio/web/gamedance.js` decides each move, scene.js plays it,
   `studio_server.game_dance_anim` and `game_dance_pair` give the clips). From the research's chooser decode

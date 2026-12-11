@@ -30,6 +30,8 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
 - A pillow fight in Scene has the game's own pillows, held by both corners, rather than two empty hands held together.
   (Studio 1.04)
 - Scene has a crib: a baby can lie in it awake, asleep or crying, as in the game. (Studio 1.04)
+- In Scene a teen or older can put a baby in the crib, lift them out and carry them, or tuck them in, with the
+  game's own animations. (Studio 1.05)
 - Small fixes in Studio: the song upload and Mod The Sims bars show their real progress, Scene's busy bar no longer
   shows made-up percentages, the photo box shows the height of the size chosen, Babies has one First-Born mode box,
   Back says Babies and Faces, and a music video asks before a change throws away copied movement. (Studio 1.04)

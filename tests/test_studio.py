@@ -2617,14 +2617,14 @@ class StudioRoutes(TempCase):
         """(0.36) the interactions with children and toddlers: the table is the game's own halves for each pair of
         ages, the list goes to the page, and the route takes only ages, sexes and a key it has for those ages."""
         kinds = {"a2a": ("a2a-", "a2a-"), "a2c": ("a2c-", "c2a-"), "c2c": ("c2c-", "c2c-"), "a2p": ("a2p-", "p2a-"), "c2p": ("c2p-", "p2c-"), "p2p": ("p2p-", "p2p-"),
-                 "a2b": (("a2b-", "a-idle-carrybaby"), ("b2a-", "b-idle-carrybaby"))}   # (0.95: the carry is the game's carrying idle)
+                 "a2b": (("a2b-", "a-idle-carrybaby"), ("b2a-", "b-idle-carrybaby", "b2o-crib-"))}   # (0.95: the carry is the game's carrying idle; 1.05: the tuck-in's baby sleeps in the crib)
         seen = set()
         for key, label, kind, dist, a, b in studio.KID_PAIRS:
             with self.subTest(key=key, kind=kind):
                 self.assertNotIn((key, kind), seen)
                 seen.add((key, kind))
                 self.assertTrue(a.startswith(kinds[kind][0]) and b.startswith(kinds[kind][1]), (a, b))
-                self.assertTrue(dist in ("shared", "carried", "bed", "sofa", "baby") or (isinstance(dist, (int, float)) and 0 < dist < 1.5), dist)
+                self.assertTrue(dist in ("shared", "carried", "bed", "sofa", "baby", "crib") or (isinstance(dist, (int, float)) and 0 < dist < 1.5), dist)
                 self.assertEqual(dist == "baby", (key in studio.BABY_PLACE) != (key in studio.BABY_HUNG))   # (a baby in arms: hung from the carrier, 1.04, or placed, 0.95)
                 self.assertTrue(label[:1].isupper() and len(label.split()) <= 5 and "!" not in label, label)
         self.assertEqual(studio.kid_kind(3, 1), "a2c")
@@ -2779,6 +2779,39 @@ class StudioRoutes(TempCase):
         self.assertEqual([round(c[0][1], 6) for c in got["pos"]], [-0.15, 0.0, 1.2])   # (the bone and the offset turned with the carrier)
         self.assertAlmostEqual(got["rot"][2][0][1], 90.0, places=4)
         self.assertIsNone(studio._hung_baby(baby, bsk, walking, csk, "bellytarget_surface"))
+
+    def test_crib_hand_overs(self):
+        """(1.05, Part 5, R5) at a crib the baby's half is the game's parts one after the other: each moment from the
+        part playing then, the last cut at the carrier's length (or going round for the tuck-in's sleep loop), a turn
+        kept within half a turn of the one before; a part keyed in the crib slot's frame is turned and moved with
+        it. Every part is in the kid pairs' index, and each crib pair is a baby's with a teen or older."""
+        line = lambda a, b, T: [[(0, a), (T, b)]]   # noqa: E731
+        one = {"ticks": 1000, "bones": {"x": {"rot": line(0.0, 170.0, 1000) * 3}}, "ik": {}, "morphs": {}}
+        two = {"ticks": 1000, "bones": {"x": {"rot": line(-170.0, -100.0, 1000) * 3}}, "ik": {}, "morphs": {}}
+        got = studio._joined_anim([(one, 0.0), (two, 1000.0)], 1500)
+        self.assertEqual(got["ticks"], 1500)
+        keys = got["bones"]["x"]["rot"][0]
+        self.assertEqual(keys[0], (0.0, 0.0))
+        self.assertEqual(keys[-1][0], 1500)
+        at = dict(keys)
+        self.assertAlmostEqual(at[1000.0], 190.0)   # (the second part's -170, kept beside the first's 170)
+        self.assertAlmostEqual(keys[-1][1], -135.0 + 360.0)
+        self.assertTrue(all(abs(b[1] - a[1]) < 180 for a, b in zip(keys, keys[1:])))
+        looped = studio._joined_anim([(one, 0.0)], 1500, loop_last=True)["bones"]["x"]["rot"][0]
+        self.assertAlmostEqual(dict(looped)[1500], 85.0)   # (half way round its second time)
+        q = (0.0, 0.0, 0.0, 1.0)
+        bsk = {"root_trans": {"parent": None, "bone": 0, "q": q, "t": [0.0, 0.0, 0.0]}}
+        lying = {"ticks": 1000, "bones": {"root_trans": {"pos": [[(0, 0.0)], [(0, -0.1)], [(0, 0.05)]], "rot": [[(0, 0.0)], [(0, 0.0)], [(0, 0.0)]]}}, "ik": {}}
+        a = math.pi / 2
+        got = studio._root_framed(lying, bsk, (0.0, 0.0, math.sin(a / 2), math.cos(a / 2)), [-0.2, 0.9, 0.5])["bones"]["root_trans"]
+        self.assertEqual([round(c[0][1], 6) for c in got["pos"]], [-0.1, 0.9, 0.55])   # (its offset turned with the slot)
+        self.assertAlmostEqual(got["rot"][2][0][1], 90.0, places=4)
+        names = studio._pair_names()
+        for key, parts in studio.CRIB_PARTS.items():
+            entry = next(p for p in studio.KID_PAIRS if p[0] == key)
+            self.assertEqual((entry[2], entry[3], entry[5]), ("a2b", "crib", parts[0][0]))
+            self.assertTrue(all(n in names for n, _ in parts))
+            self.assertTrue(all(w in ("hand", "crib") for _, w in parts))
 
     def test_body_points_for_fat_and_pregnant_sims(self):
         """(0.99) a fat or pregnant Sim's body points move towards their "_fat" and "_pregnant" twins by the game's

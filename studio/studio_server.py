@@ -3350,7 +3350,12 @@ KID_PAIRS = [("joke", "Tell a joke", "a2c", 0.7, "a2c-insidejoke-accept-teller",
              ("bpat", "Pat their back", "a2b", "baby", "a2b-soc-holdbaby-looppat", "b2a-soc-holdbaby-looppat"),
              ("bplay", "Bounce in the air", "a2b", "baby", "a2b-soc-playwithbaby-loopbounce", "b2a-soc-playwithbaby-loopbounce"),
              ("bportl", "Portrait, left arm", "a2b", "shared", "a2b-portraitpose-holdleftarm", "b2a-portraitpose-holdleftarm"),
-             ("bportr", "Portrait, right arm", "a2b", "shared", "a2b-portraitpose-holdrightarm", "b2a-portraitpose-holdrightarm")]
+             ("bportr", "Portrait, right arm", "a2b", "shared", "a2b-portraitpose-holdrightarm", "b2a-portraitpose-holdrightarm"),
+             # (1.05, Part 5, R5) at a crib: the carrier stands at its route_crib_0_n and the baby's half is in parts
+             # (CRIB_PARTS: the first named here)
+             ("cribput", "Put in the crib", "a2b", "crib", "a2b-crib-put-putter", "b2a-crib-put-puttee-inhand"),
+             ("cribget", "Lift out of the crib", "a2b", "crib", "a2b-crib-get-getter", "b2a-crib-get-gettee-incrib"),
+             ("cribtuck", "Tuck in", "a2b", "crib", "a2b-crib-tuckin", "b2o-crib-sleep-loopbreathe")]
 CARRY_LIFT = 0.05   # (a carried toddler's hips this far above the carrier's, in metres)
 # Where each held hand hangs (pair_frames' attach_to): the game's own "...target_surface" bones, the places on a body
 # its animations hold, chosen by trying every bone of the other Sim for the keyed target and keeping those in reach
@@ -3384,7 +3389,19 @@ KID_FLOORED = {"grapple", "tackle", "headlock"}   # (0.41: kept above the floor,
 # trying places for the headlock's other Sim until the first's hands reach a bone of theirs in every frame
 KID_SHIFT = {"headlock": (0.0, -0.25)}
 KID_KINDS = {"a2a": ((2, 3, 4), (2, 3, 4)), "a2c": ((2, 3, 4), (1,)), "c2c": ((1,), (1,)), "a2p": ((2, 3, 4), (0,)), "c2p": ((1,), (0,)), "p2p": ((0,), (0,)), "a2b": ((2, 3, 4), (5,))}
-KID_PAIRS_FORMAT = 2   # (1.04, part D: 2, with the held pillow's own clips)
+KID_PAIRS_FORMAT = 3   # (1.04, part D: 2, with the held pillow's own clips; 1.05: 3, the crib's)
+# (1.05, Part 5, R5) The crib's hand-overs and tuck-in. Every crib is cribCheap_cres or templateCrib_cres, the same
+# nodes: the carrier stands at route_crib_0_n facing the crib, and the baby lies at slot_crib_0. The baby's half is
+# the game's own parts one after the other: "hand" hung from the carrier's belly point, as the game's containment slot
+# hangs it, "crib" keyed in the crib slot's frame. The research's check: at the end of the put's "inhand" part the
+# baby hung from the belly point lands within 2.4 cm of the "incrib" part's first frame. The put's parts run 342 ms
+# past the carrier's half (3224 + 4342 against 7224 ms): the baby's last moment lying in the crib is left off, so
+# neither half is stretched. The tuck-in's baby sleeps through it, its loop going round.
+CRIB_PARTS = {"cribput": (("b2a-crib-put-puttee-inhand", "hand"), ("b2a-crib-put-puttee-incrib", "crib")),
+              "cribget": (("b2a-crib-get-gettee-incrib", "crib"), ("b2a-crib-get-gettee-inhand", "hand")),
+              "cribtuck": (("b2o-crib-sleep-loopbreathe", "crib"),)}
+CRIB_MODEL = "cribcheap"
+CRIB_HOLD = "bellytarget_surface"
 _PAIR_OBJECTS = ("pillow",)   # (face3d.PAIR_OBJECTS' keys: face3d is imported late)
 
 
@@ -3456,7 +3473,8 @@ _KID_LOCK = threading.Lock()
 def _pair_names():
     """Every animation KID_PAIRS and PET_PAIRS name (the pets' for each letter they're for)."""
     return ([n for p in KID_PAIRS for n in p[4:6]] + [t.format(p=x) for p in PET_PAIRS for x in p[2] for t in p[4:6]] + list(KID_BASES.values())
-            + [face3d_held_clip(n) for p in KID_PAIRS if p[0] in _PAIR_OBJECTS for n in p[4:6]])   # (1.04: the pillow's own clips)
+            + [face3d_held_clip(n) for p in KID_PAIRS if p[0] in _PAIR_OBJECTS for n in p[4:6]]   # (1.04: the pillow's own clips)
+            + [n for parts in CRIB_PARTS.values() for n, _ in parts])   # (1.05: the baby's parts at the crib)
 
 
 def _kid_pair(planner, entry, ck):
@@ -3496,6 +3514,13 @@ def _pair_of(planner, key, specs, dist, touch=None, files=None, loop=None):
         base = face3d.read_anim(face3d.read_res(*loc))
     for h in halves:
         h[1] = face3d.over_base(face3d.scaled_pair_anim(h[1], k, h[2]), face3d.scaled_pair_anim(base, k, h[2]) if base else None)
+    crib = None
+    if dist == "crib":   # (1.05: the baby's parts, the carrier at the crib's route node)
+        got = _crib_baby(planner, key, files, halves, k)
+        if got is None:
+            return None
+        halves[1][1], crib = got
+        dist, loop = "shared", False
     carried = dist == "carried"
     if key in KID_SHIFT and all(isinstance(a, int) for a, _ in specs):
         dx, dy = KID_SHIFT[key]
@@ -3532,8 +3557,137 @@ def _pair_of(planner, key, specs, dist, touch=None, files=None, loop=None):
     if key in face3d.PAIR_OBJECTS and all(isinstance(a, int) for a, _ in specs):   # (1.04, part D: the pillow, held as the game holds it)
         objects = planner.pair_objects(key, [name for _, name in specs],
                                        lambda n: face3d.read_anim(face3d.read_res(*files[n + "_anim"])) if n + "_anim" in files else None)
-    return face3d.pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, attach_to=attach_to or KID_ATTACH.get(key),
-                              loop=any(face3d.clip_loops(name) for _, name in specs) if loop is None else loop, objects=objects)
+    out = face3d.pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, attach_to=attach_to or KID_ATTACH.get(key),
+                             loop=any(face3d.clip_loops(name) for _, name in specs) if loop is None else loop, objects=objects)
+    return dict(out, crib=crib[0], turned=crib[1]) if crib and out else out
+
+
+def _crib_baby(planner, key, files, halves, k):
+    """(1.05, Part 5, R5) The baby's half at a crib (CRIB_PARTS), as one animation the carrier's length, its root in
+    the carrier's frame (the carrier standing at route_crib_0_n), and that route node's [x, y, z, turn] in the crib's
+    frame, for the page to stand the carrier there, and how far the carrier has turned by the end (radians about the
+    vertical, from the hips: the put and the lift-out end turned half round, to walk away); None if anything's
+    missing."""
+    import face3d as F
+    (csk, carrier, _), (bsk, _, kb) = halves
+    st = planner.object_stage("crib", CRIB_MODEL)
+    pts = (st or {}).get("points") or {}
+    route, slot = pts.get("route_crib_0_n"), pts.get("slot_crib_0")
+    if not route or not slot or CRIB_HOLD not in csk:
+        return None
+    # (the slot's frame in the carrier's: turned by the slot's turn less the route's, about the vertical)
+    a = slot[3] - route[3]
+    c, s = math.cos(-route[3]), math.sin(-route[3])
+    d = [slot[0] - route[0], slot[1] - route[1], slot[2] - route[2]]
+    sq, sp = (0.0, 0.0, math.sin(a / 2), math.cos(a / 2)), [c * d[0] - s * d[1], s * d[0] + c * d[1], d[2]]
+    T, at, parts = carrier["ticks"], 0.0, []
+    for name, where in CRIB_PARTS[key]:
+        loc = files.get(name + "_anim")
+        an = F.read_anim(F.read_res(*loc)) if loc else None
+        if not an or not an.get("ticks"):
+            return None
+        an = F.scaled_pair_anim(an, k, kb)
+        if where == "hand":   # (hung from the carrier's belly point over the carrier's same stretch of time)
+            an = _hung_baby(an, bsk, _cut_anim(carrier, at, min(T, at + an["ticks"])), csk, CRIB_HOLD)
+        else:
+            an = _root_framed(an, bsk, sq, sp)
+        if an is None:
+            return None
+        parts.append((an, at))
+        at += an["ticks"]
+    W0, W1 = {}, {}
+    F.pose_skeleton(csk, carrier, 0.0, world_out=W0)
+    F.pose_skeleton(csk, carrier, T, world_out=W1)
+    v = F._qrot(F._qmul(W1["pelvis"][0], F._qconj(W0["pelvis"][0])), [0.0, 1.0, 0.0]) if "pelvis" in W0 and "pelvis" in W1 else [0.0, 1.0, 0.0]
+    turned = math.atan2(v[1], v[0]) - math.pi / 2
+    turned = round((turned + math.pi) % (2 * math.pi) - math.pi, 3)
+    return _joined_anim(parts, T, loop_last=len(parts) == 1), ([round(x, 4) for x in route], turned)
+
+
+def _cut_anim(anim, t0, t1):
+    """(1.05) The part of an animation from t0 to t1 ms, both ends kept, its keys sampled ANIM_FPS a second (and at
+    t1), starting at 0: the carrier's stretch of time a baby's part is hung over."""
+    import face3d as F
+    n = max(1, int((t1 - t0) * F.ANIM_FPS / 1000))
+    times = sorted({min(t1 - t0, i * 1000 / F.ANIM_FPS) for i in range(n + 1)} | {t1 - t0})
+
+    def cut(keys):
+        return [(t, F._key_at(keys, t0 + t)) for t in times] if keys else keys
+    return dict(anim, ticks=t1 - t0, bones={b: {kind: [cut(x) for x in comps] for kind, comps in ch.items()} for b, ch in anim["bones"].items()},
+                ik={n: cut(v) for n, v in (anim.get("ik") or {}).items()}, morphs={n: cut(v) for n, v in (anim.get("morphs") or {}).items()},
+                reach={n: cut(v) for n, v in (anim.get("reach") or {}).items()})
+
+
+def _root_framed(baby, bsk, fq, fp):
+    """(1.05) A baby's half with its keyed root (turn and place) taken in a fixed frame (turn fq, place fp), written
+    back as its root: the crib's slot in the carrier's frame, as the game keys the in-crib clips from the slot."""
+    import face3d as F
+    rt = baby["bones"].get("root_trans", {})
+    base_q, base_t = bsk["root_trans"]["q"], list(bsk["root_trans"]["t"])
+    orient = bsk["root_trans"].get("orient")
+    T = baby["ticks"]
+    n = max(2, int(round(T * F.ANIM_FPS / 1000)) + 1)
+    pos, rot, last = [[], [], []], [[], [], []], None
+    for t in (T * i / (n - 1) for i in range(n)):
+        lq = F._euler_q(*(F._key_at(c, t) for c in rt["rot"])) if "rot" in rt else base_q
+        if "rot" in rt and orient:
+            lq = F._qmul(orient, lq)
+        lt = [F._key_at(c, t) for c in rt["pos"]] if "pos" in rt else base_t
+        q = F._qmul(fq, lq)
+        p = [a + b for a, b in zip(F._qrot(fq, lt), fp)]
+        e = list(F._q_euler(F._qmul(F._qconj(orient), q) if orient else q))
+        if last:
+            e = [v + 360.0 * round((w - v) / 360.0) for v, w in zip(e, last)]
+        last = e
+        for c in range(3):
+            pos[c].append((t, p[c]))
+            rot[c].append((t, e[c]))
+    return dict(baby, bones={**baby["bones"], "root_trans": {**rt, "pos": pos, "rot": rot}})
+
+
+def _joined_anim(parts, total, loop_last=False):
+    """(1.05) Animations played one after another [(animation, its start in ms)] as one, total ms long, keyed ANIM_FPS
+    a second: each moment from the part playing then (the last one cut at total, or going round if loop_last), a turn
+    kept within half a turn of the moment before, so a join doesn't spin the long way round."""
+    import face3d as F
+    n = max(1, int(total * F.ANIM_FPS / 1000))
+    times = sorted({min(total, i * 1000 / F.ANIM_FPS) for i in range(n + 1)} | {total})
+
+    def part_at(t):
+        i = max(j for j, (_, st) in enumerate(parts) if st <= t + 1e-6 or j == 0)
+        an, st = parts[i]
+        u = t - st
+        if i == len(parts) - 1 and loop_last and an["ticks"]:
+            u %= an["ticks"]
+        return an, min(max(u, 0.0), an["ticks"])
+
+    def joined(get, turn=False):
+        out, last = [], None
+        for t in times:
+            an, u = part_at(t)
+            keys = get(an)
+            if not keys:
+                keys = next((get(a) for a, _ in parts if get(a)), None)
+                u = 0.0
+            if not keys:
+                return keys
+            v = F._key_at(keys, u)
+            if turn and last is not None:
+                v += 360.0 * round((last - v) / 360.0)
+            last = v
+            out.append((t, v))
+        return out
+    first = parts[0][0]
+    names = list(dict.fromkeys(b for an, _ in parts for b in an["bones"]))
+    bones = {}
+    for b in names:
+        kinds = list(dict.fromkeys(kd for an, _ in parts for kd in an["bones"].get(b, {})))
+        bones[b] = {kd: [joined(lambda an, b=b, kd=kd, c=c: (an["bones"].get(b, {}).get(kd) or [[], [], []])[c] if len((an["bones"].get(b, {}).get(kd) or [])) > c else [], turn=kd == "rot")
+                         for c in range(max(len(an["bones"].get(b, {}).get(kd) or []) for an, _ in parts))] for kd in kinds}
+    def joined_map(field):
+        keys = list(dict.fromkeys(m for an, _ in parts for m in (an.get(field) or {})))
+        return {m: joined(lambda an, m=m: (an.get(field) or {}).get(m)) for m in keys}
+    return dict(first, ticks=total, bones=bones, ik=joined_map("ik"), morphs=joined_map("morphs"), reach=joined_map("reach"))
 
 
 def pair_prop(planner, key, age, sex, who):
