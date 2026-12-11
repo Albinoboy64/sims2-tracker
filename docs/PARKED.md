@@ -80,10 +80,14 @@ For the next release that includes Studio; the owner decides when. Take each off
 - "Studio: copied movements in the Sims' style join, and switch between the game's moves, with the game's own fade."
 - "Studio: music videos show the scene's camera effects, captions and speech bubbles."
 - "Studio: copying a dance in the Sims' style in Scene puts its poses on the song's beat, as music videos do."
-- "Studio: music videos can give the performers still asked about to their closest match, instead of leaving them out."
 
 ## Waiting on a later turn (3D plan A: dances)
 
+- **Tried, not adopted: the closest match for questions left unanswered** (music videos). A button gave each
+  performer still asked about to the closest person in that shot. On Vroom Vroom's 143 questions (labels from the
+  hand-checked 0.84 make), the performer wasn't in the shot for 94; where they were (49) the closest was right 36
+  times. So it would put the right person in 36 of 143 and a wrong one in 107: leaving them out stays the rule.
+  Worth trying again only with a test for "not here" that beats the present cal.lo bar.
 - **Children's dances:** the game has its own child clips (`c-solodance-*`, `c2c-slowdance-*`), but Scene's moves
   list doesn't offer children at all yet; add them with the moves list for children, not before.
 - **The rave's electric sphere and the fire dance's sticks:** the clips play, but Studio has no sphere object and

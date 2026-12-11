@@ -268,9 +268,7 @@
   }
   // every shot in order, each performer given out one to one, best first: sure where the score clears the bar and
   // beats the next best for them by the margin; absent where no one comes close; asked otherwise. Picks (and the
-  // player's answers) join that performer's looks for the shots after. (1.05) A question the player passed on with
-  // "Use the closest for the rest" (its answer "closest") goes to the closest person there, as a guess that doesn't
-  // join their looks.
+  // player's answers) join that performer's looks for the shots after.
   function assign() {
     const P = st.p, F = st.feats, cal = P.cal = calibrate(), gal = P.cast.map((c, w) => [c.look]);
     P.cast.forEach((c, w) => { if (c.person >= 0 && F[c.shot]?.[c.person]) gal[w].push(F[c.shot][c.person]); });
@@ -281,7 +279,7 @@
       if (!list.length) return;
       const leftI = new Set(list.map((_, i) => i)), leftW = new Set();
       P.cast.forEach((c, w) => {
-        const fixed = c.shot === s && c.person >= 0 ? {i: c.person, how: "click"} : typeof ans[w] === "number" && ans[w] < list.length ? {i: ans[w], how: "asked"} : null;
+        const fixed = c.shot === s && c.person >= 0 ? {i: c.person, how: "click"} : ans[w] !== undefined && ans[w] < list.length ? {i: ans[w], how: "asked"} : null;
         if (fixed) { sh.who[w] = fixed; if (fixed.i >= 0) { leftI.delete(fixed.i); if (fixed.how === "asked") gal[w].push(list[fixed.i]); } }
         else leftW.add(w);
       });
@@ -294,7 +292,6 @@
         const [v, w, i] = best, others = [...leftI].filter(j => j !== i).map(j => sc.get(w + ":" + j)), next = others.length ? Math.max(...others) : -1;
         if (v < cal.lo) { for (const w2 of leftW) sh.who[w2] = {i: -1, how: "absent"}; break; }
         if (v >= cal.hi && v - next >= MATCH.margin) { sh.who[w] = {i, how: "sure", v: Math.round(v * 1000) / 1000}; gal[w].push(list[i]); leftI.delete(i); leftW.delete(w); continue; }
-        if (ans[w] === "closest") { sh.who[w] = {i, how: "guess", v: Math.round(v * 1000) / 1000}; leftI.delete(i); leftW.delete(w); continue; }
         sh.who[w] = {i: -1, how: "ask", guess: i, v: Math.round(v * 1000) / 1000};
         leftW.delete(w);
       }
@@ -656,7 +653,7 @@
   }
   function askStep() {
     const k = K(), P = st.p, left = asks(), sure = P.shots.reduce((n, sh) => n + Object.values(sh.who || {}).filter(d => d.how === "sure").length, 0);
-    const answered = P.shots.reduce((n, sh) => n + Object.values(sh.ans || {}).filter(x => typeof x === "number").length, 0);
+    const answered = P.shots.reduce((n, sh) => n + Object.keys(sh.ans || {}).length, 0);
     if (!left.length) return optionsStep();
     const [s, w] = left[0], sh = P.shots[s], list = sh.people || [];
     const b = body(`<p class="hint">Found by their look ${sure === 1 ? "once" : sure + " times"}. ${answered ? `You've answered ${answered}. ` : ""}${left.length === 1 ? "One question left." : `${left.length} questions left.`}</p>`
@@ -664,8 +661,7 @@
       + `<div class="sc-mvview"><canvas id="mvAskCv" style="position:static;display:block;width:100%;height:auto" role="img" aria-label="A frame from that shot, each person numbered"></canvas></div>`
       + `<div class="sc-tools">${list.map((_, i) => `<button type="button" class="btn small" data-mv-ans="${i}">${i + 1}</button>`).join("")}`
       + `<button type="button" class="btn small" data-mv-ans="-1">Not in this shot</button></div>`
-      + `<div class="sc-dlg-end"><button type="button" class="btn" id="mvGuessAll" title="Each one still asked about goes to the closest match">Use the closest for the rest</button>`
-      + `<button type="button" class="btn" id="mvSkipAll" title="Leave them out of the shots still asked about">Leave the rest out</button></div>`);
+      + `<div class="sc-dlg-end"><button type="button" class="btn" id="mvSkipAll" title="Leave them out of the shots still asked about">Leave the rest out</button></div>`);
     if (!b) return;
     const cv = $q("#mvAskCv"), v = document.createElement("video");
     v.muted = true; v.preload = "auto"; v.src = st.url;
@@ -692,15 +688,6 @@
       await save().catch(() => {});
       askStep();
     });
-    $q("#mvGuessAll").onclick = async () => {
-      for (const [s2, w2] of asks()) {
-        const sh2 = P.shots[s2], d = sh2.who[w2], taken = Object.values(sh2.who).some(x => x !== d && x.i === d.guess);
-        (sh2.ans ||= {})[w2] = "closest";
-        if (!st.feats) sh2.who[w2] = {i: taken ? -1 : d.guess ?? -1, how: "guess"};   // (reopened: the guess kept, unless someone has that person)
-      }
-      if (st.feats) assign();
-      await save().catch(() => {}); optionsStep();
-    };
     $q("#mvSkipAll").onclick = async () => { for (const [s2, w2] of asks()) { (P.shots[s2].ans ||= {})[w2] = -1; P.shots[s2].who[w2] = {i: -1, how: "asked"}; } await save().catch(() => {}); optionsStep(); };
   }
   // ---- 5. choices, then made in parts

@@ -1766,8 +1766,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   is drawn whole in its most common covering (diagonal floors show one of their two). Things on the lot can't be
   recoloured or added to from the lot's own catalogue (Add furniture covers the game's pieces).
 - Music videos (0.75): there are no cross-fades between shots (the song's own video cuts are kept as they are). A
-  question left unanswered leaves that performer out of that shot, unless Use the closest for the rest gives them
-  to the closest match there (right about MVRIGHT of the time on Vroom Vroom's questions). A shot's line-up is one place per Sim (0.86), so dancers who cross each other within a shot keep
+  question left unanswered leaves that performer out
+  of that shot. A shot's line-up is one place per Sim (0.86), so dancers who cross each other within a shot keep
   their own copied travel but not the crossing itself. A Sim is drawn about 3% shorter than their performer (the copy's height reading runs a little low). People the people search misses (small, far away or turned away) can't be picked, about 1 in 6
   appearances on the songs measured.
 - Copying (0.89): a sit shorter than 1.2 s (quick sit-to-stand repeats) is still copied as a half stand. The beat
