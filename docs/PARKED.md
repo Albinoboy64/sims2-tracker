@@ -11,6 +11,11 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 - 3D animations play with the game's own timing and smooth curves, so dances, poses and the Photo studio move as they
   do in the game. (Studio 1.04)
+- Hands in two-Sim poses go where the game puts them: on the other Sim's back, neck, shoulder or hand, and a puppy or
+  kitten is put down without the hand falling short. Relaxing in bed and lounging rest the hands on the Sim's own
+  tummy, hip or head. (Studio 1.04)
+- Elders stand upright in the poses they borrow from adults, as they do in the game, and can rub an elbow, rub a hand
+  or ease a stiff neck. Adults and elders can cry. (Studio 1.04)
 
 ## Small tidy-ups
 

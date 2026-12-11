@@ -268,10 +268,11 @@ class Face3dTests(unittest.TestCase):
         return out
 
     @staticmethod
-    def _anim(skeleton, channels, ticks=0, ik=()):
+    def _anim(skeleton, channels, ticks=0, ik=(), chains=()):
         """An animation resource like the game's (cAnimResourceConst, version 6): channels = [(bone, kind 3 rotation
         or 4 position, [(packed, [(tick, value), ...]) for x, y, z])], all on the skeleton's target; ik = [(name,
-        [(tick, weight)])] weight channels."""
+        [(tick, weight)])] weight channels; chains = [(upper, end, pole, [(kind, bone, channel, rot, offset)])]
+        reach chains, named by CRC-32/MPEG-2 as the game's are."""
         s7 = lambda t: bytes([len(t)]) + t
 
         def names(items):
@@ -280,7 +281,7 @@ class Face3dTests(unittest.TestCase):
         chans = [(n, k, comps) for n, k, comps in channels] + [(n, 0, [(0x10, keys)]) for n, keys in ik]
         body = struct.pack("<3H", ticks, 1, 0) + bytes([0, 6, 1, 0, 0, len(skeleton)]) + bytes(16) + bytes(36)
         body += names([skeleton, ""])[:len(skeleton) + 2] + bytes(range((len(skeleton) + 2) % 4))
-        body += struct.pack("<2I2H2BH3I", 0, 0, 1, len(chans), 0, 0, 0, 0, 0, 0) + names([skeleton])
+        body += struct.pack("<2I2H2BH3I", 0, 0, 1, len(chans), len(chains), 0, 0, 0, 0, 0) + names([skeleton])
         for n, kind, comps in chans:
             body += struct.pack("<6I", 0, 0, 0, 0, (len(comps) << 29) | (kind << 22) | (ticks & 0x7FFF), 0)
         body += names([n for n, _, _ in chans])
@@ -299,6 +300,21 @@ class Face3dTests(unittest.TestCase):
                         body += struct.pack("<HHH", t | ((raw & 1) << 15), raw >> 1, 0)
                     elif packed == 0x00:
                         body += struct.pack("<h", round(v * 128))
+        h = lambda n: struct.pack("<I", face3d.crc_name(n) if n else 0)   # noqa: E731
+        for k, (upper, end, pole, tgs) in enumerate(chains):
+            rec = bytearray(0x46)
+            rec[0:8] = struct.pack("<2I", 0xF005BA11, 0xF005BA11)
+            rec[8:12] = struct.pack("<2H", k, len(tgs))
+            for off, n in ((26, upper), (36, end), (46, pole)):
+                rec[off:off + 4] = h(n)
+            body += bytes(rec)
+        for _, _, _, tgs in chains:
+            for kind, bone, ch, rot, offset in tgs:
+                tr = bytearray(0x2B)
+                tr[12] = kind
+                for off, n in ((13, bone), (23, ch), (28, rot), (33, offset)):
+                    tr[off:off + 4] = h(n)
+                body += bytes(tr)
         head = s7(b"cAnimResourceConst") + struct.pack("<2I", face3d.T_ANIM, 6) + s7(b"cSGResource") + struct.pack("<2I", 0, 2) + s7(b"test_anim")
         return b"\x01\xff\xff\x00" + head + struct.pack("<I", len(body)) + body
 
@@ -309,6 +325,90 @@ class Face3dTests(unittest.TestCase):
            ("l_foot", 3, (0, 0.45, 0), (0, 0, 0, 1), 4),
            ("l_foot_ikctr", 0, (0.1, 0, 0.05), (-math.sqrt(0.5), 0, 0, math.sqrt(0.5)), None),
            ("l_foot_ikpole", 0, (0.1, 0.5, 0.5), (0, 0, 0, 1), None)]
+
+    s2 = math.sqrt(0.5)
+    ARM = [("auskel", None, (0, 0, 0), (0, 0, 0, 1), 0),
+           ("root_trans", 0, (0, 0, 1.0), (0, 0, 0, 1), 1),
+           ("l_upperarm", 1, (0.2, 0, 0.4), (-s2, 0, 0, s2), 2),   # pointing down, as LEG's thigh
+           ("l_forearm", 2, (0, 0.3, 0), (0, 0, 0, 1), 3),
+           ("l_wrist", 3, (0, 0.15, 0), (0, 0, 0, 1), 4),   # (the forearm's twist bone)
+           ("l_hand", 4, (0, 0.12, 0), (0, 0, 0, 1), 5),
+           ("bellytarget_surface", 1, (0, 0.15, 0.1), (0, 0, 0, 1), None),
+           ("l_handcontrol0", 0, (0, 0, 0), (0, 0, 0, 1), None),
+           ("l_handcontrol0rot", 7, (0, 0, 0), (-s2, 0, 0, s2), None),
+           ("l_handcontrol1", 0, (0, 0, 0), (0, 0, 0, 1), None),
+           ("l_handcontrol1rot", 9, (0, 0, 0), (-s2, 0, 0, s2), None),
+           ("l_hand_ikpole", 0, (0.2, -0.5, 1.1), (0, 0, 0, 1), None)]
+    ARM_CHAIN = ("l_upperarm", "l_hand", "l_hand_ikpole", [(0, None, "l_handcontrol0", "l_handcontrol0rot", "l_handcontrol0"),
+                                                           (1, "bellytarget_surface", "l_handcontrol1", "l_handcontrol1rot", "l_handcontrol1")])
+
+    def _arm_clip(self, w0, w1, plain=None, arm_keyed=False, turn=0.0):
+        k = lambda *v: [(0x10, [(0, x)]) for x in v]   # noqa: E731
+        chans = [("l_handcontrol0", 4, k(0.2, 0.3, 1.1)), ("l_handcontrol0", 3, k(0.0, turn, 0.0)), ("l_handcontrol1", 4, k(0.05, 0.1, 0.0))]
+        if arm_keyed:
+            chans.append(("l_upperarm", 3, k(-90.0, 0.0, 0.0)))
+        ik = [("l_handcontrol0_a", [(0, w0)]), ("l_handcontrol1_a", [(0, w1)])] + ([("l_handcontrol0", [(0, plain)])] if plain is not None else [])
+        return face3d.read_anim(self._anim("auskel", chans, ticks=1000, ik=ik, chains=[self.ARM_CHAIN]))
+
+    def test_reach_chains_read_with_their_bones(self):
+        # Studio 1.04 (R4, R13): each hand's reach chain, its targets' kinds and bones read back as names; the plain
+        # weight (no "_a") kept apart from the targets' weights
+        sk = face3d.read_skeleton(self._skeleton(self.ARM))
+        an = self._arm_clip(0.5, 0.5, plain=1.0)
+        ch = an["chains"]["l_hand"]
+        self.assertEqual((ch["upper"], ch["end"], ch["pole"]), ("l_upperarm", "l_hand", "l_hand_ikpole"))
+        self.assertEqual([(t["type"], t["bone"], t["channel"], t["offset"]) for t in ch["targets"]],
+                         [(0, None, "l_handcontrol0", "l_handcontrol0"), (1, "bellytarget_surface", "l_handcontrol1", "l_handcontrol1")])
+        self.assertEqual(list(an["reach"]), ["l_handcontrol0"])
+        self.assertIn("l_handcontrol0_a", an["ik"])
+        self.assertEqual(face3d.hand_weights(an, "l", 0), [("l_handcontrol0", 0.5), ("l_handcontrol1", 0.5)])
+        self.assertTrue(sk)
+        # a clip whose chains are cut short still plays, with none
+        d = self._anim("auskel", [("l_handcontrol1", 4, [(0x10, [(0, 0.1)])] * 3)], ticks=100, chains=[self.ARM_CHAIN])
+        self.assertIn("l_hand", face3d.read_anim(d)["chains"])
+        self.assertEqual(face3d.read_anim(d[:-10])["chains"], {})
+
+    def test_hand_targets_blended_by_their_weights(self):
+        # Studio 1.04 (R7, R13): a hand goes to its targets blended by their weights (0.25 free, 0.75 on the Sim's own
+        # belly point, its keyed offset in the point's frame), where before it switched to whichever was 0.5 or more
+        sk = face3d.read_skeleton(self._skeleton(self.ARM))
+        W, aims = {}, {}
+        face3d.pose_skeleton(sk, self._arm_clip(0.25, 0.75), 0, world_out=W, aims_out=aims)
+        free, belly = [0.2, 0.3, 1.1], [0.05, 0.25, 1.1]
+        want = [0.25 * a + 0.75 * b for a, b in zip(free, belly)]
+        self.assertLess(math.dist(W["l_hand"][1], want), 1e-4)
+        self.assertLess(math.dist(aims["l_hand"][0], want), 1e-6)
+        self.assertEqual(aims["l_hand"][1], 1.0)
+        # weights past 1 or below 0 (a curve's overshoot) are held at the ends
+        W2 = {}
+        face3d.pose_skeleton(sk, self._arm_clip(-0.1, 1.08), 0, world_out=W2)
+        self.assertLess(math.dist(W2["l_hand"][1], belly), 1e-4)
+
+    def test_plain_reach_weight_lets_the_arm_go(self):
+        # Studio 1.04 (R13): the plain weight brings the whole arm in and out; at 0 the arm is on its own keys
+        sk = face3d.read_skeleton(self._skeleton(self.ARM))
+        Wk, Wo, Wh = {}, {}, {}
+        face3d.pose_skeleton(sk, self._arm_clip(1.0, 0.0, plain=0.0, arm_keyed=True), 0, world_out=Wk)
+        face3d.pose_skeleton(sk, dict(self._arm_clip(1.0, 0.0, arm_keyed=True), ik={}, bones={"l_upperarm": {"rot": [[(0, -90.0)], [(0, 0.0)], [(0, 0.0)]]}}), 0, world_out=Wo)
+        self.assertLess(math.dist(Wk["l_hand"][1], Wo["l_hand"][1]), 1e-6)
+        face3d.pose_skeleton(sk, self._arm_clip(1.0, 0.0, plain=0.5, arm_keyed=True), 0, world_out=Wh)
+        reached = [0.2, 0.3, 1.1]
+        self.assertGreater(math.dist(Wh["l_hand"][1], reached), 0.01)
+        self.assertGreater(math.dist(Wh["l_hand"][1], Wo["l_hand"][1]), 0.01)
+
+    def test_forearm_twist_takes_three_quarters(self):
+        # Studio 1.04 (R7): the forearm's twist bone takes 0.75 of the hand's turn about the forearm, only about its
+        # length; the hand still ends turned as its target says
+        sk = face3d.read_skeleton(self._skeleton(self.ARM))
+        L, W = {}, {}
+        face3d.pose_skeleton(sk, self._arm_clip(1.0, 0.0, turn=40.0), 0, locals_out=L, world_out=W)
+        qx, qy, qz, qw = L["l_wrist"][0]
+        self.assertAlmostEqual(qx, 0.0, places=9)
+        self.assertAlmostEqual(qz, 0.0, places=9)
+        rel = face3d._qmul(face3d._qconj(W["l_forearm"][0]), W["l_hand"][0])
+        whole = 2 * math.atan2(rel[1], rel[3])
+        self.assertGreater(abs(whole), 0.1)
+        self.assertAlmostEqual(2 * math.atan2(qy, qw), 0.75 * whole, places=6)
 
     def test_skeleton_and_animation_read(self):
         sk = face3d.read_skeleton(self._skeleton(self.LEG))
@@ -1083,14 +1183,14 @@ class Face3dTests(unittest.TestCase):
     def test_two_sims_line_up(self):
         # 7.79: the hand-kiss partner's half follows their sex; one scale for both halves; touching pairs fine-tuned
         self.assertEqual(face3d.PAIR_SEXED["a2a-soc-kisshand-kissee-accept-female"]["m"], "a2a-soc-kisshand-kissee-accept-male")
-        self.assertTrue(set(face3d.PAIR_TOUCH) <= set(face3d.PAIR_KEYS) and set(face3d.PAIR_HOLD) <= set(face3d.PAIR_KEYS))
+        self.assertTrue(set(face3d.PAIR_TOUCH) <= set(face3d.PAIR_KEYS))
         from unittest import mock
         p = face3d.Planner(os.path.join(os.path.dirname(__file__), "no-such-folder"))
         sk = face3d.read_skeleton(self._skeleton(self.LEG))
         an = face3d.read_anim(self._anim("auskel", [("root_trans", 4, [(0x10, [(0, 0.0)]), (0x10, [(0, 0.0)]), (0x10, [(0, 1.0)])])], ticks=1000))
         seen = {}
 
-        def frames(skA, anA, skB, anB, dist, hold=None, attach_to=None):
+        def frames(skA, anA, skB, anB, dist, attach_to=None):
             seen["dist"], seen["z"] = dist, [anA["bones"]["root_trans"]["pos"][2][0][1], anB["bones"]["root_trans"]["pos"][2][0][1]]
             return {"dist": dist}
         with mock.patch.object(p, "_anim", lambda age, sex, key: (sk, an)), \
@@ -1103,7 +1203,6 @@ class Face3dTests(unittest.TestCase):
         self.assertAlmostEqual(seen["dist"], 0.7 * 0.95, places=6)
         # 7.80: the talking pairs stand as far apart as the game routes Sims for a social (Route - Social Distance)
         self.assertEqual({k for k, _, d, *_ in face3d.PAIRS if d == face3d.SOCIAL_DISTANCE}, {"chat", "joke", "cheerup", "apologise", "yell"})
-        self.assertEqual(face3d.PAIR_HOLD["holdhands"], {"b": {"l": "r_hand", "r": "l_hand"}}, "the second Sim's hands to the facing ones")
 
     def test_furniture_index_saved_and_pairs_kept(self):
         # 7.80: the furniture index is saved in the data folder and read back while the Objects packages are
@@ -1783,29 +1882,19 @@ class BodyShapeTests(unittest.TestCase):
         self.assertFalse(face3d.stance_reaches(sk, an, pose(0.026, 0.0)))
         self.assertFalse(face3d.stance_reaches(sk, an, pose(0.0, 0.021)))
 
-    def test_elder_stoop_is_added(self):
-        layer = {"bones": {"spine1": {"rot": [[(0, 10.0)], [(0, 0.0)], [(0, 0.0)]]}, "head": {"rot": [[(0, -14.0)], [(0, 0.0)], [(0, 0.0)]]},
-                           "still": {"rot": [[(0, 0.0)], [(0, 0.0)], [(0, 0.0)]]}}}
-        an = {"ticks": 1000, "bones": {"spine1": {"rot": [[(0, 2.0), (500, 4.0)], [(0, 1.0)], [(0, 0.0)]]}}}
-        out = face3d.stooped_anim(an, layer)
-        self.assertEqual(out["bones"]["spine1"]["rot"][0], [(0, 12.0), (500, 14.0)])
-        self.assertNotIn("head", out["bones"], "a bone the clip doesn't move, with no skeleton to say its rest: left at rest")
-        self.assertNotIn("still", out["bones"])
-        # (0.72c) with the skeleton: the layer added to the bone's resting turn, its orientation taken out first
-        rest_q = face3d._euler_q(20.0, -30.0, 45.0)
-        for x, want in zip(face3d._q_euler(rest_q), (20.0, -30.0, 45.0)):
-            self.assertAlmostEqual(x, want, places=6)
-        orient = face3d._euler_q(0.0, 0.0, 90.0)
-        sk = {"head": {"q": face3d._qmul(orient, rest_q), "orient": orient}}
-        got = face3d.stooped_anim(an, layer, sk)["bones"]["head"]["rot"]
-        self.assertEqual([round(c[0][1], 6) for c in got], [6.0, -30.0, 45.0], "rest 20, -30, 45 with the stoop's -14")
-        keyed = face3d._qmul(orient, face3d._euler_q(*face3d._q_euler(rest_q)))   # (as pose_skeleton turns a keyed bone)
-        self.assertAlmostEqual(abs(sum(a * b for a, b in zip(keyed, sk["head"]["q"]))), 1.0, places=9, msg="with no stoop, exactly its rest")
-        self.assertEqual(an["bones"]["spine1"]["rot"][0], [(0, 2.0), (500, 4.0)], "the clip itself is untouched")
+    def test_elders_as_the_game_has_them(self):
+        # Studio 1.04 (R3, checked in game 11 Dec): no stoop added to an adult's clip; an elder's Standing is their own
+        # stooped stand; the game's elder idles are offered to elders only
+        self.assertFalse(hasattr(face3d, "stooped_anim"))
+        stand = dict((k, pats) for k, _, pats in face3d.STANCES)["stand"]
+        self.assertEqual(face3d.anim_names(stand, 4, "f")[:2], ["e-pose-neutral-stand-cas_anim", "e-pose-neutral-stand_anim"])
+        self.assertTrue(face3d.ELDER_ANIMS <= set(face3d.ANIM_KEYS))
 
-
-class LookalikeTests(unittest.TestCase):
-    """v6.43: how alike two faces are, in the face's own units (whatever mix of templates and sliders)."""
+        class P:
+            def _anim(self, age, sex, key):
+                return True
+        self.assertTrue(face3d.ELDER_ANIMS <= set(face3d.Planner.animations(P(), 4, "m")))
+        self.assertFalse(face3d.ELDER_ANIMS & set(face3d.Planner.animations(P(), 3, "m")))
 
     def test_shapes_measure_the_face_itself(self):
         import math

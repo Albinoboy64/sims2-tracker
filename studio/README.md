@@ -1779,8 +1779,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   pose from a photo can put the hands a little high when the arms point at the
   camera. A video copied in an earlier visit plays beside the Sim only while the tracker still has it (the last
   five, and a file from this PC up to 60 MB). Fast spins can confuse which way the person faces.
-- Checked in the Legacy game on 9 Dec (0.74): an elder stands stooped in Create-a-Sim, as Studio draws them, but the
-  stoop on borrowed poses isn't compared yet. Create-a-Sim's face camera, zoomed fully out, puts the pupils 185 px
+- Checked in the Legacy game on 9 Dec (0.74): an elder stands stooped in Create-a-Sim, as Studio draws them. (On
+  11 Dec the game showed elders upright in borrowed adult clips, so 1.04 took the added stoop off.) Create-a-Sim's face camera, zoomed fully out, puts the pupils 185 px
   apart at 1920 x 1080 against Studio's 190; the face step opens about 20% closer than that. A Sim who is both fit
   and fat can't be made in normal play (a fat Sim loses the weight before getting fit), so that case stays untested.
   The Create-a-Sim view isn't kept with a saved scene, and the photo dialog doesn't suggest a body shape (Body is

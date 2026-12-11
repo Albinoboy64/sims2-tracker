@@ -2478,18 +2478,6 @@ class StudioRoutes(TempCase):
         z = [v for _, v in studio._held_pet(pet, psk, turning, {})["bones"]["root_trans"]["rot"][2]]
         self.assertTrue(all(abs(b - a) < 1.0 for a, b in zip(z, z[1:])), z[12:20])
 
-    def test_arms_work_by_either_hand_target(self):
-        """(0.97) holding a pet keys the hand's second target with the first off or missing: each first weight becomes
-        the larger of the two, so the arm reaches; a side without a second target is left alone."""
-        anim = {"bones": {"r_handcontrol1": {"pos": []}, "l_handcontrol1": {"pos": []}, "l_handcontrol0": {"pos": []}},
-                "ik": {"r_handcontrol1_a": [(0, 1.0), (100, 0.0)], "l_handcontrol0_a": [(0, 0.0), (50, 1.0)], "l_handcontrol1_a": [(0, 1.0), (50, 0.0)]}}
-        got = studio._arms_by_second(anim)
-        self.assertEqual(got["ik"]["r_handcontrol0_a"], [(0, 1.0), (100, 0.0)])
-        self.assertIn("r_handcontrol0", got["bones"])
-        self.assertEqual(got["ik"]["l_handcontrol0_a"], [(0, 1.0), (50, 1.0)])
-        self.assertNotIn("r_handcontrol0_a", anim["ik"])   # (the clip itself untouched)
-        self.assertEqual(studio._arms_by_second({"bones": {}, "ik": {"l_handcontrol0_a": [(0, 0.2)]}})["ik"], {"l_handcontrol0_a": [(0, 0.2)]})
-
     def test_body_points_for_fat_and_pregnant_sims(self):
         """(0.99) a fat or pregnant Sim's body points move towards their "_fat" and "_pregnant" twins by the game's
         weights (both added on the belly); a twin on another bone is ignored, and a plain Sim's skeleton is the same
@@ -2527,28 +2515,6 @@ class StudioRoutes(TempCase):
             page = f.read()
         labels = re.search(r"const BABY_POSES = \{([^}]*)\}", page).group(1)
         self.assertEqual(re.findall(r'"?([\w-]+)"?: "', labels), face3d.BABY_STANCE_KEYS)
-
-    def test_first_hand_targets_fill_only_what_is_missing(self):
-        """(0.38) a half held only by second targets gets a first one with the same weight; one with its own keeps it."""
-        k = lambda v: [[(0, v)], [(0, v)], [(0, v)]]   # noqa: E731
-        held_only = {"bones": {"l_handcontrol1": {"pos": k(0.1)}}, "ik": {"l_handcontrol1_a": [(0, 1.0)]}}
-        got = studio._with_first_targets(held_only)
-        self.assertIn("l_handcontrol0", got["bones"])
-        self.assertEqual(got["ik"]["l_handcontrol0_a"], [(0, 1.0)])
-        own = {"bones": {"r_handcontrol0": {"pos": k(0.2)}, "r_handcontrol1": {"pos": k(0.1)}}, "ik": {"r_handcontrol0_a": [(0, 1.0)], "r_handcontrol1_a": [(0, 0.0)]}}
-        self.assertEqual(studio._with_first_targets(own), own)
-        self.assertNotIn("r_handcontrol0", studio._with_first_targets(held_only)["bones"])
-        # (0.95) a first target never used (weight 0 all through) beside a second is dropped, so the arm holds by the
-        # second (patting a baby); one in use, or without a second, stays
-        unused = {"bones": {"l_handcontrol0": {"pos": k(0.9)}, "l_handcontrol0rot": {}, "l_handcontrol1": {"pos": k(0.1)}},
-                  "ik": {"l_handcontrol0_a": [(0, 0.0), (1, 0.0)], "l_handcontrol1_a": [(0, 1.0)]}}
-        got = studio._unused_first_targets(unused)
-        self.assertEqual(sorted(got["bones"]), ["l_handcontrol1"])
-        self.assertEqual(got["ik"], {"l_handcontrol1_a": [(0, 1.0)]})
-        self.assertIn("l_handcontrol0", unused["bones"])   # (the clip itself untouched)
-        self.assertEqual(studio._unused_first_targets(own), own)
-        alone = {"bones": {"r_handcontrol0": {"pos": k(0.2)}}, "ik": {"r_handcontrol0_a": [(0, 0.0)]}}
-        self.assertEqual(studio._unused_first_targets(alone), alone)
 
     def test_furniture_from_downloads(self):
         """(0.44) custom furniture: the list and a piece are asked for by a short id only, and a view of Downloads'

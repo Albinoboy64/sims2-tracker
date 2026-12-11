@@ -1958,6 +1958,36 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 1.04, hands as the game reaches them, and elders as the game has them (11 Dec; 3D plan Parts 1d and 1e)
+- **Reach (1d, R4/R7/R13).** The clips' reach chains are read (per chain 0x46 bytes, then 0x2B per target: kind 0
+  free, 1 on the Sim's own bone, 2 on the other Sim or an object; bone, channel, turn and offset channel by
+  CRC-32/MPEG-2), and the plain "handcontrol0" weight. Each hand goes to its targets blended by their weights (held
+  0-1, place and turn), the plain weight blends the reached arm with the arm's own keys (all 2,306 clips where it
+  lets go key the arm: checked), and the forearm's twist bone takes 0.75 of the hand's twist. A target the clip keys
+  only the turn of sits on its bone (the skeleton's resting l_handcontrol1 is a metre out: sofa cuddles had reached
+  a metre off). Several targets on one channel: the first (when the game moves on is a research question).
+- **Pairs.** pair_frames puts a hand on the bone of the other Sim the chain names (PAIR_HOLD gone; PAIR_ATTACH kept
+  for the pillow, an object's bone), unless that leaves it out of reach in more than one frame in ten (Sims not yet
+  placed as the game places them; part D). Studio's three workarounds for the old 0.5 switch (_with_first_targets,
+  _arms_by_second, _unused_first_targets) are gone.
+- **Measured** (hand to its blended target, held frames, 1c code against 1d): no pair worse; puppy and kitten put
+  down 19-20 cm to 0 at most, pick up 2-5 cm to 0; hug, kiss, peck, romantic and leap hugs, slow dances, holding
+  hands, bed spoon, make out (old medians 2-86 cm) to 0; sofa cuddles 175 and 184 cm at most to 0 and 0.5 cm; bed
+  kiss and bed make out to 0. Still off (all better than before): kid bed play (24 cm at most), the pillow fights
+  (21 and 14 cm), a grapple (23 cm, 2% of frames), a big hug (8 cm, 0.6%). Relaxing in bed now rests both hands
+  12-15 cm either side of the tummy point (the arms stood out to the sides).
+- **Elders (1e, R3, checked in game on 11 Dec).** No stoop added to an adult's clip (stooped_anim and
+  e-idle-bentspine-fk gone): elders' borrowed poses move up to 13 cm at the head (the upper back 20 degrees). The
+  game's elder idles offered to elders: an elbow, a hand, a stiff neck (the knee rub misses its thigh by 32 mm).
+- **What's offered.** anim_plays checks every frame, and only refuses a hand held on another Sim or an object (one
+  on the Sim's own body is drawn): "Cry" offered to teens, adults and elders; a teen girl's Breathe is now her own
+  clip (it fell back to the adults' before). Nothing lost in any of the 71 offered lists.
+- **Regression (anims, 1c against 1d+1e).** Changed: 663 outputs, nearly all only the forearm twist bones (l_wrist
+  in 229, r_wrist in 249: turned up to 66 degrees, nothing moved more than 0.1 mm); 40 move more than 5 mm: the bed
+  relax hands (up to 1.03 m, the fix), the elders' borrowed poses (10-13 cm), the child's Neat (19 cm, a hand partly
+  on its second target at the held moment, now blended) and the teen yawn (11.5 mm). 40 new outputs (the elder
+  idles at every age; none offered under elders).
+
 ### 1.04, the game's key times and curves (11 Dec; 3D plan Parts 0 and 1a-1c)
 - **Measuring first (Part 0).** `tools/face_regress.py` gains `anims` (1,766 outputs: every offered animation, body,
   couple and furniture pose, Studio's uses, every 8th move, the dance library, pairs, kid and pet pairs, face
