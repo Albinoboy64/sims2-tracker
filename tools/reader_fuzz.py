@@ -1,0 +1,416 @@
+r"""Damaged game files can't hang or crash the tracker (3D plan, Part 6 item 4). Every reader of the game's files is
+given damaged copies of real-looking files: each must read it or say plainly that it can't (with the errors its
+callers catch), within a time limit. Seeded, so a failure repeats. Read only: the damaged copies are written to a
+temporary folder of its own, which is removed afterwards.
+
+    py tools\reader_fuzz.py <folder> [--cases 400] [--seed 1]
+
+<folder> is a copy of a game's user folder (for example a backup of it): its Neighborhoods, Downloads and
+TS2Tracker folders give the starting files. tests\test_reader_fuzz.py runs the same checks on made-up files.
+
+The readers, and what each may raise (what its callers catch):
+- packages: dbpf.read_index and dbpf.Package (ValueError), face3d._package_index (nothing), ccscan.read_package
+  (nothing), studio.cc_deep.problems (nothing);
+- character files: sims2data._read_character (nothing), face3d.character_info (what ccdeps catches);
+- neighbourhoods: sims2data.load_neighborhood and hoodmap.read_map (ValueError, OSError), health.check_neighborhood
+  (nothing);
+- backups: savebackup.read_backup (ValueError, zipfile.BadZipFile), hoodversions.extract_backup (the same);
+- the Live link's files: live.read, bridge.read_live, read_sessions, read_events, read_notes (nothing).
+"""
+import argparse
+import io
+import os
+import random
+import shutil
+import struct
+import sys
+import tempfile
+import threading
+import time
+import zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+CPU_LIMIT = 2.0      # processor seconds for one reader on one damaged file
+HANG_LIMIT = 30.0    # clock seconds: only to catch a hang (a busy PC can be slow, so this is loose)
+EXTREMES = (0, 1, 0x60, 0x7FFFFFF, 0x7FFFFFFF, 0x80000000, 0xFFFFFFF0, 0xFFFFFFFF)
+
+
+# ---------------------------------------------------------------- damage
+
+def mutate(data, rnd):
+    """`data` damaged in one to three of the ways files really get damaged: bytes changed, cut short, junk on the
+    end, a number made huge or zero, a stretch zeroed, a stretch repeated."""
+    b = bytearray(data)
+    for _ in range(rnd.randint(1, 3)):
+        how = rnd.randrange(6)
+        if not b:
+            b = bytearray(rnd.getrandbits(8) for _ in range(rnd.choice((1, 16, 96))))
+            continue
+        if how == 0:
+            for _ in range(rnd.randint(1, 8)):
+                b[rnd.randrange(len(b))] = rnd.randrange(256)
+        elif how == 1:
+            b = b[:rnd.randrange(len(b))]
+        elif how == 2:
+            b += bytes(rnd.getrandbits(8) for _ in range(rnd.choice((1, 7, 100, 3000))))
+        elif how == 3 and len(b) >= 4:
+            at = rnd.randrange(0, len(b) - 3) & ~3 if rnd.random() < 0.7 else rnd.randrange(len(b) - 3)
+            struct.pack_into("<I", b, at, rnd.choice(EXTREMES + (len(b), rnd.getrandbits(32))))
+        elif how == 4:
+            at = rnd.randrange(len(b))
+            n = rnd.randint(1, 256)
+            b[at:at + n] = bytes(len(b[at:at + n]))
+        else:
+            at = rnd.randrange(len(b))
+            b[at:at] = b[at:at + rnd.randint(1, 512)]
+    return bytes(b)
+
+
+def mutate_package(raw, rnd):
+    """A package damaged where readers look first: its header, its index, or anywhere."""
+    import dbpf
+    b = bytearray(raw)
+    pick = rnd.random()
+    if pick < 0.25 and len(b) >= 96:
+        struct.pack_into("<I", b, rnd.choice(range(4, 0x44, 4)), rnd.choice(EXTREMES + (len(b), rnd.getrandbits(32))))
+        return bytes(b)
+    if pick < 0.5 and len(b) >= 96:
+        try:
+            hd = dbpf.header(b[:96], len(b))
+            esz = 24 if hd["type"] == 2 else 20
+            if hd["count"]:
+                at = hd["offset"] + rnd.randrange(hd["count"]) * esz + rnd.randrange(esz // 4) * 4
+                if at + 4 <= len(b):
+                    struct.pack_into("<I", b, at, rnd.choice(EXTREMES + (len(b), rnd.getrandbits(32))))
+                    return bytes(b)
+        except (ValueError, struct.error):
+            pass
+    return mutate(raw, rnd)
+
+
+def explode(raw):
+    """Every part of a package, unpacked: [(t, g, i, i2, data)] (parts that can't be read are left out)."""
+    import dbpf
+    pkg = dbpf.Package("", raw=raw)
+    out = []
+    for e in pkg.entries:
+        if e[0] == dbpf.T_DIR:
+            continue
+        try:
+            out.append((*e[:4], pkg.data(e)))
+        except ValueError:
+            continue
+    return out
+
+
+def rebuild(parts):
+    """A package of `parts` [(t, g, i, i2, data)], stored uncompressed, laid out as the game's own (version 1.1)."""
+    wide = any(p[3] for p in parts)
+    body, index = bytearray(), bytearray()
+    for t, g, i, i2, data in parts:
+        o = 96 + len(body)
+        index += struct.pack("<6I", t, g, i, i2, o, len(data)) if wide else struct.pack("<5I", t, g, i, o, len(data))
+        body += data
+    h = bytearray(96)
+    h[:4] = b"DBPF"
+    struct.pack_into("<2I", h, 4, 1, 1)
+    struct.pack_into("<I", h, 0x20, 7)
+    struct.pack_into("<3I", h, 0x24, len(parts), 96 + len(body), len(index))
+    struct.pack_into("<I", h, 0x3C, 2 if wide else 1)
+    return bytes(h) + bytes(body) + bytes(index)
+
+
+def mutate_record(raw, rnd, types=None):
+    """The package with one part's unpacked bytes damaged (of `types`, if given), so the readers of each kind of
+    record are tested, not only the unpacking."""
+    try:
+        parts = explode(raw)
+    except ValueError:
+        return mutate(raw, rnd)
+    pool = [k for k, p in enumerate(parts) if types is None or p[0] in types] or list(range(len(parts)))
+    if not pool:
+        return mutate(raw, rnd)
+    k = rnd.choice(pool)
+    t, g, i, i2, d = parts[k]
+    parts[k] = (t, g, i, i2, mutate(d, rnd))
+    return rebuild(parts)
+
+
+# ---------------------------------------------------------------- the readers, each with what it may raise
+
+class Finding(Exception):
+    pass
+
+
+def timed(what, fn, allowed=()):
+    """Run fn() on its own thread: a Finding if it raises something its callers don't catch, takes more than
+    CPU_LIMIT processor seconds, or doesn't finish (a hang)."""
+    got = {}
+
+    def go():
+        t0 = time.thread_time()
+        try:
+            got["value"] = fn()
+        except allowed:
+            got["value"] = None
+        except BaseException as e:  # noqa: BLE001 - this is what's looked for
+            got["error"] = e
+        got["cpu"] = time.thread_time() - t0
+    th = threading.Thread(target=go, daemon=True)
+    th.start()
+    th.join(HANG_LIMIT)
+    if th.is_alive():
+        raise Finding(f"{what}: still running after {HANG_LIMIT:g} s (a hang)")
+    if "error" in got:
+        e = got["error"]
+        import traceback
+        where = traceback.extract_tb(e.__traceback__)
+        mine = [f for f in where if os.path.abspath(f.filename).startswith(ROOT)] or where
+        at = f" (at {os.path.relpath(mine[-1].filename, ROOT)}:{mine[-1].lineno})" if mine else ""
+        raise Finding(f"{what}: {type(e).__name__}: {str(e)[:200]}{at}")
+    if got["cpu"] > CPU_LIMIT:
+        raise Finding(f"{what}: took {got['cpu']:.1f} processor seconds")
+    return got.get("value")
+
+
+def check_package(path):
+    import ccscan
+    import dbpf
+    import face3d
+    with open(path, "rb") as f:
+        raw = f.read()
+    for mode in ("raise", "skip", "keep"):
+        timed(f"read_index {mode}", lambda: dbpf.read_index(lambda o, n: raw[o:o + n], len(raw), bad_entry=mode), ValueError)
+
+    def whole():
+        pkg = dbpf.Package(path)
+        for e in pkg.entries:
+            try:
+                pkg.data(e)
+            except ValueError:
+                pass
+    timed("Package", whole, ValueError)
+    timed("face3d._package_index", lambda: face3d._package_index(path))
+    rec = timed("ccscan.read_package", lambda: ccscan.read_package(path))
+    if rec["state"] not in ccscan.STATES:
+        raise Finding(f"ccscan.read_package: unknown state {rec['state']!r}")
+    ccscan._record(rec)        # the record it keeps must read back
+    try:
+        from studio import cc_deep
+    except ImportError:
+        return
+    got = timed("cc_deep.problems", lambda: cc_deep.problems(path))
+    if not isinstance(got, list) or not all(isinstance(x, str) and x for x in got):
+        raise Finding(f"cc_deep.problems gave {got!r}")
+
+
+def check_character(path):
+    import face3d
+    import sims2data
+    import struct as _struct
+    sims2data.CHARACTERS.forget(os.path.dirname(path))
+    timed("sims2data._read_character", lambda: sims2data._read_character(path))
+    timed("face3d.character_info", lambda: face3d.character_info(path), (OSError, ValueError, IndexError, KeyError, _struct.error))
+
+
+def check_hood(folder):
+    import health
+    import hoodmap
+    import sims2data
+    try:
+        timed("hoodmap.read_map", lambda: hoodmap.read_map(sims2data.hood_file(folder)), (ValueError, OSError))
+        timed("sims2data.load_neighborhood", lambda: sims2data.load_neighborhood(folder, with_faces=True), (ValueError, OSError))
+        got = timed("health.check_neighborhood", lambda: health.check_neighborhood(folder))
+        if not isinstance(got, list):
+            raise Finding(f"health.check_neighborhood gave {got!r}")
+    finally:
+        sims2data.CHARACTERS.forget(folder)
+
+
+def check_backup(zip_path, work, code):
+    import hoodversions
+    import savebackup
+    timed("savebackup.read_backup", lambda: savebackup.read_backup(zip_path, work), (ValueError, zipfile.BadZipFile))
+    dst = os.path.join(work, "out", code)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    try:
+        timed("hoodversions.extract_backup", lambda: hoodversions.extract_backup(zip_path, dst), (ValueError, zipfile.BadZipFile))
+    finally:
+        shutil.rmtree(os.path.dirname(dst), ignore_errors=True)
+
+
+def check_live(user_dir):
+    import bridge
+    import live
+    live._LAST.clear()
+    got = timed("live.read", lambda: live.read(user_dir))
+    if got is not None and not isinstance(got, dict):
+        raise Finding(f"live.read gave {got!r}")
+    for name in ("read_live", "read_sessions", "read_events", "read_notes"):
+        timed(f"bridge.{name}", lambda: getattr(bridge, name)(user_dir))
+
+
+# ---------------------------------------------------------------- runs
+
+def zip_hood(folder, code):
+    """A neighbourhood backup as the tracker makes one: the folder's files under `code/`."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for dp, _, fn in os.walk(folder):
+            for f in fn:
+                p = os.path.join(dp, f)
+                z.write(p, code + "/" + os.path.relpath(p, folder).replace("\\", "/"))
+    return buf.getvalue()
+
+
+class Run:
+    """One fuzz run in its own temporary folder: counts what was tried and what was found."""
+
+    def __init__(self, seed=1):
+        self.rnd = random.Random(seed)
+        self.tmp = tempfile.mkdtemp(prefix="s2t-fuzz-")
+        self.n = 0
+        self.tried = {}
+        self.found = []
+
+    def close(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _case(self, kind, fn):
+        self.n += 1
+        self.tried[kind] = self.tried.get(kind, 0) + 1
+        try:
+            fn()
+        except Finding as e:
+            self.found.append(f"{kind} #{self.n}: {e}")
+
+    def _write(self, rel, data):
+        p = os.path.join(self.tmp, f"c{self.n}", rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "wb") as f:
+            f.write(data)
+        return p
+
+    def packages(self, seeds, cases):
+        """`seeds`: package bytes. Half the cases damage the file, half one unpacked part."""
+        for k in range(cases):
+            raw = seeds[k % len(seeds)]
+            bad = mutate_package(raw, self.rnd) if k % 2 == 0 else mutate_record(raw, self.rnd)
+            self._case("package", lambda: check_package(self._write("x.package", bad)))
+            shutil.rmtree(os.path.join(self.tmp, f"c{self.n}"), ignore_errors=True)
+
+    def characters(self, seeds, cases):
+        for k in range(cases):
+            raw = seeds[k % len(seeds)]
+            bad = mutate_package(raw, self.rnd) if k % 2 == 0 else mutate_record(raw, self.rnd)
+            self._case("character", lambda: check_character(self._write("N001/Characters/N001_User00001.package", bad)))
+            shutil.rmtree(os.path.join(self.tmp, f"c{self.n}"), ignore_errors=True)
+
+    def hoods(self, seeds, cases, record_types=None):
+        """`seeds`: [(code, neighbourhood package bytes, {character file name: bytes})]."""
+        for k in range(cases):
+            code, raw, chars = seeds[k % len(seeds)]
+            bad = mutate_package(raw, self.rnd) if k % 2 == 0 else mutate_record(raw, self.rnd, record_types)
+
+            def go():
+                folder = os.path.dirname(self._write(f"{code}/{code}_Neighborhood.package", bad))
+                for name, data in chars.items():
+                    self._write(f"{code}/Characters/{name}", data)
+                check_hood(folder)
+            self._case("neighbourhood", go)
+            shutil.rmtree(os.path.join(self.tmp, f"c{self.n}"), ignore_errors=True)
+
+    def backups(self, seeds, cases):
+        """`seeds`: [(code, zip bytes)]."""
+        for k in range(cases):
+            code, raw = seeds[k % len(seeds)]
+            bad = mutate(raw, self.rnd)
+
+            def go():
+                p = self._write("backup.zip", bad)
+                check_backup(p, os.path.dirname(p), code)
+            self._case("backup", go)
+            shutil.rmtree(os.path.join(self.tmp, f"c{self.n}"), ignore_errors=True)
+
+    def live(self, seeds, cases):
+        """`seeds`: {file name in TS2Tracker: bytes}; each case damages one of them."""
+        names = sorted(seeds)
+        for k in range(cases):
+            files = dict(seeds)
+            name = names[k % len(names)]
+            files[name] = mutate(files[name], self.rnd)
+
+            def go():
+                for n, data in files.items():
+                    p = self._write(f"user/TS2Tracker/{n}", data)
+                check_live(os.path.dirname(os.path.dirname(p)))
+            self._case("live", go)
+            shutil.rmtree(os.path.join(self.tmp, f"c{self.n}"), ignore_errors=True)
+
+
+def _read(p, limit=64 << 20):
+    with open(p, "rb") as f:
+        return f.read(limit)
+
+
+def from_folder(folder, cases, seed):
+    """Seeds from a copy of a game's user folder; returns the Run (closed)."""
+    rnd = random.Random(seed)
+    run = Run(seed)
+    try:
+        hoods_dir = os.path.join(folder, "Neighborhoods")
+        codes = sorted(d for d in os.listdir(hoods_dir) if os.path.isfile(os.path.join(hoods_dir, d, f"{d}_Neighborhood.package")))
+        hood_seeds, char_seeds, lot_seeds = [], [], []
+        for code in codes:
+            hd = os.path.join(hoods_dir, code)
+            chars_dir = os.path.join(hd, "Characters")
+            names = sorted(os.listdir(chars_dir)) if os.path.isdir(chars_dir) else []
+            chars = {n: _read(os.path.join(chars_dir, n)) for n in names if n.lower().endswith(".package")}
+            if os.path.getsize(os.path.join(hd, f"{code}_Neighborhood.package")) < 24 << 20:
+                hood_seeds.append((code, _read(os.path.join(hd, f"{code}_Neighborhood.package")), chars))
+            char_seeds += list(chars.values())
+            lots = os.path.join(hd, "Lots")
+            if os.path.isdir(lots):
+                lot_seeds += [os.path.join(lots, n) for n in sorted(os.listdir(lots)) if n.lower().endswith(".package")]
+        rnd.shuffle(char_seeds)
+        rnd.shuffle(lot_seeds)
+        downloads = []
+        for dp, _, fn in os.walk(os.path.join(folder, "Downloads")):
+            downloads += [os.path.join(dp, n) for n in fn if n.lower().endswith(".package")]
+        pkg_seeds = [_read(p) for p in (lot_seeds[:20] + sorted(downloads)[:20])] + char_seeds[:10]
+        print(f"seeds: {len(hood_seeds)} neighbourhoods, {len(char_seeds)} character files, {len(pkg_seeds)} packages", flush=True)
+        t = time.monotonic()
+        run.packages(pkg_seeds, cases)
+        run.characters(char_seeds[:40], cases)
+        small = sorted(hood_seeds, key=lambda s: len(s[1]))[:6]   # (small ones: each case reads the whole neighbourhood)
+        run.hoods(small, cases)
+        run.backups([(c, zip_hood(os.path.join(hoods_dir, c), c)) for c, _, _ in small[:2]], cases)
+        live_dir = os.path.join(folder, "TS2Tracker")
+        live_files = {n: _read(os.path.join(live_dir, n)) for n in ("live.json", "session.jsonl", "events.jsonl", "notes.jsonl")
+                      if os.path.isfile(os.path.join(live_dir, n))}
+        if live_files:
+            run.live(live_files, cases)
+        print(f"{run.n} damaged files in {time.monotonic() - t:.0f} s: {run.tried}", flush=True)
+    finally:
+        run.close()
+    return run
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Damaged copies of real game files through every reader.")
+    ap.add_argument("folder")
+    ap.add_argument("--cases", type=int, default=400)
+    ap.add_argument("--seed", type=int, default=1)
+    a = ap.parse_args()
+    run = from_folder(a.folder, a.cases, a.seed)
+    for f in run.found:
+        print("FOUND", f)
+    print(f"{len(run.found)} found")
+    sys.exit(1 if run.found else 0)
+
+
+if __name__ == "__main__":
+    main()

@@ -13,10 +13,12 @@ import sims2data
 
 
 def empty_package(path):
-    """A valid package with no resources (enough for the area reader)."""
+    """A valid package with no resources (enough for the area reader), laid out as the game's own empty packages:
+    index place and size 0 (the game refuses an index placed at the very end of the file, research G8)."""
     head = bytearray(96)
     head[:4] = b"DBPF"
-    struct.pack_into("<2I", head, 0x24, 0, 96)
+    struct.pack_into("<2I", head, 4, 1, 1)
+    struct.pack_into("<I", head, 0x3C, 1)
     with open(path, "wb") as f:
         f.write(bytes(head))
 

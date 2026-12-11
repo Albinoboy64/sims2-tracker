@@ -783,7 +783,9 @@ shows its description, and Lots shows the neighbourhood's own story.
   **Custom content** (in the side bar, key C, and at the top of the Health
   Check) opens on the result of the last check and reads the whole Downloads folder of the game you pick and explains,
   item by item (a set installed twice, or several recolours missing the same
-  mesh, is one item): damaged files and packages for The Sims 3
+  mesh, is one item): damaged files (ones the game won't open, the rare kind that
+  can crash it while it loads, and ones with only some parts damaged, which the game
+  opens without those parts) and packages for The Sims 3
   or 4; .sims2pack files never installed, archives never unpacked and program
   files in the wrong place; mods that change the same game behaviour in different
   ways (listed in the order the game reads them, with which one probably wins
@@ -798,8 +800,9 @@ shows its description, and Lots shows the neighbourhood's own story.
   them out. **Show in File Explorer** opens the folder with that file picked
   out.
   Where files clash, the fixes come gentlest first. **Load last** renames the
-  file you want with `z_` in front, so the game reads it after the others and
-  it wins (only with the game closed; **↩ Undo** puts the name back). Next comes
+  file you want with `z_` in front (or `z_z_`, or `~z_` to beat names that
+  start with a bracket such as `[Pfeil]`), so the game reads it after the
+  others and it wins (only with the game closed; **↩ Undo** puts the name back). Next comes
   **Check for updates** or **⬇ Update**, since a newer version often fixes a
   clash, and only then Put aside.
   **Load order** (at the top, when files clash) lists every clash and lets you
@@ -1066,6 +1069,13 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   relationships are compared too, so a short visit where they only talked counts;
   since 7.57 only when the Live link saw that household played (without it, a lot the
   game rewrote because a neighbour or a visitor was played would count).
+- **Damaged files that can crash the game:** a package claiming far more contents than it holds makes the game
+  set aside memory for all of them before it looks. The Custom content check says such a file may crash the game
+  once the claim reaches 256 MB, and that it will from 2 GB; where in between it starts to fail depends on how
+  much memory the game has free, so a smaller false claim is listed as a file the game won't open.
+- **Load order on other drives:** the check works out which clashing file wins from the order Windows lists an
+  NTFS drive's files in (names compared in capitals). On a FAT32 or exFAT drive, such as some memory sticks,
+  Windows lists files in about the order they were added, so the winner shown there may be wrong.
 - **TS2 Extender's install step** runs with Windows' permission from the tracker's
   own folder. A program already running as you could change that folder's files
   before you say yes to Windows; anything able to do that could already change your
@@ -1784,6 +1794,30 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   index or resource claiming more than the file holds is left out, so damaged
   or made-up custom content can't make the tracker reserve memory it doesn't
   need; one 3D request is worked on at a time.
+- How the game opens a package (from the game's own loader, decompiled; research note G8, used since the
+  Part 6 Downloads work): the tracker's one package reader (`dbpf.py`) and the Downloads check follow the same
+  rules. The game refuses a whole package if its header doesn't add up: a version of 2 or more (The Sims 3 and
+  4), an index or a list of spare space that starts at or past the end of the file or runs past it, a count of
+  134 million entries or more, an index type of 0, or a spare-space list whose count isn't its size divided by
+  8. Types 1 (20-byte entries) and 2 (24-byte) are read; files of version 0.x and 1.0 always use 20. Any other
+  type passes the header check and then gets no room for its entries, which may crash the game. It sets aside
+  memory for every entry the header claims before it reads them (plain `operator new`, which throws when it
+  fails), so a header claiming far more entries than the file holds can crash it: the tracker says "may crash"
+  from 256 MB and "crashes" from 2 GB, which never fits in the game's 4 GB of address space; a smaller claim is
+  just refused. When a header fails, the game looks through the whole file for a 16-byte marker and opens a
+  package wrapped inside from the "DBPF" after it (its offsets count from there), and so does the tracker. A
+  package the game can't open is skipped without a message, and the rest of Downloads still loads. An entry that
+  points past the end of the file doesn't stop the package opening: only that part is lost. A part listed twice
+  in one package: the game uses the first copy (in a group of more than 32 parts of one type and group, either
+  copy can win). A part is compressed only if the one compression list the game reads (type, group 0xE86B1EEF,
+  instance 0x286B1F03) lists it at a bigger size than it's stored at, and then its block must unpack to exactly
+  that size; both block signatures the game reads (0x10FB and 0x11FB) are read. The game's decoder doesn't check
+  the end of a block or copies from before its start: such a part comes out wrong (a texture with noise, a
+  broken item) and rarely crashes the game. Of two Downloads files holding the same part, the one the game
+  reads last wins. It reads each folder in the order Windows lists it, going into a subfolder when its name
+  comes up: on NTFS drives that's names compared in capitals, so _ [ and ~ come after the letters (research G8
+  and its follow-up, 11 Dec). Across the 4,468 packages of the Legacy game and 3,239 in a copy of its saves,
+  every file passes and reads exactly as before the change.
 - The game's saved portraits: a character file keeps a 256 x 256 JPEG for each
   life stage the Sim has been photographed at (type 0x856DDBAC, instance the
   stage's bit: 0x20 baby, 0x01 toddler, 0x02 child, 0x04 teen, 0x40 young

@@ -224,8 +224,8 @@ class DownloadsIndex(TempCase):
         with open(os.path.join(dl, "broken.package"), "wb") as f:
             f.write(b"nope")
         first = cc.scan_downloads(dl)
-        real, reads = cc.face3d._package_index, []
-        cc.face3d._package_index = lambda p: reads.append(p) or real(p)
+        real, reads = cc.safefile.open_shared, []   # (every package read starts here)
+        cc.safefile.open_shared = lambda p: reads.append(p) or real(p)
         try:
             steps = []
             self.assertEqual(cc.scan_downloads(dl, steps.append), first)
@@ -233,7 +233,7 @@ class DownloadsIndex(TempCase):
             package(os.path.join(dl, "hair2.package"), [(T["GZPS"], 0x5F8BA5E6, 8, gzps(outfit=1), False)])
             again = cc.scan_downloads(dl)
         finally:
-            cc.face3d._package_index = real
+            cc.safefile.open_shared = real
         self.assertEqual([os.path.basename(p) for p in reads], ["hair2.package"])
         self.assertEqual(again["unreadable"], 1)
         self.assertIn((0x5F8BA5E6, 8), again["parts"])

@@ -9,6 +9,7 @@ import unittest
 
 from helpers import TempCase, T, bhav, gzps, idr, package
 
+import loadorder
 import modchanges
 import safefile
 import server
@@ -103,12 +104,12 @@ class ChangeSetTests(TempCase):
         self.assertEqual(modchanges.load_last_name(self.dl, hb, [hc]), os.path.join("Hair", "z_b.package"))
         # a file in a folder that comes before the other's: its own folder can't do it, so Downloads itself
         os.makedirs(os.path.join(self.dl, "zzz Mods"))
-        self.assertEqual(modchanges.load_last_name(self.dl, hb, [os.path.join("zzz Mods", "x.package")]), "zzz_b.package")   # "zzz_" sorts after "zzz "
+        self.assertEqual(modchanges.load_last_name(self.dl, hb, [os.path.join("zzz Mods", "x.package")]), "z_b.package")   # (_ comes after the letters: "z_" sorts after "zzz ")
         # a name that's taken is skipped
         open(os.path.join(self.dl, "z_a.package"), "wb").close()
-        self.assertEqual(modchanges.load_last_name(self.dl, "a.package", [hb]), "zz_a.package")
-        for new in ("z_a.package", "zz_a.package"):
-            self.assertGreater(new.lower(), hb.lower())
+        self.assertEqual(modchanges.load_last_name(self.dl, "a.package", [hb]), "z_z_a.package")
+        for new in ("z_a.package", "z_z_a.package"):
+            self.assertGreater(loadorder.key(new), loadorder.key(hb))
 
     def test_a_rename_cut_short_is_finished_at_the_next_start(self):
         st_folder, state = self.changes._start(self.inst, self.dl)

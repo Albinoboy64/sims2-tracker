@@ -151,7 +151,7 @@ class ScanTests(TempCase):
         rep = ccscan.scan(self.dl, FakeGame(behaviour=[(T["BHAV"], 0x7F17E3A4, 0x202C)]))
         c = [f for f in rep["findings"] if f["kind"] == "conflict"]
         self.assertEqual(len(c), 1)
-        self.assertIn("probably b\\shorter school.package", c[0]["detail"])      # loads last
+        self.assertIn("works: b\\shorter school.package, which the game reads last", c[0]["detail"])
         self.assertEqual(c[0]["items"], ["BCON “Tuning - Class Generals” (group 7F17E3A4, 2002)"])
         self.assertIn("1 more part is changed the same way", c[0]["detail"])
         self.assertEqual(sorted(f["files"][0] for f in rep["findings"] if f["kind"] == "global_mod"), ["a\\faster school.package", "b\\shorter school.package"])
@@ -208,7 +208,7 @@ class ScanTests(TempCase):
         rep = ccscan.scan(self.dl, FakeGame())
         c = [f for f in rep["findings"] if f["kind"] == "conflict"][0]
         self.assertEqual(c["order"], ["Hacks\\tuning.package", "zz_mine\\tuning.package"])
-        self.assertIn("folder names included", c["why"])
+        self.assertIn("each folder counts at its own name's place", c["why"])
         self.assertIn("zz_mine\\tuning.package comes after Hacks\\tuning.package", c["why"])
         self.assertIn("Load last", c["how"])   # 7.40: the tracker renames it (z_), the player no longer has to
 

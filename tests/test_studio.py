@@ -402,7 +402,8 @@ class GameSounds(TempCase):
         root = os.path.join(self.tmp, "Game")
         snd = os.path.join(root, "EP6", "TSData", "Res", "Sound")
         voice = spx_clip(3) if os.name == "nt" else b"SPX1\x01" + bytes(20)
-        xa = b"XAI\x00" + struct.pack("<IHHIIHH", 0, 1, 1, 22050, 44100, 2, 16) + bytes((0x1C, 0x70)) + bytes(13)
+        # (five blocks, so it really is stored smaller: the game reads a part stored at or above its listed size raw)
+        xa = b"XAI\x00" + struct.pack("<IHHIIHH", 0, 1, 1, 22050, 44100, 2, 16) + (bytes((0x1C, 0x70)) + bytes(13)) * 5
         package(os.path.join(snd, "Voice1.package"), [(sound.T_SOUND, 1, 0x10, voice, False), (sound.T_SOUND, 1, 0x11, voice, True),
                                                      (0x53424F4F, 1, 0x12, b"not a sound", False)])
         package(os.path.join(root, "Base", "TSData", "Res", "Sound", "CollegeRock.package"), [(sound.T_SOUND, 1, 0x20, b"ID3\x03" + bytes(40), False)])

@@ -14,6 +14,7 @@ import os
 import threading
 import time
 
+import dbpf
 import discovery
 import face3d
 import safefile
@@ -116,9 +117,15 @@ def scan_downloads(folder, progress=None):
             keys = old[2]
         else:
             try:
-                with open(path, "rb") as fh:
-                    good = fh.read(4) == b"DBPF"   # else damaged, or not a Sims 2 package at all
-                keys = [(e[1], e[2]) for e in face3d._package_index(path) if e[0] == face3d.T_GZPS] if good else None
+                with safefile.open_shared(path) as fh:
+                    def read(o, n, fh=fh):
+                        fh.seek(o)
+                        return fh.read(n)
+                    try:   # (the game's own rules: a package it won't open is unreadable, research G8)
+                        entries = dbpf.read_index(read, os.fstat(fh.fileno()).st_size, bad_entry="skip")[0]
+                    except dbpf.Damaged:
+                        entries = None           # damaged, or not a Sims 2 package at all
+                keys = [(e[1], e[2]) for e in entries if e[0] == face3d.T_GZPS] if entries is not None else None
             except (OSError, ValueError, IndexError):
                 out["unreadable"] += 1
                 continue                         # not kept: it may be readable next time

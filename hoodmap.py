@@ -175,10 +175,16 @@ def read_map(path):
     p = Package(path)
     t = p.of_type(T_TERRAIN)
     r = p.of_type(T_DECOR)
-    land = terrain(p.data(t[0])) if t else None
+
+    def part(read):   # one damaged record leaves only its own part out, as with lots (found by fuzzing, 3D plan Part 6)
+        try:
+            return read()
+        except (struct.error, ValueError, IndexError):
+            return None
+    land = part(lambda: terrain(p.data(t[0]))) if t else None
     tiles = land["size"][0] - 1 if land else TILES   # a square of points, one more than the tiles across
     out = {"terrain": land, "tiles": tiles,
-           **(decorations(p.data(r[0]), tiles * 10.0) if r else {"trees": [], "things": [], "roads": [], "bridges": []}),
+           **((part(lambda: decorations(p.data(r[0]), tiles * 10.0)) if r else None) or {"trees": [], "things": [], "roads": [], "bridges": []}),
            "lots": lots(p, tiles)}
     with _CACHE_LOCK:
         if len(_CACHE) >= 8:
