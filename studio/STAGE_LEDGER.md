@@ -1987,6 +1987,44 @@ and after.
   Collection's 133 premades, 13 wear a hat, cap or beret (6 of 28 adult and elder men, 4 of 33 boys, 2 of 42 women,
   1 of 30 girls) and 8 more a style the list leaves out (semi-bald, or a part the index can't name). Now it takes
   the style Studio draws them in (the hairstyle plan with seed 1, as `photo_face` draws a photo Sim).
+- Babies lists photo Sims (teens and older) in both parent menus. With one chosen, the card shows both parents and
+  Open in Scene, which adds them and a possible child through Scene's own route (`/api/studio/kids/<a>/p<id>.json`).
+  Scene's `addPhoto` now asks again when a photo Sim isn't in the list it read earlier (found by the new page check:
+  a photo Sim made after Scene opened was refused as "not there any more"). The page check for Babies' own Open in
+  Scene ran after the results were sent, so it was never counted; it now runs before (it passes).
+
+**The portrait pose test (R9).** `StudioBench.portraitPoses` draws each saved Sim in Scene in Standing and the eight
+photo poses (the game's `a-uipose` clips), through the portrait camera (3.3868 m, 8.5 degrees top to bottom, level
+with the middle of the face plus 5 mm, the camera left where Standing put it), 256 x 256, and lays the outline on the
+saved portrait's own cut-out (its ALFA segment) at the best shift within 10 px, with the median colour gap where both
+are solid. 40 Veronaville Sims (27 adults, 5 elders, 4 children, 3 teens, 1 toddler); 37 have photo poses in Scene
+(two boys and the toddler don't: below).
+
+| Pose | Outline overlap, mean | Colour gap, median | Best on outline | Best on colour |
+|---|---|---|---|---|
+| Standing | 0.837 | 20.1 | 3 | 3 |
+| Photo pose 1 | 0.836 | 20.0 | 4 | 5 |
+| Photo pose 2 | 0.837 | 22.7 | 4 | 3 |
+| Photo pose 3 | 0.834 | 21.0 | 1 | 1 |
+| Photo pose 4 | 0.817 | 25.0 | 7 | 7 |
+| Photo pose 5 | 0.827 | 24.0 | 1 | 0 |
+| **Photo pose 6** | **0.874** | **14.7** | **17** | **15** |
+| Photo pose 7 | 0.824 | 19.7 | 1 | 4 |
+| Photo pose 8 | 0.830 | 23.7 | 2 | 2 |
+
+- Both measures pick pose 6 for 15 Sims (chance would be about 4). Where they agree on another pose, it varies by
+  Sim (1, 2, 4 and 7), with no link to aspiration or sex. So the game picks per Sim, most often pose 6; what decides
+  the rest isn't in the files (R9 found no code naming the poses). Mirrored pictures are worse for 34 of 40, so the
+  portraits aren't stored mirrored.
+- H2's shifts, the same 37 Sims: Standing overlap 0.837 with 26 of 37 best within 6 px (mean |dx| 4.5 px, |dy| 0.9);
+  Photo pose 6 0.874, 28 of 37 (3.8, 1.4); each Sim's best pose 0.899, 29 of 37 (2.9, 3.0). The children's best
+  shifts reach 10 px down and across: their camera height isn't the adults' (on the list).
+- Used for Scene's new View, Game portrait: the portrait camera aimed at the face's middle from the head joint (4.4 cm
+  in front, 6.0 cm up, as on an adult's bind pose; the face mesh itself isn't where Scene's skeleton draws a teen's or
+  a stooped elder's face: teen 3.9 cm up, elder 8.9 cm behind). Checked by eye on Renee Andrews in Photo pose 6
+  against her saved portrait.
+- Not changed: the tracker's own 3D faces (index.html) keep their five head poses, and children's poses aren't
+  framed yet.
 
 ### 1.03, review fixes (10 Dec)
 - A read-only review (another agent, given the code and no conclusions) of 0.89-1.02's dance, couple, beat and

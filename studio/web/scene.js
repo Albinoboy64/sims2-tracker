@@ -86,6 +86,7 @@
   const VIEWS = [["front", "Front", "Look at the selected Sim from the front"], ["side", "Side", "Look at the selected Sim from the side"],
                  ["top", "Top", "Look down from above"], ["close", "Close-up", "Close up on the selected Sim's face"],
                  ["cas", "Create-a-Sim", "The face as Create-a-Sim's camera shows it"],
+                 ["portrait", "Game portrait", "Framed as the game's saved portraits are"],
                  ["fit", "Fit", "Fit everyone in (F)"]];
   const ZOOM = [0.3, 12], ZOOM_LOT = 0.045, GAP = 0.7, UNDO_MAX = 200, AUTOSAVE_MS = 5000;
 
@@ -816,6 +817,20 @@
       if (g && head && S.view?.lens) {
         cam().cas = {age, d: g.d[0]}; viewTo(-t - g.side * deg, 0);
         lookAt([head[0], head[1], head[2] + g.above]);
+        return;
+      }
+      key = "close";
+    }
+    if (key === "portrait") {   // (B, R9 and H2) the game's portrait camera: 3.39 m in front (Scene's own lens), 8.5 degrees
+      // across the picture's shorter side, level with the middle of the face and 5 mm above it. The face's middle is
+      // found from the head joint as Scene places it, 4.4 cm in front and 6.0 cm up on an adult's bind pose (a teen's or
+      // a stooped elder's face mesh isn't where the skeleton draws it). The game most often poses portraits in Photo
+      // pose 6 (15 of 36 saved portraits; each other pose 0 to 7), so the camera is aimed before any pose's head turn.
+      const W = a?.sk && M.world(a.sk), h = W && a.sk.at.head !== undefined ? W[a.sk.at.head].t : null, v = S.view, cv = v?.gl?.canvas;
+      if (h && v?.frame?.s && cv) {
+        viewTo(-t, 0);
+        cam().zoom = Math.max(ZOOM[0], Math.min(ZOOM[1], Math.min(cv.width, cv.height) / (Math.tan(4.25 * deg) * cv.width) / v.frame.s));
+        lookAt(v.placed([h[0], h[1] + 0.044, h[2] + 0.065], a.slot));
         return;
       }
       key = "close";
@@ -4050,7 +4065,7 @@
     return PH.sims;
   }
   async function addPhoto(id) {
-    const ps = (await photoSims()).find(x => x.id === id);
+    const ps = (await photoSims()).find(x => x.id === id) || (await photoSims(true)).find(x => x.id === id);   // (B: one made since the list was read, e.g. from Babies)
     if (!ps) return toast("Couldn't add that photo Sim: it isn't there any more. Try again.", true);
     if (S.scene.sims.length >= 64) return toast("Couldn't add them: a scene holds up to 64 Sims. Remove one and try again.", true);
     await change(["sims"], async () => {
@@ -9806,10 +9821,11 @@
       await openDoc(blank());
       return;
     }
-    if (opts.guids?.length) {   // from Faces, a Sim's page or a household: a new scene with them
+    if (opts.guids?.length || opts.photos?.length) {   // from Faces, a Sim's page or a household: a new scene with them; (B) photo Sims too, from Babies
       const prev = S.scene && (S.scene.sims.length || S.scene.items.length) ? {doc: sceneDoc(), id: S.id} : null;
       if (!await openDoc(blank())) return;
-      await addSims(opts.guids.filter(g => sceneAble(whoOf(g))));
+      if (opts.guids?.length) await addSims(opts.guids.filter(g => sceneAble(whoOf(g))));
+      for (const id of opts.photos || []) await addPhoto(id);
       if (opts.kids?.length) { await addKids(opts.kids); S.sel = []; render(); fit(); }
       if (prev) toast("Started a new scene.", false, 0, {action: {label: "Back to the last one", run: () => openDoc(prev.doc, prev.id)}});
       return;

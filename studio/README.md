@@ -29,6 +29,13 @@ Create parts) fill the window.
   - **A photo Sim put in the game with no hairstyle chosen** goes in with the hairstyle Studio shows them in. It used
     to keep the hairstyle of the game's own Sim they're built from, or where that was a hat, the first hairstyle in
     the game's list (Bigfoot's, for men).
+  - **Babies lists photo Sims as parents.** Both parent menus have a My photo Sims group (teens and older). With a
+    photo Sim chosen, Open in Scene brings both parents and a possible child of theirs, made the way Scene's Their
+    child makes it. The colour chances and face parts still need two Sims from the neighbourhood. Scene also finds a
+    photo Sim made since it last listed them (it used to say they weren't there any more).
+  - **Game portrait view.** View has Game portrait: the game's own portrait camera (3.39 m away, 8.5 degrees across the
+    picture's shorter side, level with the middle of the face). A test on 40 saved Sims (below, R9) found the game
+    poses most portraits in Photo pose 6, so a Sim in that pose looks as their saved portrait does.
 - **1.03** (fixes from a review of 0.89-1.02; 10 Dec): a separate reading of the dance code found these, each checked
   and fixed. Couples (1.00): two people's key poses were thinned against each other, so interleaved ones fell to a
   few long moves; now each is kept 3 frames from the last kept (Hiplet's pair: 7 of 27 moves shared, against 5 of
@@ -1800,6 +1807,10 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   The photo dialog doesn't suggest a body shape (Body is chosen by hand). Create-a-Sim's toddler face camera sits
   lower than a toddler's head in the game's files, so Studio's toddler view is aimed at the head like the child's
   until a screenshot from the game shows where it really is.
+- Game portrait view (part 1 of faces and photo Sims): boys and toddlers have no photo poses in Scene's Body pose
+  menu (the game has them, `c-uipose-m01`..`08` and `p-uipose-`; the menu's list comes from the face code), and a
+  child's portrait camera height isn't known yet, so a child's portrait framing can be up to 10 px off at 256 px.
+  Which of the eight photo poses the game picks for a portrait isn't in its files: most are pose 6.
 - Face templates into the game: Create-a-Sim's template list can't be added to, only replaced (gate b, 9 Dec: the
   game, its code and Mod The Sims agree), and the tracker never replaces the game's own. So the writer keeps
   refusing templates; photo Sims would go in as a saved Sim instead, once that's tested (gates c and e).

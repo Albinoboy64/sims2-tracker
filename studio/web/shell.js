@@ -214,7 +214,9 @@
     $("#studioToBabies") && ($("#studioToBabies").onclick = () => Studio.open("babies", {a: A.guid, b: B.guid}));
   };
 
-  let photoCount = null;   // (0.68) how many photo Sims there are, asked once: Babies then says where their children are made
+  let photoList = null, photoAsked = null;   // (0.68) the photo Sims; (B, 11 Dec) old enough ones are listed as parents in Babies
+  const PARENT_AGES = /^(Teen|Young Adult|Adult|Elder)$/;
+  const photoParents = () => (photoList || []).filter(x => PARENT_AGES.test(x.age || "Adult"));
   // Babies: the Baby planner, with their possible children in 3D in its own panel (no longer a trip to 3D faces)
   const babyPanel = renderBabyPanel;
   renderBabyPanel = function () {
@@ -224,12 +226,20 @@
     const sims = simsByGuid(), A = sims.get(panel.a || ""), B = sims.get(panel.b || "");
     $("#dActions").innerHTML = partsBar("babies") + hoodSel();
     wireParts(A, B, () => [A, B].filter(x => x && f3dAble(x))); wireHood("babies");
-    // (0.22) parents from two neighbourhoods: Scene makes their children (the same roll); (0.68) and a photo Sim's
-    if (photoCount === null) { photoCount = 0; api("/api/studio/photosims").then(r => { photoCount = (r?.sims || []).length; if (photoCount && panel?.kind === "baby") renderPanel(); }).catch(() => { photoCount = null; }); }
+    if (photoAsked !== panel) {   // (asked again each time Babies opens, so a photo Sim made in Scene meanwhile is listed)
+      const asked = photoAsked = panel, ids = l => (l || []).map(x => x.id + x.age).join();
+      api("/api/studio/photosims").then(r => {
+        const got = r?.sims || [], changed = ids(got) !== ids(photoList);
+        photoList = got;
+        if (changed && panel === asked && panel?.kind === "baby") renderPanel();
+      }).catch(() => { if (photoAsked === asked) photoAsked = null; });
+    }
+    // (0.22) parents from two neighbourhoods: Scene makes their children (the same roll)
     const across = typeof hoods !== "undefined" && hoods.length > 1;
-    if ((across || photoCount) && !$("#studioAcross")) $("#dBody")?.insertAdjacentHTML("afterbegin",
-      `<p class="hint studio-across" id="studioAcross">For ${photoCount ? (across ? "a photo Sim or parents from two neighbourhoods" : "a photo Sim") : "parents from two neighbourhoods"}, add both in Scene and use Their child there. <button type="button" class="btn link small" id="studioAcrossGo">Open Scene</button></p>`);
+    if (across && !$("#studioAcross")) $("#dBody")?.insertAdjacentHTML("afterbegin",
+      `<p class="hint studio-across" id="studioAcross">For parents from two neighbourhoods, add both in Scene and use Their child there. <button type="button" class="btn link small" id="studioAcrossGo">Open Scene</button></p>`);
     $("#studioAcrossGo") && ($("#studioAcrossGo").onclick = () => Studio.scene({}));
+    if (photoBabies(sims)) return;
     const sec = $("#babyF3d");
     if (!sec || !A || !B || A.guid === B.guid) return;
     // First-Born mode, as Faces' Their children worked it out: the children are a copy of the couple's eldest
@@ -255,6 +265,52 @@
       };
     }
   };
+
+  // (B, 11 Dec) a photo Sim as a parent in Babies: listed under My photo Sims in both pickers. The colour chances and
+  // face parts need genes from a save, which a photo Sim doesn't have, so the card shows the two of them and opens
+  // their possible child in Scene, made the way Scene's Their child makes it (the same route and roll).
+  function photoBabies(sims) {
+    const list = photoParents(), selA = $("#babyA"), selB = $("#babyB");
+    if (!selA || !selB) return false;
+    for (const k of ["pa", "pb"]) if (panel[k] && !list.some(x => x.id === panel[k])) panel[k] = "";
+    if (list.length) {
+      const grp = `<optgroup label="My photo Sims">${list.map(x => `<option value="p${x.id}">${esc(x.name || "A photo Sim")} · photo Sim</option>`).join("")}</optgroup>`;
+      selA.insertAdjacentHTML("beforeend", grp); selB.insertAdjacentHTML("beforeend", grp);
+    }
+    const wire = (sel, slot, key) => sel.onchange = e => {
+      const v = e.target.value;
+      if (v[0] === "p") panel[key] = v.slice(1); else { panel[key] = ""; panel[slot] = v; }
+      renderPanel();
+    };
+    wire(selA, "a", "pa"); wire(selB, "b", "pb");
+    if (!panel.pa && !panel.pb) return false;
+    if (panel.pa) selA.value = "p" + panel.pa;
+    if (panel.pb) selB.value = "p" + panel.pb;
+    // each side: a photo Sim {photo, id, name, sex} or a Sim from the save
+    const side = (key, slot) => panel[key] ? (x => ({photo: true, id: "p" + x.id, name: x.name || "A photo Sim", sex: x.sex}))(list.find(x => x.id === panel[key]))
+      : (x => x && {photo: false, id: x.guid, name: fullName(x), first: x.first, sim: x, sex: x.gender === "Male" ? "m" : "f"})(sims.get(panel[slot] || ""));
+    const P = side("pa", "a"), Q = side("pb", "b");
+    const card = document.createElement("div");
+    card.className = "baby-card";
+    const who = x => x.photo ? `<div class="parent"><div><b>${esc(x.name)}</b> <span class="tag">Photo Sim</span><small>Genes from their photo's colours</small></div></div>`
+      : `<div class="parent">${faceHtml(x.sim)}<div><button class="simlink" data-open-sim="${x.id}">${esc(x.name)}</button> ${whereTag(x.sim)}<small>${esc(genesText(x.sim) || "Genes not known")}</small></div></div>`;
+    const young = [P, Q].find(x => x && !x.photo && !PARENT_AGES.test(x.sim.age || ""));
+    if (!P || !Q || P.id === Q.id) card.innerHTML = `<p class="hint">Choose two different Sims.</p>`;
+    else if (young) card.innerHTML = `<div class="parents">${who(P)}<span class="plus">+</span>${who(Q)}</div><p class="hint">${esc(young.first)} is too young to be a parent. Choose a teen or older Sim.</p>`;
+    else card.innerHTML = `<div class="parents">${who(P)}<span class="plus">+</span>${who(Q)}</div>`
+      + `<section class="f3d-hero" id="babyPhotoF3d" aria-label="3D faces"><h3>See their children in 3D</h3>`
+      + `<p class="lead">A possible child, made from both faces the way the game mixes them, with the photo Sim's colours as their genes. It opens in Scene, where Another child rolls again.</p>`
+      + `<div class="f3d-bar"><button class="btn primary big" id="babyPhotoScene" type="button">Open in Scene</button></div>`
+      + `<p class="hint">Colour chances, face parts and hidden genes need genes from a save, so they're shown only for two Sims from your neighbourhood.</p></section>`;
+    $("#dBody").querySelector(".baby-card, :scope > p.hint:not(.studio-across)")?.replaceWith(card);
+    if (!$("#dBody").contains(card)) $("#dBody").append(card);
+    card.querySelectorAll("[data-open-sim]").forEach(b => b.onclick = () => openPanel({kind: "sim", guid: b.dataset.openSim}));
+    $("#babyPhotoScene") && ($("#babyPhotoScene").onclick = () => Studio.scene({
+      guids: [P, Q].filter(x => !x.photo).map(x => x.id), photos: [P, Q].filter(x => x.photo).map(x => x.id.slice(1)),
+      kids: [{a: P.id, b: Q.id, seed: 1 + Math.floor(Math.random() * 1e9), sex: "", style: "", outfit: "", oseed: 0, pin: "",
+              carrier: P.sex === Q.sex && P.sex === "m" ? P.id : "", twins: false, firstborn: "", k: "k1"}]}));
+    return true;
+  }
 
   // ---- Pose in Studio on a Sim's page and a household page
   const simPanel = renderSimPanel;

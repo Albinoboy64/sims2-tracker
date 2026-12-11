@@ -23,6 +23,8 @@ For the next release that includes Studio; the owner decides when. Take each off
   out as far as the game's, and is kept with a saved scene."
 - "Studio: changing a photo Sim's hair colour keeps their hairstyle, in the new colour."
 - "Studio: a photo Sim put in the game with no hairstyle chosen goes in with the one Studio shows, never a hat."
+- "Studio: Babies lists photo Sims as parents and opens their possible child in Scene."
+- "Studio: Scene's View has Game portrait, framed as the game frames a Sim's saved portrait."
 
 ## Waiting on downloads
 
