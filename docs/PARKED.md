@@ -71,6 +71,7 @@ For the next release that includes Studio; the owner decides when. Take each off
 - "Studio: copied movements in the Sims' style join, and switch between the game's moves, with the game's own fade."
 - "Studio: music videos show the scene's camera effects, captions and speech bubbles."
 - "Studio: copying a dance in the Sims' style in Scene puts its poses on the song's beat, as music videos do."
+- "Studio: music videos can give the performers still asked about to their closest match, instead of leaving them out."
 
 ## Waiting on a later turn (3D plan A: dances)
 
