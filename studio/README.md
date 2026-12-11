@@ -1757,8 +1757,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   adult's lines are under "Everything else". Pitch is not changed per Sim.
 - Lots (0.83, 0.85): custom objects and custom floors (Downloads) aren't drawn yet, nor are lights lit, doors open
   or things animated. Custom wallpapers, fences and roofs (Downloads) keep the lot's low-detail picture: the
-  catalogue readers look only in the game's folders, and the Legacy copy has no custom content to check them on. The
-  first lot opened after starting takes 2-3 seconds longer while the game's catalogue and ground textures are read.
+  catalogue readers look only in the game's folders, and the Legacy copy has no custom content to check them on.
+  Modular stairs and a few windows (windowtech) are listed as not drawn: their shapes aren't named after them.
   A floor's tile
   is drawn whole in its most common covering (diagonal floors show one of their two). Things on the lot can't be
   recoloured or added to from the lot's own catalogue (Add furniture covers the game's pieces). Double-clicking

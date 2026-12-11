@@ -1658,11 +1658,23 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   their materials' and textures' own resources there (read by name, the install index isn't needed). A piece's
   seats are the "slot_<n>" transform nodes in its scene graph (a sofa's three at 0.8 m apart); the sitting
   animation ("a-idle-outdoor-chairliving-deepbreath") has the Sim 0.18 m further forward than a living-room seat's
-  slot, where its back meets the cushions; a dining chair seats at its middle. Beds have no slots in their files:
-  the sleeping animations ("a2o-bed-sleep-back-loop", "a2o-bed-relax-loop-breathe", in the Objects packages) lie a
-  Sim along their x axis, head first, so the Sim stands 0.77 m from the headboard (the back, -y), turned to face
-  the foot, two side by side in a double bed. The 3D views kept only 1 m either side of the middle of the view in
-  depth; a Sim sitting far back was cut away from the front, so it's 8 m now.
+  slot, where its back meets the cushions; a dining chair seats at its middle. For beds the photo studio still uses
+  measured spots: the sleeping animations ("a2o-bed-sleep-back-loop", "a2o-bed-relax-loop-breathe", in the Objects
+  packages) lie a Sim along their x axis, head first, so the Sim stands 0.77 m from the headboard (the back, -y),
+  turned to face the foot, two side by side in a double bed. The 3D views kept only 1 m either side of the middle of
+  the view in depth; a Sim sitting far back was cut away from the front, so it's 8 m now.
+- Furniture's own places and joints (Studio 1.05): every node of a piece's scene graph (CRES) is placed through its
+  parents (face3d.object_nodes). A mesh with no joint list of its own ("<piece>_chairdining_rot_gmdc", as opposed to
+  "_tslocator_gmdc", which is in the piece's own space) hangs on the node it's named for: a dining chair's
+  chairdining_rot rests 0.30 m up (chairdining_trans 0.15 + chairdining_rot 0.15) and a bar stool's root_rot
+  0.554 m, so both were drawn sunk into the floor until 1.05 (every dining chair, 11 of 17 bar stools and the Murphy
+  bed). Seat tops then match the research's ray casts on all 46 dining chairs and 17 stools to 1 cm (median 0.492
+  and 0.712 m). Beds do have places in their files; the furniture index read only the first 300 bytes of each scene
+  graph for its name, and a graph lists 4 bytes per block before it (every double bed has 127 blocks, the baby
+  carrier more), so 94 graphs were missed. A bed lies a Sim at "slot_N" ("slot_bedsingle_N") with the heading of the
+  route spot it got in from ("route_N_e" +90°; the getin clip's 0.92 m is the gap from route to slot), mirrored on
+  the west side (inferred from the paired pillows); object_stage gives these as "lie", and every slot, route, grip
+  and surface node as "points" (research R4).
 - Studio and two Sims (7.76): long hairstyles are weighted partly to the skeleton's hair bones (c_, f_, r_, l_ and
   b_hair, numbers 60-64 at every age, hanging from the head's "head_grip"); the game moves them with the hair's own
   motion, and at the skeleton's rest they point outwards, so posed on the skeleton the hair flicked out at the

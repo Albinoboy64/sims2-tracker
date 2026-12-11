@@ -23,6 +23,11 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
   on the first one's left. (Studio 1.04)
 - Hands resting on a knee or thigh land on it (sitting with legs crossed, praising a pet), and elders can rub a sore
   knee. A baby in arms is held where the game holds it, across the chest or up on the shoulder. (Studio 1.04)
+- Dining chairs, bar stools and the Murphy bed stand on the floor at the game's own height, in Scene and on lots;
+  they were drawn sunk into it. Six pieces that gave an error when picked (two double beds, a single bed, a
+  fireplace and two floor lamps) now draw. (Studio 1.05)
+- Lots saved by the base game show all their furniture, doors and windows (they store things the older way, which
+  was skipped). The first lot opened after a start is as quick as the ones after it. (Studio 1.05)
 - **Part 6 of the 3D plan (the game's own rules):**
   - "Ages and birthdays now count down the way the game does. The tracker was reading each life stage's full length
     instead of the days left, so "grows up in" never went down. A Sim with 2 days left grows up after 3 more Sim
