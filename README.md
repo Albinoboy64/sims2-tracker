@@ -1246,7 +1246,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   left, so its countdowns never went down: in 82 saves of the owner's game it held
   only stage lengths, while 0xC2 reads 1 for Olive Specter and 0 for Johnny Smith,
   premade Sims near the end of their stage (research note `rules_g1_g4_g5.md`, from
-  the game's Age controller). Aspiration reward points are stored divided by 10 at
+  the game's Age controller). Checked in the game (Legacy, 11 Dec 2026): after one Sim
+  day 0xC2 went 28 → 27 (adult), 26 → 25 (elder) and 2 → 1 (baby) while 0x144 stayed;
+  after the third 6 pm the baby read −1 and stayed a baby while asleep, grew up the next
+  afternoon as a toddler with 3 of 3, and was at 2 after the next 6 pm. Aspiration reward points are stored divided by 10 at
   SDSC 0x14E; turn-ons and turn-offs are bit flags at 0x178/0x17A and 0x17C/0x17E
   (bits 0–13 follow the game's own list, later ones are 2 places on); genes come
   from each Sim's DNA record (hair 1 black, 2 brown, 3 blond, 4 red; key 6 the

@@ -204,6 +204,8 @@ def life_stage(d, ver):
 # stage's full length (person data 156), so its "days left" never went down; checked on the scratch saves (10 Dec
 # 2026): 0x144 held only stage lengths in 82 saves of the owner's game, while 0xC2 reads 1 for Olive Specter and 0
 # for Johnny Smith, the premade Sims every player sees near the end of their stage. Research note rules_g1_g4_g5.md.
+# Checked in the game (Legacy, 11 Dec 2026): one Sim day took 0xC2 from 28/26/2 to 27/25/1 (adult, elder, baby) with
+# 0x144 unchanged; after the third 6 pm the sleeping baby read -1, grew up on waking to a toddler at 3 of 3, then 2.
 O_AGE_DAYS_LEFT = 0xC2
 # The current stage's full length in days (person data 156, the age bar's size): baby 2, toddler 3, child 7, teen
 # 14, adult 28, elder 10-19 plus an aspiration bonus taken when they became an elder. An elixir that pushes the
