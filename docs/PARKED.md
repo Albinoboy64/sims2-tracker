@@ -109,14 +109,20 @@ For the next release that includes Studio; the owner decides when. Take each off
 
 ## Waiting on a later turn (3D plan A: dances)
 
-- **Peak speeds of Sims-style copies:** measured on the five golden clips (the median of each turn's top speed):
-  the head 73-109 degrees a second against the research's 204 for the game's dance heads; the upper arms had too
-  few turns (2-5 a clip) and too many tracking spikes to compare with its 318. Not tuned until the same measure
-  is run on the game's own dance clips, so the two are counted the same way.
+- **Peak speeds of Sims-style copies** (the median of each turn's top speed, turns of 10 degrees or more between
+  still moments, 15 frames a second): the copies' heads turn at 73-109 degrees a second on the five golden clips;
+  the game's own 105 dance clips, counted the same way, at 154 (middle half 105-223; the research's 204 counted
+  every key). Upper arms: the game's 325 and 335 (middle half about 136-700); the copies had too few turns (2-5 a
+  clip) and too many tracking spikes to compare. So a copied head moves at half to two-thirds of a game dancer's.
+  Not tuned: speeding it up would exaggerate the dancer's own movement, a change of look for the owner to decide.
+- **Quick sits under 1.2 s** (README Known issues): no clip to measure a change on. The CDC chair-stand clip's sits
+  all last 27-32 frames (1.8-2.1 s, all copied seated); the only shorter seated run on the clips at hand is Hiplet's
+  misread (8 frames at 32.2 s, a dancer on her toes seen from behind). The hips' drop doesn't tell them apart (hip
+  height over leg length: Hiplet's misread 0.72, the real sits 0.80-0.89), so the 18-frame rule stays.
 - **Part 3A items not reached in plan A's turn** (each needs a full Vroom Vroom remake, a new song or new clips):
   quick sits under 1.2 s (README Known issues), game moves stretched to land on the beat, dancers crossing in a
   shot, the people search's 1 in 6, the dark shot at 1:48, Sims drawn 3% short, the held-out song, and 1.02's
-  facing carry on a full remake. Copy from video's hard cases (a limb pointing at the camera, people half out of
+  facing carry on a full remake (quick sits and peak speeds: above). Copy from video's hard cases (a limb pointing at the camera, people half out of
   the picture, fast spins, walking away) need clips: a close-up dancer filmed from behind wasn't found on
   Wikimedia Commons in a first search.
 - **Tried, not adopted: the closest match for questions left unanswered** (music videos). A button gave each

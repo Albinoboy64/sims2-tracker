@@ -2003,9 +2003,12 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
     (18 / 23 moves); You da one 0.0616 / 0.0608, 0.0819 / 0.0809, 0.0262 / 0.0269; Ghana 0.0776 / 0.0772, 0.1008 /
     0.1009, 0.0580 / 0.0582. The game's shorter fade costs 0.2-2.7% jitter, 6% on Lindy.
   - Peak speeds of the Sims-style copies (the median of each turn's top speed, turns of 10 degrees or more between
-    still moments): the head 73-109 degrees a second on the five clips, against the research's 204 for the game's
-    dance heads; upper arms too few turns (2-5 a clip) and too spiky (87 to 2,408) to compare with its 318. Not
-    tuned: parked until the same measure runs on the game's own dance clips.
+    still moments): the head 73-109 degrees a second on the five clips; the game's own 105 dance clips counted the
+    same way 154 (middle half 105-223), upper arms 325 and 335. The copies' upper arms had too few turns (2-5 a clip)
+    and were too spiky (87 to 2,408) to compare. A copied head moves at half to two-thirds of the game's speed; not
+    tuned (it would exaggerate the dancer's movement; PARKED.md).
+  - Quick sits: the CDC clip's sits all last 27-32 frames; the only shorter seated run (Hiplet's misread, 8 frames)
+    has the hips lower (0.72 of leg length) than the real sits (0.80-0.89), so the 18-frame rule stays (PARKED.md).
   - The golden run is one clip at a time, so joins between movements aren't in it.
 - **Tried, not adopted:** "Use the closest for the rest" for music video questions: on Vroom Vroom's 143
   questions the performer wasn't in the shot for 94, and the closest was right in 36 of the other 49 (PARKED.md).
