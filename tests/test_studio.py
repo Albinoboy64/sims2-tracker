@@ -2768,8 +2768,9 @@ class StudioRoutes(TempCase):
         seen = set()
         for key, label, pets, dist, a, b in studio.PET_PAIRS:
             with self.subTest(pet=key):
-                self.assertNotIn(key, seen)
-                seen.add(key)
+                # (one entry per key for each pet letter: a cat's Play dead is its own, 1.05)
+                self.assertFalse({(key, l) for l in pets} & seen, key)
+                seen |= {(key, l) for l in pets}
                 self.assertTrue(pets and set(pets) <= set(studio.PET_LETTERS), pets)
                 for l in pets:   # (the same social, each side, for every pet it's offered for)
                     aa, bb = a.format(p=l), b.format(p=l)
@@ -2777,7 +2778,7 @@ class StudioRoutes(TempCase):
                 self.assertTrue(dist in ("shared", "held") or isinstance(dist, (int, float)), dist)
                 if dist == "held":   # (0.97: a puppy or kitten in the palm; a cat, and a pet being picked up, face the Sim)
                     self.assertTrue(key in studio.PET_HOLDS and "f" not in pets, key)
-        self.assertTrue(studio.PET_HOLDS <= seen)
+        self.assertTrue(studio.PET_HOLDS <= {k for k, _ in seen})
         self.assertEqual(len(r := self.req("GET", "/api/studio/kidpairs.json")[1]["pets"]), len(studio.PET_PAIRS))
         self.assertIn(["hold", "Hold them", "wk", "shared"], r)   # (a pet in the palm plays on the Sim's own spot)
         for q in ("pair=praise&aa=3&sa=f&pet=z", "pair=praise&aa=1&sa=f&pet=d", "pair=rubbelly&aa=3&sa=f&pet=f", "pair=praise&aa=3&sa=x&pet=d", "pair=praise&aa=3&sa=f&pet=dd"):
