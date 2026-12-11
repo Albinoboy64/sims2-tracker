@@ -2915,6 +2915,15 @@ class StudioRoutes(TempCase):
         got = studio._joined_anim([(held, 0.0), (free, 1000.0)], 2000)
         self.assertEqual(dict(got["ik"]["w_a"])[1500], 0.0)
         self.assertEqual(dict(got["bones"]["t"]["pos"][0])[1500], 1.0)
+        # (as face3d.hand_weights reads them: a hand target keyed without its weight is held, one carried over from
+        # another part isn't, and a plain reach weight a part doesn't key reaches fully)
+        own = {"ticks": 1000, "bones": {"l_handcontrol0": {"pos": line(0.0, 1.0, 1000) * 3}}, "ik": {}, "morphs": {}, "reach": {}}
+        other = {"ticks": 1000, "bones": {}, "ik": {}, "morphs": {}, "reach": {"l_handcontrol0": [(0, 0.5), (1000, 0.5)]}}
+        got = studio._joined_anim([(own, 0.0), (other, 1000.0)], 2000)
+        self.assertEqual(dict(got["ik"]["l_handcontrol0_a"])[500], 1.0)
+        self.assertEqual(dict(got["ik"]["l_handcontrol0_a"])[1500], 0.0)
+        self.assertEqual(dict(got["reach"]["l_handcontrol0"])[500], 1.0)
+        self.assertEqual(dict(got["reach"]["l_handcontrol0"])[1500], 0.5)
         # (1.05) the tosses: start, both loops and the end, in order, for each half
         toss = next(p for p in studio.PET_PAIRS if p[0] == "toss")
         self.assertEqual(studio._pet_names(toss, "f", 1), tuple("f2a-soc-play-tossinair-" + s for s in ("start", "loop1", "loop2", "stop")))

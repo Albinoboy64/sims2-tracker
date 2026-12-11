@@ -1548,7 +1548,7 @@
         const spot = {x: p.x + c * o[0] - sn * o[1], y: p.y + sn * o[0] + c * o[1], turn: tt + o[3]};
         simRec(i).seat = null; Object.assign(simRec(i).place, spot);
         if (key === "cribput") { simRec(j).seat = {item: k, slot: 0}; simRec(j).stance = "u-cribawake"; }   // (where they'll be after)
-        else if (key === "cribget") { simRec(j).seat = null; simRec(j).stance = ""; }
+        // (lifting out: still in the crib until the clip ends, so Stop or a reload partway leaves them there; me.after)
         if (key !== "cribtuck") { simRec(j).with = ""; act(j).pending = null; }
         Object.assign(simRec(j).place, spot);
       } else if (info[2] === "sofa" || info[2] === "bed") {
@@ -1572,10 +1572,11 @@
       // carrier turned as the clip does (half round, to walk away), and lifting out goes on into carrying them
       me.after = () => {
         const ended = performance.now() - t0 >= me.loopMs;
-        if (key !== "cribget") seatPlace(j);
+        if (key === "cribget" && ended) { simRec(j).seat = null; simRec(j).stance = ""; S.dirty = true; }   // (out, where the clip left them)
+        else seatPlace(j);
         if (got.turned && key !== "cribtuck" && ended) { simRec(i).place.turn = (simRec(i).place.turn || 0) + got.turned; S.dirty = true; }
         // (the baby's own pose for where they are now, in the crib or out of it, fetched as choosing a use does)
-        if (key === "cribput" || (key === "cribget" && !ended)) setTimeout(() => { if (S.open && !S.playing) refresh(); }, 0);
+        if (key !== "cribtuck") setTimeout(() => { if (S.open && !S.playing) refresh(); }, 0);
       };
       if (key === "cribget") {
         me.then = "bcarry";
@@ -1585,7 +1586,11 @@
     place(); sideAndTop();
     const tick = now => {
       if (S.playing !== me || !S.open || !S.view) return;
-      if (me.then && now - t0 >= me.loopMs) { playPair(me.then); return; }
+      if (me.then && now - t0 >= me.loopMs) {   // (goes on only while the same two are chosen; otherwise it stops there)
+        const sel = selSims(), same = sel.length === 2 && sel.every(k => k === i || k === j);
+        if (same) playPair(me.then); else stopPlay();
+        return;
+      }
       for (const [x, r] of runs) {
         const ms = now - t0, at = r.frameAt(ms), face = r.faceAt(at), fadeMs = M.fadeMs(r.frames * 1000 / r.fps);
         let bones = r.bonesAt(at);

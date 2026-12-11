@@ -3890,6 +3890,8 @@ def _crib_baby(planner, key, files, halves, k):
             return None
         an = F.scaled_pair_anim(an, k, kb)
         if where == "hand":   # (hung from the carrier's belly point over the carrier's same stretch of time)
+            if abs(min(T, at + an["ticks"]) - at - an["ticks"]) > 1000 / F.ANIM_FPS:   # (the carrier's stretch must be
+                return None   # the part's own length, or the baby would lag or be left in the air; the game's fit exactly)
             an = _hung_baby(an, bsk, _cut_anim(carrier, at, min(T, at + an["ticks"])), csk, CRIB_HOLD)
         else:
             an = _root_framed(an, bsk, sq, sp)
@@ -3968,9 +3970,10 @@ def _joined_anim(parts, total, loop_last=False):
         for t in times:
             an, u = part_at(t)
             keys = get(an)
-            if not keys and missing is not None:   # (a weight a part doesn't key is 0 there: that target isn't held)
-                out.append((t, missing))
-                last = missing
+            if not keys and missing is not None:   # (a weight a part doesn't key: what face3d takes it as there)
+                v = missing(an)
+                out.append((t, v))
+                last = v
                 continue
             if not keys:   # (a bone a part doesn't key holds where the part before left it, or the next one starts)
                 i = next(j for j, (a, _) in enumerate(parts) if a is an)
@@ -3995,10 +3998,20 @@ def _joined_anim(parts, total, loop_last=False):
         kinds = list(dict.fromkeys(kd for an, _ in parts for kd in an["bones"].get(b, {})))
         bones[b] = {kd: [joined(lambda an, b=b, kd=kd, c=c: (an["bones"].get(b, {}).get(kd) or [[], [], []])[c] if len((an["bones"].get(b, {}).get(kd) or [])) > c else [], turn=kd == "rot")
                          for c in range(max(len(an["bones"].get(b, {}).get(kd) or []) for an, _ in parts))] for kd in kinds}
-    def joined_map(field, missing=None):
-        keys = list(dict.fromkeys(m for an, _ in parts for m in (an.get(field) or {})))
-        return {m: joined(lambda an, m=m: (an.get(field) or {}).get(m), missing=missing) for m in keys}
-    return dict(first, ticks=total, bones=bones, ik=joined_map("ik", 0.0), morphs=joined_map("morphs"), reach=joined_map("reach", 0.0))
+    def joined_map(field, missing=None, more=()):
+        keys = list(dict.fromkeys([m for an, _ in parts for m in (an.get(field) or {})] + list(more)))
+        return {m: joined(lambda an, m=m: (an.get(field) or {}).get(m), missing=missing and (lambda an, m=m: missing(an, m))) for m in keys}
+    # A hand target's weight a part doesn't key is what face3d.hand_weights takes it as: held (1) where the part keys
+    # the target's place, not held (0) where it doesn't (its place is carried over from a neighbouring part, so it
+    # mustn't count as held). A target some part doesn't key gets its weight written out for that reason. The plain
+    # reach weight a part doesn't key is 1, the arm reaching as far as its targets say (_hand_aim's no cap).
+    held = lambda an, m: 1.0 if "pos" in an["bones"].get(m[:-2], {}) else 0.0   # noqa: E731
+    targets = {b for an, _ in parts for b in an["bones"] if re.fullmatch(r"[lr]_handcontrol\d", b)}
+    patchy = [b + "_a" for b in sorted(targets) if any("pos" not in an["bones"].get(b, {}) for an, _ in parts)]
+    # (The reach chains are the first part's, as the parts' own are today: the tosses' start names every target the
+    # loops do, plus its free ones.)
+    return dict(first, ticks=total, bones=bones, ik=joined_map("ik", held, patchy), morphs=joined_map("morphs"),
+                reach=joined_map("reach", lambda an, m: 1.0))
 
 
 def pair_prop(planner, key, age, sex, who):
