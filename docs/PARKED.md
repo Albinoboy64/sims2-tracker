@@ -6,6 +6,12 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 
 Last checked: 6 December 2026, at 7.80.
 
+## What's new, ready for the next release
+
+Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
+- 3D animations play with the game's own timing and smooth curves, so dances, poses and the Photo studio move as they
+  do in the game. (Studio 1.04)
+
 ## Small tidy-ups
 
 - **For the Studio release (7.83):** add to What's new, from Studio 0.78: "Custom content: Look inside every

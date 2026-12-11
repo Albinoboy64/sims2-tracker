@@ -1107,8 +1107,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   the sides.
 - **Whole-body animations** (found 10 December 2026, to be fixed next): switching
   animations cuts straight over, where the game fades over a quarter of a second;
-  one-off animations loop round, where the game holds their last pose; and some
-  run up to a frame early (1,366 clips are more than 0.1 s out by the end).
+  and one-off animations loop round, where the game holds their last pose.
 - **Elders in borrowed adult poses** get an added stoop the game doesn't give
   them; it will be taken out.
 - **Photo studio bed spots** are worked out from the bed's shape (0.77 m from the
@@ -1661,7 +1660,16 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   bones). An animation (cAnimResourceConst; layout learnt from the OpenTS2
   project's notes, keyframe packing confirmed in the decompiled game: packed
   kinds 0/4/12 evenly spaced /128 /1024 /4096, 1/5/13 timed /128 /2048 /8192
-  with 17-bit values, 16-18 floats, ticks in milliseconds, 30 keys a second)
+  with 17-bit values, 16-18 floats, ticks in milliseconds, 30 keys a second;
+  Studio 1.04: evenly spaced key i is at round(i x 33.333332 + 0.16666667) ms
+  worked out in more than single precision, so 0, 33, 67, 100, 133 ms, and the
+  channel's own length field is ignored, as the game ignores it; timed keys carry
+  curve slopes, one used both ways for kinds 1/5/13 and 17, an in and an out slope
+  for kinds 2/6/14 and 18, drawn as the game's Hermite curve; before the first key
+  the first value holds, after the last the last, and a clip's clock stops at the
+  length in its header, which 5,318 clips key past. Checked against the research's
+  values worked out from the decompiled game (`tools/playback_check.py`, 22 checks
+  within 0.00001))
   sets bones' turns as x, y, z degrees (x first) and places, replacing the rest
   values. Arms and legs mostly aren't keyed: the animation places the hand and
   foot targets in the room ("handcontrol0", "foot_ikctr") and poles for the

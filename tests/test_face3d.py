@@ -331,6 +331,97 @@ class Face3dTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             face3d.read_anim(b"no animation here")
 
+    def test_evenly_spaced_keys_at_the_games_times(self):
+        # Studio 1.04 (R16, the game's key decoder): key i at ROUND(i * 33.333332f + 0.16666667f) in more than float32
+        # precision. Key 1 is at 33 (a plain round(i * 33.333 + 0.167) gives 34), and the channel's own length is
+        # ignored: before 1.04 the keys were spread over it, so most clips ran up to a frame early
+        self.assertEqual([face3d._baked_tick(i) for i in range(10)], [0, 33, 67, 100, 133, 167, 200, 233, 267, 300])
+        self.assertEqual([face3d._baked_tick(i) for i in (30, 49, 50, 97, 98, 100)], [1000, 1633, 1667, 3233, 3267, 3333])
+        d = self._anim("auskel", [("l_calf", 3, [(0x00, [(0, 0.0), (0, 1.0), (0, 2.0), (0, 3.0)]), (0x00, [(0, 0.0)]), (0x00, [(0, 0.0)])])],
+                       ticks=200)   # (the channel's length field says 200: four keys spread over it were 0, 50, 100, 150)
+        keys = face3d.read_anim(d)["bones"]["l_calf"]["rot"][0]
+        self.assertEqual([t for t, _ in keys], [0, 33, 67, 100])
+        self.assertAlmostEqual(face3d._key_at(keys, 50), 1.5, places=6, msg="straight between evenly spaced keys")
+
+    # (Studio 1.04) segments of real clips as R16 reads them (TS2Anthropometry data/playback_check_values.json): the keys
+    # either side, with their stored slopes (in, out as u16), and the game's value between; tools/playback_check.py
+    # checks the same rows in the game's own files
+    R16 = [  # (t0, v0, in0, out0, t1, v1, in1, out1, t, value)
+        (1733, -53.9296875, 0xAF01, 0xAF01, 2066, -49.09375, 0xBAB2, 0xBAB2, 1800, -53.3958268591842),   # kind 1: one slope both ways
+        (2433, -57.625, 0xBB4F, 0xBB4F, 2733, -53.40625, 0x4242, 0x4242, 2672, -54.60534428800795),
+        (500, -22.0, 0xD3C2, 0xD6DC, 600, 0.5625, 0x53FD, 0x5706, 556, -23.326909499999996),   # kind 2: in, then out
+        (800, -54.3984375, 0x4FA1, 0x5B23, 900, -5.703125, 0x5721, 0x5247, 834, -24.07879034375),
+        (3800, -146.875, 0x4F13, 0x4EA2, 3900, -132.2421875, 0x46D1, 0xBF6F, 3850, -138.05178833007812),   # a-dance-hula
+        (0, 100.0, 0xC667, 0xC667, 4405, 6.58681583404541, 0xBB88, 0xBB88, 3905, 10.74570932185162),   # 0x11 float
+        (1743, 0.6568926572799683, 0xAA6C, 0xAA6C, 2062, 0.319072961807251, 0x1FBC, 0x1FC0, 1961, 0.3900743294385148),   # 0x12
+        (2873, 0.8987926840782166, 0, 0, 3134, 0.8836472630500793, 0x9B30, 0x9B30, 2942, 0.8965031358841552)]
+
+    def test_timed_keys_drawn_as_the_games_curve(self):
+        # Studio 1.04 (R11, R16): a timed key's slopes as the game stores them, and the Hermite curve between keys
+        # (m0 = the out slope x the span, m1 = the next key's in slope x the span); within 0.00001 of the game's values
+        self.assertEqual(face3d._slope(0x5265), 0.29931640625)
+        self.assertEqual(face3d._slope(0xD6DC), -0.71484375)
+        self.assertEqual(face3d._slope(0), 0.0)
+        for t0, v0, i0, o0, t1, v1, i1, o1, t, want in self.R16:
+            keys = face3d.Keys([(t0, v0), (t1, v1)], [(face3d._slope(i0), face3d._slope(o0)), (face3d._slope(i1), face3d._slope(o1))])
+            self.assertAlmostEqual(face3d._key_at(keys, t), want, delta=1e-5, msg="at %d" % t)
+            self.assertEqual(face3d._key_at(keys, t0 - 50), v0, "before the first key: its value")
+            self.assertEqual(face3d._key_at(keys, t1 + 50), v1, "after the last key: its value")
+            self.assertEqual(face3d._key_at(keys, t1), v1, "on a key: its value")
+        # swapping a key's in and out slopes changes the curve (kind 2's slots matter)
+        t0, v0, i0, o0, t1, v1, i1, o1, t, want = self.R16[2]
+        swapped = face3d.Keys([(t0, v0), (t1, v1)], [(face3d._slope(o0), face3d._slope(i0)), (face3d._slope(o1), face3d._slope(i1))])
+        self.assertGreater(abs(face3d._key_at(swapped, t) - want), 0.01)
+        self.assertAlmostEqual(face3d._key_at([(t0, v0), (t1, v1)], t), v0 + (v1 - v0) * (t - t0) / (t1 - t0), msg="a plain list is drawn straight")
+
+    def test_slopes_read_from_their_slots(self):
+        # R11: kind 1 one slope at +4; kind 2 in at +4, out at +6; the float kinds 0x11 one at +6, 0x12 in at +6, out at +8
+        def read(packed, raw):
+            return face3d._anim_keys(face3d._Reader(raw, 0), 1, packed)
+        k1 = read(0x01, struct.pack("<HhH", 100, -6903, 0xAF01))   # (/128, the 17-bit value's low bit 0)
+        self.assertEqual(list(k1), [(100, -6903 * 2 / 128)])
+        self.assertEqual(k1.slopes, [(face3d._slope(0xAF01),) * 2])
+        k2 = read(0x02, struct.pack("<HhHH", 500 | 0x8000, -5632, 0xD3C2, 0xD6DC))   # (the time's top bit: the value's lowest)
+        self.assertEqual(list(k2), [(500, (-5632 * 2 + 1) / 128)])
+        self.assertEqual(k2.slopes, [(face3d._slope(0xD3C2), face3d._slope(0xD6DC))])
+        f1 = read(0x11, struct.pack("<HfH", 4405, 6.5, 0xBB88))
+        self.assertEqual((list(f1), f1.slopes), ([(4405, 6.5)], [(face3d._slope(0xBB88),) * 2]))
+        f2 = read(0x12, struct.pack("<HfHH", 2062, 0.25, 0x1FBC, 0x1FC0))
+        self.assertEqual((list(f2), f2.slopes), ([(2062, 0.25)], [(face3d._slope(0x1FBC), face3d._slope(0x1FC0))]))
+
+    def test_a_clips_clock_stops_at_its_header_length(self):
+        # R6/R16: a one-off's time stops at the header's length; a channel keyed past it (5,318 of the game's clips)
+        # is held at the header's moment, never its last key (a2o-sloppy-trashsalvage-start: 181.50, not 156.54)
+        sk = face3d.read_skeleton(self._skeleton(self.LEG))
+        an = face3d.read_anim(self._anim("auskel", [("root_trans", 4, [(0x10, [(0, 0.0)]), (0x10, [(0, 0.0)]), (0x10, [(0, 0.9), (0, 0.92), (0, 0.94), (0, 0.98)])])],
+                                         ticks=80))   # (the hips' height keyed at 0, 33, 67 and 100: the last past the end)
+        at = lambda tick: face3d.pose_skeleton(sk, an, tick)[1]   # noqa: E731 (the hips)
+        self.assertEqual(at(500), at(80))
+        self.assertAlmostEqual(at(500)[1][2], 0.94 + 0.04 * (80 - 67) / 33, places=5, msg="held at 80 ms, between its keys")
+
+    def test_helpers_keep_the_curve(self):
+        # Studio 1.04: a helper that sizes or moves a clip by one amount keeps each key's slopes (scaled with it); one
+        # that changes values another way samples the curve at the game's evenly spaced times, drawn straight
+        curve = face3d.Keys([(0, 1.0), (300, 2.0)], [(0.0, 0.01), (0.002, 0.0)])
+        m = face3d.keys_mapped(curve, 2.0, 0.5)
+        self.assertEqual(m.slopes, [(0.0, 0.01 * 2.0), (0.002 * 2.0, 0.0)])
+        for t in (0, 77, 150, 299):
+            self.assertAlmostEqual(face3d._key_at(m, t), face3d._key_at(curve, t) * 2 + 0.5, places=9)
+        r = face3d.keys_resampled(curve, lambda v: -v)
+        self.assertFalse(getattr(r, "slopes", None))
+        self.assertEqual([t for t, _ in r][:4], [0, 33, 67, 100])
+        self.assertEqual(r[-1], (300, -2.0))
+        self.assertAlmostEqual(face3d._key_at(r, 133), -face3d._key_at(curve, 133), places=9)
+        self.assertEqual(face3d.keys_resampled([(0, 1.0), (40, 3.0)], lambda v: v * 2), [(0, 2.0), (40, 6.0)], "straight keys keep their times")
+        an = {"ticks": 300, "ik": {}, "bones": {"root_trans": {"pos": [curve, curve, curve]}, "l_handcontrol0": {"pos": [curve, curve, curve]}}}
+        sc = face3d.scaled_anim(an, 0.9)
+        self.assertEqual(sc["bones"]["root_trans"]["pos"][2].slopes, [(0.0, 0.01 * 0.9), (0.002 * 0.9, 0.0)])
+        self.assertIs(sc["bones"]["root_trans"]["pos"][0], curve, "across the floor: untouched")
+        self.assertTrue(sc["bones"]["l_handcontrol0"]["pos"][1].slopes, "a hand's reach forward: scaled, curve kept")
+        self.assertFalse(getattr(sc["bones"]["l_handcontrol0"]["pos"][2], "slopes", None), "its height (only above the floor): sampled")
+        pa = face3d.scaled_pair_anim(an, 0.9, 0.95)
+        self.assertEqual([c.slopes[0][1] for c in pa["bones"]["root_trans"]["pos"]], [0.01 * 0.9, 0.01 * 0.9, 0.01 * 0.95])
+
     def test_joint_orientations_come_before_the_keyed_turn(self):
         # 7.72: a bone's cBoneDataExtension holds a joint orientation (the collarbones -14 degrees about x): an
         # animation's turn comes after it, so the game's standing pose leaves the collarbones at rest (no hunch)
@@ -958,8 +1049,9 @@ class Face3dTests(unittest.TestCase):
         m = face3d.morph_frames(an)
         self.assertEqual(m["names"], ["l_ycorner"], "a channel that never moves is left out")
         data = struct.unpack("<%df" % face3d.ANIM_FPS, base64.b64decode(m["data"]))
-        # (plain keys are spread evenly over the length: here at 0 and 500 ms; 200 ms is 0.4 of the way)
-        self.assertAlmostEqual(data[round(0.2 * face3d.ANIM_FPS)], 0.4, places=5)
+        # (Studio 1.04: evenly spaced keys come at the game's own times, 0 and 33 ms here, whatever the clip's length;
+        # before, they were spread over it, at 0 and 500 ms)
+        self.assertEqual((data[0], data[1], data[round(0.2 * face3d.ANIM_FPS)]), (0.0, 1.0, 1.0))
         self.assertIsNone(face3d.morph_frames({"ticks": 1000, "morphs": {}}))
         keys = [k for k, _, _ in face3d.FACE_ANIMS]
         self.assertEqual(len(keys), len(set(keys)))
@@ -1203,7 +1295,9 @@ class Face3dTests(unittest.TestCase):
             + struct.pack("<3H", 0x8000, 1024, 0) + struct.pack("<3H", 0x8000 | 400, 3072, 0) \
             + struct.pack("<h", 0) + struct.pack("<3H", 0, 2048, 0)
         d = b"cAnimResourceConst....faceblends\x00\xf0\x05\xba\x11" + names + recs + keys
-        self.assertEqual(face3d.facepose(d), {"l_growl": 0.5, "y_nose": 0.5, "zb_mouth": 0.5},
+        # (Studio 1.04: a time's top bit is the value's lowest bit, as read_anim reads it, so y_nose's keys are 2049
+        # and 6145 of 8192, and its middle 0.5001)
+        self.assertEqual(face3d.facepose(d), {"l_growl": 0.5, "y_nose": 0.5001, "zb_mouth": 0.5},
                          "halfway between the first key and the held one at tick 200 of 400, not the first key")
 
     def test_young_adult_shows_their_young_adult_face(self):

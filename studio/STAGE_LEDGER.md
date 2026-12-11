@@ -1958,6 +1958,44 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
 - Found while checking: the bed cuddle, children together and pets with Sims were already in Studio's Scene
   (0.36-0.38); PARKED.md updated.
 
+### 1.04, the game's key times and curves (11 Dec; 3D plan Parts 0 and 1a-1c)
+- **Measuring first (Part 0).** `tools/face_regress.py` gains `anims` (1,766 outputs: every offered animation, body,
+  couple and furniture pose, Studio's uses, every 8th move, the dance library, pairs, kid and pet pairs, face
+  animations, expressions, pet expressions and four pets' animations, for every age and both sexes; hashes plus every
+  5th frame thinned, so `compare` sizes a change in mm and degrees; 3 minutes on 8 workers) and `offers` (every list
+  a player is offered, per age and sex, two-Sim interactions and Studio's pairs included; `compare` names what was
+  gained or lost). `tools/playback_check.py` works out the research's R16 values from the game's own clips.
+- **1a key times.** Evenly spaced keys at the game's own times (key i at round(i x 33.333332 + 0.16666667) in more
+  than float32 precision: 0, 33, 67, 100, 133 ms), not spread over the channel's own length field, which the game
+  never reads. A clip's clock stops at its header length (5,318 clips key past it).
+- **1b curves.** Timed keys keep their stored slopes (kind 1 one slope both ways; kind 2 in and out; the float kinds
+  0x11 and 0x12) and are drawn as the game's Hermite curve (`Keys`, `_key_at`). Helpers that size or shift a clip by
+  one amount keep the slopes (`keys_mapped`: scaled_pair_anim, the hips' height and hands' reach in scaled_anim,
+  stooped_anim, `_shifted`, `_lifted`, `_held_targets`); those that change values another way sample the curve at
+  the game's times (`keys_resampled`: a hand's height in scaled_anim and `_held_targets`). `facepose` reads its keys
+  with the shared decoder, so a time's top bit is the value's lowest bit, as everywhere else.
+- **1c one frame count.** `anim_frame_count` (round half up, as the page) in `anim_frames`, `anim_plays`,
+  `morph_frames` and `face_anim`. Checking every frame in `anim_plays` (0.3 s more for an adult's list) dropped the
+  hand kiss: at 4.2 s its kisser's left hand hands over to a target 85 cm away at a weight of exactly 0.5, which
+  today's switch at 0.5 can't reach. So the 40-moment check stays until hands blend by weight (1d).
+- **Checks.** `playback_check.py`: 22 of 22 within 0.00001 (20 rows, the hula recheck, and the clock stopping at the
+  header: a2o-sloppy-trashsalvage-start holds 181.50 past 3,250 ms, not its last key's 156.54). Slopes read over all
+  25,043 clips: median ratio to the neighbours' central difference 0.999 (as the research), 60.3% within 2% on the
+  adults' dances (the research: 73-80% on 49 of them), 47.2% over every clip. Unit tests on made-up keys (the game's
+  times, every slope slot, the curve, the clock, the helpers).
+- **Regression (anims, 1,702 outputs before the pets were added).** Changed: animations 103 of 160 (median 84 mm),
+  every dance clip, moves 112 of 142, pairs 58 of 58, kid pairs 37 of 52, pet pairs 37 of 38, uses 88 of 112, the
+  Create-a-Sim idles held mid-clip (34 of 250 body poses, median 7 mm), face animations 12 of 26, still expressions
+  8 of 18 (largest 0.063: the embarrassed smile's nose, 1.0 to 1.063, the curve's own overshoot), pet faces 23 of 34.
+  Unchanged: Standing, the photo, couple and furniture poses (216 of 250 body poses; 144 of 144 couple poses), and the
+  quick set's faces and babies (63 hashes: only the pets' breathe and the expressions changed). Offered lists
+  identical, hand kiss included. Feet: one pair (a teen and an elder fighting) dips 4 mm below the floor.
+- **Large moves explained.** The biggest (up to 1.06 m on one frame, a rave move) are the old reader landing a frame
+  half-way through a stored jump of nearly 360 degrees (r_upperarm x from 100.85 to -250.15 between two keys 33 ms
+  apart); with the game's times the frames land on the keys.
+- Left: how the game blends between two keys that jump by nearly a whole turn (listed for the research chat); clips moving
+  more than 2 cm are looked at on screen with 1d, when hands blend.
+
 ### 1.03, review fixes (10 Dec)
 - A read-only review (another agent, given the code and no conclusions) of 0.89-1.02's dance, couple, beat and
   carry code: five findings, all confirmed, plus two edge cases; all fixed.

@@ -27,7 +27,7 @@ import time
 
 import safefile
 
-VERSION = "1.03"
+VERSION = "1.04"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -2431,7 +2431,7 @@ def _held_targets(planner, files, entry, k, tick):
     if abs(k - 1.0) > 1e-9:   # (its root up and forward by the Sim's size, across as it is: as the hand targets are)
         ch = oan["bones"].get("root_trans")
         if ch and "pos" in ch:
-            ch = dict(ch, pos=[ch["pos"][0], [(t, v * k) for t, v in ch["pos"][1]], [(t, v * k if v > 0 else v) for t, v in ch["pos"][2]]])
+            ch = dict(ch, pos=[ch["pos"][0], face3d.keys_mapped(ch["pos"][1], k), face3d.keys_resampled(ch["pos"][2], lambda v: v * k if v > 0 else v)])
             oan = dict(oan, bones=dict(oan["bones"], root_trans=ch))
     W = {}
     face3d.pose_skeleton(osk, oan, tick, world_out=W)
@@ -3270,13 +3270,14 @@ def _held_pet(pet, psk, carrier, csk, side="l"):
 def _shifted(anim, dx, dy, dz, sk):
     """(0.41) An animation moved by (dx, dy, dz): its root and its targets made where the Sim stands (feet, poles,
     first hand targets), as _lifted raises one."""
+    import face3d
     rest = list((sk.get("root_trans") or {}).get("t") or [0.0, 0.0, 0.0])
     d = (dx, dy, dz)
     bones = {}
     for name, ch in anim["bones"].items():
         ch = dict(ch)
         if "pos" in ch and len(ch["pos"]) == 3 and (name == "root_trans" or re.search(r"ikctr|ikpole|handcontrol0$", name)):
-            ch["pos"] = [[(t, v + d[c]) for t, v in ch["pos"][c]] or [(0, (rest[c] if name == "root_trans" else 0.0) + d[c])] for c in range(3)]
+            ch["pos"] = [face3d.keys_mapped(ch["pos"][c], add=d[c]) or [(0, (rest[c] if name == "root_trans" else 0.0) + d[c])] for c in range(3)]
         bones[name] = ch
     if "pos" not in bones.get("root_trans", {}):
         bones["root_trans"] = dict(bones.get("root_trans", {}), pos=[[(0, rest[c] + d[c])] for c in range(3)])
@@ -3331,12 +3332,13 @@ def _lifted(anim, up, sk):
     """(0.37) An animation raised by up metres: its root, its foot and hand pole targets and its first hand targets
     (made where the Sim stands), not its second targets (on the other Sim). A root or height the animation doesn't
     key is given one: the skeleton's resting place, raised."""
+    import face3d
     rest = list((sk.get("root_trans") or {}).get("t") or [0.0, 0.0, 0.0])
     bones = {}
     for name, ch in anim["bones"].items():
         ch = dict(ch)
         if "pos" in ch and len(ch["pos"]) == 3 and (name == "root_trans" or re.search(r"ikctr|ikpole|handcontrol0$", name)):
-            ch["pos"] = [ch["pos"][0], ch["pos"][1], [(t, v + up) for t, v in ch["pos"][2]] or [(0, (rest[2] if name == "root_trans" else 0.0) + up)]]
+            ch["pos"] = [ch["pos"][0], ch["pos"][1], face3d.keys_mapped(ch["pos"][2], add=up) or [(0, (rest[2] if name == "root_trans" else 0.0) + up)]]
         bones[name] = ch
     if "pos" not in bones.get("root_trans", {}):
         bones["root_trans"] = dict(bones.get("root_trans", {}), pos=[[(0, rest[0])], [(0, rest[1])], [(0, rest[2] + up)]])

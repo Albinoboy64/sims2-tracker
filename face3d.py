@@ -1186,10 +1186,11 @@ def facepose(d):
             cnt, fmt = struct.unpack("<H", cnt)[0], struct.unpack("<H", fmt)[0]
             if fmt == 0x0C and cnt == 1:
                 keys = [(0, struct.unpack_from("<h", d, q)[0])]; q += 2
-            elif fmt == 0x0D and 1 <= cnt <= 64:
-                keys = [(t & 0x7FFF, v) for t, v, _ in struct.iter_unpack("<Hhh", d[q:q + 6 * cnt])]; q += 6 * cnt
-                if len(keys) != cnt:
-                    return None
+            elif fmt == 0x0D and 1 <= cnt <= 64:   # (Studio 1.04: read as read_anim reads kind 1 keys, slopes and all)
+                r = _Reader(d, q)
+                keys = _anim_keys(r, cnt, fmt)
+                keys = keys_mapped(keys, 4096)   # (/8192 per 17 bits; the weights below are /4096)
+                q = r.o
             else:
                 return None
             chans.append((name, keys))
@@ -1200,7 +1201,7 @@ def facepose(d):
     mid = max((t for _, keys in chans for t, _ in keys), default=0) / 2
     out = {}
     for name, keys in chans:
-        v = _key_at(sorted(keys), mid)
+        v = _key_at(keys, mid)
         if v:
             out[name] = round(v / 4096, 4)
     return out
@@ -2160,11 +2161,10 @@ _FACE_TARGETS = ("faceblends", "topteethblends", "botteethblends")   # an animat
 _PET_FACE_TARGETS = ("dufaceblends", "lufaceblends", "fufaceblends", "wufaceblends", "kufaceblends")
 
 
-def read_anim(d):
-    """{"ticks": length (milliseconds), "skeleton": its name, "bones": {bone name: {"rot": [keys x, keys y, keys z],
-    "pos": [...]}}, "ik": {name: weight keys}} of a Sim animation (the body only: the target named after its
-    skeleton; keys are [(tick, value), ...]). ValueError for anything else, so an animation this reader doesn't
-    understand is left out, never drawn wrong."""
+def _anim_parse(d):
+    """(Studio 1.04: read_anim's reading on its own, so any clip's channels can be had, an object's too) (ticks, the
+    skeleton's name, the reference stretch, [(target name, [{"name", "flags", "keys": [one key list per
+    component]}])]). ValueError if it isn't an animation this reader understands."""
     k = d.find(b"cAnimResourceConst")
     if k < 0:
         raise ValueError("not an animation")
@@ -2198,44 +2198,97 @@ def read_anim(d):
         for t in targets:
             for c in t[3]:
                 c["comp"] = [r.take("HBBI")[:2] for _ in range((c["flags"] >> 29) & 7)]
-        # "ref": the stretch the clip was made at (header float 8): 0.94 on the game's teen-made clips (nearly every
-        # t-, t2t- and t2o- one and about 700 adults'), 1 on the rest; anim_scale divides by it, as the game does
-        ref = f9[7] if 0.5 <= f9[7] <= 2.0 else 1.0
-        out = {"ticks": ticks, "skeleton": skeleton, "bones": {}, "ik": {}, "morphs": {}, "ref": ref}
-        pet = {}
+        # (Studio 1.04, R11) the channel's own 15-bit length (flags & 0x7FFF) is never read by the game: its evenly
+        # spaced keys come at fixed times (_baked_tick), and the clip stops at the header's length
         for t in targets:
             for c in t[3]:
-                kind = (c["flags"] >> 22) & 7
-                dur = (c["flags"] & 0x7FFF) or ticks
-                keys = [_anim_keys(r, nk, packed, dur) for nk, packed in c["comp"]]
-                if t[2] in _FACE_TARGETS and kind == 0 and len(keys) == 1:   # the face's blend shapes (expressions)
-                    out["morphs"][c["name"]] = keys[0]
-                    continue
-                if t[2] in _PET_FACE_TARGETS and kind == 0 and len(keys) == 1:
-                    pet[c["name"]] = keys[0]
-                    continue
-                if t[2] != skeleton:   # the body (auskel, tuskel, cuskel, puskel: the animation names its skeleton)
-                    continue
-                if kind == 3 and len(keys) == 3:
-                    out["bones"].setdefault(c["name"], {})["rot"] = keys
-                elif kind == 4 and len(keys) == 3:
-                    out["bones"].setdefault(c["name"], {})["pos"] = keys
-                elif kind == 0 and len(keys) == 1 and c["name"].endswith("_a"):
-                    out["ik"][c["name"]] = keys[0]
-        if pet:
-            out["petmorphs"] = pet
+                c["keys"] = [_anim_keys(r, nk, packed) for nk, packed in c["comp"]]
     except (struct.error, IndexError, UnicodeDecodeError) as e:
         raise ValueError("unreadable animation: %s" % e)
+    # "ref": the stretch the clip was made at (header float 8): 0.94 on the game's teen-made clips (nearly every
+    # t-, t2t- and t2o- one and about 700 adults'), 1 on the rest; anim_scale divides by it, as the game does
+    ref = f9[7] if 0.5 <= f9[7] <= 2.0 else 1.0
+    return ticks, skeleton, ref, [(t[2], t[3]) for t in targets]
+
+
+def anim_channels(d):
+    """(Studio 1.04) {"ticks", "skeleton", "targets": {target name: [{"name", "kind" (3 turn, 4 place, 0 one
+    value...), "keys": [key list per component]}]}} of any animation (a Sim's or an object's): the keys as the game
+    reads them, for checks against its own values. A bone can have a turn and a place channel of the same name."""
+    ticks, skeleton, ref, targets = _anim_parse(d)
+    return {"ticks": ticks, "skeleton": skeleton,
+            "targets": {n: [{"name": c["name"], "kind": (c["flags"] >> 22) & 7, "keys": c["keys"]} for c in chans] for n, chans in targets}}
+
+
+def read_anim(d):
+    """{"ticks": length (milliseconds), "skeleton": its name, "bones": {bone name: {"rot": [keys x, keys y, keys z],
+    "pos": [...]}}, "ik": {name: weight keys}} of a Sim animation (the body only: the target named after its
+    skeleton; keys are [(tick, value), ...]). ValueError for anything else, so an animation this reader doesn't
+    understand is left out, never drawn wrong."""
+    ticks, skeleton, ref, targets = _anim_parse(d)
+    out = {"ticks": ticks, "skeleton": skeleton, "bones": {}, "ik": {}, "morphs": {}, "ref": ref}
+    pet = {}
+    for tname, chans in targets:
+        for c in chans:
+            kind = (c["flags"] >> 22) & 7
+            keys = c["keys"]
+            if tname in _FACE_TARGETS and kind == 0 and len(keys) == 1:   # the face's blend shapes (expressions)
+                out["morphs"][c["name"]] = keys[0]
+                continue
+            if tname in _PET_FACE_TARGETS and kind == 0 and len(keys) == 1:
+                pet[c["name"]] = keys[0]
+                continue
+            if tname != skeleton:   # the body (auskel, tuskel, cuskel, puskel: the animation names its skeleton)
+                continue
+            if kind == 3 and len(keys) == 3:
+                out["bones"].setdefault(c["name"], {})["rot"] = keys
+            elif kind == 4 and len(keys) == 3:
+                out["bones"].setdefault(c["name"], {})["pos"] = keys
+            elif kind == 0 and len(keys) == 1 and c["name"].endswith("_a"):
+                out["ik"][c["name"]] = keys[0]
+    if pet:
+        out["petmorphs"] = pet
     if not out["bones"] and not out["morphs"]:
         raise ValueError("nothing for a Sim in this animation")
     return out
 
 
-def _anim_keys(r, count, packed, dur):
-    """One component's keys [(tick, value), ...]. packed: low 2 bits the curve (0 values only, evenly spaced; 1 time,
-    value, one tangent; 2 time, value, two tangents), bit 4 plain floats, else bits 2-4 a fixed-point kind: 0 ->
-    /128, 1 -> /1024, 3 -> /4096 for evenly spaced keys, and /128, /2048, /8192 for timed ones, whose value takes
-    the top bit of its 16-bit time as its lowest bit (17 bits in all)."""
+class Keys(list):
+    """(Studio 1.04) A component's timed keys [(tick, value), ...] with the curve slopes the game stores with them:
+    slopes[i] = (in, out), in value units per millisecond. _key_at draws a curve between such keys (the game's
+    Hermite curve); a plain list, or one whose slopes are None, is drawn straight, as evenly spaced keys are."""
+    __slots__ = ("slopes",)
+
+    def __init__(self, items=(), slopes=None):
+        super().__init__(items)
+        self.slopes = slopes
+
+
+_F33, _F16 = struct.unpack("<2f", struct.pack("<2f", 1000 / 30, 1 / 6))   # (33.333332 and 0.16666667 as float32s)
+
+
+def _baked_tick(i):
+    """The tick of evenly spaced key i, as the game places it (R16, from FUN_00e29c50): ROUND(i * 33.333332f +
+    0.16666667f) with the sum held in more than float32 precision, so 0, 33, 67, 100, 133, 167, 200 ... The sum is
+    just under a half at i = 1, 4, 7 ..., so key 1 is at 33, not 34 (a plain round(i * 33.333 + 0.167) is wrong).
+    Before Studio 1.04 the keys were spread over the channel's own length, so most clips ran up to a frame early."""
+    return math.floor(i * _F33 + _F16 + 0.5)
+
+
+def _slope(u):
+    """A stored curve slope (u16): sign bit 15, exponent bits 10-14, mantissa bits 0-9, +/- 2^(e-21) * m/1024 a
+    millisecond, with no hidden bit (R11)."""
+    v = math.ldexp((u & 0x3FF) / 1024, ((u >> 10) & 31) - 21)
+    return -v if u & 0x8000 else v
+
+
+def _anim_keys(r, count, packed):
+    """One component's keys. packed: low 2 bits the curve (0 values only, evenly spaced at the game's own times,
+    _baked_tick; 1 time, value, one slope used both ways; 2 time, value, in slope, out slope), bit 4 plain floats,
+    else bits 2-4 a fixed-point kind: 0 -> /128, 1 -> /1024, 3 -> /4096 for evenly spaced keys, and /128, /2048,
+    /8192 for timed ones, whose value takes the top bit of its 16-bit time as its lowest bit (17 bits in all).
+    Timed keys come back as Keys with their slopes (R11: kind 1's slope at +4; kind 2's in at +4 and out at +6; the
+    float kinds 0x11 one at +6, 0x12 in at +6 and out at +8)."""
     curve = packed & 3
     if curve == 3:
         raise ValueError("curve 3")
@@ -2246,12 +2299,10 @@ def _anim_keys(r, count, packed, dur):
         if div is None:
             raise ValueError("value kind %d" % sel)
         div = div[0] if curve == 0 else div[1]
-    out = []
+    if curve == 0:
+        return [(_baked_tick(i), r.take("h") / div if fixed else r.take("f")) for i in range(count)]
+    out, slopes = Keys(), []
     for i in range(count):
-        if curve == 0:
-            v = r.take("h") / div if fixed else r.take("f")
-            out.append((dur * i / max(1, count), v))
-            continue
         t = r.take("H")
         if fixed:
             raw = r.take("H")
@@ -2262,21 +2313,66 @@ def _anim_keys(r, count, packed, dur):
             t &= 0x7FFF
         else:
             v = r.take("f")
-        r.take("H" if curve == 1 else "HH")
+        if curve == 1:
+            a = _slope(r.take("H"))
+            slopes.append((a, a))
+        else:
+            a, b = r.take("HH")
+            slopes.append((_slope(a), _slope(b)))
         out.append((t, v))
+    out.slopes = slopes
     return out
 
 
 def _key_at(keys, tick):
-    """A component's value at a tick (straight between keys; the first before them, the last after)."""
+    """A component's value at a tick, as the game works it out (R16): the first key's value before it and the last
+    key's after it; between, the segment from the last key at or before the tick, drawn straight for evenly spaced
+    keys and as the game's Hermite curve for timed ones (Keys: m0 = out slope x span, m1 = the next key's in slope x
+    span). Before Studio 1.04 timed keys were drawn straight too."""
     if not keys:
         return 0.0
     if tick <= keys[0][0]:
         return keys[0][1]
-    for (t0, v0), (t1, v1) in zip(keys, keys[1:]):
-        if tick <= t1:
-            return v0 + (v1 - v0) * ((tick - t0) / (t1 - t0) if t1 > t0 else 1.0)
-    return keys[-1][1]
+    if tick >= keys[-1][0]:
+        return keys[-1][1]
+    i = 0
+    for j in range(1, len(keys)):
+        if keys[j][0] > tick:
+            break
+        i = j
+    (t0, p0), (t1, p1) = keys[i], keys[i + 1]
+    if t1 <= t0:
+        return p1
+    d = t1 - t0
+    s = (tick - t0) / d
+    sl = getattr(keys, "slopes", None)
+    if not sl:
+        return p0 + (p1 - p0) * s
+    m0, m1 = sl[i][1] * d, sl[i + 1][0] * d
+    return (((2 * p0 - 2 * p1 + m0 + m1) * s + (3 * p1 - 3 * p0 - 2 * m0 - m1)) * s + m0) * s + p0
+
+
+def keys_mapped(keys, scale=1.0, add=0.0):
+    """(Studio 1.04) keys with every value v made v * scale + add, their curve slopes scaled with them, so the curve
+    is the same curve, moved (the helpers that size or shift a clip by one amount)."""
+    sl = getattr(keys, "slopes", None)
+    return Keys([(t, v * scale + add) for t, v in keys], [(a * scale, b * scale) for a, b in sl] if sl else None)
+
+
+def keys_resampled(keys, fn):
+    """(Studio 1.04) keys with fn applied to every value. A curve (Keys with slopes) is first sampled at the game's
+    evenly spaced times and at its own keys, so fn applies to the curve as drawn and the result is drawn straight
+    between close samples; straight keys keep their own times."""
+    sl = getattr(keys, "slopes", None)
+    if not sl or len(keys) < 2:
+        return [(t, fn(v)) for t, v in keys]
+    a, b = keys[0][0], keys[-1][0]
+    times, i = {t for t, _ in keys}, 0
+    while _baked_tick(i) < b:
+        if _baked_tick(i) > a:
+            times.add(_baked_tick(i))
+        i += 1
+    return [(t, fn(_key_at(keys, t))) for t in sorted(times)]
 
 
 def _euler_q(x, y, z):
@@ -2360,6 +2456,8 @@ def pose_skeleton(sk, anim, tick=0.0, turns=None, locals_out=None, attach=None, 
     has nodes for the hand targets (and the toddler's none for the feet): the animations carry them all the same,
     so a target the skeleton lacks is taken from the animation as it stands. turns: a head pose, {bone number:
     (x, y, z) degrees} added on the neck and head about their own axes."""
+    if anim.get("ticks") and tick > anim["ticks"]:   # (Studio 1.04, R6/R16: a clip's clock stops at its header's length)
+        tick = float(anim["ticks"])
     local = {n: (b["q"], list(b["t"])) for n, b in sk.items()}
     room = {}   # targets in the room: (q, t)
     for name, ch in anim["bones"].items():
@@ -2653,6 +2751,13 @@ ANIM_KEYS = [k for k, _, _ in ANIMS]
 ANIM_FPS = 30   # the game's evenly spaced keys come every 33.3 ms (the decompiled key decoder)
 
 
+def anim_frame_count(ticks):
+    """(Studio 1.04) How many frames a clip of this length is played in, ANIM_FPS a second: its length in frames,
+    rounded half up (as the page's Math.round), at least one. Every place that plays or checks a clip uses this, so
+    the frames checked are the frames played (before, anim_plays rounded down and the rest rounded to even)."""
+    return max(1, int(ticks * ANIM_FPS / 1000 + 0.5))
+
+
 def anim_names(entry_patterns, age, sex):
     """The animation names to try for an age: its own letter first, then (teens and elders) the adults'."""
     letters = [AGE_LETTER.get(age, "a")] + (["a"] if age in (2, 4) else [])
@@ -2692,9 +2797,9 @@ def scaled_anim(anim, k):
     for name, ch in anim["bones"].items():
         ch = dict(ch)
         if "pos" in ch and len(ch["pos"]) == 3 and name == "root_trans":
-            ch["pos"] = [comp if c < 2 else [(t, v * k) for t, v in comp] for c, comp in enumerate(ch["pos"])]
+            ch["pos"] = [comp if c < 2 else keys_mapped(comp, k) for c, comp in enumerate(ch["pos"])]
         elif "pos" in ch and len(ch["pos"]) == 3 and re.search(r"hand_ikctr|handcontrol", name):
-            ch["pos"] = [ch["pos"][0], [(t, v * k) for t, v in ch["pos"][1]], [(t, v * k if v > 0 else v) for t, v in ch["pos"][2]]]
+            ch["pos"] = [ch["pos"][0], keys_mapped(ch["pos"][1], k), keys_resampled(ch["pos"][2], lambda v: v * k if v > 0 else v)]
         bones[name] = ch
     return dict(anim, bones=bones)
 
@@ -2706,7 +2811,7 @@ def scaled_pair_anim(anim, k, k_up):
     for name, ch in anim["bones"].items():
         ch = dict(ch)
         if "pos" in ch and (name == "root_trans" or re.search(r"ikctr|ikpole|handcontrol", name)) and len(ch["pos"]) == 3:
-            ch["pos"] = [[(t, v * f) for t, v in comp] for comp, f in zip(ch["pos"], (k, k, k_up))]
+            ch["pos"] = [keys_mapped(comp, f) for comp, f in zip(ch["pos"], (k, k, k_up))]
         bones[name] = ch
     return dict(anim, bones=bones)
 
@@ -2735,7 +2840,7 @@ def stooped_anim(anim, layer, sk=None):
                 continue
             q = _qmul(_qconj(rest["orient"]), rest["q"]) if rest.get("orient") else rest["q"]   # (pose_skeleton: orient, then the keyed turn)
             rot = [[(0.0, v)] for v in _q_euler(q)]
-        mine["rot"] = [[(t, v + a) for t, v in comp] for comp, a in zip(rot, add)]
+        mine["rot"] = [keys_mapped(comp, add=a) for comp, a in zip(rot, add)]
         bones[b] = mine
     return dict(anim, bones=bones)
 
@@ -2854,9 +2959,9 @@ def anim_plays(sk, anim, roam=False):
     hipname = "pelvis" if "pelvis" in num else "root_trans"
     if num.get(hipname) is None:
         return False
-    frames = max(1, int(anim["ticks"] * ANIM_FPS / 1000))
+    frames = anim_frame_count(anim["ticks"])
     start = None
-    for f in range(0, frames + 1, max(1, frames // 40)):
+    for f in range(0, frames + 1, max(1, frames // 40)):   # (about 40 moments; every frame once hands blend, Part 1d)
         t = min(anim["ticks"], f * 1000 / ANIM_FPS)
         if not roam and any(_key_at(anim["ik"][w], t) >= 0.5 for w in ("l_handcontrol1_a", "r_handcontrol1_a") if w in anim["ik"]):
             return False   # (two Sims' animations: a hand held by its second target follows its arm's own keys)
@@ -2875,7 +2980,7 @@ def anim_frames(sk, anim, turns=None):
     numbers], "data": base64 float32, per frame per bone (qx, qy, qz, qw, x, y, z) in the room, "morph": its face
     (morph_frames) or None}."""
     nums = sorted(b["bone"] for b in sk.values() if b["bone"] is not None)
-    frames = max(1, int(round(anim["ticks"] * ANIM_FPS / 1000)))
+    frames = anim_frame_count(anim["ticks"])
     data = []
     for f in range(frames):
         bones = pose_skeleton(sk, anim, f * 1000 / ANIM_FPS, turns)
@@ -3045,7 +3150,7 @@ def morph_frames(anim, frames=None):
     names = [n for n, keys in sorted(anim.get("morphs", {}).items()) if any(abs(v) > 1e-4 for _, v in keys)]
     if not names:
         return None
-    frames = frames or max(1, int(round(anim["ticks"] * ANIM_FPS / 1000)))
+    frames = frames or anim_frame_count(anim["ticks"])
     data = [_key_at(anim["morphs"][n], f * 1000 / ANIM_FPS) for f in range(frames) for n in names]
     return {"names": names, "data": _b64("f", data)}
 
@@ -4384,7 +4489,7 @@ class Planner:
         an = self._body_res(entry[2] + "_anim", read_anim) if entry else None
         if not an:
             return None
-        frames = max(1, int(round(an["ticks"] * ANIM_FPS / 1000)))
+        frames = anim_frame_count(an["ticks"])
         got = morph_frames(an, frames)
         return dict(got, fps=ANIM_FPS, frames=frames) if got else None
 
