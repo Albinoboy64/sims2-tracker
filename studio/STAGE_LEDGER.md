@@ -1986,8 +1986,16 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   carrying goes back to its measured place (1.09-1.28 m; hung from the belly point it was 1.23-1.36 m). The standing
   holds (bounce, nuzzle, pat) weren't shown and stay hung from root_grip, to compare in game. The game offered no
   seated hold: with a baby in arms, Sit put the baby down first.
-- **Left to the end:** the pillow fight's left hand reaches for the pillow object's bone (not a Sim's), which the
-  face index doesn't read (C's object reading); bed play's free hand targets miss by up to 24 cm over the relax base,
+- **The pillow fight's pillow** (face3d PAIR_OBJECTS, pair_frames' objects). The left hand's reach chain names
+  the pillow's slot_accessorypillow_leftcorner_surface (C's reading). The pillow's own clip for each half
+  (o2a-/o2c-pillowfight-*, the Sim's clip with "o2" and their age letter in front) keys its root still at
+  (0.042, 0.004, 0), its right corner on the bone it hangs from. Of the Sim's right-side bones, only r_hand_grip
+  keeps both halves' left hands within reach all through the loop (r_hand: up to 7 cm out in 2 frames of 30;
+  others 6-95 cm). Hung there, each Sim's hands stay 22-27 cm apart (the pillow's corners are 25 cm apart), where
+  on the Sim's own right hand they were 2-16 cm. The left wrist comes out of a backwards twist (forearm to hand
+  87-177 degrees before, 25-125 after; standing 18, seated 59). face_regress: hashes 63/63 and offers 71/71
+  identical, anims only the three pillow fights changed. The pillow itself isn't drawn yet (owner: draw it).
+- **Left to the end:** bed play's free hand targets miss by up to 24 cm over the relax base,
   waiting for the bed's slots (C); a grapple misses by up to 11 cm in 3% of frames.
 
 ### 1.05, furniture on its joints, bed places, older lots, the first lot (11 Dec; 3D plan part C)

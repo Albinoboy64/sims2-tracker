@@ -1203,6 +1203,18 @@ class Face3dTests(unittest.TestCase):
                 for hand in (bones.values() if isinstance(bones, dict) else [bones]):   # (each hand's, or both)
                     self.assertTrue(hand and all(b in face3d._ATTACH_TO or b.startswith("own:") for b in hand), key)
         self.assertEqual(face3d.PAIR_ATTACH["pillow"]["a"], ("own:r_hand",))
+        # (Studio 1.04, part D) the pillow hangs from the Sim's hand grip in its own clip, named after the Sim's
+        self.assertTrue(set(face3d.PAIR_OBJECTS) <= set(face3d.PAIR_KEYS))
+        self.assertEqual(face3d.PAIR_OBJECTS["pillow"], ("r_hand_grip", "accessorypillow"))
+        self.assertEqual([face3d.held_clip(n) for n in ("a2a-pillowfight-fighter-loop1", "c2c-pillowfight-fightee-loop1")],
+                         ["o2a-pillowfight-fighter-loop1", "o2c-pillowfight-fightee-loop1"])
+        osk = face3d.node_skeleton({"pillow": {"parent": None, "t": [0, 0, 0], "q": [0, 0, 0, 1]},
+                                    "corner": {"parent": "pillow", "t": [-0.2, 0.03, 0], "q": [0, 0, 0, 1]}})
+        W = {}
+        face3d.pose_skeleton(osk, {"ticks": 1000, "bones": {}, "ik": {}}, 0.0, world_out=W)
+        self.assertEqual([round(x, 6) for x in W["corner"][1]], [-0.2, 0.03, 0.0])
+        self.assertEqual(face3d.pair_frames(sk, an, sk, an, 0.5, objects={"a": ("nothing", osk, an)})["a"]["held"], {},
+                         "a held thing on a bone the Sim hasn't got is left out")
 
     def test_a_chair_clip_facing_backwards_is_turned_round(self):
         """(Studio 1.04, part D) the children's chair idles key a half turn on root_rot that the game doesn't draw (it
@@ -1274,7 +1286,7 @@ class Face3dTests(unittest.TestCase):
         an = face3d.read_anim(self._anim("auskel", [("root_trans", 4, [(0x10, [(0, 0.0)]), (0x10, [(0, 0.0)]), (0x10, [(0, 1.0)])])], ticks=1000))
         seen = {}
 
-        def frames(skA, anA, skB, anB, dist, attach_to=None, loop=True):
+        def frames(skA, anA, skB, anB, dist, attach_to=None, loop=True, objects=None):
             seen["dist"], seen["z"] = dist, [anA["bones"]["root_trans"]["pos"][2][0][1], anB["bones"]["root_trans"]["pos"][2][0][1]]
             return {"dist": dist}
         with mock.patch.object(p, "_anim", lambda age, sex, key: (sk, an)), \

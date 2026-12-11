@@ -3186,7 +3186,13 @@ KID_FLOORED = {"grapple", "tackle", "headlock"}   # (0.41: kept above the floor,
 # trying places for the headlock's other Sim until the first's hands reach a bone of theirs in every frame
 KID_SHIFT = {"headlock": (0.0, -0.25)}
 KID_KINDS = {"a2a": ((2, 3, 4), (2, 3, 4)), "a2c": ((2, 3, 4), (1,)), "c2c": ((1,), (1,)), "a2p": ((2, 3, 4), (0,)), "c2p": ((1,), (0,)), "p2p": ((0,), (0,)), "a2b": ((2, 3, 4), (5,))}
-KID_PAIRS_FORMAT = 1
+KID_PAIRS_FORMAT = 2   # (1.04, part D: 2, with the held pillow's own clips)
+_PAIR_OBJECTS = ("pillow",)   # (face3d.PAIR_OBJECTS' keys: face3d is imported late)
+
+
+def face3d_held_clip(name):
+    import face3d
+    return face3d.held_clip(name)
 # (0.37) A teen or older with a pet: the game's halves by the pet's skeleton letter (face3d.pet_letter: d large dog,
 # l small dog, f cat, w puppy, k kitten), "{p}" in the names; the Sim leads. dist as KID_PAIRS, set by eye.
 PET_PAIRS = [("praise", "Praise", "dlfwk", 0.8, "a2{p}-soc-praise-loop1", "{p}2a-soc-praise-loop1"),
@@ -3251,7 +3257,8 @@ _KID_LOCK = threading.Lock()
 
 def _pair_names():
     """Every animation KID_PAIRS and PET_PAIRS name (the pets' for each letter they're for)."""
-    return [n for p in KID_PAIRS for n in p[4:6]] + [t.format(p=x) for p in PET_PAIRS for x in p[2] for t in p[4:6]] + list(KID_BASES.values())
+    return ([n for p in KID_PAIRS for n in p[4:6]] + [t.format(p=x) for p in PET_PAIRS for x in p[2] for t in p[4:6]] + list(KID_BASES.values())
+            + [face3d_held_clip(n) for p in KID_PAIRS if p[0] in _PAIR_OBJECTS for n in p[4:6]])   # (1.04: the pillow's own clips)
 
 
 def _kid_pair(planner, entry, ck):
@@ -3320,8 +3327,12 @@ def _pair_of(planner, key, specs, dist, touch=None):
         dist = "shared"
     if key in KID_FLOORED and dist == "shared" and all(isinstance(a, int) for a, _ in specs):
         _floor_both(halves)
+    objects = {}
+    if key in face3d.PAIR_OBJECTS and all(isinstance(a, int) for a, _ in specs):   # (1.04, part D: the pillow, held as the game holds it)
+        objects = planner.pair_objects(key, [name for _, name in specs],
+                                       lambda n: face3d.read_anim(face3d.read_res(*files[n + "_anim"])) if n + "_anim" in files else None)
     return face3d.pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, attach_to=attach_to or KID_ATTACH.get(key),
-                              loop=any(face3d.clip_loops(name) for _, name in specs))
+                              loop=any(face3d.clip_loops(name) for _, name in specs), objects=objects)
 
 
 def pet_pair(planner, key, age_a, sex_a, letter):

@@ -1151,9 +1151,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   tracker doesn't say it's covered.
 - **Photo studio hands on the other Sim:** the hands now go to the part of the other
   Sim the game's own animation names (the back, the neck, a shoulder, a hand), and
-  most two-Sim poses land exactly. In a pillow fight, bed play and a few moments of
-  a grapple, the two Sims aren't yet placed exactly where the game puts them, so a
-  hand there can still be a little off or keep its own pose.
+  most two-Sim poses land exactly. In bed play and a few moments of a grapple, the
+  two Sims aren't yet placed exactly where the game puts them, so a hand there can
+  still be a little off or keep its own pose.
 - **Whole-body animations fade only between animations:** going back from an
   animation to a still body pose (None) in 3D faces changes straight over, because
   the still poses are drawn without bones. In the Photo studio and Studio, Stop
@@ -1622,7 +1622,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   "Route - Social Distance" (objects.package, Globals group 0x7FD46CD0, instance 0x227) sends a Sim to global
   routing slot 33, else one of slots 23-30, else 34, all 0.7 tiles from the other Sim (the global SLOT resource,
   instance 0x64). Make out is made facing (0 m apart: their heads 0.10 to 0.25 m apart, not 0.65 m on one spot), and
-  a pillow fight's left hand holds the pillow in the Sim's own right hand (PAIR_ATTACH, with "own:" bones). Two-Sim
+  a pillow fight's left hand holds the far corner of the pillow, which hangs from the Sim's right hand grip
+  (`r_hand_grip`) in its own animation (`o2a-`/`o2c-pillowfight-*`, PAIR_OBJECTS; before Studio 1.04 the hand went
+  to the right hand itself, so the two hands almost touched). Two-Sim
   animations are kept once worked out (the latest 16), and the furniture index is saved in the data folder as
   face3d_objects.json with each Objects package's size and time. Every 3D view keeps its parts' points and
   textures so that after webglcontextlost / webglcontextrestored it rebuilds its programs, buffers and textures and

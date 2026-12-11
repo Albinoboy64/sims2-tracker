@@ -885,8 +885,9 @@ Create parts) fill the window.
     bed as face3d lays its bed pairs: `KID_BASES`).
   - **Held hands:** halves that hold the other Sim only by the game's second hand targets now reach them in every
     Studio pair, not only the carries (`_with_first_targets`): a romantic booth pose's arm goes round the other Sim
-    instead of out to the side. That also reaches the children's slow dance, pillow fight (the pillow kept in their
-    own right hand, as face3d does for adults) and dance on their feet.
+    instead of out to the side. That also reaches the children's slow dance, pillow fight (since 1.04 the left hand
+    on the pillow's far corner, the pillow hung from their right hand grip in its own clip, as face3d does for
+    adults) and dance on their feet.
   - **On furniture:** Bouncing on it and Lounging with the remote on a sofa, Laughing at TV in bed.
 
 - **0.37** (the rest of children and pets):
