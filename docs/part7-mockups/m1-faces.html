@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head><meta charset="utf-8"><title>Mock-up 1: Studio in the side bar, and Faces</title><link rel="stylesheet" href="mock.css">
+<style>
+  :root { --rail-w: 240px; }
+  .drawer { width: 520px; }
+  .pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pick select { width: 100%; }
+  .faceRow { display: flex; gap: 16px; align-items: flex-start; }
+  .bigface { width: 220px; height: 244px; background-image: url(shots/before-1-faces.jpg); background-size: 936px 702px; background-position: -597px -394px; }
+  .ctl { display: grid; grid-template-columns: 74px 1fr; gap: 8px 8px; align-items: center; flex: 1; }
+  .ctl select { width: 100%; }
+</style></head>
+<body>
+<div class="app">
+  <div class="top"><div class="logo"></div><b>Sims 2 Tracker</b><div class="search">Search Sims… (/)</div><span class="grow"></span><b>Find anything</b> <kbd>Ctrl+K</kbd></div>
+  <nav class="rail wide">
+    <div class="ri"><i></i>Main screen</div>
+    <div class="grp">Playing</div>
+    <div class="ri"><i></i>Today<kbd>T</kbd></div><div class="ri"><i></i>Live<kbd>L</kbd></div><div class="ri"><i></i>Rotation<kbd>R</kbd></div><div class="ri"><i></i>Timeline<kbd>N</kbd></div>
+    <div class="grp">Family &amp; love</div>
+    <div class="ri"><i></i>Family tree<kbd>Y</kbd></div><div class="ri"><i></i>Relationships<kbd>O</kbd></div><div class="ri"><i></i>Find a partner<kbd>P</kbd></div>
+    <div class="grp">Studio</div>
+    <div class="ri on"><i></i>Faces<kbd>F</kbd></div>
+    <div class="ri"><i></i>Babies<kbd>B</kbd></div>
+    <div class="ri"><i></i>Scene<kbd>D</kbd></div>
+    <div class="grp">Neighbourhood</div>
+    <div class="ri"><i></i>Map<kbd>M</kbd></div><div class="ri"><i></i>Album<kbd>A</kbd></div>
+  </nav>
+  <div class="behind">
+    <div class="tbl"><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div></div>
+    <aside class="drawer">
+      <div class="d-head"><div class="ico"></div><div><h2>Faces</h2><p>Any Sim or pet as the game saved them. Drag a face to turn it.</p></div>
+        <span class="x">&#x2715;</span></div>
+      <div class="d-body">
+        <div class="pick">
+          <label><span class="lbl">Sim</span><select><option>Benjamin Baldwin · Adult</option></select></label>
+          <label><span class="lbl">Beside them (optional)</span><select><option>Nobody</option></select></label>
+        </div>
+        <div class="row" style="margin:10px 0 12px">
+          <button class="btn small">Whole household</button>
+          <span class="grow"></span>
+          <button class="btn small primary">Pose in Scene</button>
+          <button class="btn small" disabled style="opacity:.5" title="Choose a second Sim to see their children">Their children</button>
+        </div>
+        <div class="card hero">
+          <div class="faceRow">
+            <div class="face bigface"></div>
+            <div class="ctl">
+              <span class="grp-l">Clothes</span><select><option>Everyday clothes</option></select>
+              <span></span><div><button class="btn small">Other outfits</button></div>
+              <span class="grp-l">Expression</span><select><option>Resting face</option></select>
+              <span class="grp-l">Head</span><select><option>Facing ahead</option></select>
+              <span></span><div class="row"><button class="btn small focus">Bigger view</button><button class="btn small">Save picture</button></div>
+              <span></span><div><button class="btn small subtle"><span class="caret">More</span></button></div>
+            </div>
+          </div>
+          <p class="hint" style="margin-top:10px"><b style="color:var(--ink)">Benjamin Baldwin</b> · Black hair · Dark brown eyes · Dark skin</p>
+        </div>
+        <p class="hint">Bigger view shows the whole body, poses and the game's animations.</p>
+      </div>
+    </aside>
+  </div>
+</div>
+</body></html>

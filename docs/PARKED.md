@@ -85,6 +85,13 @@ For the next release that includes Studio; the owner decides when. Take each off
 - **Look-alike scores on GameFaces:** left on the old face model (reason in STAGE_LEDGER, "3D plan B"); moving it
   re-ranks every pair and nothing measures whether the new order is better.
 
+## Waiting on the owner (3D plan Part 7: the 3D screens)
+
+- **The new layout for Faces, Babies and Scene:** surveyed and shown as mock-ups in `docs/PART7_PROPOSAL.md` (branch
+  `plan-7-screens`, 11 Dec). Nothing is built until the owner approves it. Section 7 there lists the four choices for
+  the owner; section 6 lists the bugs found on the way (headings covered at 1024 px, "Back to the Baby planner", the
+  song upload bar stuck at 2%, fixed made-up percentages and others), to be fixed when it's built.
+
 ## Waiting on downloads
 
 Each of these needs every fix it covers downloaded once, to read its fingerprint. Downloads need the owner's OK,

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head><meta charset="utf-8"><title>Mock-up 2: Babies, with their children in 3D straight away</title><link rel="stylesheet" href="mock.css">
+<style>
+  :root { --rail-w: 240px; }
+  .drawer { width: 520px; }
+  .pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pick select { width: 100%; }
+  .parents { display: flex; justify-content: center; gap: 40px; align-items: center; }
+  .pf { width: 104px; height: 120px; }
+  .ben { background-image: url(shots/before-1-faces.jpg); background-size: 442px 332px; background-position: -284px -186px; }
+  .isa { background-image: url(shots/src-faces-two.jpg); background-size: 552px 414px; background-position: -421px -258px; }
+  .kids { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 18px; position: relative; }
+  .kids::before { content: ""; position: absolute; left: 10%; right: 10%; top: -9px; border-top: 2px solid color-mix(in srgb, var(--accent) 55%, var(--line)); }
+  .kid { height: 106px; }
+  .kidimg { background-image: url(shots/src-child-adult.jpg); background-size: 236px 177px; background-position: -36px -24px; }
+  .wait { display: grid; place-items: center; padding: 8px; }
+  .wait .w { width: 100%; }
+  .ctl { display: grid; grid-template-columns: 56px 1fr; gap: 7px 8px; align-items: center; margin-top: 12px; }
+  .ctl .row select { flex: 1; min-width: 0; }
+</style></head>
+<body>
+<div class="app">
+  <div class="top"><div class="logo"></div><b>Sims 2 Tracker</b><div class="search">Search Sims… (/)</div><span class="grow"></span><b>Find anything</b> <kbd>Ctrl+K</kbd></div>
+  <nav class="rail wide">
+    <div class="ri"><i></i>Main screen</div>
+    <div class="grp">Playing</div>
+    <div class="ri"><i></i>Today<kbd>T</kbd></div><div class="ri"><i></i>Live<kbd>L</kbd></div><div class="ri"><i></i>Rotation<kbd>R</kbd></div><div class="ri"><i></i>Timeline<kbd>N</kbd></div>
+    <div class="grp">Family &amp; love</div>
+    <div class="ri"><i></i>Family tree<kbd>Y</kbd></div><div class="ri"><i></i>Relationships<kbd>O</kbd></div><div class="ri"><i></i>Find a partner<kbd>P</kbd></div>
+    <div class="grp">Studio</div>
+    <div class="ri"><i></i>Faces<kbd>F</kbd></div>
+    <div class="ri on"><i></i>Babies<kbd>B</kbd></div>
+    <div class="ri"><i></i>Scene<kbd>D</kbd></div>
+    <div class="grp">Neighbourhood</div>
+    <div class="ri"><i></i>Map<kbd>M</kbd></div><div class="ri"><i></i>Album<kbd>A</kbd></div>
+  </nav>
+  <div class="behind">
+    <div class="tbl"><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div></div>
+    <aside class="drawer">
+      <div class="d-head"><div class="ico"></div><div><h2>Babies</h2><p>Two Sims' likely children: hair, eyes, skin and face parts.</p></div>
+        <span class="x">&#x2715;</span></div>
+      <div class="d-body">
+        <div class="pick">
+          <label><span class="lbl">One parent</span><select><option>Benjamin Baldwin · Adult</option></select></label>
+          <label><span class="lbl">The other parent</span><select><option>Isabel Baldwin · Adult</option></select></label>
+        </div>
+        <div class="row" style="margin:8px 0 12px">
+          <button class="chip-btn">Ana &amp; Ramir</button><button class="chip-btn on">Benjamin &amp; Isabel</button><button class="chip-btn">Faith &amp; Herbert</button><button class="chip-btn">Jason &amp; Marissa</button><button class="btn link small">3 more couples</button>
+        </div>
+        <div class="card hero">
+          <div class="row"><b>Their children in 3D</b><span class="grow"></span><button class="btn small primary">Pose in Scene</button></div>
+          <div class="parents" style="margin-top:10px">
+            <div class="face pf ben"></div><span style="color:var(--accent)">&#x2665;</span><div class="face pf isa"></div>
+          </div>
+          <div class="kids">
+            <div class="face wait"><div class="w"><div class="prog"><i style="width:64%"></i></div><p class="hint" style="font-size:.6875rem">Making the faces · 64%</p></div></div>
+            <div class="face wait"><div class="w"><div class="prog"><i style="width:64%"></i></div></div></div>
+            <div class="face wait"><div class="w"><div class="prog"><i style="width:64%"></i></div></div></div>
+            <div class="face kid kidimg"><span class="cap">Adult</span></div>
+            <div class="face wait"><div class="w"><div class="prog"><i style="width:64%"></i></div></div></div>
+          </div>
+          <div class="ctl">
+            <span class="grp-l">Child</span>
+            <div class="row"><select><option>Girl or boy</option></select><select><option>Hair like their dad</option></select><button class="btn small primary">Another child</button></div>
+            <span class="grp-l">View</span>
+            <div class="row"><select><option>Resting face</option></select><button class="btn small">Bigger view</button><button class="btn small">Save picture</button><button class="btn small subtle"><span class="caret">More</span></button></div>
+          </div>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button class="chip-btn">Colours</button><button class="chip-btn">Who they take after</button><button class="chip-btn">Face parts</button><button class="chip-btn">Hidden genes</button><button class="chip-btn">Personality</button><button class="chip-btn">Good to know</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+</body></html>

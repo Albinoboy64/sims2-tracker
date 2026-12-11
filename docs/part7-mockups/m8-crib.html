@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head><meta charset="utf-8"><title>Mock-up 8: a baby's Pose tab, with a crib offered from On furniture</title><link rel="stylesheet" href="mock.css">
+<style>
+  body { display: flex; }
+  .sc-right { width: 300px; height: 100%; position: relative; }
+  .side { flex: 1; display: grid; place-items: center; color: var(--muted); font-size: .8125rem; background: #1d2128; }
+  .menu.seat { left: 14px; top: 194px; width: 272px; }
+</style></head>
+<body>
+<div class="side"><p>(the picture: the baby is selected)</p></div>
+<aside class="sc-right">
+  <h3>Baby Baldwin</h3>
+  <div class="tabs"><span>Scene</span><span class="on">Pose</span><span>Face</span><span>Looks</span></div>
+  <div class="pane">
+    <div class="field"><span class="lbl">Body pose</span><select><option>Lying awake</option></select></div>
+    <div class="field"><span class="lbl">On furniture</span><select class="focus"><option>Not on furniture</option></select></div>
+    <div style="height:150px"></div>
+    <div class="field"><span class="lbl">Turn</span><input type="range"></div>
+    <div class="fold"><span class="sum">Quick poses</span></div>
+    <div class="fold"><span class="sum">More</span></div>
+  </div>
+  <div class="menu seat">
+    <div>Not on furniture</div>
+    <div class="mh">In the scene</div>
+    <div style="color:var(--muted)">Nothing a baby can lie on yet</div>
+    <div class="mh">Add one and put them on it</div>
+    <div class="hl">A crib</div>
+    <div>A crib in another style…</div>
+  </div>
+</aside>
+</body></html>

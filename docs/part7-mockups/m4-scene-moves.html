@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head><meta charset="utf-8"><title>Mock-up 4: Scene, the Moves tab and the In the scene list</title><link rel="stylesheet" href="mock.css">
+<style>
+  .sc-stage { background-image: url(shots/before-9-scene-lot.jpg); background-size: 1219px 914px; background-position: -137px -152px; }
+  .menu.list-in { left: 10px; top: 44px; width: 300px; }
+  .menu .it { display: flex; align-items: center; gap: 8px; }
+  .menu .it small { display: inline; margin-left: 2px; }
+  .menu .it .tag { margin-left: auto; }
+</style></head>
+<body>
+<div class="scene" style="position:relative">
+  <header class="sc-top">
+    <button class="btn small focus" aria-expanded="true"><span class="caret">In the scene (2)</span></button>
+    <div class="seg"><button class="chip-btn on">Select</button><button class="chip-btn">Pose</button><button class="chip-btn">Look</button></div>
+    <button class="btn small">Undo</button><button class="btn small" disabled style="opacity:.5">Redo</button>
+    <button class="btn small"><span class="caret">View</span></button>
+    <span class="vsep"></span>
+    <button class="btn small">Copy from a video</button>
+    <button class="btn small">Timeline</button>
+    <button class="btn small primary">Save picture</button>
+    <span class="gap"></span>
+    <button class="btn small"><span class="caret">File</span></button>
+    <button class="btn small"><span class="caret">More</span></button>
+    <button class="btn small">Close</button>
+  </header>
+  <div class="menu list-in">
+    <div class="mh">Sims</div>
+    <div class="it hl"><b>Benjamin Baldwin</b> <small>Adult</small><span class="tag">Hide</span><span class="tag" style="margin-left:4px">Lock</span></div>
+    <div class="it hl"><b>Isabel Baldwin</b> <small>Adult</small><span class="tag">Hide</span><span class="tag" style="margin-left:4px">Lock</span></div>
+    <div class="mh">Furniture</div>
+    <div class="it" style="color:var(--muted)">None yet</div>
+    <hr>
+    <div><b>Add…</b><small>A Sim, a household, a photo Sim, a pet or furniture</small></div>
+  </div>
+  <div class="sc-body">
+    <main class="sc-stage">
+      <div class="hintbar">Playing Hula on both. Press Space to stop.</div>
+    </main>
+    <aside class="sc-right">
+      <h3>Benjamin and Isabel</h3>
+      <div class="tabs"><span>Scene</span><span>Together</span><span>Pose</span><span>Face</span><span class="on">Moves</span></div>
+      <div class="pane">
+        <div class="row" style="margin-bottom:8px"><button class="chip-btn on">Dances</button><button class="chip-btn">Other moves</button></div>
+        <input type="search" placeholder="Find a dance" style="width:100%;margin-bottom:6px">
+        <div class="list">
+          <div class="h">On the spot</div>
+          <div class="on">Hula</div><div>Arm swing</div><div>Hip shift arms down</div><div>Shoulder pump</div>
+          <div class="h">Our own (made in Studio)</div>
+          <div>Floss</div><div>Macarena steps</div>
+        </div>
+        <p class="hint">Everyone selected dances, in step.</p>
+        <div class="row" style="margin-top:8px"><button class="btn small">Stop</button><button class="btn small">Hold this moment</button></div>
+        <div class="fold" style="margin-top:12px"><span class="sum">Sound</span></div>
+      </div>
+    </aside>
+  </div>
+</div>
+</body></html>
