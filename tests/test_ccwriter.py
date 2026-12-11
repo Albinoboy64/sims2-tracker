@@ -1,6 +1,7 @@
 """Studio 0.66: the safe package writer (studio/dbpf_write.py) and the checker for what it makes (studio/cc_check.py).
 Everything here happens in memory or in a temporary folder: nothing touches the game, a real Downloads folder or the
 network. Skipped where the studio folder isn't present (Sims 2 Tracker Classic)."""
+import math
 import os
 import random
 import shutil
@@ -285,9 +286,23 @@ class CheckerTests(unittest.TestCase):
         self.assertRefused([an_anim(channels=[("spine0", 0, [[(0, 1.0), (2000, 1.0)]])])], "after its end")
         self.assertRefused([an_anim(data_version=5)], "version 5")
         self.assertRefused([an_anim(channels=[("spine0", 3, [[(0, 1.0)]] * 2)])], "kind of channel")
-        steep = face3d.Keys([(0, 0.0), (1000, 1.0)])
-        steep.slopes = [(0.0, 0.01), (0.01, 0.0)]          # ten times the slope between the keys
-        self.assertRefused([an_anim(channels=[("spine0", 3, [steep] * 3)])], "steeper than its keys")
+        # (1.06) the checker, per segment: ten times the slope between the keys, and a quick move's slope carried
+        # into a long hold (the curve would bulge to 1.59 over a hold at 0.3), are refused...
+        for keys in ([(0, 0.0, (0.0, 0.01)), (1000, 1.0, (0.01, 0.0))],
+                     [(0, 0.0, (0.0, 0.009)), (33, 0.3, (0.009, 0.009)), (1000, 0.3, (0.0, 0.0))]):
+            with self.assertRaisesRegex(cc.Bad, "steeper than its keys"):
+                cc.curve_ok(keys, "spine0")
+        # ...and the writer holds slopes it's given to that rule, so what it writes always passes
+        steep = face3d.Keys([(0, 0.0), (33, 0.3), (1000, 0.3)])
+        steep.slopes = [(0.0, 0.009), (0.009, 0.009), (0.0, 0.0)]
+        rep = cc.check(w.package_bytes([an_anim(channels=[("spine0", 3, [steep] * 3)])]), world())
+        self.assertTrue(rep.ok, rep.problems)
+        b = w.bounded_slopes(steep, steep.slopes)
+        self.assertEqual(b[1][1], 0.0)                     # nothing carried into the hold
+        # values a few float32 steps apart (a near-still idle) pass: slopes come from the values as stored
+        still = [(t, 1.5 + 3e-5 * math.sin(t / 97.0)) for t in range(0, 1000, 33)]
+        rep = cc.check(w.package_bytes([an_anim(channels=[("spine0", 3, [still] * 3)])]), world())
+        self.assertTrue(rep.ok, rep.problems)
         k, d = an_anim()[:4], bytearray(an_anim()[4])
         at = d.index(struct.pack("<9f", *([0.0] * 7 + [1.0, 0.0])))
         struct.pack_into("<f", d, at + 28, 0.0)            # the made-at size the writer used to leave at 0

@@ -211,6 +211,15 @@ file by file (say what the file is, where it comes from and roughly how big it i
 
 - **Import more spreadsheet kinds** (from the 7.56 audit): SimPE's exported Sims file and Pleasant Sims' Extended
   sheet. Needs a sample of each to test with; worth it only if the owner uses either.
+- **Part 5 of the 3D plan (closing pass):**
+  - "Relaxing in bed is back for children and toddlers, at their size, in Scene and Whole body." (Studio 1.06)
+  - "An animation that plays once ends on its true last pose, the one the game holds, rather than a frame early."
+    (Studio 1.06)
+  - "A hand held against the Sim's other hand lands on it, and a hand a sofa pose holds on the thigh keeps its
+    place there." (Studio 1.06)
+  - "The bigger view carries on an animation when it's drawn again, rather than starting it over." (tracker)
+  - "An elder past the end of their age bar shows “no Sim days left”, and Live calls an aspiration meter at −99 or
+    lower Failure." (tracker)
 
 ## Photo studio: in the Studio plan
 
@@ -222,7 +231,13 @@ pets.
 - **Built in Studio's Scene since:** the playful cuddle in bed ("Play in bed", 0.38, laid over relaxing in bed);
   children and toddlers together (0.36-0.37, each skeleton's own scale); babies, and carrying them (0.96); Sims with pets (0.37: praise, scold,
   play and more); pet faces in those interactions (0.82); knitting needles, a bowl and spoon in the hands of Sims
-  using furniture (0.91); hands placed on furniture where the game holds them (0.93); a posed pet's own expressions (0.94); holding pets (0.97); picking pets up and putting them down (0.98). They come to the classic Photo studio with stage 2.
+  using furniture (0.91); hands placed on furniture where the game holds them (0.93); a posed pet's own expressions (0.94); holding pets (0.97); picking pets up and putting them down (0.98). They come to the classic Photo studio with stage 2.- **Part 5 review, left for the Part 7 decision:** the Studio-off Photo studio snaps both Sims to their stance when
+  another interaction is chosen while one plays, and a fade cancelled within 233 ms (Stop then Swap roles) leaves
+  them half-blended. No player sees it since 7.83; fixed if the owner keeps it in Part 7, gone if it's retired.
+- **Part 5 review, small:** Play again in the bigger view restarts a running face animation from its start. Studio's
+  "Stand them up to dance" message stays up after the Sim is stood up (errors stay until closed). Standing a seated
+  Sim up inside the chair is in Studio's Known issues.
+
 ## Waiting on game research
 
 - **Open for Business takings and pets' learned commands in Live** (7.56 audit): which person data or simulator
