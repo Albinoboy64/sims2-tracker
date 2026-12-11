@@ -32,6 +32,8 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
 - Scene has a crib: a baby can lie in it awake, asleep or crying, as in the game. (Studio 1.04)
 - In Scene a teen or older can put a baby in the crib, lift them out and carry them, or tuck them in, with the
   game's own animations. (Studio 1.05)
+- Tossing a cat, puppy or kitten in the air plays the whole toss, as the game does: picked up, thrown twice and put
+  down. A cat can play dead, which used to fail. (Studio 1.05)
 - Small fixes in Studio: the song upload and Mod The Sims bars show their real progress, Scene's busy bar no longer
   shows made-up percentages, the photo box shows the height of the size chosen, Babies has one First-Born mode box,
   Back says Babies and Faces, and a music video asks before a change throws away copied movement. (Studio 1.04)

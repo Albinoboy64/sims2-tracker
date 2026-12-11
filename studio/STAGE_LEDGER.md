@@ -1896,6 +1896,20 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   copied onto their own Sims in kept parts and drawn in the page as an MP4 with the song's own sound. Vroom Vroom:
   23% asked, 0.8% wrong or missed after answering; a 3:22 song drawn in 10 s. Golden run unchanged.
 
+### 1.05, the tosses start to end; a cat plays dead (11 Dec; plan Part 5)
+- PET_SEQUENCES: "toss" (cat) and "tossup" (puppy, kitten) play start, loop1, loop2 and stop one after another as a
+  one-off (`_pet_names`, the halves joined by `_joined_anim`), in place of loop1 looping. Each part is the same length
+  in both halves (cat 3133, 3400, 2433, 3500 ms; puppy 633, 1100, 1200, 867; kitten 666, 1200, 1200, 600). The
+  cat's loops key only the hand targets on the cat (no handcontrol0 or its weight), so `_joined_anim` now takes a
+  weight a part doesn't key as 0 there, and a bone it doesn't key holds where the part before left it.
+- Measured (adult woman): during the loops the hands are where loop1 alone had them (cat: right hand 2-8 cm, left
+  16-22 cm, as before; up to 30 cm with the cat in the air); the start picks the cat up from the floor (hands 56-66
+  cm off, then 9-11 cm) and the end puts it down. Puppy and kitten: hands 2-17 cm all through. No jump at a join
+  (the biggest frame-to-frame moves are the cat in flight, 23 cm a frame). Every other pair byte-identical
+  (90 hashed: KID_PAIRS and PET_PAIRS for every letter).
+- Play dead for a cat: the game has only `a2f-soc-command-succeedplaydead-short` for the Sim's half, so the cat's
+  entry uses the short pair (`f2a-...-short`). Before, it was offered to cats and couldn't be read.
+
 ### 1.05, at the crib: put in, lift out, tuck in (11 Dec; plan Part 5)
 - KID_PAIRS "cribput", "cribget", "cribtuck" (a2b, dist "crib"); the baby's half from CRIB_PARTS, joined by
   `_joined_anim` (30 keys a second, a turn kept within half a turn across a join), the "hand" parts hung from the

@@ -3389,7 +3389,7 @@ KID_FLOORED = {"grapple", "tackle", "headlock"}   # (0.41: kept above the floor,
 # trying places for the headlock's other Sim until the first's hands reach a bone of theirs in every frame
 KID_SHIFT = {"headlock": (0.0, -0.25)}
 KID_KINDS = {"a2a": ((2, 3, 4), (2, 3, 4)), "a2c": ((2, 3, 4), (1,)), "c2c": ((1,), (1,)), "a2p": ((2, 3, 4), (0,)), "c2p": ((1,), (0,)), "p2p": ((0,), (0,)), "a2b": ((2, 3, 4), (5,))}
-KID_PAIRS_FORMAT = 3   # (1.04, part D: 2, with the held pillow's own clips; 1.05: 3, the crib's)
+KID_PAIRS_FORMAT = 4   # (1.04, part D: 2, with the held pillow's own clips; 1.05: 3, the crib's; 4, the tosses' parts)
 # (1.05, Part 5, R5) The crib's hand-overs and tuck-in. Every crib is cribCheap_cres or templateCrib_cres, the same
 # nodes: the carrier stands at route_crib_0_n facing the crib, and the baby lies at slot_crib_0. The baby's half is
 # the game's own parts one after the other: "hand" hung from the carrier's belly point, as the game's containment slot
@@ -3415,7 +3415,10 @@ PET_PAIRS = [("praise", "Praise", "dlfwk", 0.8, "a2{p}-soc-praise-loop1", "{p}2a
              ("yell", "Yell at", "dlf", 1.0, "a2{p}-soc-petyellat-accept", "{p}2a-soc-petyellat-accept"),
              ("rubbelly", "Rub their belly", "dl", 0.95, "a2{p}-soc-rubbelly-loop1", "{p}2a-soc-rubbelly-loop1"),
              ("razzle", "Play rough", "dl", 0.7, "a2{p}-soc-playrazzle-loop1", "{p}2a-soc-playrazzle-loop1"),
-             ("playdead", "Play dead", "dlf", 1.1, "a2{p}-soc-command-succeedplaydead", "{p}2a-soc-command-succeedplaydead"),
+             ("playdead", "Play dead", "dl", 1.1, "a2{p}-soc-command-succeedplaydead", "{p}2a-soc-command-succeedplaydead"),
+             # (1.05: a cat's is the short one, the only one the game has for the Sim's half; before, it was offered and
+             # couldn't be read)
+             ("playdead", "Play dead", "f", 1.1, "a2{p}-soc-command-succeedplaydead-short", "{p}2a-soc-command-succeedplaydead-short"),
              # (0.97) the pet held (PET_HOLDS): a cat facing the Sim, as the other socials (the hands meet it where
              # they take hold within 3 cm at 0.7 m, 25 cm or more any other way); a puppy or kitten in the palm ("held")
              ("hug", "Hug", "f", 0.7, "a2{p}-soc-hug-accept", "{p}2a-soc-hug-accept"),
@@ -3433,6 +3436,16 @@ PET_PAIRS = [("praise", "Praise", "dlfwk", 0.8, "a2{p}-soc-praise-loop1", "{p}2a
 # (0.97) the pairs that hold the pet: each hand on the pet's own point the clip names (_hand_binds), its arm worked
 # whenever either target holds (since 1.04 face3d's own reach: each hand's targets blended by their weights)
 PET_HOLDS = {"hug", "toss", "hold", "snuggle", "tickle", "tossup", "stroke", "shake", "pickup", "putdown"}
+# (1.05, Part 5) The tosses as the game plays them: the start, both loops and the end one after another (each part the
+# same length in both halves), in place of the first loop on its own. The name in PET_PAIRS is the first loop's.
+PET_SEQUENCES = {"toss": ("start", "loop1", "loop2", "stop"), "tossup": ("start", "loop1", "loop2", "stop")}
+
+
+def _pet_names(entry, letter, col):
+    """(1.05) The animation, or the parts in order (PET_SEQUENCES), for one half of a PET_PAIRS entry and pet letter."""
+    name = entry[4 + col].format(p=letter)
+    parts = PET_SEQUENCES.get(entry[0])
+    return tuple(re.sub(r"-loop1$", "-" + part, name) for part in parts) if parts else name
 # Where a hand touches the pet, the distance is fine-tuned so it does (face3d.pair_distance, as for a kiss): the
 # Sim's joints, the pet's, and the gap when touching
 PET_TOUCH = {"praise": (("r_hand", "l_hand"), ("head",), 0.1), "razzle": (("r_hand", "l_hand"), ("head",), 0.1)}
@@ -3472,7 +3485,8 @@ _KID_LOCK = threading.Lock()
 
 def _pair_names():
     """Every animation KID_PAIRS and PET_PAIRS name (the pets' for each letter they're for)."""
-    return ([n for p in KID_PAIRS for n in p[4:6]] + [t.format(p=x) for p in PET_PAIRS for x in p[2] for t in p[4:6]] + list(KID_BASES.values())
+    pets = [_pet_names(p, x, c) for p in PET_PAIRS for x in p[2] for c in (0, 1)]
+    return ([n for p in KID_PAIRS for n in p[4:6]] + [n for got in pets for n in ((got,) if isinstance(got, str) else got)] + list(KID_BASES.values())
             + [face3d_held_clip(n) for p in KID_PAIRS if p[0] in _PAIR_OBJECTS for n in p[4:6]]   # (1.04: the pillow's own clips)
             + [n for parts in CRIB_PARTS.values() for n, _ in parts])   # (1.05: the baby's parts at the crib)
 
@@ -3494,13 +3508,23 @@ def _pair_of(planner, key, specs, dist, touch=None, files=None, loop=None):
     for age, name in specs:
         skn = age + "uskel_cres" if isinstance(age, str) else face3d.SKELETONS.get(age)
         sk = planner._body_res(skn, face3d.read_skeleton) if skn else None
-        loc = files.get(name + "_anim")
-        if not sk or not loc:
+        names = (name,) if isinstance(name, str) else name   # (1.05: a toss's parts, played one after another)
+        locs = [files.get(n + "_anim") for n in names]
+        if not sk or not all(locs):
             return None
-        raw.append(face3d.read_res(*loc))
-        an = face3d.read_anim(raw[-1])
-        if an and isinstance(age, str) and an.get("petmorphs"):   # (0.82: a pet's half keeps its face, as the game moves it)
-            an = dict(an, morphs={**an["morphs"], **an["petmorphs"]})
+        raws = [face3d.read_res(*loc) for loc in locs]
+        raw.append(raws[0])
+        parts = []
+        for d in raws:
+            an = face3d.read_anim(d)
+            if an and isinstance(age, str) and an.get("petmorphs"):   # (0.82: a pet's half keeps its face, as the game moves it)
+                an = dict(an, morphs={**an["morphs"], **an["petmorphs"]})
+            parts.append(an)
+        if not all(parts):
+            an = None
+        elif len(parts) > 1:
+            starts = [sum(a["ticks"] for a in parts[:i]) for i in range(len(parts))]
+            an = _joined_anim(list(zip(parts, starts)), starts[-1] + parts[-1]["ticks"])
         k = face3d.anim_scale(an, sk, lambda tag: planner._body_res(tag + "_cres", face3d.read_skeleton), skn[:-5]) if an else None
         if not k:
             return None
@@ -3661,14 +3685,23 @@ def _joined_anim(parts, total, loop_last=False):
             u %= an["ticks"]
         return an, min(max(u, 0.0), an["ticks"])
 
-    def joined(get, turn=False):
+    def joined(get, turn=False, missing=None):
         out, last = [], None
         for t in times:
             an, u = part_at(t)
             keys = get(an)
-            if not keys:
-                keys = next((get(a) for a, _ in parts if get(a)), None)
-                u = 0.0
+            if not keys and missing is not None:   # (a weight a part doesn't key is 0 there: that target isn't held)
+                out.append((t, missing))
+                last = missing
+                continue
+            if not keys:   # (a bone a part doesn't key holds where the part before left it, or the next one starts)
+                i = next(j for j, (a, _) in enumerate(parts) if a is an)
+                before = [a for a, _ in parts[:i] if get(a)]
+                after = [a for a, _ in parts[i + 1:] if get(a)]
+                if before:
+                    keys, u = get(before[-1]), before[-1]["ticks"]
+                elif after:
+                    keys, u = get(after[0]), 0.0
             if not keys:
                 return keys
             v = F._key_at(keys, u)
@@ -3684,10 +3717,10 @@ def _joined_anim(parts, total, loop_last=False):
         kinds = list(dict.fromkeys(kd for an, _ in parts for kd in an["bones"].get(b, {})))
         bones[b] = {kd: [joined(lambda an, b=b, kd=kd, c=c: (an["bones"].get(b, {}).get(kd) or [[], [], []])[c] if len((an["bones"].get(b, {}).get(kd) or [])) > c else [], turn=kd == "rot")
                          for c in range(max(len(an["bones"].get(b, {}).get(kd) or []) for an, _ in parts))] for kd in kinds}
-    def joined_map(field):
+    def joined_map(field, missing=None):
         keys = list(dict.fromkeys(m for an, _ in parts for m in (an.get(field) or {})))
-        return {m: joined(lambda an, m=m: (an.get(field) or {}).get(m)) for m in keys}
-    return dict(first, ticks=total, bones=bones, ik=joined_map("ik"), morphs=joined_map("morphs"), reach=joined_map("reach"))
+        return {m: joined(lambda an, m=m: (an.get(field) or {}).get(m), missing=missing) for m in keys}
+    return dict(first, ticks=total, bones=bones, ik=joined_map("ik", 0.0), morphs=joined_map("morphs"), reach=joined_map("reach", 0.0))
 
 
 def pair_prop(planner, key, age, sex, who):
@@ -3770,7 +3803,8 @@ def pet_pair(planner, key, age_a, sex_a, letter):
         if ck in cache:
             cache[ck] = cache.pop(ck)
             return cache[ck]
-        got = _pair_of(planner, key, [(age_a, entry[4].format(p=letter)), (letter, entry[5].format(p=letter))], entry[3], PET_TOUCH.get(key))
+        got = _pair_of(planner, key, [(age_a, _pet_names(entry, letter, 0)), (letter, _pet_names(entry, letter, 1))], entry[3], PET_TOUCH.get(key),
+                       loop=False if key in PET_SEQUENCES else None)
         while len(cache) >= 12:
             cache.pop(next(iter(cache)))
         cache[ck] = got

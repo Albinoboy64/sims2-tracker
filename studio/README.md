@@ -1833,8 +1833,7 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   its baby's place can't be measured the way 0.96 measured the adults', so it isn't used. The game has no toddler
   expressions beyond six idle loops.
 - Holding pets (0.97, 0.98): a held puppy's or kitten's place is measured from the clips, not read from the game
-  (it hangs from a point on the Sim the clips don't name). The cat's toss is its middle loop only (its start and
-  stop aren't played); a puppy or kitten can be picked up and put down (0.98). Adult dogs can't be held (the game
+  (it hangs from a point on the Sim the clips don't name). A puppy or kitten can be picked up and put down (0.98). Adult dogs can't be held (the game
   has no such clips).
 - Babies, left out in 0.98: the seated holds are the carrier's upper body only, laid over a seated pose, and the
   baby's half isn't held where the standing holds have it (matched against the carrier's chest, 23-27 cm off at

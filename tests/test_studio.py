@@ -2806,7 +2806,18 @@ class StudioRoutes(TempCase):
         got = studio._root_framed(lying, bsk, (0.0, 0.0, math.sin(a / 2), math.cos(a / 2)), [-0.2, 0.9, 0.5])["bones"]["root_trans"]
         self.assertEqual([round(c[0][1], 6) for c in got["pos"]], [-0.1, 0.9, 0.55])   # (its offset turned with the slot)
         self.assertAlmostEqual(got["rot"][2][0][1], 90.0, places=4)
+        # (a part without a weight doesn't hold that target; a bone it doesn't key stays where the part before left it)
+        held = {"ticks": 1000, "bones": {"t": {"pos": line(0.0, 1.0, 1000) * 3}}, "ik": {"w_a": [(0, 1.0), (1000, 1.0)]}, "morphs": {}}
+        free = {"ticks": 1000, "bones": {}, "ik": {}, "morphs": {}}
+        got = studio._joined_anim([(held, 0.0), (free, 1000.0)], 2000)
+        self.assertEqual(dict(got["ik"]["w_a"])[1500], 0.0)
+        self.assertEqual(dict(got["bones"]["t"]["pos"][0])[1500], 1.0)
+        # (1.05) the tosses: start, both loops and the end, in order, for each half
+        toss = next(p for p in studio.PET_PAIRS if p[0] == "toss")
+        self.assertEqual(studio._pet_names(toss, "f", 1), tuple("f2a-soc-play-tossinair-" + s for s in ("start", "loop1", "loop2", "stop")))
+        self.assertEqual(studio._pet_names(next(p for p in studio.PET_PAIRS if p[0] == "hug"), "f", 0), "a2f-soc-hug-accept")
         names = studio._pair_names()
+        self.assertIn("a2w-soc-play-tossinair-stop", names)
         for key, parts in studio.CRIB_PARTS.items():
             entry = next(p for p in studio.KID_PAIRS if p[0] == key)
             self.assertEqual((entry[2], entry[3], entry[5]), ("a2b", "crib", parts[0][0]))
