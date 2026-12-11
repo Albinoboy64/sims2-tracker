@@ -1904,7 +1904,7 @@
       ok(q('#ccBody .tile[data-ccf="all"]').getAttribute("aria-pressed") === "true", "R6: clicking it again shows everything");
       ok(qa("#ccBody .cc-file .cc-acts [data-cc-aside]").length && qa("#ccBody .cc-file .cc-more [data-cc-show]").length, "R6: Put aside in sight, Show in File Explorer under ⋯");
       const files = qa("#ccBody .cc-file").map(d => d.textContent);
-      ok(/^.*Hacks.*read 1st/.test(files[0]) && /zz_mine.*read last · probably wins/.test(files[1]), "load order: " + files.join(" / "));
+      ok(/^.*Hacks.*read 1st/.test(files[0]) && /zz_mine.*read last · wins/.test(files[1]), "load order: " + files.join(" / "));
       ok(/folder names included/.test(q("#ccBody .cc-why").textContent), "no reason given");
       qa("#ccBody [data-cc-show]")[1].click();
       await sleep(300);

@@ -144,9 +144,14 @@ class GameLoaderRuleTests(TempCase):
         self.assertEqual((len(entries), wide), (2, False))
         entries, _, wide = index_of(build([(T_A, 1, 2, 9, b"abcd")], itype=2))
         self.assertEqual((entries[0][3], wide), (9, True))
-        for bad in (0, 3, 7):        # 24-byte entries only for exactly 2; 0 refused on 1.1 and 1.2
-            for version in ((1, 1), (1, 2)):
-                self.assertEqual(self.refused(build(one, version=version, itype=bad))["state"], "broken")
+        for version in ((1, 1), (1, 2)):   # 24-byte entries only for exactly 2; 0 refused on 1.1 and 1.2
+            self.assertEqual(self.refused(build(one, version=version, itype=0))["state"], "broken")
+            for bad in (3, 7):   # (these pass the game's header check, then get no room: may crash, follow-up)
+                got = self.refused(build(one, version=version, itype=bad), "crash")
+                self.assertEqual(got["state"], "crash")
+                self.assertIn("may crash", got["why"])
+                empty = build([], version=version, itype=bad, head={0x28: 0, 0x2C: 0})   # (as the game's own empty ones)
+                self.assertEqual(index_of(empty)[0], [], "no entries: nothing to read")
         for version in ((1, 0), (0, 5)):   # 0.x and 1.0: always 20-byte entries, whatever the header says
             for written in (0, 2, 3):
                 raw = build(one, version=version, itype=1, head={0x3C: written})
@@ -236,6 +241,56 @@ class GameLoaderRuleTests(TempCase):
             f.write(good)
         self.assertEqual(face3d.read_res(path, *face3d._package_index(path)[0][4:7]), data)
 
+    def test_a_package_wrapped_inside_another_file(self):
+        """When a header fails, the game looks through the file for its 16-byte marker and opens the package that
+        starts at the "DBPF" after it, with offsets counted from there (G8 follow-up 6)."""
+        data = b"inside " * 30
+        inner = build([(T_A, 1, 2, 0, b"abcd"), (T_B, 3, 4, 0, helpers_compress(data))],
+                      dir_records=[(T_B, 3, 4, 0, len(data))])
+        bad_head = bytearray(96)                    # an outer header the game refuses: its index is past the end
+        bad_head[:4] = b"DBPF"
+        struct.pack_into("<II", bad_head, 4, 1, 1)
+        struct.pack_into("<3I", bad_head, 0x24, 1, 0x7FFFFFF0, 20)
+        was = dbpf.SCAN_CHUNK
+        try:
+            for chunk in (dbpf.SCAN_CHUNK, 64):     # (64: the marker falls across two reads)
+                dbpf.SCAN_CHUNK = chunk
+                for before in (b"RIFF" + bytes(500), bytes(bad_head) + bytes(60)):   # not a package; a bad header
+                    raw = before + dbpf.MARKER + inner
+                    p = dbpf.Package("", raw=raw)
+                    self.assertEqual(p.data(p.entries[0]), b"abcd")
+                    self.assertEqual(p.data(p.entries[1]), data, "offsets count from the inner DBPF")
+                    self.assertEqual(p.entries[0][4], len(before) + 16 + 96)
+                    path = os.path.join(self.tmp, "wrapped.package")
+                    with open(path, "wb") as f:
+                        f.write(raw)
+                    self.assertEqual(ccscan.read_package(path)["state"], "ok")
+                    self.assertEqual(len(face3d._package_index(path)), 3)
+        finally:
+            dbpf.SCAN_CHUNK = was
+        for raw in (bytes(200) + dbpf.MARKER + b"nope" + bytes(100),      # a marker with no package after it
+                    dbpf.MARKER + inner[:40]):                           # a file under 96 bytes isn't looked through
+            with self.assertRaises(dbpf.Damaged):
+                index_of(raw)
+
+    def test_what_each_kind_of_block_damage_does(self):
+        """The game's decoder (G8 follow-up 5): too much is a failed read, a stop code before the full size leaves
+        the rest unfilled, running out of data reads stray memory. Each gets its own words in the deep check."""
+        from studio import cc_deep
+        block = bytearray(qfs_literal(b"abcd" * 25))           # 100 bytes, then the stop code
+        for size, why, words in ((10, "more than", "will be missing"), (200, "ends early", "partly filled")):
+            bad = bytearray(block)
+            bad[6:9] = size.to_bytes(3, "big")
+            with self.assertRaises(dbpf.Damaged) as got:
+                dbpf.qfs_decompress(bytes(bad))
+            self.assertIn(why, str(got.exception))
+            self.assertIn(words, cc_deep._unpack_words(got.exception))
+        no_stop = bytearray(block[:-1])                          # (the data runs out before any stop code)
+        no_stop[6:9] = (200).to_bytes(3, "big")
+        with self.assertRaises(dbpf.Damaged) as got:
+            dbpf.qfs_decompress(bytes(no_stop))
+        self.assertIn("rarely, crashes", cc_deep._unpack_words(got.exception))
+
     def test_the_second_signature(self):
         data = b"a block with the packed size too " * 8
         plain = helpers_compress(data)
@@ -253,7 +308,8 @@ class GameLoaderRuleTests(TempCase):
         dl = os.path.join(self.tmp, "Downloads")
         os.makedirs(dl)
         parts = [(T_A, 1, 2, 0, b"abcd")]
-        files = {"refused.package": build(parts, itype=3), "crash.package": build(parts, head={0x24: 20_000_000})}
+        files = {"refused.package": build(parts, itype=0), "crash.package": build(parts, head={0x24: 20_000_000}),
+                 "sure.package": build(parts, head={0x24: 120_000_000})}   # (400 MB may fail, 2.4 GB always does)
         cut = bytearray(build([(T_A, 1, 2, 0, b"abcd"), (T_B, 3, 4, 0, b"efgh")]))
         off = struct.unpack_from("<I", cut, 0x28)[0]
         struct.pack_into("<I", cut, off + 16, 10 ** 6)    # the first part runs past the end
@@ -265,6 +321,8 @@ class GameLoaderRuleTests(TempCase):
         found = {x["files"][0]: x for x in rep["findings"] if x["kind"] == "broken"}
         self.assertEqual(set(found), set(files))
         self.assertEqual(found["crash.package"]["what"], ccscan.FIX_CRASH)
+        self.assertIn("may run out of memory", found["crash.package"]["detail"])
+        self.assertIn("runs out of memory and crashes", found["sure.package"]["detail"])
         self.assertEqual(found["refused.package"]["what"], ccscan.FIX_REFUSED)
         self.assertEqual(found["cut.package"]["what"], ccscan.FIX_PARTS)
         self.assertIn("run past the end", found["cut.package"]["detail"])

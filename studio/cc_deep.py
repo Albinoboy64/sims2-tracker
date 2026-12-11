@@ -225,6 +225,18 @@ def animation(d):
 READERS = {T["TXTR"]: texture, T["GMDC"]: mesh, T["ANIM"]: animation}
 
 
+def _unpack_words(ex):
+    """What the game does with a compressed part that doesn't unpack (dbpf.qfs_decompress's reason; G8 follow-up 5)."""
+    m = str(ex)
+    if "cut short" in m or "points before its start" in m:
+        return ("is damaged: the game reads past it, so it comes out wrong (a picture with noise, or a broken item) "
+                "and, rarely, crashes the game.")
+    if "ends early" in m:
+        return ("is only partly filled: a picture shows noise there, and other kinds of part can break the item or "
+                "crash the game.")
+    return "is damaged: the game can't read it, so whatever uses it will be missing."
+
+
 def problems(path_or_raw, limit=5):
     """The deep check of one package (a path, or its bytes): a list of plain-words problems, at most `limit`
     (empty when nothing is wrong). Never raises for a bad file: a package that can't be opened at all is the normal
@@ -239,8 +251,8 @@ def problems(path_or_raw, limit=5):
             break
         try:
             d = pkg.data(e)
-        except (ValueError, IndexError, MemoryError, struct.error):
-            out.append(f"A part of it (type {e[0]:08X}) is damaged: it can't be unpacked.")
+        except (ValueError, IndexError, MemoryError, struct.error) as ex:
+            out.append(f"A part of it (type {e[0]:08X}) " + _unpack_words(ex))
             continue
         read = READERS.get(e[0])
         if read is None:

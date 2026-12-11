@@ -1,7 +1,7 @@
 """A suggested load order for Downloads: which files to rename so each clash goes the way the player wants.
 
-The game reads Downloads in alphabetical order of each file's path (folders included), and where files hold the same
-part, the one read last wins. The custom content check groups clashing files by the exact set of files sharing a part,
+The game reads Downloads in the order Windows lists each folder (see key), and where files hold the same part, the one
+read last wins (research G8 follow-up 2, from the game's code). The custom content check groups clashing files by the exact set of files sharing a part,
 so each clash is settled by one rule: its winner must come after the other files in it. Files that share nothing can be
 in any order, so only the clashes matter.
 
@@ -15,26 +15,38 @@ on another), or a circle (A after B, B after C, C after A). The order can't fix 
 """
 import os
 
-MAX_Z = 8   # z_ to zzzzzzzz_ before giving up on a name
+MAX_Z = 8   # z_, z_z_ ... up to eight times before giving up on a name
+
+
+def _upper(name):
+    """A name as NTFS compares it: each character in capitals on its own (never two for one, as upper() makes SS of ß)."""
+    return "".join(u if len(u := c.upper()) == 1 else c for c in name)
 
 
 def key(rel):
-    """The game's reading order: the path, lower case (with Windows' separators, as the check reports paths)."""
-    return rel.replace("/", "\\").lower()
+    """The game's reading order (research G8 follow-up 2). The game takes each folder's files and subfolders in the
+    order Windows lists them, with no sorting of its own, and goes into a subfolder when its name comes up. On NTFS
+    drives Windows lists names compared in capitals, so _ [ ] ^ and ~ come after the letters, and spaces, digits
+    and - before them (10 before 9: numbers aren't read as numbers). So the key is the path's parts, each in
+    capitals (a folder's name and a file's name are compared as names, then the folder's contents follow)."""
+    return tuple(_upper(part) for part in rel.replace("/", "\\").split("\\"))
 
 
 def later_name(rel, after, exists=lambda r: False, taken=()):
     """A new name for `rel` (a path inside Downloads) that the game reads after every path in `after`: z_ in front of
-    the file name, in its own folder if that sorts late enough, otherwise in Downloads itself. None if there's none
-    (more z's than MAX_Z would be needed)."""
+    the file name, then z_z_ and so on, in its own folder if that sorts late enough, otherwise in Downloads itself.
+    (Not zz_: _ comes after the letters, so zz_ sorts before z_, while z_z_ comes after any z_ name.) Names that
+    start with [ or another sign after Z (creator tags such as [Pfeil]) come after every z_ name, so then ~ goes in
+    front too. None if there's none (more than MAX_Z would be needed)."""
     last = max(key(a) for a in after)
     taken = {key(t) for t in taken}
     folder, name = os.path.split(rel.replace("/", "\\"))
-    for base in dict.fromkeys([folder, ""]):
-        for n in range(1, MAX_Z + 1):
-            cand = os.path.join(base, "z" * n + "_" + name) if base else "z" * n + "_" + name
-            if key(cand) > last and key(cand) not in taken and not exists(cand):
-                return cand
+    for lead in ("", "~"):
+        for base in dict.fromkeys([folder, ""]):
+            for n in range(1, MAX_Z + 1):
+                cand = os.path.join(base, lead + "z_" * n + name) if base else lead + "z_" * n + name
+                if key(cand) > last and key(cand) not in taken and not exists(cand):
+                    return cand
     return None
 
 

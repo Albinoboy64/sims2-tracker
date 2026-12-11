@@ -5,7 +5,7 @@ SimPE's scans, Delphy's Download Organiser), from the files alone:
 - files the game can't use: damaged packages, packages for The Sims 3 or 4, .sims2pack files that
   were never installed, archives never unpacked, program files (.asi, .dll, .exe) in the wrong folder;
 - mods that change the same game behaviour (BHAV and friends in a shared group) in different ways:
-  only one of them works, and which one probably depends on the load order (alphabetical);
+  only one of them works: the one the game reads last (Windows folder order, loadorder.key);
 - the same file twice, the same item in two files, two objects with the same ID (GUID);
 - missing parts: recolours whose mesh isn't installed, materials whose texture isn't, models whose
   pieces aren't, objects whose model isn't (checked against Downloads and the game's own files);
@@ -31,6 +31,7 @@ import dbpf
 from dbpf import qfs_decompress
 import face3d
 import knownmods
+import loadorder
 import safefile
 
 T = {"BHAV": 0x42484156, "BCON": 0x42434F4E, "TTAB": 0x54544142, "TTAs": 0x54544173, "TRCN": 0x5452434E,
@@ -586,12 +587,12 @@ def _le(a):
 # ---------------------------------------------------------------- one Downloads folder
 
 def _files(folder):
+    """Every file in the folder, in the game's reading order (loadorder.key)."""
     out = []
     for dp, dirs, fn in os.walk(folder):
-        dirs.sort(key=str.lower)
         for f in fn:
             out.append(os.path.join(dp, f))
-    return sorted(out, key=lambda p: os.path.relpath(p, folder).lower())
+    return sorted(out, key=lambda p: loadorder.key(os.path.relpath(p, folder)))
 
 
 def _skipped(low):
@@ -609,7 +610,7 @@ def plan(folder, cache=None, overlay=None, without=()):
     skip = {os.path.normcase(r) for r in list(without) + list(overlay or {})}
     pairs = [(p, os.path.relpath(p, folder)) for p in _files(folder)]
     pairs = [(p, r) for p, r in pairs if os.path.normcase(r) not in skip] + [(p, r) for r, p in (overlay or {}).items()]
-    pairs.sort(key=lambda pr: pr[1].lower())   # the game's load order
+    pairs.sort(key=lambda pr: loadorder.key(pr[1]))   # the game's load order
     elsewhere = {os.path.normcase(p) for p in (overlay or {}).values()}
     stats, read, seconds, packages = {}, [], 0.0, 0
     for path, rel in pairs:
@@ -659,7 +660,7 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
     paths = [p for p, _ in pairs]
     rels = {p: r for p, r in pairs}
     rep["files"] = len(paths)
-    order = {}                              # load order: alphabetical by path inside Downloads
+    order = {}                              # load order: the game's reading order (loadorder.key)
     digests = {}                            # whole-file hash -> files
     behaviour = {}                          # (t, g, i) -> [(file, data hash, name)]
     scene = {}                              # (t, g, i, i2) -> [(file, data hash)]
@@ -809,12 +810,13 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
                 items=sorted({os.path.basename(group[0]) for group in sets})[:12], extra=extra)
 
     def winner(files):
-        """Why the last of these files (in load order) probably wins, in words."""
+        """Why the last of these files (in load order) wins, in words."""
         files = sorted(files, key=lambda f: order.get(f, 0))
         last, before = files[-1], files[-2]
         folders = len({os.path.dirname(f).lower() for f in files}) > 1
-        why = ("The game reads your Downloads folder in alphabetical order" + (", folder names included" if folders else "")
-               + f", and when two files change the same thing, the one it reads last is the one you get. {last} comes after {before}.")
+        why = ("The game reads your Downloads folder in name order, as Windows lists it (capitals don't matter, and _ and [ come "
+               "after letters" + ("; each folder counts at its own name's place" if folders else "") + "). When two files change "
+               f"the same thing, the one it reads last is the one you get. {last} comes after {before}.")
         how = ("To let another one win instead, press Load last on it: the tracker puts z_ in front of its name so it comes later "
                "(with the game closed), and Undo puts the name back. Two mods that change the same thing usually can't both work, so this only swaps which one you get.")
         return {"order": files, "why": why, "how": how}
@@ -861,7 +863,7 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
             also = (f" ({len(e['same'])} more part{'s are' if len(e['same']) > 1 else ' is'} changed the same way in "
                     f"{'both' if len(files) == 2 else 'all of them'}.)") if e["same"] else ""
             add("conflict", "problem", list(files), f"These mods change the same {n} part{'s' if n > 1 else ''} of the game in different ways, so only one of them works: "
-                f"probably {files[-1]}.{also}",
+                f"{files[-1]}, which the game reads last.{also}",
                 "First pick the one you want with Load last. If that's not enough, check for updates: a newer version is often made to work with the other mod (the mods' pages often list conflicts). Put one aside only if neither helps.",
                 items=e["differ"][:12], **winner(files))
         else:
@@ -882,13 +884,13 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
             continue
         kinds = sorted({WHAT.get(k[0], NAMES.get(k[0], "item")) for k in keys})
         if in_game and not same:
-            add("replace_conflict", "problem", list(files), f"These files each replace the same {', '.join(kinds)} of the game, so only one shows: probably {files[-1]}.",
+            add("replace_conflict", "problem", list(files), f"These files each replace the same {', '.join(kinds)} of the game, so only one shows: the one in {files[-1]}, which the game reads last.",
                 "Pick the one you like best with Load last, check for updates if it still looks wrong, and put the other aside only if you don't want it at all.", **winner(files))
         elif same:
             add("same_item", "note", list(files), f"The same {', '.join(kinds)} ({len(keys)}) is in each of these files, so it's loaded more than once.",
                 "Usually harmless, but often one file is an older copy of the other. Keep the newest.")
         else:
-            add("two_versions", "note", list(files), f"These files hold different versions of the same {', '.join(kinds)} ({len(keys)}): only one is used, probably from {files[-1]}.",
+            add("two_versions", "note", list(files), f"These files hold different versions of the same {', '.join(kinds)} ({len(keys)}): only one is used, from {files[-1]}, which the game reads last.",
                 "Pick the one you want with Load last, or update the older one. If something looks wrong in game, this is a good place to start.", **winner(files))
     for rel, keys in replaced.items():
         kinds = sorted({WHAT.get(k[0], "item") for k in keys})
@@ -1003,15 +1005,15 @@ def read_package(path):
             f.seek(o)
             return f.read(n)
         head = read(0, 8)
-        if head[:4] != b"DBPF":
-            return {**rec, "state": "broken", "why": "It isn't a Sims package at all (damaged, or renamed from something else)."}
-        if len(head) >= 8 and struct.unpack_from("<I", head, 4)[0] in (2, 3):   # The Sims 2 writes 1; 3 and 4 write 2
+        if head[:4] == b"DBPF" and len(head) >= 8 and struct.unpack_from("<I", head, 4)[0] in (2, 3):   # The Sims 2 writes 1; 3 and 4 write 2
             return {**rec, "state": "wrong_game"}
-        try:
+        try:   # (not starting with DBPF isn't the end: the game looks for a package wrapped inside, and so does this)
             entries = _index(read, total)
         except dbpf.Damaged as e:
             if e.why == "limit":
                 return {**rec, "state": "too_big"}
+            if head[:4] != b"DBPF" and "not a DBPF package" in str(e):
+                return {**rec, "state": "broken", "why": "It isn't a Sims package at all (damaged, or renamed from something else)."}
             return {**rec, "state": "crash" if e.why == "crash" else "broken", "why": _words(e)}
         guids, needs, big_tex, big_mesh = {}, [], [], []
         for t, g, i, i2, off, sz, comp in entries:
@@ -1122,9 +1124,11 @@ def _block_size(stored):
 def _words(e):
     """The scan's plain words for a package dbpf.read_index refused (a dbpf.Damaged)."""
     m = str(e)
+    if e.why == "crash" and "kind the game can't read" in m:
+        return "Its list of contents is of a kind The Sims 2 can't read, and reading it anyway may crash the game."
     if e.why == "crash":
         return ("It claims to hold far more parts than the file can. The game makes room for all of them before it "
-                "looks, so it can run out of memory.")
+                "looks, so it " + ("runs out of memory and crashes." if "will run out" in m else "may run out of memory and crash."))
     if e.why == "game":
         return "It's a kind of package The Sims 2 can't open."
     if "kind the game can't read" in m:

@@ -3117,7 +3117,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "That file isn't in the Downloads folder any more. Check again first."})
             new = modchanges.load_last_name(os.path.realpath(folder), rel, [o for o in others if o.lower() != rel.lower()] or [rel])
             if not new:
-                return self._send(409, {"error": "There's no free name that loads last. Rename it yourself with zz_ in front."})
+                return self._send(409, {"error": "There's no free name that loads last. Rename it yourself so its name comes after the others."})
             prog(0, "Recording every file in Downloads first, so Undo can put it all back")
             try:
                 new = self.app.changes.rename(inst_id, folder, rel, new, str(body.get("reason") or "load last")[:200])

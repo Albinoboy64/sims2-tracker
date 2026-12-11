@@ -15,6 +15,25 @@ def order(files, renames):
     return sorted((new.get(f, f) for f in files), key=loadorder.key)
 
 
+class Key(unittest.TestCase):
+    def test_the_order_windows_lists_files_in(self):
+        """NTFS compares names in capitals, so _ [ and ~ come after the letters; a folder counts at its own name's
+        place and its files follow it; numbers aren't read as numbers (G8 follow-up 2)."""
+        names = ["[x] hair.package", "Mod_A.package", "x hair.package", "AB.package", "aa.package", "ModA.package",
+                 "aa\\b.package", "mod9.package", "mod10.package", "~last.package", "z_a.package", "zz_a.package"]
+        self.assertEqual(sorted(names, key=loadorder.key),
+                         ["aa\\b.package", "aa.package", "AB.package", "mod10.package", "mod9.package", "ModA.package",
+                          "Mod_A.package", "x hair.package", "zz_a.package", "z_a.package", "[x] hair.package",
+                          "~last.package"])   # ([ comes after Z too)
+
+    def test_load_last_beats_names_in_brackets(self):
+        """Creator tags such as [Pfeil] sort after every z_ name: Load last then puts ~ in front as well."""
+        self.assertEqual(loadorder.later_name("hair.package", ["[Pfeil] hair.package"]), "~z_hair.package")
+        self.assertEqual(loadorder.later_name("hair.package", ["zebra.package"]), "z_hair.package")
+        self.assertEqual(loadorder.key("A/b.package"), loadorder.key("a\\B.PACKAGE"))
+        self.assertEqual(loadorder.key("straße.package"), ("STRAßE.PACKAGE",), "one letter stays one letter")
+
+
 class Plan(unittest.TestCase):
     def test_nothing_to_do_when_every_clash_goes_the_right_way(self):
         p = loadorder.plan([{"files": ["a.package", "b.package"], "win": "b.package", "chosen": True}])
@@ -69,8 +88,8 @@ class Plan(unittest.TestCase):
     def test_three_files_and_folders(self):
         files = ["Hacks\\x.package", "Hair\\y.package", "zzz Mods\\w.package"]
         p = loadorder.plan([{"files": files, "win": "Hair\\y.package", "chosen": True}])
-        self.assertEqual(p["renames"], [["Hair\\y.package", "zzz_y.package"]])   # "zzz_" sorts after "zzz "
-        self.assertEqual(order(files, p["renames"])[-1], "zzz_y.package")
+        self.assertEqual(p["renames"], [["Hair\\y.package", "z_y.package"]])   # (_ comes after the letters: "z_" after "zzz ")
+        self.assertEqual(order(files, p["renames"])[-1], "z_y.package")
 
     def test_every_rule_holds_on_a_tangle(self):
         import random
@@ -95,7 +114,7 @@ class Plan(unittest.TestCase):
     def test_names_that_are_taken_are_skipped(self):
         p = loadorder.plan([{"files": ["a.package", "b.package"], "win": "a.package", "chosen": True}],
                            exists=lambda r: r == "z_a.package")
-        self.assertEqual(p["renames"], [["a.package", "zz_a.package"]])
+        self.assertEqual(p["renames"], [["a.package", "z_z_a.package"]])
 
 
 if __name__ == "__main__":

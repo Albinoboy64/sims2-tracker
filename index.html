@@ -5129,13 +5129,13 @@ function ccBackupPoll(inst) {
   }, 1500);
 }
 /* A finding's files, each with a button to see it in File Explorer. Files that clash are listed in the
-   order the game reads them, the last one marked as the one that probably wins. */
+   order the game reads them, the last one marked as the one that wins. */
 function ccFilesHtml(f) {
   const files = f.order || f.files;
   if (!files.length) return "";
   const nth = n => n + (["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || "th");
   return `<div class="files">` + files.map((x, k) => `<div class="cc-file"><span class="cc-name">${esc(x)}</span>`
-      + (f.order ? ` <small class="hint">${k === files.length - 1 ? "read last · probably wins" : `read ${nth(k + 1)}`}</small>` : "")
+      + (f.order ? ` <small class="hint">${k === files.length - 1 ? "read last · wins" : `read ${nth(k + 1)}`}</small>` : "")
       + ccUsedChip(x) + (ccSrc.sources[x] ? ccSourceChip(x) : "")
       + `<span class="cc-acts"><button class="btn small" data-cc-what="${esc(x)}" aria-expanded="false" title="A picture from the file, and what kind of item it is">What is it?</button>`
       + ccFixOrderHtml(f, files, x, k)
@@ -5605,14 +5605,14 @@ function renderCc() {
       + list.slice(0, 50).map(f => `<div class="cc-item ${f.level}">`
         + ccFilesHtml(f)
         + `<p>${esc(f.detail)}</p>`
-        + (f.why ? `<details class="cc-why"><summary>Why that one probably wins</summary><p>${esc(f.why)}</p><p>${esc(f.how)}</p><p><button class="btn small" data-cc-order>Pick winners for every clash</button></p></details>` : "")
+        + (f.why ? `<details class="cc-why"><summary>Why that one wins</summary><p>${esc(f.why)}</p><p>${esc(f.how)}</p><p><button class="btn small" data-cc-order>Pick winners for every clash</button></p></details>` : "")
         + `<p class="what">${esc(f.what)}</p>`
         + (f.items?.length ? `<details><summary>What exactly (${f.items.length})</summary><ul>${f.items.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : "")
         + `</div>`).join("")
       + (list.length > 50 ? `<p class="hint">…and ${list.length - 50} more. Use the search box to find one.</p>` : "") + `</section>`;
   }).join("") || (r.findings.length ? `<p class="hint">Nothing matches.</p>` : "");
   html += ccGameModsHtml(st.game_mods) + `<p class="hint" style="margin-top:18px">Read from <code>${esc(r.folder)}</code>. Checking only reads these files. A file is only moved or renamed when you click Put aside, Load last, Load order, Update or Put back, and never deleted: you can undo each change.
-    Files load in alphabetical order, and when two mods change the same thing the one loading last usually wins.</p>` + ccArchiveHtml();
+    Files load in name order, as Windows lists them, and when two mods change the same thing the one loading last wins.</p>` + ccArchiveHtml();
   const hadFocus = document.activeElement?.id === "ccQ";
   $("#ccBody").innerHTML = html;
   if (hadFocus) { const i = $("#ccQ"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
@@ -10995,7 +10995,7 @@ function renderHelpPanel() {
     <p><b>Health check</b> looks for the usual signs of a damaged neighbourhood, like missing or duplicate Sims, broken family trees and missing folders. It runs every time you save (or, if the game is open, when you close it). It sorts what it finds into <b>Problems</b>, which the number on the toolbar counts, and <b>Worth knowing</b>, for things that are normal or came with EA's own neighbourhoods. If you already know about a problem, <b>I know, hide this</b> moves it to <b>Hidden by you</b> and off the count. A <b>?</b> on the toolbar means the check couldn't be read. It only reads your files.</p>
     </section>
     <section class="help-topic"><h3>Custom content</h3>
-    <p><b>Custom content</b> (on the toolbar, key C, and from the Health check) reads everything in your game's Downloads folder and lists, in plain words: damaged files and files for another Sims game; .sims2pack files never installed and archives never unpacked; mods that change the same part of the game in different ways (only one can work, usually the one whose name comes last alphabetically); objects that share an ID; recolours whose mesh you don't have and materials whose texture is missing; exact copies and items loaded twice; very large textures and very detailed meshes; and, for your information, which mods change the game itself. Each comes with what to do about it. If you have more than one game, pick which one at the top. Checking only reads them. If you choose, <b>Put aside</b> moves a file into the tracker's backup folder (only with the game closed, and files your Sims or lots use need a second yes), <b>Undo</b> puts everything back, and when you close the game the tracker asks whether everything worked. <b>Where's it from?</b> links a file to its page; <b>Check for updates</b> reads the linked Mod The Sims pages only when you press it, and <b>Update</b> checks an update before installing it. Mods that can't be downloaded again are kept for good in the <b>Mod Archive</b>, and <b>Mod-list backups</b> keep your list of mods (and the files, if you choose) until you delete them.</p>
+    <p><b>Custom content</b> (on the toolbar, key C, and from the Health check) reads everything in your game's Downloads folder and lists, in plain words: damaged files and files for another Sims game; .sims2pack files never installed and archives never unpacked; mods that change the same part of the game in different ways (only one can work: the one whose name comes last, as Windows lists them); objects that share an ID; recolours whose mesh you don't have and materials whose texture is missing; exact copies and items loaded twice; very large textures and very detailed meshes; and, for your information, which mods change the game itself. Each comes with what to do about it. If you have more than one game, pick which one at the top. Checking only reads them. If you choose, <b>Put aside</b> moves a file into the tracker's backup folder (only with the game closed, and files your Sims or lots use need a second yes), <b>Undo</b> puts everything back, and when you close the game the tracker asks whether everything worked. <b>Where's it from?</b> links a file to its page; <b>Check for updates</b> reads the linked Mod The Sims pages only when you press it, and <b>Update</b> checks an update before installing it. Mods that can't be downloaded again are kept for good in the <b>Mod Archive</b>, and <b>Mod-list backups</b> keep your list of mods (and the files, if you choose) until you delete them.</p>
     <p>The first check takes a minute or two. After that the page opens on the last result, says when it was made, and only checks again when you press <b>Check again</b>. The tiles at the top filter the list. Each file has <b>What is it?</b> and <b>Put aside</b>; <b>⋯</b> has Show in File Explorer, Where's it from? and, for files that clash, Keep only this one.</p>
     </section>
     <section class="help-topic"><h3>Live link</h3>

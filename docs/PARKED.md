@@ -23,7 +23,9 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
   check now follows the game's own loader. It says which files the game won't open, which can crash it while it
   loads, and which open with only some parts missing." and "Small fixes: a damaged backup file now says it's
   damaged when you compare or restore it, one damaged record no longer blanks a neighbourhood map, and one
-  damaged Sim no longer makes a neighbourhood take minutes to open." Take this off when that release is made.
+  damaged Sim no longer makes a neighbourhood take minutes to open." and "Custom content: the check now knows
+  which of two clashing files the game really uses (names in brackets or with _ load later than it used to say),
+  and Load last picks names that really load last." Take this off when that release is made.
 
 - **Tidy the Live link's header comments** (TS2Tracker.lua lines 1-22 still describe 2 ms and 600-question frames
   and live.json relationships). Do it with the next real Live link change: the tracker compares the script byte for
@@ -64,16 +66,9 @@ pets.
 
 - **Open for Business takings and pets' learned commands in Live** (7.56 audit): which person data or simulator
   globals hold them while playing isn't known yet; read the game's ObjectScripts.package first, then check in game.
-- **Packages the game finds inside other files** (research G8 8.2): when a header fails the game's check, the
-  game looks for a 16-byte marker in 512-byte steps and opens a package found after it. A normal Downloads file
-  never has the marker, so the tracker doesn't follow this: such a file is called damaged. Follow it only if one
-  turns up in a player's Downloads.
-- **Which copy wins** when one package holds the same part twice, or two Downloads files do (G8 8.7): not found in
-  the game's code yet. The Downloads check keeps saying "probably" for these.
-- **Compressed blocks that read outside themselves** (G8 8.6): the game's decoder doesn't check the end of the
-  block or copies from before its start (it reads stray memory: wrong pictures or, rarely, a crash). The tracker
-  refuses such a block, so the deep check reports it as damage; whether the game crashes on one is unproven, so
-  the words say "may".
+- **An index type other than 1 or 2** (G8 follow-up, side finding): the decompile suggests the game reads such
+  entries from no memory at all and crashes, but Ghidra's view of that spot is unreliable. The check says "may
+  crash"; a debugger check in the game would settle it.
 - **The aspiration meter's colour bands** (person data 160): label Live's aspiration bar with the game's own colours
   once its bands are checked against the meter in the game.
 

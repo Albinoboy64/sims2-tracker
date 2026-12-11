@@ -760,12 +760,12 @@ class Install:
     @staticmethod
     def _cc_packages(folder):
         """Every .package in a Downloads folder and its subfolders, in the order the game loads them."""
+        import loadorder
         out = []
         if folder and os.path.isdir(folder):
             for dp, dn, fn in os.walk(folder):
-                dn.sort(key=str.lower)
                 out += [os.path.join(dp, f) for f in fn if f.lower().endswith(".package")]
-        return sorted(out, key=lambda p: os.path.relpath(p, folder).lower())
+        return sorted(out, key=lambda p: loadorder.key(os.path.relpath(p, folder)))   # (G8 follow-up 2)
 
     @staticmethod
     def _sig(pkgs):
