@@ -58,10 +58,23 @@
   // overhead halogens are off for the Sim (only their glow counts), and "objects only" lights furniture.
   const CAS_LIGHTS = [[[-0.6998, 0.3714, 0.6101], [1.5, 1.3875, 1.305]], [[0.3173, 0.7302, 0.6051], [0.825, 0.7631, 0.7178]],
     [[-0.1733, 0.7895, -0.5888], [0.7, 0.651, 0.525]], [[0.5972, -0.7913, -0.1311], [0.8, 0.8, 0.8]], [[0, 0, 1], [0.261, 0.2775, 0.3]]];
-  // Create-a-Sim's face cameras (the podium's camera_face_* bones): metres from the Sim, and height above the head
-  // joint as the Sim stands, by the age shown (elders use the adult's, as in the game; no camera for babies)
-  const CAS_ABOVE_HEAD = {Adult: 0.026, Teen: 0.067, Child: 0.037};   // (the camera 1.70, 1.59 and 1.17 m up; heads measured in Studio's standing pose)
-  const CAS_CAMERA = {Adult: [0.669, CAS_ABOVE_HEAD.Adult], Teen: [0.677, CAS_ABOVE_HEAD.Teen], Child: [0.555, CAS_ABOVE_HEAD.Child]};
+  // Create-a-Sim's face cameras (the podium's camera_face_* bones), by the age shown (elders use the adult's, as in
+  // the game; no camera for babies). (B, 10 Dec) From the research's R10 (`babies_pets_faces.json`, CASCamera.txt):
+  // [opening distance, nearest, farthest] in metres from the Sim's upright line (the game opens at the bone, zoom 0,
+  // and the wheel goes between its maxzoom and minzoom), the height above the head joint as the Sim stands (the
+  // camera's height less the head joint's in Studio's standing pose: adult 1.674, teen 1.580, child 1.133), the
+  // camera's angle to the Sim's left (degrees), and how far it drops for each metre it comes in (its zoom
+  // direction's slope). The lens is 54 degrees wide whatever the window's shape (`CAS_WIDE`).
+  // The teen's height was 0.067 until B: 5.7 cm above the game's camera. The toddler's camera bone sits at 0.35 m,
+  // below a toddler's head joint (0.585 m) and tilted only 2 degrees up, so it can't be the same frame as the others;
+  // the toddler camera is aimed like the child's (a little above the head joint, level) until a Legacy screenshot
+  // shows where Create-a-Sim's toddler face camera really is.
+  const CAS_CAMERA = {
+    Adult: {d: [0.669, 0.525, 0.795], above: 0.026, side: 6.8, drop: 0.249},     // (camera 1.70 m up)
+    Teen: {d: [0.676, 0.531, 0.794], above: 0.010, side: 5.8, drop: 0.213},      // (1.59 m)
+    Child: {d: [0.555, 0.506, 0.753], above: 0.037, side: 6.8, drop: 0.177},     // (1.17 m)
+    Toddler: {d: [0.462, 0.392, 0.592], above: 0.02, side: 6.5, drop: -0.035}};   // (see above)
+  const CAS_WIDE = 54;
   const LIGHTS = [["", "As the game lights portraits"],
     ["daylight", "Daylight", [[[0.3, 0.6, 0.75], [1.5, 1.45, 1.35]], [[0, 0, 1], [0.6, 0.7, 0.85]], [[0, 0.8, -0.6], [0.35, 0.33, 0.3]], [[-0.4, -0.9, 0.2], [0.4, 0.45, 0.55]]]],
     ["sunset", "Sunset", [[[0.9, 0.35, 0.15], [1.8, 1.0, 0.5]], [[-0.6, 0.5, 0.4], [0.45, 0.4, 0.6]], [[-0.3, -0.9, 0.3], [0.6, 0.4, 0.3]], [[0, 0, 1], [0.25, 0.22, 0.3]]]],
@@ -73,6 +86,7 @@
   const VIEWS = [["front", "Front", "Look at the selected Sim from the front"], ["side", "Side", "Look at the selected Sim from the side"],
                  ["top", "Top", "Look down from above"], ["close", "Close-up", "Close up on the selected Sim's face"],
                  ["cas", "Create-a-Sim", "The face as Create-a-Sim's camera shows it"],
+                 ["portrait", "Game portrait", "Framed as the game's saved portraits are"],
                  ["fit", "Fit", "Fit everyone in (F)"]];
   const ZOOM = [0.3, 12], ZOOM_LOT = 0.045, GAP = 0.7, UNDO_MAX = 200, AUTOSAVE_MS = 5000;
 
@@ -634,7 +648,7 @@
     if (!S3View.able()) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
     const places = [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)];
     S.view = S3View(cv, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: sz.px, places, shadows: () => !S.scene.noshadows && quality() !== "light", ghost: ghostAt, lot: lotView, wide: () => !!lotInfo()});
-    if (S.view) { const raw = S.view.draw; S.view.draw = function (...x) { this.lens?.(S.lens); if (camFollow()) x = [x[0], x[1], x[2], cam().lift, cam().pan]; raw.apply(this, x); fxLive(); }; }   // (step 8: effects and captions follow every picture; 0.72: Create-a-Sim's closer camera while its view is on)
+    if (S.view) { const raw = S.view.draw; S.view.draw = function (...x) { this.lens?.(casOn()?.d); if (casOn() && this.frame?.s) x[2] = 1 / (Math.tan(CAS_WIDE / 2 * deg) * this.frame.s); if (camFollow()) x = [x[0], x[1], x[2], cam().lift, cam().pan]; raw.apply(this, x); fxLive(); }; }   // (step 8: effects and captions follow every picture; 0.72: Create-a-Sim's closer camera while its view is on)
     if (S.view) heldFollow(S.view, k => { const a = S.actors.find(x => x.slot === k); return a?.held && heldWant(a) ? a.held.slot : undefined; });
     S.viewSize = sz.w + "x" + sz.h + "@" + sz.px[0]; S.viewSlots = uids([...have, ...its]);
     if (!S.view) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
@@ -756,9 +770,18 @@
   }
 
   // ---- the camera
+  // (B) Create-a-Sim's camera, kept with the scene: {age, d} (d its distance), or null
+  const casAge = a => { const g = a?.rec.age || a?.sim?.age || ""; return /^(Young Adult|Elder)$/.test(g) || !g ? "Adult" : g; };
+  const casOk = v => v && CAS_CAMERA[v.age] && Number.isFinite(v.d) ? {age: v.age, d: Math.max(CAS_CAMERA[v.age].d[1], Math.min(CAS_CAMERA[v.age].d[2], v.d))} : null;
+  const casOn = () => S.scene?.camera?.cas || null;
   const viewTo = (y = cam().yaw, p = cam().pitch) => { cam().yaw = f3dWrap(y); cam().pitch = Math.max(-10, Math.min(85, p)); };
   const lookAt = w => { const b = S.view?.camera?.base; if (!b) return; cam().pan = [w[0] - b[0], w[1]]; cam().lift = w[2] - b[1]; };
   const zoomBy = (f, px, py) => {
+    if (casOn()) {   // (B: R10) Create-a-Sim's camera comes nearer or goes back along its own line, between the game's limits
+      const c = cam(), g = CAS_CAMERA[c.cas.age], d = Math.max(g.d[1], Math.min(g.d[2], c.cas.d / f));
+      c.lift += g.drop * (d - c.cas.d); c.cas = {...c.cas, d};
+      return;
+    }
     const c = cam(), z = Math.max(lotInfo() ? ZOOM_LOT : ZOOM[0], Math.min(ZOOM[1], c.zoom * f)), cv = $("#scCv");   // (13d: further out over a lot, the camera stepping back)
     if (S.view?.camera && cv && px !== undefined) {
       const v = S.view.unproject(px - cv.clientWidth / 2, py - cv.clientHeight / 2, S.view.camera.dist, -1), k = 1 - c.zoom / z;
@@ -780,9 +803,9 @@
     lookAt(w);
     return true;
   };
-  const resetView = () => { S.lens = null; return Object.assign(cam(), {yaw: 0, pitch: 0, zoom: 1, lift: 0, pan: [0, 0]}); };
+  const resetView = () => Object.assign(cam(), {yaw: 0, pitch: 0, zoom: 1, lift: 0, pan: [0, 0], cas: null});
   function fit() {   // everyone (shown) in the middle, the picture zoomed out until they all fit
-    S.lens = null;
+    cam().cas = null;
     const pts = [];
     for (const a of shown()) for (const b of ["head", "l_foot", "r_foot", "l_hand", "r_hand"]) { const w = worldOf(a, b); if (w) pts.push(w); }
     for (const it of shownItems()) if (it.slot !== undefined) pts.push(S.view.placed([0, 0, 0.4], it.slot));
@@ -797,19 +820,32 @@
     lookAt([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2]);
   }
   function viewOf(key) {
-    S.lens = null;
+    cam().cas = null;
     if (key === "fit") return fit();
     const i = selSims()[0] ?? 0, a = act(i), t = simRec(i)?.place.turn || 0, hip = a && worldOf(a, "pelvis");
     if (key === "front") { viewTo(-t, 0); cam().zoom = 1; }
     else if (key === "side") { viewTo(-t - Math.PI / 2, 0); cam().zoom = 1; }
     else if (key === "top") { viewTo(cam().yaw, 85); cam().zoom = 1; }
-    else if (key === "cas") {   // (0.72) level at the camera's height, 6.8 degrees to the Sim's left, its lens 32 degrees tall (54 wide at 16:9)
-      const age = /^(Young Adult|Elder)$/.test(a?.rec.age || a?.sim?.age || "") ? "Adult" : a?.rec.age || a?.sim?.age || "Adult", g = CAS_CAMERA[age];
+    else if (key === "cas") {   // (0.72; B: R10) at the camera's height and angle, its lens 54 degrees wide, opening where the game's does
+      const age = casAge(a), g = CAS_CAMERA[age];
       const head = a && worldOf(a, "head");
       if (g && head && S.view?.lens) {
-        S.lens = g[0]; viewTo(-t - 6.8 * deg, 0);
-        cam().zoom = 1 / (Math.tan(16 * deg) * S.view.camera.asp * S.view.frame.s);
-        lookAt([head[0], head[1], head[2] + g[1]]);
+        cam().cas = {age, d: g.d[0]}; viewTo(-t - g.side * deg, 0);
+        lookAt([head[0], head[1], head[2] + g.above]);
+        return;
+      }
+      key = "close";
+    }
+    if (key === "portrait") {   // (B, R9 and H2) the game's portrait camera: 3.39 m in front (Scene's own lens), 8.5 degrees
+      // across the picture's shorter side, level with the middle of the face and 5 mm above it. The face's middle is
+      // found from the head joint as Scene places it, 4.4 cm in front and 6.0 cm up on an adult's bind pose (a teen's or
+      // a stooped elder's face mesh isn't where the skeleton draws it). The game most often poses portraits in Photo
+      // pose 6 (15 of 36 saved portraits; each other pose 0 to 7), so the camera is aimed before any pose's head turn.
+      const W = a?.sk && M.world(a.sk), h = W && a.sk.at.head !== undefined ? W[a.sk.at.head].t : null, v = S.view, cv = v?.gl?.canvas;
+      if (h && v?.frame?.s && cv) {
+        viewTo(-t, 0);
+        cam().zoom = Math.max(ZOOM[0], Math.min(ZOOM[1], Math.min(cv.width, cv.height) / (Math.tan(4.25 * deg) * cv.width) / v.frame.s));
+        lookAt(v.placed([h[0], h[1] + 0.044, h[2] + 0.065], a.slot));
         return;
       }
       key = "close";
@@ -2069,8 +2105,8 @@
     if (!S.open || held()) return false;   // (closed, or a change started, while it was opening)
     stopPlay();
     clearTimeout(keyStepT); dragStep = null; S.capDraft = null; S.docN = (S.docN || 0) + 1;
-    S.lens = null;   // (0.72: Create-a-Sim's closer camera belongs to the scene it was chosen in)
     S.scene = {...blank(), ...doc, camera: {...blank().camera, ...doc.camera}};
+    cam().cas = casOk(cam().cas);   // (B: Create-a-Sim's camera is kept with the scene it was chosen in)
     S.scene.sims = S.scene.sims.map(r => ({...r, place: {...r.place}, seat: r.seat && {...r.seat}}));
     S.scene.items = S.scene.items.map(r => ({...r, place: {...r.place}}));
     S.actors = S.scene.sims.map(newActor);
@@ -3368,7 +3404,7 @@
     const flip = opts.back ? -1 : 1;
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (let v = 0; v < n; v++) { x0 = Math.min(x0, P[3 * v]); x1 = Math.max(x1, P[3 * v]); y0 = Math.min(y0, P[3 * v + 2]); y1 = Math.max(y1, P[3 * v + 2]); }
-    const S = size * 0.82 / Math.max(x1 - x0, y1 - y0), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const S = size * (opts.frame || 0.82) / Math.max(x1 - x0, y1 - y0), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2 + (opts.rise || 0) * (y1 - y0);   // (B: frame and rise, a wider picture with room for hair above)
     const sx = new Float32Array(n), sy = new Float32Array(n), sz = new Float32Array(n);
     for (let v = 0; v < n; v++) { sx[v] = size / 2 + flip * (P[3 * v] - cx) * S; sy[v] = size / 2 - (P[3 * v + 2] - cy) * S; sz[v] = flip * P[3 * v + 1]; }
     const cv = document.createElement("canvas"); cv.width = cv.height = size;
@@ -3464,6 +3500,7 @@
   // hairstyle's outline on the same head comes from the tracker (hair_outlines). Scored by overlap (cells inside the
   // photo only, so hair cut off by its edge doesn't count against a long style). Ours, a guide: the player chooses.
   const HAIR_GRID = 64;
+  const HAIR_GREY = true, HAIR_GREY_LIGHT = 90, HAIR_GREY_SAT = 0.16;   // (B: short grey crops found; adopted on the hairstyle exam, STAGE_LEDGER "3D plan B")
   let segP = null;
   let segM = null;
   const segModel = () => {
@@ -3541,12 +3578,30 @@
       for (let k = 0; k < Math.min(468, L.length, map.L.length); k++) { P.push([L[k].x * src.width, L[k].y * src.height]); R.push([map.L[k][0], map.L[k][1]]); }
       const [c, s, tx, ty] = laySimilar(P, R), q = c * c + s * s || 1;
       const G = HAIR_GRID, cell = PH_SIZE / G, hair = new Uint8Array(G * G), known = new Uint8Array(G * G);
+      // (B, short grey crops) the segmenter calls short grey or white hair "other" or even clothes, never hair, so an
+      // elder's crop scored nothing against every style. Above the forehead (the head picture's point 10) and between
+      // the face's sides, a cell of those classes whose colour is grey (little saturation, not dark) counts as hair.
+      // A coloured hat stays a hat; face skin is left alone, as a brown crop's shading reads grey too.
+      const grey = (PH.greyHair ?? HAIR_GREY) && map.L[10] && map.L[234] && map.L[454];
+      const img = grey ? src.getContext("2d").getImageData(0, 0, src.width, src.height).data : null;
+      const top = grey ? map.L[10][1] : 0, wide = grey ? 0.1 * Math.abs(map.L[454][0] - map.L[234][0]) : 0;
+      const left = grey ? Math.min(map.L[234][0], map.L[454][0]) - wide : 0, right = grey ? Math.max(map.L[234][0], map.L[454][0]) + wide : 0;
+      const greyAt = (px, py) => {   // (a 3 x 3 average, so one bright pixel doesn't decide)
+        let r = 0, g = 0, b = 0, n = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const X = Math.min(src.width - 1, Math.max(0, Math.floor(px) + dx)), Y = Math.min(src.height - 1, Math.max(0, Math.floor(py) + dy)), o = 4 * (Y * src.width + X);
+          r += img[o]; g += img[o + 1]; b += img[o + 2]; n++;
+        }
+        const hi = Math.max(r, g, b) / n, lo = Math.min(r, g, b) / n;
+        return hi >= HAIR_GREY_LIGHT && (hi - lo) / hi < HAIR_GREY_SAT;
+      };
       for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
         const rx = (x + 0.5) * cell - tx, ry = (y + 0.5) * cell - ty;
         const px = (c * rx + s * ry) / q, py = (-s * rx + c * ry) / q;   // (back into the photo)
         if (px < 0 || py < 0 || px >= src.width || py >= src.height) continue;
-        const mx = Math.min(W - 1, Math.floor(px * W / src.width)), my = Math.min(H - 1, Math.floor(py * H / src.height));
-        known[y * G + x] = 1; hair[y * G + x] = cls[my * W + mx] === 1 ? 1 : 0;   // (class 1: hair)
+        const mx = Math.min(W - 1, Math.floor(px * W / src.width)), my = Math.min(H - 1, Math.floor(py * H / src.height)), k = cls[my * W + mx];
+        known[y * G + x] = 1; hair[y * G + x] = k === 1 ? 1 : 0;   // (class 1: hair)
+        if (grey && k >= 4 && (y + 0.5) * cell < top && (x + 0.5) * cell > left && (x + 0.5) * cell < right && greyAt(px, py)) hair[y * G + x] = 1;   // (4 clothes, 5 other; not 3, face skin: a brown crop's shading is grey too)
       }
       return {hair, known};
     } finally { mk?.close?.(); res?.close?.(); }
@@ -4082,7 +4137,7 @@
     return PH.sims;
   }
   async function addPhoto(id) {
-    const ps = (await photoSims()).find(x => x.id === id);
+    const ps = (await photoSims()).find(x => x.id === id) || (await photoSims(true)).find(x => x.id === id);   // (B: one made since the list was read, e.g. from Babies)
     if (!ps) return toast("Couldn't add that photo Sim: it isn't there any more. Try again.", true);
     if (S.scene.sims.length >= 64) return toast("Couldn't add them: a scene holds up to 64 Sims. Remove one and try again.", true);
     await change(["sims"], async () => {
@@ -4139,8 +4194,8 @@
     const who = `${age === "Child" ? (ph.spec?.sex === "m" ? "boy" : "girl") : (ph.spec?.sex === "m" ? "man" : "woman")}`, ageWord = age.toLowerCase();
     const steps = [
       ph.spec?.style ? "Check their hairstyle and clothes above, and Save any change."
-        : ph.L ? "Choose a hairstyle above with Find the closest to the photo, then Save. <b>Without one they borrow a game Sim's, which can be a hat.</b>"
-        : "<b>No hairstyle is chosen, so they borrow a game Sim's, which can be a hat.</b> To choose one, make them again from the photo with Keep the photo ticked.",
+        : ph.L ? "Choose a hairstyle above with Find the closest to the photo, then Save. Without one they get the hairstyle Studio shows them in."
+        : "No hairstyle is chosen, so they get the hairstyle Studio shows them in. To choose one, make them again from the photo with Keep the photo ticked.",
       "Close The Sims 2, then press Put in the game below.",
       `In the game, open Create-a-Family and add a Sim. Make them ${/^[AE]/.test(age) ? "an" : "a"} ${ageWord} ${who}: the Sim Bin only lists Sims of the age and sex you've chosen.`,
       "Press the Sim Bin button at the top of the first panel. In its first tab they come first, with a star: pick them and press the tick.",
@@ -4600,7 +4655,18 @@
         for (let k = 0; k < Math.min(468, P.length); k++) if (map.vert[k] >= 0) pairs.push(k);
         if (pairs.length < 40) throw new Error("too few face points matched");
         const Q = pairs.map(k => [P[k].x * w, P[k].y * h, P[k].z * w]), R = pairs.map(k => map.L[k]);
-        const laid = lay(Q, R), by = new Map();
+        let laid = lay(Q, R);
+        // (B, measuring only: PH.eyeSpan) sized by the outer eye corners (33, 263) instead of every point, so the photo's
+        // proportions are read in eye spans, the anthropometry notes' unit (the most reliable span on a photo and a
+        // mesh); the average moves it's set against must be read the same way (PH.avgOverride)
+        if (PH.eyeSpan && P[33] && P[263] && map.L[33] && map.L[263]) {   // (the corners needn't be matched to head points)
+          const d3 = (A, B) => Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]), pt = q => [q.x * w, q.y * h, q.z * w];
+          const sc = d3(laid[0], laid[laid.length - 1]) / (d3(Q[0], Q[Q.length - 1]) || 1);   // (lay's own size: a turn keeps distances)
+          const f = d3(map.L[33], map.L[263]) / ((sc * d3(pt(P[33]), pt(P[263]))) || 1);
+          const mr = [0, 1, 2].map(i => R.reduce((t, p) => t + p[i], 0) / R.length);
+          laid = laid.map(p => p.map((x, i) => mr[i] + f * (x - mr[i])));
+        }
+        const by = new Map();
         pairs.forEach((k, j) => {
           const d = [(laid[j][0] - R[j][0]) / map.S * map.flip, -(laid[j][2] - R[j][2]) / map.S * map.flip, -(laid[j][1] - R[j][1]) / map.S], v = map.vert[k];
           const was = by.get(v) || [0, 0, 0, 0];
@@ -4617,8 +4683,8 @@
       const photoWant = async (map, sex, ph) => {
         const raw = movesOf(map, ph.L, ph.cv.width, ph.cv.height);
         if (!(PH.distinct ?? PHOTO_DISTINCT) || photoFitAge(ph) !== "Adult") return {raw, want: raw, rows: [...raw.keys()]};   // (the averages are for the adult head)
-        const avg = (await (PH.avgP ||= fetch("/studio/photo_average_moves.json").then(r => r.json()).then(a => { if (!a?.[sex]) throw new Error("no average moves"); return a; },
-                                                                                   e => { PH.avgP = null; throw e; })))[sex];
+        const avg = PH.avgOverride?.[sex] || (await (PH.avgP ||= fetch("/studio/photo_average_moves.json").then(r => r.json()).then(a => { if (!a?.[sex]) throw new Error("no average moves"); return a; },
+                                                                                   e => { PH.avgP = null; throw e; })))[sex];   // (B: PH.avgOverride, measuring only)
         const want = new Map();
         for (const [v, d] of raw) { const a = avg[v]; if (a) want.set(v, d.map((x, i) => x - a[i])); }   // (points the average lacks are left out)
         return {raw, want, rows: [...want.keys()]};
@@ -5153,6 +5219,15 @@
           sp.hair = t.value;
           const at = (ph.styles || []).findIndex(x => x[0] === sp.style || x[4]?.some(c => c[0] === sp.style));   // (0.48: the style in that colour, if it comes in it)
           if (at >= 0) { const x = ph.styles[at], [k, nm, f] = hairIn(x[4], sp.hair); ph.styles[at] = [k, nm, f, x[3], x[4]]; sp.style = k; sp.sname = nm.slice(0, 120); settings(); }
+          else if (sp.style) {   // (B: a photo Sim being changed has no list of styles; their own style is looked up in the new colour)
+            const want = sp.hair, style = sp.style;
+            try {
+              const got = await api(`/api/studio/photo/haircolours.json?hood=${encodeURIComponent(S.scene.hood)}&age=${encodeURIComponent(ph.age || "Adult")}&sex=${sp.sex}&key=${encodeURIComponent(style)}`);
+              if (got?.error) throw new Error(got.error);
+              const [k, nm] = got.items?.length ? hairIn(got.items, want) : [];
+              if (k && ph.spec === sp && sp.hair === want && sp.style === style) { sp.style = k; sp.sname = nm.slice(0, 120); settings(); }
+            } catch (er) { prog.textContent = `Couldn't find their hairstyle in that colour: ${why(er, "the tracker didn't answer")}. Choose the hairstyle again.`; }
+          }
           show();
         }
         if (t.id === "scPhBrow") { sp.brow = t.value; show(); }
@@ -8537,7 +8612,7 @@
   // moving the time along by hand: the Sims with poses on the timeline take that moment's pose, ready to change
   function scrub(at) {
     S.time = Math.max(0, Math.min(tl().len, at));
-    const ca = camTrackAt(S.time) || camAt(S.time); if (ca) Object.assign(cam(), ca, {pan: [...ca.pan], yaw: M.wrap(ca.yaw)});   // (the camera as it is at that moment; a copied orbit's turns brought back within one round)
+    const ca = camTrackAt(S.time) || camAt(S.time); if (ca) Object.assign(cam(), ca, {pan: [...ca.pan], yaw: M.wrap(ca.yaw), cas: null});   // (the camera as it is at that moment; a copied orbit's turns brought back within one round; B: camera points use the usual lens)
     for (const a of S.actors) {
       const got = poseAt(a, S.time);
       if (!got) continue;
@@ -9832,10 +9907,11 @@
       await openDoc(blank());
       return;
     }
-    if (opts.guids?.length) {   // from Faces, a Sim's page or a household: a new scene with them
+    if (opts.guids?.length || opts.photos?.length) {   // from Faces, a Sim's page or a household: a new scene with them; (B) photo Sims too, from Babies
       const prev = S.scene && (S.scene.sims.length || S.scene.items.length) ? {doc: sceneDoc(), id: S.id} : null;
       if (!await openDoc(blank())) return;
-      await addSims(opts.guids.filter(g => sceneAble(whoOf(g))));
+      if (opts.guids?.length) await addSims(opts.guids.filter(g => sceneAble(whoOf(g))));
+      for (const id of opts.photos || []) await addPhoto(id);
       if (opts.kids?.length) { await addKids(opts.kids); S.sel = []; render(); fit(); }
       if (prev) toast("Started a new scene.", false, 0, {action: {label: "Back to the last one", run: () => openDoc(prev.doc, prev.id)}});
       return;
@@ -9870,11 +9946,11 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.simsStyle = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, speakerOf, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames,
+  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoEyeSpan(v) { PH.eyeSpan = v; }, set photoAvgOverride(v) { PH.avgOverride = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.simsStyle = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, get photoStyle() { return PH.open?.spec?.style || ""; }, get photoHshape() { return PH.open?.spec?.hshape || null; }, get photoSpec() { return PH.open?.spec ? JSON.parse(JSON.stringify(PH.open.spec)) : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, speakerOf, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames,
     closestHair: async (cv, L, sex, hair, say, keep) => closestHair(Object.assign(keep || {}, {src: cv, L, spec: {sex, hair}}), await headMap(sex), say),   // (0.67, D1: the bench's hairstyle exam; keep: an object given the photo's hair, for hairShape)
     hairShape: async (ph, key, truth) => { const was = PH.hairShape; PH.hairShape = true; try { ph.spec.style = key; return await hairShape(ph, key, truth); } finally { PH.hairShape = was; } },   // (0.67, D3: the bench)
     set photoHairHead(v) { PH.hairHead = v; },
-    set photoHairShape(v) { PH.hairShape = v; },
+    set photoHairShape(v) { PH.hairShape = v; }, set photoGreyHair(v) { PH.greyHair = v; },
     set photoHairRange(v) { PH.hairRange = v; },
     set photoHairK(v) { PH.hairK = v; },
     // (0.75) what the music video maker (musicvideo.js) works with

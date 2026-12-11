@@ -537,7 +537,7 @@
     await check("Studio: the rebuilt layout: menus open and close, every top-bar choice is still there", async () => {
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
       for (const id of ["scUndo", "scRedo", "scPhoto", "scAnim", "scSave", "scOpen", "scKeys", "scClose"]) ok(q("#" + id), id + " is in the top bar");
-      eq(qa("#scTop [data-sc-view]").length, 7, "View has the six views (0.72: Create-a-Sim) and the starting view");
+      eq(qa("#scTop [data-sc-view]").length, 8, "View has the seven views (0.72: Create-a-Sim; B: Game portrait) and the starting view");
       q("#scViewMenu").click();
       ok(!q("#scViewMenu + .sc-menu-pop").hidden, "View opens");
       q("#scCv").dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
@@ -905,8 +905,6 @@
       await closeScene();
     });
 
-    const rest = errors.splice(0);
-    await fetch("/__page_checks", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({checks, errors: rest})});
     await check("Studio: Babies' Open in Scene brings both parents and their possible child", async () => {
       const S = StudioScene.state, a = sim("Arthur"), b = sim("Beatrice");
       openPanel({kind: "baby", a: a.guid, b: b.guid}); await sleep(200);
@@ -919,6 +917,31 @@
       ok(/^c[0-9a-f]+d1$/.test(S.scene.sims[2].guid), "the child's own ID");
       await closeScene();
     });
+    await check("Studio: Babies lists photo Sims as parents and opens their child in Scene", async () => {   // (3D plan B)
+      const S = StudioScene.state, a = sim("Arthur"), b = sim("Beatrice");
+      const made = await api("/api/studio/photosim", {sim: {name: "Pema", sex: "f", fit: {}, tone: 3, eye: "dkbrown", brow: "combed", hair: "black"}});
+      ok(/^[0-9a-f]{16}$/.test(made?.id || ""), `the photo Sim saved: ${JSON.stringify(made)}`);
+      try {
+        openPanel({kind: "baby", a: a.guid, b: b.guid}); await sleep(200);
+        await until(() => qa("#babyB optgroup[label='My photo Sims'] option").some(o => o.value === "p" + made.id), "the photo Sim in the second picker");
+        const pick = q("#babyB"); pick.value = "p" + made.id; pick.dispatchEvent(new Event("change"));
+        await until(() => q("#babyPhotoScene"), "the photo parents' card");
+        eq(q("#babyB").value, "p" + made.id, "the photo Sim stays picked");
+        ok(!q("#babyColours") && /Pema/.test(q(".baby-card").textContent), "no colour chances, and the photo Sim named");
+        q("#babyPhotoScene").click();
+        await until(() => sceneOpen() && S.scene.sims.length === 3, "the Sim, the photo Sim and their child in Scene");
+        eq(S.scene.sims.slice(0, 2).map(r => r.photo || r.guid), [a.guid, made.id], "the Sim, then the photo Sim");
+        const k = S.scene.sims[2].kid;
+        ok(k && k.a === a.guid && k.b === "p" + made.id && k.k === "k1", `the child of both: ${JSON.stringify(k)}`);
+        await closeScene();
+        openPanel({kind: "baby", a: a.guid, b: b.guid}); await sleep(200);
+        await until(() => q("#babyB optgroup[label='My photo Sims']"), "the photo Sims listed");
+        q("#babyB").value = b.guid; q("#babyB").dispatchEvent(new Event("change"));
+        await until(() => q("#babyColours") && !q("#babyPhotoScene"), "two Sims from the save get the full planner again");
+      } finally { await api("/api/studio/photosim/delete", {id: made.id}); }
+    });
+    const rest = errors.splice(0);
+    await fetch("/__page_checks", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({checks, errors: rest})});
   }
   addEventListener("load", () => setTimeout(() => run().catch(e => fetch("/__page_checks", {
     method: "POST", headers: {"Content-Type": "application/json"},
