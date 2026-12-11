@@ -1154,9 +1154,6 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   most two-Sim poses land exactly. In a pillow fight, bed play and a few moments of
   a grapple, the two Sims aren't yet placed exactly where the game puts them, so a
   hand there can still be a little off or keep its own pose.
-- **Photo studio relaxing in bed:** the hands rest on the Sim's own tummy, as the
-  game's animation says. Whether their small offset is measured from the tummy or
-  from the Sim is still being checked, so they may sit a few centimetres out.
 - **Whole-body animations fade only between animations:** going back from an
   animation to a still body pose (None) in 3D faces changes straight over, because
   the still poses are drawn without bones. In the Photo studio and Studio, Stop

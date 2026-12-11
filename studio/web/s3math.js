@@ -44,8 +44,20 @@
   const keepTurn = (a, i, q) => { const W = world(a), p = a.parent[i]; a.q[i] = qmul(p < 0 ? [0, 0, 0, 1] : conj(W[p].q), q); };
   // bend upper and mid (shoulder and elbow, hip and knee) so that end reaches target, the joint bending the way it
   // does now, end keeping its turn (face3d._two_bone). Too far away: as far as the limb goes, pointing at it.
-  // pole (optional): a point the elbow or knee bends towards; without it the joint keeps the way it bends now
+  // pole (optional): a point the elbow or knee bends towards; without it the joint keeps the way it bends now.
+  // upper as [hip, upper] (Studio 1.04, part D: a pet's back leg, three bones above the paw): the hip swings first so
+  // the line from it to the end points at the target, then upper and mid bend for the distance; the end keeps its turn
   const reach = (a, upper, mid, end, target, pole = null) => {
+    if (Array.isArray(upper)) {
+      const [hip, up] = upper, H = a.at[hip], E0 = a.at[end];
+      if (H === undefined || E0 === undefined) return reach(a, up, mid, end, target, pole);
+      const W0 = world(a), endQ0 = W0[E0].q, from = unit(sub(W0[E0].t, W0[H].t)), to = unit(sub(target, W0[H].t));
+      const ax = cross(from, to), s = len(ax);
+      if (s > 1e-6) turnWorld(a, H, scale(ax, 1 / s), Math.atan2(s, dot(from, to)));
+      const ok = reach(a, up, mid, end, target, pole);
+      keepTurn(a, E0, endQ0);
+      return ok;
+    }
     const [U, M, E] = [upper, mid, end].map(n => a.at[n]);
     if ([U, M, E].some(i => i === undefined)) return false;
     let W = world(a);
@@ -743,6 +755,14 @@
     t(near(W[3].q.map(Math.abs), handQ.map(Math.abs), 1e-6), "reaching keeps the hand's turn");
     reach(arm, "upper", "mid", "end", [0, 5, 0]);
     t(len(world(arm)[3].t) <= 0.6 + 1e-6, "a point out of reach: as far as the arm goes");
+    // (1.04) a pet's back leg, three bones above the paw: the hip swings and the paw still lands, keeping its turn
+    const leg = skeleton([["root", -1, 0, 0, 0, 0, 1, 0, 0, 0], ["thigh", 0, 1, 0, 0, 0, 1, 0, 0, 0], ["knee", 1, 2, 0, 0, 0, 1, 0, 0.2, 0],
+                          ["calf", 2, 3, 0.2, 0, 0, 0.98, 0, 0.2, 0], ["foot", 3, 4, 0, 0, 0, 1, 0, 0.2, 0]]);
+    const pawQ = world(leg)[4].q, thighQ = leg.q[1].slice();
+    reach(leg, ["thigh", "knee"], "calf", "foot", [0.25, 0.4, 0.05]);
+    t(near(world(leg)[4].t, [0.25, 0.4, 0.05], 1e-4), "a back paw reaches its point");
+    t(!near(leg.q[1], thighQ, 1e-3), "the hip swings with the paw");
+    t(near(world(leg)[4].q.map(Math.abs), pawQ.map(Math.abs), 1e-6), "the paw keeps its turn");
     const cp = copySk(arm); cp.q[1][0] = 9;
     t(arm.q[1][0] !== 9, "a copied skeleton is its own");
     // limits: an elbow can't bend past 150 degrees or backwards; a head can't turn past 40

@@ -2446,7 +2446,7 @@ class StudioRoutes(TempCase):
         self.assertEqual([studio.kid_kind(a, 5) for a in (2, 3, 4)], ["a2b"] * 3)   # (0.95: a teen or older with a baby)
         self.assertEqual([studio.kid_kind(1, 5), studio.kid_kind(5, 3), studio.kid_kind(5, 5)], [None] * 3)
         self.assertTrue(all(0 <= f < 0.5 and 0.5 < up < 2.0 for f, up in studio.BABY_PLACE.values()))
-        self.assertEqual(set(studio.BABY_HUNG.values()), {"bellytarget_surface", "root_grip"})   # (1.04, R5: the game's own slot bones)
+        self.assertEqual(set(studio.BABY_HUNG.values()), {"root_grip"})   # (1.04, R5: the game's own slot bones)
         self.assertTrue(set(studio.KID_BASES) <= {p[0] for p in studio.KID_PAIRS})
         code, r = self.req("GET", "/api/studio/kidpairs.json")
         self.assertEqual(code, 200)
