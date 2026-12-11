@@ -171,7 +171,7 @@ def extras(planner):
 OBJ_FAMILY = {"sofa": "sofa", "loveseat": "loveseat", "armchair": "chairliving", "diningchair": "chairdining",
               "diningtable": "tabledining", "coffeetable": "tablecoffee", "doublebed": "beddouble", "singlebed": "bedsingle",
               "plant": "plant", "lamp": "lightingfloor", "bookcase": "bookcase", "fireplace": "fireplace", "stereo": "stereo",
-              "rug": "rug"}
+              "rug": "rug", "crib": "crib"}
 WORDS = sorted(set("""wall mounted shelves shelf sculpture bowling trophy accessory teacup trash can mailbox counter
 fridge cheap stove oven sink toilet shower bath tub mirror painting picture computer television phone alarm smoke
 detector fire light lighting ceiling window door table end coffee desk dresser lamp hanging plant bush tree flower
@@ -2281,8 +2281,16 @@ USES = [("u-crossleg", "Sitting, legs crossed", "sit", ["{a}2o-chairliving-idle-
         ("u-bounce", "Bouncing on it", "sit", ["{a}2o-sofa-playful-bounce-loop1"], ("lap", "lap")),
         ("u-remote", "Lounging with the remote", "sit", ["{a}2o-sofa-lounge-idle-loopremoteuse"], ("head", "belly")),
         ("u-bedlaugh", "Laughing at TV in bed", "bed", ["{a}2o-bed-relax-tv-looplaugh"], ("belly", "belly")),
-        ("u-warmhands", "Warming hands by the fire", "", ["{a}2o-fireplace-warmhands"], ("together", "together"))]
+        ("u-warmhands", "Warming hands by the fire", "", ["{a}2o-fireplace-warmhands"], ("together", "together")),
+        # (1.04, part D, R5) a baby in a crib, the game's own crib loops (babies only: no other age has them)
+        ("u-cribawake", "Lying awake in the crib", "crib", ["{a}2o-crib-idle-loopbreathe"], ("", "")),
+        ("u-cribsleep", "Asleep in the crib", "crib", ["{a}2o-crib-sleep-loopbreathe"], ("", "")),
+        ("u-cribcry", "Crying in the crib", "crib", ["{a}2o-crib-cry-loopfastsquall"], ("", ""))]
 USE_KEYS = [k for k, *_ in USES]
+# (1.04, part D, R5) The crib's slot is 0.5 m up in every crib (cribCheap and templateCrib: slot_crib_0 at z 0.500),
+# and the baby's crib loops key the root from it (0.121 m along, 0.053 m up, lying down); the scene puts a Sim at a
+# slot's place on the floor, so the baby is raised by the slot's height.
+CRIB_SLOT_Z = 0.5
 # Each use is placed where the game's plain pose for that piece puts the Sim (the photo studio's seat and bed spots
 # are measured with these): its hips moved across the floor to where that pose has them. The game's own seated
 # idles ("a-idle-knit-sittingliving...") start from another place on the seat (behind the sofa's back, unmoved).
@@ -2649,7 +2657,7 @@ def _use_files(planner):
     if "_anims" in cache:
         return cache["_anims"]
     import face3d
-    want = ({pat.format(a=a) + "_anim" for _, _, _, pats, _ in USES for pat in pats for a in "pctae"} | set(USE_BASE_CHILD.values())
+    want = ({pat.format(a=a) + "_anim" for _, _, use, pats, _ in USES for pat in pats for a in ("b" if use == "crib" else "pctae")} | set(USE_BASE_CHILD.values())
             | {p[1] + "_anim" for p in USE_PROPS.values()} | {p[1] + "_anim" for p in USE_EATING.values()})
     idx = planner.install.idx
     pkgs = [p for p in idx["pkgs"][:idx.get("cc_from", len(idx["pkgs"]))] if re.match(r"(sims0|objects\d)", os.path.basename(p).lower())]
@@ -2701,8 +2709,8 @@ def use_pose(planner, age, sex, key, shape=(0.0, 0.0)):
     Sim's fat and pregnancy weights (face3d.body_shape's first two), which move the body points hands rest on."""
     import face3d
     entry = next((u for u in USES if u[0] == key), None)
-    if not entry or age not in face3d.SKELETONS or age == 5 or sex not in ("f", "m"):
-        return None
+    if not entry or age not in face3d.SKELETONS or (age == 5) != (entry[2] == "crib") or sex not in ("f", "m"):
+        return None   # (a baby only in the crib, and only a baby there)
     with _USE_LOCK:
         return _use_pose(planner, age, sex, key, entry, tuple(shape))
 
@@ -2750,6 +2758,8 @@ def _use_pose(planner, age, sex, key, entry, shape=(0.0, 0.0)):
             if not k:
                 continue
             an = face3d.scaled_anim(an, k)
+            if entry[2] == "crib":
+                an = _lifted(an, CRIB_SLOT_Z, sk)
             tick = face3d._stance_moment(an)
             local, tick = {}, 0.0 if tick is None else tick
             base = planner._body_res(USE_BASE[entry[2]], face3d.read_anim) if entry[2] in USE_BASE and age in (2, 3, 4) else None
@@ -3888,6 +3898,8 @@ def sim_use(h, what, hood_key, guid, qs):
     if not sim or sim.get("species"):
         return h._send(404, {"error": "That Sim isn't in this neighbourhood any more."})
     own = AGES.get("Adult" if sim.get("age") == "Young Adult" else sim.get("age"))
+    if sim.get("age") == "Baby" and what in ("uses", "use"):   # (1.04, part D: a baby's crib uses)
+        own = 5
     want = qs.get("age", [""])[0]
     age = AGES.get(want) if want else own
     sex = {"Female": "f", "Male": "m"}.get(sim.get("gender"))

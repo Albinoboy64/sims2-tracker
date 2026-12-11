@@ -27,6 +27,7 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
   when you drag its paw. (Studio 1.04)
 - A pillow fight in Scene has the game's own pillows, held by both corners, rather than two empty hands held together.
   (Studio 1.04)
+- Scene has a crib: a baby can lie in it awake, asleep or crying, as in the game. (Studio 1.04)
 - Dining chairs, bar stools and the Murphy bed stand on the floor at the game's own height, in Scene and on lots;
   they were drawn sunk into it. Six pieces that gave an error when picked (two double beds, a single bed, a
   fireplace and two floor lamps) now draw. (Studio 1.05)

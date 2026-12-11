@@ -1399,7 +1399,7 @@ class Face3dTests(unittest.TestCase):
         shape = b"\x01\x02" + s7(b"#0x1!sofaclub_tslocator_gmnd") + s7(b"fabric") + s7(b"sofaclub_fabric_red") + b"\x00\t" + s7(b"groundshadow")
         self.assertEqual(face3d._sg_texts(shape), ["#0x1!sofaclub_tslocator_gmnd", "fabric", "sofaclub_fabric_red", "groundshadow"])
         self.assertEqual(len(face3d.OBJECT_KEYS), len(set(face3d.OBJECT_KEYS)))
-        self.assertTrue(all(use in ("", "sit", "dine", "bed") for *_, use in face3d.OBJECTS))
+        self.assertTrue(all(use in ("", "sit", "dine", "bed", "crib") for *_, use in face3d.OBJECTS))
         self.assertTrue(all(use in ("sit", "dine", "bed") for _, _, use, _ in face3d.OBJECT_POSES))
 
     def test_furniture_nodes_joints_and_places(self):

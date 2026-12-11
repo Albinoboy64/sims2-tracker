@@ -890,6 +890,12 @@ Create parts) fill the window.
     adults; the pillow itself drawn in their hands, `pair_prop`, stiff as at its clip's start) and dance on their
     feet.
   - **On furniture:** Bouncing on it and Lounging with the remote on a sofa, Laughing at TV in bed.
+  - **The crib** (1.04, part D, R5): a piece of its own in Add furniture (face3d.OBJECTS "crib", the game's
+    cribCheap and its other styles, `OBJ_FAMILY`), with its one place at the game's `slot_crib_0`. A baby on it
+    lies awake, asleep or crying in the game's own crib loops (`USES` "u-crib...", the "b2o-crib-..." clips, offered
+    to babies only), raised by the slot's 0.5 m (`CRIB_SLOT_Z`), as the scene puts a Sim at a slot's place on the
+    floor. Not in the tracker's own photo studio. Putting a baby in and lifting them out (the two-Sim hand-overs)
+    isn't there yet.
 
 - **0.37** (the rest of children and pets):
   - **Carrying a toddler:** Carry them, Snuggle and Toss in the air are back, now held properly. Both halves of the

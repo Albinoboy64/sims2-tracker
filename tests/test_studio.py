@@ -714,7 +714,7 @@ class SceneFiles(TempCase):
                 self.assertTrue(use == "" or use in uses, use)
                 self.assertTrue(label[:1].isupper() and len(label.split()) <= 6, label)
                 self.assertEqual(len(holds), 2)
-                self.assertTrue(set(holds) <= {"lap", "together", "head", "belly"}, holds)
+                self.assertTrue(set(holds) <= ({""} if use == "crib" else {"lap", "together", "head", "belly"}), holds)   # (a baby's crib loops hold nothing)
                 self.assertTrue(all("{a}" in p for p in pats))
         self.assertTrue(set(studio.USE_BASE) <= uses)
 
@@ -2525,6 +2525,19 @@ class StudioRoutes(TempCase):
         turning = dict(carrier, bones={**carrier["bones"], "l_handcontrol0rot": {"rot": [[(0, 0.0)], [(0, 0.0)], [(0, 170.0), (1000, 190.0)]]}})
         z = [v for _, v in studio._held_pet(pet, psk, turning, {})["bones"]["root_trans"]["rot"][2]]
         self.assertTrue(all(abs(b - a) < 1.0 for a, b in zip(z, z[1:])), z[12:20])
+
+    def test_the_crib_is_for_babies_only(self):
+        """(1.04, part D, R5) the crib's uses are the game's baby crib loops, offered to a baby only, and a baby gets
+        no other use; the crib is a piece Studio offers (face3d.OBJECTS, its own family of models)."""
+        import face3d
+        crib = [u for u in studio.USES if u[2] == "crib"]
+        self.assertEqual([u[0] for u in crib], ["u-cribawake", "u-cribsleep", "u-cribcry"])
+        self.assertTrue(all(u[3][0].startswith("{a}2o-crib-") for u in crib))
+        self.assertIn(("crib", "Crib", "cribcheap", "crib"), face3d.OBJECTS)
+        self.assertEqual(studio.OBJ_FAMILY["crib"], "crib")
+        self.assertEqual(studio.CRIB_SLOT_Z, 0.5)
+        for age, key in ((3, "u-cribsleep"), (1, "u-cribawake"), (5, "u-crossleg"), (5, "u-relax")):
+            self.assertIsNone(studio.use_pose(None, age, "f", key), (age, key))   # (refused before anything is read)
 
     def test_the_pillow_is_drawn_only_for_a_held_thing(self):
         """(1.04, part D; owner: draw it) pair_prop gives a pillow fight's pillow for either half, and nothing for a

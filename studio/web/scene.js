@@ -1624,7 +1624,7 @@
     sideAndTop();
     return true;   // (0.35: someone was added)
   }
-  const furniture = () => F3D_OBJECTS;
+  const furniture = () => [...F3D_OBJECTS, ["crib", "Crib"]];   // (1.04, part D: a baby lies in the crib; not in the tracker's photo studio)
   // a piece added to the scene: behind the Sims, by its middle
   const MAX_PIECES = 64;
   async function newItem(key, model = "") {

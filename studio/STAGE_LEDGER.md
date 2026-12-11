@@ -1995,6 +1995,14 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   on the Sim's own right hand they were 2-16 cm. The left wrist comes out of a backwards twist (forearm to hand
   87-177 degrees before, 25-125 after; standing 18, seated 59). face_regress: hashes 63/63 and offers 71/71
   identical, anims only the three pillow fights changed.
+- **The crib** (R5). face3d.OBJECTS gains "crib" (cribcheap; object_stage gives its slot_crib_N points as its
+  places: (0.3, 0.102, 0.5), turned 90 degrees, in every crib read), Studio's Add furniture lists it (scene.js
+  furniture(), not the tracker's F3D_OBJECTS) with every style (OBJ_FAMILY "crib"). USES gains u-cribawake,
+  u-cribsleep and u-cribcry (b2o-crib-idle/sleep/cry loops), babies only (use_pose refuses them at other ages and
+  refuses a baby anything else; sim_use asks at age 5 for a baby), each lifted by CRIB_SLOT_Z = 0.5. Read on the
+  game's files: the baby's hips at 0.554 m, head 0.56, lying along the crib. Checked on screen (Belladonna Cove's
+  baby, from above: on the mattress, in the middle). Left: the put-in and lift-out hand-overs (a2b-crib-put /
+  -get with b2a-crib-put-puttee / -gettee, R5's 2.4 cm check), and the tuck-in.
 - **The pillow drawn** (owner, 11 Dec: draw it). studio_server pair_prop and /api/studio/pairprop.json: the pillow's
   meshes posed by its own clip's first moment, hung from the Sim's r_hand_grip at rest and placed in the r_hand
   bone's space, so Scene ties it to the hand as it does USE_PROPS' pieces (scene.js a.pairProp, set by playPair,
