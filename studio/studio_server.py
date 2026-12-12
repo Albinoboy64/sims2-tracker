@@ -7729,8 +7729,9 @@ OVERLAY_KINDS = ("makeup", "eyes")   # (the kinds studio/makeup.py makes: make-u
 FURNITURE_IN_GAME = True   # (furniture colours: their in-game test passed on 12 Dec 2026, a checked club sofa in Buy mode)
 MAKEUP_IN_GAME = True      # (stage 2: make-up, brows and facial hair passed their in-game test on 12 Dec 2026, listed in
 #                            Create-a-Sim and drawn right; switched on at the owner's yes)
-EYES_IN_GAME = False       # (stage 2: eye colours are genes, passed on to children; they wait for their game test and the
-#                            owner's say on rule C, and dbpf_write refuses them too, through cc_check.AWAITING_OVERLAYS)
+EYES_IN_GAME = False       # (stage 2: eye colours are genes, passed on to children; their game test passed on 12 Dec 2026,
+#                            and they wait for the owner's say on rule C; dbpf_write refuses them too, through
+#                            cc_check.AWAITING_OVERLAYS)
 MODEL_NAME = re.compile(r"[a-z0-9_]{1,80}_cres")
 MAKE_LIST_MAX = 400
 MAKE_SIZES = (128, 256, 512)
@@ -8236,7 +8237,7 @@ def make_into_game(h, sc, body):
     if kind == "makeup" and not MAKEUP_IN_GAME:
         return {"error": "Couldn't put it in the game: make-up waits for its test in the game first."}
     if kind == "eyes" and not EYES_IN_GAME:
-        return {"error": "Couldn't put it in the game: eye colours wait for their test in the game first."}
+        return {"error": "Couldn't put it in the game: eye colours aren't switched on in the tracker yet."}
     got = _make_ready(h, sc, body.get("hood", ""), "put it in the game")
     if isinstance(got, dict):
         return got

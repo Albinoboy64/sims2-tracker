@@ -52,8 +52,8 @@ NOT_YET = {T["LIFO"]}   # (mesh nodes and models are made only in the one layout
 AWAITING_GAME_TEST = {T["FACE"], T["GMND"], T["CRES"]}
 WAITING_WHAT = {}   # (what the refusal calls a kind, for a kind held back like make-up was; otherwise face templates' pieces)
 # overlay kinds (MAKEUP_KINDS' "what") the checker reads strictly but MadeFolder.save still refuses: eye colours are
-# genes, passed on to children, and wait for their game test and the owner's say on rule C
-AWAITING_OVERLAYS = {"eye colour": "eye colours go"}
+# genes, passed on to children: they passed their game test on 12 Dec 2026 and wait for the owner's say on rule C
+AWAITING_OVERLAYS = {"eye colour": "eye colours aren't switched on in the tracker yet"}
 BEHAVIOUR = set(ccscan.BEHAVIOUR) - {T["STR#"]}
 WATCHED = MADE | NOT_YET | {T["OBJD"], T["DIR"], T["COLL"], T["IMG"]}   # kinds whose keys a World keeps (0.77: the game's
 # catalogue collections, which a catalogue entry names but the tracker never makes; stage 2: the game's catalogue
@@ -509,6 +509,12 @@ def check_binx(props, raw, entries, g, i, mine):
             raise Bad("A catalogue entry's list of parts doesn't hold what its values say.")
     if tuple(refs[props["objectidx"]]) not in mine:
         raise Bad("A catalogue entry is for a Create-a-Sim part or make-up that isn't in the package.")
+    if refs[props["objectidx"]][0] == T["XTOL"] and tuple(refs[props["binidx"]][1:3]) == HIDDEN_COLLECTION:
+        raise Bad("A catalogue entry puts the make-up in the game's list of things Create-a-Sim hides.")
+
+
+HIDDEN_COLLECTION = (0x7F9F46ED, 0x6DC12DAB)   # (the game's collection of things Create-a-Sim hides: its text list
+#   starts "hidden in cas"; the alien eyes' entry is in it, so a made eye colour that borrowed it wasn't listed)
 
 
 def check_face(props):

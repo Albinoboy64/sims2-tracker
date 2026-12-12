@@ -23,10 +23,10 @@
     {key: "songs", title: "Songs on the radio", text: "Your own song on one of the game's stations. Made in Scene.", status: "ready", scene: "song"},
     {key: "skins", title: "Skins", text: "Skin tones of your own.", status: "later"},
     {key: "makeup", title: "Make-up, brows and beards", text: "Lipstick, eye shadow, eyeliner, blush, eyebrows and facial hair in new colours.", status: "ready"},
-    {key: "eyes", title: "Eye colours", text: "Eye colours of your own, which children can inherit.", status: "test"},
+    {key: "eyes", title: "Eye colours", text: "Eye colours of your own, which children can inherit.", status: "held"},
     {key: "walls", title: "Walls and floors", text: "Wallpapers and floor coverings from a picture.", status: "later"},
     {key: "shapes", title: "New hairstyles and clothes", text: "New shapes, not only colours.", status: "later"}];
-  const STATUS = {ready: ["ready", "Ready"], test: ["test", "Needs a game test"], later: ["no", "Later"]};
+  const STATUS = {ready: ["ready", "Ready"], test: ["test", "Needs a game test"], held: ["test", "Not switched on yet"], later: ["no", "Later"]};
   const STYLES = [["even", "Even"], ["streaks", "Streaks"], ["ombre", "Ombré"], ["tips", "Tips"]];
   const PATTERNS = [["none", "None"], ["stripes", "Stripes"], ["checks", "Checks"], ["dots", "Dots"]];
   const VIEWS = [["Front", 0], ["Side", Math.PI / 2], ["Back", Math.PI]];
@@ -325,7 +325,8 @@
       + `<label class="mk-check"><input type="checkbox" id="mkSmall"${M.small ? " checked" : ""}> Smaller file</label>`
       + `<p class="hint">${M.small ? "About a quarter of the size, as the game's own pictures are kept. Fine detail softens a little." : "Every pixel exactly as shown, about four times the size."}</p>`
       + (canPut() ? `<ol class="sc-phsteps"><li>Close The Sims 2.</li><li>Press Put in the game.</li><li>Start the game: ${where().replace(/^In /, "in ")}</li></ol>`
-        : `<p class="hint">${M.kind === "makeup" ? "Make-up is" : M.kind === "eyes" ? "Eye colours are" : "Furniture colours are"} made and checked here, but can't go in the game until ${M.kind === "makeup" ? "it's" : "they've"} passed a test in the game itself.</p>`);
+        : M.kind === "eyes" ? `<p class="hint">Eye colours are made and checked here, but can't go in the game yet.</p>`
+        : `<p class="hint">${M.kind === "makeup" ? "Make-up is" : "Furniture colours are"} made and checked here, but can't go in the game until ${M.kind === "makeup" ? "it's" : "they've"} passed a test in the game itself.</p>`);
   }
   function checksTab() {
     const c = M.check;

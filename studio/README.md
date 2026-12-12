@@ -19,7 +19,11 @@ Create parts) fill the window.
 
 - **Make for the game, stage 2: eye colours, built but held back** (12 Dec; `studio/makeup.py`): new colours of the
   game's five eye colours, from Make for the game's Eye colours card, made and checked but not put in the game until
-  their test in the game and the owner's say on rule C (`EYES_IN_GAME`, `cc_check.AWAITING_OVERLAYS`).
+  the owner's say on rule C (`EYES_IN_GAME`, `cc_check.AWAITING_OVERLAYS`).
+  - **Tried in the game** (Legacy copy, 12 Dec 2026): a violet and an amber eye colour were listed in Create-a-Sim
+    (with the custom content mark and a plain face for a picture) and drawn right. Two Sims with violet eyes had
+    violet-eyed children in Create-a-Family's Make a child, three times in three. After Undo, a saved Sim who had
+    violet eyes shows brown ones; the game doesn't complain.
   - Only the iris changes: where the game's own eye colours differ in colour. The white, the pupil and the
     highlights keep the game's bytes, and the iris keeps its light and dark, so the pupil stays dark.
   - Each keeps the strength of the colour it was made from (dark brown and dark blue 1, green, grey and light blue
@@ -1817,8 +1821,13 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
     the package, named as often as `materialkeyidx` needs (at most 8). A BINX may name an XTOL and a picture (IMG)
     only together.
   - **Eye colours** (record kind "eyes"). The game's five (`uuface_eye_*`, subtype 3, bin 11) are for every age and
-    sex, layer 0, flags 0, genetic 1 or 2, and have no catalogue entry; the hidden alien eyes have one, in the eye
-    colour collection 0x7F25645D:8CD8E6F7, so a made eye colour borrows it without its picture. The texture is the
+    sex, layer 0, flags 0, genetic 1 or 2, and have no catalogue entry: Create-a-Sim lists them through the eye
+    colour collection's (0x7F25645D:8CD8E6F7) text list, "eyecolor" and then their names. The alien eyes have an
+    entry, but in the game's collection of things Create-a-Sim hides (0x7F9F46ED:0x6DC12DAB, a "clothing" one whose
+    list starts "hidden in cas"), so made eye colours that borrowed it weren't listed (tried 12 Dec 2026). A made
+    eye colour's entry is made instead from the collection whose list names its game item: that text list and
+    collection, `stringindex` the item's line (counting the list's own name as 0, as the game's entries do), no
+    picture; the checker refuses a made overlay's entry in the hidden collection (`HIDDEN_COLLECTION`). The texture is the
     whole eye in a 68 by 128 corner of a 512 square; the game's five differ only in the iris (their pupils are greys
     of different shades), so each texel moves by how far apart they are there in colour (`iris_weights`: none up to
     4 in a*b*, all from 16), with its lightness scaled rather than added. The checker takes eye colours only with the
@@ -1996,7 +2005,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 
 - Make for the game (stage 2): a made make-up item's picture in Create-a-Sim is the game's picture of the item it
   was made from (so a blue lipstick made from a pink one shows a pink swatch), or a plain face where the game's
-  item had no picture of its own. On the Sim it's drawn in its new colour.
+  item had no picture of its own. On the Sim it's drawn in its new colour. A made eye colour's picture is always a
+  plain face, as the game's own have none to take.
 - Make for the game (stage 1): a hat hairstyle's hat band is drawn inside the hair's own picture, so it takes the hair's colour (paint over it to
   change it). Patterns and pictures follow the texture's layout, so they can break at the seams of a part's pieces,
   as Body Shop's do. The stand-in Sim is the same woman or man for every item.

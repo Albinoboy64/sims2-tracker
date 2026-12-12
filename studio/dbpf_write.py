@@ -606,7 +606,7 @@ class MadeFolder:
         waiting = [r["type"] for r in rep.resources if r["type"] in cc_check.AWAITING_GAME_TEST]
         held = next((cc_check.AWAITING_OVERLAYS[r["what"]] for r in rep.resources if r.get("what") in cc_check.AWAITING_OVERLAYS), None)
         if place == "downloads" and held:
-            raise Refused(f"Couldn't {doing}: {held} into the game only after they've been tested in it.")
+            raise Refused(f"Couldn't {doing}: {held}.")
         if place == "downloads" and waiting:
             what = next((cc_check.WAITING_WHAT[t] for t in waiting if t in cc_check.WAITING_WHAT), None)
             raise Refused(f"Couldn't {doing}: " + (f"{what} goes into the game only after it's been tested in it." if what

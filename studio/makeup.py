@@ -14,7 +14,8 @@ copy, 12 Dec 2026 (1,476 overlays: 78 lipsticks, 11 blushes, 20 eyeshadows, 2 ey
 
 Eye colours are genes: children inherit them by the overlay's family GUID and its "genetic" strength (the lower
 shows), so a made one keeps its game item's strength, and only its iris moves (iris_weights). They're made and
-checked here, but held back from the game (cc_check.AWAITING_OVERLAYS) until their game test and the owner's say.
+checked here, but held back from the game (cc_check.AWAITING_OVERLAYS) until the owner's say (their game test passed
+on 12 Dec 2026: listed, drawn and inherited).
 
 A colour made here, from one of the game's shown items:
 - a texture (TXTR): the item's texture moved to the new colour (its see-through shape untouched), 32-bit or the
@@ -88,6 +89,7 @@ class GameSource:
     def __init__(self, install, textures, catalogues=()):
         self.install, self.tex = install, textures
         self._catalogue_files = list(catalogues)
+        self._colls = None
         self._items = self._mats = self._cat = self._all = None
 
     def items(self):
@@ -152,6 +154,34 @@ class GameSource:
         except (OSError, ValueError, StopIteration, cc_check.Bad, struct.error):
             return None
 
+    def collections(self):
+        """{(group, instance): (type, its text list's ref, [the list's English lines])} of the game's catalogue
+        collections (COLL, 0x6C4F359D), each with its text list (STR#): the first line is the collection's own name,
+        the rest name what it lists. A catalogue entry's stringindex is the line of the thing it's for."""
+        if self._colls is None:
+            import dbpf
+            colls, texts = {}, {}
+            for path in self._catalogue_files:
+                try:
+                    pk = dbpf.Package(path)
+                except (OSError, ValueError):
+                    continue
+                lists = {e[1:3]: e for e in pk.entries if e[0] == T["3IDR"]}
+                for e in pk.entries:
+                    try:
+                        if e[0] == T["STR#"]:
+                            texts.setdefault(e[:3], [t for lang, t, _ in cc_check.read_str(pk.data(e), "text list") if lang == 1])
+                        elif e[0] == T["COLL"] and e[1:3] in lists:
+                            p = recolour.props_of(recolour.cpf_items(pk.data(e)))
+                            refs = game_refs(pk.data(lists[e[1:3]]))
+                            n = p.get("stringsetidx")
+                            if isinstance(p.get("type"), str) and type(n) is int and 0 <= n < len(refs) and refs[n][0] == T["STR#"]:
+                                colls.setdefault(e[1:3], (p["type"], refs[n]))
+                    except (recolour.RecolourError, cc_check.Bad, struct.error, ValueError, UnicodeDecodeError, ElementTree.ParseError):
+                        continue
+            self._colls = {k: (typ, ref, texts.get(ref[:3], [])) for k, (typ, ref) in colls.items()}
+        return self._colls
+
     def catalogue(self, key):
         """(property items, list of parts) of the game's catalogue entry for the overlay `key`, or None."""
         if self._cat is None:
@@ -207,21 +237,40 @@ def plan(src, key):
             "own_catalogue": own}
 
 
+HIDDEN_LIST = "hidden in cas"     # (the first line of the text list of the game's collection of things Create-a-Sim hides)
+
+
 def borrowed_catalogue(src, props):
-    """The catalogue entry of the first (by key) other game item of the same kind with one, or else of the same subtype
-    (the game's collections hold one subtype each: 0 and 1 facial hair, 2 lipstick, 3 eye colours, 6 blush, 7 eye
-    make-up), a Sim's not a pet's, or None. Hidden items count (the base game's eye colours have no entry; the alien
-    eyes, in the same collection, do)."""
+    """A catalogue entry for a game item that has none: the first (by key) other game item's of the same kind, or else
+    of the same subtype (the game's collections hold one subtype each: 0 and 1 facial hair, 2 lipstick, 3 eye colours,
+    6 blush, 7 eye make-up), a Sim's not a pet's, in a collection Create-a-Sim shows. Failing that, one made from the
+    shown collection whose text list names the item, as the game lists it: the base game's eye colours have no entry,
+    and the only eye colour with one, the alien eyes', is in the game's collection of things Create-a-Sim hides (tried
+    on the Legacy copy, 12 Dec 2026: eye colours with it weren't listed). None if there's neither."""
     every = src.overlays() if hasattr(src, "overlays") else {k: v[1] for k, v in src.items().items()}
     shown = src.items()
+    colls = src.collections() if hasattr(src, "collections") else {}
     same = sorted(every.items(), key=lambda kv: (kv[0] not in shown, kv[0]))   # (shown items' entries first)
     for match in (lambda p: (p.get("subtype"), p.get("bin")) == (props["subtype"], props["bin"]),
                   lambda p: p.get("subtype") == props["subtype"]):
         for k, p in same:
             if p.get("species") == 1 and match(p):
                 cat = src.catalogue(k)
-                if cat is not None:
-                    return cat
+                if cat is None:
+                    continue
+                n = recolour.props_of(cat[0]).get("binidx")
+                coll = colls.get(tuple(cat[1][n][1:3])) if type(n) is int and 0 <= n < len(cat[1]) else None
+                if coll is None or coll[0] != "cosmetics" or coll[2][:1] == [HIDDEN_LIST]:
+                    continue
+                return cat
+    name = str(props.get("name", "")).lower()
+    for ckey, (typ, sref, lines) in sorted(colls.items()):
+        low = [x.lower() for x in lines]
+        if typ == "cosmetics" and low[:1] != [HIDDEN_LIST] and name in low[1:]:
+            U, S = recolour.CPF_TYPES["AnyUint32"], recolour.CPF_TYPES["AnyString"]
+            items = [(U, "binidx", 1), (S, "creatorid", cc_check.ZERO_GUID), (U, "iconidx", 3), (U, "objectidx", 2),
+                     (U, "sortindex", 1000 + low.index(name)), (U, "stringindex", low.index(name) + 1), (U, "stringsetidx", 0)]
+            return items, [tuple(sref), (T["COLL"],) + ckey + (0,), (0, 0, 0, 0), (0, 0, 0, 0)]
     return None
 
 

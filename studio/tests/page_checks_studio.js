@@ -1120,8 +1120,9 @@
       eq(q("#mkFind").placeholder, "Lipstick, brows, red…", "make-up's own search hint");
       q("#mkHome").click();
       await until(() => q('#studioMaker [data-mk-kind="makeup"]'), "back to the start");
-      // (stage 2) eye colours: open but waiting for their game test (rule C), from the game or a photo
-      ok(q('#studioMaker [data-mk-kind="eyes"] .mk-status.test') && !q('#studioMaker [data-mk-kind="eyes"]').disabled, "eye colours are open but need a game test");
+      // (stage 2) eye colours: open but not switched on (rule C waits for the owner), from the game or a photo
+      ok(q('#studioMaker [data-mk-kind="eyes"] .mk-status.test') && /Not switched on/.test(q('#studioMaker [data-mk-kind="eyes"]').textContent)
+         && !q('#studioMaker [data-mk-kind="eyes"]').disabled, "eye colours are open but not switched on");
       q('#studioMaker [data-mk-kind="eyes"]').click();
       await until(() => q("#mkFind") && StudioMaker.state.items !== null, "the eye colours");
       eq(qa("#studioMaker [data-mk-from]").map(b => b.dataset.mkFrom), ["game", "photo"], "eye colours start from the game or a photo");

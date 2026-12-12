@@ -3604,9 +3604,9 @@ class StudioRoutes(TempCase):
             violet = {"hood": "x", "kind": "eyes", "key": test_makeup.EYE_G, "recipe": "#8030c0", "name": "Violet"}
             got = self.req("POST", "/api/studio/make/check", violet)[1]
             self.assertTrue(got["ok"], got)
-            self.assertIn("eye colours wait for their test in the game", self.req("POST", "/api/studio/make", violet)[1]["error"])
+            self.assertIn("eye colours aren't switched on in the tracker yet", self.req("POST", "/api/studio/make", violet)[1]["error"])
             with mock.patch.object(studio, "EYES_IN_GAME", True):
-                self.assertIn("eye colours go into the game only after", self.req("POST", "/api/studio/make", violet)[1]["error"])
+                self.assertIn("Violet”: eye colours aren't switched on in the tracker yet", self.req("POST", "/api/studio/make", violet)[1]["error"])
             # (rule C) once eye colours may go in: Undo first names the Sims who carry it, and takes it out on a yes
             from studio import cc_check
             with mock.patch.object(studio, "EYES_IN_GAME", True), mock.patch.object(cc_check, "AWAITING_OVERLAYS", {}):

@@ -72,10 +72,15 @@ class FakeGame:
                               (U, "stringindex", 4), (U, "stringsetidx", 0)],
                              [(cc.T["STR#"], CAT_GROUP, 1, 0), (cc.T["COLL"], CAT_GROUP, 0xCCD8E7B0, 0),
                               (cc.T["XTOL"], SKIN_GROUP, 0xCC1E5A10, 0), (cc.T["IMG"], ICON_GROUP, 0xCA2A0301, 0)]),
-                    ALIEN: ([(U, "binidx", 1), (S, "creatorid", ZERO), (U, "iconidx", 3), (U, "objectidx", 2), (U, "sortindex", 6),
-                             (U, "stringindex", 1), (U, "stringsetidx", 0)],
-                            [(cc.T["STR#"], CAT_GROUP, 3, 0), (cc.T["COLL"], CAT_GROUP, 0x8CD8E6F7, 0),
-                             (cc.T["XTOL"], SKIN_GROUP, 0x0C9C468E, 0), (cc.T["IMG"], ICON_GROUP, 0xCA2A0302, 0)])}
+                    # (the alien eyes' entry is in the game's collection of things Create-a-Sim hides, as in the game)
+                    ALIEN: ([(U, "binidx", 2), (S, "creatorid", ZERO), (U, "iconidx", 0), (U, "objectidx", 3), (U, "sortindex", 421),
+                             (U, "stringindex", 2), (U, "stringsetidx", 1)],
+                            [(0, 0, 0, 0), (cc.T["STR#"], CAT_GROUP, 4, 0), (cc.T["COLL"], CAT_GROUP, 0x6DC12DAB, 0),
+                             (cc.T["XTOL"], SKIN_GROUP, 0x0C9C468E, 0)])}
+        self.colls = {(CAT_GROUP, 0xCCD8E7B0): ("cosmetics", (cc.T["STR#"], CAT_GROUP, 1, 0), ["eyemakeup", "uuface_eyeliner", "uuface_eyeshadowyellow"]),
+                      (CAT_GROUP, 0xECD8CC1B): ("cosmetics", (cc.T["STR#"], CAT_GROUP, 2, 0), ["lipstick", "uuface_lip_brightpink"]),
+                      (CAT_GROUP, 0x8CD8E6F7): ("cosmetics", (cc.T["STR#"], CAT_GROUP, 3, 0), ["eyecolor", "uuface_eye_alien", "uuface_eye_dkbrown", "uuface_eye_green"]),
+                      (CAT_GROUP, 0x6DC12DAB): ("clothing", (cc.T["STR#"], CAT_GROUP, 4, 0), ["hidden in cas", "afbodyburglar", "uuface_eye_alien"])}
         px = bytearray()
         for k in range(size * size):
             v = 40 + (k * 13) % 150
@@ -96,6 +101,9 @@ class FakeGame:
 
     def catalogue(self, key):
         return self.cat.get(key)
+
+    def collections(self):
+        return self.colls
 
     def texture(self, name, want=1024):
         if not name.startswith("uuface-"):
@@ -171,14 +179,21 @@ class Making(unittest.TestCase):
         self.assertEqual(refs, [(cc.T["STR#"], CAT_GROUP, 1, 0), (cc.T["COLL"], CAT_GROUP, 0xCCD8E7B0, 0), xt[:4], (0, 0, 0, 0)])
         self.assertEqual(rc.props_of(rc.cpf_items(bx[4]))["sortindex"], 9)
         g = FakeGame()
-        del g.cat[SHADOW]
-        with self.assertRaises(mu.MakeupError):      # (no entry of the same subtype to borrow)
+        del g.cat[SHADOW]       # (no entry of the same subtype to borrow: one made from the collection that lists it)
+        got = mu.make(g, LINER, (40, 90, 200), "Bea")["resources"]
+        bx = next(r for r in got if r[0] == cc.T["BINX"])
+        self.assertEqual(rc.props_of(rc.cpf_items(bx[4]))["stringindex"], 2)
+        self.assertEqual(cc.read_idr(next(r for r in got if r[0] == cc.T["3IDR"] and r[2] == bx[2])[4])[:2],
+                         [(cc.T["STR#"], CAT_GROUP, 1, 0), (cc.T["COLL"], CAT_GROUP, 0xCCD8E7B0, 0)])
+        g.colls = {}
+        with self.assertRaises(mu.MakeupError):      # (and nothing at all)
             mu.make(g, LINER, (40, 90, 200), "Bea")
 
     def test_an_eye_colour_changes_only_the_iris_and_keeps_its_strength(self):
         """An eye colour: only the iris (where the game's eye colours differ) moves, the white keeps the game's
-        bytes; its genetic strength stays the game item's; its catalogue entry is the alien eyes' (the eye colour
-        collection), without a picture; and it passes the checker."""
+        bytes; its genetic strength stays the game item's; its catalogue entry isn't the alien eyes' (in the game's
+        collection of things Create-a-Sim hides) but one in the eye colour collection, at its game item's line of that
+        collection's text list, without a picture; and it passes the checker."""
         g = FakeGame()
         got = mu.make(g, EYE_G, (40, 90, 200), "Bea")
         self.assertTrue(cc.check(w.package_bytes(got["resources"]), world()).ok)
@@ -186,8 +201,14 @@ class Making(unittest.TestCase):
         self.assertEqual(rc.props_of(rc.cpf_items(xt[4]))["genetic"], 2.0)
         bx = next(r for r in got["resources"] if r[0] == cc.T["BINX"])
         refs = cc.read_idr(next(r for r in got["resources"] if r[0] == cc.T["3IDR"] and r[2] == bx[2])[4])
-        self.assertEqual(refs[1], (cc.T["COLL"], CAT_GROUP, 0x8CD8E6F7, 0))
-        self.assertEqual(refs[3], (0, 0, 0, 0))
+        self.assertEqual(refs, [(cc.T["STR#"], CAT_GROUP, 3, 0), (cc.T["COLL"], CAT_GROUP, 0x8CD8E6F7, 0), xt[:4], (0, 0, 0, 0)])
+        self.assertEqual(rc.props_of(rc.cpf_items(bx[4]))["stringindex"], 4)      # ("uuface_eye_green", line 3)
+        # (the checker refuses a made overlay put in the hidden collection)
+        hid = [r if r is not next(x for x in got["resources"] if x[0] == cc.T["3IDR"] and x[2] == bx[2])
+               else r[:4] + (w.part_list([(cc.T["STR#"], CAT_GROUP, 4, 0), (cc.T["COLL"], cc.HIDDEN_COLLECTION[0], cc.HIDDEN_COLLECTION[1], 0), xt[:4], (0, 0, 0, 0)]),)
+               for r in got["resources"]]
+        rep = cc.check(w.package_bytes(hid), world(game=GAME_KEYS | {(cc.T["COLL"], cc.HIDDEN_COLLECTION[0], cc.HIDDEN_COLLECTION[1], 0), (cc.T["STR#"], CAT_GROUP, 4, 0)}))
+        self.assertIn("Create-a-Sim hides", rep.problems[0])
         (_, (pw, ph, px)), = mu.previews(g, EYE_G, (40, 90, 200), size=16)
         src = g.texture("uuface-eye-green")[2]
         for q in range(pw * ph):
@@ -206,7 +227,7 @@ class Making(unittest.TestCase):
         os.makedirs(dl)
         made = w.MadeFolder(dl, os.path.join(tmp, "data"), lambda: False)
         res = mu.make(FakeGame(), EYE_G, (40, 90, 200), "Bea")["resources"]
-        with self.assertRaisesRegex(w.Refused, "eye colours go into the game only after they've been tested in it"):
+        with self.assertRaisesRegex(w.Refused, "eye colours aren't switched on in the tracker yet"):
             made.save("Sims 2 Tracker Bea eyes", w.package_bytes(res), world(), "the eye colour", kind="makeup")
         self.assertFalse(os.path.isdir(os.path.join(dl, w.FOLDER)) and os.listdir(os.path.join(dl, w.FOLDER)))
 

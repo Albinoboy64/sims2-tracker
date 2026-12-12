@@ -87,10 +87,12 @@ heading.
   eyeliner, eyebrows, facial hair, stubble) with a new texture and material (record kind "makeup",
   `studio/makeup.py`), checked strictly by `cc_check.check_xtol` against the game's own values per kind
   (`MAKEUP_KINDS`). Each gets a catalogue entry (BINX): Create-a-Sim lists made ones only through one. An item
-  without its own borrows a same-kind or same-subtype item's, without its picture. Their in-game test passed on
+  without its own borrows a same-kind or same-subtype item's (never one in the game's hidden collection), or gets
+  one made from the collection whose text list names it, without its picture. Their in-game test passed on
   12 Dec 2026 (listed and drawn in Create-a-Sim), so Put in the game is on (`MAKEUP_IN_GAME`). Eye colours (record
-  kind "eyes") are made and checked but held back (`EYES_IN_GAME`, `cc_check.AWAITING_OVERLAYS`) until their game
-  test and the owner's say on rule C, as children inherit them; their Undo first names the Sims who carry one.
+  kind "eyes") passed their in-game test on 12 Dec 2026 (listed, drawn, inherited) but are held back
+  (`EYES_IN_GAME`, `cc_check.AWAITING_OVERLAYS`) until the owner's say on rule C, as children inherit them; their
+  Undo first names the Sims who carry one.
 - **The deep check** (0.78): `studio/cc_deep.py` reads other people's packages for damage, for the tracker's
   Downloads check (`ccscan.deep`, on the player's click). It only reads. Its readers must give nothing on the game's
   own packages: run `py -B tools\deep_survey.py "<game folder>"` after any change to them.
