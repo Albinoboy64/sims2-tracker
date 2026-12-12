@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head><meta charset="utf-8"><title>Mock-up 3: the editor, a hair colour</title>
+<link rel="stylesheet" href="mock.css"><link rel="stylesheet" href="ce.css">
+<style>
+  .stage3d { background-image: url(shots/head-wine.png); background-size: 860px auto; background-position: -60px 10px; background-color: #1e2128; }
+</style></head>
+<body>
+<div class="ce">
+  <header class="sc-top ce-top">
+    <button class="btn small">Scene</button>
+    <span class="vsep"></span>
+    <h2>Wine red bob <small>Hair colour · not in the game yet · saved</small></h2>
+    <button class="btn small">Undo</button><button class="btn small" disabled style="opacity:.5">Redo</button>
+    <span class="vsep"></span>
+    <button class="btn small">Check</button>
+    <button class="btn small primary">Put in the game…</button>
+    <span class="gap"></span>
+    <button class="btn small"><span class="caret">File</span></button>
+    <button class="btn small">Help</button>
+    <button class="btn small">Close</button>
+  </header>
+  <div class="ce-mid">
+    <aside class="tools">
+      <h3>Change it</h3>
+      <div class="from">Started from Bob, brown<small>The game's own, base game</small></div>
+      <div class="pane" style="padding-top:2px">
+        <div class="field"><span class="lbl">Colour</span>
+          <div class="sws">
+            <span class="sw" style="background:#2a1a12"></span><span class="sw" style="background:#5a3218"></span>
+            <span class="sw on" style="background:#8e1f2b"></span><span class="sw" style="background:#d07a3a"></span>
+            <span class="sw" style="background:#e6c98a"></span><span class="sw" style="background:#3d4f7a"></span>
+          </div>
+          <button class="btn link" style="padding-left:0">Pick a colour from a photo…</button></div>
+        <div class="field"><span class="lbl">Style of colour</span>
+          <div class="seg2"><span class="chip-btn on">Even</span><span class="chip-btn">Ombré</span><span class="chip-btn">Streaks</span><span class="chip-btn">Tips</span></div></div>
+        <div class="field"><span class="lbl">Lighter or darker</span><input type="range" value="42"></div>
+        <p class="hint">The strands and shading stay the game's.</p>
+        <div class="fold"><span class="sum">Paint by hand</span></div>
+        <div class="fold"><span class="sum">Shine</span></div>
+        <div class="fold"><span class="sum">Shape</span> <span class="status test" style="margin-left:6px">Later stage</span></div>
+      </div>
+    </aside>
+
+    <main class="stage3d">
+      
+      <div class="float" style="left:12px;top:12px">
+        <span class="chip-btn on">Front</span><span class="chip-btn">Side</span><span class="chip-btn">Back</span><span class="chip-btn">Turn round</span>
+      </div>
+      <div class="float" style="right:12px;top:12px;align-items:center">
+        <span class="mini" style="padding:0 4px">Shown as</span><span class="chip-btn">Toddler</span><span class="chip-btn">Child</span><span class="chip-btn">Teen</span><span class="chip-btn on">Adult</span><span class="chip-btn">Elder</span>
+      </div>
+      <div class="float" style="left:12px;bottom:40px;align-items:center">
+        <span class="chip-btn on">Studio light</span><span class="chip-btn">Game light</span><span class="chip-btn">Beside the game's colour</span>
+      </div>
+      <div class="hintbar">Drag to turn the head. Each age is made from the game's own shape for that age.</div>
+    </main>
+
+    <aside class="sc-right">
+      <div class="tabs"><span class="on">In the game</span><span>Checks</span></div>
+      <div class="pane">
+        <div class="field"><span class="lbl">Name in Create-a-Sim</span><input type="text" value="Wine red bob"></div>
+        <div class="field"><span class="lbl">Hair colour it sits with</span><select><option>Red</option></select>
+          <p class="hint">Children inherit it as red hair. Or keep it apart as its own colour.</p></div>
+        <div class="field"><span class="lbl">Ages</span>
+          <div class="ages"><span class="chip-btn on">Toddler</span><span class="chip-btn on">Child</span><span class="chip-btn on">Teen</span><span class="chip-btn on">Adult</span><span class="chip-btn on">Elder</span></div>
+          <p class="hint">Each age is made from the game's own hair for that age.</p></div>
+        <div class="fold open"><span class="sum">Checks so far</span></div>
+        <ul class="checks">
+          <li class="ok"><span>Every age made, 5 of 5</span></li>
+          <li class="ok"><span>Pictures 512 a side, every size made</span></li>
+          <li class="ok"><span>Nothing in the game or Downloads clashes</span></li>
+          <li class="ok"><span>Hair colours tested in the game<small>Legacy test copy, 10 Dec</small></span></li>
+        </ul>
+      </div>
+    </aside>
+  </div>
+</div>
+</body>
+</html>

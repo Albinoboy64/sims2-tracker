@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head><meta charset="utf-8"><title>Mock-up 4: the editor, clothes with your own picture</title>
+<link rel="stylesheet" href="mock.css"><link rel="stylesheet" href="ce.css">
+<style>
+  .stage3d { background-image: url(shots/body-c.png); background-size: 1210px auto; background-position: -245px -90px; }
+  .motif { position: absolute; inset: 6px; border-radius: 3px; opacity: .9;
+    background: radial-gradient(circle at 50% 42%, #f2d36b 0 9%, transparent 10%),
+      radial-gradient(circle at 34% 38%, #e2577a 0 12%, transparent 13%), radial-gradient(circle at 66% 38%, #e2577a 0 12%, transparent 13%),
+      radial-gradient(circle at 42% 60%, #e2577a 0 12%, transparent 13%), radial-gradient(circle at 58% 60%, #e2577a 0 12%, transparent 13%); }
+  .pic { width: 64px; height: 64px; border-radius: 6px; border: 1px solid var(--line); background: #f6efe2; position: relative; flex: none; }
+</style></head>
+<body>
+<div class="ce">
+  <header class="sc-top ce-top">
+    <button class="btn small">Scene</button>
+    <span class="vsep"></span>
+    <h2>Flower print dress <small>Clothes colour or pattern · not in the game yet · saved</small></h2>
+    <button class="btn small">Undo</button><button class="btn small" disabled style="opacity:.5">Redo</button>
+    <span class="vsep"></span>
+    <button class="btn small">Check</button>
+    <button class="btn small primary">Put in the game…</button>
+    <span class="gap"></span>
+    <button class="btn small"><span class="caret">File</span></button>
+    <button class="btn small">Help</button>
+    <button class="btn small">Close</button>
+  </header>
+  <div class="ce-mid">
+    <aside class="tools">
+      <h3>Change it</h3>
+      <div class="from">Started from Isabel Baldwin's dress<small>A Sim in Scene · the game's own, base game</small></div>
+      <div class="pane" style="padding-top:2px">
+        <div class="field"><span class="lbl">Colour of the cloth</span>
+          <div class="sws"><span class="sw on" style="background:#1d1d22"></span><span class="sw" style="background:#7a1f2b"></span><span class="sw" style="background:#2f5f8a"></span><span class="sw" style="background:#e9e2d0"></span><span class="sw" style="background:#3f6b45"></span></div></div>
+        <div class="field"><span class="lbl">Add</span>
+          <div class="seg2"><span class="chip-btn">A pattern</span><span class="chip-btn on">Your own picture</span><span class="chip-btn">Text</span></div></div>
+        <div class="row" style="align-items:flex-start">
+          <div class="pic"><div class="motif"></div></div>
+          <div><div class="mini">flowers.png · 900 × 900</div><button class="btn link" style="padding-left:0">Choose another…</button></div>
+        </div>
+        <div class="field" style="margin-top:8px"><span class="lbl">How it's placed</span>
+          <div class="seg2"><span class="chip-btn on">Once</span><span class="chip-btn">All over</span></div></div>
+        <div class="field"><span class="lbl">Size</span><input type="range" value="35"></div>
+        <div class="fold"><span class="sum">Shoes</span> <span class="mini" style="margin-left:4px">as the game's</span></div>
+        <div class="fold"><span class="sum">Paint by hand</span></div>
+        <div class="fold"><span class="sum">Shape</span> <span class="status test" style="margin-left:6px">Later stage</span></div>
+      </div>
+    </aside>
+
+    <main class="stage3d">
+      <div class="place" style="left:330px;top:176px;width:70px;height:62px">
+        <div class="motif"></div>
+        <i style="left:-5px;top:-5px"></i><i style="right:-5px;top:-5px"></i><i style="left:-5px;bottom:-5px"></i><i style="right:-5px;bottom:-5px"></i>
+      </div>
+      <div class="float" style="left:12px;top:12px">
+        <span class="chip-btn on">Front</span><span class="chip-btn">Side</span><span class="chip-btn">Back</span><span class="chip-btn">Turn round</span>
+      </div>
+      <div class="float" style="right:12px;top:12px;align-items:center">
+        <span class="mini" style="padding:0 4px">Body</span><span class="chip-btn on">Usual</span><span class="chip-btn">Fit</span><span class="chip-btn">Fat</span><span class="chip-btn">Pregnant</span>
+      </div>
+      <div class="float" style="left:12px;bottom:40px;align-items:center">
+        <span class="chip-btn on">Standing</span><span class="chip-btn">Walking</span><span class="chip-btn">Sitting</span><span class="chip-btn">Flat picture</span>
+      </div>
+      <div class="hintbar">Drag the picture to move it on the clothes; drag a corner to size it. It follows the cloth's folds.</div>
+    </main>
+
+    <aside class="sc-right">
+      <div class="tabs"><span>In the game</span><span class="on">Checks</span></div>
+      <div class="pane">
+        <ul class="checks">
+          <li class="ok"><span>Adult women, everyday and formal<small>As the game's dress</small></span></li>
+          <li class="ok"><span>Picture 1,024 a side, every size made</span></li>
+          <li class="wn"><span>Part of the picture falls on a seam<small>It's cut at the side of the body. Make it a little smaller, or leave it.</small></span></li>
+          <li class="ok"><span>Nothing in the game or Downloads clashes</span></li>
+          <li class="ok"><span>Clothes colours tested in the game<small>Legacy test copy, 10 Dec</small></span></li>
+        </ul>
+        <p class="hint">The game's own dress stays as it is; yours is a new one beside it in Create-a-Sim.</p>
+        <div class="card" style="margin-top:10px"><b style="font-size:.8125rem">About 1.4 MB</b><p class="hint" style="margin-top:2px">Smaller than most downloads of this kind.</p></div>
+      </div>
+    </aside>
+  </div>
+</div>
+</body>
+</html>
