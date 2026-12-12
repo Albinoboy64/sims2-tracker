@@ -35,8 +35,8 @@ Create parts) fill the window.
     compressed picture format, DXT1, or DXT5 where it's see-through, about a quarter of the size), Check (made and
     checked as Put in the game would, not saved) and Put in the game.
   - **Furniture colours** (MMAT, `studio/furniture.py`): a new colour for any of the game's pieces with colour
-    choices, from any of its own colours. Made and checked, but the server refuses to put them in the game until
-    their in-game test passes (`FURNITURE_IN_GAME`).
+    choices, from any of its own colours. Made, checked and put in the game; their in-game test passed on 12 Dec
+    2026 (`FURNITURE_IN_GAME`).
   - Tried on a scratch tracker with the Legacy game: an ombré hairstyle, a painted coat and a checked sofa drawn in
     3D, checked, put in the scratch game's Downloads, listed and undone.
 
@@ -1755,7 +1755,7 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   - **Smaller file.** Textures may be DXT1, or DXT5 where any texel is see-through, every level encoded by
     `paint.dxt` (pure Python: a principal-axis fit per block, refined by least squares only where a block's error
     is high). Measured: a 512 hair texture 1.40 MB to 0.35 MB at 39 dB; a 1,024 dress 5.6 MB to 1.4 MB at 42.6 dB.
-- **Furniture colours (Make for the game, stage 1; not put in the game until their in-game test).**
+- **Furniture colours (Make for the game, stage 1; in-game test passed 12 Dec 2026).**
   `studio/furniture.py` makes a new colour of one of the game's pieces, from its object recolours (MMAT) in
   `Catalog` packages, and only through `MadeFolder.save` (record kind "furniture"):
   - **Which parts.** Each mesh group (subset) the game recolours, where every one of its records is state -1 with
@@ -1922,8 +1922,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 
 ## Known issues
 
-- Make for the game (stage 1): furniture colours wait for their in-game test before Put in the game is offered. A
-  hat hairstyle's hat band is drawn inside the hair's own picture, so it takes the hair's colour (paint over it to
+- Make for the game (stage 1): a furniture colour's in-game test covered Buy mode and the piece drawn on a lot, not a
+  lot saved and loaded again with it. A hat hairstyle's hat band is drawn inside the hair's own picture, so it takes the hair's colour (paint over it to
   change it). Patterns and pictures follow the texture's layout, so they can break at the seams of a part's pieces,
   as Body Shop's do. The stand-in Sim is the same woman or man for every item.
 

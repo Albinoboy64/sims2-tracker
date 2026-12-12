@@ -991,9 +991,8 @@ with the game closed, and each with Undo:
 - new colours of the game's own hair and clothes, made in **Make for the game**
   (one colour, or two as streaks, ombré or tips, with a pattern, your own picture
   or your own painting on top) and saved into `Downloads\Sims 2 Tracker made`
-  (never replacing anything already there). Furniture colours are made and
-  checked there too, but can't go in the game until they've passed a test in the
-  game itself;
+  (never replacing anything already there), and new colours of the game's
+  furniture for Buy mode, made the same way;
 - an item from a Mod The Sims page you paste, into
   `Downloads\Sims 2 Tracker downloads`.
 

@@ -9,15 +9,15 @@
    The thing is drawn in 3D as it is changed: hair and clothes on a stand-in Sim of the right age and sex, furniture on
    its own. Each painted picture is put in the 3D view's texture store (F3D_TEX, index.html) under an id of its own and
    the drawing's ids moved to it, so the view never fetches it. Put in the game goes through the server's one way to
-   write (MadeFolder.save: the game closed, checked twice, recorded, Undo). Furniture colours are made and checked
-   here but wait for their in-game test before they can be put in the game (the server refuses them until then). */
+   write (MadeFolder.save: the game closed, checked twice, recorded, Undo). Furniture colours passed their in-game
+   test on 12 Dec 2026; the server still says per plan whether a kind may go in the game ("tested"). */
 (() => {
   "use strict";
   // ---------------------------------------------------------------- what can be made
   const KINDS = [
     {key: "hair", title: "Hair colours", text: "Any hairstyle in your own colours: even, streaks, ombré or tips, a pattern or your own picture.", status: "ready"},
     {key: "clothes", title: "Clothes colours", text: "Tops, bottoms and full outfits in new colours, patterns or a picture of your own.", status: "ready"},
-    {key: "furniture", title: "Furniture colours", text: "A new colour for a sofa, bed or any piece with the game's colour choices.", status: "test"},
+    {key: "furniture", title: "Furniture colours", text: "A new colour for a sofa, bed or any piece with the game's colour choices.", status: "ready"},
     {key: "sims", title: "Sims from photos", text: "A Sim made from a photo, into the Sim Bin. Made in Scene.", status: "ready", scene: "photo"},
     {key: "songs", title: "Songs on the radio", text: "Your own song on one of the game's stations. Made in Scene.", status: "ready", scene: "song"},
     {key: "skins", title: "Skins", text: "Skin tones of your own.", status: "later"},

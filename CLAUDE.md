@@ -80,7 +80,7 @@ heading.
   bytes.
 - **Furniture colours** (stage 1): the game's own pieces with a new texture, material and MMATs (record kind
   "furniture", `studio/furniture.py`), checked strictly against the game's own MMATs (`_mmat_links`, `mmat_instance`).
-  Put in the game stays off (`FURNITURE_IN_GAME`) until their in-game test passes.
+  Their in-game test passed on 12 Dec 2026, so Put in the game is on (`FURNITURE_IN_GAME`).
 - **The deep check** (0.78): `studio/cc_deep.py` reads other people's packages for damage, for the tracker's
   Downloads check (`ccscan.deep`, on the player's click). It only reads. Its readers must give nothing on the game's
   own packages: run `py -B tools\deep_survey.py "<game folder>"` after any change to them.

@@ -3381,7 +3381,7 @@ class StudioRoutes(TempCase):
     def test_make_for_the_game_routes(self):
         """(Make for the game, stage 1) hair and furniture colours through the maker's routes: bad requests refused,
         each picture painted by a recipe (a layer from the page as a PNG data URL), checked without saving, put in
-        the game (furniture only once its game test has passed), listed with its kind, and undone."""
+        the game (furniture only while FURNITURE_IN_GAME is on), listed with its kind, and undone."""
         import base64
         import test_furniture
         import test_recolour
@@ -3424,19 +3424,19 @@ class StudioRoutes(TempCase):
             got = self.req("POST", "/api/studio/make", {"hood": "x", "kind": "hair", "key": "2c17b74a:00000001", "recipe": recipe, "name": "Ombre", "small": True})[1]
             self.assertEqual((got.get("file"), got.get("kind")), ("Sims 2 Tracker Ombre hair.package", "recolour"), got)
             self.assertIn("already there", self.req("POST", "/api/studio/make", {"hood": "x", "kind": "hair", "key": "2c17b74a:00000001", "recipe": recipe, "name": "Ombre"})[1]["error"])
-            # furniture: planned, shown and checked, but not put in the game before its game test
+            # furniture: planned, shown and checked; refused while its game test is switched off, put in once it's on
             sofa_world[0] = True
             got = self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "furniture", "key": "sofatest_cres"})[1]
-            self.assertEqual(([t["subset"] for t in got["textures"]], got["tested"]), (["fabric", "frame"], False), got)
+            self.assertEqual(([t["subset"] for t in got["textures"]], got["tested"]), (["fabric", "frame"], True), got)
             self.assertEqual(got["textures"][0]["colours"], [["sofatest_fabric_red", "Red"], ["sofatest_fabric_blue", "Blue"]])
             green = {"hood": "x", "kind": "furniture", "key": "sofatest_cres", "recipe": {"textures": [{"colour": "#208040"}, "keep"]}, "starts": {"fabric": "sofatest_fabric_blue"}}
             self.assertEqual([p["index"] for p in self.req("POST", "/api/studio/make/preview", green)[1]["pictures"]], [0, 1])
             got = self.req("POST", "/api/studio/make/check", green)[1]
             self.assertTrue(got["ok"], got)
             self.assertEqual(got["kinds"], {"TXTR": 1, "TXMT": 1, "MMAT": 2})
-            self.assertIn("test in the game", self.req("POST", "/api/studio/make", dict(green, name="Green"))[1]["error"])
-            with mock.patch.object(studio, "FURNITURE_IN_GAME", True):
-                got = self.req("POST", "/api/studio/make", dict(green, name="Green"))[1]
+            with mock.patch.object(studio, "FURNITURE_IN_GAME", False):
+                self.assertIn("test in the game", self.req("POST", "/api/studio/make", dict(green, name="Green"))[1]["error"])
+            got = self.req("POST", "/api/studio/make", dict(green, name="Green"))[1]
             self.assertEqual((got.get("file"), got.get("kind")), ("Sims 2 Tracker Green furniture.package", "furniture"), got)
             listed = self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]
             self.assertEqual(sorted((r["file"], r["kind"]) for r in listed), [("Sims 2 Tracker Green furniture.package", "furniture"), ("Sims 2 Tracker Ombre hair.package", "recolour")])

@@ -3040,4 +3040,4 @@ Shared code, and what it can change for Sims, babies and pets:
 | Hair recolour file, 512 texture | 1.40 MB | 0.35 MB with Smaller file (39.3 dB) | up |
 | Dress recolour file, 1,024 texture | 5.6 MB | 1.4 MB (42.6 dB, about 6 s to encode) | up |
 | Ombré and streaks follow the hair's strands | no | yes (from its meshes: height up the head, angle round it) | up |
-| Furniture colours | not made | made and checked against the real game (club sofa: 177 KB, passes with 2,452 object materials), not put in the game | up, waits on game test |
+| Furniture colours | not made | made and checked against the real game (club sofa: 177 KB, passes with 2,452 object materials), passed its game test, put in the game | up |

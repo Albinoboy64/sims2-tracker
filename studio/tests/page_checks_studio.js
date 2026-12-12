@@ -1103,7 +1103,7 @@
       ok(scripts().includes("/studio/maker.js"), "maker.js loaded");
       eq(qa("#studioMaker [data-mk-kind]").length, StudioMaker.KINDS.length, "one card a kind");
       ok(qa("#studioMaker [data-mk-kind]:disabled").every(b => StudioMaker.KINDS.find(k => k.key === b.dataset.mkKind).status === "later"), "only the later kinds are switched off");
-      ok(q('#studioMaker [data-mk-kind="furniture"] .mk-status.test'), "furniture colours say they need a game test");
+      ok(q('#studioMaker [data-mk-kind="furniture"] .mk-status.ready'), "furniture colours are ready");
       ok(qa("#mkUndo, #mkRedo, #mkCheck, #mkPut").every(b => b.hidden), "nothing to undo, check or put in the game before something is chosen");
       await until(() => /Nothing yet|Undo|Couldn't/.test(q("#mkMade")?.textContent || "") && !q("#mkMade .prog"), "the You've made list");
       q('#studioMaker [data-mk-kind="hair"]').click();

@@ -7634,7 +7634,7 @@ def recolour_out_of_game(h, sc, body):
 # clothes colours (recolour.py) and furniture colours (furniture.py), each painted by a recipe (paint.py), shown on a
 # stand-in Sim or the piece itself, checked and put in the game through MadeFolder.save as the 0.77 recolours are.
 MAKE_KINDS = ("hair", "clothes", "furniture")
-FURNITURE_IN_GAME = False   # (furniture colours: made and checked, but put in the game only once their in-game test passes)
+FURNITURE_IN_GAME = True   # (furniture colours: their in-game test passed on 12 Dec 2026, a checked club sofa in Buy mode)
 MODEL_NAME = re.compile(r"[a-z0-9_]{1,80}_cres")
 MAKE_LIST_MAX = 400
 MAKE_SIZES = (128, 256, 512)
@@ -7652,6 +7652,9 @@ evening cocktail prom ball school business office night gown nightgown underwear
 plain black white red blue green yellow orange purple pink brown grey gray tan beige cream navy olive teal maroon gold
 silver dark light toxic rose and with""".split()), key=len, reverse=True)
 CLOTHES_START = re.compile(r"^([pctyae])([mfu])(body|top|bottom)?")
+HAIR_COLOURS = ("black", "brown", "blond", "red", "grey")
+AGE_WORD = {"p": "toddler ", "c": "child ", "t": "teen ", "e": "elder "}   # (the first letter of a part's name; adults say nothing)
+HAT_HAIR = re.compile(r"^([pctyae])([mfu])hairhat(?!.*_clone$)(.+)$")
 
 
 def _clothes_label(name):
@@ -7765,13 +7768,27 @@ def make_items(h, sc, qs):
             for (sex, stem, colour, file), (_, p, _f) in best.items():
                 out.append({"key": p["key"], "label": "%s, %s" % (_words(stem), colour), "who": {"f": "women", "m": "men"}.get(sex, "everyone"),
                             "file": file, "what": "hair", "name": p["name"]})
+            # (hat hairstyles, which 3D faces' hair list leaves out: one entry a name, the hat's colour and the hair's)
+            hats = {}
+            for k, v in planner.install.idx["gzps"].items():
+                m = HAT_HAIR.match(v[0] or "")
+                if not m or (v[0] in hats and (v[3] or 0) <= (hats[v[0]][1][3] or 0)):
+                    continue
+                hats[v[0]] = (k, v, m)
+            for name, (k, v, m) in hats.items():
+                words = [x for x in m.group(3).split("_") if x and not re.fullmatch(r"ep\d+", x)] or ["hat"]
+                hair_colour = words.pop() if len(words) > 1 and words[-1] in HAIR_COLOURS else ""
+                label = ", ".join([_words(words[0]) + " hat"] + [_words(x).lower() for x in words[1:]] + ([hair_colour + " hair"] if hair_colour else []))
+                out.append({"key": k, "label": label,
+                            "who": AGE_WORD.get(m.group(1), "") + {"f": "women", "m": "men"}.get(m.group(2), "everyone"), "file": _cc_file(planner, v[1], made.downloads),
+                            "what": "hair", "name": name})
         elif kind == "clothes":
             for k, v in planner.install.idx.get("outfits", {}).items():
                 name, ages, gender, part, flags = v[0], v[2] or 0, v[3] or 0, v[5], v[6] or 0
                 if part not in CLOTHES_WORD or flags & 1 or name.startswith("casie_") or face3d.OUTFIT_BAD.search(name):
                     continue
                 m = CLOTHES_START.match(name.lower())
-                who = "%s%s" % ({"p": "toddler ", "c": "child ", "t": "teen ", "a": "", "e": "elder ", "y": ""}.get(m.group(1) if m else "", ""),
+                who = "%s%s" % (AGE_WORD.get(m.group(1) if m else "", ""),
                                 {1: "women", 2: "men"}.get(gender, "everyone"))
                 out.append({"key": k, "label": _clothes_label(name), "who": who, "file": _cc_file(planner, v[1], made.downloads),
                             "what": CLOTHES_WORD[part], "name": name})
