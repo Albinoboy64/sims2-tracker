@@ -3595,38 +3595,36 @@ class StudioRoutes(TempCase):
             self.assertEqual(sorted(r["kind"] for r in listed), ["makeup", "recolour"])
             self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": got["file"]}), (200, {"ok": True}))
             self.assertEqual([r["kind"] for r in self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]], ["recolour"])
-            # (stage 2) eye colours: their own list, planned with their strength, checked, and held back (rule C)
+            # (stage 2) eye colours: their own list, planned with their strength, checked, put in the game (switched on
+            # 12 Dec 2026, after their game test and the owner's yes to rule C; refused while EYES_IN_GAME is off)
             got = self.req("GET", "/api/studio/make/items.json?hood=x&kind=eyes")[1]
             self.assertEqual(sorted((x["label"], x["what"]) for x in got["items"]), [("Dark brown", "eye colour"), ("Green", "eye colour")], got)
             got = self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "eyes", "key": test_makeup.EYE_G})[1]
-            self.assertEqual((got["what"], got["tested"], got["genetic"]), ("eye colour", False, 2.0), got)
+            self.assertEqual((got["what"], got["tested"], got["genetic"]), ("eye colour", True, 2.0), got)
             self.assertEqual(self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "makeup", "key": test_makeup.EYE_G})[0], 400)
             violet = {"hood": "x", "kind": "eyes", "key": test_makeup.EYE_G, "recipe": "#8030c0", "name": "Violet"}
             got = self.req("POST", "/api/studio/make/check", violet)[1]
             self.assertTrue(got["ok"], got)
-            self.assertIn("eye colours aren't switched on in the tracker yet", self.req("POST", "/api/studio/make", violet)[1]["error"])
-            with mock.patch.object(studio, "EYES_IN_GAME", True):
-                self.assertIn("Violet”: eye colours aren't switched on in the tracker yet", self.req("POST", "/api/studio/make", violet)[1]["error"])
-            # (rule C) once eye colours may go in: Undo first names the Sims who carry it, and takes it out on a yes
-            from studio import cc_check
-            with mock.patch.object(studio, "EYES_IN_GAME", True), mock.patch.object(cc_check, "AWAITING_OVERLAYS", {}):
-                got = self.req("POST", "/api/studio/make", violet)[1]
+            with mock.patch.object(studio, "EYES_IN_GAME", False):
+                self.assertIn("eye colours aren't switched on in the tracker yet", self.req("POST", "/api/studio/make", violet)[1]["error"])
+            # (rule C) Undo first names the Sims who carry it, and takes it out on a yes
+            got = self.req("POST", "/api/studio/make", violet)[1]
+            self.assertEqual(got.get("error"), None, got)
+            file = got["file"]
+            rec = next(r for r in self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"] if r["file"] == file)
+            self.assertEqual((rec["kind"], rec["what"]), ("eyes", "the eye colour “Violet”"))
+            fam = studio._eye_family(made, file)
+            self.assertRegex(fam, r"^[0-9a-f]{8}-[0-9a-f]{4}-")
+            seen = []
+            with mock.patch.object(studio, "eye_carriers", lambda h, g, f: seen.append((g, f)) or [("Bea Test", "Pleasantview")]):
+                got = self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": file})[1]
+                self.assertEqual(got, {"ask": True, "count": 1, "sims": [{"name": "Bea Test", "hood": "Pleasantview"}]})
+                self.assertEqual(seen, [(game, fam)])
+                self.assertTrue(any(r["file"] == file for r in made.manifest()["made"] if r.get("state", "in") != "out"))
+                self.assertTrue(os.path.isfile(os.path.join(game, "Downloads", dbpf_write.FOLDER, file)))
+                got = self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": file, "confirm": True})[1]
                 self.assertEqual(got.get("error"), None, got)
-                file = got["file"]
-                rec = next(r for r in self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"] if r["file"] == file)
-                self.assertEqual((rec["kind"], rec["what"]), ("eyes", "the eye colour “Violet”"))
-                fam = studio._eye_family(made, file)
-                self.assertRegex(fam, r"^[0-9a-f]{8}-[0-9a-f]{4}-")
-                seen = []
-                with mock.patch.object(studio, "eye_carriers", lambda h, g, f: seen.append((g, f)) or [("Bea Test", "Pleasantview")]):
-                    got = self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": file})[1]
-                    self.assertEqual(got, {"ask": True, "count": 1, "sims": [{"name": "Bea Test", "hood": "Pleasantview"}]})
-                    self.assertEqual(seen, [(game, fam)])
-                    self.assertTrue(any(r["file"] == file for r in made.manifest()["made"] if r.get("state", "in") != "out"))
-                    self.assertTrue(os.path.isfile(os.path.join(game, "Downloads", dbpf_write.FOLDER, file)))
-                    got = self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": file, "confirm": True})[1]
-                    self.assertEqual(got.get("error"), None, got)
-                self.assertFalse(os.path.isfile(os.path.join(game, "Downloads", dbpf_write.FOLDER, file)))
+            self.assertFalse(os.path.isfile(os.path.join(game, "Downloads", dbpf_write.FOLDER, file)))
             # (who carries it: shown or hidden eye gene, only in this game's neighbourhoods)
             hoods = {"1~N001": {"name": "Pleasantview", "sims": [
                 {"first": "Bea", "last": "Test", "genes": {"raw": {"3": ["", fam.upper()]}}},

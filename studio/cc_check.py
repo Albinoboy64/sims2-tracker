@@ -51,9 +51,10 @@ NOT_YET = {T["LIFO"]}   # (mesh nodes and models are made only in the one layout
 # (make-up, XTOL, passed its game test in the Legacy copy's Create-a-Sim on 12 Dec 2026 and is made since)
 AWAITING_GAME_TEST = {T["FACE"], T["GMND"], T["CRES"]}
 WAITING_WHAT = {}   # (what the refusal calls a kind, for a kind held back like make-up was; otherwise face templates' pieces)
-# overlay kinds (MAKEUP_KINDS' "what") the checker reads strictly but MadeFolder.save still refuses: eye colours are
-# genes, passed on to children: they passed their game test on 12 Dec 2026 and wait for the owner's say on rule C
-AWAITING_OVERLAYS = {"eye colour": "eye colours aren't switched on in the tracker yet"}
+# overlay kinds (MAKEUP_KINDS' "what", to the refusal's reason) the checker reads strictly but MadeFolder.save still
+# refuses (eye colours, genes passed on to children, were held here until their game test and the owner's yes to
+# rule C, both on 12 Dec 2026)
+AWAITING_OVERLAYS = {}
 BEHAVIOUR = set(ccscan.BEHAVIOUR) - {T["STR#"]}
 WATCHED = MADE | NOT_YET | {T["OBJD"], T["DIR"], T["COLL"], T["IMG"]}   # kinds whose keys a World keeps (0.77: the game's
 # catalogue collections, which a catalogue entry names but the tracker never makes; stage 2: the game's catalogue

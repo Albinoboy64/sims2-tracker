@@ -220,16 +220,20 @@ class Making(unittest.TestCase):
             rep = cc.check(w.package_bytes([r if r is not xt else r[:4] + (rc.cpf_bytes(items),) for r in got["resources"]]), world())
             self.assertIn("never use", rep.problems[0])
 
-    def test_an_eye_colour_waits_for_its_game_test(self):
+    def test_an_eye_colour_is_saved_and_an_overlay_kind_can_be_held_back(self):
+        """Eye colours are saved since their game test and the owner's yes (12 Dec 2026); a kind in
+        AWAITING_OVERLAYS (as they were) is refused with its reason, and nothing is written."""
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp, True)
         dl = os.path.join(tmp, "Downloads")
         os.makedirs(dl)
         made = w.MadeFolder(dl, os.path.join(tmp, "data"), lambda: False)
         res = mu.make(FakeGame(), EYE_G, (40, 90, 200), "Bea")["resources"]
-        with self.assertRaisesRegex(w.Refused, "eye colours aren't switched on in the tracker yet"):
-            made.save("Sims 2 Tracker Bea eyes", w.package_bytes(res), world(), "the eye colour", kind="makeup")
+        with mock.patch.object(cc, "AWAITING_OVERLAYS", {"eye colour": "eye colours aren't switched on in the tracker yet"}):
+            with self.assertRaisesRegex(w.Refused, "eye colours aren't switched on in the tracker yet"):
+                made.save("Sims 2 Tracker Bea eyes", w.package_bytes(res), world(), "the eye colour", kind="eyes")
         self.assertFalse(os.path.isdir(os.path.join(dl, w.FOLDER)) and os.listdir(os.path.join(dl, w.FOLDER)))
+        self.assertEqual(made.save("Sims 2 Tracker Bea eyes", w.package_bytes(res), world(), "the eye colour", kind="eyes")["state"], "saved")
 
     def test_smaller_format_and_previews(self):
         got = make(small=True)

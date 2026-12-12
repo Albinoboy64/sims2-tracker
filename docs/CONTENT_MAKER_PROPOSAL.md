@@ -219,6 +219,9 @@ behaviour is checked in the game test before you're asked.
 one, Sims who have it keep a colour the game can't find any more. The tracker reads your saves, so Undo would first
 list every Sim who has it and ask. What the game shows for those Sims is found in the game test before you're
 asked. Option: make them for Create-a-Sim only, not passed on, if you'd rather.
+*Answered for eye colours (12 Dec 2026):* yes, with Undo naming the Sims first. The game test found that a Sim
+whose made eye colour is taken out shows brown eyes, with no error. "Create-a-Sim only" turned out not to be
+possible: the game always keeps a Sim's eye colour in their genes. Skin tones will be asked on their own.
 
 **D. A Sim for the Sim Bin from any Sim, not only photo Sims.** The same route and checks as photo Sims (tested 10
 Dec); only the rule's wording changes. *Risk: low.*

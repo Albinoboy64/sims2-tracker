@@ -14,8 +14,8 @@ copy, 12 Dec 2026 (1,476 overlays: 78 lipsticks, 11 blushes, 20 eyeshadows, 2 ey
 
 Eye colours are genes: children inherit them by the overlay's family GUID and its "genetic" strength (the lower
 shows), so a made one keeps its game item's strength, and only its iris moves (iris_weights). They're made and
-checked here, but held back from the game (cc_check.AWAITING_OVERLAYS) until the owner's say (their game test passed
-on 12 Dec 2026: listed, drawn and inherited).
+put in the game since their game test (12 Dec 2026: listed, drawn and inherited) and the owner's yes to rule C, with
+an Undo that first names the Sims who carry one.
 
 A colour made here, from one of the game's shown items:
 - a texture (TXTR): the item's texture moved to the new colour (its see-through shape untouched), 32-bit or the

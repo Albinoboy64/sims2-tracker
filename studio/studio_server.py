@@ -7729,9 +7729,9 @@ OVERLAY_KINDS = ("makeup", "eyes")   # (the kinds studio/makeup.py makes: make-u
 FURNITURE_IN_GAME = True   # (furniture colours: their in-game test passed on 12 Dec 2026, a checked club sofa in Buy mode)
 MAKEUP_IN_GAME = True      # (stage 2: make-up, brows and facial hair passed their in-game test on 12 Dec 2026, listed in
 #                            Create-a-Sim and drawn right; switched on at the owner's yes)
-EYES_IN_GAME = False       # (stage 2: eye colours are genes, passed on to children; their game test passed on 12 Dec 2026,
-#                            and they wait for the owner's say on rule C; dbpf_write refuses them too, through
-#                            cc_check.AWAITING_OVERLAYS)
+EYES_IN_GAME = True        # (stage 2: eye colours are genes, passed on to children; their game test passed on 12 Dec 2026
+#                            (listed, drawn, inherited; brown after Undo) and the owner said yes to rule C: Undo first
+#                            names the Sims who carry one and asks)
 MODEL_NAME = re.compile(r"[a-z0-9_]{1,80}_cres")
 MAKE_LIST_MAX = 400
 MAKE_SIZES = (128, 256, 512)

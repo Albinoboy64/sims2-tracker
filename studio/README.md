@@ -17,9 +17,9 @@ Create parts) fill the window.
 
 ## What's new
 
-- **Make for the game, stage 2: eye colours, built but held back** (12 Dec; `studio/makeup.py`): new colours of the
-  game's five eye colours, from Make for the game's Eye colours card, made and checked but not put in the game until
-  the owner's say on rule C (`EYES_IN_GAME`, `cc_check.AWAITING_OVERLAYS`).
+- **Make for the game, stage 2: eye colours** (12 Dec; `studio/makeup.py`): new colours of the game's five eye
+  colours, from Make for the game's Eye colours card. Put in the game is on (`EYES_IN_GAME`) since their game test
+  and the owner's yes to rule C (12 Dec 2026): children inherit them, and Undo first names the Sims who carry one.
   - **Tried in the game** (Legacy copy, 12 Dec 2026): a violet and an amber eye colour were listed in Create-a-Sim
     (with the custom content mark and a plain face for a picture) and drawn right. Two Sims with violet eyes had
     violet-eyed children in Create-a-Family's Make a child, three times in three. After Undo, a saved Sim who had
@@ -1831,7 +1831,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
     whole eye in a 68 by 128 corner of a 512 square; the game's five differ only in the iris (their pupils are greys
     of different shades), so each texel moves by how far apart they are there in colour (`iris_weights`: none up to
     4 in a*b*, all from 16), with its lightness scaled rather than added. The checker takes eye colours only with the
-    game's values and genetic 1 or 2, and `MadeFolder.save` refuses them while they're in `AWAITING_OVERLAYS`.
+    game's values and genetic 1 or 2. `MadeFolder.save` refuses an overlay kind listed in `AWAITING_OVERLAYS`
+    (eye colours were, until the owner's yes to rule C on 12 Dec 2026; it's empty now).
     A Sim's eye genes are its DNA record's key 3 (shown) and 0x10000003 (hidden), each a colour's family GUID; Undo
     (`eye_carriers`) looks for the made colour's family there.
 - **Songs (0.76).** The player's own song goes into a station's folder in the game's `Music` folder
