@@ -143,7 +143,7 @@
       timeline: {...tl()}, fx: {...fxOf()}, captions: capsOf().map(c => ({...c})), camkeys: camKeys().map(k => ({...k, camera: {...k.camera, pan: [...k.camera.pan]}})), camtrack: S.scene.camtrack || null};
     if (part === "sims") return {sims: S.scene.sims.map((_, i) => take("s" + i)), items: take("items")};
     const i = +part.slice(1), r = simRec(i), a = act(i);
-    return {...r, keys: r.keys || [], sound: r.sound || null, motion: r.motion || null, wear: r.wear || null, place: {...r.place}, seat: r.seat && {...r.seat}, pose: a?.sk ? {q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice())} : r.pose};
+    return {...r, keys: r.keys || [], sound: r.sound || null, motion: r.motion || null, wear: r.wear || null, place: {...r.place}, seat: r.seat && {...r.seat}, ...(r.oneSpot ? {oneSpot: {...r.oneSpot}} : {}), pose: a?.sk ? {q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice())} : r.pose};
   };
   const put = (part, v) => {
     if (part === "items") {
@@ -411,13 +411,25 @@
     if (!/^c-/.test(rec.stance || "") || !rec.with || Math.abs(x0) < 0.02) return;
     const o = S.scene.sims.find(x => x.guid === rec.with && /^c-/.test(x.stance || ""));
     if (!o || o.place.x !== rec.place.x || o.place.y !== rec.place.y) return;   // (only the old one-spot layout)
-    rec.oneSpot = o.oneSpot = 1;   // (each moves when it's opened: the partner may open after this one has moved)
+    // (each moves when it's opened: the partner may open after this one has moved. 1.06 review: the flag keeps the
+    // spot they shared, so a scene saved before both have moved is saved as it was, not half moved; oneSpotOf)
+    rec.oneSpot = {x: rec.place.x, y: rec.place.y, moved: false}; o.oneSpot = {x: rec.place.x, y: rec.place.y, moved: false};
   };
   const moveAsMade = a => {
-    if (!a.rec.oneSpot || !a.sk) return;
+    if (!a.rec.oneSpot || a.rec.oneSpot.moved || !a.sk) return;
     const r = a.sk.at.root_trans, x0 = a.start0?.t[r]?.[0] ?? 0, t = a.rec.place.turn || 0;
     a.rec.place.x -= 2 * x0 * Math.cos(t); a.rec.place.y -= 2 * x0 * Math.sin(t);
-    delete a.rec.oneSpot;
+    a.rec.oneSpot.moved = true; a.rec.oneSpot.to = {x: a.rec.place.x, y: a.rec.place.y};
+    const o = S.scene.sims.find(x => x !== a.rec && x.guid === a.rec.with && x.oneSpot);
+    if (!o || o.oneSpot.moved) { delete a.rec.oneSpot; if (o) delete o.oneSpot; }   // (both moved, or the partner gone: done)
+  };
+  // (1.06 review) the spot to save a Sim at while their couple is half moved (one has opened and moved, the other
+  // not yet): the one they shared, so the scene opens and is moved again as a whole; null once both have moved
+  const oneSpotOf = r => {
+    const o = r.oneSpot && S.scene.sims.find(x => x !== r && x.guid === r.with && x.oneSpot);
+    if (!o || (r.oneSpot.moved && o.oneSpot.moved)) return null;
+    const to = r.oneSpot.to;   // (one the player has moved on since is saved where they put them)
+    return r.oneSpot.moved && (!to || to.x !== r.place.x || to.y !== r.place.y) ? null : {x: r.oneSpot.x, y: r.oneSpot.y};
   };
   // (0.93) eating and dozing at the table were drawn standing behind the chair before 0.91, and a scene saved then
   // kept that pose: one whose hips are far above the chair's is left for the seated one
@@ -775,6 +787,7 @@
     for (const a of S.actors) if (a.rec.look && !a.shown) posed(a);   // (they follow the camera, or the Sim they look at, as either moves)
     S.view.draw(c.yaw, -c.pitch * deg, c.zoom, c.lift, c.pan);
     place();
+    lotLifeStart();   // (1.05: a lot's fans and doors)
   }
   const worldOf = (a, bone) => { const i = a.sk?.at[bone]; return i === undefined || a.slot === undefined ? null : S.view.placed(M.world(a.sk)[i].t, a.slot); };
   const projectOf = (a, p) => S.view && a.slot !== undefined ? S.view.project(p, a.slot) : null;
@@ -802,6 +815,14 @@
   const casAge = a => { const g = a?.rec.age || a?.sim?.age || ""; return /^(Young Adult|Elder)$/.test(g) || !g ? "Adult" : g; };
   const casOk = v => v && CAS_CAMERA[v.age] && Number.isFinite(v.d) ? {age: v.age, d: Math.max(CAS_CAMERA[v.age].d[1], Math.min(CAS_CAMERA[v.age].d[2], v.d))} : null;
   const casOn = () => S.scene?.camera?.cas || null;
+  // (1.06 review) the camera as the usual lens draws it, for camera points and music videos (which use the usual
+  // lens): Create-a-Sim's nearer camera given the zoom that draws what it looks at the same size, and the usual
+  // distance (dist); otherwise the camera as it is, with the view's own distance
+  const camUsual = (view = S.view) => {
+    const c = cam(), g = casOn(), usual = view?.usual || 3.3868;
+    if (!g || !view?.frame?.s) return {...c, pan: [...c.pan], dist: g ? usual : view?.camera?.dist || usual};
+    return {...c, pan: [...c.pan], cas: null, zoom: usual / (Math.tan(CAS_WIDE / 2 * deg) * g.d * view.frame.s), dist: usual};
+  };
   const viewTo = (y = cam().yaw, p = cam().pitch) => { cam().yaw = f3dWrap(y); cam().pitch = Math.max(-10, Math.min(85, p)); };
   const lookAt = w => { const b = S.view?.camera?.base; if (!b) return; cam().pan = [w[0] - b[0], w[1]]; cam().lift = w[2] - b[1]; };
   const zoomBy = (f, px, py) => {
@@ -1421,8 +1442,14 @@
     if (S.kidPairs === false) return [];   // (couldn't be had: said once, asked again when Scene opens again)
     if (!S.kidPairs) { loadKidPairs(); return []; }
     const kind = kidKind(x, y) || kidKind(y, x), swap = !kidKind(x, y);
-    return S.kidPairs.filter(p => p[2] === kind).map(([k, lab, , d]) => [k, lab, d, "ab", {kid: true, swap}]);
+    return S.kidPairs.filter(p => p[2] === kind && (p[3] !== "crib" || cribFor(p[0], swap ? a : b) >= 0)).map(([k, lab, , d]) => [k, lab, d, "ab", {kid: true, swap}]);
   }
+  // (1.05, Part 5, R5) the crib a hand-over or tuck-in happens at: the one the baby lies in, or for putting them in, the
+  // first crib nobody lies in; -1 if there's none
+  const cribIn = a => (k => S.items[k]?.use === "crib" && !S.items[k].rec.hidden ? k : -1)(a?.rec?.seat?.item);
+  const cribFor = (key, baby) => key === "cribput"
+    ? (cribIn(baby) >= 0 ? -1 : S.items.findIndex((it, k) => it.use === "crib" && !it.rec.hidden && it.slots.length && !S.actors.some(x => x.rec?.seat?.item === k)))
+    : cribIn(baby);
   // (0.38) two teens or older: Studio's own few (the photo booth's poses, playing in bed) beside face3d's list
   function extraPairsFor(a, b) {
     if (!a?.sim || !b?.sim || isPet(a) || isPet(b) || !(grown(ageCode(a)) && grown(ageCode(b)))) return [];
@@ -1461,6 +1488,11 @@
   };
   // (1.04) what a Sim shows now, for the next animation to fade in from: the moment being played, else its pose
   const shownBones = a => a?.shown?.bones || (a?.sk ? M.bonesOf(a.sk, M.world(a.sk)) : null);
+  // (1.06 review) bones are drawn from where the Sim stands, so a fade from what they showed before would be drawn in
+  // their new place if a change moved them (the baby put in the crib, the carrier turned): left out for anyone moved
+  const spotOf = a => a?.rec ? JSON.stringify([a.rec.place, a.rec.seat || null]) : "";
+  const spotsOf = who => new Map(who.filter(Boolean).map(a => [a, spotOf(a)]));
+  const unmoved = (m, spots) => { for (const a of [...m.keys()]) if (spots.get(a) !== spotOf(a)) m.delete(a); return m; };
   // (1.04) Sims faded from the moment they were shown at back to their own poses, over the game's 233 ms
   let fading = null;
   function fadeBack(who, held) {
@@ -1485,11 +1517,12 @@
     if (!S.playing) return;
     cancelAnimationFrame(S.playing.raf);
     const was = S.playing; S.playing = null; S.gameFront = false;   // (0.74: the next play asks afresh)
-    const held = new Map(was.who.map(a => [a, (was.move || was.key || was.gd) && a.shown?.bones]));
+    const held = new Map(was.who.map(a => [a, (was.move || was.key || was.gd) && a.shown?.bones])), spots = spotsOf(was.who);
     soundsOff(was);
     if (was.refVid) { was.refVid.pause(); was.refVid.remove(); }
     if (was.record) { try { was.record.stop(); } catch {} }
     if (was.rec && was.rec.state !== "inactive") { try { was.rec.stop(); } catch {} }
+    if (was.after) { was.after(); unmoved(held, spots); }   // (1.05: where a crib's hand-over leaves them)
     for (const a of was.who) { a.shown = null; posed(a); express(a); }
     if (was.who.some(a => a.pairProp)) {   // (1.04: the pillow put away with the pair)
       for (const a of was.who) a.pairProp = null;
@@ -1506,10 +1539,10 @@
     if (!info || !S.view) return;
     if (info[4]?.swap) [i, j] = [j, i];   // (0.36: the older one leads, as the game's halves are made)
     const A = act(i), B = act(j);
-    const from = new Map([A, B].map(x => [x, shownBones(x)]));   // (1.04: each fades in from what it showed)
+    const from = new Map([A, B].map(x => [x, shownBones(x)])), spots = spotsOf([A, B]);   // (1.04: each fades in from what it showed)
     let got;
     await change(["s" + i, "s" + j, "bg"], async () => {
-      busy(`Getting ${A.sim.first} and ${B.sim.first} ready`, 30);
+      busy(`Getting ${A.sim.first} and ${B.sim.first} ready`);
       try {
         const ha = hoodOf(A.rec), hb = hoodOf(B.rec);   // (0.22: from two neighbourhoods, Studio's own route; only their ages and sexes count)
         got = await api(info[4]?.pet ? `/api/studio/kidpair.json?${new URLSearchParams({pair: key, aa: ageCode(A), sa: sexOf(A), pet: info[4].pet})}`
@@ -1533,7 +1566,17 @@
       }
       if (A.held || B.held || A.pairProp || B.pairProp) { await loadHeld(A); await loadHeld(B); }
       const pa = simRec(i).place, t = pa.turn || 0;
-      if (info[2] === "sofa" || info[2] === "bed") {
+      if (info[2] === "crib") {   // (1.05: the carrier at the crib's route node, facing it; the baby's half is in the carrier's frame)
+        const k = cribFor(key, B), it = S.items[k], o = got.crib;
+        if (!it || !o) { got = null; S.err = "Couldn't play that: the crib isn't there any more. Try again."; return; }
+        const p = it.rec.place, tt = p.turn || 0, c = Math.cos(tt), sn = Math.sin(tt);
+        const spot = {x: p.x + c * o[0] - sn * o[1], y: p.y + sn * o[0] + c * o[1], turn: tt + o[3]};
+        simRec(i).seat = null; Object.assign(simRec(i).place, spot);
+        if (key === "cribput") { simRec(j).seat = {item: k, slot: 0}; simRec(j).stance = "u-cribawake"; }   // (where they'll be after)
+        // (lifting out: still in the crib until the clip ends, so Stop or a reload partway leaves them there; me.after)
+        if (key !== "cribtuck") { simRec(j).with = ""; act(j).pending = null; }
+        Object.assign(simRec(j).place, spot);
+      } else if (info[2] === "sofa" || info[2] === "bed") {
         const it = pieceFor(info[2]), s0 = it.slots[0], s1 = it.slots[1];
         const o = info[2] === "sofa" ? s0 : [(s0[0] + s1[0]) / 2, (s0[1] + s1[1]) / 2, 0, s0[3]];
         const p = it.rec.place, tt = p.turn || 0, c = Math.cos(tt), sn = Math.sin(tt);
@@ -1546,12 +1589,36 @@
       }
     });
     if (!got || !S.open) return sideAndTop();
+    unmoved(from, spots);   // (1.06 review: the baby taken to the carrier's spot doesn't fade from lying in the crib)
     render();
     const runs = [[A, frameReader(got.a)], [B, frameReader(got.b)]], t0 = performance.now();
     const me = S.playing = {who: [A, B], raf: 0, key, loopMs: Math.max(...runs.map(([, r]) => r.frames / r.fps)) * 1000};
+    if (info[2] === "crib") {
+      // (1.05) the baby back in the crib when it stops (put in, tucked in); a hand-over played to its end leaves the
+      // carrier turned as the clip does (half round, to walk away), and lifting out goes on into carrying them
+      me.after = () => {
+        const ended = performance.now() - t0 >= me.loopMs;
+        if (key === "cribget" && ended) { simRec(j).seat = null; simRec(j).stance = ""; S.dirty = true; }   // (out, where the clip left them)
+        else seatPlace(j);
+        if (got.turned && key !== "cribtuck" && ended) { simRec(i).place.turn = (simRec(i).place.turn || 0) + got.turned; S.dirty = true; }
+        // (the baby's own pose for where they are now, in the crib or out of it, fetched as choosing a use does)
+        if (key !== "cribtuck") setTimeout(() => { if (S.open && !S.playing) refresh(); }, 0);
+      };
+      if (key === "cribget") {
+        me.then = "bcarry";
+        api(`/api/studio/kidpair.json?${new URLSearchParams({pair: "bcarry", aa: ageCode(A), sa: sexOf(A), ab: ageCode(B), sb: sexOf(B)})}`).catch(() => {});   // (ready for then)
+      }
+    }
     place(); sideAndTop();
     const tick = now => {
       if (S.playing !== me || !S.open || !S.view) return;
+      if (me.then && now - t0 >= me.loopMs) {   // (goes on only while the same two are chosen; otherwise it stops there)
+        const sel = selSims(), same = sel.length === 2 && sel.every(k => k === i || k === j);
+        // (1.06 review: one that can't start, where nothing is fetched, stops this one, rather than leave it playing
+        // with nothing moving; one that starts stops it itself, its Undo step taking the scene as this one leaves it)
+        if (same) playPair(me.then).finally(() => { if (S.playing === me) { stopPlay(); sideAndTop(); } }); else stopPlay();
+        return;
+      }
       for (const [x, r] of runs) {
         const ms = now - t0, at = r.frameAt(ms), face = r.faceAt(at), fadeMs = M.fadeMs(r.frames * 1000 / r.fps);
         let bones = r.bonesAt(at);
@@ -1634,7 +1701,7 @@
     S.scene.items.push(rec);
     const it = {key, rec, stage: null, use: "", slots: [], label, err: "", slot: undefined};
     S.items.push(it);
-    busy(`Fetching the ${label.toLowerCase()}`, 50);
+    busy(`Fetching the ${label.toLowerCase()}`);
     await loadItem(it);
     busy("");
     if (it.err) { S.scene.items.pop(); S.items.pop(); S.err = it.err; return null; }
@@ -1725,7 +1792,7 @@
     if (!await change(["items", "sims"], async () => {
       try { await ready3d(); } catch (e) { if (e.message) S.err = `Couldn't change the style: ${e.message}. Try again.`; return; }
       it.rec.model = model; it.err = "";
-      busy("Fetching that style", 50);
+      busy("Fetching that style");
       await loadItem(it);
       busy("");
       if (it.err) {
@@ -1819,6 +1886,50 @@
       S.err = `Couldn't put the scene on that lot: ${w}.${/saved/.test(w) ? " Save the lot in the game, then try again." : " Try again."}`;
     }
   }
+  // ---- (1.05, C) life on a lot: ceiling fans and windmills turn with the game's own clips, and a door opens as a Sim
+  // stands in it, away from them (the game's two door clips, one each way), then shuts again when they've gone (the
+  // lot's "moves": bones the lot's moving parts are bound to, posed here 30 times a second); and with "flicker", its
+  // moving textures (candle flames, screens: the view moves them as it draws) drawn again 15 times a second
+  const LOT_DOOR_NEAR = 0.8;   // (m from where a Sim stands in a doorway: ours, about a step either side of it)
+  const lotLife = {raf: 0, t0: 0, last: 0, flick: 0, doors: new Map(), clips: new WeakMap(), view: null, room: null};
+  const lotClip = c => { let d = lotLife.clips.get(c); if (!d) { d = new Float32Array(Uint8Array.from(atob(c.data), ch => ch.charCodeAt(0)).buffer); lotLife.clips.set(c, d); } return d; };
+  function lotLifeTick(now) {
+    lotLife.raf = 0;
+    const moves = S.room?.stage?.moves || [], flicker = !!S.room?.stage?.flicker && quality() !== "light";   // (Light quality: flames keep still)
+    if (!S.open || !S.view || (!moves.length && !flicker) || S.room.slot === undefined) return;
+    lotLife.raf = requestAnimationFrame(lotLifeTick);
+    if (document.hidden || now - lotLife.last < 1000 / 30) return;
+    const dt = lotLife.last ? Math.min(0.2, (now - lotLife.last) / 1000) : 0;
+    lotLife.last = now;
+    let changed = lotLife.view !== S.view || lotLife.room !== S.room;
+    if (lotLife.room !== S.room) lotLife.doors.clear();
+    lotLife.view = S.view; lotLife.room = S.room;
+    const tn = -(S.room.rec.place.turn || 0), c = Math.cos(tn), sn = Math.sin(tn);   // (the Sims' places in the lot's own turn)
+    const sims = shown().map(a => a.rec.place).filter(Boolean).map(p => [c * (p.x || 0) - sn * (p.y || 0), sn * (p.x || 0) + c * (p.y || 0)]);
+    const bones = [];
+    for (const m of moves) {
+      let clip = m.clips[0], f;
+      if (m.kind === "door") {
+        const d = lotLife.doors.get(m.n) || {p: 0, k: 0};
+        const near = Math.abs(m.at[2]) < 1.2 ? sims.find(([x, y]) => Math.hypot(x - m.at[0], y - m.at[1]) < LOT_DOOR_NEAR) : null;   // (on the floor shown)
+        if (near && d.p === 0) {   // (swung away from the Sim: the clip that opens to the other side)
+          const side = (near[0] - m.at[0]) * m.north[0] + (near[1] - m.at[1]) * m.north[1] >= 0 ? 1 : -1;
+          d.k = Math.max(0, m.swing.indexOf(-side));
+        }
+        const p = Math.max(0, Math.min(1, d.p + (near ? 1 : -1) * dt * m.fps / Math.max(1, m.clips[d.k].frames - 1)));
+        if (p !== d.p) changed = true;
+        d.p = p; lotLife.doors.set(m.n, d);
+        clip = m.clips[d.k]; f = Math.round(p * (clip.frames - 1));
+      } else { f = Math.floor((now - lotLife.t0) / 1000 * m.fps) % clip.frames; changed = true; }
+      const D = lotClip(clip), nb = m.bones.length;
+      m.bones.forEach((b, i) => { const o = 7 * (f * nb + i); bones[b] = {q: [D[o], D[o + 1], D[o + 2], D[o + 3]], t: [D[o + 4], D[o + 5], D[o + 6]]}; });
+    }
+    if (flicker && now - lotLife.flick >= 1000 / 15) { lotLife.flick = now; changed = true; }
+    if (!changed) return;
+    if (moves.length) S.view.poseActor(S.room.slot, bones);
+    if (!S.playing && !fading) { const k = cam(); S.view.draw(k.yaw, -k.pitch * deg, k.zoom, k.lift, k.pan); }
+  }
+  const lotLifeStart = () => { if (!lotLife.raf && S.open && (S.room?.stage?.moves?.length || (S.room?.stage?.flicker && quality() !== "light"))) { lotLife.t0 ||= performance.now(); lotLife.raf = requestAnimationFrame(lotLifeTick); } };
   async function loadRoom(fromDialog = false) {
     if (S.scene.lot) return loadLot(fromDialog);
     const want = S.scene.room;
@@ -1833,7 +1944,7 @@
     } catch (e) { S.room = null; if (S.scene.room === want) S.scene.room = null; S.err = `Couldn't make the room: ${(e.message || "").replace(/\.$/, "")}. Try again.`; }
   }
   async function roomDialog() {
-    busy("Reading the game's floors and walls", 30);
+    busy("Reading the game's floors and walls");
     let m = null;
     try { m = await api("/api/studio/rooms"); } catch {}
     busy("");
@@ -1880,7 +1991,7 @@
           const was = S.scene.lot, wasRoom = S.scene.room;
           S.scene.lot = lot; S.err = "";
           if (lot) S.scene.room = null;   // (a lot or a room, not both)
-          busy(lot ? "Reading the lot" : "", 40);
+          busy(lot ? "Reading the lot" : "");
           try { await loadRoom(true); } finally { busy(""); }
           if (lot && !S.room) { S.scene.lot = was; S.scene.room = wasRoom; await loadRoom(); }   // (one that couldn't be drawn isn't kept)
         });
@@ -1920,7 +2031,7 @@
     if (f.size > 25e6) return toast("Couldn't use that picture: it's bigger than 25 MB. Try a smaller one.", true);
     let img;
     try { img = await createImageBitmap(f); } catch { return toast("Couldn't use that picture: it isn't a picture this window can read. Try a JPEG or PNG file.", true); }
-    busy("Keeping the picture", 50);
+    busy("Keeping the picture");
     try {
       const k = Math.min(1, 2048 / Math.max(img.width, img.height)), c = document.createElement("canvas");
       c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
@@ -2056,7 +2167,7 @@
   }
   async function lotMove(want, words, near = false) {   // the scene's lot with a new spot or floor, and what was taken off it along
     const was = lotInfo();
-    busy(words, 40);
+    busy(words);
     S.lotNear = near;
     try { await change(["bg", "sims"], async () => { S.scene.lot = {...S.scene.lot, ...want}; await loadRoom(); lotCarry(was, lotInfo()); }); } finally { busy(""); }
     await refresh();
@@ -2174,7 +2285,9 @@
     const sc = S.scene;
     return {...sc, sims: sc.sims.map((r, i) => {
       const a = act(i), pose = a?.sk ? {q: a.sk.q.map(x => x.map(c => Math.round(c * 1e5) / 1e5)), t: a.sk.t.map(x => x.map(c => Math.round(c * 1e5) / 1e5))} : r.pose || null;
-      return {...r, pose};
+      const {oneSpot, ...kept} = r;   // (1.04: asMade's flag isn't saved; a partner that never opened would keep it, and the server refuses it)
+      const spot = oneSpotOf(r);   // (1.06 review: a couple half moved is saved on the spot they shared, to be moved again when it opens)
+      return {...kept, ...(spot ? {place: {...r.place, ...spot}} : {}), pose};
     }), items: sc.items.map(it => ({key: it.key, label: it.label || "", place: it.place, hidden: !!it.hidden, locked: !!it.locked, model: it.model || ""})),
       camera: {...sc.camera, pan: [...sc.camera.pan]}};
   }
@@ -2318,7 +2431,7 @@
     const walk = o => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) {
       if (k === "tex" || k === "coat") (Array.isArray(v) ? v.flat(2) : [v]).forEach(t => typeof t === "string" ? ids.add(t) : walk(t)); else if (k !== "pos" && k !== "uv" && k !== "tri") walk(v); } };
     walk([have.map(a => a.stage), its.map(it => it.stage)]);
-    busy("Making the picture", 40);
+    busy("Making the picture");
     let blob = null, keepOut = null;
     try {
       await Promise.all([...ids].map(f3dTex));
@@ -2408,7 +2521,7 @@
       if (!grainPat) {
         const n = document.createElement("canvas"); n.width = n.height = 128;
         const nc = n.getContext("2d"), img = nc.createImageData(128, 128);
-        for (let i = 0; i < img.data.length; i += 4) { const v = Math.random() * 255; img.data.set([v, v, v, 40], i); }
+        let z = 0x2545F491; for (let i = 0; i < img.data.length; i += 4) { z ^= z << 13; z ^= z >>> 17; z ^= z << 5; const v = (z >>> 0) % 256; img.data.set([v, v, v, 40], i); }   // (seeded: a music video carried on later keeps the same grain)
         nc.putImageData(img, 0, 0); grainPat = n;
       }
       ctx.globalCompositeOperation = "overlay"; ctx.fillStyle = ctx.createPattern(grainPat, "repeat"); ctx.fillRect(0, 0, w, h);
@@ -2528,13 +2641,15 @@
 
   // Photo (step 8): a size, PNG or JPG, and whether to keep it with the Sims in it (G7)
   const SIZES = [["window", "As the window"], ["1080", "1080p (1080 pixels tall)"], ["2160", "4K (2160 pixels tall)"], ["custom", "Another height…"]];
+  // the height a size gives, shown greyed out beside it (1.04: it showed the custom 1440 whatever was chosen)
+  const sizeH = (size, own) => size === "custom" ? own || 1440 : size === "window" ? (fr => Math.round(fr.h * ($("#scCv").height / ($("#scCv").clientHeight || 1))))(frameRect()) : +size || 1080;
   function pictureDialog() {   // (the picture saved from the scene; photoDialog is a Sim from a photo)
     const have = shown();
     if (!S.view || (!have.length && !drawnItems().length)) return toast("Add a Sim or a piece of furniture first.");
     const p = store.get("scPhoto", {size: "1080", fmt: "png", h: 1440});
     const keepable = have.filter(a => a.sim && !isKid(a) && !a.rec.photo);   // (photo Sims have no page in the tracker)
     dialog("Photo", field("Size", `<select id="scPSize">${SIZES.map(([k, t]) => `<option value="${k}"${p.size === k ? " selected" : ""}>${t}</option>`).join("")}</select>`)
-      + field("Height in pixels", `<input type="number" id="scPH" min="200" max="4320" step="10" value="${p.h || 1440}"${p.size === "custom" ? "" : " disabled"}>`)
+      + field("Height in pixels", `<input type="number" id="scPH" min="200" max="4320" step="10" value="${sizeH(p.size, p.h)}"${p.size === "custom" ? "" : " disabled"}>`)
       + field("Format", `<select id="scPFmt"><option value="png"${p.fmt !== "jpg" ? " selected" : ""}>PNG (sharpest)</option><option value="jpg"${p.fmt === "jpg" ? " selected" : ""}>JPG (smaller file)</option></select>`)
       + (keepable.length ? `<label class="sc-check"><input type="checkbox" id="scPKeep"${p.keep ? " checked" : ""}> Keep it with ${esc(keepable.length > 2 ? "the Sims in it" : keepable.map(a => a.sim.first).join(" and "))} too</label>` : "")
       + `<p class="hint">It goes to your Downloads folder; kept pictures also show on each Sim's page, never in the game.</p>`
@@ -2542,11 +2657,11 @@
       + `<button type="button" class="btn" id="scPAdd" title="Collect this shot for a page of several, with captions"${STORY.shots.length >= STORY_MAX ? " disabled" : ""}>Add to a story page</button>`
       + `<button type="button" class="btn primary" id="scPGo">Save picture</button></div>`, box => {
       const sz = box.querySelector("#scPSize"), hi = box.querySelector("#scPH");
-      sz.onchange = () => { hi.disabled = sz.value !== "custom"; };
+      sz.onchange = () => { hi.disabled = sz.value !== "custom"; hi.value = sizeH(sz.value, store.get("scPhoto", {}).h); };
       box.querySelector("#scPAdd").onclick = () => { closeDialog(); photo({size: "1080", fmt: "jpg", story: true}); };
       box.querySelector("#scPStory") && (box.querySelector("#scPStory").onclick = storyDialog);
       box.querySelector("#scPGo").onclick = () => {
-        const o = {size: sz.value, h: Math.max(200, Math.min(4320, +hi.value || 1440)), fmt: box.querySelector("#scPFmt").value, keep: !!box.querySelector("#scPKeep")?.checked};
+        const o = {size: sz.value, h: sz.value === "custom" ? Math.max(200, Math.min(4320, +hi.value || 1440)) : p.h || 1440, fmt: box.querySelector("#scPFmt").value, keep: !!box.querySelector("#scPKeep")?.checked};
         store.set("scPhoto", o); closeDialog(); photo(o);
       };
     });
@@ -2571,7 +2686,7 @@
     });
   }
   async function saveStory() {
-    busy("Making the story page", 50);
+    busy("Making the story page");
     try {
       const imgs = await Promise.all(STORY.shots.map(s => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("a shot couldn't be read")); i.src = s.url; })));
       const cols = imgs.length > 1 ? 2 : 1, W = 2000, pad = 40, cw = (W - pad * (cols + 1)) / cols, font = "Segoe UI, system-ui, sans-serif";
@@ -2651,7 +2766,7 @@
     return {yaw: a.yaw + M.wrap(b.yaw - a.yaw) * w, pitch: mix(a.pitch, b.pitch), zoom: a.zoom * Math.pow(b.zoom / a.zoom, w), lift: mix(a.lift, b.lift), pan: [mix(a.pan[0], b.pan[0]), mix(a.pan[1], b.pan[1])]};
   }
   async function setCamKey() {
-    const at = Math.round(S.time * 100) / 100, c = cam(), have = camKeys().filter(k => Math.abs(k.at - at) >= 0.05);
+    const at = Math.round(S.time * 100) / 100, c = camUsual(), have = camKeys().filter(k => Math.abs(k.at - at) >= 0.05);
     if (have.length >= 5) return toast("The camera can have up to 5 points.", true);
     await change(["bg"], () => { S.scene.camkeys = [...have, {at, camera: {yaw: c.yaw, pitch: c.pitch, zoom: c.zoom, lift: c.lift, pan: [...c.pan]}}].sort((x, y) => x.at - y.at); });
     timeBar();
@@ -2668,7 +2783,7 @@
     const n = S.scene.sims.map(r => (r.name || "").split(" ")[0]).filter(Boolean);
     return S.scene.name || (n.length ? (n.length > 2 ? `${n.slice(0, -1).join(", ")} and ${n.at(-1)}` : n.join(" and ")) : "New scene");
   };
-  function busy(text, pct = 0) {
+  function busy(text, pct = null) {   // (a moving bar unless the real share done is known: no made-up percentages)
     S.busy = text;
     const box = $("#scBusy");
     if (!box) return;
@@ -2705,23 +2820,27 @@
     moveTimer = setTimeout(() => playMoveNow(i, key, req), 250);
   }
   async function playMoveNow(i, key, req) {
-    const from = shownBones(act(i));   // (1.04: faded in from what the Sim showed, another move's moment or its pose)
-    stopPlay();
+    // (1.06 review) what plays now goes on while the move loads, and the move fades in from the moment it reached
+    // once it's here: taken before the wait, the moment was drawn over meanwhile and the Sim snapped back to it
     const a = act(i);
-    if (!a?.sk || !S.view || a.slot === undefined) return;
+    if (!a?.sk || !S.view || a.slot === undefined) return stopPlay();
     const ck = `${moveQuery(a)}|${key}`;
     let got = moveFrames.get(ck);
     if (got && S.busy === "Getting the animation ready") busy("");   // (0.74: an earlier fetch still under way doesn't keep its progress up)
     if (!got) {
-      busy("Getting the animation ready", 40); moveFetching++;
+      busy("Getting the animation ready"); moveFetching++;
       try { got = await api(moveQuery(a, "name=" + encodeURIComponent(key))); } catch (e) { got = {error: e.message}; }
       if (!--moveFetching && S.busy === "Getting the animation ready") busy("");   // (0.74: the last fetch out clears it, stale or not)
     }
     if (req !== moveReq || act(i) !== a || !S.open) return;   // (another was chosen meanwhile, or the scene changed)
-    if (!got?.anim) { S.err = `Couldn't play that: ${lc(got?.error || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; return sideAndTop(); }
+    if (!got?.anim) { stopPlay(); S.err = `Couldn't play that: ${lc(got?.error || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; return sideAndTop(); }
     moveFrames.delete(ck); moveFrames.set(ck, got);
     while (moveFrames.size > 6) moveFrames.delete(moveFrames.keys().next().value);
-    stopPlay();   // (anything started while it loaded stops first)
+    if (a.slot === undefined || !S.view) return stopPlay();
+    const spots = spotsOf([a]);
+    let from = shownBones(a);   // (1.04: faded in from what the Sim shows, another move's moment or its pose)
+    stopPlay();   // (what played meanwhile stops now)
+    if (spots.get(a) !== spotOf(a)) from = null;   // (a crib's hand-over that moved them: not faded from where they were)
     const r = frameReader(got.anim), t0 = performance.now();
     const me = S.playing = {who: [a], raf: 0, move: {key, i, ms: 0}, loopMs: r.frames / r.fps * 1000};
     place(); sideAndTop();
@@ -2772,7 +2891,7 @@
       return [have, ""];
     };
     { const [ok, why] = room(); if (!ok) return toast(why, true); }
-    busy("Putting it on the timeline", 30);
+    busy("Putting it on the timeline");
     const poses = [];
     try {
       for (const t of ticks) {
@@ -2812,6 +2931,9 @@
   // ends it at once); then the Sims fade back to where they stand. Nothing is saved but a partner's place.
   const GD = {clips: new Map(), mix: 0};   // (clips fetched, by Sim and name: the latest 80)
   const GD_SNAP = {turn: 30 * deg, step: 0.25};
+  // (1.06 review) what a dancer's seed is made from: a second copy of one Sim gets one of its own (its count after the
+  // first), so two copies don't dance in step; the first copy, and every Sim who's there once, keep the one they had
+  const gdSeedKey = (a, all, key, mix) => { const n = all.filter(b => b.rec.guid === a.rec.guid).indexOf(a); return `${a.rec.guid}|${key}|${mix}${n > 0 ? "|" + n : ""}`; };
   const gdFam = () => GameDance.family(store.get("scGdFam", "rave")) || GameDance.FAMILIES[0];
   const gdMax = f => f.skill === "own" ? 3 : 10;
   const gdSkill = f => Math.max(0, Math.min(gdMax(f), Math.round(+store.get(f.skill === "own" ? "scGdOwn" : "scGdSkill", f.skill === "own" ? 1 : 5) || 0)));
@@ -2892,15 +3014,17 @@
   }
   // the next move of a unit (gamedance.js), its queue first; null when the dance is over
   function gdPick(u, units) {
-    if (u.queue.length) return u.queue.shift();
+    if (u.queue.length) { u.marks = null; return u.queue.shift(); }
     if (u.done) return null;
     if (u.stopping) { u.done = true; return null; }
+    u.marks = u.chs.map(c => c.mark?.());   // (each chooser's state before this pick: Stop drops it and ends from here)
     const mv = u.kind === "group" ? u.chs.map(c => c.next()) : u.chs[0].next(u.fam.key === "rave" ? gdCtx(u, units) : null);
     if (!mv || (Array.isArray(mv) && mv.some(m => !m))) { u.stopping = true; u.queue = gdEnd(u); return gdPick(u, units); }
     if ([mv].flat().some(m => m.ends)) u.done = true;
     return mv;
   }
-  const gdEnd = u => u.kind === "group" ? (e => (e[0]?.length ? e[0].map((_, j) => e.map(x => x[j] || x[0])) : []))(u.chs.map(c => c.end())) : u.chs[0].end();
+  const gdEnd = (u, marks = null) => u.kind === "group" ? (e => (e[0]?.length ? e[0].map((_, j) => e.map(x => x[j] || x[0])) : []))(u.chs.map((c, j) => c.end(marks?.[j])))
+    : u.chs[0].end(marks?.[0]);
   // a move's clips for each of the unit's Sims, ready to play: {len, runs: [{r, len, first, last}]}
   async function gdLoad(u, mv) {
     if (u.kind === "pair") { const got = await gdPairClip(u.who[0], u.who[1], mv.a, mv.b); return {runs: got.runs, len: Math.max(...got.runs.map(x => x.len)), mv}; }
@@ -2922,10 +3046,10 @@
     if (f.pair && ok.length !== 2) return no(`${f.label} is for two Sims: select two, the first to lead.`);
     if (f.same && ageCode(act(ok[0])) !== ageCode(act(ok[1]))) return no("The classic dance is for two Sims of the same age, as in the game.");
     clearTimeout(moveTimer); ++moveReq;
-    const from = new Map(ok.map(i => [act(i), shownBones(act(i))]));
+    const from = new Map(ok.map(i => [act(i), shownBones(act(i))])), spots = spotsOf(ok.map(act));
     stopPlay();
     const skill = gdSkill(f), mix = ++GD.mix;
-    const mk = (a, extra = {}) => f.make({seed: GameDance.seedOf(`${a.rec.guid}|${f.key}|${mix}`), skill, personality: a.sim?.personality || null, isChild: ageCode(a) === 1, ...extra});
+    const mk = (a, extra = {}) => f.make({seed: GameDance.seedOf(gdSeedKey(a, ok.map(act), f.key, mix)), skill, personality: a.sim?.personality || null, isChild: ageCode(a) === 1, ...extra});
     let units;
     if (f.pair) {
       const [i, j] = ok, A = act(i), B = act(j);
@@ -2934,14 +3058,18 @@
       const ch = mk(A), m0 = ch.first()[0] || null;
       let dd = 0.7;
       if (m0) {
-        busy(`Getting ${A.sim.first} and ${B.sim.first} ready`, 30);
+        busy(`Getting ${A.sim.first} and ${B.sim.first} ready`);
         try { dd = (await gdPairClip(A, B, m0.a, m0.b)).dist; } catch (e) { busy(""); return no(`Couldn't play that dance: ${lc(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`); }
         busy("");
       }
+      // (1.06 review) the scene can change while the first move loads (an Undo takes away a Sim before these two, so
+      // their places in the list move): the same two, as playPair checks, or nobody is moved
+      if (act(i) !== A || act(j) !== B || !S.open) return sideAndTop();
       const pa = simRec(i).place, t = pa.turn || 0;
       if (typeof dd !== "number") dd = 0.7;
       await change(["s" + j], () => { simRec(j).seat = null; Object.assign(simRec(j).place, {x: pa.x - dd * Math.sin(t), y: pa.y + dd * Math.cos(t), turn: t + Math.PI}); });
       if (act(i) !== A || act(j) !== B || !S.open) return;
+      unmoved(from, spots);   // (the partner brought to face the lead)
       render();
       units = [{fam: f, kind: "pair", who: [A, B], chs: [ch]}];
     } else if (f.key === "slap") {
@@ -3008,7 +3136,8 @@
     if (!g) return;
     if (g.stopping) { stopPlay(true); return sideAndTop(); }
     g.stopping = true;
-    for (const u of g.units) { if (u.done) continue; u.stopping = true; u.queue = gdEnd(u); gdQueueNext(u, g.units, S.playing); }
+    // (the move waiting is dropped: the ending is chosen from the state before it was picked, not after)
+    for (const u of g.units) { if (u.done) continue; u.stopping = true; u.queue = gdEnd(u, u.next ? u.marks : null); gdQueueNext(u, g.units, S.playing); }
     sideAndTop();
   }
   function gdHtml(a) {
@@ -3501,7 +3630,7 @@
     const want = [...new Set([...who.map(a => a.rec.sound?.src), S.scene.music?.src].filter(Boolean))], bufs = new Map();
     if (!want.length) return bufs;
     try { await audioCtx().resume?.(); } catch {}
-    busy("Getting the sounds ready", 20);
+    busy("Getting the sounds ready");
     try {
       for (const src of want) {
         try { bufs.set(src, await soundBuf(src)); }
@@ -4671,7 +4800,7 @@
             store.set("scSongStation", station);
             const buf = new Uint8Array(await f.arrayBuffer());
             for (let at = 0; at < buf.length; at += SONG_PIECE) {
-              st.msg = progHtml(at / buf.length, "Sending the song"); draw();
+              st.msg = progHtml(100 * at / buf.length, "Sending the song"); draw();
               await api("/api/studio/gamesong/piece", {at, total: buf.length, b64: toB64(buf.subarray(at, at + SONG_PIECE))});
             }
             st.msg = progHtml(null, "Checking it and putting it in the game"); draw();
@@ -4788,7 +4917,7 @@
             + `<div class="sc-mtsfiles" role="group" aria-label="Downloads on the page">${st.page.files.map(f => `<label><input type="checkbox" data-mts-file="${f.file}"${st.pick.has(f.file) ? " checked" : ""}> ${esc(f.name)}</label>`).join("")}</div>`
             + `<div class="sc-tools"><button type="button" class="btn small primary" id="scMtsGo" title="Downloads, unpacks and checks it; nothing changes yet"${st.pick.size && !st.busy ? "" : " disabled"}>Get it ready</button></div>`;
         }
-        if (run) h += progHtml(j.progress || 0, j.text || "Working");
+        if (run) h += progHtml(j.progress != null ? j.progress * 100 : null, j.text || "Working");   // (the job counts 0-1, as the Custom content page reads it)
         if (j?.state === "error") h += bad(j.error || "Couldn't get it ready. Try again.");
         if (ready) {
           const list = files(j);
@@ -5891,7 +6020,7 @@
   // close looks at a small person is a second one, in IMAGE mode
   // (0.27) how the analysis runs (the measuring harness switches these to compare)
   const CAPTURE = {heavy: true, smooth: true, body: true, depth: true, anchor: true, second: true, ease: true, facing: true,   // (0.58: second, the second look; ease, lost limbs easing to a relaxed stance)
-                   palm: true, natural: true, wrist: true, seat: true, match: true, mirrorMoves: true, partnerMoves: true, pairs: true};   // (0.87: the wrist turned by the hand reader's palm, hands as a mix of the game's shapes, wrists eased into the game's range)
+                   palm: true, natural: true, wrist: true, seat: true, match: true, mirrorMoves: true, partnerMoves: true, pairs: true, pace: 0.5};   // (0.87: the wrist turned by the hand reader's palm, hands as a mix of the game's shapes, wrists eased into the game's range)
   const MAX_SCENE_MOTION = 400000;   // (numbers in all the Sims' copied movement: studio_server.py's MAX_SCENE_MOTION)
   // (0.27) heavy: MediaPipe's most accurate pose model, for each person's own close look (slower; the search for people
   // keeps the full one)
@@ -6746,8 +6875,10 @@
     raw[0] = raw[1] ?? 0;
     const speed = raw.map((_, f) => (raw[Math.max(0, f - 1)] + 2 * raw[f] + raw[Math.min(raw.length - 1, f + 1)]) / 4);
     const keys = [...new Set([...onBeat(M.keyPoses(speed), beats, P.length), ...[...(cuts || [])].flatMap(c => [c - 1, c]).filter(f => f > 0 && f < P.length)])].sort((x, y) => x - y);   // (a cut: the shots aren't eased into each other)
+    // (1.06, CAPTURE.pace 0.5, the owner's choice: each move made in half its time, held at the pose before, so moves
+    // come and go as briskly as the game's and the body is still about as often; 1, as before)
     for (const i of ids) {   // (0.72: the game's own ease, and a quarter of the big moves carried a little past, as the game's are)
-      const seq = P.map(p => p.sk.q[i]), eased = M.easeBetween(seq, keys, M.gameEase, M.overshootMoves(seq, keys));
+      const seq = P.map(p => p.sk.q[i]), eased = M.easeBetween(seq, keys, M.gameEase, M.overshootMoves(seq, keys), CAPTURE.pace);
       P.forEach((p, f) => { p.sk.q[i] = M.exaggerate(eased[f], base.q[i], 1.12); });
     }
     return keys;
@@ -9407,7 +9538,9 @@
       pair = si.flatMap((a, k) => si.slice(k + 1).map(b => [a, b])).find(([a, b]) => wed(a, b)) || si.slice(0, 2);
       const guests = si.filter(i => !pair.includes(i));
       couple = ["armonshoulder", "armbehindback", "kisscheek"].find(k => couplesFor(act(pair[0]), act(pair[1])).some(p => p[0] === k));
-      // (the guests' faces between the couple's heads: half a place along when one would stand right behind)
+      // (the guests' faces between the couple's heads: half a place along when one would stand right behind. A
+      // couple's heads are close together, so no guest stands between them; the line is moved onto their heads'
+      // middle once the couple pose is on, below)
       lineUp(pair, 0); lineUp(fromMiddle([...guests].sort((a, b) => height(b) - height(a))), -0.6, (guests.length % 2) === (couple ? 1 : 0) ? gap / 2 : 0, "back");
     } else if (kind === "rows" || kind === "family") {
       const byH = kind === "family" ? [...si].sort((a, b) => height(b) - height(a)) : si;
@@ -9420,7 +9553,7 @@
       si.forEach((i, k) => { const t = si.length > 1 ? -span / 2 + span * k / (si.length - 1) : 0; out.set(i, [-r * Math.sin(t), r * (1 - Math.cos(t)) - r * 0.3]); row.set(i, "back"); });
     }
     const parts = si.map(i => "s" + i).concat(["bg"]);
-    await change(parts, () => {
+    await change(parts, async () => {
       let n = 0;
       for (const [i, [x, y]] of out) {
         const r = simRec(i);
@@ -9445,6 +9578,22 @@
         Object.assign(b.place, {x: mx - ct * GAP / 2, y: my - st * GAP / 2, turn: face});
         delete a.oneSpot; delete b.oneSpot;
         act(i).pending = act(j).pending = null; startAgain(i); startAgain(j);
+        // (1.06 review) each half stands as made (1.04), so the couple's heads aren't either side of their middle
+        // (measured for the arm on the shoulder: 0.26 m and 0.02 m to the first one's side, 0.28 m apart), and a lone
+        // guest half a place along stood behind the first one's head: the guests are lined up on the middle of the
+        // two heads once the couple pose is on, in the same step (one guest then 0.17 m clear of the nearer head)
+        const guests = si.filter(k => k !== i && k !== j);
+        if (guests.length) {
+          await refresh();
+          const ha = S.open && act(i) && worldOf(act(i), "head"), hb = S.open && act(j) && worldOf(act(j), "head");
+          const alongOf = w => (w[0] - mid[0]) * c + (w[1] - mid[1]) * sn;
+          if (ha && hb) for (const g of guests) {   // (each by their own head: a pose can lean it 0.1 m to one side)
+            const r = simRec(g), hg = r && act(g) && worldOf(act(g), "head"), want = out.get(g)?.[0];
+            if (!hg || want === undefined) continue;
+            const by = (alongOf(ha) + alongOf(hb)) / 2 + want - alongOf(hg);
+            if (Math.abs(by) < 0.6) { r.place.x += c * by; r.place.y += sn * by; }
+          }
+        }
       }
     });
     await refresh();
@@ -9574,7 +9723,7 @@
           + `<p class="hint">${use ? "As a scene piece, Sims can sit or lie on it from their Pose tab." : "As a scene piece, it can be moved and turned."} The lot file isn't changed.</p>`);
     } else {
       const bg = S.scene.backdrop, booth = (S.extras || []).find(x => x.key === "photobooth");
-      html += `<h3 class="sc-sel">Scene</h3>` + sec("scene", "Background", field("Background", `<select id="scBg">`
+      html += `<h3 class="sc-sel">Scene</h3>` + sec("scene", "Background", field(S.scene.lot ? "Sky behind the lot" : "Background", `<select id="scBg">`
           + F3D_BACKDROPS.map(([k, t]) => `<option value="${k}"${k === bg ? " selected" : ""}>${t}</option>`).join("")
           + (booth || bg === "photobooth" ? `<option value="photobooth"${bg === "photobooth" ? " selected" : ""}>Photo booth backdrop</option>` : "")
           + (isPicture(bg) ? `<option value="${esc(bg)}" selected>${bg.startsWith("lot:") ? "A lot's picture" : "Your own picture"}</option>` : "")
@@ -10338,7 +10487,7 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoEyeSpan(v) { PH.eyeSpan = v; }, set photoAvgOverride(v) { PH.avgOverride = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.simsStyle = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, get photoStyle() { return PH.open?.spec?.style || ""; }, get photoHshape() { return PH.open?.spec?.hshape || null; }, get photoSpec() { return PH.open?.spec ? JSON.parse(JSON.stringify(PH.open.spec)) : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, speakerOf, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames, gameDance, gameDanceStop, gameDanceClip: (i, name, mirror) => gdClip(S.actors[i], name, mirror),
+  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoEyeSpan(v) { PH.eyeSpan = v; }, set photoAvgOverride(v) { PH.avgOverride = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.simsStyle = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, get photoStyle() { return PH.open?.spec?.style || ""; }, get photoHshape() { return PH.open?.spec?.hshape || null; }, get photoSpec() { return PH.open?.spec ? JSON.parse(JSON.stringify(PH.open.spec)) : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, speakerOf, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames, gameDance, gameDanceStop, gdSeedKey, gameDanceClip: (i, name, mirror) => gdClip(S.actors[i], name, mirror),
     closestHair: async (cv, L, sex, hair, say, keep) => closestHair(Object.assign(keep || {}, {src: cv, L, spec: {sex, hair}}), await headMap(sex), say),   // (0.67, D1: the bench's hairstyle exam; keep: an object given the photo's hair, for hairShape)
     hairShape: async (ph, key, truth) => { const was = PH.hairShape; PH.hairShape = true; try { ph.spec.style = key; return await hairShape(ph, key, truth); } finally { PH.hairShape = was; } },   // (0.67, D3: the bench)
     set photoHairHead(v) { PH.hairHead = v; },
@@ -10347,6 +10496,6 @@
     set photoHairK(v) { PH.hairK = v; },
     // (0.75) what the music video maker (musicvideo.js) works with
     kit: {S, M, deg, blinkSeed, lipTrack, compose, fxOn, MOTION_FPS, MOTION_MAX, CAPTURE, act, simRec, isPet, shown, drawnItems, lights, backdropOf, heldFollow, ghostOfActor, cam, tl, showAt, posed, express, draw, stopPlay,
-          seekTo, boxOf, hipOf, colourOf, photoPoseOnce, faceModelOnce, faceFeatures, secondLook, facingCheck, detailPass, stillCamera, mp4box, sendVideo,
+          camUsual, seekTo, boxOf, hipOf, colourOf, photoPoseOnce, faceModelOnce, faceFeatures, secondLook, facingCheck, detailPass, stillCamera, mp4box, sendVideo,
           dialog, closeDialog, field, hintMore, busy, lc, spaceFor, sceneTitle, sideAndTop, findCuts, onBeat, naturalHands, gameHands, GAME_HANDS, danceLib, danceLibFrom, gameMoves, MATCH, pairMoves, closeTogether, copyTogether}};
 })();

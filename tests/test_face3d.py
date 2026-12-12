@@ -437,6 +437,23 @@ class Face3dTests(unittest.TestCase):
         # ignored: before 1.04 the keys were spread over it, so most clips ran up to a frame early
         self.assertEqual([face3d._baked_tick(i) for i in range(10)], [0, 33, 67, 100, 133, 167, 200, 233, 267, 300])
         self.assertEqual([face3d._baked_tick(i) for i in (30, 49, 50, 97, 98, 100)], [1000, 1633, 1667, 3233, 3267, 3333])
+
+    def test_one_off_ends_on_its_last_pose(self):
+        # (1.06) a clip played once shows its end (the pose the game holds) as its last frame; a loop doesn't, and
+        # the count stays the same either way
+        self.assertEqual(face3d.frame_times(1049, 31, loop=False)[-1], 1049.0)
+        self.assertAlmostEqual(face3d.frame_times(1049, 31, loop=True)[-1], 1000.0)
+        self.assertEqual(len(face3d.frame_times(1049, 31, loop=False)), 31)
+        self.assertEqual(face3d.frame_times(0, 1, loop=False), [0.0])
+
+    def test_object_graph_loop_is_cut(self):
+        # (1.06) names that make a loop (a damaged scene graph) can't recurse for ever
+        nodes = {"a": {"parent": "b", "t": [0, 0, 0], "q": (0, 0, 0, 1)}, "b": {"parent": "a", "t": [0, 0, 1], "q": (0, 0, 0, 1)},
+                 "c": {"parent": "zz", "t": [0, 0, 0], "q": (0, 0, 0, 1)}}
+        sk = face3d.node_skeleton(nodes)
+        self.assertEqual(sum(sk[n]["parent"] is None for n in "ab"), 1)
+        self.assertIsNone(sk["c"]["parent"])
+        face3d._skeleton_world(sk, {n: (v["q"], v["t"]) for n, v in sk.items()})
         d = self._anim("auskel", [("l_calf", 3, [(0x00, [(0, 0.0), (0, 1.0), (0, 2.0), (0, 3.0)]), (0x00, [(0, 0.0)]), (0x00, [(0, 0.0)])])],
                        ticks=200)   # (the channel's length field says 200: four keys spread over it were 0, 50, 100, 150)
         keys = face3d.read_anim(d)["bones"]["l_calf"]["rot"][0]
@@ -1237,6 +1254,12 @@ class Face3dTests(unittest.TestCase):
         self.assertEqual([round(F[0][1], 6) for F in got["bones"]["l_foot_ikctr"]["pos"]], [-0.07, 0.2, 0.1], "the foot's target turned with it")
         ahead = dict(back, bones=dict(back["bones"], root_rot={"rot": k(-20.0, 0.0, 0.0)}))
         self.assertIs(face3d.faced_forward(sk, ahead, 0.0), ahead)
+        # (1.05 review) a free hand target's turn node is local to the target: the target is turned, its turn node
+        # isn't (turning both left the hands half round in the game's chair idles)
+        rotted = dict(back, bones=dict(back["bones"], l_handcontrol0={"pos": k(0.1, 0.2, 0.6)}, l_handcontrol0rot={"rot": k(10.0, 20.0, 30.0)}))
+        got = face3d.faced_forward(sk, rotted, 0.0)
+        self.assertIs(got["bones"]["l_handcontrol0rot"], rotted["bones"]["l_handcontrol0rot"])
+        self.assertIsNot(got["bones"]["l_handcontrol0"], rotted["bones"]["l_handcontrol0"])
 
     def test_legs_posed_before_the_arms(self):
         """(Studio 1.04, part D) A hand resting on a thigh reaches for it where the leg ends up, so the legs are bent

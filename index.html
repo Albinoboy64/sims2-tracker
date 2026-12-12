@@ -4302,7 +4302,7 @@ function renderSimPanel() {
   const sub = [s.zodiac, whereText(s), liveFor(s.guid) ? "● live from the game" : ""].filter(Boolean).join(" · ");
   const b = !s.dead && bday(s), goal = simGoals(s.guid).find(g => !g.achieved_at);
   const chips = [s.age ? `<span class="chip">${esc(s.age)}</span>` : "",
-    b ? `<span class="chip" title="${b.cake ? "From their age countdown. A birthday cake works now" : "From their age countdown"}">${esc(b.next)} ${bdayIn(b)}</span>` : "",
+    b ? `<span class="chip" title="${b.cake ? "From their age bar. A birthday cake works now" : "From their age bar"}">${esc(b.next)} ${bdayIn(b)}</span>` : "",
     isHeir(s) ? `<span class="chip">👑 Heir</span>` : "",
     goal ? `<button class="chip chip-btn" type="button" data-goal-jump title="Their goal, in the ${esc(fam?.name || "")} household's challenge">${esc(goal.title)}</button>` : ""].join("");
   $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">${esc(fullName(s))}${s.dead ? ' <span class="tag grey">died</span>' : ""}${s.gone ? ' <span class="tag grey">left the save</span>' : ""}${expectingTag(s)}${s.no_genes ? ' <span class="tag grey" title="A baby with this NPC takes all genes from the other parent">passes on no genes</span>' : ""}</h2>`
@@ -4349,7 +4349,7 @@ function renderSimPanel() {
       + fact("About", s.bio, true)
       + fact("Health", statusText(s), true)
       + fact("In their inventory", (s.status?.carrying || []).join(", "), true)
-      + (elderLeft(s) != null ? fact("Age bar", `${elderLeft(s) ? `About ${daysTxt(elderLeft(s))}` : "No Sim days"} left on their elder age bar${s.age_bar ? ` of ${s.age_bar}` : ""}`, true) : "")
+      + (elderLeft(s) != null ? fact("Age bar", `${elderLeft(s) ? `About ${daysTxt(elderLeft(s))}` : "No Sim days"} left on their elder age bar${s.age_bar ? ` of ${s.age_bar} days` : ""}`, true) : "")
       + (fam && fam.household ? fact("Last played", lastPlayedText(fam, true).replace(/^Last played /, ""), true) : "")
       + `</div>`
       + (jumps.length > 2 ? `<nav class="jump" aria-label="Sections">${jumps.map(([id, t]) => `<a href="#sec-${id}" data-jump="sec-${id}">${esc(t)}</a>`).join("")}</nav>` : "")
@@ -4630,7 +4630,7 @@ function liveTurnDone(l) {
 }
 /* The game's aspiration levels ("Aspiration - Get Level", research note G2): platinum from 75, gold from 50, then 25, 0
    and -50; failure at -99 or lower. Decay alone stops at -70. */
-const aspWord = v => v >= 75 ? "Platinum" : v >= 50 ? "Gold" : v >= 0 ? "OK" : v >= -50 ? "Low" : "Near failure";
+const aspWord = v => v >= 75 ? "Platinum" : v >= 50 ? "Gold" : v >= 0 ? "OK" : v >= -50 ? "Low" : v > -99 ? "Near failure" : "Failure";
 function liveAspHtml(s, x) {
   if (x.asp_meter == null || /baby|toddler/i.test(s.age || "")) return "";
   const v = x.asp_meter;
@@ -5047,6 +5047,8 @@ const CC_KIND = {
   big_texture: ["🐘", "Very large textures", "Large textures use a lot of graphics memory."],
   big_mesh: ["🐘", "Very detailed meshes", "Very detailed meshes slow the game down."],
   long_path: ["📏", "Very long file paths", "Old Windows programs can skip files with very long paths."],
+  twice_inside: ["👯", "Parts listed twice in one file", "The game uses only one copy of each."],
+  unsorted_drive: ["💾", "Load order on this drive", "Windows doesn't list this kind of drive in name order."],
   known_part: ["🧩", "Part of a mod on its own", "A file that belongs with a mod the tracker knows, without the rest of it."],
   many: ["📚", "A big Downloads folder", ""],
   known_mod: ["🕰", "Mods the tracker knows", "Mods recognised from what's inside them, and what the tracker does about each."],
@@ -7687,7 +7689,7 @@ function f3dStudio(d, who) {
     const morph = anim.morph && {names: anim.morph.names, data: new Float32Array(bytes(anim.morph.data))};
     return {fps: anim.fps, frames: anim.frames, once: anim.loop === false, tree: F3D_FADE.treeOf(anim),
       // (Studio 1.04) the frame it's at after ms: a one-off holds its last, a loop goes round
-      frameAt: ms => anim.loop === false ? Math.min(ms * anim.fps / 1000, anim.frames - 1) : (ms * anim.fps / 1000) % anim.frames,
+      frameAt: ms => (ms = Math.max(0, ms), anim.loop === false ? Math.min(ms * anim.fps / 1000, anim.frames - 1) : (ms * anim.fps / 1000) % anim.frames),   // (1.06: a first tick timed before t0 holds frame 0)
       bonesAt: at => {
       const f0 = Math.floor(at) % anim.frames, f1 = (f0 + 1) % anim.frames, w = at - Math.floor(at), bones = [];
       anim.bones.forEach((b, k) => {
@@ -8135,7 +8137,7 @@ function f3dStudio(d, who) {
     if (!act) return;
     // (the arrows, Page Up and Page Down only on the picture itself, so they still move round the side's buttons)
     if (/^(Arrow|Page|Home)/.test(e.key) && e.target.id !== "f3dStudioCv") return;
-    e.preventDefault(); act(); redraw();
+    e.preventDefault(); e.stopPropagation(); act(); redraw();   // (not on to the side bar's own keys: S, A, D, E and F open panels there)
   };
   $("#lightbox").addEventListener("keydown", keys);
   lbCleanup = () => { closed = true; if (playing) cancelAnimationFrame(playing.raf); playing = null; view?.close(); view = f3dStudioView = null; $("#lightbox").removeEventListener("keydown", keys); };
@@ -8702,14 +8704,15 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
       if (!bodyAnim || !rig.pt.skin) { rig.pt.out = rig.pt.nout = null; gl.bindBuffer(gl.ARRAY_BUFFER, rig.pt.p); gl.bufferSubData(gl.ARRAY_BUFFER, 0, p); }
     }
   };
-  const loop = () => {
+  const loop = (at = 0) => {
     if (playing) return;
-    const me = playing = {last: -1, t0: performance.now(), away: 0, seen: performance.now()};
+    const me = playing = {last: -1, t0: performance.now() - at, away: 0, seen: performance.now()};
     const tick = now => {
       if (playing !== me || gl.isContextLost()) return;
       if (document.hidden) { me.away += now - me.seen; me.seen = now; me.raf = setTimeout(() => requestAnimationFrame(tick), 250); return; }
       me.seen = now;
-      const ms = now - me.t0 - me.away;
+      let ms = now - me.t0 - me.away;
+      if (ms < 0) ms = 0;   // (1.06: the first frame's time can come before t0, which would read before frame 0)
       if (ms !== me.last) {
         me.last = ms;
         // (Studio 1.04) a one-off plays once and holds its last frame, as the game does; a loop goes round
@@ -8732,7 +8735,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
   const halt = () => { if (playing) { cancelAnimationFrame(playing.raf); clearTimeout(playing.raf); } playing = null; };
   // a body animation (face3d.anim_frames) on the meshes sent at rest with their bone data; from: what shown() gave
   // (another animation's moment), to fade in from
-  const play = (anim, from = null) => {
+  const play = (anim, from = null, at = 0) => {
     halt();
     bodyAnim = null;
     const data = new Float32Array(bytes(anim.data)), nb = anim.bones.length, skinned = parts.filter(pt => pt.skin);
@@ -8748,12 +8751,14 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
       return bones;
     };
     bodyAnim = {fps: anim.fps, frames: anim.frames, bonesAt, skinned, morph: decodeMorph(anim.morph), once: anim.loop === false,
-                tree: F3D_FADE.treeOf(anim), from: from?.bones || null, fadeMs: F3D_FADE.fadeMs(anim.frames * 1000 / anim.fps), shown: null};
-    loop();
+                tree: F3D_FADE.treeOf(anim), from: from?.bones || null, fadeMs: F3D_FADE.fadeMs(anim.frames * 1000 / anim.fps), shown: null, src: anim};
+    loop(at);
     return true;
   };
   // the body animation's moment on screen now (for the next one to fade in from), or null
   const shown = () => bodyAnim?.shown ? {bones: bodyAnim.shown} : null;
+  // (1.06) how far into which animation it is, so the view made again (a redraw) carries on rather than starting over
+  const playedAt = () => bodyAnim && playing ? {anim: bodyAnim.src, ms: performance.now() - playing.t0 - playing.away} : null;
   // a face animation (face3d.FACE_ANIMS: {fps, frames, names, data}); null stops it (the body's own face, or the
   // chosen expression, comes back)
   const playFace = fa => {
@@ -8788,7 +8793,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
     const pl = places[actor] || {turn: 0}, c = Math.cos(pl.turn || 0), sn = Math.sin(pl.turn || 0);
     return [c * x + sn * y, -sn * x + c * y, z];
   };
-  const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], range, gl, express, play, playFace, stop, shown, poseActor, project, unproject, placed, places,
+  const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], range, gl, express, play, playFace, stop, shown, playedAt, poseActor, project, unproject, placed, places,
     // pan (the photo studio): the point looked at moved across the floor from the middle, [x, y] in metres
     draw(yaw, tilt = 0, zoom = 1, lift = 0, pan = view.pan) {
     Object.assign(view, {yaw, tilt, zoom, lift, pan});
@@ -8953,6 +8958,7 @@ function f3dBig(d, A, B, key) {
     $("#lbTitle").textContent = it.title;
     // (Studio 1.04) the moment of the animation on screen, for the next one of this Sim's to fade in from
     const fadeFrom = f3dBigView && bigShownKey === it.key ? f3dBigView.shown?.() : null;
+    const was = f3dBigView && bigShownKey === it.key ? f3dBigView.playedAt?.() : null;   // (1.06: the same clip carries on)
     bigShownKey = it.key;
     f3dBigView?.close();
     const spinning = !!spin;
@@ -8989,7 +8995,10 @@ function f3dBig(d, A, B, key) {
       + `<button type="button" class="btn small" id="f3dBigSave" title="Save this face as a picture in your Downloads folder">Save picture</button></div></div></div>`;
     const cv = $("#f3dBigCv");
     f3dBigView = stage ? f3dView(cv, stage, ref, () => $("#f3dBigWait")?.remove(), {whole, roomy: !!(animKey && stage.anim)}) : null;
-    if (f3dBigView && animKey && stage.anim) f3dBigView.play(stage.anim, fadeFrom);
+    if (f3dBigView && animKey && stage.anim) {
+      if (was?.anim === stage.anim) f3dBigView.play(stage.anim, null, was.ms);
+      else f3dBigView.play(stage.anim, fadeFrom);
+    }
     if (f3dBigView && faceKey && F3D_FACE_GOT.get(faceKey)) f3dBigView.playFace(F3D_FACE_GOT.get(faceKey));
     if (f3dBigView) f3dBigView.onDead = () => { if (!closed) show(); };   // (7.81) taken away for good: made again
     if (!stage) $("#f3dBigWait").textContent = "This face couldn't be shown head to toe.";
@@ -9815,7 +9824,7 @@ function birthdaysBody() {
       return items.length ? `<h3 class="sec">${label}</h3>` + items.map(({s, b, fam}) => `<div class="bd-row">${faceHtml(s)}<div><button class="simlink" data-open-sim="${s.guid}">${esc(fullName(s))}</button>`
         + `<small>${esc(s.age)} → ${esc(b.next)} · ${esc(fam.name)} household${fam.lot ? "" : " (family bin)"}</small></div>`
         + `<span class="bd-days">${b.days ? `${b.days}<small> day${b.days === 1 ? "" : "s"}</small>` : "now"}</span></div>`).join("") : "";
-    }).join("") : `<div class="empty"><h2>No birthdays to show</h2>The game hasn't recorded an age countdown for anyone in a household here.</div>`)
+    }).join("") : `<div class="empty"><h2>No birthdays to show</h2>The game hasn't recorded an age bar for anyone in a household here.</div>`)
     + `<p class="hint">Days are Sim days from each Sim's age bar. ${offSeen() ? "A mod seems to age some households here while nobody plays them, so these can change between your turns." : "Sims only age while their household is being played, so family-bin households stay as they are."}</p>`;
 }
 $("#bdayBtn").onclick = () => data && openPanel({kind: "rotation", tab: "bdays"});
@@ -11437,7 +11446,7 @@ function planItems(f) {
     const bits = [];
     const b = bday(s), e = elderLeft(s);
     if (b && b.days <= 3) bits.push(b.days ? `grows up in ${b.days} day${b.days === 1 ? "" : "s"}` : "grows up once awake");
-    if (e != null && e <= 3) bits.push(`about ${daysTxt(e)} left as an elder`);
+    if (e != null && e <= 3) bits.push(e ? `about ${daysTxt(e)} left as an elder` : "no Sim days left as an elder");
     const n = nextReq(s);
     if (n && !n.top) {
       const miss = Object.entries(n.req).filter(([k, need]) => (k === "friends" ? famFriends(f) : skillPts(s.skills?.[k])) < need)
@@ -12826,7 +12835,7 @@ function populationCard() {
     + rows.map(([a, f, ma]) => `<tr><td>${a}</td><td>${f}</td><td>${ma}</td></tr>`).join("")
     + `<tr class="tot"><td>Total</td><td>${rows.reduce((t, r) => t + r[1], 0)}</td><td>${rows.reduce((t, r) => t + r[2], 0)}</td></tr></tbody></table>`
     + `<p class="pop-line">💍 Single young adults and adults: <b>${w}</b> women, <b>${m}</b> men. <span class="hint">Use 💍 Find a partner in the toolbar.</span></p>`
-    + (old.length ? `<p class="pop-line">⌛ Elders near the end of their age bar: ${old.map(s => `<button class="simlink" data-open-sim="${s.guid}">${esc(fullName(s))}</button> <span class="hint">(${daysTxt(elderLeft(s))})</span>`).join(", ")}</p>` : "")
+    + (old.length ? `<p class="pop-line">⌛ Elders near the end of their age bar: ${old.map(s => `<button class="simlink" data-open-sim="${s.guid}">${esc(fullName(s))}</button> <span class="hint">(${elderLeft(s) ? daysTxt(elderLeft(s)) : "no Sim days left"})</span>`).join(", ")}</p>` : "")
     + warn.map(x => `<p class="pop-line" style="color:var(--warn)">⚠ ${esc(x)}</p>`).join("") + `</div>`;
 }
 async function openStats() {

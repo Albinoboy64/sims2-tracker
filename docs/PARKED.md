@@ -30,6 +30,18 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
 - A pillow fight in Scene has the game's own pillows, held by both corners, rather than two empty hands held together.
   (Studio 1.04)
 - Scene has a crib: a baby can lie in it awake, asleep or crying, as in the game. (Studio 1.04)
+- In Scene a teen or older can put a baby in the crib, lift them out and carry them, or tuck them in, with the
+  game's own animations. (Studio 1.05)
+- Tossing a cat, puppy or kitten in the air plays the whole toss, as the game does: picked up, thrown twice and put
+  down. A cat can play dead, which used to fail. (Studio 1.05)
+- A puppy or kitten can be carried against the chest, as the animal officer carries them. (Studio 1.05)
+- Small fixes in Studio: the song upload and Mod The Sims bars show their real progress, Scene's busy bar no longer
+  shows made-up percentages, the photo box shows the height of the size chosen, Babies has one First-Born mode box,
+  Back says Babies and Faces, and a music video asks before a change throws away copied movement. (Studio 1.04)
+- Fixes from a code review: a child sitting on a chair no longer has both hands turned the wrong way round; Stop
+  ends a game-style dance from the pose the Sim is really in; a scene with an old couple pose whose partner has
+  gone saves again; lots read again after a game file couldn't be read; a music video keeps the same grain when
+  carried on later. (Studio 1.05)
 - Dining chairs, bar stools and the Murphy bed stand on the floor at the game's own height, in Scene and on lots;
   they were drawn sunk into it. Six pieces that gave an error when picked (two double beds, a single bed, a
   fireplace and two floor lamps) now draw. (Studio 1.05)
@@ -41,6 +53,8 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
   Sims can also sit cross-legged on the floor, as at a campfire. (Studio 1.05)
 - At sunset or night, a lot's lamps are switched on: their shades and bulbs show the game's lit pictures.
   (Studio 1.05)
+- A door on a lot opens as a Sim stands in the doorway and shuts again when they move off. Ceiling fans turn, and
+  flames, stereo lights and pinball scores move. (Studio 1.05)
 - Custom content on a lot is drawn: things, floors, wallpapers, fences and roofs from your Downloads folder.
   (Studio 1.05)
 - Floors beside a diagonal wall are drawn in both their coverings, so they meet along the wall instead of in steps.
@@ -67,7 +81,8 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
   damaged when you compare or restore it, one damaged record no longer blanks a neighbourhood map, and one
   damaged Sim no longer makes a neighbourhood take minutes to open." and "Custom content: the check now knows
   which of two clashing files the game really uses (names in brackets or with _ load later than it used to say),
-  and Load last picks names that really load last." Take this off when that release is made.
+  and Load last picks names that really load last. It also points out a file that lists the same part twice,
+  and a Downloads folder on a memory stick, where it can't tell which clashing file wins." Take this off when that release is made.
 
 ## What's new lines ready (3D plan, B: faces and photo Sims)
 
@@ -91,17 +106,35 @@ For the next release that includes Studio; the owner decides when. Take each off
 - "Studio: copied movements in the Sims' style join, and switch between the game's moves, with the game's own fade."
 - "Studio: music videos show the scene's camera effects, captions and speech bubbles."
 - "Studio: copying a dance in the Sims' style in Scene puts its poses on the song's beat, as music videos do."
+- "Studio: dances copied in the Sims' style move more briskly, holding each pose before moving on, as the game's own
+  dancers do."
+- "Studio: a partner dance can no longer move the wrong Sim if you press Undo while it's getting ready."
+- "Studio: a couple from a scene made before Studio 1.04 is no longer left out of place if the scene is saved while
+  it's still opening."
+- "Studio: putting a baby in the crib or lifting one out no longer makes the baby or the Sim carrying them jump when
+  it starts or stops."
+- "Studio: camera points and music videos made with the Create-a-Sim camera show the face at the size you saw it."
+- "Studio: if carrying a baby can't start after lifting them out of the crib, Studio no longer stays stuck playing."
+- "Studio: choosing another move while one plays carries on from where the Sim is, with no snap back while the new
+  one loads."
+- "Studio: wedding guests stand where their faces show beside the couple's heads, not behind them."
+- "Studio: two copies of one Sim dancing as the game does no longer dance exactly in step."
+- "Studio: candle flames and other moving textures in a music video move at the video's own speed."
 
 ## Waiting on a later turn (3D plan A: dances)
 
-- **Peak speeds of Sims-style copies:** measured on the five golden clips (the median of each turn's top speed):
-  the head 73-109 degrees a second against the research's 204 for the game's dance heads; the upper arms had too
-  few turns (2-5 a clip) and too many tracking spikes to compare with its 318. Not tuned until the same measure
-  is run on the game's own dance clips, so the two are counted the same way.
+- **Sims-style heads still slower than the game's** (1.06, STAGE_LEDGER): with the pace at 0.5 (on, the owner's
+  choice) a copied head turns at 106 degrees a second against the game's 154. The rest comes from the matched game
+  moves, which keep their own timing; speeding those up would play the game's moves faster than the game does, so
+  it's left.
+- **Quick sits under 1.2 s** (README Known issues): no clip to measure a change on. The CDC chair-stand clip's sits
+  all last 27-32 frames (1.8-2.1 s, all copied seated); the only shorter seated run on the clips at hand is Hiplet's
+  misread (8 frames at 32.2 s, a dancer on her toes seen from behind). The hips' drop doesn't tell them apart (hip
+  height over leg length: Hiplet's misread 0.72, the real sits 0.80-0.89), so the 18-frame rule stays.
 - **Part 3A items not reached in plan A's turn** (each needs a full Vroom Vroom remake, a new song or new clips):
   quick sits under 1.2 s (README Known issues), game moves stretched to land on the beat, dancers crossing in a
   shot, the people search's 1 in 6, the dark shot at 1:48, Sims drawn 3% short, the held-out song, and 1.02's
-  facing carry on a full remake. Copy from video's hard cases (a limb pointing at the camera, people half out of
+  facing carry on a full remake (quick sits and peak speeds: above). Copy from video's hard cases (a limb pointing at the camera, people half out of
   the picture, fast spins, walking away) need clips: a close-up dancer filmed from behind wasn't found on
   Wikimedia Commons in a first search.
 - **Tried, not adopted: the closest match for questions left unanswered** (music videos). A button gave each
@@ -141,10 +174,15 @@ For the next release that includes Studio; the owner decides when. Take each off
 
 ## Waiting on a later turn (3D plan C: lots)
 
-- **Doors open and things moving on a lot (fans, fountains, TVs, flickering fires):** a door opens by an object
-  animation on its own joints, and moving things play object animations or slide their textures
-  (stdMatTextureCoordAnimMode). A lot's things are drawn as still meshes merged by texture, so each would need to be
-  drawn as a piece of its own with its clip; not started in plan C's first pass.
+- **Doors with two leaves, and the grandfather clock:** the game's door clips key only the right-hand leaf, so
+  French, sliding and closet doors keep still (their own clips, such as o-slidingdooropen, weren't tried). The
+  clock's pendulum is weighted to a joint by number and nothing found names which node that is (1.05).
+- **Things the game moves only while used, and textures that turn or grow:** sprinklers, stereos playing, TVs
+  showing a channel and fireplaces burning need the game's state for each, which a lot's records don't say plainly;
+  a material's TfAnimRot and TfAnimScale (the game's stdmatuvanimation set) aren't drawn.
+- **Things standing in another thing's slot (candles on a table, a vase on a shelf):** their records say where they
+  stand on the thing they're in, not on the lot, so they're drawn at the lot's corner (found 11 Dec; drawn so before plan C).
+  Each needs its container's slot (its record's slot and parent fields, not read yet).
 - **Lamps lighting the room:** at Sunset and Night a lot's lamps take the game's lit pictures (1.05), but the page's
   lights are the scene's own three or four, so a lamp doesn't brighten what's round it.
 - **Recolouring a lot's things, and the lot's own catalogue in Add furniture:** a thing's recolours are its MMATs
@@ -173,6 +211,15 @@ file by file (say what the file is, where it comes from and roughly how big it i
 
 - **Import more spreadsheet kinds** (from the 7.56 audit): SimPE's exported Sims file and Pleasant Sims' Extended
   sheet. Needs a sample of each to test with; worth it only if the owner uses either.
+- **Part 5 of the 3D plan (closing pass):**
+  - "Relaxing in bed is back for children and toddlers, at their size, in Scene and Whole body." (Studio 1.06)
+  - "An animation that plays once ends on its true last pose, the one the game holds, rather than a frame early."
+    (Studio 1.06)
+  - "A hand held against the Sim's other hand lands on it, and a hand a sofa pose holds on the thigh keeps its
+    place there." (Studio 1.06)
+  - "The bigger view carries on an animation when it's drawn again, rather than starting it over." (tracker)
+  - "An elder past the end of their age bar shows “no Sim days left”, and Live calls an aspiration meter at −99 or
+    lower Failure." (tracker)
 
 ## Photo studio: in the Studio plan
 
@@ -184,7 +231,13 @@ pets.
 - **Built in Studio's Scene since:** the playful cuddle in bed ("Play in bed", 0.38, laid over relaxing in bed);
   children and toddlers together (0.36-0.37, each skeleton's own scale); babies, and carrying them (0.96); Sims with pets (0.37: praise, scold,
   play and more); pet faces in those interactions (0.82); knitting needles, a bowl and spoon in the hands of Sims
-  using furniture (0.91); hands placed on furniture where the game holds them (0.93); a posed pet's own expressions (0.94); holding pets (0.97); picking pets up and putting them down (0.98). They come to the classic Photo studio with stage 2.
+  using furniture (0.91); hands placed on furniture where the game holds them (0.93); a posed pet's own expressions (0.94); holding pets (0.97); picking pets up and putting them down (0.98). They come to the classic Photo studio with stage 2.- **Part 5 review, left for the Part 7 decision:** the Studio-off Photo studio snaps both Sims to their stance when
+  another interaction is chosen while one plays, and a fade cancelled within 233 ms (Stop then Swap roles) leaves
+  them half-blended. No player sees it since 7.83; fixed if the owner keeps it in Part 7, gone if it's retired.
+- **Part 5 review, small:** Play again in the bigger view restarts a running face animation from its start. Studio's
+  "Stand them up to dance" message stays up after the Sim is stood up (errors stay until closed). Standing a seated
+  Sim up inside the chair is in Studio's Known issues.
+
 ## Waiting on game research
 
 - **Open for Business takings and pets' learned commands in Live** (7.56 audit): which person data or simulator
@@ -259,3 +312,4 @@ Checked against 7.21 on 3 December 2026.
 | I-GH2: warn about an unpatched disc copy | Needs an unchecked table of patch versions, where a wrong entry would warn falsely |
 | I-FE2: the 2,000-entry limit | Needs 2,000 separate clicks; not reachable in practice |
 | I-PG2: neighbourhood name in Undo | Undo already names the neighbourhood when it matters (after a switch) |
+| Studio: rave moves fixed by the seed with several dancers (1.06 review) | Who's near is read where the others are at that moment, as the game reads it, so it depends on when each clip arrives. Nothing replays a dance from its seed (each dance gets a new one), and fixing it would mean holding the quicker dancers back or reading where the others were a move ago |

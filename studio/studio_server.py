@@ -830,8 +830,8 @@ def lot_tables(planner):
         except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError):
             pass   # (none yet, or damaged: read again)
     ground, mats, cat, scripts = lot_ground_textures(planner), floor_materials(planner), _lot_catalogue(planner), _catalog_scripts(planner)
-    if not path or roots is None:
-        return
+    if not path or roots is None or _models.get("_lot_partial"):
+        return   # (a file that couldn't be read: used for now, not saved, so it's read again next time)
     tex_pkgs = sorted({v[0] for v in ground.values()})
     pkgs, script_files = _game_catalogue_files(planner)
     files = tex_pkgs + list(pkgs) + list(script_files)
@@ -860,6 +860,7 @@ def floor_materials(planner):
                     if g and m:
                         out["%x" % int(g.group(1))] = m.group(1).lower()
             except (OSError, ValueError, struct.error):
+                _models["_lot_partial"] = True   # (1.05: lot_tables won't save a half-read copy)
                 continue
         _models["_floormats"] = out
     return _models["_floormats"]
@@ -1006,6 +1007,7 @@ def lot_ground_textures(planner):
                         if re.match(r"(terrain|lottexture)", name):
                             out.setdefault(name, (p, off, size, comp))
             except (OSError, ValueError, struct.error):
+                _models["_lot_partial"] = True   # (1.05: lot_tables won't save a half-read copy)
                 continue
         _models["_groundtex"] = out
     return _models["_groundtex"]
@@ -1597,6 +1599,7 @@ def _catalog_scripts(planner):
                 with open(path, encoding="latin1") as f:
                     s = f.read()
             except OSError:
+                _models["_lot_partial"] = True   # (1.05: lot_tables won't save a half-read copy)
                 continue
             if os.path.basename(path).lower().startswith("wall"):
                 for m in re.finditer(r'^\s*wallPattern\s+"([^"]{1,80})"\s*\n\s*material\s+"([^"]{1,80})"', s, re.M):
@@ -1627,6 +1630,7 @@ def _lot_catalogue(planner):
                     if kv.get("guid", "").isdigit() and re.fullmatch(r"[A-Za-z0-9_]+", kv.get("rail", "")):
                         fences[int(kv["guid"])] = tuple(kv.get(k, "").lower() for k in ("post", "rail", "diagrail"))
             except (OSError, ValueError, struct.error):
+                _models["_lot_partial"] = True   # (1.05: lot_tables won't save a half-read copy)
                 continue
         _models["_roofs"], _models["_fences"] = roofs, fences
     return _models
@@ -2090,7 +2094,7 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
         out += lot_floor_parts(planner, p, lv, (min(xs), max(xs), min(ys), max(ys)), lambda X, Y, Z: (sx - X, sy - Y, Z - sz))
     except Exception as e:  # noqa: BLE001 - the lot is still drawn without its floors
         log.info("Studio: a lot's floors couldn't be laid: %s", e)
-    more, things, listed = list(fence_more), None, None
+    more, things, listed, moves, flicker = list(fence_more), None, None, None, None
     if objects:   # (0.83: the things on the lot, each the game's own model where it stands)
         try:
             got = lot_objects(planner, p, lambda X, Y, Z: (sx - X, sy - Y, Z - sz), lambda nx, ny, nz: (-nx, -ny, nz), gone, lit)
@@ -2102,6 +2106,8 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
             more += got["more"]
             things = got["counts"]
             listed = got["things"]
+            moves = got.get("moves")
+            flicker = got.get("flicker")
     info = {"w": round(max(xs) - min(xs)), "d": round(max(ys) - min(ys)), "spot": [round(sx, 3), round(sy, 3)], "level": level, "floors": floors}
     if lv and lv[2] > 2:   # (a house on a foundation anywhere on the lot: its floors are named from the foundation's)
         W, H, _, hv = lv
@@ -2110,7 +2116,7 @@ def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, 
     if things:
         info["things"] = things
     return {"body": {"parts": out}, "hair": {"more": more} if more else None, "room": True, "noshadow": True, "noframe": True, "label": "Lot", "slots": [], "use": "",
-            "lot": info, **({"things": listed} if listed else {})}
+            "lot": info, **({"things": listed} if listed else {}), **({"moves": moves} if moves else {}), **({"flicker": True} if flicker else {})}
 
 
 # ---------------------------------------------------------------- the things on a lot (0.83, the plan's 13c)
@@ -2248,6 +2254,42 @@ def _lit_material(planner, mat):
     return twin if twin != mat and planner._obj_res("txmt", twin + "_txmt") else mat
 
 
+# (1.05, C) Textures that move, as the game's materials say (stdMatTextureCoordAnimMode; 172 of its materials): "tile",
+# a strip of NumTiles pictures shown TileAnimSpeed a second (candle and lamp flames, screens, the mesh's points
+# spanning the whole strip), and "transform", slid from TfAnimTransStart to TfAnimTransEnd TfAnimTransSpeed times a
+# second (conveyors, scrolling text). Their turning and growing (TfAnimRot, TfAnimScale) aren't drawn.
+UV_WAVES = ("sawtooth", "triangular", "sine")
+
+
+def _uv_anim(md):
+    """How a material's texture moves: {"tile": [nx, ny, pictures a second]}, {"move": [x0, y0, x1, y1, speed, wave]},
+    or None for one that keeps still (or can't be read)."""
+    import face3d
+    if not md or b"AnimMode" not in md:
+        return None
+    pr = face3d._txmt_props(md)
+    mode = pr.get("stdMatTextureCoordAnimMode", "none").lower()
+
+    def nums(key, n):
+        try:
+            v = [float(x) for x in pr.get(key, "").split(",")]
+        except ValueError:
+            return None
+        return v if len(v) == n and all(math.isfinite(x) for x in v) else None
+    if mode == "tile":
+        t, sp = nums("stdMatTextureCoordAnimNumTiles", 2), nums("stdMatTextureCoordTileAnimSpeed", 1)
+        if t and sp and all(1 <= c <= 64 and c == int(c) for c in t) and t[0] * t[1] > 1 and 0 < sp[0] <= 60:
+            return {"tile": [int(t[0]), int(t[1]), round(sp[0], 3)]}
+    elif mode == "transform":
+        a = nums("stdMatTextureCoordTfAnimTransStart", 2) or [0.0, 0.0]
+        b = nums("stdMatTextureCoordTfAnimTransEnd", 2) or [0.0, 0.0]
+        sp = nums("stdMatTextureCoordTfAnimTransSpeed", 1)
+        wave = pr.get("stdMatTextureCoordTfAnimTransWaveform", "").lower()
+        if sp and 0 < abs(sp[0]) <= 20 and a != b and all(abs(c) <= 16 for c in a + b):
+            return {"move": [round(c, 4) for c in a + b] + [round(sp[0], 4), wave if wave in UV_WAVES else "sawtooth"]}
+    return None
+
+
 def _object_meshes(planner, model, mats, lit=False):
     """(0.91) _object_pieces' meshes as read: (tid, blended, alpha_test, the whole face3d.Mesh, the corners this
     material uses in order, its triangles in the mesh's own numbering), for what needs the mesh's bone weights.
@@ -2290,10 +2332,133 @@ def _object_meshes(planner, model, mats, lit=False):
             tid = planner._tid("ob", tex)
             if not planner._png(tid, lambda name=tex: planner.tex._load(name, face3d.TEXTURE_SIZE, decode=False, get=lambda key: planner._obj_res("txtr", key))):
                 continue
+            uva = _uv_anim(md2)
+            if uva:   # (1.05: kept by texture for lot_objects, which merges by it)
+                planner.__dict__.setdefault("_uvanim", {})[tid] = uva
             used = sorted({j for t in tris for j in t})
             if used[-1] >= min(len(mesh.v), len(mesh.uv)):
                 continue   # (a mesh in pieces whose corners this reader can't match up)
             yield tid, face3d._txmt_blended(md2), face3d._txmt_alpha_test(md2), mesh, used, tris
+
+
+# (1.05, C) Things on a lot that move, each played with the game's own clip on its own scene-graph nodes (the clip's
+# channels are named for them: a ceiling fan's fan_rot, a door's r_door_rot). Each mesh hangs on its node (mesh_joint,
+# as on_joint draws it), so a node the clip moves carries its meshes with it. LOT_LOOPS run all the time, as the game
+# plays them on an idle lot; a door opens as a Sim stands in it and swings away from them (the game has two clips,
+# o-door-open-cw and -ccw, one for each way), then closes again. A door with two leaves keeps still: those clips key
+# only the right-hand one. Meshes with joint lists of their own (bone-weighted) are drawn still: the grandfather clock
+# is one (its pendulum's points are weighted to a joint by number, and nothing found names which node that is).
+LOT_LOOPS = ((re.compile(r"ceilingfan.*"), "o-ceilingfan-spinlow-loop"), (re.compile(r"windmill"), "o-windmillloopslow"))
+LOT_DOORS = ("o-door-open-cw", "o-door-open-ccw")
+LOT_MOVE_BONES = 255    # (moving nodes on one lot at most: the page's bone numbers are bytes; any more are drawn still)
+LOT_MOVES_FORMAT = 1
+
+
+def _lot_move_files(planner):
+    """{animation name: where it is} of LOT_LOOPS' and LOT_DOORS' clips (_anim_index, kept in lotmoves.json)."""
+    names = [c for _, c in LOT_LOOPS] + list(LOT_DOORS)
+    return _anim_index(planner, re.compile("|".join(re.escape(n) for n in names)), "_lot_moves", "lotmoves.json", LOT_MOVES_FORMAT)
+
+
+def lot_move_kind(model, nodes):
+    """("loop", [clip]) for one of LOT_LOOPS, ("door", [clip, clip]) for a one-leaf door (its scene graph has r_door_rot
+    and no l_door_rot), or None for a piece that keeps still."""
+    for rx, clip in LOT_LOOPS:
+        if rx.fullmatch(model):
+            return "loop", [clip]
+    if model.startswith("door") and "r_door_rot" in nodes and "l_door_rot" not in nodes:
+        return "door", list(LOT_DOORS)
+    return None
+
+
+def _node_track(planner, model, clip):
+    """How a clip moves a piece's nodes from where they're drawn at rest (their "turn" and "at"): (frames,
+    {node: [(q, t) per frame]}) in the piece's own space, only the nodes it moves; None if it can't be had. Cached."""
+    import face3d
+    cache = planner.__dict__.setdefault("_lot_tracks", {})
+    if (model, clip) in cache:
+        return cache[model, clip]
+    out = None
+    nodes = planner.object_nodes(model) if hasattr(planner, "object_nodes") else {}
+    loc = _lot_move_files(planner).get(clip + "_anim") if nodes else None
+    an = None
+    if loc:
+        try:
+            an = face3d.read_anim(face3d.read_res(*loc))
+        except (OSError, ValueError, struct.error, IndexError):
+            an = None
+    if an and any(b in nodes for b in an["bones"]):
+        osk = face3d.node_skeleton(nodes)
+        frames = max(1, face3d.anim_frame_count(an["ticks"]))
+        moves = {n: [] for n in nodes}
+        for f in range(frames):
+            W = {}
+            face3d.pose_skeleton(osk, an, f * 1000 / face3d.ANIM_FPS, world_out=W)
+            for n, v in nodes.items():
+                qf, tf = W.get(n, (v["turn"], v["at"]))
+                qd = face3d._qmul(qf, face3d._qconj(tuple(v["turn"])))
+                r = face3d._qrot(qd, v["at"])
+                moves[n].append((tuple(qd), tuple(a - b for a, b in zip(tf, r))))
+        kept = {n: ts for n, ts in moves.items()
+                if any(abs(abs(q[3]) - 1) > 1e-5 or max(abs(c) for c in t) > 1e-4 for q, t in ts)}
+        out = (frames, kept) if kept else None
+    while len(cache) >= 200:
+        cache.pop(next(iter(cache)))
+    cache[model, clip] = out
+    return out
+
+
+def _object_node_pieces(planner, model, mats, lit=False):
+    """_object_pieces' pieces kept apart by the node each mesh hangs on: {node or None: [(tid, blended, alpha, V, uv,
+    T, N)]}, for the pieces that move (lot_move_kind)."""
+    import face3d
+    nodes = planner.object_nodes(model) if hasattr(planner, "object_nodes") else {}
+    out = {}
+    for tid, blended, alpha, mesh, used, tris in _object_meshes(planner, model, mats, lit):
+        if getattr(mesh, "placed", None) is None:
+            mesh.placed = face3d.on_joint(mesh, nodes, getattr(mesh, "joint", None))
+        mv, mn = mesh.placed
+        joint = getattr(mesh, "joint", None)
+        if joint not in nodes or (getattr(mesh, "_g", None) or {}).get("joints"):
+            joint = None   # (in the piece's own space, or bone-weighted: kept still)
+        new = {j: i for i, j in enumerate(used)}
+        N = [mn[j] for j in used] if len(mn) == len(mv) else [(0.0, 0.0, 1.0)] * len(used)
+        out.setdefault(joint, []).append((tid, blended, alpha, [mv[j] for j in used], [mesh.uv[j] for j in used],
+                                          [(new[a], new[b], new[c]) for a, b, c in tris], N))
+    return out
+
+
+def _quat_of(m):
+    """The unit quaternion (x, y, z, w) of a 3x3 rotation, rows m[0..2]."""
+    tr = m[0][0] + m[1][1] + m[2][2]
+    if tr > 0:
+        s = 2 * math.sqrt(tr + 1)
+        q = ((m[2][1] - m[1][2]) / s, (m[0][2] - m[2][0]) / s, (m[1][0] - m[0][1]) / s, s / 4)
+    elif m[0][0] > m[1][1] and m[0][0] > m[2][2]:
+        s = 2 * math.sqrt(1 + m[0][0] - m[1][1] - m[2][2])
+        q = (s / 4, (m[0][1] + m[1][0]) / s, (m[0][2] + m[2][0]) / s, (m[2][1] - m[1][2]) / s)
+    elif m[1][1] > m[2][2]:
+        s = 2 * math.sqrt(1 + m[1][1] - m[0][0] - m[2][2])
+        q = ((m[0][1] + m[1][0]) / s, s / 4, (m[1][2] + m[2][1]) / s, (m[0][2] - m[2][0]) / s)
+    else:
+        s = 2 * math.sqrt(1 + m[2][2] - m[0][0] - m[1][1])
+        q = ((m[0][2] + m[2][0]) / s, (m[1][2] + m[2][1]) / s, s / 4, (m[1][0] - m[0][1]) / s)
+    ln = math.sqrt(sum(c * c for c in q)) or 1.0
+    return tuple(c / ln for c in q)
+
+
+def _scene_track(ts, qL, o):
+    """A node's frames (q, t) in a piece's own space as the page's bones in the scene: the piece placed by P(u) = L u +
+    o (L the rotation qL), each frame D becomes P D P^-1 (base64 float32, per frame qx, qy, qz, qw, x, y, z)."""
+    import face3d
+    data = []
+    cL = face3d._qconj(qL)
+    for qd, td in ts:
+        qs = face3d._qmul(face3d._qmul(qL, qd), cL)
+        a = face3d._qrot(qL, td)
+        b = face3d._qrot(qs, o)
+        data += list(qs) + [a[i] + o[i] - b[i] for i in range(3)]
+    return data
 
 
 def lot_thing_key(model):
@@ -2313,11 +2478,17 @@ def lot_objects(planner, pkg, place, turn, gone=(), lit=False):
     "custom", "hidden"}, "things": [[record number, model, kind (lot_thing_key), label, x, y, z, turn]]}, merged by
     texture. place(X, Y, Z) and turn(nx, ny, nz): the lot's own space to the scene's (lot_stage's half turn about
     the spot), for points and for normals. gone: record numbers left out (13f: taken into the scene or removed).
-    lit (1.05): the lights on (_lit_material)."""
+    lit (1.05): the lights on (_lit_material). "moves" (1.05): the things that move (lot_move_kind), each {"n": its
+    record number, "kind": "loop" or "door", "bones": the page's bone numbers of its moving nodes, "clips": [{"frames",
+    "data": per frame per bone (qx, qy, qz, qw, x, y, z) in the scene, base64 float32}], "fps"}; a door also has "at"
+    (where a Sim stands in it), "north" (which way is its first side) and "swing" (per clip, 1 if it opens towards
+    north, else -1). Their moving meshes are in the parts with a "rig" binding each point to its node's bone."""
+    import base64 as b64
     import face3d
     have = planner._objects()["shpe"]
     known = {n.split("_", 1)[0] for n in have}
     merged, counts, tris, listed = {}, {"drawn": 0, "custom": 0, "hidden": 0}, 0, []
+    moving, moves, doorways = {}, [], set()
     gone = set(gone)
     for n_rec, e in enumerate(pkg.of_type(0xFA1C39F7)):
         if n_rec in gone:
@@ -2331,6 +2502,11 @@ def lot_objects(planner, pkg, place, turn, gone=(), lit=False):
         if model not in known:
             counts["custom"] += 1
             continue
+        way = _doorway(planner, model, pos, q)
+        if way in doorways:
+            continue   # (1.05: a doorway's second record, drawn once: see _doorway)
+        if way:
+            doorways.add(way)
         pieces = _object_pieces(planner, model, mats, lit)
         if not pieces:
             counts["custom"] += 1
@@ -2344,8 +2520,16 @@ def lot_objects(planner, pkg, place, turn, gone=(), lit=False):
         sp = place(*pos)   # (where it stands, as the page places a piece: a half turn more, for lot_stage's)
         listed.append([n_rec, model, lot_thing_key(model), _words(model)[:60] or "A thing on the lot",
                        round(sp[0], 3), round(sp[1], 3), round(sp[2], 3), round(_yaw(q) + math.pi, 4)])
-        for tid, blended, alpha, V, uv, T, N in pieces:
-            m = merged.setdefault((tid, blended, alpha), ([], [], [], []))
+        bone_of, got = {}, _lot_moving(planner, model, mats, lit, pos, q, place, len(moves), 1 + max((b for m in moves for b in m["bones"]), default=-1))
+        if got:
+            pieces, bone_of, entry = got
+            entry["n"] = n_rec
+            moves.append(entry)
+        for node, (tid, blended, alpha, V, uv, T, N) in ((pc[7] if len(pc) > 7 else None, pc[:7]) for pc in pieces):
+            bone = bone_of.get(node)
+            m = (merged if bone is None else moving).setdefault((tid, blended, alpha), ([], [], [], []) if bone is None else ([], [], [], [], []))
+            if bone is not None:
+                m[4].extend([bone] * len(V))
             base = len(m[0])
             for v in V:
                 w = _qturn(q, v)
@@ -2354,13 +2538,106 @@ def lot_objects(planner, pkg, place, turn, gone=(), lit=False):
             m[2].extend((a + base, b + base, c + base) for a, b, c in T)
             m[3].extend(turn(*_qturn(q, nv)) for nv in N)
     parts, more = [], []
+    uvanim = planner.__dict__.get("_uvanim", {})
     for (tid, blended, alpha), (V, uv, T, N) in merged.items():
         piece = face3d.mesh_json(V, uv, T, N)
+        if tid in uvanim:
+            piece["uvanim"] = uvanim[tid]
         if blended:
             more.append({"mesh": dict(piece, solid=0, **({"tested": [[0, len(T) * 3, alpha]]} if alpha else {})), "tex": tid})
         else:
             parts.append({"mesh": piece, "tex": tid})
-    return {"parts": parts, "more": more, "counts": counts, "things": listed} if counts["drawn"] else None
+    for (tid, blended, alpha), (V, uv, T, N, B) in moving.items():
+        top = max(B) + 1
+        rig = {"idx": b64.b64encode(bytes(c for b in B for c in (b, 0, 0, 0))).decode(),
+               "w": face3d._b64("f", [1.0, 0.0, 0.0, 0.0] * len(B)), "joints": face3d._b64("f", [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0] * top)}
+        piece = dict(face3d.mesh_json(V, uv, T, N), rig=rig, **({"uvanim": uvanim[tid]} if tid in uvanim else {}))
+        if blended:
+            more.append({"mesh": dict(piece, solid=0, **({"tested": [[0, len(T) * 3, alpha]]} if alpha else {})), "tex": tid})
+        else:
+            parts.append({"mesh": piece, "tex": tid})
+    if not counts["drawn"]:
+        return None
+    flicker = any("uvanim" in pt["mesh"] for pt in parts + more)
+    return {"parts": parts, "more": more, "counts": counts, "things": listed, **({"moves": moves} if moves else {}), **({"flicker": True} if flicker else {})}
+
+
+def _doorway(planner, model, pos, q):
+    """(1.05, C) Where a door stands in its wall, to the centimetre ((x, y, z) of its slot_door_0 on the lot), or None
+    for anything else. The game keeps two records of a door for each doorway (one on each side's tile, turned to face
+    each other, or two the same), each the whole door: drawn shut they lay one on the other, but opened both would
+    show two leaves hinged at opposite ends, so lot_objects draws the first."""
+    if not model.startswith("door") or not hasattr(planner, "object_nodes"):
+        return None
+    slot = planner.object_nodes(model).get("slot_door_0")
+    if not slot:
+        return None
+    w = _qturn(q, slot["at"])
+    return tuple(round(pos[i] + w[i], 2) for i in range(3))
+
+
+def _lot_moving(planner, model, mats, lit, pos, q, place, count, first_bone):
+    """(1.05, C) A thing on a lot that moves (lot_move_kind), for lot_objects: (its pieces, each with the node it hangs on
+    as an eighth value, {moving node: bone number}, its "moves" entry without "n"), or None if it keeps still (it
+    doesn't move, its clips can't be read, or the lot has no bone numbers left)."""
+    import face3d
+    nodes = planner.object_nodes(model) if hasattr(planner, "object_nodes") else {}
+    kind = lot_move_kind(model, nodes) if nodes and count < LOT_MOVE_BONES else None
+    if not kind:
+        return None
+    tracks = [_node_track(planner, model, c) for c in kind[1]]
+    if not all(tracks):
+        return None
+    by_node = _object_node_pieces(planner, model, mats, lit)
+    moved = sorted(n for n in by_node if n is not None and any(n in tr[1] for tr in tracks))
+    if not moved or first_bone + len(moved) > LOT_MOVE_BONES:
+        return None
+    bone_of = {n: first_bone + i for i, n in enumerate(moved)}
+    pieces = [pc + (n if n in bone_of else None,) for n, pcs in by_node.items() for pc in pcs]
+    o = place(*pos)
+    cols = []
+    for e in ((1, 0, 0), (0, 1, 0), (0, 0, 1)):
+        w = _qturn(q, e)
+        pt = place(pos[0] + w[0], pos[1] + w[1], pos[2] + w[2])
+        cols.append([pt[i] - o[i] for i in range(3)])
+    m = [[cols[c][r] for c in range(3)] for r in range(3)]
+    det = (m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+           + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]))
+    if not 0.99 < det < 1.01:
+        return None   # (mirrored or scaled: not a turn the page's bones can carry)
+    qL = _quat_of(m)
+    ident = ((0.0, 0.0, 0.0, 1.0), (0.0, 0.0, 0.0))
+    clips = []
+    for frames, kept in tracks:
+        data = []
+        per = [_scene_track(kept.get(n, [ident] * frames), qL, o) for n in moved]
+        for f in range(frames):
+            for d in per:
+                data += d[7 * f:7 * f + 7]
+        clips.append({"frames": frames, "data": face3d._b64("f", data)})
+    entry = {"kind": kind[0], "bones": [bone_of[n] for n in moved], "clips": clips, "fps": face3d.ANIM_FPS}
+    if kind[0] == "door":
+        slot = nodes.get("slot_door_0") or nodes.get("root_trans") or {"at": (0.0, 0.0, 0.0)}
+        at = place(*[pos[i] + _qturn(q, slot["at"])[i] for i in range(3)])
+        # (its first side: from its south route spot to its north one, so a diagonal door's is diagonal too)
+        rn, rs = (next((nodes[k] for k in sorted(nodes) if re.fullmatch(r"route_door_0_%s[ew]?" % d, k)), None) for d in "ns")   # (a diagonal door's: _nw and _se)
+        side = [a - b for a, b in zip(rn["at"], rs["at"])] if rn and rs else [0.0, 1.0, 0.0]
+        ln = math.sqrt(side[0] ** 2 + side[1] ** 2) or 1.0
+        side = [side[0] / ln, side[1] / ln, 0.0]
+        north = [sum(m[r][c] * side[c] for c in range(3)) for r in range(3)]
+        swing = []
+        for frames, kept in tracks:   # (which way each clip swings the leaf: its points' middle, rest to the last frame)
+            dy = n_pts = 0
+            for n in moved:
+                qd, td = kept[n][-1] if n in kept else ident
+                for pc in by_node[n]:
+                    for v in pc[3]:
+                        w = face3d._qrot(qd, v)
+                        dy += (w[0] + td[0] - v[0]) * side[0] + (w[1] + td[1] - v[1]) * side[1]
+                        n_pts += 1
+            swing.append(1 if n_pts and dy > 0 else -1)
+        entry.update(at=[round(c, 3) for c in at], north=[round(c, 4) for c in north], swing=swing)
+    return pieces, bone_of, entry
 
 
 def lot_thing(planner, hood_dir, lot_id, n, dz=0.0):
@@ -3346,7 +3623,12 @@ KID_PAIRS = [("joke", "Tell a joke", "a2c", 0.7, "a2c-insidejoke-accept-teller",
              ("bpat", "Pat their back", "a2b", "baby", "a2b-soc-holdbaby-looppat", "b2a-soc-holdbaby-looppat"),
              ("bplay", "Bounce in the air", "a2b", "baby", "a2b-soc-playwithbaby-loopbounce", "b2a-soc-playwithbaby-loopbounce"),
              ("bportl", "Portrait, left arm", "a2b", "shared", "a2b-portraitpose-holdleftarm", "b2a-portraitpose-holdleftarm"),
-             ("bportr", "Portrait, right arm", "a2b", "shared", "a2b-portraitpose-holdrightarm", "b2a-portraitpose-holdrightarm")]
+             ("bportr", "Portrait, right arm", "a2b", "shared", "a2b-portraitpose-holdrightarm", "b2a-portraitpose-holdrightarm"),
+             # (1.05, Part 5, R5) at a crib: the carrier stands at its route_crib_0_n and the baby's half is in parts
+             # (CRIB_PARTS: the first named here)
+             ("cribput", "Put in the crib", "a2b", "crib", "a2b-crib-put-putter", "b2a-crib-put-puttee-inhand"),
+             ("cribget", "Lift out of the crib", "a2b", "crib", "a2b-crib-get-getter", "b2a-crib-get-gettee-incrib"),
+             ("cribtuck", "Tuck in", "a2b", "crib", "a2b-crib-tuckin", "b2o-crib-sleep-loopbreathe")]
 CARRY_LIFT = 0.05   # (a carried toddler's hips this far above the carrier's, in metres)
 # Where each held hand hangs (pair_frames' attach_to): the game's own "...target_surface" bones, the places on a body
 # its animations hold, chosen by trying every bone of the other Sim for the keyed target and keeping those in reach
@@ -3380,7 +3662,19 @@ KID_FLOORED = {"grapple", "tackle", "headlock"}   # (0.41: kept above the floor,
 # trying places for the headlock's other Sim until the first's hands reach a bone of theirs in every frame
 KID_SHIFT = {"headlock": (0.0, -0.25)}
 KID_KINDS = {"a2a": ((2, 3, 4), (2, 3, 4)), "a2c": ((2, 3, 4), (1,)), "c2c": ((1,), (1,)), "a2p": ((2, 3, 4), (0,)), "c2p": ((1,), (0,)), "p2p": ((0,), (0,)), "a2b": ((2, 3, 4), (5,))}
-KID_PAIRS_FORMAT = 2   # (1.04, part D: 2, with the held pillow's own clips)
+KID_PAIRS_FORMAT = 5   # (1.04, part D: 2, with the held pillow's own clips; 1.05: 3, the crib's; 4, the tosses' parts; 5, the carry)
+# (1.05, Part 5, R5) The crib's hand-overs and tuck-in. Every crib is cribCheap_cres or templateCrib_cres, the same
+# nodes: the carrier stands at route_crib_0_n facing the crib, and the baby lies at slot_crib_0. The baby's half is
+# the game's own parts one after the other: "hand" hung from the carrier's belly point, as the game's containment slot
+# hangs it, "crib" keyed in the crib slot's frame. The research's check: at the end of the put's "inhand" part the
+# baby hung from the belly point lands within 2.4 cm of the "incrib" part's first frame. The put's parts run 342 ms
+# past the carrier's half (3224 + 4342 against 7224 ms): the baby's last moment lying in the crib is left off, so
+# neither half is stretched. The tuck-in's baby sleeps through it, its loop going round.
+CRIB_PARTS = {"cribput": (("b2a-crib-put-puttee-inhand", "hand"), ("b2a-crib-put-puttee-incrib", "crib")),
+              "cribget": (("b2a-crib-get-gettee-incrib", "crib"), ("b2a-crib-get-gettee-inhand", "hand")),
+              "cribtuck": (("b2o-crib-sleep-loopbreathe", "crib"),)}
+CRIB_MODEL = "cribcheap"
+CRIB_HOLD = "bellytarget_surface"
 _PAIR_OBJECTS = ("pillow",)   # (face3d.PAIR_OBJECTS' keys: face3d is imported late)
 
 
@@ -3394,7 +3688,10 @@ PET_PAIRS = [("praise", "Praise", "dlfwk", 0.8, "a2{p}-soc-praise-loop1", "{p}2a
              ("yell", "Yell at", "dlf", 1.0, "a2{p}-soc-petyellat-accept", "{p}2a-soc-petyellat-accept"),
              ("rubbelly", "Rub their belly", "dl", 0.95, "a2{p}-soc-rubbelly-loop1", "{p}2a-soc-rubbelly-loop1"),
              ("razzle", "Play rough", "dl", 0.7, "a2{p}-soc-playrazzle-loop1", "{p}2a-soc-playrazzle-loop1"),
-             ("playdead", "Play dead", "dlf", 1.1, "a2{p}-soc-command-succeedplaydead", "{p}2a-soc-command-succeedplaydead"),
+             ("playdead", "Play dead", "dl", 1.1, "a2{p}-soc-command-succeedplaydead", "{p}2a-soc-command-succeedplaydead"),
+             # (1.05: a cat's is the short one, the only one the game has for the Sim's half; before, it was offered and
+             # couldn't be read)
+             ("playdead", "Play dead", "f", 1.1, "a2{p}-soc-command-succeedplaydead-short", "{p}2a-soc-command-succeedplaydead-short"),
              # (0.97) the pet held (PET_HOLDS): a cat facing the Sim, as the other socials (the hands meet it where
              # they take hold within 3 cm at 0.7 m, 25 cm or more any other way); a puppy or kitten in the palm ("held")
              ("hug", "Hug", "f", 0.7, "a2{p}-soc-hug-accept", "{p}2a-soc-hug-accept"),
@@ -3408,10 +3705,23 @@ PET_PAIRS = [("praise", "Praise", "dlfwk", 0.8, "a2{p}-soc-praise-loop1", "{p}2a
              ("stroke", "Stroke them", "wk", "held", "a2{p}-soc-givelove-looppet", "{p}2a-soc-givelove-looppet"),
              ("shake", "Shake playfully", "wk", "held", "a2{p}-soc-playwith-loopshake", "{p}2a-soc-playwith-loopshake"),
              ("pickup", "Pick up", "wk", 0.7, "a2{p}-soc-givelove-start", "{p}2a-soc-givelove-start-onfloor"),
-             ("putdown", "Put down", "wk", 0.7, "a2{p}-soc-givelove-stop", "{p}2a-soc-givelove-stop-onfloor")]
+             ("putdown", "Put down", "wk", 0.7, "a2{p}-soc-givelove-stop", "{p}2a-soc-givelove-stop-onfloor"),
+             # (1.05) the animal officer's carry: a still pose, the pet against the chest, the left hand's target on
+             # the Sim's own spine2 (the hands meet the pet within 4-5 cm, as the palm holds)
+             ("carry", "Carry them", "wk", "held", "a2{p}-npccop-carry", "{p}2a-npccop-carry-loopbreathe")]
 # (0.97) the pairs that hold the pet: each hand on the pet's own point the clip names (_hand_binds), its arm worked
 # whenever either target holds (since 1.04 face3d's own reach: each hand's targets blended by their weights)
-PET_HOLDS = {"hug", "toss", "hold", "snuggle", "tickle", "tossup", "stroke", "shake", "pickup", "putdown"}
+PET_HOLDS = {"hug", "toss", "hold", "snuggle", "tickle", "tossup", "stroke", "shake", "pickup", "putdown", "carry"}
+# (1.05, Part 5) The tosses as the game plays them: the start, both loops and the end one after another (each part the
+# same length in both halves), in place of the first loop on its own. The name in PET_PAIRS is the first loop's.
+PET_SEQUENCES = {"toss": ("start", "loop1", "loop2", "stop"), "tossup": ("start", "loop1", "loop2", "stop")}
+
+
+def _pet_names(entry, letter, col):
+    """(1.05) The animation, or the parts in order (PET_SEQUENCES), for one half of a PET_PAIRS entry and pet letter."""
+    name = entry[4 + col].format(p=letter)
+    parts = PET_SEQUENCES.get(entry[0])
+    return tuple(re.sub(r"-loop1$", "-" + part, name) for part in parts) if parts else name
 # Where a hand touches the pet, the distance is fine-tuned so it does (face3d.pair_distance, as for a kiss): the
 # Sim's joints, the pet's, and the gap when touching
 PET_TOUCH = {"praise": (("r_hand", "l_hand"), ("head",), 0.1), "razzle": (("r_hand", "l_hand"), ("head",), 0.1)}
@@ -3451,8 +3761,10 @@ _KID_LOCK = threading.Lock()
 
 def _pair_names():
     """Every animation KID_PAIRS and PET_PAIRS name (the pets' for each letter they're for)."""
-    return ([n for p in KID_PAIRS for n in p[4:6]] + [t.format(p=x) for p in PET_PAIRS for x in p[2] for t in p[4:6]] + list(KID_BASES.values())
-            + [face3d_held_clip(n) for p in KID_PAIRS if p[0] in _PAIR_OBJECTS for n in p[4:6]])   # (1.04: the pillow's own clips)
+    pets = [_pet_names(p, x, c) for p in PET_PAIRS for x in p[2] for c in (0, 1)]
+    return ([n for p in KID_PAIRS for n in p[4:6]] + [n for got in pets for n in ((got,) if isinstance(got, str) else got)] + list(KID_BASES.values())
+            + [face3d_held_clip(n) for p in KID_PAIRS if p[0] in _PAIR_OBJECTS for n in p[4:6]]   # (1.04: the pillow's own clips)
+            + [n for parts in CRIB_PARTS.values() for n, _ in parts])   # (1.05: the baby's parts at the crib)
 
 
 def _kid_pair(planner, entry, ck):
@@ -3472,17 +3784,29 @@ def _pair_of(planner, key, specs, dist, touch=None, files=None, loop=None):
     for age, name in specs:
         skn = age + "uskel_cres" if isinstance(age, str) else face3d.SKELETONS.get(age)
         sk = planner._body_res(skn, face3d.read_skeleton) if skn else None
-        loc = files.get(name + "_anim")
-        if not sk or not loc:
+        names = (name,) if isinstance(name, str) else name   # (1.05: a toss's parts, played one after another)
+        locs = [files.get(n + "_anim") for n in names]
+        if not sk or not all(locs):
             return None
-        raw.append(face3d.read_res(*loc))
-        an = face3d.read_anim(raw[-1])
-        if an and isinstance(age, str) and an.get("petmorphs"):   # (0.82: a pet's half keeps its face, as the game moves it)
-            an = dict(an, morphs={**an["morphs"], **an["petmorphs"]})
+        raws = [face3d.read_res(*loc) for loc in locs]
+        raw.append(raws[0])
+        parts = []
+        for d in raws:
+            an = face3d.read_anim(d)
+            if an and isinstance(age, str) and an.get("petmorphs"):   # (0.82: a pet's half keeps its face, as the game moves it)
+                an = dict(an, morphs={**an["morphs"], **an["petmorphs"]})
+            parts.append(an)
+        if not all(parts):
+            an = None
+        elif len(parts) > 1:
+            starts = [sum(a["ticks"] for a in parts[:i]) for i in range(len(parts))]
+            an = _joined_anim(list(zip(parts, starts)), starts[-1] + parts[-1]["ticks"])
         k = face3d.anim_scale(an, sk, lambda tag: planner._body_res(tag + "_cres", face3d.read_skeleton), skn[:-5]) if an else None
         if not k:
             return None
         halves.append([sk, an, k])
+    if not halves[0][1]["ticks"] and halves[1][1]["ticks"]:   # (1.05: a still pose, the animal officer's carry, held
+        halves[0][1] = dict(halves[0][1], ticks=halves[1][1]["ticks"])   # for the other half's loop)
     k = (halves[0][2] + halves[1][2]) / 2
     base = None
     if key in KID_BASES and isinstance(specs[0][0], int):   # (0.38: laid over its pose, the rest of the body from it)
@@ -3492,6 +3816,13 @@ def _pair_of(planner, key, specs, dist, touch=None, files=None, loop=None):
         base = face3d.read_anim(face3d.read_res(*loc))
     for h in halves:
         h[1] = face3d.over_base(face3d.scaled_pair_anim(h[1], k, h[2]), face3d.scaled_pair_anim(base, k, h[2]) if base else None)
+    crib = None
+    if dist == "crib":   # (1.05: the baby's parts, the carrier at the crib's route node)
+        got = _crib_baby(planner, key, files, halves, k)
+        if got is None:
+            return None
+        halves[1][1], crib = got
+        dist, loop = "shared", False
     carried = dist == "carried"
     if key in KID_SHIFT and all(isinstance(a, int) for a, _ in specs):
         dx, dy = KID_SHIFT[key]
@@ -3528,8 +3859,160 @@ def _pair_of(planner, key, specs, dist, touch=None, files=None, loop=None):
     if key in face3d.PAIR_OBJECTS and all(isinstance(a, int) for a, _ in specs):   # (1.04, part D: the pillow, held as the game holds it)
         objects = planner.pair_objects(key, [name for _, name in specs],
                                        lambda n: face3d.read_anim(face3d.read_res(*files[n + "_anim"])) if n + "_anim" in files else None)
-    return face3d.pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, attach_to=attach_to or KID_ATTACH.get(key),
-                              loop=any(face3d.clip_loops(name) for _, name in specs) if loop is None else loop, objects=objects)
+    out = face3d.pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, attach_to=attach_to or KID_ATTACH.get(key),
+                             loop=any(face3d.clip_loops(name) for _, name in specs) if loop is None else loop, objects=objects)
+    return dict(out, crib=crib[0], turned=crib[1]) if crib and out else out
+
+
+def _crib_baby(planner, key, files, halves, k):
+    """(1.05, Part 5, R5) The baby's half at a crib (CRIB_PARTS), as one animation the carrier's length, its root in
+    the carrier's frame (the carrier standing at route_crib_0_n), and that route node's [x, y, z, turn] in the crib's
+    frame, for the page to stand the carrier there, and how far the carrier has turned by the end (radians about the
+    vertical, from the hips: the put and the lift-out end turned half round, to walk away); None if anything's
+    missing."""
+    import face3d as F
+    (csk, carrier, _), (bsk, _, kb) = halves
+    st = planner.object_stage("crib", CRIB_MODEL)
+    pts = (st or {}).get("points") or {}
+    route, slot = pts.get("route_crib_0_n"), pts.get("slot_crib_0")
+    if not route or not slot or CRIB_HOLD not in csk:
+        return None
+    # (the slot's frame in the carrier's: turned by the slot's turn less the route's, about the vertical)
+    a = slot[3] - route[3]
+    c, s = math.cos(-route[3]), math.sin(-route[3])
+    d = [slot[0] - route[0], slot[1] - route[1], slot[2] - route[2]]
+    sq, sp = (0.0, 0.0, math.sin(a / 2), math.cos(a / 2)), [c * d[0] - s * d[1], s * d[0] + c * d[1], d[2]]
+    T, at, parts = carrier["ticks"], 0.0, []
+    for name, where in CRIB_PARTS[key]:
+        loc = files.get(name + "_anim")
+        an = F.read_anim(F.read_res(*loc)) if loc else None
+        if not an or not an.get("ticks"):
+            return None
+        an = F.scaled_pair_anim(an, k, kb)
+        if where == "hand":   # (hung from the carrier's belly point over the carrier's same stretch of time)
+            if abs(min(T, at + an["ticks"]) - at - an["ticks"]) > 1000 / F.ANIM_FPS:   # (the carrier's stretch must be
+                return None   # the part's own length, or the baby would lag or be left in the air; the game's fit exactly)
+            an = _hung_baby(an, bsk, _cut_anim(carrier, at, min(T, at + an["ticks"])), csk, CRIB_HOLD)
+        else:
+            an = _root_framed(an, bsk, sq, sp)
+        if an is None:
+            return None
+        parts.append((an, at))
+        at += an["ticks"]
+    W0, W1 = {}, {}
+    F.pose_skeleton(csk, carrier, 0.0, world_out=W0)
+    F.pose_skeleton(csk, carrier, T, world_out=W1)
+    v = F._qrot(F._qmul(W1["pelvis"][0], F._qconj(W0["pelvis"][0])), [0.0, 1.0, 0.0]) if "pelvis" in W0 and "pelvis" in W1 else [0.0, 1.0, 0.0]
+    turned = math.atan2(v[1], v[0]) - math.pi / 2
+    turned = round((turned + math.pi) % (2 * math.pi) - math.pi, 3)
+    return _joined_anim(parts, T, loop_last=len(parts) == 1), ([round(x, 4) for x in route], turned)
+
+
+def _cut_anim(anim, t0, t1):
+    """(1.05) The part of an animation from t0 to t1 ms, both ends kept, its keys sampled ANIM_FPS a second (and at
+    t1), starting at 0: the carrier's stretch of time a baby's part is hung over."""
+    import face3d as F
+    n = max(1, int((t1 - t0) * F.ANIM_FPS / 1000))
+    times = sorted({min(t1 - t0, i * 1000 / F.ANIM_FPS) for i in range(n + 1)} | {t1 - t0})
+
+    def cut(keys):
+        return [(t, F._key_at(keys, t0 + t)) for t in times] if keys else keys
+    return dict(anim, ticks=t1 - t0, bones={b: {kind: [cut(x) for x in comps] for kind, comps in ch.items()} for b, ch in anim["bones"].items()},
+                ik={n: cut(v) for n, v in (anim.get("ik") or {}).items()}, morphs={n: cut(v) for n, v in (anim.get("morphs") or {}).items()},
+                reach={n: cut(v) for n, v in (anim.get("reach") or {}).items()})
+
+
+def _root_framed(baby, bsk, fq, fp):
+    """(1.05) A baby's half with its keyed root (turn and place) taken in a fixed frame (turn fq, place fp), written
+    back as its root: the crib's slot in the carrier's frame, as the game keys the in-crib clips from the slot."""
+    import face3d as F
+    rt = baby["bones"].get("root_trans", {})
+    base_q, base_t = bsk["root_trans"]["q"], list(bsk["root_trans"]["t"])
+    orient = bsk["root_trans"].get("orient")
+    T = baby["ticks"]
+    n = max(2, int(round(T * F.ANIM_FPS / 1000)) + 1)
+    pos, rot, last = [[], [], []], [[], [], []], None
+    for t in (T * i / (n - 1) for i in range(n)):
+        lq = F._euler_q(*(F._key_at(c, t) for c in rt["rot"])) if "rot" in rt else base_q
+        if "rot" in rt and orient:
+            lq = F._qmul(orient, lq)
+        lt = [F._key_at(c, t) for c in rt["pos"]] if "pos" in rt else base_t
+        q = F._qmul(fq, lq)
+        p = [a + b for a, b in zip(F._qrot(fq, lt), fp)]
+        e = list(F._q_euler(F._qmul(F._qconj(orient), q) if orient else q))
+        if last:
+            e = [v + 360.0 * round((w - v) / 360.0) for v, w in zip(e, last)]
+        last = e
+        for c in range(3):
+            pos[c].append((t, p[c]))
+            rot[c].append((t, e[c]))
+    return dict(baby, bones={**baby["bones"], "root_trans": {**rt, "pos": pos, "rot": rot}})
+
+
+def _joined_anim(parts, total, loop_last=False):
+    """(1.05) Animations played one after another [(animation, its start in ms)] as one, total ms long, keyed ANIM_FPS
+    a second: each moment from the part playing then (the last one cut at total, or going round if loop_last), a turn
+    kept within half a turn of the moment before, so a join doesn't spin the long way round."""
+    import face3d as F
+    n = max(1, int(total * F.ANIM_FPS / 1000))
+    times = sorted({min(total, i * 1000 / F.ANIM_FPS) for i in range(n + 1)} | {total})
+
+    def part_at(t):
+        i = max(j for j, (_, st) in enumerate(parts) if st <= t + 1e-6 or j == 0)
+        an, st = parts[i]
+        u = t - st
+        if i == len(parts) - 1 and loop_last and an["ticks"]:
+            u %= an["ticks"]
+        return an, min(max(u, 0.0), an["ticks"])
+
+    def joined(get, turn=False, missing=None):
+        out, last = [], None
+        for t in times:
+            an, u = part_at(t)
+            keys = get(an)
+            if not keys and missing is not None:   # (a weight a part doesn't key: what face3d takes it as there)
+                v = missing(an)
+                out.append((t, v))
+                last = v
+                continue
+            if not keys:   # (a bone a part doesn't key holds where the part before left it, or the next one starts)
+                i = next(j for j, (a, _) in enumerate(parts) if a is an)
+                before = [a for a, _ in parts[:i] if get(a)]
+                after = [a for a, _ in parts[i + 1:] if get(a)]
+                if before:
+                    keys, u = get(before[-1]), before[-1]["ticks"]
+                elif after:
+                    keys, u = get(after[0]), 0.0
+            if not keys:
+                return keys
+            v = F._key_at(keys, u)
+            if turn and last is not None:
+                v += 360.0 * round((last - v) / 360.0)
+            last = v
+            out.append((t, v))
+        return out
+    first = parts[0][0]
+    names = list(dict.fromkeys(b for an, _ in parts for b in an["bones"]))
+    bones = {}
+    for b in names:
+        kinds = list(dict.fromkeys(kd for an, _ in parts for kd in an["bones"].get(b, {})))
+        bones[b] = {kd: [joined(lambda an, b=b, kd=kd, c=c: (an["bones"].get(b, {}).get(kd) or [[], [], []])[c] if len((an["bones"].get(b, {}).get(kd) or [])) > c else [], turn=kd == "rot")
+                         for c in range(max(len(an["bones"].get(b, {}).get(kd) or []) for an, _ in parts))] for kd in kinds}
+    def joined_map(field, missing=None, more=()):
+        keys = list(dict.fromkeys([m for an, _ in parts for m in (an.get(field) or {})] + list(more)))
+        return {m: joined(lambda an, m=m: (an.get(field) or {}).get(m), missing=missing and (lambda an, m=m: missing(an, m))) for m in keys}
+    # A hand target's weight a part doesn't key is what face3d.hand_weights takes it as: held (1) where the part keys
+    # the target's place, not held (0) where it doesn't (its place is carried over from a neighbouring part, so it
+    # mustn't count as held). A target some part doesn't key gets its weight written out for that reason. The plain
+    # reach weight a part doesn't key is 1, the arm reaching as far as its targets say (_hand_aim's no cap).
+    # (1.06 review: only a first target, _handcontrol0, counts as held without a weight, as hand_weights has it)
+    held = lambda an, m: 1.0 if m[:-2].endswith("_handcontrol0") and "pos" in an["bones"].get(m[:-2], {}) else 0.0   # noqa: E731
+    targets = {b for an, _ in parts for b in an["bones"] if re.fullmatch(r"[lr]_handcontrol\d", b)}
+    patchy = [b + "_a" for b in sorted(targets) if any("pos" not in an["bones"].get(b, {}) for an, _ in parts)]
+    # (The reach chains are the first part's, as the parts' own are today: the tosses' start names every target the
+    # loops do, plus its free ones.)
+    return dict(first, ticks=total, bones=bones, ik=joined_map("ik", held, patchy), morphs=joined_map("morphs"),
+                reach=joined_map("reach", lambda an, m: 1.0))
 
 
 def pair_prop(planner, key, age, sex, who):
@@ -3612,7 +4095,8 @@ def pet_pair(planner, key, age_a, sex_a, letter):
         if ck in cache:
             cache[ck] = cache.pop(ck)
             return cache[ck]
-        got = _pair_of(planner, key, [(age_a, entry[4].format(p=letter)), (letter, entry[5].format(p=letter))], entry[3], PET_TOUCH.get(key))
+        got = _pair_of(planner, key, [(age_a, _pet_names(entry, letter, 0)), (letter, _pet_names(entry, letter, 1))], entry[3], PET_TOUCH.get(key),
+                       loop=False if key in PET_SEQUENCES else None)
         while len(cache) >= 12:
             cache.pop(next(iter(cache)))
         cache[ck] = got
@@ -3669,7 +4153,7 @@ def _held_pet(pet, psk, carrier, csk, side="l"):
     import face3d as F
     rt = pet["bones"].get("root_trans", {})
     base_q, base_t = psk["root_trans"]["q"], list(psk["root_trans"]["t"])
-    T = min(pet["ticks"], carrier["ticks"])
+    T = min(pet["ticks"], carrier["ticks"]) or pet["ticks"]   # (a carrier's still pose holds through the pet's loop)
     n = max(2, int(round(T * F.ANIM_FPS / 1000)) + 1)
     ticks = [T * i / (n - 1) for i in range(n)]
     at = lambda t: [F._key_at(k, t) for k in rt["pos"]] if "pos" in rt else base_t   # noqa: E731
@@ -3678,6 +4162,9 @@ def _held_pet(pet, psk, carrier, csk, side="l"):
     goal, turn = carrier["bones"].get(side + "_handcontrol0", {}), carrier["bones"].get(side + "_handcontrol0rot", {})
     if "pos" not in goal:
         return pet
+    first = next(iter(((carrier.get("chains") or {}).get(side + "_hand") or {}).get("targets", [])), {})
+    on = (first.get("bone") or F._crc_lookup(first.get("bone_h"))) if first.get("type") == 1 else None   # (1.05: held against the Sim's own bone, the animal
+    # officer's carry: the target is keyed in that bone's frame, which moves with the Sim)
 
     def node(ch, name, t, rest):
         if "rot" in ch:
@@ -3688,6 +4175,13 @@ def _held_pet(pet, psk, carrier, csk, side="l"):
     for t in ticks:
         pq = F._qmul(node(goal, side + "_handcontrol0", t, (0.0, 0.0, 0.0, 1.0)), node(turn, side + "_handcontrol0rot", t, F._HAND_ROT))
         pt = [F._key_at(k, t) for k in goal["pos"]]
+        if on:
+            W = {}
+            F.pose_skeleton(csk, carrier, t, world_out=W)
+            if on not in W:
+                return pet
+            bq, bt = W[on]
+            pq, pt = F._qmul(bq, pq), [a + b for a, b in zip(F._qrot(bq, pt), bt)]
         q = F._qmul(pq, base_q)
         p = [a + b for a, b in zip(F._qrot(pq, at(t)), pt)]
         e = list(F._q_euler(q))

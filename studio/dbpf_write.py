@@ -258,18 +258,53 @@ def _neighbours(keys, i):
     return (keys[j] if j >= 0 else None), (keys[k] if k < len(keys) else None)
 
 
-def curve_slopes(keys):
-    """Slopes for timed keys the way that keeps the curve smooth and never steeper than the keys either side: at each
-    key the change from the key before to the key after over their time apart (the two neighbouring segments'
-    slopes averaged by length), one-sided at the ends. Gives [(in, out)] a millisecond."""
+def _f32(v):
+    """A value as the file stores it (float32), so slopes are worked out from the numbers the checker reads back."""
+    return struct.unpack("<f", struct.pack("<f", v))[0]
+
+
+def _segments(keys):
+    """Each key's segment slopes to the nearest key before and after at another time (None at an end), from the
+    values as stored."""
     out = []
     for i, (t, v) in enumerate(keys):
         a, b = _neighbours(keys, i)
-        a, b = a or (t, v), b or (t, v)
-        dt = b[0] - a[0]
-        v = (b[1] - a[1]) / dt if dt > 0 else 0.0
-        out.append((v, v))
+        v = _f32(v)
+        out.append(((v - _f32(a[1])) / (t - a[0]) if a else None, (_f32(b[1]) - v) / (b[0] - t) if b else None))
     return out
+
+
+def bounded_slopes(keys, slopes):
+    """(Studio 1.06) Slopes held to the checker's rule (cc_check.curve_ok): a key's out slope no steeper than 3 times
+    the segment after it and its in slope no more than 3 times the segment before, so the curve can't swing past the
+    keys over a hold. A little under the limit, for the stored slopes' rounding. Given [(in, out)] a millisecond."""
+    out = []
+    for (d0, d1), (a, b) in zip(_segments(keys), slopes):
+        lim0 = 2.97 * abs(d0) if d0 is not None else 0.0
+        lim1 = 2.97 * abs(d1) if d1 is not None else 0.0
+        out.append((max(-lim0, min(lim0, a)), max(-lim1, min(lim1, b))))
+    return out
+
+
+def curve_slopes(keys):
+    """Slopes for timed keys the way that keeps the curve smooth and never past the keys (Fritsch and Carlson's
+    monotone curve): flat at a key where the curve turns back or a neighbouring segment is flat, else the two
+    neighbouring segments' slopes averaged, at most 3 times the gentler one; one-sided at the ends. Worked out from
+    the values as stored. Gives [(in, out)] a millisecond. (1.04-1.05 averaged by length with no limit, which
+    swung a little past a hold after a quick move.)"""
+    out = []
+    for d0, d1 in _segments(keys):
+        if d0 is None or d1 is None:
+            v = d1 if d0 is None else d0
+            v = v or 0.0
+        elif d0 * d1 <= 0:
+            v = 0.0
+        else:
+            v = (d0 + d1) / 2
+            lim = 3 * min(abs(d0), abs(d1))
+            v = max(-lim, min(lim, v))
+        out.append((v, v))
+    return bounded_slopes(keys, out)
 
 
 def animation(name, skeleton, ticks, channels, data_version=7):
@@ -307,7 +342,7 @@ def animation(name, skeleton, ticks, channels, data_version=7):
     for bone, kind, parts in channels:
         for keys in parts:
             sl = getattr(keys, "slopes", None)
-            sl = [tuple(x) for x in sl] if sl and len(sl) == len(keys) else curve_slopes(keys)
+            sl = bounded_slopes(keys, [tuple(x) for x in sl]) if sl and len(sl) == len(keys) else curve_slopes(keys)
             sl = [(slope_u16(a), slope_u16(b)) for a, b in sl]
             two = any(a != b for a, b in sl)
             parts_slopes.append((keys, sl, two))

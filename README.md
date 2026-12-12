@@ -803,10 +803,12 @@ shows its description, and Lots shows the neighbourhood's own story.
   opens without those parts) and packages for The Sims 3
   or 4; .sims2pack files never installed, archives never unpacked and program
   files in the wrong place; mods that change the same game behaviour in different
-  ways (listed in the order the game reads them, with which one probably wins
-  and why); objects sharing an ID; recolours whose mesh is missing, and shapes
+  ways (listed in the order the game reads them, with which one wins and why,
+  and a note when Downloads is on a FAT32 or exFAT drive, where that order can't
+  be worked out); objects sharing an ID; recolours whose mesh is missing, and shapes
   and materials whose material or texture is missing (checked against Downloads
-  and the game's own files); exact copies and items loaded twice; very large
+  and the game's own files); exact copies, items loaded twice and parts a file
+  lists twice inside itself (the game uses only the first copy); very large
   (2048 px and up) textures and very detailed meshes; and which mods change or
   replace the game itself. **What is it?** shows a file's own texture and what
   kind of item it is (hair or clothing with its ages and gender, an object, a
@@ -1099,7 +1101,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   much memory the game has free, so a smaller false claim is listed as a file the game won't open.
 - **Load order on other drives:** the check works out which clashing file wins from the order Windows lists an
   NTFS drive's files in (names compared in capitals). On a FAT32 or exFAT drive, such as some memory sticks,
-  Windows lists files in about the order they were added, so the winner shown there may be wrong.
+  Windows lists files in about the order they were added, so the winner shown there may be wrong and Load last
+  may not change it. The check says so when Downloads is on such a drive.
 - **TS2 Extender's install step** runs with Windows' permission from the tracker's
   own folder. A program already running as you could change that folder's files
   before you say yes to Windows; anything able to do that could already change your

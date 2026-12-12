@@ -1896,6 +1896,59 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   copied onto their own Sims in kept parts and drawn in the page as an MP4 with the song's own sound. Vroom Vroom:
   23% asked, 0.8% wrong or missed after answering; a 3:22 song drawn in 10 s. Golden run unchanged.
 
+### 1.05, play with baby measured again (11 Dec; plan Part 5)
+- Tummy bite, lift up high and bounce in the air hung frame by frame from carrier bones (_hung_baby, adult woman):
+  root_grip: hands 5-9 cm, but the baby 8-9 cm from the carrier's spine2/neck bones (inside the chest) and bounce
+  in the air 47 cm below 0.96's place; spine2: 10-37 cm clear, lift up high 30-64 cm in front, bounce 20-30 cm
+  low; neck about the same; r_hand_grip past reach (hands 1.1-1.6 m). None matches 0.96's measured bounce, so the
+  game's point is unknown: asked of the research (coordination note). The teen's own bounce hangs on the same
+  answer. All left as they were; nothing changed in code.
+
+### 1.05, the animal officer's carry; bed play set aside (11 Dec; plan Part 5)
+- Carry them (wk): `a2{w,k}-npccop-carry` is a still pose (0 ticks, 30 bones), the pet's half
+  `{w,k}2a-npccop-carry-loopbreathe` a 1,000 ms loop with its root on the floor, as the palm holds. The right hand's
+  target is on the pet's rump (type 2), the left's on the Sim's own spine2 (type 1, offset 0.121, -0.021, 0.374 in
+  that bone's frame). `_held_pet` now hangs the pet from that point as the bone moves (posed each frame), and a
+  still half takes the other half's length. Hands to the pet's nearest bone: 4.0-4.5 cm (puppy and kitten), as the
+  palm holds. The 90 other pairs byte-identical.
+- Bed play (a2a-bed-cuddler/cuddlee-playin, loops 1-4), measured again: the free (type 0) hand targets sit
+  0.5-1.4 m from the shoulder however they're framed (the Sim's space, the root's place, its place and turn, the
+  turn alone), and every weight is 1. So the miss isn't the arm or the slots: which frame the game keeps these in
+  is a question for the research chat (asked in the coordination note). Left as it is.
+
+### 1.05, the tosses start to end; a cat plays dead (11 Dec; plan Part 5)
+- PET_SEQUENCES: "toss" (cat) and "tossup" (puppy, kitten) play start, loop1, loop2 and stop one after another as a
+  one-off (`_pet_names`, the halves joined by `_joined_anim`), in place of loop1 looping. Each part is the same length
+  in both halves (cat 3133, 3400, 2433, 3500 ms; puppy 633, 1100, 1200, 867; kitten 666, 1200, 1200, 600). The
+  cat's loops key only the hand targets on the cat (no handcontrol0 or its weight), so `_joined_anim` now takes a
+  weight a part doesn't key as 0 there, and a bone it doesn't key holds where the part before left it.
+- Measured (adult woman): during the loops the hands are where loop1 alone had them (cat: right hand 2-8 cm, left
+  16-22 cm, as before; up to 30 cm with the cat in the air); the start picks the cat up from the floor (hands 56-66
+  cm off, then 9-11 cm) and the end puts it down. Puppy and kitten: hands 2-17 cm all through. No jump at a join
+  (the biggest frame-to-frame moves are the cat in flight, 23 cm a frame). Every other pair byte-identical
+  (90 hashed: KID_PAIRS and PET_PAIRS for every letter).
+- Play dead for a cat: the game has only `a2f-soc-command-succeedplaydead-short` for the Sim's half, so the cat's
+  entry uses the short pair (`f2a-...-short`). Before, it was offered to cats and couldn't be read.
+
+### 1.05, at the crib: put in, lift out, tuck in (11 Dec; plan Part 5)
+- KID_PAIRS "cribput", "cribget", "cribtuck" (a2b, dist "crib"); the baby's half from CRIB_PARTS, joined by
+  `_joined_anim` (30 keys a second, a turn kept within half a turn across a join), the "hand" parts hung from the
+  carrier's bellytarget_surface over the carrier's same stretch of time (`_cut_anim`, `_hung_baby`), the "crib"
+  parts keyed in slot_crib_0's frame in the carrier's (`_root_framed`). The crib's nodes from object_stage
+  (cribcheap): route_crib_0_n (0.1, 1.0, 0, half a turn), slot_crib_0 (0.3, 0.1024, 0.5, a quarter turn), so the
+  slot is (-0.2, 0.898, 0.5) in the carrier's frame, turned a quarter less a half.
+- Measured (adult woman, baby boy): the put's join moves the baby's pelvis 2.5 cm in one frame (the research's
+  check: 2.4 cm); the lift-out's join 4.0 cm at the fast lift. The biggest frame-to-frame move elsewhere is the
+  put's swing up (7.7 cm a frame, about 2.3 m/s, as in the 4d screenshots). Hands to the nearest baby bone: the
+  put 2-9 cm while holding (to 4.3 s), then letting go; the lift-out 3-10 cm once it has the baby (from 1.5 s);
+  the tuck-in's left hand comes to 6 cm, its right stays 40 cm off (the blanket, which isn't drawn).
+- Game data read: both hand-overs end with the carrier turned half round on the spot (the hips 180 and 178
+  degrees; the left foot's toe points back), as the 4d pick-up shows her walking off with the baby; the root
+  doesn't turn, so the pair's `turned` (from the hips) is what the page adds to the carrier's turn when a
+  hand-over has played to its end. The tuck-in ends as it started.
+- Toddlers' crib clips (a2p-crib-put/get/tuckin, p2a halves, p2o cry loops, the escape) are there too; Studio's crib
+  is for babies only, so they aren't used. The crib's own clips (o2a-crib-*, two bones) aren't played.
+
 ### 1.05, dances as the game does, its fade in copies, repeatable renders (11 Dec; 3D plan A)
 - **Dance as the game does** (Animate, Dances: `studio/web/gamedance.js` decides each move, scene.js plays it,
   `studio_server.game_dance_anim` and `game_dance_pair` give the clips). From the research's chooser decode
@@ -1950,12 +2003,48 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
     (18 / 23 moves); You da one 0.0616 / 0.0608, 0.0819 / 0.0809, 0.0262 / 0.0269; Ghana 0.0776 / 0.0772, 0.1008 /
     0.1009, 0.0580 / 0.0582. The game's shorter fade costs 0.2-2.7% jitter, 6% on Lindy.
   - Peak speeds of the Sims-style copies (the median of each turn's top speed, turns of 10 degrees or more between
-    still moments): the head 73-109 degrees a second on the five clips, against the research's 204 for the game's
-    dance heads; upper arms too few turns (2-5 a clip) and too spiky (87 to 2,408) to compare with its 318. Not
-    tuned: parked until the same measure runs on the game's own dance clips.
+    still moments): the head 73-109 degrees a second on the five clips; the game's own 105 dance clips counted the
+    same way 154 (middle half 105-223), upper arms 325 and 335. The copies' upper arms had too few turns (2-5 a clip)
+    and were too spiky (87 to 2,408) to compare. A copied head moves at half to two-thirds of the game's speed; not
+    tuned (it would exaggerate the dancer's movement; PARKED.md; 1.06's trial below found it wouldn't).
+  - Quick sits: the CDC clip's sits all last 27-32 frames; the only shorter seated run (Hiplet's misread, 8 frames)
+    has the hips lower (0.72 of leg length) than the real sits (0.80-0.89), so the 18-frame rule stays (PARKED.md).
   - The golden run is one clip at a time, so joins between movements aren't in it.
 - **Tried, not adopted:** "Use the closest for the rest" for music video questions: on Vroom Vroom's 143
   questions the performer wasn't in the shot for 94, and the closest was right in 36 of the other 49 (PARKED.md).
+
+### 1.06, Sims style's pace (11 Dec; 3D plan A; on at 0.5, the owner's choice)
+- **What slows Sims style**: each move, key to key, measured on the five golden clips (8 s each) and the game's 105
+  solo dance clips (top speed, size and length of every turn of 10 degrees or more between still moments, and the
+  share of frames moving faster than 20 degrees a second). Medians:
+
+  | | head speed | head move | head moving | forearm speed | forearm moving |
+  |---|---|---|---|---|---|
+  | The game's dances | 154 | 11.4 deg | 74% | 210, 232 | 76%, 77% |
+  | Copy as it is | 103 | 13.5 deg | 77% | 319, 310 | 77%, 76% |
+  | Sims style | 85 | 10.6 deg | 83% | 165, 136 | 84%, 80% |
+
+  A move is the same size as the game's: Sims style is slower because each move is spread over the whole time to
+  the next pose, so the body is almost never still. The plain copy is faster than Sims style, so a quicker Sims
+  style moves nearer the dancer, not past them.
+- **`CAPTURE.pace`** (scene.js; `M.easeBetween`'s new `span`): each move is made in that share of its time, the
+  pose before held first, so it still arrives on its key (the beat). 1 is as before (byte-identical: the old
+  formula). Golden clips, Sims style, err2 at pace 1 / 0.75 / 0.6 / 0.5: Hiplet 0.0549 / 0.0554 / 0.0568 / 0.0582,
+  JumpStyle 0.0651 / 0.0661 / 0.0676 / 0.0690, You da one 0.0608 / 0.0613 / 0.0629 / 0.0644, Ghana 0.0772 / 0.0787
+  / 0.0803 / 0.0815, Lindy 0.0686 / 0.0747 / 0.0793 / 0.0703 (varies run to run). Speeds and stillness at 0.75 /
+  0.6 / 0.5: head 98 / 100 / 106 deg/s, moving 81% / 76% / 73%; forearms 175, 162 / 163, 166 / 158, 189.
+- **Why only a fifth faster**: with the game-move blend off (`CAPTURE.match`), pace 0.5 nearly doubles the head
+  (48 to 88 deg/s on Hiplet and You da one): most of a Sims-style head's speed comes from the matched game moves,
+  which keep their own timing. Speeding those up too would play the game's own moves faster than the game does.
+- **For the owner**: side-by-side video (You da one, Sims style as it is on the left, pace 0.5 on the right):
+  `plan-a-pace-trial.webm` in the plan chat's notes folder. The owner chose it (11 Dec): 0.5 is the default.
+- **Golden run with 0.5 as the default** (Sims style only; plain copying doesn't go through the pace), err2, err3,
+  jitter: Hiplet 0.0582, 0.0848, 0.0551; JumpStyle 0.0690, 0.0964, 0.0769; You da one 0.0644, 0.0860, 0.0321; Ghana
+  0.0815, 0.1058, 0.0627, each the same as the trial at 0.5; Lindy 0.0881, 0.1197, 0.1487 (varies run to run).
+  Head 106 deg/s, moving 72%; forearms 172 and 189 deg/s, moving 68% and 69%.
+- **Saved scenes and kept copies**: a scene with a Sims-style copy and two plain copies (the second kept after the
+  first) made at pace 1, saved through the tracker and opened again at 0.5, comes back with every value of every
+  copy as saved, and plays. Copying runs only when a copy is made, never when a scene opens.
 
 ### 0.78, the deep check in the tracker's Downloads check (10 Dec, overnight run)
 - The owner agreed (10 Dec) that Studio's checker joins the tracker's Downloads check as a deep check. Running
@@ -2047,6 +2136,19 @@ the request limit being 4 MB) into `<data>/studio/gamesong.part`, then `/api/stu
   and without lit (those read in the 38 s allowed, up to lot 77): lots 11, 18 and 49 change (1, 2 and 6 pictures, e.g.
   lightingfloorquaint-shade-beigelit, lightingtabledesginershade-plainshadeon); nothing else on any lot changes.
   Pictures of Lot 49's quaint floor lamp by daylight and at night in the plan notes.
+- Things moving (lot.json "moves"; LOT_LOOPS, LOT_DOORS): 6,671 object clips in the game; doors play o-door-open-cw
+  and -ccw (25 frames, 0.84 s, keying r_door_rot), fans o-ceilingfan-spinlow-loop (44 frames), the windmill
+  o-windmillloopslow (174). Each moving mesh is hung on its node, so a frame is the node's turn and shift from rest,
+  sent as P D P^-1 in the scene (the lot's place P); the page poses them as bones (30 a second). A one-leaf door's
+  two clips swing opposite ways on every door tried; which way is from its route spots (route_door_0_n/_s, a
+  diagonal door's _nw/_se). The game keeps two records per doorway (one per side, turned to face, or two the same),
+  each the whole door: the first is drawn (Pleasantview, first 50 lots: 226 moving doors). The installed
+  neighbourhoods' lots have 11 grandfather clocks (kept still, bone-weighted) and no fans or windmills.
+- Moving textures (_uv_anim): 172 of the game's 19,281 materials move theirs, 83 as a strip of pictures ("tile",
+  e.g. lightingwallcolonial_flame_lit 4 by 1 at 10 a second, pinballmachineshark_score 4 by 20 at 15) and 89 slid
+  ("transform"). A flame's mesh spans the whole strip (u and v 0 to 1), so one picture is shown at a time. 11 of
+  Pleasantview's lots have one; on Lot 36's pinball machine only its score display changes between frames
+  (703 pixels, nothing else).
 - Foundation brick sides: already drawn since 0.88 (wall kind 23, "foundationbrick" from the catalogue scripts).
 - Bowl: moved from the hand's reach onto the table's nearest slot_table_eat_ point (within 0.3 m; none at the dining
   set's between-tile places, so it stays put there).
@@ -2863,3 +2965,59 @@ decide `PHOTO_HAIR_SHAPE`.
   and windows in place and in their colours; a house's front fence. Tests: the record reader (both layouts,
   damaged and cut-short records), the turn, the scene's lot setting, the shell unchanged without things.
 - Also: the furniture-prop route (knitting, bowls) traced and written into PARKED.md; not built tonight.
+
+## Code review of 1.03-1.05 (11 Dec, plan Part 5)
+Three fresh-eyes read-only reviews (playback, Studio server and Scene, dances and music video), each finding checked
+against the code first. Fixed:
+- `faced_forward` turned a free hand target's turn node (`l_handcontrol0rot`) as well as the target, so both hands of
+  the children's chair idles came out half round (checked on cuskel with the game's two chair clips: 180° before,
+  0.0° after). It now runs inside the body pose's error guard too.
+- `trimmed_anim` re-timed every channel but the plain reach weight; a partly held arm blended a bone twice where
+  the forearm's parent is the upper arm (not on the game's skeletons); `pair_frames` rounded its frame count to even
+  where `anim_frame_count` rounds half up (clips exactly half a frame long now get their last frame).
+- face_regress anims, main 56d47fd against the fixes: 10 of 1,838 changed, all explained: the four child chair
+  poses (hands turned round, fingertips up to 80 mm), and six pair clips exactly half a frame long (holdhands 322.5,
+  c2c apologise 256.5, c2c cheerup 214.5, bedspoon) gaining their last frame (sampled frames identical; the 2° the
+  tool shows is its rounding floor). Offers 71 of 71 identical.
+- Stop in a game-style dance chose its ending from the chooser's state after the move it had already picked and
+  then dropped: each pick now notes the state before it (`mark`), and Stop ends from that.
+- A couple pose saved before 1.04 whose partner never opened kept `oneSpot` on the record, which the server refuses,
+  so every autosave failed: it isn't saved now.
+- `lot_tables` saved a half-read copy when a package couldn't be read: such a read isn't saved, so it's read again.
+- The film grain is seeded (a music video carried on later keeps its grain); `okToDrop` asks when it can't tell;
+  gamedance.js's header no longer says game dances repeat (each Dance press is a new seed).
+- Left: `lot_thing` draws a lamp taken off a lit lot unlit; the lot tables' signature doesn't see a new package
+  inside an existing Catalog folder; a damaged scene graph could recurse in `node_skeleton` (game files only).
+
+## Part 5 closing pass (11 Dec, evening, plan chat)
+
+- **Against the 7.83 release** (face_regress on a scratch copy of the Legacy saves): every Sim, 23,641 outputs: no face
+  or baby's face changed; only whole bodies (1,801), body poses (1,687) and animations (1,686) differ, as Parts 1, 2
+  and D meant (the same 18 template Sims fail to draw in both). Offers: nothing lost except children's and toddlers'
+  Relaxing in bed, lost in 1.04 part D (each age's own clip, and the game has none for them): given back, the
+  adults' clip at their size as 7.83 had it. Gained since 7.83: cry, elder idles, body poses, uses, crib and pet pairs.
+- **The 4b in-game checks** (notes folder `4b-ingame-findings.md`): Studio's dining-chair sit matches the game's side
+  view (upright, thighs level, hands on the thighs, feet under the knees); Stop in a game-style dance matches the
+  game's (the move finishes, one transition, then still).
+- **Fresh-eyes review fixes** (four reviewers, by area):
+  - `_two_bone` brings the world pose up to date after the hand's own turn, so a target on a bone under that hand
+    (the other hand on `r_hand_grip`) is found where the reached hand is.
+  - `over_base` keeps the base's reach chains and plain reach weights where the half has none (sofa pairs over the
+    chair idle keep the thigh target's bone).
+  - `node_skeleton` cuts a parent link that would close a loop (a damaged scene graph recursed in `_skeleton_world`),
+    and a parent that isn't in the graph.
+  - `frame_times`: a clip played once has its end (the pose the game holds, R6) as its last frame, the count kept.
+  - The writer's slopes are monotone (Fritsch and Carlson) from the values as stored (float32), and slopes it's given
+    are held to the checker's rule; the checker's rule is per segment (out slope at most 3 times the segment after,
+    in slope 3 times the one before): a quick move's slope carried into a hold, which bulged to 4.3 times the step,
+    is refused. Stricter, never looser.
+  - `_joined_anim` counts only a first target as held without a weight (as `hand_weights`); `_held_pet` finds a
+    chain bone given only by its hash.
+  - Page: a first tick timed before t0 holds frame 0 (it read before frame 0, NaN bones); the bigger view carries on
+    a clip when drawn again; an overdue elder shows "no Sim days left"; aspiration at -99 or lower is "Failure";
+    "age bar" for the countdown everywhere players read it.
+  - Studio's scene.js findings (nine) went to session A.
+- **face_regress, main 6554f66 against these fixes:** offers 4 of 71 changed (children and toddlers gain Relaxing in
+  bed); hashes 1 of 63 (a toddler's object pose list); anims 50 of 1,843, all one-offs' last frame (moves and pet
+  animations, up to 26 mm on the pets' Attention end, otherwise the tool's 2° rounding floor) and the four new child
+  and toddler relax poses.

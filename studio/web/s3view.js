@@ -22,6 +22,7 @@ uniform vec3 L[8]; uniform vec3 K[8]; uniform float gain;
 // (step 4, G11) skinning on the graphics card, the same sums as f3dView's pose(): each point into its 4 bones by the
 // mesh's bind pose and out to where the bones are now, mixed by its weights; bones not posed are left out
 in vec4 bi; in vec4 bw; uniform int skinned; uniform vec4 B[288]; uniform float H[96];
+uniform vec4 uvx;   // (1.05, C) a moving texture's place: its picture scaled by xy and moved by zw (1, 1, 0, 0: as made)
 out vec2 vt; out vec3 vc; out float wz; out float wn;
 vec3 xf(int b, vec3 v, float w1) { vec4 r0 = B[3 * b], r1 = B[3 * b + 1], r2 = B[3 * b + 2]; return vec3(dot(r0.xyz, v) + r0.w * w1, dot(r1.xyz, v) + r1.w * w1, dot(r2.xyz, v) + r2.w * w1); }
 vec3 turn(vec3 q) { float x = q.x * rot.x - q.y * rot.y, y = q.x * rot.y + q.y * rot.x; return vec3(x, y * rot.z - q.z * rot.w, y * rot.w + q.z * rot.z); }
@@ -40,7 +41,7 @@ ${ZCLIP}void main() {
   vec3 nn = vec3(place.z * N.x - place.w * N.y, place.w * N.x + place.z * N.y, N.z);
   vec3 q = turn(pp - vec3(frame.x + pan.x, pan.y, frame.y)), m = turn(nn), dif = vec3(0.0);
   for (int i = 0; i < 8; i++) dif += K[i] * max(dot(m, L[i]), 0.0);
-  vc = min(gain * dif, vec3(1.0)); vt = t;
+  vc = min(gain * dif, vec3(1.0)); vt = t * uvx.xy + uvx.zw;
   wz = pp.z; wn = q.y;   // (13d: its height, and how far in front of what the camera looks at)
   float depth = dist - q.y;
   gl_Position = vec4(-q.x * frame.z, q.z * frame.z * frame.w, zclip(depth, dist, zr), depth);
@@ -157,6 +158,17 @@ void main() {
     return [v[0] + w * tx + (y * tz - z * ty), v[1] + w * ty + (z * tx - x * tz), v[2] + w * tz + (x * ty - y * tx)];
   };
 
+  // (1.05, C) where a moving texture is now, as the game's materials move them (stdMatTextureCoordAnimMode): "tile",
+  // a strip of nx by ny pictures shown one after another, fps a second (a candle's flame), the mesh's points spanning
+  // the whole strip; or "move", slid from (x0, y0) to (x1, y1) speed times a second, sawtooth, triangular or sine.
+  // s: the time in seconds (1.06 review: a video's own frame time, view.clock; the clock on the wall when live)
+  const uvAt = (a, s = performance.now() / 1000) => {
+    if (!a) return [1, 1, 0, 0];
+    if (a.tile) { const [nx, ny, fps] = a.tile, i = Math.floor(s * fps) % Math.max(1, nx * ny); return [1 / nx, 1 / ny, (i % nx) / nx, Math.floor(i / nx) / ny]; }
+    const [x0, y0, x1, y1, sp, wave] = a.move, f = ((s * sp) % 1 + 1) % 1;
+    const w = wave === "triangular" ? 1 - Math.abs(2 * f - 1) : wave === "sine" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * f) : f;
+    return [1, 1, x0 + (x1 - x0) * w, y0 + (y1 - y0) * w];
+  };
   function S3View(canvas, stages, opts = {}) {
     canvas.width = opts.size[0]; canvas.height = opts.size[1];
     const gl = canvas.getContext("webgl2", {antialias: true, alpha: false, preserveDrawingBuffer: true});
@@ -170,7 +182,7 @@ void main() {
     const shadows = new Map();   // actor: {tex: [a, b], fbo: [a, b], half, dirty}
     const setup = () => {
       prog = program(VS, FS);
-      loc = Object.fromEntries(["frame", "rot", "cut", "place", "pan", "blend", "dist", "L", "K", "gain", "tex", "skinned", "B", "H", "ghost", "eyeTex", "topTex", "eyes", "eyeOff", "clip", "zr", "terr", "trep", "tmap", "tdet"].map(k => [k, gl.getUniformLocation(prog, k)]));
+      loc = Object.fromEntries(["frame", "rot", "cut", "place", "pan", "blend", "dist", "L", "K", "gain", "tex", "skinned", "B", "H", "ghost", "eyeTex", "topTex", "eyes", "eyeOff", "clip", "zr", "terr", "trep", "tmap", "tdet", "uvx"].map(k => [k, gl.getUniformLocation(prog, k)]));
       Object.assign(loc, {p: gl.getAttribLocation(prog, "p"), t: gl.getAttribLocation(prog, "t"), n: gl.getAttribLocation(prog, "n"),
                           bi: gl.getAttribLocation(prog, "bi"), bw: gl.getAttribLocation(prog, "bw")});
       bgProg = program(BG_VS, BG_FS);
@@ -247,7 +259,7 @@ void main() {
       }
       const skin = m.rig ? {idx: new Uint8Array(bytes(m.rig.idx)), w: new Float32Array(bytes(m.rig.w)), joints: new Float32Array(bytes(m.rig.joints))} : null;
       return toCard({pos, uv, nor, tri, count: tri.length, tex: null, solid: m.solid, tested: m.tested, layers: m.layers, morph: m.morph,
-                     light: m.light || 0.4, oneside: !!m.oneside, ground: !!m.ground, wall: !!m.wall, roof: !!m.roof, repeat: !!m.repeat, terr: m.terr || null, cutAt: +m.cut || 0, type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2, skin});
+                     light: m.light || 0.4, uvanim: m.uvanim || null, oneside: !!m.oneside, ground: !!m.ground, wall: !!m.wall, roof: !!m.roof, repeat: !!m.repeat, terr: m.terr || null, cutAt: +m.cut || 0, type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2, skin});
     };
     // every stage's parts: outfit, face, then hair (a piece of furniture: its "body" parts and see-through "hair")
     let parts = [];
@@ -618,7 +630,9 @@ void main() {
       const cl = v => Math.max(-1, Math.min(1, +v || 0));
       for (const pt of parts) if (pt.actor === actor && pt.eyeAxes) { const L = pt.eyeAxes.left, U = pt.eyeAxes.up; pt.eyeOff = [cl(x) * L[0] + cl(y) * U[0], cl(x) * L[1] + cl(y) * U[1]]; }
     };
-    const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], range, gl, poseActor, centre, express, gaze, project, unproject, placed, places, webgl2: true,
+    // (1.06 review) usual: the usual lens's distance (lens puts it back); clock: the time moving textures are drawn at,
+    // in seconds (a video sets each frame's; null, the clock on the wall)
+    const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], usual: DIST, clock: null, range, gl, poseActor, centre, express, gaze, project, unproject, placed, places, webgl2: true,
       addStage, dropStage, swapStage,
       frame: {s, cx, cz}, setLights, gpuSkin: gpu,
       // (0.72) the camera's distance from what it looks at (m): Create-a-Sim's face camera is 0.67 m away, against the
@@ -653,6 +667,7 @@ void main() {
         };
         const drawPart = (pt, ghost) => {
           const pl = places[pt.actor] || {x: 0, y: 0, turn: 0};
+          gl.uniform4f(loc.uvx, ...uvAt(pt.uvanim, view.clock ?? performance.now() / 1000));
           gl.uniform4f(loc.clip, ...clipOf(pt), 0);
           gl.uniform4f(loc.place, pl.x || 0, pl.y || 0, Math.cos(pl.turn || 0), Math.sin(pl.turn || 0));
           gl.bindTexture(gl.TEXTURE_2D, pt.tex);

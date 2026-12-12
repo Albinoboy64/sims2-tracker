@@ -886,8 +886,10 @@ def anim_keys(r, count, kind, comp, dur, name):
 
 
 def curve_ok(keys, name):
-    """(1.04) Each key's slopes no steeper than the segments either side of it (with room for the stored slopes'
-    rounding), so the game's curve between keys can't swing far past them; the writer's curve_slopes always is."""
+    """(1.04; per segment from 1.06) Each key's out slope no steeper than 3 times the segment after it, and its in
+    slope no more than 3 times the segment before (with room for the stored slopes' rounding), so the game's curve
+    between keys can't swing far past them (a quick move's slope carried into a long hold); a slope at an end with
+    no segment that side must be flat. The writer's slopes (dbpf_write.bounded_slopes) always are."""
     for i, (t, v, (a, b)) in enumerate(keys):
         j = i - 1
         while j >= 0 and keys[j][0] == t:      # the nearest keys at another time (as dbpf_write._neighbours)
@@ -895,10 +897,10 @@ def curve_ok(keys, name):
         k = i + 1
         while k < len(keys) and keys[k][0] == t:
             k += 1
-        near = [abs(keys[x][1] - v) / (abs(keys[x][0] - t)) for x in (j, k) if 0 <= x < len(keys)]
-        steep = max(near, default=0.0) * 1.01 + 1e-9
-        if abs(a) > steep or abs(b) > steep:
-            raise Bad(f"The animation channel “{name}” has a curve steeper than its keys.")
+        for slope, x in ((a, j), (b, k)):
+            seg = abs(keys[x][1] - v) / abs(keys[x][0] - t) if 0 <= x < len(keys) else 0.0
+            if abs(slope) > 3 * seg * 1.01 + 1e-9:
+                raise Bad(f"The animation channel “{name}” has a curve steeper than its keys.")
 
 
 # ---------------------------------------------------------------- other resources
