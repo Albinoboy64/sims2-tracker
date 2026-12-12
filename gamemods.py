@@ -173,11 +173,12 @@ def _program_version(exe):
     return _cache[key]
 
 
-def scan(install, confirmed=False, exe=None):
+def scan(install, confirmed=False, exe=None, downloads_known=None):
     """The First-Born fix state for one install:
     {install, kind, tsbin, files, fix: 'official' | 'extender' | 'rpc' | 'manual' | None, extender, rpc,
      extender_version, version, checked}.
-    `confirmed` is the owner's own "I've fixed this another way" tick. TSBin is listed every time (one folder: a
+    `confirmed` is the owner's own "I've fixed this another way" tick; `downloads_known` {recommended fix id: [files]}
+    the recommended fixes the last Downloads check found (knownmods' "recommended"). TSBin is listed every time (one folder: a
     mod updated in place doesn't change the folder's time, I-GH1); only the program's version is cached."""
     exe = exe or _rig.game_exe(install) or discovery.game_exe(install)   # any other layout: its newest pack's program
     tsbin = os.path.dirname(exe) if exe else None
@@ -213,6 +214,9 @@ def scan(install, confirmed=False, exe=None):
     out["legacy"] = base["kind"].startswith("legacy")
     out["fixer"] = out["legacy"] and fixer_found(install)
     out["ikea"] = discovery.has_ikea(install) if out["legacy"] else None
+    out["plugins"] = plugins(tsbin, base["kind"], extender)
+    out["bodyshop"] = bodyshop(install, base["kind"])
+    out["downloads_known"] = dict(downloads_known or {})
     out["recommended"] = recommended(out)
     return out
 
@@ -264,23 +268,153 @@ RECOMMENDED = [
 ]
 
 
+# Mod program files people put next to the game (TSBin, or TSBin\mods for Sims2RPC), known by their SHA-256 and, failing
+# that, by their file name (I-GF2, I-CC9, gameplay mods by name). Hashes from each author's own release (12 Dec 2026):
+# GitHub's published SHA-256 for spockthewok's files (no download needed), and LazyDuchess' and Visible Hood FX's files
+# read once with the owner's yes (never kept). All of these are made for the Ultimate Collection and disc copies' Mansion
+# & Garden program. On the Legacy Collection TS2 Extender's own build does the job of the four marked legacy_extender
+# (masterlist "Legacy Version" links and TS2 Extender's notes); its Object Limit link also points to TS2 Extender, whose
+# notes never mention an object limit, so that isn't claimed. Nothing here is ever loaded, run or moved: the tracker only reads names and hashes.
+PLUGINS = [
+    {"id": "objlimit", "name": "Object Limit Fix", "author": "spockthewok", "recommended": "objlimit",
+     "files": ("ts2objectlimitfix.asi",), "sha256": {"8e7b963fc75ad8a479567480496608474bcad01f68bfab9e0ee2cebe43df7163": "1.0.0"},
+     "editions": ("ultimate", "disc"), "what": "stops Build and Buy crashes with a lot of custom content"},
+    {"id": "memcap", "legacy_extender": True, "name": "Pink flashing fix (TS2MemCapRemover)", "author": "spockthewok",
+     "files": ("ts2memcapremover-v1.asi", "ts2memcapremover-v2.asi"),
+     "sha256": {"189c455d289be92c40eea1401a4b63d21b82047d0c402884a2768401b910155c": "1.0.0, first file",
+                "af96e0eaeea13b500fae1d80976626a8b1ef305ab1fc8b1509c1957cd31bf618": "1.0.0, second file"},
+     "editions": ("ultimate", "disc"), "extender_has": True, "what": "stops pink flashing on 64-bit Windows"},
+    {"id": "randomizer", "legacy_extender": True, "name": "Randomizer Fixes (First-Born fix)", "author": "LazyDuchess",
+     "files": ("randomizer.asi",), "sha256": {"c2dcd08eb81d06024be4b5e05ae273dd02097ebc6bc7cef56a6ce7e6d0989a90": "May 2021"},
+     "editions": ("ultimate", "disc"), "extender_has": True, "what": "fixes First-Born Syndrome"},
+    {"id": "makeuplag", "legacy_extender": True, "name": "CAS Makeup Lag Fix", "author": "LazyDuchess",
+     "files": ("ts2-makeup-lag-fix.asi",), "sha256": {"7d48c1e04ab2497147e7112da4e78cbb4889d6a43e3bc2198bb170e440d229b6": "June 2024"},
+     "editions": ("ultimate", "disc"), "extender_has": True, "what": "stops make-up and accessories being slow in Create-a-Sim"},
+    {"id": "rpclib", "legacy_extender": True, "name": "RPCLib", "author": "LazyDuchess",
+     "files": ("rpclib.asi",), "sha256": {"8d2f41b79cc7d058a99281eef2eed874d773e0e18a6147bc643bc0694003a1f9": "February 2022"},
+     "editions": ("ultimate", "disc"), "what": "stops \"too many iterations\" errors, with sharper lot imposters"},
+    {"id": "vhfx", "name": "Visible Hood FX", "author": "spockthewok",
+     "files": ("ts2visiblehoodfx.asi",), "sha256": {"a5a9f6a21fcdf04b78000c6d7b38d08450ea50a2db70ac74ddecb9e008931760": "2.1.0"},
+     "editions": ("ultimate", "disc"), "what": "shows the neighbourhood's bridges, effects and decals around a lot"},
+]
+PLUGIN_BY_ID = {p["id"]: p for p in PLUGINS}
+EDITION_WORDS = {"legacy": "the Legacy Collection", "ultimate": "the Ultimate Collection", "disc": "disc copies"}
+# Body Shop Installer for the Legacy Collection (CroconawSims, Update 6, 7 Dec 2026; read from its own source code with
+# the owner's yes): Inno Setup puts TS2BodyShop.exe in <game>\EP9\CSBin, with its optional BodyShopHack.dll and
+# BodyShopLauncher.exe beside it, and unins000.exe in the game folder. The Legacy Collection has no CSBin of its own.
+BODYSHOP_DIR = os.path.join("EP9", "CSBin")
+BODYSHOP_FILES = ("ts2bodyshop.exe", "bodyshophack.dll", "bodyshoplauncher.exe")
+_PLUGIN_HASH = {}   # path -> ((mtime_ns, size), SHA-256)
+PLUGIN_MAX = 64 << 20   # an add-on file bigger than this isn't hashed (the real ones are under 100 KB)
+
+
+def _sha256(path):
+    try:
+        st = os.stat(path)
+        key = (st.st_mtime_ns, st.st_size)
+        got = _PLUGIN_HASH.get(path)
+        if got and got[0] == key:
+            return got[1]
+        if st.st_size > PLUGIN_MAX:
+            return None
+        h = hashlib.sha256()
+        with open(path, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+        if len(_PLUGIN_HASH) > 256:
+            _PLUGIN_HASH.clear()
+        _PLUGIN_HASH[path] = (key, h.hexdigest())
+        return h.hexdigest()
+    except OSError:
+        return None
+
+
+def plugins(tsbin, kind, extender=False):
+    """The known mod program files next to the game (TSBin and its mods folder), read-only: [{id, name, author, file, where
+    ("TSBin" or "TSBin\\mods"), version (from its hash, or None for another build), status ("ok", "other_edition"
+    or "extender_has"), why}]. By hash first, then by name; a file of any other name is never claimed."""
+    if not tsbin:
+        return []
+    ed = (kind or "").split("-")[0]
+    by_hash = {h: (p, v) for p in PLUGINS for h, v in p["sha256"].items()}
+    by_name = {n: p for p in PLUGINS for n in p["files"]}
+    out = []
+    for where, folder in (("TSBin", tsbin), ("TSBin\\mods", os.path.join(tsbin, "mods"))):
+        for f in _listing(folder):
+            low = f["name"].lower()
+            if not low.endswith(".asi"):
+                continue
+            digest = _sha256(os.path.join(folder, f["name"]))
+            p, version = by_hash.get(digest, (None, None))
+            if p is None:
+                p = by_name.get(low)
+            if p is None:
+                continue
+            item = {"id": p["id"], "name": p["name"], "author": p["author"], "file": f["name"], "where": where,
+                    "version": version, "status": "ok", "why": None}
+            if ed in EDITION_WORDS and ed not in p["editions"]:
+                item["status"] = "other_edition"
+                item["why"] = (f"made for {' and '.join(EDITION_WORDS[e] for e in p['editions'])}, not {EDITION_WORDS[ed]}'s program, "
+                               "so it may stop the game from starting or simply do nothing."
+                               + (" TS2 Extender does this job here." if ed == "legacy" and p.get("legacy_extender") else ""))
+            elif p.get("extender_has") and extender:
+                item["status"] = "extender_has"
+                item["why"] = "TS2 Extender already includes this fix, so this file isn't needed alongside it."
+            out.append(item)
+    return out
+
+
+def bodyshop(install, kind):
+    """Body Shop Installer's files in this copy (read-only): {"found": bool, "files": [names], "other_edition": bool}.
+    On the Legacy Collection TS2BodyShop.exe in EP9\\CSBin is its doing; on another edition only its own add-on
+    files (BodyShopHack.dll, BodyShopLauncher.exe) are, since that edition's own Body Shop may sit in a CSBin too."""
+    out = {"found": False, "files": [], "other_edition": False}
+    if not install:
+        return out
+    names = {f["name"].lower(): f["name"] for f in _listing(os.path.join(install, BODYSHOP_DIR))}
+    ed = (kind or "").split("-")[0]
+    if ed == "legacy":
+        out["files"] = [names[n] for n in BODYSHOP_FILES if n in names]
+        out["found"] = "ts2bodyshop.exe" in names
+    else:
+        out["files"] = [names[n] for n in BODYSHOP_FILES[1:] if n in names]
+        out["found"] = out["other_edition"] = bool(out["files"])
+    return out
+
+
 def recommended(state):
     """The recommended fixes for one install's edition: [{id, name, author, url, what, note, status, why}], where
-    status is "found" (TS2 Extender seen next to the game), "for" (suits this copy), "not_needed" (Sim Shadow Fix with
-    DXVK's d3d9.dll next to the game) or "not_for" (another edition's, or the edition is unknown). Never "found" for a
-    fix the tracker can't see."""
+    status is "found" (seen next to the game, or in Downloads at its last check: `state["downloads_known"]`
+    {recommended id: [files]}), "for" (suits this copy), "not_needed" (Sim Shadow Fix with DXVK's d3d9.dll next to the
+    game), "not_for" (another edition's, or the edition is unknown) or "found_not_for" (another edition's, and found
+    here). Never "found" for a fix the tracker can't see."""
     ed = (state.get("kind") or "unknown").split("-")[0]
     names = {f["name"].lower() for f in state.get("files") or []}
+    seen = {}   # recommended id -> where it was found, in words
+    for p in state.get("plugins") or []:
+        rid = PLUGIN_BY_ID.get(p["id"], {}).get("recommended")
+        if rid:
+            seen.setdefault(rid, f"{p['file']} is next to the game" + (f" (version {p['version']})" if p.get("version") else ""))
+    if (state.get("bodyshop") or {}).get("found"):
+        seen["bodyshop"] = "its files are in the game's EP9\\CSBin folder"
+    for rid, files in (state.get("downloads_known") or {}).items():
+        seen.setdefault(rid, "it was in Downloads at the last Downloads check")
     out = []
     for r in RECOMMENDED:
         item = {k: r[k] for k in ("id", "name", "author", "url", "what", "note")}
+        where = seen.get(r["id"])
         if ed not in r["editions"] and set(r["editions"]) != set(EVERY):   # an unknown edition: only those for every one
-            item["status"], item["why"] = "not_for", (r.get("not_for") if ed in EVERY
-                                                      else "the tracker can't tell which edition this copy is")
+            why = r.get("not_for") if ed in EVERY else "the tracker can't tell which edition this copy is"
+            if where and ed in EVERY:
+                item["status"], item["why"] = "found_not_for", f"{where}, but {why}"
+            else:
+                item["status"], item["why"] = "not_for", why
         elif r["id"] == "extender" and state.get("extender"):
             item["status"], item["why"] = "found", "found next to the game"
         elif r["id"] == "shadow" and "d3d9.dll" in names:
             item["status"], item["why"] = "not_needed", "DXVK (d3d9.dll) is next to the game, and the fix isn't needed with it"
+        elif where:
+            item["status"], item["why"] = "found", where
         else:
             item["status"], item["why"] = "for", None
         out.append(item)

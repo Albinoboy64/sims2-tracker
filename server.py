@@ -93,6 +93,7 @@ SUBJECT_RE = re.compile(r"(family:\d+|[0-9a-f]{8})")
 HOOD_KEY_RE = re.compile(r"\d+~(?![. ])[^/\\:*?\"<>|]{1,80}(?<![. ])")
 VERSION_ID_RE = re.compile(r"\d{8}-\d{6}-[0-9a-f]{4}")
 log = logging.getLogger("tracker")
+_DOWNLOADS_KNOWN = {}   # kept Downloads check -> ((mtime_ns, size), {recommended fix id: [files]}) (Handler._downloads_known)
 HEADLESS = sys.stdout is None  # started with pythonw (the portable app): no console window
 PORTABLE = os.path.isdir(os.path.join(os.path.dirname(HERE), "runtime"))
 UPDATER = updater.Updater(VERSION, HERE, PORTABLE)
@@ -1954,7 +1955,8 @@ class Handler(BaseHTTPRequestHandler):
         copies = discovery.same_edition(location, discovery.cached_installs()) if location else []
         ask_copy = (len(copies) > 1 and not any(any(discovery.same_path(c, r) for c in copies) for r in self.store.last_runs())
                     and not any(discovery.same_path(c, self.store.setting("game_copy")) for c in copies))
-        state = gamemods.scan(install, bool(self.store.setting(gamemods.setting_key(install), False)))
+        state = gamemods.scan(install, bool(self.store.setting(gamemods.setting_key(install), False)),
+                              downloads_known=self._downloads_known(location))
         record = self.store.setting(gamemods.record_key(install))
         user_dir = location if location and os.path.isdir(location) else None
         br = bridge.status(user_dir)
@@ -2581,7 +2583,8 @@ class Handler(BaseHTTPRequestHandler):
             total, rest = max(t_game + t_scan + t_used, 1e-6), 0.99 - first
             game.ready(lambda p: prog(first + rest * p * t_game / total))
             rep = ccscan.scan(folder, game, lambda p: prog(first + rest * (t_game + p * t_scan) / total), stop=lambda: job.get("stop"),
-                              cache=cache, save=self._cc_cache_saver(inst_id, folder), planned=planned)
+                              cache=cache, save=self._cc_cache_saver(inst_id, folder), planned=planned,
+                              copy=self._game_copy(os.path.dirname(folder)))
             if deep and rep.get("exists"):   # (Studio 0.78) every resource read to its end, on the player's click
                 job["phase"], base = "deep", job["progress"]
                 kept = ccscan.deep(rep, planned, lambda p: job.__setitem__("progress", round(min(base + (0.97 - base) * p, 0.97), 3)),
@@ -3311,6 +3314,48 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, ValueError, AttributeError):
             return {}
         return {k: v for k, v in names.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(names, dict) else {}
+
+    def _game_copy(self, location):
+        """What the Downloads check needs to know about the copy of the game a user folder plays (knownmods.find): its
+        edition and the known mod program files next to it. Read-only; {} when the install isn't found."""
+        try:
+            install = face3d.install_for(location)
+            if not install:
+                return {}
+            exe = gamemods._rig.game_exe(install) or discovery.game_exe(install)
+            kind = gamemods.install_kind(install)
+            programs = {p["id"] for p in gamemods.plugins(os.path.dirname(exe), kind)} if exe else None
+            return {"edition": kind.split("-")[0], "programs": programs}
+        except Exception:  # noqa: BLE001 - the check still runs without it
+            log.exception("Couldn't tell which copy of the game this Downloads folder belongs to")
+            return {}
+
+    def _downloads_known(self, location):
+        """The recommended fixes the last Downloads check found in this user folder's Downloads (I-GF2): {recommended
+        fix id (gamemods.RECOMMENDED): [files]}. The kept result is read again only when it changes."""
+        inst = next((i for i in self.store.instances() if location and discovery.same_path(i["path"], location)), None)
+        if not inst:
+            return {}
+        path = self._cc_saved(inst["id"])
+        try:
+            st = os.stat(path)
+        except OSError:
+            return {}
+        key = (st.st_mtime_ns, st.st_size)
+        hit = _DOWNLOADS_KNOWN.get(path)
+        if hit and hit[0] == key:
+            return hit[1]
+        out = {}
+        try:
+            with open(path, encoding="utf-8") as f:
+                for e in (json.load(f).get("report") or {}).get("known") or []:
+                    rid = knownmods.BY_ID.get(e.get("id"), {}).get("recommended") if isinstance(e, dict) else None
+                    if rid:
+                        out.setdefault(rid, []).extend(str(x) for x in (e.get("files") or [])[:20])
+        except (OSError, ValueError, AttributeError, TypeError):
+            return {}
+        _DOWNLOADS_KNOWN[path] = (key, out)
+        return out
 
     def _time_mods(self, inst_id, hood=None):
         """Known time mods in one copy of the game (audit TM1, E1): from its last custom content check, and from

@@ -5370,6 +5370,8 @@ const CC_KIND = {
   twice_inside: ["Parts listed twice in one file", "The game uses only one copy of each."],
   unsorted_drive: ["Load order on this drive", "Windows doesn't list this kind of drive in name order."],
   known_part: ["Part of a mod on its own", "A file that belongs with a mod the tracker knows, without the rest of it."],
+  known_choice: ["Two versions of one fix", "Choices from one download where only one can work: keep the one you want."],
+  other_edition: ["Made for another edition", "Fixes made for the Ultimate Collection or the Legacy Collection, in the other one."],
   many: ["A big Downloads folder", ""],
   known_mod: ["Mods the tracker knows", "Mods recognised from what's inside them, and what the tracker does about each."],
   global_mod: ["Mods that change the game", "Global mods and hacks: they're made for particular packs and patches."],
@@ -9764,9 +9766,24 @@ function ccGameModsHtml(gm) {
     : "First-Born fix: not found (see Babies)";
   return `<section class="cc-group" id="ccGm"><h3>Game mods (in the game folder) <span class="count">${gm.mod_files.length}</span></h3>`
     + `<p>Mods that go next to the game's program instead of in Downloads. ${esc(fix)}.</p>`
-    + (gm.mod_files.length ? `<ul>${gm.mod_files.map(f => `<li><code>${esc(f.name)}</code> <small class="hint">${esc(when(f.modified))}</small></li>`).join("")}</ul>` : `<p class="hint">None found.</p>`)
+    + (gm.mod_files.length ? `<ul>${gm.mod_files.map(f => `<li><code>${esc(f.name)}</code>${gmPluginHtml(gm, f.name, "TSBin")} <small class="hint">${esc(when(f.modified))}</small></li>`).join("")}</ul>` : `<p class="hint">None found.</p>`)
+    + gmModsFolderHtml(gm)
     + gmRecommendedHtml(gm)
-    + `<p class="hint">Listed from <code>${esc(gm.tsbin || "")}</code>: the tracker only reads the file names there, except when you ask it to install, update or undo TS2 Extender.</p></section>`;
+    + `<p class="hint">Listed from <code>${esc(gm.tsbin || "")}</code>: the tracker only reads the files there to know them, except when you ask it to install, update or undo TS2 Extender.</p></section>`;
+}
+/* (I-GF2, I-CC9) A mod program file the tracker knows (gamemods.PLUGINS): its name, and a warning when it's made for
+   another edition or TS2 Extender already does its job. */
+function gmPluginHtml(gm, file, where) {
+  const p = (gm.plugins || []).find(x => x.file === file && x.where === where);
+  if (!p) return "";
+  return `: ${esc(p.name)} by ${esc(p.author)}${p.version ? ` (${esc(p.version)})` : " (another version)"}`
+    + (p.status === "other_edition" ? ` <span class="tag warn">made for another edition</span> <small class="hint">⚠ It's ${esc(p.why)} Move it out of the game folder with the game closed.</small>`
+      : p.status === "extender_has" ? ` <small class="hint">${esc(p.why)}</small>` : "");
+}
+/* Known mod program files in TSBin\mods (where Sims2RPC loads them), which the list above doesn't include. */
+function gmModsFolderHtml(gm) {
+  const ps = (gm.plugins || []).filter(p => p.where !== "TSBin");
+  return ps.length ? `<p>In the <code title="TSBin\\mods">mods</code> folder next to the game:</p><ul>${ps.map(p => `<li><code>${esc(p.file)}</code>${gmPluginHtml(gm, p.file, p.where)}</li>`).join("")}</ul>` : "";
 }
 /* TS2 Extender's installed version, as surely as the tracker knows it (7.60: a self-installed older build's file
    also says 1.0, so the number alone misled; checking the file against the latest release's settles it). */
@@ -9841,11 +9858,13 @@ function gmRecommendedHtml(gm) {
   if (!all.length) return "";
   const link = r => `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.name)}</a>`;
   const mine = all.filter(r => r.status !== "not_for"), other = all.filter(r => r.status === "not_for");
-  const tag = r => r.status === "found" ? ` <span class="tag">found</span>` : r.status === "not_needed" ? ` <span class="tag grey">not needed here</span>` : "";
+  const tag = r => r.status === "found" ? ` <span class="tag" title="${esc(r.why || "")}">found</span>` : r.status === "not_needed" ? ` <span class="tag grey">not needed here</span>`
+    : r.status === "found_not_for" ? ` <span class="tag warn">found, but not for this copy</span>` : "";
+  const cap = t => esc(t[0].toUpperCase() + t.slice(1));
   return `<h4>Recommended fixes</h4><p class="hint">Fixes most players use, for ${esc(gm.edition || "this copy")}, from the Mod The Sims essential mods list. `
-    + `These are links: you download and install them yourself. The tracker can't see mods in Downloads, so only TS2 Extender can show as found.</p>`
+    + `These are links: you download and install them yourself. A fix next to the game shows as found straight away; one in Downloads after a Downloads check.</p>`
     + (mine.length ? `<ul class="gm-rec">${mine.map(r => `<li data-rec="${esc(r.id)}">${link(r)} by ${esc(r.author)}${tag(r)}: ${esc(r.what)}`
-      + `${r.status === "not_needed" ? ` <small class="hint">${esc(r.why[0].toUpperCase() + r.why.slice(1))}.</small>` : r.note ? ` <small class="hint">${esc(r.note)}</small>` : ""}</li>`).join("")}</ul>` : "")
+      + `${["not_needed", "found_not_for"].includes(r.status) ? ` <small class="hint">${r.status === "found_not_for" ? "⚠ " : ""}${cap(r.why)}.</small>` : r.note ? ` <small class="hint">${esc(r.note)}</small>` : ""}</li>`).join("")}</ul>` : "")
     + (other.length ? `<p class="hint">Not for this copy: ${other.map(r => `${esc(r.name)} (${esc(r.why)})`).join("; ")}.</p>` : "");
 }
 /* The Legacy Collection Fixer: a link only (it can't be undone), then putting TS2 Extender right after it. */
