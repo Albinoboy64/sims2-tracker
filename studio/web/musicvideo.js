@@ -381,9 +381,10 @@
   }
 
   // ---------------------------------------------------------------- the dialog
-  function open() {
+  // (Part 7) opened from Copy from a video: with the song's video chosen there (file), or one to carry on (id)
+  function open(opts = {}) {
     const k = K();
-    if (!people().length) return toast("Add the Sims who'll perform to the scene first.", true);
+    if (!people().length) return toast("Add the Sims who'll dance to the scene first.", true);
     if (k.S.playing) k.stopPlay();
     st.job && (st.job.off = true);
     k.dialog("Make a music video", `<div id="mvBody"><p class="hint">Looking for music videos you started…</p></div>`, box => {
@@ -391,8 +392,12 @@
       // (closed, or another dialog opened over it: the song, up to 200 MB, let go)
       new MutationObserver((_, ob) => { if (!box.isConnected) { ob.disconnect(); if (st.box === box) release(); } }).observe($q("#scDialog") || document.body, {childList: true});
     });
-    api("/api/studio/mv/list").then(r => start(r.videos || [])).catch(() => start([]));
+    // (Part 7 review) a song's video that can't be used says why and leaves the usual choices, not the placeholder
+    if (opts.file) return newSong(opts.file).then(used => used || listKept());
+    if (opts.id) return reopen(opts.id);
+    listKept();
   }
+  const listKept = () => api("/api/studio/mv/list").then(r => start(r.videos || [])).catch(() => start([]));
   function release() {
     if (st.job) st.job.off = true;
     if (st.url) URL.revokeObjectURL(st.url);
@@ -401,8 +406,8 @@
   const body = html => { const b = $q("#mvBody"); if (b) b.innerHTML = html; return b; };
   function start(kept) {
     const k = K();
-    const b = body(k.hintMore("Choose the song's video. Then click each performer once, and Studio finds them in every shot.",
-        "Each performer is copied onto a Sim in this scene, in the scene's setting, and the camera follows the video's shots. A whole song takes a long time to copy, often most of an hour, and it's kept as it goes, so you can stop and carry on later. Only the last three music videos are kept. The video never leaves this PC.")
+    const b = body(k.hintMore("Choose the song's video. Then click each dancer once, and Studio finds them in every shot.",
+        "Each dancer is copied onto a Sim in this scene, in the scene's setting, and the camera follows the video's shots. A whole song takes a long time to copy, often most of an hour, and it's kept as it goes, so you can stop and carry on later. Only the last three music videos are kept. The video never leaves this PC.")
       + `<div class="sc-tools"><button type="button" class="btn small primary" id="mvFile">Choose the song's video…</button></div>`
       + `<input type="file" id="mvFileIn" accept="video/mp4, video/webm, .mp4, .webm" hidden>`
       + (kept.length ? `<h4>Carry on</h4><ul class="sc-list">${kept.map(r => `<li><span>${esc(r.name || "A music video")}${r.file ? " (made)" : r.parts ? ` (${r.parts} pieces of movement kept)` : ""}</span>`
@@ -410,7 +415,7 @@
     if (!b) return;
     const fin = $q("#mvFileIn");
     $q("#mvFile").onclick = () => fin.click();
-    fin.onchange = () => { const f = fin.files[0]; fin.value = ""; if (f) newSong(f); };
+    fin.onchange = () => { const f = fin.files[0]; fin.value = ""; if (f) newSong(f).then(used => used || listKept()); };
     b.querySelectorAll("[data-mv-open]").forEach(x => x.onclick = () => reopen(x.dataset.mvOpen));
     b.querySelectorAll("[data-mv-del]").forEach(x => x.onclick = async () => {
       try { await api("/api/studio/mv/delete", {id: x.dataset.mvDel}); toast("Removed"); open(); }
@@ -420,7 +425,7 @@
   // ---- 1. the song
   async function newSong(file) {
     const k = K();
-    if (!/\.(mp4|webm)$/i.test(file.name) && !/^video\/(mp4|webm)/.test(file.type)) return toast("Couldn't use that file: it isn't an MP4 or WebM video. Try another.", true);
+    if (!/\.(mp4|webm)$/i.test(file.name) && !/^video\/(mp4|webm)/.test(file.type)) { toast("Couldn't use that file: it isn't an MP4 or WebM video. Try another.", true); return false; }
     const url = URL.createObjectURL(file), v = document.createElement("video");
     v.muted = true; v.preload = "metadata"; v.src = url;
     let dur = await new Promise(ok => { v.onloadedmetadata = () => ok(v.duration); v.onerror = () => ok(0); });
@@ -429,21 +434,22 @@
     }
     const vw = v.videoWidth, vh = v.videoHeight;
     v.removeAttribute("src"); v.load();
-    if (!dur || !vw) { URL.revokeObjectURL(url); return toast("Couldn't open that video: its picture couldn't be read. Try it saved as an MP4 (H.264).", true); }
-    if (dur > MAX_SECONDS + 1) { URL.revokeObjectURL(url); return toast("Couldn't use that video: it's over 5 minutes long. Try a shorter one.", true); }
-    if (!await k.spaceFor(Math.ceil(file.size / 1e6) * 3 + 300, "this music video")) { URL.revokeObjectURL(url); return; }
+    if (!dur || !vw) { URL.revokeObjectURL(url); toast("Couldn't open that video: its picture couldn't be read. Try it saved as an MP4 (H.264).", true); return false; }
+    if (dur > MAX_SECONDS + 1) { URL.revokeObjectURL(url); toast("Couldn't use that video: it's over 5 minutes long. Try a shorter one.", true); return false; }
+    if (!await k.spaceFor(Math.ceil(file.size / 1e6) * 3 + 300, "this music video")) { URL.revokeObjectURL(url); return false; }
     const job = st.job = {off: false};
     body(`<div id="mvProg">${progHtml(0, "Sending the video to the tracker")}</div>`);
     try {
       const vid = await k.sendVideo(file, pct => { const e = $q("#mvProg"); if (e) e.innerHTML = progHtml(pct, "Sending the video to the tracker"); }, () => job.off || !st.box?.isConnected);
-      if (!vid) { URL.revokeObjectURL(url); return; }
+      if (!vid) { URL.revokeObjectURL(url); return false; }
       st.p = {v: 1, name: file.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Music video", dur: Math.round(dur * 1000) / 1000, vw, vh, kind: /webm/i.test(file.type) || /\.webm$/i.test(file.name) ? "webm" : "mp4",
               stage: "cuts", cuts: [], shots: [], cast: [], opts: null, parts: []};
       st.id = (await api("/api/studio/mv/save", {project: st.p, video: vid})).id;
       if (st.url) URL.revokeObjectURL(st.url);
       st.blob = file; st.url = url; st.feats = null; st.looks = new Map();
       await cutsStep();
-    } catch (e) { URL.revokeObjectURL(url); body(`<p class="err">Couldn't start the music video: ${esc(why(e))}. Try again.</p>`); }
+      return true;
+    } catch (e) { URL.revokeObjectURL(url); toast(`Couldn't start the music video: ${why(e)}. Try again.`, true); return false; }
   }
   // the song fetched from the tracker, and its performers' Sims checked to be in this scene
   async function songAndSims() {
@@ -563,8 +569,12 @@
   // ---- 2. cast once
   function castStep() {
     const k = K(), P = st.p;
-    const rows = P.cast.map((c, w) => `<li><span>${esc(nameOf(w))}, clicked at ${fmt(c.t)}</span><button type="button" class="btn small" data-mv-uncast="${w}">Remove</button></li>`).join("");
-    const b = body(`<p class="hint">${P.shots.length === 1 ? "The video is one shot." : `The video has ${P.shots.length} shots.`} Pause on a performer and click them, then choose their Sim. Up to ${MAX_CAST}.</p>`
+    // (Part 7) each dancer's row says who plays them, to change there
+    const sims = people(), taken = new Set(P.cast.map(c => c.sim));
+    const rows = P.cast.map((c, w) => `<li><span>Dancer ${w + 1}, clicked at ${fmt(c.t)}</span>`
+      + `<label class="sc-field sc-inline"><span>Played by</span><select data-mv-recast="${w}">${sims.filter(([i]) => k.simRec(i).guid === c.sim || !taken.has(k.simRec(i).guid)).map(([i, a]) => `<option value="${i}"${k.simRec(i).guid === c.sim ? " selected" : ""}>${esc(a.sim?.first || k.simRec(i).name)}</option>`).join("")}</select></label>`
+      + `<button type="button" class="btn small" data-mv-uncast="${w}" aria-label="Remove dancer ${w + 1}">Remove</button></li>`).join("");
+    const b = body(`<p class="hint">${P.shots.length === 1 ? "The video is one shot." : `The video has ${P.shots.length} shots.`} Pause on a dancer and click them: the next free Sim plays them, and you can change who. Up to ${MAX_CAST}.</p>`
       + `<div class="sc-mvview"><video id="mvVid" muted playsinline controls preload="auto"></video><canvas id="mvDots" aria-hidden="true"></canvas></div>`
       + `<div id="mvPick"></div>`
       + (rows ? `<ul class="sc-list">${rows}</ul>` : "")
@@ -579,10 +589,21 @@
       await api("/api/studio/mv/drop", {id: st.id}).catch(() => {});
       await save().catch(() => {}); castStep();
     });
+    b.querySelectorAll("[data-mv-recast]").forEach(x => x.onchange = async () => {
+      const w = +x.dataset.mvRecast, c = P.cast[w], rec = k.simRec(+x.value);
+      if (!c || !rec || rec.guid === c.sim) return;
+      if (!await okToDrop(`Change who plays dancer ${w + 1}`)) { x.value = String(simIndex(c)); return; }
+      const look = st.looks?.get(c.sim);
+      if (look) { st.looks.delete(c.sim); st.looks.set(rec.guid, look); }
+      c.sim = rec.guid; c.name = (k.act(+x.value)?.sim?.first || rec.name.split(" ")[0] || "Sim").slice(0, 60);
+      P.stage = "cast"; P.parts = [];
+      await api("/api/studio/mv/drop", {id: st.id}).catch(() => {});
+      await save().catch(() => {}); castStep();
+    });
     $q("#mvFind").onclick = () => findStep();
     // a click on the picture: the person there (as the photo pose model finds them), then whose Sim plays them
     v.addEventListener("click", async e => {
-      if (P.cast.length >= MAX_CAST) return toast(`Up to ${MAX_CAST} performers.`, true);
+      if (P.cast.length >= MAX_CAST) return toast(`Up to ${MAX_CAST} dancers.`, true);
       e.preventDefault();
       v.pause();
       const r = v.getBoundingClientRect(), sc = Math.min(r.width / v.videoWidth, r.height / v.videoHeight), ox = (r.width - v.videoWidth * sc) / 2, oy = (r.height - v.videoHeight * sc) / 2;
@@ -599,22 +620,22 @@
       g.strokeStyle = "#4fc3f7"; g.lineWidth = 3;
       g.strokeRect(ox + p.box[0] * v.videoWidth * sc, oy + p.box[1] * v.videoHeight * sc, (p.box[2] - p.box[0]) * v.videoWidth * sc, (p.box[3] - p.box[1]) * v.videoHeight * sc);
       const taken = new Set(P.cast.map(c => c.sim)), free = people().filter(([i]) => !taken.has(k.simRec(i).guid));
-      if (!free.length) { pick.innerHTML = `<p class="hint">Every Sim in the scene has a performer. Add another Sim to the scene first.</p>`; return; }
-      pick.innerHTML = `<div class="sc-two">${k.field("Played by", `<select id="mvWho">${free.map(([i, a]) => `<option value="${i}">${esc(a.sim?.first || k.simRec(i).name)}</option>`).join("")}</select>`)}`
-        + `<button type="button" class="btn small primary" id="mvCastAdd">Add to the cast</button></div>`;
-      $q("#mvCastAdd").onclick = async () => {
-        const i = +$q("#mvWho").value, rec = k.simRec(i);
+      if (!free.length) { pick.innerHTML = `<p class="hint">Every Sim in the scene has a dancer. Add another Sim to the scene first.</p>`; return; }
+      // (Part 7) the dancer clicked joins the cast at once, played by the next free Sim (changed on their row)
+      {
+        const i = free[0][0], rec = k.simRec(i);
+        if (P.parts?.length && !await okToDrop("Add a dancer")) { pick.innerHTML = ""; return; }
         pick.innerHTML = `<p class="hint">Taking their look…</p>`;
         try {
           const [d] = await describe(cv, [p]);
           P.cast.push({sim: rec.guid, name: (k.act(i)?.sim?.first || rec.name.split(" ")[0] || "Sim").slice(0, 60), t: Math.round(t * 1000) / 1000, x: Math.round(p.hip[0] * 1000) / 1000, y: Math.round(p.hip[1] * 1000) / 1000,
                        box: p.box.map(q => Math.round(q * 1000) / 1000), look: null});
           st.looks ||= new Map(); st.looks.set(rec.guid, summary([d]));
-          P.stage = "cast";
+          P.stage = "cast"; P.parts = [];
           await save();
           castStep();
         } catch (err) { pick.innerHTML = `<p class="err">Couldn't take their look: ${esc(why(err))}. Try again.</p>`; }
-      };
+      }
     });
   }
   // ---- 3. find them, then 4. ask
@@ -623,7 +644,7 @@
     // (a performer clicked in an earlier visit: their look taken again from the frame they were clicked in)
     const v = document.createElement("video");
     v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = st.url;
-    body(`<div id="mvProg">${progHtml(0, "Looking at the performers")}</div><div class="sc-dlg-end"><button type="button" class="btn" id="mvStop">Stop</button></div>`);
+    body(`<div id="mvProg">${progHtml(0, "Looking at the dancers")}</div><div class="sc-dlg-end"><button type="button" class="btn" id="mvStop">Stop</button></div>`);
     $q("#mvStop").onclick = () => { job.off = true; castStep(); };
     const say = (pct, text) => { const e = $q("#mvProg"); if (e) e.innerHTML = progHtml(pct, text); if (!st.box?.isConnected) job.off = true; };
     try {
@@ -649,7 +670,7 @@
       P.cast.forEach(c => { c.look = null; });   // (the looks stay in the page: the tracker keeps the boxes and choices)
       try { await save(); } finally { P.cast.forEach((c, w) => { c.look = looks[w]; }); }
       askStep();
-    } catch (e) { if (!job.off) body(`<p class="err">Couldn't find the performers: ${esc(why(e))}. Try again.</p>`); }
+    } catch (e) { if (!job.off) body(`<p class="err">Couldn't find the dancers: ${esc(why(e))}. Try again.</p>`); }
     finally { v.removeAttribute("src"); v.load(); }
   }
   function askStep() {
@@ -660,7 +681,7 @@
     const b = body(`<p class="hint">Found by their look ${sure === 1 ? "once" : sure + " times"}. ${answered ? `You've answered ${answered}. ` : ""}${left.length === 1 ? "One question left." : `${left.length} questions left.`}</p>`
       + `<h4>Which one is ${esc(nameOf(w))}?</h4><p class="hint">At ${fmt(sh.t0)}, in a shot of ${(sh.t1 - sh.t0).toFixed(1)} s.</p>`
       + `<div class="sc-mvview"><canvas id="mvAskCv" style="position:static;display:block;width:100%;height:auto" role="img" aria-label="A frame from that shot, each person numbered"></canvas></div>`
-      + `<div class="sc-tools">${list.map((_, i) => `<button type="button" class="btn small" data-mv-ans="${i}">${i + 1}</button>`).join("")}`
+      + `<div class="sc-tools">${list.map((_, i) => `<button type="button" class="btn small" data-mv-ans="${i}" aria-label="The one marked ${i + 1}" title="The one marked ${i + 1}">${i + 1}</button>`).join("")}`
       + `<button type="button" class="btn small" data-mv-ans="-1">Not in this shot</button></div>`
       + `<div class="sc-dlg-end"><button type="button" class="btn" id="mvSkipAll" title="Leave them out of the shots still asked about">Leave the rest out</button></div>`);
     if (!b) return;
@@ -779,7 +800,7 @@
       }
     } catch (e) { if (!job.off) body(`<p class="err">Couldn't copy the movement: ${esc(why(e))}. Try again.</p>`); return; }
     finally { v.removeAttribute("src"); v.load(); }
-    if (job.off) { if (st.box?.isConnected) body(`<p class="hint">Stopped. What's been copied is kept: carry on from File, Make a music video.</p>`); return; }
+    if (job.off) { if (st.box?.isConnected) body(`<p class="hint">Stopped. What's been copied is kept: carry on from Copy from a video.</p>`); return; }
     renderStep();
   }
   // what the camera follows: each frame, their hips and how tall they'd stand (stature, so a close-up comes in close),
@@ -817,8 +838,8 @@
     const inPart = new Set(pins.map(p => p.who));
     const keep = (w, data) => api("/api/studio/mv/part", {id: st.id, n, who: w, data});
     if (!inPart.size) { for (const w of P.cast.keys()) await keep(w, {absent: true}); return; }
-    say(0, `Finding the performers in ${fmt(t0)} to ${fmt(t1)}`);
-    const live = {get off() { return job.off; }, tick: (a, m) => say(0.6 * a / m, `Finding the performers in ${fmt(t0)} to ${fmt(t1)}`)};   // (stopped when the player stops)
+    say(0, `Finding the dancers in ${fmt(t0)} to ${fmt(t1)}`);
+    const live = {get off() { return job.off; }, tick: (a, m) => say(0.6 * a / m, `Finding the dancers in ${fmt(t0)} to ${fmt(t1)}`)};   // (stopped when the player stops)
     const frames = await window.StudioScene.bodyPoints(v, t0, N, step, live, cutFrames, true, pins);
     if (job.off) return;
     if (!frames) throw new Error("the people in it couldn't be followed");
@@ -995,7 +1016,7 @@
     const job = st.job = {off: false};
     $q("#mvStop").onclick = () => { job.off = true; };
     renderAll(job).catch(e => e?.restart ? renderAll(job, true) : Promise.reject(e)).then(name => {
-      if (job.off || !name) { if (st.box?.isConnected) body(`<p class="hint">Stopped. What's been drawn is kept: carry on from File, Make a music video.</p>`); return; }
+      if (job.off || !name) { if (st.box?.isConnected) body(`<p class="hint">Stopped. What's been drawn is kept: carry on from Copy from a video.</p>`); return; }
       P.stage = "done"; save().catch(() => {});
       doneStep(name);
     }).catch(e => { if (st.box?.isConnected) body(`<p class="err">Couldn't draw the video: ${esc(why(e))}. Try again.</p>`); });
@@ -1023,7 +1044,7 @@
     // the scene's view of its own, as Photo makes one
     const have = k.shown(), its = k.drawnItems(), cast = P.cast.map(c => simIndex(c));
     const slots = cast.map(i => have.indexOf(k.act(i)));
-    if (slots.some(x => x < 0)) throw new Error("a performer's Sim is hidden in the scene");
+    if (slots.some(x => x < 0)) throw new Error("a dancer's Sim is hidden in the scene");
     const ids = new Set(), walk = o => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === "object") for (const [key, val] of Object.entries(o)) {
       if (key === "tex" || key === "coat") (Array.isArray(val) ? val.flat(2) : [val]).forEach(t => typeof t === "string" ? ids.add(t) : walk(t)); else if (key !== "pos" && key !== "uv" && key !== "tri") walk(val); } };
     walk([have.map(a => a.stage), its.map(it => it.stage)]);
@@ -1115,7 +1136,7 @@
       const fx = k.fxOn() ? (cv => ({cv, ctx: cv.getContext("2d")}))(Object.assign(document.createElement("canvas"), {width: W, height: H})) : null;
       for (let f = first; f < N; f++) {
         if (job.off || encErr) break;
-        if (lost) throw new Error("the 3D picture was lost (what's drawn so far is kept, so carry on from File, Make a music video)");
+        if (lost) throw new Error("the 3D picture was lost (what's drawn so far is kept, so carry on from Copy from a video)");
         const t = f / OUT_FPS, n = partOf(t), s = shotAt(t), here = present(s);
         await load(n);
         hidden.clear();

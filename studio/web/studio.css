@@ -1,22 +1,5 @@
 /* Sims 2 Tracker Studio: its own styles, built on the tracker's colours, type and spacing (index.html's :root). */
 
-/* ---- the side bar: Studio and its menu of parts */
-.studio-rail { position: relative; display: flex; align-items: center; }
-.studio-rail #studioBtn { flex: 1; min-width: 0; }
-.studio-rail .studio-more { width: 28px; height: 28px; flex: none; color: var(--muted); }
-/* (the side bar clips what sticks out past its edge: the menu floats over the page as the tracker's own menus do,
-   placed beside its button when it opens; see shell.js) */
-.studio-menu { position: fixed; z-index: 60; }
-.studio-menu a { display: block; padding: 7px 8px; border-radius: 8px; color: var(--ink); text-decoration: none; }
-.studio-menu a:hover, .studio-menu a:focus-visible { background: var(--hh); }
-.studio-menu a small { display: block; color: var(--muted); font-size: .75rem; }
-:root[data-rail-mini] .studio-rail .studio-more { display: none; }
-@media (max-width: 1279px) { .studio-rail .studio-more { display: none; } }
-
-/* ---- the part tabs on Faces and Babies */
-.studio-parts { display: inline-flex; gap: 4px; margin-right: 8px; }
-#dActions .studio-parts + .btn { margin-left: auto; }
-
 /* ---- Scene: the whole window */
 .studio-scene { position: fixed; inset: 0; z-index: 15; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); }
 .studio-scene[hidden] { display: none; }
@@ -24,13 +7,11 @@ body.studio-scene-open { overflow: hidden; }
 .sc-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 7px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .sc-title { font-size: 1rem; margin: 0; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 60px; }
 .sc-title small { color: var(--muted); font-weight: 400; font-size: .75rem; }
-.sc-parts, .sc-seg, .sc-tools { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-.sc-sheets { display: none; gap: 4px; }
+.sc-seg, .sc-tools { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .sc-close { margin-left: auto; }
 .sc-body { flex: 1; min-height: 0; display: flex; }
-.sc-left, .sc-right { width: 270px; flex: none; overflow: auto; background: var(--panel); padding: 10px 12px; }
-.sc-left { border-right: 1px solid var(--line); }
-.sc-right { width: 300px; border-left: 1px solid var(--line); }
+/* (Part 7) the panel is always there: on the right, or under the picture in a narrow window */
+.sc-right { width: 310px; flex: none; overflow: auto; background: var(--panel); padding: 10px 12px; border-left: 1px solid var(--line); }
 .sc-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .sc-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .sc-stage canvas { position: absolute; left: 0; top: 0; display: block; outline: none; cursor: grab; }
@@ -87,20 +68,10 @@ body.studio-scene-open { overflow: hidden; }
 .sc-keys th, .sc-keys td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); font-weight: 400; vertical-align: top; }
 .sc-keys th { white-space: nowrap; width: 1%; }
 
-/* narrower windows: the side panels become sheets that slide over the picture */
-@media (max-width: 1099px) {
-  .sc-sheets { display: inline-flex; }
-  .sc-left, .sc-right { position: absolute; top: 0; bottom: 0; z-index: 1; box-shadow: var(--elev-flyout); display: none; }
-  .sc-left { left: 0; }
-  .sc-right { right: 0; }
-  .sc-left.show, .sc-right.show { display: block; }
-  .sc-body { position: relative; }
-}
-
 .sc-about { margin-top: 12px; font-size: .875rem; }
 .sc-about summary { cursor: pointer; color: var(--muted); }
 .sc-about h4 { margin: 8px 0 2px; font-size: .8125rem; }
-.sc-about ul, 
+.sc-about ul { margin: 0 0 6px; padding-left: 1.2em; }
 /* framing guides: the frame Photo keeps, the rest dimmed; a rule-of-thirds grid */
 .sc-frame { position: absolute; pointer-events: none; box-sizing: border-box; }
 .sc-frame[hidden] { display: none; }
@@ -239,7 +210,7 @@ body.studio-scene-open { overflow: hidden; }
 .sc-top { gap: 6px; }
 .sc-top > * { flex: none; }
 .sc-top > .sc-gap { flex: 1 1 0; }
-.sc-top .sc-parts, .sc-top .sc-seg { flex-wrap: nowrap; }
+.sc-top .sc-seg { flex-wrap: nowrap; }
 .sc-top > .sc-title { flex: 0 1 auto; max-width: 18em; }
 .sc-grp { display: inline-flex; gap: 4px; align-items: center; padding-left: 8px; border-left: 1px solid var(--line); flex: none; }
 .sc-gap { flex: 1 1 0; }
@@ -248,6 +219,8 @@ body.studio-scene-open { overflow: hidden; }
 .sc-menu-btn::after { content: ""; display: inline-block; margin-left: 6px; border: 4px solid transparent; border-top-color: currentColor; border-bottom: 0; vertical-align: middle; opacity: .7; }
 .sc-menu-pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 12; min-width: 13em; display: flex; flex-direction: column; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--elev-flyout, 0 6px 24px rgba(0, 0, 0, .35)); }
 .sc-menu-pop[hidden] { display: none; }
+.sc-top .sc-menu-pop { max-height: calc(100vh - 60px); overflow-y: auto; }   /* (a long menu scrolls in a short window) */
+.sc-top .sc-menu-pop > *, .sc-top .sc-menu-pop .sc-mi { flex-shrink: 0; }
 .sc-time .sc-menu-pop { top: auto; bottom: calc(100% + 4px); left: auto; right: 0; }
 .sc-mi { text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
 .sc-mi:hover:not(:disabled), .sc-mi:focus-visible { background: color-mix(in srgb, var(--accent, #4a90d9) 18%, transparent); outline: none; }
@@ -264,24 +237,18 @@ body.studio-scene-open { overflow: hidden; }
 .sc-tabp > .sc-more { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 8px; }
 .sc-time { flex-wrap: wrap; }
 .sc-trow { flex: 1 0 100%; display: flex; gap: 6px; align-items: center; }
-.sc-hello { position: absolute; left: 12px; right: 12px; top: 10px; z-index: 4; display: flex; align-items: center; gap: 12px; padding: 7px 12px; border-radius: 8px;
-  background: color-mix(in srgb, var(--panel, #1f2328) 92%, transparent); border: 1px solid var(--line); font-size: .8125rem; }
-.sc-hello[hidden] { display: none; }
-.sc-hello ol { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; flex: 1; }
-.sc-hello b { color: var(--accent-strong, #6fbf84); margin-right: 4px; }
 /* the bar is one row when it fits and wraps when it doesn't; narrow windows shorten the title (its "changed" stays) */
 .sc-top { flex-wrap: wrap; row-gap: 4px; }
 @media (max-width: 1099px) {
-  .sc-top > .sc-title { max-width: 9em; }
   .sc-grp { padding-left: 4px; }
 }
-#scFileMenuPop, .sc-time .sc-menu-pop { left: auto; right: 0; }
+#scFileMenuPop, #scMoreMenuPop, .sc-time .sc-menu-pop { left: auto; right: 0; }
 .sc-two.one { grid-template-columns: 1fr; }
 .sc-two:empty { display: none; }
 /* (0.25) high contrast (the tracker's own theme): every Studio control has an edge, and the chosen tab, tool and joint
    show in the accent colour, not only by shade; less motion is already handled for the whole page by the tracker */
 :root[data-theme="contrast"] .sc-tab, :root[data-theme="contrast"] .sc-mi, :root[data-theme="contrast"] .sc-menu-pop,
-:root[data-theme="contrast"] .sc-hello, :root[data-theme="contrast"] .sc-jointbox { border: 1px solid var(--line); }
+:root[data-theme="contrast"] .sc-card, :root[data-theme="contrast"] .sc-jointbox { border: 1px solid var(--line); }
 :root[data-theme="contrast"] .sc-tab.on { border-bottom: 3px solid var(--accent); color: var(--accent); }
 :root[data-theme="contrast"] .studio-scene .f3d-handle { outline: 2px solid var(--line); }
 :root[data-theme="contrast"] .sc-gz-ball { fill: transparent; stroke: var(--line); stroke-width: 2; }
@@ -303,3 +270,83 @@ body.studio-scene-open { overflow: hidden; }
 /* (13d-13f) the thing on the lot that's selected */
 .sc-lotmark { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border: 2px solid var(--accent-strong); border-radius: 50%; box-shadow: 0 0 0 2px color-mix(in srgb, #000 40%, transparent); pointer-events: none; }
 .sc-lotmark[hidden] { display: none; }
+
+/* ---- (Part 7) Scene's one-row top bar, the In the scene list, the panel's heading and tabs */
+.sc-top { flex-wrap: nowrap; overflow: visible; }
+.sc-top .btn.primary { white-space: nowrap; }
+.sc-top .btn, .sc-top .chip-btn { white-space: nowrap; }
+.sc-narrow { display: none; }
+.sc-mi-sep { height: 1px; margin: 4px 6px; background: var(--line); }
+.sc-mi[aria-pressed="true"] { font-weight: 600; }
+#scListMenuPop { width: 320px; max-height: min(70vh, 560px); overflow: auto; }
+.sc-list-pop .sc-items { margin: 0 0 4px; }
+.sc-list-pop .sc-none { margin: 2px 10px 6px; }
+.sc-mi.sc-add { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+.sc-mi.sc-add small { color: var(--muted); font-size: .75rem; }
+.sc-panhead .sc-sel { margin: 0 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-panhead .sc-sel small { color: var(--muted); font-weight: 400; font-size: .75rem; }
+.sc-tabs { flex-wrap: wrap; }
+.sc-tab { padding: 6px 6px; }
+/* the title shows in the bar only where there's room; the Scene tab names the scene anyway */
+@media (max-width: 1279px) {
+  .sc-top > .sc-title { display: none; }
+  .sc-top { gap: 4px; padding: 6px 8px; }
+}
+/* (below 1100 px Redo and Timeline move into More, so the bar stays one row) */
+.sc-midcopy { display: none; }
+@media (max-width: 1099px) {
+  .sc-top .sc-midhide { display: none !important; }
+  .sc-midcopy { display: contents; }
+}
+/* below about 900 px: the panel docks under the picture in two columns, and More holds what the bar leaves out */
+@media (max-width: 899px) {
+  .sc-top .sc-wide { display: none !important; }
+  .sc-narrow { display: contents; }
+  .sc-top { gap: 4px; padding: 6px 8px; }
+  .sc-body { flex-direction: column; }
+  .sc-right { width: auto; height: 236px; border-left: 0; border-top: 1px solid var(--line); padding: 6px 12px 10px; }
+  .sc-panhead { display: flex; align-items: flex-end; gap: 12px; position: sticky; top: -6px; z-index: 1; background: var(--panel); }
+  .sc-panhead .sc-sel { margin: 0 0 8px; max-width: 14em; flex: none; }
+  .sc-panhead .sc-tabs { flex: 1; margin-bottom: 0; flex-wrap: nowrap; overflow-x: auto; }
+  .sc-tabp:not([hidden]) { columns: 2; column-gap: 20px; padding-top: 8px; }
+  .sc-tabp > * { break-inside: avoid; }
+  .sc-tabp .sc-two { display: grid; }
+}
+
+/* ---- (Part 7) boxes: Add to the scene, Copy from a video, Save picture, a Sim from a photo */
+.sc-addbox { height: min(52vh, 460px); overflow: auto; margin-top: 4px; padding-right: 2px; }   /* (a fixed height: the box stays put as Find narrows the list) */
+#scAddFind { margin-top: 8px; }
+.sc-addgrp h4 { margin: 10px 0 4px; font-size: .8125rem; color: var(--muted); font-weight: 600; }
+.sc-addgrp[hidden], .sc-addlist li[hidden] { display: none; }
+.sc-addlist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.sc-addrow { width: 100%; text-align: left; border: 1px solid var(--line); background: var(--panel-2, var(--panel)); color: var(--ink); font: inherit; padding: 5px 8px; border-radius: var(--r-sm, 6px); cursor: pointer; }
+.sc-addrow b { display: block; font-weight: 600; font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-addrow small { display: block; color: var(--muted); font-size: .75rem; min-height: 1em; }
+.sc-addrow:hover:not(:disabled), .sc-addrow:focus-visible { border-color: var(--accent); background: var(--accent-soft, transparent); }
+.sc-addrow:disabled { opacity: .5; cursor: default; }
+.sc-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+.sc-card { border: 1px solid var(--line); border-radius: var(--radius, 8px); padding: 10px 12px; background: var(--panel-2, var(--panel)); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sc-card h4 { margin: 0; font-size: .9375rem; }
+.sc-card .hint { margin: 0; }
+.sc-card .sc-mvlink { flex-wrap: wrap; }
+@media (max-width: 640px) { .sc-cards { grid-template-columns: 1fr; } }
+.sc-note { display: flex; align-items: center; gap: 10px; padding: 8px 10px; margin-bottom: 10px; border: 1px solid var(--accent); border-radius: var(--radius, 8px); }
+.sc-note p { margin: 0; flex: 1; }
+.sc-dlg > .sc-seg { margin-bottom: 10px; }
+.sc-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 10px; padding: 0; }
+.sc-step { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: none; color: var(--muted); font: inherit; font-size: .8125rem; padding: 3px 10px 3px 4px; border-radius: var(--r-pill, 999px); cursor: pointer; }
+.sc-step b { display: inline-grid; place-items: center; width: 1.5em; height: 1.5em; border-radius: 50%; background: var(--panel-2, var(--line)); font-size: .75rem; }
+.sc-step.on { color: var(--ink); border-color: var(--accent); }
+.sc-step.on b { background: var(--accent); color: var(--on-accent, #fff); }
+.sc-step.done b { background: var(--accent-soft, var(--line)); }
+.sc-phbox { position: relative; flex: 1; min-width: 0; max-width: 50%; min-height: 150px; border-radius: 8px; background: var(--panel-2, #0002); border: 1px dashed var(--line); display: flex; }
+.sc-phbox[hidden] { display: none; }
+.sc-phbox canvas { flex: 1; width: 100%; max-width: 100%; max-height: 40vh; object-fit: contain; border-radius: 8px; visibility: hidden; background: #000; }
+.sc-phbox.has { border-style: solid; }
+.sc-phbox.has canvas { visibility: visible; }
+.sc-phbox.over { outline: 3px dashed var(--accent-strong); outline-offset: -4px; }
+.sc-phempty { position: absolute; inset: 0; margin: 0; padding: 12px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 4px; font-size: .875rem; font-weight: 600; color: var(--ink); pointer-events: none; }
+.sc-phempty small { color: var(--muted); font-weight: 400; font-size: .75rem; }
+.sc-phbox.has .sc-phempty { display: none; }
+.sc-inline { flex-direction: row; align-items: center; gap: 6px; margin: 0; }
+.sc-inline select { width: auto; }

@@ -44,7 +44,7 @@
       await until(() => q("#tourNext"), "the welcome tour");
       for (let i = 0; i < 20 && q("#tourCard"); i++) { await until(() => q("#tourNext"), "the next step"); q("#tourNext").click(); await sleep(60); }
       ok(!q("#tourCard"), "the welcome tour didn't finish");
-      await until(() => window.Studio && q("#studioBtn"), "the Studio button");
+      await until(() => window.Studio && q("#sceneBtn"), "the side bar's Scene");
       Studio.here = true;   // (0.45: Scene in this page, not a window of its own, for the checks below)
     });
 
@@ -101,43 +101,30 @@
       eq(stg.body.parts[0].mesh.rig, undefined, "the piece itself unchanged");
     });
 
-    await check("Studio: the side bar has Studio in place of Baby planner and 3D faces", async () => {
-      ok(q("#babyBtn").hidden && q("#facesBtn").hidden, "Baby planner and 3D faces are still in the side bar");
-      const order = qa("#rail [role=group]")[1].querySelectorAll(".rail-item:not([hidden])");
-      eq([...order].map(b => b.querySelector(".lbl").textContent), ["Family tree", "Relationships", "Studio", "Find a partner"], "Family & love");
-      eq(q("#studioBtn").getAttribute("aria-keyshortcuts"), "D", "its key");
+    await check("Studio: the side bar's Studio group has Faces, Babies and Scene", async () => {   // (Part 7)
+      ok(!q("#babyBtn").hidden && !q("#facesBtn").hidden, "Faces and Babies in the side bar");
+      eq([...q("#studioGroup").querySelectorAll(".rail-item:not([hidden])")].map(b => b.querySelector(".lbl").textContent), ["Faces", "Babies", "Scene"], "the Studio group");
+      eq(q("#sceneBtn").getAttribute("aria-keyshortcuts"), "D", "Scene's key");
+      ok(!q("#studioBtn") && !q("#studioMore") && !q("#studioMenu"), "no Studio button or menu of parts");
     });
 
-    await check("Studio: F opens Faces, B opens Babies, D the part used last", async () => {
+    await check("Studio: F opens Faces, B opens Babies, D opens Scene", async () => {
       closePanel(true);
       key("f"); await until(() => panel?.kind === "faces", "Faces");
       eq(q("#dName").textContent, "Faces", "the heading");
-      ok(q("#studioBtn").getAttribute("aria-current") === "page", "Studio isn't marked as open");
       key("b"); await until(() => panel?.kind === "baby", "Babies");
       eq(q("#dName").textContent, "Babies", "the heading");
       closePanel(true);
-      key("d"); await until(() => panel?.kind === "baby", "D opened Babies, used last");
-      closePanel(true);
     });
 
-    await check("Studio: the Studio menu lists the parts and opens them", async () => {
-      q("#studioMore").click();
-      ok(!q("#studioMenu").hidden, "the menu didn't open");
-      eq(qa("#studioMenu [data-studio-part]").map(a => a.querySelector("b").textContent), ["Faces", "Babies", "Scene"], "the parts");
-      key("Escape", q("#studioMenu a"));
-      ok(q("#studioMenu").hidden, "Escape didn't close the menu");
-      q("#studioMore").click(); q("#studioMenu [data-studio-part=faces]").click();
-      await until(() => panel?.kind === "faces", "Faces from the menu");
-      closePanel(true);
-    });
-
-    await check("Studio: Faces and Babies have the part tabs, and Their children moves to Babies", async () => {
+    await check("Studio: Faces has Pose in Scene and Their children, which moves to Babies", async () => {
       const a = sim("Arthur"), b = sim("Beatrice");
       openPanel({kind: "faces", a: a.guid, b: b.guid}); await sleep(150);
-      eq(qa("#dActions [data-studio-go]").map(x => x.textContent), ["Faces", "Babies", "Scene"], "the tabs on Faces");
-      ok(q("#studioToScene") && q("#studioToBabies"), "Open in Scene and Their children");
+      ok(!q("#dActions [data-studio-go]"), "no part tabs on Faces");
+      eq(q("#studioToScene")?.textContent, "Pose in Scene", "Pose in Scene");
+      ok(q("#facesKids") && q("#facesKids").getAttribute("aria-disabled") !== "true", "Their children, with two Sims");
       ok(!q("#dBody .faces-mode"), "Faces still has its Side by side / Their children switch");
-      q("#studioToBabies").click();
+      q("#facesKids").click();
       await until(() => panel?.kind === "baby" && panel.a === a.guid && panel.b === b.guid, "Babies with the same two");
       ok(q("#babyF3d") && !q("#babyTo3d"), "Babies should draw the children itself, not send you to 3D faces");
       openPanel({kind: "faces", a: a.guid, b: b.guid, mode: "kids"}); await sleep(150);   // an old link to Their children
@@ -206,21 +193,13 @@
       F3D_TEX.delete("studio-test"); box.remove();
     });
 
-    await check("Studio: a Sim's page and a household page offer Pose in Studio", async () => {
+    await check("Studio: a Sim's page and a household page offer Pose in Scene", async () => {
       openPanel({kind: "sim", guid: sim("Arthur").guid, tab: "overview"}); await sleep(120);
-      ok(q("#dActions [data-studio-scene]"), "no Pose in Studio on Arthur's page");
+      eq(q("#dActions [data-studio-scene]")?.textContent, "Pose in Scene", "Pose in Scene on Arthur's page");
       openPanel({kind: "family", id: 1, tab: "members"}); await sleep(120);
       const fam = q("#dActions [data-studio-scene]");
-      ok(fam && fam.dataset.studioScene.split(",").length >= 3, "no Pose in Studio for the Roseland household");
+      ok(fam && fam.dataset.studioScene.split(",").length >= 3 && fam.textContent === "Pose in Scene", "Pose in Scene for the Roseland household");
       closePanel(true);
-    });
-
-    await check("Studio: tour steps point at Studio, not the old buttons", async () => {
-      const bad = [];
-      const walk = (o, where) => { if (Array.isArray(o)) o.forEach((x, i) => walk(x, where + "." + i)); else if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) {
-        if (k === "at" && typeof v === "string" && /#facesBtn|#babyBtn/.test(v)) bad.push(where); else walk(v, where + "." + k); } };
-      walk(TOURS, "TOURS"); walk(WHATS_NEW, "WHATS_NEW");
-      eq(bad, [], "steps still pointing at the old buttons");
     });
 
     // (0.35) this window runs with the graphics card turned off (--disable-gpu), so Scene's own drawing gets its
@@ -241,11 +220,13 @@
       } finally { view?.close?.(); cv.remove(); }
     });
 
-    await check("Studio: Scene opens full window, with its parts, and Escape steps back", async () => {
+    await check("Studio: Scene opens full window, with its top bar, and Escape steps back", async () => {
       await Studio.scene({});
-      await until(() => sceneOpen() && q("#scTop .sc-parts"), "Scene");
-      ok(q("#scLeft") && q("#scRight") && q("#scCv"), "Scene's panels");
-      ok(!q("#scEmpty").hidden, "the empty scene says what to do");
+      await until(() => sceneOpen() && q("#scTop #scListMenu"), "Scene");
+      ok(!q("#scTop .sc-parts") && !q("#scShowLeft") && !q("#scHello"), "no part tabs, sheet buttons or first steps (Part 7)");
+      ok(q("#scListMenuPop") && q("#scRight") && q("#scCv"), "Scene's list and panel");
+      ok(q("#scRight").offsetWidth > 0 && q("#scTab-scene"), "the panel is always there, Scene's tab first");
+      ok(!q("#scEmpty").hidden && q("#scEmpty [data-sc-add=any]"), "the empty scene says what to do, with Add…");
       q("#scKeys").click(); ok(!q("#scDialog").hidden && /Undo/.test(q("#scDialog").textContent), "the Keys box");
       key("Escape", q("#scDialog button")); ok(q("#scDialog").hidden, "Escape closes the box first");
       key("t", q("#scCv")); await sleep(80);
@@ -254,13 +235,16 @@
       ok(!sceneOpen(), "Escape with nothing selected closes Scene");
     });
 
-    await check("Studio: Scene's boxes: add a Sim, add a household, open a scene", async () => {
+    await check("Studio: Scene's boxes: Add…, a household, open a scene", async () => {
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
-      q("[data-sc-add=sim]").click();
-      ok(q("#scAddSim") && q("#scAddSim").options.length > 3, "the Sim list");
-      key("Escape", q("#scAddSim"));
-      q("[data-sc-add=family]").click();
-      ok(qa("#scDialog [data-sc-fam]").length >= 1, "the household list");
+      q("#scAddAny").click();
+      await until(() => q("#scAddList"), "the Add box");
+      ok(qa("#scAddList [data-sc-addsim]").length > 3, "the Sims to add");
+      ok(q("#scAddList [data-sc-additem=sofa]") && q("#scAddList [data-sc-additem='+dining']") && q("#scAddPhoto") && q("#scAddFam"), "furniture, a photo Sim and a household in one box");
+      const f = q("#scAddFind"); f.value = "zzzz nothing"; f.dispatchEvent(new Event("input", {bubbles: true}));
+      ok(!q("#scAddNone").hidden && qa("#scAddList .sc-addgrp").every(g => g.hidden), "Find hides what doesn't match");
+      q("#scAddFam").click();
+      await until(() => qa("#scDialog [data-sc-fam]").length >= 1, "the household list");
       ok(!/<b>/.test(q("#scDialog").innerHTML.replace(/<b>[^<]*<\/b>/g, "")) && !q("img[src='x']"), "a name ran as HTML");
       key("Escape", q("#scDialog button"));
       q("#scOpen").click(); await until(() => !q("#scDialog").hidden, "the Open box");
@@ -273,17 +257,22 @@
       await Studio.scene({guids: [sim("Arthur").guid, sim("Beatrice").guid]});
       await until(() => sceneOpen() && StudioScene.state.scene.sims.length === 2, "two Sims in the scene");
       await until(() => /Couldn.t/.test(q("#scRight").textContent) || !StudioScene.state.busy, "an answer", 15000);
-      eq(qa("#scLeft .sc-pick").length, 2, "both listed on the left");
+      eq(qa("#scListMenuPop .sc-pick").length, 2, "both listed in In the scene");
+      eq(StudioScene.state.sel, ["s0", "s1"], "arrived together: both selected (Part 7)");
+      ok(q("#scTab-together")?.getAttribute("aria-selected") === "true", "with Together open");
+      eq(qa("#scRight [role=tab]").map(t => t.textContent).slice(0, 4), ["Scene", "Together", "Pose", "Face"], "Scene first, then the pair's tabs (Moves only when one of them can move)");
+      { const ids = qa("#studioScene [id]").map(e => e.id); eq(ids.filter((x, i) => ids.indexOf(x) !== i), [], "no id twice in Scene, hidden tabs included"); }
       await closeScene();
     });
 
     await check("Studio: Sims who have died can be added, as ghosts", async () => {
       const S = StudioScene.state, old = sim("Old");
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
-      q("[data-sc-add=sim]").click();
-      const grp = qa("#scAddSim optgroup").find(g => /died/.test(g.label));
-      ok(grp && [...grp.querySelectorAll("option")].some(o => o.value === old.guid), "Old Roseland under Sims who have died");
-      key("Escape", q("#scAddSim"));
+      q("#scAddAny").click();
+      await until(() => q("#scAddList"), "the Add box");
+      const grp = qa("#scAddList .sc-addgrp").find(g => /died/.test(g.querySelector("h4").textContent));
+      ok(grp && grp.querySelector(`[data-sc-addsim="${old.guid}"]`), "Old Roseland under Sims who have died");
+      key("Escape", q("#scAddFind"));
       await Studio.scene({guids: [old.guid]});
       await until(() => S.scene.sims.length === 1, "him in the scene");
       eq([S.scene.sims[0].guid, S.scene.sims[0].ghost], [old.guid, "oldage"], "a ghost, old age to start with");
@@ -294,23 +283,25 @@
       const S = StudioScene.state, dog = [...(data.pets || []), ...data.sims].find(x => x.first === "Porthos");
       ok(dog, "Porthos in the test data");
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
-      q("[data-sc-add=sim]").click();
-      const grp = qa("#scAddSim optgroup").find(g => g.label === "Pets");
-      ok(grp && [...grp.querySelectorAll("option")].some(o => o.value === dog.guid), "Porthos under Pets");
+      q("#scAddAny").click();
+      await until(() => q("#scAddList"), "the Add box");
+      const grp = qa("#scAddList .sc-addgrp").find(g => g.querySelector("h4").textContent === "Pets");
+      ok(grp && grp.querySelector(`[data-sc-addsim="${dog.guid}"]`), "Porthos under Pets");
       ok(!/later version/.test(q("#scDialog").textContent), "still says pets come later");
-      key("Escape", q("#scAddSim"));
+      key("Escape", q("#scAddFind"));
       await Studio.scene({guids: [dog.guid]});
       await until(() => S.scene.sims.length === 1 && S.scene.sims[0].guid === dog.guid, "Porthos in the scene");
       await closeScene();
     });
 
-    await check("Studio: Animate shows the timeline; its length goes through Undo", async () => {
+    await check("Studio: Timeline shows the timeline; its length goes through Undo", async () => {
       const S = StudioScene.state;
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
-      ok(q("#scTime").hidden, "the timeline shows before Animate is pressed");
+      ok(q("#scTime").hidden, "the timeline shows before Timeline is pressed");
+      eq(q("#scAnim").textContent, "Timeline", "named Timeline (Part 7)");
       q("#scAnim").click();
       await until(() => !q("#scTime").hidden && q("#scTPlay") && q("#scTimeAt"), "the timeline");
-      eq(q("#scAnim").getAttribute("aria-pressed"), "true", "Animate pressed");
+      eq(q("#scAnim").getAttribute("aria-pressed"), "true", "Timeline pressed");
       const was = S.scene.timeline?.len ?? 4, steps = S.done.length;
       q("#scTLen").value = "10"; q("#scTLen").dispatchEvent(new Event("change", {bubbles: true}));
       await until(() => S.scene.timeline.len === 10 && S.done.length === steps + 1, "a 10 second timeline, one step");
@@ -319,7 +310,7 @@
       eq(S.scene.timeline.len, was, "Undo puts the length back");
       ok(q("#scTRec") && q("#scTAlive") && q("#scTLoop"), "Record a video, Alive and Loop");
       q("#scAnim").click(); await sleep(50);
-      ok(q("#scTime").hidden, "Animate again hides it");
+      ok(q("#scTime").hidden, "Timeline again hides it");
       await closeScene();
     });
 
@@ -536,8 +527,20 @@
 
     await check("Studio: the rebuilt layout: menus open and close, every top-bar choice is still there", async () => {
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
-      for (const id of ["scUndo", "scRedo", "scPhoto", "scAnim", "scSave", "scOpen", "scKeys", "scClose"]) ok(q("#" + id), id + " is in the top bar");
-      eq(qa("#scTop [data-sc-view]").length, 8, "View has the seven views (0.72: Create-a-Sim; B: Game portrait) and the starting view");
+      for (const id of ["scListMenu", "scUndo", "scRedo", "scViewMenu", "scCopy", "scAnim", "scPhoto", "scFileMenu", "scSave", "scSaveNew", "scOpen", "scMoreMenu", "scKeys", "scGameSong", "scMts", "scMade", "scClose"]) ok(q("#" + id), id + " is in the top bar");
+      eq(qa("#scTop button").filter(b => !b.closest(".sc-menu-pop") && b.offsetWidth).map(b => b.id || b.textContent).join(" "),
+         innerWidth >= 1100 ? "scListMenu Select Pose Look scUndo scRedo scViewMenu scCopy scAnim scPhoto scFileMenu scMoreMenu scClose"
+           : innerWidth >= 900 ? "scListMenu Select Pose Look scUndo scViewMenu scCopy scPhoto scFileMenu scMoreMenu scClose" : "scListMenu Select Pose Look scUndo scPhoto scMoreMenu scClose", "the top bar's order");
+      { const tops = qa("#scTop button").filter(b => !b.closest(".sc-menu-pop") && b.offsetWidth).map(b => b.getBoundingClientRect().top); ok(Math.max(...tops) - Math.min(...tops) < 12, `one row at ${innerWidth} px`); }
+      // (Part 7, problem 11) a box gives the focus back to the button that opened it
+      q("#scFileMenu").focus(); q("#scFileMenu").click(); q("#scOpen").click();
+      await until(() => !q("#scDialog").hidden, "Open or start a scene");
+      q("#scDialog [data-sc-dlg-close]").click();
+      eq(document.activeElement?.id, "scFileMenu", "the focus back on File");
+      eq(q("#scPhoto").textContent, "Save picture", "Save picture, the primary button");
+      ok(q("#scPhoto").classList.contains("primary"), "Save picture is primary");
+      eq(qa("#scViewMenuPop [data-sc-view]").length, 8, "View has the seven views (0.72: Create-a-Sim; B: Game portrait) and the starting view");
+      ok(qa("#scMoreMenuPop .sc-narrow [data-sc-do], #scMoreMenuPop .sc-midcopy [data-sc-do]").length >= 6, "More holds the wide bar's choices for a narrow window");
       q("#scViewMenu").click();
       ok(!q("#scViewMenu + .sc-menu-pop").hidden, "View opens");
       q("#scCv").dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
@@ -549,9 +552,13 @@
       await until(() => !q("#scDialog").hidden, "Open or start a scene");
       ok(q("#scFileMenu + .sc-menu-pop").hidden, "a choice closes the menu");
       q("#scDialog [data-sc-dlg-close]").click();
+      // (Part 7) Copy from a video asks for a Sim first in an empty scene
+      q("#scCopy").click();
+      await until(() => /Add a Sim to the scene first/.test(q("#toast")?.textContent || ""), "Copy from a video's own message");
+      ok(q("#scDialog").hidden, "no Copy from a video box for an empty scene");
       // (0.75) the music video maker loads its own file when it's first opened; an empty scene asks for Sims first
-      q("#scFileMenu").click(); q("#scMusicVideo").click();
-      await until(() => /Add the Sims who'll perform to the scene first/.test(q("#toast")?.textContent || ""), "the music video maker's own message");
+      await StudioScene.musicVideo();
+      await until(() => /Add the Sims who'll dance to the scene first/.test(q("#toast")?.textContent || ""), "the music video maker's own message");
       ok(scripts().includes("/studio/musicvideo.js") && typeof StudioMusicVideo?.open === "function", "musicvideo.js loaded");
       ok(q("#scDialog").hidden, "no music video box for an empty scene");
       {   // (0.81) a long shot split into parts: each Sim carries on from where the last part left them; not across a cut
@@ -686,11 +693,11 @@
         ok(typeof M3.easeWrist === "function", "the wrist easing is there");
       }
       // (0.79, 0.80) Add from Mod The Sims and What the tracker put in the game: their boxes open and close
-      q("#scFileMenu").click(); q("#scMts").click();
+      q("#scMoreMenu").click(); q("#scMts").click();
       await until(() => q("#scMtsUrl") && q("#scMtsRead"), "the Add from Mod The Sims box");
       ok(!q("#scMtsGo") && !q("#scMtsInstall"), "nothing to get ready before a page is read");
       q("#scDialog [data-sc-dlg-close]").click();
-      q("#scFileMenu").click(); q("#scMade").click();
+      q("#scMoreMenu").click(); q("#scMade").click();
       await until(() => /Nothing yet|Couldn't|Undo/.test(q("#scMadeBody")?.textContent || "") && !q("#scMadeBody .prog, #scMadeBody progress"), "the What the tracker made box");
       ok(/What the tracker put in the game/.test(q("#scDialog")?.textContent || ""), "its title");
       q("#scDialog [data-sc-dlg-close]").click();
@@ -712,11 +719,14 @@
 
     await check("Studio: a Sim from a photo: the dialog, slider names and the face model", async () => {
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
-      q("[data-sc-add=sim]").click();
-      await until(() => q("#scAddPhoto"), "A Sim from a photo in Add a Sim");
+      q("#scAddAny").click();
+      await until(() => q("#scAddPhoto"), "A Sim from a photo in Add…");
       q("#scAddPhoto").click();
       await until(() => q("#scPhFile") && q("#scPhSex"), "Choose a photo and Sex");
-      ok(/Unless you keep it/.test(q("#scDialog").textContent), "says the photo isn't kept unless asked");
+      ok(/Unless you keep the photo/.test(q("#scDialog").textContent), "says the photo isn't kept unless asked");
+      eq(qa("#scPhSteps [data-ph-step]").map(b => b.textContent.replace(/^\d+\s*/, "")), ["Photo", "Face", "Hair and clothes", "Save", "In the game"], "the steps across the top (Part 7)");
+      eq(q("#scPhSteps [aria-current=step]")?.dataset.phStep, "photo", "on the first step");
+      ok(/Your photo shows here/.test(q("#scPhPhotoBox").textContent) && /Their Sim's face shows here/.test(q("#scPhSimBox").textContent), "the empty boxes say what shows there");
       ok(q("#scPhKeepRow").hidden && !q("#scPhKeep").checked, "Keep the photo: off, and shown once there's a photo");   // (0.49)
       eq([...q("#scPhAge").options].map(o => o.value), ["Child", "Teen", "Adult", "Elder"], "Age offers the ages a photo can show");   // (0.67, B11)
       eq(q("#scPhAge").value, "Adult", "Age starts at Adult");
@@ -754,6 +764,30 @@
       if (q("#scLotId")) ok(q("#scLotWhere") && q("#scLotTurn") && q("#scLotGo"), "where the scene is, the turn, Use this lot");
       if (q("#scLotId")) ok(q("#scLotThings")?.checked, "the things on the lot, on for a new lot");
       q("#scDialog [data-sc-dlg-close]").click();
+      // (Part 7) Setting: one list, with the neighbourhood's lots in it once they're read
+      await until(() => q("#scSetting") && !/Reading the lots/.test(q("#scSetting").textContent), "the Setting list");
+      const vals = [...q("#scSetting").options].map(o => o.value);
+      ok(["plain", "picture", "+pic", "+lotpic", "+room"].every(v => vals.includes(v)), "a plain colour, a picture, your own, a lot's picture and a room: " + vals.join(" "));
+      const lotsGot = (await api(`/api/studio/lots.json?hood=${encodeURIComponent(StudioScene.state.scene.hood)}`)).lots || [];
+      eq(vals.filter(v => /^lot:/.test(v)).length, lotsGot.length, "every lot of the neighbourhood listed");
+      ok(vals.includes("+lots"), "A lot, choosing where and turn… always offered");
+      // (Part 7 review) lots that couldn't be read say so, with Try again, instead of quietly listing none
+      const S = StudioScene.state;
+      S.lotList = {hood: S.scene.hood, lots: null, err: "the test said no"}; S.sel = []; q("#scTop [data-sc-tool=move]").click();
+      await until(() => q("#scLotsAgain"), "Try again for the lots");
+      ok(/Couldn't list the lots: the test said no\./.test(q("#scRight").textContent) && [...q("#scSetting").options].some(o => o.value === "+lots"), "why, and the box with where and turn still offered");
+      q("#scLotsAgain").click();
+      await until(() => !q("#scLotsAgain") && [...q("#scSetting").options].filter(o => /^lot:/.test(o.value)).length === lotsGot.length, "the lots read again");
+      // (Part 7 review) words typed in a caption survive the panel being drawn again, with the focus
+      const folds = store.get("scFolds", {}); store.set("scFolds", {...folds, captions: true});   // (as if opened: typing needs it open)
+      q("[data-sc-capadd]").click();
+      await until(() => q("[data-sc-captext]") && q("[data-sc-fold=captions]").open, "a caption to type in");
+      const ta = q("[data-sc-captext]"); ta.focus(); ta.value = "Half typ"; ta.dispatchEvent(new Event("input", {bubbles: true}));
+      q("#scTop [data-sc-tool=move]").click(); await sleep(50);
+      eq([q("[data-sc-captext]").value, document.activeElement?.dataset?.scCaptext], ["Half typ", ta.dataset.scCaptext], "the words and the focus kept");
+      document.activeElement.blur(); await sleep(50);
+      q("[data-sc-capdel]")?.click();
+      store.set("scFolds", folds);
       await closeScene();
     });
 
@@ -767,6 +801,9 @@
                 stage: {lot: {w: 20, d: 20, spot: [10, 7], level: 1, floors: [[1, 0], [2, 3]]}, things: [[4, "sofaclub", "sofa", "Sofa club", 1, 2, 0, 0]]}};
       S.sel = []; q("#scTop [data-sc-tool=move]").click();
       await until(() => q("#scLotWalls"), "the lot's walls");
+      eq(q("#scSetting").value, "lot:7", "Setting names the lot in use");
+      ok(q("#scLotAt") && q("#scLotSpin") && q("#scLotStuff")?.checked, "where, turn and the things on it, under the lot's controls");
+      eq(q("#scBg")?.closest(".sc-field")?.querySelector("span")?.textContent, "Sky behind the lot", "the sky, not a background, with a lot in use");
       eq([...q("#scLotWalls").options].map(o => o.textContent), ["Up", "Cut away", "Down"], "walls up, cut away or down");
       eq([...q("#scLotLevel").options].map(o => o.textContent), ["Ground floor", "First floor"], "the floors to stand on");
       eq([...q("#scLotTop").options].map(o => o.value), ["0", "1", "2"], "the floors shown");
@@ -790,9 +827,11 @@
     await check("Studio: a dining set and a room are offered", async () => {
       // (the room's floors and walls come from the game's files, which these checks don't read: only the offer)
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
-      ok([...q("#scAddItem").options].some(o => o.value === "+dining"), "no dining set in Add furniture");
+      q("#scAddAny").click(); await until(() => q("#scAddList"), "the Add box");
+      ok(q("#scAddList [data-sc-additem='+dining']"), "no dining set in Add…");
+      q("#scDialog [data-sc-dlg-close]").click();
       StudioScene.state.sel = []; q("#scTop [data-sc-tool=move]").click(); await sleep(80);
-      ok(q("#scRoom") && /room/i.test(q("#scRoom").textContent), "no room button with nothing selected");
+      ok([...q("#scSetting").options].some(o => o.value === "+room" && /room/i.test(o.textContent)), "no room in Setting");
       await closeScene();
     });
 
@@ -804,6 +843,7 @@
       q("[data-sc-pick=s1]").dispatchEvent(new MouseEvent("click", {bubbles: true, shiftKey: true}));
       await until(() => q("[data-sc-group]"), "the group poses");
       eq(qa("[data-sc-group]").map(x => x.textContent), ["Family portrait", "Wedding", "Team photo", "Party"], "the group poses");
+      eq(qa("[data-sc-layout]").map(x => x.textContent), ["In a row", "Two rows", "Half circle", "Rows by height"], "Rows by height (Part 7)");
       ok(qa("[data-sc-group]").every(x => x.title && x.title.split(" ").length <= 12), "a tooltip of 12 words or fewer");
       const where = () => S.scene.sims.map(r => [+r.place.x.toFixed(3), +r.place.y.toFixed(3)]);
       const before = where(), steps = S.done.length;
@@ -822,9 +862,9 @@
     await check("Studio: Undo and Redo keep only what changed", async () => {
       const S = StudioScene.state;
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
-      const was = S.scene.backdrop, other = F3D_BACKDROPS.find(b => b[0] !== was)[0];
       S.sel = []; StudioScene.state.done.length = 0;
-      const bg = q("#scBg"); bg.value = other; bg.dispatchEvent(new Event("change", {bubbles: true})); await sleep(80);
+      const bg = q("#scBg"), was = S.scene.backdrop, other = [...bg.options].map(o => o.value).find(v => v !== was);
+      bg.value = other; bg.dispatchEvent(new Event("change", {bubbles: true})); await sleep(80);
       eq(S.scene.backdrop, other, "the background changed");
       eq(Object.keys(S.done.at(-1).before[0]).sort(), ["backdrop", "camkeys", "camtrack", "captions", "couple", "free", "fx", "light", "lighttrack", "lot", "music", "noshadows", "pair", "refvideo", "room", "timeline"], "the step keeps only the scene-wide settings");
       key("z", q("#scCv"), {ctrlKey: true}); await sleep(80); eq(S.scene.backdrop, was, "Ctrl+Z");
@@ -843,6 +883,9 @@
       q("#scSaveName").value = "Arthur <b>alone</b>";
       q("#scSaveGo").click(); await until(() => S.id, "saved");
       ok(/Arthur <b>alone<\/b>/.test(q("#scTitle").textContent), "the name is shown as text");
+      q("#scSave").click(); await until(() => q("#scSaveAsNew"), "the Save box with Save as a new scene");
+      eq(qa("[id=scSaveNew]").length, 1, "the box's own button isn't the File menu's (it fired both)");
+      key("Escape", q("#scSaveName"));
       const list = (await api("/api/studio/scenes")).scenes;
       eq(list.map(s => s.name), ["Arthur <b>alone</b>"], "listed by the tracker");
       q("#scOpen").click(); await until(() => q("#scDialog [data-sc-del]"), "the Open box");
@@ -864,10 +907,12 @@
       await closeScene();
     });
 
-    await check("Studio: narrow windows get the side panels as sheets", async () => {
+    await check("Studio: the panel is always shown, under the picture in a narrow window", async () => {
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
-      const s = getComputedStyle(q(".sc-sheets")).display, wide = innerWidth >= 1100;
-      ok(wide ? s === "none" : s !== "none", `the sheet buttons at ${innerWidth} px`);
+      const dir = getComputedStyle(q(".sc-body")).flexDirection, wide = innerWidth >= 900;
+      eq(dir, wide ? "row" : "column", `the panel beside or under the picture at ${innerWidth} px`);
+      ok(q("#scRight").offsetHeight > 100 && q("#scRight").offsetWidth > 100, "the panel shows");
+      eq(getComputedStyle(q("#scCopy")).display === "none", !wide, "Copy from a video in the bar, or in More");
       await closeScene();
     });
 
@@ -892,6 +937,8 @@
       // (the photo booth backdrop exactly when the game's files have it: these checks may find a real game install,
       // read by the time they get here or not, so either is right as long as the menu matches what the tracker read)
       const booth = (S.extras || []).some(x => x.key === "photobooth");
+      const set = q("#scSetting"); set.value = "picture"; set.dispatchEvent(new Event("change", {bubbles: true}));
+      await until(() => q("#scBg") && [...q("#scBg").options].some(o => o.value === "garden"), "A picture's list");
       eq(qa("#scBg option").some(o => o.value === "photobooth"), booth, "the photo booth backdrop offered exactly when the game has it");
       const send = async file => { const inp = q("#scPicFile"), dt = new DataTransfer(); dt.items.add(file); inp.files = dt.files; inp.dispatchEvent(new Event("change", {bubbles: true})); };
       await send(new File(["<svg onload=alert(1)>"], "x.png", {type: "image/png"}));
