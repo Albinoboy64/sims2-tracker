@@ -185,7 +185,12 @@ def keep(data, folder):
         safefile.write_bytes(path, data)
     else:
         try:
-            os.utime(path)   # (0.74: chosen again, so it counts as the newest and isn't the next to go)
+            # (0.74: chosen again, so it counts as the newest and isn't the next to go. Windows' clock for "now" can
+            # read a few ms behind the time a file written just before was stamped with, so it's set past the newest)
+            newest = max((os.path.getmtime(os.path.join(folder, f)) for f in os.listdir(folder)
+                          if re.fullmatch(r"[0-9a-f]{16}\.(mp4|webm)", f)), default=0.0)
+            now = max(time.time(), newest + 0.01)
+            os.utime(path, (now, now))
         except OSError:
             pass
     # (the last few only: older ones go)
