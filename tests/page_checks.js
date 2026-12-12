@@ -2448,7 +2448,7 @@
         hit.run();
         await until(() => panel?.kind === "live" && q("#dBody #liveGame"), "Live's TS2 Extender section");
         ok(q('#liveGame [data-gm="undo"]') && q('#liveGame [data-gm="latest"]') && q('#liveGame [data-gm="bridge-off"]'), "Live lost Undo, Check or Turn off");
-        await until(() => q("#liveGame").contains(document.activeElement), "the keyboard in Live's TS2 Extender section");
+        await until(() => document.activeElement === q("#liveGame").querySelector(":scope > summary, :scope > h3"), "the keyboard on Live's TS2 Extender heading");
       } finally { window.api = real; fbState[current] = was; }
       await closeAll();
     });
@@ -2575,6 +2575,74 @@
       al.innerHTML = `<p class="hint" role="alert">${"A long error that goes on. ".repeat(12)}</p>`;
       foldMore(al);
       ok(!al.querySelector("details"), "an error was folded");
+    });
+
+    await check("Review of 8617a8e: Extender warnings outside Live, Show them after a reset, Live's fallback, the Save check's bar and words for what emoji said", async () => {
+      await closeAll();
+      // 1: what needs the player shows outside Live too, and badges Live
+      const base = {install: "x", location: "y", backups: [], bridge: {}, note: {}}, box = document.createElement("div");
+      box.innerHTML = gmStatusHtml({...base, blocked: "Not for this copy.", extender: true});
+      ok(box.querySelector('[role="alert"]') && /installed but doesn't work with this copy: undo it in Live/.test(box.textContent) && box.querySelector('[data-gm="manage"]'), "blocked but installed: " + box.textContent);
+      box.innerHTML = gmStatusHtml({...base, extender: true, interrupted: true});
+      ok(box.querySelector('[role="alert"]') && /interrupted/.test(box.textContent), "an interrupted change: " + box.textContent);
+      ok(liveAttention({...base, blocked: "x", extender: true}) && liveAttention({...base, extender: true, interrupted: true}), "no Live badge for them");
+      // 2: Back to the usual view forgets what Show them would put back
+      const dead = q("#showDead").checked;
+      try {
+        showHidden(["showDead"]);
+        ok(searchShow && "showDead" in searchShow, "Show them didn't remember the earlier choice");
+        q("#showReset").click();
+        eq(searchShow, null, "Back to the usual view kept Show them's earlier choices");
+        q("#showDead").checked = true; q("#showDead").dispatchEvent(new Event("change"));
+        restoreShown();
+        ok(q("#showDead").checked, "clearing the search undid a later choice");
+      } finally {
+        qa("#toast .toast-act").find(b => b.textContent === "Undo")?.click();
+        searchShow = null; q("#showDead").checked = dead; q("#showDead").dispatchEvent(new Event("change"));
+      }
+      // 3 and 4: Live's section from another neighbourhood's lot, and a plain line when it can't be drawn
+      const was = [fbState[current], liveNow], real = window.api, now = Date.now() / 1000;
+      try {
+        fbState[current] = {...base, extender: true, note: {installed: "1.0.0"}, bridge: {installed: true, current: true, live: {seen: now}}};
+        window.api = async (path, body) => /\/firstborn$/.test(path) ? fbState[current] : real(path, body);
+        liveNow = {hood: "somewhere-else", where: "lot", clock: {text: "5 pm"}, sims: {x: {mood: 1}}, rels: [], new: []};
+        openLiveGame();
+        await until(() => q("#dBody #liveGame") && document.activeElement === q("#liveGame").querySelector(":scope > summary, :scope > h3"), "TS2 Extender in Live while another neighbourhood is played");
+        await closeAll();
+        liveNow = null; delete fbState[current];
+        window.api = async (path, body) => { if (/\/firstborn$/.test(path)) throw new Error("the tracker isn't answering"); return real(path, body); };
+        openLiveGame();
+        const miss = await until(() => q("#liveGameMissing"), "a line saying Live couldn't show it", 9000);
+        ok(/^⚠ Couldn't show TS2 Extender in Live: the tracker isn't answering\.\s*Try again$/.test(miss.textContent.trim()) && miss.contains(document.activeElement), "the line: " + miss.textContent);
+      } finally { window.api = real; [fbState[current], liveNow] = was; liveChanged(); }
+      await closeAll();
+      // 5: a backup still running when the Save check draws itself again
+      let busy = true;
+      window.api = async (path, body) => /\/backups$/.test(path) && !body ? (busy ? {busy: true, progress: 30, backups: []} : real(path, body)) : real(path, body);
+      try {
+        openPanel({kind: "health"});
+        await until(() => q("#dActions [data-backup-prog]") && q("#dActions [data-h-backup]")?.disabled, "the Save check's bar and a disabled Back up now", 10000);
+      } finally { busy = false; window.api = real; }
+      await closeAll();
+      // 6: words for what the emoji said
+      ok(/\(seen in the game\)/.test(describe({field: "event", old: "Something new", new: "x", subject: data.sims[0].guid})), "a game event without where it came from");
+      const h = hoods.find(x => (x.areas || []).length);
+      if (h) {
+        const pill = q(`#hoods .hood[data-id="${CSS.escape(h.id)}"]`);
+        if (pill) {
+          showHoodCard(pill);
+          const n = +(/(\d+) attached area/.exec(q("#hoodCard").textContent)?.[1] || 0);
+          eq(n, pillAreas(h).length, "the card and the row count different areas");
+          hideHoodCard();
+        }
+      }
+      const sp = q("#spaceBanner"), had = sp.innerHTML, ds = diskSpace;
+      try {
+        showSpace({reserve: 1e9, drives: [{drive: "C:", free: 1.2e9, kind: "game"}]});
+        ok(sp.querySelector(".banner.critical") && /almost out of space/.test(sp.textContent), "the critical drive alert looks like the other one");
+        showSpace({reserve: 1e9, drives: [{drive: "C:", free: 2.5e9, kind: "game"}]});
+        ok(sp.querySelector(".banner") && !sp.querySelector(".critical"), "a nearly full drive shown as critical");
+      } finally { diskSpace = ds; sp.innerHTML = had; noticesUpdate?.(); }
     });
 
     await check("Review of b446a54: error words, Change founder, and the Live heading keeps the keyboard", async () => {

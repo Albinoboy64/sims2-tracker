@@ -371,6 +371,8 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .banner { margin: 12px 20px 0; padding: 10px 14px; border-radius: var(--radius); background: var(--warn-soft); color: var(--warn);
   display: flex; gap: 10px; align-items: flex-start; }
 .banner.good { background: var(--accent-soft); color: var(--accent-strong); margin: 0 0 14px; }
+.banner.critical { background: var(--danger); color: var(--bg); font-weight: 600; }   /* (review of 8617a8e) the disk is too full for backups */
+.banner.critical .btn.link { color: var(--bg); text-decoration: underline; }
 .banner.upd { background: var(--accent-soft); color: var(--ink); align-items: center; flex-wrap: wrap; }
 .banner.upd .spacer { flex: 1; }
 .relnotes { white-space: pre-wrap; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 0.8125rem; max-height: 260px; overflow: auto; }
@@ -3016,7 +3018,7 @@ function showSpace(sp) {
     : k.includes("game") ? "the drive with your Sims 2 saves" : "the drive with the tracker's data";
   const critical = low.free < (diskSpace.reserve || 1e9) * 1.5;
   if (!critical && store.get("spaceHidden", "") === new Date().toDateString()) { setHtml(el, ""); return; }
-  setHtml(el, `<div class="banner" role="alert" style="margin:10px 20px 0">⚠ <div><b>${esc(low.drive)} is nearly full</b>: ${gbTxt(low.free)} free on ${what}.`
+  setHtml(el, `<div class="banner${critical ? " critical" : ""}" role="alert" style="margin:10px 20px 0">⚠ <div><b>${esc(low.drive)} is ${critical ? "almost out of space" : "nearly full"}</b>: ${gbTxt(low.free)} free on ${what}.`
     + (critical ? " Automatic backups and version changes are paused, so there's room for The Sims 2 to save. Please free up some space." : " Backups and version changes will stop when it gets very low, so The Sims 2 always has room to save.")
     + ` <button class="btn link small" data-open-versions style="padding:0">See what the tracker uses</button>`
     + (critical ? "" : ` <button class="btn link small" data-space-hide style="padding:0">Hide for today</button>`) + `</div></div>`);
@@ -3091,7 +3093,9 @@ function uglyRow() {   // "Hide ugly" only means something while townies are lis
 $("#showTownies").addEventListener("change", uglyRow); uglyRow();
 $("#showReset").onclick = () => {
   const was = Object.fromEntries([...Object.keys(SHOW_DEFAULTS), "whereShow", "colOrder", "colHide"].map(k => [k, store.get(k, null)]));
+  searchShow = null;   // a choice made since Show them is kept when the search clears (review of 8617a8e)
   undoToast("Back to the usual view", () => {
+    searchShow = null;
     for (const [k, v] of Object.entries(was)) { store.set(k, v); const el = $("#" + k); if (el && v != null) el.type === "checkbox" ? el.checked = v : el.value = v; }
     uglyRow(); showDot(); render();
   });
@@ -3302,8 +3306,9 @@ function areaList() {
     .filter(a => a.homes || a.here || !["secret", "magic"].includes(a.kind));
 }
 /* The little icons on a neighbourhood's row for the areas attached to it. */
+const pillAreas = h => (h.areas || []).filter(a => !["secret", "magic"].includes(a.kind) || (a.lots || []).length);   // the row's count and its card's
 function areaKindsHtml(h) {
-  const as = (h.areas || []).filter(a => !["secret", "magic"].includes(a.kind) || (a.lots || []).length);
+  const as = pillAreas(h);
   if (!as.length) return "";
   const names = as.map(a => a.name || areaKindName(a.kind)).join(", ");
   return `<span class="hood-kinds" title="Attached: ${esc(names)}" aria-label="Attached areas: ${esc(names)}">${ic("building")}${as.length}</span>`;
@@ -3335,6 +3340,7 @@ $("#hoods").addEventListener("click", e => {
   swOpen(false);
   if (!a.homes) return openMap(null, a);
   const want = $("#whereShow").value === WHERE_OF(a.kind) ? "all" : WHERE_OF(a.kind);
+  if (searchShow) delete searchShow.where;   // chosen here, so clearing the search doesn't undo it
   $("#whereShow").value = want; store.set("whereShow", want); showDot(); render(); renderHoods();
   toast(want === "all" ? "Showing every household again" : `Showing households living at ${a.name}`);
 });
@@ -3463,7 +3469,7 @@ const hcOpenBtn = `<button data-hc="ver"><span>${ic("archive")}</span><span><b>O
 function showHoodCard(pill) {
   if (pill.dataset.stored) return showStoredCard(pill);
   const id = pill.dataset.id, h = hoods.find(x => x.id === id); if (!h || !$("#hoodMenu").hidden) return;
-  const b = h.backups || 0, v = h.stored || 0, as = h.areas || [], c = $("#hoodCard");
+  const b = h.backups || 0, v = h.stored || 0, as = pillAreas(h), c = $("#hoodCard");
   hoodCardFor = id;
   const lines = [
     as.length ? `<b>${as.length} attached area${as.length === 1 ? "" : "s"}</b>: ${esc(as.map(a => a.name || areaKindName(a.kind)).join(", "))}` : "No attached areas",
@@ -4743,7 +4749,10 @@ function liveRail() {
 /* What about TS2 Extender or the Live link needs you, in a few words, or "" (7.62: the Live button's badge). */
 function liveAttention(st) {
   const n = st?.note || {}, br = st?.bridge || {};
-  if (!st?.install || st.blocked || !st.extender) return "";
+  if (!st?.install) return "";
+  if (st.interrupted) return "A TS2 Extender change to finish";
+  if (st.blocked && st.extender) return "TS2 Extender doesn't work with this copy";
+  if (st.blocked || !st.extender) return "";
   if (br.silent) return "The Live link didn't start";
   if (br.restart) return "Restart the game to finish updating";
   if (n.file_check === "different" || n.kind === "update") return "A TS2 Extender update";
@@ -4884,7 +4893,8 @@ function renderLivePanel() {
   if (l.hood !== current) {
     const h = hoods.find(x => x.id === l.hood);
     body.innerHTML = `<div class="empty"><h2>You're playing ${esc(h?.name || "another neighbourhood")}</h2>Live shows the Sims of the neighbourhood you're playing.</div>`
-      + (h ? `<p><button class="btn small primary" data-live-hood="${esc(h.id)}">Show ${esc(h.name)}</button></p>` : "");
+      + (h ? `<p><button class="btn small primary" data-live-hood="${esc(h.id)}">Show ${esc(h.name)}</button></p>` : "")
+      + liveGameHtml(st, true);   // this neighbourhood's game: TS2 Extender's one home stays here (review of 8617a8e)
     return;
   }
   const sims = simsByGuid(), rows = Object.entries(l.sims).map(([g, x]) => ({s: sims.get(g), x})).filter(r => r.s)
@@ -9177,7 +9187,7 @@ function describe(c) {
       if (c.old === "shrink") return `Sim Shrink visit${c.new ? ` at ${esc(c.new)}` : ""} <span class="hint">(seen in the game)</span>`;
       if (c.old === "aspiration") return `Re-Nu-You? ${esc(c.new)} <span class="hint">(aspiration changed in the game)</span>`;
       if (c.old === "aspiration_free") return `Aspiration changed: ${esc(c.new)} <span class="hint">(University's free sophomore change)</span>`;
-      return `${esc(c.old)}${c.new ? ": " + esc(c.new) : ""}`;
+      return `${esc(c.old)}${c.new ? ": " + esc(c.new) : ""} <span class="hint">(seen in the game)</span>`;
     case "sophomore": return "Sophomore year: University's free aspiration change";
     case "goal": return `🎯 Reached their goal: <b>${esc(c.new)}</b>`;
     case "custom_ltw": return c.new ? `🎯 Custom goal set: ${esc(c.new)}` : `Custom goal removed (was ${esc(c.old)})`;
@@ -9509,6 +9519,10 @@ async function renderHealthPanel() {
     <p class="hint">Before fixing anything yourself, close the game and back up. If a save goes wrong, Versions &amp; backups can put a backup back.</p></details>`;
   $("#dBody").innerHTML = html;
   panel.healthOf = hood;
+  if (bk?.busy) {   // a backup still running after a redraw: its bar again, and no second Back up now (review of 8617a8e)
+    $("#dActions [data-h-backup]")?.setAttribute("disabled", "");
+    if (!$("#dActions [data-backup-prog]")) $("#dActions").insertAdjacentHTML("beforeend", backupProgHtml(hood, bk.progress));
+  }
   if (keep) {
     $("#dBody").querySelectorAll("details[class]").forEach(d => { if (keep.open.includes(foldKey(d))) d.open = true; });
     $("#dBody").scrollTop = keep.top;
@@ -9524,8 +9538,7 @@ $("#drawer").addEventListener("click", async e => {
       if (r.game && await sure("Back up while the game is open?", "A backup is safest with the game closed, or at least not while it's saving.", "Back up anyway"))
         r = await api(`/api/backup/${encodeURIComponent(current)}`, {anyway: true});
       if (r.started) {
-        toast("Backing up. Your game isn't changed");
-        const b = e.target.closest("[data-h-backup]");
+        const b = e.target.closest("[data-h-backup]");   // the bar below says it (no message over it)
         b.disabled = true;
         if (!$("#dActions [data-backup-prog]")) $("#dActions").insertAdjacentHTML("beforeend", backupProgHtml(current, 0));
         watchBackup(current);
@@ -9606,7 +9619,11 @@ const gmLiveLink = (t = "Open in Live") => `<button class="btn link small" type=
 /* One line at the top of the Downloads check and in Settings: TS2 Extender and the Live link, with a way to Live. */
 function gmStatusHtml(gm) {
   if (!gm?.install) return "";
-  if (gm.blocked) return `<div class="banner gm-status" role="status">⚠ <div>TS2 Extender can't be installed by the tracker on this copy. Live says why. ${gmLiveLink()}</div></div>`;
+  // (review of 8617a8e) what needs the player is said here too, not only in Live
+  const stop = gm.interrupted ? `<div class="banner gm-status" role="alert">⚠ <div>A TS2 Extender change was interrupted: finish putting it back in Live. ${gmLiveLink()}</div></div>` : "";
+  if (gm.blocked && gm.extender) return stop + `<div class="banner gm-status" role="alert">⚠ <div>TS2 Extender is installed but doesn't work with this copy: undo it in Live. ${gmLiveLink()}</div></div>`;
+  if (gm.blocked) return stop + `<div class="banner gm-status" role="status">⚠ <div>TS2 Extender can't be installed by the tracker on this copy. Live says why. ${gmLiveLink()}</div></div>`;
+  if (stop) return stop;
   const n = gm.note || {}, br = gm.bridge || {};
   const ext = !gm.extender ? "TS2 Extender: not installed"
     : n.file_check === "latest" ? `TS2 Extender ${esc(n.installed)} (latest)`
@@ -10360,7 +10377,7 @@ const backupWatched = new Set();
    watchBackup wherever it shows (a version card, the Save check, Today). */
 function backupProgHtml(hood, pct) {
   setTimeout(() => watchBackup(hood));   // one watcher per neighbourhood, so an automatic backup's bar moves too
-  return `<div class="backup-prog" data-backup-prog="${esc(hood)}">${progHtml(pct ?? null, "Backing up")}</div>`;
+  return `<div class="backup-prog" data-backup-prog="${esc(hood)}">${progHtml(pct ?? null, "Backing up. Your game isn't changed")}</div>`;
 }
 function backupProgress(hood, pct) {
   for (const el of document.querySelectorAll(`[data-backup-prog="${CSS.escape(hood)}"]`)) el.innerHTML = progHtml(pct ?? null, "Backing up");
@@ -10446,7 +10463,10 @@ async function verAction(btn) {
       let r = await api(`/api/backup/${encodeURIComponent(key)}`, {});
       if (r.game && await sure("Back up while the game is open?", "A backup is safest with the game closed, or at least not while it's saving.", "Back up anyway"))
         r = await api(`/api/backup/${encodeURIComponent(key)}`, {anyway: true});
-      if (r.started) { toast("Backing up… Your game isn't changed, and you can keep using the tracker"); watchBackup(key); }
+      if (r.started) {   // the bar says it where one is drawn; a message only where none is (it covered the bar's words: review of 8617a8e)
+        watchBackup(key);
+        setTimeout(() => { if (![...document.querySelectorAll("[data-backup-prog]")].some(b => b.dataset.backupProg === key && b.getClientRects().length)) toast("Backing up. Your game isn't changed, and you can keep using the tracker"); }, 400);
+      }
       if (r.busy) toast("A backup is already being made");
       if (panel?.kind === "versions") renderVersionsPanel();
     } catch (e) { toast(couldnt("back up", e), true); }
@@ -11416,8 +11436,8 @@ function renderRelsPanel() {
       (f & REL.married ? "Married" : f & REL.engaged ? "Engaged" : "Going steady")
       + (sims.get(a) && sims.get(b) && babyLine(sims.get(a), sims.get(b)) ? ` · children: ${esc(babyLine(sims.get(a), sims.get(b)))}` : ""),
       `<button class="btn link small" data-baby-open="${a},${b}">Their children</button>`))],
-    ["crushes", "Crushes", "No crushes outside couples right now.", secret.filter(([a, b]) => keep(a, b)).map(([a, b, mutual]) => pairRow(a, b, mutual ? "&amp;" : "→", mutual ? "They both feel it, but they're not a couple yet." : `${esc(sims.get(b)?.first)} doesn't feel the same way (yet).`))],
-    ["triangles", "Love triangles", "Nobody with a partner has eyes for someone else.", triangles.filter(([a, b, p]) => keep(a, b, p)).map(([a, b, p]) => pairRow(a, b, "→", `${esc(sims.get(a)?.first)} is with ${esc(fullName(sims.get(p) || {}))}, but has feelings for ${esc(sims.get(b)?.first)}.`))],
+    ["crushes", "Crushes", "No crushes outside couples right now.", secret.filter(([a, b]) => keep(a, b)).map(([a, b, mutual]) => pairRow(a, b, mutual ? "&amp;" : "→", mutual ? "They both feel it, but they're not a couple yet." : `${esc(sims.get(a)?.first)} ${relOf(a, b)?.[4] & REL.love ? "is in love" : "has a crush"}; ${esc(sims.get(b)?.first)} doesn't feel the same way (yet).`))],
+    ["triangles", "Love triangles", "Nobody with a partner has eyes for someone else.", triangles.filter(([a, b, p]) => keep(a, b, p)).map(([a, b, p]) => pairRow(a, b, "→", `${esc(sims.get(a)?.first)} is with ${esc(fullName(sims.get(p) || {}))}, but ${relOf(a, b)?.[4] & REL.love ? "is in love with" : "has a crush on"} ${esc(sims.get(b)?.first)}.`))],
     ["best", "Best friends", "No best friends yet.", best.filter(([a, b]) => keep(a, b)).map(([a, b]) => pairRow(a, b, "&amp;"))],
     ["enemies", "Enemies", "No enemies.", enemies.filter(([a, b]) => keep(a, b)).map(([a, b]) => pairRow(a, b, "&amp;"))],
     ["lonely", "No friends yet", "Everyone in a household has at least one friend.", lonely.filter(x => keep(x.guid)).map(x => `<div class="pair">${faceHtml(x)}${nm(x.guid)}<small>${esc(x.age)} · ${esc(x.household)} household</small>`
@@ -12729,10 +12749,22 @@ function openLiveGame() {
   let tries = 0;   // Live draws this part once it has read TS2 Extender's state
   const go = () => {
     const box = $("#liveGame");
-    if (!box) { if (panel?.kind === "live" && ++tries < 40) setTimeout(go, 120); return; }
+    if (!box) {
+      if (panel?.kind !== "live") return;
+      if (++tries < 40) return void setTimeout(go, 120);
+      // (review of 8617a8e) nothing came: say so where the player is, with a way to try again
+      $("#liveGameMissing")?.remove();
+      const p = document.createElement("div");
+      p.className = "banner"; p.id = "liveGameMissing"; p.setAttribute("role", "alert");
+      p.innerHTML = `⚠ <div>${esc(couldnt("show TS2 Extender in Live", panel.fbErr || new Error("its state hasn't been read yet")).replace(/ Try again\.$/, ""))} ${gmLiveLink("Try again")}</div>`;
+      $("#dBody").prepend(p);
+      p.querySelector("button").focus({preventScroll: true});
+      return;
+    }
+    $("#liveGameMissing")?.remove();
     if (box.tagName === "DETAILS") box.open = true;
     box.scrollIntoView({block: "start", behavior: smooth()});
-    const at = box.querySelector("summary") || box.querySelector("h3");
+    const at = box.querySelector(":scope > summary, :scope > h3");   // its own heading, never a More inside
     if (at && !at.matches("summary")) at.tabIndex = -1;
     at?.focus({preventScroll: true});
     const a = document.activeElement;   // the panel was still sliding in (not if the player has moved into it meanwhile)
@@ -13670,6 +13702,7 @@ function viewNow() {
 }
 function viewApply(v) {
   const st = v.s;
+  searchShow = null;   // a saved view wins over Show them's for-this-search choices
   for (const k of VIEW_KEYS) if (k in st) { $("#" + k).checked = !!st[k]; store.set(k, !!st[k]); }
   if ("whereShow" in st) { $("#whereShow").value = st.whereShow || "all"; store.set("whereShow", st.whereShow || "all"); }
   if ("colHide" in st) store.set("colHide", st.colHide || []);

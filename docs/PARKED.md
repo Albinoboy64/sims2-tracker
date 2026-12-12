@@ -242,7 +242,9 @@ For the release that includes Part 8's second batch; the owner decides when. Tak
 - "The Album shows each day's pictures in one row, so the photos start higher."
 - "Pointing at a neighbourhood in the switcher shows a shorter card: its areas, backups and other versions, with a
   button for Versions & backups."
-- "Back up now shows how far it has got."
+- "Back up now shows how far it has got, and the bar says your game isn't changed."
+- "If TS2 Extender is installed on a copy it doesn't work with, or a change to it was interrupted, the Save check and the
+  Downloads check say so too, and Live shows a badge."
 - "The Downloads check's top bar is tidier: sections are under Go to, and Look inside every file is under ⋯."
 - "Show them is for that search only: clearing the search puts Show back as it was."
 - "An opened More about this in Live stays open while Live updates."
