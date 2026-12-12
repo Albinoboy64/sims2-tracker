@@ -126,7 +126,7 @@ class KnownMods(TempCase):
 
     def test_every_entry_is_well_formed(self):
         for m in knownmods.KNOWN:
-            self.assertTrue(m.get("guids") or m.get("keys") or m.get("keys_most"), m["id"])
+            self.assertTrue(m.get("guids") or m.get("keys") or m.get("keys_most") or m.get("variants"), m["id"])
             for k in ("id", "name", "kind", "what", "tracker"):
                 self.assertTrue(m.get(k), (m["id"], k))
             for n in m.get("needs", []) + ([m["part_of"]] if m.get("part_of") else []):

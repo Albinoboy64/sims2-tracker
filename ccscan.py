@@ -38,7 +38,7 @@ T = {"BHAV": 0x42484156, "BCON": 0x42434F4E, "TTAB": 0x54544142, "TTAs": 0x54544
      "OBJf": 0x4F424A66, "OBJD": 0x4F424A44, "STR#": 0x53545223, "GLOB": 0x474C4F42, "TPRP": 0x54505250,
      "TXTR": 0x1C4A276C, "TXMT": 0x49596978, "GMDC": 0xAC4F8687, "GMND": 0x7BA3838C, "SHPE": 0xFC6EB1F7,
      "CRES": 0xE519C933, "LIFO": 0xED534136, "GZPS": 0xEBCF3E27, "MMAT": 0x4C697E5A, "3IDR": 0xAC506764,
-     "XOBJ": 0xCCA8E925, "XMOL": 0x0C1FE246, "DIR": 0xE86B1EEF}
+     "XOBJ": 0xCCA8E925, "XMOL": 0x0C1FE246, "DIR": 0xE86B1EEF, "MATSHAD": 0xCD7FE87A}
 NAMES = {v: k for k, v in T.items()}
 BEHAVIOUR = {T[k] for k in ("BHAV", "BCON", "TTAB", "TTAs", "TRCN", "OBJf", "OBJD", "STR#", "GLOB", "TPRP")}
 SCENE = {T[k] for k in ("TXTR", "TXMT", "GMDC", "GMND", "SHPE", "CRES", "LIFO", "GZPS", "MMAT", "XOBJ", "XMOL")}
@@ -56,10 +56,11 @@ DETAILED_MESH = 20000     # triangles; the game's own hair and clothes are a few
 LONG_PATH = 250           # Windows' classic limit is 260 characters for a whole path
 CHUNK = 1 << 20           # whole files are hashed this much at a time (audit CS2)
 MAX_PART = 64 << 20       # a part bigger than this is hashed but not looked inside: no real one comes near it
-CACHE_VERSION = 3         # raise when read_package's record changes: older cached records are then read again
+CACHE_VERSION = 4         # raise when read_package's record changes: older cached records are then read again
 #                           (2: the game's own loader rules, research G8; 3: packages wrapped in other files and
-#                           parts listed twice, G8 follow-up)
+#                           parts listed twice, G8 follow-up; 4: material shaders, for knownmods' shader fixes)
 MAX_TWICE = 50            # parts listed twice in one package kept in its record, at most
+MAX_SHADERS = 200         # material shaders kept in one package's record, at most (the game has about 1,100 in all)
 SAVE_EVERY = 30           # seconds between saves of the per-file cache during a check (a Stop keeps what's done)
 STATES = ("ok", "broken", "crash", "wrong_game", "too_big")
 # What to do about a damaged file, by what the game does with it (research G8: the game refuses a package whose
@@ -674,14 +675,16 @@ def _read(path):
         return "oserror", e
 
 
-def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache=None, save=None, planned=None):
+def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache=None, save=None, planned=None, copy=None):
     """A report on one Downloads folder. `game` is a ready GameIndex (or None to skip the game checks).
     A preview of the folder after an update: `overlay` {path inside Downloads: file elsewhere} adds files
     (or stands in for ones there) and `without` leaves files out, without changing anything on disk.
     `cache` {path inside Downloads: {"size", "mtime", "rec"}} holds what an earlier check read from each package;
     one whose size and modified time still match isn't read again (audit CS1). `save(cache)` is called every
     SAVE_EVERY seconds, on Stop and at the end with the records for this folder (never for a preview).
-    `progress(fraction)` follows plan()'s estimate; `planned` is that plan, if the caller already made it."""
+    `progress(fraction)` follows plan()'s estimate; `planned` is that plan, if the caller already made it.
+    `copy` is what's known about the copy of the game this folder belongs to, for knownmods.find (its edition and the
+    mod program files next to it)."""
     pl = planned or plan(folder, cache, overlay, without)
     rep = {"folder": folder, "exists": pl["exists"], "files": 0, "packages": 0, "size": 0, "findings": []}
     if not rep["exists"]:
@@ -710,6 +713,7 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
     digests = {}                            # whole-file hash -> files
     behaviour = {}                          # (t, g, i) -> [(file, data hash, name)]
     scene = {}                              # (t, g, i, i2) -> [(file, data hash)]
+    shaders = {}                            # file -> {material shader hashes} (knownmods' shader fixes)
     keys_loose2 = set()                    # (type, instance) of everything in Downloads
     local = {}                              # file -> {(t, i, i2)} of its own local-group resources
     guids = {}                              # object GUID -> [(file, name)]
@@ -806,6 +810,8 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
                 behaviour.setdefault((t, g, i), []).append((rel, d, name))
             for t, g, i, i2, d in r["scene"]:
                 scene.setdefault((t, g, i, i2), []).append((rel, d))
+            if r["shader"]:
+                shaders[rel] = {d for *_, d in r["shader"]}
             for guid, name in r["guids"]:
                 guids.setdefault(guid, []).append((rel, name))
             needs.extend((rel, *x) for x in r["needs"])
@@ -895,14 +901,15 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
         if name.startswith(("JobData", "Major - ")) and len(rep["custom_names"]) < 500:
             rep["custom_names"]["%08x" % guid] = name.split(" - ")[-1].strip()[:60]
     # ---- mods the tracker knows by their contents (audit TM1; knownmods.py)
-    per_file = {rel: (set(), set()) for rel in pkgs}
+    per_file = {rel: (set(), set(), set(shaders.get(rel, ()))) for rel in pkgs}   # keys, GUIDs, part hashes
     for (t, g, i), owners in behaviour.items():
         for o in owners:
             per_file[o[0]][0].add((t, g, i))
+            per_file[o[0]][2].add(o[1])
     for guid, owners in guids.items():
         for o in owners:
             per_file[o[0]][1].add(guid)
-    rep["known"] = knownmods.find(per_file, game)
+    rep["known"] = knownmods.find(per_file, game, copy)
     same_job = []   # file sets two known mods doing the same job cover: their clash is told once, in plain words
     for kind, level, files, detail, what, extra in knownmods.findings(rep["known"], order):
         if kind == "same_job":
@@ -1059,7 +1066,7 @@ def read_package(path):
     looks at are read by seeking. Every place and size comes from dbpf's checked index reader, and a part over
     MAX_PART is hashed but not looked inside, so a damaged or made-up file can't make it use much memory."""
     rec = {"state": "ok", "why": "", "digest": "", "beh": [], "scene": [], "loose": [], "local": [], "guids": [],
-           "needs": [], "tex": [], "mesh": [], "bad": 0, "cut": 0, "twice": []}
+           "needs": [], "tex": [], "mesh": [], "bad": 0, "cut": 0, "twice": [], "shader": []}
     with open(path, "rb", buffering=0) as f:
         total = os.fstat(f.fileno()).st_size
         if total == 0:
@@ -1095,7 +1102,7 @@ def read_package(path):
             if off + sz > total:         # the game opens the file; only this part can't be read (G8 8.3)
                 rec["cut"] += 1
                 continue
-            if t not in WANTED and t != T["3IDR"]:
+            if t not in WANTED and t not in (T["3IDR"], T["MATSHAD"]):
                 continue
             if sz > MAX_PART:
                 if comp:                 # a compressed part holds at most 16 MB: this one can't be real
@@ -1110,6 +1117,10 @@ def read_package(path):
                 digest, look = hashlib.blake2b(stored, digest_size=12).hexdigest(), True
             if comp and _block_size(stored) != comp:   # the game refuses a block that isn't the size listed (G8 8.6)
                 rec["bad"] += 1
+                continue
+            if t == T["MATSHAD"]:        # a material shader: only its key and hash, to know shader fixes (knownmods)
+                if len(rec["shader"]) < MAX_SHADERS:
+                    rec["shader"].append([t, g, i, i2, digest])
                 continue
             rec["loose"].append([t, i])
             if g == LOCAL:
@@ -1219,6 +1230,7 @@ def _record(rec):
         "bad": n(rec["bad"]),
         "cut": n(rec["cut"]),
         "twice": [(n(t), n(g), n(i), n(i2), bool(same), bool(first)) for t, g, i, i2, same, first in rec["twice"][:MAX_TWICE]],
+        "shader": [(n(t), n(g), n(i), n(i2), s(d, 64)) for t, g, i, i2, d in rec.get("shader", [])[:MAX_SHADERS]],
     }
     return state, why, digest, parts
 
