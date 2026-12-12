@@ -16,8 +16,8 @@ The readers, and what each may raise (what its callers catch):
   (nothing);
 - backups: savebackup.read_backup (ValueError, zipfile.BadZipFile), hoodversions.extract_backup (the same);
 - the Live link's files: live.read, bridge.read_live, read_sessions, read_events, read_notes (nothing);
-- the game's logs and program file (game stability): stability.read_config_log, graphics_memory, read_crash and
-  large_address_aware (nothing).
+- the game's logs and program file (game stability): stability.read_config_log, graphics_memory, read_crash,
+  read_dump, object_errors and large_address_aware (nothing).
 """
 import argparse
 import io
@@ -266,6 +266,14 @@ def check_logs(user_dir, exe=None):
         r = timed("stability.read_crash", lambda: stability.read_crash(p))
         if r is not None and not isinstance(r, dict):
             raise Finding(f"stability.read_crash gave {r!r}")
+    got = timed("stability.object_errors", lambda: stability.object_errors(user_dir))
+    if not isinstance(got, list) or any(not isinstance(o.get("lines"), list) for o in got):
+        raise Finding(f"stability.object_errors gave {got!r}")
+    for n in sorted(os.listdir(logs_dir)) if os.path.isdir(logs_dir := os.path.join(user_dir, "Logs")) else ():
+        if n.lower().endswith(".dmp"):
+            r = timed("stability.read_dump", lambda: stability.read_dump(os.path.join(logs_dir, n)))
+            if r is not None and not isinstance(r, dict):
+                raise Finding(f"stability.read_dump gave {r!r}")
     if exe:
         got = timed("stability.large_address_aware", lambda: stability.large_address_aware(exe))
         if got not in (True, False, None):
@@ -393,7 +401,12 @@ def _read(p, limit=64 << 20):
         return f.read(limit)
 
 
-def from_folder(folder, cases, seed, exe=None):
+def stability_dumps(folder):
+    import stability
+    return stability.dump_reports(folder)
+
+
+def from_folder(folder, cases, seed, exe=None, dumps=None):
     """Seeds from a copy of a game's user folder (and the first 4 KB of the game's program, if given); returns the
     Run (closed)."""
     exe_head = _read(exe, 4096) if exe else None
@@ -435,11 +448,14 @@ def from_folder(folder, cases, seed, exe=None):
         logs_dir = os.path.join(folder, "Logs")
         try:
             log_files = {n: _read(os.path.join(logs_dir, n), 1 << 20) for n in sorted(os.listdir(logs_dir))
-                         if n.lower().endswith("-config-log.txt") or (n.startswith("Sims2Exception") and n.endswith(".txt"))}
+                         if n.lower().endswith("-config-log.txt") or (n.startswith(("Sims2Exception", "ObjectError_")) and n.endswith(".txt"))}
         except OSError:
             log_files = {}
         if exe_head:
             log_files["program.exe"] = exe_head
+        if dumps:   # the Legacy Collection's crash dumps (they live in %TEMP%; damaged copies go in the case's Logs)
+            for p, _ in stability_dumps(dumps)[:4]:
+                log_files[os.path.basename(p)] = _read(p, 4 << 20)
         if log_files:
             run.logs(log_files, cases)
         print(f"{run.n} damaged files in {time.monotonic() - t:.0f} s: {run.tried}", flush=True)
@@ -454,8 +470,9 @@ def main():
     ap.add_argument("--cases", type=int, default=400)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--exe", help="the game's program (only its first 4 KB are read)")
+    ap.add_argument("--dumps", help="the folder holding TS2Legacy/reports (normally %%TEMP%%): crash dumps to damage")
     a = ap.parse_args()
-    run = from_folder(a.folder, a.cases, a.seed, a.exe)
+    run = from_folder(a.folder, a.cases, a.seed, a.exe, a.dumps)
     for f in run.found:
         print("FOUND", f)
     print(f"{len(run.found)} found")

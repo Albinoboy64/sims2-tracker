@@ -1026,6 +1026,8 @@ body.set-open .drawer { width: min(860px, 100vw); }   /* (7.64) Settings opens w
 .stab-sure { color: var(--muted); white-space: nowrap; }
 .lvl.ok { background: var(--panel-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
 .stab-crash { padding: 10px 0 2px; border-top: 1px solid var(--line); }
+.stab-logs { margin: 6px 0; padding-left: 18px; }
+.stab-log { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85em; margin: 4px 0 8px; max-height: 9em; overflow: auto; }
 .stab-crash.recent { border-top: 2px solid var(--warn); }
 .stab-crash p { margin: 4px 0; max-width: 80ch; }
 .stab-dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 6px 0; }
@@ -5976,6 +5978,9 @@ const STAB_SURE = {sure: "certain", likely: "likely", possible: "possible"};
 const STAB_LVL = {problem: "Problem", note: "Worth a look", info: "For your information", ok: "Fine"};
 const stabGb = n => n < 2 ** 30 ? Math.max(1, Math.round(n / 2 ** 20)).toLocaleString() + " MB" : (n / 2 ** 30).toFixed(1) + " GB";
 const stabSize = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
+/* ", on Goth Residence (Pleasantview)" for a report; ", 5 minutes after it started" for a dump, which doesn't say where. */
+const stabWhere = c => c.where ? `, ${esc(c.where)}` : c.ran >= 60 ? `, ${Math.round(c.ran / 60)} minute${Math.round(c.ran / 60) === 1 ? "" : "s"} after it started`
+  : c.ran != null ? ", less than a minute after it started" : "";
 const stabDay = t => { const d = dayName(t); return d === "Today" || d === "Yesterday" ? d.toLowerCase() : "on " + d; };
 async function stabLoad(inst) {
   const s = await api(`/api/stability?instance=${inst}`);
@@ -5987,6 +5992,29 @@ const stabRecent = s => s?.last?.recent ? s.last : null;
 function stabSeen(inst, file) {
   if (stabCache[inst]) stabCache[inst].seen = file;
   return api("/api/stability", {instance: inst, seen: file}).catch(() => {});
+}
+/* The running game's memory in use, read from Windows (at most every 30 seconds): a row like the others. */
+function stabMemHtml(m) {
+  if (!m) return "";
+  const near = m.near;
+  return stabRowHtml({id: "memory_now", level: near ? "problem" : "ok", sure: near ? "likely" : "sure",
+    title: `Memory in use now: ${stabGb(m.mb * 2 ** 20)} of ${m.limit_mb / 1024} GB`,
+    detail: near ? "The game is close to the most memory it can use, so it may crash soon."
+      : "Read from Windows just now. The game crashes if this reaches its limit.",
+    advice: near ? "Save now, then quit and start the game again: it frees the memory. Fewer custom content files use less." : ""})
+    .replace("</div><small", `<p><button class="btn small" type="button" data-stab-mem>Read again</button></p></div><small`);
+}
+/* Object error logs (written only with testingcheats on): how many, and each one's first lines as text. */
+function stabObjHtml(list) {
+  if (!list?.length) return "";
+  const n = list.length;
+  const items = list.map(o => `<li><b>${esc(stabDay(o.t))} at ${esc(clock(o.t))}</b> <code>${esc(o.file)}</code>`
+    + (o.lines.length ? `<pre class="stab-log">${esc(o.lines.join("\n"))}</pre>` : "") + `</li>`).join("");
+  return `<div class="stab-row" data-stab-row="object_errors"><span class="lvl info">${STAB_LVL.info}</span><div>`
+    + `<b>${n === 1 ? "An object error" : `${n >= 10 ? "10 or more" : n} object errors`} in the last 30 days</b>`
+    + `<p>An object's script stopped with an error and the game wrote it down (it only does this with cheats on). The game usually carries on. The same object coming up again and again is worth a look.</p>`
+    + `<details><summary>The logs</summary><ul class="stab-logs">${items}</ul></details>`
+    + `</div><small class="stab-sure" title="How sure the tracker is">${STAB_SURE.sure}</small></div>`;
 }
 function stabRowHtml(r) {
   const src = (r.sources || []).map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.name)}</a>`).join(", ");
@@ -6007,12 +6035,13 @@ function stabWhy(c) {
 }
 function stabCrashHtml(s, running) {
   const c = s.last;
-  if (!c) return `<div class="stab-row"><span class="lvl ok">Fine</span><div><b>No crash reports</b><p>The game hasn't left a crash report in its Logs folder.</p></div></div>`;
+  if (!c) return `<div class="stab-row"><span class="lvl ok">Fine</span><div><b>No crash reports</b><p>The game hasn't left a crash report${s.edition === "legacy" ? " or crash dump" : " in its Logs folder"}.</p></div></div>`;
   const mem = c.memory ? ` It was using ${stabGb(c.memory)} of the ${c.limit_gb} GB it can use.` : "";
   let html = `<div class="stab-crash${c.recent ? " recent" : ""}" id="ccStabCrash"><h4>The last crash</h4>`
-    + `<p>The game stopped ${esc(stabDay(c.t))} at ${esc(clock(c.t))}, ${esc(c.where)}.${mem} ${stabWhy(c)}</p>`;
+    + `<p>The game stopped ${esc(stabDay(c.t))} at ${esc(clock(c.t))}${stabWhere(c)}.${mem} ${stabWhy(c)}</p>`;
   if (c.near_limit) html += `<p class="hint">Fewer large custom content items, a lower texture memory setting${c.limit_gb === 2 ? ", or a fix that lets the game use 4 GB" : ""} can help.</p>`;
-  if (c.same_before) html += `<p class="hint">The crash before it stopped in the same place, so it's likely to happen again.</p>`;
+  if (c.same_count > 1) html += `<p class="hint">It has stopped at this same place ${c.same_count} times, so the same thing keeps causing it.</p>`;
+  else if (c.same_before) html += `<p class="hint">The crash before it stopped in the same place.</p>`;
   if (!c.complete) html += `<p class="hint">The report is incomplete, so some details may be missing.</p>`;
   const a = c.added;
   if (a?.count) {
@@ -6024,12 +6053,12 @@ function stabCrashHtml(s, running) {
   const hood = c.prefix && hoods.find(h => h.instance === ccInst && h.folder === c.prefix);
   if (hood) html += `<p><button class="btn small" type="button" data-stab-hood="${esc(hood.id)}">Open the Save check for ${esc(hood.name)}</button></p>`;
   html += `<details class="stab-more"><summary>Details from the report</summary><dl class="stab-dl">`
-    + `<dt>Report</dt><dd><code>${esc(c.file)}</code></dd><dt>Error</dt><dd>${esc(c.code)}${c.code_name ? ` (${esc(c.code_name)})` : ""}</dd>`
+    + `<dt>${c.kind === "dump" ? "Crash dump" : "Report"}</dt><dd><code>${esc(c.file)}</code></dd><dt>Error</dt><dd>${esc(c.code)}${c.code_name ? ` (${esc(c.code_name)})` : ""}</dd>`
     + (c.module ? `<dt>Stopped in</dt><dd>${esc(c.module)}${c.offset ? ` at ${esc(c.offset)}` : ""}</dd>` : "")
     + (c.alongside?.length ? `<dt>Loaded alongside</dt><dd>${c.alongside.map(esc).join(", ")}</dd>` : "") + `</dl></details>`;
   const before = (s.crashes || []).filter(x => x.file !== c.file);
   if (before.length) html += `<details class="stab-more"><summary>Other crashes in the last 30 days (${before.length})</summary><ul>`
-    + before.map(x => `<li>${esc(when(x.t))}: ${esc(x.where)}. ${stabWhy(x)}</li>`).join("") + `</ul></details>`;
+    + before.map(x => `<li>${esc(when(x.t))}${stabWhere(x)}. ${stabWhy(x)}</li>`).join("") + `</ul></details>`;
   return html + `</div>`;
 }
 function ccStabHtml() {
@@ -6040,7 +6069,7 @@ function ccStabHtml() {
     + `<p class="hint">From the game's own logs and program, and the game fixes you have. Nothing is changed.`
     + (s.running ? " The game is open, so this is what the tracker read before it started." : "") + `</p>`
     + (!s.installed ? `<p class="hint">The tracker couldn't find the game's program for this game folder, so it only read the crash reports.</p>` : "")
-    + rows.map(stabRowHtml).join("") + stabCrashHtml(s, s.running) + `</section>`;
+    + stabMemHtml(s.running && s.memory_now) + rows.map(stabRowHtml).join("") + stabCrashHtml(s, s.running) + stabObjHtml(s.object_errors) + `</section>`;
 }
 function renderCc() {
   const st = ccLast, r = st?.report;
@@ -6101,6 +6130,12 @@ $("#ccBody").addEventListener("click", async e => {
   const inMenu = e.target.closest("details.menu");   // a choice in Go to ▾ or ⋯ closes its menu
   if (inMenu && e.target.closest(".menu-item")) inMenu.open = false;
   if (e.target.closest("[data-sims-cc]")) return ccSimsRun();
+  if (e.target.closest("[data-stab-mem]") && ccInst != null) {
+    try { ccStab = await stabLoad(ccInst); } catch (err) { return toast(`Couldn't read the game's memory: ${errWhy(err)}. Try again.`, true); }
+    const sec = $("#ccStab");
+    if (sec) { sec.outerHTML = ccStabHtml(); $("#ccStab [data-stab-mem]")?.focus(); }
+    return;
+  }
   if (e.target.closest("[data-stab-aside]") && ccStab?.last?.added) return ccAside(ccStab.last.added.files, `Arrived the day before the crash ${stabDay(ccStab.last.t)}`);
   const stabHood = e.target.closest("[data-stab-hood]");
   if (stabHood) { closeCc(); await select(stabHood.dataset.stabHood); if (data) openPanel({kind: "health"}); return; }
@@ -13627,7 +13662,7 @@ async function todayCrash() {
   const c = stabRecent(s), box = $("#todayCrash");
   if (!still() || !box || !c || s.seen === c.file || c.t < Date.now() / 1000 - 7 * 86400) return;   // (Today: the last week only)
   box.innerHTML = `<h3 class="sec">The game crashed recently</h3>`
-    + `<p>It stopped ${esc(stabDay(c.t))} at ${esc(clock(c.t))}, ${esc(c.where)}. ${stabWhy(c)}</p>`
+    + `<p>It stopped ${esc(stabDay(c.t))} at ${esc(clock(c.t))}${stabWhere(c)}. ${stabWhy(c)}</p>`
     + `<div class="today-acts"><button class="btn small primary" type="button" data-stab-open="${inst}">Open game stability</button>`
     + `<button class="btn small" type="button" data-stab-later="${inst}">Not now</button></div>`;
   box.hidden = false;

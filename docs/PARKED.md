@@ -19,6 +19,9 @@ Everything waiting here and in the other ready lists went out in 7.84 and 7.85 (
 - "Game mods names the add-ons it knows next to the game, such as Object Limit Fix and Visible Hood FX, and says when
   TS2 Extender already does one's job. Recommended fixes shows the ones you have as found, including Body Shop
   Installer and the fixes in Downloads after a Downloads check." (known fixes)
+- "Game stability now reads the Legacy Collection's crash dumps, which it writes instead of crash reports." (game stability)
+- "While the game is open, Game stability shows how much memory it's using and warns when it's close to the limit." (game stability)
+- "Object error logs (written when cheats are on) are listed in Game stability." (game stability)
 
 ## Video editor: later
 
@@ -105,14 +108,8 @@ None waiting.
 
 ## Waiting on downloads
 
-The rest of this list was built on 12 Dec 2026 (fixes known by their files, fixes for the other edition, Visible
-Hood FX). These two wait on files only the owner can give:
-- **Story Progression (LazyDuchess) and Visit Other Sims (Chris Hatch) by their contents.** Neither has an author's
-  own page to read from: Story Progression is only shared on LazyDuchess' Discord, and Visit Other Sims' home
-  (BackAlleySims, Chris Hatch's area) has gone, leaving only copies other people uploaded, which the download rule
-  doesn't allow. If the owner has either one's files, reading them once adds them to `knownmods.py` like the others.
-- **Import more spreadsheet kinds** (from the 7.56 audit): SimPE's exported Sims file and Pleasant Sims' Extended
-  sheet. Needs a sample of each to test with; worth it only if the owner uses either (asked 12 Dec 2026).
+None waiting. The last of this list was built on 12 Dec 2026 (fixes known by their files, fixes for the other
+edition, Visible Hood FX); what was left is under "Parked by the owner".
 
 ## Photo studio: in the Studio plan
 
@@ -176,13 +173,18 @@ From the Part 6 research (notes G1-G6) and Part 8. Proof: `tools/expected/part9-
 
 The design is in `docs/STABILITY_PROPOSAL.md` (mock-ups in `docs/stability-proposal/`); the research with every
 source is `stability-research.md` in the plan chat's shared notes folder.
-- Object error logs (`ObjectError_<lot>_t<n>.txt`; layout to check on the Legacy copy first).
-- The Legacy Collection's crashpad dumps (where they go wasn't found).
-- Fixing graphics memory or the 4 GB flag for the player (writes game files, so CLAUDE.md "Safety" applies).
-- Memory in use while playing, read from Windows.
+Object error logs, the Legacy Collection's crash dumps and memory in use while playing were built on 12 Dec 2026
+(not released yet; their What's new lines are above).
+- Object error logs: explain them once a real one has been seen (only their first lines are shown now).
 
 ## Parked by the owner
 
+- **Story Progression (LazyDuchess) and Visit Other Sims (Chris Hatch) by their contents** (parked 12 Dec 2026: the
+  owner has neither). Story Progression is only shared on LazyDuchess' Discord, and Visit Other Sims' home
+  (BackAlleySims) has gone, leaving only other people's uploads, which the download rule doesn't allow. With either
+  one's files, reading them once adds them to `knownmods.py` like Sim Shadow Fix.
+- **Import more spreadsheet kinds** (from the 7.56 audit; parked 12 Dec 2026: the owner uses neither): SimPE's
+  exported Sims file and Pleasant Sims' Extended sheet. Each would need a sample file to test with.
 - **I-GF4: corruption fixes and the lot cleaner** (left out on 3 December 2026). If wanted later: install a file the
   owner downloaded, checked against its fingerprint, into Downloads, with Undo. Most of these fixes are on
   moreawesomethanyou.com, which was down when checked.
@@ -211,6 +213,7 @@ Checked against 7.21 on 3 December 2026.
 | I-DB3: index plays by time | Only used once per console note; a full scan takes a few milliseconds |
 | I-SR3: drop unpacked resources after reading | The health check reuses that data straight after; at most two packages are held |
 | I-SR1: one strict reader for record loops | Already covered: every record loop has its own bounds checks |
+| Game stability fixing graphics memory or the 4 GB flag itself | The owner chose plain instructions (12 Dec 2026). It would write game files, can't be tested here (no Ultimate Collection copy; Legacy already has the flag) and the graphics part means changing Graphics Rules Maker's settings. See `docs/STABILITY_FIX_PROPOSAL.md` |
 | I-SV1: keep the compressed page | 11 ms, and only when a window opens |
 | I-SV2: swap the page cache in one step | Already done |
 | I-SV3: cache the neighbourhood list's reads | The slow part is already cached; the rest is a few folder listings |
