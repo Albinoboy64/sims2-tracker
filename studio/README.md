@@ -17,6 +17,70 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Review fixes** (3D plan A, Studio 1.06; 11 Dec), from the Part 5 closing review of Studio since 7.83:
+  - **Partner dances** check that the same two Sims are still chosen once the first move has loaded, as two-Sim
+    moves do. An Undo meanwhile used to move whoever was then in the second place, and keep that as a step.
+  - **Old one-spot couples** (scenes made before 1.04) move each half when it opens, so a scene saved in between
+    (the autosave every 5 seconds, or closing) had one half moved and the other not, drawn twice its sideways offset
+    out. While a couple is half moved, both are saved on the spot they shared, to be moved as a whole when it opens
+    (`oneSpotOf`; checked in Scene: saved half moved and opened again, both land where a whole move puts them).
+  - **Fades and moves.** A Sim a change moves (the baby put in the crib or taken to the carrier, the carrier turned
+    as a hand-over ends, the partner brought to face the lead) isn't faded from what they showed before: that was
+    drawn in their new place, so the baby flashed about 1 m away. A move chosen while another plays lets it go on
+    until the new one has loaded, and fades from the moment it reached then (before, the Sim showed its own pose
+    while it loaded and then snapped back). Lifting out of the crib goes on into carrying; if that can't start,
+    Studio stops rather than stay playing with nothing moving.
+  - **Create-a-Sim's camera** in camera points and music videos: a point keeps the zoom that draws the face the same
+    size with the usual lens (it kept the zoom from before Create-a-Sim's view, so the face came out about ten times
+    smaller), and a music video frames and draws with the same (`camUsual`).
+  - **Wedding guests** are lined up on the middle of the couple's two heads, each by their own head: with each half
+    standing as made (1.04) the heads are 0.28 m apart and both to one side of the couple's middle, and a lone guest
+    stood behind the first one's head. Each guest is now 0.17 m clear of the nearer head (measured with the arm on
+    the shoulder, one and two guests).
+  - **Dance seeds:** a second copy of one Sim gets a seed of its own, so two copies don't dance in step; everyone
+    else's seed is as it was. Flames and other moving textures in a music video follow the video's own time
+    (`view.clock`), not how long each frame took to make.
+- **Sims style moves more briskly** (3D plan A, Studio 1.06; 11 Dec): with Move like a Sims 2 animation, each move
+  is made in half the time to the next pose, the pose before held first, so it still lands on its beat. Before,
+  every move filled the whole time, so a copy was almost never still: the head moved 83% of the time against the
+  game's 74%. Now 73%, and the head turns at 106 degrees a second where it turned at 85 (the game's own dances
+  154: the matched game moves keep their own timing). Copies already made keep their movement; copy again to get
+  the new pace. The copy sits about 6% further from the dancer (`CAPTURE.pace`; measured in STAGE_LEDGER 1.06).
+- **Lots, furniture and objects, part 1** (3D plan C, Studio 1.05; 11 Dec):
+  - **Furniture on its joints.** A piece's mesh with no joint list hangs on the scene-graph node it's named after
+    (`<model>_<node>_gmdc`), as the game draws it. Dining chairs (0.30 m up), bar stools (0.554 m) and the Murphy bed
+    were drawn sunk into the floor; their seat tops now match the research on 46 of 46 dining chairs and 17 of 17
+    stools within 1 cm. Sofas, loveseats and living chairs were already right.
+  - **Every piece's own places** (`face3d.object_nodes`, `object_places`): each slot, route, grip and surface point in
+    its scene graph, placed through its parents, and for beds the places Sims lie (pillow end only, each side's route
+    and whether it's mirrored). Part D uses them.
+  - **Base-game lots** store their things in an older record layout (versions 15 and 16), which was skipped: 3,330
+    more things are now drawn. The first lot opened after a start takes 2.9 s, down from 7.0 s, as the lot tables are
+    kept in the data folder.
+  - **The bowl** a Sim eats from sits on the table's own eating slot when they're at one of its places.
+  - **Double-click** on a lot lands on the ground or floor under the pointer, on any storey.
+  - **Hot tubs.** Add furniture has a hot tub (the raised one). Its four corner seats come from its own file
+    (`slot0-3_grip`, each facing the middle), and On furniture offers soaking, chatting, leaning back and floating,
+    each played from the seat slot as the game plays them: the Sim's hips 0.123 m above the seat, which is 0.457 m
+    below the slot (research list D 1b). Teens, adults and elders; the game has no child hot tub clips.
+  - **Custom content on lots.** Things, floors, wallpapers, fences and roofs from the game's Downloads folder are drawn
+    on a lot as the game's own are: Downloads' parts are looked up before the game's, as the game loads them, and
+    only packages holding an object, a recolour or a lot covering are read (clothes and hair cost nothing). Tried
+    on a scratch copy of 113 Wright Way with a lamp and two floors and a wallpaper from Mod The Sims: the floor
+    under the house, which showed the grass before, is the custom mosaic, and three of the seven lamps are drawn
+    (the rest are among the things left out to keep the lot quick).
+  - **Lamps on at sunset and night.** With the scene's light at Sunset or Night, a lot's lamps take their lit
+    materials, as the game swaps them when a light goes on (977 of the game's 982 unlit lamp parts have a lit twin,
+    698 with a brighter picture of their own). Changing the light redraws the lot.
+  - **Doors open, and things move.** A door on a lot opens as a Sim stands in its doorway, swinging away from them
+    with the game's own door clips, and shuts again when they move off. Ceiling fans and windmills turn, and the
+    game's moving textures play: candle and lamp flames, stereo lights, pinball scores, a spellbook's flame. On Light
+    quality the flames keep still.
+  - **Diagonal floors.** A floor tile beside a diagonal wall is drawn in both its coverings, each half its own, so
+    a floor meets the next along the wall instead of in steps. A tile's four numbers are its quarters, the triangles
+    to its x-1, y+1, x+1 and y-1 edges, found from 2,154 half-floored tiles on the installed lots.
+  - **Sitting on the floor.** Body pose has Sitting on the floor, legs crossed: the game's cross-legged idle, as at a
+    campfire or hanging out, with the hips 0.083 m up (research list D 1a). Children too.
 - **Faces and photo Sims, part 1** (3D plan B; 11 Dec):
   - **Create-a-Sim's view as the game's camera** (from the game's camera settings, research R10): it opens where the
     game's face step opens for the Sim's age (0.67 m from an adult or elder, 0.68 a teen, 0.56 a child, and now 0.46
@@ -91,6 +155,10 @@ Create parts) fill the window.
   against 11 cm or more at any other distance; putting down starts and ends in the same poses, so it stands there
   too. Every hand lands on its point except, for a moment in putting down, the right at full stretch (7-9 cm
   short). Tried and left out (see Known issues): the babies' seated holds, the tummy bite and lift up high.
+- **1.05** (pets, 11 Dec): the tosses play start, both loops and the end once (`PET_SEQUENCES`), as the game does;
+  a cat's Play dead uses the game's short pair; and Carry them, the animal officer's carry (`npccop-carry`, a still
+  pose with the pet's breathing loop): the pet held against the chest, hung from the left hand's target, which the
+  clip keys on the Sim's own `spine2` (`_held_pet`). Both hands meet the pet within 4-5 cm.
 - **0.97** (holding pets; 10 Dec): a teen or older can hug a cat or toss them in the air, and hold, snuggle,
   tickle or toss a puppy or kitten (`PET_HOLDS`), with the game's own clips. Pets do have target points
   (`shouldertarget_surface`, `rumptarget_surface`): each hand goes to the one the clip names in its IK chains
@@ -887,8 +955,24 @@ Create parts) fill the window.
     Studio pair, not only the carries (`_with_first_targets`): a romantic booth pose's arm goes round the other Sim
     instead of out to the side. That also reaches the children's slow dance, pillow fight (since 1.04 the left hand
     on the pillow's far corner, the pillow hung from their right hand grip in its own clip, as face3d does for
-    adults) and dance on their feet.
+    adults; the pillow itself drawn in their hands, `pair_prop`, stiff as at its clip's start) and dance on their
+    feet.
   - **On furniture:** Bouncing on it and Lounging with the remote on a sofa, Laughing at TV in bed.
+  - **The crib** (1.04, part D, R5): a piece of its own in Add furniture (face3d.OBJECTS "crib", the game's
+    cribCheap and its other styles, `OBJ_FAMILY`), with its one place at the game's `slot_crib_0`. A baby on it
+    lies awake, asleep or crying in the game's own crib loops (`USES` "u-crib...", the "b2o-crib-..." clips, offered
+    to babies only), raised by the slot's 0.5 m (`CRIB_SLOT_Z`), as the scene puts a Sim at a slot's place on the
+    floor. Not in the tracker's own photo studio.
+  - **At the crib** (1.05, R5): with a teen or older and a baby selected, Put in the crib, Lift out of the crib
+    and Tuck in (`KID_PAIRS` "cribput", "cribget", "cribtuck"). The carrier stands at the crib's
+    `route_crib_0_n`, facing it, as the game routes them. The baby's half is the game's own parts one after the
+    other (`CRIB_PARTS`): "in hand" hung from the carrier's belly point (`bellytarget_surface`), as the game's
+    containment slot hangs it, and "in crib" keyed from `slot_crib_0`. At the join the baby moves 2.5 cm in one
+    frame (the research's check found 2.4 cm). The put's parts run 342 ms past the carrier's half, so the baby's
+    last moment lying down is left off rather than stretching either half; the tuck-in's baby sleeps through it.
+    After a put the baby lies in the crib; a lift-out played to its end goes on into Carry them, and both leave
+    the carrier turned half round, as their clips end, ready to walk away. The crib's own moving parts aren't
+    played (it's drawn still).
 
 - **0.37** (the rest of children and pets):
   - **Carrying a toddler:** Carry them, Snuggle and Toss in the air are back, now held properly. Both halves of the
@@ -1756,36 +1840,44 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 
 ## Known issues
 
+- Standing a seated Sim up (Body pose: Standing, or Not on furniture) leaves them where they sat, inside the
+  chair, where the game steps them out in front. Drag them clear before they dance or walk (1.06).
 - Voices (0.84): the mood list comes from the event names and may put a few lines in the wrong mood; 1,478 of an
   adult's lines are under "Everything else". Pitch is not changed per Sim.
-- Lots (0.83, 0.85): custom objects and custom floors (Downloads) aren't drawn yet, nor are lights lit, doors open
-  or things animated. Custom wallpapers, fences and roofs (Downloads) keep the lot's low-detail picture: the
-  catalogue readers look only in the game's folders, and the Legacy copy has no custom content to check them on.
+- Lots (0.83, 0.85): doors with two leaves, the grandfather clock and things the game animates only while used
+  keep still, and a texture's turning or growing isn't drawn (1.05); lamps lit at Sunset and Night (1.05) take the
+  game's lit pictures but don't light the room. Things standing in another thing's slot (candles on a table) are
+  drawn at the lot's corner. Custom fences and roofs (Downloads) are read
+  as custom floors and wallpapers are (1.05), but only those, a custom lamp and the game's own were tried on a lot.
   Modular stairs and a few windows (windowtech) are listed as not drawn: their shapes aren't named after them.
-  A floor's tile
-  is drawn whole in its most common covering (diagonal floors show one of their two). Things on the lot can't be
-  recoloured or added to from the lot's own catalogue (Add furniture covers the game's pieces).
-- Music videos (0.75): Effects, captions and speech bubbles aren't drawn. A question left unanswered leaves that performer out
+  Things on the lot can't be recoloured or added to from the lot's own catalogue (Add furniture covers the game's pieces).
+- Play in bed (0.38): the hands don't land where the game's clip sends them (its targets are 0.5-1.4 m from the
+  shoulder in any frame tried, 1.05), so the arms reach out stiffly. Which frame the game keeps them in is asked of
+  the research.
+- Hot tubs (1.05): only the raised tub is offered, and one taken from a lot can't be sat in (the sunken tub's seats
+  are at floor level, below a lot's floor that isn't cut for it). Two Sims together in a tub (cuddles, kisses) aren't
+  offered: where the game puts the second Sim isn't decoded.
+- Music videos (0.75): there are no cross-fades between shots (the song's own video cuts are kept as they are). A
+  question left unanswered leaves that performer out
   of that shot. A shot's line-up is one place per Sim (0.86), so dancers who cross each other within a shot keep
   their own copied travel but not the crossing itself. A Sim is drawn about 3% shorter than their performer (the copy's height reading runs a little low). People the people search misses (small, far away or turned away) can't be picked, about 1 in 6
   appearances on the songs measured.
 - Copying (0.89): a sit shorter than 1.2 s (quick sit-to-stand repeats) is still copied as a half stand. The beat
-  is found only where one stands out; a live recording with a crowd gets none, and its poses stay where the person
-  paused.
+  (music videos, and from 1.05 Scene's own copies in the Sims' style) is found only where one stands out; a live
+  recording with a crowd gets none, and its poses stay where the person paused.
 - Dancing as a couple (1.00): the two Sims keep their own places and facing from the video, not the game's partner
   dance positions, so hands that hold in the game don't meet. Partner dancing unlike the game's (Lindy hop's swing)
   stays matched one by one.
 - Babies (0.96, 1.04): a baby held to bounce, nuzzle or pat hangs from the carrier's hand grip as the game's slots
   hang it; carrying and Bounce in the air keep a height and distance measured on the game's clips. On
-  their own, babies lie on the floor in the game's floor poses (in the game they're always held or in a cot, which
-  Studio doesn't have). The game's sitting holds, the toss, the tummy bite and holding two babies aren't in (see
-  below). A teen uses the adults' holds (the game has no teen holds); its own bounce in the air
+  their own, babies lie on the floor in the game's floor poses, or in a crib (1.04; in the game they're always held
+  or in a crib). The toss, the tummy bite and holding two babies aren't in (see below), nor the sitting holds: in
+  the Legacy game (11 Dec), Sit with a baby in arms put the baby down first, so no seated hold was seen to place. A teen uses the adults' holds (the game has no teen holds); its own bounce in the air
   (`t2b-soc-playwithbaby-standing-loopbounce`) differs from the adults' at a teen's size by 2-3 cm at the chest, and
   its baby's place can't be measured the way 0.96 measured the adults', so it isn't used. The game has no toddler
   expressions beyond six idle loops.
 - Holding pets (0.97, 0.98): a held puppy's or kitten's place is measured from the clips, not read from the game
-  (it hangs from a point on the Sim the clips don't name). The cat's toss is its middle loop only (its start and
-  stop aren't played); a puppy or kitten can be picked up and put down (0.98). Adult dogs can't be held (the game
+  (it hangs from a point on the Sim the clips don't name). A puppy or kitten can be picked up and put down (0.98). Adult dogs can't be held (the game
   has no such clips).
 - Babies, left out in 0.98: the seated holds are the carrier's upper body only, laid over a seated pose, and the
   baby's half isn't held where the standing holds have it (matched against the carrier's chest, 23-27 cm off at

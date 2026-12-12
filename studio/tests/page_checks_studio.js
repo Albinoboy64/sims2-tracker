@@ -940,6 +940,92 @@
         await until(() => q("#babyColours") && !q("#babyPhotoScene"), "two Sims from the save get the full planner again");
       } finally { await api("/api/studio/photosim/delete", {id: made.id}); }
     });
+    await check("Studio: dance as the game does: the game's own choosers, and a message for Sims who can't dance", async () => {   // (1.05, plan A)
+      const S = StudioScene.state, G = window.GameDance;
+      ok(G && G.FAMILIES.length === 12, "the twelve dances");
+      for (const f of G.FAMILIES) {
+        const cs = [...G.clipsOf(f.key)];
+        ok(cs.length && !cs.some(c => G.NEVER.test(c)), `${f.key}: no clip the game never picks`);
+      }
+      const run = (key, o, n = 60, ctx = null) => { const c = G.family(key).make({seed: 7, skill: 5, ...o}); return [...c.first(), ...Array.from({length: n}, () => c.next(ctx))].filter(Boolean).map(m => m.a); };
+      eq(run("rave", {}), run("rave", {}), "the same seed, the same dance");
+      const quiet = {nice: 5, active: 5, playful: 5, outgoing: 0, neat: 5};
+      ok(run("rave", {personality: quiet}).every(a => a.startsWith("a-dance-shy-")), "a shy Sim dances only the shy moves");
+      ok(!run("rave", {personality: null}).some(a => a.startsWith("a-dance-shy-")), "a Sim with no personality is never shy");
+      const alone = {around: Array(8).fill(0), cardinal: true, outgoing: 5}, crowd = {around: [0, 1, 1, 1, 1, 1, 1, 1], cardinal: true, outgoing: 5};
+      ok(!run("rave", {}, 200, alone).some(a => /turn-pos|tile2tile/.test(a)), "no turns or steps with no one near");
+      ok(run("rave", {}, 200, crowd).some(a => /turn-pos/.test(a)), "turns with dancers around");
+      eq([G.levelOf(4), G.levelOf(5), G.levelOf(749), G.levelOf(750)], [0, 1, 9, 10], "skill levels at the game's totals");
+      // (1.05, review) Stop drops the move already picked: its ending comes from the pose before it (mark), not after
+      { const c = G.family("rave").make({seed: 7, skill: 5}); let m = null, mv = null;
+        for (let i = 0; i < 400 && !(mv && /trans-posa2[bc]/.test(mv.a)); i++) { m = c.mark(); mv = c.next(null); }
+        ok(mv && m === "A" && c.end(m).length === 0 && c.end().length === 1, `a dropped change of pose isn't undone at the end (${mv?.a})`); }
+      { const c = G.family("close").make({seed: 3, skill: 5}); let m = null, mv = null;
+        for (let i = 0; i < 400 && !(mv && /transtoclosedance/.test(mv.a)); i++) { m = c.mark(); mv = c.next(null); }
+        ok(mv && (m === "slow" && /slowdance/.test(c.end(m)[0].a)), `a dropped change to the close dance ends slow (${mv?.a})`); }
+      const pr = run("practice", {}, 5);
+      eq([pr[0], pr.length], ["a-signatureidle-hobby-dance-practiceposes-start", 2], "practice poses: a start and one loop");
+      // (1.05) lip sync worked out before a sound plays: silence keeps the mouth shut, a voice opens it, the same each time
+      const kt = StudioScene.kit, ab = new AudioBuffer({length: 48000, sampleRate: 48000, numberOfChannels: 1}), ch = ab.getChannelData(0);
+      for (let i = 24000; i < 48000; i++) ch[i] = 0.3 * Math.sin(2 * Math.PI * 300 * i / 48000);
+      const lt = kt.lipTrack(ab), lt2 = kt.lipTrack(new AudioBuffer({length: 48000, sampleRate: 48000, numberOfChannels: 1}));
+      ok(lt.open.length === 60 && lt.open[20] < 0.01 && lt.open[50] > 0.5 && lt.wide[50] < 0, `the mouth from the sound (${lt.open[20]}, ${lt.open[50]}, ${lt.wide[50]})`);
+      ok(lt2.open.every(v => v === 0), "silence: no mouth");
+      const a = sim("Arthur");
+      await Studio.scene({guids: [a.guid]});
+      await until(() => sceneOpen() && S.scene.sims.length === 1, "a Sim in the scene");
+      eq(kt.blinkSeed(S.actors[0]), kt.blinkSeed(S.actors[0]), "blinks from the Sim's own id");
+      // (1.05) a music video's frames get the scene's captions, a bubble pointing where the video has the Sim's head
+      const was = S.scene.captions, asked = [];
+      S.scene.captions = [{id: "t1", kind: "speech", text: "Hi", x: 0.5, y: 0.25, who: a.guid}];
+      try {
+        const src = document.createElement("canvas"), out = document.createElement("canvas"); src.width = out.width = 320; src.height = out.height = 180;
+        const g = out.getContext("2d");
+        kt.compose(src, g, 320, 180, {headShare: guid => { asked.push(guid); return {x: 0.5, y: 0.9}; }});
+        ok(kt.fxOn() && asked[0] === a.guid && g.getImageData(160, 45, 1, 1).data[3] > 0 && g.getImageData(160, 110, 1, 1).data[3] > 0, "the bubble and its tail drawn on the frame");
+      } finally { S.scene.captions = was; }
+      S.sel = ["s0"];
+      await StudioScene.gameDance();
+      await until(() => /Select a teen or older to dance/.test(q("#toast")?.textContent || ""), "the message for a Sim who can't be drawn");
+      ok(!S.playing, "nothing plays");
+      await closeScene();
+    });
+    await check("Studio: 1.06 review: a half-moved couple saved whole, Create-a-Sim's camera for camera points, copies' dance seeds", async () => {
+      const S = StudioScene.state, kt = StudioScene.kit, a = sim("Arthur"), b = sim("Beatrice");
+      await Studio.scene({guids: [a.guid, b.guid]});
+      await until(() => sceneOpen() && S.scene.sims.length === 2, "two Sims in the scene");
+      // an old one-spot couple, the first moved as made and the second not yet: saved on the spot they shared
+      const [A, B] = S.scene.sims, keep = [{...A.place}, {...B.place}];
+      try {
+        Object.assign(A, {stance: "c-armonshoulder-a", with: B.guid}); Object.assign(B, {stance: "c-armonshoulder-b", with: A.guid});
+        Object.assign(A.place, {x: 0.26, y: 0}); Object.assign(B.place, {x: 0, y: 0});
+        A.oneSpot = {x: 0, y: 0, moved: true, to: {x: 0.26, y: 0}}; B.oneSpot = {x: 0, y: 0, moved: false};
+        let d = StudioScene.sceneDoc();
+        ok(d.sims.every(r => r.place.x === 0 && r.place.y === 0 && !("oneSpot" in r)), "a couple half moved is saved on the spot they shared");
+        A.place.x = 0.9; d = StudioScene.sceneDoc();
+        eq(d.sims[0].place.x, 0.9, "one the player has moved on since is saved where they put it");
+        A.place.x = 0.26; A.oneSpot.moved = B.oneSpot.moved = true; B.oneSpot.to = {x: 0, y: 0}; d = StudioScene.sceneDoc();
+        eq(d.sims[0].place.x, 0.26, "both moved: saved where they are");
+      } finally {
+        delete A.oneSpot; delete B.oneSpot; Object.assign(A, {stance: "", with: ""}); Object.assign(B, {stance: "", with: ""});
+        Object.assign(A.place, keep[0]); Object.assign(B.place, keep[1]);
+      }
+      // a camera point or a music video from Create-a-Sim's camera: drawn by the usual lens at the same size
+      const c = kt.cam(), was = {...c, pan: [...c.pan]}, view = {usual: 3.3868, frame: {s: 2}, camera: {dist: 0.669}};
+      try {
+        Object.assign(c, {cas: {age: "Adult", d: 0.669}, zoom: 0.5});
+        const u = kt.camUsual(view);
+        ok(Math.abs(u.zoom - 3.3868 / (Math.tan(27 * Math.PI / 180) * 0.669 * 2)) < 1e-9 && u.dist === 3.3868 && u.cas === null, `Create-a-Sim's camera for the usual lens (${u.zoom})`);
+        c.cas = null;
+        const n = kt.camUsual(view);
+        ok(n.zoom === 0.5 && n.dist === 0.669, "any other camera as it is");
+      } finally { Object.assign(c, was); }
+      // dance seeds: a second copy of one Sim gets its own; a Sim there once keeps theirs
+      const x = {rec: {guid: "g1"}}, y = {rec: {guid: "g2"}}, x2 = {rec: {guid: "g1"}};
+      eq([StudioScene.gdSeedKey(x, [x, y], "rave", 3), StudioScene.gdSeedKey(y, [x, y], "rave", 3)], ["g1|rave|3", "g2|rave|3"], "seeds as before for Sims there once");
+      eq(StudioScene.gdSeedKey(x2, [x, y, x2], "rave", 3), "g1|rave|3|1", "a second copy of one Sim gets a seed of its own");
+      await closeScene();
+    });
     const rest = errors.splice(0);
     await fetch("/__page_checks", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({checks, errors: rest})});
   }

@@ -11,6 +11,7 @@ import math
 import os
 import re
 import struct
+import tempfile
 import time
 import unittest
 from unittest import mock
@@ -52,7 +53,7 @@ class StudioSources(unittest.TestCase):
         """(0.24) a second function of the same name silently replaces the first (Photo once opened A Sim from a photo)."""
         import collections
         web = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web")
-        for name in ("scene.js", "shell.js", "s3math.js", "s3view.js", "musicvideo.js"):
+        for name in ("scene.js", "shell.js", "s3math.js", "s3view.js", "musicvideo.js", "gamedance.js"):
             with open(os.path.join(web, name), encoding="utf-8") as f:
                 src = f.read()
             names = re.findall(r"^\s{2}(?:async\s+)?function\s+(\w+)\s*\(", src, re.M) + re.findall(r"^\s{2}(?:const|let)\s+(\w+)\s*=", src, re.M)
@@ -67,6 +68,47 @@ class StudioSources(unittest.TestCase):
             got = re.search(r"const MAX_SCENE_MOTION = (\d+);", f.read())
         self.assertIsNotNone(got)
         self.assertEqual(int(got.group(1)), studio.MAX_SCENE_MOTION)
+
+
+class GameDances(unittest.TestCase):
+    """(1.05, plan A) Dance as the game does: the tracker gives only the game's own dance clips, by name."""
+
+    def test_only_dance_clips_by_name(self):
+        for name in ("a-solodance-rave-beg-posaheadbob", "a-dance-shy-loopstep", "a-slapdance-turnleft", "a-firedance-teach-ee-fail",
+                     "a2a-poplocking-dancer-failure-loop2", "a-signatureidle-hobby-dance-practiceposes-start", "a2a-couplesdance-rave-join-sima-start"):
+            self.assertTrue(studio.GAME_DANCE_SOLO.fullmatch(name), name)
+        for name in ("a-walk", "a-solodance-rave-../x", "c-solodance-rave-beg-posaheadbob", "a-solodance-rave-beg-posaheadbob ", "a-sit-dining"):
+            self.assertFalse(studio.GAME_DANCE_SOLO.fullmatch(name), name)
+        for name in ("a2a-slowdance-sima-loop1", "a2a-slowdance-dipkiss-loop-dippee", "a2a-closedance-simsb-endgood", "a2a-couplesdance-rave-dif-simb-posabackbend"):
+            self.assertTrue(studio.GAME_DANCE_PAIR.fullmatch(name), name)
+        self.assertFalse(studio.GAME_DANCE_PAIR.fullmatch("a-solodance-rave-beg-posaheadbob"))
+
+    def test_every_clip_the_page_asks_for_is_allowed(self):
+        """Each clip name written in gamedance.js is one the tracker gives (a clip it refused would stop the dance)."""
+        web = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web")
+        with open(os.path.join(web, "gamedance.js"), encoding="utf-8") as f:
+            src = f.read()
+        whole = [n for n in re.findall(r'"(a2?a?-[a-z0-9-]+)"', src) if not n.endswith("-")]
+        self.assertGreater(len(whole), 10)
+        for n in whole:
+            self.assertTrue(studio.GAME_DANCE_SOLO.fullmatch(n) or studio.GAME_DANCE_PAIR.fullmatch(n), n)
+
+    def test_mirroring_twice_gives_the_clip_back(self):
+        q0 = (0.0, 0.0, 0.0, 1.0)
+        tilt = (0.0, 0.0, math.sin(0.2), math.cos(0.2))
+        sk = {"root": {"bone": 0, "parent": None, "q": q0, "t": (0, 0, 0)},
+              "l_arm": {"bone": 1, "parent": "root", "q": tilt, "t": (-0.2, 0, 1.4)},
+              "r_arm": {"bone": 2, "parent": "root", "q": (0.0, 0.0, -math.sin(0.2), math.cos(0.2)), "t": (0.2, 0, 1.4)}}
+        lift = (math.sin(0.4), 0.0, 0.0, math.cos(0.4))
+        frame = [*q0, 0.0, 0.0, 0.0, *lift, -0.2, 0.1, 1.4, *sk["r_arm"]["q"], 0.2, 0.0, 1.4]
+        fr = {"bones": [0, 1, 2], "frames": 1, "data": base64.b64encode(struct.pack("<21f", *frame)).decode(), "morph": None}
+        once = studio._mirrored_frames(sk, fr)
+        got = struct.unpack("<21f", base64.b64decode(once["data"]))
+        self.assertAlmostEqual(got[14 + 4], 0.2, places=5)     # (the left arm's place is now the right's, mirrored)
+        self.assertAlmostEqual(got[14 + 5], 0.1, places=5)
+        back = struct.unpack("<21f", base64.b64decode(studio._mirrored_frames(sk, once)["data"]))
+        for a, b in zip(back, struct.unpack("<21f", struct.pack("<21f", *frame))):
+            self.assertAlmostEqual(a, b, places=5)
 
 
 class CaptureHelper(TempCase):
@@ -714,9 +756,48 @@ class SceneFiles(TempCase):
                 self.assertTrue(use == "" or use in uses, use)
                 self.assertTrue(label[:1].isupper() and len(label.split()) <= 6, label)
                 self.assertEqual(len(holds), 2)
-                self.assertTrue(set(holds) <= {"lap", "together", "head", "belly"}, holds)
+                self.assertTrue(set(holds) <= ({""} if use == "crib" else {"lap", "together", "head", "belly"}), holds)   # (a baby's crib loops hold nothing)
                 self.assertTrue(all("{a}" in p for p in pats))
         self.assertTrue(set(studio.USE_BASE) <= uses)
+
+    def test_lamps_lit_on_a_lot(self):
+        # (1.05) an unlit part takes its lit twin where the piece has one; nothing else changes
+        class P:
+            have = {"lamp_shade_pink_lit_txmt", "lamp_bulb_unlit_txmt", "lamp_base_txmt"}
+
+            def _obj_res(self, kind, name):
+                return b"x" if name in self.have else None
+        self.assertEqual(studio._lit_material(P(), "lamp_shade_pink_unlit"), "lamp_shade_pink_lit")
+        self.assertEqual(studio._lit_material(P(), "lamp_bulb_unlit"), "lamp_bulb_unlit")   # (no lit twin: kept)
+        self.assertEqual(studio._lit_material(P(), "lamp_base"), "lamp_base")
+        self.assertEqual(studio._lit_material(P(), "lamp_shade_pink_lit"), "lamp_shade_pink_lit")
+        self.assertEqual(studio._lit_material(P(), "lamp_unlitshade"), "lamp_unlitshade")   # (only the whole word)
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web", "scene.js"), encoding="utf-8") as f:
+            page = f.read()
+        self.assertIn('LOT_LIT.includes(S.scene.light) ? "&lit=1"', page)
+
+    def test_seat_lift_for_hot_tubs(self):
+        # (1.05) a hot tub's soaks play from its corner seat slots, all at one height: the Sim lifted to it; any other
+        # piece's clips play from the floor, and an unreadable or uneven tub lifts nobody
+        class P:
+            def __init__(self, got):
+                self.got = got
+
+            def object_stage(self, key, model=None):
+                if isinstance(self.got, Exception):
+                    raise self.got
+                return self.got if key == "hottub" else None
+        tub = {"slots": [[1.2643, 1.263, 0.9111, 2.3562], [1.2643, 0.263, 0.9111, 0.7854], [0.2643, 0.263, 0.9111, -0.7854]]}
+        self.assertAlmostEqual(studio._seat_lift(P(tub), "tub"), 0.911)
+        self.assertEqual(studio._seat_lift(P(tub), "dine"), 0.0)
+        self.assertEqual(studio._seat_lift(P(tub), ""), 0.0)
+        self.assertEqual(studio._seat_lift(P(None), "tub"), 0.0)
+        self.assertEqual(studio._seat_lift(P({"slots": [[0, 0, 0.9, 0], [0, 0, 0.5, 0]]}), "tub"), 0.0)
+        self.assertEqual(studio._seat_lift(P(ValueError("damaged")), "tub"), 0.0)
+        tubs = [u for u in studio.USES if u[2] == "tub"]
+        self.assertEqual(len(tubs), 4)
+        self.assertTrue(all(p.startswith("{a}2o-hottub-soak-") for u in tubs for p in u[3]))
+        self.assertIn("u-floorsit", {u[0] for u in studio.USES if u[2] == ""})
 
     def test_use_pieces_table(self):
         # (0.91) knitting and eating name uses that exist, hand targets the game's, bones a Sim has
@@ -988,6 +1069,16 @@ class SceneFiles(TempCase):
         self.assertEqual(studio.check_scene(sc)["sims"][0]["motion"], moving)
         for bad in (dict(m, x=[0, 1, 2]), dict(m, x=[0, 1], y=[0, 1]), dict(moving, x=[0, 140000, 0]), dict(moving, y=[0, 0.5, 0])):
             with self.subTest(bad=str(bad)[-60:]):
+                sc2 = a_scene()
+                sc2["sims"][0]["motion"] = bad
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(sc2)
+        # (1.05) a movement copied in the Sims' style says so, so its join with the next is the game's fade
+        styled = dict(m, style="game")
+        sc["sims"][0]["motion"] = styled
+        self.assertEqual(studio.check_scene(sc)["sims"][0]["motion"], styled)
+        for bad in (dict(m, style="real"), dict(m, style=1), dict(m, style="")):
+            with self.subTest(bad=str(bad)[-30:]):
                 sc2 = a_scene()
                 sc2["sims"][0]["motion"] = bad
                 with self.assertRaises(studio.Bad):
@@ -1711,6 +1802,87 @@ class SceneFiles(TempCase):
                          ["sofa", "diningchair", "armchair", "doublebed", ""])
         self.assertAlmostEqual(studio._yaw((0, 0, math.sin(0.3), math.cos(0.3))), 0.6, 6)
 
+    def test_custom_content_on_lots(self):
+        """(1.05) a lot's custom things and coverings: Downloads' object parts over the game's, and its floors, walls,
+        fences and roofs by GUID; a package of clothes only is never read past its index, and with nothing for lots
+        in Downloads the planner itself draws the lot, as before."""
+        import face3d
+        from helpers import package
+
+        def named(name, body=b""):   # (a scene-graph resource as _sgname reads its name)
+            return b"\x0bcSGResource" + bytes(8) + bytes([len(name)]) + name.encode() + body
+
+        def xml(**kv):
+            return ("<cGZPropertySetString>" + "".join('<AnyString key="%s" type="0x0b8bea18">%s</AnyString>' % kv_ for kv_ in kv.items())
+                    + "</cGZPropertySetString>").encode()
+        dl = os.path.join(self.tmp, "game", "Downloads")
+        game = package(os.path.join(self.tmp, "game", "objects01.package"), [(face3d.T_SHPE, 1, 1, named("sofaclub_shpe"), False)])
+        obj = package(os.path.join(dl, "lamp.package"), [
+            (face3d.T_OBJD, 0x1C050000, 1, b"objd", False),
+            (face3d.T_SHPE, 0x1C050000, 2, named("##0x1c050000!mylamp_shpe"), False),
+            (face3d.T_TXMT, 0x1C050000, 3, named("mylamp_shade_txmt"), False),
+            (face3d.T_TXTR, 0x1C050000, 4, named("mylamp_shade_txtr"), False),
+            (face3d.T_SHPE, 0x1C050000, 5, named("sofaclub_shpe", b"replaced"), False)])
+        cover = package(os.path.join(dl, "floors.package"), [
+            (0xCCA8E925, 0x1C050000, 1, xml(guid="305419896", material="##0x1c050000!floor_mymarble", type="floor"), False),
+            (0xCCA8E925, 0x1C050000, 2, xml(guid="12", material="wall_mystripes", type="wall"), False),
+            (0xACA8EA06, 0x1C050000, 3, xml(guid="77", type="roof", texturetop="##0x1c050000!roof-myslate"), False),
+            (0x2CB230B8, 0x1C050000, 4, xml(guid="78", post="mypost", rail="##0x1c050000!myrail", diagrail="mydiag"), False),
+            (0xCCA8E925, 0x1C050000, 5, xml(guid="not a number", material="floor_x"), False),
+            (0xCCA8E925, 0x1C050000, 6, xml(guid="79", material="bad name!"), False)])
+        clothes = package(os.path.join(dl, "dress.package"), [(face3d.T_TXTR, 0x1C050000, 1, named("dress_txtr"), False)])
+
+        class Install:
+            def __init__(self, pkgs, cc_from):
+                self.idx, self.asked = {"pkgs": pkgs, "cc_from": cc_from}, []
+
+            def ready(self, folder):
+                self.asked.append(folder)
+
+        class Planner:
+            def __init__(self, pkgs, cc_from):
+                self.install = Install(pkgs, cc_from)
+
+            def _objects(self):
+                return {"shpe": {"sofaclub_shpe": (game, 0, 0, 0)}, "txtr": {"sofaclub_txtr": (game, 0, 0, 0)}}
+
+            def _obj_res(self, kind, name):
+                return b"game:" + name.encode()
+
+            @staticmethod
+            def _tid(kind, name, *a):
+                return "%s-%s" % (kind, name)
+        pl = Planner([game, obj, cover, clothes], 1)
+        reads = []
+        real = face3d._read_from
+        with mock.patch.object(face3d, "_read_from", side_effect=lambda f, off, *a, **k: reads.append(os.fstat(f.fileno()).st_size) or real(f, off, *a, **k)):
+            view = studio.lot_planner(pl, dl)
+        self.assertEqual(pl.install.asked, [dl])
+        self.assertIsInstance(view, studio._LotView)
+        self.assertTrue(reads and os.path.getsize(clothes) not in reads, "clothes are left unread")
+        objs = view._objects()
+        self.assertEqual(objs["shpe"]["mylamp_shpe"][0], obj)
+        self.assertEqual(objs["shpe"]["sofaclub_shpe"][0], obj)   # (Downloads' over the game's, as the game loads them)
+        self.assertEqual(objs["txtr"]["sofaclub_txtr"][0], game)
+        self.assertIn(b"cSGResource", view._obj_res("txmt", "##0x1c050000!mylamp_shade_txmt"))   # (looked up bare)
+        self.assertEqual(view._obj_res("gmdc", "other_gmdc"), b"game:other_gmdc")
+        self.assertEqual((view._tid("ob", "mylamp_shade"), view._tid("ob", "sofaclub")), ("cob-mylamp_shade", "ob-sofaclub"))
+        self.assertEqual(view.cc_cat, {"floormats": {"12345678": "floor_mymarble", "c": "wall_mystripes"}, "roofs": {77: "roof-myslate"},
+                                       "fences": {78: ("mypost", "myrail", "mydiag")}})
+        self.assertIs(studio._cache(view), studio._cache(pl))   # (the Studio's lists are the planner's own)
+        self.assertIs(studio.lot_planner(pl), view)   # (once per reading of the install)
+        with mock.patch.object(studio, "_lot_catalogue", return_value={"_roofs": {1: "roof-manor", 77: "x"}, "_fences": {2: ("p", "r", "d")}}):
+            self.assertEqual(studio.roof_patterns(view), {1: "roof-manor", 77: "roof-myslate"})
+            self.assertEqual(studio.fence_models(view), {2: ("p", "r", "d"), 78: ("mypost", "myrail", "mydiag")})
+            self.assertEqual(studio.roof_patterns(pl), {1: "roof-manor", 77: "x"})
+        # (nothing for lots in Downloads, or no index yet: the planner itself)
+        only_clothes = Planner([game, clothes], 1)
+        self.assertIs(studio.lot_planner(only_clothes, dl), only_clothes)
+        none = Planner([game], 1)
+        none.install.idx = None
+        self.assertIs(studio.lot_planner(none, dl), none)
+        self.assertEqual(studio._hood_downloads(os.path.join(self.tmp, "game", "Neighborhoods", "N001")), dl)
+
     def test_walking_round_a_lot(self):
         # (13d) each floor's height from the lot's c3DArray (instance 1): level 0 a basement, 1 the ground, 3 m a floor
         import struct as st
@@ -1798,9 +1970,15 @@ class SceneFiles(TempCase):
         # laid with the game's materials: a GUID through the catalogue, a name as it is; one with no picture left out
         with mock.patch.object(studio, "floor_materials", return_value={"8cc25f32": "floor_slate01"}),                 mock.patch.object(studio, "_material_tex", side_effect=lambda pl, n: {"floor_slate01": "t-slate", "floor_wood1": "t-wood"}.get(n)):
             parts = studio.lot_floor_parts(Planner(), p7, studio.lot_levels(p7), (0, 20, 0, 20), lambda X, Y, Z: (X, Y, Z))
-            self.assertEqual(sorted((pt["tex"], pt["mesh"]["n"], pt["mesh"]["floor"]) for pt in parts), [("t-slate", 1600, 1), ("t-wood", 64, 1)])
+            # (1.05: the wood tiles' fourth quarter, the y-1 one, has no covering: three triangles a tile, 9 corners)
+            self.assertEqual(sorted((pt["tex"], pt["mesh"]["n"], pt["mesh"]["floor"]) for pt in parts), [("t-slate", 1600, 1), ("t-wood", 144, 1)])
             wood = next(pt for pt in parts if pt["tex"] == "t-wood")
             self.assertEqual(sorted(set(pts(wood)[2::3])), [4.5 + 0.75 + 3.0])   # (on the first floor's corners)
+            P = pts(wood)
+            for t in range(0, len(P) // 3, 3):   # (each quarter: two corners of the tile, then its middle)
+                (ax, ay), (bx, by), (mx, my) = [(P[3 * (t + i)], P[3 * (t + i) + 1]) for i in range(3)]
+                self.assertEqual((mx % 1, my % 1), (0.5, 0.5))
+                self.assertFalse(ay == by == my - 0.5, "the y-1 quarter is left bare")
             self.assertEqual(sorted(set(pts(next(pt for pt in parts if pt["tex"] == "t-slate"))[2::3])), [4.5 + 0.75])
             self.assertEqual(studio.lot_floor_parts(Planner(), p7, studio.lot_levels(p7), (9, 10, 0, 20), lambda X, Y, Z: (X, Y, Z))[0]["mesh"]["n"], 80)   # (only the lot's own ground)
         with mock.patch.object(studio, "floor_materials", return_value={}), mock.patch.object(studio, "_material_tex", return_value=None):
@@ -1837,7 +2015,7 @@ class SceneFiles(TempCase):
                 return "ready"
             def object_stage(self, key, model):
                 return {"slots": [[0.5, 0.2, 0.4, 0.0]], "use": "sit"} if (key, model) == ("sofa", "sofaclub") else None
-        with mock.patch.object(studio, "_object_pieces", lambda planner, model, mats: [piece]), \
+        with mock.patch.object(studio, "_object_pieces", lambda planner, model, mats, lit=False: [piece]), \
                 mock.patch.object(studio, "object_models", lambda planner, key: [["sofaclub", "Club"]] if key == "sofa" else []):
             got = studio.lot_stage(Planner(), hood, 7, "middle", objects=True)
             things = got["things"]
@@ -1859,6 +2037,108 @@ class SceneFiles(TempCase):
             for n in (1, 3, -1):   # (a hidden helper, past the end)
                 self.assertIsNone(studio.lot_thing(Planner(), hood, 7, n))
             self.assertIsNone(studio.lot_thing(Planner(), hood, 99, 0))
+
+    def test_doors_and_fans_moving_on_a_lot(self):
+        # (1.05, C) a lot's door and fan moving with the game's clips: their moving meshes bound to bones, each move's
+        # frames in the scene, a door's side and swing, and the second record of a doorway left out
+        def s7(t):
+            return bytes([len(t)]) + t.encode()
+        def rec(model, pos, q):
+            body = struct.pack("<II", 0xFA1C39F7, 17) + s7("cObject") + s7(model) + struct.pack("<I", 0) + struct.pack("<II", 12, 0)
+            return bytes(64) + body + struct.pack("<7f", *pos, *q) + bytes(40)
+        import face3d
+        import hoodmap
+        from helpers import txtr
+        from test_lots_above import gmdc, quad
+        hood = os.path.join(self.tmp, "N001")
+        half = (0, 0, 1.0, 0.0)   # (a half turn about up)
+        package(os.path.join(hood, "Lots", "N001_Lot7.package"), [
+            (hoodmap.T_GMDC, 0xFFFFFFFF, 1, gmdc([("terrain", quad(0, 0, 20, 20, 4.5, lambda x, y: (x / 64, 1 - y / 64)))]), True),
+            (hoodmap.T_TXTR, 0xFFFFFFFF, 2, txtr("n001_lot7!terrain_txtr", 8, 8, (0, 0, 0, 0)), False),
+            (0xFA1C39F7, 0xFFFFFFFF, 10, rec("doorvalue", (12.0, 8.0, 4.5), (0, 0, 0, 1)), False),
+            (0xFA1C39F7, 0xFFFFFFFF, 11, rec("doorvalue", (12.0, 9.0, 4.5), half), False),   # (the doorway's other record)
+            (0xFA1C39F7, 0xFFFFFFFF, 12, rec("ceilingfan", (8.0, 8.0, 7.0), (0, 0, 0, 1)), False)])
+        tri = [(0, 1, 2)]
+        leaf = ("t-leaf", False, 0, [(-0.4, 0.5, 0.0), (0.4, 0.5, 0.0), (0.4, 0.5, 2.0)], [(0, 0)] * 3, tri, [(0.0, 1.0, 0.0)] * 3)
+        frame = ("t-frame", False, 0, [(-0.5, 0.5, 0.0), (0.5, 0.5, 0.0), (0.5, 0.5, 2.0)], [(0, 0)] * 3, tri, [(0.0, 1.0, 0.0)] * 3)
+        blades = ("t-fan", False, 0, [(0.0, 0.0, 0.0), (0.5, 0.0, 0.0), (0.0, 0.5, 0.0)], [(0, 0)] * 3, tri, [(0.0, 0.0, 1.0)] * 3)
+        door_nodes = {"slot_door_0": {"at": (0.0, 0.5, 0.0)}, "route_door_0_n": {"at": (0.0, 1.0, 0.0)},
+                      "route_door_0_s": {"at": (0.0, 0.0, 0.0)}, "r_door_rot": {"at": (-0.4, 0.5, 0.0)}, "r_door_n": {"at": (-0.4, 0.5, 0.0)}}
+        nodes = {"doorvalue": door_nodes, "ceilingfan": {"fan_rot": {"at": (0.0, 0.0, 0.0)}}}
+        qturn = lambda deg: (0.0, 0.0, math.sin(math.radians(deg) / 2), math.cos(math.radians(deg) / 2))
+        def track(planner, model, clip):   # (the leaf turned about its hinge at x -0.4: +90 one way, -90 the other)
+            if model == "ceilingfan":
+                return 4, {"fan_rot": [(qturn(90 * f), (0.0, 0.0, 0.0)) for f in range(4)]}
+            sign = 1 if clip.endswith("-cw") else -1
+            out = []
+            for f in range(3):
+                q = qturn(sign * 45 * f)
+                r = face3d._qrot(q, (-0.4, 0.5, 0.0))
+                out.append((q, (-0.4 - r[0], 0.5 - r[1], 0.0 - r[2])))
+            return 3, {"r_door_n": out}
+        def node_pieces(planner, model, mats, lit=False):
+            return {"r_door_n": [leaf], None: [frame]} if model == "doorvalue" else {"fan_rot": [blades]}
+        class Planner:
+            pngs = {}
+            def _png(self, key, maker):
+                self.pngs.setdefault(key, maker())
+                return self.pngs[key]
+            def _objects(self):
+                return {"shpe": {"doorvalue_x_shpe": 1, "ceilingfan_x_shpe": 1}}
+            def status(self):
+                return "ready"
+            def object_nodes(self, model):
+                return nodes.get(model, {})
+        with mock.patch.object(studio, "_object_pieces", lambda planner, model, mats, lit=False: [leaf, frame] if model == "doorvalue" else [blades]), \
+                mock.patch.object(studio, "_node_track", track), mock.patch.object(studio, "_object_node_pieces", node_pieces):
+            got = studio.lot_stage(Planner(), hood, 7, "middle", objects=True)
+        self.assertEqual([t[:2] for t in got["things"]], [[0, "doorvalue"], [2, "ceilingfan"]])   # (one door for the doorway)
+        moves = got["moves"]
+        self.assertEqual([(m["n"], m["kind"], m["bones"], [c["frames"] for c in m["clips"]]) for m in moves],
+                         [(0, "door", [0], [3, 3]), (2, "loop", [1], [4])])
+        door = moves[0]
+        self.assertEqual(door["at"], [-2.0, 1.5, 0.0])   # (its slot, half turned about the spot at 10, 10)
+        self.assertEqual(door["north"], [-0.0, -1.0, 0.0])   # (its north route spot, turned as the lot is)
+        self.assertEqual(door["swing"], [1, -1])   # (cw opens to its north side, ccw to its south)
+        # each frame is P D P^-1: the leaf's far corner, placed at rest, lands where the clip puts it, placed
+        D = struct.unpack("<%df" % (7 * 3), base64.b64decode(door["clips"][0]["data"]))
+        q, t = D[14:18], D[18:21]
+        place = lambda x, y, z: (10 - x, 10 - y, z - 4.5)
+        rest = place(12.4, 8.5, 4.5)
+        w = face3d._qrot(q, rest)
+        moved = face3d._qrot(qturn(90), (0.8, 0.0, 0.0))
+        for a, b in zip([w[i] + t[i] for i in range(3)], place(12.0 - 0.4 + moved[0], 8.5 + moved[1], 4.5)):
+            self.assertAlmostEqual(a, b, 4)
+        # the moving meshes carry a rig to their bone; the frame stays with the still parts
+        rigged = [pt for pt in got["body"]["parts"] if "rig" in pt["mesh"]]
+        self.assertEqual(sorted(pt["tex"] for pt in rigged), ["t-fan", "t-leaf"])
+        leafpart = next(pt for pt in rigged if pt["tex"] == "t-leaf")
+        self.assertEqual(list(base64.b64decode(leafpart["mesh"]["rig"]["idx"])), [0, 0, 0, 0] * 3)
+        self.assertEqual(len(base64.b64decode(next(pt for pt in rigged if pt["tex"] == "t-fan")["mesh"]["rig"]["joints"])), 4 * 7 * 2)
+        self.assertNotIn("rig", next(pt for pt in got["body"]["parts"] if pt["tex"] == "t-frame")["mesh"])
+        # a two-leaf door, a piece no clip moves, and a lot out of bone numbers keep still
+        self.assertIsNone(studio.lot_move_kind("door2tilewidemedieval", {"r_door_rot": {}, "l_door_rot": {}}))
+        self.assertIsNone(studio.lot_move_kind("sofaclub", {}))
+        self.assertEqual(studio.lot_move_kind("ceilingfanmoroccan", {}), ("loop", ["o-ceilingfan-spinlow-loop"]))
+        with mock.patch.object(studio, "_node_track", track), mock.patch.object(studio, "_object_node_pieces", node_pieces):
+            self.assertIsNone(studio._lot_moving(Planner(), "ceilingfan", {}, False, (0, 0, 0), (0, 0, 0, 1), place, 0, studio.LOT_MOVE_BONES))
+
+    def test_moving_textures(self):
+        # (1.05, C) a material's moving texture as the game's says it: a strip of pictures, or slid along
+        def props(**kw):
+            return {"stdMatTextureCoordAnimMode": kw.pop("mode"), **{"stdMatTextureCoord" + k: v for k, v in kw.items()}}
+        cases = [(props(mode="tile", AnimNumTiles="4.000000,1.000000", TileAnimSpeed="10.000000"), {"tile": [4, 1, 10.0]}),
+                 (props(mode="transform", TfAnimTransStart="0.000000,0.000000", TfAnimTransEnd="1.000000,0.000000",
+                        TfAnimTransSpeed="0.300000", TfAnimTransWaveform="sawtooth"), {"move": [0.0, 0.0, 1.0, 0.0, 0.3, "sawtooth"]}),
+                 (props(mode="transform", TfAnimTransSpeed="0.100000"), None),   # (from nowhere to nowhere: still)
+                 (props(mode="tile", AnimNumTiles="1.000000,1.000000", TileAnimSpeed="5.000000"), None),
+                 (props(mode="tile", AnimNumTiles="x,1", TileAnimSpeed="5"), None),
+                 (props(mode="none"), None)]
+        for pr, want in cases:
+            with mock.patch("face3d._txmt_props", return_value=pr):
+                self.assertEqual(studio._uv_anim(b"...stdMatTextureCoordAnimMode..."), want, pr)
+        self.assertIsNone(studio._uv_anim(b"no moving texture"))
+        self.assertIsNone(studio._uv_anim(None))
 
     def test_a_lot_at_full_size(self):
         # (0.87) a lot's ground paints, walls, roofs and fences from its own records with the game's textures
@@ -2439,14 +2719,14 @@ class StudioRoutes(TempCase):
         """(0.36) the interactions with children and toddlers: the table is the game's own halves for each pair of
         ages, the list goes to the page, and the route takes only ages, sexes and a key it has for those ages."""
         kinds = {"a2a": ("a2a-", "a2a-"), "a2c": ("a2c-", "c2a-"), "c2c": ("c2c-", "c2c-"), "a2p": ("a2p-", "p2a-"), "c2p": ("c2p-", "p2c-"), "p2p": ("p2p-", "p2p-"),
-                 "a2b": (("a2b-", "a-idle-carrybaby"), ("b2a-", "b-idle-carrybaby"))}   # (0.95: the carry is the game's carrying idle)
+                 "a2b": (("a2b-", "a-idle-carrybaby"), ("b2a-", "b-idle-carrybaby", "b2o-crib-"))}   # (0.95: the carry is the game's carrying idle; 1.05: the tuck-in's baby sleeps in the crib)
         seen = set()
         for key, label, kind, dist, a, b in studio.KID_PAIRS:
             with self.subTest(key=key, kind=kind):
                 self.assertNotIn((key, kind), seen)
                 seen.add((key, kind))
                 self.assertTrue(a.startswith(kinds[kind][0]) and b.startswith(kinds[kind][1]), (a, b))
-                self.assertTrue(dist in ("shared", "carried", "bed", "sofa", "baby") or (isinstance(dist, (int, float)) and 0 < dist < 1.5), dist)
+                self.assertTrue(dist in ("shared", "carried", "bed", "sofa", "baby", "crib") or (isinstance(dist, (int, float)) and 0 < dist < 1.5), dist)
                 self.assertEqual(dist == "baby", (key in studio.BABY_PLACE) != (key in studio.BABY_HUNG))   # (a baby in arms: hung from the carrier, 1.04, or placed, 0.95)
                 self.assertTrue(label[:1].isupper() and len(label.split()) <= 5 and "!" not in label, label)
         self.assertEqual(studio.kid_kind(3, 1), "a2c")
@@ -2488,16 +2768,17 @@ class StudioRoutes(TempCase):
         seen = set()
         for key, label, pets, dist, a, b in studio.PET_PAIRS:
             with self.subTest(pet=key):
-                self.assertNotIn(key, seen)
-                seen.add(key)
+                # (one entry per key for each pet letter: a cat's Play dead is its own, 1.05)
+                self.assertFalse({(key, l) for l in pets} & seen, key)
+                seen |= {(key, l) for l in pets}
                 self.assertTrue(pets and set(pets) <= set(studio.PET_LETTERS), pets)
                 for l in pets:   # (the same social, each side, for every pet it's offered for)
                     aa, bb = a.format(p=l), b.format(p=l)
-                    self.assertTrue(aa == "a2" + l + aa[3:] and bb in (l + "2a" + aa[3:], l + "2a" + aa[3:] + "-onfloor"), (aa, bb))   # (0.98: picking up)
+                    self.assertTrue(aa == "a2" + l + aa[3:] and bb in (l + "2a" + aa[3:], l + "2a" + aa[3:] + "-onfloor", l + "2a" + aa[3:] + "-loopbreathe"), (aa, bb))   # (0.98: picking up; 1.05: the carry, a still pose with a breathing pet)
                 self.assertTrue(dist in ("shared", "held") or isinstance(dist, (int, float)), dist)
                 if dist == "held":   # (0.97: a puppy or kitten in the palm; a cat, and a pet being picked up, face the Sim)
                     self.assertTrue(key in studio.PET_HOLDS and "f" not in pets, key)
-        self.assertTrue(studio.PET_HOLDS <= seen)
+        self.assertTrue(studio.PET_HOLDS <= {k for k, _ in seen})
         self.assertEqual(len(r := self.req("GET", "/api/studio/kidpairs.json")[1]["pets"]), len(studio.PET_PAIRS))
         self.assertIn(["hold", "Hold them", "wk", "shared"], r)   # (a pet in the palm plays on the Sim's own spot)
         for q in ("pair=praise&aa=3&sa=f&pet=z", "pair=praise&aa=1&sa=f&pet=d", "pair=rubbelly&aa=3&sa=f&pet=f", "pair=praise&aa=3&sa=x&pet=d", "pair=praise&aa=3&sa=f&pet=dd"):
@@ -2526,6 +2807,59 @@ class StudioRoutes(TempCase):
         z = [v for _, v in studio._held_pet(pet, psk, turning, {})["bones"]["root_trans"]["rot"][2]]
         self.assertTrue(all(abs(b - a) < 1.0 for a, b in zip(z, z[1:])), z[12:20])
 
+    def test_lot_tables_not_saved_half_read(self):
+        """(1.05, review) a catalogue or texture package that couldn't be read is skipped for now, but the lot tables
+        aren't saved then, so the next start reads them again rather than keeping the gap until a file changes."""
+        from unittest import mock
+        import discovery
+        with tempfile.TemporaryDirectory() as d:
+            class P:
+                objects_file = os.path.join(d, "objects.json")
+            for partial in (True, False):
+                pl = P()
+                def reader(key, val):
+                    def f(planner):
+                        if partial:
+                            studio._cache(planner)["_lot_partial"] = True
+                        studio._cache(planner)[key] = val
+                        return val
+                    return f
+                with mock.patch.object(discovery, "game_folders", lambda *a: []), mock.patch.object(discovery, "game_installs", lambda: []),                         mock.patch.object(studio, "lot_ground_textures", reader("_groundtex", {})), mock.patch.object(studio, "floor_materials", reader("_floormats", {})),                         mock.patch.object(studio, "_lot_catalogue", lambda planner: {"_roofs": {}, "_fences": {}}),                         mock.patch.object(studio, "_catalog_scripts", reader("_scripts", {"walls": {}, "roofs": {}})),                         mock.patch.object(studio, "_game_catalogue_files", lambda planner: ([], [])):
+                    studio.lot_tables(pl)
+                self.assertEqual(os.path.exists(os.path.join(d, "studio_lot_tables.json")), not partial, partial)
+
+    def test_the_crib_is_for_babies_only(self):
+        """(1.04, part D, R5) the crib's uses are the game's baby crib loops, offered to a baby only, and a baby gets
+        no other use; the crib is a piece Studio offers (face3d.OBJECTS, its own family of models)."""
+        import face3d
+        crib = [u for u in studio.USES if u[2] == "crib"]
+        self.assertEqual([u[0] for u in crib], ["u-cribawake", "u-cribsleep", "u-cribcry"])
+        self.assertTrue(all(u[3][0].startswith("{a}2o-crib-") for u in crib))
+        self.assertIn(("crib", "Crib", "cribcheap", "crib"), face3d.OBJECTS)
+        self.assertEqual(studio.OBJ_FAMILY["crib"], "crib")
+        self.assertEqual(studio.CRIB_SLOT_Z, 0.5)
+        for age, key in ((3, "u-cribsleep"), (1, "u-cribawake"), (5, "u-crossleg"), (5, "u-relax")):
+            self.assertIsNone(studio.use_pose(None, age, "f", key), (age, key))   # (refused before anything is read)
+
+    def test_the_pillow_is_drawn_only_for_a_held_thing(self):
+        """(1.04, part D; owner: draw it) pair_prop gives a pillow fight's pillow for either half, and nothing for a
+        pair with nothing held, a half or sex that isn't one, or a baby; the route checks the same before reading."""
+        class P:
+            def _body_res(self, *a):
+                raise AssertionError("nothing read for a bad request")
+        for args in (("hug", 3, "f", "a"), ("pillow", 3, "f", "c"), ("pillow", 3, "x", "a"), ("pillow", 5, "f", "a")):
+            self.assertIsNone(studio.pair_prop(P(), *args), args)
+        sent = []
+
+        class H:
+            def _send(self, code, body):
+                sent.append((code, body))
+        for qs in ({"pair": ["pillow"], "who": ["a"], "age": ["9"], "sex": ["f"]}, {"pair": ["hug"], "who": ["a"], "age": ["3"], "sex": ["f"]},
+                   {"pair": ["pillow"], "who": ["a"], "age": ["x"], "sex": ["f"]}):
+            studio.pair_prop_route(H(), qs)
+        self.assertEqual([c for c, _ in sent], [400, 400, 400])
+        self.assertIn("/api/studio/pairprop.json", studio.GET_ROUTES)
+
     def test_baby_hung_from_the_carrier(self):
         """(1.04, part D, R5) a baby in arms hangs from a bone of the carrier as the game's slots hang it: the baby's
         keyed root offset is taken in that bone's frame as the carrier moves and turns, frame by frame; a carrier
@@ -2548,6 +2882,59 @@ class StudioRoutes(TempCase):
         self.assertEqual([round(c[0][1], 6) for c in got["pos"]], [-0.15, 0.0, 1.2])   # (the bone and the offset turned with the carrier)
         self.assertAlmostEqual(got["rot"][2][0][1], 90.0, places=4)
         self.assertIsNone(studio._hung_baby(baby, bsk, walking, csk, "bellytarget_surface"))
+
+    def test_crib_hand_overs(self):
+        """(1.05, Part 5, R5) at a crib the baby's half is the game's parts one after the other: each moment from the
+        part playing then, the last cut at the carrier's length (or going round for the tuck-in's sleep loop), a turn
+        kept within half a turn of the one before; a part keyed in the crib slot's frame is turned and moved with
+        it. Every part is in the kid pairs' index, and each crib pair is a baby's with a teen or older."""
+        line = lambda a, b, T: [[(0, a), (T, b)]]   # noqa: E731
+        one = {"ticks": 1000, "bones": {"x": {"rot": line(0.0, 170.0, 1000) * 3}}, "ik": {}, "morphs": {}}
+        two = {"ticks": 1000, "bones": {"x": {"rot": line(-170.0, -100.0, 1000) * 3}}, "ik": {}, "morphs": {}}
+        got = studio._joined_anim([(one, 0.0), (two, 1000.0)], 1500)
+        self.assertEqual(got["ticks"], 1500)
+        keys = got["bones"]["x"]["rot"][0]
+        self.assertEqual(keys[0], (0.0, 0.0))
+        self.assertEqual(keys[-1][0], 1500)
+        at = dict(keys)
+        self.assertAlmostEqual(at[1000.0], 190.0)   # (the second part's -170, kept beside the first's 170)
+        self.assertAlmostEqual(keys[-1][1], -135.0 + 360.0)
+        self.assertTrue(all(abs(b[1] - a[1]) < 180 for a, b in zip(keys, keys[1:])))
+        looped = studio._joined_anim([(one, 0.0)], 1500, loop_last=True)["bones"]["x"]["rot"][0]
+        self.assertAlmostEqual(dict(looped)[1500], 85.0)   # (half way round its second time)
+        q = (0.0, 0.0, 0.0, 1.0)
+        bsk = {"root_trans": {"parent": None, "bone": 0, "q": q, "t": [0.0, 0.0, 0.0]}}
+        lying = {"ticks": 1000, "bones": {"root_trans": {"pos": [[(0, 0.0)], [(0, -0.1)], [(0, 0.05)]], "rot": [[(0, 0.0)], [(0, 0.0)], [(0, 0.0)]]}}, "ik": {}}
+        a = math.pi / 2
+        got = studio._root_framed(lying, bsk, (0.0, 0.0, math.sin(a / 2), math.cos(a / 2)), [-0.2, 0.9, 0.5])["bones"]["root_trans"]
+        self.assertEqual([round(c[0][1], 6) for c in got["pos"]], [-0.1, 0.9, 0.55])   # (its offset turned with the slot)
+        self.assertAlmostEqual(got["rot"][2][0][1], 90.0, places=4)
+        # (a part without a weight doesn't hold that target; a bone it doesn't key stays where the part before left it)
+        held = {"ticks": 1000, "bones": {"t": {"pos": line(0.0, 1.0, 1000) * 3}}, "ik": {"w_a": [(0, 1.0), (1000, 1.0)]}, "morphs": {}}
+        free = {"ticks": 1000, "bones": {}, "ik": {}, "morphs": {}}
+        got = studio._joined_anim([(held, 0.0), (free, 1000.0)], 2000)
+        self.assertEqual(dict(got["ik"]["w_a"])[1500], 0.0)
+        self.assertEqual(dict(got["bones"]["t"]["pos"][0])[1500], 1.0)
+        # (as face3d.hand_weights reads them: a hand target keyed without its weight is held, one carried over from
+        # another part isn't, and a plain reach weight a part doesn't key reaches fully)
+        own = {"ticks": 1000, "bones": {"l_handcontrol0": {"pos": line(0.0, 1.0, 1000) * 3}}, "ik": {}, "morphs": {}, "reach": {}}
+        other = {"ticks": 1000, "bones": {}, "ik": {}, "morphs": {}, "reach": {"l_handcontrol0": [(0, 0.5), (1000, 0.5)]}}
+        got = studio._joined_anim([(own, 0.0), (other, 1000.0)], 2000)
+        self.assertEqual(dict(got["ik"]["l_handcontrol0_a"])[500], 1.0)
+        self.assertEqual(dict(got["ik"]["l_handcontrol0_a"])[1500], 0.0)
+        self.assertEqual(dict(got["reach"]["l_handcontrol0"])[500], 1.0)
+        self.assertEqual(dict(got["reach"]["l_handcontrol0"])[1500], 0.5)
+        # (1.05) the tosses: start, both loops and the end, in order, for each half
+        toss = next(p for p in studio.PET_PAIRS if p[0] == "toss")
+        self.assertEqual(studio._pet_names(toss, "f", 1), tuple("f2a-soc-play-tossinair-" + s for s in ("start", "loop1", "loop2", "stop")))
+        self.assertEqual(studio._pet_names(next(p for p in studio.PET_PAIRS if p[0] == "hug"), "f", 0), "a2f-soc-hug-accept")
+        names = studio._pair_names()
+        self.assertIn("a2w-soc-play-tossinair-stop", names)
+        for key, parts in studio.CRIB_PARTS.items():
+            entry = next(p for p in studio.KID_PAIRS if p[0] == key)
+            self.assertEqual((entry[2], entry[3], entry[5]), ("a2b", "crib", parts[0][0]))
+            self.assertTrue(all(n in names for n, _ in parts))
+            self.assertTrue(all(w in ("hand", "crib") for _, w in parts))
 
     def test_body_points_for_fat_and_pregnant_sims(self):
         """(0.99) a fat or pregnant Sim's body points move towards their "_fat" and "_pregnant" twins by the game's
@@ -2700,14 +3087,15 @@ class StudioRoutes(TempCase):
 
     def test_dance_library_without_a_skeleton(self):
         """(0.91) The game's dances for matching: no skeleton (a baby, or nothing installed) gives an empty library at
-        the copy's frame rate, worked out once per age and sex."""
+        the copy's frame rate. (1.05) An empty one isn't kept: the files may not have been readable yet."""
         class NoBody:
             def _body_res(self, *a):
                 return None
         p = NoBody()
         got = studio.dance_library(p, 3, "f")
         self.assertEqual((got["fps"], got["clips"], got["bones"][:2]), (studio.DANCE_FPS, [], ["spine0", "spine1"]))
-        self.assertIs(studio.dance_library(p, 3, "f"), got)
+        self.assertIsNot(studio.dance_library(p, 3, "f"), got)
+        self.assertNotIn((3, "f"), studio._cache(p).get("_dances", {}))
         self.assertEqual(studio.dance_library(p, 5, "m")["clips"], [])
 
     def test_background_pictures(self):

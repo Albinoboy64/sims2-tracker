@@ -272,12 +272,14 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
 ### A Sim's Overview
 
 Next birthday, then **Life & aims** (aspiration, Aspiration Reward Points,
-zodiac, hobby, Lifetime Want, their goals), **Work & money** (career,
+lifetime happiness with the Aspiration Benefit Points it has unlocked and how far
+it is to the next one, zodiac, hobby, Lifetime Want and its points, their goals), **Work & money** (career,
 Family Funds, Talent Badges) and **Love & family** (partner, legacy role,
 turn-ons and turn-off, an estimate of what their children with their partner
 could look like, and their genes). Below that: what they still need for their
 **next promotion**, their 7 skills, 5 personality traits, and current Wants &
-Fears. Job performance follows the game's own rules: a promotion is possible once it's above 15 and certain from 45
+Fears with the Aspiration points each one pays (a fear's are taken away). The tracker
+doesn't say which wants come next: the game picks them from the Sim's situation. Job performance follows the game's own rules: a promotion is possible once it's above 15 and certain from 45
 (with the skills and family friends), demotion is possible below −30, and −60 or lower means being fired. Half the
 Sim's mood is added to it each time they leave for work. Pets are promoted for the commands they're taught: their
 page shows the game's own text naming the next one. Teen and elder part-time jobs have 3 levels, pet jobs 4. A Sim (or pet) who is pregnant shows **🤰 Expecting a baby** (or twins!),
@@ -801,10 +803,12 @@ shows its description, and Lots shows the neighbourhood's own story.
   opens without those parts) and packages for The Sims 3
   or 4; .sims2pack files never installed, archives never unpacked and program
   files in the wrong place; mods that change the same game behaviour in different
-  ways (listed in the order the game reads them, with which one probably wins
-  and why); objects sharing an ID; recolours whose mesh is missing, and shapes
+  ways (listed in the order the game reads them, with which one wins and why,
+  and a note when Downloads is on a FAT32 or exFAT drive, where that order can't
+  be worked out); objects sharing an ID; recolours whose mesh is missing, and shapes
   and materials whose material or texture is missing (checked against Downloads
-  and the game's own files); exact copies and items loaded twice; very large
+  and the game's own files); exact copies, items loaded twice and parts a file
+  lists twice inside itself (the game uses only the first copy); very large
   (2048 px and up) textures and very detailed meshes; and which mods change or
   replace the game itself. **What is it?** shows a file's own texture and what
   kind of item it is (hair or clothing with its ages and gender, an object, a
@@ -1097,7 +1101,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   much memory the game has free, so a smaller false claim is listed as a file the game won't open.
 - **Load order on other drives:** the check works out which clashing file wins from the order Windows lists an
   NTFS drive's files in (names compared in capitals). On a FAT32 or exFAT drive, such as some memory sticks,
-  Windows lists files in about the order they were added, so the winner shown there may be wrong.
+  Windows lists files in about the order they were added, so the winner shown there may be wrong and Load last
+  may not change it. The check says so when Downloads is on such a drive.
 - **TS2 Extender's install step** runs with Windows' permission from the tracker's
   own folder. A program already running as you could change that folder's files
   before you say yes to Windows; anything able to do that could already change your
@@ -1283,7 +1288,15 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   the game's notice "Tommy will grow up in just one day at 6 pm" came with Tommy at 0,
   and he grew into a child with 7 of 7. When a Sim dies the game also empties their
   partner and household in the same save. Aspiration reward points are stored divided by 10 at
-  SDSC 0x14E; turn-ons and turn-offs are bit flags at 0x178/0x17A and 0x17C/0x17E
+  SDSC 0x14E. Lifetime happiness (Free Time and later) is at 0x1BC (person data 216, 0 to
+  30,000), the Aspiration Benefit Points it has unlocked at 0x1BE (the most reached, never
+  lowered) and those spent at 0x1C0; the steps (2,000, 4,000, 6,000, 9,000, then every 3,000,
+  giving 2, 3, 4 … 9, 11, 13 and 16 points) come from the game's own LongTermAspiration
+  script. Checked on every save copy of both games (11 Dec 2026, 3,822 Sims): all within
+  0-30,000, none holding fewer points than their happiness gives, and 903 of the 1,031
+  Legacy Sims with any holding exactly one of the script's own starting values for their age. Each want and fear entry stores the points
+  it pays when it comes true (after its value, then the University influence, then a flag
+  byte), so a want tree's own score is already in it; turn-ons and turn-offs are bit flags at 0x178/0x17A and 0x17C/0x17E
   (bits 0–13 follow the game's own list, later ones are 2 places on); genes come
   from each Sim's DNA record (hair 1 black, 2 brown, 3 blond, 4 red; key 6 the
   skin tone shown, key 2 the two "skin range" genes, 1 light to 4 dark);
@@ -1961,7 +1974,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   (the tracker shows the game's stored chemistry figure instead), and grave
   locations aren't stored in a way the tracker can read. Wants and fears are
   stored for most Sims (each entry carries its Sim's own number: until v6.71 the
-  tracker only recognised one Sim's). Pregnancy: the "Controller - Pregnancy"
+  tracker only recognised one Sim's). A record starts with how many lifetime wants
+  it holds (0 or 1); until December 2026 the tracker always skipped one, so children
+  and adults without a lifetime want showed no wants. Pregnancy: the "Controller - Pregnancy"
   token (0xED4CB1A4) in the expecting Sim's inventory holds the father's Sim
   number (value 2) and how many babies (value 4), checked on a save made just
   before a birth. Base-game records (version 0x20, the Legacy Collection's

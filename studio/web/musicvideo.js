@@ -17,7 +17,8 @@
       from the shot's first performer), each kept by the tracker as it's done. Stopped or closed: it carries on from
       the next part.
    6. Drawn at 720 or 1080 lines, 30 frames a second, in a view of its own (S3View, with a performer who isn't in a
-      shot left out), encoded in the page (WebCodecs, H.264) and written by the tracker as it goes, also carrying on
+      shot left out, and from 1.05 the scene's camera effects and captions over it), encoded in the page (WebCodecs,
+      H.264) and written by the tracker as it goes, also carrying on
       where it stopped. The song's own sound goes in: from an MP4, its AAC samples copied exactly; from a WebM, its
       sound encoded as AAC.
    Everything happens on this PC; the video and the Sims never leave it. */
@@ -572,6 +573,7 @@
     const v = $q("#mvVid"), dots = $q("#mvDots");
     v.src = st.url;
     b.querySelectorAll("[data-mv-uncast]").forEach(x => x.onclick = async () => {
+      if (!await okToDrop(`Remove ${nameOf(+x.dataset.mvUncast)}`)) return;
       P.cast.splice(+x.dataset.mvUncast, 1); P.stage = "cast"; P.parts = [];
       P.shots.forEach(sh => { delete sh.ans; delete sh.who; });   // (kept by place in the cast, which has just changed)
       await api("/api/studio/mv/drop", {id: st.id}).catch(() => {});
@@ -703,11 +705,12 @@
       + k.hintMore("The Sims perform where they stand in the scene, with its background or lot behind them.", "Set up the scene's camera as you'd like the video's usual shot: closer shots in the video come closer from there. Copying the movement takes a long time, often most of an hour for a whole song; it's kept as it goes, so you can stop and carry on later.")
       + `<div class="sc-dlg-end"><button type="button" class="btn" id="mvBack">Change the cast</button><button type="button" class="btn primary" id="mvGo">Make the video</button></div>`);
     if (!b) return;
-    $q("#mvBack").onclick = async () => { P.stage = "cast"; P.parts = []; await api("/api/studio/mv/drop", {id: st.id}).catch(() => {}); await save().catch(() => {}); castStep(); };
+    $q("#mvBack").onclick = async () => { if (!await okToDrop("Change the cast")) return; P.stage = "cast"; P.parts = []; await api("/api/studio/mv/drop", {id: st.id}).catch(() => {}); await save().catch(() => {}); castStep(); };
     $q("#mvGo").onclick = async () => {
       const now = {hands: $q("#mvHands").checked, face: $q("#mvFace").checked, game: $q("#mvGame").checked, feet: $q("#mvFeet").checked, camera: $q("#mvCam").checked, size: $q("#mvSize").value === "1080" ? "1080" : "720"};
-      store.set("scMvHands", now.hands); store.set("scMvFace", now.face); store.set("scMvGame", now.game);
       const changed = P.opts && ["hands", "face", "game", "feet", "camera"].some(x => P.opts[x] !== now[x]);
+      if (changed && !await okToDrop("Copy again with these options")) return;
+      store.set("scMvHands", now.hands); store.set("scMvFace", now.face); store.set("scMvGame", now.game);
       if (changed) await api("/api/studio/mv/drop", {id: st.id}).catch(() => {});
       P.opts = now; P.parts = partsOf(); P.stage = "make";
       try { await save(); } catch (e) { return toast(`Couldn't keep the choices: ${why(e)}. Try again.`, true); }
@@ -730,8 +733,15 @@
   // (s3view's project: a 1.7 m Sim, the frame's scale times the zoom, over the lens distance, at the video's width to
   // height), so each Sim is drawn as tall in the picture as their performer is in the video, close-ups included
   function framing() {
-    const k = K(), [W, H] = SIZES[st.p.opts?.size] || SIZES["720"], fr = k.S.view?.frame || {s: 1}, c = k.S.scene.camtrack ? {zoom: k.S.scene.camtrack.zoom[0]} : k.cam();
-    return {hgt: Math.max(0.05, 1.7 * fr.s * (c.zoom || 1) * (W / H) / (k.S.view?.camera?.dist || 3.3868) / 2), fromMid: [0, 0], centre: true};
+    // (1.06 review: Create-a-Sim's camera as the usual lens draws it, as the video does; k.camUsual)
+    const k = K(), [W, H] = SIZES[st.p.opts?.size] || SIZES["720"], fr = k.S.view?.frame || {s: 1}, u = k.camUsual(k.S.view), c = k.S.scene.camtrack ? {zoom: k.S.scene.camtrack.zoom[0]} : u;
+    return {hgt: Math.max(0.05, 1.7 * fr.s * (c.zoom || 1) * (W / H) / u.dist / 2), fromMid: [0, 0], centre: true};
+  }
+  // (1.04) copied movement can take most of an hour: ask before a change throws it away
+  async function okToDrop(what) {
+    let n = 0;
+    try { n = ((await api(`/api/studio/mv/project?id=${encodeURIComponent(st.id)}`)).parts || []).length; } catch { n = 1; }   // (not known: ask)
+    return !n || sure(`${what}?`, "The movement copied so far is thrown away, and copying starts again when you make the video.", what, true);
   }
   async function makeStep(have = null) {
     const k = K(), P = st.p, job = st.job = {off: false};
@@ -1029,7 +1039,7 @@
     if (!view) throw new Error("3D isn't available");
     k.heldFollow(view, q => { const j = have[q] ? its.indexOf(have[q].held) : -1; return j >= 0 ? have.length + j : undefined; });
     const before = cast.map(i => k.act(i)?.shown || null);   // (the scene's own view as it was, put back after)
-    const proxies = cast.map(i => { const a = k.act(i); a.blinks ||= {seed: Math.random() * 1000}; return {...a, rec: {...a.rec, keys: [], motion: null, more: []}, blinks: a.blinks}; });
+    const proxies = cast.map(i => { const a = k.act(i); a.blinks ||= {seed: k.blinkSeed(a)}; return {...a, rec: {...a.rec, keys: [], motion: null, more: []}, blinks: a.blinks}; });
     let enc2 = null;
     try {
       await Promise.race([isReady, new Promise(r => setTimeout(r, 6000))]);
@@ -1098,10 +1108,11 @@
           return {...m, motion: {...m.motion, ...(o[0] || o[1] ? {x: (m.motion.x || m.motion.lift.map(() => 0)).map(v => v + o[0]), y: (m.motion.y || m.motion.lift.map(() => 0)).map(v => v + o[1])} : {}), ...(tn ? {turn: tn} : {})}};
         }));
         loaded.n = n;
-        if (P.opts.camera) lineUp(n, loaded.m, placeOf, k.S.view?.camera?.dist || 3.3868);
+        if (P.opts.camera) lineUp(n, loaded.m, placeOf, k.camUsual(k.S.view).dist);
       };
       const placeOf = w => have[slots[w]]?.rec?.place || {x: 0, y: 0, turn: 0};
       const alive = k.tl().alive !== false, t0 = performance.now();
+      const fx = k.fxOn() ? (cv => ({cv, ctx: cv.getContext("2d")}))(Object.assign(document.createElement("canvas"), {width: W, height: H})) : null;
       for (let f = first; f < N; f++) {
         if (job.off || encErr) break;
         if (lost) throw new Error("the 3D picture was lost (what's drawn so far is kept, so carry on from File, Make a music video)");
@@ -1123,9 +1134,18 @@
           k.showAt(px, t, alive);
           if (px.shown) { view.poseActor(q, px.shown.bones); view.express(px.shown.face, q); }
         });
-        const c = P.opts.camera && lead >= 0 ? camAt({...loaded.m[lead].cam, at: P.parts[n][0]}, t) : k.cam();
+        const c = P.opts.camera && lead >= 0 ? camAt({...loaded.m[lead].cam, at: P.parts[n][0]}, t) : k.camUsual(view);   // (1.06 review: Create-a-Sim's camera as this view's usual lens draws it)
+        view.clock = t;   // (1.06 review: a flame moves with the video's own time, however long a frame takes to make)
         view.draw(c.yaw, -c.pitch * k.deg, c.zoom, c.lift, c.pan);
-        const vf = new VideoFrame(big, {timestamp: Math.round(f * 1e6 / OUT_FPS), duration: Math.round(1e6 / OUT_FPS)});
+        // (1.05, plan A) the scene's camera effects, captions and bubbles, drawn over each frame as Photo and Scene's
+        // videos draw them; a bubble points at its Sim's head in this frame, and at nothing while they're out of the shot
+        if (fx) k.compose(big, fx.ctx, W, H, {headShare: g => {
+          const q = have.findIndex(a => a.rec.guid === g), w = slots.indexOf(q), a = have[q];
+          if (q < 0 || hidden.has(q) || !a?.sk || a.sk.at.head === undefined) return null;
+          const b = (w >= 0 ? proxies[w].shown : a.shown)?.bones?.[a.sk.num[a.sk.at.head]], p = b && view.project([b.t[0], b.t[1], b.t[2] + 0.12], q);
+          return p ? {x: p.x / W, y: p.y / H} : null;
+        }});
+        const vf = new VideoFrame(fx ? fx.cv : big, {timestamp: Math.round(f * 1e6 / OUT_FPS), duration: Math.round(1e6 / OUT_FPS)});
         enc2.encode(vf, {keyFrame: f === first || f % KEY_EVERY === 0});
         vf.close();
         while (enc2.encodeQueueSize > 3 && !encErr) await new Promise(r => { enc2.addEventListener("dequeue", r, {once: true}); setTimeout(r, 100); });
@@ -1222,5 +1242,5 @@
     return {asked, shots: st.p.shots};
   }
 
-  window.StudioMusicVideo = {open, findBench, answerBench, partsOf: () => partsOf(), get state() { return st; }, alike, calibrate, travelCarry, turnCarry, leadOf, stature, barsOf, lineUp, beatsFrom};
+  window.StudioMusicVideo = {open, findBench, answerBench, partsOf: () => partsOf(), get state() { return st; }, alike, calibrate, travelCarry, turnCarry, leadOf, stature, barsOf, lineUp, beatsFrom, beatsOf};
 })();

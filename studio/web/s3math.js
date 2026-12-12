@@ -703,22 +703,27 @@
   const gameEase = t => { const x = Math.max(0, Math.min(1, t)) * 10, i = Math.min(9, Math.floor(x)); return GAME_POS[i] + (GAME_POS[i + 1] - GAME_POS[i]) * (x - i); };
   const smoothstep = t => t * t * (3 - 2 * t);
   // ease: how far along a move is at time t (0-1); over (0.72): the moves (by number) that go past where they stop by
-  // a little and come back, as a quarter of the game's moves do (by 12.5%, within half a second): the last fifth of
-  // the move is the way back
-  function easeBetween(seq, keys, ease = smoothstep, over = null) {
+  // a little and come back, as the game's keyed moves do (OVERSHOOT_SHARE of them, by OVERSHOOT, within half a
+  // second): the last fifth of the move is the way back
+  // span (1.06, plan A trial): the share of the time between two poses that the move takes, the pose held for the rest
+  // first, so the move still arrives on its key (a beat, in a dance); 1, the move takes the whole time, as before
+  function easeBetween(seq, keys, ease = smoothstep, over = null, span = 1) {
     const out = seq.map(q => q.slice());
     for (let k = 0; k + 1 < keys.length; k++) {
       const a = keys[k], b = keys[k + 1], past = over && over.has(k) ? OVERSHOOT : 0;
       for (let f = a + 1; f < b; f++) {
-        const t = (f - a) / (b - a), w = past ? (t < 0.8 ? (1 + past) * ease(t / 0.8) : 1 + past - past * ease((t - 0.8) / 0.2)) : ease(t);
+        const t0 = (f - a) / (b - a), t = span >= 1 ? t0 : Math.max(0, (t0 - (1 - span)) / span), w = past ? (t < 0.8 ? (1 + past) * ease(t / 0.8) : 1 + past - past * ease((t - 0.8) / 0.2)) : ease(t);
         out[f] = qnorm(slerp(seq[a], seq[b], w));
       }
     }
     return out;
   }
-  const OVERSHOOT = 0.125;
+  // (1.05, plan A) the research recount (anim_dance_sit_hands.md): the game's timed channels, keys with their own
+  // curves as Studio's key poses are, overshoot in 15.7% of moves, by a median 8%; the 25% at 12.5% (0.72's figures)
+  // was the frame-by-frame channels', which are captured motion rather than keys
+  const OVERSHOOT = 0.08, OVERSHOOT_SHARE = 0.157;
   // the moves of one bone's turns (seq) between keys that the game would carry past (0.72): of the moves of 10 degrees
-  // or more, the biggest quarter (the game's own share is 25.3%)
+  // or more, the biggest OVERSHOOT_SHARE
   function overshootMoves(seq, keys) {
     const big = [];
     for (let k = 0; k + 1 < keys.length; k++) {
@@ -726,7 +731,7 @@
       if (d >= 10 * deg) big.push([d, k]);
     }
     big.sort((x, y) => y[0] - x[0]);
-    return new Set(big.slice(0, Math.round(big.length / 4)).map(x => x[1]));
+    return new Set(big.slice(0, Math.round(big.length * OVERSHOOT_SHARE)).map(x => x[1]));
   }
   // a turn made bigger (by k, 1.12 = 12% more) away from where the bone rests
   const exaggerate = (q, rest, k) => qnorm(slerp(rest, q, k));
@@ -915,14 +920,16 @@
       seq[0] = qa; seq[4] = qb;
       const e = easeBetween(seq, [0, 4]);
       t(near(e[0], qa, 1e-9) && near(e[4], qb, 1e-9) && near(e[2], qnorm(slerp(qa, qb, 0.5)), 1e-9), "eased between the poses, the shakes between them gone");
+      const half = easeBetween(seq, [0, 4], smoothstep, null, 0.5);   // (1.06: a move in half the time, held first, still arriving on its key)
+      t(near(half[1], qa, 1e-9) && near(half[2], qa, 1e-9) && near(half[3], qnorm(slerp(qa, qb, 0.5)), 1e-9) && near(half[4], qb, 1e-9), "a quicker move held first, arriving on its key");
       t(Math.abs(angleOfQ(exaggerate(axisQ([1, 0, 0], 50 * deg), [0, 0, 0, 1], 1.2)) - 60 * deg) < 1e-6, "a turn made a fifth bigger");
       // (0.72) the game's ease: a move's speed in ten parts is the game's measured one, and a carried-past move goes 12.5% beyond and back
       const sp10 = Array.from({length: 10}, (_, i) => (gameEase((i + 1) / 10) - gameEase(i / 10)) * 10);
       t(sp10.every((v, i) => Math.abs(v - GAME_SPEED[i] * 10 / GAME_SPEED.reduce((s, x) => s + x, 0)) < 1e-9) && gameEase(0) === 0 && Math.abs(gameEase(1) - 1) < 1e-12, "the game's own ease");
       const long = Array.from({length: 21}, (_, f) => axisQ([0, 0, 1], (f < 11 ? 0 : 80) * deg));
       const over = easeBetween(long, [0, 20], gameEase, new Set([0])), peak = Math.max(...over.map(q => angleOfQ(q)));
-      t(Math.abs(peak - 90 * deg) < 1e-6 && near(over[20], long[20], 1e-9), "a move carried 12.5% past and back");
-      t(overshootMoves([axisQ([0, 0, 1], 0), axisQ([0, 0, 1], 50 * deg), axisQ([0, 0, 1], 45 * deg), axisQ([0, 0, 1], 5 * deg), axisQ([0, 0, 1], 25 * deg), axisQ([0, 0, 1], 60 * deg)], [0, 1, 2, 3, 4, 5]).has(0), "the biggest quarter of the moves are carried past");
+      t(Math.abs(peak - 80 * (1 + OVERSHOOT) * deg) < 1e-6 && near(over[20], long[20], 1e-9), "a move carried OVERSHOOT past and back");
+      t(overshootMoves([axisQ([0, 0, 1], 0), axisQ([0, 0, 1], 50 * deg), axisQ([0, 0, 1], 45 * deg), axisQ([0, 0, 1], 5 * deg), axisQ([0, 0, 1], 25 * deg), axisQ([0, 0, 1], 60 * deg)], [0, 1, 2, 3, 4, 5]).has(0), "the biggest moves are carried past");
     }
     // (0.31) a twitch in a turn series is put back; a steady fast turn isn't
     {
