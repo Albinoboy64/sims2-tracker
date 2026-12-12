@@ -1112,6 +1112,14 @@
       ok(/3D files|Couldn't|Nothing/.test(q("#mkBody").textContent), "the test game's missing 3D files are said plainly");   // (the test game has none)
       q("#mkHome").click();
       ok(q('#studioMaker [data-mk-kind="hair"]') && !q("#mkFind"), "All kinds goes back to the start");
+      // (stage 2) make-up: open, marked as waiting for its game test, started only from the game or a photo
+      ok(q('#studioMaker [data-mk-kind="makeup"] .mk-status.test') && !q('#studioMaker [data-mk-kind="makeup"]').disabled, "make-up is open but needs a game test");
+      q('#studioMaker [data-mk-kind="makeup"]').click();
+      await until(() => q("#mkFind") && StudioMaker.state.items !== null, "the make-up");
+      eq(qa("#studioMaker [data-mk-from]").map(b => b.dataset.mkFrom), ["game", "photo"], "make-up starts from the game or a photo");
+      eq(q("#mkFind").placeholder, "Lipstick, brows, red…", "make-up's own search hint");
+      q("#mkHome").click();
+      await until(() => q('#studioMaker [data-mk-kind="makeup"]'), "back to the start");
       key("Escape", q("#mkClose"));
       await until(() => !q("#studioMaker"), "Escape to close it");
     });

@@ -1,13 +1,14 @@
-/* Sims 2 Tracker Studio: Make for the game (stage 1, docs/CONTENT_MAKER_PROPOSAL.md).
+/* Sims 2 Tracker Studio: Make for the game (stages 1 and 2, docs/CONTENT_MAKER_PROPOSAL.md).
 
    One screen for everything Studio makes for the game. Stage 1 makes new colours of the game's own hair, clothes and
    furniture (studio/recolour.py, studio/furniture.py), painted by a recipe (studio/paint.py): one colour, or two as
    streaks, ombré or tips, with a pattern, the player's own picture and paint by hand laid over it, the colours picked
    by hand or from a photo. Photo Sims and songs, made in Scene, are listed here too with everything else Studio put in
-   the game, each with Undo.
+   the game, each with Undo. Stage 2 adds new colours of the game's make-up, eyebrows and facial hair (studio/makeup.py),
+   made and checked here but held back from the game until their in-game test.
 
-   The thing is drawn in 3D as it is changed: hair and clothes on a stand-in Sim of the right age and sex, furniture on
-   its own. Each painted picture is put in the 3D view's texture store (F3D_TEX, index.html) under an id of its own and
+   The thing is drawn in 3D as it is changed: hair, clothes and make-up on a stand-in Sim of the right age and sex,
+   furniture on its own. Each painted picture is put in the 3D view's texture store (F3D_TEX, index.html) under an id of its own and
    the drawing's ids moved to it, so the view never fetches it. Put in the game goes through the server's one way to
    write (MadeFolder.save: the game closed, checked twice, recorded, Undo). Furniture colours passed their in-game
    test on 12 Dec 2026; the server still says per plan whether a kind may go in the game ("tested"). */
@@ -21,7 +22,8 @@
     {key: "sims", title: "Sims from photos", text: "A Sim made from a photo, into the Sim Bin. Made in Scene.", status: "ready", scene: "photo"},
     {key: "songs", title: "Songs on the radio", text: "Your own song on one of the game's stations. Made in Scene.", status: "ready", scene: "song"},
     {key: "skins", title: "Skins", text: "Skin tones of your own.", status: "later"},
-    {key: "makeup", title: "Make-up and eyes", text: "Eye colours, lipstick, eye shadow and blush.", status: "later"},
+    {key: "makeup", title: "Make-up, brows and beards", text: "Lipstick, eye shadow, eyeliner, blush, eyebrows and facial hair in new colours.", status: "test"},
+    {key: "eyes", title: "Eye colours", text: "Eye colours of your own, which children can inherit.", status: "later"},
     {key: "walls", title: "Walls and floors", text: "Wallpapers and floor coverings from a picture.", status: "later"},
     {key: "shapes", title: "New hairstyles and clothes", text: "New shapes, not only colours.", status: "later"}];
   const STATUS = {ready: ["ready", "Ready"], test: ["test", "Needs a game test"], later: ["no", "Later"]};
@@ -30,7 +32,8 @@
   const VIEWS = [["Front", 0], ["Side", Math.PI / 2], ["Back", Math.PI]];
   const PREVIEW = 256, HISTORY = 30, LAYER_MAX = 1024;
   const PARTS = {TXTR: ["picture", "pictures"], TXMT: ["material", "materials"], GZPS: ["Create-a-Sim entry", "Create-a-Sim entries"],
-                 BINX: ["catalogue entry", "catalogue entries"], "3IDR": ["list of links", "lists of links"], MMAT: ["colour choice", "colour choices"]};
+                 BINX: ["catalogue entry", "catalogue entries"], "3IDR": ["list of links", "lists of links"], MMAT: ["colour choice", "colour choices"],
+                 XTOL: ["make-up entry", "make-up entries"]};
   const MADE = [   // (everything Studio put in the game, the same routes as Scene's own list)
     {key: "recolours", list: "/api/studio/recolours", undo: "/api/studio/recolour/undo", title: "Colours",
      name: r => r.what || r.file},
@@ -153,7 +156,7 @@
       if (b) { b.disabled = off; b.hidden = !editing; }
     }
   }
-  const canPut = () => M.kind !== "furniture" || !!M.plan?.tested;
+  const canPut = () => !!M.plan && M.plan.tested !== false;
 
   // (the start: every kind, with how far each has got, and what's been made)
   function home() {
@@ -188,11 +191,11 @@
 
   // (Start from: the game's own, Downloads', a photo Sim's in Scene, or the game's with a photo's colours)
   function picker() {
-    const tabs = [["game", "The game"], ["downloads", "Downloads"], ...(M.kind !== "furniture" ? [["scene", "A Sim in Scene"]] : []), ["photo", "A photo"]];
+    const tabs = [["game", "The game"], ...(M.kind !== "makeup" ? [["downloads", "Downloads"]] : []), ...(M.kind === "hair" || M.kind === "clothes" ? [["scene", "A Sim in Scene"]] : []), ["photo", "A photo"]];
     const list = (M.items || []).filter(x => M.from === "downloads" ? x.file : M.from === "scene" ? true : !x.file || M.from === "photo");
     return `<div class="mk-pick"><h3 class="mk-h">Start from</h3><div class="mk-seg" role="tablist">${tabs.map(([k, w]) => `<button type="button" role="tab" class="chip-btn${M.from === k ? " on" : ""}" aria-selected="${M.from === k}" data-mk-from="${k}">${w}</button>`).join("")}</div>`
       + (M.from === "photo" ? `<div class="mk-photo">${photoTool()}<p class="hint">Click the photo to take a colour from it, then choose what to colour.</p><div aria-live="polite">${M.msg}</div></div>` : "")
-      + (M.from === "scene" ? "" : `<label class="sc-field mk-find"><span>Find</span><input type="search" id="mkFind" value="${esc(M.find)}" placeholder="${M.kind === "furniture" ? "Sofa, bed, chair…" : "Name or colour"}" autocomplete="off"></label>`)
+      + (M.from === "scene" ? "" : `<label class="sc-field mk-find"><span>Find</span><input type="search" id="mkFind" value="${esc(M.find)}" placeholder="${M.kind === "furniture" ? "Sofa, bed, chair…" : M.kind === "makeup" ? "Lipstick, brows, red…" : "Name or colour"}" autocomplete="off"></label>`)
       + (M.err ? errP(M.err) : "")
       + (M.items === null ? progHtml(null, "Reading the game's list") : list.length
         ? `<ul class="mk-items">${list.map(x => `<li><button type="button" class="mk-item" data-mk-item="${esc(x.key)}"><b>${esc(x.label)}</b>`
@@ -229,7 +232,8 @@
     M.busy = false;
     if (!M.open || M.item !== item) return;
     if (got.error) { M.item = null; M.err = got.error; return draw(); }
-    M.plan = got; M.at = 0; M.age = (got.ages || [])[0] || "Adult"; M.sex = got.sex || "f";
+    M.plan = got; M.at = 0; M.sex = got.sex || "f";
+    M.age = M.kind === "makeup" && (got.ages || []).includes("Adult") ? "Adult" : (got.ages || [])[0] || "Adult";   // (make-up: on a grown-up first)
     const start = M.preset?.key === item.key && M.preset.colour ? M.preset.colour : item.colour || store.get("mkColour", "#3a5fcd");
     M.recipes = got.textures.map((t, k) => Object.assign(fresh(start), M.kind === "furniture" ? {start: t.default} : {},
       /hat/i.test(t.label) && k > 0 ? {keep: true} : {}));
@@ -308,6 +312,7 @@
   }
   function where() {
     if (M.kind === "furniture") return `In Buy mode, it's one more colour of this piece, after the game's own.`;
+    if (M.kind === "makeup") return `In Create-a-Sim's face choices, it's one more ${esc(M.plan.what)} after the game's own.`;
     if (M.plan.what === "hair") return `In Create-a-Sim's hair, pick the ${esc(M.tone || "matching")} colour: the new hair comes first.`;
     return `In Create-a-Sim's clothes, it comes first among the ${M.plan.what === "body" ? "full outfits" : M.plan.what === "top" ? "tops" : "bottoms"} for its age.`;
   }
@@ -317,7 +322,7 @@
       + `<label class="mk-check"><input type="checkbox" id="mkSmall"${M.small ? " checked" : ""}> Smaller file</label>`
       + `<p class="hint">${M.small ? "About a quarter of the size, as the game's own pictures are kept. Fine detail softens a little." : "Every pixel exactly as shown, about four times the size."}</p>`
       + (canPut() ? `<ol class="sc-phsteps"><li>Close The Sims 2.</li><li>Press Put in the game.</li><li>Start the game: ${where().replace(/^In /, "in ")}</li></ol>`
-        : `<p class="hint">Furniture colours are made and checked here, but can't go in the game until they've passed a test in the game itself.</p>`);
+        : `<p class="hint">${M.kind === "makeup" ? "Make-up is" : "Furniture colours are"} made and checked here, but can't go in the game until ${M.kind === "makeup" ? "it's" : "they've"} passed a test in the game itself.</p>`);
   }
   function checksTab() {
     const c = M.check;
@@ -351,7 +356,7 @@
     : new Promise((ok, no) => document.head.appendChild(Object.assign(document.createElement("script"), {src, onload: ok, onerror: () => { ready3dP = null; no(new Error("its files didn't load")); }})))), Promise.resolve()));
   async function stage() {
     const n = ++M.gen;
-    wait(progHtml(null, M.kind === "furniture" ? "Drawing the piece" : "Dressing a Sim in it"));
+    wait(progHtml(null, M.kind === "furniture" ? "Drawing the piece" : M.kind === "makeup" ? "Putting it on a Sim" : "Dressing a Sim in it"));
     let got;
     try {
       await scripts(); await ready3d();
@@ -375,10 +380,10 @@
     cv.style.width = w + "px"; cv.style.height = h + "px";
     stand(); paint3d();
   }
-  // (hair: the head filling the view; clothes and furniture whole)
+  // (hair and make-up: the head filling the view; clothes and furniture whole)
   const paint3d = () => {
     if (!M.view || M.paintOn) return;
-    const [lo, hi] = M.view.range || [0, 1.8], hair = M.kind === "hair" && M.stage?.face, piece = M.kind === "furniture";
+    const [lo, hi] = M.view.range || [0, 1.8], hair = (M.kind === "hair" || M.kind === "makeup") && M.stage?.face, piece = M.kind === "furniture";
     M.view.draw(M.yaw, hair ? 0.05 : piece ? 0.35 : 0.08, hair ? 3.2 : piece ? M.fit : 1, hair ? hi - 0.14 - (lo + hi) / 2 : 0);
   };
   // (a piece of furniture: zoomed out so its widest side fits, as the view frames a Sim's height)

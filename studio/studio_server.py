@@ -7623,7 +7623,7 @@ def recolours_in_game(h, sc, hood_key):
     except Bad:
         return {"recolours": []}
     out = [{"file": r["file"], "what": r.get("what"), "made": r.get("made"), "state": r["state"], "kind": r["kind"]}
-           for r in m["made"] if r.get("kind") in ("recolour", "furniture") and r.get("place", "downloads") == "downloads" and not r.get("undone")
+           for r in m["made"] if r.get("kind") in MADE_KINDS and r.get("place", "downloads") == "downloads" and not r.get("undone")
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.folder, r["file"])))]
     return {"recolours": out}
 
@@ -7674,7 +7674,7 @@ def recolour_out_of_game(h, sc, body):
     from studio import dbpf_write
     _, _, made = _ingame_place(h, sc, body.get("hood", ""))
     try:
-        if not any(r.get("kind") in ("recolour", "furniture") and r.get("file") == body.get("file") for r in made.manifest()["made"]):
+        if not any(r.get("kind") in MADE_KINDS and r.get("file") == body.get("file") for r in made.manifest()["made"]):
             return {"error": "Couldn't undo it: the tracker has no record of that recolour."}
         made.undo(body.get("file"), "downloads")
     except dbpf_write.Refused as e:
@@ -7686,8 +7686,11 @@ def recolour_out_of_game(h, sc, body):
 # One screen for everything Studio makes for the game (docs/CONTENT_MAKER_PROPOSAL.md, studio/web/maker.js): hair and
 # clothes colours (recolour.py) and furniture colours (furniture.py), each painted by a recipe (paint.py), shown on a
 # stand-in Sim or the piece itself, checked and put in the game through MadeFolder.save as the 0.77 recolours are.
-MAKE_KINDS = ("hair", "clothes", "furniture")
+MAKE_KINDS = ("hair", "clothes", "furniture", "makeup")
+MADE_KINDS = ("recolour", "furniture", "makeup")   # (the records the made list shows and its Undo takes)
 FURNITURE_IN_GAME = True   # (furniture colours: their in-game test passed on 12 Dec 2026, a checked club sofa in Buy mode)
+MAKEUP_IN_GAME = False     # (stage 2: make-up, brows and facial hair are made and checked, but wait for their in-game test
+#                            and the owner's yes; dbpf_write refuses them too, through cc_check.AWAITING_GAME_TEST)
 MODEL_NAME = re.compile(r"[a-z0-9_]{1,80}_cres")
 MAKE_LIST_MAX = 400
 MAKE_SIZES = (128, 256, 512)
@@ -7708,6 +7711,28 @@ CLOTHES_START = re.compile(r"^([pctyae])([mfu])(body|top|bottom)?")
 HAIR_COLOURS = ("black", "brown", "blond", "red", "grey")
 AGE_WORD = {"p": "toddler ", "c": "child ", "t": "teen ", "e": "elder "}   # (the first letter of a part's name; adults say nothing)
 HAT_HAIR = re.compile(r"^([pctyae])([mfu])hairhat(?!.*_clone$)(.+)$")
+# (stage 2) words in the names of the game's make-up, brows and facial hair, with the clothes' colours
+MAKEUP_WORDS = sorted(set(CLOTHES_WORDS) | set("""eye eyeliner liner shadow eyeshadow lip lips bright bushy tweased tweezed
+combed thin thick goatee mustache moustache beard stubble sideburns chin cold mint glitter fade burgundy ice amber always
+drenched pale very base cheeks hint of mauve plum gloss nude coral frost natural smoky shade soft deep hot berry wine
+cherry rust peach dk lt vandyke twotone wispy""".split()), key=len, reverse=True)
+
+
+def _split_words(text, words=None):
+    """'vnecklongsleeve' -> 'vneck long sleeve': the longest known word at each point (CLOTHES_WORDS unless given),
+    letters between known words kept together."""
+    words = CLOTHES_WORDS if words is None else words
+    out, i = [], 0
+    while i < len(text):
+        w = next((w for w in words if text.startswith(w, i)), None)
+        if not w:
+            j = i + 1
+            while j < len(text) and not any(text.startswith(w, j) for w in words if len(w) > 2):
+                j += 1
+            w = text[i:j]
+        out.append(w)
+        i += len(w)
+    return " ".join(x for x in out if x.strip("_ ")).replace("_", " ")
 
 
 def _clothes_label(name):
@@ -7716,18 +7741,7 @@ def _clothes_label(name):
     stem = CLOTHES_START.sub("", name.lower()).replace("_clone", "")
     style, _, colour = stem.partition("_")
 
-    def split(text):
-        out, i = [], 0
-        while i < len(text):
-            w = next((w for w in CLOTHES_WORDS if text.startswith(w, i)), None)
-            if not w:
-                j = i + 1
-                while j < len(text) and not any(text.startswith(w, j) for w in CLOTHES_WORDS if len(w) > 2):
-                    j += 1
-                w = text[i:j]
-            out.append(w)
-            i += len(w)
-        return " ".join(x for x in out if x.strip("_ ")).replace("_", " ")
+    split = _split_words
     text = split(style) or style or name
     if colour:
         text += ", " + split(colour)
@@ -7746,6 +7760,37 @@ def _furniture_source(planner, install):
     with _lock:
         planner._s2t_furniture = (planner.install.idx, install, src)
     return src
+
+
+def _makeup_source(planner, install):
+    """makeup.GameSource for this install, kept on the planner while its index and the install are the same."""
+    from studio import makeup, savedsim
+    with _lock:
+        got = getattr(planner, "_s2t_makeup", None)
+        if got and got[0] is planner.install.idx and got[1] == install:
+            return got[2]
+    src = makeup.GameSource(install, planner.tex, savedsim.bins_files(install))
+    with _lock:
+        planner._s2t_makeup = (planner.install.idx, install, src)
+    return src
+
+
+def _makeup_label(props):
+    """'uuface_browbushy_black' -> 'Bushy, black'; a lipstick or other make-up by the name 3D faces' table gives it."""
+    from studio import makeup
+    kind = makeup.kind_of(props)
+    name = str(props.get("name", "")).lower()
+    stem = re.sub(r"^uuface_?", "", name)
+    for k in ("lip_", "lip", "makeup", "eyeshadown", "eyeshadow", "eyeshade", "brow"):
+        if stem.startswith(k) and len(stem) > len(k):
+            stem = stem[len(k):].lstrip("_")
+            break
+    words = [x for x in stem.split("_") if x and not re.fullmatch(r"ep\d+", x)]
+    text = ", ".join(_split_words(x, MAKEUP_WORDS).replace("dk ", "dark ").replace("lt ", "light ").replace("vandyke", "Van Dyke")
+                     .replace("twotone", "two-tone") for x in words)
+    if not text or stem == "makeup" or text.isdigit():
+        text = kind["what"] + (" " + text if text.isdigit() else "")   # ('uuface_makeup2': "Blush 2")
+    return text[:1].upper() + text[1:]
 
 
 def _make_args(body):
@@ -7845,13 +7890,23 @@ def make_items(h, sc, qs):
                                 {1: "women", 2: "men"}.get(gender, "everyone"))
                 out.append({"key": k, "label": _clothes_label(name), "who": who, "file": _cc_file(planner, v[1], made.downloads),
                             "what": CLOTHES_WORD[part], "name": name})
+        elif kind == "makeup":
+            from studio import makeup
+            src = _makeup_source(planner, install)
+            seen = {}
+            for k, (_, props, _) in sorted(src.items().items(), key=lambda kv: str(kv[1][1].get("name"))):
+                who = {2: "men", 1: "women"}.get(props.get("gender"), "everyone")
+                what, label = makeup.kind_of(props)["what"], _makeup_label(props)
+                seen[(what, label)] = n = seen.get((what, label), 0) + 1
+                out.append({"key": k, "label": label + (" %d" % n if n > 1 else ""), "who": who, "file": "", "what": what,
+                            "name": props.get("name", "")})   # (two of the game's eyeshadows are both burgundy: "Burgundy 2")
         else:
             from studio import furniture
             src = _furniture_source(planner, install)
             for model in src.models():
                 if MODEL_NAME.fullmatch(model) and furniture.parts(src, model):
                     out.append({"key": model, "label": _words(model[:-len("_cres")]), "who": "", "file": "", "what": "furniture", "name": model})
-        out.sort(key=lambda x: (bool(x["file"]), x["label"].lower(), x["who"]))
+        out.sort(key=lambda x: (bool(x["file"]), x["what"] if kind == "makeup" else "", x["label"].lower(), x["who"]))
         cache[kind] = out
     items = [x for x in cache[kind] if not find or any(find in x[f].lower() for f in ("label", "file", "name", "who"))]
     return {"items": items[:MAKE_LIST_MAX], "total": len(items)}
@@ -7871,6 +7926,18 @@ def make_plan(h, sc, body):
     if isinstance(got, dict):
         return got
     planner, install, _ = got
+    if kind == "makeup":
+        from studio import makeup
+        msrc = _makeup_source(planner, install)
+        try:
+            pl = makeup.plan(msrc, key)
+        except makeup.MakeupError as e:
+            return {"error": "Couldn't start from that: %s." % e}
+        p = pl["props"]
+        return {"kind": kind, "what": pl["kind"]["what"], "sex": "m" if p.get("gender") == 2 else "f",
+                "ages": [a for a, bit in (("Child", 2), ("Teen", 4), ("Adult", 8 | 64), ("Elder", 16)) if p.get("age", 0) & bit],
+                "textures": [{"label": pl["kind"]["what"], "tids": _tids(planner, pl["texture"]), "size": _size_of(msrc, pl["texture"])}],
+                "parts": 1, "tested": MAKEUP_IN_GAME}
     try:
         if kind == "furniture":
             fsrc = _furniture_source(planner, install)
@@ -7929,6 +7996,8 @@ def make_view(h, sc, qs):
     age = AGES.get(qs.get("age", ["Adult"])[0] or "Adult")
     if age is None or not game:
         raise Bad("bad request")
+    if kind == "makeup":
+        return _makeup_view(planner, install, game, key, age)
     src = _recolour_source(planner, install)
     try:
         parts = recolour.parts_for(src, key)
@@ -7954,6 +8023,40 @@ def make_view(h, sc, qs):
     except Exception as e:  # noqa: BLE001 - an odd custom content file shouldn't break the Studio
         log.info("Studio: the maker's stand-in couldn't wear %s: %s", key, e)
         return {"error": "Couldn't draw it: its files couldn't be read."}
+    return out
+
+
+def _makeup_view(planner, install, game, key, age):
+    """The maker's stand-in Sim with the game's item on their face: its texture layer put among the face's in the
+    game's order (skin, eyes, make-up under 80, brows, lipstick), brows in place of the stand-in's own."""
+    import face3d
+    from studio import makeup
+    try:
+        pl = makeup.plan(_makeup_source(planner, install), key)
+    except makeup.MakeupError as e:
+        return {"error": "Couldn't draw it: %s." % e}
+    p = pl["props"]
+    if not p.get("age", 0) & face3d.AGE_BITS.get(age, 8):
+        return {"error": "Couldn't draw it: it isn't made for that age."}
+    spec = dict(STAND_IN, sex="m" if p.get("gender") == 2 else "f")
+    try:
+        out = photo_face(planner, game, spec, "everyday", 0, "", age, whole=True)
+    except (Bad, ValueError) as e:
+        return {"error": "Couldn't draw it: %s." % str(e).rstrip(".")}
+    face = out.get("face") or {}
+    layers = list(face.get("tex") or [])
+    with planner.__dict__.setdefault("_work", threading.Lock()):
+        mine = planner._layers([pl["texture"]])
+    if len(layers) < 3 or not mine:
+        return {"error": "Couldn't draw it: its picture couldn't be read."}
+    what, at = pl["kind"]["what"], len(layers) - 1      # (the stand-in's layers: skin, eyes, brows)
+    if what == "eyebrows":
+        layers[at] = mine[0]
+    elif what == "lipstick":
+        layers.append(mine[0])
+    else:
+        layers.insert(at, mine[0])
+    face["tex"] = layers
     return out
 
 
@@ -7994,8 +8097,11 @@ def make_preview(h, sc, body):
     if isinstance(got, dict):
         return got
     planner, install, _ = got
+    from studio import makeup
     try:
-        if kind == "furniture":
+        if kind == "makeup":
+            pics, tone = makeup.previews(_makeup_source(planner, install), key, target, size), None
+        elif kind == "furniture":
             pics = [(k, pic) for k, _, pic in furniture.previews(_furniture_source(planner, install), key, target, body.get("starts") or None, size)]
             tone = None
         else:
@@ -8004,7 +8110,7 @@ def make_preview(h, sc, body):
             parts = recolour.parts_for(src, key)
             colour = target if isinstance(target, tuple) else _main_colour(target)
             tone = recolour.shown_tone(parts, recolour.nearest_hair(recolour.lab(colour))) if recolour.OUTFITS.get(recolour.props_of(parts[0][1]).get("outfit")) == "hair" and colour else None
-    except (recolour.RecolourError, furniture.FurnitureError) as e:
+    except (recolour.RecolourError, furniture.FurnitureError, makeup.MakeupError) as e:
         return {"error": "Couldn't show it: %s." % e}
     # (the pixels themselves, not a PNG: the page's 2D canvas would premultiply a PNG, turning see-through texels'
     # colour black, as f3dTex notes for the game's own)
@@ -8020,7 +8126,10 @@ def _main_colour(target):
 
 def _make_resources(planner, install, kind, key, target, title, body, small):
     """(resources, what make gave, record kind, word for the file name, what it is in words)."""
-    from studio import furniture, recolour
+    from studio import furniture, makeup, recolour
+    if kind == "makeup":
+        res = makeup.make(_makeup_source(planner, install), key, target, title, small=small)
+        return res, "makeup", res["what"], "the %s colour “%s”" % (res["what"], title)
     if kind == "furniture":
         res = furniture.make(_furniture_source(planner, install), key, target, title, body.get("starts") or None, small=small)
         return res, "furniture", "furniture", "the furniture colour “%s”" % title
@@ -8032,13 +8141,13 @@ def _make_resources(planner, install, kind, key, target, title, body, small):
 def _make_title(body, kind):
     name = body.get("name")
     title = re.sub(r"[^A-Za-z0-9 _-]+", " ", name if isinstance(name, str) else "")
-    return re.sub(r" {2,}", " ", title).strip()[:40].strip() or ("Furniture colour" if kind == "furniture" else "Recolour")
+    return re.sub(r" {2,}", " ", title).strip()[:40].strip() or {"furniture": "Furniture colour", "makeup": "Make-up"}.get(kind, "Recolour")
 
 
 def make_check(h, sc, body):
     """The Check button: the file made and checked as Put in the game would check it, but not saved. {"ok", "problems",
     "size", "needs", "resources", "kinds"}."""
-    from studio import cc_check, dbpf_write, furniture, recolour
+    from studio import cc_check, dbpf_write, furniture, makeup, recolour
     kind, key = _make_args(body)
     target = _make_recipe(body.get("recipe"))
     small = body.get("small", True)
@@ -8050,7 +8159,7 @@ def make_check(h, sc, body):
     planner, install, made = got
     try:
         res, _, _, _ = _make_resources(planner, install, kind, key, target, _make_title(body, kind), body, small)
-    except (recolour.RecolourError, furniture.FurnitureError) as e:
+    except (recolour.RecolourError, furniture.FurnitureError, makeup.MakeupError) as e:
         return {"error": "Couldn't check it: %s." % e}
     raw = dbpf_write.package_bytes(res["resources"])
     rep = cc_check.check(raw, _saved_sim_world(install, made.downloads))
@@ -8064,7 +8173,7 @@ def make_check(h, sc, body):
 def make_into_game(h, sc, body):
     """Make it and save it into "Sims 2 Tracker made" in Downloads, as recolour_into_game: the player's click, the game
     closed, checked twice, recorded with Undo; refused if the same thing is there already."""
-    from studio import dbpf_write, furniture, recolour
+    from studio import dbpf_write, furniture, makeup, recolour
     kind, key = _make_args(body)
     target = _make_recipe(body.get("recipe"))
     small = body.get("small", True)
@@ -8073,6 +8182,8 @@ def make_into_game(h, sc, body):
     title = _make_title(body, kind)
     if kind == "furniture" and not FURNITURE_IN_GAME:
         return {"error": "Couldn't put it in the game: furniture colours wait for their test in the game first."}
+    if kind == "makeup" and not MAKEUP_IN_GAME:
+        return {"error": "Couldn't put it in the game: make-up waits for its test in the game first."}
     got = _make_ready(h, sc, body.get("hood", ""), "put it in the game")
     if isinstance(got, dict):
         return got
@@ -8081,7 +8192,7 @@ def make_into_game(h, sc, body):
         return {"error": "Couldn't put it in the game: The Sims 2 is open. Close the game, then try again."}
     try:
         res, rkind, word, what = _make_resources(planner, install, kind, key, target, title, body, small)
-    except (recolour.RecolourError, furniture.FurnitureError) as e:
+    except (recolour.RecolourError, furniture.FurnitureError, makeup.MakeupError) as e:
         return {"error": "Couldn't put it in the game: %s." % e}
     raw = dbpf_write.package_bytes(res["resources"])
     mine = {tuple(r[:4]) for r in res["resources"]}

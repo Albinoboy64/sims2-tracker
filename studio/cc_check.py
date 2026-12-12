@@ -34,23 +34,26 @@ PREFIX = "##0x1c050000!"      # the same group as a name prefix, which the game 
 T = {"TXTR": 0x1C4A276C, "TXMT": 0x49596978, "GMDC": 0xAC4F8687, "SHPE": 0xFC6EB1F7, "ANIM": 0xFB00791E,
      "GZPS": 0xEBCF3E27, "MMAT": 0x4C697E5A, "BINX": 0x0C560F39, "3IDR": 0xAC506764, "STR#": 0x53545223,
      "CTSS": 0x43545353, "GMND": 0x7BA3838C, "CRES": 0xE519C933, "LIFO": 0xED534136, "DIR": 0xE86B1EEF,
-     "OBJD": 0x4F424A44, "FACE": 0x8C93E35C, "COLL": 0x6C4F359D}
+     "OBJD": 0x4F424A44, "FACE": 0x8C93E35C, "COLL": 0x6C4F359D, "XTOL": 0x2C1FD8A1, "IMG": 0x856DDBAC}
 NAMES = {v: k for k, v in T.items()}
 WHAT = {T["TXTR"]: "texture", T["TXMT"]: "material", T["GMDC"]: "mesh", T["SHPE"]: "shape", T["ANIM"]: "animation",
         T["GZPS"]: "Create-a-Sim part", T["MMAT"]: "object recolour", T["BINX"]: "catalogue entry",
         T["3IDR"]: "list of parts", T["STR#"]: "text list", T["CTSS"]: "catalogue text", T["GMND"]: "mesh node",
-        T["CRES"]: "model", T["LIFO"]: "large texture", T["FACE"]: "face template", T["COLL"]: "catalogue collection"}
+        T["CRES"]: "model", T["LIFO"]: "large texture", T["FACE"]: "face template", T["COLL"]: "catalogue collection",
+        T["XTOL"]: "make-up", T["IMG"]: "picture"}
 RCOL_TYPES = {T["TXTR"]: ("cImageData", "_txtr"), T["TXMT"]: ("cMaterialDefinition", "_txmt"),
               T["GMDC"]: ("cGeometryDataContainer", "_gmdc"), T["SHPE"]: ("cShape", "_shpe"),
               T["ANIM"]: ("cAnimResourceConst", "_anim"), T["GMND"]: ("cGeometryNode", "_gmnd"),
               T["CRES"]: ("cResourceNode", "_cres")}
-MADE = set(RCOL_TYPES) | {T["GZPS"], T["MMAT"], T["BINX"], T["3IDR"], T["STR#"], T["CTSS"], T["FACE"]}
+MADE = set(RCOL_TYPES) | {T["GZPS"], T["MMAT"], T["BINX"], T["3IDR"], T["STR#"], T["CTSS"], T["FACE"], T["XTOL"]}
 NOT_YET = {T["LIFO"]}   # (mesh nodes and models are made only in the one layout the game's face templates use)
 # kinds the checker reads strictly but MadeFolder.save still refuses, until their in-game test (plan 0.73, gate b)
-AWAITING_GAME_TEST = {T["FACE"], T["GMND"], T["CRES"]}
+AWAITING_GAME_TEST = {T["FACE"], T["GMND"], T["CRES"], T["XTOL"]}
+WAITING_WHAT = {T["XTOL"]: "make-up"}   # (what the refusal calls a kind; the rest are face templates' pieces)
 BEHAVIOUR = set(ccscan.BEHAVIOUR) - {T["STR#"]}
-WATCHED = MADE | NOT_YET | {T["OBJD"], T["DIR"], T["COLL"]}   # kinds whose keys a World keeps (0.77: the game's
-# catalogue collections, which a catalogue entry names but the tracker never makes)
+WATCHED = MADE | NOT_YET | {T["OBJD"], T["DIR"], T["COLL"], T["IMG"]}   # kinds whose keys a World keeps (0.77: the game's
+# catalogue collections, which a catalogue entry names but the tracker never makes; stage 2: the game's catalogue
+# pictures, which a make-up's catalogue entry names as its icon)
 BINX_KEYS = {"binidx", "creatorid", "iconidx", "objectidx", "sortindex", "stringindex", "stringsetidx"}
 # (stage 1) every one of the game's 9,494 object recolours (MMAT) has exactly these values, flags 0, no creator and
 # type "modelMaterial" (measured on the Legacy copy, 12 Dec 2026)
@@ -493,13 +496,15 @@ def check_binx(props, raw, entries, g, i, mine):
     if not idr:
         raise Bad("A catalogue entry has no list of parts with the same ID.")
     refs = read_idr(raw[idr[0][4]:idr[0][4] + idr[0][5]])
-    want = {"objectidx": (T["GZPS"],), "stringsetidx": (T["STR#"],), "binidx": (T["COLL"],), "iconidx": (0, T["TXTR"])}
+    # (stage 2) a make-up's entry names it at objectidx and the game's own picture of it at iconidx, as the game's do
+    want = {"objectidx": (T["GZPS"], T["XTOL"]), "stringsetidx": (T["STR#"],), "binidx": (T["COLL"],),
+            "iconidx": (0, T["TXTR"]) + ((T["IMG"],) if refs and 0 <= props["objectidx"] < len(refs) and refs[props["objectidx"]][0] == T["XTOL"] else ())}
     for k, kinds in want.items():
         n = props[k]
         if not 0 <= n < len(refs) or refs[n][0] not in kinds:
             raise Bad("A catalogue entry's list of parts doesn't hold what its values say.")
     if tuple(refs[props["objectidx"]]) not in mine:
-        raise Bad("A catalogue entry is for a Create-a-Sim part that isn't in the package.")
+        raise Bad("A catalogue entry is for a Create-a-Sim part or make-up that isn't in the package.")
 
 
 def check_face(props):
@@ -525,6 +530,72 @@ def check_face(props):
     if (p["flags"], p["shapekeyidx"], p["species"]) != (0, 0, 1) or p["genetic"] != 0.0 \
             or p["creator"] != "00000000-0000-0000-0000-000000000000":
         raise Bad(f"The {what} has settings the tracker doesn't make.")
+
+
+ZERO_GUID = "00000000-0000-0000-0000-000000000000"
+HAIR_GUIDS = {"%08x-0000-0000-0000-000000000000" % n for n in range(1, 6)}   # (black, brown, blond, red, grey)
+XTOL_FIELDS = {"age", "bin", "category", "creator", "family", "flags", "gender", "genetic", "hairtone", "layer",
+               "materialkeyidx", "name", "outfit", "skintone", "species", "subtype", "type"}
+# (stage 2) the make-up and facial hair the tracker makes, by (subtype, bin), with every value the game's own shown
+# items of that kind use (measured on the Legacy copy's 1,476 texture overlays, 12 Dec 2026). Flags 8 is "shown"
+# for make-up (12 marks the hidden ones), 0 for brows (4 hidden). Eye colours (subtype 3) are passed on to children,
+# so they wait for their own rule.
+MAKEUP_KINDS = {
+    (2, 10): {"what": "lipstick", "layer": {0, 5, 90}, "age": {94, 222}, "gender": {3}, "category": {895, 4991},
+              "flags": {8}, "hairtone": {ZERO_GUID}, "skintone": {ZERO_GUID}},
+    (6, 8): {"what": "blush", "layer": {20}, "age": {222}, "gender": {3}, "category": {895}, "flags": {8},
+             "hairtone": {ZERO_GUID}, "skintone": {ZERO_GUID} | {"%08x-0000-0000-0000-000000000000" % n for n in range(1, 5)}},
+    (7, 7): {"what": "eyeshadow", "layer": {30}, "age": {94, 222}, "gender": {3}, "category": {895}, "flags": {8},
+             "hairtone": {ZERO_GUID}, "skintone": {ZERO_GUID}},
+    (7, 6): {"what": "eyeliner", "layer": {40}, "age": {222}, "gender": {3}, "category": {895}, "flags": {8},
+             "hairtone": {ZERO_GUID}, "skintone": {ZERO_GUID}},
+    (1, 3): {"what": "eyebrows", "layer": {80}, "age": {208, 239}, "gender": {255}, "category": {65407}, "flags": {0},
+             "hairtone": HAIR_GUIDS, "skintone": {ZERO_GUID}},
+    (0, 2): {"what": "facial hair", "layer": {70}, "age": {204, 208}, "gender": {2}, "category": {895}, "flags": {8},
+             "hairtone": HAIR_GUIDS, "skintone": {ZERO_GUID}},
+    (0, 1): {"what": "stubble", "layer": {60}, "age": {204, 208}, "gender": {2}, "category": {895}, "flags": {8},
+             "hairtone": HAIR_GUIDS, "skintone": {ZERO_GUID}},
+}
+MAX_XTOL_REFS = 8        # (the game's make-up lists 1 to 4, each the same material)
+
+
+def check_xtol(props, raw, entries, g, i, mine):
+    """(stage 2) A make-up, as the game's own shown make-up, facial hair and brows have it: exactly their fields,
+    each value one the game's items of that kind use, no creator, and a list of parts (the same ID) naming only one
+    material of this package's own, as often as the game's do, with materialkeyidx inside it."""
+    what = WHAT[T["XTOL"]]
+    if set(props) != XTOL_FIELDS:
+        raise Bad(f"The {what} doesn't have the fields the game's own have.")
+    p = props
+    for k in XTOL_FIELDS:
+        want = float if k == "genetic" else str if k in ("type", "name", "family", "creator", "hairtone", "skintone") else int
+        if type(p[k]) is not want:
+            raise Bad(f"The {what} holds a value of a kind the game's own don't use.")
+    if p["type"] != "textureoverlay":
+        raise Bad(f"The {what} isn't marked as one.")
+    printable(p["name"], what)
+    if not p["name"].lower().startswith("s2t_"):
+        raise Bad(f"The {what} “{p['name']}” isn't named the way the tracker names things.")
+    kind = MAKEUP_KINDS.get((p["subtype"], p["bin"]))
+    if kind is None:
+        if p["subtype"] == 3:
+            raise Bad("The package holds an eye colour, which the tracker doesn't make yet: children inherit them.")
+        raise Bad(f"The {what} is a kind the tracker doesn't make.")
+    if any(p[k] not in kind[k] for k in ("layer", "age", "gender", "category", "flags", "hairtone", "skintone")):
+        raise Bad(f"The {kind['what']} has a setting the game's own {kind['what']} never use.")
+    if (p["outfit"], p["species"], p["genetic"], p["creator"]) != (2, 1, 0.0, ZERO_GUID):
+        raise Bad(f"The {kind['what']} has settings the tracker doesn't make.")
+    if not GUID.fullmatch(p["family"]):
+        raise Bad(f"The {kind['what']} has no family ID.")
+    idr = [e for e in entries if e[:3] == (T["3IDR"], g, i)]
+    if not idr:
+        raise Bad(f"The {kind['what']} has no list of parts with the same ID, so the game can't find its material.")
+    refs = [tuple(r) for r in read_idr(raw[idr[0][4]:idr[0][4] + idr[0][5]])]
+    if not 1 <= len(refs) <= MAX_XTOL_REFS or len(set(refs)) != 1 or refs[0][0] != T["TXMT"] \
+            or not 0 <= p["materialkeyidx"] < len(refs):
+        raise Bad(f"The {kind['what']}'s list of parts isn't just its material.")
+    if refs[0] not in mine:
+        raise Bad(f"The {kind['what']}'s material isn't in the package.")
 
 
 def sg_resource(r):
@@ -1168,7 +1239,7 @@ def _check(raw, world, rep):
                 needs.append((lt, lg, li, li2, label(t, name)))
             parsed[(t, g, i, i2)] = res
             _links_of(t, res, name, needs, world, rep)
-        elif t in (T["GZPS"], T["MMAT"], T["BINX"], T["FACE"]):
+        elif t in (T["GZPS"], T["MMAT"], T["BINX"], T["FACE"], T["XTOL"]):
             props = read_cpf(d, WHAT[t])
             parsed[(t, g, i, i2)] = props
             if i2 != 0:
@@ -1181,6 +1252,8 @@ def _check(raw, world, rep):
                 raise Bad("A Create-a-Sim part has no list of parts with the same ID, so the game can't find its pieces.")
             elif t == T["BINX"]:
                 check_binx(props, raw, entries, g, i, mine)
+            elif t == T["XTOL"]:
+                check_xtol(props, raw, entries, g, i, mine)
             elif t == T["FACE"]:
                 check_face(props)
                 idr = [e for e in entries if e[:3] == (T["3IDR"], g, i)]

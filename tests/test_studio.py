@@ -3509,9 +3509,11 @@ class StudioRoutes(TempCase):
     def test_make_for_the_game_routes(self):
         """(Make for the game, stage 1) hair and furniture colours through the maker's routes: bad requests refused,
         each picture painted by a recipe (a layer from the page as a PNG data URL), checked without saving, put in
-        the game (furniture only while FURNITURE_IN_GAME is on), listed with its kind, and undone."""
+        the game (furniture only while FURNITURE_IN_GAME is on), listed with its kind, and undone; (stage 2) make-up
+        listed, planned and checked but never put in the game before its test."""
         import base64
         import test_furniture
+        import test_makeup
         import test_recolour
         from studio import dbpf_write, paint
         png = "data:image/png;base64," + base64.b64encode(paint_png(4, 4)).decode()
@@ -3534,7 +3536,8 @@ class StudioRoutes(TempCase):
                 mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", made)), \
                 mock.patch.object(studio, "_recolour_source", lambda planner, install: hair), \
                 mock.patch.object(studio, "_furniture_source", lambda planner, install: sofa), \
-                mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: test_furniture.world() if sofa_world[0] else world), \
+                mock.patch.object(studio, "_makeup_source", lambda planner, install: test_makeup.FakeGame()), \
+                mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: test_makeup.world() if sofa_world[0] == "makeup" else test_furniture.world() if sofa_world[0] else world), \
                 mock.patch.object(studio, "_game_running", lambda: False):
             sofa_world = [False]
             got = self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "hair", "key": "2c17b74a:00000001"})[1]
@@ -3569,6 +3572,23 @@ class StudioRoutes(TempCase):
             listed = self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]
             self.assertEqual(sorted((r["file"], r["kind"]) for r in listed), [("Sims 2 Tracker Green furniture.package", "furniture"), ("Sims 2 Tracker Ombre hair.package", "recolour")])
             self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": "Sims 2 Tracker Green furniture.package"}), (200, {"ok": True}))
+            self.assertEqual([r["kind"] for r in self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]], ["recolour"])
+            # (stage 2) make-up: listed, planned, shown and checked, but kept out of the game until its game test, by the
+            # route and again by MadeFolder.save
+            sofa_world[0] = "makeup"
+            got = self.req("GET", "/api/studio/make/items.json?hood=x&kind=makeup")[1]
+            self.assertEqual(sorted((x["label"], x["what"], x["who"]) for x in got["items"]),
+                             [("Bright pink", "lipstick", "everyone"), ("Bushy, black", "eyebrows", "everyone"), ("Eyeliner", "eyeliner", "everyone")], got)
+            got = self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "makeup", "key": test_makeup.LIP})[1]
+            self.assertEqual((got["what"], got["tested"], got["ages"], len(got["textures"])), ("lipstick", False, ["Child", "Teen", "Adult", "Elder"], 1), got)
+            blue = {"hood": "x", "kind": "makeup", "key": test_makeup.LIP, "recipe": "#2050d0", "name": "Blue"}
+            self.assertEqual([p["index"] for p in self.req("POST", "/api/studio/make/preview", blue)[1]["pictures"]], [0])
+            got = self.req("POST", "/api/studio/make/check", blue)[1]
+            self.assertTrue(got["ok"], got)
+            self.assertEqual(got["kinds"], {"TXTR": 1, "TXMT": 1, "XTOL": 1, "3IDR": 2, "BINX": 1})
+            self.assertIn("make-up waits for its test in the game", self.req("POST", "/api/studio/make", blue)[1]["error"])
+            with mock.patch.object(studio, "MAKEUP_IN_GAME", True):
+                self.assertIn("make-up goes into the game only after", self.req("POST", "/api/studio/make", blue)[1]["error"])
             self.assertEqual([r["kind"] for r in self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]], ["recolour"])
 
     def test_photo_sims_through_the_routes(self):

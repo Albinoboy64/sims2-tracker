@@ -1,0 +1,263 @@
+"""Make for the game, stage 2: new colours of the game's make-up, eyebrows and facial hair (studio/makeup.py) and the
+checker's rules for them (cc_check.check_xtol). In memory or a temporary folder only: a stand-in for the game's
+overlays, materials, catalogue entries and textures, nothing read from a real install. Skipped where the studio
+folder isn't present (Sims 2 Tracker Classic)."""
+import os
+import shutil
+import struct
+import tempfile
+import unittest
+
+import helpers  # noqa: F401  (puts the repo on the path)
+
+try:
+    from studio import cc_check as cc
+    from studio import dbpf_write as w
+    from studio import makeup as mu
+    from studio import recolour as rc
+except ImportError:
+    mu = None
+
+U, S, F = 0xEB61E4F7, 0x0B8BEA18, 0xABC78708
+SKIN_GROUP, MAT_GROUP, CAT_GROUP, ICON_GROUP = 0x2C17B74A, 0x1C0532FA, 0x7F9C49C4, 0x499DB772
+LIP, BROW, LINER = "2c17b74a:8c249102", "2c17b74a:ec229308", "2c17b74a:ac24a066"
+ZERO = "00000000-0000-0000-0000-000000000000"
+
+
+def overlay(name, subtype, bin_, layer, age=222, gender=3, flags=8, category=895, hairtone=ZERO, mki=2, extra=()):
+    """One of the game's texture overlays, each value of the kind (and in the order) the game's own have."""
+    return [(U, "age", age), (U, "bin", bin_), (U, "category", category), (S, "creator", ZERO),
+            (S, "family", "1b2c3d4e-0000-4000-8000-%012x" % (hash(name) & 0xFFFFFFFFFFFF)), (U, "flags", flags),
+            (U, "gender", gender), (F, "genetic", 0.0), (S, "hairtone", hairtone), (U, "layer", layer),
+            (U, "materialkeyidx", mki), (S, "name", name), (U, "outfit", 2), (S, "skintone", ZERO), (U, "species", 1),
+            (U, "subtype", subtype), (S, "type", "textureoverlay")] + list(extra)
+
+
+class FakeGame:
+    def __init__(self, size=16):
+        self.over = {LIP: overlay("uuface_lip_brightpink", 2, 10, 90, extra=[(U, "product", 1), (U, "version", 6)]),
+                     BROW: overlay("uuface_browbushy_black", 1, 3, 80, age=239, gender=255, flags=0, category=65407,
+                                   hairtone="00000001-0000-0000-0000-000000000000", mki=1),
+                     LINER: overlay("uuface_eyeliner", 7, 6, 40)}
+        self.refs = {LIP: [(cc.T["TXMT"], MAT_GROUP, 0xFFEC5AEE, 0)] * 3, BROW: [(cc.T["TXMT"], MAT_GROUP, 0xFF743D4E, 0)] * 2,
+                     LINER: [(cc.T["TXMT"], MAT_GROUP, 0xFF43E372, 0)] * 3}
+        self.mats = {}
+        for key, tex in ((LIP, "uuface-lip-brightpink"), (BROW, "uuface-browbushy-black"), (LINER, "uuface-eyeliner")):
+            m = w.material("s2t_" + tex.replace("-", "_"), "SimSkin", [("stdMatBaseTextureName", tex), ("stdMatSpecPower", "2")], [tex])
+            self.mats[self.refs[key][0][2]] = cc.read_rcol(m[4], cc.T["TXMT"])["block"]
+        # (the packs' items have a catalogue entry naming the game's picture of them; the base game's eyeliner has none)
+        self.cat = {LIP: ([(U, "binidx", 6), (S, "creatorid", ZERO), (U, "iconidx", 4), (U, "objectidx", 7), (U, "sortindex", 14),
+                           (U, "stringindex", 16), (U, "stringsetidx", 5)],
+                          [(0, 0, 0, 0), (cc.T["STR#"], CAT_GROUP, 1, 0), (cc.T["COLL"], CAT_GROUP, 0xCCD8E7B0, 0),
+                           (cc.T["XTOL"], SKIN_GROUP, 0x8C249102, 0), (cc.T["IMG"], ICON_GROUP, 0xCA2A0300, 0),
+                           (cc.T["STR#"], CAT_GROUP, 1, 0), (cc.T["COLL"], CAT_GROUP, 0xCCD8E7B0, 0),
+                           (cc.T["XTOL"], SKIN_GROUP, 0x8C249102, 0)]),
+                    BROW: ([(U, "binidx", 1), (S, "creatorid", ZERO), (U, "iconidx", 3), (U, "objectidx", 2), (U, "sortindex", 3),
+                            (U, "stringindex", 2), (U, "stringsetidx", 0)],
+                           [(cc.T["STR#"], CAT_GROUP, 2, 0), (cc.T["COLL"], CAT_GROUP, 0xECD8CC1B, 0),
+                            (cc.T["XTOL"], SKIN_GROUP, 0xEC229308, 0), (0, 0, 0, 0)])}
+        px = bytearray()
+        for k in range(size * size):
+            v = 40 + (k * 13) % 150
+            px += bytes((v, v // 3, v // 2, 0 if k % 5 == 0 else 60 + k % 190))   # (make-up: mostly see-through)
+        self.px = (size, size, bytes(px))
+
+    def items(self):
+        return {k: (it, rc.props_of(it), self.refs[k]) for k, it in self.over.items() if mu.kind_of(rc.props_of(it))}
+
+    def item(self, key):
+        return self.items().get(key)
+
+    def material(self, ref):
+        return self.mats.get(ref[2])
+
+    def catalogue(self, key):
+        return self.cat.get(key)
+
+    def texture(self, name, want=1024):
+        return self.px if name.startswith("uuface-") else None
+
+
+GAME_KEYS = {(cc.T["STR#"], CAT_GROUP, 1, 0), (cc.T["STR#"], CAT_GROUP, 2, 0), (cc.T["COLL"], CAT_GROUP, 0xCCD8E7B0, 0),
+             (cc.T["COLL"], CAT_GROUP, 0xECD8CC1B, 0), (cc.T["IMG"], ICON_GROUP, 0xCA2A0300, 0),
+             (cc.T["XTOL"], SKIN_GROUP, 0x8C249102, 0)} if mu else set()   # (what the stand-in game's catalogue entries name)
+
+
+def world(**over):
+    args = dict(game=GAME_KEYS, game_groups={SKIN_GROUP, MAT_GROUP, CAT_GROUP, ICON_GROUP}, downloads={})
+    args.update(over)
+    return cc.World(**args)
+
+
+def make(key=LIP, target=(40, 90, 200), **kw):
+    return mu.make(FakeGame(), key, target, "Bea", **kw)
+
+
+@unittest.skipIf(mu is None, "Studio isn't part of this copy")
+class Making(unittest.TestCase):
+    def test_each_kind_passes_the_checker(self):
+        for key, n, binx in ((LIP, 6, 1), (BROW, 6, 1), (LINER, 4, 0)):
+            with self.subTest(key=key):
+                got = make(key)
+                kinds = [r[0] for r in got["resources"]]
+                self.assertEqual((len(kinds), kinds.count(cc.T["BINX"])), (n, binx))
+                rep = cc.check(w.package_bytes(got["resources"]), world())
+                self.assertTrue(rep.ok, rep.problems)
+                self.assertEqual(make(key)["resources"], got["resources"])        # (the same every time)
+
+    def test_the_overlay_keeps_the_games_values(self):
+        got = make()
+        xt = next(r for r in got["resources"] if r[0] == cc.T["XTOL"])
+        p = rc.props_of(rc.cpf_items(xt[4]))
+        game = rc.props_of(FakeGame().over[LIP])
+        self.assertEqual(set(p), cc.XTOL_FIELDS)                                 # (no pack number)
+        self.assertEqual({k: p[k] for k in ("age", "bin", "layer", "subtype", "materialkeyidx")}, {k: game[k] for k in ("age", "bin", "layer", "subtype", "materialkeyidx")})
+        self.assertNotEqual(p["family"], game["family"])
+        self.assertTrue(p["name"].startswith("s2t_bea_lipbrightpink_"))
+        idr = next(r for r in got["resources"] if r[0] == cc.T["3IDR"] and r[2] == xt[2])
+        mat = next(r for r in got["resources"] if r[0] == cc.T["TXMT"])
+        self.assertEqual(cc.read_idr(idr[4]), [mat[:4]] * 3)                     # (as often as the game's list names it)
+
+    def test_the_catalogue_entry_is_short_and_names_the_games_picture(self):
+        got = make()
+        bx = next(r for r in got["resources"] if r[0] == cc.T["BINX"])
+        p = rc.props_of(rc.cpf_items(bx[4]))
+        refs = cc.read_idr(next(r for r in got["resources"] if r[0] == cc.T["3IDR"] and r[2] == bx[2])[4])
+        self.assertEqual((p["stringsetidx"], p["binidx"], p["objectidx"], p["iconidx"], p["sortindex"]), (0, 1, 2, 3, 14))
+        self.assertEqual([r[0] for r in refs], [cc.T["STR#"], cc.T["COLL"], cc.T["XTOL"], cc.T["IMG"]])
+
+    def test_smaller_format_and_previews(self):
+        got = make(small=True)
+        tex = [cc.read_rcol(r[4], r[0])["block"] for r in got["resources"] if r[0] == cc.T["TXTR"]]
+        self.assertIn(tex[0]["format"], (4, 8))
+        self.assertTrue(cc.check(w.package_bytes(got["resources"]), world()).ok)
+        (k, (pw, ph, px)), = mu.previews(FakeGame(), LIP, (200, 0, 0), size=16)
+        self.assertEqual((k, pw, ph, px[3::4]), (0, 16, 16, FakeGame().px[2][3::4]))   # (see-through as the game's)
+
+    def test_dark_make_up_moves_to_a_light_colour(self):
+        dark = bytes(sum(([5, 5, 5, 200] for _ in range(16)), []))
+        out, _ = mu.recolour_pixels(4, 4, dark, (240, 200, 40))
+        self.assertGreater(out[0], 120)                                        # (black eyeliner made yellow, not left black)
+        clear = bytes([10, 20, 30, 0] * 16)
+        self.assertEqual(mu.recolour_pixels(4, 4, clear, (240, 200, 40))[0], clear)   # (unseen texels keep the game's bytes)
+
+    def test_refusals(self):
+        g = FakeGame()
+        for key, why in (("2c17b74a:00000001", "can't find"),):
+            with self.assertRaisesRegex(mu.MakeupError, why):
+                mu.plan(g, key)
+        g.mats.clear()
+        with self.assertRaisesRegex(mu.MakeupError, "material isn't in the game"):
+            mu.plan(g, LIP)
+        with self.assertRaisesRegex(mu.MakeupError, "nothing new to make"):
+            mu.make(FakeGame(), LIP, {"textures": ["keep"]}, "Bea")
+
+    def test_hidden_and_other_kinds_are_not_offered(self):
+        g = FakeGame()
+        g.over["2c17b74a:00000002"] = overlay("uuface_eyeshadowhidden", 7, 7, 30, flags=12)
+        g.over["2c17b74a:00000003"] = overlay("uuface_eye_green", 3, 11, 0, flags=0)
+        g.over["2c17b74a:00000004"] = overlay("uuface_zit_s1", 4, 30, 10, flags=9)
+        g.refs.update({k: g.refs[LIP] for k in g.over})
+        self.assertEqual(sorted(g.items()), sorted([LIP, BROW, LINER]))
+
+    def test_game_lists_of_either_version(self):
+        v1 = struct.pack("<3I", 0xDEADBEEF, 1, 2) + struct.pack("<3I", 1, 2, 3) + struct.pack("<3I", 4, 5, 6)
+        self.assertEqual(mu.game_refs(v1), [(1, 2, 3, 0), (4, 5, 6, 0)])
+        self.assertEqual(mu.game_refs(w.part_list([(1, 2, 3, 9)])), [(1, 2, 3, 9)])
+        for bad in (b"", b"\0" * 12, struct.pack("<3I", 0xDEADBEEF, 3, 0)):
+            with self.assertRaises(ValueError):
+                mu.game_refs(bad)
+
+
+@unittest.skipIf(mu is None, "Studio isn't part of this copy")
+class Checks(unittest.TestCase):
+    def setUp(self):
+        self.res = make()["resources"]
+
+    def changed(self, **values):
+        """The made package with its overlay's values changed (None: left out)."""
+        out = []
+        for r in self.res:
+            if r[0] == cc.T["XTOL"]:
+                items = [(t, k, values.get(k, v)) for t, k, v in rc.cpf_items(r[4]) if values.get(k, 0) is not None]
+                r = r[:4] + (rc.cpf_bytes(items),)
+            out.append(r)
+        return out
+
+    def refused(self, res, why, wld=None):
+        rep = cc.check(w.package_bytes(res), wld or world())
+        self.assertFalse(rep.ok)
+        self.assertIn(why, rep.problems[0])
+
+    def test_every_rule(self):
+        for values, why in (({"type": "facearchetype"}, "isn't marked"), ({"name": "uuface_lip_mine"}, "isn't named"),
+                            ({"subtype": 3, "bin": 11}, "eye colour"), ({"subtype": 4, "bin": 30}, "kind the tracker doesn't make"),
+                            ({"layer": 50}, "never use"), ({"age": 255}, "never use"), ({"gender": 2}, "never use"),
+                            ({"flags": 12}, "never use"), ({"category": 1}, "never use"),
+                            ({"hairtone": "00000001-0000-0000-0000-000000000000"}, "never use"),
+                            ({"skintone": "00000002-0000-0000-0000-000000000000"}, "never use"),
+                            ({"outfit": 1}, "doesn't make"), ({"species": 2}, "doesn't make"), ({"genetic": 1.0}, "doesn't make"),
+                            ({"creator": "12345678-0000-0000-0000-000000000000"}, "doesn't make"), ({"family": "red"}, "no family"),
+                            ({"family": None}, "fields the game's own"), ({"materialkeyidx": 3}, "isn't just its material")):
+            with self.subTest(values=values):
+                self.refused(self.changed(**values), why)
+
+    def test_a_value_of_another_kind_or_an_extra_one(self):
+        xt = next(r for r in self.res if r[0] == cc.T["XTOL"])
+        items = [(F if k == "layer" else t, k, 90.0 if k == "layer" else v) for t, k, v in rc.cpf_items(xt[4])]
+        self.refused([r if r is not xt else r[:4] + (rc.cpf_bytes(items),) for r in self.res], "kind the game's own don't use")
+        items = rc.cpf_items(xt[4]) + [(U, "product", 1)]
+        self.refused([r if r is not xt else r[:4] + (rc.cpf_bytes(items),) for r in self.res], "fields the game's own")
+
+    def test_its_list_of_parts(self):
+        xt = next(r for r in self.res if r[0] == cc.T["XTOL"])
+        idr = next(r for r in self.res if r[0] == cc.T["3IDR"] and r[2] == xt[2])
+        mat = next(r for r in self.res if r[0] == cc.T["TXMT"])
+        self.refused([r for r in self.res if r is not idr], "no list of parts")
+        for refs, why in (([], "isn't just its material"), ([mat[:4]] * 9, "isn't just its material"),
+                          ([mat[:4], (cc.T["TXMT"], MAT_GROUP, 0xFFEC5AEE, 0)], "isn't just its material"),
+                          ([(cc.T["TXMT"], MAT_GROUP, 0xFFEC5AEE, 0)] * 3, "material isn't in the package")):
+            with self.subTest(refs=refs):
+                self.refused([r if r is not idr else r[:4] + (w.part_list(refs),) for r in self.res], why)
+
+    def test_a_catalogue_entry_for_it_needs_the_games_picture(self):
+        self.refused(self.res, "isn't in the package, the game or Downloads", world(game={k for k in GAME_KEYS if k[0] != cc.T["IMG"]}))
+
+    def test_a_picture_only_for_make_up(self):
+        """A clothes part's catalogue entry still can't name a picture (only make-up's do, as the game's)."""
+        bx = next(r for r in self.res if r[0] == cc.T["BINX"])
+        xt = next(r for r in self.res if r[0] == cc.T["XTOL"])
+        idr = next(r for r in self.res if r[0] == cc.T["3IDR"] and r[2] == bx[2])
+        refs = cc.read_idr(idr[4])
+        refs[2] = (cc.T["GZPS"],) + xt[1:4]
+        self.refused([r if r is not idr else r[:4] + (w.part_list(refs),) for r in self.res], "doesn't hold what its values say")
+
+    def test_saved_only_after_the_game_test(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        dl = os.path.join(tmp, "Downloads")
+        os.makedirs(dl)
+        made = w.MadeFolder(dl, os.path.join(tmp, "data"), lambda: False)
+        with self.assertRaisesRegex(w.Refused, "make-up goes into the game only after it's been tested in it"):
+            made.save("Sims 2 Tracker Bea lipstick", w.package_bytes(self.res), world(), "the lipstick colour", kind="makeup")
+        self.assertFalse(os.path.isdir(os.path.join(dl, w.FOLDER)) and os.listdir(os.path.join(dl, w.FOLDER)))
+
+
+@unittest.skipIf(mu is None, "Studio isn't part of this copy")
+class TheWorld(unittest.TestCase):
+    def test_from_install_knows_the_games_overlays_and_pictures(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        game = FakeGame()
+        res = [(cc.T["XTOL"], SKIN_GROUP, 0x8C249102, 0, rc.cpf_bytes(game.over[LIP])),
+               (cc.T["IMG"], ICON_GROUP, 0xCA2A0300, 0, b"\xff\xd8\xff\xe0 a picture")]
+        path = os.path.join(tmp, "Skins.package")
+        with open(path, "wb") as f:
+            f.write(w.package_bytes(res))
+        wld = cc.World.from_install([path], "")
+        self.assertEqual(wld.has(cc.T["IMG"], ICON_GROUP, 0xCA2A0300), "game")
+        self.assertEqual(wld.clash(cc.T["XTOL"], 0x8C249102), "game")
+
+
+if __name__ == "__main__":
+    unittest.main()

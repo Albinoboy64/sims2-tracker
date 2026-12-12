@@ -1,0 +1,301 @@
+"""Make for the game (stage 2): new colours of the game's own make-up, eyebrows and facial hair.
+
+The game keeps each of them as a texture overlay (XTOL, 0x2C1FD8A1: a property set of type "textureoverlay") in its
+Catalog\\Skins packages, with a list of parts (3IDR, the same ID) naming one material (TXMT, in its Sims3D packages)
+one to four times, and materialkeyidx pointing into that list. The material is a "SimSkin" one naming one texture,
+painted over the face in the overlay's layer (blush 20, eyeshadow 30, eyeliner 40, stubble 60, facial hair 70,
+eyebrows 80, lipstick 90). The packs' items also have a catalogue entry (BINX in a globalcatbin package) naming
+them, with the game's own picture of each as its icon; the base game's 18 eyeshadows, blushes and eyeliner have none,
+and Create-a-Sim lists them all the same. Measured on the Legacy copy, 12 Dec 2026 (1,476 overlays:
+78 lipsticks, 11 blushes, 20 eyeshadows, 2 eyeliners, 15 eyebrows, 30 beards, 20 stubbles; the rest are pets' coats,
+eye colours, which children inherit and so wait for their own rule, and the game's own marks such as zits).
+
+A colour made here, from one of the game's shown items:
+- a texture (TXTR): the item's texture moved to the new colour (its see-through shape untouched), 32-bit or the
+  smaller format;
+- a material (TXMT): the game's, the same in every way but the texture;
+- the overlay (XTOL): the game's every value, but its own name, a new family, no creator, and no pack number;
+- its list of parts: the new material, as many times as the game's lists it;
+- where the game's item has one, a catalogue entry and its list of parts: the game's entry for the item (its text
+  list, collection and picture) naming the new overlay.
+cc_check.check_xtol refuses any other form. Nothing of the game's is copied over or replaced."""
+import glob
+import os
+import struct
+import uuid
+import zlib
+from xml.etree import ElementTree
+
+from studio import cc_check
+from studio import dbpf_write as w
+from studio import paint
+from studio import recolour
+
+T = cc_check.T
+FAMILY_NS = uuid.UUID("2d7c4b1e-9a3f-4e6d-8b2c-5f1a0e9d7c3b")   # (a made colour's family, from its name)
+GAME_GROUP = 0x2C17B74A   # (the group the game's overlays are in)
+DROP = ("product", "version")   # (the pack an item came with: a made one is the player's own, as the base game's are)
+SEEN = 8                  # (alpha from which a texel counts towards the item's colour: make-up is mostly see-through)
+
+
+class MakeupError(Exception):
+    """Why a make-up colour couldn't be made, in the player's words."""
+
+
+def game_refs(d):
+    """A game list of parts, either version (the packs' own are often version 1, with no second instances), as
+    [(type, group, instance, instance2 or 0)]. ValueError if it isn't one."""
+    if len(d) < 12 or struct.unpack_from("<I", d)[0] != 0xDEADBEEF or struct.unpack_from("<I", d, 4)[0] not in (1, 2):
+        raise ValueError("not a list of parts")
+    import ccscan
+    return [(t, g, i, i2 or 0) for t, g, i, i2 in ccscan.idr_refs(d)]
+
+
+def kind_of(props):
+    """MAKEUP_KINDS' entry for a game overlay's values when it's one the tracker makes and Create-a-Sim shows, or None."""
+    kind = cc_check.MAKEUP_KINDS.get((props.get("subtype"), props.get("bin")))
+    if kind is None or props.get("type") != "textureoverlay" or props.get("flags") not in kind["flags"]:
+        return None
+    return kind
+
+
+def skins_files(install):
+    """The game's Catalog\\Skins packages, the base game first (a later pack's copy of an item wins)."""
+    return sorted(glob.glob(os.path.join(install, "*", "TSData", "Res", "Catalog", "Skins", "*.package")))
+
+
+def sims3d_files(install):
+    """The game's 3D packages, where the make-up's materials are (Res/Sims3D, or Res/3D in some packs)."""
+    return sorted(glob.glob(os.path.join(install, "*", "TSData", "Res", "Sims3D", "*.package"))
+                  + glob.glob(os.path.join(install, "*", "TSData", "Res", "3D", "*.package")))
+
+
+class GameSource:
+    """The game's make-up: overlays and their lists from its Skins packages, materials from its Sims3D packages,
+    catalogue entries from its globalcatbin packages, textures from 3D faces' texture index (face3d.Textures)."""
+
+    def __init__(self, install, textures, catalogues=()):
+        self.install, self.tex = install, textures
+        self._catalogue_files = list(catalogues)
+        self._items = self._mats = self._cat = None
+
+    def items(self):
+        """{key "gggggggg:iiiiiiii": (property items, props, list of parts)} of the game's make-up the tracker makes
+        colours of (shown ones only)."""
+        if self._items is None:
+            import dbpf
+            out = {}
+            for path in skins_files(self.install):
+                try:
+                    pk = dbpf.Package(path)
+                except (OSError, ValueError):
+                    continue
+                lists = {e[1:3]: e for e in pk.entries if e[0] == T["3IDR"]}
+                for e in pk.entries:
+                    if e[0] != T["XTOL"] or e[1:3] not in lists:
+                        continue
+                    try:
+                        items = recolour.cpf_items(pk.data(e))
+                        refs = game_refs(pk.data(lists[e[1:3]]))
+                    except (recolour.RecolourError, cc_check.Bad, struct.error, ValueError, UnicodeDecodeError, ElementTree.ParseError):
+                        continue
+                    props = recolour.props_of(items)
+                    if set(props) - set(DROP) != cc_check.XTOL_FIELDS or kind_of(props) is None or not refs or len(set(refs)) != 1 or refs[0][0] != T["TXMT"]:
+                        continue
+                    out["%08x:%08x" % e[1:3]] = (items, props, refs)
+            self._items = out
+        return self._items
+
+    def item(self, key):
+        return self.items().get(key)
+
+    def material(self, ref):
+        """The game's material (read_rcol's block) a list of parts names, or None."""
+        if self._mats is None:
+            import dbpf
+            mats = {}
+            for path in sims3d_files(self.install):
+                try:
+                    pk = dbpf.Package(path)
+                except (OSError, ValueError):
+                    continue
+                for e in pk.entries:
+                    if e[0] == T["TXMT"]:
+                        mats[(e[1], e[2])] = path
+            self._mats = mats
+        path = self._mats.get((ref[1], ref[2]))
+        if path is None:
+            return None
+        import dbpf
+        try:
+            pk = dbpf.open_cached(path)
+            e = next(e for e in pk.entries if e[:3] == (T["TXMT"], ref[1], ref[2]))
+            return cc_check.read_rcol(pk.data(e), T["TXMT"])["block"]
+        except (OSError, ValueError, StopIteration, cc_check.Bad, struct.error):
+            return None
+
+    def catalogue(self, key):
+        """(property items, list of parts) of the game's catalogue entry for the overlay `key`, or None."""
+        if self._cat is None:
+            import dbpf
+            cat = {}
+            for path in self._catalogue_files:
+                try:
+                    pk = dbpf.Package(path)
+                except (OSError, ValueError):
+                    continue
+                lists = {e[1:3]: e for e in pk.entries if e[0] == T["3IDR"]}
+                for e in pk.entries:
+                    if e[0] != T["BINX"] or e[1:3] not in lists:
+                        continue
+                    try:
+                        items = recolour.cpf_items(pk.data(e))
+                        refs = game_refs(pk.data(lists[e[1:3]]))
+                    except (recolour.RecolourError, cc_check.Bad, struct.error, ValueError, UnicodeDecodeError, ElementTree.ParseError):
+                        continue
+                    p = recolour.props_of(items)
+                    nums = all(type(v) is int for k, v in p.items() if k != "creatorid")
+                    n = p.get("objectidx")
+                    if set(p) == cc_check.BINX_KEYS and nums and 0 <= n < len(refs) and refs[n][0] == T["XTOL"]:
+                        cat.setdefault("%08x:%08x" % refs[n][1:3], (items, refs))
+            self._cat = cat
+        return self._cat.get(key)
+
+    def texture(self, name, want=1024):
+        got = self.tex.rgba(name, want)
+        return got if got and got[0] * got[1] * 4 == len(got[2]) else None
+
+
+def plan(src, key):
+    """What a colour of the game's item `key` is made from: {"props", "items", "refs", "material", "texture" (name),
+    "kind" (MAKEUP_KINDS' entry), "catalogue" (or None)}. MakeupError if it can't be made."""
+    got = src.item(key)
+    if got is None:
+        raise MakeupError("the tracker can't find that make-up in the game")
+    items, props, refs = got
+    kind = kind_of(props)
+    mat = src.material(refs[0])
+    if mat is None:
+        raise MakeupError("its material isn't in the game")
+    names = recolour._source_textures(mat)
+    if not names or mat["textures"] and [x.lower() for x in mat["textures"]] != names:
+        raise MakeupError("its material isn't one the tracker recolours")
+    cat = src.catalogue(key)   # (None for the base game's own eyeshadows, blushes and eyeliner)
+    return {"props": props, "items": items, "refs": refs, "material": mat, "texture": names[0], "kind": kind, "catalogue": cat}
+
+
+def recolour_pixels(width, height, rgba, target):
+    """recolour.recolour_pixels for make-up: the colour measured over the texels that show (weighted by how much),
+    and lightness moved by adding, not scaling: an eyeshadow's texture holds a dark lid line beside its soft colour,
+    and scaling from the line's darkness turns the colour white (as scaling black eyeliner leaves it black).
+    Transparency untouched. (RGBA bytes, the source's mean L*a*b*)."""
+    if width * height > recolour.MAX_PIXELS or len(rgba) != width * height * 4:
+        raise MakeupError("its texture is larger than the tracker recolours")
+    n = width * height
+    step = max(1, n // 65536)
+    tot, acc = 0.0, [0.0, 0.0, 0.0]
+    for q in range(0, n, step):
+        a = rgba[4 * q + 3]
+        if a >= SEEN:
+            c = recolour.lab(rgba[4 * q:4 * q + 3])
+            tot += a
+            for j in range(3):
+                acc[j] += c[j] * a
+    src = tuple(x / tot for x in acc) if tot else (50.0, 0.0, 0.0)
+    tl, ta, tb = recolour.lab(target)
+    dl = tl - src[0]
+    da, db = ta - src[1], tb - src[2]
+    memo = {}
+    out = bytearray(rgba)
+    for k in range(0, len(rgba), 4):
+        if not rgba[k + 3]:
+            continue       # (a texel that never shows keeps the game's bytes)
+        c = rgba[k:k + 3]
+        got = memo.get(c)
+        if got is None:
+            L, a, b = recolour.lab(c)
+            L += dl
+            got = memo[c] = bytes(recolour.rgb((min(100.0, max(0.0, L)), a + da, b + db)))
+        out[k:k + 3] = got
+    return bytes(out), src
+
+
+def painted(width, height, rgba, recipe):
+    if recipe["style"] == "even" and not recipe["layer"]:
+        return recolour_pixels(width, height, rgba, recipe["colour"])[0]
+    return paint.paint(width, height, rgba, recipe, paint.rows_map(), recolour_pixels)
+
+
+def make(src, key, target, label, small=False):
+    """The resources of a new colour of the game's make-up `key`, named after `label`: target a colour (sRGB triple)
+    or a recipe with one texture. {"resources", "parts", "kind", "name", "what"}; MakeupError if it can't be made."""
+    pl = plan(src, key)
+    try:
+        recipes = paint.recipe_from(target, 1)
+    except paint.PaintError as e:
+        raise MakeupError(str(e)) from None
+    props = pl["props"]
+    tag = "%02x%02x%02x" % tuple(target) if isinstance(target, (list, tuple)) else "r" + paint.recipe_key(recipes)
+    base = "s2t_%s_%s_%s%s" % (recolour.slug(label), recolour.slug(str(props.get("name", "")).replace("uuface_", "")), tag, "_s" if small else "")
+    got = src.texture(pl["texture"])
+    if got is None:
+        raise MakeupError("its texture can't be read from the game")
+    tw, th, px = got
+    if tw & (tw - 1) or th & (th - 1) or max(tw, th) > cc_check.MAX_TEXTURE:
+        raise MakeupError("its texture is a size the tracker doesn't make")
+    res = []
+    tname, mname = base, base + "_m"
+    levels = recolour.mip_levels(tw, th, painted(tw, th, px, recipes[0]))
+    if small:
+        fmt, levels = paint.dxt_levels(tw, th, levels)
+        res.append(w.texture(tname, tw, th, fmt, levels))
+    else:
+        res.append(w.texture(tname, tw, th, 1, levels))
+    mat, tex = pl["material"], pl["texture"]
+    mprops = [(k, w.PREFIX + tname if k.startswith("stdMatBase") and k.endswith("TextureName") and v.lower() == tex else v)
+              for k, v in mat["props"].items()]
+    m = w.material(mname, mat["kind"], mprops, [w.PREFIX + tname if x.lower() == tex else x for x in mat["textures"]],
+                   description=w.PREFIX + mname)
+    res.append(m)
+    inst = zlib.crc32(base.encode()) | 0x80000000
+    new = []
+    for typ, k, v in pl["items"]:
+        if k in DROP:
+            continue
+        if k == "name":
+            v = base
+        elif k == "family":
+            v = str(uuid.uuid5(FAMILY_NS, base))
+        elif k == "creator":
+            v = cc_check.ZERO_GUID
+        new.append((typ, k, v))
+    res.append((T["XTOL"], w.GROUP, inst, 0, recolour.cpf_bytes(new)))
+    res.append((T["3IDR"], w.GROUP, inst, 0, w.part_list([m[:4]] * len(pl["refs"]))))
+    # the catalogue entry: the game's, its list of parts in a short order of its own (text list, collection, the new
+    # overlay, the game's picture or none), as the checker wants every slot filled but the icon's
+    if pl["catalogue"] is None:
+        return {"resources": res, "parts": 1, "kind": "makeup", "name": base, "what": pl["kind"]["what"]}
+    bitems, brefs = pl["catalogue"]
+    bp = recolour.props_of(bitems)
+    icon = brefs[bp["iconidx"]] if 0 <= bp["iconidx"] < len(brefs) and brefs[bp["iconidx"]][0] == T["IMG"] else (0, 0, 0, 0)
+    refs = [brefs[bp["stringsetidx"]], brefs[bp["binidx"]], (T["XTOL"], w.GROUP, inst, 0), icon]
+    at = {"stringsetidx": 0, "binidx": 1, "objectidx": 2, "iconidx": 3}
+    bnew = [(typ, k, cc_check.ZERO_GUID if k == "creatorid" else at.get(k, v)) for typ, k, v in bitems]
+    binst = zlib.crc32((base + "_binx").encode()) | 0x80000000
+    res.append((T["BINX"], w.GROUP, binst, 0, recolour.cpf_bytes(bnew)))
+    res.append((T["3IDR"], w.GROUP, binst, 0, w.part_list(refs)))
+    return {"resources": res, "parts": 1, "kind": "makeup", "name": base, "what": pl["kind"]["what"]}
+
+
+def previews(src, key, target, size=256):
+    """[(0, (width, height, RGBA))]: the item's texture painted by `target`, at most `size` wide. MakeupError."""
+    pl = plan(src, key)
+    try:
+        recipes = paint.recipe_from(target, 1)
+    except paint.PaintError as e:
+        raise MakeupError(str(e)) from None
+    got = src.texture(pl["texture"], size)
+    if not got:
+        return []
+    tw, th, px = got
+    return [(0, (tw, th, px if recipes[0] == "keep" else painted(tw, th, px, recipes[0])))]
