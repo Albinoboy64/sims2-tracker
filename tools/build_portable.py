@@ -26,7 +26,7 @@ if "--out" in sys.argv:   # a clean build somewhere else, e.g. for a GitHub rele
     DIST = os.path.abspath(sys.argv[sys.argv.index("--out") + 1])
 OUT = os.path.join(DIST, "Sims 2 Tracker")
 APP_FILES = ["server.py", "pictures.py", "challenges.py", "phone.py", "ccdeps.py", "modchanges.py", "loadorder.py", "ccsources.py", "modarchive.py", "oldcopies.py", "rotimport.py", "qr.py", "db.py", "sims2data.py", "dbpf.py", "face3d.py", "cc.py", "safefile.py", "hoodmap.py", "ccscan.py", "discovery.py", "health.py", "knownmods.py", "xlsx.py", "build_tables.py", "updater.py", "savebackup.py", "hoodversions.py",
-             "gamemods.py", "gamefocus.py", "modinstall.py", "bridge.py", "live.py", "TS2Tracker.lua", "ts2gen/__init__.py", "ts2gen/genetics.py", "ts2gen/reference.py", "ts2gen/lxnr.py",
+             "gamemods.py", "stability.py", "gamefocus.py", "modinstall.py", "bridge.py", "live.py", "TS2Tracker.lua", "ts2gen/__init__.py", "ts2gen/genetics.py", "ts2gen/reference.py", "ts2gen/lxnr.py",
              "ts2gen/faceinfo.py", "ts2gen/rig.py",
              "index.html", "phone.html"]   # careers.json / wants.json are built from the player's own game on first start
 # (7.83) Studio goes in too, switched on: everything in studio/ the player's copy uses (its code, page, models and
