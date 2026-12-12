@@ -231,6 +231,25 @@ For the release that includes Part 8's first batch; the owner decides when. Take
 - "Change founder keeps your founder until you choose a new one, and Undo goes back to the old one."
 - "Wants with an amount of money show it: 'Earn §5,000' rather than 'Earn'."
 
+## What's new lines ready (Part 8: batch 2)
+
+For the release that includes Part 8's second batch; the owner decides when. Take each off when it's released.
+- "Fewer emoji: buttons, headings and messages use words or small icons. Looks, heir, challenge, goal and warning
+  marks stay."
+- "Notes typed in the game now start 'From the game:'."
+- "TS2 Extender and the Live link are installed, updated and undone in Live only. The Save check, the Downloads check
+  and Settings link there."
+- "The Album shows each day's pictures in one row, so the photos start higher."
+- "Pointing at a neighbourhood in the switcher shows a shorter card: its areas, backups and other versions, with a
+  button for Versions & backups."
+- "Back up now shows how far it has got."
+- "The Downloads check's top bar is tidier: sections are under Go to, and Look inside every file is under ⋯."
+- "Show them is for that search only: clearing the search puts Show back as it was."
+- "An opened More about this in Live stays open while Live updates."
+- "A Sim rated from Similar faces gets Rate pretty in their row menu, not Clear."
+- "A running check of the Sims' custom content keeps its progress when the Downloads check redraws, and follows a
+  switch to another neighbourhood."
+
 ## Waiting on a later turn (3D plan C: lots)
 
 - **Doors with two leaves, and the grandfather clock:** the game's door clips key only the right-hand leaf, so

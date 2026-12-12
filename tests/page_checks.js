@@ -887,7 +887,7 @@
       eq([gbTxt(2.5e9), gbTxt(1e5), gbTxt(42e6)], ["2.5 GB", "1 MB", "42 MB"], "gbTxt");
       eq([hourTxt(0), hourTxt(12), hourTxt(9), hourTxt(15), hourTxt(24), hourTxt(-1)], ["midnight", "noon", "9 am", "3 pm", "midnight", "11 pm"], "hourTxt");
       eq([dur(null), dur(30), dur(600), dur(3900)], ["", "about a minute", "about 10 min", "about 1 h 5 min"], "dur");
-      eq(lifeText("Witch and PlantSim"), "🧙 Witch and 🌱 PlantSim", "lifeText");
+      eq(lifeText("Witch and PlantSim"), "Witch and PlantSim", "lifeText (Part 8, P2: words, no emoji)");
       eq([petAge({age: "Child", species: "Cat"}), petAge({age: "Teen", species: "Small dog"}), petAge({age: "Elder", species: "Cat"})],
          ["kitten", "puppy", "elder"], "petAge");
       // the age countdown: 3 left is 4 more 6 pm ticks; 0 is the last day (cake works); below 0 is due now
@@ -901,9 +901,9 @@
       // job performance in words, at the game's promotion (above 15, certain from 45), demotion (below -30) and firing (-60) points
       eq([45, 44, 16, 15, -30, -31, -59, -60].map(perfWord).join("|"), "Doing great|Doing well|Doing well|About average|About average|At risk of demotion|At risk of demotion|At risk of being fired", "performance words");
       // relationships follow the first Sim's own game flags (set both ways at once): no "one way" best friends
-      eq(relTags([0, 0, 60, 60, REL.best], [0, 0, 40, 40, REL.friend], null, null).join("|"), "⭐ Best friends", "own best friend flag");
-      eq(relTags([0, 0, 40, 40, REL.friend], [0, 0, 60, 60, REL.best], null, null).join("|"), "🤝 Friends", "the other Sim's flag alone doesn't make best friends");
-      eq(relTags(null, [0, 0, -60, -60, REL.enemy], null, null).join("|"), "😠 Enemies", "no row of their own: the other side counts");
+      eq(relTags([0, 0, 60, 60, REL.best], [0, 0, 40, 40, REL.friend], null, null).join("|"), "Best friends", "own best friend flag");
+      eq(relTags([0, 0, 40, 40, REL.friend], [0, 0, 60, 60, REL.best], null, null).join("|"), "Friends", "the other Sim's flag alone doesn't make best friends");
+      eq(relTags(null, [0, 0, -60, -60, REL.enemy], null, null).join("|"), "Enemies", "no row of their own: the other side counts");
       eq(relTags([0, 0, -10, -70, 0], [0, 0, 0, 0, REL.enemy], null, null).join("|"), "", "an enemy needs their own flag");
       eq([75, 74, 50, 49, 0, -1, -50, -51].map(aspWord).join("|"), "Platinum|Gold|Gold|OK|OK|Low|Low|Near failure", "aspiration levels");
       eq([canDate({age: "Child"}), canDate({age: "Teen"}), canDate({age: "Adult", dead: true})], [false, true, false], "canDate");
@@ -975,7 +975,7 @@
                     fixes, links: {extender: "e", rpc: "r"}, mod_files: [], bridge: {installed: false}, backups: []};
       const saved = fbState[current];
       fbState[current] = {...base, fix: null, note: {kind: "install"}}; renderModsNote();
-      ok(/doesn't have <b>TS2 Extender<\/b>/.test(q("#modsNote").innerHTML) && q('#modsNote [data-gm="doit"]') && q('#modsNote [data-gm="snooze"]'), "neither found");
+      ok(/doesn't have <b>TS2 Extender<\/b>/.test(q("#modsNote").innerHTML) && q('#modsNote [data-gm="manage"]') && !q('#modsNote [data-gm="doit"]') && q('#modsNote [data-gm="snooze"]'), "neither found: the note opens Live, where it's installed (Part 8, P7)");
       fbState[current] = {...base, fix: "rpc", rpc: true, note: {kind: "switch"}}; renderModsNote();
       ok(/Sims2RPC/.test(q("#modsNote").textContent), "Sims2RPC only");
       fbState[current] = {...base, fix: "extender", extender: true, note: {kind: "update", installed: "0.9.2", latest: "1.0.0"}}; renderModsNote();
@@ -1077,7 +1077,7 @@
         const body = q("#dBody").textContent;
         ok(/1 seen in the game, and your count/.test(body), "awards say where they came from: " + body.slice(0, 300));
         ok(/untick if you quit for a glitch/.test(body), "the reload award");
-        ok(/needs the newer Live link/.test(body) && q('#dBody [data-gm="bridge-on"]'), "the bridge note with its button when the bridge is old");
+        ok(/needs the newer Live link/.test(body) && q('#dBody [data-gm="manage"]') && !q('#dBody [data-gm="bridge-on"]'), "the bridge note links to Live when the bridge is old (Part 8, P7)");
         ok(/can't see money change/.test(body), "Kaching says why it's counted by hand");
         q('#dBody [data-chal-count="00000001"][data-d="1"]').click();
         await until(() => sent.length, "a save");
@@ -1539,10 +1539,11 @@
         // 7.42: hung off its neighbourhood with a heading, a Map button, and the neighbourhood's icons for it
         q("#switchBtn").click();
         ok(/^Attached to /.test(q(".hood-areas .area-head")?.textContent || ""), "the areas don't say what they're attached to");
-        ok(q(".hood.on .hood-kinds")?.textContent.includes("🎓"), "the neighbourhood's row doesn't show its areas");
+        ok(q(".hood.on .hood-kinds svg.ic") && /\d/.test(q(".hood.on .hood-kinds").textContent), "the neighbourhood's row doesn't show its areas (an icon and how many)");
         ok(q("#swLegend")?.textContent.includes("Backups") && q("#swLegend").textContent.includes("Versions"), "the switcher doesn't explain areas, backups and versions");
         showHoodCard(q("#hoods .hood.on"));
-        ok(q("#hoodCard .k-area [data-hc-area]") && q("#hoodCard .k-bk [data-hc='bk']") && q("#hoodCard .k-ver [data-hc='ver']"), "the card's areas, backups or versions part is missing");
+        ok(/attached area/.test(q("#hoodCard .hc-counts")?.textContent || "") && /backup/i.test(q("#hoodCard .hc-counts").textContent) && q("#hoodCard [data-hc='ver']"), "the card's counts or its Versions & backups button is missing (Part 8, P11)");
+        ok(!q("#hoodCard [data-hc-do], #hoodCard .kind, #hoodCard [data-hc-area]"), "the card no longer repeats the right-click menu's actions (Part 8, P11)");
         hideHoodCard();
         q(".hood-areas [data-area-map-kind]").click();
         await until(() => mapOpen(), "the area's Map button opening the map");
@@ -1768,11 +1769,11 @@
       ok(/its file says version <b>1\.0\.0<\/b>/.test(gmVersionHtml({installed: "1.0.0", version_from: "file"})), "not checked: said as the file's number");
       const base = {install: "x", extender: true, note: {installed: "1.0.0", version_from: "file"}, bridge: {installed: true, live: {seen: Date.now() / 1000 - 60}}};
       const good = gmStatusHtml(base);
-      ok(/banner good/.test(good) && /Live link on, last heard/.test(good) && /data-cc-jump="ccGm"/.test(good), "a calm line with a way to Game mods: " + good);
+      ok(/banner good/.test(good) && /Live link on, last heard/.test(good) && /data-gm="manage"/.test(good) && !/data-gm="(doit|undo|bridge-on)"/.test(good), "a calm line with a way to Live (Part 8, P7): " + good);
       const silent = gmStatusHtml({...base, bridge: {installed: true, silent: Date.now() / 1000 - 3600}});
       ok(!/banner good/.test(silent) && /didn't start last time/.test(silent), "a warning when the Live link didn't start: " + silent);
       ok(/didn't start the last time you played/.test(gmSilentHtml({installed: true, silent: Date.now() / 1000 - 3600})), "and the full warning");
-      eq(gmStatusHtml({install: "x", blocked: "no"}), "", "nothing where it can't be installed");
+      ok(/Live says why/.test(gmStatusHtml({install: "x", blocked: "no"})) && /data-gm="manage"/.test(gmStatusHtml({install: "x", blocked: "no"})), "where it can't be installed: a line to Live");
       const was = fbState[current];
       try {
         fbState[current] = {install: "x", extender: true, bridge: {installed: true, current: true, silent: Date.now() / 1000 - 3600}};
@@ -1801,7 +1802,7 @@
         ok(/didn't start/i.test(q("#liveBtn").title), "and the button says why: " + q("#liveBtn").title);
         openPanel({kind: "settings"});
         await until(() => q("#dBody #setLive"), "the Settings section");
-        ok(q('#dBody [data-gm="latest"]'), "Settings has the same controls");
+        ok(q('#dBody #setLive') && q('#dBody [data-gm="manage"]') && !q('#dBody [data-gm="latest"], #dBody [data-gm="doit"], #dBody [data-gm="undo"], #dBody [data-gm="bridge-off"]'), "Settings has one line linking to Live (Part 8, P7)");
       } finally { window.api = real; fbState[current] = was; liveNow = wasLive; liveRail(); }
       await closeAll();
     });
@@ -2279,7 +2280,7 @@
       // P1: one sentence (two for the TS2 Extender note) and More about this for the rest
       eq(sentences("One here. Two there. Three, with Mod The Sims. Four"), ["One here.", "Two there.", "Three, with Mod The Sims.", "Four"], "sentences");
       const sh = shortMoreHtml("First one. Second one. Third one. Fourth one.");
-      ok(/^First one\. Second one\. <details class="more">/.test(sh) && /Third one\. Fourth one\./.test(sh), "two sentences, then More about this: " + sh);
+      ok(/^First one\. Second one\. <details class="more" data-more-key=/.test(sh) && /Third one\. Fourth one\./.test(sh), "two sentences, then More about this: " + sh);
       eq(shortMoreHtml("Only one."), "Only one.", "a short note has no More about this");
       const box = document.createElement("div");
       const long = "This is the first sentence of a long hint, which says what matters. This is the second one, which goes behind More about this. And a third, so that it is well over the length where hints get folded.";
@@ -2389,6 +2390,191 @@
       }
       eq(q("#ccTitle").textContent.split(":")[0], "Downloads check", "the Downloads check's heading");
       await closeAll();
+    });
+
+    // ---------- Part 8, batch 2 ----------
+    // Emoji the owner keeps (CLAUDE.md: Looks, heir, challenge, goal, warning), and plain symbols used as controls or marks
+    const P2_OK = new Set([..."💖👎👑🏆🎯⚠♥▶◀⏸✎★✓✗↺©®™"]);
+    const p2Bad = text => [...new Set([...String(text).matchAll(/\p{Extended_Pictographic}/gu)].map(m => m[0]).filter(c => !P2_OK.has(c)))];
+    await check("Part 8 batch 2: no decorative emoji in the page's own text (P2)", async () => {
+      await closeAll();
+      // the source, without the old What's new entries (kept as written, shown plainly) and the 3D screens (Part 7)
+      let src = await (await fetch("/")).text();
+      ok(src.includes("const WHATS_NEW = ["), "the page's source wasn't fetched");
+      const end = "</" + "script>", a = src.indexOf("<script>"), b = src.indexOf(end, a);   // these checks, added to the page only here
+      if (src.slice(a, b).includes("P2_OK")) src = src.slice(0, a) + src.slice(b + end.length);
+      const cut = (s, a, b) => { const i = s.indexOf(a), j = s.indexOf(b, i); ok(i >= 0 && j > i, "a marker is missing: " + a); return s.slice(0, i) + s.slice(j); };
+      let own = cut(src, "const WHATS_NEW = [", "const vNum = ");
+      own = cut(own, "/* ---- The Baby planner's use of it ---- */", "/* What the partner list shows, in the ? pop-up. */");
+      const bad = own.split("\n").map((l, i) => [i + 1, p2Bad(l)]).filter(([, b]) => b.length);
+      eq(bad.map(([n, b]) => `${n}: ${b.join(" ")}`), [], "decorative emoji left in the page's code");
+      // and what's drawn: each window's text and tooltips
+      const seen = (where) => {
+        const roots = [q("#dHead"), q("#dActions"), q("#dBody"), q("#ccview"), q("#swPanel"), q("#status")].filter(Boolean);
+        const text = roots.map(r => r.textContent + " " + [...r.querySelectorAll("[title], [aria-label]")].map(e => (e.title || "") + " " + (e.getAttribute("aria-label") || "")).join(" ")).join(" ");
+        eq(p2Bad(text), [], "decorative emoji in " + where);
+      };
+      const s = data.sims.find(x => x.first && !x.species && x.playable), f = data.families.find(x => x.household && x.members.length);
+      for (const [p, where] of [[{kind: "today"}, "Today"], [{kind: "sim", guid: s.guid, tab: "overview"}, "a Sim's page"], [{kind: "family", id: f.id, tab: "members"}, "a household page"],
+                                [{kind: "versions", home: current}, "Versions & backups"], [{kind: "settings"}, "Settings"], [{kind: "live"}, "Live"], [{kind: "recent"}, "the Timeline"], [{kind: "rels"}, "Relationships"]]) {
+        openPanel(p); await settle(); seen(where);
+      }
+      await closeAll();
+      q("#switchBtn").click(); seen("the switcher"); swOpen(false);
+      openCc(); await until(() => ccOpen() && q("#ccBody .cc-group, #ccBody .banner, #ccBody .empty"), "the Downloads check", 15000); seen("the Downloads check");
+      await closeAll();
+      // the Timeline's rows and the wants chips say it in words
+      eq(describe({field: "dead", new: "Yes", old: "", label: "Died"}), "Died", "a death in the Timeline");
+      ok(!p2Bad(pastText({old: "Love - In Love", new: "", subject: s.guid})).length, "a memory without its emoji");
+    });
+
+    await check("Part 8 batch 2: TS2 Extender is managed in Live only, and everywhere else links there (P7)", async () => {
+      await closeAll();
+      const was = fbState[current], real = window.api, now = Date.now() / 1000;
+      window.api = async (path, body) => /\/firstborn$/.test(path) ? fbState[current] : real(path, body);
+      try {
+        fbState[current] = {install: "x", location: "y", extender: true, fix: "extender", note: {installed: "1.0.0", file_check: "latest", kind: null}, latest: {version: "1.0.0", checked: now},
+                            bridge: {installed: true, current: true, live: {seen: now - 60}}, backups: [{name: "20261202-101500", version: "1.0.0"}], mod_files: [], tsbin: "C:/x"};
+        // the Downloads check: a line to Live, and Game mods without the controls
+        const gmBox = document.createElement("div");
+        gmBox.innerHTML = gmStatusHtml(fbState[current]) + ccGameModsHtml(fbState[current]);
+        ok(gmBox.querySelector('[data-gm="manage"]') && !gmBox.querySelector('[data-gm="doit"], [data-gm="undo"], [data-gm="latest"], [data-gm="bridge-off"], [data-gm="bridge-on"]'), "the Downloads check still offers TS2 Extender's controls");
+        // the Save check's row
+        const fin = document.createElement("div"); fin.innerHTML = findingHtml(fbFinding(fbState[current]), "", false);
+        ok(fin.querySelector('[data-gm="manage"]'), "the Save check's TS2 Extender row has no link to Live");
+        // Find anything goes to Live's section, opened
+        const hit = finderItems("extender").find(x => x.where === "Live tab");
+        ok(hit, "Find anything doesn't find TS2 Extender in Live: " + finderItems("extender").map(x => x.label + " / " + x.where).join("; "));
+        hit.run();
+        await until(() => panel?.kind === "live" && q("#dBody #liveGame"), "Live's TS2 Extender section");
+        ok(q('#liveGame [data-gm="undo"]') && q('#liveGame [data-gm="latest"]') && q('#liveGame [data-gm="bridge-off"]'), "Live lost Undo, Check or Turn off");
+        await until(() => q("#liveGame").contains(document.activeElement), "the keyboard in Live's TS2 Extender section");
+      } finally { window.api = real; fbState[current] = was; }
+      await closeAll();
+    });
+
+    await check("Part 8 batch 2: an album day is one row of small pictures (P8)", async () => {
+      const fam = data.families.find(f => f.household);
+      const day = Math.floor(Date.now() / 1000) - 3600;
+      const pics = Array.from({length: 15}, (_, i) => ({source: "album", stamp: day + i, field: "picture", old: `pic${i}.jpg`, new: i ? `Caption ${i}` : "", subject: "family:" + fam.id, label: "Picture"}));
+      const box = document.createElement("div"); box.innerHTML = feedHtml(pics, true);
+      eq(box.querySelectorAll(".album-strip").length, 1, "the day isn't one strip");
+      eq(box.querySelectorAll(".album-strip .pic[data-pic]").length, 15, "every picture is in the strip");
+      ok(!box.querySelector(".feed-more") && !box.querySelector(".feed-pic"), "the pictures still take a row each, or fold");
+      ok(/15 pictures/.test(box.querySelector(".day").textContent), "the day's heading doesn't count them");
+      ok([...box.querySelectorAll(".album-strip .pic")].every(b => b.tagName === "BUTTON" && b.title && b.querySelector("img").alt), "a picture isn't a button with a name");
+    });
+
+    await check("Part 8 batch 2: Back up now shows how far it has got, then says it's done (P12)", async () => {
+      await closeAll();
+      const real = window.api, hood = current;
+      let calls = 0;
+      window.api = async (path, body) => {
+        if (path === `/api/hood/${encodeURIComponent(hood)}/backups` && !body) {
+          calls++;
+          return calls < 3 ? {busy: true, progress: 40, backups: []} : {busy: false, backups: [], last: {ok: true, message: "x.zip", at: Date.now() / 1000}};
+        }
+        return real(path, body);
+      };
+      const host = document.createElement("div");
+      document.body.append(host);
+      try {
+        host.innerHTML = backupProgHtml(hood, 10);
+        eq(host.querySelector('[role="progressbar"]').getAttribute("aria-valuenow"), "10", "the bar's first figure");
+        await until(() => host.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow") === "40", "the bar following the backup");
+        ok(/Backing up/.test(host.textContent) && /40%/.test(host.textContent), "the bar doesn't say what and how far: " + host.textContent);
+        await until(() => !host.querySelector("[data-backup-prog]"), "the bar going when it's done", 10000);
+        await until(() => /Backed up/.test(q("#toast").textContent), "Backed up");
+      } finally { window.api = real; host.remove(); }
+    });
+
+    await check("Part 8 batch 2: the Downloads check's top bar has fewer buttons, the rest under Go to and ⋯ (P14)", async () => {
+      await closeAll();
+      openCc(); await until(() => ccOpen() && q("#ccBody .cc-group, #ccBody .banner, #ccBody .empty"), "the Downloads check", 15000);
+      if (q("#ccBody .cc-sub")) {
+        const bar = q("#ccBody .cc-sub");
+        const inView = [...bar.children].filter(el => el.matches("button, details"));
+        ok(inView.length <= 4, "too many buttons in view: " + inView.map(x => x.textContent.trim().slice(0, 20)).join(", "));
+        ok(!bar.querySelector("[data-cc-undo]"), "Undo is still in the top bar (it's in the change banner)");
+        const go = bar.querySelector("details.cc-go"), more = bar.querySelector("details.cc-more");
+        ok(go && go.querySelector('[data-cc-jump="ccFind"]') && more && more.querySelector("[data-cc-tour]"), "Go to ▾ or ⋯ is missing a choice");
+        go.open = true; go.querySelector('[data-cc-jump="ccFind"]').click();
+        ok(!go.open, "a choice doesn't close Go to ▾");
+        more.open = true; more.querySelector("summary").focus(); key("Escape");
+        ok(!more.open && ccOpen(), "Esc closes the ⋯ menu, not the Downloads check");
+      }
+      await closeAll();
+    });
+
+    await check("Review of 65f6975: folds survive Live's redraws, menus, Show them, the Sims check and nested paragraphs", async () => {
+      await closeAll();
+      // 1: an opened More about this in Live stays open, with the keyboard on it, when Live draws itself again
+      const was = [fbState[current], liveNow, gameOpen, playingNow, data.status], real = window.api, now = Date.now() / 1000;
+      window.api = async (path, body) => /\/firstborn$/.test(path) ? fbState[current] : real(path, body);
+      try {
+        const warn = "When TS2 Extender 1.0.0 was tried on this copy, the game didn't start. That was one try. The tracker tells you more before it changes anything. Undo takes it out again.";
+        fbState[current] = {install: "x", location: "y", extender: true, warn, note: {installed: "1.0.0", file_check: "latest"}, latest: {version: "1.0.0", checked: now},
+                            bridge: {installed: true, current: true, live: {seen: now - 60}}, backups: []};
+        gameOpen = true; playingNow = {where: "lot", since: now}; data.status = "live";
+        const g = data.sims.find(x => x.playable && !x.species).guid;
+        liveNow = {hood: current, where: "lot", household: {id: 1, name: "Test"}, lot: "1 Test Lane", clock: {text: "5:02 pm", paused: false}, sims: {[g]: {needs: {hunger: 10}, mood: 40}}, rels: [], new: []};
+        liveChanged();
+        openPanel({kind: "live"}); panel.gameBox = true; renderPanel();
+        await sleep(100);   // after the heading takes focus
+        const fold = await until(() => q("#liveGame details.more"), "More about this in Live's TS2 Extender section");
+        fold.open = true; fold.querySelector("summary").focus();
+        await sleep(50);   // the toggle event, as after a click
+        fbState[current] = {...fbState[current], bridge: {installed: true, current: true, live: {seen: now - 7200}}};   // its text changes
+        liveNow = {...liveNow, clock: {text: "5:03 pm", paused: false}};
+        liveChanged();
+        await sleep(100);
+        const again = q("#liveGame details.more");
+        ok(again?.open, "More about this snapped shut on a redraw");
+        ok(document.activeElement === again.querySelector("summary"), "the keyboard left More about this on a redraw: " + document.activeElement?.outerHTML?.slice(0, 80));
+      } finally { window.api = real; [fbState[current], liveNow, gameOpen, playingNow, data.status] = was; liveChanged(); }
+      await closeAll();
+      // 2 and 7: the row menu stops Edge's own menu, and a rating from Similar faces offers Rate pretty
+      const link = await until(() => q("#grid tbody .simlink[data-sim]"), "a Sim's row");
+      const guid = link.dataset.sim, notes = (data.notes[guid] ||= {}), had = notes.looks;
+      try {
+        notes.looks = "pretty-like";
+        link.dispatchEvent(new KeyboardEvent("keydown", {key: "ContextMenu", bubbles: true, cancelable: true}));
+        ok(!q("#rowMenu").hidden, "the row menu didn't open");
+        const ev = new MouseEvent("contextmenu", {bubbles: true, cancelable: true});
+        document.activeElement.dispatchEvent(ev);
+        ok(ev.defaultPrevented, "Edge's own menu can open over the row menu");
+        ok(/Rate pretty/.test(q('#rowMenu [data-v="pretty"]').textContent) && !/Clear/.test(q('#rowMenu [data-v="pretty"]').textContent), "a Similar faces rating offers to clear: " + q('#rowMenu [data-v="pretty"]').textContent);
+        key("Escape");
+      } finally { if (had === undefined) delete notes.looks; else notes.looks = had; }
+      // 3: Show them is for the search only
+      const homes = new Set(data.families.filter(f => f.household).flatMap(f => f.members));
+      const t = data.sims.find(x => x.first && x.last && !x.gone && !x.dead && !x.species && !x.playable && !homes.has(x.guid) && data.sims.filter(y => fullName(y) === fullName(x)).length === 1);
+      if (t) {
+        const keep = q("#showTownies").checked;
+        try {
+          q("#showTownies").checked = false; q("#showTownies").dispatchEvent(new Event("change"));
+          q("#q").value = fullName(t); q("#q").dispatchEvent(new Event("input", {bubbles: true}));
+          (await until(() => q("#grid [data-show-hidden]"), "Show them")).click();
+          ok(q("#showTownies").checked, "Show them didn't show townies");
+          q("#q").value = ""; q("#q").dispatchEvent(new Event("input", {bubbles: true}));
+          await until(() => !q("#showTownies").checked, "townies hidden again once the search is cleared");
+          eq(store.get("showTownies", null), false, "the saved Show choice changed for good");
+        } finally { q("#q").value = ""; q("#showTownies").checked = keep; q("#showTownies").dispatchEvent(new Event("change")); render(); }
+      }
+      // 4: a running Sims check keeps its bar when the Downloads check redraws
+      ccSimsBusy.set(current, progHtml(50, "Checking Sims"));
+      try {
+        if (ccSimsShown()) ok(/Checking Sims/.test(ccSimsHtml()) && !/data-sims-cc/.test(ccSimsHtml()), "a redraw lost the Sims check's bar");
+      } finally { ccSimsBusy.delete(current); }
+      // 6: no fold inside a paragraph (the parser would split it)
+      const fin = document.createElement("div");
+      fin.innerHTML = findingHtml({level: "info", title: "T", detail: "One.", more: "Two. Three.", advice: ""}, "", false);
+      ok(fin.querySelector("details.more") && !fin.querySelector("p details"), "a fold inside a paragraph");
+      // 8: an error or a notice is never folded
+      const al = document.createElement("div");
+      al.innerHTML = `<p class="hint" role="alert">${"A long error that goes on. ".repeat(12)}</p>`;
+      foldMore(al);
+      ok(!al.querySelector("details"), "an error was folded");
     });
 
     await check("Review of b446a54: error words, Change founder, and the Live heading keeps the keyboard", async () => {

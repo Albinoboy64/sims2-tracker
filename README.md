@@ -190,10 +190,11 @@ in one get a label such as **At university**, college students show as
 time. The switcher hangs the areas off their neighbourhood, under **Attached
 to**: click one to show only the households living there (click it again for
 everyone), or its **Map** button for its map. Each neighbourhood's row shows
-icons for its areas, and pointing at it opens a card that keeps three things
+how many areas it has, and pointing at it opens a short card that keeps three things
 apart: its **attached areas** (part of the neighbourhood: same save, same Sims),
 its **backups** (snapshots to go back to) and its **other versions** (separate
-copies you can swap in). Hobby lots and the magic realm are only listed when
+copies you can swap in), with **Open Versions & backups**. Since Part 8 the card
+only counts them; Back up, New version and the rest are on the right-click menu. Hobby lots and the magic realm are only listed when
 someone lives there. With the Live link, the switcher's second line says which
 area the game is in, such as **At Downtown** (from the lot being played: the game
 numbers the lots of a neighbourhood and its areas together).
@@ -292,7 +293,7 @@ Fears with the Aspiration points each one pays (a fear's are taken away). The tr
 doesn't say which wants come next: the game picks them from the Sim's situation. Job performance follows the game's own rules: a promotion is possible once it's above 15 and certain from 45
 (with the skills and family friends), demotion is possible below −30, and −60 or lower means being fired. Half the
 Sim's mood is added to it each time they leave for work. Pets are promoted for the commands they're taught: their
-page shows the game's own text naming the next one. Teen and elder part-time jobs have 3 levels, pet jobs 4. A Sim (or pet) who is pregnant shows **🤰 Expecting a baby** (or twins!),
+page shows the game's own text naming the next one. Teen and elder part-time jobs have 3 levels, pet jobs 4. A Sim (or pet) who is pregnant shows **Expecting a baby** (or twins),
 with the father on hover; the history notes when a pregnancy starts and when
 the baby is born. The page also shows the Sim's **biography** from
 Create-a-Sim, **illness** (and when they've just got better), their **hobby
@@ -336,7 +337,8 @@ shows its description, and Lots shows the neighbourhood's own story.
   read, never changed; reading again replaces what was read before, and **Take
   this history out** removes it.
 - **Album pictures** appear in the Timeline and each household's History on the day
-  they were taken.
+  they were taken, each day's as one row of small pictures you can scroll sideways
+  (since Part 8; click one to see it bigger), so the rest of the day stays near the top.
 
 ### Playing
 
@@ -397,7 +399,7 @@ shows its description, and Lots shows the neighbourhood's own story.
   they're due: they grow up once they're awake, or the next time you play them. On
   their last day the Sim's page says a birthday cake works.
 - **Wants before a turn:** the household up next in Rotation lists each
-  Sim's wants and fears from their last save. **⬇ Rotation spreadsheet** (at
+  Sim's wants and fears from their last save. **Rotation spreadsheet** (at
   the bottom of Rotation) downloads every household laid out like
   PleasantSims' popular rotation sheet, with a cemetery tab.
 
@@ -426,8 +428,8 @@ shows its description, and Lots shows the neighbourhood's own story.
   the game keeps no date for them. A memory from before the tracker of a Sim who
   moved in later counts from the day they moved in, marked to check, since it
   may be from before they joined.
-- **🎮 Seen in the game:** with TS2 Extender and the Live link (Custom
-  Content → Game mods → Update the Live link), Sim Shrink visits to the
+- **Seen in the game:** with TS2 Extender and the Live link (set up in Live),
+  Sim Shrink visits to the
   household's lot, reloads (the household's own lot left without saving,
   after a minute or more there) and Re-Nu-You aspiration changes count by
   themselves as you play, even when the tracker isn't open. A game that closed
@@ -496,42 +498,45 @@ shows its description, and Lots shows the neighbourhood's own story.
   **TS2 Extender, done for you:** when your game has no First-Born fix, uses
   Sims2RPC (its author now recommends TS2 Extender), or has an older TS2
   Extender, a note at the top of the main screen says so, with **What it fixes**,
-  **Do it for me**, **Show me how** (the steps to do it yourself) and **Not now**
-  (hidden for 30 days). **Do it for me** downloads TS2 Extender from its author's
+  **Open in Live**, **Show me how** (the steps to do it yourself) and **Not now**
+  (hidden for 30 days). Since Part 8, installing, updating and Undo live only in the
+  **Live** panel; the Save check, the Downloads check, Settings and the main-screen note
+  show one line with **Open in Live**, and Find anything finds it as "TS2 Extender and
+  the Live link". **Install** (in Live) downloads TS2 Extender from its author's
   own GitHub page (only then), checks it against GitHub's published checksum,
   and lists exactly which files it will add, replace or set aside before you say
   yes. Everything replaced is backed up first, Sims2RPC's files are set aside (not
-  deleted), and Live (or the Downloads check → Game mods) has **↩ Undo**, which puts your game
+  deleted), and Live has **Undo**, which puts your game
   back exactly. If the game is in Program Files, Windows asks your permission
   (the prompt names Python, which the tracker runs on). The game must be closed.
   **Other copies of the game:** TS2 Extender has two downloads, one for the
   Legacy Collection and one for the Ultimate Collection and fully patched disc
   copies, and both need Mansion & Garden Stuff. It's known to run on the Steam
-  Legacy Collection. On any other copy the tracker offers it only from Custom
-  content → Game mods and Babies (never as a note on the main screen),
+  Legacy Collection. On any other copy the tracker offers it only from Live
+  and Babies (never as a note on the main screen),
   and first says it hasn't been tried with that copy: if the game crashes or
-  won't start, come back and use **↩ Undo** to take it out. Nothing changes
+  won't start, come back and use **Undo** to take it out. Nothing changes
   until you choose **Install at my own risk**. On the EA app's Ultimate
   Collection the warning also says what happened when it was tried there on
   2 December 2026: the game closed before its window opened, and started again
-  after **↩ Undo**. The Live link was most likely added at the same time, so it
+  after **Undo**. The Live link was most likely added at the same time, so it
   isn't known which of the two caused it. On a copy TS2 Extender hasn't been
   tried with, **Also add the Live link** starts unticked, so TS2 Extender can be
-  tried on its own first; add the Live link later from Game mods. A copy without Mansion & Garden's program (Sims2EP9.exe)
+  tried on its own first; add the Live link later from Live. A copy without Mansion & Garden's program (Sims2EP9.exe)
   can't have it; for the First-Born fix, Sims2RPC works there.
   **Which version is installed** (since 7.60): the version number inside TS2
   Extender's file can say 1.0 on an older build (found on a friend's copy, where the
   Live link never ran), so **Check for the latest version** also fetches the latest
   release's own file (from the author's GitHub release, checked against GitHub's
-  checksum) and compares it with the installed one: Game mods then says "the latest
+  checksum) and compares it with the installed one: Live then says "the latest
   release" or "an older or different build", with Update. Until it has checked, it
   says "its file says 1.0" rather than stating it. If the Live link is in but didn't
-  start the last time the game ran, Game mods, Live and the line at the top of
+  start the last time the game ran, Live and the line at the top of
   the Downloads check say so: usually an older TS2 Extender, or one that isn't loading.
   That line, above the findings, shows TS2 Extender's state and the Live link's at a
-  glance, with a link down to Game mods. Since 7.62 the same controls are in the
-  **Live** panel (their home: always one click away in the side bar, or the L key) and
-  in **Settings → TS2 Extender and the Live link**, and the Live button shows a badge
+  glance, with **Open in Live**. The controls are in the **Live** panel only (always one
+  click away in the side bar, or the L key; Settings shows the same one line), and the
+  Live button shows a badge
   when an update, a restart or a Live link that didn't start needs you.
   **Recommended fixes:** Game mods also links to the fixes most players use,
   picked from the Mod The Sims essential mods list for your copy of the game:
@@ -586,9 +591,9 @@ shows its description, and Lots shows the neighbourhood's own story.
   checked in the game yet). While you play, Today's **Up next** card becomes
   **This turn** when the household up next is the one on the lot.
   An older Live link gets an **Update the Live link**
-  button in Game mods. The game loads the Live link only when it starts, so after
+  button in Live. The game loads the Live link only when it starts, so after
   updating with the game open, a message asks you to restart the game (since
-  7.48), and Live and Game mods say so until you do (since 7.46). While the game is paused or in build mode, Live keeps showing the last
+  7.48), and Live says so until you do (since 7.46). While the game is paused or in build mode, Live keeps showing the last
   reading. **Who they might take after** shows, for each
   likely look, the relatives who share it (the parents, their own children,
   grandparents, aunts and uncles), with every life-stage picture the tracker
@@ -671,13 +676,13 @@ shows its description, and Lots shows the neighbourhood's own story.
 - **Find a partner:** choose any single Sim (from your households, the
   Family Bin or a townie) to see everyone the right age they could date or marry,
   with close family left out. Sort by best match, who already likes them or name,
-  or show only turn-on matches; each row opens for details. Tags show where each Sim lives: 🏠 household,
-  📦 Family Bin, 🚶 townie. ⚡ shows the
-  turn-ons they share, 💬 topics they both like talking about, and 👶 what their
+  or show only turn-on matches; each row opens for details. Tags show where each Sim lives, in words (household,
+  Family Bin, townie). ✓ shows the
+  turn-ons they share, the topics they both like talking about, and what their
   children could look like. Sims who wouldn't be attracted to each other (from the
   game's attraction scores in your save) are moved down the list. The **?** beside
   the choices says who the Sim is attracted to and lists their turn-ons.
-- **Life states:** 🧙 witches, 🌱 PlantSims, 🐺 werewolves, 🧛 vampires and 🧟 zombies show next to
+- **Life states:** witches, PlantSims, werewolves, vampires and zombies are named next to
   their name and in their panel, and you can search for them. Witches and PlantSims were checked
   against real Sims in the saves; the others use the same field as documented by SimPE's community.
 - **Sim panel extras** (all read from your save and checked in the game): who a
@@ -685,7 +690,7 @@ shows its description, and Lots shows the neighbourhood's own story.
   family friends, all 18 interests, and for college students their major and
   semester. Townies show their group (Socialite, Hobby Maven, Garden Club, a
   tourist) or their service job (maid, mail carrier...).
-  - **⚡ Chemistry in your game** / **✗ Negative chemistry**: the game's own
+  - **Chemistry in your game** / **✗ Negative chemistry**: the game's own
     chemistry figure, read from your save, for pairs the game has worked it out
     for (it's what shows as lightning bolts in the game's Relationships panel).
     It also shows on each Sim's Relationships tab.
@@ -694,7 +699,7 @@ shows its description, and Lots shows the neighbourhood's own story.
     also counts outfits, makeup and scent, which aren't in the save, so these
     are factors, not a bolt count.
 - **Hobby enthusiasm** (Free Time): each Sim's panel shows their enthusiasm for
-  every hobby as the game's 10-step bars, with 💚 on the hobby they were born to
+  every hobby as the game's 10-step bars, marked **(their hobby)** on the hobby they were born to
   love.
 - **Hidden skills & abilities:** each Sim's panel shows what the game keeps out
   of sight: fitness (the Personality panel's body-shape meter, checked in game),
@@ -780,7 +785,10 @@ shows its description, and Lots shows the neighbourhood's own story.
   **Problems** and **Worth knowing**; **I know, hide this** moves one you've already
   dealt with out of the way (**Show again** brings it back).
   **Downloads check** (called Custom content before Part 8; in the side bar, key C,
-  and at the top of the Save check) opens on the result of the last check and reads the whole Downloads folder of the game you pick and explains,
+  and at the top of the Save check) opens on the result of the last check. Its top bar
+  keeps **Check again**, **Load order** (when files clash), **Go to ▾** (the sections)
+  and **⋯** (Look inside every file and the Downloads check tour); Undo is on the
+  banner after a change. It reads the whole Downloads folder of the game you pick and explains,
   item by item (a set installed twice, or several recolours missing the same
   mesh, is one item): damaged files (ones the game won't open, the rare kind that
   can crash it while it loads, and ones with only some parts damaged, which the game
@@ -806,8 +814,8 @@ shows its description, and Lots shows the neighbourhood's own story.
   Where files clash, the fixes come gentlest first. **Load last** renames the
   file you want with `z_` in front (or `z_z_`, or `~z_` to beat names that
   start with a bracket such as `[Pfeil]`), so the game reads it after the
-  others and it wins (only with the game closed; **↩ Undo** puts the name back). Next comes
-  **Check for updates** or **⬇ Update**, since a newer version often fixes a
+  others and it wins (only with the game closed; **Undo** puts the name back). Next comes
+  **Check for updates** or **Update**, since a newer version often fixes a
   clash, and only then Set aside.
   **Load order** (at the top, when files clash) lists every clash and lets you
   pick the file you want from each. The tracker works out which files to rename
@@ -815,13 +823,13 @@ shows its description, and Lots shows the neighbourhood's own story.
   keep today's winner. If two picks can't both work (the same files clash both
   ways, or the picks go round in a circle), it says so: no order fixes that, so
   an update, a merged file or putting one aside is the way out. One **Rename**
-  click does it all, and **↩ Undo** puts every name back.
+  click does it all, and **Undo** puts every name back.
   **Set aside** (on any file, or one click for the obvious fixes: extra
   copies, damaged files, files for another game, recolours missing their mesh,
   or **Keep only this one** where mods clash) moves files out of Downloads into
   the tracker's own set-aside folder, only when you click and only with the game
   closed. Nothing is deleted. Before the first change the tracker records every
-  file in Downloads (and so its load order); **↩ Undo** puts everything back
+  file in Downloads (and so its load order); **Undo** puts everything back
   exactly as it was and checks it. Files your neighbourhoods use need a second,
   clear yes. When you close the game after a change, the tracker asks whether
   everything worked: yes empties the set-aside folder, no puts everything back (or it
@@ -829,18 +837,18 @@ shows its description, and Lots shows the neighbourhood's own story.
   Mod The Sims page still offers it; anything that can't be downloaded again
   (from another site, of unknown origin, or from a page that's gone) is kept
   for good in the **Mod archive**, with where it came from, until you delete
-  it there (**↩ Put back in Downloads** copies one back). The same mod kept
+  it there (**Put back in Downloads** copies one back). The same mod kept
   from two copies of the game is stored once but listed in each copy's archive. The first time you
   open the Downloads check with mods installed, the tracker asks whether to keep a
   **copy of your mod list**: your mod files and the list (load order, sizes and
   where each came from), just the list, or nothing. Copies stay until you
-  delete them; **↩ Put back what's missing** brings files back from one (and
+  delete them; **Put back what's missing** brings files back from one (and
   can be undone), and a list-only copy tells you what's missing.
   **Where's it from?** links a file to the page you got it from (package files
   don't say where they came from): paste the address, or **Find it on Mod The
   Sims**. For Mod The Sims pages, **Pictures from the page** shows its
   screenshots and **Check for updates** reads the pages you linked (only when
-  you press it) and lists the mods with a new version. **⬇ Update** (or **Update
+  you press it) and lists the mods with a new version. **Update** (or **Update
   all**) downloads them, unpacks .zip, .rar and .7z files (with Windows' own
   tools, or 7-Zip for the rest), works out which of your files each new one
   replaces (versions you didn't choose are left out), and runs the full check
@@ -855,7 +863,7 @@ shows its description, and Lots shows the neighbourhood's own story.
 **Versions & backups** (in the side bar, or press **V**) keeps
 every copy of your neighbourhoods in one place, on four tabs: Versions, Backups,
 Storage and Settings. **Point at any neighbourhood** to
-see how many backups and other versions it has (and jump straight to them), or
+see how many backups and other versions it has (and open Versions & backups), or
 right-click it for quick actions. Making a new version never
 deletes or changes the old one, and the screen shows exactly where on your PC
 each version and backup is kept.
@@ -891,12 +899,14 @@ each version and backup is kept.
   - **New version from this…**, which keeps the backup as a separate version.
   - **Check** whether anything in it is missing now.
   - **Delete this backup** (it goes to the Recycle Bin).
-  - Use **Back up now** before anything risky.
+  - Use **Back up now** before anything risky. A bar shows how far it has got
+    (by the size of the files copied so far), then a message says it's done or why
+    it couldn't be.
 
   When only the newest backup is kept, the tracker compares the one before with
   the new one before clearing it out (the usual choice since 7.56 keeps one from
   each of the last few weeks instead). If Sims or households have disappeared since, the older backup is kept
-  (marked **🛡 kept**) and you're told, so a save that went wrong can never push
+  (marked **kept**) and you're told, so a save that went wrong can never push
   out your last good copy (if the comparison can't be made, the older one is kept
   too). Backups made before a restore aren't cleared out by the usual rule either;
   the newest 3 kept and 3 before-restore backups stay, and older ones go to the
@@ -962,7 +972,7 @@ each version and backup is kept.
   maiden name in brackets ("Lothario (nee Goth)") is tried both ways, and **Undo
   notes** takes the imported notes away. Generation, ages, careers and the like come
   from your saves (generation from the legacy founder), so they aren't imported.
-- A 🍼 reminder to roll the pacifier in Create-a-Sim appears when the game opens.
+- A reminder to roll the pacifier in Create-a-Sim appears when the game opens.
 - **? Help** (top right) explains everything inside the app, in the same groups as the side bar, with a search box. Its **Tours** button has a short tour for each part.
 
 ### Studio
@@ -1007,7 +1017,7 @@ the last 3, 7 or 14 days instead.
 
 The tracker never sends your data anywhere (the phone view, if you turn it on,
 only answers your own devices at home). By itself it only fetches the update
-check on this GitHub page (you can turn it off in ⚙ Settings). Custom content
+check on this GitHub page (you can turn it off in Settings). Custom content
 pages on Mod The Sims are read only when you press a button (link a file, check
 for updates, show pictures, update), and then the tracker only tells Mod The
 Sims which page it wants, as "Sims 2 Tracker"; the links you make stay in your
@@ -1107,7 +1117,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   be told apart from the families the expansion packs add.
 - **TS2 Extender** is only known to run on the Steam Legacy Collection. When it
   was tried on the EA app's Ultimate Collection on 2 December 2026, the game
-  closed before its window opened (**↩ Undo** put it right); the Live link went
+  closed before its window opened (**Undo** put it right); the Live link went
   in at the same time, so it isn't known which caused it.
 - **The Live link in 7.30 and 7.31** (versions 4 and 5) didn't start in the game
   at all: if you updated it in one of those, update it again. Live link 6 (7.32)

@@ -363,6 +363,7 @@ class Watcher(threading.Thread):
         self.compacting = False    # the weekly compaction is running (audit SV4)
         self.unread = {}           # hood key -> records and parts the last read couldn't read (sims2data "unread")
         self.backup_result = {}    # hood key -> {"ok", "message", "at"} of the last backup
+        self.backup_progress = {}  # hood key -> how far the backup being made has got, 0-100 (Part 8, P12)
         self._backup_lock = threading.Lock()
         self._auto_lock = threading.Lock()
         self.compare_lock = threading.Lock()   # one backup check at a time (they share a folder)
@@ -400,7 +401,7 @@ class Watcher(threading.Thread):
                 where = self.store.play_near(f"{inst['id']}~", n["t"])
                 if where is None:
                     break   # not saved yet: wait for the game to save that household
-                self.store.add_note(where[0], f"family:{where[1]}", "🎮 " + n["text"], created=n["t"])
+                self.store.add_note(where[0], f"family:{where[1]}", "From the game: " + n["text"], created=n["t"])
                 if n["t"] != done:
                     done, done_texts = n["t"], set()
                 done_texts.add(n["text"])
@@ -570,7 +571,9 @@ class Watcher(threading.Thread):
                 log.warning("Backup of %s: kept the older backup (%s missing now)", key, kept[-1])
                 return kept[-1]
             # An automatic backup stops if the game starts meanwhile (it's made again after you play).
+            self.backup_progress[key] = 0
             made = savebackup.make_backup(path, self.data_dir, key, name, keep=keep, check=check,
+                                          progress=lambda done, total: self.backup_progress.__setitem__(key, savebackup.percent(done, total)),
                                           should_stop=self.game_started if auto else None)
             self.store.set_setting("backup_stamp:" + key, stamp)
             log.info("Neighbourhood backup made: %s", made)
@@ -601,6 +604,7 @@ class Watcher(threading.Thread):
             return False, self.backup_result[key]["message"]
         finally:
             self.backing_up = None
+            self.backup_progress.pop(key, None)
             self._backup_lock.release()
 
     def _auto_backup(self):
@@ -3671,14 +3675,16 @@ class Handler(BaseHTTPRequestHandler):
                                         "keep": self.store.setting("backup_keep", savebackup.KEEP_DEFAULT), "auto": self.store.setting("backup_auto", True),
                                         "data_copies": self.store.setting("data_copies", "auto"),
                                         "copy_dir": self.store.setting("backup_copy_dir"),
-                                        "last": dict(self.watcher.backup_result), "folder": os.path.join(self.watcher.data_dir, hoodversions.ROOT_NAME)})
+                                        "last": dict(self.watcher.backup_result), "backup_progress": dict(self.watcher.backup_progress),
+                                        "folder": os.path.join(self.watcher.data_dir, hoodversions.ROOT_NAME)})
             m = re.fullmatch(r"/api/hood/([^/]+)/backups", path)
             if m:
                 hood = self._hood(m.group(1))
                 if not hood:
                     return self._send(404, {"error": "no such neighbourhood"})
                 return self._send(200, {"backups": savebackup.list_backups(self.watcher.data_dir, hood),
-                                        "busy": self.watcher.backing_up == hood, "available": bool(self.watcher.hood_path(hood)),
+                                        "busy": self.watcher.backing_up == hood, "progress": self.watcher.backup_progress.get(hood),
+                                        "available": bool(self.watcher.hood_path(hood)),
                                         "auto": self.store.setting("backup_auto", True), "keep": self.store.setting("backup_keep", savebackup.KEEP_DEFAULT),
                                         "game": self.watcher.game_running, "last": self.watcher.backup_result.get(hood),
                                         "copy_dir": self.store.setting("backup_copy_dir")})

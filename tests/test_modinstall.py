@@ -652,7 +652,7 @@ class NotesIntoJournal(helpers.TempCase):
         w._bridge_notes()
         w._bridge_notes()     # twice: no duplicates
         notes = self.store.journal(hood).get("family:7", [])
-        self.assertEqual([n["text"] for n in notes], ["🎮 Daniel flirted with the maid"])
+        self.assertEqual([n["text"] for n in notes], ["From the game: Daniel flirted with the maid"])
         self.assertAlmostEqual(notes[0]["created"], t, places=0)
 
     def test_two_notes_in_the_same_second_are_both_kept(self):
@@ -674,7 +674,7 @@ class NotesIntoJournal(helpers.TempCase):
         w._bridge_notes()
         w._bridge_notes()
         self.assertEqual(sorted(n["text"] for n in self.store.journal(hood).get("family:7", [])),
-                         ["🎮 First", "🎮 Second, same second"])
+                         ["From the game: First", "From the game: Second, same second"])
 
 
     def test_a_flood_of_notes_in_one_second_isnt_added_again_and_again(self):

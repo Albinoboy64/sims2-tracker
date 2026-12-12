@@ -149,6 +149,35 @@ class BackupTests(TempCase):
             safefile.open_shared = real
         self.assertIn("face3d", seen)
 
+    def test_progress_rises_to_the_end_and_the_save_is_only_read(self):
+        """Part 8, P12: Back up now shows how far it has got. make_backup reports the bytes zipped so far after each
+        file, percent() turns that into 0-99 (never past the end if a file grows), and the save itself isn't touched."""
+        with open(os.path.join(self.hood, "Characters", "big.bin"), "wb") as f:
+            f.write(os.urandom(300_000))
+        before = {}
+        for dirpath, _, files in os.walk(self.hood):
+            for name in files:
+                p = os.path.join(dirpath, name)
+                with open(p, "rb") as f:
+                    before[p] = (os.stat(p).st_mtime_ns, f.read())
+        seen = []
+        savebackup.make_backup(self.hood, self.data, self.home, "Pleasantview", progress=lambda done, total: seen.append((done, total)))
+        self.assertEqual(len(seen), len(before))   # once per file
+        self.assertEqual([d for d, _ in seen], sorted(d for d, _ in seen))
+        self.assertEqual(seen[-1][0], seen[-1][1])   # every byte counted by the end
+        pcts = [savebackup.percent(d, t) for d, t in seen]
+        self.assertEqual(pcts, sorted(pcts))
+        self.assertEqual(pcts[-1], 99)
+        self.assertEqual(savebackup.percent(150, 100), 99)
+        self.assertEqual(savebackup.percent(5, 0), 0)
+        after = {}
+        for dirpath, _, files in os.walk(self.hood):
+            for name in files:
+                p = os.path.join(dirpath, name)
+                with open(p, "rb") as f:
+                    after[p] = (os.stat(p).st_mtime_ns, f.read())
+        self.assertEqual(after, before)
+
     def test_keeps_only_the_newest(self):
         self.backup()
         newest = self.backup()

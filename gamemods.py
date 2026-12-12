@@ -239,7 +239,7 @@ EVERY = ("legacy", "ultimate", "disc")
 RECOMMENDED = [
     {"id": "extender", "name": "TS2 Extender", "author": "LazyDuchess", "url": LINKS["extender"], "editions": EVERY,
      "what": "First-Born Syndrome, pink flashing, slow make-up in Create-a-Sim and \"too many iterations\" errors, and more.",
-     "note": "Install, update and Undo are above."},
+     "note": "Install, update and Undo are in Live."},   # (Part 8, P7: its one home)
     {"id": "objlimit", "name": "Object Limit Fix", "author": "spockthewok", "url": "https://github.com/spockthewok/TS2ObjectLimitFix",
      "editions": ("ultimate", "disc"), "what": "Build and Buy crashes once a game has a lot of custom content.",
      "note": "Its page was archived on 24 November 2026: it still downloads, but won't be updated.",

@@ -233,13 +233,24 @@ def _trim_safety(data_dir, key):
                 pass
 
 
+def percent(done, total):
+    """How far a backup has got, 0-99 while it's being made (100 only once it's done and checked): the total was
+    measured first, so a file the game grows meanwhile mustn't take it past the end. Part 8, P12."""
+    if not total:
+        return 0
+    return max(0, min(99, int(done * 100 / total)))
+
+
 def make_backup(hood_path, data_dir, key, hood_name, keep=KEEP_DEFAULT, check=None, progress=None, should_stop=None):
     """Zip the neighbourhood folder. Returns the backup's file name. Raises ValueError with a
     friendly message if it can't be done (e.g. the game saved while copying).
 
     check(previous_zip_path) -> a reason, or None: asked before older backups are cleared out.
     If the new backup has lost something the one before it had (Sims, households), that one is
-    kept, renamed with "(kept)", so a save that went wrong can't push out the last good copy."""
+    kept, renamed with "(kept)", so a save that went wrong can't push out the last good copy.
+
+    progress(bytes done, bytes in all) is called after each file is read into the zip (only read: the save's files
+    are opened shared and never written)."""
     before, count, size = _newest_change(hood_path)
     if not count:
         raise ValueError("That neighbourhood folder is empty.")
