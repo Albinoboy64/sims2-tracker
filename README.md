@@ -549,9 +549,17 @@ shows its description, and Lots shows the neighbourhood's own story.
   Object Limit Fix and Sim Shadow Fix (Ultimate Collection and disc copies),
   Abduction Reaction Fix and Sims2Pack Clean Installer (every copy), and Body
   Shop Installer (Legacy Collection only: its page warns it stops other editions
-  from starting). The tracker doesn't download or install these. It can't see
-  mods in your Downloads folder, so it never says one of them is installed; Sim
-  Shadow Fix is marked not needed when DXVK is next to the game.
+  from starting). The tracker doesn't download or install these. It knows them
+  by their files: Object Limit Fix and Body Shop Installer next to the game show as
+  found straight away; Sim Shadow Fix and Abduction Reaction Fix in Downloads show
+  as found after a Downloads check. A fix made for the other edition (Object Limit
+  Fix or Sim Shadow Fix on the Legacy Collection, Body Shop Installer on any other)
+  is marked "found, but not for this copy". Sim Shadow Fix is marked not needed
+  when DXVK is next to the game. Game mods also names the other add-ons it knows
+  next to the game (Visible Hood FX, the pink flashing fix, LazyDuchess' First-Born,
+  make-up lag and RPCLib files, in the game's folder or Sims2RPC's mods folder),
+  warns when one is made for another edition, and says when TS2 Extender already
+  does its job.
   **Live link:** an optional small script for TS2 Extender (TS2Tracker.lua)
   that only reads: the status line shows whether you're on a lot or in the
   neighbourhood view, and typing `trackernote` and a note in the cheat console
@@ -1165,14 +1173,18 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   played hasn't been checked in the game. With the Live link in, the household the
   game was playing counts as played; without it, each unit's own lot file is used.
 - **Gameplay mods by name:** the custom content check names Apartments and
-  Shopping on the Same Lot (since 7.31), but not yet Story Progression or Visit
-  Other Sims. Recognising a mod means reading its files once, and that needs each
-  one downloaded. Fix Subhood Selection only changes the game's menus, which the
-  check doesn't look at.
-- **Recommended fixes:** the tracker can't see mods in Downloads, so it can't say
-  whether Object Limit Fix, Sim Shadow Fix or Abduction Reaction Fix is installed,
-  or spot a fix made for the other edition. It can't yet tell whether Body Shop
-  Installer has been run either.
+  Shopping on the Same Lot (since 7.31) and Visible Hood FX (its program file and
+  its shaders), but not Story Progression or Visit Other Sims. Story Progression
+  is only shared on its author's Discord, and Visit Other Sims' own site has
+  gone (only copies other people uploaded are left), so neither can be read from
+  its author's own page. Fix Subhood Selection only changes the game's menus,
+  which the check doesn't look at.
+- **Recommended fixes, known exactly:** each fix is known by the exact files its
+  author's page gave on 12 December 2026. A copy re-saved by another tool, an
+  older or newer version, or a merged file isn't recognised: a program file with
+  the right name shows as "another version", and a package as an ordinary file.
+  Body Shop Installer is known by its folder (`EP9\CSBin`), read from its own
+  install script; no copy here has it installed, so that wasn't seen for real.
 - **Object Limit Fix on the Legacy Collection:** the Mod The Sims list points to
   TS2 Extender for this, but TS2 Extender's own notes never mention it, so the
   tracker doesn't say it's covered.
@@ -2182,6 +2194,27 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   makes the memories section unreadable (the limits are the record's own length);
   careers and majors from custom content are named from Downloads by the custom
   content check, else shown as "Custom career" (the stored value doesn't change).
+- Fixes and gameplay mods known by their files (12 Dec 2026, I-GF2, I-CC9; each
+  author's file read once with the owner's yes, never kept or shipped). In
+  Downloads, `knownmods.py` knows Sim Shadow Fix's four shades, both versions of
+  Abduction Reaction Fix and Visible Hood FX's three shader sets by "variants":
+  the hashes of their parts (read_package's BLAKE2b of each stored part). Sim
+  Shadow Fix replaces the game's material shader 0xFF03CFFC in group 0x1C0532FA,
+  and Visible Hood FX's shaders replace 0xFF439C10 and 0xFF9BE488 in the same
+  group (all in every pack's `Materials.package`), so `read_package` now keeps
+  material shaders (0xCD7FE87A) too, with a key and a hash each (cache version 4).
+  Each entry says which editions it suits; the Downloads check is told the copy's
+  edition and the program files next to it (`Handler._game_copy`). Next to the
+  game, `gamemods.PLUGINS` knows Object Limit Fix, TS2MemCapRemover (GitHub's
+  published SHA-256), Randomizer Fixes, CAS Makeup Lag Fix, RPCLib and Visible
+  Hood FX (read once) by SHA-256, then by file name, in TSBin and TSBin\mods;
+  all are made for the Ultimate Collection and disc copies' Mansion & Garden
+  program. Body Shop Installer (Inno Setup, Update 6) puts `TS2BodyShop.exe` in
+  `<game>\EP9\CSBin`, with `BodyShopHack.dll` and `BodyShopLauncher.exe` as
+  options and `unins000.exe` in the game folder; on a copy other than the Legacy
+  Collection only those two option files count, since that copy's own Body Shop
+  may have a CSBin too. Game mods marks a fix in Downloads found from the last
+  Downloads check's kept result (`Handler._downloads_known`).
 - Known mods (7.16, `knownmods.py`): the one table that recognises mods by their
   contents (object GUIDs and resource keys only they have), never by file name.
   Each entry lists the game resources it replaces, so a copy of the game without

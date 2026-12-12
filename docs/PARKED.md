@@ -11,6 +11,15 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here and in the other ready lists went out in 7.84 and 7.85 (12 Dec 2026).
 
+- "The Downloads check knows Sim Shadow Fix, Abduction Reaction Fix and Visible Hood FX's shaders by what's inside
+  them, even renamed, and says which version you have. It tells you when two versions of one fix are in, since only
+  one can work." (known fixes)
+- "A fix made for the other edition is pointed out: Sim Shadow Fix or Visible Hood FX on the Legacy Collection in
+  Downloads, and Object Limit Fix and other Ultimate Collection add-ons next to a Legacy Collection game." (known fixes)
+- "Game mods names the add-ons it knows next to the game, such as Object Limit Fix and Visible Hood FX, and says when
+  TS2 Extender already does one's job. Recommended fixes shows the ones you have as found, including Body Shop
+  Installer and the fixes in Downloads after a Downloads check." (known fixes)
+
 ## Video editor: later
 
 - **Your own video files** (phone clips and other MP4s), as clips. Set aside by the owner's choice on 12 Dec 2026
@@ -99,32 +108,14 @@ None waiting.
 
 ## Waiting on downloads
 
-Each of these needs every fix it covers downloaded once, to read its fingerprint. Downloads need the owner's OK,
-file by file (say what the file is, where it comes from and roughly how big it is).
-
-- **I-CC9: fixes made for the other edition.** Warn when a fix made for the other edition (Ultimate or Legacy) is
-  in Downloads, using the masterlist's per-edition fixes and the known-mods list (`knownmods.py`).
-- **I-GF2: spot the recommended fixes.** Recognise each fix in `gamemods.RECOMMENDED` by its contents, including
-  the wrong version for the game. Sim Shadow Fix and Abduction Reaction Fix are Downloads packages, so they would go
-  in `knownmods.py`. Object Limit Fix is an `.asi` file in TSBin whose name isn't published. Body Shop Installer
-  probably leaves a Body Shop folder (CSBin) in the Legacy Collection; check on a copy that has it.
-
-- **Gameplay mods by name:** recognise Story Progression (LazyDuchess; from her Discord), Visit Other Sims (Chris
-  Hatch) and Visible Hood FX (Spockthewok) in `knownmods.py`, by their contents. (Apartments and Shopping on the Same
-  Lot is known since 7.31; Fix Subhood Selection is UI files only, which the check doesn't read.) None of them changes what the tracker reads, so this only adds
-  their names and notes to the custom content check.
-
+The rest of this list was built on 12 Dec 2026 (fixes known by their files, fixes for the other edition, Visible
+Hood FX). These two wait on files only the owner can give:
+- **Story Progression (LazyDuchess) and Visit Other Sims (Chris Hatch) by their contents.** Neither has an author's
+  own page to read from: Story Progression is only shared on LazyDuchess' Discord, and Visit Other Sims' home
+  (BackAlleySims, Chris Hatch's area) has gone, leaving only copies other people uploaded, which the download rule
+  doesn't allow. If the owner has either one's files, reading them once adds them to `knownmods.py` like the others.
 - **Import more spreadsheet kinds** (from the 7.56 audit): SimPE's exported Sims file and Pleasant Sims' Extended
-  sheet. Needs a sample of each to test with; worth it only if the owner uses either.
-- **Part 5 of the 3D plan (closing pass):**
-  - "Relaxing in bed is back for children and toddlers, at their size, in Scene and Whole body." (Studio 1.06)
-  - "An animation that plays once ends on its true last pose, the one the game holds, rather than a frame early."
-    (Studio 1.06)
-  - "A hand held against the Sim's other hand lands on it, and a hand a sofa pose holds on the thigh keeps its
-    place there." (Studio 1.06)
-  - "The bigger view carries on an animation when it's drawn again, rather than starting it over." (tracker)
-  - "An elder past the end of their age bar shows “no Sim days left”, and Live calls an aspiration meter at −99 or
-    lower Failure." (tracker)
+  sheet. Needs a sample of each to test with; worth it only if the owner uses either (asked 12 Dec 2026).
 
 ## Photo studio: in the Studio plan
 

@@ -12,7 +12,19 @@ Decoded on 3 Dec 2026 from the mods themselves (Mod The Sims and the creators' o
 - CJH's Community Time (stand-alone): its token object 0xEC191A3C;
 - LD's TimeSync with CJ's Smarter EP Check and the season-sync and anti-late tokens.
 Other mods (Part 3's game fixes) add entries here instead of keeping a list of their own. No mod code is ever run.
+
+Read on 12 Dec 2026 (owner's yes, file by file; each read once in memory and never kept, so only the hashes below are):
+- Sim Shadow Fix by Nopke (Mod The Sims d/569585, 2 Jan 2025 upload): one material shader in each of its four shades;
+- Abduction Reaction Fix by kestrellyn (Mod The Sims d/634378, 25 Oct 2019): a tree table and two behaviours, in two
+  versions that differ in one behaviour;
+- Visible Hood FX 2.1.0 by spockthewok (its GitHub release, 24 Nov 2026): the optional shaders that go with its program
+  file next to the game (gamemods.PLUGINS knows that file), in three sets.
+"Variants" hashes are read_package's: the first 24 hex digits of BLAKE2b over each part's stored bytes, so a copy
+that's been re-saved by a tool that packs parts differently isn't recognised (it then shows as an ordinary file).
 """
+MATSHAD = 0xCD7FE87A          # a material shader (ccscan.read_package keeps each one's key and hash)
+EVERY = ("legacy", "ultimate", "disc")
+EDITION_WORDS = {"legacy": "the Legacy Collection", "ultimate": "the Ultimate Collection", "disc": "disc copies"}
 BHAV, BCON = 0x42484156, 0x42434F4E
 
 # How to spot each part: "guids" are OBJD GUIDs (offset 0x5C), "keys" are (type, group, instance) only that part has,
@@ -63,6 +75,38 @@ KNOWN = [
                                              (0x7F67FE05, 0x2026), (0x7F67FE05, 0x2035), (0x7F2C2FB1, 0x100D))},
      "what": "Lets shop objects such as cash registers and clothes racks work on apartment lots, with their staff.",
      "tracker": "Nothing to do: the lot stays an apartment lot in the save, and the tracker shows it that way."},
+    # Recommended fixes (gamemods.RECOMMENDED) in Downloads, known by their exact parts (I-GF2), and the editions each
+    # suits (I-CC9: the masterlist says to skip Sim Shadow Fix "if playing with DXVK or Legacy Edition").
+    {"id": "nopke_shadow", "name": "Sim Shadow Fix by Nopke", "kind": "game fix", "recommended": "shadow",
+     "editions": ("ultimate", "disc"), "one_choice": True,
+     "variants": {"Maxis match": {"a77a7c8b84a879f161f7d655"}, "dark": {"0d1aeb2eff049c1eafac8c99"},
+                  "medium": {"cdd00c56bea7331d05ac832c"}, "light": {"47d4288038e36965cc341442"}},
+     "what": "Sims' and pets' shadows indoors show properly on newer graphics cards, instead of as black boxes.",
+     "not_for": {"legacy": "The Legacy Collection doesn't need it: its shadows already show properly. It replaces the game's "
+                           "own shadow shader, so you get its shadows instead of the game's."},
+     "action_not_for": "Nothing has to change. Put it aside (with the game closed) if you'd rather have the game's own shadows.",
+     "tracker": "Nothing to do."},
+    {"id": "kestrellyn_abduction", "name": "Abduction Reaction Fix by kestrellyn", "kind": "game fix", "recommended": "abduction",
+     "editions": EVERY, "one_choice": True,
+     "variants": {"everyone awake comes to watch": {"627e5c9c1ae9973aaafc48a0", "74b610f2c51607d10aa3d17e", "d69dd149fdd2d1b697458921"},
+                  "Sims who are awake finish what they're doing": {"627e5c9c1ae9973aaafc48a0", "ede7fc19721c326ae23548f5",
+                                                                  "d69dd149fdd2d1b697458921"}},
+     "what": "After an alien abduction the household isn't woken and left standing about: Sims who are awake go to the "
+             "telescope, and sleepers stay asleep.",
+     "tracker": "Nothing to do."},
+    # Visible Hood FX (gameplay mods by name) is a program file next to the game (gamemods.PLUGINS "vhfx"); these are
+    # its optional shaders: an edited lot edge shader so its decals don't draw over roads. One set, by the sky mod used.
+    {"id": "spock_vhfx_shaders", "name": "Visible Hood FX shaders by spockthewok", "kind": "gameplay mod part",
+     "editions": ("ultimate", "disc"), "one_choice": True, "program": "vhfx", "program_file": "TS2VisibleHoodFX.asi",
+     "variants": {"for the game's own sky": {"fd215b1fa27bdd195823a1e7", "2e6cbe873fb36e9312ec01e1"},
+                  "for Sky Fix": {"38fee6157429a3e1e8638049", "c8ff143240e1151681d967a6"},
+                  "for Dreadpirate's shader fixes": {"1a3a6d6535e95e036cc446a3", "c8ff143240e1151681d967a6"}},
+     "what": "Optional shaders for Visible Hood FX, which shows the neighbourhood's bridges, effects and decals around a lot. "
+             "They stop its decals drawing over roads.",
+     "plural": True,
+     "not_for": {"legacy": "Its program file doesn't work on the Legacy Collection, so these shaders do nothing useful here."},
+     "action_not_for": "Put them aside, with the game closed.",
+     "tracker": "Nothing to do."},
 ]
 BY_ID = {m["id"]: m for m in KNOWN}
 
@@ -72,25 +116,60 @@ AWAY_TOKENS = {0x008ED409: "nopke_ct", 0xEC191A3C: "cjh_ct"}
 TIMESYNC_TOKENS = {0x6DD03315, 0x500D3795, 0x98E62FA5, 0xF42AC646}
 
 
-def find(files, game=None):
-    """The known mods in a Downloads folder. `files` is {file: (behaviour keys {(type, group, instance)}, object GUIDs)}
-    for every package the scan read; `game` a ready ccscan.GameIndex (or None). Returns one entry per known mod found:
+def _variants(m, digests):
+    """Which of a mod's versions one file holds: ([versions it holds whole], edited) where edited means it holds at
+    least half of some version's parts but no version whole (an edited copy, or one put together from two)."""
+    whole, half = [], False
+    for name, parts in m.get("variants", {}).items():
+        n = len(parts & digests)
+        if n == len(parts):
+            whole.append(name)
+        elif n * 2 >= len(parts) and n:
+            half = True
+    return whole, half and not whole
+
+
+def find(files, game=None, copy=None):
+    """The known mods in a Downloads folder. `files` is {file: (behaviour keys {(type, group, instance)}, object GUIDs
+    [, part hashes])} for every package the scan read; `game` a ready ccscan.GameIndex (or None); `copy` what's known
+    about the copy of the game: {"edition": "legacy" | "ultimate" | "disc" | other, "programs": {gamemods.PLUGINS ids
+    next to the game} or None when the program folder wasn't found}. Returns one entry per known mod found:
     {id, name, kind, files, time_mod, job, missing (game parts it changes that this copy hasn't got), lacking (parts it
-    comes with that aren't there), alone (a settings file without its mod)}."""
+    comes with that aren't there), alone (a settings file without its mod), versions ({file: [versions]}), edited
+    (files holding an edited copy), other_edition (this copy's edition, when the mod isn't made for it), no_program
+    (its program file isn't next to the game)}."""
+    copy = copy or {}
+    edition = copy.get("edition")
     out = []
     for m in KNOWN:
-        hit = [f for f, (keys, guids) in files.items()
-               if (m.get("guids") and guids & m["guids"]) or (m.get("keys") and keys & m["keys"])
-               or (m.get("keys_most") and len(keys & m["keys_most"]) * 5 >= len(m["keys_most"]) * 4)]
+        hit, versions, edited = [], {}, []
+        for f, rec in files.items():
+            keys, guids = rec[0], rec[1]
+            digests = rec[2] if len(rec) > 2 else set()
+            if m.get("variants"):
+                whole, half = _variants(m, digests)
+                if whole or half:
+                    hit.append(f)
+                    versions[f] = whole
+                    if half:
+                        edited.append(f)
+                continue
+            if ((m.get("guids") and guids & m["guids"]) or (m.get("keys") and keys & m["keys"])
+                    or (m.get("keys_most") and len(keys & m["keys_most"]) * 5 >= len(m["keys_most"]) * 4)):
+                hit.append(f)
         if not hit:
             continue
         e = {"id": m["id"], "name": m["name"], "kind": m["kind"], "files": hit, "time_mod": bool(m.get("time_mod")),
              "timesync": bool(m.get("timesync")), "job": m.get("job", ""), "missing": [], "missing_named": [], "lacking": [],
-             "alone": False}
+             "alone": False, "versions": versions, "edited": edited, "other_edition": None, "no_program": False}
         if game is not None and getattr(game, "behaviour", None) is not None:
             gone = [(g, i, what) for (t, g, i), what in m.get("changes", {}).items() if not game.changes(t, g, i)]
             e["missing"] = ["%08X-%04X" % (g, i) for g, i, _ in gone]
             e["missing_named"] = [what for _, _, what in gone if what]
+        if edition in EVERY and m.get("editions") and edition not in m["editions"]:
+            e["other_edition"] = edition
+        elif m.get("program") and copy.get("programs") is not None and m["program"] not in copy["programs"]:
+            e["no_program"] = True
         out.append(e)
     found = {e["id"] for e in out}
     for e in out:
@@ -98,6 +177,11 @@ def find(files, game=None):
         e["lacking"] = [BY_ID[n]["name"] for n in m.get("needs", []) if n not in found]
         e["alone"] = bool(m.get("part_of")) and m["part_of"] not in found
     return out
+
+
+def _editions(eds):
+    words = [EDITION_WORDS[x] for x in EVERY if x in eds]
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
 
 
 def findings(known, order):
@@ -126,9 +210,32 @@ def findings(known, order):
         if e["lacking"]:
             out.append(("known_part", "note", e["files"], f"{e['name']} usually comes with {', '.join(e['lacking'])}, which isn't in Downloads.",
                         "It may still work, but it was made to be used with it: add it back from the same download if things go wrong.", {}))
+        if e.get("other_edition"):
+            out.append(("other_edition", "note", e["files"],
+                        f"{e['name']} {'are' if m.get('plural') else 'is'} made for {_editions(m['editions'])}, and this copy is {EDITION_WORDS[e['other_edition']]}. "
+                        + m.get("not_for", {}).get(e["other_edition"], ""), m.get("action_not_for", "Put it aside, with the game closed."), {}))
+        elif e.get("no_program"):
+            out.append(("known_part", "note", e["files"],
+                        f"{e['name']} are here, but its program file ({m['program_file']}) isn't next to the game, so they do nothing useful.",
+                        f"Add {m['program_file']} from the same download next to the game (Game mods in Live lists what's there), "
+                        "or put these aside.", {}))
+        vers = e.get("versions") or {}
+        chosen = sorted({v for f in e["files"] for v in vers.get(f, [])})
+        if m.get("one_choice") and len(chosen) > 1:
+            files = sorted(e["files"], key=lambda f: order.get(f, 0))
+            last = next((vers[f][-1] for f in reversed(files) if vers.get(f)), chosen[-1])
+            out.append(("known_choice", "note", files,
+                        f"{len(chosen)} versions of {e['name']} are in Downloads ({', '.join(chosen)}), and only one can work: "
+                        f"you get “{last}”, the one the game reads last.",
+                        "Keep the one you want and put the others aside, with the game closed.",
+                        {"items": [f"{', '.join(vers.get(f) or ['edited copy'])}: {f}" for f in files][:12]}))
+        if e.get("edited"):
+            out.append(("known_part", "note", e["edited"],
+                        f"This looks like an edited copy of {e['name']}: it has most of its parts, but not all of them as they came.",
+                        "If the fix doesn't seem to work, download it again from its own page.", {}))
         if m.get("part_of"):
             continue
-        detail = f"{e['name']}: {m['what']}"
+        detail = f"{e['name']}" + (f" ({', '.join(chosen)})" if len(chosen) == 1 else "") + f": {m['what']}"
         if e["missing"]:
             named = e.get("missing_named") or []
             n = len(e["missing"])
