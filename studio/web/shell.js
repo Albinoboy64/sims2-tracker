@@ -29,6 +29,19 @@
     + `<span class="ic-slot" data-ic="video" aria-hidden="true"></span><span class="lbl">Videos</span></button>`);
   drawIcons(group);
   $("#videosBtn").onclick = () => { if (data) Studio.scene({videos: true}); };
+  // (Make for the game, stage 1) one screen for everything Studio makes for the game, opened in this page
+  group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="makerBtn" type="button" title="New colours of hair, clothes and furniture for the game">`
+    + `<span class="ic-slot" data-ic="edit" aria-hidden="true"></span><span class="lbl">Make for the game</span></button>`);
+  drawIcons(group);
+  $("#makerBtn").onclick = () => { if (data) Studio.maker({}); };
+  let makerP = null;
+  Studio.maker = async (opts = {}) => {
+    try {
+      makerP ||= script("/studio/maker.js");
+      await makerP;
+    } catch (e) { makerP = null; return toast(`Couldn't open Make for the game: ${e.message}. Try again.`, true); }
+    await window.StudioMaker.open({hood: current, ...opts});
+  };
 
   // ---- opening a part
   Studio.open = (part, opts = {}) => {
@@ -37,6 +50,7 @@
     if (part === "babies") return openPanel({kind: "baby", a: opts.a, b: opts.b});
     if (part === "scene") return Studio.scene(opts);
     if (part === "videos") return Studio.scene({...opts, videos: opts.videos || true});
+    if (part === "maker") return Studio.maker(opts);
   };
   // Scene and its maths are loaded the first time Scene opens (Faces and Babies never load them)
   let loading = null;
@@ -79,6 +93,7 @@
       await loading;
     } catch (e) { loading = null; return toast(`Couldn't open Scene: ${e.message}. Try again.`, true); }
     await window.StudioScene.open(opts);
+    if (opts.maker) window.StudioScene.forMaker(opts.maker);   // (from Make for the game: Sims from photos, songs)
   }
   if (IN_WINDOW) {
     // (Studio's own window: its name in the title bar, Scene opened once the neighbourhood is read, what the tracker's

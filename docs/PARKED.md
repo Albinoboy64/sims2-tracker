@@ -9,15 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here and in the other ready lists went out in 7.84 (12 Dec 2026).
-
-## What's new lines ready (video editor, Studio 1.07)
-
-- "Studio has a video editor: Videos, in the side bar. Put Scene clips, music videos, pictures, titles and music
-  together, trim and reorder them, join them with cross-fades, and save the whole thing as one MP4." (Studio 1.07)
-- "In Scene, Save picture has Add to my video: the timeline, what's playing or a still picture becomes a clip of your
-  video, drawn frame by frame so nothing is skipped." (Studio 1.07)
-- Tour steps: the video editor's own Help tour (picture, timeline, Add…, a join, Make the video).
+Everything waiting here and in the other ready lists went out in 7.84 and 7.85 (12 Dec 2026).
 
 ## Video editor: later
 
@@ -29,14 +21,7 @@ Everything waiting here and in the other ready lists went out in 7.84 (12 Dec 20
 
 ## Small tidy-ups
 
-- **For the next release, from the Part 6 Downloads work:** add to What's new: "Custom content: the Damaged files
-  check now follows the game's own loader. It says which files the game won't open, which can crash it while it
-  loads, and which open with only some parts missing." and "Small fixes: a damaged backup file now says it's
-  damaged when you compare or restore it, one damaged record no longer blanks a neighbourhood map, and one
-  damaged Sim no longer makes a neighbourhood take minutes to open." and "Custom content: the check now knows
-  which of two clashing files the game really uses (names in brackets or with _ load later than it used to say),
-  and Load last picks names that really load last. It also points out a file that lists the same part twice,
-  and a Downloads folder on a memory stick, where it can't tell which clashing file wins." Take this off when that release is made.
+None waiting.
 
 ## Waiting on a later turn (3D plan A: dances)
 
@@ -198,15 +183,6 @@ From the Part 6 research (notes G1-G6) and Part 8. Proof: `tools/expected/part9-
 - **Amounts and categories in want names** (moved from "Waiting on game research"): "Buy $category at least $$int"
   holds a value such as 10045 that isn't known to be money, so the owner chose to leave such numbers out ("Buy something pricey");
   real money wants keep "§N" ("Earn §5,000").
-
-## What's new lines ready (game stability check, approved by the owner 12 Dec)
-
-For the release that includes the game stability check; the owner decides when. Take each off when it's released.
-- "Game stability, at the top of the Downloads check and in the side bar: the memory limit, pink soup and graphics
-  memory for your copy of the game, each saying how sure it is."
-- "After a crash, the tracker explains it from the game's own crash report: where it happened, how much memory was
-  in use, and which files arrived in Downloads the day before, with Set aside and Undo."
-- "Today shows a card after a crash, and the Save check says when the last crash was in that neighbourhood."
 
 ## Game stability check: later, each only with the owner's yes
 

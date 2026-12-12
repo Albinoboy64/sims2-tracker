@@ -101,9 +101,9 @@
       eq(stg.body.parts[0].mesh.rig, undefined, "the piece itself unchanged");
     });
 
-    await check("Studio: the side bar's Studio group has Faces, Babies, Scene and Videos", async () => {   // (Part 7; 1.07: Videos)
+    await check("Studio: the side bar's Studio group has Faces, Babies, Scene, Videos and Make for the game", async () => {   // (Part 7; 1.07: Videos; Make for the game, stage 1)
       ok(!q("#babyBtn").hidden && !q("#facesBtn").hidden, "Faces and Babies in the side bar");
-      eq([...q("#studioGroup").querySelectorAll(".rail-item:not([hidden])")].map(b => b.querySelector(".lbl").textContent), ["Faces", "Babies", "Scene", "Videos"], "the Studio group");
+      eq([...q("#studioGroup").querySelectorAll(".rail-item:not([hidden])")].map(b => b.querySelector(".lbl").textContent), ["Faces", "Babies", "Scene", "Videos", "Make for the game"], "the Studio group");
       eq(q("#sceneBtn").getAttribute("aria-keyshortcuts"), "D", "Scene's key");
       ok(!q("#studioBtn") && !q("#studioMore") && !q("#studioMenu"), "no Studio button or menu of parts");
     });
@@ -1094,6 +1094,58 @@
       const x = {rec: {guid: "g1"}}, y = {rec: {guid: "g2"}}, x2 = {rec: {guid: "g1"}};
       eq([StudioScene.gdSeedKey(x, [x, y], "rave", 3), StudioScene.gdSeedKey(y, [x, y], "rave", 3)], ["g1|rave|3", "g2|rave|3"], "seeds as before for Sims there once");
       eq(StudioScene.gdSeedKey(x2, [x, y, x2], "rave", 3), "g1|rave|3|1", "a second copy of one Sim gets a seed of its own");
+      await closeScene();
+    });
+    await check("Studio: Make for the game opens from the side bar, lists every kind, and closes with Escape", async () => {
+      ok(q("#makerBtn"), "the side bar has Make for the game");
+      q("#makerBtn").click();
+      await until(() => q("#studioMaker") && typeof StudioMaker?.open === "function", "Make for the game");
+      ok(scripts().includes("/studio/maker.js"), "maker.js loaded");
+      eq(qa("#studioMaker [data-mk-kind]").length, StudioMaker.KINDS.length, "one card a kind");
+      ok(qa("#studioMaker [data-mk-kind]:disabled").every(b => StudioMaker.KINDS.find(k => k.key === b.dataset.mkKind).status === "later"), "only the later kinds are switched off");
+      ok(q('#studioMaker [data-mk-kind="furniture"] .mk-status.ready'), "furniture colours are ready");
+      ok(qa("#mkUndo, #mkRedo, #mkCheck, #mkPut").every(b => b.hidden), "nothing to undo, check or put in the game before something is chosen");
+      await until(() => /Nothing yet|Undo|Couldn't/.test(q("#mkMade")?.textContent || "") && !q("#mkMade .prog"), "the You've made list");
+      q('#studioMaker [data-mk-kind="hair"]').click();
+      await until(() => q("#mkFind") && StudioMaker.state.items !== null, "the hairstyles");
+      ok(qa("#studioMaker [data-mk-from]").length === 4, "start from the game, Downloads, a Sim in Scene or a photo");
+      ok(/3D files|Couldn't|Nothing/.test(q("#mkBody").textContent), "the test game's missing 3D files are said plainly");   // (the test game has none)
+      q("#mkHome").click();
+      ok(q('#studioMaker [data-mk-kind="hair"]') && !q("#mkFind"), "All kinds goes back to the start");
+      key("Escape", q("#mkClose"));
+      await until(() => !q("#studioMaker"), "Escape to close it");
+    });
+    await check("Studio: Make for the game's layers: patterns, the player's picture and paint, and the 3D view's ids moved", async () => {
+      if (!window.StudioMaker) { q("#makerBtn").click(); await until(() => q("#studioMaker"), "Make for the game"); key("Escape", q("#mkClose")); await until(() => !q("#studioMaker"), "closed"); }
+      const MK = StudioMaker, r = MK.fresh("#204060");
+      eq(MK.layerOf(r, 0), null, "a plain colour has no layer");
+      r.pattern = {kind: "stripes", colour: "#ff0000", size: 32};
+      const lay = MK.layerOf(r, 0), d = lay.getContext("2d").getImageData(0, 0, lay.width, lay.height).data;
+      eq([lay.width, lay.height], [256, 256], "the layer is the picture's size (256 without a plan)");
+      ok(d[3] === 255 && d[0] === 255 && d[4 * 20 + 3] === 0, "stripes: red, then see-through");
+      for (const kind of ["checks", "dots"]) {
+        r.pattern.kind = kind;
+        const px = MK.layerOf(r, 0).getContext("2d").getImageData(0, 0, 256, 256).data;
+        let on = 0;
+        for (let i = 3; i < px.length; i += 4) on += px[i] > 0;
+        ok(on > 256 * 256 * 0.1 && on < 256 * 256 * 0.9, `${kind} cover part of the picture (${on})`);
+      }
+      const st = {body: {parts: [{mesh: {pos: "a-1"}, tex: "t-a"}, {mesh: {pos: "x"}, tex: {coat: [["t-a", "t-m", 1]]}}]}, hair: {tex: ["h-b", "t-a"]}};
+      eq(MK.remap(st, new Map([["t-a", "mk1-0"], ["h-b", "mk1-1"]])), {body: {parts: [{mesh: {pos: "a-1"}, tex: "mk1-0"}, {mesh: {pos: "x"}, tex: {coat: [["mk1-0", "t-m", 1]]}}]}, hair: {tex: ["mk1-1", "mk1-0"]}},
+         "every texture id moved, meshes left alone");
+      const cv = Object.assign(document.createElement("canvas"), {width: 20, height: 20}), g = cv.getContext("2d");
+      g.fillStyle = "#336699"; g.fillRect(0, 0, 20, 20);
+      eq(MK.colourAt(g, 10, 10, 20, 20), "#336699", "a photo's colour at a point");
+    });
+    await check("Studio: Scene's File menu opens Make for the game", async () => {
+      await Studio.scene({});
+      await until(() => sceneOpen() && q("#scRecolour"), "Scene");
+      ok(/Make for the game/.test(q("#scRecolour").textContent), "the menu says Make for the game");
+      q("#scMoreMenu").click(); q("#scRecolour").click();
+      await until(() => q("#studioMaker"), "Make for the game over Scene");
+      key("Escape", q("#mkClose"));
+      await until(() => !q("#studioMaker"), "closed again");
+      ok(sceneOpen(), "Scene is still open under it");
       await closeScene();
     });
     // ---- (1.07) the video editor (videoedit.js)

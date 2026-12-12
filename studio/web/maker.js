@@ -1,0 +1,693 @@
+/* Sims 2 Tracker Studio: Make for the game (stage 1, docs/CONTENT_MAKER_PROPOSAL.md).
+
+   One screen for everything Studio makes for the game. Stage 1 makes new colours of the game's own hair, clothes and
+   furniture (studio/recolour.py, studio/furniture.py), painted by a recipe (studio/paint.py): one colour, or two as
+   streaks, ombré or tips, with a pattern, the player's own picture and paint by hand laid over it, the colours picked
+   by hand or from a photo. Photo Sims and songs, made in Scene, are listed here too with everything else Studio put in
+   the game, each with Undo.
+
+   The thing is drawn in 3D as it is changed: hair and clothes on a stand-in Sim of the right age and sex, furniture on
+   its own. Each painted picture is put in the 3D view's texture store (F3D_TEX, index.html) under an id of its own and
+   the drawing's ids moved to it, so the view never fetches it. Put in the game goes through the server's one way to
+   write (MadeFolder.save: the game closed, checked twice, recorded, Undo). Furniture colours passed their in-game
+   test on 12 Dec 2026; the server still says per plan whether a kind may go in the game ("tested"). */
+(() => {
+  "use strict";
+  // ---------------------------------------------------------------- what can be made
+  const KINDS = [
+    {key: "hair", title: "Hair colours", text: "Any hairstyle in your own colours: even, streaks, ombré or tips, a pattern or your own picture.", status: "ready"},
+    {key: "clothes", title: "Clothes colours", text: "Tops, bottoms and full outfits in new colours, patterns or a picture of your own.", status: "ready"},
+    {key: "furniture", title: "Furniture colours", text: "A new colour for a sofa, bed or any piece with the game's colour choices.", status: "ready"},
+    {key: "sims", title: "Sims from photos", text: "A Sim made from a photo, into the Sim Bin. Made in Scene.", status: "ready", scene: "photo"},
+    {key: "songs", title: "Songs on the radio", text: "Your own song on one of the game's stations. Made in Scene.", status: "ready", scene: "song"},
+    {key: "skins", title: "Skins", text: "Skin tones of your own.", status: "later"},
+    {key: "makeup", title: "Make-up and eyes", text: "Eye colours, lipstick, eye shadow and blush.", status: "later"},
+    {key: "walls", title: "Walls and floors", text: "Wallpapers and floor coverings from a picture.", status: "later"},
+    {key: "shapes", title: "New hairstyles and clothes", text: "New shapes, not only colours.", status: "later"}];
+  const STATUS = {ready: ["ready", "Ready"], test: ["test", "Needs a game test"], later: ["no", "Later"]};
+  const STYLES = [["even", "Even"], ["streaks", "Streaks"], ["ombre", "Ombré"], ["tips", "Tips"]];
+  const PATTERNS = [["none", "None"], ["stripes", "Stripes"], ["checks", "Checks"], ["dots", "Dots"]];
+  const VIEWS = [["Front", 0], ["Side", Math.PI / 2], ["Back", Math.PI]];
+  const PREVIEW = 256, HISTORY = 30, LAYER_MAX = 1024;
+  const PARTS = {TXTR: ["picture", "pictures"], TXMT: ["material", "materials"], GZPS: ["Create-a-Sim entry", "Create-a-Sim entries"],
+                 BINX: ["catalogue entry", "catalogue entries"], "3IDR": ["list of links", "lists of links"], MMAT: ["colour choice", "colour choices"]};
+  const MADE = [   // (everything Studio put in the game, the same routes as Scene's own list)
+    {key: "recolours", list: "/api/studio/recolours", undo: "/api/studio/recolour/undo", title: "Colours",
+     name: r => r.what || r.file},
+    {key: "sims", list: "/api/studio/photosim/ingame", undo: "/api/studio/photosim/ingame/undo", title: "Sims in the Sim Bin",
+     name: r => (r.what || r.file).replace(/^Sims 2 Tracker /, "")},
+    {key: "songs", list: "/api/studio/gamesongs", undo: "/api/studio/gamesong/undo", title: "Songs on the radio",
+     name: r => `“${r.file.replace(/\.(mp3|wav)$/i, "").replace(/^Sims 2 Tracker /, "")}” on ${r.station_name}`}];
+
+  const M = {open: false, box: null, hood: "", kind: "", from: "game", find: "", items: null, total: 0, item: null, plan: null,
+             recipes: [], at: 0, age: "", sex: "f", stage: null, view: null, yaw: 0, turning: 0, gen: 0, pics: null, tone: "",
+             undo: [], redo: [], check: null, tab: "game", small: true, name: "", busy: false, msg: "", made: null, madeErr: [],
+             photo: null, pickFor: "colour", paintOn: false, brush: {colour: "#ffffff", size: 12, rub: false}, dirty: false,
+             err: "", preset: null, scene: null};
+  const $m = s => M.box?.querySelector(s);
+  const hex = c => "#" + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+  const rgb = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
+  const why = e => { const t = String(e?.message || e || "the tracker didn't answer"); return (t[0].toLowerCase() + t.slice(1)).replace(/[.\s]*$/, ""); };
+  const errP = t => `<p class="hint sc-err" role="alert">${esc(t)}</p>`;
+  const say = t => `<p class="hint">${esc(t)}</p>`;
+
+  // ---------------------------------------------------------------- a recipe for each picture
+  function fresh(colour = "#3a5fcd") {
+    return {keep: false, style: "even", colour, second: "#e8d8b0", amount: 50, start: "",
+            pattern: {kind: "none", colour: "#ffffff", size: 32}, picture: null, paint: null};
+  }
+  // (what Undo keeps: everything but the painting, which is kept as a copy of its pixels)
+  const snap = () => JSON.stringify(M.recipes.map(r => ({...r, paint: null, picture: r.picture ? {...r.picture, img: null} : null})));
+  const paints = () => M.recipes.map(r => r.paint ? r.paint.getContext("2d").getImageData(0, 0, r.paint.width, r.paint.height) : null);
+  function remember() {
+    M.undo.push({s: snap(), p: paints(), imgs: M.recipes.map(r => r.picture?.img || null)});
+    if (M.undo.length > HISTORY) M.undo.shift();
+    M.redo = []; M.dirty = true; M.check = null; M.ver = (M.ver || 0) + 1;
+    topBar();
+  }
+  function restore(st) {
+    const list = JSON.parse(st.s);
+    M.recipes = list.map((r, k) => {
+      if (r.picture) r.picture.img = st.imgs[k];
+      if (st.p[k]) { const cv = canvasOf(st.p[k].width, st.p[k].height); cv.getContext("2d").putImageData(st.p[k], 0, 0); r.paint = cv; }
+      return r;
+    });
+    M.check = null;
+  }
+  function step(back) {
+    const from = back ? M.undo : M.redo, to = back ? M.redo : M.undo;
+    if (!from.length) return;
+    to.push({s: snap(), p: paints(), imgs: M.recipes.map(r => r.picture?.img || null)});
+    restore(from.pop()); M.ver = (M.ver || 0) + 1;
+    draw(); look();
+  }
+  const canvasOf = (w, h) => Object.assign(document.createElement("canvas"), {width: w, height: h});
+  const sizeOf = k => { const s = M.plan?.textures[k]?.size || [256, 256]; const f = Math.min(1, LAYER_MAX / Math.max(...s)); return [Math.max(1, Math.round(s[0] * f)), Math.max(1, Math.round(s[1] * f))]; };
+
+  // The layer laid over a picture's colours: the pattern, then the player's own picture, then what they painted, on a
+  // see-through canvas the size of the game's picture. Null when there's nothing on it.
+  function layerOf(r, k) {
+    const has = r.pattern.kind !== "none" || r.picture?.img || r.paint;
+    if (!has) return null;
+    const [w, h] = sizeOf(k), cv = canvasOf(w, h), g = cv.getContext("2d");
+    drawPattern(g, w, h, r.pattern);
+    if (r.picture?.img) {
+      const im = r.picture.img, s = r.picture.scale / 100 * Math.max(w / im.width, h / im.height);
+      g.globalAlpha = r.picture.opacity / 100;
+      g.drawImage(im, w * r.picture.x / 100 - im.width * s / 2, h * r.picture.y / 100 - im.height * s / 2, im.width * s, im.height * s);
+      g.globalAlpha = 1;
+    }
+    if (r.paint) g.drawImage(r.paint, 0, 0, w, h);
+    return cv;
+  }
+  function drawPattern(g, w, h, p) {
+    if (p.kind === "none") return;
+    const n = Math.max(4, Math.min(256, p.size | 0)) * Math.max(w, h) / 512;
+    g.fillStyle = p.colour;
+    if (p.kind === "stripes") for (let x = 0; x < w; x += 2 * n) g.fillRect(x, 0, n, h);
+    else if (p.kind === "checks") { for (let y = 0, j = 0; y < h; y += n, j++) for (let x = (j % 2) * n; x < w; x += 2 * n) g.fillRect(x, y, n, n); }
+    else if (p.kind === "dots") for (let y = n / 2, j = 0; y < h + n; y += n, j++) for (let x = (j % 2 ? n : n / 2); x < w + n; x += n) { g.beginPath(); g.arc(x, y, n * 0.3, 0, 2 * Math.PI); g.fill(); }
+  }
+  // the recipe as the server takes it (studio_server._make_recipe, paint.recipe_from)
+  function recipeOut() {
+    return {textures: M.recipes.map((r, k) => {
+      if (r.keep) return "keep";
+      const lay = layerOf(r, k);
+      return {style: r.style, colour: r.colour, second: r.second, amount: r.amount, ...(lay ? {layer: lay.toDataURL("image/png")} : {})};
+    })};
+  }
+  // (furniture: each part's game colour to start from, by its mesh group, as furniture.plan takes them)
+  const starts = () => M.kind === "furniture" ? Object.fromEntries(M.recipes.map((r, k) => [M.plan.textures[k].subset, r.start || M.plan.textures[k].default])) : null;
+  const ask = (more = {}) => ({hood: M.hood, kind: M.kind, key: M.item.key, recipe: recipeOut(), ...(M.kind === "furniture" ? {starts: starts()} : {}), ...more});
+
+  // ---------------------------------------------------------------- the screen
+  function shell() {
+    const box = document.createElement("div");
+    box.id = "studioMaker"; box.className = "studio-maker"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Make for the game");
+    box.innerHTML = `<div class="sc-top mk-top"><div class="mk-title"><b>Make for the game</b> <small id="mkWhat"></small></div><span class="sc-gap"></span>`
+      + `<button type="button" class="btn small" id="mkHome" title="Choose something else to make">All kinds</button>`
+      + `<button type="button" class="btn small" id="mkUndo" title="Undo (Ctrl+Z)">Undo</button><button type="button" class="btn small" id="mkRedo" title="Redo (Ctrl+Y)">Redo</button>`
+      + `<button type="button" class="btn small" id="mkCheck" title="Checks it as the game would read it">Check</button>`
+      + `<button type="button" class="btn small primary" id="mkPut" title="Saves it into the game; the game must be closed">Put in the game…</button>`
+      + `<button type="button" class="btn small sc-close" id="mkClose" title="Close (Esc)">Close</button></div>`
+      + `<div class="mk-body" id="mkBody"></div>`;
+    document.body.appendChild(box);
+    return box;
+  }
+  function draw() {
+    if (!M.box) return;
+    const editing = !!(M.item && M.plan);
+    $m("#mkWhat").textContent = editing ? `${M.item.label}${M.item.who ? " (" + M.item.who + ")" : ""}` : M.kind ? KINDS.find(k => k.key === M.kind).title : "";
+    topBar();
+    $m("#mkHome").hidden = !M.kind;
+    const body = $m("#mkBody");
+    if (!M.kind) body.innerHTML = home();
+    else if (!editing) body.innerHTML = picker();
+    else editor(body);
+    paintPhoto();
+  }
+  function topBar() {
+    const editing = !!(M.item && M.plan);
+    for (const [id, off] of [["mkUndo", !M.undo.length], ["mkRedo", !M.redo.length], ["mkCheck", M.busy], ["mkPut", M.busy || !canPut()]]) {
+      const b = $m("#" + id);
+      if (b) { b.disabled = off; b.hidden = !editing; }
+    }
+  }
+  const canPut = () => M.kind !== "furniture" || !!M.plan?.tested;
+
+  // (the start: every kind, with how far each has got, and what's been made)
+  function home() {
+    return `<div class="mk-home"><p class="hint">Choose what to make. Everything is checked before it goes in the game, and each has Undo.</p>`
+      + `<div class="mk-kinds">${KINDS.map(k => { const [cls, word] = STATUS[k.status]; return `<button type="button" class="mk-kind${k.status === "later" ? " dim" : ""}" data-mk-kind="${k.key}"${k.status === "later" ? " disabled" : ""}>`
+        + `<b>${esc(k.title)}</b><span>${esc(k.text)}</span><span class="mk-status ${cls}">${word}</span></button>`; }).join("")}</div>`
+      + `<h3 class="mk-h">You've made</h3>${madeList()}</div>`;
+  }
+  function madeList() {
+    if (!M.made) return `<div id="mkMade">${progHtml(null, "Looking at what's in the game")}</div>`;
+    const all = MADE.filter(k => M.made[k.key]?.length);
+    const when = t => t ? new Date(t * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"}) : "";
+    return `<div id="mkMade">${[...new Set(M.madeErr)].map(errP).join("")}`
+      + (all.length ? all.map(k => `<h4>${k.title}</h4><ul class="sc-songs">${M.made[k.key].map((r, i) => `<li>${esc(k.name(r))}`
+          + `${r.made ? ` <span class="hint">${esc(when(r.made))}</span>` : ""}${r.state === "saved" ? "" : ` <span class="hint">(not saved properly: Undo takes it out)</span>`}`
+          + ` <button type="button" class="btn small" data-mk-undo="${k.key}:${i}" title="Takes it out of the game; nothing is deleted"${M.busy ? " disabled" : ""}>Undo</button></li>`).join("")}</ul>`).join("")
+        : say("Nothing yet. What you put in the game is listed here, with Undo for each."))
+      + `<div aria-live="polite">${M.msg}</div></div>`;
+  }
+  async function loadMade() {
+    M.madeErr = [];
+    const got = {};
+    await Promise.all(MADE.map(async k => {
+      try {
+        const r = await api(`${k.list}?hood=${encodeURIComponent(M.hood)}`);
+        got[k.key] = r[k.key] || [];
+        if (r.error) M.madeErr.push(r.error);
+      } catch (e) { got[k.key] = []; M.madeErr.push(`Couldn't list ${k.title.toLowerCase()}: ${why(e)}. Try again.`); }
+    }));
+    M.made = got;
+  }
+
+  // (Start from: the game's own, Downloads', a photo Sim's in Scene, or the game's with a photo's colours)
+  function picker() {
+    const tabs = [["game", "The game"], ["downloads", "Downloads"], ...(M.kind !== "furniture" ? [["scene", "A Sim in Scene"]] : []), ["photo", "A photo"]];
+    const list = (M.items || []).filter(x => M.from === "downloads" ? x.file : M.from === "scene" ? true : !x.file || M.from === "photo");
+    return `<div class="mk-pick"><h3 class="mk-h">Start from</h3><div class="mk-seg" role="tablist">${tabs.map(([k, w]) => `<button type="button" role="tab" class="chip-btn${M.from === k ? " on" : ""}" aria-selected="${M.from === k}" data-mk-from="${k}">${w}</button>`).join("")}</div>`
+      + (M.from === "photo" ? `<div class="mk-photo">${photoTool()}<p class="hint">Click the photo to take a colour from it, then choose what to colour.</p><div aria-live="polite">${M.msg}</div></div>` : "")
+      + (M.from === "scene" ? "" : `<label class="sc-field mk-find"><span>Find</span><input type="search" id="mkFind" value="${esc(M.find)}" placeholder="${M.kind === "furniture" ? "Sofa, bed, chair…" : "Name or colour"}" autocomplete="off"></label>`)
+      + (M.err ? errP(M.err) : "")
+      + (M.items === null ? progHtml(null, "Reading the game's list") : list.length
+        ? `<ul class="mk-items">${list.map(x => `<li><button type="button" class="mk-item" data-mk-item="${esc(x.key)}"><b>${esc(x.label)}</b>`
+            + `<small>${esc([x.who, x.what !== "hair" && x.what !== "furniture" ? x.what : "", x.file ? "Downloads: " + x.file : ""].filter(Boolean).join(" · "))}</small></button></li>`).join("")}</ul>`
+          + (M.total > list.length && M.from !== "scene" ? say(`Showing ${list.length} of ${M.total}. Type to find others.`) : "")
+        : say(M.from === "downloads" ? "Nothing from Downloads matches." : M.from === "scene" ? "No photo Sim has a hairstyle or clothes chosen yet. Make one in Scene with A Sim from a photo." : "Nothing matches."))
+      + `</div>`;
+  }
+  async function loadItems() {
+    M.items = null; M.err = ""; draw();
+    const n = ++M.gen;
+    let got;
+    try {
+      if (M.from === "scene") {
+        const r = await api("/api/studio/photosims");
+        const want = M.kind === "hair" ? "style" : "outfit";
+        got = {items: (r.sims || r.photosims || []).filter(x => x[want]).map(x => ({key: x[want], label: `${x.name}'s ${M.kind === "hair" ? "hairstyle" : "everyday clothes"}`, who: "", file: "", what: M.kind === "hair" ? "hair" : "clothes", colour: M.kind === "hair" ? x.codes?.hair : ""}))
+          .filter((p, i, all) => all.findIndex(q => q.key === p.key) === i)};
+        got.total = got.items.length;
+      } else got = await api(`/api/studio/make/items.json?hood=${encodeURIComponent(M.hood)}&kind=${M.kind}&find=${encodeURIComponent(M.find)}`);
+    } catch (e) { got = {error: `Couldn't read the list: ${why(e)}. Try again.`}; }
+    if (n !== M.gen || !M.open) return;
+    M.items = got.items || []; M.total = got.total || 0; M.err = got.error || "";
+    draw();
+  }
+
+  async function choose(item) {
+    M.item = item; M.plan = null; M.err = ""; M.busy = true; M.pics = null; M.check = null; M.undo = []; M.redo = []; M.dirty = false;
+    draw();
+    $m("#mkBody").innerHTML = progHtml(null, "Reading how it's made");
+    let got;
+    try { got = await api("/api/studio/make/plan", {hood: M.hood, kind: M.kind, key: item.key}); }
+    catch (e) { got = {error: `Couldn't start from that: ${why(e)}. Try again.`}; }
+    M.busy = false;
+    if (!M.open || M.item !== item) return;
+    if (got.error) { M.item = null; M.err = got.error; return draw(); }
+    M.plan = got; M.at = 0; M.age = (got.ages || [])[0] || "Adult"; M.sex = got.sex || "f";
+    const start = M.preset?.key === item.key && M.preset.colour ? M.preset.colour : item.colour || store.get("mkColour", "#3a5fcd");
+    M.recipes = got.textures.map((t, k) => Object.assign(fresh(start), M.kind === "furniture" ? {start: t.default} : {},
+      /hat/i.test(t.label) && k > 0 ? {keep: true} : {}));
+    M.name = item.label.split(",")[0].replace(/'s (hairstyle|everyday clothes)$/, "").slice(0, 30);
+    M.preset = null;
+    draw();
+    await stage();
+    look();
+  }
+
+  // (the editor: Change it on the left, the 3D view in the middle, In the game and Checks on the right)
+  function editor(body) {
+    if (!body.querySelector(".mk-edit")) {
+      body.innerHTML = `<div class="mk-edit"><aside class="mk-tools" id="mkTools"></aside>`
+        + `<div class="mk-stage" id="mkStage"><canvas id="mkCv" tabindex="0" aria-label="The thing you're making, in 3D. Drag to turn it."></canvas>`
+        + `<canvas id="mkFlat" hidden aria-label="Its picture, to paint on"></canvas>`
+        + `<div class="mk-float mk-views" id="mkViews"></div><div class="mk-float mk-ages" id="mkAges"></div>`
+        + `<p class="mk-hintbar" id="mkHint"></p><div class="mk-wait" id="mkWait" hidden></div></div>`
+        + `<aside class="sc-right mk-right" id="mkRight"></aside></div>`;
+      wireStage();
+    }
+    tools(); views(); right();
+  }
+  function tools() {
+    const r = M.recipes[M.at], t = M.plan.textures[M.at], many = M.plan.textures.length > 1;
+    const sw = (id, v, label) => `<label class="sc-field"><span>${label}</span><input type="color" id="${id}" value="${esc(v)}"></label>`;
+    $m("#mkTools").innerHTML = `<h3 class="mk-h">Change it</h3>`
+      + `<div class="mk-from"><b>${esc(M.item.label)}</b><small>${esc(M.item.file ? "From Downloads: " + M.item.file : "The game's own" + (M.item.who ? ", for " + M.item.who : ""))}</small></div>`
+      + (many ? `<label class="sc-field"><span>${M.kind === "furniture" ? "Part" : "Picture"}</span><select id="mkAt">${M.plan.textures.map((x, k) => `<option value="${k}"${k === M.at ? " selected" : ""}>${esc(cap(x.label))}</option>`).join("")}</select></label>` : "")
+      + (M.kind === "furniture" && t.colours?.length > 1 ? `<label class="sc-field"><span>Start from</span><select id="mkStart">${t.colours.map(([v, w]) => `<option value="${esc(v)}"${(r.start || t.default) === v ? " selected" : ""}>${esc(w)}</option>`).join("")}</select></label>` : "")
+      + (many || M.kind === "furniture" ? `<label class="mk-check"><input type="checkbox" id="mkKeep"${r.keep ? " checked" : ""}> Keep the game's colours${/hat/i.test(t.label) ? " for the hat" : ""}</label>` : "")
+      + (r.keep ? "" : `<div class="mk-sect">Colour</div><div class="mk-seg" role="radiogroup" aria-label="Style">${STYLES.map(([k, w]) => `<button type="button" class="chip-btn${r.style === k ? " on" : ""}" role="radio" aria-checked="${r.style === k}" data-mk-style="${k}">${w}</button>`).join("")}</div>`
+        + `<div class="mk-row">${sw("mkColour", r.colour, r.style === "even" ? "Colour" : "Main colour")}${r.style === "even" ? "" : sw("mkSecond", r.second, r.style === "tips" ? "Tips" : r.style === "ombre" ? "Ends" : "Streaks")}</div>`
+        + (r.style === "even" ? "" : `<label class="sc-field"><span>How much of the second colour</span><input type="range" id="mkAmount" min="5" max="95" step="5" value="${r.amount}"></label>`)
+        + `<details class="mk-more"${M.photo ? " open" : ""}><summary>Colour from a photo</summary>${photoTool()}`
+        + `<div class="mk-row"><label class="mk-check"><input type="radio" name="mkPickFor" value="colour"${M.pickFor === "colour" ? " checked" : ""}> Main colour</label>`
+        + (r.style === "even" ? "" : `<label class="mk-check"><input type="radio" name="mkPickFor" value="second"${M.pickFor === "second" ? " checked" : ""}> Second colour</label>`) + `</div></details>`
+        + `<div class="mk-sect">Pattern</div><div class="mk-seg">${PATTERNS.map(([k, w]) => `<button type="button" class="chip-btn${r.pattern.kind === k ? " on" : ""}" data-mk-pattern="${k}">${w}</button>`).join("")}</div>`
+        + (r.pattern.kind === "none" ? "" : `<div class="mk-row">${sw("mkPatColour", r.pattern.colour, "Pattern colour")}<label class="sc-field"><span>Size</span><input type="range" id="mkPatSize" min="8" max="128" step="4" value="${r.pattern.size}"></label></div>`)
+        + `<div class="mk-sect">Your own picture</div>`
+        + (r.picture ? `<div class="mk-row"><label class="sc-field"><span>Size</span><input type="range" id="mkPicScale" min="10" max="200" step="5" value="${r.picture.scale}"></label>`
+            + `<label class="sc-field"><span>See-through</span><input type="range" id="mkPicOpacity" min="10" max="100" step="5" value="${r.picture.opacity}"></label></div>`
+            + `<div class="mk-row"><label class="sc-field"><span>Across</span><input type="range" id="mkPicX" min="0" max="100" value="${r.picture.x}"></label><label class="sc-field"><span>Up and down</span><input type="range" id="mkPicY" min="0" max="100" value="${r.picture.y}"></label></div>`
+            + `<button type="button" class="btn small" id="mkPicOff">Take the picture off</button>`
+          : `<label class="btn small mk-file">Choose a picture…<input type="file" id="mkPicFile" accept="image/png,image/jpeg,image/webp" hidden></label>`)
+        + `<div class="mk-sect">Paint by hand</div>`
+        + `<button type="button" class="btn small${M.paintOn ? " primary" : ""}" id="mkPaint" aria-pressed="${M.paintOn}">${M.paintOn ? "Back to 3D" : "Paint on its picture"}</button>`
+        + (M.paintOn ? `<div class="mk-row">${sw("mkBrush", M.brush.colour, "Brush")}<label class="sc-field"><span>Brush size</span><input type="range" id="mkBrushSize" min="2" max="64" value="${M.brush.size}"></label></div>`
+            + `<div class="mk-row"><label class="mk-check"><input type="checkbox" id="mkRub"${M.brush.rub ? " checked" : ""}> Rub out</label><button type="button" class="btn small" id="mkPaintClear"${r.paint ? "" : " disabled"}>Clear the painting</button></div>` : ""));
+    paintPhoto();
+  }
+  const cap = s => String(s || "").replace(/^./, c => c.toUpperCase());
+  function photoTool() {
+    return M.photo ? `<canvas id="mkPhoto" class="mk-photocv" width="${M.photo.width}" height="${M.photo.height}" aria-label="Your photo: click to take a colour"></canvas>`
+        + `<div class="mk-row"><label class="btn small mk-file">Another photo…<input type="file" id="mkPhotoFile" accept="image/png,image/jpeg,image/webp" hidden></label></div>`
+      : `<label class="btn small mk-file">Choose a photo…<input type="file" id="mkPhotoFile" accept="image/png,image/jpeg,image/webp" hidden></label>`;
+  }
+  function paintPhoto() {
+    const cv = $m("#mkPhoto");
+    if (cv && M.photo) cv.getContext("2d").drawImage(M.photo, 0, 0);
+  }
+  function views() {
+    $m("#mkViews").innerHTML = VIEWS.map(([w, y]) => `<button type="button" class="chip-btn" data-mk-yaw="${y}">${w}</button>`).join("")
+      + `<button type="button" class="chip-btn${M.turning ? " on" : ""}" id="mkTurn" aria-pressed="${!!M.turning}">Turn round</button>`;
+    const ages = M.kind === "furniture" ? [] : M.plan.ages || [];
+    $m("#mkAges").innerHTML = ages.length > 1 ? ages.map(a => `<button type="button" class="chip-btn${a === M.age ? " on" : ""}" data-mk-age="${a}">${a}</button>`).join("") : "";
+    $m("#mkAges").hidden = ages.length < 2;
+    $m("#mkHint").textContent = M.paintOn ? "Paint on the picture as the game lays it on. Your strokes go on top of the colours." : "Drag to turn it round. Changes show here as you make them.";
+    $m("#mkCv").hidden = M.paintOn; $m("#mkFlat").hidden = !M.paintOn;
+  }
+  function right() {
+    const tabs = [["game", "In the game"], ["checks", "Checks"]];
+    const r = $m("#mkRight");
+    r.innerHTML = `<div class="mk-seg" role="tablist">${tabs.map(([k, w]) => `<button type="button" role="tab" class="chip-btn${M.tab === k ? " on" : ""}" aria-selected="${M.tab === k}" data-mk-tab="${k}">${w}</button>`).join("")}</div>`
+      + (M.tab === "game" ? gameTab() : checksTab()) + `<div id="mkMsg" aria-live="polite">${M.msg}</div>`;
+  }
+  function where() {
+    if (M.kind === "furniture") return `In Buy mode, it's one more colour of this piece, after the game's own.`;
+    if (M.plan.what === "hair") return `In Create-a-Sim's hair, pick the ${esc(M.tone || "matching")} colour: the new hair comes first.`;
+    return `In Create-a-Sim's clothes, it comes first among the ${M.plan.what === "body" ? "full outfits" : M.plan.what === "top" ? "tops" : "bottoms"} for its age.`;
+  }
+  function gameTab() {
+    return `<p class="hint">${where()}</p>`
+      + `<label class="sc-field"><span>Its name</span><input type="text" id="mkName" maxlength="40" value="${esc(M.name)}" autocomplete="off"></label>`
+      + `<label class="mk-check"><input type="checkbox" id="mkSmall"${M.small ? " checked" : ""}> Smaller file</label>`
+      + `<p class="hint">${M.small ? "About a quarter of the size, as the game's own pictures are kept. Fine detail softens a little." : "Every pixel exactly as shown, about four times the size."}</p>`
+      + (canPut() ? `<ol class="sc-phsteps"><li>Close The Sims 2.</li><li>Press Put in the game.</li><li>Start the game: ${where().replace(/^In /, "in ")}</li></ol>`
+        : `<p class="hint">Furniture colours are made and checked here, but can't go in the game until they've passed a test in the game itself.</p>`);
+  }
+  function checksTab() {
+    const c = M.check;
+    if (!c) return say("Check makes the file and checks it as Put in the game would, without saving it.") + `<button type="button" class="btn small" id="mkCheck2"${M.busy ? " disabled" : ""}>Check it now</button>`;
+    if (c.error) return errP(c.error);
+    const kb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+    const ok = (t, s) => `<li class="ok"><span>${t}${s ? `<small>${s}</small>` : ""}</span></li>`, wn = (t, s) => `<li class="wn"><span>${t}${s ? `<small>${s}</small>` : ""}</span></li>`;
+    return `<ul class="mk-checks">` + (c.ok
+        ? ok("Passes every check", "The same checks run again on the saved file.") + ok("A new item, never replacing the game's", "Nothing in the game or Downloads has the same ID.")
+          + ok("Every link found", c.needs ? `${c.needs === 1 ? "One item" : c.needs + " items"} from Downloads must stay there.` : "All of them in the game itself.")
+        : c.problems.map(p => wn(esc(p))).join(""))
+      + ok(`${kb(c.size)} in all`, Object.entries(c.kinds).map(([k, n]) => PARTS[k] ? `${n} ${PARTS[k][n === 1 ? 0 : 1]}` : "").filter(Boolean).join(", ")) + `</ul>`;
+  }
+
+  // ---------------------------------------------------------------- the 3D view
+  let ready3dP = null;
+  async function ready3d() {
+    const first = await api("/api/face3d/status?retry=1");
+    if (first.error) throw new Error(first.error);
+    for (let t0 = Date.now(), s = first; s.state !== "ready";) {
+      if (!M.open) throw new Error("");
+      if (Date.now() - t0 > 10 * 60e3) throw new Error("reading the game's 3D files is taking too long");
+      wait(progHtml(s.progress?.pct || 1, "Reading the game's 3D files (the first time takes a few minutes)"));
+      await new Promise(r => setTimeout(r, 700));
+      s = await api("/api/face3d/status");
+      if (s.error) throw new Error(s.error);
+    }
+  }
+  const wait = html => { const w = $m("#mkWait"); if (w) { w.hidden = !html; w.innerHTML = html || ""; } };
+  const scripts = () => (ready3dP ||= [/* S3View's own maths */ "/studio/s3math.js", "/studio/s3view.js"].reduce((p, src) => p.then(() => window[src.includes("math") ? "S3" : "S3View"] ? null
+    : new Promise((ok, no) => document.head.appendChild(Object.assign(document.createElement("script"), {src, onload: ok, onerror: () => { ready3dP = null; no(new Error("its files didn't load")); }})))), Promise.resolve()));
+  async function stage() {
+    const n = ++M.gen;
+    wait(progHtml(null, M.kind === "furniture" ? "Drawing the piece" : "Dressing a Sim in it"));
+    let got;
+    try {
+      await scripts(); await ready3d();
+      got = await api(`/api/studio/make/view.json?hood=${encodeURIComponent(M.hood)}&kind=${M.kind}&key=${encodeURIComponent(M.item.key)}&age=${encodeURIComponent(M.age)}`);
+    } catch (e) { got = {error: e.message ? `Couldn't draw it: ${why(e)}. Try again.` : ""}; }
+    if (n !== M.gen || !M.open) return;
+    if (got.error !== undefined) { wait(got.error ? errP(got.error) : ""); return; }
+    M.stage = got.face || got; M.subsets = got.subsets || {}; M.fit = fitOf(M.stage);
+    makeView();
+    wait("");
+    if (M.pics) show(M.pics);
+  }
+  function makeView() {
+    const cv = $m("#mkCv"), host = $m("#mkStage");
+    if (!cv || !M.stage) return;
+    M.view?.close?.();
+    const r = host.getBoundingClientRect(), w = Math.max(320, Math.round(r.width)), h = Math.max(320, Math.round(r.height));
+    M.view = window.S3View(cv, [M.stage], {size: [w * (devicePixelRatio || 1) | 0, h * (devicePixelRatio || 1) | 0], places: [{x: 0, y: 0, turn: 0}], shadows: () => true,
+      onReady: () => { stand(); paint3d(); }});
+    if (!M.view) { wait(errP("Couldn't draw it: this computer's graphics can't draw in 3D here.")); return; }
+    cv.style.width = w + "px"; cv.style.height = h + "px";
+    stand(); paint3d();
+  }
+  // (hair: the head filling the view; clothes and furniture whole)
+  const paint3d = () => {
+    if (!M.view || M.paintOn) return;
+    const [lo, hi] = M.view.range || [0, 1.8], hair = M.kind === "hair" && M.stage?.face, piece = M.kind === "furniture";
+    M.view.draw(M.yaw, hair ? 0.05 : piece ? 0.35 : 0.08, hair ? 3.2 : piece ? M.fit : 1, hair ? hi - 0.14 - (lo + hi) / 2 : 0);
+  };
+  // (a piece of furniture: zoomed out so its widest side fits, as the view frames a Sim's height)
+  function fitOf(stg) {
+    let big = 0;
+    for (const p of stg?.body?.parts || []) {
+      const b = atob(p.mesh?.pos || ""), f = new Float32Array(Uint8Array.from(b, c => c.charCodeAt(0)).buffer);
+      let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+      for (let i = 0; i + 2 < f.length; i += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], f[i + k]); hi[k] = Math.max(hi[k], f[i + k]); }
+      big = Math.max(big, ...hi.map((v, k) => v - lo[k]));
+    }
+    return big > 0 ? Math.min(1, 1.9 / big) : 1;
+  }
+  // (a Sim stands as Scene's do when they arrive: the skeleton their answer starts in, not the game's T-pose)
+  function stand() {
+    const S3 = window.S3, start = M.stage?.studio;
+    if (!S3 || !start || !M.view) return;
+    try { const sk = S3.skeleton(start); M.view.poseActor(0, S3.bonesOf(sk, S3.world(sk))); } catch {}
+  }
+  // the ids the drawing knows each picture by, moved to the painted copies (every id the server gave for it)
+  function idsFor(k) {
+    if (M.kind === "furniture") return M.subsets[M.plan.textures[k].subset] || [];
+    return M.plan.textures[k].tids || [];
+  }
+  function remap(v, to) {
+    if (typeof v === "string") return to.get(v) || v;
+    if (Array.isArray(v)) return v.map(x => remap(x, to));
+    if (v && typeof v === "object") { const o = {}; for (const [k, x] of Object.entries(v)) o[k] = k === "mesh" ? x : remap(x, to); return o; }
+    return v;
+  }
+  function show(pics) {
+    if (!M.view || !M.stage) return;
+    const to = new Map(), g = ++M.texGen;
+    for (const p of pics) {
+      const id = `mk${g}-${p.index}`, bin = atob(p.rgba), px = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) px[i] = bin.charCodeAt(i);
+      F3D_TEX.set(id, Promise.resolve({w: p.w, h: p.h, rgba: px}));
+      for (const t of idsFor(p.index)) to.set(t, id);
+    }
+    for (const id of [...F3D_TEX.keys()]) if (/^mk\d+-/.test(id) && !id.startsWith(`mk${g}-`)) F3D_TEX.delete(id);   // (only the newest painted copies kept)
+    M.view.onStageReady = () => paint3d();
+    M.view.swapStage(0, remap(M.stage, to), {x: 0, y: 0, turn: 0});
+    stand(); paint3d();
+    if (M.paintOn) flat();
+  }
+  M.texGen = 0;
+  // (the new colours, a moment after the last change; the newest answer only)
+  let lookT = 0;
+  function look() {
+    clearTimeout(lookT);
+    lookT = setTimeout(async () => {
+      if (!M.item || !M.plan) return;
+      const n = ++M.lookN;
+      let got;
+      try { got = await api("/api/studio/make/preview", ask({size: PREVIEW})); }
+      catch (e) { got = {error: `Couldn't show it: ${why(e)}. Try again.`}; }
+      if (n !== M.lookN || !M.open) return;
+      if (got.error) { M.msg = errP(got.error); return right(); }
+      if (M.msg && /sc-err/.test(M.msg)) M.msg = "";
+      M.pics = got.pictures; M.tone = got.tone || M.tone;
+      show(got.pictures);
+      right();
+    }, 220);
+  }
+  M.lookN = 0;
+  function wireStage() {
+    const cv = $m("#mkCv");
+    let drag = null;
+    cv.addEventListener("pointerdown", e => { drag = {x: e.clientX, yaw: M.yaw}; cv.setPointerCapture(e.pointerId); stopTurn(); });
+    cv.addEventListener("pointermove", e => { if (drag) { M.yaw = drag.yaw + (e.clientX - drag.x) / 120; paint3d(); } });
+    cv.addEventListener("pointerup", () => { drag = null; });
+    cv.addEventListener("keydown", e => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { M.yaw += e.key === "ArrowLeft" ? -0.2 : 0.2; paint3d(); e.preventDefault(); } });
+    const flatCv = $m("#mkFlat");
+    let stroke = null;
+    const at = e => { const b = flatCv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]; };
+    flatCv.addEventListener("pointerdown", e => {
+      const r = M.recipes[M.at];
+      if (r.keep) return;
+      remember();
+      const [w, h] = sizeOf(M.at);
+      if (!r.paint) r.paint = canvasOf(w, h);
+      stroke = {last: at(e)}; flatCv.setPointerCapture(e.pointerId); dab(stroke.last, stroke.last);
+    });
+    flatCv.addEventListener("pointermove", e => { if (stroke) { const p = at(e); dab(stroke.last, p); stroke.last = p; } });
+    flatCv.addEventListener("pointerup", () => { if (stroke) { stroke = null; tools(); look(); } });
+  }
+  function dab(a, b) {
+    const r = M.recipes[M.at], g = r.paint.getContext("2d"), w = r.paint.width, h = r.paint.height;
+    g.globalCompositeOperation = M.brush.rub ? "destination-out" : "source-over";
+    g.strokeStyle = M.brush.colour; g.lineCap = "round"; g.lineWidth = M.brush.size * Math.max(w, h) / 512;
+    g.beginPath(); g.moveTo(a[0] * w, a[1] * h); g.lineTo(b[0] * w, b[1] * h); g.stroke();
+    g.globalCompositeOperation = "source-over";
+    flat();
+  }
+  // (painting: the picture flat, as the server painted it, with the strokes over it at once)
+  function flat() {
+    const cv = $m("#mkFlat"), host = $m("#mkStage");
+    if (!cv || !M.paintOn) return;
+    const p = (M.pics || []).find(x => x.index === M.at), side = Math.max(240, Math.min(host.clientWidth, host.clientHeight) - 60);
+    const [w, h] = sizeOf(M.at);
+    cv.width = w; cv.height = h; cv.style.width = side * Math.min(1, w / h) + "px"; cv.style.height = side * Math.min(1, h / w) + "px";
+    const g = cv.getContext("2d");
+    g.fillStyle = "#1d2128"; g.fillRect(0, 0, w, h);
+    if (p) {
+      const bin = atob(p.rgba), px = new Uint8ClampedArray(bin.length);
+      for (let i = 0; i < bin.length; i++) px[i] = bin.charCodeAt(i);
+      const tmp = canvasOf(p.w, p.h);
+      tmp.getContext("2d").putImageData(new ImageData(px, p.w, p.h), 0, 0);
+      g.drawImage(tmp, 0, 0, w, h);
+    }
+    const r = M.recipes[M.at];
+    if (r.paint) g.drawImage(r.paint, 0, 0, w, h);
+  }
+  let turnT = 0;
+  const stopTurn = () => { if (M.turning) { cancelAnimationFrame(turnT); M.turning = 0; const b = $m("#mkTurn"); if (b) { b.classList.remove("on"); b.setAttribute("aria-pressed", "false"); } } };
+  function startTurn() {
+    M.turning = 1;
+    let last = performance.now();
+    const tick = t => { if (!M.turning || !M.open) return; M.yaw += (t - last) / 1000 * 0.8; last = t; paint3d(); turnT = requestAnimationFrame(tick); };
+    turnT = requestAnimationFrame(tick);
+  }
+
+  // ---------------------------------------------------------------- what the player does
+  function wire(box) {
+    box.addEventListener("click", async e => {
+      const t = e.target.closest("button, [data-mk-kind]");
+      if (!t || t.disabled) return;
+      const d = t.dataset, r = M.recipes[M.at];
+      if (t.id === "mkClose") return close();
+      if (t.id === "mkHome") { if (M.dirty && !confirm("Leave this without putting it in the game?")) return; return home0(); }
+      if (t.id === "mkUndo") return step(true);
+      if (t.id === "mkRedo") return step(false);
+      if (t.id === "mkCheck" || t.id === "mkCheck2") return runCheck();
+      if (t.id === "mkPut") return put();
+      if (d.mkKind) {
+        const k = KINDS.find(x => x.key === d.mkKind);
+        if (k.scene) return toScene(k.scene);
+        M.kind = k.key; M.from = "game"; M.find = ""; M.item = null; M.plan = null;
+        draw(); return loadItems();
+      }
+      if (d.mkUndo) return undoMade(d.mkUndo);
+      if (d.mkFrom) { M.from = d.mkFrom; M.find = M.from === "scene" ? "" : M.find; M.msg = ""; draw(); return loadItems(); }
+      if (d.mkItem) return choose(M.items.find(x => x.key === d.mkItem));
+      if (d.mkStyle) { remember(); r.style = d.mkStyle; tools(); return look(); }
+      if (d.mkPattern) { remember(); r.pattern.kind = d.mkPattern; tools(); return look(); }
+      if (d.mkTab) { M.tab = d.mkTab; return right(); }
+      if (d.mkYaw !== undefined) { stopTurn(); M.yaw = +d.mkYaw; return paint3d(); }
+      if (t.id === "mkTurn") { if (M.turning) stopTurn(); else { startTurn(); views(); } return; }
+      if (d.mkAge) { M.age = d.mkAge; views(); return stage(); }
+      if (t.id === "mkPicOff") { remember(); r.picture = null; tools(); return look(); }
+      if (t.id === "mkPaint") { M.paintOn = !M.paintOn; stopTurn(); tools(); views(); if (M.paintOn) flat(); else paint3d(); return; }
+      if (t.id === "mkPaintClear") { remember(); r.paint = null; tools(); flat(); return look(); }
+    });
+    box.addEventListener("input", e => {
+      const t = e.target, r = M.recipes[M.at];
+      if (t.id === "mkFind") { M.find = t.value; clearTimeout(M.findT); M.findT = setTimeout(loadItems, 250); return; }
+      if (t.id === "mkName") { M.name = t.value; return; }
+      if (t.id === "mkBrushSize") { M.brush.size = +t.value; return; }
+      const live = {mkAmount: v => { r.amount = +v; }, mkPatSize: v => { r.pattern.size = +v; }, mkPicScale: v => { r.picture.scale = +v; },
+                    mkPicOpacity: v => { r.picture.opacity = +v; }, mkPicX: v => { r.picture.x = +v; }, mkPicY: v => { r.picture.y = +v; }};
+      if (live[t.id]) { if (!M.sliding) { remember(); M.sliding = true; } live[t.id](t.value); look(); }
+    });
+    box.addEventListener("change", async e => {
+      const t = e.target, r = M.recipes[M.at];
+      M.sliding = false;
+      if (t.id === "mkAt") { M.at = +t.value; tools(); if (M.paintOn) flat(); return; }
+      if (t.id === "mkStart") { remember(); r.start = t.value; return look(); }
+      if (t.id === "mkKeep") { remember(); r.keep = t.checked; tools(); return look(); }
+      if (t.id === "mkColour" || t.id === "mkSecond" || t.id === "mkPatColour") {
+        remember();
+        if (t.id === "mkPatColour") r.pattern.colour = t.value; else r[t.id === "mkColour" ? "colour" : "second"] = t.value;
+        if (t.id === "mkColour") store.set("mkColour", t.value);
+        return look();
+      }
+      if (t.id === "mkBrush") { M.brush.colour = t.value; return; }
+      if (t.id === "mkRub") { M.brush.rub = t.checked; return; }
+      if (t.id === "mkSmall") { M.small = t.checked; M.check = null; M.ver = (M.ver || 0) + 1; return right(); }
+      if (t.name === "mkPickFor") { M.pickFor = t.value; return; }
+      if (t.id === "mkPicFile" || t.id === "mkPhotoFile") {
+        const f = t.files?.[0];
+        if (!f) return;
+        let img;
+        try { img = await picture(f); } catch (er) { M.msg = errP(`Couldn't use that picture: ${why(er)}. Try a PNG or JPEG.`); return right(); }
+        if (t.id === "mkPhotoFile") { M.photo = img; return draw(); }
+        remember(); r.picture = {img, scale: 100, opacity: 100, x: 50, y: 50}; tools(); return look();
+      }
+    });
+    box.addEventListener("pointerdown", e => {
+      const cv = e.target.closest("#mkPhoto");
+      if (!cv || !M.photo) return;
+      const b = cv.getBoundingClientRect(), x = Math.round((e.clientX - b.left) / b.width * cv.width), y = Math.round((e.clientY - b.top) / b.height * cv.height);
+      const c = colourAt(cv.getContext("2d"), x, y, cv.width, cv.height);
+      if (M.plan && M.item) {
+        const r = M.recipes[M.at];
+        if (r.keep) return;
+        remember(); r[M.pickFor === "second" && r.style !== "even" ? "second" : "colour"] = c; tools(); look();
+      } else { store.set("mkColour", c); M.preset = null; M.msg = say(`Colour ${c} taken. Now choose what to colour.`); draw(); }
+    });
+    box.addEventListener("keydown", e => {
+      if (e.key === "Escape") { e.preventDefault(); if (M.paintOn) { M.paintOn = false; tools(); views(); paint3d(); } else close(); return; }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[zy]$/i.test(e.key) && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { e.preventDefault(); step(e.key.toLowerCase() === "z" && !e.shiftKey); }
+    });
+  }
+  // the colour of a photo at a point: the middle of the 7 by 7 pixels round it, as light-weighted average
+  function colourAt(g, x, y, w, h) {
+    const x0 = Math.max(0, x - 3), y0 = Math.max(0, y - 3), x1 = Math.min(w, x + 4), y1 = Math.min(h, y + 4);
+    const d = g.getImageData(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)).data, s = [0, 0, 0];
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 128) continue; s[0] += d[i]; s[1] += d[i + 1]; s[2] += d[i + 2]; n++; }
+    return n ? hex(s.map(v => v / n)) : "#808080";
+  }
+  async function picture(file) {
+    if (file.size > 30e6) throw new Error("it's over 30 MB");
+    const img = await createImageBitmap(file);
+    const f = Math.min(1, 1024 / Math.max(img.width, img.height));   // (kept at most 1,024 pixels across)
+    const cv = canvasOf(Math.max(1, Math.round(img.width * f)), Math.max(1, Math.round(img.height * f)));
+    cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+    img.close?.();
+    if (cv.width > 320) {   // (the photo tool shows it at most 320 across)
+      const small = canvasOf(320, Math.max(1, Math.round(cv.height * 320 / cv.width)));
+      small.getContext("2d").drawImage(cv, 0, 0, small.width, small.height);
+      small.full = cv;
+      return small;
+    }
+    return cv;
+  }
+
+  async function runCheck() {
+    if (M.busy) return;
+    M.busy = true; M.tab = "checks"; M.msg = progHtml(null, "Making it and checking it"); draw();
+    const ver = M.ver, small = M.small;
+    let got;
+    try { got = await api("/api/studio/make/check", ask({small, name: M.name})); }
+    catch (e) { got = {error: `Couldn't check it: ${why(e)}. Try again.`}; }
+    M.busy = false; M.msg = "";
+    M.check = ver === M.ver && small === M.small ? got : null;   // (changed while it was checked: not this one's answer)
+    if (M.open) draw();
+  }
+  async function put() {
+    if (M.busy || !canPut()) return;
+    if (!confirm("Put it in the game? The Sims 2 must be closed. Undo takes it out again.")) return;
+    M.busy = true; M.tab = "game"; M.msg = progHtml(null, "Making it, checking it and saving it"); draw();
+    let got;
+    try { got = await api("/api/studio/make", ask({small: M.small, name: M.name})); }
+    catch (e) { got = {error: `Couldn't put it in the game: ${why(e)}. Try again.`}; }
+    M.busy = false;
+    if (got.error) M.msg = errP(got.error);
+    else {
+      M.dirty = false; M.made = null;
+      if (got.tone) M.tone = got.tone;
+      M.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, ${where().replace(/^In /, "in ")}${got.needs ? ` It uses ${got.needs === 1 ? "an item" : got.needs + " items"} from Downloads, which must stay there.` : ""}`);
+    }
+    if (M.open) draw();
+  }
+  async function undoMade(ref) {
+    const [key, i] = ref.split(":"), k = MADE.find(x => x.key === key), r = M.made[key][+i];
+    if (M.busy) return;
+    M.busy = true; M.msg = progHtml(null, "Taking it out of the game"); draw();
+    try {
+      const got = await api(k.undo, {hood: M.hood, file: r.file});
+      M.msg = got.error ? errP(got.error) : say(`Taken out of the game: ${k.name(r)}. It's kept in the tracker's data folder.`);
+    } catch (e) { M.msg = errP(/^(Couldn't|Close) /.test(e?.message || "") ? e.message : `Couldn't undo it: ${why(e)}. Try again.`); }
+    M.busy = false;
+    await loadMade();
+    if (M.open) draw();
+  }
+  function toScene(what) {
+    const sc = window.StudioScene;
+    if (sc?.state?.open && sc.forMaker) { close(); return sc.forMaker(what); }
+    close();
+    window.Studio?.scene?.({hood: M.hood, maker: what});
+  }
+  function home0() {
+    M.kind = ""; M.item = null; M.plan = null; M.msg = ""; M.paintOn = false; stopTurn();
+    M.view?.close?.(); M.view = null; M.stage = null; M.undo = []; M.redo = []; M.dirty = false;
+    draw();
+    if (!M.made) loadMade().then(() => { if (M.open && !M.kind) draw(); });
+  }
+
+  // ---------------------------------------------------------------- open and close
+  async function open(opts = {}) {
+    if (M.open) close(true);
+    M.open = true; M.hood = opts.hood || (typeof current !== "undefined" ? current : "") || ""; M.preset = opts.start || null; M.made = null; M.msg = "";
+    M.kind = ""; M.item = null; M.plan = null; M.photo = null; M.paintOn = false; M.undo = []; M.redo = []; M.dirty = false; M.err = "";
+    M.returnTo = document.activeElement;
+    M.box = shell();
+    wire(M.box);
+    draw();
+    M.box.querySelector("#mkClose").focus();
+    addEventListener("resize", onResize);
+    if (opts.start?.kind && opts.start.key) {   // (from Scene: a photo Sim's hairstyle or clothes, in the photo's colour)
+      M.kind = opts.start.kind; M.from = "scene";
+      return choose({key: opts.start.key, label: opts.start.label || "The chosen part", who: "", file: "", what: opts.start.kind, colour: opts.start.colour});
+    }
+    if (opts.kind && KINDS.some(k => k.key === opts.kind && !k.scene && k.status !== "later")) { M.kind = opts.kind; M.from = "game"; draw(); return loadItems(); }
+    await loadMade();
+    if (M.open && !M.kind) draw();
+  }
+  let resizeT = 0;
+  const onResize = () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (M.open && M.stage) { makeView(); if (M.pics) show(M.pics); } }, 200); };
+  function close(quiet) {
+    if (!M.open) return;
+    if (!quiet && M.dirty && !confirm("Close without putting it in the game?")) return;
+    M.open = false; stopTurn(); clearTimeout(lookT);
+    M.view?.close?.(); M.view = null; M.stage = null;
+    for (const id of [...F3D_TEX.keys()]) if (/^mk\d+-/.test(id)) F3D_TEX.delete(id);
+    removeEventListener("resize", onResize);
+    M.box?.remove(); M.box = null;
+    if (M.returnTo?.isConnected) M.returnTo.focus();
+  }
+  window.StudioMaker = {open, close, get state() { return M; }, KINDS, layerOf, drawPattern, remap, colourAt, fresh};
+})();

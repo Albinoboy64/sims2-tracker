@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head><meta charset="utf-8"><title>Mock-up 1: Make for the game, choosing what to make</title>
+<link rel="stylesheet" href="mock.css"><link rel="stylesheet" href="ce.css"></head>
+<body>
+<div class="ce">
+  <header class="sc-top ce-top">
+    <button class="btn small">Scene</button>
+    <span class="vsep"></span>
+    <h2>Make for the game <small>Belladonna Cove's game: The Sims 2 Legacy</small></h2>
+    <span class="gap"></span>
+    <button class="btn small">What the tracker put in the game</button>
+    <button class="btn small">Help</button>
+    <button class="btn small">Close</button>
+  </header>
+  <div style="display:grid;grid-template-columns:1fr 300px;min-height:0">
+    <main style="padding:14px 20px;overflow:hidden">
+      <div class="row" style="justify-content:space-between">
+        <div><h3 style="margin:0;font-size:1.0625rem">What would you like to make?</h3>
+        <p class="hint" style="margin:2px 0 0">Start from something in the game, in your Downloads or in a photo. Nothing reaches the game until you press Put in the game.</p></div>
+        <input type="search" placeholder="Find a kind…" style="width:200px">
+      </div>
+
+      <div class="sect">FOR SIMS</div>
+      <div class="kinds">
+        <div class="kind hl"><b>Hair colour</b><p>A hairstyle in your own colours or streaks</p><span class="status ready">Ready</span></div>
+        <div class="kind"><b>Clothes colour or pattern</b><p>Tops, bottoms, outfits and their shoes: colour, pattern or your own picture</p><span class="status ready">Ready</span></div>
+        <div class="kind"><b>Make-up</b><p>Lipstick, eyeshadow, eyeliner, blush, face paint, eyebrows</p><span class="status test">After its game test</span></div>
+        <div class="kind"><b>Eye colour</b><p>New eyes, passed on to children</p><span class="status test">After its game test</span></div>
+        <div class="kind"><b>Skin tone</b><p>A whole skin for every age, from a colour or a photo</p><span class="status test">After its game test</span></div>
+        <div class="kind"><b>Glasses and jewellery</b><p>New colours first; new shapes later</p><span class="status test">After its game test</span></div>
+        <div class="kind"><b>New hair or clothes shape</b><p>Reshape one of the game's, or bring one in from Blender</p><span class="status test">Later stage</span></div>
+        <div class="kind"><b>A Sim for the Sim Bin</b><p>Photo Sims today; any Sim if you agree</p><span class="status ready">Ready for photo Sims</span></div>
+      </div>
+
+      <div class="sect">FOR HOMES</div>
+      <div class="kinds">
+        <div class="kind"><b>Furniture colour</b><p>Any piece of furniture in new colours or fabric</p><span class="status test">After its game test</span></div>
+        <div class="kind"><b>Floor or wallpaper</b><p>From a colour, a pattern or a photo</p><span class="status test">After its game test</span></div>
+        <div class="kind"><b>Fence or roof</b><p>New looks for the game's own</p><span class="status test">Later stage</span></div>
+        <div class="kind dim"><b>New furniture</b><p>A new shape that works like one of the game's pieces</p><span class="status ask">Needs your say</span></div>
+      </div>
+
+      <div class="sect">MOVEMENT AND SOUND</div>
+      <div class="kinds">
+        <div class="kind dim"><b>Pose or dance</b><p>A pose box that plays your poses and dances in the game</p><span class="status ask">Needs your say</span></div>
+        <div class="kind"><b>Song on the radio</b><p>Your own MP3 or WAV on a station</p><span class="status ready">Ready</span></div>
+      </div>
+    </main>
+    <aside class="sc-right">
+      <h3>You've made</h3>
+      <div class="pane" style="padding-top:0">
+        <ul class="checks">
+          <li><span>Wine red bob<small>Hair colour · in the game · 12 Dec</small></span><button class="btn link">Undo</button></li>
+          <li><span>Mint denim jacket<small>Clothes colour · in the game · 11 Dec</small></span><button class="btn link">Undo</button></li>
+          <li><span>Rosa Navarro<small>A Sim for the Sim Bin · in the game · 10 Dec</small></span><button class="btn link">Undo</button></li>
+          <li><span>Green velvet sofa<small>Furniture colour · not in the game yet</small></span><button class="btn link">Open</button></li>
+        </ul>
+        <p class="hint">Undo takes a thing out of the game; it's kept here so you can put it back.</p>
+        <div class="fold" style="margin-top:12px"><span class="sum">What the labels mean</span></div>
+        <ul class="checks mini">
+          <li><span><span class="status ready">Ready</span> tested in the game, yours to make now</span></li>
+          <li><span><span class="status test">After its game test</span> built, then tried on the test copy of the game before you can save one</span></li>
+          <li><span><span class="status ask">Needs your say</span> only if you change a safety rule</span></li>
+        </ul>
+      </div>
+    </aside>
+  </div>
+</div>
+</body>
+</html>

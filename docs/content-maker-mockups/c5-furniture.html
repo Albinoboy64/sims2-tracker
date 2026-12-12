@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head><meta charset="utf-8"><title>Mock-up 5: the editor, a furniture colour</title>
+<link rel="stylesheet" href="mock.css"><link rel="stylesheet" href="ce.css">
+<style>
+  .stage3d { background-image: url(shots/sofa-green.png); background-size: 760px auto; background-position: center 40%; background-color: #1e2128; }
+  .tint { position: absolute; left: 70px; top: 165px; width: 560px; height: 240px; background: #2f6b4a; mix-blend-mode: color; border-radius: 30px 30px 6px 6px; opacity: .9; }
+  .fab { width: 40px; height: 40px; border-radius: 6px; border: 1px solid var(--line); }
+</style></head>
+<body>
+<div class="ce">
+  <header class="sc-top ce-top">
+    <button class="btn small">Scene</button>
+    <span class="vsep"></span>
+    <h2>Green velvet sofa <small>Furniture colour · not in the game yet · saved</small></h2>
+    <button class="btn small">Undo</button><button class="btn small" disabled style="opacity:.5">Redo</button>
+    <span class="vsep"></span>
+    <button class="btn small">Check</button>
+    <button class="btn small primary">Put in the game…</button>
+    <span class="gap"></span>
+    <button class="btn small"><span class="caret">File</span></button>
+    <button class="btn small">Help</button>
+    <button class="btn small">Close</button>
+  </header>
+  <div class="ce-mid">
+    <aside class="tools">
+      <h3>Change it</h3>
+      <div class="from">Started from the Club sofa<small>The game's own, base game</small></div>
+      <div class="pane" style="padding-top:2px">
+        <div class="field"><span class="lbl">Part</span>
+          <div class="list"><div class="on">Cushions and arms</div><div>Feet</div></div></div>
+        <div class="field"><span class="lbl">Colour</span>
+          <div class="sws"><span class="sw" style="background:#7a4a24"></span><span class="sw on" style="background:#2f6b4a"></span><span class="sw" style="background:#3a3f6e"></span><span class="sw" style="background:#8a2f3a"></span><span class="sw" style="background:#d9d2c0"></span></div></div>
+        <div class="field"><span class="lbl">Fabric</span>
+          <div class="row"><span class="fab" style="background:repeating-linear-gradient(45deg,#2f6b4a 0 3px,#336f4e 3px 6px)"></span><span class="fab" style="background:#3c3c3c"></span><span class="fab" style="background:repeating-linear-gradient(0deg,#555 0 2px,#4a4a4a 2px 5px)"></span><button class="btn small">From a photo…</button></div>
+          <p class="hint">Keeps the game's own creases and shading.</p></div>
+        <div class="fold"><span class="sum">Paint by hand</span></div>
+        <div class="fold"><span class="sum">Shape</span> <span class="status ask" style="margin-left:6px">Needs your say</span></div>
+      </div>
+    </aside>
+
+    <main class="stage3d">
+      
+      <div class="float" style="left:12px;top:12px">
+        <span class="chip-btn on">Front</span><span class="chip-btn">Side</span><span class="chip-btn">Above</span><span class="chip-btn">Turn round</span>
+      </div>
+      <div class="float" style="right:12px;top:12px;align-items:center">
+        <span class="chip-btn">With a Sim on it</span><span class="chip-btn">In a room</span><span class="chip-btn on">On its own</span>
+      </div>
+      <div class="hintbar">Click a part of the sofa to choose it. Drag to look round.</div>
+    </main>
+
+    <aside class="sc-right">
+      <div class="tabs"><span class="on">In the game</span><span>Checks</span></div>
+      <div class="pane">
+        <div class="field"><span class="lbl">Name in Buy mode</span><input type="text" value="Green velvet"></div>
+        <p class="hint">It shows as a new colour of the Club sofa in Buy mode, next to the game's own colours.</p>
+        <ul class="checks" style="margin-top:8px">
+          <li class="ok"><span>The Club sofa is in your game<small>Base game</small></span></li>
+          <li class="ok"><span>Nothing in the game or Downloads clashes</span></li>
+          <li class="wn"><span>Furniture colours aren't tested in the game yet<small>You can make and keep it; Put in the game opens after its test on the test copy.</small></span></li>
+        </ul>
+      </div>
+    </aside>
+  </div>
+</div>
+</body>
+</html>

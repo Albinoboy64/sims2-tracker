@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head><meta charset="utf-8"><title>Mock-up 2: Hair colour, choosing what to start from</title>
+<link rel="stylesheet" href="mock.css"><link rel="stylesheet" href="ce.css">
+<style>
+  .h { background-image: url(shots/head-c.png); background-size: 330px auto; background-position: -100px -22px; }
+  .h2 { filter: hue-rotate(160deg) saturate(.4) brightness(.7); }
+  .h3 { filter: saturate(.2) brightness(1.5); }
+  .h4 { filter: hue-rotate(-20deg) saturate(1.6) brightness(.9); }
+  .h5 { filter: saturate(0) brightness(.45); }
+  .behindce { position: absolute; inset: 0; opacity: .35; }
+</style></head>
+<body>
+<div class="ce">
+  <header class="sc-top ce-top">
+    <button class="btn small">Scene</button><span class="vsep"></span>
+    <h2>Make for the game</h2><span class="gap"></span>
+    <button class="btn small">What the tracker put in the game</button><button class="btn small">Help</button><button class="btn small">Close</button>
+  </header>
+  <div class="dlg-shade" style="position:absolute;top:44px">
+    <div class="dlg" style="width:720px">
+      <h2>Hair colour: start from <span class="x">&times;</span></h2>
+      <div class="steps"><span class="on">1 Start from</span><span>2 Change it</span><span>3 Check</span><span>4 Put in the game</span></div>
+      <div class="tabs" style="padding:0;margin:0 0 10px"><span class="on">The game's</span><span>Your Downloads</span><span>A Sim in Scene</span><span>A photo</span></div>
+      <div class="row" style="margin-bottom:10px">
+        <input type="search" value="bob" style="flex:1">
+        <select><option>Women</option></select>
+        <select><option>Every age</option></select>
+        <select><option>Every pack</option></select>
+      </div>
+      <div class="thumbs">
+        <div class="thumb on"><div class="h" style="position:absolute;inset:0"></div><div class="cap">Bob, brown<br><span class="mini">Base game</span></div></div>
+        <div class="thumb"><div class="h h2" style="position:absolute;inset:0"></div><div class="cap">Bob, black<br><span class="mini">Base game</span></div></div>
+        <div class="thumb"><div class="h h3" style="position:absolute;inset:0"></div><div class="cap">Bob, blond<br><span class="mini">Base game</span></div></div>
+        <div class="thumb"><div class="h h4" style="position:absolute;inset:0"></div><div class="cap">Bob, red<br><span class="mini">Base game</span></div></div>
+        <div class="thumb"><div class="h h5" style="position:absolute;inset:0"></div><div class="cap">Layered bob<br><span class="mini">Nightlife</span></div></div>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <div class="row"><b>Bob, brown</b><span class="status">Toddler to elder, 5 ages</span><span class="gap grow"></span><span class="mini">Shape and strands stay the game's; you change the colours.</span></div>
+        <div class="row" style="margin-top:6px"><span class="mini">Your new colour is added beside the game's: the game's own bob is never changed.</span></div>
+      </div>
+      <div class="row" style="margin-top:14px;justify-content:flex-end">
+        <button class="btn small">Cancel</button>
+        <button class="btn small primary">Start from this</button>
+      </div>
+    </div>
+  </div>
+  <div></div>
+</div>
+</body>
+</html>

@@ -76,7 +76,12 @@ heading.
 - **Recolours** (0.77): the game's own hair and clothes with a new texture, through `studio/recolour.py` and
   `MadeFolder.save` only (record kind "recolour"). Each part keeps a catalogue entry (BINX and its 3IDR naming the
   game's STR# and collection 0x6C4F359D), checked strictly; a package never holds a collection. Bump maps stay the
-  game's; never a default replacement. Full rules in `studio/README.md`.
+  game's; never a default replacement. Full rules in `studio/README.md`. Make for the game (stage 1) paints them by
+  a recipe (`studio/paint.py`, strict PNG layers) and may save DXT textures; a single colour still makes the 0.77
+  bytes.
+- **Furniture colours** (stage 1): the game's own pieces with a new texture, material and MMATs (record kind
+  "furniture", `studio/furniture.py`), checked strictly against the game's own MMATs (`_mmat_links`, `mmat_instance`).
+  Their in-game test passed on 12 Dec 2026, so Put in the game is on (`FURNITURE_IN_GAME`).
 - **The deep check** (0.78): `studio/cc_deep.py` reads other people's packages for damage, for the tracker's
   Downloads check (`ccscan.deep`, on the player's click). It only reads. Its readers must give nothing on the game's
   own packages: run `py -B tools\deep_survey.py "<game folder>"` after any change to them.
@@ -107,11 +112,14 @@ heading.
 - While working, run the test files for what you touched: `py -B -m unittest test_x` in `tests\` (the page test,
   `test_page`, takes about 55 s on its own, or 12-20 s for one of its four parts such as
   `test_page.PageTests.test_part_1`; run it when `index.html` changed).
-- Don't run the whole suite separately before building: the build runs it (source checks, then every test in seven
-  processes, about 22 s on the 8-core PC) and stops on any failure. Measured 3 Dec 2026: the page checks run in four
-  parts (12-21 s each); the other test files take about 70 s one after another and run in three groups balanced by
-  each file's measured time (`took` in `tools\build_portable.py`; 32 s down to 22 s). Update `took` when a test file
-  gets much slower or faster.
+- Don't run the whole suite separately before building: the build runs it (source checks, then every test in eight
+  processes) and stops on any failure. Each group has 5 minutes. The page checks run in four parts; the other test
+  files took about 600 s one after another on 12 Dec 2026 (test_studio alone about two minutes) and run in four
+  groups balanced by each file's measured time (`took` in `tools\build_portable.py`). Update `took` when a test file
+  gets much slower or faster: a file listed far too low (test_studio was at 1 s) pushes its group past the limit.
+- Builds share the PC with every other project's tests. Several test runs at once on the C: drive have made groups
+  stall for minutes in plain file writes: check nothing else is running tests (`Get-CimInstance Win32_Process`) before
+  a full build or a release.
 - After a change to the package readers (`dbpf.py`, `ccscan.read_package`, `cc.py`, `face3d._package_index`) or any
   reader of game files: `py -B tools\reader_regress.py run` with `--code` on the old code (`git archive`) and
   without, on a copy of a user folder and on the game folder, then `compare` (everything identical except the
