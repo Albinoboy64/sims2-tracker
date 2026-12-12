@@ -474,3 +474,58 @@ def crash_words(report, when, laa, hood_names=None):
     return {"when": when, "where": where, "memory": used or None, "limit_gb": limit, "near_limit": near,
             "inside": inside, "inside_kind": kind, "alongside": alongside, "likely": likely,
             "complete": r.get("complete", False)}
+
+
+# ---------------------------------------------------------------- what changed before a crash
+
+MAX_FILES = 200_000   # a Downloads folder bigger than this is only partly looked at (and says so)
+
+
+def local_time(when):
+    """A crash report's time from its file name (local time) as seconds since 1970, or None."""
+    import time
+    try:
+        return time.mktime(tuple(when) + (0, 0, -1))
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def added_before(downloads, until, hours=24):
+    """Files that arrived in Downloads (copied, downloaded or unpacked there) in the `hours` before `until` (seconds
+    since 1970): {"count", "bytes", "folder" (the subfolder most of them are in, or ""), "files": up to 50 relative
+    paths, newest first, "partial": True when the folder was too big to look at all of}. Arrival is the file's
+    creation time on this PC, which a copy or download sets and an edit doesn't. Lists folders and reads file dates
+    only."""
+    out = {"count": 0, "bytes": 0, "folder": "", "files": [], "partial": False}
+    if not downloads or until is None:
+        return out
+    start, seen, hits = until - hours * 3600, 0, []
+    for dp, dirs, files in os.walk(downloads):
+        dirs.sort()
+        for n in files:
+            seen += 1
+            if seen > MAX_FILES:
+                out["partial"] = True
+                break
+            p = os.path.join(dp, n)
+            try:
+                st = os.stat(p)
+            except OSError:
+                continue
+            born = getattr(st, "st_birthtime", None) or st.st_ctime
+            if start <= born <= until:
+                hits.append((born, os.path.relpath(p, downloads), st.st_size))
+        if out["partial"]:
+            break
+    if not hits:
+        return out
+    hits.sort(reverse=True)
+    out["count"], out["bytes"] = len(hits), sum(h[2] for h in hits)
+    out["files"] = [h[1] for h in hits[:50]]
+    tops = {}
+    for _, rel, _ in hits:
+        top = rel.replace("\\", "/").split("/")[0] if ("/" in rel.replace("\\", "/")) else ""
+        tops[top] = tops.get(top, 0) + 1
+    best = max(tops, key=lambda k: tops[k])
+    out["folder"] = best if best and tops[best] * 2 > len(hits) else ""
+    return out

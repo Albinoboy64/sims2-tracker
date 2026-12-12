@@ -382,6 +382,46 @@ class PinkSoup(Base):
                 self.assertEqual(r["title"][0], r["title"][0].upper(), r["id"])
 
 
+class AddedBefore(Base):
+    """Creation times can't be set from Python on Windows, so the files are made now and the window moves."""
+    def setUp(self):
+        super().setUp()
+        self.dl = os.path.join(self.user, "Downloads")
+        for rel, size in (("Hair/a.package", 10), ("Hair/b.package", 20), ("Hair/deep/c.package", 30), ("d.package", 5)):
+            p = os.path.join(self.dl, rel)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "wb") as f:
+                f.write(b"x" * size)
+            os.utime(p, (1_500_000_000, 1_500_000_000))   # an old modified date, as unpacked files keep: not used
+
+    def test_counts_what_arrived_in_the_window(self):
+        import time
+        got = S.added_before(self.dl, time.time() + 60)
+        self.assertEqual((got["count"], got["bytes"], got["folder"], got["partial"]), (4, 65, "Hair", False))
+        self.assertEqual(len(got["files"]), 4)
+
+    def test_nothing_before_the_window(self):
+        import time
+        self.assertEqual(S.added_before(self.dl, time.time() - 2 * 86400)["count"], 0)
+        self.assertEqual(S.added_before(None, 1)["count"], 0)
+        self.assertEqual(S.added_before(self.dl, None)["count"], 0)
+        self.assertEqual(S.added_before(os.path.join(self.tmp, "nowhere"), time.time())["count"], 0)
+
+    def test_a_huge_folder_says_it_was_only_partly_looked_at(self):
+        import time
+        from unittest import mock
+        with mock.patch.object(S, "MAX_FILES", 2):
+            got = S.added_before(self.dl, time.time() + 60)
+        self.assertTrue(got["partial"])
+        self.assertLessEqual(got["count"], 2)
+
+    def test_crash_time_from_its_file_name(self):
+        import time
+        t = S.local_time((2026, 12, 11, 22, 40, 3))
+        self.assertEqual(time.localtime(t)[:6], (2026, 12, 11, 22, 40, 3))
+        self.assertIsNone(S.local_time(None))
+
+
 class CrashWords(Base):
     def read(self, **kw):
         return S.read_crash(self.put("Sims2Exception 2026.12.11 22.40.03.txt", crash_text(**kw)))
