@@ -1,5 +1,7 @@
 # Fixing graphics memory and the 4 GB flag: proposal (not built)
 
+**Decided 12 Dec 2026: (a).** The owner chose to keep the instructions only. Nothing here is to be built.
+
 Game stability already tells the player when the game can only use 2 GB, or when its graphics memory is wrong, and
 says how to fix it. This is about whether the tracker should make those fixes itself. It would write game files, so
 it needs the owner's yes first (CLAUDE.md "Safety").

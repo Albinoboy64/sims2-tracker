@@ -178,9 +178,6 @@ The design is in `docs/STABILITY_PROPOSAL.md` (mock-ups in `docs/stability-propo
 source is `stability-research.md` in the plan chat's shared notes folder.
 Object error logs, the Legacy Collection's crash dumps and memory in use while playing were built on 12 Dec 2026
 (not released yet; their What's new lines are above).
-- Fixing graphics memory or the 4 GB flag for the player (writes game files, so CLAUDE.md "Safety" applies). The
-  proposal, with what could go wrong and a recommendation, is in `docs/STABILITY_FIX_PROPOSAL.md`; waiting on the
-  owner.
 - Object error logs: explain them once a real one has been seen (only their first lines are shown now).
 
 ## Parked by the owner
@@ -219,6 +216,7 @@ Checked against 7.21 on 3 December 2026.
 | I-DB3: index plays by time | Only used once per console note; a full scan takes a few milliseconds |
 | I-SR3: drop unpacked resources after reading | The health check reuses that data straight after; at most two packages are held |
 | I-SR1: one strict reader for record loops | Already covered: every record loop has its own bounds checks |
+| Game stability fixing graphics memory or the 4 GB flag itself | The owner chose plain instructions (12 Dec 2026). It would write game files, can't be tested here (no Ultimate Collection copy; Legacy already has the flag) and the graphics part means changing Graphics Rules Maker's settings. See `docs/STABILITY_FIX_PROPOSAL.md` |
 | I-SV1: keep the compressed page | 11 ms, and only when a window opens |
 | I-SV2: swap the page cache in one step | Already done |
 | I-SV3: cache the neighbourhood list's reads | The slow part is already cached; the rest is a few folder listings |
