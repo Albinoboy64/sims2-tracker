@@ -148,10 +148,12 @@ def check(hood_dir, location, game, names=None, progress=None, dl_progress=None)
     `names` = {guid: (first, last)}. Returns a summary for the page. `dl_progress(fraction)` while Downloads is
     read, `progress(fraction)` while each Sim is checked."""
     parts, groups = game
+    # no game parts at all: the install wasn't found, and every part would count as custom (audit P9)
+    no_game = not parts
     dl = scan_downloads(os.path.join(location, "Downloads"), dl_progress)
     missing, using, checked = [], 0, 0
     import sims2data
-    chars = sorted(os.listdir(os.path.join(hood_dir, "Characters")) if os.path.isdir(os.path.join(hood_dir, "Characters")) else [])
+    chars = [] if no_game else sorted(os.listdir(os.path.join(hood_dir, "Characters")) if os.path.isdir(os.path.join(hood_dir, "Characters")) else [])
     for k, f in enumerate(chars):
         if progress and k % 10 == 0:
             progress(k / max(len(chars), 1))
@@ -177,4 +179,8 @@ def check(hood_dir, location, game, names=None, progress=None, dl_progress=None)
     return {"downloads": {"folder": dl["folder"], "exists": dl["exists"], "files": dl["files"], "size": dl["size"],
                           "parts": len(dl["parts"]), "unreadable": dl["unreadable"],
                           "duplicates": len(dupes), "duplicate_files": sorted({f for v in dupes.values() for f in v})[:20]},
-            "checked": checked, "sims_using_cc": using, "missing": missing}
+            "checked": checked, "sims_using_cc": using, "missing": missing, "no_game": no_game,
+            "note": NO_GAME if no_game else ""}
+
+
+NO_GAME = "The tracker couldn't find where The Sims 2 is installed, so it can't tell which parts are missing."

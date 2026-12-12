@@ -53,6 +53,52 @@ class AgeCountdown(unittest.TestCase):
         self.assertEqual(S.age_countdown(college, 0x36), (None, None), "young adults age by semesters")
 
 
+class OwnerChoicesPart9(unittest.TestCase):
+    """The owner's choices of 12 Dec 2026: the aspiration meter at the save (person data 160), permanent platinum
+    (person data 84, 0x2) and the whole age in Sim days (person data 92 with the countdown and the bar)."""
+    def days(self, stage, before, left, bar, **kw):
+        return S.sim_days(sdsc(stage, x0C4=("<h", before), x0C2=("<h", left), x144=("<H", bar), **kw), 0x36)
+
+    def test_age_in_sim_days(self):
+        self.assertEqual(self.days("Baby", 0, 2, 2), 0, "a newborn")
+        self.assertEqual(self.days("Baby", 0, -1, 2), 3, "a baby due to grow up has lived 3 days")
+        self.assertEqual(self.days("Toddler", 2, 3, 3), 3, "and goes on from 3 as a toddler, not back to 2")
+        self.assertEqual(self.days("Child", 5, 7, 7), 3 + 4)
+        self.assertEqual(self.days("Teen", 12, 7, 14), 3 + 4 + 8 + 7)
+        self.assertEqual(self.days("Adult", 26, 2, 28), 3 + 4 + 8 + 15 + 26)
+        self.assertEqual(self.days("Elder", 54, 0, 20), 3 + 4 + 8 + 15 + 29 + 20)
+        self.assertEqual(self.days("Adult", 26, 30, 31), 3 + 4 + 8 + 15 + 1, "an elixir raised the bar to match")
+
+    def test_untrusted_ages_show_nothing(self):
+        self.assertIsNone(self.days("Adult", 0, 20, 28), "0 days before: the game never set it")
+        self.assertIsNone(self.days("Adult", -100, 20, 28), "Strangetown's premade numbers")
+        self.assertIsNone(self.days("Teen", 26, 7, 14), "not this stage's sum")
+        self.assertIsNone(self.days("Adult", 26, -500, 28), "the Age NPCs option")
+        self.assertIsNone(self.days("Adult", 26, 100, 28), "more days left than the bar")
+        self.assertIsNone(self.days("Adult", 54, 14, 14), "an adult's bar can't be 14")
+        self.assertIsNone(self.days("Adult", 26, 20, 0), "no bar")
+        college = {"x%03X" % S.O_AT_COLLEGE: ("<H", 1)}
+        self.assertIsNone(self.days("Adult", 26, 20, 28, **college), "young adults age by semesters")
+        pet = {"x%03X" % S.O_SPECIES: ("<H", 3)}
+        self.assertIsNone(self.days("Adult", 26, 20, 28, **pet), "pets left out")
+
+    def test_aspiration_meter_and_permanent_platinum(self):
+        know = {"x%03X" % S.O_ASP: ("<H", 32)}
+        got = S._extra_fields(sdsc("Teen", x14C=("<h", -17), **know), 0x36, 0, None)
+        self.assertEqual(got["asp_save"], -17)
+        self.assertNotIn("perm_platinum", got)
+        for stage in ("Baby", "Toddler"):
+            self.assertNotIn("asp_save", S._extra_fields(sdsc(stage, x14C=("<h", 40), **know), 0x36, 0, None), stage)
+        self.assertNotIn("asp_save", S._extra_fields(sdsc("Adult", x14C=("<h", 300), **know), 0x36, 0, None), "out of range")
+        self.assertNotIn("asp_save", S._extra_fields(sdsc("Adult", x14C=("<h", 30)), 0x36, 0, None), "no aspiration")
+        plat = S._extra_fields(sdsc("Adult", life=0x2, x14C=("<h", 100), **know), 0x36, 0, None)
+        self.assertEqual((plat["perm_platinum"], plat["asp_save"]), (1, 100))
+        vamp = S._extra_fields(sdsc("Adult", life=0xC), 0x36, 0, None)
+        self.assertNotIn("perm_platinum", vamp, "0x4 and 0x8 are a vampire's, not permanent platinum")
+        self.assertEqual(S.life_states(sdsc("Adult", life=0x2)), [], "permanent platinum isn't a life state")
+        self.assertEqual(S._extra_fields(sdsc("Adult", x0C4=("<h", 26), x0C2=("<h", 8), x144=("<H", 28)), 0x36, 0, None)["sim_days"], 50)
+
+
 class Inventory(unittest.TestCase):
     NAMES = {1: "Disease - Token", 2: "Token - Disease Immunity", 3: "Token - Hobby - Membership",
              4: "Career - Tiki", 5: "Sculpture - Table - Tiki", 6: "Memory - Love - First Kiss",
@@ -186,7 +232,7 @@ class BaseGameWants(unittest.TestCase):
                  "00000003": {"name": "Reach $skill Level $int"}, "00000004": {"name": "Flirt with $object"}}
         with mock.patch.dict(S.WANTS, names, clear=True):
             self.assertEqual(S.want_name(1), "Earn money")
-            self.assertEqual(S.want_name(2), "Buy", "no lone $ and no dangling 'at least'")
+            self.assertEqual(S.want_name(2), "Buy something pricey", "no lone $ and no dangling 'at least'")
             self.assertEqual(S.want_name(3, 4), "Reach Level 4")
             self.assertEqual(S.want_name(4), "Flirt")
 
@@ -200,10 +246,11 @@ class BaseGameWants(unittest.TestCase):
             self.assertEqual(S.want_name(1, 500), "Earn §500", "it read 'Earn'")
             self.assertEqual(S.want_name(1, 12000), "Earn §12,000")
             self.assertEqual(S.want_name(1), "Earn money")
-            self.assertEqual(S.want_name(2), "Buy (non-exclusive)", "it read 'Buy at least $(non-exclusive)'")
-            self.assertEqual(S.want_name(2, 300), "Buy at least 300 (non-exclusive)", "not known to be money: the number")
-            self.assertEqual(S.want_name(3, 10045), "Buy at least 10045")
-            self.assertEqual(S.want_name(3), "Buy")
+            self.assertEqual(S.want_name(2), "Buy something pricey (non-exclusive)", "it read 'Buy at least $(non-exclusive)'")
+            # (owner, 12 Dec 2026) a number not known to be money is left out, with its dangling "at least"
+            self.assertEqual(S.want_name(2, 300), "Buy something pricey (non-exclusive)", "not known to be money: no number")
+            self.assertEqual(S.want_name(3, 10045), "Buy something pricey")
+            self.assertEqual(S.want_name(3), "Buy something pricey")
             self.assertEqual(S.want_name(4), "Earn §5,000", "a fixed amount read 'Earn'")
             self.assertEqual(S.want_name(5), "Earn §50,000")
 

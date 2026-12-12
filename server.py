@@ -450,7 +450,9 @@ class Watcher(threading.Thread):
                         lot = next((l.get("name") or "" for l in h.get("lots") or [] if l.get("id") == e["lot"]), "")
                         row = (f"family:{e['family']}", e["t"], "shrink", lot)
                 else:
-                    sim = next((s for s in h["sims"] if s.get("instance") == e["nid"]), None) if h else None
+                    same = [s for s in h["sims"] if s.get("instance") == e["nid"]] if h else []
+                    # a Sim here now first: one who left or was deleted may have had the same number (Part 9)
+                    sim = next((s for s in same if not s.get("gone")), same[0] if same else None)
                     if sim:
                         names = sims2data.ASPIRATIONS
                         detail = f"{names.get(e['old'], e['old'])} → {names.get(e['new'], e['new'])}"
@@ -592,8 +594,8 @@ class Watcher(threading.Thread):
                     result["copied"] = True
                 except OSError as e:
                     log.warning("Couldn't copy the backup to %s: %s", copy_root, e)
-                    result["copy_error"] = (f"The backup was made, but it couldn't be copied to {copy_root}. "
-                                            "Is the drive plugged in?")
+                    result["copy_error"] = (f"Couldn't copy the backup to {copy_root}: that folder can't be reached "
+                                            "(is the drive plugged in?). The backup itself was made. Try again.")
             self.backup_result[key] = result
             return True, made
         except ValueError as e:
@@ -601,7 +603,8 @@ class Watcher(threading.Thread):
             return False, str(e)
         except Exception:  # noqa: BLE001
             log.exception("Neighbourhood backup failed for %s", key)
-            self.backup_result[key] = {"ok": False, "message": "Something went wrong. The details are in tracker.log.", "at": time.time()}
+            self.backup_result[key] = {"ok": False, "message": "Couldn't back up: something unexpected went wrong (the details are in "
+                                                      "tracker.log). Try again.", "at": time.time()}
             return False, self.backup_result[key]["message"]
         finally:
             self.backing_up = None
@@ -1104,8 +1107,8 @@ def busy_with(w, reads=False):
     kinder to let them finish."""
     if w is None:
         return None
-    if (getattr(w, "versions", None) and w.versions.job.get("running")):
-        return "a version change"
+    if (getattr(w, "versions", None) and (w.versions.job.get("running") or getattr(w.versions, "recovering", False))):
+        return "a version change"   # finishing one a crash cut short counts too (audit Part 9)
     if w.backing_up:
         return "a backup"
     app = getattr(w, "app", None)
@@ -1471,7 +1474,8 @@ class App:
         # changes to each game's Downloads folder, only on the player's click (see modchanges.py)
         self.changes = modchanges.Changes(watcher.data_dir, game_open=lambda: game_start_time() is not None) if watcher is not None else None
         # installing / updating / undoing TS2 Extender, only on the owner's click (see modinstall.py)
-        self.modinstall = modinstall.Installer(watcher.data_dir) if watcher is not None else None
+        self.modinstall = (modinstall.Installer(watcher.data_dir, game_open=lambda: game_start_time() is not None)
+                           if watcher is not None else None)   # the game is asked about again right before a change
         self.mods_lock = threading.Lock()
         self.live_hoods = {}   # hood -> (save stamp, stored neighborhood): live data from the game is matched to it
         # hood -> the household's last time on a lot, as Live last saw it (for Today's "Last time on the lot", 7.53);
@@ -1845,19 +1849,18 @@ class Handler(BaseHTTPRequestHandler):
                 data = challenges.validate(json.loads(r["data"]))
                 up = challenges.validate(challenges.upgrade(json.loads(json.dumps(data))))
                 if up != data:   # v6.76's hand-kept Shrink / reload items now come from the game: saved once
-                    data = up
-                    self.store.save_challenge(hood, r["id"], r["fam_id"], json.dumps(data), r["ended"])
+                    data = self._challenge_keep(hood, r["id"], up) or up
                 if challenges.wants_friends_max(data):
                     now = challenges.friends_now(ctx, data["fam"])
                     if not data["friends_max"] or now > data["friends_max"]["n"]:
                         data["friends_max"] = {"n": now, "since": time.time()}
-                        self.store.save_challenge(hood, r["id"], r["fam_id"], json.dumps(data), r["ended"])
+                        data = self._challenge_keep(hood, r["id"], data) or data
                 if data["packs"] is None and any(i["opts"].get("per_pack") for i in data["items"]):
                     packs = self._pack_count() if packs is None else packs
                 ctx.packs = data["packs"] if data["packs"] is not None else (packs or 0)
                 if data["ended"] is not None and data["frozen"] is None:   # finished: its awards are kept as they were
                     data["frozen"] = challenges.freeze(ctx, data)
-                    self.store.save_challenge(hood, r["id"], r["fam_id"], json.dumps(data), r["ended"])
+                    data = self._challenge_keep(hood, r["id"], data) or data
                 sc = challenges.score(ctx, data)
             except (ValueError, KeyError, TypeError):
                 log.exception("challenge %s in %s can't be scored", r["id"], hood)
@@ -1866,6 +1869,20 @@ class Handler(BaseHTTPRequestHandler):
                         "created": r["created"], "data": data, "score": sc})
         return {"challenges": out, "presets": challenges.PRESET_NAMES, "rules_url": challenges.RULES_URL,
                 "kinds": {k: {"label": v["label"], "auto": v["auto"], "opts": v["opts"]} for k, v in challenges.KINDS.items()}}
+
+    def _challenge_keep(self, hood, cid, data):
+        """Save what the GET worked out (upgraded items, the most family friends, the frozen result) onto the
+        challenge as it's stored now, in one step: a goal the save reading marked met, or an edit saved, since it
+        was read isn't lost (Part 9). Returns the data saved, or None if the challenge has gone."""
+        def change(cur, ended):
+            cur = challenges.validate(challenges.upgrade(challenges.validate(cur)))
+            fm = data.get("friends_max")
+            if fm and (not cur["friends_max"] or fm["n"] > cur["friends_max"]["n"]):
+                cur["friends_max"] = fm
+            if cur["frozen"] is None and data.get("frozen") is not None:   # the GET froze a finished one
+                cur["frozen"] = data["frozen"]
+            return cur
+        return self.store.update_challenge(hood, cid, change)
 
     def _challenge_post(self, hood, body):
         """POST /api/challenges/<hood>: create, save, end or delete. (code, body)."""
@@ -1894,9 +1911,8 @@ class Handler(BaseHTTPRequestHandler):
         if action == "delete":
             self.store.delete_challenge(hood, cid)
         elif action == "end":
-            data = json.loads(r["data"])
-            data["ended"] = time.time()
-            self.store.save_challenge(hood, cid, r["fam_id"], json.dumps(data), data["ended"])
+            now = time.time()
+            self.store.update_challenge(hood, cid, lambda cur, _ended: dict(cur, ended=now), ended=now)
         else:
             try:
                 data = challenges.validate(body.get("data"))
@@ -1904,14 +1920,21 @@ class Handler(BaseHTTPRequestHandler):
                 return 400, {"error": str(e)}
             if data["fam"] != r["fam_id"]:
                 return 400, {"error": "A challenge stays with its household."}
-            data["ended"] = r["ended"]
-            data["frozen"] = (json.loads(r["data"]) or {}).get("frozen") if r["ended"] is not None else None
-            if data["frozen"] is not None:
-                data = challenges.validate(data)
-            kept = (json.loads(r["data"]) or {}).get("friends_max")   # never lower the most family friends seen
-            if isinstance(kept, dict) and (not data["friends_max"] or kept.get("n", 0) > data["friends_max"]["n"]):
-                data["friends_max"] = challenges.validate(dict(data, friends_max=kept))["friends_max"]
-            self.store.save_challenge(hood, cid, r["fam_id"], json.dumps(data), r["ended"])
+
+            def change(cur, ended):
+                """The page's edit onto the challenge as stored now (one step, Part 9): its end, frozen result and
+                goals met stay the server's (the page's copy can be older than a save that met one)."""
+                new = dict(data, ended=ended, frozen=(cur or {}).get("frozen") if ended is not None else None)
+                ids = {i["id"] for i in new["items"]}
+                new["met"] = {k: v for k, v in ((cur or {}).get("met") or {}).items() if k in ids}
+                kept = (cur or {}).get("friends_max")   # never lower the most family friends seen
+                if isinstance(kept, dict) and (not new["friends_max"] or kept.get("n", 0) > new["friends_max"]["n"]):
+                    new["friends_max"] = kept
+                return challenges.validate(new)
+            try:
+                self.store.update_challenge(hood, cid, change)
+            except ValueError as e:
+                return 400, {"error": str(e)}
         return 200, self._challenges(hood)
 
     def _live(self):
@@ -1942,7 +1965,7 @@ class Handler(BaseHTTPRequestHandler):
                      latest=latest, bridge=br, location=user_dir, fixes=gamemods.FIXES,
                      snoozed=(self.store.setting("mods_note_snooze", 0) or 0) > time.time(),
                      backups=[b for b in (self.app.modinstall.backups_list() if self.app.modinstall else [])
-                              if state.get("tsbin") and b["game_root"] == os.path.dirname(state["tsbin"])],
+                              if state.get("tsbin") and discovery.same_path(b["game_root"], os.path.dirname(state["tsbin"]))],
                      interrupted=bool(self.app.modinstall and self.app.modinstall.pending()),
                      edition=gamemods.edition_name(install),
                      copies=[{"install": c, "name": gamemods.edition_name(c)} for c in copies] if ask_copy else [])
@@ -2621,8 +2644,8 @@ class Handler(BaseHTTPRequestHandler):
             entry = self.app.sources.link(inst_id, files, body.get("url"))
         except ValueError as e:
             return self._send(400, {"error": str(e)})
-        except OSError as e:
-            return self._send(200, {"error": f"Couldn't reach Mod The Sims ({e}). Try again later."})
+        except OSError:
+            return self._send(200, {"error": "Couldn't link it: Mod The Sims couldn't be reached. Check the internet connection and try again."})
         return self._send(200, {"ok": True, "source": entry})
 
     def _update_action(self, body):
@@ -2649,6 +2672,8 @@ class Handler(BaseHTTPRequestHandler):
                 if job.get("state") == "running":   # stopped at the next step, and tidied (audit SV14)
                     job["stop"] = True
                     return self._send(200, {"ok": True, "stopping": True})
+                if job.get("state") == "installing":   # its files are being copied from the work folder (audit P9)
+                    return self._send(409, {"error": "The update is being installed now, so it can't be cancelled. Undo takes it out again afterwards."})
                 self._update_cleanup(inst_id)
                 return self._send(200, {"ok": True})
             if action == "install":
@@ -2662,6 +2687,7 @@ class Handler(BaseHTTPRequestHandler):
             elif job.get("state") in ("running", "installing"):
                 return self._send(409, {"error": "An update is already being got ready."})
             else:   # claimed here, under the lock: two clicks at once get one update ready
+                self._update_cleanup(inst_id)   # a ready or failed one left behind goes with its work folder (audit P9)
                 self.app.updates[inst_id] = {"state": "running", "progress": 0.0, "text": "Starting…", "started": time.time()}
         if action == "install":
             return self._send(200, self._update_install(inst_id, folder))
@@ -2717,7 +2743,8 @@ class Handler(BaseHTTPRequestHandler):
                 job["text"] = "Unpacking the file you picked…"
                 pkgs = ccsources.unpack(picked, os.path.join(work, "x", "picked"))
                 src = sources.get(file_rel)
-                rels = sorted(r for r, e in sources.items() if src and e.get("page") == src.get("page")) or [file_rel]
+                # only files linked to the same Mod The Sims page: files linked to other sites have no page (audit P9)
+                rels = sorted(r for r, e in sources.items() if src and src.get("page") and e.get("page") == src["page"]) or [file_rel]
                 items.append(self._update_plan(os.path.basename(picked), None, None, rels, pkgs, every=True))
             for k, number in enumerate(pages):
                 if stopped():
@@ -2912,7 +2939,7 @@ class Handler(BaseHTTPRequestHandler):
                     try:
                         done.append(self.app.changes.install(inst_id, folder, pkg, rel, it.get("reason") or f"update: {it['title']}"))
                     except (OSError, ValueError) as e:
-                        errors.append(f"{rel}: {e}")
+                        errors.append(f"{rel}: {friendly(e, 'install it')}")
                 if it.get("page") and it.get("_page"):
                     self.app.sources.mark_installed(inst_id, it["page"], it["_page"])
                     if it["add"]:
@@ -2988,7 +3015,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"installed": [rel]})
         done, others = [], []
         try:   # restore_backup: put back what's missing or different, from a backup that has the files
-            missing = [r[0] for r in self.app.backups.missing(inst_id, str(name or ""), folder)]
+            rows = self.app.backups.missing(inst_id, str(name or ""), folder)
+            missing, sizes = [r[0] for r in rows], {r[0]: r[1] for r in rows}
             # only packages are put back (audit 7.56: a readme or picture in the list stopped it halfway, with a
             # message that read as if nothing had been put back); the others are listed
             others = [m for m in missing if not m.lower().endswith(".package")]
@@ -2997,7 +3025,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"installed": [], "not_put_back": others})
             if not self.app.backups.info(inst_id, str(name))["with_files"]:
                 return self._send(409, {"error": "That backup only has the list of your mods, not the files.", "missing": missing})
-            work = os.path.join(self.watcher.data_dir, modchanges.ROOT_NAME, "_incoming", "backup-" + time.strftime("%Y%m%d-%H%M%S"))
+            incoming = os.path.join(self.watcher.data_dir, modchanges.ROOT_NAME, "_incoming")
+            # all of it checked once before the first file, so it never stops halfway for space; on one drive each
+            # file is there twice (unpacked, then in Downloads) until the end (audit P9, SV3)
+            total = sum(int(sizes.get(m) or 0) for m in missing)
+            savebackup.check_space(folder, total * (2 if safefile.same_volume(incoming, folder) else 1), "putting those files back")
+            os.makedirs(incoming, exist_ok=True)
+            work = tempfile.mkdtemp(prefix="backup-" + time.strftime("%Y%m%d-%H%M%S-"), dir=incoming)   # own folder (audit P9)
             done = []
             try:
                 for rel, path in self.app.backups.extract(inst_id, str(name), missing, work).items():
@@ -3089,7 +3123,12 @@ class Handler(BaseHTTPRequestHandler):
             self.app.changes.mark_asked(inst_id, st.get("last_run"))
             return self._send(200, {"ok": True})
         if action == "confirm":   # files that can't be downloaded again are kept for good, not binned
-            kept = self.app.changes.confirm(inst_id, keep=self._keep_unavailable(inst_id))
+            try:
+                kept = self.app.changes.confirm(inst_id, keep=self._keep_unavailable(inst_id))
+            except ValueError as e:   # the Recycle Bin said no: the set stays open, so it can be tried again (audit P9)
+                return self._send(409, {"error": str(e), **self._mods_status(inst_id)})
+            except OSError as e:
+                return self._send(500, {"error": friendly(e, "empty the set-aside folder"), **self._mods_status(inst_id)})
             return self._send(200, {"ok": kept is not None, "kept": kept or 0})
         if self.watcher.game_running or game_start_time() is not None:
             return self._send(409, {"error": game_open_error()})
@@ -3118,6 +3157,10 @@ class Handler(BaseHTTPRequestHandler):
                     if a["kind"] == "rename" and os.path.isfile(os.path.join(folder, a["rel"])):
                         self.app.sources.moved(inst_id, a["new"], a["rel"])
                 return self._send(200, res)
+            except ValueError as e:   # not enough space to copy a file back, or the set's folder couldn't close (audit P9)
+                log.warning("Undo of custom content changes stopped: %s", e)
+                msg = str(e) if str(e).startswith("Every file") else f"{e} Files already back stay back: press Undo again to finish."
+                return self._send(409, {"error": msg, **self._mods_status(inst_id)})
             except OSError as e:
                 log.exception("Undo of custom content changes failed")
                 return self._send(500, {"error": f"Couldn't move a file back: Windows wouldn't allow it ({e.strerror or e}). Nothing else was changed. Try again."})
@@ -3157,6 +3200,10 @@ class Handler(BaseHTTPRequestHandler):
                 prog(k / max(1, len(plan["renames"])), "Recording every file in Downloads first, so Undo can put it all back" if not k else f"Renaming {k + 1} of {len(plan['renames'])}…")
                 try:
                     self.app.changes.rename(inst_id, folder, rel, new, "load order")
+                except InterruptedError:   # the game was opened meanwhile, as Load last (audit P9)
+                    return self._send(409, {
+                        "error": "Couldn't rename the files: The Sims 2 was opened. " + (f"{len(done)} file{'s were' if len(done) > 1 else ' was'} renamed first: Undo puts {'them' if len(done) > 1 else 'it'} back. " if done else "Nothing was changed. ") + "Try again once the game is closed.",
+                        "renamed": done, **self._mods_status(inst_id)})
                 except (ValueError, OSError) as e:
                     log.warning("Load order stopped at %s: %s", rel, e)
                     why = e.strerror if isinstance(e, OSError) and e.strerror else e
@@ -3659,7 +3706,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(404, {"error": "That file isn't in the Downloads folder any more."})
                 try:
                     d = ccscan.describe(full)
-                except (OSError, ValueError, IndexError, struct.error):
+                except (OSError, ValueError, IndexError, struct.error, MemoryError):   # MemoryError: damaged sizes (audit P9)
                     return self._send(200, {"kind": "Unreadable", "details": ["The tracker couldn't read this file."], "names": [], "picture": None})
                 pic = d.pop("picture")
                 d["picture"] = "data:image/png;base64," + base64.b64encode(pic).decode() if pic else None
@@ -4026,7 +4073,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     hoodversions.recycle(p)
                     moved += 1
-                except OSError as e:
+                except (OSError, ValueError) as e:   # ValueError: the Recycle Bin refused it (audit Part 9)
                     failed += 1
                     log_once("tidy", "Couldn't move %s to the Recycle Bin: %s", p, e)
             for e in (os.scandir(root) if os.path.isdir(root) else []):
@@ -4527,7 +4574,7 @@ def claim_port(port=None, first=DEFAULT_PORT, tries=78, home=None, settle=5.0):
                 if is_tracker(p, home):
                     return None, url
                 if port and tracker_ping(p):
-                    return None, None
+                    return None, None   # main exits with PORT_BUSY_EXIT: not the new version's fault (audit Part 9)
                 if time.monotonic() >= give_up:
                     break
                 time.sleep(0.5)
@@ -4576,9 +4623,9 @@ def main():
     srv, url = claim_port(args.port, home=HOME)
     if srv is None:
         if not url and args.port:
-            log.error("Port %d is in use by another copy of the tracker (another data folder), so this one didn't start.",
-                      args.port)
-            return 1
+            log.error("Couldn't start: port %d is in use by another copy of the tracker (another data folder). The "
+                      "launcher tries another port.", args.port)
+            return PORT_BUSY_EXIT   # so the launcher moves on, and never rolls back a good update for it
         if not url:
             log.error("No free port for the tracker between %d and %d.", DEFAULT_PORT, DEFAULT_PORT + 77)
             return 1

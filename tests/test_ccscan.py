@@ -11,6 +11,7 @@ from helpers import TempCase, T, bhav, objd, package, wait_for
 
 import cc
 import ccscan
+import face3d
 import server
 
 
@@ -190,6 +191,57 @@ class ScanTests(TempCase):
         rep = ccscan.scan(self.dl, FakeGame(have=[(T["CRES"], si)]))
         self.assertNotIn("missing_mesh", {f["kind"] for f in rep["findings"]})
 
+    def test_no_game_found_means_nothing_is_called_missing(self):
+        """Audit P9: with the install not found, every recolour of a game mesh was called a problem."""
+        self.put("sofa recolour.package", [(T["MMAT"], 0x1C050000, 0x5001, cpf({"modelName": "##0x1c050000!sofa_by_someone", "name": "sofa_by_someone_red"}), False)])
+        game = ccscan.GameIndex(lambda: []).ready()
+        self.assertIs(game.found, False)
+        rep = ccscan.scan(self.dl, game)
+        kinds = {f["kind"] for f in rep["findings"]}
+        self.assertNotIn("missing_mesh", kinds)
+        self.assertNotIn("missing_texture", kinds)
+        note = [f for f in rep["findings"] if f["kind"] == "no_game"][0]
+        self.assertEqual((note["level"], note["files"]), ("note", []))
+        self.assertIn("couldn't find where The Sims 2 is installed", note["detail"])
+
+    def test_a_damaged_texture_size_reserves_nothing(self):
+        """Audit P9: a header saying 16,777,216 x 16 made the item view reserve 1 GB before reading a block."""
+        def texture(w, h, data):
+            return (struct.pack("<I", 0) + struct.pack("<II", 1, 0x1C4A276C) + s7("cImageData") + struct.pack("<II", 0x1C4A276C, 9)
+                    + s7("cSGResource") + struct.pack("<II", 0, 2) + s7("t") + struct.pack("<4I", w, h, 4, 1) + bytes(12) + s7("")
+                    + struct.pack("<I", 1) + b"\x00" + struct.pack("<I", len(data)) + data)
+        real, sizes = face3d.dxt_decode, []
+        face3d.dxt_decode = lambda data, w, h, fmt: (sizes.append(w * h), real(data, w, h, fmt))[1]
+        try:
+            for w, h in ((16_777_216, 16), (4_194_304, 16), (0xFFFFFFFF, 0xFFFFFFFF), (0, 16), (8192, 16)):
+                self.assertIsNone(ccscan.texture_picture(texture(w, h, bytes(64))), (w, h))
+            self.assertIsNotNone(ccscan.texture_picture(texture(4, 4, bytes(8))), "a real small one still draws")
+        finally:
+            face3d.dxt_decode = real
+        self.assertEqual(sizes, [16], "only the real one was decoded")
+
+    def test_a_part_listed_many_times_isnt_read_over_and_over(self):
+        """Audit P9: a part listed 300 times over 5 MB read 1.5 GB."""
+        got = []
+
+        def read(o, n):
+            got.append(n)
+            return bytes(n)
+        big = 5 << 20
+        many = [(T["BHAV"], 1, 2, 0, 1000 + k, big, 0) for k in range(300)]
+        self.assertEqual(ccscan._twice(read, 1 << 30, many)[0][4], False)
+        self.assertEqual(sum(got), 0, "too many copies: counted as differing without reading")
+        sizes = [(T["BHAV"], 1, 2, 0, 0, 10, 0), (T["BHAV"], 1, 2, 0, 100, 20, 0)]
+        self.assertEqual(ccscan._twice(read, 1000, sizes)[0][4], False)
+        self.assertEqual(sum(got), 0, "different sizes differ without reading")
+        three = [(T["BHAV"], 1, 2, 0, 0, 10, 0), (T["BHAV"], 1, 2, 0, 10, 10, 0), (T["BHAV"], 1, 2, 0, 20, 10, 0)]
+        self.assertEqual(ccscan._twice(read, 1000, three)[0][4], True)
+        self.assertEqual(sum(got), 30, "the same bytes: every copy read once")
+        got.clear()
+        data = bytes(10) + b"x" * 10 + bytes(10)
+        self.assertEqual(ccscan._twice(lambda o, n: (got.append(n), data[o:o + n])[1], 1000, three)[0][4], False)
+        self.assertEqual(sum(got), 20, "stopped at the first copy that differs")
+
     def test_a_shape_whose_material_is_missing(self):
         _, mi, mi2 = ccscan.name_key("##0x1c050000!dress_red", T["TXMT"])
         self.put("dress.package", [(T["SHPE"], 0x1C050000, 0xFF000020, shpe("dress_shpe", [("body", "##0x1c050000!dress_red"),
@@ -358,7 +410,10 @@ class CheckRouteTests(TempCase):
     def setUp(self):
         super().setUp()
         self.real_packages = cc.GameParts._packages
-        cc.GameParts._packages = staticmethod(lambda: [])          # never read the real install in tests
+        # never read the real install in tests: a one-package stand-in (none at all means the game wasn't found)
+        game_pkg = os.path.join(self.tmp, "install", "TSData", "Res", "Objects.package")
+        package(game_pkg, [(T["BHAV"], 0x7F000001, 0x1, bhav("G"), False)])
+        cc.GameParts._packages = staticmethod(lambda: [game_pkg])
         package(os.path.join(self.game, "Downloads", "x.package"), [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("X"), False)])
         package(os.path.join(self.game, "Downloads", "y.package"), [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("Y"), False)])
         self.httpd = self.start_server()   # stopped when the test ends

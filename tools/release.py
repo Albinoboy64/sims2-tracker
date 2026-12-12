@@ -9,7 +9,9 @@
 5. Uploads the zip to a draft release (no tracker sees a draft), checks GitHub's copy is byte-for-byte the one
    built here (the SHA-256 GitHub reports, which the tracker's updater also checks), and only then publishes it.
 
-It stops at the first problem, before anything is published. Commit first (with the usual name and email)."""
+It stops at the first problem, before anything is published. A problem after step 4 (the upload or GitHub's
+checksum) leaves main pushed but nothing published: delete the draft if there is one and run this again (audit
+Part 9). Commit first (with the usual name and email)."""
 import hashlib
 import json
 import os
@@ -43,7 +45,9 @@ def check_zip(ver):
         top = "Sims 2 Tracker/"
         missing = [f for f in build_portable.APP_FILES + build_portable.studio_files() + [build_portable.STUDIO_ON]
                    if top + "app/" + f not in names]
-        stray = [n for n in names if n.startswith(top + "data/") or "/tests/" in n or "__pycache__" in n or n.endswith(".pyc") and "/app/" in n]
+        ignored = {top + "app/" + f for f in build_portable.ignored_files()}   # not in git, so not in the commit (audit Part 9)
+        stray = [n for n in names if n.startswith(top + "data/") or "/tests/" in n or "__pycache__" in n or n.endswith(".pyc") and "/app/" in n
+                 or n in ignored]
         for needed in ("Sims 2 Tracker.exe", "Read me.txt"):
             if top + needed not in names:
                 missing.append(needed)

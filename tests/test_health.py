@@ -148,3 +148,34 @@ class HealthCheck(TempCase):
             self.assertIsNone(health.template_for(copy, None))
             self.assertIsNone(health.template_for(copy, "Perfectwood"))
         health._same_cache.clear()
+
+    def test_the_last_saved_by_check_reads_only_changed_files(self):
+        """Part 9: the Save check, asked after every save, read every neighbourhood file in full each time."""
+        def vers(game):
+            kv = lambda k, v: struct.pack("<II", 0x0B8BEA18, len(k)) + k + struct.pack("<I", len(v)) + v
+            return struct.pack("<IHI", 0xCBE750E0, 2, 2) + kv(b"0", game.encode()) + kv(b"1", b"1.0")
+
+        def put(code, game):
+            folder = os.path.join(self.tmp, "Loc", "Neighborhoods", code)
+            package(os.path.join(folder, f"{code}_Neighborhood.package"), [(S.T_VERS, 1, 1, vers(game), False)])
+            os.makedirs(os.path.join(folder, "Characters"), exist_ok=True)
+            return os.path.join(folder, f"{code}_Neighborhood.package")
+        put("N001", "Game A")
+        put("N002", "Game A")
+        last = put("N003", "Game B")
+        reads = []
+        real = health.dbpf.Package
+
+        def counted(path, *a, **k):
+            reads.append(os.path.basename(path))
+            return real(path, *a, **k)
+        title = "Neighbourhoods last saved by different games"
+        with mock.patch.object(health.dbpf, "Package", counted):
+            self.assertIn(title, {f["title"] for f in health.check_location(os.path.join(self.tmp, "Loc"))})
+            self.assertEqual(len(reads), 3)
+            self.assertIn(title, {f["title"] for f in health.check_location(os.path.join(self.tmp, "Loc"))})
+            self.assertEqual(len(reads), 3, "nothing read again")
+            package(last, [(S.T_VERS, 1, 1, vers("Game A"), False)])
+            os.utime(last, ns=(os.stat(last).st_atime_ns, os.stat(last).st_mtime_ns + 10**9))
+            self.assertNotIn(title, {f["title"] for f in health.check_location(os.path.join(self.tmp, "Loc"))})
+            self.assertEqual(reads[3:], ["N003_Neighborhood.package"], "only the changed file is read again")

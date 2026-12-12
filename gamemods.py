@@ -81,7 +81,7 @@ def added(install):
 
 
 def install_kind(install):
-    """'legacy-steam', 'legacy-ea', 'ultimate-ea' or 'disc', from the install folder's path; for a copy the owner
+    """'legacy-steam', 'legacy-ea', 'ultimate-ea' or 'disc', from the copy's contents (else its path); for a copy the owner
     added by hand, '<edition>-added' from its contents ('legacy-added', 'ultimate-added', 'disc-added',
     'unknown-added')."""
     p = (install or "").replace("\\", "/").lower()
@@ -90,9 +90,12 @@ def install_kind(install):
         if ed == "legacy" and "/steamapps/common/" in p:   # a Steam copy, added by hand (say, a library Steam didn't list)
             return "legacy-steam"
         return ed + "-added"
-    if "legacy" in p:
+    # The edition from the copy's contents too, and only from the words in its path when they can't tell (Part 9: an
+    # Ultimate Collection under a folder named "Legacy" was given TS2 Extender's Legacy download)
+    ed = discovery.edition_of(install) if install else ""
+    if ed == "legacy":
         return "legacy-steam" if "/steamapps/" in p else "legacy-ea"
-    if "ultimate" in p:
+    if ed == "ultimate":
         return "ultimate-ea"
     return "disc"
 

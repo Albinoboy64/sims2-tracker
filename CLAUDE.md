@@ -50,7 +50,8 @@ heading.
 - **Where it goes.** Only into `Downloads\Sims 2 Tracker made`, with the game closed (asked before and again just
   before renaming). Each file is written under its own temporary name, read back, checked, then renamed. It never
   replaces a file that's already there, and never touches another save's part file. A lock file in `<data>\made`
-  keeps two copies of the tracker apart.
+  keeps two copies of the tracker apart, and a Windows lock named after the game folder keeps apart two copies
+  with different data folders (nothing is written into the game).
 - **Record and Undo.** A manifest is kept in `<data>\made`.
   - A file is recorded as pending before it's renamed, so Undo can always find it.
   - The record before each change is kept as `manifest.json.bak`.
@@ -140,8 +141,8 @@ heading.
    the message ending with the `Co-Authored-By` line. Never put the owner's real email anywhere.
 3. `py tools\release.py --notes "What's new, in plain words."` checks GitHub has nothing this copy lacks, builds
    and runs every test (each test group has 5 minutes), checks the zip, and only then pushes. It uploads the zip
-   as a draft, checks GitHub's copy matches the zip built here, and then publishes. A failure at any step leaves
-   nothing pushed or published.
+   as a draft, checks GitHub's copy matches the zip built here, and then publishes. A failure before the push leaves
+   nothing pushed; a failure after it leaves main pushed but nothing published.
 
 ## Know-how
 

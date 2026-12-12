@@ -282,9 +282,11 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
 
 ### A Sim's Overview
 
-Next birthday, then **Life & aims** (aspiration, Aspiration Reward Points,
+Next birthday and their **age** in Sim days, then **Life & aims** (aspiration and its level at the last save:
+Platinum, Gold, OK, Low or Near failure, the same words as Live; Aspiration Reward Points,
 lifetime happiness with the Aspiration Benefit Points it has unlocked and how far
-it is to the next one, zodiac, hobby, Lifetime Want and its points, their goals), **Work & money** (career,
+it is to the next one, zodiac, hobby, Lifetime Want and its points, **Permanent platinum** once the Lifetime Want
+has come true, their goals), **Work & money** (career,
 Family Funds, Talent Badges) and **Love & family** (partner, legacy role,
 turn-ons and turn-off, an estimate of what their children with their partner
 could look like, and their genes). Below that: what they still need for their
@@ -397,7 +399,11 @@ shows its description, and Lots shows the neighbourhood's own story.
   day off it at 6 pm each Sim day the household is played and changes the Sim once it
   goes below 0, so a Sim with 2 days left grows up after 3 more Sim days. "Now" means
   they're due: they grow up once they're awake, or the next time you play them. On
-  their last day the Sim's page says a birthday cake works.
+  their last day the Sim's page says a birthday cake works. The **Age in days** column (off at first: tick it
+  under Columns ▾) shows how many Sim days old each Sim is, and is blank where the save's numbers can't be trusted
+  (many of the game's premade Sims), for pets and for young adults at college. The household page shows each Sim's
+  aspiration level at the last save, and Views ▾ → **Permanent platinum** lists the Sims whose Lifetime Want has
+  come true.
 - **Wants before a turn:** the household up next in Rotation lists each
   Sim's wants and fears from their last save. **Rotation spreadsheet** (at
   the bottom of Rotation) downloads every household laid out like
@@ -1107,6 +1113,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 
 - **Some want names are cut short:** the game fills in parts of a want's name as you play (an object kind, a skill,
   an amount), and the save doesn't always say which, so the tracker leaves those parts out: "Buy" or "Reach Level 5".
+  A number that isn't known to be money is left out too ("Buy something pricey", not "Buy at least 10045"); money keeps its sign
+  ("Earn §5,000").
 - **Days before the tracker:** about a third of the game's memories have no
   date, so they show without a day. Days are only compared within one household,
   since it isn't known whether every household counts days the same way.
@@ -1153,6 +1161,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 - **Object Limit Fix on the Legacy Collection:** the Mod The Sims list points to
   TS2 Extender for this, but TS2 Extender's own notes never mention it, so the
   tracker doesn't say it's covered.
+- **Relationship changes wait while a record can't be read:** while any Sim or household record in a
+  neighbourhood can't be read (the save check lists it), the Timeline logs no relationship starting or ending there, so
+  a record lost for good stops those lines until the neighbourhood reads in full again. Nothing is lost: the next full
+  reading logs what changed.
 - **Whole-body animations fade only between animations:** going back from an
   animation to a still body pose (None) in the bigger view changes straight over, because
   the still poses are drawn without bones. In Studio's Scene, Stop
@@ -1297,7 +1309,17 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   the game's notice "Tommy will grow up in just one day at 6 pm" came with Tommy at 0,
   and he grew into a child with 7 of 7. When a Sim dies the game also empties their
   partner and household in the same save. Aspiration reward points are stored divided by 10 at
-  SDSC 0x14E. Lifetime happiness (Free Time and later) is at 0x1BC (person data 216, 0 to
+  SDSC 0x14E. The aspiration meter is person data 160 (SDSC 0x14C, −100 to 100, the slot the Live link reads),
+  named by the game's "Aspiration - Get Level" (platinum from 75, gold from 50, then 25, 0 and −50; research note G2).
+  Permanent platinum is value 0x2 of person data 84 (SDSC 0xB4): "CT - Handle Feedback - Lifetime Want" (BHAV 0x11A7,
+  group 0x7F739728) sets flag 2 there with the constant 0x119[35] = 2, and the game's flag set counts from 1
+  (`1 << (flag - 1)` in its expression code), so not 0x4, which only the 4 vampires hold (with 0x8); read from the
+  Legacy objects.package on 12 Dec 2026, not yet seen in a save. Person data 92 (SDSC 0xC4) is the days in earlier
+  stages, set by the game's "Sub - Set Days in Previous Ages" (BHAV 0x1036) to the earlier stages' bar lengths (a
+  toddler 2, child 5, teen 12, adult 26, elder 54); with one more day for each of those stages and the bar less the
+  countdown that gives the whole age in Sim days. In the Legacy copies 1,874 of 2,364 Sims who age by days hold the
+  game's sum; the rest (0 for many premade Sims, −100 to −190 for Strangetown's) show no age.
+  Lifetime happiness (Free Time and later) is at 0x1BC (person data 216, 0 to
   30,000), the Aspiration Benefit Points it has unlocked at 0x1BE (the most reached, never
   lowered) and those spent at 0x1C0; the steps (2,000, 4,000, 6,000, 9,000, then every 3,000,
   giving 2, 3, 4 … 9, 11, 13 and 16 points) come from the game's own LongTermAspiration
@@ -2009,8 +2031,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   Sim's inventory is named from the game's own object names: "Disease - Token"
   (ill), "Token - Disease Immunity", "Token - Hobby - Membership" (value 1 is the
   club's hobby, 0xCC + its number) and "Career - ..." rewards. Not done yet:
-  Seasons weather (0xB21BE28B), pet training (0x3053CF74), business details and
-  the aspiration meter need a check in the game first.
+  Seasons weather (0xB21BE28B), pet training (0x3053CF74) and business details
+  need a check in the game first (the aspiration meter is read since December 2026).
 - Two layouts (v6.73): neighbourhoods still in the base game's format (memory
   record version 0x6F, wants record version 1: the premade neighbourhoods until
   they're played in a newer game) store memories without the newer per-slot

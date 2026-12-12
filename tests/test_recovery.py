@@ -32,14 +32,18 @@ class CrashRecoveryTests(TempCase):
         self.assertFalse(m.needs_recovery())
 
     def test_a_finished_restore_only_tidies_up(self):
+        """Since Part 9 a restore notes when the backup is in place ("swapped"); only then does recovery tidy what
+        it replaced (one without the note keeps both: test_versions.CutShortThenChangedTests)."""
         m = self.manager()
         folder = make_hood(self.hoods_dir, self.CODE, "restored")
         work = os.path.join(self.data, hoodversions.ROOT_NAME, "_restoring-y")
         make_hood(os.path.join(work, "_replaced"), self.CODE, "old")
-        m.journal(add={"kind": "restore", "path": folder, "work": work})
+        m.journal(add={"kind": "restore", "path": folder, "work": work, "swapped": True,
+                       "fp": hoodversions.fingerprint(folder), "at": time.time()})
         m.recover()
         self.assertEqual(read_marker(folder, self.CODE), "restored")
         self.assertFalse(os.path.exists(work))
+        self.assertEqual(m.journal(), [])
 
     def test_a_move_to_another_drive_cut_short_is_undone(self):
         m = self.manager()
@@ -136,6 +140,9 @@ class QuitTests(TempCase):
         self.assertEqual(server.busy_with(w), "a backup")
         w.backing_up = None
         w.versions.job = {"running": True}
+        self.assertEqual(server.busy_with(w), "a version change")
+        w.versions.job = {"running": False}
+        w.versions.recovering = True   # finishing a change a crash cut short (audit Part 9)
         self.assertEqual(server.busy_with(w), "a version change")
 
     def test_closing_waits_for_custom_content_and_extender_changes(self):

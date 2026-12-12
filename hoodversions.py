@@ -90,6 +90,32 @@ def is_hood_folder(path):
         return False
 
 
+def fingerprint(path):
+    """[size, time] of a neighbourhood folder's main file, or None: which neighbourhood a folder is, so a change cut
+    short is only finished on the folder it moved (audit Part 9)."""
+    try:
+        for f in os.listdir(path):
+            if f.lower().endswith("_neighborhood.package"):
+                st = os.stat(os.path.join(path, f))
+                return [st.st_size, st.st_mtime]
+    except OSError:
+        pass
+    return None
+
+
+def same_folder(item, path):
+    """True if `path` holds the neighbourhood the step `item` moved: its main file as it was then (within 2 s, as
+    some drives keep times only that closely), or saved after the step began (played in the game since: recovery
+    waits for the game to close). A step written before 7.84 has no fingerprint, so it can't tell: True."""
+    was = item.get("fp")
+    if not was:
+        return True
+    now = fingerprint(path)
+    if not now:
+        return False
+    return (now[0] == was[0] and abs(now[1] - was[1]) <= 2) or now[1] > item.get("at", float("inf"))
+
+
 def find_maxis_originals(installs=None):
     """{folder: path} of the game's own original copy of each neighbourhood that came with it (in each
     pack's TSData/Res/UserData/Neighborhoods, e.g. N001 Pleasantview). The game only copies these into
@@ -221,6 +247,18 @@ class Journal:
     def pending(self):
         return os.path.exists(self.path)
 
+    def unsettled(self):
+        """The steps still to finish: all but those held for a look (hold)."""
+        return [i for i in self() if not i.get("held")] if self.pending() else []
+
+    def hold(self, item, why):
+        """Keep a step that can't safely be finished on its own (the folders aren't where it left them), for a look in
+        tracker.log, and never act on it again (audit Part 9). Added before it's removed, so a crash keeps one of them."""
+        self(add={**item, "held": why})
+        self(remove=item)
+        log.error("Versions: an unfinished change was left alone, because %s. Nothing was deleted; check the "
+                  "neighbourhoods in Versions & Backups. The step: %s", why, item)
+
 
 def _no_journal(add=None, remove=None):
     return []
@@ -261,27 +299,38 @@ def move_tree(src, dst, progress=None, journal=_no_journal):
         else:
             journal(remove=entry)
         raise
+    # The copy checked out, so the old copy is spare whatever happens to the new one later (audit Part 9: a restore
+    # deletes its work folder, or a version is switched back, before the next start could tidy it). Added first, so a
+    # crash keeps at least one of the two.
+    copied = {**entry, "copied": True}
+    journal(add=copied)
+    journal(remove=entry)
     shutil.rmtree(aside, ignore_errors=True)
     if os.path.isdir(aside):   # a file was held open: the journal keeps it, so the next start removes it (VB5)
         log.warning("Couldn't remove all of %s yet; it will be tidied at the next start", aside)
         return
-    journal(remove=entry)
+    journal(remove=copied)
 
 
-def recover(journal):
+def recover(journal, keep=None):
     """Finish or undo folder moves a crash or power cut left halfway (call only with the game closed).
-    Returns what was done, for the log."""
+    `keep(item, folder)`: keeps the neighbourhood a cut-short restore replaced when another one is in its place now
+    (Manager._keep_replaced); returns what it did, or None if it couldn't. Returns what was done, for the log."""
     done = []
     # folder moves before the restores around them (audit 7.56: a cross-drive restore cut short just after a copy
     # finished put the old folder back first, and the move then never tidied its spare copy, NAME.moving, beside your
     # neighbourhoods)
     for item in sorted(journal(), key=lambda i: 0 if i.get("kind") == "move" else 1):
+        if item.get("held"):
+            continue
         try:
             settled = None   # None: not this function's kind (a version step: Manager.recover)
             if item.get("kind") == "move":
                 src, aside, dst = item["src"], item["aside"], item["dst"]
-                if is_hood_folder(dst) and os.path.isdir(aside):
-                    recycle(aside)   # the copy finished; only the old copy's removal was cut short
+                if os.path.isdir(aside) and (item.get("copied") or is_hood_folder(dst)):
+                    # the copy finished; only the old copy's removal was cut short. No Windows question at start
+                    # (audit Part 9): the copy was checked, as when the move removes it itself.
+                    recycle(aside, warn=False)
                     done.append(f"tidied {aside}")
                 elif os.path.isdir(aside) and not os.path.exists(src):
                     shutil.rmtree(dst + safefile.TEMP, ignore_errors=True)
@@ -297,9 +346,24 @@ def recover(journal):
                 if not os.path.isdir(path) and os.path.isdir(replaced):
                     move_tree(replaced, path, journal=journal)
                     done.append(f"put back {path} (a restore was cut short)")
-                if os.path.isdir(path):
+                elif os.path.isdir(path) and os.path.isdir(replaced) and item.get("swapped") and same_folder(item, path):
+                    # the restore had finished and the backup is the folder in the game: only the tidying was cut
+                    # short. What it replaced is in its "(before restoring)" backup; to the Recycle Bin all the same.
+                    recycle(work, warn=False)
+                    done.append(f"tidied {work} (a restore had finished)")
+                elif os.path.isdir(path) and os.path.isdir(replaced):
+                    # Both are there, and it can't tell the folder in the game is the backup's (another change may
+                    # have put a folder there before this could run), so neither is deleted (audit Part 9): the one
+                    # it replaced is kept as a stored version.
+                    what = keep(item, replaced) if keep else None
+                    if not what:
+                        journal.hold(item, f"a restore was cut short and {path} is in the game as well as the "
+                                           f"neighbourhood it replaced; both are kept (the replaced one in {work})")
+                        continue
+                    done.append(what)
+                if os.path.isdir(path) and not os.path.isdir(replaced):   # only the backup's unpacked copy is left
                     shutil.rmtree(work, ignore_errors=True)
-                settled = os.path.isdir(path)
+                settled = os.path.isdir(path) and not os.path.isdir(replaced)
             if settled:
                 journal(remove=item)
             elif settled is False:   # kept, so nothing is lost; tried again later (audit D5)
@@ -409,6 +473,9 @@ def recycle(path, warn=True):
                          "using its files and try again.")
 
 
+STUCK_TRIES = 3   # starts of a change that try to finish a cut-short step before it's held (Part 9 review)
+
+
 class Manager:
     """Lists and changes neighbourhood versions. One change at a time, run in the background; the page
     follows `job`. While a change runs, the save watcher and backups wait."""
@@ -416,6 +483,7 @@ class Manager:
     def __init__(self, store, data_dir, watcher, game_open, find_originals=find_maxis_originals):
         self.store, self.data_dir, self.w, self.game_open = store, data_dir, watcher, game_open
         self.job = {"running": False}
+        self.recovering = False
         self._lock = threading.Lock()
         self.journal = Journal(os.path.join(data_dir, ROOT_NAME, "_in-progress.json"))
         self._find_originals, self._originals = find_originals, {}
@@ -459,29 +527,66 @@ class Manager:
     RETRY = 600   # seconds between tries at something recovery couldn't finish
 
     def needs_recovery(self):
-        return self.journal.pending() and time.time() >= getattr(self, "_next_try", 0)
+        return self.journal.pending() and time.time() >= getattr(self, "_next_try", 0) and bool(self.journal.unsettled())
 
     def recover(self):
         """At start (with the game closed): finish anything a crash left halfway: folder moves first, then the
         version steps around them (VB3)."""
         if self.game_open() or not self._lock.acquire(blocking=False):
             return
+        self.recovering = True   # counted as busy, so closing or an update waits for it (audit Part 9)
         try:
-            for what in recover(self.journal):
-                log.warning("Versions: %s", what)
-            for item in self.journal():
-                if item.get("kind") in ("store", "put"):
-                    try:
-                        what = self._settle(item)
-                    except Exception:  # noqa: BLE001 - kept for next time
-                        log.exception("Couldn't finish an interrupted version change: %s", item)
-                        continue
-                    if what:
-                        log.warning("Versions: %s", what)
-                        self.journal(remove=item)
-            self._next_try = time.time() + self.RETRY if self.journal.pending() else 0
+            self._recover()
         finally:
+            self.recovering = False
             self._lock.release()
+
+    def _recover(self):
+        """recover's work, with the lock held (by recover, or by start before any change: audit Part 9)."""
+        for what in recover(self.journal, keep=self._keep_replaced):
+            log.warning("Versions: %s", what)
+        for item in self.journal():
+            if item.get("kind") in ("store", "put") and not item.get("held"):
+                try:
+                    what = self._settle(item)
+                except Exception:  # noqa: BLE001 - kept for next time
+                    log.exception("Couldn't finish an interrupted version change: %s", item)
+                    continue
+                if what:
+                    log.warning("Versions: %s", what)
+                    self.journal(remove=item)
+        self._next_try = time.time() + self.RETRY if self.journal.unsettled() else 0
+
+    def _home_of(self, path):
+        """The neighbourhood key ("3~N001") of a folder in a game's Neighborhoods folder, or None."""
+        parent = os.path.normcase(os.path.normpath(os.path.dirname(path)))
+        for inst in self.store.instances():
+            if os.path.normcase(os.path.normpath(os.path.join(inst["path"], "Neighborhoods"))) == parent:
+                return f"{inst['id']}~{os.path.basename(path)}"
+        return None
+
+    def _keep_replaced(self, item, replaced):
+        """A restore cut short with the neighbourhood it replaced still in its work folder and another one in its
+        place: keep the replaced one as a stored version, so the player sees it in Versions & Backups and nothing is
+        deleted (audit Part 9). Named after the work folder, so a crash halfway through this is picked up again.
+        Returns what was done, or None if it can't tell which neighbourhood it was."""
+        home = item.get("home") or self._home_of(item["path"])
+        vid = os.path.basename(item["work"]).replace("_restoring-", "", 1)
+        if not home or not re.fullmatch(r"\d{8}-\d{6}-[0-9a-f]{4}", vid):
+            return None
+        v = self.store.version(vid)
+        if v and (v["home"] != home or v["state"] != "stored"):
+            return None
+        label = self.store.hood_summary(home)["name"] or home.split("~", 1)[1]
+        name = clean_name(f"{label} (kept when a restore was cut short)")
+        if not v:
+            self.store.add_version(vid, home, name, "Was in your game before a restore that was cut short")
+            self._history(shelf_key(vid), "Kept here when a restore was cut short: this is what was there before it")
+        dst = self.stored_path(self.store.version(vid))
+        move_tree(replaced, dst, journal=self.journal)
+        self.store.update_version(vid, size=folder_size(dst)[0])
+        self._write_about(vid)
+        return f"kept {replaced} as the stored version “{name}” (a restore was cut short and {item['path']} was there too)"
 
     def _has_data(self, key):
         with self.store.lock:
@@ -505,6 +610,17 @@ class Manager:
             return f"forgot an unfinished change of a version that's gone ({vid})"
         shelf = shelf_key(vid)
         in_game, stored = is_hood_folder(item["live"]), is_hood_folder(item["stored"])
+        # Only the folder this step moved counts (audit Part 9: a change cut short, then another one before this ran,
+        # moved one version's history onto another and deleted that one's): its main file must be as the step found it
+        # (or saved since, in the game), and no other version may be the one in the game.
+        if stored and not in_game and not same_folder(item, item["stored"]):
+            self.journal.hold(item, f"the folder stored for “{v['name']}” isn't the one the change moved")
+            return None
+        if in_game and not stored:
+            other = self.store.live_version(home)
+            if (other and other["id"] != vid) or not same_folder(item, item["live"]):
+                self.journal.hold(item, f"the neighbourhood in the game isn't “{v['name']}”, the one the change moved")
+                return None
         if stored and not in_game:
             if self._has_data(home) and not self._has_data(shelf):
                 self.store.rekey(home, shelf)
@@ -646,6 +762,24 @@ class Manager:
                     raise ValueError("The tracker was busy reading or backing up. Please try again in a minute.")
                 if self.game_open():
                     raise ValueError("The Sims 2 was opened, so nothing was changed. Close it and try again.")
+                if self.journal.unsettled():   # a change cut short is finished first, or nothing is done (audit Part 9)
+                    self._step("Finishing a change that was cut short…")
+                    self.recovering = True
+                    try:
+                        self._recover()
+                    finally:
+                        self.recovering = False
+                    for item in self.journal.unsettled():   # (Part 9 review) a step that can't be finished doesn't block for
+                        tries = item.get("tries", 0) + 1   # good: after its third try it's held, kept and left alone
+                        if tries >= STUCK_TRIES:
+                            self.journal.hold(item, f"it couldn't be finished after {tries} tries")
+                        else:
+                            self.journal(add={**item, "tries": tries})
+                            self.journal(remove=item)
+                    if self.journal.unsettled():
+                        raise ValueError("Couldn't start: an earlier change that was cut short isn't finished yet, so "
+                                         "nothing was changed. Close anything that might be using the neighbourhood "
+                                         "folders, then try again in a minute.")
                 msg = fn(*args)
                 self.job = {"running": False, "ok": True, "title": title, "message": msg, "at": time.time()}
                 log.info("Versions: %s: %s", title, msg)
@@ -655,8 +789,9 @@ class Manager:
             except Exception:  # noqa: BLE001
                 log.exception("Versions: %s failed", title)
                 self.job = {"running": False, "ok": False, "title": title, "at": time.time(),
-                            "message": "That couldn't be done. Details are in tracker.log. Your neighbourhoods weren't lost: "
-                                       "check the Neighborhood Versions folder."}
+                            "message": "Couldn't finish the change: something unexpected went wrong (the details are in "
+                                       "tracker.log). Your neighbourhoods weren't lost, and anything left in the "
+                                       "Neighborhood Versions folder is kept. Try again."}
             finally:
                 if got_backup:
                     self.w._backup_lock.release()
@@ -698,7 +833,8 @@ class Manager:
         v = self.store.version(vid)
         size, _ = folder_size(path)
         self._step(f"Storing “{v['name']}”…")
-        step = {"kind": "store", "vid": vid, "home": home, "live": path, "stored": self.stored_path(v)}
+        step = {"kind": "store", "vid": vid, "home": home, "live": path, "stored": self.stored_path(v),
+                "fp": fingerprint(path), "at": time.time()}
         self.journal(add=step)   # a crash before the end is put right at the next start (VB3)
         try:
             move_tree(path, self.stored_path(v), self._progress, journal=self.journal)
@@ -733,7 +869,8 @@ class Manager:
         if os.path.exists(target):
             raise ValueError(f"There's already a {os.path.basename(target)} folder in your game. Nothing was changed.")
         self._step(f"Putting “{v['name']}” in your game…")
-        step = {"kind": "put", "vid": vid, "home": v["home"], "live": target, "stored": self.stored_path(v)}
+        step = {"kind": "put", "vid": vid, "home": v["home"], "live": target, "stored": self.stored_path(v),
+                "fp": fingerprint(self.stored_path(v)), "at": time.time()}
         self.journal(add=step)   # a crash before the end is put right at the next start (VB3)
         try:
             move_tree(self.stored_path(v), target, self._progress, journal=self.journal)
@@ -816,11 +953,31 @@ class Manager:
         self._step(f"Copying to “{name}”…")
         dst = os.path.join(self.shelf(vid), os.path.basename(path))
         copy_tree(path, dst, self._progress)
-        self.store.add_version(vid, home, name, f"Copy of the version in your game, {time.strftime('%d %b %Y, %H:%M')}", size=folder_size(dst)[0])
-        self.store.copy_hood_data(home, shelf_key(vid))
+        self._listed(vid, lambda: (
+            self.store.add_version(vid, home, name, f"Copy of the version in your game, {time.strftime('%d %b %Y, %H:%M')}",
+                                   size=folder_size(dst)[0]),
+            self.store.copy_hood_data(home, shelf_key(vid))))
         self._history(shelf_key(vid), "Made as a new version, a copy of the version in your game")
         self._write_about(vid)
         return f"Made a new version, “{name}”. Your game wasn't changed."
+
+    def _listed(self, vid, records):
+        """Run `records()`, the database steps that list a new version whose folder is made; if they fail, the
+        folder goes to the Recycle Bin with any records made, so no full-size copy is left that nothing lists or
+        tidies (audit Part 9). The new version is only a copy, so nothing of the player's is lost."""
+        try:
+            records()
+        except BaseException:
+            try:
+                self.store.delete_hood_data(shelf_key(vid))
+                self.store.remove_version(vid)
+            except Exception:  # noqa: BLE001 - the first error is the one raised
+                log.exception("Couldn't remove the records of the unfinished version %s", vid)
+            try:
+                recycle(self.shelf(vid), warn=False)
+            except Exception:  # noqa: BLE001
+                log.exception("Couldn't remove the unfinished version's folder %s", self.shelf(vid))
+            raise
 
     def from_backup(self, key, backup, name):
         _, _, home = self.owner(key)
@@ -835,10 +992,11 @@ class Manager:
         except BaseException:
             shutil.rmtree(self.shelf(vid), ignore_errors=True)
             raise
-        self.store.add_version(vid, home, name, f"Made from the backup of {time.strftime('%d %b %Y, %H:%M', time.localtime(made))}",
-                               size=folder_size(dst)[0])
-        self.store.copy_hood_data(key, shelf_key(vid), until=made)
-        self.store.mark_restored(shelf_key(vid))
+        self._listed(vid, lambda: (
+            self.store.add_version(vid, home, name, f"Made from the backup of {time.strftime('%d %b %Y, %H:%M', time.localtime(made))}",
+                                   size=folder_size(dst)[0]),
+            self.store.copy_hood_data(key, shelf_key(vid), until=made),
+            self.store.mark_restored(shelf_key(vid))))
         self._history(shelf_key(vid), f"Made as a new version, from the backup of {time.strftime('%d %b %Y, %H:%M', time.localtime(made))}")
         self._write_about(vid)
         return f"Made a new version, “{name}”, from the backup. Your game wasn't changed."
@@ -855,22 +1013,31 @@ class Manager:
         # halfway is put right at the next start and never touched by another restore.
         work = os.path.join(self.data_dir, ROOT_NAME, "_restoring-" + new_id())
         os.makedirs(work)
-        entry = {"kind": "restore", "path": path, "work": work}
+        entry = {"kind": "restore", "path": path, "work": work, "home": home}
         self.journal(add=entry)
+        old = os.path.join(work, "_replaced", os.path.basename(path))
+        finished = False   # the backup is in place, or the old folder is back: only then can `old` go
         try:
             fresh = os.path.join(work, os.path.basename(path))
             extract_backup(zip_path, fresh, self._progress)
-            old = os.path.join(work, "_replaced")
-            os.makedirs(old)
-            old = os.path.join(old, os.path.basename(path))
+            os.makedirs(os.path.dirname(old))
             move_tree(path, old, journal=self.journal)
             try:
                 move_tree(fresh, path, journal=self.journal)
             except BaseException:
                 move_tree(old, path, journal=self.journal)
+                finished = True
                 raise
+            finished = True
+            # noted, so a crash from here on only tidies up: the folder in the game is the backup's (audit Part 9)
+            swapped = {**entry, "swapped": True, "fp": fingerprint(path), "at": time.time()}
+            self.journal(add=swapped)
+            self.journal(remove=entry)
+            entry = swapped
         finally:
-            if os.path.isdir(path):   # never delete the work folder while it may hold your neighborhood
+            # never delete the work folder while it may hold your neighbourhood (audit Part 9: nor when something
+            # else was put in the game meanwhile, so the folder there isn't the one this restore put in)
+            if os.path.isdir(path) and (finished or not os.path.isdir(old)):
                 shutil.rmtree(work, ignore_errors=True)
                 self.journal(remove=entry)
             else:

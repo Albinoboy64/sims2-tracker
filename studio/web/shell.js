@@ -258,31 +258,48 @@
     btn?.insertAdjacentHTML("afterend", `<button class="btn small" type="button" data-studio-scene="${s.guid}" title="Pose ${esc(s.first)} in Scene">Pose in Scene</button>`);
     keptStrip(s);
   };
-  // (step 8, G7) pictures from Scene kept with this Sim: shown on their page, with Remove (and Undo); never in the game
+  // (step 8, G7) pictures from Scene kept with this Sim: shown on their page, with Remove (and Undo); never in the game.
+  // The last answer is drawn straight away and asked again only after 15 s: the page is redrawn at each Live reading
+  // and each Similar faces step, and the strip blinked and was asked for every 2 s (part 9).
+  let keptLast = null, keptGen = 0;   // {key, kept, at}; keptGen: an answer asked for before a change is dropped (Part 9 review)
+  const keptForget = () => { keptLast = null; keptGen++; };
+  addEventListener("focus", keptForget);   // back from Scene's window, which may have kept a picture
   function keptStrip(s) {
     const body = $("#dBody");
     if (!body) return;
+    const key = current + "|" + s.guid, last = keptLast?.key === key ? keptLast : null;
+    if (last) keptDraw(s, body, last.kept);
+    if (last && Date.now() - last.at < 15000) return;
+    const gen = keptGen;
     api(`/api/studio/kept?hood=${encodeURIComponent(current)}&guid=${s.guid}`).then(r => {
-      if (panel?.kind !== "sim" || panel.guid !== s.guid || !r?.kept?.length) return;
-      $("#studioKept")?.remove();
-      body.insertAdjacentHTML("beforeend", `<section class="studio-kept" id="studioKept" aria-label="Studio pictures"><h3>Studio pictures</h3><div class="studio-kept-row">`
-        + r.kept.map(k => `<figure><a href="/api/studio/picture?id=${k.id}" target="_blank" rel="noopener"><img src="/api/studio/picture?id=${k.id}" alt="A Studio picture of ${esc(s.first)}" loading="lazy"></a>`
-          + (k.scene ? `<button type="button" class="btn small" data-studio-openscene="${k.scene}" title="Open the scene this picture came from">Open the scene</button>` : "")
-          + `<button type="button" class="btn small" data-studio-unkeep="${k.id}">Remove</button></figure>`).join("") + `</div></section>`);
-      body.querySelectorAll("[data-studio-openscene]").forEach(b => b.onclick = () => Studio.scene({scene: b.dataset.studioOpenscene}));   // (0.34)
-      body.querySelectorAll("[data-studio-unkeep]").forEach(b => b.onclick = async () => {
-        try {
-          const got = await api("/api/studio/kept/delete", {id: b.dataset.studioUnkeep, guid: s.guid, hood: current});
-          if (got?.error) throw new Error(got.error);
-          b.closest("figure")?.remove();
-          if (!body.querySelector("#studioKept figure")) $("#studioKept")?.remove();
-          toast("Removed from their page", false, 0, {action: {label: "Undo", run: async () => {
-            try { await api("/api/studio/kept/restore", {was: got.was}); if (panel?.guid === s.guid) renderPanel(); }
-            catch (e) { toast(`Couldn't put the picture back: ${(e.message || "the tracker didn't answer").replace(/[.?!]$/, "")}. Try again.`, true); }
-          }}});
-        } catch (e) { toast(`Couldn't remove the picture: ${(e.message || "the tracker didn't answer").replace(/[.?!]$/, "")}. Try again.`, true); }
-      });
+      if (gen !== keptGen) return;
+      const kept = r?.kept || [], same = last && JSON.stringify(last.kept) === JSON.stringify(kept);
+      keptLast = {key, kept, at: Date.now()};
+      if (!same) keptDraw(s, body, kept);
     }).catch(() => {});
+  }
+  function keptDraw(s, body, kept) {
+    if (panel?.kind !== "sim" || panel.guid !== s.guid) return;
+    $("#studioKept")?.remove();
+    if (!kept.length) return;
+    body.insertAdjacentHTML("beforeend", `<section class="studio-kept" id="studioKept" aria-label="Studio pictures"><h3>Studio pictures</h3><div class="studio-kept-row">`
+      + kept.map(k => `<figure><a href="/api/studio/picture?id=${k.id}" target="_blank" rel="noopener"><img src="/api/studio/picture?id=${k.id}" alt="A Studio picture of ${esc(s.first)}" loading="lazy"></a>`
+        + (k.scene ? `<button type="button" class="btn small" data-studio-openscene="${k.scene}" title="Open the scene this picture came from">Open the scene</button>` : "")
+        + `<button type="button" class="btn small" data-studio-unkeep="${k.id}">Remove</button></figure>`).join("") + `</div></section>`);
+    body.querySelectorAll("[data-studio-openscene]").forEach(b => b.onclick = () => Studio.scene({scene: b.dataset.studioOpenscene}));   // (0.34)
+    body.querySelectorAll("[data-studio-unkeep]").forEach(b => b.onclick = async () => {
+      try {
+        const got = await api("/api/studio/kept/delete", {id: b.dataset.studioUnkeep, guid: s.guid, hood: current});
+        if (got?.error) throw new Error(got.error);
+        keptForget();
+        b.closest("figure")?.remove();
+        if (!body.querySelector("#studioKept figure")) $("#studioKept")?.remove();
+        toast("Removed from their page", false, 0, {action: {label: "Undo", run: async () => {
+          try { await api("/api/studio/kept/restore", {was: got.was}); keptForget(); if (panel?.guid === s.guid) renderPanel(); }
+          catch (e) { toast(`Couldn't put the picture back: ${(e.message || "the tracker didn't answer").replace(/[.?!]$/, "")}. Try again.`, true); }
+        }}});
+      } catch (e) { toast(`Couldn't remove the picture: ${(e.message || "the tracker didn't answer").replace(/[.?!]$/, "")}. Try again.`, true); }
+    });
   }
   const familyPanel = renderFamilyPanel;
   renderFamilyPanel = function () {

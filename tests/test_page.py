@@ -194,10 +194,14 @@ class PageTests(TempCase):
         self.run_part(4)
 
     def run_part(self, part):
+        # Edge's first run imports from Internet Explorer into %TEMP% (Importer_0_4 folders, cv_debug.log) and leaves
+        # them there: its temp folder is one inside the profile folder, which tearDown removes (part 9).
+        tmp = os.path.join(self.profile, "temp")
+        os.makedirs(tmp, exist_ok=True)
         edge = subprocess.Popen([EDGE, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
                                  "--disable-extensions", "--disable-sync", "--window-size=1400,900", "--lang=en-GB",
                                  f"--user-data-dir={self.profile}", f"http://127.0.0.1:{self.port}/#part={part}/{self.PARTS}"],
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**os.environ, "TEMP": tmp, "TMP": tmp})
         try:
             finished = self.got.wait(120)
         finally:

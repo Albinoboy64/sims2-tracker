@@ -250,6 +250,9 @@
     return p?.done || null;
   };
   const hoodLabel = h => (typeof hoods !== "undefined" && hoods.find(x => x.id === h)?.name) || "another neighbourhood";
+  // (Part 9) what a Sim's drawings, poses and moves are kept by besides who they are: their neighbourhood's reading
+  // (its save's time) and their own age, so a Sim who grew up or changed in the game since isn't drawn from an older fetch
+  const readOf = (h, sim) => `${hoodNow(h)?.stamp || 0}|${sim?.age || ""}`;
   const whoOf = (g, h) => {
     const d = hoodNow(h);
     if (!d) return null;
@@ -283,7 +286,7 @@
   const kidUseQuery = a => isKid(a) ? `age=${encodeURIComponent(a.sim.age)}&sex=${sexOf(a)}` : (a.rec.age ? "age=" + encodeURIComponent(a.rec.age) : "");
   function usesOf(a) {
     if (!a?.sim || isPet(a) || !a.stage) return [];
-    const k = `${hoodOf(a.rec)}|${a.sim.guid}|${a.rec.age || ""}|${isKid(a) ? a.sim.age : ""}`;
+    const k = `${hoodOf(a.rec)}|${a.sim.guid}|${a.rec.age || ""}|${isKid(a) ? a.sim.age : ""}|${readOf(hoodOf(a.rec), a.sim)}`;
     if (!usesBy.has(k)) {
       usesBy.set(k, null);
       const uq = kidUseQuery(a);
@@ -368,7 +371,7 @@
       if (r.stance && !useKey) q.set("stance", r.stance);
       if (mate) q.set("with", mate);
       const wq = mate ? "" : wearQuery(r), own = a.sim.age === "Young Adult" ? "Adult" : a.sim.age;
-      const ck = `${hood}|${a.sim.guid}|${q}|${r.age || ""}|${wq}`;
+      const ck = `${hood}|${a.sim.guid}|${q}|${r.age || ""}|${wq}|${readOf(hood, a.sim)}`;
       const url = r.age || wq ? `/api/studio/sim/${encodeURIComponent(hood)}/${a.sim.guid}.json?${q}&age=${encodeURIComponent(r.age || own)}${wq}`
         : `/api/face3d/${encodeURIComponent(hood)}/${a.sim.guid}.json?${q}`;
       const got = stageCache.get(ck) || await api(url);
@@ -383,7 +386,7 @@
       // does (R8, checked in game 11 Dec). 0.12-1.03 stood both on one spot with each Sim's sideways offset mirrored:
       // the right sides, but too close; a scene saved then is moved to match when it opens (asMade).
       if (useKey) {
-        const uk = `${hood}|${a.sim.guid}|${r.age || ""}|${useKey}`;
+        const uk = `${hood}|${a.sim.guid}|${r.age || ""}|${useKey}|${readOf(hood, a.sim)}`;
         let u = useCache.get(uk);
         try { u ||= await api(`/api/studio/use/${encodeURIComponent(hood)}/${a.sim.guid}.json?use=${encodeURIComponent(useKey)}${r.age ? "&age=" + encodeURIComponent(r.age) : ""}`); } catch (e) { u = {error: e.message}; }
         if (u?.studio) { useCache.set(uk, u); start = u.studio; a.useProp = u.prop || null; }
@@ -393,6 +396,7 @@
         }
       }
       a.stage = got.face; a.start = start; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
+      a.read = readOf(hood, a.sim);   // (Part 9: see freshen)
       if (isPet(a)) loadPetFaces();
       applyPending(a);
     } catch (e) { a.err = `Couldn't put ${a.sim.first || r.name || "this Sim"} in the scene: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; }
@@ -454,19 +458,25 @@
     });
   }
   const objCache = new Map();
+  const OBJ_KEPT = 160;   // (Part 9: the most kept; the oldest go first)
+  const keepObj = (ck, r) => { objCache.delete(ck); objCache.set(ck, r); while (objCache.size > OBJ_KEPT) objCache.delete(objCache.keys().next().value); };
   async function loadItem(it) {
     try {
-      const model = it.rec.model || "", ck = it.key + "|" + model;
+      // (Part 9) a thing taken off a lot is kept by its neighbourhood and that neighbourhood's reading too: lot and
+      // record numbers repeat across neighbourhoods, and a lot saved again in the game numbers its records afresh
+      const model = it.rec.model || "", lm = LOT_MODEL.exec(model);
+      const ck = it.key + "|" + model + (lm ? `|${S.scene.hood}|${hoodNow(S.scene.hood)?.stamp || 0}` : "");
       let r = objCache.get(ck);
+      if (r) keepObj(ck, r);
       if (!r) {
         // (step 4b) another of the game's styles of this piece, through Studio's own route
-        const lm = LOT_MODEL.exec(model);   // (13e: a thing taken off the scene's lot, with its own recolour)
+        // (13e: lm, a thing taken off the scene's lot, with its own recolour)
         r = await api(lm ? `/api/studio/lotthing.json?hood=${encodeURIComponent(S.scene.hood)}&id=${lm[1]}&n=${lm[2]}&dz=${(lm[3] === "m" ? -1 : 1) * lm[4] / 1000}`
           : /^cc[0-9a-f]{16}$/.test(model) ? `/api/studio/ccobject.json?id=${model}`   // (0.44: a piece from Downloads)
           : model ? `/api/studio/object/${encodeURIComponent(it.key)}.json?model=${encodeURIComponent(model)}` : `/api/face3d/object/${encodeURIComponent(it.key)}.json`);
         if (r?.error || !r?.body) throw new Error(r?.error || "the tracker didn't answer");
         if (lm) r.model = model;
-        objCache.set(ck, r);
+        keepObj(ck, r);
       }
       Object.assign(it, {stage: r, use: r.use, slots: r.slots || [], label: r.label});
       it.rec.label = r.label;
@@ -1587,7 +1597,7 @@
         Object.assign(simRec(i).place, spot); Object.assign(simRec(j).place, spot);
       } else {
         const dd = typeof got.dist === "number" ? got.dist : info[2];
-        Object.assign(simRec(j).place, info[2] === "shared" || info[2] === "carried" ? {...pa} : {x: pa.x - dd * Math.sin(t), y: pa.y + dd * Math.cos(t), turn: t + Math.PI});
+        Object.assign(simRec(j).place, info[2] === "shared" || info[2] === "carried" ? {...pa} : {x: pa.x - dd * Math.sin(t), y: pa.y + dd * Math.cos(t), turn: M.wrap(t + Math.PI)});
       }
     });
     if (!got || !S.open) return sideAndTop();
@@ -1602,7 +1612,7 @@
         const ended = performance.now() - t0 >= me.loopMs;
         if (key === "cribget" && ended) { simRec(j).seat = null; simRec(j).stance = ""; S.dirty = true; }   // (out, where the clip left them)
         else seatPlace(j);
-        if (got.turned && key !== "cribtuck" && ended) { simRec(i).place.turn = (simRec(i).place.turn || 0) + got.turned; S.dirty = true; }
+        if (got.turned && key !== "cribtuck" && ended) { simRec(i).place.turn = M.wrap((simRec(i).place.turn || 0) + got.turned); S.dirty = true; }
         // (the baby's own pose for where they are now, in the crib or out of it, fetched as choosing a use does)
         if (key !== "cribtuck") setTimeout(() => { if (S.open && !S.playing) refresh(); }, 0);
       };
@@ -1962,7 +1972,7 @@
     try {
       const r = objCache.get("room|" + id) || await api(`/api/studio/room?floor=${encodeURIComponent(want.floor)}&wall=${encodeURIComponent(want.wall)}`);
       if (r?.error || !r?.body) throw new Error(r?.error || "the tracker didn't answer");
-      objCache.set("room|" + id, r);
+      keepObj("room|" + id, r);
       S.room = {id, key: "room", rec: {place: {x: 0, y: 0, turn: 0}}, stage: r, slot: undefined};
     } catch (e) { S.room = null; if (S.scene.room === want) S.scene.room = null; S.err = `Couldn't make the room: ${(e.message || "").replace(/\.$/, "")}. Try again.`; }
   }
@@ -2304,7 +2314,9 @@
       const a = act(i), pose = a?.sk ? {q: a.sk.q.map(x => x.map(c => Math.round(c * 1e5) / 1e5)), t: a.sk.t.map(x => x.map(c => Math.round(c * 1e5) / 1e5))} : r.pose || null;
       const {oneSpot, ...kept} = r;   // (1.04: asMade's flag isn't saved; a partner that never opened would keep it, and the server refuses it)
       const spot = oneSpotOf(r);   // (1.06 review: a couple half moved is saved on the spot they shared, to be moved again when it opens)
-      return {...kept, ...(spot ? {place: {...r.place, ...spot}} : {}), pose};
+      const place = {...r.place, ...(spot || {})};   // (Part 9: a turn past half a circle is saved as its own within one, so it never grows out of range)
+      if (Number.isFinite(place.turn) && Math.abs(place.turn) > Math.PI) place.turn = M.wrap(place.turn);
+      return {...kept, ...(spot || place.turn !== r.place.turn ? {place} : {}), pose};
     }), items: sc.items.map(it => ({key: it.key, label: it.label || "", place: it.place, hidden: !!it.hidden, locked: !!it.locked, model: it.model || ""})),
       camera: {...sc.camera, pan: [...sc.camera.pan]}};
   }
@@ -2323,7 +2335,9 @@
       if (++S.autoFail === 3) toast(`Couldn't keep a copy of this scene: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try Save.`, true);
     }
   }
-  async function openDoc(doc, id = "") {
+  // keep (Part 9): an empty scene opened in place of the last one (another neighbourhood's, or one that couldn't be
+  // read) leaves its autosave alone: only emptying a scene on purpose clears it
+  async function openDoc(doc, id = "", keep = false) {
     if (held()) return false;   // (0.74: a change still being made would otherwise land in the new scene's Undo)
     if (doc.hood && doc.hood !== current) {
       const h = hoods.find(x => x.id === doc.hood);
@@ -2342,7 +2356,7 @@
     S.scene.items = S.scene.items.map(r => ({...r, place: {...r.place}}));
     S.actors = S.scene.sims.map(newActor);
     S.items = []; syncItems();
-    S.id = id; S.sel = []; S.done = []; S.undone = []; S.dirty = false; S.err = ""; S.lastAuto = JSON.stringify(doc); S.time = 0;
+    S.id = id; S.sel = []; S.done = []; S.undone = []; S.dirty = false; S.err = ""; S.lastAuto = keep && !S.scene.sims.length && !S.scene.items.length ? "empty" : JSON.stringify(doc); S.time = 0;
     S.viewKey = "";
     shell();
     $("#scCv")?.focus({preventScroll: true});   // (the window was rebuilt: keyboard users keep their place)
@@ -2603,7 +2617,8 @@
     if (!a?.sk || a.slot === undefined || !S.view) return null;
     const i = a.sk.at.head; if (i === undefined) return null;
     const t = a.shown?.sk ? M.world(a.shown.sk)[i].t : a.shown?.bones?.[a.sk.num[i]]?.t || M.world(a.sk)[i].t;   // (as it plays: the bones shown)
-    return S.view.project([t[0], t[1], t[2] + 0.12], a.slot);
+    const p = S.view.project([t[0], t[1], t[2] + 0.12], a.slot);
+    return p && p.depth > 0.01 ? p : null;   // (Part 9: a head behind the camera has no place on the picture)
   }
   function drawCaptions(ctx, w, h, opts = {}) {
     const list = capsOf();
@@ -2893,6 +2908,7 @@
     return movesBy.get(k);
   }
   const moveQuery = (a, extra = "") => `/api/studio/move/${encodeURIComponent(hoodOf(a.rec))}/${a.sim.guid}.json?${a.rec.age ? "age=" + encodeURIComponent(a.rec.age) + "&" : ""}${extra}`;
+  const moveKey = a => `${moveQuery(a)}|${readOf(hoodOf(a.rec), a.sim)}`;   // (Part 9: what a Sim's moves are kept by)
   function playMove(si, key) {   // (moving through the list with the arrow keys asks only for the one it stops on)
     clearTimeout(moveTimer);   // (0.40: one of our dances chosen a moment ago is let go too)
     const req = ++moveReq;
@@ -2907,7 +2923,7 @@
     // at the same moment
     const list = movers(si).filter(i => act(i).slot !== undefined);
     if (!list.length || !S.view) return stopPlay();
-    const want = list.map(i => { const a = act(i); return [i, a, `${moveQuery(a)}|${key}`, who(i)]; });   // (named now: an index can name someone else after an Undo)
+    const want = list.map(i => { const a = act(i); return [i, a, `${moveKey(a)}|${key}`, who(i)]; });   // (named now: an index can name someone else after an Undo)
     const ask = want.filter(([, , ck]) => !moveFrames.has(ck));
     if (!ask.length && S.busy === "Getting the animation ready") busy("");   // (0.74: an earlier fetch still under way doesn't keep its progress up)
     if (ask.length) busy("Getting the animation ready");
@@ -2935,7 +2951,7 @@
     for (const a of them) if (spots.get(a) !== spotOf(a)) from.set(a, null);   // (a crib's hand-over that moved them: not faded from where they were)
     const runs = ok.map(([i, a, , g]) => [i, a, frameReader(g.anim)]), t0 = performance.now();
     const missed = here.filter(x => !ok.includes(x)).map(x => x[4]);
-    const me = S.playing = {who: them, raf: 0, move: {key, i: ok[0][0], all: ok.map(x => x[0]), ms: 0, at: new Map()}, loopMs: Math.max(...runs.map(([, , r]) => r.frames / r.fps * 1000))};
+    const me = S.playing = {who: them, raf: 0, move: {key, i: ok[0][0], all: ok.map(x => x[0]), cks: new Map(ok.map(x => [x[0], x[2]])), ms: 0, at: new Map()}, loopMs: Math.max(...runs.map(([, , r]) => r.frames / r.fps * 1000))};
     place(); sideAndTop();
     if (missed.length) toast(`${missed.join(" and ")} can't do that one.`);
     const tick = now => {
@@ -3084,7 +3100,7 @@
   async function moveToKeys() {
     const m = S.playing?.move;
     if (!m) return;
-    const all = (m.all || [m.i]).filter(i => !simRec(i)?.locked).map(i => [i, act(i)]).map(([i, a]) => [i, a, moveFrames.get(`${moveQuery(a)}|${m.key}`)])
+    const all = (m.all || [m.i]).filter(i => !simRec(i)?.locked).map(i => [i, act(i)]).map(([i, a]) => [i, a, moveFrames.get(m.cks?.get(i) ?? `${moveKey(a)}|${m.key}`)])
       .filter(([, a, got]) => a?.sk && typeof got?.ticks === "number");
     if (!all.length) return;
     stopPlay();
@@ -3169,7 +3185,7 @@
   }
   const gdRun = (a, anim) => { const r = frameReader(anim), nums = gdNums(a); return {r, len: r.frames / r.fps * 1000, first: gdRoot(r, 0, nums), last: gdRoot(r, r.frames - 1, nums)}; };
   async function gdClip(a, name, mirror) {
-    const k = `${moveQuery(a)}|${name}|${mirror ? 1 : 0}`;
+    const k = `${moveKey(a)}|${name}|${mirror ? 1 : 0}`;
     if (!GD.clips.has(k)) {
       GD.clips.set(k, api(moveQuery(a, `game=1&name=${encodeURIComponent(name)}${mirror ? "&mirror=1" : ""}`)).then(got => {
         if (!got?.anim) throw new Error(got?.error || "the tracker didn't answer");
@@ -3289,7 +3305,7 @@
       if (act(i) !== A || act(j) !== B || !S.open) return sideAndTop();
       const pa = simRec(i).place, t = pa.turn || 0;
       if (typeof dd !== "number") dd = 0.7;
-      await change(["s" + j], () => { simRec(j).seat = null; Object.assign(simRec(j).place, {x: pa.x - dd * Math.sin(t), y: pa.y + dd * Math.cos(t), turn: t + Math.PI}); });
+      await change(["s" + j], () => { simRec(j).seat = null; Object.assign(simRec(j).place, {x: pa.x - dd * Math.sin(t), y: pa.y + dd * Math.cos(t), turn: M.wrap(t + Math.PI)}); });
       if (act(i) !== A || act(j) !== B || !S.open) return;
       unmoved(from, spots);   // (the partner brought to face the lead)
       render();
@@ -7191,7 +7207,7 @@
   const danceLibs = new Map();   // (per Sim and age: a promise of danceLibFrom's library or null)
   function danceLib(a) {
     if (!a?.sim?.guid || !a.rec) return Promise.resolve(null);
-    const k = moveQuery(a);
+    const k = moveKey(a);
     // (1.05: nothing read, or nothing to read yet, isn't kept either: the next copy asks again)
     if (!danceLibs.has(k)) danceLibs.set(k, api(moveQuery(a, "dances=1")).then(danceLibFrom).then(lib => { if (!lib) danceLibs.delete(k); return lib; }, () => { danceLibs.delete(k); return null; }));
     return danceLibs.get(k);
@@ -10952,8 +10968,8 @@
         return;
       }
       if (!got?.scene) toast(`Couldn't open that picture's scene: ${lc(got?.error || "it isn't saved any more").replace(/\.$/, "")}. Try again.`, true);
-      if (S.scene?.hood === current) { shell(); S.viewKey = ""; return refresh(); }
-      await openDoc(blank());
+      if (S.scene?.hood === current) { shell(); S.viewKey = ""; await freshen(); return refresh(); }
+      await openDoc(blank(), "", true);
       return;
     }
     if (opts.guids?.length || opts.photos?.length) {   // from Faces, a Sim's page or a household: a new scene with them; (B) photo Sims too, from Babies
@@ -10971,7 +10987,7 @@
       if (prev) toast("Started a new scene.", false, 0, {action: {label: "Back to the last one", run: () => openDoc(prev.doc, prev.id)}});
       return;
     }
-    if (S.scene?.hood === current) { shell(); S.viewKey = ""; return refresh(); }   // (back to the one open before)
+    if (S.scene?.hood === current) { shell(); S.viewKey = ""; await freshen(); return refresh(); }   // (back to the one open before)
     // the last scene, as it was left (kept every few seconds, so it survives a crash too)
     let last = null;
     try { last = await api("/api/studio/autosave"); } catch {}
@@ -10979,7 +10995,26 @@
     if (last?.error) toast(last.error, true);
     if (last?.scene && last.scene.hood === current && (last.scene.sims.length || last.scene.items.length)) {
       if (await openDoc(last.scene)) { S.dirty = true; toast("Your last scene, as you left it."); }
-    } else await openDoc(blank());
+    } else {
+      await openDoc(blank(), "", true);
+      // (Part 9) the last scene is another neighbourhood's: said, with a way back, before a new one takes its place
+      const away = last?.scene?.hood && last.scene.hood !== current && (last.scene.sims?.length || last.scene.items?.length) && hoods.find(x => x.id === last.scene.hood);
+      if (away && S.open) toast(`Your last scene is in ${away.name}.`, false, 0, {action: {label: "Open it", run: () => openDoc(last.scene)}});
+    }
+  }
+  // (Part 9) Scene opened again on the scene still in memory: a Sim whose neighbourhood was read again since (saved in
+  // the game) is fetched again, keeping their pose where it still fits them
+  async function freshen() {
+    const mine = a => a.read && !a.rec.kid && !a.rec.photo && !a.busy;
+    for (const h of new Set(S.actors.filter(mine).map(a => hoodOf(a.rec)))) { try { await hoodData(h); } catch {} }
+    if (!S.open) return;
+    for (const a of S.actors) {
+      if (!mine(a)) continue;
+      const h = hoodOf(a.rec), sim = whoOf(a.rec.guid, h);
+      if (!hoodNow(h) || readOf(h, sim) === a.read) continue;
+      if (a.sk) a.pending = {q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice())};
+      a.sim = sim; a.stage = null; a.sk = null; a.read = ""; a.err = "";
+    }
   }
   async function close() {
     STORY.shots = []; STORY.title = "";   // (0.36: the story page's shots last while Scene is open)
