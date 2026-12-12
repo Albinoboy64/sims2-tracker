@@ -101,9 +101,9 @@
       eq(stg.body.parts[0].mesh.rig, undefined, "the piece itself unchanged");
     });
 
-    await check("Studio: the side bar's Studio group has Faces, Babies and Scene", async () => {   // (Part 7)
+    await check("Studio: the side bar's Studio group has Faces, Babies, Scene and Videos", async () => {   // (Part 7; 1.07: Videos)
       ok(!q("#babyBtn").hidden && !q("#facesBtn").hidden, "Faces and Babies in the side bar");
-      eq([...q("#studioGroup").querySelectorAll(".rail-item:not([hidden])")].map(b => b.querySelector(".lbl").textContent), ["Faces", "Babies", "Scene"], "the Studio group");
+      eq([...q("#studioGroup").querySelectorAll(".rail-item:not([hidden])")].map(b => b.querySelector(".lbl").textContent), ["Faces", "Babies", "Scene", "Videos"], "the Studio group");
       eq(q("#sceneBtn").getAttribute("aria-keyshortcuts"), "D", "Scene's key");
       ok(!q("#studioBtn") && !q("#studioMore") && !q("#studioMenu"), "no Studio button or menu of parts");
     });
@@ -1095,6 +1095,168 @@
       eq([StudioScene.gdSeedKey(x, [x, y], "rave", 3), StudioScene.gdSeedKey(y, [x, y], "rave", 3)], ["g1|rave|3", "g2|rave|3"], "seeds as before for Sims there once");
       eq(StudioScene.gdSeedKey(x2, [x, y, x2], "rave", 3), "g1|rave|3|1", "a second copy of one Sim gets a seed of its own");
       await closeScene();
+    });
+    // ---- (1.07) the video editor (videoedit.js)
+    const veLoad = () => window.StudioVideos ? Promise.resolve() : new Promise((done, fail) => document.head.appendChild(Object.assign(document.createElement("script"), {src: "/studio/videoedit.js", onload: done, onerror: () => fail(new Error("videoedit.js didn't load"))})));
+    const veCard = (id, bg, len, join = {k: "xfade", d: 0.5}, more = {}) => ({id, kind: "card", m: "", name: `Card ${bg}`, len: 60, in: 0, out: len, join, cam: "none", vol: 1, sound: false, text: "", text2: "", font: "plain", colour: "white", bg, ...more});
+    const vePx = (g, x, y) => [...g.getImageData(x, y, 1, 1).data].slice(0, 3);
+    const veNear = (got, want, tol, what) => ok(got.every((v, i) => Math.abs(v - want[i]) <= tol), `${what}: got ${got}, wanted about ${want}`);
+    await check("Studio: 1.07 the shared MP4 writer gives the music video maker's bytes", async () => {
+      // (mp4write.js: the same inputs gave these SHA-256s from musicvideo.js's own code before it moved, 12 Dec 2026)
+      if (!window.StudioMp4) await new Promise((done, fail) => document.head.appendChild(Object.assign(document.createElement("script"), {src: "/studio/mp4write.js", onload: done, onerror: () => fail(new Error("mp4write.js didn't load"))})));
+      const M = StudioMp4, hex = async b => [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map(x => x.toString(16).padStart(2, "0")).join("");
+      const cases = [
+        [{W: 1920, H: 1080, fps: 30, durMs: 12340, sizes: [5000, 120, 130, 7000, 99], keys: [1, 4], video0: 900, avcC: Uint8Array.from([1, 100, 0, 40, 255, 225, 0, 4, 1, 2, 3, 4]), sound: null, mdatAt: 32}, "e1784818f285d6078da574fbc77e41f6028c3e6462802ac2b6f6044e9c77e03f", 13249],
+        [{W: 1280, H: 720, fps: 30, durMs: 3500, sizes: [10, 20, 30], keys: [1], video0: 444, avcC: Uint8Array.from([1, 66, 224, 40]), sound: {ts: 48000, sizes: [7, 8, 9], durs: [[2, 1024], [1, 512]], stsd: [0, 0, 0, 16, 115, 116, 115, 100, 0, 0, 0, 0, 0, 0, 0, 0], elst: null}, mdatAt: 32}, "9c3eb8e533537469754d66402efcda5dd7aedf6e250f1fa38596fa15c9018646", 504],
+        [{W: 1280, H: 720, fps: 30, durMs: 3500, sizes: [10, 20, 30], keys: [1], video0: 444, avcC: Uint8Array.from([1, 66, 224, 40]), sound: {ts: 44100, sizes: [7, 8], durs: [[2, 1024]], stsd: [0, 0, 0, 8, 115, 116, 115, 100], elst: [{dur: 3000, media: 2048}]}, mdatAt: 32}, "1f356e0dd23a532670436e0ec4a649665a6b56f284cb258e026cbcbe97843e2d", 504]];
+      for (const [i, [c, want, end]] of cases.entries()) {
+        const r = M.moovFor(c);
+        eq([await hex(r.moov), r.mdatEnd], [want, end], `index ${i + 1}`);
+      }
+      eq([await hex(M.head()), M.ftyp().length], ["065084f0e33d2e937787e55eb84c796cfa91273602b5e274933f174b00c96ede", 32], "the file's start");
+    });
+    await check("Studio: 1.07 video editor: the timing model and the picture", async () => {
+      await veLoad();
+      const SV = StudioVideos, c = (id, inn, out, join) => ({id, kind: "scene", m: "0123456789abcdef.mp4", len: 20, in: inn, out, join});
+      const L = SV.layout({clips: [c("a", 0, 4, {k: "slide", d: 2}), c("b", 1, 3, {k: "xfade", d: 0.5}), c("c", 0, 6, {k: "xfade", d: 3}), c("d", 2, 3, {k: "cut", d: 1}), c("e", 0, 2, {k: "black", d: 1})]});
+      eq(L.clips.map(x => [x.start, x.end, x.inO, x.outO]), [[0, 4, 0, 0.5], [3.5, 5.5, 0.5, 1], [4.5, 10.5, 1, 0], [10.5, 11.5, 0, 0], [11.5, 13.5, 0, 0]], "starts, ends and overlaps");
+      eq(L.total, 13.5, "the length");
+      eq(SV.layout({clips: []}).total, 0, "no clips");
+      eq(SV.mediaUrl("0123456789abcdef", "fedcba9876543210.mp4"), "/api/studio/edit/media?id=0123456789abcdef&m=fedcba9876543210.mp4", "a clip's address");
+      const cv = document.createElement("canvas"); cv.width = 320; cv.height = 180;
+      const g = cv.getContext("2d", {willReadFrequently: true}), at = (p, t) => { SV.drawAt(g, 320, 180, p, t, null); return vePx(g, 160, 90); };
+      const p = {start: "cut", end: "cut", clips: [veCard("c1", "pink", 4), veCard("c2", "blue", 4, {k: "xfade", d: 1})], titles: [], sounds: []};
+      veNear(at(p, 1), [194, 87, 127], 2, "a card's colour");
+      veNear(at(p, 3.5), [112, 72, 114], 6, "half-way through a cross-fade, the two mixed");
+      veNear(at(p, 5), [30, 58, 102], 2, "the next card");
+      veNear(at({...p, start: "fade"}, 0), [0, 0, 0], 1, "fading in from black at the start");
+      veNear(at({...p, end: "fade"}, 6.999), [0, 0, 0], 3, "faded out to black at the end");
+      const dip = {...p, clips: [p.clips[0], {...p.clips[1], join: {k: "white", d: 1}}]};
+      veNear(at(dip, 3.999), [255, 255, 255], 3, "through white: white at the join");
+      veNear(at(dip, 3.75), [224, 171, 191], 8, "through white: half-way there");
+      const slide = {...p, clips: [p.clips[0], {...p.clips[1], join: {k: "slide", d: 1}}]};
+      SV.drawAt(g, 320, 180, slide, 3.5, null);
+      ok(vePx(g, 80, 90)[0] > 180 && vePx(g, 240, 90)[2] > 90 && vePx(g, 240, 90)[0] < 40, "a slide: the old clip leaving on the left, the new one coming in on the right");
+      // a picture: whole, over a blurred, darker copy of itself
+      const sq = document.createElement("canvas"); sq.width = sq.height = 90;
+      const sg = sq.getContext("2d"); sg.fillStyle = "#00ff00"; sg.fillRect(0, 0, 90, 90);
+      SV.drawAt(g, 320, 180, {start: "cut", end: "cut", clips: [{id: "p1", kind: "pic", m: "0123456789abcdef.jpg", len: 60, in: 0, out: 4, cam: "none"}], titles: []}, 1, () => sq);
+      ok(vePx(g, 160, 90)[1] > 240 && vePx(g, 10, 90)[1] > 30 && vePx(g, 10, 90)[1] < 150, `a picture whole over a darker copy (${vePx(g, 160, 90)}, ${vePx(g, 10, 90)})`);
+      // a title over the picture: drawn in its colour while it shows, and not after
+      const yellow = () => { const d = g.getImageData(0, 0, 320, 180).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] > 170 && d[i + 2] < 120) n++; return n; };
+      const tp = {...p, titles: [{id: "f0000001", at: 0.5, dur: 2, text: "HELLO THERE", text2: "", style: "mid", font: "bold", colour: "yellow", fade: true}]};
+      SV.drawAt(g, 320, 180, tp, 1.5, null); ok(yellow() > 200, "the title in yellow while it shows");
+      SV.drawAt(g, 320, 180, tp, 2.6, null); eq(yellow(), 0, "no title after it");
+      // the sound's loudness follows the joins and the video's fades
+      const sp = {start: "fade", end: "fade", clips: [{...c("a", 0, 4), sound: true, vol: 1}, {...c("b", 0, 4, {k: "xfade", d: 1}), sound: true, vol: 0.5}]};
+      eq([SV.clipGain(sp, 0, 0.25), SV.clipGain(sp, 0, 2), SV.clipGain(sp, 0, 3.5), SV.clipGain(sp, 1, 3.5)], [0.5, 1, 0.5, 0.25], "a clip's own sound at its fades");
+    });
+    let veId = "";
+    await check("Studio: 1.07 video editor opens over Scene with a video kept by the tracker", async () => {
+      await veLoad();
+      await Studio.scene({});
+      await until(() => sceneOpen(), "Scene");
+      const r = await api("/api/studio/edit/save", {project: {v: 1, name: "Check video", join: {k: "xfade", d: 0.5}, start: "fade", end: "fade", size: "720", clips: [veCard("c0000001", "pink", 4), veCard("c0000002", "blue", 4)], titles: [], sounds: []}});
+      veId = r.id;
+      await StudioVideos.open({id: veId});
+      const V = StudioVideos.state;
+      await until(() => StudioVideos.isOpen && V.project?.name === "Check video", "the editor with the video");
+      ok(q("#studioScene #studioVideos") && !q("#studioVideos").hidden, "the editor over Scene, inside its window");
+      eq(qa("#veRows .ve-clip").length, 2, "two clips on the timeline");
+      eq(qa("#veRows .ve-join").length, 1, "one join between them");
+      eq(q("#veNameBtn").textContent, "Check video", "its name in the top bar");
+      ok(/of 0:0[78]/.test(q("#veTime").textContent), `the length by the time (${q("#veTime").textContent})`);
+      eq(StudioVideos.lastId, veId, "the last video opened is remembered");
+      ok((await StudioVideos.list()).some(v => v.id === veId), "it's in the list");
+      ok(q("#vePanel").textContent.includes("The video") && q('#vePanel [data-f="v.size"]').value === "720", "nothing selected: the video's own settings");
+    });
+    await check("Studio: 1.07 video editor: a title card added, Undo and Redo, moved, split, a join and a title", async () => {
+      const V = StudioVideos.state, root = q("#studioVideos"), ids = () => V.project.clips.map(c => c.id);
+      ok(StudioVideos.isOpen, "the editor is open");
+      StudioVideos.kit.seek(0);
+      q("#veAdd").click();
+      await until(() => !q("#veDialog").hidden && q('[data-ve-tab="title"]'), "the Add box");
+      q('[data-ve-tab="title"]').click();
+      await until(() => q("#veTitleIn"), "the title tab");
+      q("#veTitleIn").value = "Hello";
+      q('[data-ve-title="card"]').click();
+      await until(() => V.project.clips.length === 3, "the title card in the video");
+      const card = V.project.clips[0];
+      ok(card.kind === "card" && card.text === "Hello" && card.out === 4 && q("#veDialog").hidden, "a title card of 4 seconds at the red line");
+      ok(V.sel?.id === card.id && q('#vePanel [data-f="c.text"]')?.value === "Hello", "the new card selected, its words in the panel");
+      key("z", root, {ctrlKey: true});
+      eq(V.project.clips.length, 2, "Undo took it out");
+      key("y", root, {ctrlKey: true});
+      eq(ids()[0], card.id, "Redo put it back");
+      // moved by dragging it past the last clip
+      const el = q(`#veRows [data-ve="clip:${card.id}"]`), rows = q("#veRows"), b = el.getBoundingClientRect();
+      const L0 = StudioVideos.layout(V.project), endX = rows.getBoundingClientRect().left + 84 + (L0.total + 1) * V.pps;
+      const pe = (type, x, target) => target.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, clientX: x, clientY: b.top + 10, pointerId: 1, button: 0, isPrimary: true}));
+      pe("pointerdown", b.left + b.width / 2, el); pe("pointermove", b.left + b.width / 2 + 20, rows); pe("pointermove", endX, rows); pe("pointerup", endX, rows);
+      eq(ids(), ["c0000001", "c0000002", card.id], "dragged to the end");
+      key("z", root, {ctrlKey: true});
+      eq(ids()[0], card.id, "Undo put it back first");
+      key("y", root, {ctrlKey: true});
+      // split at the red line: the first clip in two, the length the same
+      const total = StudioVideos.layout(V.project).total;
+      StudioVideos.kit.select(null);
+      StudioVideos.kit.seek(1);
+      key("s", root);
+      eq(V.project.clips.length, 4, "Split made two clips of one");
+      eq([V.project.clips[0].out, V.project.clips[1].out, V.project.clips[1].join.k], [1, 3, "cut"], "the two halves, joined by a cut");
+      ok(Math.abs(StudioVideos.layout(V.project).total - total) < 1e-9, "the video's length is the same");
+      // a join: through black from its square
+      q('#veRows [data-ve="join:2"]').dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, cancelable: true, button: 0, pointerId: 1}));
+      await until(() => !q("#veJoinPop").hidden, "the join's box");
+      q('#veJoinPop [data-act="jk:black"]').click();
+      eq(V.project.clips[2].join.k, "black", "the join is through black");
+      key("Escape", q("#veJoinPop .chip-btn"));
+      ok(q("#veJoinPop").hidden && StudioVideos.isOpen, "Esc closed the join's box, not the editor");
+      // a title over the picture, its words changed in the panel
+      q("#veAdd").click();
+      await until(() => q('[data-ve-tab="title"]'), "the Add box");
+      q('[data-ve-tab="title"]').click();
+      await until(() => q('[data-ve-title="over"]'), "the title tab");
+      q('[data-ve-title="over"]').click();
+      await until(() => V.project.titles.length === 1, "a title");
+      const words = q('#vePanel [data-f="t.text"]');
+      words.value = "At home"; words.dispatchEvent(new Event("input", {bubbles: true}));
+      eq(V.project.titles[0].text, "At home", "the title's words from the panel");
+      ok(q("#veRows .ve-title")?.textContent.includes("At home"), "and on the Titles row");
+      // Space plays the video, not Scene behind it
+      StudioVideos.kit.select(null);
+      key(" ", root);
+      ok(V.playing && !StudioScene.state.playing, "Space played the video, not the scene");
+      key(" ", root);
+      ok(!V.playing, "and paused it");
+      // kept by the tracker as it is here
+      await StudioVideos.kit.flush();
+      const got = await api(`/api/studio/edit/project?id=${veId}`);
+      eq(got.project.clips.map(c => c.id), ids(), "the tracker keeps the clips in the same order");
+      eq(got.project.titles[0].text, "At home", "and the title");
+      if (!window.StudioVideoMake) {   // (without the video maker, Make the video says so)
+        q("#veMake").click();
+        await until(() => q("#veMkGo"), "the Make the video box");
+        q("#veMkGo").click();
+        await until(() => /Couldn't make the video: the video maker didn't load\. Try again\./.test(q("#veDialog").textContent), "the message");
+        key("Escape", q("#veDialog button"));
+        ok(q("#veDialog").hidden, "Esc closed the box");
+      }
+      q("#veHelp").click();
+      await until(() => !q("#veTour").hidden && q(".ve-tour-on"), "the tour, pointing at something");
+      for (let i = 0; i < 6 && !q("#veTour").hidden; i++) { ok(q(".ve-tour-on"), `tour step ${i + 1} points at something`); q("#veTourNext").click(); }
+      ok(q("#veTour").hidden, "the tour finished");
+    });
+    await check("Studio: 1.07 video editor closes cleanly back to Scene", async () => {
+      if (!StudioVideos.isOpen) await StudioVideos.open({id: veId});
+      key("Escape", q("#studioVideos"));
+      await until(() => !StudioVideos.isOpen, "the editor to close");
+      ok(sceneOpen() && document.activeElement === q("#scCv"), "back in Scene, on its picture");
+      ok(qa("#veMedia video, #veMedia audio").every(m => m.paused), "nothing still playing");
+      await api("/api/studio/edit/delete", {id: veId});
+      ok(!(await StudioVideos.list()).some(v => v.id === veId), "the check's video deleted");
+      await closeScene();
+      ok(!StudioVideos.isOpen, "closing Scene leaves the editor closed");
     });
     const rest = errors.splice(0);
     await fetch("/__page_checks", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({checks, errors: rest})});

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head><meta charset="utf-8"><title>Mock-up 4: choosing how two clips join</title>
+<link rel="stylesheet" href="mock.css"><link rel="stylesheet" href="ve.css">
+<style>
+  .screen { background-image: url(shots/lot.png); background-size: 1130px auto; background-position: -18px -225px; }
+  .c-lot { background-image: url(shots/lot.png); background-size: 320px auto; background-position: 0 -58px; }
+  .c-hug { background-image: url(shots/hug.jpg); background-size: 320px auto; background-position: -85px -28px; }
+  .c-mv { background-image: url(shots/mv.png); background-size: 495px auto; background-position: -110px -1px; }
+  .c-night { background-image: url(shots/night.jpg); background-size: 320px auto; background-position: -90px -55px; }
+  .c-dance { background-image: url(shots/lot.png); background-size: 400px auto; background-position: -30px -78px; }
+  .trim { background: url(shots/lot.png) 0 -70px / 380px auto; }
+</style></head>
+<body>
+<div class="ve">
+  <header class="sc-top ve-top">
+    <button class="btn small">Scene</button>
+    <span class="vsep"></span>
+    <h2>The Baldwins' week <small>0:48 · saved</small></h2>
+    <button class="btn small">Undo</button><button class="btn small" disabled style="opacity:.5">Redo</button>
+    <span class="vsep"></span>
+    <button class="btn small">Add…</button>
+    <button class="btn small primary">Make the video</button>
+    <span class="gap"></span>
+    <button class="btn small"><span class="caret">File</span></button>
+    <button class="btn small">Help</button>
+    <button class="btn small">Close</button>
+  </header>
+
+  <div class="ve-mid">
+    <main class="viewer">
+      <div class="screen"><div class="ttl">The Baldwins at home<small>Monday</small></div></div>
+      <div class="transport">
+        <button class="btn small" title="Back to the start (Home)">|&lsaquo;</button>
+        <button class="btn small primary" title="Play or pause (Space)" style="min-width:44px;justify-content:center"><span class="ico-play"></span></button>
+        <span class="t">0:06.5 of 0:48</span>
+        <button class="btn small">Full screen</button>
+      </div>
+    </main>
+
+    <aside class="insp">
+      <h3>The video</h3>
+      <p class="sub">6 clips · 0:48 · 1080p</p>
+      <div class="pane">
+        <div class="field"><span class="lbl">Start</span><select><option>Fade in from black</option></select></div>
+        <div class="field"><span class="lbl">End</span><select><option>Fade out to black</option></select></div>
+        <div class="field"><span class="lbl">New joins</span><select><option>Cross-fade, half a second</option></select></div>
+        <div class="field"><span class="lbl">Shape</span><select><option>Wide (16:9)</option></select></div>
+        <p class="hint">Click a clip, a title or a sound to change it, or a square between clips to change how they join.</p>
+      </div>
+    </aside>
+  </div>
+
+  <section class="tl">
+    <div class="tl-bar">
+      <button class="btn small" title="Cut the clip in two at the red line (S)">Split</button>
+      <button class="btn small">Duplicate</button>
+      <button class="btn small">Remove</button>
+      <span class="legend"><span><i class="sw" style="background:#4caf6a"></i>From Scene</span><span><i class="sw" style="background:#5b9bd5"></i>Music video</span><span><i class="sw" style="background:#d9a440"></i>Picture</span><span><i class="sw" style="background:#a88bd8"></i>Title</span></span>
+      <span class="gap" style="flex:1"></span>
+      <span class="zoom">Zoom <input type="range" value="40"></span>
+    </div>
+    <div class="ruler">
+      <span style="left:0">0:00</span><span style="left:120px">0:05</span><span style="left:240px">0:10</span><span style="left:360px">0:15</span><span style="left:480px">0:20</span>
+      <span style="left:600px">0:25</span><span style="left:720px">0:30</span><span style="left:840px">0:35</span><span style="left:960px">0:40</span><span style="left:1080px">0:45</span>
+    </div>
+    <div class="rows">
+      <div class="trk"><span class="lab">Titles</span>
+        <div class="bar title" style="left:192px;width:108px">The Baldwins at home</div>
+        <div class="bar title" style="left:912px;width:96px">Later that night</div>
+      </div>
+      <div class="trk pic"><span class="lab">Picture</span>
+        <div class="clip titlecard" style="left:84px;width:96px">The Baldwins</div>
+        <div class="clip strip scene c-lot" style="left:180px;width:192px"><span class="nm"><b>At home</b> · 8 s</span></div>
+        <div class="clip strip scene c-hug" style="left:372px;width:144px"><span class="busy">Getting it ready, 40%<span class="prog" style="display:block"><i style="width:40%"></i></span></span><span class="nm"><b>Hug</b> · 6 s</span></div>
+        <div class="clip strip mv c-mv" style="left:516px;width:384px"><span class="nm"><b>Vroom Vroom</b> (music video) · 0:40 to 0:56</span></div>
+        <div class="clip strip picture c-night" style="left:900px;width:120px"><span class="km">Slowly closer</span><span class="nm"><b>Brandi</b> · 5 s</span></div>
+        <div class="clip strip scene c-dance" style="left:1020px;width:216px"><span class="nm"><b>Dancing: Hula</b> · 9 s</span></div>
+        <span class="join" style="left:180px" title="Cross-fade"></span>
+        <span class="join" style="left:372px" title="Cross-fade"></span>
+        <span class="join cut" style="left:516px" title="Cut"></span>
+        <span class="join on" style="left:900px" title="Through black"></span>
+        <span class="join" style="left:1020px" title="Cross-fade"></span>
+      </div>
+      <div class="trk"><span class="lab">Music</span>
+        <div class="bar music" style="left:84px;width:1152px"><span class="fadeL"></span><span class="fadeR"></span><span class="wave"></span><span style="position:relative;margin-left:30px">Wedding march (your own) · fades in and out</span></div>
+      </div>
+      <div class="trk"><span class="lab">Sounds</span>
+        <div class="bar sound" style="left:1044px;width:96px">Cheering (game)</div>
+      </div>
+    </div>
+    <div class="playhead" style="left:240px"></div>
+  </section>
+    <div class="pop" style="left:750px;bottom:180px">
+      <h4>Between Vroom Vroom and Brandi</h4>
+      <div class="seg2" style="margin-bottom:10px"><button class="chip-btn">Cut</button><button class="chip-btn">Cross-fade</button><button class="chip-btn on">Through black</button><button class="chip-btn">Through white</button><button class="chip-btn">Slide</button></div>
+      <span class="lbl">How long</span>
+      <div class="seg2" style="margin-bottom:8px"><button class="chip-btn">Quick</button><button class="chip-btn">Half a second</button><button class="chip-btn on">One second</button></div>
+      <div class="row"><button class="btn link" style="padding-left:0">Use for every join</button></div>
+    </div>
+
+</div>
+</body></html>

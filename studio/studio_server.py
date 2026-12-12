@@ -35,7 +35,7 @@ WEB = os.path.join(HERE, "web")
 FILES = {"shell.js": "text/javascript; charset=utf-8", "scene.js": "text/javascript; charset=utf-8",
          "s3math.js": "text/javascript; charset=utf-8", "s3view.js": "text/javascript; charset=utf-8", "studio.css": "text/css; charset=utf-8",
          "bench.js": "text/javascript; charset=utf-8", "mpworker.js": "text/javascript; charset=utf-8", "musicvideo.js": "text/javascript; charset=utf-8",
-         "gamedance.js": "text/javascript; charset=utf-8",
+         "gamedance.js": "text/javascript; charset=utf-8", "mp4write.js": "text/javascript; charset=utf-8", "videoedit.js": "text/javascript; charset=utf-8", "videomake.js": "text/javascript; charset=utf-8",
          "face_points_model.json": "application/json", "photo_average_moves.json": "application/json", "makeup.json": "application/json", "accessories.json": "application/json"}   # (bench.js: loaded by hand on a scratch tracker only; mpworker.js: 0.35, the pose model in workers)
 
 # MediaPipe (step 10: body points from a video, in the page): Google's tasks-vision 1.2.3 from npm (checked against
@@ -5799,7 +5799,8 @@ class Scenes:
     # (0.25) what Help's About Studio lists: each part of the Studio's data folder
     USAGE_PARTS = (("scenes", "Saved scenes"), ("removed", "Deleted scenes kept for Undo"), ("autosave.json", "The scene kept as you left it"),
                    ("pictures", "Pictures (backgrounds and kept pictures)"), ("sounds", "Your sounds"), ("videos", "Videos from links and copied movements"),
-                   ("musicvideos", "Music videos (their song, movement and finished video)"))
+                   ("musicvideos", "Music videos (their song, movement and finished video)"),
+                   ("edits", "Videos from the video editor (their clips and finished video)"))
 
     def usage(self):
         """{"total": bytes, "parts": [[key, label, bytes], ...]} the Studio keeps in the data folder; anything else
@@ -5838,11 +5839,12 @@ class Scenes:
             else:
                 folder = os.path.join(self.root, what)
                 pat = r"[0-9a-f]{16}\.json" if what == "removed" else r"[0-9a-f]{16}\.(mp4|webm)"
-                if what == "removed" and os.path.isdir(os.path.join(folder, "musicvideos")):   # (0.75: music videos moved aside)
-                    for f in os.listdir(os.path.join(folder, "musicvideos")):
-                        if re.fullmatch(r"[0-9a-f]{16}", f):
-                            shutil.rmtree(os.path.join(folder, "musicvideos", f), ignore_errors=True)
-                            gone += 1
+                for sub in ("musicvideos", "edits"):   # (0.75: music videos moved aside; 1.07: videos deleted in the editor)
+                    if what == "removed" and os.path.isdir(os.path.join(folder, sub)):
+                        for f in os.listdir(os.path.join(folder, sub)):
+                            if re.fullmatch(r"[0-9a-f]{16}", f):
+                                shutil.rmtree(os.path.join(folder, sub, f), ignore_errors=True)
+                                gone += 1
                 for f in (os.listdir(folder) if os.path.isdir(folder) else []):
                     if re.fullmatch(pat, f):
                         try:
@@ -7266,6 +7268,50 @@ def _send_path(h, path, ctype, extra):
             h.close_connection = True   # (the window closed or reloaded part way)
 
 
+def _send_range(h, path, ctype, extra):
+    """(1.07) As _send_path, answering a Range request ("bytes=a-b", one range) with just those bytes, so the video
+    editor's preview can jump to any moment of a long clip without fetching all of it."""
+    import server
+    with open(path, "rb") as f:
+        size = os.fstat(f.fileno()).st_size
+        m = re.fullmatch(r"bytes=(\d*)-(\d*)", (h.headers.get("Range") or "").strip())
+        start, end = 0, size - 1
+        if m and (m.group(1) or m.group(2)):
+            if m.group(1):
+                start, end = int(m.group(1)), min(size - 1, int(m.group(2))) if m.group(2) else size - 1
+            else:
+                start = max(0, size - int(m.group(2)))
+            if start >= size or start > end:
+                h.send_response(416)
+                h.send_header("Content-Range", f"bytes */{size}")
+                h.send_header("Content-Length", "0")
+                for k, v in server.SECURITY_HEADERS.items():
+                    h.send_header(k, v)
+                h.end_headers()
+                return
+        part = m is not None and (m.group(1) or m.group(2))
+        h.send_response(206 if part else 200)
+        h.send_header("Content-Type", ctype)
+        h.send_header("Accept-Ranges", "bytes")
+        h.send_header("Content-Length", str(end - start + 1))
+        if part:
+            h.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        for k, v in {**server.SECURITY_HEADERS, **extra}.items():
+            h.send_header(k, v)
+        h.end_headers()
+        f.seek(start)
+        left = end - start + 1
+        try:
+            while left > 0:
+                chunk = f.read(min(1 << 20, left))
+                if not chunk:
+                    break
+                h.wfile.write(chunk)
+                left -= len(chunk)
+        except (ConnectionError, OSError):
+            h.close_connection = True
+
+
 def _scenes(h):
     data_dir = os.path.dirname(os.path.abspath(h.store.path))
     return Scenes(data_dir)
@@ -7853,6 +7899,29 @@ def handle_get(h, path, qs):
             except musicvideo.MusicVideoError as e:
                 raise Bad(str(e)) from None
             return h._send(404, {"error": "not found"})
+        if path.startswith("/api/studio/edit/"):   # (1.07) the video editor's videos
+            from studio import videoedit
+            eds = videoedit.Edits(_scenes(h).root)
+            q = lambda k: qs.get(k, [""])[0]   # noqa: E731
+            try:
+                if path == "/api/studio/edit/list":
+                    return h._send(200, {"videos": eds.list()})
+                if path == "/api/studio/edit/project":
+                    return h._send(200, eds.get(q("id")))
+                if path == "/api/studio/edit/media":
+                    ctype, p = eds.media_path(q("id"), q("m"))
+                    return _send_range(h, p, ctype, {"Cache-Control": "private, max-age=86400"})
+                if path == "/api/studio/edit/scene":
+                    return h._send(200, eds.scene(q("id"), q("m")))
+                if path == "/api/studio/edit/pictures":
+                    return h._send(200, {"pictures": eds.kept_pictures()})
+                if path == "/api/studio/edit/file":
+                    name, p = eds.file(q("id"))
+                    from urllib.parse import quote
+                    return _send_path(h, p, "video/mp4", {"Cache-Control": "no-store", "Content-Disposition": "attachment; filename*=UTF-8''" + quote(name)})
+            except videoedit.EditError as e:
+                raise Bad(str(e)) from None
+            return h._send(404, {"error": "not found"})
         if path == "/api/studio/front":   # (0.74: whether the game's window is in front, so the page's drawing rests)
             import gamefocus
             import server
@@ -8143,6 +8212,32 @@ def handle_post(h, path, body):
                     raise
                 raise Bad("the tracker couldn't write it (" + (e.strerror or "the disk said no").lower() + ")") from None
             return h._send(404, {"error": "not found"})
+        if path.startswith("/api/studio/edit/"):   # (1.07) the video editor's videos
+            from studio import videoedit
+            eds = videoedit.Edits(sc.root)
+            vid = body.get("id")
+            try:
+                if path == "/api/studio/edit/save":
+                    return h._send(200, eds.save(vid if vid else None, body.get("project")))
+                if path == "/api/studio/edit/media":
+                    return h._send(200, eds.media_out(vid, body))
+                if path == "/api/studio/edit/scene":
+                    return h._send(200, eds.save_scene(vid, body.get("m"), body.get("scene")))
+                if path == "/api/studio/edit/picture":
+                    return h._send(200, eds.add_picture(vid, body.get("data"), body.get("kept")))
+                if path == "/api/studio/edit/mv":
+                    return h._send(200, eds.add_music_video(vid, body.get("mv")))
+                if path == "/api/studio/edit/out":
+                    return h._send(200, eds.out(vid, body))
+                if path == "/api/studio/edit/delete":
+                    return h._send(200, eds.delete(vid))
+                if path == "/api/studio/edit/restore":
+                    return h._send(200, eds.restore(vid))
+            except videoedit.EditError as e:
+                raise Bad(str(e)) from None
+            except OSError as e:   # (a full disk or a file in use: said plainly)
+                raise Bad("the tracker couldn't write it (" + (e.strerror or "the disk said no").lower() + ")") from None
+            return h._send(404, {"error": "not found"})
         if path == "/api/studio/keep":
             return h._send(200, sc.keep(body.get("data"), body.get("guids"), body.get("hood"), body.get("scene")))
         if path == "/api/studio/clear":
@@ -8187,6 +8282,8 @@ GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/a
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/gamedancepair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/pairprop.json", "/api/studio/sounds/voices1.json", "/api/studio/voices.json", "/api/studio/voicerun.wav",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/petfaces.json", "/api/studio/photo/hairs.json", "/api/studio/photo/haircolours.json", "/api/studio/photo/outfits.json",
-              "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file"]
+              "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file",
+              "/api/studio/edit/list", "/api/studio/edit/project", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/pictures", "/api/studio/edit/file"]
 POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench",
-               "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete"]
+               "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete",
+               "/api/studio/edit/save", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/picture", "/api/studio/edit/mv", "/api/studio/edit/out", "/api/studio/edit/delete", "/api/studio/edit/restore"]

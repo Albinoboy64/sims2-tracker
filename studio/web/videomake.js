@@ -1,0 +1,558 @@
+/* Sims 2 Tracker Studio: the video editor's drawing (1.07). Two jobs:
+
+   1. Add to my video (from Scene's Save picture): the timeline, what's playing, or a still picture, drawn into a clip
+      of the player's video. Scene's own code plays it as it always does, but on a clock this file moves on one frame
+      at a time (a thirtieth of a second), into a second, full-size view of the scene, so no frame is ever dropped
+      however long a frame takes to draw. The clip is written as an MP4 with the timeline's sounds.
+   2. Make the video: every frame of the whole video drawn by the editor's own drawAt (what the preview shows), its
+      sound mixed in an OfflineAudioContext, and the MP4 written in pieces the tracker appends; a stopped write
+      carries on from the last piece it kept, as the music video maker's does.
+
+   The MP4 boxes are mp4write.js's (window.StudioMp4); the editor is videoedit.js (window.StudioVideos). */
+(() => {
+  "use strict";
+  const FPS = 30, KEY_EVERY = 2 * FPS, PIECE = 2_000_000, CLIP_W = 1920, CLIP_H = 1080, MAX_CLIP = 60;
+  const SIZES = {"720": [1280, 720], "1080": [1920, 1080]};
+  const X = () => window.StudioMp4, K = () => window.StudioScene.kit, V = () => window.StudioVideos;
+  const rid = () => [...crypto.getRandomValues(new Uint8Array(4))].map(b => b.toString(16).padStart(2, "0")).join("");
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const errText = e => String(e?.message || e || "something went wrong").replace(/^Couldn't [^:]*: /, "").replace(/\. Try again\.$|\.$/, "");
+  const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+  // ---------------------------------------------------------------- the clock Scene plays on while a clip is drawn
+  // performance.now and requestAnimationFrame answer this clock's time, and the frame callbacks run only when it's
+  // moved on. Requests still out (a game dance's next move) are waited for before each step, so every frame shows
+  // what Scene would have shown at that moment.
+  function stepClock() {
+    const realNow = performance.now, realRaf = window.requestAnimationFrame, realCaf = window.cancelAnimationFrame, realFetch = window.fetch;
+    const ownNow = Object.prototype.hasOwnProperty.call(performance, "now");
+    let now = realNow.call(performance), n = 0, out = 0, lastOut = 0;
+    const queue = new Map();
+    performance.now = () => now;
+    window.requestAnimationFrame = cb => { const id = 2e9 + ++n; queue.set(id, cb); return id; };
+    window.cancelAnimationFrame = id => { if (!queue.delete(id)) realCaf.call(window, id); };
+    window.fetch = (...a) => { out++; lastOut = Date.now(); return realFetch.apply(window, a).finally(() => { out--; lastOut = Date.now(); }); };
+    return {
+      get now() { return now; },
+      get queued() { return queue.size; },
+      realFrame: () => new Promise(r => realRaf.call(window, () => r())),
+      async settle() {   // (no request out, and none for 60 ms: a fetched move has been read and queued)
+        const t0 = Date.now();
+        while ((out > 0 || Date.now() - lastOut < 60) && Date.now() - t0 < 20000) await wait(out > 0 ? 10 : 20);
+      },
+      run(ms) {
+        now += ms;
+        const q = [...queue.values()];
+        queue.clear();
+        for (const cb of q) { try { cb(now); } catch (e) { console.error(e); } }
+      },
+      restore() {
+        if (ownNow) performance.now = realNow; else delete performance.now;
+        window.requestAnimationFrame = realRaf; window.cancelAnimationFrame = realCaf; window.fetch = realFetch;
+        for (const cb of queue.values()) realRaf.call(window, cb);   // (what's still playing carries on, on the real clock)
+        queue.clear();
+      },
+    };
+  }
+
+  // ---------------------------------------------------------------- writing an MP4 through the tracker
+  // send(op, body) posts one piece to the clip's or the video's own route; the file is head, sound, pictures, index
+  async function sendBytes(send, data, at, last) {
+    for (let p = 0; p < data.length; p += PIECE) {
+      const piece = data.subarray(p, p + PIECE), end = p + PIECE >= data.length;
+      await send({op: "add", at: at + p, data: X().b64(piece), ...(end && last ? last : {})});
+    }
+    return at + data.length;
+  }
+  // an H.264 encoder whose pieces are gathered for flush(); frames must come out in order (the file has no
+  // reordering table), as Chromium's encoder gives them
+  function encoder(cfg, first = 0) {
+    const st = {sizes: [], keys: [], pend: [], pendBytes: 0, avcC: null, err: null, out: first, lastTs: -1};
+    const e = new VideoEncoder({
+      output: (c, md) => {
+        const d = new Uint8Array(c.byteLength); c.copyTo(d);
+        if (md?.decoderConfig?.description) { const desc = new Uint8Array(md.decoderConfig.description); if (st.avcC && st.avcC.join() !== desc.join()) st.err = new Error("the picture's settings changed"); st.avcC = desc; }
+        if (c.timestamp < st.lastTs) st.err = new Error("the video encoder put frames out of order");
+        st.lastTs = c.timestamp;
+        if (c.type === "key") st.keys.push(st.out + 1);
+        st.sizes.push(d.length); st.pend.push(d); st.pendBytes += d.length; st.out++;
+      },
+      error: x => { st.err = x; }});
+    e.configure(cfg);
+    st.enc = e;
+    st.add = async (canvas, f) => {
+      const vf = new VideoFrame(canvas, {timestamp: Math.round(f * 1e6 / FPS), duration: Math.round(1e6 / FPS)});
+      try { e.encode(vf, {keyFrame: f === first || f % KEY_EVERY === 0}); } finally { vf.close(); }
+      while (e.encodeQueueSize > 3 && !st.err) await new Promise(r => { e.addEventListener("dequeue", r, {once: true}); setTimeout(r, 100); });
+      if (st.err) throw st.err;
+    };
+    st.take = () => { const data = X().cat(st.pend); st.pend = []; st.pendBytes = 0; return data; };
+    return st;
+  }
+
+  // ---------------------------------------------------------------- 1. Add to my video
+  // what can be added from Scene now: the timeline (when it has anything on it), what's playing, a still picture
+  function sceneChoices() {
+    const k = K(), S = k.S, T = k.tl();
+    const hasTimeline = S.scene.sims.some(r => (r.keys || []).length || r.motion || r.sound) || (S.scene.camkeys || []).length > 1 || !!S.scene.music || !!S.scene.camtrack;
+    const playing = S.playing && !S.playing.timeline ? S.playing : null;
+    return {timeline: hasTimeline ? Math.min(MAX_CLIP, T.len) : 0, playing: playing ? (playing.loopMs ? Math.min(MAX_CLIP, Math.max(1, playing.loopMs / 1000)) : -1) : 0};
+  }
+  // Scene's Save picture > Add to my video: what to add, and to which video
+  async function addDialog(kind0) {
+    const k = K(), ch = sceneChoices();
+    let videos = [];
+    try { videos = (await api("/api/studio/edit/list")).videos || []; } catch {}
+    const last = V().lastId, rep = V().replacing;
+    const opts = [];
+    if (ch.playing) opts.push(["playing", ch.playing > 0 ? `What's playing, one loop (${ch.playing.toFixed(1)} s)` : "What's playing"]);
+    if (ch.timeline) opts.push(["timeline", `The timeline, played once (${ch.timeline} s)`]);
+    opts.push(["still", "This picture, held still"]);
+    const pick = kind0 && opts.some(o => o[0] === kind0) ? kind0 : opts[0][0];
+    const vidOpts = videos.map(v => `<option value="${v.id}"${v.id === (rep?.id || last) ? " selected" : ""}>${esc(v.name)}</option>`).join("") + `<option value="">A new video</option>`;
+    k.dialog("Add to my video", k.field("What to add", `<select id="veAWhat">${opts.map(([v, t]) => `<option value="${v}"${v === pick ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`)
+      + `<div id="veALen"${pick === "playing" && ch.playing < 0 ? "" : " hidden"}>${k.field("Length", `<select id="veALenS">${[5, 10, 15, 20, 30, 45, 60].map(n => `<option value="${n}"${n === 10 ? " selected" : ""}>${n} s</option>`).join("")}</select>`)}</div>`
+      + `<div id="veAStill"${pick === "still" ? "" : " hidden"}>${k.field("Held for", `<select id="veAStillS">${[2, 3, 4, 5, 6, 8, 10].map(n => `<option value="${n}"${n === 4 ? " selected" : ""}>${n} s</option>`).join("")}</select>`)}</div>`
+      + (rep ? `<p class="hint">This takes the place of “${esc(rep.name || "the clip")}” in ${esc(videos.find(v => v.id === rep.id)?.name || "your video")}, which then opens again.</p>`
+        : k.field("Add it to", `<select id="veAVid">${vidOpts}</select>`) + `<p class="hint">It goes at the end of the video. Open the video afterwards to move or trim it.</p>`)
+      + `<div class="sc-dlg-end">${rep ? `<button type="button" class="btn" id="veAKeep" title="Keep the old clip and add this at the end">Add it as a new clip</button>` : ""}<button type="button" class="btn primary" id="veAGo">${rep ? "Put it back" : "Add to my video"}</button></div>`, box => {
+      const what = box.querySelector("#veAWhat");
+      what.onchange = () => { box.querySelector("#veALen").hidden = !(what.value === "playing" && ch.playing < 0); box.querySelector("#veAStill").hidden = what.value !== "still"; };
+      const go = asNew => {
+        const o = {what: what.value, secs: what.value === "still" ? +box.querySelector("#veAStillS").value : what.value === "playing" ? (ch.playing > 0 ? ch.playing : +box.querySelector("#veALenS").value) : ch.timeline,
+          id: rep && !asNew ? rep.id : box.querySelector("#veAVid")?.value ?? (rep ? rep.id : ""), replace: rep && !asNew ? rep.clip : ""};
+        if (rep) V().replacing = null;
+        k.closeDialog();
+        addFromScene(o);
+      };
+      box.querySelector("#veAGo").onclick = () => go(false);
+      box.querySelector("#veAKeep") && (box.querySelector("#veAKeep").onclick = () => go(true));
+    });
+  }
+
+  // a second, full-size view of the scene with the same Sims and pieces as Scene's own; Scene's actors are given its
+  // slots while it's in use (put back by the answer's done())
+  async function secondView(W, H) {
+    const k = K(), S = k.S, have = k.shown(), its = k.drawnItems();
+    if (!have.length && !its.length) throw new Error("the scene is empty");
+    const ids = new Set(), walk = o => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === "object") for (const [key, val] of Object.entries(o)) {
+      if (key === "tex" || key === "coat") (Array.isArray(val) ? val.flat(2) : [val]).forEach(t => typeof t === "string" ? ids.add(t) : walk(t)); else if (key !== "pos" && key !== "uv" && key !== "tri") walk(val); } };
+    walk([have.map(a => a.stage), its.map(it => it.stage)]);
+    await Promise.all([...ids].map(f3dTex));
+    const big = document.createElement("canvas");
+    let lost = false, ready;
+    big.addEventListener("webglcontextlost", () => { lost = true; });
+    const isReady = new Promise(r => { ready = r; });
+    const view = S3View(big, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: k.backdropOf, size: [W, H], onReady: () => ready(), shadows: () => !S.scene.noshadows,
+      ghost: q => q < have.length ? k.ghostOfActor(have[q]) : null, places: [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)], lot: k.lotView, wide: k.lotWide});
+    if (!view) throw new Error("3D isn't available");
+    k.lensDraw(view);
+    k.heldFollow(view, q => { const j = have[q] ? its.indexOf(have[q].held) : -1; return j >= 0 ? have.length + j : undefined; });
+    await Promise.race([isReady, wait(6000)]);
+    const slots = new Map([...S.actors, ...S.items].map(o => [o, o.slot]));
+    const sceneView = S.view;
+    return {
+      view, canvas: big, have, its, get lost() { return lost; },
+      use() {   // (Scene draws into this view from now on)
+        have.forEach((a, q) => { a.slot = q; }); its.forEach((it, j) => { it.slot = have.length + j; });
+        S.view = view;
+        view.setLights?.(k.lights());
+        have.forEach((a, q) => {   // (everyone as they are in the scene now)
+          if (a.shown) { if (a.shown.face) view.express(a.shown.face, q); view.poseActor(q, a.shown.bones); return; }
+          if (a.sk) { view.poseActor(q, k.M.bonesOf(a.sk, k.M.world(a.sk))); k.express(a); }
+        });
+      },
+      done() {
+        S.view = sceneView;
+        for (const [o, s] of slots) o.slot = s;
+        try { view.close(); } catch {}
+      },
+    };
+  }
+  // a frame of the second view with the scene's effects and captions (a bubble points at its Sim's head), always
+  // copied onto a 2D canvas: a VideoFrame taken straight from the 3D canvas can hold an older picture where the page
+  // isn't on screen (the first clips tried came out still)
+  function frameOf(two, fx) {
+    const k = K();
+    if (!fx) { const g = (two.copy ||= Object.assign(document.createElement("canvas"), {width: two.canvas.width, height: two.canvas.height})).getContext("2d"); g.drawImage(two.canvas, 0, 0); return two.copy; }
+    k.compose(two.canvas, fx.ctx, fx.cv.width, fx.cv.height, {headShare: g => {
+      const q = two.have.findIndex(a => a.rec.guid === g), a = two.have[q];
+      if (q < 0 || !a?.sk || a.sk.at.head === undefined) return null;
+      const b = a.shown?.bones?.[a.sk.num[a.sk.at.head]] || k.M.bonesOf(a.sk, k.M.world(a.sk))[a.sk.num[a.sk.at.head]], p = b && two.view.project([b.t[0], b.t[1], b.t[2] + 0.12], q);
+      return p ? {x: p.x / fx.cv.width, y: p.y / fx.cv.height} : null;
+    }});
+    return fx.cv;
+  }
+  // the timeline's sounds (each Sim's, and the scene's music at its volume) mixed for len seconds, as Scene plays them
+  async function timelineSound(len) {
+    const k = K(), S = k.S, who = S.actors.filter(a => a.slot !== undefined && a.sk);
+    const bufs = await k.soundsReady(who);
+    if (!bufs.size) return null;
+    const ctx = new OfflineAudioContext(2, Math.max(1, Math.round(len * 48000)), 48000);
+    const put = (buf, at, vol) => {
+      if (!buf || at >= len) return;
+      const n = ctx.createBufferSource(), g = ctx.createGain(); n.buffer = buf; g.gain.value = vol;
+      n.connect(g); g.connect(ctx.destination);
+      n.start(Math.max(0, at), Math.max(0, -at));
+    };
+    for (const a of who) if (a.rec.sound) put(bufs.get(a.rec.sound.src), a.rec.sound.at, 1);
+    if (S.scene.music) put(bufs.get(S.scene.music.src), S.scene.music.at, S.scene.music.vol ?? 0.8);
+    return ctx.startRendering();
+  }
+
+  // draws the chosen thing into a clip of video o.id (a new video when ""), then opens the editor on it.
+  // o = {what: "timeline" | "playing" | "still", secs, id, replace (the clip it takes the place of, or ""), at (where it
+  // goes in the video's list of clips; the end when not given)}
+  let drawing = false;   // (one at a time: a second run would take the first one's clock and view for Scene's own)
+  async function addFromScene(o) {
+    if (drawing) { toast("Wait a moment: a clip is still being drawn.", true); return null; }
+    drawing = true;
+    try { return await addNow(o); } finally { drawing = false; }
+  }
+  async function addNow(o) {
+    const k = K(), S = k.S, job = {off: false};
+    if (!S.view) return toast("Couldn't add it to your video: Scene isn't drawing. Try again.", true);
+    if (o.what !== "still" && (typeof VideoEncoder === "undefined" || !await X().h264(CLIP_W, CLIP_H, FPS))) return toast("Couldn't add it to your video: this window can't make video. A still picture still works.", true);
+    if (o.what !== "still" && !await k.spaceFor(Math.ceil(o.secs * 2) + 20, "this clip")) return;
+    // the busy box: progress and Stop
+    const box = document.createElement("div");
+    box.className = "sc-busy ve-busy"; box.setAttribute("role", "status");
+    box.innerHTML = `<div id="veBProg">${progHtml(0, "Getting the Sims ready")}</div><button type="button" class="btn small" id="veBStop">Stop</button>`;
+    ($("#scStage") || document.body).appendChild(box);
+    box.querySelector("#veBStop").onclick = () => { job.off = true; };
+    const say = (pct, text) => { const e = box.querySelector("#veBProg"); if (e) e.innerHTML = progHtml(pct, text); };
+    let vid = o.id, m = "", two = null, clock = null, ctxWas = null, enc = null;
+    S.veDrawing = true;   // (Scene doesn't rebuild its view meanwhile: a resize waits)
+    try {
+      if (!vid) vid = (await api("/api/studio/edit/save", {project: newProject()})).id;
+      const P = (await api(`/api/studio/edit/project?id=${vid}`)).project;
+      const used = P.clips.reduce((n, c) => n + (c.out - c.in), 0) - (o.replace ? (P.clips.find(c => c.id === o.replace) || {out: 0, in: 0}).out - (P.clips.find(c => c.id === o.replace) || {in: 0}).in : 0);
+      if (!o.replace && P.clips.length >= 200) throw new Error("a video can have up to 200 clips, so remove one first");
+      if (used + o.secs > 600.5) throw new Error("a video can be up to 10 minutes long, so remove or shorten a clip first");
+      const name = (k.sceneTitle() || "Scene").slice(0, 80), doc = k.sceneDoc();
+      let clip;
+      if (o.what === "still") {
+        two = await secondView(CLIP_W, CLIP_H);
+        two.use();
+        const c = k.camUsual(two.view);
+        two.view.draw(c.yaw, -c.pitch * k.deg, c.zoom, c.lift, c.pan);
+        const fx = k.fxOn() ? (cv => ({cv, ctx: cv.getContext("2d")}))(Object.assign(document.createElement("canvas"), {width: CLIP_W, height: CLIP_H})) : null;
+        const src = frameOf(two, fx), out = Object.assign(document.createElement("canvas"), {width: CLIP_W, height: CLIP_H});
+        out.getContext("2d").drawImage(src, 0, 0);
+        two.done(); two = null;
+        const blob = await new Promise(r => out.toBlob(r, "image/jpeg", 0.92));
+        if (!blob) throw new Error("the picture came out empty");
+        const data = X().b64(new Uint8Array(await blob.arrayBuffer()));
+        m = (await api("/api/studio/edit/picture", {id: vid, data})).m;
+        clip = {id: rid(), kind: "pic", m, name, len: 60, in: 0, out: o.secs, cam: "in", vol: 1, sound: false};   // (a picture's len is the most it can be made)
+      } else {
+        const secs = Math.min(MAX_CLIP, Math.max(0.5, o.secs)), N = Math.max(1, Math.round(secs * FPS));
+        // the sound first: the timeline's, mixed (what's playing has none of its own)
+        say(0, "Getting the sounds ready");
+        const pcm = o.what === "timeline" ? await timelineSound(secs) : null;
+        const snd = pcm ? await X().aacFrom(pcm) : null;
+        if (job.off) return say(0, "Stopped");
+        const head = X().head(), mdatAt = X().ftyp().length;
+        const started = await api("/api/studio/edit/media", {id: vid, op: "start", data: X().b64(head)});
+        m = started.m;
+        const send = b => api("/api/studio/edit/media", {id: vid, m, ...b});
+        let at = head.length;
+        if (snd) at = await sendBytes(send, snd.data, at);
+        const video0 = at;
+        enc = encoder(await X().h264(CLIP_W, CLIP_H, FPS));
+        say(0, "Getting the Sims ready");
+        two = await secondView(CLIP_W, CLIP_H);
+        const fx = k.fxOn() ? (cv => ({cv, ctx: cv.getContext("2d")}))(Object.assign(document.createElement("canvas"), {width: CLIP_W, height: CLIP_H})) : null;
+        // Scene plays it on the step clock, into the second view; its sounds stay quiet meanwhile
+        if (o.what === "timeline") { k.stopPlay(); S.time = 0; }
+        ctxWas = k.S && window.StudioScene.sound.ctx;
+        try { await ctxWas?.suspend(); } catch {}
+        two.use();
+        const gameFront = S.gameFront; S.gameFront = false;
+        clock = stepClock();
+        if (o.what === "timeline") {
+          const T = k.tl(), loop = T.loop; T.loop = true;   // (looped, so the last frame isn't its end)
+          k.playTimeline(false);
+          await clock.settle();
+          for (let tries = 0; !clock.queued && tries < 100; tries++) await wait(20);
+          T.loop = loop;
+        } else {
+          for (let tries = 0; !clock.queued && tries < 50; tries++) await clock.realFrame();   // (Scene's next frame comes to this clock)
+        }
+        if (!S.playing) throw new Error("it stopped before it could be drawn");
+        const t0 = Date.now();
+        let f = 0;
+        for (; f < N; f++) {
+          if (job.off) break;
+          if (two.lost) throw new Error("the 3D picture was lost");
+          await clock.settle();
+          S.gameFront = false;   // (Scene stops drawing while the game is in front: never while a clip is drawn)
+          clock.run(f ? 1000 / FPS : 0);
+          if (!S.playing) break;   // (it ended: the clip is as long as it played)
+          await enc.add(frameOf(two, fx), f);
+          if (enc.pendBytes >= PIECE) at = await sendBytes(send, enc.take(), at);
+          if (f % 10 === 0) {
+            const rate = (Date.now() - t0) / 1000 / (f + 1), left = Math.round((N - f) * rate);
+            say(100 * f / N, `Drawing the clip: ${fmt(f / FPS)} of ${fmt(secs)}${f > 20 && left > 5 ? `, about ${left < 90 ? left + " seconds" : Math.round(left / 60) + " minutes"} left` : ""}`);
+          }
+        }
+        clock.restore(); clock = null;
+        if (o.what === "timeline") k.stopPlay();
+        S.gameFront = gameFront;
+        two.done(); two = null;
+        try { await ctxWas?.resume(); } catch {}
+        if (job.off || f < 3) { await send({op: "drop"}).catch(() => {}); m = ""; if (!job.off) throw new Error("it played for less than a tenth of a second"); return null; }
+        await enc.enc.flush();
+        if (enc.err) throw enc.err;
+        at = await sendBytes(send, enc.take(), at);
+        say(100, "Finishing the clip");
+        const sound = snd ? {ts: snd.ts, sizes: snd.sizes, durs: X().runs(snd.durs), stsd: snd.stsd, elst: snd.elst} : null;
+        const {moov, mdatEnd} = X().moovFor({W: CLIP_W, H: CLIP_H, fps: FPS, durMs: Math.round(f * 1000 / FPS), sizes: enc.sizes, keys: enc.keys, video0, avcC: enc.avcC, sound, mdatAt});
+        await send({op: "add", at: mdatEnd, data: X().b64(moov)});
+        await send({op: "patch", at: mdatAt + 8, data: X().b64(X().u64(mdatEnd - mdatAt))});
+        await send({op: "end"});
+        const len = Math.round(f / FPS * 1000) / 1000;
+        clip = {id: rid(), kind: "scene", m, name, len, in: 0, out: len, cam: "none", vol: 1, sound: !!snd};
+        await api("/api/studio/edit/scene", {id: vid, m, scene: doc}).catch(() => {});   // (Change it in Scene opens this)
+      }
+      // into the video: at the end, or in place of the clip it was made again for
+      const p = JSON.parse(JSON.stringify(P));
+      const j = o.replace ? p.clips.findIndex(c => c.id === o.replace) : -1;
+      if (j >= 0) {
+        const was = p.clips[j];
+        p.clips[j] = {...was, kind: clip.kind, m: clip.m, name: clip.name, len: clip.len, in: 0, out: clip.out, sound: clip.sound};
+      } else {
+        if (p.clips.length >= 200) throw new Error("a video can have up to 200 clips");
+        p.clips.splice(Number.isInteger(o.at) ? Math.max(0, Math.min(p.clips.length, o.at)) : p.clips.length, 0, {...clip, join: {...p.join}});
+      }
+      await api("/api/studio/edit/save", {id: vid, project: p});
+      box.remove();
+      if (j >= 0) { toast(`Changed in ${p.name}`); V().open({id: vid}); }   // (made again from the editor: back to it)
+      else toast(`Added to ${p.name}`, false, 8000, {action: {label: "Open the video", run: () => V().open({id: vid})}});
+      return {id: vid, m};
+    } catch (e) {
+      if (m && o.what !== "still") await api("/api/studio/edit/media", {id: vid, op: "drop", m}).catch(() => {});
+      toast(`Couldn't add it to your video: ${errText(e)}. Try again.`, true);
+      return null;
+    } finally {
+      if (clock) clock.restore();
+      if (enc) { try { enc.enc.close(); } catch {} }
+      S.veDrawing = false;
+      if (two) two.done();
+      try { await ctxWas?.resume(); } catch {}
+      box.remove();
+      k.refresh();
+    }
+  }
+  const newProject = () => ({v: 1, name: "My video", join: {k: "xfade", d: 0.5}, start: "fade", end: "fade", size: "1080", clips: [], titles: [], sounds: []});
+
+  // Add… > Saved scenes: the editor goes, the scene opens in Scene, and its timeline (or a still picture of it, when
+  // the timeline is empty) is added to the video; then the editor comes back
+  async function fromSavedScene(id, sceneId, at) {
+    const k = K();
+    V().close?.();
+    let doc;
+    try {
+      doc = await api(`/api/studio/scene?id=${encodeURIComponent(sceneId)}`);
+      doc = doc.scene || doc;
+    } catch (e) { toast(`Couldn't open that scene: ${errText(e)}. Try again.`, true); return V().open({id}); }
+    const S = k.S, prev = S.scene && (S.scene.sims.length || S.scene.items.length) ? {doc: k.sceneDoc(), id: S.id} : null;   // (put back afterwards)
+    if (!await k.openDoc(doc, sceneId)) return V().open({id});
+    // its Sims drawn first
+    for (let t = 0; t < 100 && k.S.actors.some(a => !a.sk && !a.rec.hidden); t++) await wait(100);
+    await wait(300);
+    const ch = sceneChoices();
+    const got = await addFromScene(ch.timeline ? {what: "timeline", secs: ch.timeline, id, replace: "", at} : {what: "still", secs: 4, id, replace: "", at});
+    if (prev && got) await k.openDoc(prev.doc, prev.id);   // (the scene that was open in Scene, as it was)
+    else if (prev) toast("Opened the saved scene.", false, 0, {action: {label: "Back to the last one", run: () => k.openDoc(prev.doc, prev.id)}});
+    if (got) V().open({id});
+  }
+
+  // ---------------------------------------------------------------- 2. Make the video
+  // the frames of a video clip, read in order (WebCodecs and mp4box.js): frame(t) answers the frame shown at t
+  async function frameReader(url) {
+    const buf = await (await fetch(url)).arrayBuffer();
+    const MP4Box = await K().mp4box(), file = MP4Box.createFile();
+    let info = null, bad = false;
+    file.onReady = i => { info = i; }; file.onError = () => { bad = true; };
+    buf.fileStart = 0; file.appendBuffer(buf); file.flush();
+    const tr = info?.videoTracks?.[0];
+    if (bad || !tr) throw new Error("a clip's video couldn't be read");
+    const entry = file.getTrackById(tr.id)?.mdia?.minf?.stbl?.stsd?.entries?.[0], bx = entry && (entry.avcC || entry.hvcC || entry.vpcC || entry.av1C);
+    let description;
+    if (bx) { const DS = window.DataStream || MP4Box.DataStream, ds = new DS(undefined, 0, DS.BIG_ENDIAN); bx.write(ds); description = new Uint8Array(ds.buffer, 8); }
+    const config = {codec: tr.codec, codedWidth: tr.video.width, codedHeight: tr.video.height, ...(description ? {description} : {})};
+    if (!(await VideoDecoder.isConfigSupported(config)).supported) throw new Error("this window can't read a clip's video");
+    const trak = file.getTrackById(tr.id), shift = (trak?.edts?.elst?.entries || []).find(e => e.media_time >= 0)?.media_time || 0;
+    const samples = [];
+    file.onSamples = (_, __, got) => { for (const x of got) samples.push(x); };
+    file.setExtractionOptions(tr.id, null, {nbSamples: 1e9}); file.start(); file.flush();
+    const ts = x => (x.cts - shift) / x.timescale;
+    // decoded frames, oldest first: only the latest at or before the moment asked for is kept with those after it
+    // (the browser's decoder stops giving frames while too many are held)
+    const frames = [];
+    let next = 0, failed = null, dec = null, nudge = null;
+    const poke = () => { const n = nudge; nudge = null; n?.(); };
+    const waitDec = () => new Promise(r => { nudge = r; setTimeout(r, 250); });
+    const open = from => {
+      if (dec) { try { dec.close(); } catch {} }
+      for (const f of frames) f.close();
+      frames.length = 0;
+      dec = new VideoDecoder({output: f => { frames.push(f); poke(); }, error: e => { failed = e; poke(); }});
+      dec.addEventListener("dequeue", poke);
+      dec.configure(config);
+      next = from;
+    };
+    const keyBefore = t => { let k = 0; for (let i = 0; i < samples.length; i++) { if (samples[i].is_sync && ts(samples[i]) <= t + 1e-6) k = i; if (ts(samples[i]) > t) break; } return k; };
+    const prune = t => {
+      frames.sort((a, b) => a.timestamp - b.timestamp);
+      while (frames.length > 1 && frames[1].timestamp / 1e6 <= t + 0.5 / FPS) frames.shift().close();
+    };
+    let lastT = -1, flushed = false;
+    return {
+      async frame(t) {
+        if (failed) throw failed;
+        // first use, back in time, or far ahead: from the key frame before
+        if (!dec || t < lastT - 1e-6 || (frames.length && t < frames[0].timestamp / 1e6 - 0.05) || (next < samples.length && t - ts(samples[Math.max(0, next - 1)]) > 2 && keyBefore(t) > next)) { open(keyBefore(t)); flushed = false; }
+        lastT = t;
+        for (let guard = 0; !failed && guard < 100000; guard++) {
+          prune(t);
+          if (frames.length && frames.at(-1).timestamp / 1e6 > t + 0.5 / FPS) break;   // (the one for t is out)
+          if (next >= samples.length) { if (!flushed) { flushed = true; await dec.flush().catch(() => {}); prune(t); } break; }
+          if (dec.decodeQueueSize > 6) { await waitDec(); continue; }
+          const x = samples[next++];
+          dec.decode(new EncodedVideoChunk({type: x.is_sync ? "key" : "delta", timestamp: Math.round(1e6 * ts(x)), duration: Math.round(1e6 * x.duration / x.timescale), data: x.data}));
+          if (ts(x) > t + 2 / FPS && !frames.some(f => f.timestamp / 1e6 > t)) await waitDec();   // (past it: wait for the frames to come out)
+        }
+        if (failed) throw failed;
+        prune(t);
+        return frames[0] && frames[0].timestamp / 1e6 <= t + 0.5 / FPS ? frames[0] : frames[0] || null;
+      },
+      close() { try { dec?.close(); } catch {} for (const f of frames) f.close(); frames.length = 0; },
+    };
+  }
+  const loadImage = url => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("a picture couldn't be read")); i.src = url; });
+
+  // the whole video's sound: each clip's own, the music and the sounds rows, each at the loudness the editor's preview
+  // plays it (its clipGain and soundGain: volumes, joins, fades and the video's own fade in and out), as a curve of 200
+  // steps a second
+  async function mixSound(id, P, lay, total, job) {
+    const n = Math.max(1, Math.round(total * 48000)), ctx = new OfflineAudioContext(2, n, 48000);
+    const dec = new OfflineAudioContext(2, 1, 48000), RATE = 200;
+    let any = false;
+    const bufOf = async url => { const r = await fetch(url); if (!r.ok) throw new Error("a sound couldn't be fetched"); return dec.decodeAudioData(await r.arrayBuffer()); };
+    const play = (buf, from, dur, offset, gainAt) => {
+      if (!(dur > 0.01) || from >= total) return;
+      dur = Math.min(dur, total - from);
+      const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = buf;
+      src.connect(g); g.connect(ctx.destination);
+      const steps = Math.max(2, Math.ceil(dur * RATE) + 1), curve = new Float32Array(steps);
+      for (let k = 0; k < steps; k++) curve[k] = gainAt(from + Math.min(dur, k / RATE) - (k === steps - 1 ? 1e-4 : 0));
+      g.gain.setValueAtTime(curve[0], from);
+      g.gain.setValueCurveAtTime(curve, from, dur);
+      src.start(from, Math.max(0, offset), dur);
+      any = true;
+    };
+    for (const [k, it] of lay.clips.entries()) {
+      const c = it.c;
+      if (job.off) return null;
+      if (!(c.kind === "scene" || c.kind === "mv") || !c.sound || !(c.vol > 0)) continue;
+      let buf;
+      try { buf = await bufOf(V().mediaUrl(id, c.m)); } catch { continue; }   // (a clip with no sound track)
+      play(buf, it.start, it.len, c.in, t => V().clipGain(P, k, t, lay));
+    }
+    for (const s of P.sounds) {
+      if (job.off) return null;
+      if (s.at >= total || !(s.vol > 0)) continue;
+      let buf;
+      try { buf = await bufOf(K().soundUrl(s.src)); } catch { continue; }
+      play(buf, s.at, Math.min(s.dur, Math.max(0, buf.duration - s.in)), s.in, t => V().soundGain(P, s, t, total));
+    }
+    return any ? ctx.startRendering() : null;
+  }
+
+  // the video made as one MP4 through /api/studio/edit/out, carrying on from where a stopped write got to.
+  // {id, project, size, name, job: {off}, say(pct, text)} -> the file's name, or null when stopped
+  async function make({id, project, size, name, job, say}) {
+    const P = project, [W, H] = SIZES[size || P.size] || SIZES["1080"];
+    const lay = V().layout(P), total = lay.total;
+    if (!lay.clips.length || total <= 0) throw new Error("the video has no clips");
+    const cfg = await X().h264(W, H, FPS);
+    if (!cfg) throw new Error("this window can't make H.264 video");
+    const N = Math.max(1, Math.round(total * FPS)), send = b => api("/api/studio/edit/out", {id, ...b});
+    // the plan this file is made from: a changed video starts again
+    const sig = JSON.stringify([W, H, cfg.codec, N, P.clips, P.titles, P.sounds, P.start, P.end]);
+    let sigN = 0; for (let i = 0; i < sig.length; i++) sigN = (sigN * 31 + sig.charCodeAt(i)) >>> 0;
+    const got = await api(`/api/studio/edit/project?id=${id}`);
+    let S0 = got.out?.state, at = got.out?.size || 0;
+    if (!(S0 && S0.v === 1 && S0.sig === sigN && S0.w === W && S0.h === H && S0.n === N && S0.at <= at && S0.frames > 0 && S0.frames < N)) S0 = null; else at = S0.at;
+    const mdatAt = X().ftyp().length;
+    if (!S0) {
+      say(0, "Mixing the sound");
+      const pcm = await mixSound(id, P, lay, total, job);
+      if (job.off) return null;
+      const snd = pcm ? await X().aacFrom(pcm) : null;
+      const head = X().head();
+      await send({op: "start", data: X().b64(head)});
+      at = head.length;
+      say(0, "Writing the sound");
+      if (snd) at = await sendBytes(send, snd.data, at);
+      S0 = {v: 1, sig: sigN, w: W, h: H, n: N, frames: 0, at, video0: at, sizes: [], keys: [], avcC: [],
+            sound: snd ? {ts: snd.ts, sizes: snd.sizes, durs: X().runs(snd.durs), stsd: Array.from(snd.stsd), elst: snd.elst} : null};
+      await send({op: "add", at, data: "", state: S0});
+    }
+    const state = S0, first = state.frames;
+    const enc = encoder(cfg, first);
+    enc.sizes.push(...state.sizes); enc.keys.push(...state.keys); if (state.avcC.length) enc.avcC = Uint8Array.from(state.avcC);
+    let sent = first;
+    const flush = async () => {
+      if (!enc.pend.length) return;
+      const n = enc.pend.length, data = enc.take();
+      const s2 = {...state, frames: sent + n, at: at + data.length, sizes: enc.sizes.slice(0, sent + n), keys: enc.keys.filter(x => x <= sent + n), avcC: Array.from(enc.avcC || [])};
+      at = await sendBytes(send, data, at, {state: s2});
+      sent += n;
+    };
+    // what each clip shows: its video's frames, its picture, or nothing (a card is drawn by drawAt)
+    const readers = new Map(), pics = new Map();
+    const need = async c => {
+      if (c.kind === "pic" && !pics.has(c.m)) pics.set(c.m, await loadImage(V().mediaUrl(id, c.m)));
+      if ((c.kind === "scene" || c.kind === "mv") && !readers.has(c.id)) readers.set(c.id, await frameReader(V().mediaUrl(id, c.m)));
+    };
+    const cv = Object.assign(document.createElement("canvas"), {width: W, height: H}), ctx = cv.getContext("2d");
+    const t0 = Date.now();
+    try {
+      for (let f = first; f < N; f++) {
+        if (job.off) break;
+        const t = f / FPS, live = lay.clips.filter(it => t >= it.start - 1e-6 && t < it.end + 1e-6);
+        const shown = new Map();
+        for (const it of live) {
+          await need(it.c);
+          const lt = Math.min(it.c.in + (t - it.start), it.c.out - 1e-3);
+          shown.set(it.c.id, it.c.kind === "pic" ? pics.get(it.c.m) : readers.has(it.c.id) ? await readers.get(it.c.id).frame(lt) : null);
+        }
+        for (const [cid, r] of readers) if (!live.some(it => it.c.id === cid) && lay.clips.find(it => it.c.id === cid)?.end < t) { r.close(); readers.delete(cid); }   // (done with)
+        V().drawAt(ctx, W, H, P, t, c => shown.get(c.id) || null);
+        await enc.add(cv, f);
+        if (enc.pendBytes >= PIECE) await flush();
+        if (f % 15 === 0) {
+          const rate = (Date.now() - t0) / 1000 / Math.max(1, f - first + 1), left = Math.round((N - f) * rate);
+          say(100 * f / N, `Making the video: ${fmt(t)} of ${fmt(total)}${f - first > 30 && left > 5 ? `, about ${left < 90 ? left + " seconds" : Math.round(left / 60) + " minutes"} left` : ""}`);
+        }
+      }
+      await enc.enc.flush();
+      if (enc.err) throw enc.err;
+      await flush();
+    } finally {
+      for (const r of readers.values()) r.close();
+      try { enc.enc.close(); } catch {}
+    }
+    if (job.off) return null;
+    say(100, "Finishing the file");
+    const {moov, mdatEnd} = X().moovFor({W, H, fps: FPS, durMs: Math.round(total * 1000), sizes: enc.sizes, keys: enc.keys, video0: state.video0, avcC: enc.avcC, sound: state.sound, mdatAt});
+    await send({op: "add", at: mdatEnd, data: X().b64(moov)});
+    await send({op: "patch", at: mdatAt + 8, data: X().b64(X().u64(mdatEnd - mdatAt))});
+    return (await send({op: "end", name: name || P.name})).file;
+  }
+
+  window.StudioVideoMake = {addDialog, addFromScene, fromSavedScene, make, sceneChoices, stepClock, frameReader, mixSound, FPS};
+})();

@@ -670,6 +670,7 @@
     const have = shown(), its = drawnItems(), sz = canvasSize();
     const key = [...have.map(a => stageId(a.stage)), "|", ...its.map(it => stageId(it.stage)), "|", sz.w, sz.h, sz.px[0]].join(",");   // (0.33: a new sharpness is a new picture)
     if (S.view && key === S.viewKey) return false;
+    if (S.veDrawing) return false;   // (1.07: a clip for the video editor is being drawn into a second view: made afterwards)
     stopPlay();
     // (step 4) the same picture size: only the Sims and pieces that came, went or changed drawing are added or taken
     // away; the rest stay as they are (no reload, no flicker)
@@ -700,7 +701,7 @@
     if (!S3View.able()) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
     const places = [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)];
     S.view = S3View(cv, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: sz.px, places, shadows: () => !S.scene.noshadows && quality() !== "light", ghost: ghostAt, lot: lotView, wide: () => !!lotInfo()});
-    if (S.view) { const raw = S.view.draw; S.view.draw = function (...x) { this.lens?.(casOn()?.d); if (casOn() && this.frame?.s) x[2] = 1 / (Math.tan(CAS_WIDE / 2 * deg) * this.frame.s); if (camFollow()) x = [x[0], x[1], x[2], cam().lift, cam().pan]; raw.apply(this, x); fxLive(); }; }   // (step 8: effects and captions follow every picture; 0.72: Create-a-Sim's closer camera while its view is on)
+    if (S.view) lensDraw(S.view, fxLive);   // (step 8: effects and captions follow every picture; 0.72: Create-a-Sim's closer camera while its view is on)
     if (S.view) heldFollow(S.view, k => { const a = S.actors.find(x => x.slot === k); return a?.held && heldWant(a) ? a.held.slot : undefined; });
     S.viewSize = sz.w + "x" + sz.h + "@" + sz.px[0]; S.viewSlots = uids([...have, ...its]);
     if (!S.view) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
@@ -711,6 +712,13 @@
     S.view.onStageReady = () => draw();   // (a Sim or piece added since: its textures are on)
     have.forEach(a => { posed(a); express(a); });
     return true;
+  }
+  // the scene's lens on a view's drawing: Create-a-Sim's closer camera while its view is on, and the camera following
+  // a Sim; then after() (Scene's own view: its effects and captions). (1.07: also the video editor's second view.)
+  function lensDraw(view, after) {
+    const raw = view.draw;
+    view.draw = function (...x) { this.lens?.(casOn()?.d); if (casOn() && this.frame?.s) x[2] = 1 / (Math.tan(CAS_WIDE / 2 * deg) * this.frame.s); if (camFollow()) x = [x[0], x[1], x[2], cam().lift, cam().pan]; raw.apply(this, x); after?.(); };
+    return view;
   }
   // (step 3) joints kept within a body's range unless the scene allows more
   const limit = a => { if (!S.scene.free && !isPet(a) && a.sk && a.start0) M.clampPose(a.sk, a.start0); };   // (ours are for people: none for pets)
@@ -2726,16 +2734,26 @@
       + `<p class="hint">It goes to your Downloads folder; kept pictures also show on each Sim's page, never in the game.</p>`
       + `<div class="sc-dlg-end">${STORY.shots.length ? `<button type="button" class="btn" id="scPStory">Story page (${STORY.shots.length})…</button>` : ""}`
       + `<button type="button" class="btn" id="scPAdd" title="Collect this shot for a page of several, with captions"${STORY.shots.length >= STORY_MAX ? " disabled" : ""}>Add to a story page</button>`
+      + `<button type="button" class="btn" id="scPVe" title="Hold this picture still as a clip of your video">Add to my video</button>`
       + `<button type="button" class="btn primary" id="scPGo">Save picture</button></div></div>`
       + `<div id="scPVid"${kind === "video" ? "" : " hidden"}>` + field("What to record", `<select id="scPVWhat">${vidOpts}</select>`)
       + `<p class="hint">${loop ? "One run of what's playing, or the timeline from the start, as a video in your Downloads folder." : "The timeline from the start, as a video in your Downloads folder. Play a move or interaction first to record one loop of it."}</p>`
-      + `<div class="sc-dlg-end"><button type="button" class="btn primary" id="scPVGo">Record the video</button></div></div>`, box => {
+      + `<div class="sc-dlg-end"><button type="button" class="btn" id="scPVVe" title="Draw it as a clip of a video you're putting together">Add to my video</button>`
+      + `<button type="button" class="btn primary" id="scPVGo">Record the video</button></div></div>`, box => {
       box.querySelectorAll("[data-sc-kind]").forEach(b => b.onclick = () => {
         const k = b.dataset.scKind;
         box.querySelectorAll("[data-sc-kind]").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", String(x === b)); });
         box.querySelector("#scPPic").hidden = k !== "picture"; box.querySelector("#scPVid").hidden = k !== "video";
         store.set("scSaveKind", k);
       });
+      // (1.07) a clip of the player's video, drawn frame by frame (videomake.js)
+      const toVideo = kind => async () => {
+        closeDialog();
+        try { await veLoad(); } catch (e) { return toast(`Couldn't open the video editor: ${lc(e.message)}. Try again.`, true); }
+        window.StudioVideoMake.addDialog(kind);
+      };
+      box.querySelector("#scPVe").onclick = toVideo("still");
+      box.querySelector("#scPVVe").onclick = () => toVideo(box.querySelector("#scPVWhat").value === "loop" ? "playing" : "timeline")();
       box.querySelector("#scPVGo").onclick = async () => {
         const what = box.querySelector("#scPVWhat").value;
         closeDialog();
@@ -8609,8 +8627,11 @@
       + (m && MOTION_REPORTS.get(r.guid) ? hintMore(esc(reportHead(MOTION_REPORTS.get(r.guid))), esc(reportLine(MOTION_REPORTS.get(r.guid), S.scene.free))) : "");
   }
   // (0.75) the music video maker, in musicvideo.js: loaded the first time it's opened
-  let mvP = null;
-  const mvLoad = () => (mvP ||= new Promise((ok, no) => document.head.appendChild(Object.assign(document.createElement("script"), {src: "/studio/musicvideo.js", onload: ok, onerror: () => { mvP = null; no(new Error("its files didn't load")); }}))));
+  // (1.07) after mp4write.js, its MP4 writer, shared with the video editor (videoedit.js, loaded the same way)
+  const jsOnce = new Map();
+  const jsLoad = src => jsOnce.get(src) || jsOnce.set(src, new Promise((ok, no) => document.head.appendChild(Object.assign(document.createElement("script"), {src, onload: ok, onerror: () => { jsOnce.delete(src); no(new Error("its files didn't load")); }})))).get(src);
+  const mvLoad = () => jsLoad("/studio/mp4write.js").then(() => jsLoad("/studio/musicvideo.js"));
+  const veLoad = () => jsLoad("/studio/mp4write.js").then(() => Promise.all([jsLoad("/studio/videoedit.js"), jsLoad("/studio/videomake.js")]));
   // (1.05, plan A) the beat of a video copied in the Sims' style, as the music video maker finds a song's (its
   // beatsOf): poses then come to rest on the beat (gameStyle) in Scene's own copies too. Once a video; none when the
   // sound can't be read or has no clear beat.
@@ -10938,6 +10959,13 @@
   // ---------------------------------------------------------------- open and close
   async function open(opts = {}) {
     if (!data) return;
+    if (opts.videos) {   // (1.07) Studio's Videos: Scene underneath, the video editor over it
+      const {videos, ...rest} = opts;
+      await open(rest);
+      if (!S.open) return;
+      try { await veLoad(); } catch (e) { return toast(`Couldn't open the video editor: ${lc(e.message)}. Try again.`, true); }
+      return window.StudioVideos.open(typeof videos === "string" ? {id: videos} : {});
+    }
     closePanel(true);
     const first = !S.open;
     S.returnTo = first ? document.activeElement : S.returnTo;
@@ -11046,5 +11074,7 @@
     // (0.75) what the music video maker (musicvideo.js) works with
     kit: {S, M, deg, blinkSeed, lipTrack, compose, fxOn, MOTION_FPS, MOTION_MAX, CAPTURE, act, simRec, isPet, shown, drawnItems, lights, backdropOf, heldFollow, ghostOfActor, cam, tl, showAt, posed, express, draw, stopPlay,
           camUsual, seekTo, boxOf, hipOf, colourOf, photoPoseOnce, faceModelOnce, faceFeatures, secondLook, facingCheck, detailPass, stillCamera, mp4box, sendVideo,
-          dialog, closeDialog, field, hintMore, busy, lc, spaceFor, sceneTitle, sideAndTop, findCuts, onBeat, naturalHands, gameHands, GAME_HANDS, danceLib, danceLibFrom, gameMoves, MATCH, pairMoves, closeTogether, copyTogether}};
+          dialog, closeDialog, field, hintMore, busy, lc, spaceFor, sceneTitle, sideAndTop, findCuts, onBeat, naturalHands, gameHands, GAME_HANDS, danceLib, danceLibFrom, gameMoves, MATCH, pairMoves, closeTogether, copyTogether,
+          // (1.07) and the video editor (videoedit.js, videomake.js)
+          veLoad, camAt, lensDraw, lotView, lotWide: () => !!lotInfo(), ghostAt, playTimeline, soundsReady, soundUrl, audioCtx, isKid, sceneDoc, openDoc, held, refresh: () => render(), place}};
 })();
