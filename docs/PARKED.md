@@ -11,7 +11,7 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 - A Sim's page shows their lifetime happiness, with how far it is to the next Aspiration Benefit Point, and the
   points each want and fear pays. Children's wants now show too.
-- 3D animations play with the game's own timing and smooth curves, so dances, poses and the Photo studio move as they
+- 3D animations play with the game's own timing and smooth curves, so dances, poses and interactions move as they
   do in the game. (Studio 1.04)
 - Hands in two-Sim poses go where the game puts them: on the other Sim's back, neck, shoulder or hand, and a puppy or
   kitten is put down without the hand falling short. Relaxing in bed and lounging rest the hands on the Sim's own
@@ -172,12 +172,24 @@ For the next release that includes Studio; the owner decides when. Take each off
 - **Look-alike scores on GameFaces:** left on the old face model (reason in STAGE_LEDGER, "3D plan B"); moving it
   re-ranks every pair and nothing measures whether the new order is better.
 
-## Waiting on the owner (3D plan Part 7: the 3D screens)
+## What's new lines ready (3D plan Part 7: the 3D screens; branch plan-7-screens, waiting for the owner's yes)
 
-- **The new layout for Faces, Babies and Scene:** surveyed and shown as mock-ups in `docs/PART7_PROPOSAL.md` (branch
-  `plan-7-screens`, 11 Dec). Nothing is built until the owner approves it. Section 7 there lists the four choices for
-  the owner; section 6 lists the bugs found on the way (headings covered at 1024 px, "Back to the Baby planner", the
-  song upload bar stuck at 2%, fixed made-up percentages and others), to be fixed when it's built.
+- "Faces and Babies have their own places in the side bar, under Studio, with Scene beside them. Each opens
+  straight to its own part."
+- "Faces keeps its choices beside the face. Pose in Scene takes them to Scene, and Their children opens Babies once
+  you've picked a second Sim."
+- "Babies shows their children in 3D as soon as you pick a couple, with a bar in each place while the faces are made.
+  The rarer choices are under More."
+- "The bigger view shows a bar while the whole body loads. Face the front is now Starting view."
+- "The old Photo studio is gone: Scene does everything it did, and more." (it was only seen with Studio off)
+- "Scene's top bar fits on one row and its panel is always there; in a small window the panel sits under the
+  picture." (Studio)
+- "Add… is one box for Sims, households, photo Sims, pets and furniture." (Studio)
+- "Setting lists your neighbourhood's lots, and a lot is used as soon as you pick it. Where it stands and which way
+  it faces can be changed afterwards." (Studio)
+- "Moves plays a dance or move on every Sim you've selected, in step." (Studio)
+- "Copy from a video brings dances, moves and music videos together in one box." (Studio)
+- "A Sim from a photo shows its steps, and stays open after saving so you can put them in the game next." (Studio)
 
 ## Waiting on a later turn (3D plan C: lots)
 
