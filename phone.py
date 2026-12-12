@@ -86,7 +86,8 @@ def past_words():
         i = text.find("const PAST = {")
         j = text.find("};", i)
         block = text[i:j] if i >= 0 and j > i else ""
-        _PAST.update(key=key, words={m.group(1): m.group(2) for m in re.finditer(r'"((?:[^"\\]|\\.)+)": \["[^"]*", "((?:[^"\\]|\\.)*)"\]', block)})
+        # (Part 8) each entry is "memory": "words"; older pages had "memory": ["emoji", "words"], also read
+        _PAST.update(key=key, words={m.group(1): m.group(2) for m in re.finditer(r'"((?:[^"\\]|\\.)+)": (?:\["[^"]*", )?"((?:[^"\\]|\\.)*)"', block)})
     return _PAST["words"]
 
 
