@@ -28,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(HERE, "tracker.db")
 # Bump when the decoder starts reading something new, so stored neighborhoods
 # are re-read once on start-up (3 = family trees + life-stage portraits).
-DECODER_VERSION = 30  # 30 = lifetime happiness, the points each want and fear pays, wants of Sims with no lifetime want; 29 = the real age countdown (0xC2) and the stage length; 28 = voice type for Studio's voices; 27 = body flags (fat, pregnant, fit) for the 3D views; 26 = memories, inventories and wants in base-game-format neighborhoods (Pleasantview, Strangetown, Veronaville until played in a newer game); 25 = bios, household and neighborhood stories, born personality, school, inventory (illness, clubs, rewards), the game that last saved; 24 = wants and fears for every Sim (not just one), pregnancies, base-game careers; 23 = raw genes for the game-exact Baby Planner, "passes on no genes"; 22 = skin tone range genes, alien eyes, game skin names; 21 = reputation, grilled cheese; 20 = hidden skills, fitness, influence, witch magic, learned abilities; 19 = life stories (memories, births, deaths) told once per neighborhood; 18 = life states (vampire, werewolf, PlantSim, zombie, witch); 17 = lots, memories and witches; 16 = pets told apart from Sims (species); 15 = light and dark blue eyes the right way round; 14 = attraction, grades, job performance, interests, college, groups; 13 = where each household lives (University, Downtown...), 12 = Young Adults at college, 11 = turn-ons from pre-Apartment Life records, 10 = hobby enthusiasm and stored chemistry, 9 = talent badges, 8 = turn-ons and genes; 4 = neighborhood pictures, 5 = birthdays + Seasons household fix + health check,
+DECODER_VERSION = 31  # 31 = the aspiration meter at the save, permanent platinum, the age in Sim days, want numbers not known to be money left out; 30 = lifetime happiness, the points each want and fear pays, wants of Sims with no lifetime want; 29 = the real age countdown (0xC2) and the stage length; 28 = voice type for Studio's voices; 27 = body flags (fat, pregnant, fit) for the 3D views; 26 = memories, inventories and wants in base-game-format neighborhoods (Pleasantview, Strangetown, Veronaville until played in a newer game); 25 = bios, household and neighborhood stories, born personality, school, inventory (illness, clubs, rewards), the game that last saved; 24 = wants and fears for every Sim (not just one), pregnancies, base-game careers; 23 = raw genes for the game-exact Baby Planner, "passes on no genes"; 22 = skin tone range genes, alien eyes, game skin names; 21 = reputation, grilled cheese; 20 = hidden skills, fitness, influence, witch magic, learned abilities; 19 = life stories (memories, births, deaths) told once per neighborhood; 18 = life states (vampire, werewolf, PlantSim, zombie, witch); 17 = lots, memories and witches; 16 = pets told apart from Sims (species); 15 = light and dark blue eyes the right way round; 14 = attraction, grades, job performance, interests, college, groups; 13 = where each household lives (University, Downtown...), 12 = Young Adults at college, 11 = turn-ons from pre-Apartment Life records, 10 = hobby enthusiasm and stored chemistry, 9 = talent badges, 8 = turn-ons and genes; 4 = neighborhood pictures, 5 = birthdays + Seasons household fix + health check,
                      # 6 = skills, personality, relationships, wants, lot save times, 7 = aspiration points
 
 # Fields whose changes are written to the history log.
@@ -491,6 +491,8 @@ class Store:
                 log.warning("Daily data copy failed its check (kept as %s); the older copies were left as they are", bad)
                 self.set_setting("db_copy_damaged", time.time())
                 return None
+            with open(tmp, "rb+") as f:   # on the disk before it takes today's name: after a power cut a half-written
+                os.fsync(f.fileno())      # copy would keep that name, and today's copy is never made again (part 9)
             os.replace(tmp, dest)
             if self.setting("db_copy_damaged"):
                 self.set_setting("db_copy_damaged", None)
@@ -885,7 +887,12 @@ class Store:
             rels = data.get("rels")
             if rels is not None:
                 prev = c.execute("SELECT data FROM rels WHERE hood=?", (hood,)).fetchone()
-                if prev:
+                if prev and records_unread:
+                    # A damaged record leaves its relationship out, which isn't it ending (Part 9): nothing is logged,
+                    # and pairs missing this time are kept, so the next complete reading logs only real changes.
+                    got = {(r[0], r[1]) for r in rels}
+                    rels = rels + [r for r in json.loads(prev["data"]) if (r[0], r[1]) not in got]
+                elif prev:
                     log.extend(_rel_changes(json.loads(prev["data"]), rels, {s["guid"]: s for s in data["sims"]}))
                 c.execute("INSERT OR REPLACE INTO rels VALUES (?,?)", (hood, json.dumps(rels, separators=(",", ":"))))
             # The neighborhood's and households' stories, and which game last saved it (v6.72).
@@ -1283,6 +1290,21 @@ class Store:
             old = self.conn.execute("SELECT created FROM challenges WHERE hood=? AND id=?", (hood, cid)).fetchone()
             self.conn.execute("INSERT OR REPLACE INTO challenges VALUES (?,?,?,?,?,?)",
                               (hood, cid, fam_id, old["created"] if old else time.time(), ended, data))
+
+    def update_challenge(self, hood, cid, change, ended=None):
+        """Change a stored challenge in one step: change(data, ended) gets its data and end time as stored now and
+        returns the new data (or None to leave it); `ended` also sets its end time. Read and written under the lock,
+        so a goal the save reading marked met in between (_check_goals) isn't written over by older data (Part 9).
+        Returns the data written, or None."""
+        with self.lock, self.conn:
+            r = self.conn.execute("SELECT ended, data FROM challenges WHERE hood=? AND id=?", (hood, cid)).fetchone()
+            if not r:
+                return None
+            data = change(json.loads(r["data"]), r["ended"])
+            if data is not None:
+                self.conn.execute("UPDATE challenges SET data=?, ended=? WHERE hood=? AND id=?",
+                                  (json.dumps(data), r["ended"] if ended is None else ended, hood, cid))
+            return data
 
     def start_challenge(self, hood, cid, fam_id, data):
         """A new challenge, unless the household already has one running (checked and saved together, so two

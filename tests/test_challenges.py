@@ -643,6 +643,32 @@ class FollowUpTests(unittest.TestCase):
         took = time.perf_counter() - t
         self.assertLess(took, 0.05, f"one score took {took * 1000:.0f} ms")
 
+    def test_indexes_built_at_once_on_several_threads(self):
+        """Part 9: two requests building indexes at once could both evict the same one (KeyError, a 500)."""
+        import threading
+        errors, go = [], threading.Barrier(8)
+
+        def build():
+            go.wait()
+            try:
+                for _ in range(1000):
+                    rows = [{"subject": "a", "stamp": 1, "field": "memory", "old": "", "new": "", "source": "save"}]
+                    ch.Ctx(sims={}, changes=rows, families=[], notes={}, packs=0, now=0).save_stamps()
+            except Exception as e:  # noqa: BLE001
+                errors.append(e)
+        was = sys.getswitchinterval()
+        sys.setswitchinterval(1e-6)   # threads swap often, so the old race showed every time
+        try:
+            ts = [threading.Thread(target=build) for _ in range(8)]
+            for t in ts:
+                t.start()
+            for t in ts:
+                t.join()
+        finally:
+            sys.setswitchinterval(was)
+        self.assertEqual(errors, [])
+        self.assertLessEqual(len(ch._INDEXES), 4)
+
 
 class UpgradeTests(unittest.TestCase):
     def test_upgrade_keeps_counts_and_renamed_items(self):

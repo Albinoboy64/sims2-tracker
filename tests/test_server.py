@@ -423,13 +423,17 @@ class ServerTests(TempCase):
             calls.append(p)
             if len(calls) == 1:
                 raise PermissionError(32, "in use")
+            if len(calls) == 2:   # what hoodversions.recycle raises on Windows when the Bin refuses (audit Part 9)
+                raise ValueError("Windows couldn't move it to the Recycle Bin, so it was kept.")
             os.remove(p)
+        with zipfile.ZipFile(os.path.join(dest, "T 2026-01-04 10.00 (kept).zip"), "w") as z:
+            z.writestr("x", "y")
         real, hoodversions.recycle = hoodversions.recycle, recycle
         try:
             code, body = self.req("POST", "/api/versions", {"action": "tidy", "what": "kept"})
         finally:
             hoodversions.recycle = real
-        self.assertEqual((code, body["moved"], body["failed"], len(calls)), (200, 1, 1, 2))
+        self.assertEqual((code, body["moved"], body["failed"], len(calls)), (200, 1, 2, 3))
         self.assertIn("couldn't be moved", body["error"])
 
     def test_an_empty_folder_name_puts_the_folders_own_back(self):
@@ -855,6 +859,25 @@ class ServerTests(TempCase):
         stale = dict(c["data"], friends_max={"n": 3, "since": 1.0})   # a page that hadn't seen the higher count yet
         c = self.req("POST", url, {"action": "save", "id": c["id"], "data": stale})[1]["challenges"][0]
         self.assertEqual(c["data"]["friends_max"]["n"], 9)
+
+    def test_a_challenge_edit_keeps_goals_met_since_the_page_loaded(self):
+        """Part 9: the page posts the whole challenge it last loaded; a goal a save met since then stays met."""
+        self.challenge_hood()
+        url = f"/api/challenges/{self.home}"
+        self.assertIsNone(self.store.set_goal(self.home, "0000a001", "Get rich", {"kind": "manual"}))
+        c = self.req("GET", url)[1]["challenges"][0]
+        [goal] = [i for i in c["data"]["items"] if i["kind"] == "sim_goal"]
+        self.assertEqual(c["data"]["met"], {})
+        self.store.update_challenge(self.home, c["id"], lambda cur, _e: dict(cur, met={goal["id"]: 5.0}))   # a save met it
+        stale = dict(c["data"], items=[dict(i, label="Get very rich") if i is goal else i for i in c["data"]["items"]])
+        code, body = self.req("POST", url, {"action": "save", "id": c["id"], "data": stale})
+        self.assertEqual(code, 200, body)
+        self.assertEqual(body["challenges"][0]["data"]["met"], {goal["id"]: 5.0})
+        stored = json.loads(self.store.challenges(self.home)[0]["data"])
+        self.assertEqual((stored["met"], [i["label"] for i in stored["items"] if i["id"] == goal["id"]]), ({goal["id"]: 5.0}, ["Get very rich"]))
+        without = dict(stale, items=[i for i in stale["items"] if i["id"] != goal["id"]])
+        self.req("POST", url, {"action": "save", "id": c["id"], "data": without})
+        self.assertEqual(json.loads(self.store.challenges(self.home)[0]["data"])["met"], {}, "a removed goal's time goes with it")
 
     def test_challenges_refuse_bad_input(self):
         self.challenge_hood()

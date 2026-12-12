@@ -12,6 +12,7 @@ import ipaddress
 import os
 import re
 import socket
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -49,36 +50,144 @@ def addr_ok(a):
     return ip.is_global
 
 
-def _public(host):
-    """True if every address the name points at is a public one."""
-    try:
-        infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
-    except (socket.gaierror, UnicodeError, OSError):
-        raise VideoError("that website couldn't be found") from None
-    addrs = {i[4][0] for i in infos}
+class _Watch:
+    """(Part 9) A fetch's one deadline, MAX_SECONDS from its start, kept across redirects. Each connection the fetch
+    makes is noted, and when the deadline passes every one of them is shut, so a website that sends its headers, its
+    handshake or its video a byte at a time can't hold the fetch (or the request's thread) past it."""
+
+    def __init__(self, seconds):
+        self.end = time.monotonic() + seconds
+        self.fired = False
+        self._socks, self._lock = [], threading.Lock()
+        self._timer = threading.Timer(seconds, self._fire)
+        self._timer.daemon = True
+        self._timer.start()
+
+    def left(self):
+        """Seconds left; VideoError once there are none."""
+        left = self.end - time.monotonic()
+        if left <= 0 or self.fired:
+            raise VideoError("the website was sending it too slowly")
+        return left
+
+    def add(self, sock):
+        """Note a connection (a copy of its handle: shutting that down stops the connection itself, even once TLS
+        has taken the socket over)."""
+        try:
+            dup = sock.dup()
+        except OSError:
+            return
+        with self._lock:
+            fired = self.fired
+            if not fired:
+                self._socks.append(dup)
+        if fired:
+            self._shut(dup)
+            dup.close()
+            raise VideoError("the website was sending it too slowly")
+
+    @staticmethod
+    def _shut(s):
+        try:
+            s.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+    def _fire(self):
+        with self._lock:
+            self.fired = True
+            socks = list(self._socks)
+        for s in socks:
+            self._shut(s)
+
+    def close(self):
+        self._timer.cancel()
+        with self._lock:
+            socks, self._socks = self._socks, []
+        for s in socks:
+            try:
+                s.close()
+            except OSError:
+                pass
+
+
+def _public(host, watch=None):
+    """True if every address the name points at is a public one. With a watch, a name that takes longer to look up
+    than the fetch has left counts as not answering."""
+    got = {}
+
+    def look():
+        try:
+            got["infos"] = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
+        except (socket.gaierror, UnicodeError, OSError):
+            got["error"] = True
+    if watch is None:
+        look()
+    else:
+        t = threading.Thread(target=look, daemon=True)
+        t.start()
+        t.join(watch.left())
+        if t.is_alive():
+            raise VideoError("the website didn't answer")
+    if "infos" not in got:
+        raise VideoError("that website couldn't be found")
+    addrs = {i[4][0] for i in got["infos"]}
     return bool(addrs) and all(addr_ok(a) for a in addrs)
 
 
-def _checked(cls):
+def _checked(cls, watch=None):
     """An HTTP(S) connection that checks the address it actually connected to (so a name that pointed at a public
-    address when it was looked up, and at this PC or the home network a moment later, gets nowhere)."""
+    address when it was looked up, and at this PC or the home network a moment later, gets nowhere). (Part 9) It is
+    checked straight after the connection is made, before anything is sent (for https, before the TLS handshake),
+    and with a watch, every wait on the connection ends by the fetch's deadline."""
     class Checked(cls):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            self._create_connection = self._connect_checked
+
+        def _connect_checked(self, address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None):
+            if watch is not None:
+                timeout = min(30.0, watch.left())
+            sock = socket.create_connection(address, timeout, source_address)
+            try:
+                ok = addr_ok(sock.getpeername()[0])
+            except OSError:
+                ok = False
+            if not ok:
+                sock.close()
+                raise VideoError("only links to websites on the internet can be used")
+            if watch is not None:
+                try:
+                    watch.add(sock)
+                except VideoError:
+                    sock.close()
+                    raise
+            return sock
+
         def connect(self):
             super().connect()
-            if not addr_ok(self.sock.getpeername()[0]):
+            if not addr_ok(self.sock.getpeername()[0]):   # (and once more on the finished connection)
                 self.sock.close()
                 raise VideoError("only links to websites on the internet can be used")
     return Checked
 
 
 class _Http(urllib.request.HTTPHandler):
+    def __init__(self, watch=None):
+        super().__init__()
+        self.watch = watch
+
     def http_open(self, req):
-        return self.do_open(_checked(http.client.HTTPConnection), req)
+        return self.do_open(_checked(http.client.HTTPConnection, self.watch), req)
 
 
 class _Https(urllib.request.HTTPSHandler):
+    def __init__(self, watch=None):
+        super().__init__()
+        self.watch = watch
+
     def https_open(self, req):
-        return self.do_open(_checked(http.client.HTTPSConnection), req, context=self._context)
+        return self.do_open(_checked(http.client.HTTPSConnection, self.watch), req, context=self._context)
 
 
 def check_url(url):
@@ -113,22 +222,37 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None   # (each redirect is checked and followed by fetch itself)
 
 
-def _open(url):
-    """The response for one request (no redirects followed). Tests replace this."""
-    if not _public(urllib.parse.urlsplit(url).hostname):
+def _open(url, watch=None):
+    """The response for one request (no redirects followed), within the watch's deadline. Tests replace this."""
+    if not _public(urllib.parse.urlsplit(url).hostname, watch):
         raise VideoError("only links to websites on the internet can be used")
     # (0.74: no proxy, as server.tracker_ping: through one, the check above would look at the proxy, not the website)
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect, _Http, _Https)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect, _Http(watch), _Https(watch))
     req = urllib.request.Request(url, headers={"User-Agent": "Sims2Tracker-Studio", "Accept": "video/mp4, video/webm, */*;q=0.5"})
-    return opener.open(req, timeout=30)
+    return opener.open(req, timeout=30 if watch is None else min(30.0, watch.left()))
 
 
 def fetch(url, folder):
-    """{id, ext, size} of the video at this link, saved in folder (or VideoError)."""
+    """{id, ext, size} of the video at this link, saved in folder (or VideoError). (Part 9) MAX_SECONDS covers the
+    whole fetch: looking the name up, connecting, the headers, every redirect and the video itself."""
     url = check_url(url)
+    watch = _Watch(MAX_SECONDS)
+    try:
+        return _fetch(url, folder, watch)
+    except VideoError:
+        raise
+    except Exception:
+        if watch.fired:   # (the deadline shut the connection part-way: said as that)
+            raise VideoError("the website was sending it too slowly") from None
+        raise
+    finally:
+        watch.close()
+
+
+def _fetch(url, folder, watch):
     for _ in range(4):
         try:
-            resp = _open(url)
+            resp = _open(url, watch)
         except urllib.error.HTTPError as e:
             e.close()
             if e.code in (301, 302, 303, 307, 308) and e.headers.get("Location"):
@@ -137,9 +261,11 @@ def fetch(url, folder):
             if e.code in (401, 403, 429):
                 raise VideoError("the website refused to send it (it may not allow downloads, or wants a break)") from None
             raise VideoError("the website couldn't send it") from None
-        except (urllib.error.URLError, OSError, ValueError) as e:
+        except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as e:
             if isinstance(e, VideoError):
                 raise
+            if watch.fired:
+                raise VideoError("the website was sending it too slowly") from None
             raise VideoError("the website didn't answer") from None
         break
     else:
@@ -148,15 +274,16 @@ def fetch(url, folder):
         size = resp.headers.get("Content-Length")
         if size and size.isdigit() and int(size) > MAX_VIDEO:
             raise VideoError("it's bigger than 200 MB")
-        data, end = bytearray(), time.monotonic() + MAX_SECONDS
+        data = bytearray()
         while True:
-            if time.monotonic() > end:
-                raise VideoError("the website was sending it too slowly")
+            watch.left()   # (VideoError once the fetch's time is up)
             try:
                 # (0.74: read1 returns after one read from the network, so a site sending a byte at a time can't hold
                 # one call past the time limit)
                 chunk = resp.read1(1 << 16) if hasattr(resp, "read1") else resp.read(1 << 16)
             except (OSError, http.client.HTTPException):   # (a connection dropped part-way: said plainly)
+                if watch.fired:
+                    raise VideoError("the website was sending it too slowly") from None
                 raise VideoError("the website stopped sending it") from None
             if not chunk:
                 break
@@ -165,6 +292,8 @@ def fetch(url, folder):
                 raise VideoError("it's bigger than 200 MB")
             if len(data) >= 12 and len(data) - len(chunk) < 12 and not any(test(data) for _, _, test in TYPES):
                 raise VideoError("that link isn't to an MP4 or WebM video file")
+    if watch.fired:   # (shut by the deadline at the very end: what came may be cut short)
+        raise VideoError("the website was sending it too slowly")
     if not any(test(data) for _, _, test in TYPES):
         raise VideoError("that link isn't to an MP4 or WebM video file")
     return keep(bytes(data), folder)

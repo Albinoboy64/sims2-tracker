@@ -42,8 +42,7 @@ def script_version(path):
         got = _versions.get(path)
         if got and got[0] == key:
             return got[1]
-        with open(path, "rb") as f:
-            m = _VERSION.search(f.read(200_000))
+        m = _VERSION.search(safefile.read_shared(path, 200_000))
         v = int(m.group(1)) if m else None
         _versions[path] = (key, v)
         return v
@@ -146,8 +145,8 @@ def read_live(user_dir, now=None):
         st = os.stat(p)
         if st.st_size > MAX_LIVE:
             return None
-        with open(p, "rb") as f:
-            d = _strict(f.read(MAX_LIVE).decode("utf-8", "replace"))   # one odd byte in a name: not the whole file (EX5)
+        # read sharing delete and rename too, so the game can always write its next copy meanwhile (Part 9)
+        d = _strict(safefile.read_shared(p, MAX_LIVE).decode("utf-8", "replace"))   # one odd byte in a name: not the whole file (EX5)
     except (OSError, ValueError, UnicodeDecodeError, RecursionError):   # (deeply nested: skipped, safety review 7.54)
         return None
     if not isinstance(d, dict) or d.get("v") != 1:
@@ -161,7 +160,7 @@ def read_live(user_dir, now=None):
 def _lines(path):
     try:
         size = os.path.getsize(path)
-        with open(path, "rb") as f:
+        with safefile.open_shared(path) as f:   # the game may replace the file meanwhile (Part 9)
             if size > MAX_LOG:
                 f.seek(size - MAX_LOG)
                 f.readline()   # a part line

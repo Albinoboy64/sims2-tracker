@@ -183,11 +183,13 @@ async function load(force) {
   const id = $("#hood").value;
   try {
     const d = await get(`api/hood/${encodeURIComponent(id)}`);
+    if (id !== $("#hood").value) return;   // another neighbourhood was picked meanwhile: its own answer draws it (part 9)
     lastOk = Date.now(); away(null);
     if (!force && data && d.stamp === stamp && d.id === data.id) return;
     data = d; stamp = d.stamp; render();
     $("#foot").textContent = `Last save ${dayName(d.stamp).toLowerCase()} ${clock(d.stamp)}. Read-only: change things on your PC. This page updates by itself.`;
   } catch (e) {   // keep showing what we have: a phone on the move loses the Wi-Fi now and then
+    if (id !== $("#hood").value) return;
     if (e.status === 404 && Date.now() - listRead > 5000) { data = null; return start(); }   // that neighbourhood has gone: read the list again (audit PH3)
     away(e);
     if (!data) $("#main").innerHTML = "";

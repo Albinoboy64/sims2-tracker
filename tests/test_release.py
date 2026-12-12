@@ -39,6 +39,22 @@ class ZipCheckTests(TempCase):
             with self.assertRaises(SystemExit):
                 self.check(path, ver)
 
+    def test_files_git_ignores_stay_out(self):
+        """Audit Part 9: every file in studio\\ went in the zip, even ones git ignores (a measuring-only model, a stray
+        log), so the zip didn't match the commit. They're left out, and the zip check refuses them."""
+        real = build_portable.ignored_files
+        files = build_portable.studio_files()
+        self.assertTrue(files)
+        build_portable.ignored_files = lambda where="studio": {files[0], "studio/web/face_points_model.json"}
+        try:
+            self.assertNotIn(files[0], build_portable.studio_files())
+            path = self.make(extra=("app/studio/web/face_points_model.json",))
+            with self.assertRaises(SystemExit):
+                self.check(path)
+        finally:
+            build_portable.ignored_files = real
+        self.assertIsInstance(real(), set)
+
 
 if __name__ == "__main__":
     unittest.main()

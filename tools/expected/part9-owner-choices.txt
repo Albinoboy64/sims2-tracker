@@ -1,0 +1,31 @@
+# app_regress expected differences: the owner's choices of 12 Dec 2026 (Part 9), compared against 38d5eef with the
+# whole working tree (these four, the daily data copy's fsync, and the other uncommitted Part 9 audit fixes).
+# Written before the after run. Format: <glob> <reason>.
+#
+# 1. The aspiration meter at the save (person data 160, "asp_save") for children and older Sims with an aspiration;
+# 2. permanent platinum (person data 84, value 0x2, "perm_platinum"): no Sim in the Legacy copies has it, so nothing;
+# 3. the age in Sim days ("sim_days") where person data 92 holds the game's own sum for the stage and the countdown
+#    is in range;
+# 4. want numbers not known to be money left out ("Buy $category at least $$int" reads "Buy something pricey"). The Part 8 run found
+#    no Sim in its copies holding such a want, so this may change nothing here.
+saves:*/sim/* new fields asp_save and sim_days; want names without a number that isn't known to be money
+# Pages: the Sim's page gains "Aspiration level" and "Age" lines, the household page an "Aspiration: ..." line per Sim.
+saves:*/page.tracker/sim/*/overview Aspiration level (at the last save) and the age in Sim days
+saves:*/page.tracker/family/*/members each Sim's "Aspiration: <level> (at the last save)"
+#
+# The Age in days column starts unticked (app_regress clears the page's storage, so the suggested columns are used),
+# so the table doesn't change. Neither field is in the Timeline's tracked fields or the phone view's fields, so the
+# Timeline, the phone view, Today, Rotation, Legacy and challenge scores don't change.
+# The other uncommitted Part 9 fixes: none expected (tools/expected/part9-saves.txt found none for the saves fixes;
+# the rest are UI behaviour app_regress doesn't record, or files it doesn't use).
+#
+# Added after the first compare (it found the two below): in these copies 94 Sims hold "Buy $category at least
+# $$int" (mostly 10045; 10015 to 10036 for a few), shown as "Buy at least 10045" before. Consort Capp in Veronaville is
+# up next there, and the plan in Rotation and on Today names his wants, as tools/expected/part8-want-name.txt already
+# listed: "Buy at least 10034" now reads "Buy something pricey". The line above is wrong to say Today and Rotation don't change.
+saves:*/page.tracker/rotation/now the plan names wants without a number that isn't known to be money
+saves:*/page.tracker/today/* Today's plan names wants the same way
+#
+# Result (12 Dec 2026, Legacy copies, 5,695 items): 2,622 differ, all expected: 2,257 Sim records gain asp_save and
+# sim_days (and 94 Sims' want names), 264 Sims' pages and 99 household pages gain their lines, and the two plan
+# lines above. The other uncommitted Part 9 fixes changed nothing here. No Sim has permanent platinum.

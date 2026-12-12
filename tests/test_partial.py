@@ -21,13 +21,13 @@ def sim(**extra):
 
 
 class Partial(TempCase):
-    def save(self, sims, t, unread=None, lot_saved=100.0, past=None):
+    def save(self, sims, t, unread=None, lot_saved=100.0, past=None, rels=None, skipped=0):
         fams = [{"id": 1, "name": "Alto", "lot": 10, "funds": 1, "household": True, "members": [s["guid"] for s in sims],
                  "lot_saved": lot_saved, "area": ""}]
-        d = {"id": self.home, "stamp": t, "name": "V", "families": fams, "sims": sims, "rels": []}
+        d = {"id": self.home, "stamp": t, "name": "V", "families": fams, "sims": sims, "rels": rels or []}
         if past is not None:
             d["past"] = past
-        return self.store.ingest(d, unread=unread)
+        return self.store.ingest(d, unread=unread, skipped=skipped)
 
     def logged(self):
         with self.store.lock:
@@ -51,6 +51,17 @@ class Partial(TempCase):
         self.save([sim(household="", partner="", ltw="")], 2000.0, unread={"sims": 1, "households": 1, "sections": []})
         self.assertEqual(self.logged(), [])
         self.assertFalse(any(s.get("gone") for s in self.store.hood(self.home)["sims"]))
+
+    def test_a_damaged_relationship_record_isnt_logged_as_ended(self):
+        """Part 9: a skipped SREL leaves its pair out of the reading; no "ended", then no "started" again."""
+        two = [sim(), sim(guid="00000002", first="Bo")]
+        best = [["00000001", "00000002", 80, 80, 1 << 5, 0], ["00000002", "00000001", 80, 80, 1 << 5, 0]]
+        self.save(two, 1000.0, rels=best)
+        self.save(two, 2000.0, rels=best[1:], skipped=1)
+        self.save(two, 3000.0, rels=best)
+        self.assertEqual(self.logged(), [], "no false 'best friends ended' and 'started' rows")
+        self.save(two, 4000.0, rels=best[1:])
+        self.assertEqual(self.logged(), [("00000001", "best")], "a real ending in a complete reading is still logged")
 
     def test_the_story_waits_when_memories_cant_be_read(self):
         self.save([sim()], 1000.0, unread={"sims": 0, "households": 0, "sections": ["memories, badges and inventories"]}, past={})
@@ -231,6 +242,7 @@ class Database(TempCase):
         c.commit()
         c.close()
         s = db.Store(path)
+        self.addCleanup(s.conn.close)   # (Part 9: an open database kept its temp folder from being removed)
         self.assertIn("offscreen", {r["name"] for r in s.conn.execute("PRAGMA table_info(changes)")})
 
     def test_every_neighbourhood_table_is_versioned(self):

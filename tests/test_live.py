@@ -389,6 +389,16 @@ class BridgeScriptTest(unittest.TestCase):
         for m in re.finditer(r"WriteFile, ([^,]+),", code):
             self.assertTrue(m.group(1).startswith(("dir ..", "path")), m.group(0))
         self.assertIn('local path = dir .. "/" .. name', code)
+        # Part 9: every mention of the game's write calls, in any form (a direct WriteFile(other, ...) too), is a
+        # pcall into dir or path, and neither name is set anywhere else
+        writes = list(re.finditer(r"\b(WriteFile|EnsureDirectory)\b", code))
+        self.assertGreater(len(writes), 3)
+        for m in writes:
+            line = code[code.rfind("\n", 0, m.start()) + 1:code.find("\n", m.end())]
+            self.assertRegex(code[max(0, m.start() - 6):m.end() + 8], r"^pcall\((WriteFile|EnsureDirectory), (dir\b|path,)",
+                             line.strip())
+        self.assertEqual(re.findall(r"(?<![\w.])(dir|path)\s*=(?!=)", code), ["dir", "path"])
+        self.assertIn('local dir = GetUserDirectory() .. "/TS2Tracker"', code)
         for lib in ("table.", "math."):
             self.assertNotIn(lib, code)   # the game's Lua may not have these
 
@@ -1247,11 +1257,16 @@ class BridgeEventsTest(unittest.TestCase):
     def test_events_file_stays_small(self):
         self.fire("lot")
         self.frames(10)
-        for i in range(3000):
+        p = os.path.join(self.tmp, "TS2Tracker", "events.jsonl")
+        sizes = []
+        for i in range(1500):   # (Part 9: 3,000 took 19 s; 1,500 is trimmed at least twice, which is checked)
             self.sims[49][46] = 4 if i % 2 else 32
             self.frames(5)
-        p = os.path.join(self.tmp, "TS2Tracker", "events.jsonl")
-        self.assertLess(os.path.getsize(p), 210_000)
+            sizes.append(os.path.getsize(p) if os.path.exists(p) else 0)
+        self.assertGreaterEqual(sum(b < a for a, b in zip(sizes, sizes[1:])), 2, "trimmed more than once")
+        self.assertLess(max(sizes), 110_000)
+        self.assertGreater(os.path.getsize(p), 60_000, "enough changes to be trimmed")
+        self.assertLess(os.path.getsize(p), 110_000)   # kept to 100 KB since bridge 17 (Part 9: was 210,000)
 
 
 if __name__ == "__main__":

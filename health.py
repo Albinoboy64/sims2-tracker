@@ -11,12 +11,38 @@ Each finding: {"level": "warn" | "info", "title", "detail", "advice", "names": [
 """
 import glob
 import os
+import threading
 
+import dbpf
 import sims2data as S
 from dbpf import open_cached
 
 KEY_TYPES = {S.T_SDSC: "Sim", S.T_FAMI: "household", S.T_SREL: "relationship", S.T_SWAF: "wants",
              S.T_NGBH: "memories", S.T_FAMILY_TIES: "family tree", S.T_STR: "text"}
+
+
+_SAVED_BY = {}   # path -> ((mtime_ns, size), {"game", "version"} or None)
+_SAVED_BY_LOCK = threading.Lock()
+
+
+def _saved_by(path):
+    """Which game last saved a neighbourhood file, read again only when the file changes (Part 9: the Save check
+    asked after each save read every neighbourhood file in full, and pushed the save reader's packages out of
+    open_cached). A file not already cached is read on its own, not through open_cached."""
+    st = os.stat(path)
+    key = (st.st_mtime_ns, st.st_size)
+    with _SAVED_BY_LOCK:
+        hit = _SAVED_BY.get(path)
+    if hit and hit[0] == key:
+        return hit[1]
+    with dbpf._open_lock:
+        cached = dbpf._open.get(path)
+    who = S.saved_by(cached[1] if cached and cached[0] == key else dbpf.Package(path))
+    with _SAVED_BY_LOCK:
+        _SAVED_BY[path] = (key, who)
+        while len(_SAVED_BY) > 500:   # a limit for a PC with very many game folders
+            _SAVED_BY.pop(next(iter(_SAVED_BY)))
+    return who
 
 
 def _name(names, guid):
@@ -242,7 +268,7 @@ def check_location(location_path):
         if e.is_dir() and e.name.lower() != "tutorial":   # the tutorial is never saved: it keeps the shipped version
             pkg = S.hood_file(e.path)
             try:
-                who = S.saved_by(open_cached(pkg)) if pkg else None
+                who = _saved_by(pkg) if pkg else None
             except Exception:  # noqa: BLE001
                 who = None
             if who:

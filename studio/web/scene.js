@@ -250,6 +250,9 @@
     return p?.done || null;
   };
   const hoodLabel = h => (typeof hoods !== "undefined" && hoods.find(x => x.id === h)?.name) || "another neighbourhood";
+  // (Part 9) what a Sim's drawings, poses and moves are kept by besides who they are: their neighbourhood's reading
+  // (its save's time) and their own age, so a Sim who grew up or changed in the game since isn't drawn from an older fetch
+  const readOf = (h, sim) => `${hoodNow(h)?.stamp || 0}|${sim?.age || ""}`;
   const whoOf = (g, h) => {
     const d = hoodNow(h);
     if (!d) return null;
@@ -283,7 +286,7 @@
   const kidUseQuery = a => isKid(a) ? `age=${encodeURIComponent(a.sim.age)}&sex=${sexOf(a)}` : (a.rec.age ? "age=" + encodeURIComponent(a.rec.age) : "");
   function usesOf(a) {
     if (!a?.sim || isPet(a) || !a.stage) return [];
-    const k = `${hoodOf(a.rec)}|${a.sim.guid}|${a.rec.age || ""}|${isKid(a) ? a.sim.age : ""}`;
+    const k = `${hoodOf(a.rec)}|${a.sim.guid}|${a.rec.age || ""}|${isKid(a) ? a.sim.age : ""}|${readOf(hoodOf(a.rec), a.sim)}`;
     if (!usesBy.has(k)) {
       usesBy.set(k, null);
       const uq = kidUseQuery(a);
@@ -368,7 +371,7 @@
       if (r.stance && !useKey) q.set("stance", r.stance);
       if (mate) q.set("with", mate);
       const wq = mate ? "" : wearQuery(r), own = a.sim.age === "Young Adult" ? "Adult" : a.sim.age;
-      const ck = `${hood}|${a.sim.guid}|${q}|${r.age || ""}|${wq}`;
+      const ck = `${hood}|${a.sim.guid}|${q}|${r.age || ""}|${wq}|${readOf(hood, a.sim)}`;
       const url = r.age || wq ? `/api/studio/sim/${encodeURIComponent(hood)}/${a.sim.guid}.json?${q}&age=${encodeURIComponent(r.age || own)}${wq}`
         : `/api/face3d/${encodeURIComponent(hood)}/${a.sim.guid}.json?${q}`;
       const got = stageCache.get(ck) || await api(url);
@@ -383,7 +386,7 @@
       // does (R8, checked in game 11 Dec). 0.12-1.03 stood both on one spot with each Sim's sideways offset mirrored:
       // the right sides, but too close; a scene saved then is moved to match when it opens (asMade).
       if (useKey) {
-        const uk = `${hood}|${a.sim.guid}|${r.age || ""}|${useKey}`;
+        const uk = `${hood}|${a.sim.guid}|${r.age || ""}|${useKey}|${readOf(hood, a.sim)}`;
         let u = useCache.get(uk);
         try { u ||= await api(`/api/studio/use/${encodeURIComponent(hood)}/${a.sim.guid}.json?use=${encodeURIComponent(useKey)}${r.age ? "&age=" + encodeURIComponent(r.age) : ""}`); } catch (e) { u = {error: e.message}; }
         if (u?.studio) { useCache.set(uk, u); start = u.studio; a.useProp = u.prop || null; }
@@ -393,6 +396,7 @@
         }
       }
       a.stage = got.face; a.start = start; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
+      a.read = readOf(hood, a.sim);   // (Part 9: see freshen)
       if (isPet(a)) loadPetFaces();
       applyPending(a);
     } catch (e) { a.err = `Couldn't put ${a.sim.first || r.name || "this Sim"} in the scene: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; }
@@ -454,19 +458,25 @@
     });
   }
   const objCache = new Map();
+  const OBJ_KEPT = 160;   // (Part 9: the most kept; the oldest go first)
+  const keepObj = (ck, r) => { objCache.delete(ck); objCache.set(ck, r); while (objCache.size > OBJ_KEPT) objCache.delete(objCache.keys().next().value); };
   async function loadItem(it) {
     try {
-      const model = it.rec.model || "", ck = it.key + "|" + model;
+      // (Part 9) a thing taken off a lot is kept by its neighbourhood and that neighbourhood's reading too: lot and
+      // record numbers repeat across neighbourhoods, and a lot saved again in the game numbers its records afresh
+      const model = it.rec.model || "", lm = LOT_MODEL.exec(model);
+      const ck = it.key + "|" + model + (lm ? `|${S.scene.hood}|${hoodNow(S.scene.hood)?.stamp || 0}` : "");
       let r = objCache.get(ck);
+      if (r) keepObj(ck, r);
       if (!r) {
         // (step 4b) another of the game's styles of this piece, through Studio's own route
-        const lm = LOT_MODEL.exec(model);   // (13e: a thing taken off the scene's lot, with its own recolour)
+        // (13e: lm, a thing taken off the scene's lot, with its own recolour)
         r = await api(lm ? `/api/studio/lotthing.json?hood=${encodeURIComponent(S.scene.hood)}&id=${lm[1]}&n=${lm[2]}&dz=${(lm[3] === "m" ? -1 : 1) * lm[4] / 1000}`
           : /^cc[0-9a-f]{16}$/.test(model) ? `/api/studio/ccobject.json?id=${model}`   // (0.44: a piece from Downloads)
           : model ? `/api/studio/object/${encodeURIComponent(it.key)}.json?model=${encodeURIComponent(model)}` : `/api/face3d/object/${encodeURIComponent(it.key)}.json`);
         if (r?.error || !r?.body) throw new Error(r?.error || "the tracker didn't answer");
         if (lm) r.model = model;
-        objCache.set(ck, r);
+        keepObj(ck, r);
       }
       Object.assign(it, {stage: r, use: r.use, slots: r.slots || [], label: r.label});
       it.rec.label = r.label;
@@ -660,6 +670,7 @@
     const have = shown(), its = drawnItems(), sz = canvasSize();
     const key = [...have.map(a => stageId(a.stage)), "|", ...its.map(it => stageId(it.stage)), "|", sz.w, sz.h, sz.px[0]].join(",");   // (0.33: a new sharpness is a new picture)
     if (S.view && key === S.viewKey) return false;
+    if (S.veDrawing) return false;   // (1.07: a clip for the video editor is being drawn into a second view: made afterwards)
     stopPlay();
     // (step 4) the same picture size: only the Sims and pieces that came, went or changed drawing are added or taken
     // away; the rest stay as they are (no reload, no flicker)
@@ -690,7 +701,7 @@
     if (!S3View.able()) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
     const places = [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)];
     S.view = S3View(cv, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: sz.px, places, shadows: () => !S.scene.noshadows && quality() !== "light", ghost: ghostAt, lot: lotView, wide: () => !!lotInfo()});
-    if (S.view) { const raw = S.view.draw; S.view.draw = function (...x) { this.lens?.(casOn()?.d); if (casOn() && this.frame?.s) x[2] = 1 / (Math.tan(CAS_WIDE / 2 * deg) * this.frame.s); if (camFollow()) x = [x[0], x[1], x[2], cam().lift, cam().pan]; raw.apply(this, x); fxLive(); }; }   // (step 8: effects and captions follow every picture; 0.72: Create-a-Sim's closer camera while its view is on)
+    if (S.view) lensDraw(S.view, fxLive);   // (step 8: effects and captions follow every picture; 0.72: Create-a-Sim's closer camera while its view is on)
     if (S.view) heldFollow(S.view, k => { const a = S.actors.find(x => x.slot === k); return a?.held && heldWant(a) ? a.held.slot : undefined; });
     S.viewSize = sz.w + "x" + sz.h + "@" + sz.px[0]; S.viewSlots = uids([...have, ...its]);
     if (!S.view) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
@@ -701,6 +712,13 @@
     S.view.onStageReady = () => draw();   // (a Sim or piece added since: its textures are on)
     have.forEach(a => { posed(a); express(a); });
     return true;
+  }
+  // the scene's lens on a view's drawing: Create-a-Sim's closer camera while its view is on, and the camera following
+  // a Sim; then after() (Scene's own view: its effects and captions). (1.07: also the video editor's second view.)
+  function lensDraw(view, after) {
+    const raw = view.draw;
+    view.draw = function (...x) { this.lens?.(casOn()?.d); if (casOn() && this.frame?.s) x[2] = 1 / (Math.tan(CAS_WIDE / 2 * deg) * this.frame.s); if (camFollow()) x = [x[0], x[1], x[2], cam().lift, cam().pan]; raw.apply(this, x); after?.(); };
+    return view;
   }
   // (step 3) joints kept within a body's range unless the scene allows more
   const limit = a => { if (!S.scene.free && !isPet(a) && a.sk && a.start0) M.clampPose(a.sk, a.start0); };   // (ours are for people: none for pets)
@@ -1587,7 +1605,7 @@
         Object.assign(simRec(i).place, spot); Object.assign(simRec(j).place, spot);
       } else {
         const dd = typeof got.dist === "number" ? got.dist : info[2];
-        Object.assign(simRec(j).place, info[2] === "shared" || info[2] === "carried" ? {...pa} : {x: pa.x - dd * Math.sin(t), y: pa.y + dd * Math.cos(t), turn: t + Math.PI});
+        Object.assign(simRec(j).place, info[2] === "shared" || info[2] === "carried" ? {...pa} : {x: pa.x - dd * Math.sin(t), y: pa.y + dd * Math.cos(t), turn: M.wrap(t + Math.PI)});
       }
     });
     if (!got || !S.open) return sideAndTop();
@@ -1602,7 +1620,7 @@
         const ended = performance.now() - t0 >= me.loopMs;
         if (key === "cribget" && ended) { simRec(j).seat = null; simRec(j).stance = ""; S.dirty = true; }   // (out, where the clip left them)
         else seatPlace(j);
-        if (got.turned && key !== "cribtuck" && ended) { simRec(i).place.turn = (simRec(i).place.turn || 0) + got.turned; S.dirty = true; }
+        if (got.turned && key !== "cribtuck" && ended) { simRec(i).place.turn = M.wrap((simRec(i).place.turn || 0) + got.turned); S.dirty = true; }
         // (the baby's own pose for where they are now, in the crib or out of it, fetched as choosing a use does)
         if (key !== "cribtuck") setTimeout(() => { if (S.open && !S.playing) refresh(); }, 0);
       };
@@ -1962,7 +1980,7 @@
     try {
       const r = objCache.get("room|" + id) || await api(`/api/studio/room?floor=${encodeURIComponent(want.floor)}&wall=${encodeURIComponent(want.wall)}`);
       if (r?.error || !r?.body) throw new Error(r?.error || "the tracker didn't answer");
-      objCache.set("room|" + id, r);
+      keepObj("room|" + id, r);
       S.room = {id, key: "room", rec: {place: {x: 0, y: 0, turn: 0}}, stage: r, slot: undefined};
     } catch (e) { S.room = null; if (S.scene.room === want) S.scene.room = null; S.err = `Couldn't make the room: ${(e.message || "").replace(/\.$/, "")}. Try again.`; }
   }
@@ -2304,7 +2322,9 @@
       const a = act(i), pose = a?.sk ? {q: a.sk.q.map(x => x.map(c => Math.round(c * 1e5) / 1e5)), t: a.sk.t.map(x => x.map(c => Math.round(c * 1e5) / 1e5))} : r.pose || null;
       const {oneSpot, ...kept} = r;   // (1.04: asMade's flag isn't saved; a partner that never opened would keep it, and the server refuses it)
       const spot = oneSpotOf(r);   // (1.06 review: a couple half moved is saved on the spot they shared, to be moved again when it opens)
-      return {...kept, ...(spot ? {place: {...r.place, ...spot}} : {}), pose};
+      const place = {...r.place, ...(spot || {})};   // (Part 9: a turn past half a circle is saved as its own within one, so it never grows out of range)
+      if (Number.isFinite(place.turn) && Math.abs(place.turn) > Math.PI) place.turn = M.wrap(place.turn);
+      return {...kept, ...(spot || place.turn !== r.place.turn ? {place} : {}), pose};
     }), items: sc.items.map(it => ({key: it.key, label: it.label || "", place: it.place, hidden: !!it.hidden, locked: !!it.locked, model: it.model || ""})),
       camera: {...sc.camera, pan: [...sc.camera.pan]}};
   }
@@ -2323,7 +2343,9 @@
       if (++S.autoFail === 3) toast(`Couldn't keep a copy of this scene: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try Save.`, true);
     }
   }
-  async function openDoc(doc, id = "") {
+  // keep (Part 9): an empty scene opened in place of the last one (another neighbourhood's, or one that couldn't be
+  // read) leaves its autosave alone: only emptying a scene on purpose clears it
+  async function openDoc(doc, id = "", keep = false) {
     if (held()) return false;   // (0.74: a change still being made would otherwise land in the new scene's Undo)
     if (doc.hood && doc.hood !== current) {
       const h = hoods.find(x => x.id === doc.hood);
@@ -2342,7 +2364,7 @@
     S.scene.items = S.scene.items.map(r => ({...r, place: {...r.place}}));
     S.actors = S.scene.sims.map(newActor);
     S.items = []; syncItems();
-    S.id = id; S.sel = []; S.done = []; S.undone = []; S.dirty = false; S.err = ""; S.lastAuto = JSON.stringify(doc); S.time = 0;
+    S.id = id; S.sel = []; S.done = []; S.undone = []; S.dirty = false; S.err = ""; S.lastAuto = keep && !S.scene.sims.length && !S.scene.items.length ? "empty" : JSON.stringify(doc); S.time = 0;
     S.viewKey = "";
     shell();
     $("#scCv")?.focus({preventScroll: true});   // (the window was rebuilt: keyboard users keep their place)
@@ -2603,7 +2625,8 @@
     if (!a?.sk || a.slot === undefined || !S.view) return null;
     const i = a.sk.at.head; if (i === undefined) return null;
     const t = a.shown?.sk ? M.world(a.shown.sk)[i].t : a.shown?.bones?.[a.sk.num[i]]?.t || M.world(a.sk)[i].t;   // (as it plays: the bones shown)
-    return S.view.project([t[0], t[1], t[2] + 0.12], a.slot);
+    const p = S.view.project([t[0], t[1], t[2] + 0.12], a.slot);
+    return p && p.depth > 0.01 ? p : null;   // (Part 9: a head behind the camera has no place on the picture)
   }
   function drawCaptions(ctx, w, h, opts = {}) {
     const list = capsOf();
@@ -2711,16 +2734,26 @@
       + `<p class="hint">It goes to your Downloads folder; kept pictures also show on each Sim's page, never in the game.</p>`
       + `<div class="sc-dlg-end">${STORY.shots.length ? `<button type="button" class="btn" id="scPStory">Story page (${STORY.shots.length})…</button>` : ""}`
       + `<button type="button" class="btn" id="scPAdd" title="Collect this shot for a page of several, with captions"${STORY.shots.length >= STORY_MAX ? " disabled" : ""}>Add to a story page</button>`
+      + `<button type="button" class="btn" id="scPVe" title="Hold this picture still as a clip of your video">Add to my video</button>`
       + `<button type="button" class="btn primary" id="scPGo">Save picture</button></div></div>`
       + `<div id="scPVid"${kind === "video" ? "" : " hidden"}>` + field("What to record", `<select id="scPVWhat">${vidOpts}</select>`)
       + `<p class="hint">${loop ? "One run of what's playing, or the timeline from the start, as a video in your Downloads folder." : "The timeline from the start, as a video in your Downloads folder. Play a move or interaction first to record one loop of it."}</p>`
-      + `<div class="sc-dlg-end"><button type="button" class="btn primary" id="scPVGo">Record the video</button></div></div>`, box => {
+      + `<div class="sc-dlg-end"><button type="button" class="btn" id="scPVVe" title="Draw it as a clip of a video you're putting together">Add to my video</button>`
+      + `<button type="button" class="btn primary" id="scPVGo">Record the video</button></div></div>`, box => {
       box.querySelectorAll("[data-sc-kind]").forEach(b => b.onclick = () => {
         const k = b.dataset.scKind;
         box.querySelectorAll("[data-sc-kind]").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", String(x === b)); });
         box.querySelector("#scPPic").hidden = k !== "picture"; box.querySelector("#scPVid").hidden = k !== "video";
         store.set("scSaveKind", k);
       });
+      // (1.07) a clip of the player's video, drawn frame by frame (videomake.js)
+      const toVideo = kind => async () => {
+        closeDialog();
+        try { await veLoad(); } catch (e) { return toast(`Couldn't open the video editor: ${lc(e.message)}. Try again.`, true); }
+        window.StudioVideoMake.addDialog(kind);
+      };
+      box.querySelector("#scPVe").onclick = toVideo("still");
+      box.querySelector("#scPVVe").onclick = () => toVideo(box.querySelector("#scPVWhat").value === "loop" ? "playing" : "timeline")();
       box.querySelector("#scPVGo").onclick = async () => {
         const what = box.querySelector("#scPVWhat").value;
         closeDialog();
@@ -2893,6 +2926,7 @@
     return movesBy.get(k);
   }
   const moveQuery = (a, extra = "") => `/api/studio/move/${encodeURIComponent(hoodOf(a.rec))}/${a.sim.guid}.json?${a.rec.age ? "age=" + encodeURIComponent(a.rec.age) + "&" : ""}${extra}`;
+  const moveKey = a => `${moveQuery(a)}|${readOf(hoodOf(a.rec), a.sim)}`;   // (Part 9: what a Sim's moves are kept by)
   function playMove(si, key) {   // (moving through the list with the arrow keys asks only for the one it stops on)
     clearTimeout(moveTimer);   // (0.40: one of our dances chosen a moment ago is let go too)
     const req = ++moveReq;
@@ -2907,7 +2941,7 @@
     // at the same moment
     const list = movers(si).filter(i => act(i).slot !== undefined);
     if (!list.length || !S.view) return stopPlay();
-    const want = list.map(i => { const a = act(i); return [i, a, `${moveQuery(a)}|${key}`, who(i)]; });   // (named now: an index can name someone else after an Undo)
+    const want = list.map(i => { const a = act(i); return [i, a, `${moveKey(a)}|${key}`, who(i)]; });   // (named now: an index can name someone else after an Undo)
     const ask = want.filter(([, , ck]) => !moveFrames.has(ck));
     if (!ask.length && S.busy === "Getting the animation ready") busy("");   // (0.74: an earlier fetch still under way doesn't keep its progress up)
     if (ask.length) busy("Getting the animation ready");
@@ -2935,7 +2969,7 @@
     for (const a of them) if (spots.get(a) !== spotOf(a)) from.set(a, null);   // (a crib's hand-over that moved them: not faded from where they were)
     const runs = ok.map(([i, a, , g]) => [i, a, frameReader(g.anim)]), t0 = performance.now();
     const missed = here.filter(x => !ok.includes(x)).map(x => x[4]);
-    const me = S.playing = {who: them, raf: 0, move: {key, i: ok[0][0], all: ok.map(x => x[0]), ms: 0, at: new Map()}, loopMs: Math.max(...runs.map(([, , r]) => r.frames / r.fps * 1000))};
+    const me = S.playing = {who: them, raf: 0, move: {key, i: ok[0][0], all: ok.map(x => x[0]), cks: new Map(ok.map(x => [x[0], x[2]])), ms: 0, at: new Map()}, loopMs: Math.max(...runs.map(([, , r]) => r.frames / r.fps * 1000))};
     place(); sideAndTop();
     if (missed.length) toast(`${missed.join(" and ")} can't do that one.`);
     const tick = now => {
@@ -3084,7 +3118,7 @@
   async function moveToKeys() {
     const m = S.playing?.move;
     if (!m) return;
-    const all = (m.all || [m.i]).filter(i => !simRec(i)?.locked).map(i => [i, act(i)]).map(([i, a]) => [i, a, moveFrames.get(`${moveQuery(a)}|${m.key}`)])
+    const all = (m.all || [m.i]).filter(i => !simRec(i)?.locked).map(i => [i, act(i)]).map(([i, a]) => [i, a, moveFrames.get(m.cks?.get(i) ?? `${moveKey(a)}|${m.key}`)])
       .filter(([, a, got]) => a?.sk && typeof got?.ticks === "number");
     if (!all.length) return;
     stopPlay();
@@ -3169,7 +3203,7 @@
   }
   const gdRun = (a, anim) => { const r = frameReader(anim), nums = gdNums(a); return {r, len: r.frames / r.fps * 1000, first: gdRoot(r, 0, nums), last: gdRoot(r, r.frames - 1, nums)}; };
   async function gdClip(a, name, mirror) {
-    const k = `${moveQuery(a)}|${name}|${mirror ? 1 : 0}`;
+    const k = `${moveKey(a)}|${name}|${mirror ? 1 : 0}`;
     if (!GD.clips.has(k)) {
       GD.clips.set(k, api(moveQuery(a, `game=1&name=${encodeURIComponent(name)}${mirror ? "&mirror=1" : ""}`)).then(got => {
         if (!got?.anim) throw new Error(got?.error || "the tracker didn't answer");
@@ -3289,7 +3323,7 @@
       if (act(i) !== A || act(j) !== B || !S.open) return sideAndTop();
       const pa = simRec(i).place, t = pa.turn || 0;
       if (typeof dd !== "number") dd = 0.7;
-      await change(["s" + j], () => { simRec(j).seat = null; Object.assign(simRec(j).place, {x: pa.x - dd * Math.sin(t), y: pa.y + dd * Math.cos(t), turn: t + Math.PI}); });
+      await change(["s" + j], () => { simRec(j).seat = null; Object.assign(simRec(j).place, {x: pa.x - dd * Math.sin(t), y: pa.y + dd * Math.cos(t), turn: M.wrap(t + Math.PI)}); });
       if (act(i) !== A || act(j) !== B || !S.open) return;
       unmoved(from, spots);   // (the partner brought to face the lead)
       render();
@@ -7117,7 +7151,7 @@
   const danceLibs = new Map();   // (per Sim and age: a promise of danceLibFrom's library or null)
   function danceLib(a) {
     if (!a?.sim?.guid || !a.rec) return Promise.resolve(null);
-    const k = moveQuery(a);
+    const k = moveKey(a);
     // (1.05: nothing read, or nothing to read yet, isn't kept either: the next copy asks again)
     if (!danceLibs.has(k)) danceLibs.set(k, api(moveQuery(a, "dances=1")).then(danceLibFrom).then(lib => { if (!lib) danceLibs.delete(k); return lib; }, () => { danceLibs.delete(k); return null; }));
     return danceLibs.get(k);
@@ -8519,8 +8553,11 @@
       + (m && MOTION_REPORTS.get(r.guid) ? hintMore(esc(reportHead(MOTION_REPORTS.get(r.guid))), esc(reportLine(MOTION_REPORTS.get(r.guid), S.scene.free))) : "");
   }
   // (0.75) the music video maker, in musicvideo.js: loaded the first time it's opened
-  let mvP = null;
-  const mvLoad = () => (mvP ||= new Promise((ok, no) => document.head.appendChild(Object.assign(document.createElement("script"), {src: "/studio/musicvideo.js", onload: ok, onerror: () => { mvP = null; no(new Error("its files didn't load")); }}))));
+  // (1.07) after mp4write.js, its MP4 writer, shared with the video editor (videoedit.js, loaded the same way)
+  const jsOnce = new Map();
+  const jsLoad = src => jsOnce.get(src) || jsOnce.set(src, new Promise((ok, no) => document.head.appendChild(Object.assign(document.createElement("script"), {src, onload: ok, onerror: () => { jsOnce.delete(src); no(new Error("its files didn't load")); }})))).get(src);
+  const mvLoad = () => jsLoad("/studio/mp4write.js").then(() => jsLoad("/studio/musicvideo.js"));
+  const veLoad = () => jsLoad("/studio/mp4write.js").then(() => Promise.all([jsLoad("/studio/videoedit.js"), jsLoad("/studio/videomake.js")]));
   // (1.05, plan A) the beat of a video copied in the Sims' style, as the music video maker finds a song's (its
   // beatsOf): poses then come to rest on the beat (gameStyle) in Scene's own copies too. Once a video; none when the
   // sound can't be read or has no clear beat.
@@ -10848,6 +10885,13 @@
   // ---------------------------------------------------------------- open and close
   async function open(opts = {}) {
     if (!data) return;
+    if (opts.videos) {   // (1.07) Studio's Videos: Scene underneath, the video editor over it
+      const {videos, ...rest} = opts;
+      await open(rest);
+      if (!S.open) return;
+      try { await veLoad(); } catch (e) { return toast(`Couldn't open the video editor: ${lc(e.message)}. Try again.`, true); }
+      return window.StudioVideos.open(typeof videos === "string" ? {id: videos} : {});
+    }
     closePanel(true);
     const first = !S.open;
     S.returnTo = first ? document.activeElement : S.returnTo;
@@ -10878,8 +10922,8 @@
         return;
       }
       if (!got?.scene) toast(`Couldn't open that picture's scene: ${lc(got?.error || "it isn't saved any more").replace(/\.$/, "")}. Try again.`, true);
-      if (S.scene?.hood === current) { shell(); S.viewKey = ""; return refresh(); }
-      await openDoc(blank());
+      if (S.scene?.hood === current) { shell(); S.viewKey = ""; await freshen(); return refresh(); }
+      await openDoc(blank(), "", true);
       return;
     }
     if (opts.guids?.length || opts.photos?.length) {   // from Faces, a Sim's page or a household: a new scene with them; (B) photo Sims too, from Babies
@@ -10897,7 +10941,7 @@
       if (prev) toast("Started a new scene.", false, 0, {action: {label: "Back to the last one", run: () => openDoc(prev.doc, prev.id)}});
       return;
     }
-    if (S.scene?.hood === current) { shell(); S.viewKey = ""; return refresh(); }   // (back to the one open before)
+    if (S.scene?.hood === current) { shell(); S.viewKey = ""; await freshen(); return refresh(); }   // (back to the one open before)
     // the last scene, as it was left (kept every few seconds, so it survives a crash too)
     let last = null;
     try { last = await api("/api/studio/autosave"); } catch {}
@@ -10905,7 +10949,26 @@
     if (last?.error) toast(last.error, true);
     if (last?.scene && last.scene.hood === current && (last.scene.sims.length || last.scene.items.length)) {
       if (await openDoc(last.scene)) { S.dirty = true; toast("Your last scene, as you left it."); }
-    } else await openDoc(blank());
+    } else {
+      await openDoc(blank(), "", true);
+      // (Part 9) the last scene is another neighbourhood's: said, with a way back, before a new one takes its place
+      const away = last?.scene?.hood && last.scene.hood !== current && (last.scene.sims?.length || last.scene.items?.length) && hoods.find(x => x.id === last.scene.hood);
+      if (away && S.open) toast(`Your last scene is in ${away.name}.`, false, 0, {action: {label: "Open it", run: () => openDoc(last.scene)}});
+    }
+  }
+  // (Part 9) Scene opened again on the scene still in memory: a Sim whose neighbourhood was read again since (saved in
+  // the game) is fetched again, keeping their pose where it still fits them
+  async function freshen() {
+    const mine = a => a.read && !a.rec.kid && !a.rec.photo && !a.busy;
+    for (const h of new Set(S.actors.filter(mine).map(a => hoodOf(a.rec)))) { try { await hoodData(h); } catch {} }
+    if (!S.open) return;
+    for (const a of S.actors) {
+      if (!mine(a)) continue;
+      const h = hoodOf(a.rec), sim = whoOf(a.rec.guid, h);
+      if (!hoodNow(h) || readOf(h, sim) === a.read) continue;
+      if (a.sk) a.pending = {q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice())};
+      a.sim = sim; a.stage = null; a.sk = null; a.read = ""; a.err = "";
+    }
   }
   function forMaker(what) {
     if (!S.open) return;
@@ -10943,5 +11006,7 @@
     // (0.75) what the music video maker (musicvideo.js) works with
     kit: {S, M, deg, blinkSeed, lipTrack, compose, fxOn, MOTION_FPS, MOTION_MAX, CAPTURE, act, simRec, isPet, shown, drawnItems, lights, backdropOf, heldFollow, ghostOfActor, cam, tl, showAt, posed, express, draw, stopPlay,
           camUsual, seekTo, boxOf, hipOf, colourOf, photoPoseOnce, faceModelOnce, faceFeatures, secondLook, facingCheck, detailPass, stillCamera, mp4box, sendVideo,
-          dialog, closeDialog, field, hintMore, busy, lc, spaceFor, sceneTitle, sideAndTop, findCuts, onBeat, naturalHands, gameHands, GAME_HANDS, danceLib, danceLibFrom, gameMoves, MATCH, pairMoves, closeTogether, copyTogether}};
+          dialog, closeDialog, field, hintMore, busy, lc, spaceFor, sceneTitle, sideAndTop, findCuts, onBeat, naturalHands, gameHands, GAME_HANDS, danceLib, danceLibFrom, gameMoves, MATCH, pairMoves, closeTogether, copyTogether,
+          // (1.07) and the video editor (videoedit.js, videomake.js)
+          veLoad, camAt, lensDraw, lotView, lotWide: () => !!lotInfo(), ghostAt, playTimeline, soundsReady, soundUrl, audioCtx, isKid, sceneDoc, openDoc, held, refresh: () => render(), place}};
 })();

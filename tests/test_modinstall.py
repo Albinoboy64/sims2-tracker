@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 import helpers  # noqa: F401 (puts the app folder on the import path)
 from helpers import LC_FILES, Fake, make_zip
@@ -21,6 +22,9 @@ class Base(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.addCleanup(gamemods._cache.clear)
+        # the elevated helper looks for the running game itself: here it's closed, whatever runs on this PC
+        self.addCleanup(setattr, modinstall, "_game_running", modinstall._game_running)
+        modinstall._game_running = lambda: False
         self.data = os.path.join(self.tmp, "data")
         os.makedirs(self.data)
         # TS2 Extender only works with the Steam Legacy Collection, so the fake game is laid out like a Steam copy
@@ -209,6 +213,171 @@ class InstallAndUndo(Base):
             modinstall._restore(self.data, [{"dst": outside, "op": "put", "added": True, "sha_after": modinstall.sha256(outside)}],
                                 (self.root, self.docs))
         self.assertEqual(self.read(outside), b"keep me")
+
+    def test_a_crash_at_the_end_of_an_undo_is_cleared_at_the_next_start(self):
+        """Part 9: the manifest said "undone" but the journal stayed; recovery then refused ("already been undone")
+        on every start, Finish always asked for Windows' prompt, and old job files were never tidied."""
+        before = self.tree()
+        inst, plan, res = self.run_install()
+        self.assertTrue(res["ok"], res)
+        real_remove = os.remove
+
+        def crash(path):   # the power goes just as the Undo removes its journal
+            if path.endswith("-undo.journal.json"):
+                raise KeyboardInterrupt("power cut")
+            return real_remove(path)
+        modinstall.os.remove = crash
+        try:
+            with self.assertRaises(KeyboardInterrupt):
+                inst.undo(res["backup"], self.root, self.docs)
+        finally:
+            modinstall.os.remove = real_remove
+        self.assertEqual(len(inst.pending()), 1)
+        fresh = modinstall.Installer(self.data, elevate=lambda *a, **k: self.fail("no prompt needed"))   # the next start
+        self.assertEqual(fresh.recover(), ["Put back an interrupted TS2 Extender change."])
+        self.assertEqual(fresh.pending(), [])
+        self.assertEqual(self.tree(), before)
+        self.assertFalse(fresh.undo(res["backup"], self.root, self.docs)["ok"], "the owner's own second Undo is still refused")
+
+    def test_finish_runs_without_a_prompt_when_the_folder_doesnt_need_one(self):
+        inst, plan, res = self.run_install()
+        real_replace = os.replace
+
+        def crash(src, dst):
+            if dst.startswith(self.root):
+                raise KeyboardInterrupt("power cut")
+            return real_replace(src, dst)
+        modinstall.os.replace = crash
+        try:
+            with self.assertRaises(KeyboardInterrupt):
+                inst.undo(res["backup"], self.root, self.docs)
+        finally:
+            modinstall.os.replace = real_replace
+        fresh = modinstall.Installer(self.data, elevate=lambda *a, **k: self.fail("no prompt needed"))
+        self.assertEqual(fresh.finish_pending(), {"ok": True})
+        self.assertFalse(os.path.exists(os.path.join(self.tsbin, "TS2Extender.asi")))
+
+    def test_undo_keeps_folders_that_were_there_before(self):
+        """Part 9: an empty Downloads folder went with the file the install had put in it."""
+        os.makedirs(os.path.join(self.docs, "Downloads"))
+        inst, plan, res = self.run_install()
+        self.assertTrue(res["ok"], res)
+        with open(os.path.join(self.data, modinstall.BACKUPS, res["backup"], "manifest.json"), encoding="utf-8") as f:
+            made = json.load(f)["made_dirs"]
+        self.assertEqual(sorted(made), sorted([os.path.join(self.docs, "Lua"), os.path.join(self.tsbin, "Splash")]))
+        self.assertTrue(inst.undo(res["backup"], self.root, self.docs)["ok"])
+        self.assertTrue(os.path.isdir(os.path.join(self.docs, "Downloads")), "the player's own folder stays")
+        self.assertEqual(os.listdir(os.path.join(self.docs, "Downloads")), [])
+        self.assertFalse(os.path.exists(os.path.join(self.docs, "Lua")), "the folder the install made goes")
+        self.assertFalse(os.path.exists(os.path.join(self.tsbin, "Splash")))
+
+    def test_undo_of_an_older_install_takes_away_no_folders(self):
+        """A manifest from before Part 9 doesn't say which folders the install made, so none are taken away."""
+        inst, plan, res = self.run_install()
+        mp = os.path.join(self.data, modinstall.BACKUPS, res["backup"], "manifest.json")
+        with open(mp, encoding="utf-8") as f:
+            m = json.load(f)
+        del m["made_dirs"]
+        with open(mp, "w", encoding="utf-8") as f:
+            json.dump(m, f)
+        self.assertTrue(inst.undo(res["backup"], self.root, self.docs)["ok"])
+        self.assertFalse(os.path.exists(os.path.join(self.docs, "Lua", "TS2Extender.lua")))
+        self.assertTrue(os.path.isdir(os.path.join(self.docs, "Lua")))
+
+    def test_the_game_started_before_the_change_stops_it(self):
+        """Part 9: the game was checked only when the click came; it can be started while Windows' prompt waits."""
+        before = self.tree()
+        fake = Fake({"LC": make_zip(LC_FILES)})
+        inst = modinstall.Installer(self.data, fetch=fake, game_open=lambda: True)
+        plan = inst.prepare(self.install, self.exe, self.docs, modinstall.latest_release(fake))
+        res = inst.apply(plan["id"])
+        self.assertEqual((res["ok"], res.get("game_open")), (False, True))
+        self.assertEqual(self.tree(), before)
+        # the elevated helper looks again after the prompt, before its first change
+        orig = modinstall._writable
+        modinstall._writable = lambda folder: not folder.startswith(self.install)
+        self.addCleanup(setattr, modinstall, "_writable", orig)
+        modinstall._game_running = lambda: True
+        codes = []
+
+        def elevate(job, sha, recover=False):   # the game starts while Windows asks
+            codes.append(modinstall._main(["modinstall.py", "--job", job, "--sha", sha]))
+            return codes[-1]
+        inst, plan, res = self.run_install(elevate=elevate)
+        self.assertEqual((codes, res["ok"], res.get("game_open"), res["interrupted"]), ([4], False, True, False))
+        self.assertIn("Close the game", res["error"])
+        self.assertEqual(self.tree(), before)
+        self.assertEqual(inst.pending(), [])
+
+    def test_the_helper_knows_the_game_as_the_tracker_does(self):
+        import server
+        for p in (r"C:\Steam\steamapps\common\The Sims 2 Legacy Collection\EP9\TSBin\Sims2EP9.exe",
+                  r"C:\Games\The Sims 2\TSBin\Sims2.exe", r"C:\Games\The Sims 2\TSBin\Sims2BodyShop.exe",
+                  r"C:\Games\The Sims 2 Starter Pack\TSBin\TS2.exe", r"C:\Games\Other\TSBin\TS2.exe",
+                  r"C:\Games\The Sims\u2122 2\TSBin\Game.exe", r"C:\Tools\Sims2RPC.exe", r"C:\Tools\Sims2Updater.exe",
+                  r"C:\Windows\notepad.exe", r"C:\Games\The Sims 2\TSBin\TS2UPD.exe"):
+            self.assertEqual(modinstall._is_game_exe(p), server.is_game_exe(p), p)
+
+    def test_a_file_in_use_is_named_and_everything_put_back(self):
+        """Part 9: a raw "[WinError 32] ..." reached the page; and only a finished rollback may say so."""
+        before = self.tree()
+        real_replace = os.replace
+
+        def busy(src, dst):   # antivirus holds the new .asi open
+            if dst.endswith("TS2Extender.asi"):
+                raise PermissionError(13, "The process cannot access the file", dst)
+            return real_replace(src, dst)
+        modinstall.os.replace = busy
+        try:
+            inst, plan, res = self.run_install()
+        finally:
+            modinstall.os.replace = real_replace
+        self.assertEqual((res["ok"], res["rolled_back"], res["interrupted"]), (False, True, False))
+        self.assertTrue(res["error"].startswith("Couldn't change TS2Extender.asi: it was in use"), res["error"])
+        self.assertNotIn("WinError", res["error"])
+        self.assertEqual(self.tree(), before)
+
+    def test_a_rollback_that_fails_doesnt_claim_the_game_is_as_it_was(self):
+        before = self.tree()
+        real_replace, real_rollback = os.replace, modinstall._rollback
+
+        def busy(src, dst):
+            if dst.endswith("TS2Extender.ini"):
+                raise PermissionError(13, "Access is denied", dst)
+            return real_replace(src, dst)
+
+        def rollback_fails(job, journal):
+            raise PermissionError(13, "Access is denied", job["game_root"])
+        modinstall.os.replace, modinstall._rollback = busy, rollback_fails
+        try:
+            inst, plan, res = self.run_install()
+        finally:
+            modinstall.os.replace, modinstall._rollback = real_replace, real_rollback
+        self.assertEqual((res["ok"], res["rolled_back"], res["interrupted"]), (False, False, True))
+        self.assertIn("TS2Extender.ini", res["error"], "the first error is kept, not the rollback's")
+        self.assertEqual(len(inst.pending()), 1)
+        self.assertEqual(modinstall.Installer(self.data).recover(), ["Put back an interrupted TS2 Extender change."])
+        self.assertEqual(self.tree(), before)
+
+    def test_being_offline_is_said_in_words(self):
+        """Part 9: urllib's errors are OSErrors, so the page said "Windows wouldn't allow it (<urlopen error ...>)"."""
+        import urllib.error
+
+        def offline(url, limit, accept=None):
+            raise urllib.error.URLError(OSError(11001, "getaddrinfo failed"))
+
+        def limited(url, limit, accept=None):
+            raise urllib.error.HTTPError(url, 403, "rate limit exceeded", {}, io.BytesIO(b""))
+        for fetch, words in ((offline, "Check you're online"), (limited, "Try again in an hour")):
+            with self.assertRaises(modinstall.Unreachable) as got:
+                modinstall.latest_release(fetch)
+            self.assertIn(words, str(got.exception))
+            self.assertIsInstance(got.exception, ValueError, "the server's ValueError branch shows it as it is")
+            self.assertNotIn("urlopen", str(got.exception))
+        fake = Fake({"LC": make_zip(LC_FILES)})
+        release = modinstall.latest_release(fake)
+        with self.assertRaises(modinstall.Unreachable):
+            modinstall.Installer(self.data, fetch=offline).prepare(self.install, self.exe, self.docs, release)
 
     def test_foreign_loader_question(self):
         self.write(os.path.join(self.tsbin, "winmm.dll"), b"someone else's loader")
@@ -443,6 +612,30 @@ class Bridge(unittest.TestCase):
         self.assertIsNone(bridge.read_live(self.tmp)["where"])
         self.assertFalse(bridge.read_live(self.tmp, now=time.time() + bridge.STALE + 5)["fresh"])
 
+    def test_the_game_can_replace_its_files_while_the_tracker_reads_them(self):
+        """Part 9: plain open() doesn't share delete or rename on Windows, so the game's next write could fail."""
+        import safefile
+        self.write("live.json", '{"v":1,"where":"lot"}')
+        self.write("notes.jsonl", '{"t":1764680000,"text":"hello"}\n')
+        bridge.install(self.tmp)
+        real, moved = safefile.open_shared, []
+
+        def opened(path):
+            f = real(path)
+            os.replace(path, path + ".new")   # the game replaces the file mid-read
+            os.replace(path + ".new", path)
+            moved.append(os.path.basename(path))
+            return f
+        safefile.open_shared = opened
+        try:
+            self.assertEqual(bridge.read_live(self.tmp)["where"], "lot")
+            self.assertEqual([n["text"] for n in bridge.read_notes(self.tmp)], ["hello"])
+            bridge._versions.clear()
+            self.assertIsNotNone(bridge.script_version(bridge.script_path(self.tmp)))
+        finally:
+            safefile.open_shared = real
+        self.assertEqual(moved, ["live.json", "notes.jsonl", bridge.SCRIPT])
+
     def test_notes_and_sessions(self):
         self.write("notes.jsonl", '{"t":1764680000,"up":1,"where":"lot","text":"Ada  got promoted"}\nnot json\n'
                                   '{"t":null,"text":"no time"}\n{"t":1764680100,"text":"   "}\n{"t":1764680200,"text":"x","where":"evil"}\n')
@@ -561,6 +754,29 @@ class GameEventsIntoHistory(helpers.TempCase):
         self.assertLessEqual(len(self.w._events_done), 1, "only the events at the newest time are kept")
         self.w._bridge_events()
         self.assertEqual(len(self.rows()), 50, "nothing read twice")
+
+    def test_an_event_goes_to_the_sim_here_now(self):
+        """Part 9: a Sim who left with the same number as Don isn't given Don's event."""
+        with self.store.lock, self.store.conn:
+            don = self.store.conn.execute("SELECT * FROM sims WHERE hood=? AND guid='aaaa0001'", (self.hood,)).fetchone()
+            self.store.conn.execute("DELETE FROM sims WHERE hood=? AND guid='aaaa0001'", (self.hood,))
+            self.store.conn.execute("INSERT INTO sims (hood, guid, data, first_seen, last_seen, gone) VALUES (?,?,?,?,?,1)",
+                                    (self.hood, "bbbb0002", json.dumps({"guid": "bbbb0002", "instance": 24, "first": "Old"}), 1, 1))
+            self.store.conn.execute("INSERT INTO sims (hood, guid, data, first_seen, last_seen) VALUES (?,?,?,?,?)",
+                                    (self.hood, "aaaa0001", don["data"], 1, 1))
+        self.put([{"t": time.time() - 300, "event": "aspiration", "family": 7, "lot": 11, "nid": 24,
+                   "name": "N001_User00011 - Don", "old": 32, "new": 4, "age": 19}])
+        real = self.store.hood
+
+        def gone_first(*a, **k):   # (Part 9 review) the gone Sim listed first, so the old "first with the number" fails
+            h = real(*a, **k)
+            if h:
+                h["sims"] = sorted(h["sims"], key=lambda x: not x.get("gone"))
+            return h
+        with mock.patch.object(self.store, "hood", gone_first):
+            self.assertTrue(self.store.hood(self.hood)["sims"][0].get("gone"), "the gone Sim comes first")
+            self.w._bridge_events()
+        self.assertEqual([r["subject"] for r in self.rows()], ["aaaa0001"])
 
     def test_shrink_on_another_lot_isnt_recorded(self):
         """Review I1: only a Shrink visit to the household's own lot counts (the spec)."""

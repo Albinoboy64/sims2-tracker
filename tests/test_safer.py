@@ -71,6 +71,32 @@ class DataCopy(TempCase):
         self.assertIsNone(self.store.setting("db_copy_damaged"))
         self.assertEqual(sorted(os.listdir(folder)), [os.path.basename(made)])
 
+    def test_the_copy_is_on_the_disk_before_it_takes_its_name(self):
+        """Part 9 backups review, #9: a power cut after the rename could leave a half-written copy under today's name,
+        and today's copy was then never made again."""
+        import db
+        folder = os.path.join(self.tmp, "copies")
+        steps, real_fsync, real_replace = [], db.os.fsync, db.os.replace
+
+        def fsync(fd):
+            steps.append(("fsync", fd))
+            return real_fsync(fd)
+
+        def replace(a, b):
+            steps.append(("replace", os.path.basename(a)))
+            return real_replace(a, b)
+        db.os.fsync, db.os.replace = fsync, replace
+        try:
+            made = self.store.backup(folder, keep=1)
+        finally:
+            db.os.fsync, db.os.replace = real_fsync, real_replace
+        self.assertTrue(made and os.path.isfile(made))
+        kinds = [k for k, _ in steps]
+        self.assertIn("fsync", kinds)
+        self.assertIn(("replace", os.path.basename(made) + ".tracker-part"), steps)
+        self.assertLess(kinds.index("fsync"), steps.index(("replace", os.path.basename(made) + ".tracker-part")),
+                        "flushed before the rename")
+
 
 class NothingWrittenBeforeTheClick(Base):
     """I-EX4."""

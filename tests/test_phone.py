@@ -291,7 +291,8 @@ class PageTests(unittest.TestCase):
         try:
             r = subprocess.run([EDGE, "--headless=new", "--no-first-run", "--disable-extensions", "--disable-sync", f"--user-data-dir={prof}",
                                 "--virtual-time-budget=40000", "--dump-dom", f"http://127.0.0.1:{srv.server_address[1]}/"],
-                               capture_output=True, text=True, encoding="utf-8", timeout=90)
+                               capture_output=True, text=True, encoding="utf-8", timeout=90,
+                               env={**os.environ, "TEMP": prof, "TMP": prof})   # Edge's first-run leftovers go with the profile (part 9)
         finally:
             srv.shutdown()
             srv.server_close()
@@ -350,7 +351,8 @@ class PageTests(unittest.TestCase):
         try:
             r = subprocess.run([EDGE, "--headless=new", "--no-first-run", "--disable-extensions", "--disable-sync", f"--user-data-dir={prof}",
                                 "--virtual-time-budget=40000", "--dump-dom", f"http://127.0.0.1:{srv.server_address[1]}/"],
-                               capture_output=True, text=True, encoding="utf-8", timeout=90)
+                               capture_output=True, text=True, encoding="utf-8", timeout=90,
+                               env={**os.environ, "TEMP": prof, "TMP": prof})   # Edge's first-run leftovers go with the profile (part 9)
         finally:
             srv.shutdown()
             srv.server_close()

@@ -1,0 +1,7 @@
+# app_regress expected differences: Part 9 saves fixes, compared against 38d5eef with only these changed: db.py
+# (relationships when a record was skipped; update_challenge), challenges.py (index cache lock), health.py ("last
+# saved by" cached per file) and server.py's challenge routes and _bridge_events. Written before the run.
+#
+# None expected. The Legacy copies read with nothing skipped or unread, so the relationship change never applies;
+# the challenge GET writes the same data it wrote before (only now onto the stored row, in one step); the Save check
+# gives the same findings from its cache; and app_regress sends no Live link events.

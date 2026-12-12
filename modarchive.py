@@ -194,7 +194,8 @@ class Backups:
         """{path inside Downloads: extracted file} for these files from a backup's zip (checked against its list)."""
         folder = self._folder(inst, name)
         with open(os.path.join(folder, "list.json"), encoding="utf-8") as f:
-            sums = {r[0]: r[2] for r in json.load(f)["files"]}
+            listed = json.load(f)["files"]
+        sums, sizes = {r[0]: r[2] for r in listed}, {r[0]: r[1] for r in listed}
         out = {}
         unknown = [rel for rel in rels if rel not in sums]   # checked against the list before anything is written (C1)
         if unknown:
@@ -204,6 +205,9 @@ class Backups:
             gone = [rel for rel in rels if rel.replace(os.sep, "/") not in names]
             if gone:
                 raise ValueError(f"{gone[0]} is missing from that copy's zip, so nothing was put back.")
+            # the whole lot first, so it never stops halfway and always leaves the 1 GB the game needs (audit P9, SV3)
+            savebackup.check_space(dest, sum(max(int(sizes.get(rel) or 0), z.getinfo(rel.replace(os.sep, "/")).file_size)
+                                             for rel in rels), "unpacking those files")
             for rel in rels:
                 target = os.path.join(dest, str(len(out)), os.path.basename(rel))
                 os.makedirs(os.path.dirname(target), exist_ok=True)

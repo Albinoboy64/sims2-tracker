@@ -159,12 +159,16 @@ class PageTests(TempCase):
         server.page = lambda: (body, server.csp_for(body))
         server.os.startfile = lambda p, *a: self.blocked.append("startfile " + str(p))
         server.webbrowser.open = lambda u, *a, **k: self.blocked.append("browser " + str(u))
+        # The page sees the game as closed whatever runs on this PC: a real The Sims 2 left open (another chat's test,
+        # or the owner playing) hid the after-play question and failed audit PG5/PG6 (12 Dec 2026).
+        self._running_game, server.running_game = server.running_game, lambda: None
         self.httpd = self.start_server(Handler)   # its watcher isn't started: no scanning, no update check
         self.port = self.httpd.server_address[1]
         self.profile = tempfile.mkdtemp(prefix="s2t-edge-")
 
     def tearDown(self):
         server.page, server.webbrowser.open, server.show_in_explorer = self._page, self._webopen, self._explorer
+        server.running_game = self._running_game
         cc.GameParts._packages = self._packages
         import face3d
         face3d.install_for = self._install_for
@@ -194,10 +198,14 @@ class PageTests(TempCase):
         self.run_part(4)
 
     def run_part(self, part):
+        # Edge's first run imports from Internet Explorer into %TEMP% (Importer_0_4 folders, cv_debug.log) and leaves
+        # them there: its temp folder is one inside the profile folder, which tearDown removes (part 9).
+        tmp = os.path.join(self.profile, "temp")
+        os.makedirs(tmp, exist_ok=True)
         edge = subprocess.Popen([EDGE, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
                                  "--disable-extensions", "--disable-sync", "--window-size=1400,900", "--lang=en-GB",
                                  f"--user-data-dir={self.profile}", f"http://127.0.0.1:{self.port}/#part={part}/{self.PARTS}"],
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**os.environ, "TEMP": tmp, "TMP": tmp})
         try:
             finished = self.got.wait(120)
         finally:

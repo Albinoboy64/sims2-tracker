@@ -226,6 +226,83 @@ class ChangeSetTests(TempCase):
         self.assertFalse(os.path.exists(src))
         self.assertEqual(modchanges.sha256(dst), want)
 
+    def test_undo_closes_the_set_when_the_recycle_bin_refuses(self):
+        """Audit P9: every file was back, then the Bin said no, and the set stayed open with its "undoing" mark."""
+        import hoodversions
+        self.changes.put_aside(self.inst, self.dl, ["a.package"], "test")
+        folder = os.path.dirname(self.changes.status(self.inst)["folder"])
+
+        def refuse(path, warn=True):
+            raise ValueError("Windows couldn't move it to the Recycle Bin, so it was kept.")
+        real, hoodversions.recycle = hoodversions.recycle, refuse
+        try:
+            r = self.changes.undo(self.inst)
+        finally:
+            hoodversions.recycle = real
+        self.assertEqual(r["restored"], 1)
+        self.assertIn("a.package", self.files())
+        self.assertIsNone(self.changes.status(self.inst), "the set is closed")
+        self.assertTrue(os.path.isdir(folder + " (undone)"), "kept, not deleted")
+        self.assertTrue(any("couldn't go to the Recycle Bin" in d and folder + " (undone)" in d for d in r["differences"]), r)
+
+    def test_putting_a_file_into_downloads_leaves_room_for_the_game_to_save(self):
+        """Audit P9: install copied into Downloads with no space check (rule SV3)."""
+        import savebackup
+        old = modchanges.sha256(os.path.join(self.dl, "a.package"))
+        v2 = package(os.path.join(self.tmp, "v2", "a.package"), [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("v2"), False)])
+        real = savebackup.free_space
+        savebackup.free_space = lambda p: 10 ** 7
+        try:
+            with self.assertRaises(ValueError) as e:
+                self.changes.install(self.inst, self.dl, v2, "a.package", "update")
+        finally:
+            savebackup.free_space = real
+        self.assertIn("free disk space", str(e.exception))
+        self.assertEqual(modchanges.sha256(os.path.join(self.dl, "a.package")), old, "the old file wasn't touched")
+        self.assertEqual(self.changes.status(self.inst)["actions"], [])
+
+    def test_an_install_that_fails_leaves_the_old_file_in_place(self):
+        """Audit P9: the old file was set aside before the new one was copied, so a failed copy left neither."""
+        old = modchanges.sha256(os.path.join(self.dl, "a.package"))
+        v2 = package(os.path.join(self.tmp, "v2", "a.package"), [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("v2"), False)])
+        real = modchanges.shutil.copy2
+
+        def half(src, dst):
+            with open(dst, "wb") as f:
+                f.write(b"half")
+            raise OSError(28, "No space left on device")
+        modchanges.shutil.copy2 = half
+        try:
+            with self.assertRaises(OSError):
+                self.changes.install(self.inst, self.dl, v2, "a.package", "update")
+        finally:
+            modchanges.shutil.copy2 = real
+        self.assertEqual(modchanges.sha256(os.path.join(self.dl, "a.package")), old)
+        self.assertFalse(os.path.exists(os.path.join(self.dl, "a.package" + safefile.TEMP)), "its half copy went")
+        st = self.changes.status(self.inst)
+        self.assertEqual((st["actions"], st["pending"]), ([], None))
+        # and when it works, the old one is set aside and Undo brings it back
+        self.changes.install(self.inst, self.dl, v2, "a.package", "update")
+        self.assertEqual(modchanges.sha256(os.path.join(self.dl, "a.package")), modchanges.sha256(v2))
+        self.changes.undo(self.inst)
+        self.assertEqual(modchanges.sha256(os.path.join(self.dl, "a.package")), old)
+
+    def test_an_update_cut_short_while_the_old_file_is_set_aside_is_tidied(self):
+        """Audit P9: the update's checked copy waits in Downloads while the old file is set aside; a crash then
+        leaves it, and the next start removes it (the tracker's own half file)."""
+        folder, state = self.changes._start(self.inst, self.dl)
+        # the state file at the crash: the old file's move pending, the update's copy next to it
+        state["pending"] = {"kind": "aside", "rel": "a.package", "kept": os.path.join("files", "1", "a.package"),
+                            "sha256": modchanges.sha256(os.path.join(self.dl, "a.package")), "size": 1,
+                            "reason": "replaced by an update", "at": 0}
+        self.changes._save(folder, state)
+        with open(os.path.join(self.dl, "a.package" + safefile.TEMP), "wb") as f:
+            f.write(b"the update's copy")
+        self.changes.recover(self.inst)
+        self.assertFalse(os.path.exists(os.path.join(self.dl, "a.package" + safefile.TEMP)))
+        self.assertIn("a.package", self.files())
+        self.assertIsNone(self.changes.status(self.inst)["pending"])
+
     def test_a_half_made_set_is_tidied_at_start(self):
         work = os.path.join(self.data, modchanges.ROOT_NAME, f"game-{self.inst}", "2026-12-01 10.00.00" + safefile.TEMP)
         os.makedirs(work)
@@ -324,6 +401,58 @@ class ModsRouteTests(TempCase):
         self.assertEqual(len(self.req("GET", "/api/mods/pending")[1]["pending"]), 1)
         code, r = self.req("POST", "/api/mods", {"instance": self.inst, "action": "confirm"})
         self.assertEqual(self.req("GET", "/api/mods/pending")[1]["pending"], [])
+
+    def test_undo_and_it_works_explain_a_refusal(self):
+        """Audit P9: a ValueError from the Bin or the space check became "bad request"."""
+        import hoodversions
+        self.req("POST", "/api/mods", {"instance": self.inst, "action": "aside", "files": ["hack.package"]})
+
+        def refuse(path, warn=True):
+            raise ValueError("Windows couldn't move it to the Recycle Bin, so it was kept. Close anything that might be using its files and try again.")
+        real = hoodversions.recycle
+        hoodversions.recycle = refuse
+        try:
+            code, r = self.req("POST", "/api/mods", {"instance": self.inst, "action": "confirm"})
+            self.assertEqual(code, 409)
+            self.assertIn("Recycle Bin", r["error"])
+            self.assertIsNotNone(r["open"], "the set stays open, to try again")
+            hoodversions.recycle = lambda path, warn=True: real(path, warn=False)   # no Windows question in a test
+            self.assertEqual(self.req("POST", "/api/mods", {"instance": self.inst, "action": "confirm"})[0], 200)
+            self.assertIsNone(self.req("GET", f"/api/mods?instance={self.inst}")[1]["open"])
+            hoodversions.recycle = refuse
+            self.req("POST", "/api/mods", {"instance": self.inst, "action": "aside", "files": ["worn hair.package"], "confirm_used": True})
+            code, r = self.req("POST", "/api/mods", {"instance": self.inst, "action": "undo"})
+            self.assertEqual((code, r["restored"]), (200, 1))
+            self.assertIsNone(self.req("GET", f"/api/mods?instance={self.inst}")[1]["open"], "closed once every file is back")
+        finally:
+            hoodversions.recycle = real
+        self.req("POST", "/api/mods", {"instance": self.inst, "action": "aside", "files": ["worn hair.package"], "confirm_used": True})
+        real_move = modchanges._move_checked
+
+        def no_space(src, dst):
+            raise ValueError("There isn't enough free disk space for moving that file: it needs about 1 MB.")
+        modchanges._move_checked = no_space
+        try:
+            code, r = self.req("POST", "/api/mods", {"instance": self.inst, "action": "undo"})
+        finally:
+            modchanges._move_checked = real_move
+        self.assertEqual(code, 409)
+        self.assertIn("free disk space", r["error"])
+        self.assertIn("press Undo again", r["error"])
+        self.assertTrue(r["open"]["actions"])
+        self.assertEqual(self.req("POST", "/api/mods", {"instance": self.inst, "action": "undo"})[1]["restored"], 1)
+
+    def test_load_order_stopped_by_the_game_opening(self):
+        """Audit P9: InterruptedError in Load order gave a muddled 500."""
+        clash = {"files": ["hack.package", "worn hair.package"], "win": "hack.package", "chosen": True}
+        self.httpd.app.changes.game_open = lambda: True
+        try:
+            code, r = self.req("POST", "/api/mods", {"instance": self.inst, "action": "load_order", "clashes": [clash]})
+        finally:
+            self.httpd.app.changes.game_open = None
+        self.assertEqual(code, 409)
+        self.assertEqual(r["error"], "Couldn't rename the files: The Sims 2 was opened. Nothing was changed. Try again once the game is closed.")
+        self.assertTrue(os.path.exists(os.path.join(self.dl, "hack.package")))
 
     def test_bad_requests(self):
         for body in ({"instance": "1", "action": "aside", "files": ["hack.package"]}, {"instance": self.inst, "action": "zap"},

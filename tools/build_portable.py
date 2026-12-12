@@ -26,7 +26,7 @@ if "--out" in sys.argv:   # a clean build somewhere else, e.g. for a GitHub rele
     DIST = os.path.abspath(sys.argv[sys.argv.index("--out") + 1])
 OUT = os.path.join(DIST, "Sims 2 Tracker")
 APP_FILES = ["server.py", "pictures.py", "challenges.py", "phone.py", "ccdeps.py", "modchanges.py", "loadorder.py", "ccsources.py", "modarchive.py", "oldcopies.py", "rotimport.py", "qr.py", "db.py", "sims2data.py", "dbpf.py", "face3d.py", "cc.py", "safefile.py", "hoodmap.py", "ccscan.py", "discovery.py", "health.py", "knownmods.py", "xlsx.py", "build_tables.py", "updater.py", "savebackup.py", "hoodversions.py",
-             "gamemods.py", "gamefocus.py", "modinstall.py", "bridge.py", "live.py", "TS2Tracker.lua", "ts2gen/__init__.py", "ts2gen/genetics.py", "ts2gen/reference.py", "ts2gen/lxnr.py",
+             "gamemods.py", "stability.py", "gamefocus.py", "modinstall.py", "bridge.py", "live.py", "TS2Tracker.lua", "ts2gen/__init__.py", "ts2gen/genetics.py", "ts2gen/reference.py", "ts2gen/lxnr.py",
              "ts2gen/faceinfo.py", "ts2gen/rig.py",
              "index.html", "phone.html"]   # careers.json / wants.json are built from the player's own game on first start
 # (7.83) Studio goes in too, switched on: everything in studio/ the player's copy uses (its code, page, models and
@@ -36,14 +36,25 @@ STUDIO_SKIP_FILES = {"run_test_build.py", "test_build.py", "STAGE_LEDGER.md", "R
 STUDIO_ON = "studio/switched-on.txt"   # studio_server.ON_FILE: switches Studio on in the released copy
 
 
+def ignored_files(where="studio"):
+    """Files under `where` that git ignores (measuring-only models, logs, half downloads), as paths like APP_FILES's.
+    They never go in a release, so the zip matches the commit (audit Part 9). Empty when git can't say."""
+    try:
+        r = subprocess.run(["git", "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", where],
+                           cwd=ROOT, capture_output=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    return {n for n in r.stdout.decode("utf-8", "replace").split("\0") if n} if r.returncode == 0 else set()
+
+
 def studio_files():
     """The studio files a released copy carries, as paths like APP_FILES's (none if the folder isn't here)."""
-    out, top = [], os.path.join(ROOT, "studio")
+    out, top, ignored = [], os.path.join(ROOT, "studio"), ignored_files()
     for dirpath, dirnames, filenames in os.walk(top):
         dirnames[:] = sorted(d for d in dirnames if d not in STUDIO_SKIP_DIRS)
         for fn in sorted(filenames):
             rel = os.path.relpath(os.path.join(dirpath, fn), ROOT).replace(os.sep, "/")
-            if fn not in STUDIO_SKIP_FILES and not fn.endswith(".pyc") and rel != STUDIO_ON:
+            if fn not in STUDIO_SKIP_FILES and not fn.endswith(".pyc") and rel != STUDIO_ON and rel not in ignored:
                 out.append(rel)
     return out
 
@@ -856,10 +867,10 @@ def run_tests():
     tests = os.path.join(ROOT, "tests")
     others = sorted(f[:-3] for f in os.listdir(tests) if f.startswith("test_") and f.endswith(".py") and f != "test_page.py")
     # Seconds each file takes on its own (measured 3 Dec 2026, audit T3); a file not listed counts as half a second.
-    took = {"test_phone": 9.4, "test_server": 7.1, "test_recovery": 6.2, "test_live": 6.0, "test_tidy": 5.7, "test_genetics": 3.2,
-            "test_versions": 2.2, "test_modinstall": 2.2, "test_ccsources": 1.9, "test_modchanges": 1.7, "test_modarchive": 1.6,
+    took = {"test_phone": 9.4, "test_server": 7.1, "test_recovery": 6.2, "test_live": 11.0, "test_tidy": 5.7, "test_genetics": 3.2,
+            "test_versions": 2.2, "test_modinstall": 4.5, "test_ccsources": 1.9, "test_modchanges": 1.7, "test_modarchive": 1.6,
             "test_ccscan": 1.6, "test_routes": 1.4, "test_map": 1.2, "test_past": 1.1, "test_games": 1.0,
-            "test_reader_fuzz": 16.5,   # (measured 10 Dec 2026)
+            "test_reader_fuzz": 31.0, "test_stability": 1.5,   # (measured 12 Dec 2026: the game logs added 11 s)
             "test_studio_page": 10.0, "test_studio": 1.0, "test_savedsim": 17.5, "test_gamemusic": 0.6, "test_recolour": 0.1, "test_paint": 0.2, "test_furniture": 0.3, "test_cc_deep": 0.5}   # (Studio's own, while it's built: skipped without its folder)
     halves = [[], [], []]
     for m in sorted(others, key=lambda m: -took.get(m, 0.5)):   # each to the group with the least so far

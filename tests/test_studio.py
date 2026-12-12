@@ -63,7 +63,7 @@ class StudioSources(unittest.TestCase):
         """(0.24) a second function of the same name silently replaces the first (Photo once opened A Sim from a photo)."""
         import collections
         web = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web")
-        for name in ("scene.js", "shell.js", "s3math.js", "s3view.js", "musicvideo.js", "gamedance.js", "maker.js"):
+        for name in ("scene.js", "shell.js", "s3math.js", "s3view.js", "musicvideo.js", "gamedance.js", "mp4write.js", "videoedit.js", "videomake.js", "maker.js"):
             with open(os.path.join(web, name), encoding="utf-8") as f:
                 src = f.read()
             names = re.findall(r"^\s{2}(?:async\s+)?function\s+(\w+)\s*\(", src, re.M) + re.findall(r"^\s{2}(?:const|let)\s+(\w+)\s*=", src, re.M)
@@ -141,6 +141,28 @@ class CaptureHelper(TempCase):
         else:
             os.environ[self.helper.HELPER_ENV] = self.old
         super().tearDown()
+
+    def test_helper_files_tidied(self):
+        """(Part 9) the tracker closing takes a half-sent video's and a job's files out of %TEMP%, and ones a tracker
+        that stopped without closing left a day or more ago go when the next upload starts (a temporary folder stands
+        in for %TEMP%)."""
+        h = self.helper
+        tmpdir = os.path.join(self.tmp, "temp")
+        os.makedirs(tmpdir)
+        with mock.patch.object(tempfile, "tempdir", tmpdir):
+            old, new, other = (os.path.join(tmpdir, n) for n in ("studio-up-abc_1.part", "studio-helper-xyz.json", "studio-up-keep.txt"))
+            for p in (old, new, other):
+                open(p, "wb").close()
+            os.utime(old, (time.time() - 2 * 86400,) * 2)
+            a = h.upload_part(self.folder, {"index": 0, "data": base64.b64encode(b"x" * 10).decode()})
+            self.assertEqual((os.path.exists(old), os.path.exists(new), os.path.exists(other)), (False, True, True))
+            part = h._uploads[a["token"]]["path"]
+            self.assertEqual(os.path.dirname(part), tmpdir)
+            out = os.path.join(tmpdir, "studio-helper-job.json")
+            open(out, "wb").close()
+            with mock.patch.dict(h._job, {"out": out}), mock.patch.dict(h._proc, {"p": None}):
+                h._at_exit()
+            self.assertEqual((os.path.exists(part), os.path.exists(out), h._uploads), (False, False, {}))
 
     def test_video_in_pieces(self):
         mp4 = b"\x00\x00\x00\x18ftypmp42" + bytes(range(256)) * 20
@@ -3194,7 +3216,7 @@ class StudioRoutes(TempCase):
                 self.headers = {"Content-Length": str(len(data) if length is None else length)}
         mp4 = bytes(4) + b"ftypisom" + bytes(500)
         asked, was = [], video._open
-        def fake(url):
+        def fake(url, watch=None):
             asked.append(url)
             if url.endswith("/moved"):
                 raise urllib.error.HTTPError(url, 302, "Found", {"Location": "https://cdn.example.com/dance.mp4"}, None)
@@ -3253,6 +3275,112 @@ class StudioRoutes(TempCase):
         conn = video._checked(http.client.HTTPConnection)("127.0.0.1", self.port)   # (the connection's own check: this PC refused)
         with self.assertRaisesRegex(video.VideoError, "internet"):
             conn.connect()
+        # (Part 9) checked before anything is sent: for https, before the TLS handshake (the server hears nothing)
+        import socket
+        import threading
+        srv, heard = socket.socket(), []
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+
+        def serve():
+            c, _ = srv.accept()
+            with c:
+                c.settimeout(5)
+                try:
+                    heard.append(c.recv(10))
+                except OSError as e:
+                    heard.append(e)
+        t = threading.Thread(target=serve, daemon=True)
+        t.start()
+        try:
+            with self.assertRaisesRegex(video.VideoError, "internet"):
+                video._checked(http.client.HTTPSConnection)("127.0.0.1", srv.getsockname()[1]).connect()
+            t.join(5)
+        finally:
+            srv.close()
+        self.assertEqual(heard, [b""])
+
+    def test_a_slow_website_is_stopped_when_the_time_is_up(self):
+        """(Part 9) the time limit covers the whole fetch, the headers too: a website sending its headers a byte at a
+        time is stopped when the time is up (1 s here, from a server on this PC, the address checks stood in for)."""
+        import socket
+        import threading
+        srv, stop = socket.socket(), threading.Event()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+
+        def serve():
+            try:
+                c, _ = srv.accept()
+            except OSError:
+                return
+            with c:
+                try:
+                    c.recv(4096)
+                    c.sendall(b"HTTP/1.1 200 OK\r\n")
+                    while not stop.is_set():
+                        c.sendall(b"X")
+                        stop.wait(0.2)
+                except OSError:
+                    pass
+        t = threading.Thread(target=serve, daemon=True)
+        t.start()
+        try:
+            with mock.patch.object(video, "check_url", lambda u: u), mock.patch.object(video, "_public", lambda h, w=None: True), \
+                    mock.patch.object(video, "addr_ok", lambda a: True), mock.patch.object(video, "MAX_SECONDS", 1):
+                t0 = time.monotonic()
+                with self.assertRaisesRegex(video.VideoError, "too slowly"):
+                    video.fetch(f"http://127.0.0.1:{srv.getsockname()[1]}/a.mp4", os.path.join(self.data, "videos"))
+                self.assertLess(time.monotonic() - t0, 5)
+        finally:
+            stop.set()
+            srv.close()
+            t.join(5)
+
+    def test_a_music_video_from_a_video_no_longer_kept(self):
+        """(Part 9) a music video started from a video the tracker no longer keeps says so, not "bad request"."""
+        project = {"v": 1, "name": "Vroom Vroom", "dur": 202.4, "cuts": [1.5], "cast": [{"sim": "0000a001", "name": "Ann", "t": 20.9}],
+                   "shots": [{"t0": 0, "t1": 1.5, "who": {"0": {"i": 0, "how": "sure", "v": 0.81}}}]}
+        code, r = self.req("POST", "/api/studio/mv/save", {"project": project, "video": "0123456789abcdef"})
+        self.assertEqual(code, 400)
+        self.assertIn("isn't there any more", r["error"])
+
+    def test_a_kept_world_isnt_used_once_a_save_added_to_it(self):
+        """(Part 9) the checker's world is kept while the game and Downloads stay as they were, but not once a save
+        has added to it (after an Undo Downloads looks as it did, though that file has gone), nor when a file
+        couldn't be opened."""
+        from studio import cc_check, savedsim
+        unreadable = []
+
+        def build(pkgs, downloads):
+            wld = cc_check.World(game=set(), premade_parts={"x"})
+            wld.downloads_unreadable = list(unreadable)
+            return wld
+        dl = os.path.join(self.data, "dl")
+        os.makedirs(dl)
+        with mock.patch.object(cc_check.World, "from_install", side_effect=build), mock.patch.object(savedsim, "game_packages", lambda i: []), \
+                mock.patch.dict(studio._saved_world, {"key": None, "world": None}):
+            a = studio._saved_sim_world(self.data, dl)
+            self.assertIs(studio._saved_sim_world(self.data, dl), a)
+            a.add_download((1, 2, 3, 4), "Sims 2 Tracker made\\x.package")
+            b = studio._saved_sim_world(self.data, dl)
+            self.assertIsNot(b, a)
+            self.assertIs(studio._saved_sim_world(self.data, dl), b)
+            unreadable.append("held.package")
+            studio._saved_world.update(key=None)
+            c = studio._saved_sim_world(self.data, dl)
+            self.assertIsNot(studio._saved_sim_world(self.data, dl), c, "one that couldn't open a file isn't kept")
+
+    def test_a_lot_reads_the_index_under_the_planners_lock(self):
+        """(Part 9) Downloads' index is brought up to date for a lot under the planner's lock, as for faces, so a new
+        index never replaces the one a face is part-way through."""
+        import threading
+        held = []
+        planner = type("P", (), {})()
+        planner._work = threading.Lock()
+        planner.install = type("I", (), {"idx": None, "ready": lambda self, d: held.append(planner._work.locked())})()
+        self.assertIs(studio.lot_planner(planner, "Downloads"), planner)
+        self.assertEqual(held, [True])
 
     def test_photo_sim_into_the_game_and_undo(self):
         """(0.73b) Put in the game: refused while the 3D files aren't read; then (the maker and the checker stood in
@@ -3686,6 +3814,124 @@ class StudioRoutes(TempCase):
                 self.req("POST", "/api/studio/mv/out", {"id": mid, "op": "end", "name": "Second"})
                 self.assertEqual(self.req("GET", f"/api/studio/mv/file?id={mid}")[1], b"two")
                 self.assertEqual(self.req("GET", f"/api/studio/mv/project?id={mid}")[1]["out"]["file"], "Second.mp4")
+
+    # ---- (1.07) the video editor's videos
+    def a_video(self, **over):
+        p = {"v": 1, "name": "The Baldwins' week", "join": {"k": "xfade", "d": 0.5}, "start": "fade", "end": "fade", "size": "1080",
+             "clips": [{"id": "c0000001", "kind": "card", "name": "", "len": 4, "in": 0, "out": 4, "text": "The Baldwins", "text2": "", "font": "plain", "colour": "white", "bg": "black"}],
+             "titles": [{"id": "f0000001", "at": 1, "dur": 3, "text": "Monday", "text2": "", "style": "low", "font": "plain", "colour": "white", "fade": True}],
+             "sounds": [{"id": "50000001", "row": "music", "src": "own:0123456789abcdef", "name": "Song", "at": 0, "in": 0, "dur": 30, "len": 200, "vol": 0.8, "fade": True}]}
+        p.update(over)
+        return p
+
+    def test_a_video_kept_and_checked(self):
+        """(1.07) a video's plan is kept in its fixed layout: defaults filled in, anything else refused, nothing written
+        outside its own folder."""
+        code, r = self.req("POST", "/api/studio/edit/save", {"project": self.a_video()})
+        self.assertEqual(code, 200)
+        vid = r["id"]
+        self.assertRegex(vid, r"^[0-9a-f]{16}$")
+        got = self.req("GET", f"/api/studio/edit/project?id={vid}")[1]
+        self.assertEqual(got["project"]["clips"][0]["cam"], "none")   # (filled in)
+        self.assertEqual(got["project"]["clips"][0]["join"], {"k": "xfade", "d": 0.5})
+        self.assertEqual((got["media"], got["out"]["size"], got["out"]["file"]), ([], 0, ""))
+        lst = self.req("GET", "/api/studio/edit/list")[1]["videos"]
+        self.assertEqual([(v["id"], v["name"], v["clips"], v["dur"]) for v in lst], [(vid, "The Baldwins' week", 1, 4.0)])
+        card = self.a_video()["clips"][0]
+        bad = [{"clips": [{**card, "kind": "film"}]}, {"clips": [{**card, "m": "0123456789abcdef.mp4"}]},
+               {"clips": [{**card, "kind": "scene"}]}, {"clips": [{**card, "kind": "pic", "m": "0123456789abcdef.mp4"}]},
+               {"clips": [{**card, "kind": "scene", "m": "../../x.mp4"}]}, {"clips": [{**card, "in": 3.95}]},
+               {"clips": [{**card, "out": 5}]}, {"clips": [{**card, "join": {"k": "spin"}}]}, {"clips": [{**card, "cam": "zoom"}]},
+               {"clips": [{**card, "extra": 1}]}, {"clips": [card, card]}, {"clips": [{**card, "id": f"c000{n:04d}", "len": 3600, "out": 3600} for n in range(2)]},
+               {"clips": [card] * 0 + [{**card, "id": "c%07d" % n} for n in range(201)]},
+               {"titles": [{"id": "t1", "at": 0, "dur": 1}]}, {"titles": [{**self.a_video()["titles"][0], "style": "huge"}]},
+               {"sounds": [{**self.a_video()["sounds"][0], "src": "/etc/passwd"}]}, {"sounds": [{**self.a_video()["sounds"][0], "dur": 300}]},
+               {"name": "x" * 81}, {"name": "a\nb"}, {"v": 2}, {"v": True}, {"size": "4k"}, {"other": 1}]
+        for over in bad:
+            with self.subTest(over=str(over)[:80]):
+                self.assertEqual(self.req("POST", "/api/studio/edit/save", {"id": vid, "project": self.a_video(**over)})[0], 400)
+        self.assertEqual(self.req("POST", "/api/studio/edit/save", {"id": "0123456789abcdef", "project": self.a_video()})[0], 400)
+        self.assertEqual(self.req("POST", "/api/studio/edit/save", {"id": "../x", "project": self.a_video()})[0], 400)
+        self.assertEqual(self.req("GET", f"/api/studio/edit/project?id={vid}")[1]["project"]["name"], "The Baldwins' week")   # (unchanged)
+        # deleted: moved aside, Undo puts it back, Clear removes it for good
+        self.assertEqual(self.req("POST", "/api/studio/edit/delete", {"id": vid})[0], 200)
+        self.assertEqual(self.req("GET", "/api/studio/edit/list")[1]["videos"], [])
+        self.assertEqual(self.req("POST", "/api/studio/edit/restore", {"id": vid})[0], 200)
+        self.assertEqual(len(self.req("GET", "/api/studio/edit/list")[1]["videos"]), 1)
+        self.assertEqual(self.req("POST", "/api/studio/edit/restore", {"id": vid})[0], 400)
+        self.req("POST", "/api/studio/edit/delete", {"id": vid})
+        self.assertEqual(self.req("POST", "/api/studio/clear", {"what": "removed"})[0], 200)
+        self.assertFalse(os.path.exists(os.path.join(self.data, "studio", "removed", "edits", vid)))
+        self.assertIn("edits", [x[0] for x in self.req("GET", "/api/studio/info")[1]["usage"]["parts"]])
+
+    def test_a_videos_clips_pictures_and_finished_file(self):
+        """(1.07) a clip's video written in pieces, then sent back whole or in a range (the preview jumps about); its
+        scene copy checked as scenes are; pictures from this PC and kept pictures; the finished video in pieces."""
+        vid = self.req("POST", "/api/studio/edit/save", {"project": self.a_video()})[1]["id"]
+        b = lambda x: base64.b64encode(x).decode()   # noqa: E731
+        code, r = self.req("POST", "/api/studio/edit/media", {"id": vid, "op": "start", "data": b(b"ftyp" + bytes(8))})
+        self.assertEqual(code, 200)
+        m = r["m"]
+        self.assertRegex(m, r"^[0-9a-f]{16}\.mp4$")
+        self.assertEqual(self.req("POST", "/api/studio/edit/media", {"id": vid, "op": "add", "m": m, "at": 12, "data": b(b"lost")})[1], {"size": 16})
+        self.assertEqual(self.req("POST", "/api/studio/edit/media", {"id": vid, "op": "add", "m": m, "at": 12, "data": b(b"ABCDEF")})[1], {"size": 18})
+        self.assertEqual(self.req("POST", "/api/studio/edit/media", {"id": vid, "op": "patch", "m": m, "at": 4, "data": b(b"zz")})[1], {"size": 18})
+        self.assertEqual(self.req("GET", f"/api/studio/edit/media?id={vid}&m={m}")[0], 400)   # (not whole yet)
+        self.assertEqual(self.req("POST", "/api/studio/edit/media", {"id": vid, "op": "end", "m": m})[1], {"m": m})
+        self.assertEqual(self.req("GET", f"/api/studio/edit/media?id={vid}&m={m}"), (200, b"ftypzz" + bytes(6) + b"ABCDEF"))
+        self.assertEqual(self.req("GET", f"/api/studio/edit/media?id={vid}&m={m}", headers={"Range": "bytes=12-13"}), (206, b"AB"))
+        self.assertEqual(self.req("GET", f"/api/studio/edit/media?id={vid}&m={m}", headers={"Range": "bytes=-2"}), (206, b"EF"))
+        self.assertEqual(self.req("GET", f"/api/studio/edit/media?id={vid}&m={m}", headers={"Range": "bytes=16-"}), (206, b"EF"))
+        self.assertEqual(self.req("GET", f"/api/studio/edit/media?id={vid}&m={m}", headers={"Range": "bytes=40-"})[0], 416)
+        # the scene it came from, checked as saved scenes are
+        self.assertEqual(self.req("POST", "/api/studio/edit/scene", {"id": vid, "m": m, "scene": a_scene()})[0], 200)
+        self.assertEqual(self.req("GET", f"/api/studio/edit/scene?id={vid}&m={m}")[1]["scene"]["name"], "Roselands at home")
+        self.assertEqual(self.req("POST", "/api/studio/edit/scene", {"id": vid, "m": m, "scene": a_scene(sims="x")})[0], 400)
+        self.assertEqual(self.req("POST", "/api/studio/edit/scene", {"id": vid, "m": "../x.mp4", "scene": a_scene()})[0], 400)
+        # pictures: a PNG or JPEG from this PC, or a picture kept with Sims (copied, so removing it there keeps the video's)
+        png = b"\x89PNG\r\n\x1a\n" + bytes(20)
+        p1 = self.req("POST", "/api/studio/edit/picture", {"id": vid, "data": b(png)})[1]["m"]
+        self.assertRegex(p1, r"^[0-9a-f]{16}\.png$")
+        self.assertEqual(self.req("GET", f"/api/studio/edit/media?id={vid}&m={p1}"), (200, png))
+        self.assertEqual(self.req("POST", "/api/studio/edit/picture", {"id": vid, "data": b(b"GIF89a" + bytes(10))})[0], 400)
+        os.makedirs(os.path.join(self.data, "studio", "pictures"), exist_ok=True)
+        with open(os.path.join(self.data, "studio", "pictures", "00000000000000aa.jpg"), "wb") as fh:
+            fh.write(b"\xff\xd8\xff\xe0" + bytes(10))
+        with open(os.path.join(self.data, "studio", "kept.json"), "w", encoding="utf-8") as fh:
+            json.dump([{"id": "00000000000000aa", "guids": ["0000a001"], "hood": "1~N001", "made": 5}, {"id": "../x"}], fh)
+        self.assertEqual(self.req("GET", "/api/studio/edit/pictures")[1]["pictures"], [{"id": "00000000000000aa", "made": 5, "guids": ["0000a001"], "hood": "1~N001"}])
+        p2 = self.req("POST", "/api/studio/edit/picture", {"id": vid, "kept": "00000000000000aa"})[1]["m"]
+        self.assertRegex(p2, r"^[0-9a-f]{16}\.jpg$")
+        self.assertEqual(self.req("POST", "/api/studio/edit/picture", {"id": vid, "kept": "../pictures/x"})[0], 400)
+        self.assertEqual(self.req("POST", "/api/studio/edit/mv", {"id": vid, "mv": "0123456789abcdef"})[0], 400)
+        for path in (f"/api/studio/edit/media?id={vid}&m=..%2Fproject.json", f"/api/studio/edit/media?id={vid}&m=0123456789abcdef.mp4",
+                     f"/api/studio/edit/scene?id={vid}&m={p1}", "/api/studio/edit/file?id=" + vid, "/api/studio/edit/nothing"):
+            with self.subTest(path=path):
+                self.assertIn(self.req("GET", path)[0], (400, 404))
+        # a plan naming them is kept; the finished video, written in pieces and carried on, then given back whole
+        clips = [{"id": "c0000002", "kind": "scene", "m": m, "name": "Hug", "len": 6, "in": 1, "out": 5, "sound": True},
+                 {"id": "c0000003", "kind": "pic", "m": p1, "name": "", "len": 4, "in": 0, "out": 4, "cam": "in"}]
+        self.assertEqual(self.req("POST", "/api/studio/edit/save", {"id": vid, "project": self.a_video(clips=clips)})[0], 200)
+        self.assertEqual(sorted(self.req("GET", f"/api/studio/edit/project?id={vid}")[1]["media"]), sorted([m, p1, p2]))
+        self.assertEqual(self.req("POST", "/api/studio/edit/out", {"id": vid, "op": "start", "data": b(b"head")})[1], {"size": 4})
+        self.assertEqual(self.req("POST", "/api/studio/edit/out", {"id": vid, "op": "add", "at": 4, "data": b(b"AB"), "state": {"frames": 2}})[1], {"size": 6})
+        self.assertEqual(self.req("GET", f"/api/studio/edit/project?id={vid}")[1]["out"]["state"], {"frames": 2})
+        self.assertEqual(self.req("POST", "/api/studio/edit/out", {"id": vid, "op": "add", "at": 9, "data": b(b"x")})[0], 400)
+        self.assertEqual(self.req("POST", "/api/studio/edit/out", {"id": vid, "op": "end", "name": "Week/../one"})[1], {"file": "Week..one.mp4"})
+        self.assertEqual(self.req("GET", f"/api/studio/edit/file?id={vid}"), (200, b"headAB"))
+        self.assertEqual(self.req("GET", "/api/studio/edit/list")[1]["videos"][0]["file"], "Week..one.mp4")
+        # media nothing names goes a day after it was last used: a save that names a file marks it used (a clip added
+        # long ago, taken out today, can still come back with Undo today)
+        from studio import videoedit
+        eds = videoedit.Edits(os.path.join(self.data, "studio"))
+        old = time.time() - 2 * 86400
+        for f in (p2, m, m[:-4] + ".json"):
+            os.utime(os.path.join(eds.root, vid, "media", f), (old, old))
+        self.assertEqual(self.req("POST", "/api/studio/edit/save", {"id": vid, "project": self.a_video(clips=clips)})[0], 200)
+        self.assertEqual(sorted(self.req("GET", f"/api/studio/edit/project?id={vid}")[1]["media"]), sorted([m, p1]))
+        self.assertTrue(os.path.isfile(os.path.join(eds.root, vid, "media", m[:-4] + ".json")))
+        self.assertEqual(self.req("POST", "/api/studio/edit/save", {"id": vid, "project": self.a_video(clips=clips[1:])})[0], 200)
+        self.assertEqual(sorted(self.req("GET", f"/api/studio/edit/project?id={vid}")[1]["media"]), sorted([m, p1]))   # (taken out today: kept)
 
 
 if __name__ == "__main__":

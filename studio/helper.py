@@ -82,6 +82,7 @@ def upload_part(folder, body):
         if tok is None:
             if idx != 0:
                 raise HelperError("that piece of the video isn't what the Studio sends")
+            _sweep_left()
             if len(_uploads) >= 2:   # (no more than two half-sent videos at once)
                 _drop(min(_uploads, key=lambda k: _uploads[k]["at"]))
             fd, path = tempfile.mkstemp(prefix="studio-up-", suffix=".part")
@@ -149,7 +150,37 @@ def _kill_tree(p):
             pass
 
 
-atexit.register(lambda: _kill_tree(_proc["p"]))   # (the tracker closing stops a run still going)
+def _at_exit():
+    """The tracker closing stops a run still going and (Part 9) takes its files out of %TEMP%: half-sent videos (up to
+    200 MB each) and a job's answer and picks that the page never asked for."""
+    _kill_tree(_proc["p"])
+    with _lock:
+        for tok in list(_uploads):
+            _drop(tok)
+        _forget_out()
+
+
+atexit.register(_at_exit)
+
+LEFT = (re.compile(r"studio-up-[A-Za-z0-9_]+\.part"), re.compile(r"studio-(?:picks|helper)-[A-Za-z0-9_]+\.json"))
+
+
+def _sweep_left(older=24 * 3600):
+    """(Part 9) Files of these kinds a tracker that stopped without closing (a crash, a power cut) left in %TEMP%, a day
+    old or more: no upload or job lasts that long, so none is another copy's that's still running."""
+    folder, now = tempfile.gettempdir(), time.time()
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return
+    for n in names:
+        if any(p.fullmatch(n) for p in LEFT):
+            path = os.path.join(folder, n)
+            try:
+                if os.path.isfile(path) and now - os.path.getmtime(path) > older:
+                    os.remove(path)
+            except OSError:
+                pass
 
 
 def _forget_out():
@@ -197,6 +228,7 @@ def start(folder, body):
             raise HelperError("the people picked couldn't be given to the helper") from None
     with _lock:
         _sweep_uploads()
+        _sweep_left()
         if _job.get("state") == "running":
             if pk:
                 os.remove(pk)

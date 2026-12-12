@@ -5,13 +5,15 @@ import shutil
 import time
 import unittest
 
-from helpers import TempCase, make_hood, read_marker
+from helpers import TempCase, make_hood, read_marker, wait_for
 
 import hoodversions
 import savebackup
 
 
-class VersionTests(TempCase):
+class VersionBase(TempCase):
+    """A game folder with one neighbourhood and its Manager; no tests of its own (audit Part 9: the crash tests
+    inherited every VersionTests test, so 17 ran twice)."""
     def setUp(self):
         super().setUp()
         self.live = make_hood(self.hoods_dir, self.CODE, "original")
@@ -30,6 +32,14 @@ class VersionTests(TempCase):
     def backup_live(self):
         name = savebackup.make_backup(self.live, self.data, self.home, "Pleasantview", keep=10)
         return name
+
+    def game_original(self):
+        """The game's own untouched copy, as in its install folder."""
+        install = os.path.join(self.tmp, "install")
+        self.originals[self.CODE] = make_hood(install, self.CODE, "maxis")
+
+
+class VersionTests(VersionBase):
 
     def test_new_version_leaves_the_game_alone(self):
         self.vm.copy_live(self.home, "Copy A")
@@ -76,11 +86,6 @@ class VersionTests(TempCase):
         [v] = self.stored()
         self.assertEqual(read_marker(self.vm.stored_path(v), self.CODE), "original")
         self.assertEqual(read_marker(self.live, self.CODE), "played-on", "the game isn't changed")
-
-    def game_original(self):
-        """The game's own untouched copy, as in its install folder."""
-        install = os.path.join(self.tmp, "install")
-        self.originals[self.CODE] = make_hood(install, self.CODE, "maxis")
 
     def test_fresh_maxis_start(self):
         self.game_original()
@@ -236,11 +241,7 @@ class VersionTests(TempCase):
         self.assertEqual(self.stored(), [])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
-class CrashTests(VersionTests):
+class CrashTests(VersionBase):
     """Audit batch A2.5: a damaged journal is kept aside (D5), a move that can't be settled stays listed (D5), and a
     crash between moving a version's folder and updating the tracker's records is put right (VB3)."""
     def test_a_damaged_journal_is_kept_aside(self):
@@ -350,3 +351,214 @@ class CrashTests(VersionTests):
         self.manager().recover()
         self.assertEqual([v["state"] for v in self.store.versions(self.home)], ["stored"])
 
+
+class CutShortThenChangedTests(VersionBase):
+    """Audit Part 9 #1 and #2: a change cut short (a power cut), then another change before recovery ran, could delete
+    a neighbourhood for good or move one version's history onto another. Recovery now runs before any change, keeps
+    both folders when it can't tell, and only finishes a step on the folder it moved."""
+
+    def watched(self):
+        """A Manager with a stand-in watcher, for start() (a change in the background, as the page runs it)."""
+        import threading
+        import types
+        w = types.SimpleNamespace(scan_lock=threading.Lock(), _backup_lock=threading.Lock(), scan_once=lambda: None)
+        vm = self.manager(watcher=w)
+        vm._find_originals = lambda installs=None: self.originals
+        return vm
+
+    def run_change(self, vm, title, fn, *args):
+        vm.start(title, fn, *args)
+        wait_for(lambda: not vm.job.get("running"), title)
+        return vm.job
+
+    def restore_cut_short(self):
+        """A restore cut short just after the neighbourhood in the game moved to its work folder."""
+        work = os.path.join(self.data, hoodversions.ROOT_NAME, "_restoring-" + hoodversions.new_id())
+        replaced = os.path.join(work, "_replaced", self.CODE)
+        os.makedirs(os.path.dirname(replaced))
+        os.rename(self.live, replaced)
+        self.vm.journal(add={"kind": "restore", "path": self.live, "work": work})   # as 7.83 wrote it (no "home")
+        return work, replaced
+
+    def test_recovery_never_deletes_the_neighbourhood_a_restore_replaced(self):
+        """The reviewer's case: before recovery ran, another folder was put in the game. Both are kept now, the one
+        the restore replaced as a stored version the player can see."""
+        work, replaced = self.restore_cut_short()
+        make_hood(self.hoods_dir, self.CODE, "maxis")   # put there before recovery ran
+        self.manager().recover()
+        self.assertEqual(read_marker(self.live, self.CODE), "maxis", "the game's folder is left alone")
+        [kept] = self.stored()
+        self.assertEqual(read_marker(self.vm.stored_path(kept), self.CODE), "original", "the replaced one is kept")
+        self.assertIn("kept when a restore was cut short", kept["name"])
+        self.assertTrue(any("restore was cut short" in e["text"]
+                            for e in self.store.version_history(hoodversions.shelf_key(kept["id"]))))
+        self.assertFalse(os.path.exists(work))
+        self.assertEqual(self.vm.journal(), [])
+
+    def test_a_change_finishes_a_cut_short_restore_first(self):
+        """A Fresh Maxis start asked for while the restore is still unfinished puts the neighbourhood back first,
+        then stores it as usual: nothing is lost."""
+        self.restore_cut_short()
+        self.game_original()
+        vm = self.watched()
+        job = self.run_change(vm, "Fresh Maxis start", vm.maxis, self.home, "Mine")
+        self.assertTrue(job["ok"], job)
+        self.assertEqual(read_marker(self.live, self.CODE), "maxis")
+        [mine] = self.stored()
+        self.assertEqual((mine["name"], read_marker(self.vm.stored_path(mine), self.CODE)), ("Mine", "original"))
+        self.assertEqual(self.vm.journal(), [])
+
+    def test_a_restore_that_finds_another_folder_in_the_game_keeps_its_work_folder(self):
+        """In the restore itself: the backup couldn't go in because a folder appeared in the game meanwhile, and
+        putting the old one back failed for the same reason. The old one stays in the work folder (and listed)."""
+        bk = self.backup_live()
+        real = hoodversions.move_tree
+        calls = []
+
+        def move(src, dst, *a, **k):
+            calls.append(src)
+            real(src, dst, *a, **k)
+            if len(calls) == 1:
+                make_hood(self.hoods_dir, self.CODE, "someone else's")
+        hoodversions.move_tree = move
+        try:
+            with self.assertRaises(ValueError):
+                self.vm.restore(self.home, bk)
+        finally:
+            hoodversions.move_tree = real
+        [entry] = self.vm.journal()
+        self.assertEqual(read_marker(os.path.join(entry["work"], "_replaced", self.CODE), self.CODE), "original")
+
+    def put_cut_short(self):
+        """X in the game, Y stored with a history of its own; X stored, then put back with the power going just
+        after its folder moved (before the records changed). Returns (X's id, Y's id)."""
+        self.vm.copy_live(self.home, "Y")
+        [y] = self.stored()
+        make_hood(os.path.dirname(self.vm.stored_path(y)), self.CODE, "Y")
+        with self.store.lock, self.store.conn:
+            self.store.conn.execute("UPDATE families SET name='Pleasant' WHERE hood=?", (hoodversions.shelf_key(y["id"]),))
+        xid = self.vm._store_live(self.home, "X")
+        time.sleep(0.05)   # the step starts after Y's files were written
+
+        def power_cut(old, new):
+            raise KeyboardInterrupt
+        real, calls = hoodversions.move_tree, []
+
+        def move(src, dst, *a, **k):
+            calls.append(src)
+            if len(calls) > 1:
+                raise OSError("the PC is off")   # so the undo can't run either
+            return real(src, dst, *a, **k)
+        self.store.rekey, hoodversions.move_tree = power_cut, move
+        try:
+            with self.assertRaises(KeyboardInterrupt):
+                self.vm._put_live(xid)
+        finally:
+            hoodversions.move_tree = real
+            del self.store.rekey
+        self.assertEqual(read_marker(self.live, self.CODE), "original")
+        self.assertEqual([i["kind"] for i in self.vm.journal()], ["put"])
+        return xid, y["id"]
+
+    def test_recovery_doesnt_put_one_versions_history_on_another(self):
+        """The reviewer's case: a Switch to Y ran before recovery (now refused, see the next test). Recovery used to
+        delete Y's history, put X's on Y and mark both live; now the step is held and nothing is moved."""
+        xid, yid = self.put_cut_short()
+        vm = self.manager()
+        vm.switch(yid, store_as="was X?")   # straight in, not through start()
+        self.assertEqual(self.families(self.home), ["Pleasant"])
+        vm.recover()
+        self.assertEqual(self.families(self.home), ["Pleasant"], "Y keeps its own history")
+        self.assertEqual([v["name"] for v in self.store.versions(self.home) if v["state"] == "live"], ["Y"])
+        self.assertEqual(self.store.version(xid)["state"], "stored")
+        self.assertEqual([bool(i.get("held")) for i in vm.journal()], [True], "kept for a look, never acted on")
+        self.assertFalse(vm.needs_recovery())
+        vm.recover()
+        self.assertEqual(self.families(self.home), ["Pleasant"])
+
+    def test_a_change_finishes_a_cut_short_put_first(self):
+        xid, yid = self.put_cut_short()
+        vm = self.watched()
+        job = self.run_change(vm, "Put a version in the game", vm.switch, yid, None)
+        self.assertTrue(job["ok"], job)
+        self.assertEqual(read_marker(self.live, self.CODE), "Y")
+        self.assertEqual(self.families(self.home), ["Pleasant"])
+        x = self.store.version(xid)
+        self.assertEqual((x["state"], read_marker(vm.stored_path(x), self.CODE)), ("stored", "original"))
+        self.assertEqual(self.families(hoodversions.shelf_key(xid)), ["Goth"], "X's history went with it")
+        self.assertEqual(vm.journal(), [])
+
+    def test_a_change_waits_while_a_step_cant_be_finished(self):
+        aside = self.live + ".moving"
+        make_hood(os.path.dirname(aside), os.path.basename(aside), "half")
+        self.vm.journal(add={"kind": "move", "src": self.live, "aside": aside, "dst": os.path.join(self.tmp, "gone", self.CODE)})
+        vm = self.watched()
+        job = self.run_change(vm, "Making a new version", vm.copy_live, self.home, "Copy")
+        self.assertFalse(job["ok"])
+        self.assertTrue(job["message"].startswith("Couldn't start: "), job["message"])
+        self.assertEqual(self.stored(), [], "nothing was done")
+        self.assertFalse(vm.recovering)
+        # (Part 9 review) it doesn't block for good: at its third try the step is held, kept, and the change goes ahead
+        self.assertFalse(self.run_change(vm, "Making a new version", vm.copy_live, self.home, "Copy")["ok"])
+        job = self.run_change(vm, "Making a new version", vm.copy_live, self.home, "Copy")
+        self.assertTrue(job["ok"], job["message"])
+        [held] = vm.journal()
+        self.assertIn("3 tries", held["held"])
+        self.assertTrue(os.path.isdir(aside), "the held step's folder is kept")
+
+    def test_a_spare_copy_is_tidied_after_its_copy_moved_on(self):
+        """Audit Part 9 #6: the copy finished, the old copy's removal was cut short, and the copy was moved on (a
+        restore's work folder deleted, a version switched back) before the next start: N001.moving stayed for good."""
+        aside = self.live + ".moving"
+        make_hood(os.path.dirname(aside), os.path.basename(aside), "spare")
+        self.vm.journal(add={"kind": "move", "src": self.live, "aside": aside, "dst": os.path.join(self.tmp, "gone", self.CODE),
+                             "copied": True})
+        self.vm.recover()
+        self.assertFalse(os.path.exists(aside))
+        self.assertEqual(read_marker(self.live, self.CODE), "original")
+        self.assertEqual(self.vm.journal(), [])
+
+    def test_a_cross_drive_move_notes_when_its_copy_checked_out(self):
+        real_rename, real_rmtree = os.rename, hoodversions.shutil.rmtree
+        dst = os.path.join(self.tmp, "other", self.CODE)
+        seen = []
+
+        def rename(a, b, *k):
+            if os.path.normcase(a) == os.path.normcase(self.live) and os.path.normcase(b) == os.path.normcase(dst):
+                raise OSError(18, "another drive")   # errno.EXDEV
+            return real_rename(a, b, *k)
+
+        def rmtree(p, *a, **k):
+            if p.endswith(".moving"):
+                seen.extend(i.get("copied") for i in self.vm.journal())
+                return   # a file held open: the spare copy stays
+            return real_rmtree(p, *a, **k)
+        hoodversions.os.rename, hoodversions.shutil.rmtree = rename, rmtree
+        try:
+            hoodversions.move_tree(self.live, dst, journal=self.vm.journal)
+        finally:
+            hoodversions.os.rename, hoodversions.shutil.rmtree = real_rename, real_rmtree
+        self.assertEqual(seen, [True])
+        self.assertEqual([i.get("copied") for i in self.vm.journal()], [True])
+        self.vm.recover()
+        self.assertFalse(os.path.exists(self.live + ".moving"))
+        self.assertEqual(read_marker(dst, self.CODE), "original")
+
+    def test_a_new_version_that_cant_be_listed_leaves_no_folder(self):
+        """Audit Part 9 #8: a database step failing after the copy left a full-size folder nothing listed."""
+        def busy(*a, **k):
+            raise RuntimeError("database is locked")
+        self.store.copy_hood_data = busy
+        try:
+            with self.assertRaises(RuntimeError):
+                self.vm.copy_live(self.home, "Copy")
+        finally:
+            del self.store.copy_hood_data
+        root = os.path.join(self.data, hoodversions.ROOT_NAME)
+        self.assertEqual([n for n in os.listdir(root) if not n.startswith("_")] if os.path.isdir(root) else [], [])
+        self.assertEqual(self.stored(), [])
+        self.assertEqual(read_marker(self.live, self.CODE), "original")
+
+
+if __name__ == "__main__":
+    unittest.main()

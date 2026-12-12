@@ -1,5 +1,5 @@
 """3D plan, Part 6 item 4: damaged game files can't hang or crash any reader. Every reader of the game's files
-(packages, character files, neighbourhoods, backups and the Live link's files) is given 400 damaged made-up files of
+(packages, character files, neighbourhoods, backups, the Live link's files and the game's own logs) is given 400 damaged made-up files of
 its kind, each read within a processor-time limit (tools/reader_fuzz.py; the same run on copies of real files is
 `py tools\\reader_fuzz.py <copy of a game's user folder>`). Seeded, so a failure repeats."""
 import json
@@ -97,6 +97,15 @@ class ReaderFuzz(unittest.TestCase):
                  "notes.jsonl": lines({"t": 1_780_000_400, "note": "hello"})}
         self.run_.live(files, CASES)
         self.done("live")
+
+    def test_game_logs_and_program_header(self):
+        import test_stability as ts
+        files = {"PC-config-log.txt": ts.UC_LOG.format(force=12010, video=4003463168).replace("\n", "\r\n").encode(),
+                 "OTHER-config-log.txt": ts.LEGACY_LOG.encode(),
+                 "Sims2Exception 2026.12.11 22.40.03.txt": ts.crash_text(mem=3912448, hood="Pleasantview", lot="Goth").encode(),
+                 "program.exe": ts.pe_header(0x0122)}
+        self.run_.logs(files, CASES)
+        self.done("logs")
 
     def test_a_hang_or_a_stray_error_is_found(self):
         """The harness itself: what it's there to catch is caught."""

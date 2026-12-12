@@ -81,6 +81,18 @@ class FixCheck(unittest.TestCase):
         self.assertEqual(gamemods.install_kind(r"D:\SteamLibrary\steamapps\common\The Sims 2 Legacy Collection"), "legacy-steam")
         self.assertEqual(gamemods.install_kind(r"C:\Games\The Sims 2"), "disc")
 
+    def test_an_ultimate_copy_under_a_legacy_folder_is_told_by_its_contents(self):
+        """Part 9: "legacy" anywhere in the path gave TS2 Extender's Legacy download to an Ultimate Collection copy."""
+        root = os.path.join(self.tmp, "Legacy", "The Sims 2 Ultimate Collection")
+        for pack in (("Double Deluxe", "Base"), ("Fun with Pets", "SP9")):
+            os.makedirs(os.path.join(root, *pack, "TSData"))
+        self.assertEqual(gamemods.install_kind(root), "ultimate-ea")
+        self.assertEqual(gamemods.extender_zip(gamemods.install_kind(root)), "UC")
+        legacy = os.path.join(self.tmp, "Ultimate games", "steamapps", "common", "The Sims 2 Legacy Collection")
+        for pack in ("Base", "EP1", "EP9", "SP1"):
+            os.makedirs(os.path.join(legacy, pack, "TSData"))
+        self.assertEqual(gamemods.install_kind(legacy), "legacy-steam")
+
     def test_manual_tick(self):
         root = self.install("UC", {}, pack=("Fun with Pets", "SP9"))
         self.assertIsNone(gamemods.scan(root)["fix"])

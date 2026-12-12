@@ -1532,20 +1532,43 @@ class Face3dTests(unittest.TestCase):
 
     def test_the_neck_seam_is_welded_to_the_heads_ring(self):
         # 7.74: an outfit's points on the head's neck ring take the head's bone weights, so the two can't part
-        class Head:
-            v = [(0.0, 0.0, 1.50), (0.01, 0.0, 1.50), (0.0, 0.0, 1.60)]
-        class Mesh:
-            v = [(0.0005, 0.0, 1.50), (0.2, 0.0, 1.50), (0.0, 0.0, 1.30)]
+        class Part:
+            def __init__(self, v):
+                self.v = v
+        Head = Part([(0.0, 0.0, 1.50), (0.01, 0.0, 1.50), (0.0, 0.0, 1.60)])
+        Mesh = Part([(0.0005, 0.0, 1.50), (0.2, 0.0, 1.50), (0.0, 0.0, 1.30)])
         from unittest import mock
         weights = {id(Head): [[(5, 1.0)], [(5, 1.0)], [(6, 1.0)]], id(Mesh): [[(4, 0.5), (5, 0.5)], [(4, 1.0)], [(3, 1.0)]]}
         with mock.patch.object(face3d, "skin", lambda m: (weights[id(m)], None)), \
                 mock.patch.object(face3d, "neck_weights", lambda h: [0.0, 0.0, 1.0]):
-            face3d._WELDS.clear()
             self.assertEqual(face3d.seam_weld(Mesh, Head), {0: [(5, 1.0)]}, "only the point on the ring, given the head's weights")
         with mock.patch.object(face3d, "skin", lambda m: None):
-            face3d._WELDS.clear()
-            self.assertEqual(face3d.seam_weld(Mesh, Head), {}, "nothing without bone data")
-        face3d._WELDS.clear()
+            self.assertEqual(face3d.seam_weld(Mesh, Head), {0: [(5, 1.0)]}, "kept on the mesh for that head")
+            self.assertEqual(face3d.seam_weld(Part(Mesh.v), Head), {}, "nothing without bone data")
+
+    def test_a_neck_weld_belongs_to_its_own_pair(self):
+        # Part 9: welds were kept by id() of the two meshes, so a new pair at a freed pair's addresses got the old
+        # weld; now each outfit mesh keeps its own, with the head it was made for, and only a few
+        from unittest import mock
+        class Part:
+            def __init__(self, v):
+                self.v = v
+        mesh, head, other = Part([(0.0, 0.0, 1.5)]), Part([(0.0, 0.0, 1.5)]), Part([(0.0, 0.0, 1.5)])
+        mesh.__dict__["_welds"] = {id(other): (head, {0: [(9, 1.0)]})}   # (as if another head had had other's id)
+        with mock.patch.object(face3d, "skin", lambda m: None):
+            self.assertEqual(face3d.seam_weld(mesh, other), {}, "a weld made for another head isn't handed out")
+            for _ in range(face3d.WELDS_KEPT + 5):
+                face3d.seam_weld(mesh, Part([(0.0, 0.0, 1.5)]))
+        self.assertLessEqual(len(mesh._welds), face3d.WELDS_KEPT)
+        self.assertFalse(hasattr(face3d, "_WELDS"), "no weld kept apart from its meshes")
+
+    def test_a_kept_answer_with_a_dropped_texture_is_made_again(self):
+        # Part 9: past the texture budget the oldest pictures go; a kept answer pointing at one is made again
+        planner = type("P", (), {})()
+        planner.pngs = {"ob-a": b"x"}
+        self.assertTrue(face3d.textures_kept(planner, {"body": {"parts": [{"mesh": {}, "tex": "ob-a"}]}, "hair": None}))
+        self.assertFalse(face3d.textures_kept(planner, {"body": {"parts": [{"tex": "ob-a"}]}, "hair": {"parts": [{"tex": "ob-b"}]}}))
+        self.assertTrue(face3d.textures_kept(planner, None))
 
     def test_face_pose_animations_read(self):
         # the shape of the game's facepose animations: names, a record per channel, then the keys at the end
@@ -1712,7 +1735,8 @@ class Face3dTests(unittest.TestCase):
     def test_character_files_remembered_and_checked(self):
         from unittest import mock
         looks = []
-        with mock.patch.object(face3d, "hood_characters", side_effect=lambda d: (looks.append(d), face3d._CHAR_FILES.__setitem__(
+        # (Part 9) an earlier test may have remembered hoodX's files already: start from nothing remembered
+        with mock.patch.dict(face3d._CHAR_FILES, clear=True), mock.patch.object(face3d, "hood_characters", side_effect=lambda d: (looks.append(d), face3d._CHAR_FILES.__setitem__(
                 os.path.normcase(os.path.abspath(d)), {"0000000a": "a.package"}))[1] or {"0000000a": "a.package"}), \
                 mock.patch.object(face3d, "_file_guid", side_effect=lambda f: "0000000a" if f == "a.package" else None):
             self.assertEqual(face3d.character_file("hoodX", "0000000A"), "a.package")

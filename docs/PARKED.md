@@ -9,75 +9,29 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
+Everything waiting here and in the other ready lists went out in 7.84 (12 Dec 2026). Since then:
 - **Make for the game** in Studio: new colours of any hairstyle or clothes for Create-a-Sim, in one colour or two as
   streaks, ombré or tips, with a pattern, your own picture or your own painting on top, shown in 3D as you change
   it. Each is checked and goes in the game with Undo, in a smaller file than before. New colours of the game's
   furniture too, for Buy mode. (Make for the game, stage 1)
 - Everything Studio put in the game (colours, Sims in the Sim Bin, songs) is listed in one place in Make for the
   game, each with Undo. (Make for the game, stage 1)
-- A Sim's page shows their lifetime happiness, with how far it is to the next Aspiration Benefit Point, and the
-  points each want and fear pays. Children's wants now show too.
-- 3D animations play with the game's own timing and smooth curves, so dances, poses and interactions move as they
-  do in the game. (Studio 1.04)
-- Hands in two-Sim poses go where the game puts them: on the other Sim's back, neck, shoulder or hand, and a puppy or
-  kitten is put down without the hand falling short. Relaxing in bed and lounging rest the hands on the Sim's own
-  tummy, hip or head. (Studio 1.04)
-- Elders stand upright in the poses they borrow from adults, as they do in the game, and can rub an elbow, rub a hand
-  or ease a stiff neck. Adults and elders can cry. (Studio 1.04)
-- More Body poses in 3D faces: the personality poses (active, mean, nice, serious, shy, sloppy) where a hand rests on
-  the Sim's own hip or thigh, and two-Sim moves play in full at the first Sim's pace. (Studio 1.04)
-- Animations change smoothly, fading into the next over a quarter of a second as in the game, and a one-off (a shrug,
-  a hug) holds its last pose until you play it again. Couple portraits stand as the game stands them, the second Sim
-  on the first one's left. (Studio 1.04)
-- Hands resting on a knee or thigh land on it (sitting with legs crossed, praising a pet), and elders can rub a sore
-  knee. A baby held up to bounce, nuzzle or pat on the back sits up on the shoulder, where the game holds it. (Studio 1.04)
-- Children sit on chairs in their own seated poses in the photo studio, and a pet's back leg swings from the hip
-  when you drag its paw. (Studio 1.04)
-- A pillow fight in Scene has the game's own pillows, held by both corners, rather than two empty hands held together.
-  (Studio 1.04)
-- Scene has a crib: a baby can lie in it awake, asleep or crying, as in the game. (Studio 1.04)
-- In Scene a teen or older can put a baby in the crib, lift them out and carry them, or tuck them in, with the
-  game's own animations. (Studio 1.05)
-- Tossing a cat, puppy or kitten in the air plays the whole toss, as the game does: picked up, thrown twice and put
-  down. A cat can play dead, which used to fail. (Studio 1.05)
-- A puppy or kitten can be carried against the chest, as the animal officer carries them. (Studio 1.05)
-- Small fixes in Studio: the song upload and Mod The Sims bars show their real progress, Scene's busy bar no longer
-  shows made-up percentages, the photo box shows the height of the size chosen, Babies has one First-Born mode box,
-  Back says Babies and Faces, and a music video asks before a change throws away copied movement. (Studio 1.04)
-- Fixes from a code review: a child sitting on a chair no longer has both hands turned the wrong way round; Stop
-  ends a game-style dance from the pose the Sim is really in; a scene with an old couple pose whose partner has
-  gone saves again; lots read again after a game file couldn't be read; a music video keeps the same grain when
-  carried on later. (Studio 1.05)
-- Dining chairs, bar stools and the Murphy bed stand on the floor at the game's own height, in Scene and on lots;
-  they were drawn sunk into it. Six pieces that gave an error when picked (two double beds, a single bed, a
-  fireplace and two floor lamps) now draw. (Studio 1.05)
-- Lots saved by the base game show all their furniture, doors and windows (they store things the older way, which
-  was skipped). The first lot opened after a start is as quick as the ones after it. (Studio 1.05)
-- Double-clicking a lot moves the scene to the ground or floor under the pointer, on any storey: a slope, a porch
-  on a foundation or a balcony upstairs. A bowl being eaten from sits on the table's own place for it. (Studio 1.05)
-- Scene has a hot tub. Sims can soak, chat, lean back or float in any of its four corner seats, as the game seats them.
-  Sims can also sit cross-legged on the floor, as at a campfire. (Studio 1.05)
-- At sunset or night, a lot's lamps are switched on: their shades and bulbs show the game's lit pictures.
-  (Studio 1.05)
-- A door on a lot opens as a Sim stands in the doorway and shuts again when they move off. Ceiling fans turn, and
-  flames, stereo lights and pinball scores move. (Studio 1.05)
-- Custom content on a lot is drawn: things, floors, wallpapers, fences and roofs from your Downloads folder.
-  (Studio 1.05)
-- Floors beside a diagonal wall are drawn in both their coverings, so they meet along the wall instead of in steps.
-  (Studio 1.05)
-- **Part 6 of the 3D plan (the game's own rules):**
-  - "Ages and birthdays now count down the way the game does. The tracker was reading each life stage's full length
-    instead of the days left, so "grows up in" never went down. A Sim with 2 days left grows up after 3 more Sim
-    days, and "now" means they're due. Rotation's Sim days and Live's days since the save count properly too."
-  - "Live link 19 reads the age countdown while you play. Press “Update the Live link”, then restart the game."
-  - "Job performance words follow the game's rules: promotion possible above 15 and certain from 45, demotion below
-    −30, fired at −60. Teen and elder part-time jobs show their 3 levels, pet jobs their 4, and a pet's page shows
-    the game's own text for the command it needs next."
-  - "Friends, best friends and enemies follow the game's own marks, so a Sim's page matches their Relationships
-    panel in the game."
-  - "Live names each Sim's aspiration meter by the game's levels: Platinum, Gold, OK, Low and Near failure."
-  - "The Timeline says “New baby” for a newborn, and a Sim who dies no longer also shows as leaving their partner
-    and household."
+
+## What's new lines ready (video editor, Studio 1.07)
+
+- "Studio has a video editor: Videos, in the side bar. Put Scene clips, music videos, pictures, titles and music
+  together, trim and reorder them, join them with cross-fades, and save the whole thing as one MP4." (Studio 1.07)
+- "In Scene, Save picture has Add to my video: the timeline, what's playing or a still picture becomes a clip of your
+  video, drawn frame by frame so nothing is skipped." (Studio 1.07)
+- Tour steps: the video editor's own Help tour (picture, timeline, Add…, a join, Make the video).
+
+## Video editor: later
+
+- **Your own video files** (phone clips and other MP4s), as clips. Set aside by the owner's choice on 12 Dec 2026
+  ("later, not now"): only Scene clips and Studio's music videos go in at first. It needs a size and length limit and
+  a check that the file is a plain MP4 the page can read.
+- **Cross-fades between a music video's own shots** stay in Known issues: the music video maker keeps the song's own
+  cuts. A music video can be cut up and joined in the editor instead.
 
 ## Small tidy-ups
 
@@ -89,43 +43,6 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
   which of two clashing files the game really uses (names in brackets or with _ load later than it used to say),
   and Load last picks names that really load last. It also points out a file that lists the same part twice,
   and a Downloads folder on a memory stick, where it can't tell which clashing file wins." Take this off when that release is made.
-
-## What's new lines ready (3D plan, B: faces and photo Sims)
-
-For the next release that includes Studio; the owner decides when. Take each off when it's released.
-- "Studio: Create-a-Sim view opens where the game's own camera does for each age, toddlers included, zooms in and
-  out as far as the game's, and is kept with a saved scene."
-- "Studio: changing a photo Sim's hair colour keeps their hairstyle, in the new colour."
-- "Studio: a photo Sim put in the game with no hairstyle chosen goes in with the one Studio shows, never a hat."
-- "Studio: Babies lists photo Sims as parents and opens their possible child in Scene."
-- "Studio: Scene's View has Game portrait, framed as the game frames a Sim's saved portrait."
-- "Studio: short grey hair in a photo is found, so an elder's crop gets a matching hairstyle."
-
-## What's new lines ready (3D plan, A: dances and copying from video)
-
-For the next release that includes Studio; the owner decides when. Take each off when it's released.
-- "Studio: Dance as the game does, in Animate's Dances: the game's own rave, couples, slow, close, classic, slap,
-  goofy, fire, poplocking, hula and hobby practice dances, each move picked as the game picks it, with a dance skill
-  to set. Shy Sims dance the shy moves, and dancers near each other turn and step together."
-- "Studio: Sims blink at the same moments every time a scene or music video is made, and lip sync is worked out from
-  the sound before it plays, so a recording comes out the same each time."
-- "Studio: copied movements in the Sims' style join, and switch between the game's moves, with the game's own fade."
-- "Studio: music videos show the scene's camera effects, captions and speech bubbles."
-- "Studio: copying a dance in the Sims' style in Scene puts its poses on the song's beat, as music videos do."
-- "Studio: dances copied in the Sims' style move more briskly, holding each pose before moving on, as the game's own
-  dancers do."
-- "Studio: a partner dance can no longer move the wrong Sim if you press Undo while it's getting ready."
-- "Studio: a couple from a scene made before Studio 1.04 is no longer left out of place if the scene is saved while
-  it's still opening."
-- "Studio: putting a baby in the crib or lifting one out no longer makes the baby or the Sim carrying them jump when
-  it starts or stops."
-- "Studio: camera points and music videos made with the Create-a-Sim camera show the face at the size you saw it."
-- "Studio: if carrying a baby can't start after lifting them out of the crib, Studio no longer stays stuck playing."
-- "Studio: choosing another move while one plays carries on from where the Sim is, with no snap back while the new
-  one loads."
-- "Studio: wedding guests stand where their faces show beside the couple's heads, not behind them."
-- "Studio: two copies of one Sim dancing as the game does no longer dance exactly in step."
-- "Studio: candle flames and other moving textures in a music video move at the video's own speed."
 
 ## Waiting on a later turn (3D plan A: dances)
 
@@ -164,99 +81,22 @@ For the next release that includes Studio; the owner decides when. Take each off
 
 ## Waiting on the owner or a later turn (3D plan B)
 
-- **Hair made to the photo (D3, `PHOTO_HAIR_SHAPE`, off):** the blind round is ready in
-  `Desktop\Claude\likeness-test-hairshape` (README inside, about 10 minutes). The owner's answers decide it.
+- **Hair made to the photo (D3, `PHOTO_HAIR_SHAPE`, off): tried, not adopted.** The owner's blind round (12 Dec 2026,
+  58 answers) came out 27 to 28 with 3 can't tell: no difference, and the owner said the pairs all looked the same.
+  It stays off. The owner also found some of the closest hairstyles picked for a photo "not that accurate", so a
+  better hairstyle pick (not bending the shape) is the thing to work on if hair is looked at again.
 - **Fit or fat body kept in the game:** a saved Sim's AGED fitness and the fat body are new fields written into the
   game, so each needs its in-game test on the Legacy copy first (the game's turn was taken by other chats on 11 Dec),
   and a fit-and-fat Sim can't be made in normal play.
 - **Skin tone from the game's colours for darker skin, body shape from full-length photos, custom skins from test
-  skins:** approved downloads, not reached in plan B's first pass. Each needs its labelled set (darker-skinned
+  skins:** approved downloads, not reached in plan B's first pass. The owner asked (12 Dec 2026) for custom skins and darker
+  skin tones to come next, after 7.84. Each needs its labelled set (darker-skinned
   portraits with known tones, full-length photos labelled thin, average, heavy and fit, one or two test skins from
   Mod The Sims), saved in its own folder with hashes and licence.
 - **Earrings, eyeshadow and blush from the photo:** eyeshadow and blush readings didn't separate made-up faces from
   bare ones (0.70); earrings need 40 or more labelled photos to judge (0.70c has under 40).
 - **Look-alike scores on GameFaces:** left on the old face model (reason in STAGE_LEDGER, "3D plan B"); moving it
   re-ranks every pair and nothing measures whether the new order is better.
-
-## What's new lines ready (3D plan Part 7: the 3D screens; approved by the owner 12 Dec)
-
-- "Faces and Babies have their own places in the side bar, under Studio, with Scene beside them. Each opens
-  straight to its own part."
-- "Faces keeps its choices beside the face. Pose in Scene takes them to Scene, and Their children opens Babies once
-  you've picked a second Sim."
-- "Babies shows the chances as soon as you choose a couple, and makes their children in 3D when you press Show their
-  children in 3D. After that, each couple you choose gets theirs by itself, which you can turn off under More."
-- "The bigger view shows a bar while the whole body loads. Face the front is now Starting view."
-- "The old Photo studio is gone: Scene does everything it did, and more." (it was only seen with Studio off)
-- "Scene's top bar fits on one row and its panel is always there; in a small window the panel sits under the
-  picture." (Studio)
-- "Add… is one box for Sims, households, photo Sims, pets and furniture." (Studio)
-- "Setting lists your neighbourhood's lots, and a lot is used as soon as you pick it. Where it stands and which way
-  it faces can be changed afterwards." (Studio)
-- "Moves plays a dance or move on every Sim you've selected, in step." (Studio)
-- "Copy from a video brings dances, moves and music videos together in one box." (Studio)
-- "A Sim from a photo shows its steps, and stays open after saving so you can put them in the game next." (Studio)
-- "A camera pose sits or stands the Sim as it was taken, on a free seat in the scene when it needs one." (Studio)
-- "A baby's crib can be added in any of the game's crib styles from On furniture." (Studio)
-
-## What's new lines ready (Part 8: small fixes)
-
-For the release that includes Part 8's small fixes; the owner decides when. Take each off when it's released.
-- "Error messages now say what couldn't be done and why, and stay until you close them. Most have a Try again
-  button where the problem shows."
-- "Back up now tells you when the backup is done, or why it couldn't be made."
-- "Esc closes the open menu first, and the keyboard stays where it was after a change in Rotation, the Timeline and
-  challenges."
-- "Back says where it goes: a Sim's name, a household or Versions & backups."
-- "Today's and Rotation's plans count a repeated want once ('Gain a point of Skill ×2'), and 'Earn $' now reads
-  'Earn money'."
-- "TS2 Extender and the Live link are found in one place, the Live panel, and the tracker no longer points to
-  Custom content for them."
-- "The words match everywhere: Set aside for custom content, Switch to for versions, old saves you kept, Family Bin."
-- "The phone view explains the rotation numbers, words its errors plainly and clears the list while another
-  neighbourhood loads."
-
-## What's new lines ready (Part 8: batch 1)
-
-For the release that includes Part 8's first batch; the owner decides when. Take each off when it's released.
-- "Health check is now the Save check, and Custom content is the Downloads check. Find anything still finds the old
-  names."
-- "Sims' missing custom content moved to the Downloads check. A Sim's page links to it from ⋯."
-- "The Downloads check says 'Empty the set-aside folder' and 'Copies of your mod list' instead of 'backups'."
-- "Right-click a Sim in the table, or press Shift+F10, for a short menu: their page, Looks, Heir, a note or their
-  household."
-- "When a search finds only Sims who aren't listed, such as townies, the table offers Show them."
-- "Long hints are shorter, with More about this for the rest."
-- "Menu and column headings are no longer in capitals."
-- "A Sim's History has a plain link for history from old saves you kept, instead of a ⋯ menu."
-- "Rotation's 'In a spreadsheet' now opens Import…, with the household order and round already ticked."
-- "Find a partner keeps the list higher up: the attraction and turn-on lines moved into its ? button."
-- "Settings covers the table on screens narrower than about 1600 pixels, so its pages have room."
-- "In a narrow window the main page points to the phone view, once. Its × hides it for good."
-- "Error messages keep the reason's own words and say 'Couldn't' and 'Try again' once."
-- "Change founder keeps your founder until you choose a new one, and Undo goes back to the old one."
-- "Wants with an amount of money show it: 'Earn §5,000' rather than 'Earn'."
-
-## What's new lines ready (Part 8: batch 2)
-
-For the release that includes Part 8's second batch; the owner decides when. Take each off when it's released.
-- "Fewer emoji: buttons, headings and messages use words or small icons. Looks, heir, challenge, goal and warning
-  marks stay."
-- "Notes typed in the game now start 'From the game:'."
-- "TS2 Extender and the Live link are installed, updated and undone in Live only. The Save check, the Downloads check
-  and Settings link there."
-- "The Album shows each day's pictures in one row, so the photos start higher."
-- "Pointing at a neighbourhood in the switcher shows a shorter card: its areas, backups and other versions, with a
-  button for Versions & backups."
-- "Back up now shows how far it has got, and the bar says your game isn't changed."
-- "If TS2 Extender is installed on a copy it doesn't work with, or a change to it was interrupted, the Save check and the
-  Downloads check say so too, and Live shows a badge."
-- "The Downloads check's top bar is tidier: sections are under Go to, and Look inside every file is under ⋯."
-- "Show them is for that search only: clearing the search puts Show back as it was."
-- "An opened More about this in Live stays open while Live updates."
-- "A Sim rated from Similar faces gets Rate pretty in their row menu, not Clear."
-- "A running check of the Sims' custom content keeps its progress when the Downloads check redraws, and follows a
-  switch to another neighbourhood."
 
 ## Waiting on a later turn (3D plan C: lots)
 
@@ -326,11 +166,6 @@ pets.
 
 ## Waiting on game research
 
-- **Amounts and categories in want names** (Part 8, 38): "Buy $category at least $$int" holds a value such as
-  10045 in the saves; whether that is money, a price band or the category isn't known, so it shows as "Buy" (as
-  before). The game's own text for that want in game, beside the save's value, would settle it; then amounts could
-  read "§10,045".
-
 - **Open for Business takings and pets' learned commands in Live** (7.56 audit): which person data or simulator
   globals hold them while playing isn't known yet; read the game's ObjectScripts.package first, then check in game.
 - **An index type other than 1 or 2** (G8 follow-up, side finding): the decompile suggests the game reads such
@@ -354,15 +189,39 @@ pets.
   PC's warm disk, longer on a slow disk (the 7.59 friend). A per-file share from `sims2data.load_neighborhood` would
   need the shared save reader changed, so it waits for a proof that Studio's output stays the same.
 
-## For the owner to decide in Part 8 (the game keeps these; the tracker doesn't show them yet)
+## Chosen by the owner (12 Dec 2026, Part 9; released in 7.84)
 
-From the Part 6 research (notes G1-G6). Nothing here is built.
-- **The aspiration meter from the save** (person data 160, now named by the game's levels in Live): a Sim's page
-  could show Platinum / Gold / OK / Low / Near failure as of the last save, for every Sim, not just on the lot.
-- **Permanent platinum** (person data 84, value 0x4, set when the lifetime want is fulfilled): a mark on the Sim's
-  page.
-- **Age in days** (person data 92 holds the days lived in earlier stages; with the countdown and the bar that gives
-  a Sim's whole age in Sim days).
+From the Part 6 research (notes G1-G6) and Part 8. Proof: `tools/expected/part9-owner-choices.txt`.
+- **The aspiration meter from the save** (person data 160): "Aspiration level: Gold (at the last save)" on the Sim's
+  page and an "Aspiration: ..." line per Sim on the household page, in Live's own words and thresholds (`aspWord`).
+- **Permanent platinum** (person data 84, value 0x2, not 0x4 as first written: the game's flag 2 counts from 1, and
+  0x4 is part of a vampire's 0xC; see the README): "Permanent platinum" beside the Lifetime Want, and a Permanent
+  platinum view and filter. No Sim in the Legacy copies has it yet: an in-game check (fulfil a lifetime want in the
+  Legacy copy, save, and look for 0x2) would confirm it.
+- **Age in Sim days** (person data 92 with the countdown and the bar): "52 Sim days old" on the Sim's page and an Age
+  in days column, off at first. Left out where person data 92 isn't the game's own sum for the stage (many premade
+  Sims) or the countdown is out of range.
+- **Amounts and categories in want names** (moved from "Waiting on game research"): "Buy $category at least $$int"
+  holds a value such as 10045 that isn't known to be money, so the owner chose to leave such numbers out ("Buy something pricey");
+  real money wants keep "§N" ("Earn §5,000").
+
+## What's new lines ready (game stability check, approved by the owner 12 Dec)
+
+For the release that includes the game stability check; the owner decides when. Take each off when it's released.
+- "Game stability, at the top of the Downloads check and in the side bar: the memory limit, pink soup and graphics
+  memory for your copy of the game, each saying how sure it is."
+- "After a crash, the tracker explains it from the game's own crash report: where it happened, how much memory was
+  in use, and which files arrived in Downloads the day before, with Set aside and Undo."
+- "Today shows a card after a crash, and the Save check says when the last crash was in that neighbourhood."
+
+## Game stability check: later, each only with the owner's yes
+
+The design is in `docs/STABILITY_PROPOSAL.md` (mock-ups in `docs/stability-proposal/`); the research with every
+source is `stability-research.md` in the plan chat's shared notes folder.
+- Object error logs (`ObjectError_<lot>_t<n>.txt`; layout to check on the Legacy copy first).
+- The Legacy Collection's crashpad dumps (where they go wasn't found).
+- Fixing graphics memory or the 4 GB flag for the player (writes game files, so CLAUDE.md "Safety" applies).
+- Memory in use while playing, read from Windows.
 
 ## Parked by the owner
 

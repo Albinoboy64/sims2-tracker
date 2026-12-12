@@ -1962,7 +1962,7 @@ def shaped(mesh, fat=0.0, preg=0.0):
                 if ln > 1e-9:
                     N[i] = [N[i][0] / ln, N[i][1] / ln, N[i][2] / ln]
             out = Mesh.__new__(Mesh)
-            out.__dict__.update({k: v for k, v in mesh.__dict__.items() if k != "_shaped"})
+            out.__dict__.update({k: v for k, v in mesh.__dict__.items() if k not in ("_shaped", "_welds")})
             out.v = V
             if N:
                 out.n = N
@@ -2804,7 +2804,26 @@ def _two_bone(sk, local, W, upper, mid, end, target, pole, end_q):
     W.update(_skeleton_world(sk, local))
 
 
-_WELDS = {}   # (outfit mesh, head mesh) -> seam_weld
+WELDS_KEPT = 16   # (Part 9) heads whose welds an outfit mesh keeps, the oldest dropped first
+
+
+def textures_kept(planner, answer):
+    """(Part 9) Whether every picture id ("tex") a kept answer points to is still among the planner's textures: past
+    TEXTURE_BUDGET the oldest are dropped, and an answer kept from before would then point the page at nothing."""
+    pngs = getattr(planner, "pngs", None)
+    if pngs is None:
+        return True
+    todo = [answer]
+    while todo:
+        o = todo.pop()
+        if isinstance(o, dict):
+            t = o.get("tex")
+            if isinstance(t, str) and t not in pngs:
+                return False
+            todo.extend(v for v in o.values() if isinstance(v, (dict, list)))
+        elif isinstance(o, list):
+            todo.extend(v for v in o if isinstance(v, (dict, list)))
+    return True
 
 
 def seam_weld(mesh, head):
@@ -2812,10 +2831,13 @@ def seam_weld(mesh, head):
     open ring at the bottom of its neck, neck_weights 0). The head's ring is weighted to the neck alone and an
     outfit's matching points to the neck and spine together, so when the neck turns against the spine (a head
     pose, a body pose, an animation) the two rings drift apart, up to about 9 mm in the game's animations, and
-    a crack shows: welded, both rings move as the head's does. {} without bone data. Kept per pair of meshes."""
-    key = (id(mesh), id(head))
-    if key in _WELDS:
-        return _WELDS[key]
+    a crack shows: welded, both rings move as the head's does. {} without bone data. Kept per pair of meshes: (Part 9)
+    on the outfit mesh itself, with the head it was worked out for, so it goes when the mesh does (an id kept apart
+    from its objects could be handed out again to another pair once the planner was let go)."""
+    welds = mesh.__dict__.setdefault("_welds", {})
+    got = welds.get(id(head))
+    if got is not None and got[0] is head:
+        return got[1]
     out = {}
     hs, ms = skin(head), skin(mesh)
     if hs and ms and len(hs[0]) == len(head.v):
@@ -2828,7 +2850,10 @@ def seam_weld(mesh, head):
                     near = min(ring, key=lambda r: math.dist(r[0], p))
                     if math.dist(near[0], p) < 0.002:
                         out[j] = list(near[1])
-    _WELDS[key] = out
+    welds.pop(id(head), None)
+    welds[id(head)] = (head, out)
+    while len(welds) > WELDS_KEPT:
+        welds.pop(next(iter(welds)))
     return out
 
 
@@ -5659,7 +5684,7 @@ class Planner:
             return None
         cache = self.__dict__.setdefault("_objstages", {})
         ck = key if model is None else (key, model)
-        if ck in cache:
+        if ck in cache and textures_kept(self, cache[ck]):
             return cache[ck]
         _, label, base, use = entry
         if model is not None:

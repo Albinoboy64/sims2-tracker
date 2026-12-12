@@ -13,6 +13,7 @@ import copy
 import dataclasses
 import math
 import re
+import threading
 import zlib
 
 # ---------- the format ----------
@@ -419,6 +420,7 @@ def new_challenge(fam_id, preset, founder, now):
 
 # ---------- scoring ----------
 _INDEXES = {}     # id(History list) -> (list, length, by field, by subject, save times)
+_INDEXES_LOCK = threading.Lock()   # page requests, the phone view and the Watcher score at once (Part 9)
 
 
 @dataclasses.dataclass
@@ -440,7 +442,8 @@ class Ctx:
         """History rows grouped by field and by subject, built once per list (scoring asks per Sim many times: a
         pass over every row each time took about 0.6 s a score with 90,000 rows). Rebuilt if rows are added. The
         server keeps one History list per save and makes a new Ctx per request, so the index is kept by list."""
-        idx = _INDEXES.get(id(self.changes))
+        with _INDEXES_LOCK:
+            idx = _INDEXES.get(id(self.changes))
         if idx is None or idx[0] is not self.changes or idx[1] != len(self.changes):
             by_field, by_subject = collections.defaultdict(list), collections.defaultdict(list)
             for r in self.changes:
@@ -448,9 +451,11 @@ class Ctx:
                 by_subject[r["subject"]].append(r)
             saves = sorted({r["stamp"] for r in self.changes if r.get("source", "save") == "save"})
             idx = (self.changes, len(self.changes), by_field, by_subject, saves)
-            while len(_INDEXES) >= 4:                   # a few neighborhoods' worth
-                _INDEXES.pop(next(iter(_INDEXES)))
-            _INDEXES[id(self.changes)] = idx
+            with _INDEXES_LOCK:
+                _INDEXES.pop(id(self.changes), None)
+                while len(_INDEXES) >= 4:               # a few neighborhoods' worth
+                    _INDEXES.pop(next(iter(_INDEXES)))
+                _INDEXES[id(self.changes)] = idx
         return idx
 
     def of_field(self, field):

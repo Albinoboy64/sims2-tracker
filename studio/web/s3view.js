@@ -388,8 +388,12 @@ void main() {
         view.draw(view.yaw, view.tilt, view.zoom, view.lift, view.pan);
       });
     };
+    // (Part 9) a lot's ground layers are waited for too, so onReady (a music video's first frame) comes once they're on
     const texFor = (part, ids) => {
-      if (part.terr && !part.terrTex) terrFor(part);
+      const terr = part.terr && !part.terrTex ? terrFor(part).catch(() => {}) : null, got = texOnly(part, ids);
+      return terr ? Promise.all([terr, got]) : got;
+    };
+    const texOnly = (part, ids) => {
       if (ids?.coat) {
         const flat = [...ids.coat.flatMap(([t, m]) => [t, m]), ids.alpha];
         return Promise.all(flat.map(id => id ? f3dTex(id) : null)).then(imgs => {

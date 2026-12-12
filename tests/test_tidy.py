@@ -205,6 +205,21 @@ class PortTests(unittest.TestCase):
                 other.shutdown()
                 other.server_close()
 
+    def test_another_copy_on_the_port_asked_for_isnt_a_failed_update(self):
+        """Audit Part 9: main exited with 1 there, which the launcher took as "the new version didn't start" and
+        rolled back a good update; now it's PORT_BUSY_EXIT, so the launcher tries again or another port."""
+        import sys
+        real = server.claim_port, server.setup_logging, sys.argv
+        kept = {k: getattr(server, k) for k in ("HOME", "LAUNCHER", "STUDIO") if hasattr(server, k)}
+        self.addCleanup(lambda: [setattr(server, k, v) for k, v in kept.items()])
+        try:   # it stops before making anything in the data folder
+            server.claim_port = lambda port=None, **k: (None, None)
+            server.setup_logging = lambda d: None
+            sys.argv = ["server.py", "--port", "8831", "--data", os.path.join(os.sep, "s2t-never-made"), "--no-browser"]
+            self.assertEqual(server.main(), server.PORT_BUSY_EXIT)
+        finally:
+            server.claim_port, server.setup_logging, sys.argv = real
+
     def test_a_port_asked_for_held_by_another_copy_is_refused(self):
         base = _free_ports(1)
         other = _answering(base, json.dumps({"app": "sims2-tracker", "home": server.home_id(r"C:\Temp\x")}).encode())

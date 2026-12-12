@@ -57,12 +57,16 @@ class TempCase(unittest.TestCase):
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="s2t-test-")
+        # Cleanups run last first, after tearDown: a test server (start_server) stops, then the Store closes, and
+        # only then is the folder removed, and checked gone (a folder left in %TEMP% fails the test).
+        self.addCleanup(self._remove_tmp)
         self.data = os.path.join(self.tmp, "data")
         self.game = os.path.join(self.tmp, "game")
         os.makedirs(self.data)
         self.hoods_dir = os.path.join(self.game, "Neighborhoods")
         os.makedirs(self.hoods_dir)
         self.store = db.Store(os.path.join(self.data, "tracker.db"))
+        self.addCleanup(self._close_store)
         self.inst, _ = self.store.add_instance(self.game, "manual")
         self.home = f"{self.inst}~{self.CODE}"
         self._recycle = hoodversions.recycle
@@ -82,12 +86,24 @@ class TempCase(unittest.TestCase):
         for mod, name, real in self._real_openers:
             setattr(mod, name, real)
         hoodversions.recycle = self._recycle
+        self.assertEqual(self.opened, [], "a test tried to open a window on the screen")
+
+    def _close_store(self):
         try:
             self.store.conn.close()
         except Exception:  # noqa: BLE001
             pass
-        shutil.rmtree(self.tmp, ignore_errors=True)
-        self.assertEqual(self.opened, [], "a test tried to open a window on the screen")
+
+    def _remove_tmp(self):
+        """Remove the test's folder and check it's gone. A file still open (a database or a server left running)
+        can't be deleted on Windows, so a few short tries are allowed before the test fails with what's left."""
+        for _ in range(10):
+            shutil.rmtree(self.tmp, ignore_errors=True)
+            if not os.path.exists(self.tmp):
+                return
+            time.sleep(0.05)
+        left = [os.path.relpath(os.path.join(d, f), self.tmp) for d, _s, fs in os.walk(self.tmp) for f in fs]
+        raise AssertionError(f"the test's temporary folder couldn't be removed; still there: {left[:5]}")
 
     def manager(self, watcher=None, originals=None):
         """A versions Manager for this test's data folder. It never searches the PC for the game's original

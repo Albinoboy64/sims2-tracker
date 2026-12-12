@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head><meta charset="utf-8"><title>Mock-up 2: Add…, one box for everything</title>
+<link rel="stylesheet" href="mock.css"><link rel="stylesheet" href="ve.css">
+<style>
+  .dlg { width: 860px; }
+  .tile .th.t-lot { background-image: url(shots/lot.png); background-size: 420px auto; background-position: -40px -80px; }
+  .tile .th.t-hug { background-image: url(shots/hug.jpg); background-size: 420px auto; background-position: -110px -40px; }
+  .tile .th.t-night { background-image: url(shots/night.jpg); background-size: 420px auto; background-position: -120px -70px; }
+  .tile .th.t-dance { background-image: url(shots/lot.png); background-size: 520px auto; background-position: -90px -120px; }
+  .tile .th.t-room { background-image: url(shots/night.jpg); background-size: 360px auto; background-position: -10px -40px; }
+  .tile .th.t-hug2 { background-image: url(shots/hug.jpg); background-size: 520px auto; background-position: -170px -40px; }
+  .behind { position: absolute; inset: 0; opacity: .5; }
+</style></head>
+<body>
+<div class="ve">
+  <header class="sc-top ve-top">
+    <button class="btn small">Scene</button><span class="vsep"></span>
+    <h2>The Baldwins' week <small>0:48 · saved</small></h2>
+    <button class="btn small">Undo</button><button class="btn small" disabled style="opacity:.5">Redo</button><span class="vsep"></span>
+    <button class="btn small focus">Add…</button><button class="btn small primary">Make the video</button>
+    <span class="gap"></span><button class="btn small"><span class="caret">File</span></button><button class="btn small">Help</button><button class="btn small">Close</button>
+  </header>
+  <div></div><div></div>
+  <div class="dlg-shade">
+    <div class="dlg">
+      <h2>Add to the video <span class="x">&times;</span></h2>
+      <div class="kinds">
+        <div class="k">
+          <div class="on">From Scene <span>4</span></div>
+          <div>Saved scenes <span>12</span></div>
+          <div>Music videos <span>2</span></div>
+          <div>Pictures <span>9</span></div>
+          <div>A title</div>
+          <div>Music and sound</div>
+          <p class="hint" style="padding:0 10px">Use Add to my video in Scene's Save picture to collect shots here.</p>
+        </div>
+        <div>
+          <div class="row" style="margin-bottom:10px"><input type="search" placeholder="Find" style="flex:1"><span class="hint" style="margin:0">Click to choose several</span></div>
+          <div class="grid3">
+            <div class="tile on"><div class="th t-lot"><span class="tick">1</span><span class="len">0:12</span></div><p><b>Benjamin and Isabel</b><small>The timeline · 12 Dec</small></p></div>
+            <div class="tile on"><div class="th t-hug"><span class="tick">2</span><span class="len">0:06</span></div><p><b>Hug</b><small>What was playing · 12 Dec</small></p></div>
+            <div class="tile"><div class="th t-dance"><span class="len">0:09</span></div><p><b>Dancing: Hula</b><small>A game dance, both Sims · 12 Dec</small></p></div>
+            <div class="tile"><div class="th t-night"><span class="len">0:15</span></div><p><b>Brandi in the hall</b><small>Copied from a video · 11 Dec</small></p></div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-dlg-end" style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;align-items:center">
+        <span class="hint" style="margin:0 auto 0 0">They go in at the red line; drag them anywhere afterwards.</span>
+        <button class="btn">Cancel</button><button class="btn primary">Add 2</button>
+      </div>
+    </div>
+  </div>
+</div>
+</body></html>

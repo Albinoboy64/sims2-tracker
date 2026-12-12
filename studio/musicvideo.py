@@ -143,7 +143,10 @@ class MusicVideos:
                 from studio import video
                 if not isinstance(video_id, str) or not ID.fullmatch(video_id):
                     raise MusicVideoError("its video wasn't given")
-                ctype, data = video.read(videos, video_id)
+                try:
+                    ctype, data = video.read(videos, video_id)
+                except video.VideoError as e:   # (Part 9: e.g. one pruned since; said plainly, not "bad request")
+                    raise MusicVideoError(str(e)) from None
                 mid = os.urandom(8).hex()
                 self._trim()
                 d = self._dir(mid, make=True)

@@ -250,12 +250,15 @@ class Updater:
             swapped = False
             if self.data_dir:   # the mark goes first: a PC that stops after the swap still rolls back
                 safefile.write_bytes(os.path.join(self.data_dir, PENDING), str(latest).encode("utf-8"))
-            os.rename(self.app_dir, prev)
             try:
-                os.rename(new, self.app_dir)
-            except OSError:
-                os.rename(prev, self.app_dir)
-                if self.data_dir:
+                os.rename(self.app_dir, prev)
+                try:
+                    os.rename(new, self.app_dir)
+                except OSError:
+                    os.rename(prev, self.app_dir)
+                    raise
+            except OSError:   # the mark goes too, so a later stop isn't taken for an update's restart (audit Part 9)
+                if self.data_dir and os.path.isdir(self.app_dir):
                     try:
                         os.remove(os.path.join(self.data_dir, PENDING))
                     except OSError:
@@ -272,9 +275,11 @@ class Updater:
                 log.exception("Updated to version %s, but something after the swap failed", latest)
                 self.state.update(installed=latest, available=False)
                 return True, f"Updated to version {latest}."
-            log.exception("Update failed")
-            return False, ("The update couldn't be installed. Nothing was changed. You can download it from GitHub instead. "
-                           f"(Details: {type(e).__name__})")
+            log.exception("Update failed")   # the kind of problem goes in the log only (audit Part 9)
+            why = ("Windows wouldn't let the tracker write or replace its files" if isinstance(e, OSError)
+                   else "something unexpected went wrong (the details are in tracker.log)")
+            return False, (f"Couldn't install the update: {why}, so nothing was changed. Try again, or download it "
+                           "from GitHub instead.")
         finally:
             shutil.rmtree(os.path.join(os.path.dirname(self.app_dir), "app.new"), ignore_errors=True)
             self.state["busy"] = False

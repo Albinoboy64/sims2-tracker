@@ -97,6 +97,20 @@ class BackupTests(TempCase):
                 self.bk.extract(self.inst, info["name"], rels, dest)
         self.assertFalse(os.path.exists(dest), "nothing was written")
 
+    def test_putting_back_leaves_room_for_the_game_to_save(self):
+        """Audit P9: unpacking a backup wasn't checked against the 1 GB the game needs (rule SV3)."""
+        import savebackup
+        info = self.bk.make(self.inst, self.dl, {}, with_files=True)
+        dest = os.path.join(self.tmp, "x")
+        real = savebackup.free_space
+        savebackup.free_space = lambda p: 10 ** 7
+        try:
+            with self.assertRaisesRegex(ValueError, "free disk space"):
+                self.bk.extract(self.inst, info["name"], ["a.package"], dest)
+        finally:
+            savebackup.free_space = real
+        self.assertFalse(os.path.exists(dest), "nothing was written")
+
     def test_two_backups_in_the_same_second_are_both_kept(self):
         """Audit CC8: a second mod-list backup in the same second failed and left its work folder."""
         import time as _time
@@ -180,6 +194,24 @@ class RouteTests(TempCase):
         code, r = self.req("POST", "/api/ccarchive", {"instance": self.inst, "action": "restore_backup", "name": st["backups"][0]["name"]})
         self.assertEqual(r["installed"], ["linked.package"])
         self.assertTrue(os.path.exists(os.path.join(self.dl, "linked.package")))
+
+    def test_a_backup_put_back_is_checked_for_space_before_the_first_file(self):
+        """Audit P9: putting back a whole Downloads folder could fill the drive halfway through."""
+        import savebackup
+        self.req("POST", "/api/ccarchive", {"instance": self.inst, "action": "choice", "value": "files"})
+        st = wait_for(lambda: (lambda s: s if s["backups"] else None)(self.req("GET", f"/api/ccarchive?instance={self.inst}")[1]), "the backup")
+        os.remove(os.path.join(self.dl, "linked.package"))
+        real = savebackup.free_space
+        savebackup.free_space = lambda p: 10 ** 7
+        try:
+            code, r = self.req("POST", "/api/ccarchive", {"instance": self.inst, "action": "restore_backup", "name": st["backups"][0]["name"]})
+        finally:
+            savebackup.free_space = real
+        self.assertEqual((code, r["installed"]), (400, []))
+        self.assertIn("free disk space", r["error"])
+        self.assertFalse(os.path.exists(os.path.join(self.dl, "linked.package")))
+        incoming = os.path.join(self.data, modchanges.ROOT_NAME, "_incoming")
+        self.assertEqual(os.listdir(incoming) if os.path.isdir(incoming) else [], [], "no work folder left")
 
     def test_bad_requests(self):
         for body in ({"instance": self.inst, "action": "choice", "value": "maybe"}, {"instance": self.inst, "action": "zap"}):

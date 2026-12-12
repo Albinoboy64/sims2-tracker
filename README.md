@@ -282,9 +282,11 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
 
 ### A Sim's Overview
 
-Next birthday, then **Life & aims** (aspiration, Aspiration Reward Points,
+Next birthday and their **age** in Sim days, then **Life & aims** (aspiration and its level at the last save:
+Platinum, Gold, OK, Low or Near failure, the same words as Live; Aspiration Reward Points,
 lifetime happiness with the Aspiration Benefit Points it has unlocked and how far
-it is to the next one, zodiac, hobby, Lifetime Want and its points, their goals), **Work & money** (career,
+it is to the next one, zodiac, hobby, Lifetime Want and its points, **Permanent platinum** once the Lifetime Want
+has come true, their goals), **Work & money** (career,
 Family Funds, Talent Badges) and **Love & family** (partner, legacy role,
 turn-ons and turn-off, an estimate of what their children with their partner
 could look like, and their genes). Below that: what they still need for their
@@ -397,7 +399,11 @@ shows its description, and Lots shows the neighbourhood's own story.
   day off it at 6 pm each Sim day the household is played and changes the Sim once it
   goes below 0, so a Sim with 2 days left grows up after 3 more Sim days. "Now" means
   they're due: they grow up once they're awake, or the next time you play them. On
-  their last day the Sim's page says a birthday cake works.
+  their last day the Sim's page says a birthday cake works. The **Age in days** column (off at first: tick it
+  under Columns ▾) shows how many Sim days old each Sim is, and is blank where the save's numbers can't be trusted
+  (many of the game's premade Sims), for pets and for young adults at college. The household page shows each Sim's
+  aspiration level at the last save, and Views ▾ → **Permanent platinum** lists the Sims whose Lifetime Want has
+  come true.
 - **Wants before a turn:** the household up next in Rotation lists each
   Sim's wants and fears from their last save. **Rotation spreadsheet** (at
   the bottom of Rotation) downloads every household laid out like
@@ -979,11 +985,22 @@ each version and backup is kept.
 
 Since 7.83 **Studio** is part of the tracker (it makes the download about 120 MB,
 for its face and pose models). It has six parts: **Faces** and **Babies** open in
-the side drawer, and **Scene**, **Create a Sim**, **Create** and **Make for the game**
-fill the window.
+the side drawer, and **Scene**, **Videos**, **Create a Sim**, **Create** and
+**Make for the game** fill the window.
 Scene poses Sims, babies and pets with the game's own furniture, lots and
 animations, and makes music videos from a video you choose. Create a Sim makes a
-Sim from a photo. A few things write into the game, each only when you click,
+Sim from a photo.
+
+**Videos** puts your own video together, as a video editing program does. In
+Scene, **Save picture** then **Add to my video** turns the timeline, what's
+playing (a dance, a move, an interaction) or a still picture into a clip. In
+Videos, **Add…** brings in saved scenes, music videos, pictures, titles, the
+game's music and your own songs. Drag clips to put them in order, drag their ends
+to trim them, and pick how each one joins the last (a cross-fade by default, or a
+cut, a fade through black or white, or a slide). Pictures can drift or zoom
+slowly, titles go over the picture, and the music fades in and out. **Make the
+video** saves one MP4, made in the page; a long one can be stopped and carried on
+later. Videos are kept in the tracker's data folder, never in the game. A few things write into the game, each only when you click,
 with the game closed, and each with Undo:
 
 - a photo Sim saved into the game's `SavedSims` folder;
@@ -1111,6 +1128,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 
 - **Some want names are cut short:** the game fills in parts of a want's name as you play (an object kind, a skill,
   an amount), and the save doesn't always say which, so the tracker leaves those parts out: "Buy" or "Reach Level 5".
+  A number that isn't known to be money is left out too ("Buy something pricey", not "Buy at least 10045"); money keeps its sign
+  ("Earn §5,000").
 - **Days before the tracker:** about a third of the game's memories have no
   date, so they show without a day. Days are only compared within one household,
   since it isn't known whether every household counts days the same way.
@@ -1157,10 +1176,26 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 - **Object Limit Fix on the Legacy Collection:** the Mod The Sims list points to
   TS2 Extender for this, but TS2 Extender's own notes never mention it, so the
   tracker doesn't say it's covered.
+- **Relationship changes wait while a record can't be read:** while any Sim or household record in a
+  neighbourhood can't be read (the save check lists it), the Timeline logs no relationship starting or ending there, so
+  a record lost for good stops those lines until the neighbourhood reads in full again. Nothing is lost: the next full
+  reading logs what changed.
+- **Videos can't take your own video files yet:** only clips made in Scene and
+  Studio's music videos go in for now (phone clips are planned for later). Each
+  Scene clip is drawn frame by frame when you add it, which takes a moment (longer
+  on a slow PC), and its working copy uses about 20 MB a minute of the data folder
+  until the video is deleted.
 - **Whole-body animations fade only between animations:** going back from an
   animation to a still body pose (None) in the bigger view changes straight over, because
   the still poses are drawn without bones. In Studio's Scene, Stop
   fades back.
+
+- **Game stability** reads only what the game leaves behind. Graphics memory comes from the log the game rewrites
+  each time it starts, so it shows the last start. Crashes come from the game's own crash reports
+  (`Logs\Sims2Exception <date>.txt`); the Legacy Collection's other crash dumps aren't read, because where it puts
+  them wasn't found. "Arrived in the day before" uses each file's creation date on this PC: a file moved from
+  another folder on the same drive keeps its old date, so it isn't listed. No guide confirms whether the
+  Ultimate Collection has the 4 GB flag, so the tracker reads it from the program itself.
 
 ## If something isn't right
 
@@ -1234,6 +1269,18 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   strip on the street side the lot's rotation gives; roofs have no texture
   coordinates of their own and use the ground's. Mirrored onto the map (checked
   against the game's photos of the lots).
+- Game stability (`stability.py`, read only): the game writes `Logs\<PC name>-config-log.txt` each time it starts.
+  On the Ultimate Collection and the discs it holds Graphics Rules Maker's block and a "Texture memory" line; the
+  Legacy Collection writes neither and prints the card as `<<NOT FOUND IN DATABASE!>>`, which is harmless there
+  because its Graphics Rules.sgr no longer looks cards up. The rules work out `$textureMemory * 1024 * 1024` in
+  32 bits, so a setting of 4096 MB or more wraps round (12010 becomes 3818; 4096 and 8192 become 0), and the
+  Ultimate Collection's rules fall back to 32 MB when a card isn't known. A crash report
+  (`Sims2Exception yyyy.mm.dd hh.mm.ss.txt`) gives the error code, the memory in use, the neighbourhood and lot,
+  the program part it stopped in and every part loaded. The 4 GB flag is bit 0x0020 of the program's header.
+  Pink soup comes from objects stored above 2 GB once the game can use 4 GB (TS2MemCapRemover's findings, April
+  2026); TS2 Extender fixes it from 0.8.0. Which files arrived before a crash comes from their creation dates. The
+  page reads it all through `/api/stability`, never while the game runs (it shows what it read before), and
+  each crash report is read once.
 - How the custom content checker works: it reads each package's index, and the
   parts it needs (behaviour resources in shared groups, OBJD IDs, materials,
   textures, property sets, 3IDR lists and the links at the start of each 3D
@@ -1282,7 +1329,17 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   the game's notice "Tommy will grow up in just one day at 6 pm" came with Tommy at 0,
   and he grew into a child with 7 of 7. When a Sim dies the game also empties their
   partner and household in the same save. Aspiration reward points are stored divided by 10 at
-  SDSC 0x14E. Lifetime happiness (Free Time and later) is at 0x1BC (person data 216, 0 to
+  SDSC 0x14E. The aspiration meter is person data 160 (SDSC 0x14C, −100 to 100, the slot the Live link reads),
+  named by the game's "Aspiration - Get Level" (platinum from 75, gold from 50, then 25, 0 and −50; research note G2).
+  Permanent platinum is value 0x2 of person data 84 (SDSC 0xB4): "CT - Handle Feedback - Lifetime Want" (BHAV 0x11A7,
+  group 0x7F739728) sets flag 2 there with the constant 0x119[35] = 2, and the game's flag set counts from 1
+  (`1 << (flag - 1)` in its expression code), so not 0x4, which only the 4 vampires hold (with 0x8); read from the
+  Legacy objects.package on 12 Dec 2026, not yet seen in a save. Person data 92 (SDSC 0xC4) is the days in earlier
+  stages, set by the game's "Sub - Set Days in Previous Ages" (BHAV 0x1036) to the earlier stages' bar lengths (a
+  toddler 2, child 5, teen 12, adult 26, elder 54); with one more day for each of those stages and the bar less the
+  countdown that gives the whole age in Sim days. In the Legacy copies 1,874 of 2,364 Sims who age by days hold the
+  game's sum; the rest (0 for many premade Sims, −100 to −190 for Strangetown's) show no age.
+  Lifetime happiness (Free Time and later) is at 0x1BC (person data 216, 0 to
   30,000), the Aspiration Benefit Points it has unlocked at 0x1BE (the most reached, never
   lowered) and those spent at 0x1C0; the steps (2,000, 4,000, 6,000, 9,000, then every 3,000,
   giving 2, 3, 4 … 9, 11, 13 and 16 points) come from the game's own LongTermAspiration
@@ -1994,8 +2051,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   Sim's inventory is named from the game's own object names: "Disease - Token"
   (ill), "Token - Disease Immunity", "Token - Hobby - Membership" (value 1 is the
   club's hobby, 0xCC + its number) and "Career - ..." rewards. Not done yet:
-  Seasons weather (0xB21BE28B), pet training (0x3053CF74), business details and
-  the aspiration meter need a check in the game first.
+  Seasons weather (0xB21BE28B), pet training (0x3053CF74) and business details
+  need a check in the game first (the aspiration meter is read since December 2026).
 - Two layouts (v6.73): neighbourhoods still in the base game's format (memory
   record version 0x6F, wants record version 1: the premade neighbourhoods until
   they're played in a newer game) store memories without the newer per-slot
