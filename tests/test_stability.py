@@ -147,6 +147,54 @@ def pe_header(flags, machine=0x014C):
     return bytes(head)
 
 
+# Made up: no object error log has been seen on this PC (the game writes them only with testingcheats on).
+OBJECT_ERROR = """
+Object Error Log
+Object id: 152
+name: <b>Ottoman</b> - Chair by Example
+Error: Undefined transition
+"""
+
+
+def make_dump(code=0xC0000005, address=0x400000 + 0x56798E, stamp=1_800_000_000, started=1_799_999_700,
+              modules=((0x400000, 0x1000000, GAME + r"\Sims2EP9.exe"),
+                       (0x6c000000, 0x100000, r"C:\Program Files (x86)\Steam\gameoverlayrenderer.dll")),
+              regions=((0x10000, 600 << 20, 0x1000), (0x30000000, 400 << 20, 0x2000), (0x60000000, 100 << 20, 0x10000),
+                       (0x1_0000_0000, 1 << 30, 0x1000))):
+    """A small Crashpad minidump in the layout the Legacy Collection writes (minidumpapiset.h): the exception,
+    the loaded program parts, the process times and the memory map."""
+    names = b""
+    name_at = {}
+    body = {}
+    # streams after the header (32 bytes) and a directory of 4 entries (48 bytes)
+    at = 80
+    exc = struct.pack("<IIIIQQ", 1, 0, code, 0, 0, address) + bytes(152 - 32)
+    body[6] = exc
+    misc = struct.pack("<IIII", 24, 0x2, 4242, started) + bytes(8)
+    body[15] = misc
+    mem = struct.pack("<IIQ", 16, 48, len(regions)) + b"".join(
+        struct.pack("<QQIIQIIII", b, b, 4, 0, n, st, 4, 0x20000, 0) for b, n, st in regions)
+    body[16] = mem
+    order = (6, 15, 16, 4)
+    mod_size = 4 + 108 * len(modules)
+    offs = {}
+    for k in order[:-1]:
+        offs[k] = at
+        at += len(body[k])
+    offs[4] = at
+    at += mod_size
+    for _b, _s, path in modules:
+        raw = path.encode("utf-16-le")
+        name_at[path] = at + len(names)
+        names += struct.pack("<I", len(raw)) + raw + b"\0\0"
+    mods = struct.pack("<I", len(modules)) + b"".join(
+        struct.pack("<QIIII", b, n, 0, 0, name_at[path]) + bytes(108 - 24) for b, n, path in modules)
+    body[4] = mods
+    head = struct.pack("<IIIIIIQ", 0x504D444D, 0xA793, len(order), 32, 0, stamp, 0)
+    dirs = b"".join(struct.pack("<III", k, len(body[k]), offs[k]) for k in order)
+    return head + dirs + b"".join(body[k] for k in order) + names
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -457,6 +505,69 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class Dumps(unittest.TestCase):
+    """The Legacy Collection's crash dumps (Crashpad minidumps in TS2Legacy/reports in the temporary folder)."""
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def put(self, data, name="0b5fd9e1-6d36-4c2b-9a7c-1f2e3d4c5b6a.dmp"):
+        folder = os.path.join(self.tmp, "TS2Legacy", "reports")
+        os.makedirs(folder, exist_ok=True)
+        p = os.path.join(folder, name)
+        with open(p, "wb") as f:
+            f.write(data)
+        return p
+
+    def test_reads_where_when_and_how_much_memory(self):
+        r = S.read_dump(self.put(make_dump()))
+        self.assertEqual((r["kind"], r["code"], r["code_name"]), ("dump", 0xC0000005, "ACCESS_VIOLATION"))
+        self.assertEqual((S.module_name(r["module"]), r["offset"], r["module_kind"]), ("Sims2EP9.exe", "0x56798e", "game"))
+        self.assertEqual((r["time"], r["ran"]), (1_800_000_000, 300))
+        self.assertEqual(r["memory_k"], (600 + 400) * 1024, "not-free regions below 4 GB only")
+        self.assertTrue(r["complete"])
+        self.assertEqual(len(r["modules"]), 2)
+        self.assertIsNone(r["hood"])
+        words = S.crash_words(r, (2027, 1, 15, 8, 0, 0), True)
+        self.assertIsNone(words["where"], "a dump doesn't say where in the game it was")
+
+    def test_a_crash_inside_the_steam_overlay(self):
+        r = S.read_dump(self.put(make_dump(address=0x6c000000 + 0x1234)))
+        self.assertEqual((S.module_name(r["module"]), r["offset"]), ("the Steam overlay", "0x1234"))
+
+    def test_an_address_outside_every_part(self):
+        r = S.read_dump(self.put(make_dump(address=0x12345)))
+        self.assertEqual((r["module"], r["offset"]), (None, "0x12345"))
+
+    def test_without_process_times_it_doesnt_guess_how_long_it_ran(self):
+        r = S.read_dump(self.put(make_dump(started=0)))
+        self.assertIsNone(r["ran"])
+
+    def test_what_isnt_a_dump(self):
+        good = make_dump()
+        for bad in (b"", b"MDMP", b"x" * 400, good[:40], good[:90], b"PMDM" + good[4:],
+                    good[:4] + struct.pack("<I", 0xA792) + good[8:]):
+            self.assertIsNone(S.read_dump(self.put(bad)), bad[:12])
+        self.assertIsNone(S.read_dump(os.path.join(self.tmp, "missing.dmp")))
+
+    def test_damaged_parts_are_left_out(self):
+        good = bytearray(make_dump())
+        struct.pack_into("<I", good, 80 + 152 + 24 + 16 + 48 * 4, 50_000)   # the module count
+        r = S.read_dump(self.put(bytes(good)))
+        self.assertIsNotNone(r)
+
+    def test_lists_only_crashpad_dumps_newest_first(self):
+        a = self.put(make_dump(), "0b5fd9e1-6d36-4c2b-9a7c-1f2e3d4c5b6a.dmp")
+        b = self.put(make_dump(), "1c6fd9e1-6d36-4c2b-9a7c-1f2e3d4c5b6a.dmp")
+        self.put(b"", "notes.dmp")
+        self.put(b"", "1c6fd9e1-6d36-4c2b-9a7c-1f2e3d4c5b6a.txt")
+        os.utime(a, (1_800_000_000, 1_800_000_000))
+        os.utime(b, (1_800_000_100, 1_800_000_100))
+        self.assertEqual([os.path.basename(p) for p, _ in S.dump_reports(self.tmp)],
+                         [os.path.basename(b), os.path.basename(a)])
+        self.assertEqual(S.dump_reports(os.path.join(self.tmp, "none")), [])
+
+
 class Route(unittest.TestCase):
     """GET and POST /api/stability on a made-up game folder and install in a temporary folder (never the real game)."""
     def setUp(self):
@@ -488,10 +599,17 @@ class Route(unittest.TestCase):
             f.write(crash_text(mem=3912448, prefix="N001", lot="Goth Residence"))
         with open(os.path.join(game, "Logs", "PC-config-log.txt"), "w", encoding="utf-8") as f:
             f.write(LEGACY_LOG.replace("activeDeviceNum 1", "activeDeviceNum 0"))
-        for target, value in ((face3d, "install_for"), (server, "game_start_time")):
+        for target, value in ((face3d, "install_for"), (server, "game_start_time"), (server, "running_game"),
+                              (server, "running_game_process")):
             p = mock.patch.object(target, value, (lambda loc: self.install) if value == "install_for" else (lambda: None))
             p.start()
             self.addCleanup(p.stop)
+        self.temp = os.path.join(self.case.tmp, "temp")
+        os.makedirs(os.path.join(self.temp, "TS2Legacy", "reports"))
+        real = S.dump_reports
+        p = mock.patch.object(S, "dump_reports", lambda temp_dir=None: real(self.temp))
+        p.start()
+        self.addCleanup(p.stop)
         self.httpd = self.case.start_server()
 
     def call(self, method, path, body=None):
@@ -517,6 +635,7 @@ class Route(unittest.TestCase):
         self.assertEqual(last["added"]["count"], 1)
         self.assertEqual(last["added"]["folder"], "Hair")
         self.assertEqual(len(got["crashes"]), 1)
+        self.assertEqual(got["object_errors"], [])
         self.assertEqual(self.call("POST", "/api/stability", {"instance": self.case.inst, "seen": self.crash})[0], 200)
         self.assertEqual(self.call("GET", f"/api/stability?instance={self.case.inst}")[1]["seen"], self.crash)
 
@@ -528,6 +647,7 @@ class Route(unittest.TestCase):
         with mock.patch.object(server, "game_start_time", lambda: 1.0):
             code, got = self.call("GET", f"/api/stability?instance={self.case.inst}")
         self.assertEqual((code, got["running"], got["last"]["file"]), (200, True, self.crash))
+        self.assertIsNone(got["memory_now"], "no game program found: nothing guessed")
         self.assertIsNone(self.call("GET", f"/api/stability?instance={self.case.inst}")[1]["last"], "read again once closed")
 
     def test_refuses_what_the_page_never_sends(self):
@@ -537,3 +657,95 @@ class Route(unittest.TestCase):
                      {"instance": "1", "seen": self.crash}):
             self.assertEqual(self.call("POST", "/api/stability", body)[0], 400, body)
         self.assertEqual(self.call("POST", "/api/stability", {"instance": 999, "seen": self.crash})[0], 404)
+
+    def put_dump(self, name, program, address, stamp):
+        p = os.path.join(self.temp, "TS2Legacy", "reports", name)
+        with open(p, "wb") as f:
+            f.write(make_dump(address=address, stamp=stamp, started=stamp - 600,
+                              modules=((0x400000, 0x1000000, program),)))
+
+    def test_legacy_crash_dumps_are_listed_with_the_reports(self):
+        import time
+        prog = os.path.join(self.install, "EP9", "TSBin", "Sims2EP9.exe")
+        now = int(time.time())
+        self.put_dump("0b5fd9e1-6d36-4c2b-9a7c-1f2e3d4c5b6a.dmp", prog, 0x400000 + 0x56798E, now - 7200)
+        self.put_dump("1c6fd9e1-6d36-4c2b-9a7c-1f2e3d4c5b6a.dmp", prog, 0x400000 + 0x56798E, now - 3600)
+        self.put_dump("2d6fd9e1-6d36-4c2b-9a7c-1f2e3d4c5b6a.dmp", r"D:\Other\EP9\TSBin\Sims2EP9.exe", 0x400000 + 0x10, now - 60)
+        code, got = self.call("GET", f"/api/stability?instance={self.case.inst}")
+        self.assertEqual(code, 200)
+        kinds = [(c["kind"], c["file"][:2]) for c in got["crashes"]]
+        self.assertEqual(kinds, [("report", "Si"), ("dump", "1c"), ("dump", "0b")], "newest first; another copy's left out")
+        d = got["crashes"][1]
+        self.assertEqual((d["offset"], d["module"], d["ran"], d["where"], d["same_count"], d["same_before"]),
+                         ("0x56798e", "Sims2EP9.exe", 600, None, 2, True))
+        self.assertEqual(self.call("POST", "/api/stability", {"instance": self.case.inst, "seen": d["file"]})[0], 200)
+
+    def test_memory_in_use_while_the_game_runs(self):
+        from unittest import mock
+        import server
+        prog = os.path.join(self.install, "EP9", "TSBin", "Sims2EP9.exe")
+        other = r"D:\Games\The Sims 2 Ultimate Collection\Fun with Pets\SP9\TSBin\Sims2EP9.exe"
+        asked = []
+
+        def memory(pid):
+            asked.append(pid)
+            return 3800
+        with mock.patch.object(server, "game_start_time", lambda: 1.0), \
+                mock.patch.object(server, "running_game_process", lambda: (1.0, prog, 4242)), \
+                mock.patch.object(S, "process_memory", memory):
+            got = self.call("GET", f"/api/stability?instance={self.case.inst}")[1]
+            self.assertEqual(got["memory_now"], {"mb": 3800, "limit_mb": 4096, "near": True})
+            self.call("GET", f"/api/stability?instance={self.case.inst}")
+            self.assertEqual(asked, [4242], "asked of Windows at most every 30 seconds")
+            self.httpd.app.stab_mem = None
+            with mock.patch.object(server, "running_game_process", lambda: (1.0, other, 77)):
+                got = self.call("GET", f"/api/stability?instance={self.case.inst}")[1]
+            self.assertIsNone(got["memory_now"], "another edition's game is the one running")
+
+
+class ObjectErrors(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        os.makedirs(os.path.join(self.tmp, "Logs"))
+
+    def put(self, name, data, t):
+        p = os.path.join(self.tmp, "Logs", name)
+        with open(p, "wb") as f:
+            f.write(data)
+        os.utime(p, (t, t))
+
+    def test_newest_first_with_their_first_lines(self):
+        self.put("ObjectError_N001_t3.txt", OBJECT_ERROR.replace("\n", "\r\n").encode(), 1_800_000_100)
+        self.put("ObjectError_N001_t1.txt", b"one line" + b" x" * 300, 1_800_000_000)
+        self.put("ObjectError_old_t1.txt", b"old", 1_700_000_000)
+        self.put("Sims2Exception 2026.12.11 22.40.03.txt", b"not this", 1_800_000_200)
+        got = S.object_errors(self.tmp, since=1_799_000_000)
+        self.assertEqual([o["file"] for o in got], ["ObjectError_N001_t3.txt", "ObjectError_N001_t1.txt"])
+        self.assertEqual(got[0]["lines"], ["Object Error Log", "Object id: 152", "name: <b>Ottoman</b> - Chair by Example",
+                                           "Error: Undefined transition"])
+        self.assertEqual(len(got[1]["lines"][0]), 200, "long lines are cut")
+        self.assertEqual(len(S.object_errors(self.tmp)), 3)
+        self.assertEqual(len(S.object_errors(self.tmp, limit=1)), 1)
+
+    def test_unreadable_ones_are_listed_without_lines(self):
+        self.put("ObjectError_N001_t3.txt", b"\0" * 64, 1_800_000_000)
+        self.assertEqual(S.object_errors(self.tmp), [{"file": "ObjectError_N001_t3.txt", "t": 1_800_000_000, "lines": []}])
+        self.assertEqual(S.object_errors(os.path.join(self.tmp, "none")), [])
+        self.assertEqual(S.object_errors(None), [])
+
+
+class Memory(unittest.TestCase):
+    def test_what_counts_as_in_use(self):
+        self.assertEqual(S._in_use(0x10000, 1 << 20, 0x1000), 1 << 20)
+        self.assertEqual(S._in_use(0x10000, 1 << 20, 0x2000), 1 << 20, "reserved counts: it can't be used again")
+        self.assertEqual(S._in_use(0x10000, 1 << 20, S.MEM_FREE), 0)
+        self.assertEqual(S._in_use(0x7FFF0000, 2 << 30, S.MEM_RESERVE), 0, "Windows' block above 2 GB")
+        self.assertEqual(S._in_use(0xFFFF0000, 1 << 20, 0x1000), 0x10000, "cut at 4 GB")
+        self.assertEqual(S._in_use(1 << 32, 1 << 20, 0x1000), 0)
+
+    def test_only_32_bit_programs(self):
+        if struct.calcsize("P") == 8:
+            self.assertIsNone(S.process_memory(os.getpid()), "a 64-bit program has no 2 or 4 GB limit")
+        for pid in (0, -1, None, "4"):
+            self.assertIsNone(S.process_memory(pid))

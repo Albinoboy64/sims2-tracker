@@ -3880,6 +3880,35 @@ class StudioRoutes(TempCase):
                 self.assertEqual(self.req("GET", f"/api/studio/mv/file?id={mid}")[1], b"two")
                 self.assertEqual(self.req("GET", f"/api/studio/mv/project?id={mid}")[1]["out"]["file"], "Second.mp4")
 
+    def test_a_music_videos_joins_are_kept(self):
+        """(1.07) A music video's choice of cuts or cross-fades between shots is kept and given back as sent, as is a
+        stopped video's state saying which it was drawn with; what isn't plain data is still refused."""
+        song = bytes(4) + b"ftypisom" + bytes(500)
+        r = self.req("POST", "/api/studio/video/part", {"index": 0, "data": base64.b64encode(song).decode(), "last": True})[1]
+        opts = {"hands": True, "face": True, "game": False, "feet": True, "camera": True, "size": "720", "joins": "fade"}
+        project = {"v": 1, "name": "Vroom Vroom", "dur": 4.0, "cuts": [2.0], "cast": [], "opts": opts,
+                   "shots": [{"t0": 0, "t1": 2.0}, {"t0": 2.0, "t1": 4.0}]}
+        code, made = self.req("POST", "/api/studio/mv/save", {"project": project, "video": r["id"]})
+        self.assertEqual(code, 200)
+        mid = made["id"]
+        self.assertEqual(self.req("GET", f"/api/studio/mv/project?id={mid}")[1]["project"]["opts"]["joins"], "fade")
+        # (changed back to cuts on the finished screen: kept the same way)
+        project["opts"] = {**opts, "joins": "cut"}
+        self.assertEqual(self.req("POST", "/api/studio/mv/save", {"id": mid, "project": project})[0], 200)
+        self.assertEqual(self.req("GET", f"/api/studio/mv/project?id={mid}")[1]["project"]["opts"]["joins"], "cut")
+        # (the drawing's state carries the joins, so a resume with other joins starts afresh in the page)
+        b = lambda x: base64.b64encode(x).decode()   # noqa: E731
+        self.assertEqual(self.req("POST", "/api/studio/mv/out", {"id": mid, "op": "start", "data": b(bytes(16))})[0], 200)
+        state = {"v": 1, "w": 1280, "h": 720, "n": 120, "fps": 30, "joins": "fade", "frames": 1, "at": 16}
+        self.assertEqual(self.req("POST", "/api/studio/mv/out", {"id": mid, "op": "add", "at": 16, "data": "", "state": state})[0], 200)
+        self.assertEqual(self.req("GET", f"/api/studio/mv/project?id={mid}")[1]["out"]["state"]["joins"], "fade")
+        # hostile choices are refused as any other bad project is (the page itself treats anything but "fade" as cuts)
+        for bad in ("f" * 301, {"a": [[[[[[[[1]]]]]]]]}):
+            with self.subTest(bad=str(bad)[:20]):
+                self.assertEqual(self.req("POST", "/api/studio/mv/save", {"id": mid, "project": {**project, "opts": {**opts, "joins": bad}}})[0], 400)
+        self.assertEqual(self.req("POST", "/api/studio/mv/save", {"id": mid, "project": {**project, "opts": {**opts, "joins!": "fade"}}})[0], 400)
+        self.assertEqual(self.req("GET", f"/api/studio/mv/project?id={mid}")[1]["project"]["opts"]["joins"], "cut")
+
     # ---- (1.07) the video editor's videos
     def a_video(self, **over):
         p = {"v": 1, "name": "The Baldwins' week", "join": {"k": "xfade", "d": 0.5}, "start": "fade", "end": "fade", "size": "1080",
@@ -3905,6 +3934,7 @@ class StudioRoutes(TempCase):
         card = self.a_video()["clips"][0]
         bad = [{"clips": [{**card, "kind": "film"}]}, {"clips": [{**card, "m": "0123456789abcdef.mp4"}]},
                {"clips": [{**card, "kind": "scene"}]}, {"clips": [{**card, "kind": "pic", "m": "0123456789abcdef.mp4"}]},
+               {"clips": [{**card, "kind": "vid"}]}, {"clips": [{**card, "kind": "vid", "m": "0123456789abcdef.jpg"}]},
                {"clips": [{**card, "kind": "scene", "m": "../../x.mp4"}]}, {"clips": [{**card, "in": 3.95}]},
                {"clips": [{**card, "out": 5}]}, {"clips": [{**card, "join": {"k": "spin"}}]}, {"clips": [{**card, "cam": "zoom"}]},
                {"clips": [{**card, "extra": 1}]}, {"clips": [card, card]}, {"clips": [{**card, "id": f"c000{n:04d}", "len": 3600, "out": 3600} for n in range(2)]},
@@ -3934,16 +3964,23 @@ class StudioRoutes(TempCase):
         scene copy checked as scenes are; pictures from this PC and kept pictures; the finished video in pieces."""
         vid = self.req("POST", "/api/studio/edit/save", {"project": self.a_video()})[1]["id"]
         b = lambda x: base64.b64encode(x).decode()   # noqa: E731
-        code, r = self.req("POST", "/api/studio/edit/media", {"id": vid, "op": "start", "data": b(b"ftyp" + bytes(8))})
+        head = b"\x00\x00\x00\x0cftyp" + bytes(4)   # (an MP4 or MOV starts with its ftyp box)
+        code, r = self.req("POST", "/api/studio/edit/media", {"id": vid, "op": "start", "data": b(head)})
         self.assertEqual(code, 200)
         m = r["m"]
         self.assertRegex(m, r"^[0-9a-f]{16}\.mp4$")
         self.assertEqual(self.req("POST", "/api/studio/edit/media", {"id": vid, "op": "add", "m": m, "at": 12, "data": b(b"lost")})[1], {"size": 16})
         self.assertEqual(self.req("POST", "/api/studio/edit/media", {"id": vid, "op": "add", "m": m, "at": 12, "data": b(b"ABCDEF")})[1], {"size": 18})
-        self.assertEqual(self.req("POST", "/api/studio/edit/media", {"id": vid, "op": "patch", "m": m, "at": 4, "data": b(b"zz")})[1], {"size": 18})
+        self.assertEqual(self.req("POST", "/api/studio/edit/media", {"id": vid, "op": "patch", "m": m, "at": 8, "data": b(b"zz")})[1], {"size": 18})
         self.assertEqual(self.req("GET", f"/api/studio/edit/media?id={vid}&m={m}")[0], 400)   # (not whole yet)
         self.assertEqual(self.req("POST", "/api/studio/edit/media", {"id": vid, "op": "end", "m": m})[1], {"m": m})
-        self.assertEqual(self.req("GET", f"/api/studio/edit/media?id={vid}&m={m}"), (200, b"ftypzz" + bytes(6) + b"ABCDEF"))
+        self.assertEqual(self.req("GET", f"/api/studio/edit/media?id={vid}&m={m}"), (200, b"\x00\x00\x00\x0cftypzz" + bytes(2) + b"ABCDEF"))
+        # (1.07) a video file from the PC comes the same way: anything that isn't an MP4 or MOV is refused at the end,
+        # and its part file goes
+        junk = self.req("POST", "/api/studio/edit/media", {"id": vid, "op": "start", "data": b(b"RIFF" + bytes(20))})[1]["m"]
+        self.assertEqual(self.req("POST", "/api/studio/edit/media", {"id": vid, "op": "end", "m": junk})[0], 400)
+        self.assertEqual(self.req("POST", "/api/studio/edit/media", {"id": vid, "op": "end", "m": junk})[0], 400)   # (gone)
+        self.assertFalse(any(f.startswith(junk[:-4]) for f in os.listdir(os.path.join(self.data, "studio", "edits", vid, "media"))))
         self.assertEqual(self.req("GET", f"/api/studio/edit/media?id={vid}&m={m}", headers={"Range": "bytes=12-13"}), (206, b"AB"))
         self.assertEqual(self.req("GET", f"/api/studio/edit/media?id={vid}&m={m}", headers={"Range": "bytes=-2"}), (206, b"EF"))
         self.assertEqual(self.req("GET", f"/api/studio/edit/media?id={vid}&m={m}", headers={"Range": "bytes=16-"}), (206, b"EF"))

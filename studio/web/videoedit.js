@@ -135,7 +135,9 @@
     } else {
       const src = frameOf ? frameOf(c, lt) : null;
       if (src && srcSize(src)[0]) {
-        if (c.kind === "pic") {   // (a picture fits whole, over a blurred, darker copy filling the frame)
+        const [sw, sh] = srcSize(src), odd = c.kind === "vid" && Math.abs(sw / sh - W / H) > 0.1 * (W / H);
+        if (c.kind === "pic" || odd) {   // (a picture fits whole, over a blurred, darker copy filling the frame; so
+          // does a video file of another shape, such as a phone held upright, rather than losing most of it)
           ctx.filter = `blur(${Math.max(2, Math.round(H / 36))}px) brightness(0.45)`;
           ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(1.08, 1.08); ctx.translate(-W / 2, -H / 2);
           fitDraw(ctx, src, W, H, true);
@@ -204,7 +206,9 @@
   const soundSrcUrl = src => src.startsWith("own:") ? `/api/studio/mysound?id=${src.slice(4)}` : `/api/studio/sound/${src.split(":")[1]}/${src.split(":")[2]}.wav`;
 
   // ---------------------------------------------------------------- words
-  const KIND_NAME = {scene: "From Scene", mv: "Music video", pic: "Picture", card: "Title card"};
+  const KIND_NAME = {scene: "From Scene", mv: "Music video", vid: "Video file", pic: "Picture", card: "Title card"};
+  const MOVING = new Set(["scene", "mv", "vid"]), moving = c => MOVING.has(c?.kind);   // (clips with their own video)
+  const FILE_MB = 400, FILE_SECS = 600;   // (1.07: a video file from the PC, at most)
   const JOIN_NAME = {cut: "Cut", xfade: "Cross-fade", black: "Through black", white: "Through white", slide: "Slide"};
   const LEN_NAME = {0.25: "quick", 0.5: "half a second", 1: "one second"};
   const CAM_NAME = {none: "Still", in: "Slowly closer", out: "Slowly further away", left: "Slide to the left", right: "Slide to the right"};
@@ -275,7 +279,7 @@
       + `<button type="button" class="btn small" data-act="split" title="Cut the clip in two at the red line (S)" aria-keyshortcuts="S">Split</button>`
       + `<button type="button" class="btn small" data-act="dup" title="Put a copy just after it">Duplicate</button>`
       + `<button type="button" class="btn small" data-act="remove" title="Take it out of the video (Delete)" aria-keyshortcuts="Delete">Remove</button>`
-      + `<span class="ve-legend" aria-hidden="true"><span><i class="k-scene"></i>From Scene</span><span><i class="k-mv"></i>Music video</span><span><i class="k-pic"></i>Picture</span><span><i class="k-card"></i>Title card</span><span><i class="k-title"></i>Title</span><span><i class="k-music"></i>Music and sound</span></span>`
+      + `<span class="ve-legend" aria-hidden="true"><span><i class="k-scene"></i>From Scene</span><span><i class="k-mv"></i>Music video</span><span><i class="k-vid"></i>Video file</span><span><i class="k-pic"></i>Picture</span><span><i class="k-card"></i>Title card</span><span><i class="k-title"></i>Title</span><span><i class="k-music"></i>Music and sound</span></span>`
       + `<span class="ve-gap"></span><label class="ve-zoom">Zoom <input type="range" id="veZoom" min="8" max="240" step="1" aria-label="Zoom the timeline"></label></div>`
       + `<div class="ve-scroll" id="veScroll"><div class="ve-tracks" id="veTracks"><div class="ve-ruler" id="veRuler"></div><div class="ve-rows" id="veRows"></div><div class="ve-head" id="veHead" aria-hidden="true"></div></div></div></section>`
       + `<div class="sc-dialog ve-dialog" id="veDialog" hidden></div><div class="ve-pop" id="veJoinPop" role="dialog" aria-labelledby="veJoinT" hidden></div>`
@@ -499,7 +503,7 @@
     $v("#veRedo").disabled = !V.redo.length;
     const empty = !P().clips.length, e = $v("#veEmpty");
     e.hidden = !empty;
-    if (empty) e.innerHTML = `<p><b>Nothing in this video yet</b></p><p class="hint">Use Add to put in saved scenes, music videos, pictures and titles, or Add to my video in Scene's Save picture.</p><button type="button" class="btn small primary" data-act="add">Add…</button>`;
+    if (empty) e.innerHTML = `<p><b>Nothing in this video yet</b></p><p class="hint">Use Add to put in saved scenes, music videos, your own video files, pictures and titles, or Add to my video in Scene's Save picture.</p><button type="button" class="btn small primary" data-act="add">Add…</button>`;
   }
   function previewFrame(c) {
     if (c.kind === "pic") {
@@ -556,7 +560,7 @@
     const p = P(), L = layout(p), t = V.t, now = performance.now(), live = new Set();
     for (const x of L.clips) {
       const c = x.c;
-      if (c.kind !== "scene" && c.kind !== "mv") continue;
+      if (!moving(c)) continue;
       const soon = t >= x.start - 1 && t < x.end;
       if (!soon) continue;
       const v = (vidFor(c), M.vids.get(c.id)), el = v.el, lt = clamp(c.in + (t - x.start), c.in, c.out);
@@ -646,8 +650,8 @@
       return;
     }
     if (V.sel.k === "clip") {
-      const c = it, x = L.clips.find(y => y.c === c), first = x?.i === 0, moving = c.kind === "scene" || c.kind === "mv";
-      let h = `<h3 class="ve-ph">${esc2(c.name || KIND_NAME[c.kind])}</h3><p class="ve-sub">${KIND_NAME[c.kind]} · ${moving ? `${secs(lenOf(c))} of ${secs(c.len)}` : secs(lenOf(c))}</p>`;
+      const c = it, x = L.clips.find(y => y.c === c), first = x?.i === 0, isMoving = moving(c);
+      let h = `<h3 class="ve-ph">${esc2(c.name || KIND_NAME[c.kind])}</h3><p class="ve-sub">${KIND_NAME[c.kind]} · ${isMoving ? `${secs(lenOf(c))} of ${secs(c.len)}` : secs(lenOf(c))}</p>`;
       h += fld("Name", `<input type="text" data-f="c.name" maxlength="120" value="${esc2(c.name)}">`);
       if (c.kind === "card") {
         h += fld("Words", `<input type="text" data-f="c.text" maxlength="120" value="${esc2(c.text)}">`)
@@ -655,7 +659,7 @@
           + `<div class="ve-two">${fld("Lettering", `<select data-f="c.font">${opts(FONT_NAME, c.font)}</select>`)}${fld("Colour", `<select data-f="c.colour">${opts(COLOUR_NAME, c.colour)}</select>`)}</div>`
           + fld("Background", `<select data-f="c.bg">${opts(BG_NAME, c.bg)}</select>`);
       }
-      if (moving) {
+      if (isMoving) {
         const th = thumbUrl(c.m);
         h += `<div class="sc-field"><span id="veTrimL">Part used</span><div class="ve-trim" style="${th ? `background-image:url(${th})` : ""}">`
           + `<i class="ve-trim-off l" style="width:${(c.in / c.len) * 100}%"></i><i class="ve-trim-off r" style="width:${(1 - c.out / c.len) * 100}%"></i>`
@@ -666,12 +670,12 @@
       } else h += fld("Length", `<span class="ve-num"><input type="number" data-f="c.length" min="0.5" max="60" step="0.5" value="${+lenOf(c).toFixed(2)}"> seconds</span>`);
       h += fld("Camera", `<select data-f="c.cam">${opts(CAM_NAME, c.cam)}</select>`);
       if (!first) h += fld("Into this clip", `<select data-f="c.join">${joinOpts(c.join)}</select>`);
-      if (moving) h += c.sound ? fld("Its own sound", `<input type="range" data-f="c.vol" min="0" max="100" step="1" value="${Math.round((c.vol ?? 1) * 100)}" aria-label="How loud its own sound is">`)
+      if (isMoving) h += c.sound ? fld("Its own sound", `<input type="range" data-f="c.vol" min="0" max="100" step="1" value="${Math.round((c.vol ?? 1) * 100)}" aria-label="How loud its own sound is">`)
         : `<p class="hint">This clip has no sound of its own.</p>`;
       h += `<div class="sc-tools ve-acts">${c.kind === "scene" ? `<button type="button" class="btn small" data-act="inscene" title="Open this clip's own copy of the scene">Change it in Scene</button>` : ""}<button type="button" class="btn small" data-act="remove">Remove</button></div>`;
       if (c.kind === "scene") h += `<p class="hint">Opens this clip's own copy of the scene; Add to my video brings it back here.</p>`;
       box.innerHTML = h;
-      if (moving && !V.thumbs.has(c.m)) thumb(c).then(() => { if (selItem() === c) { const tr = box.querySelector(".ve-trim"), th = thumbUrl(c.m); if (tr && th) tr.style.backgroundImage = `url(${th})`; } });
+      if (isMoving && !V.thumbs.has(c.m)) thumb(c).then(() => { if (selItem() === c) { const tr = box.querySelector(".ve-trim"), th = thumbUrl(c.m); if (tr && th) tr.style.backgroundImage = `url(${th})`; } });
       return;
     }
     if (V.sel.k === "title") {
@@ -775,7 +779,7 @@
     const clips = L.clips.map(x => {
       const c = x.c, th = thumbUrl(c.m);
       const bg = c.kind === "pic" ? `background-image:url(${mediaUrl(V.id, c.m)})` : th ? `background-image:url(${th})` : c.kind === "card" ? `background-color:${CARD_BG[c.bg] || "#000"};color:${INK[c.colour] || "#fff"}` : "";
-      if ((c.kind === "scene" || c.kind === "mv") && !V.thumbs.has(c.m)) thumb(c).then(() => drawTl());
+      if (moving(c) && !V.thumbs.has(c.m)) thumb(c).then(() => drawTl());
       return `<div class="ve-clip k-${c.kind}${on("clip", c.id)}" data-ve="clip:${c.id}" tabindex="0" role="button" aria-label="${KIND_NAME[c.kind]}, ${esc2(c.name || c.text || "")}, ${secs(x.len)}" style="left:${X(x.start)}px;width:${Math.max(10, x.len * pps)}px;z-index:${x.i + 1};${bg}">`
         + edges + (c.kind === "card" ? `<span class="ve-ct">${esc2(c.text || "Title card")}</span>` : "")
         + (c.cam && c.cam !== "none" ? `<span class="ve-km">${CAM_NAME[c.cam]}</span>` : "")
@@ -850,8 +854,8 @@
       return;
     }
     if (d.kind === "clip") {
-      const c = it, moving = c.kind === "scene" || c.kind === "mv";
-      if (moving) {
+      const c = it, isMoving = moving(c);
+      if (isMoving) {
         if (d.edge === "l") c.in = r3(clamp(o.in + dt, 0, c.out - 0.1));
         else c.out = r3(clamp(o.out + dt, c.in + 0.1, c.len));
       } else { c.in = 0; c.out = r3(clamp(o.out + (d.edge === "l" ? -dt : dt), 0.5, Math.min(60, c.len))); }
@@ -916,11 +920,20 @@
       to = setTimeout(() => end(""), 8000);
       el.muted = true; el.preload = "auto";
       el.onloadedmetadata = () => { el.currentTime = Math.min(at, Math.max(0, (el.duration || at) - 0.05)); };
-      el.onseeked = () => {
+      // (a frame drawn the moment the seek ends can still be black: drawn again a few times while it is)
+      el.onseeked = async () => {
         try {
           const cv = document.createElement("canvas"), h = 72, w = Math.round(h * (el.videoWidth / el.videoHeight || 16 / 9));
           cv.width = w; cv.height = h;
-          cv.getContext("2d").drawImage(el, 0, 0, w, h);
+          const g = cv.getContext("2d", {willReadFrequently: true});
+          for (let tries = 0; tries < 4; tries++) {
+            g.drawImage(el, 0, 0, w, h);
+            const px = g.getImageData(0, 0, w, h).data;
+            let lit = 0;
+            for (let i = 0; i < px.length; i += 4 * 17) lit = Math.max(lit, px[i], px[i + 1], px[i + 2]);
+            if (lit > 8) break;
+            await new Promise(r => setTimeout(r, 150));
+          }
           end(cv.toDataURL("image/jpeg", 0.75));
         } catch { end(""); }
       };
@@ -953,11 +966,11 @@
     const at = L.clips.filter(x => t > x.start + 0.1 && t < x.end - 0.1);
     const x = at.find(y => V.sel?.k === "clip" && y.c.id === V.sel.id) || at.at(-1);
     if (!x) return toast("Put the red line inside a clip to split it.");
-    const c = x.c, cut = r3(t - x.start), moving = c.kind === "scene" || c.kind === "mv";
+    const c = x.c, cut = r3(t - x.start), isMoving = moving(c);
     const b = {...JSON.parse(JSON.stringify(c)), id: newId(), join: {k: "cut", d: c.join?.d || 0.5}};
     change(p => {
       const a = p.clips[x.i];
-      if (moving) { a.out = r3(c.in + cut); b.in = a.out; }
+      if (isMoving) { a.out = r3(c.in + cut); b.in = a.out; }
       else { b.in = 0; b.out = r3(lenOf(c) - cut); a.in = 0; a.out = cut; }
       p.clips.splice(x.i + 1, 0, b);
     });
@@ -1194,7 +1207,7 @@
   }
 
   // ---------------------------------------------------------------- Add
-  const ADD_TABS = [["scenes", "Saved scenes"], ["mv", "Music videos"], ["pics", "Pictures"], ["title", "A title"], ["sound", "Music and sound"]];
+  const ADD_TABS = [["scenes", "Saved scenes"], ["mv", "Music videos"], ["files", "Video files"], ["pics", "Pictures"], ["title", "A title"], ["sound", "Music and sound"]];
   function addDialog(tab = store.get("veAddTab", "scenes")) {
     if (!ADD_TABS.some(([k]) => k === tab)) tab = "scenes";
     dlg("Add to the video", `<div class="ve-add"><div class="ve-kinds" role="tablist" aria-label="What to add">${ADD_TABS.map(([k, t]) => `<button type="button" role="tab" class="ve-kind" data-ve-tab="${k}">${t}</button>`).join("")}`
@@ -1239,6 +1252,37 @@
           closeDlg();
           addClips([newClip("mv", {m: r.m, name: String(r.name || "Music video").slice(0, 120), len, out: len, sound: true})]);
         } catch (err) { toast(couldntDo("add the music video", err), true); b.disabled = false; b.textContent = "Add"; }
+      };
+      return;
+    }
+    if (tab === "files") {   // (1.07) a video from the PC: a phone clip or any MP4 or MOV the page can read
+      body.innerHTML = `<div class="sc-tools ve-pictools"><button type="button" class="btn small primary" id="veFileBtn">A video from this PC…</button><input type="file" id="veFileIn" accept="video/mp4, video/quicktime, .mp4, .m4v, .mov" hidden></div>`
+        + `<p class="hint">MP4 or MOV, up to ${FILE_MB} MB and ${FILE_SECS / 60} minutes. Phone videos work, held either way up.</p><div id="veFileSay" class="ve-filesay" aria-live="polite"></div>`;
+      const say = h => { const el = body.querySelector("#veFileSay"); if (el) el.innerHTML = h; };
+      body.onclick = e => { if (e.target.closest("#veFileBtn")) body.querySelector("#veFileIn").click(); };
+      body.querySelector("#veFileIn").onchange = async e => {
+        const f = e.target.files[0], btn = body.querySelector("#veFileBtn");
+        e.target.value = "";
+        if (!f) return;
+        const name = f.name.replace(/\.[^.]+$/, "").replace(/[\x00-\x1f\x7f]/g, "").slice(0, 120) || "Video";
+        if (f.size > FILE_MB * 1e6) return say(`<p class="sc-err">Couldn't add ${esc2(name)}: it's ${Math.round(f.size / 1e6)} MB, more than ${FILE_MB} MB. Try a shorter video.</p>`);
+        btn.disabled = true;
+        try {
+          say(`<p class="hint">Reading ${esc2(name)}…</p>`);
+          if (!window.StudioVideoMake) await window.StudioScene?.kit?.veLoad?.();   // (Scene loads it with the editor)
+          const vm = window.StudioVideoMake, inf = await vm.fileInfo(f);
+          if (!inf.ok) throw new Error(inf.why);
+          if (inf.secs > FILE_SECS + 0.5) throw new Error(`it's ${tm(inf.secs)} long, more than ${FILE_SECS / 60} minutes`);
+          const room = 600 - P().clips.reduce((n, c) => n + (c.out - c.in), 0);
+          if (room < 0.5) throw new Error("the video is already 10 minutes long");
+          say(progHtml ? progHtml(0, `Copying ${name} into the video`) : `<p class="hint">Copying ${esc2(name)}…</p>`);
+          const m = await vm.uploadFile(V.id, f, share => { if (body.isConnected) say(progHtml ? progHtml(share * 100, `Copying ${name} into the video`) : `<p class="hint">Copying ${esc2(name)}: ${Math.round(share * 100)}%</p>`); });
+          const len = r3(inf.secs);
+          closeDlg();
+          addClips([newClip("vid", {m, name, len, out: r3(Math.min(len, room)), sound: inf.sound})]);
+          if (len > room + 0.05) toast(`Only the first ${tm(room)} of ${name} fits: a video can be up to 10 minutes long.`);
+        } catch (err) { say(`<p class="sc-err">${esc2(couldntDo(`add ${name}`, err))}</p>`); }
+        finally { if (btn.isConnected) btn.disabled = false; }
       };
       return;
     }
@@ -1507,7 +1551,7 @@
 
   // ---------------------------------------------------------------- what other parts use
   const StudioVideos = window.StudioVideos = {
-    open, close, list, layout, drawAt, mediaUrl, clipGain, soundGain,
+    open, close, list, layout, drawAt, mediaUrl, clipGain, soundGain, moving,
     replacing: null,
     get isOpen() { return !!(V.open && V.el?.isConnected && !V.el.hidden); },
     get lastId() { return store.get("veLast", "") || ""; },

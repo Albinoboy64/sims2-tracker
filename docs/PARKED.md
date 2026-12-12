@@ -23,14 +23,58 @@ Everything waiting here and in the other ready lists went out in 7.84 and 7.85 (
   a face as you change them." (Studio, stage 2)
 - "Make for the game makes new eye colours, which children can inherit. Undo names the Sims who carry one before
   it's taken out." (Studio, stage 2)
+- "Game stability now reads the Legacy Collection's crash dumps, which it writes instead of crash reports." (game stability)
+- "While the game is open, Game stability shows how much memory it's using and warns when it's close to the limit." (game stability)
+- "Object error logs (written when cheats are on) are listed in Game stability." (game stability)
+
+## At the end, once everything else is done (owner, 12 Dec 2026)
+
+The owner asked for all of these to be done last, in this order, after the work in hand (the asset editor's stage 2 and the custom
+skins and darker skin tones asked for after 7.84). The video editor, Make for the game, the stability check and the
+known mods list were built after the 3D plan's Part 9 audit, so they haven't had its checks.
+
+1. **The plan's checks on the newer parts.** Damaged-file tests for everything that reads the player's own files (the
+   video editor's videos, pictures and music; Make for the game's pictures, paintings and packages from Mod The
+   Sims); fingerprints of what Make for the game and the video editor write, so a change to an output shows; and
+   the word and layout check (sentence case, tooltips of 12 words or fewer, tours, progress on anything slow).
+2. **Studio-made files known everywhere.** The crash explanation lists a Studio-made file as a new file in Downloads
+   (`stability.py` doesn't read Studio's made-items record): it should say it was made in Studio and offer its
+   Undo. The Downloads check's clash and load-order lines should name them the same way.
+3. **One list of everything the app changed in the game:** Studio's made-items list with the tracker's own changes
+   (mod installs, Set aside, Load last renames, the Live link and Extender), each with its Undo. Owner's yes on the
+   look first.
+4. **A warning before adding more when the game is near its memory limit,** from the stability check's estimate, in
+   Make for the game and the mod installer. Owner's yes on the look first.
+5. **The Live link in Studio:** Scene opening on the household being played, the lot lit for the game's hour and
+   Seasons weather, and each Sim's Energy for the game's tired dance face (under "3D plan A" above). Owner's yes on
+   the look first.
+6. **Photo matching uses everything the app knows about:** make-up, brows, beards, glasses and jewellery from
+   Downloads and Make for the game as well as the game's own (today `photo_makeup` and `photo_accessories` read
+   fixed tables of the game's items); then custom skins and eye colours as they're made.
+7. **A better hairstyle pick for photo Sims** (not reshaping, which lost the blind round): first a known-answer
+   test from game portraits whose hairstyle the save records (right one first, and in the top five), then the pick
+   improved against it. The same test for the closest clothes.
+8. **A standing rule for the asset editor:** every new kind it makes is offered to photo matching in the same
+   change, or listed here with the reason.
+9. **Add to my video in the tracker:** the Photo studio and Animation views, as Scene has it.
+10. **Skin marks from the photo** (owner, 12 Dec 2026): moles, scars, freckles and birthmarks found on a photo Sim's
+    face and copied onto their 3D face in Studio, each in its place on the face (a mark at the photo's spot, carried
+    to the face texture), with its own size and colour. For the game they'd go in through Make for the game as a
+    face overlay (custom make-up or a custom skin; which one the game draws reliably at every age is tested in the
+    Legacy game first). Each mark can be turned off. Measured on labelled photos so a shadow, spot of light or
+    blemish isn't taken for a mark; the face's likeness score must stay as good. Needs a labelled photo set (a
+    download, with the owner's yes).
+11. **Last of all, the whole app tied together and the interface overhauled round it** (owner, 12 Dec 2026). Once 1-10
+    are done: every part's benefits usable everywhere they make sense, in the code (one shared way to do each
+    thing, not two) and in the interface (one layout across the tracker and Studio, built round everything they now
+    do, each feature reachable from wherever it's useful). Done the way Parts 7 and 8 were: what's there now and
+    what players do, a proposed layout shown to the owner before anything is built, then built with every function
+    still reachable, tours, page checks and README updated, and a full audit and regression run to close it.
 
 ## Video editor: later
 
-- **Your own video files** (phone clips and other MP4s), as clips. Set aside by the owner's choice on 12 Dec 2026
-  ("later, not now"): only Scene clips and Studio's music videos go in at first. It needs a size and length limit and
-  a check that the file is a plain MP4 the page can read.
-- **Cross-fades between a music video's own shots** stay in Known issues: the music video maker keeps the song's own
-  cuts. A music video can be cut up and joined in the editor instead.
+- **Own video files the window can't read** (often HEVC, VP9 or AV1, depending on the PC) are refused with a note to
+  save them as H.264 (Studio 1.07). Taking them would need a decoder of the tracker's own.
 
 ## Small tidy-ups
 
@@ -112,14 +156,8 @@ None waiting.
 
 ## Waiting on downloads
 
-The rest of this list was built on 12 Dec 2026 (fixes known by their files, fixes for the other edition, Visible
-Hood FX). These two wait on files only the owner can give:
-- **Story Progression (LazyDuchess) and Visit Other Sims (Chris Hatch) by their contents.** Neither has an author's
-  own page to read from: Story Progression is only shared on LazyDuchess' Discord, and Visit Other Sims' home
-  (BackAlleySims, Chris Hatch's area) has gone, leaving only copies other people uploaded, which the download rule
-  doesn't allow. If the owner has either one's files, reading them once adds them to `knownmods.py` like the others.
-- **Import more spreadsheet kinds** (from the 7.56 audit): SimPE's exported Sims file and Pleasant Sims' Extended
-  sheet. Needs a sample of each to test with; worth it only if the owner uses either (asked 12 Dec 2026).
+None waiting. The last of this list was built on 12 Dec 2026 (fixes known by their files, fixes for the other
+edition, Visible Hood FX); what was left is under "Parked by the owner".
 
 ## Photo studio: in the Studio plan
 
@@ -183,13 +221,18 @@ From the Part 6 research (notes G1-G6) and Part 8. Proof: `tools/expected/part9-
 
 The design is in `docs/STABILITY_PROPOSAL.md` (mock-ups in `docs/stability-proposal/`); the research with every
 source is `stability-research.md` in the plan chat's shared notes folder.
-- Object error logs (`ObjectError_<lot>_t<n>.txt`; layout to check on the Legacy copy first).
-- The Legacy Collection's crashpad dumps (where they go wasn't found).
-- Fixing graphics memory or the 4 GB flag for the player (writes game files, so CLAUDE.md "Safety" applies).
-- Memory in use while playing, read from Windows.
+Object error logs, the Legacy Collection's crash dumps and memory in use while playing were built on 12 Dec 2026
+(not released yet; their What's new lines are above).
+- Object error logs: explain them once a real one has been seen (only their first lines are shown now).
 
 ## Parked by the owner
 
+- **Story Progression (LazyDuchess) and Visit Other Sims (Chris Hatch) by their contents** (parked 12 Dec 2026: the
+  owner has neither). Story Progression is only shared on LazyDuchess' Discord, and Visit Other Sims' home
+  (BackAlleySims) has gone, leaving only other people's uploads, which the download rule doesn't allow. With either
+  one's files, reading them once adds them to `knownmods.py` like Sim Shadow Fix.
+- **Import more spreadsheet kinds** (from the 7.56 audit; parked 12 Dec 2026: the owner uses neither): SimPE's
+  exported Sims file and Pleasant Sims' Extended sheet. Each would need a sample file to test with.
 - **I-GF4: corruption fixes and the lot cleaner** (left out on 3 December 2026). If wanted later: install a file the
   owner downloaded, checked against its fingerprint, into Downloads, with Undo. Most of these fixes are on
   moreawesomethanyou.com, which was down when checked.
@@ -218,6 +261,7 @@ Checked against 7.21 on 3 December 2026.
 | I-DB3: index plays by time | Only used once per console note; a full scan takes a few milliseconds |
 | I-SR3: drop unpacked resources after reading | The health check reuses that data straight after; at most two packages are held |
 | I-SR1: one strict reader for record loops | Already covered: every record loop has its own bounds checks |
+| Game stability fixing graphics memory or the 4 GB flag itself | The owner chose plain instructions (12 Dec 2026). It would write game files, can't be tested here (no Ultimate Collection copy; Legacy already has the flag) and the graphics part means changing Graphics Rules Maker's settings. See `docs/STABILITY_FIX_PROPOSAL.md` |
 | I-SV1: keep the compressed page | 11 ms, and only when a window opens |
 | I-SV2: swap the page cache in one step | Already done |
 | I-SV3: cache the neighbourhood list's reads | The slow part is already cached; the rest is a few folder listings |

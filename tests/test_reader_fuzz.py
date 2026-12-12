@@ -103,7 +103,9 @@ class ReaderFuzz(unittest.TestCase):
         files = {"PC-config-log.txt": ts.UC_LOG.format(force=12010, video=4003463168).replace("\n", "\r\n").encode(),
                  "OTHER-config-log.txt": ts.LEGACY_LOG.encode(),
                  "Sims2Exception 2026.12.11 22.40.03.txt": ts.crash_text(mem=3912448, hood="Pleasantview", lot="Goth").encode(),
-                 "program.exe": ts.pe_header(0x0122)}
+                 "program.exe": ts.pe_header(0x0122),
+                 "0b5fd9e1-6d36-4c2b-9a7c-1f2e3d4c5b6a.dmp": ts.make_dump(),
+                 "ObjectError_N001_t3.txt": ts.OBJECT_ERROR.encode()}
         self.run_.logs(files, CASES)
         self.done("logs")
 

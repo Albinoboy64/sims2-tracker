@@ -17,8 +17,8 @@
       from the shot's first performer), each kept by the tracker as it's done. Stopped or closed: it carries on from
       the next part.
    6. Drawn at 720 or 1080 lines, 30 frames a second, in a view of its own (S3View, with a performer who isn't in a
-      shot left out, and from 1.05 the scene's camera effects and captions over it), encoded in the page (WebCodecs,
-      H.264) and written by the tracker as it goes, also carrying on
+      shot left out, and from 1.05 the scene's camera effects and captions over it; cuts between shots, or cross-fades
+      if chosen: fadeAt), encoded in the page (WebCodecs, H.264) and written by the tracker as it goes, also carrying on
       where it stopped. The song's own sound goes in: from an MP4, its AAC samples copied exactly; from a WebM, its
       sound encoded as AAC.
    Everything happens on this PC; the video and the Sims never leave it. */
@@ -714,8 +714,11 @@
     $q("#mvSkipAll").onclick = async () => { for (const [s2, w2] of asks()) { (P.shots[s2].ans ||= {})[w2] = -1; P.shots[s2].who[w2] = {i: -1, how: "asked"}; } await save().catch(() => {}); optionsStep(); };
   }
   // ---- 5. choices, then made in parts
+  // how one shot meets the next: cut straight to it (as before, and the usual), or a cross-fade (fadeAt)
+  const joinsField = joins => K().field("Joins between shots", `<select id="mvJoins" title="Cross-fades blend each shot into the next over half a second">`
+    + `<option value="cut"${joins === "fade" ? "" : " selected"}>Cuts</option><option value="fade"${joins === "fade" ? " selected" : ""}>Cross-fades</option></select>`);
   function optionsStep() {
-    const k = K(), P = st.p, o = P.opts || {hands: store.get("scMvHands", true), face: store.get("scMvFace", true), game: store.get("scMvGame", false), feet: true, camera: true, size: "720"};
+    const k = K(), P = st.p, o = P.opts || {hands: store.get("scMvHands", true), face: store.get("scMvFace", true), game: store.get("scMvGame", false), feet: true, camera: true, size: "720", joins: store.get("scMvJoins", "cut")};
     const seen = P.cast.map((_, w) => P.shots.filter(sh => (sh.who?.[w]?.i ?? -1) >= 0).length);
     const b = body(`<p class="hint">${P.cast.map((c, w) => `${esc(nameOf(w))} is in ${seen[w] === 1 ? "1 shot" : seen[w] + " shots"}`).join(", ")}.</p>`
       + `<label class="sc-check"><input type="checkbox" id="mvHands"${o.hands ? " checked" : ""}> Copy their hands</label>`
@@ -724,15 +727,18 @@
       + `<label class="sc-check"><input type="checkbox" id="mvFeet"${o.feet ? " checked" : ""}> Keep feet on the floor</label>`
       + `<label class="sc-check" title="Each shot's camera follows the video's"><input type="checkbox" id="mvCam"${o.camera ? " checked" : ""}> Copy the camera</label>`
       + k.field("Size", `<select id="mvSize"><option value="720"${o.size === "720" ? " selected" : ""}>720 lines (1280 by 720)</option><option value="1080"${o.size === "1080" ? " selected" : ""}>1080 lines (1920 by 1080)</option></select>`)
-      + k.hintMore("The Sims perform where they stand in the scene, with its background or lot behind them.", "Set up the scene's camera as you'd like the video's usual shot: closer shots in the video come closer from there. Copying the movement takes a long time, often most of an hour for a whole song; it's kept as it goes, so you can stop and carry on later.")
+      + joinsField(o.joins)
+      + k.hintMore("The Sims perform where they stand in the scene, with its background or lot behind them.", "Set up the scene's camera as you'd like the video's usual shot: closer shots in the video come closer from there. Cross-fades blend each shot into the next over half a second instead of cutting straight to it. Copying the movement takes a long time, often most of an hour for a whole song; it's kept as it goes, so you can stop and carry on later.")
       + `<div class="sc-dlg-end"><button type="button" class="btn" id="mvBack">Change the cast</button><button type="button" class="btn primary" id="mvGo">Make the video</button></div>`);
     if (!b) return;
     $q("#mvBack").onclick = async () => { if (!await okToDrop("Change the cast")) return; P.stage = "cast"; P.parts = []; await api("/api/studio/mv/drop", {id: st.id}).catch(() => {}); await save().catch(() => {}); castStep(); };
     $q("#mvGo").onclick = async () => {
-      const now = {hands: $q("#mvHands").checked, face: $q("#mvFace").checked, game: $q("#mvGame").checked, feet: $q("#mvFeet").checked, camera: $q("#mvCam").checked, size: $q("#mvSize").value === "1080" ? "1080" : "720"};
+      const now = {hands: $q("#mvHands").checked, face: $q("#mvFace").checked, game: $q("#mvGame").checked, feet: $q("#mvFeet").checked, camera: $q("#mvCam").checked, size: $q("#mvSize").value === "1080" ? "1080" : "720",
+                   joins: $q("#mvJoins").value === "fade" ? "fade" : "cut"};
+      // (the joins only change how it's drawn, not the movement: a half-drawn video with other joins starts again, renderAll)
       const changed = P.opts && ["hands", "face", "game", "feet", "camera"].some(x => P.opts[x] !== now[x]);
       if (changed && !await okToDrop("Copy again with these options")) return;
-      store.set("scMvHands", now.hands); store.set("scMvFace", now.face); store.set("scMvGame", now.game);
+      store.set("scMvHands", now.hands); store.set("scMvFace", now.face); store.set("scMvGame", now.game); store.set("scMvJoins", now.joins);
       if (changed) await api("/api/studio/mv/drop", {id: st.id}).catch(() => {});
       P.opts = now; P.parts = partsOf(); P.stage = "make";
       try { await save(); } catch (e) { return toast(`Couldn't keep the choices: ${why(e)}. Try again.`, true); }
@@ -961,6 +967,24 @@
     const pcm = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(buf.buffer.slice(0));
     return window.StudioMp4.aacFrom(pcm);
   }
+  // Cross-fades between shots, when chosen: half a second, a quarter either side of the cut (shorter where a shot is
+  // under a second, so two fades never meet). At time t: null away from a join, else {out, in} (the shots either side),
+  // a (how far through, 0 to 1, never either end) and the times each is drawn at. Each side moves on while it's in its
+  // own shot and holds its nearest frame outside it: past its cut, its movement, line-up, facing and camera are the
+  // next shot's (lineUp, turnCarry, camTrack), so drawn on they'd jump.
+  const FADE = 0.5;
+  function fadeAt(t) {
+    const S2 = st.p.shots, s = shotAt(t), len = j => S2[j].t1 - S2[j].t0;
+    const join = j => {   // (the join at shot j's start)
+      if (j <= 0 || j >= S2.length) return null;
+      const b = S2[j].t0, h = Math.min(FADE / 2, len(j - 1) / 2, len(j) / 2);
+      if (!(h > 0) || Math.abs(t - b) >= h) return null;
+      let fIn = Math.ceil(b * OUT_FPS - 1e-6);   // (the first frame of the video drawn in shot j)
+      if (fIn / OUT_FPS < b) fIn++;
+      return {out: j - 1, in: j, a: (t - b + h) / (2 * h), tOut: Math.min(t, (fIn - 1) / OUT_FPS), tIn: Math.max(t, fIn / OUT_FPS)};
+    };
+    return join(s) || join(s + 1);
+  }
   function renderStep() {
     const P = st.p;
     body(`<div id="mvProg">${progHtml(0, "Drawing the video")}</div><p class="hint" id="mvEta"></p><div class="sc-dlg-end"><button type="button" class="btn" id="mvStop">Stop</button></div>`);
@@ -973,7 +997,10 @@
     }).catch(e => { if (st.box?.isConnected) body(`<p class="err">Couldn't draw the video: ${esc(why(e))}. Try again.</p>`); });
   }
   function doneStep(name) {
-    body(`<p>The music video is made: ${esc(name)}.</p><div class="sc-dlg-end"><button type="button" class="btn" id="mvAgain" title="Draw it again with the scene as it is now">Draw it again</button><button type="button" class="btn primary" id="mvGet">Save to your Downloads folder</button></div>`);
+    body(`<p>The music video is made: ${esc(name)}.</p>${st.p?.opts ? joinsField(st.p.opts.joins) : ""}<div class="sc-dlg-end"><button type="button" class="btn" id="mvAgain" title="Draw it again with the scene as it is now">Draw it again</button><button type="button" class="btn primary" id="mvGet">Save to your Downloads folder</button></div>`);
+    // (the joins can change here too, for Draw it again: they change only the drawing, not the movement)
+    const jn = $q("#mvJoins");
+    if (jn) jn.onchange = () => { st.p.opts = {...st.p.opts, joins: jn.value === "fade" ? "fade" : "cut"}; store.set("scMvJoins", st.p.opts.joins); save().catch(e => toast(`Couldn't keep the choice: ${why(e)}. Try again.`, true)); };
     $q("#mvGet").onclick = () => { const a = document.createElement("a"); a.href = `/api/studio/mv/file?id=${encodeURIComponent(st.id)}`; a.download = name; document.body.appendChild(a); a.click(); a.remove(); toast("Saved to your Downloads folder"); };
     $q("#mvAgain").onclick = async () => {
       try { await songAndSims(); } catch (e) { return toast(`Couldn't draw it again: ${why(e)}. Try again.`, true); }
@@ -990,7 +1017,9 @@
     // where the tracker's copy got to
     const got = await api(`/api/studio/mv/project?id=${encodeURIComponent(st.id)}`);
     let S0 = got.out?.state, at = got.out?.size || 0;
-    const ok0 = S0 && S0.v === 1 && S0.w === W && S0.h === H && S0.codec === codec && S0.n === N && S0.at <= at && S0.frames > 0;
+    // (cross-fades or cuts: a stopped video carries on only with the same joins; one stopped before there was a choice had cuts)
+    const joins = P.opts?.joins === "fade" ? "fade" : "cut";
+    const ok0 = S0 && S0.v === 1 && S0.w === W && S0.h === H && S0.codec === codec && S0.n === N && (S0.joins || "cut") === joins && S0.at <= at && S0.frames > 0;
     if (!ok0 || fresh) S0 = null; else at = S0.at;
     // the scene's view of its own, as Photo makes one
     const have = k.shown(), its = k.drawnItems(), cast = P.cast.map(c => simIndex(c));
@@ -1039,7 +1068,7 @@
           await api("/api/studio/mv/out", {id: st.id, op: "add", at, data: b64(piece)});
           at += piece.length;
         }
-        S0 = {v: 1, w: W, h: H, codec, n: N, fps: OUT_FPS, frames: 0, at, video0: at, sizes: [], keys: [], avcC: [], sound: aState};
+        S0 = {v: 1, w: W, h: H, codec, n: N, fps: OUT_FPS, joins, frames: 0, at, video0: at, sizes: [], keys: [], avcC: [], sound: aState};
         await api("/api/studio/mv/out", {id: st.id, op: "add", at, data: "", state: S0});
       }
       const state = S0, first = state.frames;
@@ -1072,32 +1101,41 @@
       };
       // each frame: its part's movement, who's in the shot, and that shot's camera
       const partOf = t => { const ps = P.parts; let q = 0; while (q < ps.length - 1 && t >= ps[q][1] - 1e-6) q++; return q; };
-      const loaded = {n: -1, m: []};
+      // (each part's performers kept while it's drawn; with cross-fades the part before too, as a fade across a part's
+      // end draws from both)
+      const loaded = new Map(), keepParts = joins === "fade" ? 2 : 1;
       const partData = async (n, w) => { const r = await fetch(`/api/studio/mv/part?id=${encodeURIComponent(st.id)}&n=${n}&who=${w}`); return r.ok ? r.json() : {absent: true}; };
       const carry = travelCarry(P, partData), turns = turnCarry(P, partData);
       const load = async n => {
-        if (loaded.n === n) return;
-        loaded.m = await Promise.all(P.cast.map(async (_, w) => {
+        if (loaded.has(n)) return loaded.get(n);
+        const ms = await Promise.all(P.cast.map(async (_, w) => {
           const m = await partData(n, w), o = await carry(n, w, m), tn = await turns(n, w, m);
           if (!o[0] && !o[1] && !tn) return m;
           return {...m, motion: {...m.motion, ...(o[0] || o[1] ? {x: (m.motion.x || m.motion.lift.map(() => 0)).map(v => v + o[0]), y: (m.motion.y || m.motion.lift.map(() => 0)).map(v => v + o[1])} : {}), ...(tn ? {turn: tn} : {})}};
         }));
-        loaded.n = n;
-        if (P.opts.camera) lineUp(n, loaded.m, placeOf, k.camUsual(k.S.view).dist);
+        if (P.opts.camera) lineUp(n, ms, placeOf, k.camUsual(k.S.view).dist);
+        loaded.set(n, ms);
+        while (loaded.size > keepParts) loaded.delete(loaded.keys().next().value);
+        return ms;
       };
       const placeOf = w => have[slots[w]]?.rec?.place || {x: 0, y: 0, turn: 0};
       const alive = k.tl().alive !== false, t0 = performance.now();
       const fx = k.fxOn() ? (cv => ({cv, ctx: cv.getContext("2d")}))(Object.assign(document.createElement("canvas"), {width: W, height: H})) : null;
-      for (let f = first; f < N; f++) {
-        if (job.off || encErr) break;
-        if (lost) throw new Error("the 3D picture was lost (what's drawn so far is kept, so carry on from Copy from a video)");
-        const t = f / OUT_FPS, n = partOf(t), s = shotAt(t), here = present(s);
-        await load(n);
+      // (1.07) a frame taken straight from the 3D canvas can be an old picture while the window isn't on screen (the
+      // video came out still), so without effects each frame is copied onto a plain canvas first, as the effects do
+      const flat = fx ? null : (cv => ({cv, ctx: cv.getContext("2d")}))(Object.assign(document.createElement("canvas"), {width: W, height: H}));
+      // (cross-fades) the shot going out is kept here while the one coming in is drawn, then the two are blended here
+      const mix = joins === "fade" ? (cv => ({cv, ctx: cv.getContext("2d")}))(Object.assign(document.createElement("canvas"), {width: W, height: H})) : null;
+      const gone = () => { if (lost || view.gl.isContextLost()) throw new Error("the 3D picture was lost (what's drawn so far is kept, so carry on from Copy from a video)"); };
+      // one picture, as shot s has it at time `at` (from part n, its performers ms): who's in that shot, their movement
+      // then, and its lead's camera; the clock (a flame) at the video's own time t. Who's hidden and posed is set
+      // afresh each time, so two pictures can be drawn for one frame.
+      const drawShot = (s, at, t, n, ms) => {
+        const here = present(s), want = leadOf(s);
         hidden.clear();
         let lead = -1;
-        const want = leadOf(s);
         P.cast.forEach((_, w) => {
-          const part = loaded.m[w], q = slots[w];
+          const part = ms[w], q = slots[w];
           if (!here[w] || !part || part.absent) {
             hidden.add(q);
             const j = its.indexOf(have[q].held); if (j >= 0) hidden.add(have.length + j);   // (and what they hold)
@@ -1106,15 +1144,35 @@
           if (part.cam && (lead < 0 || w === want)) lead = w;
           const px = proxies[w];
           px.rec.motion = {...part.motion, at: P.parts[n][0]};
-          k.showAt(px, t, alive);
+          k.showAt(px, at, alive);
           if (px.shown) { view.poseActor(q, px.shown.bones); view.express(px.shown.face, q); }
         });
-        const c = P.opts.camera && lead >= 0 ? camAt({...loaded.m[lead].cam, at: P.parts[n][0]}, t) : k.camUsual(view);   // (1.06 review: Create-a-Sim's camera as this view's usual lens draws it)
+        const c = P.opts.camera && lead >= 0 ? camAt({...ms[lead].cam, at: P.parts[n][0]}, at) : k.camUsual(view);   // (1.06 review: Create-a-Sim's camera as this view's usual lens draws it)
         view.clock = t;   // (1.06 review: a flame moves with the video's own time, however long a frame takes to make)
         view.draw(c.yaw, -c.pitch * k.deg, c.zoom, c.lift, c.pan);
+      };
+      for (let f = first; f < N; f++) {
+        if (job.off || encErr) break;
+        if (lost) throw new Error("the 3D picture was lost (what's drawn so far is kept, so carry on from Copy from a video)");
+        const t = f / OUT_FPS, fade = mix ? fadeAt(t) : null;
+        if (fade) {   // (the shot going out at 1 - a, the one coming in at a)
+          const nO = partOf(fade.tOut), mO = await load(nO);
+          drawShot(fade.out, fade.tOut, t, nO, mO);
+          gone();
+          mix.ctx.globalAlpha = 1; mix.ctx.drawImage(big, 0, 0, W, H);
+          const nI = partOf(fade.tIn), mI = await load(nI);
+          drawShot(fade.in, fade.tIn, t, nI, mI);
+          gone();
+          mix.ctx.globalAlpha = fade.a; mix.ctx.drawImage(big, 0, 0, W, H); mix.ctx.globalAlpha = 1;
+        } else {
+          const n = partOf(t), ms = await load(n);
+          drawShot(shotAt(t), t, t, n, ms);
+        }
+        const pic = fade ? mix.cv : big;
         // (1.05, plan A) the scene's camera effects, captions and bubbles, drawn over each frame as Photo and Scene's
         // videos draw them; a bubble points at its Sim's head in this frame, and at nothing while they're out of the shot
-        if (fx) k.compose(big, fx.ctx, W, H, {headShare: g => {
+        // (in a cross-fade, the shot coming in)
+        if (fx) k.compose(pic, fx.ctx, W, H, {headShare: g => {
           const q = have.findIndex(a => a.rec.guid === g), w = slots.indexOf(q), a = have[q];
           if (q < 0 || hidden.has(q) || !a?.sk || a.sk.at.head === undefined) return null;
           const b = (w >= 0 ? proxies[w].shown : a.shown)?.bones?.[a.sk.num[a.sk.at.head]], p = b && view.project([b.t[0], b.t[1], b.t[2] + 0.12], q);
@@ -1123,7 +1181,8 @@
         // (Part 9) asked of the picture itself just before it's taken: the "lost" event only comes in a later task,
         // and a lost picture draws nothing, so a blank frame would go into the file
         if (lost || view.gl.isContextLost()) throw new Error("the 3D picture was lost (what's drawn so far is kept, so carry on from Copy from a video)");
-        const vf = new VideoFrame(fx ? fx.cv : big, {timestamp: Math.round(f * 1e6 / OUT_FPS), duration: Math.round(1e6 / OUT_FPS)});
+        if (flat) flat.ctx.drawImage(pic, 0, 0, W, H);
+        const vf = new VideoFrame(fx ? fx.cv : flat.cv, {timestamp: Math.round(f * 1e6 / OUT_FPS), duration: Math.round(1e6 / OUT_FPS)});
         enc2.encode(vf, {keyFrame: f === first || f % KEY_EVERY === 0});
         vf.close();
         while (enc2.encodeQueueSize > 3 && !encErr) await new Promise(r => { enc2.addEventListener("dequeue", r, {once: true}); setTimeout(r, 100); });
@@ -1205,5 +1264,5 @@
     return {asked, shots: st.p.shots};
   }
 
-  window.StudioMusicVideo = {open, findBench, answerBench, partsOf: () => partsOf(), get state() { return st; }, alike, calibrate, travelCarry, turnCarry, leadOf, stature, barsOf, lineUp, beatsFrom, beatsOf};
+  window.StudioMusicVideo = {open, findBench, answerBench, partsOf: () => partsOf(), get state() { return st; }, alike, calibrate, travelCarry, turnCarry, leadOf, stature, barsOf, lineUp, beatsFrom, beatsOf, fadeAt};
 })();

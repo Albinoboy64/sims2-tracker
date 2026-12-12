@@ -89,7 +89,7 @@ CLIP_KEYS = ("id", "kind", "m", "name", "len", "in", "out", "join", "cam", "vol"
 
 def _clip(c):
     c = _obj(c, CLIP_KEYS, "clip")
-    kind = _pick(c.get("kind"), ("scene", "mv", "pic", "card"), "clip", None)
+    kind = _pick(c.get("kind"), ("scene", "mv", "vid", "pic", "card"), "clip", None)   # (vid: a video file from the PC, 1.07)
     if kind is None:
         _bad("a clip in the video has no kind")
     length = _num(c.get("len"), 0.1, 3600, "clip's length")
@@ -99,7 +99,7 @@ def _clip(c):
     m = _txt(c.get("m"), 40, "clip's file", MEDIA.pattern if kind != "card" else r"", "")
     if (kind != "card") != bool(m):
         _bad("a clip in the video has no file" if kind != "card" else "a title card has a file")
-    if kind == "pic" and not m.endswith((".jpg", ".png")) or kind in ("scene", "mv") and not m.endswith(".mp4"):
+    if kind == "pic" and not m.endswith((".jpg", ".png")) or kind in ("scene", "mv", "vid") and not m.endswith(".mp4"):
         _bad("a clip's file isn't the right kind")
     out = {"id": _txt(c.get("id"), 8, "clip", CLIP_ID.pattern) or _bad("a clip in the video has no ID"), "kind": kind, "m": m,
            "name": _txt(c.get("name"), 120, "clip's name"), "len": length, "in": a, "out": b, "join": _join(c.get("join")),
@@ -314,6 +314,15 @@ class Edits:
             if size < 0:
                 _bad("the clip's video wasn't started")
             if op == "end":
+                # (1.07: a video file from the PC comes this way too) an MP4 or MOV starts with its ftyp box
+                with open(part, "rb") as f:
+                    head = f.read(12)
+                if len(head) < 12 or head[4:8] != b"ftyp":
+                    try:
+                        os.remove(part)
+                    except OSError:
+                        pass
+                    _bad("it isn't an MP4 or MOV video")
                 os.replace(part, os.path.join(d, "media", m))
                 return {"m": m}
             raw = _b64(body.get("data"), MAX_PIECE)

@@ -2029,7 +2029,9 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 - Hot tubs (1.05): only the raised tub is offered, and one taken from a lot can't be sat in (the sunken tub's seats
   are at floor level, below a lot's floor that isn't cut for it). Two Sims together in a tub (cuddles, kisses) aren't
   offered: where the game puts the second Sim isn't decoded.
-- Music videos (0.75): there are no cross-fades between shots (the song's own video cuts are kept as they are). A
+- Music videos (0.75): the song's own video cuts are kept where they are; from 1.07 they can be cross-fades instead
+  (`fadeAt`: half a second, each side held at its nearest frame outside its own shot, so a Sim stands still for up to
+  a quarter of a second at each end of a fade). A
   question left unanswered leaves that performer out
   of that shot. A shot's line-up is one place per Sim (0.86), so dancers who cross each other within a shot keep
   their own copied travel but not the crossing itself. A Sim is drawn about 3% shorter than their performer (the copy's height reading runs a little low). People the people search misses (small, far away or turned away) can't be picked, about 1 in 6
