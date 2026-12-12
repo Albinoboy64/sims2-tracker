@@ -190,6 +190,23 @@ class BaseGameWants(unittest.TestCase):
             self.assertEqual(S.want_name(3, 4), "Reach Level 4")
             self.assertEqual(S.want_name(4), "Flirt")
 
+    def test_want_amounts(self):
+        """Review of b446a54: "$$int" goes as one with no amount, and an amount of money keeps the game's sign."""
+        from unittest import mock
+        names = {"00000001": {"name": "Earn $$int"}, "00000002": {"name": "Buy $category at least $$int (non-exclusive)"},
+                 "00000003": {"name": "Buy $category at least $$int"}, "00000004": {"name": "Earn $5000"},
+                 "00000005": {"name": "Earn $50,000"}}
+        with mock.patch.dict(S.WANTS, names, clear=True):
+            self.assertEqual(S.want_name(1, 500), "Earn §500", "it read 'Earn'")
+            self.assertEqual(S.want_name(1, 12000), "Earn §12,000")
+            self.assertEqual(S.want_name(1), "Earn money")
+            self.assertEqual(S.want_name(2), "Buy (non-exclusive)", "it read 'Buy at least $(non-exclusive)'")
+            self.assertEqual(S.want_name(2, 300), "Buy at least 300 (non-exclusive)", "not known to be money: the number")
+            self.assertEqual(S.want_name(3, 10045), "Buy at least 10045")
+            self.assertEqual(S.want_name(3), "Buy")
+            self.assertEqual(S.want_name(4), "Earn §5,000", "a fixed amount read 'Earn'")
+            self.assertEqual(S.want_name(5), "Earn §50,000")
+
     def test_version_1_records(self):
         meet, marry = 0x0D9ACDBC, 0x0D9ACDD3   # from wants.json, as in test_saveparts
         # a kind 1 value takes 6 bytes in a version 7 entry and 8 in a version 8 one; then the points and a flag

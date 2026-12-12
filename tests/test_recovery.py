@@ -149,7 +149,7 @@ class QuitTests(TempCase):
         with w.app.mods_lock:
             self.assertEqual(server.busy_with(w), "a TS2 Extender change")
         w.app.backup_jobs[1] = {"state": "running"}
-        self.assertEqual(server.busy_with(w), "a backup of your mod list")
+        self.assertEqual(server.busy_with(w), "a copy of your mod list")
 
     def test_work_that_only_reads_is_waited_for_when_asked(self):
         """Audit M2: a custom content check, the map reading backups, the 3D index and the data copy count too."""

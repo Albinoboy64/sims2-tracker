@@ -30,18 +30,20 @@ OFFICIAL_FBS_FIX = {}
 # that Undo takes it out. The server asks for that confirmation (risk_ok) before it changes anything.
 TESTED = {"legacy-steam"}
 UNTESTED = ("TS2 Extender hasn't been tried with this copy of the game, so it may stop the game from starting. "
-            "If the game crashes or won't start after you install it, open Live in the tracker's side bar and use Undo "
-            "to take it out. Undo puts back every file it changed.")
+            "If it does, open Live in the tracker's side bar and use Undo to take it out. "
+            "Undo puts back every file it changed.")
 # Kind -> what happened when it was tried. In the owner's game on 2 Dec 2026, TS2 Extender 1.0.0 (TS2ExtenderUC.asi +
 # dsound.dll), most likely with the tracker's Live link script (the install adds it unless unticked), made the EA app's
 # Ultimate Collection quit at start, before its window opened; it started again once the tracker's Undo had put the
 # files back. Which of them did it isn't known (no game log that early; the tracker's log has rotated since), so the
 # page offers it there without the Live link first.
+# The page shows the first two sentences of a warning and folds the rest behind "More about this" (Part 8, P1), so the
+# first two say what happened and what to do.
 TRIED = {"ultimate-ea": ("When TS2 Extender 1.0.0 was tried on this Ultimate Collection on 2 December 2026, the game "
-                         "quit as it started, until Undo put the files back. The tracker's Live link script was most likely "
-                         "added at the same time, so it isn't known which of the two caused it. This time it goes in on its "
-                         "own; add the Live link later from Live in the tracker's side bar once the game starts. If the game "
-                         "crashes or won't start, use Undo there to take it out.")}
+                         "quit as it started, until Undo put the files back. If that happens again, use Undo in Live to "
+                         "take it out. The tracker's Live link script was most likely added at the same time, so it isn't "
+                         "known which of the two caused it. This time TS2 Extender goes in on its own: add the Live link "
+                         "later from Live once the game starts.")}
 NEEDS_EP9 = ("TS2 Extender needs Mansion & Garden Stuff's program (Sims2EP9.exe), and this copy doesn't have it, so the "
              "tracker can't install it here.")
 CANT_TELL = ("The tracker can't tell which edition this copy is, so it doesn't know which TS2 Extender download suits it.")

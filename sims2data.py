@@ -886,14 +886,25 @@ def want_name(guid, value=None):
     w = WANTS.get("%08x" % guid)
     if not w:
         return None
-    name = re.sub(r"\$int|\bX\b", str(value), w["name"]) if value is not None else w["name"]
-    if value is None:   # "Earn $$int" with no amount read "Earn $" (Part 8, finding 38)
-        name = re.sub(r"^Earn \$\$int$", "Earn money", name)
+    name = w["name"]
+    # A fixed amount ("Earn $5000") is money: the game's own sign, "§5,000". The general strip below took "$5000"
+    # out and left "Earn" (review of b446a54).
+    name = re.sub(r"\$(\d[\d,]*)", lambda m: "§{:,}".format(int(m.group(1).replace(",", ""))), name)
+    if value is None:
+        name = re.sub(r"^Earn \$\$int$", "Earn money", name)   # "Earn $$int" with no amount read "Earn $" (Part 8, 38)
+        name = re.sub(r"\$\$int\s*", "", name)                 # "$$int" goes as one, not "$int" leaving a "$"
+    else:
+        # "$$int" is the amount after a "$": money in "Earn $$int" ("Earn §500"). What "Buy $category at least
+        # $$int" holds isn't known to be money (values such as 10045 are seen), so that one keeps the plain number.
+        amount = "§{:,}".format(value) if isinstance(value, int) and re.match(r"Earn \$\$int$", name) else str(value)
+        name = name.replace("$$int", amount)
+        name = re.sub(r"\$int|\bX\b", str(value), name)
     name = re.sub(r"\$\w+\s*", "", name)          # "$skill" and similar placeholders
     name = re.sub(r"(?<!\S)\$(?!\S)", "", name)   # a "$" left on its own by "$$int" with no amount
     name = re.sub(r"\s{2,}", " ", name).strip()
     # Wants about another Sim or an amount end mid-sentence ("Flirt with"); drop the dangling word.
-    name = re.sub(r"\s+(of|with|by|for|to|from|at least|on)$", "", name, flags=re.I)
+    # Also before a closing "(non-exclusive)": "Buy at least (non-exclusive)" with no amount.
+    name = re.sub(r"\s+(of|with|by|for|to|from|at least|on)(?=(\s*\([^()]*\))?$)", "", name, flags=re.I)
     return name or None
 
 

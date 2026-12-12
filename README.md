@@ -46,10 +46,12 @@ Click **More info → Run anyway**.
   scrolling down to 1280 × 640 (a 1080p screen at 150%). **Settings** and
   **Help** (with the tours) are at the top right, and **Export** is above the
   table. On a screen at least 1280 pixels wide, windows open beside the table
-  instead of over it.
+  instead of over it; Settings, which is wider, needs about 1600 pixels for that
+  (since Part 8). In a window narrower than about 600 pixels, one line at the
+  top points to the phone view in Settings; its **×** hides it for good.
 - **Today (key Y):** who you're playing now (with anyone in a bad mood), when you
   last backed up (with Back up now), who's up next with their plan, birthdays
-  coming up, anything the Health check found and what happened in the last session.
+  coming up, anything the Save check found and what happened in the last session.
 - **Live (key L):** every Sim on the lot you're playing, with their mood and
   needs, updated every few seconds. The dot beside it in the side bar shows
   whether it's on, waiting for the game, or needs setting up (it then shows the
@@ -85,7 +87,7 @@ Click **More info → Run anyway**.
 - **While you play:** keep it open. Each time you save in the game, it updates.
   While The Sims 2 is open the tracker rests: it drops to below-normal priority for
   the processor, so the game comes first, its window stops checking for changes while
-  minimised, and the health check, new album pictures and automatic backups wait until
+  minimised, and the Save check, new album pictures and automatic backups wait until
   you close the game. Saves are still read straight away: since 7.59 reading them isn't
   slowed down too (it was, behind everything else, which made a big neighbourhood's
   saves show up minutes late on a slower PC). tracker.log says when a save took more
@@ -172,7 +174,7 @@ files. That section lists every copy with its packs, whether it was found
 automatically or added by you, and when the tracker last saw it running. It also
 says when a copy has no save folder yet (the game makes one the first time it
 starts), when a Legacy Collection has no IKEA Home Stuff (EA leaves it out; the
-tracker tells by the pack's own files, not its folder number; Custom content,
+tracker tells by the pack's own files, not its folder number; the Downloads check,
 Game mods links to the Legacy Collection Fixer, which can put it back), and when the
 installer's list of packs in Windows doesn't match the pack folders. If more
 than one copy could play a save folder, it also asks which one you play.
@@ -217,7 +219,12 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
   *Relationships*, *Notes* and *History*. History's *Story view* shows every
   life-stage portrait, their family, the game's own memories and milestones,
   which you can save as a picture. The header has 💖/👎 Looks, 👑 Heir, Find a
-  partner and their household; ⋯ has Similar faces and the family tree.
+  partner and their household; ⋯ has Similar faces, the family tree and
+  **Missing custom content** (the Sims check in the Downloads check).
+- **A Sim's menu in the table:** right-click a Sim's row, or press Shift+F10 (or
+  the menu key) on it, to open their page, rate their looks, mark or unmark the
+  heir, add a note or open their household. Arrow keys move through it and Esc
+  closes it; household rows keep the browser's own menu.
 - **Goals:** a Sim's goals are kept in their household's challenge (see
   Challenges), so there's one place for everything you're aiming for. Press
   **＋ Goal for …** on the goal card at the top of their Overview (top of their career, next promotion, get married, grow
@@ -229,6 +236,9 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
   aren't counted as Sims anywhere else (the table, Find a partner, the Baby
   Planner, stats), but they do count toward a household's 8 places.
 - **Click a face** to see that Sim at every life stage.
+- **Search:** if nobody listed matches but Sims who aren't listed do (townies,
+  Sims who died or left the save, Family Bin households), the table says how many
+  and **Show them** turns on just what's needed under Show ▾.
 - **Views ▾** has ready-made views (My households, Single townies, Heirs, Sims
   who died) and your own: a view keeps who's listed, the columns, the sort and the
   search. **Save this view** keeps how the table looks now.
@@ -316,8 +326,8 @@ shows its description, and Lots shows the neighbourhood's own story.
   marriages and moves between then and its first reading. Sims who moved in aren't
   listed, because they can't be told apart from the families expansion packs add.
 - **Old copies:** if you kept copies of a neighbourhood (a copied neighbourhood
-  or Neighborhoods folder, or a zip), **Add history from old copies** (at the
-  bottom of the Timeline and every History tab) reads them. Choose the folder
+  or Neighborhoods folder, or a zip), **Add history from old saves you kept** (at
+  the bottom of the Timeline and every History tab) reads them. Choose the folder
   they're in (it looks inside for folders and zips) or a single zip. Each copy is
   dated by when it was made, and copies from after the tracker started are left
   out. The tracker compares each copy with the one before (and the last with the
@@ -353,7 +363,8 @@ shows its description, and Lots shows the neighbourhood's own story.
     saw you play. Already further along? On Rotation's Settings tab, type which
     round this is, or let the tracker find it: **In the save** looks for "Round
     12" or "Rotation 12" in the neighbourhood and household stories, photo albums
-    and captions and your notes; **In a spreadsheet** reads your own rotation
+    and captions and your notes; **In a spreadsheet** opens **Import…** with
+    Household order and Round ticked, and reads your own rotation
     sheet (.xlsx, .csv, or Excel's Unicode text) for the round and the order of
     your households (years such as "Rotation 2026" and round numbers filled in
     ahead in a Round column are left out). It
@@ -480,7 +491,7 @@ shows its description, and Lots shows the neighbourhood's own story.
   and changes nothing), says whether one is there, and links to both. Without a
   fix, **First-Born mode** shows the likely copy in 3D: their first child's own
   genes and face, as a girl or a boy. A tick box covers a fix the tracker can't
-  see. The same check is a row in Health check, and the custom content check
+  see. The same check is a row in the Save check, and the Downloads check
   lists these game mods too.
   **TS2 Extender, done for you:** when your game has no First-Born fix, uses
   Sims2RPC (its author now recommends TS2 Extender), or has an older TS2
@@ -490,7 +501,7 @@ shows its description, and Lots shows the neighbourhood's own story.
   own GitHub page (only then), checks it against GitHub's published checksum,
   and lists exactly which files it will add, replace or set aside before you say
   yes. Everything replaced is backed up first, Sims2RPC's files are set aside (not
-  deleted), and Custom content → Game mods has **↩ Undo**, which puts your game
+  deleted), and Live (or the Downloads check → Game mods) has **↩ Undo**, which puts your game
   back exactly. If the game is in Program Files, Windows asks your permission
   (the prompt names Python, which the tracker runs on). The game must be closed.
   **Other copies of the game:** TS2 Extender has two downloads, one for the
@@ -516,7 +527,7 @@ shows its description, and Lots shows the neighbourhood's own story.
   release" or "an older or different build", with Update. Until it has checked, it
   says "its file says 1.0" rather than stating it. If the Live link is in but didn't
   start the last time the game ran, Game mods, Live and the line at the top of
-  Custom content say so: usually an older TS2 Extender, or one that isn't loading.
+  the Downloads check say so: usually an older TS2 Extender, or one that isn't loading.
   That line, above the findings, shows TS2 Extender's state and the Live link's at a
   glance, with a link down to Game mods. Since 7.62 the same controls are in the
   **Live** panel (their home: always one click away in the side bar, or the L key) and
@@ -664,7 +675,8 @@ shows its description, and Lots shows the neighbourhood's own story.
   📦 Family Bin, 🚶 townie. ⚡ shows the
   turn-ons they share, 💬 topics they both like talking about, and 👶 what their
   children could look like. Sims who wouldn't be attracted to each other (from the
-  game's attraction scores in your save) are moved down the list.
+  game's attraction scores in your save) are moved down the list. The **?** beside
+  the choices says who the Sim is attracted to and lists their turn-ons.
 - **Life states:** 🧙 witches, 🌱 PlantSims, 🐺 werewolves, 🧛 vampires and 🧟 zombies show next to
   their name and in their panel, and you can search for them. Witches and PlantSims were checked
   against real Sims in the saves; the others use the same field as documented by SimPE's community.
@@ -738,7 +750,7 @@ shows its description, and Lots shows the neighbourhood's own story.
   tracker's own history of who joined and left each household), showing who lived where then, with the lot's
   picture from your backups. **▶ Play** runs through it. **Save as picture**
   saves the map.
-- **Health check:** looks for the usual signs of a damaged neighbourhood
+- **Save check** (called Health check before Part 8): looks for the usual signs of a damaged neighbourhood
   (missing or duplicate Sims, broken family trees and more) every time you save.
   It only looks and never changes anything. It also says which game last saved
   the neighbourhood, warns if neighbourhoods in one game folder were last saved by
@@ -750,7 +762,7 @@ shows its description, and Lots shows the neighbourhood's own story.
   normal. The same goes for a part of the file that's cut short (it's never read
   as zeros) and for wants or genes that couldn't be read: the Sim keeps the ones
   the tracker had (since 7.01). If a household has a baby or grows up while nobody was playing it
-  (only a mod such as story progression does that), the Health check says so,
+  (only a mod such as story progression does that), the Save check says so,
   with a switch for whether those births count in challenge scores (they don't,
   unless you turn it off). History labels any change that happened "while their
   household wasn't being played", and a notice says so once per neighbourhood.
@@ -761,16 +773,14 @@ shows its description, and Lots shows the neighbourhood's own story.
   counts towards its next session's Sim days. A visit to its own lot while it
   was out isn't counted as a reload. With TimeSync by LD, History adds that a
   lost job or a jump in money while the household wasn't being played may be
-  TimeSync's doing. The custom content check names these mods (from what's
+  TimeSync's doing. The Downloads check names these mods (from what's
   inside the files, not their names), warns when two that do the same job are
-  both in Downloads, and the Health check has a line for a game with one.
+  both in Downloads, and the Save check has a line for a game with one.
   Findings are split into
   **Problems** and **Worth knowing**; **I know, hide this** moves one you've already
-  dealt with out of the way (**Show again** brings it back). **Check Sims' missing
-  custom content** (in the Health check) lists Sims whose hair, clothes or accessories come from custom content
-  missing from your Downloads folder, plus duplicate or unreadable files there.
-  **Custom content** (in the side bar, key C, and at the top of the Health
-  Check) opens on the result of the last check and reads the whole Downloads folder of the game you pick and explains,
+  dealt with out of the way (**Show again** brings it back).
+  **Downloads check** (called Custom content before Part 8; in the side bar, key C,
+  and at the top of the Save check) opens on the result of the last check and reads the whole Downloads folder of the game you pick and explains,
   item by item (a set installed twice, or several recolours missing the same
   mesh, is one item): damaged files (ones the game won't open, the rare kind that
   can crash it while it loads, and ones with only some parts damaged, which the game
@@ -789,7 +799,10 @@ shows its description, and Lots shows the neighbourhood's own story.
   recolour, a mod and what it changes, a mesh). Files your neighbourhoods use say
   so (**worn by** Sims, **on** lots now or before), with a warning before you take
   them out. **Show in File Explorer** opens the folder with that file picked
-  out.
+  out. **Sims' missing custom content** (in the Downloads check for the
+  neighbourhood's own game, and from a Sim's page under ⋯) lists Sims whose
+  hair, clothes or accessories come from custom content missing from your
+  Downloads folder, plus duplicate or unreadable files there.
   Where files clash, the fixes come gentlest first. **Load last** renames the
   file you want with `z_` in front (or `z_z_`, or `~z_` to beat names that
   start with a bracket such as `[Pfeil]`), so the game reads it after the
@@ -806,23 +819,23 @@ shows its description, and Lots shows the neighbourhood's own story.
   **Set aside** (on any file, or one click for the obvious fixes: extra
   copies, damaged files, files for another game, recolours missing their mesh,
   or **Keep only this one** where mods clash) moves files out of Downloads into
-  the tracker's own backup folder, only when you click and only with the game
+  the tracker's own set-aside folder, only when you click and only with the game
   closed. Nothing is deleted. Before the first change the tracker records every
   file in Downloads (and so its load order); **↩ Undo** puts everything back
   exactly as it was and checks it. Files your neighbourhoods use need a second,
   clear yes. When you close the game after a change, the tracker asks whether
-  everything worked: yes clears the backups, no puts everything back (or it
-  asks again next time). Clearing only sends a file to the Recycle Bin if its
+  everything worked: yes empties the set-aside folder, no puts everything back (or it
+  asks again next time). Emptying it only sends a file to the Recycle Bin if its
   Mod The Sims page still offers it; anything that can't be downloaded again
   (from another site, of unknown origin, or from a page that's gone) is kept
   for good in the **Mod archive**, with where it came from, until you delete
   it there (**↩ Put back in Downloads** copies one back). The same mod kept
   from two copies of the game is stored once but listed in each copy's archive. The first time you
-  open Custom content with mods installed, the tracker asks whether to keep a
-  **mod-list backup**: your mod files and the list (load order, sizes and
-  where each came from), just the list, or nothing. Backups stay until you
+  open the Downloads check with mods installed, the tracker asks whether to keep a
+  **copy of your mod list**: your mod files and the list (load order, sizes and
+  where each came from), just the list, or nothing. Copies stay until you
   delete them; **↩ Put back what's missing** brings files back from one (and
-  can be undone), and a list-only backup tells you what's missing.
+  can be undone), and a list-only copy tells you what's missing.
   **Where's it from?** links a file to the page you got it from (package files
   don't say where they came from): paste the address, or **Find it on Mod The
   Sims**. For Mod The Sims pages, **Pictures from the page** shows its
@@ -977,7 +990,7 @@ addresses only, MP4 or WebM, up to 200 MB and 5 minutes).
 Your notes, heirs, rotation order, challenges and goals, ratings, history and pictures
 live in the `data` folder next to **Sims 2 Tracker.exe**, along with neighbourhood
 backups and stored versions, mods you've put aside (until you confirm everything
-works), the Mod archive and mod-list backups, so copying that folder copies
+works), the Mod archive and copies of your mod list, so copying that folder copies
 everything. Sims who move away or are deleted from the game stay in the tracker.
 
 Since 6.98, Album photos and Sims' portraits are picture files in the `pictures`
@@ -1019,7 +1032,7 @@ save made while the tracker happens to be reading can't be held up by it.
 - **Lots and apartment buildings with a lot of Sims:** the Live link follows up to
   40 Sims on a lot. Since 7.32 the household you're playing always comes first.
 - **Story Progression and other mods that change households you aren't playing:**
-  History marks those changes, and the Health check has a switch for leaving such
+  History marks those changes, and the Save check has a switch for leaving such
   births out of challenge scores.
 - **Community Time** (Nopke's or CJH's) and **TimeSync** are recognised by their
   contents, so time Sims spend out on a community lot counts towards their own
@@ -1070,7 +1083,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   since 7.57 only when the Live link saw that household played (without it, a lot the
   game rewrote because a neighbour or a visitor was played would count).
 - **Damaged files that can crash the game:** a package claiming far more contents than it holds makes the game
-  set aside memory for all of them before it looks. The Custom content check says such a file may crash the game
+  set aside memory for all of them before it looks. The Downloads check says such a file may crash the game
   once the claim reaches 256 MB, and that it will from 2 GB; where in between it starts to fail depends on how
   much memory the game has free, so a smaller false claim is listed as a file the game won't open.
 - **Load order on other drives:** the check works out which clashing file wins from the order Windows lists an

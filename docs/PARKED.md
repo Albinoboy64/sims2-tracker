@@ -210,6 +210,27 @@ For the release that includes Part 8's small fixes; the owner decides when. Take
 - "The phone view explains the rotation numbers, words its errors plainly and clears the list while another
   neighbourhood loads."
 
+## What's new lines ready (Part 8: batch 1)
+
+For the release that includes Part 8's first batch; the owner decides when. Take each off when it's released.
+- "Health check is now the Save check, and Custom content is the Downloads check. Find anything still finds the old
+  names."
+- "Sims' missing custom content moved to the Downloads check. A Sim's page links to it from ⋯."
+- "The Downloads check says 'Empty the set-aside folder' and 'Copies of your mod list' instead of 'backups'."
+- "Right-click a Sim in the table, or press Shift+F10, for a short menu: their page, Looks, Heir, a note or their
+  household."
+- "When a search finds only Sims who aren't listed, such as townies, the table offers Show them."
+- "Long hints are shorter, with More about this for the rest."
+- "Menu and column headings are no longer in capitals."
+- "A Sim's History has a plain link for history from old saves you kept, instead of a ⋯ menu."
+- "Rotation's 'In a spreadsheet' now opens Import…, with the household order and round already ticked."
+- "Find a partner keeps the list higher up: the attraction and turn-on lines moved into its ? button."
+- "Settings covers the table on screens narrower than about 1600 pixels, so its pages have room."
+- "In a narrow window the main page points to the phone view, once. Its × hides it for good."
+- "Error messages keep the reason's own words and say 'Couldn't' and 'Try again' once."
+- "Change founder keeps your founder until you choose a new one, and Undo goes back to the old one."
+- "Wants with an amount of money show it: 'Earn §5,000' rather than 'Earn'."
+
 ## Waiting on a later turn (3D plan C: lots)
 
 - **Doors with two leaves, and the grandfather clock:** the game's door clips key only the right-hand leaf, so

@@ -131,7 +131,7 @@ class Backups:
         files = modchanges.snapshot(downloads, progress and (lambda f: progress(share * f)), stop,
                                     modchanges.hash_cache(self.data_dir, inst))
         if with_files:   # the zip can be as big as the mods themselves: keep the space the game needs
-            savebackup.check_space(self.root, sum(r[1] for r in files), "a backup of your mods")
+            savebackup.check_space(self.root, sum(r[1] for r in files), "a copy of your mods")
         os.makedirs(work, exist_ok=True)
         try:
             self._fill(work, downloads, files, sources, with_files, made, progress and (lambda f: progress(share + (1 - share) * f)), stop)
@@ -180,7 +180,7 @@ class Backups:
     def _folder(self, inst, name):
         folder = os.path.join(self._dir(inst), name)
         if os.path.dirname(os.path.realpath(folder)) != os.path.realpath(self._dir(inst)) or not os.path.isfile(os.path.join(folder, "list.json")):
-            raise ValueError("That backup isn't there.")
+            raise ValueError("That copy of your mod list isn't there.")
         return folder
 
     def missing(self, inst, name, downloads):
@@ -198,19 +198,19 @@ class Backups:
         out = {}
         unknown = [rel for rel in rels if rel not in sums]   # checked against the list before anything is written (C1)
         if unknown:
-            raise ValueError(f"{unknown[0]} isn't in that backup, so nothing was put back.")
+            raise ValueError(f"{unknown[0]} isn't in that copy, so nothing was put back.")
         with zipfile.ZipFile(os.path.join(folder, "files.zip")) as z:
             names = set(z.namelist())
             gone = [rel for rel in rels if rel.replace(os.sep, "/") not in names]
             if gone:
-                raise ValueError(f"{gone[0]} is missing from that backup's zip, so nothing was put back.")
+                raise ValueError(f"{gone[0]} is missing from that copy's zip, so nothing was put back.")
             for rel in rels:
                 target = os.path.join(dest, str(len(out)), os.path.basename(rel))
                 os.makedirs(os.path.dirname(target), exist_ok=True)
                 with z.open(rel.replace(os.sep, "/")) as src, open(target, "wb") as dst:
                     shutil.copyfileobj(src, dst)
                 if modchanges.sha256(target) != sums.get(rel):
-                    raise ValueError(f"{rel} in that backup is damaged, so nothing was put back.")
+                    raise ValueError(f"{rel} in that copy is damaged, so nothing was put back.")
                 out[rel] = target
         return out
 

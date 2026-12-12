@@ -1112,7 +1112,7 @@ def busy_with(w, reads=False):
         if any(j.get("state") in ("running", "installing") for j in list(app.updates.values())):
             return "a custom content update"
         if any(j.get("state") == "running" for j in list(app.backup_jobs.values())):
-            return "a backup of your mod list"
+            return "a copy of your mod list"
     if UPDATER.state.get("busy"):
         return "the update"
     if getattr(w, "compacting", False):   # cut short, SQLite rolls it back, but it would only start again

@@ -478,7 +478,7 @@
       eq([panel.tab, q('[data-story-view="1"]').getAttribute("aria-pressed")], ["history", "true"], "Story view inside History");
       q('[data-story-view="0"]').click();
       await until(() => q("#histBody") && !q("#histBody .story") && !/Loading/.test(q("#histBody").textContent), "the list of what happened");
-      ok(q(".hist-more [data-old-copies]"), "Add history from old copies isn't under ⋯");
+      ok(q(".hist-old [data-old-copies]") && !q(".hist-more"), "Add history from old saves you kept isn't a plain link under the list (Part 8, P6)");
       await closeAll();
     });
 
@@ -635,6 +635,8 @@
       openPanel({kind: "match", guid: single.guid});
       await until(() => q("#mSort") && q("#mTurnOns"), "the partner sort and switch");
       ok(q("#dBody .help-pop .match-legend"), "the legend isn't in a ? pop-up");
+      ok(!qa("#dBody [data-match-attract], #dBody [data-match-turnons]").some(p => !p.closest(".help-pop")),
+         "the attraction and turn-on lines are only in the ? pop-up (Part 8, P10)");
       ok(!q("#dBody .rel-row") || q("#dBody .rel-row details.rel-more"), "a partner row has no Details");
       q("#mSort").value = "name"; q("#mSort").dispatchEvent(new Event("change"));
       await until(() => q("#mSort")?.value === "name", "sorting by name");
@@ -1367,8 +1369,8 @@
       healthFailed = false; healthSummary = keep; updateBadges();
       openPanel({kind: "health"});
       await until(() => /Problems/.test(q("#dBody").textContent) && q("#dActions [data-h-backup]"), "the Health check");
-      ok(q("#dActions #ccAll") && /Check Sims' missing custom content/.test(q("#dBody").textContent), "Back up now, Open Custom content and the renamed check");
-      eq(q("#dName").textContent, "Health check", "the heading");
+      ok(q("#dActions #ccAll") && q("#dBody [data-sims-cc-open]") && !q("#dBody #ccRun"), "Back up now, Open the Downloads check, and a link to the Sims check there");
+      eq(q("#dName").textContent, "Save check", "the heading");
       await closeAll();
     });
 
@@ -2266,6 +2268,178 @@
       ok(!FINDER_TABS.some(([label, , , key]) => /^Lots/.test(label) && key), "no L key for Lots");
     });
 
+    await check("Part 8 batch 1: Save check and Downloads check names, short hints, no capitals, Settings width, phone line", async () => {
+      await closeAll();
+      // P13/P15: the two checks' names, and Find anything still finds the old ones
+      eq([q("#healthBtn .lbl").textContent, q("#ccBtn .lbl").textContent], ["Save check", "Downloads check"], "the side bar names");
+      ok(finderItems("health").some(x => x.label === "Save check"), "'health' doesn't find the Save check");
+      ok(finderItems("custom content").some(x => x.label === "Downloads check"), "'custom content' doesn't find the Downloads check");
+      ok(finderItems("missing custom").some(x => x.label === "Sims' missing custom content"), "the Sims check isn't in Find anything");
+      ok(finderItems("copies of your mod").some(x => x.label === "Copies of your mod list"), "Copies of your mod list isn't in Find anything");
+      // P1: one sentence (two for the TS2 Extender note) and More about this for the rest
+      eq(sentences("One here. Two there. Three, with Mod The Sims. Four"), ["One here.", "Two there.", "Three, with Mod The Sims.", "Four"], "sentences");
+      const sh = shortMoreHtml("First one. Second one. Third one. Fourth one.");
+      ok(/^First one\. Second one\. <details class="more">/.test(sh) && /Third one\. Fourth one\./.test(sh), "two sentences, then More about this: " + sh);
+      eq(shortMoreHtml("Only one."), "Only one.", "a short note has no More about this");
+      const box = document.createElement("div");
+      const long = "This is the first sentence of a long hint, which says what matters. This is the second one, which goes behind More about this. And a third, so that it is well over the length where hints get folded.";
+      box.innerHTML = `<p class="hint">${long}</p><p class="hint">${long} Then a button after it: <button type="button">Do it</button></p>`;
+      foldMore(box);
+      const [p1, p2] = box.querySelectorAll(":scope > p");
+      ok(p1.querySelector(":scope > details.more") && !/second one/.test(p1.firstChild.textContent), "a long hint isn't folded");
+      ok(!p2.querySelector("details.more") && p2.querySelector("button"), "a hint with a button after the cut is folded (the button would hide)");
+      foldMore(box);
+      eq(box.querySelectorAll("details.more").length, 1, "folding twice adds a second More about this");
+      // P3: menu and column headings keep the case they're written in
+      eq(getComputedStyle(q("#grid thead th")).textTransform, "none", "column headings in capitals");
+      const mh = q(".menu-head");
+      ok(!mh || getComputedStyle(mh).textTransform === "none", "menu headings in capitals");
+      // P16: Settings covers the table below 1600 px (other windows below 1280 px)
+      const realMM = window.matchMedia;
+      window.matchMedia = m => ({matches: /1280/.test(m), media: m, addEventListener() {}, removeEventListener() {}});
+      try {
+        document.body.classList.add("set-open");
+        ok(!panelWide(), "Settings sits beside the table on a 1280-1599 px screen");
+        document.body.classList.remove("set-open");
+        ok(panelWide(), "other windows no longer sit beside the table at 1280 px");
+      } finally { window.matchMedia = realMM; document.body.classList.remove("set-open"); }
+      // P17: the phone line, closed for good with its ×
+      const ph = q("#phoneHint"), wasOff = store.get("phoneHintOff", false);
+      ok(ph && /phone view/i.test(ph.textContent) && ph.querySelector("[data-phone-set]"), "the phone line and its Settings link");
+      try {
+        store.set("phoneHintOff", false); ph.hidden = false;
+        ph.querySelector("[data-phone-hint-off]").click();
+        ok(ph.hidden && store.get("phoneHintOff", false) === true, "closing it isn't remembered");
+        ok(document.activeElement && document.activeElement !== document.body, "the keyboard is lost after closing it");
+      } finally { store.set("phoneHintOff", wasOff); ph.hidden = !!wasOff; }
+    });
+
+    await check("Part 8 batch 1: a search with no listed match offers Show them, and Sims' rows have their own menu", async () => {
+      await closeAll();
+      // P4: a townie or a Sim who died, found by name while they aren't listed
+      const ids = ["showTownies", "showDead", "showGone", "showBin"], was = ids.map(id => q("#" + id).checked);
+      const homes = new Set(data.families.filter(f => f.household).flatMap(f => f.members));
+      const t = data.sims.find(s => s.first && s.last && !s.gone && !s.species && (s.dead || (!s.playable && !homes.has(s.guid)))
+        && data.sims.filter(x => fullName(x) === fullName(s)).length === 1);
+      ok(t, "no townie or Sim who died in the test neighbourhood");
+      try {
+        ids.forEach(id => { q("#" + id).checked = false; q("#" + id).dispatchEvent(new Event("change")); });
+        q("#q").value = fullName(t); q("#q").dispatchEvent(new Event("input", {bubbles: true}));
+        const btn = await until(() => q("#grid [data-show-hidden]"), "Show them");
+        ok(/more among/.test(btn.closest("p").textContent), "it doesn't say how many and who: " + btn.closest("p").textContent);
+        btn.click();
+        await until(() => q(`#grid .simlink[data-sim="${CSS.escape(t.guid)}"]`), "the Sim listed after Show them");
+        ok(btn.dataset.showHidden.split(" ").every(k => k === "where" || q("#" + k).checked !== (k === "hideUgly")), "Show them didn't turn on what it said");
+      } finally {
+        q("#q").value = ""; ids.forEach((id, i) => { q("#" + id).checked = was[i]; q("#" + id).dispatchEvent(new Event("change")); });
+        render();
+      }
+      // P5: right-click, Shift+F10, the arrow keys, Esc; household rows keep the browser's menu
+      const link = await until(() => q("#grid tbody .simlink[data-sim]"), "a Sim's row");
+      const r = link.getBoundingClientRect();
+      const ev = new MouseEvent("contextmenu", {bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5});
+      link.closest("td").dispatchEvent(ev);
+      ok(ev.defaultPrevented && !q("#rowMenu").hidden && q("#rowMenu").contains(document.activeElement), "right-click doesn't open the menu with the keyboard in it");
+      const items = qa("#rowMenu button[role=menuitem]");
+      ok(items.some(b => b.dataset.rm === "open") && items.some(b => b.dataset.look) && items.some(b => b.dataset.rm === "note"), "Open, Rate and Add note");
+      q("#rowMenu").dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", bubbles: true, cancelable: true}));
+      eq(document.activeElement, items[1], "the down arrow doesn't move");
+      key("Escape");
+      ok(q("#rowMenu").hidden && document.activeElement === link, "Esc doesn't close it and go back to the row");
+      link.dispatchEvent(new KeyboardEvent("keydown", {key: "F10", shiftKey: true, bubbles: true, cancelable: true}));
+      ok(!q("#rowMenu").hidden, "Shift+F10 doesn't open it");
+      key("Escape");
+      const hh = q("#grid tbody tr.hh td");
+      if (hh) {
+        const ev2 = new MouseEvent("contextmenu", {bubbles: true, cancelable: true, clientX: 10, clientY: 10});
+        hh.dispatchEvent(ev2);
+        ok(!ev2.defaultPrevented && q("#rowMenu").hidden, "a household row lost the browser's own menu");
+      }
+      link.dispatchEvent(new KeyboardEvent("keydown", {key: "ContextMenu", bubbles: true, cancelable: true}));
+      q('#rowMenu [data-rm="note"]').click();
+      await until(() => panel?.kind === "sim" && panel.tab === "notes", "Add note opens their notes");
+      await closeAll();
+    });
+
+    await check("Part 8 batch 1: Rotation's spreadsheet opens Import… ticked, and Sims' missing custom content is in the Downloads check", async () => {
+      await closeAll();
+      // P9
+      openPanel({kind: "rotation", tab: "settings"});
+      await until(() => q("#roundFromSheet"), "In a spreadsheet");
+      ok(!q("#roundSheetUse"), "the old spreadsheet result is still there");
+      const real = window.api, fam = data.families.filter(f => f.household && f.lot).slice(0, 2).map(f => f.id);
+      window.api = async (p, b) => b?.step === "pick" ? {file: "Rotation.xlsx", layout: "", matched: 1, notes: [{guid: data.sims[0].guid, subject: "sim"}], order: fam, missing: [], round: 4, round_where: "the title", unmatched: [], token: "t"} : real(p, b);
+      try {
+        q("#roundFromSheet").click();
+        await until(() => q("#ask").open && q("#impOrder"), "the Import… dialog");
+        eq([q("#impNotes").checked, q("#impOrder").checked, q("#impRound").checked], [false, fam.length > 1, true], "Household order and Round ticked, notes not");
+        q("#askNo").click();
+        await until(() => !q("#ask").open, "Cancel");
+      } finally { window.api = real; }
+      await closeAll();
+      // P15: the check moved to the Downloads check, with a way there from the Save check and a Sim's page
+      const s = data.sims.find(x => x.first && !x.species);
+      openPanel({kind: "sim", guid: s.guid, tab: "overview"});
+      await until(() => q("#dActions [data-sims-cc-open]"), "Missing custom content under ⋯ on a Sim's page");
+      openCc(undefined, "ccSims");
+      await until(() => ccOpen() && q("#ccBody .cc-group, #ccBody .banner, #ccBody .empty"), "the Downloads check", 15000);
+      if (ccSimsShown()) {
+        await until(() => q("#ccSims [data-sims-cc]"), "the Sims check in the Downloads check");
+        await until(() => q("#ccSims").contains(document.activeElement), "the Sims check isn't gone to");
+      }
+      eq(q("#ccTitle").textContent.split(":")[0], "Downloads check", "the Downloads check's heading");
+      await closeAll();
+    });
+
+    await check("Review of b446a54: error words, Change founder, and the Live heading keeps the keyboard", async () => {
+      await closeAll();
+      // 1: only a "Try again" that starts a sentence is taken off; the server's own "…and try again." stays, once
+      eq(couldnt("connect", new Error("Check the internet connection and try again.")), "Couldn't connect: check the internet connection and try again.", "try again mid-sentence");
+      eq(couldnt("save it", new Error("The disk is full. Try again later.")), "Couldn't save it: the disk is full. Try again.", "a closing Try again");
+      // 2: a reason that already says "Couldn't …" in other words isn't said twice
+      eq(couldnt("rename the file", new Error("Couldn't rename it: the file is in use.")), "Couldn't rename it: the file is in use. Try again.", "Couldn't said twice");
+      eq(couldnt("set it aside", new Error("couldn't move it: in use. Try again.")), "Couldn't move it: in use. Try again.", "one Try again");
+      // 3: Change founder keeps the founder until a new one is confirmed; Undo goes back to the old one
+      const keep = data.prefs?.legacy_founder || null;
+      const pick = data.sims.filter(x => x.first && !x.species && !x.dead).slice(0, 2);
+      ok(pick.length === 2, "two Sims to try founders with");
+      const [a, b] = pick;
+      try {
+        await setPref("legacy_founder", a.guid);
+        openPanel({kind: "challenge", tab: "legacy"});
+        (await until(() => q("#dActions [data-legacy-change]"), "Change founder")).click();
+        await until(() => q("#legacyPick") && q("#dActions [data-legacy-keep]"), "the founder list");
+        eq(data.prefs.legacy_founder, a.guid, "Change founder cleared the founder");
+        q("#legacyPick").value = b.guid; q("#legacyPick").dispatchEvent(new Event("change"));
+        await until(() => q("#ask").open, "Make them the founder?");
+        q("#askNo").click();
+        await until(() => !q("#ask").open && q("#legacyPick"), "Cancel");
+        eq(data.prefs.legacy_founder, a.guid, "Cancel lost the founder");
+        q("#dActions [data-legacy-keep]").click();
+        ok(await until(() => q("#dActions [data-legacy-change]"), "Keep"), "Keep doesn't go back");
+        q("#dActions [data-legacy-change]").click();
+        await until(() => q("#legacyPick"), "the founder list again");
+        q("#legacyPick").value = b.guid; q("#legacyPick").dispatchEvent(new Event("change"));
+        await until(() => q("#ask").open, "Make them the founder? again");
+        q("#askOk").click();
+        await until(() => data.prefs.legacy_founder === b.guid && !q("#legacyPick"), "the new founder");
+        const undo = await until(() => qa("#toast .toast-act").filter(x => /Undo/.test(x.textContent)).pop(), "Undo");
+        undo.click();
+        await until(() => data.prefs.legacy_founder === a.guid, "Undo back to the old founder (not to none)");
+        await closeAll();
+        await setPref("legacy_founder", null);
+        await closeAll();
+      } finally { await setPref("legacy_founder", keep); qa("#toast .toast-x").forEach(x => x.click()); }
+      // 4: a heading with the keyboard on it, redrawn with a new subtitle, keeps the keyboard
+      openPanel({kind: "live"});
+      await until(() => q("#dName")?.textContent === "Live", "Live");
+      eq(q("#dName").getAttribute("tabindex"), "-1", "Live's heading can't hold the keyboard");
+      q("#dName").focus();
+      keepFocus(() => { q("#dHead .d-title").outerHTML = `<div class="d-title"><h2 id="dName">Live</h2><p>Another subtitle</p></div>`; });
+      eq(document.activeElement?.id, "dName", "the keyboard dropped to the page when the heading was redrawn");
+      await closeAll();
+    });
+
     await check("7.13: TS2 Extender on a copy it hasn't been tried with: offered, never pushed, warned about first", async () => {
       const warn = "When TS2 Extender 1.0.0 was tried on this Ultimate Collection on 2 December 2026, the game quit as it started.";
       const base = {install: "C:/EA Games/The Sims 2 Ultimate Collection", location: "C:/Docs/UC", tsbin: "C:/EA Games/The Sims 2 Ultimate Collection/Fun with Pets/SP9/TSBin",
@@ -2952,7 +3126,7 @@
         await until(() => q("#ccBody [data-bk-stop]"), "the backup's Stop", 15000);
         q("#ccBody [data-bk-stop]").click();
         await until(() => sent.some(b => b.action === "backup_stop"), "Stop sent for the backup");
-        await until(() => /backup was stopped/.test(q("#ccBackups")?.textContent || ""), "the backup section redraws by itself", 6000);
+        await until(() => /copy was stopped/.test(q("#ccBackups")?.textContent || ""), "the copies section redraws by itself", 6000);
         const aside = ccAside(["hack.package"], "test");
         await until(() => q("#ask").open, "the put aside question");
         q("#askOk").click();

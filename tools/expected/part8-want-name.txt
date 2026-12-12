@@ -4,10 +4,21 @@
 # (A first try also kept amounts as "§<amount>": the compare showed "Buy $category at least $$int" carrying values
 # such as 10045 that may not be money, so that part was taken out and this file rewritten before the second run.)
 #
-# Save reading: the want lists of Sims who have the "Earn" want with no amount.
-saves:*/sim/* a want named "Earn $" is now "Earn money"
+# Second change (review of b446a54), compared against b446a54 with only sims2data.py changed. Written before the
+# run. With no amount, "$$int" is taken out as one ("Buy $category at least $$int (non-exclusive)" read "Buy at
+# least $(non-exclusive)", now "Buy (non-exclusive)"). With an amount, "Earn $$int" read "Earn" and now reads
+# "Earn §<amount>"; "Buy $category at least $$int" read "Buy" and now keeps the plain number ("Buy at least 300").
+# Fixed amounts ("Earn $5000", "Earn $10000", "Earn $50,000", "Earn $100000") read "Earn" and now read
+# "Earn §5,000" and so on.
+#
+# Save reading: the want lists of Sims who have one of these wants.
+saves:*/sim/* want names: "Earn §<amount>", "Buy at least <number>", "Buy (non-exclusive)" instead of "Earn", "Buy" or "Buy at least $(...)"
 # Pages that name wants: the Sim's page, the household's wants list, and the plans in Rotation and Today.
-saves:*/page.tracker/sim/*/overview the want "Earn $" reads "Earn money"
-saves:*/page.tracker/family/*/members the household's wants list says "Earn money"
-saves:*/page.tracker/rotation/now the plan names "Earn money"
-saves:*/page.tracker/today/* Today's plan names "Earn money"
+saves:*/page.tracker/sim/*/overview the same want names on the Sim's page
+saves:*/page.tracker/family/*/members the household's wants list names them the same way
+saves:*/page.tracker/rotation/now the plan names them the same way
+saves:*/page.tracker/today/* Today's plan names them the same way
+#
+# Result of the second change (12 Dec 2026): 0 differences on copies of both games' saves (Legacy 5,695 items,
+# Ultimate Collection 2,987): no Sim in them holds any of these wants now, so every line above matched nothing.
+# test_moredata covers the names themselves.
