@@ -3578,7 +3578,8 @@ class StudioRoutes(TempCase):
             sofa_world[0] = "makeup"
             got = self.req("GET", "/api/studio/make/items.json?hood=x&kind=makeup")[1]
             self.assertEqual(sorted((x["label"], x["what"], x["who"]) for x in got["items"]),
-                             [("Bright pink", "lipstick", "everyone"), ("Bushy, black", "eyebrows", "everyone"), ("Eyeliner", "eyeliner", "everyone")], got)
+                             [("Bright pink", "lipstick", "everyone"), ("Bushy, black", "eyebrows", "everyone"), ("Eyeliner", "eyeliner", "everyone"),
+                              ("Yellow", "eyeshadow", "everyone")], got)
             got = self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "makeup", "key": test_makeup.LIP})[1]
             self.assertEqual((got["what"], got["tested"], got["ages"], len(got["textures"])), ("lipstick", False, ["Child", "Teen", "Adult", "Elder"], 1), got)
             blue = {"hood": "x", "kind": "makeup", "key": test_makeup.LIP, "recipe": "#2050d0", "name": "Blue"}

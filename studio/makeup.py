@@ -5,8 +5,10 @@ Catalog\\Skins packages, with a list of parts (3IDR, the same ID) naming one mat
 one to four times, and materialkeyidx pointing into that list. The material is a "SimSkin" one naming one texture,
 painted over the face in the overlay's layer (blush 20, eyeshadow 30, eyeliner 40, stubble 60, facial hair 70,
 eyebrows 80, lipstick 90). The packs' items also have a catalogue entry (BINX in a globalcatbin package) naming
-them, with the game's own picture of each as its icon; the base game's 18 eyeshadows, blushes and eyeliner have none,
-and Create-a-Sim lists them all the same. Measured on the Legacy copy, 12 Dec 2026 (1,476 overlays:
+them, with the game's own picture of each as its icon; the base game's 18 eyeshadows, blushes and eyeliner have none:
+Create-a-Sim lists those through the text list of their collection (eye make-up, blush, ...), which names them. A
+made item needs a catalogue entry of its own to be listed (tried on the Legacy copy, 12 Dec 2026: the made lipstick,
+brows and beard with one were listed, an eyeshadow and an eyeliner without one weren't). Measured on the Legacy copy, 12 Dec 2026 (1,476 overlays:
 78 lipsticks, 11 blushes, 20 eyeshadows, 2 eyeliners, 15 eyebrows, 30 beards, 20 stubbles; the rest are pets' coats,
 eye colours, which children inherit and so wait for their own rule, and the game's own marks such as zits).
 
@@ -16,8 +18,10 @@ A colour made here, from one of the game's shown items:
 - a material (TXMT): the game's, the same in every way but the texture;
 - the overlay (XTOL): the game's every value, but its own name, a new family, no creator, and no pack number;
 - its list of parts: the new material, as many times as the game's lists it;
-- where the game's item has one, a catalogue entry and its list of parts: the game's entry for the item (its text
-  list, collection and picture) naming the new overlay.
+- a catalogue entry and its list of parts: the game's entry for the item (its text list, collection and picture)
+  naming the new overlay; for an item without one, the entry of another item of the same kind, or else of the same
+  subtype (the eyeliner shares the eye make-up collection with the eyeshadows), with no picture, as the other item's
+  picture would show the wrong thing.
 cc_check.check_xtol refuses any other form. Nothing of the game's is copied over or replaced."""
 import glob
 import os
@@ -180,8 +184,26 @@ def plan(src, key):
     names = recolour._source_textures(mat)
     if not names or mat["textures"] and [x.lower() for x in mat["textures"]] != names:
         raise MakeupError("its material isn't one the tracker recolours")
-    cat = src.catalogue(key)   # (None for the base game's own eyeshadows, blushes and eyeliner)
-    return {"props": props, "items": items, "refs": refs, "material": mat, "texture": names[0], "kind": kind, "catalogue": cat}
+    cat, own = src.catalogue(key), True
+    if cat is None:      # (the base game's own eyeshadows, blushes and eyeliner: another's entry, without its picture)
+        cat, own = borrowed_catalogue(src, props), False
+        if cat is None:
+            raise MakeupError("the game has no catalogue entry for that kind of make-up")
+    return {"props": props, "items": items, "refs": refs, "material": mat, "texture": names[0], "kind": kind, "catalogue": cat,
+            "own_catalogue": own}
+
+
+def borrowed_catalogue(src, props):
+    """The catalogue entry of the first (by key) other game item of the same kind with one, or else of the same subtype
+    (the game's collections hold one subtype each: 0 and 1 facial hair, 2 lipstick, 6 blush, 7 eye make-up), or None."""
+    same = sorted(src.items().items())
+    for match in (lambda p: (p["subtype"], p["bin"]) == (props["subtype"], props["bin"]), lambda p: p["subtype"] == props["subtype"]):
+        for k, (_items, p, _refs) in same:
+            if match(p):
+                cat = src.catalogue(k)
+                if cat is not None:
+                    return cat
+    return None
 
 
 def recolour_pixels(width, height, rgba, target):
@@ -273,11 +295,10 @@ def make(src, key, target, label, small=False):
     res.append((T["3IDR"], w.GROUP, inst, 0, w.part_list([m[:4]] * len(pl["refs"]))))
     # the catalogue entry: the game's, its list of parts in a short order of its own (text list, collection, the new
     # overlay, the game's picture or none), as the checker wants every slot filled but the icon's
-    if pl["catalogue"] is None:
-        return {"resources": res, "parts": 1, "kind": "makeup", "name": base, "what": pl["kind"]["what"]}
     bitems, brefs = pl["catalogue"]
     bp = recolour.props_of(bitems)
-    icon = brefs[bp["iconidx"]] if 0 <= bp["iconidx"] < len(brefs) and brefs[bp["iconidx"]][0] == T["IMG"] else (0, 0, 0, 0)
+    has = pl["own_catalogue"] and 0 <= bp["iconidx"] < len(brefs) and brefs[bp["iconidx"]][0] == T["IMG"]
+    icon = brefs[bp["iconidx"]] if has else (0, 0, 0, 0)
     refs = [brefs[bp["stringsetidx"]], brefs[bp["binidx"]], (T["XTOL"], w.GROUP, inst, 0), icon]
     at = {"stringsetidx": 0, "binidx": 1, "objectidx": 2, "iconidx": 3}
     bnew = [(typ, k, cc_check.ZERO_GUID if k == "creatorid" else at.get(k, v)) for typ, k, v in bitems]

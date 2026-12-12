@@ -20,7 +20,7 @@ except ImportError:
 
 U, S, F = 0xEB61E4F7, 0x0B8BEA18, 0xABC78708
 SKIN_GROUP, MAT_GROUP, CAT_GROUP, ICON_GROUP = 0x2C17B74A, 0x1C0532FA, 0x7F9C49C4, 0x499DB772
-LIP, BROW, LINER = "2c17b74a:8c249102", "2c17b74a:ec229308", "2c17b74a:ac24a066"
+LIP, BROW, LINER, SHADOW = "2c17b74a:8c249102", "2c17b74a:ec229308", "2c17b74a:ac24a066", "2c17b74a:cc1e5a10"
 ZERO = "00000000-0000-0000-0000-000000000000"
 
 
@@ -38,14 +38,16 @@ class FakeGame:
         self.over = {LIP: overlay("uuface_lip_brightpink", 2, 10, 90, extra=[(U, "product", 1), (U, "version", 6)]),
                      BROW: overlay("uuface_browbushy_black", 1, 3, 80, age=239, gender=255, flags=0, category=65407,
                                    hairtone="00000001-0000-0000-0000-000000000000", mki=1),
-                     LINER: overlay("uuface_eyeliner", 7, 6, 40)}
+                     LINER: overlay("uuface_eyeliner", 7, 6, 40),
+                     SHADOW: overlay("uuface_eyeshadowyellow", 7, 7, 30, extra=[(U, "product", 2), (U, "version", 6)])}
         self.refs = {LIP: [(cc.T["TXMT"], MAT_GROUP, 0xFFEC5AEE, 0)] * 3, BROW: [(cc.T["TXMT"], MAT_GROUP, 0xFF743D4E, 0)] * 2,
-                     LINER: [(cc.T["TXMT"], MAT_GROUP, 0xFF43E372, 0)] * 3}
+                     LINER: [(cc.T["TXMT"], MAT_GROUP, 0xFF43E372, 0)] * 3, SHADOW: [(cc.T["TXMT"], MAT_GROUP, 0xFF5A1E0C, 0)] * 3}
         self.mats = {}
-        for key, tex in ((LIP, "uuface-lip-brightpink"), (BROW, "uuface-browbushy-black"), (LINER, "uuface-eyeliner")):
+        for key, tex in ((LIP, "uuface-lip-brightpink"), (BROW, "uuface-browbushy-black"), (LINER, "uuface-eyeliner"), (SHADOW, "uuface-eyeshadowyellow")):
             m = w.material("s2t_" + tex.replace("-", "_"), "SimSkin", [("stdMatBaseTextureName", tex), ("stdMatSpecPower", "2")], [tex])
             self.mats[self.refs[key][0][2]] = cc.read_rcol(m[4], cc.T["TXMT"])["block"]
-        # (the packs' items have a catalogue entry naming the game's picture of them; the base game's eyeliner has none)
+        # (the packs' items have a catalogue entry naming the game's picture of them; the base game's eyeliner has none,
+        # and shares the eye make-up collection with the eyeshadows)
         self.cat = {LIP: ([(U, "binidx", 6), (S, "creatorid", ZERO), (U, "iconidx", 4), (U, "objectidx", 7), (U, "sortindex", 14),
                            (U, "stringindex", 16), (U, "stringsetidx", 5)],
                           [(0, 0, 0, 0), (cc.T["STR#"], CAT_GROUP, 1, 0), (cc.T["COLL"], CAT_GROUP, 0xCCD8E7B0, 0),
@@ -55,7 +57,11 @@ class FakeGame:
                     BROW: ([(U, "binidx", 1), (S, "creatorid", ZERO), (U, "iconidx", 3), (U, "objectidx", 2), (U, "sortindex", 3),
                             (U, "stringindex", 2), (U, "stringsetidx", 0)],
                            [(cc.T["STR#"], CAT_GROUP, 2, 0), (cc.T["COLL"], CAT_GROUP, 0xECD8CC1B, 0),
-                            (cc.T["XTOL"], SKIN_GROUP, 0xEC229308, 0), (0, 0, 0, 0)])}
+                            (cc.T["XTOL"], SKIN_GROUP, 0xEC229308, 0), (0, 0, 0, 0)]),
+                    SHADOW: ([(U, "binidx", 1), (S, "creatorid", ZERO), (U, "iconidx", 3), (U, "objectidx", 2), (U, "sortindex", 9),
+                              (U, "stringindex", 4), (U, "stringsetidx", 0)],
+                             [(cc.T["STR#"], CAT_GROUP, 1, 0), (cc.T["COLL"], CAT_GROUP, 0xCCD8E7B0, 0),
+                              (cc.T["XTOL"], SKIN_GROUP, 0xCC1E5A10, 0), (cc.T["IMG"], ICON_GROUP, 0xCA2A0301, 0)])}
         px = bytearray()
         for k in range(size * size):
             v = 40 + (k * 13) % 150
@@ -80,7 +86,8 @@ class FakeGame:
 
 GAME_KEYS = {(cc.T["STR#"], CAT_GROUP, 1, 0), (cc.T["STR#"], CAT_GROUP, 2, 0), (cc.T["COLL"], CAT_GROUP, 0xCCD8E7B0, 0),
              (cc.T["COLL"], CAT_GROUP, 0xECD8CC1B, 0), (cc.T["IMG"], ICON_GROUP, 0xCA2A0300, 0),
-             (cc.T["XTOL"], SKIN_GROUP, 0x8C249102, 0)} if mu else set()   # (what the stand-in game's catalogue entries name)
+             (cc.T["XTOL"], SKIN_GROUP, 0x8C249102, 0), (cc.T["IMG"], ICON_GROUP, 0xCA2A0301, 0),
+             (cc.T["XTOL"], SKIN_GROUP, 0xCC1E5A10, 0)} if mu else set()   # (what the stand-in game's catalogue entries name)
 
 
 def world(**over):
@@ -96,7 +103,7 @@ def make(key=LIP, target=(40, 90, 200), **kw):
 @unittest.skipIf(mu is None, "Studio isn't part of this copy")
 class Making(unittest.TestCase):
     def test_each_kind_passes_the_checker(self):
-        for key, n, binx in ((LIP, 6, 1), (BROW, 6, 1), (LINER, 4, 0)):
+        for key, n, binx in ((LIP, 6, 1), (BROW, 6, 1), (LINER, 6, 1), (SHADOW, 6, 1)):
             with self.subTest(key=key):
                 got = make(key)
                 kinds = [r[0] for r in got["resources"]]
@@ -125,6 +132,20 @@ class Making(unittest.TestCase):
         refs = cc.read_idr(next(r for r in got["resources"] if r[0] == cc.T["3IDR"] and r[2] == bx[2])[4])
         self.assertEqual((p["stringsetidx"], p["binidx"], p["objectidx"], p["iconidx"], p["sortindex"]), (0, 1, 2, 3, 14))
         self.assertEqual([r[0] for r in refs], [cc.T["STR#"], cc.T["COLL"], cc.T["XTOL"], cc.T["IMG"]])
+
+    def test_an_item_without_an_entry_borrows_one_without_its_picture(self):
+        """Create-a-Sim lists a made item only through a catalogue entry (Legacy, 12 Dec 2026): the eyeliner, which has
+        none, takes the eyeshadow's (same subtype, same collection), with no picture, and names its own overlay."""
+        got = make(LINER)
+        bx = next(r for r in got["resources"] if r[0] == cc.T["BINX"])
+        xt = next(r for r in got["resources"] if r[0] == cc.T["XTOL"])
+        refs = cc.read_idr(next(r for r in got["resources"] if r[0] == cc.T["3IDR"] and r[2] == bx[2])[4])
+        self.assertEqual(refs, [(cc.T["STR#"], CAT_GROUP, 1, 0), (cc.T["COLL"], CAT_GROUP, 0xCCD8E7B0, 0), xt[:4], (0, 0, 0, 0)])
+        self.assertEqual(rc.props_of(rc.cpf_items(bx[4]))["sortindex"], 9)
+        g = FakeGame()
+        del g.cat[SHADOW]
+        with self.assertRaises(mu.MakeupError):      # (no entry of the same subtype to borrow)
+            mu.make(g, LINER, (40, 90, 200), "Bea")
 
     def test_smaller_format_and_previews(self):
         got = make(small=True)
@@ -157,8 +178,8 @@ class Making(unittest.TestCase):
         g.over["2c17b74a:00000002"] = overlay("uuface_eyeshadowhidden", 7, 7, 30, flags=12)
         g.over["2c17b74a:00000003"] = overlay("uuface_eye_green", 3, 11, 0, flags=0)
         g.over["2c17b74a:00000004"] = overlay("uuface_zit_s1", 4, 30, 10, flags=9)
-        g.refs.update({k: g.refs[LIP] for k in g.over})
-        self.assertEqual(sorted(g.items()), sorted([LIP, BROW, LINER]))
+        g.refs.update({k: g.refs[LIP] for k in g.over if k not in g.refs})
+        self.assertEqual(sorted(g.items()), sorted([LIP, BROW, LINER, SHADOW]))
 
     def test_game_lists_of_either_version(self):
         v1 = struct.pack("<3I", 0xDEADBEEF, 1, 2) + struct.pack("<3I", 1, 2, 3) + struct.pack("<3I", 4, 5, 6)
