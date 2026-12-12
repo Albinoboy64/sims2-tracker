@@ -25,6 +25,7 @@ from xml.etree import ElementTree
 
 from studio import cc_check
 from studio import dbpf_write as w
+from studio import paint
 
 T = cc_check.T
 CPF_MAGIC = b"\xe0\x50\xe7\xcb"
@@ -246,47 +247,129 @@ def parts_for(src, key):
     return [(k, it, src.parts_list(k)) for k, it in out]
 
 
-def make(src, key, target, label):
-    """The resources of a recolour of the game's part `key` in `target` (sRGB 0-255 triple), named after `label`.
-    {"resources", "parts", "kind", "hairtone", "name"}; RecolourError if it can't be made."""
-    if not (isinstance(target, (list, tuple)) and len(target) == 3 and all(isinstance(c, int) and 0 <= c <= 255 for c in target)):
-        raise RecolourError("the colour isn't one the tracker can use")
+def plan(src, key):
+    """What a recolour of part `key` is made from: {"parts": parts_for's, "materials": {material key: (material,
+    texture name or None)} in the order the parts list them, "textures": [texture name] in the order a recipe gives
+    them, "labels": [what each texture is on the part: "hair", "hat"...]}. RecolourError if it can't be made."""
     parts = parts_for(src, key)
+    mats, order = {}, []
+    # (stage 1) only the materials a part's overrides name: a hairstyle's list of parts often names its other
+    # colours' materials too (afhairaline_brown lists the grey ones), which it never draws; they stay the game's. A
+    # part whose overrides name none keeps 0.77's way: every material it lists.
+    used = {m for _, items, refs in parts for m in _subsets(items, refs).values()}
+    for pkey, items, refs in parts:
+        for r in refs:
+            if r[0] != T["TXMT"] or tuple(r[:3]) in mats or (used and tuple(r[:3]) not in used):
+                continue
+            d = src.ref(*r[:3])
+            if d is None:
+                raise RecolourError("one of its materials isn't in the game")
+            mat = _material(d)
+            names = _source_textures(mat)
+            if not names:
+                raise RecolourError("one of its materials has no texture")
+            mats[tuple(r[:3])] = (mat, names[0])
+            if names[0] not in order:
+                order.append(names[0])
+    labels = []
+    subsets = _subsets(parts[0][1], parts[0][2])
+    for t in order:
+        used = sorted({s for s, m in subsets.items() if m in mats and mats[m][1] == t})
+        word = "hat" if any(u.startswith("hat") for u in used) else "hair" if any(u.startswith("hair") for u in used) else \
+            (re.sub(r"[^a-z]+", " ", used[0]).strip() if used else "")
+        labels.append(word or "picture %d" % (len(labels) + 1))
+    return {"parts": parts, "materials": mats, "textures": order, "labels": labels}
+
+
+def _subsets(items, refs):
+    """{mesh group (subset) name: material key} from a part's own overrides: the game draws each group of the
+    part's meshes with the material its override names (a shape's own material names are only defaults)."""
+    props = props_of(items)
+    out = {}
+    n = props.get("numoverrides", 0)
+    for k in range(n if isinstance(n, int) and 0 <= n <= 64 else 0):
+        sub, idx = props.get("override%dsubset" % k), props.get("override%dresourcekeyidx" % k)
+        if isinstance(sub, str) and type(idx) is int and 0 <= idx < len(refs) and refs[idx][0] == T["TXMT"]:
+            out[sub.lower()] = tuple(refs[idx][:3])
+    return out
+
+
+def uv_maps(src, the_plan):
+    """paint.uv_maps for the picked part's own meshes (the first of the plan's parts): {texture index: map}. Empty
+    when the source has no meshes (the tests' stand-in) or none can be read."""
+    meshes = getattr(src, "mesh", None)
+    if meshes is None:
+        return {}
+    _, items, refs = the_plan["parts"][0]
+    tex_of = {m: the_plan["textures"].index(t) for m, (_, t) in the_plan["materials"].items()}
+    subsets = {s: tex_of[m] for s, m in _subsets(items, refs).items() if m in tex_of}
+    pieces = []
+    for r in refs:
+        if r[0] != T["SHPE"]:
+            continue
+        d = src.ref(*r[:3])
+        try:
+            shape = cc_check.read_rcol(d, T["SHPE"])["block"] if d else None
+        except cc_check.Bad:
+            shape = None
+        for node in (shape or {}).get("items", []):
+            base = node.split("!")[-1]
+            if not base.lower().endswith("_tslocator_gmnd") or re.search(r"lod\d+_tslocator", base.lower()):
+                continue
+            mesh = meshes(base[:-len("_tslocator_gmnd")])
+            if mesh is None or not mesh.v or not mesh.uv:
+                continue
+            at = 0
+            for gname, n in zip(mesh.groups, mesh.group_sizes):
+                tris = mesh.t[at:at + n]
+                at += n
+                k = subsets.get(str(gname).lower())
+                if k is not None and tris:
+                    pieces.append((mesh.v, mesh.uv, tris, k))
+    return paint.uv_maps(pieces, len(the_plan["textures"]))
+
+
+def make(src, key, target, label, small=False):
+    """The resources of a recolour of the game's part `key`, named after `label`. target: a colour (sRGB 0-255
+    triple: every texture evenly in it, as 0.77 made them) or a recipe (paint.recipe_from's request form, its layers
+    already bytes). small: textures in the smaller picture format (DXT) instead of 32-bit.
+    {"resources", "parts", "kind", "hairtone", "name"}; RecolourError if it can't be made."""
+    the_plan = plan(src, key)
+    try:
+        recipes = paint.recipe_from(target, len(the_plan["textures"]))
+    except paint.PaintError as e:
+        raise RecolourError(str(e)) from None
+    parts = the_plan["parts"]
     kind = OUTFITS[props_of(parts[0][1])["outfit"]]
-    hex6 = "%02x%02x%02x" % tuple(target)
+    colour = paint.main_colour(recipes)
+    tag = "%02x%02x%02x" % tuple(target) if isinstance(target, (list, tuple)) else "r" + paint.recipe_key(recipes)
     first = props_of(parts[0][1]).get("name", "part")
     stem = re.sub(r"_[a-z]+$", "", str(first).lower()) if kind == "hair" else str(first).lower()
-    base = "s2t_%s_%s_%s" % (slug(label), slug(stem[2:] if len(stem) > 2 else stem), hex6)
+    base = "s2t_%s_%s_%s%s" % (slug(label), slug(stem[2:] if len(stem) > 2 else stem), tag, "_s" if small else "")
     family = str(uuid.uuid5(FAMILY_NS, base))
-    tone = nearest_hair(lab(target)) if kind == "hair" else None
+    tone = nearest_hair(lab(colour)) if kind == "hair" else None
     cats = []
     for pkey, items, refs in parts:
         cat = src.catalogue(pkey)
         if cat is None:
             raise RecolourError("the game has no catalogue entry for it, so Create-a-Sim wouldn't list it")
         cats.append(cat)
+    keep = {t for t, r in zip(the_plan["textures"], recipes) if r == "keep"}
     res, tex_names, mat_keys = [], {}, {}
     for n, (pkey, items, refs) in enumerate(parts):
         new_refs = []
         for r in refs:
-            if r[0] != T["TXMT"]:
-                new_refs.append(tuple(r))
+            if r[0] != T["TXMT"] or tuple(r[:3]) not in the_plan["materials"] or the_plan["materials"][tuple(r[:3])][1] in keep:
+                new_refs.append(tuple(r))   # (not a material, one it never draws, or one whose picture stays the game's)
                 continue
             if r[:3] not in mat_keys:
-                d = src.ref(*r[:3])
-                if d is None:
-                    raise RecolourError("one of its materials isn't in the game")
-                mat = _material(d)
-                names = _source_textures(mat)
-                if not names:
-                    raise RecolourError("one of its materials has no texture")
-                for t in names:
-                    if t not in tex_names:
-                        tex_names[t] = "%s_%d" % (base, len(tex_names))
+                mat, t = the_plan["materials"][tuple(r[:3])]
+                if t not in tex_names:
+                    tex_names[t] = "%s_%d" % (base, len(tex_names))
                 mname = "%s_m%d" % (base, len(mat_keys))
                 props = [(k, w.PREFIX + tex_names[v.lower()] if k.startswith("stdMatBase") and k.endswith("TextureName")
                           and v and v.lower() in tex_names else v) for k, v in mat["props"].items()]
-                texs = [w.PREFIX + tex_names[t.lower()] if t and t.lower() in tex_names else t for t in mat["textures"]]
+                texs = [w.PREFIX + tex_names[x.lower()] if x and x.lower() in tex_names else x for x in mat["textures"]]
                 m = w.material(mname, mat["kind"], props, texs, description=w.PREFIX + mname)
                 res.append(m)
                 mat_keys[r[:3]] = m[:4]
@@ -318,16 +401,30 @@ def make(src, key, target, label):
         bitems = [(typ, k, "00000000-0000-0000-0000-000000000000" if k == "creatorid" else v) for typ, k, v in bitems]
         res.append((T["BINX"], w.GROUP, binst, 0, cpf_bytes(bitems)))
         res.append((T["3IDR"], w.GROUP, binst, 0, w.part_list(brefs)))
+    maps = uv_maps(src, the_plan) if any(r != "keep" and r["style"] != "even" for r in recipes) else {}
     for source, mine in tex_names.items():
+        k = the_plan["textures"].index(source)
         got = src.texture(source)
         if got is None:
             raise RecolourError("its texture can't be read from the game")
         tw, th, px = got
         if tw & (tw - 1) or th & (th - 1) or max(tw, th) > cc_check.MAX_TEXTURE:
             raise RecolourError("its texture is a size the tracker doesn't make")
-        new, _ = recolour_pixels(tw, th, px, tuple(target))
-        res.append(w.texture(mine, tw, th, 1, mip_levels(tw, th, new)))
+        new = painted(tw, th, px, recipes[k], maps.get(k))
+        levels = mip_levels(tw, th, new)
+        if small:
+            fmt, levels = paint.dxt_levels(tw, th, levels)
+            res.append(w.texture(mine, tw, th, fmt, levels))
+        else:
+            res.append(w.texture(mine, tw, th, 1, levels))
     return {"resources": res, "parts": len(parts), "kind": kind, "hairtone": shown_tone(parts, tone), "name": base}
+
+
+def painted(width, height, rgba, recipe, the_map=None):
+    """A texture painted by one texture's recipe (paint.paint): an even colour exactly as 0.77's recolour_pixels."""
+    if recipe["style"] == "even" and not recipe["layer"]:
+        return recolour_pixels(width, height, rgba, recipe["colour"])[0]
+    return paint.paint(width, height, rgba, recipe, the_map or paint.rows_map(), recolour_pixels)
 
 
 def shown_tone(parts, tone):
@@ -346,25 +443,39 @@ def _material(d):
 
 
 def preview(src, key, target, size=128):
-    """(width, height, RGBA) of the recoloured texture of a part's first material, at most `size` wide."""
-    parts = parts_for(src, key)
-    for r in parts[0][2]:
-        if r[0] == T["TXMT"]:
-            d = src.ref(*r[:3])
-            if d:
-                names = _source_textures(_material(d))
-                got = src.texture(names[0], size) if names else None
-                if got:
-                    return got[0], got[1], recolour_pixels(got[0], got[1], got[2], tuple(target))[0]
-    return None
+    """(width, height, RGBA) of the recoloured texture of a part's first material, at most `size` wide (0.77)."""
+    got = previews(src, key, target, size)
+    return got[0][1] if got else None
+
+
+def previews(src, key, target, size=256):
+    """[(texture index, (width, height, RGBA))] of each of a part's textures painted by `target` (a colour or a
+    recipe, as make takes), at most `size` wide; a kept texture is the game's own. RecolourError."""
+    the_plan = plan(src, key)
+    try:
+        recipes = paint.recipe_from(target, len(the_plan["textures"]))
+    except paint.PaintError as e:
+        raise RecolourError(str(e)) from None
+    maps = uv_maps(src, the_plan) if any(r != "keep" and r["style"] != "even" for r in recipes) else {}
+    out = []
+    for k, (name, recipe) in enumerate(zip(the_plan["textures"], recipes)):
+        got = src.texture(name, size)
+        if not got:
+            continue
+        tw, th, px = got
+        out.append((k, (tw, th, px if recipe == "keep" else painted(tw, th, px, recipe, maps.get(k)))))
+    return out
 
 
 class InstallSource:
     """The game's parts, materials and textures, from 3D faces' index of the install (face3d.Install)."""
 
-    def __init__(self, install, textures, catalogues=()):
-        """catalogues: the game's globalcatbin packages (savedsim.bins_files), where its catalogue entries are."""
+    def __init__(self, install, textures, catalogues=(), meshes=None):
+        """catalogues: the game's globalcatbin packages (savedsim.bins_files), where its catalogue entries are.
+        meshes: a mesh by the name a shape gives it (face3d.Planner._mesh), for styles that follow the part's shape."""
         self.ins, self.tex = install, textures
+        if meshes is not None:
+            self.mesh = meshes
         self._fam = None
         self._catalogue_files = list(catalogues)
         self._cat = None
@@ -431,12 +542,12 @@ class InstallSource:
             raise RecolourError("its list of parts can't be read") from None
 
     def family(self, fam):
-        if self._fam is None:
-            fam = {}
+        if self._fam is None:   # (stage 1: the index has its own name, so the first call's answer is the family's)
+            index = {}
             for k, v in self.ins.idx["gzps"].items():
                 if len(v) > 2 and v[2]:
-                    fam.setdefault(v[2], []).append(k)
-            self._fam = fam
+                    index.setdefault(v[2], []).append(k)
+            self._fam = index
         return self._fam.get(fam, [])
 
     def ref(self, t, g, i):

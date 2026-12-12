@@ -871,7 +871,7 @@ def run_tests():
             "test_versions": 2.2, "test_modinstall": 4.5, "test_ccsources": 1.9, "test_modchanges": 1.7, "test_modarchive": 1.6,
             "test_ccscan": 1.6, "test_routes": 1.4, "test_map": 1.2, "test_past": 1.1, "test_games": 1.0,
             "test_reader_fuzz": 31.0, "test_stability": 1.5,   # (measured 12 Dec 2026: the game logs added 11 s)
-            "test_studio_page": 10.0, "test_studio": 1.0, "test_savedsim": 17.5, "test_gamemusic": 0.6, "test_recolour": 0.1, "test_cc_deep": 0.5}   # (Studio's own, while it's built: skipped without its folder)
+            "test_studio_page": 10.0, "test_studio": 1.0, "test_savedsim": 17.5, "test_gamemusic": 0.6, "test_recolour": 0.1, "test_paint": 0.2, "test_furniture": 0.3, "test_cc_deep": 0.5}   # (Studio's own, while it's built: skipped without its folder)
     halves = [[], [], []]
     for m in sorted(others, key=lambda m: -took.get(m, 0.5)):   # each to the group with the least so far
         min(halves, key=lambda g: sum(took.get(x, 0.5) for x in g)).append(m)

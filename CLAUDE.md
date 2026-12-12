@@ -76,7 +76,12 @@ heading.
 - **Recolours** (0.77): the game's own hair and clothes with a new texture, through `studio/recolour.py` and
   `MadeFolder.save` only (record kind "recolour"). Each part keeps a catalogue entry (BINX and its 3IDR naming the
   game's STR# and collection 0x6C4F359D), checked strictly; a package never holds a collection. Bump maps stay the
-  game's; never a default replacement. Full rules in `studio/README.md`.
+  game's; never a default replacement. Full rules in `studio/README.md`. Make for the game (stage 1) paints them by
+  a recipe (`studio/paint.py`, strict PNG layers) and may save DXT textures; a single colour still makes the 0.77
+  bytes.
+- **Furniture colours** (stage 1): the game's own pieces with a new texture, material and MMATs (record kind
+  "furniture", `studio/furniture.py`), checked strictly against the game's own MMATs (`_mmat_links`, `mmat_instance`).
+  Their in-game test passed on 12 Dec 2026, so Put in the game is on (`FURNITURE_IN_GAME`).
 - **The deep check** (0.78): `studio/cc_deep.py` reads other people's packages for damage, for the tracker's
   Downloads check (`ccscan.deep`, on the player's click). It only reads. Its readers must give nothing on the game's
   own packages: run `py -B tools\deep_survey.py "<game folder>"` after any change to them.

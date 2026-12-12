@@ -17,6 +17,29 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Make for the game, stage 1** (12 Dec; `docs/CONTENT_MAKER_PROPOSAL.md`, `studio/web/maker.js`): one screen for
+  everything Studio makes for the game, from the Studio side bar or Scene's File menu (it replaces Recolour hair or
+  clothes for the game; a photo Sim's two colour buttons open it too).
+  - **Kinds** as cards, each saying how far it has got: hair, clothes and furniture colours, Sims from photos and
+    songs (these two open their Scene boxes), and the later kinds (skins, make-up, walls and floors, new shapes).
+    **You've made** lists everything Studio put in this neighbourhood's game (colours, Sims in the Sim Bin, songs)
+    with Undo for each.
+  - **Start from** the game's own, Downloads', a photo Sim's hairstyle or clothes, or a photo whose colour you click.
+  - **Change it:** Even, Streaks, Ombré or Tips in two colours (`studio/paint.py`: streaks and ombré follow the
+    part's own shape, read from its meshes, not the picture's layout); a pattern (stripes, checks, dots); your own
+    picture (size, place, see-through); paint by hand on the picture; colours from a photo. Each picture of a part
+    has its own (a hat hairstyle's hat keeps the game's colours unless you change it). Undo and Redo.
+  - **Shown in 3D as you change it**: hair and clothes on a stand-in Sim of the part's age and sex (hair framed on
+    the head), furniture on its own; Front, Side, Back, Turn round and each age the part is made for.
+  - **In the game and Checks:** where it will show, its name, **Smaller file** (on by default: the game's own
+    compressed picture format, DXT1, or DXT5 where it's see-through, about a quarter of the size), Check (made and
+    checked as Put in the game would, not saved) and Put in the game.
+  - **Furniture colours** (MMAT, `studio/furniture.py`): a new colour for any of the game's pieces with colour
+    choices, from any of its own colours. Made, checked and put in the game; their in-game test passed on 12 Dec
+    2026 (`FURNITURE_IN_GAME`).
+  - Tried on a scratch tracker with the Legacy game: an ombré hairstyle, a painted coat and a checked sofa drawn in
+    3D, checked, put in the scratch game's Downloads, listed and undone.
+
 - **Part 7: Scene's new layout** (3D plan, 12 Dec; the owner's decisions of 11 Dec, `docs/PART7_PROPOSAL.md`):
   - **One top bar:** In the scene (the list of Sims and furniture, with hide, lock and Shift+click), the tools, Undo
     and Redo, View, Copy from a video, Timeline (was Animate), **Save picture** (pictures and videos, one box), File
@@ -1723,6 +1746,29 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
     shifted, so the shading and strands stay. Up to 1,024 pixels a side; a 512 hair texture makes about 1.4 MB.
   - **Refused** where the part, its material, its texture or its catalogue entry can't be read, and when the same
     part in the same colour is already in the game (Undo that one first).
+  - **Recipes (Make for the game, stage 1).** Instead of one colour, a recipe for each texture: "keep" (the game's
+    material and texture stay, not copied), or a style (even, streaks, ombré, tips), two colours, an amount (5 to 95)
+    and a layer (a PNG from the page: 8-bit RGB or RGBA, power-of-two sides, read by `paint.png_read` strictly, CRCs
+    checked, no unknown critical chunks, at most 6 MB). The layer is laid on shaded by the texture's own light and
+    dark; transparency stays the game's. A single colour still makes exactly the 0.77 bytes. The name carries a key of
+    the recipe, so two recipes never share a name.
+  - **Smaller file.** Textures may be DXT1, or DXT5 where any texel is see-through, every level encoded by
+    `paint.dxt` (pure Python: a principal-axis fit per block, refined by least squares only where a block's error
+    is high). Measured: a 512 hair texture 1.40 MB to 0.35 MB at 39 dB; a 1,024 dress 5.6 MB to 1.4 MB at 42.6 dB.
+- **Furniture colours (Make for the game, stage 1; in-game test passed 12 Dec 2026).**
+  `studio/furniture.py` makes a new colour of one of the game's pieces, from its object recolours (MMAT) in
+  `Catalog` packages, and only through `MadeFolder.save` (record kind "furniture"):
+  - **Which parts.** Each mesh group (subset) the game recolours, where every one of its records is state -1 with
+    no state flags (lamps' on and off states are left alone), at most 8.
+  - **Each part.** A texture (TXTR) and a material (TXMT) copied from the colour it starts from with the base texture
+    swapped, and one MMAT for each object GUID the game's records name, copied from the game's with our material,
+    a new family (uuid5 of the name and subset), defaultMaterial false and creator zero. Never an object, an object
+    definition or a GUID of our own.
+  - **Checked** (`cc_check._mmat_links`): exactly the game's 11 keys, their kinds and flags 0, a GUID that's
+    installed, not the default colour, a family that's a GUID and none of the game's own, a subset and state the
+    game recolours for that model, our own material in the same package, and the instance equal to
+    `mmat_instance` (the CRC-32 of name, GUID and "_mmat", high bit set) so no two colours or objects share one.
+    `World.from_install` reads the game's MMATs (9,494 in the Legacy game, all in group 0x8C6965AC) for this.
 - **Songs (0.76).** The player's own song goes into a station's folder in the game's `Music` folder
   (`MadeFolder.save_song`), only a folder the game made, with the same temporary name, read back, record ("music",
   with its station) and Undo as a package. `gamemusic.check_song` reads it whole first and again from the disk: MP3
@@ -1891,6 +1937,11 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   page-test part, `studio\tests\page_checks_studio.js`). Both are skipped where this folder isn't present.
 
 ## Known issues
+
+- Make for the game (stage 1): a furniture colour's in-game test covered Buy mode and the piece drawn on a lot, not a
+  lot saved and loaded again with it. A hat hairstyle's hat band is drawn inside the hair's own picture, so it takes the hair's colour (paint over it to
+  change it). Patterns and pictures follow the texture's layout, so they can break at the seams of a part's pieces,
+  as Body Shop's do. The stand-in Sim is the same woman or man for every item.
 
 - Standing a seated Sim up (Body pose: Standing, or Not on furniture) leaves them where they sat, inside the
   chair, where the game steps them out in front. Drag them clear before they dance or walk (1.06).

@@ -351,6 +351,68 @@ body.studio-scene-open { overflow: hidden; }
 .sc-inline { flex-direction: row; align-items: center; gap: 6px; margin: 0; }
 .sc-inline select { width: auto; }
 
+/* ---- Make for the game (stage 1, maker.js): the mock-ups' layout in docs/content-maker-mockups, in the app's colours */
+.studio-maker { position: fixed; inset: 0; z-index: 16; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); }
+.mk-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.studio-maker .chip-btn { border: 1px solid var(--line); border-radius: var(--r-pill); padding: 3px 10px; font-size: .8125rem; }
+.mk-h { margin: 10px 0 6px; font-size: .9375rem; }
+.mk-home, .mk-pick { overflow: auto; padding: 14px 20px 24px; max-width: 1100px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+.mk-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin: 10px 0 6px; }
+.mk-kind { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; min-height: 96px; padding: 10px 12px; border: 1px solid var(--line);
+           border-radius: var(--radius); background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; }
+.mk-kind:hover:not(:disabled) { border-color: var(--accent); }
+.mk-kind b { font-size: .875rem; }
+.mk-kind > span:not(.mk-status) { color: var(--muted); font-size: .75rem; flex: 1; }
+.mk-kind.dim { opacity: .6; cursor: default; }
+.mk-status { display: inline-block; font-size: .6875rem; border-radius: var(--r-pill); padding: 1px 8px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.mk-status.ready { border-color: var(--accent); color: var(--accent-strong); background: var(--accent-soft); }
+.mk-status.test { border-color: #6d5a2a; color: #e8c06a; background: #33290f; }
+.mk-seg { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: var(--r-pill); width: max-content; max-width: 100%; margin: 2px 0 8px; }
+.mk-seg .chip-btn { border-color: transparent; }
+.mk-seg .chip-btn.on { border-color: var(--accent); }
+.mk-find { display: flex; flex-direction: column; gap: 3px; max-width: 360px; margin: 6px 0 8px; font-size: .8125rem; }
+.mk-items { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
+.mk-item { width: 100%; text-align: left; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; }
+.mk-item:hover { border-color: var(--accent); }
+.mk-item b { display: block; font-size: .8125rem; font-weight: 600; }
+.mk-item small { color: var(--muted); font-size: .75rem; }
+.mk-photo { margin: 6px 0 10px; }
+.mk-photocv { display: block; max-width: 100%; margin: 6px 0; border-radius: var(--radius); cursor: crosshair; }
+.mk-edit { flex: 1; min-height: 0; display: grid; grid-template-columns: 270px 1fr 310px; }
+.mk-tools { overflow: auto; padding: 4px 14px 16px; border-right: 1px solid var(--line); background: var(--panel); font-size: .8125rem; }
+.mk-tools .sc-field { display: flex; flex-direction: column; gap: 3px; margin: 4px 0; }
+.mk-tools input[type="color"] { width: 54px; height: 28px; padding: 0 2px; }
+.mk-from { margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.mk-from small { display: block; color: var(--muted); font-size: .75rem; }
+.mk-sect { font-size: .75rem; color: var(--muted); font-weight: 600; margin: 12px 0 4px; letter-spacing: .02em; }
+.mk-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 12px; }
+.mk-check { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+.mk-more { margin: 8px 0 2px; }
+.mk-more summary { cursor: pointer; color: var(--muted); }
+.mk-file { position: relative; cursor: pointer; }
+.mk-stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #1d2128; display: flex; align-items: center; justify-content: center; }
+.mk-stage canvas { display: block; }
+.mk-stage canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-strong); }
+#mkCv { position: absolute; left: 0; top: 0; cursor: grab; }
+#mkFlat { cursor: crosshair; image-rendering: pixelated; border: 1px solid var(--line); }
+.mk-float { position: absolute; display: flex; gap: 4px; padding: 4px; border-radius: var(--radius); background: rgba(32, 32, 32, .86); border: 1px solid var(--line); }
+.mk-views { left: 10px; top: 10px; }
+.mk-ages { right: 10px; top: 10px; }
+.mk-hintbar { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 5px 12px; font-size: .75rem; color: var(--muted); background: rgba(20, 20, 20, .85); }
+.mk-wait { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); width: min(420px, 80%); background: var(--panel); padding: 12px 14px;
+           border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--elev-flyout); }
+.mk-right .sc-field { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; font-size: .8125rem; }
+.mk-checks { list-style: none; padding: 0; margin: 8px 0; font-size: .8125rem; }
+.mk-checks li { display: flex; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.mk-checks li:last-child { border-bottom: 0; }
+.mk-checks .ok::before { content: "\2713"; color: var(--accent-strong); font-weight: 700; }
+.mk-checks .wn::before { content: "\26A0"; color: var(--warn); }
+.mk-checks li > span { flex: 1; }
+.mk-checks small { display: block; color: var(--muted); font-size: .75rem; }
+@media (max-width: 900px) { .mk-edit { grid-template-columns: 230px 1fr; } .mk-right { grid-column: 1 / -1; width: auto; border-left: 0; border-top: 1px solid var(--line); } }
+.mk-title { font-size: 1rem; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
+.mk-title small { color: var(--muted); font-weight: 400; font-size: .8125rem; margin-left: 6px; }
+.studio-maker .btn[hidden] { display: none; }
 /* ---- (1.07) the video editor: a full-window screen over Scene (videoedit.js) */
 .studio-videos { position: fixed; inset: 0; z-index: 19; display: grid; grid-template-rows: auto minmax(0, 1fr) 262px; background: var(--bg); color: var(--ink); outline: none; }
 .studio-videos[hidden] { display: none; }

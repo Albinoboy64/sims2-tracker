@@ -22,6 +22,7 @@ import os
 import re
 import struct
 import xml.etree.ElementTree as ElementTree
+import zlib
 
 import ccscan
 import dbpf
@@ -51,6 +52,14 @@ BEHAVIOUR = set(ccscan.BEHAVIOUR) - {T["STR#"]}
 WATCHED = MADE | NOT_YET | {T["OBJD"], T["DIR"], T["COLL"]}   # kinds whose keys a World keeps (0.77: the game's
 # catalogue collections, which a catalogue entry names but the tracker never makes)
 BINX_KEYS = {"binidx", "creatorid", "iconidx", "objectidx", "sortindex", "stringindex", "stringsetidx"}
+# (stage 1) every one of the game's 9,494 object recolours (MMAT) has exactly these values, flags 0, no creator and
+# type "modelMaterial" (measured on the Legacy copy, 12 Dec 2026)
+MMAT_KEYS = {"creator", "defaultMaterial", "family", "flags", "materialStateFlags", "modelName", "name", "objectGUID",
+             "objectStateIndex", "subsetName", "type"}
+MMAT_TEXT = ("creator", "family", "modelName", "name", "subsetName", "type")
+MMAT_NUMBERS = ("flags", "materialStateFlags", "objectGUID", "objectStateIndex")
+NO_ONE = "00000000-0000-0000-0000-000000000000"
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 # Limits for what the tracker makes (the game's own items stay well inside them)
 MAX_PACKAGE = 64 << 20
@@ -113,7 +122,8 @@ class World:
     the checker then refuses, as a clash could no longer be ruled out. Keys are kept as packed numbers (about
     750,000 for the whole game)."""
 
-    def __init__(self, game=None, game_groups=(), downloads=None, object_guids=(), skeletons=None, premade_parts=()):
+    def __init__(self, game=None, game_groups=(), downloads=None, object_guids=(), skeletons=None, premade_parts=(),
+                 object_materials=(), material_families=()):
         self.game_read = game is not None
         # (0.73b) SHA-256 of each game premade's face mesh nodes, model and shape as a saved Sim carries them
         # (premade_part): a saved Sim's pieces of those kinds must be one of these exactly
@@ -133,6 +143,10 @@ class World:
         for k, f in (downloads or {}).items():
             self.add_download(k, f)
         self.object_guids = set(object_guids)
+        # (stage 1) the parts of objects the game itself recolours, each (object GUID, model name, subset name,
+        # object state, state flags) in lower case, and the colour families its recolours use (from its MMATs)
+        self.object_materials = set(object_materials)
+        self.material_families = set(material_families)
         self.skeletons = dict(skeletons or {})        # skeleton tag ("auskel") -> set of bone names
 
     def add_premades(self, path):
@@ -180,7 +194,7 @@ class World:
         that opens but is damaged is left out, as the game's own loader leaves it out."""
         import face3d
         skel_keys = {ccscan.name_key(s + "_cres", T["CRES"])[1]: s for s in skeleton_tags}
-        game, groups, guids, skel_res = set(), set(), set(), {}
+        game, groups, guids, skel_res, mats, fams = set(), set(), set(), {}, set(), set()
         # (a saved Sim's description and baked face aren't in WATCHED: their group, 0xFFFFFFFF, is each saved Sim
         # file's own, and the game never looks for them by number outside that file, so no clash is possible)
 
@@ -197,9 +211,16 @@ class World:
                             if t == T["OBJD"] and size >= 0x60:
                                 d = face3d._read_from(f, off, size, comp, 0x80, total)
                                 guids.add(struct.unpack_from("<I", d, 0x5C)[0])
+                            elif t == T["MMAT"] and on_entry is in_game and size <= 1 << 16:
+                                # (stage 1: the game's own recolours, so one the tracker makes matches a part it colours)
+                                d = face3d._read_from(f, off, size, comp, None, total)
+                                m = mmat_entry(read_cpf(d, WHAT[T["MMAT"]]))
+                                if m:
+                                    mats.add(m[0])
+                                    fams.add(m[1])
                             elif t == T["CRES"] and i in skel_keys and skel_keys[i] not in skel_res:
                                 skel_res[skel_keys[i]] = face3d._read_from(f, off, size, comp, None, total)
-                        except (ValueError, struct.error):
+                        except (ValueError, struct.error, Bad):
                             pass
                 return True
             except OSError:
@@ -219,7 +240,7 @@ class World:
                 skeletons[tag] = set(face3d.read_skeleton(d))
             except ValueError:
                 pass
-        wld = cls(game if read_any else None, groups, None, guids, skeletons)
+        wld = cls(game if read_any else None, groups, None, guids, skeletons, object_materials=mats, material_families=fams)
         wld.game_unreadable = game_failed
         for path in game_packages:
             if os.path.basename(path).lower() == "globalcatbin.bundle.package":
@@ -1154,6 +1175,8 @@ def _check(raw, world, rep):
                 raise Bad(f"{label(t).capitalize()} has a second instance number; the game's own have none.")
             if t == T["MMAT"]:
                 _mmat_links(props, needs, world)
+                if i != mmat_instance(props["name"], props["objectGUID"]):
+                    raise Bad("An object recolour's ID doesn't match its material and object.")
             elif t == T["GZPS"] and (T["3IDR"], g, i) not in mine3:
                 raise Bad("A Create-a-Sim part has no list of parts with the same ID, so the game can't find its pieces.")
             elif t == T["BINX"]:
@@ -1240,12 +1263,53 @@ def _links_of(t, res, name, needs, world, rep):
                     raise Bad(f"The animation “{name}” moves “{stray[0]}”, a bone the skeleton hasn't got.")
 
 
+def _signed(v):
+    """A property set's whole number as signed (a binary set's "sint" is read as unsigned)."""
+    return v - (1 << 32) if v >= 1 << 31 else v
+
+
+def mmat_entry(props):
+    """((object GUID, model name, subset name, object state, state flags), family) of one of the game's object
+    recolours, names in lower case, or None if it isn't one in the game's own form."""
+    if set(props) != MMAT_KEYS or any(not isinstance(props[k], str) for k in MMAT_TEXT):
+        return None
+    if any(type(props[k]) is not int for k in MMAT_NUMBERS):
+        return None
+    return ((props["objectGUID"], props["modelName"].lower(), props["subsetName"].lower(), _signed(props["objectStateIndex"]),
+             props["materialStateFlags"]), props["family"].lower())
+
+
+def mmat_instance(name, guid):
+    """(stage 1) The ID an object recolour the tracker makes has: from its material's name and its object, so each is
+    tied to them as a part is to its list (and two can never share one)."""
+    bare = name[len(PREFIX):] if name.lower().startswith(PREFIX) else name
+    return zlib.crc32(("%s_%08x_mmat" % (bare, guid)).encode("latin1", "replace")) | 0x80000000
+
+
 def _mmat_links(props, needs, world):
+    """(stage 1) An object recolour (MMAT) the tracker makes: in the game's own form, for a part of an installed
+    object the game itself recolours (the same model, subset and state), never the object's default colour, with a
+    colour family of its own and its own material, which must be in the package."""
     model, mat, guid = props.get("modelName"), props.get("name"), props.get("objectGUID")
     if not isinstance(model, str) or not model or not isinstance(mat, str) or not mat:
         raise Bad("An object recolour doesn't say which object and material it's for.")
-    if not isinstance(guid, int) or guid not in world.object_guids:
+    if not isinstance(guid, int) or isinstance(guid, bool) or guid not in world.object_guids:
         raise Bad("An object recolour is for an object (GUID) that isn't installed.")
+    got = mmat_entry(props)
+    if got is None:
+        raise Bad("An object recolour has values the game's own don't have.")
+    if props["type"] != "modelMaterial" or props["flags"] != 0 or props["creator"] != NO_ONE:
+        raise Bad("An object recolour has values the game's own don't have.")
+    if props["defaultMaterial"] is not False:
+        raise Bad("An object recolour may never be the object's default colour.")
+    if not UUID.fullmatch(props["family"]) or props["family"] == NO_ONE:
+        raise Bad("An object recolour's colour family isn't one the game reads.")
+    if got[1] in world.material_families:
+        raise Bad("An object recolour uses one of the game's own colour families.")
+    if got[0] not in world.object_materials:
+        raise Bad("An object recolour is for a part of the object the game doesn't colour.")
+    if not mat.lower().startswith(PREFIX + "s2t_"):
+        raise Bad("An object recolour must use its own material.")
     g, i, i2 = ccscan.name_key(model, T["CRES"])
     needs.append((T["CRES"], g, i, i2 if g is not None else None, f"the object recolour for “{model}”"))
     g, i, i2 = ccscan.name_key(mat, T["TXMT"])

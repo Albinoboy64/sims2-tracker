@@ -9,7 +9,13 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here and in the other ready lists went out in 7.84 (12 Dec 2026).
+Everything waiting here and in the other ready lists went out in 7.84 (12 Dec 2026). Since then:
+- **Make for the game** in Studio: new colours of any hairstyle or clothes for Create-a-Sim, in one colour or two as
+  streaks, ombré or tips, with a pattern, your own picture or your own painting on top, shown in 3D as you change
+  it. Each is checked and goes in the game with Undo, in a smaller file than before. New colours of the game's
+  furniture too, for Buy mode. (Make for the game, stage 1)
+- Everything Studio put in the game (colours, Sims in the Sim Bin, songs) is listed in one place in Make for the
+  game, each with Undo. (Make for the game, stage 1)
 
 - "The Downloads check knows Sim Shadow Fix, Abduction Reaction Fix and Visible Hood FX's shaders by what's inside
   them, even renamed, and says which version you have. It tells you when two versions of one fix are in, since only

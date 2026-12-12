@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head><meta charset="utf-8"><title>Mock-up 6: Put in the game, with the checks</title>
+<link rel="stylesheet" href="mock.css"><link rel="stylesheet" href="ce.css">
+<style>
+  .stage3d { background-image: url(shots/head-wine.png); background-size: 860px auto; background-position: -60px 10px; background-color: #1e2128; }
+  .ages5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 6px 0 4px; }
+  .ages5 div { height: 64px; border-radius: 6px; border: 1px solid var(--line); background: url(shots/head-wine.png) -100px -26px / 300px auto; position: relative; }
+  .ages5 div span { position: absolute; left: 0; right: 0; bottom: 0; font-size: .6875rem; text-align: center; background: rgba(0,0,0,.6); }
+</style></head>
+<body>
+<div class="ce">
+  <header class="sc-top ce-top">
+    <button class="btn small">Scene</button><span class="vsep"></span>
+    <h2>Wine red bob <small>Hair colour · not in the game yet · saved</small></h2>
+    <button class="btn small">Undo</button><button class="btn small" disabled style="opacity:.5">Redo</button>
+    <span class="vsep"></span><button class="btn small">Check</button><button class="btn small primary">Put in the game…</button>
+    <span class="gap"></span><button class="btn small"><span class="caret">File</span></button><button class="btn small">Help</button><button class="btn small">Close</button>
+  </header>
+  <div class="ce-mid">
+    <aside class="tools"></aside>
+    <main class="stage3d"></main>
+    <aside class="sc-right"></aside>
+  </div>
+  <div class="dlg-shade" style="position:absolute;top:44px">
+    <div class="dlg" style="width:640px">
+      <h2>Put Wine red bob in the game <span class="x">&times;</span></h2>
+      <div class="steps"><span class="done">1 Start from</span><span class="done">2 Change it</span><span class="done">3 Check</span><span class="on">4 Put in the game</span></div>
+      <div class="ages5"><div><span>Toddler</span></div><div><span>Child</span></div><div><span>Teen</span></div><div><span>Adult</span></div><div style="filter:saturate(.2) brightness(1.3)"><span>Elder</span></div></div>
+      <div class="two" style="gap:14px;margin-top:10px">
+        <div>
+          <div class="lbl">Checked</div>
+          <ul class="checks">
+            <li class="ok"><span>Read back to the last byte, 23 parts</span></li>
+            <li class="ok"><span>Every link found: shapes and bumps are the game's</span></li>
+            <li class="ok"><span>Doesn't replace or clash with anything<small>5,214 game files and 312 in Downloads</small></span></li>
+            <li class="ok"><span>Nothing that changes how the game behaves</span></li>
+            <li class="ok"><span>This kind passed its test in the game</span></li>
+          </ul>
+        </div>
+        <div>
+          <div class="lbl">What happens</div>
+          <ol class="sc-phsteps" style="margin:0;padding-left:18px;font-size:.8125rem;line-height:1.6">
+            <li>Close The Sims 2. <span class="status ready">Closed</span></li>
+            <li>The tracker saves one file to your Downloads, checks it again from the disk, and keeps a record.</li>
+            <li>Open the game: it's in Create-a-Sim under Hair, Red.</li>
+          </ol>
+          <p class="hint">Undo any time from What the tracker put in the game. The file moves out; nothing is deleted.</p>
+          <div class="fold"><span class="sum">Details</span></div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:14px;justify-content:flex-end">
+        <button class="btn small">Not now</button>
+        <button class="btn small primary">Put in the game</button>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

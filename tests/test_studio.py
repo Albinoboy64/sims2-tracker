@@ -47,13 +47,23 @@ def a_scene(**over):
     return sc
 
 
+
+def paint_png(w, h):
+    """A small see-through PNG (a page's layer), red on its left half."""
+    import struct
+    import zlib
+    rows = b"".join(b"\0" + b"".join(bytes((255, 0, 0, 255)) if x < w // 2 else bytes(4) for x in range(w)) for _ in range(h))
+    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
 @unittest.skipUnless(studio, "the studio folder isn't here")
 class StudioSources(unittest.TestCase):
     def test_no_two_functions_share_a_name(self):
         """(0.24) a second function of the same name silently replaces the first (Photo once opened A Sim from a photo)."""
         import collections
         web = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web")
-        for name in ("scene.js", "shell.js", "s3math.js", "s3view.js", "musicvideo.js", "gamedance.js", "mp4write.js", "videoedit.js", "videomake.js"):
+        for name in ("scene.js", "shell.js", "s3math.js", "s3view.js", "musicvideo.js", "gamedance.js", "mp4write.js", "videoedit.js", "videomake.js", "maker.js"):
             with open(os.path.join(web, name), encoding="utf-8") as f:
                 src = f.read()
             names = re.findall(r"^\s{2}(?:async\s+)?function\s+(\w+)\s*\(", src, re.M) + re.findall(r"^\s{2}(?:const|let)\s+(\w+)\s*=", src, re.M)
@@ -3495,6 +3505,71 @@ class StudioRoutes(TempCase):
             self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": "Sims 2 Tracker Bea s hair hair.package"}), (200, {"ok": True}))
             self.assertEqual(os.listdir(folder), [])
             self.assertEqual(self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"], [])
+
+    def test_make_for_the_game_routes(self):
+        """(Make for the game, stage 1) hair and furniture colours through the maker's routes: bad requests refused,
+        each picture painted by a recipe (a layer from the page as a PNG data URL), checked without saving, put in
+        the game (furniture only while FURNITURE_IN_GAME is on), listed with its kind, and undone."""
+        import base64
+        import test_furniture
+        import test_recolour
+        from studio import dbpf_write, paint
+        png = "data:image/png;base64," + base64.b64encode(paint_png(4, 4)).decode()
+        for body in ({"kind": "skins", "key": "2c17b74a:00000001", "recipe": "#112233"}, {"kind": "hair", "key": "sofatest_cres", "recipe": "#112233"},
+                     {"kind": "furniture", "key": "2c17b74a:00000001", "recipe": "#112233"}, {"kind": "hair", "key": "2c17b74a:00000001", "recipe": "red"},
+                     {"kind": "hair", "key": "2c17b74a:00000001", "recipe": {"textures": [{"colour": "#112233", "layer": "http://x/y.png"}]}},
+                     {"kind": "hair", "key": "2c17b74a:00000001", "recipe": {"textures": ["keep"] * 17}},
+                     {"kind": "hair", "key": "2c17b74a:00000001", "recipe": {"textures": [], "more": 1}}):
+            self.assertEqual(self.req("POST", "/api/studio/make/preview", dict(body, hood="x"))[0], 400, body)
+        self.assertEqual(self.req("GET", "/api/studio/make/items.json?hood=x&kind=skins")[0], 400)
+        self.assertIn("aren't read yet", self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "hair", "key": "2c17b74a:00000001"})[1]["error"])
+        game = os.path.join(self.data, "maker game")
+        os.makedirs(os.path.join(game, "Downloads"))
+        planner = mock.Mock(status=lambda: "ready", game_faces=lambda: object(), _tid=lambda kind, name: "%s-%s" % (kind, name))
+        hair, world = test_recolour.FakeGame(), test_recolour.world()
+        sofa = test_furniture.FakeGame()
+        sofa.models = lambda: ["sofatest_cres"]
+        made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g4"), lambda: False)
+        with mock.patch.object(server.Handler, "_get_planner", lambda h: planner), \
+                mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", made)), \
+                mock.patch.object(studio, "_recolour_source", lambda planner, install: hair), \
+                mock.patch.object(studio, "_furniture_source", lambda planner, install: sofa), \
+                mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: test_furniture.world() if sofa_world[0] else world), \
+                mock.patch.object(studio, "_game_running", lambda: False):
+            sofa_world = [False]
+            got = self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "hair", "key": "2c17b74a:00000001"})[1]
+            self.assertEqual((got["what"], got["parts"], got["tested"], len(got["textures"])), ("hair", 2, True, 1), got)
+            self.assertEqual([t.split("-")[0] for t in got["textures"][0]["tids"]], ["t", "h", "ob"])   # (each id the 3D view may know it by)
+            recipe = {"textures": [{"style": "ombre", "colour": "#2a5adc", "second": "#e0c080", "amount": 40, "layer": png}]}
+            got = self.req("POST", "/api/studio/make/preview", {"hood": "x", "kind": "hair", "key": "2c17b74a:00000001", "recipe": recipe, "size": 128})[1]
+            pic = got["pictures"][0]
+            self.assertEqual(len(base64.b64decode(pic["rgba"])), pic["w"] * pic["h"] * 4, got)
+            self.assertEqual(self.req("POST", "/api/studio/make/preview", {"hood": "x", "kind": "hair", "key": "2c17b74a:00000001", "recipe": recipe, "size": 300})[0], 400)
+            got = self.req("POST", "/api/studio/make/check", {"hood": "x", "kind": "hair", "key": "2c17b74a:00000001", "recipe": recipe})[1]
+            self.assertTrue(got["ok"], got)
+            self.assertEqual(got["kinds"]["TXTR"], 1)
+            self.assertFalse(os.path.isdir(os.path.join(game, "Downloads", dbpf_write.FOLDER)) and os.listdir(os.path.join(game, "Downloads", dbpf_write.FOLDER)))   # (checked, not saved)
+            got = self.req("POST", "/api/studio/make", {"hood": "x", "kind": "hair", "key": "2c17b74a:00000001", "recipe": recipe, "name": "Ombre", "small": True})[1]
+            self.assertEqual((got.get("file"), got.get("kind")), ("Sims 2 Tracker Ombre hair.package", "recolour"), got)
+            self.assertIn("already there", self.req("POST", "/api/studio/make", {"hood": "x", "kind": "hair", "key": "2c17b74a:00000001", "recipe": recipe, "name": "Ombre"})[1]["error"])
+            # furniture: planned, shown and checked; refused while its game test is switched off, put in once it's on
+            sofa_world[0] = True
+            got = self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "furniture", "key": "sofatest_cres"})[1]
+            self.assertEqual(([t["subset"] for t in got["textures"]], got["tested"]), (["fabric", "frame"], True), got)
+            self.assertEqual(got["textures"][0]["colours"], [["sofatest_fabric_red", "Red"], ["sofatest_fabric_blue", "Blue"]])
+            green = {"hood": "x", "kind": "furniture", "key": "sofatest_cres", "recipe": {"textures": [{"colour": "#208040"}, "keep"]}, "starts": {"fabric": "sofatest_fabric_blue"}}
+            self.assertEqual([p["index"] for p in self.req("POST", "/api/studio/make/preview", green)[1]["pictures"]], [0, 1])
+            got = self.req("POST", "/api/studio/make/check", green)[1]
+            self.assertTrue(got["ok"], got)
+            self.assertEqual(got["kinds"], {"TXTR": 1, "TXMT": 1, "MMAT": 2})
+            with mock.patch.object(studio, "FURNITURE_IN_GAME", False):
+                self.assertIn("test in the game", self.req("POST", "/api/studio/make", dict(green, name="Green"))[1]["error"])
+            got = self.req("POST", "/api/studio/make", dict(green, name="Green"))[1]
+            self.assertEqual((got.get("file"), got.get("kind")), ("Sims 2 Tracker Green furniture.package", "furniture"), got)
+            listed = self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]
+            self.assertEqual(sorted((r["file"], r["kind"]) for r in listed), [("Sims 2 Tracker Green furniture.package", "furniture"), ("Sims 2 Tracker Ombre hair.package", "recolour")])
+            self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": "Sims 2 Tracker Green furniture.package"}), (200, {"ok": True}))
+            self.assertEqual([r["kind"] for r in self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]], ["recolour"])
 
     def test_photo_sims_through_the_routes(self):
         sim = {"name": "Dolma", "sex": "f", "fit": {"uumodnosesmallbig": 0.4}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black"}
