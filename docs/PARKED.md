@@ -106,10 +106,10 @@ None waiting.
 - **Lots' hidden things:** a busy lot draws its things up to a triangle budget (LOT_TRIS) and leaves the rest out
   (360 of 750 on 113 Wright Way); which to leave out is first come, not nearest the scene.
 
-## Waiting on the owner (known fixes, 12 Dec 2026)
+## Waiting on downloads
 
-The rest of "Waiting on downloads" was built on 12 Dec 2026 (fixes known by their files, fixes for the other edition,
-Visible Hood FX). These two are left:
+The rest of this list was built on 12 Dec 2026 (fixes known by their files, fixes for the other edition, Visible
+Hood FX). These two wait on files only the owner can give:
 - **Story Progression (LazyDuchess) and Visit Other Sims (Chris Hatch) by their contents.** Neither has an author's
   own page to read from: Story Progression is only shared on LazyDuchess' Discord, and Visit Other Sims' home
   (BackAlleySims, Chris Hatch's area) has gone, leaving only copies other people uploaded, which the download rule
