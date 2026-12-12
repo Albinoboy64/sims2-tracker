@@ -978,11 +978,22 @@ each version and backup is kept.
 ### Studio
 
 Since 7.83 **Studio** is part of the tracker (it makes the download about 120 MB,
-for its face and pose models). It has five parts: **Faces** and **Babies** open in
-the side drawer, and **Scene**, **Create a Sim** and **Create** fill the window.
+for its face and pose models). It has six parts: **Faces** and **Babies** open in
+the side drawer, and **Scene**, **Videos**, **Create a Sim** and **Create** fill the window.
 Scene poses Sims, babies and pets with the game's own furniture, lots and
 animations, and makes music videos from a video you choose. Create a Sim makes a
-Sim from a photo. A few things write into the game, each only when you click,
+Sim from a photo.
+
+**Videos** puts your own video together, as a video editing program does. In
+Scene, **Save picture** then **Add to my video** turns the timeline, what's
+playing (a dance, a move, an interaction) or a still picture into a clip. In
+Videos, **Add…** brings in saved scenes, music videos, pictures, titles, the
+game's music and your own songs. Drag clips to put them in order, drag their ends
+to trim them, and pick how each one joins the last (a cross-fade by default, or a
+cut, a fade through black or white, or a slide). Pictures can drift or zoom
+slowly, titles go over the picture, and the music fades in and out. **Make the
+video** saves one MP4, made in the page; a long one can be stopped and carried on
+later. Videos are kept in the tracker's data folder, never in the game. A few things write into the game, each only when you click,
 with the game closed, and each with Undo:
 
 - a photo Sim saved into the game's `SavedSims` folder;
@@ -1153,6 +1164,11 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 - **Object Limit Fix on the Legacy Collection:** the Mod The Sims list points to
   TS2 Extender for this, but TS2 Extender's own notes never mention it, so the
   tracker doesn't say it's covered.
+- **Videos can't take your own video files yet:** only clips made in Scene and
+  Studio's music videos go in for now (phone clips are planned for later). Each
+  Scene clip is drawn frame by frame when you add it, which takes about as long
+  as the clip again or more on a slow PC, and its working copy uses about 75 MB a
+  minute of the data folder until the video is deleted.
 - **Whole-body animations fade only between animations:** going back from an
   animation to a still body pose (None) in the bigger view changes straight over, because
   the still poses are drawn without bones. In Studio's Scene, Stop

@@ -73,6 +73,22 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
   - "The Timeline says “New baby” for a newborn, and a Sim who dies no longer also shows as leaving their partner
     and household."
 
+## What's new lines ready (video editor, Studio 1.07)
+
+- "Studio has a video editor: Videos, in the side bar. Put Scene clips, music videos, pictures, titles and music
+  together, trim and reorder them, join them with cross-fades, and save the whole thing as one MP4." (Studio 1.07)
+- "In Scene, Save picture has Add to my video: the timeline, what's playing or a still picture becomes a clip of your
+  video, drawn frame by frame so nothing is skipped." (Studio 1.07)
+- Tour steps: the video editor's own Help tour (picture, timeline, Add…, a join, Make the video).
+
+## Video editor: later
+
+- **Your own video files** (phone clips and other MP4s), as clips. Set aside by the owner's choice on 12 Dec 2026
+  ("later, not now"): only Scene clips and Studio's music videos go in at first. It needs a size and length limit and
+  a check that the file is a plain MP4 the page can read.
+- **Cross-fades between a music video's own shots** stay in Known issues: the music video maker keeps the song's own
+  cuts. A music video can be cut up and joined in the editor instead.
+
 ## Small tidy-ups
 
 - **For the next release, from the Part 6 Downloads work:** add to What's new: "Custom content: the Damaged files

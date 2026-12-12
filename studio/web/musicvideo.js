@@ -930,36 +930,8 @@
   }
 
   // ---------------------------------------------------------------- 6. drawing it and writing the MP4
-  // ISO base media file boxes (ISO/IEC 14496-12), written here: the tracker only appends the bytes it's sent
-  const enc = new TextEncoder();
-  const cat = list => { const n = list.reduce((s, x) => s + x.length, 0), o = new Uint8Array(n); let p = 0; for (const x of list) { o.set(x, p); p += x.length; } return o; };
-  const u8 = (...x) => Uint8Array.from(x);
-  const u16 = n => u8(n >>> 8 & 255, n & 255);
-  const u32 = n => u8(n >>> 24 & 255, n >>> 16 & 255, n >>> 8 & 255, n & 255);
-  const u64 = n => cat([u32(Math.floor(n / 2 ** 32)), u32(n >>> 0)]);
-  const box = (type, ...parts) => { const b = cat(parts.flat()); return cat([u32(8 + b.length), enc.encode(type), b]); };
-  const full = (type, ver, flags, ...parts) => box(type, u8(ver, flags >>> 16 & 255, flags >>> 8 & 255, flags & 255), ...parts);
-  const MATRIX = cat([0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000].map(u32));
-  const zeros = n => new Uint8Array(n);
-  function trak(id, kind, dur, mvTs, ts, mediaDur, w, h, stsd, tab, elst) {
-    const vid = kind === "vide";
-    return box("trak",
-      full("tkhd", 0, 3, u32(0), u32(0), u32(id), u32(0), u32(dur), zeros(8), u16(0), u16(0), u16(vid ? 0 : 0x100), u16(0), MATRIX, u32(vid ? w * 65536 : 0), u32(vid ? h * 65536 : 0)),
-      elst ? box("edts", full("elst", 0, 0, u32(elst.length), elst.map(x => cat([u32(x.dur), u32(x.media), u32(0x10000)])))) : [],
-      box("mdia",
-        full("mdhd", 0, 0, u32(0), u32(0), u32(ts), u32(mediaDur), u16(0x55c4), u16(0)),
-        full("hdlr", 0, 0, u32(0), enc.encode(kind), zeros(12), enc.encode(vid ? "Video\0" : "Sound\0")),
-        box("minf",
-          vid ? full("vmhd", 0, 1, zeros(8)) : full("smhd", 0, 0, zeros(4)),
-          box("dinf", full("dref", 0, 0, u32(1), full("url ", 0, 1))),
-          box("stbl", stsd,
-            full("stts", 0, 0, u32(tab.stts.length), tab.stts.map(([c, d]) => cat([u32(c), u32(d)]))),
-            tab.stss ? full("stss", 0, 0, u32(tab.stss.length), tab.stss.map(u32)) : [],
-            full("stsc", 0, 0, u32(1), u32(1), u32(1), u32(1)),
-            full("stsz", 0, 0, u32(0), u32(tab.sizes.length), tab.sizes.map(u32)),
-            full("co64", 0, 0, u32(tab.offsets.length), tab.offsets.map(u64))))));
-  }
-  const runs = durs => { const out = []; for (const d of durs) { if (out.length && out.at(-1)[1] === d) out.at(-1)[0]++; else out.push([1, d]); } return out; };
+  // ISO base media file boxes (ISO/IEC 14496-12), in mp4write.js (1.07: shared with the video editor)
+  const {enc, cat, u32, u64, box, runs} = window.StudioMp4;
   // the song's sound as samples to copy: {ts, sizes, durs, data (one array), stsd (its sample description, exactly
   // as the song has it, or made for AAC encoded here), elst (the song's own start trim, if any)}
   async function soundOf() {
@@ -983,32 +955,10 @@
       if (e) edits.push({media: e.media_time, dur: e.segment_duration > 0 ? Math.round(e.segment_duration * 1000 / mts) : Math.max(0, Math.round((aDur - e.media_time) * 1000 / tr.timescale))});
       return {ts: tr.timescale, sizes: samples.map(s => s.size), durs: samples.map(s => s.duration), data, stsd, elst: edits.length ? edits : null, copied: true};
     }
-    // (a WebM: its sound decoded and encoded as AAC, two channels, 192 kbit/s)
+    // (a WebM: its sound decoded and encoded as AAC, two channels, 192 kbit/s: mp4write.js)
     if (typeof AudioEncoder === "undefined") return null;
     const pcm = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(buf.buffer.slice(0));
-    const cfg = {codec: "mp4a.40.2", sampleRate: 48000, numberOfChannels: 2, bitrate: 192000};
-    if (!(await AudioEncoder.isConfigSupported(cfg).catch(() => ({}))).supported) return null;
-    const chunks = [];
-    let desc = null, bad = null;
-    const ae = new AudioEncoder({output: (c, md) => { const d = new Uint8Array(c.byteLength); c.copyTo(d); chunks.push(d); if (md?.decoderConfig?.description) desc = new Uint8Array(md.decoderConfig.description); }, error: e => { bad = e; }});
-    try {
-      ae.configure(cfg);
-      const L = pcm.getChannelData(0), R = pcm.numberOfChannels > 1 ? pcm.getChannelData(1) : L, STEP = 4800;
-      for (let i = 0; i < L.length; i += STEP) {
-        const n = Math.min(STEP, L.length - i), planar = new Float32Array(2 * n);
-        planar.set(L.subarray(i, i + n), 0); planar.set(R.subarray(i, i + n), n);
-        const ad = new AudioData({format: "f32-planar", sampleRate: 48000, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(i * 1e6 / 48000), data: planar});
-        try { ae.encode(ad); } finally { ad.close(); }
-      }
-      await ae.flush();
-    } finally { try { ae.close(); } catch {} }
-    if (bad || !desc || !chunks.length) return null;
-    // an MPEG-4 audio sample description: mp4a, then its esds (ES, decoder config, the AAC's own config, SL)
-    const dl = n => u8(0x80, 0x80, 0x80, n);
-    const dsi = cat([u8(5), dl(desc.length), desc]), dcd = cat([u8(4), dl(13 + dsi.length), u8(0x40, 0x15, 0, 0, 0), u32(192000), u32(192000), dsi]);
-    const es = cat([u8(3), dl(3 + dcd.length + 6), u16(1), u8(0), dcd, u8(6), dl(1), u8(2)]);
-    const mp4a = box("mp4a", zeros(6), u16(1), zeros(8), u16(2), u16(16), u16(0), u16(0), u32(48000 * 65536), full("esds", 0, 0, es));
-    return {ts: 48000, sizes: chunks.map(c => c.length), durs: chunks.map(() => 1024), data: cat(chunks), stsd: full("stsd", 0, 0, u32(1), mp4a), elst: null, copied: false};
+    return window.StudioMp4.aacFrom(pcm);
   }
   function renderStep() {
     const P = st.p;
@@ -1183,22 +1133,7 @@
       if (job.off) return null;
       // the index at the end, then the media box's length put in at the start, then renamed
       say(100, "Finishing the file");
-      const vidOffsets = [];
-      let o = state.video0;
-      for (const z of sizes) { vidOffsets.push(o); o += z; }
-      const mdatEnd = o, mvDur = Math.round(P.dur * 1000), snd2 = state.sound;
-      const avcBox = box("avcC", avcC);
-      const avc1 = box("avc1", zeros(6), u16(1), zeros(16), u16(W), u16(H), u32(0x480000), u32(0x480000), u32(0), u16(1), zeros(32), u16(0x18), u16(0xffff), avcBox);
-      const traks = [trak(1, "vide", mvDur, 1000, OUT_FPS * 1000, sizes.length * 1000, W, H, full("stsd", 0, 0, u32(1), avc1),
-                          {stts: [[sizes.length, 1000]], stss: keys, sizes, offsets: vidOffsets}, null)];
-      if (snd2) {
-        const aOff = []; let ao = mdatAt + 16;
-        for (const z of snd2.sizes) { aOff.push(ao); ao += z; }
-        const aDur = snd2.durs.reduce((s2, [c2, d]) => s2 + c2 * d, 0);
-        traks.push(trak(2, "soun", snd2.elst ? snd2.elst.reduce((t, x) => t + x.dur, 0) : Math.round(aDur * 1000 / snd2.ts), 1000, snd2.ts, aDur, 0, 0, Uint8Array.from(snd2.stsd), {stts: snd2.durs, sizes: snd2.sizes, offsets: aOff}, snd2.elst));
-      }
-      const mvhd = full("mvhd", 0, 0, u32(0), u32(0), u32(1000), u32(mvDur), u32(0x10000), u16(0x100), zeros(10), MATRIX, zeros(24), u32(snd2 ? 3 : 2));
-      const moov = box("moov", mvhd, ...traks);
+      const {moov, mdatEnd} = window.StudioMp4.moovFor({W, H, fps: OUT_FPS, durMs: Math.round(P.dur * 1000), sizes, keys, video0: state.video0, avcC, sound: state.sound, mdatAt});
       await api("/api/studio/mv/out", {id: st.id, op: "add", at: mdatEnd, data: b64(moov)});
       await api("/api/studio/mv/out", {id: st.id, op: "patch", at: mdatAt + 8, data: b64(u64(mdatEnd - mdatAt))});
       const fin = await api("/api/studio/mv/out", {id: st.id, op: "end", name: P.name});

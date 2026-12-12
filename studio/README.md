@@ -1869,6 +1869,22 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   folder in `<data>\studio\musicvideos` (the last 3): its song, the project as plain checked JSON, each part's
   movement, and the MP4 as it's written (the page sends pieces with the offset they go at, so a stopped write carries
   on). Its two person re-identification models are in `vendor/onnx` (`LICENSE-osnet.txt`), pinned by hash.
+- `videoedit.py`, `web/videoedit.js` and `web/videomake.js` (1.07): the video editor (Studio's Videos). Each video is
+  a folder in `<data>\studio\edits`: its plan as plain JSON checked against a fixed layout (`check_project`: clips,
+  titles, sounds, joins, nothing else), a `media` folder of its clips' videos and pictures (named by random 16-digit
+  codes, never by the player's words), each Scene clip's scene, and the finished MP4 as it's written. Clip videos and
+  the finished file arrive in pieces with the offset they go at, as music videos do; media no plan names goes a day
+  after it was last used, and a deleted video is moved to `removed\edits` (Undo puts it back). The media route
+  answers byte ranges, so the preview can jump about in a long clip.
+  - `videoedit.js` is the editor screen. Its `layout` (where each clip starts and how much it overlaps the one before)
+    and `drawAt` (one frame of the whole video) are used by both the preview and the export, so what you see is what
+    you get.
+  - `videomake.js` draws Scene clips: Scene plays the timeline or what's playing as it always does, on a clock this
+    file moves on a thirtieth of a second at a time, into a second view of the scene at 1920 x 1080, so no frame is
+    dropped however slow the drawing. It also makes the finished video: every frame through `drawAt`, the clips'
+    frames read in order with WebCodecs, the sound mixed in an `OfflineAudioContext`.
+- `web/mp4write.js` (1.07): the MP4 boxes, the AAC sound description and the index, moved unchanged out of
+  `musicvideo.js` for both makers (a page check compares its bytes with the old code's for fixed inputs).
 - `dbpf_write.py` and `cc_check.py` (0.66): the package writer, its builders and the made folder, and the strict
   checker. See "Mods the tracker makes"; tests in `tests\test_ccwriter.py`.
 - Tests: `tests\test_studio.py` (layout, files, routes, hostile requests) and `tests\test_studio_page.py` (its own

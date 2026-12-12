@@ -24,6 +24,11 @@
   KEYS.d = "sceneBtn";   // (D was the old Birthdays button, a Rotation tab since 7.37)
   $("#bdayBtn")?.removeAttribute("aria-keyshortcuts");
   $("#sceneBtn").onclick = () => { if (data) Studio.scene({}); };
+  // (1.07) Videos: the video editor, in Studio's window over Scene
+  group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="videosBtn" type="button" title="Put clips, pictures, titles and music together into a video">`
+    + `<span class="ic-slot" data-ic="video" aria-hidden="true"></span><span class="lbl">Videos</span></button>`);
+  drawIcons(group);
+  $("#videosBtn").onclick = () => { if (data) Studio.scene({videos: true}); };
 
   // ---- opening a part
   Studio.open = (part, opts = {}) => {
@@ -31,6 +36,7 @@
     if (part === "faces") return openPanel({kind: "faces", a: opts.a || "", b: opts.b || ""});
     if (part === "babies") return openPanel({kind: "baby", a: opts.a, b: opts.b});
     if (part === "scene") return Studio.scene(opts);
+    if (part === "videos") return Studio.scene({...opts, videos: opts.videos || true});
   };
   // Scene and its maths are loaded the first time Scene opens (Faces and Babies never load them)
   let loading = null;
@@ -399,6 +405,8 @@
   const famTour = TOURS.family?.steps, famAt = famTour ? famTour.findIndex(s => s.title === "More") : -1;
   if (famAt >= 0 && !famTour.some(s => s.at === "#sceneBtn"))
     famTour.splice(famAt + 1, 0, {at: "#sceneBtn", title: "Scene", text: "Pose Sims together with the game's furniture, lots and animations, and save pictures. <b>Pose in Scene</b> on Faces, Babies and a Sim's page brings them in."});
+  if (famAt >= 0 && !famTour.some(s => s.at === "#videosBtn"))   // (1.07)
+    famTour.splice(famTour.findIndex(s => s.at === "#sceneBtn") + 1, 0, {at: "#videosBtn", title: "Videos", text: "Put Scene clips, music videos, pictures, titles and music together, and save one video. In Scene, <b>Save picture</b> then <b>Add to my video</b> makes a clip."});
 
   api("/api/studio/info").then(r => {
     Studio.version = r.version;
