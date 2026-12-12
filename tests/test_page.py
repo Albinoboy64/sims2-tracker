@@ -159,12 +159,16 @@ class PageTests(TempCase):
         server.page = lambda: (body, server.csp_for(body))
         server.os.startfile = lambda p, *a: self.blocked.append("startfile " + str(p))
         server.webbrowser.open = lambda u, *a, **k: self.blocked.append("browser " + str(u))
+        # The page sees the game as closed whatever runs on this PC: a real The Sims 2 left open (another chat's test,
+        # or the owner playing) hid the after-play question and failed audit PG5/PG6 (12 Dec 2026).
+        self._running_game, server.running_game = server.running_game, lambda: None
         self.httpd = self.start_server(Handler)   # its watcher isn't started: no scanning, no update check
         self.port = self.httpd.server_address[1]
         self.profile = tempfile.mkdtemp(prefix="s2t-edge-")
 
     def tearDown(self):
         server.page, server.webbrowser.open, server.show_in_explorer = self._page, self._webopen, self._explorer
+        server.running_game = self._running_game
         cc.GameParts._packages = self._packages
         import face3d
         face3d.install_for = self._install_for
