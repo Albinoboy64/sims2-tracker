@@ -1106,6 +1106,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   that don't add to Rotation's Sim days, and "grew up about N days before the
   tracker" isn't shown for neighbourhoods it first read before then.
 
+- **Crashes after a Studio-made item:** the crash explanation lists a colour or
+  make-up made in Studio as a new file in Downloads, without saying Studio made
+  it. Undo it from Make for the game's list.
+
 - **Moving house:** a household that moves to another lot, or into or out of the
   Family Bin, shows its new lot and money, but the Timeline doesn't list the move
   itself. A move is listed only when a Sim joins or leaves a household.

@@ -23,6 +23,50 @@ Everything waiting here and in the other ready lists went out in 7.84 and 7.85 (
 - "While the game is open, Game stability shows how much memory it's using and warns when it's close to the limit." (game stability)
 - "Object error logs (written when cheats are on) are listed in Game stability." (game stability)
 
+## At the end, once everything else is done (owner, 12 Dec 2026)
+
+The owner asked for all of these to be done last, in this order, after the work in hand (the asset editor's stage 2 and the custom
+skins and darker skin tones asked for after 7.84). The video editor, Make for the game, the stability check and the
+known mods list were built after the 3D plan's Part 9 audit, so they haven't had its checks.
+
+1. **The plan's checks on the newer parts.** Damaged-file tests for everything that reads the player's own files (the
+   video editor's videos, pictures and music; Make for the game's pictures, paintings and packages from Mod The
+   Sims); fingerprints of what Make for the game and the video editor write, so a change to an output shows; and
+   the word and layout check (sentence case, tooltips of 12 words or fewer, tours, progress on anything slow).
+2. **Studio-made files known everywhere.** The crash explanation lists a Studio-made file as a new file in Downloads
+   (`stability.py` doesn't read Studio's made-items record): it should say it was made in Studio and offer its
+   Undo. The Downloads check's clash and load-order lines should name them the same way.
+3. **One list of everything the app changed in the game:** Studio's made-items list with the tracker's own changes
+   (mod installs, Set aside, Load last renames, the Live link and Extender), each with its Undo. Owner's yes on the
+   look first.
+4. **A warning before adding more when the game is near its memory limit,** from the stability check's estimate, in
+   Make for the game and the mod installer. Owner's yes on the look first.
+5. **The Live link in Studio:** Scene opening on the household being played, the lot lit for the game's hour and
+   Seasons weather, and each Sim's Energy for the game's tired dance face (under "3D plan A" above). Owner's yes on
+   the look first.
+6. **Photo matching uses everything the app knows about:** make-up, brows, beards, glasses and jewellery from
+   Downloads and Make for the game as well as the game's own (today `photo_makeup` and `photo_accessories` read
+   fixed tables of the game's items); then custom skins and eye colours as they're made.
+7. **A better hairstyle pick for photo Sims** (not reshaping, which lost the blind round): first a known-answer
+   test from game portraits whose hairstyle the save records (right one first, and in the top five), then the pick
+   improved against it. The same test for the closest clothes.
+8. **A standing rule for the asset editor:** every new kind it makes is offered to photo matching in the same
+   change, or listed here with the reason.
+9. **Add to my video in the tracker:** the Photo studio and Animation views, as Scene has it.
+10. **Skin marks from the photo** (owner, 12 Dec 2026): moles, scars, freckles and birthmarks found on a photo Sim's
+    face and copied onto their 3D face in Studio, each in its place on the face (a mark at the photo's spot, carried
+    to the face texture), with its own size and colour. For the game they'd go in through Make for the game as a
+    face overlay (custom make-up or a custom skin; which one the game draws reliably at every age is tested in the
+    Legacy game first). Each mark can be turned off. Measured on labelled photos so a shadow, spot of light or
+    blemish isn't taken for a mark; the face's likeness score must stay as good. Needs a labelled photo set (a
+    download, with the owner's yes).
+11. **Last of all, the whole app tied together and the interface overhauled round it** (owner, 12 Dec 2026). Once 1-10
+    are done: every part's benefits usable everywhere they make sense, in the code (one shared way to do each
+    thing, not two) and in the interface (one layout across the tracker and Studio, built round everything they now
+    do, each feature reachable from wherever it's useful). Done the way Parts 7 and 8 were: what's there now and
+    what players do, a proposed layout shown to the owner before anything is built, then built with every function
+    still reachable, tours, page checks and README updated, and a full audit and regression run to close it.
+
 ## Video editor: later
 
 - **Own video files the window can't read** (often HEVC, VP9 or AV1, depending on the PC) are refused with a note to
