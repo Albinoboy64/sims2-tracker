@@ -7669,13 +7669,50 @@ def recolour_into_game(h, sc, body):
             "needs": len(rec.get("needs_downloads") or [])}
 
 
-def recolour_out_of_game(h, sc, body):
-    """Undo: the recolour's file moved out of Downloads into the tracker's data folder (never deleted)."""
-    from studio import dbpf_write
-    _, _, made = _ingame_place(h, sc, body.get("hood", ""))
+def _eye_family(made, file):
+    """The family ID (the gene a Sim carries) of the made eye colour in `file`, or None if it can't be read."""
+    import dbpf
+    from studio import cc_check, dbpf_write, recolour
     try:
-        if not any(r.get("kind") in MADE_KINDS and r.get("file") == body.get("file") for r in made.manifest()["made"]):
+        pk = dbpf.Package(os.path.join(made.downloads, dbpf_write.FOLDER, file))
+        e = next(e for e in pk.entries if e[0] == cc_check.T["XTOL"])
+        fam = recolour.props_of(recolour.cpf_items(pk.data(e))).get("family")
+    except (OSError, ValueError, StopIteration, recolour.RecolourError, cc_check.Bad):
+        return None
+    return fam.lower() if isinstance(fam, str) else None
+
+
+def eye_carriers(h, game, family):
+    """[(name, neighbourhood)] of every Sim, in the neighbourhoods this game plays, whose eye genes (shown or carried)
+    include `family`, from the tracker's last read of each save."""
+    out = []
+    for hood in h.store.hoods():
+        if _game_of(h, hood["id"]) != game:
+            continue
+        data = h.store.hood(hood["id"]) or {}
+        for s in data.get("sims", []):
+            pair = (((s.get("genes") or {}).get("raw") or {}).get("3") or [])
+            if any(isinstance(x, str) and x.strip().lower() == family for x in pair):
+                name = " ".join(x for x in (s.get("first"), s.get("last")) if x) or "A Sim with no name"
+                out.append((name, data.get("name") or hood.get("name") or hood["folder"]))
+    return sorted(out)
+
+
+def recolour_out_of_game(h, sc, body):
+    """Undo: the recolour's file moved out of Downloads into the tracker's data folder (never deleted). An eye colour
+    first lists the Sims who carry it (rule C: children inherit eye colours) and is taken out only once the player
+    has seen them and said yes ("confirm")."""
+    from studio import dbpf_write
+    game, _, made = _ingame_place(h, sc, body.get("hood", ""))
+    try:
+        rec = next((r for r in made.manifest()["made"] if r.get("kind") in MADE_KINDS and r.get("file") == body.get("file")), None)
+        if rec is None:
             return {"error": "Couldn't undo it: the tracker has no record of that recolour."}
+        if rec.get("kind") == "eyes" and body.get("confirm") is not True:
+            fam = _eye_family(made, rec["file"])
+            sims = eye_carriers(h, game, fam) if fam else []
+            if sims:
+                return {"ask": True, "count": len(sims), "sims": [{"name": n, "hood": hd} for n, hd in sims[:60]]}
         made.undo(body.get("file"), "downloads")
     except dbpf_write.Refused as e:
         return {"error": str(e)}
@@ -7686,11 +7723,14 @@ def recolour_out_of_game(h, sc, body):
 # One screen for everything Studio makes for the game (docs/CONTENT_MAKER_PROPOSAL.md, studio/web/maker.js): hair and
 # clothes colours (recolour.py) and furniture colours (furniture.py), each painted by a recipe (paint.py), shown on a
 # stand-in Sim or the piece itself, checked and put in the game through MadeFolder.save as the 0.77 recolours are.
-MAKE_KINDS = ("hair", "clothes", "furniture", "makeup")
-MADE_KINDS = ("recolour", "furniture", "makeup")   # (the records the made list shows and its Undo takes)
+MAKE_KINDS = ("hair", "clothes", "furniture", "makeup", "eyes")
+MADE_KINDS = ("recolour", "furniture", "makeup", "eyes")   # (the records the made list shows and its Undo takes)
+OVERLAY_KINDS = ("makeup", "eyes")   # (the kinds studio/makeup.py makes: make-up, brows and beards; eye colours)
 FURNITURE_IN_GAME = True   # (furniture colours: their in-game test passed on 12 Dec 2026, a checked club sofa in Buy mode)
 MAKEUP_IN_GAME = True      # (stage 2: make-up, brows and facial hair passed their in-game test on 12 Dec 2026, listed in
 #                            Create-a-Sim and drawn right; switched on at the owner's yes)
+EYES_IN_GAME = False       # (stage 2: eye colours are genes, passed on to children; they wait for their game test and the
+#                            owner's say on rule C, and dbpf_write refuses them too, through cc_check.AWAITING_OVERLAYS)
 MODEL_NAME = re.compile(r"[a-z0-9_]{1,80}_cres")
 MAKE_LIST_MAX = 400
 MAKE_SIZES = (128, 256, 512)
@@ -7781,13 +7821,13 @@ def _makeup_label(props):
     kind = makeup.kind_of(props)
     name = str(props.get("name", "")).lower()
     stem = re.sub(r"^uuface_?", "", name)
-    for k in ("lip_", "lip", "makeup", "eyeshadown", "eyeshadow", "eyeshade", "brow"):
+    for k in ("lip_", "lip", "makeup", "eyeshadown", "eyeshadow", "eyeshade", "brow", "eye_"):
         if stem.startswith(k) and len(stem) > len(k):
             stem = stem[len(k):].lstrip("_")
             break
     words = [x for x in stem.split("_") if x and not re.fullmatch(r"ep\d+", x)]
     text = ", ".join(_split_words(x, MAKEUP_WORDS).replace("dk ", "dark ").replace("lt ", "light ").replace("vandyke", "Van Dyke")
-                     .replace("twotone", "two-tone") for x in words)
+                     .replace("twotone", "two-tone").replace("gray", "grey") for x in words)
     if not text or stem == "makeup" or text.isdigit():
         text = kind["what"] + (" " + text if text.isdigit() else "")   # ('uuface_makeup2': "Blush 2")
     return text[:1].upper() + text[1:]
@@ -7890,13 +7930,15 @@ def make_items(h, sc, qs):
                                 {1: "women", 2: "men"}.get(gender, "everyone"))
                 out.append({"key": k, "label": _clothes_label(name), "who": who, "file": _cc_file(planner, v[1], made.downloads),
                             "what": CLOTHES_WORD[part], "name": name})
-        elif kind == "makeup":
+        elif kind in OVERLAY_KINDS:
             from studio import makeup
             src = _makeup_source(planner, install)
             seen = {}
             for k, (_, props, _) in sorted(src.items().items(), key=lambda kv: str(kv[1][1].get("name"))):
                 who = {2: "men", 1: "women"}.get(props.get("gender"), "everyone")
                 what, label = makeup.kind_of(props)["what"], _makeup_label(props)
+                if (what == "eye colour") != (kind == "eyes"):
+                    continue
                 seen[(what, label)] = n = seen.get((what, label), 0) + 1
                 out.append({"key": k, "label": label + (" %d" % n if n > 1 else ""), "who": who, "file": "", "what": what,
                             "name": props.get("name", "")})   # (two of the game's eyeshadows are both burgundy: "Burgundy 2")
@@ -7906,7 +7948,7 @@ def make_items(h, sc, qs):
             for model in src.models():
                 if MODEL_NAME.fullmatch(model) and furniture.parts(src, model):
                     out.append({"key": model, "label": _words(model[:-len("_cres")]), "who": "", "file": "", "what": "furniture", "name": model})
-        out.sort(key=lambda x: (bool(x["file"]), x["what"] if kind == "makeup" else "", x["label"].lower(), x["who"]))
+        out.sort(key=lambda x: (bool(x["file"]), x["what"] if kind in OVERLAY_KINDS else "", x["label"].lower(), x["who"]))
         cache[kind] = out
     items = [x for x in cache[kind] if not find or any(find in x[f].lower() for f in ("label", "file", "name", "who"))]
     return {"items": items[:MAKE_LIST_MAX], "total": len(items)}
@@ -7926,7 +7968,7 @@ def make_plan(h, sc, body):
     if isinstance(got, dict):
         return got
     planner, install, _ = got
-    if kind == "makeup":
+    if kind in OVERLAY_KINDS:
         from studio import makeup
         msrc = _makeup_source(planner, install)
         try:
@@ -7934,10 +7976,13 @@ def make_plan(h, sc, body):
         except makeup.MakeupError as e:
             return {"error": "Couldn't start from that: %s." % e}
         p = pl["props"]
+        if (pl["kind"]["what"] == "eye colour") != (kind == "eyes"):
+            raise Bad("bad request")
         return {"kind": kind, "what": pl["kind"]["what"], "sex": "m" if p.get("gender") == 2 else "f",
                 "ages": [a for a, bit in (("Child", 2), ("Teen", 4), ("Adult", 8 | 64), ("Elder", 16)) if p.get("age", 0) & bit],
                 "textures": [{"label": pl["kind"]["what"], "tids": _tids(planner, pl["texture"]), "size": _size_of(msrc, pl["texture"])}],
-                "parts": 1, "tested": MAKEUP_IN_GAME}
+                "parts": 1, "tested": EYES_IN_GAME if kind == "eyes" else MAKEUP_IN_GAME,
+                **({"genetic": p.get("genetic")} if kind == "eyes" else {})}
     try:
         if kind == "furniture":
             fsrc = _furniture_source(planner, install)
@@ -7996,7 +8041,7 @@ def make_view(h, sc, qs):
     age = AGES.get(qs.get("age", ["Adult"])[0] or "Adult")
     if age is None or not game:
         raise Bad("bad request")
-    if kind == "makeup":
+    if kind in OVERLAY_KINDS:
         return _makeup_view(planner, install, game, key, age)
     src = _recolour_source(planner, install)
     try:
@@ -8050,7 +8095,9 @@ def _makeup_view(planner, install, game, key, age):
     if len(layers) < 3 or not mine:
         return {"error": "Couldn't draw it: its picture couldn't be read."}
     what, at = pl["kind"]["what"], len(layers) - 1      # (the stand-in's layers: skin, eyes, brows)
-    if what == "eyebrows":
+    if what == "eye colour":
+        layers[1] = mine[0]
+    elif what == "eyebrows":
         layers[at] = mine[0]
     elif what == "lipstick":
         layers.append(mine[0])
@@ -8099,7 +8146,7 @@ def make_preview(h, sc, body):
     planner, install, _ = got
     from studio import makeup
     try:
-        if kind == "makeup":
+        if kind in OVERLAY_KINDS:
             pics, tone = makeup.previews(_makeup_source(planner, install), key, target, size), None
         elif kind == "furniture":
             pics = [(k, pic) for k, _, pic in furniture.previews(_furniture_source(planner, install), key, target, body.get("starts") or None, size)]
@@ -8127,8 +8174,12 @@ def _main_colour(target):
 def _make_resources(planner, install, kind, key, target, title, body, small):
     """(resources, what make gave, record kind, word for the file name, what it is in words)."""
     from studio import furniture, makeup, recolour
-    if kind == "makeup":
+    if kind in OVERLAY_KINDS:
         res = makeup.make(_makeup_source(planner, install), key, target, title, small=small)
+        if (res["what"] == "eye colour") != (kind == "eyes"):
+            raise makeup.MakeupError("that isn't one of the game's %s" % ("eye colours" if kind == "eyes" else "make-up"))
+        if kind == "eyes":
+            return res, "eyes", "eyes", "the eye colour “%s”" % title
         return res, "makeup", res["what"], "the %s colour “%s”" % (res["what"], title)
     if kind == "furniture":
         res = furniture.make(_furniture_source(planner, install), key, target, title, body.get("starts") or None, small=small)
@@ -8141,7 +8192,7 @@ def _make_resources(planner, install, kind, key, target, title, body, small):
 def _make_title(body, kind):
     name = body.get("name")
     title = re.sub(r"[^A-Za-z0-9 _-]+", " ", name if isinstance(name, str) else "")
-    return re.sub(r" {2,}", " ", title).strip()[:40].strip() or {"furniture": "Furniture colour", "makeup": "Make-up"}.get(kind, "Recolour")
+    return re.sub(r" {2,}", " ", title).strip()[:40].strip() or {"furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour"}.get(kind, "Recolour")
 
 
 def make_check(h, sc, body):
@@ -8184,6 +8235,8 @@ def make_into_game(h, sc, body):
         return {"error": "Couldn't put it in the game: furniture colours wait for their test in the game first."}
     if kind == "makeup" and not MAKEUP_IN_GAME:
         return {"error": "Couldn't put it in the game: make-up waits for its test in the game first."}
+    if kind == "eyes" and not EYES_IN_GAME:
+        return {"error": "Couldn't put it in the game: eye colours wait for their test in the game first."}
     got = _make_ready(h, sc, body.get("hood", ""), "put it in the game")
     if isinstance(got, dict):
         return got

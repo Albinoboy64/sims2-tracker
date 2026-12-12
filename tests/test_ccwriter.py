@@ -460,7 +460,8 @@ class FuzzTests(unittest.TestCase):
     def setUpClass(cls):
         # (stage 1 of Make for the game: a furniture colour too, its object recolours checked against the stand-in
         # game's own, test_furniture's)
-        # (stage 2: a lipstick colour with its catalogue entry, which names the stand-in game's text, collection and picture)
+        # (stage 2: a lipstick colour with its catalogue entry, which names the stand-in game's text, collection and picture,
+        # and an eye colour, with the alien eyes' entry without a picture)
         import test_furniture as tf
         import test_makeup as tm
         fw = tf.world()
@@ -470,8 +471,9 @@ class FuzzTests(unittest.TestCase):
                           material_families=fw.material_families)
         cls.furniture = tf.make(small=True)["resources"]
         cls.makeup = tm.make(small=True)["resources"]
+        cls.eyes = tm.make(tm.EYE_G, small=True)["resources"]
         cls.goods = [w.package_bytes(r) for r in (recolour(), [a_mesh()], [an_anim()], recolour() + [a_mesh(), an_anim()],
-                                                  a_template(), cls.furniture, cls.makeup)]
+                                                  a_template(), cls.furniture, cls.makeup, cls.eyes)]
         assert all(cc.check(g, cls.world).ok for g in cls.goods), "a good package doesn't pass"
 
     def refused(self, raw, case):
@@ -520,7 +522,7 @@ class FuzzTests(unittest.TestCase):
 
     def test_resources_cut_or_padded_inside(self):
         """Each resource one byte shorter or longer (the package re-laid out round it, so only the resource is wrong)."""
-        for res in (recolour(), [a_mesh()], [an_anim()], a_template(), self.furniture, self.makeup):
+        for res in (recolour(), [a_mesh()], [an_anim()], a_template(), self.furniture, self.makeup, self.eyes):
             for k, r in enumerate(res):
                 for d in (r[4][:-1], r[4] + b"\0", r[4][:len(r[4]) // 2], r[4][:12]):
                     bad = list(res)

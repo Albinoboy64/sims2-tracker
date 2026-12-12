@@ -5156,7 +5156,13 @@
         const [key, i] = b.dataset.madeUndo.split(":"), k = MADE_KINDS.find(x => x.key === key), r = st.lists[key][+i];
         st.busy = true; st.msg = progHtml(null, "Taking it out of the game"); draw();
         try {
-          const got = await api(k.undo, {hood: hood(), file: r.file});
+          let got = await api(k.undo, {hood: hood(), file: r.file});
+          if (got.ask) {   // (an eye colour that Sims carry: rule C, the player sees who first)
+            if (!confirm("Take this eye colour out of the game? These Sims carry it, and their children can inherit it:\n\n"
+            + got.sims.map(x => `${x.name} (${x.hood})`).join("\n") + (got.count > got.sims.length ? `\nand ${got.count - got.sims.length} more` : "")
+            + "\n\nThe game won't have the colour for them any more.")) { st.busy = false; st.msg = ""; return draw(); }
+            got = await api(k.undo, {hood: hood(), file: r.file, confirm: true});
+          }
           st.msg = got.error ? `<p class="hint sc-err" role="alert">${esc(got.error)}</p>` : `<p class="hint">Taken out of the game: ${esc(k.name(r))}. It's kept in the tracker's data folder.</p>`;
         } catch (er) { st.msg = `<p class="hint sc-err" role="alert">${esc(/^(Couldn't|Close) /.test(er?.message || "") ? er.message : `Couldn't undo it: ${why(er)}. Try again.`)}</p>`; }
         st.busy = false;
@@ -9645,7 +9651,7 @@
           + `<div class="sc-mi-head">View</div>` + views + `<div class="sc-mi-head">File</div>` + file(false) + `</div>`
           + `<div class="sc-mi-head">For the game</div>`
           + mi(`id="scGameSong"`, "Put a song in the game…", "Your own song on one of the game's radio stations")
-          + mi(`id="scRecolour"`, "Make for the game…", "New colours of hair, clothes and furniture, with Undo")
+          + mi(`id="scRecolour"`, "Make for the game…", "New colours of hair, clothes, furniture and make-up, with Undo")
           + mi(`id="scMts"`, "Add from Mod The Sims…", "An item from a Mod The Sims page, checked, with Undo")
           + mi(`id="scMade"`, "What the tracker put in the game…", "Saved Sims, songs and recolours it made, each with Undo")
           + `<div class="sc-mi-head">Quality</div>` + QUALITY.map(([k, nm]) => mi(`data-sc-quality="${k}" aria-pressed="${qual === k}"`, (qual === k ? "✓ " : "") + nm + (k === "auto" && qual === "auto" ? ` (${QUALITY.find(x => x[0] === Q.auto)[1]} now)` : ""),

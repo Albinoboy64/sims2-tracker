@@ -21,6 +21,8 @@ Everything waiting here and in the other ready lists went out in 7.84 and 7.85 (
   Installer and the fixes in Downloads after a Downloads check." (known fixes)
 - "Make for the game makes new colours of the game's make-up, eyebrows, beards and stubble for Create-a-Sim, shown on
   a face as you change them." (Studio, stage 2)
+- Once eye colours pass their game test: "Make for the game makes new eye colours, which children can inherit. Undo
+  names the Sims who carry one before it's taken out." (Studio, stage 2)
 
 ## Video editor: later
 

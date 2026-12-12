@@ -3595,6 +3595,48 @@ class StudioRoutes(TempCase):
             self.assertEqual(sorted(r["kind"] for r in listed), ["makeup", "recolour"])
             self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": got["file"]}), (200, {"ok": True}))
             self.assertEqual([r["kind"] for r in self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]], ["recolour"])
+            # (stage 2) eye colours: their own list, planned with their strength, checked, and held back (rule C)
+            got = self.req("GET", "/api/studio/make/items.json?hood=x&kind=eyes")[1]
+            self.assertEqual(sorted((x["label"], x["what"]) for x in got["items"]), [("Dark brown", "eye colour"), ("Green", "eye colour")], got)
+            got = self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "eyes", "key": test_makeup.EYE_G})[1]
+            self.assertEqual((got["what"], got["tested"], got["genetic"]), ("eye colour", False, 2.0), got)
+            self.assertEqual(self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "makeup", "key": test_makeup.EYE_G})[0], 400)
+            violet = {"hood": "x", "kind": "eyes", "key": test_makeup.EYE_G, "recipe": "#8030c0", "name": "Violet"}
+            got = self.req("POST", "/api/studio/make/check", violet)[1]
+            self.assertTrue(got["ok"], got)
+            self.assertIn("eye colours wait for their test in the game", self.req("POST", "/api/studio/make", violet)[1]["error"])
+            with mock.patch.object(studio, "EYES_IN_GAME", True):
+                self.assertIn("eye colours go into the game only after", self.req("POST", "/api/studio/make", violet)[1]["error"])
+            # (rule C) once eye colours may go in: Undo first names the Sims who carry it, and takes it out on a yes
+            from studio import cc_check
+            with mock.patch.object(studio, "EYES_IN_GAME", True), mock.patch.object(cc_check, "AWAITING_OVERLAYS", {}):
+                got = self.req("POST", "/api/studio/make", violet)[1]
+                self.assertEqual(got.get("error"), None, got)
+                file = got["file"]
+                rec = next(r for r in self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"] if r["file"] == file)
+                self.assertEqual((rec["kind"], rec["what"]), ("eyes", "the eye colour “Violet”"))
+                fam = studio._eye_family(made, file)
+                self.assertRegex(fam, r"^[0-9a-f]{8}-[0-9a-f]{4}-")
+                seen = []
+                with mock.patch.object(studio, "eye_carriers", lambda h, g, f: seen.append((g, f)) or [("Bea Test", "Pleasantview")]):
+                    got = self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": file})[1]
+                    self.assertEqual(got, {"ask": True, "count": 1, "sims": [{"name": "Bea Test", "hood": "Pleasantview"}]})
+                    self.assertEqual(seen, [(game, fam)])
+                    self.assertTrue(any(r["file"] == file for r in made.manifest()["made"] if r.get("state", "in") != "out"))
+                    self.assertTrue(os.path.isfile(os.path.join(game, "Downloads", dbpf_write.FOLDER, file)))
+                    got = self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": file, "confirm": True})[1]
+                    self.assertEqual(got.get("error"), None, got)
+                self.assertFalse(os.path.isfile(os.path.join(game, "Downloads", dbpf_write.FOLDER, file)))
+            # (who carries it: shown or hidden eye gene, only in this game's neighbourhoods)
+            hoods = {"1~N001": {"name": "Pleasantview", "sims": [
+                {"first": "Bea", "last": "Test", "genes": {"raw": {"3": ["", fam.upper()]}}},
+                {"first": "Al", "last": "Other", "genes": {"raw": {"3": ["00000000-0000-0000-0000-000000000001", ""]}}},
+                {"first": "", "last": "", "genes": {"raw": {"3": [fam, fam]}}}, {"first": "No", "genes": None}]},
+                     "2~N002": {"name": "Elsewhere", "sims": [{"first": "Cy", "genes": {"raw": {"3": [fam, ""]}}}]}}
+            store = mock.Mock(hoods=lambda: [{"id": k, "folder": k[2:], "name": ""} for k in hoods], hood=hoods.get)
+            with mock.patch.object(studio, "_game_of", lambda h, k: game if k == "1~N001" else "other game"):
+                self.assertEqual(studio.eye_carriers(mock.Mock(store=store), game, fam),
+                                 [("A Sim with no name", "Pleasantview"), ("Bea Test", "Pleasantview")])
 
     def test_photo_sims_through_the_routes(self):
         sim = {"name": "Dolma", "sex": "f", "fit": {"uumodnosesmallbig": 0.4}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black"}

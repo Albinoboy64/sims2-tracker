@@ -23,7 +23,7 @@
     {key: "songs", title: "Songs on the radio", text: "Your own song on one of the game's stations. Made in Scene.", status: "ready", scene: "song"},
     {key: "skins", title: "Skins", text: "Skin tones of your own.", status: "later"},
     {key: "makeup", title: "Make-up, brows and beards", text: "Lipstick, eye shadow, eyeliner, blush, eyebrows and facial hair in new colours.", status: "ready"},
-    {key: "eyes", title: "Eye colours", text: "Eye colours of your own, which children can inherit.", status: "later"},
+    {key: "eyes", title: "Eye colours", text: "Eye colours of your own, which children can inherit.", status: "test"},
     {key: "walls", title: "Walls and floors", text: "Wallpapers and floor coverings from a picture.", status: "later"},
     {key: "shapes", title: "New hairstyles and clothes", text: "New shapes, not only colours.", status: "later"}];
   const STATUS = {ready: ["ready", "Ready"], test: ["test", "Needs a game test"], later: ["no", "Later"]};
@@ -34,6 +34,7 @@
   const PARTS = {TXTR: ["picture", "pictures"], TXMT: ["material", "materials"], GZPS: ["Create-a-Sim entry", "Create-a-Sim entries"],
                  BINX: ["catalogue entry", "catalogue entries"], "3IDR": ["list of links", "lists of links"], MMAT: ["colour choice", "colour choices"],
                  XTOL: ["make-up entry", "make-up entries"]};
+  const partWords = k => k === "XTOL" && M.kind === "eyes" ? ["eye colour entry", "eye colour entries"] : PARTS[k];
   const MADE = [   // (everything Studio put in the game, the same routes as Scene's own list)
     {key: "recolours", list: "/api/studio/recolours", undo: "/api/studio/recolour/undo", title: "Colours",
      name: r => r.what || r.file},
@@ -48,6 +49,7 @@
              photo: null, pickFor: "colour", paintOn: false, brush: {colour: "#ffffff", size: 12, rub: false}, dirty: false,
              err: "", preset: null, scene: null};
   const $m = s => M.box?.querySelector(s);
+  const overlay = () => M.kind === "makeup" || M.kind === "eyes";   // (studio/makeup.py's kinds: face overlays)
   const hex = c => "#" + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
   const rgb = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
   const why = e => { const t = String(e?.message || e || "the tracker didn't answer"); return (t[0].toLowerCase() + t.slice(1)).replace(/[.\s]*$/, ""); };
@@ -191,11 +193,11 @@
 
   // (Start from: the game's own, Downloads', a photo Sim's in Scene, or the game's with a photo's colours)
   function picker() {
-    const tabs = [["game", "The game"], ...(M.kind !== "makeup" ? [["downloads", "Downloads"]] : []), ...(M.kind === "hair" || M.kind === "clothes" ? [["scene", "A Sim in Scene"]] : []), ["photo", "A photo"]];
+    const tabs = [["game", "The game"], ...(!overlay() ? [["downloads", "Downloads"]] : []), ...(M.kind === "hair" || M.kind === "clothes" ? [["scene", "A Sim in Scene"]] : []), ["photo", "A photo"]];
     const list = (M.items || []).filter(x => M.from === "downloads" ? x.file : M.from === "scene" ? true : !x.file || M.from === "photo");
     return `<div class="mk-pick"><h3 class="mk-h">Start from</h3><div class="mk-seg" role="tablist">${tabs.map(([k, w]) => `<button type="button" role="tab" class="chip-btn${M.from === k ? " on" : ""}" aria-selected="${M.from === k}" data-mk-from="${k}">${w}</button>`).join("")}</div>`
       + (M.from === "photo" ? `<div class="mk-photo">${photoTool()}<p class="hint">Click the photo to take a colour from it, then choose what to colour.</p><div aria-live="polite">${M.msg}</div></div>` : "")
-      + (M.from === "scene" ? "" : `<label class="sc-field mk-find"><span>Find</span><input type="search" id="mkFind" value="${esc(M.find)}" placeholder="${M.kind === "furniture" ? "Sofa, bed, chair…" : M.kind === "makeup" ? "Lipstick, brows, red…" : "Name or colour"}" autocomplete="off"></label>`)
+      + (M.from === "scene" ? "" : `<label class="sc-field mk-find"><span>Find</span><input type="search" id="mkFind" value="${esc(M.find)}" placeholder="${M.kind === "furniture" ? "Sofa, bed, chair…" : M.kind === "makeup" ? "Lipstick, brows, red…" : M.kind === "eyes" ? "Green, brown, blue…" : "Name or colour"}" autocomplete="off"></label>`)
       + (M.err ? errP(M.err) : "")
       + (M.items === null ? progHtml(null, "Reading the game's list") : list.length
         ? `<ul class="mk-items">${list.map(x => `<li><button type="button" class="mk-item" data-mk-item="${esc(x.key)}"><b>${esc(x.label)}</b>`
@@ -233,7 +235,7 @@
     if (!M.open || M.item !== item) return;
     if (got.error) { M.item = null; M.err = got.error; return draw(); }
     M.plan = got; M.at = 0; M.sex = got.sex || "f";
-    M.age = M.kind === "makeup" && (got.ages || []).includes("Adult") ? "Adult" : (got.ages || [])[0] || "Adult";   // (make-up: on a grown-up first)
+    M.age = overlay() && (got.ages || []).includes("Adult") ? "Adult" : (got.ages || [])[0] || "Adult";   // (make-up and eyes: on a grown-up first)
     const start = M.preset?.key === item.key && M.preset.colour ? M.preset.colour : item.colour || store.get("mkColour", "#3a5fcd");
     M.recipes = got.textures.map((t, k) => Object.assign(fresh(start), M.kind === "furniture" ? {start: t.default} : {},
       /hat/i.test(t.label) && k > 0 ? {keep: true} : {}));
@@ -313,6 +315,7 @@
   function where() {
     if (M.kind === "furniture") return `In Buy mode, it's one more colour of this piece, after the game's own.`;
     if (M.kind === "makeup") return `In Create-a-Sim's face choices, it's one more ${esc(M.plan.what)} after the game's own.`;
+    if (M.kind === "eyes") return `In Create-a-Sim's eye colours, after the game's own. Children can inherit it: ${M.plan.genetic === 1 ? "like dark brown, it shows over weaker colours" : "like green, it gives way to stronger colours"}.`;
     if (M.plan.what === "hair") return `In Create-a-Sim's hair, pick the ${esc(M.tone || "matching")} colour: the new hair comes first.`;
     return `In Create-a-Sim's clothes, it comes first among the ${M.plan.what === "body" ? "full outfits" : M.plan.what === "top" ? "tops" : "bottoms"} for its age.`;
   }
@@ -322,7 +325,7 @@
       + `<label class="mk-check"><input type="checkbox" id="mkSmall"${M.small ? " checked" : ""}> Smaller file</label>`
       + `<p class="hint">${M.small ? "About a quarter of the size, as the game's own pictures are kept. Fine detail softens a little." : "Every pixel exactly as shown, about four times the size."}</p>`
       + (canPut() ? `<ol class="sc-phsteps"><li>Close The Sims 2.</li><li>Press Put in the game.</li><li>Start the game: ${where().replace(/^In /, "in ")}</li></ol>`
-        : `<p class="hint">${M.kind === "makeup" ? "Make-up is" : "Furniture colours are"} made and checked here, but can't go in the game until ${M.kind === "makeup" ? "it's" : "they've"} passed a test in the game itself.</p>`);
+        : `<p class="hint">${M.kind === "makeup" ? "Make-up is" : M.kind === "eyes" ? "Eye colours are" : "Furniture colours are"} made and checked here, but can't go in the game until ${M.kind === "makeup" ? "it's" : "they've"} passed a test in the game itself.</p>`);
   }
   function checksTab() {
     const c = M.check;
@@ -334,7 +337,7 @@
         ? ok("Passes every check", "The same checks run again on the saved file.") + ok("A new item, never replacing the game's", "Nothing in the game or Downloads has the same ID.")
           + ok("Every link found", c.needs ? `${c.needs === 1 ? "One item" : c.needs + " items"} from Downloads must stay there.` : "All of them in the game itself.")
         : c.problems.map(p => wn(esc(p))).join(""))
-      + ok(`${kb(c.size)} in all`, Object.entries(c.kinds).map(([k, n]) => PARTS[k] ? `${n} ${PARTS[k][n === 1 ? 0 : 1]}` : "").filter(Boolean).join(", ")) + `</ul>`;
+      + ok(`${kb(c.size)} in all`, Object.entries(c.kinds).map(([k, n]) => partWords(k) ? `${n} ${partWords(k)[n === 1 ? 0 : 1]}` : "").filter(Boolean).join(", ")) + `</ul>`;
   }
 
   // ---------------------------------------------------------------- the 3D view
@@ -356,7 +359,7 @@
     : new Promise((ok, no) => document.head.appendChild(Object.assign(document.createElement("script"), {src, onload: ok, onerror: () => { ready3dP = null; no(new Error("its files didn't load")); }})))), Promise.resolve()));
   async function stage() {
     const n = ++M.gen;
-    wait(progHtml(null, M.kind === "furniture" ? "Drawing the piece" : M.kind === "makeup" ? "Putting it on a Sim" : "Dressing a Sim in it"));
+    wait(progHtml(null, M.kind === "furniture" ? "Drawing the piece" : overlay() ? "Putting it on a Sim" : "Dressing a Sim in it"));
     let got;
     try {
       await scripts(); await ready3d();
@@ -383,7 +386,7 @@
   // (hair and make-up: the head filling the view; clothes and furniture whole)
   const paint3d = () => {
     if (!M.view || M.paintOn) return;
-    const [lo, hi] = M.view.range || [0, 1.8], hair = (M.kind === "hair" || M.kind === "makeup") && M.stage?.face, piece = M.kind === "furniture";
+    const [lo, hi] = M.view.range || [0, 1.8], hair = (M.kind === "hair" || overlay()) && M.stage?.face, piece = M.kind === "furniture";
     M.view.draw(M.yaw, hair ? 0.05 : piece ? 0.35 : 0.08, hair ? 3.2 : piece ? M.fit : 1, hair ? hi - 0.14 - (lo + hi) / 2 : 0);
   };
   // (a piece of furniture: zoomed out so its widest side fits, as the view frames a Sim's height)
@@ -643,7 +646,13 @@
     if (M.busy) return;
     M.busy = true; M.msg = progHtml(null, "Taking it out of the game"); draw();
     try {
-      const got = await api(k.undo, {hood: M.hood, file: r.file});
+      let got = await api(k.undo, {hood: M.hood, file: r.file});
+      if (got.ask) {   // (an eye colour that Sims carry: rule C, the player sees who first)
+        if (!confirm("Take this eye colour out of the game? These Sims carry it, and their children can inherit it:\n\n"
+        + got.sims.map(x => `${x.name} (${x.hood})`).join("\n") + (got.count > got.sims.length ? `\nand ${got.count - got.sims.length} more` : "")
+        + "\n\nThe game won't have the colour for them any more.")) { M.busy = false; M.msg = ""; return draw(); }
+        got = await api(k.undo, {hood: M.hood, file: r.file, confirm: true});
+      }
       M.msg = got.error ? errP(got.error) : say(`Taken out of the game: ${k.name(r)}. It's kept in the tracker's data folder.`);
     } catch (e) { M.msg = errP(/^(Couldn't|Close) /.test(e?.message || "") ? e.message : `Couldn't undo it: ${why(e)}. Try again.`); }
     M.busy = false;

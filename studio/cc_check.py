@@ -51,6 +51,9 @@ NOT_YET = {T["LIFO"]}   # (mesh nodes and models are made only in the one layout
 # (make-up, XTOL, passed its game test in the Legacy copy's Create-a-Sim on 12 Dec 2026 and is made since)
 AWAITING_GAME_TEST = {T["FACE"], T["GMND"], T["CRES"]}
 WAITING_WHAT = {}   # (what the refusal calls a kind, for a kind held back like make-up was; otherwise face templates' pieces)
+# overlay kinds (MAKEUP_KINDS' "what") the checker reads strictly but MadeFolder.save still refuses: eye colours are
+# genes, passed on to children, and wait for their game test and the owner's say on rule C
+AWAITING_OVERLAYS = {"eye colour": "eye colours go"}
 BEHAVIOUR = set(ccscan.BEHAVIOUR) - {T["STR#"]}
 WATCHED = MADE | NOT_YET | {T["OBJD"], T["DIR"], T["COLL"], T["IMG"]}   # kinds whose keys a World keeps (0.77: the game's
 # catalogue collections, which a catalogue entry names but the tracker never makes; stage 2: the game's catalogue
@@ -556,7 +559,13 @@ MAKEUP_KINDS = {
              "hairtone": HAIR_GUIDS, "skintone": {ZERO_GUID}},
     (0, 1): {"what": "stubble", "layer": {60}, "age": {204, 208}, "gender": {2}, "category": {895}, "flags": {8},
              "hairtone": HAIR_GUIDS, "skintone": {ZERO_GUID}},
+    # eye colours: the base game's five shown ones (every age and sex, layer 0), with their "genetic" strength, which
+    # decides which of a Sim's two eye genes shows (the lower; 1 dark blue and dark brown, 2 grey, light blue, green)
+    (3, 11): {"what": "eye colour", "layer": {0}, "age": {255}, "gender": {255}, "category": {65535}, "flags": {0},
+              "hairtone": {ZERO_GUID}, "skintone": {ZERO_GUID}, "genetic": {1.0, 2.0}},
 }
+for _kind in MAKEUP_KINDS.values():
+    _kind.setdefault("genetic", {0.0})   # (make-up, brows and facial hair aren't genes)
 MAX_XTOL_REFS = 8        # (the game's make-up lists 1 to 4, each the same material)
 
 
@@ -579,12 +588,11 @@ def check_xtol(props, raw, entries, g, i, mine):
         raise Bad(f"The {what} “{p['name']}” isn't named the way the tracker names things.")
     kind = MAKEUP_KINDS.get((p["subtype"], p["bin"]))
     if kind is None:
-        if p["subtype"] == 3:
-            raise Bad("The package holds an eye colour, which the tracker doesn't make yet: children inherit them.")
         raise Bad(f"The {what} is a kind the tracker doesn't make.")
-    if any(p[k] not in kind[k] for k in ("layer", "age", "gender", "category", "flags", "hairtone", "skintone")):
-        raise Bad(f"The {kind['what']} has a setting the game's own {kind['what']} never use.")
-    if (p["outfit"], p["species"], p["genetic"], p["creator"]) != (2, 1, 0.0, ZERO_GUID):
+    if any(p[k] not in kind[k] for k in ("layer", "age", "gender", "category", "flags", "hairtone", "skintone", "genetic")):
+        raise Bad(f"The {kind['what']} has a setting the game's own {kind['what']}s never use."
+                  if kind["what"] == "eye colour" else f"The {kind['what']} has a setting the game's own {kind['what']} never use.")
+    if (p["outfit"], p["species"], p["creator"]) != (2, 1, ZERO_GUID):
         raise Bad(f"The {kind['what']} has settings the tracker doesn't make.")
     if not GUID.fullmatch(p["family"]):
         raise Bad(f"The {kind['what']} has no family ID.")
@@ -597,6 +605,7 @@ def check_xtol(props, raw, entries, g, i, mine):
         raise Bad(f"The {kind['what']}'s list of parts isn't just its material.")
     if refs[0] not in mine:
         raise Bad(f"The {kind['what']}'s material isn't in the package.")
+    return kind["what"]
 
 
 def sg_resource(r):
@@ -1254,7 +1263,7 @@ def _check(raw, world, rep):
             elif t == T["BINX"]:
                 check_binx(props, raw, entries, g, i, mine)
             elif t == T["XTOL"]:
-                check_xtol(props, raw, entries, g, i, mine)
+                overlay = check_xtol(props, raw, entries, g, i, mine)
             elif t == T["FACE"]:
                 check_face(props)
                 idr = [e for e in entries if e[:3] == (T["3IDR"], g, i)]
@@ -1282,6 +1291,8 @@ def _check(raw, world, rep):
                 raise Bad(f"{label(t).capitalize()} has a second instance number; the game's own have none.")
             read_str(d, WHAT[t])
         rep.resources.append({"type": t, "group": g, "instance": i, "instance2": i2, "name": name, "kind": NAMES[t]})
+        if t == T["XTOL"]:
+            rep.resources[-1]["what"] = overlay     # (which overlay kind: MadeFolder.save holds some back)
     # cross-check with the tracker's own reader: what it sees must be exactly this
     seen, comp, has2 = dbpf.read_index(lambda o, n: raw[o:o + n], len(raw))
     if comp or not has2 or sorted(seen) != sorted(entries):

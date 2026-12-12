@@ -17,6 +17,16 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Make for the game, stage 2: eye colours, built but held back** (12 Dec; `studio/makeup.py`): new colours of the
+  game's five eye colours, from Make for the game's Eye colours card, made and checked but not put in the game until
+  their test in the game and the owner's say on rule C (`EYES_IN_GAME`, `cc_check.AWAITING_OVERLAYS`).
+  - Only the iris changes: where the game's own eye colours differ in colour. The white, the pupil and the
+    highlights keep the game's bytes, and the iris keeps its light and dark, so the pupil stays dark.
+  - Each keeps the strength of the colour it was made from (dark brown and dark blue 1, green, grey and light blue
+    2: the lower shows), and the card says which.
+  - Undo first lists every Sim, in that game's neighbourhoods, who carries the colour (shown or hidden), from the
+    tracker's last read of each save, and takes it out only after a yes.
+
 - **Make for the game, stage 2: make-up, brows and beards** (12 Dec; `studio/makeup.py`): new colours of the game's
   own lipsticks, blushes, eyeshadows, eyeliners, eyebrows, beards and stubble, from Make for the game's Make-up card.
   - **Start from** the game's own (106 items, named as in Create-a-Sim: "Bright pink", "Bushy, black", "Van Dyke,
@@ -1805,7 +1815,16 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
     starting `s2t_`; a kind in `MAKEUP_KINDS` with its layer, ages, genders, categories, flags, hair and skin tones
     from the game's own; outfit 2, species 1, genetic 0, no creator; a family that's a GUID; a 3IDR of one TXMT in
     the package, named as often as `materialkeyidx` needs (at most 8). A BINX may name an XTOL and a picture (IMG)
-    only together. Eye colours (subtype 3) are refused with their own message.
+    only together.
+  - **Eye colours** (record kind "eyes"). The game's five (`uuface_eye_*`, subtype 3, bin 11) are for every age and
+    sex, layer 0, flags 0, genetic 1 or 2, and have no catalogue entry; the hidden alien eyes have one, in the eye
+    colour collection 0x7F25645D:8CD8E6F7, so a made eye colour borrows it without its picture. The texture is the
+    whole eye in a 68 by 128 corner of a 512 square; the game's five differ only in the iris (their pupils are greys
+    of different shades), so each texel moves by how far apart they are there in colour (`iris_weights`: none up to
+    4 in a*b*, all from 16), with its lightness scaled rather than added. The checker takes eye colours only with the
+    game's values and genetic 1 or 2, and `MadeFolder.save` refuses them while they're in `AWAITING_OVERLAYS`.
+    A Sim's eye genes are its DNA record's key 3 (shown) and 0x10000003 (hidden), each a colour's family GUID; Undo
+    (`eye_carriers`) looks for the made colour's family there.
 - **Songs (0.76).** The player's own song goes into a station's folder in the game's `Music` folder
   (`MadeFolder.save_song`), only a folder the game made, with the same temporary name, read back, record ("music",
   with its station) and Undo as a package. `gamemusic.check_song` reads it whole first and again from the disk: MP3

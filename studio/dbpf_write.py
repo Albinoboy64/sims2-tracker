@@ -477,8 +477,8 @@ def _good_name(file_name):
 
 PLACES = ("downloads", "savedsims", "music")   # where a made file goes: Downloads\Sims 2 Tracker made, (0.73b) SavedSims,
                                               # or (0.76) a station's folder in the game's Music folder (a song)
-KINDS = ("recolour", "furniture", "makeup")    # (0.77) what a made file in Downloads is, where the record says (none:
-#   older records; "furniture" from stage 1 of Make for the game, "makeup" from stage 2)
+KINDS = ("recolour", "furniture", "makeup", "eyes")    # (0.77) what a made file in Downloads is, where the record says (none:
+#   older records; "furniture" from stage 1 of Make for the game, "makeup" and "eyes" from stage 2)
 SAFE_SONG = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _\-]{0,80}\.(mp3|wav)")
 
 
@@ -604,6 +604,9 @@ class MadeFolder:
         if not rep.ok:   # (Part 9: as "Couldn't X: reason.", with "Try again." where a file couldn't be read)
             raise Refused(f"Couldn't {doing}: {_reason(rep.problems[0])}" + (" Try again." if "couldn't be read" in rep.problems[0] else ""))
         waiting = [r["type"] for r in rep.resources if r["type"] in cc_check.AWAITING_GAME_TEST]
+        held = next((cc_check.AWAITING_OVERLAYS[r["what"]] for r in rep.resources if r.get("what") in cc_check.AWAITING_OVERLAYS), None)
+        if place == "downloads" and held:
+            raise Refused(f"Couldn't {doing}: {held} into the game only after they've been tested in it.")
         if place == "downloads" and waiting:
             what = next((cc_check.WAITING_WHAT[t] for t in waiting if t in cc_check.WAITING_WHAT), None)
             raise Refused(f"Couldn't {doing}: " + (f"{what} goes into the game only after it's been tested in it." if what

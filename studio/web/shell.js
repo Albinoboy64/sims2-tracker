@@ -30,7 +30,7 @@
   drawIcons(group);
   $("#videosBtn").onclick = () => { if (data) Studio.scene({videos: true}); };
   // (Make for the game, stage 1) one screen for everything Studio makes for the game, opened in this page
-  group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="makerBtn" type="button" title="New colours of hair, clothes and furniture for the game">`
+  group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="makerBtn" type="button" title="New colours of hair, clothes, furniture and make-up for the game">`
     + `<span class="ic-slot" data-ic="edit" aria-hidden="true"></span><span class="lbl">Make for the game</span></button>`);
   drawIcons(group);
   $("#makerBtn").onclick = () => { if (data) Studio.maker({}); };

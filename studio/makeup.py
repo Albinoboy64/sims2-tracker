@@ -1,4 +1,4 @@
-"""Make for the game (stage 2): new colours of the game's own make-up, eyebrows and facial hair.
+"""Make for the game (stage 2): new colours of the game's own make-up, eyebrows, facial hair and eye colours.
 
 The game keeps each of them as a texture overlay (XTOL, 0x2C1FD8A1: a property set of type "textureoverlay") in its
 Catalog\\Skins packages, with a list of parts (3IDR, the same ID) naming one material (TXMT, in its Sims3D packages)
@@ -8,9 +8,13 @@ eyebrows 80, lipstick 90). The packs' items also have a catalogue entry (BINX in
 them, with the game's own picture of each as its icon; the base game's 18 eyeshadows, blushes and eyeliner have none:
 Create-a-Sim lists those through the text list of their collection (eye make-up, blush, ...), which names them. A
 made item needs a catalogue entry of its own to be listed (tried on the Legacy copy, 12 Dec 2026: the made lipstick,
-brows and beard with one were listed, an eyeshadow and an eyeliner without one weren't). Measured on the Legacy copy, 12 Dec 2026 (1,476 overlays:
-78 lipsticks, 11 blushes, 20 eyeshadows, 2 eyeliners, 15 eyebrows, 30 beards, 20 stubbles; the rest are pets' coats,
-eye colours, which children inherit and so wait for their own rule, and the game's own marks such as zits).
+brows and beard with one were listed, an eyeshadow and an eyeliner without one weren't). Measured on the Legacy
+copy, 12 Dec 2026 (1,476 overlays: 78 lipsticks, 11 blushes, 20 eyeshadows, 2 eyeliners, 15 eyebrows, 30 beards,
+20 stubbles, 6 eye colours; the rest are pets' coats and eyes and the game's own marks such as zits).
+
+Eye colours are genes: children inherit them by the overlay's family GUID and its "genetic" strength (the lower
+shows), so a made one keeps its game item's strength, and only its iris moves (iris_weights). They're made and
+checked here, but held back from the game (cc_check.AWAITING_OVERLAYS) until their game test and the owner's say.
 
 A colour made here, from one of the game's shown items:
 - a texture (TXTR): the item's texture moved to the new colour (its see-through shape untouched), 32-bit or the
@@ -56,9 +60,12 @@ def game_refs(d):
 
 
 def kind_of(props):
-    """MAKEUP_KINDS' entry for a game overlay's values when it's one the tracker makes and Create-a-Sim shows, or None."""
+    """MAKEUP_KINDS' entry for a game overlay's values when it's one the tracker makes and Create-a-Sim shows (every
+    value the kind allows, a Sim's, not a pet's), or None."""
     kind = cc_check.MAKEUP_KINDS.get((props.get("subtype"), props.get("bin")))
-    if kind is None or props.get("type") != "textureoverlay" or props.get("flags") not in kind["flags"]:
+    if kind is None or props.get("type") != "textureoverlay" or props.get("species") != 1:
+        return None
+    if any(props.get(k) not in kind[k] for k in ("layer", "age", "gender", "category", "flags", "hairtone", "skintone", "genetic")):
         return None
     return kind
 
@@ -81,14 +88,14 @@ class GameSource:
     def __init__(self, install, textures, catalogues=()):
         self.install, self.tex = install, textures
         self._catalogue_files = list(catalogues)
-        self._items = self._mats = self._cat = None
+        self._items = self._mats = self._cat = self._all = None
 
     def items(self):
         """{key "gggggggg:iiiiiiii": (property items, props, list of parts)} of the game's make-up the tracker makes
         colours of (shown ones only)."""
         if self._items is None:
             import dbpf
-            out = {}
+            out, every = {}, {}
             for path in skins_files(self.install):
                 try:
                     pk = dbpf.Package(path)
@@ -104,11 +111,18 @@ class GameSource:
                     except (recolour.RecolourError, cc_check.Bad, struct.error, ValueError, UnicodeDecodeError, ElementTree.ParseError):
                         continue
                     props = recolour.props_of(items)
+                    every[("%08x:%08x" % e[1:3])] = props
                     if set(props) - set(DROP) != cc_check.XTOL_FIELDS or kind_of(props) is None or not refs or len(set(refs)) != 1 or refs[0][0] != T["TXMT"]:
                         continue
                     out["%08x:%08x" % e[1:3]] = (items, props, refs)
-            self._items = out
+            self._items, self._all = out, every
         return self._items
+
+    def overlays(self):
+        """{key: props} of every overlay the game's Skins packages hold (hidden ones too), for borrowing a catalogue
+        entry."""
+        self.items()
+        return self._all
 
     def item(self, key):
         return self.items().get(key)
@@ -195,21 +209,59 @@ def plan(src, key):
 
 def borrowed_catalogue(src, props):
     """The catalogue entry of the first (by key) other game item of the same kind with one, or else of the same subtype
-    (the game's collections hold one subtype each: 0 and 1 facial hair, 2 lipstick, 6 blush, 7 eye make-up), or None."""
-    same = sorted(src.items().items())
-    for match in (lambda p: (p["subtype"], p["bin"]) == (props["subtype"], props["bin"]), lambda p: p["subtype"] == props["subtype"]):
-        for k, (_items, p, _refs) in same:
-            if match(p):
+    (the game's collections hold one subtype each: 0 and 1 facial hair, 2 lipstick, 3 eye colours, 6 blush, 7 eye
+    make-up), a Sim's not a pet's, or None. Hidden items count (the base game's eye colours have no entry; the alien
+    eyes, in the same collection, do)."""
+    every = src.overlays() if hasattr(src, "overlays") else {k: v[1] for k, v in src.items().items()}
+    shown = src.items()
+    same = sorted(every.items(), key=lambda kv: (kv[0] not in shown, kv[0]))   # (shown items' entries first)
+    for match in (lambda p: (p.get("subtype"), p.get("bin")) == (props["subtype"], props["bin"]),
+                  lambda p: p.get("subtype") == props["subtype"]):
+        for k, p in same:
+            if p.get("species") == 1 and match(p):
                 cat = src.catalogue(k)
                 if cat is not None:
                     return cat
     return None
 
 
-def recolour_pixels(width, height, rgba, target):
+def iris_weights(src, props, width, height):
+    """For an eye colour, how much each texel is iris, from 0 to 1, or None for other kinds. An eye texture holds the
+    whole eye (white, iris, pupil, highlights) and the game's eye colours differ only in the iris, so a texel counts
+    by how far the game's shown eye colours differ there in colour, not lightness (their pupils are greys of
+    different shades): none up to 4 apart in a*b*, all from 16. MakeupError if fewer than two of them can be read at
+    this size."""
+    if kind_of(props) is None or kind_of(props)["what"] != "eye colour":
+        return None
+    cache = src.__dict__.setdefault("_iris", {})
+    if (width, height) not in cache:
+        pics = []
+        for _key, (_items, p, refs) in sorted(src.items().items()):
+            if kind_of(p) is kind_of(props):
+                mat = src.material(refs[0])
+                names = recolour._source_textures(mat) if mat else []
+                got = src.texture(names[0], max(width, height)) if names else None
+                if got and got[:2] == (width, height):
+                    pics.append(got[2])
+        if len(pics) < 2:
+            raise MakeupError("the game's eye colours couldn't be read to find the iris")
+        out = bytearray(width * height)
+        for q in range(width * height):
+            if not pics[0][4 * q + 3]:
+                continue
+            ab = [recolour.lab(c[4 * q:4 * q + 3])[1:] for c in pics]
+            spread = max(((x[0] - y[0]) ** 2 + (x[1] - y[1]) ** 2) ** 0.5 for x in ab for y in ab)
+            out[q] = int(min(1.0, max(0.0, (spread - 4.0) / 12.0)) * 255 + 0.5)
+        cache[(width, height)] = bytes(out)
+    return cache[(width, height)]
+
+
+def recolour_pixels(width, height, rgba, target, weights=None):
     """recolour.recolour_pixels for make-up: the colour measured over the texels that show (weighted by how much),
     and lightness moved by adding, not scaling: an eyeshadow's texture holds a dark lid line beside its soft colour,
     and scaling from the line's darkness turns the colour white (as scaling black eyeliner leaves it black).
+    With weights (iris_weights), only the iris is measured and moved, each texel by its weight, and its lightness
+    scaled instead (an iris has no line to lose, and its pupil must stay dark).
     Transparency untouched. (RGBA bytes, the source's mean L*a*b*)."""
     if width * height > recolour.MAX_PIXELS or len(rgba) != width * height * 4:
         raise MakeupError("its texture is larger than the tracker recolours")
@@ -217,8 +269,8 @@ def recolour_pixels(width, height, rgba, target):
     step = max(1, n // 65536)
     tot, acc = 0.0, [0.0, 0.0, 0.0]
     for q in range(0, n, step):
-        a = rgba[4 * q + 3]
-        if a >= SEEN:
+        a = rgba[4 * q + 3] * (weights[q] / 255.0 if weights is not None else 1.0)
+        if rgba[4 * q + 3] >= SEEN and a:
             c = recolour.lab(rgba[4 * q:4 * q + 3])
             tot += a
             for j in range(3):
@@ -230,22 +282,42 @@ def recolour_pixels(width, height, rgba, target):
     memo = {}
     out = bytearray(rgba)
     for k in range(0, len(rgba), 4):
-        if not rgba[k + 3]:
-            continue       # (a texel that never shows keeps the game's bytes)
+        wt = 255 if weights is None else weights[k // 4]
+        if not rgba[k + 3] or not wt:
+            continue       # (a texel that never shows, or isn't iris, keeps the game's bytes)
         c = rgba[k:k + 3]
         got = memo.get(c)
         if got is None:
             L, a, b = recolour.lab(c)
-            L += dl
-            got = memo[c] = bytes(recolour.rgb((min(100.0, max(0.0, L)), a + da, b + db)))
+            if weights is None:
+                L += dl
+                f = 1.0
+            else:      # (an iris: lightness scaled, so the pupil and the dark rim stay dark, and less colour in the dark)
+                f = min(1.0, L / src[0]) if src[0] > 0 else 1.0
+                L = L * tl / src[0] if src[0] > 0 else L + dl
+            got = memo[c] = bytes(recolour.rgb((min(100.0, max(0.0, L)), a + da * f, b + db * f)))
+        if wt < 255:
+            got = bytes((c[j] * (255 - wt) + got[j] * wt + 127) // 255 for j in range(3))
         out[k:k + 3] = got
     return bytes(out), src
 
 
-def painted(width, height, rgba, recipe):
+def painted(width, height, rgba, recipe, weights=None):
+    """The texture painted by the recipe; with weights (an eye colour's iris), only the iris changes, each texel by
+    its weight, whatever the recipe lays on."""
+    def moved(w_, h_, px, target):
+        return recolour_pixels(w_, h_, px, target, weights)
     if recipe["style"] == "even" and not recipe["layer"]:
-        return recolour_pixels(width, height, rgba, recipe["colour"])[0]
-    return paint.paint(width, height, rgba, recipe, paint.rows_map(), recolour_pixels)
+        return moved(width, height, rgba, recipe["colour"])[0]
+    out = paint.paint(width, height, rgba, recipe, paint.rows_map(), moved)
+    if weights is None:
+        return out
+    blend = bytearray(rgba)
+    for q, wt in enumerate(weights):
+        if wt and rgba[4 * q + 3]:
+            k = 4 * q
+            blend[k:k + 3] = bytes((rgba[k + j] * (255 - wt) + out[k + j] * wt + 127) // 255 for j in range(3))
+    return bytes(blend)
 
 
 def make(src, key, target, label, small=False):
@@ -267,7 +339,7 @@ def make(src, key, target, label, small=False):
         raise MakeupError("its texture is a size the tracker doesn't make")
     res = []
     tname, mname = base, base + "_m"
-    levels = recolour.mip_levels(tw, th, painted(tw, th, px, recipes[0]))
+    levels = recolour.mip_levels(tw, th, painted(tw, th, px, recipes[0], iris_weights(src, props, tw, th)))
     if small:
         fmt, levels = paint.dxt_levels(tw, th, levels)
         res.append(w.texture(tname, tw, th, fmt, levels))
@@ -319,4 +391,4 @@ def previews(src, key, target, size=256):
     if not got:
         return []
     tw, th, px = got
-    return [(0, (tw, th, px if recipes[0] == "keep" else painted(tw, th, px, recipes[0])))]
+    return [(0, (tw, th, px if recipes[0] == "keep" else painted(tw, th, px, recipes[0], iris_weights(src, pl["props"], tw, th))))]

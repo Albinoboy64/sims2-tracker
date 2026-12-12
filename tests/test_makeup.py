@@ -22,14 +22,16 @@ except ImportError:
 U, S, F = 0xEB61E4F7, 0x0B8BEA18, 0xABC78708
 SKIN_GROUP, MAT_GROUP, CAT_GROUP, ICON_GROUP = 0x2C17B74A, 0x1C0532FA, 0x7F9C49C4, 0x499DB772
 LIP, BROW, LINER, SHADOW = "2c17b74a:8c249102", "2c17b74a:ec229308", "2c17b74a:ac24a066", "2c17b74a:cc1e5a10"
+EYE_G, EYE_B, ALIEN = "2c17b74a:ac229306", "2c17b74a:4c229304", "2c17b74a:0c9c468e"
+EYE = dict(age=255, gender=255, flags=0, category=65535, mki=0)
 ZERO = "00000000-0000-0000-0000-000000000000"
 
 
-def overlay(name, subtype, bin_, layer, age=222, gender=3, flags=8, category=895, hairtone=ZERO, mki=2, extra=()):
+def overlay(name, subtype, bin_, layer, age=222, gender=3, flags=8, category=895, hairtone=ZERO, mki=2, extra=(), genetic=0.0):
     """One of the game's texture overlays, each value of the kind (and in the order) the game's own have."""
     return [(U, "age", age), (U, "bin", bin_), (U, "category", category), (S, "creator", ZERO),
             (S, "family", "1b2c3d4e-0000-4000-8000-%012x" % (hash(name) & 0xFFFFFFFFFFFF)), (U, "flags", flags),
-            (U, "gender", gender), (F, "genetic", 0.0), (S, "hairtone", hairtone), (U, "layer", layer),
+            (U, "gender", gender), (F, "genetic", genetic), (S, "hairtone", hairtone), (U, "layer", layer),
             (U, "materialkeyidx", mki), (S, "name", name), (U, "outfit", 2), (S, "skintone", ZERO), (U, "species", 1),
             (U, "subtype", subtype), (S, "type", "textureoverlay")] + list(extra)
 
@@ -40,11 +42,18 @@ class FakeGame:
                      BROW: overlay("uuface_browbushy_black", 1, 3, 80, age=239, gender=255, flags=0, category=65407,
                                    hairtone="00000001-0000-0000-0000-000000000000", mki=1),
                      LINER: overlay("uuface_eyeliner", 7, 6, 40),
-                     SHADOW: overlay("uuface_eyeshadowyellow", 7, 7, 30, extra=[(U, "product", 2), (U, "version", 6)])}
+                     SHADOW: overlay("uuface_eyeshadowyellow", 7, 7, 30, extra=[(U, "product", 2), (U, "version", 6)]),
+                     # (eye colours: the base game's have no catalogue entry; the hidden alien eyes, in their collection, do)
+                     EYE_G: overlay("uuface_eye_green", 3, 11, 0, genetic=2.0, **EYE),
+                     EYE_B: overlay("uuface_eye_dkbrown", 3, 11, 0, genetic=1.0, **EYE),
+                     ALIEN: overlay("uuface_eye_alien", 3, 11, 0, genetic=1.0, **dict(EYE, flags=9))}
         self.refs = {LIP: [(cc.T["TXMT"], MAT_GROUP, 0xFFEC5AEE, 0)] * 3, BROW: [(cc.T["TXMT"], MAT_GROUP, 0xFF743D4E, 0)] * 2,
-                     LINER: [(cc.T["TXMT"], MAT_GROUP, 0xFF43E372, 0)] * 3, SHADOW: [(cc.T["TXMT"], MAT_GROUP, 0xFF5A1E0C, 0)] * 3}
+                     LINER: [(cc.T["TXMT"], MAT_GROUP, 0xFF43E372, 0)] * 3, SHADOW: [(cc.T["TXMT"], MAT_GROUP, 0xFF5A1E0C, 0)] * 3,
+                     EYE_G: [(cc.T["TXMT"], MAT_GROUP, 0xFF7C8634, 0)], EYE_B: [(cc.T["TXMT"], MAT_GROUP, 0xFF4DF0DA, 0)],
+                     ALIEN: [(cc.T["TXMT"], MAT_GROUP, 0xFF7C9B13, 0)] * 4}
         self.mats = {}
-        for key, tex in ((LIP, "uuface-lip-brightpink"), (BROW, "uuface-browbushy-black"), (LINER, "uuface-eyeliner"), (SHADOW, "uuface-eyeshadowyellow")):
+        for key, tex in ((LIP, "uuface-lip-brightpink"), (BROW, "uuface-browbushy-black"), (LINER, "uuface-eyeliner"), (SHADOW, "uuface-eyeshadowyellow"),
+                         (EYE_G, "uuface-eye-green"), (EYE_B, "uuface-eye-dkbrown"), (ALIEN, "uuface-eye-alien")):
             m = w.material("s2t_" + tex.replace("-", "_"), "SimSkin", [("stdMatBaseTextureName", tex), ("stdMatSpecPower", "2")], [tex])
             self.mats[self.refs[key][0][2]] = cc.read_rcol(m[4], cc.T["TXMT"])["block"]
         # (the packs' items have a catalogue entry naming the game's picture of them; the base game's eyeliner has none,
@@ -62,7 +71,11 @@ class FakeGame:
                     SHADOW: ([(U, "binidx", 1), (S, "creatorid", ZERO), (U, "iconidx", 3), (U, "objectidx", 2), (U, "sortindex", 9),
                               (U, "stringindex", 4), (U, "stringsetidx", 0)],
                              [(cc.T["STR#"], CAT_GROUP, 1, 0), (cc.T["COLL"], CAT_GROUP, 0xCCD8E7B0, 0),
-                              (cc.T["XTOL"], SKIN_GROUP, 0xCC1E5A10, 0), (cc.T["IMG"], ICON_GROUP, 0xCA2A0301, 0)])}
+                              (cc.T["XTOL"], SKIN_GROUP, 0xCC1E5A10, 0), (cc.T["IMG"], ICON_GROUP, 0xCA2A0301, 0)]),
+                    ALIEN: ([(U, "binidx", 1), (S, "creatorid", ZERO), (U, "iconidx", 3), (U, "objectidx", 2), (U, "sortindex", 6),
+                             (U, "stringindex", 1), (U, "stringsetidx", 0)],
+                            [(cc.T["STR#"], CAT_GROUP, 3, 0), (cc.T["COLL"], CAT_GROUP, 0x8CD8E6F7, 0),
+                             (cc.T["XTOL"], SKIN_GROUP, 0x0C9C468E, 0), (cc.T["IMG"], ICON_GROUP, 0xCA2A0302, 0)])}
         px = bytearray()
         for k in range(size * size):
             v = 40 + (k * 13) % 150
@@ -71,6 +84,9 @@ class FakeGame:
 
     def items(self):
         return {k: (it, rc.props_of(it), self.refs[k]) for k, it in self.over.items() if mu.kind_of(rc.props_of(it))}
+
+    def overlays(self):
+        return {k: rc.props_of(it) for k, it in self.over.items()}
 
     def item(self, key):
         return self.items().get(key)
@@ -82,13 +98,24 @@ class FakeGame:
         return self.cat.get(key)
 
     def texture(self, name, want=1024):
-        return self.px if name.startswith("uuface-") else None
+        if not name.startswith("uuface-"):
+            return None
+        if not name.startswith("uuface-eye-"):
+            return self.px
+        # (an eye: white all round, the same in every eye colour, and an iris, every fourth texel, its own colour)
+        tint = sum(name.encode()) % 200
+        w_, h_, px = self.px
+        out = bytearray(px)
+        for q in range(w_ * h_):
+            out[4 * q:4 * q + 4] = bytes((tint, 255 - tint, 90, 255)) if q % 4 == 1 else bytes((235, 230, 228, 255))
+        return (w_, h_, bytes(out))
 
 
 GAME_KEYS = {(cc.T["STR#"], CAT_GROUP, 1, 0), (cc.T["STR#"], CAT_GROUP, 2, 0), (cc.T["COLL"], CAT_GROUP, 0xCCD8E7B0, 0),
              (cc.T["COLL"], CAT_GROUP, 0xECD8CC1B, 0), (cc.T["IMG"], ICON_GROUP, 0xCA2A0300, 0),
              (cc.T["XTOL"], SKIN_GROUP, 0x8C249102, 0), (cc.T["IMG"], ICON_GROUP, 0xCA2A0301, 0),
-             (cc.T["XTOL"], SKIN_GROUP, 0xCC1E5A10, 0)} if mu else set()   # (what the stand-in game's catalogue entries name)
+             (cc.T["XTOL"], SKIN_GROUP, 0xCC1E5A10, 0), (cc.T["STR#"], CAT_GROUP, 3, 0),
+             (cc.T["COLL"], CAT_GROUP, 0x8CD8E6F7, 0)} if mu else set()   # (what the stand-in game's catalogue entries name)
 
 
 def world(**over):
@@ -148,6 +175,41 @@ class Making(unittest.TestCase):
         with self.assertRaises(mu.MakeupError):      # (no entry of the same subtype to borrow)
             mu.make(g, LINER, (40, 90, 200), "Bea")
 
+    def test_an_eye_colour_changes_only_the_iris_and_keeps_its_strength(self):
+        """An eye colour: only the iris (where the game's eye colours differ) moves, the white keeps the game's
+        bytes; its genetic strength stays the game item's; its catalogue entry is the alien eyes' (the eye colour
+        collection), without a picture; and it passes the checker."""
+        g = FakeGame()
+        got = mu.make(g, EYE_G, (40, 90, 200), "Bea")
+        self.assertTrue(cc.check(w.package_bytes(got["resources"]), world()).ok)
+        xt = next(r for r in got["resources"] if r[0] == cc.T["XTOL"])
+        self.assertEqual(rc.props_of(rc.cpf_items(xt[4]))["genetic"], 2.0)
+        bx = next(r for r in got["resources"] if r[0] == cc.T["BINX"])
+        refs = cc.read_idr(next(r for r in got["resources"] if r[0] == cc.T["3IDR"] and r[2] == bx[2])[4])
+        self.assertEqual(refs[1], (cc.T["COLL"], CAT_GROUP, 0x8CD8E6F7, 0))
+        self.assertEqual(refs[3], (0, 0, 0, 0))
+        (_, (pw, ph, px)), = mu.previews(g, EYE_G, (40, 90, 200), size=16)
+        src = g.texture("uuface-eye-green")[2]
+        for q in range(pw * ph):
+            same = px[4 * q:4 * q + 4] == src[4 * q:4 * q + 4]
+            self.assertEqual(same, q % 4 != 1, q)
+        self.assertEqual(got["what"], "eye colour")
+        for genetic in (0.0, 3.0):
+            items = [(t, k, genetic if k == "genetic" else v) for t, k, v in rc.cpf_items(xt[4])]
+            rep = cc.check(w.package_bytes([r if r is not xt else r[:4] + (rc.cpf_bytes(items),) for r in got["resources"]]), world())
+            self.assertIn("never use", rep.problems[0])
+
+    def test_an_eye_colour_waits_for_its_game_test(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        dl = os.path.join(tmp, "Downloads")
+        os.makedirs(dl)
+        made = w.MadeFolder(dl, os.path.join(tmp, "data"), lambda: False)
+        res = mu.make(FakeGame(), EYE_G, (40, 90, 200), "Bea")["resources"]
+        with self.assertRaisesRegex(w.Refused, "eye colours go into the game only after they've been tested in it"):
+            made.save("Sims 2 Tracker Bea eyes", w.package_bytes(res), world(), "the eye colour", kind="makeup")
+        self.assertFalse(os.path.isdir(os.path.join(dl, w.FOLDER)) and os.listdir(os.path.join(dl, w.FOLDER)))
+
     def test_smaller_format_and_previews(self):
         got = make(small=True)
         tex = [cc.read_rcol(r[4], r[0])["block"] for r in got["resources"] if r[0] == cc.T["TXTR"]]
@@ -180,7 +242,7 @@ class Making(unittest.TestCase):
         g.over["2c17b74a:00000003"] = overlay("uuface_eye_green", 3, 11, 0, flags=0)
         g.over["2c17b74a:00000004"] = overlay("uuface_zit_s1", 4, 30, 10, flags=9)
         g.refs.update({k: g.refs[LIP] for k in g.over if k not in g.refs})
-        self.assertEqual(sorted(g.items()), sorted([LIP, BROW, LINER, SHADOW]))
+        self.assertEqual(sorted(g.items()), sorted([LIP, BROW, LINER, SHADOW, EYE_G, EYE_B]))   # (not the hidden alien eyes)
 
     def test_game_lists_of_either_version(self):
         v1 = struct.pack("<3I", 0xDEADBEEF, 1, 2) + struct.pack("<3I", 1, 2, 3) + struct.pack("<3I", 4, 5, 6)
@@ -218,7 +280,7 @@ class Checks(unittest.TestCase):
                             ({"flags": 12}, "never use"), ({"category": 1}, "never use"),
                             ({"hairtone": "00000001-0000-0000-0000-000000000000"}, "never use"),
                             ({"skintone": "00000002-0000-0000-0000-000000000000"}, "never use"),
-                            ({"outfit": 1}, "doesn't make"), ({"species": 2}, "doesn't make"), ({"genetic": 1.0}, "doesn't make"),
+                            ({"outfit": 1}, "doesn't make"), ({"species": 2}, "doesn't make"), ({"genetic": 1.0}, "never use"),
                             ({"creator": "12345678-0000-0000-0000-000000000000"}, "doesn't make"), ({"family": "red"}, "no family"),
                             ({"family": None}, "fields the game's own"), ({"materialkeyidx": 3}, "isn't just its material")):
             with self.subTest(values=values):
