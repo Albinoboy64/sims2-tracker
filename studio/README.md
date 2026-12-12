@@ -1758,6 +1758,10 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 - **Furniture colours (Make for the game, stage 1; in-game test passed 12 Dec 2026).**
   `studio/furniture.py` makes a new colour of one of the game's pieces, from its object recolours (MMAT) in
   `Catalog` packages, and only through `MadeFolder.save` (record kind "furniture"):
+  - **Tried in the game** (Legacy copy, 12 Dec 2026). A checked green Club Distress sofa showed in Buy mode, was
+    bought and placed, and kept its colour after saving, reopening the lot and restarting the game (the owner's
+    test). With the file taken out by Undo, the placed sofa went back to the piece's own brown, with no message
+    or crash, and still worked.
   - **Which parts.** Each mesh group (subset) the game recolours, where every one of its records is state -1 with
     no state flags (lamps' on and off states are left alone), at most 8.
   - **Each part.** A texture (TXTR) and a material (TXMT) copied from the colour it starts from with the base texture
@@ -1938,8 +1942,7 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 
 ## Known issues
 
-- Make for the game (stage 1): a furniture colour's in-game test covered Buy mode and the piece drawn on a lot, not a
-  lot saved and loaded again with it. A hat hairstyle's hat band is drawn inside the hair's own picture, so it takes the hair's colour (paint over it to
+- Make for the game (stage 1): a hat hairstyle's hat band is drawn inside the hair's own picture, so it takes the hair's colour (paint over it to
   change it). Patterns and pictures follow the texture's layout, so they can break at the seams of a part's pieces,
   as Body Shop's do. The stand-in Sim is the same woman or man for every item.
 

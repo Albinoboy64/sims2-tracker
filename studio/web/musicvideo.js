@@ -1088,6 +1088,9 @@
       const placeOf = w => have[slots[w]]?.rec?.place || {x: 0, y: 0, turn: 0};
       const alive = k.tl().alive !== false, t0 = performance.now();
       const fx = k.fxOn() ? (cv => ({cv, ctx: cv.getContext("2d")}))(Object.assign(document.createElement("canvas"), {width: W, height: H})) : null;
+      // (1.07) a frame taken straight from the 3D canvas can be an old picture while the window isn't on screen (the
+      // video came out still), so without effects each frame is copied onto a plain canvas first, as the effects do
+      const flat = fx ? null : (cv => ({cv, ctx: cv.getContext("2d")}))(Object.assign(document.createElement("canvas"), {width: W, height: H}));
       for (let f = first; f < N; f++) {
         if (job.off || encErr) break;
         if (lost) throw new Error("the 3D picture was lost (what's drawn so far is kept, so carry on from Copy from a video)");
@@ -1123,7 +1126,8 @@
         // (Part 9) asked of the picture itself just before it's taken: the "lost" event only comes in a later task,
         // and a lost picture draws nothing, so a blank frame would go into the file
         if (lost || view.gl.isContextLost()) throw new Error("the 3D picture was lost (what's drawn so far is kept, so carry on from Copy from a video)");
-        const vf = new VideoFrame(fx ? fx.cv : big, {timestamp: Math.round(f * 1e6 / OUT_FPS), duration: Math.round(1e6 / OUT_FPS)});
+        if (flat) flat.ctx.drawImage(big, 0, 0, W, H);
+        const vf = new VideoFrame(fx ? fx.cv : flat.cv, {timestamp: Math.round(f * 1e6 / OUT_FPS), duration: Math.round(1e6 / OUT_FPS)});
         enc2.encode(vf, {keyFrame: f === first || f % KEY_EVERY === 0});
         vf.close();
         while (enc2.encodeQueueSize > 3 && !encErr) await new Promise(r => { enc2.addEventListener("dequeue", r, {once: true}); setTimeout(r, 100); });
