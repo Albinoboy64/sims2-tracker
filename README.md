@@ -114,7 +114,7 @@ Click **More info → Run anyway**.
 - **Messages** at the bottom stay about a second per ten words (at least four
   seconds), pause while you point at them, and errors stay until you close them.
 - **Keyboard:** **/** searches, and single letters open each tool (**R** Rotation,
-  **B** Baby planner, **T** Family tree…); **? Help** lists them all.
+  **B** Babies, **F** Faces, **T** Family tree…); **? Help** lists them all.
 - **Updates:** the tracker checks for a new version a few seconds after it
   starts (and once a day while it runs, and every 10 minutes until it can reach
   GitHub if the PC wasn't online yet). When there is one, a notice above the table says so, and
@@ -257,7 +257,7 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
 - **💖 Looks:** rate any Sim 💖 pretty or 👎 ugly with one click in the Looks
   column or on their page (click again to clear), handy for going through townies
   to find ones to play with. On a Sim's page, **Similar faces** lists everyone
-  whose face shape is like theirs, worked out from the 3D faces in your save (not
+  whose face shape is like theirs, worked out from the 3D faces saved in your game (not
   skin, hair or make-up; most townies share one of the game's ready-made face
   shapes), so you can rate them all at once. A rating you give a Sim yourself is
   never changed by that. Townies you rated pretty are listed first and ugly ones
@@ -450,11 +450,11 @@ shows its description, and Lots shows the neighbourhood's own story.
   each generation's heir, and save the tree as a picture.
 - **Relationships:** couples first, then crushes, love triangles, best
   friends, enemies and Sims without friends, with jump chips, a household filter,
-  the Baby planner for each couple and Find a partner for Sims with no friends.
+  Their children (in Babies) for each couple and Find a partner for Sims with no friends.
   Friends, best friends and enemies are the game's own: it marks both Sims at once when the daily score (friends)
   or the lifetime score (best friends, enemies) reaches 50 or −50 both ways. A Sim's page shows them as that Sim's
   Relationships panel in the game does, and "Most friends" counts the game's friends, not one Sim's daily score.
-- **Baby planner:** pick any two Sims, townies included, and see the exact
+- **Babies** (in the side bar's Studio group, with Faces): pick any two Sims, townies included, and see the exact
   chances for their children's hair and eye colours, skin tone and face parts.
   They are the game's own rules, read from its program and checked against a
   real birth: which colours win (by the strength the game gives each colour,
@@ -475,7 +475,7 @@ shows its description, and Lots shows the neighbourhood's own story.
   Generator: a range between the parents, or their average).
   **First-Born fix check:** without a fix, the game restarts its genetics dice
   every time it loads, so the first baby born in each play session copies the
-  couple's first child. The planner looks in your game's program folder for
+  couple's first child. Babies looks in your game's program folder for
   TS2 Extender or Sims2RPC, the mods that fix it (it only reads the file names
   and changes nothing), says whether one is there, and links to both. Without a
   fix, **First-Born mode** shows the likely copy in 3D: their first child's own
@@ -497,7 +497,7 @@ shows its description, and Lots shows the neighbourhood's own story.
   Legacy Collection and one for the Ultimate Collection and fully patched disc
   copies, and both need Mansion & Garden Stuff. It's known to run on the Steam
   Legacy Collection. On any other copy the tracker offers it only from Custom
-  content → Game mods and the Baby planner (never as a note on the main screen),
+  content → Game mods and Babies (never as a note on the main screen),
   and first says it hasn't been tried with that copy: if the game crashes or
   won't start, come back and use **↩ Undo** to take it out. Nothing changes
   until you choose **Install at my own risk**. On the EA app's Ultimate
@@ -581,88 +581,59 @@ shows its description, and Lots shows the neighbourhood's own story.
   reading. **Who they might take after** shows, for each
   likely look, the relatives who share it (the parents, their own children,
   grandparents, aunts and uncles), with every life-stage picture the tracker
-  has of them. **Show 3D faces** opens the 3D faces panel's **Their children** view (since 7.74; it was part of the
-  Baby planner before), which shows one possible child as a toddler, child, teen,
-  adult and elder, made from the two parents' saved faces exactly the way
+  has of them. **Their children in 3D** sits at the top of Babies, straight under the couples, and starts by itself
+  when two Sims are chosen (it was in 3D faces from 7.74, and behind a button in the Baby planner before that), with a bar in each face's place while it's made. It shows one possible child as a toddler, child,
+  teen, adult and elder, made from the two parents' saved faces exactly the way
   the game blends them at birth (checked point for point against a real baby),
   with the game's own skin, eyes, eyebrows and hairstyles, lit, shaded and
   framed the way the game draws the portraits it saves (its own lights and
   camera, checked against 74 Sims' portraits; the parents are drawn from the
   faces the game saved for them, unchanged). The faces run from toddler to elder: every newborn has the same face in
-  the game, so the baby's skin and eye colours are written under the faces instead. **Choose who a face part comes from** shows children with,
-  say, their mum's nose, and **Show possible twins** adds a second child. The
+  the game, so the baby's skin and eye colours are written under the faces instead. **Girl or boy**, **Hairstyle**
+  and **Another child** change the child; **Expression**, **Bigger view** and **Save picture** sit in the row below.
+  **More** has the outfit, **Show possible twins** (a second child), head poses, **Real sizes**, **Create-a-Sim
+  view** and **Choose who a face part comes from**, which shows children with, say, their mum's nose. The
   parents show their stubble, beards and make-up as the game paints them, and
   their full beards and moustaches (which the game makes in 3D, like hair). They
   wear their own hairstyle and outfit, custom content included (since 7.65 custom
   hair is recognised however it's made); if their own hair can't be drawn,
   **Bigger view** says so beside the game's hairstyle shown instead. Drag a
-  face to turn it, roll again for another child, and choose a girl or a boy and a
-  hairstyle. **⤢ Bigger view** (or the ⤢ on any face, or a double-click) opens
+  face to turn it all the way round (or use the left and right arrow keys on it).
+  **Bigger view** (or a double-click on any face) opens
   one face large: drag it to turn it all the way round or up and down, scroll or
-  use ＋ and － to zoom (arrow keys and + and − work too), and switch between the
-  parents and each age. **Whole body** shows the Sim head to toe in their outfit
+  use ＋ and － to zoom (arrow keys and + and − work too), **Starting view** goes back to the front, and switch
+  between the parents and each age. **Whole body** shows the Sim head to toe in their outfit
   (a top gets their own saved trousers or skirt, or ones picked from the game's
-  in the same colour where there are some): drag up and down, or use the up and
-  down arrow keys, to move along the body, and zoom in close. The Sim stands in
+  in the same colour where there are some), with a bar over the picture while it loads: drag up and down, or use
+  the up and down arrow keys, to move along the body, and zoom in close. The Sim stands in
   the game's own pose for their age, and **Body pose** picks another of the
   game's: its Create-a-Sim stances (relaxed, neat, lazy and so on) and the
   photo poses it uses for its own pictures of Sims, and its camera poses (waving,
   thumbs up, ta-dah); which ones depends on the age. **Animation** plays one of
   the game's own animations on the Sim, over and over: cheering, clapping, a fist
   pump, a shrug, a yawn, dances, jumping jacks, stretches and Create-a-Sim idles
-  (children have fewer, toddlers none). The faces in the panel turn all the way round too.
-  **Photo studio** (in 3D faces, with one Sim or two) puts them head to toe in one
-  picture: choose who you're posing, give each their own body pose and
-  expression, turn them, and switch on **Move** to drag them around the floor.
-  Drag the round handles on a Sim's hands and feet to move an arm or leg (it bends
-  at the elbow or knee to follow), or the one on the head to turn or nod it.
-  Since 7.76 the studio's **Whole body** points add the chest, hips (crouch with the feet kept where they are),
-  shoulders, elbows and knees, and **Fingers** each finger and thumb (drag down to curl, sideways to spread);
-  **Hands** sets both hands to a shape (open, relaxed, a fist, pointing, thumbs up, a peace sign). With two or more
-  Sims, **Together** plays the game's own interactions between the one you're posing and another: chatting, a joke,
-  hugs, kisses, holding hands, a back rub, tickling, a slow dance, yelling, a poke, a shove, a slap, a fight, a
-  headlock and a pillow fight; **Couple pose** puts them in the game's own couple portrait poses. **Whole household**
-  in 3D faces shows everyone in the Sim's household, and the studio takes them all. **Background** puts them in front
-  of a plain colour, a sky, a garden, a living room, a sunset or night, kept in the saved picture. Since 7.77
-  **Furniture** adds the game's own pieces (a sofa, loveseat, armchair, dining chair and table, coffee table,
-  double and single bed, a plant, floor lamp, bookcase, fireplace, stereo and rug): move and turn each one, and
-  **On furniture** sits a Sim on a seat or lays them in bed (asleep on their back, or relaxing) as the game does.
-  Drag up and down to look down on them from above (a bed); Shift and drag moves up and down. Since 7.78
-  **Together** has the game's cuddles on furniture once a sofa or loveseat, or a double bed, is in the scene:
-  cuddling on the sofa (gently or closely), cuddling asleep, kissing and making out in bed. Arms that hold the
-  other Sim (in a romantic hug, a slow dance, making out, a back rub, a headlock and the cuddles) now reach for
-  them instead of sticking out. Since 7.79 the two Sims line up as the game has them, a teen with an adult too: lips meet in a kiss, hands
-  meet when holding hands and in a high five. The Sim you're posing leads (it says who), and **Swap roles** hands
-  the lead to the other; kissing a hand gives the Sim being kissed the half for their sex. Moving round the
-  studio: drag to look round (up and down tilts), right-drag or Shift and drag slides the view, the wheel zooms
-  towards the pointer, a double click on a Sim centres on them, and touch works too (one finger looks round, two
-  pinch and slide). **Front**, **Side**, **Top** and **Close-up** look at the chosen Sim, and **Reset view** goes
-  back. Keys: the arrows or W, A, S, D slide, Q and E turn, Page Up and Page Down tilt, + and − zoom, F fits
-  everyone in and Home resets. **Save picture** keeps a picture at least 1080 pixels tall, and double-clicking a piece of
-  furniture centres the view on it. Since 7.80 a couple pose with a teen and an adult lines up too (a hand on the
-  other's shoulder stays on it), chatting Sims stand as far apart as the game puts them, two Sims making out face
-  each other, an interaction plays again straight away, and if the graphics card is reset (a driver update, say)
-  the 3D picture comes back on its own with everything as it was. Since 7.81 that also covers the browser
-  dropping a picture because too many 3D pictures are open at once (Their children shows up to 14), which used to
-  leave the Photo studio blank with only its handles.
-  Since 7.82 **Create-a-Sim view** shows a face with Create-a-Sim's own camera and lights, and the whole-body
-  views draw fat, pregnant and fit Sims that way, with teens on their own skeleton and standing up straight.
-  **Reset pose** goes back to the body pose's start, **Undo** (or Ctrl+Z) steps back
-  one change at a time, and **Save picture** keeps it in your Downloads folder.
+  (children have fewer, toddlers none). Since 7.82 the whole-body views draw fat, pregnant and fit Sims as the
+  game does, with teens on their own skeleton and standing up straight. If the graphics card is reset (a driver
+  update, say), or the browser drops a 3D picture because too many are open at once, the picture comes back on its
+  own (since 7.80 and 7.81).
   **Face animation** (in the bigger view) plays one of the game's own face
   animations over and over: natural blinking and swallowing, happy, sad, a laugh,
   a wink, anger and more. A Sim's face moves with a body animation too, as in the
-  game (since 7.74). The **3D faces** panel (key F) shows any Sim, baby to elder,
-  townies and the Social Bunny included; pick a second Sim to see them side by
-  side, or **Their children** for their possible children. Pets are there too (since 7.75): dogs, cats,
+  game (since 7.74). **Faces** (key F, in the side bar's Studio group, or **See in 3D** on a Sim's page) shows any
+  Sim, baby to elder, townies and the Social Bunny included; choose a second Sim under **Beside them** to see them
+  side by side, or **Whole household** for everyone in the Sim's household. With two Sims, **Their children** opens
+  Babies with them (it waits, saying why, until there's a second Sim). Beside the faces are **Clothes**,
+  **Expression**, **Head**, **Bigger view**, **Save picture** and, under **More**, **Create-a-Sim view** and **Real
+  sizes**. Pets are there too (since 7.75): dogs, cats,
   puppies and kittens, with their own coat, ears and tail as the game saved them; in Whole body they can stand,
   sit, lie down or sleep, and play the game's own pet animations (panting, playing, growling, meowing,
   grooming and more). The first time after the update, the tracker reads the game's 3D files again (a few minutes). **Turn slowly** turns it from side to side, as in Create-a-Sim, and
   **Save picture** keeps it as a picture. **Real sizes** draws every age to the
   same scale, as the game makes them (a toddler's head is about two-thirds the
   size of an adult's); otherwise each face is shown at an adult's size. **Create-a-Sim
-  view** (in Babies' 3D faces) draws each face with Create-a-Sim's own camera and
-  lights; whole bodies keep their own. Elder parents
+  view** (since 7.82) draws each face with Create-a-Sim's own camera and
+  lights; whole bodies keep their own. The Photo studio (7.73 to 7.83) has been retired: Studio's Scene does what it did,
+  and more. Elder parents
   show their grey hair, as in the game. Every face has its neck and shoulders,
   dressed and framed like the game's own portraits: the parents wear their own
   outfits as the game saved them, and the child wears one of the game's outfits
@@ -1154,19 +1125,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 - **Object Limit Fix on the Legacy Collection:** the Mod The Sims list points to
   TS2 Extender for this, but TS2 Extender's own notes never mention it, so the
   tracker doesn't say it's covered.
-- **Photo studio hands on the other Sim:** the hands now go to the part of the other
-  Sim the game's own animation names (the back, the neck, a shoulder, a hand), and
-  most two-Sim poses land exactly. In bed play and a few moments of a grapple, the
-  two Sims aren't yet placed exactly where the game puts them, so a hand there can
-  still be a little off or keep its own pose.
 - **Whole-body animations fade only between animations:** going back from an
-  animation to a still body pose (None) in 3D faces changes straight over, because
-  the still poses are drawn without bones. In the Photo studio and Studio, Stop
+  animation to a still body pose (None) in the bigger view changes straight over, because
+  the still poses are drawn without bones. In Studio's Scene, Stop
   fades back.
-- **Photo studio bed spots** are worked out from the bed's shape (0.77 m from the
-  headboard, a third of a metre either side of the middle of a double bed): the game
-  keeps them in the bed's own model file, which isn't read yet. Right for the two beds
-  the studio has; other bed shapes would need checking.
 
 ## If something isn't right
 
@@ -1223,7 +1185,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   `ccscan.py` (the full custom content checker for a Downloads folder), `hoodmap.py`
   (the neighbourhood map: land, water, roads, trees and lots read from the save, and who lived where), `safefile.py`
   (safe writes of the tracker's own files, and tidying up after a crash), `face3d.py` (the
-  Baby planner's 3D faces, read from the game's own 3D files) and `index.html`
+  3D faces in Faces and Babies, read from the game's own 3D files) and `index.html`
   (the page).
 - How the map is read (worked out on three saves and the game's 13 neighbourhood
   templates, every one read to its last byte): the land is resource `0xABCB5DA4`
@@ -1303,7 +1265,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   talent badges are inventory tokens at 333/666/1000 for bronze/silver/gold.
   Each was checked in game on test Sims. Skill offsets were matched against the
   game's career requirements; personality order against zodiac signs.
-- Baby planner genetics (`ts2gen\`), decoded from the game's program
+- Babies genetics (`ts2gen\`), decoded from the game's program
   (Sims2EP9.exe) and checked against a real birth: parent 1 is the Sim carrying
   the baby. Each parent passes one of their two genes, 50/50. Hair (gene 1) and
   eyes (gene 3, eye overlays of subtype 3): the colour with the lower "genetic"

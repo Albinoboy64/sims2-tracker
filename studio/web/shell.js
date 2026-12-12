@@ -1,19 +1,14 @@
 /* Sims 2 Tracker Studio, stage 1: the part loaded in every Studio build (studio/studio_server.py serves it).
-   index.html loads it only when the tracker says Studio is switched on (studioBoot). It changes the tracker's page
-   from the outside, without editing index.html's own panels:
-   - the side bar: Baby planner and 3D faces leave it; Studio (D) takes their place, with a menu of its parts;
-   - Faces (the 3D faces panel) and Babies (the Baby planner, with its children in 3D) get the Studio's part tabs,
-     and Faces' "Their children" moves to Babies;
-   - a Sim's page and a household page get "Pose in Studio";
-   - tour steps that pointed at the old buttons point at Studio.
+   index.html loads it only when the tracker says Studio is switched on (studioBoot). Faces and Babies are the
+   tracker's own panels (its side bar's Studio group, since Part 7); this adds Studio's own parts from the outside:
+   - the side bar: Scene (D) in the Studio group, after Faces and Babies;
+   - Pose in Scene on Faces, on Babies' children in 3D, on a Sim's page and on a household page;
+   - Babies: photo Sims as parents, and the neighbourhood list beside the heading of both.
    Scene, the full-window part, is in scene.js, loaded only when it's opened. */
 "use strict";
 (() => {
   if (window.Studio) return;
-  const PARTS = [["faces", "Faces", "One Sim, two side by side, or a whole household in 3D"],
-                 ["babies", "Babies", "Two Sims' likely children: chances, colours and faces at every age"],
-                 ["scene", "Scene", "Pose Sims together, add furniture and take pictures"]];
-  const Studio = window.Studio = {version: "", part: store.get("studioPart", "faces")};
+  const Studio = window.Studio = {version: ""};
   // (0.19) the Studio version these page files are; the server's own is asked for below. A test build left running while
   // it was updated serves new page files from an old program, and things such as picked videos and photos then fail.
   const PAGE_VERSION = "1.04";
@@ -21,53 +16,18 @@
   // ---- its styles
   document.head.appendChild(Object.assign(document.createElement("link"), {rel: "stylesheet", href: "/studio/studio.css"}));
 
-  // ---- the Back link names Studio's parts as Studio does (1.04: it said "Back to the Baby planner" in Babies)
-  Object.assign(NAV_NAME, {baby: "Babies", faces: "Faces"});
-
-  // ---- the side bar
-  const rel = $("#relBtn"), baby = $("#babyBtn"), faces = $("#facesBtn");
-  baby.hidden = faces.hidden = true;   // (still there for F and B, and for anything that clicks them)
-  rel.insertAdjacentHTML("afterend", `<div class="studio-rail"><button class="rail-item" id="studioBtn" type="button" title="Faces, babies and posing Sims for pictures (D)">`
-    + `<span class="ic-slot" data-ic="camera" aria-hidden="true"></span><span class="lbl">Studio</span><kbd aria-hidden="true">D</kbd></button>`
-    + `<button class="rail-icon studio-more" id="studioMore" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="studioMenu" title="Studio's parts" aria-label="Studio's parts"><span class="ic-slot" data-ic="more_horizontal" aria-hidden="true"></span></button>`
-    + `<div class="ctx studio-menu" id="studioMenu" role="menu" aria-label="Studio" hidden>`
-    + PARTS.map(([k, t, tip]) => `<a role="menuitem" href="#" data-studio-part="${k}"><b>${t}</b><small>${tip}</small></a>`).join("") + `</div></div>`);
-  drawIcons($(".studio-rail"));
-  KEYS.d = "studioBtn";   // (D was the old Birthdays button, a Rotation tab since 7.37)
-  $("#studioBtn").setAttribute("aria-keyshortcuts", "D");
-  KIND_BTN.faces = KIND_BTN.baby = "studioBtn";
-
-  const menu = $("#studioMenu"), more = $("#studioMore");
-  document.body.appendChild(menu);   // (out of the side bar, whose edge would clip it, as the tracker's own menus are)
-  const placeMenu = () => {   // (beside the button, kept on the screen)
-    const b = more.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight;
-    menu.style.left = Math.max(8, Math.min(b.right + 6, innerWidth - w - 8)) + "px";
-    menu.style.top = Math.max(8, Math.min(b.top - 6, innerHeight - h - 8)) + "px";
-  };
-  const menuOpen = on => {
-    menu.hidden = !on; more.setAttribute("aria-expanded", String(on));
-    if (on) { placeMenu(); menu.querySelector("a")?.focus(); }
-  };
-  addEventListener("resize", () => { if (!menu.hidden) menuOpen(false); });
-  more.closest("nav, aside")?.addEventListener("scroll", () => { if (!menu.hidden) menuOpen(false); }, {passive: true});   // (the side bar scrolled: it would point at nothing)
-  more.onclick = e => { e.stopPropagation(); menuOpen(menu.hidden); };
-  menu.addEventListener("click", e => {
-    const a = e.target.closest("[data-studio-part]");
-    if (!a) return;
-    e.preventDefault(); menuOpen(false); Studio.open(a.dataset.studioPart);
-  });
-  menu.addEventListener("keydown", e => {
-    const items = [...menu.querySelectorAll("a")], i = items.indexOf(document.activeElement);
-    if (e.key === "Escape") { e.stopPropagation(); menuOpen(false); more.focus(); }
-    else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus(); }
-  });
-  document.addEventListener("click", e => { if (!menu.hidden && !menu.contains(e.target) && e.target !== more) menuOpen(false); });
-  $("#studioBtn").onclick = () => Studio.open(Studio.part);
+  // ---- the side bar: Scene in the Studio group (Part 7: each part opens itself, every time)
+  const group = $("#studioGroup") || $("#babyBtn").parentElement;
+  group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="sceneBtn" type="button" title="Pose Sims together, add furniture and take pictures (D)" aria-keyshortcuts="D">`
+    + `<span class="ic-slot" data-ic="camera" aria-hidden="true"></span><span class="lbl">Scene</span><kbd aria-hidden="true">D</kbd></button>`);
+  drawIcons(group);
+  KEYS.d = "sceneBtn";   // (D was the old Birthdays button, a Rotation tab since 7.37)
+  $("#bdayBtn")?.removeAttribute("aria-keyshortcuts");
+  $("#sceneBtn").onclick = () => { if (data) Studio.scene({}); };
 
   // ---- opening a part
   Studio.open = (part, opts = {}) => {
     if (!data) return;
-    Studio.part = part; store.set("studioPart", part);
     if (part === "faces") return openPanel({kind: "faces", a: opts.a || "", b: opts.b || ""});
     if (part === "babies") return openPanel({kind: "baby", a: opts.a, b: opts.b});
     if (part === "scene") return Studio.scene(opts);
@@ -104,11 +64,10 @@
     window.quitTracker = async (...a) => { const r = await quit(...a); if (typeof trackerClosed !== "undefined" && trackerClosed) try { Studio.win?.close(); } catch {} return r; };
   }
   Studio.scene = async (opts = {}) => {
-    if (!IN_WINDOW && !Studio.here && toWindow(opts)) { Studio.part = "scene"; store.set("studioPart", "scene"); return; }
+    if (!IN_WINDOW && !Studio.here && toWindow(opts)) return;
     return sceneHere(opts);
   };
   async function sceneHere(opts = {}) {
-    Studio.part = "scene"; store.set("studioPart", "scene");
     try {
       loading ||= script("/studio/s3math.js").then(() => script("/studio/s3view.js")).then(() => script("/studio/gamedance.js")).then(() => script("/studio/scene.js"));
       await loading;
@@ -168,21 +127,13 @@
     };
   }
 
-  // ---- the part tabs on Faces and Babies
-  const partsBar = now => `<div class="studio-parts" role="group" aria-label="Studio">`
-    + PARTS.map(([k, t, tip]) => `<button type="button" class="chip-btn${k === now ? " on" : ""}" data-studio-go="${k}" aria-pressed="${k === now}" title="${tip}">${t}</button>`).join("") + `</div>`;
-  const wireParts = (A, B, who) => {
-    $("#dActions").querySelectorAll("[data-studio-go]").forEach(b => b.onclick = () => {
-      const k = b.dataset.studioGo;
-      if (k === "scene") return Studio.scene({guids: who().map(x => x.guid)});
-      Studio.open(k, {a: A?.guid || "", b: B?.guid || ""});
-    });
-  };
-  // (0.22) Faces and Babies show the open neighbourhood's Sims: a list beside the part tabs opens another (the tracker's
+  // (0.22) Faces and Babies show the open neighbourhood's Sims: a list beside the heading opens another (the tracker's
   // own neighbourhood switch, as its side bar does)
   const hoodSel = () => typeof hoods !== "undefined" && hoods.length > 1
     ? `<label class="studio-hood"><span class="sr">Neighbourhood</span><select id="studioHood" title="Show another neighbourhood's Sims">${hoods.map(h => `<option value="${esc(h.id)}"${h.id === current ? " selected" : ""}>${esc(h.name)}</option>`).join("")}</select></label>` : "";
-  const wireHood = part => {
+  const putHood = part => {
+    $("#studioHood")?.closest("label")?.remove();
+    $("#dHead .x")?.insertAdjacentHTML("beforebegin", hoodSel());
     const el = $("#studioHood");
     if (el) el.onchange = async () => {
       const id = el.value; el.disabled = true;
@@ -193,42 +144,29 @@
   };
   const simsAndPets = () => new Map([...simsByGuid(), ...(data.pets || []).map(p => [p.guid, p])]);
 
-  // Faces: today's 3D faces; with two Sims, Their children opens in Babies
+  // Faces: Pose in Scene beside Their children, with the Sims shown (pets too: Scene poses them)
   const facesPanel = renderFacesPanel;
   renderFacesPanel = function () {
-    if (panel.mode === "kids" && panel.a && panel.b) {   // (old links and tours) Their children is part of Babies now
-      const p = {kind: "baby", a: panel.a, b: panel.b, f3dGo: !!panel.f3dGo};
-      panel = p; Studio.part = "babies"; return renderPanel();
-    }
-    Studio.part = "faces"; store.set("studioPart", "faces");
     facesPanel();
+    if (panel?.kind !== "faces") return;   // (an old Their children link went on to Babies)
+    putHood("faces");
     const all = simsAndPets(), A = all.get(panel.a || ""), B = panel.b ? all.get(panel.b) : null;
     const family = A && !A.species && A.family_id ? data.sims.filter(x => x.family_id === A.family_id && f3dAble(x)) : [];
-    const who = () => (panel.hh && family.length > 1 ? [A, ...family.filter(x => x.guid !== A.guid)] : [A, B]).filter(Boolean);   // (pets too: Scene poses them)
-    $("#dName").textContent = "Faces";
-    $("#dHead .d-title p").textContent = "Any Sim or pet as the game saved them. Drag a face to turn it.";
-    $("#dBody").querySelector(".faces-mode")?.remove();
-    $("#f3dStudioBtn")?.remove();   // (the Photo studio is Scene now)
-    $("#dActions").innerHTML = partsBar("faces") + hoodSel()
-      + (A && who().length ? `<button type="button" class="btn small primary" id="studioToScene" title="Pose ${who().length > 1 ? "them together" : "them"} in Scene">Open in Scene</button>` : "")
-      + (A && B && !A.species && !B.species && !panel.hh ? `<button type="button" class="btn small" id="studioToBabies" title="${esc(A.first)} and ${esc(B.first)}'s likely children">Their children</button>` : "");
-    wireParts(A, B, who); wireHood("faces");
-    $("#studioToScene") && ($("#studioToScene").onclick = () => Studio.scene({guids: who().map(x => x.guid)}));
-    $("#studioToBabies") && ($("#studioToBabies").onclick = () => Studio.open("babies", {a: A.guid, b: B.guid}));
+    const who = () => (panel.hh && family.length > 1 ? [A, ...family.filter(x => x.guid !== A.guid)] : [A, B]).filter(Boolean);
+    if (!A || !$("#facesGo")) return;
+    $("#facesGo").insertAdjacentHTML("afterbegin", `<button type="button" class="btn small primary" id="studioToScene" title="Pose ${who().length > 1 ? "them together" : "them"} in Scene">Pose in Scene</button>`);
+    $("#studioToScene").onclick = () => Studio.scene({guids: who().map(x => x.guid)});
   };
 
   let photoList = null, photoAsked = null;   // (0.68) the photo Sims; (B, 11 Dec) old enough ones are listed as parents in Babies
   const PARENT_AGES = /^(Teen|Young Adult|Adult|Elder)$/;
   const photoParents = () => (photoList || []).filter(x => PARENT_AGES.test(x.age || "Adult"));
-  // Babies: the Baby planner, with their possible children in 3D in its own panel (no longer a trip to 3D faces)
+  // Babies: Pose in Scene on their children in 3D, photo Sims as parents, and the two-neighbourhood hint
   const babyPanel = renderBabyPanel;
   renderBabyPanel = function () {
-    Studio.part = "babies"; store.set("studioPart", "babies");
     babyPanel();
-    $("#dName") && ($("#dName").textContent = "Babies");
+    putHood("babies");
     const sims = simsByGuid(), A = sims.get(panel.a || ""), B = sims.get(panel.b || "");
-    $("#dActions").innerHTML = partsBar("babies") + hoodSel();
-    wireParts(A, B, () => [A, B].filter(x => x && f3dAble(x))); wireHood("babies");
     if (photoAsked !== panel) {   // (asked again each time Babies opens, so a photo Sim made in Scene meanwhile is listed)
       const asked = photoAsked = panel, ids = l => (l || []).map(x => x.id + x.age).join();
       api("/api/studio/photosims").then(r => {
@@ -240,33 +178,19 @@
     // (0.22) parents from two neighbourhoods: Scene makes their children (the same roll)
     const across = typeof hoods !== "undefined" && hoods.length > 1;
     if (across && !$("#studioAcross")) $("#dBody")?.insertAdjacentHTML("afterbegin",
-      `<p class="hint studio-across" id="studioAcross">For parents from two neighbourhoods, add both in Scene and use Their child there. <button type="button" class="btn link small" id="studioAcrossGo">Open Scene</button></p>`);
+      `<p class="hint studio-across" id="studioAcross">For parents from two neighbourhoods, add both in Scene and use Add their possible child there. <button type="button" class="btn link small" id="studioAcrossGo">Pose in Scene</button></p>`);
     $("#studioAcrossGo") && ($("#studioAcrossGo").onclick = () => Studio.scene({}));
     if (photoBabies(sims)) return;
-    const sec = $("#babyF3d");
-    if (!sec || !A || !B || A.guid === B.guid) return;
-    // First-Born mode, as Faces' Their children worked it out: the children are a copy of the couple's eldest
-    const pk = [A.guid, B.guid].sort().join(), fb = fbState[current], fbKid = fb && !fb.fix ? fbEldest(A, B) : null;
-    if (!panel.f3d || panel.f3d.pair !== A.guid + B.guid)
-      panel.f3d = {pair: A.guid + B.guid, seed: 1 + Math.floor(Math.random() * 1e9), sex: "", style: "", pins: {}, twins: false, firstborn: "", outfit: "everyday", pose: "", expr: ""};
-    const want = fbKid && f3dFb[pk] === fbKid.guid ? fbKid.guid : "";
-    if (panel.f3d.firstborn !== want) { panel.f3d.firstborn = want; panel.f3d.data = null; }
-    if (!fbState[current]) api(`/api/hood/${encodeURIComponent(current)}/firstborn`).then(r => { fbState[current] = r || {}; if (panel?.kind === "baby") renderPanel(); }).catch(() => {});
-    sec.outerHTML = f3dHtml(A, B)
-      + (fbKid && !$("#fbMode") ? `<label class="fb-mode"><input type="checkbox" id="studioFb"${want ? " checked" : ""}> <b>First-Born mode:</b> show the likely first baby of your next play session, a copy of ${esc(fbKid.first)}</label>` : "");
-    $("#studioFb") && ($("#studioFb").onchange = e => { f3dFb[pk] = e.target.checked ? fbKid.guid : ""; renderPanel(); });
-    f3dWire(A, B);
-    if (panel.f3dGo) { panel.f3dGo = false; f3dLoad(A, B); }
-    // (step 5) both parents and this roll's child (and twin) in Scene, as Babies has them; any age from there
-    if (f3dAble(A) && f3dAble(B)) {
-      $("#dActions").insertAdjacentHTML("beforeend", `<button type="button" class="btn small primary" id="studioKidsScene" title="Pose them with this possible child in Scene">Open in Scene</button>`);
-      $("#studioKidsScene").onclick = () => {
-        const st = panel.f3d || {}, kid = k => ({a: A.guid, b: B.guid, seed: st.seed || 1, sex: st.sex || (st.style && st.styleSex) || "", style: st.style || "", outfit: st.outfit && st.outfit !== "everyday" ? st.outfit : "",
-          oseed: st.oseed || 0, pin: (f3dPinParam(st, A, B) || "").replace(/^-+$/, ""), twins: !!st.twins, firstborn: st.firstborn || "",
-          carrier: A.gender === B.gender ? (babyCarrier[[A.guid, B.guid].sort().join()] || "") : "", k});
-        Studio.scene({guids: [A.guid, B.guid], kids: [kid("k1"), ...(st.twins && !st.firstborn ? [kid("t1")] : [])]});
-      };
-    }
+    if (!$("#babyF3d") || !A || !B || A.guid === B.guid || !f3dAble(A) || !f3dAble(B)) return;
+    // (step 5) both parents and this roll's child (and twin) in Scene, as Babies has them; any age from there. On the
+    // 3D card (Part 7), since it takes this child.
+    $("#babyF3d .f3d-head").insertAdjacentHTML("beforeend", `<button type="button" class="btn small primary" id="studioKidsScene" title="Pose them with this possible child in Scene">Pose in Scene</button>`);
+    $("#studioKidsScene").onclick = () => {
+      const st = panel.f3d || {}, kid = k => ({a: A.guid, b: B.guid, seed: st.seed || 1, sex: st.sex || (st.style && st.styleSex) || "", style: st.style || "", outfit: st.outfit && st.outfit !== "everyday" ? st.outfit : "",
+        oseed: st.oseed || 0, pin: (f3dPinParam(st, A, B) || "").replace(/^-+$/, ""), twins: !!st.twins, firstborn: st.firstborn || "",
+        carrier: A.gender === B.gender ? (babyCarrier[[A.guid, B.guid].sort().join()] || "") : "", k});
+      Studio.scene({guids: [A.guid, B.guid], kids: [kid("k1"), ...(st.twins && !st.firstborn ? [kid("t1")] : [])]});
+    };
   };
 
   // (B, 11 Dec) a photo Sim as a parent in Babies: listed under My photo Sims in both pickers. The colour chances and
@@ -301,10 +225,13 @@
     if (!P || !Q || P.id === Q.id) card.innerHTML = `<p class="hint">Choose two different Sims.</p>`;
     else if (young) card.innerHTML = `<div class="parents">${who(P)}<span class="plus">+</span>${who(Q)}</div><p class="hint">${esc(young.first)} is too young to be a parent. Choose a teen or older Sim.</p>`;
     else card.innerHTML = `<div class="parents">${who(P)}<span class="plus">+</span>${who(Q)}</div>`
-      + `<section class="f3d-hero" id="babyPhotoF3d" aria-label="3D faces"><h3>See their children in 3D</h3>`
+      + `<section class="f3d-hero" id="babyPhotoF3d" aria-labelledby="babyPhotoH"><h3 id="babyPhotoH">Their children in 3D</h3>`
       + `<p class="lead">A possible child, made from both faces the way the game mixes them, with the photo Sim's colours as their genes. It opens in Scene, where Another child rolls again.</p>`
-      + `<div class="f3d-bar"><button class="btn primary big" id="babyPhotoScene" type="button">Open in Scene</button></div>`
+      + `<div class="f3d-bar"><button class="btn primary big" id="babyPhotoScene" type="button">Pose in Scene</button></div>`
       + `<p class="hint">Colour chances, face parts and hidden genes need genes from a save, so they're shown only for two Sims from your neighbourhood.</p></section>`;
+    // (Part 7) the save Sims' children in 3D and their warnings go: this card takes their place
+    if ($("#babyF3d")) { f3dCloseViews(); $("#babyF3d").remove(); }
+    $("#dBody .baby-warn")?.remove();
     $("#dBody").querySelector(".baby-card, :scope > p.hint:not(.studio-across)")?.replaceWith(card);
     if (!$("#dBody").contains(card)) $("#dBody").append(card);
     card.querySelectorAll("[data-open-sim]").forEach(b => b.onclick = () => openPanel({kind: "sim", guid: b.dataset.openSim}));
@@ -315,14 +242,14 @@
     return true;
   }
 
-  // ---- Pose in Studio on a Sim's page and a household page
+  // ---- Pose in Scene on a Sim's page and a household page
   const simPanel = renderSimPanel;
   renderSimPanel = function () {
     simPanel();
     const s = simsByGuid().get(panel?.guid || "");
     if (!s || !f3dAble(s) || panel.kind !== "sim") return;
     const btn = $("#dActions").querySelector("[data-faces3d]");
-    btn?.insertAdjacentHTML("afterend", `<button class="btn small" type="button" data-studio-scene="${s.guid}" title="Pose ${esc(s.first)} in Scene">Pose in Studio</button>`);
+    btn?.insertAdjacentHTML("afterend", `<button class="btn small" type="button" data-studio-scene="${s.guid}" title="Pose ${esc(s.first)} in Scene">Pose in Scene</button>`);
     keptStrip(s);
   };
   // (step 8, G7) pictures from Scene kept with this Sim: shown on their page, with Remove (and Undo); never in the game
@@ -357,23 +284,12 @@
     const f = panel?.kind === "family" && famById(panel.id);
     const who = f ? f.members.map(g => simsByGuid().get(g)).filter(x => x && f3dAble(x)) : [];
     if (!who.length) return;
-    $("#dActions").insertAdjacentHTML("beforeend", `<button class="btn small" type="button" data-studio-scene="${who.map(x => x.guid).join(",")}" title="Pose the household together in Scene">Pose in Studio</button>`);
+    $("#dActions").insertAdjacentHTML("beforeend", `<button class="btn small" type="button" data-studio-scene="${who.map(x => x.guid).join(",")}" title="Pose the household together in Scene">Pose in Scene</button>`);
   };
-  // (0.34) a couple's row in Relationships: their possible babies in 3D, beside the Baby planner
-  const relsPanel = renderRelsPanel;
-  renderRelsPanel = function () {
-    relsPanel();
-    $("#dBody")?.querySelectorAll("[data-baby-open]").forEach(b => {
-      const [a, c] = b.dataset.babyOpen.split(","), A = simsByGuid().get(a), B = simsByGuid().get(c);
-      if (!A || !B || !f3dAble(A) || !f3dAble(B)) return;
-      b.insertAdjacentHTML("afterend", ` <button class="btn link small" type="button" data-studio-babies="${a},${c}" title="Their possible babies in 3D, in Studio">Their babies in 3D</button>`);
-    });
-  };
+  // (Part 7: Relationships' "Their babies in 3D" link went: Their children opens Babies, whose 3D starts by itself)
   $("#drawer").addEventListener("click", e => {
     const b = e.target.closest("[data-studio-scene]");
     if (b) Studio.scene({guids: b.dataset.studioScene.split(",")});
-    const bb = e.target.closest("[data-studio-babies]");
-    if (bb) { const [a, c] = bb.dataset.studioBabies.split(","); openPanel({kind: "faces", a, b: c, mode: "kids", f3dGo: true}); }   // (straight to their possible children in 3D, as the Baby planner's own link does)
   });
 
   // ---- one 3D context for every face on Faces and Babies (R3)
@@ -473,15 +389,10 @@
     return share(canvas, stage, ref);
   };
 
-  // ---- tours and What's new: steps that lit up 3D faces or the Baby planner light up Studio instead
-  const redirect = o => {
-    if (Array.isArray(o)) return o.forEach(redirect);
-    if (!o || typeof o !== "object") return;
-    if (typeof o.at === "string") o.at = o.at.replace(/#facesBtn|#babyBtn/g, "#studioBtn");
-    if (typeof o.title === "string") o.title = o.title.replace(/^3D [Ff]aces$/, "Studio: Faces").replace(/^Baby planner$/, "Studio: Babies");
-    for (const v of Object.values(o)) if (v && typeof v === "object") redirect(v);
-  };
-  redirect(TOURS); redirect(WHATS_NEW);
+  // ---- the family tour: Scene after Faces and Babies
+  const famTour = TOURS.family?.steps, famAt = famTour ? famTour.findIndex(s => s.title === "More") : -1;
+  if (famAt >= 0 && !famTour.some(s => s.at === "#sceneBtn"))
+    famTour.splice(famAt + 1, 0, {at: "#sceneBtn", title: "Scene", text: "Pose Sims together with the game's furniture, lots and animations, and save pictures. <b>Pose in Scene</b> on Faces, Babies and a Sim's page brings them in."});
 
   api("/api/studio/info").then(r => {
     Studio.version = r.version;

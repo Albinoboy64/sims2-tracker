@@ -132,7 +132,7 @@
       ok(cols() === before && !qa("#grid .simlink").some(b => b.firstChild.textContent === "Tina"), "Back to the usual view didn't reset");
     });
 
-    const tools = ["liveBtn", "chalBtn", "rotBtn", "recentBtn", "bdayBtn", "treeBtn", "relBtn", "babyBtn", "partnerBtn", "picsBtn", "statsBtn",
+    const tools = ["liveBtn", "chalBtn", "rotBtn", "recentBtn", "bdayBtn", "treeBtn", "relBtn", "facesBtn", "babyBtn", "partnerBtn", "picsBtn", "statsBtn",
                    "guidesBtn", "lotsBtn", "mapBtn", "famousBtn", "ccBtn", "healthBtn", "verBtn", "settingsBtn", "helpBtn"];
     for (const id of tools) {
       await check(`${(q("#" + id).getAttribute("aria-label") || (q("#" + id).querySelector(".lbl") || q("#" + id).childNodes[0]).textContent).replace(/[^ -~]/g, "").trim()} opens, shows every tab and closes`, async () => {
@@ -725,10 +725,12 @@
       ok(!q("#hovercard").classList.contains("show"), "a peek card showed over the table");
     });
 
-    await check("R9: 3D Faces opens from the side bar and from a Sim's page, with the Baby Planner's menus", async () => {
+    await check("R9: Faces opens from the side bar and from a Sim's page, with Babies' menus", async () => {
+      ok(q("#studioGroup #facesBtn") && q("#studioGroup #babyBtn") && !q("#facesBtn").hidden && !q("#babyBtn").hidden, "Faces and Babies aren't in the side bar's Studio group");
       q("#facesBtn").click();
       await until(() => q("#facesA"), "the Sim picker");
       ok(/Choose a Sim/.test(q("#dBody").textContent), "no prompt before a Sim is chosen");
+      eq(q("#dName").textContent, "Faces", "the heading");
       const adult = data.sims.find(x => f3dAble(x)), child = data.sims.find(x => !x.dead && x.age === "Child");
       ok(adult, "no adult in the test neighbourhood");
       ok(!child || [...q("#facesA").options].some(o => o.value === child.guid), "a child isn't offered (every age since 7.74)");
@@ -736,9 +738,31 @@
       openPanel({kind: "sim", guid: adult.guid, tab: "overview"});
       await until(() => q(`#dActions [data-faces3d="${adult.guid}"]`), "See in 3D");
       q(`#dActions [data-faces3d="${adult.guid}"]`).click();
-      await until(() => panel?.kind === "faces" && q("#facesA").value === adult.guid, "3D Faces with that Sim");
+      await until(() => panel?.kind === "faces" && q("#facesA").value === adult.guid, "Faces with that Sim");
       const st = {outfit: "formal", expr: "smile", pose: "down", data: {expressions: {smile: {}}, poses: ["down"]}};
       ok(/value="formal" selected/.test(f3dOutfitSel(st)) && /value="smile" selected/.test(f3dExprSel(st)) && /value="down" selected/.test(f3dPoseSel(st)), "the shared menus");
+      await closeAll();
+    });
+
+    await check("Part 7: Faces' Their children waits for a second Sim, says why, then opens Babies with the two", async () => {
+      const A = simsByGuid().get("0000a001"), B = simsByGuid().get("0000a002");
+      openPanel({kind: "faces", a: A.guid});
+      await until(() => q("#facesKids"), "Their children on Faces");
+      eq(q("#facesKids").getAttribute("aria-disabled"), "true", "Their children works with one Sim");
+      ok(/second Sim/.test(q("#facesKids").title), "its tooltip doesn't say why: " + q("#facesKids").title);
+      ok(!q("#dBody .faces-mode, #f3dStudioBtn"), "the old Side by side / Their children chips or the Photo studio are back");
+      ok(/Bigger view shows the whole body/.test(q("#dBody").textContent), "no hint naming what Bigger view has");
+      q("#facesKids").click(); await sleep(50);
+      eq(panel.kind, "faces", "a Their children that's off opened something");
+      q("#facesB").value = B.guid; q("#facesB").dispatchEvent(new Event("change"));
+      await until(() => q("#facesKids") && !q("#facesKids").hasAttribute("aria-disabled"), "Their children on with two Sims");
+      q("#facesKids").click();
+      await until(() => panel?.kind === "baby" && panel.a === A.guid && panel.b === B.guid, "Babies with the same two");
+      eq(q("#dName").textContent, "Babies", "the heading");
+      ok(q("#babyF3d") && !q("#babyTo3d") && !/Show 3D faces/.test(q("#dBody").textContent), "Babies should start their children in 3D by itself, with no Show 3D faces");
+      await until(() => panel.f3d?.busy || panel.f3d?.data || panel.f3d?.msg, "their children in 3D starting by itself (after a 400 ms pause)");
+      openPanel({kind: "faces", a: A.guid, b: B.guid, mode: "kids"});   // an old link to 3D faces' Their children
+      await until(() => panel?.kind === "baby", "an old Their children link opening Babies");
       await closeAll();
     });
 
@@ -854,7 +878,7 @@
       eq(odds(A, charlatan, "hair"), [["Black", 50], ["Brown", 50]], "made from Arthur alone");
     });
 
-    await check("the Baby Planner's First-Born note shows each state, and First-Born mode only with a shared child", async () => {
+    await check("Babies' First-Born note shows each state, and First-Born mode only with a shared child", async () => {
       const A = simsByGuid().get("0000a001"), B = simsByGuid().get("0000a002");
       const links = {extender: "https://github.com/LazyDuchess/TS2-Extender", rpc: "https://db.modthesims.info/d/648220"};
       const base = {install: "C:/Games/The Sims 2 Legacy Collection", tsbin: "C:/x/EP9/TSBin", links, confirmed: false};
@@ -1135,25 +1159,32 @@
       ok(steps.length >= 8, "fewer steps than expected: " + steps.length);
     });
 
-    await check("3D faces: parent 1, pins, twins and First-Born mode show as the server sends them", async () => {
+    await check("Babies: their children in 3D start by themselves; parent 1, pins, twins and First-Born mode show as the server sends them", async () => {
       const A = simsByGuid().get("0000a001"), B = simsByGuid().get("0000a002");
-      openPanel({kind: "baby"});
-      await until(() => q("#babyA"), "the Baby Planner");
-      [panel.a, panel.b] = [A.guid, B.guid]; renderPanel();
-      await until(() => /No First-Born fix found/.test(q("#fbNote")?.textContent || ""), "the First-Born note (no fix in the test game)");
-      ok(q("#fbMode"), "First-Born mode isn't offered");
-      ok(q("#babyTo3d") && q('.baby-card .jump [data-jump="babyF3d"]') && q('.baby-card .jump [data-jump="babyColours"]'), "no 3D button or jump bar in the Baby Planner");
-      // (7.74) the children in 3D are in 3D faces now, as its Their children view
-      q("#babyTo3d").onclick = null; openPanel({kind: "faces", a: A.guid, b: B.guid, mode: "kids"});
-      await until(() => q("#f3dSex") && q('[data-faces-mode="kids"].on'), "3D faces showing Their children");
+      const real = window.api;
+      let started = 0;
+      // (Part 7) the 3D starts by itself: held here at "reading the game's files" until the results are put in by hand
+      window.api = async (path, body) => path.startsWith("/api/face3d/status") ? (started++, {state: "reading", progress: {pct: 40, text: "Reading the game's 3D files"}}) : real(path, body);
+      try {
+        openPanel({kind: "baby"});
+        await until(() => q("#babyA"), "Babies");
+        [panel.a, panel.b] = [A.guid, B.guid]; panel.f3d = null; renderPanel();
+        await until(() => /No First-Born fix found/.test(q("#fbNote")?.textContent || ""), "the First-Born note (no fix in the test game)");
+        ok(q("#fbMode") && qa("#dBody input[type=checkbox]").filter(x => /First-Born mode/.test(x.closest("label")?.textContent || "")).length === 1, "First-Born mode isn't offered once");
+        await until(() => started && qa("#babyF3d [data-f3d-wait] .prog").length === 7 && /40%/.test(q("#babyF3d [data-f3d-wait]").textContent), "a place for each face, each with the progress");
+        ok(q("#babyF3d").compareDocumentPosition(q(".baby-card")) & Node.DOCUMENT_POSITION_FOLLOWING, "the 3D isn't straight under the couples");
+        ok(!q('.baby-card .jump [data-jump="babyF3d"]') && q('.baby-card .jump [data-jump="babyColours"]'), "the jump bar");
+        ok(!/ℹ️/.test(q("#dBody").textContent), "an emoji on a fold heading");
+      } finally { window.api = real; }
       const kid = (sex, extra = {}) => ({seed: 5, sex, hair: "Black", eyes: "dkbrown", eye_name: "Dark Brown", skin: 1, skin_name: "Light", brow: "combed",
         custom: {}, carries: {hair: "Blond", eyes: ""}, style: null, regions: {nose: "B", brow: "A", mouth: "A", eyes: "B", jaw: "A", ears: "A", cheekbones: "B", cheeks: "A"},
         dominant: ["nose"], dna: {}, stages: [], ...extra});
+      panel.f3d = {...panel.f3d, busy: false};   // (the held load sees a new state and lets go)
       panel.f3d.data = {...kid("f"), parents: [null, null], styles: [], expressions: {}, poses: [], outfit: "everyday", parent1: "B",
         single_parent: {on: false}, first_born: false, twin: kid("m")};
       panel.f3d.twins = true; renderPanel();
       await until(() => q(".f3d-desc"), "the 3D results");
-      const out = q("#f3dOut").textContent;
+      const out = q("#f3dOut").textContent + q("#f3dDesc").textContent;
       ok(/Beatrice\s*Carries the baby/.test(q(".f3d-par").textContent) && !/Parent [12]/.test(out), "Beatrice isn't shown as carrying the baby (in plain words)");
       const caps = qa(".f3d-par figcaption").map(c => Math.round(c.getBoundingClientRect().top)), tiles = qa(".f3d-par figure > :first-child").map(c => Math.round(c.getBoundingClientRect().top));
       ok(caps.length === 2 && caps[0] === caps[1] && tiles[0] === tiles[1], `the parent tiles don't line up (faces at ${tiles}, names at ${caps})`);
@@ -1162,27 +1193,36 @@
       panel.f3d.data = {...panel.f3d.data, baby: {skin: ["Light", "#c79378"], eyes: ["Green", "#355b4e"]}}; renderPanel();
       await until(() => q(".f3d-desc"), "the 3D results again");
       ok(!q(".f3d-baby, .f3d-babybox"), "the Baby tile is still in the row of children (v6.86 took it out)");
-      ok(/As a baby: light skin and green eyes/.test(q("#f3dOut").textContent), "the baby's colours aren't said under the faces");
+      ok(/As a baby: light skin and green eyes/.test(q("#f3dDesc").textContent), "the baby's colours aren't said under the faces");
       eq(q(".f3d-kids").style.getPropertyValue("--n"), "0", "the row of children counts a Baby tile");
       eq(qa("[data-f3d-pin]").length, 6, "six face parts to pin");
       ok(q("#f3dTwins")?.checked, "the twins box isn't ticked");
-      eq(qa(".f3d-group .f3d-glabel").map(t => t.textContent), ["Child", "View"], "the 3D toolbar isn't in Child and View groups");
-      ok(q(".f3d-group #f3dRoll") && q(".f3d-group #f3dExpr") && q("#f3dRoll").closest(".f3d-group") !== q("#f3dExpr").closest(".f3d-group"), "Another child and Expression are in the same group");
+      eq(qa(".f3d-group .f3d-glabel").map(t => t.textContent), ["Child", "View"], "the 3D toolbar isn't in Child and View rows");
+      ok(q(".f3d-group #f3dRoll") && q(".f3d-group #f3dExpr") && q("#f3dRoll").closest(".f3d-group") !== q("#f3dExpr").closest(".f3d-group"), "Another child and Expression are in the same row");
+      // (Part 7) the rest under More: outfit, twins, head pose, real sizes, Create-a-Sim view, face parts
+      ok(["#f3dSex", "#f3dStyle"].every(s => q(s)?.closest(".f3d-group") === q("#f3dRoll").closest(".f3d-group")), "Girl or boy, Hairstyle and Another child aren't one row");
+      ok(["#f3dBig", "#f3dSave", "#f3dMoreBtn"].every(s => q(s)?.closest(".f3d-group") === q("#f3dExpr").closest(".f3d-group")), "Bigger view, Save picture and More aren't in the view row");
+      ok(["#f3dOutfit", "#f3dDress", "#f3dTwins", "#f3dPose", "#f3dReal", "#f3dCas", "[data-f3d-pin]"].every(s => q("#f3dMoreBox " + s)), "something's missing under More");
+      ok(!/⤢/.test(q("#f3dBig").textContent), "Bigger view's button keeps its symbol");
+      const wasHidden = q("#f3dMoreBox").hidden;
+      q("#f3dMoreBtn").click();
+      ok(q("#f3dMoreBox").hidden !== wasHidden && q("#f3dMoreBtn").getAttribute("aria-expanded") === String(wasHidden), "More doesn't open and close");
+      q("#f3dMoreBtn").click();
       panel.f3d.pins = {0: B.guid, 4: A.guid};
       eq(f3dPinParam(panel.f3d, A, B), "1---2-", "pins are sent as the game's parent 1 / parent 2");
       panel.f3d.firstborn = f3dFb[[A.guid, B.guid].sort().join()] = "0000a003";
-      ok(q("#facesFb"), "First-Born mode isn't offered in 3D faces");
+      ok(q("#fbMode"), "First-Born mode isn't offered in Babies");
       panel.f3d.data = {...panel.f3d.data, first_born: true, twin: null, regions: {}};
       renderPanel();
       await until(() => /a copy of Clara/.test(q(".f3d-hero")?.textContent || ""), "the First-Born label");
       ok(!q("#f3dRoll") && !q("#f3dTwins") && !q("[data-f3d-pin]"), "no rolls, twins or pins for the First-Born copy");
-      ok(q("#facesFb").checked, "First-Born mode isn't ticked in 3D faces");
+      ok(q("#fbMode").checked, "First-Born mode isn't ticked in Babies");
       f3dFb[[A.guid, B.guid].sort().join()] = "";
       panel.f3d = null;
       await closeAll();
     });
 
-    await check("3D faces: the page decodes the game's textures exactly as face3d.dxt_decode does", async () => {
+    await check("Faces: the page decodes the game's textures exactly as face3d.dxt_decode does", async () => {
       // blocks and the RGBA face3d.dxt_decode gives for them (DXT1 with 4 colours, DXT1 with see-through, DXT5, DXT3)
       const cases = {"d1":[[0,248,31,0,228,27,170,85],[255,0,0,255,0,0,255,255,170,0,85,255,85,0,170,255,85,0,170,255,170,0,85,255,0,0,255,255,255,0,0,255,170,0,85,255,170,0,85,255,170,0,85,255,170,0,85,255,0,0,255,255,0,0,255,255,0,0,255,255,0,0,255,255]],"d1t":[[31,0,0,248,228,255,0,0],[0,0,255,255,255,0,0,255,127,0,127,255,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,255,255,0,0,255,255,0,0,255,255,0,0,255,255,0,0,255,255,0,0,255,255,0,0,255,255,0,0,255,255]],"d5":[[255,0,136,198,250,0,0,0,0,248,31,0,228,27,170,85],[255,0,0,255,0,0,255,0,170,0,85,218,85,0,170,182,85,0,170,145,170,0,85,109,0,0,255,72,255,0,0,36,170,0,85,255,170,0,85,255,170,0,85,255,170,0,85,255,0,0,255,255,0,0,255,255,0,0,255,255,0,0,255,255]],"d3":[[16,50,84,118,152,186,220,254,0,248,31,0,228,27,170,85],[255,0,0,0,0,0,255,17,170,0,85,34,85,0,170,51,85,0,170,68,170,0,85,85,0,0,255,102,255,0,0,119,170,0,85,136,170,0,85,153,170,0,85,170,170,0,85,187,0,0,255,204,0,0,255,221,0,0,255,238,0,0,255,255]]};
       for (const [name, fmt] of [["d1", 4], ["d1t", 4], ["d5", 8], ["d3", 5]]) {
@@ -1714,7 +1754,7 @@
       openPanel({kind: "settings"});
       await until(() => q('#dBody [data-pref="startToday"]'), "Open on Today in Settings");
       const labels = qa("#rail .rail-item .lbl").map(x => x.textContent);
-      ok(labels.includes("Family tree") && labels.includes("Baby planner") && labels.includes("Find a partner") && labels.includes("3D faces"), "sentence case: " + labels.join(", "));
+      ok(labels.includes("Family tree") && labels.includes("Babies") && labels.includes("Find a partner") && labels.includes("Faces"), "sentence case: " + labels.join(", "));
       await closeAll();
     });
 
@@ -2054,107 +2094,35 @@
       await closeAll();
     });
 
-    await check("7.73: the photo studio puts both Sims in, each with their own pose", async () => {
+    await check("Part 7: the bigger view's words, a bar while the whole body loads, and a graphics card reset", async () => {
       const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a.buffer)));
       const stage = {face: {pos: b64(new Float32Array([0, 0, 1.5, 0.1, 0, 1.5, 0, 0, 1.7])), uv: b64(new Float32Array([0, 0, 1, 0, 0, 1])),
-                            tri: b64(new Uint16Array([0, 1, 2]))}, tex: [], hair: null, stances: ["stand", "relaxed"], stance: "stand",
-                     pairs: [["hug", "Hug", 0.42, "ab"]],
-                     studio: [["auskel", -1, 0, 0, 0, 0, 1, 0, 0, 0], ["head", 0, 7, 0, 0, 0, 1, 0, 0, 1.6]]};
-      const sims = data.sims.filter(s => s.age === "Adult").slice(0, 2);
-      const asked = [];
-      const d = {expressions: {smile: {}}, fetchSim: async (guid, extra) => {
-        const stance = (extra.match(/stance=([\w-]+)/) || [])[1] || "";
-        asked.push([sims.findIndex(s => s.guid === guid), stance]); return {face: {...stage, stance: stance || "stand"}}; }};
-      f3dStudio(d, sims);
-      await until(() => !q("#f3dStudioWait") && q("#f3dStudioPose"), "the studio to be ready");
-      eq(asked, [[0, ""], [1, ""]], "both Sims asked for, in Standing");
-      ok(q("#lbTitle").textContent.includes("photo studio"), "the title says what it is");
-      eq([...document.querySelectorAll("[data-studio-pick]")].map(b => b.textContent), sims.map(s => s.first), "a chip for each Sim");
-      q('[data-studio-pick="1"]').click();
-      q("#f3dStudioPose").value = "relaxed"; q("#f3dStudioPose").dispatchEvent(new Event("change"));
-      await until(() => asked.length === 3 && !q("#f3dStudioPose")?.disabled, "the second Sim's new pose");
-      eq(asked[2], [1, "relaxed"], "only that Sim asked for again");
-      ok(q("#f3dStudioMove") && q("#f3dStudioReset") && q("#f3dStudioSave"), "Move, Reset pose and Save picture");
-      // 7.79: the picture and its 3D view are kept when a hand shape or the points shown change
-      const cv0 = q("#f3dStudioCv");
-      q("#f3dStudioHands").value = "fist"; q("#f3dStudioHands").dispatchEvent(new Event("change"));
-      q('[data-studio-points="body"]').click();
-      ok(q("#f3dStudioCv") === cv0, "the 3D view was made again for a hand shape");
-      // 7.79: who leads an interaction is said, and Swap roles hands the lead to the other Sim
-      ok(q("#f3dStudioSwap"), "no Swap roles button");
-      eq(q("#f3dStudioLead").textContent, `${sims[1].first} leads, ${sims[0].first} answers.`, "who leads");
-      q("#f3dStudioSwap").click();
-      await until(() => q("#f3dStudioLead")?.textContent === `${sims[0].first} leads, ${sims[1].first} answers.`, "the lead to swap");
-      // moving round the scene: the head's handle follows the view
-      const cv = q("#f3dStudioCv"), head = () => { const h = q('[data-handle="head"]'); return [parseFloat(h.style.left), parseFloat(h.style.top)]; };
-      const near = (a, b, what, tol = 1.5) => ok(Math.abs(a[0] - b[0]) <= tol && Math.abs(a[1] - b[1]) <= tol, `${what}: ${a} against ${b}`);
-      const start = head();
-      cv.focus(); cv.dispatchEvent(new KeyboardEvent("keydown", {key: "d", bubbles: true}));
-      near(head(), [start[0] - 40, start[1]], "D slides the view (what's in it goes left)");
-      cv.dispatchEvent(new PointerEvent("pointerdown", {button: 2, clientX: 100, clientY: 100, pointerId: 7, bubbles: true}));
-      cv.dispatchEvent(new PointerEvent("pointermove", {clientX: 130, clientY: 90, pointerId: 7, bubbles: true}));
-      cv.dispatchEvent(new PointerEvent("pointerup", {pointerId: 7, bubbles: true}));
-      near(head(), [start[0] - 10, start[1] - 10], "a right-drag slides it with the pointer");
-      const before = head(), r = cv.getBoundingClientRect(), ox = cv.offsetLeft, oy = cv.offsetTop;
-      cv.dispatchEvent(new WheelEvent("wheel", {deltaY: -100, clientX: r.left + before[0] - ox, clientY: r.top + before[1] - oy, bubbles: true, cancelable: true}));
-      near(head(), before, "zooming keeps the point under the pointer where it is");
-      q('[data-studio-view="top"]').click();
-      ok(Math.hypot(head()[0] - before[0], head()[1] - before[1]) > 2, "Top looks from above");
-      cv.dispatchEvent(new KeyboardEvent("keydown", {key: "Home", bubbles: true}));
-      near(head(), start, "Home goes back to the starting view");
-      cv.dispatchEvent(new KeyboardEvent("keydown", {key: "=", bubbles: true}));
-      ok(Math.hypot(head()[0] - start[0], head()[1] - start[1]) > 0.5, "+ zooms (the studio's tooltips promise it)");
-      q("#f3dStudioFront").click();
-      near(head(), start, "Reset view");
-      // 7.80: a graphics card reset (forced here) gives the picture back, and the Sims keep their poses
-      const gl = cv.getContext("webgl"), lose = gl.getExtension("WEBGL_lose_context");
+                            tri: b64(new Uint16Array([0, 1, 2]))}, tex: [], hair: null};
+      const A = data.sims.find(s => s.age === "Adult") || data.sims[0];
+      let release = null;
+      const d = {parents: [stage], stages: [], expressions: {}, fetchWhole: () => new Promise(r => { release = () => r({parents: [stage], stages: []}); })};
+      f3dBig(d, A, A, "p0");
+      await until(() => q("#f3dBigReset"), "the bigger view");
+      eq(q("#f3dBigReset").textContent, "Starting view", "the reset button");
+      ok(/Zoom in \(or press \+\)/.test(q('[data-f3d-zoom="1"]').title) && /Zoom out \(or press −\)/.test(q('[data-f3d-zoom="-1"]').title), "the zoom tooltips");
+      ok(qa("#lbStages button[title]").every(b => b.title.split(/\s+/).length <= 12), "a tooltip longer than 12 words");
+      // the whole body, held: what's happening is said over the picture, with a bar, until it comes
+      q("#f3dWhole").click();
+      await until(() => q("#f3dBigBusy .prog") && /Loading the whole body/.test(q("#f3dBigBusy").textContent), "the loading bar over the picture");
+      release();
+      await until(() => q("#f3dWhole")?.getAttribute("aria-pressed") === "true" && !q("#f3dBigBusy"), "the whole body, and the bar gone");
+      // 7.80: a graphics card reset (forced here) gives the picture back; 7.81: one taken away for good is made again
+      const cv = q("#f3dBigCv"), gl = cv.getContext("webgl"), lose = gl.getExtension("WEBGL_lose_context");
       ok(lose, "the browser can't be asked to lose the graphics card (WEBGL_lose_context)");
-      {
-        const px = () => { const p = new Uint8Array(4); gl.readPixels(cv.width >> 1, cv.height >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p); return [...p]; };
-        const was = px(), at = head();
-        let lost = false;
-        cv.addEventListener("webglcontextlost", () => { lost = true; }, {once: true});
-        lose.loseContext();
-        await until(() => lost, "the graphics card to be lost");   // (the view asks to keep it as the browser says so)
-        lose.restoreContext();
-        await until(() => !gl.isContextLost(), "the graphics card back");
-        await sleep(50);
-        eq(px(), was, "the picture drawn again (its background)");
-        near(head(), at, "the Sim's handles where they were");
-        ok(f3dStudioView && q("#f3dStudioCv") === cv, "the same studio view kept");
-      }
-      // 7.81: a picture the browser takes away for good (too many 3D pictures on the page) is made again on a fresh
-      // canvas, with the Sims where they were
-      {
-        const was = f3dStudioView, at = head();
-        lose.loseContext();   // (never given back here, as the browser does with the oldest picture)
-        await until(() => f3dStudioView && f3dStudioView !== was && q("#f3dStudioCv") !== cv
-                     && !q("#f3dStudioCv").getContext("webgl").isContextLost(), "the studio's picture to be made again", 4000);
-        near(head(), at, "the Sim's handles where they were after the picture is made again");
-      }
-      // 7.80: a double click on a piece of furniture centres the view on it
-      const real = window.api;
-      window.api = async (path, body) => path.startsWith("/api/face3d/object/") ? {label: "Rug", use: "", slots: [], item: "rug",
-        body: {parts: [{mesh: {pos: b64(new Float32Array([-0.6, -0.4, 0, 0.6, -0.4, 0, 0, 0.4, 0])), uv: b64(new Float32Array(6)), tri: b64(new Uint16Array([0, 1, 2]))}, tex: []}]}}
-        : real(path, body);
-      try {
-        const add = q("#f3dStudioAdd"); add.value = add.querySelector("option[value]:not([value=''])").value; add.dispatchEvent(new Event("change"));
-        await until(() => f3dStudioView?.projectSlot && q("#f3dStudioCv") && !q("#f3dStudioAdd")?.disabled && f3dStudioView.projectSlot([0, 0, 0.4], 2), "the furniture in the view");
-        const cv2 = q("#f3dStudioCv"), mid = () => f3dStudioView.projectSlot([0, 0, 0.4], 2);
-        const m0 = mid();
-        cv2.dispatchEvent(new MouseEvent("dblclick", {clientX: cv2.getBoundingClientRect().left + m0.x, clientY: cv2.getBoundingClientRect().top + m0.y, bubbles: true}));
-        near([mid().x, mid().y], [cv2.clientWidth / 2, cv2.clientHeight / 2], "the furniture's middle in the middle of the picture", 2);
-        // 7.80: Save picture draws it again at least 1080 pixels tall
-        const toBlob = HTMLCanvasElement.prototype.toBlob, click = HTMLAnchorElement.prototype.click;
-        let saved = null;
-        HTMLCanvasElement.prototype.toBlob = function (cb) { saved = [this.width, this.height]; cb(new Blob(["x"])); };
-        HTMLAnchorElement.prototype.click = function () {};
-        try {
-          q("#f3dStudioSave").click();
-          await until(() => saved, "the picture to be saved");
-        } finally { HTMLCanvasElement.prototype.toBlob = toBlob; HTMLAnchorElement.prototype.click = click; }
-        ok(saved[1] >= 1080 && Math.abs(saved[0] - Math.round(saved[1] * 264 / 320)) <= 1, `saved at ${saved}: at least 1080 pixels tall, the picture's shape`);
-      } finally { window.api = real; }
+      let lost = false;
+      cv.addEventListener("webglcontextlost", () => { lost = true; }, {once: true});
+      lose.loseContext();
+      await until(() => lost, "the graphics card to be lost");
+      lose.restoreContext();
+      await until(() => !gl.isContextLost(), "the graphics card back");
+      ok(q("#f3dBigCv") === cv, "the same picture kept after a reset");
+      lose.loseContext();   // (never given back here, as the browser does with the oldest picture)
+      await until(() => q("#f3dBigCv") && q("#f3dBigCv") !== cv && !q("#f3dBigCv").getContext("webgl").isContextLost(), "the picture to be made again", 4000);
       await closeAll();
     });
 
@@ -2213,7 +2181,7 @@
         eq(q("#modsNote").innerHTML, "", "no install note on the main screen");
         const gm = gmManageHtml(fbState[current]);
         ok(/Install it for me/.test(gm) && /hasn't been tried with this copy/.test(gm), "Game mods offers it and says it hasn't been tried");
-        ok(/data-gm="doit"/.test(fbNoteHtml(fbState[current], {}, {})) && /not tried with this copy/.test(fbNoteHtml(fbState[current], {}, {})), "the Baby Planner offers it");
+        ok(/data-gm="doit"/.test(fbNoteHtml(fbState[current], {}, {})) && /not tried with this copy/.test(fbNoteHtml(fbState[current], {}, {})), "Babies offers it");
         let doing = gmDoIt();
         await until(() => q("#ask").open && /hasn't been tried with this copy/.test(q("#askTitle")?.textContent || ""), "the warning");
         ok(/2 December 2026/.test(q("#ask").textContent) && /Install at my own risk/.test(q("#askOk").textContent), "the warning's words");
