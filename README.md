@@ -1192,8 +1192,13 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 
 - **Game stability** reads only what the game leaves behind. Graphics memory comes from the log the game rewrites
   each time it starts, so it shows the last start. Crashes come from the game's own crash reports
-  (`Logs\Sims2Exception <date>.txt`); the Legacy Collection's other crash dumps aren't read, because where it puts
-  them wasn't found. "Arrived in the day before" uses each file's creation date on this PC: a file moved from
+  (`Logs\Sims2Exception <date>.txt`) and, on the Legacy Collection, which writes no such reports, from its crash
+  dumps. A crash dump doesn't say which neighbourhood or lot was open, only how long the game had been running.
+  On this PC the Legacy Collection's crash dumps showed the same place nine times, each time when a test session
+  ended, so the game may be crashing as it closes. That can't be told for sure from the dump, so the tracker
+  doesn't say it. Object error logs are only written with cheats on. None have been seen yet, so the tracker
+  shows their first lines without trying to explain them. Memory in use while playing is asked of Windows at
+  most every 30 seconds, only while the Downloads check is open or Read again is pressed. "Arrived in the day before" uses each file's creation date on this PC: a file moved from
   another folder on the same drive keeps its old date, so it isn't listed. No guide confirms whether the
   Ultimate Collection has the 4 GB flag, so the tracker reads it from the program itself.
 
@@ -1281,6 +1286,18 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   2026); TS2 Extender fixes it from 0.8.0. Which files arrived before a crash comes from their creation dates. The
   page reads it all through `/api/stability`, never while the game runs (it shows what it read before), and
   each crash report is read once.
+  The Legacy Collection writes no crash report. Its program starts Crashpad (`crashpad_handler.exe` next to it),
+  which keeps a minidump of each crash in `%TEMP%\TS2Legacy\reports\<id>.dmp`; the folder name is next to
+  "crashpad_handler.exe" in Sims2EP9.exe. The tracker reads only a few parts of each dump (Microsoft's
+  `minidumpapiset.h` layout): the exception (code and address), the list of loaded program parts (so the address
+  becomes "Sims2EP9.exe+0x56798e"), the process start time from MiscInfo (how long it ran) and the memory map
+  (address space in use below 4 GB). Dumps from another copy of the game are left out.
+  Memory in use while playing is the same figure taken from the running game: Windows' `VirtualQueryEx` walks the
+  game's address space below 4 GB (read only; about 5 ms, nothing is read from the game's memory itself). The
+  block 64-bit Windows reserves above 2 GB in a program without the 4 GB flag isn't counted; with it left out the
+  figure matched Windows' own for a 32-bit program on this PC (331 MB).
+  Object error logs (`Logs\ObjectError_*.txt`; the program holds `ObjectError_%s_t%d.txt`) are written only with
+  testingcheats on. Their first six lines are shown as text.
 - How the custom content checker works: it reads each package's index, and the
   parts it needs (behaviour resources in shared groups, OBJD IDs, materials,
   textures, property sets, 3IDR lists and the links at the start of each 3D

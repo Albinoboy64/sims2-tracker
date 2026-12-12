@@ -11,6 +11,10 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here and in the other ready lists went out in 7.84 and 7.85 (12 Dec 2026).
 
+- Game stability now reads the Legacy Collection's crash dumps, which it writes instead of crash reports.
+- While the game is open, Game stability shows how much memory it's using and warns when it's close to the limit.
+- Object error logs (written when cheats are on) are listed in Game stability.
+
 ## Video editor: later
 
 - **Your own video files** (phone clips and other MP4s), as clips. Set aside by the owner's choice on 12 Dec 2026
@@ -188,10 +192,12 @@ From the Part 6 research (notes G1-G6) and Part 8. Proof: `tools/expected/part9-
 
 The design is in `docs/STABILITY_PROPOSAL.md` (mock-ups in `docs/stability-proposal/`); the research with every
 source is `stability-research.md` in the plan chat's shared notes folder.
-- Object error logs (`ObjectError_<lot>_t<n>.txt`; layout to check on the Legacy copy first).
-- The Legacy Collection's crashpad dumps (where they go wasn't found).
-- Fixing graphics memory or the 4 GB flag for the player (writes game files, so CLAUDE.md "Safety" applies).
-- Memory in use while playing, read from Windows.
+Object error logs, the Legacy Collection's crash dumps and memory in use while playing were built on 12 Dec 2026
+(not released yet; their What's new lines are above).
+- Fixing graphics memory or the 4 GB flag for the player (writes game files, so CLAUDE.md "Safety" applies). The
+  proposal, with what could go wrong and a recommendation, is in `docs/STABILITY_FIX_PROPOSAL.md`; waiting on the
+  owner.
+- Object error logs: explain them once a real one has been seen (only their first lines are shown now).
 
 ## Parked by the owner
 

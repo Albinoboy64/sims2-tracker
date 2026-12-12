@@ -156,6 +156,12 @@ def game_start_time():
 
 def running_game():
     """(start time, program path) of the running Sims 2 (the first started, if two are), or None."""
+    got = running_game_process()
+    return got[:2] if got else None
+
+
+def running_game_process():
+    """(start time, program path, process id) of the running Sims 2 (the first started, if two are), or None."""
     if os.name != "nt":
         return None
     import ctypes
@@ -185,7 +191,7 @@ def running_game():
             if k32.GetProcessTimes(h, *(ctypes.byref(x) for x in t)):
                 start = ((t[0].dwHighDateTime << 32) | t[0].dwLowDateTime) / 1e7 - 11644473600
                 if best is None or start < best[0]:
-                    best = (start, buf.value)
+                    best = (start, buf.value, int(pid))
         finally:
             k32.CloseHandle(h)
     return best
@@ -1465,6 +1471,7 @@ class App:
         # Game stability (stability.py): the last answer per game folder (shown again while the game runs, so nothing
         # is read then), crash reports read once each by (path, size, modified time), and what arrived in Downloads
         # before each crash, worked out once.
+        self.stab_mem = None
         self.stab_last, self.stab_reports, self.stab_added, self.stab_lock = {}, {}, {}, threading.Lock()
         self.quitting, self.quit_lock = False, threading.Lock()   # request_quit: closing once nothing is busy
         self.must_close = False   # closing for an update: a reopened window doesn't call it off
@@ -3378,7 +3385,8 @@ class Handler(BaseHTTPRequestHandler):
         if got is None:
             if len(self.app.stab_reports) > 200:
                 self.app.stab_reports.clear()
-            got = self.app.stab_reports[key] = stability.read_crash(path) or {}
+            read = stability.read_dump if path.lower().endswith(".dmp") else stability.read_crash
+            got = self.app.stab_reports[key] = read(path) or {}
         return got or None
 
     def _stability(self, inst_id):
@@ -3393,10 +3401,35 @@ class Handler(BaseHTTPRequestHandler):
         with self.app.stab_lock:
             kept = self.app.stab_last.get(inst_id)
             if running and kept:
-                return 200, {**kept, "running": True, "seen": self.store.setting(f"stability_seen:{inst_id}")}
-            out = self._stability_read(inst, running)
-            self.app.stab_last[inst_id] = out
-        return 200, {**out, "running": running, "seen": self.store.setting(f"stability_seen:{inst_id}")}
+                out = kept
+            else:
+                out = self._stability_read(inst, running)
+                self.app.stab_last[inst_id] = out
+            now_mem = self._stab_memory(inst, out.get("laa")) if running else None
+        return 200, {**out, "running": running, "memory_now": now_mem,
+                     "seen": self.store.setting(f"stability_seen:{inst_id}")}
+
+    STAB_MEM_EVERY = 30   # seconds between two looks at the running game's memory
+
+    def _stab_memory(self, inst, laa):
+        """The running game's memory in use, if it's this game folder's game: {"mb", "limit_mb", "near"} or None.
+        Asked of Windows at most every 30 seconds (a few milliseconds each; nothing runs inside the game)."""
+        now = time.time()
+        got = self.app.stab_mem
+        if got and now - got[0] < self.STAB_MEM_EVERY:
+            proc, mb = got[1], got[2]
+        else:
+            proc = running_game_process()
+            mb = stability.process_memory(proc[2]) if proc else None
+            self.app.stab_mem = (now, proc, mb)
+        if not proc or mb is None:
+            return None
+        install = self._first_born(location=inst["path"]).get("install")
+        root = stability.game_root(proc[1])
+        if not install or not root or os.path.normcase(os.path.realpath(root)) != os.path.normcase(os.path.realpath(install)):
+            return None   # another edition's game is the one running
+        limit = 4096 if laa else 2048
+        return {"mb": mb, "limit_mb": limit, "near": mb >= limit * stability.NEAR_LIMIT}
 
     def _stability_read(self, inst, running):
         user_dir = inst["path"]
@@ -3415,18 +3448,37 @@ class Handler(BaseHTTPRequestHandler):
         rows = stability.graphics_findings(edition, gfx, laa, fix) if install or gfx else []
         names = {h["folder"]: h["name"] for h in self.store.hoods() if h.get("instance") == inst["id"]}
         crashes, cutoff = [], time.time() - self.STAB_DAYS * 86400
-        reports = stability.crash_reports(user_dir)
-        prev = None
-        for path, when in reversed(reports[:self.STAB_MAX]):   # oldest first, so "the same as before" can be said
+        found = []   # (time, path, report): the game's own reports, and on the Legacy Collection its crash dumps
+        for path, when in stability.crash_reports(user_dir)[:self.STAB_MAX]:
             r = self._stab_report(path)
-            if not r:
-                continue
-            t = stability.local_time(when)
+            if r:
+                found.append((stability.local_time(when), path, r, when))
+        if edition == "legacy":
+            root = os.path.normcase(os.path.realpath(install)) if install else None
+            for path, mtime in stability.dump_reports()[:self.STAB_MAX]:
+                r = self._stab_report(path)
+                if not r:
+                    continue
+                prog = stability.game_root(r["program"]) if r.get("program") else None
+                if root and prog and os.path.normcase(os.path.realpath(prog)) != root:
+                    continue   # another copy of the Legacy Collection (the EA app's and Steam's share the folder)
+                t = r.get("time") or mtime
+                found.append((t, path, r, tuple(time.localtime(t)[:6])))
+        found.sort(key=lambda x: x[0] or 0)
+        spots = {}
+        for _t, _p, r, _w in found:
+            if r.get("offset"):
+                k = ((r.get("module") or "").lower(), r["offset"])
+                spots[k] = spots.get(k, 0) + 1
+        prev = None
+        for t, path, r, when in found:   # oldest first, so "the same as before" can be said
             w = stability.crash_words(r, when, laa, names)
             w.update(file=os.path.basename(path), code=f"0x{r['code']:08X}", code_name=r.get("code_name"),
                      memory_k=r.get("memory_k"), module=os.path.basename((r.get("module") or "").replace("\\", "/")) or None,
                      offset=r.get("offset"), same_before=stability.same_place(r, prev), recent=bool(t and t >= cutoff),
-                     hood=r.get("hood") or names.get(r.get("prefix") or ""), prefix=r.get("prefix"), lot=r.get("lot"), t=t)
+                     hood=r.get("hood") or names.get(r.get("prefix") or ""), prefix=r.get("prefix"), lot=r.get("lot"), t=t,
+                     kind=r.get("kind", "report"), ran=r.get("ran"),
+                     same_count=spots.get(((r.get("module") or "").lower(), r.get("offset")), 0) if r.get("offset") else 0)
             crashes.append(w)
             prev = r
         crashes.reverse()
@@ -3441,7 +3493,8 @@ class Handler(BaseHTTPRequestHandler):
             last["added"] = added
         return {"edition": edition, "edition_name": gamemods.edition_name(install) if install else None,
                 "installed": bool(install), "graphics": rows, "laa": laa, "gfx": gfx, "fix": fix,
-                "crashes": [c for c in crashes if c["recent"]], "last": last, "checked": int(time.time())}
+                "crashes": [c for c in crashes if c["recent"]], "last": last, "checked": int(time.time()),
+                "object_errors": stability.object_errors(user_dir, since=cutoff)}
 
     # ---------- neighborhood map (read-only; see hoodmap.py) ----------
     AREA_LABEL = {"university": "University", "downtown": "Downtown", "vacation": "Vacation spot", "shopping": "Shopping district",
@@ -4349,7 +4402,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, self._order_plan(folder, clashes))
             if path == "/api/stability":   # the player has seen a crash (Today's card stays away until the next)
                 inst_id, name = body.get("instance"), body.get("seen")
-                if not isinstance(inst_id, int) or not isinstance(name, str) or not stability.CRASH_RE.fullmatch(name):
+                if not isinstance(inst_id, int) or not isinstance(name, str) or not (stability.CRASH_RE.fullmatch(name) or stability.DUMP_RE.fullmatch(name)):
                     return self._send(400, {"error": "bad request"})
                 if not any(i["id"] == inst_id for i in self.store.instances()):
                     return self._send(404, {"error": "That game folder isn't known to the tracker."})

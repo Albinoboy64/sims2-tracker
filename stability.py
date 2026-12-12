@@ -26,6 +26,10 @@ LAA = 0x0020                  # IMAGE_FILE_LARGE_ADDRESS_AWARE
 
 CRASH_RE = re.compile(r"Sims2Exception (\d{4})\.(\d\d)\.(\d\d) (\d\d)\.(\d\d)\.(\d\d)\.txt", re.I)
 CONFIG_RE = re.compile(r".+-config-log\.txt", re.I)
+# Object error logs: the game writes one when an object's script stops with an error, but only while testingcheats is
+# on (Sims2EP9.exe holds "ObjectError_%s_t%d.txt"; none were on this PC to read, so only their first lines are shown).
+OBJECT_ERROR_RE = re.compile(r"ObjectError_.{1,200}\.txt", re.I)
+OBJECT_ERROR_LINES = 6
 
 
 def _text(path, limit=TEXT_LIMIT):
@@ -177,6 +181,27 @@ def crash_reports(user_dir):
     return sorted(out, key=lambda x: x[1], reverse=True)
 
 
+def object_errors(user_dir, since=0, limit=10):
+    """The newest object error logs (written since `since`), newest first: [{"file", "t", "lines"}], where "lines"
+    are the first few lines that aren't empty, as written (the page shows them as text). Reads 4 KB of each."""
+    folder = logs_folder(user_dir)
+    found = []
+    try:
+        for e in os.scandir(folder):
+            if OBJECT_ERROR_RE.fullmatch(e.name) and e.is_file():
+                t = e.stat().st_mtime
+                if t >= since:
+                    found.append((t, e.path, e.name))
+    except (OSError, TypeError):
+        return []
+    out = []
+    for t, path, name in sorted(found, reverse=True)[:limit]:
+        text = _text(path, 4096) or ""
+        lines = [x.strip()[:200] for x in text.split("\n") if x.strip()][:OBJECT_ERROR_LINES]
+        out.append({"file": name, "t": t, "lines": lines})
+    return out
+
+
 # Program parts that aren't the game's or Windows', by file name: what to call them.
 KNOWN_MODULES = {"gameoverlayrenderer.dll": "the Steam overlay", "igo32.dll": "the EA app overlay",
                  "discordhook.dll": "the Discord overlay", "rtsshooks.dll": "RivaTuner Statistics Server",
@@ -274,6 +299,169 @@ def same_place(a, b):
     """Whether two crash reports stopped at the same place in the same program part."""
     return bool(a and b and a.get("offset") and a.get("offset") == b.get("offset")
                 and (a.get("module") or "").lower() == (b.get("module") or "").lower())
+
+
+# ---------------------------------------------------------------- the Legacy Collection's crash dumps
+
+# The Legacy Collection writes no Sims2Exception report: its program starts Crashpad (crashpad_handler.exe, next to it),
+# which keeps a minidump of each crash in %TEMP%\TS2Legacy\reports\<id>.dmp (found on this PC, 12 Dec 2026: 14 dumps
+# from the test sessions). The layout is Microsoft's MINIDUMP format (minidumpapiset.h); only the parts below are read.
+DUMP_FOLDER = ("TS2Legacy", "reports")
+DUMP_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.dmp", re.I)
+DUMP_LIMIT = 64 << 20         # bytes: the real ones are under 1 MB
+MAX_MODULES = 2000
+MAX_REGIONS = 200_000
+CODE_NAMES = {0xC0000005: "ACCESS_VIOLATION", 0xC00000FD: "STACK_OVERFLOW", 0xC0000409: "STACK_BUFFER_OVERRUN",
+              0xC0000017: "NO_MEMORY", 0xC000001D: "ILLEGAL_INSTRUCTION", 0xC0000094: "INT_DIVIDE_BY_ZERO",
+              0x80000003: "BREAKPOINT", 0xE06D7363: "C++ exception", 0xC0000374: "HEAP_CORRUPTION"}
+S_MODULES, S_EXCEPTION, S_MISC, S_MEMINFO = 4, 6, 15, 16
+MEM_FREE, MEM_RESERVE, MISC_PROCESS_TIMES = 0x10000, 0x2000, 0x2
+SHUT_OFF = 0x7FFE0000      # a program that may use only 2 GB has the rest above here reserved by 64-bit Windows
+
+
+def _in_use(base, size, state):
+    """Bytes of one memory region that count as in use (below 4 GB): everything not free, except the block 64-bit
+    Windows reserves above 2 GB in a program that may use only 2 GB (seen on this PC: 2,048 MB at 0x7FFF0000)."""
+    if state == MEM_FREE or base >= WRAP:
+        return 0
+    if state == MEM_RESERVE and base >= SHUT_OFF and size >= GB:
+        return 0
+    return min(size, WRAP - base)
+
+
+def dump_reports(temp_dir=None):
+    """The Legacy Collection's crash dumps, newest first: [(path, modified time)]."""
+    import tempfile
+    folder = os.path.join(temp_dir or tempfile.gettempdir(), *DUMP_FOLDER)
+    try:
+        names = [n for n in os.listdir(folder) if DUMP_RE.fullmatch(n)]
+    except OSError:
+        return []
+    out = []
+    for n in names:
+        p = os.path.join(folder, n)
+        try:
+            out.append((p, os.stat(p).st_mtime))
+        except OSError:
+            continue
+    return sorted(out, key=lambda x: -x[1])
+
+
+def read_dump(path):
+    """One Crashpad minidump in the shape of read_crash() (no neighbourhood: a dump doesn't say), plus "kind": "dump",
+    "time" (when it crashed, seconds since 1970), "ran" (seconds the game had been running, or None) and
+    "memory_k": the game's memory in use below 4 GB (everything not free in its memory map). None when it isn't a
+    minidump of a crash."""
+    try:
+        if os.path.getsize(path) > DUMP_LIMIT:
+            return None
+        with open(path, "rb") as f:
+            d = f.read()
+    except (OSError, TypeError):
+        return None
+    try:
+        sig, ver, count, rva, _check, stamp = struct.unpack_from("<IIIIII", d, 0)
+        if sig != 0x504D444D or ver & 0xFFFF != 0xA793 or count > 1000:
+            return None
+        streams = {}
+        for i in range(count):
+            kind, size, at = struct.unpack_from("<III", d, rva + 12 * i)
+            if at + size <= len(d):
+                streams.setdefault(kind, (size, at))
+        if S_EXCEPTION not in streams:
+            return None
+        code, _flags, _rec, address = struct.unpack_from("<IIQQ", d, streams[S_EXCEPTION][1] + 8)
+    except struct.error:
+        return None
+    out = {"kind": "dump", "code": code, "code_name": CODE_NAMES.get(code), "memory_k": None, "hood": None,
+           "prefix": None, "lot": None, "shutdown": None, "module": None, "module_kind": None, "offset": None,
+           "program": None, "version": None, "modules": [], "complete": False, "time": stamp or None, "ran": None}
+    mods = []
+    try:
+        if S_MODULES in streams:
+            size, at = streams[S_MODULES]
+            n = struct.unpack_from("<I", d, at)[0]
+            for k in range(min(n, MAX_MODULES, max(0, (size - 4) // 108))):
+                base, span, _c, _t, name_at = struct.unpack_from("<QIIII", d, at + 4 + 108 * k)
+                length = struct.unpack_from("<I", d, name_at)[0]
+                if length > 2048 or name_at + 4 + length > len(d):
+                    continue
+                mods.append((base, span, d[name_at + 4:name_at + 4 + length].decode("utf-16-le", "replace")))
+            out["complete"] = bool(mods)
+    except struct.error:
+        pass
+    program = next((p for _b, _s, p in mods if os.path.basename(p.replace("\\", "/")).lower() == "sims2ep9.exe"), None)
+    out["program"] = program
+    game_dir = game_root(program) if program else None
+    out["modules"] = [{"path": p, "kind": _module_kind(p, game_dir)} for _b, _s, p in mods]
+    hit = next(((b, p) for b, s, p in mods if b <= address < b + s), None)
+    if hit:
+        out["module"], out["offset"] = hit[1], f"0x{address - hit[0]:x}"
+        out["module_kind"] = _module_kind(hit[1], game_dir)
+    else:
+        out["offset"] = f"0x{address:x}"
+    try:
+        if S_MISC in streams and streams[S_MISC][0] >= 16:
+            _size, flags, _pid, started = struct.unpack_from("<IIII", d, streams[S_MISC][1])
+            if flags & MISC_PROCESS_TIMES and started and stamp and 0 <= stamp - started < 30 * 86400:
+                out["ran"] = stamp - started
+        if S_MEMINFO in streams:
+            size, at = streams[S_MEMINFO]
+            head, entry, n = struct.unpack_from("<IIQ", d, at)
+            if head >= 16 and entry >= 48:
+                used = 0
+                for k in range(min(n, MAX_REGIONS, max(0, (size - head) // entry))):
+                    base, _ab, _ap, _pad, span, state = struct.unpack_from("<QQIIQI", d, at + head + entry * k)
+                    used += _in_use(base, span, state)
+                out["memory_k"] = used // 1024 or None
+    except struct.error:
+        pass
+    return out
+
+
+# ---------------------------------------------------------------- memory in use while playing
+
+def process_memory(pid):
+    """How much of its memory a running 32-bit program has in use: MB of its address space below 4 GB that isn't
+    free (what a crash dump's memory map adds up to, and what runs out when the game crashes for lack of memory).
+    Only asks Windows (VirtualQueryEx: read only, nothing is read from the game's memory itself). None when it
+    can't be told: another user's program, a 64-bit one, or not on Windows."""
+    if os.name != "nt" or not isinstance(pid, int) or pid <= 0:
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    class MBI(ctypes.Structure):
+        _fields_ = [("BaseAddress", ctypes.c_void_p), ("AllocationBase", ctypes.c_void_p),
+                    ("AllocationProtect", wintypes.DWORD), ("PartitionId", wintypes.WORD),
+                    ("RegionSize", ctypes.c_size_t), ("State", wintypes.DWORD), ("Protect", wintypes.DWORD),
+                    ("Type", wintypes.DWORD)]
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    k32.IsWow64Process.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.BOOL))
+    k32.VirtualQueryEx.restype = ctypes.c_size_t
+    k32.VirtualQueryEx.argtypes = (wintypes.HANDLE, ctypes.c_void_p, ctypes.POINTER(MBI), ctypes.c_size_t)
+    h = k32.OpenProcess(0x0400, False, pid)   # PROCESS_QUERY_INFORMATION (not PROCESS_VM_READ)
+    if not h:
+        return None
+    try:
+        wow = wintypes.BOOL()
+        if ctypes.sizeof(ctypes.c_void_p) == 8 and not (k32.IsWow64Process(h, ctypes.byref(wow)) and wow.value):
+            return None   # a 64-bit program: its limit isn't 2 or 4 GB
+        used, at, info, n = 0, 0, MBI(), 0
+        while at < WRAP and n < MAX_REGIONS:
+            if not k32.VirtualQueryEx(h, ctypes.c_void_p(at), ctypes.byref(info), ctypes.sizeof(info)):
+                break
+            base, size = info.BaseAddress or 0, info.RegionSize
+            if size <= 0:
+                break
+            used += _in_use(base, size, info.State)
+            at, n = base + size, n + 1
+        return used // MB if n else None
+    finally:
+        k32.CloseHandle(h)
 
 
 # ---------------------------------------------------------------- the program file
@@ -453,7 +641,9 @@ def crash_words(report, when, laa, hood_names=None):
     "inside", "inside_kind", "alongside": [names], "likely": short reason or None, "complete"}."""
     r = report
     hood = r.get("hood") or (hood_names or {}).get(r.get("prefix") or "")
-    if r.get("shutdown"):
+    if r.get("kind") == "dump":
+        where = None                      # (a Crashpad dump doesn't say)
+    elif r.get("shutdown"):
         where = "while the game was closing"
     elif r.get("lot") and hood:
         where = f"on {r['lot']} ({hood})"

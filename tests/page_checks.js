@@ -3653,13 +3653,16 @@
       const crash = {file: "Sims2Exception 2026.12.11.14.56.00.txt", t, recent: true, where: `on ${bad} (${data.name})`, prefix: folder,
                      memory: 3.8 * 2 ** 30, limit_gb: 4, near_limit: true, inside: null, inside_kind: "game", alongside: [bad],
                      likely: "it most likely ran out of memory", complete: true, same_before: true, code: "0xC0000005", code_name: "Access violation",
-                     module: "Sims2EP9.exe", offset: "0001:00123456", added: {count: 2, bytes: 3e6, folder: "Hair", files: ["Hair/a.package", bad], partial: false}};
-      let running = false;
+                     module: "Sims2EP9.exe", offset: "0001:00123456", same_count: 3, added: {count: 2, bytes: 3e6, folder: "Hair", files: ["Hair/a.package", bad], partial: false}};
+      let running = false, reads = 0;
       const answer = () => ({edition: "legacy", edition_name: "The Sims 2 Legacy Collection", installed: true, laa: true, running, seen: seen.at(-1) || null,
+        memory_now: running ? {mb: 3790 + reads++, limit_mb: 4096, near: true} : null,
+        object_errors: [{file: "ObjectError_N001_t3.txt", t: t - 600, lines: ["Object Error Log", `name: ${bad}`]}],
         graphics: [{id: "memory_4gb", level: "ok", sure: "sure", title: "The game can use 4 GB", detail: "It has the large-address flag.", advice: "", sources: []},
                    {id: "pink_fix", level: "problem", sure: "likely", title: "The pink soup fix isn't installed", detail: bad, advice: "Install TS2 Extender.",
                     sources: [{name: "TS2 Extender", url: "https://github.com/LazyDuchess/TS2-Extender"}]}],
-        crashes: [crash, {...crash, file: "Sims2Exception 2026.12.10.10.00.00.txt", t: t - 86400, near_limit: false, inside: "x.asi", inside_kind: "mod"}], last: crash});
+        crashes: [crash, {...crash, file: "Sims2Exception 2026.12.10.10.00.00.txt", t: t - 86400, near_limit: false, inside: "x.asi", inside_kind: "mod"},
+                  {...crash, file: "0b5fd9e1-6d36-4c2b-9a7c-1f2e3d4c5b6a.dmp", kind: "dump", where: null, ran: 300, t: t - 2 * 86400, near_limit: false}], last: crash});
       window.api = async (p, b) => p === "/api/stability" ? (seen.push(b.seen), {ok: true}) : p.startsWith("/api/stability?") ? answer() : real(p, b);
       try {
         Object.keys(stabCache).forEach(k => delete stabCache[k]);
@@ -3682,10 +3685,15 @@
         await until(() => ccOpen() && q("#ccStab"), "the Downloads check at Game stability", 20000);
         await until(() => q("#ccStab").contains(document.activeElement) || q("#ccStabCrash")?.contains(document.activeElement), "focus on the crash");
         const sec = q("#ccStab");
-        eq(sec.querySelectorAll(".stab-row").length, 2, "one row per finding");
+        eq(sec.querySelectorAll(".stab-row").length, 3, "one row per finding, and one for object errors");
         ok(/Problem/.test(sec.querySelector('[data-stab-row="pink_fix"] .lvl').textContent) && /likely/.test(sec.querySelector('[data-stab-row="pink_fix"] .stab-sure').textContent), "each row says how sure");
         ok(sec.querySelector('[data-stab-row="pink_fix"] a[href^="https://github.com/"][rel~="noopener"]'), "sources are named links");
-        ok(/3\.8 GB of the 4 GB/.test(sec.textContent) && /same place/.test(sec.textContent), "memory and a repeat are explained");
+        ok(/3\.8 GB of the 4 GB/.test(sec.textContent) && /same place 3 times/.test(sec.textContent), "memory and a repeat are explained");
+        ok(/5 minutes after it started/.test(sec.textContent) && !/null/.test(sec.textContent), "a crash dump says when, not where");
+        ok(!sec.querySelector('[data-stab-row="memory_now"]'), "no memory in use while the game is closed");
+        const obj = sec.querySelector('[data-stab-row="object_errors"]');
+        ok(obj && /An object error in the last 30 days/.test(obj.textContent) && /cheats on/.test(obj.textContent), "object errors are counted and explained");
+        ok(obj.querySelector(".stab-log") && obj.querySelector(".stab-log").textContent.includes("onerror"), "a log's first lines are shown as text");
         ok(sec.querySelector("[data-stab-aside]") && /these 2 files/.test(sec.querySelector("[data-stab-aside]").textContent), "Set aside for the files that arrived the day before");
         ok(sec.querySelector(`[data-stab-hood="${current}"]`), "a way to this neighbourhood's Save check");
         ok(qa("#ccBody .cc-go [data-cc-jump]").some(b => b.dataset.ccJump === "ccStab"), "Go to lists Game stability");
@@ -3693,6 +3701,11 @@
         Object.keys(stabCache).forEach(k => delete stabCache[k]);
         ccStab = await stabLoad(inst); renderCc();
         ok(!q("#ccStab [data-stab-aside]") && /game is open/.test(q("#ccStab").textContent), "nothing to move while the game is open");
+        const mem = () => q('#ccStab [data-stab-row="memory_now"]');
+        ok(mem() && /Memory in use now: 3\.7 GB of 4 GB/.test(mem().textContent) && /Problem/.test(mem().textContent), "memory in use now, near the limit");
+        const before = reads;
+        mem().querySelector("[data-stab-mem]").click();
+        await until(() => reads > before && document.activeElement?.matches("[data-stab-mem]"), "Read again asks again and keeps focus");
         ok(!window.__pwned && !q("#ccStab img"), "names from the report are shown as text");
       } finally { window.api = real; Object.keys(stabCache).forEach(k => delete stabCache[k]); ccStab = null; }
       await closeAll();
