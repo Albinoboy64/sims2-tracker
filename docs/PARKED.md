@@ -108,14 +108,8 @@ None waiting.
 
 ## Waiting on downloads
 
-The rest of this list was built on 12 Dec 2026 (fixes known by their files, fixes for the other edition, Visible
-Hood FX). These two wait on files only the owner can give:
-- **Story Progression (LazyDuchess) and Visit Other Sims (Chris Hatch) by their contents.** Neither has an author's
-  own page to read from: Story Progression is only shared on LazyDuchess' Discord, and Visit Other Sims' home
-  (BackAlleySims, Chris Hatch's area) has gone, leaving only copies other people uploaded, which the download rule
-  doesn't allow. If the owner has either one's files, reading them once adds them to `knownmods.py` like the others.
-- **Import more spreadsheet kinds** (from the 7.56 audit): SimPE's exported Sims file and Pleasant Sims' Extended
-  sheet. Needs a sample of each to test with; worth it only if the owner uses either (asked 12 Dec 2026).
+None waiting. The last of this list was built on 12 Dec 2026 (fixes known by their files, fixes for the other
+edition, Visible Hood FX); what was left is under "Parked by the owner".
 
 ## Photo studio: in the Studio plan
 
@@ -186,6 +180,12 @@ source is `stability-research.md` in the plan chat's shared notes folder.
 
 ## Parked by the owner
 
+- **Story Progression (LazyDuchess) and Visit Other Sims (Chris Hatch) by their contents** (parked 12 Dec 2026: the
+  owner has neither). Story Progression is only shared on LazyDuchess' Discord, and Visit Other Sims' home
+  (BackAlleySims) has gone, leaving only other people's uploads, which the download rule doesn't allow. With either
+  one's files, reading them once adds them to `knownmods.py` like Sim Shadow Fix.
+- **Import more spreadsheet kinds** (from the 7.56 audit; parked 12 Dec 2026: the owner uses neither): SimPE's
+  exported Sims file and Pleasant Sims' Extended sheet. Each would need a sample file to test with.
 - **I-GF4: corruption fixes and the lot cleaner** (left out on 3 December 2026). If wanted later: install a file the
   owner downloaded, checked against its fingerprint, into Downloads, with Undo. Most of these fixes are on
   moreawesomethanyou.com, which was down when checked.
