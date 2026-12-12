@@ -35,7 +35,7 @@ WEB = os.path.join(HERE, "web")
 FILES = {"shell.js": "text/javascript; charset=utf-8", "scene.js": "text/javascript; charset=utf-8",
          "s3math.js": "text/javascript; charset=utf-8", "s3view.js": "text/javascript; charset=utf-8", "studio.css": "text/css; charset=utf-8",
          "bench.js": "text/javascript; charset=utf-8", "mpworker.js": "text/javascript; charset=utf-8", "musicvideo.js": "text/javascript; charset=utf-8",
-         "gamedance.js": "text/javascript; charset=utf-8",
+         "gamedance.js": "text/javascript; charset=utf-8", "maker.js": "text/javascript; charset=utf-8",
          "face_points_model.json": "application/json", "photo_average_moves.json": "application/json", "makeup.json": "application/json", "accessories.json": "application/json"}   # (bench.js: loaded by hand on a scratch tracker only; mpworker.js: 0.35, the pose model in workers)
 
 # MediaPipe (step 10: body points from a video, in the page): Google's tasks-vision 1.2.3 from npm (checked against
@@ -7141,10 +7141,12 @@ def outfit_looks(planner, age, sex, start=0, count=25, downloads=None):
     return {"total": len(items), "items": out}
 
 
-def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=None, skin_guid="", hshape=None, shape=None):
+def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=None, skin_guid="", hshape=None, shape=None, bottom=None):
     """The Sim in out (sim_face's or photo_face's) wearing this outfit or hairstyle instead (keys from wardrobe).
     tone, skin_guid: their skin, as sim_face had it (a custom skin's body under the clothes). hshape (0.67, D3): the
-    hairstyle made to a photo (hair_reshape's shape). shape (0.72): face3d.body_shape's, for a fat or fit Sim."""
+    hairstyle made to a photo (hair_reshape's shape). shape (0.72): face3d.body_shape's, for a fat or fit Sim.
+    bottom (Make for the game): the bottom worn under a top outfit instead of its own (a bottom being recoloured);
+    without one, nothing changes."""
     import face3d
     face = out.get("face") or {}
     if tone is None:
@@ -7154,6 +7156,10 @@ def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=N
     with planner.__dict__.setdefault("_work", threading.Lock()):
         if outfit and not any(outfit in planner.outfit_choices(age, sex, c) for c in face3d.OUTFIT_CATS):
             raise Bad("it isn't made for their age and sex")
+        if bottom:
+            bv = planner.install.idx.get("outfits", {}).get(bottom)
+            if not outfit or not bv or bv[5] != 16 or not (bv[2] or 0) & (8 if age == 3 else bit) or (bv[3] and not bv[3] & face3d.GENDER_BITS[sex]):
+                raise Bad("it isn't made for their age and sex")
         if hair:
             p = planner._hair_db()["by_key"].get(hair)
             if not p or p["sex"] not in (sex, "u") or not p["ages"] & bit or p["name"].startswith("casie_"):
@@ -7166,7 +7172,8 @@ def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=N
             rig, _ = planner.rig(game)
             href = ((rig or {}).get("heads") or {}).get((age, sex)) or planner.model.head(age, sex)
             if outfit:
-                body = planner.body(outfit, age, sex, tone, href, skin_guid or "", shape=shape if shape and (any(shape[:2]) or shape[2]) else None)
+                body = planner.body(outfit, age, sex, tone, href, skin_guid or "", shape=shape if shape and (any(shape[:2]) or shape[2]) else None,
+                                    **({"bottom": bottom} if bottom else {}))
                 if not body:
                     raise Bad("its file couldn't be read")
                 body["own"] = False
@@ -7509,7 +7516,7 @@ def _recolour_source(planner, install):
         got = getattr(planner, "_s2t_recolour", None)
         if got and got[0] is planner.install.idx and got[1] == install:
             return got[2]
-    src = recolour.InstallSource(planner.install, planner.tex, savedsim.bins_files(install))
+    src = recolour.InstallSource(planner.install, planner.tex, savedsim.bins_files(install), meshes=getattr(planner, "_mesh", None))
     with _lock:
         planner._s2t_recolour = (planner.install.idx, install, src)
     return src
@@ -7552,7 +7559,8 @@ def face3d_png(w, h, rgba):
 
 
 def recolours_in_game(h, sc, hood_key):
-    """The recolours the tracker put into this neighbourhood's game (not undone)."""
+    """The recolours the tracker put into this neighbourhood's game (not undone): hair and clothes, and (stage 1)
+    furniture colours, each with its kind."""
     from studio import dbpf_write
     try:
         _, _, made = _ingame_place(h, sc, hood_key)
@@ -7561,8 +7569,8 @@ def recolours_in_game(h, sc, hood_key):
         return {"recolours": [], "error": str(e)}
     except Bad:
         return {"recolours": []}
-    out = [{"file": r["file"], "what": r.get("what"), "made": r.get("made"), "state": r["state"]}
-           for r in m["made"] if r.get("kind") == "recolour" and r.get("place", "downloads") == "downloads" and not r.get("undone")
+    out = [{"file": r["file"], "what": r.get("what"), "made": r.get("made"), "state": r["state"], "kind": r["kind"]}
+           for r in m["made"] if r.get("kind") in ("recolour", "furniture") and r.get("place", "downloads") == "downloads" and not r.get("undone")
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.folder, r["file"])))]
     return {"recolours": out}
 
@@ -7613,12 +7621,417 @@ def recolour_out_of_game(h, sc, body):
     from studio import dbpf_write
     _, _, made = _ingame_place(h, sc, body.get("hood", ""))
     try:
-        if not any(r.get("kind") == "recolour" and r.get("file") == body.get("file") for r in made.manifest()["made"]):
+        if not any(r.get("kind") in ("recolour", "furniture") and r.get("file") == body.get("file") for r in made.manifest()["made"]):
             return {"error": "Couldn't undo it: the tracker has no record of that recolour."}
         made.undo(body.get("file"), "downloads")
     except dbpf_write.Refused as e:
         return {"error": str(e)}
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- Make for the game (stage 1)
+# One screen for everything Studio makes for the game (docs/CONTENT_MAKER_PROPOSAL.md, studio/web/maker.js): hair and
+# clothes colours (recolour.py) and furniture colours (furniture.py), each painted by a recipe (paint.py), shown on a
+# stand-in Sim or the piece itself, checked and put in the game through MadeFolder.save as the 0.77 recolours are.
+MAKE_KINDS = ("hair", "clothes", "furniture")
+FURNITURE_IN_GAME = False   # (furniture colours: made and checked, but put in the game only once their in-game test passes)
+MODEL_NAME = re.compile(r"[a-z0-9_]{1,80}_cres")
+MAKE_LIST_MAX = 400
+MAKE_SIZES = (128, 256, 512)
+DATA_PNG = "data:image/png;base64,"
+STAND_IN = {"sex": "f", "tone": 2, "eye": "dkbrown", "brow": "combed", "hair": "brown", "fit": {}}   # (who wears it)
+CLOTHES_WORD = {4: "top", 8: "outfit", 16: "bottom"}
+CLOTHES_WORDS = sorted(set("""shirt pants jeans skirt dress top long sleeve sleeves short shorts collar vneck hooded sweatshirt
+sweat jacket boots coat polo tucked waist sheer halter wrap arm open over cargo tank tee suit tux formal gown sweater vest
+cardigan blouse overalls belt button down denim leather sport athletic swim swimsuit bikini pajama robe kimono trench hoodie
+cap tie scarf plaid striped stripes floral layered peasant cropped capri slacks khaki cuffed rolled low high mini maxi
+sleeveless turtleneck scoop neck crew blazer jumper puffy fur trim lab coat apron uniform work out workout jogging track
+pleated flared bell bottoms baggy skinny tight loose dressy casual lace silk satin velvet wool knit cable hawaiian print
+camo camouflage leggings tights stockings socks shoes sneakers heels sandals boot tunic poncho cape shawl wedding party
+evening cocktail prom ball school business office night gown nightgown underwear briefs boxers bra tankini one piece two
+plain black white red blue green yellow orange purple pink brown grey gray tan beige cream navy olive teal maroon gold
+silver dark light toxic rose and with""".split()), key=len, reverse=True)
+CLOTHES_START = re.compile(r"^([pctyae])([mfu])(body|top|bottom)?")
+
+
+def _clothes_label(name):
+    """'aftopvnecklongsleeve_orange' -> 'Vneck long sleeve, orange': the style's words (longest known word at each
+    point, as _words) and its colour after the comma."""
+    stem = CLOTHES_START.sub("", name.lower()).replace("_clone", "")
+    style, _, colour = stem.partition("_")
+
+    def split(text):
+        out, i = [], 0
+        while i < len(text):
+            w = next((w for w in CLOTHES_WORDS if text.startswith(w, i)), None)
+            if not w:
+                j = i + 1
+                while j < len(text) and not any(text.startswith(w, j) for w in CLOTHES_WORDS if len(w) > 2):
+                    j += 1
+                w = text[i:j]
+            out.append(w)
+            i += len(w)
+        return " ".join(x for x in out if x.strip("_ ")).replace("_", " ")
+    text = split(style) or style or name
+    if colour:
+        text += ", " + split(colour)
+    return text[:1].upper() + text[1:]
+
+
+def _furniture_source(planner, install):
+    """furniture.GameSource for the 3D files' index and this install's Catalog packages, kept on the planner while
+    both are the same (as _recolour_source)."""
+    from studio import furniture
+    with _lock:
+        got = getattr(planner, "_s2t_furniture", None)
+        if got and got[0] is planner.install.idx and got[1] == install:
+            return got[2]
+    src = furniture.GameSource(planner, furniture.materials_files(install))
+    with _lock:
+        planner._s2t_furniture = (planner.install.idx, install, src)
+    return src
+
+
+def _make_args(body):
+    """(kind, key or model) from a request; Bad if they aren't one."""
+    kind, key = body.get("kind"), body.get("key")
+    if kind not in MAKE_KINDS or not isinstance(key, str) or not (MODEL_NAME if kind == "furniture" else PART_KEY).fullmatch(key):
+        raise Bad("bad request")
+    return kind, key
+
+
+def _make_recipe(v):
+    """A recipe as the page sends it (a colour "#rrggbb", or {"textures": [...]} with each layer a PNG data URL), as
+    paint.recipe_from takes it; Bad for anything not in that form (recipe_from then checks what's in it)."""
+    if isinstance(v, str) and HEX_COLOUR.fullmatch(v):
+        return tuple(int(v[k:k + 2], 16) for k in (1, 3, 5))
+    if not isinstance(v, dict) or set(v) != {"textures"} or not isinstance(v["textures"], list) or len(v["textures"]) > 16:
+        raise Bad("bad request")
+    out = []
+    for r in v["textures"]:
+        if r == "keep":
+            out.append(r)
+            continue
+        if not isinstance(r, dict):
+            raise Bad("bad request")
+        r = dict(r)
+        for c in ("colour", "second"):
+            if isinstance(r.get(c), str):
+                if not HEX_COLOUR.fullmatch(r[c]):
+                    raise Bad("bad request")
+                r[c] = [int(r[c][k:k + 2], 16) for k in (1, 3, 5)]
+        if r.get("layer") is not None:
+            lay = r["layer"]
+            if not isinstance(lay, str) or not lay.startswith(DATA_PNG) or len(lay) > MAX_BODY:
+                raise Bad("bad request")
+            try:
+                r["layer"] = base64.b64decode(lay[len(DATA_PNG):], validate=True)
+            except (ValueError, TypeError):
+                raise Bad("bad request") from None
+        out.append(r)
+    return {"textures": out}
+
+
+def _make_ready(h, sc, hood, doing):
+    """(planner, install, MadeFolder) or {"error"}, as _recolour_ready."""
+    return _recolour_ready(h, sc, hood, doing)
+
+
+def make_items(h, sc, qs):
+    """{"items": [{"key", "label", "who", "file", "what", "name"}], "total"}: what can be started from for a kind, the game's
+    and (hair and clothes) Downloads', matching `find`, at most MAKE_LIST_MAX."""
+    import face3d
+    kind, find = qs.get("kind", [""])[0], qs.get("find", [""])[0][:60].strip().lower()
+    if kind not in MAKE_KINDS:
+        raise Bad("bad request")
+    got = _make_ready(h, sc, qs.get("hood", [""])[0], "list them")
+    if isinstance(got, dict):
+        return got
+    planner, install, made = got
+    cache = _cache(planner).setdefault("make_items", {})
+    if kind not in cache:
+        out = []
+        if kind == "hair":
+            best = {}
+            for p in planner._hair_db()["parts"]:
+                v = planner.install.idx["gzps"].get(p["key"])
+                if not v or p["clone"] or p["name"].startswith("casie_"):
+                    continue
+                file = _cc_file(planner, v[1], made.downloads)
+                k = (p["sex"], p["stem"], p["colour"], file)
+                rank = (bool(p["ages"] & 8), p["ages"])
+                if k not in best or rank > best[k][0]:
+                    best[k] = (rank, p, file)
+            for (sex, stem, colour, file), (_, p, _f) in best.items():
+                out.append({"key": p["key"], "label": "%s, %s" % (_words(stem), colour), "who": {"f": "women", "m": "men"}.get(sex, "everyone"),
+                            "file": file, "what": "hair", "name": p["name"]})
+        elif kind == "clothes":
+            for k, v in planner.install.idx.get("outfits", {}).items():
+                name, ages, gender, part, flags = v[0], v[2] or 0, v[3] or 0, v[5], v[6] or 0
+                if part not in CLOTHES_WORD or flags & 1 or name.startswith("casie_") or face3d.OUTFIT_BAD.search(name):
+                    continue
+                m = CLOTHES_START.match(name.lower())
+                who = "%s%s" % ({"p": "toddler ", "c": "child ", "t": "teen ", "a": "", "e": "elder ", "y": ""}.get(m.group(1) if m else "", ""),
+                                {1: "women", 2: "men"}.get(gender, "everyone"))
+                out.append({"key": k, "label": _clothes_label(name), "who": who, "file": _cc_file(planner, v[1], made.downloads),
+                            "what": CLOTHES_WORD[part], "name": name})
+        else:
+            from studio import furniture
+            src = _furniture_source(planner, install)
+            for model in src.models():
+                if MODEL_NAME.fullmatch(model) and furniture.parts(src, model):
+                    out.append({"key": model, "label": _words(model[:-len("_cres")]), "who": "", "file": "", "what": "furniture", "name": model})
+        out.sort(key=lambda x: (bool(x["file"]), x["label"].lower(), x["who"]))
+        cache[kind] = out
+    items = [x for x in cache[kind] if not find or any(find in x[f].lower() for f in ("label", "file", "name", "who"))]
+    return {"items": items[:MAKE_LIST_MAX], "total": len(items)}
+
+
+def _tids(planner, name):
+    """The ids the page's 3D view may know a texture by (outfits' layers, hair, furniture)."""
+    return [planner._tid(k, name) for k in ("t", "h", "ob")]
+
+
+def make_plan(h, sc, body):
+    """What a thing is made of, for the page: {"kind", "textures": [{"label", "tids"}], "ages", "sex", "what",
+    "colours" (furniture: the game's colours for each part)}."""
+    from studio import furniture, recolour
+    kind, key = _make_args(body)
+    got = _make_ready(h, sc, body.get("hood", ""), "start from that")
+    if isinstance(got, dict):
+        return got
+    planner, install, _ = got
+    try:
+        if kind == "furniture":
+            fsrc = _furniture_source(planner, install)
+            pl = furniture.plan(fsrc, key, body.get("starts") or None)
+            return {"kind": kind, "what": "furniture", "tested": FURNITURE_IN_GAME,
+                    "textures": [{"label": _words(p["subset"]), "subset": p["subset"], "tids": [], "size": _size_of(fsrc, p["texture"]),
+                                  "colours": [[c, _colour_name(c, key[:-len("_cres")], p["subset"])] for c in p["colours"]],
+                                  "default": p["default"]} for p in pl["parts"]]}
+        src = _recolour_source(planner, install)
+        pl = recolour.plan(src, key)
+    except (recolour.RecolourError, furniture.FurnitureError) as e:
+        return {"error": "Couldn't start from that: %s." % e}
+    props = [recolour.props_of(items) for _, items, _ in pl["parts"]]
+    ages = 0
+    for p in props:
+        ages |= p.get("age", 0) if isinstance(p.get("age"), int) else 0
+    return {"kind": kind, "what": recolour.OUTFITS[props[0]["outfit"]], "sex": "m" if props[0].get("gender") == 2 else "f",
+            "ages": [a for a, bit in (("Toddler", 1), ("Child", 2), ("Teen", 4), ("Adult", 8 | 64), ("Elder", 16)) if ages & bit],
+            "textures": [{"label": lab, "tids": _tids(planner, t), "size": _size_of(src, t)} for t, lab in zip(pl["textures"], pl["labels"])],
+            "parts": len(pl["parts"]), "tested": True}
+
+
+def _colour_name(material, base, subset):
+    """'sofaclub_fabric_dkcamel' -> 'Dark camel': one of the game's colours for a part, in words."""
+    rest = material[len(base) + 1:] if material.startswith(base + "_") else material
+    if rest.startswith(subset + "_"):
+        rest = rest[len(subset) + 1:]
+    return _words(rest.replace("_", "")) or material
+
+
+def _size_of(src, name):
+    """[width, height] of one of the game's textures, or [256, 256] if it can't be read (the page's layer size)."""
+    got = src.texture(name)
+    return [got[0], got[1]] if got else [256, 256]
+
+
+def make_view(h, sc, qs):
+    """What the maker's 3D view draws: a stand-in Sim of the right age and sex wearing the hairstyle or clothes
+    (photo_face, wear_on), or the piece of furniture on its own; with "tids" (furniture: each part's)."""
+    import face3d
+    from studio import recolour
+    kind, key = _make_args({"kind": qs.get("kind", [""])[0], "key": qs.get("key", [""])[0]})
+    hood = qs.get("hood", [""])[0]
+    got = _make_ready(h, sc, hood, "draw it")
+    if isinstance(got, dict):
+        return got
+    planner, install, _ = got
+    if kind == "furniture":
+        base = key[:-len("_cres")]
+        with planner.__dict__.setdefault("_work", threading.Lock()):
+            stage = planner.object_stage("plant", base)
+        if not stage:
+            return {"error": "Couldn't draw that piece: its 3D files couldn't be read."}
+        return dict(stage, subsets=_furniture_tids(planner, base))
+    game = _game_of(h, hood)
+    age = AGES.get(qs.get("age", ["Adult"])[0] or "Adult")
+    if age is None or not game:
+        raise Bad("bad request")
+    src = _recolour_source(planner, install)
+    try:
+        parts = recolour.parts_for(src, key)
+    except recolour.RecolourError as e:
+        return {"error": "Couldn't draw it: %s." % e}
+    bit = face3d.AGE_BITS.get(age, 8)
+    part = next((k for k, items, _ in parts if recolour.props_of(items).get("age", 0) & bit), None)
+    if part is None:
+        return {"error": "Couldn't draw it: it isn't made for that age."}
+    props = recolour.props_of(next(items for k, items, _ in parts if k == part))
+    spec = dict(STAND_IN, sex="m" if props.get("gender") == 2 else "f")
+    try:
+        out = photo_face(planner, game, spec, "everyday", 0, "", age, whole=True)
+        if props.get("outfit") == 1:
+            out = wear_on(planner, game, out, age, spec["sex"], "", hair=part, tone=spec["tone"])
+        elif props.get("outfit") == 16:
+            top = next((k for k in planner.outfit_choices(age, spec["sex"], "everyday") if planner.install.idx["outfits"][k][5] == 4), None)
+            out = wear_on(planner, game, out, age, spec["sex"], "", top, tone=spec["tone"], bottom=part)
+        else:
+            out = wear_on(planner, game, out, age, spec["sex"], "", part, tone=spec["tone"])
+    except Bad as e:
+        return {"error": "Couldn't draw it: %s." % e}
+    except Exception as e:  # noqa: BLE001 - an odd custom content file shouldn't break the Studio
+        log.info("Studio: the maker's stand-in couldn't wear %s: %s", key, e)
+        return {"error": "Couldn't draw it: its files couldn't be read."}
+    return out
+
+
+def _furniture_tids(planner, base):
+    """{mesh group: [texture ids]} of a piece as object_stage draws it: each shape's mesh groups and the texture of the
+    material the shape names for each (the same reading as object_stage's)."""
+    import face3d
+    out = {}
+    objs = planner._objects()
+    for sname in sorted(n for n in objs["shpe"] if n.startswith(base + "_") and not re.search(r"thumbnail|lod\d|shadow", n)):
+        texts = face3d._sg_texts(planner._obj_res("shpe", sname) or b"")
+        node = next((x for x in texts if x.endswith("_gmnd") and "lod" not in x), None)
+        if not node:
+            continue
+        k = texts.index(node) + 1
+        while k + 1 < len(texts):
+            group, mat = texts[k], texts[k + 1]
+            k += 2
+            md = planner._obj_res("txmt", mat + "_txmt")
+            tex = face3d._txmt_texture(md) if md else None
+            if tex:
+                tid = planner._tid("ob", tex)
+                if tid not in out.setdefault(group.lower(), []):
+                    out[group.lower()].append(tid)
+    return out
+
+
+def make_preview(h, sc, body):
+    """{"pictures": [{"index", "w", "h", "rgba" (base64)}], "tone"}: each of the thing's pictures painted by the recipe,
+    at most `size` wide (a kept one is the game's own)."""
+    from studio import furniture, recolour
+    kind, key = _make_args(body)
+    target = _make_recipe(body.get("recipe"))
+    size = body.get("size", 256)
+    if size not in MAKE_SIZES:
+        raise Bad("bad request")
+    got = _make_ready(h, sc, body.get("hood", ""), "show it")
+    if isinstance(got, dict):
+        return got
+    planner, install, _ = got
+    try:
+        if kind == "furniture":
+            pics = [(k, pic) for k, _, pic in furniture.previews(_furniture_source(planner, install), key, target, body.get("starts") or None, size)]
+            tone = None
+        else:
+            src = _recolour_source(planner, install)
+            pics = recolour.previews(src, key, target, size)
+            parts = recolour.parts_for(src, key)
+            colour = target if isinstance(target, tuple) else _main_colour(target)
+            tone = recolour.shown_tone(parts, recolour.nearest_hair(recolour.lab(colour))) if recolour.OUTFITS.get(recolour.props_of(parts[0][1]).get("outfit")) == "hair" and colour else None
+    except (recolour.RecolourError, furniture.FurnitureError) as e:
+        return {"error": "Couldn't show it: %s." % e}
+    # (the pixels themselves, not a PNG: the page's 2D canvas would premultiply a PNG, turning see-through texels'
+    # colour black, as f3dTex notes for the game's own)
+    return {"pictures": [{"index": k, "w": pic[0], "h": pic[1], "rgba": base64.b64encode(pic[2]).decode()} for k, pic in pics],
+            "tone": tone}
+
+
+def _main_colour(target):
+    first = next((r for r in target["textures"] if r != "keep"), None)
+    c = first.get("colour") if isinstance(first, dict) else None
+    return tuple(c) if isinstance(c, list) and len(c) == 3 and all(type(x) is int and 0 <= x <= 255 for x in c) else None
+
+
+def _make_resources(planner, install, kind, key, target, title, body, small):
+    """(resources, what make gave, record kind, word for the file name, what it is in words)."""
+    from studio import furniture, recolour
+    if kind == "furniture":
+        res = furniture.make(_furniture_source(planner, install), key, target, title, body.get("starts") or None, small=small)
+        return res, "furniture", "furniture", "the furniture colour “%s”" % title
+    res = recolour.make(_recolour_source(planner, install), key, target, title, small=small)
+    word = RECOLOUR_KINDS.get(res["kind"], "outfit")
+    return res, "recolour", word, "the %s recolour “%s”" % (word, title)
+
+
+def _make_title(body, kind):
+    name = body.get("name")
+    title = re.sub(r"[^A-Za-z0-9 _-]+", " ", name if isinstance(name, str) else "")
+    return re.sub(r" {2,}", " ", title).strip()[:40].strip() or ("Furniture colour" if kind == "furniture" else "Recolour")
+
+
+def make_check(h, sc, body):
+    """The Check button: the file made and checked as Put in the game would check it, but not saved. {"ok", "problems",
+    "size", "needs", "resources", "kinds"}."""
+    from studio import cc_check, dbpf_write, furniture, recolour
+    kind, key = _make_args(body)
+    target = _make_recipe(body.get("recipe"))
+    small = body.get("small", True)
+    if type(small) is not bool:
+        raise Bad("bad request")
+    got = _make_ready(h, sc, body.get("hood", ""), "check it")
+    if isinstance(got, dict):
+        return got
+    planner, install, made = got
+    try:
+        res, _, _, _ = _make_resources(planner, install, kind, key, target, _make_title(body, kind), body, small)
+    except (recolour.RecolourError, furniture.FurnitureError) as e:
+        return {"error": "Couldn't check it: %s." % e}
+    raw = dbpf_write.package_bytes(res["resources"])
+    rep = cc_check.check(raw, _saved_sim_world(install, made.downloads))
+    kinds = {}
+    for r in res["resources"]:
+        kinds[cc_check.NAMES.get(r[0], "%08X" % r[0])] = kinds.get(cc_check.NAMES.get(r[0], "%08X" % r[0]), 0) + 1
+    return {"ok": rep.ok, "problems": rep.problems[:5], "size": len(raw), "needs": len(rep.needs_downloads),
+            "resources": len(res["resources"]), "kinds": kinds, "parts": res["parts"]}
+
+
+def make_into_game(h, sc, body):
+    """Make it and save it into "Sims 2 Tracker made" in Downloads, as recolour_into_game: the player's click, the game
+    closed, checked twice, recorded with Undo; refused if the same thing is there already."""
+    from studio import dbpf_write, furniture, recolour
+    kind, key = _make_args(body)
+    target = _make_recipe(body.get("recipe"))
+    small = body.get("small", True)
+    if type(small) is not bool:
+        raise Bad("bad request")
+    title = _make_title(body, kind)
+    if kind == "furniture" and not FURNITURE_IN_GAME:
+        return {"error": "Couldn't put it in the game: furniture colours wait for their test in the game first."}
+    got = _make_ready(h, sc, body.get("hood", ""), "put it in the game")
+    if isinstance(got, dict):
+        return got
+    planner, install, made = got
+    if _game_running():
+        return {"error": "Couldn't put it in the game: The Sims 2 is open. Close the game, then try again."}
+    try:
+        res, rkind, word, what = _make_resources(planner, install, kind, key, target, title, body, small)
+    except (recolour.RecolourError, furniture.FurnitureError) as e:
+        return {"error": "Couldn't put it in the game: %s." % e}
+    raw = dbpf_write.package_bytes(res["resources"])
+    mine = {tuple(r[:4]) for r in res["resources"]}
+    try:
+        have = made.manifest()["made"]
+    except dbpf_write.Refused as e:
+        return {"error": str(e)}
+    if any(r.get("kind") == rkind and not r.get("undone") and os.path.isfile(os.path.join(made.folder, r["file"]))
+           and mine & {tuple(x) for x in r.get("resources") or ()} for r in have):
+        return {"error": "Couldn't put it in the game: the same thing is already there. Change it a little, or Undo the one in the game first."}
+    stem, n = "Sims 2 Tracker %s %s" % (title, word), 2
+    while os.path.lexists(os.path.join(made.folder, stem + ".package")):
+        stem, n = "Sims 2 Tracker %s %s %d" % (title, word, n), n + 1
+    world = _saved_sim_world(install, made.downloads)
+    try:
+        rec = made.save(stem, raw, world, what, kind=rkind)
+    except dbpf_write.Refused as e:
+        return {"error": str(e)}
+    return {"file": rec["file"], "kind": rkind, "tone": res.get("hairtone"), "parts": res["parts"], "size": len(raw),
+            "needs": len(rec.get("needs_downloads") or [])}
 
 
 def handle_get(h, path, qs):
@@ -7760,6 +8173,10 @@ def handle_get(h, path, qs):
             return h._send(200, photo_sims_in_game(h, _scenes(h), qs.get("hood", [""])[0]))
         if path == "/api/studio/recolours":   # (0.77: the recolours put into this neighbourhood's game)
             return h._send(200, recolours_in_game(h, _scenes(h), qs.get("hood", [""])[0]))
+        if path == "/api/studio/make/items.json":   # (Make for the game, stage 1: what to start from)
+            return h._send(200, make_items(h, _scenes(h), qs))
+        if path == "/api/studio/make/view.json":   # (a stand-in Sim wearing it, or the piece)
+            return h._send(200, make_view(h, _scenes(h), qs))
         if path == "/api/studio/gamesongs":   # (0.76: the game's stations and the songs put in them)
             return h._send(200, game_songs(h, _scenes(h), qs.get("hood", [""])[0]))
         if path == "/api/studio/photosims":
@@ -8038,6 +8455,14 @@ def handle_post(h, path, body):
             return h._send(200, recolour_into_game(h, sc, body))
         if path == "/api/studio/recolour/undo":
             return h._send(200, recolour_out_of_game(h, sc, body))
+        if path == "/api/studio/make/plan":   # (Make for the game, stage 1)
+            return h._send(200, make_plan(h, sc, body))
+        if path == "/api/studio/make/preview":
+            return h._send(200, make_preview(h, sc, body))
+        if path == "/api/studio/make":
+            return h._send(200, make_into_game(h, sc, body))
+        if path == "/api/studio/make/check":
+            return h._send(200, make_check(h, sc, body))
         if path == "/api/studio/gamesong/piece":   # (0.76: a song into the game, sent in pieces, on the player's click)
             return h._send(200, game_song_piece(sc, body))
         if path == "/api/studio/gamesong":
@@ -8177,10 +8602,10 @@ def handle_post(h, path, body):
 
 # Every route Studio serves (a test checks each handler's path is listed; one example for each pattern), so the
 # cross-site and hostile-request checks cover them all
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/gamesongs", "/api/studio/recolours", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/gamesongs", "/api/studio/recolours", "/api/studio/make/items.json", "/api/studio/make/view.json", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/gamedancepair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/pairprop.json", "/api/studio/sounds/voices1.json", "/api/studio/voices.json", "/api/studio/voicerun.wav",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/petfaces.json", "/api/studio/photo/hairs.json", "/api/studio/photo/haircolours.json", "/api/studio/photo/outfits.json",
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file"]
-POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench",
+POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete"]

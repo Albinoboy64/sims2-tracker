@@ -84,6 +84,11 @@ class GameSource:
             self._by_model = by
         return self._by_model.get(model.lower(), [])
 
+    def models(self):
+        """Every model the game has object recolours for (each by its scene graph's name), sorted."""
+        self.records("")
+        return sorted(self._by_model)
+
     def material(self, name):
         return self.planner._obj_res("txmt", name.lower() + "_txmt")
 
