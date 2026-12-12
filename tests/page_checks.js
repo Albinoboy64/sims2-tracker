@@ -239,6 +239,69 @@
       }
     });
 
+    await check("Part 9: the aspiration level, permanent platinum and the age in Sim days from the save", async () => {
+      const s = data.sims.find(x => x.playable && !x.dead && !x.species && !x.gone && x.family_id != null && !/baby|toddler/i.test(x.age || ""));
+      const was = {...s}, hideWas = store.get("colHide", []), heads = () => qa("#grid thead th").map(th => th.dataset.col);
+      eq([100, 75, 74, 50, 49, 0, -1, -50, -51, -98, -99].map(aspWord),
+         ["Platinum", "Platinum", "Gold", "Gold", "OK", "OK", "Low", "Low", "Near failure", "Near failure", "Failure"], "Live's levels");
+      Object.assign(s, {asp_save: 62, perm_platinum: 1, sim_days: 52, ltw: "Become Tycoon"}); delete s.ltw_points;
+      try {
+        openPanel({kind: "sim", guid: s.guid, tab: "overview"});
+        await until(() => panel?.kind === "sim" && panel.guid === s.guid && q("#dBody .facts"), "the Sim's page");
+        let t = q("#dBody").textContent;
+        ok(t.includes("Aspiration levelGold (at the last save)"), "the aspiration level from the save");
+        ok(t.includes("Become Tycoon · Permanent platinum"), "Permanent platinum beside the Lifetime Want");
+        ok(t.includes("Age52 Sim days old"), "the age in Sim days");
+        Object.assign(s, {asp_save: -60, sim_days: 0}); delete s.perm_platinum;
+        renderPanel(); await sleep(0);
+        t = q("#dBody").textContent;
+        ok(t.includes("Near failure (at the last save)") && t.includes("Under a Sim day old"), "a low meter and a newborn's age");
+        ok(!t.includes("Permanent platinum"), "Permanent platinum only when the game set it");
+        delete s.sim_days; delete s.asp_save;
+        renderPanel(); await sleep(0);
+        t = q("#dBody").textContent;
+        ok(!/Sim days? old|Aspiration level/.test(t), "nothing where the save gave nothing to trust");
+        s.asp_save = 80;
+        openPanel({kind: "family", id: s.family_id, tab: "members"});
+        await until(() => panel?.kind === "family" && q("#dBody .members"), "the household page");
+        const line = [...qa("#dBody .member")].find(m => m.querySelector(`[data-open-sim="${s.guid}"]`))?.querySelector(".asp-save");
+        eq(line?.textContent, "Aspiration: Platinum (at the last save)", "the household page's line");
+        await closeAll();
+        // the Age in days column: unticked to start with, for new players and players with their own columns alike
+        ok(COL_SUGGEST_HIDE.includes("sim_days") && (store.get("colAddedOff", []) || []).includes("sim_days"), "Age in days starts unticked");
+        ok((hideWas || []).includes("sim_days"), "Age in days isn't in this player's hidden columns");
+        {   // a view saved before the column was added keeps it unticked (Part 9 review)
+          const keep = ["sortBy", "viewOnly", "viewAt", "colHide"].map(k => [k, store.get(k, null)]);
+          viewApply({id: "check-old-view", name: "an older view", s: {colHide: []}});
+          ok(colHidden().has("sim_days"), "an older saved view ticked Age in days");
+          for (const [k, v] of keep) store.set(k, v);
+          render(); await settle();
+        }
+        s.sim_days = 52;
+        store.set("colHide", hideWas.filter(k => k !== "sim_days")); render(); await settle();
+        const i = heads().indexOf("sim_days");
+        ok(i > heads().indexOf("bday"), "Age in days after Grows up in, once ticked");
+        const row = q(`#grid .simlink[data-sim="${s.guid}"]`)?.closest("tr");
+        eq(row?.children[i]?.textContent, "52", "the age in the table");
+        store.set("colHide", [...new Set([...hideWas, "sim_days"])]); render(); await settle();
+        ok(!heads().includes("sim_days"), "unticked again");
+        // the Permanent platinum filter, a ready-made view like the others
+        s.perm_platinum = 1;
+        viewApply(VIEW_STARTERS.find(v => v.id === "s-plat")); await settle();
+        const shown = qa("#grid .simlink[data-sim]").map(b => simsByGuid().get(b.dataset.sim)).filter(Boolean);
+        ok(shown.some(x => x.guid === s.guid) && shown.every(x => x.perm_platinum && !x.dead), "only Sims with permanent platinum");
+        ok(!q("#viewOnly").hidden && q("#viewOnly").textContent.includes("Only permanent platinum"), "the filter's chip");
+        q("#viewOnly").click(); await settle();
+        ok(qa("#grid .simlink[data-sim]").length > shown.length, "the chip shows everyone again");
+      } finally {
+        for (const k of Object.keys(s)) if (!(k in was)) delete s[k];
+        Object.assign(s, was);
+        store.set("colHide", hideWas);
+        viewApply({id: "s-mine", name: "My households", s: VIEW_STARTERS[0].s});
+        await closeAll();
+      }
+    });
+
     await check("v6.84: the tracker's own questions instead of Windows' boxes, and Undo for quick changes", async () => {
       const src = [...document.scripts].map(x => x.textContent).join("\n").replace(/window\.confirm = /g, "");
       ok(!/(^|[^.\w])confirm\(/m.test(src), "a native confirm box is left in the page");
@@ -853,26 +916,45 @@
     });
 
     await check("Tab stays inside an open panel", async () => {
+      const tab = (el, shift) => el.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", shiftKey: shift, bubbles: true, cancelable: true}));
+      const shown = sel => [...q(sel).querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])')]
+        .filter(el => el.getClientRects().length && !el.closest("[hidden], [inert]"));
+      // 1280 px and wider: a panel sits beside the table, so Tab isn't held inside it
       q("#helpBtn").click();
       await until(() => panel?.kind === "help", "help");
       await sleep(100);
-      const items = qa('#drawer a[href], #drawer button:not([disabled]), #drawer input:not([disabled]), #drawer select:not([disabled]), #drawer summary')
-        .filter(el => el.getClientRects().length && !el.closest("[hidden], [inert]"));
-      ok(items.length > 2, "nothing to Tab to");
-      const tab = (el, shift) => el.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", shiftKey: shift, bubbles: true, cancelable: true}));
-      if (panelWide()) {   // 1280 px and wider: the panel sits beside the table, so Tab isn't held inside it
-        eq(q("#drawer").getAttribute("aria-modal"), "false", "a panel beside the table isn't marked as covering the page");
-        items[items.length - 1].focus();
-        ok(tab(items[items.length - 1], false), "Tab was held inside a panel beside the table");
-        await closeAll();
-        return;
-      }
+      let items = shown("#drawer");
+      ok(items.length > 2, "nothing to Tab to in Help");
+      ok(panelWide(), "the test window is meant to be wide enough for a panel beside the table");
+      eq(q("#drawer").getAttribute("aria-modal"), "false", "a panel beside the table isn't marked as covering the page");
+      items[items.length - 1].focus();
+      ok(tab(items[items.length - 1], false), "Tab was held inside a panel beside the table");
+      await closeAll();
+      // Settings is wider and covers the page below 1600 px, as every panel does in a narrow window: Tab goes round it
+      // (part 9: this part never ran, as the test window is wide)
+      openPanel({kind: "settings"});
+      await until(() => panel?.kind === "settings", "Settings");
+      await settle();
+      ok(!panelWide(), "Settings should cover the page at this window size");
+      eq(q("#drawer").getAttribute("aria-modal"), "true", "a panel covering the page is marked as such");
+      items = shown("#drawer");
+      ok(items.length > 2, "nothing to Tab to in Settings");
       items[items.length - 1].focus(); tab(items[items.length - 1], false);
       eq(document.activeElement === items[0], true, "Tab on the last item goes back to the first");
       tab(items[0], true);
       eq(document.activeElement === items[items.length - 1], true, "Shift+Tab on the first item goes to the last");
       q("#q").focus(); tab(q("#q"), false);
       ok(q("#drawer").contains(document.activeElement), "Tab from outside didn't come into the panel");
+      await closeAll();
+      // a full view (the map) holds Tab too
+      openMap();
+      await until(() => mapOpen() && !/Reading the map/.test(q("#mapSide").textContent), "the map");
+      items = shown("#mapview");
+      ok(items.length > 2, "nothing to Tab to on the map");
+      items[items.length - 1].focus(); tab(items[items.length - 1], false);
+      eq(document.activeElement === items[0], true, "Tab on the map's last item goes back to its first");
+      tab(items[0], true);
+      eq(document.activeElement === items[items.length - 1], true, "Shift+Tab on the map's first item goes to its last");
       await closeAll();
     });
 
@@ -2398,14 +2480,14 @@
     const p2Bad = text => [...new Set([...String(text).matchAll(/\p{Extended_Pictographic}/gu)].map(m => m[0]).filter(c => !P2_OK.has(c)))];
     await check("Part 8 batch 2: no decorative emoji in the page's own text (P2)", async () => {
       await closeAll();
-      // the source, without the old What's new entries (kept as written, shown plainly) and the 3D screens (Part 7)
+      // the source, without the old What's new entries (kept as written, shown plainly). (Part 9: Babies and the 3D
+      // screens were left out too, which hid Babies' ✅ and ⛔; nothing there needs leaving out now.)
       let src = await (await fetch("/")).text();
       ok(src.includes("const WHATS_NEW = ["), "the page's source wasn't fetched");
       const end = "</" + "script>", a = src.indexOf("<script>"), b = src.indexOf(end, a);   // these checks, added to the page only here
       if (src.slice(a, b).includes("P2_OK")) src = src.slice(0, a) + src.slice(b + end.length);
       const cut = (s, a, b) => { const i = s.indexOf(a), j = s.indexOf(b, i); ok(i >= 0 && j > i, "a marker is missing: " + a); return s.slice(0, i) + s.slice(j); };
       let own = cut(src, "const WHATS_NEW = [", "const vNum = ");
-      own = cut(own, "/* ---- The Baby planner's use of it ---- */", "/* What the partner list shows, in the ? pop-up. */");
       const bad = own.split("\n").map((l, i) => [i + 1, p2Bad(l)]).filter(([, b]) => b.length);
       eq(bad.map(([n, b]) => `${n}: ${b.join(" ")}`), [], "decorative emoji left in the page's code");
       // and what's drawn: each window's text and tooltips
@@ -2416,7 +2498,8 @@
       };
       const s = data.sims.find(x => x.first && !x.species && x.playable), f = data.families.find(x => x.household && x.members.length);
       for (const [p, where] of [[{kind: "today"}, "Today"], [{kind: "sim", guid: s.guid, tab: "overview"}, "a Sim's page"], [{kind: "family", id: f.id, tab: "members"}, "a household page"],
-                                [{kind: "versions", home: current}, "Versions & backups"], [{kind: "settings"}, "Settings"], [{kind: "live"}, "Live"], [{kind: "recent"}, "the Timeline"], [{kind: "rels"}, "Relationships"]]) {
+                                [{kind: "versions", home: current}, "Versions & backups"], [{kind: "settings"}, "Settings"], [{kind: "live"}, "Live"], [{kind: "recent"}, "the Timeline"], [{kind: "rels"}, "Relationships"],
+                                [{kind: "baby", a: "0000a001", b: "0000a002"}, "Babies"], [{kind: "faces", a: "0000a001"}, "Faces"]]) {
         openPanel(p); await settle(); seen(where);
       }
       await closeAll();
@@ -2988,6 +3071,75 @@
       ok(curLoc === wasLoc, "back where it was");
     });
 
+    await check("Part 9: switching neighbourhood with the map open closes it, forgets Back, and drops a late map answer", async () => {
+      await closeAll();
+      const first = current, other = hoods.find(h => h.id !== first && h.instance === curLoc);
+      ok(other, "the second neighbourhood in the switcher");
+      const f = data.families.find(x => x.household && x.members.length);
+      const real = window.api;
+      let release;
+      const held = new Promise(r => { release = r; });
+      window.api = async (path, body) => path === `/api/hood/${encodeURIComponent(first)}/map`
+        ? (await held, {areas: [{key: "stale", kind: "main", name: "Stale"}], states: []}) : real(path, body);
+      try {
+        openPanel({kind: "family", id: f.id}); await settle();
+        const opening = openMap();   // as the household page's Show on map does; its answer is held back
+        await until(() => mapOpen(), "the map");
+        ok(navStack.length, "Back didn't remember the household");
+        await select(other.id);
+        await until(() => data && data.name === "Second Valley", "the second neighbourhood");
+        ok(!mapOpen(), "the map stayed open on the old neighbourhood");
+        eq(navStack.length, 0, "Back still held the old neighbourhood's windows");
+        ok(q("#dNav").hidden, "the Back button still shows");
+        openMap();
+        await until(() => mapOpen() && !/Reading the map/.test(q("#mapSide").textContent), "the second neighbourhood's map");
+        const areas = JSON.stringify(MAP.areas);
+        release(); await opening;
+        eq(JSON.stringify(MAP.areas), areas, "a late map answer for the old neighbourhood went into the new one's map");
+        eq(MAP.hood, other.id, "the map's neighbourhood");
+        await closeAll();
+      } finally {   // (back to the first neighbourhood even after a failure, so the checks after it aren't upset)
+        window.api = real; release();
+        closeMap(); closePanel(true);
+        if (current !== first) await select(first);
+      }
+      await until(() => data && data.name === "Test Valley", "back to the first");
+    });
+
+    await check("Part 9: a Sim's page keeps the keyboard, its ⋯ menu and a box being typed in through Live's redraws", async () => {
+      await closeAll();
+      const s = data.sims.find(x => x.first && !x.species && x.playable && !x.dead);
+      openPanel({kind: "sim", guid: s.guid, tab: "overview"}); await settle();
+      const was = liveNow;
+      const live = n => { liveNow = {hood: current, sims: {[s.guid]: {needs: {hunger: n, fun: n}, mood: n}}}; liveChanged(); };
+      try {
+        live(10);
+        const more = q("#dActions .sim-more > summary");
+        more.focus(); live(20);
+        ok(!more.isConnected, "the page wasn't redrawn for a new Live reading");
+        ok(document.activeElement === q("#dActions .sim-more > summary"), "the ⋯ button lost the keyboard: now " + (document.activeElement?.id || document.activeElement?.tagName));
+        const btn = qa("#dActions button").find(b => b.offsetParent);
+        btn.focus(); live(25);
+        ok(!btn.isConnected, "the page wasn't redrawn, so the button check proved nothing");
+        eq(document.activeElement?.textContent, btn.textContent, "a button on the Sim's page lost the keyboard");
+        q("#dActions .sim-more").open = true;
+        const menu = q("#dActions .sim-more");
+        live(30);
+        ok(menu.isConnected && menu.open, "the ⋯ menu shut at a Live reading");
+        menu.open = false; live(35);
+        ok(!menu.isConnected, "a closed menu held the redraw back");
+        panel.goalForm = true; renderPanel();
+        const box = q("#gTitle");
+        ok(box, "the goal form's title box");
+        box.focus(); live(40);
+        ok(box.isConnected && document.activeElement === box, "the goal's title box lost the keyboard before typing");
+        ok(panelStale, "the redraw isn't kept for when the box is left");
+        panel.goalForm = false; box.blur();
+        await until(() => !panelStale && !q("#gTitle"), "the waiting redraw once the box was left");
+      } finally { liveNow = was; panelStale = false; liveChanged(); }
+      await closeAll();
+    });
+
     await check("audit P1: the neighbourhood right-click menu opens, lists what it can do, and Escape closes it", async () => {
       const b = q(`#hoods .hood[data-id="${current}"]`);
       ok(b, "the neighbourhood's button");
@@ -3308,6 +3460,33 @@
         eq(sent.find(b => b.action === "undo").backup, "extender-2026-12-02", "the backup undone");
       } finally { window.api = real; gmBusy = false; renderModsNote(); }
       qa("#toast .toast-x").forEach(x => x.click());
+    });
+
+    await check("Part 9: a failed TS2 Extender install says the game is as it was only when it is", async () => {
+      const real = window.api, st = gmState();
+      ok(st, "no TS2 Extender state for this neighbourhood");
+      let interrupted = false;
+      window.api = async (path, body) => {
+        if (path !== "/api/gamemods") return real(path, body);
+        if (body.action === "prepare") return {id: "plan1", version: "1.0.0", edition: "LC", game_root: "C:\\Games\\LC", user_dir: "C:\\Docs\\LC",
+          changes: [{op: "add", path: "C:\\Games\\LC\\EP9\\TSBin\\TS2Extender.asi"}], questions: [], needs_admin: false};
+        if (body.action === "apply") return {ok: false, error: "Couldn't change TS2 Extender: made-up failure. Try again.", interrupted, state: st};
+        return {...st};
+      };
+      try {
+        for (const cut of [false, true]) {
+          interrupted = cut;
+          const doing = gmDoIt();
+          await until(() => q("#ask").open && /TS2 Extender 1\.0\.0\?/.test(q("#askTitle")?.textContent || ""), "the install question");
+          q("#askOk").click();
+          await until(() => q("#ask").open && /wasn't installed/.test(q("#askTitle")?.textContent || ""), "the failure message");
+          const said = q("#ask").textContent;
+          eq(/Your game is as it was/.test(said), !cut, cut ? "an interrupted change said the game is as it was" : "an untouched game wasn't said to be as it was");
+          ok(!cut || /finishes putting your game back/.test(said), "an interrupted change doesn't say it will be finished: " + said);
+          q("#askOk").click();
+          await doing;
+        }
+      } finally { window.api = real; gmBusy = false; renderModsNote(); }
     });
 
     await check("audit P1: after an update the page waits for the new version, then says if it's slow", async () => {

@@ -312,15 +312,20 @@ GENDER = {1: "female", 2: "male", 3: "female and male"}
 OUTFIT = {1: "Hair", 2: "Face", 4: "Top", 8: "Outfit", 16: "Bottom", 32: "Accessory", 64: "Shoes"}
 
 
+TEXTURE_SIDE = 8192   # pixels: nothing real is bigger (as cc_deep.MAX_SIDE)
+
+
 def texture_picture(d, want=128):
     """PNG of a texture (TXTR) at the largest stored size no wider than `want`, or None (a texture kept in
-    another file, or a format the tracker doesn't read)."""
+    another file, a format the tracker doesn't read, or a damaged one)."""
     import face3d
     k = d.find(b"cSGResource")
     if k < 0:
         return None
     _, o = _s7(d, k + 11 + 8)
     w, h, fmt, mips = struct.unpack_from("<4I", d, o)
+    if not (1 <= w <= TEXTURE_SIDE and 1 <= h <= TEXTURE_SIDE):
+        return None   # damaged: decoding would reserve gigabytes before reading a byte (audit P9)
     o += 28
     _, o = _s7(d, o)
     count = struct.unpack_from("<I", d, o)[0]
@@ -341,6 +346,8 @@ def texture_picture(d, want=128):
         if step > 1 and lw // step and lh // step:   # only one size stored, a big one (I-CC5): read just the pixels kept
             return _shrunk(data, lw, lh, fmt, step)
         if fmt in (4, 5, 8):
+            if len(data) < ((lw + 3) // 4) * ((lh + 3) // 4) * (8 if fmt == 4 else 16):
+                return None   # shorter than its size says: damaged
             rgba = face3d.dxt_decode(data, lw, lh, fmt)
         else:
             bpp = len(data) // max(1, lw * lh)
@@ -429,7 +436,7 @@ def describe(path):
         if biggest is not None:
             try:
                 picture = texture_picture(read(biggest))
-            except (ValueError, IndexError, struct.error):
+            except (ValueError, IndexError, struct.error, MemoryError):
                 picture = None
     if T["GZPS"] in types:
         parts = [OUTFIT.get(o, "Clothing") for o in sorted(outfits)] or ["Clothing"]
@@ -474,12 +481,14 @@ class GameIndex:
         self.packages_fn, self.cache = packages_fn, cache
         self.loose2 = self.behaviour = self.scene = None
         self._pkgs = self._sig = None
+        self.found = None   # whether the game's packages were found (False: the install wasn't, audit P9)
         self._hit = False
 
     def plan(self, progress=None):
         """Lists the game's packages and, with a `cache` file that still matches them, loads the index from it.
         Returns the seconds ready() will take, for the progress bar; `progress` follows the look at each package."""
         self._pkgs = self.packages_fn()
+        self.found = bool(self._pkgs)
         if self.cache:
             sig = hashlib.sha1()
             for k, p in enumerate(self._pkgs):   # the name, size and time of each package: a patch changes them
@@ -686,6 +695,12 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
 
     def add(kind, level, files, detail, what, **extra):
         find.append({"kind": kind, "level": level, "files": files, "detail": detail, "what": what, **extra})
+
+    if game is not None and getattr(game, "found", None) is False:   # the install wasn't found: nothing to check against (audit P9)
+        game = None
+        add("no_game", "note", [], "The tracker couldn't find where The Sims 2 is installed, so it can't tell which parts are missing "
+            "or which of the game's own items a mod replaces.",
+            "If the game is installed somewhere the tracker doesn't look, add it in Settings under Copies of the game, then check again.")
 
     pairs = pl["pairs"]
     paths = [p for p, _ in pairs]
@@ -1133,6 +1148,27 @@ def _part_digest(read, total, off, sz):
     return d.hexdigest()
 
 
+TWICE_COPIES, TWICE_BYTES = 16, 256 << 20   # most copies of one part, and bytes in one file, hashed (audit P9)
+
+
+def _same_bytes(read, total, places, budget):
+    """Whether every (offset, size) copy holds the same bytes. Copies of different sizes differ without reading;
+    hashing stops at the first copy that differs. A damaged index listing one part over and over (more than
+    TWICE_COPIES copies, or past the file's `budget` [bytes left] of reading) counts as differing rather than
+    being read for minutes (audit P9)."""
+    if len({sz for _, sz in places}) > 1:
+        return False
+    if len(places) > TWICE_COPIES or places[0][1] * len(places) > budget[0]:
+        return False
+    first = _part_digest(read, total, *places[0])
+    budget[0] -= places[0][1]
+    for o, sz in places[1:]:
+        budget[0] -= sz
+        if _part_digest(read, total, o, sz) != first:
+            return False
+    return True
+
+
 def _twice(read, total, entries):
     """Parts a package lists more than once, as [type, group, inst, inst2, same, first]: `same` when every copy
     holds the same bytes, `first` when the game surely uses the first copy. Research G8 follow-up 1: the game
@@ -1143,14 +1179,14 @@ def _twice(read, total, entries):
     for t, g, i, i2, off, sz, _ in entries:
         copies.setdefault((t, g, i, i2), []).append((off, sz))
         groups[(t, g)] = groups.get((t, g), 0) + 1
-    out, n = [], len(entries)
+    out, n, budget = [], len(entries), [TWICE_BYTES]
     for key, places in copies.items():
         if len(places) < 2:
             continue
         if len(out) == MAX_TWICE:
             break
         places = list(dict.fromkeys(places))
-        same = len(places) == 1 or len({_part_digest(read, total, o, s) for o, s in places}) == 1
+        same = len(places) == 1 or _same_bytes(read, total, places, budget)
         first = n <= 33 if n < 64 else groups[key[:2]] <= 32
         out.append([*key, same, first])
     return out

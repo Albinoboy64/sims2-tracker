@@ -183,6 +183,15 @@ def _extra_fields(d, ver, career_guid, fam):
         # 15 premade Veronaville Sims with no character file read 100 (their fatness was never set).
         if _u16(d, O_BODY_FLAGS) & 0x1F:
             out["body"] = _u16(d, O_BODY_FLAGS) & 0x1F
+        # (owner's choice, 12 Dec 2026) the aspiration meter at the save, for children and older, as Live shows it
+        if (stage not in ("", "Baby", "Toddler") and len(d) >= O_ASP_METER + 2 and ASPIRATIONS.get(_u16(d, O_ASP))
+                and -100 <= _s16(d, O_ASP_METER) <= 100):   # (a short record keeps its other fields: Part 9 review)
+            out["asp_save"] = _s16(d, O_ASP_METER)
+        if _u16(d, O_LIFE) & PERM_PLATINUM:
+            out["perm_platinum"] = 1
+        days = sim_days(d, ver)
+        if days is not None:
+            out["sim_days"] = days
     if ver >= 0x22 and stage in ("Young Adult", "Adult", "Elder") and _u16(d, O_INFLUENCE):
         out["influence"] = _u16(d, O_INFLUENCE)
     if ver >= 0x33 and not species(d, ver) and len(d) >= O_BENEFITS_SPENT + 2:
@@ -230,6 +239,39 @@ def age_countdown(d, ver):
     if life_stage(d, ver) not in AGE_BAR_STAGES:
         return None, None
     return _s16(d, O_AGE_DAYS_LEFT), (_u16(d, O_AGE_BAR) or None)
+# Days in earlier life stages (person data 92). The game's "Sub - Set Days in Previous Ages" (Controller - Age, BHAV
+# 0x1036, read from the Legacy objects.package on 12 Dec 2026) sets it to the sum of the earlier stages' bar lengths
+# from its own tuning (baby 2, toddler 3, child 7, teen 14, adult 28), so a toddler holds 2, a child 5, a teen 12, an
+# adult 26 and an elder 54; nothing adds the extra day each stage really lasts. In the Legacy save copies (12 Dec
+# 2026) 1,874 of the 2,364 Sims who age by days hold exactly that; the rest hold 0 (many of EA's premade Sims, such
+# as Pleasantview's and Veronaville's), numbers such as -100 or -180 (Strangetown's premade Sims) or a countdown out
+# of range, and are left out.
+O_DAYS_BEFORE = 0xC4
+DAYS_BEFORE = {"Baby": 0, "Toddler": 2, "Child": 5, "Teen": 12, "Adult": 26, "Elder": 54}
+BAR_LEAST = {"Baby": 2, "Toddler": 3, "Child": 7, "Teen": 14, "Adult": 28, "Elder": 10}   # the game's shortest bars
+
+
+def sim_days(d, ver):
+    """A Sim's whole age in Sim days, or None when the save's numbers can't be trusted. Each stage lasts its bar plus
+    one day (the countdown runs from the bar's length to -1), so the days lived are the earlier stages' bars, one day
+    more for each of those stages, and the days so far in this one (bar - days left). Pets, young adults (they age by
+    semesters) and any Sim whose numbers are out of range give None."""
+    stage = life_stage(d, ver)
+    if stage not in DAYS_BEFORE or species(d, ver) or len(d) < O_AGE_BAR + 2:
+        return None
+    left, bar = age_countdown(d, ver)
+    if _s16(d, O_DAYS_BEFORE) != DAYS_BEFORE[stage] or not bar or bar < BAR_LEAST[stage] or not -1 <= left <= bar:
+        return None
+    return DAYS_BEFORE[stage] + AGE_BAR_STAGES.index(stage) + bar - left
+# The aspiration meter as of the save (person data 160, -100 to 100; the Live link reads the same slot while playing).
+# Its levels are the game's "Aspiration - Get Level" (research note G2); the page names them with Live's own words.
+O_ASP_METER = 0x14C
+# Permanent platinum (person data 84, value 0x2): "CT - Handle Feedback - Lifetime Want" (BHAV 0x11A7, group
+# 0x7F739728) sets flag 2 of person data 84 when the lifetime want comes true, and the hourly decay sets the meter to
+# 100 while it's on. The flag's number comes from the game's constant 0x119[35] = 2 (read 12 Dec 2026), and the
+# game's flag set is 1-based (Code.c: value | 1 << (flag - 1)), so it is 0x2, not 0x4: 0x4 and 0x8 are a vampire's.
+# No Sim in the Legacy save copies has it yet (12 Dec 2026), so it waits for an in-game check.
+PERM_PLATINUM = 0x2
 # Lifetime happiness (Free Time and later): person data 216, the game's Lifetime Aspiration Meter, 0 to 30,000. Each
 # Sim hour the played household's Sims gain or lose points by how full their aspiration meter is, and some life events
 # pay once (the Lua script LongTermAspiration, read from the Legacy Collection's ObjectScripts.package: research G2).
@@ -284,10 +326,9 @@ LIFE_FLAGS = ((0x400, "Witch"), (0x100, "PlantSim"), (0x20, "Werewolf"), (0x0C, 
 
 
 def life_states(d):
-    """The Sim's life states (a Sim can have more than one, e.g. a zombie werewolf). Each needs all its bits: 0x4
-    on its own is the game's "permanent platinum" (person data 84 bit 2, set when the lifetime want is fulfilled:
-    research note G2), not half a vampire. The 4 vampires in the save copies (Downtown's counts and contessas) all
-    have 0xC (Part 6, item 10)."""
+    """The Sim's life states (a Sim can have more than one, e.g. a zombie werewolf). Each needs all its bits, so 0x4
+    on its own isn't half a vampire. The 4 vampires in the save copies (Downtown's counts and contessas) all have 0xC
+    (Part 6, item 10). The game's "permanent platinum" is 0x2 (PERM_PLATINUM: its flag 2 counts from 1)."""
     v = _u16(d, O_LIFE)
     return [name for bit, name in LIFE_FLAGS if v & bit == bit]
 SPECIES = {1: "Large dog", 2: "Small dog", 3: "Cat"}
@@ -890,14 +931,16 @@ def want_name(guid, value=None):
     # A fixed amount ("Earn $5000") is money: the game's own sign, "§5,000". The general strip below took "$5000"
     # out and left "Earn" (review of b446a54).
     name = re.sub(r"\$(\d[\d,]*)", lambda m: "§{:,}".format(int(m.group(1).replace(",", ""))), name)
-    if value is None:
+    # "$$int" is the amount after a "$": money in "Earn $$int" ("Earn §500"). What "Buy $category at least $$int" and
+    # the like hold isn't known to be money (values such as 10045 are seen), so the owner chose (12 Dec 2026) to leave
+    # their number out. The option the owner picked read "Buy something pricey", so that's what such a want says.
+    pricey = bool(re.match(r"Buy \$category at least \$\$int", name))
+    if isinstance(value, int) and re.match(r"Earn \$\$int$", name):
+        name = name.replace("$$int", "§{:,}".format(value))
+    else:
         name = re.sub(r"^Earn \$\$int$", "Earn money", name)   # "Earn $$int" with no amount read "Earn $" (Part 8, 38)
         name = re.sub(r"\$\$int\s*", "", name)                 # "$$int" goes as one, not "$int" leaving a "$"
-    else:
-        # "$$int" is the amount after a "$": money in "Earn $$int" ("Earn §500"). What "Buy $category at least
-        # $$int" holds isn't known to be money (values such as 10045 are seen), so that one keeps the plain number.
-        amount = "§{:,}".format(value) if isinstance(value, int) and re.match(r"Earn \$\$int$", name) else str(value)
-        name = name.replace("$$int", amount)
+    if value is not None:
         name = re.sub(r"\$int|\bX\b", str(value), name)
     name = re.sub(r"\$\w+\s*", "", name)          # "$skill" and similar placeholders
     name = re.sub(r"(?<!\S)\$(?!\S)", "", name)   # a "$" left on its own by "$$int" with no amount
@@ -905,6 +948,8 @@ def want_name(guid, value=None):
     # Wants about another Sim or an amount end mid-sentence ("Flirt with"); drop the dangling word.
     # Also before a closing "(non-exclusive)": "Buy at least (non-exclusive)" with no amount.
     name = re.sub(r"\s+(of|with|by|for|to|from|at least|on)(?=(\s*\([^()]*\))?$)", "", name, flags=re.I)
+    if pricey:
+        name = re.sub(r"^Buy\b", "Buy something pricey", name)
     return name or None
 
 

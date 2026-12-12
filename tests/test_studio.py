@@ -132,6 +132,28 @@ class CaptureHelper(TempCase):
             os.environ[self.helper.HELPER_ENV] = self.old
         super().tearDown()
 
+    def test_helper_files_tidied(self):
+        """(Part 9) the tracker closing takes a half-sent video's and a job's files out of %TEMP%, and ones a tracker
+        that stopped without closing left a day or more ago go when the next upload starts (a temporary folder stands
+        in for %TEMP%)."""
+        h = self.helper
+        tmpdir = os.path.join(self.tmp, "temp")
+        os.makedirs(tmpdir)
+        with mock.patch.object(tempfile, "tempdir", tmpdir):
+            old, new, other = (os.path.join(tmpdir, n) for n in ("studio-up-abc_1.part", "studio-helper-xyz.json", "studio-up-keep.txt"))
+            for p in (old, new, other):
+                open(p, "wb").close()
+            os.utime(old, (time.time() - 2 * 86400,) * 2)
+            a = h.upload_part(self.folder, {"index": 0, "data": base64.b64encode(b"x" * 10).decode()})
+            self.assertEqual((os.path.exists(old), os.path.exists(new), os.path.exists(other)), (False, True, True))
+            part = h._uploads[a["token"]]["path"]
+            self.assertEqual(os.path.dirname(part), tmpdir)
+            out = os.path.join(tmpdir, "studio-helper-job.json")
+            open(out, "wb").close()
+            with mock.patch.dict(h._job, {"out": out}), mock.patch.dict(h._proc, {"p": None}):
+                h._at_exit()
+            self.assertEqual((os.path.exists(part), os.path.exists(out), h._uploads), (False, False, {}))
+
     def test_video_in_pieces(self):
         mp4 = b"\x00\x00\x00\x18ftypmp42" + bytes(range(256)) * 20
         h = self.helper
@@ -3184,7 +3206,7 @@ class StudioRoutes(TempCase):
                 self.headers = {"Content-Length": str(len(data) if length is None else length)}
         mp4 = bytes(4) + b"ftypisom" + bytes(500)
         asked, was = [], video._open
-        def fake(url):
+        def fake(url, watch=None):
             asked.append(url)
             if url.endswith("/moved"):
                 raise urllib.error.HTTPError(url, 302, "Found", {"Location": "https://cdn.example.com/dance.mp4"}, None)
@@ -3243,6 +3265,112 @@ class StudioRoutes(TempCase):
         conn = video._checked(http.client.HTTPConnection)("127.0.0.1", self.port)   # (the connection's own check: this PC refused)
         with self.assertRaisesRegex(video.VideoError, "internet"):
             conn.connect()
+        # (Part 9) checked before anything is sent: for https, before the TLS handshake (the server hears nothing)
+        import socket
+        import threading
+        srv, heard = socket.socket(), []
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+
+        def serve():
+            c, _ = srv.accept()
+            with c:
+                c.settimeout(5)
+                try:
+                    heard.append(c.recv(10))
+                except OSError as e:
+                    heard.append(e)
+        t = threading.Thread(target=serve, daemon=True)
+        t.start()
+        try:
+            with self.assertRaisesRegex(video.VideoError, "internet"):
+                video._checked(http.client.HTTPSConnection)("127.0.0.1", srv.getsockname()[1]).connect()
+            t.join(5)
+        finally:
+            srv.close()
+        self.assertEqual(heard, [b""])
+
+    def test_a_slow_website_is_stopped_when_the_time_is_up(self):
+        """(Part 9) the time limit covers the whole fetch, the headers too: a website sending its headers a byte at a
+        time is stopped when the time is up (1 s here, from a server on this PC, the address checks stood in for)."""
+        import socket
+        import threading
+        srv, stop = socket.socket(), threading.Event()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+
+        def serve():
+            try:
+                c, _ = srv.accept()
+            except OSError:
+                return
+            with c:
+                try:
+                    c.recv(4096)
+                    c.sendall(b"HTTP/1.1 200 OK\r\n")
+                    while not stop.is_set():
+                        c.sendall(b"X")
+                        stop.wait(0.2)
+                except OSError:
+                    pass
+        t = threading.Thread(target=serve, daemon=True)
+        t.start()
+        try:
+            with mock.patch.object(video, "check_url", lambda u: u), mock.patch.object(video, "_public", lambda h, w=None: True), \
+                    mock.patch.object(video, "addr_ok", lambda a: True), mock.patch.object(video, "MAX_SECONDS", 1):
+                t0 = time.monotonic()
+                with self.assertRaisesRegex(video.VideoError, "too slowly"):
+                    video.fetch(f"http://127.0.0.1:{srv.getsockname()[1]}/a.mp4", os.path.join(self.data, "videos"))
+                self.assertLess(time.monotonic() - t0, 5)
+        finally:
+            stop.set()
+            srv.close()
+            t.join(5)
+
+    def test_a_music_video_from_a_video_no_longer_kept(self):
+        """(Part 9) a music video started from a video the tracker no longer keeps says so, not "bad request"."""
+        project = {"v": 1, "name": "Vroom Vroom", "dur": 202.4, "cuts": [1.5], "cast": [{"sim": "0000a001", "name": "Ann", "t": 20.9}],
+                   "shots": [{"t0": 0, "t1": 1.5, "who": {"0": {"i": 0, "how": "sure", "v": 0.81}}}]}
+        code, r = self.req("POST", "/api/studio/mv/save", {"project": project, "video": "0123456789abcdef"})
+        self.assertEqual(code, 400)
+        self.assertIn("isn't there any more", r["error"])
+
+    def test_a_kept_world_isnt_used_once_a_save_added_to_it(self):
+        """(Part 9) the checker's world is kept while the game and Downloads stay as they were, but not once a save
+        has added to it (after an Undo Downloads looks as it did, though that file has gone), nor when a file
+        couldn't be opened."""
+        from studio import cc_check, savedsim
+        unreadable = []
+
+        def build(pkgs, downloads):
+            wld = cc_check.World(game=set(), premade_parts={"x"})
+            wld.downloads_unreadable = list(unreadable)
+            return wld
+        dl = os.path.join(self.data, "dl")
+        os.makedirs(dl)
+        with mock.patch.object(cc_check.World, "from_install", side_effect=build), mock.patch.object(savedsim, "game_packages", lambda i: []), \
+                mock.patch.dict(studio._saved_world, {"key": None, "world": None}):
+            a = studio._saved_sim_world(self.data, dl)
+            self.assertIs(studio._saved_sim_world(self.data, dl), a)
+            a.add_download((1, 2, 3, 4), "Sims 2 Tracker made\\x.package")
+            b = studio._saved_sim_world(self.data, dl)
+            self.assertIsNot(b, a)
+            self.assertIs(studio._saved_sim_world(self.data, dl), b)
+            unreadable.append("held.package")
+            studio._saved_world.update(key=None)
+            c = studio._saved_sim_world(self.data, dl)
+            self.assertIsNot(studio._saved_sim_world(self.data, dl), c, "one that couldn't open a file isn't kept")
+
+    def test_a_lot_reads_the_index_under_the_planners_lock(self):
+        """(Part 9) Downloads' index is brought up to date for a lot under the planner's lock, as for faces, so a new
+        index never replaces the one a face is part-way through."""
+        import threading
+        held = []
+        planner = type("P", (), {})()
+        planner._work = threading.Lock()
+        planner.install = type("I", (), {"idx": None, "ready": lambda self, d: held.append(planner._work.locked())})()
+        self.assertIs(studio.lot_planner(planner, "Downloads"), planner)
+        self.assertEqual(held, [True])
 
     def test_photo_sim_into_the_game_and_undo(self):
         """(0.73b) Put in the game: refused while the 3D files aren't read; then (the maker and the checker stood in

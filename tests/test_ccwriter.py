@@ -733,6 +733,140 @@ class ReviewFixTests(unittest.TestCase):
         wld = cc.World.from_install([os.path.join(self.tmp, "missing.package")], self.downloads)
         self.assertFalse(cc.check(self.raw, wld).ok)
 
+    def test_a_package_that_cant_be_opened_refuses(self):
+        """(Part 9) a Downloads or game package that can't be opened (online-only in OneDrive, open in another
+        program) means a clash with it can't be ruled out: nothing passes, and the file is named. One that opens but
+        is damaged is left out, as the game leaves it out."""
+        from unittest import mock
+        game = os.path.join(self.tmp, "game.package")
+        reference_package(game, [(GMND_KEY[0], GMND_KEY[1], GMND_KEY[2], b"node", False)])
+        reference_package(os.path.join(self.downloads, "sub", "held.package"), [(cc.T["TXTR"], w.GROUP, 0xFF000009, b"t", False)])
+        with open(os.path.join(self.downloads, "damaged.package"), "wb") as f:
+            f.write(b"DBPF" + bytes(20))
+        real = face3d._package_index
+
+        def index(path, bad="held.package"):
+            if os.path.basename(path) == bad:
+                raise PermissionError(13, "Permission denied")
+            return real(path)
+        with mock.patch.object(face3d, "_package_index", index):
+            wld = cc.World.from_install([game], self.downloads)
+        self.assertTrue(wld.downloads_read and wld.game_read)
+        self.assertEqual(wld.downloads_unreadable, [os.path.join("sub", "held.package")])
+        rep = cc.check(self.raw, wld)
+        self.assertIn("“held.package” in Downloads couldn't be read", rep.problems[0])
+        with self.assertRaisesRegex(w.Refused, r"^Couldn't save the item: “held\.package” in Downloads couldn't be read .* Try again\.$"):
+            self.made.save("Blue top", self.raw, wld)
+        self.assertFalse(os.path.exists(self.made.folder), "nothing written")
+        with mock.patch.object(face3d, "_package_index", lambda p: index(p, "pack.package")):
+            wld = cc.World.from_install([game, os.path.join(self.tmp, "pack.package")], self.downloads)
+        self.assertTrue(wld.game_read)
+        self.assertIn("“pack.package” in the game's own files couldn't be read", cc.check(self.raw, wld).problems[0])
+        # a folder of Downloads that can't be listed refuses too
+        with mock.patch.object(os, "walk", lambda top, onerror=None, **k: (onerror(PermissionError(13, "denied", os.path.join(top, "locked"))), iter(()))[1]):
+            wld = cc.World.from_install([game], self.downloads)
+        self.assertIn("“locked” in Downloads", cc.check(self.raw, wld).problems[0])
+        with mock.patch.object(face3d, "_package_index", index):
+            self.assertIn("“held.package” in Downloads couldn't be read (it may be online-only in OneDrive, or open in another "
+                          "program), so the tracker can't check what this Sim wears.",
+                          cc.check_saved_sim(self.raw, cc.World.from_install([game], self.downloads)).problems)
+        # and the damaged one alone is left out
+        wld = cc.World.from_install([game], self.downloads)
+        self.assertEqual((wld.downloads_unreadable, wld.game_unreadable), ([], []))
+
+    def test_refusals_read_couldnt_reason(self):
+        """(Part 9) a checker's refusal reads "Couldn't X: reason." with a small first letter, and "Try again." where
+        that can help."""
+        with self.assertRaisesRegex(w.Refused, r"^Couldn't save the item: the Downloads folder couldn't be read, .*\. Try again\.$"):
+            self.made.save("Blue top", self.raw, world(downloads=None))
+        self.made.save("Blue top", self.raw, world())
+        with self.assertRaisesRegex(w.Refused, r"^Couldn't save the item: a texture has the same ID as one in .*\.$"):
+            self.made.save("Blue top again", self.raw, self._world_with_mine())
+
+    def _world_with_mine(self):
+        wld = world()
+        for k in self.made.manifest()["made"][0]["resources"]:
+            wld.add_download(tuple(k), "Someone's top.package")
+        return wld
+
+    def test_undo_says_plainly_when_the_file_cant_be_read_or_moved(self):
+        """(Part 9) an Undo that can't read the file, or can't move it (not enough free space for a copy to another
+        drive), says so in the player's words and leaves no empty folder behind."""
+        from unittest import mock
+        import modchanges
+        self.made.save("Blue top", self.raw, world())
+        with mock.patch.object(w, "sha256", side_effect=PermissionError(13, "Permission denied")):
+            with self.assertRaisesRegex(w.Refused, r"^Couldn't undo it: “Blue top\.package” couldn't be read \(Permission denied\)\. Try again\.$"):
+                self.made.undo("Blue top.package")
+        with mock.patch.object(modchanges, "_move_checked", side_effect=ValueError("There isn't enough free disk space for moving that file.")):
+            with self.assertRaisesRegex(w.Refused, r"^Couldn't undo it: there isn't enough free disk space for moving that file\.$"):
+                self.made.undo("Blue top.package")
+        undone = os.path.join(self.tmp, "data", "made", "undone")
+        self.assertEqual(os.listdir(undone) if os.path.isdir(undone) else [], [], "no empty folder left")
+        self.made.undo("Blue top.package")
+        self.assertFalse(os.path.exists(os.path.join(self.made.folder, "Blue top.package")))
+
+    def test_a_name_taken_at_the_last_moment_leaves_no_record(self):
+        """(Part 9) another file taking the name between the check and the rename: no pending record is kept for it,
+        so the lists never show it as the tracker's."""
+        from unittest import mock
+        final = os.path.join(self.made.folder, "Blue top.package")
+
+        def taken(tmp, dest):
+            with open(dest, "wb") as f:
+                f.write(b"someone else's")
+            raise FileExistsError(17, "File exists")
+        with mock.patch.object(w, "_place", taken):
+            with self.assertRaisesRegex(w.Refused, "appeared meanwhile"):
+                self.made.save("Blue top", self.raw, world())
+        self.assertEqual(self.made.manifest()["made"], [])
+        with open(final, "rb") as f:
+            self.assertEqual(f.read(), b"someone else's")
+        self.assertEqual(os.listdir(self.made.folder), ["Blue top.package"], "its own temporary file gone too")
+
+    def test_a_temporary_file_a_crash_left_is_tidied(self):
+        """(Part 9) a save's temporary file left by a copy that stopped mid-way goes at the next save there; one of a
+        copy still running, and anything not named as the tracker names them, stays."""
+        import subprocess
+        import sys
+        p = subprocess.Popen([sys.executable, "-c", "pass"])
+        p.wait()
+        os.makedirs(self.made.folder)
+        names = {f"Old.package.{p.pid}.0123abcd.tracker-part": False, f"Mine.package.{os.getpid()}.89abcdef.tracker-part": False,
+                 f"Busy.package.{os.getppid()}.00000000.tracker-part": True, "Notes.txt": True,
+                 "Old.package.12.xyz.tracker-part": True, "Other.package": True}
+        for n in names:
+            open(os.path.join(self.made.folder, n), "wb").close()
+        self.made.save("Blue top", self.raw, world())
+        left = set(os.listdir(self.made.folder))
+        for n, kept in names.items():
+            self.assertEqual(n in left, kept, n)
+
+    @unittest.skipUnless(os.name == "nt", "Windows' own lock")
+    def test_copies_with_their_own_data_folders_still_take_turns(self):
+        """(Part 9) two copies of the tracker with different data folders (so different lock files) working on the
+        same game: the game folder's own lock keeps them apart."""
+        import threading
+        from unittest import mock
+        other = w.MadeFolder(self.downloads, os.path.join(self.tmp, "data2"), lambda: False)
+        inside, done = threading.Event(), threading.Event()
+
+        def hold():
+            with self.made._locked("save it"):
+                inside.set()
+                done.wait(10)
+        t = threading.Thread(target=hold)
+        t.start()
+        try:
+            self.assertTrue(inside.wait(10))
+            with mock.patch.object(w, "LOCK_WAIT", 0.2):
+                with self.assertRaisesRegex(w.Refused, "another copy of the tracker is busy with the same folder"):
+                    other.save("Blue top", self.raw, world())
+        finally:
+            done.set()
+            t.join(10)
+        self.assertEqual(other.save("Blue top", self.raw, world())["state"], "saved")
+
     # 7
     def test_links_must_match_the_second_instance(self):
         t, g, i, _ = GMND_KEY

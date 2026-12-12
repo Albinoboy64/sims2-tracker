@@ -69,6 +69,27 @@ class UpdaterTests(unittest.TestCase):
         self.assertEqual(u.state["installed"], "9.9")
         self.assertEqual(self.read(self.app, "index.html"), "<html>new</html>")
 
+    def test_a_first_rename_that_fails_leaves_no_mark(self):
+        """Audit Part 9: the first folder rename failing (a file in app held open) left update-pending.txt, so a
+        later crash in that run was restarted silently as if it were an update; and the message named the error."""
+        u = self.updater(release_zip())
+        real = os.rename
+
+        def held(a, b, *k):
+            if os.path.normcase(a) == os.path.normcase(self.app):
+                raise PermissionError(13, "in use")
+            return real(a, b, *k)
+        updater.os.rename = held
+        try:
+            ok, msg = u.install()
+        finally:
+            updater.os.rename = real
+        self.assertFalse(ok)
+        self.assertFalse(os.path.exists(os.path.join(self.data, updater.PENDING)))
+        self.assertEqual(self.read(self.app, "index.html"), "old")
+        self.assertTrue(msg.startswith("Couldn't install the update: Windows"), msg)
+        self.assertNotIn("PermissionError", msg)
+
     def test_a_damaged_launcher_in_the_zip_keeps_the_old_one(self):
         u = self.updater(release_zip())
         z = zipfile.ZipFile(io.BytesIO(release_zip()))

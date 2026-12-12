@@ -373,6 +373,75 @@ class UpdateRouteTests(TempCase):
         self.assertEqual(job["state"], "idle")
         self.assertFalse(os.path.exists(work), "its work folder went too")
 
+    def ready(self):
+        return wait_for(lambda: (lambda j: j if j["state"] != "running" else None)(self.req("GET", f"/api/ccsources?instance={self.inst}")[1]["update"]), "the update")
+
+    def test_a_picked_update_for_a_file_from_another_site_touches_only_that_item(self):
+        """Audit P9: files linked to sites other than Mod The Sims have no page, so all of them were grouped
+        together, and a picked update replaced an unrelated file with the same name."""
+        hair, sofa = os.path.join("Hair", "AAA", "hair.package"), os.path.join("Hacks", "sofa.package")
+        package(os.path.join(self.dl, hair), [(T["BHAV"], 0x7FD46CD0, 0x20, bhav("Hair"), False)])
+        self.httpd.app.sources.link(self.inst, [hair], "https://example.org/hair")
+        self.httpd.app.sources.link(self.inst, [sofa], "https://example.net/sofa")
+        files = {}
+        for name, inst in (("hair.package", 0x21), ("sofa.package", 0x10), ("sofa_extra.package", 0x22)):
+            with open(package(os.path.join(self.tmp, "p", name), [(T["BHAV"], 0x7FD46CD0, inst, bhav(name), False)]), "rb") as f:
+                files[name] = f.read()
+        picked = os.path.join(self.tmp, "picked.zip")
+        with open(picked, "wb") as f:
+            f.write(zip_of(files))
+        real, server.pick_file = server.pick_file, lambda *a, **k: picked
+        try:
+            self.assertEqual(self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "prepare", "file": sofa})[0], 200)
+            job = self.ready()
+        finally:
+            server.pick_file = real
+        self.assertEqual(job["state"], "ready", job)
+        it = job["items"][0]
+        self.assertEqual([r_ for r_, _ in it["replace"]], [sofa])
+        self.assertEqual(sorted(r_ for r_, _ in it["add"]), [os.path.join("Hacks", "hair.package"), os.path.join("Hacks", "sofa_extra.package")],
+                         "the rest go next to the sofa, not over the hair or into its folder")
+
+    def test_cancel_while_installing_is_refused_and_a_ready_update_is_tidied(self):
+        """Audit P9: Cancel during Install deleted the files being installed; a new update left a ready one's work
+        folder behind."""
+        self.req("POST", "/api/ccsources", {"instance": self.inst, "action": "link", "files": [os.path.join("Hacks", "sofa.package")],
+                                            "url": "https://modthesims.info/d/289442"})
+        self.page = page_html("Easy Sofa v2", [(1001, 900, "Sofa.zip")])
+        self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "prepare", "pages": [289442]})
+        self.assertEqual(self.ready()["state"], "ready")
+        work = self.httpd.app.updates[self.inst]["_work"]
+        self.httpd.app.updates[self.inst]["state"] = "installing"
+        code, r = self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "cancel"})
+        self.assertEqual(code, 409)
+        self.assertTrue(os.path.isdir(work), "its files stay while they're installed")
+        self.httpd.app.updates[self.inst]["state"] = "ready"   # the page reloaded while the Install question was open
+        self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "prepare", "pages": [289442]})
+        self.assertFalse(os.path.exists(work), "the old ready update's work folder went")
+        self.assertEqual(self.ready()["state"], "ready")
+
+    def test_install_errors_are_in_plain_words(self):
+        self.req("POST", "/api/ccsources", {"instance": self.inst, "action": "link", "files": [os.path.join("Hacks", "sofa.package")],
+                                            "url": "https://modthesims.info/d/289442"})
+        self.page = page_html("Easy Sofa v2", [(1001, 900, "Sofa.zip")])
+        self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "prepare", "pages": [289442]})
+        self.assertEqual(self.ready()["state"], "ready")
+        real = modchanges.shutil.copy2
+
+        def refused(*a, **k):
+            raise PermissionError(13, "Permission denied", a[1])
+        modchanges.shutil.copy2 = refused
+        try:
+            code, r = self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "install"})
+        finally:
+            modchanges.shutil.copy2 = real
+        self.assertEqual(r["installed"], [])
+        self.assertNotIn("Errno", r["errors"][0])
+        self.assertIn("Couldn't install it: Windows refused access to a file. Try again.", r["errors"][0])
+        with open(os.path.join(self.dl, "Hacks", "sofa.package"), "rb") as f:
+            self.assertNotEqual(f.read(), self.new_pkg)
+        self.assertTrue(os.path.isfile(os.path.join(self.dl, "Hacks", "sofa.package")), "the old file is still in place")
+
     def test_bad_requests(self):
         for body in ({"instance": self.inst, "action": "link", "files": ["Hacks\\\\sofa.package"], "url": "javascript:alert(1)"},
                      {"instance": self.inst, "action": "link", "files": ["..\\\\x.package"], "url": "https://modthesims.info/d/1"},

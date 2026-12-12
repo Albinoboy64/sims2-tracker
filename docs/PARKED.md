@@ -174,13 +174,16 @@ For the next release that includes Studio; the owner decides when. Take each off
 
 ## Waiting on the owner or a later turn (3D plan B)
 
-- **Hair made to the photo (D3, `PHOTO_HAIR_SHAPE`, off):** the blind round is ready in
-  `Desktop\Claude\likeness-test-hairshape` (README inside, about 10 minutes). The owner's answers decide it.
+- **Hair made to the photo (D3, `PHOTO_HAIR_SHAPE`, off): tried, not adopted.** The owner's blind round (12 Dec 2026,
+  58 answers) came out 27 to 28 with 3 can't tell: no difference, and the owner said the pairs all looked the same.
+  It stays off. The owner also found some of the closest hairstyles picked for a photo "not that accurate", so a
+  better hairstyle pick (not bending the shape) is the thing to work on if hair is looked at again.
 - **Fit or fat body kept in the game:** a saved Sim's AGED fitness and the fat body are new fields written into the
   game, so each needs its in-game test on the Legacy copy first (the game's turn was taken by other chats on 11 Dec),
   and a fit-and-fat Sim can't be made in normal play.
 - **Skin tone from the game's colours for darker skin, body shape from full-length photos, custom skins from test
-  skins:** approved downloads, not reached in plan B's first pass. Each needs its labelled set (darker-skinned
+  skins:** approved downloads, not reached in plan B's first pass. The owner asked (12 Dec 2026) for custom skins and darker
+  skin tones to come next, after 7.84. Each needs its labelled set (darker-skinned
   portraits with known tones, full-length photos labelled thin, average, heavy and fit, one or two test skins from
   Mod The Sims), saved in its own folder with hashes and licence.
 - **Earrings, eyeshadow and blush from the photo:** eyeshadow and blush readings didn't separate made-up faces from
@@ -268,6 +271,46 @@ For the release that includes Part 8's second batch; the owner decides when. Tak
 - "A running check of the Sims' custom content keeps its progress when the Downloads check redraws, and follows a
   switch to another neighbourhood."
 
+## What's new lines ready (Part 9: audit fixes)
+
+For the release that includes the Part 9 audit fixes; the owner decides when. Take each off when it's released.
+- "Editing a challenge no longer forgets a goal a save has just met, so the Timeline doesn't show it twice."
+- "A damaged relationship in a save no longer shows in the Timeline as best friends (or love) ending and starting again."
+- "A game event from the Live link goes to the Sim living there now, not one who left with the same number."
+- "The Save check after each save is quicker: it reads again only the neighbourhoods that changed."
+- "Switching neighbourhood with the map open closes the map, so it can't open the other neighbourhood's households."
+- "While you play with the Live link on, a Sim's page keeps your place, its ⋯ menu and a box you're typing in."
+- "The phone view no longer shows the neighbourhood you just left for a moment after switching."
+- "A restore cut short by a power cut can no longer lose a neighbourhood: the tracker finishes it before any other change, and if it finds two, it keeps the one that was replaced as a stored version."
+- "Clear out older kept backups goes on past a file the Recycle Bin won't take, instead of stopping."
+- "An update that Windows won't let install says so plainly, and a later problem in that session is no longer taken for an update restart."
+- "Undo of a TS2 Extender install keeps folders you already had, such as an empty Downloads folder."
+- "If the game is started while Windows asks for permission, TS2 Extender isn't installed or undone, and nothing changes."
+- "An Undo of TS2 Extender cut short by a power cut no longer leaves 'interrupted' showing for good."
+- "Being offline when getting TS2 Extender ready, or a file held by antivirus, is now said plainly."
+- "An Ultimate Collection in a folder with 'Legacy' in its name gets TS2 Extender's Ultimate download."
+- "Undo of custom content finishes even when the Recycle Bin won't take the change set's folder: it's kept, and the message says where."
+- "Undo, Everything works and Load order say plainly why they stopped (no space, the Recycle Bin, the game opened) instead of 'bad request'."
+- "Putting custom content back into Downloads (updates, the Mod archive, a copy of your mod list) always leaves the 1 GB the game needs to save, checked before the first file."
+- "An update keeps the old file in place until the new one is copied and checked."
+- "An update you picked for a file from a site other than Mod The Sims changes only that item's files."
+- "If the tracker can't find where The Sims 2 is installed, the Downloads check says so instead of calling the game's own meshes missing."
+- "What is it? on a damaged custom content file says it couldn't read it, without using lots of memory."
+- "Studio doesn't put a recolour or a photo Sim into the game while a file in Downloads can't be opened (for example, one that's online-only in OneDrive), as it couldn't rule out a clash with it. The message names the file."
+- "After an Undo, Studio lets you put the same recolour into the game again."
+- "Studio's Undo and music videos say plainly why they stopped (not enough space, a video no longer kept) instead of 'bad request'."
+- "A video from a link now stops after five minutes in all, even when a website is slow to start sending it."
+- "Opening Scene in another neighbourhood no longer loses your last scene: it says which neighbourhood it's in, with Open it."
+- "Scene draws a Sim as they are in the latest save, after they grow up or change in the game."
+- "A scene with many partner dances or pair interactions no longer fails to save."
+- "A music video's first frames show a lot's ground paint, and a speech bubble no longer points the wrong way when a Sim's head is behind the camera."
+- "In Whole body and Scene, a Sim's neck no longer shows a tear after the tracker has been left idle for a while."
+- "A Sim's page shows their aspiration level at the last save, in the same words as Live, and so does the household page."
+- "Permanent platinum shows beside the Lifetime Want once it has come true, and Views has a Permanent platinum list."
+- "A Sim's page shows how many Sim days old they are, and an Age in days column can be ticked under Columns."
+- "Wants such as 'Buy at least 10045' read 'Buy something pricey': the number isn't known to be money. Money wants keep it ('Earn §5,000')."
+- "The tracker's daily data copy is written to the disk before it's named, so a power cut can't leave a half-made copy."
+
 ## Waiting on a later turn (3D plan C: lots)
 
 - **Doors with two leaves, and the grandfather clock:** the game's door clips key only the right-hand leaf, so
@@ -336,11 +379,6 @@ pets.
 
 ## Waiting on game research
 
-- **Amounts and categories in want names** (Part 8, 38): "Buy $category at least $$int" holds a value such as
-  10045 in the saves; whether that is money, a price band or the category isn't known, so it shows as "Buy" (as
-  before). The game's own text for that want in game, beside the save's value, would settle it; then amounts could
-  read "§10,045".
-
 - **Open for Business takings and pets' learned commands in Live** (7.56 audit): which person data or simulator
   globals hold them while playing isn't known yet; read the game's ObjectScripts.package first, then check in game.
 - **An index type other than 1 or 2** (G8 follow-up, side finding): the decompile suggests the game reads such
@@ -364,15 +402,21 @@ pets.
   PC's warm disk, longer on a slow disk (the 7.59 friend). A per-file share from `sims2data.load_neighborhood` would
   need the shared save reader changed, so it waits for a proof that Studio's output stays the same.
 
-## For the owner to decide in Part 8 (the game keeps these; the tracker doesn't show them yet)
+## Chosen by the owner (12 Dec 2026, Part 9; built, not released yet)
 
-From the Part 6 research (notes G1-G6). Nothing here is built.
-- **The aspiration meter from the save** (person data 160, now named by the game's levels in Live): a Sim's page
-  could show Platinum / Gold / OK / Low / Near failure as of the last save, for every Sim, not just on the lot.
-- **Permanent platinum** (person data 84, value 0x4, set when the lifetime want is fulfilled): a mark on the Sim's
-  page.
-- **Age in days** (person data 92 holds the days lived in earlier stages; with the countdown and the bar that gives
-  a Sim's whole age in Sim days).
+From the Part 6 research (notes G1-G6) and Part 8. Proof: `tools/expected/part9-owner-choices.txt`.
+- **The aspiration meter from the save** (person data 160): "Aspiration level: Gold (at the last save)" on the Sim's
+  page and an "Aspiration: ..." line per Sim on the household page, in Live's own words and thresholds (`aspWord`).
+- **Permanent platinum** (person data 84, value 0x2, not 0x4 as first written: the game's flag 2 counts from 1, and
+  0x4 is part of a vampire's 0xC; see the README): "Permanent platinum" beside the Lifetime Want, and a Permanent
+  platinum view and filter. No Sim in the Legacy copies has it yet: an in-game check (fulfil a lifetime want in the
+  Legacy copy, save, and look for 0x2) would confirm it.
+- **Age in Sim days** (person data 92 with the countdown and the bar): "52 Sim days old" on the Sim's page and an Age
+  in days column, off at first. Left out where person data 92 isn't the game's own sum for the stage (many premade
+  Sims) or the countdown is out of range.
+- **Amounts and categories in want names** (moved from "Waiting on game research"): "Buy $category at least $$int"
+  holds a value such as 10045 that isn't known to be money, so the owner chose to leave such numbers out ("Buy");
+  real money wants keep "§N" ("Earn §5,000").
 
 ## Parked by the owner
 
