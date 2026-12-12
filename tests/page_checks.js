@@ -1319,13 +1319,14 @@
       ok(!q("#ask").open, "it showed again for the same version");
     });
 
-    await check("the Timeline offers history from old copies, and its window opens and closes", async () => {
+    await check("the Timeline offers history from old saves you kept, and its window opens and closes", async () => {
       openPanel({kind: "recent"});
-      await until(() => q("#dActions [data-old-copies]"), "the old copies link under ⋯");
+      await until(() => q("#dBody .feed-bar .feed-more [data-old-copies]"), "the old saves link under the Timeline's ⋯ (Part 8, 56)");
+      eq(q("#dActions").innerHTML, "", "nothing left in the header");
       ok(/Timeline/.test(q("#recentBtn").textContent) && q("#dName").textContent === "Timeline" && !/What's New/.test(q("#recentBtn").textContent + q("#dHead").textContent + q("#helpBtn")?.title), "the change list is still called What's New");
-      q("#dActions [data-old-copies]").click();
+      q("#dBody .feed-more [data-old-copies]").click();
       await until(() => q("#ask").open && q("#copiesFolder"), "the old copies window");
-      ok(/old copies/i.test(q("#ask").textContent) && q("#copiesZip"), "it doesn't explain or offer a zip");
+      ok(/old saves you kept/i.test(q("#ask").textContent) && q("#copiesZip"), "it doesn't explain or offer a zip");
       ok(q("#ask .x"), "the old copies window has no ✕");
       q('#ask button[type="submit"]:not(.x)').click();
       await until(() => !q("#ask").open, "Close closes it");
@@ -2220,6 +2221,51 @@
       finally { instances = was; }
     });
 
+    await check("Part 8 small fixes: error words, repeated wants, names in Back, hidden tools, old What's new, notices", async () => {
+      await closeAll();
+      // 1: errors read "Couldn't <do it>: <reason>. Try again.", the reason lower case and never said twice
+      eq(couldnt("save the note", new Error("Disk is full")), "Couldn't save the note: disk is full. Try again.", "the error pattern");
+      eq(couldnt("save the note", new Error("Couldn't save the note: disk is full. Try again.")), "Couldn't save the note: disk is full. Try again.", "not said twice");
+      eq(couldnt("look", new Error("Windows said no.")), "Couldn't look: Windows said no. Try again.", "names keep their capital");
+      eq(couldnt("look", null), "Couldn't look. Try again.", "no reason");
+      // 39: the plan counts a repeated want instead of listing it twice
+      eq(countedList(["Be Played With", "Be Played With", "Kiss"]), "Be Played With ×2, Kiss", "a repeated want is counted");
+      eq(countedList(["A", "B", "C"], 2), "A, B", "at most max");
+      // 11: Back names what it goes back to
+      const s = data.sims.find(x => x.first && !x.species), f = data.families.find(x => x.household && x.name);
+      eq(navName({panel: {kind: "sim", guid: s.guid}}), fullName(s), "Back names the Sim");
+      eq(navName({panel: {kind: "family", id: f.id}}), `the ${f.name} household`, "Back names the household");
+      // 32: Find anything leaves out tools the side bar hides
+      const live = q("#liveBtn"), wasHidden = live.hidden;
+      live.hidden = true;
+      try { ok(!finderItems("").some(x => x.label === live.querySelector(".lbl")?.textContent.trim()), "a hidden tool isn't offered"); }
+      finally { live.hidden = wasHidden; }
+      ok(finderItems("what").some(x => x.label === "What's new"), "What's new is in Find anything");
+      // 98: old What's new entries are shown without emoji or exclamation marks
+      eq(wnPlain("🤰 Pregnancies"), "Pregnancies", "no emoji on old tour titles");
+      eq(wnPlain("A baby (or twins!) is on the way"), "A baby (or twins) is on the way", "no exclamation marks");
+      eq(wnPlain("Ctrl+K finds anything"), "Ctrl+K finds anything", "plain text is left alone");
+      // 95: the drive-space alert and the other neighbourhoods' matches are never folded behind "N more notices"
+      const sp = q("#spaceBanner"), was = sp.innerHTML, extra = document.createElement("div");
+      try {
+        extra.className = "banner"; extra.textContent = "Another notice"; q("#notices").insertBefore(extra, sp);
+        sp.innerHTML = `<div class="banner bad" role="alert">The drive is nearly full</div>`;
+        noticesUpdate();
+        ok(!sp.classList.contains("n-later"), "the drive-space alert stays in sight");
+      } finally { extra.remove(); sp.innerHTML = was; noticesUpdate(); }
+      // 97: the update banner has no sparkle
+      ok(!/data-ic="sparkle"/.test(renderUpdBanner.toString()), "no sparkle on the update banner");
+      // 76: after Back up now, a failed backup is said plainly, and stays until closed
+      const realApi = window.api; let asked = 0;
+      window.api = async (p, b) => /\/backups$/.test(p) ? (++asked < 2 ? {busy: true} : {busy: false, last: {ok: false, message: "The disk is full.", at: Date.now() / 1000}}) : realApi(p, b);
+      try { await watchBackup(current); } finally { window.api = realApi; }
+      const bad = qa("#toast .toast.bad").filter(x => /Couldn't back up/.test(x.textContent)).pop();
+      ok(bad && /Couldn't back up .+: the disk is full\. Try again\./.test(bad.textContent), "the failed backup is said: " + (bad?.textContent || "nothing"));
+      bad?.remove();
+      // 72: L isn't offered as the Lots key
+      ok(!FINDER_TABS.some(([label, , , key]) => /^Lots/.test(label) && key), "no L key for Lots");
+    });
+
     await check("7.13: TS2 Extender on a copy it hasn't been tried with: offered, never pushed, warned about first", async () => {
       const warn = "When TS2 Extender 1.0.0 was tried on this Ultimate Collection on 2 December 2026, the game quit as it started.";
       const base = {install: "C:/EA Games/The Sims 2 Ultimate Collection", location: "C:/Docs/UC", tsbin: "C:/EA Games/The Sims 2 Ultimate Collection/Fun with Pets/SP9/TSBin",
@@ -2237,20 +2283,20 @@
         fbState[current] = {...base, fix: null, note: {kind: null}}; renderModsNote();
         eq(q("#modsNote").innerHTML, "", "no install note on the main screen");
         const gm = gmManageHtml(fbState[current]);
-        ok(/Install it for me/.test(gm) && /hasn't been tried with this copy/.test(gm), "Game mods offers it and says it hasn't been tried");
+        ok(/Install it for me/.test(gm) && /It stopped this copy of the game starting once/.test(gm) && !/hasn.t been tried/.test(gm), "Live offers it and says it stopped this copy once");
         ok(/data-gm="doit"/.test(fbNoteHtml(fbState[current], {}, {})) && /not tried with this copy/.test(fbNoteHtml(fbState[current], {}, {})), "Babies offers it");
         let doing = gmDoIt();
-        await until(() => q("#ask").open && /hasn't been tried with this copy/.test(q("#askTitle")?.textContent || ""), "the warning");
+        await until(() => q("#ask").open && /stopped this copy starting once/.test(q("#askTitle")?.textContent || ""), "the warning");
         ok(/2 December 2026/.test(q("#ask").textContent) && /Install at my own risk/.test(q("#askOk").textContent), "the warning's words");
         q("#askNo").click();
         await doing;
         eq(sent.length, 0, "Cancel: nothing downloaded or changed");
         doing = gmDoIt();
-        await until(() => q("#ask").open && /hasn't been tried/.test(q("#askTitle")?.textContent || ""), "the warning again");
+        await until(() => q("#ask").open && /stopped this copy starting once/.test(q("#askTitle")?.textContent || ""), "the warning again");
         q("#askOk").click();
         await until(() => q("#ask").open && /TS2 Extender 1\.0\.0\?/.test(q("#askTitle")?.textContent || ""), "the install question");
         ok(/Ultimate Collection and disc copies/.test(q("#ask").textContent), "which download");
-        ok(q("#gmBridge") && !q("#gmBridge").checked && /Add it later from Game mods/.test(q("#ask").textContent), "the Live link starts unticked");
+        ok(q("#gmBridge") && !q("#gmBridge").checked && /Add it later from the Live panel/.test(q("#ask").textContent), "the Live link starts unticked");
         q("#askOk").click();
         await until(() => q("#ask").open && /is in/.test(q("#askTitle")?.textContent || ""), "the done message");
         ok(/If the game crashes or won't start/.test(q("#ask").textContent), "says what to do if it crashes");
@@ -2258,7 +2304,8 @@
         q("#askOk").click();
         await doing;
         fbState[current] = {...base, fix: "extender", extender: true, note: {kind: null}};
-        ok(/hasn't been tried/.test(fbFinding(fbState[current]).title), "the Health check row");
+        ok(/stopped this copy starting once/.test(fbFinding(fbState[current]).title), "the Health check row");
+        eq([gmRiskTitle(warn), gmRiskTitle("Not tried with this copy yet.")], ["TS2 Extender stopped this copy starting once", "TS2 Extender hasn't been tried with this copy"], "the warning says what happened (Part 8, 49)");
         ok(/2 December 2026/.test(gmManageHtml(fbState[current])) && /Installed/.test(gmManageHtml(fbState[current])), "Game mods keeps the warning above the installed version");
         const cant = "TS2 Extender needs Mansion & Garden Stuff's program (Sims2EP9.exe), and this copy doesn't have it.";
         fbState[current] = {...base, warn: null, blocked: cant, fix: "extender", extender: true, note: {kind: "remove"}, backups: [{name: "20261202-145716", version: "1.0.0"}]}; renderModsNote();

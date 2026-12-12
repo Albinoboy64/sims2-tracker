@@ -597,7 +597,7 @@ class Watcher(threading.Thread):
             return False, str(e)
         except Exception:  # noqa: BLE001
             log.exception("Neighbourhood backup failed for %s", key)
-            self.backup_result[key] = {"ok": False, "message": "The backup couldn't be made. Details are in tracker.log.", "at": time.time()}
+            self.backup_result[key] = {"ok": False, "message": "Something went wrong. The details are in tracker.log.", "at": time.time()}
             return False, self.backup_result[key]["message"]
         finally:
             self.backing_up = None

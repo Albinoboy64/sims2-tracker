@@ -47,6 +47,7 @@ main { padding: 12px 16px 40px; max-width: 720px; margin: 0 auto; }
 .row .muted { display: block; }
 .more { display: block; width: 100%; min-height: 44px; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); margin-top: 4px; }
 .empty { text-align: center; color: var(--muted); padding: 30px 10px; }
+.legend { margin: 0 4px 10px; }
 footer { text-align: center; color: var(--muted); font-size: .8125rem; padding: 0 16px 24px; }
 @media (forced-colors: active) { nav button[aria-pressed="true"] { border-bottom-color: Highlight; } .pos, .face { border: 1px solid CanvasText; } }
 </style>
@@ -128,7 +129,7 @@ function groups(changes) {
       key = ses ? "p" + ses[1] : "g" + dayName(c.at);
       head = ses ? `Played ${midDay(ses[1])} ${ses[0] ? clock(ses[0]) + "–" : ""}${clock(ses[1])} · seen in the game` : `Seen in the game · ${dayName(c.at)}`;
     }
-    else if (c.source === "copy") { key = "c" + c.at; head = `From an old copy · ${dayName(c.at)}`; }
+    else if (c.source === "copy") { key = "c" + c.at; head = `From an old save you kept · ${dayName(c.at)}`; }
     else if (c.source === "album") { key = "a" + dayName(c.at); head = `Album · ${dayName(c.at)}`; }
     else { key = "y" + dayName(c.at); head = `Your changes · ${dayName(c.at)}`; }
     if (!out.has(key)) out.set(key, {head, rows: []});
@@ -144,7 +145,8 @@ function render() {
     const order = data.order || [];
     const pos = f => order.indexOf(f.id) + 1;
     const fams = [...data.families].sort((a, b) => (a.bin - b.bin) || ((pos(a) || 999) - (pos(b) || 999)) || a.name.localeCompare(b.name));
-    m.innerHTML = fams.filter(f => people(f).length).map(f => {
+    const rotHint = fams.some(f => !f.bin && pos(f) && people(f).length) ? `<p class="muted legend">The number beside a household is its place in the rotation.</p>` : "";
+    m.innerHTML = rotHint + fams.filter(f => people(f).length).map(f => {
       const played = f.last_played ? `Played ${ago(f.last_played)}` : !f.bin && (data.sessions || []).length ? "Not played yet" : "";   // only once the tracker has seen some play
       return `<section class="card"><h2><span>${!f.bin && pos(f) ? `<span class="pos" title="Place in the rotation">${pos(f)}</span>` : ""}${esc(f.name)}`
         + `${f.id === data.up_next ? `<span class="next">Up next</span>` : ""}</span>`
@@ -164,11 +166,17 @@ function render() {
       : `<div class="empty">Nothing has changed yet.</div>`;
   }
 }
+// the server's short answers, in words (a changed link and too many wrong links are already worded for people)
+const plain = said => /^no such /.test(said) ? "that neighbourhood isn't in the tracker any more" : /^not found$/.test(said) ? "the phone view doesn't have that page"
+  : /^Something went wrong/.test(said) ? "something went wrong on your PC (the details are in tracker.log)" : "";
 function away(e) {
   const b = $("#away");
   if (!e) { b.hidden = true; return; }
-  b.textContent = e.answered ? e.message
-    : `Can't reach the tracker on your PC. Is it on, and is this phone on the same Wi-Fi?${data ? ` Showing what it last sent${lastOk ? ` (${dayName(lastOk / 1000).toLowerCase()} ${clock(lastOk / 1000)})` : ""}.` : ""}`;
+  const said = String(e.message || "");
+  const why = plain(said) || said.replace(/[.\s]*$/, "").replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase());
+  const last = data ? ` Showing what it last sent${lastOk ? ` (${dayName(lastOk / 1000).toLowerCase()} ${clock(lastOk / 1000)})` : ""}.` : "";
+  b.textContent = e.answered ? (/^(This link|Too many)/.test(said) ? said : `Couldn't load it from your PC: ${why}. It tries again by itself.`)
+    : `Couldn't reach the tracker on your PC. Check it's open and this phone is on the same Wi-Fi: it tries again by itself.${last}`;
   b.hidden = false;
 }
 async function load(force) {
@@ -197,7 +205,7 @@ async function start() {
   $("#hood").innerHTML = hoods.map(h => `<option value="${esc(h.id)}"${h.id === last ? " selected" : ""}>${esc(h.label || h.name)}</option>`).join("");
   load(true);
 }
-$("#hood").addEventListener("change", e => { keep("s2t.phone.hood", e.target.value); data = null; shown = PAGE; load(true); });
+$("#hood").addEventListener("change", e => { keep("s2t.phone.hood", e.target.value); data = null; shown = PAGE; $("#main").innerHTML = `<div class="empty">Loading…</div>`; load(true); });
 document.querySelector("nav").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) { tab = b.dataset.tab; keep("s2t.phone.tab", tab); render(); scrollTo(0, 0); } });
 $("#main").addEventListener("click", e => { if (e.target.closest("#older")) { shown += PAGE; render(); } });
 // the list of neighbourhoods is read again every few minutes, so one added on the PC shows up (audit PH3)

@@ -1,0 +1,13 @@
+# app_regress expected differences: Part 8 finding 38, "Earn $" shown as a want. wants.json has "Earn $$int"; with
+# no amount, want_name took out "$int" and left the first "$". It now reads "Earn money", and a "$" left on its own
+# by "$$int" is taken out. Written before the change. Format: <glob> <reason>.
+# (A first try also kept amounts as "§<amount>": the compare showed "Buy $category at least $$int" carrying values
+# such as 10045 that may not be money, so that part was taken out and this file rewritten before the second run.)
+#
+# Save reading: the want lists of Sims who have the "Earn" want with no amount.
+saves:*/sim/* a want named "Earn $" is now "Earn money"
+# Pages that name wants: the Sim's page, the household's wants list, and the plans in Rotation and Today.
+saves:*/page.tracker/sim/*/overview the want "Earn $" reads "Earn money"
+saves:*/page.tracker/family/*/members the household's wants list says "Earn money"
+saves:*/page.tracker/rotation/now the plan names "Earn money"
+saves:*/page.tracker/today/* Today's plan names "Earn money"

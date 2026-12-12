@@ -132,6 +132,8 @@ def change_text(c, label, names, subject_name=""):
             return f"Re-Nu-You? {new} (aspiration changed in the game)"
         if old == "aspiration_free":
             return f"Aspiration changed: {new} (University's free sophomore change)"
+        if old == "reload":   # as the PC says it
+            return f"Left the lot without saving{' after ' + new if new else ''} (seen in the game)"
         return f"{old}{': ' + new if new else ''}"
     simple = {
         "sophomore": lambda: "Sophomore year: University's free aspiration change",

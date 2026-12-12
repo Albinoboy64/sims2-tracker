@@ -179,6 +179,17 @@ class NeighborhoodMemoriesCutShort(unittest.TestCase):
 
 
 class BaseGameWants(unittest.TestCase):
+    def test_want_names_without_a_stray_dollar(self):
+        """Part 8, 38: "Earn $$int" with no amount read "Earn $"."""
+        from unittest import mock
+        names = {"00000001": {"name": "Earn $$int"}, "00000002": {"name": "Buy $category at least $$int"},
+                 "00000003": {"name": "Reach $skill Level $int"}, "00000004": {"name": "Flirt with $object"}}
+        with mock.patch.dict(S.WANTS, names, clear=True):
+            self.assertEqual(S.want_name(1), "Earn money")
+            self.assertEqual(S.want_name(2), "Buy", "no lone $ and no dangling 'at least'")
+            self.assertEqual(S.want_name(3, 4), "Reach Level 4")
+            self.assertEqual(S.want_name(4), "Flirt")
+
     def test_version_1_records(self):
         meet, marry = 0x0D9ACDBC, 0x0D9ACDD3   # from wants.json, as in test_saveparts
         # a kind 1 value takes 6 bytes in a version 7 entry and 8 in a version 8 one; then the points and a flag

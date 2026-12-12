@@ -193,6 +193,23 @@ For the next release that includes Studio; the owner decides when. Take each off
 - "A camera pose sits or stands the Sim as it was taken, on a free seat in the scene when it needs one." (Studio)
 - "A baby's crib can be added in any of the game's crib styles from On furniture." (Studio)
 
+## What's new lines ready (Part 8: small fixes)
+
+For the release that includes Part 8's small fixes; the owner decides when. Take each off when it's released.
+- "Error messages now say what couldn't be done and why, and stay until you close them. Most have a Try again
+  button where the problem shows."
+- "Back up now tells you when the backup is done, or why it couldn't be made."
+- "Esc closes the open menu first, and the keyboard stays where it was after a change in Rotation, the Timeline and
+  challenges."
+- "Back says where it goes: a Sim's name, a household or Versions & backups."
+- "Today's and Rotation's plans count a repeated want once ('Gain a point of Skill ×2'), and 'Earn $' now reads
+  'Earn money'."
+- "TS2 Extender and the Live link are found in one place, the Live panel, and the tracker no longer points to
+  Custom content for them."
+- "The words match everywhere: Set aside for custom content, Switch to for versions, old saves you kept, Family Bin."
+- "The phone view explains the rotation numbers, words its errors plainly and clears the list while another
+  neighbourhood loads."
+
 ## Waiting on a later turn (3D plan C: lots)
 
 - **Doors with two leaves, and the grandfather clock:** the game's door clips key only the right-hand leaf, so
@@ -260,6 +277,11 @@ pets.
   Sim up inside the chair is in Studio's Known issues.
 
 ## Waiting on game research
+
+- **Amounts and categories in want names** (Part 8, 38): "Buy $category at least $$int" holds a value such as
+  10045 in the saves; whether that is money, a price band or the category isn't known, so it shows as "Buy" (as
+  before). The game's own text for that want in game, beside the save's value, would settle it; then amounts could
+  read "§10,045".
 
 - **Open for Business takings and pets' learned commands in Live** (7.56 audit): which person data or simulator
   globals hold them while playing isn't known yet; read the game's ObjectScripts.package first, then check in game.

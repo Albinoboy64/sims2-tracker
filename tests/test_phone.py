@@ -40,6 +40,9 @@ class WordsTests(unittest.TestCase):
     def test_the_pc_words(self):
         self.assertEqual(self.text("event", "shrink", "165 Sim Lane"), "Sim Shrink visit at 165 Sim Lane (seen in the game)")
         self.assertEqual(self.text("event", "aspiration", "Knowledge → Fortune"), "Re-Nu-You? Knowledge → Fortune (aspiration changed in the game)")
+        # Part 8, 90: leaving a lot without saving reads as on the PC, not "reload: 2 hours"
+        self.assertEqual(self.text("event", "reload", "2 hours"), "Left the lot without saving after 2 hours (seen in the game)")
+        self.assertEqual(self.text("event", "reload", ""), "Left the lot without saving (seen in the game)")
         self.assertEqual(self.text("age", "Teen", "Adult"), "Grew up: Teen → Adult")
         self.assertEqual(self.text("level", "3", "4"), "Promoted to level 4")
         self.assertEqual(self.text("funds", "1000", "750"), "Family Funds §1,000 → §750 (−§250)")
@@ -299,7 +302,8 @@ class PageTests(unittest.TestCase):
         self.assertIn("Played 3 days ago", dom)
         self.assertIn("Grows up in 1 Sim day<", dom, "a countdown of 0 is the last day: they change at the next 6 pm")
         self.assertIn('aria-hidden="true">AR</span>', dom, "initials when there's no face")
-        self.assertRegex(dom, r'id="away"[^>]*>Can.t reach the tracker on your PC\. Is it on, and is this phone on the same Wi-Fi\? Showing what it last sent')
+        self.assertIn("The number beside a household is its place in the rotation.", dom, "Part 8, 92: the number explained without a tooltip")
+        self.assertRegex(dom, r'id="away"[^>]*>Couldn.t reach the tracker on your PC\. Check it.s open and this phone is on the same Wi-Fi: it tries again by itself\. Showing what it last sent')
 
     def test_a_neighbourhood_that_goes_is_swapped_for_one_still_there(self):
         """Audit PH3: the phone read the list of neighbourhoods once, so one removed on the PC left a lasting

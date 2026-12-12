@@ -80,7 +80,7 @@ Click **More info → Run anyway**.
   starts; the **Update ready** button in the top bar stays).
 - **Getting around:** the side bar has every tool (each with a key, such as R for
   Rotation), and **Find anything** beside the search box (or Ctrl+K) jumps to any tool,
-  tab, setting, Sim, household or lot. **Settings → Comfort → Open on Today** starts each
+  tab, setting, Sim, household or lot. **Settings → Look & comfort → Open on Today** starts each
   session on Today.
 - **While you play:** keep it open. Each time you save in the game, it updates.
   While The Sims 2 is open the tracker rests: it drops to below-normal priority for
@@ -96,7 +96,7 @@ Click **More info → Run anyway**.
   warning dots an "!"); how long messages at the bottom stay; and single-key
   shortcuts on, off, or only with Alt held. Windows' own high contrast mode is
   followed too. You can also hold **Ctrl** and press **+** or **−**.
-- **Give the game the mouse and keyboard back after a click** (Settings → Comfort,
+- **Give the game the mouse and keyboard back after a click** (Settings → Look & comfort,
   off unless you turn it on): for a second screen, or a windowed game beside the
   tracker. A moment after you click in the tracker, the game is in front again,
   so it reacts to your next click at once. It never does it while you're typing
@@ -165,7 +165,7 @@ underscores (`The.Sims.2.Legacy.Collection`), including one with a `game`
 folder inside. Copies installed through the Epic Games launcher, or kept in a
 `Games` folder or straight in Program Files on any drive, are found by their
 contents whatever they're called. A copy of the game the tracker didn't find by itself can be
-added in **Settings → Copies of the game → Add a copy of the game…** with a
+added in **Settings → Game folders & packs → Add a copy of the game…** with a
 folder picker (it needs the base game's files and a `Sims2*.exe` program); a
 typed path is never accepted, and **Remove from the list** never touches its
 files. That section lists every copy with its packs, whether it was found
@@ -247,7 +247,7 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
   zodiac and money. Each is as wide as what's in it; Notes gets the spare
   room. **Drag a column's heading** to move it (or select it and press
   Alt + arrow keys); **Columns ▾ → Put the columns back in the usual order**
-  undoes it. **Settings → Appearance → Table rows** makes rows 32, 40 or 48
+  undoes it. **Settings → Look & comfort → Table rows** makes rows 32, 40 or 48
   pixels tall.
 - **Households:** each household's name stays at the top while you scroll
   through its Sims. Its rotation number opens Rotation with that household lit
@@ -795,7 +795,7 @@ shows its description, and Lots shows the neighbourhood's own story.
   start with a bracket such as `[Pfeil]`), so the game reads it after the
   others and it wins (only with the game closed; **↩ Undo** puts the name back). Next comes
   **Check for updates** or **⬇ Update**, since a newer version often fixes a
-  clash, and only then Put aside.
+  clash, and only then Set aside.
   **Load order** (at the top, when files clash) lists every clash and lets you
   pick the file you want from each. The tracker works out which files to rename
   so all your picks win, renaming only those it has to; clashes you leave alone
@@ -803,7 +803,7 @@ shows its description, and Lots shows the neighbourhood's own story.
   ways, or the picks go round in a circle), it says so: no order fixes that, so
   an update, a merged file or putting one aside is the way out. One **Rename**
   click does it all, and **↩ Undo** puts every name back.
-  **Put aside** (on any file, or one click for the obvious fixes: extra
+  **Set aside** (on any file, or one click for the obvious fixes: extra
   copies, damaged files, files for another game, recolours missing their mesh,
   or **Keep only this one** where mods clash) moves files out of Downloads into
   the tracker's own backup folder, only when you click and only with the game
@@ -815,7 +815,7 @@ shows its description, and Lots shows the neighbourhood's own story.
   asks again next time). Clearing only sends a file to the Recycle Bin if its
   Mod The Sims page still offers it; anything that can't be downloaded again
   (from another site, of unknown origin, or from a page that's gone) is kept
-  for good in the **Mod Archive**, with where it came from, until you delete
+  for good in the **Mod archive**, with where it came from, until you delete
   it there (**↩ Put back in Downloads** copies one back). The same mod kept
   from two copies of the game is stored once but listed in each copy's archive. The first time you
   open Custom content with mods installed, the tracker asks whether to keep a
@@ -852,7 +852,7 @@ each version and backup is kept.
   its backups. Click a version's name to rename it (for example "Legacy
   challenge" or "Fresh start"). Each version keeps its own notes, history and
   backups.
-  - **▶ Put in my game…** swaps a stored version in. The one that was there is
+  - **▶ Switch to…** puts a stored version in your game. The one that was there is
     stored first, so nothing is lost.
   - The three choices are named the same everywhere, each with what it does
     to your game:
@@ -977,7 +977,7 @@ addresses only, MP4 or WebM, up to 200 MB and 5 minutes).
 Your notes, heirs, rotation order, challenges and goals, ratings, history and pictures
 live in the `data` folder next to **Sims 2 Tracker.exe**, along with neighbourhood
 backups and stored versions, mods you've put aside (until you confirm everything
-works), the Mod Archive and mod-list backups, so copying that folder copies
+works), the Mod archive and mod-list backups, so copying that folder copies
 everything. Sims who move away or are deleted from the game stay in the tracker.
 
 Since 6.98, Album photos and Sims' portraits are picture files in the `pictures`
@@ -1082,6 +1082,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   before you say yes to Windows; anything able to do that could already change your
   saves, so it's no extra risk, but it's worth knowing.
 
+- **Some want names are cut short:** the game fills in parts of a want's name as you play (an object kind, a skill,
+  an amount), and the save doesn't always say which, so the tracker leaves those parts out: "Buy" or "Reach Level 5".
 - **Days before the tracker:** about a third of the game's memories have no
   date, so they show without a day. Days are only compared within one household,
   since it isn't known whether every household counts days the same way.

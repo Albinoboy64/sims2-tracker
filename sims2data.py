@@ -887,7 +887,10 @@ def want_name(guid, value=None):
     if not w:
         return None
     name = re.sub(r"\$int|\bX\b", str(value), w["name"]) if value is not None else w["name"]
+    if value is None:   # "Earn $$int" with no amount read "Earn $" (Part 8, finding 38)
+        name = re.sub(r"^Earn \$\$int$", "Earn money", name)
     name = re.sub(r"\$\w+\s*", "", name)          # "$skill" and similar placeholders
+    name = re.sub(r"(?<!\S)\$(?!\S)", "", name)   # a "$" left on its own by "$$int" with no amount
     name = re.sub(r"\s{2,}", " ", name).strip()
     # Wants about another Sim or an amount end mid-sentence ("Flirt with"); drop the dangling word.
     name = re.sub(r"\s+(of|with|by|for|to|from|at least|on)$", "", name, flags=re.I)
