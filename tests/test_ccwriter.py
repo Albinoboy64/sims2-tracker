@@ -458,9 +458,17 @@ class FuzzTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.world = world()
+        # (stage 1 of Make for the game: a furniture colour too, its object recolours checked against the stand-in
+        # game's own, test_furniture's)
+        import test_furniture as tf
+        fw = tf.world()
+        sofa = (cc.T["CRES"], 0x1C0532FA) + cc.ccscan.name_key("sofatest_cres", cc.T["CRES"])[1:]
+        cls.world = world(game={GMND_KEY, (cc.T["TXTR"], 0x1C0532FA, 0xFF000001, 0), sofa},
+                          object_guids={0x12345678, tf.SOFA, tf.ARMCHAIR}, object_materials=fw.object_materials,
+                          material_families=fw.material_families)
+        cls.furniture = tf.make(small=True)["resources"]
         cls.goods = [w.package_bytes(r) for r in (recolour(), [a_mesh()], [an_anim()], recolour() + [a_mesh(), an_anim()],
-                                                  a_template())]
+                                                  a_template(), cls.furniture)]
 
     def refused(self, raw, case):
         rep = cc.check(raw, self.world)        # (must not raise)
@@ -508,7 +516,7 @@ class FuzzTests(unittest.TestCase):
 
     def test_resources_cut_or_padded_inside(self):
         """Each resource one byte shorter or longer (the package re-laid out round it, so only the resource is wrong)."""
-        for res in (recolour(), [a_mesh()], [an_anim()], a_template()):
+        for res in (recolour(), [a_mesh()], [an_anim()], a_template(), self.furniture):
             for k, r in enumerate(res):
                 for d in (r[4][:-1], r[4] + b"\0", r[4][:len(r[4]) // 2], r[4][:12]):
                     bad = list(res)
