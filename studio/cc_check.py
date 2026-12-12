@@ -119,6 +119,9 @@ class World:
         # (premade_part): a saved Sim's pieces of those kinds must be one of these exactly
         self.premade_parts = set(premade_parts)
         self.downloads_read = downloads is not None
+        # (Part 9) files from_install found but couldn't open (OSError: online-only in OneDrive, held by another
+        # program, a folder it couldn't list): a clash with them can't be ruled out, so the checker refuses
+        self.game_unreadable, self.downloads_unreadable = [], []
         self._game, self._game_ti, groups = set(), set(), set()
         for k in game or ():
             t, g, i, i2 = tuple(k) + (0,) * (4 - len(k))
@@ -148,6 +151,7 @@ class World:
         """Note a resource in Downloads (from_install, and each package the tracker saves there)."""
         t, g, i, i2 = tuple(k) + (0,) * (4 - len(k))
         self.downloads_read = True
+        self.added = getattr(self, "added", 0) + 1   # (Part 9: a world kept for later knows it was added to since)
         self._dl.setdefault(_k4(t, g, i, i2), file)
         self._dl_ti.setdefault(_k2(t, i), file)
 
@@ -171,14 +175,16 @@ class World:
     def from_install(cls, game_packages, downloads_folder=None, skeleton_tags=("auskel", "tuskel", "cuskel", "puskel")):
         """The world from the installed game's packages (a list of paths) and a Downloads folder: their indexes,
         the object GUIDs of every object (OBJD) in both, and the skeletons the animations name. With no readable
-        game package, or no Downloads folder, that part stays unread and the checker refuses."""
+        game package, or no Downloads folder, that part stays unread and the checker refuses. (Part 9) So does it
+        when any one package, or a folder of Downloads, can't be opened: a clash with it couldn't be seen. A package
+        that opens but is damaged is left out, as the game's own loader leaves it out."""
         import face3d
         skel_keys = {ccscan.name_key(s + "_cres", T["CRES"])[1]: s for s in skeleton_tags}
         game, groups, guids, skel_res = set(), set(), set(), {}
         # (a saved Sim's description and baked face aren't in WATCHED: their group, 0xFFFFFFFF, is each saved Sim
         # file's own, and the game never looks for them by number outside that file, so no clash is possible)
 
-        def read(path, on_entry):
+        def read(path, on_entry, failed):
             try:
                 entries = face3d._package_index(path)
                 if not entries:
@@ -197,15 +203,16 @@ class World:
                             pass
                 return True
             except OSError:
+                failed.append(path)
                 return False
 
         def in_game(t, g, i, i2):
             groups.add(g)
             if t in WATCHED:
                 game.add((t, g, i, i2))
-        read_any = False
+        read_any, game_failed = False, []
         for path in game_packages:
-            read_any = read(path, in_game) or read_any
+            read_any = read(path, in_game, game_failed) or read_any
         skeletons = {}
         for tag, d in skel_res.items():
             try:
@@ -213,6 +220,7 @@ class World:
             except ValueError:
                 pass
         wld = cls(game if read_any else None, groups, None, guids, skeletons)
+        wld.game_unreadable = game_failed
         for path in game_packages:
             if os.path.basename(path).lower() == "globalcatbin.bundle.package":
                 wld.add_premades(path)
@@ -220,12 +228,14 @@ class World:
             wld.downloads_read = True
         elif downloads_folder and os.path.isdir(downloads_folder):
             wld.downloads_read = True
-            for dp, _, files in os.walk(downloads_folder):
+            failed = []
+            for dp, _, files in os.walk(downloads_folder, onerror=lambda e: failed.append(e.filename or downloads_folder)):
                 for fn in files:
                     if fn.lower().endswith(".package"):
                         path = os.path.join(dp, fn)
                         rel = os.path.relpath(path, downloads_folder)
-                        read(path, lambda t, g, i, i2: wld.add_download((t, g, i, i2), rel))
+                        read(path, lambda t, g, i, i2: wld.add_download((t, g, i, i2), rel), failed)
+            wld.downloads_unreadable = [os.path.relpath(f, downloads_folder) for f in failed]
             wld.object_guids |= guids
         return wld
 
@@ -1078,6 +1088,16 @@ def check_file(path, world):
     return check(raw, world)
 
 
+def _unreadable(world, then):
+    """(Part 9) Bad when from_install found a package or folder it couldn't open, naming the first one."""
+    for files, where in ((getattr(world, "game_unreadable", ()), "the game's own files"),
+                         (getattr(world, "downloads_unreadable", ()), "Downloads")):
+        if files:
+            more = f" (and {len(files) - 1:,} more)" if len(files) > 1 else ""
+            raise Bad(f"“{os.path.basename(files[0]) or files[0]}” in {where}{more} couldn't be read (it may be online-only "
+                      f"in OneDrive, or open in another program), so the tracker can't {then}.")
+
+
 def _check(raw, world, rep):
     if not isinstance(raw, (bytes, bytearray)):
         raise Bad("That isn't a file's contents.")
@@ -1087,6 +1107,7 @@ def _check(raw, world, rep):
         raise Bad("The game's own files couldn't be read, so the tracker can't rule out replacing one of them.")
     if not world.downloads_read:
         raise Bad("The Downloads folder couldn't be read, so the tracker can't rule out a clash with something in it.")
+    _unreadable(world, "rule out a clash with it")
     if GROUP in world.game_groups:
         raise Bad("The game itself uses the tracker's group, so nothing can be added safely.")
     mine = {e[:4]: e for e in entries}
@@ -1345,6 +1366,7 @@ def _check_saved_sim(raw, world, rep):
         raise Bad("The game's own files couldn't be read, so the tracker can't check what this Sim wears.")
     if not world.downloads_read:
         raise Bad("The Downloads folder couldn't be read, so the tracker can't check what this Sim wears.")
+    _unreadable(world, "check what this Sim wears")
     if not world.premade_parts:
         raise Bad("The game's own Sims couldn't be read, so the tracker can't check this Sim's face pieces.")
     if sorted(e[0] for e in entries) != SAVED_KINDS:

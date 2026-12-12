@@ -2177,7 +2177,7 @@ const TOURS = {
     {go: () => { const s = firstSim(); if (s) openPanel({kind: "sim", guid: s.guid, tab: "overview"}); }, at: "#dHead", title: "A Sim's page", text: "Click any Sim's name to open their page. Click their face to see them at every life stage."},
     {at: "#dActions", title: "Quick actions", text: "Rate their looks, mark them as their generation's <b>👑 Heir</b>, find them a partner or open their household. <b>⋯</b> has Similar faces, the family tree and missing custom content."},
     {at: "#dTabs", title: "Tabs", text: "<b>Overview</b> (goals, work, love and their next promotion), <b>Relationships</b>, <b>Notes</b> and <b>History</b>, which has a Story view of their life."},
-    {at: "#dBody", title: "The overview", text: "Straight from your save: aspiration and wants, skills, personality, career, turn-ons, talent badges, hobbies, illness and more."}]},
+    {at: "#dBody", title: "The overview", text: "Straight from your save: aspiration and wants, skills, personality, career, turn-ons, talent badges, hobbies, illness and more. It also shows their aspiration level and age in Sim days at the last save, and <b>Permanent platinum</b> once their Lifetime Want has come true."}]},
   playing: {icon: "arrow_repeat_all", title: "Rotation & Timeline", about: "Who to play next, what changed, challenges and live play", steps: [
     {at: "#rotBtn", title: "Rotation", text: "Which household to play next, and for how long. The tracker notices who you played and moves the rotation on by itself."},
     {go: tourPanel({kind: "rotation", tab: "now"}), at: "#dBody", title: "Your play order", text: "Drag households to set your own order, or leave some out. The household up next shows each Sim's wants and fears from their last save. <b>Birthdays</b> is a tab here too, and <b>Settings</b> has the round number, if you were further along before the tracker."},
@@ -3069,11 +3069,18 @@ for (const id of ["showFaces", "showBin", "showTownies", "showDead", "showGone",
 }
 /* Columns you've unticked (kept in this browser). Name always shows. New players start with the suggested set;
    players who had the tracker before 6.85 keep every column they had (they can try the suggested set). */
-const COL_SUGGEST_HIDE = ["last", "level", "job", "hobby", "zodiac", "funds", "asp2"];
+const COL_SUGGEST_HIDE = ["last", "level", "job", "hobby", "zodiac", "funds", "asp2", "sim_days"];
 if (store.get("colHide", null) === null) {
   const before = !!(store.get("seenVersion", "") || store.get("toured", false));
   store.set("colHide", before ? [] : COL_SUGGEST_HIDE);
   if (before && localStorage.getItem("s2t.showAsp") === null) store.set("showAsp", true);   // it was on by default before
+}
+/* Columns added later start unticked for everyone, also for players with their own choice of columns (Part 9). */
+const COL_ADDED_OFF = ["sim_days"];
+if (COL_ADDED_OFF.some(k => !(store.get("colAddedOff", []) || []).includes(k))) {
+  const seen = store.get("colAddedOff", []) || [];
+  store.set("colHide", [...new Set([...(store.get("colHide", []) || []), ...COL_ADDED_OFF.filter(k => !seen.includes(k))])]);
+  store.set("colAddedOff", COL_ADDED_OFF);
 }
 const colHidden = () => new Set((store.get("colHide", []) || []).filter(k => k !== "first"));
 /* A small dot on "Show" when anything other than the usual view is switched on. */
@@ -3645,7 +3652,10 @@ async function select(id) {
   delete fbState[id]; chalBridgeAsked.delete(id);   // the Live link state is read again for the neighbourhood shown
   const h = hoods.find(x => x.id === id);
   if (h) { curLoc = h.instance; store.set("loc", curLoc); store.set("hoodIn" + curLoc, id); }
-  closePanel(true); closeTree(); closeStats();
+  // The map belongs to the old neighbourhood (its lots, households and Back), and Back's history can't be followed in
+  // another one: family ids repeat between neighbourhoods, so it would open the wrong household (part 9).
+  closePanel(true); closeTree(); closeStats(); closeMap(true);
+  navStack = []; navShow();
   renderHoods();
   $("#exportXlsx").href = `/api/export/${encodeURIComponent(id)}.xlsx`;
   $("#exportRot").href = `/api/export/${encodeURIComponent(id)}.xlsx?layout=pleasantsims`;
@@ -3784,6 +3794,7 @@ const COLS = [
   ["looks", "Looks", "", "Your own rating of this Sim's looks (tracker only): 💖 pretty or 👎 ugly. Click to rate; click again to clear. On a Sim's page, Similar faces rates everyone with a face like theirs at once."],
   ["age", "Life stage", "", "From your saved game."],
   ["bday", "Grows up in", "", "Sim days until this Sim's next birthday, from their age bar. Sims only age while their household is being played."],
+  ["sim_days", "Age in days", "num", "Sim days old, from the save. Blank where it can't be trusted."],
   ["partner", "Partner", "", "Spouse, fiancé(e) or steady partner, from your saved game."],
   ["aspiration", "Aspiration", "", "From your saved game."],
   ["asp2", "2nd aspiration", "", "Secondary aspiration (Free Time), from your saved game. Shown when a Sim in this neighbourhood has one."],
@@ -3965,6 +3976,11 @@ function moreValue(s, k) {
   return "";
 }
 const isHeir = s => mine(s, "heir") === "Yes";
+/* The owner's choices of 12 Dec 2026, from the save: the aspiration meter named as Live names it (aspWord), and the
+   whole age in Sim days (sims2data.sim_days: left out where the save's numbers can't be trusted). */
+const aspSaveText = s => s.asp_save == null || s.dead || s.gone ? "" : `${aspWord(s.asp_save)} (at the last save)`;
+const simDays = s => s.sim_days == null || s.dead || s.gone ? null : s.sim_days;
+const simDaysText = s => simDays(s) == null ? "" : simDays(s) ? `${simDays(s).toLocaleString()} Sim day${simDays(s) === 1 ? "" : "s"} old` : "Under a Sim day old";
 const NEXT_STAGE = {Baby: "Toddler", Toddler: "Child", Child: "Teen", Teen: "Adult", Adult: "Elder"};
 /* When a Sim grows up, from the game's age countdown (age_days_left). The game takes 1 off at 6 pm each Sim day the
    household is played and changes the Sim once it drops below 0, so N left is N + 1 more Sim days. days 0: due now
@@ -4276,6 +4292,7 @@ function renderInner(flashChanges) {
           const p = skillPts(v); return `<td class="sk${p >= 10 ? " max" : p ? " some" : ""}" title="${esc(v)}">${p}</td>`; }
         if (key === "asp_points") return `<td class="num">${s.asp_points ? s.asp_points.toLocaleString() : ""}</td>`;
         if (key === "happiness") return `<td class="num">${s.happiness ? s.happiness.toLocaleString() : ""}</td>`;
+        if (key === "sim_days") return `<td class="num">${simDays(s) ?? ""}</td>`;
         if (key === "looks") return `<td class="looks">${looksButtons(s, false)}</td>`;
         if (key.startsWith("x_")) return cell(s, key, moreValue(s, key), flashChanges, next);
         if (key.startsWith("in_")) { const v = s.interests?.[+key.slice(3)]; return `<td class="sk${v ? " some" : ""}">${v == null ? "" : Math.round(v)}</td>`; }
@@ -4539,11 +4556,11 @@ function renderSimPanel() {
     const partner = !s.dead ? partnerOf(s) : null;
     const group = (id, title, inner) => inner ? `<h3 class="sec" id="sec-${id}">${title}</h3><div class="facts">${inner}</div>` : "";
     const fold = (title, inner) => inner ? `<details class="fold"><summary>${title}</summary>${inner}</details>` : "";
-    const life = group("life", "Life &amp; aims", fact("Aspiration", s.aspiration) + fact("Secondary Aspiration", s.asp2)
+    const life = group("life", "Life &amp; aims", fact("Aspiration", s.aspiration) + fact("Aspiration level", aspSaveText(s)) + fact("Secondary Aspiration", s.asp2)
           + fact("Aspiration Reward Points", s.asp_points ? s.asp_points.toLocaleString() + " to spend in the Rewards catalog" : "")
           + happinessHtml(s)
           + fact("Zodiac", s.zodiac) + fact("Hobby they were born to love", s.hobby) + fact("Hobby club", s.status?.club ? `Member of the ${s.status.club} club` : "")
-          + fact("Lifetime Want", s.ltw ? s.ltw + (s.ltw_points ? ` (${aspPts(s.ltw_points)} points)` : "") : "", true)
+          + fact("Lifetime Want", s.ltw ? s.ltw + (s.ltw_points ? ` (${aspPts(s.ltw_points)} points)` : "") + (s.perm_platinum ? " · Permanent platinum" : "") : s.perm_platinum ? "Permanent platinum" : "", true)
           + hobbyHtml(s));
     const work = group("work", "Work &amp; money", fact("Career", career) + fact("Job", s.job) + perfHtml(s) + fact("Family Funds", money(s.funds))
           + fact("Family friends", s.family_friends != null && s.playable ? `${s.family_friends} (careers need these for some promotions)` : "")
@@ -4566,6 +4583,7 @@ function renderSimPanel() {
       + fact("About", s.bio, true)
       + fact("Health", statusText(s), true)
       + fact("In their inventory", (s.status?.carrying || []).join(", "), true)
+      + fact("Age", simDaysText(s))
       + (elderLeft(s) != null ? fact("Age bar", `${elderLeft(s) ? `About ${daysTxt(elderLeft(s))}` : "No Sim days"} left on their elder age bar${s.age_bar ? ` of ${s.age_bar} days` : ""}`, true) : "")
       + (fam && fam.household ? fact("Last played", lastPlayedText(fam, true).replace(/^Last played /, ""), true) : "")
       + `</div>`
@@ -4687,7 +4705,14 @@ function liveChanged() {
   if (key !== liveShown) { liveShown = key; if (data) setStatus(); }
   if (panel?.kind === "sim" && ["overview", "rels"].includes(panel.tab) && !panelDirty) {
     const k = JSON.stringify([liveFor(panel.guid), liveNow?.rels?.filter(r => r[0] === panel.guid || r[1] === panel.guid)]);
-    if (k !== panel.live) { const had = panel.live !== undefined; panel.live = k; if (had || liveFor(panel.guid)) renderPanel(); }
+    // Redrawn as Live's panel is, keeping the keyboard's place; not while a box is typed in (done when it's left) or
+    // the ⋯ menu is open (tried again at the next reading): needs change at almost every reading (part 9).
+    if (k !== panel.live) {
+      const had = panel.live !== undefined;
+      if (!had && !liveFor(panel.guid)) panel.live = k;
+      else if (typingInPanel()) panelStale = true;
+      else if (!$("#dActions .sim-more[open], #dBody details.menu[open]")) { panel.live = k; keepFocus(renderPanel); }
+    }
   }
   if (panel?.kind === "live") {
     const k = JSON.stringify([gameOpen, playingNow?.where, liveNow?.hood, liveNow?.clock, liveNow?.sims, liveNow?.household, liveNow?.lot]);
@@ -4944,8 +4969,20 @@ function keepFocus(run) {
     : a?.matches?.("details[id] > summary") ? `#${CSS.escape(a.parentElement.id)} > summary` : null;
   const sel = a && a !== document.body && d.contains(a) ? (a.id ? "#" + CSS.escape(a.id) : fold
     || ["data-open-sim", "data-gm", "data-live-hood", "data-close", "data-open-live"].filter(n => a.hasAttribute(n)).map(n => `[${n}="${CSS.escape(a.getAttribute(n))}"]`)[0]) : null;
+  // Anything else (a Sim's page buttons, the ⋯ menu): the control at the same place in the same part, if it's still the
+  // same kind of control with the same name (part 9: a Sim's page is redrawn at each Live reading).
+  const part = !sel && a && d.contains(a) ? a.closest("#dHead, #dActions, #dTabs, #dBody") : null;
+  const FOC = "a[href], button, input, select, textarea, summary, [tabindex]";
+  const nameOf = el => el.getAttribute("aria-label") || el.textContent.trim().slice(0, 80);
+  const at = part ? [...part.querySelectorAll(FOC)].indexOf(a) : -1, was = at >= 0 ? [a.tagName, nameOf(a)] : null;
   run();
-  if (!sel || a.isConnected) return;
+  if (!a || a.isConnected) return;
+  if (!sel && was) {
+    const same = [...part.querySelectorAll(FOC)][at];
+    if (same && same.tagName === was[0] && nameOf(same) === was[1]) same.focus({preventScroll: true});
+    return;
+  }
+  if (!sel) return;
   const el = d.querySelector(sel);
   // A heading was focused (its new copy has no tabindex, so focus would drop to the page): review of b446a54.
   if (el && !el.matches("a[href], button, input, select, textarea, summary") && !el.hasAttribute("tabindex")) el.tabIndex = -1;
@@ -5031,7 +5068,11 @@ async function openLookalikes(guid) {
       if (panel?.look !== st) return;
       if (r.state === "working") {
         if (i >= 400) { Object.assign(st, {busy: false, res: {state: "error", error: "Comparing faces is taking much longer than usual (over 8 minutes). Close this and try again later: what's done so far is kept."}}); break; }
-        st.pct = r.pct; st.text = r.text; renderPanel(); await new Promise(x => setTimeout(x, 1200)); continue;
+        st.pct = r.pct; st.text = r.text;
+        // only the bar changes, so Cancel keeps the keyboard and the page isn't redrawn every 1.2 s (part 9)
+        const bar = $("#dBody .lookalike .prog");
+        if (bar && panel?.kind === "sim" && panel.tab === "overview") bar.outerHTML = progHtml(st.pct || 0, st.text || "Comparing faces"); else renderPanel();
+        await new Promise(x => setTimeout(x, 1200)); continue;
       }
       Object.assign(st, {busy: false, res: r});
       break;
@@ -5273,6 +5314,7 @@ $("#dBody").addEventListener("click", e => {
 /* Everything in one game's Downloads folder (see ccscan.py): damaged files, mods that clash, missing
    meshes and textures, duplicates, heavy items. It only reads the files. */
 const CC_KIND = {
+  no_game: ["The game wasn't found", ""],   // (Part 9) the missing-part checks were skipped; detail says why
   broken: ["Damaged files", "The game won't open these files, or can't read some parts of them."],
   damaged_inside: ["Damaged inside", "Found by looking inside every file: a texture, mesh or animation that doesn't add up."],
   wrong_game: ["Made for another Sims game", "Packages for The Sims 3 or 4 don't work in The Sims 2."],
@@ -5391,11 +5433,12 @@ async function ccRefresh(autoStart) {
   }
   if (st.state === "running") {
     const pct = Math.round((st.progress || 0) * 100);
-    $("#ccBody").innerHTML = `<h3 style="margin-top:0">Checking your custom content…</h3>`
+    // morphed, not redrawn: the parts that didn't change stay, so the keyboard's place on Stop isn't lost (part 9)
+    morphHtml($("#ccBody"), `<h3 style="margin-top:0">Checking your custom content…</h3>`
       + `<p class="hint">${st.started && !ccLast && !st.last_took ? "The first check takes a minute or two. After that this page opens on the last result, and checks again only when you ask." : "It only reads your files."}</p>`
       + progHtml(pct, st.phase === "deep" ? "Looking inside every texture, mesh and animation" : pct < 15 && !st.deep ? "Listing the game's own files, so it can tell what's yours" : "Reading every file in your Downloads folder")
       + `<p class="hint cc-time" aria-live="off">${ccTimeText(st)}</p>`
-      + `<button class="btn small" data-cc="stop">Stop</button>`;
+      + `<button class="btn small" data-cc="stop">Stop</button>`);
     ccTimer = setTimeout(() => ccRefresh(false), 900);
     return;
   }
@@ -5903,7 +5946,7 @@ function renderCc() {
     + `<button type="button" class="tile" data-ccf="problem" aria-pressed="${ccFilter === "problem"}"><b>Problems</b><span>${c.problem || 0}</span><small>stop things working</small></button>`
     + `<button type="button" class="tile" data-ccf="note" aria-pressed="${ccFilter === "note"}"><b>Worth a look</b><span>${c.note || 0}</span><small>may slow the game or look odd</small></button>`
     + `<button type="button" class="tile" data-ccf="info" aria-pressed="${ccFilter === "info"}"><b>For your information</b><span>${c.info || 0}</span><small>mods that change the game</small></button></div>`;
-  html += !c.problem ? `<div class="banner good">✓ <div><b>No problems found.</b> Nothing in your Downloads folder looks broken, clashing or incomplete.</div></div>`
+  html += !c.problem ? `<div class="banner good">✓ <div><b>No problems found.</b> Nothing in your Downloads folder looks broken${r.findings.some(f => f.kind === "no_game") ? " or clashing (missing parts weren't checked: the game wasn't found)" : ", clashing or incomplete"}.</div></div>`
     : `<div class="banner" role="status">⚠ <div><b>${c.problem} problem${c.problem === 1 ? "" : "s"} found.</b> Close the game before moving or removing files, and keep a copy of anything you take out.</div></div>`;
   html += `<div class="cc-filters">${ccFilter !== "all" ? `<small class="hint">Showing ${esc({problem: "problems", note: "things worth a look", info: "things for your information"}[ccFilter])} only.</small> <button class="btn link small" data-ccf="all">Show everything</button>` : ""}`
     + `<input type="search" id="ccQ" placeholder="Find a file or mod…" value="${esc(ccQuery)}" aria-label="Find a file or mod"></div>`;
@@ -6085,8 +6128,10 @@ async function openMap(lotId, at) {
 }
 async function loadMapSummary(first) {
   let sum;
+  const hood = MAP.hood, still = () => mapOpen() && MAP.hood === hood;   // a late reply for another neighbourhood's map is dropped
   try { sum = await api(`/api/hood/${mapKey()}/map`); }
-  catch (e) { if (mapOpen()) $("#mapSide").innerHTML = errorCard("Couldn't read the map", e, () => mapOpen() && openMap(MAP.sel), true); return false; }
+  catch (e) { if (still()) $("#mapSide").innerHTML = errorCard("Couldn't read the map", e, () => mapOpen() && openMap(MAP.sel), true); return false; }
+  if (!still()) return false;
   const wasLatest = atLatest();
   MAP.areas = sum.areas; MAP.states = sum.states;
   if (first || wasLatest) MAP.idx = Math.max(0, MAP.states.length - 1);
@@ -6486,11 +6531,11 @@ $("#mapSide").addEventListener("click", e => {
     $("#mapStrip").querySelectorAll("[data-strip]").forEach(b => b.setAttribute("aria-pressed", b === sb));
   }
 });
-function closeMap() {
+function closeMap(stay) {   // stay: leave the keyboard where it is (a neighbourhood switch, Part 9 review)
   if (!mapOpen()) return;
   stopPlay(); clearTimeout(MAP.poll);
   $("#mapview").classList.remove("show"); navTidy();
-  if (mapReturn?.isConnected) mapReturn.focus();
+  if (!stay && mapReturn?.isConnected) mapReturn.focus();
   mapReturn = null;
 }
 $("#mapClose").onclick = closeMap;
@@ -6618,7 +6663,8 @@ function renderFamilyPanel() {
     const rpos = (rot().order || []).indexOf(f.id) + 1;
     body.innerHTML = (f.about ? `<p class="about-text">${esc(f.about)}</p>` : "") + `<p class="hint">${rpos ? `Number ${rpos} in your <button class="btn link" data-rot-open>rotation</button> · ` : ""}${lastPlayedText(f, true)}${driftTxt(rot().fams[f.id]?.drift)}${rot().up_next === f.id ? " · <b>▶ up next in the rotation</b>" : ""}</p>`
       + `<div class="members">${members.map(m => `<div class="member">${faceHtml(m)}<div><button class="simlink" data-open-sim="${m.guid}">${esc(fullName(m))}</button>`
-      + `<small>${esc([m.age, m.job || m.career, m.dead ? "died" : ""].filter(Boolean).join(" · "))}</small></div>`
+      + `<small>${esc([m.age, m.job || m.career, m.dead ? "died" : ""].filter(Boolean).join(" · "))}</small>`
+      + (aspSaveText(m) ? `<small class="asp-save">Aspiration: ${esc(aspSaveText(m))}</small>` : "") + `</div>`
       + (notesFor(m.guid).length ? `<span class="count" title="Notes">${ic("note")} ${notesFor(m.guid).length}</span>` : "") + `</div>`).join("") || `<p class="hint">No members.</p>`}</div>`
       + (petsOf(f).length ? `<h3 class="sec">Pets</h3><ul class="pets">${petsOf(f).map(p => `<li>${petLine(p)}</li>`).join("")}</ul>` : "")
       + challengeLine(f) + familyPromoHtml(f) + familyBabiesHtml(members)
@@ -7013,7 +7059,7 @@ function babyCan(a, b) {
 }
 /* One line of the facts that matter most, shown under the parents; the full list is in "Good to know". */
 function babyStatusHtml(a, b) {
-  const sims = simsByGuid(), can = babyCan(a, b), chips = [`<span class="bchip ${can.k}">${can.k === "yes" ? "✅" : "⛔"} ${esc(can.short)}</span>`];
+  const sims = simsByGuid(), can = babyCan(a, b), chips = [`<span class="bchip ${can.k}"><span aria-hidden="true">${can.k === "yes" ? "✓" : "✗"}</span> ${esc(can.short)}</span>`];
   const r = relOf(a.guid, b.guid), back = relOf(b.guid, a.guid), tags = r || back ? relTags(r, back, a, b) : [];
   chips.push(`<span class="bchip">${tags[0] || (r ? "Know each other" : "Haven't met")}</span>`);
   const kids = (a.tree?.children || []).filter(g => (b.tree?.children || []).includes(g)).length;
@@ -9700,9 +9746,9 @@ function ccHtml(r) {
       : `Downloads folder: ${d.files} file${d.files === 1 ? "" : "s"} (${size(d.size)}) with ${d.parts} hair, clothing and accessory parts.`];
   if (d.unreadable) lines.push(`${d.unreadable} file${d.unreadable === 1 ? "" : "s"} in Downloads couldn't be read (damaged or not a Sims 2 package).`);
   if (d.duplicates) lines.push(`${d.duplicates} part${d.duplicates === 1 ? " is" : "s are"} in more than one file, so only one copy shows in game: ${d.duplicate_files.join(", ")}`);
-  lines.push(`${r.checked} Sims checked · ${r.sims_using_cc} use custom content.`);
+  if (!r.no_game) lines.push(`${r.checked} Sims checked · ${r.sims_using_cc} use custom content.`);
   const miss = r.missing || [];
-  return (miss.length ? `<div class="banner" role="status">⚠ <div><b>${miss.length} Sim${miss.length === 1 ? " uses" : "s use"} custom content that isn't in your Downloads folder.</b>
+  return (r.no_game ? `<div class="banner" role="status">⚠ <div><b>The game wasn't found.</b> ${esc(r.note || "")}</div></div>` : miss.length ? `<div class="banner" role="status">⚠ <div><b>${miss.length} Sim${miss.length === 1 ? " uses" : "s use"} custom content that isn't in your Downloads folder.</b>
       In game they show something else (or nothing) in its place. Put the missing files back in Downloads to fix it.</div></div>`
       + `<ul>${miss.map(m => `<li>${m.guid && simsByGuid().get(m.guid) ? `<button class="simlink" data-open-sim="${esc(m.guid)}">${esc(m.name)}</button>` : esc(m.name)}`
       + ` <small class="hint">${m.parts.length} missing part${m.parts.length === 1 ? "" : "s"}</small></li>`).join("")}</ul>`
@@ -10214,10 +10260,12 @@ function renderVersionsBody() {
   else if (tab === "backups") html += hh ? verBackupsHtml(hh, r) : verListHtml(r, true);
   else html += hh ? verHoodHtml(hh, r) : verListHtml(r);
   const scroll = $("#dBody").scrollTop;
-  $("#dBody").innerHTML = html;
-  $("#dBody").querySelectorAll("details[data-ver-bk]").forEach(d => {
-    d.open = verOpenBk.has(d.dataset.verBk);
-    d.addEventListener("toggle", () => d.open ? verOpenBk.add(d.dataset.verBk) : verOpenBk.delete(d.dataset.verBk));
+  keepFocus(() => {   // redrawn every 2 s while a backup runs: the keyboard keeps its place (part 9)
+    $("#dBody").innerHTML = html;
+    $("#dBody").querySelectorAll("details[data-ver-bk]").forEach(d => {
+      d.open = verOpenBk.has(d.dataset.verBk);
+      d.addEventListener("toggle", () => d.open ? verOpenBk.add(d.dataset.verBk) : verOpenBk.delete(d.dataset.verBk));
+    });
   });
   $("#dBody").scrollTop = scroll;
   if (panel.focus) {
@@ -10229,7 +10277,7 @@ function renderVersionsBody() {
   }
   if (panel.then && !job.running) { const t = panel.then; panel.then = null; setTimeout(() => verAction({dataset: t}), 50); }
   const busyBackup = r.hoods.some(h => h.live?.busy);
-  if (busyBackup && !job.running) verTimer = setTimeout(() => { if (panel?.kind === "versions") renderVersionsPanel(); }, 2000);
+  if (busyBackup && !job.running) verTimer = setTimeout(() => { if (panel?.kind === "versions") keepFocus(renderVersionsPanel); }, 2000);
 }
 const verBkCount = (r, home) => r.hoods.filter(h => !home || h.home === home).reduce((n, h) => n + (h.live?.backups.length || 0) + h.stored.reduce((m, v) => m + v.backups.length, 0), 0);
 function verListHtml(r, forBackups) {
@@ -10844,10 +10892,11 @@ function renderHelpPanel() {
     <section class="help-sec" aria-labelledby="hg5"><h2 class="help-group" id="hg5">The table and Sims' pages</h2>
     <section class="help-topic"><h3>Sims and households</h3>
     <p>Click a <b>Sim's name</b> to see everything about them, in tabs: <span class="chip">Overview</span> <span class="chip">Relationships</span> <span class="chip">Notes</span> <span class="chip">History</span> (with a Story view). Their goals are at the top of Overview, and the header has buttons for Looks, Heir, Find a partner and their household; ⋯ has Similar faces and the family tree. Click a <b>household name</b> for the whole household.</p>
+    <p>From the last save, Overview also shows their <b>aspiration level</b> (Platinum, Gold, OK, Low, Near failure or Failure, the same words as Live), their <b>age</b> in Sim days, and <b>Permanent platinum</b> beside the Lifetime Want once it has come true: the game then keeps their aspiration meter full for good. The household page shows each Sim's aspiration level too. The age is left out where the save's numbers can't be trusted (many of the game's premade Sims), and pets and young adults at college have none.</p>
     <p>Click a Sim's <b>face</b> to see them at every life stage the tracker has a picture of.</p>
     </section>
     <section class="help-topic"><h3>Search, Views, Show and Columns</h3>
-    <p>Type in the search box to find Sims by name, job, Lifetime Want, turn-on, talent badge, notes and more. If nobody listed matches but Sims who aren't listed do (townies, Sims who died or left the save, Family Bin households), it says how many, and <b>Show them</b> turns on just what's needed under Show ▾. <b>Views ▾</b> has ready-made views (My households, Single townies, Heirs, Sims who died) and your own: a view keeps who's listed, the columns, the sort and the search. <b>Show ▾</b> chooses which Sims are listed (Family Bin households, townies, Sims who died, Sims who left the save) and whether faces show; <b>Back to the usual view</b> resets it. <b>Columns ▾</b> has a tick for every column (Aspiration Reward Points, skills, personality, school and work, interests, hobbies, badges and turn-ons, hidden skills), and <b>Use the suggested columns</b> for a tidy set.</p>
+    <p>Type in the search box to find Sims by name, job, Lifetime Want, turn-on, talent badge, notes and more. If nobody listed matches but Sims who aren't listed do (townies, Sims who died or left the save, Family Bin households), it says how many, and <b>Show them</b> turns on just what's needed under Show ▾. <b>Views ▾</b> has ready-made views (My households, Single townies, Heirs, Sims who died, In a challenge, Permanent platinum) and your own: a view keeps who's listed, the columns, the sort and the search. <b>Show ▾</b> chooses which Sims are listed (Family Bin households, townies, Sims who died, Sims who left the save) and whether faces show; <b>Back to the usual view</b> resets it. <b>Columns ▾</b> has a tick for every column (Age in days, Aspiration Reward Points, skills, personality, school and work, interests, hobbies, badges and turn-ons, hidden skills), and <b>Use the suggested columns</b> for a tidy set.</p>
     </section>
     <section class="help-topic"><h3>A Sim's menu in the table</h3>
     <p>Right-click a Sim's row, or press <b>Shift+F10</b> or the menu key while it's selected, for a short menu: open their page, rate their looks, mark or unmark the heir, add a note, or open their household. The arrow keys move through it, Enter picks, and Esc closes it. Household rows and the rest of the page keep the browser's own menu.</p>
@@ -11953,7 +12002,7 @@ const typingInPanel = () => { const a = document.activeElement; return !!a && $(
 let panelStale = false;   // a redraw waited for typing to finish: done when the focus leaves the box
 $("#drawer").addEventListener("focusout", e => {
   if (!panelStale || (e.relatedTarget && $("#drawer").contains(e.relatedTarget) && e.relatedTarget.matches("input, select, textarea"))) return;
-  setTimeout(() => { if (panelStale && !typingInPanel()) { panelStale = false; renderPanel(); } }, 0);
+  setTimeout(() => { if (panelStale && !typingInPanel()) { panelStale = false; keepFocus(renderPanel); } }, 0);
 });
 const chalList = () => chal && chal.hood === current ? chal.challenges || [] : [];
 const challengeFor = famId => chalList().find(c => c.fam_id === famId && c.ended == null && c.data) || null;
@@ -12872,7 +12921,13 @@ async function gmDoIt() {
   if (panel && ["live", "settings"].includes(panel.kind)) renderPanel();
   liveLinkChanged(hood);
   if (r.declined) { await ask({title: "Nothing was changed", html: `<p>Windows' permission prompt was declined, so the tracker didn't touch your game. You can copy the files yourself instead:</p>` + gmHowHtml(fbState[hood]), ok: "Done", no: "Close"}); return; }
-  if (!r.ok) { await ask({title: "TS2 Extender wasn't installed", html: `<p>${esc(r.error || "Something went wrong.")}</p><p>Your game is as it was.</p>`, ok: "OK", no: "Close"}); return; }
+  if (!r.ok) {   // (part 9) "as it was" only when it is: a helper still running or a failed rollback leaves a change to finish
+    const after = r.interrupted ? "The tracker finishes putting your game back. Keep the game closed: it does this when it next starts, or when you press Finish putting it back in the Live panel."
+      : "Your game is as it was.";
+    await ask({title: "TS2 Extender wasn't installed", html: `<p>${esc(r.error || "Something went wrong.")}</p><p>${after}</p>`, ok: "OK", no: "Close"});
+    if (r.interrupted) { renderModsNote(); if (panel && ["live", "settings"].includes(panel.kind)) renderPanel(); }
+    return;
+  }
   await ask({title: `TS2 Extender ${plan.version} is in`, ok: "Got it", no: "Close", html: `<ul>
     <li>To check in the game: press <b>Ctrl+Shift+C</b> and type <code>ts2extender</code>. It shows the version. A new splash screen also appears as the game starts.</li>
     <li>If Steam's "Verify integrity" or the EA app's "Repair" runs, it can undo mods. The note on the main screen comes back if so.</li>
@@ -13587,6 +13642,7 @@ function sortVal(s, key) {
   if (key === "first") return `${s.last || ""} ${s.first || ""}`.trim().toLowerCase() || null;
   if (key === "age") { const i = AGE_ORDER_JS.indexOf(s.age); return i < 0 ? null : i; }
   if (key === "bday") return bday(s)?.days ?? null;
+  if (key === "sim_days") return simDays(s);
   if (key === "looks") return LOOK_RANK[mine(s, "looks")] ?? null;
   if (key === "notes") return notesFor(s.guid).length || null;
   if (key === "asp_points" || key === "happiness" || key === "level") return num(s[key]);
@@ -13684,19 +13740,21 @@ const ONLY = {
   single: ["Only single townies", s => !s.playable && canDate(s) && !s.partner],
   heirs: ["Only heirs", s => isHeir(s)],
   dead: ["Only Sims who died", s => !!s.dead],
-  chal: ["Only households in a challenge", s => s.family_id != null && !!challengeFor(s.family_id)]};
+  chal: ["Only households in a challenge", s => s.family_id != null && !!challengeFor(s.family_id)],
+  platinum: ["Only permanent platinum", s => !!s.perm_platinum && !s.dead]};
 const VIEW_STARTERS = [
   {id: "s-mine", name: "My households", s: {showBin: true, showTownies: false, showDead: false, showGone: false, only: null, sortBy: null, q: ""}},
   {id: "s-single", name: "Single townies", s: {showBin: false, showTownies: true, showDead: false, showGone: false, hideUgly: false, only: "single", sortBy: {col: "age", dir: "up"}, q: ""}},
   {id: "s-heirs", name: "Heirs", s: {showBin: true, showTownies: false, showDead: true, showGone: false, only: "heirs", sortBy: null, q: ""}},
   {id: "s-dead", name: "Sims who died", s: {showBin: true, showTownies: true, showDead: true, showGone: false, only: "dead", sortBy: null, q: ""}},
-  {id: "s-chal", name: "In a challenge", s: {showBin: true, showTownies: false, showDead: false, showGone: false, only: "chal", sortBy: null, q: ""}}];
+  {id: "s-chal", name: "In a challenge", s: {showBin: true, showTownies: false, showDead: false, showGone: false, only: "chal", sortBy: null, q: ""}},
+  {id: "s-plat", name: "Permanent platinum", s: {showBin: true, showTownies: true, showDead: false, showGone: false, only: "platinum", sortBy: null, q: ""}}];
 const viewOnly = () => { const v = store.get("viewOnly", ""); return ONLY[v] ? v : null; };
 const myViews = () => (store.get("views", []) || []).filter(v => v && v.id && v.name && v.s);
 /* What a view keeps: everything that decides what the table shows. */
 function viewNow() {
   const out = {only: viewOnly(), sortBy: store.get("sortBy", null), q: $("#q").value, whereShow: store.get("whereShow", "all"),
-    colHide: store.get("colHide", []), colOrder: store.get("colOrder", null)};
+    colHide: store.get("colHide", []), colOrder: store.get("colOrder", null), colKnown: COL_ADDED_OFF};
   for (const k of VIEW_KEYS) out[k] = $("#" + k).checked;
   return out;
 }
@@ -13705,7 +13763,8 @@ function viewApply(v) {
   searchShow = null;   // a saved view wins over Show them's for-this-search choices
   for (const k of VIEW_KEYS) if (k in st) { $("#" + k).checked = !!st[k]; store.set(k, !!st[k]); }
   if ("whereShow" in st) { $("#whereShow").value = st.whereShow || "all"; store.set("whereShow", st.whereShow || "all"); }
-  if ("colHide" in st) store.set("colHide", st.colHide || []);
+  // a view saved before a column was added keeps that column unticked (Part 9 review)
+  if ("colHide" in st) store.set("colHide", [...new Set([...(st.colHide || []), ...COL_ADDED_OFF.filter(k => !(st.colKnown || []).includes(k))])]);
   if ("colOrder" in st) store.set("colOrder", st.colOrder || null);
   store.set("sortBy", st.sortBy || null);
   store.set("viewOnly", st.only || "");

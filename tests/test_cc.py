@@ -71,6 +71,13 @@ class CustomContentTests(TempCase):
         self.assertFalse(r["downloads"]["exists"])
         self.assertEqual((r["checked"], r["sims_using_cc"], len(r["missing"])), (5, 2, 2))   # 4 here + 1 from make_hood
 
+    def test_no_game_found_means_no_sim_is_called_missing(self):
+        """Audit P9: with the install not found, every part counted as custom and every Sim as missing it."""
+        r = cc.check(self.folder, self.game_dir(), (set(), set()))
+        self.assertEqual((r["checked"], r["missing"], r["no_game"]), (0, [], True))
+        self.assertIn("couldn't find where The Sims 2 is installed", r["note"])
+        self.assertFalse(cc.check(self.folder, self.game_dir(), self.game)["no_game"])
+
     def game_dir(self):
         return os.path.dirname(self.hoods_dir)
 

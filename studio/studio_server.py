@@ -1767,7 +1767,10 @@ def lot_planner(planner, downloads=None):
     install = getattr(planner, "install", None)
     if downloads and install is not None:
         try:
-            install.ready(downloads)
+            # (Part 9) under the planner's own lock, as every other reading of the index is: a new index swapped in
+            # part-way through a face would give it package numbers from the old one
+            with planner.__dict__.setdefault("_work", threading.Lock()):
+                install.ready(downloads)
         except Exception as e:  # noqa: BLE001 - the game's own things are still drawn
             log.info("Studio: Downloads couldn't be read for a lot: %s", e)
     idx = getattr(install, "idx", None)
@@ -2204,7 +2207,8 @@ def _object_pieces(planner, model, mats, lit=False):
     import face3d
     cache = planner.__dict__.setdefault("_lotpieces", {})
     ck = (model, tuple(sorted(mats.items())), bool(lit))
-    if ck in cache:
+    pngs = getattr(planner, "pngs", None)
+    if ck in cache and (pngs is None or all(p[0] in pngs for p in cache[ck])):   # (Part 9: a dropped texture: made again)
         return cache[ck]
     out = []
     nodes = planner.object_nodes(model) if hasattr(planner, "object_nodes") else {}
@@ -7295,7 +7299,9 @@ def _ingame_place(h, sc, hood_key):
 def _saved_sim_world(install, downloads):
     """cc_check's world for saved Sims: the install's packages (savedsim.game_packages) and Downloads (none there if
     the game has no Downloads folder). Kept while neither changes (each package's size and time), so a second saved
-    Sim doesn't wait for the game's 1,700 packages again; a world that couldn't read the game isn't kept."""
+    Sim doesn't wait for the game's 1,700 packages again; a world that couldn't read the game isn't kept. (Part 9) Nor
+    is one that couldn't open a file, or one a save has added to since (MadeFolder.save notes what it wrote there): after
+    an Undo, Downloads looks as it did, but that file has gone."""
     from studio import cc_check, savedsim
     pkgs = savedsim.game_packages(install)
 
@@ -7311,12 +7317,12 @@ def _saved_sim_world(install, downloads):
     dl = sorted(os.path.join(dp, f) for dp, _, fs in os.walk(downloads) for f in fs if f.lower().endswith(".package"))
     key = (os.path.normcase(install), os.path.normcase(downloads), stamp(pkgs), stamp(dl))
     with _lock:
-        if _saved_world["key"] == key:
+        if _saved_world["key"] == key and getattr(_saved_world["world"], "added", 0) == _saved_world.get("added"):
             return _saved_world["world"]
     world = cc_check.World.from_install(pkgs, downloads if os.path.isdir(downloads) else "")
-    if world.game_read and world.premade_parts:
+    if world.game_read and world.premade_parts and not world.game_unreadable and not world.downloads_unreadable:
         with _lock:
-            _saved_world.update(key=key, world=world)
+            _saved_world.update(key=key, world=world, added=getattr(world, "added", 0))
     return world
 
 

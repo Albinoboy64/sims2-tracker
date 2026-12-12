@@ -537,7 +537,8 @@
     }
     // (no clear beat, as in a live recording with a crowd: the chosen step's repeat under twice the typical one's.
     // Measured: two dance tracks 6 and 22 times, a 14 s live swing band 1.1)
-    if (ac(best) < 2 * all.slice().sort((x, y) => x - y)[all.length >> 1]) return null;
+    // (Part 9: and none in silence, where every value is 0 and "under twice" never holds)
+    if (!(ac(best) > 1e-9) || ac(best) < 2 * all.slice().sort((x, y) => x - y)[all.length >> 1]) return null;
     // (the lag refined between its neighbours, so a tempo between two whole frames isn't rounded)
     const y0 = ac(best - 1), y1 = ac(best), y2 = ac(best + 1), den = y0 - 2 * y1 + y2, period = best + (den < 0 ? 0.5 * (y0 - y2) / den : 0);
     const score = new Float32Array(nF), from = new Int32Array(nF).fill(-1);
@@ -1046,7 +1047,10 @@
     const slots = cast.map(i => have.indexOf(k.act(i)));
     if (slots.some(x => x < 0)) throw new Error("a dancer's Sim is hidden in the scene");
     const ids = new Set(), walk = o => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === "object") for (const [key, val] of Object.entries(o)) {
-      if (key === "tex" || key === "coat") (Array.isArray(val) ? val.flat(2) : [val]).forEach(t => typeof t === "string" ? ids.add(t) : walk(t)); else if (key !== "pos" && key !== "uv" && key !== "tri") walk(val); } };
+      if (key === "tex" || key === "coat") (Array.isArray(val) ? val.flat(2) : [val]).forEach(t => typeof t === "string" ? ids.add(t) : walk(t));
+      else if (key === "alpha" && typeof val === "string") ids.add(val);   // (Part 9: a coat's see-through map, and a lot's ground layers)
+      else if (key === "terr" && val && typeof val === "object") [val.detail, ...(Array.isArray(val.paints) ? val.paints.flat() : [])].forEach(t => typeof t === "string" && ids.add(t));
+      else if (key !== "pos" && key !== "uv" && key !== "tri") walk(val); } };
     walk([have.map(a => a.stage), its.map(it => it.stage)]);
     say(0, "Getting the Sims ready");
     await Promise.all([...ids].map(f3dTex));
@@ -1164,8 +1168,11 @@
           const q = have.findIndex(a => a.rec.guid === g), w = slots.indexOf(q), a = have[q];
           if (q < 0 || hidden.has(q) || !a?.sk || a.sk.at.head === undefined) return null;
           const b = (w >= 0 ? proxies[w].shown : a.shown)?.bones?.[a.sk.num[a.sk.at.head]], p = b && view.project([b.t[0], b.t[1], b.t[2] + 0.12], q);
-          return p ? {x: p.x / W, y: p.y / H} : null;
+          return p && p.depth > 0.01 ? {x: p.x / W, y: p.y / H} : null;   // (Part 9: a head behind the camera has no place on the picture)
         }});
+        // (Part 9) asked of the picture itself just before it's taken: the "lost" event only comes in a later task,
+        // and a lost picture draws nothing, so a blank frame would go into the file
+        if (lost || view.gl.isContextLost()) throw new Error("the 3D picture was lost (what's drawn so far is kept, so carry on from Copy from a video)");
         const vf = new VideoFrame(fx ? fx.cv : big, {timestamp: Math.round(f * 1e6 / OUT_FPS), duration: Math.round(1e6 / OUT_FPS)});
         enc2.encode(vf, {keyFrame: f === first || f % KEY_EVERY === 0});
         vf.close();

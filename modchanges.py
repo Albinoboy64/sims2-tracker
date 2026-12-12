@@ -223,18 +223,25 @@ class Changes:
                     moved += 1
             return moved
 
-    def _aside(self, folder, state, full, rel, reason):
+    def _aside(self, folder, state, full, rel, reason, then=None):
         # Each put-aside file gets a folder of its own (files/<action number>/<path>): the same file can be
         # put aside twice in one set (updated twice, or updated and then put aside), and the first copy,
         # the original, must never be overwritten.
+        # `then`: the step pending once this one is done (install's), saved together so no crash falls between them.
         kept = os.path.join("files", str(len(state["actions"]) + 1), rel)
         entry = {"kind": "aside", "rel": rel, "kept": kept, "sha256": sha256(full), "size": os.path.getsize(full),
                  "reason": reason, "at": time.time()}
         state["pending"] = entry   # written first: a crash halfway is finished by recover()
         self._save(folder, state)
-        _move_checked(full, os.path.join(folder, kept))
+        try:
+            _move_checked(full, os.path.join(folder, kept))
+        except BaseException:
+            if os.path.exists(full) and not os.path.exists(os.path.join(folder, kept)):
+                state["pending"] = None   # nothing moved (audit P9: no step left pending for recover())
+                self._save(folder, state)
+            raise
         state["actions"].append(entry)
-        state["pending"] = None
+        state["pending"] = then
         self._save(folder, state)
 
     @staticmethod
@@ -244,7 +251,11 @@ class Changes:
 
     def install(self, inst, downloads, src, rel, reason=""):
         """Copy a new file into Downloads at `rel` (an update, or a new file of one). A file already there is
-        put aside first, so Undo brings it back. Returns the path inside Downloads."""
+        put aside first, so Undo brings it back. Returns the path inside Downloads.
+        The new file is copied in under a temporary name and checked before the old one is set aside, so a copy
+        that fails (the download gone, the disk full, a mismatch) leaves the old file where it was (audit P9). The
+        copy leaves the 1 GB the game needs to save (rule SV3)."""
+        import savebackup
         root = os.path.realpath(downloads)
         target = os.path.realpath(os.path.join(root, rel))
         if os.path.commonpath([root, target]) != root or target == root or not target.lower().endswith(".package"):
@@ -253,18 +264,36 @@ class Changes:
         with self.lock:
             folder, state = self._start(inst, downloads)
             self._game_closed()
-            if os.path.exists(target):
-                self._aside(folder, state, target, rel, "replaced by an update")
+            savebackup.check_space(os.path.dirname(target), os.path.getsize(src), "putting that file into Downloads")
             entry = {"kind": "install", "rel": rel, "sha256": sha256(src), "reason": reason, "at": time.time()}
-            state["pending"] = entry
+            state["pending"] = entry   # written first: recover() removes a half-made copy
             self._save(folder, state)
             os.makedirs(os.path.dirname(target), exist_ok=True)
             tmp = target + safefile.TEMP
-            shutil.copy2(src, tmp)
-            if sha256(tmp) != entry["sha256"]:
-                os.remove(tmp)
-                raise OSError("The copy didn't match the download, so it wasn't installed.")
-            os.replace(tmp, target)
+            try:
+                shutil.copy2(src, tmp)
+                if sha256(tmp) != entry["sha256"]:
+                    raise ValueError("The copy didn't match the download, so it wasn't installed. Nothing was changed.")
+            except BaseException:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+                state["pending"] = None
+                self._save(folder, state)
+                raise
+            replaced = os.path.exists(target)
+            try:
+                if replaced:
+                    self._aside(folder, state, target, rel, "replaced by an update", then=entry)
+                os.replace(tmp, target)
+            except BaseException as e:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+                state["pending"] = None
+                self._save(folder, state)
+                if replaced and not os.path.exists(target) and isinstance(e, OSError):
+                    raise ValueError(f"Couldn't put the new {os.path.basename(target)} in: Windows wouldn't allow it. The old "
+                                     "one was set aside first: Undo brings it back.") from e
+                raise
             state["actions"].append(entry)
             state["pending"] = None
             self._save(folder, state)
@@ -342,13 +371,26 @@ class Changes:
             diffs += [f"{now[k][0]} is new (added since; left as it is)" for k in sorted(set(now) - set(before))]
             diffs += [f"{now[k][0]} has changed" for k in sorted(set(now) & set(before)) if now[k][2] != before[k][2]]
             if os.path.isdir(os.path.join(folder, "replaced on undo")):
-                diffs.append("Files that were in the way are kept in " + os.path.join(folder, "replaced on undo"))
-                state["closed"] = "undone"
-                self._save(folder, state)
-                os.replace(folder, folder + " (undone)")
+                diffs.append("Files that were in the way are kept in " + os.path.join(folder + " (undone)", "replaced on undo"))
+                self._close_undone(folder, state)
             else:
-                hoodversions.recycle(folder)
+                try:
+                    hoodversions.recycle(folder)
+                except ValueError:   # in use, or no Recycle Bin: every file is back, so the set closes anyway (audit P9)
+                    self._close_undone(folder, state)
+                    diffs.append("The change set's folder couldn't go to the Recycle Bin, so it's kept in "
+                                 + folder + " (undone). You can delete it yourself.")
             return {"restored": restored, "differences": diffs}
+
+    def _close_undone(self, folder, state):
+        """Close an undone set by renaming its folder " (undone)", kept as it is."""
+        state["closed"] = "undone"
+        self._save(folder, state)
+        try:
+            os.replace(folder, folder + " (undone)")
+        except OSError:
+            raise ValueError("Every file is back in Downloads, but Windows wouldn't let the tracker close the change "
+                             "set's folder. Close any window showing it, then press Undo again to finish.") from None
 
     def confirm(self, inst, keep=None):
         """Everything works: the set closes and its put-aside files go to the Recycle Bin, except any that
@@ -415,7 +457,8 @@ class Changes:
                 return entry["rel"]
             src = os.path.join(state["downloads"], entry["rel"])
             kept = self._kept(folder, entry)
-            for half in (kept + safefile.TEMP,):
+            # src + TEMP: an update's checked copy, waiting for this file to be set aside (only install makes it)
+            for half in (kept + safefile.TEMP, src + safefile.TEMP):
                 if os.path.exists(half):
                     os.remove(half)
             if os.path.exists(kept) and sha256(kept) == entry["sha256"]:

@@ -36,14 +36,25 @@ STUDIO_SKIP_FILES = {"run_test_build.py", "test_build.py", "STAGE_LEDGER.md", "R
 STUDIO_ON = "studio/switched-on.txt"   # studio_server.ON_FILE: switches Studio on in the released copy
 
 
+def ignored_files(where="studio"):
+    """Files under `where` that git ignores (measuring-only models, logs, half downloads), as paths like APP_FILES's.
+    They never go in a release, so the zip matches the commit (audit Part 9). Empty when git can't say."""
+    try:
+        r = subprocess.run(["git", "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", where],
+                           cwd=ROOT, capture_output=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    return {n for n in r.stdout.decode("utf-8", "replace").split("\0") if n} if r.returncode == 0 else set()
+
+
 def studio_files():
     """The studio files a released copy carries, as paths like APP_FILES's (none if the folder isn't here)."""
-    out, top = [], os.path.join(ROOT, "studio")
+    out, top, ignored = [], os.path.join(ROOT, "studio"), ignored_files()
     for dirpath, dirnames, filenames in os.walk(top):
         dirnames[:] = sorted(d for d in dirnames if d not in STUDIO_SKIP_DIRS)
         for fn in sorted(filenames):
             rel = os.path.relpath(os.path.join(dirpath, fn), ROOT).replace(os.sep, "/")
-            if fn not in STUDIO_SKIP_FILES and not fn.endswith(".pyc") and rel != STUDIO_ON:
+            if fn not in STUDIO_SKIP_FILES and not fn.endswith(".pyc") and rel != STUDIO_ON and rel not in ignored:
                 out.append(rel)
     return out
 
@@ -856,8 +867,8 @@ def run_tests():
     tests = os.path.join(ROOT, "tests")
     others = sorted(f[:-3] for f in os.listdir(tests) if f.startswith("test_") and f.endswith(".py") and f != "test_page.py")
     # Seconds each file takes on its own (measured 3 Dec 2026, audit T3); a file not listed counts as half a second.
-    took = {"test_phone": 9.4, "test_server": 7.1, "test_recovery": 6.2, "test_live": 6.0, "test_tidy": 5.7, "test_genetics": 3.2,
-            "test_versions": 2.2, "test_modinstall": 2.2, "test_ccsources": 1.9, "test_modchanges": 1.7, "test_modarchive": 1.6,
+    took = {"test_phone": 9.4, "test_server": 7.1, "test_recovery": 6.2, "test_live": 11.0, "test_tidy": 5.7, "test_genetics": 3.2,
+            "test_versions": 2.2, "test_modinstall": 4.5, "test_ccsources": 1.9, "test_modchanges": 1.7, "test_modarchive": 1.6,
             "test_ccscan": 1.6, "test_routes": 1.4, "test_map": 1.2, "test_past": 1.1, "test_games": 1.0,
             "test_reader_fuzz": 16.5,   # (measured 10 Dec 2026)
             "test_studio_page": 10.0, "test_studio": 1.0, "test_savedsim": 17.5, "test_gamemusic": 0.6, "test_recolour": 0.1, "test_cc_deep": 0.5}   # (Studio's own, while it's built: skipped without its folder)

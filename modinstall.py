@@ -19,6 +19,7 @@ This is one of the few places the tracker writes into game folders (see CLAUDE.m
   is inside the game's folder or its Documents folder, and every source file's hash, before it changes anything.
 """
 import hashlib
+import http.client
 import json
 import logging
 import os
@@ -26,6 +27,7 @@ import re
 import shutil
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -47,6 +49,8 @@ DIGEST_RE = re.compile(r"sha256:([0-9a-f]{64})")
 LOADERS = ("dsound.dll", "winmm.dll", "wininet.dll", "version.dll")
 RPC_FILES = ("Sims2RPC.exe", "Sims2RPCSettings.exe", "Sims2RPCUpdater.exe", "config.txt")
 STAGING, BACKUPS = "Game Mods", "Game Mod Backups"
+GAME_OPEN = ("Couldn't change TS2 Extender: The Sims 2 was started, and it uses these files while it runs. Nothing was "
+             "changed. Close the game, then try again.")
 PART = safefile.TEMP
 
 
@@ -94,10 +98,27 @@ def _get(url, limit, accept="application/octet-stream"):
     return data
 
 
+class Unreachable(ValueError):
+    """GitHub couldn't be reached, or turned the request down: said in words, not as Windows' error (Part 9)."""
+
+
+def _fetch(fetch, url, limit, accept="application/octet-stream"):
+    """`fetch` (or _get), with being offline, a timeout or GitHub's refusal (say, its hourly limit) as Unreachable.
+    urllib's errors are OSErrors, so the server used to call them "Windows wouldn't allow it"."""
+    try:
+        return (fetch or _get)(url, limit, accept)
+    except urllib.error.HTTPError as e:
+        e.close()
+        raise Unreachable(f"Couldn't get TS2 Extender: GitHub turned the request down ({e.code}), perhaps because it's "
+                          "busy. Try again in an hour.") from e
+    except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as e:
+        raise Unreachable("Couldn't get TS2 Extender: GitHub couldn't be reached. Check you're online, then try again.") from e
+
+
 def latest_release(fetch=None):
     """{"version", "page", "published", "assets": {"LC"|"UC": {"name", "size", "url", "sha256"}}} of TS2 Extender's
     latest release on GitHub. One API call."""
-    raw = (fetch or _get)(API_LATEST, 1_000_000, "application/vnd.github+json")
+    raw = _fetch(fetch, API_LATEST, 1_000_000, "application/vnd.github+json")
     rel = json.loads(raw.decode("utf-8"))
     assets = {}
     for a in rel.get("assets") or []:
@@ -231,7 +252,7 @@ class Installer:
         os.makedirs(os.path.join(self.root, "downloads"), exist_ok=True)
         zpath = os.path.join(self.root, "downloads", asset["name"])
         if not (os.path.isfile(zpath) and os.path.getsize(zpath) == asset["size"] and sha256(zpath) == asset["sha256"]):
-            data = (self.fetch or _get)(asset["url"], MAX_ZIP)
+            data = _fetch(self.fetch, asset["url"], MAX_ZIP)
             if len(data) != asset["size"] or hashlib.sha256(data).hexdigest() != asset["sha256"]:
                 raise ValueError("The download doesn't match the checksum GitHub publishes for it, so it wasn't used. "
                                  "Nothing in your game was changed. Try again later.")
@@ -253,11 +274,14 @@ class Installer:
                     out[name.lower()] = hashlib.sha256(z.read(i)).hexdigest()
         return out
 
-    def __init__(self, data_dir, fetch=None, elevate=None):
+    def __init__(self, data_dir, fetch=None, elevate=None, game_open=None):
         self.data_dir = data_dir
         self.root = os.path.join(data_dir, STAGING)
         self.backups = os.path.join(data_dir, BACKUPS)
         self.fetch, self.elevate = fetch, elevate   # None: the module's own, looked up when used (tests stub those)
+        # True while the game runs: asked again right before a job runs here (the server asked when the click came,
+        # but the game can be started meanwhile; Part 9). The elevated helper asks for itself, after Windows' prompt.
+        self.game_open = game_open
         self.plans = {}
 
     def tidy(self, keep=(), days=30):
@@ -424,6 +448,8 @@ class Installer:
         return self._run(job, not (_writable(os.path.join(game_root, "TSBin")) and _writable(game_root)))
 
     def _run(self, job, admin):
+        if self.game_open is not None and self.game_open():
+            return {"ok": False, "game_open": True, "error": GAME_OPEN}
         jobs = os.path.join(self.root, "jobs")
         os.makedirs(jobs, exist_ok=True)
         path = os.path.join(jobs, job["id"] + ".json")
@@ -437,14 +463,21 @@ class Installer:
                 return {"ok": False, "declined": True, "error": "Windows' permission prompt was declined, so nothing was changed."}
             if code == "running":   # still working after 10 minutes: its result isn't there yet, so don't guess
                 log.warning("The TS2 Extender install step was still running after 10 minutes")
-                return {"ok": False, "still_running": True, "error": "The install step is still running. Leave the game closed. "
+                return {"ok": False, "still_running": True, "interrupted": True,
+                        "error": "The install step is still running. Leave the game closed. "
                         "The tracker checks what it did when it next starts."}
             try:
                 with open(result_path, encoding="utf-8") as f:
-                    return json.load(f)
+                    res = json.load(f)
             except (OSError, ValueError):
-                return {"ok": False, "error": "The install step didn't finish. Nothing should have changed; the tracker checks again when it next starts."}
-        return run_job(path)
+                res = {"ok": False, "error": "The install step didn't finish. Nothing should have changed; the tracker checks again when it next starts."}
+        else:
+            res = run_job(path)
+        if not res.get("ok"):
+            # A journal left behind: the game folder may be half changed, and the tracker finishes putting it back
+            # (at the next start, when the game closes, or Finish). Only without one is the game as it was (Part 9).
+            res["interrupted"] = os.path.exists(path[:-5] + ".journal.json")
+        return res
 
     def pending(self):
         """Jobs a crash left unfinished (the game folder may be half-changed): [(job path, job)]."""
@@ -481,6 +514,17 @@ class Installer:
     def finish_pending(self):
         """Finish putting back interrupted jobs, with administrator rights if needed (on the owner's click)."""
         for job_path, _ in self.pending():
+            if self.game_open is not None and self.game_open():
+                return {"ok": False, "game_open": True, "error": GAME_OPEN}
+            try:
+                with open(job_path, encoding="utf-8") as f:
+                    got = json.load(f)
+            except (OSError, ValueError):
+                got = None
+            root = got.get("game_root") if isinstance(got, dict) else None
+            if isinstance(root, str) and root and _writable(os.path.join(root, "TSBin")) and _writable(root):   # no prompt needed (Part 9)
+                run_job(job_path, recover=True)
+                continue
             code = (self.elevate or run_elevated)(job_path, sha256(job_path), recover=True)
             if code == "declined":
                 return {"ok": False, "declined": True, "error": "Windows' permission prompt was declined."}
@@ -514,6 +558,62 @@ def _safe_sha(p):
 
 
 # ---------- doing the job (in the tracker, or in the elevated copy of this file) ----------
+def _reason(e):
+    """What went wrong, as a sentence for the page: Windows' errors in words rather than "[WinError 32] ..." (Part 9)."""
+    if isinstance(e, OSError) and not isinstance(e, Unreachable):
+        name = os.path.basename(str(e.filename or "")) or "a file"
+        if isinstance(e, PermissionError) or getattr(e, "winerror", None) in (5, 32, 33):
+            return (f"Couldn't change {name}: it was in use (antivirus or the game may have it open), or Windows "
+                    "wouldn't allow it. Try again.")
+        why = (e.strerror or "Windows wouldn't allow it").rstrip(".")
+        return f"Couldn't change {name}: {why}. Try again."
+    return str(e)
+
+
+# The Sims 2 itself, as server.is_game_exe tells it (a test keeps the two the same): the elevated helper can't ask the
+# tracker, so it looks for itself after Windows' prompt, right before the first change (Part 9).
+_GAME_EXE_RE = re.compile(r"sims2\w*\.exe", re.I)
+_NOT_THE_GAME_RE = re.compile(r"bodyshop|crash|report|setup|unins|config|ts2upd|updat|activation|eadm|launcher|cleanup", re.I)
+
+
+def _is_game_exe(path):
+    name = os.path.basename(path)
+    if _NOT_THE_GAME_RE.search(name):
+        return False
+    if _GAME_EXE_RE.fullmatch(name):
+        return True
+    parts = [p.lower() for p in re.split(r"[\\/]", path)]
+    return (len(parts) > 1 and parts[-2] == "tsbin" and name.lower().endswith(".exe")
+            and any(p.startswith(("the sims 2", "the sims\u2122 2")) for p in parts))
+
+
+def _game_running():
+    """True if The Sims 2 is running. Only lists running programs (read-only); False where it can't tell."""
+    if os.name != "nt":
+        return False
+    import ctypes
+    from ctypes import wintypes
+    k32, psapi = ctypes.WinDLL("kernel32"), ctypes.WinDLL("psapi")
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    k32.QueryFullProcessImageNameW.argtypes = (wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD))
+    pids, got = (wintypes.DWORD * 8192)(), wintypes.DWORD()
+    if not psapi.EnumProcesses(pids, ctypes.sizeof(pids), ctypes.byref(got)):
+        return False
+    for pid in pids[:got.value // ctypes.sizeof(wintypes.DWORD)]:
+        h = k32.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            continue
+        try:
+            buf, size = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+            if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)) and _is_game_exe(buf.value):
+                return True
+        finally:
+            k32.CloseHandle(h)
+    return False
+
+
 def _check_job(job):
     root, user = job.get("game_root"), job.get("user_dir")
     if not game_root_ok(root):
@@ -549,13 +649,25 @@ def run_job(job_path, recover=False, job=None):
         else:
             raise ValueError("Unknown job.")
     except Exception as e:  # noqa: BLE001 - the result file says what went wrong
-        res = {"ok": False, "error": str(e)}
+        res = {"ok": False, "error": _reason(e)}
     safefile.write_json(result_path, res)
     return res
 
 
 def _entry_backup(backup, i, dst):
     return os.path.join(backup, "files", str(i), os.path.basename(dst))
+
+
+def _new_dirs(ops, roots):
+    """The folders the job's new files need that aren't there yet, deepest first: only these may Undo take away
+    again (Part 9: an empty Downloads or Lua folder the player had was removed with the file put in it)."""
+    made = []
+    for o in ops:
+        d = os.path.dirname(o["dst"]) if o["op"] == "put" else ""
+        while d and _inside(d, roots) and not os.path.isdir(d) and d not in made:
+            made.append(d)
+            d = os.path.dirname(d)
+    return sorted(made, key=len, reverse=True)
 
 
 def _back_up(backup, ops):
@@ -589,7 +701,8 @@ def _install(job, journal_path):
         os.remove(journal_path)   # nothing in the game was changed yet
         raise
     manifest = {"version": job.get("version"), "game_root": job["game_root"], "user_dir": job["user_dir"],
-                "made": time.time(), "entries": entries}
+                "made": time.time(), "entries": entries,
+                "made_dirs": _new_dirs(ops, (job["game_root"], job["user_dir"]))}
     safefile.write_json(os.path.join(backup, "manifest.json"), manifest, indent=1)
     safefile.write_json(journal_path, {"state": "changing", "kind": "install"})
     try:
@@ -610,16 +723,21 @@ def _install(job, journal_path):
         if bad:
             raise ValueError("Some files didn't match after copying (" + ", ".join(map(os.path.basename, bad[:4])) + "), so the install was put back.")
     except Exception as e:  # noqa: BLE001
-        _rollback(job, journal_path)
-        return {"ok": False, "error": str(e)}
+        try:
+            _rollback(job, journal_path)
+        except Exception as again:  # noqa: BLE001 - the journal stays, so the tracker tries again (Part 9)
+            log.warning("Couldn't put back a TS2 Extender install that failed: %s", again)
+            return {"ok": False, "error": _reason(e), "rolled_back": False}
+        return {"ok": False, "error": _reason(e), "rolled_back": True}
     os.remove(journal_path)
     return {"ok": True}
 
 
-def _restore(backup, entries, roots):
+def _restore(backup, entries, roots, made=()):
     """Put the game back as the manifest says it was. Safe to repeat. Returns files left alone because they
     were changed by something else since. Every path is checked first: a target outside the game folders, or a
-    backup copy outside the backup folder, stops it before anything changes (audit EX3)."""
+    backup copy outside the backup folder, stops it before anything changes (audit EX3). `made`: the folders the
+    install made, the only ones taken away when left empty (none for a manifest from before Part 9)."""
     for e in entries:
         if not _inside(e["dst"], roots) or (e.get("backup") and not _inside(os.path.join(backup, e["backup"]), (backup,))):
             raise ValueError("The backup lists a file outside the game's folders, so nothing was changed.")
@@ -632,7 +750,7 @@ def _restore(backup, entries, roots):
         if e["added"]:
             if cur is not None and cur == e.get("sha_after"):
                 os.remove(dst)
-                _drop_empty_dirs(os.path.dirname(dst), roots)
+                _drop_empty_dirs(os.path.dirname(dst), roots, only=made)
             elif cur is not None:
                 left.append(dst)
         else:
@@ -656,11 +774,11 @@ def _restore(backup, entries, roots):
 def _rollback(job, journal_path):
     manifest_path = os.path.join(job["backup"], "manifest.json")
     if job.get("kind") == "undo":
-        return _undo(job, journal_path)
+        return _undo(job, journal_path, recovering=True)
     if os.path.isfile(manifest_path):
         with open(manifest_path, encoding="utf-8") as f:
             m = json.load(f)
-        _restore(job["backup"], m["entries"], (job["game_root"], job["user_dir"]))
+        _restore(job["backup"], m["entries"], (job["game_root"], job["user_dir"]), _made_dirs(m))
         m["undone"] = True
         safefile.write_json(manifest_path, m, indent=1)
     if os.path.exists(journal_path):
@@ -668,28 +786,41 @@ def _rollback(job, journal_path):
     return {"ok": True, "rolled_back": True}
 
 
-def _undo(job, journal_path):
+def _made_dirs(m):
+    got = m.get("made_dirs")
+    return [d for d in got if isinstance(d, str)] if isinstance(got, list) else []
+
+
+def _undo(job, journal_path, recovering=False):
     manifest_path = os.path.join(job["backup"], "manifest.json")
     with open(manifest_path, encoding="utf-8") as f:
         m = json.load(f)
+    if m.get("undone") and recovering and os.path.exists(journal_path):
+        # The crash came after the manifest said "undone" and before the journal went: the Undo had finished. Only
+        # the journal is left to remove (Part 9: it used to stay for good, with "interrupted" shown every start).
+        os.remove(journal_path)
+        return {"ok": True, "left": []}
     if m.get("undone"):   # its files may belong to a later install by now (audit EX4)
         raise ValueError("That install has already been undone.")
     for e in m["entries"]:   # the manifest's targets must be inside the game folders too
         if not _inside(e["dst"], (job["game_root"], job["user_dir"])):
             raise ValueError("The backup lists a file outside the game's folders.")
     safefile.write_json(journal_path, {"state": "undoing", "kind": "undo"})
-    left = _restore(job["backup"], m["entries"], (job["game_root"], job["user_dir"]))
+    left = _restore(job["backup"], m["entries"], (job["game_root"], job["user_dir"]), _made_dirs(m))
     m["undone"] = True
     safefile.write_json(manifest_path, m, indent=1)
     os.remove(journal_path)
     return {"ok": True, "left": left}
 
 
-def _drop_empty_dirs(folder, roots):
-    """Remove folders left empty, up to (never including) the game's own folders."""
-    stop = {os.path.normcase(os.path.realpath(r)) for r in roots}
+def _drop_empty_dirs(folder, roots, only=None):
+    """Remove folders left empty, up to (never including) the game's own folders. `only`: remove none but these
+    (Undo: the folders the install made)."""
+    key = lambda p: os.path.normcase(os.path.realpath(p))   # noqa: E731
+    stop = {key(r) for r in roots}
     stop |= {os.path.join(s, "tsbin") for s in stop} | {os.path.join(s, "tsdata") for s in stop}
-    while folder and _inside(folder, roots) and os.path.normcase(os.path.realpath(folder)) not in stop:
+    allowed = None if only is None else {key(d) for d in only}
+    while folder and _inside(folder, roots) and key(folder) not in stop and (allowed is None or key(folder) in allowed):
         try:
             os.rmdir(folder)
         except OSError:
@@ -748,6 +879,9 @@ def _main(argv):
     if not isinstance(job, dict):
         safefile.write_json(job_path[:-5] + ".result.json", {"ok": False, "error": "The job file changed, so nothing was done."})
         return 3
+    if _game_running():   # started while Windows' prompt waited: nothing is changed (Part 9)
+        safefile.write_json(job_path[:-5] + ".result.json", {"ok": False, "game_open": True, "error": GAME_OPEN})
+        return 4
     res = run_job(job_path, recover="--recover" in argv, job=job)
     return 0 if res.get("ok") else 1
 

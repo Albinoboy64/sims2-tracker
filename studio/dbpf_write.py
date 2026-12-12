@@ -376,6 +376,95 @@ def _place(tmp, final):
 SAFE_FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _\-]{0,80}\.package")
 STATES = ("pending", "saved", "damaged")
 LOCK_WAIT = 10.0          # seconds to wait for another copy of the tracker that's saving or undoing
+# (Part 9) a save's temporary file, as save and save_song name it: <final>.<pid>.<8 hex>.tracker-part
+_PART = re.compile(r".+\.(?:package|mp3|wav)\.(\d{1,10})\.[0-9a-f]{8}" + re.escape(safefile.TEMP))
+
+
+def _reason(text):
+    """A checker's sentence as the reason in "Couldn't X: reason." (its first letter small, except The Sims 2)."""
+    text = str(text).strip()
+    if not text.startswith("The Sims 2"):
+        text = text[:1].lower() + text[1:]
+    return text if text.endswith(".") else text + "."
+
+
+def _running(pid):
+    """(Part 9) Whether a process with this id is running (True when that can't be told, so its files are kept)."""
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except OSError:
+            return True
+        return True
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    k32.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
+    k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    h = k32.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return ctypes.get_last_error() != 87  # ERROR_INVALID_PARAMETER: no such process
+    try:
+        code = wintypes.DWORD()
+        return not k32.GetExitCodeProcess(h, ctypes.byref(code)) or code.value == 259   # STILL_ACTIVE
+    finally:
+        k32.CloseHandle(h)
+
+
+def _sweep_parts(folder):
+    """(Part 9) Temporary files a save cut short (the tracker or the PC stopped mid-way) left in a place the tracker
+    writes to: only names of its own (_PART), straight in that folder, and only those of a copy that isn't running
+    (or of this one: the locks are held, so none of its own saves is under way there). Call with the locks held."""
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return
+    for n in names:
+        m = _PART.fullmatch(n)
+        if not m or (int(m.group(1)) != os.getpid() and _running(int(m.group(1)))):
+            continue
+        path = os.path.join(folder, n)
+        try:
+            if os.path.isfile(path) and not os.path.islink(path):
+                os.remove(path)
+        except OSError:
+            pass
+
+
+@contextlib.contextmanager
+def _game_lock(user_folder, what, wait):
+    """(Part 9) A lock on the game's own user folder, named by its path (a Windows mutex, so nothing is written
+    there): two copies of the tracker with different data folders, working on the same game, still take turns. A
+    copy that stopped while holding it lets it go (Windows says "abandoned"), so it's taken then too."""
+    if os.name != "nt":
+        yield
+        return
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateMutexW.restype = wintypes.HANDLE
+    k32.CreateMutexW.argtypes = (ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR)
+    k32.WaitForSingleObject.restype = wintypes.DWORD
+    k32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    k32.ReleaseMutex.argtypes = (wintypes.HANDLE,)
+    k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    key = hashlib.sha1(os.path.normcase(os.path.abspath(user_folder)).encode("utf-8")).hexdigest()[:24]
+    h = k32.CreateMutexW(None, False, "Local\\Sims2Tracker-made-" + key)
+    if not h:
+        raise Refused(f"Couldn't {what}: Windows didn't give the tracker its lock for the game's folder. Try again.")
+    try:
+        if k32.WaitForSingleObject(h, int(wait * 1000)) not in (0, 0x80):   # WAIT_OBJECT_0, WAIT_ABANDONED
+            raise Refused(f"Couldn't {what}: another copy of the tracker is busy with the same folder. Try again.")
+        try:
+            yield
+        finally:
+            k32.ReleaseMutex(h)
+    finally:
+        k32.CloseHandle(h)
 
 
 def _good_name(file_name):
@@ -417,7 +506,8 @@ def _good_record(r):
 class MadeFolder:
     """Packages the tracker made for one game: written into `downloads`\\Sims 2 Tracker made, recorded in
     `data_dir`\\made\\manifest.json (with a backup of the one before), undone into `data_dir`\\made\\undone.
-    Saving and Undo hold a lock file in `data_dir`\\made, so two copies of the tracker never change it at once.
+    Saving and Undo hold a lock file in `data_dir`\\made, so two copies of the tracker never change it at once, and
+    (Part 9) a lock named by the game's user folder (_game_lock), so copies with different data folders take turns too.
     (0.73b) A photo Sim as a saved Sim goes into the game's SavedSims folder instead (next to Downloads), checked by
     cc_check.check_saved_sim, with the same record and Undo."""
 
@@ -445,13 +535,14 @@ class MadeFolder:
 
     @contextlib.contextmanager
     def _locked(self, what):
-        """This process's lock, then the lock file (other processes); Refused if another copy holds it too long."""
-        with self.lock:
+        """This process's lock, the game folder's lock (_game_lock), then the lock file (other processes); Refused if
+        another copy holds one too long."""
+        with self.lock, _game_lock(os.path.dirname(self.downloads), what, LOCK_WAIT):
             try:
                 os.makedirs(self.home, exist_ok=True)
                 f = open(os.path.join(self.home, "made.lock"), "a+b")
             except OSError as e:
-                raise Refused(f"Couldn't {what}: {e.strerror or e}.") from None
+                raise Refused(f"Couldn't {what}: {_reason(e.strerror or e)} Try again.") from None
             try:
                 end = time.monotonic() + LOCK_WAIT
                 while True:
@@ -509,8 +600,8 @@ class MadeFolder:
             raise Refused(f"Couldn't {doing}: the game's {'Downloads' if place == 'downloads' else 'user'} folder isn't there.")
         self._closed(doing, place)
         rep = check(raw, world)
-        if not rep.ok:
-            raise Refused(f"Couldn't {doing}: {rep.problems[0]}")
+        if not rep.ok:   # (Part 9: as "Couldn't X: reason.", with "Try again." where a file couldn't be read)
+            raise Refused(f"Couldn't {doing}: {_reason(rep.problems[0])}" + (" Try again." if "couldn't be read" in rep.problems[0] else ""))
         if place == "downloads" and any(r["type"] in cc_check.AWAITING_GAME_TEST for r in rep.resources):
             raise Refused(f"Couldn't {doing}: face templates go into the game only after they've been tested in it.")
         with self._locked(doing):
@@ -519,9 +610,10 @@ class MadeFolder:
             if os.path.lexists(final):
                 raise Refused(f"Couldn't {doing}: a file called “{file_name}.package” is already there, and the tracker never replaces one.")
             # a name of its own: never one a crashed save left, and never another save's (not ".package": the game skips it)
+            _sweep_parts(folder)   # (Part 9: one a crash left there goes)
             tmp = f"{final}.{os.getpid()}.{secrets.token_hex(4)}{safefile.TEMP}"
             digest = hashlib.sha256(raw).hexdigest()
-            rec = None
+            rec, placed = None, False
             try:
                 os.makedirs(folder, exist_ok=True)
                 with open(tmp, "xb") as f:
@@ -533,7 +625,7 @@ class MadeFolder:
                         raise Refused(f"Couldn't {doing}: the file read back from the disk wasn't what was written.")
                 rep = check_file(tmp, world)
                 if not rep.ok:
-                    raise Refused(f"Couldn't {doing}: on the disk, {rep.problems[0][0].lower()}{rep.problems[0][1:]}")
+                    raise Refused(f"Couldn't {doing}: on the disk, {_reason(rep.problems[0])}")
                 self._closed(doing, place)
                 rec = {"file": file_name + ".package", "sha256": digest, "size": len(raw), "made": round(time.time()),
                        "what": what, "state": "pending", **({"place": place} if place != "downloads" else {}),
@@ -544,17 +636,18 @@ class MadeFolder:
                 m["made"].append(rec)
                 self._write_manifest(m, doing)    # recorded before it has its name: Undo can always find it
                 _place(tmp, final)
+                placed = True
             except FileExistsError:
                 raise Refused(f"Couldn't {doing}: a file with that name appeared meanwhile, so nothing was replaced.") from None
             except OSError as e:
-                raise Refused(f"Couldn't {doing}: {e.strerror or e}.") from None
+                raise Refused(f"Couldn't {doing}: {_reason(e.strerror or e)} Try again.") from None
             finally:
                 if os.path.exists(tmp):
                     try:
                         os.remove(tmp)            # (only this save's own temporary file)
                     except OSError:
                         pass
-                if rec is not None and not os.path.exists(final):
+                if rec is not None and not placed:   # (Part 9: not "final isn't there": another file may have its name)
                     m["made"].remove(rec)         # never placed: drop the pending record again
                     try:
                         self._write_manifest(m, doing)
@@ -598,9 +691,10 @@ class MadeFolder:
             final = os.path.join(folder, file_name)
             if os.path.lexists(final):
                 raise Refused(f"Couldn't {doing}: a file called “{file_name}” is already in that station, and the tracker never replaces one.")
+            _sweep_parts(folder)   # (Part 9: one a crash left there goes)
             tmp = f"{final}.{os.getpid()}.{secrets.token_hex(4)}{safefile.TEMP}"   # (not .mp3 or .wav: the game skips it)
             digest = hashlib.sha256(raw).hexdigest()
-            rec = None
+            rec, placed = None, False
             try:
                 with open(tmp, "xb") as f:
                     f.write(raw)
@@ -621,17 +715,18 @@ class MadeFolder:
                 m["made"].append(rec)
                 self._write_manifest(m, doing)    # recorded before it has its name: Undo can always find it
                 _place(tmp, final)
+                placed = True
             except FileExistsError:
                 raise Refused(f"Couldn't {doing}: a file with that name appeared meanwhile, so nothing was replaced.") from None
             except OSError as e:
-                raise Refused(f"Couldn't {doing}: {e.strerror or e}.") from None
+                raise Refused(f"Couldn't {doing}: {_reason(e.strerror or e)} Try again.") from None
             finally:
                 if os.path.exists(tmp):
                     try:
                         os.remove(tmp)
                     except OSError:
                         pass
-                if rec is not None and not os.path.exists(final):
+                if rec is not None and not placed:
                     m["made"].remove(rec)
                     try:
                         self._write_manifest(m, doing)
@@ -665,7 +760,11 @@ class MadeFolder:
             src = os.path.join(folder, file_name)
             if not os.path.isfile(src):
                 raise Refused(f"Couldn't undo it: “{file_name}” isn't in “{label}” any more.")
-            if sha256(src) not in {rec["sha256"], rec.get("sha256_on_disk")}:
+            try:
+                now = sha256(src)
+            except OSError as e:   # (Part 9: said plainly, not "Something went wrong")
+                raise Refused(f"Couldn't undo it: “{file_name}” couldn't be read ({e.strerror or e}). Try again.") from None
+            if now not in {rec["sha256"], rec.get("sha256_on_disk")}:
                 raise Refused(f"Couldn't undo it: “{file_name}” has changed since the tracker made it, so it was left alone.")
             dest_dir = os.path.join(self.home, "undone", time.strftime("%Y-%m-%d %H.%M.%S") + "." + secrets.token_hex(3))
             dest = os.path.join(dest_dir, file_name)
@@ -673,8 +772,14 @@ class MadeFolder:
             try:
                 os.makedirs(dest_dir)
                 modchanges._move_checked(src, dest)
-            except OSError as e:
-                raise Refused(f"Couldn't undo it: {e.strerror or e}. Try again.") from None
+            except (OSError, ValueError) as e:   # (Part 9: ValueError is check_space's "not enough free disk space")
+                try:
+                    os.rmdir(dest_dir)    # (only when nothing reached it)
+                except OSError:
+                    pass
+                if isinstance(e, OSError):
+                    raise Refused(f"Couldn't undo it: {_reason(e.strerror or e)} Try again.") from None
+                raise Refused(f"Couldn't undo it: {_reason(e)}") from None
             rec["undone"] = {"when": round(time.time()), "kept": os.path.relpath(dest, self.home)}
             self._write_manifest(m, "record the undo")
             return rec
