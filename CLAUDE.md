@@ -112,11 +112,14 @@ heading.
 - While working, run the test files for what you touched: `py -B -m unittest test_x` in `tests\` (the page test,
   `test_page`, takes about 55 s on its own, or 12-20 s for one of its four parts such as
   `test_page.PageTests.test_part_1`; run it when `index.html` changed).
-- Don't run the whole suite separately before building: the build runs it (source checks, then every test in seven
-  processes, about 22 s on the 8-core PC) and stops on any failure. Measured 3 Dec 2026: the page checks run in four
-  parts (12-21 s each); the other test files take about 70 s one after another and run in three groups balanced by
-  each file's measured time (`took` in `tools\build_portable.py`; 32 s down to 22 s). Update `took` when a test file
-  gets much slower or faster.
+- Don't run the whole suite separately before building: the build runs it (source checks, then every test in eight
+  processes) and stops on any failure. Each group has 5 minutes. The page checks run in four parts; the other test
+  files took about 600 s one after another on 12 Dec 2026 (test_studio alone about two minutes) and run in four
+  groups balanced by each file's measured time (`took` in `tools\build_portable.py`). Update `took` when a test file
+  gets much slower or faster: a file listed far too low (test_studio was at 1 s) pushes its group past the limit.
+- Builds share the PC with every other project's tests. Several test runs at once on the C: drive have made groups
+  stall for minutes in plain file writes: check nothing else is running tests (`Get-CimInstance Win32_Process`) before
+  a full build or a release.
 - After a change to the package readers (`dbpf.py`, `ccscan.read_package`, `cc.py`, `face3d._package_index`) or any
   reader of game files: `py -B tools\reader_regress.py run` with `--code` on the old code (`git archive`) and
   without, on a copy of a user folder and on the game folder, then `compare` (everything identical except the

@@ -860,19 +860,30 @@ def _kill_tree(proc):
 
 
 def run_tests():
-    """Every build runs the tests in tests\\ first; a failing test stops the build. They run in seven processes at
-    once: the page test's four parts (each mostly waiting on its own invisible Edge window) and the rest in three
+    """Every build runs the tests in tests\\ first; a failing test stops the build. They run in eight processes at
+    once: the page test's four parts (each mostly waiting on its own invisible Edge window) and the rest in four
     groups of about the same length, the slowest files dealt out first. No __pycache__ folders are left behind."""
     print("running tests...")
     tests = os.path.join(ROOT, "tests")
     others = sorted(f[:-3] for f in os.listdir(tests) if f.startswith("test_") and f.endswith(".py") and f != "test_page.py")
-    # Seconds each file takes on its own (measured 3 Dec 2026, audit T3); a file not listed counts as half a second.
-    took = {"test_phone": 9.4, "test_server": 7.1, "test_recovery": 6.2, "test_live": 11.0, "test_tidy": 5.7, "test_genetics": 3.2,
-            "test_versions": 2.2, "test_modinstall": 4.5, "test_ccsources": 1.9, "test_modchanges": 1.7, "test_modarchive": 1.6,
-            "test_ccscan": 1.6, "test_routes": 1.4, "test_map": 1.2, "test_past": 1.1, "test_games": 1.0,
-            "test_reader_fuzz": 31.0, "test_stability": 1.5,   # (measured 12 Dec 2026: the game logs added 11 s)
-            "test_studio_page": 10.0, "test_studio": 1.0, "test_savedsim": 17.5, "test_gamemusic": 0.6, "test_recolour": 0.1, "test_paint": 0.2, "test_furniture": 0.3, "test_cc_deep": 0.5}   # (Studio's own, while it's built: skipped without its folder)
-    halves = [[], [], []]
+    # Seconds each file takes on its own (measured 12 Dec 2026 with another project's tests running, so a little high;
+    # test_studio was listed at 1 s but takes about two minutes, which put one group past the time limit). A file not
+    # listed counts as half a second. Time a file alone (py -B -m unittest test_x) when it gets much slower.
+    took = {"test_studio": 123.3, "test_studio_page": 46.4, "test_reader_fuzz": 39.6, "test_server": 33.3,
+            "test_phone": 28.6, "test_modchanges": 20.5, "test_savedsim": 19.4, "test_ccscan": 18.2,
+            "test_versions": 16.4, "test_backups": 15.6, "test_modinstall": 15.5, "test_safer": 14.0,
+            "test_recovery": 12.0, "test_tidy": 11.5, "test_live": 11.4, "test_ccsources": 10.9, "test_bigcc": 9.7,
+            "test_anysave": 9.2, "test_bigfaces": 8.7, "test_modarchive": 8.3, "test_past": 6.4, "test_partial": 6.2,
+            "test_dbpf": 6.0, "test_games": 5.5, "test_pictures": 5.4, "test_map": 5.1, "test_rotation": 4.9,
+            "test_ccwriter": 4.8, "test_visits": 4.4, "test_rotimport": 3.9, "test_timemods": 3.8,
+            "test_build_tables": 3.7, "test_quiet": 3.7, "test_genetics": 3.5, "test_customgames": 3.4,
+            "test_ccdeps": 3.2, "test_routes": 3.1, "test_cc": 2.8, "test_history": 2.7, "test_fixer": 2.6,
+            "test_health": 2.6, "test_steam": 2.6, "test_safety": 2.5, "test_goals": 2.4, "test_release": 2.3,
+            "test_unplayed": 2.2, "test_discovery": 2.0, "test_stability": 1.9, "test_updatecheck": 1.9,
+            "test_onlineonly": 1.8, "test_lots_above": 1.7, "test_updater": 1.7, "test_face3d": 1.5,
+            "test_moredata": 1.5, "test_saveparts": 1.5, "test_cc_deep": 1.4, "test_gamemusic": 1.4,
+            "test_pets": 1.4, "test_robust": 1.3, "test_export": 1.1, "test_likeness": 1.0}
+    halves = [[], [], [], []]
     for m in sorted(others, key=lambda m: -took.get(m, 0.5)):   # each to the group with the least so far
         min(halves, key=lambda g: sum(took.get(x, 0.5) for x in g)).append(m)
     groups = [[f"test_page.PageTests.test_part_{k}"] for k in (1, 2, 3, 4)] + halves
