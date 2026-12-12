@@ -22,11 +22,8 @@ Everything waiting here and in the other ready lists went out in 7.84 and 7.85 (
 
 ## Video editor: later
 
-- **Your own video files** (phone clips and other MP4s), as clips. Set aside by the owner's choice on 12 Dec 2026
-  ("later, not now"): only Scene clips and Studio's music videos go in at first. It needs a size and length limit and
-  a check that the file is a plain MP4 the page can read.
-- **Cross-fades between a music video's own shots** stay in Known issues: the music video maker keeps the song's own
-  cuts. A music video can be cut up and joined in the editor instead.
+- **Own video files the window can't read** (often HEVC, VP9 or AV1, depending on the PC) are refused with a note to
+  save them as H.264 (Studio 1.07). Taking them would need a decoder of the tracker's own.
 
 ## Small tidy-ups
 

@@ -11,7 +11,7 @@
   const Studio = window.Studio = {version: ""};
   // (0.19) the Studio version these page files are; the server's own is asked for below. A test build left running while
   // it was updated serves new page files from an old program, and things such as picked videos and photos then fail.
-  const PAGE_VERSION = "1.04";
+  const PAGE_VERSION = "1.07";
 
   // ---- its styles
   document.head.appendChild(Object.assign(document.createElement("link"), {rel: "stylesheet", href: "/studio/studio.css"}));

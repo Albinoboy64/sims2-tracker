@@ -632,6 +632,16 @@
           ok(Math.abs(ms[1].motion.x[0] - want[0]) < 2 && Math.abs(ms[1].motion.y[0] - want[1]) < 2 && ms[0].motion.x[0] === 0, `lined up (${Math.round(ms[1].motion.x[0])}, ${Math.round(ms[1].motion.y[0])}; want ${want})`);
         }
         mst.p = was;
+        {   // (1.07) cross-fades between shots: half a second across a cut (less round a short shot), each side held outside its own shot
+          const mst2 = StudioMusicVideo.state, was2 = mst2.p, fa = f => StudioMusicVideo.fadeAt(f / 30), r3 = x => Math.round(x * 1000) / 1000;
+          mst2.p = {shots: [{t0: 0, t1: 2}, {t0: 2, t1: 2.3}, {t0: 2.3, t1: 10.01}, {t0: 10.01, t1: 20}]};
+          eq(JSON.stringify([fa(55), fa(150), fa(292), fa(308), fa(599)]), "[null,null,null,null,null]", "no fade away from a cut");
+          const x = fa(300), y = fa(301);
+          eq(JSON.stringify([x.out, x.in, r3(x.a), r3(x.tOut * 30), r3(x.tIn * 30)]), "[2,3,0.48,300,301]", "before the cut: the shot going out moves on, the one coming in holds its first frame");
+          eq(JSON.stringify([r3(y.a), r3(y.tOut * 30), r3(y.tIn * 30)]), "[0.547,300,301]", "after it: the shot going out holds its last frame");
+          eq(JSON.stringify([fa(56).in, r3(fa(56).a), fa(64).in, fa(65).out, fa(73).in]), "[1,0.056,1,1,2]", "fades round a 0.3 s shot are 0.15 s each side and never meet");
+          mst2.p = was2;
+        }
         // (0.87) the song's beat: clicks at 128 a minute found within 15 ms; no clear beat gives nothing
         const rate = 11025, clk = new Float32Array(rate * 12);
         for (let t = 0.3; t < 12; t += 60 / 128) { const s0 = Math.round(t * rate); for (let k = 0; k < 300 && s0 + k < clk.length; k++) clk[s0 + k] += Math.exp(-k / 60) * Math.sin(k * 0.9); }
@@ -1298,6 +1308,20 @@
       await until(() => !q("#veTour").hidden && q(".ve-tour-on"), "the tour, pointing at something");
       for (let i = 0; i < 6 && !q("#veTour").hidden; i++) { ok(q(".ve-tour-on"), `tour step ${i + 1} points at something`); q("#veTourNext").click(); }
       ok(q("#veTour").hidden, "the tour finished");
+    });
+    await check("Studio: 1.07 video editor: video files from this PC", async () => {
+      if (!StudioVideos.isOpen) await StudioVideos.open({id: veId});
+      ok(StudioVideos.moving({kind: "vid"}) && StudioVideos.moving({kind: "scene"}) && !StudioVideos.moving({kind: "pic"}), "a video file plays like other moving clips");
+      StudioVideos.kit.addDialog("files");
+      await until(() => q("#veFileIn"), "the Video files tab");
+      ok(/mp4/.test(q("#veFileIn").accept) && /mov/.test(q("#veFileIn").accept), `MP4 and MOV offered (${q("#veFileIn").accept})`);
+      await StudioScene.kit.veLoad();   // (as Scene loads it, with the editor)
+      const vm = window.StudioVideoMake;
+      eq((await vm.fileInfo(new Blob([new Uint8Array(64)]))).why, "it isn't an MP4 or MOV video", "a file that isn't a video");
+      const ftyp = new Uint8Array([0, 0, 0, 16, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0, 0, 0, 0]);
+      eq((await vm.fileInfo(new Blob([ftyp, new Uint8Array(40)]))).why, "no video could be found in it", "an MP4 with nothing in it");
+      key("Escape", q("#veDialog"));
+      await until(() => q("#veDialog").hidden, "the Add box to close");
     });
     await check("Studio: 1.07 video editor closes cleanly back to Scene", async () => {
       if (!StudioVideos.isOpen) await StudioVideos.open({id: veId});

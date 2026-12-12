@@ -1002,8 +1002,9 @@ Sim from a photo.
 **Videos** puts your own video together, as a video editing program does. In
 Scene, **Save picture** then **Add to my video** turns the timeline, what's
 playing (a dance, a move, an interaction) or a still picture into a clip. In
-Videos, **Add…** brings in saved scenes, music videos, pictures, titles, the
-game's music and your own songs. Drag clips to put them in order, drag their ends
+Videos, **Add…** brings in saved scenes, music videos, your own MP4 and MOV
+videos (phone videos either way up; up to 400 MB and 10 minutes each), pictures,
+titles, the game's music and your own songs. Drag clips to put them in order, drag their ends
 to trim them, and pick how each one joins the last (a cross-fade by default, or a
 cut, a fade through black or white, or a slide). Pictures can drift or zoom
 slowly, titles go over the picture, and the music fades in and out. **Make the
@@ -1192,8 +1193,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   neighbourhood can't be read (the save check lists it), the Timeline logs no relationship starting or ending there, so
   a record lost for good stops those lines until the neighbourhood reads in full again. Nothing is lost: the next full
   reading logs what changed.
-- **Videos can't take your own video files yet:** only clips made in Scene and
-  Studio's music videos go in for now (phone clips are planned for later). Each
+- **Videos take only MP4 and MOV files the window can read:** most phone and
+  camera videos are H.264 and work; a file in another kind (such as some newer
+  phones' HEVC videos) is refused with a note saying to save it as H.264. Each
   Scene clip is drawn frame by frame when you add it, which takes a moment (longer
   on a slow PC), and its working copy uses about 20 MB a minute of the data folder
   until the video is deleted.

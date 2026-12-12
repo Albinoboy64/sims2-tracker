@@ -28,7 +28,7 @@ import time
 
 import safefile
 
-VERSION = "1.04"
+VERSION = "1.07"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -6065,6 +6065,9 @@ WHATS_NEW = [
     ["1.02", ["In a music video, a Sim no longer snaps round where a long shot runs on from one part of the copy to the next: they carry on facing the way they were."]],
     ["1.03", ["Two people dancing as a couple share more of the game's partner dance moves, and making them no longer holds up the page or the Stop button.",
               "In a music video, a Sim copied without moving across the floor no longer jumps back to their place partway through a long shot."]],
+    ["1.07", ["Videos, in the side bar: put Scene clips, music videos, your own video files, pictures, titles and music together, and save one video.",
+              "Your own MP4 and MOV videos go into a video too, phone videos either way up.",
+              "Music videos can blend each shot into the next with a short cross-fade instead of a straight cut."]],
 ]
 
 

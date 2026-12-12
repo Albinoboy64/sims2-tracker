@@ -370,6 +370,69 @@
 
   // ---------------------------------------------------------------- 2. Make the video
   // the frames of a video clip, read in order (WebCodecs and mp4box.js): frame(t) answers the frame shown at t
+  // the decoder's settings for a file's video track, and how far the file says to turn its picture (a phone held
+  // upright saves its picture on its side with a turn of 90 in the track's matrix; players turn it back)
+  function trackConfig(MP4Box, file, tr) {
+    const trak = file.getTrackById(tr.id), entry = trak?.mdia?.minf?.stbl?.stsd?.entries?.[0], bx = entry && (entry.avcC || entry.hvcC || entry.vpcC || entry.av1C);
+    let description;
+    if (bx) { const DS = window.DataStream || MP4Box.DataStream, ds = new DS(undefined, 0, DS.BIG_ENDIAN); bx.write(ds); description = new Uint8Array(ds.buffer, 8); }
+    const config = {codec: tr.codec, codedWidth: tr.video.width, codedHeight: tr.video.height, ...(description ? {description} : {})};
+    const m = trak?.tkhd?.matrix || tr.matrix || [65536, 0, 0, 0, 65536, 0];
+    const turn = ((Math.round(Math.atan2(m[1], m[0]) * 180 / Math.PI / 90) * 90) % 360 + 360) % 360;
+    return {config, turn};
+  }
+  // (1.07) a video file from the PC, read without loading it whole: only its ftyp and moov boxes (where MP4 and MOV
+  // files keep their track details) go to mp4box. Answers {secs, sound, turn, w, h, ok, why}
+  async function fileInfo(blob) {
+    const MP4Box = await K().mp4box(), file = MP4Box.createFile();
+    let info = null, bad = false, at = 0, boxes = 0;
+    file.onReady = i => { info = i; }; file.onError = () => { bad = true; };
+    // (mp4box reads boxes in order, and the moov often comes after the video data, so the two are joined into one
+    // buffer: only the track details are needed here, never the samples, so their offsets don't matter)
+    const parts = [];
+    while (at + 8 <= blob.size && boxes++ < 64) {
+      const h = new DataView(await blob.slice(at, at + 16).arrayBuffer());
+      let size = h.getUint32(0);
+      const type = String.fromCharCode(h.getUint8(4), h.getUint8(5), h.getUint8(6), h.getUint8(7));
+      if (boxes === 1 && type !== "ftyp") return {ok: false, why: "it isn't an MP4 or MOV video"};
+      if (size === 1 && h.byteLength >= 16) size = Number(h.getBigUint64(8)); else if (size === 0) size = blob.size - at;
+      if (size < 8) break;
+      if (type === "ftyp" || type === "moov") {
+        if (size > 64e6) return {ok: false, why: "its track details are too big to read"};
+        parts.push(blob.slice(at, at + size));
+        if (type === "moov") break;
+      }
+      at += size;
+    }
+    if (parts.length) { const b = await new Blob(parts).arrayBuffer(); b.fileStart = 0; file.appendBuffer(b); }
+    file.flush();
+    const tr = info?.videoTracks?.[0];
+    if (bad || !tr) return {ok: false, why: "no video could be found in it"};
+    const {config, turn} = trackConfig(MP4Box, file, tr);
+    let can = false;
+    try { can = (await VideoDecoder.isConfigSupported(config)).supported; } catch {}
+    if (!can) return {ok: false, why: `this window can't read its kind of video (${String(tr.codec).split(".")[0]}); saved as H.264 it would work`};
+    const secs = (tr.duration && tr.timescale ? tr.duration / tr.timescale : info.duration / info.timescale) || 0;
+    const side = turn % 180 !== 0;
+    return {ok: secs > 0, why: secs > 0 ? "" : "it has no length", secs, sound: !!info.audioTracks?.length, turn, w: side ? tr.video.height : tr.video.width, h: side ? tr.video.width : tr.video.height};
+  }
+  // (1.07) the file sent to the tracker in pieces as a clip's video (answers its name m); say(share) as it goes
+  async function uploadFile(id, blob, say, job = {off: false}) {
+    const first = new Uint8Array(await blob.slice(0, PIECE).arrayBuffer());
+    const {m} = await api("/api/studio/edit/media", {id, op: "start", data: X().b64(first)});
+    const send = b => api("/api/studio/edit/media", {id, m, ...b});
+    try {
+      for (let at = first.length; at < blob.size; at += PIECE) {
+        if (job.off) throw new Error("it was stopped");
+        const piece = new Uint8Array(await blob.slice(at, Math.min(blob.size, at + PIECE)).arrayBuffer());
+        await send({op: "add", at, data: X().b64(piece)});
+        say?.(Math.min(1, (at + piece.length) / blob.size));
+      }
+      await send({op: "end"});
+    } catch (e) { await send({op: "drop"}).catch(() => {}); throw e; }
+    return m;
+  }
+
   async function frameReader(url) {
     const buf = await (await fetch(url)).arrayBuffer();
     const MP4Box = await K().mp4box(), file = MP4Box.createFile();
@@ -378,11 +441,20 @@
     buf.fileStart = 0; file.appendBuffer(buf); file.flush();
     const tr = info?.videoTracks?.[0];
     if (bad || !tr) throw new Error("a clip's video couldn't be read");
-    const entry = file.getTrackById(tr.id)?.mdia?.minf?.stbl?.stsd?.entries?.[0], bx = entry && (entry.avcC || entry.hvcC || entry.vpcC || entry.av1C);
-    let description;
-    if (bx) { const DS = window.DataStream || MP4Box.DataStream, ds = new DS(undefined, 0, DS.BIG_ENDIAN); bx.write(ds); description = new Uint8Array(ds.buffer, 8); }
-    const config = {codec: tr.codec, codedWidth: tr.video.width, codedHeight: tr.video.height, ...(description ? {description} : {})};
+    const {config, turn} = trackConfig(MP4Box, file, tr);
     if (!(await VideoDecoder.isConfigSupported(config)).supported) throw new Error("this window can't read a clip's video");
+    // (1.07) a turned picture (a phone video) is drawn upright onto a canvas of its own, once per frame
+    const upright = turn ? Object.assign(document.createElement("canvas"), turn % 180 ? {width: tr.video.height, height: tr.video.width} : {width: tr.video.width, height: tr.video.height}) : null;
+    let shown = null;
+    const turned = f => {
+      if (!upright || !f) return f;
+      if (shown !== f) {
+        const g = upright.getContext("2d"), w = f.displayWidth, h = f.displayHeight;
+        g.setTransform(1, 0, 0, 1, 0, 0); g.translate(upright.width / 2, upright.height / 2); g.rotate(turn * Math.PI / 180);
+        g.drawImage(f, -w / 2, -h / 2, w, h); shown = f;
+      }
+      return upright;
+    };
     const trak = file.getTrackById(tr.id), shift = (trak?.edts?.elst?.entries || []).find(e => e.media_time >= 0)?.media_time || 0;
     const samples = [];
     file.onSamples = (_, __, got) => { for (const x of got) samples.push(x); };
@@ -426,7 +498,7 @@
         }
         if (failed) throw failed;
         prune(t);
-        return frames[0] && frames[0].timestamp / 1e6 <= t + 0.5 / FPS ? frames[0] : frames[0] || null;
+        return turned(frames[0] || null);
       },
       close() { try { dec?.close(); } catch {} for (const f of frames) f.close(); frames.length = 0; },
     };
@@ -456,7 +528,7 @@
     for (const [k, it] of lay.clips.entries()) {
       const c = it.c;
       if (job.off) return null;
-      if (!(c.kind === "scene" || c.kind === "mv") || !c.sound || !(c.vol > 0)) continue;
+      if (!V().moving(c) || !c.sound || !(c.vol > 0)) continue;
       let buf;
       try { buf = await bufOf(V().mediaUrl(id, c.m)); } catch { continue; }   // (a clip with no sound track)
       play(buf, it.start, it.len, c.in, t => V().clipGain(P, k, t, lay));
@@ -516,7 +588,7 @@
     const readers = new Map(), pics = new Map();
     const need = async c => {
       if (c.kind === "pic" && !pics.has(c.m)) pics.set(c.m, await loadImage(V().mediaUrl(id, c.m)));
-      if ((c.kind === "scene" || c.kind === "mv") && !readers.has(c.id)) readers.set(c.id, await frameReader(V().mediaUrl(id, c.m)));
+      if (V().moving(c) && !readers.has(c.id)) readers.set(c.id, await frameReader(V().mediaUrl(id, c.m)));
     };
     const cv = Object.assign(document.createElement("canvas"), {width: W, height: H}), ctx = cv.getContext("2d");
     const t0 = Date.now();
@@ -554,5 +626,5 @@
     return (await send({op: "end", name: name || P.name})).file;
   }
 
-  window.StudioVideoMake = {addDialog, addFromScene, fromSavedScene, make, sceneChoices, stepClock, frameReader, mixSound, FPS};
+  window.StudioVideoMake = {addDialog, addFromScene, fromSavedScene, make, sceneChoices, stepClock, frameReader, fileInfo, uploadFile, mixSound, FPS};
 })();
