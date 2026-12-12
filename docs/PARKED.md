@@ -9,6 +9,12 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
+- **Make for the game** in Studio: new colours of any hairstyle or clothes for Create-a-Sim, in one colour or two as
+  streaks, ombré or tips, with a pattern, your own picture or your own painting on top, shown in 3D as you change
+  it. Each is checked and goes in the game with Undo, in a smaller file than before. Furniture colours can be made
+  and checked too, and go in the game once they've passed a test in the game. (Make for the game, stage 1)
+- Everything Studio put in the game (colours, Sims in the Sim Bin, songs) is listed in one place in Make for the
+  game, each with Undo. (Make for the game, stage 1)
 - A Sim's page shows their lifetime happiness, with how far it is to the next Aspiration Benefit Point, and the
   points each want and fear pays. Children's wants now show too.
 - 3D animations play with the game's own timing and smooth curves, so dances, poses and interactions move as they

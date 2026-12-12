@@ -978,8 +978,9 @@ each version and backup is kept.
 ### Studio
 
 Since 7.83 **Studio** is part of the tracker (it makes the download about 120 MB,
-for its face and pose models). It has five parts: **Faces** and **Babies** open in
-the side drawer, and **Scene**, **Create a Sim** and **Create** fill the window.
+for its face and pose models). It has six parts: **Faces** and **Babies** open in
+the side drawer, and **Scene**, **Create a Sim**, **Create** and **Make for the game**
+fill the window.
 Scene poses Sims, babies and pets with the game's own furniture, lots and
 animations, and makes music videos from a video you choose. Create a Sim makes a
 Sim from a photo. A few things write into the game, each only when you click,
@@ -987,8 +988,12 @@ with the game closed, and each with Undo:
 
 - a photo Sim saved into the game's `SavedSims` folder;
 - your own songs copied into one of the game's radio station folders;
-- recolours of the game's own hair and clothes, saved into
-  `Downloads\Sims 2 Tracker made` (never replacing anything already there);
+- new colours of the game's own hair and clothes, made in **Make for the game**
+  (one colour, or two as streaks, ombré or tips, with a pattern, your own picture
+  or your own painting on top) and saved into `Downloads\Sims 2 Tracker made`
+  (never replacing anything already there). Furniture colours are made and
+  checked there too, but can't go in the game until they've passed a test in the
+  game itself;
 - an item from a Mod The Sims page you paste, into
   `Downloads\Sims 2 Tracker downloads`.
 

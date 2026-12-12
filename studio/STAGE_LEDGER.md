@@ -3021,3 +3021,23 @@ against the code first. Fixed:
   bed); hashes 1 of 63 (a toddler's object pose list); anims 50 of 1,843, all one-offs' last frame (moves and pet
   animations, up to 26 mm on the pets' Attention end, otherwise the tool's 2° rounding floor) and the four new child
   and toddler relax poses.
+
+## Make for the game, stage 1 (12 Dec, asset-editor branch)
+
+Shared code, and what it can change for Sims, babies and pets:
+- `recolour.py`: `plan` now uses only the materials a part's overrides name (a hair's 3IDR may list other colours'
+  first); `make` with one colour gives the 0.77 bytes exactly: the test game's hair in three colours, and the
+  Legacy game's afbodyadamtopjeans_brown (5,594,499 bytes, identical), both against `git show 5924e19`'s code. The
+  Legacy game's afhairaline_brown can't be compared: 0.77's `InstallSource.family` raises a TypeError on real hair
+  (a local named like its argument), fixed here. Nothing 3D faces, Babies or Scene draw reads this file.
+- `studio_server.wear_on` takes `bottom=None`; only the maker's stand-in passes one, so every other call is as
+  before. `_recolour_source` gives the source the planner's meshes (read only for streaks and ombré).
+- `cc_check`: the MMAT rules are stricter (game form, family, own material, instance); `World` takes the game's
+  object materials and families, read by `from_install`. Never looser: the fuzz suite and every earlier test pass.
+
+| Measure | Before | Stage 1 | Trend |
+|---|---|---|---|
+| Hair recolour file, 512 texture | 1.40 MB | 0.35 MB with Smaller file (39.3 dB) | up |
+| Dress recolour file, 1,024 texture | 5.6 MB | 1.4 MB (42.6 dB, about 6 s to encode) | up |
+| Ombré and streaks follow the hair's strands | no | yes (from its meshes: height up the head, angle round it) | up |
+| Furniture colours | not made | made and checked against the real game (club sofa: 177 KB, passes with 2,452 object materials), not put in the game | up, waits on game test |

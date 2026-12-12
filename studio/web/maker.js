@@ -144,6 +144,7 @@
     if (!M.kind) body.innerHTML = home();
     else if (!editing) body.innerHTML = picker();
     else editor(body);
+    paintPhoto();
   }
   function topBar() {
     const editing = !!(M.item && M.plan);
@@ -190,7 +191,7 @@
     const tabs = [["game", "The game"], ["downloads", "Downloads"], ...(M.kind !== "furniture" ? [["scene", "A Sim in Scene"]] : []), ["photo", "A photo"]];
     const list = (M.items || []).filter(x => M.from === "downloads" ? x.file : M.from === "scene" ? true : !x.file || M.from === "photo");
     return `<div class="mk-pick"><h3 class="mk-h">Start from</h3><div class="mk-seg" role="tablist">${tabs.map(([k, w]) => `<button type="button" role="tab" class="chip-btn${M.from === k ? " on" : ""}" aria-selected="${M.from === k}" data-mk-from="${k}">${w}</button>`).join("")}</div>`
-      + (M.from === "photo" ? `<div class="mk-photo">${photoTool()}<p class="hint">Click the photo to take a colour from it, then choose what to colour.</p></div>` : "")
+      + (M.from === "photo" ? `<div class="mk-photo">${photoTool()}<p class="hint">Click the photo to take a colour from it, then choose what to colour.</p><div aria-live="polite">${M.msg}</div></div>` : "")
       + (M.from === "scene" ? "" : `<label class="sc-field mk-find"><span>Find</span><input type="search" id="mkFind" value="${esc(M.find)}" placeholder="${M.kind === "furniture" ? "Sofa, bed, chair…" : "Name or colour"}" autocomplete="off"></label>`)
       + (M.err ? errP(M.err) : "")
       + (M.items === null ? progHtml(null, "Reading the game's list") : list.length
@@ -278,6 +279,7 @@
         + `<button type="button" class="btn small${M.paintOn ? " primary" : ""}" id="mkPaint" aria-pressed="${M.paintOn}">${M.paintOn ? "Back to 3D" : "Paint on its picture"}</button>`
         + (M.paintOn ? `<div class="mk-row">${sw("mkBrush", M.brush.colour, "Brush")}<label class="sc-field"><span>Brush size</span><input type="range" id="mkBrushSize" min="2" max="64" value="${M.brush.size}"></label></div>`
             + `<div class="mk-row"><label class="mk-check"><input type="checkbox" id="mkRub"${M.brush.rub ? " checked" : ""}> Rub out</label><button type="button" class="btn small" id="mkPaintClear"${r.paint ? "" : " disabled"}>Clear the painting</button></div>` : ""));
+    paintPhoto();
   }
   const cap = s => String(s || "").replace(/^./, c => c.toUpperCase());
   function photoTool() {
@@ -518,7 +520,7 @@
         draw(); return loadItems();
       }
       if (d.mkUndo) return undoMade(d.mkUndo);
-      if (d.mkFrom) { M.from = d.mkFrom; M.find = M.from === "scene" ? "" : M.find; draw(); paintPhoto(); return loadItems(); }
+      if (d.mkFrom) { M.from = d.mkFrom; M.find = M.from === "scene" ? "" : M.find; M.msg = ""; draw(); return loadItems(); }
       if (d.mkItem) return choose(M.items.find(x => x.key === d.mkItem));
       if (d.mkStyle) { remember(); r.style = d.mkStyle; tools(); return look(); }
       if (d.mkPattern) { remember(); r.pattern.kind = d.mkPattern; tools(); return look(); }
@@ -560,7 +562,7 @@
         if (!f) return;
         let img;
         try { img = await picture(f); } catch (er) { M.msg = errP(`Couldn't use that picture: ${why(er)}. Try a PNG or JPEG.`); return right(); }
-        if (t.id === "mkPhotoFile") { M.photo = img; draw(); paintPhoto(); return; }
+        if (t.id === "mkPhotoFile") { M.photo = img; return draw(); }
         remember(); r.picture = {img, scale: 100, opacity: 100, x: 50, y: 50}; tools(); return look();
       }
     });
@@ -572,8 +574,8 @@
       if (M.plan && M.item) {
         const r = M.recipes[M.at];
         if (r.keep) return;
-        remember(); r[M.pickFor === "second" && r.style !== "even" ? "second" : "colour"] = c; tools(); paintPhoto(); look();
-      } else { store.set("mkColour", c); M.preset = null; M.msg = say(`Colour ${c} taken. Now choose what to colour.`); draw(); paintPhoto(); }
+        remember(); r[M.pickFor === "second" && r.style !== "even" ? "second" : "colour"] = c; tools(); look();
+      } else { store.set("mkColour", c); M.preset = null; M.msg = say(`Colour ${c} taken. Now choose what to colour.`); draw(); }
     });
     box.addEventListener("keydown", e => {
       if (e.key === "Escape") { e.preventDefault(); if (M.paintOn) { M.paintOn = false; tools(); views(); paint3d(); } else close(); return; }
