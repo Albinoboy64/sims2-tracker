@@ -19,6 +19,8 @@ Everything waiting here and in the other ready lists went out in 7.84 and 7.85 (
 - "Game mods names the add-ons it knows next to the game, such as Object Limit Fix and Visible Hood FX, and says when
   TS2 Extender already does one's job. Recommended fixes shows the ones you have as found, including Body Shop
   Installer and the fixes in Downloads after a Downloads check." (known fixes)
+- "Make for the game makes new colours of the game's make-up, eyebrows, beards and stubble for Create-a-Sim, shown on
+  a face as you change them." (Studio, stage 2)
 
 ## Video editor: later
 

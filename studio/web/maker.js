@@ -22,7 +22,7 @@
     {key: "sims", title: "Sims from photos", text: "A Sim made from a photo, into the Sim Bin. Made in Scene.", status: "ready", scene: "photo"},
     {key: "songs", title: "Songs on the radio", text: "Your own song on one of the game's stations. Made in Scene.", status: "ready", scene: "song"},
     {key: "skins", title: "Skins", text: "Skin tones of your own.", status: "later"},
-    {key: "makeup", title: "Make-up, brows and beards", text: "Lipstick, eye shadow, eyeliner, blush, eyebrows and facial hair in new colours.", status: "test"},
+    {key: "makeup", title: "Make-up, brows and beards", text: "Lipstick, eye shadow, eyeliner, blush, eyebrows and facial hair in new colours.", status: "ready"},
     {key: "eyes", title: "Eye colours", text: "Eye colours of your own, which children can inherit.", status: "later"},
     {key: "walls", title: "Walls and floors", text: "Wallpapers and floor coverings from a picture.", status: "later"},
     {key: "shapes", title: "New hairstyles and clothes", text: "New shapes, not only colours.", status: "later"}];

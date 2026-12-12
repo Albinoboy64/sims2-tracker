@@ -1017,7 +1017,9 @@ with the game closed, and each with Undo:
   (one colour, or two as streaks, ombré or tips, with a pattern, your own picture
   or your own painting on top) and saved into `Downloads\Sims 2 Tracker made`
   (never replacing anything already there), and new colours of the game's
-  furniture for Buy mode, made the same way;
+  furniture for Buy mode, made the same way, and new colours of the game's
+  lipsticks, eyeshadows, eyeliners, blushes, eyebrows, beards and stubble for
+  Create-a-Sim;
 - an item from a Mod The Sims page you paste, into
   `Downloads\Sims 2 Tracker downloads`.
 

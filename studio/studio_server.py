@@ -7689,8 +7689,8 @@ def recolour_out_of_game(h, sc, body):
 MAKE_KINDS = ("hair", "clothes", "furniture", "makeup")
 MADE_KINDS = ("recolour", "furniture", "makeup")   # (the records the made list shows and its Undo takes)
 FURNITURE_IN_GAME = True   # (furniture colours: their in-game test passed on 12 Dec 2026, a checked club sofa in Buy mode)
-MAKEUP_IN_GAME = False     # (stage 2: make-up, brows and facial hair are made and checked, but wait for their in-game test
-#                            and the owner's yes; dbpf_write refuses them too, through cc_check.AWAITING_GAME_TEST)
+MAKEUP_IN_GAME = True      # (stage 2: make-up, brows and facial hair passed their in-game test on 12 Dec 2026, listed in
+#                            Create-a-Sim and drawn right; switched on at the owner's yes)
 MODEL_NAME = re.compile(r"[a-z0-9_]{1,80}_cres")
 MAKE_LIST_MAX = 400
 MAKE_SIZES = (128, 256, 512)

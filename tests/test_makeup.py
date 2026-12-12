@@ -7,6 +7,7 @@ import shutil
 import struct
 import tempfile
 import unittest
+from unittest import mock
 
 import helpers  # noqa: F401  (puts the repo on the path)
 
@@ -253,15 +254,19 @@ class Checks(unittest.TestCase):
         refs[2] = (cc.T["GZPS"],) + xt[1:4]
         self.refused([r if r is not idr else r[:4] + (w.part_list(refs),) for r in self.res], "doesn't hold what its values say")
 
-    def test_saved_only_after_the_game_test(self):
+    def test_saved_since_its_game_test_and_held_back_while_one_waits(self):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp, True)
         dl = os.path.join(tmp, "Downloads")
         os.makedirs(dl)
         made = w.MadeFolder(dl, os.path.join(tmp, "data"), lambda: False)
-        with self.assertRaisesRegex(w.Refused, "make-up goes into the game only after it's been tested in it"):
-            made.save("Sims 2 Tracker Bea lipstick", w.package_bytes(self.res), world(), "the lipstick colour", kind="makeup")
+        with mock.patch.object(cc, "AWAITING_GAME_TEST", cc.AWAITING_GAME_TEST | {cc.T["XTOL"]}),                 mock.patch.object(cc, "WAITING_WHAT", {cc.T["XTOL"]: "make-up"}):
+            with self.assertRaisesRegex(w.Refused, "make-up goes into the game only after it's been tested in it"):
+                made.save("Sims 2 Tracker Bea lipstick", w.package_bytes(self.res), world(), "the lipstick colour", kind="makeup")
         self.assertFalse(os.path.isdir(os.path.join(dl, w.FOLDER)) and os.listdir(os.path.join(dl, w.FOLDER)))
+        rec = made.save("Sims 2 Tracker Bea lipstick", w.package_bytes(self.res), world(), "the lipstick colour", kind="makeup")
+        self.assertEqual((rec["state"], rec["kind"]), ("saved", "makeup"))
+        self.assertTrue(os.path.isfile(os.path.join(dl, w.FOLDER, "Sims 2 Tracker Bea lipstick.package")))
 
 
 @unittest.skipIf(mu is None, "Studio isn't part of this copy")

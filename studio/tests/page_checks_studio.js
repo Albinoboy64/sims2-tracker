@@ -1113,7 +1113,7 @@
       q("#mkHome").click();
       ok(q('#studioMaker [data-mk-kind="hair"]') && !q("#mkFind"), "All kinds goes back to the start");
       // (stage 2) make-up: open, marked as waiting for its game test, started only from the game or a photo
-      ok(q('#studioMaker [data-mk-kind="makeup"] .mk-status.test') && !q('#studioMaker [data-mk-kind="makeup"]').disabled, "make-up is open but needs a game test");
+      ok(q('#studioMaker [data-mk-kind="makeup"] .mk-status.ready') && !q('#studioMaker [data-mk-kind="makeup"]').disabled, "make-up is open and ready");
       q('#studioMaker [data-mk-kind="makeup"]').click();
       await until(() => q("#mkFind") && StudioMaker.state.items !== null, "the make-up");
       eq(qa("#studioMaker [data-mk-from]").map(b => b.dataset.mkFrom), ["game", "photo"], "make-up starts from the game or a photo");

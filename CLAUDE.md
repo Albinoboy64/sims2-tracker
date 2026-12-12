@@ -83,6 +83,13 @@ heading.
   "furniture", `studio/furniture.py`), checked strictly against the game's own MMATs (`_mmat_links`, `mmat_instance`).
   Their in-game test passed on 12 Dec 2026 (placed, saved and reloaded; a placed piece goes back to the game's own
   colour after Undo), so Put in the game is on (`FURNITURE_IN_GAME`).
+- **Make-up, brows and beards** (stage 2): the game's own texture overlays (XTOL: lipstick, blush, eyeshadow,
+  eyeliner, eyebrows, facial hair, stubble) with a new texture and material (record kind "makeup",
+  `studio/makeup.py`), checked strictly by `cc_check.check_xtol` against the game's own values per kind
+  (`MAKEUP_KINDS`). Each gets a catalogue entry (BINX): Create-a-Sim lists made ones only through one. An item
+  without its own borrows a same-kind or same-subtype item's, without its picture. Their in-game test passed on
+  12 Dec 2026 (listed and drawn in Create-a-Sim), so Put in the game is on (`MAKEUP_IN_GAME`). Eye colours wait for
+  their own rule, as children inherit them.
 - **The deep check** (0.78): `studio/cc_deep.py` reads other people's packages for damage, for the tracker's
   Downloads check (`ccscan.deep`, on the player's click). It only reads. Its readers must give nothing on the game's
   own packages: run `py -B tools\deep_survey.py "<game folder>"` after any change to them.
@@ -96,7 +103,7 @@ heading.
   - An object recolour must name an installed object GUID (game or Downloads), and the tracker never adds an object
     GUID of its own.
 - **No behaviour.** No BHAV or other code resources, and no scripts. Only TXTR, TXMT, GMDC, SHPE, ANIM, GZPS, MMAT,
-  BINX, 3IDR, STR# and CTSS. GMND, CRES and face templates (0x8C93E35C) are checked strictly in the game's
+  XTOL, BINX, 3IDR, STR# and CTSS. GMND, CRES and face templates (0x8C93E35C) are checked strictly in the game's
   face-template layout but not saved until their in-game test; LIFO waits for the in-game mesh study.
 - **Content checks.**
   - Every link resolves, including its second instance.

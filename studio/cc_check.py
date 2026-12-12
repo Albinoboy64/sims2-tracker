@@ -48,8 +48,9 @@ RCOL_TYPES = {T["TXTR"]: ("cImageData", "_txtr"), T["TXMT"]: ("cMaterialDefiniti
 MADE = set(RCOL_TYPES) | {T["GZPS"], T["MMAT"], T["BINX"], T["3IDR"], T["STR#"], T["CTSS"], T["FACE"], T["XTOL"]}
 NOT_YET = {T["LIFO"]}   # (mesh nodes and models are made only in the one layout the game's face templates use)
 # kinds the checker reads strictly but MadeFolder.save still refuses, until their in-game test (plan 0.73, gate b)
-AWAITING_GAME_TEST = {T["FACE"], T["GMND"], T["CRES"], T["XTOL"]}
-WAITING_WHAT = {T["XTOL"]: "make-up"}   # (what the refusal calls a kind; the rest are face templates' pieces)
+# (make-up, XTOL, passed its game test in the Legacy copy's Create-a-Sim on 12 Dec 2026 and is made since)
+AWAITING_GAME_TEST = {T["FACE"], T["GMND"], T["CRES"]}
+WAITING_WHAT = {}   # (what the refusal calls a kind, for a kind held back like make-up was; otherwise face templates' pieces)
 BEHAVIOUR = set(ccscan.BEHAVIOUR) - {T["STR#"]}
 WATCHED = MADE | NOT_YET | {T["OBJD"], T["DIR"], T["COLL"], T["IMG"]}   # kinds whose keys a World keeps (0.77: the game's
 # catalogue collections, which a catalogue entry names but the tracker never makes; stage 2: the game's catalogue

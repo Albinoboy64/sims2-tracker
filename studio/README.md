@@ -17,11 +17,22 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Make for the game, stage 2: make-up, brows and beards** (12 Dec; `studio/makeup.py`): new colours of the game's
+  own lipsticks, blushes, eyeshadows, eyeliners, eyebrows, beards and stubble, from Make for the game's Make-up card.
+  - **Start from** the game's own (106 items, named as in Create-a-Sim: "Bright pink", "Bushy, black", "Van Dyke,
+    red") or a photo's colour; the same Change it tools as hair. Shown on the stand-in's face as you change it.
+  - **Tried in the game** (Legacy copy, 12 Dec 2026): a blue lipstick, red brows, a blue beard, a green eyeshadow and
+    a blue eyeliner were listed in Create-a-Sim with the custom content mark and drawn right on the Sim.
+  - A made brow or beard shows only for the hair colour of the game's item it was made from, as the game's own do.
+  - Every one of the game's shown items makes a colour that passes the checker, as 32-bit and as the smaller format,
+    but two whose new names land on one of the game's IDs (the checker refuses those: pick another name).
+
 - **Make for the game, stage 1** (12 Dec; `docs/CONTENT_MAKER_PROPOSAL.md`, `studio/web/maker.js`): one screen for
   everything Studio makes for the game, from the Studio side bar or Scene's File menu (it replaces Recolour hair or
   clothes for the game; a photo Sim's two colour buttons open it too).
   - **Kinds** as cards, each saying how far it has got: hair, clothes and furniture colours, Sims from photos and
-    songs (these two open their Scene boxes), and the later kinds (skins, make-up, walls and floors, new shapes).
+    songs (these two open their Scene boxes), make-up, brows and beards (stage 2), and the later kinds (skins, eye
+    colours, walls and floors, new shapes).
     **You've made** lists everything Studio put in this neighbourhood's game (colours, Sims in the Sim Bin, songs)
     with Undo for each.
   - **Start from** the game's own, Downloads', a photo Sim's hairstyle or clothes, or a photo whose colour you click.
@@ -1773,6 +1784,28 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
     game recolours for that model, our own material in the same package, and the instance equal to
     `mmat_instance` (the CRC-32 of name, GUID and "_mmat", high bit set) so no two colours or objects share one.
     `World.from_install` reads the game's MMATs (9,494 in the Legacy game, all in group 0x8C6965AC) for this.
+- **Make-up, brows and beards (Make for the game, stage 2; in-game test passed 12 Dec 2026).** `studio/makeup.py`
+  makes a new colour of one of the game's texture overlays, only through `MadeFolder.save` (record kind "makeup"):
+  - **What the game has.** Each item is an XTOL (0x2C1FD8A1, a property set of type "textureoverlay", group
+    0x2C17B74A) in a `Catalog\Skins` package, with a 3IDR naming one SimSkin TXMT (in `Res\Sims3D`, or `Res\3D`)
+    one to four times. Kinds by subtype and bin: lipstick (2, 10), blush (6, 8), eyeshadow (7, 7), eyeliner (7, 6),
+    eyebrows (1, 3), facial hair (0, 2), stubble (0, 1); eye colours are (3, 11). Flags 8 shows make-up (12 hides it);
+    brows show at 0.
+  - **What's made.** A texture moved to the new colour (lightness by adding, not scaling, over the texels that show;
+    see-through ones keep the game's bytes), the game's material with that texture, the overlay with every game value
+    but its name, a new family, no creator and no pack number, and a 3IDR naming the new material as often as the
+    game's does.
+  - **The catalogue entry.** Create-a-Sim lists a made overlay only through a BINX naming it (tried in the game: a
+    made eyeshadow and eyeliner without one weren't listed). The game lists its own base eyeshadows, blushes and
+    eyeliner, which have none, through their collection's text list instead. So every made item gets one: the game
+    item's own, with its picture, or another shown item's of the same kind, or else the same subtype (the eyeliner
+    shares the eye make-up collection 0x7F9C49C4:CCD8E7B0 with the eyeshadows), without a picture. Its 3IDR is in a
+    short order of its own: text list, collection, the new overlay, picture or none.
+  - **Checked** (`cc_check.check_xtol`): exactly the game's 17 fields with their kinds; type "textureoverlay"; a name
+    starting `s2t_`; a kind in `MAKEUP_KINDS` with its layer, ages, genders, categories, flags, hair and skin tones
+    from the game's own; outfit 2, species 1, genetic 0, no creator; a family that's a GUID; a 3IDR of one TXMT in
+    the package, named as often as `materialkeyidx` needs (at most 8). A BINX may name an XTOL and a picture (IMG)
+    only together. Eye colours (subtype 3) are refused with their own message.
 - **Songs (0.76).** The player's own song goes into a station's folder in the game's `Music` folder
   (`MadeFolder.save_song`), only a folder the game made, with the same temporary name, read back, record ("music",
   with its station) and Undo as a package. `gamemusic.check_song` reads it whole first and again from the disk: MP3
@@ -1942,6 +1975,9 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 
 ## Known issues
 
+- Make for the game (stage 2): a made make-up item's picture in Create-a-Sim is the game's picture of the item it
+  was made from (so a blue lipstick made from a pink one shows a pink swatch), or a plain face where the game's
+  item had no picture of its own. On the Sim it's drawn in its new colour.
 - Make for the game (stage 1): a hat hairstyle's hat band is drawn inside the hair's own picture, so it takes the hair's colour (paint over it to
   change it). Patterns and pictures follow the texture's layout, so they can break at the seams of a part's pieces,
   as Body Shop's do. The stand-in Sim is the same woman or man for every item.
