@@ -1259,7 +1259,14 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   giving 2, 3, 4 … 9, 11, 13 and 16 points) come from the game's own LongTermAspiration
   script. Checked on every save copy of both games (11 Dec 2026, 3,822 Sims): all within
   0-30,000, none holding fewer points than their happiness gives, and 903 of the 1,031
-  Legacy Sims with any holding exactly one of the script's own starting values for their age. Each want and fear entry stores the points
+  Legacy Sims with any holding exactly one of the script's own starting values for their age.
+  Checked in the Legacy game on 12 Dec 2026 (Desiderata Valley's Aspirs, 2,136 to 20,875): the game's
+  Lifetime Aspiration Meter showed the same Aspiration Benefit Points (2, 5, 7 and 8) and the band each
+  value falls in (the game's own names: Lifetime Loser from 0, then Depressing Dud, Shoddy Schlub,
+  Amateur Aspirant, Diligent Dynamo and Amazing Achiever every 5,000, Perfect Paragon at 30,000).
+  The game keeps wants and fears through a save but swaps some when a lot loads (there, every one
+  of the grandfather's wants and one or two of the others'); every want and fear it kept showed
+  the same points as the save. Each want and fear entry stores the points
   it pays when it comes true (after its value, then the University influence, then a flag
   byte), so a want tree's own score is already in it; turn-ons and turn-offs are bit flags at 0x178/0x17A and 0x17C/0x17E
   (bits 0–13 follow the game's own list, later ones are 2 places on); genes come

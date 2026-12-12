@@ -10895,7 +10895,7 @@ function wantsHtml(s) {
   return `<h3 class="sec">Wants &amp; fears</h3>`
     + (s.wants?.length ? `<div class="chips">${s.wants.map((w, i) => chip(w, i, false)).join("")}</div>` : "")
     + (s.fears?.length ? `<div class="chips" style="margin-top:6px">${s.fears.map((w, i) => chip(w, i, true)).join("")}</div>` : "")
-    + `<p class="hint">As they were the last time this household was played, with the points each one pays.</p>`;
+    + `<p class="hint">As saved when this household was last played, with the points each one pays; the game may swap a few when the lot loads.</p>`;
 }
 async function setHeir(guid, on) {
   try { await api(`/api/notes/${encodeURIComponent(current)}`, {key: guid, field: "heir", value: on ? "Yes" : ""});
