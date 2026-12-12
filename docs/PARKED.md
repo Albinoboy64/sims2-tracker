@@ -9,23 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here and in the other ready lists went out in 7.84 and 7.85 (12 Dec 2026).
-
-- "The Downloads check knows Sim Shadow Fix, Abduction Reaction Fix and Visible Hood FX's shaders by what's inside
-  them, even renamed, and says which version you have. It tells you when two versions of one fix are in, since only
-  one can work." (known fixes)
-- "A fix made for the other edition is pointed out: Sim Shadow Fix or Visible Hood FX on the Legacy Collection in
-  Downloads, and Object Limit Fix and other Ultimate Collection add-ons next to a Legacy Collection game." (known fixes)
-- "Game mods names the add-ons it knows next to the game, such as Object Limit Fix and Visible Hood FX, and says when
-  TS2 Extender already does one's job. Recommended fixes shows the ones you have as found, including Body Shop
-  Installer and the fixes in Downloads after a Downloads check." (known fixes)
-- "Make for the game makes new colours of the game's make-up, eyebrows, beards and stubble for Create-a-Sim, shown on
-  a face as you change them." (Studio, stage 2)
-- "Make for the game makes new eye colours, which children can inherit. Undo names the Sims who carry one before
-  it's taken out." (Studio, stage 2)
-- "Game stability now reads the Legacy Collection's crash dumps, which it writes instead of crash reports." (game stability)
-- "While the game is open, Game stability shows how much memory it's using and warns when it's close to the limit." (game stability)
-- "Object error logs (written when cheats are on) are listed in Game stability." (game stability)
+Everything waiting here went out in 7.84, 7.85 and 7.86 (12 Dec 2026).
 
 ## At the end, once everything else is done (owner, 12 Dec 2026)
 
