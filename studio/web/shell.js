@@ -127,13 +127,18 @@
     };
   }
 
-  // (0.22) Faces and Babies show the open neighbourhood's Sims: a list beside the heading opens another (the tracker's
+  // (0.22) Faces and Babies show the open neighbourhood's Sims: a list by the heading opens another (the tracker's
   // own neighbourhood switch, as its side bar does)
   const hoodSel = () => typeof hoods !== "undefined" && hoods.length > 1
     ? `<label class="studio-hood"><span class="sr">Neighbourhood</span><select id="studioHood" title="Show another neighbourhood's Sims">${hoods.map(h => `<option value="${esc(h.id)}"${h.id === current ? " selected" : ""}>${esc(h.name)}</option>`).join("")}</select></label>` : "";
+  // (Part 7, round 2) on the heading's own line, beside the short name, so the line under it reads in full at 1024 px
   const putHood = part => {
     $("#studioHood")?.closest("label")?.remove();
-    $("#dHead .x")?.insertAdjacentHTML("beforebegin", hoodSel());
+    const html = hoodSel(), h = $("#dHead #dName");
+    if (!html || !h) return;
+    let row = h.parentElement;
+    if (!row.classList.contains("d-title-row")) { row = document.createElement("div"); row.className = "d-title-row"; h.replaceWith(row); row.append(h); }
+    row.insertAdjacentHTML("beforeend", html);
     const el = $("#studioHood");
     if (el) el.onchange = async () => {
       const id = el.value; el.disabled = true;
@@ -183,8 +188,9 @@
     if (photoBabies(sims)) return;
     if (!$("#babyF3d") || !A || !B || A.guid === B.guid || !f3dAble(A) || !f3dAble(B)) return;
     // (step 5) both parents and this roll's child (and twin) in Scene, as Babies has them; any age from there. On the
-    // 3D card (Part 7), since it takes this child.
-    $("#babyF3d .f3d-head").insertAdjacentHTML("beforeend", `<button type="button" class="btn small primary" id="studioKidsScene" title="Pose them with this possible child in Scene">Pose in Scene</button>`);
+    // 3D card (Part 7), since it takes this child. (Round 2: a plain button while Show their children in 3D is there,
+    // so the card has one main button.)
+    $("#babyF3d .f3d-head").insertAdjacentHTML("beforeend", `<button type="button" class="btn small${$("#f3dShow") ? "" : " primary"}" id="studioKidsScene" title="Pose them with this possible child in Scene">Pose in Scene</button>`);
     $("#studioKidsScene").onclick = () => {
       const st = panel.f3d || {}, kid = k => ({a: A.guid, b: B.guid, seed: st.seed || 1, sex: st.sex || (st.style && st.styleSex) || "", style: st.style || "", outfit: st.outfit && st.outfit !== "everyday" ? st.outfit : "",
         oseed: st.oseed || 0, pin: (f3dPinParam(st, A, B) || "").replace(/^-+$/, ""), twins: !!st.twins, firstborn: st.firstborn || "",
@@ -286,7 +292,7 @@
     if (!who.length) return;
     $("#dActions").insertAdjacentHTML("beforeend", `<button class="btn small" type="button" data-studio-scene="${who.map(x => x.guid).join(",")}" title="Pose the household together in Scene">Pose in Scene</button>`);
   };
-  // (Part 7: Relationships' "Their babies in 3D" link went: Their children opens Babies, whose 3D starts by itself)
+  // (Part 7: Relationships' "Their babies in 3D" link went: Their children opens Babies, whose 3D is a click away)
   $("#drawer").addEventListener("click", e => {
     const b = e.target.closest("[data-studio-scene]");
     if (b) Studio.scene({guids: b.dataset.studioScene.split(",")});

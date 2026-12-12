@@ -759,10 +759,56 @@
       q("#facesKids").click();
       await until(() => panel?.kind === "baby" && panel.a === A.guid && panel.b === B.guid, "Babies with the same two");
       eq(q("#dName").textContent, "Babies", "the heading");
-      ok(q("#babyF3d") && !q("#babyTo3d") && !/Show 3D faces/.test(q("#dBody").textContent), "Babies should start their children in 3D by itself, with no Show 3D faces");
-      await until(() => panel.f3d?.busy || panel.f3d?.data || panel.f3d?.msg, "their children in 3D starting by itself (after a 400 ms pause)");
+      ok(q("#babyF3d") && !q("#babyTo3d") && !/Show 3D faces/.test(q("#dBody").textContent), "Babies should draw their children in 3D itself, with no Show 3D faces");
       openPanel({kind: "faces", a: A.guid, b: B.guid, mode: "kids"});   // an old link to 3D faces' Their children
       await until(() => panel?.kind === "baby", "an old Their children link opening Babies");
+      await closeAll();
+    });
+
+    await check("Part 7 round 2: Babies waits for Show their children in 3D; the first press makes later couples start by themselves", async () => {
+      const A = simsByGuid().get("0000a001"), B = simsByGuid().get("0000a002");
+      const third = babyAble().find(x => x.guid !== A.guid && x.guid !== B.guid);
+      const other = third ? [A.guid, third.guid] : [B.guid, A.guid];   // (another pair: with a third Sim, or the two the other way round)
+      const real = window.api, was = localStorage.getItem("s2t.f3dAuto");
+      let asked = 0;   // (the 3D is held at "reading the game's files": only whether it starts matters here)
+      window.api = async (path, body) => path.startsWith("/api/face3d/") ? (asked++, {state: "reading", progress: {pct: 30, text: "Reading the game's 3D files"}}) : real(path, body);
+      try {
+        localStorage.removeItem("s2t.f3dAuto");
+        openPanel({kind: "baby", a: A.guid, b: B.guid});
+        await until(() => q("#f3dShow"), "Show their children in 3D");
+        ok(q("#f3dShow").classList.contains("primary") && /every age/.test(q("#babyF3d .f3d-ask .hint")?.textContent || ""), "the button isn't the main one, or has no hint");
+        eq(q("#f3dShow").textContent, "Show their children in 3D", "the button's words");
+        await sleep(700);   // (longer than the automatic start's pause)
+        eq(asked, 0, "the 3D started without a click");
+        ok(!panel.f3d.busy && !qa("#babyF3d [data-f3d-wait]").length, "places for the faces before the click");
+        q("#f3dShow").click();
+        ok(panel.f3d.busy && qa("#babyF3d [data-f3d-wait]").length === 7 && !q("#f3dShow"), "the click didn't start them, with a place for each face");
+        eq(store.get("f3dAuto", null), true, "the first press didn't turn on later couples");
+        await until(() => asked > 0, "the 3D asked for");
+        // another couple: by themselves, after the pause, with no button
+        [panel.a, panel.b] = other; renderPanel();
+        ok(!q("#f3dShow") && qa("#babyF3d [data-f3d-wait]").length === 7 && !panel.f3d.busy && panel.f3d.soon, "the next couple doesn't wait its pause with places for the faces");
+        await until(() => panel.f3d.busy, "the next couple's 3D starting by itself");
+        // turned off (the tick box under More): the button again, and pressing it leaves the setting off
+        store.set("f3dAuto", false);
+        [panel.a, panel.b] = [A.guid, B.guid]; renderPanel();
+        await until(() => q("#f3dShow"), "the button again with the setting off");
+        await sleep(600);
+        ok(!panel.f3d.busy, "started by itself with the setting off");
+        q("#f3dShow").click();
+        ok(panel.f3d.busy, "the button didn't start them");
+        eq(store.get("f3dAuto", null), false, "pressing the button turned the setting back on");
+        // the family tour's Babies steps open it on a household couple, so they point at the 3D card
+        const couple = babyCouples()[0];
+        ok(couple, "no household couple in the test neighbourhood");
+        tourBabies();
+        await until(() => panel?.kind === "baby" && q("#babyF3d"), "Babies from the tour");
+        eq([panel.a, panel.b], [couple[0].guid, couple[1].guid], "the tour's Babies isn't on the first household couple");
+        for (const title of ["Babies", "More"]) eq(tourTarget(TOURS.family.steps.find(s => s.title === title && s.go === tourBabies))?.id, "babyF3d", `the tour's ${title} step`);
+      } finally {
+        window.api = real;
+        was === null ? localStorage.removeItem("s2t.f3dAuto") : localStorage.setItem("s2t.f3dAuto", was);
+      }
       await closeAll();
     });
 
@@ -1159,66 +1205,77 @@
       ok(steps.length >= 8, "fewer steps than expected: " + steps.length);
     });
 
-    await check("Babies: their children in 3D start by themselves; parent 1, pins, twins and First-Born mode show as the server sends them", async () => {
+    await check("Babies: their children in 3D on a click; parent 1, pins, twins and First-Born mode show as the server sends them", async () => {
       const A = simsByGuid().get("0000a001"), B = simsByGuid().get("0000a002");
-      const real = window.api;
+      const real = window.api, was = localStorage.getItem("s2t.f3dAuto");
       let started = 0;
-      // (Part 7) the 3D starts by itself: held here at "reading the game's files" until the results are put in by hand
+      // (Part 7) the 3D, started with its button: held here at "reading the game's files" until the results are put in by hand
       window.api = async (path, body) => path.startsWith("/api/face3d/status") ? (started++, {state: "reading", progress: {pct: 40, text: "Reading the game's 3D files"}}) : real(path, body);
       try {
+        localStorage.removeItem("s2t.f3dAuto");
         openPanel({kind: "baby"});
         await until(() => q("#babyA"), "Babies");
         [panel.a, panel.b] = [A.guid, B.guid]; panel.f3d = null; renderPanel();
         await until(() => /No First-Born fix found/.test(q("#fbNote")?.textContent || ""), "the First-Born note (no fix in the test game)");
         ok(q("#fbMode") && qa("#dBody input[type=checkbox]").filter(x => /First-Born mode/.test(x.closest("label")?.textContent || "")).length === 1, "First-Born mode isn't offered once");
+        q("#f3dShow").click();
         await until(() => started && qa("#babyF3d [data-f3d-wait] .prog").length === 7 && /40%/.test(q("#babyF3d [data-f3d-wait]").textContent), "a place for each face, each with the progress");
         ok(q("#babyF3d").compareDocumentPosition(q(".baby-card")) & Node.DOCUMENT_POSITION_FOLLOWING, "the 3D isn't straight under the couples");
         ok(!q('.baby-card .jump [data-jump="babyF3d"]') && q('.baby-card .jump [data-jump="babyColours"]'), "the jump bar");
         ok(!/ℹ️/.test(q("#dBody").textContent), "an emoji on a fold heading");
-      } finally { window.api = real; }
-      const kid = (sex, extra = {}) => ({seed: 5, sex, hair: "Black", eyes: "dkbrown", eye_name: "Dark Brown", skin: 1, skin_name: "Light", brow: "combed",
-        custom: {}, carries: {hair: "Blond", eyes: ""}, style: null, regions: {nose: "B", brow: "A", mouth: "A", eyes: "B", jaw: "A", ears: "A", cheekbones: "B", cheeks: "A"},
-        dominant: ["nose"], dna: {}, stages: [], ...extra});
-      panel.f3d = {...panel.f3d, busy: false};   // (the held load sees a new state and lets go)
-      panel.f3d.data = {...kid("f"), parents: [null, null], styles: [], expressions: {}, poses: [], outfit: "everyday", parent1: "B",
-        single_parent: {on: false}, first_born: false, twin: kid("m")};
-      panel.f3d.twins = true; renderPanel();
-      await until(() => q(".f3d-desc"), "the 3D results");
-      const out = q("#f3dOut").textContent + q("#f3dDesc").textContent;
-      ok(/Beatrice\s*Carries the baby/.test(q(".f3d-par").textContent) && !/Parent [12]/.test(out), "Beatrice isn't shown as carrying the baby (in plain words)");
-      const caps = qa(".f3d-par figcaption").map(c => Math.round(c.getBoundingClientRect().top)), tiles = qa(".f3d-par figure > :first-child").map(c => Math.round(c.getBoundingClientRect().top));
-      ok(caps.length === 2 && caps[0] === caps[1] && tiles[0] === tiles[1], `the parent tiles don't line up (faces at ${tiles}, names at ${caps})`);
-      ok(/a possible twin \(a boy\)/.test(out), "the twin isn't shown");
-      ok(/Dominant face parts.*nose/.test(out) && /From Arthur/.test(out) && /From Beatrice/.test(out), "face parts aren't shown by parent");
-      panel.f3d.data = {...panel.f3d.data, baby: {skin: ["Light", "#c79378"], eyes: ["Green", "#355b4e"]}}; renderPanel();
-      await until(() => q(".f3d-desc"), "the 3D results again");
-      ok(!q(".f3d-baby, .f3d-babybox"), "the Baby tile is still in the row of children (v6.86 took it out)");
-      ok(/As a baby: light skin and green eyes/.test(q("#f3dDesc").textContent), "the baby's colours aren't said under the faces");
-      eq(q(".f3d-kids").style.getPropertyValue("--n"), "0", "the row of children counts a Baby tile");
-      eq(qa("[data-f3d-pin]").length, 6, "six face parts to pin");
-      ok(q("#f3dTwins")?.checked, "the twins box isn't ticked");
-      eq(qa(".f3d-group .f3d-glabel").map(t => t.textContent), ["Child", "View"], "the 3D toolbar isn't in Child and View rows");
-      ok(q(".f3d-group #f3dRoll") && q(".f3d-group #f3dExpr") && q("#f3dRoll").closest(".f3d-group") !== q("#f3dExpr").closest(".f3d-group"), "Another child and Expression are in the same row");
-      // (Part 7) the rest under More: outfit, twins, head pose, real sizes, Create-a-Sim view, face parts
-      ok(["#f3dSex", "#f3dStyle"].every(s => q(s)?.closest(".f3d-group") === q("#f3dRoll").closest(".f3d-group")), "Girl or boy, Hairstyle and Another child aren't one row");
-      ok(["#f3dBig", "#f3dSave", "#f3dMoreBtn"].every(s => q(s)?.closest(".f3d-group") === q("#f3dExpr").closest(".f3d-group")), "Bigger view, Save picture and More aren't in the view row");
-      ok(["#f3dOutfit", "#f3dDress", "#f3dTwins", "#f3dPose", "#f3dReal", "#f3dCas", "[data-f3d-pin]"].every(s => q("#f3dMoreBox " + s)), "something's missing under More");
-      ok(!/⤢/.test(q("#f3dBig").textContent), "Bigger view's button keeps its symbol");
-      const wasHidden = q("#f3dMoreBox").hidden;
-      q("#f3dMoreBtn").click();
-      ok(q("#f3dMoreBox").hidden !== wasHidden && q("#f3dMoreBtn").getAttribute("aria-expanded") === String(wasHidden), "More doesn't open and close");
-      q("#f3dMoreBtn").click();
-      panel.f3d.pins = {0: B.guid, 4: A.guid};
-      eq(f3dPinParam(panel.f3d, A, B), "1---2-", "pins are sent as the game's parent 1 / parent 2");
-      panel.f3d.firstborn = f3dFb[[A.guid, B.guid].sort().join()] = "0000a003";
-      ok(q("#fbMode"), "First-Born mode isn't offered in Babies");
-      panel.f3d.data = {...panel.f3d.data, first_born: true, twin: null, regions: {}};
-      renderPanel();
-      await until(() => /a copy of Clara/.test(q(".f3d-hero")?.textContent || ""), "the First-Born label");
-      ok(!q("#f3dRoll") && !q("#f3dTwins") && !q("[data-f3d-pin]"), "no rolls, twins or pins for the First-Born copy");
-      ok(q("#fbMode").checked, "First-Born mode isn't ticked in Babies");
-      f3dFb[[A.guid, B.guid].sort().join()] = "";
-      panel.f3d = null;
+      } catch (e) { was === null ? localStorage.removeItem("s2t.f3dAuto") : localStorage.setItem("s2t.f3dAuto", was); throw e; } finally { window.api = real; }   // (put back here too if this half fails)
+      try {
+        const kid = (sex, extra = {}) => ({seed: 5, sex, hair: "Black", eyes: "dkbrown", eye_name: "Dark Brown", skin: 1, skin_name: "Light", brow: "combed",
+          custom: {}, carries: {hair: "Blond", eyes: ""}, style: null, regions: {nose: "B", brow: "A", mouth: "A", eyes: "B", jaw: "A", ears: "A", cheekbones: "B", cheeks: "A"},
+          dominant: ["nose"], dna: {}, stages: [], ...extra});
+        panel.f3d = {...panel.f3d, busy: false};   // (the held load sees a new state and lets go)
+        panel.f3d.data = {...kid("f"), parents: [null, null], styles: [], expressions: {}, poses: [], outfit: "everyday", parent1: "B",
+          single_parent: {on: false}, first_born: false, twin: kid("m")};
+        panel.f3d.twins = true; renderPanel();
+        await until(() => q(".f3d-desc"), "the 3D results");
+        const out = q("#f3dOut").textContent + q("#f3dDesc").textContent;
+        ok(/Beatrice\s*Carries the baby/.test(q(".f3d-par").textContent) && !/Parent [12]/.test(out), "Beatrice isn't shown as carrying the baby (in plain words)");
+        const caps = qa(".f3d-par figcaption").map(c => Math.round(c.getBoundingClientRect().top)), tiles = qa(".f3d-par figure > :first-child").map(c => Math.round(c.getBoundingClientRect().top));
+        ok(caps.length === 2 && caps[0] === caps[1] && tiles[0] === tiles[1], `the parent tiles don't line up (faces at ${tiles}, names at ${caps})`);
+        ok(/a possible twin \(a boy\)/.test(out), "the twin isn't shown");
+        ok(/Dominant face parts.*nose/.test(out) && /From Arthur/.test(out) && /From Beatrice/.test(out), "face parts aren't shown by parent");
+        panel.f3d.data = {...panel.f3d.data, baby: {skin: ["Light", "#c79378"], eyes: ["Green", "#355b4e"]}}; renderPanel();
+        await until(() => q(".f3d-desc"), "the 3D results again");
+        ok(!q(".f3d-baby, .f3d-babybox"), "the Baby tile is still in the row of children (v6.86 took it out)");
+        ok(/As a baby: light skin and green eyes/.test(q("#f3dDesc").textContent), "the baby's colours aren't said under the faces");
+        eq(q(".f3d-kids").style.getPropertyValue("--n"), "0", "the row of children counts a Baby tile");
+        eq(qa("[data-f3d-pin]").length, 6, "six face parts to pin");
+        ok(q("#f3dTwins")?.checked, "the twins box isn't ticked");
+        eq(qa(".f3d-group .f3d-glabel").map(t => t.textContent), ["Child", "View"], "the 3D toolbar isn't in Child and View rows");
+        ok(q(".f3d-group #f3dRoll") && q(".f3d-group #f3dExpr") && q("#f3dRoll").closest(".f3d-group") !== q("#f3dExpr").closest(".f3d-group"), "Another child and Expression are in the same row");
+        // (Part 7) the rest under More: outfit, twins, head pose, real sizes, Create-a-Sim view, face parts
+        ok(["#f3dSex", "#f3dStyle"].every(s => q(s)?.closest(".f3d-group") === q("#f3dRoll").closest(".f3d-group")), "Girl or boy, Hairstyle and Another child aren't one row");
+        ok(["#f3dBig", "#f3dSave", "#f3dMoreBtn"].every(s => q(s)?.closest(".f3d-group") === q("#f3dExpr").closest(".f3d-group")), "Bigger view, Save picture and More aren't in the view row");
+        ok(["#f3dOutfit", "#f3dDress", "#f3dTwins", "#f3dPose", "#f3dReal", "#f3dCas", "[data-f3d-pin]", "#f3dAuto"].every(s => q("#f3dMoreBox " + s)), "something's missing under More");
+        // (Part 7, round 2) the button turned on later couples by themselves; More's tick box turns it off and on
+        ok(q("#f3dAuto").checked && /for each couple I choose/.test(q("#f3dAuto").closest("label").textContent), "the tick box isn't ticked after the button, or its words");
+        q("#f3dAuto").click();
+        eq(store.get("f3dAuto", null), false, "unticked isn't remembered");
+        ok(q(".f3d-desc"), "unticking took the faces away");
+        q("#f3dAuto").click();
+        eq(store.get("f3dAuto", null), true, "ticked again isn't remembered");
+        ok(!/⤢/.test(q("#f3dBig").textContent), "Bigger view's button keeps its symbol");
+        const wasHidden = q("#f3dMoreBox").hidden;
+        q("#f3dMoreBtn").click();
+        ok(q("#f3dMoreBox").hidden !== wasHidden && q("#f3dMoreBtn").getAttribute("aria-expanded") === String(wasHidden), "More doesn't open and close");
+        q("#f3dMoreBtn").click();
+        panel.f3d.pins = {0: B.guid, 4: A.guid};
+        eq(f3dPinParam(panel.f3d, A, B), "1---2-", "pins are sent as the game's parent 1 / parent 2");
+        panel.f3d.firstborn = f3dFb[[A.guid, B.guid].sort().join()] = "0000a003";
+        ok(q("#fbMode"), "First-Born mode isn't offered in Babies");
+        panel.f3d.data = {...panel.f3d.data, first_born: true, twin: null, regions: {}};
+        renderPanel();
+        await until(() => /a copy of Clara/.test(q(".f3d-hero")?.textContent || ""), "the First-Born label");
+        ok(!q("#f3dRoll") && !q("#f3dTwins") && !q("[data-f3d-pin]"), "no rolls, twins or pins for the First-Born copy");
+        ok(q("#fbMode").checked, "First-Born mode isn't ticked in Babies");
+        f3dFb[[A.guid, B.guid].sort().join()] = "";
+        panel.f3d = null;
+      } finally { was === null ? localStorage.removeItem("s2t.f3dAuto") : localStorage.setItem("s2t.f3dAuto", was); }
       await closeAll();
     });
 

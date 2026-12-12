@@ -581,8 +581,11 @@ shows its description, and Lots shows the neighbourhood's own story.
   reading. **Who they might take after** shows, for each
   likely look, the relatives who share it (the parents, their own children,
   grandparents, aunts and uncles), with every life-stage picture the tracker
-  has of them. **Their children in 3D** sits at the top of Babies, straight under the couples, and starts by itself
-  when two Sims are chosen (it was in 3D faces from 7.74, and behind a button in the Baby planner before that), with a bar in each face's place while it's made. It shows one possible child as a toddler, child,
+  has of them. **Their children in 3D** sits at the top of Babies, straight under the couples (it was in 3D faces
+  from 7.74, and in the Baby planner before that). Choosing a couple shows the chances straight away; **Show their
+  children in 3D** makes the faces, with a bar in each face's place while they're made. After the first press, the
+  next couples you choose get theirs by themselves; **Make their children in 3D for each couple I choose** under
+  **More** turns that off or on again. It shows one possible child as a toddler, child,
   teen, adult and elder, made from the two parents' saved faces exactly the way
   the game blends them at birth (checked point for point against a real baby),
   with the game's own skin, eyes, eyebrows and hairstyles, lit, shaded and

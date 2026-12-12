@@ -265,6 +265,29 @@
       await closeScene();
     });
 
+    await check("Studio: Sims arriving together are selected while they're still getting ready", async () => {   // (Part 7, round 2)
+      const S = StudioScene.state, was = S.scene, going = Studio.scene({guids: [sim("Arthur").guid, sim("Beatrice").guid]});
+      await until(() => sceneOpen() && S.scene !== was && S.scene?.sims.length === 2, "two Sims in a new scene");
+      eq(S.sel, ["s0", "s1"], "both selected as soon as they're in the scene");
+      await going;
+      eq(S.sel, ["s0", "s1"], "still selected once they've loaded");
+      await closeScene();
+    });
+
+    await check("Studio: a pose's first moment tells standing, a seat and the floor apart", async () => {   // (Part 7, round 2)
+      // a made-up skeleton: hips at h, each leg a thigh and a shin of 0.45 m, shin and foot along the given offsets
+      const body = (h, knee, foot) => S3.skeleton([["root_trans", -1, -1, 0, 0, 0, 1, 0, 0, h], ["pelvis", 0, -1, 0, 0, 0, 1, 0, 0, 0],
+        ...["l", "r"].flatMap((sd, k) => { const at = 2 + k * 3; return [[sd + "_thigh", 1, -1, 0, 0, 0, 1, k ? -0.1 : 0.1, 0, 0], [sd + "_calf", at, -1, 0, 0, 0, 1, ...knee], [sd + "_foot", at + 1, -1, 0, 0, 0, 1, ...foot]]; })]);
+      const stand = body(0.95, [0, 0, -0.45], [0, 0, -0.45]), chair = body(0.5, [0, 0.45, 0], [0, 0, -0.45]);
+      const floor = body(0.15, [0, 0.45, 0], [0, 0.45, 0]), squat = body(0.5, [0, 0.3, -0.33], [0, -0.3, -0.33]);
+      eq([stand, chair, floor, squat].map(StudioScene.poseRest), ["stand", "seat", "floor", "stand"], "standing, on a seat, on the floor, a squat");
+      // the balance hint: never for a baby, or for a pose sitting or lying on the floor
+      const lean = body(0.95, [0, 0, -0.45], [0, 0, -0.45]); lean.t[0] = [0, 0.6, 0.95]; lean.t[2] = [0.1, -0.6, 0]; lean.t[5] = [-0.1, -0.6, 0];
+      const who = (sk, age) => ({sk, rec: {stance: "", seat: null}, sim: {age}});
+      ok(StudioScene.balanceHint(who(lean, "Adult")), "a standing Sim leaning past their feet is warned");
+      eq([StudioScene.balanceHint(who(lean, "Baby")), StudioScene.balanceHint(who(floor, "Adult"))], ["", ""], "no warning for a baby or on the floor");
+    });
+
     await check("Studio: Sims who have died can be added, as ghosts", async () => {
       const S = StudioScene.state, old = sim("Old");
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");

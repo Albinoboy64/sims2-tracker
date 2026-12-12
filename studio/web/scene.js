@@ -133,6 +133,8 @@
     return backdropStops();
   };
   const who = i => S.actors[i]?.sim?.first || simRec(i)?.name?.split(" ")[0] || "This Sim";
+  // (round 2 review) the same inside a sentence: "their child" or "this Sim" for one without a name yet
+  const whoIn = i => S.actors[i]?.sim?.first || simRec(i)?.name?.split(" ")[0] || (simRec(i)?.kid ? "their child" : "this Sim");
 
   // ---------------------------------------------------------------- Undo and Redo: only what changed
   // A part is "s<n>" (one Sim: its settings and pose), "items" (the furniture), "sims" (who is in the scene, with
@@ -1681,16 +1683,30 @@
         if (hood !== S.scene.hood) rec.hood = hood;
         S.scene.sims.push(rec); S.actors.push(newActor(rec));
       }
-      S.actors.forEach(a => { if (!a.stage) a.busy = true; });   // (listed as "Getting ready" straight away)
-      sideAndTop();
-      S.actors.forEach(a => { if (!a.stage) a.busy = false; });
+      selectNew(fresh.map(g => "s" + S.scene.sims.findIndex(r => sameSim(r, g, hood))).slice(0, S.arriving ? 64 : 2));
       await refresh();
     })) return;
-    S.sel = fresh.map(g => "s" + S.scene.sims.findIndex(r => sameSim(r, g, hood))).slice(0, 2);
     if (S.scene.sims.length === fresh.length) { render(); fit(); }
     sideAndTop();
     return true;   // (0.35: someone was added)
   }
+  // (Part 7, round 2) Sims just added are selected at once, listed as getting ready while they load, with Together
+  // open for two or more; Undo and other changes wait until they're in (change holds the scene meanwhile). Arriving
+  // together from Faces or Babies (S.arriving), each one joins the selection.
+  function selectNew(refs) {
+    if (!refs.length) return;
+    // (round 2 review) during an arrival each one joins what this set last, unless the player has chosen meanwhile
+    if (S.arriving && S.arriveSel && S.sel.join() !== S.arriveSel) return sideAndTop();
+    S.sel = S.arriving ? [...new Set([...S.sel, ...refs])] : refs; S.lotSel = null;
+    if (S.arriving) S.arriveSel = S.sel.join();
+    if (S.sel.length > 1) S.rtab = "together";
+    S.tabSig = S.sel.join() + "|";
+    S.actors.forEach(a => { if (!a.stage && !a.err) a.busy = true; });   // (listed as "Getting ready" straight away)
+    sideAndTop();
+    S.actors.forEach(a => { if (!a.stage && !a.err) a.busy = false; });
+  }
+  // (a Sim still being fetched: shown as getting ready, with nothing to change yet)
+  const loading = a => !!a && !a.stage && !a.err && (a.busy || !!S.held);
   const furniture = () => [...F3D_OBJECTS, ["crib", "Crib"]];   // (1.04, part D: a baby lies in the crib; not in the tracker's photo studio)
   // a piece added to the scene: behind the Sims, by its middle
   const MAX_PIECES = 64;
@@ -1773,6 +1789,7 @@
         const rec = {guid: kidGuid(kid), name: "", stance: "", with: "", expr: "", hands: "", seat: null, place: at ? {...at} : freeSpot(), pose: null, hidden: false, locked: false, kid: {...kid}};
         S.scene.sims.push(rec); S.actors.push(newActor(rec));
       }
+      if (S.arriving) selectNew(fresh.map(k => "s" + S.scene.sims.findIndex(r => r.guid === kidGuid(k))));
       await refresh();
     });
   }
@@ -1784,6 +1801,12 @@
       return r.models || [];
     }).catch(() => { models.delete(key); return []; }));
     return models.get(key);
+  }
+  // a kind's styles for the panel (the piece's Style, On furniture's cribs): null until they're here, then drawn again
+  function styleList(key) {
+    const got = S.styles?.[key];
+    if (!got && !S.stylesAsked?.[key]) { (S.stylesAsked ||= {})[key] = 1; modelsOf(key).then(list => { if (list.length) (S.styles ||= {})[key] = list; else delete S.stylesAsked[key]; if (S.open && list.length) right(); }); }
+    return got || null;
   }
   async function setModel(k, model) {
     const it = S.items[k];
@@ -2954,31 +2977,94 @@
     for (const [i] of sks) posed(act(i));
     draw(); sideAndTop();
   }
+  // (Part 7, round 2) where a pose's first moment has the Sim: "stand" (on their feet, crouching too), "floor"
+  // (sitting or lying on the floor) or "seat" (hips at a chair's height, feet on the floor in front). The game's
+  // poses don't say, so it's read from the pose itself: the hips' height over the leg's length (1.1 standing, 0.9
+  // and up crouching, about 0.5 on a chair, under 0.2 on the floor), and for a seat the feet out in front, not under
+  // the hips as in a squat. Measured on the game's own 48 (12 Dec): "Sitting cross-legged" and "Lying on the floor"
+  // are on the floor and the rest stand; none sits on a chair, which pose packs can.
+  function poseRest(sk) {
+    const W = M.world(sk), at = n => sk.at[n] !== undefined ? W[sk.at[n]]?.t : null;
+    const th = ["l_thigh", "r_thigh"].map(at), ca = ["l_calf", "r_calf"].map(at), ft = ["l_foot", "r_foot"].map(at);
+    if (![...th, ...ca, ...ft].every(Boolean)) return "stand";
+    const d = (p, q) => M.len(M.sub(p, q)), leg = (d(th[0], ca[0]) + d(ca[0], ft[0]) + d(th[1], ca[1]) + d(ca[1], ft[1])) / 2;
+    if (leg < 0.05) return "stand";
+    const hips = (th[0][2] + th[1][2]) / 2 / leg, out = Math.hypot((ft[0][0] + ft[1][0] - th[0][0] - th[1][0]) / 2, (ft[0][1] + ft[1][1] - th[0][1] - th[1][1]) / 2) / leg;
+    // (round 2 review) knees up, as in a chair: kneeling has the feet out behind and the knees near the floor
+    const knees = (ca[0][2] + ca[1][2]) / 2 / leg;
+    return hips < 0.3 ? "floor" : hips < 0.75 && out > 0.3 && knees > 0.3 ? "seat" : "stand";
+  }
+  // (round 2) the seat a seated pose goes on: the one they're on if it's a seat, else the nearest free seat in the
+  // scene (a sofa's, loveseat's or armchair's before a dining chair), with the first way of sitting there their age
+  // has; null if there's none
+  function seatFor(i) {
+    const a = act(i), r = simRec(i), ways = [...(isKid(a) ? [] : a.stage?.object_poses || []), ...usesOf(a)];
+    const way = use => (r.seat && S.items[r.seat.item]?.use === use && ways.some(p => p[0] === r.stance && p[2] === use && !ALONG.has(p[0])) ? r.stance : "")
+      || ways.find(p => p[2] === use && !ALONG.has(p[0]))?.[0];
+    const fits = it => it && it.stage && !it.rec.hidden && ["sit", "dine"].includes(it.use) && way(it.use);
+    if (r.seat && fits(S.items[r.seat.item])) return {item: r.seat.item, slot: r.seat.slot, pk: way(S.items[r.seat.item].use)};
+    let best = null;
+    S.items.forEach((it, k) => {
+      if (!fits(it)) return;
+      const p = it.rec.place, t = p.turn || 0, c = Math.cos(t), sn = Math.sin(t);
+      it.slots.forEach((sl, n) => {
+        // (round 2 review: a Sim lying along a sofa takes every seat on it, though they're recorded on the middle one)
+        if (S.scene.sims.some((x, j) => j !== i && x.seat?.item === k && (x.seat.slot === n || ALONG.has(x.stance)))) return;
+        const far = Math.hypot(p.x + c * sl[0] - sn * sl[1] - r.place.x, p.y + sn * sl[0] + c * sl[1] - r.place.y) + (it.use === "dine" ? 100 : 0);
+        if (!best || far < best.far) best = {item: k, slot: n, pk: way(it.use), far};
+      });
+    });
+    return best;
+  }
+  // the camera pose a Sim is in, while their pose is still as it put them (to show it chosen in Body pose)
+  const camPoseNow = a => a?.camPose && a.sk && a.camPose.sig === JSON.stringify(a.sk.q) ? a.camPose.key : "";
   // (Part 7) a camera pose (or another from the old Poses list) chosen in Body pose: its first moment as the Sim's
-  // own pose, one step of Undo
+  // own pose. (Round 2) with the seat or stance it was taken in: a seated one on a seat in the scene, if there's a
+  // free one; standing and floor ones off furniture, a step in front of the seat they were on. One step of Undo.
   async function cameraPose(i, key, sel) {
     const a = act(i);
     if (sel) sel.selectedIndex = [...sel.options].findIndex(o => o.defaultSelected);
-    if (!a?.sk || a.busy || simRec(i).locked) return;
+    if (!a?.sk || a.busy || simRec(i).locked || held()) return;
     busy("Getting the pose ready");
     let got;
     try { got = await api(moveQuery(a, `name=${encodeURIComponent(key)}&tick=0`)); } catch (e) { got = {error: e.message}; }
     busy("");
     if (!got?.studio) { S.err = `Couldn't use that pose: ${lc(got?.error || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; return sideAndTop(); }
     const sk = M.skeleton(got.studio);
-    if (act(i) !== a || !a.sk || sk.q.length !== a.sk.q.length) return sideAndTop();
+    if (act(i) !== a || !a.sk || sk.q.length !== a.sk.q.length || simRec(i).locked) return sideAndTop();
+    const rest = poseRest(sk), seat = rest === "seat" ? seatFor(i) : null;
     a.pins = null;
-    await change(["s" + i], () => { a.sk.q = sk.q; a.sk.t = sk.t; simRec(i).hands = ""; });
+    const ok = await change(["s" + i], async () => {
+      const r = simRec(i), stance = seat ? seat.pk : "";
+      const same = r.stance === stance && (seat ? r.seat?.item === seat.item && r.seat?.slot === seat.slot : !r.seat);
+      if (!same) {
+        if (r.seat && !seat) {   // (off the seat: a step in front of it, facing the same way)
+          const t = r.place.turn || 0;
+          r.place.x -= Math.sin(t) * 0.6; r.place.y += Math.cos(t) * 0.6;
+        }
+        r.stance = stance; r.with = ""; r.seat = seat ? {item: seat.item, slot: seat.slot} : null; a.pending = null;
+        if (seat) seatPlace(i);
+        await refresh();
+      }
+      if (act(i) !== a || !a.sk || a.sk.q.length !== sk.q.length) return;
+      // (on a seat, the hips where the seat's own way of sitting has them, so they sit on it)
+      const rt = sk.at.root_trans;
+      if (seat && rt !== undefined && a.start0?.t[rt]) sk.t[rt] = a.start0.t[rt].slice();
+      a.sk.q = sk.q; a.sk.t = sk.t; r.hands = "";
+      a.camPose = {key, sig: JSON.stringify(a.sk.q)};
+    });
+    if (!S.open || act(i) !== a) return;
     posed(a); draw(); sideAndTop();
+    if (ok && rest === "seat" && !seat) toast("No free seat in the scene, so they're posed where they stand. Add one under On furniture.");
   }
   // (Part 7) On furniture, "Add one and put them on it": the piece added under where they stand, turned their way,
   // and the Sim on it in its first seat, all one step of Undo
-  async function addAndSit(i, key, pk) {
+  async function addAndSit(i, key, pk, model = "") {
     const r0 = simRec(i);
     if (!r0 || r0.locked) return sideAndTop();
     let ok = false;
     await change(["items", "s" + i], async () => {
-      const it = await newItem(key);
+      const it = await newItem(key, model);   // (round 2: a crib in the style chosen)
       if (!it) return;
       const r = simRec(i), k = S.scene.items.length - 1, sl = it.slots?.[0];
       if (sl) {   // (its first seat where the Sim stands, so they stay put and face the same way)
@@ -4795,9 +4881,9 @@
     if (!await change(["sims"], async () => {
       const rec = {guid: id, name: ps.name, stance: "", with: "", expr: "", hands: "", seat: null, place: freeSpot(), pose: null, hidden: false, locked: false, photo: id};   // (0.74: drawn at their own age, the photo's: loadPhoto)
       S.scene.sims.push(rec); S.actors.push(newActor(rec));
+      selectNew(["s" + (S.scene.sims.length - 1)]);
       await refresh();
     })) return false;
-    S.sel = ["s" + (S.scene.sims.length - 1)];
     if (S.scene.sims.length === 1) { render(); fit(); }
     sideAndTop();
     return true;
@@ -9613,7 +9699,7 @@
       + `<button type="button" class="sc-ico" id="scLock-${ref}" data-sc-lock="${ref}" aria-pressed="${locked}" title="${locked ? "Unlock" : "Lock"} ${esc(label)}: then it can't be moved or posed" aria-label="${locked ? "Unlock" : "Lock"} ${esc(label)}">${locked ? "Locked" : "Lock"}</button></li>`;
     const sims = S.scene.sims.map((r, i) => {
       const a = act(i);
-      const sub = a.busy ? "Getting ready…" : a.err ? (a.sim ? "Couldn't be drawn" : r.hood && r.hood !== S.scene.hood ? `Not in ${hoodLabel(r.hood)}` : "Not in this neighbourhood") : [r.age ? `${r.age} (shown younger or older)` : a.sim?.age, r.seat ? "on furniture" : "", r.hood && r.hood !== S.scene.hood ? hoodLabel(r.hood) : ""].filter(Boolean).join(" · ");   // (0.22: another neighbourhood's Sim says which)
+      const sub = loading(a) ? "Getting ready…" : a.err ? (a.sim ? "Couldn't be drawn" : r.hood && r.hood !== S.scene.hood ? `Not in ${hoodLabel(r.hood)}` : "Not in this neighbourhood") : [r.age ? `${r.age} (shown younger or older)` : a.sim?.age, r.seat ? "on furniture" : "", r.hood && r.hood !== S.scene.hood ? hoodLabel(r.hood) : ""].filter(Boolean).join(" · ");   // (0.22: another neighbourhood's Sim says which)
       return row("s" + i, r.name || "A Sim", sub, r.hidden, r.locked, r.name.split(" ")[0] || "this Sim");
     }).join("");
     const items = S.scene.items.map((r, k) => row("i" + k, r.label || r.key, S.items[k]?.err ? "Couldn't be drawn" : "", r.hidden, r.locked, (r.label || "piece").toLowerCase())).join("");
@@ -9725,7 +9811,8 @@
   }
   // whether the Sim would topple: their middle (an average of their main joints) outside their feet, standing only
   function balanceHint(a) {
-    if (!a.sk || isPet(a) || a.rec.seat || /^(o-|c-|u-)/.test(a.rec.stance || "")) return "";
+    // (Part 7, round 2: not for a baby, who lies or is held, or a pose sitting or lying on the floor)
+    if (!a.sk || isPet(a) || ageCode(a) === 5 || a.rec.seat || /^(o-|c-|u-)/.test(a.rec.stance || "") || poseRest(a.sk) !== "stand") return "";
     const W = M.world(a.sk), at = b => W[a.sk.at[b]]?.t;
     const lf = at("l_foot"), rf = at("r_foot"), mid = ["pelvis", "spine1", "spine2", "neck", "head"].map(at).filter(Boolean);
     if (!lf || !rf || !mid.length) return "";
@@ -9980,23 +10067,29 @@
       // (Part 7) a piece to add and put them on in one step, in the first way they can use it: a crib for a baby
       const firstUse = use => [...own, ...uses].find(p => p[2] === use && !ALONG.has(p[0]));
       const adds = a.stage && !isPet(a) ? ADD_SEATS.filter(([k, , use]) => (ageCode(a) === 5) === (k === "crib") && firstUse(use)).map(([k, t, use]) => [`+add|${k}|${firstUse(use)[0]}`, t]) : [];
+      // (Part 7, round 2) a baby's crib in each of the game's styles, as the crib's Style list has them (three with
+      // every pack); the sofa, bed and armchair have 22 to 48 styles each, so they're added plain, to change in Style
+      const cribs = adds.length && ageCode(a) === 5 ? styleList("crib") : null;
+      const addGroups = cribs?.length > 1 ? [["Add a crib and lay them in it", cribs.map(([m, t], n) => [`${adds[0][0]}|${n ? m : ""}`, t])]]
+        : adds.length ? [["Add one and put them on it", adds]] : [];
       // (Part 7) the game's camera poses and the rest of the old Poses list, as body poses (each a held moment)
       const mv = isPet(a) || isKid(a) ? null : movesOf(a), camPoses = (Array.isArray(mv) ? mv : []).filter(x => x[1] === "poses");
-      const camGroups = [...new Set(camPoses.map(x => x[2]))];
-      // (0.23) the Pose tab: body pose and hands side by side, the chosen joint, Turn; the rest folded underneath
+      const camGroups = [...new Set(camPoses.map(x => x[2]))], camNow = camPoseNow(a);
+      // (0.23) the Pose tab: body pose and hands, the chosen joint, Turn; the rest folded underneath
       const tPose = a.stage ? (r.locked ? `<p class="hint">Locked: unlock them in In the scene to move or pose them.</p>` : "")
-          + `<div class="sc-two${isPet(a) ? " one" : ""}">` + (a.stage.stances?.length > 1 ? field("Body pose", `<select id="scStance"${dis ? " disabled" : ""}>`
-            + (/^c-/.test(r.stance) ? `<option value="" selected>Couple pose</option>` : r.seat ? `<option value="" selected>On furniture</option>` : "")
-            + a.stage.stances.map(k => `<option value="${esc(k)}"${!/^c-/.test(r.stance) && !r.seat && k === (r.stance || "stand") ? " selected" : ""}>${esc((ageCode(a) === 5 && BABY_POSES[k]) || F3D_STANCES[k] || k)}</option>`).join("")
-            + standUses.map(([k, t]) => `<option value="${esc(k)}"${!r.seat && k === r.stance ? " selected" : ""}>${esc(t)}</option>`).join("")
-            + camGroups.map(g => `<optgroup label="${esc(g)}">${camPoses.filter(x => x[2] === g).map(x => `<option value="move:${esc(x[0])}">${esc(x[3])}</option>`).join("")}</optgroup>`).join("") + `</select>`) : "")
+          // (round 2: Body pose and Hands one above the other, as side by side the column clipped their choices)
+          + `<div class="sc-two one">` + (a.stage.stances?.length > 1 ? field("Body pose", `<select id="scStance"${dis ? " disabled" : ""}>`
+            + (camNow ? "" : /^c-/.test(r.stance) ? `<option value="" selected>Couple pose</option>` : r.seat ? `<option value="" selected>On furniture</option>` : "")
+            + a.stage.stances.map(k => `<option value="${esc(k)}"${!camNow && !/^c-/.test(r.stance) && !r.seat && k === (r.stance || "stand") ? " selected" : ""}>${esc((ageCode(a) === 5 && BABY_POSES[k]) || F3D_STANCES[k] || k)}</option>`).join("")
+            + standUses.map(([k, t]) => `<option value="${esc(k)}"${!camNow && !r.seat && k === r.stance ? " selected" : ""}>${esc(t)}</option>`).join("")
+            + camGroups.map(g => `<optgroup label="${esc(g)}">${camPoses.filter(x => x[2] === g).map(x => `<option value="move:${esc(x[0])}"${x[0] === camNow ? " selected" : ""}>${esc(x[3])}</option>`).join("")}</optgroup>`).join("") + `</select>`) : "")
           + (isPet(a) ? "" : field("Hands", `<select id="scHands"${dis ? " disabled" : ""}>${F3D_HANDS.map(([k, t]) => `<option value="${k}"${k === (r.hands || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`)) + `</div>`
           + (isPet(a) ? "" : holdHtml(a, r, dis))
-          + (seats.length || adds.length ? field("On furniture", `<select id="scSeat"${dis ? " disabled" : ""}><option value="">Not on furniture</option>`
+          + (seats.length || addGroups.length ? field("On furniture", `<select id="scSeat"${dis ? " disabled" : ""}><option value="">Not on furniture</option>`
             + [...new Set(seats.map(x => x[2]))].map(k => `<optgroup label="${esc(S.items[k].label)}${S.items.filter(x => x.label === S.items[k].label).length > 1 ? " " + (S.items.filter((x, n) => n <= k && x.label === S.items[k].label).length) : ""}">`
               + seats.filter(x => x[2] === k).map(([v, t]) => `<option value="${v}"${r.seat && v === `${r.seat.item}|${r.stance}|${r.seat.slot}` ? " selected" : ""}>${esc(t)}</option>`).join("") + `</optgroup>`).join("")
-            + (adds.length ? `<optgroup label="Add one and put them on it">${adds.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("")}</optgroup>` : "") + `</select>`)
-            + (!seats.length && ageCode(a) === 5 ? `<p class="hint">No crib in the scene yet: choose A crib to add one and lay them in it.</p>` : "") : "")
+            + addGroups.map(([g, list]) => `<optgroup label="${esc(g)}">${list.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("")}</optgroup>`).join("") + `</select>`)
+            + (!seats.length && ageCode(a) === 5 ? `<p class="hint">No crib in the scene yet: choose ${cribs?.length > 1 ? "a crib style" : "A crib"} to add one and lay them in it.</p>` : "") : "")
           + (S.tool === "look" ? `<p class="hint">Choose Select or Pose to drag the round handles.</p>` : "")
           + jointHtml(a, dis)
           + turnSlider("scTurn", r.place.turn, `Turn ${r.name}`, dis)
@@ -10008,7 +10101,8 @@
               + `<label class="sc-check"><input type="checkbox" id="scFree"${S.scene.free ? " checked" : ""}> Let joints bend further than a body can</label>`)
             + `<div class="sc-tools"><button type="button" class="btn small" id="scResetPose"${dis || !a.sk ? " disabled" : ""}>Reset pose</button>`
             + (isPet(a) ? "" : `<button type="button" class="btn small" id="scMirrorL" title="Pose the right arm, hand and leg as the left ones"${dis || !a.sk ? " disabled" : ""}>Copy left side to right</button>`
-            + `<button type="button" class="btn small" id="scMirrorR" title="Pose the left arm, hand and leg as the right ones"${dis || !a.sk ? " disabled" : ""}>Copy right side to left</button>`) + `</div>`, false) : "";
+            + `<button type="button" class="btn small" id="scMirrorR" title="Pose the left arm, hand and leg as the right ones"${dis || !a.sk ? " disabled" : ""}>Copy right side to left</button>`) + `</div>`, false)
+        : loading(a) ? `<p class="hint" role="status">Getting ${esc(whoIn(i))} ready…</p>` : "";
       const tMoves = (a.stage && !isPet(a) && !isKid(a) ? movesHtml(si) : "")
         + (a.stage ? fold("sound", "Sound", soundHtml(a, r, dis), !!r.sound) : "")
         + (a.stage && !isPet(a) ? fold("motion", "Copied from a video", motionHtml(a, r, dis), !!r.motion) : "");
@@ -10048,7 +10142,11 @@
     } else if (si.length > 1 && !ii.length) {
       const A = act(si[0]), B = act(si[1]);
       let tTog = "";
-      if (si.length === 2) {
+      const wait = si.filter(i => loading(act(i)));
+      if (wait.length) {   // (Part 7, round 2: selected as they arrive; their choices once they're in)
+        tTog = `<p class="hint" role="status">Getting ${esc(andList(wait.map(whoIn)))} ready…</p>`;
+        head = esc(andList(si.map(whoIn)));
+      } else if (si.length === 2) {
         const [i, j] = si, pairs = pairsFor(A, B), couples = couplesFor(A, B), busyAny = A.busy || B.busy || simRec(i).locked || simRec(j).locked;
         tTog = (couples.length ? field("Couple pose", `<select id="scCouple"${busyAny || playing ? " disabled" : ""}><option value="">None</option>`
             + couples.map(([k, t]) => `<option value="${k}"${k === S.scene.couple && simRec(i).stance === `c-${k}-a` ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`) : "")
@@ -10079,8 +10177,7 @@
       tabs.push(["together", "Together", tTog], ["pose", "Pose", tPose], ["face", "Face", tFace], ["moves", "Moves", anyMoves ? movesHtml(si) : ""]);
     } else if (ii.length === 1 && !si.length) {
       const k = ii[0], r = S.scene.items[k];
-      const styles = S.styles?.[r.key];
-      if (!styles && !S.stylesAsked?.[r.key]) { (S.stylesAsked ||= {})[r.key] = 1; modelsOf(r.key).then(list => { if (list.length) (S.styles ||= {})[r.key] = list; else delete S.stylesAsked[r.key]; if (S.open && list.length) right(); }); }
+      const styles = styleList(r.key);
       head = esc(r.label || r.key);
       tabs.push(["piece", "Furniture", (styles?.length > 1 && !/^cc[0-9a-f]{16}$/.test(r.model || "") && !LOT_MODEL.test(r.model || "") ? field("Style", `<select id="scModel"${r.locked || playing ? " disabled" : ""}>`
           + styles.map(([m, t], n) => `<option value="${n ? esc(m) : ""}"${(n ? m : "") === (r.model || "") ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`) : "")
@@ -10862,15 +10959,15 @@
     if (opts.guids?.length || opts.photos?.length) {   // from Faces, a Sim's page or a household: a new scene with them; (B) photo Sims too, from Babies
       const prev = S.scene && (S.scene.sims.length || S.scene.items.length) ? {doc: sceneDoc(), id: S.id} : null;
       if (!await openDoc(blank())) return;
-      if (opts.guids?.length) await addSims(opts.guids.filter(g => sceneAble(whoOf(g))));
-      for (const id of opts.photos || []) await addPhoto(id);
-      if (opts.kids?.length) { await addKids(opts.kids); render(); fit(); }
-      // (Part 7) everyone who arrived together is selected, with Together open for two or more
-      if (S.open && S.scene.sims.length) {
-        S.sel = S.scene.sims.map((_, i) => "s" + i);
-        if (S.sel.length > 1) { S.rtab = "together"; S.tabSig = S.sel.join() + "|" + (S.lotSel ?? ""); }
-        sideAndTop();
-      }
+      // (Part 7) everyone who arrived together is selected, with Together open for two or more: each as soon as
+      // they're in the scene, still getting ready (round 2), not once they've all loaded
+      S.arriving = true; S.arriveSel = "";
+      try {
+        if (opts.guids?.length) await addSims(opts.guids.filter(g => sceneAble(whoOf(g))));
+        for (const id of opts.photos || []) await addPhoto(id);
+        if (opts.kids?.length) { await addKids(opts.kids); render(); fit(); }
+      } finally { S.arriving = false; }
+      if (S.open) sideAndTop();
       if (prev) toast("Started a new scene.", false, 0, {action: {label: "Back to the last one", run: () => openDoc(prev.doc, prev.id)}});
       return;
     }
@@ -10904,7 +11001,7 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoEyeSpan(v) { PH.eyeSpan = v; }, set photoAvgOverride(v) { PH.avgOverride = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.simsStyle = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, get photoStyle() { return PH.open?.spec?.style || ""; }, get photoHshape() { return PH.open?.spec?.hshape || null; }, get photoSpec() { return PH.open?.spec ? JSON.parse(JSON.stringify(PH.open.spec)) : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, copyDialog, musicVideo, addAndSit, cameraPose, playMove, holdMove, setSetting, soundDialog, speakerOf, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames, gameDance, gameDanceStop, gdSeedKey, gameDanceClip: (i, name, mirror) => gdClip(S.actors[i], name, mirror),
+  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoEyeSpan(v) { PH.eyeSpan = v; }, set photoAvgOverride(v) { PH.avgOverride = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.simsStyle = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, get photoStyle() { return PH.open?.spec?.style || ""; }, get photoHshape() { return PH.open?.spec?.hshape || null; }, get photoSpec() { return PH.open?.spec ? JSON.parse(JSON.stringify(PH.open.spec)) : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, copyDialog, musicVideo, addAndSit, cameraPose, poseRest, balanceHint, playMove, holdMove, setSetting, soundDialog, speakerOf, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames, gameDance, gameDanceStop, gdSeedKey, gameDanceClip: (i, name, mirror) => gdClip(S.actors[i], name, mirror),
     closestHair: async (cv, L, sex, hair, say, keep) => closestHair(Object.assign(keep || {}, {src: cv, L, spec: {sex, hair}}), await headMap(sex), say),   // (0.67, D1: the bench's hairstyle exam; keep: an object given the photo's hair, for hairShape)
     hairShape: async (ph, key, truth) => { const was = PH.hairShape; PH.hairShape = true; try { ph.spec.style = key; return await hairShape(ph, key, truth); } finally { PH.hairShape = was; } },   // (0.67, D3: the bench)
     set photoHairHead(v) { PH.hairHead = v; },

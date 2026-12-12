@@ -433,6 +433,8 @@ body.panel-open .drawer { transform: none; visibility: visible; transition: tran
 .d-title { flex: 1; min-width: 0; }
 .d-title h2 { margin: 0; line-height: 1.25; }
 .d-title p { margin: 3px 0 0; color: var(--muted); font-size: 0.8125rem; }
+.d-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }   /* a heading with a list beside it (Studio's neighbourhoods) */
+.d-title-row select { padding-block: 2px; }
 .x { background: none; border: 0; color: var(--muted); font-size: 1.5rem; line-height: 1; padding: 2px 8px; border-radius: 6px; align-self: flex-start; }
 .x:hover { background: var(--hh); color: var(--ink); }
 .d-actions { display: flex; gap: 6px; padding: 0 18px 4px; flex-wrap: wrap; }
@@ -818,6 +820,10 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .f3d-more { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 4px; display: grid; gap: 8px; }
 .f3d-more[hidden] { display: none; }
 .f3d-more .f3d-field { grid-template-columns: 76px minmax(0, 1fr); }
+.f3d-head h3:focus { outline: none; }
+.f3d-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 4px 0 2px; }
+.f3d-ask .hint { margin: 0; flex: 1 1 16em; }
+.f3d-auto { display: flex; align-items: center; gap: 6px; font-size: 0.8125rem; }
 .f3d-wait { aspect-ratio: 264 / 320; border-radius: 12px; background: color-mix(in srgb, currentColor 7%, transparent); display: flex; align-items: center; padding: 8px; box-sizing: border-box; }
 .f3d-wait .prog { width: 100%; }
 .f3d-wait .prog small { font-size: .6875rem; }
@@ -2134,8 +2140,8 @@ const TOURS = {
     {at: "#treeBtn", title: "Family tree", text: "Anyone's family tree. Click a Sim for their page, or ⤢ for their own tree."},
     {at: "#relBtn", title: "Relationships", text: "Couples, crushes, best friends and enemies across the whole neighbourhood."},
     {at: "#facesBtn", title: "Faces", text: "Any Sim or pet in 3D, as the game saved them, baby to elder. Put a second Sim beside them, or their whole household. <b>Bigger view</b> shows the whole body, poses and the game's animations."},
-    {go: tourPanel({kind: "baby"}), at: "#babyF3d, #dBody", title: "Babies", text: "Pick any two Sims, or one of your couples, to see their children: a possible child in 3D at every age, and the chances for hair, eyes and skin by the game's own rules. <b>Another child</b> rolls again."},
-    {go: tourPanel({kind: "baby"}), at: ".f3d-more, #babyF3d, #dBody", title: "More", text: "Under <b>More</b>: the outfit, possible twins, head poses, real sizes, <b>Create-a-Sim view</b> (its own camera and lights) and which parent each face part comes from."},
+    {go: tourBabies, at: "#babyF3d, #dBody", title: "Babies", text: "Pick any two Sims, or one of your couples, for the chances of hair, eyes and skin by the game's own rules. <b>Show their children in 3D</b> makes a possible child at every age, and <b>Another child</b> rolls again."},
+    {go: tourBabies, at: "#babyF3d .f3d-more-btn, #babyF3d, #dBody", title: "More", text: "Under <b>More</b>: the outfit, possible twins, head poses, real sizes, <b>Create-a-Sim view</b>, which parent each face part comes from, and whether their children in 3D are made for each couple you choose."},
     {at: "#partnerBtn", title: "Find a partner", text: "For a single Sim: who's free, turn-on matches, and what their children could look like."}]},
   hood: {icon: "map", title: "Your neighbourhood", about: "The map, lots, album, stats and guides", steps: [
     {at: "#mapBtn", title: "Map", text: "The neighbourhood drawn from your save. Click a lot for its picture and history; the slider at the bottom goes back through who lived where. <b>Lots</b> at the top lists every lot."},
@@ -6896,19 +6902,34 @@ async function firstBornWire(A, B, fresh) {
   // with a fix, or no shared child, First-Born mode is off
   if (f3dFb[pk] && (st.fix || !fbEldest(A, B))) { f3dFb[pk] = ""; renderPanel(); }
 }
-function renderBabyPanel() {
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("person")}</span><div class="d-title"><h2 id="dName">Babies</h2><p>Two Sims' likely children: hair, eyes, skin and face parts, for any Sims, townies included</p></div>` + closeBtn;
-  $("#dActions").innerHTML = ""; setTabs([]);
-  const sims = simsByGuid();
-  const able = data.sims.filter(x => !x.dead && !x.gone && x.genes?.hair && (x.first || x.last))
+/* The Sims Babies can pair (genes read from the save), households' Sims first, and the couples living in your
+   households, for its quick picks (and the tours, which open Babies on the first couple). */
+function babyAble() {
+  return data.sims.filter(x => !x.dead && !x.gone && x.genes?.hair && (x.first || x.last))
     .sort((a, b) => (a.playable === b.playable ? 0 : a.playable ? -1 : 1) || fullName(a).localeCompare(fullName(b)));
-  if (able.length < 2) { $("#dBody").innerHTML = `<div class="empty"><h2>No genes to work with yet</h2>The tracker reads each Sim's genes from your save. Save in the game and try again.</div>`; return; }
-  // Couples living in your households, for quick picks
+}
+function babyCouples(able = babyAble()) {
   const couples = [], seen = new Set();
   for (const x of able.filter(y => y.playable)) {
     const ptn = partnerOf(x);
     if (ptn && ptn.genes?.hair && !seen.has(x.guid) && !seen.has(ptn.guid)) { seen.add(x.guid); seen.add(ptn.guid); couples.push([x, ptn]); }
   }
+  return couples;
+}
+// (Part 7, round 2) a tour step on Babies: opened on a household couple, so it can point at their children in 3D
+function tourBabies() {
+  if (!data) return;
+  const c = babyCouples()[0];
+  openPanel(c ? {kind: "baby", a: c[0].guid, b: c[1].guid} : {kind: "baby"});
+}
+function renderBabyPanel() {
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("person")}</span><div class="d-title"><h2 id="dName">Babies</h2><p>Any two Sims' likely children, townies included</p></div>` + closeBtn;
+  $("#dActions").innerHTML = ""; setTabs([]);
+  const sims = simsByGuid();
+  const able = babyAble();
+  if (able.length < 2) { $("#dBody").innerHTML = `<div class="empty"><h2>No genes to work with yet</h2>The tracker reads each Sim's genes from your save. Save in the game and try again.</div>`; return; }
+  // Couples living in your households, for quick picks
+  const couples = babyCouples(able);
   if (!panel.a || !sims.get(panel.a)) [panel.a, panel.b] = couples[0] ? [couples[0][0].guid, couples[0][1].guid] : [able[0].guid, able[1].guid];
   const A = sims.get(panel.a), B = sims.get(panel.b);
   const optsIn = list => list.map(x => opt(x.guid, `${fullName(x)} · ${x.age}${x.family_bin ? " · Family Bin" : ""}`, false)).join("");
@@ -6927,7 +6948,8 @@ function renderBabyPanel() {
     const looks = A.genes?.hair && B.genes?.hair ? odds(A, B, "hair").length * odds(A, B, "eyes").length : 0;
     const ch = babyChances(A, B), men = A.gender === "Male" && B.gender === "Male";
     const pairKey = [A.guid, B.guid].sort().join();
-    // (Part 7) their children in 3D, straight under the pair, starting by themselves. First-Born mode (its tick box
+    // (Part 7) their children in 3D, straight under the pair (made on a click, or by themselves once asked for
+    // before: f3dAutoOn). First-Born mode (its tick box
     // is in the First-Born note below): the children are a copy of the couple's eldest child.
     if (!panel.f3d || panel.f3d.pair !== A.guid + B.guid)
       panel.f3d = {pair: A.guid + B.guid, seed: 1 + Math.floor(Math.random() * 1e9), sex: "", style: "", pins: {}, twins: false, firstborn: "", outfit: "everyday", pose: "", expr: ""};
@@ -6973,10 +6995,11 @@ function renderBabyPanel() {
   if (A && B && A.guid !== B.guid && $("#babyF3d")) {
     f3dWire(A, B);
     const st = panel.f3d;
-    // (Part 7) it starts by itself, as Faces does; not for a photo Sim parent (Studio's shell.js: Scene makes theirs)
+    // (Part 7, round 2) it waits for Show their children in 3D; once that's been pressed, later couples start by
+    // themselves (f3dAutoOn); not for a photo Sim parent (Studio's shell.js: Scene makes theirs)
     // (Part 7 review: only once the pair has stayed chosen a moment, so going through the couples doesn't queue a
     // whole family's faces for each one; the server makes one family at a time)
-    if (!st.data && !st.busy && !st.msg && !panel.pa && !panel.pb && !st.soon)
+    if (f3dAutoOn(st) && !st.data && !st.busy && !st.msg && !panel.pa && !panel.pb && !st.soon)
       st.soon = setTimeout(() => { st.soon = 0; if (panel?.f3d === st && !st.data && !st.busy && !st.msg) f3dLoad(A, B); }, 400);
   }
 }
@@ -6995,10 +7018,13 @@ function f3dHtml(A, B) {
     + `<div class="f3d-down" aria-hidden="true"></div>`
     + `<div class="f3d-kids" role="list" style="--n:5">${["Toddler", "Child", "Teen", "Adult", "Elder"].map((a, i) => wait(a, i)).join("")}</div></div>`;
   const failed = st?.msg ? `<p class="hint" role="alert">Couldn't make their children in 3D: ${esc(errReason(st.msg))}. <button class="btn small" id="f3dGo" type="button">Try again</button></p>` : "";
+  // (Part 7, round 2) not asked for yet: the button that makes them, and what it does
+  const ask = !st?.busy && !f3dAutoOn(st) ? `<div class="f3d-ask"><button class="btn primary" id="f3dShow" type="button">Show their children in 3D</button>`
+    + `<p class="hint">A possible child at every age beside the parents, made from the game's own 3D faces.</p></div>` : "";
   return `<section class="f3d-hero" id="babyF3d" aria-labelledby="babyF3dH">`
-    + `<div class="f3d-head"><h3 id="babyF3dH">Their children in 3D</h3></div>`
+    + `<div class="f3d-head"><h3 id="babyF3dH" tabindex="-1">Their children in 3D</h3></div>`
     + (d?.first_born ? `<p class="lead"><b>Likely first baby of your next play session (First-Born Syndrome): a copy of ${esc(simsByGuid().get(st.firstborn)?.first || "their first child")}</b>, drawn from that child's own genes and saved faces. Only boy or girl is rolled again: use Girl or boy to see either.</p>` : "")
-    + `<div id="f3dOut">${d ? "" : failed || waiting}</div><div id="f3dProg"></div>`
+    + `<div id="f3dOut">${d ? "" : failed || ask || waiting}</div><div id="f3dProg"></div>`
     + (!d ? "" : `<div class="f3d-bar f3d-group" role="group" aria-labelledby="f3dGChild"><span class="f3d-glabel" id="f3dGChild">Child</span>`
         + sexSel
         + `<select id="f3dStyle" aria-label="Hairstyle"><option value="">Hair like their ${d.sex === "f" ? "mum" : "dad"}</option>${opts}</select>`
@@ -7021,9 +7047,15 @@ function f3dHtml(A, B) {
           + GEN_REGIONS.map((r, i) => `<label>${esc(r)} <select data-f3d-pin="${i}"><option value="-">Either</option>`
             + [A, B].map(x => `<option value="${x.guid}"${f3dPinOf(st, i) === x.guid ? " selected" : ""}>${esc(x.first)}</option>`).join("") + `</select></label>`).join("")
           + `</div></details>`)
+        + `<label class="f3d-auto"><input type="checkbox" id="f3dAuto"${store.get("f3dAuto", false) === true ? " checked" : ""}> Make their children in 3D for each couple I choose</label>`
         + `</div>`)
     + `<div id="f3dDesc"></div></section>`;
 }
+/* (Part 7, round 2) Babies makes the children in 3D only when asked, with Show their children in 3D. The first press
+   also turns on the f3dAuto setting (the tick box under More), so later couples start by themselves; a setting the
+   player turned off stays off. Once asked for, this couple's are made again by themselves (a new carrier, First-Born
+   mode). */
+const f3dAutoOn = st => !!st?.asked || store.get("f3dAuto", false) === true;
 /* Outfit kinds for the 3D faces: the child wears one picked from the game's catalog at each age (the same
    kind of outfit the game offers in Create-a-Sim), the parents wear their own as the game saved them. */
 /* The game's facial expressions (its "facepose" animations, read by face3d.py): the face's own blend shapes
@@ -7056,7 +7088,17 @@ function f3dWire(A, B) {
   $("#f3dTwins") && ($("#f3dTwins").onchange = e => { st.twins = e.target.checked; f3dLoad(A, B); });
   $("#dBody").querySelectorAll("[data-f3d-pin]").forEach(sel => sel.onchange = () => { st.pins[+sel.dataset.f3dPin] = sel.value; f3dLoad(A, B); });
   const go = () => f3dLoad(A, B);
-  $("#f3dGo") && ($("#f3dGo").onclick = () => { st.msg = ""; renderPanel(); if (!st.busy) go(); });   // (Try again, after an error)
+  // (Try again, after an error; started before drawing, so the places for the faces show rather than the button)
+  $("#f3dGo") && ($("#f3dGo").onclick = () => { st.msg = ""; st.asked = true; if (!st.busy) go(); renderPanel(); });
+  // (Part 7, round 2) Show their children in 3D: these now, and the first press turns on later couples by themselves
+  $("#f3dShow") && ($("#f3dShow").onclick = () => {
+    if (store.get("f3dAuto", null) === null) store.set("f3dAuto", true);
+    st.asked = true; st.msg = "";
+    if (!st.busy) go();
+    renderPanel();
+    $("#babyF3dH")?.focus({preventScroll: true});
+  });
+  $("#f3dAuto") && ($("#f3dAuto").onchange = e => store.set("f3dAuto", e.target.checked));
   $("#f3dRoll") && ($("#f3dRoll").onclick = () => { st.seed = 1 + Math.floor(Math.random() * 1e9); st.oseed = 0; go(); });   // a chosen hairstyle stays
   $("#f3dSex") && ($("#f3dSex").onchange = e => { st.sex = e.target.value; st.style = ""; if (st.data) go(); });
   $("#f3dMoreBtn") && ($("#f3dMoreBtn").onclick = e => {
@@ -10360,7 +10402,7 @@ function renderHelpPanel() {
     <p><b>Relationships</b> lists couples, crushes, love triangles, best friends, enemies and Sims who haven't made a friend yet. Each Sim's <span class="chip">Relationships</span> tab shows how they feel about everyone they know. New crushes, best friends and enemies appear in the Timeline.</p>
     </section>
     <section class="help-topic"><h3>Babies</h3>
-    <p>Click <b>Babies</b> in the side bar (key B), pick any two Sims, townies included (or one of your couples), and <b>Their children in 3D</b> starts by itself: one possible child at every age from toddler to elder, with the parents above. <b>Girl or boy</b>, <b>Hairstyle</b> and <b>Another child</b> change the child; <b>Bigger view</b> shows one face big, head to toe, and <b>Save picture</b> keeps them all as one picture. <b>More</b> has the outfit, <b>Show possible twins</b>, head poses, <b>Real sizes</b>, <b>Create-a-Sim view</b> and which parent each face part comes from.</p>
+    <p>Click <b>Babies</b> in the side bar (key B), pick any two Sims, townies included (or one of your couples), and press <b>Show their children in 3D</b>: one possible child at every age from toddler to elder, with the parents above. After that, each couple you choose gets theirs by itself. <b>Girl or boy</b>, <b>Hairstyle</b> and <b>Another child</b> change the child; <b>Bigger view</b> shows one face big, head to toe, and <b>Save picture</b> keeps them all as one picture. <b>More</b> has the outfit, <b>Show possible twins</b>, head poses, <b>Real sizes</b>, <b>Create-a-Sim view</b>, which parent each face part comes from, and a tick box to turn off making them for each couple.</p>
     <p>Below the faces are the chances for their children's hair and eye colours and their skin, with each parent's genes. It also shows the hidden colours the children could carry, whether the two can try for a baby by the game's rules, children they already have together, how they get on, and how much room their household has (8 Sims at most). The chances are exact: the game's own rules, read from its program and checked against a real birth, applied to the genes in your save (including which parent each face part comes from, and custom colours). What no one can know in advance is which of them the game's dice will land on. The <b>First-Born fix</b> note says whether a mod that fixes First-Born Syndrome (TS2 Extender or Sims2RPC) is in your game's program folder; without one, <b>First-Born mode</b> shows the likely copy of the couple's first child.</p>
     <p><b>Who they might take after</b> shows, for each likely look (hair and eye colour, with its chance), the relatives who share it: the couple's own children first, then the parents, half-brothers and sisters, grandparents, aunts and uncles. You see every life-stage picture the tracker has of them; click one to see it bigger. The game shapes each baby's face from both parents itself, so this is a family resemblance rather than a photo of the baby.</p>
     </section>

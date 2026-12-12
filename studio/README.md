@@ -36,6 +36,23 @@ Create parts) fill the window.
     a photo** shows its steps across the top, with empty boxes saying what goes there, and stays open after Save
     for Put in the game. Saved poses have Use, and every box gives the focus back to the button that opened it.
     Scenes saved before open and look the same (no change to the scene file).
+  - **Round 2** (the owner's changes, 12 Dec):
+    - **Camera poses set the seat or stance too.** The game's poses don't say how they were taken, so Scene reads it
+      from the pose's first moment (`poseRest`): the hips' height over the leg's length, and for a seat the feet out
+      in front, not under the hips as in a squat. On their feet (crouching too), the Sim stands, off any furniture
+      (a step in front of the seat they were on); sitting or lying on the floor, the same, on the floor; at a chair's
+      height, they sit on the seat they're on, else the nearest free sofa, loveseat or armchair seat (a dining chair
+      last), with the hips where that seat's own way of sitting has them. With no free seat they're posed where they
+      stand, and a message says to add one. One step of Undo. Of the game's own 48 poses (measured on the scratch
+      copy, 12 Dec), Sitting cross-legged and Lying on the floor are on the floor and the rest stand; none sits on a
+      chair, which pose packs can. Body pose shows the camera pose chosen until the pose is changed.
+    - **Every crib style in On furniture.** A baby's "Add a crib and lay them in it" lists each of the game's crib
+      styles (three with every pack: Cheap, Canopy classic, Sleigh classic), as the crib's Style list has them. The
+      sofa (48 styles), double bed (22) and armchair (32) stay one plain choice each, to keep the list short; their
+      Style list changes them afterwards.
+    - **Tidying.** Body pose and Hands are one above the other, so neither list is clipped in the panel; the balance
+      hint isn't shown for a baby or a pose on the floor; Sims just added are selected at once (Together open for
+      two or more), listed as getting ready until they're in, and Undo, Remove and other changes wait meanwhile.
 - **Review fixes** (3D plan A, Studio 1.06; 11 Dec), from the Part 5 closing review of Studio since 7.83:
   - **Partner dances** check that the same two Sims are still chosen once the first move has loaded, as two-Sim
     moves do. An Undo meanwhile used to move whoever was then in the second place, and keep that as a step.

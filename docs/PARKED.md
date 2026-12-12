@@ -172,14 +172,14 @@ For the next release that includes Studio; the owner decides when. Take each off
 - **Look-alike scores on GameFaces:** left on the old face model (reason in STAGE_LEDGER, "3D plan B"); moving it
   re-ranks every pair and nothing measures whether the new order is better.
 
-## What's new lines ready (3D plan Part 7: the 3D screens; branch plan-7-screens, waiting for the owner's yes)
+## What's new lines ready (3D plan Part 7: the 3D screens; approved by the owner 12 Dec)
 
 - "Faces and Babies have their own places in the side bar, under Studio, with Scene beside them. Each opens
   straight to its own part."
 - "Faces keeps its choices beside the face. Pose in Scene takes them to Scene, and Their children opens Babies once
   you've picked a second Sim."
-- "Babies shows their children in 3D as soon as you pick a couple, with a bar in each place while the faces are made.
-  The rarer choices are under More."
+- "Babies shows the chances as soon as you choose a couple, and makes their children in 3D when you press Show their
+  children in 3D. After that, each couple you choose gets theirs by itself, which you can turn off under More."
 - "The bigger view shows a bar while the whole body loads. Face the front is now Starting view."
 - "The old Photo studio is gone: Scene does everything it did, and more." (it was only seen with Studio off)
 - "Scene's top bar fits on one row and its panel is always there; in a small window the panel sits under the
@@ -190,6 +190,8 @@ For the next release that includes Studio; the owner decides when. Take each off
 - "Moves plays a dance or move on every Sim you've selected, in step." (Studio)
 - "Copy from a video brings dances, moves and music videos together in one box." (Studio)
 - "A Sim from a photo shows its steps, and stays open after saving so you can put them in the game next." (Studio)
+- "A camera pose sits or stands the Sim as it was taken, on a free seat in the scene when it needs one." (Studio)
+- "A baby's crib can be added in any of the game's crib styles from On furniture." (Studio)
 
 ## Waiting on a later turn (3D plan C: lots)
 
