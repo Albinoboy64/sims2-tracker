@@ -199,6 +199,24 @@ From the Part 6 research (notes G1-G6) and Part 8. Proof: `tools/expected/part9-
   holds a value such as 10045 that isn't known to be money, so the owner chose to leave such numbers out ("Buy something pricey");
   real money wants keep "§N" ("Earn §5,000").
 
+## What's new lines ready (game stability check, approved by the owner 12 Dec)
+
+For the release that includes the game stability check; the owner decides when. Take each off when it's released.
+- "Game stability, at the top of the Downloads check and in the side bar: the memory limit, pink soup and graphics
+  memory for your copy of the game, each saying how sure it is."
+- "After a crash, the tracker explains it from the game's own crash report: where it happened, how much memory was
+  in use, and which files arrived in Downloads the day before, with Set aside and Undo."
+- "Today shows a card after a crash, and the Save check says when the last crash was in that neighbourhood."
+
+## Game stability check: later, each only with the owner's yes
+
+The design is in `docs/STABILITY_PROPOSAL.md` (mock-ups in `docs/stability-proposal/`); the research with every
+source is `stability-research.md` in the plan chat's shared notes folder.
+- Object error logs (`ObjectError_<lot>_t<n>.txt`; layout to check on the Legacy copy first).
+- The Legacy Collection's crashpad dumps (where they go wasn't found).
+- Fixing graphics memory or the 4 GB flag for the player (writes game files, so CLAUDE.md "Safety" applies).
+- Memory in use while playing, read from Windows.
+
 ## Parked by the owner
 
 - **I-GF4: corruption fixes and the lot cleaner** (left out on 3 December 2026). If wanted later: install a file the

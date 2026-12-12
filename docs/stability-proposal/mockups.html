@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Game stability: mock-ups</title>
+<style>
+:root {
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --bg: #f3f3f3; --panel: #ffffff; --panel-2: #fbfbfb; --ink: #1b1b1b; --muted: #5c5c5c; --line: #e0e0e0;
+  --accent: #237a34; --accent-strong: #1b6e2c; --accent-soft: #e5f4e8;
+  --warn: #b54708; --warn-soft: #fff3e2; --danger: #c92a2a; --danger-soft: #fdecec;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--font); }
+.shot { width: 1000px; margin: 24px auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.shot > .cap { background: #2b2b2b; color: #fff; font-size: 12px; padding: 6px 14px; letter-spacing: .02em; }
+.head { display: flex; align-items: center; gap: 12px; padding: 16px 20px 8px; }
+.head .ico { width: 36px; height: 36px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 700; }
+.head h2 { margin: 0; font-size: 20px; font-weight: 600; }
+.head p { margin: 0; color: var(--muted); font-size: 13px; }
+.body { padding: 4px 20px 20px; }
+.btn { display: inline-block; border: 1px solid var(--line); background: var(--panel-2); border-radius: 4px; padding: 3px 10px; font-size: 13px; color: var(--ink); white-space: nowrap; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.link { border: 0; background: none; color: var(--accent-strong); padding: 0; text-decoration: underline; }
+.toolbar { display: flex; gap: 8px; align-items: center; margin: 4px 0 12px; }
+.hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+.banner { padding: 10px 14px; border-radius: 8px; background: var(--warn-soft); color: var(--warn); margin: 0 0 14px; display: flex; gap: 10px; }
+.banner.good { background: var(--accent-soft); color: var(--accent-strong); }
+.banner b { color: inherit; }
+h3.sec { font-size: 16px; margin: 18px 0 6px; display: flex; gap: 8px; align-items: center; }
+.count { background: var(--bg); border-radius: 999px; padding: 0 8px; font-size: 12px; color: var(--muted); font-weight: 400; }
+table.stab { width: 100%; border-collapse: collapse; }
+table.stab td { border-top: 1px solid var(--line); padding: 9px 8px; vertical-align: top; }
+table.stab td.what { width: 150px; font-weight: 600; }
+table.stab td.state { width: 170px; }
+table.stab td.sure { width: 86px; color: var(--muted); font-size: 12.5px; }
+table.stab td.act { width: 92px; text-align: right; }
+.chip { display: inline-block; border-radius: 999px; padding: 0 9px; font-size: 12.5px; border: 1px solid; }
+.chip.ok { color: var(--accent-strong); border-color: var(--accent); background: var(--accent-soft); }
+.chip.note { color: var(--warn); border-color: var(--warn); background: var(--warn-soft); }
+.chip.problem { color: var(--danger); border-color: var(--danger); background: var(--danger-soft); }
+.chip.info { color: var(--muted); border-color: var(--line); background: var(--panel-2); }
+.item { border: 1px solid var(--line); border-left: 4px solid var(--line); padding: 10px 14px; margin: 8px 0; }
+.item.problem { border-left-color: var(--danger); } .item.note { border-left-color: var(--warn); } .item.info { border-left-color: var(--accent); }
+.item h4 { margin: 0 0 4px; font-size: 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.item p { margin: 4px 0; }
+.item .what { color: var(--muted); font-size: 13px; }
+.item ul { margin: 4px 0 4px 18px; padding: 0; }
+.item li { margin: 2px 0; }
+.src { font-size: 12px; color: var(--muted); }
+details { margin-top: 6px; } summary { cursor: pointer; color: var(--accent-strong); font-size: 13px; }
+code, .mono { font: 12.5px/1.5 Consolas, "Cascadia Mono", monospace; }
+.today { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.card { border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
+.card.warn { border-left: 4px solid var(--warn); }
+.card h3 { margin: 0 0 4px; font-size: 15px; }
+.faded { opacity: .45; }
+.rail { display: flex; }
+.rail .side { width: 190px; background: var(--panel-2); border-right: 1px solid var(--line); padding: 14px 10px; font-size: 13px; }
+.rail .side div { padding: 5px 8px; border-radius: 4px; }
+.rail .side .on { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+.rail .side .grp { color: var(--muted); font-size: 11.5px; text-transform: none; margin-top: 10px; }
+.rail .main { flex: 1; }
+</style>
+</head>
+<body>
+
+<!-- 1. Downloads check: the new Game stability summary at the top -->
+<div class="shot" id="m1">
+  <div class="cap">Mock-up 1 · Downloads check, opened from the side bar (Legacy Collection): the new "Game stability" summary sits at the top</div>
+  <div class="rail">
+    <div class="side">
+      <div class="grp">Look after</div>
+      <div>Save check</div>
+      <div class="on">Downloads check</div>
+      <div>Versions &amp; backups</div>
+    </div>
+    <div class="main">
+      <div class="head"><div class="ico">✓</div><div><h2>Downloads check</h2><p>Legacy Collection · Steam</p></div></div>
+      <div class="body">
+        <div class="toolbar"><span class="btn">Check again</span><span class="btn">Go to ▾</span><span class="btn">⋯</span><span class="hint" style="margin:0">Last checked today at 10:14 (took 9 seconds)</span></div>
+        <h3 class="sec">Game stability</h3>
+        <div class="banner">⚠ <div><b>2 things here can make the game crash.</b> Both are in your Downloads folder. Close the game before changing anything.</div></div>
+        <table class="stab">
+          <tr><td class="what">Pink soup</td><td class="state"><span class="chip ok">Fixed</span></td><td>TS2 Extender has the pink soup fix, and the game sees 4,095 MB of graphics memory.</td><td class="sure">Likely</td><td class="act"><span class="btn">More</span></td></tr>
+          <tr><td class="what">Memory limit</td><td class="state"><span class="chip ok">Fine</span></td><td>The game can use up to 4 GB of memory.</td><td class="sure">Sure</td><td class="act"></td></tr>
+          <tr><td class="what">Damaged files</td><td class="state"><span class="chip problem">1 problem</span></td><td>One package is damaged in a way that can crash the game while it loads.</td><td class="sure">Sure</td><td class="act"><span class="btn">Show</span></td></tr>
+          <tr><td class="what">Clashing mods</td><td class="state"><span class="chip problem">1 problem</span></td><td>Two default replacements change the same skin. Only one can work.</td><td class="sure">Sure</td><td class="act"><span class="btn">Show</span></td></tr>
+          <tr><td class="what">Heavy items</td><td class="state"><span class="chip note">Worth a look</span></td><td>14 items have very large textures. Lots of these can cause pink flashing.</td><td class="sure">Likely</td><td class="act"><span class="btn">Show</span></td></tr>
+          <tr><td class="what">Downloads size</td><td class="state"><span class="chip info">For your information</span></td><td>3,812 packages, 4.1 GB. Big folders load slowly and use more memory.</td><td class="sure">Possible</td><td class="act"></td></tr>
+          <tr><td class="what">Game fixes</td><td class="state"><span class="chip ok">Up to date</span></td><td>TS2 Extender 1.0.2 is installed, the latest release.</td><td class="sure">Sure</td><td class="act"></td></tr>
+          <tr><td class="what">Last crash</td><td class="state"><span class="chip note">11 Dec, 22:40</span></td><td>On the Goth lot in Pleasantview. It ran out of memory, most likely.</td><td class="sure">Likely</td><td class="act"><span class="btn">Explain</span></td></tr>
+          <tr><td class="what">Neighbourhoods</td><td class="state"><span class="chip ok">No damage</span></td><td>The save check found nothing in your 4 neighbourhoods.</td><td class="sure">Sure</td><td class="act"></td></tr>
+        </table>
+        <p class="hint">Read from your Downloads folder, the game's own log files and its program file. Nothing was changed. <span class="btn link">More about this</span></p>
+        <h3 class="sec" style="margin-top:22px">Findings <span class="count">27</span></h3>
+        <p class="hint">(The Downloads check's usual tiles and findings follow, as now.)</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 2. The last crash, explained -->
+<div class="shot" id="m2">
+  <div class="cap">Mock-up 2 · "Explain" on the last crash: what the game's own crash report says, in plain words</div>
+  <div class="head"><div class="ico">!</div><div><h2>The last crash</h2><p>From the game's crash report, written as it closed</p></div></div>
+  <div class="body">
+    <div class="item note">
+      <h4>The game closed with an error on Thursday 11 December at 22:40</h4>
+      <ul>
+        <li><b>Where:</b> on the Goth lot (Pleasantview). <span class="src">Sure: the report names them.</span></li>
+        <li><b>Memory:</b> the game was using 3.8 GB of the 4 GB it can have. <span class="src">Sure: the report says so.</span></li>
+        <li><b>So:</b> it most likely ran out of memory. <span class="src">Likely: the game crashes at about 4 GB, from TS2MemCapRemover’s notes.</span></li>
+        <li><b>Where in the program:</b> in the game's own program, not in a mod. <span class="src">Sure.</span></li>
+        <li><b>Running alongside:</b> TS2 Extender and the Steam overlay. <span class="src">Sure: listed in the report.</span></li>
+        <li><b>Changed the day before:</b> 212 files added to Downloads (1.3 GB), mostly in <code>Downloads\Hair</code>. <span class="src">Sure: from the files' dates.</span></li>
+      </ul>
+      <p class="what"><b>What to try:</b> take out what you added on 11 December (Set aside keeps it safe, with Undo), or play a smaller lot. If it keeps happening on this lot, check its Save check.</p>
+      <p><span class="btn">Set aside files added on 11 Dec</span> <span class="btn">Open the Save check</span></p>
+      <details open><summary>Details from the report</summary>
+        <p class="mono">Sims2Exception 2026.12.11 22.40.03.txt · Exception code 0xC0000005 (access violation) · MemoryUsage 3,912,448K · Address 0x006818A5 in Sims2EP9.exe</p>
+      </details>
+    </div>
+    <h3 class="sec">Crashes in the last 30 days <span class="count">3</span></h3>
+    <table class="stab">
+      <tr><td class="what">11 Dec, 22:40</td><td>On the Goth lot · 3.8 GB in use</td><td class="sure">Likely out of memory</td></tr>
+      <tr><td class="what">9 Dec, 19:02</td><td>On the Goth lot · 3.7 GB in use</td><td class="sure">Likely out of memory</td></tr>
+      <tr><td class="what">30 Nov, 14:56</td><td>While the game was starting · 148 MB in use</td><td class="sure">Reason not known</td></tr>
+    </table>
+    <p class="hint">Two crashes at the same place in the program on the same lot: the same problem both times. <span class="src">Sure.</span></p>
+  </div>
+</div>
+
+<!-- 3. Pink soup and graphics memory, by edition -->
+<div class="shot" id="m3">
+  <div class="cap">Mock-up 3 · "Pink soup and graphics memory", as it would read on three different copies of the game</div>
+  <div class="head"><div class="ico">!</div><div><h2>Pink soup and graphics memory</h2><p>Why pink or flashing textures happen, and what to do</p></div></div>
+  <div class="body">
+    <div class="item info">
+      <h4>The pink soup fix is installed <span class="chip ok">Legacy Collection</span></h4>
+      <p>TS2 Extender 1.0.2 has the fix for pink flashing on 64-bit Windows. The game sees 4,095 MB of graphics memory.</p>
+      <p class="what">Its log says your card isn't "in the database". The Legacy Collection no longer uses that list, so that does no harm.</p>
+      <p class="src">Sure: TS2 Extender's version, and the game's own log and Graphics Rules file. The fix: TS2 Extender's release notes (0.8.0 and later).</p>
+    </div>
+    <div class="item problem">
+      <h4>The pink soup fix isn't installed <span class="chip problem">Ultimate Collection</span></h4>
+      <p>Your game can use 4 GB of memory, which is good for big neighbourhoods, but on 64-bit Windows the game then stops drawing some textures once it's using more than 2 GB. That's the pink soup most players see.</p>
+      <p class="what"><b>What to do:</b> install TS2 Extender (Live can do it for you), or TS2MemCapRemover if you use Sims2RPC.</p>
+      <p class="src">Likely: the cause was found by TS2MemCapRemover's author in April 2026, and TS2 Extender includes the same fix.</p>
+    </div>
+    <div class="item note">
+      <h4>Graphics Rules Maker's texture memory is set too high <span class="chip note">Ultimate Collection</span></h4>
+      <p>It's set to 12,010 MB. The game can't use more than 4,095, and its sums go back round past zero, so it actually uses 3,818 MB. A setting of 8,192 would give it 0 MB.</p>
+      <p class="what"><b>What to do:</b> open Graphics Rules Maker, set Texture memory to 2,048, and save. Most guides find 2,048 the steadiest. The tracker doesn't change the setting for you.</p>
+      <p class="src">Sure that it's over the limit: the game's own Graphics Rules file and its log. Likely that 2,048 is best: several community guides.</p>
+    </div>
+    <div class="item problem">
+      <h4>The game can only use 2 GB of memory <span class="chip problem">Original game (discs)</span></h4>
+      <p>Its program isn't marked to use 4 GB, so it crashes once it needs more than about 2 GB: big neighbourhoods and lots of custom content get there quickly.</p>
+      <p class="what"><b>What to do:</b> apply the "4GB Patch" to Sims2EP9.exe, or use Sims2RPC's own 4 GB option, then add the pink soup fix. A Repair in the EA app undoes the patch.</p>
+      <p class="src">Sure: read from the program file. Likely: the 2 GB crash, from community guides.</p>
+    </div>
+    <div class="item problem">
+      <h4>The game thinks your graphics card has 32 MB <span class="chip problem">Original game (discs)</span></h4>
+      <p>The game couldn't read your card's memory, so it fell back to 32 MB. Textures turn pink or flash once a lot gets busy.</p>
+      <p class="what"><b>What to do:</b> install Graphics Rules Maker and set Texture memory to 2,048.</p>
+      <p class="src">Sure: the game's log says "Texture memory: 32MB &lt;&lt;OVERRIDE&gt;&gt;", the game's own fallback.</p>
+    </div>
+  </div>
+</div>
+
+<!-- 4. Today, and the Save check link -->
+<div class="shot" id="m4">
+  <div class="cap">Mock-up 4 · Today, after a crash (only then), and the line it adds to the Save check of the neighbourhood the crash happened in</div>
+  <div class="head"><div class="ico">◷</div><div><h2>Today</h2><p>Before you play Pleasantview</p></div></div>
+  <div class="body today">
+    <div class="card warn">
+      <h3>The game crashed last time you played</h3>
+      <p>Thursday at 22:40, on the Goth lot. It most likely ran out of memory: 212 files were added to Downloads the day before.</p>
+      <p><span class="btn primary">Open game stability</span> <span class="btn">Not now</span></p>
+    </div>
+    <div class="card faded"><h3>Up next</h3><p>The Goth household · last played 2 days ago</p></div>
+  </div>
+  <div class="head" style="border-top:1px solid var(--line)"><div class="ico">✓</div><div><h2>Save check</h2><p>Pleasantview: signs of damage. It only reads your files.</p></div></div>
+  <div class="body">
+    <div class="banner good">✓ <div><b>No problems found</b> in Pleasantview.</div></div>
+    <p class="hint">The game last crashed on a lot in this neighbourhood (11 December). That doesn't look like damage to the save. <span class="btn link">Game stability</span></p>
+  </div>
+</div>
+
+</body>
+</html>

@@ -12,7 +12,7 @@ import server
 UNKNOWN = "9~X999"
 GET_ROUTES = ["/api/ccarchive", "/api/ccscan", "/api/ccscan/item", "/api/ccsources", "/api/ccsources/pictures", "/api/games",
               "/api/health", "/api/hoods", "/api/live", "/api/mods", "/api/mods/pending", "/api/options", "/api/phone",
-              "/api/phone/qr.svg", "/api/ping", "/api/progress", "/api/search?q=Ann", "/api/status", "/api/update",
+              "/api/phone/qr.svg", "/api/ping", "/api/progress", "/api/search?q=Ann", "/api/stability", "/api/status", "/api/update",
               "/api/versions", "/favicon.ico", "/"]
 HOOD_GETS = ["/api/cc/{h}", "/api/challenges/{h}", "/api/export/{h}.xlsx", "/api/face/{h}/0000a001.jpg", "/api/hood/{h}",
              "/api/hood/{h}/stamp", "/api/hood/{h}/history", "/api/hood/{h}/image.png", "/api/hood/{h}/health",
@@ -23,7 +23,7 @@ HOOD_GETS = ["/api/cc/{h}", "/api/challenges/{h}", "/api/export/{h}.xlsx", "/api
 # search of this PC's folders), /api/quit (closes the server), /api/phone (opens a port to the home network) and
 # /api/game/focus (can move focus between windows on this desktop).
 POST_ROUTES = ["/api/backup-settings", "/api/ccarchive", "/api/ccscan", "/api/ccsources", "/api/ccupdate", "/api/clientlog",
-               "/api/gamemods", "/api/games", "/api/mods", "/api/mods/order", "/api/oldcopies", "/api/update", "/api/versions",
+               "/api/gamemods", "/api/games", "/api/mods", "/api/mods/order", "/api/oldcopies", "/api/stability", "/api/update", "/api/versions",
                "/api/locations/999999"]
 POST_NOT_SENT = {"/api/shortcuts", "/api/rescan", "/api/quit", "/api/phone", "/api/locations/add", "/api/game/focus"}
 HOOD_POSTS = ["/api/notes/{h}", "/api/looks/{h}", "/api/goal/{h}", "/api/journal/{h}", "/api/prefs/{h}", "/api/rotation/{h}",

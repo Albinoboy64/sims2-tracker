@@ -15,7 +15,9 @@ The readers, and what each may raise (what its callers catch):
 - neighbourhoods: sims2data.load_neighborhood and hoodmap.read_map (ValueError, OSError), health.check_neighborhood
   (nothing);
 - backups: savebackup.read_backup (ValueError, zipfile.BadZipFile), hoodversions.extract_backup (the same);
-- the Live link's files: live.read, bridge.read_live, read_sessions, read_events, read_notes (nothing).
+- the Live link's files: live.read, bridge.read_live, read_sessions, read_events, read_notes (nothing);
+- the game's logs and program file (game stability): stability.read_config_log, graphics_memory, read_crash and
+  large_address_aware (nothing).
 """
 import argparse
 import io
@@ -253,6 +255,23 @@ def check_live(user_dir):
         timed(f"bridge.{name}", lambda: getattr(bridge, name)(user_dir))
 
 
+def check_logs(user_dir, exe=None):
+    import stability
+    for p, _ in timed("stability.config_logs", lambda: stability.config_logs(user_dir)):
+        cfg = timed("stability.read_config_log", lambda: stability.read_config_log(p))
+        if cfg is not None and not isinstance(cfg, dict):
+            raise Finding(f"stability.read_config_log gave {cfg!r}")
+        timed("stability.graphics_memory", lambda: stability.graphics_memory(cfg))
+    for p, _ in timed("stability.crash_reports", lambda: stability.crash_reports(user_dir)):
+        r = timed("stability.read_crash", lambda: stability.read_crash(p))
+        if r is not None and not isinstance(r, dict):
+            raise Finding(f"stability.read_crash gave {r!r}")
+    if exe:
+        got = timed("stability.large_address_aware", lambda: stability.large_address_aware(exe))
+        if got not in (True, False, None):
+            raise Finding(f"stability.large_address_aware gave {got!r}")
+
+
 # ---------------------------------------------------------------- runs
 
 def zip_hood(folder, code):
@@ -350,14 +369,34 @@ class Run:
             self._case("live", go)
             shutil.rmtree(os.path.join(self.tmp, f"c{self.n}"), ignore_errors=True)
 
+    def logs(self, seeds, cases):
+        """`seeds`: {file name in Logs (or "program.exe" for the game's program header): bytes}; each case damages one."""
+        names = sorted(seeds)
+        for k in range(cases):
+            files = dict(seeds)
+            name = names[k % len(names)]
+            files[name] = mutate(files[name], self.rnd)
+
+            def go():
+                exe = None
+                for n, data in files.items():
+                    p = self._write(f"user/Logs/{n}" if n != "program.exe" else "program.exe", data)
+                    if n == "program.exe":
+                        exe = p
+                check_logs(os.path.join(self.tmp, f"c{self.n}", "user"), exe)
+            self._case("logs", go)
+            shutil.rmtree(os.path.join(self.tmp, f"c{self.n}"), ignore_errors=True)
+
 
 def _read(p, limit=64 << 20):
     with open(p, "rb") as f:
         return f.read(limit)
 
 
-def from_folder(folder, cases, seed):
-    """Seeds from a copy of a game's user folder; returns the Run (closed)."""
+def from_folder(folder, cases, seed, exe=None):
+    """Seeds from a copy of a game's user folder (and the first 4 KB of the game's program, if given); returns the
+    Run (closed)."""
+    exe_head = _read(exe, 4096) if exe else None
     rnd = random.Random(seed)
     run = Run(seed)
     try:
@@ -393,6 +432,16 @@ def from_folder(folder, cases, seed):
                       if os.path.isfile(os.path.join(live_dir, n))}
         if live_files:
             run.live(live_files, cases)
+        logs_dir = os.path.join(folder, "Logs")
+        try:
+            log_files = {n: _read(os.path.join(logs_dir, n), 1 << 20) for n in sorted(os.listdir(logs_dir))
+                         if n.lower().endswith("-config-log.txt") or (n.startswith("Sims2Exception") and n.endswith(".txt"))}
+        except OSError:
+            log_files = {}
+        if exe_head:
+            log_files["program.exe"] = exe_head
+        if log_files:
+            run.logs(log_files, cases)
         print(f"{run.n} damaged files in {time.monotonic() - t:.0f} s: {run.tried}", flush=True)
     finally:
         run.close()
@@ -404,8 +453,9 @@ def main():
     ap.add_argument("folder")
     ap.add_argument("--cases", type=int, default=400)
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--exe", help="the game's program (only its first 4 KB are read)")
     a = ap.parse_args()
-    run = from_folder(a.folder, a.cases, a.seed)
+    run = from_folder(a.folder, a.cases, a.seed, a.exe)
     for f in run.found:
         print("FOUND", f)
     print(f"{len(run.found)} found")
