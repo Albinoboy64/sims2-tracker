@@ -492,7 +492,7 @@ def local_time(when):
 
 def added_before(downloads, until, hours=24):
     """Files that arrived in Downloads (copied, downloaded or unpacked there) in the `hours` before `until` (seconds
-    since 1970): {"count", "bytes", "folder" (the subfolder most of them are in, or ""), "files": up to 50 relative
+    since 1970): {"count", "bytes", "folder" (the subfolder most of them are in, or ""), "files": up to 500 relative
     paths, newest first, "partial": True when the folder was too big to look at all of}. Arrival is the file's
     creation time on this PC, which a copy or download sets and an edit doesn't. Lists folders and reads file dates
     only."""
@@ -521,7 +521,7 @@ def added_before(downloads, until, hours=24):
         return out
     hits.sort(reverse=True)
     out["count"], out["bytes"] = len(hits), sum(h[2] for h in hits)
-    out["files"] = [h[1] for h in hits[:50]]
+    out["files"] = [h[1] for h in hits[:500]]   # (what Set aside takes at once)
     tops = {}
     for _, rel, _ in hits:
         top = rel.replace("\\", "/").split("/")[0] if ("/" in rel.replace("\\", "/")) else ""

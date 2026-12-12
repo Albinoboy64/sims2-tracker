@@ -455,3 +455,85 @@ class CrashWords(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Route(unittest.TestCase):
+    """GET and POST /api/stability on a made-up game folder and install in a temporary folder (never the real game)."""
+    def setUp(self):
+        import json
+        from unittest import mock
+        import helpers as H
+        import face3d
+        import server
+        self.json = json
+        self.case = H.TempCase("setUp")
+        self.case.setUp()
+        self.addCleanup(self.case.tearDown)
+        game = self.case.game
+        os.makedirs(os.path.join(game, "Logs"))
+        os.makedirs(os.path.join(game, "Downloads", "Hair"))
+        with open(os.path.join(game, "Downloads", "Hair", "new.package"), "wb") as f:
+            f.write(b"x" * 100)
+        self.install = os.path.join(self.case.tmp, "The Sims 2 Legacy Collection")
+        tsbin = os.path.join(self.install, "EP9", "TSBin")
+        os.makedirs(tsbin)
+        with open(os.path.join(tsbin, "Sims2EP9.exe"), "wb") as f:
+            f.write(pe_header(0x0122))
+        for n in ("TS2Extender.asi", "wininet.dll"):
+            open(os.path.join(tsbin, n), "wb").close()
+        import time
+        now = time.localtime(time.time() + 60)   # after the Downloads file below arrived
+        self.crash = "Sims2Exception %04d.%02d.%02d %02d.%02d.%02d.txt" % now[:6]
+        with open(os.path.join(game, "Logs", self.crash), "w", encoding="utf-8") as f:
+            f.write(crash_text(mem=3912448, prefix="N001", lot="Goth Residence"))
+        with open(os.path.join(game, "Logs", "PC-config-log.txt"), "w", encoding="utf-8") as f:
+            f.write(LEGACY_LOG.replace("activeDeviceNum 1", "activeDeviceNum 0"))
+        for target, value in ((face3d, "install_for"), (server, "game_start_time")):
+            p = mock.patch.object(target, value, (lambda loc: self.install) if value == "install_for" else (lambda: None))
+            p.start()
+            self.addCleanup(p.stop)
+        self.httpd = self.case.start_server()
+
+    def call(self, method, path, body=None):
+        import http.client
+        c = http.client.HTTPConnection("127.0.0.1", self.httpd.server_address[1], timeout=30)
+        c.request(method, path, None if body is None else self.json.dumps(body),
+                  {"Host": f"127.0.0.1:{self.httpd.server_address[1]}", "Content-Type": "application/json"})
+        r = c.getresponse()
+        data = r.read()
+        c.close()
+        return r.status, self.json.loads(data or b"null")
+
+    def test_reads_everything_and_remembers_what_was_seen(self):
+        code, got = self.call("GET", f"/api/stability?instance={self.case.inst}")
+        self.assertEqual(code, 200)
+        self.assertEqual((got["edition"], got["laa"], got["running"], got["seen"]), ("legacy", True, False, None))
+        rows = {r["id"]: r["level"] for r in got["graphics"]}
+        self.assertEqual(rows.get("memory_4gb"), "ok")
+        self.assertEqual(rows.get("pink_fix"), "note", "TS2 Extender without a known version: never called missing")
+        self.assertEqual(got["gfx"]["mb"], 4095)
+        last = got["last"]
+        self.assertEqual((last["file"], last["near_limit"], last["where"]), (self.crash, True, "on Goth Residence"))
+        self.assertEqual(last["added"]["count"], 1)
+        self.assertEqual(last["added"]["folder"], "Hair")
+        self.assertEqual(len(got["crashes"]), 1)
+        self.assertEqual(self.call("POST", "/api/stability", {"instance": self.case.inst, "seen": self.crash})[0], 200)
+        self.assertEqual(self.call("GET", f"/api/stability?instance={self.case.inst}")[1]["seen"], self.crash)
+
+    def test_while_the_game_runs_the_last_answer_is_shown_again(self):
+        from unittest import mock
+        import server
+        self.call("GET", f"/api/stability?instance={self.case.inst}")
+        os.remove(os.path.join(self.case.game, "Logs", self.crash))
+        with mock.patch.object(server, "game_start_time", lambda: 1.0):
+            code, got = self.call("GET", f"/api/stability?instance={self.case.inst}")
+        self.assertEqual((code, got["running"], got["last"]["file"]), (200, True, self.crash))
+        self.assertIsNone(self.call("GET", f"/api/stability?instance={self.case.inst}")[1]["last"], "read again once closed")
+
+    def test_refuses_what_the_page_never_sends(self):
+        self.assertEqual(self.call("GET", "/api/stability?instance=x")[0], 400)
+        self.assertEqual(self.call("GET", "/api/stability?instance=999")[0], 404)
+        for body in ({}, {"instance": self.case.inst}, {"instance": self.case.inst, "seen": "../../x.txt"},
+                     {"instance": "1", "seen": self.crash}):
+            self.assertEqual(self.call("POST", "/api/stability", body)[0], 400, body)
+        self.assertEqual(self.call("POST", "/api/stability", {"instance": 999, "seen": self.crash})[0], 404)

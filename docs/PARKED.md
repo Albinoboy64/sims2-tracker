@@ -358,21 +358,23 @@ From the Part 6 research (notes G1-G6). Nothing here is built.
 - **Age in days** (person data 92 holds the days lived in earlier stages; with the countdown and the bar that gives
   a Sim's whole age in Sim days).
 
-## Game stability check: waiting on the owner (12 Dec 2026)
+## What's new lines ready (game stability check, approved by the owner 12 Dec)
 
-The owner asked for warnings when the game is likely to crash or show pink soup, with plain reasons, tied into the
-Downloads check. The design is in `docs/STABILITY_PROPOSAL.md` (mock-ups in `docs/stability-proposal/`); the
-research with every source is `stability-research.md` in the plan chat's shared notes folder.
-- Built so far, on branch `stability-check` (not on main): `stability.py`, read only. It reads the game's config
-  log (graphics memory, Graphics Rules Maker's setting and how the game's 32-bit sum wraps it), its crash reports
-  (`Logs\Sims2Exception <date>.txt`), the program's 4 GB flag, and which pink soup fix sits next to the game. It also
-  words the graphics and crash findings. Tests: `tests\test_stability.py`, and a "logs" kind in `tools\reader_fuzz.py`.
-- Waiting on the owner: approval of the design; where it lives (the Downloads check only, or also its own side bar
-  entry); whether Today shows a card after a crash. No screen shows any of it yet.
-- Later, each only with the owner's yes: object error logs (`ObjectError_<lot>_t<n>.txt`; layout to check on the
-  Legacy copy first); the Legacy Collection's crashpad dumps (where they go wasn't found); fixing graphics memory or
-  the 4 GB flag for the player (writes game files, so CLAUDE.md "Safety" applies); memory in use while playing, read
-  from Windows.
+For the release that includes the game stability check; the owner decides when. Take each off when it's released.
+- "Game stability, at the top of the Downloads check and in the side bar: the memory limit, pink soup and graphics
+  memory for your copy of the game, each saying how sure it is."
+- "After a crash, the tracker explains it from the game's own crash report: where it happened, how much memory was
+  in use, and which files arrived in Downloads the day before, with Set aside and Undo."
+- "Today shows a card after a crash, and the Save check says when the last crash was in that neighbourhood."
+
+## Game stability check: later, each only with the owner's yes
+
+The design is in `docs/STABILITY_PROPOSAL.md` (mock-ups in `docs/stability-proposal/`); the research with every
+source is `stability-research.md` in the plan chat's shared notes folder.
+- Object error logs (`ObjectError_<lot>_t<n>.txt`; layout to check on the Legacy copy first).
+- The Legacy Collection's crashpad dumps (where they go wasn't found).
+- Fixing graphics memory or the 4 GB flag for the player (writes game files, so CLAUDE.md "Safety" applies).
+- Memory in use while playing, read from Windows.
 
 ## Parked by the owner
 

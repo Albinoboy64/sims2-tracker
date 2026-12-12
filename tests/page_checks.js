@@ -3467,6 +3467,58 @@
         ok(!/<img/.test(describe(c)), "unescaped in " + c.field + ": " + describe(c));
     });
 
+    await check("Game stability: Downloads check section, Today card, Save check line and side bar", async () => {
+      await closeAll();
+      const real = window.api, inst = hoods.find(h => h.id === current).instance, folder = current.split("~")[1], seen = [];
+      const t = Date.now() / 1000 - 3600, bad = `<img src='x' onerror="window.__pwned=1">`;
+      const crash = {file: "Sims2Exception 2026.12.11.14.56.00.txt", t, recent: true, where: `on ${bad} (${data.name})`, prefix: folder,
+                     memory: 3.8 * 2 ** 30, limit_gb: 4, near_limit: true, inside: null, inside_kind: "game", alongside: [bad],
+                     likely: "it most likely ran out of memory", complete: true, same_before: true, code: "0xC0000005", code_name: "Access violation",
+                     module: "Sims2EP9.exe", offset: "0001:00123456", added: {count: 2, bytes: 3e6, folder: "Hair", files: ["Hair/a.package", bad], partial: false}};
+      let running = false;
+      const answer = () => ({edition: "legacy", edition_name: "The Sims 2 Legacy Collection", installed: true, laa: true, running, seen: seen.at(-1) || null,
+        graphics: [{id: "memory_4gb", level: "ok", sure: "sure", title: "The game can use 4 GB", detail: "It has the large-address flag.", advice: "", sources: []},
+                   {id: "pink_fix", level: "problem", sure: "likely", title: "The pink soup fix isn't installed", detail: bad, advice: "Install TS2 Extender.",
+                    sources: [{name: "TS2 Extender", url: "https://github.com/LazyDuchess/TS2-Extender"}]}],
+        crashes: [crash, {...crash, file: "Sims2Exception 2026.12.10.10.00.00.txt", t: t - 86400, near_limit: false, inside: "x.asi", inside_kind: "mod"}], last: crash});
+      window.api = async (p, b) => p === "/api/stability" ? (seen.push(b.seen), {ok: true}) : p.startsWith("/api/stability?") ? answer() : real(p, b);
+      try {
+        Object.keys(stabCache).forEach(k => delete stabCache[k]);
+        ok(q("#stabBtn")?.closest(".rail-group")?.contains(q("#ccBtn")), "Game stability sits under Look after, beside the Downloads check");
+        openPanel({kind: "today"});
+        await until(() => q("#todayCrash") && !q("#todayCrash").hidden, "the crash card on Today");
+        ok(/crashed recently/.test(q("#todayCrash h3").textContent) && /ran out of memory/.test(q("#todayCrash").textContent), "it says what happened");
+        q("#todayCrash [data-stab-later]").click();
+        await until(() => seen.length === 1, "Not now remembered");
+        eq(seen[0], crash.file, "the crash put off is the one shown");
+        ok(q("#todayCrash").hidden, "Not now hides the card");
+        await closeAll();
+        openPanel({kind: "today"});
+        await sleep(300);
+        ok(q("#todayCrash")?.hidden !== false, "a seen crash doesn't come back");
+        await closeAll();
+        openPanel({kind: "health"});
+        await until(() => q("#dBody .h-crash [data-h-stab]"), "the Save check's line about the crash");
+        q("#dBody .h-crash [data-h-stab]").click();
+        await until(() => ccOpen() && q("#ccStab"), "the Downloads check at Game stability", 20000);
+        await until(() => q("#ccStab").contains(document.activeElement) || q("#ccStabCrash")?.contains(document.activeElement), "focus on the crash");
+        const sec = q("#ccStab");
+        eq(sec.querySelectorAll(".stab-row").length, 2, "one row per finding");
+        ok(/Problem/.test(sec.querySelector('[data-stab-row="pink_fix"] .lvl').textContent) && /likely/.test(sec.querySelector('[data-stab-row="pink_fix"] .stab-sure').textContent), "each row says how sure");
+        ok(sec.querySelector('[data-stab-row="pink_fix"] a[href^="https://github.com/"][rel~="noopener"]'), "sources are named links");
+        ok(/3\.8 GB of the 4 GB/.test(sec.textContent) && /same place/.test(sec.textContent), "memory and a repeat are explained");
+        ok(sec.querySelector("[data-stab-aside]") && /these 2 files/.test(sec.querySelector("[data-stab-aside]").textContent), "Set aside for the files that arrived the day before");
+        ok(sec.querySelector(`[data-stab-hood="${current}"]`), "a way to this neighbourhood's Save check");
+        ok(qa("#ccBody .cc-go [data-cc-jump]").some(b => b.dataset.ccJump === "ccStab"), "Go to lists Game stability");
+        running = true;
+        Object.keys(stabCache).forEach(k => delete stabCache[k]);
+        ccStab = await stabLoad(inst); renderCc();
+        ok(!q("#ccStab [data-stab-aside]") && /game is open/.test(q("#ccStab").textContent), "nothing to move while the game is open");
+        ok(!window.__pwned && !q("#ccStab img"), "names from the report are shown as text");
+      } finally { window.api = real; Object.keys(stabCache).forEach(k => delete stabCache[k]); ccStab = null; }
+      await closeAll();
+    });
+
     await check("audit PG1: Undo only changes the neighbourhood it was done in", async () => {
       const was = current;
       let ran = 0;

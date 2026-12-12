@@ -1158,6 +1158,13 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   the still poses are drawn without bones. In Studio's Scene, Stop
   fades back.
 
+- **Game stability** reads only what the game leaves behind. Graphics memory comes from the log the game rewrites
+  each time it starts, so it shows the last start. Crashes come from the game's own crash reports
+  (`Logs\Sims2Exception <date>.txt`); the Legacy Collection's other crash dumps aren't read, because where it puts
+  them wasn't found. "Arrived in the day before" uses each file's creation date on this PC: a file moved from
+  another folder on the same drive keeps its old date, so it isn't listed. No guide confirms whether the
+  Ultimate Collection has the 4 GB flag, so the tracker reads it from the program itself.
+
 ## If something isn't right
 
 - **The page says the tracker has stopped:** open Sims 2 Tracker again.
@@ -1230,6 +1237,18 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   strip on the street side the lot's rotation gives; roofs have no texture
   coordinates of their own and use the ground's. Mirrored onto the map (checked
   against the game's photos of the lots).
+- Game stability (`stability.py`, read only): the game writes `Logs\<PC name>-config-log.txt` each time it starts.
+  On the Ultimate Collection and the discs it holds Graphics Rules Maker's block and a "Texture memory" line; the
+  Legacy Collection writes neither and prints the card as `<<NOT FOUND IN DATABASE!>>`, which is harmless there
+  because its Graphics Rules.sgr no longer looks cards up. The rules work out `$textureMemory * 1024 * 1024` in
+  32 bits, so a setting of 4096 MB or more wraps round (12010 becomes 3818; 4096 and 8192 become 0), and the
+  Ultimate Collection's rules fall back to 32 MB when a card isn't known. A crash report
+  (`Sims2Exception yyyy.mm.dd hh.mm.ss.txt`) gives the error code, the memory in use, the neighbourhood and lot,
+  the program part it stopped in and every part loaded. The 4 GB flag is bit 0x0020 of the program's header.
+  Pink soup comes from objects stored above 2 GB once the game can use 4 GB (TS2MemCapRemover's findings, April
+  2026); TS2 Extender fixes it from 0.8.0. Which files arrived before a crash comes from their creation dates. The
+  page reads it all through `/api/stability`, never while the game runs (it shows what it read before), and
+  each crash report is read once.
 - How the custom content checker works: it reads each package's index, and the
   parts it needs (behaviour resources in shared groups, OBJD IDs, materials,
   textures, property sets, 3IDR lists and the links at the start of each 3D

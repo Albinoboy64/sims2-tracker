@@ -62,6 +62,7 @@ import hoodversions
 import safefile
 import savebackup
 import sims2data
+import stability
 import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
@@ -1458,6 +1459,10 @@ class App:
         self.progress = {}
         self.parts, self.cc_lock = None, threading.Lock()   # the game's hair and clothes, for the custom content check
         self.cc_done = {}   # hood -> (time.monotonic() when it finished, result): handed to a page that asked while it ran
+        # Game stability (stability.py): the last answer per game folder (shown again while the game runs, so nothing
+        # is read then), crash reports read once each by (path, size, modified time), and what arrived in Downloads
+        # before each crash, worked out once.
+        self.stab_last, self.stab_reports, self.stab_added, self.stab_lock = {}, {}, {}, threading.Lock()
         self.quitting, self.quit_lock = False, threading.Lock()   # request_quit: closing once nothing is busy
         self.must_close = False   # closing for an update: a reopened window doesn't call it off
         self.ccjobs, self.ccjob_lock = {}, threading.Lock()   # game folder (instance id) -> its latest full check
@@ -3312,6 +3317,85 @@ class Handler(BaseHTTPRequestHandler):
                      **{k: v for k, v in job.items() if k != "stop"},
                      **({"elapsed": round(time.time() - job["started"], 1)} if job.get("state") == "running" and job.get("started") else {})}
 
+    # ---------- game stability (read only; see stability.py) ----------
+    STAB_DAYS = 30      # crashes listed from the last 30 days
+    STAB_MAX = 10       # at most this many crash reports read
+
+    def _stab_report(self, path):
+        try:
+            st = os.stat(path)
+        except OSError:
+            return None
+        key = (path, st.st_size, st.st_mtime_ns)
+        got = self.app.stab_reports.get(key)
+        if got is None:
+            if len(self.app.stab_reports) > 200:
+                self.app.stab_reports.clear()
+            got = self.app.stab_reports[key] = stability.read_crash(path) or {}
+        return got or None
+
+    def _stability(self, inst_id):
+        """The game stability answer for one game folder: {"edition", "edition_name", "graphics": rows, "crashes": [...]
+        (newest first, last 30 days), "last": the newest crash (any age) with what arrived in Downloads the day
+        before, "seen": the last crash the player has seen, "running": the game is open (the last answer is shown
+        again, nothing read), "checked"}."""
+        inst = next((i for i in self.store.instances() if i["id"] == inst_id), None)
+        if not inst:
+            return 404, {"error": "That game folder isn't known to the tracker."}
+        running = bool(self.watcher.game_running or game_start_time() is not None)
+        with self.app.stab_lock:
+            kept = self.app.stab_last.get(inst_id)
+            if running and kept:
+                return 200, {**kept, "running": True, "seen": self.store.setting(f"stability_seen:{inst_id}")}
+            out = self._stability_read(inst, running)
+            self.app.stab_last[inst_id] = out
+        return 200, {**out, "running": running, "seen": self.store.setting(f"stability_seen:{inst_id}")}
+
+    def _stability_read(self, inst, running):
+        user_dir = inst["path"]
+        gm = self._first_born(location=user_dir)
+        install = gm.get("install")
+        kind = gamemods.install_kind(install) if install else "unknown"
+        edition = kind.split("-")[0]
+        exe = None
+        if install:
+            from ts2gen import rig as _rig
+            exe = _rig.game_exe(install) or discovery.game_exe(install)
+        laa = stability.large_address_aware(exe) if exe else None
+        logs = stability.config_logs(user_dir)
+        gfx = stability.graphics_memory(stability.read_config_log(logs[0][0])) if logs else None
+        fix = stability.pink_fix(gm) if install else {}
+        rows = stability.graphics_findings(edition, gfx, laa, fix) if install or gfx else []
+        names = {h["folder"]: h["name"] for h in self.store.hoods() if h.get("instance") == inst["id"]}
+        crashes, cutoff = [], time.time() - self.STAB_DAYS * 86400
+        reports = stability.crash_reports(user_dir)
+        prev = None
+        for path, when in reversed(reports[:self.STAB_MAX]):   # oldest first, so "the same as before" can be said
+            r = self._stab_report(path)
+            if not r:
+                continue
+            t = stability.local_time(when)
+            w = stability.crash_words(r, when, laa, names)
+            w.update(file=os.path.basename(path), code=f"0x{r['code']:08X}", code_name=r.get("code_name"),
+                     memory_k=r.get("memory_k"), module=os.path.basename((r.get("module") or "").replace("\\", "/")) or None,
+                     offset=r.get("offset"), same_before=stability.same_place(r, prev), recent=bool(t and t >= cutoff),
+                     hood=r.get("hood") or names.get(r.get("prefix") or ""), prefix=r.get("prefix"), lot=r.get("lot"), t=t)
+            crashes.append(w)
+            prev = r
+        crashes.reverse()
+        last = dict(crashes[0]) if crashes else None
+        if last:
+            akey = (inst["id"], last["file"])
+            added = self.app.stab_added.get(akey)
+            downloads = os.path.join(user_dir, "Downloads")
+            if added is None and not running and os.path.isdir(downloads):   # a walk of Downloads: never while the game runs
+                added = stability.added_before(downloads, stability.local_time(last["when"]))
+                self.app.stab_added[akey] = added
+            last["added"] = added
+        return {"edition": edition, "edition_name": gamemods.edition_name(install) if install else None,
+                "installed": bool(install), "graphics": rows, "laa": laa, "gfx": gfx, "fix": fix,
+                "crashes": [c for c in crashes if c["recent"]], "last": last, "checked": int(time.time())}
+
     # ---------- neighborhood map (read-only; see hoodmap.py) ----------
     AREA_LABEL = {"university": "University", "downtown": "Downtown", "vacation": "Vacation spot", "shopping": "Shopping district",
                   "secret": "Secret society", "magic": "Magic realm"}
@@ -3632,6 +3716,13 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     return self._send(400, {"error": "bad request"})
                 code, body = self._cc_status(inst_id)
+                return self._send(code, body)
+            if path == "/api/stability":   # game stability: graphics memory, pink soup fix, crashes (read only)
+                try:
+                    inst_id = int(qs.get("instance", [""])[0])
+                except ValueError:
+                    return self._send(400, {"error": "bad request"})
+                code, body = self._stability(inst_id)
                 return self._send(code, body)
             if path == "/api/search":   # Sims by name in every neighborhood you can see
                 text = (qs.get("q", [""])[0] or "").strip()[:60]
@@ -4209,6 +4300,14 @@ class Handler(BaseHTTPRequestHandler):
                 if not inst:
                     return self._send(404, {"error": "That game folder isn't known to the tracker."})
                 return self._send(200, self._order_plan(folder, clashes))
+            if path == "/api/stability":   # the player has seen a crash (Today's card stays away until the next)
+                inst_id, name = body.get("instance"), body.get("seen")
+                if not isinstance(inst_id, int) or not isinstance(name, str) or not stability.CRASH_RE.fullmatch(name):
+                    return self._send(400, {"error": "bad request"})
+                if not any(i["id"] == inst_id for i in self.store.instances()):
+                    return self._send(404, {"error": "That game folder isn't known to the tracker."})
+                self.store.set_setting(f"stability_seen:{inst_id}", name)
+                return self._send(200, {"ok": True})
             if path == "/api/ccscan":   # start (or stop) a custom content check: it only reads files
                 inst_id = body.get("instance")
                 if not isinstance(inst_id, int) or body.get("action", "start") not in ("start", "stop", "show", "deep"):

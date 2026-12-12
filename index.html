@@ -1016,6 +1016,22 @@ body.set-open .drawer { width: min(860px, 100vw); }   /* (7.64) Settings opens w
 .cc-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 14px; }
 .cc-filters input { flex: 1; min-width: 180px; max-width: 360px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font: inherit; }
 .cc-group { margin: 18px 0 6px; }
+.cc-stab { margin: 14px 0 18px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.cc-stab h3 { margin: 0 0 2px; font-size: 1rem; }
+.cc-stab h4 { margin: 0 0 4px; font-size: 0.95rem; }
+.stab-row { display: grid; grid-template-columns: 9.5em 1fr auto; gap: 10px; align-items: start; padding: 8px 0; border-top: 1px solid var(--line); }
+.stab-row .lvl { justify-self: start; }
+.stab-row p { margin: 2px 0; max-width: 80ch; }
+.stab-row details summary, .stab-crash details summary { cursor: pointer; color: var(--accent-strong); font-size: 0.85rem; }
+.stab-sure { color: var(--muted); white-space: nowrap; }
+.lvl.ok { background: var(--panel-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+.stab-crash { padding: 10px 0 2px; border-top: 1px solid var(--line); }
+.stab-crash.recent { border-top: 2px solid var(--warn); }
+.stab-crash p { margin: 4px 0; max-width: 80ch; }
+.stab-dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 6px 0; }
+.stab-dl dt { color: var(--muted); }
+.stab-dl dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .stab-row { grid-template-columns: 1fr; gap: 4px; } }
 .cc-group h3 { margin: 0; font-size: 1rem; display: flex; align-items: center; gap: 8px; }
 .cc-group > p { margin: 2px 0 8px; color: var(--muted); max-width: 80ch; }
 .cc-item { border: 1px solid var(--line); border-left: 4px solid var(--line); padding: 10px 14px; margin: 8px 0; }
@@ -1792,6 +1808,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
     <div class="rail-group" role="group" aria-label="Look after"><div class="rail-head" aria-hidden="true">Look after</div>
       <button class="rail-item" id="healthBtn" type="button" data-also="health check damage" title="Looks for damage in this neighbourhood's save, without changing anything"><span class="ic-slot" data-ic="shield_checkmark" aria-hidden="true"></span><span class="lbl">Save check</span><span class="badge" id="healthBadge"></span><kbd aria-hidden="true">H</kbd></button>
       <button class="rail-item" id="ccBtn" type="button" data-also="custom content mods cc" title="Check, tidy and update your custom content, with Undo"><span class="ic-slot" data-ic="puzzle_piece" aria-hidden="true"></span><span class="lbl">Downloads check</span><kbd aria-hidden="true">C</kbd></button>
+      <button class="rail-item" id="stabBtn" type="button" data-also="crash crashes pink soup unstable graphics memory texture" title="Why the game crashed, pink soup and graphics memory"><span class="ic-slot" data-ic="heart_pulse" aria-hidden="true"></span><span class="lbl">Game stability</span></button>
       <button class="rail-item" id="verBtn" type="button" title="Back up, switch to another version, or restore a backup"><span class="ic-slot" data-ic="archive" aria-hidden="true"></span><span class="lbl">Versions &amp; backups</span><kbd aria-hidden="true">V</kbd></button>
     </div>
   </nav>
@@ -2204,6 +2221,7 @@ const TOURS = {
     {go: tourPanel({kind: "versions"}), at: "#dTabs, #dBody", title: "Four tabs", text: "<b>Versions</b> and <b>Backups</b> for each neighbourhood, <b>Storage</b> for where everything is kept, and <b>Settings</b> for automatic backups. Everything asks first and works with the game closed."}]},
   cc: {icon: "puzzle_piece", title: "Downloads check", about: "Checking, tidying and updating your custom content safely", steps: [
     {at: "#ccBtn", title: "Downloads check", text: "Checks everything in your Downloads folder: damaged files, mods that clash, missing meshes or textures and duplicates, each in plain words."},
+    {go: () => openCc(undefined, "ccStab"), at: "#ccStab, #ccview", title: "Game stability", text: "At the top: the memory limit, pink soup and graphics memory for your copy of the game, and why it last crashed, read from the game's own logs. Each line says how sure it is. <b>Game stability</b> in the side bar opens it too."},
     {go: () => openCc(), at: "#ccview .cc-more, #ccview", title: "Look inside every file", text: "Where Studio is part of the tracker, <b>Look inside every file</b> (under <b>⋯</b> at the top) also reads every texture, mesh and animation for damage the game itself doesn't check. It's slower the first time; after that only new or changed files are read."},
     {go: () => openCc(), at: "#ccview", title: "Safe changes, only on your click", text: "<b>Set aside</b> moves a file out of Downloads (never deleted), with the game closed, and <b>Undo</b> puts everything back. Once everything works, <b>Empty the set-aside folder</b>. The page opens on the last check; <b>Check again</b> is at the top, and <b>Go to</b> jumps to each part of the page."},
     {go: () => openCc(undefined, "ccSims"), at: "#ccSims, #ccview", title: "Sims' missing custom content", text: "Lists Sims in this neighbourhood whose hair, clothes or accessories aren't in Downloads. A Sim's page links here from its <b>⋯</b> menu."},
@@ -5355,6 +5373,7 @@ async function openCc(inst, jumpTo) {   // jumpTo: a section's id, scrolled to o
   await ccRefresh(true);
 }
 $("#ccBtn").onclick = () => openCc();
+$("#stabBtn").onclick = () => openCc(undefined, "ccStab");
 $("#ccGame").addEventListener("change", e => { ccInst = +e.target.value; ccRefresh(true); });
 let ccGen = 0;
 /* "1 min 20 s so far · about 40 seconds left" while a check runs. The guess uses the last check's time when
@@ -5384,7 +5403,11 @@ async function ccRefresh(autoStart) {
   if (stale()) return;
   $("#ccTitle").textContent = `Downloads check: ${st.game}`;
   if (st.state === "idle" && autoStart) {
-    if (!st.exists) { $("#ccBody").innerHTML = ccEmpty(st); ccAfterDraw(); return; }
+    if (!st.exists) {   // no Downloads folder: game stability still shows
+      try { ccStab = await stabLoad(inst); } catch { ccStab = null; }
+      if (stale()) return;
+      $("#ccBody").innerHTML = ccStabHtml() + ccEmpty(st); ccAfterDraw(); return;
+    }
     try { await api("/api/ccscan", {instance: inst}); } catch (e) { if (!stale()) $("#ccBody").innerHTML = errorCard("Couldn't start the check", e, () => ccOpen() && ccRefresh(autoStart)); return; }
     if (stale()) return;
     return ccRefresh(false);
@@ -5405,8 +5428,10 @@ async function ccRefresh(autoStart) {
   try { mods = await api(`/api/mods?instance=${inst}`); } catch {}
   try { src = await api(`/api/ccsources?instance=${inst}`); } catch {}
   try { arch = await api(`/api/ccarchive?instance=${inst}`); } catch {}
+  let stab = null;
+  try { stab = await stabLoad(inst); } catch {}   // (the report still shows without it)
   if (stale()) return;
-  ccLast = st; ccMods = mods; ccSrc = src; ccArch = arch;
+  ccLast = st; ccMods = mods; ccSrc = src; ccArch = arch; ccStab = stab;
   const a = document.activeElement;   // not while another box in the report is being typed in
   if (a && $("#ccBody").contains(a) && a.matches("input:not(#ccQ), textarea, select")) return;
   renderCc();
@@ -5873,10 +5898,84 @@ function ccEmpty(st) {
     + ccSimsHtml() + gmStatusHtml(st.game_mods) + ccGameModsHtml(st.game_mods);   // mods next to the game's program are there with or without a Downloads folder
 }
 document.addEventListener("click", e => { if (e.target.closest("[data-cc-tour]")) { $("#ccClose")?.click(); startTour("cc"); } });
+/* Game stability (stability.py, /api/stability): the memory limit, pink soup and graphics memory, and the last crash
+   explained from the game's own crash report. It only reads. While the game runs it shows what was read before. */
+let ccStab = null;
+const stabCache = {};   // game folder (instance) -> the last answer, for Today and the Save check
+const STAB_SURE = {sure: "certain", likely: "likely", possible: "possible"};
+const STAB_LVL = {problem: "Problem", note: "Worth a look", info: "For your information", ok: "Fine"};
+const stabGb = n => n < 2 ** 30 ? Math.max(1, Math.round(n / 2 ** 20)).toLocaleString() + " MB" : (n / 2 ** 30).toFixed(1) + " GB";
+const stabSize = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
+const stabDay = t => { const d = dayName(t); return d === "Today" || d === "Yesterday" ? d.toLowerCase() : "on " + d; };
+async function stabLoad(inst) {
+  const s = await api(`/api/stability?instance=${inst}`);
+  stabCache[inst] = s;
+  return s;
+}
+/* The newest crash still worth mentioning (in the last 30 days), or null. */
+const stabRecent = s => s?.last?.recent ? s.last : null;
+function stabSeen(inst, file) {
+  if (stabCache[inst]) stabCache[inst].seen = file;
+  return api("/api/stability", {instance: inst, seen: file}).catch(() => {});
+}
+function stabRowHtml(r) {
+  const src = (r.sources || []).map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.name)}</a>`).join(", ");
+  return `<div class="stab-row" data-stab-row="${esc(r.id)}"><span class="lvl ${r.level}">${STAB_LVL[r.level] || ""}</span><div>`
+    + `<b>${esc(r.title)}</b><p>${esc(r.detail)}</p>`
+    + (r.advice || src ? `<details><summary>What to do</summary>${r.advice ? `<p>${esc(r.advice)}</p>` : ""}${src ? `<p class="hint">Sources: ${src}.</p>` : ""}</details>` : "")
+    + `</div><small class="stab-sure" title="How sure the tracker is">${esc(STAB_SURE[r.sure] || r.sure)}</small></div>`;
+}
+/* Why it stopped, in a sentence, never blaming more than the report shows. */
+function stabWhy(c) {
+  if (c.near_limit) return "It most likely ran out of memory.";
+  const at = esc(c.inside || "");
+  if (c.inside_kind === "mod") return `It stopped inside ${at}, a mod in the game's program folder.`;
+  if (c.inside_kind === "other") return `It stopped inside ${at}, a program that isn't part of the game.`;
+  if (c.inside_kind === "driver") return `It stopped inside the graphics driver (${at}). That alone doesn't say what caused it.`;
+  if (c.inside_kind === "windows") return `It stopped inside a part of Windows (${at}). That alone doesn't say what caused it.`;
+  return "It stopped inside the game itself, and the report doesn't say why.";
+}
+function stabCrashHtml(s, running) {
+  const c = s.last;
+  if (!c) return `<div class="stab-row"><span class="lvl ok">Fine</span><div><b>No crash reports</b><p>The game hasn't left a crash report in its Logs folder.</p></div></div>`;
+  const mem = c.memory ? ` It was using ${stabGb(c.memory)} of the ${c.limit_gb} GB it can use.` : "";
+  let html = `<div class="stab-crash${c.recent ? " recent" : ""}" id="ccStabCrash"><h4>The last crash</h4>`
+    + `<p>The game stopped ${esc(stabDay(c.t))} at ${esc(clock(c.t))}, ${esc(c.where)}.${mem} ${stabWhy(c)}</p>`;
+  if (c.near_limit) html += `<p class="hint">Fewer large custom content items, a lower texture memory setting${c.limit_gb === 2 ? ", or a fix that lets the game use 4 GB" : ""} can help.</p>`;
+  if (c.same_before) html += `<p class="hint">The crash before it stopped in the same place, so it's likely to happen again.</p>`;
+  if (!c.complete) html += `<p class="hint">The report is incomplete, so some details may be missing.</p>`;
+  const a = c.added;
+  if (a?.count) {
+    html += `<p>${a.count.toLocaleString()} file${a.count === 1 ? "" : "s"} (${stabSize(a.bytes)}) arrived in your Downloads folder in the day before${a.folder ? `, most in <code>${esc(a.folder)}</code>` : ""}. New files are the first thing to check.</p>`
+      + `<details class="stab-files"><summary>Which files</summary><ul class="ask-list">${a.files.slice(0, 50).map(f => `<li>${esc(f)}</li>`).join("")}</ul>`
+      + (a.count > 50 ? `<p class="hint">…and ${(a.count - 50).toLocaleString()} more.</p>` : "") + (a.partial ? `<p class="hint">Your Downloads folder is very big, so only part of it was looked at.</p>` : "") + `</details>`
+      + (running ? "" : `<p><button class="btn small" type="button" data-stab-aside>Set aside ${a.files.length === 1 ? "this file" : `these ${a.files.length.toLocaleString()} files`}</button> <small class="hint">Undo puts them back.</small></p>`);
+  } else if (a) html += `<p class="hint">No files arrived in your Downloads folder in the day before.</p>`;
+  const hood = c.prefix && hoods.find(h => h.instance === ccInst && h.folder === c.prefix);
+  if (hood) html += `<p><button class="btn small" type="button" data-stab-hood="${esc(hood.id)}">Open the Save check for ${esc(hood.name)}</button></p>`;
+  html += `<details class="stab-more"><summary>Details from the report</summary><dl class="stab-dl">`
+    + `<dt>Report</dt><dd><code>${esc(c.file)}</code></dd><dt>Error</dt><dd>${esc(c.code)}${c.code_name ? ` (${esc(c.code_name)})` : ""}</dd>`
+    + (c.module ? `<dt>Stopped in</dt><dd>${esc(c.module)}${c.offset ? ` at ${esc(c.offset)}` : ""}</dd>` : "")
+    + (c.alongside?.length ? `<dt>Loaded alongside</dt><dd>${c.alongside.map(esc).join(", ")}</dd>` : "") + `</dl></details>`;
+  const before = (s.crashes || []).filter(x => x.file !== c.file);
+  if (before.length) html += `<details class="stab-more"><summary>Other crashes in the last 30 days (${before.length})</summary><ul>`
+    + before.map(x => `<li>${esc(when(x.t))}: ${esc(x.where)}. ${stabWhy(x)}</li>`).join("") + `</ul></details>`;
+  return html + `</div>`;
+}
+function ccStabHtml() {
+  const s = ccStab;
+  if (!s) return "";
+  const rows = s.graphics || [];
+  return `<section class="cc-stab" id="ccStab" aria-labelledby="ccStabH"><h3 id="ccStabH">Game stability</h3>`
+    + `<p class="hint">From the game's own logs and program, and the game fixes you have. Nothing is changed.`
+    + (s.running ? " The game is open, so this is what the tracker read before it started." : "") + `</p>`
+    + (!s.installed ? `<p class="hint">The tracker couldn't find the game's program for this game folder, so it only read the crash reports.</p>` : "")
+    + rows.map(stabRowHtml).join("") + stabCrashHtml(s, s.running) + `</section>`;
+}
 function renderCc() {
   const st = ccLast, r = st?.report;
   if (!r) return;
-  if (!r.exists) { $("#ccBody").innerHTML = ccEmpty(st); ccAfterDraw(); return; }
+  if (!r.exists) { $("#ccBody").innerHTML = ccStabHtml() + ccEmpty(st); ccAfterDraw(); return; }
   const size = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
   const c = r.counts || {}, q = ccQuery.trim().toLowerCase();
   const shown = r.findings.filter(f => (ccFilter === "all" || f.level === ccFilter)
@@ -5887,7 +5986,7 @@ function renderCc() {
   // (Part 8, P14) Fewer buttons in view: Check again and Load order stay; the places on the page are under Go to ▾ and
   // the rest under ⋯. Undo is in the change banner below, which shows whenever there's something to undo.
   const upd = Object.values(ccSrc.sources).some(e => e.page) || ccCheck;
-  const jumps = [["ccFind", "Findings"], upd && ["ccUpd", "Updates"], ccSimsShown() && ["ccSims", "Sims' missing custom content"], st.game_mods?.install && ["ccGm", "Game mods"],
+  const jumps = [ccStab && ["ccStab", "Game stability"], ["ccFind", "Findings"], upd && ["ccUpd", "Updates"], ccSimsShown() && ["ccSims", "Sims' missing custom content"], st.game_mods?.install && ["ccGm", "Game mods"],
     ccArch && ["ccArchive", "Mod archive"], ccArch && ["ccBackups", "Copies of your mod list"]].filter(Boolean);
   const more = [st.deep_available && `<button type="button" class="menu-item" data-cc="deep">Look inside every file<small>Reads every texture, mesh and animation; slower the first time</small></button>`,
     `<button type="button" class="menu-item" data-cc-tour>Take the Downloads check tour</button>`].filter(Boolean);
@@ -5898,7 +5997,7 @@ function renderCc() {
     + jumps.map(([id, t]) => `<button type="button" class="menu-item" data-cc-jump="${id}">${t}</button>`).join("") + `</div></details>`
     + `<details class="menu cc-more"><summary class="btn small" aria-label="More for the Downloads check" title="More">⋯</summary><div class="menu-panel">${more.join("")}</div></details>`
     + `<small class="hint">${st.finished ? `Last checked ${esc(when(st.finished))}${took > 1 ? ` (took ${took < 90 ? took + " seconds" : Math.round(took / 60) + " minutes"})` : ""}${r.deep ? ", looking inside every file" : ""}` : ""}</small></div>`;
-  html += gmStatusHtml(st.game_mods) + ccAskBackupHtml() + ccModsHtml() + ccUpdatesHtml() + `<div class="tiles" id="ccFind" role="group" aria-label="Show">`
+  html += ccStabHtml() + gmStatusHtml(st.game_mods) + ccAskBackupHtml() + ccModsHtml() + ccUpdatesHtml() + `<div class="tiles" id="ccFind" role="group" aria-label="Show">`
     + `<button type="button" class="tile" data-ccf="all" aria-pressed="${ccFilter === "all"}"><b>Files in Downloads</b><span>${r.packages.toLocaleString()}</span><small>packages · ${size(r.size)}${r.files > r.packages ? ` · ${r.files - r.packages} other files` : ""}</small></button>`
     + `<button type="button" class="tile" data-ccf="problem" aria-pressed="${ccFilter === "problem"}"><b>Problems</b><span>${c.problem || 0}</span><small>stop things working</small></button>`
     + `<button type="button" class="tile" data-ccf="note" aria-pressed="${ccFilter === "note"}"><b>Worth a look</b><span>${c.note || 0}</span><small>may slow the game or look odd</small></button>`
@@ -5932,6 +6031,9 @@ $("#ccBody").addEventListener("click", async e => {
   const inMenu = e.target.closest("details.menu");   // a choice in Go to ▾ or ⋯ closes its menu
   if (inMenu && e.target.closest(".menu-item")) inMenu.open = false;
   if (e.target.closest("[data-sims-cc]")) return ccSimsRun();
+  if (e.target.closest("[data-stab-aside]") && ccStab?.last?.added) return ccAside(ccStab.last.added.files, `Arrived the day before the crash ${stabDay(ccStab.last.t)}`);
+  const stabHood = e.target.closest("[data-stab-hood]");
+  if (stabHood) { closeCc(); await select(stabHood.dataset.stabHood); if (data) openPanel({kind: "health"}); return; }
   const os = e.target.closest("[data-open-sim]"); if (os) return openPanel({kind: "sim", guid: os.dataset.openSim, tab: "overview"});
   const f = e.target.closest("[data-ccf]"); if (f) { ccFilter = ccFilter === f.dataset.ccf ? "all" : f.dataset.ccf; return renderCc(); }
   const jump = e.target.closest("[data-cc-jump]"); if (jump) { $("#" + jump.dataset.ccJump)?.scrollIntoView({block: "start", behavior: "smooth"}); return; }
@@ -9479,11 +9581,13 @@ async function renderHealthPanel() {
   const keep = again ? {top: $("#dBody").scrollTop, open: [...$("#dBody").querySelectorAll("details[class]")].filter(d => d.open).map(foldKey)} : null;
   if (again) $("#dBody").insertAdjacentHTML("afterbegin", `<p class="hint h-again" role="status">Checking again…</p>`);
   else $("#dBody").innerHTML = loadingHtml("Checking");
-  let res, bk = null, fb = null;
+  let res, bk = null, fb = null, stab = null;
   const shown = panel, hood = current, gone = () => panel !== shown || current !== hood;   // switched meanwhile (PG4)
+  const hInst = hoods.find(h => h.id === hood)?.instance;
   try { [res, , bk, fb] = await Promise.all([api(`/api/hood/${encodeURIComponent(hood)}/health`), loadHealth(),
                                           api(`/api/hood/${encodeURIComponent(hood)}/backups`).catch(() => null),
-                                          api(`/api/hood/${encodeURIComponent(hood)}/firstborn`).catch(() => null)]); }
+                                          api(`/api/hood/${encodeURIComponent(hood)}/firstborn`).catch(() => null)]);
+        stab = hInst == null ? null : stabCache[hInst] || await stabLoad(hInst).catch(() => null); }
   catch (e) { if (!gone()) { panel.healthOf = null; $("#dBody").innerHTML = errorCard("Couldn't run the save check", e, () => !gone() && renderHealthPanel()); } return; }
   if (gone()) return;
   if (fb) fbState[current] = fb;
@@ -9505,6 +9609,9 @@ async function renderHealthPanel() {
   if (data.saved_by) facts.push(`Last saved by ${esc(data.saved_by.game)}${data.saved_by.version ? ` (version ${esc(data.saved_by.version)})` : ""}.`);
   if (res.checked) facts.push(`Checked ${when(res.checked)}.`);
   if (facts.length) html += `<p class="hint">${facts.join(" ")}</p>`;
+  const crash = stabRecent(stab);
+  if (crash && crash.prefix && hood.split("~")[1] === crash.prefix)
+    html += `<p class="hint h-crash">The game crashed in ${esc(data.name)} ${esc(stabDay(crash.t))}. <button class="btn link small" type="button" data-h-stab="${hInst}">Why it crashed</button></p>`;
   html += `<h3 class="sec">Problems <span class="count">${problems.length}</span></h3>`
     + (problems.length ? problems.map(([f, w]) => findingHtml(f, w, false)).join("") : `<p class="hint">None.</p>`);
   if (knowing.length) html += `<h3 class="sec">Worth knowing <span class="count">${knowing.length}</span></h3>` + knowing.map(([f, w]) => findingHtml(f, w, false)).join("");
@@ -13391,8 +13498,9 @@ function renderTodayPanel() {
     + `</section>`);
   parts.unshift(`<div class="today-backup" id="todayBackup"></div>`);
   parts.push(`<section class="card today-card" id="todayLast" hidden></section>`);
-  queueMicrotask(todayExtras);
-  $("#dBody").innerHTML = parts.length > 2 ? parts.join("") : parts.join("") + `<div class="empty"><h2>Nothing needs you today</h2>No one is up next in the rotation and no birthdays are close. `
+  parts.unshift(`<section class="card tone-warn today-card" id="todayCrash" hidden></section>`);
+  queueMicrotask(todayExtras); queueMicrotask(todayCrash);
+  $("#dBody").innerHTML = parts.length > 3 ? parts.join("") : parts.join("") + `<div class="empty"><h2>Nothing needs you today</h2>No one is up next in the rotation and no birthdays are close. `
     + (healthFailed ? `The save check couldn't run. <button class="btn small" data-today="health">Open the Save check</button> to try again.</div>` : `The save check found nothing.</div>`);
 }
 /* Goals at 60% or more that haven't come true yet, closest first (at most 5). */
@@ -13411,6 +13519,31 @@ function goalsNearlyDone() {
 }
 $("#todayBtn").onclick = () => data && openPanel({kind: "today"});
 /* After the panel is drawn: when this neighbourhood was last backed up, and what happened in the last session. */
+/* (Game stability) A card on Today for a crash in the last week, until it's opened or put off with Not now. */
+async function todayCrash() {
+  const hood = current, inst = hoods.find(h => h.id === hood)?.instance, still = () => panel?.kind === "today" && current === hood;
+  if (inst == null) return;
+  let s;
+  try { s = await stabLoad(inst); } catch { return; }
+  const c = stabRecent(s), box = $("#todayCrash");
+  if (!still() || !box || !c || s.seen === c.file || c.t < Date.now() / 1000 - 7 * 86400) return;   // (Today: the last week only)
+  box.innerHTML = `<h3 class="sec">The game crashed recently</h3>`
+    + `<p>It stopped ${esc(stabDay(c.t))} at ${esc(clock(c.t))}, ${esc(c.where)}. ${stabWhy(c)}</p>`
+    + `<div class="today-acts"><button class="btn small primary" type="button" data-stab-open="${inst}">Open game stability</button>`
+    + `<button class="btn small" type="button" data-stab-later="${inst}">Not now</button></div>`;
+  box.hidden = false;
+  $("#dBody .empty")?.remove();
+}
+$("#dBody").addEventListener("click", e => {
+  const hs = e.target.closest("[data-h-stab]");   // the Save check's line
+  if (hs) return openCc(+hs.dataset.hStab, "ccStabCrash");
+  const o = e.target.closest("[data-stab-open]"), l = e.target.closest("[data-stab-later]"), b = o || l;
+  if (!b) return;
+  const inst = +(o ? o.dataset.stabOpen : l.dataset.stabLater), c = stabCache[inst]?.last;
+  if (c) stabSeen(inst, c.file);
+  $("#todayCrash")?.setAttribute("hidden", "");
+  if (o) openCc(inst, "ccStab");
+});
 async function todayExtras() {
   const hood = current, still = () => panel?.kind === "today" && current === hood;
   try {
