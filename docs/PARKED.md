@@ -65,6 +65,14 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   layout for both apps shown to the owner first; the in-app Help rewritten as a plain player's guide; a full audit
   and regression run.
 
+## Speed check on a big copy (phase 4.2, 13 Dec 2026)
+
+- The plan asks for the baseline on a big copy: the Uber-Megahood (HystericalParoxysm, Mod The Sims 301194, six
+  RAR parts, about 270 MB; needs Open for Business, Seasons, Free Time and Apartment Life; no licence stated, the
+  creator asks for credit and free sites only) plus a large custom content set. Neither is on this PC, and
+  downloads need the owner's yes. Until then the baseline in CLAUDE.md is on the Legacy copy. With a yes: put
+  both in a scratch `game` folder and run `tools\speed_check.py` on 7.91 (`git worktree` of v7.91) and on main.
+
 ## Sharing from Studio: later (phase 4.3, 13 Dec 2026)
 
 - **Made items from before 7.92** have no recipe kept, so they can't be shared: make them again to share them.
