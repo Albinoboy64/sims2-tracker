@@ -162,8 +162,8 @@ already finds faces in pictures). The room scenes stay hard: the Sims in them ar
 
 ### Speed
 
-Measured on the owner's PC (Ryzen 7 7800X3D). The page runs ONNX on one thread (Studio's policy allows no workers),
-so that's the figure that counts.
+Measured on the owner's PC (Ryzen 7 7800X3D). The page sets ONNX to one thread, so that's the figure that counts.
+(Studio does run some models in workers of its own, `web/mpworker.js`, so several pictures at once may be possible.)
 
 | Model | ONNX Runtime Web, 1 thread | Loading | Memory | PyTorch, 1 thread | PyTorch, 16 threads |
 |---|---|---|---|---|---|

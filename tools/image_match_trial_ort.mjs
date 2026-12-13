@@ -16,7 +16,7 @@ const ort = await import(pathToFileURL(join(vendor, "ort.wasm.min.mjs")).href);
 
 const [modelPath, inputPath, countText, outputPath, threadsText] = process.argv.slice(2);
 const count = Number(countText);
-ort.env.wasm.numThreads = Number(threadsText || 1);   // Studio's page uses 1 (its policy allows no workers)
+ort.env.wasm.numThreads = Number(threadsText || 1);   // Studio's page sets 1
 ort.env.wasm.proxy = false;
 ort.env.wasm.wasmPaths = pathToFileURL(vendor + "/").href;
 
