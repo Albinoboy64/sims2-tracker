@@ -10,8 +10,8 @@ from helpers import TempCase
 import server
 
 UNKNOWN = "9~X999"
-GET_ROUTES = ["/api/ccarchive", "/api/ccscan", "/api/ccscan/item", "/api/ccsources", "/api/ccsources/pictures", "/api/games",
-              "/api/health", "/api/hoods", "/api/live", "/api/mods", "/api/mods/pending", "/api/options", "/api/phone",
+GET_ROUTES = ["/api/ccarchive", "/api/ccscan", "/api/ccscan/item", "/api/ccsources", "/api/ccsources/pictures", "/api/gamechanges", "/api/games",
+              "/api/health", "/api/memorypeak", "/api/hoods", "/api/live", "/api/mods", "/api/mods/pending", "/api/options", "/api/phone",
               "/api/phone/qr.svg", "/api/ping", "/api/progress", "/api/search?q=Ann", "/api/stability", "/api/status", "/api/update",
               "/api/versions", "/favicon.ico", "/"]
 HOOD_GETS = ["/api/cc/{h}", "/api/challenges/{h}", "/api/export/{h}.xlsx", "/api/face/{h}/0000a001.jpg", "/api/hood/{h}",

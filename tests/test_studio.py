@@ -806,7 +806,8 @@ class SceneFiles(TempCase):
         self.assertEqual(studio._lit_material(P(), "lamp_unlitshade"), "lamp_unlitshade")   # (only the whole word)
         with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web", "scene.js"), encoding="utf-8") as f:
             page = f.read()
-        self.assertIn('LOT_LIT.includes(S.scene.light) ? "&lit=1"', page)
+        self.assertIn('l.things && litNow() ? "&lit=1"', page)
+        self.assertIn('LOT_LIT.includes(S.scene.light) || (S.scene.light === "game" && GS.to === "night")', page)   # (phase 3.3: and at the game's night)
 
     def test_seat_lift_for_hot_tubs(self):
         # (1.05) a hot tub's soaks play from its corner seat slots, all at one height: the Sim lifted to it; any other
