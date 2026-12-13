@@ -93,6 +93,11 @@ heading.
   kind "eyes") passed their in-game test on 12 Dec 2026 (listed, drawn, inherited; brown after Undo) and the owner
   said yes to rule C the same day, so Put in the game is on (`EYES_IN_GAME`). Children inherit them, so their Undo
   first names the Sims who carry one and asks.
+- **Photo matching gets every new kind** (owner's end-of-work plan, phase 2): each new kind of item Make for the
+  game (the asset editor) makes is offered to photo matching in the same change: photo Sims' menus, Find the closest
+  and Check for closer matches. If it can't be, list it in `docs/PARKED.md` with the reason in that change. Today:
+  hair and clothes recolours (Studio's wardrobe, `photo_hair_db`, `studio_outfits`), make-up, brows, beards and eye
+  colours (the index's `overlays`, by family); furniture colours have nothing to match on a photo (PARKED).
 - **The deep check** (0.78): `studio/cc_deep.py` reads other people's packages for damage, for the tracker's
   Downloads check (`ccscan.deep`, on the player's click). It only reads. Its readers must give nothing on the game's
   own packages: run `py -B tools\deep_survey.py "<game folder>"` after any change to them.

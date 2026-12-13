@@ -3041,3 +3041,58 @@ Shared code, and what it can change for Sims, babies and pets:
 | Dress recolour file, 1,024 texture | 5.6 MB | 1.4 MB (42.6 dB, about 6 s to encode) | up |
 | Ombré and streaks follow the hair's strands | no | yes (from its meshes: height up the head, angle round it) | up |
 | Furniture colours | not made | made and checked against the real game (club sofa: 177 KB, passes with 2,452 object materials), passed its game test (placed, saved, reloaded; back to the game's own colour after Undo), put in the game | up |
+
+## End-of-work plan, phase 2: photo matching uses everything (13 Dec)
+
+Exams (bench.js, on a scratch tracker with the Legacy copy's Belladonna Cove): each split in two by the Sim's id
+(`halfOf`), one half to tune on and the other held back to judge. Adopt only if right first on the held-back half
+rises by 10 points or more, with the top five no worse.
+
+**Hair exam on the game's own portraits** (`hairs({portraits: true, half})`: the game's saved portrait as the photo,
+the closest-hairstyle list run on it, and where the Sim's own style comes, any colour counting). Of the tuning half's
+141 Sims, 66 could be judged (35 have no saved portrait, 9 no 3D face, 30 wear a style that isn't in the list at all,
+such as hats and hidden styles).
+
+| Tried on the tuning half (66 Sims) | Right first | Top five | Median rank |
+|---|---|---|---|
+| As released (plain outline overlap) | 14 | 44 | 4 |
+| Fringe ×2 | 13 | 47 | 4 |
+| Sides ×2 | 15 | 43 | 4 |
+| Fringe ×2, sides ×2 | 11 | 46 | 4 |
+| Fringe ×3, sides ×1.5 | 15 | 48 | 3 |
+| Crown ×0.3 | 16 | 44 | 4 |
+| Fringe ×3, sides ×1.5, crown ×0.3 | 15 | 47 | 4 |
+| Fringe ×4, sides ×2, crown ×0.5 | 14 | 48 | 4 |
+| Fringe ×3, sides ×1.5, no crown | 16 | 45 | 4 |
+| One cell of give at the edges | 17 | 37 | 4 |
+| Two cells of give | 16 | 35 | 5 |
+| One cell of give, crown ×0.3 | 18 | 37 | 5 |
+
+Held back (75 Sims): as released 19 right first, 44 top five, median 3; fringe ×3 and sides ×1.5 19, 46, 3.
+**Not adopted**: no change to right first. What's missed is mostly buns and braids at the back and short men's
+styles with nearly the same outline (PARKED). The weights stay at 1 (`HAIR_FRINGE`, `HAIR_SIDE`, `HAIR_CROWN`,
+`HAIR_TOL` in scene.js) for later tries.
+
+**Clothes exam** (`outfitsExam({half})`, new): each Sim drawn whole in Scene in their everyday outfit, straight on, on
+a light backdrop, the closest-outfits list run on the picture, and where their own outfit comes. Uniforms and
+costumes the game hides from Create-a-Sim are counted apart ("not offered": 56 on the tuning half, 61 held back),
+since photo matching never offers them.
+
+| | Right first | Top five | Same outfit, any colour, first | Median rank |
+|---|---|---|---|---|
+| Tuning half, as released (RGB colours, weights 2, 1.5, 1), 70 Sims | 11 | 21 | 12 | 16 |
+| Tuning half, Lab colours, same weights | 16 | 31 | 17 | 7 |
+| Tuning half, Lab, 3, 2, 0.5 (chosen) | 19 | 35 | 20 | 6 |
+| Tuning half, Lab, 2, 1.5, 0.5 | 17 | 36 | 18 | 5 |
+| Tuning half, Lab, 2, 1.5, 0.25 | 19 | 34 | 20 | 6 |
+| Tuning half, Lab, 3, 1, 0.5 | 18 | 37 | 19 | 5 |
+| Tuning half, Lab, 3, 2, 0 (no cover) | 12 | 28 | 12 | 12 |
+| Held back, as released, 85 Sims | 8 | 26 | 11 | 14 |
+| Held back, Lab, 3, 2, 0.5 | 20 | 44 | 21 | 5 |
+
+**Adopted**: right first 9% to 24% (+14 points) and top five 31% to 52% on the held-back half (`LOOK_W`,
+`LOOK_LAB`). The face model and the hair pick aren't touched, so the drawn-face exam doesn't change.
+
+**Skin marks**: built (found on the face's skin, placed on the head's texture, drawn as a face layer, each with its
+tick box) but not measured: the labelled photo set needs the owner's yes. Until then marks are found only when the
+player clicks Find skin marks (`PHOTO_MARKS` off).

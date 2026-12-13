@@ -518,6 +518,14 @@ window.StudioBench = (() => {
   // hairstyle search run on each picture as if it were a photo, and where their own style comes (colours of one style
   // count as the same). o.head: the hairstyles' outlines with the head hiding the hair behind it (undefined: the page's
   // own default).
+  // (Phase 2, 2.4) Each exam's Sims split in two once, by their GUID alone: half 0 for tuning, half 1 held back for
+  // judging. o.half picks one ("tune" or "judge"); o.pool "hood" takes every drawable adult and elder of the scene's
+  // neighbourhood when o.sims isn't given.
+  const halfOf = guid => (Math.imul(parseInt(String(guid).slice(-8), 16) || 0, 2654435761) >>> 0) % 2;
+  const examPool = (o, ages = ["Adult", "Young Adult", "Elder"]) => {
+    const all = o.sims || data.sims.filter(s => !s.dead && !s.gone && !s.species && ages.includes(s.age)).map(s => ({guid: s.guid, sex: s.gender === "Male" ? "m" : "f", age: s.age === "Young Adult" ? "Adult" : s.age}));
+    return o.half ? all.filter(s => halfOf(s.guid) === (o.half === "judge" ? 1 : 0)) : all;
+  };
   async function hairs(o) {
     Studio.here = true;
     await Studio.scene({});
@@ -525,14 +533,16 @@ window.StudioBench = (() => {
     await until(() => S.open && S.scene, "the scene");
     const hood = o.hood || S.scene.hood, res = [], base = nm =>   // (B: o.hood, the exam's Sims from another neighbourhood)
       String(nm || "").toLowerCase().replace(/^casie_/, "").replace(/_(black|brown|blonde?|red|grey)$/, "");
-    SS.photoHairHead = o.head; SS.photoHairRange = o.range; SS.photoHairK = o.k; SS.photoGreyHair = o.grey;
+    SS.photoHairHead = o.head; SS.photoHairRange = o.range; SS.photoHairK = o.k; SS.photoGreyHair = o.grey; SS.photoHairFringe = o.fringe; SS.photoHairSide = o.side; SS.photoHairCrown = o.crown; SS.photoHairTol = o.tol;   // (Phase 2, 2.4: fringe, side: the outline weights tried)
     try {
-      for (const s of o.sims || []) {
+      for (const s of examPool(o)) {
         const got = await (await fetch(`/api/face3d/${encodeURIComponent(hood)}/${s.guid}.json`)).json();
         const style = got?.face?.hair?.style;
         if (got?.error || !style) { res.push({name: s.guid, error: got?.error || "no hair"}); continue; }
         try {
-          const h = await SS.drawHead(got.face, o.size || 720, {hair: true, asSeen: true, bg: o.bg || [200, 185, 160]});   // (beige: grey hair vanishes on grey, red on blue; 0.72c: as a camera sees them)
+          // (Phase 2, 2.4: o.portraits, the game's own saved portrait as the picture, lit and framed by the game)
+          const h = o.portraits ? {cv: await gamePortrait(hood, s.guid, s.age || "Adult", o.size || 720)} : await SS.drawHead(got.face, o.size || 720, {hair: true, asSeen: true, bg: o.bg || [200, 185, 160]});   // (beige: grey hair vanishes on grey, red on blue; 0.72c: as a camera sees them)
+          if (!h.cv) { res.push({name: s.guid, style, error: "no saved portrait"}); continue; }
           const F = (await SS.findFaces(h.cv))[0];
           if (!F) { res.push({name: s.guid, style, error: "no face found"}); continue; }
           const keep = {};
@@ -547,8 +557,8 @@ window.StudioBench = (() => {
           res.push(r);
         } catch (e) { res.push({name: s.guid, style, error: String(e)}); }
       }
-    } finally { SS.photoHairHead = SS.photoHairRange = SS.photoHairK = SS.photoGreyHair = undefined; }
-    await post(o.name, {name: o.name, at: new Date().toISOString(), head: o.head, grey: o.grey, hood, sims: res});
+    } finally { SS.photoHairHead = SS.photoHairRange = SS.photoHairK = SS.photoGreyHair = SS.photoHairFringe = SS.photoHairSide = SS.photoHairCrown = SS.photoHairTol = undefined; }
+    if (o.name) await post(o.name, {name: o.name, at: new Date().toISOString(), head: o.head, grey: o.grey, fringe: o.fringe, side: o.side, crown: o.crown, tol: o.tol, portraits: !!o.portraits, half: o.half || "", hood, sims: res});
     const ok = res.filter(r => r.rank);
     const mean = a => a.length ? +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(3) : null, ot = res.filter(r => r.other), ow = res.filter(r => r.own);
     return {first: ok.filter(r => r.rank === 1).length, top5: ok.filter(r => r.rank <= 5).length, found: ok.length, of: res.length,
@@ -556,6 +566,96 @@ window.StudioBench = (() => {
             ...(o.shape ? {other: [mean(ot.map(r => r.other.before)), mean(ot.map(r => r.other.after)), ot.filter(r => r.other.shape?.length).length],
                            own: [mean(ow.map(r => r.own.before)), mean(ow.map(r => r.own.after))],
                            truth: [mean(ot.filter(r => r.other.truth).map(r => r.other.truth[0])), mean(ot.filter(r => r.other.truth).map(r => r.other.truth[1]))]} : {})};
+  }
+  // (Phase 2, 2.4) The clothes exam: game Sims drawn whole, standing in Scene in their own everyday clothes (on a
+  // plain backdrop, the camera framing their whole body), the closest-outfits search run on the picture as if it were a
+  // photo, and where their own outfit comes: "first" and "top5" by the exact part, "styleFirst" counting another colour
+  // of the same outfit as right. o.sims or the neighbourhood's adults and elders (o.half: one half of them).
+  async function outfitsExam(o = {}) {
+    Studio.here = true;
+    await Studio.scene({});
+    const SS = window.StudioScene, S = SS.state;
+    await until(() => S.open && S.scene, "the scene");   // (the 3D view is made with the first Sim)
+    const hood = S.scene.hood, res = [], base = nm => String(nm || "").toLowerCase().replace(/^casie_/, "").replace(/_[a-z0-9]+$/, "");
+    SS.photoLookW = o.weights; SS.photoLookLab = o.lab;   // (the score's weights tried; o.reuse: each Sim's picture kept from an earlier run in this visit, so tries needn't draw again)
+    for (const s of examPool(o)) {
+      if (o.count && res.filter(r => !r.error).length >= o.count) break;
+      try {
+        const wear = await (await fetch(`/api/studio/sim/wear.json?hood=${encodeURIComponent(hood)}&guid=${s.guid}`)).json();
+        if (!wear?.outfit) { res.push({name: s.guid, error: wear?.error || "no everyday outfit"}); continue; }
+        const kept = (window.__outfitPics ||= {})[s.guid];
+        let cv, faces;
+        if (o.reuse && kept) ({cv, faces} = kept);
+        else {
+          const doc = SS.blank();
+          doc.sims = [{guid: s.guid, name: "", stance: "", with: "", expr: "", hands: "", seat: null, place: {x: 0, y: 0, turn: 0}, pose: null, hidden: false, locked: false}];
+          doc.backdrop = o.backdrop || "light"; doc.noshadows = true;
+          if (!await SS.openDoc(doc)) throw new Error("the scene didn't open");
+          await until(() => S.view && S.actors[0] && !S.actors[0].busy && (S.actors[0].sk || S.actors[0].err), "the Sim drawn", 180000);
+          const a = S.actors[0];
+          if (a.err) throw new Error(a.err);
+          await sleep(300);   // (the last textures)
+          const v3 = S.view, W = v3.gl.canvas.width, H = v3.gl.canvas.height;
+          v3.draw(0, 0, o.zoom || 1, o.lift || 0, [0, 0]);   // (the scene's own whole-body framing, straight on: the face finder needs the face this size or more)
+          cv = document.createElement("canvas"); cv.width = W; cv.height = H; cv.getContext("2d").drawImage(v3.gl.canvas, 0, 0);
+          faces = await SS.findFaces(cv);
+          if (!faces.length) { res.push({name: s.guid, outfit: wear.outfit, error: "no face found"}); continue; }
+          window.__outfitPics[s.guid] = {cv, faces};
+        }
+        const list = await SS.closestOutfits(cv, faces, s.sex, s.age || "Adult");
+        const rank = list.findIndex(x => x[0] === wear.outfit), own = list[rank]?.[1] || "";
+        if (rank < 0) { res.push({name: s.guid, outfit: wear.outfit, error: "not offered", top: list.slice(0, 2).map(x => x[1])}); continue; }   // (a uniform or costume the game hides from Create-a-Sim: photo matching never offers it)
+        const srank = list.findIndex(x => own ? base(x[1]) === base(own) : x[0] === wear.outfit);
+        res.push({name: s.guid, sex: s.sex, outfit: wear.outfit, oname: own, rank: rank < 0 ? null : rank + 1, srank: srank < 0 ? null : srank + 1,
+                  top: list.slice(0, 5).map(x => [x[1], +x[3].toFixed(3)]), n: list.length, ...(o.keep ? {pic: cv.toDataURL("image/jpeg", 0.8)} : {})});
+      } catch (e) { res.push({name: s.guid, error: String(e.message || e)}); }
+    }
+    SS.photoLookW = SS.photoLookLab = undefined;
+    if (o.name) await post(o.name, {name: o.name, at: new Date().toISOString(), half: o.half || "", weights: o.weights, lab: o.lab, hood, sims: res.map(r => ({...r, pic: undefined}))});
+    const ok = res.filter(r => r.rank);
+    return {first: ok.filter(r => r.rank === 1).length, top5: ok.filter(r => r.rank <= 5).length, styleFirst: res.filter(r => r.srank === 1).length,
+            styleTop5: res.filter(r => r.srank && r.srank <= 5).length, found: ok.length, of: res.length, notOffered: res.filter(r => r.error === "not offered").length,
+            errors: res.filter(r => r.error && r.error !== "not offered").length, medianRank: ok.length ? ok.map(r => r.rank).sort((a, b) => a - b)[ok.length >> 1] : null, ...(o.keep ? {rows: res} : {})};
+  }
+  // (Phase 2, 2.5) The skin marks exam, on a labelled photo set kept outside the repo and put into the scratch
+  // tracker's pictures (tools/marks_exam_prep.py): o.items [{id, marks: [{k, x, y, w, h}]}] with each label's box as
+  // parts of the picture's width and height, k as the set names it. A found mark counts as right when its middle is
+  // inside a real mark's box (grown by half, at least 1.5% of the face's width each way); a freckle patch counts for
+  // every freckle label inside it. o.real: the label kinds that are marks to find; o.neutral: kinds that are neither
+  // (acne: a found mark there is neither right nor false). Gives recall (real marks found) and false marks per photo,
+  // over the photos where a face was found; o.half picks one half by the picture id.
+  async function marksExam(o = {}) {
+    Studio.here = true;
+    await Studio.scene({});
+    const SS = window.StudioScene, real = new Set(o.real || ["mole", "mole1", "mole2", "scar", "spot", "freckles", "birthmark"]), neutral = new Set(o.neutral || ["acne"]);
+    SS.photoMarkSet = o.set;
+    const items = (o.items || []).filter(it => !o.half || halfOf(it.id) === (o.half === "judge" ? 1 : 0)), res = [];
+    try {
+      for (const it of items) {
+        try {
+          const r = await fetch(`/api/studio/picture?id=${it.id}`);
+          if (!r.ok) { res.push({id: it.id, error: "no picture"}); continue; }
+          const bmp = await createImageBitmap(await r.blob()), cv = document.createElement("canvas");
+          cv.width = bmp.width; cv.height = bmp.height; cv.getContext("2d").drawImage(bmp, 0, 0); bmp.close?.();
+          const F = (await SS.findFaces(cv))[0];
+          if (!F) { res.push({id: it.id, error: "no face found"}); continue; }
+          const W = cv.width, H = cv.height, fw = Math.abs(F.L[454].x - F.L[234].x) * W, pad = 0.015 * fw;
+          const found = await SS.skinMarks(cv, F.L), labels = it.marks.map(m => ({...m, X0: (m.x - m.w * 0.75) * W - pad, X1: (m.x + m.w * 0.75) * W + pad, Y0: (m.y - m.h * 0.75) * H - pad, Y1: (m.y + m.h * 0.75) * H + pad, hit: false}));
+          const inBox = (x, y, l) => x >= l.X0 && x <= l.X1 && y >= l.Y0 && y <= l.Y1;
+          let wrong = 0;
+          for (const f of found) {
+            const hits = f.k === "freckles" ? labels.filter(l => Math.hypot(l.x * W - f.x, l.y * H - f.y) <= f.rad + pad) : labels.filter(l => inBox(f.x, f.y, l));
+            if (hits.some(l => real.has(l.k))) hits.filter(l => real.has(l.k)).forEach(l => { l.hit = true; });
+            else if (!hits.some(l => neutral.has(l.k))) wrong++;
+          }
+          const want = labels.filter(l => real.has(l.k));
+          res.push({id: it.id, labels: want.length, found: want.filter(l => l.hit).length, wrong, kinds: found.map(f => f.k), ...(o.keep ? {marks: found} : {})});
+        } catch (e) { res.push({id: it.id, error: String(e.message || e)}); }
+      }
+    } finally { SS.photoMarkSet = undefined; }
+    const ok = res.filter(r => !r.error), L = ok.reduce((t, r) => t + r.labels, 0), Fd = ok.reduce((t, r) => t + r.found, 0), Wr = ok.reduce((t, r) => t + r.wrong, 0);
+    if (o.name) await post(o.name, {name: o.name, at: new Date().toISOString(), set: o.set || null, half: o.half || "", photos: res});
+    return {photos: ok.length, of: res.length, labels: L, found: Fd, recall: L ? +(Fd / L).toFixed(3) : null, wrong: Wr, wrongPer5: ok.length ? +(5 * Wr / ok.length).toFixed(2) : null};
   }
   // (0.69, B10) The colour exam: photo Sims with known skin tone, eye and hair colours (elders' grey too) drawn by
   // Studio's face view at a few sizes and turns, under changed light (o.light: brightness 0.6-1.3 and a warm or cool
@@ -833,5 +933,5 @@ window.StudioBench = (() => {
     if (o.name) try { await post(o.name, {name: o.name, at: new Date().toISOString(), hood, shift, sims: out.map(r => ({...r, pics: undefined}))}); } catch (e) { console.warn(e.message); }
     return out;
   }
-  return {run, scene, frames, sheet, compare, wobble, soak, shots, same, golden, faceGap, details, photos, truth, hairs, pointsData, colours, makeupSeen, beardSeen, exprExam, portraitPoses, portraitMask};
+  return {run, scene, frames, sheet, compare, wobble, soak, shots, same, golden, faceGap, details, photos, truth, hairs, outfitsExam, marksExam, halfOf, pointsData, colours, makeupSeen, beardSeen, exprExam, portraitPoses, portraitMask};
 })();

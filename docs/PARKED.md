@@ -11,6 +11,14 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84, 7.85 and 7.86 (12 Dec 2026).
 
+From the end-of-work plan's phase 2 (13 Dec 2026):
+
+- "Photo Sims can wear custom skins, eye and hair colours, make-up, brows and beards from your Downloads or made in Make for the game."
+- "The hairstyles offered for a photo are chosen by what the game's files say, so your own hair colours and Downloads hair are in the list."
+- "Check for closer matches looks at a saved photo Sim again with today's choices; nothing changes until you pick."
+- "The closest clothes to a photo are picked better: the right outfit comes first more than twice as often."
+- "Find skin marks draws moles, scars, freckles and birthmarks from the photo on the 3D face."
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;
@@ -41,6 +49,9 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   fields, so Studio's own recolours and differently named Downloads hair are offered; "Check for closer matches" for
   photo Sims already saved; hair and clothes exams on the game's own portraits, then a better pick; skin marks
   (moles, scars, freckles, birthmarks) from photos onto the 3D face and into the game; the asset editor's rule.
+  Done 13 Dec 2026 except: the better hairstyle pick (tried, not adopted), skin marks' measure and their game step,
+  custom picks in Put in the game, and custom glasses and jewellery (each under "Waiting on the owner or a later
+  turn (3D plan B)" with the reason).
 - **Phase 3, tying parts together:** one "Changes to your game" list with each Undo (the Live link install gets a
   record); a memory warning from the last session's peak; the Live link in Studio (the household being played, the
   game's hour lighting, rain, snow and snow on the ground, Energy for the tired dance face, each Sim's own dance
@@ -107,11 +118,29 @@ None waiting.
 - **Fit or fat body kept in the game:** a saved Sim's AGED fitness and the fat body are new fields written into the
   game, so each needs its in-game test on the Legacy copy first (the game's turn was taken by other chats on 11 Dec),
   and a fit-and-fat Sim can't be made in normal play.
-- **Skin tone from the game's colours for darker skin, body shape from full-length photos, custom skins from test
-  skins:** approved downloads, not reached in plan B's first pass. The owner asked (12 Dec 2026) for custom skins and darker
-  skin tones to come next, after 7.84. Each needs its labelled set (darker-skinned
-  portraits with known tones, full-length photos labelled thin, average, heavy and fit, one or two test skins from
-  Mod The Sims), saved in its own folder with hashes and licence.
+- **Skin tone from the game's colours for darker skin, body shape from full-length photos, a real custom skin
+  tried:** photo Sims can be given custom skins since the end-of-work plan's phase 2 (13 Dec 2026), and a custom skin
+  close to the photo is suggested, but no custom skin is on this PC, so it was tried only with made-up test packages.
+  Each still needs its download, with the owner's yes: darker-skinned portraits with known tones, full-length photos
+  labelled thin, average, heavy and fit, and one or two test skins from Mod The Sims, saved in its own folder with
+  hashes and licence.
+- **Skin marks (phase 2):** found when the player clicks Find skin marks, drawn on the 3D face, each with its own tick
+  box. Not yet measured, so not looked for on every new photo (`PHOTO_MARKS` off): the measure needs a labelled photo
+  set (the owner's yes for the download) and asks for at least 80% of real marks found, no more than one false mark
+  in five photos, and the face match and identity margin no worse. Into the game waits for the owner's face overlay
+  test on the Legacy copy (phase 1); until then a saved Sim goes into the game without them.
+- **Custom colours, make-up and marks in Put in the game:** a photo Sim's custom skin, eye and hair colours, custom
+  make-up and skin marks are drawn in Studio but written into the game as the game's nearest own colours, without
+  the custom make-up or marks. Each needs its in-game test on the Legacy copy first (README Known issues).
+- **Custom glasses and jewellery from Downloads:** the glasses and jewellery menus come from a table made once from
+  the game's own items (`tools/make_accessory_table.py`: each item's mesh, mask and materials). A Downloads item has
+  no row there, and finding its parts means reading its own records, which can't be tried without real custom
+  content on this PC.
+- **A better hairstyle pick (phase 2, 2.4):** tried and not adopted. Weighting the fringe, the sides or the crown,
+  and forgiving a small shift at the outline's edges, moved the game-portrait hair exam by one to four right-first
+  answers in 66 on the tuning half, against the 10 points asked for (numbers in STAGE_LEDGER). What's missed is mostly
+  buns and braids at the back, which a front picture can't show, and short men's styles whose outlines are nearly the
+  same; a better pick needs more than the outline (the hair's own texture, or a side picture).
 - **Earrings, eyeshadow and blush from the photo:** eyeshadow and blush readings didn't separate made-up faces from
   bare ones (0.70); earrings need 40 or more labelled photos to judge (0.70c has under 40).
 - **Look-alike scores on GameFaces:** left on the old face model (reason in STAGE_LEDGER, "3D plan B"); moving it

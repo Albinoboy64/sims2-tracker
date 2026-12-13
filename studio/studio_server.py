@@ -4650,7 +4650,7 @@ def kids_across(h, ga, gb, qs):
         parents, game = [], None
         for X, g in ((A, ga), (B, gb)):
             if X[0] == "photo":
-                parents.append((photo_parent(X[1]), photo_genes(X[1], g[1:])))
+                parents.append((photo_parent(X[1], planner=planner), photo_genes(X[1], g[1:])))
                 game = game or X[2]
             else:
                 f = face3d.character_file(X[1], g)
@@ -6344,7 +6344,7 @@ def _face_prior():
 
 def _photo_spec(v):
     """A photo Sim as the page sends it: {name, sex, fit {slider: -1..1}, tone 1-4, eye, brow, hair}."""
-    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup", "acc", "sims", "body"), "photo Sim")
+    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup", "acc", "sims", "body", "fmt", "skin", "eyeg", "hairg", "cmk", "codes", "marks"), "photo Sim")
     fit = v.get("fit") or {}
     if not isinstance(fit, dict) or len(fit) > 100 or any(not isinstance(k, str) or not (re.fullmatch(SLIDER, k) or k in TEMPLATES) for k in fit):
         raise Bad("that photo Sim's face isn't what the Studio writes")
@@ -6365,7 +6365,135 @@ def _photo_spec(v):
             **({"sims": True} if v.get("sims") is True else {}),   # (0.71, B4: made with the Sims-style face ticked)
             **({"body": v["body"]} if v.get("body") in PHOTO_BODIES else {}),   # (0.72, B6: fit or fat, as the game's Body Flags)
             "v": PHOTO_SPEC if v.get("v") == PHOTO_SPEC else 1,   # (0.64: 2 = the fit in the game's own units and sign; 1 = before)
-            **({"tried": PHOTO_SPEC} if v.get("tried") == PHOTO_SPEC and v.get("v") != PHOTO_SPEC else {})}   # (0.64: couldn't be moved; not tried again)
+            **({"tried": PHOTO_SPEC} if v.get("tried") == PHOTO_SPEC and v.get("v") != PHOTO_SPEC else {}),   # (0.64: couldn't be moved; not tried again)
+            **_photo_custom(v),   # (phase 2: custom skins, colours and make-up, by GUID; format 2)
+            **({"codes": _photo_codes(v["codes"])} if v.get("codes") else {}),   # (phase 2: the photo's colours, for Check for closer matches without it)
+            **({"marks": _photo_marks(v["marks"])} if v.get("marks") else {})}   # (phase 2, 2.5: skin marks from the photo)
+
+
+# (Phase 2, 2.1) The photo Sim format. 1: only the game's own tables (tone 1-4, the game's eye and hair colours, make-up
+# from makeup.json). 2: also custom content and Studio-made items, each by its GUID ("family"), always beside a game
+# value to fall back on (tone, eye, hair stay required), so a Sim whose custom item has gone still opens as before:
+#   skin   a custom skin tone (its face and body textures; tone is the game's nearest);
+#   eyeg   a custom eye colour; hairg: a custom hair colour (the hairstyle in it, and the genes children inherit);
+#   cmk    custom make-up, brows and facial hair, {kind: family}, kinds as face3d.OVERLAY_KINDS (one each).
+# A Sim without any of them is written exactly as before (no "fmt"), so older photo Sims open and save unchanged.
+PHOTO_FORMAT = 2
+PHOTO_CUSTOM_KINDS = ("lipstick", "blush", "eyeshadow", "eyeliner", "brows", "beard", "stubble")
+_GUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+_GAME_GUID = r"0000000[0-6]-0000-0000-0000-000000000000"
+
+
+def _photo_custom(v):
+    """The format-2 fields of a photo Sim, checked ({} when it has none)."""
+    out = {}
+    for k in ("skin", "eyeg", "hairg"):
+        x = v.get(k)
+        if x in (None, ""):
+            continue
+        if not isinstance(x, str) or not re.fullmatch(_GUID, x) or re.fullmatch(_GAME_GUID, x):
+            raise Bad("that photo Sim isn't what the Studio writes")
+        out[k] = x
+    cmk = v.get("cmk")
+    if cmk not in (None, {}):
+        if not isinstance(cmk, dict) or len(cmk) > len(PHOTO_CUSTOM_KINDS) \
+                or any(k not in PHOTO_CUSTOM_KINDS or not isinstance(x, str) or not re.fullmatch(_GUID, x) for k, x in cmk.items()):
+            raise Bad("that photo Sim isn't what the Studio writes")
+        out["cmk"] = dict(sorted(cmk.items()))
+    if out or v.get("fmt") == PHOTO_FORMAT:
+        if v.get("fmt") not in (None, 1, PHOTO_FORMAT):
+            raise Bad("that photo Sim isn't what the Studio writes")
+        if out:
+            out["fmt"] = PHOTO_FORMAT
+    elif v.get("fmt") not in (None, 1):
+        raise Bad("that photo Sim isn't what the Studio writes")
+    return out
+
+
+def _photo_codes(v):
+    """(Phase 2, 2.3) The colours read from a photo Sim's photo ({"skin", "eye", "hair": "#rrggbb"}), checked: kept so
+    Check for closer matches can still compare colours when the photo itself wasn't kept."""
+    if not isinstance(v, dict) or not v or any(k not in ("skin", "eye", "hair") or not isinstance(x, str) or not re.fullmatch(r"#[0-9a-f]{6}", x) for k, x in v.items()):
+        raise Bad("that photo Sim isn't what the Studio writes")
+    return dict(sorted(v.items()))
+
+
+# (Phase 2, 2.5) Skin marks found on a photo (moles, freckles, scars, birthmarks), placed on the head's texture by the
+# page (scene.js skinMarks / marksOnHead) and drawn as one face layer over the skin, under the eyes and make-up. Each:
+#   k  kind; u, v  its middle on the face texture (0-1, as the head's UVs); r  its short radius (texture widths);
+#   e  how many times longer than wide (1 round; a scar's long thin line up to 12); t  its turn (radians);
+#   c  colour "#rrggbb"; a  how strongly it shows (0-1); n  freckles in a patch (freckles only); off  turned off.
+# Kept with the photo Sim; nothing goes into the game until the owner's face overlay test (Phase 1.6) picks the route.
+MARK_KINDS = ("mole", "freckles", "scar", "birthmark")
+MARKS_MAX = 40
+MARKS_SIZE = 512   # (the layer's side: a mole of 2 mm is 2-3 texels, as the game's own face texture at 1,024 shows it)
+
+
+def _photo_marks(v):
+    """A photo Sim's skin marks, checked and rounded (see MARK_KINDS)."""
+    if not isinstance(v, list) or len(v) > MARKS_MAX:
+        raise Bad("that photo Sim isn't what the Studio writes")
+    out = []
+    for m in v:
+        if not isinstance(m, dict) or set(m) - {"k", "u", "v", "r", "e", "t", "c", "a", "n", "off", "where"} or m.get("k") not in MARK_KINDS \
+                or not re.fullmatch(r"[a-z ]{0,40}", m.get("where", "")) \
+                or not isinstance(m.get("c"), str) or not re.fullmatch(r"#[0-9a-f]{6}", m["c"]) or m.get("off") not in (None, True):
+            raise Bad("that photo Sim isn't what the Studio writes")
+        x = {"k": m["k"], "u": round(_num(m.get("u"), 0, 1), 4), "v": round(_num(m.get("v"), 0, 1), 4), "r": round(_num(m.get("r"), 0.0005, 0.08), 5),
+             "e": round(_num(m.get("e", 1), 1, 12), 2), "t": round(_num(m.get("t", 0), -3.1416, 3.1416), 3), "c": m["c"], "a": round(_num(m.get("a", 0.6), 0, 1), 3)}
+        if m["k"] == "freckles":
+            x["n"] = int(_num(m.get("n", 12), 1, 80))
+        if m.get("where"):
+            x["where"] = m["where"]
+        if m.get("off"):
+            x["off"] = True
+        out.append(x)
+    return out
+
+
+def marks_layer(planner, marks, size=MARKS_SIZE):
+    """(Phase 2, 2.5) The face layer for a photo Sim's skin marks that are on: its picture id (painted by the page over
+    the skin, as the game paints its face layers), or None when none is on. The same marks always give the same id
+    and picture (freckles are scattered by a seed from their own place)."""
+    import random
+    import zlib as _z
+    on = [{k: x for k, x in m.items() if k != "where"} for m in marks or () if not m.get("off")]
+    if not on:
+        return None
+    tid = "t-s2tmarks-%08x" % _z.crc32(json.dumps(on, sort_keys=True).encode())
+
+    def paint():
+        px = bytearray(size * size * 4)
+
+        def spot(cx, cy, rx, ry, turn, rgb, alpha):
+            cs, sn = math.cos(turn), math.sin(turn)
+            reach = max(rx, ry) + 1.5
+            for y in range(max(0, int(cy - reach)), min(size, int(cy + reach) + 2)):
+                for x in range(max(0, int(cx - reach)), min(size, int(cx + reach) + 2)):
+                    dx, dy = x + 0.5 - cx, y + 0.5 - cy
+                    d = math.hypot((dx * cs + dy * sn) / max(rx, 0.5), (-dx * sn + dy * cs) / max(ry, 0.5))
+                    w = alpha * min(1.0, max(0.0, (1.0 - d) / 0.4))   # (a soft edge, as a real mark's)
+                    if w <= 0:
+                        continue
+                    o = 4 * (y * size + x)
+                    a0 = px[o + 3] / 255
+                    a1 = w + a0 * (1 - w)
+                    for k in range(3):
+                        px[o + k] = int(round((rgb[k] * w + px[o + k] * a0 * (1 - w)) / a1)) if a1 > 0 else 0
+                    px[o + 3] = int(round(a1 * 255))
+        for m in on:
+            rgb = [int(m["c"][i:i + 2], 16) for i in (1, 3, 5)]
+            cx, cy, r = m["u"] * size, m["v"] * size, m["r"] * size
+            if m["k"] == "freckles":   # (a patch of small dots, scattered the same way every time)
+                rnd = random.Random(int(m["u"] * 1e4) * 10007 + int(m["v"] * 1e4))
+                for _ in range(m.get("n", 12)):
+                    ang, dist = rnd.uniform(0, 2 * math.pi), r * math.sqrt(rnd.random())
+                    dr = max(0.6, r * rnd.uniform(0.06, 0.12))
+                    spot(cx + dist * math.cos(ang) * m["e"], cy + dist * math.sin(ang), dr, dr, 0, rgb, m["a"] * rnd.uniform(0.6, 1.0))
+            else:
+                spot(cx, cy, r * m["e"], r, m["t"], rgb, m["a"])
+        return (size, size, 0, bytes(px))
+    return tid if planner._png(tid, paint) else None
 
 
 def _hair_shape(v):
@@ -6375,8 +6503,10 @@ def _hair_shape(v):
     return [round(float(x), 4) for x in v]
 
 
-def _photo_names(spec, age):
-    """The face's texture layers at a life stage (skin, eyes, brows), named as Babies' children's are."""
+def _photo_names(spec, age, planner=None):
+    """The face's texture layers at a life stage (skin, eyes, brows), named as Babies' children's are. planner (phase
+    2): to draw format 2's custom skin, eye colour, make-up, brows and facial hair, each found through the index;
+    any it can't find is drawn as the game's value beside it (the tone, eye and the game's make-up)."""
     import face3d
     fp = face3d.HEAD_PFX[age] if age in (0, 1, 5) else face3d.HEAD_PFX[age] + spec["sex"]
     fp = "af" if fp == "tf" else fp   # (the game has no teen-girl skin: it uses the adult one)
@@ -6385,22 +6515,43 @@ def _photo_names(spec, age):
     # lipstick 90, over it), at the ages the game offers each item (children to elders)
     table, ages = photo_makeup(), {1: "child", 2: "teen", 3: "adult", 4: "elder"}
     mk = sorted((table[k][t]["layer"], t) for k, t in (spec.get("makeup") or {}).items() if k in table and t in table[k] and ages.get(age) in table[k][t]["ages"])
+    skin, eye = "%sface-s%d" % (fp, spec["tone"]), "uuface-eye-" + spec["eye"]
+    brow = "uuface-brow%s-%s" % (spec["brow"], "grey" if age == 4 else spec["hair"])
+    if planner is not None and spec.get("fmt") == PHOTO_FORMAT:
+        sex = spec["sex"]
+        skin = (planner.skin_face(spec["skin"], age, sex) if spec.get("skin") else None) or skin
+        got = planner.overlay_layer(spec["eyeg"], age, sex) if spec.get("eyeg") else None
+        eye = got[0] if got and got[1] == "eye" else eye
+        cmk = spec.get("cmk") or {}
+        kinds = {"blush", "eyeshadow", "eyeliner", "lipstick"}
+        for kind, fam in cmk.items():
+            got = planner.overlay_layer(fam, age, sex) if age in (1, 2, 3, 4) else None
+            if not got:
+                continue
+            if kind == "brows":
+                brow = got[0]
+            elif kind in ("beard", "stubble"):
+                if sex == "m" and age in (3, 4):
+                    beard = [got[0]]
+            elif kind in kinds:
+                mk = [x for x in mk if not (table.get(kind) and x[1] in table[kind])] + [(got[2] or {"blush": 20, "eyeshadow": 30, "eyeliner": 40, "lipstick": 90}[kind], got[0])]
+        mk.sort(key=lambda x: x[0])
     under, over = [t for l, t in mk if l < 60], [t for l, t in mk if l >= 60]
-    return ["%sface-s%d" % (fp, spec["tone"]), "uuface-eye-" + spec["eye"]] + under + beard + over + ["uuface-brow%s-%s" % (spec["brow"], "grey" if age == 4 else spec["hair"])]
+    return [skin, eye] + under + beard + over + [brow]
 
 
 PHOTO_BODIES = {"fit": 0x10, "fat": 0x1}   # (0.72, B6) the Body Flags bits a photo Sim's body shape stands for (face3d.body_shape)
 
 
-def photo_parent(spec, age=None):
+def photo_parent(spec, age=None, planner=None):
     """(0.68) A photo Sim as a parent record, the shape face3d.Planner.parent gives: no stored faces, so each age's
     and sex's face is made by the game's own formula from their sliders (GameFaces), as the game replays
     Create-a-Sim on every stage head when it saves a Sim. age: the life stage drawn (4: their elder skin)."""
     game_fit = spec.get("v") == PHOTO_SPEC   # (0.64: in the game's own units; older ones in the tracker's)
     return {"sex": spec["sex"], "shapes": None, "fit": None if game_fit else dict(spec["fit"]), "own": None, "file": None,
             "game": dict(spec["fit"]) if game_fit else None,
-            "faces": {a: _photo_names(spec, a) for a in (0, 1, 2, 3, 4, 5)}, "tex": _photo_names(spec, 4 if age == 4 else 3), "style": None,
-            "outfits": {}, "outfits_by_age": {}, "skin_guid": ""}
+            "faces": {a: _photo_names(spec, a, planner) for a in (0, 1, 2, 3, 4, 5)}, "tex": _photo_names(spec, 4 if age == 4 else 3, planner), "style": None,
+            "outfits": {}, "outfits_by_age": {}, "skin_guid": spec.get("skin", "") if spec.get("fmt") == PHOTO_FORMAT else ""}   # (phase 2: a custom skin's body too)
 
 
 def photo_genes(spec, pid):
@@ -6417,6 +6568,8 @@ def photo_genes(spec, pid):
     eye = by("eye", {v: k for k, v in face3d.EYE_TEX.items()}[spec["eye"]])
     dna = R.Dna({5: ["", ""]})
     R.assign_dominant_regions(R.Rng(int(pid[:8], 16)), dna, 1 if spec["sex"] == "f" else 0, R.GAME_DOMINANCE_THRESHOLDS)
+    if spec.get("fmt") == PHOTO_FORMAT:   # (phase 2: a custom colour is the gene children inherit, by its GUID, as a saved Sim's)
+        hair, skin, eye = spec.get("hairg") or hair, spec.get("skin") or skin, spec.get("eyeg") or eye
     raw = {"1": [hair, hair], "2": [skin, skin], "3": [eye, eye], "5": dna.get(5), "6": [skin, skin]}
     return {"hair": [spec["hair"].capitalize()], "skin": [("Light", "Medium", "Medium-Dark", "Dark")[spec["tone"] - 1]], "raw": raw, "no_genes": 0,
             "body": PHOTO_BODIES.get(spec.get("body"), 0)}   # (0.72: drawn fit or fat as a parent too)
@@ -6439,7 +6592,7 @@ def photo_face(planner, game, spec, outfit="everyday", oseed=0, stance="", age=N
             if rig is None:
                 raise ValueError(why)
             planner.job = {"pct": 60, "text": "Making the face"}
-            P = photo_parent(spec, age)   # (0.64: drawn by the game's own formula, GameFaces, at every age)
+            P = photo_parent(spec, age, planner)   # (0.64: drawn by the game's own formula, GameFaces, at every age)
             if spec.get("acc"):   # (0.70c: their glasses and jewellery, only here: Faces and Babies show them without)
                 P["extras"] = acc_extras(planner, spec["acc"], spec["sex"], age if age in (1, 2, 3, 4) else 3)
             genes = {"hair": [spec["hair"].capitalize()], "skin": [("Light", "Medium", "Medium-Dark", "Dark")[spec["tone"] - 1]],
@@ -6448,6 +6601,10 @@ def photo_face(planner, game, spec, outfit="everyday", oseed=0, stance="", age=N
                                         None if age in (None, 3, 4) else age)   # (an elder: from their elder skin, as a saved elder's)
             if not face:
                 raise ValueError("The tracker couldn't make a 3D face for this photo Sim.")
+            if spec.get("marks") and isinstance(face.get("tex"), list) and face["tex"]:   # (phase 2, 2.5: over the skin, under the eyes)
+                mid = marks_layer(planner, spec["marks"])
+                if mid:
+                    face["tex"] = face["tex"][:1] + [mid] + face["tex"][1:]
             if whole:
                 face.update(planner.studio_for(face) or {})
             return face3d._drop_private({"face": face, "outfit": outfit, "expressions": planner.expressions(), "poses": sorted(planner.head_poses()),
@@ -6733,6 +6890,84 @@ def _cc_file(planner, pi, downloads=None):
     return os.path.basename(p)
 
 
+def studio_outfits(planner, age, sex, cat):
+    """(Phase 2, 2.6) The outfits Studio offers (its wardrobe, so Find the closest and photo Sims' clothes): the game's
+    choice (face3d.Planner.outfit_choices, which the Baby planner also uses and keeps as it is) and also custom content
+    and Studio's own clothes recolours ("s2t_...") whatever their names, by the same fields: the age, sex and
+    category, not hidden (flags 1), a top or a whole outfit. outfit_choices asks for names starting with the age's
+    letter, which left made recolours out."""
+    import face3d
+    idx = planner.install.idx
+    cache = _cache(planner).setdefault("_studio_outfits", {})
+    if cache.get("idx") is not idx:
+        cache.clear(); cache["idx"] = idx
+    key = (age, sex, cat)
+    if key not in cache:
+        out = list(planner.outfit_choices(age, sex, cat))
+        have, cc_from, bit = set(out), idx.get("cc_from", 1 << 30), face3d.OUTFIT_CATS.get(cat, 1)
+        extra = []
+        for k, v in idx.get("outfits", {}).items():
+            if k in have or len(v) < 7 or not isinstance(v[1], int) or v[1] < cc_from or v[5] not in (4, 8):
+                continue
+            name, ages, gender, category, flags = v[0] or "", v[2] or 0, v[3] or 0, v[4] or 0, v[6] or 0
+            if (ages & (8 if age == 3 else face3d.AGE_BITS[age]) and (not gender or gender & face3d.GENDER_BITS[sex]) and category & bit
+                    and not flags & 1 and not name.startswith("casie_") and not face3d.OUTFIT_BAD.search(name)):
+                extra.append((name, k))
+        cache[key] = out + [k for _, k in sorted(extra)]
+    return cache[key]
+
+
+_HAT_SUBSETS = re.compile(r"hat|mask|earmuff|bandana")
+_HAT_NAMES = re.compile(r"bandana|hatsafari")   # (research E1's gaps: head coverings without the hat flag or a hat subset)
+_HAIR_COLOURS = {"0000000%d-0000-0000-0000-000000000000" % n: c for n, c in enumerate(("black", "brown", "blond", "red", "grey"), 1)}
+
+
+def photo_hair_db(planner):
+    """(Phase 2, 2.2) The hairstyles Studio offers (its wardrobe, so photo matching and Find the closest), chosen by
+    each part's own fields as the game reads them (research E1, the notes' end_e1_hair_fields.md), not by its name, so
+    differently named Downloads hair and Studio's own recolours ("s2t_...") count:
+    - a hair part (the index's), not hidden from Create-a-Sim (flags 1), not a hat (flags 2, or a mesh group named hat,
+      mask, earmuff or bandana), worn every day (category 1, where it has one);
+    - its ages from its own age bits, adults with a family getting young adults too, as the game adds on load;
+    - its sex from gender (1 female, 2 male, 3 both), else the name's letter; its colour from hairtone, else the name.
+    The Baby planner keeps face3d.Planner._hair_db (by name), so the children it draws are unchanged. Remade whenever the
+    index is read again (new Downloads, a made recolour)."""
+    import face3d
+    idx = planner.install.idx
+    got = planner.__dict__.get("_photo_hdb")
+    if got and got["idx"] is idx:
+        return got
+    parts = []
+    for key, v in idx.get("gzps", {}).items():
+        name = v[0] or ""
+        if name.startswith("casie_"):
+            continue
+        v = list(v) + [None] * (9 - len(v))   # (a part read without the fields is told by its name alone)
+        flags, category, gender, tone = v[5] or 0, v[6] or 0, v[7] or 0, v[8] or ""
+        ovr = v[4] if isinstance(v[4], list) else []
+        if flags & 3 or (category and not category & 1) or any(_HAT_SUBSETS.search(str(x[0] if isinstance(x, list) and x else "")) for x in ovr) \
+                or _HAT_NAMES.search(name):
+            continue
+        m = re.match(r"^(?:casie_)?([a-z])([mfu])hair", name)
+        if not m and v[5] is None:   # (no fields and not named as hair: not one the index read as hair by its fields)
+            continue
+        sex = {1: "f", 2: "m", 3: "u"}.get(gender & 3) or (m.group(2) if m else "u")
+        ages = v[3] or 0
+        if not ages and m:
+            ages = {"p": 1, "c": 2, "t": 4, "y": 64, "a": 8 | 64, "e": 16, "u": 1 | 2 | 4 | 8 | 16 | 64}.get(m.group(1), 0)
+        fam = v[2] if v[2] and v[2].strip("0-") else ""
+        if ages & 8 and fam:
+            ages |= 64
+        if not ages:
+            continue
+        cm = re.search(r"_(black|brown|blond|red|grey)(?:_clone)?$", name)
+        colour = _HAIR_COLOURS.get(tone) or (cm.group(1) if cm else "")
+        parts.append({"key": key, "name": name, "sex": sex, "ages": ages, "colour": colour, "tone": tone, "fam": fam or "n:" + name})
+    got = {"idx": idx, "parts": parts, "by_key": {p["key"]: p for p in parts}}
+    planner._photo_hdb = got
+    return got
+
+
 def wardrobe(planner, age, sex, kind, downloads=None):
     """[[key, name, file]] of what a Sim of this age and sex can wear: kind "outfit" (whole outfits and tops, every
     category, as Create-a-Sim offers them) or "hair". file: the custom content file it's in ("" for the game's)."""
@@ -6742,15 +6977,15 @@ def wardrobe(planner, age, sex, kind, downloads=None):
     if kind == "outfit":
         seen = set()
         for cat in face3d.OUTFIT_CATS:
-            for k in planner.outfit_choices(age, sex, cat):
+            for k in studio_outfits(planner, age, sex, cat):
                 if k not in seen:
                     seen.add(k)
                     v = idx["outfits"][k]
                     out.append([k, v[0], _cc_file(planner, v[1], downloads)])
     else:
         bit = face3d.AGE_BITS.get(age, 8)
-        for p in planner._hair_db()["parts"]:
-            if p["sex"] in (sex, "u") and p["ages"] & bit and not p["name"].startswith("casie_"):
+        for p in photo_hair_db(planner)["parts"]:   # (Phase 2: by the parts' fields; the Baby planner keeps _hair_db)
+            if p["sex"] in (sex, "u") and p["ages"] & bit:
                 out.append([p["key"], p["name"], _cc_file(planner, idx["gzps"][p["key"]][1], downloads)])
     once = {}
     for x in out:   # (the same part in several packs: listed once, from the first)
@@ -6765,9 +7000,133 @@ def hair_colours(planner, age, sex, key, downloads=None):
     items = wardrobe(planner, age, sex, "hair", downloads)
     me = next((x for x in items if x[0] == key), None)
     stem = lambda nm: re.sub(r"_(?:black|brown|blond|red|grey)(_clone)?$", r"_*\1", (nm or "").lower())
-    if not me or stem(me[1]) == (me[1] or "").lower():
-        return [me] if me else []
-    return [me] + [x for x in items if x is not me and x[2] == me[2] and stem(x[1]) == stem(me[1])]
+    db = photo_hair_db(planner)["by_key"]
+    col = lambda x: x + [(db.get(x[0]) or {}).get("colour", "")]   # (Phase 2: each with its colour by hairtone)
+    if not me:
+        return []
+    fam = (db.get(me[0]) or {}).get("fam", "")
+    if fam and not fam.startswith("n:"):   # (Phase 2: a style's colours share its family, whatever their names)
+        same = [x for x in items if x is not me and x[2] == me[2] and (db.get(x[0]) or {}).get("fam") == fam]
+        if same:
+            return [col(me)] + [col(x) for x in same]
+    if stem(me[1]) == (me[1] or "").lower():
+        return [col(me)]
+    return [col(me)] + [col(x) for x in items if x is not me and x[2] == me[2] and stem(x[1]) == stem(me[1])]
+
+
+def _tex_mean(planner, name, alpha_min=8, inner=None, colourful=0.0):
+    """(Phase 2) A texture's mean colour (sRGB 0-255) over texels at least alpha_min opaque, and their mean alpha (0-1),
+    read small (64 wide); inner: (x0, y0, x1, y1) as parts of the width and height, to read only there (a face's
+    cheeks); colourful: only that share of the texels furthest from grey (an eye texture's iris, not its white). None
+    if it can't be read."""
+    look = planner._texname(name) if name.startswith("##") else name
+    try:
+        got = planner.tex._load(look, 64, decode=True)
+    except Exception:  # noqa: BLE001 - an odd custom texture is passed over
+        got = None
+    if not got:
+        return None
+    w, h, px = got
+    x0, y0, x1, y1 = inner or (0, 0, 1, 1)
+    keep = []
+    for y in range(int(y0 * h), max(int(y0 * h) + 1, int(y1 * h))):
+        for x in range(int(x0 * w), max(int(x0 * w) + 1, int(x1 * w))):
+            o = 4 * (y * w + x)
+            if o + 3 < len(px) and px[o + 3] >= alpha_min:
+                keep.append(px[o:o + 4])
+    if colourful and keep:
+        keep.sort(key=lambda c: max(c[:3]) - min(c[:3]), reverse=True)
+        keep = keep[:max(1, int(len(keep) * colourful))]
+    if not keep:
+        return None
+    n = len(keep)
+    return {"rgb": [round(sum(c[k] for c in keep) / n, 1) for k in range(3)], "alpha": round(sum(c[3] for c in keep) / n / 255, 3)}
+
+
+_FACE_INNER = (0.3, 0.45, 0.7, 0.75)   # (where a face texture holds the cheeks and nose: the skin's own colour)
+
+
+def _rgb_near(rgb, table):
+    """The key of table ({key: [r, g, b]}) nearest rgb, by plain distance."""
+    return min(table, key=lambda k: sum((a - b) ** 2 for a, b in zip(rgb, table[k])))
+
+
+def photo_custom_items(planner, sex="f", age=3):
+    """(Phase 2, 2.1) What photo Sims can wear from custom content and Studio's own made items, beside the game's:
+    {"skin": [{"id", "name", "tone", "rgb"}], "eye": [{"id", "name", "eye", "rgb"}], "hair": [{"id", "name", "hair",
+    "rgb"}], "makeup": {kind: [{"id", "name", "rgb", "alpha", "layer"}]}, "game": {"skin": {tone: rgb}, "eye": {...},
+    "hair": {...}}}. Each custom item's colour is its texture's, and the game's are read the same way, so the page can
+    set one against the other (its drawn colours are known only for the game's). "tone", "eye", "hair": the game's
+    nearest, kept beside it in the photo Sim. Worked out once for each reading of the index."""
+    import face3d
+    cache = _cache(planner).setdefault("_photo_custom", {})
+    if cache.get("idx") is not planner.install.idx:
+        cache.clear(); cache["idx"] = planner.install.idx
+    key = (sex, age)
+    if key in cache:
+        return cache[key]
+    idx = planner.install.idx
+    cat = face3d.genetics_catalog(idx)
+    names = {k: {it["id"].lower(): it.get("name") or "Custom" for it in v} for k, v in cat.items()}
+    fp = face3d.HEAD_PFX[age] + sex if age not in (0, 1, 5) else face3d.HEAD_PFX[age]
+    fp = "af" if fp == "tf" else fp
+    game = {"skin": {}, "eye": {}, "hair": {}}
+    for t in (1, 2, 3, 4):
+        got = _tex_mean(planner, "%sface-s%d" % (fp, t), inner=_FACE_INNER)
+        if got:
+            game["skin"][t] = got["rgb"]
+    for e in PHOTO_EYES:
+        got = _tex_mean(planner, "uuface-eye-" + e, alpha_min=128, colourful=0.15)
+        if got:
+            game["eye"][e] = got["rgb"]
+    hair_parts = {}   # hairtone -> a hair part key in it, for its colour
+    for k, v in sorted(idx.get("gzps", {}).items()):
+        if len(v) > 8 and v[8] and not (v[5] or 0) & 3:
+            hair_parts.setdefault(v[8], k)
+    tones = {"0000000%d-0000-0000-0000-000000000000" % n: c for n, c in enumerate(PHOTO_HAIR, 1)}
+
+    def hair_rgb(k):
+        try:
+            tex = planner._hair_materials(k)[1]
+        except Exception:  # noqa: BLE001
+            tex = None
+        got = _tex_mean(planner, tex, alpha_min=128) if tex else None
+        return got and got["rgb"]
+    for guid, c in tones.items():
+        if guid in hair_parts:
+            got = hair_rgb(hair_parts[guid])
+            if got:
+                game["hair"][c] = got
+    out = {"skin": [], "eye": [], "hair": [], "makeup": {k: [] for k in PHOTO_CUSTOM_KINDS}, "game": game}
+    for guid in sorted({v[2] for v in (idx.get("skinfaces") or {}).values() if len(v) > 2}):
+        layer = planner.skin_face(guid, age, sex)
+        got = _tex_mean(planner, layer, inner=_FACE_INNER) if layer else None
+        if got and game["skin"]:
+            out["skin"].append({"id": guid, "name": names["skin"].get(guid, "Custom")[:60], "tone": _rgb_near(got["rgb"], game["skin"]), "rgb": got["rgb"]})
+    seen = set()
+    for k, v in sorted((idx.get("overlays") or {}).items()):
+        if len(v) < 8 or v[2] in seen or v[7] & 1:   # (flags 1: hidden from Create-a-Sim)
+            continue
+        seen.add(v[2])
+        got = planner.overlay_layer(v[2], age, sex)
+        if not got:
+            continue
+        if v[3] == "eye":
+            m = _tex_mean(planner, got[0], alpha_min=128, colourful=0.15)
+            if m and game["eye"]:
+                out["eye"].append({"id": v[2], "name": (names["eye"].get(v[2]) or v[0] or "Custom")[:60], "eye": _rgb_near(m["rgb"], game["eye"]), "rgb": m["rgb"]})
+        elif v[3] in out["makeup"]:
+            m = _tex_mean(planner, got[0])
+            if m:
+                out["makeup"][v[3]].append({"id": v[2], "name": (v[0] or "Custom")[:60], "rgb": m["rgb"], "alpha": m["alpha"], "layer": got[2]})
+    for guid, part in sorted(hair_parts.items()):
+        if guid in tones or re.fullmatch(_GAME_GUID, guid) or not re.fullmatch(_GUID, guid):
+            continue
+        rgb = hair_rgb(part)
+        if rgb and game["hair"]:
+            out["hair"].append({"id": guid, "name": names["hair"].get(guid, "Custom")[:60], "hair": _rgb_near(rgb, game["hair"]), "rgb": rgb})
+    cache[key] = out
+    return out
 
 
 HAIR_GRID = 64   # (0.48) a hairstyle's outline, front on, as 64 x 64 cells
@@ -6851,7 +7210,7 @@ def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None, hea
                 if len(cache) > 4000:
                     cache.clear(); cache["idx"] = planner.install.idx
                 cache[(key, box, bool(head), age, sex)] = got
-            out.append([key, name, file, got])
+            out.append([key, name, file, got, (photo_hair_db(planner)["by_key"].get(key) or {}).get("colour", "")])   # (Phase 2: its colour by hairtone)
     return {"total": len(items), "items": out}
 
 
@@ -7131,7 +7490,7 @@ def outfit_looks(planner, age, sex, start=0, count=25, downloads=None):
     with work:
         if downloads:
             planner.install.ready(downloads)
-        every = set(planner.outfit_choices(age, sex, "everyday"))
+        every = set(studio_outfits(planner, age, sex, "everyday"))
         items = [x for x in wardrobe(planner, age, sex, "outfit", downloads) if x[0] in every]
         cache = _cache(planner).setdefault("_outfit_looks", {})
         if cache.get("idx") is not planner.install.idx or len(cache) > 4000:
@@ -7164,14 +7523,14 @@ def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=N
         tone = int(m.group(1)) if m else 2
     bit = face3d.AGE_BITS.get(age, 8)
     with planner.__dict__.setdefault("_work", threading.Lock()):
-        if outfit and not any(outfit in planner.outfit_choices(age, sex, c) for c in face3d.OUTFIT_CATS):
+        if outfit and not any(outfit in studio_outfits(planner, age, sex, c) for c in face3d.OUTFIT_CATS):
             raise Bad("it isn't made for their age and sex")
         if bottom:
             bv = planner.install.idx.get("outfits", {}).get(bottom)
             if not outfit or not bv or bv[5] != 16 or not (bv[2] or 0) & (8 if age == 3 else bit) or (bv[3] and not bv[3] & face3d.GENDER_BITS[sex]):
                 raise Bad("it isn't made for their age and sex")
         if hair:
-            p = planner._hair_db()["by_key"].get(hair)
+            p = photo_hair_db(planner)["by_key"].get(hair) or planner._hair_db()["by_key"].get(hair)   # (Phase 2: either list's)
             if not p or p["sex"] not in (sex, "u") or not p["ages"] & bit or p["name"].startswith("casie_"):
                 raise Bad("it isn't made for their age and sex")
         try:
@@ -8456,7 +8815,7 @@ def handle_get(h, path, qs):
                     own.append((spec["outfit"], None))
                 for o, hk in own:   # (one not made for this age, or gone, leaves the game's)
                     try:
-                        out = wear_on(planner, game, out, age, spec["sex"], stance, o, hk, tone=spec["tone"], hshape=spec.get("hshape") if hk else None,
+                        out = wear_on(planner, game, out, age, spec["sex"], stance, o, hk, tone=spec["tone"], skin_guid=spec.get("skin", ""), hshape=spec.get("hshape") if hk else None,
                                       shape=face3d.body_shape(PHOTO_BODIES.get(spec.get("body"), 0) if age in (None, 2, 3, 4) else 0))
                     except Bad:
                         pass
@@ -8464,7 +8823,7 @@ def handle_get(h, path, qs):
                         log.info("Studio: a photo Sim's %s couldn't be put on: %s", "clothes" if o else "hairstyle", e)
                 if wear or whair:
                     try:
-                        out = wear_on(planner, game, out, age, spec["sex"], stance, wear, whair, tone=spec["tone"], shape=face3d.body_shape(PHOTO_BODIES.get(spec.get("body"), 0) if age in (None, 2, 3, 4) else 0))
+                        out = wear_on(planner, game, out, age, spec["sex"], stance, wear, whair, tone=spec["tone"], skin_guid=spec.get("skin", ""), shape=face3d.body_shape(PHOTO_BODIES.get(spec.get("body"), 0) if age in (None, 2, 3, 4) else 0))
                     except Bad as e:
                         return h._send(200, {"error": "Couldn't put that on them: %s. Try another." % e})
                     except Exception:  # noqa: BLE001 - an odd custom content file shouldn't break the Studio
@@ -8575,6 +8934,17 @@ def handle_get(h, path, qs):
             except (OSError, ValueError, struct.error, IndexError):
                 return h._send(200, {"error": "Couldn't play that voice: the game's files couldn't be read. Try again."})
             return h._send(200, data, "audio/wav", {"Cache-Control": "private, max-age=86400"})
+        if path == "/api/studio/sim/wear.json":   # (Phase 2, 2.4: a saved Sim's own everyday clothes and hair, the exams' answers)
+            import face3d
+            got = _sim_in(h, qs.get("hood", [""])[0], qs.get("guid", [""])[0])
+            if not got:
+                return h._send(404, {"error": "no such Sim"})
+            f = face3d.character_file(got[1], got[2]["guid"]) if got[1] else None
+            if not f:
+                return h._send(200, {"error": "The game hasn't saved a 3D face for this Sim yet."})
+            info = face3d.character_info(f)
+            every = (info.get("outfits") or {}).get(1) or {}
+            return h._send(200, {"outfit": every.get(4) or every.get(8) or "", "bottom": every.get(16) or "", "hair": every.get(1) or ""})
         if path == "/api/studio/kept":
             return h._send(200, _scenes(h).kept(qs.get("hood", [""])[0], qs.get("guid", [""])[0]))
         if path == "/api/studio/extras":
@@ -8605,6 +8975,19 @@ def handle_get(h, path, qs):
             head = qs.get("head", [""])[0]
             head = HAIR_HEAD if head not in ("0", "1") else head == "1"
             return h._send(200, hair_outlines(planner, age, sex, box, start, count, os.path.join(game, "Downloads"), head))
+        if path == "/api/studio/photo/custom.json":   # (Phase 2: custom skins, colours and make-up photo Sims can wear)
+            planner = h._get_planner()
+            if planner.status() != "ready":
+                return h._send(200, {"error": "The game's 3D files aren't read yet."})
+            age, sex = AGES.get(qs.get("age", ["Adult"])[0] or "Adult"), qs.get("sex", [""])[0]
+            if age is None or sex not in ("f", "m"):
+                raise Bad("bad request")
+            game = _game_of(h, qs.get("hood", [""])[0])
+            if not game:
+                return h._send(404, {"error": "no such neighbourhood"})
+            with planner.__dict__.setdefault("_work", threading.Lock()):
+                planner.install.ready(os.path.join(game, "Downloads"))
+                return h._send(200, photo_custom_items(planner, sex, age))
         if path == "/api/studio/photo/haircolours.json":   # (B: a chosen hairstyle in another colour, when a photo Sim is changed)
             planner = h._get_planner()
             if planner.status() != "ready":
@@ -8892,7 +9275,7 @@ def handle_post(h, path, body):
 GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/gamesongs", "/api/studio/recolours", "/api/studio/make/items.json", "/api/studio/make/view.json", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/gamedancepair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/pairprop.json", "/api/studio/sounds/voices1.json", "/api/studio/voices.json", "/api/studio/voicerun.wav",
-              "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/petfaces.json", "/api/studio/photo/hairs.json", "/api/studio/photo/haircolours.json", "/api/studio/photo/outfits.json",
+              "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/petfaces.json", "/api/studio/photo/hairs.json", "/api/studio/photo/custom.json", "/api/studio/sim/wear.json", "/api/studio/photo/haircolours.json", "/api/studio/photo/outfits.json",
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file",
               "/api/studio/edit/list", "/api/studio/edit/project", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/pictures", "/api/studio/edit/file"]
 POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench",

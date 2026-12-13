@@ -97,7 +97,7 @@ BROW_STYLES = ["combed", "bushy", "tweased"]   # the game picks one at birth; it
 # The eye colours' face textures, by the colour's name in the game's catalog.
 EYE_TEX = {"Dark Brown": "dkbrown", "Dark Blue": "dkblue", "Alien": "alien", "Light Blue": "ltblue", "Green": "green", "Grey": "gray"}
 SKIN_NUM = {"Light": 1, "Medium": 2, "Medium-Dark": 3, "Tan": 3, "Dark": 4}   # "Tan": older tracker data
-INDEX_VERSION = 12   # 12: pets' coat pictures (du..., fu...); 11: bottoms (outfit 16), for the whole body; 10: custom hair found by its kind, materials by name; 9: each hair group's material; 8: the genetics colour catalog; 7: names by group, geometry nodes, all outfit materials; 6: custom content; 5: outfits
+INDEX_VERSION = 13   # 13: custom make-up overlays and skin faces, hair parts' flags, category, gender and colour (photo matching); 12: pets' coat pictures (du..., fu...); 11: bottoms (outfit 16), for the whole body; 10: custom hair found by its kind, materials by name; 9: each hair group's material; 8: the genetics colour catalog; 7: names by group, geometry nodes, all outfit materials; 6: custom content; 5: outfits
 BASES_VERSION = 1   # raise when FaceModel.basis changes: older saved bases are then made again
 AGE_BITS = {0: 1, 1: 2, 2: 4, 3: 8 | 64, 4: 16, 5: 32}   # catalog "age" flags: toddler, child, teen, adult (+young adult), elder, baby
 # Outfit categories: the catalog's "category" bits (everyday parts carry 1, 2 and 4) and the keys of a Sim's
@@ -179,6 +179,40 @@ def _genetic_item(t, d):
     if not math.isfinite(genetic):
         return None
     return guid, kind, str(pr.get("name") or "")[:80], genetic, sub
+
+
+def _int_or(v, default=0):
+    """A property's whole-number value (a number, or digits in the XML form), or default when it's missing or not one."""
+    if isinstance(v, bool):
+        return default
+    if isinstance(v, int):
+        return v
+    if isinstance(v, str) and re.fullmatch(r"\s*(?:0x[0-9a-fA-F]{1,8}|\d{1,10})\s*", v):
+        return int(v.strip(), 0)
+    return default
+
+
+def overlay_kind(sub, bin_):
+    """(13) Which face overlay a texture overlay is, by its subtype and bin as the game's own are (cc_check.MAKEUP_KINDS:
+    2 lipstick, 6 blush, 7 eyeshadow or (bin 6) eyeliner, 1 eyebrows, 0 facial hair or (bin 1) stubble, 3 eye colour),
+    or None for anything else (pets' coats, the game's own marks)."""
+    return {2: "lipstick", 6: "blush", 7: "eyeliner" if bin_ == 6 else "eyeshadow", 1: "brows", 0: "stubble" if bin_ == 1 else "beard",
+            3: "eye"}.get(sub)
+
+
+def _overlay_item(d):
+    """A custom face overlay's record for the index: [name, package (filled in later), family, kind, layer, ages,
+    gender bits, flags, hairtone], or None when it isn't a Sim's make-up, brows, facial hair or eye colour."""
+    from ts2gen.rig import read_props
+    pr = read_props(d) if d else None
+    if not pr or str(pr.get("type", "")).lower() != "textureoverlay" or _int_or(pr.get("species"), 1) != 1:
+        return None
+    kind = overlay_kind(_int_or(pr.get("subtype"), -1), _int_or(pr.get("bin")))
+    fam = str(pr.get("family") or "").strip().lower()
+    if not kind or not GUID_RE.fullmatch(fam):
+        return None
+    return [str(pr.get("name") or "")[:80], 0, fam, kind, _int_or(pr.get("layer")), _int_or(pr.get("age")), _int_or(pr.get("gender")),
+            _int_or(pr.get("flags")), str(pr.get("hairtone") or "").strip().lower()[:36]]
 
 
 def genetics_catalog(idx=None):
@@ -520,8 +554,9 @@ def _scan_packages(jobs, owner=None, total=None, keep=None):
         if owner is not None:
             owner.progress = n / max(1, total or len(jobs))
         gmdc, tex, gzps, tgi, idr, outfits, ti, gmnd, gmdc_gi, genetics, txmt = {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
+        overlays, skinfaces = {}, {}
         found[path] = {"gmdc": gmdc, "tex": tex, "gzps": gzps, "tgi": tgi, "idr": idr, "outfits": outfits, "ti": ti,
-                       "gmnd": gmnd, "gmdc_gi": gmdc_gi, "genetics": genetics, "txmt": txmt}
+                       "gmnd": gmnd, "gmdc_gi": gmdc_gi, "genetics": genetics, "txmt": txmt, "overlays": overlays, "skinfaces": skinfaces}
         try:
             entries = _package_index(path)
             fh = safefile.open_shared(path)   # one handle per package, not one per resource (shared: a save file)
@@ -544,6 +579,13 @@ def _scan_packages(jobs, owner=None, total=None, keep=None):
                         item = None
                     if item:
                         genetics.setdefault(item[0], item[1:])   # [kind, name, genetic, subtype]
+                    if cc and t == T_OVERLAY and size < 65536:   # (13: custom make-up, brows, beards and eyes, for photo Sims)
+                        try:
+                            ov = _overlay_item(_read_from(fh, off, size, comp, total=file_size))
+                        except Exception:  # noqa: BLE001 - one damaged record is skipped
+                            ov = None
+                        if ov:
+                            overlays["%08x:%08x" % (g, i)] = ov
                     continue
                 if t not in (T_GMDC, T_TXTR, T_LIFO, T_GZPS, T_SHPE, T_TXMT, T_3IDR, T_GMND) or (t == T_GMND and not cc):
                     continue   # (geometry nodes matter only for custom content: the game's share their meshes' names)
@@ -581,9 +623,16 @@ def _scan_packages(jobs, owner=None, total=None, keep=None):
                                    for k in range(min(int(pr.get("numoverrides", 0) or 0), 16))]
                         except (TypeError, ValueError):   # unreadable: the shape's own materials for all
                             ovr = []
-                        gzps["%08x:%08x" % (g, i)] = [bare(hname), 0, fam.lower(), ages, ovr]
+                        # (13) the fields photo matching chooses hair by (research E1): flags (1 hidden, 2 hat), category
+                        # (1 everyday), gender (1 female, 2 male) and hairtone (the colour's GUID)
+                        gzps["%08x:%08x" % (g, i)] = [bare(hname), 0, fam.lower(), ages, ovr, _int_or(pr.get("flags")), _int_or(pr.get("category")),
+                                                      _int_or(pr.get("gender")), str(pr.get("hairtone") or "").strip().lower()[:36]]
                     elif "skin" in s:
                         pr = gz_props(head)
+                        if cc and pr.get("outfit") == 2 and isinstance(pr.get("name"), str) and GUID_RE.fullmatch(str(pr.get("skintone") or "").strip()):
+                            # (13) a custom skin tone's face part: [name, package, skin tone GUID, ages, gender bits]; its
+                            # texture is found through its list of parts when a photo Sim wears it (Planner.skin_face)
+                            skinfaces["%08x:%08x" % (g, i)] = [bare(pr["name"]), 0, str(pr["skintone"]).strip().lower(), _int_or(pr.get("age")), _int_or(pr.get("gender"))]
                         if pr.get("outfit") in (4, 8, 16) and isinstance(pr.get("name"), str):
                             # [name, package, ages, gender bits, category bits, 4 top / 8 body / 16 bottom, flags, shape idx, material idx]
                             # every material the part gives a mesh group ("override<N>subset" -> its material)
@@ -625,7 +674,7 @@ def _merge_index(found, pkgs, cc_from, sig):
     first wins for meshes and textures and the last for parts and materials (as one pass always did); custom
     content (pkgs[cc_from:]) comes after and wins over the game and over earlier custom content, as in the
     game (it loads Downloads last, in alphabetical order)."""
-    out = {kind: {} for kind in ("gmdc", "tex", "gzps", "tgi", "idr", "outfits", "ti", "gmnd", "gmdc_gi", "genetics", "txmt")}
+    out = {kind: {} for kind in ("gmdc", "tex", "gzps", "tgi", "idr", "outfits", "ti", "gmnd", "gmdc_gi", "genetics", "txmt", "overlays", "skinfaces")}
     for pi, path in enumerate(pkgs):
         parts = found.get(path) or {}
         cc = pi >= cc_from
@@ -636,7 +685,7 @@ def _merge_index(found, pkgs, cc_from, sig):
                     if cc or k not in dest:
                         dest[k] = list(v)
                 continue
-            slot = 1 if kind in ("gzps", "outfits") else 0
+            slot = 1 if kind in ("gzps", "outfits", "overlays", "skinfaces") else 0
             for k, v in items.items():
                 if kind == "idr":
                     k = "%d:%s" % (pi, k)
@@ -5241,6 +5290,63 @@ class Planner:
         same = [k for k in options if colour and self.install.idx["outfits"][k][0].rsplit("_", 1)[-1] == colour]
         options = same or options
         return options[zlib.crc32(top_key.encode()) % len(options)] if options else None
+
+    def _part_layer(self, kind, key):
+        """(13) The face layer a custom part paints (a skin tone's face part or a face overlay, from the index's
+        "skinfaces" or "overlays"), named as a saved Sim's face material names it ("##0x<group>!<texture>"): the
+        first material in its list of parts that names a texture the index has. None if there isn't one."""
+        cache = self.__dict__.setdefault("_part_layers", {})
+        ck = (kind, key, id(self.install.idx))
+        if ck in cache:
+            return cache[ck]
+        found = None
+        entry = (self.install.idx.get(kind) or {}).get(key)
+        if entry and len(entry) > 1 and isinstance(entry[1], int):
+            g, i = key.split(":")
+            d = self.install.get("idr", "%d:%s:%s" % (entry[1], g, i))
+            refs = []
+            if d and len(d) >= 12:
+                cnt = struct.unpack_from("<I", d, 8)[0]
+                refs = [struct.unpack_from("<4I", d, 12 + 16 * k) for k in range(min(cnt, 64)) if 12 + 16 * k + 16 <= len(d)]
+            for r in refs:
+                if r[0] != T_TXMT:
+                    continue
+                try:
+                    t = _txmt_texture(self.install.ref(*r[:3]) or b"")
+                except Exception:  # noqa: BLE001 - a damaged material is passed over
+                    t = None
+                if t:
+                    name = _layer_name(t)
+                    look = self._texname(name) if name.startswith("##") else name
+                    if look and look + "_txtr" in self.install.idx.get("tex", {}) or look in self.install.idx.get("tex", {}):
+                        found = name
+                        break
+        cache[ck] = found
+        return found
+
+    def skin_face(self, guid, age, sex):
+        """(13) A custom skin tone's face texture layer for this age and sex ("##0x<group>!<texture>"), or None for
+        the game's tones or when the skin has no face part for them (the photo Sim is then drawn in its game tone)."""
+        if not guid or re.fullmatch(r"0000000[0-6]-0000-0000-0000-000000000000", guid):
+            return None
+        bit = 8 if age == 3 else AGE_BITS.get(age, 8)
+        for k, v in sorted((self.install.idx.get("skinfaces") or {}).items()):
+            if len(v) > 4 and v[2] == guid and (v[3] or 0) & bit and (not v[4] or v[4] & GENDER_BITS[sex]):
+                got = self._part_layer("skinfaces", k)
+                if got:
+                    return got
+        return None
+
+    def overlay_layer(self, family, age=3, sex="f"):
+        """(13) A custom face overlay's texture layer by its family GUID (make-up, brows, facial hair or an eye colour
+        from Downloads or made in Studio), for this age and sex: (layer name, kind, layer number), or None."""
+        bit = 8 if age == 3 else AGE_BITS.get(age, 8)
+        for k, v in sorted((self.install.idx.get("overlays") or {}).items()):
+            if len(v) > 7 and v[2] == family and (not v[5] or v[5] & bit) and (not v[6] or v[6] & GENDER_BITS[sex]):
+                got = self._part_layer("overlays", k)
+                if got:
+                    return got, v[3], v[4]
+        return None
 
     def skin_body(self, guid, age, sex):
         """The bare-body texture of a custom skin tone (its own "...topnaked..." or "...bodynaked..." part for this

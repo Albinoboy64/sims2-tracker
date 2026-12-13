@@ -4068,6 +4068,35 @@
     try { return glassesKind(glassesReading(cv, L, {cls: mk.getAsUint8Array().slice(), MW: mk.width, MH: mk.height})); } finally { mk.close?.(); }
   }
   const makeupTable = () => MAKEUP_P ||= fetch("/studio/makeup.json").then(r => r.ok ? r.json() : null).then(t => { BEARD_SEEN = t?.beards || null; return (MAKEUP = t?.kinds || null); }, () => { MAKEUP_P = null; return null; });
+  // (Phase 2, 2.1) Custom skins, eye and hair colours and make-up (Downloads and Studio's own made items) a photo Sim
+  // can wear, for one neighbourhood's game, age and sex (studio_server.photo_custom_items): asked once each
+  const CUSTOM = new Map();
+  const photoCodesOf = (ph, sp) => { const c = ph.codes || sp.codes, o = {}; for (const k of ["skin", "eye", "hair"]) if (/^#[0-9a-f]{6}$/.test(c?.[k] || "")) o[k] = c[k]; return Object.keys(o).length ? {codes: o} : {}; };
+  const photoCustomOf = sp => ({...(sp.skin ? {skin: sp.skin} : {}), ...(sp.eyeg ? {eyeg: sp.eyeg} : {}), ...(sp.hairg ? {hairg: sp.hairg} : {}), ...(Object.keys(sp.cmk || {}).length ? {cmk: sp.cmk} : {})});
+  const customTable = (sex, age = "Adult") => {
+    const k = `${S.scene?.hood || ""}|${sex}|${age}`;
+    if (!CUSTOM.has(k)) CUSTOM.set(k, api(`/api/studio/photo/custom.json?hood=${encodeURIComponent(S.scene?.hood || "")}&sex=${sex}&age=${encodeURIComponent(age)}`)
+      .then(t => (t && !t.error ? t : null), () => null).then(t => { if (!t) CUSTOM.delete(k); return t; }));
+    return CUSTOM.get(k);
+  };
+  const customNow = (sex, age = "Adult") => { const p = CUSTOM.get(`${S.scene?.hood || ""}|${sex}|${age}`); return p?.done || null; };
+  const customLoad = async (sex, age) => { const p = customTable(sex, age), t = await p; p.done = t; return t; };
+  // (Phase 2) the custom colour nearest the photo's, set against the game's own drawn colours: a custom item's texture
+  // colour less the texture colour of the game value nearest it, added to that value's drawn colour, so both are read
+  // the same way; taken only when clearly nearer (three quarters of the game's distance)
+  const PHOTO_CUSTOM_COLOURS = true;
+  function customColour(lab, items, gameRaw, drawn, field, chosen) {
+    if (!lab || !items?.length || !gameRaw || !drawn?.[chosen]) return null;
+    const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    let best = null, bd = d(lab, drawn[chosen]) * 0.75;
+    for (const it of items) {
+      const g = gameRaw[it[field]], dr = drawn[it[field]];
+      if (!g || !dr) continue;
+      const a = toLab(it.rgb.map(v => v / 255)), b = toLab(g.map(v => v / 255)), est = dr.map((v, i) => v + a[i] - b[i]), x = d(lab, est);
+      if (x < bd) { bd = x; best = it; }
+    }
+    return best;
+  }
   const EYES = [["dkbrown", "Dark brown"], ["dkblue", "Dark blue"], ["ltblue", "Light blue"], ["green", "Green"], ["gray", "Grey"]];
   const HAIRS = [["black", "Black"], ["brown", "Brown"], ["blond", "Blond"], ["red", "Red"]];
   const BROWS = [["combed", "Combed"], ["bushy", "Bushy"], ["tweased", "Thin"]];
@@ -4421,11 +4450,20 @@
     const mean = acc => acc[3] >= 3 ? [0, 1, 2].map(i => Math.round(acc[i] / acc[3])) : null;
     return {top: mean(cloth), low: mean(low) || mean(shin), cover};
   }
+  // (Phase 2, 2.4) top colour, lower colour, each part covered, and colours compared as the eye sees them (Lab) rather
+  // than as red, green and blue: from the clothes exam's tuning half, then on its held-back half right first 8 to 20 of
+  // 85 Sims and in the top five 26 to 44 (was [2, 1.5, 1] in RGB; STAGE_LEDGER, phase 2)
+  const LOOK_W = [3, 2, 0.5], LOOK_LAB = true;
+  const labOf = c => { const f = v => { v /= 255; v = v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92; return v; }, [r, g, b] = c.map(f);
+    const g3 = t => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116, X = g3((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505), Y = g3(0.2126 * r + 0.7152 * g + 0.0722 * b), Z = g3((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089);
+    return [116 * Y - 16, 500 * (X - Y), 200 * (Y - Z)]; };
   function lookScore(me, o) {
     let d = 0, w = 0;
-    const col = (a, b, k) => { if (!a) return; w += k; d += b ? k * Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 441.7 : k * 0.5; };   // (the photo shows it, the outfit hasn't it: half against)
-    col(me.top, o.top, 2); col(me.low, o.low, 1.5);
-    me.cover.forEach((c, i) => { const oc = o.cover?.[i] ?? -1; if (c < 0) return; w += 1; d += oc < 0 ? 0.5 : Math.abs(c - oc); });
+    const [wt, wl, wc] = PH.lookW || LOOK_W, lab = PH.lookLab ?? LOOK_LAB;
+    const far = (a, b) => { if (!lab) return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 441.7; const p = labOf(a), q = labOf(b); return Math.min(1, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) / 100); };
+    const col = (a, b, k) => { if (!a) return; w += k; d += b ? k * far(a, b) : k * 0.5; };   // (the photo shows it, the outfit hasn't it: half against)
+    col(me.top, o.top, wt); col(me.low, o.low, wl);
+    me.cover.forEach((c, i) => { const oc = o.cover?.[i] ?? -1; if (c < 0) return; w += wc; d += wc * (oc < 0 ? 0.5 : Math.abs(c - oc)); });
     return w ? Math.max(0, 1 - 2.5 * d / w) : 0;   // (spread out: most outfits are within a few per cent of each other otherwise)
   }
   async function closestOutfits(ph, say) {
@@ -4444,7 +4482,8 @@
   }
   // the hairstyles a Sim of this sex can wear, best first: [[key, name, file, score 0-1, colours], ...] (say: how far,
   // 0-100). One a style: its colours (the same outline) are grouped, as [[key, name, file], ...]
-  const hairIn = (list, colour) => list.find(([, nm]) => new RegExp(`(?:_|[^a-z])${colour}${colour === "blond" ? "e?" : ""}$`, "i").test(nm)) || list[0];
+  const HAIR_FRINGE = 1, HAIR_SIDE = 1, HAIR_CROWN = 1, HAIR_TOL = 0;   // (Phase 2, 2.4: see closestHair; set from the hair exam's tuning half)
+  const hairIn = (list, colour) => list.find(x => x[3] === colour) || list.find(([, nm]) => new RegExp(`(?:_|[^a-z])${colour}${colour === "blond" ? "e?" : ""}$`, "i").test(nm)) || list[0];   // (Phase 2: by its hairtone first)
   async function closestHair(ph, map, say) {
     const ours = await photoHair(ph.src, ph.L, map), G = HAIR_GRID, half = PH_SIZE / 2 / map.S;
     const box = [map.cx - half, map.cx + half, map.cy - half, map.cy + half].map(v => Math.round(v * 1e4) / 1e4).join(",");
@@ -4459,22 +4498,52 @@
       say?.(Math.round(100 * Math.min(from, total) / Math.max(1, total)));
       if (!(got.items || []).length) break;
     }
+    // (Phase 2, 2.4) where the outline counts more: the fringe (between the hairline and the brows, across the face)
+    // and the sides (beside the face, from the eyes down), placed from the plain head's own face points (map.L, in the
+    // drawing's pixels, the grid's way round); 1 and 1 is the plain overlap of 0.48-2.3
+    const wF = PH.hairFringe ?? HAIR_FRINGE, wS = PH.hairSide ?? HAIR_SIDE, wC = PH.hairCrown ?? HAIR_CROWN, wmap = new Float32Array(G * G).fill(1);
+    if ((wF !== 1 || wS !== 1 || wC !== 1) && map.L?.[10] && map.L?.[152]) {
+      const c = v => v * G / PH_SIZE, top = c(map.L[10][1]), brow = c((map.L[105][1] + map.L[334][1]) / 2), eye = c((map.L[159][1] + map.L[386][1]) / 2);
+      const xl = c(Math.min(map.L[234][0], map.L[454][0])), xr = c(Math.max(map.L[234][0], map.L[454][0])), fh = c(map.L[152][1]) - top;
+      for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
+        const cx = x + 0.5, cy = y + 0.5;
+        if (cy < top - 0.25 * fh && cx >= xl && cx <= xr) wmap[y * G + x] = wC;   // (the crown: nearly every style has hair there)
+        else if (cy >= top - 0.25 * fh && cy <= brow && cx >= xl && cx <= xr) wmap[y * G + x] = wF;
+        else if (cy >= eye && (cx < xl || cx > xr)) wmap[y * G + x] = wS;
+      }
+    }
     const out = [], groups = new Map();
-    for (const [key, name, file, b] of all) {
+    for (const [key, name, file, b, colour] of all) {
       if (!b) continue;
       const same = groups.get(b + "|" + file);
-      if (same) { same.push([key, name, file]); continue; }
-      const colours = [[key, name, file]]; groups.set(b + "|" + file, colours);
+      if (same) { same.push([key, name, file, colour || ""]); continue; }
+      const colours = [[key, name, file, colour || ""]]; groups.set(b + "|" + file, colours);
       const bits = Uint8Array.from(atob(b), ch => ch.charCodeAt(0));
       let both = 0, any = 0;
+      const hs = new Uint8Array(G * G);
       for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
         const i = y * G + x, j = y * G + (map.flip < 0 ? x : G - 1 - x);   // (0.72c: the photo's hair is laid on drawHead's mirror picture, so its columns are swapped: the person's right side is the Sim's right)
+        hs[i] = (bits[j >> 3] >> (j & 7)) & 1;
         if (!ours.known[i]) continue;
-        const h = (bits[j >> 3] >> (j & 7)) & 1, p = ours.hair[i];
-        if (h && p) both++;
-        if (h || p) any++;
+        const h = hs[i], p = ours.hair[i], w = wmap[i];
+        if (h && p) both += w;
+        if (h || p) any += w;
       }
-      out.push([key, name, file, any ? both / any : 0, colours]);
+      let score = any ? both / any : 0;
+      const tol = PH.hairTol ?? HAIR_TOL;
+      if (tol) {   // (Phase 2, 2.4: each side's hair counted as right when the other has hair within tol cells: forgives a small shift at the edges)
+        const near = (m, x, y) => { for (let dy = -tol; dy <= tol; dy++) for (let dx = -tol; dx <= tol; dx++) { const u = x + dx, v = y + dy; if (u >= 0 && v >= 0 && u < G && v < G && m[v * G + u]) return true; } return false; };
+        let ph = 0, phOk = 0, sh = 0, shOk = 0;
+        for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
+          const i = y * G + x;
+          if (!ours.known[i]) continue;
+          const w = wmap[i];
+          if (ours.hair[i]) { ph += w; if (near(hs, x, y)) phOk += w; }
+          if (hs[i]) { sh += w; if (near(ours.hair, x, y)) shOk += w; }
+        }
+        score = ph + sh ? (phOk + shOk) / (ph + sh) : 0;
+      }
+      out.push([key, name, file, score, colours]);
     }
     return out.sort((a, b) => b[3] - a[3]).map(x => { const [k, nm, f] = hairIn(x[4], ph.spec.hair); return [k, nm, f, x[3], x[4]]; });
   }
@@ -4522,7 +4591,7 @@
         }
         vert[k] = best;
       }
-      const map = {L: L.map(p => [p.x * PH_SIZE, p.y * PH_SIZE, p.z * PH_SIZE]), vert, S: h.S, flip: h.flip, opts, cx: h.cx, cy: h.cy};
+      const map = {L: L.map(p => [p.x * PH_SIZE, p.y * PH_SIZE, p.z * PH_SIZE]), vert, S: h.S, flip: h.flip, opts, cx: h.cx, cy: h.cy, uv: b64(got.face.face.uv, Float32Array)};   // (Phase 2, 2.5: the head's UVs, for placing skin marks)
       PH.maps.set(key, map);
       return map;
     }
@@ -4575,7 +4644,250 @@
   // pick), else the spot above the forehead. Measured on ten portraits: hair 8 right (grey included) against 4 from the spot (short and
   // tied-back hair put the spot on skin or the background, read as red). Skin by the segmenter's face skin, by its
   // typology angle (ITA) or against the whites of the eyes did no better than brightness, so it stays as it was.
-  async function photoColours(cv, L) {
+  // ---- (Phase 2, 2.5) Skin marks from a photo: moles, freckles, scars and birthmarks.
+  // Found inside the face's own skin (the face's outline less the eyes, brows, lips and nostrils, and only where the
+  // segmenter finds face skin), after the light is evened: each pixel against the mean of the skin round it (a blur
+  // of about a twentieth of the face, over the skin alone), so the face's own shading cancels. What stands out darker
+  // than the skin by several times the skin's own noise, in small connected areas, is a candidate; it's then judged
+  // by its size and shape (a mole is small and round, a scar long and thin, freckles many small spots together, a
+  // birthmark a larger soft patch of another colour) and by where it is on the face's form: the folds beside the
+  // nose and mouth, under the eyes, under the nose, the chin's crease and the outline's edge are where shadows fall,
+  // so nothing is taken there. A highlight is never a mark (only darker areas count, and light scars only when long
+  // and thin). To be measured on a labelled photo set (STAGE_LEDGER, phase 2) before PHOTO_MARKS looks on every new
+  // photo; until then they're found when the player asks (Find skin marks).
+  const PHOTO_MARKS = false;
+  const MARK_OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
+  const MARK_HOLES = [
+    [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246], [263, 249, 390, 373, 374, 380, 381, 382, 362, 398, 384, 385, 386, 387, 388, 466],   // (the eyes)
+    [70, 63, 105, 66, 107, 55, 65, 52, 53, 46], [300, 293, 334, 296, 336, 285, 295, 282, 283, 276],   // (the brows)
+    [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0, 37, 39, 40, 185]];   // (the lips)
+  // (where shadows fall on the face's form: [from, to, width in face widths]; the nose's wings, the nostrils and the
+  // folds to the mouth's corners, under each eye, the groove under the nose and the chin's crease)
+  const MARK_SHADOWS = [[129, 61, 0.035], [358, 291, 0.035], [98, 98, 0.045], [327, 327, 0.045], [2, 0, 0.03], [145, 145, 0.05], [374, 374, 0.05],
+                        [133, 133, 0.035], [362, 362, 0.035], [17, 17, 0.045], [168, 6, 0.02]];
+  const MARK_SET = {k: 3.2, minD: 7, mole: [0.006, 0.035], freckle: [0.003, 0.009], scar: 0.05, edge: 0.035, blur: 0.05};
+  function inPoly(x, y, poly) { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; }
+  function segDist(px, py, a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / l)) : 0; return Math.hypot(px - a[0] - t * dx, py - a[1] - t * dy); }
+  async function skinMarks(src, L, o = {}) {
+    const set = {...MARK_SET, ...(PH.markSet || {}), ...(o.set || {})}, W0 = src.width, H0 = src.height;
+    const P0 = L.slice(0, 468).map(p => [p.x * W0, p.y * H0]);
+    const xs = MARK_OVAL.map(k => P0[k][0]), ys = MARK_OVAL.map(k => P0[k][1]);
+    const bx0 = Math.max(0, Math.min(...xs)), by0 = Math.max(0, Math.min(...ys)), bx1 = Math.min(W0, Math.max(...xs)), by1 = Math.min(H0, Math.max(...ys));
+    const fw0 = bx1 - bx0; if (fw0 < 60) return [];   // (too small a face to see marks on)
+    const sc = Math.min(1, 360 / fw0), W = Math.max(8, Math.round((bx1 - bx0) * sc)), H = Math.max(8, Math.round((by1 - by0) * sc)), F = W;
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const g = cv.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(src, bx0, by0, bx1 - bx0, by1 - by0, 0, 0, W, H);
+    const px = g.getImageData(0, 0, W, H).data, P = P0.map(([x, y]) => [(x - bx0) * sc, (y - by0) * sc]);
+    // (the segmenter's face skin, when it starts: hair over the forehead, glasses and hands left out)
+    let skinCls = null;
+    try { const seg = await segModel(), res = seg.segment(src), mk = res.categoryMask; try { skinCls = {cls: mk.getAsUint8Array().slice(), MW: mk.width, MH: mk.height}; } finally { mk?.close?.(); res?.close?.(); } } catch (e) { console.warn("skin marks: the segmenter", e); }
+    const oval = MARK_OVAL.map(k => P[k]), holes = MARK_HOLES.map(h => h.map(k => P[k])), shade = MARK_SHADOWS.map(([a, b, w]) => [P[a], P[b], w * F]);
+    const mask = new Uint8Array(W * H), Y = new Float32Array(W * H), edge = set.edge * F;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x, o4 = 4 * i; Y[i] = 0.2126 * px[o4] + 0.7152 * px[o4 + 1] + 0.0722 * px[o4 + 2];
+      if (!inPoly(x, y, oval) || holes.some(h => inPoly(x, y, h))) continue;
+      if (skinCls) { const sx = Math.floor((bx0 + x / sc) * skinCls.MW / W0), sy = Math.floor((by0 + y / sc) * skinCls.MH / H0); if (skinCls.cls[Math.min(skinCls.MH - 1, sy) * skinCls.MW + Math.min(skinCls.MW - 1, sx)] !== 3) continue; }
+      mask[i] = 1;
+    }
+    // (the skin's edge, eroded: the hairline and the jaw's shadow)
+    const er = Math.max(1, Math.round(edge)), inner = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x; if (!mask[i]) continue;
+      let ok = true;
+      for (const [dx, dy] of [[er, 0], [-er, 0], [0, er], [0, -er], [er * 0.7, er * 0.7], [-er * 0.7, er * 0.7], [er * 0.7, -er * 0.7], [-er * 0.7, -er * 0.7]]) {
+        const xx = Math.round(x + dx), yy = Math.round(y + dy); if (xx < 0 || yy < 0 || xx >= W || yy >= H || !mask[yy * W + xx]) { ok = false; break; } }
+      inner[i] = ok ? 1 : 0;
+    }
+    // (the light evened: each pixel against the mean of the skin round it, by box sums over the skin alone)
+    const R = Math.max(2, Math.round(set.blur * F)), sum = new Float64Array((W + 1) * (H + 1)), cnt = new Float64Array((W + 1) * (H + 1));
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, j = (y + 1) * (W + 1) + x + 1; sum[j] = sum[j - 1] + sum[j - W - 1] - sum[j - W - 2] + (mask[i] ? Y[i] : 0); cnt[j] = cnt[j - 1] + cnt[j - W - 1] - cnt[j - W - 2] + mask[i]; }
+    const box = (A, x0, y0, x1, y1) => A[y1 * (W + 1) + x1] - A[y0 * (W + 1) + x1] - A[y1 * (W + 1) + x0] + A[y0 * (W + 1) + x0];
+    const D = new Float32Array(W * H), vals = [];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x; if (!inner[i]) continue;
+      const x0 = Math.max(0, x - R), y0 = Math.max(0, y - R), x1 = Math.min(W, x + R + 1), y1 = Math.min(H, y + R + 1), n = box(cnt, x0, y0, x1, y1);
+      if (n < 8) continue;
+      D[i] = box(sum, x0, y0, x1, y1) / n - Y[i]; vals.push(D[i]);
+    }
+    if (vals.length < 200) return [];
+    vals.sort((a, b) => a - b);
+    const med = vals[vals.length >> 1], mad = vals.map(v => Math.abs(v - med)).sort((a, b) => a - b)[vals.length >> 1], sig = Math.max(1, 1.4826 * mad);
+    const thr = Math.max(set.minD, med + set.k * sig);
+    // (connected areas darker than the threshold; a light area only for a scar)
+    const lab = new Int32Array(W * H).fill(-1), blobs = [];
+    for (const sign of [1, -1]) for (let s0 = 0; s0 < W * H; s0++) {
+      if (lab[s0] >= 0 || !inner[s0] || sign * (D[s0] - med) < thr - med) continue;
+      const id = blobs.length, st = [s0], pts = []; lab[s0] = id;
+      while (st.length) { const i = st.pop(); pts.push(i); const x = i % W, y = (i / W) | 0;
+        for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1]) if (j >= 0 && lab[j] < 0 && inner[j] && sign * (D[j] - med) >= (thr - med) * 0.6) { lab[j] = id; st.push(j); } }
+      if (pts.length > 0.02 * F * F) { blobs.push(null); continue; }   // (far too big: a shadow or a fold, not a mark)
+      let mx = 0, my = 0, dsum = 0, cr = 0, cg = 0, cb = 0;
+      for (const i of pts) { mx += i % W; my += (i / W) | 0; dsum += D[i]; cr += px[4 * i]; cg += px[4 * i + 1]; cb += px[4 * i + 2]; }
+      const n = pts.length; mx /= n; my /= n;
+      let sxx = 0, syy = 0, sxy = 0; for (const i of pts) { const dx = i % W - mx, dy = ((i / W) | 0) - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; }
+      sxx /= n; syy /= n; sxy /= n;
+      const tr = sxx + syy, det = sxx * syy - sxy * sxy, l1 = tr / 2 + Math.sqrt(Math.max(0, tr * tr / 4 - det)), l2 = Math.max(0.08, tr / 2 - Math.sqrt(Math.max(0, tr * tr / 4 - det)));
+      blobs.push({n, x: mx, y: my, d: dsum / n, sign, elong: Math.sqrt(l1 / l2), len: 4 * Math.sqrt(l1), wid: 4 * Math.sqrt(l2), turn: 0.5 * Math.atan2(2 * sxy, sxx - syy), rgb: [cr / n, cg / n, cb / n]});
+    }
+    const shadowed = b => shade.some(([a, c, w]) => segDist(b.x, b.y, a, c) < w);
+    const marks = [], freck = [];
+    for (const b of blobs) {
+      if (!b || shadowed(b)) continue;
+      const diam = 2 * Math.sqrt(b.n / Math.PI) / F;
+      if (b.elong >= 3 && b.len / F >= set.scar && b.d * b.sign > 0) marks.push({...b, k: "scar"});
+      else if (b.sign < 0) continue;
+      else if (diam >= set.mole[0] && diam <= set.mole[1] && b.elong < 2.2 && b.d >= Math.max(set.minD * 1.4, 1.2 * thr)) marks.push({...b, k: "mole"});
+      else if (diam >= set.freckle[0] && diam < set.mole[0] * 1.5 && b.elong < 2.5) freck.push(b);
+      else if (diam > set.mole[1] && diam <= 0.15 && b.elong < 2.5) marks.push({...b, k: "birthmark"});
+    }
+    // (freckles: eight or more small spots near each other make one patch; fewer are left out, as noise or pores)
+    const used = new Set();
+    for (const f of freck) {
+      if (used.has(f)) continue;
+      const near = freck.filter(q => !used.has(q) && Math.hypot(q.x - f.x, q.y - f.y) < 0.18 * F);
+      if (near.length < 8) continue;
+      near.forEach(q => used.add(q));
+      const mx = near.reduce((t, q) => t + q.x, 0) / near.length, my = near.reduce((t, q) => t + q.y, 0) / near.length;
+      const r = Math.max(...near.map(q => Math.hypot(q.x - mx, q.y - my))) + 2;
+      const rgb = [0, 1, 2].map(c => near.reduce((t, q) => t + q.rgb[c], 0) / near.length);
+      marks.push({k: "freckles", x: mx, y: my, n: near.length, rad: r, d: near.reduce((t, q) => t + q.d, 0) / near.length, sign: 1, elong: 1, turn: 0, rgb, len: 2 * r, wid: 2 * r});
+    }
+    // (back in the photo's own pixels; the strongest first, at most 40)
+    return marks.sort((a, b) => b.d * Math.sqrt(b.n) - a.d * Math.sqrt(a.n)).slice(0, 40).map(m => ({
+      k: m.k, x: bx0 + m.x / sc, y: by0 + m.y / sc, len: m.len / sc, wid: m.wid / sc, turn: m.turn, n: m.n, rad: (m.rad || 0) / sc,
+      rgb: m.rgb.map(v => Math.round(v)), contrast: +(m.d / sig).toFixed(2), where: markPlace(P0, bx0 + m.x / sc, by0 + m.y / sc)}));
+  }
+  // (a mark's place in words, from the person's own side: "left cheek", "forehead", "chin"...)
+  function markPlace(P, x, y) {
+    const nose = P[1], browY = (P[105][1] + P[334][1]) / 2, mouthY = (P[13][1] + P[14][1]) / 2, side = x > nose[0] ? "left" : "right";   // (the photo's right is the person's left)
+    const fw = Math.abs(P[454][0] - P[234][0]) || 1, off = Math.abs(x - nose[0]) / fw;
+    if (y < browY) return "forehead";
+    if (y > mouthY + 0.06 * fw) return off < 0.12 ? "chin" : `${side} jaw`;
+    if (off < 0.08) return y < mouthY - 0.08 * fw ? "nose" : "upper lip";
+    return y > mouthY - 0.02 * fw ? `${side} of the mouth` : `${side} cheek`;
+  }
+  // The marks laid on the head's texture: each mark's middle in the triangle of matched face points round it (the
+  // photo's points to the head's vertices, headMap), interpolated across that triangle into the head's UVs, and its
+  // size and turn carried by the same triangle's stretch. Gives the photo Sim's stored marks (studio_server.MARK_KINDS).
+  function marksOnHead(marks, L, W, H, map) {
+    if (!map?.uv) return [];
+    const pts = [];
+    for (let k = 0; k < Math.min(468, L.length); k++) if (map.vert[k] >= 0) pts.push([L[k].x * W, L[k].y * H, map.vert[k]]);
+    const uvOf = v => [map.uv[2 * v], map.uv[2 * v + 1]], out = [];
+    for (const m of marks) {
+      const near = pts.map(p => [p, Math.hypot(p[0] - m.x, p[1] - m.y)]).sort((a, b) => a[1] - b[1]).slice(0, 10).map(x => x[0]);
+      let best = null;
+      for (let a = 0; a < near.length; a++) for (let b = a + 1; b < near.length; b++) for (let c = b + 1; c < near.length; c++) {
+        const A = near[a], B = near[b], C = near[c], den = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1]);
+        if (Math.abs(den) < 1e-6) continue;
+        const wa = ((B[1] - C[1]) * (m.x - C[0]) + (C[0] - B[0]) * (m.y - C[1])) / den, wb = ((C[1] - A[1]) * (m.x - C[0]) + (A[0] - C[0]) * (m.y - C[1])) / den, wc = 1 - wa - wb;
+        if (wa < -0.02 || wb < -0.02 || wc < -0.02) continue;
+        const area = Math.abs(den);
+        if (!best || area < best.area) best = {A, B, C, wa, wb, wc, area};
+      }
+      if (!best) continue;
+      const {A, B, C, wa, wb, wc} = best, ua = uvOf(A[2]), ub = uvOf(B[2]), uc = uvOf(C[2]);
+      const u = wa * ua[0] + wb * ub[0] + wc * uc[0], v = wa * ua[1] + wb * ub[1] + wc * uc[1];
+      // (the triangle's stretch, photo pixels to texture: J = [uv(B)-uv(A), uv(C)-uv(A)] * inverse([B-A, C-A]))
+      const p1 = [B[0] - A[0], B[1] - A[1]], p2 = [C[0] - A[0], C[1] - A[1]], q1 = [ub[0] - ua[0], ub[1] - ua[1]], q2 = [uc[0] - ua[0], uc[1] - ua[1]];
+      const dp = p1[0] * p2[1] - p1[1] * p2[0]; if (Math.abs(dp) < 1e-6) continue;
+      const inv = [[p2[1] / dp, -p2[0] / dp], [-p1[1] / dp, p1[0] / dp]];
+      const J = [[q1[0] * inv[0][0] + q2[0] * inv[1][0], q1[0] * inv[0][1] + q2[0] * inv[1][1]], [q1[1] * inv[0][0] + q2[1] * inv[1][0], q1[1] * inv[0][1] + q2[1] * inv[1][1]]];
+      const along = [Math.cos(m.turn), Math.sin(m.turn)], across = [-Math.sin(m.turn), Math.cos(m.turn)];
+      const tA = [J[0][0] * along[0] + J[0][1] * along[1], J[1][0] * along[0] + J[1][1] * along[1]], tC = [J[0][0] * across[0] + J[0][1] * across[1], J[1][0] * across[0] + J[1][1] * across[1]];
+      const la = Math.hypot(...tA) * (m.k === "freckles" ? m.rad : m.len / 2), lc = Math.hypot(...tC) * (m.k === "freckles" ? m.rad : m.wid / 2);
+      const r = Math.max(0.0008, Math.min(0.08, m.k === "freckles" ? Math.max(la, lc) : Math.min(la, lc)));
+      const e = m.k === "freckles" ? 1 : Math.max(1, Math.min(12, Math.max(la, lc) / Math.max(1e-5, Math.min(la, lc))));
+      const hex = "#" + m.rgb.map(x => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, "0")).join("");
+      out.push({k: m.k, u: +Math.max(0, Math.min(1, u)).toFixed(4), v: +Math.max(0, Math.min(1, v)).toFixed(4), r: +r.toFixed(5), e: +e.toFixed(2),
+        t: +Math.atan2(tA[1], tA[0]).toFixed(3), c: hex, a: m.k === "freckles" ? 0.55 : m.k === "birthmark" ? 0.4 : 0.75, ...(m.k === "freckles" ? {n: Math.max(1, Math.min(80, m.n))} : {}), where: m.where});
+    }
+    return out;
+  }
+  // (the marks found on a photo, laid on the head, each mark's colour moved from the photo's skin to the Sim's: its
+  // colour over the photo's skin colour, times the game skin's)
+  async function photoMarks(ph) {
+    if (!ph.src || !ph.L) return [];
+    const found = await skinMarks(ph.src, ph.L), map = await headMap(ph.spec.sex, ph.age || "Adult");
+    const out = marksOnHead(found, ph.L, ph.src.width, ph.src.height, map);
+    const cu = customNow(ph.spec.sex, ph.age || "Adult"), game = cu?.game?.skin?.[ph.spec.tone], hex = ph.codes?.skin;
+    if (game && /^#[0-9a-f]{6}$/.test(hex || "")) {
+      const photo = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+      for (const m of out) m.c = "#" + [1, 3, 5].map((i, k) => Math.max(0, Math.min(255, Math.round(parseInt(m.c.slice(i, i + 2), 16) / Math.max(20, photo[k]) * game[k]))).toString(16).padStart(2, "0")).join("");
+    }
+    return out;
+  }
+  const markName = m => `${{mole: "Mole", freckles: "Freckles", scar: "Scar", birthmark: "Birthmark"}[m.k] || "Mark"}${m.where ? ", " + m.where : ""}`;
+
+  // (Phase 2, 2.3) Check for closer matches, for a saved photo Sim: their colours, make-up, hairstyle and clothes
+  // matched again against everything there is now (custom content and Studio's made items included). From the kept
+  // photo where there is one; otherwise from the photo's colours stored with them (codes), and nothing else. Gives
+  // the changes only, each [{what, before, after, apply(spec)}]; the dialog lists them and changes nothing until the
+  // player picks some.
+  const toneName = (sp, cu) => sp.skin ? (cu?.skin?.find(x => x.id === sp.skin)?.name || "Custom skin") : TONES.find(t => t[0] === sp.tone)?.[1] || "";
+  const eyeName = (sp, cu) => sp.eyeg ? (cu?.eye?.find(x => x.id === sp.eyeg)?.name || "Custom eyes") : EYES.find(t => t[0] === sp.eye)?.[1] || "";
+  const hairName = (sp, cu) => sp.hairg ? (cu?.hair?.find(x => x.id === sp.hairg)?.name || "Custom colour") : HAIRS.find(t => t[0] === sp.hair)?.[1] || "";
+  async function closerMatches(ph, say) {
+    const sp = ph.spec, age = ph.age || "Adult", cu = await customLoad(sp.sex, age), out = [];
+    if (!MAKEUP) await makeupTable();
+    let col = null;
+    if (ph.L && ph.src) { say?.("Reading the colours in the photo…"); col = await photoColours(ph.src, ph.L, cu); }
+    else if (sp.codes) {   // (no photo: the colours read from it when they were made)
+      const lab = k => sp.codes[k] && toLab([1, 3, 5].map(i => parseInt(sp.codes[k].slice(i, i + 2), 16) / 255));
+      col = {tone: sp.tone, eye: sp.eye, hair: sp.hair, custom: {}};
+      const sk = lab("skin") && customColour(lab("skin"), cu?.skin, cu?.game?.skin, AREA_SKIN_LAB, "tone", sp.tone);
+      if (sk) { col.custom.skin = sk.id; col.tone = sk.tone; }
+      const ey = lab("eye") && customColour(lab("eye"), cu?.eye, cu?.game?.eye, AREA_EYE_LAB, "eye", sp.eye);
+      if (ey) { col.custom.eyeg = ey.id; col.eye = ey.eye; }
+      const hr = lab("hair") && customColour(lab("hair"), cu?.hair, cu?.game?.hair, GAME_HAIR_LAB, sp.hair === "grey" ? "" : "hair", sp.hair);
+      if (hr) { col.custom.hairg = hr.id; col.hair = hr.hair; }
+    }
+    if (col) {
+      const after = {...sp, tone: col.tone, eye: col.eye, hair: col.hair, skin: col.custom?.skin, eyeg: col.custom?.eyeg, hairg: col.custom?.hairg};
+      const same = (a, b) => (a || "") === (b || "");
+      if (!same(after.skin, sp.skin) || (!after.skin && after.tone !== sp.tone))
+        out.push({what: "Skin", before: toneName(sp, cu), after: toneName(after, cu), apply: s => { s.tone = after.tone; if (after.skin) s.skin = after.skin; else delete s.skin; }});
+      if (!same(after.eyeg, sp.eyeg) || (!after.eyeg && after.eye !== sp.eye))
+        out.push({what: "Eyes", before: eyeName(sp, cu), after: eyeName(after, cu), apply: s => { s.eye = after.eye; if (after.eyeg) s.eyeg = after.eyeg; else delete s.eyeg; }});
+      if (!same(after.hairg, sp.hairg) || (!after.hairg && after.hair !== sp.hair))
+        out.push({what: "Hair colour", before: hairName(sp, cu), after: hairName(after, cu), apply: s => { s.hair = after.hair; if (after.hairg) s.hairg = after.hairg; else delete s.hairg; }});
+    }
+    if (ph.L && ph.src) {
+      const m = makeupColours(ph.src, ph.L), lip = suggestLipstick(m, sp.sex, age), beard = suggestBeard(m, sp.sex, age);
+      const lipName = t => MAKEUP?.lipstick?.items?.find(i => i.tex === t)?.name || "None";
+      if (lip && lip !== sp.makeup?.lipstick && !sp.cmk?.lipstick)
+        out.push({what: "Lipstick", before: lipName(sp.makeup?.lipstick), after: lipName(lip), apply: s => { s.makeup = {...(s.makeup || {}), lipstick: lip}; }});
+      if (beard && beard !== (sp.beard || "") && !sp.cmk?.beard && !sp.cmk?.stubble)
+        out.push({what: "Facial hair", before: BEARDS.find(b => b[0] === (sp.beard || ""))?.[1] || "None", after: BEARDS.find(b => b[0] === beard)?.[1] || beard, apply: s => { s.beard = beard; }});
+      try {
+        say?.("Comparing the hairstyles…");
+        ph.hairAge = age;
+        const hs = await closestHair(ph, await headMap(sp.sex, age), pct => say?.(`Comparing the hairstyles: ${pct}%`));
+        const top = hs[0], mine = hs.findIndex(x => x[0] === sp.style || x[4]?.some(c => c[0] === sp.style));
+        if (top && mine !== 0) { ph.styles = hs.slice(0, 5); out.push({what: "Hairstyle", before: sp.sname || "The game's", after: top[1], apply: s => { s.style = top[0]; s.sname = top[1].slice(0, 120); delete s.hshape; }}); }
+      } catch (er) { console.warn("closer matches, hair:", er); }
+      try {
+        say?.("Comparing the outfits…");
+        const os = await closestOutfits(ph, pct => say?.(`Comparing the outfits: ${pct}%`)), top = os[0];
+        if (top && top[0] !== sp.outfit && (!sp.outfit || os.findIndex(x => x[0] === sp.outfit) !== 0)) { ph.outfits = os.slice(0, 5); out.push({what: "Clothes", before: sp.oname || "The game's", after: top[1], apply: s => { s.outfit = top[0]; s.oname = top[1].slice(0, 120); }}); }
+      } catch (er) { console.warn("closer matches, clothes:", er); }
+    }
+    return out;
+  }
+  function marksHtml(ph, sp) {
+    const list = sp.marks || [];
+    if (!list.length && !ph.L) return "";
+    return `<div class="sc-phmarks"><p class="hint">${list.length ? "Skin marks from the photo. Untick any to leave it off." : ph.marksLooked ? "No skin marks found in the photo." : "Moles, freckles, scars and birthmarks can be drawn from the photo."}</p>`
+      + list.map((m, i) => `<label class="sc-check"><input type="checkbox" id="scPhMark-${i}"${m.off ? "" : " checked"}> ${esc(markName(m))}</label>`).join("")
+      + (ph.L ? `<div class="sc-tools"><button type="button" class="btn small" id="scPhMarksFind" title="Looks for moles, freckles, scars and birthmarks in the photo"${ph.finding ? " disabled" : ""}>${list.length || ph.marksLooked ? "Find skin marks again" : "Find skin marks"}</button></div>` : "") + `</div>`;
+  }
+  function photoCheckHtml(ph) {
+    const rows = (ph.check || []).map((c, i) => `<label class="sc-check"><input type="checkbox" id="scPhCheck-${i}" checked> ${esc(c.what)}: ${esc(c.before)} → ${esc(c.after)}</label>`).join("");
+    return `<div class="sc-tools"><button type="button" class="btn small" id="scPhCheck" title="Looks again at hairstyles, clothes, colours and make-up available now"${ph.finding ? " disabled" : ""}>Check for closer matches</button>`
+      + (ph.checkUndo ? `<button type="button" class="btn small" id="scPhCheckBack">Put back</button>` : "") + `</div>`
+      + (rows ? `<div class="sc-phcheck"><p class="hint">Before → after. Untick any to leave as it is.</p>${rows}<div class="sc-tools"><button type="button" class="btn small primary" id="scPhCheckUse">Use the ticked ones</button><button type="button" class="btn small" id="scPhCheckNo">Keep as they are</button></div></div>` : "");
+  }
+  async function photoColours(cv, L, custom = null) {
     const g = cv.getContext("2d"), W = cv.width, H = cv.height;
     const at = (x, y, r) => {
       const x0 = Math.max(0, Math.round(x - r)), y0 = Math.max(0, Math.round(y - r)), w = Math.max(1, Math.min(W - x0, Math.round(2 * r))), h = Math.max(1, Math.min(H - y0, Math.round(2 * r)));
@@ -4659,7 +4971,18 @@
     const hex = c => c && "#" + c.slice(0, 3).map(v => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, "0")).join("");
     const codes = ac ? {skin: hex(ac.skin), eye: hex(ac.eye), hair: hex(hairLo || hc), evened: ac.evened} : null;
     const r3 = c => c && c.map(v => +v.toFixed(3));
-    return {tone, eye, hair, grey, codes,
+    // (Phase 2, 2.1) a custom skin, eye or hair colour when one is clearly nearer the photo than the game's (custom: the
+    // photo Sim's custom table, given by the caller)
+    const cus = {};
+    if (custom && (PH.customColours ?? PHOTO_CUSTOM_COLOURS)) {
+      const sk = ac?.skin && customColour(toLab(ac.skin), custom.skin, custom.game?.skin, AREA_SKIN_LAB, "tone", tone);
+      if (sk) { cus.skin = sk.id; tone = sk.tone; }
+      const ey = ac?.eye && ac.irisL >= 12 && customColour(toLab(ac.eye), custom.eye, custom.game?.eye, AREA_EYE_LAB, "eye", eye);
+      if (ey) { cus.eyeg = ey.id; eye = ey.eye; }
+      const hr = hairLo && !grey && customColour(toLab(hairLo), custom.hair, custom.game?.hair, GAME_HAIR_LAB, "hair", hair);
+      if (hr) { cus.hairg = hr.id; hair = hr.hair; }
+    }
+    return {tone, eye, hair, grey, codes, custom: cus,
       raw: {skin: +ls.toFixed(3), hairLab: [hl, hcr, hh].map(v => +v.toFixed(1)), eye: r3(ec), from, skinRgb: r3(skin), hairRgb: r3(hc), white: r3(white), hairLo: r3(hairLo), skinSeg: r3(skinSeg), areas}};
   }
   // (0.69b) The photo's colours area by area, as a colour checker reads a face: the skin in nine areas (forehead,
@@ -5353,16 +5676,23 @@
         if (ph.id && sp?.v === 2 && !ph.game) { ph.game = {}; photoGameState(ph).then(() => { if (box.isConnected) settings(); }); }
         const grp = store.get("scPhGroup", "nose"), names = Object.keys(S.photoSliders || {});
         set.inert = false;
+        // (Phase 2, 2.1) custom items listed after the game's in each menu, as "c:<GUID>" (the game's value is kept beside it)
+        const cu = customNow(sp.sex, ph.age || "Adult") || (customLoad(sp.sex, ph.age || "Adult").then(t => { if (t && box.isConnected && ph.spec === sp) settings(); }), null);
+        const copt = (list, v) => (list || []).map(it => `<option value="c:${it.id}"${it.id === v ? " selected" : ""}>${esc(it.name)} (custom)</option>`).join("");
+        const cmk = sp.cmk || {}, beardC = cmk.beard || cmk.stubble || "";
         set.innerHTML = field("Name", `<input type="text" id="scPhName" maxlength="60" value="${esc(sp.name)}">`)
-          + `<div class="sc-mvrow">${field("Skin", `<select id="scPhTone">${opt(TONES, sp.tone)}</select>`)}${field("Eyes", `<select id="scPhEye">${opt(EYES, sp.eye)}</select>`)}`
-          + `${field("Hair colour", `<select id="scPhHair">${opt(HAIRS, sp.hair)}</select>`)}${field("Brows", `<select id="scPhBrow">${opt(BROWS, sp.brow)}</select>`)}`
-          + (sp.sex === "m" ? field("Facial hair", `<select id="scPhBeard">${opt(BEARDS, sp.beard || "")}</select>`) : "") + `</div>`
+          + `<div class="sc-mvrow">${field("Skin", `<select id="scPhTone">${opt(TONES, sp.skin ? "" : sp.tone)}${copt(cu?.skin, sp.skin)}${sp.skin && !cu?.skin?.some(x => x.id === sp.skin) ? `<option value="c:${sp.skin}" selected>Custom skin</option>` : ""}</select>`)}`
+          + `${field("Eyes", `<select id="scPhEye">${opt(EYES, sp.eyeg ? "" : sp.eye)}${copt(cu?.eye, sp.eyeg)}${sp.eyeg && !cu?.eye?.some(x => x.id === sp.eyeg) ? `<option value="c:${sp.eyeg}" selected>Custom eyes</option>` : ""}</select>`)}`
+          + `${field("Hair colour", `<select id="scPhHair">${opt(HAIRS, sp.hairg ? "" : sp.hair)}${copt(cu?.hair, sp.hairg)}${sp.hairg && !cu?.hair?.some(x => x.id === sp.hairg) ? `<option value="c:${sp.hairg}" selected>Custom colour</option>` : ""}</select>`)}`
+          + `${field("Brows", `<select id="scPhBrow">${opt(BROWS, cmk.brows ? "" : sp.brow)}${copt(cu?.makeup?.brows, cmk.brows)}</select>`)}`
+          + (sp.sex === "m" ? field("Facial hair", `<select id="scPhBeard">${opt(BEARDS, beardC ? null : sp.beard || "")}${copt([...(cu?.makeup?.beard || []), ...(cu?.makeup?.stubble || [])], beardC)}</select>`) : "") + `</div>`
           + (ph.codes && ph.L ? `<p class="hint" title="Colours read from the photo, before the game's nearest were picked">From the photo: `
              + [["skin", "Skin"], ["eye", "eyes"], ["hair", "hair"]].filter(([k]) => ph.codes[k]).map(([k, t]) => `${t} <span style="display:inline-block;width:0.9em;height:0.9em;border-radius:2px;border:1px solid rgba(0,0,0,0.25);vertical-align:-0.1em;background:${ph.codes[k]}"></span> ${ph.codes[k].toUpperCase()}`).join(", ")
              + (ph.codes.evened ? " (light evened by the whites of the eyes)" : "") + `.</p>` : "")
           + (MAKEUP ? `<div class="sc-mvrow">` + MAKEUP_KINDS.map(([k, t]) => field(t, `<select id="scPhMk-${k}"><option value="">None</option>`
-             + (MAKEUP[k]?.items || []).map(i => `<option value="${esc(i.tex)}"${sp.makeup?.[k] === i.tex ? " selected" : ""}>${esc(i.name)}</option>`).join("") + `</select>`)).join("") + `</div>` : "")
+             + (MAKEUP[k]?.items || []).map(i => `<option value="${esc(i.tex)}"${!cmk[k] && sp.makeup?.[k] === i.tex ? " selected" : ""}>${esc(i.name)}</option>`).join("") + copt(cu?.makeup?.[k], cmk[k]) + `</select>`)).join("") + `</div>` : "")
           + (ACC ? accHtml(sp) : "")
+          + marksHtml(ph, sp)
           + (photoFitAge(ph) === "Adult" && (ph.distinctFit || ph.id) ? `<label class="sc-check" title="Their stand-out features made stronger, as the game's artists did"><input type="checkbox" id="scPhSims"${ph.sims ? " checked" : ""}> Sims-style face</label>` : "")
           + hairStyleHtml(sp) + outfitHtml(sp)
           + (ph.L ? field("How closely to follow the photo", `<input type="range" id="scPhStrength" min="50" max="200" step="10" value="${Math.round(ph.strength * 100)}">`)
@@ -5370,6 +5700,7 @@
           + `<div class="sc-seg" role="group" aria-label="Face sliders">${SLIDER_GROUPS.map(([k, t]) => `<button type="button" class="chip-btn${k === grp ? " on" : ""}" data-ph-grp="${k}" aria-pressed="${k === grp}">${t}</button>`).join("")}</div>`
           + `<div class="sc-phsliders">${names.filter(n => (SLIDER_GROUPS.find(g => g[0] === grp)?.[2] || /x^/).test(n.replace(/^uumod/, ""))).map(n =>
               field(esc(sliderLabel(n)), `<input type="range" min="-100" max="100" step="5" data-ph-slider="${n}" value="${Math.round(100 * (sp.fit[n] || 0))}">`)).join("")}</div>`
+          + (ph.id ? photoCheckHtml(ph) : "")
           + (ph.id && ph.spec?.v === 2 ? photoGameHtml(ph) : "")
           + `<div class="sc-dlg-end">${ph.id ? `<button type="button" class="btn" id="scPhDel">Remove from My photo Sims</button>` : ""}<button type="button" class="btn primary" id="scPhSave">${ph.id ? "Save" : "Save and add to the scene"}</button></div>`
           + (ph.id ? "" : `<p class="hint">After saving, Put in the game is the next step here, in the same box.</p>`);
@@ -5851,10 +6182,10 @@
           if (!ph.faces.length) { ph.spec = null; set.innerHTML = ""; set.inert = false; drawFaces(); prog.textContent = "Couldn't find a face in that photo: none is clear enough. Try another where the face can be seen."; return; }
           ph.L = ph.faces[ph.pick].L;
           drawFaces();
-          const sex = box.querySelector("#scPhSex")?.value || ph.spec?.sex || "f", col = await photoColours(ph.src, ph.L);
+          const sex = box.querySelector("#scPhSex")?.value || ph.spec?.sex || "f", custom = await customLoad(sex, ph.age || "Adult"), col = await photoColours(ph.src, ph.L, custom);
           if (n !== ph.run) return;
           ph.codes = col.codes;
-          ph.spec = {name: ph.spec?.name || ph.raw || "A photo Sim", sex, age: ph.age, fit: {}, tone: col.tone, eye: col.eye, brow: "combed", hair: col.hair, style: "", sname: "", outfit: "", oname: ""};
+          ph.spec = {name: ph.spec?.name || ph.raw || "A photo Sim", sex, age: ph.age, fit: {}, tone: col.tone, eye: col.eye, brow: "combed", hair: col.hair, style: "", sname: "", outfit: "", oname: "", ...col.custom};
           if (!MAKEUP) await makeupTable();
           if (n !== ph.run) return;
           const lip = suggestLipstick(makeupColours(ph.src, ph.L), sex, ph.age);   // (0.70: lipstick, when the photo clearly shows some)
@@ -5866,6 +6197,12 @@
           if (n !== ph.run) return;
           ph.glasses = gl;
           if (ph.accOn && ph.glasses) ph.spec.acc = {glasses: (PH.glassesLook || GLASSES_LOOK)[ph.glasses]};
+          if (PH.marksOn ?? PHOTO_MARKS) {   // (Phase 2, 2.5: skin marks, each listed with a tick box)
+            const mk = await photoMarks(ph).catch(er => { console.warn("skin marks:", er); return []; });
+            if (n !== ph.run) return;
+            ph.marksLooked = true;
+            if (mk.length) ph.spec.marks = mk; else delete ph.spec.marks;
+          }
           ph.styles = null; ph.outfits = null;
           prog.textContent = "Fitting the game's face sliders…";
           await fitNow(n);
@@ -5946,10 +6283,12 @@
         const t = e.target, sp = ph.spec;
         if (t.id === "scPhGameAge" && ph.game) { ph.game.age = PHOTO_AGES.includes(t.value) ? t.value : "Adult"; return settings(); }   // (0.73b: the steps name the age)
         if (t.id === "scPhName") sp.name = t.value.trim().slice(0, 60) || "A photo Sim";
-        if (t.id === "scPhTone") { sp.tone = +t.value; show(); }
-        if (t.id === "scPhEye") { sp.eye = t.value; show(); }
+        const cuNow = customNow(sp.sex, ph.age || "Adult"), cid = t.value?.startsWith?.("c:") ? t.value.slice(2) : "";
+        const setCmk = (k, v, also = []) => { const m = {...(sp.cmk || {})}; for (const x of [k, ...also]) delete m[x]; if (v) m[k] = v; if (Object.keys(m).length) sp.cmk = m; else delete sp.cmk; };
+        if (t.id === "scPhTone") { if (cid) { sp.skin = cid; sp.tone = cuNow?.skin?.find(x => x.id === cid)?.tone || sp.tone; } else { delete sp.skin; sp.tone = +t.value; } show(); }
+        if (t.id === "scPhEye") { if (cid) { sp.eyeg = cid; sp.eye = cuNow?.eye?.find(x => x.id === cid)?.eye || sp.eye; } else { delete sp.eyeg; sp.eye = t.value; } show(); }
         if (t.id === "scPhHair") {
-          sp.hair = t.value;
+          if (cid) { sp.hairg = cid; sp.hair = cuNow?.hair?.find(x => x.id === cid)?.hair || sp.hair; } else { delete sp.hairg; sp.hair = t.value; }   // (a custom colour: its hairstyles' nearest game colour for the style below)
           const at = (ph.styles || []).findIndex(x => x[0] === sp.style || x[4]?.some(c => c[0] === sp.style));   // (0.48: the style in that colour, if it comes in it)
           if (at >= 0) { const x = ph.styles[at], [k, nm, f] = hairIn(x[4], sp.hair); ph.styles[at] = [k, nm, f, x[3], x[4]]; sp.style = k; sp.sname = nm.slice(0, 120); settings(); }
           else if (sp.style) {   // (B: a photo Sim being changed has no list of styles; their own style is looked up in the new colour)
@@ -5963,8 +6302,12 @@
           }
           show();
         }
-        if (t.id === "scPhBrow") { sp.brow = t.value; show(); }
-        if (t.id === "scPhBeard") { sp.beard = t.value; show(); }
+        if (t.id === "scPhBrow") { if (cid) setCmk("brows", cid); else { setCmk("brows", ""); sp.brow = t.value; } show(); }
+        if (t.id === "scPhBeard") {
+          if (cid) setCmk(cuNow?.makeup?.stubble?.some(x => x.id === cid) ? "stubble" : "beard", cid, ["beard", "stubble"]);
+          else { setCmk("beard", "", ["stubble"]); sp.beard = t.value; }
+          show();
+        }
         if (t.id === "scPhSims") {   // (0.71: the face made again from what's distinct about them, at the Sims-style strength or not)
           const was = ph.sims;
           ph.sims = t.checked;
@@ -5979,7 +6322,8 @@
         }
         if (t.id === "scPhAcc") { ph.accOn = t.checked; if (t.checked) sp.acc = ph.glasses ? {glasses: (PH.glassesLook || GLASSES_LOOK)[ph.glasses]} : {}; else delete sp.acc; settings(); show(); }
         if (t.id.startsWith("scPhAcc-")) { const k = t.id.slice(8), m = {...(sp.acc || {})}; if (t.value) m[k] = t.value; else delete m[k]; sp.acc = m; show(); }
-        if (t.id.startsWith("scPhMk-")) { const k = t.id.slice(7), m = {...(sp.makeup || {})}; if (t.value) m[k] = t.value; else delete m[k]; sp.makeup = m; show(); }
+        if (t.id.startsWith("scPhMk-")) { const k = t.id.slice(7), m = {...(sp.makeup || {})}; delete m[k]; if (t.value && !cid) m[k] = t.value; sp.makeup = m; setCmk(k, cid); show(); }
+        if (t.id.startsWith("scPhMark-")) { const m = sp.marks?.[+t.id.slice(9)]; if (m) { if (t.checked) delete m.off; else m.off = true; show(); } }
         if (t.id === "scPhBody") { if (t.value === "fit" || t.value === "fat") sp.body = t.value; else delete sp.body; }
         if (t.id === "scPhOutfit") { const x = (ph.outfits || []).find(s => s[0] === t.value); sp.outfit = t.value; sp.oname = t.value ? (x ? x[1].slice(0, 120) : sp.oname || "") : ""; }
         if (t.id === "scPhStyle") {
@@ -5992,6 +6336,52 @@
       set.addEventListener("click", async e => {
         const g = e.target.closest("[data-ph-grp]");
         if (g) { store.set("scPhGroup", g.dataset.phGrp); settings(); return; }
+        if (e.target.closest("#scPhMarksFind") && ph.L && !ph.finding) {   // (Phase 2, 2.5)
+          ph.finding = true; settings();
+          const src = ph.src, still = () => ph.src === src && box.isConnected;
+          try {
+            prog.textContent = "Looking for skin marks in the photo…";
+            const mk = await photoMarks(ph);
+            if (!still()) return;
+            ph.marksLooked = true;
+            if (mk.length) ph.spec.marks = mk; else delete ph.spec.marks;
+            prog.textContent = mk.length ? `Found ${mk.length === 1 ? "one skin mark" : mk.length + " skin marks"}; untick any to leave it off.` : "No skin marks found in the photo.";
+            show();
+          } catch (er) { if (still()) prog.textContent = `Couldn't look for skin marks: ${why(er, "the photo model didn't start")}. Try again.`; console.warn("skin marks:", er); }
+          finally { ph.finding = false; if (box.isConnected) settings(); }
+          return;
+        }
+        if (e.target.closest("#scPhCheck") && !ph.finding) {   // (Phase 2, 2.3)
+          ph.finding = true; ph.check = null; settings();
+          const src = ph.src, still = () => ph.src === src && box.isConnected;
+          try {
+            ph.check = await closerMatches(ph, txt => { if (still()) prog.textContent = txt; });
+            if (!still()) return;
+            prog.textContent = ph.check.length ? "Closer matches found: tick the ones to use. Nothing changes until you press Use the ticked ones."
+              : ph.L ? "Nothing closer: what they have is still the nearest of everything there is now."
+              : ph.spec.codes ? "Nothing closer for their colours. Their photo wasn't kept, so the hairstyle and clothes can't be checked."
+              : "Their photo wasn't kept and no colours from it were stored, so there's nothing to compare.";
+          } catch (er) { if (still()) prog.textContent = `Couldn't check for closer matches: ${why(er, "the photo model didn't start")}. Try again.`; console.warn("closer matches:", er); }
+          finally { ph.finding = false; if (box.isConnected) settings(); }
+          return;
+        }
+        if (e.target.closest("#scPhCheckUse") && ph.check?.length) {
+          const before = JSON.parse(JSON.stringify(ph.spec)), sp = ph.spec;
+          let n = 0;
+          ph.check.forEach((c, i) => { if (box.querySelector(`#scPhCheck-${i}`)?.checked) { c.apply(sp); n++; } });
+          if (!n) { prog.textContent = "Nothing was ticked, so nothing changed."; return; }
+          ph.checkUndo = before; ph.check = null;
+          prog.textContent = "Changed here. Press Save to keep them, or Put back to undo.";
+          settings(); show();
+          return;
+        }
+        if (e.target.closest("#scPhCheckBack") && ph.checkUndo) {
+          ph.spec = ph.checkUndo; ph.checkUndo = null; ph.check = null;
+          prog.textContent = "Put back as they were.";
+          settings(); show();
+          return;
+        }
+        if (e.target.closest("#scPhCheckNo")) { ph.check = null; prog.textContent = "Kept as they are."; settings(); return; }
         if (e.target.closest("#scPhOutfitFind") && ph.L && !ph.finding) {   // (0.50)
           ph.finding = true; settings();
           const src = ph.src, L = ph.L, still = () => ph.src === src && ph.L === L && box.isConnected;
@@ -6074,7 +6464,8 @@
           let got;
           try { got = await api("/api/studio/photosim", {sim: {name: sp.name, sex: sp.sex, fit: sp.fit, tone: sp.tone, eye: sp.eye, brow: sp.brow, hair: sp.hair, beard: sp.beard || "", style: sp.style || "", sname: sp.sname || "", outfit: sp.outfit || "", oname: sp.oname || "", photo: sp.photo || "", pick: Math.max(0, Math.min(9, ph.pick || 0)), strength: ph.strength, v: sp.v === 2 ? 2 : 1, ...(ph.age !== "Adult" ? {age: ph.age} : {}),
             ...(sp.hshape && sp.style ? {hshape: sp.hshape} : {}), ...(Object.keys(sp.makeup || {}).length ? {makeup: sp.makeup} : {}),   // (0.70: make-up kept too)
-            ...(ph.accOn && Object.keys(sp.acc || {}).length ? {acc: sp.acc} : {}), ...(ph.sims && photoFitAge(ph) === "Adult" ? {sims: true} : {}), ...(sp.body && photoFitAge(ph) !== "Child" ? {body: sp.body} : {})}, id: ph.id}); }   // (0.70c: glasses and jewellery, when ticked; 0.72: the body shape)
+            ...(ph.accOn && Object.keys(sp.acc || {}).length ? {acc: sp.acc} : {}), ...(ph.sims && photoFitAge(ph) === "Adult" ? {sims: true} : {}), ...(sp.body && photoFitAge(ph) !== "Child" ? {body: sp.body} : {}),
+            ...photoCustomOf(sp), ...photoCodesOf(ph, sp), ...(sp.marks?.length ? {marks: sp.marks} : {})}, id: ph.id}); }   // (Phase 2: custom skin, colours and make-up; the photo's colours)   // (0.70c: glasses and jewellery, when ticked; 0.72: the body shape)
           catch (er) { return toast(`Couldn't save them: ${why(er)}. Try again.`, true); }
           await photoSims(true);
           if (ph.id) {   // (changed: everyone in the scene who is them drawn again; the box stays, for In the game)
@@ -11003,6 +11394,8 @@
     S.elsewhere = false;
   }
   window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoEyeSpan(v) { PH.eyeSpan = v; }, set photoAvgOverride(v) { PH.avgOverride = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.simsStyle = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, get photoStyle() { return PH.open?.spec?.style || ""; }, get photoHshape() { return PH.open?.spec?.hshape || null; }, get photoSpec() { return PH.open?.spec ? JSON.parse(JSON.stringify(PH.open.spec)) : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, copyDialog, musicVideo, addAndSit, cameraPose, poseRest, balanceHint, playMove, holdMove, setSetting, soundDialog, speakerOf, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames, gameDance, gameDanceStop, gdSeedKey, gameDanceClip: (i, name, mirror) => gdClip(S.actors[i], name, mirror),
+    skinMarks, marksOnHead, set photoMarkSet(v) { PH.markSet = v; }, set photoMarksOn(v) { PH.marksOn = v; }, set photoHairFringe(v) { PH.hairFringe = v; }, set photoHairSide(v) { PH.hairSide = v; }, set photoHairCrown(v) { PH.hairCrown = v; }, set photoHairTol(v) { PH.hairTol = v; }, set photoLookW(v) { PH.lookW = v; }, set photoLookLab(v) { PH.lookLab = v; },   // (Phase 2, 2.5: the skin marks exam)
+    closestOutfits: (src, faces, sex, age = "Adult", say) => closestOutfits({src, faces, pick: 0, age, spec: {sex}}, say),   // (Phase 2, 2.4: the clothes exam)
     closestHair: async (cv, L, sex, hair, say, keep) => closestHair(Object.assign(keep || {}, {src: cv, L, spec: {sex, hair}}), await headMap(sex), say),   // (0.67, D1: the bench's hairstyle exam; keep: an object given the photo's hair, for hairShape)
     hairShape: async (ph, key, truth) => { const was = PH.hairShape; PH.hairShape = true; try { ph.spec.style = key; return await hairShape(ph, key, truth); } finally { PH.hairShape = was; } },   // (0.67, D3: the bench)
     set photoHairHead(v) { PH.hairHead = v; },

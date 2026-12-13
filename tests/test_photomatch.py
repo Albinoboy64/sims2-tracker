@@ -1,0 +1,194 @@
+"""Phase 2 of the end-of-work plan: photo Sims can wear custom skins, colours and make-up (by GUID), and Studio's
+hairstyles are chosen by their parts' fields."""
+import os
+import struct
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import face3d  # noqa: E402
+import helpers  # noqa: E402
+from studio import studio_server as studio  # noqa: E402
+from test_face3d import CC, cc_material, cc_prop, cc_refs, cc_texture  # noqa: E402
+
+SKIN = "6a1c6f3e-0b4e-4a35-9d0e-1c2b3a4d5e6f"
+LIP = "11111111-2222-4333-8444-555555555555"
+BROW = "21111111-2222-4333-8444-555555555555"
+EYE = "31111111-2222-4333-8444-555555555555"
+HAIRC = "41111111-2222-4333-8444-555555555555"
+OLD = {"name": "Ann", "sex": "f", "fit": {"uumodnosesmallbig": 0.25}, "tone": 2, "eye": "green", "brow": "combed", "hair": "red",
+       "style": "", "sname": "", "outfit": "", "oname": "", "photo": "", "pick": 0, "strength": 1.5, "v": 2}
+
+
+def props(**fields):
+    d = b"\xe0\x50\xe7\xcb" + struct.pack("<HI", 2, len(fields))
+    for k, v in fields.items():
+        d += cc_prop("s" if isinstance(v, str) else "u", k.encode(), v.encode() if isinstance(v, str) else v)
+    return d
+
+
+def overlay(name, family, sub, bin_, layer, flags=0):
+    return props(type="textureoverlay", name=name, family=family, subtype=sub, bin=bin_, layer=layer, age=222, gender=3, species=1, flags=flags)
+
+
+class Index(unittest.TestCase):
+    def test_custom_overlays_and_skin_faces_found_and_resolved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dl = os.path.join(tmp, "Downloads")
+            res = []
+            for n, (name, fam, sub, bin_, layer, tex) in enumerate((
+                    (b"my lipstick", LIP, 2, 10, 90, b"mylip"), (b"my brows", BROW, 1, 3, 80, b"mybrow"), (b"my eyes", EYE, 3, 11, 0, b"myeye"))):
+                i = 0x100 + 0x10 * n
+                res += [(face3d.T_OVERLAY, CC, i, overlay(name.decode(), fam, sub, bin_, layer), False),
+                        (face3d.T_3IDR, CC, i, cc_refs([(face3d.T_TXMT, i + 1)]), False),
+                        (face3d.T_TXMT, CC, i + 1, cc_material(tex, tex, b"none", b"SimSkin"), False),
+                        (face3d.T_TXTR, CC, i + 2, cc_texture(tex), False)]
+            # a pet's coat (subtype 5) and an overlay with no family: neither is make-up a Sim can wear
+            res += [(face3d.T_OVERLAY, CC, 0x200, overlay("coat", "51111111-2222-4333-8444-555555555555", 5, 0, 0), False),
+                    (face3d.T_OVERLAY, CC, 0x201, props(type="textureoverlay", name="x", subtype=2, bin=10, layer=90), False)]
+            # a custom skin tone's face part, for adult women
+            res += [(face3d.T_GZPS, CC, 0x300, props(type="skin", name="myskin_face", outfit=2, age=8 | 64, gender=1, skintone=SKIN), False),
+                    (face3d.T_3IDR, CC, 0x300, cc_refs([(face3d.T_TXMT, 0x301)]), False),
+                    (face3d.T_TXMT, CC, 0x301, cc_material(b"myskin_face", b"myskin-face", b"none", b"SimSkin"), False),
+                    (face3d.T_TXTR, CC, 0x302, cc_texture(b"myskin-face"), False)]
+            helpers.package(os.path.join(dl, "Faces", "mine.package"), res)
+            game = helpers.package(os.path.join(tmp, "Skins.package"), [
+                (face3d.T_OVERLAY, 0x2C17B74A, 9, overlay("game lipstick", "61111111-2222-4333-8444-555555555555", 2, 10, 90), False)])
+            cc = face3d.Install._cc_packages(dl)
+            idx = face3d._merge_index(face3d._scan_packages([(game, False)] + [(p, True) for p in cc]), [game] + cc, 1, "sig")
+            ov = idx["overlays"]
+            self.assertEqual(sorted(v[3] for v in ov.values()), ["brows", "eye", "lipstick"], "only a Sim's, and only custom content's")
+            self.assertEqual(ov["1c050000:00000100"][:4], ["my lipstick", 1, LIP, "lipstick"])
+            self.assertEqual(list(idx["skinfaces"].values()), [["myskin_face", 1, SKIN, 8 | 64, 1]])
+
+            p = face3d.Planner(tmp)
+            p.install.idx = idx
+            self.assertEqual(p.skin_face(SKIN, 3, "f"), "##0x1c050000!myskin-face")
+            self.assertIsNone(p.skin_face(SKIN, 3, "m"), "made for women only")
+            self.assertIsNone(p.skin_face("00000002-0000-0000-0000-000000000000", 3, "f"), "the game's tones are named as before")
+            self.assertEqual(p.overlay_layer(LIP, 3, "f"), ("##0x1c050000!mylip", "lipstick", 90))
+            self.assertIsNone(p.overlay_layer("71111111-2222-4333-8444-555555555555"))
+
+            # a photo Sim wearing them: each custom layer in the game's order, the game's values beside them unused
+            spec = studio._photo_spec(dict(OLD, skin=SKIN, eyeg=EYE, cmk={"lipstick": LIP, "brows": BROW}))
+            self.assertEqual(studio._photo_names(spec, 3, p), ["##0x1c050000!myskin-face", "##0x1c050000!myeye", "##0x1c050000!mylip", "##0x1c050000!mybrow"])
+            self.assertEqual(studio._photo_names(spec, 3), ["afface-s2", "uuface-eye-green", "uuface-browcombed-red"], "without the index: the game's values")
+            man = dict(spec, sex="m")   # (the skin is made for women: a man is drawn in his game tone)
+            self.assertEqual(studio._photo_names(man, 3, p)[0], "amface-s2")
+            self.assertEqual(studio.photo_parent(spec, planner=p)["skin_guid"], SKIN, "the custom skin's body too")
+            self.assertEqual(studio.photo_parent(studio._photo_spec(OLD), planner=p)["skin_guid"], "")
+
+
+class Spec(unittest.TestCase):
+    def test_old_photo_sims_unchanged_and_new_fields_checked(self):
+        old = studio._photo_spec(dict(OLD))
+        self.assertNotIn("fmt", old)
+        self.assertEqual(studio._photo_spec(old), old, "an older photo Sim opens and saves exactly as before")
+        new = studio._photo_spec(dict(OLD, skin=SKIN, hairg=HAIRC, cmk={"lipstick": LIP}))
+        self.assertEqual((new["fmt"], new["skin"], new["hairg"], new["cmk"]), (2, SKIN, HAIRC, {"lipstick": LIP}))
+        self.assertEqual(studio._photo_spec(new), new)
+        self.assertEqual((new["tone"], new["hair"]), (2, "red"), "the game's values stay beside them")
+        for bad in ({"skin": "00000002-0000-0000-0000-000000000000"}, {"skin": "not a guid"}, {"eyeg": 5}, {"cmk": {"tattoo": LIP}},
+                    {"cmk": {"lipstick": "nope"}}, {"cmk": []}, {"fmt": 3}, {"fmt": 2, "skin": SKIN.upper()}):
+            with self.subTest(bad=bad):
+                with self.assertRaises(studio.Bad):
+                    studio._photo_spec(dict(OLD, **bad))
+        self.assertNotIn("fmt", studio._photo_spec(dict(OLD, fmt=2)), "nothing custom: written as before")
+
+    def test_genes_carry_custom_colours(self):
+        g = studio.photo_genes(studio._photo_spec(dict(OLD, skin=SKIN, eyeg=EYE, hairg=HAIRC)), "0123456789abcdef")
+        self.assertEqual((g["raw"]["1"], g["raw"]["2"], g["raw"]["3"], g["raw"]["6"]), ([HAIRC] * 2, [SKIN] * 2, [EYE] * 2, [SKIN] * 2))
+        plain = studio.photo_genes(studio._photo_spec(dict(OLD)), "0123456789abcdef")
+        self.assertNotIn(SKIN, plain["raw"]["2"])
+
+
+class HairByFields(unittest.TestCase):
+    def test_photo_hair_chosen_by_fields(self):
+        fam = "1f81d7fd-60f4-4f94-bd34-66d4b6c67ff7"
+        brown = "00000002-0000-0000-0000-000000000000"
+
+        class Install:
+            idx = {"pkgs": ["game", "cc"], "cc_from": 1, "gzps": {
+                "a:1": ["afhairbob_brown", 0, fam, 8, [["hair", 2]], 0, 895, 1, brown],                  # plain hair
+                "a:2": ["afhairbob_brown", 0, fam, 8, [["hair", 2]], 9, 888, 1, brown],                  # a hidden copy
+                "a:3": ["afhairhattrucker_brownhat_brown", 0, fam, 8, [["hair", 2]], 2, 7, 1, brown],    # a hat (flag 2)
+                "a:4": ["afhairsanta_brown", 0, fam, 8, [["hat", 2]], 24, 7, 1, brown],                  # a hat (its subset)
+                "a:5": ["afhairformalbun_brown", 0, fam, 8, [["hair", 2]], 0, 32, 1, brown],             # not everyday
+                "c:6": ["s2t_teal_afhairbob_brown_1", 1, "", 8, [], 0, 895, 1, brown],                   # Studio's own recolour
+                "c:7": ["My Long Hair", 1, "", 16, [], 0, 7, 3, "a1111111-2222-4333-8444-555555555555"],  # Downloads hair, any name
+                "a:8": ["emhairshort_grey", 0, "", 16, [["hair", 2]]],                                   # read without the fields
+            }}
+
+        class Planner:
+            install = Install()
+
+        pl = Planner()
+        db = studio.photo_hair_db(pl)
+        self.assertEqual(sorted(db["by_key"]), ["a:1", "a:8", "c:6", "c:7"])
+        self.assertEqual(db["by_key"]["a:1"]["ages"], 8 | 64, "adult hair with a family is young adults' too, as the game makes it")
+        self.assertEqual((db["by_key"]["c:6"]["colour"], db["by_key"]["c:6"]["sex"]), ("brown", "f"), "by its hairtone and gender")
+        self.assertEqual((db["by_key"]["c:7"]["colour"], db["by_key"]["c:7"]["sex"]), ("", "u"))
+        self.assertIs(studio.photo_hair_db(pl), db, "kept while the index is the same")
+        Install.idx = dict(Install.idx, gzps={"a:1": Install.idx["gzps"]["a:1"]})
+        self.assertEqual(list(studio.photo_hair_db(pl)["by_key"]), ["a:1"], "made again when the index is read again")
+        self.assertEqual([x[0] for x in studio.wardrobe(pl, 3, "f", "hair")], ["a:1"])
+
+
+class MadeClothes(unittest.TestCase):
+    def test_made_and_custom_clothes_offered_whatever_their_names(self):
+        class Install:
+            idx = {"pkgs": ["game", "made"], "cc_from": 1, "outfits": {
+                "a:1": ["afbodyjeans_blue", 0, 8, 1, 1, 8, 0],
+                "m:2": ["s2t_teal_afbodyjeans_blue_1", 1, 8, 1, 1, 8, 0],     # Studio's own recolour
+                "m:3": ["s2t_teal_amtopshirt_1", 1, 8, 2, 1, 4, 0],           # a man's
+                "m:4": ["s2t_hidden_1", 1, 8, 1, 1, 8, 1],                    # hidden from Create-a-Sim
+                "m:5": ["Nice Dress", 1, 8, 1, 32, 8, 0]}}                   # formal only
+
+        class Planner:
+            install = Install()
+
+            def outfit_choices(self, age, sex, cat):   # (the game's own rule: by the age's letter)
+                return ["a:1"] if (age, sex, cat) == (3, "f", "everyday") else []
+        self.assertEqual(studio.studio_outfits(Planner(), 3, "f", "everyday"), ["a:1", "m:2"])
+        self.assertEqual(studio.studio_outfits(Planner(), 3, "f", "formal"), ["m:5"])
+        self.assertEqual(studio.studio_outfits(Planner(), 3, "m", "everyday"), ["m:3"])
+
+
+class Marks(unittest.TestCase):
+    def test_marks_checked_and_drawn_as_one_layer(self):
+        mole = {"k": "mole", "u": 0.4, "v": 0.55, "r": 0.004, "e": 1.2, "t": 0.3, "c": "#5a3a2a", "a": 0.8, "where": "left cheek"}
+        freck = {"k": "freckles", "u": 0.5, "v": 0.5, "r": 0.05, "e": 1, "t": 0, "c": "#8a5a40", "a": 0.5, "n": 20}
+        spec = studio._photo_spec(dict(OLD, marks=[mole, dict(freck, off=True)]))
+        self.assertEqual(spec["marks"][0], mole)
+        self.assertTrue(spec["marks"][1]["off"])
+        self.assertNotIn("fmt", spec, "marks need nothing custom")
+        for bad in ([{"k": "tattoo", "u": 0, "v": 0, "c": "#000000"}], [dict(mole, c="red")], [dict(mole, extra=1)], [dict(mole, where="<b>")],
+                    [mole] * 41, "mole", [dict(mole, off=False)], [dict(mole, u=7)], [dict(mole, r=1)]):
+            with self.subTest(bad=bad):
+                with self.assertRaises(studio.Bad):
+                    studio._photo_spec(dict(OLD, marks=bad))
+
+        class P:
+            def __init__(self):
+                self.pngs = {}
+
+            def _png(self, key, maker):
+                self.pngs.setdefault(key, maker())
+                return self.pngs[key]
+        p = P()
+        tid = studio.marks_layer(p, spec["marks"], size=128)
+        w, h, fmt, px = p.pngs[tid]
+        self.assertEqual((w, h, fmt, len(px)), (128, 128, 0, 128 * 128 * 4))
+        at = lambda u, v: px[4 * (int(v * 128) * 128 + int(u * 128)) + 3]
+        self.assertGreater(at(0.4, 0.55), 150, "the mole is drawn where it was placed")
+        self.assertEqual(at(0.5, 0.5), 0, "the freckles turned off aren't")
+        self.assertEqual(studio.marks_layer(p, spec["marks"], size=128), tid, "the same marks, the same picture")
+        self.assertIsNone(studio.marks_layer(p, [dict(mole, off=True)]), "none on: no layer")
+        self.assertNotEqual(studio.marks_layer(p, [dict(freck)], size=128), tid)
+
+
+if __name__ == "__main__":
+    unittest.main()
