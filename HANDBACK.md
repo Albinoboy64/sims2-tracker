@@ -92,6 +92,26 @@ I wrote two small pieces of my own that the Studio helpers don't cover (not copi
 - If Phase 4c moves `package_bytes`, `mip_levels` and `dxt` into core, the Studio checks in `texshrink.py`
   (`_studio_present`, the `CantShrink` without Studio) can go.
 
+## Checked on the game's own files (13 Dec 2026, read-only)
+
+The owner allowed read-only checks, so the reader and `plan()` were run on some of the Legacy game's own packages
+(`Base\TSData\Res\Sims3D`), with the game closed. Copies were written only to a scratch folder and deleted.
+- **Reading:** every texture read: 2,613 in Sims07 and 429 in Textures.package, none skipped as unreadable. All
+  993 LIFOs in Sims08 and 502 in Textures.package read too. Formats seen: 1, 2, 3, 4, 5, 6 and 8, and a 508-pixel
+  (not power of two) side. Format 3 (11 textures in Textures.package) isn't known to this module or to
+  `cc_deep`, so a big one would be skipped.
+- **Speed of `plan()`:** 6.7 s for Sims07 (60 MB, every texture compressed), 0.1 s for Textures.package. Most of
+  it is decompressing. A Downloads folder of ordinary custom content should be far quicker, but a merged package of
+  that size would take seconds.
+- **`shrink()` on Textures.package:** with min_side 512, 93 textures shrunk in 0.9 s (20.2 to 10.9 MB). Every other
+  part was byte-identical, 93 LIFOs no longer named were dropped (502 to 409), the compression list still matched
+  and nothing was left to shrink. With min_side 128, 291 shrunk (to 1.5 MB), the same checks pass.
+- **Refused: Sims07 at 1,024.** The copy would have been over `package_bytes`' 64 MB limit, because rewritten
+  textures are stored uncompressed and Sims07's are all compressed. The memory saving is real (2.7 GB of levels down
+  to 0.7 GB), but the file on disk would grow. For custom content this means a heavily compressed package can come
+  out bigger on disk, and a large one can be refused. The fix is a QFS compressor in core for rewritten textures
+  (the only one now is `tests/helpers.qfs_compress`, which has the bug noted above). Phase 4c should decide.
+
 ## Surprises
 
 - `paint.dxt` has no DXT3 or cut-out DXT1 (above).
