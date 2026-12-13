@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-made sample for tests/test_osm_outline.py: a made-up block round a courtyard, as a multipolygon relation
+     whose outer outline is split over two ways (one drawn the other way round). Ids and positions are invented. -->
+<osm version="0.6" generator="hand-made">
+  <node id="601" lat="52.00200" lon="-1.00030"/>
+  <node id="602" lat="52.00200" lon="-0.99986"/>
+  <node id="603" lat="52.00227" lon="-0.99986"/>
+  <node id="604" lat="52.00227" lon="-1.00030"/>
+  <node id="611" lat="52.00209" lon="-1.00015"/>
+  <node id="612" lat="52.00218" lon="-1.00015"/>
+  <node id="613" lat="52.00218" lon="-1.00001"/>
+  <node id="614" lat="52.00209" lon="-1.00001"/>
+  <way id="501">
+    <nd ref="601"/><nd ref="602"/><nd ref="603"/>
+  </way>
+  <way id="502">
+    <nd ref="601"/><nd ref="604"/><nd ref="603"/>
+  </way>
+  <way id="503">
+    <nd ref="611"/><nd ref="612"/><nd ref="613"/><nd ref="614"/><nd ref="611"/>
+  </way>
+  <relation id="701">
+    <member type="way" ref="501" role="outer"/>
+    <member type="way" ref="502" role="outer"/>
+    <member type="way" ref="503" role="inner"/>
+    <tag k="type" v="multipolygon"/>
+    <tag k="building" v="apartments"/>
+    <tag k="height" v="19.5"/>
+    <tag k="min_height" v="3"/>
+    <tag k="roof:shape" v="flat"/>
+    <tag k="name" v="Courtyard House"/>
+  </relation>
+</osm>

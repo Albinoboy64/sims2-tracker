@@ -1,0 +1,209 @@
+"""Building outlines from OpenStreetMap data (studio/osm_outline.py), for the Lot maker.
+
+The samples in tests/data/osm/ are hand-made in OpenStreetMap's XML and Overpass's JSON layouts, with invented ids
+and positions: they aren't OpenStreetMap data, so they carry no ODbL credit. Real samples (credited "Map data ©
+OpenStreetMap contributors, ODbL", as osm_outline.ATTRIBUTION says) can replace them once the owner agrees to the
+download. No test touches the network: fetch_area is never called. Skipped where the studio folder isn't present
+(Sims 2 Tracker Classic)."""
+import os
+import time
+import unittest
+
+import helpers  # noqa: F401  (puts the repo on the path)
+
+try:
+    from studio import osm_outline as osm
+except ImportError:
+    osm = None
+
+DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "osm")
+
+
+def sample(name):
+    with open(os.path.join(DATA, name), "rb") as f:
+        return f.read()
+
+
+def area(ring):
+    """Signed area of a closed ring: negative when it runs clockwise (x east, y north)."""
+    return sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(ring, ring[1:])) / 2
+
+
+def by_id(found):
+    return {b["id"]: b for b in found}
+
+
+@unittest.skipIf(osm is None, "the studio folder isn't here")
+class Samples(unittest.TestCase):
+    def check_ring(self, ring, clockwise):
+        self.assertEqual(ring[0], ring[-1], "a ring is closed")
+        self.assertGreaterEqual(len(ring), 4)
+        self.assertTrue(all(a != b for a, b in zip(ring, ring[1:])), "no repeated points next to each other")
+        self.assertEqual(area(ring) < 0, clockwise)
+
+    def test_terraced_street(self):
+        found = by_id(osm.outlines(sample("terraced_street.osm")))
+        self.assertEqual(sorted(found), ["way/101", "way/102", "way/103", "way/104"])   # the road isn't a building
+        for b in found.values():
+            self.check_ring(b["outline"], clockwise=True)
+            self.assertEqual(b["holes"], [])
+            self.assertEqual(b["kind"], "house")
+            self.assertAlmostEqual(-area(b["outline"]), 4.79 * 8.90, delta=1.0)   # about 4.8 m by 8.9 m each
+        self.assertEqual(len(found["way/103"]["outline"]), 5, "the doubled node is dropped")
+        self.assertEqual((found["way/101"]["levels"], found["way/101"]["height"]), (2, 6.0))
+        self.assertEqual((found["way/102"]["levels"], found["way/102"]["height"]), (None, None))
+        self.assertAlmostEqual(found["way/103"]["height"], 7.32, places=2)   # 24 feet
+        self.assertEqual(found["way/103"]["roof"], "gabled")
+        self.assertEqual((found["way/104"]["levels"], found["way/104"]["height"]), (2, 7.5))   # height wins
+        # neighbours share a wall: house 1's east side is house 2's west side
+        east = max(x for x, _ in found["way/101"]["outline"])
+        west = min(x for x, _ in found["way/102"]["outline"])
+        self.assertEqual(east, west)
+
+    def test_detached_house_and_garage(self):
+        found = by_id(osm.outlines(sample("detached_with_garage.json")))
+        self.assertEqual(sorted(found), ["way/401", "way/402"])   # not the footway, the point or building=no
+        house, garage = found["way/401"], found["way/402"]
+        self.assertEqual((house["kind"], house["name"], house["roof"]), ("detached", "Rose Cottage", "gabled"))
+        self.assertEqual((house["levels"], house["height"]), (2, 8.0))
+        self.assertEqual((garage["kind"], garage["name"], garage["roof"], garage["height"]),
+                         ("garage", None, "flat", None))
+        self.check_ring(house["outline"], clockwise=True)
+        self.check_ring(garage["outline"], clockwise=True)   # drawn anticlockwise in the file
+        self.assertEqual(house["tags"]["building:levels"], "2")
+        self.assertLess(max(x for x, _ in house["outline"]), min(x for x, _ in garage["outline"]),
+                        "the garage stands east of the house")
+
+    def test_courtyard_from_a_multipolygon(self):
+        [block] = osm.outlines(sample("courtyard.osm"))
+        self.assertEqual((block["id"], block["kind"], block["name"]), ("relation/701", "apartments", "Courtyard House"))
+        self.assertEqual(len(block["outline"]), 5, "the two halves join into one ring of four corners")
+        self.check_ring(block["outline"], clockwise=True)
+        [hole] = block["holes"]
+        self.check_ring(hole, clockwise=False)
+        self.assertAlmostEqual(-area(block["outline"]), 30.0 * 30.1, delta=5)
+        self.assertAlmostEqual(area(hole), 9.6 * 10.0, delta=3)
+        self.assertEqual(block["height"], 19.5)
+        self.assertEqual(block["tags"]["min_height"], "3")
+        # the middle of the data is the middle of the block when no centre is given
+        xs = [x for x, _ in block["outline"]]
+        self.assertAlmostEqual(min(xs) + max(xs), 0, delta=0.02)
+
+    def test_levels_but_no_height(self):
+        [office] = osm.outlines(sample("levels_no_height.json"))
+        self.assertEqual((office["levels"], office["height"]), (4, 12.0))
+        self.assertEqual(office["tags"]["building:min_level"], "1")
+        self.check_ring(office["outline"], clockwise=True)
+
+    def test_a_given_centre(self):
+        [office] = osm.outlines(sample("levels_no_height.json"), centre=(52.00300, -1.00010))
+        self.assertIn((0.0, 0.0), office["outline"], "the south-west corner is at the centre")
+        self.assertTrue(all(x >= 0 and y >= 0 for x, y in office["outline"]))
+
+    def test_text_gives_the_same_as_bytes(self):
+        data = sample("terraced_street.osm")
+        self.assertEqual(osm.outlines(data), osm.outlines(data.decode("utf-8")))
+
+
+@unittest.skipIf(osm is None, "the studio folder isn't here")
+class Tags(unittest.TestCase):
+    def test_heights(self):
+        for text, metres in (("12", 12.0), ("12.5 m", 12.5), ("12,5", 12.5), ("40 ft", 12.19), ("40'", 12.19),
+                             ("12'6\"", 3.81), ("3 metres", 3.0)):
+            self.assertEqual(osm._length(text), metres, text)
+        for text in (None, "", "tall", "-3", "0", "12;15", "1e9", "5000"):
+            self.assertIsNone(osm._length(text), text)
+
+    def test_levels(self):
+        self.assertEqual(osm._levels("3"), 3)
+        for text in (None, "", "2.5", "2;3", "-1", "0", "many", "9999"):
+            self.assertIsNone(osm._levels(text), text)
+
+
+@unittest.skipIf(osm is None, "the studio folder isn't here")
+class DamagedInput(unittest.TestCase):
+    def refused(self, data, words, **kw):
+        start = time.monotonic()
+        with self.assertRaises(ValueError) as caught:
+            osm.outlines(data, **kw)
+        self.assertLess(time.monotonic() - start, 2.0, "damaged input fails quickly")
+        self.assertIn(words, str(caught.exception))
+
+    def test_damaged_samples(self):
+        for name, words in (("damaged_cut_off.osm", "damaged"),
+                            ("damaged_missing_node.osm", "node 999"),
+                            ("damaged_crossing.json", "crosses itself"),
+                            ("damaged_entities.osm", "DOCTYPE"),
+                            ("damaged_not_closed.osm", "isn't closed"),
+                            ("damaged_bad_position.json", "isn't on the Earth")):
+            with self.subTest(name):
+                self.refused(sample(name), words)
+
+    def test_other_odd_input(self):
+        self.refused(b"", "isn't OpenStreetMap")
+        self.refused(b"PK\x03\x04 a zip", "isn't OpenStreetMap")
+        self.refused(b"<html><body>Busy</body></html>", "<osm>")
+        self.refused(b'{"hello": 1}', "no list of elements")
+        self.refused(b'{"elements": [1, 2]}', "isn't an object")
+        self.refused(b'{"elements": [], "remark": "runtime error: timed out"}', "Overpass reported")
+        self.refused(b"[" * 100_000 + b"]" * 100_000, "isn't OpenStreetMap")
+        self.refused(b'{"elements": ' + b"[" * 100_000 + b"]" * 100_000 + b"}", "")
+        self.refused(b'{"elements": [{"type": "node", "id": "x1", "lat": 1, "lon": 1}]}', "isn't a number")
+        self.refused(None, "bytes or text")
+        self.refused(sample("courtyard.osm"), "isn't a real latitude", centre=(200, 0))
+        self.refused(sample("courtyard.osm"), "more than", centre=(52.1, -1.0))   # 11 km away
+
+    def test_too_big(self):
+        self.refused(b"{" + b" " * osm.MAX_BYTES + b"}", "too big")
+
+    def test_gap_and_stray_courtyard_in_a_relation(self):
+        data = sample("courtyard.osm")
+        self.refused(data.replace(b'<member type="way" ref="502" role="outer"/>', b""), "gap")
+        stray = data.replace(b'lat="52.00209" lon="-1.00015"', b'lat="52.00309" lon="-1.00015"')
+        self.refused(stray, "")   # the moved courtyard now pokes out of the block or crosses itself
+
+    def test_spike_and_flat_outlines(self):
+        spike = (b'{"elements": [{"type": "way", "id": 1, "nodes": [1, 2, 3, 4, 5, 1], "geometry": ['
+                 b'{"lat": 52.0, "lon": -1.0}, {"lat": 52.0, "lon": -0.9999}, {"lat": 52.0, "lon": -0.9998},'
+                 b'{"lat": 52.0, "lon": -0.99985}, {"lat": 52.0001, "lon": -0.9999}, {"lat": 52.0, "lon": -1.0}],'
+                 b'"tags": {"building": "yes"}}]}')
+        self.refused(spike, "crosses itself")
+        flat = (b'{"elements": [{"type": "way", "id": 1, "nodes": [1, 2, 3, 1], "geometry": ['
+                b'{"lat": 52.0, "lon": -1.0}, {"lat": 52.0, "lon": -0.9999}, {"lat": 52.0, "lon": -0.9998},'
+                b'{"lat": 52.0, "lon": -1.0}], "tags": {"building": "yes"}}]}')
+        self.refused(flat, "crosses itself")   # a flat outline folds back on itself
+
+    def test_many_buildings_stay_quick(self):
+        """A large but valid file (about 2,000 small buildings) is read in well under the time limit."""
+        parts, n = [], 0
+        for i in range(45):
+            for j in range(45):
+                lat, lon = 52.0 + i * 0.0001, -1.0 + j * 0.00015
+                corners = [(lat, lon), (lat + 0.00005, lon), (lat + 0.00005, lon + 0.0001), (lat, lon + 0.0001)]
+                geom = ",".join(f'{{"lat": {a:.6f}, "lon": {b:.6f}}}' for a, b in corners + corners[:1])
+                n += 1
+                parts.append(f'{{"type": "way", "id": {n}, "geometry": [{geom}], "tags": {{"building": "yes"}}}}')
+        data = ('{"elements": [' + ",".join(parts) + "]}").encode("ascii")
+        start = time.monotonic()
+        found = osm.outlines(data)
+        self.assertEqual(len(found), 45 * 45)
+        self.assertLess(time.monotonic() - start, 5.0)
+
+
+@unittest.skipIf(osm is None, "the studio folder isn't here")
+class Fetching(unittest.TestCase):
+    """Only the parts of fetch_area that don't touch the network: the question it asks and its cache names."""
+
+    def test_query_and_cache_key(self):
+        q = osm._query(52.0, -1.0, 60)
+        self.assertIn('way["building"](around:60,52.0,-1.0)', q)
+        self.assertIn('relation["building"]["type"="multipolygon"]', q)
+        self.assertTrue(q.startswith("[out:json]"))
+        self.assertEqual(osm._cache_key(52.000041, -1.000021, 60), osm._cache_key(52.000038, -1.000018, 60))
+        self.assertEqual(osm.MAX_RADIUS, 150)
+        self.assertNotIn("@", osm.USER_AGENT)
+        self.assertIn("OpenStreetMap contributors", osm.ATTRIBUTION)
+
+
+if __name__ == "__main__":
+    unittest.main()

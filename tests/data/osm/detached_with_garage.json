@@ -1,0 +1,21 @@
+{
+  "version": 0.6,
+  "generator": "hand-made sample for tests/test_osm_outline.py; ids and positions invented, not real OpenStreetMap data",
+  "elements": [
+    {"type": "node", "id": 301, "lat": 52.00100, "lon": -1.00020},
+    {"type": "node", "id": 302, "lat": 52.00100, "lon": -1.00005},
+    {"type": "node", "id": 303, "lat": 52.00109, "lon": -1.00005},
+    {"type": "node", "id": 304, "lat": 52.00109, "lon": -1.00020},
+    {"type": "node", "id": 305, "lat": 52.00100, "lon": -1.00000},
+    {"type": "node", "id": 306, "lat": 52.00100, "lon": -0.99993},
+    {"type": "node", "id": 307, "lat": 52.00105, "lon": -0.99993},
+    {"type": "node", "id": 308, "lat": 52.00105, "lon": -1.00000},
+    {"type": "node", "id": 309, "lat": 52.00120, "lon": -1.00010, "tags": {"building": "yes"}},
+    {"type": "way", "id": 401, "nodes": [301, 304, 303, 302, 301],
+     "tags": {"building": "detached", "building:levels": "2", "height": "8", "roof:shape": "gabled", "name": "Rose Cottage"}},
+    {"type": "way", "id": 402, "nodes": [305, 306, 307, 308, 305],
+     "tags": {"building": "garage", "roof:shape": "flat"}},
+    {"type": "way", "id": 403, "nodes": [301, 305], "tags": {"highway": "footway"}},
+    {"type": "way", "id": 404, "nodes": [305, 306, 307, 305], "tags": {"building": "no", "landuse": "grass"}}
+  ]
+}

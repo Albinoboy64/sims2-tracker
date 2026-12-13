@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-made damaged sample: a building way that doesn't end where it starts. -->
+<osm version="0.6" generator="hand-made">
+  <node id="1" lat="52.00000" lon="-1.00000"/>
+  <node id="2" lat="52.00000" lon="-0.99990"/>
+  <node id="3" lat="52.00008" lon="-0.99990"/>
+  <node id="4" lat="52.00008" lon="-1.00000"/>
+  <way id="10">
+    <nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="4"/>
+    <tag k="building" v="yes"/>
+  </way>
+</osm>
