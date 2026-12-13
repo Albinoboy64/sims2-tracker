@@ -217,6 +217,16 @@ def slug(text):
     return s or "recolour"
 
 
+def slug_kept(text, shown):
+    """(end plan 1.4) `shown` (a slug of part of `text`), with 4 hex digits of the whole name when the slug dropped
+    any of it (an age and sex prefix, or letters past 24), so two parts never share a made item's IDs: an adult's and a
+    teen's outfit, or two long names alike in their first 24 letters."""
+    whole = re.sub(r"[^a-z0-9]+", "", (text or "").lower())
+    if whole == shown:
+        return shown
+    return "%s%04x" % (shown, zlib.crc32(whole.encode()) & 0xFFFF)
+
+
 def _source_textures(mat):
     """The colour texture a game material uses (its base texture), lower case: [name] or []. Its other textures
     (a bump map) are the game's own and stay so."""
@@ -345,7 +355,10 @@ def make(src, key, target, label, small=False):
     tag = "%02x%02x%02x" % tuple(target) if isinstance(target, (list, tuple)) else "r" + paint.recipe_key(recipes)
     first = props_of(parts[0][1]).get("name", "part")
     stem = re.sub(r"_[a-z]+$", "", str(first).lower()) if kind == "hair" else str(first).lower()
-    base = "s2t_%s_%s_%s%s" % (slug(label), slug(stem[2:] if len(stem) > 2 else stem), tag, "_s" if small else "")
+    short = slug(stem[2:] if len(stem) > 2 else stem)
+    # (hair keeps its name as it was: a hair recolour covers every age's part, so the prefix doesn't tell two apart)
+    shown = short if kind == "hair" and len(re.sub(r"[^a-z0-9]+", "", stem[2:])) <= 24 else slug_kept(stem, short)
+    base = "s2t_%s_%s_%s%s" % (slug(label), shown, tag, "_s" if small else "")
     family = str(uuid.uuid5(FAMILY_NS, base))
     tone = nearest_hair(lab(colour)) if kind == "hair" else None
     cats = []

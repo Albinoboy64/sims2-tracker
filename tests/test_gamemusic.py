@@ -126,6 +126,22 @@ class SaveSong(unittest.TestCase):
         with open(os.path.join(self.user, "Music", "pop", "settings"), "rb") as f:
             self.assertEqual(f.read(), b"game's own")   # (the game's own file is never touched)
 
+    def test_the_same_song_in_two_stations_is_undone_from_the_one_chosen(self):
+        """(end plan 1.4) Undo took the newest record with the name, whichever station it was in."""
+        self.made.save_song("Sims 2 Tracker Foo.mp3", mp3(), "pop")
+        self.made.save_song("Sims 2 Tracker Foo.mp3", mp3(), "jazz")
+        self.made.undo("Sims 2 Tracker Foo.mp3", "music", "pop")
+        self.assertFalse(os.path.exists(os.path.join(self.user, "Music", "pop", "Sims 2 Tracker Foo.mp3")))
+        self.assertTrue(os.path.exists(os.path.join(self.user, "Music", "jazz", "Sims 2 Tracker Foo.mp3")))
+
+    def test_a_song_taken_out_by_hand_leaves_the_list(self):
+        """(end plan 1.4) A file already gone is recorded as undone ("gone") instead of refusing for ever."""
+        self.made.save_song("Sims 2 Tracker Gone.mp3", mp3(), "pop")
+        os.remove(os.path.join(self.user, "Music", "pop", "Sims 2 Tracker Gone.mp3"))
+        rec = self.made.undo("Sims 2 Tracker Gone.mp3", "music")
+        self.assertTrue(rec["undone"]["gone"])
+        self.assertTrue(self.made.manifest()["made"][0]["undone"]["gone"])
+
     def test_a_wav_too(self):
         self.made.save_song("Sims 2 Tracker Quiet.wav", wav(), "jazz")
         self.assertTrue(os.path.isfile(os.path.join(self.user, "Music", "jazz", "Sims 2 Tracker Quiet.wav")))

@@ -30,6 +30,12 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   at the PC (a deliberate Legacy crash, a visiting and a Downtown Live link reading, the face-overlay test, a
   memory-peak session; and one Studio-made item tried in the Ultimate Collection); cross-fades checked in a real
   music video.
+  Left from phase 1's fresh-eyes reviews (13 Dec), for later in the plan: the video editor reads a clip's whole file
+  again for each clip when making a video (cache one reading per file: README Known issues); the stability check
+  holds its lock during the Downloads walk and reads everything once if the tracker starts while the game runs; old
+  crashes are judged against today's memory limit (README Known issues); Visible Hood FX sets split over two files
+  aren't matched whole; the newest config log may be another PC's on a synced folder, and Legacy dumps are dropped
+  when the tracker settles on the other copy of the Legacy Collection.
 - **Phase 2, photo matching uses everything, retroactively:** photo Sims can be given custom skins, eye and hair
   colours, and Downloads or Studio-made make-up, brows, beards, glasses and jewellery; hairstyles chosen by their
   fields, so Studio's own recolours and differently named Downloads hair are offered; "Check for closer matches" for

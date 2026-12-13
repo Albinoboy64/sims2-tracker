@@ -751,22 +751,28 @@ class MadeFolder:
                 raise Refused(f"Couldn't {doing}: the saved file doesn't match what was written. It's in “{label}”; Undo moves it out.")
             return rec
 
-    def undo(self, file_name, place="downloads"):
-        """Move a package the tracker made out of Downloads (or SavedSims) into the data folder. Raises Refused."""
+    def undo(self, file_name, place="downloads", station=None):
+        """Move a package the tracker made out of Downloads (or SavedSims) into the data folder. Raises Refused.
+        A song is found by its station too (end plan 1.4: the same name can be in two stations). A file that's no longer
+        there (taken out by hand) is recorded as undone, with "gone", so it leaves the list."""
         good = _good_song if place == "music" else _good_name
         if not isinstance(file_name, str) or not good(file_name) or place not in PLACES:
             raise Refused("Couldn't undo it: the tracker has no record of making that file.")
         with self._locked("undo it"):
             m = self.manifest()
             rec = next((r for r in reversed(m["made"]) if r["file"] == file_name and r.get("place", "downloads") == place
-                        and not r.get("undone")), None)
+                        and not r.get("undone") and (station is None or r.get("station") == station)), None)
             if rec is None:
                 raise Refused("Couldn't undo it: the tracker has no record of making that file.")
             folder, label, _, _ = self._place_of(place, rec.get("station"))
             self._closed("undo it", place)
             src = os.path.join(folder, file_name)
+            if not os.path.lexists(src):
+                rec["undone"] = {"when": round(time.time()), "gone": True}
+                self._write_manifest(m, "record the undo")
+                return rec
             if not os.path.isfile(src):
-                raise Refused(f"Couldn't undo it: “{file_name}” isn't in “{label}” any more.")
+                raise Refused(f"Couldn't undo it: “{file_name}” in “{label}” isn't a file.")
             try:
                 now = sha256(src)
             except OSError as e:   # (Part 9: said plainly, not "Something went wrong")

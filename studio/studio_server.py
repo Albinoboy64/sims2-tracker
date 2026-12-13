@@ -7545,7 +7545,7 @@ def game_song_out(h, sc, body):
     from studio import dbpf_write
     _, _, made = _ingame_place(h, sc, body.get("hood", ""))
     try:
-        made.undo(body.get("file"), "music")
+        made.undo(body.get("file"), "music", body.get("station") if isinstance(body.get("station"), str) else None)
     except dbpf_write.Refused as e:
         return {"error": str(e)}
     return {"ok": True}

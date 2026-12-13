@@ -101,6 +101,22 @@ class PropertySets(unittest.TestCase):
 
 
 @unittest.skipIf(rc is None, "Studio isn't part of this copy")
+class Names(unittest.TestCase):
+    def test_parts_alike_once_shortened_keep_their_own_ids(self):
+        """(end plan 1.4) An adult's and a teen's outfit, or two long names alike in their first 24 letters, had the same
+        made name, so the same IDs, and the second was refused as already there."""
+        from studio import recolour
+        adult = recolour.slug_kept("afbodydress_red", recolour.slug("bodydress_red"))
+        teen = recolour.slug_kept("tfbodydress_red", recolour.slug("bodydress_red"))
+        self.assertNotEqual(adult, teen)
+        self.assertTrue(adult.startswith("bodydressred"))
+        a = recolour.slug_kept("topvnecklongsleeve_orange", recolour.slug("topvnecklongsleeve_orange"))
+        b = recolour.slug_kept("topvnecklongsleeve_orangestripe", recolour.slug("topvnecklongsleeve_orangestripe"))
+        self.assertNotEqual(a, b)
+        self.assertEqual(recolour.slug_kept("short", "short"), "short", "nothing dropped: kept as it was")
+        self.assertEqual(adult, recolour.slug_kept("afbodydress_red", recolour.slug("bodydress_red")), "the same each time")
+
+
 class Colours(unittest.TestCase):
     def test_lab_round_trip(self):
         for c in ((0, 0, 0), (255, 255, 255), (40, 90, 220), (200, 120, 30)):

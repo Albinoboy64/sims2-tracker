@@ -30,6 +30,7 @@ A colour made here, from one of the game's shown items:
 cc_check.check_xtol refuses any other form. Nothing of the game's is copied over or replaced."""
 import glob
 import os
+import re
 import struct
 import uuid
 import zlib
@@ -379,7 +380,10 @@ def make(src, key, target, label, small=False):
         raise MakeupError(str(e)) from None
     props = pl["props"]
     tag = "%02x%02x%02x" % tuple(target) if isinstance(target, (list, tuple)) else "r" + paint.recipe_key(recipes)
-    base = "s2t_%s_%s_%s%s" % (recolour.slug(label), recolour.slug(str(props.get("name", "")).replace("uuface_", "")), tag, "_s" if small else "")
+    part = str(props.get("name", "")).replace("uuface_", "")
+    shown = recolour.slug(part)
+    shown = shown if len(re.sub(r"[^a-z0-9]+", "", part.lower())) <= 24 else recolour.slug_kept(part, shown)   # (end plan 1.4)
+    base = "s2t_%s_%s_%s%s" % (recolour.slug(label), shown, tag, "_s" if small else "")
     got = src.texture(pl["texture"])
     if got is None:
         raise MakeupError("its texture can't be read from the game")

@@ -488,10 +488,13 @@ class Edits:
                 name = _safe_name(body.get("name")) + ".mp4"
                 made = os.path.join(d, "made")
                 os.makedirs(made, exist_ok=True)
+                os.replace(p, os.path.join(made, name))   # (end plan 1.4) the new video first: the old one goes only after
                 for f in os.listdir(made):
                     if f.endswith(".mp4") and f.lower() != name.lower():
-                        os.remove(os.path.join(made, f))
-                os.replace(p, os.path.join(made, name))
+                        try:
+                            os.remove(os.path.join(made, f))
+                        except OSError:   # (held open by a player: left for the next make)
+                            pass
                 try:
                     os.remove(os.path.join(d, "out.json"))
                 except OSError:

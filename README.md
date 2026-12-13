@@ -1108,6 +1108,15 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   that don't add to Rotation's Sim days, and "grew up about N days before the
   tracker" isn't shown for neighbourhoods it first read before then.
 
+- **Long videos in Studio's video editor:** making a video from one long phone
+  video cut into several clips reads the whole file again for each clip, so a
+  video near the 10-minute limit can run the page out of memory. Splitting the
+  phone video into shorter files first avoids it.
+
+- **Old crashes after a memory fix:** the crash explanation judges every past
+  crash against the memory limit the game has now, so a crash from before a 4 GB
+  fix may no longer say the game ran out of memory.
+
 - **Moving house:** a household that moves to another lot, or into or out of the
   Family Bin, shows its new lot and money, but the Timeline doesn't list the move
   itself. A move is listed only when a Sim joins or leaves a household.

@@ -5078,7 +5078,8 @@
         try {
           if (undo) {
             st.msg = progHtml(null, "Taking it out of the game"); draw();
-            got = await api("/api/studio/gamesong/undo", {hood: hood(), file: st.list[+undo.dataset.songUndo].file});
+            const row = st.list[+undo.dataset.songUndo];
+            got = await api("/api/studio/gamesong/undo", {hood: hood(), file: row.file, station: row.station});
             if (!got.error) st.msg = `<p class="hint">Taken out of the game. The song is kept in the tracker's data folder.</p>`;
           } else {
             const f = st.file, station = body.querySelector("#scSongStation").value;

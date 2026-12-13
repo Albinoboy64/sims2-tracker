@@ -949,8 +949,10 @@
     for (const x of layout(P()).clips) if (t < x.start + x.len / 2) return x.i;
     return P().clips.length;
   }
-  function addClips(list) {
+  // (end plan 1.4) `forVid`: the video the clips' files went into. Another video opened meanwhile doesn't get them.
+  function addClips(list, forVid) {
     if (!list.length) return;
+    if (forVid && forVid !== V.id) { toast("The video it was added to isn't open any more, so it wasn't added here.", true); return; }
     let i = insertIndex(V.t);
     change(p => { for (const c of list) p.clips.splice(i++, 0, c); });
     const x = layout(P()).clips.find(y => y.c === list[0]);
@@ -1247,10 +1249,10 @@
         if (!b || b.disabled) return;
         b.disabled = true; b.textContent = "Adding…";
         try {
-          const r = await api("/api/studio/edit/mv", {id: V.id, mv: b.dataset.veMv});
-          const len = r3(await probe(mediaUrl(V.id, r.m), "video"));
+          const vid = V.id, r = await api("/api/studio/edit/mv", {id: vid, mv: b.dataset.veMv});
+          const len = r3(await probe(mediaUrl(vid, r.m), "video"));
           closeDlg();
-          addClips([newClip("mv", {m: r.m, name: String(r.name || "Music video").slice(0, 120), len, out: len, sound: true})]);
+          addClips([newClip("mv", {m: r.m, name: String(r.name || "Music video").slice(0, 120), len, out: len, sound: true})], vid);
         } catch (err) { toast(couldntDo("add the music video", err), true); b.disabled = false; b.textContent = "Add"; }
       };
       return;
@@ -1276,10 +1278,10 @@
           const room = 600 - P().clips.reduce((n, c) => n + (c.out - c.in), 0);
           if (room < 0.5) throw new Error("the video is already 10 minutes long");
           say(progHtml ? progHtml(0, `Copying ${name} into the video`) : `<p class="hint">Copying ${esc2(name)}…</p>`);
-          const m = await vm.uploadFile(V.id, f, share => { if (body.isConnected) say(progHtml ? progHtml(share * 100, `Copying ${name} into the video`) : `<p class="hint">Copying ${esc2(name)}: ${Math.round(share * 100)}%</p>`); });
+          const vid = V.id, m = await vm.uploadFile(vid, f, share => { if (body.isConnected) say(progHtml ? progHtml(share * 100, `Copying ${name} into the video`) : `<p class="hint">Copying ${esc2(name)}: ${Math.round(share * 100)}%</p>`); });
           const len = r3(inf.secs);
           closeDlg();
-          addClips([newClip("vid", {m, name, len, out: r3(Math.min(len, room)), sound: inf.sound})]);
+          addClips([newClip("vid", {m, name, len, out: r3(Math.min(len, room)), sound: inf.sound})], vid);
           if (len > room + 0.05) toast(`Only the first ${tm(room)} of ${name} fits: a video can be up to 10 minutes long.`);
         } catch (err) { say(`<p class="sc-err">${esc2(couldntDo(`add ${name}`, err))}</p>`); }
         finally { if (btn.isConnected) btn.disabled = false; }
@@ -1311,15 +1313,15 @@
         if (e.target.closest("#vePcBtn")) return body.querySelector("#vePcIn").click();
         if (e.target.closest("#vePicGo") && picked.size) {
           go.disabled = true; go.textContent = "Adding…";
-          const out = [];
+          const out = [], vid = V.id;
           try {
             for (const id of [...body.querySelectorAll("[data-ve-pic]")].map(x => x.dataset.vePic).filter(x => picked.has(x))) {
-              const r = await api("/api/studio/edit/picture", {id: V.id, kept: id});
+              const r = await api("/api/studio/edit/picture", {id: vid, kept: id});
               out.push(newClip("pic", {m: r.m, cam: "in", name: body.querySelector(`[data-ve-pic="${id}"]`).dataset.name.slice(0, 120)}));
             }
           } catch (err) { toast(couldntDo("add the picture", err), true); }
           closeDlg();
-          addClips(out);
+          addClips(out, vid);
         }
       };
       body.querySelector("#vePcIn").onchange = async e => {
@@ -1327,10 +1329,10 @@
         e.target.value = "";
         if (!f) return;
         try {
-          const data = await pictureData(f);
-          const r = await api("/api/studio/edit/picture", {id: V.id, data});
+          const vid = V.id, data = await pictureData(f);
+          const r = await api("/api/studio/edit/picture", {id: vid, data});
           closeDlg();
-          addClips([newClip("pic", {m: r.m, cam: "in", name: f.name.replace(/\.[^.]+$/, "").replace(/[\x00-\x1f\x7f]/g, "").slice(0, 120)})]);
+          addClips([newClip("pic", {m: r.m, cam: "in", name: f.name.replace(/\.[^.]+$/, "").replace(/[\x00-\x1f\x7f]/g, "").slice(0, 120)})], vid);
         } catch (err) { toast(couldntDo("add the picture", err), true); }
       };
       return;
