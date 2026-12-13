@@ -4079,7 +4079,7 @@ def pair_prop_route(h, qs):
     if key not in face3d.PAIR_OBJECTS or who not in ("a", "b") or sex not in ("f", "m") or age not in (1, 2, 3, 4):
         return h._send(400, {"error": "bad request"})
     planner = h._get_planner()
-    if planner.status() != "ready":
+    if not h._planner_ready(planner):
         return h._send(200, {"error": "The game's 3D files aren't read yet."})
     try:
         got = pair_prop(planner, key, age, sex, who)
@@ -4290,7 +4290,7 @@ def kid_pair_route(h, qs):
         key = qs.get("pair", [""])[0]
         if pet not in PET_LETTERS or len(pet) != 1 or qs.get("sa", [""])[0] not in ("f", "m") or age not in (2, 3, 4) or not any(p[0] == key and pet in p[2] for p in PET_PAIRS):
             return h._send(400, {"error": "bad request"})
-        if planner.status() != "ready":
+        if not h._planner_ready(planner):
             return h._send(200, {"error": "The game's 3D files aren't read yet."})
         try:
             got = pet_pair(planner, key, age, qs["sa"][0], pet)
@@ -4305,7 +4305,7 @@ def kid_pair_route(h, qs):
     key = qs.get("pair", [""])[0]
     if not all(s in ("f", "m") for s in sexes) or not kid_kind(*ages) or not any(p[0] == key and p[2] == kid_kind(*ages) for p in KID_PAIRS):
         return h._send(400, {"error": "bad request"})
-    if planner.status() != "ready":
+    if not h._planner_ready(planner):
         return h._send(200, {"error": "The game's 3D files aren't read yet."})
     try:
         got = kid_pair(planner, key, ages[0], sexes[0], ages[1], sexes[1])
@@ -4527,7 +4527,7 @@ def game_dance_pair_route(h, qs):
     sexes, names = [qs.get(n, [""])[0] for n in ("sa", "sb")], [qs.get(n, [""])[0] for n in ("a", "b")]
     if not all(s in ("f", "m") for s in sexes) or not all(a in (2, 3, 4) for a in ages) or not all(GAME_DANCE_PAIR.fullmatch(n) for n in names):
         return h._send(400, {"error": "bad request"})
-    if planner.status() != "ready":
+    if not h._planner_ready(planner):
         return h._send(200, {"error": "The game's 3D files aren't read yet."})
     try:
         got = game_dance_pair(planner, ages[0], sexes[0], ages[1], sexes[1], *names)
@@ -4549,7 +4549,7 @@ def sim_at_age(h, hood_key, guid, qs):
     Everything but the age is checked as the tracker's own route checks it."""
     import face3d
     planner = h._get_planner()
-    if planner.status() != "ready":
+    if not h._planner_ready(planner):
         return h._send(200, {"error": "The game's 3D files aren't read yet."})
     hood = h._hood(hood_key)
     if not hood:
@@ -4644,7 +4644,7 @@ def kids_across(h, ga, gb, qs):
             or not re.fullmatch(r"(?:[12-]{6})?", pin) or carrier not in ("", ga, gb) or twins not in ("0", "1") \
             or stance not in [""] + face3d.STANCE_KEYS:
         return h._send(400, {"error": "bad request"})
-    if planner.status() != "ready":
+    if not h._planner_ready(planner):
         return h._send(200, {"error": "The game's 3D files aren't read yet."})
     try:
         parents, game = [], None
@@ -4680,7 +4680,7 @@ def pair_across(h, qs):
     A, B = _sim_in(h, qs.get("ha", [""])[0], qs.get("a", [""])[0]), _sim_in(h, qs.get("hb", [""])[0], qs.get("b", [""])[0])
     if not A or not B:
         return h._send(404, {"error": "Those Sims aren't in their neighbourhoods any more."})
-    if planner.status() != "ready":
+    if not h._planner_ready(planner):
         return h._send(200, {"error": "The game's 3D files aren't read yet."})
     who = [(h.FACE3D_STAGE.get(x[2].get("age")), "f" if x[2].get("gender") == "Female" else "m") for x in (A, B)]
     if any(age not in (2, 3, 4) for age, _ in who):
@@ -4696,7 +4696,7 @@ def sim_use(h, what, hood_key, guid, qs):
     """/api/studio/uses/<hood>/<guid>.json: the USES this Sim can do ({"uses": [[key, label, use]]});
     /api/studio/use/<hood>/<guid>.json?use=<key>: their skeleton in that pose. ?age= as sim_at_age's."""
     planner = h._get_planner()
-    if planner.status() != "ready":
+    if not h._planner_ready(planner):
         return h._send(200, {"error": "The game's 3D files aren't read yet."})
     hood = h._hood(hood_key)
     sim = next((x for x in (h.store.hood(hood) or {}).get("sims", []) if x["guid"] == guid), None) if hood else None
@@ -7412,7 +7412,7 @@ def photo_sim_into_game(h, sc, body):
     if spec is None:
         raise Bad("that photo Sim isn't one the Studio knows")
     planner = h._get_planner()
-    if planner.status() != "ready" or planner.game_faces() is None:
+    if not h._planner_ready(planner) or planner.game_faces() is None:
         return {"error": "Couldn't put them in the game: the game's 3D files aren't read yet. Try again in a moment."}
     game, install, made = _ingame_place(h, sc, body.get("hood", ""))
     if _game_running():
@@ -7581,7 +7581,7 @@ def _recolour_source(planner, install):
 def _recolour_ready(h, sc, hood, doing):
     """(planner, install, MadeFolder) or {"error"} when the 3D files aren't read."""
     planner = h._get_planner()
-    if planner.status() != "ready" or planner.game_faces() is None:
+    if not h._planner_ready(planner) or planner.game_faces() is None:
         return {"error": "Couldn't %s: the game's 3D files aren't read yet. Try again in a moment." % doing}
     _, install, made = _ingame_place(h, sc, hood)
     return planner, install, made
@@ -8348,7 +8348,7 @@ def handle_get(h, path, qs):
             if path == "/api/studio/lots.json":
                 return h._send(200, {"lots": lot_list(hood_dir)})
             planner = h._get_planner()
-            if planner.status() != "ready":
+            if not h._planner_ready(planner):
                 return h._send(200, {"error": "The game's 3D files aren't read yet."})
             try:
                 lid = int(qs.get("id", [""])[0])
@@ -8377,7 +8377,7 @@ def handle_get(h, path, qs):
             if not (0 <= lid <= 99999 and 0 <= n < 100000 and math.isfinite(dz) and abs(dz) <= 100):
                 raise Bad("bad request")
             planner = h._get_planner()
-            if planner.status() != "ready":
+            if not h._planner_ready(planner):
                 return h._send(200, {"error": "The game's 3D files aren't read yet."})
             try:
                 got = lot_thing(planner, hood_dir, lid, n, dz)
@@ -8386,7 +8386,7 @@ def handle_get(h, path, qs):
             return h._send(200, got or {"error": "It isn't on the lot any more (the lot may have been saved again in the game)."})
         if path == "/api/studio/wardrobe.json":   # (what an age and sex can wear: the game's and custom content)
             planner = h._get_planner()
-            if planner.status() != "ready":
+            if not h._planner_ready(planner):
                 return h._send(200, {"error": "The game's 3D files aren't read yet."})
             age, sex, kind = AGES.get(qs.get("age", [""])[0]), qs.get("sex", [""])[0], qs.get("kind", [""])[0]
             if age is None or sex not in ("f", "m") or kind not in ("outfit", "hair"):
@@ -8401,7 +8401,7 @@ def handle_get(h, path, qs):
             return h._send(200, {"items": items})
         if path == "/api/studio/photo/sliders.json":   # (Create-a-Sim's sliders the fit uses, by name)
             planner = h._get_planner()
-            if planner.status() != "ready":
+            if not h._planner_ready(planner):
                 return h._send(200, {"sliders": {}})
             names = planner.model.basis(3, "f")[0]
             got = {n: 1 for n in names if re.fullmatch(SLIDER, n) and n not in NOT_FITTED}
@@ -8425,7 +8425,7 @@ def handle_get(h, path, qs):
         if path == "/api/studio/photo/face.json":   # (a saved photo Sim by id, or one being made, by its spec)
             import face3d
             planner = h._get_planner()
-            if planner.status() != "ready":
+            if not h._planner_ready(planner):
                 return h._send(200, {"error": "The game's 3D files aren't read yet."})
             game = _game_of(h, qs.get("hood", [""])[0])
             if not game:
@@ -8588,7 +8588,7 @@ def handle_get(h, path, qs):
             return h._send(200, got or {"error": "The tracker couldn't read that floor or wall from the game."})
         if path == "/api/studio/photo/hairs.json":   # (0.48: hairstyles' outlines, for the closest to a photo)
             planner = h._get_planner()
-            if planner.status() != "ready":
+            if not h._planner_ready(planner):
                 return h._send(200, {"error": "The game's 3D files aren't read yet."})
             age, sex = AGES.get(qs.get("age", ["Adult"])[0] or "Adult"), qs.get("sex", [""])[0]
             try:
@@ -8607,7 +8607,7 @@ def handle_get(h, path, qs):
             return h._send(200, hair_outlines(planner, age, sex, box, start, count, os.path.join(game, "Downloads"), head))
         if path == "/api/studio/photo/haircolours.json":   # (B: a chosen hairstyle in another colour, when a photo Sim is changed)
             planner = h._get_planner()
-            if planner.status() != "ready":
+            if not h._planner_ready(planner):
                 return h._send(200, {"error": "The game's 3D files aren't read yet."})
             age, sex, key = AGES.get(qs.get("age", ["Adult"])[0] or "Adult"), qs.get("sex", [""])[0], qs.get("key", [""])[0]
             if age is None or sex not in ("f", "m") or not re.fullmatch(r"[0-9a-fA-Fx:]{3,40}", key or ""):
@@ -8620,7 +8620,7 @@ def handle_get(h, path, qs):
                 return h._send(200, {"items": hair_colours(planner, age, sex, key)})
         if path == "/api/studio/photo/outfits.json":   # (0.50: outfits' looks, for the closest to a photo)
             planner = h._get_planner()
-            if planner.status() != "ready":
+            if not h._planner_ready(planner):
                 return h._send(200, {"error": "The game's 3D files aren't read yet."})
             age, sex = AGES.get(qs.get("age", ["Adult"])[0] or "Adult"), qs.get("sex", [""])[0]
             try:
@@ -8635,7 +8635,7 @@ def handle_get(h, path, qs):
             return h._send(200, outfit_looks(planner, age, sex, start, count, os.path.join(game, "Downloads")))
         if path == "/api/studio/petfaces.json":   # (0.94: a posed pet's expressions, by kind)
             planner = h._get_planner()
-            if planner.status() != "ready":
+            if not h._planner_ready(planner):
                 return h._send(200, {"kinds": {}})
             try:
                 return h._send(200, {"kinds": pet_expressions(planner)})
@@ -8655,14 +8655,14 @@ def handle_get(h, path, qs):
             return h._send(200, got or {"error": "The tracker couldn't read that from the game."})
         if path == "/api/studio/ccfurniture.json":   # (0.44: furniture from Downloads with seat or bed spots)
             planner = h._get_planner()
-            if planner.status() != "ready":
+            if not h._planner_ready(planner):
                 return h._send(200, {"pieces": [], "error": "The game's 3D files aren't read yet."})
             return h._send(200, {"pieces": [{k: f[k] for k in ("id", "label", "use", "key")} for f in cc_furniture(planner)[0]]})
         if path == "/api/studio/ccobject.json":
             planner, cid = h._get_planner(), qs.get("id", [""])[0]
             if not re.fullmatch(r"cc[0-9a-f]{16}", cid):
                 return h._send(400, {"error": "bad request"})
-            if planner.status() != "ready":
+            if not h._planner_ready(planner):
                 return h._send(200, {"error": "The game's 3D files aren't read yet."})
             try:
                 got = cc_object(planner, cid)
@@ -8735,7 +8735,7 @@ def handle_post(h, path, body):
             if body.get("sex") not in ("f", "m") or not isinstance(rows, list) or not isinstance(deltas, list) or not 10 <= len(rows) == len(deltas) <= 600:
                 raise Bad("those face points aren't what the Studio sends")
             planner = h._get_planner()
-            if planner.status() != "ready":
+            if not h._planner_ready(planner):
                 return h._send(200, {"error": "The game's 3D files aren't read yet."})
             ws = body.get("w")   # (0.67, B1: how much each point counts, 0..1; a smiling mouth counts for less)
             if ws is not None and not (isinstance(ws, list) and len(ws) == len(rows)):
@@ -8766,7 +8766,7 @@ def handle_post(h, path, body):
                     or box[1] - box[0] < 0.01 or box[3] - box[2] < 0.01 or len(photo) != HAIR_GRID * HAIR_GRID // 8 or len(known) != len(photo):
                 raise Bad("bad request")
             planner = h._get_planner()
-            if planner.status() != "ready":
+            if not h._planner_ready(planner):
                 return h._send(200, {"error": "The game's 3D files aren't read yet."})
             game = _game_of(h, body.get("hood", ""))
             if not game:

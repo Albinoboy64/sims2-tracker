@@ -2512,6 +2512,19 @@ class Handler(BaseHTTPRequestHandler):
             state = "building"
         return {"state": state, "error": planner.install.error, "progress": planner.progress()}
 
+    def _planner_ready(self, planner, wait=300):
+        """True once the game's 3D files are read: starts the reading if needed and waits for it (up to wait
+        seconds), so a request made while they're read waits for them instead of failing (7.88: a photo Sim made
+        just after the tracker started said the files weren't ready). False if the reading failed or took longer."""
+        t0 = time.time()
+        while True:
+            st = self._planner_start(planner)
+            if st["state"] == "ready":
+                return True
+            if st["error"] or time.time() - t0 > wait:
+                return False
+            time.sleep(0.25)
+
     def _lookalikes(self, path):
         """Sims whose faces look like this Sim's (read-only). Works out every face in the neighbourhood the
         first time (a few seconds with helper processes, about 12 for 400 Sims on one core), then only new or

@@ -2614,6 +2614,13 @@ class StudioRoutes(TempCase):
         super().setUp()
         self._was = server.STUDIO
         server.STUDIO = studio
+        # (7.88: Studio's routes now start reading the game's 3D files and wait for them, so these tests use no game
+        # install, rather than this PC's: the reading fails at once and they're refused as before. Tests that want
+        # an install still set their own.)
+        import discovery
+        p = mock.patch.object(discovery, "game_installs", lambda *a, **k: [])
+        p.start()
+        self.addCleanup(p.stop)
         self.httpd = self.start_server()
         self.port = self.httpd.server_address[1]
 

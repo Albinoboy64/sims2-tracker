@@ -1097,6 +1097,49 @@ class Face3dTests(unittest.TestCase):
                 face3d.Install(d).ready(os.path.join(d, "Downloads"))
                 self.assertEqual(same(read), same(files[2:]), "one custom content file changed: only it is read")
 
+    def test_start_up_reading_uses_the_kept_downloads_folder(self):
+        """7.88: the tracker's warm-up at start names no Downloads folder. The kept index (made with the game's
+        Downloads) must still match, or every start read the game's 3D files again, and Studio said they weren't
+        ready while it did."""
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            files = []
+            for name in ("game1.package", os.path.join("Downloads", "cc1.package")):
+                p = os.path.join(d, name); os.makedirs(os.path.dirname(p), exist_ok=True)
+                open(p, "wb").write(b"DBPF"); files.append(p)
+            built = []
+            def scan(jobs, owner=None, total=None):
+                built.append(len(jobs))
+                return {p: {"gmdc": {}, "tex": {}, "gzps": {}, "tgi": {}, "idr": {}, "outfits": {}, "ti": {}} for p, _ in jobs}
+            with mock.patch.object(face3d.Install, "_packages", lambda self: files[:1]), mock.patch.object(face3d, "_scan_packages", scan):
+                face3d.Install(d).ready(os.path.join(d, "Downloads"))
+                was = os.path.getmtime(os.path.join(d, "face3d_index.json"))
+                built.clear()
+                warm = face3d.Install(d)
+                idx = warm.ready()   # (the start-up warm-up: no folder named)
+                self.assertEqual(built, [], "nothing read again")
+                self.assertEqual(os.path.getmtime(os.path.join(d, "face3d_index.json")), was, "the kept index isn't rewritten")
+                self.assertEqual(warm.downloads, os.path.normcase(os.path.abspath(os.path.join(d, "Downloads"))))
+                self.assertIs(warm.ready(os.path.join(d, "Downloads")), idx, "and asking with the folder needs no new reading")
+                import shutil
+                shutil.rmtree(os.path.join(d, "Downloads"))
+                self.assertIsNone(face3d.Install(d)._kept_folder(), "a Downloads folder that's gone isn't used")
+
+    def test_studio_waits_for_the_3d_files(self):
+        """7.88: a request made while the game's 3D files are read waits for them, instead of saying they aren't
+        ready (a photo Sim made just after the tracker started)."""
+        from unittest import mock
+        import server
+        states = iter([{"state": "building", "error": None}] * 3 + [{"state": "ready", "error": None}])
+        fake = mock.Mock()
+        fake._planner_start = lambda planner: next(states)
+        with mock.patch.object(server.time, "sleep"):
+            self.assertTrue(server.Handler._planner_ready(fake, object()))
+        fake._planner_start = lambda planner: {"state": "cold", "error": "no game"}
+        with mock.patch.object(server.time, "sleep"):
+            self.assertFalse(server.Handler._planner_ready(fake, object()), "a failed reading doesn't wait for ever")
+
     def test_custom_content_names(self):
         self.assertEqual(face3d.bare("##0x1C050000!AfHairMine_TXTR"), "afhairmine_txtr")
         self.assertEqual(face3d.bare("afhairlong-black"), "afhairlong-black")

@@ -783,6 +783,8 @@ class Install:
         last time are read again, so a big custom content collection costs a while once, then moments."""
         with self._lock:
             folder = os.path.normcase(os.path.abspath(downloads)) if downloads else self.downloads
+            if folder is None and self.idx is None:
+                folder = self._kept_folder()   # (7.88: the warm-up at start names none)
             now = __import__("time").time()
             if self.idx is not None and folder == self.downloads and now - self._checked < 120:   # new custom content: looked for every 2 minutes
                 return self.idx
@@ -815,6 +817,17 @@ class Install:
                 return self.idx
             finally:
                 self.building = False
+
+    def _kept_folder(self):
+        """The Downloads folder the kept index was made with, if it's still there (else None). The tracker's warm-up
+        at start names no folder: without this, the kept index (made with the game's Downloads) never matched, and
+        every start read the game's 3D files again, then once more when a Sim was drawn (7.88)."""
+        try:
+            with open(self.cache, encoding="utf-8") as f:
+                last = json.load(f).get("sig", [[None]])[-1][0]
+        except (OSError, ValueError, AttributeError, IndexError, TypeError):
+            return None
+        return last if isinstance(last, str) and last and os.path.isdir(last) else None
 
     def _keep_catalog(self, folder):
         """Keep the colour catalog (with this Downloads folder's custom colours) where the rest of the tracker
