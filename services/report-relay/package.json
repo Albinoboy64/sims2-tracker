@@ -1,0 +1,9 @@
+{
+  "name": "sims2-tracker-report-relay",
+  "private": true,
+  "type": "module",
+  "description": "Files problem reports from the Sims 2 Tracker as issues in a private GitHub repo.",
+  "scripts": {
+    "test": "node --test test"
+  }
+}
