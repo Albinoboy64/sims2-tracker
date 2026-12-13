@@ -15,7 +15,7 @@ Branch `handover/accessibility-check`, from main at 1642015 (13 Dec 2026). New f
 - The walk: the main page, the toolbar's menus, every tool on the side bar (found from the page, so new tools are
   picked up), each tab in each, three Sims' pages, every household page and the finder (Ctrl+K). With `--studio`
   also Faces, Babies, Scene, Videos and Make for the game. 79 places, or 82 with Studio, in about 40 s.
-- `tests/test_a11y_check.py`: 32 made-up HTML cases for the rules, run in one Edge window with `--dump-dom` (no
+- `tests/test_a11y_check.py`: 29 made-up HTML cases for the rules and 4 for the page-wide ones, run in one Edge window with `--dump-dom` (no
   server), plus the report's layout and the always-exit-0 rule. About 1 s. Skipped without Edge.
 - The repo's source check passes. No full build was run.
 
