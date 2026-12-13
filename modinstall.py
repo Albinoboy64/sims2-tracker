@@ -31,6 +31,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+import zlib
 
 import safefile
 
@@ -138,7 +139,16 @@ def latest_release(fetch=None):
 # ---------- unpacking ----------
 def unpack(zip_path, dest):
     """Unpack the release zip into `dest`, refusing anything outside TSBin/TSData/Documents, absolute paths, "..",
-    links, or far too much. Returns [(path inside the zip, size)]."""
+    links, or far too much. Returns [(path inside the zip, size)]. A damaged zip is a ValueError with a plain message
+    (end plan 1.1: zipfile's own BadZipFile isn't one, so the installer's route didn't catch it)."""
+    try:
+        return _unpack(zip_path, dest)
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, EOFError, NotImplementedError, zlib.error) as e:
+        log.info("TS2 Extender download couldn't be unpacked: %s", e)
+        raise ValueError("That download is damaged or incomplete, so nothing was installed. Download it again and try once more.") from None
+
+
+def _unpack(zip_path, dest):
     with zipfile.ZipFile(zip_path) as z:
         infos = [i for i in z.infolist() if not i.is_dir()]
         if not infos or len(infos) > MAX_FILES or sum(i.file_size for i in infos) > MAX_UNPACKED:

@@ -18,6 +18,11 @@ The readers, and what each may raise (what its callers catch):
 - the Live link's files: live.read, bridge.read_live, read_sessions, read_events, read_notes (nothing);
 - the game's logs and program file (game stability): stability.read_config_log, graphics_memory, read_crash,
   read_dump, object_errors and large_address_aware (nothing).
+- (end plan 1.1) Studio's files: the video editor's saved plans and clip scenes (videoedit.Edits._read, list and
+  scene: EditError), its pictures and clips (add_picture, media_out's end: EditError), paint.png_read (PaintError),
+  video.keep (VideoError), gamemusic.check_song (SongError) and the own-sound sniffers (sound.OWN_TYPES: nothing);
+- downloads: Mod The Sims archives (ccsources.unpack: ValueError, OSError, zipfile.BadZipFile) and the TS2 Extender
+  zip (modinstall.unpack: ValueError, OSError, what the installer's route catches).
 """
 import argparse
 import io
@@ -282,6 +287,61 @@ def check_logs(user_dir, exe=None):
 
 # ---------------------------------------------------------------- runs
 
+def check_studio_file(kind, path):
+    """(end plan 1.1) One of Studio's readers on a damaged file at `path`."""
+    from studio import gamemusic, paint, sound, video, videoedit
+    with open(path, "rb") as f:
+        raw = f.read()
+    if kind == "edit_project":   # <root>/edits/<id>/project.json
+        d = os.path.dirname(path)
+        edits = videoedit.Edits(os.path.dirname(os.path.dirname(d)))
+        timed("videoedit._read", lambda: edits._read(d), (videoedit.EditError,))
+        timed("videoedit.list", edits.list)
+    elif kind == "edit_scene":   # <root>/edits/<id>/media/<m>.json
+        media = os.path.dirname(path)
+        d = os.path.dirname(media)
+        edits = videoedit.Edits(os.path.dirname(os.path.dirname(d)))
+        m = os.path.basename(path)[:-5] + ".mp4"
+        timed("videoedit.scene", lambda: edits.scene(os.path.basename(d), m), (videoedit.EditError,))
+    elif kind == "edit_media":   # a picture, or a clip's first bytes, sent to the video editor
+        import base64
+        d = os.path.dirname(path)
+        edits = videoedit.Edits(os.path.dirname(os.path.dirname(d)))
+        vid = os.path.basename(d)
+        timed("videoedit.add_picture", lambda: edits.add_picture(vid, base64.b64encode(raw[:videoedit.MAX_PIECE]).decode()),
+              (videoedit.EditError,))
+
+        def clip():
+            m = edits.media_out(vid, {"op": "start", "data": base64.b64encode(raw[:videoedit.MAX_PIECE]).decode()})["m"]
+            return edits.media_out(vid, {"op": "end", "m": m})
+        timed("videoedit.media_out", clip, (videoedit.EditError,))
+    elif kind == "png":
+        timed("paint.png_read", lambda: paint.png_read(raw), (paint.PaintError,))
+    elif kind == "video":
+        timed("video.keep", lambda: video.keep(raw, os.path.join(os.path.dirname(path), "kept")), (video.VideoError,))
+    elif kind == "song":
+        timed("gamemusic.check_song", lambda: gamemusic.check_song(raw), (gamemusic.SongError,))
+    elif kind == "sound":
+        timed("sound.OWN_TYPES", lambda: [test(raw) for _, _, test in sound.OWN_TYPES] if len(raw) >= 16 else None)
+    else:
+        raise ValueError(kind)
+
+
+def check_archive(kind, path):
+    """(end plan 1.1) A damaged download unpacked as the tracker unpacks it, into a folder beside it."""
+    import ccsources
+    import modinstall
+    dest = os.path.join(os.path.dirname(path), "out")
+    if kind == "mts":
+        timed("ccsources.unpack", lambda: ccsources.unpack(path, dest), (ValueError, OSError, zipfile.BadZipFile))
+    else:
+        timed("modinstall.unpack", lambda: modinstall.unpack(path, dest), (ValueError, OSError))
+    for dp, _, fn in os.walk(dest):   # nothing may land outside its folder
+        for n in fn:
+            if not os.path.abspath(os.path.join(dp, n)).startswith(os.path.abspath(dest) + os.sep):
+                raise Finding(f"{kind}: a file landed outside the folder: {n}")
+
+
 def zip_hood(folder, code):
     """A neighbourhood backup as the tracker makes one: the folder's files under `code/`."""
     buf = io.BytesIO()
@@ -393,6 +453,22 @@ class Run:
                         exe = p
                 check_logs(os.path.join(self.tmp, f"c{self.n}", "user"), exe)
             self._case("logs", go)
+            shutil.rmtree(os.path.join(self.tmp, f"c{self.n}"), ignore_errors=True)
+
+
+    def studio_files(self, kind, seeds, cases, rel):
+        """(end plan 1.1) `seeds`: bytes of one of Studio's files; written at `rel` (inside the case's folder), damaged."""
+        for k in range(cases):
+            bad = mutate(seeds[k % len(seeds)], self.rnd)
+            self._case(kind, lambda: check_studio_file(kind, self._write(rel, bad)))
+            shutil.rmtree(os.path.join(self.tmp, f"c{self.n}"), ignore_errors=True)
+
+    def archives(self, kind, seeds, cases):
+        """(end plan 1.1) `seeds`: zip (or .rar/.7z, by `kind`'s file name) bytes of a download."""
+        name = {"mts": "download.zip", "extender": "TS2Extender.zip"}[kind]
+        for k in range(cases):
+            bad = mutate(seeds[k % len(seeds)], self.rnd)
+            self._case(kind, lambda: check_archive(kind, self._write(name, bad)))
             shutil.rmtree(os.path.join(self.tmp, f"c{self.n}"), ignore_errors=True)
 
 

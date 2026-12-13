@@ -125,6 +125,50 @@ class ReaderFuzz(unittest.TestCase):
             reader_fuzz.CPU_LIMIT = old
 
 
+    # ---- (end plan 1.1) Studio's files and downloads
+    VID, M = "0123456789abcdef", "fedcba9876543210"
+
+    def test_video_editor_plans_and_clip_scenes(self):
+        import test_studio
+        project = json.dumps({"v": 1, "name": "The week", "join": {"k": "xfade", "d": 0.5}, "start": "fade", "end": "fade",
+                              "size": "1080", "clips": [{"id": "c0000001", "kind": "card", "name": "", "len": 4, "in": 0, "out": 4,
+                                                         "text": "The Baldwins", "text2": "", "font": "plain", "colour": "white", "bg": "black"}],
+                              "titles": [], "sounds": []}).encode()
+        self.run_.studio_files("edit_project", [project], CASES // 2, f"studio/edits/{self.VID}/project.json")
+        self.assertEqual(self.run_.tried.get("edit_project"), CASES // 2)
+        scene = json.dumps(test_studio.a_scene()).encode()
+        self.run_.studio_files("edit_scene", [scene], CASES // 2, f"studio/edits/{self.VID}/media/{self.M}.json")
+        self.assertEqual(self.run_.tried.get("edit_scene"), CASES // 2)
+        self.assertEqual(self.run_.found, [])
+
+    def test_pictures_clips_videos_songs_and_sounds(self):
+        import test_gamemusic
+        import test_paint
+        pngs = [test_paint.png(8, 8, bytes(range(256))), test_paint.png(16, 8, bytes(512) * 2, filters=(0, 1, 2, 3, 4))]
+        mp4 = struct.pack(">I", 24) + b"ftypisom" + b"\0" * 12 + struct.pack(">I", 16) + b"moov" + b"\0" * 8
+        jpeg = b"\xff\xd8\xff\xe0" + b"picture" * 40
+        self.run_.studio_files("edit_media", [mp4, jpeg] + pngs, CASES // 4, f"studio/edits/{self.VID}/media/seed")
+        self.run_.studio_files("png", pngs, CASES // 2, "layer.png")
+        self.run_.studio_files("video", [mp4, bytes((0x1A, 0x45, 0xDF, 0xA3)) + b"\0" * 60], CASES // 4, "v.bin")
+        songs = [test_gamemusic.mp3(seconds=2), test_gamemusic.wav(seconds=1, rate=8000, channels=1)]
+        self.run_.studio_files("song", songs, CASES // 2, "song.bin")
+        self.run_.studio_files("sound", songs + [b"OggS" + b"\0" * 40], CASES // 4, "sound.bin")
+        for kind, n in (("edit_media", 4), ("png", 2), ("video", 4), ("song", 2), ("sound", 4)):
+            self.assertEqual(self.run_.tried.get(kind), CASES // n, kind)
+        self.assertEqual(self.run_.found, [])
+
+    def test_mod_the_sims_and_extender_downloads(self):
+        """Zips only here (Windows' tar, used for .rar and .7z, is slow to start 400 times); real .rar and .7z files go
+        through `py tools\\reader_fuzz.py`."""
+        import test_ccsources
+        from helpers import LC_FILES, make_zip
+        cc = read(package(os.path.join(self.seeds, "cc.package"), [(0x11111111, 1, 2, b"plain bytes " * 30, False)]))
+        self.run_.archives("mts", [test_ccsources.zip_of({"Hair/hair.package": cc, "readme.txt": b"hello"})], CASES // 4)
+        self.run_.archives("extender", [make_zip(LC_FILES)], CASES // 4)
+        self.assertEqual((self.run_.tried.get("mts"), self.run_.tried.get("extender")), (CASES // 4, CASES // 4))
+        self.assertEqual(self.run_.found, [])
+
+
 class FoundByFuzzing(unittest.TestCase):
     """What the fuzzing found, each pinned down on its own."""
 
