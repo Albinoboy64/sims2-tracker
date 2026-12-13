@@ -43,6 +43,83 @@
     await window.StudioMaker.open({hood: current, ...opts});
   };
 
+  // ---- (phase 4.3, 4.4) sharing: one file a friend with the tracker can open, and Export all my Studio work. The
+  // server chooses what goes in (studio/sharing.py); photos and video of real people go only when ticked here.
+  const shSize = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1e6 ? Math.round(n / 1e6) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
+  const shWhy = e => String(e?.message || e || "it didn't answer").replace(/\.$/, "");
+  const shList = (head, lines) => lines?.length ? `<h3 class="sh-h">${head}</h3><ul class="sh-list">${lines.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+  const SH_WHAT = {photo: "A photo Sim to send to a friend who also has the tracker.", scene: "A scene to send to a friend who also has the tracker.",
+                   made: "Made items to send to a friend who also has the tracker. Their tracker makes them again from their own game.",
+                   video: "A video project to send to a friend who also has the tracker.",
+                   all: "One file with all your Studio work, for moving to another PC or keeping safe."};
+  // "2026-12-13" -> "13 Dec 2026" (anything else as it is)
+  const shDate = d => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(d)); return m ? `${+m[3]} ${"Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[+m[2] - 1] || m[2]} ${m[1]}` : String(d); };
+  Studio.share = async (kind, ids = [], made = []) => {
+    let plan;
+    try { plan = await api("/api/studio/share/plan", {kind, ids, made}); } catch (e) { return toast(`Couldn't get it ready to share: ${shWhy(e)}. Try again.`, true); }
+    if (plan.error) return toast(plan.error, true);
+    const ticks = plan.private.map((p, i) => `<label class="sh-tick"><input type="checkbox" data-sh-key="${esc(p.key)}"${p.ticked ? " checked" : ""}> <span>${esc(p.label)}${p.size ? ` <span class="hint">(${shSize(p.size)})</span>` : ""}</span></label>`).join("");
+    const html = `<p>${SH_WHAT[kind] || ""}</p>` + shList("In the file", plan.lines) + shList("Left out", plan.left_out)
+      + (ticks ? `<h3 class="sh-h">${kind === "all" ? "Your own photos and video" : "Photos and video of real people"}</h3>${ticks}`
+        + `<p class="hint">${kind === "all" ? "This file is for you. It can hold your own photos, so use Share to send things to others." : `Left out unless you tick them. ${esc(plan.hint)}`}</p>` : "")
+      + `<p class="hint" id="shSize">About ${shSize(plan.size + plan.private.reduce((n, p) => n + (p.ticked ? p.size : 0), 0))}.</p>`;
+    const asked = ask({title: kind === "all" ? "Export all my Studio work" : `Share “${plan.title}”`, html, ok: "Save the file"});
+    const box = $("#ask"), on = () => [...box.querySelectorAll("[data-sh-key]")].filter(x => x.checked).map(x => x.dataset.shKey);
+    let include = on();
+    box.querySelectorAll("[data-sh-key]").forEach(x => x.onchange = () => {
+      include = on();
+      const n = plan.size + plan.private.reduce((t, p) => t + (include.includes(p.key) ? p.size : 0), 0);
+      const el = box.querySelector("#shSize"); if (el) el.textContent = `About ${shSize(n)}.`;
+    });
+    if (!await asked) return;
+    const note = toast("Making the file…", false, 60000);
+    let got;
+    try { got = await api("/api/studio/share/make", {kind, ids, made, include}); } catch (e) { got = {error: `Couldn't make the file: ${shWhy(e)}. Try again.`}; }
+    note?.remove();
+    if (got.error) return toast(got.error, true);
+    const a = Object.assign(document.createElement("a"), {href: `/api/studio/share/file?token=${got.token}`, download: got.name});
+    document.body.append(a); a.click(); a.remove();
+    toast(`Saving “${got.name}” (${shSize(got.size)}) where your browser keeps downloads.`, false, 8000);
+  };
+  // Open a shared file: sent to the tracker in pieces, checked whole, shown, and only added on Add to my Studio
+  Studio.openShared = (onDone) => {
+    const inp = Object.assign(document.createElement("input"), {type: "file", accept: ".s2tshare,.zip"});
+    inp.onchange = async () => {
+      const f = inp.files?.[0];
+      if (!f) return;
+      const PIECE = 2_500_000;
+      let token = "", note = toast(`Opening “${f.name}”…`, false, 600000);
+      const fail = msg => { note?.remove(); if (token) api("/api/studio/share/upload", {op: "cancel", token}).catch(() => {}); toast(msg, true); };
+      try {
+        const st = await api("/api/studio/share/upload", {op: "start", size: f.size});
+        if (st.error) return fail(st.error);
+        token = st.token;
+        for (let at = 0; at < f.size; at += PIECE) {
+          const buf = new Uint8Array(await f.slice(at, at + PIECE).arrayBuffer());
+          let bin = ""; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+          const r = await api("/api/studio/share/upload", {op: "add", token, at, data: btoa(bin)});
+          if (r.error) return fail(r.error);
+          if (f.size > 20e6 && note) note.querySelector("span").textContent = `Opening “${f.name}”: ${Math.floor(100 * (at + buf.length) / f.size)}%`;
+        }
+        const pv = await api("/api/studio/share/read", {token, hood: current});
+        note?.remove(); note = null;
+        if (pv.error) { token = ""; return toast(pv.error, true); }
+        const WORDS = {photo: "Photo Sims", scene: "A scene", made: "Made items", video: "A video project", all: "All of someone's Studio work"};
+        const html = `<p>${esc(WORDS[pv.kind] || "Studio work")} shared from Sims 2 Tracker ${esc(pv.made_with || "")}${pv.made ? ` on ${esc(shDate(pv.made))}` : ""}.</p>`
+          + shList("Will be added to your Studio", pv.adds) + shList("Not on this PC", pv.missing)
+          + (pv.made_items ? `<h3 class="sh-h">Made items for your game</h3><p>${pv.made_items === 1 ? "1 made item" : `${pv.made_items} made items`}. ${pv.made_items === 1 ? "It's" : "They're"} made again from your own game's files and checked like everything Studio makes, and go into your game only when you press <b>Put in the game</b> in Make for the game, with Undo.</p>` : "")
+          + shList("Left out by the sender", pv.left_out)
+          + `<p class="hint">Nothing of yours is replaced: anything already here stays as it is.</p>`;
+        if (!await ask({title: `Open “${pv.title || f.name}”`, html, ok: "Add to my Studio"})) { api("/api/studio/share/upload", {op: "cancel", token}).catch(() => {}); return; }
+        const got = await api("/api/studio/share/add", {token, hood: current});
+        if (got.error) return toast(got.error, true);
+        toast(got.added.length ? `Added ${got.added.join(", ")}.` : "Everything in it was here already.", false, 10000);
+        onDone?.(got);
+      } catch (e) { fail(`Couldn't open the file: ${shWhy(e)}. Try again.`); }
+    };
+    inp.click();
+  };
+
   // ---- opening a part
   Studio.open = (part, opts = {}) => {
     if (!data) return;

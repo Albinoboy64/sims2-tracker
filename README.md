@@ -1039,7 +1039,23 @@ with the game closed, and each with Undo:
   lipsticks, eyeshadows, eyeliners, blushes, eyebrows, beards and stubble for
   Create-a-Sim;
 - an item from a Mod The Sims page you paste, into
-  `Downloads\Sims 2 Tracker downloads`.
+  `Downloads\Sims 2 Tracker downloads`;
+- a made item from a file a friend shared with you (see below), made again from
+  your own game's files and checked like everything Studio makes.
+
+**Sharing** (since 7.92): **Share** next to a photo Sim, a saved scene, a video
+or a made colour saves one `.s2tshare` file to send to a friend who also has the
+tracker. Before it's saved you see what goes in and what's left out. Kept photos
+and video of real people, and your own pictures, songs and videos, go only if you
+tick them. Sims from your neighbourhood stay out (a friend sees them only in the
+same neighbourhood, such as a premade one), and made items travel as a recipe
+rather than a file, so their game makes them again from its own files. **Open a
+shared file** (in Scene, Videos, Make for the game, or Versions & backups) shows
+what it holds and what you're missing before anything is added; things you have
+already are skipped, and anything with an ID you already use gets a new one. Made
+items wait under **From shared files** in Make for the game until you press **Put
+in the game**, and they get a new name if theirs would clash with something in
+your game or Downloads folder.
 
 A video from a link you paste is fetched only when you press **Get it** (public
 addresses only, MP4 or WebM, up to 200 MB and 5 minutes).
@@ -1063,6 +1079,13 @@ The tracker also makes a copy of its own data every day in `data\backups`,
 keeping the last 3 days and one in each calendar week for the month before (at most 7 copies,
 in case something is only noticed weeks later; before 7.56 only the newest few were really kept); **Settings → Your data** can keep
 the last 3, 7 or 14 days instead.
+
+Since 7.92 Studio's own work (scenes, photo Sims, video projects, poses and the
+record of made items, in `data\studio` and `data\made`) is in that daily copy
+too, as `studio-<date>.s2tshare` beside it, without video files (they're often
+large; at most 300 MB of these copies are kept). **Versions & backups → Storage →
+Export all my Studio work** saves everything, videos included unless you untick
+them, as one file you can open on another PC with **Open a shared file**.
 
 The tracker never sends your data anywhere (the phone view, if you turn it on,
 only answers your own devices at home). By itself it only fetches the update

@@ -1182,9 +1182,14 @@
     let vids;
     try { vids = await list(); } catch (e) { return toast(couldntDo("list your videos", e), true); }
     const when = at => at ? new Date(at * 1000).toLocaleDateString("en-GB", {day: "numeric", month: "short"}) : "";
-    dlg("Open a video", vids.length ? `<ul class="sc-list ve-vlist">${vids.map(v => `<li class="sc-row"><div><b>${esc2(v.name || "Untitled video")}</b><small>${v.clips === 1 ? "1 clip" : `${v.clips} clips`} · ${tm(v.dur)} · ${when(v.at)}${v.file ? " · made" : ""}</small></div>`
-      + (v.id === V.id ? `<span class="hint">Open now</span>` : `<button type="button" class="btn small" data-ve-open="${v.id}">Open</button>`) + `</li>`).join("")}</ul>` : `<p class="hint">No videos yet.</p>`, box => {
+    dlg("Open a video", (vids.length ? `<ul class="sc-list ve-vlist">${vids.map(v => `<li class="sc-row"><div><b>${esc2(v.name || "Untitled video")}</b><small>${v.clips === 1 ? "1 clip" : `${v.clips} clips`} · ${tm(v.dur)} · ${when(v.at)}${v.file ? " · made" : ""}</small></div>`
+      + (v.id === V.id ? `<span class="hint">Open now</span>` : `<button type="button" class="btn small" data-ve-open="${v.id}">Open</button>`)
+      + `<button type="button" class="btn small" data-ve-share="${v.id}" title="One file to send to a friend with the tracker">Share</button></li>`).join("")}</ul>` : `<p class="hint">No videos yet.</p>`)
+      + `<div class="sc-dlg-end"><button type="button" class="btn" id="veOpenShared" title="A video, scene or photo Sim a friend shared">Open a shared file</button></div>`, box => {
       box.onclick = async e => {
+        const sh = e.target.closest("[data-ve-share]");   // (phase 4.3)
+        if (sh) { if (sh.dataset.veShare !== V.id || await flush()) window.Studio?.share("video", [sh.dataset.veShare]); return; }
+        if (e.target.closest("#veOpenShared")) return window.Studio?.openShared(() => openDialog());
         const b = e.target.closest("[data-ve-open]");
         if (!b) return;
         if (!await flush()) return;

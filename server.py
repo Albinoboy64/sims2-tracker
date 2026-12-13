@@ -1118,6 +1118,13 @@ class Watcher(threading.Thread):
                 log.info("Daily backup: %s", made)
         except Exception:  # noqa: BLE001
             log.exception("Backup failed")
+        try:   # (phase 4.4) Studio's work beside it, in the sharing format, without video files
+            if STUDIO:
+                got = STUDIO.daily_studio_copy(self.data_dir, os.path.join(self.data_dir, "backups"), self.store.setting("data_copies", "auto"), VERSION)
+                if got:
+                    log.info("Daily copy of Studio's work: %s", got)
+        except Exception:  # noqa: BLE001
+            log.exception("Daily copy of Studio's work failed")
         finally:
             self.copying_data = False
 

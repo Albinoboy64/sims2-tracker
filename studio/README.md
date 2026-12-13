@@ -1978,6 +1978,16 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
     events were allowed for that run only). The rest are forms the tracker never writes: large textures kept
     elsewhere, 3IDR version 1, the older link list, odd texture sizes, and meshes without texture places or with
     numbers that aren't real numbers.
+- **Shared made items** (phase 4.3; owner approved 12 Dec 2026). A shared file (`share.py` reads and writes it,
+  `sharing.py` chooses what goes in and adds what comes out) never carries a package: a made item travels as its
+  recipe, kept beside the made-items record (`<data>\made\recipes`) when it's made. On the friend's PC it waits in
+  Make for the game under From shared files; only their Put in the game makes it, from their own game's files,
+  through `make_into_game` and `MadeFolder.save` like anything made there (game closed, checked twice, recorded,
+  Undo, Changes to your game, each kind's own in-game switch). A name that would clash with the game, Downloads or
+  something already made gets a new name and so new instances (up to 9 tries); the very same file already made is
+  left as it is. The reader takes only the names and sizes it expects (at most 5,000 entries, 8 GB in all, a
+  1,000:1 packing ratio), checks every file's SHA-256 against the manifest, and refuses anything else plainly;
+  `tools\reader_fuzz.py` damages shared files on every run.
 
 ## How it fits together
 

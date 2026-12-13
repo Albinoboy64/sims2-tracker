@@ -2590,9 +2590,12 @@
         : `<li class="sc-row"><div><b>${esc(s.name)}</b><small>${esc(s.who.join(", ") || "No Sims")}${s.sims > s.who.length ? ` and ${s.sims - s.who.length} more` : ""}`
           + `${s.items ? ` · ${s.items} piece${s.items === 1 ? "" : "s"} of furniture` : ""} · ${s.hood === current ? "" : esc(hoodName(s.hood)) + " · "}${esc(when(s.saved))}</small></div>`
           + `<button type="button" class="btn small primary" data-sc-open="${s.id}">Open</button>`
+          + `<button type="button" class="btn small" data-sc-share="${s.id}" title="One file to send to a friend with the tracker">Share</button>`
           + `<button type="button" class="btn small sq" data-sc-del="${s.id}" aria-label="Delete ${esc(s.name)}" title="Delete this saved scene">✕</button></li>`).join("") + `</ul>`
       : `<p class="hint">No saved scenes yet: Save scene keeps the one you're working on.</p>`)
-      + `<div class="sc-dlg-end"><button type="button" class="btn" id="scNew">New empty scene</button></div>`, box => {
+      + `<div class="sc-dlg-end"><button type="button" class="btn" id="scOpenShared" title="A scene, photo Sim or video a friend shared">Open a shared file</button><button type="button" class="btn" id="scNew">New empty scene</button></div>`, box => {
+      box.querySelectorAll("[data-sc-share]").forEach(b => b.onclick = () => window.Studio?.share("scene", [b.dataset.scShare]));   // (phase 4.3)
+      box.querySelector("#scOpenShared").onclick = () => window.Studio?.openShared(() => { PH.sims = null; if (!$("#scDialog").hidden) openDialog(); });
       box.querySelectorAll("[data-sc-open]").forEach(b => b.onclick = async () => {
         try {
           const r = await api(`/api/studio/scene?id=${b.dataset.scOpen}`);
@@ -5890,7 +5893,7 @@
               field(esc(sliderLabel(n)), `<input type="range" min="-100" max="100" step="5" data-ph-slider="${n}" value="${Math.round(100 * (sp.fit[n] || 0))}">`)).join("")}</div>`
           + (ph.id ? photoCheckHtml(ph) : "")
           + (ph.id && ph.spec?.v === 2 ? photoGameHtml(ph) : "")
-          + `<div class="sc-dlg-end">${ph.id ? `<button type="button" class="btn" id="scPhDel">Remove from My photo Sims</button>` : ""}<button type="button" class="btn primary" id="scPhSave">${ph.id ? "Save" : "Save and add to the scene"}</button></div>`
+          + `<div class="sc-dlg-end">${ph.id ? `<button type="button" class="btn" id="scPhShare" title="One file to send to a friend with the tracker">Share</button><button type="button" class="btn" id="scPhDel">Remove from My photo Sims</button>` : ""}<button type="button" class="btn primary" id="scPhSave">${ph.id ? "Save" : "Save and add to the scene"}</button></div>`
           + (ph.id ? "" : `<p class="hint">After saving, Put in the game is the next step here, in the same box.</p>`);
         steps();
       };
@@ -6622,6 +6625,7 @@
           return;
         }
         if (ph.game && await photoGameClick(ph, e, () => { if (box.isConnected) settings(); })) return;
+        if (e.target.closest("#scPhShare")) return window.Studio?.share("photo", [ph.id]);   // (phase 4.3)
         if (e.target.closest("#scPhDel")) {
           let got;
           try { got = await api("/api/studio/photosim/delete", {id: ph.id}); } catch (er) { return toast(`Couldn't remove them: ${why(er)}. Try again.`, true); }

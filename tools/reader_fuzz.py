@@ -21,6 +21,8 @@ The readers, and what each may raise (what its callers catch):
 - (end plan 1.1) Studio's files: the video editor's saved plans and clip scenes (videoedit.Edits._read, list and
   scene: EditError), its pictures and clips (add_picture, media_out's end: EditError), paint.png_read (PaintError),
   video.keep (VideoError), gamemusic.check_song (SongError) and the own-sound sniffers (sound.OWN_TYPES: nothing);
+- (phase 4.3) shared Studio files: share.open_shared, sharing.check_contents and sharing.add_to_studio into a scratch
+  Studio (ShareError, studio_server.Bad), with nothing written outside that Studio's folder;
 - downloads: Mod The Sims archives (ccsources.unpack: ValueError, OSError, zipfile.BadZipFile) and the TS2 Extender
   zip (modinstall.unpack: ValueError, OSError, what the installer's route catches).
 """
@@ -342,6 +344,92 @@ def check_archive(kind, path):
                 raise Finding(f"{kind}: a file landed outside the folder: {n}")
 
 
+def check_share(path):
+    """(phase 4.3) A damaged shared file opened, checked and added to a scratch Studio beside it, as Open a shared file
+    does: refused with ShareError (or Studio's Bad), or added with nothing landing outside that Studio's folder."""
+    from studio import share, sharing, studio_server
+    data = os.path.dirname(path)
+    sc = studio_server.Scenes(data)
+
+    def go():
+        with share.open_shared(path) as s:
+            sharing.check_contents(s)
+            sharing.add_to_studio(s, sc, data, "1~N001")
+    timed("share.open_shared", go, (share.ShareError, studio_server.Bad))
+    for dp, _, fn in os.walk(data):
+        for n in fn:
+            full = os.path.abspath(os.path.join(dp, n))
+            if full != os.path.abspath(path) and not full.startswith(os.path.abspath(sc.root) + os.sep):
+                raise Finding(f"share: a file landed outside Studio's folder: {n}")
+
+
+def sample_share(folder):
+    """(phase 4.3) A small shared file's bytes, made the way Studio makes one: a photo Sim, a scene using it, a
+    picture, a sound and a made item's recipe (written in `folder`, which is left for the caller to remove)."""
+    import json as _json
+    from studio import share
+    jpeg = b"\xff\xd8\xff\xe0" + b"picture" * 40 + b"\xff\xd9"
+    sim = {"id": "00000000000000a1", "name": "Dolma", "sex": "f", "fit": {}, "tone": 3, "eye": "dkbrown", "brow": "combed",
+           "hair": "black", "photo": "1111111111111111"}
+    scene = {"v": 1, "name": "Two of them", "hood": "", "sims": [
+        {"guid": "00000000000000a1", "name": "Dolma", "photo": "00000000000000a1", "place": {"x": 0, "y": 0, "turn": 0}},
+        {"guid": "0000a001", "name": "Ann Roselands", "place": {"x": 1, "y": 0, "turn": 0}}], "items": [], "camera": {}}
+    recipe = {"kind": "hair", "key": "0000000a:0000000b", "recipe": "#aa3300", "name": "Red", "small": True, "what": "the hair recolour"}
+    sound = b"OggS" + b"\0" * 40
+    path = os.path.join(folder, "seed.s2tshare")
+    share.write(path, "scene", "Two of them", "test", [
+        ("photosims.json", _json.dumps([sim]).encode()), ("pictures/1111111111111111.jpg", jpeg),
+        ("scenes/0123456789abcdef.json", _json.dumps({"saved": 1, "scene": scene}).encode()),
+        ("sounds.json", _json.dumps([{"id": "2222222222222222", "name": "Song", "ext": "ogg", "made": 1}]).encode()),
+        ("sounds/2222222222222222.ogg", sound), ("made/recipes.json", _json.dumps([recipe]).encode())])
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def mutate_share(raw, rnd):
+    """A shared file damaged as a whole, or one entry damaged inside a zip that's otherwise sound (its manifest left as
+    it was, or changed too), so the reader's own checks are reached rather than only the zip library's."""
+    if rnd.random() < 0.4:
+        return mutate(raw, rnd)
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            parts = [(i.filename, z.read(i.filename)) for i in z.infolist()]
+    except Exception:  # noqa: BLE001
+        return mutate(raw, rnd)
+    k = rnd.randrange(len(parts))
+    name, data = parts[k]
+    how = rnd.randrange(6)
+    if how in (0, 4, 5):
+        parts[k] = (name, mutate(data, rnd))
+        if how != 0 and name != "manifest.json":   # (the manifest made to match, so Studio's own checks of the contents run)
+            import hashlib
+            import json as _json
+            for j, (n, d) in enumerate(parts):
+                if n == "manifest.json":
+                    try:
+                        man = _json.loads(d)
+                        man["files"][name] = [len(parts[k][1]), hashlib.sha256(parts[k][1]).hexdigest()]
+                        parts[j] = (n, _json.dumps(man).encode())
+                    except Exception:  # noqa: BLE001
+                        pass
+    elif how == 1:
+        parts[k] = (rnd.choice(["../evil.txt", "C:/evil.txt", "scenes/../../x.json", "pictures/x.jpg", name + "/"]), data)
+    elif how == 2:
+        parts.append((name, data))
+    else:
+        parts[k] = (name, data * rnd.choice((2, 1000)))
+    import warnings
+    buf = io.BytesIO()
+    with warnings.catch_warnings(), zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        warnings.simplefilter("ignore")   # (a name twice is one of the damages)
+        for n, d in parts:
+            try:
+                z.writestr(n, d)
+            except Exception:  # noqa: BLE001 - a name the zip library itself won't write
+                pass
+    return buf.getvalue()
+
+
 def zip_hood(folder, code):
     """A neighbourhood backup as the tracker makes one: the folder's files under `code/`."""
     buf = io.BytesIO()
@@ -463,6 +551,13 @@ class Run:
             self._case(kind, lambda: check_studio_file(kind, self._write(rel, bad)))
             shutil.rmtree(os.path.join(self.tmp, f"c{self.n}"), ignore_errors=True)
 
+    def shares(self, seeds, cases):
+        """(phase 4.3) `seeds`: bytes of shared Studio files."""
+        for k in range(cases):
+            bad = mutate_share(seeds[k % len(seeds)], self.rnd)
+            self._case("share", lambda: check_share(self._write("data/share.s2tshare", bad)))
+            shutil.rmtree(os.path.join(self.tmp, f"c{self.n}"), ignore_errors=True)
+
     def archives(self, kind, seeds, cases):
         """(end plan 1.1) `seeds`: zip (or .rar/.7z, by `kind`'s file name) bytes of a download."""
         name = {"mts": "download.zip", "extender": "TS2Extender.zip"}[kind]
@@ -534,6 +629,9 @@ def from_folder(folder, cases, seed, exe=None, dumps=None):
                 log_files[os.path.basename(p)] = _read(p, 4 << 20)
         if log_files:
             run.logs(log_files, cases)
+        seed_dir = os.path.join(run.tmp, "share-seed")
+        os.makedirs(seed_dir, exist_ok=True)
+        run.shares([sample_share(seed_dir)], cases)
         print(f"{run.n} damaged files in {time.monotonic() - t:.0f} s: {run.tried}", flush=True)
     finally:
         run.close()

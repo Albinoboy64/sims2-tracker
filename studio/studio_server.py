@@ -8212,6 +8212,9 @@ def recolour_into_game(h, sc, body):
         rec = made.save(stem, raw, world, "the %s recolour “%s”" % (kind, title), kind="recolour")
     except dbpf_write.Refused as e:
         return {"error": str(e)}
+    from studio import sharing   # (phase 4.3: as Make for the game's colour recipe, so it can be shared)
+    sharing.keep_recipe(os.path.dirname(made.home), rec["sha256"], {"kind": "hair" if res["kind"] == "hair" else "clothes", "key": key,
+                                                                    "recipe": body.get("colour"), "name": title, "small": False})
     return {"file": rec["file"], "kind": res["kind"], "tone": res["hairtone"], "parts": res["parts"],
             "needs": len(rec.get("needs_downloads") or [])}
 
@@ -8271,6 +8274,7 @@ def recolour_out_of_game(h, sc, body):
 # clothes colours (recolour.py) and furniture colours (furniture.py), each painted by a recipe (paint.py), shown on a
 # stand-in Sim or the piece itself, checked and put in the game through MadeFolder.save as the 0.77 recolours are.
 MAKE_KINDS = ("hair", "clothes", "furniture", "makeup", "eyes")
+SHARED_TRIES = 9   # (phase 4.3: names a shared made item may try before it gives up rather than clash)
 MADE_KINDS = ("recolour", "furniture", "makeup", "eyes")   # (the records the made list shows and its Undo takes)
 OVERLAY_KINDS = ("makeup", "eyes")   # (the kinds studio/makeup.py makes: make-up, brows and beards; eye colours)
 FURNITURE_IN_GAME = True   # (furniture colours: their in-game test passed on 12 Dec 2026, a checked club sofa in Buy mode)
@@ -8769,9 +8773,12 @@ def make_check(h, sc, body):
             "resources": len(res["resources"]), "kinds": kinds, "parts": res["parts"]}
 
 
-def make_into_game(h, sc, body):
+def make_into_game(h, sc, body, shared=None):
     """Make it and save it into "Sims 2 Tracker made" in Downloads, as recolour_into_game: the player's click, the game
-    closed, checked twice, recorded with Undo; refused if the same thing is there already."""
+    closed, checked twice, recorded with Undo; refused if the same thing is there already. shared (phase 4.3): a made
+    item from a shared file (shared_into_game): if its names would clash with the game, Downloads or something made
+    here, it's made again under a new name (so new IDs), up to SHARED_TRIES times; the very same file already made
+    here is reported as there rather than refused."""
     from studio import dbpf_write, furniture, makeup, recolour
     kind, key = _make_args(body)
     target = _make_recipe(body.get("recipe"))
@@ -8792,28 +8799,260 @@ def make_into_game(h, sc, body):
     if _game_running():
         return {"error": "Couldn't put it in the game: The Sims 2 is open. Close the game, then try again."}
     try:
-        res, rkind, word, what = _make_resources(planner, install, kind, key, target, title, body, small)
-    except (recolour.RecolourError, furniture.FurnitureError, makeup.MakeupError) as e:
-        return {"error": "Couldn't put it in the game: %s." % e}
-    raw = dbpf_write.package_bytes(res["resources"])
-    mine = {tuple(r[:4]) for r in res["resources"]}
-    try:
         have = made.manifest()["made"]
     except dbpf_write.Refused as e:
         return {"error": str(e)}
-    if any(r.get("kind") == rkind and not r.get("undone") and os.path.isfile(os.path.join(made.folder, r["file"]))
-           and mine & {tuple(x) for x in r.get("resources") or ()} for r in have):
-        return {"error": "Couldn't put it in the game: the same thing is already there. Change it a little, or Undo the one in the game first."}
+    world = _saved_sim_world(install, made.downloads) if shared is not None else None
+    base_title = title
+    for attempt in range(1, (SHARED_TRIES if shared is not None else 1) + 1):
+        if attempt > 1:
+            title = "%s %d" % (base_title[:36].strip(), attempt)
+        try:
+            res, rkind, word, what = _make_resources(planner, install, kind, key, target, title, body, small)
+        except (recolour.RecolourError, furniture.FurnitureError, makeup.MakeupError) as e:
+            return {"error": "Couldn't put it in the game: %s." % e}
+        raw = dbpf_write.package_bytes(res["resources"])
+        mine = {tuple(r[:4]) for r in res["resources"]}
+        live = [r for r in have if not r.get("undone") and os.path.isfile(os.path.join(made.folder, r["file"]))]
+        if shared is not None:
+            digest = hashlib.sha256(raw).hexdigest()
+            same = next((r for r in live if r.get("sha256") == digest), None)
+            if same:
+                return {"already": same["file"], "error": "It's in your game already, as “%s”." % same["file"]}
+            if any(world.clash(r[0], r[2]) for r in res["resources"]) or any(mine & {tuple(x) for x in r.get("resources") or ()} for r in live):
+                continue   # (a name taken here: made again under the next name)
+            what = what.replace("the ", "the shared ", 1)
+            break
+        if any(r.get("kind") == rkind and mine & {tuple(x) for x in r.get("resources") or ()} for r in live):
+            return {"error": "Couldn't put it in the game: the same thing is already there. Change it a little, or Undo the one in the game first."}
+        break
+    else:
+        return {"error": "Couldn't put it in the game: its names clash with things already in your game or Downloads folder, even under new names."}
     stem, n = "Sims 2 Tracker %s %s" % (title, word), 2
     while os.path.lexists(os.path.join(made.folder, stem + ".package")):
         stem, n = "Sims 2 Tracker %s %s %d" % (title, word, n), n + 1
-    world = _saved_sim_world(install, made.downloads)
+    world = world or _saved_sim_world(install, made.downloads)
     try:
         rec = made.save(stem, raw, world, what, kind=rkind)
     except dbpf_write.Refused as e:
         return {"error": str(e)}
+    from studio import sharing   # (phase 4.3: what it was made from, so it can be shared and made again)
+    sharing.keep_recipe(os.path.dirname(made.home), rec["sha256"], {"kind": kind, "key": key, "recipe": body.get("recipe"), "name": title,
+                                                                    "small": small, **({"starts": body["starts"]} if body.get("starts") else {})})
     return {"file": rec["file"], "kind": rkind, "tone": res.get("hairtone"), "parts": res["parts"], "size": len(raw),
             "needs": len(rec.get("needs_downloads") or [])}
+
+
+# ---- (phase 4.3, 4.4) sharing from Studio: the format and reader are studio/share.py, the choosing studio/sharing.py
+def _share_dirs(sc):
+    from studio import share
+    return os.path.join(sc.root, "outgoing"), share.Incoming(sc.root)
+
+
+def _share_made_rows(h, sc, body):
+    """The made-items records named in a share request (by file name), from the made-items record (no game needed)."""
+    files = body.get("made") or []
+    if not isinstance(files, list) or len(files) > 200 or not all(isinstance(f, str) and len(f) < 200 for f in files):
+        raise Bad("bad request")
+    if not files:
+        return []
+    path = os.path.join(os.path.dirname(sc.root), "made", "manifest.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            m = json.load(f)
+        rows = [r for r in m.get("made", []) if isinstance(r, dict)]
+    except (OSError, ValueError, AttributeError):
+        raise Bad("the record of made items couldn't be read") from None
+    want = set(files)
+    return [r for r in rows if r.get("file") in want and not r.get("undone") and r.get("kind") in MADE_KINDS]
+
+
+def _share_asked(body, *need):
+    """A share request's own fields checked before anything is read (Bad, so a 400, for anything its page doesn't send)."""
+    from studio import share
+    if "kind" in need and body.get("kind") not in share.KINDS:
+        raise Bad("bad request")
+    if "token" in need and not (isinstance(body.get("token"), str) and re.fullmatch(r"[0-9a-f]{32}", body["token"])):
+        raise Bad("bad request")
+    if "id" in need and not (isinstance(body.get("id"), str) and re.fullmatch(r"[0-9a-f]{16}", body["id"])):
+        raise Bad("bad request")
+
+
+def share_plan(h, sc, body):
+    from studio import share, sharing
+    _share_asked(body, "kind")
+    try:
+        plan = sharing.plan_for(sc, os.path.dirname(sc.root), body.get("kind"), body.get("ids"), _share_made_rows(h, sc, body))
+    except share.ShareError as e:
+        return {"error": "Couldn't get it ready to share: %s." % e}
+    out = plan.summary()
+    if body.get("kind") == "all":
+        for p in out["private"]:
+            p["ticked"] = True   # (Export all is the player's own copy: their photos and videos go unless they untick them)
+    return out
+
+
+def share_make(h, sc, body):
+    import server
+    from studio import share, sharing
+    _share_asked(body, "kind")
+    include = body.get("include") or []
+    if not isinstance(include, list) or len(include) > 400 or not all(isinstance(x, str) and len(x) < 80 for x in include):
+        raise Bad("bad request")
+    out_dir, _ = _share_dirs(sc)
+    _tidy_outgoing(out_dir)
+    token = secrets.token_hex(16)
+    try:
+        plan = sharing.plan_for(sc, os.path.dirname(sc.root), body.get("kind"), body.get("ids"), _share_made_rows(h, sc, body))
+        got = sharing.make_file(plan, include, os.path.join(out_dir, token), server.VERSION,
+                                "My Studio work %s" % time.strftime("%Y-%m-%d") if body.get("kind") == "all" else None)
+    except share.ShareError as e:
+        return {"error": "Couldn't make the file: %s. Try again." % e}
+    except OSError as e:
+        return {"error": "Couldn't make the file: %s. Try again." % (e.strerror or e)}
+    return {"token": token, "name": got["name"], "size": got["size"], "left_out": got["left_out"]}
+
+
+def _tidy_outgoing(out_dir, older=3600):
+    """Made files the page has had an hour to save go (only folders named as share_make names them)."""
+    import shutil
+    try:
+        names = os.listdir(out_dir)
+    except OSError:
+        return
+    now = time.time()
+    for n in names:
+        d = os.path.join(out_dir, n)
+        try:
+            if re.fullmatch(r"[0-9a-f]{32}", n) and os.path.isdir(d) and now - os.path.getmtime(d) > older:
+                shutil.rmtree(d, ignore_errors=True)
+        except OSError:
+            pass
+
+
+def share_file(h, sc, token):
+    """(the made file, its name) for the page to save; Bad if it's gone."""
+    from studio import share
+    out_dir, _ = _share_dirs(sc)
+    if not isinstance(token, str) or not re.fullmatch(r"[0-9a-f]{32}", token):
+        raise Bad("that file isn't one the tracker made")
+    d = os.path.join(out_dir, token)
+    try:
+        names = [n for n in os.listdir(d) if n.endswith(share.EXT)]
+    except OSError:
+        names = []
+    if len(names) != 1:
+        raise Bad("that file isn't there any more; make it again")
+    return os.path.join(d, names[0]), names[0]
+
+
+def _custom_check(h, sc, hood):
+    """have(guid) -> bool for custom skins, colours and make-up on this PC, or None while the game's 3D files aren't read."""
+    try:
+        planner = h._get_planner()
+        if not h._planner_ready(planner):
+            return None
+        seen = set()
+        for sex in ("f", "m"):
+            got = photo_custom_items(planner, sex)
+            groups = [got.get(k) or [] for k in ("skin", "eye", "hair")] + list((got.get("makeup") or {}).values())
+            for group in groups:
+                for x in group:
+                    if isinstance(x, dict) and x.get("id"):
+                        seen.add(str(x["id"]).lower())
+        return lambda g: str(g).lower() in seen
+    except Exception:  # noqa: BLE001 - a check that can't be made just says nothing is missing
+        return None
+
+
+def share_upload(h, sc, body):
+    from studio import share
+    _, inc = _share_dirs(sc)
+    try:
+        if body.get("op") == "start":
+            return {"token": inc.start(body.get("size"))}
+        if body.get("op") == "add":
+            data = body.get("data")
+            if not isinstance(data, str) or len(data) > share.Incoming.PIECE * 4 // 3 + 8:
+                raise share.ShareError("that piece of the file is too big")
+            try:
+                raw = base64.b64decode(data, validate=True)
+            except ValueError:
+                raise share.ShareError("that piece of the file didn't arrive whole") from None
+            return {"have": inc.add(body.get("token"), body.get("at"), raw)}
+        if body.get("op") == "cancel":
+            inc.drop(body.get("token"))
+            return {"ok": True}
+    except share.ShareError as e:
+        return {"error": "Couldn't open the file: %s. Try again." % e}
+    raise Bad("bad request")
+
+
+def share_read(h, sc, body):
+    """Open the sent file and say what it holds and what this PC lacks; a file that isn't right is refused and dropped."""
+    from studio import share, sharing
+    _share_asked(body, "token")
+    _, inc = _share_dirs(sc)
+    try:
+        path = inc.path(body.get("token"))
+        with share.open_shared(path) as s:
+            sharing.check_contents(s)
+            # (only checked when it needs custom items: reading the game's lists can take a while)
+            have = _custom_check(h, sc, body.get("hood")) if s.manifest.get("needs") else None
+            return sharing.preview(s, have, sc)
+    except share.ShareError as e:
+        inc.drop(body.get("token"))
+        return {"error": "Couldn't open the file: %s." % e}
+
+
+def share_add(h, sc, body):
+    from studio import share, sharing
+    _share_asked(body, "token")
+    _, inc = _share_dirs(sc)
+    hood = body.get("hood") if isinstance(body.get("hood"), str) and len(body.get("hood")) < 200 else ""
+    try:
+        path = inc.path(body.get("token"))
+        with share.open_shared(path) as s:
+            sharing.check_contents(s)
+            got = sharing.add_to_studio(s, sc, os.path.dirname(sc.root), hood)
+    except share.ShareError as e:
+        return {"error": "Couldn't add it: %s. Try again." % e}
+    except Bad as e:
+        return {"error": "Couldn't add it: %s." % e}
+    except OSError as e:
+        return {"error": "Couldn't add it: %s. Try again." % (e.strerror or e)}
+    inc.drop(body.get("token"))
+    return got
+
+
+def shared_into_game(h, sc, body):
+    """(phase 4.3) A made item from a shared file, made again from this PC's own game files and put in the game on the
+    player's click: the same checks, record and Undo as make_into_game (owner approved, 12 Dec 2026). If its names
+    would clash with something in the game or Downloads, it's given a new name (so new IDs); if the very same file is
+    there already, nothing is written."""
+    from studio import sharing, share
+    _share_asked(body, "id")
+    sid = body.get("id")
+    try:
+        item = next((x for x in sharing.shared_made(sc) if x["id"] == sid), None)
+    except Bad as e:
+        return {"error": "Couldn't put it in the game: %s." % e}
+    if not item:
+        return {"error": "Couldn't put it in the game: it isn't waiting any more."}
+    r = item["recipe"]
+    got = make_into_game(h, sc, dict(r, hood=body.get("hood", "")), shared=item)
+    if got.get("file"):
+        try:
+            sharing.mark_shared_made(sc, sid, done=got["file"])
+        except (share.ShareError, Bad, OSError):
+            pass
+    return got
+
+
+def daily_studio_copy(data_dir, folder, keep, version):
+    """(phase 4.4) The daily copy of Studio's work (sharing.daily_copy), called beside the tracker's daily data copy."""
+    from studio import sharing
+    return sharing.daily_copy(Scenes(data_dir), data_dir, folder, keep, version)
 
 
 def handle_get(h, path, qs):
@@ -8961,6 +9200,13 @@ def handle_get(h, path, qs):
             return h._send(200, make_view(h, _scenes(h), qs))
         if path == "/api/studio/gamesongs":   # (0.76: the game's stations and the songs put in them)
             return h._send(200, game_songs(h, _scenes(h), qs.get("hood", [""])[0]))
+        if path == "/api/studio/share/file":   # (phase 4.3: a made shared file, saved by the browser)
+            from urllib.parse import quote
+            p, name = share_file(h, _scenes(h), qs.get("token", [""])[0])
+            return _send_path(h, p, "application/octet-stream", {"Cache-Control": "no-store", "Content-Disposition": "attachment; filename*=UTF-8''" + quote(name)})
+        if path == "/api/studio/share/made":   # (made items from shared files, waiting for Put in the game)
+            from studio import sharing
+            return h._send(200, {"items": sharing.shared_made(_scenes(h))})
         if path == "/api/studio/photosims":
             planner = h._get_planner()
             if PHOTO_GAME_MODEL and planner.status() == "ready":   # (0.64: older photo Sims moved to the game's face model, once)
@@ -9292,6 +9538,26 @@ def handle_post(h, path, body):
             return h._send(200, make_into_game(h, sc, body))
         if path == "/api/studio/make/check":
             return h._send(200, make_check(h, sc, body))
+        if path == "/api/studio/share/plan":   # (phase 4.3, 4.4) sharing: what would go in, before anything is made
+            return h._send(200, share_plan(h, sc, body))
+        if path == "/api/studio/share/make":
+            return h._send(200, share_make(h, sc, body))
+        if path == "/api/studio/share/upload":   # (a friend's file, sent in pieces)
+            return h._send(200, share_upload(h, sc, body))
+        if path == "/api/studio/share/read":
+            return h._send(200, share_read(h, sc, body))
+        if path == "/api/studio/share/add":
+            return h._send(200, share_add(h, sc, body))
+        if path == "/api/studio/share/made/put":   # (a shared made item into the game: the player's click, game closed)
+            return h._send(200, shared_into_game(h, sc, body))
+        if path == "/api/studio/share/made/remove":
+            from studio import share, sharing
+            _share_asked(body, "id")
+            try:
+                sharing.mark_shared_made(sc, body.get("id"), remove=True)
+            except share.ShareError as e:
+                return h._send(200, {"error": "Couldn't remove it: %s." % e})
+            return h._send(200, {"ok": True})
         if path == "/api/studio/gamesong/piece":   # (0.76: a song into the game, sent in pieces, on the player's click)
             return h._send(200, game_song_piece(sc, body))
         if path == "/api/studio/gamesong":
@@ -9462,7 +9728,10 @@ GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/a
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/gamedancepair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/pairprop.json", "/api/studio/sounds/voices1.json", "/api/studio/voices.json", "/api/studio/voicerun.wav",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/petfaces.json", "/api/studio/photo/hairs.json", "/api/studio/photo/custom.json", "/api/studio/sim/wear.json", "/api/studio/photo/haircolours.json", "/api/studio/photo/outfits.json",
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file",
-              "/api/studio/edit/list", "/api/studio/edit/project", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/pictures", "/api/studio/edit/file"]
+              "/api/studio/edit/list", "/api/studio/edit/project", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/pictures", "/api/studio/edit/file",
+              "/api/studio/share/file", "/api/studio/share/made"]
 POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete",
-               "/api/studio/edit/save", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/picture", "/api/studio/edit/mv", "/api/studio/edit/out", "/api/studio/edit/delete", "/api/studio/edit/restore"]
+               "/api/studio/edit/save", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/picture", "/api/studio/edit/mv", "/api/studio/edit/out", "/api/studio/edit/delete", "/api/studio/edit/restore",
+               "/api/studio/share/plan", "/api/studio/share/make", "/api/studio/share/upload", "/api/studio/share/read", "/api/studio/share/add",
+               "/api/studio/share/made/put", "/api/studio/share/made/remove"]

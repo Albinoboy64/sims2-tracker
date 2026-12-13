@@ -174,9 +174,23 @@
     return `<div id="mkMade">${[...new Set(M.madeErr)].map(errP).join("")}`
       + (all.length ? all.map(k => `<h4>${k.title}</h4><ul class="sc-songs">${M.made[k.key].map((r, i) => `<li>${esc(k.name(r))}`
           + `${r.made ? ` <span class="hint">${esc(when(r.made))}</span>` : ""}${r.state === "saved" ? "" : ` <span class="hint">(not saved properly: Undo takes it out)</span>`}`
-          + ` <button type="button" class="btn small" data-mk-undo="${k.key}:${i}" title="Takes it out of the game; nothing is deleted"${M.busy ? " disabled" : ""}>Undo</button></li>`).join("")}</ul>`).join("")
+          + ` <button type="button" class="btn small" data-mk-undo="${k.key}:${i}" title="Takes it out of the game; nothing is deleted"${M.busy ? " disabled" : ""}>Undo</button>`
+          + (k.key === "recolours" ? ` <button type="button" class="btn small" data-mk-share="${i}" title="One file to send to a friend with the tracker">Share</button>` : "") + `</li>`).join("")}</ul>`).join("")
         : say("Nothing yet. What you put in the game is listed here, with Undo for each."))
+      + sharedList()
       + `<div aria-live="polite">${M.msg}</div></div>`;
+  }
+  // (phase 4.3) made items from friends' shared files: made again from this game's own files, only on Put in the game
+  function sharedList() {
+    const items = M.shared || [];
+    return `<h3 class="mk-h">From shared files</h3>`
+      + (items.length ? `<ul class="sc-songs">${items.map(x => `<li>${esc(x.recipe.what || `${x.recipe.kind} colour “${x.recipe.name}”`)}`
+          + (x.from ? ` <span class="hint">from “${esc(x.from)}”</span>` : "")
+          + (x.done ? ` <span class="hint">in the game as “${esc(x.done)}”</span>`
+            : ` <button type="button" class="btn small primary" data-mk-shput="${x.id}" title="Made from your game's files, checked, with Undo"${M.busy ? " disabled" : ""}>Put in the game</button>`)
+          + ` <button type="button" class="btn small" data-mk-shdel="${x.id}" title="Takes it off this list"${M.busy ? " disabled" : ""}>Remove</button></li>`).join("")}</ul>`
+        : say("Made items in a file a friend shares with you are listed here."))
+      + `<p><button type="button" class="btn small" id="mkOpenShared" title="Made items, scenes or photo Sims a friend shared">Open a shared file</button></p>`;
   }
   async function loadMade() {
     M.madeErr = [];
@@ -189,6 +203,7 @@
       } catch (e) { got[k.key] = []; M.madeErr.push(`Couldn't list ${k.title.toLowerCase()}: ${why(e)}. Try again.`); }
     }));
     M.made = got;
+    try { M.shared = (await api("/api/studio/share/made")).items || []; } catch (e) { M.shared = []; M.madeErr.push(`Couldn't list the made items from shared files: ${why(e)}. Try again.`); }
   }
 
   // (Start from: the game's own, Downloads', a photo Sim's in Scene, or the game's with a photo's colours)
@@ -528,6 +543,10 @@
         draw(); return loadItems();
       }
       if (d.mkUndo) return undoMade(d.mkUndo);
+      if (d.mkShare !== undefined) { const r0 = M.made.recolours?.[+d.mkShare]; return r0 && window.Studio?.share("made", [], [r0.file]); }
+      if (d.mkShput) return putShared(d.mkShput);
+      if (d.mkShdel) { try { const g = await api("/api/studio/share/made/remove", {id: d.mkShdel}); if (g.error) toast(g.error, true); } catch (er) { toast(`Couldn't remove it: ${why(er)}. Try again.`, true); } await loadMade(); return M.open && draw(); }
+      if (t.id === "mkOpenShared") return window.Studio?.openShared(async () => { await loadMade(); if (M.open && !M.kind) draw(); });
       if (d.mkFrom) { M.from = d.mkFrom; M.find = M.from === "scene" ? "" : M.find; M.msg = ""; draw(); return loadItems(); }
       if (d.mkItem) return choose(M.items.find(x => x.key === d.mkItem));
       if (d.mkStyle) { remember(); r.style = d.mkStyle; tools(); return look(); }
@@ -658,6 +677,16 @@
       }
       M.msg = got.error ? errP(got.error) : say(`Taken out of the game: ${k.name(r)}. It's kept in the tracker's data folder.`);
     } catch (e) { M.msg = errP(/^(Couldn't|Close) /.test(e?.message || "") ? e.message : `Couldn't undo it: ${why(e)}. Try again.`); }
+    M.busy = false;
+    await loadMade();
+    if (M.open) draw();
+  }
+  async function putShared(id) {
+    M.busy = true; M.msg = progHtml(null, "Making it from your game's files and checking it"); draw();
+    try {
+      const got = await api("/api/studio/share/made/put", {id, hood: M.hood});
+      M.msg = got.already ? say(got.error) : got.error ? errP(got.error) : say(`Put in the game as “${got.file}”. Undo is in the list above, and in Changes to your game.`);
+    } catch (e) { M.msg = errP(`Couldn't put it in the game: ${why(e)}. Try again.`); }
     M.busy = false;
     await loadMade();
     if (M.open) draw();

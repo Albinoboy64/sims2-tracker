@@ -144,6 +144,14 @@ class ReaderFuzz(unittest.TestCase):
         self.assertEqual(self.run_.found, [])
 
     @mock.patch("os.fsync", lambda fd: None)   # (what's tested is reading damage, not flushing: no disk flushes on a busy build)
+    def test_shared_studio_files(self):
+        """(phase 4.3) damaged shared files: refused plainly, or added with nothing outside the scratch Studio."""
+        os.makedirs(self.seeds, exist_ok=True)
+        self.run_.shares([reader_fuzz.sample_share(self.seeds)], CASES // 2)
+        self.assertEqual(self.run_.tried.get("share"), CASES // 2)
+        self.assertEqual(self.run_.found, [])
+
+    @mock.patch("os.fsync", lambda fd: None)   # (what's tested is reading damage, not flushing: no disk flushes on a busy build)
     def test_pictures_clips_videos_songs_and_sounds(self):
         import test_gamemusic
         import test_paint

@@ -24,6 +24,8 @@ touches their real game or their own copy of the tracker.
   in the game's `SavedSims` folder (owner approved, 10 Dec 2026, after their in-game gates); and an item from a Mod
   The Sims page the player pastes, into `Downloads\Sims 2 Tracker downloads\<page title>` through the update route
   (`modchanges.install`: game closed, checked, recorded, Undo; owner approved 10 Dec 2026, tested on Legacy only).
+  Shared made items (owner approved 12 Dec 2026): a made item from a friend's shared file, remade from this PC's own
+  game files and saved only through `MadeFolder.save`, on the player's Put in the game (see "Mods the tracker makes").
   Own video on TVs only once research finds a clean custom-item way and the owner has heard how.
 - Never launch The Sims 2 without asking first. The one standing exception (owner, 6 Dec 2026): Studio's in-game
   tests may start, drive and then close the **Legacy** test copy (`Documents\EA Games\The Sims 2 Legacy`; game
@@ -98,6 +100,16 @@ heading.
   and Check for closer matches. If it can't be, list it in `docs/PARKED.md` with the reason in that change. Today:
   hair and clothes recolours (Studio's wardrobe, `photo_hair_db`, `studio_outfits`), make-up, brows, beards and eye
   colours (the index's `overlays`, by family); furniture colours have nothing to match on a photo (PARKED).
+- **Shared made items** (owner approved 12 Dec 2026; end-of-work plan, phase 4.3). A shared file
+  (`studio/share.py`, `studio/sharing.py`) never carries package bytes: a made item travels as its recipe (what it
+  was made from and how it was painted), which is checked as the maker checks its own (`sharing.check_recipe`). It
+  goes into the game only when the friend presses Put in the game in Make for the game, never on opening the file:
+  `studio_server.shared_into_game` makes it again from their own game files through `make_into_game`, so it gets
+  the same rules as anything made here (game closed, `cc_check` twice, the record, Undo, Changes to your game, and
+  the kind's own in-game switch). If its names would clash with the game, Downloads or something already made, it's
+  made under a new name, so its instances are new (up to `SHARED_TRIES`); if the very same file is already made,
+  nothing is written. Items made before 7.92 have no recipe and can't be shared. The reader refuses anything outside
+  its list of names and sizes; keep `tools/reader_fuzz.py`'s share cases green.
 - **The deep check** (0.78): `studio/cc_deep.py` reads other people's packages for damage, for the tracker's
   Downloads check (`ccscan.deep`, on the player's click). It only reads. Its readers must give nothing on the game's
   own packages: run `py -B tools\deep_survey.py "<game folder>"` after any change to them.

@@ -13,6 +13,9 @@ Everything waiting here went out in 7.84 to 7.91 (13 Dec 2026).
 
 - Phase 4 (7.92):
   - Copy details for help, under Look after and on every error message: a short report for asking for help, with names and folders swapped for stand-ins. It's shown in full before anything is copied.
+  - Share a photo Sim, a scene, a video or a made colour with a friend who has the tracker: one file, and you see what goes in first. Photos and video of real people go only if you tick them.
+  - Open a shared file in Scene, Videos, Make for the game or Versions & backups. It shows what's in it and what you're missing before anything is added, and made items go into your game only when you press Put in the game, with Undo.
+  - Studio's scenes, photo Sims, videos and made-items record are now in the daily copy of your data, and Export all my Studio work (Versions & backups, Storage) saves everything to take to another PC.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -59,6 +62,17 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   useful link built); one change notice in the code that every cache and view listens to; shared readings; one
   layout for both apps shown to the owner first; the in-app Help rewritten as a plain player's guide; a full audit
   and regression run.
+
+## Sharing from Studio: later (phase 4.3, 13 Dec 2026)
+
+- **Made items from before 7.92** have no recipe kept, so they can't be shared: make them again to share them.
+- **A music video on its own** isn't offered for sharing (its song and source video are often someone else's); it
+  goes in Export all, and in a shared video project as its clip.
+- **The made-items record from Export all** is kept on the other PC for reference (`studio\imported`), not merged:
+  that PC's own game folders differ, so its items are made again there from the recipes instead.
+- **A neighbourhood Sim in a shared scene** is kept by its ID and shown only in a neighbourhood that has it (the
+  same premade one); otherwise it's left out. A stand-in look carried in the file was in the mock-up, and could be
+  added if the owner wants it.
 
 ## Video editor: later
 

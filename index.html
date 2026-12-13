@@ -909,7 +909,7 @@ dialog.ask:has(.tour-list) { width: min(720px, calc(100vw - 32px)); }
 dialog.ask h2 { margin: 0 0 10px; font-size: 1.25rem; }
 dialog.ask .ask-body p, dialog.ask .ask-body .ask-p { margin: 0 0 10px; }
 dialog.help-det { width: min(640px, calc(100vw - 32px)); }
-dialog.help-det textarea { display: block; width: 100%; box-sizing: border-box; height: 300px; resize: vertical; font: .78rem/1.4 Consolas, "Cascadia Mono", monospace; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--ink); white-space: pre; }
+dialog.help-det textarea { display: block; width: 100%; box-sizing: border-box; height: 300px; resize: vertical; font: .78rem/1.4 Consolas, "Cascadia Mono", monospace; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 dialog.help-det .chk { display: flex; gap: 8px; align-items: center; margin: 8px 0 0; }
 dialog.ask .ask-body .warnbox { background: var(--warn-soft); color: var(--ink); border-radius: 8px; padding: 8px 10px; }
 dialog.ask .ask-field { display: block; font-weight: 600; margin: 4px 0 4px; }
@@ -10672,6 +10672,9 @@ function verWhereHtml(r, h) {
     + row(ic("save"), "Backups", r.backups_folder, "backups")
     + (r.space ? spaceHtml(r.space)
       + (r.space.free != null && r.space.free < 3e9 ? `<div class="banner" role="status" style="margin:8px 0 0">⚠ <div><b>This drive is nearly full.</b> New backups need room: delete backups or stored versions you don't need, or free up space on the drive.</div></div>` : "") : "")
+    + (window.Studio?.share ? `<div class="space-list" id="verStudio"><h4>Studio work</h4><p class="hint">Scenes, photo Sims, videos and the record of made items. A copy (without video files) goes with each daily data copy.</p>`
+      + `<div class="tidy"><button class="btn small" data-ver-studio="export" title="One file to move to another PC or keep safe">Export all my Studio work</button>`
+      + `<button class="btn small" data-ver-studio="open" title="An export, or something a friend shared">Open a shared file</button></div></div>` : "")
     + `<p class="hint" style="margin:6px 0 2px">Stored versions and backups are kept in the tracker's data folder, apart from the game, so they stay safe. Leave their files as they are: use this screen to swap, restore or delete.</p></div>`;
 }
 function verHoodHtml(h, r) {
@@ -10963,6 +10966,8 @@ $("#dBody").addEventListener("click", async e => {
     catch (err) { toast(couldnt("tidy up", err), true); }
     return;
   }
+  const stu = e.target.closest("[data-ver-studio]");   // (phase 4.4)
+  if (stu) return stu.dataset.verStudio === "export" ? window.Studio?.share("all") : window.Studio?.openShared();
   const op = e.target.closest("[data-ver-open]");
   if (op) return api("/api/versions", {action: "open", what: op.dataset.verOpen, key: op.dataset.key || "", home: op.dataset.home || ""}).catch(err => toast(couldnt("open the folder", err), true));
   const chk = e.target.closest("[data-ver-check]");
