@@ -230,6 +230,31 @@ class Changes(TempCase):
         self.assertEqual(got["save"], notices.stamp(notices.SAVE))
 
 
+class SaveKinds(TempCase):
+    """Which reads count as a save made in play (R7: starting the game rewrites every hood)."""
+
+    def test_one_hood_saved_in_play(self):
+        self.assertEqual(server.played_saves({"1~N001": 200.0, "1~N002": 50.0}, {"1~N001": 100.0, "1~N002": 50.0}),
+                         {"1~N001"})
+
+    def test_every_hood_rewritten_together_is_not_a_play_save(self):
+        mains = {"1~N001": 200.0, "1~N002": 200.2, "1~G001": 201.0}
+        self.assertEqual(server.played_saves(mains, {k: 100.0 for k in mains}), set())
+
+    def test_first_read_and_missing_main_package_are_not_play_saves(self):
+        self.assertEqual(server.played_saves({"1~N001": 200.0, "1~N002": None}, {"1~N002": 100.0}), set())
+
+    def test_main_package_time_ignores_temp_files(self):
+        hood = os.path.join(self.tmp, "N001")
+        os.makedirs(hood)
+        self.assertIsNone(server.main_package_time(hood))   # mid-swap: not there for a moment
+        for name in ("TempDBSegmentPackedFile_9.tmp", "RZ_3.tmp", "N001_Neighborhood.package"):
+            open(os.path.join(hood, name), "wb").close()
+        os.utime(os.path.join(hood, "N001_Neighborhood.package"), (1000, 1000))
+        self.assertEqual(server.main_package_time(hood), 1000)
+        self.assertEqual(server.hood_stamp(hood), 1000)   # the game's temp files don't count as a save
+
+
 class IndexListens(unittest.TestCase):
     """The 3D index looks at Downloads again on a notice instead of every 2 minutes; what's made from it follows."""
 

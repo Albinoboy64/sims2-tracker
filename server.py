@@ -88,7 +88,8 @@ MANUAL_FIELDS = ("heir", "looks")   # everything else comes from the save or is 
 LOOKS = ("pretty", "ugly", "pretty-like", "ugly-like")   # "-like": rated along with a Sim with a similar face
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
 POLL_SECONDS = 2.0
-SETTLE_SECONDS = 1.5          # wait until the game has finished writing a save
+SETTLE_SECONDS = 3.0          # wait until the game has finished writing a save (a big hood's save takes 2-3 s: R7)
+GAME_WIDE = 5.0               # s: main packages of several hoods written this close together = game start, not a play save
 BELOW_NORMAL, NORMAL_PRIORITY = 0x00004000, 0x00000020   # Windows priority classes (resting while the game runs)
 SLOW_READ = 5.0               # seconds: a save taking longer than this to read says so in tracker.log
 CC_WAIT = 600   # s a second request waits for a running custom content check before giving up (audit S2)
@@ -345,6 +346,31 @@ def game_open_error(what="the game reads these files while it runs"):
     return f"Close {name} first: {what}."
 
 
+def main_package_time(hood_dir):
+    """When the neighbourhood's main package was last written, or None (missing for a moment while the game swaps it)."""
+    try:
+        names = os.listdir(hood_dir)
+    except OSError:
+        return None
+    for name in names:
+        if name.lower().endswith("_neighborhood.package"):
+            try:
+                return os.path.getmtime(os.path.join(hood_dir, name))
+            except OSError:
+                return None
+    return None
+
+
+def played_saves(mains, seen):
+    """The hood keys whose read counts as a save made in play: the main package changed since the last read, and
+    it isn't one of several hoods rewritten together (starting the game rewrites every hood: R7). `mains` maps key to
+    main_package_time now, `seen` key to the time at the last read."""
+    changed = {k: t for k, t in mains.items() if t is not None and seen.get(k) is not None and t != seen[k]}
+    if len(changed) > 1 and max(changed.values()) - min(changed.values()) < GAME_WIDE:
+        return set()
+    return set(changed)
+
+
 def hood_stamp(hood_dir):
     """Changes whenever the game writes the neighbourhood or its characters."""
     stamp = 0.0
@@ -415,6 +441,7 @@ class Watcher(threading.Thread):
         self.resting = False       # at below-normal processor priority because the game is running
         self._deferred = {}        # hood key -> (path, name, stamp): pictures and health check after the game closes
         self._read_failed = {}     # hood key -> (save stamp, when) of a save that couldn't be read
+        self._main_seen = {}       # hood key -> main package time at the last read (played_saves)
         self.read_fails = {}       # hood key -> how many saves in a row couldn't be read (2 or more: possible damage)
         self._last_quick_check = 0
 
@@ -755,6 +782,8 @@ class Watcher(threading.Thread):
                 todo.append((key, folder, path, stamp))
         for key in [k for k in self.online_only if k not in live]:   # gone, hidden or no longer watched
             self.online_only.pop(key, None)
+        mains = {key: main_package_time(path) for key, _folder, path, _stamp in todo}
+        played = played_saves(mains, self._main_seen)
         for n, (key, folder, path, stamp) in enumerate(todo, 1):
             if time.time() - stamp < SETTLE_SECONDS:
                 continue  # the game is probably still writing; catch it next round
@@ -775,7 +804,9 @@ class Watcher(threading.Thread):
                 skipped = data.pop("skipped", 0)
                 self.unread[key] = data.pop("unread", None)
                 changes = self.store.ingest(data, unread=self.unread[key], skipped=skipped, visits=self._visits(key))
-                notices.notify(notices.SAVE, hood=key, stamp_on_disk=after)   # (phase 5.4) every view of this neighbourhood
+                notices.notify(notices.SAVE, hood=key, stamp_on_disk=after, played=key in played)   # (phase 5.4) one per hood per settled save
+                if mains.get(key) is not None:
+                    self._main_seen[key] = mains[key]
                 self.errors.pop(key, None)
                 self._read_failed.pop(key, None)
                 self.read_fails.pop(key, None)

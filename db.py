@@ -21,6 +21,7 @@ import time
 
 import notices
 import rotimport
+import safefile
 from pictures import PictureStore
 
 log = logging.getLogger("tracker")
@@ -1717,12 +1718,10 @@ class Store:
             try:
                 if os.path.getsize(p["path"]) > max_bytes:
                     continue
-                with open(p["path"], "rb") as f:
-                    img = f.read()
+                img = safefile.read_shared(p["path"])   # the game may rename it while we read (R7)
                 thumb = None
                 if p.get("thumb") and os.path.getsize(p["thumb"]) < max_bytes:
-                    with open(p["thumb"], "rb") as f:
-                        thumb = f.read()
+                    thumb = safefile.read_shared(p["thumb"])
             except OSError:
                 continue
             if img[:3] != b"\xff\xd8\xff":

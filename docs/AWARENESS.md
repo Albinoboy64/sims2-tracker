@@ -370,7 +370,7 @@ that depends on it listens.
 |---|---|---|
 | Game folders (`game_folder`) | `db.Store.add_instance` (a folder added or shown again), `update_instance` (turned on or off, hidden), the game copies routes (added, removed, chosen for a folder), and TS2 Extender's install, update, undo and crash recovery (`modinstall`) | the App (`forget_game_caches`, and the custom content check's game parts looked at again), the shared Downloads readings (dropped), the 3D index (checks its files again) |
 | Downloads (`downloads`) | Windows' own watch on each watched Downloads folder (`notices.WATCH`, any file added, removed, renamed or rewritten inside it), custom content changes (`modchanges`: set aside, install, rename, undo, crash recovery), and Studio's made items | the shared Downloads readings, the 3D index and through it every list made from it (hair, outfits, colour chips, textures, photo matching's lists, Scene's Try on and Downloads furniture) |
-| A save (`save`) | the watcher, after each save it reads | the page's neighbourhood list (through `/api/changes`) |
+| A save (`save`) | the watcher, once per neighbourhood after each save it reads (3 s after the last write; `played` says whether it was a save made in play, see below) | the page's neighbourhood list (through `/api/changes`) |
 | A made item (`made`) | `MadeFolder`, each time its record changes (before and after each file moves, for a save or an Undo) | the 3D index (with its Downloads notice) |
 | A Live link session (`live`) | `App.live_view`, when a lot visit starts or ends (a new lot, household or load time) | the App (the last visit kept at once) |
 
@@ -387,6 +387,24 @@ that depends on it listens.
 - **Page re-asks:** the neighbourhood list was asked for every 5 seconds; now when a save or the game folders change,
   and once a minute for the rest (backups made, free space).
 - `forget_game_caches` was called by hand in three routes; those routes now send the notice, and the App listens.
+
+**How the game writes a save** (research R7, `TS2Anthropometry\notes\r7_save_write_order.md`) and what the notice
+does about it:
+- The game swaps a package through two temp files (`TempDBSegmentPackedFile_*.tmp`, `RZ_*.tmp`), so for a moment the
+  package isn't there. The save stamp counts only `.package` files and the Characters and Storytelling folders, so
+  the temp files never count; a package missing for a moment makes that round skip the neighbourhood, never treat it
+  as gone; and a save that changes while it's read is read again.
+- A big neighbourhood's save takes 2-3 s, so the watcher now waits 3 s after the last write (was 1.5 s) and sends one
+  notice per neighbourhood.
+- Starting the game rewrites every neighbourhood. The notice's `played` is true only when the neighbourhood's main
+  package changed since the last read and it wasn't one of several rewritten within 5 s of each other.
+- The game's rename fails if another program holds the package open without delete sharing, and that package goes
+  unsaved. Every save read goes through `safefile.open_shared` (`dbpf.Package`, the hood picture, the 3D index,
+  lots, backups); the one plain `open()` left inside a live neighbourhood folder, the Storytelling pictures in
+  `db.Store.add_pictures`, now uses it too. Still plain, and lower risk (listed for later): `hoodversions.copy_tree`
+  (`shutil.copy2`, only with the game closed, but not checked again per file), and reads of Downloads files in
+  `ccdeps.downloads_index`, `ccscan.describe` and `read_package`, `modchanges.sha256` and `madefiles`, which the game
+  reads but never swaps.
 
 **Left as they are, with the reason:** the other timers in part C of the survey ask about jobs in progress (a
 backup, a check, an update), which a notice wouldn't make shorter; `poll()` already asks only for a save's stamp

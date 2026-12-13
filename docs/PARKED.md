@@ -66,6 +66,8 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   To check (found on the way, outside phase 5): sharing a made item reads `<data>\made\manifest.json`
   (`studio_server._share_made_rows`, `sharing.plan_for`), but `MadeFolder` keeps the record per game under
   `<data>\studio\games\<id>\made\`, so a share may not find the item's record.
+  Also to check (R7, lower risk): plain opens without delete sharing in `hoodversions.copy_tree` (game closed, not
+  checked again per file) and Downloads reads in `ccdeps`, `ccscan`, `modchanges.sha256`, `madefiles` (AWARENESS.md part 4).
 
 ## Speed check on a big copy (phase 4.2, 13 Dec 2026)
 
