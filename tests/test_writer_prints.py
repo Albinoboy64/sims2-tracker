@@ -1,0 +1,74 @@
+"""Fingerprints of what every Make for the game writer puts out (end plan 1.2): each writer is given the same made-up
+inputs its own tests use, and the whole package it makes is hashed. A change to any byte of any writer's output fails
+here, so a change to shared code (dbpf_write, paint, recolour's catalogue records) can't alter what goes into players'
+games unnoticed.
+
+After a change that is meant to alter an output, write the new fingerprints with
+    set S2T_PRINTS_UPDATE=1 && py -B -m unittest test_writer_prints
+and say in the commit which outputs changed and why. The saved Sim's print needs the Legacy Collection installed
+(S2T_TEST_GAME), as test_savedsim does; it's skipped where that isn't there."""
+import hashlib
+import json
+import os
+import unittest
+
+import helpers  # noqa: F401  (puts the repo on the path)
+
+PRINTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "writer_prints.json")
+
+try:
+    from studio import dbpf_write as w
+except ImportError:   # (a copy without the Studio)
+    w = None
+
+
+def outputs():
+    """{name: package bytes} for every writer, from fixed inputs."""
+    import test_furniture
+    import test_makeup
+    import test_recolour
+    from studio import recolour as rc
+    out = {
+        "recolour_hair": w.package_bytes(rc.make(test_recolour.FakeGame(), "2c17b74a:00000001", (40, 90, 220), "x")["resources"]),
+        "furniture_sofa": w.package_bytes(test_furniture.make()["resources"]),
+    }
+    for name, key in (("makeup_lipstick", test_makeup.LIP), ("makeup_brows", test_makeup.BROW),
+                      ("makeup_eyeliner", test_makeup.LINER), ("makeup_eyeshadow", test_makeup.SHADOW),
+                      ("eyes_green", test_makeup.EYE_G)):
+        out[name] = w.package_bytes(test_makeup.make(key)["resources"])
+    import test_savedsim
+    if test_savedsim.HAVE:
+        out["savedsim_adult_f"] = test_savedsim.build()["raw"]
+    return out
+
+
+@unittest.skipIf(w is None, "Studio isn't part of this copy")
+class WriterPrints(unittest.TestCase):
+    def test_every_writer_makes_the_same_bytes(self):
+        got = {k: hashlib.sha256(v).hexdigest() for k, v in outputs().items()}
+        if os.environ.get("S2T_PRINTS_UPDATE"):
+            kept = {}
+            if os.path.exists(PRINTS):
+                with open(PRINTS, encoding="utf-8") as f:
+                    kept = json.load(f)
+            kept.update(got)
+            with open(PRINTS, "w", encoding="utf-8", newline="\n") as f:
+                json.dump(dict(sorted(kept.items())), f, indent=1)
+                f.write("\n")
+        with open(PRINTS, encoding="utf-8") as f:
+            want = json.load(f)
+        for name, digest in got.items():
+            with self.subTest(writer=name):
+                self.assertIn(name, want, "a writer with no fingerprint yet: write them (see the top of this file)")
+                self.assertEqual(digest, want[name], f"{name}'s output changed")
+        self.assertGreaterEqual(len(got), 7, "every writer was made")
+
+    def test_a_one_byte_change_is_caught(self):
+        raw = bytearray(outputs()["makeup_lipstick"])
+        raw[len(raw) // 2] ^= 1
+        with open(PRINTS, encoding="utf-8") as f:
+            self.assertNotEqual(hashlib.sha256(raw).hexdigest(), json.load(f)["makeup_lipstick"])
+
+
+if __name__ == "__main__":
+    unittest.main()
