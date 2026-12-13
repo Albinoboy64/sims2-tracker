@@ -344,6 +344,80 @@
       k.refresh();
     }
   }
+  // (phase 3.4) Add to my video from the tracker's own 3D view (Faces' and Babies' bigger view): canvas is a WebGL
+  // canvas kept drawn (preserveDrawingBuffer) by its own requestAnimationFrame loop. secs > 0 draws that many seconds
+  // of its animation on the step clock, as Scene's clips are; otherwise a still picture held for hold seconds. Fitted
+  // into the clip's 1920×1080 frame on black, and put at the end of the video (id, or a new one). Gives {id, name},
+  // null when stopped; throws with what went wrong.
+  async function addFromCanvas({canvas, secs = 0, hold = 4, id = "", name = "", say = () => {}, job = {off: false}}) {
+    if (drawing) throw new Error("a clip is still being drawn");
+    drawing = true;
+    let vid = id, m = "", clock = null, enc = null;
+    const moving = secs > 0;
+    try {
+      if (moving && (typeof VideoEncoder === "undefined" || !await X().h264(CLIP_W, CLIP_H, FPS))) throw new Error("this window can't make video. A still picture still works");
+      if (!vid) vid = (await api("/api/studio/edit/save", {project: newProject()})).id;
+      const P = (await api(`/api/studio/edit/project?id=${vid}`)).project, len = moving ? Math.min(MAX_CLIP, secs) : hold;
+      if (P.clips.length >= 200) throw new Error("a video can have up to 200 clips, so remove one first");
+      if (P.clips.reduce((n, c) => n + (c.out - c.in), 0) + len > 600.5) throw new Error("a video can be up to 10 minutes long, so remove or shorten a clip first");
+      const out = Object.assign(document.createElement("canvas"), {width: CLIP_W, height: CLIP_H}), cx = out.getContext("2d");
+      const fit = () => {
+        const k = Math.min(CLIP_W / canvas.width, CLIP_H / canvas.height), w = canvas.width * k, h = canvas.height * k;
+        cx.fillStyle = "#000"; cx.fillRect(0, 0, CLIP_W, CLIP_H); cx.imageSmoothingQuality = "high";
+        cx.drawImage(canvas, (CLIP_W - w) / 2, (CLIP_H - h) / 2, w, h);
+        return out;
+      };
+      let clip;
+      if (!moving) {
+        fit();
+        const blob = await new Promise(r => out.toBlob(r, "image/jpeg", 0.92));
+        if (!blob) throw new Error("the picture came out empty");
+        m = (await api("/api/studio/edit/picture", {id: vid, data: X().b64(new Uint8Array(await blob.arrayBuffer()))})).m;
+        clip = {id: rid(), kind: "pic", m, name, len: 60, in: 0, out: len, cam: "in", vol: 1, sound: false};
+      } else {
+        const N = Math.max(1, Math.round(len * FPS)), head = X().head(), mdatAt = X().ftyp().length;
+        m = (await api("/api/studio/edit/media", {id: vid, op: "start", data: X().b64(head)})).m;
+        const send = b => api("/api/studio/edit/media", {id: vid, m, ...b});
+        let at = head.length;
+        const video0 = at;
+        enc = encoder(await X().h264(CLIP_W, CLIP_H, FPS));
+        clock = stepClock();
+        for (let tries = 0; !clock.queued && tries < 50; tries++) await clock.realFrame();   // (the view's next frame comes to this clock)
+        if (!clock.queued) throw new Error("the animation isn't playing");
+        let f = 0;
+        for (; f < N && !job.off; f++) {
+          await clock.settle();
+          clock.run(f ? 1000 / FPS : 0);
+          await enc.add(fit(), f);
+          if (enc.pendBytes >= PIECE) at = await sendBytes(send, enc.take(), at);
+          if (f % 10 === 0) say(100 * f / N);
+        }
+        clock.restore(); clock = null;
+        if (job.off) { await send({op: "drop"}).catch(() => {}); m = ""; return null; }
+        await enc.enc.flush();
+        if (enc.err) throw enc.err;
+        at = await sendBytes(send, enc.take(), at);
+        const {moov, mdatEnd} = X().moovFor({W: CLIP_W, H: CLIP_H, fps: FPS, durMs: Math.round(f * 1000 / FPS), sizes: enc.sizes, keys: enc.keys, video0, avcC: enc.avcC, sound: null, mdatAt});
+        await send({op: "add", at: mdatEnd, data: X().b64(moov)});
+        await send({op: "patch", at: mdatAt + 8, data: X().b64(X().u64(mdatEnd - mdatAt))});
+        await send({op: "end"});
+        const l = Math.round(f / FPS * 1000) / 1000;
+        clip = {id: rid(), kind: "vid", m, name, len: l, in: 0, out: l, cam: "none", vol: 1, sound: false};
+      }
+      const p = JSON.parse(JSON.stringify(P));
+      p.clips.push({...clip, join: {...p.join}});
+      await api("/api/studio/edit/save", {id: vid, project: p});
+      m = "";
+      return {id: vid, name: p.name};
+    } catch (e) {
+      if (m && moving) await api("/api/studio/edit/media", {id: vid, op: "drop", m}).catch(() => {});
+      throw e;
+    } finally {
+      if (clock) clock.restore();
+      if (enc) { try { enc.enc.close(); } catch {} }
+      drawing = false;
+    }
+  }
   const newProject = () => ({v: 1, name: "My video", join: {k: "xfade", d: 0.5}, start: "fade", end: "fade", size: "1080", clips: [], titles: [], sounds: []});
 
   // Add… > Saved scenes: the editor goes, the scene opens in Scene, and its timeline (or a still picture of it, when
@@ -626,5 +700,5 @@
     return (await send({op: "end", name: name || P.name})).file;
   }
 
-  window.StudioVideoMake = {addDialog, addFromScene, fromSavedScene, make, sceneChoices, stepClock, frameReader, fileInfo, uploadFile, mixSound, FPS};
+  window.StudioVideoMake = {addDialog, addFromScene, addFromCanvas, fromSavedScene, make, sceneChoices, stepClock, frameReader, fileInfo, uploadFile, mixSound, FPS};
 })();

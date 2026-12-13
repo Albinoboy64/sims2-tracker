@@ -410,6 +410,12 @@ Create parts) fill the window.
   out; at most 250,000 triangles of things on one lot. A tick box in the lot box, "Things on the lot", on for a new
   lot (scenes saved before keep their bare lot). Checked on the scratch copy: the coffee shop (208 things, 2 s) and
   a 4×3 house (301 things, 3 s) drawn in place and in their colours; the biggest lot (421 things) in 7 s. Read only.
+- **Phase 3.4** (Add to my video outside Scene; 13 Dec): with Studio on, the tracker's bigger 3D view (Faces and
+  Babies) has **Add to my video**: the view as it moves (its animation, face animation or turn) for 5 to 30 seconds,
+  or a still picture held 4 seconds, put at the end of a video or a new one. `videomake.addFromCanvas` plays the
+  view on the same step clock as Scene's clips, fits it into a 1920×1080 frame on black and writes it through the
+  `/api/studio/edit/*` routes. A moving view comes in as a video clip, so it has no Change it in Scene. The Photo
+  studio named in the plan was retired in Part 7, so the bigger view is the only place.
 - **Phase 3.5** (things in another thing's slot; 13 Dec): the game saves a lamp on an end table, a microwave on a
   counter or a computer on a desk at (0, 0, 0) with no turn (research E5). Its state record (XOBJ 0x584F424A or XMTO
   0x584D544F, same instance) holds the container's id at field 2 and the slot at field 3 (`lot_state_slot`), and

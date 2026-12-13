@@ -911,6 +911,7 @@ dialog.ask .ask-body .warnbox { background: var(--warn-soft); color: var(--ink);
 dialog.ask .ask-field { display: block; font-weight: 600; margin: 4px 0 4px; }
 dialog.ask .ask-field input { display: block; width: 100%; margin-top: 4px; font: inherit; font-weight: 400; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--ink); }
 dialog.ask .ask-field input:focus { border-color: var(--accent); }
+dialog.ask .ask-field select { display: block; width: 100%; margin-top: 4px; font: inherit; font-weight: 400; }
 dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .btn.danger-fill { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
 .btn.danger-fill:hover:not(:disabled) { color: var(--on-danger); filter: brightness(1.08); border-color: var(--danger); }
@@ -8330,6 +8331,35 @@ function f3dRevive() {
   f3dRevivals.push(now);
   return true;
 }
+/* (Phase 3.4) Add to my video from the bigger view: what to add (the moving view for a few seconds, or a still
+   picture) and which video, then Studio's video maker draws it at the end of that video. */
+const f3dJs = new Map();
+const f3dScript = src => f3dJs.get(src) || f3dJs.set(src, new Promise((ok, no) => document.head.appendChild(Object.assign(document.createElement("script"), {src, onload: ok, onerror: () => { f3dJs.delete(src); no(new Error("its files didn't load")); }})))).get(src);
+async function f3dToVideo(cv, title, moving) {
+  if (!window.Studio) return;
+  let videos = [];
+  try { videos = (await api("/api/studio/edit/list")).videos || []; } catch {}
+  let what = moving ? "10" : "still", vid = videos[0]?.id || "";
+  const html = `<label class="ask-field"><span>What to add</span><select id="f3dVWhat">`
+      + (moving ? [5, 10, 15, 20, 30].map(n => `<option value="${n}"${n === 10 ? " selected" : ""}>This view as it moves, ${n} seconds</option>`).join("") : "")
+      + `<option value="still"${moving ? "" : " selected"}>This picture, held for 4 seconds</option></select></label>`
+    + `<label class="ask-field"><span>Add it to</span><select id="f3dVVid">${videos.map(v => `<option value="${esc(v.id)}">${esc(v.name)}</option>`).join("")}<option value="">A new video</option></select></label>`
+    + `<p class="hint">It goes at the end of the video, as a 1920×1080 clip. Open the video afterwards to move or trim it.</p>`;
+  const pick = e => { if (e.target.id === "f3dVWhat") what = e.target.value; if (e.target.id === "f3dVVid") vid = e.target.value; };
+  document.addEventListener("change", pick);
+  const yes = await ask({title: "Add to my video", html, ok: "Add it"});
+  document.removeEventListener("change", pick);
+  if (!yes) return;
+  const btn = $("#f3dBigVideo");
+  if (btn) btn.disabled = true;
+  try {
+    await f3dScript("/studio/mp4write.js"); await f3dScript("/studio/videomake.js");
+    toast(what === "still" ? "Adding the picture to your video…" : "Drawing the clip: keep this view open", false, 4000);
+    const got = await window.StudioVideoMake.addFromCanvas({canvas: cv, secs: what === "still" ? 0 : +what, id: vid, name: String(title || "3D view").slice(0, 80)});
+    if (got) toast(`Added to ${got.name}`, false, 8000, {action: {label: "Open the video", run: () => Studio.open("videos", {videos: got.id})}});
+  } catch (e) { toast(couldnt("add it to your video", e), true); }
+  finally { if (btn?.isConnected) btn.disabled = false; }
+}
 function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
   // Drawn at the size it shows on screen (times the display's scaling, at least 264 px wide), not stretched.
   const dpr = Math.min(3, window.devicePixelRatio || 1);
@@ -8837,7 +8867,8 @@ function f3dBig(d, A, B, key) {
         + (faceErr ? `<p class="hint" role="alert">${esc(faceErr)}</p>` : "") + `</section>` : "")
       + (wholeErr ? `<p class="hint" role="alert" style="margin:0">${esc(wholeErr)}</p>` : "")
       + `<div class="f3d-big-end">` + (ref ? `<p class="hint" style="margin:0">Real sizes is on: every face is drawn to the same scale.</p>` : "")
-      + `<button type="button" class="btn small" id="f3dBigSave" title="Save this face as a picture in your Downloads folder">Save picture</button></div></div></div>`;
+      + `<button type="button" class="btn small" id="f3dBigSave" title="Save this face as a picture in your Downloads folder">Save picture</button>`
+      + (window.Studio ? `<button type="button" class="btn small" id="f3dBigVideo" title="Put this view into one of your Studio videos">Add to my video</button>` : "") + `</div></div></div>`;
     const cv = $("#f3dBigCv");
     f3dBigView = stage ? f3dView(cv, stage, ref, () => $("#f3dBigWait")?.remove(), {whole, roomy: !!(animKey && stage.anim)}) : null;
     if (f3dBigView && animKey && stage.anim) {
@@ -8920,6 +8951,8 @@ function f3dBig(d, A, B, key) {
       if (!closed) show();
     });
     if (spinning) spinOn();
+    // (phase 3.4) Studio on: this view, still or moving, into one of the player's videos (videomake.js draws it)
+    if ($("#f3dBigVideo")) $("#f3dBigVideo").onclick = () => f3dToVideo(cv, it.title, !!((animKey && stage?.anim) || faceKey || spinning));
     $("#f3dBigSave").onclick = () => cv.toBlob(blob => {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);

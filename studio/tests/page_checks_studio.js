@@ -1394,6 +1394,25 @@
       key("Escape", q("#veDialog"));
       await until(() => q("#veDialog").hidden, "the Add box to close");
     });
+    await check("Studio: phase 3.4: Add to my video from a 3D view outside Scene", async () => {
+      await StudioScene.kit.veLoad();
+      const vm = window.StudioVideoMake, cv = Object.assign(document.createElement("canvas"), {width: 264, height: 320}), g = cv.getContext("2d");
+      let shade = 0, on = true;
+      const tick = () => { if (!on) return; g.fillStyle = `rgb(${shade = (shade + 9) % 255},80,120)`; g.fillRect(0, 0, 264, 320); requestAnimationFrame(tick); };
+      tick();
+      try {
+        const still = await vm.addFromCanvas({canvas: cv, secs: 0, hold: 3, id: veId, name: "A face"});
+        eq(still.id, veId, "into the video asked for");
+        let P = (await api(`/api/studio/edit/project?id=${veId}`)).project, c = P.clips.at(-1);
+        eq([c.kind, c.out, c.name], ["pic", 3, "A face"], "a still picture, held 3 seconds, at the end");
+        if (typeof VideoEncoder !== "undefined" && await window.StudioMp4.h264(1920, 1080, 30)) {
+          await vm.addFromCanvas({canvas: cv, secs: 0.5, id: veId, name: "Moving"});
+          P = (await api(`/api/studio/edit/project?id=${veId}`)).project; c = P.clips.at(-1);
+          eq([c.kind, c.len, c.sound], ["vid", 0.5, false], "half a second of the moving view, as a video clip");
+          ok(performance.now !== undefined && !Object.prototype.hasOwnProperty.call(performance, "now"), "the page's own clock is back");
+        }
+      } finally { on = false; }
+    });
     await check("Studio: 1.07 video editor closes cleanly back to Scene", async () => {
       if (!StudioVideos.isOpen) await StudioVideos.open({id: veId});
       key("Escape", q("#studioVideos"));
