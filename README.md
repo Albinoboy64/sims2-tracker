@@ -1269,6 +1269,14 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 - **Career or Lifetime Want names say "Unknown" after installing a pack:**
   close the tracker and open it again. It notices new packs and reads the
   names from your game again.
+- **Asking someone for help:** **Copy details for help** (under Look after, and on
+  every error message) shows a short report: the tracker's version, your Windows
+  version, the editions of the game it found, whether Studio is on, the last
+  error and the last 40 lines of its log. User names, folder paths, neighbourhood,
+  household, Sim and file names are swapped for stand-ins such as `<user>`,
+  `<Sim 2>` or `<file 1>.package` (the game's own folder and file names stay, as
+  they help). Nothing is copied until you press **Copy**, and nothing is sent
+  anywhere.
 
 ---
 

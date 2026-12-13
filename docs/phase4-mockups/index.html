@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Phase 4 mock-ups: copy details for help, sharing from Studio</title>
+<style>
+:root { --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; --bg: #f3f3f3; --panel: #fff; --panel-2: #fbfbfb;
+  --ink: #1b1b1b; --muted: #5c5c5c; --line: #e0e0e0; --accent: #237a34; --accent-strong: #1b6e2c; --accent-soft: #e5f4e8;
+  --warn: #b54708; --warn-soft: #fff3e2; --radius: 8px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: .875rem/1.45 var(--font); }
+main { max-width: 980px; margin: 0 auto; padding: 24px 20px 60px; }
+h1 { font-size: 1.5rem; margin: 0 0 4px; font-weight: 600; }
+h2 { font-size: 1.25rem; margin: 40px 0 4px; font-weight: 600; }
+.note { color: var(--muted); max-width: 80ch; margin: 4px 0 14px; }
+.frame { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; }
+.btn { display: inline-flex; align-items: center; border: 1px solid #d1d1d1; background: var(--panel); border-radius: 4px; padding: 4px 10px;
+  font: inherit; color: var(--ink); white-space: nowrap; cursor: default; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.link { border: 0; background: none; color: var(--accent-strong); padding: 4px 6px; }
+.row { display: grid; grid-template-columns: 8.5em 1fr auto; gap: 12px; align-items: start; padding: 9px 0; border-top: 1px solid var(--line); }
+.row:first-of-type { border-top: 0; }
+.row .when { color: var(--muted); }
+.row .from { color: var(--muted); font-size: .8rem; }
+.row p { margin: 1px 0; }
+.row.undone { color: var(--muted); }
+.set { border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 12px 8px; margin: 6px 0 10px; background: var(--panel-2); }
+.set .head { display: flex; gap: 8px; align-items: center; padding: 6px 0; flex-wrap: wrap; }
+.set .head b { margin-right: auto; }
+.set .row { grid-template-columns: 8.5em 1fr; }
+.banner { padding: 10px 14px; border-radius: var(--radius); background: var(--warn-soft); color: var(--warn); margin: 10px 0; }
+.banner p { margin: 2px 0; }
+.dialog { max-width: 520px; background: var(--panel); border-radius: 12px; box-shadow: 0 16px 40px rgba(0,0,0,.18), 0 0 4px rgba(0,0,0,.1); padding: 20px 22px; }
+.dialog h3 { margin: 0 0 8px; font-size: 1.1rem; font-weight: 600; }
+.dialog .end { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+.side { display: grid; grid-template-columns: 1fr 300px; gap: 16px; }
+.pane { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+.pane h4 { margin: 0 0 6px; font-size: .95rem; }
+.pane label { display: block; margin: 8px 0 2px; }
+.pane select { font: inherit; padding: 3px 6px; width: 100%; }
+.small { font-size: .8rem; color: var(--muted); }
+.tag { display: inline-block; font-size: .78rem; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-strong); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.qs { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 18px; }
+.qs li { margin: 6px 0; }
+pre.box { background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; font: .78rem/1.4 Consolas, monospace; max-height: 260px; overflow: auto; white-space: pre-wrap; margin: 6px 0; }
+.chk { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }
+.list { margin: 4px 0 8px; padding-left: 18px; }
+.list li { margin: 2px 0; }
+.muted { color: var(--muted); }
+h4.sub { margin: 12px 0 2px; font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>Phase 4 mock-ups</h1>
+<p class="note">Two windows the player sees: <b>Copy details for help</b> and <b>sharing from Studio</b> (sharing one thing, opening a friend's file, and exporting all your Studio work). The questions are at the end. Until they're answered, these choices are what gets built.</p>
+
+<h2>1. Copy details for help</h2>
+<p class="note">Opened from a new <b>Copy details for help</b> button at the foot of Look after, and from a <b>Copy details</b> link on every error message that stays until closed. Nothing is copied until the player presses Copy, and the text they see is exactly what gets copied.</p>
+<div class="dialog">
+  <h3>Details for help</h3>
+  <p>This is what will be copied. Names and folders are swapped for stand-ins like <code>&lt;user&gt;</code>, <code>&lt;Sim 2&gt;</code> and <code>&lt;neighbourhood 1&gt;</code>. Read it through before you share it.</p>
+  <pre class="box">Sims 2 Tracker 7.92 (portable)
+Windows 11 Home 24H2 (10.0.26100), 64-bit
+Editions found: Ultimate Collection, Legacy Collection
+Studio: on
+Live link: installed (bridge 20)
+Last error (13 Dec 14:02): Couldn't read &lt;neighbourhood 1&gt;: the file &lt;file 3&gt; is damaged.
+
+Recent log lines (40):
+2026-12-13 14:01:57 INFO Reading &lt;neighbourhood 1&gt; from &lt;game folder&gt;\Neighborhoods\&lt;folder 1&gt;
+2026-12-13 14:01:58 WARNING Skipped &lt;Sim 2&gt;'s memories: unexpected end of data
+2026-12-13 14:02:01 ERROR Couldn't read &lt;file 3&gt; in &lt;user folder&gt;\Downloads\&lt;folder 2&gt;
+...</pre>
+  <label class="chk"><input type="checkbox" checked> <span>Include recent log lines</span></label>
+  <div class="end"><button class="btn">Close</button><button class="btn primary">Copy</button></div>
+</div>
+<p class="note">After Copy: the message "Copied" at the bottom. The stand-ins are numbered within one copy, so the same Sim is always <code>&lt;Sim 2&gt;</code> in it. The game's own folder and file names (<code>Neighborhoods</code>, <code>Downloads</code>, <code>Sims2EP9.exe</code>, <code>Neighborhood.package</code>) are kept because they help. Anything that looks like an email address is removed too.</p>
+<div class="dialog" style="margin-top:14px">
+  <h3>Couldn't read this neighbourhood</h3>
+  <p>Couldn't read Pleasantview: a file in its folder is damaged. Try again.</p>
+  <div class="end"><button class="btn link">Copy details</button><button class="btn">Close</button></div>
+</div>
+
+<h2>2. Sharing one thing from Studio</h2>
+<p class="note">A <b>Share</b> button beside each saved scene, photo Sim and video project, and on each item in Make for the game's <b>You've made</b> list. The file is one <code>.s2tshare</code> file (a zip inside) saved to your Downloads folder by the browser.</p>
+<div class="two">
+<div class="dialog">
+  <h3>Share "Beach day"</h3>
+  <p>A scene to send to a friend who also has the tracker.</p>
+  <h4 class="sub">In the file</h4>
+  <ul class="list">
+    <li>The scene: 4 Sims, 12 pieces of furniture, 6 poses</li>
+    <li>2 photo Sims it uses: Anna, Ben (their faces as Sims, not the photos)</li>
+    <li>1 made item it uses: a sofa colour</li>
+  </ul>
+  <h4 class="sub">Left out</h4>
+  <ul class="list">
+    <li>2 Sims from your neighbourhood: your friend sees their names and can pick their own Sims instead</li>
+    <li>Custom content from your Downloads: listed by name, so your friend can find it</li>
+  </ul>
+  <h4 class="sub">Photos and video of real people</h4>
+  <label class="chk"><input type="checkbox"> <span>Include Anna's kept photo</span></label>
+  <label class="chk"><input type="checkbox"> <span>Include the background picture</span></label>
+  <p class="small">Left out unless you tick them. Only send someone's photo if they're happy for you to.</p>
+  <p class="small">About 340 KB.</p>
+  <div class="end"><button class="btn">Cancel</button><button class="btn primary">Save the file</button></div>
+</div>
+<div class="pane">
+  <h4>What each kind carries</h4>
+  <ul class="list">
+    <li><b>Photo Sim</b>: the face, colours, hair and clothes choices. The kept photo only if ticked.</li>
+    <li><b>Scene</b>: Sims, furniture, poses and movement, plus the photo Sims and made items it uses.</li>
+    <li><b>Made items</b>: the packages, checked again as they go into the file.</li>
+    <li><b>Video project</b>: the edit, titles and scenes. Video files, pictures and your own music only if ticked.</li>
+  </ul>
+  <p class="small">Never in the file: your user name, folder paths, the tracker's notes or anything from your saves.</p>
+</div>
+</div>
+
+<h2>3. Opening a friend's file</h2>
+<p class="note"><b>Open a shared file</b> in Studio's menu. The tracker reads it with limits on size (500 MB) and number of files (2,000), and refuses anything damaged or not made by the tracker, saying why. Nothing is added until the player presses Add.</p>
+<div class="two">
+<div class="dialog">
+  <h3>Open "Beach day"</h3>
+  <p>A scene shared from Sims 2 Tracker 7.92.</p>
+  <h4 class="sub">Will be added to your Studio</h4>
+  <ul class="list">
+    <li>The scene "Beach day"</li>
+    <li>2 photo Sims: Anna, Ben</li>
+  </ul>
+  <h4 class="sub">Not on this PC</h4>
+  <ul class="list">
+    <li>Sims from your friend's neighbourhood: Don Lothario, Cassandra Goth. They're shown as plain stand-ins; pick your own Sims for them in the scene.</li>
+    <li>Custom hair "Wavy bob by Example" from their Downloads: the closest of yours is used.</li>
+  </ul>
+  <h4 class="sub">Made items for your game</h4>
+  <p>1 sofa colour. It's checked like everything Studio makes, and goes into your game only when you press <b>Put in the game</b> in Make for the game, with Undo.</p>
+  <div class="end"><button class="btn">Cancel</button><button class="btn primary">Add to my Studio</button></div>
+</div>
+<div class="dialog">
+  <h3>Put in the game</h3>
+  <p>1 shared sofa colour from "Beach day".</p>
+  <ul class="list">
+    <li>Checked: passed</li>
+    <li>Its ID matched something in your Downloads, so it was given a new one</li>
+  </ul>
+  <p>It goes into <code>Downloads\Sims 2 Tracker made</code>. Close the game first. It's listed in Changes to your game, where Undo takes it out again.</p>
+  <div class="end"><button class="btn">Cancel</button><button class="btn primary">Put in the game</button></div>
+</div>
+</div>
+
+<h2>4. Export all my Studio work</h2>
+<p class="note">In Versions &amp; backups, under the tracker's own data. One file in the same format, for moving to another PC or keeping safe. Opening it on the new PC adds everything that isn't there already. Separately, the tracker's daily data copies now include a copy of Studio's work (without big video files).</p>
+<div class="dialog">
+  <h3>Export all my Studio work</h3>
+  <ul class="list">
+    <li>38 saved scenes, 12 photo Sims, 40 poses</li>
+    <li>3 video projects and 2 music videos</li>
+    <li>The record of 15 made items (and the items themselves)</li>
+  </ul>
+  <label class="chk"><input type="checkbox" checked> <span>Include video files, kept photos and pictures (2.1 GB)</span></label>
+  <p class="small">This file is for you. It holds your own photos, so don't send it to others; use Share for that.</p>
+  <div class="end"><button class="btn">Cancel</button><button class="btn primary">Save the file</button></div>
+</div>
+
+<h2>Questions</h2>
+<ol class="qs">
+  <li>Copy details: a button at the foot of Look after, plus a link on error messages. Or somewhere else?</li>
+  <li>The file ending <code>.s2tshare</code> (a zip inside), or plain <code>.zip</code> so it's easy to email?</li>
+  <li>Sims from the sender's neighbourhood in a shared scene: listed by name and drawn as stand-ins (as shown), or carried along with their looks so the friend sees them as they were?</li>
+  <li>Export all: include video files and photos by default (ticked, as shown)?</li>
+</ol>
+</main>
+</body>
+</html>

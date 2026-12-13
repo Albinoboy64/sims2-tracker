@@ -587,6 +587,7 @@ body.stopped #main, body.stopped #drawer, body.stopped #rail { opacity: .55; fil
 .toast.bad { background: var(--danger); color: var(--on-danger); }
 .toast button { border: 0; background: transparent; color: inherit; border-radius: var(--r-sm); min-height: 28px; padding: 2px 10px; font-weight: 600; }
 .toast .toast-act { text-decoration: underline; }
+.toast .toast-help { text-decoration: underline; font-weight: 400; }
 .toast .toast-x { padding: 2px 8px; opacity: .8; }
 .toast button:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
 
@@ -907,6 +908,9 @@ dialog.ask .ask-body { min-height: 0; overflow-y: auto; }   /* a long dialog scr
 dialog.ask:has(.tour-list) { width: min(720px, calc(100vw - 32px)); }
 dialog.ask h2 { margin: 0 0 10px; font-size: 1.25rem; }
 dialog.ask .ask-body p, dialog.ask .ask-body .ask-p { margin: 0 0 10px; }
+dialog.help-det { width: min(640px, calc(100vw - 32px)); }
+dialog.help-det textarea { display: block; width: 100%; box-sizing: border-box; height: 300px; resize: vertical; font: .78rem/1.4 Consolas, "Cascadia Mono", monospace; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--ink); white-space: pre; }
+dialog.help-det .chk { display: flex; gap: 8px; align-items: center; margin: 8px 0 0; }
 dialog.ask .ask-body .warnbox { background: var(--warn-soft); color: var(--ink); border-radius: 8px; padding: 8px 10px; }
 dialog.ask .ask-field { display: block; font-weight: 600; margin: 4px 0 4px; }
 dialog.ask .ask-field input { display: block; width: 100%; margin-top: 4px; font: inherit; font-weight: 400; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--ink); }
@@ -1825,6 +1829,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
       <button class="rail-item" id="stabBtn" type="button" data-also="crash crashes pink soup unstable graphics memory texture" title="Why the game crashed, pink soup and graphics memory"><span class="ic-slot" data-ic="heart_pulse" aria-hidden="true"></span><span class="lbl">Game stability</span></button>
       <button class="rail-item" id="chgBtn" type="button" data-also="undo changes installed mods live link made" title="Everything the tracker changed in your game, with Undo"><span class="ic-slot" data-ic="history" aria-hidden="true"></span><span class="lbl">Changes to your game</span></button>
       <button class="rail-item" id="verBtn" type="button" title="Back up, switch to another version, or restore a backup"><span class="ic-slot" data-ic="archive" aria-hidden="true"></span><span class="lbl">Versions &amp; backups</span><kbd aria-hidden="true">V</kbd></button>
+      <button class="rail-item" id="helpDetBtn" type="button" data-also="report problem support log details" title="Details to paste when asking for help, names hidden"><span class="ic-slot" data-ic="copy" aria-hidden="true"></span><span class="lbl">Copy details for help</span></button>
     </div>
   </nav>
   <div class="ctx export-menu" id="exportMenu" role="menu" aria-label="Export" hidden>
@@ -1992,6 +1997,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
 </div>
 <div class="toasts" id="toast" role="status" aria-live="polite"></div>
 <dialog class="ask" id="ask" aria-labelledby="askTitle"></dialog>
+<dialog class="ask help-det" id="helpDet" aria-labelledby="helpDetTitle"></dialog>
 
 <script>
 "use strict";
@@ -2113,7 +2119,7 @@ function errorCard(title, e, retry, small = false) {
   RETRY.set(id, retry);
   const why = String(e?.message || e || "").replace(/[.\s]*$/, "");
   return `<div class="empty err-card${small ? " small" : ""}" role="alert"><h2>${esc(title)}</h2>${why ? `<p>${esc(why)}.</p>` : ""}`
-    + `<button class="btn small" type="button" data-retry="${id}">Try again</button></div>`;
+    + `<button class="btn small" type="button" data-retry="${id}">Try again</button> <button class="btn small link" type="button" data-help-details="${esc(title + (why ? ": " + why : ""))}">Copy details</button></div>`;
 }
 document.addEventListener("click", e => {
   const b = e.target.closest?.("[data-retry]"), run = b && RETRY.get(b.dataset.retry);
@@ -2147,6 +2153,12 @@ function toast(msg, bad, ms, opts = {}) {
     b.type = "button"; b.className = "toast-act"; b.textContent = opts.action.label;
     b.onclick = () => { close(); opts.action.run(); };
     t.append(b);
+  }
+  if (bad && !opts.noDetails) {   // (phase 4.1) every error can give its details for help; the message stays
+    const h = document.createElement("button");
+    h.type = "button"; h.className = "toast-help"; h.textContent = "Copy details";
+    h.onclick = () => helpDetails(String(msg));
+    t.append(h);
   }
   const x = document.createElement("button");
   x.type = "button"; x.className = "toast-x"; x.textContent = "✕"; x.title = "Close"; x.setAttribute("aria-label", "Close this message");
@@ -10473,6 +10485,43 @@ const undoToast = (msg, run) => { const hoodThen = current, nameThen = data?.nam
   toast(msg, false, 8000, {action: {label: "Undo", run: async () => {
     if (current !== hoodThen) return toast(`That change was in ${nameThen}. Switch back to it to change it again.`, true);
     try { await run(); } catch (e) { toast(couldnt("undo that", e), true); } }}}); };
+/* (phase 4.1) Copy details for help: the report the tracker makes, names and folders already swapped for stand-ins,
+   shown in full and copied only on Copy. err: the message the player was looking at, if any. */
+let helpDetErr = "", helpDetFrom = null;
+async function helpDetails(err = "") {
+  const d = $("#helpDet");
+  helpDetErr = String(err || "").slice(0, 2000);
+  d.innerHTML = `<form><h2 id="helpDetTitle">Details for help</h2><div class="ask-body">`
+    + `<p>This is what will be copied. Names and folders are swapped for stand-ins like &lt;user&gt;, &lt;Sim 2&gt; and &lt;neighbourhood 1&gt;. Read it through before you share it.</p>`
+    + `<textarea id="helpDetText" readonly aria-label="The details that will be copied" spellcheck="false">Getting the details…</textarea>`
+    + `<label class="chk"><input type="checkbox" id="helpDetLog" checked> Include recent log lines</label></div>`
+    + `<div class="ask-btns"><button type="button" class="btn" id="helpDetNo">Close</button><button type="submit" class="btn primary" id="helpDetOk" disabled>Copy</button></div></form>`;
+  const ta = $("#helpDetText"), okb = $("#helpDetOk");
+  const load = async () => {
+    okb.disabled = true; ta.value = "Getting the details…";
+    try { ta.value = (await api("/api/helpdetails", {error: helpDetErr, log: $("#helpDetLog").checked})).text; okb.disabled = false; }
+    catch (e) { ta.value = couldnt("get the details", e); }
+  };
+  $("#helpDetLog").onchange = load;
+  $("#helpDetNo").onclick = () => d.close();
+  d.querySelector("form").onsubmit = async e => {
+    e.preventDefault();
+    if (okb.disabled) return;
+    try { await navigator.clipboard.writeText(ta.value); d.close(); toast("Copied"); }
+    catch { ta.focus(); ta.select(); toast("Couldn't copy: the text is selected, so press Ctrl+C.", true, 0, {noDetails: true}); }
+  };
+  if (!d.open) { helpDetFrom = document.activeElement; d.showModal(); }
+  okb.focus();
+  await load();
+  if (d.open) okb.focus();
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest?.("[data-help-details]");
+  if (b) helpDetails(b.dataset.helpDetails);
+});
+$("#helpDetBtn").onclick = () => helpDetails();
+$("#helpDet").addEventListener("close", () => { const f = helpDetFrom; helpDetFrom = null; if (f?.isConnected) f.focus(); });
+window.addEventListener("keydown", e => { if (e.key === "Escape" && $("#helpDet").open) { e.preventDefault(); e.stopPropagation(); $("#helpDet").close(); } }, true);
 function ask({title, html, ok, no, danger, input, mustType, blocked, info}) {
   return new Promise(resolve => {
     const d = $("#ask");

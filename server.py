@@ -65,6 +65,7 @@ import sims2data
 import madefiles
 import stability
 import gamechanges
+import helpdetails
 import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
@@ -4417,6 +4418,71 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": str(e)})
         return self._send(200, {"ok": True, "started": True})
 
+    def _help_details(self, error="", with_log=True):
+        """(phase 4.1) The Copy details for help report, through helpdetails' redactor: names from the tracker's own
+        records (Sims, households, neighbourhoods, game copies' labels, Studio's photo Sims and scenes) and the folders
+        it knows (game folders, save folders, its own) become numbered stand-ins."""
+        data_dir = self.watcher.data_dir
+        names = {"Sim": [], "household": [], "neighbourhood": [], "name": [], "user": []}
+        try:
+            with self.store.lock:
+                rows = self.store.conn.execute("SELECT data FROM sims").fetchall()
+                fams = self.store.conn.execute("SELECT name FROM families").fetchall()
+                hoods = self.store.conn.execute("SELECT name FROM hoods").fetchall()
+            for r in rows:
+                try:
+                    d = json.loads(r[0] or "{}")
+                except ValueError:
+                    continue
+                first, last = str(d.get("first") or "").strip(), str(d.get("last") or "").strip()
+                if first and last:
+                    names["Sim"].append(first + " " + last)
+                for n in (first, last):
+                    if len(n) >= 3:
+                        names["name"].append(n)
+            names["household"] += [r[0] for r in fams if r[0]]
+            names["neighbourhood"] += [r[0] for r in hoods if r[0]]
+        except Exception as e:  # noqa: BLE001 - a report is still made, just with fewer names hidden
+            log.warning("Copy details: couldn't read the names to hide: %s", e)
+        roots = {"tracker data": data_dir, "tracker folder": HERE}
+        try:
+            for n, i in enumerate(self.store.instances(), 1):
+                roots["save folder %d" % n] = i["path"]
+                if i.get("label"):
+                    names["name"].append(i["label"])
+        except Exception:  # noqa: BLE001
+            pass
+        editions = []
+        try:
+            for n, root in enumerate(discovery.cached_installs(), 1):
+                roots["game folder %d" % n] = root
+                editions.append(gamemods.edition_name(root))
+        except Exception:  # noqa: BLE001
+            pass
+        if STUDIO:
+            try:
+                sc = STUDIO._scenes(self)
+                names["name"] += [x.get("name") for x in sc.photo_sims()["sims"]] + [x.get("name") for x in sc.list()]
+            except Exception:  # noqa: BLE001
+                pass
+        home = os.path.expanduser("~")
+        if home and home != "~":
+            roots["user folder"] = home
+            names["user"].append(os.path.basename(home.rstrip("\\/")))
+        for k in ("USERNAME", "USER"):
+            if os.environ.get(k):
+                names["user"].append(os.environ[k])
+        red = helpdetails.Redactor(names, roots)
+        extra = {"Portable": "yes" if PORTABLE else "no"}
+        try:
+            vs = sorted({str(bridge.script_version(bridge.script_path(i["path"]))) for i in self.store.instances()
+                         if os.path.isfile(bridge.script_path(i["path"]))})
+            extra["Live link"] = ("bridge " + ", ".join(vs)) if vs else "not installed"
+        except Exception:  # noqa: BLE001
+            pass
+        return helpdetails.report(VERSION + (" (Studio %s)" % STUDIO.VERSION if STUDIO else ""), editions, bool(STUDIO), red,
+                                  os.path.join(data_dir, "tracker.log"), error, with_log, extra)
+
     def do_POST(self):
         if not self._trusted(write=True):
             return self._send(403, {"error": "forbidden"})
@@ -4456,6 +4522,8 @@ class Handler(BaseHTTPRequestHandler):
                     clip = lambda k, m: str(body.get(k) or "")[:m].replace("\r", " ")   # noqa: E731
                     log.warning("Page error (%s): %s\n%s", clip("where", 80), clip("message", 500), clip("stack", 2000))
                 return self._send(200, {"ok": True})
+            if path == "/api/helpdetails":   # (phase 4.1) Copy details for help: the text, shown before it's copied
+                return self._send(200, {"text": self._help_details(str(body.get("error") or "")[:2000], body.get("log", True) is not False)})
             if path == "/api/quit":   # only with this run's token: an older launcher's quit mustn't stop a newer tracker
                 if body.get("instance") != INSTANCE:
                     log.info("A request to close another copy of the tracker was ignored.")
