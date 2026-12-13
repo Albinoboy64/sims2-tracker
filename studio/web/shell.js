@@ -132,7 +132,7 @@
       if (!sc?.state?.open || !sc.state.scene) return;
       const doc = sc.sceneDoc();
       if (!doc.sims.length && !doc.items.length) return;
-      try { fetch("/api/studio/autosave", {method: "POST", keepalive: true, headers: {"Content-Type": "application/json"}, body: JSON.stringify({scene: doc})}); } catch {}
+      try { fetch("/api/studio/autosave", {method: "POST", keepalive: true, headers: {"Content-Type": "application/json"}, body: JSON.stringify({scene: doc})}).catch(() => {}); } catch {}   // (7.88: the window closing can cut it off; not an error)
     });
     let sizeT = 0;
     addEventListener("resize", () => { clearTimeout(sizeT); sizeT = setTimeout(() => store.set("studioWin", {w: outerWidth, h: outerHeight}), 400); });

@@ -68,7 +68,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.87"
+VERSION = "7.88"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -2511,6 +2511,19 @@ class Handler(BaseHTTPRequestHandler):
                     threading.Thread(target=self._face3d_warm, args=(planner,), daemon=True).start()
             state = "building"
         return {"state": state, "error": planner.install.error, "progress": planner.progress()}
+
+    def _planner_ready(self, planner, wait=300):
+        """True once the game's 3D files are read: starts the reading if needed and waits for it (up to wait
+        seconds), so a request made while they're read waits for them instead of failing (7.88: a photo Sim made
+        just after the tracker started said the files weren't ready). False if the reading failed or took longer."""
+        t0 = time.time()
+        while True:
+            st = self._planner_start(planner)
+            if st["state"] == "ready":
+                return True
+            if st["error"] or time.time() - t0 > wait:
+                return False
+            time.sleep(0.25)
 
     def _lookalikes(self, path):
         """Sims whose faces look like this Sim's (read-only). Works out every face in the neighbourhood the
