@@ -5950,7 +5950,7 @@
              + (MAKEUP[k]?.items || []).map(i => `<option value="${esc(i.tex)}"${!cmk[k] && sp.makeup?.[k] === i.tex ? " selected" : ""}>${esc(i.name)}</option>`).join("") + copt(cu?.makeup?.[k], cmk[k]) + `</select>`)).join("") + `</div>` : "");
         P.more += (ACC ? accHtml(sp) : "")
           + marksHtml(ph, sp);
-        P.face += (photoFitAge(ph) === "Adult" && (ph.distinctFit || ph.id) ? `<label class="sc-check" title="Their stand-out features made stronger, as the game's artists did"><input type="checkbox" id="scPhSims"${ph.sims ? " checked" : ""}> Sims-style face</label>` : "");
+        P.face += (photoFitAge(ph) === "Adult" && (ph.distinctFit || ph.id) ? `<label class="sc-check" title="Their stand-out features made stronger. Less like the photo."><input type="checkbox" id="scPhSims"${ph.sims ? " checked" : ""}> Bolder features, like a game Sim</label>` : "");
         P.wear += hairStyleHtml(sp) + outfitHtml(sp);
         P.face += (ph.L ? field("How closely to follow the photo", `<input type="range" id="scPhStrength" min="50" max="200" step="10" value="${Math.round(ph.strength * 100)}">`)
             + `<div class="sc-tools"><button type="button" class="btn small" id="scPhCloser" title="Tries more slider changes; about half a minute"${ph.finding ? " disabled" : ""}>Find a closer likeness</button></div>` : "")
