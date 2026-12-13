@@ -9,18 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 7.91 (13 Dec 2026).
-
-- Phase 4 (7.92):
-  - Copy details for help, under Look after and on every error message: a short report for asking for help, with names and folders swapped for stand-ins. It's shown in full before anything is copied.
-  - Share a photo Sim, a scene, a video or a made colour with a friend who has the tracker: one file, and you see what goes in first. Photos and video of real people go only if you tick them.
-  - Open a shared file in Scene, Videos, Make for the game or Versions & backups. It shows what's in it and what you're missing before anything is added, and made items go into your game only when you press Put in the game, with Undo.
-  - Studio's scenes, photo Sims, videos and made-items record are now in the daily copy of your data, and Export all my Studio work (Versions & backups, Storage) saves everything to take to another PC.
-- "The photo window shows their Sim in 3D: drag to turn them, or see the whole body."
-- "Add photos from other angles: side and angled photos help with the nose, chin and brow."
-- "Create a Sim guesses whether the photo shows a man or a woman, when it's clear."
-- "Extra photos that are blurred, dim or smiling say so, as they help less."
-- "A hair colour made from the photo is now worn by their Sim straight away."
+Everything waiting here went out in 7.84 to 7.92 (13 Dec 2026).
 
 - Phase 5 groundwork:
   - "Custom content you add, set aside or make shows in 3D faces and Studio straight away (it could take two minutes)."
