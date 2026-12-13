@@ -9,7 +9,20 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 7.90 (13 Dec 2026).
+Everything before phase 3 went out in 7.84 to 7.90 (13 Dec 2026). For 7.91 (phase 3):
+
+- Changes to your game, under Look after: everything the tracker changed in a game's folders in one list, newest
+  first, each with its own Undo.
+- Game stability shows the most memory the game used last session. Make for the game, mod installs and TS2 Extender
+  warn when it came close to the limit, with what usually helps.
+- Scene follows the game through the Live link: it opens on the household you're playing, with your selected Sim
+  picked, and Light and Weather "As in the game" take the game's own light for the hour and season, its rain and
+  snow, and snow lying on the ground. Restart the game once to load Live link 20.
+- In Scene's dances each Sim dances at their own dance skill from the save, and a Sim low on Energy in the game
+  looks tired.
+- Add to my video in the bigger 3D view (Studio on): the view as it moves, or a still picture, into one of your
+  videos.
+- Things on a lot that stand on other things (a lamp on a table, a computer on a desk) are drawn in their places.
 
 - "A custom skin is no longer suggested from a photo too dark to read the skin in."
 
@@ -164,6 +177,15 @@ None waiting.
   bare ones (0.70); earrings need 40 or more labelled photos to judge (0.70c has under 40).
 - **Look-alike scores on GameFaces:** left on the old face model (reason in STAGE_LEDGER, "3D plan B"); moving it
   re-ranks every pair and nothing measures whether the new order is better.
+
+## Waiting on the owner: phase 3.3's light against the game (13 Dec 2026)
+
+- **"As in the game" light checked against Legacy screenshots at four times of day:** built from the game's own
+  light tables (research E3), but how bright that comes out next to the game hasn't been compared. Needs a short
+  Legacy sitting with the owner at the PC (morning, noon, dusk, night on one lot, plus the same moments in Scene);
+  `GAME_LIGHT_SCALE` (0.5) in `studio/web/scene.js` is set from that. Snow and rain speed were checked on the scratch
+  copy only (heavy snow adds about half a millisecond a frame on this PC; at most 480 drops, half on Light quality),
+  not on a slow PC.
 
 ## Waiting on a later turn (3D plan C: lots)
 
