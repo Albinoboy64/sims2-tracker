@@ -27,7 +27,8 @@ def downloads_index(folder):
     """{"parts": {(group, instance): [file]}, "objects": {guid: [(file, name)]}} for a Downloads folder."""
     from dbpf import qfs_decompress
     parts, objects = {}, {}
-    for dp, _, fn in os.walk(folder):
+    import ccfolder   # (phase 5.5: the shared reading of the folder)
+    for dp, _, fn in ccfolder.reading(folder).walk():
         for f in fn:
             if not f.lower().endswith(".package"):
                 continue

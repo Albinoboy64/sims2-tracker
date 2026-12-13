@@ -14334,11 +14334,18 @@ async function poll() {
 setInterval(poll, 2500);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { lastPoll = 0; poll(); pollHoods(); } });
 setInterval(() => pollHoods(), 5000);
+let hoodsSeen = null, hoodsAt = 0;
 async function pollHoods() {   // pick up neighbourhoods and game folders that appear or go missing
   if (trackerClosed || document.hidden || hoodsPolling) return;
   hoodsPolling = true;
   try {
+    // (phase 5.4) the full list only when a save or the game folders changed (the change notices' stamps), and once a
+    // minute for the rest (backups made, space); before, every 5 seconds
+    const ch = await api("/api/changes").then(r => r.changes).catch(() => null);
+    const seen = ch ? ch.save + "/" + ch.game_folder : null;
+    if (seen !== null && seen === hoodsSeen && hoods.length && Date.now() - hoodsAt < 60e3) return;
     const res = await api("/api/hoods");
+    hoodsSeen = seen; hoodsAt = Date.now();
     showSpace(res.space); packsInstalled = res.packs || packsInstalled;
     pendingEmpty(res);
     if (!hoods.length) return res.hoods.length ? await loadHoods() : showWelcome(res.progress);   // await: a failure stays in here (PG9)

@@ -54,7 +54,9 @@ import threading
 import time
 import zlib
 
+import ccfolder
 import discovery
+import notices
 import safefile
 from dbpf import qfs_decompress as _qfs   # one decompressor for the whole tracker
 import dbpf as _dbpf
@@ -781,6 +783,9 @@ def install_for(location):
     return discovery.install_for(location)
 
 
+CC_RECHECK = 120   # seconds: how often a Downloads folder Windows isn't watching is looked at again for new custom content
+
+
 class Install:
     """Where each head, template, slider, texture and catalog hair part lives in the game's install."""
 
@@ -794,6 +799,8 @@ class Install:
         self.progress = 0.0      # 0..1 while the index is being built
         self.downloads = None    # the Downloads folder whose custom content is in the index
         self._checked = 0.0
+        self._seen = None        # (phase 5.4) the change notices' stamps when the index was last checked
+        self.on_new_index = []   # (phase 5.4) called with the new index each time it's made or read again
         self._lock = threading.Lock()
 
     def _packages(self):
@@ -807,24 +814,30 @@ class Install:
         return sorted(out)
 
     @staticmethod
-    def _cc_packages(folder):
-        """Every .package in a Downloads folder and its subfolders, in the order the game loads them."""
+    def _cc_packages(folder, got=None):
+        """Every .package in a Downloads folder and its subfolders, in the order the game loads them. From the shared
+        reading of the folder (ccfolder, phase 5.5), as its own os.walk gave it."""
         import loadorder
         out = []
         if folder and os.path.isdir(folder):
-            for dp, dn, fn in os.walk(folder):
-                out += [os.path.join(dp, f) for f in fn if f.lower().endswith(".package")]
+            out = [p for p in (got or ccfolder.reading(folder)).files() if p.lower().endswith(".package")]
         return sorted(out, key=lambda p: loadorder.key(os.path.relpath(p, folder)))   # (G8 follow-up 2)
 
     @staticmethod
-    def _sig(pkgs):
+    def _sig(pkgs, got=None):
+        """[[path, size, whole seconds]] of each package that's there; `got` (a ccfolder reading) stats its own files
+        once for everyone."""
         sig = []
         for p in pkgs:
             try:
-                st = os.stat(p); sig.append([p, st.st_size, int(st.st_mtime)])
+                st = got.stat(p) if got is not None and p.startswith(got.folder) else os.stat(p)
+                sig.append([p, st.st_size, int(st.st_mtime)])
             except OSError:
                 pass
         return sig
+
+    def _stamps(self):
+        return (notices.stamp(notices.DOWNLOADS), notices.stamp(notices.GAME_FOLDER), notices.stamp(notices.MADE))
 
     def ready(self, downloads=None):
         """The index (the game's files and, if given, the custom content in a Downloads folder), loading or
@@ -835,16 +848,22 @@ class Install:
             if folder is None and self.idx is None:
                 folder = self._kept_folder()   # (7.88: the warm-up at start names none)
             now = __import__("time").time()
-            if self.idx is not None and folder == self.downloads and now - self._checked < 120:   # new custom content: looked for every 2 minutes
+            # (phase 5.4) looked at again when a change notice says the game folders or Downloads changed; where Windows
+            # isn't watching the Downloads folder, every 2 minutes as before
+            same = self.idx is not None and folder == self.downloads and self._seen == self._stamps()
+            if same and now - self._checked < (notices.BACKSTOP if folder and notices.watched(folder) else CC_RECHECK):
                 return self.idx
             self.building = self.idx is None
             try:
+                seen = self._stamps()
                 pkgs = self._packages()
                 if not pkgs:
                     raise RuntimeError("The tracker couldn't find The Sims 2's install folder.")
-                cc = self._cc_packages(folder)
-                sig = self._sig(pkgs + cc) + [[folder or "", 0, 0]]
+                got = ccfolder.reading(folder) if folder and os.path.isdir(folder) else None
+                cc = self._cc_packages(folder, got)
+                sig = self._sig(pkgs + cc, got) + [[folder or "", 0, 0]]
                 self._checked = now
+                self._seen = seen
                 if self.idx is not None and self.idx.get("sig") == sig:
                     self.downloads = folder
                     return self.idx
@@ -854,6 +873,7 @@ class Install:
                     if cached.get("version") == INDEX_VERSION and cached.get("sig") == sig:
                         self.idx, self.downloads = cached, folder
                         self._keep_catalog(folder)
+                        self._tell_new()
                         return self.idx
                 except (OSError, ValueError):
                     pass
@@ -863,9 +883,19 @@ class Install:
                 safefile.write_json(self.cache, idx)
                 self.idx, self.downloads = idx, folder
                 self._keep_catalog(folder)
+                self._tell_new()
                 return self.idx
             finally:
                 self.building = False
+
+    def _tell_new(self):
+        """(phase 5.4) Everything made from the index (the 3D faces' hair lists and the rest) is made again from the
+        new one: each listener in on_new_index is told."""
+        for fn in list(self.on_new_index):
+            try:
+                fn(self.idx)
+            except Exception:  # noqa: BLE001
+                log.exception("3D faces: couldn't bring something up to date with the new index")
 
     def _kept_folder(self):
         """The Downloads folder the kept index was made with, if it's still there (else None). The tracker's warm-up
@@ -4408,6 +4438,21 @@ class Planner:
         self._lookalikes_dir = data_dir
         self.rig_file = os.path.join(data_dir, "face_rig.json")   # the game's face rig, read once (see rig)
         self.objects_file = os.path.join(data_dir, "face3d_objects.json")   # (7.80) the furniture index (see _objects)
+        self._made_from = None
+        self.install.on_new_index.append(self._index_changed)
+
+    def _index_changed(self, idx):
+        """(phase 5.4) The lists made from the index's hair and textures are made again from a new index (new or
+        changed custom content, a made recolour): before, they lasted until the 3D faces were let go. The same index
+        keeps them, so the children the Baby planner draws only change when the custom content does."""
+        if self._made_from is not None and self._made_from is not idx:
+            self._hair_names = None
+            for name in ("_hair_tex", "_hdb", "_photo_hdb", "_outfit_choices", "_swatches"):
+                self.__dict__.pop(name, None)
+            cache = getattr(getattr(self, "tex", None), "cache", None)
+            if hasattr(cache, "clear"):
+                cache.clear()   # (a custom texture changed under the same name)
+        self._made_from = idx
 
     def lookalikes(self):
         if self._lookalikes is None:

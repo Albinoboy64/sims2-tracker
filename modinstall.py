@@ -33,6 +33,7 @@ import urllib.request
 import zipfile
 import zlib
 
+import notices
 import safefile
 
 log = logging.getLogger("tracker")
@@ -253,6 +254,20 @@ def game_root_ok(root):
     return any(os.path.isfile(os.path.join(tsbin, n)) for n in ("Sims2EP9.exe", "Sims2.exe", "Sims2EP8.exe", "Sims2SP8.exe"))
 
 
+def _tells_game(method):
+    """(phase 5.4) After TS2 Extender is installed, updated or undone (or a change is finished after a crash), a change
+    notice for the game folders, so what's been read from them is read again."""
+    import functools
+
+    @functools.wraps(method)
+    def run(self, *a, **k):
+        try:
+            return method(self, *a, **k)
+        finally:
+            notices.notify(notices.GAME_FOLDER, why="extender " + method.__name__)
+    return run
+
+
 class Installer:
     """Getting ready (download, check, unpack, list the changes), then doing it (here or elevated), and Undo."""
 
@@ -415,6 +430,7 @@ class Installer:
         return plan
 
     # ----- step 2: do it -----
+    @_tells_game
     def apply(self, plan_id, answers=None):
         """Carry out a prepared plan. `answers`: {"loader": "keep"|"replace"}. Returns the result:
         {ok, backup, files:[{path, sha256}], error, declined}."""
@@ -446,6 +462,7 @@ class Installer:
             res["backup"] = os.path.basename(backup)
         return res
 
+    @_tells_game
     def undo(self, backup_name, game_root, user_dir):
         """Put back everything one install changed: restore the originals, remove what it added."""
         if not re.fullmatch(r"\d{8}-\d{6}", backup_name or ""):
@@ -503,6 +520,7 @@ class Installer:
                     continue
         return out
 
+    @_tells_game
     def recover(self):
         """At start: put back any install or undo a crash left halfway. Returns messages for the log. If the game
         folder needs administrator rights, the job stays pending (the Health Check offers to finish it)."""
@@ -521,6 +539,7 @@ class Installer:
             msgs.append("Put back an interrupted TS2 Extender change." if res.get("ok") else "Couldn't put back an interrupted TS2 Extender change: " + str(res.get("error")))
         return msgs
 
+    @_tells_game
     def finish_pending(self):
         """Finish putting back interrupted jobs, with administrator rights if needed (on the owner's click)."""
         for job_path, _ in self.pending():

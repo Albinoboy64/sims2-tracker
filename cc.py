@@ -14,6 +14,7 @@ import os
 import threading
 import time
 
+import ccfolder
 import dbpf
 import discovery
 import face3d
@@ -97,7 +98,8 @@ def scan_downloads(folder, progress=None):
     out = {"folder": folder, "exists": os.path.isdir(folder), "files": 0, "size": 0, "parts": {}, "unreadable": 0}
     if not out["exists"]:
         return out
-    paths = [os.path.join(dp, f) for dp, _, fn in os.walk(folder) for f in fn if f.lower().endswith(".package")]
+    got = ccfolder.reading(folder)   # (phase 5.5: the shared reading of the folder)
+    paths = [p for p in got.files() if p.lower().endswith(".package")]
     key = os.path.normcase(os.path.realpath(folder))
     with _DL_LOCK:
         seen = dict(_DL_SEEN.get(key, {}))
@@ -107,7 +109,7 @@ def scan_downloads(folder, progress=None):
             progress(n / max(1, len(paths)))
         out["files"] += 1
         try:
-            st = os.stat(path)
+            st = got.stat(path)
         except OSError:
             out["unreadable"] += 1
             continue

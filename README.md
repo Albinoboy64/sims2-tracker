@@ -1158,6 +1158,12 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   that don't add to Rotation's Sim days, and "grew up about N days before the
   tracker" isn't shown for neighbourhoods it first read before then.
 
+- **New custom content on some drives:** the tracker asks Windows to tell it
+  when anything in a Downloads folder changes, so 3D faces and Studio show new
+  custom content straight away. Where Windows can't watch the folder (some
+  network drives, or more than 60 watched game folders), it's looked at again
+  every two minutes instead, as before.
+
 - **Long videos in Studio's video editor:** making a video from one long phone
   video cut into several clips reads the whole file again for each clip, so a
   video near the 10-minute limit can run the page out of memory. Splitting the

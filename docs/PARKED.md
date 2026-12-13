@@ -22,6 +22,9 @@ Everything waiting here went out in 7.84 to 7.91 (13 Dec 2026).
 - "Extra photos that are blurred, dim or smiling say so, as they help less."
 - "A hair colour made from the photo is now worn by their Sim straight away."
 
+- Phase 5 groundwork:
+  - "Custom content you add, set aside or make shows in 3D faces and Studio straight away (it could take two minutes)."
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;
@@ -67,6 +70,13 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   useful link built); one change notice in the code that every cache and view listens to; shared readings; one
   layout for both apps shown to the owner first; the in-app Help rewritten as a plain player's guide; a full audit
   and regression run.
+  Steps 1-5 done 13 Dec 2026 (docs/AWARENESS.md): the inventory, journeys, the awareness map with every cell's
+  outcome, the change notice (`notices.py`) and one shared Downloads reading (`ccfolder.py`). Waiting for the layout
+  step: proposals P1-P21 (players would see them; agree with the owner first) and the duplicates D2-D17 (step 7, "the
+  duplicates merged"; D11's week edge and D15's date format need the owner's pick).
+  To check (found on the way, outside phase 5): sharing a made item reads `<data>\made\manifest.json`
+  (`studio_server._share_made_rows`, `sharing.plan_for`), but `MadeFolder` keeps the record per game under
+  `<data>\studio\games\<id>\made\`, so a share may not find the item's record.
 
 ## Speed check on a big copy (phase 4.2, 13 Dec 2026)
 

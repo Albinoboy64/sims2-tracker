@@ -23,7 +23,9 @@ import shutil
 import threading
 import time
 
+import ccfolder
 import loadorder
+import notices
 import safefile
 
 ROOT_NAME = "Custom Content Changes"
@@ -70,8 +72,8 @@ def snapshot(downloads, progress=None, stop=None, cache=None):
     hasn't changed isn't read again (audit CS3). A throwaway: damaged, another folder's or the wrong shape, it's
     ignored. `progress(fraction)` is told how far it's got; `stop()` returning True raises InterruptedError."""
     found = []
-    for dp, dirs, files in os.walk(downloads):
-        dirs.sort(key=str.lower)
+    got = ccfolder.reading(downloads, fresh=True)   # (phase 5.5: the shared reading, made again now, as this is the record)
+    for dp, dirs, files in got.walk(dir_key=str.lower):
         found.extend(os.path.join(dp, f) for f in files)
     known = _load_hashes(cache, downloads) if cache else {}
     out, fresh = [], {}
@@ -84,7 +86,7 @@ def snapshot(downloads, progress=None, stop=None, cache=None):
             progress(k / max(1, len(found)))
         rel = os.path.relpath(full, downloads)
         try:
-            st = os.stat(full)
+            st = got.stat(full)
             old = known.get(rel)
             if (isinstance(old, list) and len(old) == 3 and old[0] == st.st_size and old[1] == st.st_mtime_ns
                     and isinstance(old[2], str) and len(old[2]) == 64):
@@ -124,6 +126,21 @@ def _move_checked(src, dst):
         raise OSError("The copy didn't match the original, so nothing was moved.")
     os.replace(tmp, dst)
     os.remove(src)
+
+
+def _tells(method):
+    """(phase 5.4) After a change to a Downloads folder (done, stopped or failed part way), a change notice for it, so
+    every reading of it is made again."""
+    import functools
+
+    @functools.wraps(method)
+    def run(self, inst, *a, **k):
+        try:
+            return method(self, inst, *a, **k)
+        finally:
+            downloads = a[0] if a and isinstance(a[0], str) else k.get("downloads")
+            notices.notify(notices.DOWNLOADS, folder=downloads, why=method.__name__)
+    return run
 
 
 def load_last_name(root, rel, others):
@@ -218,6 +235,7 @@ class Changes:
         os.replace(work, folder)   # the set only exists once its record of Downloads is complete
         return folder, state
 
+    @_tells
     def put_aside(self, inst, downloads, rels, reason="", progress=None, stop=None):
         """Move these files (paths inside Downloads) into the change set. Returns how many moved.
         `progress(fraction, text)`; `stop()` is honoured while Downloads is being recorded, before anything moves
@@ -269,6 +287,7 @@ class Changes:
         """Where a put-aside file is kept in the set (sets opened before v6.48 kept it at files/<path>)."""
         return os.path.join(folder, entry.get("kept") or os.path.join("files", entry["rel"]))
 
+    @_tells
     def install(self, inst, downloads, src, rel, reason=""):
         """Copy a new file into Downloads at `rel` (an update, or a new file of one). A file already there is
         put aside first, so Undo brings it back. Returns the path inside Downloads.
@@ -319,6 +338,7 @@ class Changes:
             self._save(folder, state)
             return rel
 
+    @_tells
     def rename(self, inst, downloads, rel, new_rel, reason=""):
         """Give a file in Downloads a new name (Load last). Undo gives it its old name back. Returns the new path."""
         root = os.path.realpath(downloads)
@@ -344,6 +364,7 @@ class Changes:
             self._save(folder, state)
             return new_rel
 
+    @_tells
     def undo(self, inst, progress=None):
         """Put back everything the open set moved, then compare Downloads with its record.
         Returns {"restored": n, "differences": [...]} and closes the set (its folder goes to the Recycle Bin).
@@ -438,6 +459,7 @@ class Changes:
                 state["asked_after"] = run_start
                 self._save(folder, state)
 
+    @_tells
     def recover(self, inst):
         """At start: finish a move a crash cut short (its file is in Downloads, the set or both)."""
         with self.lock:

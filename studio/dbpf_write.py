@@ -586,6 +586,9 @@ class MadeFolder:
             safefile.write_json(path, m, indent=1)
         except OSError as e:
             raise Refused(f"Couldn't {what}: the record of made files couldn't be written ({e.strerror or e}).") from None
+        import notices   # (phase 5.4: a made item added or undone; the record changes before and after each file moves)
+        notices.notify(notices.MADE, record=path, game=os.path.dirname(self.downloads))
+        notices.notify(notices.DOWNLOADS, folder=self.folder, why="made")
 
     def save(self, file_name, raw, world, what="the item", place="downloads", tag=None, kind=None):
         """Write a checked package as `file_name`.package. Returns its manifest record; raises Refused. What it

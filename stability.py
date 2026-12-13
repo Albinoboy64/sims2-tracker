@@ -690,8 +690,9 @@ def added_before(downloads, until, hours=24):
     if not downloads or until is None:
         return out
     start, seen, hits = until - hours * 3600, 0, []
-    for dp, dirs, files in os.walk(downloads):
-        dirs.sort()
+    import ccfolder   # (phase 5.5: the shared reading of the folder)
+    got = ccfolder.reading(downloads)
+    for dp, dirs, files in got.walk(dir_key=str):   # (str: the plain sort the old dirs.sort() made)
         for n in files:
             seen += 1
             if seen > MAX_FILES:
@@ -699,7 +700,7 @@ def added_before(downloads, until, hours=24):
                 break
             p = os.path.join(dp, n)
             try:
-                st = os.stat(p)
+                st = got.stat(p)
             except OSError:
                 continue
             # (end plan 1.4) a file moved in on the same drive keeps the time it was first made, but its change time is

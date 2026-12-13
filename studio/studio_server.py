@@ -7976,17 +7976,20 @@ def _saved_sim_world(install, downloads):
     from studio import cc_check, savedsim
     pkgs = savedsim.game_packages(install)
 
-    def stamp(paths):
+    import ccfolder   # (phase 5.5: the shared reading of Downloads, read again now, as this guards a write)
+    got = ccfolder.reading(downloads, fresh=True)
+
+    def stamp(paths, of=os.stat):
         out = []
         for p in paths:
             try:
-                st = os.stat(p)
+                st = of(p)
                 out.append((p, st.st_size, st.st_mtime_ns))
             except OSError:
                 out.append((p, -1, -1))
         return tuple(out)
-    dl = sorted(os.path.join(dp, f) for dp, _, fs in os.walk(downloads) for f in fs if f.lower().endswith(".package"))
-    key = (os.path.normcase(install), os.path.normcase(downloads), stamp(pkgs), stamp(dl))
+    dl = sorted(p for p in got.files() if p.lower().endswith(".package"))
+    key = (os.path.normcase(install), os.path.normcase(downloads), stamp(pkgs), stamp(dl, got.stat))
     with _lock:
         if _saved_world["key"] == key and getattr(_saved_world["world"], "added", 0) == _saved_world.get("added"):
             return _saved_world["world"]

@@ -27,6 +27,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+import ccfolder
 import dbpf
 from dbpf import qfs_decompress
 import face3d
@@ -598,13 +599,11 @@ def _le(a):
 
 # ---------------------------------------------------------------- one Downloads folder
 
-def _files(folder):
-    """Every file in the folder, in the game's reading order (loadorder.key)."""
-    out = []
-    for dp, dirs, fn in os.walk(folder):
-        for f in fn:
-            out.append(os.path.join(dp, f))
-    return sorted(out, key=lambda p: loadorder.key(os.path.relpath(p, folder)))
+def _files(folder, got=None):
+    """Every file in the folder, in the game's reading order (loadorder.key). From the shared reading of the folder
+    (ccfolder, phase 5.5), as its own os.walk gave it."""
+    got = got or ccfolder.reading(folder)
+    return sorted(got.files(), key=lambda p: loadorder.key(os.path.relpath(p, folder)))
 
 
 def _skipped(low):
@@ -644,14 +643,15 @@ def plan(folder, cache=None, overlay=None, without=()):
         return {"exists": False, "pairs": [], "stats": {}, "read": [], "seconds": 0.0}
     cache = cache if isinstance(cache, dict) else {}
     skip = {os.path.normcase(r) for r in list(without) + list(overlay or {})}
-    pairs = [(p, os.path.relpath(p, folder)) for p in _files(folder)]
+    got = ccfolder.reading(folder)
+    pairs = [(p, os.path.relpath(p, folder)) for p in _files(folder, got)]
     pairs = [(p, r) for p, r in pairs if os.path.normcase(r) not in skip] + [(p, r) for r, p in (overlay or {}).items()]
     pairs.sort(key=lambda pr: loadorder.key(pr[1]))   # the game's load order
     elsewhere = {os.path.normcase(p) for p in (overlay or {}).values()}
     stats, read, seconds, packages = {}, [], 0.0, 0
     for path, rel in pairs:
         try:
-            st = stats[path] = os.stat(path)
+            st = stats[path] = os.stat(path) if os.path.normcase(path) in elsewhere else got.stat(path)
         except OSError:
             continue
         seconds += COST_FILE

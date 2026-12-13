@@ -258,7 +258,8 @@ class World:
         elif downloads_folder and os.path.isdir(downloads_folder):
             wld.downloads_read = True
             failed = []
-            for dp, _, files in os.walk(downloads_folder, onerror=lambda e: failed.append(e.filename or downloads_folder)):
+            import ccfolder   # (phase 5.5: the shared reading of the folder, read again now, as this guards against clashes)
+            for dp, _, files in ccfolder.reading(downloads_folder, fresh=True).walk(onerror=lambda e: failed.append(e.filename or downloads_folder)):
                 for fn in files:
                     if fn.lower().endswith(".package"):
                         path = os.path.join(dp, fn)

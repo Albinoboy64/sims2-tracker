@@ -42,6 +42,7 @@ import qr
 import rotimport
 import loadorder
 import modchanges
+import notices
 import phone
 import face3d
 try:   # Sims 2 Tracker Studio, stage 1: only in Studio work copies and test builds, never in the released zip
@@ -774,6 +775,7 @@ class Watcher(threading.Thread):
                 skipped = data.pop("skipped", 0)
                 self.unread[key] = data.pop("unread", None)
                 changes = self.store.ingest(data, unread=self.unread[key], skipped=skipped, visits=self._visits(key))
+                notices.notify(notices.SAVE, hood=key, stamp_on_disk=after)   # (phase 5.4) every view of this neighbourhood
                 self.errors.pop(key, None)
                 self._read_failed.pop(key, None)
                 self.read_fails.pop(key, None)
@@ -962,7 +964,7 @@ class Watcher(threading.Thread):
         """The watcher's regular jobs, each on its own: one that fails doesn't stop the backups or the idle check
         after it (audit S4), and one that keeps failing is logged now and then, not every few seconds (SV5)."""
         now = time.time()
-        for step in (self._hk_update, self._hk_game, self._hk_planner, self._hk_save_backup, self._hk_data_copy, self._hk_idle):
+        for step in (self._hk_update, self._hk_game, self._hk_watch, self._hk_planner, self._hk_save_backup, self._hk_data_copy, self._hk_idle):
             try:
                 step(now)
             except Exception:  # noqa: BLE001
@@ -1087,6 +1089,16 @@ class Watcher(threading.Thread):
             log.exception("Couldn't compact the tracker's data")
         finally:
             self.compacting = False
+
+    def _hk_watch(self, now):
+        """(phase 5.4) Windows watches each watched game folder's Downloads folder (notices.WATCH), so a change there is
+        noticed when it happens rather than looked for. The list is brought up to date every 30 seconds; only the
+        watcher's own thread does this (tests that call the regular jobs don't start a watch)."""
+        if threading.current_thread() is not self or now - getattr(self, "_watch_set", 0) < 30:
+            return
+        self._watch_set = now
+        notices.WATCH.watch([os.path.join(i["path"], "Downloads") for i in self.store.instances()
+                             if i["enabled"] and not i["hidden"] and i["available"]])
 
     def _hk_planner(self, now):
         app = getattr(self, "app", None)
@@ -1540,6 +1552,8 @@ class App:
         # key (e.g. "cc:1~N001", "mts:1", "update") -> {"pct": 0-100 or None when it can't be known, "text"}.
         self.progress = {}
         self.parts, self.cc_lock = None, threading.Lock()   # the game's hair and clothes, for the custom content check
+        notices.listen(notices.GAME_FOLDER, self._game_folder_changed, "App: game caches")   # (phase 5.4)
+        notices.listen(notices.LIVE, self._live_changed, "App: last visit")
         self.cc_done = {}   # hood -> (time.monotonic() when it finished, result): handed to a page that asked while it ran
         # Game stability (stability.py): the last answer per game folder (shown again while the game runs, so nothing
         # is read then), crash reports read once each by (path, size, modified time), and what arrived in Downloads
@@ -1580,6 +1594,26 @@ class App:
         self.backup_jobs = {}   # game folder -> a backup being made
         self.mods_jobs = {}     # game folder -> the put aside or Undo running now ({"stop"}), one at a time
 
+    def _game_folder_changed(self, info):
+        """(phase 5.4) A game folder was added, removed or chosen for a save folder, a watched folder was turned on or
+        off, or TS2 Extender changed: everything that remembers the list of games looks again, and the custom content
+        check's list of the game's hair and clothes is looked at again on its next use (it waited up to 10 minutes)."""
+        forget_game_caches(self)
+        parts = self.parts
+        if parts is not None:
+            parts._checked = 0.0
+
+    def _live_changed(self, info):
+        """(phase 5.4) When a lot visit ends, its last reading is kept at once for Today's "Last time on the lot" (while
+        it goes on it's written at most once a minute, so closing the tracker straight after could lose the end)."""
+        if info.get("event") != "ended" or not self.last_visit:
+            return
+        try:
+            self.store.set_setting("last_visits", self.last_visit)
+            self._visits_saved = time.time()
+        except Exception:  # noqa: BLE001
+            log_once("last visits", "Couldn't keep the last time on the lot")
+
     def live_view(self):
         """Live data from the game (tracker bridge 2, see live.py) while a lot is loaded, or None. Also tells the
         bridge how often to read and which household's Sims to keep first (want.txt in its own folder), and keeps
@@ -1587,7 +1621,22 @@ class App:
         open, and by the watcher every 10 s while the game runs, so want.txt is right with no page open (audit 7.56:
         playing full screen hid the page, and the Live link kept the last household's list)."""
         with self.live_lock:
-            return self._live_view()
+            view = self._live_view()
+            self._live_session(view)
+            return view
+
+    def _live_session(self, view):
+        """(phase 5.4) A Live link session is a lot visit: it starts when a lot is loaded and ends when it's left (or
+        the game closes). Each start and end is a change notice."""
+        now = (view.get("hood"), (view.get("household") or {}).get("id"), view.get("lot"), view.get("lot_since")) if view else None
+        was = getattr(self, "_live_now", None)
+        if now == was:
+            return
+        self._live_now = now
+        if was is not None:
+            notices.notify(notices.LIVE, event="ended", hood=was[0], household=was[1], lot=was[2])
+        if now is not None:
+            notices.notify(notices.LIVE, event="started", hood=now[0], household=now[1], lot=now[2])
 
     def _live_view(self):
         for inst in self.store.instances():
@@ -2096,7 +2145,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True, "already": True, "root": root, **self._games_state()})
             added = list(self.store.setting("game_folders", []) or [])
             self.store.set_setting("game_folders", added + [root])
-            forget_game_caches(self.app)
+            notices.notify(notices.GAME_FOLDER, why="game copy added")   # (phase 5.4: was forget_game_caches here; the App listens)
             log.info("Game folder added by the owner: %s", root)
             return self._send(200, {"ok": True, "root": root, **self._games_state()})
         if action == "remove":
@@ -2106,7 +2155,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(root, str) or len(keep) == len(added):
                 return self._send(400, {"error": "Only game folders you added can be removed."})
             self.store.set_setting("game_folders", keep)
-            forget_game_caches(self.app)
+            notices.notify(notices.GAME_FOLDER, why="game copy removed")   # (phase 5.4: was forget_game_caches here; the App listens)
             log.info("Game folder removed from the list (no files touched): %s", root)
             return self._send(200, {"ok": True, **self._games_state()})
         if action == "for":
@@ -2115,7 +2164,7 @@ class Handler(BaseHTTPRequestHandler):
             if not inst or (root is not None and not any(discovery.same_path(root, i) for i in discovery.cached_installs())):
                 return self._send(400, {"error": "That game or folder wasn't found."})
             self.store.set_setting(game_for_key(inst["path"]), root)
-            forget_game_caches(self.app)
+            notices.notify(notices.GAME_FOLDER, why="game copy chosen")   # (phase 5.4: was forget_game_caches here; the App listens)
             return self._send(200, {"ok": True, **self._games_state()})
         return self._send(400, {"error": "bad request"})
 
@@ -3821,6 +3870,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/ping":   # instance: this run's token, so a launcher quits only its own tracker; home: whose
                 return self._send(200, {"app": "sims2-tracker", "version": VERSION, "pid": os.getpid(), "instance": INSTANCE,
                                         "home": HOME})
+            if path == "/api/changes":   # (phase 5.4) the change notices' stamps: the page reloads only what they say changed
+                return self._send(200, {"changes": notices.stamps()})
             if path == "/api/progress":   # how far a slow request has got (see App.progress)
                 return self._send(200, {"progress": self.app.progress.get(qs.get("key", [""])[0][:80])})
             if path == "/api/status":

@@ -19,6 +19,7 @@ import sqlite3
 import threading
 import time
 
+import notices
 import rotimport
 from pictures import PictureStore
 
@@ -422,11 +423,13 @@ class Store:
         """Returns (id, is_new). A location the user hid stays hidden when found again automatically."""
         with self.lock, self.conn:
             r = self.conn.execute("SELECT id, hidden FROM instances WHERE path=?", (path,)).fetchone()
-            if r:
-                if source == "manual" and r["hidden"]:
-                    self.conn.execute("UPDATE instances SET hidden=0, enabled=1 WHERE id=?", (r["id"],))
-                return r["id"], False
-            return self._ensure_instance(path, source), True
+            shown = bool(r and source == "manual" and r["hidden"])
+            if shown:
+                self.conn.execute("UPDATE instances SET hidden=0, enabled=1 WHERE id=?", (r["id"],))
+            got = (r["id"], False) if r else (self._ensure_instance(path, source), True)
+        if shown or got[1]:   # (phase 5.4; told outside the lock, so a listener may ask the store)
+            notices.notify(notices.GAME_FOLDER, why="added" if got[1] else "shown", path=path)
+        return got
 
     def instances(self):
         with self.lock:
@@ -444,6 +447,8 @@ class Store:
         with self.lock, self.conn:
             sets = ", ".join(f"{k}=?" for k in allowed)
             self.conn.execute(f"UPDATE instances SET {sets} WHERE id=?", (*allowed.values(), inst_id))
+        if set(allowed) - {"label"}:
+            notices.notify(notices.GAME_FOLDER, why="changed", id=inst_id)   # (phase 5.4: turned on or off, hidden or shown)
 
     def setting(self, key, default=None):
         with self.lock:
