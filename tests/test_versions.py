@@ -364,6 +364,12 @@ class CutShortThenChangedTests(VersionBase):
         w = types.SimpleNamespace(scan_lock=threading.Lock(), _backup_lock=threading.Lock(), scan_once=lambda: None)
         vm = self.manager(watcher=w)
         vm._find_originals = lambda installs=None: self.originals
+
+        def settle():   # (end plan: a change still running when a test fails would meet a closed database, and the
+            end = time.monotonic() + 120   # store's close then waited on it, so the whole group hung)
+            while vm.job.get("running") and time.monotonic() < end:
+                time.sleep(0.05)
+        self.addCleanup(settle)   # (cleanups run last first: this before the store closes)
         return vm
 
     def run_change(self, vm, title, fn, *args):
