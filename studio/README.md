@@ -418,6 +418,16 @@ Create parts) fill the window.
   record's own lot-space copy if that's within 1.5 m of the container (the game can leave that copy stale: 444 of
   1,663 were), else it's left out. On the 276 Legacy lots: 3,558 slotted things, 2,659 placed; where a fresh
   lot-space copy exists, 1,075 of 1,371 agree to 5 cm, and the rest differ by whole tiles, which are the stale copies.
+- **Phase 3.3** (the Live link in Scene; 13 Dec): a new blank scene opens on the household the game is playing, on
+  their lot, with the selected Sim picked ("Bring in the X household" does the same later). Light "As in the game"
+  takes the game's own light states (research E3: day 7:00 to 18:00, night outside it, Spring, Autumn, Winter and
+  Overcast by season and sky) and fades between them over 100 s, as the game does; the sky follows. Lamps on a lot
+  go on at the game's night. Weather "As in the game" lets rain, snow or hail fall (at most 480 drops, fewer on
+  Light quality) and lays snow on the ground and on upward faces at the game's snow level (Live link 20 adds
+  `getAccumulationLevel` and the sky). In rave and couples dances a Sim whose Energy is under 25 has the tired face
+  (E7), and each Sim dances at their own hidden dance skill unless "N for everyone" is picked. With the game closed
+  Scene keeps its last reading, then its presets. Not yet checked against Legacy screenshots at four times of day
+  (`GAME_LIGHT_SCALE` waits on that sitting).
 - **0.82** (pet faces; 10 Dec): a pet's head has 15 blend shapes (eyelids, brows, sniff, smile, snarl, growl, howl;
   cats, puppies and kittens fewer, under their own names), which the game's pet animations move. Studio's Scene now
   reads them: the pet's half of each interaction with a Sim (praise, scold, play and so on) carries its face frames,

@@ -319,6 +319,12 @@ class LiveTest(unittest.TestCase):
         v = live.for_hood(live.read(self.tmp), 3, lambda k: hood)
         self.assertEqual(v["funds"]["now"], 121500)
         self.assertEqual(v["weather"], {}, "only the game's own names")
+        # (bridge 20, phase 3.3) snow on the ground 0-2 and a cloudy sky, as numbers; anything else dropped
+        for w, want in (({"season": "Winter", "ground": 2, "sky": 1}, {"season": "Winter", "ground": 2, "cloudy": True}),
+                        ({"ground": 0, "sky": 0}, {"ground": 0, "cloudy": False}),
+                        ({"ground": 3, "sky": "1"}, {}), ({"ground": True, "sky": 2}, {})):
+            self.put(snapshot(sims=[{"nid": 24, "name": "N001_User00011 - Don", "p": person(), "m": {}}], clock={"0": 17, "9": 1}, weather=w))
+            self.assertEqual(live.for_hood(live.read(self.tmp), 3, lambda k: hood)["weather"], want, w)
 
     def test_home_values_and_visitor_jobs(self):
         """7.53 (bridge 15): bills, the lot's and objects' value, free will and ageing; a service Sim's job."""
@@ -1025,6 +1031,8 @@ class BridgeEventsTest(unittest.TestCase):
             function w:getSeason() if self.lot == 11 then return 2 end end
             function w:getPrecipitationType() return 2 end
             function w:getPrecipitationIntensity() error("no") end
+            function w:getAccumulationLevel() return 1 end
+            function w:getSkyClarity() return 1 end
             return w
           end
           function WeatherInfo.getSeason(lot) error("not how the game asks") end
@@ -1033,7 +1041,7 @@ class BridgeEventsTest(unittest.TestCase):
         self.frames(12)
         d = self.live_json()
         self.assertEqual((d["clock"]["13"], d["clock"]["14"]), (7225, 0))
-        self.assertEqual(d["weather"], {"season": "Fall", "precip": "Rain"})
+        self.assertEqual(d["weather"], {"season": "Fall", "precip": "Rain", "ground": 1, "sky": 1})   # (bridge 20: numbers)
         self.glob[10] = 99   # a lot the game says isn't valid: WeatherInfo isn't asked
         self.L.execute("WeatherInfo.new = function() asked_bad = true; error('a lot that is not valid') end")
         self.fire("lot")

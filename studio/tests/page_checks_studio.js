@@ -899,7 +899,7 @@
       const bg = q("#scBg"), was = S.scene.backdrop, other = [...bg.options].map(o => o.value).find(v => v !== was);
       bg.value = other; bg.dispatchEvent(new Event("change", {bubbles: true})); await sleep(80);
       eq(S.scene.backdrop, other, "the background changed");
-      eq(Object.keys(S.done.at(-1).before[0]).sort(), ["backdrop", "camkeys", "camtrack", "captions", "couple", "free", "fx", "light", "lighttrack", "lot", "music", "noshadows", "pair", "refvideo", "room", "timeline"], "the step keeps only the scene-wide settings");
+      eq(Object.keys(S.done.at(-1).before[0]).sort(), ["backdrop", "camkeys", "camtrack", "captions", "couple", "free", "fx", "light", "lighttrack", "lot", "music", "noshadows", "pair", "refvideo", "room", "timeline", "weather"], "the step keeps only the scene-wide settings");
       key("z", q("#scCv"), {ctrlKey: true}); await sleep(80); eq(S.scene.backdrop, was, "Ctrl+Z");
       key("y", q("#scCv"), {ctrlKey: true}); await sleep(80); eq(S.scene.backdrop, other, "Ctrl+Y");
       key("z", q("#scCv"), {ctrlKey: true, shiftKey: true}); await sleep(80);
@@ -1104,6 +1104,61 @@
       const x = {rec: {guid: "g1"}}, y = {rec: {guid: "g2"}}, x2 = {rec: {guid: "g1"}};
       eq([StudioScene.gdSeedKey(x, [x, y], "rave", 3), StudioScene.gdSeedKey(y, [x, y], "rave", 3)], ["g1|rave|3", "g2|rave|3"], "seeds as before for Sims there once");
       eq(StudioScene.gdSeedKey(x2, [x, y, x2], "rave", 3), "g1|rave|3|1", "a second copy of one Sim gets a seed of its own");
+      await closeScene();
+    });
+    await check("Studio: phase 3.3: the game's light, sky and weather, each Sim's own dance skill and the tired face", async () => {
+      const S = StudioScene.state, L = StudioScene.liveParts, G = window.GameDance, a = sim("Arthur");
+      await Studio.scene({guids: [a.guid]});
+      await until(() => sceneOpen() && S.scene.sims.length === 1, "a Sim in the scene");
+      const lv = h => ({hood: S.scene.hood, clock: {hour: h, text: "x"}, household: {id: 999, name: "Test"}, sims: {[a.guid]: {needs: {energy: 10}}}, weather: {season: "Winter"}});
+      eq([L.gameStateOf(lv(6)), L.gameStateOf(lv(7)), L.gameStateOf(lv(18)), L.gameStateOf(lv(19))], ["night", "Winter", "Winter", "night"], "day is 7:00 to 18:59, as the game's Time - Daytime?");
+      eq(L.gameStateOf({...lv(12), weather: {season: "Summer", cloudy: true}}), "Overcast", "a cloudy sky is overcast");
+      eq(L.gameStateOf({...lv(12), weather: {season: "Summer"}}), "day", "summer uses the day state");
+      eq(L.gameStateOf({hood: "x"}), null, "no clock, no state");
+      const was = {light: S.scene.light, weather: S.scene.weather, backdrop: S.scene.backdrop};
+      try {
+        L.fadeReset(); L.live = {...lv(23), weather: {season: "Winter", precip: "snow", intensity: "heavy", ground: 2}};
+        Object.assign(S.scene, {light: "game", weather: "game", backdrop: "sky"});
+        const li = L.gameLights();
+        ok(li.length === 6 && li[0][1][2] > li[0][1][0], `night's moonlight is blue (${JSON.stringify(li[0][1])})`);
+        eq(L.weatherNow().fall, "snow", "snow falls as in the game");
+        eq([L.weatherNow().amount, L.weatherNow().ground], [2, 2], "heavy, and deep on the ground");
+        eq(L.gameSky()[2][1], "#59627a", "the ground under a night sky is snowy");
+        S.scene.weather = "rain:3";
+        eq([L.weatherNow().fall, L.weatherNow().amount, L.weatherNow().ground], ["rain", 3, 0], "torrential rain of its own");
+        S.scene.weather = "lying:2";
+        eq([L.weatherNow().fall, L.weatherNow().ground], [null, 2], "snow lying, nothing falling");
+        const seen = [];
+        L.lightUp({setLights: (l, w) => seen.push(["l", w]), setWeather: w => seen.push(["w", w.ground])});
+        eq(seen, [["l", true], ["w", 2]], "the game's lights are fixed in the scene, and the weather goes with them");
+        if (S.view) {   // (where this window can draw)
+          S.scene.weather = "snow:2"; S.view.setWeather(L.weatherNow()); S.view.draw(0, 0, 1, 0);
+          eq(S.view.weather().fall, "snow", "the view takes the weather");
+          const t0 = performance.now(); for (let i = 0; i < 10; i++) S.view.draw(0, 0, 1, 0);
+          ok((performance.now() - t0) / 10 < 200, "drawing with snow falling stays quick");
+        }
+      } finally { Object.assign(S.scene, was); L.live = null; L.fadeReset(); }
+      // each Sim's own dance skill from the save; a number for everyone overrides it; own-skill dances keep theirs
+      const f = G.family("rave"), A = S.actors[0], keep = A.sim.hidden;
+      try {
+        localStorage.removeItem("s2t.scGdSkill");
+        A.sim.hidden = {dance: 8}; eq(L.gdSkill(f, A), 8, "a Sim's own skill from the save by default");
+        A.sim.hidden = {}; eq(L.gdSkill(f, A), 0, "never danced: 0");
+        A.sim.hidden = undefined; eq(L.gdSkill(f, A), 5, "not read from the save: the old 5");
+        localStorage.setItem("s2t.scGdSkill", JSON.stringify(3)); eq(L.gdSkill(f, A), 3, "a number for everyone overrides");
+        eq(L.gdSkill(G.family("fire"), A), 1, "fire dance keeps its own 0-3 setting");
+      } finally { A.sim.hidden = keep; localStorage.removeItem("s2t.scGdSkill"); }
+      // the tired face: Energy under 25 in the game, on a rave
+      const ex = S.expressions || {};
+      if (ex.tired) {
+        L.live = lv(12);
+        const face = L.tiredFace({}, A, f), k = Object.keys(ex.tired)[0];
+        ok(face[k] > 0, "Energy 10: the tired face on a rave");
+        eq(L.tiredFace(null, A, G.family("slow")), null, "not on a slow dance");
+        L.live = {...lv(12), sims: {[a.guid]: {needs: {energy: 25}}}};
+        eq(L.tiredFace(null, A, f), null, "Energy 25 isn't tired (the game's test is under 25)");
+        L.live = null;
+      }
       await closeScene();
     });
     await check("Studio: Make for the game opens from the side bar, lists every kind, and closes with Escape", async () => {

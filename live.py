@@ -151,6 +151,11 @@ def read(user_dir, now=None):
     every = d.get("every")
     w = d.get("weather") if isinstance(d.get("weather"), dict) else {}
     weather = {k: names[w[k]] for k, names in WEATHER.items() if isinstance(w.get(k), str) and names.get(w[k])}
+    # (bridge 20, phase 3.3) snow lying on the ground (0 none, 1 light, 2 heavy) and a cloudy sky, as numbers
+    if _int(w.get("ground"), 0, 2) is not None:
+        weather["ground"] = _int(w.get("ground"), 0, 2)
+    if _int(w.get("sky"), 0, 1) is not None:
+        weather["cloudy"] = w["sky"] == 1
     # Live link 18 and later read at most every 15 s, and a pass over a busy lot at a low frame rate can add as much
     # again: a minute before the lot counts as left (final review before 7.56; leaving writes "hood" straight away)
     fresh_for = STALE_18 if (_int(d.get("bridge"), 0, 1000) or 0) >= 18 else STALE

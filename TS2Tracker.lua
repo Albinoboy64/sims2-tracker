@@ -1,4 +1,4 @@
--- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 19).
+-- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 20).
 -- Put here by the Sims 2 Tracker; turn it off in the tracker (Custom content, Game mods) to take it away.
 -- It only reads: it never changes a Sim, a lot or anything else in the game. It only writes files in its own
 -- folder, Documents\EA Games\<game>\TS2Tracker:
@@ -71,7 +71,7 @@
 -- stage's full length, which never counts down, so Live's ages and "days since the save" needed 91.
 if TS2Extender == nil then return end
 
-local BRIDGE = 19
+local BRIDGE = 20
 local dir = GetUserDirectory() .. "/TS2Tracker"
 pcall(EnsureDirectory, dir)
 local each = string.gmatch or string.gfind
@@ -536,7 +536,9 @@ end
 -- Seasons' weather on this lot (bridge 13). Since bridge 18 asked the way the game's own scripts ask it (read from
 -- ObjectScripts.package): the lot checked with Neighborhood.new():isValidLot(lot), then w = WeatherInfo.new(lot) and
 -- w:getSeason(), w:getPrecipitationType(), w:getPrecipitationIntensity(). Each answer is named from the game's own
--- table of names. Nothing without Seasons.
+-- table of names. Nothing without Seasons. Since bridge 20 also w:getAccumulationLevel() (snow on the ground: 0 none,
+-- 1 light, 2 heavy; the game's own "Weather - Accumulation Level - Get" script asks it so) and w:getSkyClarity()
+-- (0 clear, 1 cloudy), as numbers, for Studio's Scene (end-of-work research E4).
 local function field(t, k)   -- t[k], or nil if t can't be indexed
   local ok, v = pcall(function() return t[k] end)
   if ok then return v end
@@ -559,10 +561,10 @@ local function weather_json(lot)
   if w == nil then return "" end
   local names = {getSeason = Seasons, getPrecipitationType = PrecipitationType,
                  getPrecipitationIntensity = PrecipitationIntensity}
-  local keys = {"getSeason", "getPrecipitationType", "getPrecipitationIntensity"}
-  local short = {"season", "precip", "intensity"}
+  local keys = {"getSeason", "getPrecipitationType", "getPrecipitationIntensity", "getAccumulationLevel", "getSkyClarity"}
+  local short = {"season", "precip", "intensity", "ground", "sky"}
   local out = ""
-  for i = 1, 3 do
+  for i = 1, 5 do
     local f = field(w, keys[i])
     if type(f) == "function" then
       local r = ask(f, w)

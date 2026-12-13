@@ -156,7 +156,7 @@
       use() {   // (Scene draws into this view from now on)
         have.forEach((a, q) => { a.slot = q; }); its.forEach((it, j) => { it.slot = have.length + j; });
         S.view = view;
-        view.setLights?.(k.lights());
+        if (k.lightUp) k.lightUp(view); else view.setLights?.(k.lights());
         have.forEach((a, q) => {   // (everyone as they are in the scene now)
           if (a.shown) { if (a.shown.face) view.express(a.shown.face, q); view.poseActor(q, a.shown.bones); return; }
           if (a.sk) { view.poseActor(q, k.M.bonesOf(a.sk, k.M.world(a.sk))); k.express(a); }

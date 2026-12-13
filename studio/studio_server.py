@@ -4991,7 +4991,7 @@ def _cas_camera(v):
     if v.get("age") not in ("Adult", "Teen", "Child", "Toddler"):
         raise Bad("the scene's camera isn't what the Studio writes")
     return {"age": v["age"], "d": _num(v.get("d"), 0.3, 1.0)}
-SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair", "couple", "guide", "grid", "points", "light", "free", "noshadows", "room", "timeline", "fx", "captions", "camkeys", "lot", "camtrack", "lighttrack", "music", "refvideo")
+SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair", "couple", "guide", "grid", "points", "light", "weather", "free", "noshadows", "room", "timeline", "fx", "captions", "camkeys", "lot", "camtrack", "lighttrack", "music", "refvideo")
 
 
 def _face(v):
@@ -5067,7 +5067,7 @@ def check_scene(s):
                        **({"cas": _cas_camera(cam["cas"])} if cam.get("cas") is not None else {})},
             "backdrop": _text(s.get("backdrop"), 40, WORD), "pair": _text(s.get("pair"), 60, WORD),
             "couple": _text(s.get("couple"), 60, WORD), "guide": _text(s.get("guide"), 20, WORD),
-            "grid": _flag(s.get("grid")), "points": _text(s.get("points"), 20, WORD), "light": _text(s.get("light"), 20, WORD),
+            "grid": _flag(s.get("grid")), "points": _text(s.get("points"), 20, WORD), "light": _text(s.get("light"), 20, WORD), "weather": _text(s.get("weather"), 20, WORD),
             "free": _flag(s.get("free")), "noshadows": _flag(s.get("noshadows")), "room": _room(s.get("room")), "lot": _lot_ref(s.get("lot")), "camtrack": _camtrack(s.get("camtrack")), "lighttrack": _lighttrack(s.get("lighttrack")),
             "timeline": _timeline(s.get("timeline")), "fx": _fx(s.get("fx")), "captions": _captions(s.get("captions"), out_sims),
             "camkeys": _camkeys(s.get("camkeys")), "music": _music(s.get("music")),

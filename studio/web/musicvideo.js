@@ -1047,7 +1047,7 @@
     let enc2 = null;
     try {
       await Promise.race([isReady, new Promise(r => setTimeout(r, 6000))]);
-      view.setLights(k.lights());
+      if (k.lightUp) k.lightUp(view); else view.setLights(k.lights());
       have.forEach((a, q) => {   // (everyone else as they are in the scene)
         if (a.shown) { if (a.shown.face) view.express(a.shown.face, q); view.poseActor(q, a.shown.bones); return; }
         if (a.sk) view.poseActor(q, k.M.bonesOf(a.sk, k.M.world(a.sk)));

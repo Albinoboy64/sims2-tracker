@@ -23,7 +23,7 @@ uniform vec3 L[8]; uniform vec3 K[8]; uniform float gain;
 // mesh's bind pose and out to where the bones are now, mixed by its weights; bones not posed are left out
 in vec4 bi; in vec4 bw; uniform int skinned; uniform vec4 B[288]; uniform float H[96];
 uniform vec4 uvx;   // (1.05, C) a moving texture's place: its picture scaled by xy and moved by zw (1, 1, 0, 0: as made)
-out vec2 vt; out vec3 vc; out float wz; out float wn;
+out vec2 vt; out vec3 vc; out float wz; out float wn; out float wu;
 vec3 xf(int b, vec3 v, float w1) { vec4 r0 = B[3 * b], r1 = B[3 * b + 1], r2 = B[3 * b + 2]; return vec3(dot(r0.xyz, v) + r0.w * w1, dot(r1.xyz, v) + r1.w * w1, dot(r2.xyz, v) + r2.w * w1); }
 vec3 turn(vec3 q) { float x = q.x * rot.x - q.y * rot.y, y = q.x * rot.y + q.y * rot.x; return vec3(x, y * rot.z - q.z * rot.w, y * rot.w + q.z * rot.z); }
 ${ZCLIP}void main() {
@@ -43,9 +43,20 @@ ${ZCLIP}void main() {
   for (int i = 0; i < 8; i++) dif += K[i] * max(dot(m, L[i]), 0.0);
   vc = min(gain * dif, vec3(1.0)); vt = t * uvx.xy + uvx.zw;
   wz = pp.z; wn = q.y;   // (13d: its height, and how far in front of what the camera looks at)
+  wu = nn.z / max(length(nn), 0.0001);   // (phase 3.3: how much it faces up, for snow lying on it)
   float depth = dist - q.y;
   gl_Position = vec4(-q.x * frame.z, q.z * frame.z * frame.w, zclip(depth, dist, zr), depth);
 }`;
+  // (phase 3.3, research E4) falling rain and snow: the game starts one particle effect per strength (ep5_rainlight,
+  // ep5_rain, ep5_rainheavy, ep5_raintorrential; ep5_snowfallinglight and ep5_snowfallingheavy). Ours are drops and
+  // flakes drawn over the picture, a fixed number per strength (WEATHER_DROPS, halved on the Light quality setting),
+  // so a slow PC keeps its frame rate; drawn into the picture itself, so pictures and videos have them too.
+  const WEATHER_DROPS = {rain: [0, 160, 320, 480], snow: [0, 140, 300, 300], hail: [0, 90, 180, 240]};
+  const WX_VS = `#version 300 es
+in vec3 q; uniform float ps; out float a; void main() { a = q.z; gl_Position = vec4(q.xy, 0.0, 1.0); gl_PointSize = ps; }`;
+  const WX_FS = `#version 300 es
+precision mediump float; uniform vec3 col; uniform int round_; in float a; out vec4 o;
+void main() { float f = 1.0; if (round_ == 1) { vec2 d = gl_PointCoord - 0.5; f = smoothstep(0.5, 0.25, length(d)); } o = vec4(col, a * f); }`;
   const GHOST_ALPHA = 0.55;   // how see-through a ghost is (ours)
   const WALL_LOW = 0.35;      // (13d) how high walls stay with them cut away or down (ours, as the game's look)
   const FS = `#version 300 es
@@ -53,6 +64,8 @@ precision mediump float; uniform sampler2D tex; uniform float cut; uniform float
 uniform sampler2D eyeTex; uniform sampler2D topTex; uniform int eyes; uniform vec2 eyeOff;
 in float wz; in float wn; uniform vec4 clip;
 uniform int terr; uniform vec2 trep; uniform vec2 tmap; uniform float tdet;
+in float wu; uniform float snow;   // (phase 3.3) snow lying on a lot: 0 none, about 0.5 light, 0.9 heavy (0 on Sims)
+const vec3 SNOW = vec3(0.93, 0.95, 0.98);
 void main() {
   // (13d) a lot's walls as the game's Walls up, Cutaway and Walls down (ours: cut where they're nearer the camera than
   // what it looks at, or everywhere, down to clip.z above the floor), roofs off (clip.x 3), and nothing above the
@@ -71,6 +84,9 @@ void main() {
       a = (m.x < 0.0 || m.y < 0.0 || m.x > 1.0 || m.y > 1.0) ? 0.0 : texture(topTex, m).a;
       if (a < 10.0 / 255.0) discard;
     }
+    // (phase 3.3, research E4) the game swaps the ground for its snow textures (light: paint still showing through,
+    // heavy: covered); ours blends toward snow white by the amount
+    col = mix(col, SNOW * 0.5, snow);
     o = vec4(min(2.0 * col * vc, vec3(1.0)), a);
     return;
   }
@@ -86,6 +102,7 @@ void main() {
     c.rgb = mix(c.rgb, t.rgb, t.a);
   }
   if (cut > 0.0 && c.a < cut) discard;
+  c.rgb = mix(c.rgb, SNOW * 0.5, snow * smoothstep(0.55, 0.85, wu));   // (phase 3.3: on roofs and tops, as the game's snow layer)
   o = vec4(min(2.0 * c.rgb * vc, vec3(1.0)), blend > 0.5 ? c.a : 1.0);
   // (G3) a ghost: the Sim's own shading, washed in their ghost colour and see-through (ghost.a); ours, from how
   // the game's ghosts look, as its own ghost drawing is in its object scripts, not the engine
@@ -178,11 +195,11 @@ void main() {
     // (the skinning arrays sized to what this card can hold: 96 bones, or 1 where skinning stays on the processor)
     const sized = src => gpuOK ? src : src.replace("B[288]", "B[3]").replace("H[96]", "H[1]").replace("b >= 96", "b >= 1");
     const program = (vs, fs) => { vs = sized(vs); const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); return p; };
-    let prog, loc, bgProg, bgLoc, bgBuf, bgTex = null, bgImage = null, shProg, shLoc, blurProg, blurLoc, floorProg, floorLoc;
+    let prog, loc, bgProg, bgLoc, bgBuf, bgTex = null, bgImage = null, shProg, shLoc, blurProg, blurLoc, floorProg, floorLoc, wxProg, wxLoc, wxBuf;
     const shadows = new Map();   // actor: {tex: [a, b], fbo: [a, b], half, dirty}
     const setup = () => {
       prog = program(VS, FS);
-      loc = Object.fromEntries(["frame", "rot", "cut", "place", "pan", "blend", "dist", "L", "K", "gain", "tex", "skinned", "B", "H", "ghost", "eyeTex", "topTex", "eyes", "eyeOff", "clip", "zr", "terr", "trep", "tmap", "tdet", "uvx"].map(k => [k, gl.getUniformLocation(prog, k)]));
+      loc = Object.fromEntries(["frame", "rot", "cut", "place", "pan", "blend", "dist", "L", "K", "gain", "tex", "skinned", "B", "H", "ghost", "eyeTex", "topTex", "eyes", "eyeOff", "clip", "zr", "terr", "trep", "tmap", "tdet", "uvx", "snow"].map(k => [k, gl.getUniformLocation(prog, k)]));
       Object.assign(loc, {p: gl.getAttribLocation(prog, "p"), t: gl.getAttribLocation(prog, "t"), n: gl.getAttribLocation(prog, "n"),
                           bi: gl.getAttribLocation(prog, "bi"), bw: gl.getAttribLocation(prog, "bw")});
       bgProg = program(BG_VS, BG_FS);
@@ -193,6 +210,9 @@ void main() {
       shLoc = {...U(shProg, ["hsz", "skinned", "B", "H"]), p: gl.getAttribLocation(shProg, "p"), bi: gl.getAttribLocation(shProg, "bi"), bw: gl.getAttribLocation(shProg, "bw")};
       blurLoc = {...U(blurProg, ["img", "dir"]), q: gl.getAttribLocation(blurProg, "q")};
       floorLoc = {...U(floorProg, ["hsz", "frame", "rot", "dist", "place", "pan", "img", "strength", "zr"]), q: gl.getAttribLocation(floorProg, "q")};
+      wxProg = program(WX_VS, WX_FS);
+      wxLoc = {...U(wxProg, ["ps", "col", "round_"]), q: gl.getAttribLocation(wxProg, "q")};
+      wxBuf = gl.createBuffer();
       shadows.clear();
       bgBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
       bgTex = null; bgImage = null;
@@ -303,12 +323,64 @@ void main() {
     if (opts.frame?.dist) dist = opts.frame.dist;
     const range = [lo, hi];
     const lightL = new Float32Array(24), lightK = new Float32Array(24);
-    let lit = null;
-    const setLights = list => {   // (step 3) other lights than the game's portrait ones; null: the game's again
+    let lit = null, litWorld = false;
+    const lightT = new Float32Array(24);
+    // (step 3) other lights than the game's portrait ones; null: the game's again. They stay with the camera, as a
+    // portrait's do; world (phase 3.3): fixed in the scene instead, as the game's lot lights are (z up), so the sun
+    // stays where it is as the camera goes round
+    const setLights = (list, world = false) => {
       const use = list || look.lights || [];
-      if (use === lit) return;
-      lit = use; lightL.fill(0); lightK.fill(0);
+      if (use === lit && world === litWorld) return;
+      lit = use; litWorld = !!world; lightL.fill(0); lightK.fill(0);
       use.slice(0, 8).forEach(([l, k], i) => { const len = Math.hypot(...l) || 1; for (let c = 0; c < 3; c++) { lightL[3 * i + c] = l[c] / len; lightK[3 * i + c] = k[c]; } });
+    };
+    const lightsFor = (yaw, tilt) => {   // (the shader's turn(), done once here for world lights)
+      if (!litWorld) return lightL;
+      const c = Math.cos(yaw), sn = Math.sin(yaw), cz = Math.cos(tilt), sz = Math.sin(tilt);
+      for (let i = 0; i < 8; i++) {
+        const x0 = lightL[3 * i], y0 = lightL[3 * i + 1], z0 = lightL[3 * i + 2], x = x0 * c - y0 * sn, y = x0 * sn + y0 * c;
+        lightT[3 * i] = x; lightT[3 * i + 1] = y * cz - z0 * sz; lightT[3 * i + 2] = y * sz + z0 * cz;
+      }
+      return lightT;
+    };
+    // (phase 3.3) the weather: what falls ("rain", "snow", "hail" or null), how hard (1-3), snow lying (0-2), and a
+    // share of the drops (1, or 0.5 on the Light quality setting)
+    const wx = {fall: null, amount: 0, ground: 0, share: 1, drops: null, n: 0};
+    const setWeather = w => {
+      const fall = WEATHER_DROPS[w?.fall] ? w.fall : null, amount = Math.max(0, Math.min(3, Math.round(+w?.amount || 0)));
+      const share = w?.share === 0.5 ? 0.5 : 1, n = fall ? Math.round(WEATHER_DROPS[fall][amount] * share) : 0;
+      Object.assign(wx, {fall, amount, ground: Math.max(0, Math.min(2, Math.round(+w?.ground || 0))), share});
+      if (n !== wx.n || !wx.drops) {   // (each drop: where it starts across and down, its speed and its sway, fixed per drop)
+        let seed = 12345;
+        const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+        wx.drops = Float32Array.from({length: n * 4}, rnd); wx.n = n;
+      }
+    };
+    const wxData = new Float32Array(480 * 6);
+    const drawWeather = t => {
+      if (!wx.fall || !wx.n) return;
+      const rain = wx.fall === "rain", hail = wx.fall === "hail", D = wx.drops, asp = canvas.width / canvas.height, out = wxData;
+      let k = 0;
+      for (let i = 0; i < wx.n; i++) {
+        const sx = D[4 * i], sy = D[4 * i + 1], sp = D[4 * i + 2], sw = D[4 * i + 3];
+        const speed = rain ? 1.6 + 0.8 * sp : hail ? 1.2 + 0.5 * sp : 0.12 + 0.1 * sp;   // (screen heights a second)
+        const y = 1 - 2 * (((sy + t * speed) % 1 + 1) % 1), x = 2 * (((sx + (rain ? 0.04 * t : 0.03 * Math.sin(t * (0.6 + sw) + 6.3 * sw))) % 1 + 1) % 1) - 1;
+        const a = rain ? 0.28 + 0.2 * sw : 0.6 + 0.35 * sw;
+        if (rain) { out[k++] = x; out[k++] = y; out[k++] = a; out[k++] = x + 0.006 / asp; out[k++] = y - 0.05 - 0.03 * sp; out[k++] = 0; }
+        else { out[k++] = x; out[k++] = y; out[k++] = a; }
+      }
+      gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.useProgram(wxProg);
+      gl.bindBuffer(gl.ARRAY_BUFFER, wxBuf); gl.bufferData(gl.ARRAY_BUFFER, out.subarray(0, k), gl.STREAM_DRAW);
+      gl.enableVertexAttribArray(wxLoc.q); gl.vertexAttribPointer(wxLoc.q, 3, gl.FLOAT, false, 0, 0);
+      const px = Math.max(1, canvas.width / 900);
+      gl.uniform1f(wxLoc.ps, rain ? 1 : (hail ? 3 : 4) * px);
+      gl.uniform3f(wxLoc.col, ...(rain ? [0.78, 0.82, 0.88] : [0.97, 0.98, 1.0]));
+      gl.uniform1i(wxLoc.round_, rain ? 0 : 1);
+      gl.drawArrays(rain ? gl.LINES : gl.POINTS, 0, rain ? 2 * wx.n : wx.n);
+      gl.disableVertexAttribArray(wxLoc.q);
+      gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
+      gl.useProgram(prog);
     };
     setLights(null);
     let closed = false, deadTimer = 0, waiting = 0;
@@ -656,7 +728,7 @@ void main() {
         gl.uniform4fv(loc.frame, [cx, cz + lift, sEff, canvas.width / canvas.height]);
         view.camera = {cx, cz: cz + lift, px: pan[0], py: pan[1], base: [cx, cz], s: sEff, asp: canvas.width / canvas.height, dist: dEff, yaw, tilt};
         gl.uniform2f(loc.pan, pan[0], pan[1]); gl.uniform1f(loc.dist, dEff); gl.uniform1f(loc.zr, zr);
-        gl.uniform3fv(loc.L, lightL); gl.uniform3fv(loc.K, lightK);
+        gl.uniform3fv(loc.L, lightsFor(yaw, tilt)); gl.uniform3fv(loc.K, lightK);
         gl.uniform4f(loc.rot, Math.cos(yaw), Math.sin(yaw), Math.cos(tilt), Math.sin(tilt));
         gl.activeTexture(gl.TEXTURE0); gl.uniform1i(loc.tex, 0);
         // (13d) a lot's walls, roofs and floors as the scene asks (opts.lot: {walls: "", "cut" or "down", top: the
@@ -683,6 +755,7 @@ void main() {
             gl.uniform2f(loc.eyeOff, pt.eyeOff[0], pt.eyeOff[1]);
           } else gl.uniform1i(loc.eyes, 0);
           gl.uniform1f(loc.gain, pt.light);
+          gl.uniform1f(loc.snow, pt.under && !pt.wall ? [0, 0.5, 0.9][wx.ground] : 0);   // (snow lies on the lot, not on Sims)
           for (const [a, b, size] of [[loc.p, pt.p, 3], [loc.t, pt.t, 2], [loc.n, pt.n, 3]]) {
             gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, size, gl.FLOAT, false, 0, 0);
           }
@@ -763,7 +836,9 @@ void main() {
           gl.disable(gl.BLEND); gl.depthMask(true); gl.depthFunc(gl.LESS);
         }
         gl.disable(gl.POLYGON_OFFSET_FILL);
+        drawWeather(view.clock ?? performance.now() / 1000);
       },
+      setWeather, weather: () => ({fall: wx.fall, amount: wx.amount, ground: wx.ground}),
       close() {
         closed = true; clearTimeout(deadTimer);
         freeParts(parts);

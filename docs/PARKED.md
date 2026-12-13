@@ -93,15 +93,18 @@ None waiting.
   list doesn't offer children at all yet; add them with the moves list for children, not before.
 - **The rave's electric sphere and the fire dance's sticks:** the clips play, but Studio has no sphere object and
   draws no sticks or flames, so a fire dancer's hands hold nothing.
-- **Tired dancing:** the game lays a tired face over rave moves when Energy is under 25; Scene has no Energy setting
-  to take it from.
+- **Tired dancing without the game running:** since phase 3.3 a Sim whose Energy is under 25 in the Live link looks
+  tired in rave and couples dances. With the game closed there's no Energy reading, so nobody looks tired; Scene
+  has no Energy setting of its own.
 - **Music video performers mouthing the song:** the plan asked for lip sync worked out from the song so a music
   video's Sims mouth the words. Not done: Part 5 leaves sound-driven lip sync for singers as it is (its correlation
   with a singer's mouth was about 0), and Copy face already moves each performer's mouth from the video. Lip sync
   from a Sim's own sound is now worked out before it plays (the same every time); the owner decides whether
   performers should also mouth the song, with Copy face off.
-- **Each Sim's own dance skill from the save:** the setting is for the whole dance; the save's hidden dance skill
-  token isn't read by the tracker yet.
+- **Dance skill:** done in phase 3.3. Each Sim dances at their own hidden dance skill from the save ("Each Sim's own,
+  from the save", the default), and "N for everyone" keeps the old whole-dance setting as an override. The earlier
+  note here was wrong: the tracker did read the token (`hidden.dance`), Scene just didn't use it. A Sim whose
+  hidden skills weren't read dances at 5.
 
 ## Waiting on the owner or a later turn (3D plan B)
 

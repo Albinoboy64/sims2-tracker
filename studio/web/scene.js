@@ -80,7 +80,31 @@
     ["daylight", "Daylight", [[[0.3, 0.6, 0.75], [1.5, 1.45, 1.35]], [[0, 0, 1], [0.6, 0.7, 0.85]], [[0, 0.8, -0.6], [0.35, 0.33, 0.3]], [[-0.4, -0.9, 0.2], [0.4, 0.45, 0.55]]]],
     ["sunset", "Sunset", [[[0.9, 0.35, 0.15], [1.8, 1.0, 0.5]], [[-0.6, 0.5, 0.4], [0.45, 0.4, 0.6]], [[-0.3, -0.9, 0.3], [0.6, 0.4, 0.3]], [[0, 0, 1], [0.25, 0.22, 0.3]]]],
     ["night", "Night, with a lamp", [[[0, 0, 1], [0.35, 0.4, 0.6]], [[0, 0.9, 0.4], [0.25, 0.28, 0.4]], [[0.85, 0.3, 0.4], [1.4, 1.0, 0.6]]]],
-    ["cas", "As Create-a-Sim lights a Sim", CAS_LIGHTS]];
+    ["cas", "As Create-a-Sim lights a Sim", CAS_LIGHTS],
+    ["game", "As in the game"]];
+  // (phase 3.3, research E3) The game lights a lot with a few named states, not a colour for every hour
+  // (Lighting.txt, the Legacy copy): day, Spring, Autumn, Winter, Overcast and night (vacationNight on a holiday lot,
+  // which the Live link can't tell yet), picked by the hour (7:00 to 18:59 is day, the game's "Time - Daytime?"), the
+  // season and cloud (Overcast), and faded over 100 seconds. Each light: towards it in the lot's own frame (z up),
+  // its colour and strength (sun, sky, fill1, simFill1, simFill2), then the skylight from above. The game's night
+  // state is the Base copy's (the EP9 copy only sets its environment colour). GAME_LIGHT_SCALE brings the game's
+  // sums to Studio's shading (ours, to be checked against Legacy screenshots).
+  const GAME_LIGHT_SCALE = 0.5, GAME_FADE = 100;
+  const GL_ = (sun, sky, fill1, sf1, sf2, skyl) => ({lights: [sun, sky, fill1, sf1, sf2].filter(Boolean), sky: skyl});
+  const GAME_STATES = {
+    day: GL_([[1.5, 1.2, 2], [0.97, 0.94, 0.83], 2], [[-1.5, -1.2, 2], [0.8, 0.8, 0.73], 0.5], [[1, 1, -1], [1, 0.8, 0.9], 0.5], [[1, -1.2, 1], [1, 0.95, 0.89], 0.5], [[-2, 2, 1], [1, 0.95, 0.89], 1.75], [[1, 1, 1], 0.5]),
+    Spring: GL_([[1.5, 1.2, 1.85], [1, 0.98, 0.75], 1.7], [[-1.5, -1.2, 2], [1, 0.99, 0.75], 0.52], [[1, 1, -1], [1, 0.95, 0.7], 0.54], [[1, -1.2, 0.9], [1, 0.87, 0.78], 0.55], [[-2, 2, 0.9], [1, 0.88, 0.79], 1.8], [[1, 1, 1], 0.5]),
+    Autumn: GL_([[1.5, 1.2, 1.75], [1, 0.84, 0.7], 1.8], [[-1.5, -1.2, 2], [1, 0.85, 0.75], 0.4], [[1, 1, -1], [1, 0.88, 0.6], 0.5], [[1, -1.2, 0.9], [1, 0.96, 0.88], 0.65], [[-2, 2, 0.9], [1, 0.93, 0.8], 1.8], [[1, 1, 1], 0.5]),
+    Winter: GL_([[1.5, 1.2, 1.65], [0.89, 0.88, 0.92], 1.73], [[-1.5, -1.2, 2], [0.87, 0.95, 0.93], 0.4], [[1, 1, -1], [1, 1, 1], 0.5], [[1, -1.2, 0.9], [0.91, 0.92, 1], 0.5], [[-2, 2, 0.9], [0.91, 0.95, 1], 1.75], [[1, 1, 1], 0.5]),
+    Overcast: GL_([[1.5, 1.2, 2], [0.9, 0.98, 1], 1.1], [[-1.5, -1.2, 2], [0.9, 1, 0.98], 0.5], [[1, 1, -1], [0.9, 0.98, 1], 0.5], [[1, -1.2, 1], [1, 0.95, 0.89], 0.6], [[-2, 2, 1], [1, 0.95, 0.89], 1.85], [[1, 1, 1], 0.5]),
+    night: GL_([[-1.5, -1, 2], [0.45, 0.45, 1], 0.6], [[1.5, 1, 1], [0.25, 0.25, 1], 0.6], null, [[-1.25, -0.75, 1.2], [0.82, 0.8, 0.8], 1], [[1.25, 0.75, 1.2], [0.82, 0.8, 0.8], 0.6], [[0.25, 0.25, 0.3], 0.75])};
+  // the sky behind a lot for each state (the game's sky boxes: lotskyboxday, ...autumn, ...overcast, ...night; there's
+  // none for spring or winter, which use the day one): ours, as plain gradients, and the ground under it in snow when
+  // snow lies
+  const GAME_SKY = {day: ["#5d9bd5", "#cfe6f6", "#9cbf72", "#6f9650"], Spring: ["#5d9bd5", "#cfe6f6", "#9cbf72", "#6f9650"],
+    Autumn: ["#6f9cc4", "#e3dcc8", "#b0905a", "#7d6038"], Winter: ["#5d9bd5", "#cfe6f6", "#a9b39c", "#7d8a72"],
+    Overcast: ["#8a939b", "#c8cdd1", "#86936f", "#5f6b52"], night: ["#070b1d", "#1d2b4f", "#22272e", "#121519"]};
+  const SNOW_GROUND = {day: ["#e9eef4", "#c9d1db"], night: ["#59627a", "#3a4156"]};
   const TOOLS = [["move", "Select", "Click to select; drag to move it round the floor (V)"],
                  ["pose", "Pose", "Drag the round handles to pose the selected Sim (P)"],
                  ["look", "Look", "Drag to look round the scene (L)"]];
@@ -108,6 +132,7 @@
   const backdropStops = () => {
     const booth = S.scene.backdrop === "photobooth" && (S.extras || []).find(x => x.key === "photobooth");
     if (booth) return [[0, booth.colour], [1, booth.colour]];   // (the game's own photo booth backdrop colour)
+    if (S.scene.light === "game" && (S.scene.lot || GAME_SKY_ON.includes(S.scene.backdrop))) return gameSky();   // (phase 3.3)
     return (F3D_BACKDROPS.find(b => b[0] === S.scene.backdrop) || F3D_BACKDROPS[0])[2];
   };
   // What Scene's own drawing (S3View) paints behind everyone: a gradient, or a picture ("pic:<id>", the player's own,
@@ -141,7 +166,7 @@
   // everything about them), or "bg" (background and point set). take() copies a part, put() puts a copy back.
   const take = part => {
     if (part === "items") return S.scene.items.map(it => ({...it, place: {...it.place}}));
-    if (part === "bg") return {backdrop: S.scene.backdrop, couple: S.scene.couple, pair: S.scene.pair, light: S.scene.light || "", lighttrack: S.scene.lighttrack || null, music: S.scene.music || null, refvideo: S.scene.refvideo || null, free: !!S.scene.free, noshadows: !!S.scene.noshadows, room: S.scene.room ? {...S.scene.room} : null, lot: S.scene.lot ? {...S.scene.lot} : null,
+    if (part === "bg") return {backdrop: S.scene.backdrop, couple: S.scene.couple, pair: S.scene.pair, light: S.scene.light || "", weather: S.scene.weather || "", lighttrack: S.scene.lighttrack || null, music: S.scene.music || null, refvideo: S.scene.refvideo || null, free: !!S.scene.free, noshadows: !!S.scene.noshadows, room: S.scene.room ? {...S.scene.room} : null, lot: S.scene.lot ? {...S.scene.lot} : null,
       timeline: {...tl()}, fx: {...fxOf()}, captions: capsOf().map(c => ({...c})), camkeys: camKeys().map(k => ({...k, camera: {...k.camera, pan: [...k.camera.pan]}})), camtrack: S.scene.camtrack || null};
     if (part === "sims") return {sims: S.scene.sims.map((_, i) => take("s" + i)), items: take("items")};
     const i = +part.slice(1), r = simRec(i), a = act(i);
@@ -793,7 +818,122 @@
     return w;
   };
   const express = a => { if (S.view && a.slot !== undefined) S.view.express(faceWeights(a), a.slot); };
+  // ---- (phase 3.3) the Live link in Scene: the game's light state, sky and weather while it plays on a lot
+  const GAME_SKY_ON = ["sky", "garden", "sunset", "night"];
+  const WEATHER = [["", "None"], ["game", "As in the game"], ["rain:1", "Light rain"], ["rain:2", "Heavy rain"], ["rain:3", "Torrential rain"],
+                   ["snow:1", "Light snow"], ["snow:2", "Heavy snow"], ["lying:2", "Snow on the ground"]];
+  const GS = {from: "day", to: "day", at: 0, seen: null};   // (the state faded from and to, since when; the last the game showed)
+  // the light state the game is using (E3's chooser), from a Live link reading; null without one
+  const gameStateOf = lv => {
+    const h = lv?.clock?.hour;
+    if (typeof h !== "number") return null;
+    if (h < 7 || h > 18) return "night";
+    const w = lv.weather || {};
+    return w.cloudy ? "Overcast" : ({Spring: "Spring", Autumn: "Autumn", Winter: "Winter"}[w.season] || "day");
+  };
+  const followLive = () => { const lv = liveReading(); return lv && lv.hood === S.scene.hood ? lv : null; };
+  const gameFade = () => {   // [from, to, share of the way] (a change seen while open fades over 100 s; the first is at once)
+    const lv = (S.scene.light === "game" || S.scene.weather === "game") ? followLive() : null, st = gameStateOf(lv), now = performance.now() / 1000;
+    if (st) GS.seen = st;
+    const want = st || GS.seen || "day";
+    if (!GS.at) { GS.from = GS.to = want; GS.at = now; }
+    else if (want !== GS.to) { GS.from = Math.min(1, (now - GS.at) / GAME_FADE) >= 0.5 ? GS.to : GS.from; GS.to = want; GS.at = now; }
+    return [GS.from, GS.to, Math.min(1, (now - GS.at) / GAME_FADE)];
+  };
+  const mixN = (a, b, w) => a.map((v, i) => v * (1 - w) + b[i] * w);
+  const gameLightsOf = st => {   // the state as Scene's lights, in the scene's frame (a lot's is turned half round)
+    const g = GAME_STATES[st] || GAME_STATES.day, k = GAME_LIGHT_SCALE;
+    const out = g.lights.map(([d, c, n]) => [[-d[0], -d[1], d[2]], c.map(x => x * n * k)]);
+    while (out.length < 5) out.push([[0, 0, 1], [0, 0, 0]]);
+    out.push([[0, 0, 1], g.sky[0].map(x => x * g.sky[1] * k)]);
+    return out;
+  };
+  const gameLights = () => {
+    const [a, b, w] = gameFade(), A = gameLightsOf(a), B = gameLightsOf(b);
+    return w >= 1 ? B : A.map((l, i) => [mixN(l[0], B[i][0], w), mixN(l[1], B[i][1], w)]);
+  };
+  const hexMix = (x, y, w) => "#" + [1, 3, 5].map(i => Math.round(parseInt(x.substr(i, 2), 16) * (1 - w) + parseInt(y.substr(i, 2), 16) * w).toString(16).padStart(2, "0")).join("");
+  const gameSky = () => {
+    const [a, b, w] = gameFade(), ground = weatherNow().ground;
+    const of = st => { const c = [...(GAME_SKY[st] || GAME_SKY.day)]; if (ground) { const sn = SNOW_GROUND[st === "night" ? "night" : "day"]; c[2] = sn[0]; c[3] = sn[1]; } return c; };
+    const A = of(a), B = of(b), c = A.map((x, i) => hexMix(x, B[i], w));
+    return [[0, c[0]], [0.62, c[1]], [0.62, c[2]], [1, c[3]]];
+  };
+  // the weather drawn: {fall: "rain", "snow", "hail" or null, amount 1-3, ground 0-2, share}; with "As in the game",
+  // the Live link's (bridge 20 for snow lying), else nothing while the game isn't on a lot
+  const weatherNow = () => {
+    const v = S.scene.weather || "", share = quality() === "light" ? 0.5 : 1;
+    if (v === "game") {
+      const w = followLive()?.weather || {};
+      return {fall: w.precip || null, amount: {light: 1, heavy: 2, torrential: 3}[w.intensity] || (w.precip ? 1 : 0), ground: w.ground || 0, share};
+    }
+    const [kind, n] = v.split(":"), amount = +n || 0;
+    if (kind === "lying") return {fall: null, amount: 0, ground: amount, share};
+    return {fall: kind === "rain" || kind === "snow" ? kind : null, amount, ground: kind === "snow" ? amount : 0, share};
+  };
+  // the lights and weather onto a view (Scene's own, the second view for pictures and videos, the music video's)
+  // what the game is doing, under the Light and Weather menus when either follows it
+  const gameLine = () => {
+    const lv = followLive(), follow = S.scene.light === "game" || S.scene.weather === "game";
+    if (!lv) return follow ? `<p class="hint">The game isn't on a lot in this neighbourhood, so Scene uses ${GS.seen ? "the light it last showed" : "the game's day light"} and no weather.</p>` : "";
+    const fam = S.scene.hood === current ? (data?.families || []).find(f => f.id === lv.household?.id) : null, have = new Set(S.scene.sims.map(r => r.guid));
+    const missing = (fam?.members || []).some(g => !have.has(g) && sceneAble(whoOf(g)) && !whoOf(g)?.dead);
+    const bring = missing ? `<div class="sc-tools"><button type="button" class="btn small" id="scBringPlayed" title="The household the game is playing, on its lot">Bring in the ${esc(fam.name || lv.household.name || "played")} household</button></div>` : "";
+    if (!follow) return bring;
+    const w = lv.weather || {}, c = lv.clock || {}, st = gameStateOf(lv);
+    const bits = [lv.household?.name ? `${lv.household.name} household` : "", c.text || "", w.season ? w.season.toLowerCase() : "",
+                  w.precip ? `${w.intensity || "light"} ${w.precip}` : "", w.ground ? (w.ground > 1 ? "deep snow on the ground" : "snow on the ground") : ""].filter(Boolean);
+    return `<p class="hint">The game: ${esc(bits.join(", "))}. Light: ${{day: "day", Spring: "spring day", Autumn: "autumn day", Winter: "winter day", Overcast: "overcast", night: "night"}[st] || "day"}.</p>` + bring;
+  };
+  // (phase 3.3) the household the game is playing in this neighbourhood, from the Live link: {name, guids, selected,
+  // lot, lotName}, or null
+  async function playedHousehold() {
+    let lv = null, d = null;
+    try { lv = (await api("/api/live"))?.live; } catch {}
+    if (!lv || lv.hood !== S.scene?.hood || !lv.household?.id) return null;
+    try { d = await hoodData(S.scene.hood); } catch {}
+    const fam = (d?.families || []).find(f => f.id === lv.household.id), byGuid = new Map((d?.sims || []).map(x => [x.guid, x]));
+    const guids = (fam?.members || []).filter(g => sceneAble(byGuid.get(g)) && !byGuid.get(g).dead);
+    return guids.length ? {name: fam.name || lv.household.name || "", guids, selected: lv.selected || null, lot: lv.lot_id || null, lotName: lv.lot || ""} : null;
+  }
+  // brought into the scene: on their lot (when the scene has no lot or room yet), with the Sim selected in the game chosen
+  async function bringPlayed(hh) {
+    hh = hh || await playedHousehold();
+    if (!S.open) return;
+    if (!hh) return toast("The game isn't playing a household in this neighbourhood.");
+    if (hh.lot && !S.scene.lot && !S.scene.room) await useLot({id: hh.lot, name: hh.lotName.slice(0, 120), where: "front", turn: 0, things: true});
+    const have = new Set(S.scene.sims.map(r => r.guid)), add = hh.guids.filter(g => !have.has(g));
+    if (add.length) await addSims(add, S.scene.hood);
+    const i = S.scene.sims.findIndex(r => r.guid === hh.selected);
+    if (i >= 0 && S.open) selectNew(["s" + i]);
+    sideAndTop();
+  }
+  const lightUp = v => { v.setLights?.(lights(), S.scene.light === "game"); v.setWeather?.(weatherNow()); };
+  // while something falls, or the game is followed, Scene keeps drawing: falling things at up to 30 frames a second
+  // (Auto quality steps down if that's slow), the game's light and sky every 3 seconds
+  const WX = {raf: 0, last: 0};
+  function weatherLoop() {
+    if (WX.raf) return;
+    const tick = now => {
+      WX.raf = 0;
+      if (!S.open || !S.view) return;
+      const falling = !!weatherNow().fall, follow = S.scene.light === "game" || S.scene.weather === "game";
+      if (!falling && !follow) return;
+      if (!S.playing && now - WX.last >= (falling ? 33 : 3000)) {
+        WX.last = now;
+        const gl = document.getElementById("scGameLine");   // (the line under Weather kept up with the game)
+        if (gl) { const h = gameLine(); if (h !== WX.line) { WX.line = h; if (gl.innerHTML !== h) gl.innerHTML = h; } }
+        if (S.scene.lot?.things && S.scene.light === "game") { const lit = litNow(); if (WX.lit !== undefined && lit !== WX.lit) loadRoom().then(draw); WX.lit = lit; }
+        const t0 = performance.now();
+        draw();
+        if (falling) frameTime(performance.now() - t0);
+      }
+      WX.raf = requestAnimationFrame(tick);
+    };
+    WX.raf = requestAnimationFrame(tick);
+  }
   const lights = () => {
+    if (S.scene.light === "game") return gameLights();   // (phase 3.3: fixed in the scene, as the game's are)
     if (S.scene.light === "copied" && S.scene.lighttrack) {   // (0.32: copied from a video or photo, as it is at this moment)
       const T = S.scene.lighttrack, n = T.v.length / 9, f = Math.max(0, Math.min(n - 1, Math.round(((S.playCam ? S.time : S.time) - T.at) * T.fps))), v = T.v.slice(f * 9, f * 9 + 9);
       return [[v.slice(0, 3), v.slice(3, 6)], [[0, 0, 1], v.slice(6, 9)], [[-v[0], 0.4, 0.3], v.slice(6, 9).map(c => c * 0.6)]];
@@ -803,11 +943,12 @@
   function draw() {
     if (!S.view) { place(); return; }
     const c = cam();
-    S.view.setLights?.(lights());
+    lightUp(S.view);
     for (const a of S.actors) if (a.rec.look && !a.shown) posed(a);   // (they follow the camera, or the Sim they look at, as either moves)
     S.view.draw(c.yaw, -c.pitch * deg, c.zoom, c.lift, c.pan);
     place();
     lotLifeStart();   // (1.05: a lot's fans and doors)
+    weatherLoop();   // (phase 3.3: rain, snow and the game's light kept moving)
   }
   const worldOf = (a, bone) => { const i = a.sk?.at[bone]; return i === undefined || a.slot === undefined ? null : S.view.placed(M.world(a.sk)[i].t, a.slot); };
   const projectOf = (a, p) => S.view && a.slot !== undefined ? S.view.project(p, a.slot) : null;
@@ -1908,7 +2049,8 @@
   // the room: a floor and walls in two of the game's coverings; or a lot of the neighbourhood (step 13b), its model
   // around the scene, the chosen spot in the middle
   const LOT_LIT = ["sunset", "night"];   // (1.05: the scene lights in which a lot's lamps are on, in their own lit materials)
-  const lotQuery = l => `${l.things ? "&things=1" : ""}${l.at ? `&at=${l.at.map(c => +c.toFixed(3)).join(",")}` : ""}${l.level ? `&level=${l.level}` : ""}${l.gone?.length ? `&gone=${l.gone.join(",")}` : ""}${l.things && LOT_LIT.includes(S.scene.light) ? "&lit=1" : ""}`;
+  const lotQuery = l => `${l.things ? "&things=1" : ""}${l.at ? `&at=${l.at.map(c => +c.toFixed(3)).join(",")}` : ""}${l.level ? `&level=${l.level}` : ""}${l.gone?.length ? `&gone=${l.gone.join(",")}` : ""}${l.things && litNow() ? "&lit=1" : ""}`;
+  const litNow = () => LOT_LIT.includes(S.scene.light) || (S.scene.light === "game" && GS.to === "night");   // (phase 3.3: lamps on at the game's night)
   const roomId = () => S.scene.lot ? `lot|${S.scene.hood}|${S.scene.lot.id}|${S.scene.lot.where || "front"}${lotQuery(S.scene.lot)}` : S.scene.room ? S.scene.room.floor + "|" + S.scene.room.wall : "";
   // (fetched each time it's asked for, not kept: quick, and a lot saved again in the game shows as it is now)
   async function loadLot(fromDialog = false) {
@@ -2520,7 +2662,7 @@
       try {
       await Promise.race([ready, new Promise(r => setTimeout(r, 4000))]);
       await new Promise(r => setTimeout(r, 150));
-      v2.setLights(lights());
+      lightUp(v2);
       have.forEach((a, k) => {
         if (a.shown) { if (a.shown.face) v2.express(a.shown.face, k); v2.poseActor(k, a.shown.bones); return; }
         if (a.sk) { const sk = a.rec.look ? looking(a) : a.sk; v2.poseActor(k, M.bonesOf(sk, M.world(sk))); }
@@ -3192,7 +3334,32 @@
   const gdSeedKey = (a, all, key, mix) => { const n = all.filter(b => b.rec.guid === a.rec.guid).indexOf(a); return `${a.rec.guid}|${key}|${mix}${n > 0 ? "|" + n : ""}`; };
   const gdFam = () => GameDance.family(store.get("scGdFam", "rave")) || GameDance.FAMILIES[0];
   const gdMax = f => f.skill === "own" ? 3 : 10;
-  const gdSkill = f => Math.max(0, Math.min(gdMax(f), Math.round(+store.get(f.skill === "own" ? "scGdOwn" : "scGdSkill", f.skill === "own" ? 1 : 5) || 0)));
+  // (phase 3.3) the dance skill setting: "save" (each Sim's own, the save's hidden dance skill, for the families that use
+  // dance skill; the default) or one number for everyone, the override. The families with a skill of their own (fire,
+  // poplocking) keep their number: the save's tokens for those aren't on the game's 0-3 scale as far as is known.
+  const gdSetting = f => f.skill === "own" ? Math.max(0, Math.min(3, Math.round(+store.get("scGdOwn", 1) || 0)))
+    : (v => v === null || v === "save" ? "save" : Math.max(0, Math.min(10, Math.round(+v || 0))))(store.get("scGdSkill", null));
+  // a Sim's own dance skill from the save: 0 when they've never danced (no token), 5 when the save wasn't read for it
+  const ownDance = a => { const h = a?.sim?.hidden; return h && typeof h === "object" ? Math.max(0, Math.min(10, Math.round(+h.dance || 0))) : 5; };
+  const gdSkill = (f, a) => { const v = gdSetting(f); return v === "save" ? ownDance(a) : v; };
+  // (phase 3.3, research E7) the game lays its tired face over a rave or couples rave when the Sim's Energy is under
+  // 25 on its -100 to 100 scale (BHAV 0x2003, BCON 0x2005): taken from the Live link while the game plays them
+  const GD_TIRED = new Set(["rave", "couples"]), TIRED_BELOW = 25;
+  const LV = {got: null, at: 0, asking: null};
+  const liveReading = () => {   // the Live link's reading (at most every 3 s), or null when the game isn't on a lot
+    if (performance.now() - LV.at > 3000 && !LV.asking) {
+      LV.asking = api("/api/live").then(r => { LV.got = r?.live || null; }).catch(() => { LV.got = null; }).finally(() => { LV.at = performance.now(); LV.asking = null; });
+    }
+    return LV.got;
+  };
+  const energyOf = a => { const lv = liveReading(), e = lv && lv.hood === S.scene.hood ? lv.sims?.[a.rec.guid]?.needs?.energy : undefined; return typeof e === "number" ? e : null; };
+  const tiredFace = (face, a, f) => {
+    const t = S.expressions?.tired, e = GD_TIRED.has(f.key) ? energyOf(a) : null;
+    if (!t || e === null || e >= TIRED_BELOW) return face;
+    const w = {...(face || {})};
+    for (const [k, v] of Object.entries(t)) w[k] = (w[k] || 0) + v;
+    return w;
+  };
   // (each Sim's bone numbers for where a clip stands and which way it faces)
   const gdNums = a => { const n = k => (a.sk.at[k] !== undefined ? a.sk.num[a.sk.at[k]] : -1); return {root: n("root_trans") >= 0 ? n("root_trans") : n("pelvis"), l: n("l_thigh"), r: n("r_thigh")}; };
   // where a clip's root is at a frame (in the clip's own space) and which way it faces (the angle of the line from
@@ -3304,8 +3471,10 @@
     clearTimeout(moveTimer); ++moveReq;
     const from = new Map(ok.map(i => [act(i), shownBones(act(i))])), spots = spotsOf(ok.map(act));
     stopPlay();
-    const skill = gdSkill(f), mix = ++GD.mix;
-    const mk = (a, extra = {}) => f.make({seed: GameDance.seedOf(gdSeedKey(a, ok.map(act), f.key, mix)), skill, personality: a.sim?.personality || null, isChild: ageCode(a) === 1, ...extra});
+    const mix = ++GD.mix;
+    liveReading();   // (asked now, so the first moves already know who's tired)
+    // (phase 3.3) each Sim at their own skill (a couple at the lead's, who chooses the moves)
+    const mk = (a, extra = {}) => f.make({seed: GameDance.seedOf(gdSeedKey(a, ok.map(act), f.key, mix)), skill: gdSkill(f, a), personality: a.sim?.personality || null, isChild: ageCode(a) === 1, ...extra});
     let units;
     if (f.pair) {
       const [i, j] = ok, A = act(i), B = act(j);
@@ -3372,6 +3541,7 @@
             }
           } else bones = from.get(a);   // (the first move still on its way: as they stood)
           if (!bones) return;
+          face = tiredFace(face, a, f);
           if (face) S.view.express(face, a.slot);
           S.view.poseActor(a.slot, bones);
           a.shown = {bones, face};
@@ -3398,9 +3568,12 @@
   }
   function gdHtml(a) {
     const f = gdFam(), g = S.playing?.gd, dis = a.rec.locked || a.busy || (S.playing && !g);
-    const skill = f.skill ? `<label class="sc-field"><span>${f.skill === "own" ? "Skill at this dance" : "Dance skill"}</span><select id="scGdSkill" title="${f.skill === "own" ? "This dance's own skill, 0 to 3" : "Grows as they dance, as in the game"}"${dis ? " disabled" : ""}>`
-      + [...Array(gdMax(f) + 1).keys()].map(v => `<option value="${v}"${v === gdSkill(f) ? " selected" : ""}>${v}</option>`).join("") + `</select></label>` : "";
-    const why = f.pair ? "Select two Sims: the first leads." : f.key === "slap" ? "Everyone selected dances in step." : f.key === "rave" ? "Dancers near each other turn and step as in the game." : "Each selected Sim dances.";
+    const set = f.skill ? gdSetting(f) : null, own = f.skill === "own";
+    const skill = f.skill ? `<label class="sc-field"><span>${own ? "Skill at this dance" : "Dance skill"}</span><select id="scGdSkill" title="${own ? "This dance's own skill, 0 to 3" : "Each Sim's own from the save, or one for everyone"}"${dis ? " disabled" : ""}>`
+      + (own ? "" : `<option value="save"${set === "save" ? " selected" : ""}>Each Sim's own, from the save</option>`)
+      + [...Array(gdMax(f) + 1).keys()].map(v => `<option value="${v}"${v === set ? " selected" : ""}>${own ? v : v + " for everyone"}</option>`).join("") + `</select></label>` : "";
+    const why = (f.pair ? "Select two Sims: the first leads." : f.key === "slap" ? "Everyone selected dances in step." : f.key === "rave" ? "Dancers near each other turn and step as in the game." : "Each selected Sim dances.")
+      + (GD_TIRED.has(f.key) ? " A Sim whose Energy is under 25 in the game looks tired." : "");
     return `<details class="sc-more" data-sc-fold="gamedance"${(store.get("scFolds", {}).gamedance ?? true) ? " open" : ""}><summary>Dance as the game does</summary>`
       + `<label class="sc-field"><span>Dance</span><select id="scGdFam"${dis ? " disabled" : ""}>${GameDance.FAMILIES.map(x => `<option value="${x.key}"${x.key === f.key ? " selected" : ""}>${esc(x.label)}</option>`).join("")}</select></label>`
       + skill
@@ -5563,6 +5736,10 @@
         if (!inst) return;
         const read = e.target.closest("#scMtsRead"), go = e.target.closest("#scMtsGo"), inst_ = e.target.closest("#scMtsInstall"), cancel = e.target.closest("#scMtsCancel");
         if (!read && !go && !inst_ && !cancel) return;
+        if (inst_) {   // (phase 3.2) the last session came close to the game's memory limit: said before adding more
+          const w = (await api(`/api/memorypeak?instance=${inst}`).catch(() => null))?.peak?.warn;
+          if (w && !confirm(`⚠ ${w}\n\nInstall it anyway?`)) return;
+        }
         st.busy = true; st.msg = "";
         try {
           if (read) {
@@ -9889,7 +10066,7 @@
       const c = S.playCam = camTrackAt(at) || camAt(at) || cam();   // (before the Sims: one looking at the camera follows it)
       for (const a of who) showAt(a, at, alive);
       S.time = at;
-      S.view.setLights?.(lights());   // (0.32: copied lighting changes as it plays)
+      lightUp(S.view);   // (0.32: copied lighting changes as it plays; 3.3: the game's, and the weather)
       const t0 = performance.now();
       if (record || !S.gameFront) {
         S.view.draw(c.yaw, -c.pitch * deg, c.zoom, c.lift, c.pan);
@@ -10368,8 +10545,10 @@
       + (!booth && S.extras && now === "picture" ? `<p class="hint">Nightlife adds the photo booth backdrop.</p>` : "")
       + `<input type="file" id="scPicFile" accept="image/png, image/jpeg, image/webp, image/gif, image/bmp" hidden>`
       + field("Light", `<select id="scLight">${LIGHTS.map(([k, t]) => `<option value="${k}"${k === (S.scene.light || "") ? " selected" : ""}>${t}</option>`).join("")}${S.scene.lighttrack ? `<option value="copied"${S.scene.light === "copied" ? " selected" : ""}>Copied from the video or photo</option>` : ""}</select>`)
+      + field("Weather", `<select id="scWeather" title="Rain or snow falling, and snow lying on a lot">${WEATHER.map(([k, t]) => `<option value="${k}"${k === (S.scene.weather || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
       + `<label class="sc-check"><input type="checkbox" id="scShadows"${S.scene.noshadows ? "" : " checked"}> Shadows on the floor</label>`
-      + (S.scene.light ? `<p class="hint">Our own lighting, not the game's; it stays with the camera, as the game's portrait lights do.</p>` : "")
+      + `<div id="scGameLine">${gameLine()}</div>`
+      + (S.scene.light && S.scene.light !== "game" ? `<p class="hint">Our own lighting, not the game's; it stays with the camera, as the game's portrait lights do.</p>` : "")
       + field("Frame", `<select id="scGuide">${GUIDES.map(([k, t]) => `<option value="${k}"${k === (S.scene.guide || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
       + `<label class="sc-check"><input type="checkbox" id="scGrid"${S.scene.grid ? " checked" : ""}> Rule-of-thirds grid</label>`
       + (S.scene.guide ? `<p class="hint">Save picture saves what's inside the frame.</p>` : "") + `</div>`
@@ -10778,7 +10957,7 @@
         scTCam: setCamKey, scTCamDrop: dropCamKey,
         scTCamTrackOff: async () => { await change(["bg"], () => { S.scene.camtrack = null; }); timeBar(); draw(); },
         scMoveHold: holdMove, scMoveStop: () => { if (S.playing?.gd) return gameDanceStop(); stopPlay(true); sideAndTop(); }, scMoveKeys: moveToKeys,
-        scGdGo: () => gameDance(), scGdStop: () => gameDanceStop(),
+        scGdGo: () => gameDance(), scGdStop: () => gameDanceStop(), scBringPlayed: () => bringPlayed(),
         scAnim: () => {
           S.anim = !S.anim;
           if (!S.anim && S.playing?.timeline) stopPlay();
@@ -10849,7 +11028,7 @@
       if (t.dataset.scCaptext) { const id = t.dataset.scCaptext; S.capDraft = null; await change(["bg"], () => { S.scene.captions = capsOf().map(c => c.id === id ? {...c, text: capText(t.value)} : c); }); return draw(); }
       if (t.id === "scMirrorLive") { store.set("scMirrorLive", t.checked); return; }
       if (t.id === "scGdFam") { store.set("scGdFam", t.value); return right(); }   // (1.05)
-      if (t.id === "scGdSkill") { store.set(gdFam().skill === "own" ? "scGdOwn" : "scGdSkill", +t.value); return; }
+      if (t.id === "scGdSkill") { store.set(gdFam().skill === "own" ? "scGdOwn" : "scGdSkill", t.value === "save" ? "save" : +t.value); return; }
       if (t.id === "scMove" && t.value) return t.value.startsWith("ours:") ? chooseOurDance(si, t.value.slice(5)) : playMove(si, t.value);
       if (t.id === "scTLen" || t.id === "scTLoop" || t.id === "scTAlive") {
         await change(["bg"], () => {
@@ -10935,6 +11114,7 @@
         await lotMove({at: S.scene.lot.at || lotInfo()?.spot, level: L}, "Going to that floor", true);
         return sideAndTop();
       }
+      if (t.id === "scWeather") { await change(["bg"], () => { S.scene.weather = t.value; }); draw(); return sideAndTop(); }   // (phase 3.3)
       if (t.id === "scLight") { await change(["bg"], async () => { S.scene.light = t.value; if (S.scene.lot) await loadRoom(); }); draw(); return sideAndTop(); }   // (1.05: a lot's lamps go on or off)
       if (t.id === "scAge") {
         const i = si[0];
@@ -11359,7 +11539,10 @@
       // (Part 9) the last scene is another neighbourhood's: said, with a way back, before a new one takes its place
       const away = last?.scene?.hood && last.scene.hood !== current && (last.scene.sims?.length || last.scene.items?.length) && hoods.find(x => x.id === last.scene.hood);
       if (away && S.open) toast(`Your last scene is in ${away.name}.`, false, 0, {action: {label: "Open it", run: () => openDoc(last.scene)}});
+      // (phase 3.3) a new scene while the game plays a household here starts with them, on their lot
+      else if (S.open) { const hh = await playedHousehold(); if (hh && S.open && !S.scene.sims.length) await bringPlayed(hh); }
     }
+    liveReading(); LV.asking?.then(() => { if (S.open) sideAndTop(); });   // (phase 3.3: what the game is doing, under Light)
   }
   // (Part 9) Scene opened again on the scene still in memory: a Sim whose neighbourhood was read again since (saved in
   // the game) is fetched again, keeping their pose where it still fits them
@@ -11400,7 +11583,7 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoEyeSpan(v) { PH.eyeSpan = v; }, set photoAvgOverride(v) { PH.avgOverride = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.simsStyle = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoCustomSkinMinL(v) { PH.customSkinMinL = v; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, get photoStyle() { return PH.open?.spec?.style || ""; }, get photoHshape() { return PH.open?.spec?.hshape || null; }, get photoSpec() { return PH.open?.spec ? JSON.parse(JSON.stringify(PH.open.spec)) : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, copyDialog, musicVideo, addAndSit, cameraPose, poseRest, balanceHint, playMove, holdMove, setSetting, soundDialog, speakerOf, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames, gameDance, gameDanceStop, gdSeedKey, gameDanceClip: (i, name, mirror) => gdClip(S.actors[i], name, mirror),
+  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoEyeSpan(v) { PH.eyeSpan = v; }, set photoAvgOverride(v) { PH.avgOverride = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.simsStyle = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoCustomSkinMinL(v) { PH.customSkinMinL = v; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, get photoStyle() { return PH.open?.spec?.style || ""; }, get photoHshape() { return PH.open?.spec?.hshape || null; }, get photoSpec() { return PH.open?.spec ? JSON.parse(JSON.stringify(PH.open.spec)) : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, copyDialog, musicVideo, addAndSit, cameraPose, poseRest, balanceHint, playMove, holdMove, setSetting, soundDialog, speakerOf, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames, gameDance, gameDanceStop, gdSeedKey, liveParts: {gameStateOf, weatherNow, gdSkill, tiredFace, gameLights, gameSky, lightUp, playedHousehold, set live(v) { LV.got = v; LV.at = performance.now(); }, fadeReset() { GS.at = 0; GS.seen = null; }}, gameDanceClip: (i, name, mirror) => gdClip(S.actors[i], name, mirror),
     skinMarks, marksOnHead, set photoMarkSet(v) { PH.markSet = v; }, set photoMarksFind(v) { PH.marksFind = v; }, set photoMarksOn(v) { PH.marksOn = v; }, set photoHairFringe(v) { PH.hairFringe = v; }, set photoHairSide(v) { PH.hairSide = v; }, set photoHairCrown(v) { PH.hairCrown = v; }, set photoHairTol(v) { PH.hairTol = v; }, set photoLookW(v) { PH.lookW = v; }, set photoLookLab(v) { PH.lookLab = v; },   // (Phase 2, 2.5: the skin marks exam)
     closestOutfits: (src, faces, sex, age = "Adult", say) => closestOutfits({src, faces, pick: 0, age, spec: {sex}}, say),   // (Phase 2, 2.4: the clothes exam)
     closestHair: async (cv, L, sex, hair, say, keep) => closestHair(Object.assign(keep || {}, {src: cv, L, spec: {sex, hair}}), await headMap(sex), say),   // (0.67, D1: the bench's hairstyle exam; keep: an object given the photo's hair, for hairShape)
@@ -11411,7 +11594,7 @@
     set photoHairK(v) { PH.hairK = v; },
     forMaker,   // (Make for the game: Sims from photos and songs open their Scene dialogs)
     // (0.75) what the music video maker (musicvideo.js) works with
-    kit: {S, M, deg, blinkSeed, lipTrack, compose, fxOn, MOTION_FPS, MOTION_MAX, CAPTURE, act, simRec, isPet, shown, drawnItems, lights, backdropOf, heldFollow, ghostOfActor, cam, tl, showAt, posed, express, draw, stopPlay,
+    kit: {S, M, deg, blinkSeed, lipTrack, compose, fxOn, MOTION_FPS, MOTION_MAX, CAPTURE, act, simRec, isPet, shown, drawnItems, lights, lightUp, backdropOf, heldFollow, ghostOfActor, cam, tl, showAt, posed, express, draw, stopPlay,
           camUsual, seekTo, boxOf, hipOf, colourOf, photoPoseOnce, faceModelOnce, faceFeatures, secondLook, facingCheck, detailPass, stillCamera, mp4box, sendVideo,
           dialog, closeDialog, field, hintMore, busy, lc, spaceFor, sceneTitle, sideAndTop, findCuts, onBeat, naturalHands, gameHands, GAME_HANDS, danceLib, danceLibFrom, gameMoves, MATCH, pairMoves, closeTogether, copyTogether,
           // (1.07) and the video editor (videoedit.js, videomake.js)
