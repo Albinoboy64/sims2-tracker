@@ -9,10 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 7.89 (13 Dec 2026).
-
-- "Find skin marks is hidden for now: it found too few real marks and too many false ones."
-- "A custom skin named only after a game tone, such as \"Light\", is listed by its file name instead."
+Everything waiting here went out in 7.84 to 7.90 (13 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
