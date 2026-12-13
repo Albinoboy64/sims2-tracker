@@ -83,3 +83,6 @@ buildings = osm_outline.outlines(data, centre=(lat, lon))   # metres around the 
 
 - A symmetric bow tie has zero area, so the crossing check has to come before the area check or it reads as "no
   area". Flat outlines (all points in a line) are caught as folding back on themselves.
+- The first commit on this branch, "Add the hand-made OpenStreetMap test samples", holds the whole piece (module,
+  tests, samples and this note): the earlier commit meant for the module stopped at the ignored `tests/data/` and
+  never happened, and the branch was already pushed, so the message was left as it is.
