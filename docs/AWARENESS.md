@@ -1,9 +1,11 @@
 # Everything tied together: what's there, what players do, and what each part knows
 
-End-of-work plan, phase 5, steps 1-5 (13 Dec 2026). This is the groundwork for the layout step (6-7): it lists every
-control, the common jobs as journeys with clicks counted, and a map of what each part of the app knows that another
-could use. Links players wouldn't see are built (part 4); links they would see are proposals for the layout step,
-to be agreed with the owner first (part 3c). Parts 4 and 5 describe the change notice and the shared Downloads reading.
+End-of-work plan, phase 5, steps 1-5 (13 Dec 2026). This is the groundwork for the layout step, which is designed
+once for the finished app (the Lot maker of Phase 6 and a simple start for new players included); Phase 7 reruns this
+map at the end. It lists every control, the common jobs as journeys with clicks counted, and a map of what each part
+of the app knows that another could use. Links players wouldn't see are built; links they would see are proposals for
+the layout step, to be agreed with the owner first (part 3c). Parts 4 and 5 describe the change notice and the shared
+Downloads reading.
 
 How often a player needs each control is judged from the journeys in part 2. The app keeps no usage data and none is
 added. **O** = most play sessions, **S** = now and then (a new save, a problem, a project), **R** = rarely (setting
@@ -175,7 +177,7 @@ below).
 
 ### 3a. The parts
 
-Save side: SR, TD, LV, TL, PL, RO, LC, FT, AL. The checks: SC, DC, KM, ST, VB, MI. Live and the phone: LL, PH. Studio: FB, SN, PS, SS, MG, SO, CV, MV, VE.
+Save side: SR, TD, LV, TL, PL, RO, LC, FT, AL. The checks: SC, DC, KM, ST, VB, MI. Live and the phone: LL, PH. Studio: FB, SN, PS, SS, MG, SO, CV, MV, VE. Planned: LM (the Lot maker, Phase 6; added 13 Dec when the plan changed).
 
 - **SR** Save reader
 - **TD** Today
@@ -203,6 +205,7 @@ Save side: SR, TD, LV, TL, PL, RO, LC, FT, AL. The checks: SC, DC, KM, ST, VB, M
 - **CV** Copy from video
 - **MV** Music videos
 - **VE** Video editor
+- **LM** Lot maker and its extras (planned, Phase 6)
 
 ### 3b. The map
 
@@ -210,36 +213,37 @@ A row is the part that knows something; a column is the part that could use it. 
 **B** built now (no change players see), **E** built earlier, **P** proposed for the layout step (players would see
 it), **N** no use, with the reason. The codes are explained under the table.
 
-| knows ↓ / could use → | SR | TD | LV | TL | PL | RO | LC | FT | AL | SC | DC | KM | ST | VB | MI | LL | PH | FB | SN | PS | SS | MG | SO | CV | MV | VE |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| **SR** | · | B5 | E24 | E24 | E24 | E24 | E24 | E24 | E24 | N1 | N1 | N1 | N1 | B5 | N1 | N1 | E21 | E1 | E22 | E1 | N1 | N1 | N1 | N1 | N1 | N1 |
-| **TD** | N2 | · | N2 | N2 | N2 | N2 | N2 | N2 | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | P12 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 |
-| **LV** | N2 | N2 | · | N2 | N2 | N2 | N2 | N2 | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N5 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 |
-| **TL** | N2 | N2 | N2 | · | N2 | N2 | N2 | N2 | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | E21 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | P3 |
-| **PL** | N2 | E18 | E18 | N2 | · | E18 | N2 | N2 | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N5 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 |
-| **RO** | N2 | E24 | N2 | N2 | N2 | · | N2 | N2 | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | E21 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 |
-| **LC** | N2 | N2 | N2 | N2 | N2 | N2 | · | E20 | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N5 | N1 | E20 | N1 | N1 | N1 | N1 | N1 | N1 | P3 |
-| **FT** | N2 | N2 | N2 | N2 | N2 | N2 | E20 | · | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N5 | E31 | P4 | N1 | N1 | N1 | N1 | N1 | N1 | N1 |
-| **AL** | N2 | N2 | N2 | E19 | N2 | N2 | N2 | E19 | · | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N5 | N1 | P13 | N1 | N1 | N1 | N1 | N1 | N1 | N1 |
-| **SC** | N1 | N1 | E3 | N1 | N1 | N1 | E25 | N1 | N1 | · | B1 E3b | N6 | B1 E3b | N6 | N6 | N1 | N5 | B1 P16 | N3 | N3 | B1 | B1 | N3 | N3 | N3 | N3 |
-| **DC** | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | B1 | · | N6 | B1 E4 | E12 | E5 | N1 | N5 | B1 | B3 | B3 | B1 | B1 | N3 | N3 | N3 | N3 |
-| **KM** | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N6 | E5 | · | E5 | N6 | N6 | N1 | N5 | N3 | N3 | N3 | N3 | P6 | N3 | N3 | N3 | N3 |
-| **ST** | N1 | E2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | B1 P2 | B1 E4 E16b | N6 | · | P1 | N6 | N1 | N5 | B1 | N3 | N3 | B1 E16b | B1 E16b | E16 | N3 | N3 | N3 |
-| **VB** | N1 | E27 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | E27 | N6 | N6 | N6 | · | N6 | N1 | P17 | N3 | P14 | N3 | N3 | N3 | N3 | N3 | N3 | N3 |
-| **MI** | N1 | N1 | E28 | N1 | N1 | N1 | N1 | N1 | N1 | B4 | B4 | B4 | B4 | E12 | · | N1 | N5 | B4 | N3 | N3 | N3 | N3 | N3 | N3 | N3 | N3 |
-| **LL** | N1 | B6 | E18 | N1 | E18 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | P15 | E12 | N1 | · | P11 | N1 | E6 | N1 | N1 | N1 | N1 | N1 | N1 | N1 |
-| **PH** | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | · | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 |
-| **FB** | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | B1 | B1 | N3 | B1 | N3 | N3 | N1 | N5 | · | E7 | N4 | B1 | B1 | N4 | N4 | N4 | E14 |
-| **SN** | N1 | P5 | N1 | N1 | N1 | N1 | N1 | N1 | E29 | N3 | N3 | N3 | N3 | E15 | N3 | N1 | N5 | N4 | · | N4 | N4 | N4 | N4 | E30 | N4 | E14 |
-| **PS** | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N3 | P8 | N3 | N3 | E15 | N3 | N1 | N5 | E8 | N4 | · | E9 | E10 | N4 | N4 | N4 | N4 |
-| **SS** | N1 | P5 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | B1 | B1 | N3 | B1 | E12 | N3 | N1 | N5 | B1 | N4 | N4 | · | B1 | N4 | N4 | N4 | N4 |
-| **MG** | N1 | P18 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | B1 | B1 E17 | N3 | B1 E17 | E12 | N3 | N1 | N5 | B1 | B2 | B2 | B1 | · | E11 | N4 | N4 | N4 |
-| **SO** | N1 | P5 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N3 | N3 | N3 | N3 | E12 | N3 | N1 | N5 | N4 | P9 | N4 | N4 | E11 | · | N4 | N4 | N4 |
-| **CV** | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N3 | N3 | N3 | N3 | N3 | N3 | N1 | N5 | N4 | E30 | N4 | N4 | N4 | N4 | · | E13 | N4 |
-| **MV** | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N3 | N3 | N3 | N3 | N3 | N3 | N1 | N5 | N4 | N4 | N4 | N4 | N4 | P9 | E13 | · | E14 |
-| **VE** | N1 | P5 | N1 | N1 | N1 | N1 | N1 | N1 | P10 | N3 | N3 | N3 | N3 | E15 | N3 | N1 | N5 | N4 | E14 | N4 | N4 | N4 | N4 | N4 | N4 | · |
+| knows ↓ / could use → | SR | TD | LV | TL | PL | RO | LC | FT | AL | SC | DC | KM | ST | VB | MI | LL | PH | FB | SN | PS | SS | MG | SO | CV | MV | VE | LM |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **SR** | · | B5 | E24 | E24 | E24 | E24 | E24 | E24 | E24 | N1 | N1 | N1 | N1 | B5 | N1 | N1 | E21 | E1 | E22 | E1 | N1 | N1 | N1 | N1 | N1 | N1 | L6 |
+| **TD** | N2 | · | N2 | N2 | N2 | N2 | N2 | N2 | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | P12 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | L6 |
+| **LV** | N2 | N2 | · | N2 | N2 | N2 | N2 | N2 | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N5 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | L6 |
+| **TL** | N2 | N2 | N2 | · | N2 | N2 | N2 | N2 | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | E21 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | P3 | L6 |
+| **PL** | N2 | E18 | E18 | N2 | · | E18 | N2 | N2 | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N5 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | L6 |
+| **RO** | N2 | E24 | N2 | N2 | N2 | · | N2 | N2 | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | E21 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | L6 |
+| **LC** | N2 | N2 | N2 | N2 | N2 | N2 | · | E20 | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N5 | N1 | E20 | N1 | N1 | N1 | N1 | N1 | N1 | P3 | L6 |
+| **FT** | N2 | N2 | N2 | N2 | N2 | N2 | E20 | · | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N5 | E31 | P4 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | L6 |
+| **AL** | N2 | N2 | N2 | E19 | N2 | N2 | N2 | E19 | · | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N5 | N1 | P13 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | L6 |
+| **SC** | N1 | N1 | E3 | N1 | N1 | N1 | E25 | N1 | N1 | · | B1 E3b | N6 | B1 E3b | N6 | N6 | N1 | N5 | B1 P16 | N3 | N3 | B1 | B1 | N3 | N3 | N3 | N3 | L6 |
+| **DC** | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | B1 | · | N6 | B1 E4 | E12 | E5 | N1 | N5 | B1 | B3 | B3 | B1 | B1 | N3 | N3 | N3 | N3 | L6 |
+| **KM** | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N6 | E5 | · | E5 | N6 | N6 | N1 | N5 | N3 | N3 | N3 | N3 | P6 | N3 | N3 | N3 | N3 | L6 |
+| **ST** | N1 | E2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | B1 P2 | B1 E4 E16b | N6 | · | P1 | N6 | N1 | N5 | B1 | N3 | N3 | B1 E16b | B1 E16b | E16 | N3 | N3 | N3 | L6 |
+| **VB** | N1 | E27 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | E27 | N6 | N6 | N6 | · | N6 | N1 | P17 | N3 | P14 | N3 | N3 | N3 | N3 | N3 | N3 | N3 | L6 |
+| **MI** | N1 | N1 | E28 | N1 | N1 | N1 | N1 | N1 | N1 | B4 | B4 | B4 | B4 | E12 | · | N1 | N5 | B4 | N3 | N3 | N3 | N3 | N3 | N3 | N3 | N3 | L6 |
+| **LL** | N1 | B6 | E18 | N1 | E18 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | P15 | E12 | N1 | · | P11 | N1 | E6 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | L6 |
+| **PH** | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | · | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | L6 |
+| **FB** | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | B1 | B1 | N3 | B1 | N3 | N3 | N1 | N5 | · | E7 | N4 | B1 | B1 | N4 | N4 | N4 | E14 | L6 |
+| **SN** | N1 | P5 | N1 | N1 | N1 | N1 | N1 | N1 | E29 | N3 | N3 | N3 | N3 | E15 | N3 | N1 | N5 | N4 | · | N4 | N4 | N4 | N4 | E30 | N4 | E14 | L6 |
+| **PS** | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N3 | P8 | N3 | N3 | E15 | N3 | N1 | N5 | E8 | N4 | · | E9 | E10 | N4 | N4 | N4 | N4 | L6 |
+| **SS** | N1 | P5 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | B1 | B1 | N3 | B1 | E12 | N3 | N1 | N5 | B1 | N4 | N4 | · | B1 | N4 | N4 | N4 | N4 | L6 |
+| **MG** | N1 | P18 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | B1 | B1 E17 | N3 | B1 E17 | E12 | N3 | N1 | N5 | B1 | B2 | B2 | B1 | · | E11 | N4 | N4 | N4 | L6 |
+| **SO** | N1 | P5 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N3 | N3 | N3 | N3 | E12 | N3 | N1 | N5 | N4 | P9 | N4 | N4 | E11 | · | N4 | N4 | N4 | L6 |
+| **CV** | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N3 | N3 | N3 | N3 | N3 | N3 | N1 | N5 | N4 | E30 | N4 | N4 | N4 | N4 | · | E13 | N4 | L6 |
+| **MV** | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N3 | N3 | N3 | N3 | N3 | N3 | N1 | N5 | N4 | N4 | N4 | N4 | N4 | P9 | E13 | · | E14 | L6 |
+| **VE** | N1 | P5 | N1 | N1 | N1 | N1 | N1 | N1 | P10 | N3 | N3 | N3 | N3 | E15 | N3 | N1 | N5 | N4 | E14 | N4 | N4 | N4 | N4 | N4 | N4 | · | L6 |
+| **LM** | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | · |
 
-**In all:** 42 built now (B), 69 built earlier (E), 22 proposed (P), 528 no use (N), 661 in all. Every cell has an outcome.
+**In all:** 42 built now (B), 69 built earlier (E), 22 proposed (P), 528 no use (N), 52 planned for the Lot maker (L6), 713 in all. Every cell has an outcome.
 
 **Built now (phase 5; nothing players see changes):**
 - **B1** One reading of each Downloads folder, shared by the Downloads check, the Save check's "Sims' missing custom
@@ -281,6 +285,11 @@ it), **N** no use, with the reason. The codes are explained under the table.
   legacy tree. **E21** The phone view shows households, birthdays and the Timeline. **E25** The Save check's
   off-screen births rule feeds challenge scores. **E27** Today's back-up strip and the Save check's Back up now.
   **E29** Studio's pictures kept on Sims' pages.
+
+**Planned (L6):** the Lot maker and its extras (walls, floors and paintings from photos, a family and their home,
+the lot check, lot history, Sims2Pack export) come in Phase 6, after the layout step, which is now designed once for
+the finished app. Their row and column are kept here and filled in when Phase 7 reruns this map. Nothing is built for
+them now. What the existing parts already have that the Lot maker could use is listed in 3d.
 
 **No use, and why:**
 - **N1** Different subjects: one is about the neighbourhood's story or the screen in front of the player, the other
@@ -324,6 +333,33 @@ None of these is built. Each says what changes on screen and where the knowledge
 | P19 | Shorter: use a made item on a photo Sim | journeys J21 | "Use on a photo Sim…" right after Put in the game, opening the photo Sim window on the Hair and clothes tab with the new item chosen (from about 13 clicks to about 5) |
 | P20 | Shorter: share a Sim | journey J22 | Share on My photo Sims' rows (Scene's Add list and Babies' parent list), not only inside the photo window (from 7 to about 3) |
 | P21 | One place to undo | journey J13 | Studio's "What the tracker put in the game" becomes a link to Changes to your game, which already lists the same items with Undo (one list instead of two) |
+
+### 3d. What the Lot maker (Phase 6) could use
+
+Found while making this map; nothing is built for it now.
+- **Lot reading in Studio:** Scene already reads a lot's walls, floors, roofs, fences, terrain paint and objects
+  (`studio_server` lot routes, `lot_planner`, the lot tables kept in `studio_lot_tables.json`), places things in their
+  slots (phase 3.5) and walks round a lot. The builder's view, and lot history's pictures, can start from it.
+- **The game's furniture index:** `face3d.Planner._objects` indexes every Objects package's meshes, materials and
+  textures (`face3d_objects.json`, made once), and Studio's Downloads furniture list (`_cc_furniture`) covers custom
+  content; both follow the change notice now.
+- **The made-items record and writer:** `MadeFolder` (one way to write, checked twice, Undo, the record and its
+  backup) and `madefiles` (read without Studio) are where lot-bin files and new kinds should go; Changes to your game
+  already lists every record kind with its Undo. Furniture recolours (`studio/furniture.py`, MMATs checked against the
+  game's) are the start for walls, floors and paintings from photos.
+- **Sharing:** `studio/share.py` and `sharing.py` carry recipes, not package bytes, and remake items from the friend's
+  own game files; a lot can travel the same way. (The record path noted after the duplicates table needs checking first.)
+- **The memory record and the stability check:** the last session's peak (`memory_peak`) and the crash explanation
+  give the "heavy lot" warning and the lot check's memory part; the stability check already names made files.
+- **The change notice:** a lot written into the lot bin is a new kind of change for `notices.py` (alongside a made
+  item), so the Downloads check, Changes to your game and the 3D index hear about it the same way.
+- **The shared Downloads reading:** the lot check's "custom content they need that's missing" can use `ccfolder` and
+  the parts check (`cc.scan_downloads`) rather than a walk of its own, as the Save check's "Sims' missing custom
+  content" does.
+- **Versions and backups:** lot history across saved neighbourhood versions can read each version's lot files
+  through `hoodversions` (the stored versions and backups already list them).
+- **Photo work:** photo Sims, photo colours and the picture layers in Make for the game (`studio/paint.py`) are
+  the start for "a family and their home" and for walls and paintings from photos.
 
 ## 4. The change notice (step 4)
 

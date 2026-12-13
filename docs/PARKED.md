@@ -60,8 +60,8 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   layout for both apps shown to the owner first; the in-app Help rewritten as a plain player's guide; a full audit
   and regression run.
   Steps 1-5 done 13 Dec 2026 (docs/AWARENESS.md): the inventory, journeys, the awareness map with every cell's
-  outcome, the change notice (`notices.py`) and one shared Downloads reading (`ccfolder.py`). Waiting for the layout
-  step: proposals P1-P21 (players would see them; agree with the owner first) and the duplicates D2-D17 (step 7, "the
+  outcome (the Lot maker's row and column kept as "planned, Phase 6", with what it could use in part 3d), the change
+  notice (`notices.py`) and one shared Downloads reading (`ccfolder.py`). Waiting for the layout step: proposals P1-P21 (players would see them; agree with the owner first) and the duplicates D2-D17 (step 7, "the
   duplicates merged"; D11's week edge and D15's date format need the owner's pick).
   To check (found on the way, outside phase 5): sharing a made item reads `<data>\made\manifest.json`
   (`studio_server._share_made_rows`, `sharing.plan_for`), but `MadeFolder` keeps the record per game under
