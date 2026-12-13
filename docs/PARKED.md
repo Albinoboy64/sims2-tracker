@@ -16,6 +16,8 @@ Everything waiting here went out in 7.84 to 7.91 (13 Dec 2026).
   - Share a photo Sim, a scene, a video or a made colour with a friend who has the tracker: one file, and you see what goes in first. Photos and video of real people go only if you tick them.
   - Open a shared file in Scene, Videos, Make for the game or Versions & backups. It shows what's in it and what you're missing before anything is added, and made items go into your game only when you press Put in the game, with Undo.
   - Studio's scenes, photo Sims, videos and made-items record are now in the daily copy of your data, and Export all my Studio work (Versions & backups, Storage) saves everything to take to another PC.
+- "The photo window shows their Sim in 3D: drag to turn them, or see the whole body."
+- "Add photos from other angles: side and angled photos help with the nose, chin and brow."
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -155,9 +157,14 @@ None waiting.
   birthmarks. The owner chose (13 Dec 2026) to hide Find skin marks (`PHOTO_MARKS_FIND` off) until a better finder is
   measured; marks already saved with a photo Sim are still drawn and listed. A better finder would need a learned
   model rather than thresholds, and a labelled set of whole-face portraits: a small learned finder (Hugging Face
-  "skin-problem-detection-demo", CC BY 4.0, 9.8 MB) was downloaded on 13 Dec 2026 and runs in the page; its measure
-  waits for the Roboflow "Facial condition detection" set (whole faces, CC BY 4.0). Into the game also waits for the owner's
+  "skin-problem-detection-demo", CC BY 4.0, 9.8 MB) was tried on 13 Dec 2026 and runs in the page, but on the Roboflow
+  "Facial condition detection" set (186 photos, 115 moles) it found at best 27% of moles at one false mark in five
+  photos, and none of the small ones by its mole class (STAGE_LEDGER), so it isn't used. A finder trained on whole
+  faces with small moles labelled would be needed; none was found to download. Into the game also waits for the owner's
   face overlay test on the Legacy copy (phase 1).
+- **Photos from other angles, still to try:** an extra face-on photo that is smiling or dim didn't help on real
+  photos (FEI, STAGE_LEDGER), while turned ones did. Weighing each extra photo by how plain and well lit it is, or
+  leaving out face-on extras with a strong expression, could be measured on the same sets if downloaded again.
 - **Custom colours, make-up and marks in Put in the game:** a photo Sim's custom skin, eye and hair colours, custom
   make-up and skin marks are drawn in Studio but written into the game as the game's nearest own colours, without
   the custom make-up or marks. Each needs its in-game test on the Legacy copy first (README Known issues).

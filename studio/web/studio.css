@@ -569,3 +569,33 @@ body.studio-videos-open { overflow: hidden; }
 .sh-list { margin: 2px 0 8px; padding-left: 18px; }
 .sh-list li { margin: 2px 0; }
 .sh-tick { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; font-weight: 400; }
+
+/* (13 Dec 2026) the photo window: photos on the left, their Sim in 3D in the middle, the settings in tabs on the right */
+.sc-dlg.sc-phdlg { width: min(1240px, calc(100vw - 32px)); }
+.sc-ph2 { display: grid; grid-template-columns: minmax(200px, 260px) minmax(280px, 1fr) minmax(300px, 400px); gap: 14px; align-items: start; }
+.sc-ph2-photos, .sc-ph2-view, .sc-ph2-set { min-width: 0; }
+.sc-ph2-view { position: sticky; top: 0; }
+.sc-ph2 .sc-phbox { max-width: none; }
+.sc-ph2-photos .sc-phbox { min-height: 160px; }
+.sc-ph2-photos .sc-phbox canvas { max-height: 32vh; }
+.sc-phbox canvas[hidden] { display: none; }
+.sc-ph3dbox { height: min(56vh, 520px); min-height: 300px; overflow: hidden; }
+.sc-ph3dbox canvas#scPh3d { max-height: none; cursor: grab; touch-action: none; background: #1f2328; }
+.sc-ph3dbox canvas#scPh3d:active { cursor: grabbing; }
+.sc-ph3dbox canvas#scPh3d:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: -2px; }
+.sc-ph3dbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.sc-ph3dbar .sc-seg { margin: 0; }
+.sc-ph3dturn { display: inline-flex; gap: 4px; }
+.sc-phmore { margin-top: 10px; display: grid; gap: 8px; }
+.sc-phmore-h { margin: 0; font-weight: 600; font-size: 0.9rem; }
+.sc-phmcard { display: grid; grid-template-columns: 64px 1fr auto; gap: 8px; align-items: start; padding: 6px; border: 1px solid var(--line); border-radius: 8px; }
+.sc-phmcard canvas { width: 64px; height: 64px; border-radius: 6px; background: #000; }
+.sc-phmcard .sc-field { margin: 0; }
+.sc-phmcard .sc-field span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-phtabs { margin-bottom: 10px; }
+.sc-phpane[hidden] { display: none; }
+@media (max-width: 980px) {
+  .sc-ph2 { grid-template-columns: 1fr; }
+  .sc-ph2-view { position: static; }
+  .sc-ph3dbox { height: 46vh; }
+}
