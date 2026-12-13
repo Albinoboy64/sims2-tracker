@@ -188,11 +188,15 @@ Before each release (end-of-work plan, phase 4; take the "Heavy runs" turn, noth
   neighbourhood, the Downloads check, 3D faces and Studio's first lot, on a new data folder ("cold") and again
   ("warm"). Use the same copy each time; anything more than 20% slower than the baseline below is looked into
   first. Run it twice if a number looks off (other work on the PC moves them).
-- **Speed baseline** (13 Dec 2026, owner's PC, 7.91 and the phase 4 code the same within 0.1 s; second runs, as
-  the very first run on a PC also builds shared caches): a copy of the Legacy user folder (8 neighbourhoods,
-  first one E001, no Downloads). Cold: startup 1.0 s, first neighbourhood 11.7 s, Downloads check 4.3 s, 3D faces
-  7.3 s, Studio's first lot 7.9 s. Warm: 1.0 s, 1.1 s, 0.6 s, 2.6 s, 2.2 s. The big-copy baseline (Uber-Megahood
-  plus a large custom content set) waits for the owner's yes to those downloads (docs/PARKED.md).
+- **Speed baseline** (13 Dec 2026, owner's PC; 7.91 and main at 58618bc the same). Single runs vary by up to 30%
+  (other work on the PC), so take the middle of three before calling anything slower.
+  - The Uber-Megahood (the main one is the scratch copy's only neighbourhood, N373: 979 Sims, 210 lots; the files
+    are in `Desktop\Claude\downloads\uber-megahood`), no Downloads yet. Cold: startup 1.0 s, first
+    neighbourhood 26 s, Downloads check 4.7 s, 3D faces 5.4 s, Studio's first lot 6.7 s. Warm: 1.0 s, 1.2 s, 0.6 s,
+    1.5 s, 1.4 s.
+  - A copy of the Legacy user folder (8 neighbourhoods, first E001, no Downloads). Cold: 1.0 s, 11.7 s, 4.3 s,
+    7.3 s, 7.9 s. Warm: 1.0 s, 1.1 s, 0.6 s, 2.6 s, 2.2 s.
+  - A large custom content set for the Downloads check is still to come (docs/PARKED.md).
 
 ## Know-how
 

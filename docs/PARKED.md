@@ -70,11 +70,10 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
 
 ## Speed check on a big copy (phase 4.2, 13 Dec 2026)
 
-- The plan asks for the baseline on a big copy: the Uber-Megahood (HystericalParoxysm, Mod The Sims 301194, six
-  RAR parts, about 270 MB; needs Open for Business, Seasons, Free Time and Apartment Life; no licence stated, the
-  creator asks for credit and free sites only) plus a large custom content set. Neither is on this PC, and
-  downloads need the owner's yes. Until then the baseline in CLAUDE.md is on the Legacy copy. With a yes: put
-  both in a scratch `game` folder and run `tools\speed_check.py` on 7.91 (`git worktree` of v7.91) and on main.
+- The Uber-Megahood (HystericalParoxysm, Mod The Sims 301194, about 270 MB, owner's yes 13 Dec) is downloaded and
+  its baseline is in CLAUDE.md. Still to come: a large custom content set for the Downloads check. None found yet
+  from a trusted source with clear terms; the owner is to choose one. Then put it in the scratch copy's
+  `Downloads` and run `tools\speed_check.py` on 7.91 and on main.
 
 ## Sharing from Studio: later (phase 4.3, 13 Dec 2026)
 
