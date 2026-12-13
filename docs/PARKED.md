@@ -178,14 +178,13 @@ None waiting.
 - **Look-alike scores on GameFaces:** left on the old face model (reason in STAGE_LEDGER, "3D plan B"); moving it
   re-ranks every pair and nothing measures whether the new order is better.
 
-## Waiting on the owner: phase 3.3's light against the game (13 Dec 2026)
+## Phase 3.3's light: what wasn't measured (13 Dec 2026)
 
-- **"As in the game" light checked against Legacy screenshots at four times of day:** built from the game's own
-  light tables (research E3), but how bright that comes out next to the game hasn't been compared. Needs a short
-  Legacy sitting with the owner at the PC (morning, noon, dusk, night on one lot, plus the same moments in Scene);
-  `GAME_LIGHT_SCALE` (0.5) in `studio/web/scene.js` is set from that. Snow and rain speed were checked on the scratch
-  copy only (heavy snow adds about half a millisecond a frame on this PC; at most 480 drops, half on Light quality),
-  not on a slow PC.
+- **"As in the game" light for the seasons and Overcast:** day and night were matched to Legacy screenshots of the
+  Contender lot in summer (8:00, 12:00, 17:00 and 22:00; `GAME_FIT` in `studio/web/scene.js`). Spring, Autumn,
+  Winter and Overcast use the game's own tables with day's fit, not checked against the game. Snow and rain speed
+  were checked on this PC only (heavy snow adds about half a millisecond a frame; at most 480 drops, half on Light
+  quality), not on a slow PC.
 
 ## Waiting on a later turn (3D plan C: lots)
 

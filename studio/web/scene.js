@@ -88,8 +88,12 @@
   // season and cloud (Overcast), and faded over 100 seconds. Each light: towards it in the lot's own frame (z up),
   // its colour and strength (sun, sky, fill1, simFill1, simFill2), then the skylight from above. The game's night
   // state is the Base copy's (the EP9 copy only sets its environment colour). GAME_LIGHT_SCALE brings the game's
-  // sums to Studio's shading (ours, to be checked against Legacy screenshots).
+  // sums to Studio's shading, and GAME_FIT (red, green, blue) matches each state to the game itself: measured on
+  // 13 Dec 2026 on the Contender lot in summer, the lawn in Legacy screenshots at 8:00, 12:00, 17:00 (all the same
+  // day light) and 22:00 against Scene's lawn on the same lot. The seasons and Overcast weren't measured: they take
+  // day's.
   const GAME_LIGHT_SCALE = 0.5, GAME_FADE = 100;
+  const GAME_FIT = {day: [0.75, 0.83, 0.82], night: [0.52, 0.57, 0.91]};
   const GL_ = (sun, sky, fill1, sf1, sf2, skyl) => ({lights: [sun, sky, fill1, sf1, sf2].filter(Boolean), sky: skyl});
   const GAME_STATES = {
     day: GL_([[1.5, 1.2, 2], [0.97, 0.94, 0.83], 2], [[-1.5, -1.2, 2], [0.8, 0.8, 0.73], 0.5], [[1, 1, -1], [1, 0.8, 0.9], 0.5], [[1, -1.2, 1], [1, 0.95, 0.89], 0.5], [[-2, 2, 1], [1, 0.95, 0.89], 1.75], [[1, 1, 1], 0.5]),
@@ -842,10 +846,10 @@
   };
   const mixN = (a, b, w) => a.map((v, i) => v * (1 - w) + b[i] * w);
   const gameLightsOf = st => {   // the state as Scene's lights, in the scene's frame (a lot's is turned half round)
-    const g = GAME_STATES[st] || GAME_STATES.day, k = GAME_LIGHT_SCALE;
-    const out = g.lights.map(([d, c, n]) => [[-d[0], -d[1], d[2]], c.map(x => x * n * k)]);
+    const g = GAME_STATES[st] || GAME_STATES.day, k = GAME_LIGHT_SCALE, fit = GAME_FIT[st] || GAME_FIT.day;
+    const out = g.lights.map(([d, c, n]) => [[-d[0], -d[1], d[2]], c.map((x, i) => x * n * k * fit[i])]);
     while (out.length < 5) out.push([[0, 0, 1], [0, 0, 0]]);
-    out.push([[0, 0, 1], g.sky[0].map(x => x * g.sky[1] * k)]);
+    out.push([[0, 0, 1], g.sky[0].map((x, i) => x * g.sky[1] * k * fit[i])]);
     return out;
   };
   const gameLights = () => {

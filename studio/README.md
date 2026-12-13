@@ -432,8 +432,10 @@ Create parts) fill the window.
   Light quality) and lays snow on the ground and on upward faces at the game's snow level (Live link 20 adds
   `getAccumulationLevel` and the sky). In rave and couples dances a Sim whose Energy is under 25 has the tired face
   (E7), and each Sim dances at their own hidden dance skill unless "N for everyone" is picked. With the game closed
-  Scene keeps its last reading, then its presets. Not yet checked against Legacy screenshots at four times of day
-  (`GAME_LIGHT_SCALE` waits on that sitting).
+  Scene keeps its last reading, then its presets. Checked against Legacy screenshots of the Contender lot in
+  summer at 8:00, 12:00, 17:00 and 22:00 (13 Dec): the game showed one day light for the first three, and with
+  `GAME_FIT` Scene's lawn matches the game's to one step in 255 by day and at night. Spring, Autumn, Winter and
+  Overcast take day's fit, unmeasured.
 - **0.82** (pet faces; 10 Dec): a pet's head has 15 blend shapes (eyelids, brows, sniff, smile, snarl, growl, howl;
   cats, puppies and kittens fewer, under their own names), which the game's pet animations move. Studio's Scene now
   reads them: the pet's half of each interaction with a Sim (praise, scold, play and so on) carries its face frames,
