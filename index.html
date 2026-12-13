@@ -2232,6 +2232,7 @@ const TOURS = {
     {at: "#guidesBtn", title: "Guides", text: "The graveyard, every career level by level, and the Iconic Sims with their stories."}]},
   safety: {icon: "shield_checkmark", title: "Save check & backups", about: "Checking your save, backups and versions of your neighbourhoods", steps: [
     {at: "#healthBtn", title: "Save check", text: "Looks for signs of damage in this neighbourhood's save, in plain words, with what to do. The number counts problems only; things worth knowing don't count."},
+    {at: "#chgBtn", title: "Changes to your game", text: "Everything the tracker changed in your game's folders, newest first, each with its own Undo."},
     {at: "#verBtn", title: "Versions & backups", text: "Automatic backups after you play, extra versions of a neighbourhood you can switch to, and a fresh copy of the game's own neighbourhoods."},
     {go: tourPanel({kind: "versions"}), at: "#dTabs, #dBody", title: "Four tabs", text: "<b>Versions</b> and <b>Backups</b> for each neighbourhood, <b>Storage</b> for where everything is kept, and <b>Settings</b> for automatic backups. Everything asks first and works with the game closed."}]},
   cc: {icon: "puzzle_piece", title: "Downloads check", about: "Checking, tidying and updating your custom content safely", steps: [
@@ -2249,6 +2250,13 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.91", ["Changes to your game, under Look after: everything the tracker changed in a game's folders in one list, newest first, each with its own Undo.",
+            "Game stability shows the most memory the game used last session. Make for the game, mod installs and TS2 Extender warn when it came close to the limit, with what usually helps.",
+            "Scene follows the game through the Live link: it opens on the household you're playing, with your selected Sim picked. Light and Weather \"As in the game\" take the game's own light for the hour and season, its rain and snow, and snow lying on the ground. Restart the game once to load the new Live link.",
+            "In Scene's dances each Sim dances at their own dance skill from the save, and a Sim low on Energy in the game looks tired.",
+            "Add to my video in the bigger 3D view (with Studio on): the view as it moves, or a still picture, into one of your videos.",
+            "Things on a lot that stand on other things, such as a lamp on a table or a computer on a desk, are drawn in their places."],
+    [{at: "#chgBtn", title: "Changes to your game", text: "Everything the tracker changed in your game's folders, newest first, each with its own Undo."}]],
   ["7.90", ["Find skin marks is hidden for now: it found too few real marks and too many false ones.",
             "A custom skin named only after a game tone, such as 'Light', is listed by its file name instead."],
     []],

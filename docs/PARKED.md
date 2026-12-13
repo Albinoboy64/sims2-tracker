@@ -9,22 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything before phase 3 went out in 7.84 to 7.90 (13 Dec 2026). For 7.91 (phase 3):
-
-- Changes to your game, under Look after: everything the tracker changed in a game's folders in one list, newest
-  first, each with its own Undo.
-- Game stability shows the most memory the game used last session. Make for the game, mod installs and TS2 Extender
-  warn when it came close to the limit, with what usually helps.
-- Scene follows the game through the Live link: it opens on the household you're playing, with your selected Sim
-  picked, and Light and Weather "As in the game" take the game's own light for the hour and season, its rain and
-  snow, and snow lying on the ground. Restart the game once to load Live link 20.
-- In Scene's dances each Sim dances at their own dance skill from the save, and a Sim low on Energy in the game
-  looks tired.
-- Add to my video in the bigger 3D view (Studio on): the view as it moves, or a still picture, into one of your
-  videos.
-- Things on a lot that stand on other things (a lamp on a table, a computer on a desk) are drawn in their places.
-
-- "A custom skin is no longer suggested from a photo too dark to read the skin in."
+Everything waiting here went out in 7.84 to 7.91 (13 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
