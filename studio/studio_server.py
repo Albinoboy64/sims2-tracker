@@ -8977,7 +8977,7 @@ def handle_get(h, path, qs):
             return h._send(200, hair_outlines(planner, age, sex, box, start, count, os.path.join(game, "Downloads"), head))
         if path == "/api/studio/photo/custom.json":   # (Phase 2: custom skins, colours and make-up photo Sims can wear)
             planner = h._get_planner()
-            if planner.status() != "ready":
+            if not h._planner_ready(planner):
                 return h._send(200, {"error": "The game's 3D files aren't read yet."})
             age, sex = AGES.get(qs.get("age", ["Adult"])[0] or "Adult"), qs.get("sex", [""])[0]
             if age is None or sex not in ("f", "m"):
