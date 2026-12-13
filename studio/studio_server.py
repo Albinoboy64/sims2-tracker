@@ -6509,7 +6509,7 @@ def _face_prior():
 
 def _photo_spec(v):
     """A photo Sim as the page sends it: {name, sex, fit {slider: -1..1}, tone 1-4, eye, brow, hair}."""
-    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "photos", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup", "acc", "sims", "body", "fmt", "skin", "eyeg", "hairg", "cmk", "codes", "marks"), "photo Sim")
+    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "photos", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup", "acc", "sims", "body", "fmt", "skin", "eyeg", "hairg", "cmk", "codes", "marks", "look"), "photo Sim")
     fit = v.get("fit") or {}
     if not isinstance(fit, dict) or len(fit) > 100 or any(not isinstance(k, str) or not (re.fullmatch(SLIDER, k) or k in TEMPLATES) for k in fit):
         raise Bad("that photo Sim's face isn't what the Studio writes")
@@ -6532,7 +6532,8 @@ def _photo_spec(v):
             "v": PHOTO_SPEC if v.get("v") == PHOTO_SPEC else 1,   # (0.64: 2 = the fit in the game's own units and sign; 1 = before)
             **({"tried": PHOTO_SPEC} if v.get("tried") == PHOTO_SPEC and v.get("v") != PHOTO_SPEC else {}),   # (0.64: couldn't be moved; not tried again)
             **_photo_custom(v),   # (phase 2: custom skins, colours and make-up, by GUID; format 2)
-            **({"codes": _photo_codes(v["codes"])} if v.get("codes") else {}),   # (phase 2: the photo's colours, for Check for closer matches without it)
+            **({"codes": _photo_codes(v["codes"])} if v.get("codes") else {}),
+            **({"look": _photo_look(v["look"])} if v.get("look") else {}),   # (13 Dec 2026: what the photo showed, for things made to it later)   # (phase 2: the photo's colours, for Check for closer matches without it)
             **({"marks": _photo_marks(v["marks"])} if v.get("marks") else {}),   # (phase 2, 2.5: skin marks from the photo)
             **({"photos": _photo_more(v["photos"])} if v.get("photos") else {})}   # (13 Dec 2026: more photos from other angles, if kept)
 
@@ -6597,6 +6598,49 @@ def _photo_codes(v):
     if not isinstance(v, dict) or not v or any(k not in ("skin", "eye", "hair") or not isinstance(x, str) or not re.fullmatch(r"#[0-9a-f]{6}", x) for k, x in v.items()):
         raise Bad("that photo Sim isn't what the Studio writes")
     return dict(sorted(v.items()))
+
+
+# (13 Dec 2026) What a photo Sim's photos showed, kept so things made to the photo later (a skin, a hairstyle, marks
+# in the game) can be made from a saved Sim whose photos weren't kept:
+#   v      1
+#   skin   each face area's colour ({area: "#rrggbb"}, the area reader's nine)
+#   cast   the light's colour as the reader saw it ([r, g, b] near 1), when one was read
+#   hair   the hair outline seen in each photo: [{turn, grid: 64 x 64 bits as base64}], at most six
+PHOTO_LOOK_AREAS = ("forehead", "foreheadL", "foreheadR", "underL", "underR", "cheekL", "cheekR", "nose", "chin")
+
+
+def _photo_look(v):
+    bad = Bad("that photo Sim isn't what the Studio writes")
+    if not isinstance(v, dict) or v.get("v") != 1 or set(v) - {"v", "skin", "cast", "hair"}:
+        raise bad
+    out = {"v": 1}
+    skin = v.get("skin")
+    if skin is not None:
+        if not isinstance(skin, dict) or any(k not in PHOTO_LOOK_AREAS or not isinstance(x, str) or not re.fullmatch(r"#[0-9a-f]{6}", x) for k, x in skin.items()):
+            raise bad
+        out["skin"] = dict(sorted(skin.items()))
+    cast = v.get("cast")
+    if cast is not None:
+        if not isinstance(cast, list) or len(cast) != 3:
+            raise bad
+        out["cast"] = [round(_num(x, 0.3, 3), 3) for x in cast]
+    hair = v.get("hair")
+    if hair is not None:
+        if not isinstance(hair, list) or len(hair) > 6:
+            raise bad
+        out["hair"] = []
+        for x in hair:
+            g = x.get("grid") if isinstance(x, dict) else None
+            if not isinstance(g, str) or set(x) - {"turn", "grid"} or len(g) > 800:
+                raise bad
+            try:
+                raw = base64.b64decode(g, validate=True)
+            except ValueError:
+                raise bad from None
+            if len(raw) != HAIR_GRID * HAIR_GRID // 8:
+                raise bad
+            out["hair"].append({"turn": round(_num(x.get("turn", 0), -3.2, 3.2), 3), "grid": g})
+    return out
 
 
 # (Phase 2, 2.5) Skin marks found on a photo (moles, freckles, scars, birthmarks), placed on the head's texture by the
@@ -7364,14 +7408,24 @@ def _front_depths(V, T, box, grid):
     return depth
 
 
-def hair_outline(V, T, box, grid=HAIR_GRID, head=None):
+def _turned(V, turn, mid=(0.0, 0.0)):
+    """(13 Dec 2026) The mesh's points turned round an upright axis (z) through mid (x, y) by turn radians, as a photo
+    taken from that side sees them: x across, y depth. The same turn as the page's drawHead (round the head's middle)."""
+    if not turn:
+        return V
+    c, s, mx, my = math.cos(turn), math.sin(turn), mid[0], mid[1]
+    return [((v[0] - mx) * c - (v[1] - my) * s + mx, (v[0] - mx) * s + (v[1] - my) * c + my, v[2]) for v in V]
+
+
+def hair_outline(V, T, box, grid=HAIR_GRID, head=None, turn=0.0, mid=(0.0, 0.0)):
     """Which cells of a grid laid over box (x0, x1, z0, z1, in the head's own space: x across, z up; row 0 at the
     top, column 0 at x0) the mesh covers seen front on, as bytes (a bit a cell, row by row). head (0.67, D1): the
-    head's own meshes [(V, T), ...] (face and bald scalp); hair behind them doesn't count, as a photo can't show it."""
-    depth = _front_depths(V, T, box, grid)
+    head's own meshes [(V, T), ...] (face and bald scalp); hair behind them doesn't count, as a photo can't show it.
+    turn: seen from a photo taken that far round (0 is face on), round mid (the head's middle, x and y)."""
+    depth = _front_depths(_turned(V, turn, mid), T, box, grid)
     shade = [None] * (grid * grid)
     for hv, ht in head or ():
-        for i, d in enumerate(_front_depths(hv, ht, box, grid)):
+        for i, d in enumerate(_front_depths(_turned(hv, turn, mid), ht, box, grid)):
             if d is not None and (shade[i] is None or d > shade[i]):
                 shade[i] = d
     on = bytearray(grid * grid // 8)
@@ -7381,7 +7435,7 @@ def hair_outline(V, T, box, grid=HAIR_GRID, head=None):
     return bytes(on)
 
 
-def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None, head=False):
+def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None, head=False, turn=0.0, mid=(0.0, 0.0)):
     """(0.48) {"total", "items": [[key, name, file, outline (base64 of hair_outline, "" if it can't be read)], ...]}
     for the hairstyles a Sim of this age and sex can wear (wardrobe's, custom content first), count of them from
     start; each worked out once (meshes only, no textures). downloads: that game folder's Downloads, readied first, as
@@ -7397,20 +7451,20 @@ def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None, hea
             cache.clear(); cache["idx"] = planner.install.idx
         shade = _head_meshes(planner, age, sex) if head else None   # (0.67, D1: the head and bald scalp hide the hair behind them)
         for key, name, file in items[start:start + count]:
-            got = cache.get((key, box, bool(head), age, sex))   # (0.72c: the head and scalp depend on the age and sex)
+            got = cache.get((key, box, bool(head), age, sex, turn, mid))   # (0.72c: the head and scalp depend on the age and sex)
             if got is None:
                 got = ""
                 try:
                     mname = planner._hair_materials(key)[0]
                     hm = planner._mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
                     if hm and hm.v and hm.t:
-                        got = base64.b64encode(hair_outline(hm.v, hm.t, box, head=shade)).decode()
+                        got = base64.b64encode(hair_outline(hm.v, hm.t, box, head=shade, turn=turn, mid=mid)).decode()
                 except Exception as e:  # noqa: BLE001 - one odd custom hair shouldn't stop the rest
                     log.info("Studio: the outline of hairstyle %s couldn't be made: %s", key, e)
                     got = ""
                 if len(cache) > 4000:
                     cache.clear(); cache["idx"] = planner.install.idx
-                cache[(key, box, bool(head), age, sex)] = got
+                cache[(key, box, bool(head), age, sex, turn, mid)] = got
             out.append([key, name, file, got, (photo_hair_db(planner)["by_key"].get(key) or {}).get("colour", "")])   # (Phase 2: its colour by hairtone)
     return {"total": len(items), "items": out}
 
@@ -8856,7 +8910,7 @@ def make_into_game(h, sc, body, shared=None):
     sharing.keep_recipe(os.path.dirname(made.home), rec["sha256"], {"kind": kind, "key": key, "recipe": body.get("recipe"), "name": title,
                                                                     "small": small, **({"starts": body["starts"]} if body.get("starts") else {})})
     return {"file": rec["file"], "kind": rkind, "tone": res.get("hairtone"), "parts": res["parts"], "size": len(raw),
-            "needs": len(rec.get("needs_downloads") or [])}
+            "needs": len(rec.get("needs_downloads") or []), "family": res.get("family", "")}   # (13 Dec 2026: a photo Sim can then wear it)
 
 
 # ---- (phase 4.3, 4.4) sharing from Studio: the format and reader are studio/share.py, the choosing studio/sharing.py
@@ -9411,8 +9465,12 @@ def handle_get(h, path, qs):
             try:
                 box = [float(x) for x in qs.get("box", [""])[0].split(",")]
                 start, count = int(qs.get("from", ["0"])[0]), int(qs.get("n", ["40"])[0])
+                turn = round(float(qs.get("turn", ["0"])[0] or 0), 3)   # (13 Dec 2026: for a photo taken from the side)
+                mid = tuple(round(float(x), 4) for x in (qs.get("mid", [""])[0] or "0,0").split(","))   # (turned round the head's middle)
             except ValueError:
                 raise Bad("bad request") from None
+            if not (math.isfinite(turn) and abs(turn) <= 3.2) or len(mid) != 2 or not all(math.isfinite(x) and abs(x) < 1 for x in mid):
+                raise Bad("bad request")
             if age is None or sex not in ("f", "m") or len(box) != 4 or not all(math.isfinite(b) and abs(b) < 10 for b in box) \
                     or box[1] - box[0] < 0.01 or box[3] - box[2] < 0.01 or not 0 <= start < 100000 or not 1 <= count <= 80:
                 raise Bad("bad request")
@@ -9421,7 +9479,7 @@ def handle_get(h, path, qs):
                 return h._send(404, {"error": "no such neighbourhood"})
             head = qs.get("head", [""])[0]
             head = HAIR_HEAD if head not in ("0", "1") else head == "1"
-            return h._send(200, hair_outlines(planner, age, sex, box, start, count, os.path.join(game, "Downloads"), head))
+            return h._send(200, hair_outlines(planner, age, sex, box, start, count, os.path.join(game, "Downloads"), head, turn, mid))
         if path == "/api/studio/photo/custom.json":   # (Phase 2: custom skins, colours and make-up photo Sims can wear)
             planner = h._get_planner()
             if not h._planner_ready(planner):

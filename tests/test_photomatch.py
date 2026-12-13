@@ -244,3 +244,55 @@ class MorePhotos(unittest.TestCase):
                 self.assertIn(marker, page)
         self.assertEqual(page.count("PH.dlgView?.close?.()"), 3, "the 3D view is closed with the window and before a new one")
         self.assertNotIn("flatMoves", page, "the flat reading was measured and left out")
+
+
+class LookAndHair(unittest.TestCase):
+    """(13 Dec 2026) What the photo showed, kept with the Sim; hairstyle outlines seen from a turned photo."""
+
+    def test_look_kept_and_checked(self):
+        import base64
+        grid = base64.b64encode(bytes(range(256)) * 2).decode()
+        look = {"v": 1, "skin": {"forehead": "#c08a70", "cheekL": "#b07a60"}, "cast": [1.1, 1.0, 0.9], "hair": [{"turn": 0, "grid": grid}, {"turn": 0.9, "grid": grid}]}
+        spec = studio._photo_spec(dict(OLD, look=look))
+        self.assertEqual(spec["look"]["skin"], {"cheekL": "#b07a60", "forehead": "#c08a70"})
+        self.assertEqual(studio._photo_spec(spec), spec, "opens and saves the same")
+        self.assertNotIn("fmt", spec)
+        for bad in ({"v": 2}, {"v": 1, "skin": {"ear": "#000000"}}, {"v": 1, "skin": {"nose": "red"}}, {"v": 1, "cast": [1, 1]},
+                    {"v": 1, "cast": [9, 1, 1]}, {"v": 1, "hair": [{"turn": 0, "grid": "abc"}]}, {"v": 1, "hair": [{"turn": 0, "grid": grid}] * 7},
+                    {"v": 1, "hair": [{"turn": 9, "grid": grid}]}, {"v": 1, "other": 1}):
+            with self.subTest(bad=bad):
+                with self.assertRaises(studio.Bad):
+                    studio._photo_spec(dict(OLD, look=bad))
+
+    def test_outline_turned(self):
+        # a thin slab across the head's front (x across, y depth, z up): wide seen face on, narrow from the side
+        V = [(-0.08, -0.1, 0.1), (0.08, -0.1, 0.1), (0.08, -0.1, 0.2), (-0.08, -0.1, 0.2)]
+        T = [(0, 1, 2), (0, 2, 3)]
+        box = (-0.12, 0.12, 0.05, 0.25)
+        count = lambda b: sum(bin(x).count("1") for x in b)
+        front, side = count(studio.hair_outline(V, T, box)), count(studio.hair_outline(V, T, box, turn=1.5))
+        self.assertGreater(front, 4 * max(1, side), "seen from the side, a slab across the face is thin")
+        self.assertEqual(studio.hair_outline(V, T, box, turn=0.0), studio.hair_outline(V, T, box))
+
+    def test_outline_turned_round_the_middle(self):
+        # turned round the head's middle, a slab centred there stays centred; round the origin it would slide across
+        V = [(0.12, -0.1, 0.1), (0.28, -0.1, 0.1), (0.28, -0.1, 0.2), (0.12, -0.1, 0.2)]
+        T = [(0, 1, 2), (0, 2, 3)]
+        box = (0.08, 0.32, 0.05, 0.25)
+        def middle(b):
+            cols = [i % 64 for i in range(64 * 64) if b[i >> 3] >> (i & 7) & 1]
+            return sum(cols) / len(cols)
+        self.assertAlmostEqual(middle(studio.hair_outline(V, T, box, turn=0.5, mid=(0.2, -0.1))), 31.5, delta=1.5)
+        self.assertGreater(abs(middle(studio.hair_outline(V, T, box, turn=0.5)) - 31.5), 4)
+
+    def test_page_guesses_sex_and_turns_hair(self):
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web", "scene.js"), encoding="utf-8") as f:
+            js = f.read()
+        w = re.search(r"const SEX_W = \[([-0-9.,e]+)\], SEX_SURE = ([0-9.]+)", js)
+        self.assertTrue(w, "the sex rule is in the page")
+        self.assertEqual(len(w.group(1).split(",")), 129, "128 weights and the offset")
+        self.assertEqual(float(w.group(2)), 0.9)
+        self.assertIn("len = Math.sqrt(len) || 1", js, "features made unit length, as fitted")
+        self.assertIn("&mid=${((mir ? -1 : 1) * map.mid[0]).toFixed(4)}", js, "turned outlines round the head's middle, mirrored for the server")
+        for name in ("const photoQuality = async", "const photoLookOf = (", "function headMapAt(", "PHOTO_SHINE_WB = false", "PHOTO_MORE_Q = false"):
+            self.assertIn(name, js)

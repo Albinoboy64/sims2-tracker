@@ -241,7 +241,7 @@ window.StudioBench = (() => {
     StudioScene.photoDialog();
     await until(() => document.querySelector("#scPhIn"), "the photo dialog");
     const box = document.querySelector("#scDialog");
-    box.querySelector("#scPhSex").value = o.sex;
+    box.querySelector("#scPhSex").value = o.sex; box.querySelector("#scPhSex").dispatchEvent(new Event("change"));   // (chosen: the sex guess leaves it)
     const blob = await (await fetch(o.photo)).blob(), dt = new DataTransfer();
     dt.items.add(new File([blob], (o.name || "photo") + ".jpg", {type: blob.type || "image/jpeg"}));
     const fin = box.querySelector("#scPhIn"); fin.files = dt.files; fin.dispatchEvent(new Event("change"));
@@ -362,7 +362,7 @@ window.StudioBench = (() => {
         StudioScene.photoDialog();
         await until(() => document.querySelector("#scPhIn"), "the photo dialog");
         const box = document.querySelector("#scDialog");
-        box.querySelector("#scPhSex").value = p.sex;
+        box.querySelector("#scPhSex").value = p.sex; box.querySelector("#scPhSex").dispatchEvent(new Event("change"));
         const ageSel = box.querySelector("#scPhAge");   // (0.67, B11: the photo's age, Adult unless given)
         if (ageSel) { ageSel.value = p.age || "Adult"; ageSel.dispatchEvent(new Event("change")); }
         const got = p.blob ? null : await fetch(p.photo);
@@ -563,7 +563,7 @@ window.StudioBench = (() => {
     await until(() => S.open && S.scene, "the scene");
     const hood = o.hood || S.scene.hood, res = [], base = nm =>   // (B: o.hood, the exam's Sims from another neighbourhood)
       String(nm || "").toLowerCase().replace(/^casie_/, "").replace(/_(black|brown|blonde?|red|grey)$/, "");
-    SS.photoHairHead = o.head; SS.photoHairRange = o.range; SS.photoHairK = o.k; SS.photoGreyHair = o.grey; SS.photoHairFringe = o.fringe; SS.photoHairSide = o.side; SS.photoHairCrown = o.crown; SS.photoHairTol = o.tol;   // (Phase 2, 2.4: fringe, side: the outline weights tried)
+    SS.photoHairHead = o.head; SS.photoHairRange = o.range; SS.photoHairK = o.k; SS.photoGreyHair = o.grey; SS.photoHairFringe = o.fringe; SS.photoHairSide = o.side; SS.photoHairCrown = o.crown; SS.photoHairTol = o.tol; SS.photoHairTurnSign = o.turnSign;   // (Phase 2, 2.4: fringe, side: the outline weights tried)
     try {
       for (const s of examPool(o)) {
         const got = await (await fetch(`/api/face3d/${encodeURIComponent(hood)}/${s.guid}.json`)).json();
@@ -575,8 +575,17 @@ window.StudioBench = (() => {
           if (!h.cv) { res.push({name: s.guid, style, error: "no saved portrait"}); continue; }
           const F = (await SS.findFaces(h.cv))[0];
           if (!F) { res.push({name: s.guid, style, error: "no face found"}); continue; }
-          const keep = {};
-          const list = await SS.closestHair(h.cv, F.L, s.sex, (style.match(/_(black|brown|blonde?|red|grey)$/) || [, "brown"])[1], null, keep);
+          const keep = {}, col = (style.match(/_(black|brown|blonde?|red|grey)$/) || [, "brown"])[1];
+          // (13 Dec 2026) o.turn: the picture drawn turned and searched at that turn; o.both: the face-on picture and a
+          // turned one, searched together (o.turnSign: which way the server turns the styles)
+          let list;
+          if (o.turn || o.both) {
+            const t = o.turn || o.both, ht = await SS.drawHead(got.face, o.size || 720, {hair: true, asSeen: true, bg: o.bg || [200, 185, 160], turn: [t, 0]});
+            const Ft = (await SS.findFaces(ht.cv))[0];
+            if (!Ft) { res.push({name: s.guid, style, error: "no face found turned"}); continue; }
+            list = o.both ? await SS.closestHairAll(h.cv, F.L, s.sex, col, [{cv: ht.cv, L: Ft.L, yaw: t}])
+              : await SS.closestHairTurned(ht.cv, Ft.L, s.sex, col, t);
+          } else list = await SS.closestHair(h.cv, F.L, s.sex, col, null, keep);
           const rank = list.findIndex(x => (x[4] || [x]).some(c => base(c[1]) === base(style)));
           const r = {name: s.guid, sex: s.sex, style, rank: rank < 0 ? null : rank + 1, top: list.slice(0, 5).map(x => [base(x[1]), +x[3].toFixed(3)]), n: list.length};
           if (o.shape) {   // (0.67, D3: the closest other style, and their own, made to the picture; outline overlap before and after)
@@ -587,7 +596,7 @@ window.StudioBench = (() => {
           res.push(r);
         } catch (e) { res.push({name: s.guid, style, error: String(e)}); }
       }
-    } finally { SS.photoHairHead = SS.photoHairRange = SS.photoHairK = SS.photoGreyHair = SS.photoHairFringe = SS.photoHairSide = SS.photoHairCrown = SS.photoHairTol = undefined; }
+    } finally { SS.photoHairHead = SS.photoHairRange = SS.photoHairK = SS.photoGreyHair = SS.photoHairFringe = SS.photoHairSide = SS.photoHairCrown = SS.photoHairTol = SS.photoHairTurnSign = undefined; }
     if (o.name) await post(o.name, {name: o.name, at: new Date().toISOString(), head: o.head, grey: o.grey, fringe: o.fringe, side: o.side, crown: o.crown, tol: o.tol, portraits: !!o.portraits, half: o.half || "", hood, sims: res});
     const ok = res.filter(r => r.rank);
     const mean = a => a.length ? +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(3) : null, ot = res.filter(r => r.other), ow = res.filter(r => r.own);

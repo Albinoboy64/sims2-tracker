@@ -3217,3 +3217,59 @@ in different light, with different hair). Both downloaded with the owner's yes a
 **Adopted:** other angles in the fit (weights 1, depth 2), each photo's own expression. Turned photos help most; an
 extra face-on photo helps when it's plain and well lit, and not when it's smiling or dim, so the window's hint asks
 for turned photos. Photos taken years apart still help. The flat reading was left out.
+
+## Photo window round 2: sex, weak photos, light colour, hair from turned photos (13 Dec, after bc0e629)
+
+Labelled photo sets downloaded with the owner's yes into their own folders and deleted after measuring; run on a
+scratch tracker, each photo read as the photo window reads it.
+
+**Sex from the face.** 1,200 FairFace validation photos (CC BY 4.0, ages 10 and up, all seven of its ethnic groups).
+A straight-line rule (logistic regression, L2 0.03) on SFace's 128 features made unit length, fitted on 600 and
+judged on the 539 others where a face was found:
+
+| Said when it's at least | Photos it speaks for | Right |
+|---|---|---|
+| 50% sure (always) | 539 (100%) | 81% |
+| 70% | 356 (66%) | 89% |
+| 80% | 224 (42%) | 94% |
+| 90% | 81 (15%) | 99% (80 of 81) |
+
+At 80% the groups ran from 30 of 35 to 30 of 30 right; teenagers (10-19) were the weakest, 17 of 22. **Adopted** at
+90%: a wrong guess is worse than none, and Sex can be changed. Smiling, dim or tilted photos are mostly left alone.
+
+**Light colour from the skin's shine.** 380 Monk photos (19 people, up to 10 well-lit and 10 poorly lit each, no
+masks; shrunk to 1,600 pixels to fit the picture limit), 367 with a face found. Tone bands as in the last entry.
+
+| Photos | Reading | Tone right | Within one | Monk and tone | Each person's spread (Lab) |
+|---|---|---|---|---|---|
+| Well lit (184) | as now | 43% | 74% | 0.37 | 9.8 |
+| | shine, half | 45% | 72% | 0.31 | 11.3 |
+| | shine, full | 43% | 73% | 0.29 | 14.2 |
+| Poorly lit (183) | as now | 26% | 49% | 0.26 | 11.6 |
+| | shine, full | 30% | 51% | 0.30 | 12.5 |
+
+The gap between each person's well-lit and poorly lit skin stayed 31 (Lab) every way, and the game hair colour was
+the same in all their photos for 5 of the 19 people every way. **Not adopted** (`PHOTO_SHINE_WB` off): poor light
+is mostly darkness, not colour, and the shine moves well-lit faces about. A Known issue says to choose the tone.
+
+**Hairstyle from turned photos.** The server now draws each style's outline turned round the head's middle, as the
+page draws a turned head. A first try found the Sim's own style almost never (1 of 167 first): the turned head map
+kept the face-on drawing's scale and middle, and the outlines' meshes run the other way across from drawHead's, which
+face on hides (the box is nearly centred) but turned needs the box and middle mirrored. Fixed, on 60 drawn game Sims
+(their own hair, 0.6 radians):
+
+| Picture | Own style first | In the top five |
+|---|---|---|
+| Face on | 22 | 35 |
+| Turned only | 3-5 | 14-15 |
+| Face on and turned together | 20 | 32 |
+
+**Not adopted** in the window (bench only): a turned picture shows less of the hair's outline. The turned outlines
+and each photo's hair outline (kept in the photo Sim's `look`) stay for custom hair made from photos later.
+
+**Weak extra photos** (blurred, dim, small or smiling, read from the face's light, sharpness, size and expression)
+get a note on their card. Counting them for less (`PHOTO_MORE_Q`) is built and off: not measured, as the FEI set
+had been deleted.
+
+**Hair colour made from the photo** is now worn by the photo Sim as soon as it's made (the recolour's family as
+their custom hair colour).

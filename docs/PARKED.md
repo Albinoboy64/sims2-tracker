@@ -18,6 +18,9 @@ Everything waiting here went out in 7.84 to 7.91 (13 Dec 2026).
   - Studio's scenes, photo Sims, videos and made-items record are now in the daily copy of your data, and Export all my Studio work (Versions & backups, Storage) saves everything to take to another PC.
 - "The photo window shows their Sim in 3D: drag to turn them, or see the whole body."
 - "Add photos from other angles: side and angled photos help with the nose, chin and brow."
+- "Create a Sim guesses whether the photo shows a man or a woman, when it's clear."
+- "Extra photos that are blurred, dim or smiling say so, as they help less."
+- "A hair colour made from the photo is now worn by their Sim straight away."
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -171,8 +174,16 @@ None waiting.
   faces with small moles labelled would be needed; none was found to download. Into the game also waits for the owner's
   face overlay test on the Legacy copy (phase 1).
 - **Photos from other angles, still to try:** an extra face-on photo that is smiling or dim didn't help on real
-  photos (FEI, STAGE_LEDGER), while turned ones did. Weighing each extra photo by how plain and well lit it is, or
-  leaving out face-on extras with a strong expression, could be measured on the same sets if downloaded again.
+  photos (FEI, STAGE_LEDGER), while turned ones did. Such photos now get a note on their card; making them count for
+  less is built (`PHOTO_MORE_Q`, off) and could be measured on the same sets if downloaded again.
+- **Light colour from the photo (13 Dec 2026):** taking the light's colour from the skin's shine was measured on 367
+  Monk photos and left off: it made well-lit photos less steady (STAGE_LEDGER). A warm-lit light face can still read
+  a tone too dark. Something that knows the light better (a white or grey card in the photo, or a second photo in
+  daylight) would be the next thing to try.
+- **Hairstyle from several photos (13 Dec 2026):** turned photos are now laid on hairstyles turned the same way
+  (bench only). Searching a face-on and a turned picture together found the style no more often than face on alone
+  (STAGE_LEDGER), so the photo window still searches one photo. It may help custom hair made from a photo later; each
+  photo Sim now keeps the outline of the hair seen in each photo for that (`look` in the photo Sim).
 - **Custom colours, make-up and marks in Put in the game:** a photo Sim's custom skin, eye and hair colours, custom
   make-up and skin marks are drawn in Studio but written into the game as the game's nearest own colours, without
   the custom make-up or marks. Each needs its in-game test on the Legacy copy first (README Known issues).

@@ -343,7 +343,7 @@ def make(src, key, target, label, small=False):
     """The resources of a recolour of the game's part `key`, named after `label`. target: a colour (sRGB 0-255
     triple: every texture evenly in it, as 0.77 made them) or a recipe (paint.recipe_from's request form, its layers
     already bytes). small: textures in the smaller picture format (DXT) instead of 32-bit.
-    {"resources", "parts", "kind", "hairtone", "name"}; RecolourError if it can't be made."""
+    {"resources", "parts", "kind", "hairtone", "name", "family"}; RecolourError if it can't be made."""
     the_plan = plan(src, key)
     try:
         recipes = paint.recipe_from(target, len(the_plan["textures"]))
@@ -430,7 +430,7 @@ def make(src, key, target, label, small=False):
             res.append(w.texture(mine, tw, th, fmt, levels))
         else:
             res.append(w.texture(mine, tw, th, 1, levels))
-    return {"resources": res, "parts": len(parts), "kind": kind, "hairtone": shown_tone(parts, tone), "name": base}
+    return {"resources": res, "parts": len(parts), "kind": kind, "hairtone": shown_tone(parts, tone), "name": base, "family": family}
 
 
 def painted(width, height, rgba, recipe, the_map=None):

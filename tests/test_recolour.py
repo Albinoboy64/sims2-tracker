@@ -169,6 +169,7 @@ class Making(unittest.TestCase):
         parts = [rc.props_of(rc.cpf_items(r[4])) for r in res if r[0] == cc.T["GZPS"]]
         self.assertEqual({p["family"] for p in parts}.__len__(), 1)
         self.assertNotEqual(parts[0]["family"], FAMILY)
+        self.assertEqual(got["family"], parts[0]["family"], "the new family is given back, so a photo Sim can wear it (13 Dec 2026)")
         self.assertEqual({p["hairtone"] for p in parts}, {"00000001-0000-0000-0000-000000000000"})
         self.assertTrue(all("product" not in p and p["name"].startswith("s2t_beashair_") for p in parts))
         mat = next(r for r in res if r[0] == cc.T["TXMT"])

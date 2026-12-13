@@ -659,6 +659,7 @@
     else {
       M.dirty = false; M.made = null;
       if (got.tone) M.tone = got.tone;
+      if (M.preset && M.onMade) { try { M.onMade(got); } catch (e) { console.warn("made:", e); } }   // (13 Dec 2026: the photo Sim it was started for wears it)
       M.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, ${where().replace(/^In /, "in ")}${got.needs ? ` It uses ${got.needs === 1 ? "an item" : got.needs + " items"} from Downloads, which must stay there.` : ""}`);
     }
     if (M.open) draw();
@@ -707,7 +708,7 @@
   // ---------------------------------------------------------------- open and close
   async function open(opts = {}) {
     if (M.open) close(true);
-    M.open = true; M.hood = opts.hood || (typeof current !== "undefined" ? current : "") || ""; M.preset = opts.start || null; M.made = null; M.msg = "";
+    M.open = true; M.hood = opts.hood || (typeof current !== "undefined" ? current : "") || ""; M.preset = opts.start || null; M.onMade = opts.onMade || null; M.made = null; M.msg = "";
     M.kind = ""; M.item = null; M.plan = null; M.photo = null; M.paintOn = false; M.undo = []; M.redo = []; M.dirty = false; M.err = "";
     M.returnTo = document.activeElement;
     M.box = shell();
