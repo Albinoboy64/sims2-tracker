@@ -639,6 +639,25 @@ class Route(unittest.TestCase):
         self.assertEqual(self.call("POST", "/api/stability", {"instance": self.case.inst, "seen": self.crash})[0], 200)
         self.assertEqual(self.call("GET", f"/api/stability?instance={self.case.inst}")[1]["seen"], self.crash)
 
+    def test_files_made_in_studio_are_named(self):
+        """(end plan 1.3) A package Studio's Make for the game put in Downloads is named as made in Studio, from its
+        record, and the Downloads check's own copy of the tracker needn't have Studio on."""
+        import hashlib
+        import madefiles
+        made_dir = os.path.join(self.case.game, "Downloads", madefiles.FOLDER)
+        os.makedirs(made_dir)
+        raw = b"DBPF" + b"y" * 60
+        with open(os.path.join(made_dir, "s2t_blush_rose.package"), "wb") as f:
+            f.write(raw)
+        rec = madefiles.record_path(self.case.data, self.case.game)
+        os.makedirs(os.path.dirname(rec))
+        with open(rec, "w", encoding="utf-8") as f:
+            self.json.dump({"made": [{"file": "s2t_blush_rose.package", "sha256": hashlib.sha256(raw).hexdigest(),
+                                      "state": "saved", "what": "the blush", "kind": "makeup", "made": 1}]}, f)
+        last = self.call("GET", f"/api/stability?instance={self.case.inst}")[1]["last"]
+        self.assertEqual(last["added"]["count"], 2)
+        self.assertEqual(last["added"]["made"], [os.path.join(madefiles.FOLDER, "s2t_blush_rose.package")])
+
     def test_while_the_game_runs_the_last_answer_is_shown_again(self):
         from unittest import mock
         import server

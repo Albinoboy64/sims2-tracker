@@ -62,6 +62,7 @@ import hoodversions
 import safefile
 import savebackup
 import sims2data
+import madefiles
 import stability
 import updater
 from db import AGE_ORDER, RULES, Store
@@ -2607,6 +2608,10 @@ class Handler(BaseHTTPRequestHandler):
                     log.exception("Couldn't work out who uses each custom content file")
                     used = {}
                 rep["used_by"] = used
+                made = madefiles.made_in_downloads(self.watcher.data_dir, location)   # (end plan 1.3) what Studio made
+                rep["made"] = {os.path.join(*k.split("/")): {"what": r["what"], "kind": r["kind"],
+                                                             "changed": madefiles.changed_since_made(folder, k, r)}
+                               for k, r in made.items()}
             finished = time.time()
             try:   # kept, so the page opens on this result next time (even after a restart) instead of checking again
                 os.makedirs(os.path.dirname(self._cc_saved(inst_id)), exist_ok=True)
@@ -3535,6 +3540,10 @@ class Handler(BaseHTTPRequestHandler):
             if added is None and not running and os.path.isdir(downloads):   # a walk of Downloads: never while the game runs
                 added = stability.added_before(downloads, stability.local_time(last["when"]))
                 self.app.stab_added[akey] = added
+            if added and added.get("files") and self.watcher is not None:   # (end plan 1.3) files Studio made, from its record
+                made = madefiles.made_in_downloads(self.watcher.data_dir, user_dir)
+                if made:
+                    added = dict(added, made=[f for f in added["files"] if madefiles.made_of(f, made)])
             last["added"] = added
         return {"edition": edition, "edition_name": gamemods.edition_name(install) if install else None,
                 "installed": bool(install), "graphics": rows, "laa": laa, "gfx": gfx, "fix": fix,

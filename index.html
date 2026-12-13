@@ -5546,7 +5546,7 @@ function ccFilesHtml(f) {
   const nth = n => n + (["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || "th");
   return `<div class="files">` + files.map((x, k) => `<div class="cc-file"><span class="cc-name">${esc(x)}</span>`
       + (f.order ? ` <small class="hint">${k === files.length - 1 ? "read last · wins" : `read ${nth(k + 1)}`}</small>` : "")
-      + ccUsedChip(x) + (ccSrc.sources[x] ? ccSourceChip(x) : "")
+      + ccUsedChip(x) + ccMadeChip(x) + (ccSrc.sources[x] ? ccSourceChip(x) : "")
       + `<span class="cc-acts"><button class="btn small" data-cc-what="${esc(x)}" aria-expanded="false" title="A picture from the file, and what kind of item it is">What is it?</button>`
       + ccFixOrderHtml(f, files, x, k)
       + `<button class="btn small" data-cc-aside="${esc(x)}" title="Move it out of Downloads into the tracker's folder, with Undo">Set aside</button>`
@@ -5957,6 +5957,12 @@ setTimeout(askAfterPlay, 4000);
 setInterval(askAfterPlay, 60e3);
 /* Who'd notice if a file went: Sims wearing its hair or clothes, lots with its objects (see ccdeps.py). */
 const ccUsed = x => ccLast?.report?.used_by?.[x];
+/* Made in Studio (Make for the game), from its record of what it made; "changed" when the file isn't the one it wrote. */
+function ccMadeChip(x) {
+  const m = ccLast?.report?.made?.[x];
+  if (!m) return "";
+  return ` <small class="cc-used" title="${esc(m.what || "")}">${m.changed ? "made in Studio, changed since" : "made in Studio"}</small>`;
+}
 function ccUsedChip(x) {
   const u = ccUsed(x);
   if (!u) return "";
@@ -6054,8 +6060,8 @@ function stabCrashHtml(s, running) {
   if (!c.complete) html += `<p class="hint">The report is incomplete, so some details may be missing.</p>`;
   const a = c.added;
   if (a?.count) {
-    html += `<p>${a.count.toLocaleString()} file${a.count === 1 ? "" : "s"} (${stabSize(a.bytes)}) arrived in your Downloads folder in the day before${a.folder ? `, most in <code>${esc(a.folder)}</code>` : ""}. New files are the first thing to check.</p>`
-      + `<details class="stab-files"><summary>Which files</summary><ul class="ask-list">${a.files.slice(0, 50).map(f => `<li>${esc(f)}</li>`).join("")}</ul>`
+    html += `<p>${a.count.toLocaleString()} file${a.count === 1 ? "" : "s"} (${stabSize(a.bytes)}) arrived in your Downloads folder in the day before${a.folder ? `, most in <code>${esc(a.folder)}</code>` : ""}. New files are the first thing to check.${a.made?.length ? ` ${a.made.length === a.count ? (a.count === 1 ? "It was" : "All of them were") : `${a.made.length.toLocaleString()} of them ${a.made.length === 1 ? "was" : "were"}`} made in Studio, and Undo in Studio's Made items takes ${a.made.length === 1 ? "it" : "them"} out again.` : ""}</p>`
+      + `<details class="stab-files"><summary>Which files</summary><ul class="ask-list">${a.files.slice(0, 50).map(f => `<li>${esc(f)}${(a.made || []).includes(f) ? ` <small class="hint">made in Studio</small>` : ""}</li>`).join("")}</ul>`
       + (a.count > 50 ? `<p class="hint">…and ${(a.count - 50).toLocaleString()} more.</p>` : "") + (a.partial ? `<p class="hint">Your Downloads folder is very big, so only part of it was looked at.</p>` : "") + `</details>`
       + (running ? "" : `<p><button class="btn small" type="button" data-stab-aside>Set aside ${a.files.length === 1 ? "this file" : `these ${a.files.length.toLocaleString()} files`}</button> <small class="hint">Undo puts them back.</small></p>`);
   } else if (a) html += `<p class="hint">No files arrived in your Downloads folder in the day before.</p>`;
