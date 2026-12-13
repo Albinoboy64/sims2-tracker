@@ -3112,3 +3112,57 @@ Asked for: 80% found and no more than one false mark in five photos. **Not adopt
 as nothing passed on the tuning half. As released, 430 of the 652 marks found were "scars" and 141 "birthmarks", most
 of them the nose's and cheeks' shading. `PHOTO_MARKS` stays off and, by the owner's choice, Find skin marks is hidden
 (`PHOTO_MARKS_FIND`).
+
+## Parked items measured on labelled photo sets (13 Dec, after 7.90)
+
+Downloaded with the owner's yes, each in its own folder with hashes, and deleted after measuring. Run on a scratch
+tracker; the photos went in through the picture route and were read as the photo dialog reads a photo.
+
+**Skin tone, darker skin.** Google's Monk Skin Tone Examples (research use only, not for training models): 130 photos
+of 19 people, six or seven each, read out of the 5.6 GB zip by byte ranges. Each person has one Monk tone; the bands
+taken as the game's tones were Monk 1-3 as 1, 4-5 as 2, 6-7 as 3 and 8-10 as 4.
+
+| Photos | n | Tone right | Within one | Correlation, Monk and tone |
+|---|---|---|---|---|
+| All | 130 | 34% | 64% | 0.18 |
+| Facing the camera, well lit | 61 | 41% | 72% | 0.38 |
+| Head down (the set's "frontal") | 37 | 19% | 54% | -0.12 |
+| Poorly lit | 38 | 29% | 47% | 0.08 |
+
+The best raw measures, on well-lit photos facing the camera, were the segmenter's skin (L*, correlation 0.69) and the
+cheeks' tone angle (ITA, 0.71). Tone cut-offs fitted on either half of the people did no better on the other half
+than the current reader (24% and 54% right, against 24% and 54%), so the reader stays. The Ebony test skin was
+suggested 20 times: 19 in poorly lit photos, 12 of them for Monk 7 or lighter. Well-lit faces never read darker than
+L* 33, so `CUSTOM_SKIN_MIN_L` (30) now keeps custom skins out when the face reads darker: one suggestion in the 130,
+Monk 9 in good light. Neither the photos' brightest white nor their background brightness told dim photos apart.
+
+**Hairstyle length.** 274 FairFace portraits (CC BY 4.0, the 1.25-margin crops, 448 pixels) of adults with hair not
+gathered, labelled by Microsoft's Hairmony (research use only): 90 short, 35 chin, 69 shoulder, 80 longer. Length is
+how far the outline reaches below the chin, beside the face, in face heights; cut-offs set on the tuning half.
+
+| Length from | Correlation with the label | Right on the held-back half | Within one |
+|---|---|---|---|
+| The picked style's outline | 0.86 | 71% | 97% |
+| The photo's hair outline | 0.79 | 73% | 94% |
+
+Of the misses on the held-back half, 16 of 30 shoulder-length were taken as longer: the grid ends 0.28 face heights
+below the chin, so shoulder and longer hair look the same there. Not changed.
+
+**Body shape.** Amazon BodyM (CC BY-NC 4.0), test sets A and B: 487 people, one front and one side outline each, with
+height and weight. Width of the outline at each height and its area, for its height, against the body mass index:
+
+| Measure | Correlation with BMI |
+|---|---|
+| Front outline's area | 0.85 |
+| Front width at 42% of height (waist) | 0.85 |
+| Side width at 42% | 0.82 |
+
+A straight-line fit on half the people (263), judged on the other half (224, 28 with a BMI of 30 or more): front area
+alone, mean error 2.2 BMI points, 18 of 28 heavy people found at a cut of 30, 8 wrongly called heavy (all BMI 25-30);
+front and side together, mean error 1.8, 22 of 28 found, 10 wrong (all 25-30). Not built: these outlines are people
+standing arms out in tight clothes, and no labelled everyday full-length photos are at hand to check against.
+
+**Skin marks, learned finder.** Hugging Face "skin-problem-detection-demo" (YOLO26n, CC BY 4.0, 9.8 MB ONNX; classes
+mole, acne, rosacea, wrinkle) runs in the page with the ONNX Runtime Web already vendored (640 x 640 letterboxed
+input, 300 boxes out). On ten of the skin-tone portraits it found nothing but two wrinkles. Its measure on whole faces
+waits for the Roboflow "Facial condition detection" set.

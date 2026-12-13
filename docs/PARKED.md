@@ -11,6 +11,8 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 7.90 (13 Dec 2026).
 
+- "A custom skin is no longer suggested from a photo too dark to read the skin in."
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;
@@ -110,20 +112,33 @@ None waiting.
 - **Fit or fat body kept in the game:** a saved Sim's AGED fitness and the fat body are new fields written into the
   game, so each needs its in-game test on the Legacy copy first (the game's turn was taken by other chats on 11 Dec),
   and a fit-and-fat Sim can't be made in normal play.
-- **Skin tone from the game's colours for darker skin, body shape from full-length photos:** each still needs its
-  download, with the owner's yes: darker-skinned portraits with known tones, and full-length photos labelled thin,
-  average, heavy and fit, saved in its own folder with hashes and licence. A real custom skin was tried on 13 Dec 2026
-  (Mod The Sims "Imperfection Part Two" by SleepyTabby, Ebony, on a scratch copy): found at once, its colour read
-  darker than the game's darkest tone, and drawn with its own face and body textures. Its own name was only "Light",
-  so the menus now show its file name instead ("SleepyTabby Imperfection Ebony"). Not tried: whether a dark-skinned
-  photo suggests it.
+- **Skin tone for darker skin: measured on real photos, reader kept.** On 13 Dec 2026, 130 photos of the 19 people in
+  Google's Monk Skin Tone Examples (research use only, deleted afterwards) were read as the photo dialog reads a photo.
+  The game tone picked matched the person's tone band (Monk 1-3, 4-5, 6-7, 8-10 as tones 1-4) in 41% of well-lit
+  photos facing the camera, and was within one tone in 72%; tone cut-offs fitted on half the people did no better on
+  the other half (STAGE_LEDGER). The photos' light moves the skin's colour further than one tone's step, and 19 people
+  are too few to learn a better rule from. One fix came of it: a custom skin darker than the game's darkest (the
+  Ebony test skin) was suggested 20 times, 19 of them in dim photos, 12 for lighter skin, so a custom skin is now
+  suggested only when the face reads at L* 30 or lighter (`CUSTOM_SKIN_MIN_L`; no well-lit face read darker): once in
+  the 130, for very dark skin in good light. A real custom skin was tried the same day (Mod The Sims "Imperfection Part
+  Two" by SleepyTabby, Ebony, on a scratch copy): found at once, drawn with its own face and body textures, and listed
+  by its file name, as its own name was only "Light".
+- **Body shape from full-length photos: measured on outlines, not built.** Amazon's BodyM (CC BY-NC 4.0; 487 people's
+  front and side outlines with height and weight, deleted afterwards) showed a front outline's area for its height
+  follows the body mass index closely (correlation 0.85). Set on half the people to say "heavy" at an index of 30 or
+  more, it found 18 of the 28 heavy people in the other half and wrongly said it of 8, all of them overweight, none of
+  normal weight (STAGE_LEDGER). Not built: the outlines are of people standing in tight clothes, arms out, and nothing
+  labelled is at hand to show how everyday full-length photos in ordinary clothes do. Body stays a menu the player
+  sets; a suggestion of Fat would need such photos first. Fit can't be told from an outline at all.
 - **Skin marks (phase 2): measured, not adopted, button hidden.** On a labelled set of 43 close-up face photos
   (Roboflow "acne-test-data-v2", CC BY 4.0, deleted afterwards) the finder found 16% of real marks with about 71 false
   ones in five photos, against 80% and one asked for; stricter settings brought the false ones to about one in five
   photos only by finding 3% (STAGE_LEDGER). Most false ones are the nose's and cheeks' shading taken for scars and
   birthmarks. The owner chose (13 Dec 2026) to hide Find skin marks (`PHOTO_MARKS_FIND` off) until a better finder is
   measured; marks already saved with a photo Sim are still drawn and listed. A better finder would need a learned
-  model rather than thresholds, and a labelled set of whole-face portraits. Into the game also waits for the owner's
+  model rather than thresholds, and a labelled set of whole-face portraits: a small learned finder (Hugging Face
+  "skin-problem-detection-demo", CC BY 4.0, 9.8 MB) was downloaded on 13 Dec 2026 and runs in the page; its measure
+  waits for the Roboflow "Facial condition detection" set (whole faces, CC BY 4.0). Into the game also waits for the owner's
   face overlay test on the Legacy copy (phase 1).
 - **Custom colours, make-up and marks in Put in the game:** a photo Sim's custom skin, eye and hair colours, custom
   make-up and skin marks are drawn in Studio but written into the game as the game's nearest own colours, without
@@ -137,6 +152,11 @@ None waiting.
   answers in 66 on the tuning half, against the 10 points asked for (numbers in STAGE_LEDGER). What's missed is mostly
   buns and braids at the back, which a front picture can't show, and short men's styles whose outlines are nearly the
   same; a better pick needs more than the outline (the hair's own texture, or a side picture).
+  Measured again on 13 Dec 2026 on 274 FairFace portraits with Microsoft's Hairmony length labels (research use only,
+  deleted afterwards): the picked style's length (how far its outline reaches below the chin) matched the labelled
+  length (short, chin, shoulder, longer) in 71% on the held-back half and was within one in 97%. Nearly all the misses
+  are shoulder-length hair taken as longer or the other way round: the outline's grid ends a little below the chin, so
+  it can't see the difference. A taller grid would mean remaking every hairstyle's outline, so it's left as it is.
 - **Earrings, eyeshadow and blush from the photo:** eyeshadow and blush readings didn't separate made-up faces from
   bare ones (0.70); earrings need 40 or more labelled photos to judge (0.70c has under 40).
 - **Look-alike scores on GameFaces:** left on the old face model (reason in STAGE_LEDGER, "3D plan B"); moving it

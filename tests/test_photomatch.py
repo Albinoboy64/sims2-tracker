@@ -1,6 +1,7 @@
 """Phase 2 of the end-of-work plan: photo Sims can wear custom skins, colours and make-up (by GUID), and Studio's
 hairstyles are chosen by their parts' fields."""
 import os
+import re
 import struct
 import sys
 import tempfile
@@ -166,6 +167,18 @@ class SkinNames(unittest.TestCase):
         self.assertEqual(studio.custom_skin_name("Warm Coffee", pkg), "Warm Coffee", "its own name when it has one")
         self.assertEqual(studio.custom_skin_name("Light", ""), "Light", "no package to name it by")
         self.assertEqual(studio.custom_skin_name("", ""), "Custom")
+
+
+class CustomSkinLight(unittest.TestCase):
+    def test_no_custom_skin_from_a_face_too_dark_to_read(self):
+        """(13 Dec 2026) a custom skin is suggested only when the face reads at L* 30 or lighter: on Google's Monk
+        Skin Tone photos no well-lit face read darker, and the darker readings were dim photos (STAGE_LEDGER)."""
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web", "scene.js"), encoding="utf-8") as f:
+            page = f.read()
+        self.assertIn("const CUSTOM_SKIN_MIN_L = 30;", page)
+        calls = re.findall(r"const sk = (.*?)customColour\(", page)
+        self.assertEqual(len(calls), 2, "the photo reader and Check for closer matches")
+        self.assertTrue(all("skinLitEnough(" in c for c in calls))
 
 
 class Marks(unittest.TestCase):
