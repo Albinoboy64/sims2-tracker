@@ -3540,6 +3540,13 @@ class Handler(BaseHTTPRequestHandler):
             if added is None and not running and os.path.isdir(downloads):   # a walk of Downloads: never while the game runs
                 added = stability.added_before(downloads, stability.local_time(last["when"]))
                 self.app.stab_added[akey] = added
+            if added and added.get("files") and os.path.isdir(downloads):   # (end plan 1.4) files set aside since aren't listed
+                here = [f for f in added["files"] if os.path.isfile(os.path.join(downloads, f))]
+                if len(here) < len(added["files"]):
+                    gone = len(added["files"]) - len(here)
+                    added = dict(added, files=here, count=max(added["count"] - gone, len(here)),
+                                 bytes=sum(os.path.getsize(os.path.join(downloads, f)) for f in here)
+                                 if added["count"] <= len(added["files"]) else added["bytes"])
             if added and added.get("files") and self.watcher is not None:   # (end plan 1.3) files Studio made, from its record
                 made = madefiles.made_in_downloads(self.watcher.data_dir, user_dir)
                 if made:

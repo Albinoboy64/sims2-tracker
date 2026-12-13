@@ -518,8 +518,8 @@ def pink_fix(state):
     """Which pink soup fix sits next to the game, from the Game mods state (gamemods.scan, with its "note"):
     {"fix": "extender" | "memcap" | None, "extender_old": True when TS2 Extender is there but older than 0.8.0,
      "extender_unknown": True when it's there but its version isn't known, "extender_version", "dxvk": True when
-     DXVK's d3d9.dll is there}. TS2MemCapRemover is looked for by name in
-    TSBin and TSBin\\mods (lists two folders, opens nothing)."""
+     DXVK's d3d9.dll is there (gamemods.is_dxvk)}. TS2MemCapRemover is looked for as an .asi in
+    TSBin and TSBin\\mods (lists two folders)."""
     state = state or {}
     names = [f["name"].lower() for f in state.get("files") or []]
     tsbin = state.get("tsbin")
@@ -531,10 +531,10 @@ def pink_fix(state):
     ver = ((state.get("note") or {}).get("installed")) if state.get("extender") else None
     vt = _version(ver)
     out = {"fix": None, "extender_old": False, "extender_unknown": False, "extender_version": ver,
-           "dxvk": "d3d9.dll" in names}
+           "dxvk": bool(state.get("dxvk", "d3d9.dll" in names))}
     if state.get("extender") and vt and vt >= PINK_FIX_FROM:
         out["fix"] = "extender"
-    elif any("memcap" in n for n in names):
+    elif any("memcap" in n and n.endswith(".asi") for n in names):   # (end plan 1.4: not a zip, readme or .asi.off)
         out["fix"] = "memcap"
     elif state.get("extender") and vt:
         out["extender_old"] = True
@@ -683,8 +683,8 @@ def local_time(when):
 def added_before(downloads, until, hours=24):
     """Files that arrived in Downloads (copied, downloaded or unpacked there) in the `hours` before `until` (seconds
     since 1970): {"count", "bytes", "folder" (the subfolder most of them are in, or ""), "files": up to 500 relative
-    paths, newest first, "partial": True when the folder was too big to look at all of}. Arrival is the file's
-    creation time on this PC, which a copy or download sets and an edit doesn't. Lists folders and reads file dates
+    paths, newest first, "partial": True when the folder was too big to look at all of}. Arrival is the later of the
+    file's creation time on this PC (a copy or download sets it) and its change time (a move sets it; an edit does too). Lists folders and reads file dates
     only."""
     out = {"count": 0, "bytes": 0, "folder": "", "files": [], "partial": False}
     if not downloads or until is None:
@@ -702,7 +702,9 @@ def added_before(downloads, until, hours=24):
                 st = os.stat(p)
             except OSError:
                 continue
-            born = getattr(st, "st_birthtime", None) or st.st_ctime
+            # (end plan 1.4) a file moved in on the same drive keeps the time it was first made, but its change time is
+            # when it moved: the later of the two is when it arrived here
+            born = max(getattr(st, "st_birthtime", None) or 0, st.st_ctime)
             if start <= born <= until:
                 hits.append((born, os.path.relpath(p, downloads), st.st_size))
         if out["partial"]:

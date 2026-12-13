@@ -124,7 +124,7 @@ def _variants(m, digests):
         n = len(parts & digests)
         if n == len(parts):
             whole.append(name)
-        elif n * 2 >= len(parts) and n:
+        elif n * 2 >= len(parts) and n >= 2:   # (end plan 1.4: one shared part of a two-part set isn't a copy)
             half = True
     return whole, half and not whole
 

@@ -173,6 +173,26 @@ def _program_version(exe):
     return _cache[key]
 
 
+_DXVK = {}   # (path, size, mtime) -> is it DXVK's d3d9.dll
+
+
+def is_dxvk(path):
+    """(end plan 1.4) Is this d3d9.dll DXVK's? Other programs put a d3d9.dll next to the game too (ReShade's Direct3D 9
+    install, for one), so the name alone isn't enough: DXVK's own file names itself inside. Read once per file version
+    (up to 32 MB); a file that can't be read isn't called DXVK."""
+    try:
+        st = os.stat(path)
+        key = (os.path.normcase(path), st.st_size, st.st_mtime_ns)
+        if key not in _DXVK:
+            with open(path, "rb") as f:
+                raw = f.read(32 << 20)
+            low = raw.lower()
+            _DXVK[key] = b"dxvk" in low and b"reshade" not in low
+        return _DXVK[key]
+    except OSError:
+        return False
+
+
 def scan(install, confirmed=False, exe=None, downloads_known=None):
     """The First-Born fix state for one install:
     {install, kind, tsbin, files, fix: 'official' | 'extender' | 'rpc' | 'manual' | None, extender, rpc,
@@ -190,7 +210,8 @@ def scan(install, confirmed=False, exe=None, downloads_known=None):
     base = {"install": install, "kind": install_kind(install), "tsbin": tsbin,
             "files": files, "mod_files": [f for f in files if is_mod_file(f["name"])], "extender": extender, "rpc": rpc,
             "extender_version": _ini_version(os.path.join(tsbin, low["ts2extender.ini"])) if "ts2extender.ini" in low else None,
-            "version": ".".join(map(str, ver)) if ver else None, "_ver": ver, "checked": int(time.time())}
+            "version": ".".join(map(str, ver)) if ver else None, "_ver": ver, "checked": int(time.time()),
+            "dxvk": is_dxvk(os.path.join(tsbin, low["d3d9.dll"])) if "d3d9.dll" in low else False}
     out = {k: v for k, v in base.items() if k != "_ver"}
     fixed_in = OFFICIAL_FBS_FIX.get(base["kind"])
     if fixed_in and base["_ver"] and tuple(base["_ver"]) >= tuple(fixed_in):
@@ -411,7 +432,7 @@ def recommended(state):
                 item["status"], item["why"] = "not_for", why
         elif r["id"] == "extender" and state.get("extender"):
             item["status"], item["why"] = "found", "found next to the game"
-        elif r["id"] == "shadow" and "d3d9.dll" in names:
+        elif r["id"] == "shadow" and state.get("dxvk", "d3d9.dll" in names):
             item["status"], item["why"] = "not_needed", "DXVK (d3d9.dll) is next to the game, and the fix isn't needed with it"
         elif where:
             item["status"], item["why"] = "found", where

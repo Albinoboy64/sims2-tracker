@@ -367,6 +367,11 @@ class PinkSoup(Base):
         self.assertEqual((unknown["fix"], unknown["extender_old"], unknown["extender_unknown"]), (None, False, True))
         self.assertFalse(S.pink_fix(state(["Sims2EP9.exe"]))["fix"])
         self.assertTrue(S.pink_fix(state(["d3d9.dll"]))["dxvk"])
+        # (end plan 1.4) only the .asi itself counts as the memory fix: not its zip, a readme or a switched-off copy
+        for name in ("TS2MemCapRemover.zip", "memcap readme.txt", "TS2MemCapRemover.asi.off"):
+            self.assertIsNone(S.pink_fix(state([name]))["fix"], name)
+        self.assertEqual(S.pink_fix(state(["TS2MemCapRemover.asi"]))["fix"], "memcap")
+        self.assertFalse(S.pink_fix({**state(["d3d9.dll"]), "dxvk": False})["dxvk"], "gamemods looked inside: not DXVK")
         self.assertEqual(S.pink_fix(None)["fix"], None)
 
     def test_memcap_in_the_mods_folder(self):
@@ -637,6 +642,12 @@ class Route(unittest.TestCase):
         self.assertEqual(len(got["crashes"]), 1)
         self.assertEqual(got["object_errors"], [])
         self.assertEqual(self.call("POST", "/api/stability", {"instance": self.case.inst, "seen": self.crash})[0], 200)
+        # (end plan 1.4) a file set aside since isn't listed (or offered again), though the answer is kept
+        aside = os.path.join(self.case.tmp, "aside.package")
+        os.replace(os.path.join(self.case.game, "Downloads", "Hair", "new.package"), aside)
+        again = self.call("GET", f"/api/stability?instance={self.case.inst}")[1]["last"]["added"]
+        self.assertEqual((again["count"], again["files"], again["bytes"]), (0, [], 0))
+        os.replace(aside, os.path.join(self.case.game, "Downloads", "Hair", "new.package"))
         self.assertEqual(self.call("GET", f"/api/stability?instance={self.case.inst}")[1]["seen"], self.crash)
 
     def test_files_made_in_studio_are_named(self):

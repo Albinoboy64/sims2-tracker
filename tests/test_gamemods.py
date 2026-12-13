@@ -56,13 +56,17 @@ class FixCheck(unittest.TestCase):
             return {r["id"]: r["status"] for r in st["recommended"]}
         lc = self.install(os.path.join("steamapps", "common", "The Sims 2 Legacy Collection"), {"TS2Extender.ini": "x", "d3d9.dll": "x"})
         uc = self.install("The Sims 2 Ultimate Collection", {})
-        disc = self.install("The Sims 2", {"d3d9.dll": "x"})
+        disc = self.install("The Sims 2", {"d3d9.dll": "MZ dxvk-d3d9 2.4"})
         self.assertEqual(status(gamemods.scan(lc)), {"extender": "found", "objlimit": "not_for", "shadow": "not_for",
                                                     "abduction": "for", "s2pci": "for", "bodyshop": "for"})
         self.assertEqual(status(gamemods.scan(uc)), {"extender": "for", "objlimit": "for", "shadow": "for",
                                                     "abduction": "for", "s2pci": "for", "bodyshop": "not_for"})
         self.assertEqual(status(gamemods.scan(disc)), {"extender": "for", "objlimit": "for", "shadow": "not_needed",
                                                       "abduction": "for", "s2pci": "for", "bodyshop": "not_for"})
+        # (end plan 1.4) ReShade's Direct3D 9 install puts a d3d9.dll there too: not DXVK, so the shadow fix still suits
+        reshade = self.install("The Sims 2 Disc", {"d3d9.dll": "MZ ReShade 6.1"})
+        self.assertEqual(status(gamemods.scan(reshade))["shadow"], "for")
+        self.assertFalse(gamemods.scan(reshade)["dxvk"])
         unknown = gamemods.recommended({"kind": "unknown-added", "files": [], "extender": False})
         self.assertEqual({r["id"] for r in unknown if r["status"] == "for"}, {"extender", "abduction", "s2pci"})
         self.assertIn("can't tell", next(r for r in unknown if r["id"] == "bodyshop")["why"])
