@@ -5,8 +5,12 @@ centre: x east, y north, using a flat projection (fine within a few hundred metr
 building=* and from multipolygon relations tagged building=*, whose outer rings may be split over several ways.
 
 Every outline and hole is closed (its last point repeats the first), has no repeated points next to each other and
-doesn't cross itself. Outlines run clockwise and holes anticlockwise, seen with north up. Damaged or unusual input
-gives a ValueError with a plain message, never a crash; input over MAX_BYTES is refused before it's read.
+doesn't cross itself. Outlines run clockwise and holes anticlockwise, seen with north up.
+
+A broken building (a missing node, an outline that isn't closed or crosses itself, and so on) is left out, and
+read_area() says which and why; the rest are still given. Damage to the whole file (bad XML or JSON, not map data,
+over MAX_BYTES) gives a ValueError with a plain message, never a crash; input over MAX_BYTES is refused before it's
+read.
 
 fetch_area() asks the public Overpass API for the buildings around a point. Nothing in the app calls it yet, and the
 tests never do: it's the only part that touches the network. Turning metres into the game's tiles belongs to the Lot
@@ -34,14 +38,18 @@ EARTH_RADIUS = 6_371_008.8  # metres (the mean radius)
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 USER_AGENT = "Sims2Tracker-LotMaker/1.0"
 MAX_RADIUS = 150
-TIMEOUT = 30                # seconds for one request
-GAP = 5.0                   # seconds between two requests to Overpass, however many callers there are
+TIMEOUT = 60                # seconds for one request: Overpass often takes 30-45 s to start answering
+GAP = 10.0                  # seconds between two requests to Overpass, however many callers there are
 _fetch_lock = threading.Lock()
 _last_fetch = [0.0]
 _memory_cache = {}
 
 
 # ---- Reading the data ------------------------------------------------------------------------------------------
+
+class _Broken(ValueError):
+    """One building can't be used; the message is the reason, written to follow "left out because"."""
+
 
 def outlines(osm_bytes, centre=None):
     """Parse OpenStreetMap XML or Overpass JSON. Return a list of buildings:
@@ -51,7 +59,15 @@ def outlines(osm_bytes, centre=None):
     Ways and multipolygon relations both handled; outlines closed, clockwise, duplicate points removed.
 
     "id" is "way/<n>" or "relation/<n>"; a relation with several separate outer rings gives one building for each,
-    numbered "relation/<n>#2" onwards after the first. Buildings come in the order the data lists them."""
+    numbered "relation/<n>#2" onwards after the first. Buildings come in the order the data lists them (ways first,
+    then relations). Broken buildings are left out; read_area() also says which and why."""
+    return read_area(osm_bytes, centre)["buildings"]
+
+
+def read_area(osm_bytes, centre=None):
+    """As outlines(), and also the buildings left out: {"buildings": [...], "left_out": [{"id": str, "reason": str}]}.
+    A reason reads after "left out because", such as "its outline crosses itself". Raises ValueError only for damage
+    to the whole file."""
     if isinstance(osm_bytes, str):
         osm_bytes = osm_bytes.encode("utf-8")
     if not isinstance(osm_bytes, (bytes, bytearray)):
@@ -67,17 +83,21 @@ def outlines(osm_bytes, centre=None):
         nodes, ways, relations = _read_xml(osm_bytes)
     else:
         raise ValueError("This isn't OpenStreetMap XML or Overpass JSON.")
-    found = _buildings(nodes, ways, relations)
+    found, left_out = _buildings(nodes, ways, relations)
     if not found:
-        return []
+        return {"buildings": [], "left_out": left_out}
     if centre is None:
         lats = [p[0] for b in found for ring in [b["outer"]] + b["inner"] for p in ring]
         lons = [p[1] for b in found for ring in [b["outer"]] + b["inner"] for p in ring]
         centre = ((min(lats) + max(lats)) / 2, (min(lons) + max(lons)) / 2)
     result = []
     for b in found:
-        outline = _ring_in_metres(b["outer"], centre, b["id"], clockwise=True)
-        holes = [_ring_in_metres(r, centre, b["id"], clockwise=False) for r in b["inner"]]
+        try:
+            outline = _ring_in_metres(b["outer"], centre, clockwise=True)
+            holes = [_ring_in_metres(r, centre, clockwise=False) for r in b["inner"]]
+        except _Broken as e:
+            left_out.append({"id": b["id"], "reason": str(e)})
+            continue
         tags = b["tags"]
         levels = _levels(tags.get("building:levels"))
         height = _length(tags.get("height"))
@@ -86,7 +106,7 @@ def outlines(osm_bytes, centre=None):
         result.append({"id": b["id"], "outline": outline, "holes": holes, "levels": levels, "height": height,
                        "roof": tags.get("roof:shape") or None, "kind": tags["building"],
                        "name": tags.get("name") or None, "tags": dict(tags)})
-    return result
+    return {"buildings": result, "left_out": left_out}
 
 
 def _check_centre(centre):
@@ -107,6 +127,14 @@ def _coord(lat, lon, what):
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):   # also refuses NaN
         raise ValueError(f"{what} has a position that isn't on the Earth.")
     return lat, lon
+
+
+def _node_position(lat, lon):
+    """A node's (lat, lon), or None when it has none that's usable (only the buildings using it are left out)."""
+    try:
+        return _coord(lat, lon, "A node")
+    except ValueError:
+        return None
 
 
 def _ident(value, what):
@@ -131,14 +159,14 @@ def _read_xml(data):
         tags = {t.get("k"): t.get("v", "") for t in el.findall("tag") if t.get("k")}
         if el.tag == "node":
             nid = _ident(el.get("id"), "A node")
-            nodes[nid] = _coord(el.get("lat"), el.get("lon"), f"Node {nid}")
+            nodes[nid] = _node_position(el.get("lat"), el.get("lon"))
         elif el.tag == "way":
             wid = _ident(el.get("id"), "A way")
             refs, geom = [], []
             for nd in el.findall("nd"):
                 refs.append(_ident(nd.get("ref"), f"Way {wid}"))
                 if nd.get("lat") is not None:           # Overpass "out geom" gives positions in the way itself
-                    geom.append(_coord(nd.get("lat"), nd.get("lon"), f"Way {wid}"))
+                    geom.append(_node_position(nd.get("lat"), nd.get("lon")))
             ways.append({"id": wid, "refs": refs, "geom": geom if len(geom) == len(refs) else None, "tags": tags})
         elif el.tag == "relation":
             rid = _ident(el.get("id"), "A relation")
@@ -171,7 +199,7 @@ def _read_json(data):
         tags = {str(k): str(v) for k, v in tags.items()}
         if kind == "node":
             nid = _ident(el.get("id"), "A node")
-            nodes[nid] = _coord(el.get("lat"), el.get("lon"), f"Node {nid}")
+            nodes[nid] = _node_position(el.get("lat"), el.get("lon"))
         elif kind == "way":
             wid = _ident(el.get("id"), "A way")
             refs, geom = el.get("nodes") or [], el.get("geometry")
@@ -181,7 +209,7 @@ def _read_json(data):
             if geom is not None:
                 if not isinstance(geom, list) or not all(isinstance(g, dict) for g in geom):
                     raise ValueError(f"Way {wid} has broken positions.")
-                geom = [_coord(g.get("lat"), g.get("lon"), f"Way {wid}") for g in geom]
+                geom = [_node_position(g.get("lat"), g.get("lon")) for g in geom]
                 if refs and len(refs) != len(geom):
                     raise ValueError(f"Way {wid} has a different number of nodes and positions.")
                 if not refs:
@@ -207,67 +235,77 @@ def _is_building(tags):
 def _way_points(way, nodes):
     """The way as a list of (node id, (lat, lon))."""
     if way["geom"] is not None:
-        return list(zip(way["refs"], way["geom"]))
-    points = []
-    for ref in way["refs"]:
-        if ref not in nodes:
-            raise ValueError(f"Way {way['id']} uses node {ref}, which isn't in the data.")
-        points.append((ref, nodes[ref]))
+        points = list(zip(way["refs"], way["geom"]))
+    else:
+        points = []
+        for ref in way["refs"]:
+            if ref not in nodes:
+                raise _Broken(f"it uses node {ref}, which isn't in the data")
+            points.append((ref, nodes[ref]))
+    for ref, pos in points:
+        if pos is None:
+            raise _Broken(f"node {ref} has a position that isn't on the Earth" if ref > 0 else
+                          "one of its points has a position that isn't on the Earth")
     return points
 
 
 def _buildings(nodes, ways, relations):
+    """The buildings as (lat, lon) rings, and the ones left out with their reasons."""
     by_id = {w["id"]: w for w in ways}
     used_as_outer = set()
-    found_relations = {}
+    found_relations, left_out = {}, []
     for rel in relations:
         tags = rel["tags"]
         if tags.get("type") != "multipolygon" or not _is_building(tags):
             continue
-        outer, inner = [], []
-        for m in rel["members"]:
-            if m["type"] != "way":
-                continue
-            if m["ref"] not in by_id:
-                raise ValueError(f"Relation {rel['id']} uses way {m['ref']}, which isn't in the data.")
-            role = m["role"] or "outer"
-            if role not in ("outer", "inner"):
-                continue
-            (outer if role == "outer" else inner).append(_way_points(by_id[m["ref"]], nodes))
-            if role == "outer":
-                used_as_outer.add(m["ref"])
-        what = f"Relation {rel['id']}"
-        outer_rings, inner_rings = _join(outer, what), _join(inner, what)
-        if not outer_rings:
-            raise ValueError(f"{what} has no outer outline.")
-        holes = [[] for _ in outer_rings]
-        for ring in inner_rings:
-            home = [i for i, o in enumerate(outer_rings) if _inside(ring[0], o)]
-            if not home:
-                raise ValueError(f"{what} has a courtyard outside the building.")
-            holes[home[0]].append(ring)
-        found_relations[rel["id"]] = [
-            {"id": f"relation/{rel['id']}" + (f"#{n + 1}" if n else ""), "outer": o, "inner": h, "tags": tags}
-            for n, (o, h) in enumerate(zip(outer_rings, holes))]
+        ways_used = [m for m in rel["members"] if m["type"] == "way" and (m["role"] or "outer") in ("outer", "inner")]
+        used_as_outer.update(m["ref"] for m in ways_used if (m["role"] or "outer") == "outer")
+        try:
+            found_relations[rel["id"]] = _relation(rel, ways_used, by_id, nodes)
+        except _Broken as e:
+            left_out.append({"id": f"relation/{rel['id']}", "reason": str(e)})
     found = []
     for way in ways:
         if not _is_building(way["tags"]) or way["id"] in used_as_outer:
             continue   # (an old-style outer way tagged as the building itself is the relation's, not a second one)
-        points = _way_points(way, nodes)
-        if len(points) < 4 or points[0][0] != points[-1][0] and points[0][1] != points[-1][1]:
-            raise ValueError(f"Way {way['id']} is tagged as a building but its outline isn't closed.")
+        try:
+            points = _way_points(way, nodes)
+            if len(points) < 4 or points[0][0] != points[-1][0] and points[0][1] != points[-1][1]:
+                raise _Broken("its outline isn't closed")
+        except _Broken as e:
+            left_out.append({"id": f"way/{way['id']}", "reason": str(e)})
+            continue
         found.append({"id": f"way/{way['id']}", "outer": [p for _, p in points], "inner": [], "tags": way["tags"]})
     for rel in relations:
         found.extend(found_relations.get(rel["id"], []))
-    return found
+    return found, left_out
 
 
-def _join(pieces, what):
+def _relation(rel, members, by_id, nodes):
+    outer, inner = [], []
+    for m in members:
+        if m["ref"] not in by_id:
+            raise _Broken(f"it uses way {m['ref']}, which isn't in the data")
+        (outer if (m["role"] or "outer") == "outer" else inner).append(_way_points(by_id[m["ref"]], nodes))
+    outer_rings, inner_rings = _join(outer), _join(inner)
+    if not outer_rings:
+        raise _Broken("it has no outer outline")
+    holes = [[] for _ in outer_rings]
+    for ring in inner_rings:
+        home = [i for i, o in enumerate(outer_rings) if _inside(ring[0], o)]
+        if not home:
+            raise _Broken("it has a courtyard outside the building")
+        holes[home[0]].append(ring)
+    return [{"id": f"relation/{rel['id']}" + (f"#{n + 1}" if n else ""), "outer": o, "inner": h, "tags": rel["tags"]}
+            for n, (o, h) in enumerate(zip(outer_rings, holes))]
+
+
+def _join(pieces):
     """Join a relation's ways end to end into closed rings of (lat, lon)."""
     rings, open_pieces = [], []
     for p in pieces:
         if len(p) < 2:
-            raise ValueError(f"{what} has a way with fewer than two nodes.")
+            raise _Broken("it has a way with fewer than two nodes")
         (open_pieces if p[0][1] != p[-1][1] else rings).append(list(p))
     while open_pieces:
         ring = open_pieces.pop(0)
@@ -283,9 +321,9 @@ def _join(pieces, what):
                 del open_pieces[i]
                 break
             else:
-                raise ValueError(f"{what} has an outline with a gap in it.")
+                raise _Broken("its outline has a gap in it")
             if len(ring) > MAX_RING_POINTS:
-                raise ValueError(f"{what} has an outline with too many points.")
+                raise _Broken("its outline has too many points")
         rings.append(ring)
     return [[pos for _, pos in ring] for ring in rings]
 
@@ -302,9 +340,9 @@ def _inside(point, ring):
 
 # ---- Shapes in metres ------------------------------------------------------------------------------------------
 
-def _ring_in_metres(ring, centre, bid, clockwise):
+def _ring_in_metres(ring, centre, clockwise):
     if len(ring) > MAX_RING_POINTS:
-        raise ValueError(f"Building {bid} has an outline with too many points ({len(ring):,}).")
+        raise _Broken(f"its outline has too many points ({len(ring):,})")
     lat0, lon0 = centre
     k = math.pi / 180 * EARTH_RADIUS
     across = math.cos(math.radians(lat0)) * k
@@ -313,18 +351,18 @@ def _ring_in_metres(ring, centre, bid, clockwise):
         dlon = (lon - lon0 + 180) % 360 - 180   # the short way round, across the date line too
         x, y = round(dlon * across, 2), round((lat - lat0) * k, 2)
         if abs(x) > MAX_SPREAD_M or abs(y) > MAX_SPREAD_M:
-            raise ValueError(f"Building {bid} is more than {MAX_SPREAD_M:,} m from the centre.")
+            raise _Broken(f"it's more than {MAX_SPREAD_M:,} m from the centre")
         if not points or points[-1] != (x, y):
             points.append((x, y))
     if len(points) > 1 and points[0] == points[-1]:
         points.pop()
     if len(points) < 3:
-        raise ValueError(f"Building {bid} has an outline with fewer than three corners.")
+        raise _Broken("its outline has fewer than three corners")
     if _crosses_itself(points):
-        raise ValueError(f"Building {bid} has an outline that crosses itself.")
+        raise _Broken("its outline crosses itself")
     area = _signed_area(points)
     if abs(area) < 0.01:
-        raise ValueError(f"Building {bid} has an outline with no area.")
+        raise _Broken("its outline has no area")
     if (area < 0) != clockwise:
         points.reverse()
     return points + [points[0]]
@@ -461,7 +499,7 @@ def fetch_area(lat, lon, radius_m=60, cache_dir=None):
             with _open(request, TIMEOUT) as answer:
                 data = answer.read(MAX_BYTES + 1)
         except urllib.error.HTTPError as e:
-            if e.code in (429, 504):
+            if e.code in (429, 502, 503, 504):   # Overpass answers these when it's overloaded
                 raise ValueError("Couldn't get the map: OpenStreetMap's map service is busy. Try again in a minute.") from None
             raise ValueError(f"Couldn't get the map: OpenStreetMap's map service said no (error {e.code}). Try again.") from None
         except (urllib.error.URLError, OSError) as e:

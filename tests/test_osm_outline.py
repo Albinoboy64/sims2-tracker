@@ -1,10 +1,14 @@
 """Building outlines from OpenStreetMap data (studio/osm_outline.py), for the Lot maker.
 
-The samples in tests/data/osm/ are hand-made in OpenStreetMap's XML and Overpass's JSON layouts, with invented ids
-and positions: they aren't OpenStreetMap data, so they carry no ODbL credit. Real samples (credited "Map data ©
-OpenStreetMap contributors, ODbL", as osm_outline.ATTRIBUTION says) can replace them once the owner agrees to the
-download. No test touches the network: fetch_area is never called. Skipped where the studio folder isn't present
-(Sims 2 Tracker Classic)."""
+Samples in tests/data/osm/ (see SOURCES.txt there):
+- real_*.json: Map data © OpenStreetMap contributors, ODbL. Three small areas of Cambridge, fetched from the public
+  Overpass API on 13 Dec 2026 with the question fetch_area asks, and saved unchanged: houses off Mill Road
+  (52.20218, 0.13344, 40 m), Newnham College's Principal's Lodge and garage (52.19950, 0.10967, 30 m) and Trinity
+  College's Whewell's Court G to P (52.20755, 0.11904, 30 m).
+- Everything else is hand-made in OpenStreetMap's XML and Overpass's JSON layouts, with invented ids and positions.
+
+No test touches the network: fetch_area is never called. Skipped where the studio folder isn't present (Sims 2
+Tracker Classic)."""
 import os
 import time
 import unittest
@@ -106,6 +110,50 @@ class Samples(unittest.TestCase):
 
 
 @unittest.skipIf(osm is None, "the studio folder isn't here")
+class RealSamples(unittest.TestCase):
+    """Real OpenStreetMap data (ODbL; see the top of this file)."""
+
+    def read(self, name, centre):
+        data = sample(name)
+        self.assertLess(len(data), 100_000)
+        got = osm.read_area(data, centre=centre)
+        self.assertEqual(got["left_out"], [])
+        for b in got["buildings"]:
+            self.assertEqual(b["outline"][0], b["outline"][-1])
+            self.assertLess(area(b["outline"]), 0, f"{b['id']} runs clockwise")
+            for hole in b["holes"]:
+                self.assertGreater(area(hole), 0, f"{b['id']}'s courtyard runs anticlockwise")
+        return by_id(got["buildings"])
+
+    def test_houses_off_mill_road(self):
+        found = self.read("real_cambridge_terraced.json", (52.20218, 0.13344))
+        self.assertEqual(len(found), 12)
+        kinds = [b["kind"] for b in found.values()]
+        self.assertEqual((kinds.count("house"), kinds.count("terrace")), (8, 2))
+        flats = found["way/134555065"]
+        self.assertEqual((flats["name"], flats["levels"], flats["height"]), ("Petersfield Mansions", 4, 12.0))
+
+    def test_lodge_and_garage(self):
+        found = self.read("real_cambridge_lodge_and_garage.json", (52.19950, 0.10967))
+        garage, lodge = found["way/160958920"], found["way/119609782"]
+        self.assertEqual((garage["kind"], lodge["name"]), ("garage", "Principal's Lodge"))
+        self.assertTrue(any(abs(x) < 5 and abs(y) < 5 for x, y in garage["outline"]), "the garage is at the centre")
+        pightle = found["way/121517487"]   # levels but no height
+        self.assertEqual((pightle["name"], pightle["levels"], pightle["height"]), ("The Pightle", 2, 6.0))
+        self.assertNotIn("height", pightle["tags"])
+
+    def test_courtyard(self):
+        found = self.read("real_cambridge_courtyard.json", (52.20755, 0.11904))
+        court = found["relation/2214089"]
+        self.assertEqual((court["name"], court["kind"], len(court["holes"])), ("Whewell's Court G to P", "university", 1))
+        hole = court["holes"][0]
+        xs, ys = [x for x, _ in court["outline"]], [y for _, y in court["outline"]]
+        self.assertTrue(all(min(xs) < x < max(xs) and min(ys) < y < max(ys) for x, y in hole))
+        self.assertGreater(-area(court["outline"]), area(hole))
+        self.assertEqual(found["way/13864475"]["height"], 12.0)   # Blue Boar I to N: 4 levels
+
+
+@unittest.skipIf(osm is None, "the studio folder isn't here")
 class Tags(unittest.TestCase):
     def test_heights(self):
         for text, metres in (("12", 12.0), ("12.5 m", 12.5), ("12,5", 12.5), ("40 ft", 12.19), ("40'", 12.19),
@@ -129,15 +177,37 @@ class DamagedInput(unittest.TestCase):
         self.assertLess(time.monotonic() - start, 2.0, "damaged input fails quickly")
         self.assertIn(words, str(caught.exception))
 
-    def test_damaged_samples(self):
-        for name, words in (("damaged_cut_off.osm", "damaged"),
-                            ("damaged_missing_node.osm", "node 999"),
+    def left_out(self, data, words, **kw):
+        """A broken building is left out, with its reason, and the rest are still given."""
+        start = time.monotonic()
+        got = osm.read_area(data, **kw)
+        self.assertLess(time.monotonic() - start, 2.0, "damaged input is read quickly")
+        self.assertTrue(got["left_out"], "something is left out")
+        self.assertTrue(all(set(x) == {"id", "reason"} for x in got["left_out"]))
+        self.assertIn(words, " ".join(x["reason"] for x in got["left_out"]))
+        self.assertEqual(osm.outlines(data, **kw), got["buildings"])
+        return got
+
+    def test_damaged_files(self):
+        self.refused(sample("damaged_cut_off.osm"), "damaged")
+        self.refused(sample("damaged_entities.osm"), "DOCTYPE")
+
+    def test_broken_buildings_are_left_out(self):
+        for name, words in (("damaged_missing_node.osm", "node 999"),
                             ("damaged_crossing.json", "crosses itself"),
-                            ("damaged_entities.osm", "DOCTYPE"),
                             ("damaged_not_closed.osm", "isn't closed"),
                             ("damaged_bad_position.json", "isn't on the Earth")):
             with self.subTest(name):
-                self.refused(sample(name), words)
+                got = self.left_out(sample(name), words)
+                self.assertEqual(got["buildings"], [])
+                self.assertEqual([x["id"] for x in got["left_out"]], ["way/10"])
+
+    def test_one_broken_building_among_good_ones(self):
+        data = sample("terraced_street.osm").replace(b'<nd ref="13"/><nd ref="3"/><nd ref="2"/>',
+                                                     b'<nd ref="3"/><nd ref="13"/><nd ref="2"/>')   # a bow tie
+        got = self.left_out(data, "crosses itself")
+        self.assertEqual(got["left_out"], [{"id": "way/102", "reason": "its outline crosses itself"}])
+        self.assertEqual([b["id"] for b in got["buildings"]], ["way/101", "way/103", "way/104"])
 
     def test_other_odd_input(self):
         self.refused(b"", "isn't OpenStreetMap")
@@ -151,27 +221,30 @@ class DamagedInput(unittest.TestCase):
         self.refused(b'{"elements": [{"type": "node", "id": "x1", "lat": 1, "lon": 1}]}', "isn't a number")
         self.refused(None, "bytes or text")
         self.refused(sample("courtyard.osm"), "isn't a real latitude", centre=(200, 0))
-        self.refused(sample("courtyard.osm"), "more than", centre=(52.1, -1.0))   # 11 km away
+        self.left_out(sample("courtyard.osm"), "more than 3,000 m", centre=(52.1, -1.0))   # 11 km away
+        self.assertEqual(osm.read_area(b'{"elements": []}'), {"buildings": [], "left_out": []})
 
     def test_too_big(self):
         self.refused(b"{" + b" " * osm.MAX_BYTES + b"}", "too big")
 
     def test_gap_and_stray_courtyard_in_a_relation(self):
         data = sample("courtyard.osm")
-        self.refused(data.replace(b'<member type="way" ref="502" role="outer"/>', b""), "gap")
+        got = self.left_out(data.replace(b'<member type="way" ref="502" role="outer"/>', b""), "gap")
+        self.assertEqual(got["left_out"][0]["id"], "relation/701")
         stray = data.replace(b'lat="52.00209" lon="-1.00015"', b'lat="52.00309" lon="-1.00015"')
-        self.refused(stray, "")   # the moved courtyard now pokes out of the block or crosses itself
+        self.left_out(stray, "")   # the moved courtyard now pokes out of the block or crosses itself
+        self.left_out(data.replace(b'ref="502" role="outer"', b'ref="599" role="outer"'), "way 599")
 
     def test_spike_and_flat_outlines(self):
         spike = (b'{"elements": [{"type": "way", "id": 1, "nodes": [1, 2, 3, 4, 5, 1], "geometry": ['
                  b'{"lat": 52.0, "lon": -1.0}, {"lat": 52.0, "lon": -0.9999}, {"lat": 52.0, "lon": -0.9998},'
                  b'{"lat": 52.0, "lon": -0.99985}, {"lat": 52.0001, "lon": -0.9999}, {"lat": 52.0, "lon": -1.0}],'
                  b'"tags": {"building": "yes"}}]}')
-        self.refused(spike, "crosses itself")
+        self.left_out(spike, "crosses itself")
         flat = (b'{"elements": [{"type": "way", "id": 1, "nodes": [1, 2, 3, 1], "geometry": ['
                 b'{"lat": 52.0, "lon": -1.0}, {"lat": 52.0, "lon": -0.9999}, {"lat": 52.0, "lon": -0.9998},'
                 b'{"lat": 52.0, "lon": -1.0}], "tags": {"building": "yes"}}]}')
-        self.refused(flat, "crosses itself")   # a flat outline folds back on itself
+        self.left_out(flat, "crosses itself")   # a flat outline folds back on itself
 
     def test_many_buildings_stay_quick(self):
         """A large but valid file (about 2,000 small buildings) is read in well under the time limit."""

@@ -1,0 +1,13 @@
+Samples for tests/test_osm_outline.py
+
+real_*.json: Map data © OpenStreetMap contributors, ODbL (https://www.openstreetmap.org/copyright).
+Fetched on 13 Dec 2026 from the public Overpass API (overpass-api.de; data as of 10:51-10:53 UTC that day), with
+the question studio/osm_outline.fetch_area asks, and saved unchanged:
+- real_cambridge_terraced.json: 40 m round 52.20218, 0.13344 (terraced and semi-detached houses off Mill Road,
+  Cambridge, with Petersfield Mansions).
+- real_cambridge_lodge_and_garage.json: 30 m round 52.19950, 0.10967 (Newnham College, Cambridge: the Principal's
+  Lodge with its garage, and The Pightle, which has levels but no height).
+- real_cambridge_courtyard.json: 30 m round 52.20755, 0.11904 (Whewell's Court G to P, Trinity College, Cambridge,
+  a multipolygon with a courtyard).
+
+Every other file here is hand-made, with invented ids and positions: not OpenStreetMap data.
