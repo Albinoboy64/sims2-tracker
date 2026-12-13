@@ -29,6 +29,12 @@ Each point is marked:
   `studio/STAGE_LEDGER.md`.
 - One Sims2Pack already on the PC, the reference saved Sim downloaded on 10 Dec
   (`Desktop\Claude\downloads\savedsim-reference\extracted`): only its header was read, to check the layout.
+- **Checked on disk** (13 Dec, owner's yes, game not running, read only with `safefile.read_shared`): the lot bins
+  of the Legacy Collection (`Documents\EA Games\The Sims 2 Legacy\LotCatalog`, 64 lots) and the Ultimate Collection
+  (`Documents\EA Games\The Sims™ 2 Ultimate Collection\LotCatalog`, 50 lots), each package's header and index, and
+  the Legacy install's shipped `LotCatalog` folders (names only). No neighbourhood was read. Points settled this
+  way are marked **exact (disk, Legacy and UC)** or **exact (disk, Legacy)**. The Ultimate Collection's game install
+  isn't on this PC, only its user folder.
 
 Where the MTS list and SimPE's list give different names for one type, both are shown.
 
@@ -57,14 +63,38 @@ A placed lot is one DBPF package, `<hood>\Lots\<hood>_Lot<n>.package` (exact: `_
 | Object state | 0x584F424A (XOBJ), 0x584D544F (XMTO) | "Object Class Dump" / "Object XML", "Material Object?" | SimAntics state, same instance as the object record; container id and slot number in its int16 array. **exact** (E5, `lot_state_slot`) |
 | Object list | 0x6F626A74 | MOBJT "Main Lot Objects" / OBJT | Every object kind the lot has loaded: GUID, name, GUID again. Lists kinds that may have been sold since. **exact** (`ccdeps.py`) |
 | Object ids | 0x4F626A4D | ObJM "Object Metadata" / OBJM "Object Material?" | E5 tried mapping object ids through it and got worse matches than the plain instance rule. Its role: **not found** |
-| Lights | 0xC9C81B9B, 0xC9C81BA3, 0xC9C81BA9, 0xC9C81BAD, 0xAC06A676, 0x6A97042F, 0xAC06A66F | LGHT (ambient, directional, point, spot), draw state, environment cube, linear fog | MTS and SimPE swap the names of 0xC9C81B9B and 0xC9C81BA3 (ambient / directional). **exact** (docs disagree) |
+| Lights | 0xC9C81B9B, 0xC9C81BA3, 0xC9C81BA9, 0xC9C81BAD, 0xAC06A676, 0x6A97042F, 0xAC06A66F | LGHT (ambient, directional, point, spot), draw state, environment cube, linear fog | MTS and SimPE swap the names of 0xC9C81B9B and 0xC9C81BA3 (ambient / directional), **exact** (docs disagree). None of them is in any bin lot, **exact (disk, Legacy and UC)** |
 | Light overrides | 0xADEE8D84 | NLO "Light Override" | **exact** (SimPE name only) |
-| Level information | 0xED534136 | LIFO | MTS lists it as "Level Information"; SimPE's code uses it as the `cLevelInfo` block of a texture. Which one a lot uses: **inferred** texture (SimPE's wrapper), not checked in a lot |
+| Level information | 0xED534136 | LIFO | MTS lists it as "Level Information"; SimPE's code uses it as the `cLevelInfo` block of a texture. Not in any bin lot, **exact (disk, Legacy and UC)**; SimPE uses it for textures |
 | Stand-in model (imposter) | 0xAC4F8687 (GMDC) and 0x1C4A276C (TXTR) | | Low-detail mesh and textures the neighbourhood view draws. **exact** (`hoodmap.lot_from_above`) |
 | Lot pictures | 0x856DDBAC, group 0xFFFFFFFF | IMG / JFIF | JPEGs; the last by instance is the 300 × 300 street view with the roof on. **exact** (`hoodmap.lot_picture`) |
 
 Rooms and routing: neither list names a resource for them, and the wall graph carries a room number on each side of
 each wall. **inferred**: rooms are kept only as those numbers, and routing is worked out by the game (see 2).
+
+### 1.1a What a lot in the bin actually holds (exact, disk, Legacy and UC)
+
+Every one of the 114 bin lots is a DBPF package with header version 1.2 and index 7.2, compressed (each has a
+compression directory, 0xE86B1EEF). All records are in group 0xFFFFFFFF. Types found in **every** bin lot:
+
+- the ones in 1.1: lot definition 0x6C589723 (instance 0), 3D arrays 0x2A51171B, string maps 0xCAC4FC40, wall graph
+  and layer, fence posts 0xAB4BA572, roofs 0xAB9406AA, ground paint 0x4B58975B and 0x6B943B43, pool 0x0C900FDB
+  (instance 0, 76 bytes on lots without a pool: the record is there even when empty), object records 0xFA1C39F7,
+  state records 0x584F424A and 0x584D544F, object list 0x6F626A74, ObjM 0x4F626A4D (instances 1 and 2), the stand-in
+  model's GMDC, TXTR, TXMT, SHPE, GMND, CRES and 3IDR, and the pictures 0x856DDBAC;
+- ones the brief didn't list (SimPE's names): HOUS "House Descriptor" 0x484F5553 (instance 1, 77 bytes), SIMI "Sim
+  Information" 0x53494D49 (instance 1), WRLD "World Database" 0x49FF7D76 (instance 0), VERS "Version Information"
+  0xEBFEE342 (instance 1: a property set naming the product and version that saved it, e.g. "The Sims 2",
+  "1.0.0.914" on a base-game lot), NHVW 0xEC44BDDC (instances 0x5129, 0x6C7A, 0xC284), RTEX "Road Texture"
+  0xACE46235, TSSG 0xBA353CE1, VERT 0xCB4387A1, STR# 0x53545223, SREL "Sim Relations" 0xCC364C2A (12-56 bytes each,
+  instance two 16-bit ids, dozens a lot), and three SimPE has no name for: 0x8DC0278D (instance 1), 0x8B0C79D6
+  (instance 2) and 0xCD8B6498 (instance 0, 6 bytes).
+- In most but not all: SCOR "Sim: Scores" 0x3053CF74 (48 of 64 on Legacy), WTHR "Weather Info" 0xB21BE28B (23 of
+  64), 0x916DA14D (35 of 64).
+- Only on the two lots that come with a household (Legacy cx_25 and cx_28): FAMI 0x46414D49, SDSC 0xAACE2EFB, FAMT,
+  SDNA, BINX, COLL, POPS and a few others. Their Sims are separate files (see 3).
+- **Not in any bin lot**: the light records (0xC9C81B9B and the rest), light overrides 0xADEE8D84 and LIFO
+  0xED534136. So a lot's lights are not stored as light records in the lot; the lamps are objects.
 
 ### 1.2 Lot description: two copies
 
@@ -73,6 +103,11 @@ each wall. **inferred**: rooms are kept only as those numbers, and routing is wo
   byte (0-3, "the sun's corner"); flags DWORD (0x02 has house, 0x08 remove furniture after eviction, 0x10 hidden);
   name and description as 7-bit-length strings; a counted block; then version-dependent fields (apartment count and
   rents in version 11).
+  - **Checked on disk (exact, Legacy and UC):** every bin lot has it at group 0xFFFFFFFF, instance 0. Versions seen:
+    6 (base game to Pets), 7 (Bon Voyage), 8 (Free Time), 11 (Apartment Life). The two sizes are the lot's width and
+    depth in blocks (2 to 6, e.g. 6 × 4 for Sky Arc Spire). Lot type 0 or 1, rotation 1 and roads 2 on the first lot.
+    Flags seen: 0x03, 0x22, 0x23, 0x103, 0x123, 0x1103, 0x2103, 0x2123. So 0x02 ("has house") is set on every
+    shipped lot, community lots included, 0x01 on all but one, and the higher bits come with later packs. Names are UTF-8 (Apartment Life lots have en dashes).
 - **In the neighbourhood package**, 0x0BF999E7 (MTS "LDEF", SimPE "LTXT", MTS calls the same layout DESC, **exact**):
   the same fields with u32-length strings, plus the lot's corner in the neighbourhood, elevation, lot number and
   road side. The tracker reads it in `hoodmap._lot`.
@@ -99,9 +134,9 @@ Public documentation doesn't say this directly. What can be said:
   number rooms when walls change; whether it trusts stored numbers on load is **not found**.
 - **Routing**: **inferred** worked out at load. No routing resource is named in either type list, and objects carry
   routing slots in their own SLOT resources (E5), not in the lot.
-- **Lighting**: **inferred** mostly worked out. Light records exist in the lot (1.1), but which are written per lot
-  and which come from the game is **not found**. The time-of-day light states are the game's (E3 in the research
-  summary).
+- **Lighting**: worked out by the game. No bin lot holds a light record (0xC9C81B9B and the rest), a light override
+  or LIFO, **exact (disk, Legacy and UC)**; lamps are objects. The time-of-day light states are the game's (E3 in the
+  research summary). Whether placed lots in a neighbourhood gain light records: not checked (no neighbourhood read).
 - **Slotted objects' place**: **inferred** worked out at load from container and slot; the stored lot-space copy goes
   stale in 444 of 1,663 cases (E5).
 - **Stand-in model and pictures**: **inferred** made by the game when the lot is saved, as players see a lot's
@@ -115,24 +150,36 @@ definition.
 
 ## 3. The lot bin
 
-- **Folder** (community, LotCatalog Refresh Project and tutorials): lots in the bin are `LotCatalog\cx_<8 digits>.package`
-  in the game's user folder (`Documents\EA Games\<edition folder>\LotCatalog`). The game's own starting lots are
-  copied from the install's lot catalogue into a new save folder; the Refresh Project ships both a "Documents"
-  LotCatalog and a "Program Files" one. Modders number their own above the shipped ones ("any number greater than
-  cx_00000063").
-- **Edition folders** (exact, `discovery.py`): user folders are found under `Documents\EA Games` (and
-  `Documents\Electronic Arts` for some Legacy installs): `The Sims 2` for the disc game, `The Sims 2 Legacy` for the
-  Legacy Collection, and the Ultimate Collection's own folder. **inferred**: `LotCatalog` sits in each of them; not
-  checked on this PC, as the brief rules out touching the game's folders.
-- **What makes one entry**: **inferred** one package per lot, the same kind of package as a placed lot, with the
-  pictures (0x856DDBAC) inside it. No separate thumbnail file is mentioned in any source.
-- **Thumbnail**: **inferred** the game's own picture made when the lot is saved or binned (1.1, "Lot pictures").
-  Modders replace it with their own JPEG (the Refresh Project's labelled thumbnails), which fits it being an image
-  resource in the package.
+All **exact (disk)** unless marked; the folders were listed and the packages' headers and indexes read.
+
+- **User folders**: `Documents\EA Games\The Sims 2 Legacy\LotCatalog` (Legacy) and
+  `Documents\EA Games\The Sims™ 2 Ultimate Collection\LotCatalog` (UC; the folder name has the ™ sign). The disc
+  game's `The Sims 2` folder isn't on this PC (named in `discovery.py`). Both editions' user folders have the same
+  subfolders, Legacy adding `Downloads` and the tracker's own `TS2Tracker`.
+- **One entry is one package**, `cx_<8 digits>.package`, numbered 1 upwards with no gaps (Legacy 1-64, UC 1-50).
+- **Households binned with a lot** are extra files beside it: `cx_Character_<lot file name>_<8 hex>.package`, one per
+  Sim, e.g. `cx_Character_cx_00000028_91f11ac8.package` (4 or 5 a lot; they hold the Sim's AGED, face, BHAV, OBJD,
+  SLOT, STR#, TTAs and the like). The lot package itself holds the family (FAMI) and Sim descriptions (SDSC). The
+  8-hex part is the same in both editions for the same Sim, so **inferred** it is the Sim's GUID, not a number the
+  game picks.
+- **Thumbnail**: inside the lot package, no separate file. Each bin lot has 5 to 12 JPEG pictures, type 0x856DDBAC,
+  group 0xFFFFFFFF, instances 0x35CA0000 and up (0, 1, 2, 4, 5, 8, 9 seen), every one 300 × 300. The user folder's
+  `Thumbnails` folder holds only the catalogue's thumbnail packages (Build, Buy, CAS), nothing per lot.
+  **inferred**: the several pictures are views per rotation or per storey; which one the bin shows is **not found**.
+- **Shipped lots** (Legacy install): each pack keeps its own in `<pack>\TSData\Res\UserData\LotCatalog`, numbered
+  from 1 in each pack (Base 12, EP2 4, EP3 3, EP4 15 files with 2 households' Sims, EP5 3, EP6 5, EP7 4, EP8 5, EP9 4,
+  SP1 3, SP2 2, SP4 2, SP5 3, SP6 2, SP7 2). In the user folder they're renumbered into one run: EP4's
+  `cx_Character_cx_00000001_*` became `cx_Character_cx_00000025_*` on Legacy and `cx_00000013_*` on UC. So the game
+  renumbers on copy, and **the same number is a different lot in each edition** (Legacy's 13 "Tiny House" is UC's
+  1). The UC game install isn't on this PC.
+- **Duplicates**: Legacy's 61-64 have the same names as 57-60 (two Apartment Life lot sets), **inferred** shipped
+  twice by two packs.
+- **Format**: DBPF header version 1.2 and index 7.2, compressed, everything in group 0xFFFFFFFF (1.1a). The tracker's
+  own packages are written as 1.1; whether the game takes a 1.1 lot in the bin is **not found**.
 - **Binning an occupied lot** (community, Avoiding corruption): it makes stub character files for the family and Sims
-  tied to them, and placing that lot elsewhere copies the stubs.
-- Where the game's install keeps its own shipped lots per pack, and the exact Ultimate Collection folder name:
-  **not found**.
+  tied to them, and placing that lot elsewhere copies the stubs. The `cx_Character_*` files above fit this.
+- **Sim data in lots**: even the shipped empty lots hold SIMI, SREL (dozens each) and most hold SCOR records
+  (1.1a). What they refer to is **not found**; it may be what LotCleaner strips (section 7).
 
 ## 4. Sims2Pack
 
@@ -238,20 +285,27 @@ All **exact** from E5 and `lot_object_record` unless marked.
   Belladonna Cove; EA says a patch fixed it. **community** (EA forum).
 - **Saving while the file is held open**: the game's rename fails and that package goes unsaved. **exact** (R7). The
   Lot maker must write to the bin only with the game closed.
+- **Lot bin numbers**: the same `cx_` number is a different lot in each edition, and the game renumbers lots when it
+  copies them in (section 3). **inferred**: a made lot should take the next free number and never replace an
+  existing file; what the game does with a gap or a clash is an open question.
 - **Stairs**: shipped lots have had staircase errors (the Cape Cod house fixed in the Refresh Project); **community**.
   Stairs and their tiles are not covered by this note.
 
 ## Open questions for the game or the decompiled code
 
-1. Which lot resources the game rebuilds on load or placing (rooms, routing, lights, the object list 0x6F626A74, the
-   stand-in model, pictures), and whether a lot missing any of them loads.
-2. What 0x4F626A4D (ObjM) holds and whether a lot needs it.
-3. Which light record types a lot package holds, and which of 0xC9C81B9B / 0xC9C81BA3 is ambient.
+1. Which lot resources the game rebuilds on load or placing (rooms, routing, the object list 0x6F626A74, the stand-in
+   model, pictures), and whether a lot missing any of them loads.
+2. What ObjM 0x4F626A4D (instances 1 and 2) holds and whether a lot needs it.
+3. What the records SimPE can't name hold: 0x8DC0278D, 0x8B0C79D6, 0xCD8B6498, 0x916DA14D, and NHVW 0xEC44BDDC's
+   three instances; and what SIMI, SREL and SCOR in an empty lot refer to. Which of them a made lot must carry.
 4. Where the placed object's GUID is kept (state record field, or through the model), and which state fields a new
    object needs.
-5. The pool record 0x0C900FDB, the fence post layer 0xAB4BA572 and the lot definition 0x6C589723's counted block.
+5. The pool record 0x0C900FDB when a pool exists, the fence post layer 0xAB4BA572 and the lot definition's counted
+   block; the meaning of the flag bits 0x01, 0x20, 0x100, 0x1000 and 0x2000.
 6. Whether terrain height on a lot has a record of its own besides the floor-height table.
-7. The lot bin: the folder name for each edition (Ultimate Collection especially), whether `cx_` numbers must be
-   unique or in order, and what the game does with a gap or a clash.
+7. The lot bin: whether the game needs `cx_` numbers without gaps, what it does with a clash, which of the 5-12
+   pictures it shows, and whether it takes a package with header 1.1.
 8. What the game's Sims2Pack installer checks, and the `Type` values it uses for a lot and its objects.
 9. Whether a binned lot keeps a link to the neighbourhood it came from, and what placing it rewrites.
+10. Whether placed lots (in `Neighborhoods`) hold light records or other types the bin lots don't; not checked, to
+    keep out of the saves.
