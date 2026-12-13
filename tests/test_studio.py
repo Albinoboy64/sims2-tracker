@@ -1813,6 +1813,46 @@ class SceneFiles(TempCase):
         self.assertAlmostEqual(x, 0, 6); self.assertAlmostEqual(y, 1, 6); self.assertAlmostEqual(z, 0, 6)
         self.assertEqual(studio._lot_ref({"id": 3, "where": "front", "things": True})["things"], True)
         self.assertNotIn("things", studio._lot_ref({"id": 3, "where": "front"}))
+
+    def test_things_in_another_things_slot(self):
+        # (Phase 3.5, research E5) a lamp on an end table is saved at (0, 0, 0); its state record names the table
+        # (field 2) and the slot (field 3), found by its own id at field 11 with its lead tile's id at field 19
+        def s7(t):
+            return bytes([len(t)]) + t.encode()
+        def rec(model, pos, q):
+            body = struct.pack("<II", 0xFA1C39F7, 17) + s7("cObject") + s7(model) + struct.pack("<I", 1) + s7(model)
+            return bytes(64) + body + struct.pack("<II", 12, 0) + struct.pack("<7f", *pos, *q) + bytes(8)
+        def state(iid, cont, slot, pad=146):
+            f = [0] * 48
+            f[2], f[3], f[11], f[19] = cont, slot, iid, iid
+            return bytes(pad) + struct.pack("<48h", *f)
+        class Pkg:
+            def __init__(self, parts):
+                self.entries = [(t, 0, i, 0, n, 0) for n, (t, i, _) in enumerate(parts)]
+                self._d = [d for _, _, d in parts]
+            def of_type(self, t):
+                return [e for e in self.entries if e[0] == t]
+            def data(self, e):
+                return self._d[e[4]]
+        class Planner:
+            def object_nodes(self, model):
+                return {"slot_table_std_0": {"at": (0.1, 0.0, 0.8), "turn": (0, 0, 0, 1)}, "route_table_std_0_n": {"at": (0, 1, 0), "turn": (0, 0, 0, 1)}} if model == "tableend" else {}
+        turn = (0, 0, math.sin(math.pi / 4), math.cos(math.pi / 4))   # (the table turned a quarter about up)
+        self.assertEqual(studio.lot_state_slot(state(7, 3, 0), 7), (3, 0))
+        self.assertEqual(studio.lot_state_slot(state(7, 0, -1, pad=140), 7), (0, -1))
+        self.assertIsNone(studio.lot_state_slot(bytes(200), 7))
+        pkg = Pkg([(0xFA1C39F7, 3, rec("tableEnd", (5.5, 6.5, 0.0), turn)), (0xFA1C39F7, 7, rec("lightingTable", (0, 0, 0), (0, 0, 0, 1))),
+                   (0xFA1C39F7, 9, rec("lightingTable", (0, 0, 0), (0, 0, 0, 1))), (0xFA1C39F7, 11, rec("tableEnd", (1.5, 1.5, 0.0), (0, 0, 0, 1))),
+                   (0x584F424A, 3, state(3, 0, -1)), (0x584F424A, 7, state(7, 3, 0)), (0x584F424A, 9, state(9, 3, 4)), (0x584D544F, 11, state(11, 0, -1))])
+        got = studio.lot_slotted(Planner(), pkg)
+        (x, y, z), q = got[1]
+        self.assertAlmostEqual(x, 5.5, 5); self.assertAlmostEqual(y, 6.6, 5); self.assertAlmostEqual(z, 0.8, 5)   # (its slot node, turned with the table)
+        self.assertAlmostEqual(q[2], turn[2], 5)
+        self.assertIsNone(got[2], "a slot with no node and no lot-space place is left out, not drawn at the lot's corner")
+        self.assertEqual(set(got), {1, 2}, "things on the floor keep their own place")
+        self.assertEqual(studio.lot_slotted(Planner(), Pkg([(0xFA1C39F7, 7, rec("x", (0, 0, 0), (0, 0, 0, 1))), (0x584F424A, 7, state(7, 7, 0))])), {}, "its own container: damaged")
+        self.assertEqual(studio._slot_node(Planner(), "countervaluenodrawer", 4)["at"], (0.0, 0.0, 0.0))   # (under the counter)
+        self.assertIsNone(studio._lot_record_tail(rec("x", (0, 0, 0), (0, 0, 0, 1))))
         # (13d-13f) the spot, floor, walls, floors shown and things taken off, kept with the scene
         ref = studio._lot_ref({"id": 3, "at": [12.5, 4], "level": 2, "walls": "cut", "top": 2, "gone": [9, 4, 9]})
         self.assertEqual((ref["at"], ref["level"], ref["walls"], ref["top"], ref["gone"]), ([12.5, 4.0], 2, "cut", 2, [4, 9]))

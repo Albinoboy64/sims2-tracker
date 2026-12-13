@@ -170,9 +170,10 @@ None waiting.
 - **Things the game moves only while used, and textures that turn or grow:** sprinklers, stereos playing, TVs
   showing a channel and fireplaces burning need the game's state for each, which a lot's records don't say plainly;
   a material's TfAnimRot and TfAnimScale (the game's stdmatuvanimation set) aren't drawn.
-- **Things standing in another thing's slot (candles on a table, a vase on a shelf):** their records say where they
-  stand on the thing they're in, not on the lot, so they're drawn at the lot's corner (found 11 Dec; drawn so before plan C).
-  Each needs its container's slot (its record's slot and parent fields, not read yet).
+- **Things in another thing's slot whose slot can't be named:** since phase 3.5 they stand on their container's slot
+  node (research E5). The node is worked out from what saved lots show, not from the container's own SLOT resource;
+  where no single node fits and the record has no fresh lot-space place, the thing is left out (on the Legacy lots:
+  about one in four, nearly all inside game helpers or with no container record).
 - **Lamps lighting the room:** at Sunset and Night a lot's lamps take the game's lit pictures (1.05), but the page's
   lights are the scene's own three or four, so a lamp doesn't brighten what's round it.
 - **Recolouring a lot's things, and the lot's own catalogue in Add furniture:** a thing's recolours are its MMATs

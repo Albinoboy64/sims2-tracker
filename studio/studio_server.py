@@ -2196,6 +2196,163 @@ def lot_object_record(d):
     return model.lower(), mats, vals[:3], tuple(c / ln for c in q)
 
 
+LOT_STATE_TYPES = (0x584F424A, 0x584D544F)   # (XOBJ, XMTO: each placed object's SimAntics state, same instance)
+
+
+def lot_state_slot(d, iid):
+    """(Phase 3.5, research E5) (container id, slot number) from a placed object's state record (XOBJ or XMTO), or
+    None. Its int16 data list starts at an offset that varies (140-156 bytes seen), so it's found by field 11 (the
+    object's own id, the record's instance) with field 19 (its lead tile's id) above 0; field 2 is the id of the thing
+    it stands on (0: none) and field 3 the slot it's in (-1: none)."""
+    iid &= 0xFFFF
+    for j in range(22, len(d) - 40, 2):
+        if struct.unpack_from("<H", d, j)[0] == iid and struct.unpack_from("<h", d, j + 16)[0] > 0:
+            return struct.unpack_from("<hh", d, j - 18)
+    return None
+
+
+def _lot_record_tail(d):
+    """(Phase 3.5, E5) The lot-space place (x, y, z, qx, qy, qz, qw) some records keep after their node list (those
+    with a cAnimatable block and no blend list), or None. The game can leave it stale when furniture moves, so it's
+    only a fallback for a slotted thing whose slot node can't be named."""
+    k = d.find(b"\x07cObject")
+    if k < 8:
+        return None
+    try:
+        ver = struct.unpack_from("<I", d, k - 4)[0]
+        o = k + 8
+        _, o = _s7(d, o)
+        n, = struct.unpack_from("<I", d, o)
+        o += 4
+        if n > 64:
+            return None
+        if ver >= 17:
+            for _ in range(n):
+                _, o = _s7(d, o)
+            o += 4
+            ns, = struct.unpack_from("<I", d, o)
+            o += 4
+            if ns > 256:
+                return None
+            for _ in range(2 * ns):
+                _, o = _s7(d, o)
+        else:
+            for _ in range(n):
+                _, o = _s7(d, o)
+                ns, = struct.unpack_from("<I", d, o)
+                o += 4
+                if ns > 256:
+                    return None
+                for _ in range(2 * ns):
+                    _, o = _s7(d, o)
+        o += 28
+        nb, = struct.unpack_from("<I", d, o)
+        o += 4
+        if nb > 2000:
+            return None
+        for _ in range(nb):
+            _, o = _s7(d, o)
+            o += 28
+        if struct.unpack_from("<I", d, o)[0] != 0 or struct.unpack_from("<I", d, o + 8)[0] != 1:
+            return None
+        vals = struct.unpack_from("<7f", d, o + 40)
+    except (struct.error, ValueError, UnicodeDecodeError):
+        return None
+    if not all(math.isfinite(v) and abs(v) <= LOT_REACH for v in vals):
+        return None
+    ln = math.sqrt(sum(c * c for c in vals[3:]))
+    return vals[:3] + tuple(c / ln for c in vals[3:]) if 0.9 < ln < 1.1 else None
+
+
+def _slot_node(planner, model, slot):
+    """(Phase 3.5) A container's node a thing in its slot stands on: {"at", "turn"} in the container's own space, or
+    None. From what saved lots show (E5: 118 of 119 container and slot pairs always on the same node): slot 5 of a
+    counter or island (4 of one without drawers) is its root (dishwashers and compactors under it), and slot n is
+    the one "slot_..._<n>" node, a "_prp_" one first, then "_std_". The game's own table is the container's SLOT
+    resource, not read here."""
+    if model.startswith(("counter", "island")) and (slot == 5 or (slot == 4 and "nodrawer" in model)):
+        return {"at": (0.0, 0.0, 0.0), "turn": (0.0, 0.0, 0.0, 1.0)}
+    nodes = planner.object_nodes(model) if hasattr(planner, "object_nodes") else {}
+    end = "_%d" % slot
+    names = sorted(n for n in nodes if n.startswith("slot_") and n.endswith(end) and "route" not in n)
+    best = [n for n in names if "_prp_" in n] or [n for n in names if "_std_" in n] or names
+    return nodes[best[0]] if len(best) == 1 else None
+
+
+def lot_slotted(planner, pkg):
+    """(Phase 3.5, research E5) {record number: ((x, y, z), (qx, qy, qz, qw))} for the things on a lot standing in
+    another thing's slot (a lamp on an end table, a microwave on a counter). The game saves those at (0, 0, 0) with
+    no turn and keeps the link in the state record (lot_state_slot), so each is placed from its container's place
+    and the container's slot node, walking up when the container is in a slot itself. Without a node it takes the
+    record's own lot-space place if that's within 1.5 m of the container, else it's None: left out, not drawn at the
+    lot's corner."""
+    recs = pkg.of_type(0xFA1C39F7)
+    num = {}
+    for n, e in enumerate(recs):
+        num.setdefault(e[2] & 0xFFFF, n)
+    links = {}
+    for t in LOT_STATE_TYPES:
+        for e in pkg.of_type(t):
+            iid = e[2] & 0xFFFF
+            if iid not in num or iid in links:
+                continue
+            try:
+                got = lot_state_slot(pkg.data(e), iid)
+            except (ValueError, IndexError, struct.error):
+                continue
+            if got and got[0] > 0 and got[1] >= 0 and got[0] != iid and got[0] in num:
+                links[iid] = got
+    if not links:
+        return {}
+    import face3d
+    read, out, busy = {}, {}, set()
+
+    def rec(i):
+        if i not in read:
+            try:
+                d = pkg.data(recs[num[i]])
+            except (ValueError, IndexError, struct.error):
+                d = b""
+            read[i] = (lot_object_record(d), d)
+        return read[i]
+
+    def where(i):
+        r, d = rec(i)
+        if not r:
+            return None
+        if i not in links or any(abs(v) > 1e-4 for v in r[2]):
+            return r[2], r[3]
+        if num[i] in out:
+            return out[num[i]]
+        if i in busy:
+            return None   # (a loop of containers: a damaged lot)
+        busy.add(i)
+        cont, slot = links[i]
+        cw, cr = where(cont), rec(cont)[0]
+        busy.discard(i)
+        if not cw or not cr:
+            return None
+        (cx, cy, cz), cq = cw
+        node = _slot_node(planner, cr[0], slot)
+        if node:
+            at = _qturn(cq, node["at"])
+            nq = node["turn"]
+            yaw = math.atan2(2 * (nq[3] * nq[2] + nq[0] * nq[1]), 1 - 2 * (nq[1] * nq[1] + nq[2] * nq[2]))
+            got = ((cx + at[0], cy + at[1], cz + at[2]), face3d._qmul(cq, (0.0, 0.0, math.sin(yaw / 2), math.cos(yaw / 2))))
+        else:
+            tail = _lot_record_tail(d)
+            if not tail or math.hypot(tail[0] - cx, tail[1] - cy) > 1.5:
+                return None
+            got = (tail[:3], tail[3:])
+        out[num[i]] = got
+        return got
+
+    for i in links:
+        if where(i) is None and num[i] not in out:
+            out[num[i]] = None
+    return out
+
+
 def _qturn(q, v):
     x, y, z, w = q
     tx, ty, tz = 2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0])
@@ -2495,6 +2652,7 @@ def lot_objects(planner, pkg, place, turn, gone=(), lit=False):
     merged, counts, tris, listed = {}, {"drawn": 0, "custom": 0, "hidden": 0}, 0, []
     moving, moves, doorways = {}, [], set()
     gone = set(gone)
+    slotted = lot_slotted(planner, pkg)
     for n_rec, e in enumerate(pkg.of_type(0xFA1C39F7)):
         if n_rec in gone:
             continue
@@ -2502,6 +2660,10 @@ def lot_objects(planner, pkg, place, turn, gone=(), lit=False):
         if not rec:
             continue
         model, mats, pos, q = rec
+        if n_rec in slotted:   # (Phase 3.5: on its container's slot; one that can't be placed is left out)
+            if slotted[n_rec] is None:
+                continue
+            pos, q = slotted[n_rec]
         if LOT_OBJ_SKIP.match(model):
             continue
         if model not in known:
@@ -2664,6 +2826,9 @@ def lot_thing(planner, hood_dir, lot_id, n, dz=0.0):
     if not rec or LOT_OBJ_SKIP.match(rec[0]):
         return None
     model, mats, _, q = rec
+    placed = lot_slotted(planner, pkg).get(n)   # (Phase 3.5: a thing in a slot turns with its container)
+    if placed:
+        q = placed[1]
     pieces = _object_pieces(planner, model, mats)
     if not pieces:
         return None

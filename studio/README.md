@@ -410,6 +410,14 @@ Create parts) fill the window.
   out; at most 250,000 triangles of things on one lot. A tick box in the lot box, "Things on the lot", on for a new
   lot (scenes saved before keep their bare lot). Checked on the scratch copy: the coffee shop (208 things, 2 s) and
   a 4×3 house (301 things, 3 s) drawn in place and in their colours; the biggest lot (421 things) in 7 s. Read only.
+- **Phase 3.5** (things in another thing's slot; 13 Dec): the game saves a lamp on an end table, a microwave on a
+  counter or a computer on a desk at (0, 0, 0) with no turn (research E5). Its state record (XOBJ 0x584F424A or XMTO
+  0x584D544F, same instance) holds the container's id at field 2 and the slot at field 3 (`lot_state_slot`), and
+  `lot_slotted` places it on the container's slot node, turned with it: slot 5 of a counter (4 of one without
+  drawers) is its root, else the one `slot_..._<n>` node, `_prp_` first, then `_std_`. Without a node it takes the
+  record's own lot-space copy if that's within 1.5 m of the container (the game can leave that copy stale: 444 of
+  1,663 were), else it's left out. On the 276 Legacy lots: 3,558 slotted things, 2,659 placed; where a fresh
+  lot-space copy exists, 1,075 of 1,371 agree to 5 cm, and the rest differ by whole tiles, which are the stale copies.
 - **0.82** (pet faces; 10 Dec): a pet's head has 15 blend shapes (eyelids, brows, sniff, smile, snarl, growl, howl;
   cats, puppies and kittens fewer, under their own names), which the game's pet animations move. Studio's Scene now
   reads them: the pet's half of each interaction with a Sim (praise, scold, play and so on) carries its face frames,
@@ -2018,8 +2026,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   adult's lines are under "Everything else". Pitch is not changed per Sim.
 - Lots (0.83, 0.85): doors with two leaves, the grandfather clock and things the game animates only while used
   keep still, and a texture's turning or growing isn't drawn (1.05); lamps lit at Sunset and Night (1.05) take the
-  game's lit pictures but don't light the room. Things standing in another thing's slot (candles on a table) are
-  drawn at the lot's corner. Custom fences and roofs (Downloads) are read
+  game's lit pictures but don't light the room. A thing in another thing's slot whose slot node can't be named is
+  left out (see 3.5 below). Custom fences and roofs (Downloads) are read
   as custom floors and wallpapers are (1.05), but only those, a custom lamp and the game's own were tried on a lot.
   Modular stairs and a few windows (windowtech) are listed as not drawn: their shapes aren't named after them.
   Things on the lot can't be recoloured or added to from the lot's own catalogue (Add furniture covers the game's pieces).
