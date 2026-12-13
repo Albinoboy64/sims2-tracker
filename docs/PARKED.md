@@ -12,6 +12,7 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
 Everything waiting here went out in 7.84 to 7.89 (13 Dec 2026).
 
 - "Find skin marks is hidden for now: it found too few real marks and too many false ones."
+- "A custom skin named only after a game tone, such as \"Light\", is listed by its file name instead."
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -116,9 +117,9 @@ None waiting.
   download, with the owner's yes: darker-skinned portraits with known tones, and full-length photos labelled thin,
   average, heavy and fit, saved in its own folder with hashes and licence. A real custom skin was tried on 13 Dec 2026
   (Mod The Sims "Imperfection Part Two" by SleepyTabby, Ebony, on a scratch copy): found at once, its colour read
-  darker than the game's darkest tone, and drawn with its own face and body textures. Its menu name is "Light", the
-  name its maker left in the file; falling back to the package's file name would read better. Not tried: whether a
-  dark-skinned photo suggests it.
+  darker than the game's darkest tone, and drawn with its own face and body textures. Its own name was only "Light",
+  so the menus now show its file name instead ("SleepyTabby Imperfection Ebony"). Not tried: whether a dark-skinned
+  photo suggests it.
 - **Skin marks (phase 2): measured, not adopted, button hidden.** On a labelled set of 43 close-up face photos
   (Roboflow "acne-test-data-v2", CC BY 4.0, deleted afterwards) the finder found 16% of real marks with about 71 false
   ones in five photos, against 80% and one asked for; stricter settings brought the false ones to about one in five

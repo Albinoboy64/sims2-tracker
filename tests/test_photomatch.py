@@ -157,6 +157,17 @@ class MadeClothes(unittest.TestCase):
         self.assertEqual(studio.studio_outfits(Planner(), 3, "m", "everyday"), ["m:3"])
 
 
+class SkinNames(unittest.TestCase):
+    def test_a_skin_named_only_as_a_game_tone_shows_its_file_name(self):
+        pkg = os.path.join("Downloads", "Skins", "SleepyTabby_Imperfection_Ebony.package")
+        self.assertEqual(studio.custom_skin_name("Light", pkg), "SleepyTabby Imperfection Ebony")
+        self.assertEqual(studio.custom_skin_name("medium-dark", pkg), "SleepyTabby Imperfection Ebony")
+        self.assertEqual(studio.custom_skin_name("", pkg), "SleepyTabby Imperfection Ebony")
+        self.assertEqual(studio.custom_skin_name("Warm Coffee", pkg), "Warm Coffee", "its own name when it has one")
+        self.assertEqual(studio.custom_skin_name("Light", ""), "Light", "no package to name it by")
+        self.assertEqual(studio.custom_skin_name("", ""), "Custom")
+
+
 class Marks(unittest.TestCase):
     def test_marks_checked_and_drawn_as_one_layer(self):
         mole = {"k": "mole", "u": 0.4, "v": 0.55, "r": 0.004, "e": 1.2, "t": 0.3, "c": "#5a3a2a", "a": 0.8, "where": "left cheek"}

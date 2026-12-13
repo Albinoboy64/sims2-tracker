@@ -7051,6 +7051,21 @@ def _rgb_near(rgb, table):
     return min(table, key=lambda k: sum((a - b) ** 2 for a, b in zip(rgb, table[k])))
 
 
+_TONE_NAMES = {"", "custom", "light", "medium", "medium-dark", "medium dark", "dark", "s1", "s2", "s3", "s4"}
+
+
+def custom_skin_name(name, pkg_path=""):
+    """A custom skin's name for the photo menus: its own, unless that's only one of the game's tone names (makers
+    often leave "Light"), when its package's file name reads better ("SleepyTabby_Imperfection_Ebony.package" ->
+    "SleepyTabby Imperfection Ebony")."""
+    name = str(name or "").strip()
+    if name.lower() not in _TONE_NAMES or not pkg_path:
+        return (name or "Custom")[:60]
+    stem = os.path.splitext(os.path.basename(str(pkg_path)))[0]
+    stem = re.sub(r"[_\s]+", " ", stem).strip()
+    return (stem or name or "Custom")[:60]
+
+
 def photo_custom_items(planner, sex="f", age=3):
     """(Phase 2, 2.1) What photo Sims can wear from custom content and Studio's own made items, beside the game's:
     {"skin": [{"id", "name", "tone", "rgb"}], "eye": [{"id", "name", "eye", "rgb"}], "hair": [{"id", "name", "hair",
@@ -7098,11 +7113,16 @@ def photo_custom_items(planner, sex="f", age=3):
             if got:
                 game["hair"][c] = got
     out = {"skin": [], "eye": [], "hair": [], "makeup": {k: [] for k in PHOTO_CUSTOM_KINDS}, "game": game}
+    pkgs, skin_pkg = idx.get("pkgs") or [], {}
+    for v in (idx.get("skinfaces") or {}).values():
+        if len(v) > 2 and isinstance(v[1], int) and 0 <= v[1] < len(pkgs):
+            skin_pkg.setdefault(v[2], pkgs[v[1]])
     for guid in sorted({v[2] for v in (idx.get("skinfaces") or {}).values() if len(v) > 2}):
         layer = planner.skin_face(guid, age, sex)
         got = _tex_mean(planner, layer, inner=_FACE_INNER) if layer else None
         if got and game["skin"]:
-            out["skin"].append({"id": guid, "name": names["skin"].get(guid, "Custom")[:60], "tone": _rgb_near(got["rgb"], game["skin"]), "rgb": got["rgb"]})
+            name = custom_skin_name(names["skin"].get(guid, ""), skin_pkg.get(guid, ""))
+            out["skin"].append({"id": guid, "name": name, "tone": _rgb_near(got["rgb"], game["skin"]), "rgb": got["rgb"]})
     seen = set()
     for k, v in sorted((idx.get("overlays") or {}).items()):
         if len(v) < 8 or v[2] in seen or v[7] & 1:   # (flags 1: hidden from Create-a-Sim)
