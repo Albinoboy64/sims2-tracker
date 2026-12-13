@@ -1003,9 +1003,7 @@ from your Downloads folder or made in Make for the game, as well as the game's o
 Hairstyles are offered by what the game's files say they are, so Studio's own hair
 colours and Downloads hair with unusual names are in the list. **Check for closer
 matches** on a saved photo Sim looks again with today's choices and shows before and
-after; nothing changes until you pick. **Find skin marks** looks for moles, scars,
-freckles and birthmarks in the photo and draws them on the 3D face; each can be
-turned off.
+after; nothing changes until you pick.
 
 **Videos** puts your own video together, as a video editing program does. In
 Scene, **Save picture** then **Add to my video** turns the timeline, what's
@@ -1126,9 +1124,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   fix may no longer say the game ran out of memory.
 
 - **Custom colours on photo Sims put in the game:** a photo Sim with a custom
-  skin, eye or hair colour, custom make-up or skin marks is saved into the game's
+  skin, eye or hair colour or custom make-up is saved into the game's
   `SavedSims` folder with the game's nearest own colours and without the custom
-  make-up or marks, until each has been tried in the game. Studio draws them as
+  make-up, until each has been tried in the game. Studio draws them as
   chosen.
 
 - **Custom glasses and jewellery on photo Sims:** only the game's own are offered

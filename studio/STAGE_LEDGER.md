@@ -3094,5 +3094,21 @@ since photo matching never offers them.
 `LOOK_LAB`). The face model and the hair pick aren't touched, so the drawn-face exam doesn't change.
 
 **Skin marks**: built (found on the face's skin, placed on the head's texture, drawn as a face layer, each with its
-tick box) but not measured: the labelled photo set needs the owner's yes. Until then marks are found only when the
-player clicks Find skin marks (`PHOTO_MARKS` off).
+tick box), then measured on 13 Dec on Roboflow Universe "acne-test-data-v2" v1 (CC BY 4.0; 43 close-up face photos,
+429 x 598; labels spot 155, acne 114, mole 99, scar 51; acne counted as neither missed nor false; deleted after
+measuring, zip SHA-256 13a2ee8c...e619f1), with `marksExam`:
+
+| Settings | Photos | Real marks found | False marks per 5 photos |
+|---|---|---|---|
+| As released, all | 43 | 49 of 305 (16%) | 70.9 |
+| As released, tuning half | 19 | 28 of 139 (20%) | 71.8 |
+| No scars or birthmarks (scar 9, mole up to 0.15) | 19 | 27 of 139 (19%) | 8.4 |
+| The same, k 4.5 | 19 | 8 of 139 (6%) | 2.4 |
+| The same, k 6 | 19 | 4 of 139 (3%) | 1.1 |
+| k 4.5, minD 12 | 19 | 8 of 139 (6%) | 2.4 |
+| k 4.5, mole up to 0.06, edge 0.07 | 19 | 7 of 139 (5%) | 4.2 |
+
+Asked for: 80% found and no more than one false mark in five photos. **Not adopted**; the held-back half wasn't run,
+as nothing passed on the tuning half. As released, 430 of the 652 marks found were "scars" and 141 "birthmarks", most
+of them the nose's and cheeks' shading. `PHOTO_MARKS` stays off and, by the owner's choice, Find skin marks is hidden
+(`PHOTO_MARKS_FIND`).

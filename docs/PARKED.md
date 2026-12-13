@@ -9,15 +9,9 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84, 7.85 and 7.86 (12 Dec 2026).
+Everything waiting here went out in 7.84 to 7.89 (13 Dec 2026).
 
-From the end-of-work plan's phase 2 (13 Dec 2026):
-
-- "Photo Sims can wear custom skins, eye and hair colours, make-up, brows and beards from your Downloads or made in Make for the game."
-- "The hairstyles offered for a photo are chosen by what the game's files say, so your own hair colours and Downloads hair are in the list."
-- "Check for closer matches looks at a saved photo Sim again with today's choices; nothing changes until you pick."
-- "The closest clothes to a photo are picked better: the right outfit comes first more than twice as often."
-- "Find skin marks draws moles, scars, freckles and birthmarks from the photo on the 3D face."
+- "Find skin marks is hidden for now: it found too few real marks and too many false ones."
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -49,7 +43,7 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   fields, so Studio's own recolours and differently named Downloads hair are offered; "Check for closer matches" for
   photo Sims already saved; hair and clothes exams on the game's own portraits, then a better pick; skin marks
   (moles, scars, freckles, birthmarks) from photos onto the 3D face and into the game; the asset editor's rule.
-  Done 13 Dec 2026 except: the better hairstyle pick (tried, not adopted), skin marks' measure and their game step,
+  Done 13 Dec 2026 except: the better hairstyle pick (tried, not adopted), skin marks (measured, not adopted, hidden),
   custom picks in Put in the game, and custom glasses and jewellery (each under "Waiting on the owner or a later
   turn (3D plan B)" with the reason).
 - **Phase 3, tying parts together:** one "Changes to your game" list with each Undo (the Live link install gets a
@@ -118,17 +112,21 @@ None waiting.
 - **Fit or fat body kept in the game:** a saved Sim's AGED fitness and the fat body are new fields written into the
   game, so each needs its in-game test on the Legacy copy first (the game's turn was taken by other chats on 11 Dec),
   and a fit-and-fat Sim can't be made in normal play.
-- **Skin tone from the game's colours for darker skin, body shape from full-length photos, a real custom skin
-  tried:** photo Sims can be given custom skins since the end-of-work plan's phase 2 (13 Dec 2026), and a custom skin
-  close to the photo is suggested, but no custom skin is on this PC, so it was tried only with made-up test packages.
-  Each still needs its download, with the owner's yes: darker-skinned portraits with known tones, full-length photos
-  labelled thin, average, heavy and fit, and one or two test skins from Mod The Sims, saved in its own folder with
-  hashes and licence.
-- **Skin marks (phase 2):** found when the player clicks Find skin marks, drawn on the 3D face, each with its own tick
-  box. Not yet measured, so not looked for on every new photo (`PHOTO_MARKS` off): the measure needs a labelled photo
-  set (the owner's yes for the download) and asks for at least 80% of real marks found, no more than one false mark
-  in five photos, and the face match and identity margin no worse. Into the game waits for the owner's face overlay
-  test on the Legacy copy (phase 1); until then a saved Sim goes into the game without them.
+- **Skin tone from the game's colours for darker skin, body shape from full-length photos:** each still needs its
+  download, with the owner's yes: darker-skinned portraits with known tones, and full-length photos labelled thin,
+  average, heavy and fit, saved in its own folder with hashes and licence. A real custom skin was tried on 13 Dec 2026
+  (Mod The Sims "Imperfection Part Two" by SleepyTabby, Ebony, on a scratch copy): found at once, its colour read
+  darker than the game's darkest tone, and drawn with its own face and body textures. Its menu name is "Light", the
+  name its maker left in the file; falling back to the package's file name would read better. Not tried: whether a
+  dark-skinned photo suggests it.
+- **Skin marks (phase 2): measured, not adopted, button hidden.** On a labelled set of 43 close-up face photos
+  (Roboflow "acne-test-data-v2", CC BY 4.0, deleted afterwards) the finder found 16% of real marks with about 71 false
+  ones in five photos, against 80% and one asked for; stricter settings brought the false ones to about one in five
+  photos only by finding 3% (STAGE_LEDGER). Most false ones are the nose's and cheeks' shading taken for scars and
+  birthmarks. The owner chose (13 Dec 2026) to hide Find skin marks (`PHOTO_MARKS_FIND` off) until a better finder is
+  measured; marks already saved with a photo Sim are still drawn and listed. A better finder would need a learned
+  model rather than thresholds, and a labelled set of whole-face portraits. Into the game also waits for the owner's
+  face overlay test on the Legacy copy (phase 1).
 - **Custom colours, make-up and marks in Put in the game:** a photo Sim's custom skin, eye and hair colours, custom
   make-up and skin marks are drawn in Studio but written into the game as the game's nearest own colours, without
   the custom make-up or marks. Each needs its in-game test on the Legacy copy first (README Known issues).
