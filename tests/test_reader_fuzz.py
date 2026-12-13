@@ -7,6 +7,7 @@ import os
 import struct
 import sys
 import unittest
+from unittest import mock
 
 from helpers import package, gzps, objd
 
@@ -128,6 +129,7 @@ class ReaderFuzz(unittest.TestCase):
     # ---- (end plan 1.1) Studio's files and downloads
     VID, M = "0123456789abcdef", "fedcba9876543210"
 
+    @mock.patch("os.fsync", lambda fd: None)   # (what's tested is reading damage, not flushing: no disk flushes on a busy build)
     def test_video_editor_plans_and_clip_scenes(self):
         import test_studio
         project = json.dumps({"v": 1, "name": "The week", "join": {"k": "xfade", "d": 0.5}, "start": "fade", "end": "fade",
@@ -141,6 +143,7 @@ class ReaderFuzz(unittest.TestCase):
         self.assertEqual(self.run_.tried.get("edit_scene"), CASES // 2)
         self.assertEqual(self.run_.found, [])
 
+    @mock.patch("os.fsync", lambda fd: None)   # (what's tested is reading damage, not flushing: no disk flushes on a busy build)
     def test_pictures_clips_videos_songs_and_sounds(self):
         import test_gamemusic
         import test_paint
