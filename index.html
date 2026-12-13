@@ -3027,7 +3027,7 @@ async function whatsNew(since, now, asked) {
   const steps = items.slice().reverse().flatMap(([, , s]) => s || []).slice(-8)   // at most 8 steps: the newest ones
     .map(s => ({...s, title: wnPlain(s.title), text: wnPlain(s.text)}));
   // every version skipped (newest first), in a list that scrolls on its own so the buttons stay in view
-  const shown = items.slice(0, 150), more = items.length - shown.length;
+  const shown = items.slice(0, 300), more = items.length - shown.length;
   d.innerHTML = `<form method="dialog"><h2 id="askTitle">${asked ? "What's new in the tracker" : `What's new in the tracker since version ${esc(since)}`}</h2><div class="ask-body wn-body">`
     + (!asked && items.length > 1 ? `<p class="hint" style="margin-top:0">You've updated past ${items.length} versions in one go: here's everything that's new.</p>` : "")
     + shown.map(([v, notes]) => `<h3 class="wn-ver">Version ${esc(v)}</h3><ul class="wn-list">${notes.map(n => `<li>${esc(wnPlain(n))}</li>`).join("")}</ul>`).join("")
