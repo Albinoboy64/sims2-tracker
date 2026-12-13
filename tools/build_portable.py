@@ -894,18 +894,31 @@ def run_tests():
     limit = float(os.environ.get("S2T_TEST_LIMIT") or TEST_LIMIT)
     start = ("import faulthandler, sys, unittest; faulthandler.dump_traceback_later(%r, exit=False); "
              "unittest.main(module=None, argv=['unittest'] + sys.argv[1:])") % max(1.0, limit - 10)
-    runs = [(mods, subprocess.Popen([sys.executable, "-B", "-c", start, *mods], cwd=tests, env=env, stdout=subprocess.PIPE,
-                                    stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace"))
-            for mods in groups if mods]
+    # Each group writes to a file of its own, not a pipe (end plan, 13 Dec): the groups are waited for one at a time,
+    # and a pipe nobody was reading yet held only a few KB on Windows, so a group that logged a lot stopped dead on a
+    # write until the groups before it had finished. That was the "hung with almost no CPU" stall of 12-13 Dec.
+    import tempfile
+    runs = []
+    for mods in groups:
+        if not mods:
+            continue
+        f = tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace")
+        runs.append((mods, f, subprocess.Popen([sys.executable, "-B", "-c", start, *mods], cwd=tests, env=env, stdout=f,
+                                               stderr=subprocess.STDOUT)))
     ran, failed, began = 0, False, time.monotonic()
-    for mods, r in runs:
+    for mods, f, r in runs:
         try:
-            out = r.communicate(timeout=max(1.0, began + limit - time.monotonic()))[0]
+            r.wait(timeout=max(1.0, began + limit - time.monotonic()))
+            stopped = ""
         except subprocess.TimeoutExpired:
             _kill_tree(r)
-            out = (r.communicate()[0] or "") + (f"\nStopped after {limit:.0f} seconds: these tests didn't finish "
-                                                f"({', '.join(mods)}). Where they were is printed above.")
+            r.wait()
+            stopped = (f"\nStopped after {limit:.0f} seconds: these tests didn't finish "
+                       f"({', '.join(mods)}). Where they were is printed above.")
             r.returncode = r.returncode or 1
+        f.seek(0)
+        out = f.read() + stopped
+        f.close()
         lines = [line for line in out.strip().splitlines() if not line.startswith("Map: couldn't read")]
         ran += sum(int(line.split()[1]) for line in lines if line.startswith("Ran "))
         if r.returncode:
