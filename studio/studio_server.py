@@ -6509,7 +6509,7 @@ def _face_prior():
 
 def _photo_spec(v):
     """A photo Sim as the page sends it: {name, sex, fit {slider: -1..1}, tone 1-4, eye, brow, hair}."""
-    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup", "acc", "sims", "body", "fmt", "skin", "eyeg", "hairg", "cmk", "codes", "marks"), "photo Sim")
+    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "photos", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup", "acc", "sims", "body", "fmt", "skin", "eyeg", "hairg", "cmk", "codes", "marks"), "photo Sim")
     fit = v.get("fit") or {}
     if not isinstance(fit, dict) or len(fit) > 100 or any(not isinstance(k, str) or not (re.fullmatch(SLIDER, k) or k in TEMPLATES) for k in fit):
         raise Bad("that photo Sim's face isn't what the Studio writes")
@@ -6533,7 +6533,23 @@ def _photo_spec(v):
             **({"tried": PHOTO_SPEC} if v.get("tried") == PHOTO_SPEC and v.get("v") != PHOTO_SPEC else {}),   # (0.64: couldn't be moved; not tried again)
             **_photo_custom(v),   # (phase 2: custom skins, colours and make-up, by GUID; format 2)
             **({"codes": _photo_codes(v["codes"])} if v.get("codes") else {}),   # (phase 2: the photo's colours, for Check for closer matches without it)
-            **({"marks": _photo_marks(v["marks"])} if v.get("marks") else {})}   # (phase 2, 2.5: skin marks from the photo)
+            **({"marks": _photo_marks(v["marks"])} if v.get("marks") else {}),   # (phase 2, 2.5: skin marks from the photo)
+            **({"photos": _photo_more(v["photos"])} if v.get("photos") else {})}   # (13 Dec 2026: more photos from other angles, if kept)
+
+
+PHOTO_ANGLES = ("front", "angled", "side", "back")
+
+
+def _photo_more(v):
+    """(13 Dec 2026) A photo Sim's other kept photos: up to five {photo: picture id, kind, yaw in radians}."""
+    if not isinstance(v, list) or len(v) > 5:
+        raise Bad("that photo Sim isn't what the Studio writes")
+    out = []
+    for x in v:
+        if not isinstance(x, dict) or not isinstance(x.get("photo"), str) or not re.fullmatch(r"[0-9a-f]{16}", x["photo"]) or x.get("kind") not in PHOTO_ANGLES:
+            raise Bad("that photo Sim isn't what the Studio writes")
+        out.append({"photo": x["photo"], "kind": x["kind"], "yaw": round(_num(x.get("yaw", 0), -3.2, 3.2), 3)})
+    return out
 
 
 # (Phase 2, 2.1) The photo Sim format. 1: only the game's own tables (tone 1-4, the game's eye and hair colours, make-up

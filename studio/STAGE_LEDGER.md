@@ -3164,5 +3164,56 @@ standing arms out in tight clothes, and no labelled everyday full-length photos 
 
 **Skin marks, learned finder.** Hugging Face "skin-problem-detection-demo" (YOLO26n, CC BY 4.0, 9.8 MB ONNX; classes
 mole, acne, rosacea, wrinkle) runs in the page with the ONNX Runtime Web already vendored (640 x 640 letterboxed
-input, 300 boxes out). On ten of the skin-tone portraits it found nothing but two wrinkles. Its measure on whole faces
-waits for the Roboflow "Facial condition detection" set.
+input, 300 boxes out). On ten of the skin-tone portraits it found nothing but two wrinkles. Measured on the Roboflow
+"Facial condition detection" v2 set (CC BY 4.0, downloaded by the owner, deleted afterwards): its 186 photos left as
+taken (valid and test; the training part is flipped and recoloured copies), 115 moles, 114 scars, 79 bruises, many
+of them close-ups. A mole counted as found when a box's centre fell in its labelled box or the other way round; a box
+on a labelled scar or bruise counted as neither.
+
+| Counted as a mark | Confidence | Tuning half (56 moles, 96 photos) | Held-back half (59 moles, 90 photos) |
+|---|---|---|---|
+| Its mole class only | 0.25 | 1 found (2%), 0.10 false per 5 photos | 5 found (8%), 0.17 false per 5 |
+| Mole, acne and rosacea | 0.10 | 17 (30%), 4.06 false per 5 | 20 (34%), 4.44 false per 5 |
+| Mole, acne and rosacea | 0.20 | 8 (14%), 1.15 false per 5 | 16 (27%), 1.00 false per 5 |
+| Mole, acne and rosacea | 0.35 | 6 (11%), 0.26 false per 5 | 10 (17%), 0.11 false per 5 |
+
+None of the moles under a tenth of the picture's width was found by its mole class. Asked for: 80% found and no more
+than one false mark in five photos. **Not adopted**; Find skin marks stays hidden. The finder is quiet (few false
+marks) but misses most moles and calls the ones it sees acne or rosacea: it was trained on close-up skin photos, as
+its card says.
+
+**Photos from other angles (13 Dec 2026).** The photo window takes up to five more photos of the same person, each
+marked face on, angled, side or back (read from the photo's turn, changeable). Each photo that shows the face is
+compared with the plain head drawn at its own turn and wearing its own expression; the moves it asks for are joined
+with the face-on photo's, weighted by how well that turn shows each direction (sideways from the front, depth from the
+side). Back photos, and any photo, can be picked for hair and clothes.
+
+Drawn game Sims (24, slider settings known, 4.83 mm mean error from one face-on picture):
+
+| Extra pictures | Mean error |
+|---|---|
+| Turned 0.5 and -0.9 rad | 4.83 mm (no change) |
+| Two near face on, a little up and down | 4.72 mm |
+| Near face on and turned, mixed | 4.64 mm |
+| Two near face on, smiling and laughing, each read with its own expression | 4.67 mm |
+| The same, read with the first photo's expression (the old way) | 4.84 mm |
+| Turned, read flat (2D only, either sign of turn) | 6.50 and 7.13 mm, left out |
+
+Real photos, scored by whether the same person's two Sims (each from its own photos) come out closer to each other
+than to anyone else's of the same sex, by slider distance. FEI face database (research use only, 36 people, all
+photos taken in one sitting) and Labeled Faces in the Wild (36 people with 8 or more photos, taken on different days,
+in different light, with different hair). Both downloaded with the owner's yes and deleted afterwards.
+
+| Photos per Sim | Picked first | Mean rank |
+|---|---|---|
+| FEI, one face on | 24 of 36 | 3.6 of 24 |
+| FEI, face on and two at about 25-45 degrees | 30 of 36 | 1.8 of 24 |
+| FEI, face on and a second face on, smiling or dim (own expression) | 16 of 36 | 3.9 of 24 |
+| The same, the old way | 14 of 36 | 4.0 of 24 |
+| LFW, one photo | 6 of 36 | 10.5 of 27 |
+| LFW, three photos from different days | 9 of 35 | 7.0 of 26 |
+
+(The LFW and FEI angle runs used the first photo's expression for all; the own-expression reading came after.)
+**Adopted:** other angles in the fit (weights 1, depth 2), each photo's own expression. Turned photos help most; an
+extra face-on photo helps when it's plain and well lit, and not when it's smiling or dim, so the window's hint asks
+for turned photos. Photos taken years apart still help. The flat reading was left out.

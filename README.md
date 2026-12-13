@@ -1015,6 +1015,12 @@ Hairstyles are offered by what the game's files say they are, so Studio's own ha
 colours and Downloads hair with unusual names are in the list. **Check for closer
 matches** on a saved photo Sim looks again with today's choices and shows before and
 after; nothing changes until you pick.
+The photo window shows their Sim in 3D: drag to turn them all the way round, or
+switch to the whole body. **Add photos from other angles** takes up to five more
+photos of the same person (turned to the side, at an angle, or from the back), each
+marked with its angle. Photos taken on other days, in other light or with another
+expression are fine: each is read with its own expression, and the face is fitted
+to every photo that shows it. Hair and clothes can be taken from any of them.
 
 **Videos** puts your own video together, as a video editing program does. In
 Scene, **Save picture** then **Add to my video** turns the timeline, what's

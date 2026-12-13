@@ -759,7 +759,7 @@
       ok(/Unless you keep the photo/.test(q("#scDialog").textContent), "says the photo isn't kept unless asked");
       eq(qa("#scPhSteps [data-ph-step]").map(b => b.textContent.replace(/^\d+\s*/, "")), ["Photo", "Face", "Hair and clothes", "Save", "In the game"], "the steps across the top (Part 7)");
       eq(q("#scPhSteps [aria-current=step]")?.dataset.phStep, "photo", "on the first step");
-      ok(/Your photo shows here/.test(q("#scPhPhotoBox").textContent) && /Their Sim's face shows here/.test(q("#scPhSimBox").textContent), "the empty boxes say what shows there");
+      ok(/Your photo shows here/.test(q("#scPhPhotoBox").textContent) && /Their Sim shows here/.test(q("#scPhSimBox").textContent), "the empty boxes say what shows there");
       ok(q("#scPhKeepRow").hidden && !q("#scPhKeep").checked, "Keep the photo: off, and shown once there's a photo");   // (0.49)
       eq([...q("#scPhAge").options].map(o => o.value), ["Child", "Teen", "Adult", "Elder"], "Age offers the ages a photo can show");   // (0.67, B11)
       eq(q("#scPhAge").value, "Adult", "Age starts at Adult");

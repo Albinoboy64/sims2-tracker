@@ -216,3 +216,31 @@ class Marks(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MorePhotos(unittest.TestCase):
+    """(13 Dec 2026) Photos from other angles: kept beside the main photo when asked, checked like it, and used in the
+    fit (each turned photo compared with the Sim drawn at its turn, wearing its own expression)."""
+
+    def test_other_photos_kept_and_checked(self):
+        more = [{"photo": "0123456789abcdef", "kind": "side", "yaw": 1.23456}, {"photo": "fedcba9876543210", "kind": "back", "yaw": 0}]
+        spec = studio._photo_spec(dict(OLD, photos=more))
+        self.assertEqual(spec["photos"][0], {"photo": "0123456789abcdef", "kind": "side", "yaw": 1.235})
+        self.assertEqual(studio._photo_spec(spec), spec, "opens and saves the same")
+        self.assertNotIn("fmt", spec, "other photos need nothing custom")
+        self.assertNotIn("photos", studio._photo_spec(dict(OLD)), "none: written as before")
+        for bad in ([dict(more[0], kind="top")], [dict(more[0], photo="../x")], [dict(more[0], photo=7)], [more[0]] * 6, "side",
+                    [dict(more[0], yaw=9)], ["0123456789abcdef"]):
+            with self.subTest(bad=bad):
+                with self.assertRaises(studio.Bad):
+                    studio._photo_spec(dict(OLD, photos=bad))
+
+    def test_page_uses_the_other_photos_and_shows_the_sim_in_3d(self):
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web", "scene.js"), encoding="utf-8") as f:
+            page = f.read()
+        for marker in ("const YAW_READ", "const ANGLE_KINDS", "const extraViews", "const joinViews", "photoExpr(m)", "const hairPh",
+                       'id="scPh3d"', "data-ph-view", "data-ph-turn", "data-ph-tab", 'id="scPhMoreIn"'):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, page)
+        self.assertEqual(page.count("PH.dlgView?.close?.()"), 3, "the 3D view is closed with the window and before a new one")
+        self.assertNotIn("flatMoves", page, "the flat reading was measured and left out")
