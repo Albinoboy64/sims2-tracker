@@ -19,8 +19,8 @@ Branch `handover/texture-shrinker`, from main at the time of cloning (13 Dec 202
 
 Most textures already hold their smaller sizes (mip levels). For those, halving means leaving out the biggest
 level(s) and keeping the creator's own smaller ones byte for byte: no decoding, no loss of quality, and instant.
-This reads "mip levels made again" loosely. The levels kept are the creator's own, not made again, which I think is
-better, but say if Phase 4c wants them always remade.
+This reads "mip levels made again" loosely: the levels kept are the creator's own, not made again. The owner
+confirmed this on 13 Dec 2026: no new textures are made when the data is already there.
 
 A texture without enough smaller sizes is remade: decoded, halved, given new mip levels and encoded in its own
 format. That takes 13.5 s for a 2,048 DXT5 texture on this PC (measured on noise, the worst case) and should be about
