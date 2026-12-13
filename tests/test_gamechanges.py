@@ -1,0 +1,147 @@
+"""Changes to your game (phase 3.1): one list read from each part's own record. Records are made up in temporary
+folders; nothing here changes a game."""
+import http.client
+import json
+import os
+import time
+import unittest
+
+import helpers
+from helpers import TempCase
+import bridge
+import gamechanges
+import madefiles
+
+
+class FakeChanges:
+    def __init__(self, actions, undone=()):
+        self.actions, self.undone = actions, list(undone)
+
+    def status(self, inst):
+        return {"made": 1, "actions": self.actions} if self.actions else None
+
+    def undone_sets(self, inst, since=0):
+        return [s for s in self.undone if s["undone_at"] >= since]
+
+
+class FakeInstaller:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def backups_list(self):
+        return self.rows
+
+
+class GameChanges(TempCase):
+    NOW = 1_800_000_000
+
+    def made(self, rows):
+        path = madefiles.record_path(self.data, self.game)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"made": rows}, f)
+
+    def live_script(self):
+        os.makedirs(os.path.dirname(bridge.script_path(self.game)), exist_ok=True)
+        with open(bridge.script_path(self.game), "w", encoding="utf-8") as f:
+            f.write(bridge.MARK + "\n")
+
+    def test_every_part_in_one_list_newest_first(self):
+        n = self.NOW
+        changes = FakeChanges([{"kind": "aside", "rel": "Hair/better hair.package", "reason": "before you played", "at": n - 50},
+                               {"kind": "install", "rel": "Poses/pose box.package", "reason": "update: Pose box 3", "at": n - 40},
+                               {"kind": "rename", "rel": "a.package", "new": "zzz_a.package", "reason": "load last", "at": n - 30},
+                               {"kind": "odd", "at": n}, "not a dict"],
+                              undone=[{"made": n - 99_000, "actions": [{}, {}], "undone_at": n - 98_000},
+                                      {"made": n - 40 * 86400, "actions": [{}], "undone_at": n - 40 * 86400}])
+        install = os.path.join(self.tmp, "install")
+        stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(n - 200))
+        installer = FakeInstaller([{"name": stamp, "version": "0.9.1", "game_root": install, "undone": False, "files": 4},
+                                   {"name": stamp, "version": "0.9", "game_root": os.path.join(self.tmp, "other"), "files": 2},
+                                   {"name": "junk", "game_root": install}])
+        self.made([{"file": "s2t_blush.package", "what": "Rosy blush", "kind": "makeup", "made": n - 300, "state": "saved"},
+                   {"file": "Sims 2 Tracker Grace.sim", "what": "Sims 2 Tracker Grace", "place": "savedsims", "made": n - 310, "state": "saved"},
+                   {"file": "s2t_x.package", "what": "x", "kind": "makeup", "made": n - 5, "state": "pending"},
+                   {"file": "Night drive.mp3", "place": "music", "station": "Pop", "made": n - 400, "state": "saved",
+                    "undone": {"when": n - 350, "kept": "k"}},
+                   {"file": "s2t_old.package", "kind": "makeup", "made": n - 90 * 86400, "undone": {"when": n - 80 * 86400}},
+                   {"file": "../escape", "made": n}])
+        self.live_script()
+        gamechanges.note_live_link(self.store, self.game, True, now=n - 500)
+        with self.store.lock, self.store.conn:
+            self.store.conn.execute("INSERT OR REPLACE INTO hoods (id, name, stamp, ingested_at, decoder) VALUES (?,?,?,?,?)",
+                                    (self.home, "Pleasantview", 1, 1, 1))
+        self.store.log(self.home, "hood", "version", "", "Put in your game")
+        self.store.log(self.home, "hood", "version", "", "Renamed from “a” to “b”")
+        got = gamechanges.gather(self.store, self.data, self.inst, self.game, install, changes, installer, studio_on=True, now=n)
+        whats = [e["what"] for e in got]
+        self.assertEqual(whats[:7], ["Renamed a.package to zzz_a.package", "Installed pose box.package from Mod The Sims (Pose box 3)",
+                                     "Set aside better hair.package", "TS2 Extender 0.9.1 installed", "Make-up: Rosy blush put in the game",
+                                     "Photo Sim Grace saved for Create-a-Sim", "Song Night drive added to the radio"])
+        self.assertIn("Live link put in", whats)
+        self.assertIn("Downloads: 2 changes", whats)
+        self.assertEqual(len([w for w in whats if w.startswith("Downloads:")]), 1, "a set undone over 30 days ago isn't listed")
+        self.assertNotIn("x put in the game", " ".join(whats), "a pending record isn't a change yet")
+        self.assertTrue(any(w.endswith(": Put in your game") for w in whats))
+        self.assertFalse(any("Renamed from" in w for w in whats), "a renamed version didn't change the game")
+        by = {e["what"]: e for e in got}
+        self.assertEqual(by["Set aside better hair.package"]["group"], "open")
+        self.assertIsNone(by["Set aside better hair.package"]["undo"], "the open set is undone as a whole")
+        self.assertEqual(by["TS2 Extender 0.9.1 installed"]["undo"], {"kind": "extender", "backup": stamp})
+        self.assertEqual(by["Make-up: Rosy blush put in the game"]["undo"]["route"], "/api/studio/recolour/undo")
+        self.assertEqual(by["Photo Sim Grace saved for Create-a-Sim"]["undo"]["route"], "/api/studio/photosim/ingame/undo")
+        self.assertIsNone(by["Song Night drive added to the radio"]["undo"])
+        self.assertEqual(by["Song Night drive added to the radio"]["undone"], n - 350)
+        self.assertEqual(by["Live link put in"]["undo"], {"kind": "livelink"})
+        off = gamechanges.gather(self.store, self.data, self.inst, self.game, install, changes, installer, studio_on=False, now=n)
+        self.assertEqual({e["what"]: e for e in off}["Make-up: Rosy blush put in the game"]["undo"], {"kind": "made", "needs_studio": True})
+
+    def test_the_live_link_before_its_record_began(self):
+        self.live_script()
+        got = gamechanges.gather(self.store, self.data, self.inst, self.game, None, now=time.time())
+        self.assertEqual([(e["what"], e["undo"]) for e in got], [("Live link put in", {"kind": "livelink"})], "from the file's own date")
+        os.remove(bridge.script_path(self.game))
+        gamechanges.note_live_link(self.store, self.game, False)
+        got = gamechanges.gather(self.store, self.data, self.inst, self.game, None, now=time.time())
+        self.assertEqual([(e["what"], e["undo"]) for e in got], [("Live link taken out", None)])
+
+    def test_a_damaged_record_gives_nothing_but_the_rest_still_reads(self):
+        path = madefiles.record_path(self.data, self.game)
+        os.makedirs(os.path.dirname(path))
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("{not json")
+        self.store.set_setting(gamechanges._live_key(self.game), "junk")
+        broken = FakeInstaller(None)
+        got = gamechanges.gather(self.store, self.data, self.inst, self.game, "x", FakeChanges([{"kind": "aside", "rel": "a", "at": 5}]), broken)
+        self.assertEqual([e["what"] for e in got], ["Set aside a"])
+
+    def test_the_route_and_the_live_link_note(self):
+        from unittest import mock
+        import server
+        httpd = self.start_server()
+
+        def call(method, path, body=None):
+            c = http.client.HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=30)
+            c.request(method, path, json.dumps(body) if body is not None else None,
+                      {"Host": f"127.0.0.1:{httpd.server_address[1]}", "Content-Type": "application/json"})
+            try:
+                r = c.getresponse()
+                return r.status, json.loads(r.read() or b"{}")
+            finally:
+                c.close()
+        self.assertEqual(call("GET", "/api/gamechanges?instance=x")[0], 400)
+        self.assertEqual(call("GET", "/api/gamechanges?instance=999")[0], 404)
+        code, got = call("GET", f"/api/gamechanges?instance={self.inst}")
+        self.assertEqual((code, got["changes"]), (200, []))
+        h = server.Handler.__new__(server.Handler)
+        h.server = httpd
+        with mock.patch.object(bridge, "source", lambda: os.path.join(helpers.ROOT, "TS2Tracker.lua")):
+            self.assertTrue(server.Handler._live_link(h, self.game, True))
+            server.Handler._live_link(h, self.game, True)   # (an update of the script already there: not a change)
+            server.Handler._live_link(h, self.game, False)
+        log = self.store.setting(gamechanges._live_key(self.game))
+        self.assertEqual([x["added"] for x in log], [True, False])
+
+
+if __name__ == "__main__":
+    unittest.main()

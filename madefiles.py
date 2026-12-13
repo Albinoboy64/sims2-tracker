@@ -22,6 +22,28 @@ def record_path(data_dir, game):
     return os.path.join(data_dir, "studio", "games", game_id(game), "made", "manifest.json")
 
 
+def all_made(data_dir, game):
+    """(Phase 3.1) Every record Studio kept for this game folder, any place (Downloads, SavedSims, Music) and undone
+    ones too, as dicts with a usable "file" name; [] when there's no record or it can't be read."""
+    if not data_dir or not game:
+        return []
+    path = record_path(data_dir, game)
+    try:
+        if os.path.getsize(path) > MAX_BYTES:
+            return []
+        with open(path, encoding="utf-8") as f:
+            m = json.load(f)
+    except (OSError, ValueError, UnicodeError):
+        return []
+    rows = m.get("made") if isinstance(m, dict) else None
+    out = []
+    for r in rows if isinstance(rows, list) else []:
+        name = r.get("file") if isinstance(r, dict) else None
+        if isinstance(name, str) and name and "/" not in name and "\\" not in name and name not in (".", ".."):
+            out.append(r)
+    return out
+
+
 def made_in_downloads(data_dir, game):
     """{path relative to Downloads, with "/" between folders: {"what", "kind", "made", "sha256"}} for the packages
     Studio made for this game that are still in its Downloads folder by the record (not undone). {} when there's no

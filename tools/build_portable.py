@@ -26,7 +26,7 @@ if "--out" in sys.argv:   # a clean build somewhere else, e.g. for a GitHub rele
     DIST = os.path.abspath(sys.argv[sys.argv.index("--out") + 1])
 OUT = os.path.join(DIST, "Sims 2 Tracker")
 APP_FILES = ["server.py", "pictures.py", "challenges.py", "phone.py", "ccdeps.py", "modchanges.py", "loadorder.py", "ccsources.py", "modarchive.py", "oldcopies.py", "rotimport.py", "qr.py", "db.py", "sims2data.py", "dbpf.py", "face3d.py", "cc.py", "safefile.py", "hoodmap.py", "ccscan.py", "discovery.py", "health.py", "knownmods.py", "xlsx.py", "build_tables.py", "updater.py", "savebackup.py", "hoodversions.py",
-             "gamemods.py", "stability.py", "madefiles.py", "gamefocus.py", "modinstall.py", "bridge.py", "live.py", "TS2Tracker.lua", "ts2gen/__init__.py", "ts2gen/genetics.py", "ts2gen/reference.py", "ts2gen/lxnr.py",
+             "gamemods.py", "stability.py", "madefiles.py", "gamechanges.py", "gamefocus.py", "modinstall.py", "bridge.py", "live.py", "TS2Tracker.lua", "ts2gen/__init__.py", "ts2gen/genetics.py", "ts2gen/reference.py", "ts2gen/lxnr.py",
              "ts2gen/faceinfo.py", "ts2gen/rig.py",
              "index.html", "phone.html"]   # careers.json / wants.json are built from the player's own game on first start
 # (7.83) Studio goes in too, switched on: everything in studio/ the player's copy uses (its code, page, models and
@@ -869,7 +869,7 @@ def run_tests():
     # Seconds each file takes on its own (measured 12 Dec 2026 with another project's tests running, so a little high;
     # test_studio was listed at 1 s but takes about two minutes, which put one group past the time limit). A file not
     # listed counts as half a second. Time a file alone (py -B -m unittest test_x) when it gets much slower.
-    took = {"test_madefiles": 0.1, "test_photomatch": 0.3, "test_writer_prints": 5.0, "test_studio": 123.3, "test_studio_page": 46.4, "test_reader_fuzz": 45.0, "test_server": 33.3,
+    took = {"test_madefiles": 0.1, "test_gamechanges": 0.9, "test_photomatch": 0.3, "test_writer_prints": 5.0, "test_studio": 123.3, "test_studio_page": 46.4, "test_reader_fuzz": 45.0, "test_server": 33.3,
             "test_phone": 28.6, "test_modchanges": 20.5, "test_savedsim": 19.4, "test_ccscan": 18.2,
             "test_versions": 16.4, "test_backups": 15.6, "test_modinstall": 15.5, "test_safer": 14.0,
             "test_recovery": 12.0, "test_tidy": 11.5, "test_live": 11.4, "test_ccsources": 10.9, "test_bigcc": 9.7,

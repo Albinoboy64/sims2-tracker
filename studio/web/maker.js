@@ -627,7 +627,10 @@
   }
   async function put() {
     if (M.busy || !canPut()) return;
-    if (!confirm("Put it in the game? The Sims 2 must be closed. Undo takes it out again.")) return;
+    // (phase 3.2) the last session came close to the game's memory limit: said with the question
+    const w = (await api(`/api/memorypeak?hood=${encodeURIComponent(M.hood)}`).catch(() => null))?.peak?.warn;
+    if (!confirm("Put it in the game? The Sims 2 must be closed. Undo takes it out again." + (w ? `\n\n⚠ ${w}` : ""))) return;
+    if (M.busy) return;
     M.busy = true; M.tab = "game"; M.msg = progHtml(null, "Making it, checking it and saving it"); draw();
     let got;
     try { got = await api("/api/studio/make", ask({small: M.small, name: M.name})); }

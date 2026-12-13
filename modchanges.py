@@ -181,6 +181,26 @@ class Changes:
         st["folder"] = os.path.join(folder, "files")
         return st
 
+    def undone_sets(self, inst, since=0):
+        """(Phase 3.1) The states of this game's change sets undone since then and kept on disk (folders renamed
+        " (undone)": a set the Recycle Bin took isn't there to read), each with "undone_at" (its folder's date)."""
+        out = []
+        try:
+            found = [e for e in os.scandir(self._game_dir(inst)) if e.is_dir() and e.name.endswith(" (undone)")]
+        except OSError:
+            return out
+        for e in found:
+            try:
+                at = e.stat().st_mtime
+                if at < since:
+                    continue
+                st = self._state(e.path)
+            except (OSError, ValueError):
+                continue
+            if isinstance(st, dict):
+                out.append(dict(st, undone_at=at))
+        return out
+
     # ---------- changes
     def _start(self, inst, downloads, progress=None, stop=None):
         folder = self._open_dir(inst)

@@ -872,6 +872,17 @@ shows its description, and Lots shows the neighbourhood's own story.
   file you downloaded yourself. Updates are part of the same change, so **↩
   Undo** and the question after playing cover them too.
 
+### Changes to your game
+
+**Changes to your game** (under Look after) lists, newest first, everything the
+tracker changed in a game's folders: the Downloads check's open change set (set
+aside, Load last, installs and updates, undone together as one set), TS2
+Extender installs, the Live link going in or out, what Studio put in the game
+(colours, make-up, photo Sims, songs) and versions put in the game. Each line
+has its own Undo, the same as where the change was made; a version opens
+Versions & backups instead, since switching back is how a version is undone.
+Undone lines stay, greyed, for 30 days. It only reads each part's own record.
+
 ### Versions & backups
 
 **Versions & backups** (in the side bar, or press **V**) keeps
@@ -1230,6 +1241,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   the still poses are drawn without bones. In Studio's Scene, Stop
   fades back.
 
+- **Changes to your game** starts the Live link's own record with this version: a Live link put in before it is
+  listed from the date of its file, and one taken out before it isn't listed. Downloads change sets you closed
+  with "Everything works" aren't listed, as they can no longer be undone.
+
 - **Game stability** reads only what the game leaves behind. Graphics memory comes from the log the game rewrites
   each time it starts, so it shows the last start. Crashes come from the game's own crash reports
   (`Logs\Sims2Exception <date>.txt`) and, on the Legacy Collection, which writes no such reports, from its crash
@@ -1336,6 +1351,12 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   game's address space below 4 GB (read only; about 5 ms, nothing is read from the game's memory itself). The
   block 64-bit Windows reserves above 2 GB in a program without the 4 GB flag isn't counted; with it left out the
   figure matched Windows' own for a 32-bit program on this PC (331 MB).
+  Since phase 3.2 the tracker also looks every 30 seconds while the game runs and keeps the highest figure of the
+  session for each game (a new session replaces it). Game stability shows it as **Last session**, and Make for the
+  game, a Mod The Sims install or update, putting files back from the archive and TS2 Extender warn when it came
+  within 10% of the limit, with what usually helps: Material Detail at Medium in the game's Options (the research
+  found textures are the biggest use of memory, and Medium loads each at half its width and height), or fewer
+  large custom textures. No session recorded, no warning.
   Object error logs (`Logs\ObjectError_*.txt`; the program holds `ObjectError_%s_t%d.txt`) are written only with
   testingcheats on. Their first six lines are shown as text.
 - How the custom content checker works: it reads each package's index, and the

@@ -1077,6 +1077,17 @@ button.tile:hover { border-color: var(--accent); }
 .cc-bad { color: var(--danger); }
 .cc-changes code { overflow-wrap: anywhere; }
 .cc-change-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+/* Changes to your game (phase 3.1) */
+.chg-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.chg-row { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.chg-what { display: flex; flex-direction: column; min-width: 0; }
+.chg-what b { font-weight: 600; overflow-wrap: anywhere; }
+.chg-at { color: var(--muted); font-size: 0.8125rem; white-space: nowrap; }
+.chg-undone .chg-what b, .chg-undone .chg-at { color: var(--muted); font-weight: 400; }
+.chg-set { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 10px 0; background: var(--panel-2); }
+.chg-set-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.chg-set .chg-row .chg-do:empty { display: none; }
+@media (max-width: 560px) { .chg-row { grid-template-columns: 1fr auto; } .chg-at { grid-column: 1; } }
 .cc-busy { display: flex; gap: 10px; align-items: center; margin: 0 0 12px; }
 .cc-busy .prog { flex: 1; }
 .lo-list { max-height: 46vh; overflow: auto; margin-top: var(--sp2); }
@@ -1811,6 +1822,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
       <button class="rail-item" id="healthBtn" type="button" data-also="health check damage" title="Looks for damage in this neighbourhood's save, without changing anything"><span class="ic-slot" data-ic="shield_checkmark" aria-hidden="true"></span><span class="lbl">Save check</span><span class="badge" id="healthBadge"></span><kbd aria-hidden="true">H</kbd></button>
       <button class="rail-item" id="ccBtn" type="button" data-also="custom content mods cc" title="Check, tidy and update your custom content, with Undo"><span class="ic-slot" data-ic="puzzle_piece" aria-hidden="true"></span><span class="lbl">Downloads check</span><kbd aria-hidden="true">C</kbd></button>
       <button class="rail-item" id="stabBtn" type="button" data-also="crash crashes pink soup unstable graphics memory texture" title="Why the game crashed, pink soup and graphics memory"><span class="ic-slot" data-ic="heart_pulse" aria-hidden="true"></span><span class="lbl">Game stability</span></button>
+      <button class="rail-item" id="chgBtn" type="button" data-also="undo changes installed mods live link made" title="Everything the tracker changed in your game, with Undo"><span class="ic-slot" data-ic="history" aria-hidden="true"></span><span class="lbl">Changes to your game</span></button>
       <button class="rail-item" id="verBtn" type="button" title="Back up, switch to another version, or restore a backup"><span class="ic-slot" data-ic="archive" aria-hidden="true"></span><span class="lbl">Versions &amp; backups</span><kbd aria-hidden="true">V</kbd></button>
     </div>
   </nav>
@@ -4564,7 +4576,7 @@ function renderPanelInner() {
   return ({sim: renderSimPanel, family: renderFamilyPanel, recent: renderRecentPanel, help: renderHelpPanel, settings: renderSettingsPanel,
     health: renderHealthPanel, rels: renderRelsPanel, rotation: renderRotationPanel,
     pictures: renderPicturesPanel, match: renderMatchPanel, guides: renderGuidesPanel, baby: renderBabyPanel, faces: renderFacesPanel,
-    versions: renderVersionsPanel, lots: renderLotsPanel, challenge: renderChallengePanel, today: renderTodayPanel, legacy: () => { panel.kind = "challenge"; panel.tab = "legacy"; renderChallengePanel(); }, live: renderLivePanel})[panel.kind]();
+    versions: renderVersionsPanel, changes: renderChangesPanel, lots: renderLotsPanel, challenge: renderChallengePanel, today: renderTodayPanel, legacy: () => { panel.kind = "challenge"; panel.tab = "legacy"; renderChallengePanel(); }, live: renderLivePanel})[panel.kind]();
 }
 /* Hidden skills and abilities: what the game keeps but doesn't show (and the Personality panel's fitness). */
 function hiddenHtml(s) {
@@ -5693,6 +5705,12 @@ function ccUpdatesHtml() {
   }
   return out ? out + (links.length || ccCheck ? `</div>` : "") : "";
 }
+/* (Phase 3.2) The last play session came within 10% of the game's memory limit: the server's words, shown before
+   anything adds custom content (an update, a put-back, TS2 Extender). Nothing when no session was recorded. */
+async function memWarnHtml(query) {
+  try { const r = await api(`/api/memorypeak?${query}`); return r?.peak?.warn ? `<div class="cc-affects mem-warn">⚠ ${esc(r.peak.warn)}</div>` : ""; }
+  catch { return ""; }
+}
 async function ccUpdateRun(body) {
   try {
     const r = await api("/api/ccupdate", {instance: ccInst, action: "prepare", ...body});
@@ -5712,8 +5730,9 @@ async function ccUpdateRun(body) {
     return toast(u.skipped.length ? `Nothing to install: ${u.skipped.join(" · ")}` : "Nothing to install.", true, 9000);
   }
   const probs = u.problems.length ? `<div class="cc-affects">⚠ <b>The check found ${u.problems.length} new problem${u.problems.length === 1 ? "" : "s"} with the update in:</b><ul>${u.problems.map(f => `<li>${esc(f.detail)}</li>`).join("")}</ul></div>` : `<p>✓ The full check found no new problems with the update in.</p>`;
+  const mem = await memWarnHtml(`instance=${ccInst}`);
   const ok = await ask({title: `Install ${files.length} file${files.length === 1 ? "" : "s"}?`, ok: "Install", danger: !!u.problems.length,
-    html: `<ul class="ask-list">${files.join("")}</ul>${probs}`
+    html: `<ul class="ask-list">${files.join("")}</ul>${probs}${mem}`
       + (u.skipped.length ? `<p class="hint">Not installed: ${esc(u.skipped.join(" · "))}</p>` : "")
       + `<p>The files they replace are set aside first (nothing is deleted), so <b>Undo</b> puts everything back. The game must be closed. When you next close the game, the tracker asks whether everything worked.</p>`});
   if (!ok) { await api("/api/ccupdate", {instance: ccInst, action: "cancel"}).catch(() => {}); ccRefresh(false); return; }
@@ -5761,6 +5780,8 @@ async function ccArchiveClick(e) {
   const t = e.target;
   const restore = t.closest("[data-arch-restore]");
   if (restore) {
+    const mem = await memWarnHtml(`instance=${ccInst}`);
+    if (mem && !await ask({title: "Put it back in Downloads?", ok: "Put back", html: mem})) return true;
     try { const r = await api("/api/ccarchive", {instance: ccInst, action: "archive_restore", id: restore.dataset.archRestore}); toast(`Put back ${r.installed.join(", ")}. Undo is at the top.`); }
     catch (err) { return toast(couldnt("put it back", err), true); }
     try { await api("/api/ccscan", {instance: ccInst}); } catch {}
@@ -5799,7 +5820,7 @@ async function ccArchiveClick(e) {
       return true;
     }
     if (!await ask({title: `Put back ${miss.length} file${miss.length === 1 ? "" : "s"}?`, ok: "Put back",
-        html: `<ul class="ask-list">${list}</ul><p>From the copy of ${esc(bkRes.dataset.bkRestore)}. A file there now with the same name is set aside first, so <b>Undo</b> reverses this too. The game must be closed.</p>`})) return true;
+        html: `<ul class="ask-list">${list}</ul><p>From the copy of ${esc(bkRes.dataset.bkRestore)}. A file there now with the same name is set aside first, so <b>Undo</b> reverses this too. The game must be closed.</p>${await memWarnHtml(`instance=${ccInst}`)}`})) return true;
     try { const r = await api("/api/ccarchive", {instance: ccInst, action: "restore_backup", name: bkRes.dataset.bkRestore}); toast(`Put back ${r.installed.length} file${r.installed.length === 1 ? "" : "s"}.${r.not_put_back?.length ? ` ${r.not_put_back.length} that ${r.not_put_back.length === 1 ? "isn't a package was" : "aren't packages were"} left out.` : ""} Undo is at the top.`); }
     catch (err) { return toast(couldnt("put the files back", err), true); }
     try { await api("/api/ccscan", {instance: ccInst}); } catch {}
@@ -6040,6 +6061,16 @@ function stabMemHtml(m) {
     advice: near ? "Save now, then quit and start the game again: it frees the memory. Fewer custom content files use less." : ""})
     .replace("</div><small", `<p><button class="btn small" type="button" data-stab-mem>Read again</button></p></div><small`);
 }
+/* (Phase 3.2) The last play session's highest memory, kept for each game: the figure the warnings go by. */
+function stabPeakHtml(p) {
+  if (!p) return "";
+  const long = p.start && p.seen > p.start ? Math.round((p.seen - p.start) / 60) : 0;
+  const span = long ? `${stabDay(p.start)}, ${long >= 60 ? `${Math.floor(long / 60)} h ${long % 60} min` : `${long} min`}` : p.start ? stabDay(p.start) : "";
+  return stabRowHtml({id: "memory_peak", level: p.near ? "problem" : "ok", sure: "sure",
+    title: `Last session: the most was ${stabGb(p.mb * 2 ** 20)} of ${p.limit_mb / 1024} GB`,
+    detail: (span ? `Played ${span}. ` : "") + "Make for the game and mod installs warn when this is within 10% of the limit.",
+    advice: p.near ? p.warn.replace(/^.*?crash\. /, "") : ""});
+}
 /* Object error logs (written only with testingcheats on): how many, and each one's first lines as text. */
 function stabObjHtml(list) {
   if (!list?.length) return "";
@@ -6105,7 +6136,7 @@ function ccStabHtml() {
     + `<p class="hint">From the game's own logs and program, and the game fixes you have. Nothing is changed.`
     + (s.running ? " The game is open, so this is what the tracker read before it started." : "") + `</p>`
     + (!s.installed ? `<p class="hint">The tracker couldn't find the game's program for this game folder, so it only read the crash reports.</p>` : "")
-    + stabMemHtml(s.running && s.memory_now) + rows.map(stabRowHtml).join("") + stabCrashHtml(s, s.running) + stabObjHtml(s.object_errors) + `</section>`;
+    + stabMemHtml(s.running && s.memory_now) + stabPeakHtml(s.memory_peak) + rows.map(stabRowHtml).join("") + stabCrashHtml(s, s.running) + stabObjHtml(s.object_errors) + `</section>`;
 }
 function renderCc() {
   const st = ccLast, r = st?.report;
@@ -10878,6 +10909,86 @@ $("#dBody").addEventListener("click", async e => {
   }
 });
 $("#verBtn").onclick = () => openPanel({kind: "versions", home: current});
+/* Changes to your game (phase 3.1): one list, newest first, of what the tracker changed in a game's folders, read
+   from each part's own record. Each line's Undo is that part's own (Downloads' open set is undone as a whole). */
+$("#chgBtn").onclick = () => openPanel({kind: "changes"});
+const CHG_SRC = {downloads: "Downloads check", extender: "TS2 Extender", livelink: "Live link", studio: "Studio", versions: "Versions & backups"};
+function chgHood(inst) { return (hoods.find(h => h.id === current && h.instance === inst) || hoods.find(h => h.instance === inst))?.id || ""; }
+function chgRow(c, i) {
+  const u = c.undo, at = esc(when(c.at));
+  let btn = "";
+  if (c.undone) btn = `<span class="hint">Undone</span>`;
+  else if (u?.needs_studio) btn = `<span class="hint">Switch Studio on to undo it</span>`;
+  else if (u?.kind === "versions") btn = `<button class="btn small" type="button" data-chg-versions="${esc(u.hood)}">Open Versions &amp; backups</button>`;
+  else if (u) btn = `<button class="btn small" type="button" data-chg-undo="${i}">Undo</button>`;
+  return `<li class="chg-row${c.undone ? " chg-undone" : ""}"><div class="chg-what"><b>${esc(c.what)}</b><span class="hint">${esc([CHG_SRC[c.source] || "", c.detail].filter(Boolean).join(" · "))}</span></div>`
+    + `<span class="chg-at">${at}</span><span class="chg-do">${btn}</span></li>`;
+}
+async function renderChangesPanel() {
+  const games = instances.filter(i => !i.hidden);
+  const inst = panel.inst ?? hoods.find(h => h.id === current)?.instance ?? games[0]?.id;
+  panel.inst = inst;
+  const game = instances.find(i => i.id === inst);
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("history")}</span><div class="d-title"><h2 id="dName">Changes to your game</h2><p>${esc(game?.label || game?.path || "")}</p></div>` + closeBtn;
+  $("#dActions").innerHTML = games.length > 1 ? `<select id="chgGame" aria-label="Game">${games.map(i => `<option value="${i.id}"${i.id === inst ? " selected" : ""}>${esc(i.label || i.path)}</option>`).join("")}</select>` : "";
+  setTabs([]);
+  $("#dBody").innerHTML = loadingHtml();
+  const shown = panel;
+  let r;
+  try { r = await api(`/api/gamechanges?instance=${inst}`); }
+  catch (e) { if (panel === shown) $("#dBody").innerHTML = errorCard("Couldn't list the changes", e, () => panel === shown && renderChangesPanel()); return; }
+  if (panel !== shown) return;
+  shown.changes = r.changes;
+  const open = r.changes.map((c, i) => [c, i]).filter(([c]) => c.group === "open"), rest = r.changes.map((c, i) => [c, i]).filter(([c]) => c.group !== "open");
+  let html = `<p class="hint">Everything the tracker changed in this game's folders, newest first. Undo puts each one back. Undone lines stay for 30 days.</p>`;
+  if (r.game) html += `<div class="banner" role="status">⚠ <div>The game is open. Close it before undoing anything.</div></div>`;
+  if (open.length) {
+    const first = Math.min(...open.map(([c]) => c.at));
+    html += `<section class="chg-set"><div class="chg-set-head"><b>Downloads: open change set, started ${esc(when(first))}</b>`
+      + `<span class="chg-do"><button class="btn small" type="button" data-chg-cc>Everything works</button> <button class="btn small" type="button" data-chg-setundo>Undo all ${open.length}</button></span></div>`
+      + `<ul class="chg-list">${open.map(([c, i]) => chgRow(c, i)).join("")}</ul></section>`;
+  }
+  html += rest.length ? `<ul class="chg-list">${rest.map(([c, i]) => chgRow(c, i)).join("")}</ul>`
+    : open.length ? "" : `<div class="empty">The tracker hasn't changed anything in this game yet.</div>`;
+  $("#dBody").innerHTML = html;
+}
+$("#drawer").addEventListener("change", e => { if (e.target.id === "chgGame" && panel?.kind === "changes") { panel.inst = +e.target.value; renderChangesPanel(); } });
+$("#drawer").addEventListener("click", async e => {
+  if (panel?.kind !== "changes") return;
+  const inst = panel.inst, hood = chgHood(inst);
+  const v = e.target.closest("[data-chg-versions]");
+  if (v) return openPanel({kind: "versions", home: v.dataset.chgVersions});
+  if (e.target.closest("[data-chg-cc]")) return openCc(inst);
+  const btn = e.target.closest("[data-chg-undo], [data-chg-setundo]");
+  if (!btn) return;
+  const set = btn.hasAttribute("data-chg-setundo"), c = set ? null : panel.changes?.[+btn.dataset.chgUndo], u = c?.undo;
+  if (!set && !u) return;
+  const what = set ? "every change in the open Downloads set" : `“${c.what}”`;
+  if (!await ask({title: "Undo this change?", ok: "Undo", html: `<p>The tracker puts back ${esc(what)}. The game must be closed.</p>`})) return;
+  btn.disabled = true;
+  try {
+    if (set) {
+      const r = await api("/api/mods", {instance: inst, action: "undo"});
+      toast(`Put back ${r.restored} file${r.restored === 1 ? "" : "s"}` + (r.differences?.length ? `. ${r.differences.join(" · ")}` : ""), !!r.differences?.length, 8000);
+      api("/api/ccscan", {instance: inst}).catch(() => {});
+    } else if (u.kind === "livelink") {
+      fbState[hood] = await api("/api/gamemods", {hood, action: "bridge", on: false});
+      toast("Live link taken out. The game stops using it the next time it starts.");
+      liveLinkChanged(hood); liveRail();
+    } else if (u.kind === "extender") {
+      const r = await api("/api/gamemods", {hood, action: "undo", backup: u.backup});
+      fbState[hood] = r.state;
+      if (!r.ok) throw new Error(r.error || "nothing was changed");
+      toast(r.left?.length ? `Undone, except ${r.left.length} file${r.left.length === 1 ? "" : "s"} changed since` : "Undone: your game is as it was before.", false, 7000);
+      liveLinkChanged(hood); liveRail();
+    } else if (u.kind === "made") {
+      const r = await api(u.route, {hood, file: u.file, ...(u.station ? {station: u.station} : {})});
+      if (r?.error) throw new Error(r.error);
+      toast("Taken out of the game");
+    }
+  } catch (err) { btn.disabled = false; return toast(couldnt("undo it", err), true); }
+  if (panel?.kind === "changes") renderChangesPanel();
+});
 
 /* The result of checking a backup against the neighbourhood as it is now. */
 function backupCheckHtml(r, made) {
@@ -13128,7 +13239,8 @@ async function gmDoIt() {
     + (st.warn ? `<br><small class="hint">Left off for a copy TS2 Extender hasn't been tried with, so you know which one to blame if the game won't start. Add it later from the Live panel.</small>` : "") + `</p>`
     + (plan.needs_admin ? `<p>The game is in a protected folder, so <b>Windows will ask for permission</b>. The prompt names Python, the program the tracker runs on.</p>` : "")
     + (plan.rpc ? `<p>From now on, start the game the normal way (EA app, Steam or its shortcut), not with Sims2RPC.exe.</p>` : "")
-    + `<p class="hint">Everything replaced or set aside is backed up first, and Undo in the Live panel takes it all out. Keep the game closed until it's done.</p>`;
+    + `<p class="hint">Everything replaced or set aside is backed up first, and Undo in the Live panel takes it all out. Keep the game closed until it's done.</p>`
+    + await memWarnHtml(`hood=${encodeURIComponent(hood)}`);
   const onChange = e => { if (e.target.name === "gmLoader") loader = e.target.value; if (e.target.id === "gmBridge") addBridge = e.target.checked; };
   document.addEventListener("change", onChange);
   const yes = await ask({title: `${verb} TS2 Extender ${plan.version}?`, html, ok: `${verb} now`, no: "Cancel"});
@@ -13473,7 +13585,7 @@ document.addEventListener("click", e => { if (!$("#exportMenu").hidden && !e.tar
 /* The open window's tabs, listed under its place in the rail as well. */
 const KIND_BTN = {legacy: "chalBtn", today: "todayBtn", live: "liveBtn", rotation: "rotBtn", birthdays: "bdayBtn", recent: "recentBtn", challenge: "chalBtn", rels: "relBtn",
   baby: "babyBtn", faces: "facesBtn", match: "partnerBtn", pictures: "picsBtn", guides: "guidesBtn", lots: "mapBtn", famous: "guidesBtn",
-  health: "healthBtn", versions: "verBtn", settings: "settingsBtn", help: "helpBtn"};
+  health: "healthBtn", versions: "verBtn", changes: "chgBtn", settings: "settingsBtn", help: "helpBtn"};
 const VIEW_BTN = {map: "mapBtn", tree: "treeBtn", stats: "statsBtn", cc: "ccBtn"};
 function syncRail() {
   for (const el of $("#rail").querySelectorAll(".rail-tabs")) el.remove();
@@ -13539,7 +13651,7 @@ new MutationObserver(noticesUpdate).observe($("#notices"), {childList: true, sub
 let navStack = [], navBack = false;
 const NAV_NAME = {legacy: "Legacy", sim: "the Sim", family: "the household", today: "Today", rotation: "Rotation", recent: "the Timeline",
   challenge: "the challenge", rels: "Relationships", baby: "Babies", faces: "Faces", match: "Find a partner", pictures: "the Album",
-  guides: "Guides", lots: "Lots", health: "the Save check", versions: "Versions & backups", settings: "Settings", help: "Help",
+  guides: "Guides", lots: "Lots", health: "the Save check", versions: "Versions & backups", changes: "Changes to your game", settings: "Settings", help: "Help",
   map: "the map", tree: "the family tree", stats: "Stats", cc: "the Downloads check"};
 function navName(p) {
   const k = p.panel ? p.panel.kind : p.view, pn = p.panel || {};

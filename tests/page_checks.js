@@ -3646,6 +3646,56 @@
         ok(!/<img/.test(describe(c)), "unescaped in " + c.field + ": " + describe(c));
     });
 
+    await check("phase 3.1: Changes to your game lists each part's changes, with their own Undo", async () => {
+      await closeAll();
+      const real = window.api, inst = hoods.find(h => h.id === current).instance, sent = [], n = Date.now() / 1000, bad = `<img src=x onerror="window.__pwned=1">`;
+      const list = [{at: n - 60, source: "downloads", what: "Set aside " + bad, detail: "", undo: null, undone: null, group: "open"},
+                    {at: n - 120, source: "downloads", what: "Installed b.package", detail: "", undo: null, undone: null, group: "open"},
+                    {at: n - 3600, source: "studio", what: "Make-up: Rosy put in the game", detail: "", undo: {kind: "made", route: "/api/studio/recolour/undo", file: "r.package"}, undone: null},
+                    {at: n - 7200, source: "studio", what: "Photo Sim Ann saved for Create-a-Sim", detail: "", undo: {kind: "made", needs_studio: true}, undone: null},
+                    {at: n - 9000, source: "livelink", what: "Live link put in", detail: "", undo: {kind: "livelink"}, undone: null},
+                    {at: n - 9900, source: "versions", what: "Here: Put in your game: v2", detail: "", undo: {kind: "versions", hood: current}, undone: null},
+                    {at: n - 99999, source: "studio", what: "Song x added to the radio", detail: "", undo: null, undone: n - 9999}];
+      window.api = async (p, b) => p.startsWith("/api/gamechanges?") ? {changes: list, game: false}
+        : ["/api/studio/recolour/undo", "/api/mods", "/api/gamemods", "/api/ccscan"].includes(p) ? (sent.push([p, b]), p === "/api/mods" ? {restored: 2, differences: []} : p === "/api/gamemods" ? {state: fbState[current]} : {ok: true}) : real(p, b);
+      try {
+        ok(q("#chgBtn")?.closest(".rail-group")?.contains(q("#verBtn")), "the button sits under Look after");
+        q("#chgBtn").click();
+        await until(() => q("#dBody .chg-list"), "the list");
+        eq(qa("#dBody .chg-set .chg-row").length, 2, "the open Downloads set is one group");
+        ok(/Undo all 2/.test(q("#dBody [data-chg-setundo]").textContent), "undone as a whole");
+        ok(!window.__pwned && q("#dBody").textContent.includes("<img"), "names are shown as text");
+        ok(/Switch Studio on to undo it/.test(q("#dBody").textContent), "a Studio line says how to undo it with Studio off");
+        ok(q("#dBody .chg-undone") && /Undone/.test(q("#dBody .chg-undone").textContent), "an undone line stays, greyed");
+        ok(q(`#dBody [data-chg-versions="${current}"]`), "a version opens Versions & backups instead of an Undo");
+        q("#dBody [data-chg-undo='2']").click();
+        await until(() => q("#askOk"), "asked first");
+        q("#askOk").click();
+        await until(() => sent.length, "the Studio undo sent");
+        eq(sent[0][0], "/api/studio/recolour/undo", "Studio's own route");
+        eq(sent[0][1].file, "r.package", "for that file");
+        eq(sent[0][1].hood, hoods.find(h => h.id === current && h.instance === inst).id, "for a neighbourhood of that game");
+      } finally { window.api = real; await closeAll(); }
+    });
+
+    await check("phase 3.2: the memory warning shows only when the last session came close", async () => {
+      const real = window.api;
+      let peak = null;
+      window.api = async (p, b) => p.startsWith("/api/memorypeak?") ? {peak} : real(p, b);
+      try {
+        eq(await memWarnHtml("instance=1"), "", "no session recorded: nothing");
+        peak = {mb: 3000, limit_mb: 4096, near: false, warn: null, start: 1e9, seen: 1e9 + 3600};
+        eq(await memWarnHtml("instance=1"), "", "well under the limit: nothing");
+        peak = {mb: 3790, limit_mb: 4096, near: true, warn: "Last time you played, the game reached 3.7 of its 4 GB. More custom content can make it crash. What usually helps: <b>x</b>", start: 1e9, seen: 1e9 + 7800};
+        const h = await memWarnHtml("instance=1");
+        ok(/^<div class="cc-affects mem-warn">⚠ Last time you played/.test(h) && h.includes("&lt;b&gt;"), "the server's words, as text");
+        const row = stabPeakHtml(peak);
+        ok(/Last session: the most was 3\.7 GB of 4 GB/.test(row) && /2 h 10 min/.test(row), "Game stability's Last session line");
+        ok(/What usually helps/.test(row) && !/can make it crash/.test(row), "with the advice, not the warning twice");
+        eq(stabPeakHtml(null), "", "no line without a session");
+      } finally { window.api = real; }
+    });
+
     await check("Game stability: Downloads check section, Today card, Save check line and side bar", async () => {
       await closeAll();
       const real = window.api, inst = hoods.find(h => h.id === current).instance, folder = current.split("~")[1], seen = [];

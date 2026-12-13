@@ -732,6 +732,33 @@ class Route(unittest.TestCase):
                 got = self.call("GET", f"/api/stability?instance={self.case.inst}")[1]
             self.assertIsNone(got["memory_now"], "another edition's game is the one running")
 
+    def test_the_last_sessions_memory_peak_is_kept(self):
+        """(Phase 3.2) The watcher keeps the highest memory of each play session per game folder; a new session
+        replaces it; the stability answer and /api/memorypeak give it, near within 10% of the limit."""
+        from unittest import mock
+        import server
+        prog = os.path.join(self.install, "EP9", "TSBin", "Sims2EP9.exe")
+        w = self.httpd.app.watcher
+        self.assertIsNone(self.call("GET", f"/api/memorypeak?instance={self.case.inst}")[1]["peak"], "no session: no warning")
+        mem = [3000]
+        with mock.patch.object(server, "running_game_process", lambda: (1000.4, prog, 4242)), \
+                mock.patch.object(S, "process_memory", lambda pid: mem[0]):
+            for t, mb in ((100, 3000), (110, 3800), (140, 3800), (170, 3500)):
+                mem[0] = mb
+                w._note_memory(t)
+            peak = self.call("GET", f"/api/memorypeak?instance={self.case.inst}")[1]["peak"]
+            self.assertEqual((peak["mb"], peak["limit_mb"], peak["near"], peak["start"]), (3800, 4096, True, 1000))
+            self.assertTrue(peak["warn"].startswith("Last time you played, the game reached 3.7 of its 4 GB."), peak["warn"])
+            self.assertIn("Material Detail to Medium", peak["warn"])
+            self.assertEqual(self.call("GET", f"/api/stability?instance={self.case.inst}")[1]["memory_peak"]["mb"], 3800)
+        with mock.patch.object(server, "running_game_process", lambda: (2000.0, prog, 4343)), \
+                mock.patch.object(S, "process_memory", lambda pid: 1200):
+            w._note_memory(400)
+        peak = self.call("GET", f"/api/memorypeak?instance={self.case.inst}")[1]["peak"]
+        self.assertEqual((peak["mb"], peak["near"], peak["warn"]), (1200, False, None), "the next session replaces the last one's figure")
+        self.assertEqual(self.call("GET", "/api/memorypeak?instance=x")[0], 400)
+        self.assertIsNone(self.call("GET", "/api/memorypeak?instance=999")[1]["peak"])
+
 
 class ObjectErrors(unittest.TestCase):
     def setUp(self):

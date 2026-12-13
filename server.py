@@ -64,6 +64,7 @@ import savebackup
 import sims2data
 import madefiles
 import stability
+import gamechanges
 import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
@@ -160,6 +161,34 @@ def running_game():
     """(start time, program path) of the running Sims 2 (the first started, if two are), or None."""
     got = running_game_process()
     return got[:2] if got else None
+
+
+def memory_peak_key(install):
+    """(Phase 3.2) The settings key of a game folder's last session memory peak."""
+    return "memory_peak:" + os.path.normcase(os.path.realpath(install))
+
+
+def memory_peak(store, install):
+    """(Phase 3.2) The last play session's highest memory for a game folder: {"mb", "limit_mb", "near" (within 10% of
+    the limit, the stability check's NEAR_LIMIT), "start", "seen"} or None when no session has been recorded."""
+    rec = store.setting(memory_peak_key(install)) if install else None
+    if not isinstance(rec, dict) or not rec.get("mb") or not rec.get("limit_mb"):
+        return None
+    near = rec["mb"] >= rec["limit_mb"] * stability.NEAR_LIMIT
+    return {"mb": rec["mb"], "limit_mb": rec["limit_mb"], "near": near, "start": rec.get("start"), "seen": rec.get("seen"),
+            "warn": memory_warning(rec["mb"], rec["limit_mb"]) if near else None}
+
+
+def _gb(mb):
+    return f"{mb / 1024:.1f}".removesuffix(".0")
+
+
+def memory_warning(mb, limit_mb):
+    """(Phase 3.2) The words every warning uses (Make for the game, mod installs, TS2 Extender): the advice is from
+    research E10, where textures are the biggest use of memory and Material Detail at Medium halves each side."""
+    return (f"Last time you played, the game reached {_gb(mb)} of its {_gb(limit_mb)} GB. More custom content can make "
+            "it crash. What usually helps: set Material Detail to Medium in the game's Options (textures then take "
+            "about a quarter of the memory), or take out large custom textures.")
 
 
 def running_game_process():
@@ -953,6 +982,35 @@ class Watcher(threading.Thread):
             self.store.set_setting("update_checked", now)
         threading.Thread(target=self._update_check, daemon=True, name="update-check").start()
 
+    MEMORY_EVERY = 30   # seconds between two looks at the running game's memory for its session peak
+
+    def _note_memory(self, now):
+        """(Phase 3.2) The highest memory the running game reaches in this session, kept for its game folder
+        (memory_peak), asked of Windows every 30 seconds while it runs (a few milliseconds; nothing runs inside the
+        game). A new session replaces the last one's figure when it's first read; the record is written when the
+        figure rises, and otherwise every 5 minutes to keep its last-seen time."""
+        if now - getattr(self, "_mem_checked", 0) < self.MEMORY_EVERY:
+            return
+        self._mem_checked = now
+        proc = running_game_process()
+        mb = stability.process_memory(proc[2]) if proc else None
+        root = stability.game_root(proc[1]) if proc else None
+        if mb is None or not root:
+            return
+        laa = self.__dict__.setdefault("_mem_laa", {})
+        if proc[1] not in laa:
+            laa[proc[1]] = stability.large_address_aware(proc[1])
+        key = memory_peak_key(root)
+        rec = self.store.setting(key) or {}
+        start = round(proc[0])
+        if rec.get("start") != start:
+            rec = {"start": start, "mb": 0, "written": 0}
+        higher = mb > rec.get("mb", 0)
+        rec.update(mb=max(mb, rec.get("mb", 0)), limit_mb=4096 if laa[proc[1]] else 2048, seen=round(now))
+        if higher or now - rec.get("written", 0) >= 300:
+            rec["written"] = round(now)
+            self.store.set_setting(key, rec)
+
     def _launch_update_check(self):
         """(7.69) The check at start, on its own timer: the regular jobs only run after the first read of every
         save, which can take minutes on a big or slow neighbourhood."""
@@ -988,6 +1046,11 @@ class Watcher(threading.Thread):
             self._bridge_notes()
         except Exception:  # noqa: BLE001
             log_once("bridge notes", "Couldn't read notes from the tracker bridge")
+        if self.game_running:
+            try:
+                self._note_memory(now)
+            except Exception:  # noqa: BLE001
+                log_once("memory peak", "Couldn't note the game's memory")
         if self.game_running and getattr(self, "app", None) is not None:
             try:   # Live with no page open: want.txt and the last visit kept current (audit 7.56)
                 self.app.live_view()
@@ -2103,11 +2166,11 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if action == "bridge":
                 if body["on"]:
-                    if not bridge.install(state["location"]):
+                    if not self._live_link(state["location"], True):
                         return self._send(409, {"error": "Couldn't add the Live link: a different file called TS2Tracker.lua "
                                                          "is already in the game's Lua folder. Move it somewhere else first, then try again."})
                 else:
-                    bridge.remove(state["location"])
+                    self._live_link(state["location"], False)
                 return self._send(200, self._first_born(hood))
             if action == "finish":
                 res = mi.finish_pending()
@@ -2133,7 +2196,7 @@ class Handler(BaseHTTPRequestHandler):
                                            {"version": plan["version"], "edition": plan["edition"], "files": res["files"],
                                             "backup": res["backup"], "date": time.time()})
                     if body.get("bridge"):
-                        bridge.install(state["location"])
+                        self._live_link(state["location"], True)
                     gamemods._cache.clear()
                 return self._send(200, {**res, "state": self._first_born(hood)})
             name = str(body.get("backup") or "")
@@ -2142,7 +2205,7 @@ class Handler(BaseHTTPRequestHandler):
                 rec = self.store.setting(gamemods.record_key(state["install"]))
                 if rec and rec.get("backup") == name:
                     self.store.set_setting(gamemods.record_key(state["install"]), None)
-                    bridge.remove(state["location"])
+                    self._live_link(state["location"], False)
                 gamemods._cache.clear()
             return self._send(200, {**res, "state": self._first_born(hood)})
         except ValueError as e:
@@ -3470,7 +3533,46 @@ class Handler(BaseHTTPRequestHandler):
                 self.app.stab_last[inst_id] = out
             now_mem = self._stab_memory(inst, out.get("laa")) if running else None
         return 200, {**out, "running": running, "memory_now": now_mem,
+                     "memory_peak": memory_peak(self.store, face3d.install_for(inst["path"])),
                      "seen": self.store.setting(f"stability_seen:{inst_id}")}
+
+    def _live_link(self, user_dir, on):
+        """(Phase 3.1) Put the Live link in (on) or take it out, noting a real change for Changes to your game (an
+        update of a script already there isn't one). bridge.install's answer: False if a foreign file blocks it."""
+        was = bridge.installed(user_dir)
+        ok = bridge.install(user_dir) if on else bridge.remove(user_dir)
+        if ok is not False and bridge.installed(user_dir) != was:
+            gamechanges.note_live_link(self.store, user_dir, on)
+        return ok
+
+    def _game_changes(self, qs):
+        """(Phase 3.1) GET /api/gamechanges?instance=<id>: {"changes": gamechanges.gather, "game": running} for one
+        game folder, read from each part's own record."""
+        try:
+            inst_id = int(qs.get("instance", [""])[0])
+        except ValueError:
+            return 400, {"error": "bad request"}
+        inst = next((i for i in self.store.instances() if i["id"] == inst_id), None)
+        if not inst:
+            return 404, {"error": "That game folder isn't known to the tracker."}
+        got = gamechanges.gather(self.store, self.watcher.data_dir, inst_id, inst["path"], face3d.install_for(inst["path"]),
+                                 self.app.changes, self.app.modinstall, bool(STUDIO))
+        return 200, {"changes": got, "game": bool(self.watcher.game_running or game_start_time() is not None)}
+
+    def _memory_peak(self, qs):
+        """(Phase 3.2) GET /api/memorypeak?hood=<key> or ?instance=<id>: {"peak": memory_peak or None} for the game
+        that plays it, so Make for the game and the installers can warn before adding more."""
+        location = None
+        if qs.get("hood"):
+            hood_dir = self.watcher.hood_path(qs["hood"][0])
+            location = os.path.dirname(os.path.dirname(hood_dir)) if hood_dir else None
+        elif qs.get("instance"):
+            try:
+                inst_id = int(qs["instance"][0])
+            except ValueError:
+                return 400, {"error": "bad request"}
+            location = next((i["path"] for i in self.store.instances() if i["id"] == inst_id), None)
+        return 200, {"peak": memory_peak(self.store, face3d.install_for(location)) if location else None}
 
     STAB_MEM_EVERY = 30   # seconds between two looks at the running game's memory
 
@@ -3890,6 +3992,12 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     return self._send(400, {"error": "bad request"})
                 code, body = self._cc_status(inst_id)
+                return self._send(code, body)
+            if path == "/api/gamechanges":   # (phase 3.1) Changes to your game, from each part's own record
+                code, body = self._game_changes(qs)
+                return self._send(code, body)
+            if path == "/api/memorypeak":   # (phase 3.2) the last session's memory peak, for the warnings
+                code, body = self._memory_peak(qs)
                 return self._send(code, body)
             if path == "/api/stability":   # game stability: graphics memory, pink soup fix, crashes (read only)
                 try:

@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Phase 3 mock-ups: changes, memory warning, Live link in Scene</title>
+<style>
+:root { --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; --bg: #f3f3f3; --panel: #fff; --panel-2: #fbfbfb;
+  --ink: #1b1b1b; --muted: #5c5c5c; --line: #e0e0e0; --accent: #237a34; --accent-strong: #1b6e2c; --accent-soft: #e5f4e8;
+  --warn: #b54708; --warn-soft: #fff3e2; --radius: 8px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: .875rem/1.45 var(--font); }
+main { max-width: 980px; margin: 0 auto; padding: 24px 20px 60px; }
+h1 { font-size: 1.5rem; margin: 0 0 4px; font-weight: 600; }
+h2 { font-size: 1.25rem; margin: 40px 0 4px; font-weight: 600; }
+.note { color: var(--muted); max-width: 80ch; margin: 4px 0 14px; }
+.frame { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; }
+.btn { display: inline-flex; align-items: center; border: 1px solid #d1d1d1; background: var(--panel); border-radius: 4px; padding: 4px 10px;
+  font: inherit; color: var(--ink); white-space: nowrap; cursor: default; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.link { border: 0; background: none; color: var(--accent-strong); padding: 4px 6px; }
+.row { display: grid; grid-template-columns: 8.5em 1fr auto; gap: 12px; align-items: start; padding: 9px 0; border-top: 1px solid var(--line); }
+.row:first-of-type { border-top: 0; }
+.row .when { color: var(--muted); }
+.row .from { color: var(--muted); font-size: .8rem; }
+.row p { margin: 1px 0; }
+.row.undone { color: var(--muted); }
+.set { border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 12px 8px; margin: 6px 0 10px; background: var(--panel-2); }
+.set .head { display: flex; gap: 8px; align-items: center; padding: 6px 0; flex-wrap: wrap; }
+.set .head b { margin-right: auto; }
+.set .row { grid-template-columns: 8.5em 1fr; }
+.banner { padding: 10px 14px; border-radius: var(--radius); background: var(--warn-soft); color: var(--warn); margin: 10px 0; }
+.banner p { margin: 2px 0; }
+.dialog { max-width: 520px; background: var(--panel); border-radius: 12px; box-shadow: 0 16px 40px rgba(0,0,0,.18), 0 0 4px rgba(0,0,0,.1); padding: 20px 22px; }
+.dialog h3 { margin: 0 0 8px; font-size: 1.1rem; font-weight: 600; }
+.dialog .end { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+.side { display: grid; grid-template-columns: 1fr 300px; gap: 16px; }
+.pane { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+.pane h4 { margin: 0 0 6px; font-size: .95rem; }
+.pane label { display: block; margin: 8px 0 2px; }
+.pane select { font: inherit; padding: 3px 6px; width: 100%; }
+.small { font-size: .8rem; color: var(--muted); }
+.tag { display: inline-block; font-size: .78rem; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-strong); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.qs { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 18px; }
+.qs li { margin: 6px 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>Phase 3 mock-ups</h1>
+<p class="note">Three new things to look at before they're built: the list of changes to your game, the memory warning,
+and the Live link in Scene. Questions for you are at the end of each part.</p>
+
+<!-- ============================================================ 3.1 -->
+<h2>1. Changes to your game</h2>
+<p class="note">A new button under Look after, beside Downloads check and Versions &amp; backups. One list, newest first,
+of everything the tracker has changed in your game. Each part keeps its own Undo, as it does today; this list just puts
+them in one place.</p>
+<div class="frame">
+  <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+    <h3 style="margin:0;font-size:1.1rem;font-weight:600">Changes to your game</h3>
+    <span class="small">The Sims 2 Legacy</span>
+  </div>
+  <p class="note" style="margin-top:4px">Everything the tracker changed in this game's folders, newest first. Undo puts each one back. The game must be closed.</p>
+
+  <div class="set">
+    <div class="head"><b>Downloads: open change set, started today at 9:02 pm</b>
+      <button class="btn">Everything works</button><button class="btn">Undo all 4</button></div>
+    <div class="row"><span class="when">Today 9:14 pm</span><div><p>Set aside 3 files</p><p class="from">Before you played: "Better hair 2" and 2 more</p></div></div>
+    <div class="row"><span class="when">Today 9:02 pm</span><div><p>Installed "Pose box 3" from Mod The Sims</p><p class="from">An update, replacing the older copy (kept)</p></div></div>
+  </div>
+
+  <div class="row"><span class="when">12 Dec 8:40 pm</span><div><p>Rosy blush (make-up) put in the game</p><p class="from">Studio, Make for the game · Downloads\Sims 2 Tracker made</p></div><button class="btn">Undo</button></div>
+  <div class="row"><span class="when">12 Dec 8:31 pm</span><div><p>Photo Sim "Grace Hart" saved for Create-a-Sim</p><p class="from">Studio · SavedSims</p></div><button class="btn">Undo</button></div>
+  <div class="row"><span class="when">11 Dec 7:05 pm</span><div><p>Live link put in</p><p class="from">Documents\…\Lua\TS2Tracker.lua · reads the game while you play</p></div><button class="btn">Undo</button></div>
+  <div class="row"><span class="when">11 Dec 7:04 pm</span><div><p>TS2 Extender 0.9.1 installed</p><p class="from">4 files in the game folder, the old ones backed up</p></div><button class="btn">Undo</button></div>
+  <div class="row"><span class="when">10 Dec 6:20 pm</span><div><p>Switched Pleasantview to "Before the wedding"</p><p class="from">Versions &amp; backups · the version you had is stored in the tracker</p></div><button class="btn link">Open Versions &amp; backups</button></div>
+  <div class="row undone"><span class="when">9 Dec 5:12 pm</span><div><p>Song "Night drive" added to the stereo's Pop station</p><p class="from">Studio · undone 9 Dec 5:40 pm</p></div><span></span></div>
+</div>
+<div class="qs">
+<p><b>How each kind works</b> (nothing new about how Undo itself works):</p>
+<ul>
+  <li><b>Downloads changes</b> (set aside, Load last, installs and updates) are kept as one open set, as today. The set is undone as a whole, so the list shows it as one block with its changes inside it.</li>
+  <li><b>Studio items</b> (make-up, recolours, eye colours, photo Sims, songs) each have their own Undo. If Studio is switched off, the line stays and says "Switch Studio on to undo it".</li>
+  <li><b>TS2 Extender</b> and the <b>Live link</b> each have their own Undo. The Live link gets a record of its own from now on (it had none), so earlier installs show from the date the file was made.</li>
+  <li><b>Versions</b> have no Undo: switching back is how you reverse one, so the line opens Versions &amp; backups.</li>
+  <li>Downloads sets you marked "Everything works" are finished and aren't listed. Undone lines stay, greyed, for 30 days.</li>
+</ul>
+<p><b>Questions</b></p>
+<ol>
+  <li>Is a button of its own under Look after the right place, or should it be a section at the top of Downloads check?</li>
+  <li>Should undone lines stay for 30 days, or leave the list straight away?</li>
+</ol>
+</div>
+
+<!-- ============================================================ 3.2 -->
+<h2>2. The memory warning</h2>
+<p class="note">While the game runs, the tracker notes how much memory it uses (every 30 seconds, as Game stability's
+reading does) and keeps the highest figure of each session, per game. Make for the game and every mod install warn when
+the last session came within 10% of the limit. The Legacy Collection's limit is 4 GB; an older copy without the large-memory
+setting has 2 GB. With no session recorded yet, nothing is shown.</p>
+<div class="two">
+  <div class="dialog">
+    <h3>Put it in the game?</h3>
+    <p>Rosy blush goes into Downloads\Sims 2 Tracker made. The Sims 2 must be closed. Undo takes it out again.</p>
+    <div class="banner">
+      <p><b>⚠ Last time you played, the game reached 3.7 of its 4 GB.</b> More custom content can make it crash.</p>
+      <p>What usually helps: set Material Detail to Medium in the game's Options (textures then take about a quarter of the memory), or take out large custom textures.</p>
+    </div>
+    <div class="end"><button class="btn">Cancel</button><button class="btn primary">Put it in the game</button></div>
+  </div>
+  <div class="dialog">
+    <h3>Install this update?</h3>
+    <p>"Pose box 3" replaces the copy in Downloads. The old one is kept, and Undo puts it back. The game must be closed.</p>
+    <div class="banner">
+      <p><b>⚠ Last time you played, the game reached 3.7 of its 4 GB.</b> More custom content can make it crash.</p>
+      <p>What usually helps: set Material Detail to Medium in the game's Options, or take out large custom textures.</p>
+    </div>
+    <div class="end"><button class="btn">Cancel</button><button class="btn primary">Install</button></div>
+  </div>
+</div>
+<div class="frame" style="margin-top:14px">
+  <p style="margin:0"><b>In Game stability</b>, under the reading taken now, one more line:</p>
+  <div class="row" style="border-top:1px solid var(--line);margin-top:8px"><span class="when">Last session</span><div><p>The highest the game reached was 3.7 of its 4 GB (13 Dec, 2 h 10 min).</p><p class="from">Kept for each game. Make for the game and mod installs warn when this is within 10% of the limit.</p></div><span></span></div>
+</div>
+<div class="qs">
+<p><b>Where the advice comes from:</b> the research found that textures are the biggest use of memory, that Legacy sets every detail option to High by default, and that Material Detail at Medium loads every texture at half the width and height.</p>
+<p><b>Question</b></p>
+<ol start="3">
+  <li>Is the wording right? It's the same in all the places it shows: Make for the game, a Mod The Sims install or update, putting back from the archive, and TS2 Extender.</li>
+</ol>
+</div>
+
+<!-- ============================================================ 3.3 -->
+<h2>3. The Live link in Scene</h2>
+<p class="note">When the game is on a lot with the Live link in, Scene can follow it. When the game isn't running,
+Scene works as it does today with its own light, sky and dance settings.</p>
+<div class="side">
+  <svg viewBox="0 0 640 380" style="width:100%;border-radius:8px;border:1px solid var(--line)" role="img" aria-label="A sketch of Scene following the game on a snowy winter night">
+    <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d2440"/><stop offset="1" stop-color="#3b4670"/></linearGradient></defs>
+    <rect width="640" height="260" fill="url(#sky)"/>
+    <rect y="250" width="640" height="130" fill="#dfe5ee"/>
+    <polygon points="140,250 140,160 230,105 320,160 320,250" fill="#7b6a5a"/>
+    <polygon points="128,165 230,98 332,165 322,170 230,111 138,170" fill="#f4f6fa"/>
+    <rect x="170" y="190" width="34" height="28" fill="#f2d48a"/><rect x="250" y="190" width="34" height="28" fill="#f2d48a"/>
+    <rect x="215" y="205" width="26" height="45" fill="#4a3c30"/>
+    <g fill="#5a4a6a"><ellipse cx="420" cy="292" rx="16" ry="6" fill="#c3cad6"/><rect x="410" y="215" width="20" height="74" rx="8"/><circle cx="420" cy="203" r="12" fill="#c99b7c"/></g>
+    <g fill="#3f6a8a"><ellipse cx="470" cy="296" rx="16" ry="6" fill="#c3cad6"/><rect x="460" y="222" width="20" height="70" rx="8"/><circle cx="470" cy="210" r="12" fill="#8a6248"/></g>
+    <rect x="455" y="180" width="30" height="3" fill="#237a34"/>
+    <g fill="#fff" opacity=".9">
+      <circle cx="40" cy="30" r="2"/><circle cx="90" cy="80" r="1.6"/><circle cx="150" cy="40" r="2"/><circle cx="210" cy="70" r="1.5"/><circle cx="260" cy="30" r="2"/>
+      <circle cx="330" cy="90" r="1.8"/><circle cx="380" cy="40" r="2"/><circle cx="430" cy="100" r="1.5"/><circle cx="500" cy="50" r="2"/><circle cx="560" cy="90" r="1.7"/>
+      <circle cx="610" cy="40" r="2"/><circle cx="60" cy="150" r="1.6"/><circle cx="120" cy="200" r="2"/><circle cx="360" cy="170" r="1.8"/><circle cx="540" cy="160" r="2"/>
+      <circle cx="600" cy="210" r="1.6"/><circle cx="390" cy="240" r="2"/><circle cx="80" cy="235" r="1.7"/><circle cx="500" cy="230" r="1.5"/><circle cx="30" cy="100" r="1.8"/>
+    </g>
+    <text x="12" y="368" font-family="Segoe UI, sans-serif" font-size="12" fill="#5c5c5c">Sketch: winter night with heavy snow. Snow lies on the ground and roofs; the selected Sim is outlined in green.</text>
+  </svg>
+  <div class="pane">
+    <h4>The game <span class="tag">Live link</span></h4>
+    <p style="margin:0">Pleasant household at home · 9:40 pm · winter, heavy snow</p>
+    <label><input type="checkbox" checked> Follow the game's light, sky and weather</label>
+    <p class="small" style="margin:2px 0 0">The game's own light for the time of day, season and cloud.</p>
+    <label for="l">Light</label>
+    <select id="l"><option>As in the game (night)</option><option>As the game lights portraits</option><option>Daylight</option><option>Sunset</option><option>Night, with a lamp</option></select>
+    <label for="w">Weather</label>
+    <select id="w"><option>As in the game (heavy snow)</option><option>None</option><option>Light rain</option><option>Heavy rain</option><option>Light snow</option><option>Heavy snow</option></select>
+    <label for="d">Dance skill</label>
+    <select id="d"><option>Each Sim's own, from the save</option><option>0 for everyone</option><option>5 for everyone</option><option>10 for everyone</option></select>
+    <p class="small" style="margin:6px 0 0">A Sim whose Energy is under 25 dances with the game's tired face.</p>
+    <p style="margin:10px 0 0"><button class="btn">Bring in the Pleasant household</button></p>
+  </div>
+</div>
+<div class="qs">
+<p><b>How it behaves</b></p>
+<ul>
+  <li><b>Opening Scene</b> while the game is on a lot starts a new scene with the household being played, on their lot, with the Sim you have selected in the game chosen. A scene you already had open is left alone and offers "Bring in the Pleasant household" instead.</li>
+  <li><b>Light and sky</b> use the game's own lighting states, not a colour for every hour: the game has day, spring, autumn, winter, overcast and night (plus a holiday night), picked by the hour (7 am to 6:59 pm is day), the season and cloud. Changes fade over about 100 seconds, as the game's do.</li>
+  <li><b>Rain and snow</b> fall as light, heavy or torrential, with a fixed number of drops so it stays at 30 frames a second or more on the Light quality setting. Snow lies on the ground and roofs at the game's two depths (light and heavy). This needs a new reading from the Live link (how deep the snow is), so the game must be restarted once after the update, as with earlier Live link updates.</li>
+  <li><b>Dance skill:</b> each Sim dances at their own skill from the save. The numbers stay as a setting for everyone.</li>
+  <li><b>Energy:</b> a dancing Sim with Energy under 25 shows the game's tired face, the same test the game uses.</li>
+  <li><b>Checking:</b> the light is compared with Legacy screenshots at 4 times of day. That needs you at the PC for a short sitting.</li>
+</ul>
+<p><b>Questions</b></p>
+<ol start="4">
+  <li>Should a new Scene start with the played household by itself, or only when you press "Bring in the Pleasant household"?</li>
+  <li>Can we have a short Legacy sitting for the 4 screenshots (morning, afternoon, evening, night, ideally one with snow)? Everything else is built meanwhile.</li>
+</ol>
+</div>
+
+<!-- ============================================================ 3.4 -->
+<h2>4. Add to my video (no mock-up needed, for information)</h2>
+<p class="note">The Photo studio was retired in Part 7, when Scene replaced it. The tracker's own 3D view that still
+plays animations is the Bigger view of a face (Whole body, Animation). When Studio is on, it gets an "Add to my video"
+button beside Save picture, which records the animation as it plays and adds it to your latest video, the same way
+Scene's own button does.</p>
+</main>
+</body>
+</html>
