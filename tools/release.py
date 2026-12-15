@@ -223,7 +223,7 @@ def main():
         drafts = json.loads(run("gh", "api", "repos/{owner}/{repo}/releases?per_page=20").stdout)
         rel = next((r for r in drafts if r.get("tag_name") == tag and r.get("draft")), None)
         got = next((a.get("digest") or "" for a in (rel or {}).get("assets", []) if a["name"].lower() in ("sims.2.tracker.zip", "sims 2 tracker.zip")), "")
-        got_list = next((a.get("digest") or "" for a in (rel or {}).get("assets", []) if a["name"].lower() in ("sims.2.tracker.files.json", "sims 2 tracker files.json")), "")
+        got_list = next((a.get("digest") or "" for a in (rel or {}).get("assets", []) if re.fullmatch(r"sims[ ._-]2[ ._-]tracker[ ._-]files\.json", a["name"].lower())), "")   # (as the updater finds it)
         if got and got_list:
             break
         time.sleep(2)
