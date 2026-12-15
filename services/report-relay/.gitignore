@@ -1,0 +1,4 @@
+# Wrangler's own working files, and local secrets for `wrangler dev`: never committed.
+.wrangler/
+.dev.vars
+node_modules/

@@ -1,0 +1,21 @@
+# Cloudflare's settings for the report relay. Copy this file to wrangler.toml in the same folder and fill in the one
+# value marked below. Nothing secret goes in this file: the GitHub token and the repo name are added as secrets
+# (see the end of this file, and README.md for the whole set-up).
+
+# The Worker's name. Its address becomes https://<name>.<your-subdomain>.workers.dev
+name = "sims2-tracker-reports"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# The store that keeps each sender's count for the five-a-day limit. Make it once with
+#   npx wrangler kv namespace create LIMITS
+# and paste the id it prints here, in place of the placeholder.
+[[kv_namespaces]]
+binding = "LIMITS"
+id = "PASTE-THE-LIMITS-ID-HERE"
+
+# Secrets: never written in this file. Add each once from this folder, and paste the value when asked:
+#   npx wrangler secret put GITHUB_TOKEN     (the fine-grained token, starting github_pat_)
+#   npx wrangler secret put REPO             (owner/name of the private repo, for example yourname/sims2-tracker-reports)
+# To change one later, run the same command again. To see which are set (names only): npx wrangler secret list

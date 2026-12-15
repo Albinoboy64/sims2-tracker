@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "client_id": "setup-check-0000000001",
+  "version": "7.92",
+  "windows": "Windows 11 24H2",
+  "editions": ["Legacy"],
+  "studio": true,
+  "summary": "Set-up check: this report was sent by hand to see the relay works",
+  "details": "Sent from PowerShell with the sample in services/report-relay.\nClose this issue once you've seen it.",
+  "last_error": "",
+  "log": ["12:00:01 a sample log line", "12:00:02 another, with a path C:\\Users\\SampleName\\Documents that should read <user>"],
+  "checks": {"save": "No problems", "downloads": "Not run", "stability": "Not run"}
+}
