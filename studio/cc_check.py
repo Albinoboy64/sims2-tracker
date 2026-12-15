@@ -34,23 +34,25 @@ PREFIX = "##0x1c050000!"      # the same group as a name prefix, which the game 
 T = {"TXTR": 0x1C4A276C, "TXMT": 0x49596978, "GMDC": 0xAC4F8687, "SHPE": 0xFC6EB1F7, "ANIM": 0xFB00791E,
      "GZPS": 0xEBCF3E27, "MMAT": 0x4C697E5A, "BINX": 0x0C560F39, "3IDR": 0xAC506764, "STR#": 0x53545223,
      "CTSS": 0x43545353, "GMND": 0x7BA3838C, "CRES": 0xE519C933, "LIFO": 0xED534136, "DIR": 0xE86B1EEF,
-     "OBJD": 0x4F424A44, "FACE": 0x8C93E35C, "COLL": 0x6C4F359D, "XTOL": 0x2C1FD8A1, "IMG": 0x856DDBAC}
+     "OBJD": 0x4F424A44, "FACE": 0x8C93E35C, "COLL": 0x6C4F359D, "XTOL": 0x2C1FD8A1, "IMG": 0x856DDBAC,
+     "XMOL": 0x0C1FE246}
 NAMES = {v: k for k, v in T.items()}
 WHAT = {T["TXTR"]: "texture", T["TXMT"]: "material", T["GMDC"]: "mesh", T["SHPE"]: "shape", T["ANIM"]: "animation",
         T["GZPS"]: "Create-a-Sim part", T["MMAT"]: "object recolour", T["BINX"]: "catalogue entry",
         T["3IDR"]: "list of parts", T["STR#"]: "text list", T["CTSS"]: "catalogue text", T["GMND"]: "mesh node",
         T["CRES"]: "model", T["LIFO"]: "large texture", T["FACE"]: "face template", T["COLL"]: "catalogue collection",
-        T["XTOL"]: "make-up", T["IMG"]: "picture"}
+        T["XTOL"]: "make-up", T["IMG"]: "picture", T["XMOL"]: "glasses or jewellery"}
 RCOL_TYPES = {T["TXTR"]: ("cImageData", "_txtr"), T["TXMT"]: ("cMaterialDefinition", "_txmt"),
               T["GMDC"]: ("cGeometryDataContainer", "_gmdc"), T["SHPE"]: ("cShape", "_shpe"),
               T["ANIM"]: ("cAnimResourceConst", "_anim"), T["GMND"]: ("cGeometryNode", "_gmnd"),
               T["CRES"]: ("cResourceNode", "_cres")}
-MADE = set(RCOL_TYPES) | {T["GZPS"], T["MMAT"], T["BINX"], T["3IDR"], T["STR#"], T["CTSS"], T["FACE"], T["XTOL"]}
+MADE = set(RCOL_TYPES) | {T["GZPS"], T["MMAT"], T["BINX"], T["3IDR"], T["STR#"], T["CTSS"], T["FACE"], T["XTOL"], T["XMOL"]}
 NOT_YET = {T["LIFO"]}   # (mesh nodes and models are made only in the one layout the game's face templates use)
 # kinds the checker reads strictly but MadeFolder.save still refuses, until their in-game test (plan 0.73, gate b)
 # (make-up, XTOL, passed its game test in the Legacy copy's Create-a-Sim on 12 Dec 2026 and is made since)
-AWAITING_GAME_TEST = {T["FACE"], T["GMND"], T["CRES"]}
-WAITING_WHAT = {}   # (what the refusal calls a kind, for a kind held back like make-up was; otherwise face templates' pieces)
+# (Phase 4b: glasses and jewellery, XMOL, wait for theirs: listed in Create-a-Sim and worn right on the Legacy copy)
+AWAITING_GAME_TEST = {T["FACE"], T["GMND"], T["CRES"], T["XMOL"]}
+WAITING_WHAT = {T["XMOL"]: "a colour of glasses or jewellery"}   # (what the refusal calls a kind, for a kind held back like make-up was; otherwise face templates' pieces)
 # overlay kinds (MAKEUP_KINDS' "what", to the refusal's reason) the checker reads strictly but MadeFolder.save still
 # refuses (eye colours, genes passed on to children, were held here until their game test and the owner's yes to
 # rule C, both on 12 Dec 2026)
@@ -501,8 +503,8 @@ def check_binx(props, raw, entries, g, i, mine):
         raise Bad("A catalogue entry has no list of parts with the same ID.")
     refs = read_idr(raw[idr[0][4]:idr[0][4] + idr[0][5]])
     # (stage 2) a make-up's entry names it at objectidx and the game's own picture of it at iconidx, as the game's do
-    want = {"objectidx": (T["GZPS"], T["XTOL"]), "stringsetidx": (T["STR#"],), "binidx": (T["COLL"],),
-            "iconidx": (0, T["TXTR"]) + ((T["IMG"],) if refs and 0 <= props["objectidx"] < len(refs) and refs[props["objectidx"]][0] == T["XTOL"] else ())}
+    want = {"objectidx": (T["GZPS"], T["XTOL"], T["XMOL"]), "stringsetidx": (T["STR#"],), "binidx": (T["COLL"],),
+            "iconidx": (0, T["TXTR"]) + ((T["IMG"],) if refs and 0 <= props["objectidx"] < len(refs) and refs[props["objectidx"]][0] in (T["XTOL"], T["XMOL"]) else ())}
     for k, kinds in want.items():
         n = props[k]
         if not 0 <= n < len(refs) or refs[n][0] not in kinds:
@@ -573,6 +575,66 @@ MAKEUP_KINDS = {
 for _kind in MAKEUP_KINDS.values():
     _kind.setdefault("genetic", {0.0})   # (make-up, brows and facial hair aren't genes)
 MAX_XTOL_REFS = 8        # (the game's make-up lists 1 to 4, each the same material)
+# (Phase 4b) The game's shown glasses and jewellery (mesh overlays, flags 8, a Sim's), by subtype, with every value
+# its own items use and their two field sets (overrides aside), read on the Legacy copy, 15 Dec 2026: 116 of subtype
+# 5 (the base game's glasses and earrings) and 1,196 of subtype 8 (the packs' jewellery), lists of 4 to 11 parts.
+XMOL_SUBTYPES = {5: {"bin": {15}, "age": {2, 4, 24, 72, 88}, "gender": {1, 2, 3}, "category": {7, 15, 295, 551, 807, 4903},
+                     "outfit": {0, 32, None}, "parts": {0, 32, None}, "priority": {0, None}},
+                 8: {"bin": set(range(50, 65)), "age": {1, 2, 4, 88}, "gender": {1, 2, 3}, "category": {7, 4927, 4991},
+                     "outfit": {0, 32}, "parts": {0, 32}, "priority": {0}}}
+_XMOL_BASE = {"age", "bin", "category", "creator", "family", "flags", "gender", "genetic", "hairtone", "maskresourcekeyidx",
+              "maskshapekeyidx", "name", "numoverrides", "resourcekeyidx", "shapekeyidx", "skintone", "species", "subtype", "type"}
+XMOL_FIELDS = {frozenset(_XMOL_BASE), frozenset(_XMOL_BASE | {"outfit", "parts", "priority"})}
+MAX_XMOL_REFS = 12
+
+
+def check_xmol(props, raw, entries, g, i, mine):
+    """(Phase 4b) Glasses or jewellery, as the game's own shown ones: exactly their fields, each value one the game's
+    items of that subtype use, no creator, 1 to 3 overrides each naming a material, and a list of parts (the same ID)
+    whose model and shape slots name a model and a shape and whose every recoloured material is the package's own."""
+    what = WHAT[T["XMOL"]]
+    n = props.get("numoverrides")
+    if type(n) is not int or not 1 <= n <= 3:
+        raise Bad(f"The {what} has a number of parts the game's own don't.")
+    over = {"override%d%s" % (k, s) for k in range(n) for s in ("subset", "shape", "resourcekeyidx")}
+    if not over <= set(props) or frozenset(set(props) - over) not in XMOL_FIELDS:
+        raise Bad(f"The {what} doesn't have the fields the game's own have.")
+    p = props
+    for k in _XMOL_BASE:
+        want = float if k == "genetic" else str if k in ("type", "name", "family", "creator", "hairtone", "skintone") else int
+        if type(p[k]) is not want:
+            raise Bad(f"The {what} holds a value of a kind the game's own don't use.")
+    if p["type"] != "meshoverlay" or p["species"] != 1:
+        raise Bad(f"The {what} isn't marked as one.")
+    printable(p["name"], what)
+    if not p["name"].lower().startswith("s2t_"):
+        raise Bad(f"The {what} “{p['name']}” isn't named the way the tracker names things.")
+    kind = XMOL_SUBTYPES.get(p["subtype"])
+    if kind is None:
+        raise Bad(f"The {what} is a kind the tracker doesn't make.")
+    if any(p.get(k) not in kind[k] for k in kind) or (p["flags"], p["genetic"], p["creator"], p["hairtone"], p["skintone"]) != (8, 0.0, ZERO_GUID, ZERO_GUID, ZERO_GUID):
+        raise Bad(f"The {what} has a setting the game's own never use.")
+    if not GUID.fullmatch(p["family"]):
+        raise Bad(f"The {what} has no family ID.")
+    idr = [e for e in entries if e[:3] == (T["3IDR"], g, i)]
+    if not idr:
+        raise Bad(f"The {what} has no list of parts with the same ID, so the game can't find its pieces.")
+    refs = [tuple(r) for r in read_idr(raw[idr[0][4]:idr[0][4] + idr[0][5]])]
+    if not 1 <= len(refs) <= MAX_XMOL_REFS:
+        raise Bad(f"The {what}'s list of parts isn't one the game's own have.")
+    for slot, typ in (("resourcekeyidx", "CRES"), ("shapekeyidx", "SHPE")):
+        if not 0 <= p[slot] < len(refs) or refs[p[slot]][0] != T[typ]:
+            raise Bad(f"The {what}'s list of parts doesn't name its model where it says.")
+    own = 0
+    for k in range(n):
+        x = p["override%dresourcekeyidx" % k]
+        if type(x) is not int or not 0 <= x < len(refs) or refs[x][0] != T["TXMT"] or p["override%dshape" % k] != 0 \
+                or not isinstance(p["override%dsubset" % k], str):
+            raise Bad(f"The {what}'s parts don't each name a material.")
+        own += refs[x] in mine
+    if not own:
+        raise Bad(f"The {what} has no material of its own: it would be the game's item again.")
+    return "glasses or jewellery"
 
 
 def check_xtol(props, raw, entries, g, i, mine):
@@ -1255,7 +1317,7 @@ def _check(raw, world, rep):
                 needs.append((lt, lg, li, li2, label(t, name)))
             parsed[(t, g, i, i2)] = res
             _links_of(t, res, name, needs, world, rep)
-        elif t in (T["GZPS"], T["MMAT"], T["BINX"], T["FACE"], T["XTOL"]):
+        elif t in (T["GZPS"], T["MMAT"], T["BINX"], T["FACE"], T["XTOL"], T["XMOL"]):
             props = read_cpf(d, WHAT[t])
             parsed[(t, g, i, i2)] = props
             if i2 != 0:
@@ -1270,6 +1332,8 @@ def _check(raw, world, rep):
                 check_binx(props, raw, entries, g, i, mine)
             elif t == T["XTOL"]:
                 overlay = check_xtol(props, raw, entries, g, i, mine)
+            elif t == T["XMOL"]:
+                check_xmol(props, raw, entries, g, i, mine)
             elif t == T["FACE"]:
                 check_face(props)
                 idr = [e for e in entries if e[:3] == (T["3IDR"], g, i)]
@@ -1288,6 +1352,12 @@ def _check(raw, world, rep):
                 icon = read_cpf(raw[binx[4]:binx[4] + binx[5]], WHAT[T["BINX"]]).get("iconidx")
                 if isinstance(icon, int) and not isinstance(icon, bool):
                     empty.add(icon)
+            xmol = next((e for e in entries if e[:3] == (T["XMOL"], g, i)), None)
+            if xmol is not None:   # (Phase 4b: or a slot glasses or jewellery name nothing in, as the game's own keep one)
+                xp = read_cpf(raw[xmol[4]:xmol[4] + xmol[5]], WHAT[T["XMOL"]])
+                n = xp.get("numoverrides") if type(xp.get("numoverrides")) is int else 0
+                used = {xp.get(k) for k in ("resourcekeyidx", "shapekeyidx")} | {xp.get("override%dresourcekeyidx" % k) for k in range(n)}
+                empty |= set(range(len(read_idr(d)))) - used
             for n, (lt, lg, li, li2) in enumerate(read_idr(d)):
                 if (lt, lg, li, li2) == (0, 0, 0, 0) and n in empty:
                     continue

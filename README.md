@@ -1066,7 +1066,8 @@ with the game closed, and each with Undo:
   (never replacing anything already there), and new colours of the game's
   furniture for Buy mode, made the same way, and new colours of the game's
   lipsticks, eyeshadows, eyeliners, blushes, eyebrows, beards and stubble for
-  Create-a-Sim;
+  Create-a-Sim (glasses and jewellery can be coloured and checked there too, but
+  don't go into the game until they've been tested in it);
 - an item from a Mod The Sims page you paste, into
   `Downloads\Sims 2 Tracker downloads`;
 - a made item from a file a friend shared with you (see below), made again from
@@ -1179,6 +1180,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 
 - **Age lines on photo Sims:** Studio draws them, but **Put in the game** leaves
   them out for now, until they've been checked in the game.
+
+- **Glasses and jewellery in Make for the game:** new colours are shown flat and
+  checked, but can't be put in the game until they've been tested in it. Metal
+  rings and studs coloured only by their shine aren't offered.
 
 - **New custom content on some drives:** the tracker asks Windows to tell it
   when anything in a Downloads folder changes, so 3D faces and Studio show new

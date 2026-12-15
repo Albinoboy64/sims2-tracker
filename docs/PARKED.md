@@ -42,6 +42,7 @@ Everything waiting here went out in 7.84 to 7.92 (13 Dec 2026).
   - "Create a Sim: add a mole, freckles, a scar or a birthmark by clicking it in the photo (Extras)."
   - "Create a Sim: Age lines (Extras) draws the game's own age lines, light to strong, on adults and elders."
   - "Create a Sim: the suggested lipstick and facial hair can now be one from Downloads or made in Studio."
+  - "Make for the game: glasses and jewellery in new colours, shown and checked (they go into the game after a test there)."
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -258,6 +259,13 @@ None waiting.
 - **Likeness round 6 and sliders past the menu range (Phase 4b items 13 and 14, 15 Dec 2026):** round 6 is set in
   `Desktop\Claude\likeness-test-round6` for the owner to take. Sliders up to 1.5 wait for it to favour them and for an
   in-game check on the Legacy copy; until then the photo limit stays 1.
+- **Glasses and jewellery colours (Phase 4b group 2, 15 Dec 2026):** built switched off (`accessories.ON`,
+  `ACCESSORIES_IN_GAME`, and `cc_check.AWAITING_GAME_TEST` holding XMOL back in MadeFolder.save). On the scratch copy
+  389 of the 394 game items offered make a file the checker passes (4 textures the reader can't decode, 1 texture name
+  clash, both refused). Legacy copy test, with the owner at the PC: make a colour of a pair of glasses and of an
+  earring, check each is listed in Create-a-Sim after the game's own, worn and drawn right (frame recoloured, lenses
+  as the game's) at each age it's for, and saved with a Sim; then switch all three on. Not drawn on a Sim in the
+  maker yet (shown flat).
 - **Hairstyle from several photos (13 Dec 2026):** turned photos are now laid on hairstyles turned the same way
   (bench only). Searching a face-on and a turned picture together found the style no more often than face on alone
   (STAGE_LEDGER), so the photo window still searches one photo. It may help custom hair made from a photo later; each

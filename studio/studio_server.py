@@ -8405,9 +8405,11 @@ def recolour_out_of_game(h, sc, body):
 # One screen for everything Studio makes for the game (docs/CONTENT_MAKER_PROPOSAL.md, studio/web/maker.js): hair and
 # clothes colours (recolour.py) and furniture colours (furniture.py), each painted by a recipe (paint.py), shown on a
 # stand-in Sim or the piece itself, checked and put in the game through MadeFolder.save as the 0.77 recolours are.
-MAKE_KINDS = ("hair", "clothes", "furniture", "makeup", "eyes")
+MAKE_KINDS = ("hair", "clothes", "furniture", "makeup", "eyes", "accessories")
 SHARED_TRIES = 9   # (phase 4.3: names a shared made item may try before it gives up rather than clash)
 MADE_KINDS = ("recolour", "furniture", "makeup", "eyes")   # (the records the made list shows and its Undo takes)
+ACCESSORIES_IN_GAME = False   # (Phase 4b: glasses and jewellery colours, shown and checked, saved only after their
+#                               Legacy copy test, as cc_check.AWAITING_GAME_TEST also holds them back)
 OVERLAY_KINDS = ("makeup", "eyes")   # (the kinds studio/makeup.py makes: make-up, brows and beards; eye colours)
 FURNITURE_IN_GAME = True   # (furniture colours: their in-game test passed on 12 Dec 2026, a checked club sofa in Buy mode)
 MAKEUP_IN_GAME = True      # (stage 2: make-up, brows and facial hair passed their in-game test on 12 Dec 2026, listed in
@@ -8497,6 +8499,40 @@ def _makeup_source(planner, install):
     with _lock:
         planner._s2t_makeup = (planner.install.idx, install, src)
     return src
+
+
+def _accessory_source(planner, install):
+    """accessories.GameSource for this install, kept as _makeup_source keeps its own."""
+    from studio import accessories, savedsim
+    with _lock:
+        got = getattr(planner, "_s2t_accessories", None)
+        if got and got[0] is planner.install.idx and got[1] == install:
+            return got[2]
+    src = accessories.GameSource(install, planner.tex, savedsim.bins_files(install))
+    with _lock:
+        planner._s2t_accessories = (planner.install.idx, install, src)
+    return src
+
+
+ACCESSORY_WORDS = sorted(set(CLOTHES_WORDS) | set("""eyeglasses sunglasses glasses goggles rave snorkel monocle patch earring
+bracelet bangle necklace ring rings nose stud studs septum lip eyebrow clip frame noframe aviator thin rims rim
+designer retro hip more even shell beaded beads watch cuff band gem gems pearl pearls hoop hoops chain silver gold
+gem tortoiseshell tortoise jade ruby diamond lens lenses""".split()), key=len, reverse=True)
+
+
+def _accessory_error():
+    from studio import accessories
+    return accessories.AccessoryError
+
+
+def _accessory_label(props):
+    """'afaccessoryeyeglassesaviatorframe_black' -> 'Eyeglasses aviator frame, black'."""
+    stem = re.sub(r"^[a-z]{1,2}acc(?:essory)?_?", "", str(props.get("name", "")).lower())
+    words = [x for x in stem.split("_") if x and not re.fullmatch(r"ep\d+", x)]
+    text = ", ".join(_split_words(x, ACCESSORY_WORDS).lower() for x in words) or "accessory"
+    text = re.sub(r"^([lr]) ", lambda m: "left " if m.group(1) == "l" else "right ", text)   # (the packs' left- and right-hand pieces)
+    text = text.replace("evenmore", "even more").replace("noframe", "rimless")
+    return text[:1].upper() + text[1:]
 
 
 def _makeup_label(props):
@@ -8614,6 +8650,12 @@ def make_items(h, sc, qs):
                                 {1: "women", 2: "men"}.get(gender, "everyone"))
                 out.append({"key": k, "label": _clothes_label(name), "who": who, "file": _cc_file(planner, v[1], made.downloads),
                             "what": CLOTHES_WORD[part], "name": name})
+        elif kind == "accessories":   # (Phase 4b: the game's glasses and jewellery)
+            from studio import accessories
+            for k, (_, props, _) in _accessory_source(planner, install).makeable().items():
+                who = AGE_WORD.get(str(props.get("name", ""))[:1], "") + {2: "men", 1: "women"}.get(props.get("gender"), "everyone")
+                out.append({"key": k, "label": _accessory_label(props), "who": who, "file": "", "what": accessories.kind_of(props),
+                            "name": props.get("name", "")})
         elif kind in OVERLAY_KINDS:
             from studio import makeup
             src = _makeup_source(planner, install)
@@ -8632,7 +8674,7 @@ def make_items(h, sc, qs):
             for model in src.models():
                 if MODEL_NAME.fullmatch(model) and furniture.parts(src, model):
                     out.append({"key": model, "label": _words(model[:-len("_cres")]), "who": "", "file": "", "what": "furniture", "name": model})
-        out.sort(key=lambda x: (bool(x["file"]), x["what"] if kind in OVERLAY_KINDS else "", x["label"].lower(), x["who"]))
+        out.sort(key=lambda x: (bool(x["file"]), x["what"] if kind in OVERLAY_KINDS + ("accessories",) else "", x["label"].lower(), x["who"]))
         cache[kind] = out
     items = [x for x in cache[kind] if not find or any(find in x[f].lower() for f in ("label", "file", "name", "who"))]
     return {"items": items[:MAKE_LIST_MAX], "total": len(items)}
@@ -8652,6 +8694,19 @@ def make_plan(h, sc, body):
     if isinstance(got, dict):
         return got
     planner, install, _ = got
+    if kind == "accessories":   # (Phase 4b)
+        from studio import accessories
+        asrc = _accessory_source(planner, install)
+        try:
+            pl = accessories.plan(asrc, key)
+        except accessories.AccessoryError as e:
+            return {"error": "Couldn't start from that: %s." % e}
+        p = pl["props"]
+        first = next(t for _, (_, names, paint_it) in sorted(pl["materials"].items()) if paint_it for t in names)
+        texs = [{"label": pl["kind"], "tids": _tids(planner, first), "size": _size_of(asrc, first)}]   # (one colour for all but lenses)
+        return {"kind": kind, "what": pl["kind"], "sex": "m" if p.get("gender") == 2 else "f",
+                "ages": [a for a, bit in (("Child", 2), ("Teen", 4), ("Adult", 8 | 64), ("Elder", 16)) if p.get("age", 0) & bit],
+                "textures": texs[:1], "parts": 1, "tested": ACCESSORIES_IN_GAME}
     if kind in OVERLAY_KINDS:
         from studio import makeup
         msrc = _makeup_source(planner, install)
@@ -8727,6 +8782,8 @@ def make_view(h, sc, qs):
         raise Bad("bad request")
     if kind in OVERLAY_KINDS:
         return _makeup_view(planner, install, game, key, age)
+    if kind == "accessories":   # (Phase 4b: shown as its texture only, until worn in the 3D view)
+        return {"error": "Couldn't draw it: glasses and jewellery are shown as their colours only."}
     src = _recolour_source(planner, install)
     try:
         parts = recolour.parts_for(src, key)
@@ -8832,6 +8889,9 @@ def make_preview(h, sc, body):
     try:
         if kind in OVERLAY_KINDS:
             pics, tone = makeup.previews(_makeup_source(planner, install), key, target, size), None
+        elif kind == "accessories":
+            from studio import accessories
+            pics, tone = accessories.previews(_accessory_source(planner, install), key, target, size)[:1], None
         elif kind == "furniture":
             pics = [(k, pic) for k, _, pic in furniture.previews(_furniture_source(planner, install), key, target, body.get("starts") or None, size)]
             tone = None
@@ -8841,7 +8901,7 @@ def make_preview(h, sc, body):
             parts = recolour.parts_for(src, key)
             colour = target if isinstance(target, tuple) else _main_colour(target)
             tone = recolour.shown_tone(parts, recolour.nearest_hair(recolour.lab(colour))) if recolour.OUTFITS.get(recolour.props_of(parts[0][1]).get("outfit")) == "hair" and colour else None
-    except (recolour.RecolourError, furniture.FurnitureError, makeup.MakeupError) as e:
+    except (recolour.RecolourError, furniture.FurnitureError, makeup.MakeupError, _accessory_error()) as e:
         return {"error": "Couldn't show it: %s." % e}
     # (the pixels themselves, not a PNG: the page's 2D canvas would premultiply a PNG, turning see-through texels'
     # colour black, as f3dTex notes for the game's own)
@@ -8857,7 +8917,10 @@ def _main_colour(target):
 
 def _make_resources(planner, install, kind, key, target, title, body, small):
     """(resources, what make gave, record kind, word for the file name, what it is in words)."""
-    from studio import furniture, makeup, recolour
+    from studio import accessories, furniture, makeup, recolour
+    if kind == "accessories":
+        res = accessories.make(_accessory_source(planner, install), key, target, title, small=small)
+        return res, "accessories", res["what"], "the %s colour “%s”" % (res["what"], title)
     if kind in OVERLAY_KINDS:
         res = makeup.make(_makeup_source(planner, install), key, target, title, small=small)
         if (res["what"] == "eye colour") != (kind == "eyes"):
@@ -8876,7 +8939,7 @@ def _make_resources(planner, install, kind, key, target, title, body, small):
 def _make_title(body, kind):
     name = body.get("name")
     title = re.sub(r"[^A-Za-z0-9 _-]+", " ", name if isinstance(name, str) else "")
-    return re.sub(r" {2,}", " ", title).strip()[:40].strip() or {"furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour"}.get(kind, "Recolour")
+    return re.sub(r" {2,}", " ", title).strip()[:40].strip() or {"furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour", "accessories": "Accessory colour"}.get(kind, "Recolour")
 
 
 def make_check(h, sc, body):
@@ -8894,7 +8957,7 @@ def make_check(h, sc, body):
     planner, install, made = got
     try:
         res, _, _, _ = _make_resources(planner, install, kind, key, target, _make_title(body, kind), body, small)
-    except (recolour.RecolourError, furniture.FurnitureError, makeup.MakeupError) as e:
+    except (recolour.RecolourError, furniture.FurnitureError, makeup.MakeupError, _accessory_error()) as e:
         return {"error": "Couldn't check it: %s." % e}
     raw = dbpf_write.package_bytes(res["resources"])
     rep = cc_check.check(raw, _saved_sim_world(install, made.downloads))
@@ -8927,6 +8990,8 @@ def make_into_game(h, sc, body, shared=None):
         return {"error": "Couldn't put it in the game: make-up waits for its test in the game first."}
     if kind == "eyes" and not EYES_IN_GAME:
         return {"error": "Couldn't put it in the game: eye colours aren't switched on in the tracker yet."}
+    if kind == "accessories" and not ACCESSORIES_IN_GAME:
+        return {"error": "Couldn't put it in the game: glasses and jewellery wait for their test in the game first."}
     got = _make_ready(h, sc, body.get("hood", ""), "put it in the game")
     if isinstance(got, dict):
         return got
@@ -8944,7 +9009,7 @@ def make_into_game(h, sc, body, shared=None):
             title = "%s %d" % (base_title[:36].strip(), attempt)
         try:
             res, rkind, word, what = _make_resources(planner, install, kind, key, target, title, body, small)
-        except (recolour.RecolourError, furniture.FurnitureError, makeup.MakeupError) as e:
+        except (recolour.RecolourError, furniture.FurnitureError, makeup.MakeupError, _accessory_error()) as e:
             return {"error": "Couldn't put it in the game: %s." % e}
         raw = dbpf_write.package_bytes(res["resources"])
         mine = {tuple(r[:4]) for r in res["resources"]}

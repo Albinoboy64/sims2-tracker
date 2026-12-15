@@ -3438,3 +3438,15 @@ Adopted: a custom lipstick takes the suggestion when it's closer than the game's
 not-bare rules); a custom beard or stubble must also beat the game's best by 5 units, as None must. Tried on the scratch
 copy with a Studio-made blue goatee: chosen for a reading made from its own prediction, not for the game goatee's, and
 a real photo (b5) still gets the game's goatee. Nothing changes for players with no custom lipstick or facial hair.
+
+**Glasses and jewellery as a new kind in Make for the game (Phase 4b group 2).** The game keeps them as mesh
+overlays (XMOL, 0x0C1FE246) in its Skins packages: read on the Legacy copy, 1,312 shown Sims' ones, 116 of subtype 5
+(base game glasses and earrings, no outfit) and 1,196 of subtype 8 (the packs' jewellery, outfit 32), 1 to 3
+overrides each naming the material of one group of meshes (frame, lens, earring...), lists of 4 to 11 parts with a
+fixed empty third slot. `studio/accessories.py` makes a colour as makeup.py does (new texture and material for each
+override but lenses, the overlay with the game's every value but name, family, creator and pack, its list with the
+materials swapped, the game's catalogue entry); `cc_check.check_xmol` holds a made one to the game's values per
+subtype. Textures are read from the game's 3D packages directly (3D faces' index leaves these out). Of the 1,050
+overlays with a catalogue entry, 394 have a coloured texture to change (most of the packs' rings and studs are metal
+coloured only by a reflection map: not offered); on the scratch copy 389 of the 394 make a file the checker passes.
+Switched off until the Legacy copy test (PARKED). Tests: test_accessories (6).
