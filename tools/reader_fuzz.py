@@ -207,6 +207,17 @@ def check_package(path):
     if rec["state"] not in ccscan.STATES:
         raise Finding(f"ccscan.read_package: unknown state {rec['state']!r}")
     ccscan._record(rec)        # the record it keeps must read back
+    import gamegate            # (phase 4c) the one gate's reader and the texture shrinker's survey
+    import texshrink
+    facts = timed("gamegate.inspect_file", lambda: gamegate.inspect_file(path), (dbpf.Damaged, OSError))
+    if facts is not None:
+        if not all(isinstance(facts.get(k), list) for k in ("textures", "meshes")) or not isinstance(facts.get("parts"), int):
+            raise Finding(f"gamegate.inspect_file gave {facts!r}"[:300])
+        timed("gamegate.check", lambda: gamegate.check("install", [facts], peak={"mb": 1000, "limit_mb": 4096}))
+        timed("gamegate.written_problems", lambda: gamegate.written_problems(facts))
+    plan = timed("texshrink.plan", lambda: texshrink.plan(path, odd=True), (dbpf.Damaged, texshrink.CantShrink, OSError))
+    if plan is not None and not isinstance(plan.get("textures"), list):
+        raise Finding(f"texshrink.plan gave {plan!r}"[:300])
     try:
         from studio import cc_deep
     except ImportError:
@@ -281,6 +292,10 @@ def check_logs(user_dir, exe=None):
             r = timed("stability.read_dump", lambda: stability.read_dump(os.path.join(logs_dir, n)))
             if r is not None and not isinstance(r, dict):
                 raise Finding(f"stability.read_dump gave {r!r}")
+    import gamegate
+    got = timed("gamegate.material_detail", lambda: gamegate.material_detail(user_dir))
+    if got not in (None, 0, 1, 2):
+        raise Finding(f"gamegate.material_detail gave {got!r}")
     if exe:
         got = timed("stability.large_address_aware", lambda: stability.large_address_aware(exe))
         if got not in (True, False, None):
