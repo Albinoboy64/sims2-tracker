@@ -33,6 +33,7 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ZIP = os.path.join(ROOT, "dist", "Sims 2 Tracker.zip")
+FILE_LIST = os.path.join(ROOT, "dist", "Sims 2 Tracker files.json")   # (phase 5 step 8) for updates of changed files only
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import build_portable  # noqa: E402
 
@@ -206,20 +207,31 @@ def main():
         print("Warning: " + line)
     with open(ZIP, "rb") as f:
         digest = hashlib.sha256(f.read()).hexdigest()
+    with open(FILE_LIST, "rb") as f:   # the file list must be this zip's
+        list_raw = f.read()
+    listing = json.loads(list_raw)
+    if listing.get("zip_sha256") != digest or listing.get("version") != ver:
+        sys.exit("The file list beside the zip isn't this zip's. Nothing was pushed or published.")
+    list_digest = hashlib.sha256(list_raw).hexdigest()
     run("git", "push", "-q", "origin", "main")
     print("pushed main")
     head = run("git", "rev-parse", "HEAD").stdout.strip()
-    run("gh", "release", "create", tag, f"{ZIP}#Sims-2-Tracker.zip", "--notes", notes, "--draft", "--target", head)
-    rel, got = None, ""
+    run("gh", "release", "create", tag, f"{ZIP}#Sims-2-Tracker.zip", f"{FILE_LIST}#Sims-2-Tracker-files.json", "--notes", notes,
+        "--draft", "--target", head)
+    rel, got, got_list = None, "", ""
     for _ in range(15):   # GitHub works the digest out a moment after the upload
         drafts = json.loads(run("gh", "api", "repos/{owner}/{repo}/releases?per_page=20").stdout)
         rel = next((r for r in drafts if r.get("tag_name") == tag and r.get("draft")), None)
         got = next((a.get("digest") or "" for a in (rel or {}).get("assets", []) if a["name"].lower() in ("sims.2.tracker.zip", "sims 2 tracker.zip")), "")
-        if got:
+        got_list = next((a.get("digest") or "" for a in (rel or {}).get("assets", []) if a["name"].lower() in ("sims.2.tracker.files.json", "sims 2 tracker files.json")), "")
+        if got and got_list:
             break
         time.sleep(2)
     if not rel or got != "sha256:" + digest:
         sys.exit(f"The draft release's copy doesn't match the zip built here ({got or 'no digest'} vs sha256:{digest}). "
+                 f"Nothing was published. Delete the draft (gh release delete {tag}) and run this again.")
+    if got_list != "sha256:" + list_digest:
+        sys.exit(f"The draft release's file list doesn't match the one built here ({got_list or 'no digest'}). "
                  f"Nothing was published. Delete the draft (gh release delete {tag}) and run this again.")
     pub = json.loads(run("gh", "api", "-X", "PATCH", f"repos/{{owner}}/{{repo}}/releases/{rel['id']}", "-F", "draft=false").stdout)
     print(f"released {tag}: {pub.get('html_url')} (GitHub's copy matches, sha256:{digest[:16]}...)")

@@ -1093,6 +1093,13 @@ def main():
             for fn in filenames:
                 full = os.path.join(dirpath, fn)
                 z.write(full, os.path.relpath(full, DIST))
+    # (phase 5 step 8) the file list beside it: each program file's SHA-256 and place in the zip, released as its own
+    # asset so an update downloads only the files that changed
+    sys.path.insert(0, ROOT)
+    import updater
+    lpath = os.path.join(DIST, updater.LIST_NAME)
+    with open(lpath, "w", encoding="utf-8") as f:
+        json.dump(updater.file_list(zpath, app_version), f, indent=0)
     folder_size = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(OUT) for f in fs)
     shutil.rmtree(build, ignore_errors=True)   # the launcher's source and icon, only needed while building
     print(f"done: {OUT} ({folder_size / 1e6:.0f} MB), zip {os.path.getsize(zpath) / 1e6:.0f} MB")

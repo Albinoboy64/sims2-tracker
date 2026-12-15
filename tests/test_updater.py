@@ -1,7 +1,9 @@
 """v6.16: the updater checks what it downloads and swaps the whole app folder (no network: a fake GitHub)."""
 import hashlib
+import json
 import io
 import os
+import random
 import shutil
 import tempfile
 import unittest
@@ -240,3 +242,193 @@ class UpdaterTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+LIST = "https://github.com/Albinoboy64/sims2-tracker/releases/download/v9.9/Sims.2.Tracker.files.json"
+
+
+class RangeResponse(io.BytesIO):
+    """A fake GitHub download that honours Range like GitHub's release downloads (206 and Content-Range)."""
+    def __init__(self, data, status=200, headers=None):
+        super().__init__(data)
+        self.status, self.headers = status, headers or {}
+
+    def geturl(self):
+        return "https://release-assets.githubusercontent.com/x"
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+class ChangedFilesTests(unittest.TestCase):
+    """Phase 5 step 8: only the files that changed are downloaded, checked against the release's file list; anything
+    wrong on that way falls back to the whole zip."""
+    BIG = random.Random(5).randbytes(700_000)   # doesn't compress: more than RANGE_GAP in the zip
+    OLD = {"server.py": b'VERSION = "9.8"\n', "index.html": b"<html>same</html>", "studio/big.bin": BIG,
+           "gone.py": b"dropped in 9.9"}
+    NEW = {"server.py": b'VERSION = "9.9"\n', "index.html": b"<html>same</html>", "studio/big.bin": BIG,
+           "new.py": b"print('new')", "zz_after.py": b"after the big file"}
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="s2t-upd2-")
+        self.app = os.path.join(self.root, "app")
+        self.data = os.path.join(self.root, "data")
+        os.makedirs(self.data)
+        for rel, text in self.OLD.items():
+            os.makedirs(os.path.dirname(os.path.join(self.app, rel)), exist_ok=True)
+            with open(os.path.join(self.app, rel), "wb") as f:
+                f.write(text)
+        with open(os.path.join(self.root, "Sims 2 Tracker.exe"), "wb") as f:
+            f.write(b"MZold")
+        zpath = os.path.join(self.root, "rel.zip")
+        with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
+            for rel, text in self.NEW.items():
+                z.writestr("Sims 2 Tracker/app/" + rel, text)
+            z.writestr("Sims 2 Tracker/Sims 2 Tracker.exe", b"MZnew launcher")
+            z.writestr("Sims 2 Tracker/runtime/python.exe", b"not updated")
+        with open(zpath, "rb") as f:
+            self.zip = f.read()
+        self.list = updater.file_list(zpath, "9.9")
+        self.requests = []
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def make(self, listing=None, serve=None, list_digest=None):
+        raw = json.dumps(listing or self.list).encode()
+        u = updater.Updater("9.8", self.app, True, self.data)
+        u.state.update(available=True, latest="9.9", asset=ASSET, digest="sha256:" + hashlib.sha256(self.zip).hexdigest(),
+                       list_asset=LIST, list_digest=list_digest or "sha256:" + hashlib.sha256(raw).hexdigest())
+        blob = serve if serve is not None else self.zip
+
+        def get(url, accept=None, headers=None):
+            rng = (headers or {}).get("Range")
+            self.requests.append((url, rng))
+            if url == LIST:
+                return RangeResponse(raw)
+            if rng:
+                a, b = (int(x) for x in rng[6:].split("-"))
+                return RangeResponse(blob[a:b + 1], 206, {"Content-Range": f"bytes {a}-{b}/{len(blob)}"})
+            return RangeResponse(self.zip, 200, {"Content-Length": str(len(self.zip))})
+        u._get = get
+        return u
+
+    def read(self, *parts):
+        with open(os.path.join(*parts), "rb") as f:
+            return f.read()
+
+    def whole_downloads(self):
+        return [r for r in self.requests if r[0] == ASSET and not r[1]]
+
+    def check_new(self):
+        for rel, text in self.NEW.items():
+            self.assertEqual(self.read(self.app, rel), text, rel)
+        self.assertFalse(os.path.exists(os.path.join(self.app, "gone.py")), "files dropped from a release don't linger")
+        self.assertEqual(self.read(self.root, "Sims 2 Tracker.exe"), b"MZnew launcher")
+
+    def test_the_list_says_where_each_file_is(self):
+        z = zipfile.ZipFile(io.BytesIO(self.zip))
+        paths = {f["path"] for f in self.list["files"]}
+        self.assertEqual(paths, {"app/" + r for r in self.NEW} | {"Sims 2 Tracker.exe"}, "app and launcher only, not the runtime")
+        self.assertEqual(self.list["zip_sha256"], hashlib.sha256(self.zip).hexdigest())
+        for f in self.list["files"]:
+            info = z.getinfo("Sims 2 Tracker/" + f["path"])
+            self.assertEqual(f["csize"], info.compress_size)
+            import zlib
+            piece = self.zip[f["at"]:f["at"] + f["csize"]]
+            self.assertEqual(hashlib.sha256(zlib.decompressobj(-15).decompress(piece)).hexdigest(), f["sha256"])
+
+    def test_only_the_changed_files_are_downloaded(self):
+        ok, msg = self.make().install()
+        self.assertTrue(ok, msg)
+        self.check_new()
+        self.assertEqual(self.whole_downloads(), [], "the whole zip isn't downloaded")
+        fetched = sum(int(r.split("-")[1]) - int(r[6:].split("-")[0]) + 1 for _, r in self.requests if r)
+        big = next(f for f in self.list["files"] if f["path"] == "app/studio/big.bin")
+        self.assertTrue(all(not (int(r[6:].split("-")[0]) <= big["at"] < int(r.split("-")[1])) for _, r in self.requests if r),
+                        "the unchanged big file isn't fetched")
+        self.assertLess(fetched, len(self.zip) / 2)
+        self.assertEqual(self.read(self.root, "app.previous", "gone.py"), b"dropped in 9.9")
+        self.assertEqual(self.read(self.data, updater.PENDING), b"9.9")
+
+    def test_a_damaged_piece_falls_back_to_the_whole_zip(self):
+        bad = bytearray(self.zip)
+        for f in self.list["files"]:
+            if f["path"] == "app/server.py":
+                bad[f["at"]] ^= 0xFF
+        ok, msg = self.make(serve=bytes(bad)).install()
+        self.assertTrue(ok, msg)
+        self.check_new()
+        self.assertEqual(len(self.whole_downloads()), 1)
+
+    def test_a_list_that_doesnt_match_githubs_checksum_falls_back(self):
+        ok, msg = self.make(list_digest="sha256:" + "0" * 64).install()
+        self.assertTrue(ok, msg)
+        self.check_new()
+        self.assertEqual(len(self.whole_downloads()), 1)
+
+    def test_a_list_for_another_zip_falls_back(self):
+        other = dict(self.list, zip_sha256="1" * 64)
+        ok, msg = self.make(listing=other).install()
+        self.assertTrue(ok, msg)
+        self.assertEqual(len(self.whole_downloads()), 1)
+
+    def test_a_server_that_ignores_range_falls_back(self):
+        u = self.make()
+        real = u._get
+        u._get = lambda url, accept=None, headers=None: (RangeResponse(self.zip, 200) if headers else real(url, accept))
+        ok, msg = u.install()
+        self.assertTrue(ok, msg)
+        self.check_new()
+
+    def test_a_damaged_whole_zip_after_a_damaged_piece_changes_nothing(self):
+        bad = bytearray(self.zip)
+        for f in self.list["files"]:
+            if f["path"] == "app/server.py":
+                bad[f["at"]] ^= 0xFF
+        u = self.make(serve=bytes(bad))
+        real = u._get
+        u._get = lambda url, accept=None, headers=None: (RangeResponse(bytes(bad), 200) if url == ASSET and not headers else real(url, accept, headers))
+        ok, msg = u.install()
+        self.assertFalse(ok)
+        self.assertIn("damaged", msg)
+        self.assertEqual(self.read(self.app, "server.py"), b'VERSION = "9.8"\n')
+        self.assertTrue(os.path.exists(os.path.join(self.app, "gone.py")))
+        self.assertFalse(os.path.exists(os.path.join(self.data, updater.PENDING)))
+
+    def test_a_locally_damaged_file_is_downloaded_again(self):
+        with open(os.path.join(self.app, "index.html"), "wb") as f:
+            f.write(b"<html>changed here</html>")
+        ok, msg = self.make().install()
+        self.assertTrue(ok, msg)
+        self.check_new()
+        self.assertEqual(self.whole_downloads(), [])
+
+    def test_most_of_the_zip_changed_takes_the_whole_zip(self):
+        with open(os.path.join(self.app, "studio", "big.bin"), "wb") as f:
+            f.write(b"y" * 700_000)
+        ok, msg = self.make().install()
+        self.assertTrue(ok, msg)
+        self.check_new()
+        self.assertEqual(len(self.whole_downloads()), 1)
+        self.assertEqual([r for r in self.requests if r[1]], [], "no pieces first")
+
+    def test_unsafe_names_in_the_list_fall_back(self):
+        listing = json.loads(json.dumps(self.list))
+        listing["files"][0]["path"] = "app/../evil.py"
+        ok, _ = self.make(listing=listing).install()
+        self.assertTrue(ok)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "evil.py")))
+        self.assertEqual(len(self.whole_downloads()), 1)
+
+    def test_the_check_reads_the_file_list(self):
+        u = updater.Updater("9.8", self.app, True, self.data)
+        rel = {"tag_name": "v9.9", "assets": [
+            {"name": "Sims.2.Tracker.zip", "browser_download_url": ASSET, "digest": "sha256:" + "a" * 64},
+            {"name": "Sims.2.Tracker.files.json", "browser_download_url": LIST, "digest": "sha256:" + "b" * 64}]}
+        u._get = lambda url, accept=None: RangeResponse(json.dumps(rel).encode())
+        st = u.check()
+        self.assertEqual((st["asset"], st["list_asset"], st["list_digest"]), (ASSET, LIST, "sha256:" + "b" * 64))
