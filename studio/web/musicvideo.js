@@ -997,7 +997,8 @@
     }).catch(e => { if (st.box?.isConnected) body(`<p class="err">Couldn't draw the video: ${esc(why(e))}. Try again.</p>`); });
   }
   function doneStep(name) {
-    body(`<p>The music video is made: ${esc(name)}.</p>${st.p?.opts ? joinsField(st.p.opts.joins) : ""}<div class="sc-dlg-end"><button type="button" class="btn" id="mvAgain" title="Draw it again with the scene as it is now">Draw it again</button><button type="button" class="btn primary" id="mvGet">Save to your Downloads folder</button></div>`);
+    body(`<p>The music video is made: ${esc(name)}.</p>${st.p?.opts ? joinsField(st.p.opts.joins) : ""}<div class="sc-dlg-end"><button type="button" class="btn" id="mvRadio" title="Play this song on a station in the game">Put this song on the radio…</button><button type="button" class="btn" id="mvAgain" title="Draw it again with the scene as it is now">Draw it again</button><button type="button" class="btn primary" id="mvGet">Save to your Downloads folder</button></div>`);
+    $q("#mvRadio").onclick = e => toRadio(e.currentTarget);
     // (the joins can change here too, for Draw it again: they change only the drawing, not the movement)
     const jn = $q("#mvJoins");
     if (jn) jn.onchange = () => { st.p.opts = {...st.p.opts, joins: jn.value === "fade" ? "fade" : "cut"}; store.set("scMvJoins", st.p.opts.joins); save().catch(e => toast(`Couldn't keep the choice: ${why(e)}. Try again.`, true)); };
@@ -1006,6 +1007,29 @@
       try { await songAndSims(); } catch (e) { return toast(`Couldn't draw it again: ${why(e)}. Try again.`, true); }
       renderStep();
     };
+  }
+  // (Phase 5, P9) the song of a finished music video onto the game's radio: its sound made into a WAV the game plays
+  // (16-bit, two channels, 44.1 kHz), then Scene's own Put a song in the game box, with its station, confirm and Undo
+  const RADIO_RATE = 44100, RADIO_MAX = 60_000_000;
+  function wavOf(buf) {
+    const n = buf.length, ch = [buf.getChannelData(0), buf.getChannelData(Math.min(1, buf.numberOfChannels - 1))];
+    const out = new DataView(new ArrayBuffer(44 + n * 4)), str = (o, s) => { for (let i = 0; i < 4; i++) out.setUint8(o + i, s.charCodeAt(i)); };
+    str(0, "RIFF"); out.setUint32(4, 36 + n * 4, true); str(8, "WAVE"); str(12, "fmt ");
+    out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 2, true); out.setUint32(24, RADIO_RATE, true);
+    out.setUint32(28, RADIO_RATE * 4, true); out.setUint16(32, 4, true); out.setUint16(34, 16, true); str(36, "data"); out.setUint32(40, n * 4, true);
+    for (let i = 0, o = 44; i < n; i++) for (const c of ch) { const v = Math.max(-1, Math.min(1, c[i])); out.setInt16(o, v < 0 ? v * 32768 : v * 32767, true); o += 2; }
+    return out.buffer;
+  }
+  async function toRadio(btn) {
+    btn.disabled = true;
+    try {
+      if (!st.blob) await songAndSims();
+      const pcm = await new OfflineAudioContext(2, 1, RADIO_RATE).decodeAudioData(await st.blob.arrayBuffer()).catch(() => { throw new Error("its sound couldn't be read"); });
+      if (44 + pcm.length * 4 > RADIO_MAX) throw new Error("as a song for the game it would be bigger than 60 MB");
+      const title = String(st.p?.name || "Music video").replace(/[^A-Za-z0-9 _-]+/g, " ").replace(/ {2,}/g, " ").trim().slice(0, 50) || "Music video";
+      K().songDialog({file: new File([wavOf(pcm)], title + ".wav", {type: "audio/wav"})});
+    } catch (e) { toast(`Couldn't put the song on the radio: ${why(e)}. Try again.`, true); }
+    finally { btn.disabled = false; }
   }
   // the video, frame by frame: carried on from where the tracker's copy got to, if it matches
   async function renderAll(job, fresh = false) {
@@ -1264,5 +1288,5 @@
     return {asked, shots: st.p.shots};
   }
 
-  window.StudioMusicVideo = {open, findBench, answerBench, partsOf: () => partsOf(), get state() { return st; }, alike, calibrate, travelCarry, turnCarry, leadOf, stature, barsOf, lineUp, beatsFrom, beatsOf, fadeAt};
+  window.StudioMusicVideo = {open, findBench, answerBench, partsOf: () => partsOf(), get state() { return st; }, alike, calibrate, travelCarry, turnCarry, leadOf, stature, barsOf, lineUp, beatsFrom, beatsOf, fadeAt, wavOf, toRadio};
 })();

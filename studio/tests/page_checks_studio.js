@@ -384,6 +384,52 @@
       await closeScene();
     });
 
+    await check("Studio: Phase 5, P9: songs on the game's radio first in Scene's music, and a music video's song onto the radio", async () => {
+      const S = StudioScene.state, realFetch = window.fetch, sid = "0123456789abcdef", asked = [];
+      const tone = (secs, rate) => { const n = Math.round(secs * rate), b = new ArrayBuffer(44 + n * 2), d = new DataView(b), w = (o, t) => [...t].forEach((c, k) => d.setUint8(o + k, c.charCodeAt(0)));
+        w(0, "RIFF"); d.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt "); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+        d.setUint32(24, rate, true); d.setUint32(28, rate * 2, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); w(36, "data"); d.setUint32(40, n * 2, true);
+        for (let i = 0; i < n; i++) d.setInt16(44 + i * 2, Math.round(8000 * Math.sin(i / 8)), true); return b; };
+      window.fetch = (u, ...a) => {
+        const p = String(u);
+        if (p.startsWith("/api/studio/gamesongs")) { asked.push(p); return Promise.resolve(new Response(JSON.stringify({stations: [{key: "pop", name: "Pop"}], songs: [{file: "Sims 2 Tracker Tune.mp3", station: "pop", station_name: "Pop", state: "saved", id: sid}]}), {headers: {"Content-Type": "application/json"}})); }
+        if (p.startsWith("/api/studio/radiosong")) { asked.push(p); return Promise.resolve(new Response(tone(1, 8000), {headers: {"Content-Type": "audio/wav"}})); }
+        return realFetch(u, ...a);
+      };
+      try {
+        await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+        await StudioScene.soundDialog("music");
+        await until(() => q(`#scRadio [data-snd-use="radio:${sid}"]`), "the radio's songs in the music picker");
+        ok(q("#scRadio").compareDocumentPosition(q("#scDialog .sc-seg")) & Node.DOCUMENT_POSITION_FOLLOWING, "listed first, above the game's and your own");
+        ok(/On the game's radio/.test(q("#scRadio").textContent) && /Tune/.test(q("#scRadio").textContent) && /Pop/.test(q("#scRadio").textContent), "named, with its station");
+        const steps = S.done.length;
+        q(`#scRadio [data-snd-use="radio:${sid}"]`).click();
+        await until(() => S.scene.music?.src === "radio:" + sid, "the song as the scene's music");
+        eq([S.scene.music.name, S.done.length], ["Tune", steps + 1], "named, one step");
+        eq(StudioScene.kit.soundUrl("radio:" + sid), "/api/studio/radiosong?id=" + sid, "played from the station's folder");
+        key("z", q("#scCv"), {ctrlKey: true});
+        await until(() => !S.scene.music, "Undo takes it off");
+        // a finished music video's song: made into a WAV the game plays, then Put a song in the game with it chosen
+        if (!window.StudioMusicVideo) await StudioScene.musicVideo();
+        await until(() => window.StudioMusicVideo, "the music video maker's code");
+        const ctx = new OfflineAudioContext(2, 44100, 44100), buf = ctx.createBuffer(2, 4410, 44100);
+        buf.getChannelData(0).fill(0.5); buf.getChannelData(1).fill(-1);
+        const wav = new DataView(StudioMusicVideo.wavOf(buf));
+        eq([wav.getUint32(4, true) + 8, wav.getUint16(22, true), wav.getUint32(24, true), wav.getUint16(34, true), wav.getUint32(40, true)], [44 + 4410 * 4, 2, 44100, 16, 4410 * 4], "16-bit stereo at 44.1 kHz, sized right");
+        eq([wav.getInt16(44, true), wav.getInt16(46, true)], [16383, -32768], "the samples");
+        const mst = StudioMusicVideo.state, was = [mst.blob, mst.p];
+        mst.blob = new Blob([tone(1.5, 22050)], {type: "audio/wav"}); mst.p = {...(mst.p || {}), name: "My <dance> song!"};
+        const btn = document.createElement("button");
+        try { await StudioMusicVideo.toRadio(btn); } finally { [mst.blob, mst.p] = was; }
+        await until(() => q("#scSongBody #scSongGo"), "Put a song in the game");
+        ok(/My dance song\.wav/.test(q("#scSongBody").textContent) && !q("#scSongGo").disabled, "the music video's song chosen, ready to put on a station");
+        ok(!btn.disabled, "the button is back");
+        q("#scDialog [data-sc-dlg-close]").click();
+        await closeScene();
+        ok(asked.some(p => p.startsWith("/api/studio/gamesongs")), "the radio's songs were asked for");
+      } finally { window.fetch = realFetch; }
+    });
+
     await check("Studio: Smooth and fix: under the floor, a turn-around, a spike and a still stretch", async () => {
       await Studio.scene({guids: [sim("Arthur").guid]});
       await until(() => sceneOpen() && StudioScene.state.scene.sims.length === 1, "Arthur in the scene");
@@ -1239,6 +1285,15 @@
         for (let i = 3; i < px.length; i += 4) on += px[i] > 0;
         ok(on > 256 * 256 * 0.1 && on < 256 * 256 * 0.9, `${kind} cover part of the picture (${on})`);
       }
+      // (Phase 5, P6) a default replacement in Downloads for the same item is named in Checks and with Put in the game
+      const was = MK.state.check;
+      MK.state.check = {ok: true, size: 2048, kinds: {}, needs: 0, problems: [], replaced_by: [{file: "Hair\\x.package", name: "Smooth <b>hair</b>"}]};
+      const tab = MK.checksTab();
+      ok(/A mod in your Downloads changes this item.*So the game may not show your colour: “Smooth &lt;b&gt;hair&lt;\/b&gt;”\./.test(tab), "the mod named in Checks, its name escaped: " + tab);
+      MK.state.check = {...MK.state.check, replaced_by: []};
+      ok(!/A mod in your Downloads/.test(MK.checksTab()), "nothing said without one");
+      MK.state.check = was;
+      ok(/^<p class="sc-err mk-replaced">A mod in your Downloads changes this item, so the game may not show your colour: “A”, “B”\.<\/p>$/.test(MK.replacedLine([{name: "A"}, {name: "B"}])), "the line with Put in the game and after saving");
       const st = {body: {parts: [{mesh: {pos: "a-1"}, tex: "t-a"}, {mesh: {pos: "x"}, tex: {coat: [["t-a", "t-m", 1]]}}]}, hair: {tex: ["h-b", "t-a"]}};
       eq(MK.remap(st, new Map([["t-a", "mk1-0"], ["h-b", "mk1-1"]])), {body: {parts: [{mesh: {pos: "a-1"}, tex: "mk1-0"}, {mesh: {pos: "x"}, tex: {coat: [["mk1-0", "t-m", 1]]}}]}, hair: {tex: ["mk1-1", "mk1-0"]}},
          "every texture id moved, meshes left alone");

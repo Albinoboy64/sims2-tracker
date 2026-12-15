@@ -223,6 +223,9 @@ def _add_scene(plan, sc, sid, said=True, name_as=None):
         r["hood"] = ""
     lot = doc.get("lot")
     doc["lot"] = None
+    radio = str((doc.get("music") or {}).get("src", "")).startswith("radio:")
+    if radio:   # (Phase 5, P9: the player's own song in their game, never sent)
+        doc["music"] = None
     ss.check_scene(doc)
     name = name_as or "scenes/%s.json" % sid
     plan.add(name, _dumps({"saved": time.time(), "scene": doc}))
@@ -253,8 +256,14 @@ def _add_scene(plan, sc, sid, said=True, name_as=None):
                                  "such as a premade one" % ", ".join(game[:6]) + (" and more" if len(game) > 6 else ""))
         if lot:
             plan.left_out.append("The lot it was set on (%s)" % (lot.get("name") or "a lot"))
+        if radio:
+            plan.left_out.append(RADIO_LEFT)
     plan.counts["scenes"] = plan.counts.get("scenes", 0) + 1
     return doc
+
+
+# (Phase 5, P9) a song from the game's radio is the player's own file in their game: it isn't sent, only named
+RADIO_LEFT = "A song you put on the game's radio: songs in your game aren't sent"
 
 
 def _offer_sounds(plan, sc, ids):
@@ -332,6 +341,9 @@ def _add_video(plan, sc, vid):
             entries[base + "project.json"] = _dumps(videoedit.check_project(proj))
         return drop
 
+    if any(str(s.get("src", "")).startswith("radio:") for s in p["sounds"]):   # (Phase 5, P9: never sent)
+        p = dict(p, sounds=[s for s in p["sounds"] if not str(s.get("src", "")).startswith("radio:")])
+        plan.left_out.append(RADIO_LEFT)
     plan.add(base + "project.json", _dumps(p))
     if vids:
         plan.offer("vid", "Include your own video files (%d)" % len(vids), vids, drop=without(("vid",)))

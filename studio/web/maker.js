@@ -394,6 +394,14 @@
       + (canPut() ? `<ol class="sc-phsteps"><li>Close The Sims 2.</li><li>Press Put in the game.</li><li>Start the game: ${where().replace(/^In /, "in ")}</li></ol>`
         : `<p class="hint">${M.kind === "makeup" ? "Make-up is" : M.kind === "accessories" ? "Glasses and jewellery are" : M.kind === "skins" ? "Skin tones are" : M.kind === "hairstyles" ? "Hairstyles are" : "Furniture colours are"} made and checked here, but can't go in the game until ${M.kind === "makeup" ? "it's" : "they've"} passed a test in the game itself.</p>`);
   }
+  // (Phase 5, P6) a default replacement in Downloads for the same hair or clothes: the game draws that one, so the new
+  // colour may not show. From the check (and the save); only said, never a reason to stop.
+  function replacedLine(list, wrap) {
+    if (!list?.length) return "";
+    const names = list.map(x => `“${esc(x.name)}”`).join(", ");
+    return wrap ? wrap("A mod in your Downloads changes this item", `So the game may not show your colour: ${names}.`)
+      : `<p class="sc-err mk-replaced">A mod in your Downloads changes this item, so the game may not show your colour: ${names}.</p>`;
+  }
   function checksTab() {
     const c = M.check;
     if (!c) return say("Check makes the file and checks it as Put in the game would, without saving it.") + `<button type="button" class="btn small" id="mkCheck2"${M.busy ? " disabled" : ""}>Check it now</button>`;
@@ -404,6 +412,7 @@
         ? ok("Passes every check", "The same checks run again on the saved file.") + ok("A new item, never replacing the game's", "Nothing in the game or Downloads has the same ID.")
           + ok("Every link found", c.needs ? `${c.needs === 1 ? "One item" : c.needs + " items"} from Downloads must stay there.` : "All of them in the game itself.")
         : c.problems.map(p => wn(esc(p))).join(""))
+      + replacedLine(c.replaced_by, wn)
       + ok(`${kb(c.size)} in all`, Object.entries(c.kinds).map(([k, n]) => partWords(k) ? `${n} ${partWords(k)[n === 1 ? 0 : 1]}` : "").filter(Boolean).join(", ")) + `</ul>`;
   }
 
@@ -722,7 +731,7 @@
     const c = check && check.cost != null ? `&adds=${check.cost}&medium=${check.cost_medium}` : "";
     const g = (await api(`/api/memorypeak?hood=${encodeURIComponent(hood)}${c}`).catch(() => null))?.gauge;
     const w = g && (g.known || c) ? `${g.near ? "⚠ " : ""}${g.line}` : "";
-    return window.ask({title: "Put it in the game", html: `<p>The Sims 2 must be closed. Undo takes it out again.</p>${w ? `<p class="${g.near ? "sc-err" : "hint"}">${esc(w)}</p>` : ""}`, ok: "Put it in the game"});
+    return window.ask({title: "Put it in the game", html: `<p>The Sims 2 must be closed. Undo takes it out again.</p>${replacedLine(check?.replaced_by)}${w ? `<p class="${g.near ? "sc-err" : "hint"}">${esc(w)}</p>` : ""}`, ok: "Put it in the game"});
   }
   async function put() {
     if (M.busy || !canPut()) return;
@@ -739,7 +748,7 @@
       if (got.tone) M.tone = got.tone;
       if (M.onMade && M.item?.key === M.onMadeKey) { try { M.onMade(got); } catch (e) { console.warn("made:", e); } }   // (13 Dec 2026: the photo Sim it was started for wears it; Phase 4b: by the item's key, as the start colour is let go once used)
       M.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, ${where().replace(/^In /, "in ")}${got.needs ? ` It uses ${got.needs === 1 ? "an item" : got.needs + " items"} from Downloads, which must stay there.` : ""}`)
-        + (LOOKS.has(M.kind) && !M.onMade ? `<p><button type="button" class="btn small" id="mkOnPhoto" title="Open a photo Sim's window, where it's listed">Use on a photo Sim…</button></p>` : "");
+        + replacedLine(got.replaced_by) + (LOOKS.has(M.kind) && !M.onMade ? `<p><button type="button" class="btn small" id="mkOnPhoto" title="Open a photo Sim's window, where it's listed">Use on a photo Sim…</button></p>` : "");
     }
     if (M.open) draw();
   }
@@ -837,5 +846,5 @@
     M.box?.remove(); M.box = null;
     if (M.returnTo?.isConnected) M.returnTo.focus();
   }
-  window.StudioMaker = {open, close, get state() { return M; }, KINDS, layerOf, drawPattern, remap, colourAt, fresh, putWaiting};
+  window.StudioMaker = {open, close, get state() { return M; }, KINDS, layerOf, drawPattern, remap, colourAt, fresh, putWaiting, checksTab, replacedLine};
 })();

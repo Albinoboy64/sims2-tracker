@@ -102,6 +102,9 @@ class Report:
         self.problems = []        # plain sentences; empty means the package passed
         self.resources = []       # {"type", "group", "instance", "instance2", "name", "kind"}
         self.needs_downloads = [] # links that only Downloads can give (the item breaks if that file goes)
+        # (Phase 5, P6) links to the game's own resources that a Downloads file replaces (a default replacement), as
+        # (type, group, instance, file): only said to the player, never a reason to refuse
+        self.replaced = []
 
     @property
     def ok(self):
@@ -196,6 +199,15 @@ class World:
             return "game" if _k2(t, i) in self._game_ti else self._dl_ti.get(_k2(t, i))
         k = _k4(t, g, i, i2 or 0)
         return "game" if k in self._game else self._dl.get(k)
+
+    def replaced(self, t, g, i, i2=0):
+        """(Phase 5, P6) The Downloads file holding one of the game's own resources too (a default replacement: the
+        game reads Downloads after its own files, so that copy is the one drawn), or None. Matched as has() matches."""
+        if g is None:
+            k = _k2(t, i)
+            return self._dl_ti.get(k) if k in self._game_ti else None
+        k = _k4(t, g, i, i2 or 0)
+        return self._dl.get(k) if k in self._game else None
 
     def clash(self, t, i):
         """Where a resource with this type and instance already is, in any group and whatever its second instance
@@ -1559,6 +1571,10 @@ def _check(raw, world, rep):
             rep.refuse(f"{who.capitalize()} needs {label(lt)} (ID {li:08X}) that isn't in the package, the game or Downloads.")
         elif where != "game":
             rep.needs_downloads.append((lt, lg, li, where))
+        else:
+            other = world.replaced(lt, lg, li, li2 or 0)
+            if other:
+                rep.replaced.append((lt, lg, li, other))
 
 
 def name_key(name, t):

@@ -203,7 +203,9 @@
     ctx.restore();
   }
   const mediaUrl = (id, m) => `/api/studio/edit/media?id=${id}&m=${m}`;
-  const soundSrcUrl = src => src.startsWith("own:") ? `/api/studio/mysound?id=${src.slice(4)}` : `/api/studio/sound/${src.split(":")[1]}/${src.split(":")[2]}.wav`;
+  const soundSrcUrl = src => src.startsWith("own:") ? `/api/studio/mysound?id=${src.slice(4)}`
+    : src.startsWith("radio:") ? `/api/studio/radiosong?id=${src.slice(6)}`   // (Phase 5, P9: a song on the game's radio)
+    : `/api/studio/sound/${src.split(":")[1]}/${src.split(":")[2]}.wav`;
 
   // ---------------------------------------------------------------- words
   const KIND_NAME = {scene: "From Scene", mv: "Music video", vid: "Video file", pic: "Picture", card: "Title card"};
@@ -689,7 +691,7 @@
       return;
     }
     const s = it;
-    box.innerHTML = `<h3 class="ve-ph">${esc2(s.name || "Sound")}</h3><p class="ve-sub">${s.src.startsWith("own:") ? "Your own" : "The game's"} · ${secs(s.dur)} from ${tm(s.at, true)}</p>`
+    box.innerHTML = `<h3 class="ve-ph">${esc2(s.name || "Sound")}</h3><p class="ve-sub">${s.src.startsWith("own:") ? "Your own" : s.src.startsWith("radio:") ? "On the game's radio" : "The game's"} · ${secs(s.dur)} from ${tm(s.at, true)}</p>`
       + fld("Volume", `<input type="range" data-f="s.vol" min="0" max="100" step="1" value="${Math.round((s.vol ?? 0.8) * 100)}" aria-label="How loud it is">`)
       + `<label class="sc-check"><input type="checkbox" data-f="s.fade"${s.fade !== false ? " checked" : ""}> Fades in and out</label>`
       + fld("Row", `<select data-f="s.row">${opts({music: "Music", sounds: "Sounds"}, s.row)}</select>`)

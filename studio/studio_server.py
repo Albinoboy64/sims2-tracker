@@ -5220,11 +5220,12 @@ def _sim_sound(v):
 
 
 def _music(v):
-    """(0.47) The whole scene's music on the timeline: {src (as a Sim's sound), at: seconds, vol: 0 to 1, name}."""
+    """(0.47) The whole scene's music on the timeline: {src (as a Sim's sound, or (Phase 5, P9) "radio:<id>", a song
+    put on the game's radio: radio_song), at: seconds, vol: 0 to 1, name}."""
     if v is None:
         return None
     v = _dict(v, ("src", "at", "vol", "name"), "music")
-    src = _text(v.get("src"), 80, r"game:[a-z0-9_.-]{1,60}:[0-9a-f]{8}|own:[0-9a-f]{16}")
+    src = _text(v.get("src"), 80, r"game:[a-z0-9_.-]{1,60}:[0-9a-f]{8}|own:[0-9a-f]{16}|radio:[0-9a-f]{16}")
     if not src:
         raise Bad("the scene's music isn't what the Studio writes")
     return {"src": src, "at": _num(v.get("at", 0), 0, 60), "vol": _num(v.get("vol", 0.8), 0, 1), "name": _text(v.get("name"), 120)}
@@ -8592,10 +8593,39 @@ def game_songs(h, sc, hood_key):
         return {"stations": stations, "songs": [], "error": str(e)}
     names = dict(gamemusic.STATIONS)
     songs = [{"file": r["file"], "station": r["station"], "station_name": names.get(r["station"], r["station"]),
-              "what": r.get("what"), "made": r.get("made"), "state": r["state"]}
+              "what": r.get("what"), "made": r.get("made"), "state": r["state"],
+              "id": str(r.get("sha256") or "")[:16]}   # (Phase 5, P9: "radio:<id>" plays it in Scene and the video editor)
              for r in m["made"] if r.get("place") == "music" and not r.get("undone")
              and (r["state"] != "pending" or os.path.isfile(os.path.join(made.music, r["station"], r["file"])))]
     return {"stations": stations, "songs": songs}
+
+
+RADIO_ID = re.compile(r"[0-9a-f]{16}")
+
+
+def radio_song(h, sc, sid):
+    """(Phase 5, P9) A song the tracker put on a game's radio, for Scene's music and the video editor ("radio:<id>",
+    the start of its SHA-256): (content type, path) from the record of the game folder of any copy of the game the
+    tracker knows (place "music", not undone, the file still the size written). Read only; Bad if it isn't there."""
+    import madefiles
+    from studio import gamemusic
+    if not isinstance(sid, str) or not RADIO_ID.fullmatch(sid):
+        raise Bad("bad request")
+    data = os.path.dirname(sc.root)
+    for inst in h.store.instances():
+        game = inst.get("path") or ""
+        for r in madefiles.all_made(data, game):
+            if r.get("place") != "music" or r.get("undone") or not str(r.get("sha256") or "").startswith(sid) \
+                    or not gamemusic.STATION.fullmatch(str(r.get("station") or "")):
+                continue
+            p = os.path.join(game, "Music", r["station"], r["file"])
+            try:
+                size = os.path.getsize(p)
+            except OSError:
+                continue
+            if size == r.get("size") and 0 < size <= gamemusic.MAX_SONG:
+                return ("audio/wav" if p.lower().endswith(".wav") else "audio/mpeg"), p
+    raise Bad("that song isn't on the game's radio any more")
 
 
 def game_song_in(h, sc, body):
@@ -9651,7 +9681,7 @@ def make_check(h, sc, body):
         return got
     planner, install, made = got
     try:
-        res, _, _, _ = _make_resources(planner, install, kind, key, target, _make_title(body, kind), body, small)
+        res, rkind, _, _ = _make_resources(planner, install, kind, key, target, _make_title(body, kind), body, small)
     except (recolour.RecolourError, furniture.FurnitureError, makeup.MakeupError) + _accessory_error() as e:
         return {"error": "Couldn't check it: %s." % e}
     raw = dbpf_write.package_bytes(res["resources"])
@@ -9665,7 +9695,43 @@ def make_check(h, sc, body):
     facts = gamegate.inspect_bytes(raw)
     return {"ok": rep.ok, "problems": rep.problems[:5], "size": len(raw), "needs": len(rep.needs_downloads),
             "resources": len(res["resources"]), "kinds": kinds, "parts": res["parts"],
-            "cost": gamegate.cost([facts])["bytes"], "cost_medium": gamegate.cost([facts], 1)["bytes"]}
+            "cost": gamegate.cost([facts])["bytes"], "cost_medium": gamegate.cost([facts], 1)["bytes"],
+            "replaced_by": _replaced_names(h, made, rep) if rkind == "recolour" else []}
+
+
+def _known_names(h, downloads):
+    """(Phase 5, P6) {Downloads file, as normcase'd relative path: the known mod's name} from the last Downloads check of
+    the user folder these Downloads belong to (its kept result's knownmods entries). {} when there's none. Read only."""
+    import discovery
+    import json
+    try:
+        location = os.path.dirname(downloads)
+        inst = next((i for i in h.store.instances() if discovery.same_path(i["path"], location)), None)
+        if not inst:
+            return {}
+        with open(h._cc_saved(inst["id"]), encoding="utf-8") as f:
+            known = (json.load(f).get("report") or {}).get("known") or []
+    except (OSError, ValueError, AttributeError, TypeError, KeyError):
+        return {}
+    out = {}
+    for e in known if isinstance(known, list) else []:
+        if isinstance(e, dict) and isinstance(e.get("name"), str):
+            for f in e.get("files") or []:
+                if isinstance(f, str):
+                    out[os.path.normcase(f.replace("/", os.sep))] = e["name"]
+    return out
+
+
+def _replaced_names(h, made, rep):
+    """(Phase 5, P6) The Downloads files that replace a game part a hair or clothes recolour is drawn with (its mesh,
+    say: a default replacement), so the game may draw theirs instead of the new colour. [{"file", "name"}], each named
+    as the last Downloads check knew it (knownmods), else by its file name. Only said, never a reason to refuse."""
+    files = sorted({x[3] for x in rep.replaced})
+    if not files:
+        return []
+    known = _known_names(h, made.downloads)
+    return [{"file": f, "name": known.get(os.path.normcase(f.replace("/", os.sep))) or os.path.splitext(os.path.basename(f))[0]}
+            for f in files[:5]]
 
 
 def make_into_game(h, sc, body, shared=None):
@@ -9674,7 +9740,7 @@ def make_into_game(h, sc, body, shared=None):
     item from a shared file (shared_into_game): if its names would clash with the game, Downloads or something made
     here, it's made again under a new name (so new IDs), up to SHARED_TRIES times; the very same file already made
     here is reported as there rather than refused."""
-    from studio import dbpf_write, furniture, makeup, recolour
+    from studio import cc_check, dbpf_write, furniture, makeup, recolour
     kind, key = _make_args(body)
     target = _make_target(kind, body)
     small = body.get("small", True)
@@ -9736,6 +9802,9 @@ def make_into_game(h, sc, body, shared=None):
         stem, n = "Sims 2 Tracker %s %s %d" % (title, word, n), n + 1
     world = world or _saved_sim_world(install, made.downloads)
     world.add_copied(res.get("copied", ()))
+    # (Phase 5, P6) a default replacement in Downloads for the same hair or clothes is named, as the check did (asked
+    # before saving: the world then holds the new package too)
+    replaced = _replaced_names(h, made, cc_check.check(raw, world)) if rkind == "recolour" else []
     try:
         rec = made.save(stem, raw, world, what, kind=rkind, full_colour=not small)
     except dbpf_write.Refused as e:
@@ -9744,7 +9813,8 @@ def make_into_game(h, sc, body, shared=None):
     sharing.keep_recipe(os.path.dirname(made.home), rec["sha256"], {"kind": kind, "key": key, "recipe": body.get("recipe"), "name": title,
                                                                     "small": small, **({"starts": body["starts"]} if body.get("starts") else {})})
     return {"file": rec["file"], "kind": rkind, "tone": res.get("hairtone"), "parts": res["parts"], "size": len(raw),
-            "needs": len(rec.get("needs_downloads") or []), "family": res.get("family", "")}   # (13 Dec 2026: a photo Sim can then wear it)
+            "needs": len(rec.get("needs_downloads") or []), "family": res.get("family", ""),   # (13 Dec 2026: a photo Sim can then wear it)
+            "replaced_by": replaced}
 
 
 # ---- (phase 4.3, 4.4) sharing from Studio: the format and reader are studio/share.py, the choosing studio/sharing.py
@@ -10261,6 +10331,9 @@ def handle_get(h, path, qs):
         if path == "/api/studio/mysound":
             ctype, data = _scenes(h).own_sound(qs.get("id", [""])[0])
             return h._send(200, data, ctype, {"Cache-Control": "private, max-age=86400"})
+        if path == "/api/studio/radiosong":   # (Phase 5, P9: a song put on the game's radio, as music in Scene or a video)
+            ctype, p = radio_song(h, _scenes(h), qs.get("id", [""])[0])
+            return _send_range(h, p, ctype, {"Cache-Control": "no-store"})
         if path == "/api/studio/sounds":
             sets = _sound_sets(h, fresh=True)
             return h._send(200, {"sets": [{k: v for k, v in x.items() if k not in ("clips", "path", "where")} for x in sets]})
@@ -10697,7 +10770,7 @@ def handle_post(h, path, body):
 
 # Every route Studio serves (a test checks each handler's path is listed; one example for each pattern), so the
 # cross-site and hostile-request checks cover them all
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/online/find", "/api/studio/online/picture", "/api/studio/online/model", "/api/studio/online/try", "/api/studio/gamesongs", "/api/studio/recolours", "/api/studio/make/items.json", "/api/studio/make/view.json", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/online/find", "/api/studio/online/picture", "/api/studio/online/model", "/api/studio/online/try", "/api/studio/gamesongs", "/api/studio/radiosong", "/api/studio/recolours", "/api/studio/make/items.json", "/api/studio/make/view.json", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/gamedancepair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/pairprop.json", "/api/studio/sounds/voices1.json", "/api/studio/voices.json", "/api/studio/voicerun.wav",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/petfaces.json", "/api/studio/photo/hairs.json", "/api/studio/photo/custom.json", "/api/studio/sim/wear.json", "/api/studio/photo/haircolours.json", "/api/studio/photo/outfits.json",

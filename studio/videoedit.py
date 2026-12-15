@@ -22,7 +22,8 @@ import safefile
 ID = re.compile(r"[0-9a-f]{16}")
 MEDIA = re.compile(r"[0-9a-f]{16}\.(mp4|jpg|png)")
 CLIP_ID = re.compile(r"[0-9a-f]{8}")
-SOUND_SRC = re.compile(r"game:[a-z0-9_.-]{1,60}:[0-9a-f]{8}|own:[0-9a-f]{16}")   # (as a scene's music names its sound)
+# (as a scene's music names its sound; (Phase 5, P9) "radio:" a song put on the game's radio)
+SOUND_SRC = re.compile(r"game:[a-z0-9_.-]{1,60}:[0-9a-f]{8}|own:[0-9a-f]{16}|radio:[0-9a-f]{16}")
 MAX_PROJECT = 1_000_000
 MAX_PIECE = 2_600_000         # (bytes of a video in one request, sent as base64)
 MAX_MEDIA = 2_000_000_000     # (one clip's video: a minute at 1080 lines is about 80 MB)

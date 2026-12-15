@@ -3522,6 +3522,35 @@ class StudioRoutes(TempCase):
             self.assertEqual(sorted(os.listdir(os.path.join(game, "Music", "pop"))), ["Sims 2 Tracker My song 1 2.mp3"])
             self.assertIn("no record", self.req("POST", "/api/studio/gamesong/undo", {"hood": "x", "file": "Sims 2 Tracker My song 1.mp3"})[1]["error"])
 
+    def test_a_song_on_the_radio_plays_as_scene_music(self):
+        """(Phase 5, P9) A song put on the game's radio is listed with its id and played back from the station's folder
+        ("radio:<id>", read only) for Scene's music and the video editor, until it's undone; a scene keeps it as its
+        music, and a shared scene says it's left out."""
+        import madefiles
+        import test_gamemusic
+        from studio import dbpf_write, sharing, videoedit
+        os.makedirs(os.path.join(self.game, "Downloads"))
+        os.makedirs(os.path.join(self.game, "Music", "pop"))
+        made = dbpf_write.MadeFolder(os.path.join(self.game, "Downloads"), os.path.join(self.data, "studio", "games", madefiles.game_id(self.game)), lambda: False)
+        song = test_gamemusic.mp3(3)
+        made.save_song("Sims 2 Tracker Tune.mp3", song, "pop", "the song “Tune”")
+        with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (self.game, "install", made)):
+            listed = self.req("GET", "/api/studio/gamesongs?hood=x")[1]["songs"]
+        sid = listed[0]["id"]
+        self.assertRegex(sid, r"^[0-9a-f]{16}$")
+        self.assertEqual(self.req("GET", "/api/studio/radiosong?id=" + sid), (200, song))
+        for bad in ("", "../x", "0" * 16, sid.upper()):
+            self.assertEqual(self.req("GET", "/api/studio/radiosong?id=" + bad)[0], 400, bad)
+        doc = studio.check_scene({"v": 1, "name": "Radio", "hood": self.home, "sims": [], "items": [], "music": {"src": "radio:" + sid, "at": 0, "vol": 0.8, "name": "Tune"}})
+        self.assertEqual(doc["music"]["src"], "radio:" + sid)
+        self.assertTrue(videoedit.SOUND_SRC.fullmatch("radio:" + sid))
+        sc = studio._scenes(mock.Mock(store=self.store))
+        plan = sharing.Plan("scene", "A scene")
+        sent = sharing._add_scene(plan, sc, sc.save(doc)["id"])
+        self.assertEqual((sent["music"], plan.left_out[-1]), (None, sharing.RADIO_LEFT))   # (the song isn't sent, and that's said)
+        made.undo("Sims 2 Tracker Tune.mp3", "music", "pop")
+        self.assertEqual(self.req("GET", "/api/studio/radiosong?id=" + sid)[0], 400)   # (undone: not played any more)
+
     def test_a_recolour_into_the_game_and_undo(self):
         """(0.77) A hairstyle recoloured: shown, refused for a bad key or colour, refused while the game is open,
         saved into the made folder (checked by the real checker), listed, and undone (the game's parts stood in for)."""
@@ -3607,6 +3636,24 @@ class StudioRoutes(TempCase):
             got = self.req("POST", "/api/studio/make", {"hood": "x", "kind": "hair", "key": "2c17b74a:00000001", "recipe": recipe, "name": "Ombre", "small": True})[1]
             self.assertEqual((got.get("file"), got.get("kind")), ("Sims 2 Tracker Ombre hair.package", "recolour"), got)
             self.assertIn("already there", self.req("POST", "/api/studio/make", {"hood": "x", "kind": "hair", "key": "2c17b74a:00000001", "recipe": recipe, "name": "Ombre"})[1]["error"])
+            self.assertEqual(got["replaced_by"], [])
+            # (Phase 5, P6) a default replacement in Downloads for the same hair: named by the check and after saving,
+            # by the last Downloads check's name for it when it knew it, else by its file; never a reason to refuse
+            swapped = test_recolour.world()
+            swapped.add_download(test_recolour.CRES, os.path.join("Hair", "Default hair.package"))
+            with mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: swapped):
+                got = self.req("POST", "/api/studio/make/check", {"hood": "x", "kind": "hair", "key": "2c17b74a:00000001", "recipe": recipe})[1]
+                self.assertTrue(got["ok"], got)
+                self.assertEqual(got["replaced_by"], [{"file": os.path.join("Hair", "Default hair.package"), "name": "Default hair"}])
+                got = self.req("POST", "/api/studio/make", {"hood": "x", "kind": "hair", "key": "2c17b74a:00000001", "recipe": recipe, "name": "Swapped", "small": True})[1]
+                self.assertEqual([x["name"] for x in got["replaced_by"]], ["Default hair"], got)
+                self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": got["file"]}), (200, {"ok": True}))
+            kept = os.path.join(self.data, "kept-cc.json")
+            with open(kept, "w", encoding="utf-8") as f:
+                json.dump({"report": {"known": [{"id": "x", "name": "Smooth default hair", "files": ["Hair/Default hair.package"]}]}}, f)
+            h = mock.Mock(store=mock.Mock(instances=lambda: [{"id": 3, "path": game}]), _cc_saved=lambda i: kept)
+            rep = mock.Mock(replaced=[(1, 2, 3, os.path.join("Hair", "Default hair.package"))])
+            self.assertEqual(studio._replaced_names(h, made, rep), [{"file": os.path.join("Hair", "Default hair.package"), "name": "Smooth default hair"}])
             # furniture: planned, shown and checked; refused while its game test is switched off, put in once it's on
             sofa_world[0] = True
             got = self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "furniture", "key": "sofatest_cres"})[1]

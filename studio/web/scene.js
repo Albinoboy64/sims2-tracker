@@ -3741,6 +3741,7 @@
   const SOUND_KEEP = 24e6;   // (decoded sounds kept: about 24 million samples, 96 MB, a few minutes of music)
   const audioCtx = () => (SND.ctx ||= new (window.AudioContext || window.webkitAudioContext)());
   const soundUrl = src => src.startsWith("own:") ? `/api/studio/mysound?id=${src.slice(4)}`
+    : src.startsWith("radio:") ? `/api/studio/radiosong?id=${src.slice(6)}`   // (Phase 5, P9: a song on the game's radio)
     : src.startsWith("voice:") ? (([, code, mood, secs, seed]) => `/api/studio/voicerun.wav?code=${code}&mood=${mood}&secs=${secs}&seed=${seed}`)(src.split(":"))
     : `/api/studio/sound/${src.split(":")[1]}/${src.split(":")[2]}.wav`;
   const SOUND_GROUPS = [["voice", "Voices"], ["music", "Music and radio"], ["sfx", "Sound effects"], ["other", "Other sounds"]];
@@ -3928,7 +3929,7 @@
     try { sets = await soundSets(); } catch (e) { return toast(`Couldn't list the game's sounds: ${lc(e.message)}. Try again.`, true); }
     const choose = async (src, name) => { closeDialog(); await setSound(i, {src, at: music ? 0 : S.time >= tl().len - 0.05 ? 0 : Math.round(S.time * 10) / 10, ...(music ? {} : {lips: !isPet(act(i))}), name: name.slice(0, 120)}); };
     dialog(music ? "Music for the scene" : `A sound for ${esc(act(i)?.sim?.first || r.name || "this Sim")}`,
-      `<div class="sc-seg" role="tablist" aria-label="Where the sound comes from">${music ? "" : `<button type="button" class="chip-btn" data-snd-tab="voice" role="tab">Their voice</button>`}<button type="button" class="chip-btn" data-snd-tab="game" role="tab">The game's</button><button type="button" class="chip-btn" data-snd-tab="own" role="tab">Your own</button></div>`
+      (music ? `<div id="scRadio"></div>` : "") + `<div class="sc-seg" role="tablist" aria-label="Where the sound comes from">${music ? "" : `<button type="button" class="chip-btn" data-snd-tab="voice" role="tab">Their voice</button>`}<button type="button" class="chip-btn" data-snd-tab="game" role="tab">The game's</button><button type="button" class="chip-btn" data-snd-tab="own" role="tab">Your own</button></div>`
       + `<div id="scSndBody"></div>`, box => {
       const body = box.querySelector("#scSndBody");
       const tab = async which => {
@@ -4051,7 +4052,19 @@
       });
 
       tab(want === "own" ? "own" : want === "voice" && !music ? "voice" : "game");
+      if (music) radioSongs(box.querySelector("#scRadio"));
     });
+  }
+  // (Phase 5, P9) songs the player put on the game's radio (Make for the game, Songs), listed first in the music
+  // picker: played from the station's folder as they are ("radio:<id>", read only)
+  async function radioSongs(el) {
+    let got;
+    try { got = await api(`/api/studio/gamesongs?hood=${encodeURIComponent(S.scene?.hood || current)}`); } catch { return; }
+    const songs = (got.songs || []).filter(x => x.id);
+    if (!el.isConnected || !songs.length) return;
+    const nameOf = x => x.file.replace(/\.(mp3|wav)$/i, "").replace(/^Sims 2 Tracker /, "");
+    el.innerHTML = `<h4>On the game's radio</h4><div class="sc-sndlist">${songs.map(x => `<div class="sc-sndrow"><button type="button" class="btn small" data-snd-hear="radio:${x.id}">Play</button>`
+      + `<span>${esc(nameOf(x))} <small>${esc(x.station_name)}</small></span><button type="button" class="btn small primary" data-snd-use="radio:${x.id}" data-snd-name="${esc(nameOf(x))}">Use</button></div>`).join("")}</div>`;
   }
   // (0.84) the game's speakers (studio/voices.py SPEAKERS) and the one a Sim has (speakerOf, below)
   const VOICES = [["afa", "Adult woman, voice A"], ["afb", "Adult woman, voice B"], ["ama", "Adult man, voice A"], ["amb", "Adult man, voice B"],
@@ -5981,8 +5994,9 @@
   }
   // (0.76) The player's own song into one of the game's stations, with Undo. Sent in pieces (a request holds 4 MB).
   const SONG_MAX = 60_000_000, SONG_PIECE = 2_000_000;
-  function songDialog() {
-    const st = {file: null, busy: false, msg: "", list: null, stations: [], err: ""};
+  // (Phase 5, P9) opts.file: a song already chosen (a finished music video's, from its last step)
+  function songDialog(opts = {}) {
+    const st = {file: opts.file instanceof Blob && opts.file.size <= SONG_MAX ? opts.file : null, busy: false, msg: "", list: null, stations: [], err: ""};
     const hood = () => S.scene.hood || "";
     const load = async () => {
       let got;
@@ -12632,5 +12646,6 @@
           camUsual, seekTo, boxOf, hipOf, colourOf, photoPoseOnce, faceModelOnce, faceFeatures, secondLook, facingCheck, detailPass, stillCamera, mp4box, sendVideo,
           dialog, closeDialog, field, hintMore, busy, lc, spaceFor, sceneTitle, sideAndTop, findCuts, onBeat, naturalHands, gameHands, GAME_HANDS, danceLib, danceLibFrom, gameMoves, MATCH, pairMoves, closeTogether, copyTogether,
           // (1.07) and the video editor (videoedit.js, videomake.js)
-          veLoad, camAt, lensDraw, lotView, lotWide: () => !!lotInfo(), ghostAt, playTimeline, soundsReady, soundUrl, audioCtx, isKid, sceneDoc, openDoc, held, refresh: () => render(), place}};
+          veLoad, camAt, lensDraw, lotView, lotWide: () => !!lotInfo(), ghostAt, playTimeline, soundsReady, soundUrl, audioCtx, isKid, sceneDoc, openDoc, held, refresh: () => render(), place,
+          songDialog, radioSongs}};   // (Phase 5, P9: a music video's song onto the radio; the radio's songs in Music)
 })();
