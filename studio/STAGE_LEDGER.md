@@ -3458,3 +3458,50 @@ the plain base game blush `uuface_makeup` (every tone, children to elders) is th
 Studio draws, both laid at 512) needs no moving. On the scratch copy a photo Sim with a mole, freckles and Medium
 age lines made a 352 kB file the checker passes; the picture was checked by eye. Not measured for likeness: it carries
 what the player already chose into the game. Off until its Legacy test (PARKED). Tests: test_makeup.FaceDetails.
+
+**Face shape beyond the sliders (Phase 4b group 2b).** After the slider rounds, the fitted face is drawn, its points
+found as the photo's were, and what's still off at each point (the person's own difference from the average adult,
+as the sliders aim at) is made into a shape on top: the step at each point's texture place, times a gain, added to the
+shape so far, smoothed over the neighbouring points (a Gaussian of `extraSpread` in texture units), depth counted 0.3,
+held within 4 mm; laid on every head point by a Gaussian of 0.035 faded where there are no points; the round whose
+drawn face came closest is kept (round 0 is the sliders alone, so it never comes out further than without). No
+likeness search, 3 slider rounds, F4's judges, the identity margin against the other photos of the same sex.
+
+| Run | Tuning 9: SFace / FaceNet | Margin | Held-back 10: SFace / FaceNet | Margin |
+|---|---|---|---|---|
+| Sliders alone (today) | 0.169 / 0.139 | +0.061 / +0.089 | 0.142 / 0.155 | +0.019 / +0.112 |
+| Shape, gain 1.5, spread 0.06, 3 rounds | 0.174 / 0.146 | +0.059 / +0.088 | | |
+| Shape, gain 2, spread 0.06, 5 rounds | 0.176 / 0.148 | +0.059 / +0.089 | 0.145 / 0.151 | +0.022 / +0.103 |
+| Shape, gain 1.5, spread 0.1, 4 rounds | 0.175 / 0.139 | +0.062 / +0.086 | | |
+
+Not adopted: on the tuning half it falls short of F4's "better" (both up 0.01), and on the held-back half FaceNet and
+its margin fall. The drawn face's point gap moves by a few hundredths either way from round to round whatever the gain,
+so the face points don't show what the sliders miss clearly enough to shape it. Held back as `PHOTO_EXTRA` (bench
+`extra`, `extraGain`, `extraSpread`, `extraRounds`); a 3D face model from the photo was tried next (below), with no clear gain either.
+Checked: the shape moves the head points it's put on (a single place moved its own point most, 2.7-2.9 mm). Tests:
+test_photomatch.ExtraShape.
+
+**3D face model from one photo: FaceVerse_v4 and HRN trials (Phase 4b group 2b, measuring only).** FaceVerse_v4
+(its ResNet-50 reading a 156-number identity shape from the photo, cropped by the page's own face points as its
+pipeline does) was run on this PC from its own downloads folder, never the repo; each portrait's identity shape at a
+neutral expression, face on, gave MediaPipe's 468 points through the model's own point list, and the average person
+was the mean of the tuning portraits' shapes for that sex (as `photo_average_moves.json` is made). Bench hook
+`pointsFor` (measuring only); its moves stand in for the photo's own, with the expression the Sim is drawn with added
+back so the draw-compare-adjust rounds compare like with like. Same bench as the extra shape (3 slider rounds, no
+likeness search, F4's judges, identity margin).
+
+| Run | Tuning 9: SFace / FaceNet | Margin | Not worse | Held-back 10: SFace / FaceNet | Margin | Not worse |
+|---|---|---|---|---|---|---|
+| Photo's own points (today) | 0.169 / 0.139 | +0.061 / +0.089 | | 0.142 / 0.155 | +0.019 / +0.112 | |
+| FaceVerse's points instead | | | | 0.125 / 0.110 | +0.008 / +0.061 | |
+| FaceVerse's depth only, the photo's across and up | 0.179 / 0.139 | +0.072 / +0.086 | 4 of 9 | 0.147 / 0.163 | +0.024 / +0.122 | 6 of 10 |
+
+Not adopted. FaceVerse's whole shape in place of the photo's points is clearly worse (its identity space is built
+from East Asian scans and reads every face towards it; its points are smooth where the photo's show the person). Its
+depth alone is no worse on average, but the halves disagree (the tuning half gains on SFace only, the held-back half
+mostly on FaceNet, from two portraits), and fewer than 7 of 10 are no worse: within the spread a changed fit path
+gives. So no clear gain, and its model files' missing licence isn't put to the owner. HRN wasn't run: it needs
+pytorch3d, nvdiffrast and a TensorFlow face parser, built and tested only on Linux with NVIDIA's CUDA, and rests on the
+Basel Face Model, which needs a licence agreement to download; its gain over a plain 3D face model is fine detail
+(wrinkles, pores), which the sliders can't take and the extra shape above showed face points don't carry. Downloads
+deleted after measuring. Tests: none (bench only).

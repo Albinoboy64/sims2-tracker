@@ -227,6 +227,23 @@ None waiting.
   (`AGE_LINES_IN_GAME` off) until a Legacy copy test shows an adult and an elder wearing them right (the game lists the
   three for elders and young adults only). Reading their strength from the photo was measured on FairFace and is too
   weak to set (STAGE_LEDGER); sharper labelled photos could be tried.
+- **Face shape beyond the sliders (Phase 4b group 2b, 15 Dec 2026):** built and measured, not adopted. After the
+  slider rounds, what the drawn face still misses at each face point is made into a small shape on top (smoothed over
+  the face's texture, at most 4 mm a point, laid on every life stage by texture place, babies plain, younger stages
+  scaled as the game scales sliders) and adjusted a few rounds, keeping the round whose drawn face came closest. On
+  the nine tuning portraits it helped a little (SFace 0.169 to 0.176, FaceNet 0.139 to 0.148, short of F4's 0.01); on
+  the ten held-back ones it didn't (SFace 0.142 to 0.145, FaceNet 0.155 to 0.151, FaceNet's identity margin 0.112 to
+  0.103). So `PHOTO_EXTRA` stays off (bench option `extra`). The face points can't show the shape the sliders miss;
+  nor, measured since, did a 3D face model read from the photo (below). Everything else is in place: the photo Sim
+  keeps the shape (`xs`), Studio draws it at every age and in children, Put in the game writes it into every stored
+  face (`savedsim.face_shapes`, near and far detail), and the page warns that a Create-a-Sim face template blends it
+  away. Put in the game leaves it out (`EXTRA_SHAPE_IN_GAME`) until a Legacy copy test: it loads, ages child to elder
+  with the shape kept, a baby with a game Sim takes it by region, a slider edit keeps it and a template reduces it.
+- **3D face model from one photo (Phase 4b group 2b, 15 Dec 2026):** FaceVerse_v4 measured privately (in its own
+  downloads folder, deleted after), not adopted: in place of the photo's face points it was clearly worse (held-back
+  SFace 0.142 to 0.125, FaceNet 0.155 to 0.110); its depth alone was no worse on average but the halves disagreed and
+  fewer than 7 of 10 portraits were no worse. HRN not run (Linux and CUDA only; Basel Face Model). Numbers in
+  STAGE_LEDGER. Bench hook `pointsFor` kept for any later face model.
 - **Face details in the game (Phase 4b group 2b, 15 Dec 2026):** a photo Sim's skin marks and age lines are made
   into one make-up item of their own (`face_details`: a copy of the base game's plain blush, uuface_makeup, with their
   picture laid in place of its texture, so it shows on children to elders at the blush layer, adults included). The

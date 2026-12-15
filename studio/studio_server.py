@@ -6509,7 +6509,7 @@ def _face_prior():
 
 def _photo_spec(v):
     """A photo Sim as the page sends it: {name, sex, fit {slider: -1..1}, tone 1-4, eye, brow, hair}."""
-    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "photos", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup", "acc", "sims", "body", "fmt", "skin", "eyeg", "hairg", "cmk", "codes", "marks", "look", "agel"), "photo Sim")
+    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "photos", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup", "acc", "sims", "body", "fmt", "skin", "eyeg", "hairg", "cmk", "codes", "marks", "look", "agel", "xs"), "photo Sim")
     fit = v.get("fit") or {}
     if not isinstance(fit, dict) or len(fit) > 100 or any(not isinstance(k, str) or not (re.fullmatch(SLIDER, k) or k in TEMPLATES) for k in fit):
         raise Bad("that photo Sim's face isn't what the Studio writes")
@@ -6530,6 +6530,7 @@ def _photo_spec(v):
             **({"sims": True} if v.get("sims") is True else {}),   # (0.71, B4: made with the Sims-style face ticked)
             **({"body": v["body"]} if v.get("body") in PHOTO_BODIES else {}),   # (0.72, B6: fit or fat, as the game's Body Flags)
             **({"agel": v["agel"]} if v.get("agel") in PHOTO_AGE_LINES else {}),   # (Phase 4b, item 12: the game's age lines, light to strong)
+            **({"xs": _extra_shape(v["xs"])} if v.get("xs") else {}),   # (Phase 4b, 2b: the extra shape beyond the sliders)
             "v": PHOTO_SPEC if v.get("v") == PHOTO_SPEC else 1,   # (0.64: 2 = the fit in the game's own units and sign; 1 = before)
             **({"tried": PHOTO_SPEC} if v.get("tried") == PHOTO_SPEC and v.get("v") != PHOTO_SPEC else {}),   # (0.64: couldn't be moved; not tried again)
             **_photo_custom(v),   # (phase 2: custom skins, colours and make-up, by GUID; format 2)
@@ -6540,6 +6541,84 @@ def _photo_spec(v):
 
 
 PHOTO_ANGLES = ("front", "angled", "side", "back")
+EXTRA_PLACES = 600   # (Phase 4b, 2b: at most this many places in an extra shape: the face model has 468 points)
+EXTRA_SHAPE_IN_GAME = False   # (written by Put in the game only after a test on the Legacy copy: it loads, ages, a baby
+#                              inherits it by region, and a Create-a-Sim slider edit keeps it)
+
+
+def extra_list(s):
+    """(Phase 4b, 2b) A photo Sim's extra shape as kept (base64 of little-endian 16-bit numbers, five a place: u and
+    v in ten-thousandths, then x, y and z in hundredths of a millimetre; short enough to go in a picture's address)
+    as [[u, v, x, y, z]] (metres); Bad if it isn't one."""
+    import face3d
+    bad = Bad("that photo Sim isn't what the Studio writes")
+    try:
+        raw = base64.b64decode(s.encode("ascii"), validate=True) if isinstance(s, str) and len(s) <= EXTRA_PLACES * 14 else None
+    except (ValueError, UnicodeEncodeError):
+        raw = None
+    if not raw or len(raw) % 10:
+        raise bad
+    out = []
+    for k in range(0, len(raw), 10):
+        u, v, x, y, z = struct.unpack_from("<HHhhh", raw, k)
+        if u > 10000 or v > 10000 or max(abs(x), abs(y), abs(z)) > face3d.EXTRA_MAX * 1e5 + 0.5:
+            raise bad
+        out.append([u / 1e4, v / 1e4, x / 1e5, y / 1e5, z / 1e5])
+    if len(out) > EXTRA_PLACES:
+        raise bad
+    return out
+
+
+def extra_text(xs):
+    """extra_list's other way round."""
+    return base64.b64encode(b"".join(struct.pack("<HHhhh", round(c[0] * 1e4), round(c[1] * 1e4), *(round(x * 1e5) for x in c[2:])) for c in xs)).decode("ascii")
+
+
+def _extra_shape(v):
+    """(Phase 4b, 2b) A photo Sim's extra shape (face3d.EXTRA_SPREAD) as kept, checked (see extra_list)."""
+    extra_list(v)
+    return v
+
+
+def photo_extra(planner, sex, age, rows, deltas, xs=None, gain=1.0, wz=0.3, spread=0.025):
+    """(Phase 4b, 2b) The next extra shape: what the sliders leave off at each face point (deltas: per row, metres in
+    the head's own axes, as the page's draw-compare-adjust rounds see it), times gain, added to the shape so far (xs),
+    smoothed over its neighbours on the face's texture (a Gaussian of `spread`), depth counted wz as much (the photo's
+    is a guess), each move held within face3d.EXTRA_MAX. Only for adult heads: the average person the moves are read
+    against is an adult's."""
+    import face3d
+    gf = planner.game_faces()
+    if gf is None:
+        raise Bad("the game's face sliders aren't read yet")
+    st = gf.stages.get("3|%d|0|0" % (1 if sex == "f" else 0))
+    if not st:
+        raise Bad("the game's face sliders aren't read yet")
+    uvs = st["uv"]
+    have = {face3d._key(c[0], c[1]): c[2:] for c in (xs or ())}
+    pts = []
+    for v, d in zip(rows, deltas):
+        if not (isinstance(v, int) and 0 <= v < len(uvs)) or not (isinstance(d, list) and len(d) == 3):
+            raise Bad("those face points aren't what the Studio sends")
+        u, w = uvs[v]
+        was = have.get(face3d._key(u, w), (0.0, 0.0, 0.0))
+        step = (_num(d[0], -0.05, 0.05), wz * _num(d[1], -0.05, 0.05), _num(d[2], -0.05, 0.05))
+        pts.append((u, w, [was[i] + gain * step[i] for i in range(3)]))
+    s2, out = 2 * spread ** 2, []
+    for u, w, _ in pts:
+        sw, acc = 0.0, [0.0, 0.0, 0.0]
+        for u2, w2, m in pts:
+            d2 = (u - u2) ** 2 + (w - w2) ** 2
+            if d2 < 9 * spread ** 2:
+                g = math.exp(-d2 / s2)
+                sw += g
+                for i in range(3):
+                    acc[i] += g * m[i]
+        m = [a / sw for a in acc]
+        size = math.sqrt(sum(x * x for x in m))
+        if size > face3d.EXTRA_MAX:
+            m = [x * face3d.EXTRA_MAX / size for x in m]
+        out.append([round(u, 4), round(w, 4)] + [round(x, 5) for x in m])
+    return extra_text(out)
 
 
 def _photo_more(v):
@@ -6910,7 +6989,7 @@ def photo_parent(spec, age=None, planner=None):
     Create-a-Sim on every stage head when it saves a Sim. age: the life stage drawn (4: their elder skin)."""
     game_fit = spec.get("v") == PHOTO_SPEC   # (0.64: in the game's own units; older ones in the tracker's)
     return {"sex": spec["sex"], "shapes": None, "fit": None if game_fit else dict(spec["fit"]), "own": None, "file": None,
-            "game": dict(spec["fit"]) if game_fit else None,
+            "game": dict(spec["fit"]) if game_fit else None, "extra": extra_list(spec["xs"]) if game_fit and spec.get("xs") else None,
             "faces": {a: _photo_names(spec, a, planner) for a in (0, 1, 2, 3, 4, 5)}, "tex": _photo_names(spec, 4 if age == 4 else 3, planner), "style": None,
             "outfits": {}, "outfits_by_age": {}, "skin_guid": spec.get("skin", "") if spec.get("fmt") == PHOTO_FORMAT else ""}   # (phase 2: a custom skin's body too)
 
@@ -8198,7 +8277,7 @@ def photo_sims_in_game(h, sc, hood_key):
             "needs": len(r.get("needs_downloads") or [])}
            for r in m["made"] if r.get("place") == "savedsims" and not r.get("undone")
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.saved_sims, r["file"])))]
-    return {"sims": out}
+    return {"sims": out, "extra": EXTRA_SHAPE_IN_GAME}   # (Phase 4b, 2b: whether an extra face shape goes in, for the page's warning)
 
 
 def photo_sim_into_game(h, sc, body):
@@ -8217,6 +8296,8 @@ def photo_sim_into_game(h, sc, body):
     game, install, made = _ingame_place(h, sc, body.get("hood", ""))
     if _game_running():
         return {"error": "Couldn't put them in the game: The Sims 2 is open. Close the game, then try again."}
+    if not EXTRA_SHAPE_IN_GAME:   # (Phase 4b, 2b: the extra shape stays in Studio until it's been tested in the game)
+        spec = {k: v for k, v in spec.items() if k != "xs"}
     names, extra = _photo_names, {}
     if DETAILS_IN_GAME:   # (Phase 4b, 2b: marks and age lines as the Sim's own make-up, in the blush place)
         from studio import makeup
@@ -8238,7 +8319,7 @@ def photo_sim_into_game(h, sc, body):
     elif not AGE_LINES_IN_GAME:   # (Phase 4b, item 12: age lines stay in Studio until they're seen right in the game)
         spec = {k: v for k, v in spec.items() if k != "agel"}
     try:
-        got = savedsim.make(planner, install, spec, names, age, extra_families=extra)
+        got = savedsim.make(planner, install, spec, names, age, **({"extra_families": extra} if names is not _photo_names else {}))   # (filled as the layers are named)
     except savedsim.Cannot as e:
         return {"error": "Couldn't put them in the game: %s." % e}
     world = _saved_sim_world(install, made.downloads)
@@ -9577,7 +9658,7 @@ def handle_get(h, path, qs):
                 spec = _scenes(h).photo_sim(pid)
             else:
                 try:
-                    spec = _photo_spec(json.loads(qs.get("spec", ["{}"])[0][:6000]))
+                    spec = _photo_spec(json.loads(qs.get("spec", ["{}"])[0][:16000]))   # (Phase 4b: room for an extra shape)
                 except (ValueError, RecursionError):
                     raise Bad("that photo Sim isn't what the Studio writes") from None
             age = AGES.get(qs.get("age", ["Adult"])[0] or "Adult")
@@ -9945,6 +10026,16 @@ def handle_post(h, path, body):
                                         _num(body.get("limit", 1), 0.5, SLIDER_LIMIT), _num(body.get("templates", 0), 0, 100))
             return h._send(200, {"fit": fit, **rep,
                                  "v": PHOTO_SPEC if PHOTO_GAME_MODEL else 1})   # (which model the fit is in, kept with the photo Sim)
+        if path == "/api/studio/photo/extra":   # (Phase 4b, 2b: the extra shape beyond the sliders, one round)
+            rows, deltas, xs = body.get("rows"), body.get("d"), body.get("xs")
+            if body.get("sex") not in ("f", "m") or not isinstance(rows, list) or not isinstance(deltas, list) or not 10 <= len(rows) == len(deltas) <= EXTRA_PLACES:
+                raise Bad("those face points aren't what the Studio sends")
+            planner = h._get_planner()
+            if not h._planner_ready(planner):
+                return h._send(200, {"error": "The game's 3D files aren't read yet."})
+            xs = extra_list(xs) if xs else None
+            return h._send(200, {"xs": photo_extra(planner, body["sex"], 3, rows, deltas, xs, _num(body.get("gain", 1), 0, 4), _num(body.get("wz", 0.3), 0, 1),
+                                                   _num(body.get("spread", 0.025), 0.005, 0.1))})
         if path == "/api/studio/photo/hairshape":   # (0.67, D3: a hairstyle made to the photo's hair)
             age, sex, key, box = AGES.get(body.get("age") or "Adult"), body.get("sex"), body.get("key"), body.get("box")
             try:
@@ -10086,7 +10177,7 @@ GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/a
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file",
               "/api/studio/edit/list", "/api/studio/edit/project", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/pictures", "/api/studio/edit/file",
               "/api/studio/share/file", "/api/studio/share/made"]
-POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench",
+POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete",
                "/api/studio/edit/save", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/picture", "/api/studio/edit/mv", "/api/studio/edit/out", "/api/studio/edit/delete", "/api/studio/edit/restore",
                "/api/studio/share/plan", "/api/studio/share/make", "/api/studio/share/upload", "/api/studio/share/read", "/api/studio/share/add",

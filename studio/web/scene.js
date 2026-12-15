@@ -5785,6 +5785,7 @@
   // (0.67, B1) the photo's expression is read and taken off before the fit, at full strength: on 16 game Sims drawn
   // laughing it brought all 16 closer to their neutral face (8.33 to 6.62 mm a point), smiling 13 of 16 (6.44 to 6.13),
   // and neutral faces stayed as they were (5.34 to 5.32). Counting the smiling points for less did nothing.
+  const PHOTO_EXTRA = false;   // (Phase 4b, 2b: the extra shape beyond the sliders; measuring until it's shown to help)
   const PHOTO_DISTINCT = true, PHOTO_CARRY = true, PHOTO_AUTO_SEARCH = false, PHOTO_EXPR = 1, PHOTO_SEARCH_HOLD = 1;
   // (0.71, B4) the Sims-style face: the carried face with what's distinct about them made stronger, as the game's
   // artists made Rod Humble (7 mm from the plain head, against real Sims' typical 4.6). Gain 1.5, between the
@@ -5840,7 +5841,7 @@
     let got = {};
     try { got = await api(`/api/studio/photosim/ingame?hood=${encodeURIComponent(S.scene.hood || "")}`); }
     catch (er) { got = {error: `Couldn't check what's in the game: ${why(er)}. Try again.`}; }
-    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || ""};
+    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", extra: !!got.extra};
   }
   // (what the game uses: the face, colours, hair, clothes and make-up as last saved here)
   const PHOTO_GAME_KEYS = ["name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "outfit", "makeup", "acc"];
@@ -5869,6 +5870,8 @@
         + "Once they're in a family the game keeps its own copy, so Undo afterwards only takes them out of the Sim Bin.")
       + `<ol class="sc-phsteps">${steps.map(t => `<li>${t}</li>`).join("")}</ol>`
       + (photoUnsaved(ph) ? `<p class="hint sc-err">You've changed them since the last Save: press Save first, or the game gets them as they were.</p>` : "")
+      // (Phase 4b, 2b, research R1: a face template picked in Create-a-Sim blends the extra shape away; sliders keep it)
+      + (g.extra && ph.spec?.xs ? `<p class="hint">Their face has shape beyond the game's sliders. In Create-a-Sim, moving a slider keeps it, but picking a face template blends it away.</p>` : "")
       + (g.err ? `<p class="hint sc-err" role="alert">${esc(g.err)}</p>` : "")
       + (g.recs?.length ? `<p class="hint">In the game as ${g.recs.map(r => `“${esc(r.file.replace(/\.package$/i, ""))}”${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"}`).join(", ")}.`
         + ` <button type="button" class="btn small" id="scPhGameUndo" title="Takes them out of the Sim Bin; nothing is deleted"${g.busy ? " disabled" : ""}>Undo</button></p>` : "")
@@ -6434,7 +6437,21 @@
       // from the tuning portraits), so the Sim starts from the game's own face instead of being pushed towards a human
       // one it can't reach (B13: that push is mostly real anatomy, much of it depth the sliders can't make). Measuring
       // only until people's choices settle it (B12).
-      const photoWant = async (map, sex, ph) => {
+      const photoWant = async (map, sex, ph, own = false) => {
+        // (Phase 4b, 2b, measuring only: PH.pointsFor) another face model's points for this photo, neutral and face on,
+        // each with the average person's beside them (base): what it asks for is the difference
+        // (alt.depth: only its depth, the photo's own points for across and up)
+        const alt = own ? null : PH.pointsFor?.(ph);
+        if (alt && !alt.depth) {
+          const raw = movesOf(map, alt.L, alt.w, alt.h), base = movesOf(map, alt.base, alt.w, alt.h), want = new Map();
+          for (const [v, d] of raw) { const b = base.get(v); if (b) want.set(v, d.map((x, i) => x - b[i])); }
+          return {raw, want, rows: [...want.keys()], neutral: true};
+        }
+        if (alt) {
+          const got = await photoWant(map, sex, {...ph, L: ph.L}, true), araw = movesOf(map, alt.L, alt.w, alt.h), base = movesOf(map, alt.base, alt.w, alt.h);
+          for (const [v, d] of got.want) { const a = araw.get(v), b = base.get(v); if (a && b) d[1] = a[1] - b[1]; }
+          return got;
+        }
         const raw = movesOf(map, ph.L, ph.cv.width, ph.cv.height);
         if (!(PH.distinct ?? PHOTO_DISTINCT) || photoFitAge(ph) !== "Adult") return {raw, want: raw, rows: [...raw.keys()]};   // (the averages are for the adult head)
         const avg = PH.avgOverride?.[sex] || (await (PH.avgP ||= fetch("/studio/photo_average_moves.json").then(r => r.json()).then(a => { if (!a?.[sex]) throw new Error("no average moves"); return a; },
@@ -6496,7 +6513,7 @@
       // gain 0 is the average Sim, and above 1 is B4's Sims-style face.
       // (0.71) st: the Sims-style face's settings (SIMS_STYLE) instead of the measuring ones in PH
       const carryAcross = async (fit, sex, st = null) => {
-        const c = (await PH.avgP)?.carry?.[sex];
+        const c = (await (PH.avgP ||= fetch("/studio/photo_average_moves.json").then(r => r.json()).catch(e => { PH.avgP = null; throw e; })))?.carry?.[sex];   // (read here too: a measuring run can skip photoWant's reading)
         if (!c) throw new Error("no carry table");
         const o = st || {gain: PH.styleGain, fewTop: PH.fewTop, fewPush: PH.fewPush, fewKeep: PH.fewKeep, limit: PH.styleLimit ?? PH.limit};
         const g = o.gain ?? 1, lim = o.limit ?? 1, out = {...fit};
@@ -6820,7 +6837,7 @@
         ph.fitV = undefined;   // (a fit left unfinished doesn't decide how the next tries are drawn)
         const sex = ph.spec.sex, spec = ph.spec, map = await headMap(sex, photoFitAge(ph));
         if (n !== ph.run) return;
-        const {raw, want, rows} = await photoWant(map, sex, ph);
+        const {raw, want, rows, neutral} = await photoWant(map, sex, ph);
         let ask = rows.map(v => clip(want.get(v)));
         const w = await smileWeights(map, rows, n);   // (0.67, B1: a smiling or open mouth counts for less; null when off)
         const expr = await photoExpr();
@@ -6833,6 +6850,7 @@
           const L0 = !f0?.error && (await faceModelOnce()).detect((await drawHead(f0.face, PH_SIZE, {...map.opts, expr})).cv).faceLandmarks?.[0];
           if (L0) {
             const ex = movesOf(map, L0, PH_SIZE, PH_SIZE);
+            if (neutral) for (const v of rows) want.set(v, want.get(v).map((x, i) => x + (ex.get(v) || [0, 0, 0])[i]));   // (neutral points: the expression the Sim is drawn with added, as a photo's own points carry it)
             ask = rows.map((v, j) => clip(want.get(v).map((x, i) => x - (ex.get(v) || [0, 0, 0])[i])));
             ph.exprMoves = ex;
           }
@@ -6914,6 +6932,37 @@
           if (best && best.got !== got) { got = best.got; PH.stats.resid = got.resid ?? PH.stats.resid; }
           if (best) { PH.stats.drawn = best.drawn; PH.stats.bestRound = best.round; }
         }
+        // (Phase 4b, 2b) The extra shape beyond the sliders: the fitted face drawn, what's still off at each face point
+        // made into a small, smoothed shape on top (/api/studio/photo/extra), drawn again, a few rounds; the round whose
+        // drawn face came closest is kept. Adults only (what's asked for is the person's own difference from the average
+        // adult). Measuring until it's shown to help (PHOTO_EXTRA).
+        let xs = null;
+        if ((PH.extra ?? PHOTO_EXTRA) && rounds > 0 && !PH.lmFit && !PH.lmReg && photoFitAge(ph) === "Adult" && n === ph.run) {
+          try {
+            const k = ph.strength / 1.5, lm = await faceModelOnce(), er = PH.extraRounds ?? 3;
+            let cur = null, bestX = null;
+            for (let r = 0; r <= er && n === ph.run; r++) {
+              const plain = {name: "", sex, fit: got.fit || {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "brown", v: fv, ...(cur ? {xs: cur} : {})};
+              const f = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&age=${photoFitAge(ph)}&spec=${encodeURIComponent(JSON.stringify(plain))}`);
+              if (f?.error || n !== ph.run) break;
+              const h = await drawHead(f.face, PH_SIZE, {...map.opts, expr: ph.expr}), L = lm.detect(h.cv).faceLandmarks?.[0];
+              if (!L) break;
+              const seen = movesOf(map, L, PH_SIZE, PH_SIZE);
+              const offs = rows.map(v => { const s2 = seen.get(v) || [0, 0, 0], w = want.get(v); return [0, 1, 2].map(i => k * w[i] - s2[i]); });
+              let off = 0, all = 0;
+              rows.forEach((v, j) => { const w = want.get(v); for (let i = 0; i < 3; i++) { off += offs[j][i] ** 2; all += (k * w[i]) ** 2; } });
+              const drawn = all > 0 ? Math.sqrt(off / all) : null;
+              (PH.stats.extraDrawn ||= []).push(drawn == null ? null : +drawn.toFixed(4));
+              (PH.stats.extraAsk ||= []).push(+(1000 * Math.sqrt(all / rows.length)).toFixed(2), +(1000 * Math.sqrt(off / rows.length)).toFixed(2));   // (mm: asked, still off)
+              if (drawn != null && (!bestX || drawn < bestX.drawn)) bestX = {xs: cur, drawn};
+              if (r === er) break;
+              const e = await api("/api/studio/photo/extra", {sex, rows, d: offs, ...(cur ? {xs: cur} : {}), gain: PH.extraGain ?? 1.5, spread: PH.extraSpread ?? 0.025});
+              if (!e?.xs) break;
+              cur = e.xs;
+            }
+            xs = bestX?.xs || null;
+          } catch (e) { console.warn("photo Sim: the extra shape couldn't be made, the sliders alone are kept", e); xs = null; }
+        }
         if ((PH.distinct ?? PHOTO_DISTINCT) && (PH.carry ?? PHOTO_CARRY) && photoFitAge(ph) === "Adult" && n === ph.run) {
           ph.distinctFit = {...(got.fit || {})};   // (0.71: kept, so the Sims-style face can be ticked on and off without fitting again)
           got = {...got, fit: await carryAcross(got.fit || {}, sex, ph.sims && !PH.styleGain && !PH.fewTop ? SIMS_STYLE : null)};
@@ -6922,7 +6971,7 @@
         if ((PH.tries ?? 0) > 0 && n === ph.run) {   // (the measuring runs)
           try { got = {fit: await closer(n, PH.tries, got.fit || {})}; } catch (e) { console.warn("photo Sim: the likeness search failed, the fit before it is kept", e); }
         }
-        if (n === ph.run) { spec.fit = got.fit || {}; spec.v = fv; ph.fitV = undefined; }   // (0.64: a fresh fit's model, whatever the photo Sim was before)
+        if (n === ph.run) { spec.fit = got.fit || {}; spec.v = fv; ph.fitV = undefined; if (xs) spec.xs = xs; else delete spec.xs; }   // (0.64: a fresh fit's model, whatever the photo Sim was before; Phase 4b: the extra shape with it)
       };
       const run = async () => {
         if (!ph.cv) return;
@@ -7405,7 +7454,7 @@
           let got;
           try { got = await api("/api/studio/photosim", {sim: {name: sp.name, sex: sp.sex, fit: sp.fit, tone: sp.tone, eye: sp.eye, brow: sp.brow, hair: sp.hair, beard: sp.beard || "", style: sp.style || "", sname: sp.sname || "", outfit: sp.outfit || "", oname: sp.oname || "", photo: sp.photo || "", pick: Math.max(0, Math.min(9, ph.pick || 0)), strength: ph.strength, v: sp.v === 2 ? 2 : 1, ...(ph.age !== "Adult" ? {age: ph.age} : {}),
             ...(sp.hshape && sp.style ? {hshape: sp.hshape} : {}), ...(Object.keys(sp.makeup || {}).length ? {makeup: sp.makeup} : {}),   // (0.70: make-up kept too)
-            ...(ph.accOn && Object.keys(sp.acc || {}).length ? {acc: sp.acc} : {}), ...(ph.sims && photoFitAge(ph) === "Adult" ? {sims: true} : {}), ...(sp.body && photoFitAge(ph) !== "Child" ? {body: sp.body} : {}), ...(sp.agel ? {agel: sp.agel} : {}),
+            ...(ph.accOn && Object.keys(sp.acc || {}).length ? {acc: sp.acc} : {}), ...(ph.sims && photoFitAge(ph) === "Adult" ? {sims: true} : {}), ...(sp.body && photoFitAge(ph) !== "Child" ? {body: sp.body} : {}), ...(sp.agel ? {agel: sp.agel} : {}), ...(sp.xs ? {xs: sp.xs} : {}),
             ...photoCustomOf(sp), ...photoCodesOf(ph, sp), ...photoLookOf(ph, sp), ...(sp.marks?.length ? {marks: sp.marks} : {}), ...(sp.photos?.length ? {photos: sp.photos} : {})}, id: ph.id}); }   // (Phase 2: custom skin, colours and make-up; the photo's colours)   // (0.70c: glasses and jewellery, when ticked; 0.72: the body shape)
           catch (er) { return toast(`Couldn't save them: ${why(er)}. Try again.`, true); }
           await photoSims(true);
@@ -12353,7 +12402,7 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {set photoBrowPick(v) { PH.browPick = v; }, browPatch, photoBrow, get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoEyeSpan(v) { PH.eyeSpan = v; }, set photoAvgOverride(v) { PH.avgOverride = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.simsStyle = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoCustomSkinMinL(v) { PH.customSkinMinL = v; }, set photoMoreW(v) { PH.moreW = v; }, set photoDepthW(v) { PH.depthW = v; }, set photoYawSign(v) { PH.yawSign = v; }, set photoMoreExpr(v) { PH.moreExpr = v; }, set photoMoreQ(v) { PH.moreQ = v; }, set photoShineWB(v) { PH.shineWB = v; }, set photoHairMid(v) { PH.hairMid = v; }, set photoHairMidLo(v) { PH.hairMidLo = v; }, set photoHairMidHi(v) { PH.hairMidHi = v; }, set photoHairMidTable(v) { GAME_HAIR_LAB_MID = v; }, set photoRefMode(v) { PH.refMode = v; }, set photoColourLead(v) { PH.colourLead = v; }, set photoLitTones(v) { PH.litTones = v; }, litTones, set photoSexW(v) { PH.sexW = v; }, set photoSexGuess(v) { PH.sexGuess = v; }, guessSex, set photoShineK(v) { PH.shineK = v; }, set photoMoreQW(v) { PH.moreQW = v; }, set photoHairTurnSign(v) { PH.hairTurnSign = v; }, get photoViews() { return PH.views; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoCustomSuggest(v) { PH.customSuggest = v; }, lookModel, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, get photoStyle() { return PH.open?.spec?.style || ""; }, get photoHshape() { return PH.open?.spec?.hshape || null; }, get photoSpec() { return PH.open?.spec ? JSON.parse(JSON.stringify(PH.open.spec)) : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, copyDialog, musicVideo, addAndSit, cameraPose, poseRest, balanceHint, playMove, holdMove, setSetting, soundDialog, speakerOf, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames, gameDance, gameDanceStop, gdSeedKey, liveParts: {gameStateOf, weatherNow, gdSkill, tiredFace, gameLights, gameSky, lightUp, playedHousehold, set live(v) { LV.got = v; LV.at = performance.now(); }, fadeReset() { GS.at = 0; GS.seen = null; }}, gameDanceClip: (i, name, mirror) => gdClip(S.actors[i], name, mirror),
+  window.StudioScene = {set photoPointsFor(v) { PH.pointsFor = v; }, set photoBrowPick(v) { PH.browPick = v; }, set photoExtra(v) { PH.extra = v; }, set photoExtraGain(v) { PH.extraGain = v; }, set photoExtraRounds(v) { PH.extraRounds = v; }, set photoExtraSpread(v) { PH.extraSpread = v; }, browPatch, photoBrow, get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoEyeSpan(v) { PH.eyeSpan = v; }, set photoAvgOverride(v) { PH.avgOverride = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.simsStyle = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoCustomSkinMinL(v) { PH.customSkinMinL = v; }, set photoMoreW(v) { PH.moreW = v; }, set photoDepthW(v) { PH.depthW = v; }, set photoYawSign(v) { PH.yawSign = v; }, set photoMoreExpr(v) { PH.moreExpr = v; }, set photoMoreQ(v) { PH.moreQ = v; }, set photoShineWB(v) { PH.shineWB = v; }, set photoHairMid(v) { PH.hairMid = v; }, set photoHairMidLo(v) { PH.hairMidLo = v; }, set photoHairMidHi(v) { PH.hairMidHi = v; }, set photoHairMidTable(v) { GAME_HAIR_LAB_MID = v; }, set photoRefMode(v) { PH.refMode = v; }, set photoColourLead(v) { PH.colourLead = v; }, set photoLitTones(v) { PH.litTones = v; }, litTones, set photoSexW(v) { PH.sexW = v; }, set photoSexGuess(v) { PH.sexGuess = v; }, guessSex, set photoShineK(v) { PH.shineK = v; }, set photoMoreQW(v) { PH.moreQW = v; }, set photoHairTurnSign(v) { PH.hairTurnSign = v; }, get photoViews() { return PH.views; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoCustomSuggest(v) { PH.customSuggest = v; }, lookModel, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, get photoStyle() { return PH.open?.spec?.style || ""; }, get photoHshape() { return PH.open?.spec?.hshape || null; }, get photoSpec() { return PH.open?.spec ? JSON.parse(JSON.stringify(PH.open.spec)) : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, copyDialog, musicVideo, addAndSit, cameraPose, poseRest, balanceHint, playMove, holdMove, setSetting, soundDialog, speakerOf, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames, gameDance, gameDanceStop, gdSeedKey, liveParts: {gameStateOf, weatherNow, gdSkill, tiredFace, gameLights, gameSky, lightUp, playedHousehold, set live(v) { LV.got = v; LV.at = performance.now(); }, fadeReset() { GS.at = 0; GS.seen = null; }}, gameDanceClip: (i, name, mirror) => gdClip(S.actors[i], name, mirror),
     skinMarks, marksOnHead, set photoMarkSet(v) { PH.markSet = v; }, set photoMarksFind(v) { PH.marksFind = v; }, set photoMarksOn(v) { PH.marksOn = v; }, set photoHairFringe(v) { PH.hairFringe = v; }, set photoHairSide(v) { PH.hairSide = v; }, set photoHairCrown(v) { PH.hairCrown = v; }, set photoHairTol(v) { PH.hairTol = v; }, set photoLookW(v) { PH.lookW = v; }, set photoLookLab(v) { PH.lookLab = v; },   // (Phase 2, 2.5: the skin marks exam)
     closestOutfits: (src, faces, sex, age = "Adult", say) => closestOutfits({src, faces, pick: 0, age, spec: {sex}}, say),   // (Phase 2, 2.4: the clothes exam)
     closestHair: async (cv, L, sex, hair, say, keep) => closestHair(Object.assign(keep || {}, {src: cv, L, spec: {sex, hair}}), await headMap(sex), say),

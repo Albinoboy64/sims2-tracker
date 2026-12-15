@@ -298,7 +298,7 @@ def _head_name(age, s01, lod15=False):
     return pf + "Face" + ("LOD15" if lod15 else "")
 
 
-def _far_offsets(planner, gf, w, age, s01):
+def _far_offsets(planner, gf, w, age, s01, xs=None):
     """(head, offsets) on a stage's far-detail head (LOD15), by the same formula on the game's far-detail meshes
     (<stage>Arch<name>LOD15, <slider>LOD15); the hairneck points take no template term. None if the game hasn't the
     head. Measured on the premades: within 0.1 mm at the median and 2.2 mm at most of what the game stored."""
@@ -351,12 +351,17 @@ def _far_offsets(planner, gf, w, age, s01):
                 for j in js:
                     for c in range(3):
                         off[j][c] += x * d[c]
+    if xs:   # (Phase 4b, 2b: the extra shape, laid by texture place as on the near head)
+        ex = face3d.extra_offsets(xs, H.uv, age, lock)
+        off = [[a + b for a, b in zip(o, e)] for o, e in zip(off, ex)]
     return H, off
 
 
-def face_shapes(planner, w, base_raw):
+def face_shapes(planner, w, base_raw, xs=None):
     """The baked face record (bytes) for face values `w`, on the corners and texture places of a premade's own
-    record `base_raw`; and {key: (old {uv: offset}, new {uv: offset})} for moving the face meshes the same way."""
+    record `base_raw`; and {key: (old {uv: offset}, new {uv: offset})} for moving the face meshes the same way.
+    xs (Phase 4b, 2b): a photo Sim's extra shape (face3d.extra_offsets), added at every key, as Create-a-Sim adds a
+    slider's move."""
     gf = planner.game_faces()
     if gf is None:
         raise Cannot("the game's face sliders aren't read yet")
@@ -372,8 +377,12 @@ def face_shapes(planner, w, base_raw):
             if not st:
                 raise Cannot("the game's head for one of the ages isn't read")
             uvs, offs = st["uv"], gf.project(w, age, s01)
+            if xs:
+                hn = (st.get("alpha") or {}).get("hairneck") or ()
+                ex = face3d.extra_offsets(xs, uvs, age, [j for j, h in enumerate(hn) if h])
+                offs = [[a + b for a, b in zip(o, e)] for o, e in zip(offs, ex)]
         else:
-            got = _far_offsets(planner, gf, w, age, s01)
+            got = _far_offsets(planner, gf, w, age, s01, xs)
             uvs, offs = (got[0].uv, got[1]) if got else ([], [])
         lut = {}
         for uv, o in zip(uvs, offs):
@@ -583,7 +592,11 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None):
     data = {(e[0], e[2], e[3]): pkg.data(e) for e in ents}
     one = lambda t, i=None: next(v for (tt, ii, _), v in data.items() if tt == t and (i is None or ii == i))   # noqa: E731
     w, held = written_fit(spec["fit"])
-    face_raw, moved = face_shapes(planner, w, one(T_FACE, 1))
+    xs = None
+    if spec.get("xs"):   # (Phase 4b, 2b: kept packed, see studio_server.extra_list)
+        from studio import studio_server
+        xs = studio_server.extra_list(spec["xs"])
+    face_raw, moved = face_shapes(planner, w, one(T_FACE, 1), xs)
 
     # the AGED's parts: hair, face, clothes, then the naked parts Create-a-Sim draws (as the premade has them)
     head, idr = read_parts(one(T_IDR, 1))

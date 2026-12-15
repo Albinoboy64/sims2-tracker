@@ -1640,6 +1640,47 @@ class FaceModel:
         return out
 
 
+# (Phase 4b, 2b) A photo Sim's extra face shape, on top of the sliders: offsets at a few hundred places on the face's
+# texture (u, v, then x, y, z in metres, the head's own axes), spread to every point of every life stage's head by its
+# texture place, as Create-a-Sim lays a slider's delta on every stage (research R1). Each point takes the weighted mean
+# of the places near it (a Gaussian of EXTRA_SPREAD in texture units), faded out where there are none (EXTRA_FADE), so
+# the shape stays smooth and only where the photo was read. Babies stay plain (the game stores every baby face plain);
+# the younger stages take less, as the game scales sliders for them; the hairneck points take none (Create-a-Sim drops
+# their offsets on any edit).
+EXTRA_SPREAD = 0.035
+EXTRA_FADE = 0.4
+EXTRA_AGE = {5: 0.0, 0: 0.76, 1: 0.82, 2: 0.92, 3: 1.0, 7: 1.0, 4: 1.0}
+EXTRA_MAX = 0.004     # (metres: no place moves more than 4 mm)
+
+
+def extra_offsets(xs, uvs, age, lock=()):
+    """Offsets [[x, y, z]] per point of a head whose texture places are uvs, for extra shape xs (see EXTRA_SPREAD) at
+    life stage age; points whose index is in lock take none."""
+    k = EXTRA_AGE.get(age, 1.0)
+    out = [[0.0, 0.0, 0.0] for _ in uvs]
+    if not xs or not k:
+        return out
+    s2, reach = 2 * EXTRA_SPREAD ** 2, (3 * EXTRA_SPREAD) ** 2
+    lock = set(lock)
+    for j, (u, v) in enumerate(uvs):
+        if j in lock:
+            continue
+        sw, ax, ay, az = 0.0, 0.0, 0.0, 0.0
+        for c in xs:
+            d2 = (u - c[0]) ** 2 + (v - c[1]) ** 2
+            if d2 > reach:
+                continue
+            g = math.exp(-d2 / s2)
+            sw += g
+            ax += g * c[2]
+            ay += g * c[3]
+            az += g * c[4]
+        if sw:
+            n = k / (sw + EXTRA_FADE)
+            out[j] = [ax * n, ay * n, az * n]
+    return out
+
+
 class GameFaces:
     """Faces built the way the game builds them for every age and both sexes (TS2Anthropometry STUDIO_DATA.md
     section 7, from the decompile and checked on the saves):
@@ -5002,7 +5043,13 @@ class Planner:
             try:
                 gf = self.game_faces()
                 if gf and key in gf.stages:
-                    return [[h + o for h, o in zip(hv, ov)] for hv, ov in zip(gf.stages[key]["v"], gf.project(P["game"], age, sex01))]
+                    st = gf.stages[key]
+                    off = gf.project(P["game"], age, sex01)
+                    if P.get("extra"):   # (Phase 4b, 2b: the photo Sim's extra shape)
+                        hn = (st.get("alpha") or {}).get("hairneck") or ()
+                        ex = extra_offsets(P["extra"], st["uv"], age, [j for j, h in enumerate(hn) if h])
+                        off = [[a + b for a, b in zip(o, e)] for o, e in zip(off, ex)]
+                    return [[h + o for h, o in zip(hv, ov)] for hv, ov in zip(st["v"], off)]
             except Exception as e:   # (an odd install: the older fitted face, if there is one)
                 log.warning("3D faces: couldn't build a face the game's way: %s", e)
         if P.get("fit") is None:
