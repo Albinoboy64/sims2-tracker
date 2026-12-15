@@ -31,6 +31,8 @@ _lock = threading.Lock()
 
 
 def _downloads_changed(info):
+    if info.get("why") == "watching":   # (the watch beginning, as the tracker starts: nothing changed in the folder)
+        return
     f = info.get("folder")
     with _lock:
         _changed[os.path.normcase(os.path.realpath(f)) if f else "*"] = info.get("at") or time.time()

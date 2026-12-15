@@ -13,6 +13,10 @@ import playcheck
 class HealthLineTests(TempCase):
     def setUp(self):
         super().setUp()
+        # Downloads notices other tests sent (one with no folder counts for every folder) are kept in healthline's
+        # memory: each test starts with none, as a tracker does when it starts
+        healthline._changed.clear()
+        self.addCleanup(healthline._changed.clear)
         import discovery
         import stability
         # never this PC's own game or its crash dumps (a test that needs them sets its own)
@@ -42,8 +46,10 @@ class HealthLineTests(TempCase):
                          {"kind": "no_game", "level": "note"}], t)
         snap = healthline.gather(self.store, self.data, self.home)
         self.assertEqual({k: snap["downloads"][k] for k in ("problems", "damaged", "changed")}, {"problems": 1, "damaged": 1, "changed": False})
-        healthline._downloads_changed({"folder": os.path.join(self.game, "Downloads"), "at": time.time()})
-        self.addCleanup(healthline._changed.clear)
+        healthline._downloads_changed({"folder": os.path.join(self.game, "Downloads"), "why": "watching", "at": time.time()})
+        self.assertFalse(healthline.gather(self.store, self.data, self.home)["downloads"]["changed"],
+                         "the watch starting as the tracker starts isn't a change")
+        healthline._downloads_changed({"folder": os.path.join(self.game, "Downloads"), "why": "changed", "at": time.time()})
         self.assertTrue(healthline.gather(self.store, self.data, self.home)["downloads"]["changed"])
 
     def test_a_crash_after_the_last_good_session(self):

@@ -225,6 +225,14 @@
       await Studio.scene({});
       await until(() => sceneOpen() && q("#scTop #scListMenu"), "Scene");
       ok(!q("#scTop .sc-parts") && !q("#scShowLeft") && !q("#scHello"), "no part tabs, sheet buttons or first steps (Part 7)");
+      // (Phase 5, a11y) the keyboard's focus goes into Scene, and Tab from its last control comes back to its first
+      await until(() => q("#studioScene").contains(document.activeElement), "focus inside Scene once it's open");
+      const can = [...q("#studioScene").querySelectorAll("button, select, input, [tabindex='0'], summary, a[href]")]
+        .filter(x => { if (x.disabled || x.offsetParent === null) return false; x.focus(); return document.activeElement === x; });
+      const tabFrom = (el, shift) => { el.focus(); const ev = new KeyboardEvent("keydown", {key: "Tab", shiftKey: shift, bubbles: true, cancelable: true}); el.dispatchEvent(ev); return ev.defaultPrevented; };
+      ok(tabFrom(can.at(-1), false) && document.activeElement === can[0], "Tab from Scene's last control goes to its first");
+      ok(tabFrom(can[0], true) && document.activeElement === can.at(-1), "Shift+Tab from its first goes to its last");
+      q("#scCv").focus();
       ok(q("#scListMenuPop") && q("#scRight") && q("#scCv"), "Scene's list and panel");
       ok(q("#scRight").offsetWidth > 0 && q("#scTab-scene"), "the panel is always there, Scene's tab first");
       ok(!q("#scEmpty").hidden && q("#scEmpty [data-sc-add=any]"), "the empty scene says what to do, with Add…");
@@ -1304,6 +1312,11 @@
       eq(StudioVideos.lastId, veId, "the last video opened is remembered");
       ok((await StudioVideos.list()).some(v => v.id === veId), "it's in the list");
       ok(q("#vePanel").textContent.includes("The video") && q('#vePanel [data-f="v.size"]').value === "720", "nothing selected: the video's own settings");
+      ok(!q("#veMake").disabled, "Make the video is on with clips in it");
+      StudioVideos.kit.change(p => { p.clips = []; });   // (Phase 5: nothing to make in an empty video)
+      ok(q("#veMake").disabled && !q("#veEmpty").hidden, "and off with none");
+      StudioVideos.kit.undo();
+      eq(qa("#veRows .ve-clip").length, 2, "Undo brings the two clips back");
     });
     await check("Studio: 1.07 video editor: a title card added, Undo and Redo, moved, split, a join and a title", async () => {
       const V = StudioVideos.state, root = q("#studioVideos"), ids = () => V.project.clips.map(c => c.id);
