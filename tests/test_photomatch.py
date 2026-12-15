@@ -374,9 +374,39 @@ class EyesFromPhoto(unittest.TestCase):
         self.assertIn("M.onMadeKey = opts.start?.key || null;", self.maker)
         self.assertIn("if (M.onMade && M.item?.key === M.onMadeKey)", self.maker)
         self.assertNotIn("if (M.preset && M.onMade)", self.maker)
-        self.assertIn("'s (hairstyle|everyday clothes|eyes)$/", self.maker)
+        self.assertIn("'s (hairstyle|everyday clothes|eyes|brows)$/", self.maker)
 
     def test_words(self):
         m = re.search(r'id="scPhRecEye" title="([^"]+)">([^<]+)<', self.js)
         self.assertLessEqual(len(m.group(1).split()), 12)
         self.assertEqual(m.group(2), "Eyes in the photo's colour…")
+
+
+class BrowsFromPhoto(unittest.TestCase):
+    """(Phase 4b, item 8) The brows most like the photo's, and brows made in the photo's brow colour."""
+
+    @classmethod
+    def setUpClass(cls):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "studio", "web", "scene.js"), encoding="utf-8") as f:
+            cls.js = f.read()
+        with open(os.path.join(root, "studio", "web", "maker.js"), encoding="utf-8") as f:
+            cls.maker = f.read()
+
+    def test_picked_as_measured(self):
+        js = self.js
+        self.assertIn("const PHOTO_BROW_PICK = true;", js)
+        self.assertIn("function browPatch(cv, L, NU = 24, NV = 12) {", js)
+        self.assertIn("if (br && !ph.spec.cmk?.brows) ph.spec.brow = br.brow;", js, "a custom brow they chose stays")
+        for b in ("combed", "bushy", "tweased"):
+            self.assertIn('["%s", ' % b, re.search(r"const BROWS = \[(.*?)\];", js).group(1))
+
+    def test_made_brows_are_worn(self):
+        js = self.js
+        self.assertIn('id="scPhRecBrow"', js)
+        self.assertIn("uuface_brow${sp.brow}_${sp.hair}", js)
+        self.assertIn("sp.cmk = {...(sp.cmk || {}), brows: got.family};", js)
+        self.assertIn("'s (hairstyle|everyday clothes|eyes|brows)$/", self.maker)
+        m = re.search(r'id="scPhRecBrow" title="([^"]+)">([^<]+)<', js)
+        self.assertLessEqual(len(m.group(1).split()), 12)
+        self.assertEqual(m.group(2), "Brows in the photo's colour…")

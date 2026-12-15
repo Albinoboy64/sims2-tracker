@@ -1032,7 +1032,9 @@ Studio sets Sex from the face when it's clear (change it if it's wrong), and an
 extra photo that is blurred, dim, small or smiling says so on its card, as it
 helps less. A hair colour made with **Hair in the photo's colour**, or an eye
 colour made with **Eyes in the photo's colour**, is worn by their Sim as soon as
-it's made (eye colours are genes, so their children can inherit it).
+it's made (eye colours are genes, so their children can inherit it). Brows are
+chosen by their shape in the photo, and **Brows in the photo's colour** makes
+their brows in the photo's own brow colour.
 Colours come from the best-lit of the photos. The **Colours** tab shows the
 photo's cheek, hair and eye beside the colours chosen for them, and says when
 none of the game's four hair colours is close. **Click something white or

@@ -254,7 +254,7 @@
     const start = M.preset?.key === item.key && M.preset.colour ? M.preset.colour : item.colour || store.get("mkColour", "#3a5fcd");
     M.recipes = got.textures.map((t, k) => Object.assign(fresh(start), M.kind === "furniture" ? {start: t.default} : {},
       /hat/i.test(t.label) && k > 0 ? {keep: true} : {}));
-    M.name = item.label.split(",")[0].replace(/'s (hairstyle|everyday clothes|eyes)$/, "").slice(0, 30);
+    M.name = item.label.split(",")[0].replace(/'s (hairstyle|everyday clothes|eyes|brows)$/, "").slice(0, 30);
     M.preset = null;
     draw();
     await stage();

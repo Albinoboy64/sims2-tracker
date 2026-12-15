@@ -3361,3 +3361,32 @@ photo Sim wears it (`eyeg`, the new overlay's family). Not offered when the iris
 way: the maker let its start go once used, so "they wear it" never ran for **Hair in the photo's colour** either
 (13 Dec); it now goes by the item it was started on. Not measured: the colour is the photo's own, as read for the
 Colours tab.
+
+**Item 8, brows:** each brow is laid on a grid along its own landmarks (24 along, 12 across, darkness against the skin
+above and below, less its mean, length one), and the game's three brows are drawn on the photo Sim and compared with
+the photo's by correlation. Exam on drawn Sims (random faces, tones, hair colours and sexes; the choices drawn on a
+plain face, so not the answer itself; nothing tuned, so both seeds are held back):
+
+| Seed | Brow pick | Combed every time (before) |
+|---|---|---|
+| 4242 | 34 of 45 | 15 of 45 |
+| 777 | 35 of 45 | 15 of 45 |
+
+Most misses are Thin read as Combed. F4 (nine portraits, 3 rounds): six Sims changed brows, SFace 0.168 -> 0.169,
+FaceNet 0.137 -> 0.139. **Adopted** (`PHOTO_BROW_PICK`). A brow the player picked from Downloads stays. "Make one":
+**Brows in the photo's colour** recolours the chosen brow in the photo's brow colour (its darkest third), and the Sim
+wears it; brows were already made and tested in the game in Make for the game's stage 2 (12 Dec), so it's on.
+Custom brows from Downloads aren't drawn as choices: there were none on the scratch copy to measure with.
+
+**Item 10, facial hair by outline (not adopted):** a 20 by 16 grid of darkness over the lower face (cheek to cheek,
+from under the nose to below the chin), compared with the eight choices (none, four stubbles, beard, goatee,
+moustache) drawn on a plain face. Drawn men, 48 per seed:
+
+| Seed | Today's suggestion | Outline | Outline + darkness (k 0.5, tuned on 4242) |
+|---|---|---|---|
+| 4242 (tuning) | 29 | 28 | 31 |
+| 777 (held back) | 29 | 32 | 33 |
+
+The gain is all light stubble that today's suggestion leaves out on purpose (fitted on 63 labelled men so that no
+clean-shaven man is given facial hair). Where today's suggestion finds facial hair, its choice is right 46 of 48 times;
+the outline's 38. Kept as it is.

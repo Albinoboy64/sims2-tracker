@@ -37,6 +37,8 @@ Everything waiting here went out in 7.84 to 7.92 (13 Dec 2026).
   - "Create a Sim: Eyes in the photo's colour makes an eye colour from the photo, which their Sim then wears."
   - "Fixed: a hair colour made with Hair in the photo's colour is now put on their Sim as soon as it's made."
   - "Create a Sim: eye colours and make-up you made are listed by the names you gave them."
+  - "Create a Sim: brows are chosen by their shape in the photo (thick, thin or arched)."
+  - "Create a Sim: Brows in the photo's colour makes their brows in the photo's brow colour."
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -242,6 +244,10 @@ None waiting.
   drawn exam) and the game's tones drawn lit like the photo (`PHOTO_LIT_TONES`, built and off: it moved 9 of 367 Monk
   photos and nothing on the held-back half, as it needs the whites of the eyes to know the light). Real photos with a
   grey card in them, labelled for skin tone, would settle both (STAGE_LEDGER, Phase 4b group 1).
+- **Facial hair by its outline (Phase 4b item 10, 15 Dec 2026):** measured on drawn men and not adopted. It found more
+  light stubble, which the colour suggestion leaves out on purpose so clean-shaven men stay bare, and chose the
+  style worse when there was facial hair (38 of 48 against 46). Labelled real photos of stubble would be needed to
+  try it again (STAGE_LEDGER).
 - **Hairstyle from several photos (13 Dec 2026):** turned photos are now laid on hairstyles turned the same way
   (bench only). Searching a face-on and a turned picture together found the style no more often than face on alone
   (STAGE_LEDGER), so the photo window still searches one photo. It may help custom hair made from a photo later; each
