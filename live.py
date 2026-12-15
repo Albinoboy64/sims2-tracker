@@ -10,20 +10,20 @@ and turns it into the same fields the save reader makes (sims2data), so the page
 Nothing here is ever written into the history: when the game saves, the save's values take over again.
 The only file written is want.txt in the same folder (how often to read, and the household being played).
 """
-import json
 import os
 import re
 import time
 
+import bridge
 import safefile
 import sims2data as sd
 
 FOLDER = "TS2Tracker"
-MAX_BYTES = 262_144
+MAX_BYTES = bridge.MAX_LIVE   # the file is read by bridge.read_live_file, which keeps to this
 STALE = 30            # seconds: older than this, the game has left the lot (Live links before 18)
 STALE_18 = 60         # the same for Live link 18 and later (readings up to every 15 s, 7.56)
 HALF_WRITTEN = 15     # seconds the last good live.json stands in for one that can't be read (being written)
-_LAST = {}            # live.json path -> ((size, modified), its JSON, when read)
+_LAST = {}            # live.json path -> (its bytes, its JSON, when read): bridge.read_live_file's cache for read
 MAX_SIMS, MAX_VALUES, MAX_RELS = 40, 64, 400
 
 
@@ -65,12 +65,6 @@ I_AUTONOMOUS = 166    # "Interaction Autonomous": the Sim chose what they're doi
 NAME = re.compile(r"^([^\x00-\x1f/\\:]{1,40}?)_[A-Za-z]+\d+ - (.{1,40})$")   # "N001_User00011 - Don"; any prefix (audit WC6)
 
 
-def _strict(text):
-    def bad_constant(c):
-        raise ValueError("not JSON: " + c)
-    return json.loads(text, parse_constant=bad_constant)
-
-
 def _int(x, lo=-1_000_000, hi=1_000_000_000):
     if isinstance(x, bool) or not isinstance(x, (int, float)) or x != x or not lo <= x <= hi:
         return None
@@ -97,30 +91,12 @@ def _s16(v):
 def read(user_dir, now=None):
     """The latest live.json of one game, checked: {"seen", "age", "fresh", "where", "clock", "sims", "rels", "ms"},
     or None if there is none or it can't be trusted. "sims" is a list of {"nid", "name", "hood", "person", "motives"}."""
-    p = os.path.join(user_dir, FOLDER, "live.json")
-    try:
-        st = os.stat(p)
-        if st.st_size > MAX_BYTES:
-            return None
-    except OSError:
+    # the same reader as bridge.read_live, with "fresh" worked out here: an unchanged file isn't parsed again, and the
+    # last good one stands in for HALF_WRITTEN seconds for one caught while the game was writing it
+    got = bridge.read_live_file(user_dir, _LAST, HALF_WRITTEN, MAX_BYTES + 1)
+    if got is None:
         return None
-    last = _LAST.get(p)
-    try:
-        raw = safefile.read_shared(p, MAX_BYTES + 1)   # read shared, so the bridge can always write its next copy
-        if last and last[0] == raw:   # unchanged since the last ask (the page asks every 3 s, the bridge writes every 5)
-            d = last[1]
-        else:
-            # "replace": a name the game gave in another code page mustn't blank the whole Live view (audit EX5)
-            d = _strict(raw.decode("utf-8", "replace"))
-            _LAST[p] = (raw, d, time.monotonic())
-    except (OSError, ValueError, UnicodeDecodeError, RecursionError):
-        # caught while the game was writing it (a full lot's file is ~40 KB): the last good one for a moment, so the
-        # Live view doesn't blank between two writes (7.33)
-        if not last or time.monotonic() - last[2] > HALF_WRITTEN:
-            return None
-        d = last[1]
-    if not isinstance(d, dict) or d.get("v") != 1:
-        return None
+    st, d = got
     age = (now if now is not None else time.time()) - st.st_mtime
     if age < -120:   # dated in the future (a clock change, a copied folder): not a reading of now (audit 7.56)
         return None

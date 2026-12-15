@@ -138,19 +138,46 @@ def _time(x):
     return _num(x, 1_072_915_200, 4_102_444_800)
 
 
-def read_live(user_dir, now=None):
-    """{"ext", "where", "t", "fresh", "seen"} from live.json, or None if there's none or it can't be trusted."""
+def read_live_file(user_dir, cache=None, keep=0, size=MAX_LIVE):
+    """(os.stat result, JSON object) of live.json, or None if there's none or it can't be trusted (over MAX_LIVE, not
+    strict JSON, not version 1). The one reader of the file for both its uses, which each decide "fresh" for
+    themselves: read_live (is the game running the bridge? 30 minutes) and live.read (is a lot loaded now? 30-60 s).
+    live.read also gives `cache` (path -> (bytes, JSON, when read)), so an unchanged file isn't parsed again and,
+    for `keep` seconds, the last good reading stands in for a file caught half written; `size` is how much is read."""
     p = os.path.join(user_dir, FOLDER, "live.json")
     try:
         st = os.stat(p)
         if st.st_size > MAX_LIVE:
             return None
-        # read sharing delete and rename too, so the game can always write its next copy meanwhile (Part 9)
-        d = _strict(safefile.read_shared(p, MAX_LIVE).decode("utf-8", "replace"))   # one odd byte in a name: not the whole file (EX5)
-    except (OSError, ValueError, UnicodeDecodeError, RecursionError):   # (deeply nested: skipped, safety review 7.54)
+    except OSError:
         return None
+    last = cache.get(p) if cache is not None else None
+    try:
+        # read sharing delete and rename too, so the game can always write its next copy meanwhile (Part 9)
+        raw = safefile.read_shared(p, size)
+        if last and last[0] == raw:   # unchanged since the last ask (the page asks every 3 s, the bridge writes every 5)
+            d = last[1]
+        else:
+            d = _strict(raw.decode("utf-8", "replace"))   # one odd byte in a name: not the whole file (EX5)
+            if cache is not None:
+                cache[p] = (raw, d, time.monotonic())
+    except (OSError, ValueError, UnicodeDecodeError, RecursionError):   # (deeply nested: skipped, safety review 7.54)
+        # caught while the game was writing it (a full lot's file is ~40 KB): live.read keeps the last good one for a
+        # moment, so the Live view doesn't blank between two writes (7.33)
+        if not last or time.monotonic() - last[2] > keep:
+            return None
+        d = last[1]
     if not isinstance(d, dict) or d.get("v") != 1:
         return None
+    return st, d
+
+
+def read_live(user_dir, now=None):
+    """{"ext", "where", "t", "fresh", "seen"} from live.json, or None if there's none or it can't be trusted."""
+    got = read_live_file(user_dir)
+    if got is None:
+        return None
+    st, d = got
     where = d.get("where") if d.get("where") in ("start", "hood", "lot") else None
     seen = st.st_mtime
     return {"ext": _str(d.get("ext"), 30), "where": where, "t": _time(d.get("t")), "seen": seen,
