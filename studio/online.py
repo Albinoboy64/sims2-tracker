@@ -13,15 +13,23 @@ How Mod The Sims is read (its robots.txt, checked 15 Dec 2026, and read again at
   ("Sims 2 Tracker"), never who the player is;
 - what's read is kept in <data>/studio/online: a listing page is read again after a week; cover pictures are kept
   (at most PICTURE_LIMIT, the oldest dropped first).
+
+Other places (Look in other places too; link-only results, as their downloads can't go through Add from Mod The
+Sims): LeeFish's Sims 2 Bodyshop and CAS uploads (its gallery listings, which robots.txt allows; its downloads need
+a membership), the Internet Archive's search API (single items only: whole-site archives are left out), and Around
+the Sims 2's clothes listings for the Sim's sex and age. Each site's robots.txt is read first, each at its own pace
+(ELSEWHERE), through other_get, which fetches from those sites only.
 """
 import hashlib
 import html
+import http.client
 import json
 import os
 import re
 import shutil
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -132,6 +140,129 @@ def pick_files(files, who):
     return sorted(files, key=rank)
 
 
+# ---- other places (link-only results)
+ELSEWHERE = {
+    "lf": {"name": "LeeFish", "home": "https://www.leefish.nl", "gap": 5.0, "path": "/mybb/forumdisplay.php"},
+    "ia": {"name": "the Internet Archive", "home": "https://archive.org", "gap": 2.0, "path": "/advancedsearch.php"},
+    "ats": {"name": "Around the Sims 2", "home": "https://aroundthesims2.com", "gap": 3.0, "path": "/clothes/"},
+}
+KIND_PLACES = {"hair": ("lf", "ia"), "clothes": ("lf", "ia", "ats"), "glasses": ("lf", "ia")}
+OTHER_HOSTS = ("www.leefish.nl", "leefish.nl", "archive.org", "aroundthesims2.com", "www.aroundthesims2.com")
+LF_AREAS = ((22, "Bodyshop"), (22, "CAS"), (7, "Bodyshop"))   # (Members Uploads, Leefish's own; the rest are objects)
+LF_PAGES = 6
+IA_MAX = 100_000_000          # an Internet Archive item bigger than this is a whole site's archive, not one item
+IA_WORDS = {"hair": "(hair OR hairstyle OR hairstyles)",
+            "clothes": "(clothes OR clothing OR outfit OR outfits OR dress OR dresses OR bodyshop)",
+            "glasses": "(glasses OR eyewear OR spectacles OR sunglasses)"}
+ATS_AGES = {"c": "child", "t": "teen", "a": "adult", "e": "elder"}
+ATS_PAGES = 6                 # pages read for one category at most
+HAIR_WORDS = re.compile(r"hair|pigtail|ponytail|braid|\bbun\b|\bbob\b|updo|curls|dreads|mohawk|fringe|bangs", re.I)
+NOT_CLOTHES = re.compile(r"hair|skin|eyes?\b|make-?up|lipstick|blush|eyeshadow|tattoo|genetic|brows?\b|beard", re.I)
+ADULT_WORDS = re.compile(r"nud(e|ity)|naked|penis|genital|nipple|\bsex|xxx|nsfw|explicit|porn|erotic|fetish", re.I)
+OTHER_SEX = {"f": re.compile(r"\b(male|males|men|man|mens|boys?|guys?)\b", re.I),
+             "m": re.compile(r"\b(female|females|women|woman|womens|girls?|ladies|lady)\b", re.I)}
+
+
+def other_trusted(url):
+    u = urllib.parse.urlparse(url)
+    host = (u.hostname or "").lower()
+    return u.scheme == "https" and (host in OTHER_HOSTS or host.endswith(".archive.org"))
+
+
+def other_get(url, limit):
+    """A page or picture from the other places only (never from anywhere a reply points elsewhere)."""
+    if not other_trusted(url):
+        raise ValueError("The tracker only reads LeeFish, the Internet Archive and Around the Sims 2 here.")
+    req = urllib.request.Request(url, headers={"User-Agent": ccsources.AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            if not other_trusted(r.geturl()):
+                raise ValueError("the site sent the tracker somewhere else, so nothing was read")
+            data = r.read(limit + 1)
+    except http.client.HTTPException as e:
+        raise OSError("the reply was cut short (%s)" % type(e).__name__) from e
+    if len(data) > limit:
+        raise ValueError("a reply was far bigger than a listing")
+    return data
+
+
+def default_fetch(url, limit=ccsources.MAX_DOWNLOAD):
+    if ccsources.mts_host(urllib.parse.urlparse(url).hostname):
+        return ccsources._get(url, limit)
+    return other_get(url, limit)
+
+
+def fits(kind, sex, title):
+    """Whether an item from another place (named only by its title) is worth listing for this kind and sex."""
+    if ADULT_WORDS.search(title) or OTHER_SEX[sex].search(title):
+        return False
+    if kind == "hair":
+        return bool(HAIR_WORDS.search(title)) and not re.search(r"beard|body hair|colou?rs? only", title, re.I)
+    if kind == "glasses":
+        return bool(TITLE_WANT["glasses"].search(title))
+    return not NOT_CLOTHES.search(title) and not HAIR_WORDS.search(title) and not TITLE_WANT["glasses"].search(title)
+
+
+def parse_leefish(text):
+    """([{"id", "title", "page", "img"}], last page) of a LeeFish gallery listing."""
+    titles = {t: re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", x))).strip()
+              for t, x in re.findall(r'<a href="showthread\.php\?tid=(\d{1,9})" class="[^"]*gallerytitle[^"]*"[^>]*>\s*<h2>(.*?)</h2>', text, re.S)}
+    out, seen = [], set()
+    for t, img in re.findall(r'<a href="showthread\.php\?tid=(\d{1,9})"><img src="(xthreads_attach\.php/[^"]+)"', text):
+        if t in seen or t not in titles:
+            continue
+        seen.add(t)
+        out.append({"id": "lf" + t, "title": titles[t], "page": "https://www.leefish.nl/mybb/showthread.php?tid=" + t,
+                    "img": "https://www.leefish.nl/mybb/" + html.unescape(img)})
+    pages = [int(p) for p in re.findall(r"page=(\d{1,4})&amp;filtertf", text)]
+    return out, max(pages or [1])
+
+
+def parse_archive(data):
+    """[{"id", "title", "page", "img"}] of an Internet Archive search's JSON, single items only."""
+    out = []
+    for x in (json.loads(data).get("response") or {}).get("docs") or []:
+        ident, title, size = x.get("identifier", ""), x.get("title", ""), x.get("item_size") or 0
+        if isinstance(title, list):
+            title = title[0] if title else ""
+        if not isinstance(ident, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", ident) or x.get("mediatype") == "collection":
+            continue
+        if not isinstance(size, (int, float)) or size > IA_MAX:
+            continue
+        out.append({"id": "ia-" + ident, "title": str(title)[:160], "page": "https://archive.org/details/" + ident,
+                    "img": "https://archive.org/services/img/" + ident})
+    return out
+
+
+def archive_query(kind):
+    q = '(subject:"sims 2" OR title:"sims 2" OR subject:"the sims 2" OR subject:"ts2" OR title:"ts2") AND %s' % IA_WORDS[kind]
+    return "https://archive.org/advancedsearch.php?" + urllib.parse.urlencode(
+        [("q", q), ("fl[]", "identifier"), ("fl[]", "title"), ("fl[]", "item_size"), ("fl[]", "mediatype"),
+         ("rows", "100"), ("output", "json")])
+
+
+def parse_ats(text, url):
+    """([{"id", "title", "page", "img"}], [other pages' addresses]) of an Around the Sims 2 clothes page: each item's
+    picture (150 pixels wide) and its English name, in order."""
+    base = url.rsplit("/", 1)[0] + "/"
+    pics = [m.group(1) for m in re.finditer(r'<img src="(img/[^"]+\.(?:jpe?g|JPE?G))"([^>]*)>', text) if 'width="150"' in m.group(2)]
+    names = [re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", x)).split("|")[0]).strip() for x in re.findall(r"<strong>(.*?)</strong>", text, re.S)]
+    out = []
+    for k, p in enumerate(pics):
+        img = base + p
+        out.append({"id": "ats-" + hashlib.sha1(img.encode()).hexdigest()[:16], "title": names[k] if k < len(names) else "",
+                    "page": url, "img": img})
+    stem = re.match(r"(.*_)\d{3}\.html$", url.rsplit("/", 1)[1])
+    more = sorted({base + x for x in re.findall(r'href="(%s\d{3}\.html)"' % re.escape(stem.group(1)), text)} - {url}) if stem else []
+    return out, more
+
+
+def ats_categories(text, sex_url):
+    """The first page of each clothes category on an Around the Sims 2 age index."""
+    base = sex_url.rsplit("/", 1)[0] + "/"
+    return list(dict.fromkeys(base + x for x in re.findall(r'href="([a-z_]+/[a-z_]+_001\.html)"', text)))
+
+
 class Refused(Exception):
     """Mod The Sims' robots.txt no longer allows what a search reads: nothing more is fetched."""
 
@@ -198,7 +329,7 @@ class Finder:
         self.home = os.path.join(root, "online")
         self.pics = os.path.join(self.home, "pictures")
         self.path = os.path.join(self.home, "index.json")
-        self.fetch = fetch or ccsources._get
+        self.fetch = fetch or default_fetch
         self.clock = clock or time.time
         self.sleep = sleep or time.sleep
         self.lock = threading.Lock()
@@ -223,9 +354,10 @@ class Finder:
         os.makedirs(self.home, exist_ok=True)
         safefile.write_json(self.path, d)
 
-    def items(self, kind, sex):
-        """The kept items for a kind (in listing order, newest first), each with its picture's name."""
-        if (kind, sex) not in LISTINGS:
+    def items(self, kind, sex, age="a"):
+        """The kept items for a kind (in listing order, newest first), each with its picture's name: Mod The Sims'
+        first, then the other places' (with "site", link-only)."""
+        if (kind, sex) not in LISTINGS or age not in ATS_AGES:
             raise ValueError("bad kind")
         d = self._load()
         out, seen = [], set()
@@ -239,7 +371,25 @@ class Finder:
                     if it and it.get("pic") and n not in seen and self._wanted(kind, it.get("title", "")):
                         seen.add(n)
                         out.append({"n": n, "title": it.get("title", ""), "page": it.get("page", ""), "pic": it["pic"]})
+        for place in KIND_PLACES[kind]:
+            for key in self._place_keys(d, place, kind, sex, age):
+                for n in d["pages"][key].get("items", []):
+                    it = d["items"].get(n)
+                    if it and it.get("pic") and n not in seen and (place == "ats" or fits(kind, sex, it.get("title", ""))):
+                        seen.add(n)
+                        out.append({"n": n, "title": it.get("title", ""), "page": it.get("page", ""), "pic": it["pic"],
+                                    "site": ELSEWHERE[place]["name"]})
         return out
+
+    @staticmethod
+    def _place_keys(d, place, kind, sex, age):
+        """The kept listing pages of another place for this kind, sex and age, in order."""
+        if place == "lf":
+            return [k for k in ("lf/%d/%s/%d" % (f, c, p) for f, c in LF_AREAS for p in range(1, LF_PAGES + 1)) if k in d["pages"]]
+        if place == "ia":
+            return [k for k in ("ia/%s" % kind,) if k in d["pages"]]
+        pre = "ats/%s/%s/" % (sex, ATS_AGES[age])
+        return sorted(k for k in d["pages"] if k.startswith(pre))
 
     @staticmethod
     def _wanted(kind, title):
@@ -248,7 +398,7 @@ class Finder:
 
     def picture(self, name):
         """A kept cover picture's bytes and type, or None."""
-        if not isinstance(name, str) or not re.fullmatch(r"\d{1,9}\.(png|jpg)", name):
+        if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,99}\.(png|jpg)", name) or ".." in name:
             return None
         try:
             with open(os.path.join(self.pics, name), "rb") as f:
@@ -277,17 +427,135 @@ class Finder:
                 return
             self.sleep(min(left, 0.5))
 
-    def start(self, kind, sex, pages=None):
-        """Starts a search in the background (the player's click). Returns the job as the page sees it."""
-        if (kind, sex) not in LISTINGS:
+    def start(self, kind, sex, pages=None, places=False, age="a"):
+        """Starts a search in the background (the player's click). Returns the job as the page sees it. places: the
+        other places instead of Mod The Sims (age: the Sim's, for Around the Sims 2's lists)."""
+        if (kind, sex) not in LISTINGS or age not in ATS_AGES:
             raise ValueError("bad kind")
         pages = max(1, min(MAX_PAGES, int(pages or KIND_PAGES.get(kind, PAGES))))
         with self.lock:
             if self.job and self.job["state"] == "running":
                 return self.view()
-            self.job = {"state": "running", "kind": kind, "sex": sex, "text": "Starting", "progress": 0.0, "error": "", "stop": False}
-        threading.Thread(target=self._run, args=(kind, sex, pages), name="online-find", daemon=True).start()
+            self.job = {"state": "running", "kind": kind, "sex": sex, "text": "Starting", "progress": 0.0, "error": "", "stop": False,
+                        "places": bool(places), "notes": []}
+        if places:
+            threading.Thread(target=self._run_places, args=(kind, sex, age), name="online-elsewhere", daemon=True).start()
+        else:
+            threading.Thread(target=self._run, args=(kind, sex, pages), name="online-find", daemon=True).start()
         return self.view()
+
+    def run_places(self, kind, sex, age="a"):
+        """The other places' search itself (the tests)."""
+        self.job = {"state": "running", "kind": kind, "sex": sex, "text": "", "progress": 0.0, "error": "", "stop": False,
+                    "places": True, "notes": []}
+        self._run_places(kind, sex, age)
+        return self.view()
+
+    def _run_places(self, kind, sex, age):
+        """Each other place for this kind in turn: its robots.txt, then its listings at its own pace; one that can't be
+        reached or read is noted and the rest go on."""
+        j, d = self.job, self._load()
+        places = KIND_PLACES[kind]
+        try:
+            for k, place in enumerate(places):
+                site = ELSEWHERE[place]
+                j["text"], j["progress"] = "Reading %s" % site["name"], 0.5 * k / len(places)
+                try:
+                    self._read_place(d, place, kind, sex, age)
+                except Refused as e:
+                    j["notes"].append(str(e))
+                except OSError:
+                    j["notes"].append("%s couldn't be reached." % (site["name"][0].upper() + site["name"][1:]))
+                except ValueError as e:
+                    j["notes"].append("Couldn't read %s: %s." % (site["name"], e))
+                self._save(d)
+            want = []
+            for place in places:
+                for key in self._place_keys(d, place, kind, sex, age):
+                    want += [n for n in d["pages"][key].get("items", []) if not d["items"].get(n, {}).get("pic")
+                             and (place == "ats" or fits(kind, sex, d["items"].get(n, {}).get("title", "")))]
+            self._pictures(d, list(dict.fromkeys(want)))
+            self._prune(d)
+            self._save(d)
+            j.update(state="done", text="", progress=1.0)
+        except InterruptedError:
+            self._save(d)
+            j.update(state="stopped", text="")
+
+    def _pictures(self, d, names):
+        """The cover pictures of these kept items (each site at its own pace); one that can't be had is left out."""
+        os.makedirs(self.pics, exist_ok=True)
+        j = self.job
+        for k, n in enumerate(names):
+            it = d["items"][n]
+            j["text"], j["progress"] = "Getting the pictures (%d of %d)" % (k + 1, len(names)), 0.5 + 0.5 * k / max(1, len(names))
+            gap = next((s["gap"] for p, s in ELSEWHERE.items() if n.startswith(p)), PICTURE_GAP)
+            try:
+                data = self._get(it["img"], gap, PICTURE_MAX)
+            except (OSError, ValueError):
+                continue
+            ext = picture_kind(data)
+            if not ext:
+                continue
+            name = "%s.%s" % (re.sub(r"[^a-z0-9_.-]", "_", n.lower())[:90], ext)
+            safefile.write_bytes(os.path.join(self.pics, name), data)
+            it["pic"], it["at"] = name, self.clock()
+            if k % 10 == 9:
+                self._save(d)
+
+    def _read_place(self, d, place, kind, sex, age):
+        site = ELSEWHERE[place]
+        try:
+            text = self._get(site["home"] + "/robots.txt", site["gap"], 200_000).decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            if e.code not in (404, 410):
+                raise
+            text = ""   # (none: no rules)
+        if "<html" in text[:500].lower():
+            text = ""   # (a "not found" page: no rules)
+        ok, delay = robots_allow(text, site["path"])
+        if not ok:
+            raise Refused("%s's rules don't allow the tracker to read its listings, so it wasn't read." % (site["name"][0].upper() + site["name"][1:]))
+        gap = max(site["gap"], (delay or 0) + 1)
+        now = self.clock()
+        fresh = lambda key: key in d["pages"] and now - d["pages"][key].get("at", 0) < STALE
+        def keep(key, found, last=None):
+            d["pages"][key] = {"at": self.clock(), "items": [x["id"] for x in found], **({"last": last} if last else {})}
+            for x in found:
+                it = d["items"].setdefault(x["id"], {})
+                it.update(title=x["title"] or it.get("title", ""), page=x["page"], img=x["img"])
+        if place == "lf":
+            for fid, cat in LF_AREAS:
+                for p in range(1, LF_PAGES + 1):
+                    key = "lf/%d/%s/%d" % (fid, cat, p)
+                    if fresh(key):
+                        last = d["pages"][key].get("last", 1)
+                    else:
+                        url = "https://www.leefish.nl/mybb/forumdisplay.php?fid=%d&page=%d&filtertf_prefix=Sims2&filtertf_pfcat=%s" % (fid, p, cat)
+                        found, last = parse_leefish(self._get(url, gap, 5_000_000).decode("utf-8", "replace"))
+                        keep(key, found, last)
+                    if p >= last:
+                        break
+        elif place == "ia":
+            key = "ia/%s" % kind
+            if not fresh(key):
+                keep(key, parse_archive(self._get(archive_query(kind), gap, 5_000_000)))
+        else:
+            index = "https://aroundthesims2.com/clothes/%s/index_%s.html" % ({"f": "female", "m": "male"}[sex], ATS_AGES[age])
+            pre = "ats/%s/%s/" % (sex, ATS_AGES[age])
+            if all(fresh(k) for k in d["pages"] if k.startswith(pre)) and any(k.startswith(pre) for k in d["pages"]):
+                return
+            cats = ats_categories(self._get(index, gap, 5_000_000).decode("utf-8", "replace"), index)
+            for first in cats:
+                todo, done = [first], set()
+                while todo and len(done) < ATS_PAGES:
+                    url = todo.pop(0)
+                    if url in done or not other_trusted(url):
+                        continue
+                    done.add(url)
+                    found, more = parse_ats(self._get(url, gap, 5_000_000).decode("utf-8", "replace"), url)
+                    keep(pre + url.split("/clothes/", 1)[1], found)
+                    todo += [u for u in more if u not in done and u not in todo]
 
     def stop(self):
         with self.lock:

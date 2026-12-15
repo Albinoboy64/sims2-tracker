@@ -8252,11 +8252,11 @@ def model_bytes(h):
 
 def online_find(h, qs):
     from studio import online
-    kind, sex = qs.get("kind", [""])[0], qs.get("sex", [""])[0]
-    if (kind, sex) not in online.LISTINGS:
+    kind, sex, age = qs.get("kind", [""])[0], qs.get("sex", [""])[0], qs.get("age", ["a"])[0] or "a"
+    if (kind, sex) not in online.LISTINGS or age not in online.ATS_AGES:
         raise Bad("bad request")
     fd = _finder(h)
-    return {"on": ONLINE_ON, "job": fd.view(), "items": fd.items(kind, sex), "model": os.path.isfile(model_path(h)),
+    return {"on": ONLINE_ON, "job": fd.view(), "items": fd.items(kind, sex, age), "model": os.path.isfile(model_path(h)),
             "model_job": dict(_model_job), "model_mb": round(MODEL["size"] / 1e6)}
 
 
@@ -8370,11 +8370,12 @@ def model_get(h):
 def online_start(h, body):
     from studio import online
     kind, sex = body.get("kind"), body.get("sex")
-    if (kind, sex) not in online.LISTINGS or not isinstance(body.get("pages", 0), int) or set(body) - {"kind", "sex", "pages"}:
+    if (kind, sex) not in online.LISTINGS or not isinstance(body.get("pages", 0), int) or set(body) - {"kind", "sex", "pages", "places", "age"} \
+            or not isinstance(body.get("places", False), bool) or body.get("age", "a") not in online.ATS_AGES:
         raise Bad("bad request")
     if not ONLINE_ON:
         return {"error": "Finding custom content online isn't switched on yet."}
-    return {"job": _finder(h).start(kind, sex, body.get("pages") or None)}
+    return {"job": _finder(h).start(kind, sex, body.get("pages") or None, body.get("places", False), body.get("age", "a"))}
 
 
 # ---- 0.73b: a photo Sim into the game as a saved Sim (studio/savedsim.py; written only by dbpf_write.MadeFolder) ----

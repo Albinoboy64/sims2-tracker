@@ -163,6 +163,127 @@ class Search(unittest.TestCase):
         self.assertEqual(len(os.listdir(os.path.join(self.root, "online", "pictures"))), 1)
 
 
+PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 40
+
+
+def lf_listing(items, last=1):
+    out = "".join('<a href="showthread.php?tid=%d" class=" gallerytitle " id="tid_%d">\n<h2>%s</h2></a>'
+                  '<a href="showthread.php?tid=%d"><img src="xthreads_attach.php/%d_x/pic.jpg/thumb240x180" class="bigav"/></a>'
+                  % (t, t, title, t, t) for t, title in items)
+    return out + "".join('<a href="forumdisplay.php?fid=22&amp;page=%d&amp;filtertf_prefix=Sims2" class="pagination_page">%d</a>' % (p, p)
+                         for p in range(2, last + 1))
+
+
+ATS = "https://aroundthesims2.com/clothes/female/"
+
+
+def ats_page(names, more=()):
+    return ("".join('<img src="img/%s.jpg" width="150" height="320" alt="Dress | Robe">' % n.replace(" ", "_") for n in names)
+            + "".join("<strong>%s | Robe</strong>" % n for n in names)
+            + "".join('<a href="%s">next</a>' % m for m in more))
+
+
+class Elsewhere(unittest.TestCase):
+    """(2c) LeeFish, the Internet Archive and Around the Sims 2: listings read politely, link-only results."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        lf = "https://www.leefish.nl/mybb/forumdisplay.php?fid=%d&page=%d&filtertf_prefix=Sims2&filtertf_pfcat=%s"
+        ia = json.dumps({"response": {"docs": [
+            {"identifier": "ts2-wavy-dress", "title": "Wavy dress for TS2", "item_size": 2_000_000, "mediatype": "data"},
+            {"identifier": "whole-site-archive", "title": "Sims 2 clothes site archive", "item_size": 3_000_000_000, "mediatype": "data"},
+            {"identifier": "ts2-nude-skin", "title": "Nude skin", "item_size": 1000, "mediatype": "data"},
+            {"identifier": "bad/../id", "title": "Bad", "item_size": 1000, "mediatype": "data"}]}})
+        self.net = Net(pages={
+            lf % (22, 1, "Bodyshop"): lf_listing([(11, "Steampunk Pigtails"), (12, "Icecream Dress"), (13, "Men's Suit")], last=2),
+            lf % (22, 2, "Bodyshop"): lf_listing([(14, "Linen Dresses")], last=2),
+            lf % (22, 1, "CAS"): lf_listing([(15, "Plaid skirts")]),
+            lf % (7, 1, "Bodyshop"): lf_listing([]),
+            online.archive_query("clothes"): ia,
+            ATS + "index_adult.html": '<a href="adult_casual/casual_outfit_001.html">o</a><a href="adult_sport/sport_001.html">s</a>',
+            ATS + "adult_casual/casual_outfit_001.html": ats_page(["Long dress", "Short dress"], ["casual_outfit_002.html"]),
+            ATS + "adult_casual/casual_outfit_002.html": ats_page(["Dotted dress"], ["casual_outfit_001.html"]),
+            ATS + "adult_sport/sport_001.html": ats_page(["Track suit"])},
+            pics={"xthreads_attach": PNG, "services/img": PNG, "/img/": PNG})
+        self.net.robots = ""
+        self.fd = online.Finder(self.tmp.name, fetch=self.net.fetch, clock=self.net.clock, sleep=self.net.sleep)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_clothes_from_all_three(self):
+        job = self.fd.run_places("clothes", "f", "a")
+        self.assertEqual(job["state"], "done", job)
+        self.assertEqual(job["notes"], [])
+        got = self.fd.items("clothes", "f", "a")
+        titles = {x["title"]: x["site"] for x in got}
+        self.assertEqual(titles, {"Icecream Dress": "LeeFish", "Linen Dresses": "LeeFish", "Plaid skirts": "LeeFish",
+                                  "Wavy dress for TS2": "the Internet Archive", "Long dress": "Around the Sims 2",
+                                  "Short dress": "Around the Sims 2", "Dotted dress": "Around the Sims 2",
+                                  "Track suit": "Around the Sims 2"}, "no hair, men's, adult or whole-site items")
+        self.assertTrue(all(self.fd.picture(x["pic"]) for x in got))
+        page = {x["title"]: x["page"] for x in got}
+        self.assertEqual(page["Wavy dress for TS2"], "https://archive.org/details/ts2-wavy-dress")
+        self.assertEqual(page["Dotted dress"], ATS + "adult_casual/casual_outfit_002.html")
+        # each site at its own pace
+        for host, gap in (("leefish.nl", 5), ("archive.org", 2), ("aroundthesims2.com", 3)):
+            times = [t for u, t in self.net.calls if host in u]
+            with self.subTest(host=host):
+                self.assertTrue(times and all(b - a >= gap for a, b in zip(times, times[1:])), times)
+        # kept a week: a second look reads nothing again but robots.txt
+        n = len(self.net.calls)
+        self.fd.run_places("clothes", "f", "a")
+        self.assertTrue(all(u.endswith("/robots.txt") for u, _ in self.net.calls[n:]), self.net.calls[n:])
+        n = len(self.net.calls)
+        self.fd.run_places("hair", "f", "a")   # (LeeFish's pages kept: only the hair search and its pictures read)
+        self.assertFalse([u for u, _ in self.net.calls[n:] if "forumdisplay" in u])
+        self.assertEqual([x["title"] for x in self.fd.items("hair", "f", "a")], ["Steampunk Pigtails"])
+        self.assertEqual(self.fd.items("clothes", "f", "c"), [i for i in self.fd.items("clothes", "f", "c") if i["site"] != "Around the Sims 2"])
+
+    def test_one_place_refusing_or_down(self):
+        base = self.net.fetch
+        def fetch(url, limit=None):
+            if url == "https://www.leefish.nl/robots.txt":
+                return b"User-agent: *\nDisallow: /mybb/\n"
+            if "archive.org" in url:
+                raise OSError("down")
+            return base(url, limit)
+        self.fd.fetch = fetch
+        job = self.fd.run_places("clothes", "f", "a")
+        self.assertEqual(job["state"], "done")
+        self.assertEqual(len(job["notes"]), 2, job["notes"])
+        self.assertIn("LeeFish's rules", job["notes"][0])
+        self.assertIn("The Internet Archive couldn't be reached", job["notes"][1])
+        self.assertEqual({x["site"] for x in self.fd.items("clothes", "f", "a")}, {"Around the Sims 2"})
+        self.assertFalse(any("leefish.nl/mybb" in u for u, _ in self.net.calls))
+
+    def test_no_robots_file(self):
+        import urllib.error
+        base = self.net.fetch
+        def fetch(url, limit=None):
+            if url.endswith("/robots.txt"):
+                raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+            return base(url, limit)
+        self.fd.fetch = fetch
+        self.assertEqual(self.fd.run_places("clothes", "f", "a")["notes"], [])
+
+    def test_only_those_sites(self):
+        for url in ("https://www.leefish.nl/mybb/x", "https://archive.org/services/img/x", "https://ia800.us.archive.org/x",
+                    "https://aroundthesims2.com/clothes/x"):
+            self.assertTrue(online.other_trusted(url), url)
+        for url in ("http://archive.org/x", "https://archive.org.evil.example/x", "https://example.com/", "https://leefish.nl.example/"):
+            self.assertFalse(online.other_trusted(url), url)
+        with self.assertRaises(ValueError):
+            online.other_get("https://example.com/", 100)
+        for name in ("../x.png", "a/b.png", "x.gif", ".png"):
+            self.assertIsNone(self.fd.picture(name), name)
+
+    def test_refused_start(self):
+        for args in (("clothes", "f", None, True, "x"), ("shoes", "f", None, True, "a")):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                self.fd.start(*args)
+
+
 def zipped(files):
     import io
     import zipfile

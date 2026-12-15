@@ -6231,11 +6231,10 @@
   // where each kind sits round the face box (the face points' box, x0 y0 x1 y1 as parts of its width and height)
   const ONLINE_BOX = {hair: [-0.7, -0.9, 1.7, 1.5], glasses: [-0.2, 0.05, 1.2, 0.65], clothes: [-1.1, 1.15, 2.1, 3.6]};
   const ONLINE_SHOW = 10, TRY_COUNT = 3;
-  // the other places the owner approved, not searched here yet, each with why (open in the browser)
+  // the other places the owner approved that aren't searched here, each with why (open in the browser); LeeFish, the
+  // Internet Archive and Around the Sims 2 are, by Look in other places too (link-only: their downloads don't go
+  // through Add from Mod The Sims)
   const ONLINE_ELSEWHERE = [
-    ["LeeFish", "https://www.leefish.nl/", "its downloads are for members, so open it in your browser"],
-    ["Internet Archive", "https://archive.org/", "old collections kept there; not searched here yet"],
-    ["Around the Sims 2", "http://sims2.aroundthesims3.com/", "not searched here yet"],
     ["SimFileShare", "https://simfileshare.net/", "a file host: links only, it has no listings"],
     ["Sims Graveyard", "https://www.simsgraveyard.com/", "links to creators' sites that have closed"],
     ["Garden of Shadows", "https://www.gardenofshadows.org.uk/", "open in your browser"],
@@ -6289,6 +6288,8 @@
   function onlinePanel(host, ph, kind, win = {}) {   // (win.redraw: the photo window's settings and Sim again; win.hairPh: the photo hair is read from)
     const redraw = win.redraw || (() => {});
     const sex = ph.spec?.sex === "m" ? "m" : "f", st = {items: [], job: null, ranked: null, msg: "", busy: false, model: false, tr: null, tried: null, kept: new Set()};
+    const age = {Child: "c", Teen: "t", Elder: "e"}[ph.age] || "a";
+    const mtsOnly = () => (st.ranked || []).filter(x => !x.site);   // (only Mod The Sims' can be tried on and added)
     const field_ = kind === "hair" ? ["style", "sname"] : ["outfit", "oname"];
     const before = {[field_[0]]: ph.spec[field_[0]], [field_[1]]: ph.spec[field_[1]], hshape: ph.spec.hshape};
     // (block B) the try ends with the panel: the earlier choice back unless one was kept, the holding folder emptied
@@ -6307,7 +6308,7 @@
       const body = host.querySelector("#scOnBody");
       let timer = 0, ranking = 0;
       const load = async () => {
-        const got = await api(`/api/studio/online/find?kind=${kind}&sex=${sex}`);
+        const got = await api(`/api/studio/online/find?kind=${kind}&sex=${sex}&age=${age}`);
         st.items = got.items || []; st.job = got.job; st.model = got.model; st.mjob = got.model_job; st.mb = got.model_mb;
         if (st.job?.state === "running" || st.mjob?.state === "running") { clearTimeout(timer); timer = setTimeout(() => body.isConnected && load().then(draw), 1500); }
         else if (st.items.length && st.model && !st.ranked) rank();
@@ -6337,9 +6338,12 @@
       const draw = () => {
         if (!body.isConnected) return;
         const j = st.job, run = j?.state === "running";
-        let h = hintMore(`Mod The Sims' newest ${ONLINE_KINDS[kind]}, the closest to the photo first.`,
+        let h = hintMore(st.items.some(x => x.site) ? `The newest ${ONLINE_KINDS[kind]} from Mod The Sims and other places, the closest to the photo first.`
+          : `Mod The Sims' newest ${ONLINE_KINDS[kind]}, the closest to the photo first.`,
           "The tracker reads Mod The Sims' Sims 2 listings only when you press Look on Mod The Sims, at the pace the site asks for (a page every 30 seconds), "
-          + "and keeps them for a week. Each cover picture is compared with the photo on this PC. Nothing is added to the game unless you choose an item and install it.")
+          + "and keeps them for a week. Each cover picture is compared with the photo on this PC. Nothing is added to the game unless you choose an item and install it. "
+          + `Look in other places too reads LeeFish and the Internet Archive${kind === "clothes" ? ", and Around the Sims 2's clothes for their age" : ""}, each at its own pace: `
+          + "those open in your browser, as their downloads can't be checked and added here.")
           + `<details class="sc-more"><summary>Other places, not searched here</summary><ul>${ONLINE_ELSEWHERE.map(([n, u, w]) => `<li>${u ? `<a href="${u}" target="_blank" rel="noopener noreferrer">${n}</a>` : n}: ${w}.</li>`).join("")}</ul></details>`;
         if (!st.model) {
           const mrun = st.mjob?.state === "running";
@@ -6348,17 +6352,19 @@
             + (mrun ? progHtml(st.mjob.progress != null ? st.mjob.progress * 100 : null, "Downloading the picture-matching model") : "")
             + (st.mjob?.state === "error" ? bad(st.mjob.error) : "");
         }
-        h += `<div class="sc-tools"><button type="button" class="btn small" id="scOnRead"${run ? " disabled" : ""}>${st.items.length ? "Look for newer ones" : "Look on Mod The Sims"}</button>`
+        h += `<div class="sc-tools"><button type="button" class="btn small" id="scOnRead"${run ? " disabled" : ""}>${st.items.some(x => !x.site) ? "Look for newer ones" : "Look on Mod The Sims"}</button>`
+          + `<button type="button" class="btn small" id="scOnElse"${run ? " disabled" : ""} title="${kind === "clothes" ? "LeeFish, the Internet Archive and Around the Sims 2" : "LeeFish and the Internet Archive"}: links only">Look in other places too</button>`
           + (run ? `<button type="button" class="btn small" id="scOnStop">Stop</button>` : "") + `</div>`;
         if (run) h += progHtml(j.progress != null ? j.progress * 100 : null, j.text || "Working");
         if (j?.state === "error") h += bad(j.error);
+        if (j?.state === "done" && j.notes?.length) h += `<p class="hint">${esc(j.notes.join(" "))}</p>`;
         const list = st.ranked || (st.model ? [] : st.items);
         if (list.length) {
           h += `<ul class="sc-onlist">${list.slice(0, ONLINE_SHOW).map(it => `<li><img src="/api/studio/online/picture?name=${esc(it.pic)}" alt="" loading="lazy">`
-            + `<a href="${esc(it.page)}" target="_blank" rel="noopener noreferrer">${esc(it.title || "Mod The Sims item")}</a>`
-            + `<button type="button" class="btn small" data-on-add="${esc(it.page)}" title="Reads its page, then checks it before anything goes in">Add</button></li>`).join("")}</ul>`;
+            + `<span><a href="${esc(it.page)}" target="_blank" rel="noopener noreferrer">${esc(it.title || (it.site ? "An item" : "Mod The Sims item"))}</a>${it.site ? `<br><span class="hint">${esc(it.site)}</span>` : ""}</span>`
+            + (it.site ? `<span></span>` : `<button type="button" class="btn small" data-on-add="${esc(it.page)}" title="Reads its page, then checks it before anything goes in">Add</button>`) + `</li>`).join("")}</ul>`;
         } else if (!run && !st.items.length) h += `<p class="hint">Nothing read yet.</p>`;
-        if (st.ranked?.length && kind !== "glasses") h += tryHtml();
+        if (mtsOnly().length && kind !== "glasses") h += tryHtml();
         body.innerHTML = h + `<div aria-live="polite">${st.msg}</div>`;
       };
       // ---- (block B) the closest few tried on: downloaded into a holding folder, checked, drawn on the Sim from a
@@ -6366,8 +6372,9 @@
       const tryHtml = () => {
         const j = st.tr;
         let h = `<h4>Try them on</h4>`;
-        if (!j || j.state === "idle") return h + `<p class="hint">Gets the closest ${Math.min(TRY_COUNT, st.ranked.length)} into a holding folder (not the game), checks them and puts each on them here.</p>`
-          + `<div class="sc-tools"><button type="button" class="btn small" id="scOnTry">Try the closest ${Math.min(TRY_COUNT, st.ranked.length)} on them</button></div>`;
+        const n = Math.min(TRY_COUNT, mtsOnly().length);
+        if (!j || j.state === "idle") return h + `<p class="hint">Gets the closest ${n} from Mod The Sims into a holding folder (not the game), checks them and puts each on them here.</p>`
+          + `<div class="sc-tools"><button type="button" class="btn small" id="scOnTry">Try the closest ${n} on them</button></div>`;
         if (j.state === "running") return h + progHtml(j.progress != null ? j.progress * 100 : null, j.text || "Working");
         if (j.state === "error") return h + bad(j.error) + `<div class="sc-tools"><button type="button" class="btn small" id="scOnTry">Try again</button></div>`;
         const out = (j.items || []).map(it => {
@@ -6415,7 +6422,7 @@
       body.addEventListener("click", async e => {
         if (e.target.closest("#scOnTry")) {
           endTry(false); st.tried = null;
-          try { const got = await api("/api/studio/online/try", {kind, numbers: st.ranked.slice(0, TRY_COUNT).map(x => x.n), who: ({Child: "c", Teen: "t", Elder: "e"}[ph.age] || "a") + sex}); if (got.error) { st.msg = bad(got.error); return draw(); } st.tr = got.job; }
+          try { const got = await api("/api/studio/online/try", {kind, numbers: mtsOnly().slice(0, TRY_COUNT).map(x => x.n), who: ({Child: "c", Teen: "t", Elder: "e"}[ph.age] || "a") + sex}); if (got.error) { st.msg = bad(got.error); return draw(); } st.tr = got.job; }
           catch (er) { st.msg = bad(`Couldn't start: ${why(er)}. Try again.`); return draw(); }
           return tryPoll();
         }
@@ -6434,8 +6441,9 @@
           });
           return add.scrollIntoView?.({block: "nearest"});
         }
-        if (e.target.closest("#scOnRead")) {
-          try { const got = await api("/api/studio/online/find", {kind, sex}); if (got.error) { st.msg = bad(got.error); return draw(); } st.ranked = null; }
+        if (e.target.closest("#scOnRead") || e.target.closest("#scOnElse")) {
+          const places = !!e.target.closest("#scOnElse");
+          try { const got = await api("/api/studio/online/find", places ? {kind, sex, places, age} : {kind, sex}); if (got.error) { st.msg = bad(got.error); return draw(); } st.ranked = null; ranking++; st.msg = ""; }   // (a ranking under way stops: it'd miss the new ones)
           catch (er) { st.msg = bad(`Couldn't start: ${why(er)}. Try again.`); return draw(); }
           await load(); draw();
         } else if (e.target.closest("#scOnModel")) {

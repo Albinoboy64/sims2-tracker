@@ -264,11 +264,23 @@ None waiting.
   (checks, Install, the record and Undo); closing puts back what they wore unless the worn one was kept, and empties
   the holding folder (it's emptied at start too). Saving is refused while they wear one not kept. An outfit whose mesh
   is another download says so. Checked on the scratch copy against the real Mod The Sims (hair: the three closest all
-  ranked and drawn, one kept; clothes: a mesh-less item named). Still to build: searching LeeFish, the Internet
-  Archive and Around the Sims 2 (listed in the
-  panel for now as places not searched, with SimFileShare, Sims Graveyard, Garden of Shadows, Sims 2 Artists, Medieval
-  Sims and Sims Workshop as links). Glasses are rare on Mod The Sims (about one item a listing page), so their panel
+  ranked and drawn, one kept; clothes: a mesh-less item named). Look in other places too reads LeeFish (its Sims 2
+  Bodyshop and CAS galleries), the Internet Archive (its search API; whole-site archives over 100 MB and adult titles
+  left out) and, for clothes, Around the Sims 2 (moved to aroundthesims2.com; its lists for the Sim's sex and age),
+  each after its robots.txt and at its own pace (5, 2 and 3 s), from those sites only (`online.other_get`). Their
+  items join the ranked list with the site named, link-only (no Add, not tried on): checked against the real sites
+  (clothes: 80, 30 and 28 items; hair: 5 and 8, an Internet Archive recolour ranked third). SimFileShare, Sims
+  Graveyard, Garden of Shadows, Sims 2 Artists, Medieval Sims and Sims Workshop stay links. Glasses are rare on Mod The Sims (about one item a listing page), so their panel
   reads ten pages and keeps items by title.
+- **3D faces' mesh cache isn't refreshed when Downloads change (found in Phase 4b group 2c, 15 Dec 2026):** the
+  face model (`face3d.FaceModel.meshes`) keeps every mesh it has loaded, and "not found" too, until the tracker
+  restarts; a new index doesn't clear it. So a custom mesh added after a recolour that needed it was looked for, or a
+  mesh changed under the same name, isn't drawn as it now is until a restart. Shared face code: left for the owner or
+  Phase 5's change notice (clear, or drop the "not found" entries, when `Planner._index_changed` sees a new index; prove
+  no change with the face regression). Find online's try-on no longer adds entries to it.
+- **Find online: Keep shows on items already installed (Phase 4b group 2c, 15 Dec 2026):** an item tried on again
+  after it was kept (or installed another way) still offers Keep, which runs the Add steps over it again. Should say
+  "Installed" instead, matched by the Mod The Sims record the Custom content page keeps.
 - **Face details in the game (Phase 4b group 2b, 15 Dec 2026):** a photo Sim's skin marks and age lines are made
   into one make-up item of their own (`face_details`: a copy of the base game's plain blush, uuface_makeup, with their
   picture laid in place of its texture, so it shows on children to elders at the blush layer, adults included). The

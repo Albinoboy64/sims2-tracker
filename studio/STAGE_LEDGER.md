@@ -3571,6 +3571,24 @@ The 3D order kept the cover pictures' order. Anne Hair was kept: 5 files in `Dow
 downloads\Anne Hair`, "Checked: nothing wrong found". The shortlist's top-5 rate is block A's (33 of 56). For clothes,
 a head-and-shoulders photo can't be compared (they stay to wear, unranked) and the three closest dresses had no
 everyday adult outfit: one was for children, one formal (its Qipao draws), and one's adult mesh is another download,
-which the panel now says. Found on the way: Downloads hair whose parts are named `casie_...` (as many creators name
+which the panel now says.
+
+**Other places (built, switched off with the rest).** Look in other places too reads LeeFish's Sims 2 Bodyshop and
+CAS galleries (Members Uploads and Leefish's own; its other download areas hold objects), the Internet Archive's
+search API (single items: whole-site archives over 100 MB, collections and adult titles left out) and, for clothes,
+Around the Sims 2's lists for the Sim's sex and age (the site moved to aroundthesims2.com; its "hair" is hair
+colours, so it isn't read for hair). Each after its robots.txt (none at Around the Sims 2: no rules), 5, 2 and 3 s
+between requests, kept a week, through a fetcher that goes to those sites only. LeeFish and the Archive name items
+only by title, so hair, glasses and clothes are told apart by title words and items plainly for the other sex left
+out. Their items join the ranked list with the site named and open in the browser (LeeFish's downloads need a
+membership; none of them go through Add). Read for real on the scratch copy:
+
+| Kind (woman, adult) | Mod The Sims | LeeFish | Internet Archive | Around the Sims 2 |
+|---|---|---|---|---|
+| Clothes | 59 | 30 | 80 | 28 |
+| Hair | 58 | 8 | 5 | (not read) |
+
+For the long-haired photo an Internet Archive hair recolour ranked third, between Mod The Sims' Alicia and Sue.
+Found on the way: Downloads hair whose parts are named `casie_...` (as many creators name
 them) was left out of Find the closest, as only the game's own Create-a-Sim copies should be; now only those are. The
 first Wear after a try takes several seconds while the trial planner reads its textures.
