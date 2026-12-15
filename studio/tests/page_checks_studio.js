@@ -739,10 +739,14 @@
       await until(() => q("#scMtsUrl") && q("#scMtsRead"), "the Add from Mod The Sims box");
       ok(!q("#scMtsGo") && !q("#scMtsInstall"), "nothing to get ready before a page is read");
       q("#scDialog [data-sc-dlg-close]").click();
-      q("#scMoreMenu").click(); q("#scMade").click();
-      await until(() => /Nothing yet|Couldn't|Undo/.test(q("#scMadeBody")?.textContent || "") && !q("#scMadeBody .prog, #scMadeBody progress"), "the What the tracker made box");
-      ok(/What the tracker put in the game/.test(q("#scDialog")?.textContent || ""), "its title");
-      q("#scDialog [data-sc-dlg-close]").click();
+      // (Phase 5, P21) What the tracker put in the game is Changes to your game: Scene steps aside for it, D brings it back
+      q("#scMoreMenu").click();
+      ok(/Changes to your game/.test(q("#scMade").textContent), "More has Changes to your game");
+      q("#scMade").click();
+      await until(() => !sceneOpen() && panel?.kind === "changes", "Changes to your game, with Scene put away");
+      closePanel(true);
+      await Studio.scene({});
+      await until(() => sceneOpen() && q("#scAnim"), "Scene again, as it was");
       q("#scAnim").click();
       await until(() => !q("#scTime").hidden, "the timeline");
       ok(q("#scTMore") && q("#scTLen") && q("#scTAlive") && q("#scTDrop"), "the timeline's More holds length, breathing and Remove");
