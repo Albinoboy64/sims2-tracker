@@ -457,6 +457,16 @@ class CheckRouteTests(TempCase):
         self.httpd.app.ccjobs[self.inst]["state"] = "done"
         self.assertNotIn("elapsed", self.req("GET", f"/api/ccscan?instance={self.inst}")[1])
 
+    def test_it_says_when_downloads_changed_after_the_check(self):   # (Phase 5, P7)
+        import healthline
+        healthline._changed.clear()
+        self.addCleanup(healthline._changed.clear)
+        self.assertEqual(self.req("POST", "/api/ccscan", {"instance": self.inst})[0], 200)
+        st = wait_for(lambda: (lambda s: s if s["state"] != "running" else None)(self.req("GET", f"/api/ccscan?instance={self.inst}")[1]), "the check")
+        self.assertNotIn("changed_at", st)
+        healthline._downloads_changed({"folder": st["folder"], "why": "changed", "at": st["finished"] + 5})
+        self.assertEqual(self.req("GET", f"/api/ccscan?instance={self.inst}")[1]["changed_at"], round(st["finished"] + 5, 1))
+
     @unittest.skipUnless(ccscan.deep_available(), "Studio isn't part of this copy")
     def test_the_deep_check_on_click(self):
         """Studio 0.78: "Look inside every file" adds what the deep check finds, and keeps each file's answer."""

@@ -9195,6 +9195,28 @@ def _make_ready(h, sc, hood, doing):
     return _recolour_ready(h, sc, hood, doing)
 
 
+def photo_sims_wearing(h, sc, body):
+    """(Phase 5, P8) {"wearing": {file: [{"name", "what"}]}}: the photo Sims whose hairstyle or everyday clothes come
+    from one of these Downloads files (relative to `folder`). Read only. Answered only once the game's 3D files are
+    read (it never starts the reading): before that, {"wearing": {}, "unknown": True}."""
+    folder, files = body.get("folder"), body.get("files")
+    if not isinstance(folder, str) or not folder or not isinstance(files, list) or len(files) > 500 or not all(isinstance(f, str) for f in files):
+        raise Bad("bad request")
+    planner = h._get_planner()
+    if planner.status() != "ready":
+        return {"wearing": {}, "unknown": True}
+    want = {os.path.normcase(os.path.abspath(os.path.join(folder, f))): f for f in files}
+    idx = planner.install.idx
+    out = {}
+    for sim in sc.photo_sims()["sims"]:
+        for field, table, what in (("style", "gzps", "hair"), ("outfit", "outfits", "clothes")):
+            v = idx.get(table, {}).get(sim.get(field) or "")
+            f = want.get(os.path.normcase(os.path.abspath(v[1]))) if v and v[1] else None
+            if f:
+                out.setdefault(f, []).append({"name": sim.get("name") or "A photo Sim", "what": what})
+    return {"wearing": out}
+
+
 def make_items(h, sc, qs):
     """{"items": [{"key", "label", "who", "file", "what", "name"}], "total"}: what can be started from for a kind, the game's
     and (hair and clothes) Downloads', matching `find`, at most MAKE_LIST_MAX."""
@@ -10442,6 +10464,8 @@ def handle_post(h, path, body):
             return h._send(200, sc.save_photo_sim(body.get("sim"), body.get("id")))
         if path == "/api/studio/photosim/delete":
             return h._send(200, sc.delete_photo_sim(body.get("id")))
+        if path == "/api/studio/photosims/wearing":   # (Phase 5, P8: before Set aside, which photo Sims wear these files)
+            return h._send(200, photo_sims_wearing(h, sc, body))
         if path == "/api/studio/photosim/ingame":   # (0.73b: into the game as a saved Sim, on the player's click)
             return h._send(200, photo_sim_into_game(h, sc, body))
         if path == "/api/studio/online/find":   # (Phase 4b, 2c: the player's click: read Mod The Sims' listing, politely)

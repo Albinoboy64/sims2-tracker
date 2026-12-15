@@ -3789,6 +3789,43 @@
       } finally { store.set("railAll", true); document.documentElement.removeAttribute("data-more-open"); window.applyLook(); railMoreSync(); qa("#toast .toast-x").forEach(x => x.click()); }
     });
 
+    await check("Phase 5: the Downloads check says when Downloads changed after it (P7)", async () => {
+      openCc();
+      await until(() => ccLast?.report && q("#ccBody")?.textContent.trim(), "the Downloads check");
+      const kept = ccLast, at = Date.now() / 1000 - 3600;
+      try {
+        ccLast = {...kept, state: "done", started: at - 5, finished: at,
+                  report: {exists: true, findings: [], counts: {}, packages: 3, size: 3e6, files: 3, ...(kept.report.exists ? kept.report : {})}};
+        renderCc();
+        ok(!q("#ccChangedSince"), "nothing said while Downloads hasn't changed");
+        ccLast = {...ccLast, changed_at: at + 60}; renderCc();
+        ok(q("#ccChangedSince") && /changed since this check/.test(q("#ccChangedSince").textContent) && q('#ccChangedSince [data-cc="start"]'), "changed since, with Check again");
+        ccLast = {...ccLast, changed_at: at - 60}; renderCc();
+        ok(!q("#ccChangedSince"), "a change before the check isn't mentioned");
+      } finally { ccLast = kept; }
+      await closeAll();
+    });
+
+    await check("Phase 5: Set aside names the photo Sims wearing a file (P8)", async () => {
+      const realApi = window.api, realAsk = window.ask, kept = ccLast, hadStudio = "Studio" in window;
+      if (!hadStudio) window.Studio = {};   // (the route is Studio's: asked only when Studio is part of this copy)
+      let asked = "", sent = null;
+      window.api = async (path, body) => {
+        if (path === "/api/studio/photosims/wearing") { sent = body; return {wearing: {"Hair\\bob.package": [{name: "Wendy <b>", what: "hair"}]}}; }
+        throw new Error("not in this check: " + path);
+      };
+      window.ask = async o => { asked = o.html; return false; };
+      try {
+        ccLast = {...(kept || {}), folder: "C:\\Game\\Downloads"};
+        await ccAside(["Hair\\bob.package", "dress.package"], "");
+        eq(sent, {folder: "C:\\Game\\Downloads", files: ["Hair\\bob.package", "dress.package"]}, "the files asked about");
+        const box = document.createElement("div"); box.innerHTML = asked;
+        const rows = [...box.querySelectorAll("li")];
+        ok(/Wendy <b> \(a photo Sim\) wears this hair; they'll show the closest game hair instead/.test(rows[0].textContent) && !box.querySelector("li b"), "the photo Sim named on its file, as text");
+        ok(!/photo Sim/.test(rows[1].textContent), "nothing said on a file no one wears");
+      } finally { window.api = realApi; window.ask = realAsk; ccLast = kept; if (!hadStudio) delete window.Studio; }
+    });
+
     await check("Phase 5: Today is a page, arranged with ↑, ↓ and Hide", async () => {
       try {
         store.set("todayOrder", []); store.set("todayHidden", []);

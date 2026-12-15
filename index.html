@@ -6037,7 +6037,13 @@ async function ccBusy(first, promise, stoppable) {
 }
 /* Set files aside: only on a click, only with the game closed; a file a neighbourhood uses needs a second, clear yes. */
 async function ccAside(files, why) {
-  const list = files.slice(0, 12).map(x => `<li>${esc(x)}</li>`).join("") + (files.length > 12 ? `<li>…and ${files.length - 12} more</li>` : "");
+  // (Phase 5, P8) photo Sims wearing one of these: named on the file, as they'll show the closest game item instead
+  let wearing = {};
+  if (window.Studio && ccLast?.folder) {
+    try { wearing = (await api("/api/studio/photosims/wearing", {folder: ccLast.folder, files: files.slice(0, 500)})).wearing || {}; } catch { /* not said */ }
+  }
+  const worn = f => (wearing[f] || []).map(w => `${esc(w.name)} (a photo Sim) wears this ${w.what === "hair" ? "hair" : "outfit"}; they'll show the closest game ${w.what === "hair" ? "hair" : "clothes"} instead.`).join(" ");
+  const list = files.slice(0, 12).map(x => `<li>${esc(x)}${worn(x) ? `<br><small>${worn(x)}</small>` : ""}</li>`).join("") + (files.length > 12 ? `<li>…and ${files.length - 12} more</li>` : "");
   if (!await ask({title: `Set aside ${files.length === 1 ? "this file" : `${files.length} files`}?`,
       html: `<ul class="ask-list">${list}</ul><p>${files.length === 1 ? "It moves" : "They move"} out of your Downloads folder into the tracker's set-aside folder: nothing is deleted. Before the first change the tracker records every file in Downloads, so <b>Undo</b> puts everything back exactly. The game must be closed.</p>`,
       ok: "Set aside"})) return;
@@ -6414,6 +6420,9 @@ function renderCc() {
     + jumps.map(([id, t]) => `<button type="button" class="menu-item" data-cc-jump="${id}">${t}</button>`).join("") + `</div></details>`
     + `<details class="menu cc-more"><summary class="btn small" aria-label="More for the Downloads check" title="More">⋯</summary><div class="menu-panel">${more.join("")}</div></details>`
     + `<small class="hint">${st.finished ? `Last checked ${esc(when(st.finished))}${took > 1 ? ` (took ${took < 90 ? took + " seconds" : Math.round(took / 60) + " minutes"})` : ""}${r.deep ? ", looking inside every file" : ""}` : ""}</small></div>`;
+  // (Phase 5, P7) the folder changed after this check: say so, with Check again (nothing is read until it's pressed)
+  if (st.finished && st.changed_at && st.changed_at > st.finished)
+    html += `<div class="banner" role="status" id="ccChangedSince"><div><b>Downloads has changed since this check</b> (${esc(when(st.changed_at))}), so this list may be out of date. <button class="btn small" data-cc="start">Check again</button></div></div>`;
   html += ccStabHtml() + gmStatusHtml(st.game_mods) + ccAskBackupHtml() + ccModsHtml() + ccHalvesHtml() + ccUpdatesHtml() + `<div class="tiles" id="ccFind" role="group" aria-label="Show">`
     + `<button type="button" class="tile" data-ccf="all" aria-pressed="${ccFilter === "all"}"><b>Files in Downloads</b><span>${r.packages.toLocaleString()}</span><small>packages · ${size(r.size)}${r.files > r.packages ? ` · ${r.files - r.packages} other files` : ""}</small></button>`
     + `<button type="button" class="tile" data-ccf="problem" aria-pressed="${ccFilter === "problem"}"><b>Problems</b><span>${c.problem || 0}</span><small>stop things working</small></button>`

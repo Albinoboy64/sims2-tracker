@@ -3691,8 +3691,10 @@ class Handler(BaseHTTPRequestHandler):
                        "started": kept.get("started"), "finished": kept.get("finished")}
             except (OSError, ValueError, KeyError, TypeError):
                 job = {"state": "idle"}
+        changed = healthline.downloads_changed_at(folder)   # (Phase 5, P7) Downloads changed since this check?
         return 200, {"game": inst.get("label") or os.path.basename(inst["path"]), "folder": folder,
                      "exists": os.path.isdir(folder), "game_mods": self._first_born(location=inst["path"]),
+                     **({"changed_at": round(changed, 1)} if changed else {}),
                      "deep_available": ccscan.deep_available(),
                      **({"shrink": True} if gamegate.SHRINK_IN_GAME else {}),   # (phase 4c: Make smaller, once tested)
                      **{k: v for k, v in job.items() if k != "stop"},

@@ -3724,6 +3724,28 @@ class StudioRoutes(TempCase):
             self.assertFalse(os.path.isdir(os.path.join(game, "Downloads", dbpf_write.FOLDER)) and os.listdir(os.path.join(game, "Downloads", dbpf_write.FOLDER)))
             self.assertFalse(studio.SKINS_IN_GAME)
 
+    def test_photo_sims_wearing_a_downloads_file(self):
+        """(Phase 5, P8) before Set aside: the photo Sims whose hairstyle or clothes come from these Downloads files;
+        nothing said until the game's 3D files are read."""
+        dl = os.path.join(self.data, "wear game", "Downloads")
+        hair, outfit = "2c17b74a:00000001", "1a2b3c4d:00000002"
+        planner = mock.Mock(status=lambda: "ready")
+        planner.install.idx = {"gzps": {hair: ("bob", os.path.join(dl, "Hair", "bob.package"))},
+                               "outfits": {outfit: ("dress", os.path.join(dl, "dress.package"))}}
+        base = {"sex": "f", "fit": {}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black"}
+        self.req("POST", "/api/studio/photosim", {"sim": dict(base, name="Wendy", style=hair, sname="Bob")})
+        self.req("POST", "/api/studio/photosim", {"sim": dict(base, name="Pema", outfit=outfit, oname="Dress")})
+        self.req("POST", "/api/studio/photosim", {"sim": dict(base, name="Lin")})
+        ask = {"folder": dl, "files": ["Hair\\bob.package", "dress.package", "other.package"]}
+        with mock.patch.object(server.Handler, "_get_planner", lambda h: planner):
+            got = self.req("POST", "/api/studio/photosims/wearing", ask)[1]
+            self.assertEqual(got, {"wearing": {"Hair\\bob.package": [{"name": "Wendy", "what": "hair"}],
+                                               "dress.package": [{"name": "Pema", "what": "clothes"}]}})
+            self.assertEqual(self.req("POST", "/api/studio/photosims/wearing", {"folder": dl, "files": "x"})[0], 400)
+        cold = mock.Mock(status=lambda: "cold")
+        with mock.patch.object(server.Handler, "_get_planner", lambda h: cold):
+            self.assertEqual(self.req("POST", "/api/studio/photosims/wearing", ask)[1], {"wearing": {}, "unknown": True})
+
     def test_make_hairstyles_routes(self):
         """(Phase 4b group 4) hairstyles in Make for the game: each photo Sim with their photo's hair outline kept, planned
         in the style's colours, shown as outlines with how closely they match, checked with the game's copies taken as
