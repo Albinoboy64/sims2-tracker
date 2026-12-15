@@ -182,10 +182,17 @@ heading.
    percentage where the tracker can tell, via `App.progress` and `withProgress` for slow requests).
 2. Commit as `git -c user.email=358524009+Albinoboy64@users.noreply.github.com -c user.name=Albinoboy64 commit`,
    the message ending with the `Co-Authored-By` line. Never put the owner's real email anywhere.
-3. `py tools\release.py --notes "What's new, in plain words."` checks GitHub has nothing this copy lacks, builds
-   and runs every test (each test group has 5 minutes), checks the zip, and only then pushes. It uploads the zip
-   as a draft, checks GitHub's copy matches the zip built here, and then publishes. A failure before the push leaves
-   nothing pushed; a failure after it leaves main pushed but nothing published.
+3. `py tools\release.py --bump` (or `--notes "What's new, in plain words."` for a version already raised by hand)
+   sets this clone's commit name and email, brings in GitHub's newer commits (replaying this clone's own on top; a
+   clash stops it with nothing changed), and with `--bump` raises VERSION by one, moves PARKED's waiting What's new
+   lines into `WHATS_NEW` and commits. It then builds and runs every test (a group slow after 5 minutes is reported;
+   one stuck at 30 is stopped and tried once more on its own, and a pass on that retry is listed at the end; test
+   files much slower than at the last build are named, times in `dist\test-times.json`), checks the zip, warns when
+   it's within 10% of the updater's largest download, and only then pushes. It uploads the zip as a draft, checks
+   GitHub's copy matches the zip built here, and then publishes. Last, `tools\release_check.py` downloads the
+   published zip, starts it in a scratch folder on data the previous release made, checks it answers with the new
+   version and closes it (port 8853). A failure before the push leaves nothing pushed; a failure after it leaves
+   main pushed but nothing published; a failed after-release check means the release is out but needs looking at.
 
 Before each release (end-of-work plan, phase 4; release.py takes the PC's heavy run lock itself, so it waits while another full run or build holds it):
 - **Health check:** `py -B tools\health_check.py <scratch folder> --out <this.json> --compare <last release's.json>`

@@ -56,5 +56,57 @@ class ZipCheckTests(TempCase):
         self.assertIsInstance(real(), set)
 
 
+class ReleaseToolingTests(TempCase):
+    """Release tooling (15 Dec 2026): the version bump from PARKED, the limit warning, the per-file times and the
+    previous release picked for the after-release check."""
+
+    PARKED = ("# Parked\n\n## What's new, ready for the next release\n\n"
+              "Lines for `WHATS_NEW` in `index.html` at the next release. Take each off when it's used.\n"
+              "Everything waiting here went out in 7.84 to 7.94 (15 Dec 2026).\n\n- Group:\n"
+              '  - "Find online lists the closest."\n  - "A line with \\"quotes\\" in it."\n\n## Next section\nkept\n')
+
+    def test_next_version(self):
+        self.assertEqual([release.next_version(v) for v in ("7.94", "7.99", "8.00", "10.9")], ["7.95", "8.00", "8.01", "11.0"])
+
+    def test_lines_taken_from_parked_and_the_list_emptied(self):
+        lines, after = release.take_ready(self.PARKED, "7.95", "16 Dec 2026")
+        self.assertEqual(lines, ["Find online lists the closest.", 'A line with \\"quotes\\" in it.'])
+        self.assertIn("Everything waiting here went out in 7.84 to 7.95 (16 Dec 2026).", after)
+        self.assertIn("Lines for `WHATS_NEW`", after)
+        self.assertNotIn("Find online", after)
+        self.assertTrue(after.endswith("## Next section\nkept\n"))
+        self.assertEqual(release.take_ready(after, "7.96", "x")[0], [])
+
+    def test_whats_new_entry_goes_on_top_and_parses(self):
+        html = "x\nconst WHATS_NEW = [\n  [\"7.94\", [\"old\"],\n    []],\n];\n"
+        out = release.add_whats_new(html, "7.95", ['Say "hi"', "back\\slash"])
+        body = out[out.index("[", out.index("WHATS_NEW")):out.index("];") + 1]
+        import json
+        got = json.loads(body.replace("\n", "").replace("],]", "]]"))   # the list's last comma, fine in JS
+        self.assertEqual(got[0], ["7.95", ['Say "hi"', "back\\slash"], []])
+        self.assertEqual(got[1][0], "7.94")
+
+    def test_a_zip_near_the_updater_limit_is_warned_about(self):
+        import updater
+        self.assertEqual(release.near_limits(updater.MAX_DOWNLOAD // 2), [])
+        self.assertTrue(release.near_limits(int(updater.MAX_DOWNLOAD * 0.95)))
+
+    def test_a_much_slower_test_file_is_named_and_times_kept(self):
+        path = os.path.join(self.tmp, "times.json")
+        self.assertEqual(build_portable.compare_times({"test_a": 10.0, "test_b": 50.0}, path), [])   # first build: nothing
+        out = build_portable.compare_times({"test_a": 40.0, "test_b": 60.0, "test_c": 99.0}, path)
+        self.assertEqual(len(out), 1)
+        self.assertIn("test_a took 40 s (was 10 s)", out[0])
+        self.assertEqual(build_portable.compare_times({"test_a": 45.0}, path), [])   # 40 s is now the last build's
+
+    def test_previous_release_is_the_next_older_published_one(self):
+        import release_check
+        rels = [{"tag": "v7.95"}, {"tag": "v7.94"}, {"tag": "v7.93"}]
+        self.assertEqual(release_check.previous_of("v7.95", rels), "v7.94")
+        self.assertIsNone(release_check.previous_of("v7.93", rels))
+        with self.assertRaises(SystemExit):
+            release_check.previous_of("v9.99", rels)
+
+
 if __name__ == "__main__":
     unittest.main()

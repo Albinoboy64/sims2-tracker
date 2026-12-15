@@ -1,13 +1,23 @@
 """Release the committed version in one step:  py tools\\release.py --notes "What's new, in plain words."
+                                          or:  py tools\\release.py --bump [--notes "..."]
 
-1. Checks nothing is left uncommitted, the branch is main, GitHub's main has nothing this one lacks (another
-   session may have released: the push would be refused after a whole build), and vVERSION (from server.py)
-   isn't released yet.
+1. Checks nothing is left uncommitted and the branch is main, sets this clone's commit name and email once, and
+   brings in anything GitHub's main has that this one lacks (another session may have pushed), replaying this
+   clone's own commits on top; a clash stops it with nothing changed. With --bump it then raises VERSION by one,
+   moves the lines waiting in docs\\PARKED.md's "What's new, ready" list into WHATS_NEW in index.html, empties that
+   list and commits (the build's wording test checks the lines); a bump whose build failed is used again.
+   vVERSION (from server.py) mustn't be released yet.
 2. Builds (tools\\build_portable.py: source checks, every test, the app and its zip).
 3. Checks the zip: every app file is in it, no tests or data, and its server.py says the same version.
 4. Pushes main to GitHub (only now: a build or test that fails leaves nothing pushed).
 5. Uploads the zip to a draft release (no tracker sees a draft), checks GitHub's copy is byte-for-byte the one
    built here (the SHA-256 GitHub reports, which the tracker's updater also checks), and only then publishes it.
+
+6. Afterwards, tools\\release_check.py downloads the published zip, starts it on the data the previous release left
+   in a scratch folder, checks it answers with the new version, and closes it.
+
+Built-in limits within 10% (the updater's largest download) are warned about before anything is pushed. A test group
+that stalled once and passed when tried again is listed at the end.
 
 It stops at the first problem, before anything is published. A problem after step 4 (the upload or GitHub's
 checksum) leaves main pushed but nothing published: delete the draft if there is one and run this again (audit
@@ -39,6 +49,107 @@ def version():
         return re.search(r'^VERSION = "([^"]+)"', f.read(), re.M).group(1)
 
 
+IDENTITY = {"user.name": "Albinoboy64", "user.email": "358524009+Albinoboy64@users.noreply.github.com"}
+
+
+def set_identity():
+    """The project's commit name and email in this clone, once (never the owner's own email)."""
+    for key, value in IDENTITY.items():
+        if run("git", "config", "--local", key, check=False).stdout.strip() != value:
+            run("git", "config", "--local", key, value)
+
+
+def catch_up():
+    """Bring in what GitHub's main has that this one lacks; this clone's own commits are replayed on top."""
+    run("git", "fetch", "-q", "origin")
+    behind = run("git", "rev-list", "--count", "main..origin/main").stdout.strip()
+    if behind == "0":
+        return
+    ahead = run("git", "rev-list", "--count", "origin/main..main").stdout.strip()
+    if ahead == "0":
+        run("git", "merge", "-q", "--ff-only", "origin/main")
+        print(f"brought in {behind} commit(s) from GitHub's main")
+        return
+    if run("git", "rebase", "-q", "origin/main", check=False).returncode:
+        run("git", "rebase", "--abort", check=False)
+        sys.exit(f"GitHub's main has {behind} commit(s) that clash with this clone's {ahead}. Nothing was changed: "
+                 "rebase by hand (git rebase origin/main), settle the clash, and run this again.")
+    print(f"replayed {ahead} commit(s) on top of {behind} new one(s) from GitHub's main")
+
+
+def next_version(ver):
+    """7.94 -> 7.95; 7.99 -> 8.00."""
+    major, minor = ver.split(".")
+    n = int(minor) + 1
+    return f"{int(major) + 1}.{0:0{len(minor)}d}" if n >= 10 ** len(minor) else f"{major}.{n:0{len(minor)}d}"
+
+
+READY = "## What's new, ready for the next release"
+
+
+def take_ready(parked, ver, when):
+    """(the quoted lines waiting in PARKED's ready list, PARKED with the list emptied)."""
+    start = parked.index(READY)
+    end = parked.find("\n## ", start + len(READY))
+    end = len(parked) if end < 0 else end
+    body = parked[start + len(READY):end]
+    lines = re.findall(r'^\s*- "(.+)"\s*$', body, re.M)
+    keep = [line for line in body.strip("\n").split("\n") if line.startswith("Lines for ")]
+    first = re.search(r"went out in ([0-9.]+) to", body)
+    gone = f"Everything waiting here went out in {first.group(1) if first else ver} to {ver} ({when})."
+    return lines, parked[:start] + READY + "\n\n" + "\n".join(keep + [gone]) + "\n" + parked[end:]
+
+
+def add_whats_new(html, ver, lines):
+    """index.html with a WHATS_NEW entry for ver at the top."""
+    at = html.index("const WHATS_NEW = [")
+    at = html.index("\n", at) + 1
+    quoted = ",\n            ".join('"' + line.replace("\\", "\\\\").replace('"', '\\"') + '"' for line in lines)
+    return html[:at] + f'  ["{ver}", [{quoted}],\n    []],\n' + html[at:]
+
+
+def _edit(rel, change):
+    path = os.path.join(ROOT, rel)
+    with open(path, "rb") as f:
+        text = f.read().decode("utf-8")
+    crlf = "\r\n" in text
+    text = change(text.replace("\r\n", "\n"))
+    with open(path, "wb") as f:
+        f.write((text.replace("\n", "\r\n") if crlf else text).encode("utf-8"))
+
+
+def bump():
+    """The next version with PARKED's waiting What's new lines, committed. Returns (version, lines)."""
+    ver = next_version(version())
+    when = time.strftime("%d %b %Y").lstrip("0")
+    got = {}
+
+    def parked(text):
+        got["lines"], new = take_ready(text, ver, when)
+        return new
+    _edit(os.path.join("docs", "PARKED.md"), parked)
+    if not got["lines"]:
+        run("git", "checkout", "--", os.path.join("docs", "PARKED.md"))
+        sys.exit("Nothing is waiting in PARKED's What's new list, so there's nothing to bump for.")
+    _edit("index.html", lambda t: add_whats_new(t, ver, got["lines"]))
+    _edit("server.py", lambda t: re.sub(r'^VERSION = "[^"]+"', f'VERSION = "{ver}"', t, count=1, flags=re.M))
+    run("git", "add", "server.py", "index.html", os.path.join("docs", "PARKED.md"))
+    run("git", "commit", "-q", "-m", f"{ver}: What's new from PARKED\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>")
+    print(f"version {ver}, {len(got['lines'])} What's new line(s)")
+    return ver, got["lines"]
+
+
+def near_limits(zip_bytes):
+    """Warnings for anything within 10% of a built-in limit."""
+    sys.path.insert(0, ROOT)
+    import updater
+    out = []
+    if zip_bytes >= 0.9 * updater.MAX_DOWNLOAD:
+        out.append(f"The zip is {zip_bytes / 1e6:.0f} MB, within 10% of the updater's largest download "
+                   f"({updater.MAX_DOWNLOAD / 1e6:.0f} MB, updater.MAX_DOWNLOAD): players couldn't update past it.")
+    return out
+
+
 def check_zip(ver):
     with zipfile.ZipFile(ZIP) as z:
         names = z.namelist()
@@ -58,25 +169,34 @@ def check_zip(ver):
 
 
 def main():
-    if "--notes" not in sys.argv or sys.argv.index("--notes") + 1 >= len(sys.argv):
+    has_notes = "--notes" in sys.argv and sys.argv.index("--notes") + 1 < len(sys.argv)
+    if not has_notes and "--bump" not in sys.argv:
         sys.exit(__doc__)
-    notes = sys.argv[sys.argv.index("--notes") + 1].strip()
-    ver = version()
-    tag = f"v{ver}"
+    notes = sys.argv[sys.argv.index("--notes") + 1].strip() if has_notes else ""
     if run("git", "status", "--porcelain").stdout.strip():
         sys.exit("Commit (or put aside) your changes first: the release must match a commit.")
     if run("git", "branch", "--show-current").stdout.strip() != "main":
         sys.exit("Release from main.")
-    run("git", "fetch", "-q", "origin")
-    behind = run("git", "rev-list", "--count", "main..origin/main").stdout.strip()
-    if behind != "0":
-        sys.exit(f"GitHub's main has {behind} commit(s) this main doesn't. Merge them first (git pull --ff-only), "
-                 "pick the next free version, and build again. Nothing was built or pushed.")
+    set_identity()
+    catch_up()
+    if "--bump" in sys.argv:
+        last = run("git", "log", "-1", "--format=%s").stdout.strip()
+        unpushed = run("git", "rev-list", "--count", "origin/main..main").stdout.strip() != "0"
+        if unpushed and last == f"{version()}: What's new from PARKED":   # a bump whose build failed: used again
+            print(f"using the version already bumped ({version()})")
+        else:
+            bump()
+        if not notes:
+            notes = "See What's new in the tracker for everything in this version."
+    ver = version()
+    tag = f"v{ver}"
     if run("gh", "release", "view", tag, check=False).returncode == 0:
-        sys.exit(f"{tag} is already released: raise VERSION in server.py.")
+        sys.exit(f"{tag} is already released: raise VERSION in server.py (or use --bump).")
     sys.argv = [sys.argv[0]]
     build_portable.main()
     check_zip(ver)
+    for line in near_limits(os.path.getsize(ZIP)):
+        print("Warning: " + line)
     with open(ZIP, "rb") as f:
         digest = hashlib.sha256(f.read()).hexdigest()
     run("git", "push", "-q", "origin", "main")
@@ -96,6 +216,10 @@ def main():
                  f"Nothing was published. Delete the draft (gh release delete {tag}) and run this again.")
     pub = json.loads(run("gh", "api", "-X", "PATCH", f"repos/{{owner}}/{{repo}}/releases/{rel['id']}", "-F", "draft=false").stdout)
     print(f"released {tag}: {pub.get('html_url')} (GitHub's copy matches, sha256:{digest[:16]}...)")
+    for line in build_portable.RETRIED:
+        print("Retried test group: " + line)
+    import release_check
+    release_check.check(tag)
 
 
 if __name__ == "__main__":

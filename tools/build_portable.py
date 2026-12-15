@@ -850,6 +850,30 @@ def check_sources():
 # the guard against a run that is truly stuck, far above the normal time.
 SLOW_AFTER = 300
 TEST_LIMIT = 1800
+RETRIED = []   # groups that stalled once and passed when tried again (the release report lists them)
+# Each test file's time at the last build on this PC (release tooling (g)); a file that suddenly takes much longer is
+# named, not failed.
+TIMES_FILE = os.path.join(DIST, "test-times.json")
+
+
+def compare_times(now, path=None):
+    """Lines naming test files that took more than twice as long as at the last build and at least 20 s more; the
+    new times are then kept for next time. Nothing is said on the first build."""
+    path = path or TIMES_FILE
+    try:
+        with open(path, encoding="utf-8") as f:
+            before = json.load(f)
+    except (OSError, ValueError):
+        before = {}
+    out = [f"Slower than last build: {m} took {t:.0f} s (was {before[m]:.0f} s)."
+           for m, t in sorted(now.items()) if isinstance(before.get(m), (int, float)) and t > 2 * before[m] and t - before[m] >= 20]
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(now, f, indent=0, sort_keys=True)
+    except OSError:
+        pass
+    return out
 
 
 def _kill_tree(proc):
@@ -894,49 +918,92 @@ def run_tests():
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")   # matches the decoding below
     # A stuck test mustn't hold the build (and a release) for ever (audit X2): every group has TEST_LIMIT seconds
     # (S2T_TEST_LIMIT changes it). Shortly before that, a group prints where each of its threads is; at the limit it's
-    # stopped with everything it started (the page test's invisible Edge windows too) and the build fails. A group
-    # that only takes longer than SLOW_AFTER is named at the end as slow, and doesn't fail the build.
+    # stopped with everything it started (the page test's invisible Edge windows too) and tried once more on its own
+    # after the others (release tooling (c)); a second stall, or any real failure, fails the build. A group that only
+    # takes longer than SLOW_AFTER is named at the end as slow, and doesn't fail the build.
     limit = float(os.environ.get("S2T_TEST_LIMIT") or TEST_LIMIT)
-    start = ("import faulthandler, sys, unittest; faulthandler.dump_traceback_later(%r, exit=False); "
-             "unittest.main(module=None, argv=['unittest'] + sys.argv[1:])") % max(1.0, limit - 10)
+    runner = os.path.join(ROOT, "tools", "testgroup.py")
     # Each group writes to a file of its own, not a pipe (end plan, 13 Dec): the groups are waited for one at a time,
     # and a pipe nobody was reading yet held only a few KB on Windows, so a group that logged a lot stopped dead on a
     # write until the groups before it had finished. That was the "hung with almost no CPU" stall of 12-13 Dec.
     import tempfile
-    runs = []
-    for mods in groups:
-        if not mods:
-            continue
+
+    def start(mods):
         f = tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace")
-        runs.append((mods, f, subprocess.Popen([sys.executable, "-B", "-c", start, *mods], cwd=tests, env=env, stdout=f,
-                                               stderr=subprocess.STDOUT)))
-    ran, failed, began, slow = 0, False, time.monotonic(), []
-    for mods, f, r in runs:
+        times = tempfile.NamedTemporaryFile(suffix=".json", delete=False)
+        times.close()
+        return mods, f, times.name, subprocess.Popen([sys.executable, "-B", runner, str(limit - 10), times.name, *mods],
+                                                     cwd=tests, env=env, stdout=f, stderr=subprocess.STDOUT)
+
+    def finish(run, began):
+        """(output, return code, timed out, seconds, {file: seconds}) for a started group, waiting up to the limit."""
+        mods, f, times, r = run
+        stalled = False
         try:
             r.wait(timeout=max(1.0, began + limit - time.monotonic()))
-            stopped = ""
-            if time.monotonic() - began > SLOW_AFTER:
-                slow.append((mods, time.monotonic() - began))
         except subprocess.TimeoutExpired:
             _kill_tree(r)
             r.wait()
-            stopped = (f"\nStopped after {limit:.0f} seconds: these tests didn't finish "
-                       f"({', '.join(mods)}). Where they were is printed above.")
-            r.returncode = r.returncode or 1
+            stalled = True
+        took_s = time.monotonic() - began
         f.seek(0)
-        out = f.read() + stopped
+        out = f.read()
         f.close()
+        try:
+            with open(times, encoding="utf-8") as tf:
+                got = json.load(tf)
+        except (OSError, ValueError):
+            got = {}
+        try:
+            os.remove(times)
+        except OSError:
+            pass
         lines = [line for line in out.strip().splitlines() if not line.startswith("Map: couldn't read")]
+        return lines, (r.returncode or 1) if stalled else r.returncode, stalled, took_s, got
+
+    def show(lines):
+        enc = sys.stdout.encoding or "utf-8"   # a console in an older code page can't print every character
+        print("\n".join(lines[-80:]).encode(enc, "backslashreplace").decode(enc))
+
+    runs = [start(mods) for mods in groups if mods]
+    ran, failed, began, slow, stalls, times = 0, False, time.monotonic(), [], [], {}
+    for run in runs:
+        lines, code, stalled, took_s, got = finish(run, began)
+        if stalled:   # (c) a likely stall: tried once more on its own after the rest, not failed straight away
+            stalls.append((run[0], lines))
+            continue
+        if took_s > SLOW_AFTER:
+            slow.append((run[0], took_s))
         ran += sum(int(line.split()[1]) for line in lines if line.startswith("Ran "))
-        if r.returncode:
+        for m, t in got.items():
+            times[m] = round(times.get(m, 0) + t, 1)
+        if code:
             failed = True
-            enc = sys.stdout.encoding or "utf-8"   # a console in an older code page can't print every character
-            print("\n".join(lines[-80:]).encode(enc, "backslashreplace").decode(enc))
+            show(lines)
+    for mods, first in stalls:
+        print(f"Stalled: {', '.join(mods[:3])}{' and others' if len(mods) > 3 else ''} didn't finish in {limit:.0f} s "
+              "(where its threads were is below). Trying it once more on its own.")
+        show([line for line in first if not line.startswith(("Ran ", "OK"))][-40:])
+        again = time.monotonic()
+        lines, code, stalled, took_s, got = finish(start(mods), again)
+        ran += sum(int(line.split()[1]) for line in lines if line.startswith("Ran "))
+        for m, t in got.items():
+            times[m] = round(times.get(m, 0) + t, 1)
+        if code:
+            failed = True
+            show(lines + ([f"Stopped after {limit:.0f} seconds again: these tests didn't finish ({', '.join(mods)})."] if stalled else []))
+        else:
+            RETRIED.append(f"{', '.join(mods[:3])}{' and others' if len(mods) > 3 else ''} stalled once and passed on its "
+                           f"second try ({took_s:.0f} s)")
     for mods, took_s in slow:
         print(f"Slow: {', '.join(mods[:3])}{' and others' if len(mods) > 3 else ''} finished after {took_s:.0f} s "
               f"(about 80 s alone; the PC was probably busy).")
     if failed:
         sys.exit("Some tests failed, so nothing was built.")
+    for line in RETRIED:
+        print("Retried: " + line)
+    for line in compare_times(times):
+        print(line)
     print(f"tests: OK - {ran} tests")
 
 
