@@ -54,9 +54,9 @@
                    all: "One file with all your Studio work, for moving to another PC or keeping safe."};
   // "2026-12-13" -> "13 Dec 2026" (anything else as it is)
   const shDate = d => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(d)); return m ? `${+m[3]} ${"Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[+m[2] - 1] || m[2]} ${m[1]}` : String(d); };
-  Studio.share = async (kind, ids = [], made = []) => {
+  Studio.share = async (kind, ids = [], made = [], hood = "") => {
     let plan;
-    try { plan = await api("/api/studio/share/plan", {kind, ids, made}); } catch (e) { return toast(`Couldn't get it ready to share: ${shWhy(e)}. Try again.`, true); }
+    try { plan = await api("/api/studio/share/plan", {kind, ids, made, ...(hood ? {hood} : {})}); } catch (e) { return toast(`Couldn't get it ready to share: ${shWhy(e)}. Try again.`, true); }
     if (plan.error) return toast(plan.error, true);
     const ticks = plan.private.map((p, i) => `<label class="sh-tick"><input type="checkbox" data-sh-key="${esc(p.key)}"${p.ticked ? " checked" : ""}> <span>${esc(p.label)}${p.size ? ` <span class="hint">(${shSize(p.size)})</span>` : ""}</span></label>`).join("");
     const html = `<p>${SH_WHAT[kind] || ""}</p>` + shList("In the file", plan.lines) + shList("Left out", plan.left_out)
@@ -74,7 +74,7 @@
     if (!await asked) return;
     const note = toast("Making the file…", false, 60000);
     let got;
-    try { got = await api("/api/studio/share/make", {kind, ids, made, include}); } catch (e) { got = {error: `Couldn't make the file: ${shWhy(e)}. Try again.`}; }
+    try { got = await api("/api/studio/share/make", {kind, ids, made, include, ...(hood ? {hood} : {})}); } catch (e) { got = {error: `Couldn't make the file: ${shWhy(e)}. Try again.`}; }
     note?.remove();
     if (got.error) return toast(got.error, true);
     const a = Object.assign(document.createElement("a"), {href: `/api/studio/share/file?token=${got.token}`, download: got.name});

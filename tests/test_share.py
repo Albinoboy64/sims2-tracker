@@ -16,6 +16,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from test_studio import a_scene, paint_png  # noqa: E402
+import madefiles  # noqa: E402
 
 try:
     from studio import share, sharing, studio_server, videoedit
@@ -301,6 +302,22 @@ class SharingTests(unittest.TestCase):
         self.assertEqual(waiting[0]["recipe"]["key"], "0000000a:0000000b")
         self.assertEqual(sharing.add_shared_made(sc, [waiting[0]["recipe"]], "again"), 0)   # (the same recipe isn't listed twice)
 
+    def test_share_request_finds_made_items_in_each_games_record(self):
+        for game, rows in (("A", [{"file": "Red.package", "sha256": "ab" * 32, "kind": "recolour"},
+                                  {"file": "Gone.package", "sha256": "cd" * 32, "kind": "recolour", "undone": True}]),
+                           ("B", [{"file": "Blue.package", "sha256": "ef" * 32, "kind": "recolour"}])):
+            rec = madefiles.record_path(self.data, os.path.join(self.tmp, game))   # where MadeFolder keeps each game's record
+            os.makedirs(os.path.dirname(rec), exist_ok=True)
+            with open(rec, "w") as f:
+                json.dump({"made": rows}, f)
+        got = studio_server._share_made_rows(None, self.sc, {"made": ["Red.package", "Blue.package", "Gone.package"]})
+        self.assertEqual(sorted(r["file"] for r in got), ["Blue.package", "Red.package"])
+        h = mock.Mock()   # from Make for the game: only the record of that neighbourhood's game
+        h.watcher.hood_path.return_value = os.path.join(self.tmp, "B", "Neighborhoods", "N001")
+        got = studio_server._share_made_rows(h, self.sc, {"made": ["Red.package", "Blue.package"], "hood": "1~N001"})
+        self.assertEqual([r["file"] for r in got], ["Blue.package"])
+        self.assertEqual(studio_server._share_made_rows(None, self.sc, {"made": []}), [])
+
     def test_made_item_with_a_picture_needs_a_tick(self):
         import base64
         layer = "data:image/png;base64," + base64.b64encode(paint_png(8, 8)).decode()
@@ -317,9 +334,10 @@ class SharingTests(unittest.TestCase):
 
     def test_export_all_and_back(self):
         sharing.keep_recipe(self.data, "ab" * 32, {"kind": "hair", "key": "0000000a:0000000b", "recipe": "#aa3300", "name": "Red", "small": True})
-        os.makedirs(os.path.join(self.data, "made"), exist_ok=True)
-        with open(os.path.join(self.data, "made", "manifest.json"), "w") as f:
-            json.dump({"made": []}, f)
+        rec = madefiles.record_path(self.data, os.path.join(self.tmp, "game"))   # where MadeFolder keeps it
+        os.makedirs(os.path.dirname(rec), exist_ok=True)
+        with open(rec, "w") as f:
+            json.dump({"made": [{"file": "x.package", "kind": "recolour"}]}, f)
         self.sc.save_pose({"name": "Wave", "bones": ["a", "b"], "pose": {"q": [[0, 0, 0, 1]] * 2, "t": [[0, 0, 0]] * 2}}) if hasattr(self.sc, "save_pose") else None
         plan = sharing.plan_all(self.sc, self.data)
         got = sharing.make_file(plan, ["media"], os.path.join(self.tmp, "out"), "7.92")
@@ -330,6 +348,8 @@ class SharingTests(unittest.TestCase):
         self.assertIn("pictures/%s.jpg" % self.pic, names)
         self.assertIn("made/manifest.json", names)
         self.assertIn("made/recipes.json", names)
+        with share.open_shared(got["path"]) as s:
+            self.assertEqual([r["file"] for r in s.json("made/manifest.json")["made"]], ["x.package"])
         # a move to another PC: everything back, the scene in its own neighbourhood as it was
         data, sc = self.friend("newpc")
         _, added = self.open_into(got["path"], sc, data)

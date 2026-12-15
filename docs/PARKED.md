@@ -13,6 +13,8 @@ Everything waiting here went out in 7.84 to 7.92 (13 Dec 2026).
 
 - Phase 5 groundwork:
   - "Custom content you add, set aside or make shows in 3D faces and Studio straight away (it could take two minutes)."
+- Fixes:
+  - "Sharing an item you made for the game works again, and Export all includes the record of what you made."
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -63,9 +65,8 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   outcome (the Lot maker's row and column kept as "planned, Phase 6", with what it could use in part 3d), the change
   notice (`notices.py`) and one shared Downloads reading (`ccfolder.py`). Waiting for the layout step: proposals P1-P21 (players would see them; agree with the owner first) and the duplicates D2-D17 (step 7, "the
   duplicates merged"; D11's week edge and D15's date format need the owner's pick).
-  To check (found on the way, outside phase 5): sharing a made item reads `<data>\made\manifest.json`
-  (`studio_server._share_made_rows`, `sharing.plan_for`), but `MadeFolder` keeps the record per game under
-  `<data>\studio\games\<id>\made\`, so a share may not find the item's record.
+  Fixed 15 Dec: sharing a made item and Export all read `<data>\made\manifest.json`, but `MadeFolder` keeps the record
+  per game under `<data>\studio\games\<id>\made\`; both now read every game's record (`madefiles.every_record`).
   Also to check (R7, lower risk): plain opens without delete sharing in `hoodversions.copy_tree` (game closed, not
   checked again per file) and Downloads reads in `ccdeps`, `ccscan`, `modchanges.sha256`, `madefiles` (AWARENESS.md part 4).
 

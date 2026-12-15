@@ -8923,21 +8923,27 @@ def _share_dirs(sc):
 
 
 def _share_made_rows(h, sc, body):
-    """The made-items records named in a share request (by file name), from the made-items record (no game needed)."""
+    """The made-items records named in a share request (by file name), from the record of the neighbourhood's game
+    (body["hood"]), or from every game's record when no neighbourhood is given."""
     files = body.get("made") or []
     if not isinstance(files, list) or len(files) > 200 or not all(isinstance(f, str) and len(f) < 200 for f in files):
         raise Bad("bad request")
     if not files:
         return []
-    path = os.path.join(os.path.dirname(sc.root), "made", "manifest.json")
-    try:
-        with open(path, encoding="utf-8") as f:
-            m = json.load(f)
-        rows = [r for r in m.get("made", []) if isinstance(r, dict)]
-    except (OSError, ValueError, AttributeError):
-        raise Bad("the record of made items couldn't be read") from None
-    want = set(files)
-    return [r for r in rows if r.get("file") in want and not r.get("undone") and r.get("kind") in MADE_KINDS]
+    import madefiles   # (each game folder keeps its own record, in <data>/studio/games/<id>/made)
+    data = os.path.dirname(sc.root)
+    game = _game_of(h, body["hood"]) if isinstance(body.get("hood"), str) and body["hood"] else None
+    records = {"game": madefiles.all_made(data, game)} if game else madefiles.every_record(data)   # the game shared from
+    if not any(records.values()):
+        raise Bad("the record of made items couldn't be read")
+    want, out, seen = set(files), [], set()
+    for rows in records.values():
+        for r in rows:
+            key = (r.get("file"), r.get("sha256"))
+            if r.get("file") in want and not r.get("undone") and r.get("kind") in MADE_KINDS and key not in seen:
+                seen.add(key)
+                out.append(r)
+    return out
 
 
 def _share_asked(body, *need):

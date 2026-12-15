@@ -1091,7 +1091,7 @@ in case something is only noticed weeks later; before 7.56 only the newest few w
 the last 3, 7 or 14 days instead.
 
 Since 7.92 Studio's own work (scenes, photo Sims, video projects, poses and the
-record of made items, in `data\studio` and `data\made`) is in that daily copy
+record of made items, in `data\studio` (each game folder's own record) and `data\made`) is in that daily copy
 too, as `studio-<date>.s2tshare` beside it, without video files (they're often
 large; at most 300 MB of these copies are kept). **Versions & backups → Storage →
 Export all my Studio work** saves everything, videos included unless you untick

@@ -430,9 +430,12 @@ def plan_all(sc, data_dir, media=True, daily=False):
                         plan.offer("media", "Include video files, kept photos, pictures and sounds", {name: ("file", path)})
                 else:
                     plan.add(name, ("file", path))
-    made = os.path.join(os.path.abspath(data_dir), "made")
-    if os.path.isfile(os.path.join(made, "manifest.json")) and _size(os.path.join(made, "manifest.json")) <= share.limit_of("made/manifest.json"):
-        plan.add("made/manifest.json", ("file", os.path.join(made, "manifest.json")))
+    import madefiles   # every game folder's record of made items (<data>/studio/games/<id>/made), as one file
+    records = madefiles.every_record(data_dir)
+    if records:
+        raw = _dumps({"made": [r for rows in records.values() for r in rows], "games": records})
+        if len(raw) <= share.limit_of("made/manifest.json"):
+            plan.add("made/manifest.json", raw)
     recipes = []
     try:
         names = sorted(os.listdir(recipes_dir(data_dir)))
@@ -464,7 +467,7 @@ def plan_all(sc, data_dir, media=True, daily=False):
     plan.lines.append("%d saved scene%s and %d photo Sim%s, with your poses" % (scenes, "" if scenes == 1 else "s", len(rows), "" if len(rows) == 1 else "s"))
     if vids or mvs:
         plan.lines.append("%d video project%s and %d music video%s" % (vids, "" if vids == 1 else "s", mvs, "" if mvs == 1 else "s"))
-    if os.path.isfile(os.path.join(made, "manifest.json")):
+    if records:
         plan.lines.append("The record of the items you made, and how to make %d of them again" % len(recipes))
     return plan
 

@@ -44,6 +44,31 @@ def all_made(data_dir, game):
     return out
 
 
+def every_record(data_dir):
+    """{game id: that game's record rows (as all_made)} for every game folder Studio has a record for. For sharing,
+    which names items by file and doesn't know the game; a record that can't be read is left out."""
+    out = {}
+    games = os.path.join(data_dir or "", "studio", "games")
+    try:
+        ids = sorted(os.listdir(games))
+    except OSError:
+        return out
+    for gid in ids:
+        path = os.path.join(games, gid, "made", "manifest.json")
+        try:
+            if os.path.getsize(path) > MAX_BYTES:
+                continue
+            with open(path, encoding="utf-8") as f:
+                m = json.load(f)
+        except (OSError, ValueError, UnicodeError):
+            continue
+        rows = m.get("made") if isinstance(m, dict) else None
+        out[gid] = [r for r in rows if isinstance(r, dict) and isinstance(r.get("file"), str) and r["file"]
+                    and "/" not in r["file"] and "\\" not in r["file"] and r["file"] not in (".", "..")] \
+            if isinstance(rows, list) else []
+    return out
+
+
 def made_in_downloads(data_dir, game):
     """{path relative to Downloads, with "/" between folders: {"what", "kind", "made", "sha256"}} for the packages
     Studio made for this game that are still in its Downloads folder by the record (not undone). {} when there's no
