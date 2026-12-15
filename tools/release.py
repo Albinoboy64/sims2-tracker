@@ -78,6 +78,11 @@ def catch_up():
     print(f"replayed {ahead} commit(s) on top of {behind} new one(s) from GitHub's main")
 
 
+def tools_changed(before):
+    """Whether catching up changed anything under tools/ since the commit before."""
+    return bool(run("git", "diff", "--name-only", before, "HEAD", "--", "tools").stdout.strip())
+
+
 def next_version(ver):
     """7.94 -> 7.95; 7.99 -> 8.00."""
     major, minor = ver.split(".")
@@ -186,7 +191,14 @@ def main():
     if run("git", "branch", "--show-current").stdout.strip() != "main":
         sys.exit("Release from main.")
     set_identity()
+    before = run("git", "rev-parse", "HEAD").stdout.strip()
     catch_up()
+    if tools_changed(before) and not os.environ.get("S2T_RELEASE_AGAIN"):
+        # this run loaded the old release and build code before catching up (7.96 went out without its file list
+        # that way), so start again with the new code; the child runs under this run's heavy run lock
+        print("The release tools changed on GitHub's main, so starting again with the new ones.")
+        os.environ["S2T_RELEASE_AGAIN"] = "1"
+        sys.exit(subprocess.call([sys.executable, "-B", os.path.abspath(__file__)] + sys.argv[1:]))
     if "--bump" in sys.argv:
         last = run("git", "log", "-1", "--format=%s").stdout.strip()
         unpushed = run("git", "rev-list", "--count", "origin/main..main").stdout.strip() != "0"

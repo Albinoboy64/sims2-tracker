@@ -69,6 +69,15 @@ class ReleaseToolingTests(TempCase):
     def test_next_version(self):
         self.assertEqual([release.next_version(v) for v in ("7.94", "7.99", "8.00", "10.9")], ["7.95", "8.00", "8.01", "11.0"])
 
+    def test_a_catch_up_that_changes_the_tools_is_noticed(self):
+        # 7.96 went out without its file list: the run had loaded the old tools before catching up
+        from unittest import mock
+        seen = []
+        for out, want in (("tools/release.py\n", True), ("", False)):
+            with mock.patch.object(release, "run", lambda *c, **k: seen.append(c) or mock.Mock(stdout=out)):
+                self.assertEqual(release.tools_changed("abc"), want)
+        self.assertEqual(seen[0], ("git", "diff", "--name-only", "abc", "HEAD", "--", "tools"))
+
     def test_lines_taken_from_parked_and_the_list_emptied(self):
         lines, after = release.take_ready(self.PARKED, "7.95", "16 Dec 2026")
         self.assertEqual(lines, ["Find online lists the closest.", 'A line with "quotes" in it.',
