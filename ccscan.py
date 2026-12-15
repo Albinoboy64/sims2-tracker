@@ -408,7 +408,7 @@ def describe(path):
     types = {e[0] for e in entries}
     kind, details, names, ages, genders, outfits = "", [], [], 0, set(), set()
     picture, biggest = None, None
-    with open(path, "rb", buffering=0) as fh:
+    with safefile.open_shared(path, buffering=0) as fh:
         def read(e, limit=None):
             fh.seek(e[4])
             raw = fh.read(e[5])
@@ -1067,7 +1067,7 @@ def read_package(path):
     MAX_PART is hashed but not looked inside, so a damaged or made-up file can't make it use much memory."""
     rec = {"state": "ok", "why": "", "digest": "", "beh": [], "scene": [], "loose": [], "local": [], "guids": [],
            "needs": [], "tex": [], "mesh": [], "bad": 0, "cut": 0, "twice": [], "shader": []}
-    with open(path, "rb", buffering=0) as f:
+    with safefile.open_shared(path, buffering=0) as f:
         total = os.fstat(f.fileno()).st_size
         if total == 0:
             return {**rec, "state": "broken", "why": "The file is empty."}

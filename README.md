@@ -1175,9 +1175,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   video near the 10-minute limit can run the page out of memory. Splitting the
   phone video into shorter files first avoids it.
 
-- **The memory gauge counts Material Detail as High:** the tracker can't read the setting from the game yet, so
-  with Medium or Low it overestimates what large textures add. Its figures are also estimates from research until
-  they're checked against a real play session.
+- **The memory gauge is an estimate until checked in a real session:** its figures come from research. It reads
+  Material Detail from the game's settings file, which the game writes when it starts or closes, so a change made in
+  Options counts from the next time the game is closed.
 - **Old crashes after a memory fix:** the crash explanation judges every past
   crash against the memory limit the game has now, so a crash from before a 4 GB
   fix may no longer say the game ran out of memory.
@@ -1432,8 +1432,11 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   distinct texture and mesh once however many copies, and 28 bytes for each part in Downloads. Material Detail only
   drops the largest sizes of power-of-two textures over 32 by 32 that have smaller sizes (Medium one, Low two), as
   the game's loader does; odd-sized textures or ones without smaller sizes keep full size. The Downloads check and
-  Game stability add what arrived since the measured session. The tracker can't yet read the player's Material
-  Detail, so it counts High (the Legacy default).
+  Game stability add what arrived since the measured session. Material Detail comes from `optionMaterialDetail` in
+  the user folder's `Config\userProps.xml` (1 Low, 2 Medium, 3 High, as the game's `Graphics Rules.sgr` names them;
+  research r9b); a file without the line counts as High, and an unreadable one as High with a note. The crash
+  explanation also lists what the tracker changed by any route in the day before a crash (Changes to your game's
+  records), not only new files in Downloads.
   **A check before you play (phase 4c):** a session that ends without a crash report (or, on the Legacy Collection,
   a crash dump written after it started, looked for 30 seconds after the game closes) is kept as the last good one.
   When the game starts, the packages written to Downloads since that session started go through the gate; if one

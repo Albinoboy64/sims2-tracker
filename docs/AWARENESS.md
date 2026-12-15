@@ -401,10 +401,10 @@ does about it:
 - The game's rename fails if another program holds the package open without delete sharing, and that package goes
   unsaved. Every save read goes through `safefile.open_shared` (`dbpf.Package`, the hood picture, the 3D index,
   lots, backups); the one plain `open()` left inside a live neighbourhood folder, the Storytelling pictures in
-  `db.Store.add_pictures`, now uses it too. Still plain, and lower risk (listed for later): `hoodversions.copy_tree`
-  (`shutil.copy2`, only with the game closed, but not checked again per file), and reads of Downloads files in
-  `ccdeps.downloads_index`, `ccscan.describe` and `read_package`, `modchanges.sha256` and `madefiles`, which the game
-  reads but never swaps.
+  `db.Store.add_pictures`, now uses it too. The lower-risk ones followed in phase 4c: `hoodversions.copy_tree`
+  (`safefile.copy_shared`, as `shutil.copy2`) and the Downloads reads in `ccdeps.downloads_index`, `ccscan.describe`
+  and `read_package` (unbuffered, as before), `modchanges.sha256` and `madefiles.changed_since_made`
+  (`tests/test_shared_reads.py` renames each file while it's read).
 
 **Left as they are, with the reason:** the other timers in part C of the survey ask about jobs in progress (a
 backup, a check, an update), which a notice wouldn't make shorter; `poll()` already asks only for a save's stamp

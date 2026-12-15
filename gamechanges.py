@@ -183,3 +183,10 @@ def gather(store, data_dir, inst_id, user_dir, install, changes=None, installer=
             continue
     out.sort(key=lambda e: -(e.get("at") or 0))
     return out
+
+
+def before(entries, until, hours=24):
+    """(phase 4c) The changes made in the hours before a moment (a crash), oldest first: what the crash explanation
+    lists as "changed by the tracker in the day before", from every route into the game."""
+    got = [e for e in entries if isinstance(e.get("at"), (int, float)) and until - hours * 3600 <= e["at"] <= until]
+    return sorted(got, key=lambda e: e["at"])

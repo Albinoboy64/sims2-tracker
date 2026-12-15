@@ -170,6 +170,42 @@ class CostAndGaugeTests(unittest.TestCase):
             gg.check("nowhere", [])
 
 
+class MaterialDetailTests(unittest.TestCase):
+    """r9b: Config\\userProps.xml's optionMaterialDetail (1 Low, 2 Medium, 3 High) as the game's reduction."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+
+    def props(self, line):
+        os.makedirs(os.path.join(self.dir, "Config"), exist_ok=True)
+        with open(os.path.join(self.dir, "Config", "userProps.xml"), "w", encoding="utf-8") as f:
+            f.write('<?xml version="1.0" ?>\n<Properties>\n'
+                    '  <AnyUint32 key="optionObjectDetail" type="0xeb61e4f7">1</AnyUint32>\n'
+                    f"  {line}\n</Properties>\n")
+
+    def test_each_setting(self):
+        for value, reduction in (("1", 2), ("2", 1), ("3", 0)):
+            self.props(f'<AnyUint32 key="optionMaterialDetail" type="0xeb61e4f7">{value}</AnyUint32>')
+            self.assertEqual(gg.material_detail(self.dir), reduction)
+
+    def test_missing_line_is_high_and_missing_file_unknown(self):
+        self.assertIsNone(gg.material_detail(self.dir))
+        self.props("")
+        self.assertEqual(gg.material_detail(self.dir), 0)
+        self.props('<AnyUint32 key="optionMaterialDetail" type="0xeb61e4f7">9</AnyUint32>')
+        self.assertIsNone(gg.material_detail(self.dir))
+
+    def test_medium_shrinks_the_cost_and_says_so(self):
+        f = facts(*(tex(f"big{k}_txtr", 2048, 2048, 8, inst=k + 1) for k in range(3)))
+        high = gg.check("install", [f], peak={"mb": 1000, "limit_mb": 4096}, reduction=0)
+        medium = gg.check("install", [f], peak={"mb": 1000, "limit_mb": 4096}, reduction=1)
+        self.assertLess(medium["cost"]["bytes"] * 3.9, high["cost"]["bytes"])
+        self.assertIn("With Material Detail at Medium", high["gauge"]["line"])
+        self.assertNotIn("With Material Detail at Medium", medium["gauge"]["line"])
+        self.assertFalse(any("can't read your Material Detail" in n for n in medium["notes"]))
+
+
 class MadeFolderTests(unittest.TestCase):
     def test_made_folder_refuses_a_texture_without_smaller_sizes(self):
         try:

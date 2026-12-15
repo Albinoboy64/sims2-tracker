@@ -20,6 +20,7 @@ the crash explanation also reads for "added before this crash"). What they share
 
 Read only: nothing here writes anything."""
 import os
+import re
 import struct
 
 import dbpf
@@ -216,10 +217,29 @@ def gauge(peak, added, added_medium=None, reduction=0):
             "limit_mb": limit, "added_mb": round(add_mb, 1)}
 
 
+# Material Detail in the user folder's Config\userProps.xml (research r9b): the number between the tags, as the game's
+# Graphics Rules.sgr names them (1 Low, 2 Medium, 3 High), and the texture reduction each gives on load.
+_DETAIL = re.compile(rb'<AnyUint32\s+key="optionMaterialDetail"[^>]*>\s*(\d+)\s*</AnyUint32>')
+REDUCTION = {1: 2, 2: 1, 3: 0}
+PROPS_MOST = 1 << 20
+
+
 def material_detail(user_dir):
     """The player's Material Detail as the game's reduction (0 High, 1 Medium, 2 Low), or None when it can't be read
-    (the gauge then assumes High, Legacy's default, r9)."""
-    return None
+    (the gauge then assumes High, Legacy's default, r9). A file without the line counts as High: a fresh install
+    has none until the game has been left once (r9b). The game writes the file when it starts or closes, so a change
+    in Options shows here after the game is closed."""
+    try:
+        with safefile.open_shared(os.path.join(user_dir, "Config", "userProps.xml")) as f:
+            text = f.read(PROPS_MOST + 1)
+    except OSError:
+        return None
+    if len(text) > PROPS_MOST:
+        return None
+    got = _DETAIL.search(text)
+    if not got:
+        return 0
+    return REDUCTION.get(int(got.group(1)))
 
 
 # ---------------------------------------------------------------- one check for a route

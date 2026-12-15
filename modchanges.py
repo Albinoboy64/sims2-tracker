@@ -33,7 +33,7 @@ ROOT_NAME = "Custom Content Changes"
 
 def sha256(path):
     h = hashlib.sha256()
-    with open(path, "rb") as f:
+    with safefile.open_shared(path) as f:
         for block in iter(lambda: f.read(1 << 20), b""):
             h.update(block)
     return h.hexdigest()

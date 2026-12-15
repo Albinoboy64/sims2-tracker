@@ -36,7 +36,7 @@ def downloads_index(folder):
             rel = os.path.relpath(path, folder)
             try:
                 entries = face3d._package_index(path)
-                with open(path, "rb") as fh:
+                with safefile.open_shared(path) as fh:
                     for t, g, i, i2, off, size, comp in entries:
                         if t == T_GZPS:
                             parts.setdefault((g, i), []).append(rel)

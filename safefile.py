@@ -9,11 +9,13 @@ import threading
 TEMP = ".tracker-part"
 
 
-def open_shared(path):
+def open_shared(path, buffering=-1):
     """Open a file to read it, letting another program delete or rename it meanwhile. Python's own open() doesn't
-    allow that on Windows, so a save the game made at the very moment the tracker was reading a file could fail. Used for the game's files (saves, the Live link's files); the tracker only ever reads them."""
+    allow that on Windows, so a save the game made at the very moment the tracker was reading a file could fail. Used
+    for the game's files (saves, the Live link's files, Downloads); the tracker only ever reads them. buffering as
+    open()'s (0 for reads by seeking that shouldn't read ahead)."""
     if os.name != "nt":
-        return open(path, "rb")
+        return open(path, "rb", buffering=buffering)
     import ctypes
     import msvcrt
     from ctypes import wintypes
@@ -30,13 +32,22 @@ def open_shared(path):
     except OSError:
         k32.CloseHandle(wintypes.HANDLE(h))
         raise
-    return os.fdopen(fd, "rb")
+    return os.fdopen(fd, "rb", buffering=buffering)
 
 
 def read_shared(path, limit=-1):
     """A file's bytes, read with open_shared."""
     with open_shared(path) as f:
         return f.read(limit)
+
+
+def copy_shared(src, dst):
+    """shutil.copy2 (the bytes, then the times and attributes), reading the source with open_shared, so the game can
+    still rename or replace it while it's copied (phase 4c: hoodversions.copy_tree)."""
+    with open_shared(src) as fin, open(dst, "wb") as fout:
+        shutil.copyfileobj(fin, fout, 1 << 20)
+    shutil.copystat(src, dst)
+    return dst
 
 
 def write_json(path, obj, **dump_args):

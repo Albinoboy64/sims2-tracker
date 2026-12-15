@@ -18,6 +18,8 @@ Everything waiting here went out in 7.84 to 7.92 (13 Dec 2026).
   - "Before something goes in, the tracker says how close it would take the game to its memory limit, from your last session plus what it adds."
   - "Game stability's last session line now counts what you've added to Downloads since."
   - "When the game starts, the tracker checks what's new in Downloads since the last session that didn't crash, and warns while the game loads if something looks risky."
+  - "The crash explanation now lists everything the tracker changed in your game in the day before, not only new Downloads files."
+  - "The memory figures follow your Material Detail setting."
 - Fixes:
   - "Sharing an item you made for the game works again, and Export all includes the record of what you made."
   - "The Material Detail advice now says that custom textures of odd sizes or without smaller sizes don't get smaller."
@@ -83,8 +85,8 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   duplicates merged"; D11's week edge and D15's date format need the owner's pick).
   Fixed 15 Dec: sharing a made item and Export all read `<data>\made\manifest.json`, but `MadeFolder` keeps the record
   per game under `<data>\studio\games\<id>\made\`; both now read every game's record (`madefiles.every_record`).
-  Also to check (R7, lower risk): plain opens without delete sharing in `hoodversions.copy_tree` (game closed, not
-  checked again per file) and Downloads reads in `ccdeps`, `ccscan`, `modchanges.sha256`, `madefiles` (AWARENESS.md part 4).
+  The lower-risk plain opens (R7: `hoodversions.copy_tree`, Downloads reads in `ccdeps`, `ccscan`, `modchanges.sha256`,
+  `madefiles`) read shared since phase 4c (AWARENESS.md part 4).
 
 - **Phase 4c, one gate into the game and the breaking-point gauge** (owner, 13 Dec; built from 15 Dec):
   - Core moves (done): `pkgwrite.package_bytes`, `texcore.mip_levels` and `texcore.dxt` moved out of Studio (Studio
@@ -104,7 +106,8 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   - The gauge (done, item 2): the last session's peak plus what's added (`gamegate.gauge`), in Make for the game's
     question, the install and update question, the mod archive's put-back, and Game stability's Last session row
     (with what arrived since). `memory_warning` corrected: only power-of-two textures with smaller sizes shrink.
-    Material Detail isn't read yet (asked of the research chat); High is assumed. Research r9 and texshrink disagree
+    Material Detail is read from `Config\userProps.xml` (research r9b, `gamegate.material_detail`). The crash
+    explanation lists every route's changes in the day before (`gamechanges.before`). Research r9 and texshrink disagree
     on format 7 (r9: 2 bytes a pixel; cc_deep's table, which texshrink checks sizes with: 1): the gauge uses r9's.
   - Check before you play (done, item 5): `playcheck.py`; the good-session record and the page's message.
 

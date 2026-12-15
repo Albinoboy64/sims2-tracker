@@ -3880,6 +3880,14 @@ class Handler(BaseHTTPRequestHandler):
                 if made:
                     added = dict(added, made=[f for f in added["files"] if madefiles.made_of(f, made)])
             last["added"] = added
+            if self.watcher is not None and last.get("t"):   # (phase 4c) every route into the game, from each part's record
+                try:
+                    every = gamechanges.gather(self.store, self.watcher.data_dir, inst["id"], user_dir, install, self.app.changes,
+                                               self.app.modinstall, bool(STUDIO))
+                    last["changes"] = [{k: e.get(k) for k in ("at", "source", "what", "detail", "undone")}
+                                       for e in gamechanges.before(every, last["t"])][:20]
+                except Exception:  # noqa: BLE001
+                    log_once("crash changes", "Couldn't gather the changes before a crash")
         return {"edition": edition, "edition_name": gamemods.edition_name(install) if install else None,
                 "installed": bool(install), "graphics": rows, "laa": laa, "gfx": gfx, "fix": fix,
                 "crashes": [c for c in crashes if c["recent"]], "last": last, "checked": int(time.time()),

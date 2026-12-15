@@ -8,6 +8,8 @@ import hashlib
 import json
 import os
 
+import safefile
+
 FOLDER = "Sims 2 Tracker made"     # (dbpf_write.FOLDER: where made packages go in Downloads)
 MAX_BYTES = 8 * 1024 * 1024         # a record bigger than this isn't one the tracker wrote
 KINDS = {"recolour": "a colour", "furniture": "furniture", "makeup": "make-up", "eyes": "an eye colour"}
@@ -110,7 +112,7 @@ def changed_since_made(downloads, rel, rec):
         return None
     h = hashlib.sha256()
     try:
-        with open(os.path.join(downloads, *rel.replace("\\", "/").split("/")), "rb") as f:
+        with safefile.open_shared(os.path.join(downloads, *rel.replace("\\", "/").split("/"))) as f:
             for chunk in iter(lambda: f.read(1 << 20), b""):
                 h.update(chunk)
     except OSError:

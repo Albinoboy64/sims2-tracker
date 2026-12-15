@@ -650,6 +650,18 @@ class Route(unittest.TestCase):
         os.replace(aside, os.path.join(self.case.game, "Downloads", "Hair", "new.package"))
         self.assertEqual(self.call("GET", f"/api/stability?instance={self.case.inst}")[1]["seen"], self.crash)
 
+    def test_every_route_is_listed_before_a_crash(self):
+        """(phase 4c) The crash explanation lists what the tracker changed by any route in the day before (here the
+        Live link, which leaves nothing in Downloads), from Changes to your game's records; older changes aren't."""
+        import time
+        import gamechanges
+        now = time.time()
+        gamechanges.note_live_link(self.case.store, self.case.game, True, now=now - 3600)
+        gamechanges.note_live_link(self.case.store, self.case.game, False, now=now - 3 * 86400)
+        last = self.call("GET", f"/api/stability?instance={self.case.inst}")[1]["last"]
+        self.assertEqual([c["what"] for c in last["changes"]], ["Live link put in"])
+        self.assertEqual(gamechanges.before([{"at": 5}, {"at": 1}, {"at": 100000}], 10), [{"at": 1}, {"at": 5}])
+
     def test_files_made_in_studio_are_named(self):
         """(end plan 1.3) A package Studio's Make for the game put in Downloads is named as made in Studio, from its
         record, and the Downloads check's own copy of the tracker needn't have Studio on."""

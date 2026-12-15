@@ -167,7 +167,7 @@ def copy_tree(src, dst, progress=None):
     done = [0]
 
     def copy_one(s, d):
-        shutil.copy2(s, d)
+        safefile.copy_shared(s, d)
         try:   # on disk before the original can be removed (a move across drives deletes it next)
             with open(d, "rb+") as f:
                 os.fsync(f.fileno())

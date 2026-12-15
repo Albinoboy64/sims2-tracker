@@ -6165,6 +6165,10 @@ function stabCrashHtml(s, running) {
       + (a.count > 50 ? `<p class="hint">…and ${(a.count - 50).toLocaleString()} more.</p>` : "") + (a.partial ? `<p class="hint">Your Downloads folder is very big, so only part of it was looked at.</p>` : "") + `</details>`
       + (running ? "" : `<p><button class="btn small" type="button" data-stab-aside>Set aside ${a.files.length === 1 ? "this file" : `these ${a.files.length.toLocaleString()} files`}</button> <small class="hint">Undo puts them back.</small></p>`);
   } else if (a) html += `<p class="hint">No files arrived in your Downloads folder in the day before.</p>`;
+  if (c.changes?.length)   // (phase 4c) everything the tracker put in or changed, by any route, in the day before
+    html += `<p>The tracker changed your game ${c.changes.length === 1 ? "once" : `${c.changes.length} times`} in the day before:</p><ul class="ask-list">`
+      + c.changes.map(x => `<li>${esc(x.what)} <small class="hint">${esc(clock(x.at))}${x.undone ? " · undone since" : ""}</small></li>`).join("")
+      + `</ul><p class="hint">Changes to your game, under Look after, has Undo for each.</p>`;
   const hood = c.prefix && hoods.find(h => h.instance === ccInst && h.folder === c.prefix);
   if (hood) html += `<p><button class="btn small" type="button" data-stab-hood="${esc(hood.id)}">Open the Save check for ${esc(hood.name)}</button></p>`;
   html += `<details class="stab-more"><summary>Details from the report</summary><dl class="stab-dl">`
