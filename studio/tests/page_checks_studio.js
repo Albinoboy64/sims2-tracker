@@ -101,9 +101,10 @@
       eq(stg.body.parts[0].mesh.rig, undefined, "the piece itself unchanged");
     });
 
-    await check("Studio: the side bar's Studio group has Faces, Babies, Scene, Videos and Make for the game", async () => {   // (Part 7; 1.07: Videos; Make for the game, stage 1)
+    await check("Studio: the side bar's Studio group has Faces, Scene, Videos, Photo Sims and Make for the game", async () => {   // (Part 7; 1.07: Videos; Make for the game, stage 1; Phase 5: Photo Sims, Babies in Family & love)
       ok(!q("#babyBtn").hidden && !q("#facesBtn").hidden, "Faces and Babies in the side bar");
-      eq([...q("#studioGroup").querySelectorAll(".rail-item:not([hidden])")].map(b => b.querySelector(".lbl").textContent), ["Faces", "Babies", "Scene", "Videos", "Make for the game"], "the Studio group");
+      eq(q("#babyBtn").closest(".rail-group").getAttribute("aria-label"), "Family & love", "Babies with Family & love");
+      eq([...q("#studioGroup").querySelectorAll(".rail-item:not([hidden])")].map(b => b.querySelector(".lbl").textContent), ["Faces", "Scene", "Videos", "Photo Sims", "Make for the game"], "the Studio group");
       eq(q("#sceneBtn").getAttribute("aria-keyshortcuts"), "D", "Scene's key");
       ok(!q("#studioBtn") && !q("#studioMore") && !q("#studioMenu"), "no Studio button or menu of parts");
     });
@@ -1167,8 +1168,9 @@
       await until(() => q("#studioMaker") && typeof StudioMaker?.open === "function", "Make for the game");
       ok(scripts().includes("/studio/maker.js"), "maker.js loaded");
       eq(qa("#studioMaker [data-mk-kind]").length, StudioMaker.KINDS.length, "one card a kind");
+      eq(qa("#studioMaker .mk-home > h3.mk-h").map(h => h.textContent).slice(0, 4).join(" | "), "A Sim's looks | Clothes | Homes | Sims and sound", "(Phase 5) the kinds in their four groups");
       ok(qa("#studioMaker [data-mk-kind]:disabled").every(b => StudioMaker.KINDS.find(k => k.key === b.dataset.mkKind).status === "later"), "only the later kinds are switched off");
-      ok(q('#studioMaker [data-mk-kind="furniture"] .mk-status.ready'), "furniture colours are ready");
+      ok(!q('#studioMaker [data-mk-kind="furniture"] .mk-status'), "furniture colours are ready (no label)");
       ok(qa("#mkUndo, #mkRedo, #mkCheck, #mkPut").every(b => b.hidden), "nothing to undo, check or put in the game before something is chosen");
       await until(() => /Nothing yet|Undo|Couldn't/.test(q("#mkMade")?.textContent || "") && !q("#mkMade .prog"), "the You've made list");
       q('#studioMaker [data-mk-kind="hair"]').click();
@@ -1178,7 +1180,7 @@
       q("#mkHome").click();
       ok(q('#studioMaker [data-mk-kind="hair"]') && !q("#mkFind"), "All kinds goes back to the start");
       // (stage 2) make-up: open and ready, started only from the game or a photo
-      ok(q('#studioMaker [data-mk-kind="makeup"] .mk-status.ready') && !q('#studioMaker [data-mk-kind="makeup"]').disabled, "make-up is open and ready");
+      ok(!q('#studioMaker [data-mk-kind="makeup"] .mk-status') && !q('#studioMaker [data-mk-kind="makeup"]').disabled, "make-up is open and ready");
       q('#studioMaker [data-mk-kind="makeup"]').click();
       await until(() => q("#mkFind") && StudioMaker.state.items !== null, "the make-up");
       eq(qa("#studioMaker [data-mk-from]").map(b => b.dataset.mkFrom), ["game", "photo"], "make-up starts from the game or a photo");
@@ -1186,7 +1188,7 @@
       q("#mkHome").click();
       await until(() => q('#studioMaker [data-mk-kind="makeup"]'), "back to the start");
       // (stage 2) eye colours: open and ready, from the game or a photo
-      ok(q('#studioMaker [data-mk-kind="eyes"] .mk-status.ready') && !q('#studioMaker [data-mk-kind="eyes"]').disabled, "eye colours are open and ready");
+      ok(!q('#studioMaker [data-mk-kind="eyes"] .mk-status') && !q('#studioMaker [data-mk-kind="eyes"]').disabled, "eye colours are open and ready");
       q('#studioMaker [data-mk-kind="eyes"]').click();
       await until(() => q("#mkFind") && StudioMaker.state.items !== null, "the eye colours");
       eq(qa("#studioMaker [data-mk-from]").map(b => b.dataset.mkFrom), ["game", "photo"], "eye colours start from the game or a photo");

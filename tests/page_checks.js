@@ -69,6 +69,9 @@
 
   async function run() {
     await check("the page loads the neighborhood", async () => {
+      // (Phase 5) the checks run as a copy that has been used before: every tool showing, no Start here on Today. The
+      // simple start has its own check, which sets it and puts this back.
+      store.set("railAll", true); store.set("startNew", false); window.applyLook(); railMoreSync();
       await until(() => qa("#grid .simlink").length, "the table");
       ok(q("#status").textContent && !/stopped|not running/i.test(q("#status").textContent), "status says " + q("#status").textContent);
       const names = qa("#grid .simlink").map(b => b.firstChild.textContent);
@@ -791,7 +794,8 @@
     });
 
     await check("R9: Faces opens from the side bar and from a Sim's page, with Babies' menus", async () => {
-      ok(q("#studioGroup #facesBtn") && q("#studioGroup #babyBtn") && !q("#facesBtn").hidden && !q("#babyBtn").hidden, "Faces and Babies aren't in the side bar's Studio group");
+      ok(q("#studioGroup #facesBtn") && !q("#facesBtn").hidden, "Faces isn't in the side bar's Studio group");
+      ok(q('#rail [aria-label="Family & love"] #babyBtn') && !q("#babyBtn").hidden, "Babies isn't with Family & love (Phase 5)");
       q("#facesBtn").click();
       await until(() => q("#facesA"), "the Sim picker");
       ok(/Choose a Sim/.test(q("#dBody").textContent), "no prompt before a Sim is chosen");
@@ -901,7 +905,7 @@
 
     await check("R7: every side bar tool closes with Esc and puts focus back on its button", async () => {
       await closeAll();
-      const skip = new Set(["railFold", "homeBtn"]);   // the fold button, and Main screen (it only closes things)
+      const skip = new Set(["railFold", "homeBtn", "moreBtn"]);   // the fold button, and Main screen (it only closes things)
       const items = qa("#rail .rail-item, .top-tools .rail-icon").filter(b => /Btn$/.test(b.id) && b.getClientRects().length && !skip.has(b.id) && !b.closest("[hidden]"));
       ok(items.length >= 15, `only ${items.length} side bar tools found`);
       for (const b of items) {
@@ -3759,6 +3763,92 @@
         ok(!window.__pwned && !q("#ccStab img"), "names from the report are shown as text");
       } finally { window.api = real; Object.keys(stabCache).forEach(k => delete stabCache[k]); ccStab = null; }
       await closeAll();
+    });
+
+    await check("Phase 5: a new copy's side bar keeps the extra tools under More tools", async () => {
+      const shows = id => !!q("#" + id)?.getClientRects().length;
+      try {
+        store.set("railAll", false); window.applyLook(); railMoreSync();
+        ok(!shows("chalBtn") && !shows("stabBtn") && !shows("facesBtn"), "Challenges, Game stability and Faces wait under More tools");
+        ok(shows("todayBtn") && shows("treeBtn") && shows("healthBtn") && shows("ccBtn") && shows("babyBtn"), "the everyday tools show");
+        ok(shows("moreBtn") && +q("#moreCount").textContent >= 9, "More tools with how many");
+        q("#moreBtn").click();
+        ok(shows("chalBtn") && shows("facesBtn") && q("#moreBtn").getAttribute("aria-expanded") === "true", "More tools opens them in place");
+        ok(shows("railKeep"), "Keep every tool showing is offered");
+        q("#moreBtn").click();
+        ok(!shows("chalBtn"), "and puts them away again");
+        openPanel({kind: "challenge"}); syncRail();
+        ok(shows("chalBtn"), "an open tool shows even under More tools");
+        closePanel(true); syncRail();
+        q("#moreBtn").click();
+        q("#railKeepBox").click();
+        ok(store.get("railAll") === true && !document.documentElement.hasAttribute("data-rail-simple") && shows("chalBtn"), "Keep every tool showing keeps them");
+        ok(!shows("moreBtn"), "and More tools goes");
+      } finally { store.set("railAll", true); document.documentElement.removeAttribute("data-more-open"); window.applyLook(); railMoreSync(); qa("#toast .toast-x").forEach(x => x.click()); }
+    });
+
+    await check("Phase 5: Today is a page, arranged with ↑, ↓ and Hide", async () => {
+      try {
+        store.set("todayOrder", []); store.set("todayHidden", []);
+        openPanel({kind: "today"});
+        await until(() => q("#dBody .today-grid"), "Today drawn");
+        ok(document.body.classList.contains("today-page") && q("#drawer").getAttribute("aria-modal") === "false", "Today fills the main area and isn't a dialog");
+        ok(q("#drawer").getBoundingClientRect().left <= q("#rail").getBoundingClientRect().right + 1, "beside the side bar");
+        q("#dActions [data-today-arrange]").click();
+        await until(() => q("#dBody .today-grid.arranging"), "arranging");
+        eq(qa("#dBody .arranging [data-part]").map(x => x.dataset.part).slice(0, 4), ["crash", "playing", "health", "backup"], "the usual order");
+        ok(q('#dBody [data-part="crash"]').textContent.includes("Can't be hidden"), "the crash card can't be hidden");
+        q('#dBody [data-today-move="health"][data-d="-1"]').click();
+        ok(todayOrder().indexOf("health") < todayOrder().indexOf("playing"), "health moved above Playing now");
+        ok(document.activeElement?.matches('[data-today-move="health"]'), "the keyboard stays on the part's button");
+        document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", altKey: true, bubbles: true}));
+        ok(todayOrder().indexOf("health") > todayOrder().indexOf("playing"), "Alt+↓ moves it back down");
+        q('#dBody [data-today-hide="bdays"]').click();
+        ok(todayHidden().has("bdays") && q('#dBody [data-today-show="bdays"]'), "Birthdays hidden, with Show again");
+        q("#dBody [data-today-usual]").click();
+        ok(!todayHidden().size && !(store.get("todayOrder") || []).length, "Back to the usual order");
+        q('#dBody [data-today-hide="up"]').click();
+        q("#dBody [data-today-done]").click();
+        await until(() => q("#dBody .today-grid:not(.arranging)"), "done arranging");
+        ok(!q('#dBody [data-part="up"]'), "a hidden part stays away");
+      } finally { store.set("todayOrder", []); store.set("todayHidden", []); closePanel(true); }
+    });
+
+    await check("Phase 5: Today's health card and the Look after heading", async () => {
+      const real = window.api, now = Date.now() / 1000, hk = "hood:" + current, hidden = healthHidden();
+      const snap = (warn, dl, crashAt, mb) => ({save: {warn, info: 0}, downloads: dl, crash: {last: crashAt, good_end: now - 9 * 86400}, memory: {mb, limit_mb: 4096}});
+      window.api = async (url, body) => /\/healthline$/.test(url) ? {now: snap(["A Sim has two records"], {at: now, exists: true, damaged: 0, problems: 2, changed: false}, null, 1000),
+        saves: [1, 2, 3].map(i => ({stamp: now - (4 - i) * 86400, at: 0, snap: snap([], null, i === 2 ? now - 3 * 86400 : null, i === 3 ? 3900 : 1000)}))} : real(url, body);
+      try {
+        openPanel({kind: "today"});
+        await until(() => q("#todayHealth .health-strip"), "the health card with its strip");
+        eq(q("#todayHealth .health-sum b").textContent, "2 of 4 clear", "a Sim twice and files to look at; no crash; memory fine");
+        eq(qa("#todayHealth .health-part").map(b => b.className.split(" ").pop()), ["look", "look", "ok", "ok"], "each part's state");
+        ok(q("#todayHealth .health-strip").getAttribute("aria-label").includes("Game memory: clear at 2 of 3 saves"), "the strip in words");
+        eq(qa("#todayHealth .health-strip .c.bad").length, 2, "the crash save and the memory near its limit");
+        ok(/2 of 4 clear/.test(q("#lookHead .rail-score")?.textContent) && /2 of 4 clear/.test(q("#lookHead").parentElement.getAttribute("aria-label")), "Look after's heading");
+        ok(q("#healthBtn .rail-dot") && q("#ccBtn .rail-dot"), "a dot on the checks with something to look at");
+        localStorage.setItem("s2t.healthHidden", JSON.stringify({...hidden, [hk]: ["A Sim has two records"]}));
+        renderPanel();
+        await until(() => q("#todayHealth .health-sum b")?.textContent === "3 of 4 clear", "a hidden finding counts as clear");
+        q('#todayHealth [data-health-open="health"]').click();
+        await until(() => panel?.kind === "health", "the Save check opens from its part");
+      } finally { window.api = real; localStorage.setItem("s2t.healthHidden", JSON.stringify(hidden)); delete healthLines[current]; healthRail(); closePanel(true); }
+    });
+
+    await check("Phase 5: Start here on a new copy's Today, until it's closed", async () => {
+      try {
+        store.set("startNew", true); store.set("startDone", false);
+        openPanel({kind: "today"});
+        await until(() => q("#todayStart"), "Start here");
+        eq(q("#dBody .today-grid > *")?.id, "todayStart", "first");
+        eq(qa("#todayStart li").length, 4, "four steps");
+        ok(q('#todayStart [data-today-start="sims"]'), "Look at your Sims has its button");
+        ok(q("#todayStart li s")?.textContent === "Find your game's saves", "the first step is done already");
+        q("#todayStart [data-today-start-close]").click();
+        await until(() => !q("#todayStart"), "closed");
+        ok(store.get("startDone") === true, "and it stays closed");
+      } finally { store.set("startNew", false); store.set("startDone", false); closePanel(true); }
     });
 
     await check("audit PG1: Undo only changes the neighbourhood it was done in", async () => {

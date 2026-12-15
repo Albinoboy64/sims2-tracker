@@ -29,6 +29,12 @@
     + `<span class="ic-slot" data-ic="video" aria-hidden="true"></span><span class="lbl">Videos</span></button>`);
   drawIcons(group);
   $("#videosBtn").onclick = () => { if (data) Studio.scene({videos: true}); };
+  // (Phase 5, P20) Photo Sims: every photo Sim in one list, with what's done to them on their row
+  group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="photosBtn" type="button" title="Your Sims made from photos: change, share or put in the game">`
+    + `<span class="ic-slot" data-ic="person" aria-hidden="true"></span><span class="lbl">Photo Sims</span></button>`);
+  drawIcons(group);
+  $("#photosBtn").onclick = () => { if (data) openPanel({kind: "photos"}); };
+  KIND_BTN.photos = "photosBtn";
   // (Make for the game, stage 1) one screen for everything Studio makes for the game, opened in this page
   group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="makerBtn" type="button" title="New colours of hair, clothes, furniture and make-up for the game">`
     + `<span class="ic-slot" data-ic="edit" aria-hidden="true"></span><span class="lbl">Make for the game</span></button>`);
@@ -128,7 +134,61 @@
     if (part === "scene") return Studio.scene(opts);
     if (part === "videos") return Studio.scene({...opts, videos: opts.videos || true});
     if (part === "maker") return Studio.maker(opts);
+    if (part === "photos") return openPanel({kind: "photos"});
   };
+  // (Phase 5, P20) the Photo Sims page: their face, age, when made, whether they're in this neighbourhood's game (with
+  // Undo), and Change, Share, Pose in Scene and Put in the game on each row. Change and Put in the game open the photo
+  // window in Scene, where the game's own steps are.
+  const PHOTO_AGES_WORDS = {"Young Adult": "Young adult"};
+  Studio.photosPanel = async () => {
+    const shown = panel, hood = current, gone = () => panel !== shown || current !== hood;
+    $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("person")}</span><div class="d-title"><h2 id="dName">Photo Sims</h2><p>Sims made from photos, kept in Studio</p></div>` + closeBtn;
+    $("#dActions").innerHTML = `<button class="btn small primary" type="button" id="phNew">New from a photo…</button><button class="btn small" type="button" id="phOpen">Open a shared file…</button>`;
+    setTabs([]);
+    $("#phNew").onclick = () => Studio.scene({maker: "photo"});
+    $("#phOpen").onclick = () => Studio.openShared(() => { if (panel?.kind === "photos") renderPanel(); });
+    if (!shown.list) $("#dBody").innerHTML = loadingHtml("Reading your photo Sims");
+    let list, inGame;
+    try { [list, inGame] = await Promise.all([api("/api/studio/photosims"), api(`/api/studio/photosim/ingame?hood=${encodeURIComponent(hood)}`).catch(() => ({sims: []}))]); }
+    catch (e) { if (!gone()) $("#dBody").innerHTML = errorCard("Couldn't read your photo Sims", e, () => !gone() && renderPanel()); return; }
+    if (gone()) return;
+    shown.list = list.sims || [];
+    const sims = shown.list.slice().sort((a, b) => (b.made || 0) - (a.made || 0)), recs = inGame.sims || [];
+    if (!sims.length) {
+      $("#dBody").innerHTML = `<div class="empty"><h2>No photo Sims yet</h2>Make a Sim from one or more photos of a face, then pose them in Scene, share them or put them in the game.`
+        + `<p><button class="btn small primary" type="button" data-ph-new>New from a photo…</button></p></div>`;
+      return;
+    }
+    const name = h => (typeof hoods !== "undefined" && hoods.find(x => x.id === h)?.name) || "this neighbourhood";
+    $("#dBody").innerHTML = `<p class="hint">${sims.length === 1 ? "1 photo Sim" : `${sims.length} photo Sims`}. In the game means in ${esc(name(hood))}'s Sim Bin.</p>`
+      + `<div class="ph-list">` + sims.map(x => {
+        const mine = recs.filter(r => r.tag === x.id), last = mine[mine.length - 1];
+        return `<div class="ph-row" data-ph="${esc(x.id)}"><div class="ph-who"><b>${esc(x.name || "A photo Sim")}</b>`
+          + `<small>${esc(PHOTO_AGES_WORDS[x.age] || x.age || "Adult")}${x.made ? ` · made ${esc(when(x.made))}` : ""}</small>`
+          + `<small>${last ? `In the game${last.state === "pending" ? " (waiting for the game to read it)" : ""} <button class="btn link small" type="button" data-ph-undo="${esc(last.file)}" title="Take them out of the Sim Bin again">Undo</button>` : "Not in the game"}</small></div>`
+          + `<div class="ph-acts"><button class="btn small" type="button" data-ph-edit>Change…</button>`
+          + (last ? "" : `<button class="btn small" type="button" data-ph-game>Put in the game…</button>`)
+          + `<button class="btn small" type="button" data-ph-share>Share…</button><button class="btn small" type="button" data-ph-pose>Pose in Scene</button></div></div>`;
+      }).join("") + `</div>`;
+  };
+  document.addEventListener("click", async e => {
+    if (panel?.kind !== "photos") return;
+    const t = e.target.closest("[data-ph-new],[data-ph-edit],[data-ph-game],[data-ph-share],[data-ph-pose],[data-ph-undo]");
+    if (!t || !$("#dBody").contains(t)) return;
+    const id = t.closest("[data-ph]")?.dataset.ph;
+    if (t.hasAttribute("data-ph-new")) return Studio.scene({maker: "photo"});
+    if (t.hasAttribute("data-ph-edit") || t.hasAttribute("data-ph-game")) return Studio.scene({maker: {photo: id, game: t.hasAttribute("data-ph-game")}});
+    if (t.hasAttribute("data-ph-share")) return Studio.share("photo", [id]);
+    if (t.hasAttribute("data-ph-pose")) return Studio.scene({photos: [id]});
+    if (t.dataset.phUndo) {
+      t.disabled = true;
+      let got;
+      try { got = await api("/api/studio/photosim/ingame/undo", {hood: current, file: t.dataset.phUndo}); } catch (er) { got = {error: `Couldn't undo it: ${shWhy(er)}. Try again.`}; }
+      if (got?.error) { t.disabled = false; return toast(got.error, true); }
+      toast("Taken out of the game's Sim Bin.");
+      if (panel?.kind === "photos") renderPanel();
+    }
+  });
   // Scene and its maths are loaded the first time Scene opens (Faces and Babies never load them)
   let loading = null;
   const script = src => new Promise((ok, fail) => document.head.appendChild(Object.assign(document.createElement("script"), {src, onload: ok, onerror: () => fail(new Error("its files didn't load"))})));

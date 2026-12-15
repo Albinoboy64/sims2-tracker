@@ -29,6 +29,10 @@
     {key: "hairstyles", title: "Hairstyles", text: "A photo Sim's hairstyle, reshaped to their photo, as a new style.", status: "test"},
     {key: "shapes", title: "New clothes", text: "New shapes of clothes, not only colours.", status: "later"}];
   const STATUS = {ready: ["ready", "Ready"], test: ["test", "Needs a game test"], later: ["no", "Later"]};
+  // (Phase 5) the start screen's groups, in the order players look for them; the Lot maker joins Homes in Phase 6
+  const GROUPS = [["A Sim's looks", ["hair", "hairstyles", "makeup", "eyes", "skins", "accessories"]], ["Clothes", ["clothes", "shapes"]],
+                  ["Homes", ["furniture", "walls"]], ["Sims and sound", ["sims", "songs"]]];
+  const LOOKS = new Set(GROUPS[0][1]);   // (made for a Sim's looks: Use on a photo Sim afterwards, P19)
   const STYLES = [["even", "Even"], ["streaks", "Streaks"], ["ombre", "Ombré"], ["tips", "Tips"]];
   const PATTERNS = [["none", "None"], ["stripes", "Stripes"], ["checks", "Checks"], ["dots", "Dots"]];
   const VIEWS = [["Front", 0], ["Side", Math.PI / 2], ["Back", Math.PI]];
@@ -168,9 +172,10 @@
 
   // (the start: every kind, with how far each has got, and what's been made)
   function home() {
+    const kind = k => { const [cls, word] = STATUS[k.status]; return `<button type="button" class="mk-kind${k.status === "later" ? " dim" : ""}" data-mk-kind="${k.key}"${k.status === "later" ? " disabled" : ""}>`
+        + `<b>${esc(k.title)}</b><span>${esc(k.text)}</span>${k.status === "ready" ? "" : `<span class="mk-status ${cls}">${word}</span>`}</button>`; };
     return `<div class="mk-home"><p class="hint">Choose what to make. Everything is checked before it goes in the game, and each has Undo.</p>`
-      + `<div class="mk-kinds">${KINDS.map(k => { const [cls, word] = STATUS[k.status]; return `<button type="button" class="mk-kind${k.status === "later" ? " dim" : ""}" data-mk-kind="${k.key}"${k.status === "later" ? " disabled" : ""}>`
-        + `<b>${esc(k.title)}</b><span>${esc(k.text)}</span><span class="mk-status ${cls}">${word}</span></button>`; }).join("")}</div>`
+      + GROUPS.map(([head, keys]) => `<h3 class="mk-h">${head}</h3><div class="mk-kinds">${keys.map(key => kind(KINDS.find(k => k.key === key))).join("")}</div>`).join("")
       + `<h3 class="mk-h">You've made</h3>${madeList()}</div>`;
   }
   function madeList() {
@@ -616,6 +621,7 @@
       if (d.mkShare !== undefined) { const r0 = M.made.recolours?.[+d.mkShare]; return r0 && window.Studio?.share("made", [], [r0.file], M.hood); }
       if (d.mkShput) return putShared(d.mkShput);
       if (d.mkShdel) { try { const g = await api("/api/studio/share/made/remove", {id: d.mkShdel}); if (g.error) toast(g.error, true); } catch (er) { toast(`Couldn't remove it: ${why(er)}. Try again.`, true); } await loadMade(); return M.open && draw(); }
+      if (t.id === "mkOnPhoto") return onPhotoSim();
       if (t.id === "mkOpenShared") return window.Studio?.openShared(async () => { await loadMade(); if (M.open && !M.kind) draw(); });
       if (d.mkFrom) { M.from = d.mkFrom; M.find = M.from === "scene" ? "" : M.find; M.msg = ""; draw(); return loadItems(); }
       if (d.mkItem) {   // (by its place in the list: two photo Sims' skins can start from the same game tone)
@@ -725,7 +731,7 @@
     const c = M.check && M.check.cost != null ? `&adds=${M.check.cost}&medium=${M.check.cost_medium}` : "";
     const g = (await api(`/api/memorypeak?hood=${encodeURIComponent(M.hood)}${c}`).catch(() => null))?.gauge;
     const w = g && (g.known || c) ? `${g.near ? "⚠ " : ""}${g.line}` : "";
-    if (!confirm("Put it in the game? The Sims 2 must be closed. Undo takes it out again." + (w ? `\n\n${w}` : ""))) return;
+    if (!await window.ask({title: "Put it in the game", html: `<p>The Sims 2 must be closed. Undo takes it out again.</p>${w ? `<p class="${g.near ? "sc-err" : "hint"}">${esc(w)}</p>` : ""}`, ok: "Put it in the game"})) return;
     if (M.busy) return;
     M.busy = true; M.tab = "game"; M.msg = progHtml(null, "Making it, checking it and saving it"); draw();
     let got;
@@ -737,9 +743,24 @@
       M.dirty = false; M.made = null;
       if (got.tone) M.tone = got.tone;
       if (M.onMade && M.item?.key === M.onMadeKey) { try { M.onMade(got); } catch (e) { console.warn("made:", e); } }   // (13 Dec 2026: the photo Sim it was started for wears it; Phase 4b: by the item's key, as the start colour is let go once used)
-      M.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, ${where().replace(/^In /, "in ")}${got.needs ? ` It uses ${got.needs === 1 ? "an item" : got.needs + " items"} from Downloads, which must stay there.` : ""}`);
+      M.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, ${where().replace(/^In /, "in ")}${got.needs ? ` It uses ${got.needs === 1 ? "an item" : got.needs + " items"} from Downloads, which must stay there.` : ""}`)
+        + (LOOKS.has(M.kind) && !M.onMade ? `<p><button type="button" class="btn small" id="mkOnPhoto" title="Open a photo Sim's window, where it's listed">Use on a photo Sim…</button></p>` : "");
     }
     if (M.open) draw();
+  }
+  // (Phase 5, P19) after a look is made: pick a photo Sim, whose window (in Scene) lists it with their own choices
+  async function onPhotoSim() {
+    let sims = [];
+    try { sims = (await api("/api/studio/photosims")).sims || []; } catch (e) { return toast(`Couldn't list your photo Sims: ${why(e)}. Try again.`, true); }
+    if (!sims.length) return toast("You haven't made a photo Sim yet. Sims from photos, under Sims and sound, starts one.", false, 8000);
+    let pick = sims[0].id;
+    const html = `<label class="ask-field"><span>Photo Sim</span><select id="mkPhotoPick">${sims.map(x => `<option value="${esc(x.id)}">${esc(x.name || "A photo Sim")}</option>`).join("")}</select></label>`
+      + `<p class="hint">Their window opens in Scene. What you made is listed with the game's own choices.</p>`;
+    const on = e => { if (e.target.id === "mkPhotoPick") pick = e.target.value; };
+    document.addEventListener("change", on);
+    const yes = await window.ask({title: "Use on a photo Sim", html, ok: "Open their window"});
+    document.removeEventListener("change", on);
+    if (yes) window.Studio?.scene({maker: {photo: pick}});
   }
   async function undoMade(ref) {
     const [key, i] = ref.split(":"), k = MADE.find(x => x.key === key), r = M.made[key][+i];

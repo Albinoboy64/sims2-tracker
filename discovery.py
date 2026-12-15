@@ -655,6 +655,13 @@ EXE_ORDER = ["SP9", "EP8", "EP7", "EP6", "EP5", "EP4", "EP3", "EP2", "EP1", "SP8
              "SP2", "SP1", "BASE", "STORE"]
 
 
+def game_program(install):
+    """The program that plays this copy (Phase 5, D3: written out three times before): its real Sims2EP9.exe, never a
+    launcher beside it, else the newest pack's program in any other layout."""
+    from ts2gen import rig
+    return rig.game_exe(install) or game_exe(install)
+
+
 def game_exe(root):
     """The program that plays a game: the newest pack's (Sims2EP9.exe first, the base game's Sims2.exe last)."""
     g = game_from_root(root)

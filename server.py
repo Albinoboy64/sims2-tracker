@@ -57,6 +57,7 @@ import gamemods
 import live
 import modinstall
 import health
+import healthline
 import knownmods
 import hoodmap
 import hoodversions
@@ -859,10 +860,17 @@ class Watcher(threading.Thread):
                 log.info("%s: %d new picture%s from Storytelling", name, added, "" if added == 1 else "s")
         except Exception:  # noqa: BLE001
             log.exception("Couldn't read Storytelling pictures in %s", path)
+        findings = None
         try:  # read-only health check, compared with the game's original copy
-            self.store.set_health(key, stamp, health.check_with_baseline(path, name) + health.unread_findings(self.unread.get(key)))
+            findings = health.check_with_baseline(path, name) + health.unread_findings(self.unread.get(key))
+            self.store.set_health(key, stamp, findings)
         except Exception:  # noqa: BLE001
             log.exception("Health check failed for %s", path)
+        try:  # (phase 5.7) neighbourhood health for this save, for Today's strip
+            healthline.record(self.store, key, stamp, healthline.gather(self.store, self.data_dir, key,
+                                                                        lambda install: memory_peak(self.store, install), findings))
+        except Exception:  # noqa: BLE001
+            log.exception("Couldn't keep the neighbourhood health for %s", path)
         try:  # once: what changed since the game's original copy, for a Maxis neighbourhood (H10)
             if self.store.setting(f"hood:{key}:template_read") is None:
                 self._template_diff(key, path, name)
@@ -1613,6 +1621,7 @@ class App:
         self.parts, self.cc_lock = None, threading.Lock()   # the game's hair and clothes, for the custom content check
         notices.listen(notices.GAME_FOLDER, self._game_folder_changed, "App: game caches")   # (phase 5.4)
         notices.listen(notices.LIVE, self._live_changed, "App: last visit")
+        healthline.listen()   # (phase 5.7) Downloads changed since its last check
         self.cc_done = {}   # hood -> (time.monotonic() when it finished, result): handed to a page that asked while it ran
         # Game stability (stability.py): the last answer per game folder (shown again while the game runs, so nothing
         # is read then), crash reports read once each by (path, size, modified time), and what arrived in Downloads
@@ -3519,7 +3528,7 @@ class Handler(BaseHTTPRequestHandler):
         return ccscan.GameIndex(cc.GameParts._packages, cache=os.path.join(self.watcher.data_dir, "game_index.bin"))
 
     def _cc_saved(self, inst_id):
-        return os.path.join(self.watcher.data_dir, "cc-checks", f"{int(inst_id)}.json")
+        return healthline.cc_saved_path(self.watcher.data_dir, inst_id)
 
     def _cc_cache_file(self, inst_id):
         return os.path.join(self.watcher.data_dir, f"ccscan_cache-{int(inst_id)}.json")
@@ -3589,7 +3598,7 @@ class Handler(BaseHTTPRequestHandler):
             install = face3d.install_for(location)
             if not install:
                 return {}
-            exe = gamemods._rig.game_exe(install) or discovery.game_exe(install)
+            exe = discovery.game_program(install)
             kind = gamemods.install_kind(install)
             programs = {p["id"] for p in gamemods.plugins(os.path.dirname(exe), kind)} if exe else None
             return {"edition": kind.split("-")[0], "programs": programs}
@@ -4053,8 +4062,7 @@ class Handler(BaseHTTPRequestHandler):
         edition = kind.split("-")[0]
         exe = None
         if install:
-            from ts2gen import rig as _rig
-            exe = _rig.game_exe(install) or discovery.game_exe(install)
+            exe = discovery.game_program(install)
         laa = stability.large_address_aware(exe) if exe else None
         flags = {}   # (phase 4c) program -> (4 GB flag today, its history), for judging each crash by its own limit
 
@@ -4495,6 +4503,13 @@ class Handler(BaseHTTPRequestHandler):
                                         "copy_dir": self.store.setting("backup_copy_dir"),
                                         "last": dict(self.watcher.backup_result), "backup_progress": dict(self.watcher.backup_progress),
                                         "folder": os.path.join(self.watcher.data_dir, hoodversions.ROOT_NAME)})
+            m = re.fullmatch(r"/api/hood/([^/]+)/healthline", path)
+            if m:   # (phase 5.7) neighbourhood health on Today: the four checks now and over the last saves
+                hood = self._hood(m.group(1))
+                if not hood:
+                    return self._send(404, {"error": "no such neighbourhood"})
+                return self._send(200, healthline.answer(self.store, self.watcher.data_dir, hood,
+                                                         lambda install: memory_peak(self.store, install)))
             m = re.fullmatch(r"/api/hood/([^/]+)/backups", path)
             if m:
                 hood = self._hood(m.group(1))

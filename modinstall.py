@@ -69,8 +69,13 @@ def version_tuple(v):
 
 
 def edition(install):
-    """'LC' for the Legacy Collection, 'UC' for the Ultimate Collection and disc installs (TS2 Extender's names)."""
-    return "LC" if "legacy" in (install or "").lower() else "UC"
+    """'LC' for the Legacy Collection, 'UC' for the Ultimate Collection and disc installs (TS2 Extender's names): from
+    the copy's contents, and from the words in its path only when they can't tell (Phase 5, D3: as gamemods does since
+    Part 9, so an Ultimate Collection in a folder named "Legacy" isn't given the Legacy download)."""
+    if not install:
+        return "UC"
+    import discovery
+    return "LC" if discovery.edition_of(install) == "legacy" else "UC"
 
 
 # ---------- talking to GitHub (only on the owner's click) ----------

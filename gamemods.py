@@ -16,7 +16,6 @@ import struct
 import time
 
 import discovery
-from ts2gen import rig as _rig
 
 # Install kind -> the first game version (a, b, c, d) whose own code fixes First-Born Syndrome. Empty: no official
 # version fixes it (checked 2026-12-02: none of the Legacy Collection's 8 patches mentions it, and EA's own forum
@@ -200,7 +199,7 @@ def scan(install, confirmed=False, exe=None, downloads_known=None):
     `confirmed` is the owner's own "I've fixed this another way" tick; `downloads_known` {recommended fix id: [files]}
     the recommended fixes the last Downloads check found (knownmods' "recommended"). TSBin is listed every time (one folder: a
     mod updated in place doesn't change the folder's time, I-GH1); only the program's version is cached."""
-    exe = exe or _rig.game_exe(install) or discovery.game_exe(install)   # any other layout: its newest pack's program
+    exe = exe or discovery.game_program(install)
     tsbin = os.path.dirname(exe) if exe else None
     files = _listing(tsbin) if tsbin else []
     low = {f["name"].lower(): f["name"] for f in files}

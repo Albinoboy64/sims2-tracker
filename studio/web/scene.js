@@ -12637,6 +12637,14 @@
     if (!S.open) return;
     if (what === "photo") photoDialog();
     else if (what === "song") songDialog();
+    else if (what?.photo) {   // (Phase 5, P20) a photo Sim from the Photo Sims page: its window, at Put in the game if asked
+      photoSims(true).then(l => {
+        const ps = l.find(x => x.id === what.photo);
+        if (!ps) return toast("Couldn't open that photo Sim: it isn't there any more. Try again.", true);
+        photoDialog(ps);
+        if (what.game) setTimeout(() => document.querySelector("#scPhGameGo")?.scrollIntoView({block: "center"}), 400);
+      }).catch(er => toast(`Couldn't open that photo Sim: ${why(er)}. Try again.`, true));
+    }
   }
   async function close() {
     STORY.shots = []; STORY.title = "";   // (0.36: the story page's shots last while Scene is open)

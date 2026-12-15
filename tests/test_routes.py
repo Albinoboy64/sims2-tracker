@@ -16,7 +16,7 @@ GET_ROUTES = ["/api/ccarchive", "/api/ccscan", "/api/ccscan/item", "/api/ccsourc
               "/api/versions", "/favicon.ico", "/"]
 HOOD_GETS = ["/api/cc/{h}", "/api/challenges/{h}", "/api/export/{h}.xlsx", "/api/face/{h}/0000a001.jpg", "/api/hood/{h}",
              "/api/hood/{h}/stamp", "/api/hood/{h}/history", "/api/hood/{h}/image.png", "/api/hood/{h}/health",
-             "/api/hood/{h}/stats", "/api/hood/{h}/backups", "/api/hood/{h}/firstborn", "/api/hood/{h}/lot/1/story",
+             "/api/hood/{h}/stats", "/api/hood/{h}/backups", "/api/hood/{h}/healthline", "/api/hood/{h}/firstborn", "/api/hood/{h}/lot/1/story",
              "/api/hood/{h}/lot/1.jpg", "/api/hood/{h}/lot/1/above.png", "/api/hood/{h}/map",
              "/api/pic/{h}/snapshot_00000001_00000002.jpg", "/api/face3d/{h}/0000a001.json"]
 # POST routes given an empty body. Left out: /api/shortcuts (makes real Desktop shortcuts), /api/rescan (starts a

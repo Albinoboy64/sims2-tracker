@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS instances (
   enabled INTEGER DEFAULT 1, hidden INTEGER DEFAULT 0, source TEXT, found REAL);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS health (hood TEXT PRIMARY KEY, stamp REAL, checked REAL, findings TEXT);
+CREATE TABLE IF NOT EXISTS health_line (hood TEXT, stamp REAL, at REAL, snap TEXT, PRIMARY KEY (hood, stamp));
 CREATE TABLE IF NOT EXISTS hoods (
   id TEXT PRIMARY KEY, name TEXT, stamp REAL, ingested_at REAL);
 CREATE TABLE IF NOT EXISTS families (
@@ -126,8 +127,8 @@ MIGRATED_COLUMNS = (("families", "lot_saved", "REAL"), ("journal", "pics", "TEXT
                     ("changes", "day", "INTEGER"))   # 7.25: the game day of a memory from before the tracker (H6)
 VERSIONED_TABLES = ("families", "sims", "changes", "notes", "journal", "hood_images", "faces", "face_stages",
                     "rels", "stats", "pictures", "plays", "goals", "health", "lots", "map_states", "hood_info",
-                    "challenges")
-TIMED = {"changes": "stamp", "stats": "stamp", "plays": "stamp", "journal": "created", "map_states": "stamp"}
+                    "challenges", "health_line")
+TIMED = {"changes": "stamp", "stats": "stamp", "plays": "stamp", "journal": "created", "map_states": "stamp", "health_line": "stamp"}
 
 # ---------- goals for one Sim: since v6.85 they're goal items in the household's challenge (see challenges.py) ----------
 from challenges import AGE_ORDER, RULES, rule_met  # noqa: E402  (kept importable from here)
@@ -603,6 +604,26 @@ class Store:
     def set_health(self, hood, stamp, findings):
         with self.lock, self.conn:
             self.conn.execute("INSERT OR REPLACE INTO health VALUES (?,?,?,?)", (hood, stamp, time.time(), json.dumps(findings)))
+
+    def add_health_line(self, hood, stamp, snap, keep=60):
+        """(phase 5.7) Neighbourhood health for one save (healthline.snapshot), the oldest dropped after keep."""
+        with self.lock, self.conn:
+            self.conn.execute("INSERT OR REPLACE INTO health_line VALUES (?,?,?,?)", (hood, stamp, time.time(), json.dumps(snap)))
+            self.conn.execute("DELETE FROM health_line WHERE hood=? AND stamp NOT IN (SELECT stamp FROM health_line WHERE hood=? "
+                              "ORDER BY stamp DESC LIMIT ?)", (hood, hood, int(keep)))
+
+    def health_lines(self, hood, n=14):
+        """The last n saves' health, oldest first: [{"stamp", "at", "snap"}]."""
+        with self.lock:
+            rows = self.conn.execute("SELECT stamp, at, snap FROM health_line WHERE hood=? ORDER BY stamp DESC LIMIT ?",
+                                     (hood, int(n))).fetchall()
+        out = []
+        for r in reversed(rows):
+            try:
+                out.append({"stamp": r["stamp"], "at": r["at"], "snap": json.loads(r["snap"])})
+            except ValueError:
+                continue
+        return out
 
     def health(self, hood=None):
         with self.lock:

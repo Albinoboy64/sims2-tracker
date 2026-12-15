@@ -1715,9 +1715,55 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
 .d-nav { padding: 8px 12px 0; }
 .today-card { padding: 12px 14px; margin-bottom: 12px; border: 1px solid var(--line); }
 .today-card h3.sec { margin-top: 0; }
+/* (Phase 5) Today as a page: the side panel fills the main area beside the side bar, its parts in columns */
+body.today-page .drawer { left: var(--rail-w); width: auto; top: var(--top-h); box-shadow: none; transition: none; }
+body.today-page.panel-open .shade { opacity: 0; pointer-events: none; }
+body.today-page.panel-open .app-main { margin-right: 0; visibility: hidden; }
+.today-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; align-items: start; }
+.today-grid > * { margin-bottom: 0; }
+.today-grid .today-backup, .today-grid #todayHealth, .today-grid .today-wide { grid-column: 1 / -1; }
+.today-grid.arranging .today-card { border-style: dashed; }
+.today-grid.arranging .today-hidden-list { border-style: solid; }
+.today-steps { margin: 4px 0; padding-left: 20px; }
+.today-steps li { margin: 4px 0; }
+.today-count { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0; }
+.since-list { margin: 4px 0; padding-left: 18px; }
+.since-list li { margin: 3px 0; }
+.health-sum { display: flex; gap: 12px; flex-wrap: wrap; align-items: baseline; }
+.health-sum b { font-size: 1.05rem; }
+.health-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 10px 0; }
+.health-part { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-left-width: 4px;
+  border-radius: var(--radius-sm, 6px); background: var(--panel); color: inherit; font: inherit; cursor: pointer; }
+.health-part:hover { background: var(--hover, var(--accent-soft)); }
+.health-part span { color: var(--muted); font-size: .85rem; }
+.health-part.ok { border-left-color: var(--accent); }
+.health-part.look { border-left-color: var(--warn); }
+.health-part.bad { border-left-color: var(--danger); }
+.health-part.none { border-left-style: dashed; }
+.health-strip { display: grid; grid-template-columns: 124px repeat(var(--cols), minmax(10px, 1fr)); gap: 3px; align-items: center; font-size: .75rem; max-width: 760px; }
+.health-strip .rn { color: var(--muted); white-space: nowrap; }
+.health-strip .d { color: var(--muted); text-align: center; font-size: .7rem; white-space: nowrap; overflow: visible; }
+.health-strip .c, .health-key .c { display: inline-block; height: 16px; border-radius: 3px; border: 1px solid var(--line); background: var(--panel); }
+.health-key .c { width: 14px; height: 12px; vertical-align: -2px; margin-right: 4px; }
+.health-strip .c.ok, .health-key .c.ok { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.health-strip .c.look, .health-key .c.look { background: var(--warn-soft); border-color: var(--warn);
+  background-image: linear-gradient(135deg, transparent 42%, var(--warn) 42%, var(--warn) 58%, transparent 58%); }
+.health-strip .c.bad, .health-key .c.bad { background: var(--danger); border-color: var(--danger); }
+.health-strip .c.none, .health-key .c.none { background: transparent; border-style: dashed; border-color: var(--muted); }
+.health-key { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; }
+.rail-score { display: block; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--muted); font-size: .72rem; }
+.rail-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); margin-left: auto; flex: none; }
 .treeview, .fullview { left: var(--rail-w); top: var(--top-h); }   /* (7.64) under the top bar: Settings and Help stay in reach */
 .drawer { top: var(--top-h); }   /* (7.64: on every width, not only wide screens) */
 .shade { top: var(--top-h); }
+/* (Phase 5) the simple start: tools marked data-more wait under More tools until it's opened or every tool is kept */
+.rail-more { display: none; }
+:root[data-rail-simple] .rail-more { display: block; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 4px; }
+:root[data-rail-simple]:not([data-more-open]) .rail [data-more]:not([aria-current]):not(:has([aria-current])) { display: none; }
+.rail-more .count { margin-left: auto; color: var(--muted); font-size: .75rem; }
+.rail-keep { display: flex; gap: 6px; align-items: center; padding: 4px 10px; font-size: .8rem; color: var(--muted); cursor: pointer; }
+:root[data-rail-mini] .rail-keep span, :root[data-rail-mini] .rail-more .count { display: none; }
+@media (max-width: 1279px) { .rail-keep span, .rail-more .count { display: none; } }
 /* folded rail: icons only, names as tooltips */
 :root[data-rail-mini] .rail .lbl, :root[data-rail-mini] .rail kbd, :root[data-rail-mini] .rail .nextchip, :root[data-rail-mini] .sw-txt,
 :root[data-rail-mini] .sw-chev, :root[data-rail-mini] .rail-tabs, :root[data-rail-mini] .top .brand-name { display: none; }
@@ -1757,6 +1803,15 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
     catch { return d; }
   };
   const root = document.documentElement, dark = matchMedia("(prefers-color-scheme: dark)");
+  // (Phase 5) the simple start: decided once. A copy that has run before keeps every tool showing; a new one starts
+  // with the shorter side bar (More tools) and Start here on Today.
+  try {
+    if (localStorage.getItem("s2t.railAll") === null) {
+      const old = !!(get("seenVersion", "") || get("toured", false));
+      localStorage.setItem("s2t.railAll", JSON.stringify(old));
+      if (!old) localStorage.setItem("s2t.startNew", "true");
+    }
+  } catch {}
   const apply = () => {
     const theme = get("theme", "auto", ["auto", "light", "dark", "contrast"]);
     root.dataset.theme = theme === "auto" ? (dark.matches ? "dark" : "light") : theme;
@@ -1765,6 +1820,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
     root.toggleAttribute("data-read-easy", get("readEasy", false));
     root.dataset.density = get("density", 40, [32, 40, 48]);
     root.toggleAttribute("data-cb", get("cbSafe", false));
+    root.toggleAttribute("data-rail-simple", !get("railAll", true));
   };
   window.applyLook = apply;
   apply();
@@ -1798,41 +1854,46 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
       <button class="sw-btn" id="switchBtn" type="button" aria-expanded="false" aria-controls="swPanel" title="Switch neighbourhood or game folder"><span class="sw-img" id="swImg"><span class="ph"></span></span><span class="sw-txt"><b id="swName">Neighbourhood</b><small id="swSub"></small></span><span class="ic-slot sw-chev" data-ic="chevron_down" aria-hidden="true"></span></button>
       <button class="rail-icon" id="railFold" type="button" title="Fold the side bar to icons" aria-label="Fold the side bar" aria-pressed="false"><span class="ic-slot" data-ic="chevron_left" aria-hidden="true"></span></button>
     </div>
-    <button class="rail-item rail-home" id="homeBtn" type="button" title="Close what's open and go back to the table of Sims"><span class="ic-slot" data-ic="home" aria-hidden="true"></span><span class="lbl">Main screen</span></button>
+    <button class="rail-item rail-home" id="homeBtn" type="button" title="Close what's open and go back to the table of Sims"><span class="ic-slot" data-ic="home" aria-hidden="true"></span><span class="lbl">Sims</span></button>
     <div class="rail-group" role="group" aria-label="Playing"><div class="rail-head" aria-hidden="true">Playing</div>
       <button class="rail-item" id="todayBtn" type="button" title="Playing now, up next, birthdays soon and anything worth a look"><span class="ic-slot" data-ic="calendar" aria-hidden="true"></span><span class="lbl">Today</span><kbd aria-hidden="true">Y</kbd></button>
       <button class="rail-item" id="liveBtn" type="button" title="Live: your Sims' mood and needs while you play a lot (L)"><span class="ic-slot" data-ic="live" aria-hidden="true"></span><span class="lbl">Live</span><span class="live-state" aria-hidden="true"></span><span class="badge" id="liveBadge"></span><kbd aria-hidden="true">L</kbd></button>
       <button class="rail-item" id="rotBtn" type="button" title="Which household to play next, and how long to play them"><span class="ic-slot" data-ic="arrow_repeat_all" aria-hidden="true"></span><span class="lbl">Rotation</span><span class="nextchip" id="rotNext"></span><span class="badge soft" id="rotBadge"></span><kbd aria-hidden="true">R</kbd></button>
       <button class="rail-item" id="bdayBtn" type="button" hidden title="Who grows up next"><span class="ic-slot" data-ic="gift" aria-hidden="true"></span><span class="lbl">Birthdays</span><span class="badge soft" id="bdayBadge"></span></button>
       <button class="rail-item" id="recentBtn" type="button" title="Everything that has changed in this neighbourhood, newest first"><span class="ic-slot" data-ic="history" aria-hidden="true"></span><span class="lbl">Timeline</span><kbd aria-hidden="true">N</kbd></button>
-      <button class="rail-item" id="chalBtn" type="button" title="Legacy and your own challenges, scored from your saves"><span class="ic-slot" data-ic="trophy" aria-hidden="true"></span><span class="lbl">Challenges</span><kbd aria-hidden="true">E</kbd></button>
+      <button class="rail-item" id="chalBtn" type="button" data-more title="Legacy and your own challenges, scored from your saves"><span class="ic-slot" data-ic="trophy" aria-hidden="true"></span><span class="lbl">Challenges</span><kbd aria-hidden="true">E</kbd></button>
     </div>
     <div class="rail-group" role="group" aria-label="Family &amp; love"><div class="rail-head" aria-hidden="true">Family &amp; love</div>
       <button class="rail-item" id="treeBtn" type="button" title="Family trees, including the legacy view"><span class="ic-slot" data-ic="organization" aria-hidden="true"></span><span class="lbl">Family tree</span><kbd aria-hidden="true">T</kbd></button>
       <button class="rail-item" id="relBtn" type="button" title="Couples, crushes, best friends and enemies"><span class="ic-slot" data-ic="people" aria-hidden="true"></span><span class="lbl">Relationships</span><kbd aria-hidden="true">O</kbd></button>
-      <button class="rail-item" id="partnerBtn" type="button" title="A partner for a single Sim, with turn-on matches"><span class="ic-slot" data-ic="heart" aria-hidden="true"></span><span class="lbl">Find a partner</span><kbd aria-hidden="true">P</kbd></button>
-    </div>
-    <!-- (Part 7) Studio: Faces and Babies here; a Studio build adds Scene (shell.js) -->
-    <div class="rail-group" role="group" aria-label="Studio" id="studioGroup"><div class="rail-head" aria-hidden="true">Studio</div>
-      <button class="rail-item" id="facesBtn" type="button" title="Any Sim or pet in 3D, as the game saved them"><span class="ic-slot" data-ic="eye" aria-hidden="true"></span><span class="lbl">Faces</span><kbd aria-hidden="true">F</kbd></button>
+      <button class="rail-item" id="partnerBtn" type="button" data-more title="A partner for a single Sim, with turn-on matches"><span class="ic-slot" data-ic="heart" aria-hidden="true"></span><span class="lbl">Find a partner</span><kbd aria-hidden="true">P</kbd></button>
       <button class="rail-item" id="babyBtn" type="button" title="What two Sims' children could look like"><span class="ic-slot" data-ic="person" aria-hidden="true"></span><span class="lbl">Babies</span><kbd aria-hidden="true">B</kbd></button>
+    </div>
+    <!-- (Part 7) Studio: Faces here (Babies is in Family & love since Phase 5); a Studio build adds Scene and the rest (shell.js) -->
+    <div class="rail-group" role="group" aria-label="Studio" id="studioGroup" data-more><div class="rail-head" aria-hidden="true">Studio</div>
+      <button class="rail-item" id="facesBtn" type="button" title="Any Sim or pet in 3D, as the game saved them"><span class="ic-slot" data-ic="eye" aria-hidden="true"></span><span class="lbl">Faces</span><kbd aria-hidden="true">F</kbd></button>
     </div>
     <div class="rail-group" role="group" aria-label="Neighbourhood"><div class="rail-head" aria-hidden="true">Neighbourhood</div>
       <button class="rail-item" id="mapBtn" type="button" title="The neighbourhood map, with who lived where over time"><span class="ic-slot" data-ic="map" aria-hidden="true"></span><span class="lbl">Map</span><kbd aria-hidden="true">M</kbd></button>
       <button class="rail-item" id="lotsBtn" type="button" hidden title="Every lot: who lives where, community lots, apartments and more"><span class="ic-slot" data-ic="building" aria-hidden="true"></span><span class="lbl">Lots</span></button>
       <button class="rail-item" id="picsBtn" type="button" title="Snapshots from Storytelling mode and family albums"><span class="ic-slot" data-ic="image" aria-hidden="true"></span><span class="lbl">Album</span><kbd aria-hidden="true">A</kbd></button>
-      <button class="rail-item" id="statsBtn" type="button" title="Charts and records: money, population, life events and more"><span class="ic-slot" data-ic="data_bar_vertical" aria-hidden="true"></span><span class="lbl">Stats</span><kbd aria-hidden="true">S</kbd></button>
-      <button class="rail-item" id="guidesBtn" type="button" title="Graveyard, careers and Iconic Sims"><span class="ic-slot" data-ic="book" aria-hidden="true"></span><span class="lbl">Guides</span><kbd aria-hidden="true">G</kbd></button>
-      <button class="rail-item" id="famousBtn" type="button" hidden title="Iconic Sims: fan favourites and this neighbourhood's own stars (I)"><span class="ic-slot" data-ic="star" aria-hidden="true"></span><span class="lbl">Iconic</span><kbd aria-hidden="true">I</kbd></button>
+      <button class="rail-item" id="statsBtn" type="button" data-more title="Charts and records: money, population, life events and more"><span class="ic-slot" data-ic="data_bar_vertical" aria-hidden="true"></span><span class="lbl">Stats</span><kbd aria-hidden="true">S</kbd></button>
+      <button class="rail-item" id="guidesBtn" type="button" data-more title="Graveyard, careers and Iconic Sims"><span class="ic-slot" data-ic="book" aria-hidden="true"></span><span class="lbl">Guides</span><kbd aria-hidden="true">G</kbd></button>
+      <button class="rail-item" id="famousBtn" type="button" data-more hidden title="Iconic Sims: fan favourites and this neighbourhood's own stars (I)"><span class="ic-slot" data-ic="star" aria-hidden="true"></span><span class="lbl">Iconic</span><kbd aria-hidden="true">I</kbd></button>
     </div>
-    <div class="rail-group" role="group" aria-label="Look after"><div class="rail-head" aria-hidden="true">Look after</div>
+    <div class="rail-group" role="group" aria-label="Look after"><div class="rail-head" id="lookHead" aria-hidden="true">Look after</div>
       <button class="rail-item" id="healthBtn" type="button" data-also="health check damage" title="Looks for damage in this neighbourhood's save, without changing anything"><span class="ic-slot" data-ic="shield_checkmark" aria-hidden="true"></span><span class="lbl">Save check</span><span class="badge" id="healthBadge"></span><kbd aria-hidden="true">H</kbd></button>
       <button class="rail-item" id="ccBtn" type="button" data-also="custom content mods cc" title="Check, tidy and update your custom content, with Undo"><span class="ic-slot" data-ic="puzzle_piece" aria-hidden="true"></span><span class="lbl">Downloads check</span><kbd aria-hidden="true">C</kbd></button>
-      <button class="rail-item" id="stabBtn" type="button" data-also="crash crashes pink soup unstable graphics memory texture" title="Why the game crashed, pink soup and graphics memory"><span class="ic-slot" data-ic="heart_pulse" aria-hidden="true"></span><span class="lbl">Game stability</span></button>
-      <button class="rail-item" id="chgBtn" type="button" data-also="undo changes installed mods live link made" title="Everything the tracker changed in your game, with Undo"><span class="ic-slot" data-ic="history" aria-hidden="true"></span><span class="lbl">Changes to your game</span></button>
+      <button class="rail-item" id="stabBtn" type="button" data-more data-also="crash crashes pink soup unstable graphics memory texture" title="Why the game crashed, pink soup and graphics memory"><span class="ic-slot" data-ic="heart_pulse" aria-hidden="true"></span><span class="lbl">Game stability</span></button>
+      <button class="rail-item" id="chgBtn" type="button" data-more data-also="undo changes installed mods live link made" title="Everything the tracker changed in your game, with Undo"><span class="ic-slot" data-ic="history" aria-hidden="true"></span><span class="lbl">Changes to your game</span></button>
       <button class="rail-item" id="verBtn" type="button" title="Back up, switch to another version, or restore a backup"><span class="ic-slot" data-ic="archive" aria-hidden="true"></span><span class="lbl">Versions &amp; backups</span><kbd aria-hidden="true">V</kbd></button>
-      <button class="rail-item" id="helpDetBtn" type="button" data-also="support log details" title="Details to paste when asking for help, names hidden"><span class="ic-slot" data-ic="copy" aria-hidden="true"></span><span class="lbl">Copy details for help</span></button>
-      <button class="rail-item" id="reportBtn" type="button" data-also="report problem bug send" title="Tell the tracker's maker what went wrong, names hidden"><span class="ic-slot" data-ic="question_circle" aria-hidden="true"></span><span class="lbl">Report a problem</span></button>
+      <button class="rail-item" id="helpDetBtn" type="button" data-more data-also="support log details" title="Details to paste when asking for help, names hidden"><span class="ic-slot" data-ic="copy" aria-hidden="true"></span><span class="lbl">Copy details for help</span></button>
+      <button class="rail-item" id="reportBtn" type="button" data-more data-also="report problem bug send" title="Tell the tracker's maker what went wrong, names hidden"><span class="ic-slot" data-ic="question_circle" aria-hidden="true"></span><span class="lbl">Report a problem</span></button>
+    </div>
+    <!-- (Phase 5) the simple start: the tools marked data-more show here when More tools is open -->
+    <div class="rail-more" id="railMore">
+      <button class="rail-item" id="moreBtn" type="button" aria-expanded="false" title="Show the rest of the tools"><span class="ic-slot" data-ic="more_horizontal" aria-hidden="true"></span><span class="lbl">More tools</span><span class="count" id="moreCount"></span></button>
+      <label class="rail-keep" id="railKeep" hidden><input type="checkbox" id="railKeepBox"> <span>Keep every tool showing</span></label>
     </div>
   </nav>
   <div class="ctx export-menu" id="exportMenu" role="menu" aria-label="Export" hidden>
@@ -2515,8 +2576,8 @@ const WHATS_NEW = [
     []],
   ["7.44", ["The household you're playing is highlighted in the table, with a Playing now tag that opens Live.",
             "Clicking a side bar button again (or pressing its key again) closes what it opened.",
-            "Main screen, at the top of the side bar, closes everything and goes back to the table."],
-    [{go: () => { closeAllViews(); closePanel(); }, at: "#homeBtn", title: "Main screen", text: "Closes whatever is open and brings you back to the table. Clicking a side bar button a second time closes it too."}]],
+            "Sims, at the top of the side bar, closes everything and goes back to the table."],
+    [{go: () => { closeAllViews(); closePanel(); }, at: "#homeBtn", title: "Sims", text: "Closes whatever is open and brings you back to the table. Clicking a side bar button a second time closes it too."}]],
   ["7.43", ["Live no longer misses household Sims who were on the lot from the start. The Live link keeps looking for anyone in the household it hasn't found yet. Press “Update the Live link” once to get it.",
             "Live lists household Sims it can't see on the lot (at work or school, or not found yet) under “Not seen on the lot”, and marks everyone outside the household as visiting, townies too."],
     []],
@@ -2983,6 +3044,10 @@ async function tourShow() {
   $("#tourBack") && ($("#tourBack").onclick = () => tourGo(-1));
   $("#tourEnd").onclick = () => endTour(true);
   $("#tourMore") && ($("#tourMore").onclick = () => { endTour(true); tourMenu(); });
+  const root = document.documentElement, under = st.at && st.at.split(",").map(x => document.querySelector(x.trim())).find(x => x?.closest("#rail [data-more]"));
+  if (under && root.hasAttribute("data-rail-simple") && !root.hasAttribute("data-more-open")) {   // (Phase 5) a tool under More tools: shown for the tour
+    root.setAttribute("data-more-open", ""); tour.openedMore = true; railMoreSync();
+  }
   const el = tourTarget(st);
   el?.scrollIntoView?.({block: "nearest", inline: "nearest"});
   tourPlace();
@@ -3059,6 +3124,7 @@ document.addEventListener("click", e => {
 function endTour(tidy) {
   if (!tour) return;
   const name = tour.name, before = tour.before, back = tour.back;
+  if (tour.openedMore) { document.documentElement.removeAttribute("data-more-open"); railMoreSync(); }
   tour = null;
   setTimeout(() => {   // the keyboard goes back where it was (a panel the tour put back takes it itself)
     const a = document.activeElement;
@@ -3849,6 +3915,8 @@ async function refresh(force) {
     } catch (err) { console.error(err); toast("Part of the page couldn't be shown. Try switching neighbourhoods.", true); }
     if (first || newSave) setTimeout(loadHealth, newSave ? 3000 : 0);
     if (first || newSave) loadChallenges();
+    healthRail();   // (Phase 5) Look after's "3 of 4 clear", asked again after each save
+    if (first || newSave) { const hk = current; setTimeout(() => { if (current === hk) healthLineLoad(hk).catch(() => {}); }, newSave ? 3500 : 800); }
     renderOffNote();
     if (first) loadModsNote();
     if (first && !welcomed) {   // once per start: the basics tour for a new player, or what's new after an update
@@ -4543,7 +4611,8 @@ function openPanel(p) {
   panel = p; panelDirty = false; panelStale = false;
   document.body.classList.add("panel-open");
   document.body.classList.toggle("set-open", p.kind === "settings");
-  $("#drawer").setAttribute("aria-modal", String(!panelWide()));
+  document.body.classList.toggle("today-page", p.kind === "today");   // (Phase 5) Today fills the main area, beside the side bar
+  $("#drawer").setAttribute("aria-modal", String(p.kind !== "today" && !panelWide()));
   navShow();
   renderPanel();
   if (p.kind === "challenge") chalBridgeCheck();
@@ -4561,7 +4630,7 @@ function closePanel(force) {
   if (!panel) return;
   if (panel.f3d) f3dCloseViews();
   panel = null; panelDirty = false; navTidy();
-  document.body.classList.remove("panel-open", "set-open");
+  document.body.classList.remove("panel-open", "set-open", "today-page");
   syncRail();
   if (lastFocus?.isConnected && !lastFocus.closest?.("[hidden]")) lastFocus.focus();   // what opened it, if it's still there
   else $("#main").focus({preventScroll: true});
@@ -4634,7 +4703,8 @@ function renderPanelInner() {
   return ({sim: renderSimPanel, family: renderFamilyPanel, recent: renderRecentPanel, help: renderHelpPanel, settings: renderSettingsPanel,
     health: renderHealthPanel, rels: renderRelsPanel, rotation: renderRotationPanel,
     pictures: renderPicturesPanel, match: renderMatchPanel, guides: renderGuidesPanel, baby: renderBabyPanel, faces: renderFacesPanel,
-    versions: renderVersionsPanel, changes: renderChangesPanel, lots: renderLotsPanel, challenge: renderChallengePanel, today: renderTodayPanel, legacy: () => { panel.kind = "challenge"; panel.tab = "legacy"; renderChallengePanel(); }, live: renderLivePanel})[panel.kind]();
+    versions: renderVersionsPanel, changes: renderChangesPanel, lots: renderLotsPanel, challenge: renderChallengePanel, today: renderTodayPanel, legacy: () => { panel.kind = "challenge"; panel.tab = "legacy"; renderChallengePanel(); }, live: renderLivePanel,
+    photos: () => window.Studio?.photosPanel ? Studio.photosPanel() : closePanel()})[panel.kind]();
 }
 /* Hidden skills and abilities: what the game keeps but doesn't show (and the Personality panel's fitness). */
 function hiddenHtml(s) {
@@ -4690,9 +4760,9 @@ function renderSimPanel() {
     + (canDate(s) && !isTaken(s) ? `<button class="btn small" data-match="${s.guid}">Find a partner</button>` : "")
     + (f3dAble(s) ? `<button class="btn small" data-faces3d="${s.guid}" title="${esc(s.first)}'s face in 3D, as the game saved it">See in 3D</button>` : "")
     + (fam && fam.household ? `<button class="btn small" data-act="family" data-id="${fam.id}">${esc(fam.name)} household</button>` : "")
+    + `<button class="btn small" type="button" data-act="tree" title="${esc(s.first || "Them")} in the family tree">Family tree</button>`   // (Phase 5, J17: out of the ⋯ menu)
     + `<details class="menu sim-more"><summary class="btn small" aria-label="More for ${esc(s.first || "this Sim")}" title="More">⋯</summary><div class="menu-panel">`
     + `<button type="button" class="menu-item" data-lookalikes="${s.guid}">Similar faces<small>Sims with a face like ${esc(s.first)}'s, to rate them all at once</small></button>`
-    + `<button type="button" class="menu-item" data-act="tree">Family tree<small>${esc(s.first)} in the family tree</small></button>`
     + `<button type="button" class="menu-item" data-sims-cc-open>Missing custom content<small>In the Downloads check: hair or clothes not in Downloads</small></button></div></details>`;
   setTabs([["overview", "Overview"], ["rels", "Relationships"], ["notes", "Notes", notesFor(s.guid).length], ["history", "History"]]);
   const body = $("#dBody");
@@ -10512,6 +10582,7 @@ const LOOK_CHECKS = [
   ["cbSafe", "Colour-blind safe colours", "Colours told apart by most colour-blind players, with a dashed ring for girls and a mark on warning dots."],
 ];
 const COMFORT_CHECKS = [
+  ["railAll", "Keep every tool showing", "Show every tool in the side bar, rather than some under More tools."],
   ["startToday", "Open on Today", "Start on Today when the tracker opens: who you're playing, who's up next and birthdays."],
   ["gameFocus", "Give the game the mouse and keyboard back after a click", "For a second screen: the game reacts at once after you click here, except while you type."],
 ];
@@ -10531,6 +10602,7 @@ document.addEventListener("change", e => {
   store.set(k, v);
   window.applyLook?.();
   if (k === "keysOn") railTips();
+  if (k === "railAll") railMoreSync();
   if (k === "keysOn") toast(v === "off" ? "Single-key shortcuts off: Ctrl and the buttons still work" : v === "alt" ? "Shortcuts now need Alt held (Alt+R, Alt+B…)" : "Single-key shortcuts on");
 });
 /* Settings → Comfort → "Give the game the mouse and keyboard back" (gamefocus.py): a moment after a click in the
@@ -11365,7 +11437,8 @@ async function quitTracker() {
 function helpKeysHtml() {
   const label = id => document.querySelector(`#${id} .lbl`)?.textContent || ({helpBtn: "Help", settingsBtn: "Settings", famousBtn: "Iconic", lotsBtn: "Lots", bdayBtn: "Birthdays"})[id] || id;
   return `When you're not typing in a box: <b>/</b> search · ` + Object.entries(KEYS).map(([k, id]) => `<b>${esc(k.toUpperCase())}</b> ${esc(label(id))}`).join(" · ")
-    + ` · <b>Esc</b> closes a panel.${keyMode() === "off" ? " (Single-key shortcuts are off in Settings → Look & comfort.)" : keyMode() === "alt" ? " Hold <b>Alt</b> with each one (Settings → Look & comfort)." : ""}`;
+    + ` · <b>Esc</b> closes a panel. With Ctrl, anywhere: <b>Ctrl+K</b> Find anything · <b>Ctrl+B</b> back up this neighbourhood · <b>Ctrl+Z</b> Undo, while its message shows`
+    + `${window.Studio?.openShared ? " · <b>Ctrl+O</b> open a shared Studio file" : ""} · <b>Ctrl+,</b> Settings. On Today, while arranging: <b>Alt+↑</b> and <b>Alt+↓</b> move a part.${keyMode() === "off" ? " (Single-key shortcuts are off in Settings → Look & comfort.)" : keyMode() === "alt" ? " Hold <b>Alt</b> with each one (Settings → Look & comfort)." : ""}`;
 }
 function renderHelpPanel() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("question_circle")}</span><div class="d-title"><h2 id="dName">Help</h2><p>Every part of the tracker, in the same groups as the side bar</p></div>` + closeBtn;
@@ -13868,6 +13941,7 @@ const KIND_BTN = {legacy: "chalBtn", today: "todayBtn", live: "liveBtn", rotatio
   health: "healthBtn", versions: "verBtn", changes: "chgBtn", settings: "settingsBtn", help: "helpBtn"};
 const VIEW_BTN = {map: "mapBtn", tree: "treeBtn", stats: "statsBtn", cc: "ccBtn"};
 function syncRail() {
+  queueMicrotask(railMoreSync);   // (More tools' count: Studio adds its tools after the page starts)
   for (const el of $("#rail").querySelectorAll(".rail-tabs")) el.remove();
   for (const el of document.querySelectorAll('#rail [aria-current="page"], .top-tools [aria-current="page"]')) el.removeAttribute("aria-current");
   const view = openView();
@@ -14016,55 +14090,292 @@ document.addEventListener("mouseup", e => { if (e.button === 3 && navStack.lengt
    Settings, which is wider, sits beside it only from 1600 px (Part 8, P16). */
 const panelWide = () => matchMedia(document.body.classList.contains("set-open") ? "(min-width: 1600px)" : "(min-width: 1280px)").matches;
 
-/* Today: who's up next, birthdays soon, anything worth a look, and what's being played. */
+/* Today (Phase 5): a page of its own in the main area, made of parts the player can move or hide (Arrange). Each part
+   shows only when it has something to say. The game crashed can't be hidden; Start here shows on a new copy until
+   it's closed. Order and hidden parts are kept per copy (todayOrder, todayHidden). */
+const TODAY_PARTS = [
+  {id: "start", name: "Start here", what: "The first steps, on a new copy"},
+  {id: "crash", name: "The game crashed", what: "Only after a crash, until you've looked", fixed: true},
+  {id: "playing", name: "Playing now", what: "Who's on the lot, while the game is open"},
+  {id: "health", name: "Neighbourhood health", what: "The four checks and how they went over the last saves", wide: true},
+  {id: "backup", name: "Backups", what: "When this neighbourhood was last backed up"},
+  {id: "up", name: "Up next", what: "The next household in the rotation"},
+  {id: "bdays", name: "Birthdays", what: "Birthdays in the next 3 days"},
+  {id: "since", name: "Since you last played", what: "What you made and changed since the last session"},
+  {id: "chal", name: "Your challenge", what: "The score, with − and + for counts you keep"},
+  {id: "goals", name: "Goals close to done", what: "Goals at 60% or more"},
+  {id: "worth", name: "Worth a look", what: "What the save check found"},
+  {id: "last", name: "Last session", what: "What happened the last time you played"},
+];
+const todayOrder = () => {
+  const ids = TODAY_PARTS.map(p => p.id), kept = (store.get("todayOrder", []) || []).filter(id => ids.includes(id));
+  ids.forEach((id, i) => { if (!kept.includes(id)) kept.splice(Math.min(i, kept.length), 0, id); });   // a new part goes where it usually is
+  return kept;
+};
+const todayHidden = () => new Set((store.get("todayHidden", []) || []).filter(id => id !== "crash"));
+const todayStartShown = () => !store.get("startDone", false) && !!store.get("startNew", false);
 function renderTodayPanel() {
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("calendar")}</span><div class="d-title"><h2 id="dName">Today</h2><p>Before you play ${esc(data.name)}</p></div>` + closeBtn;
-  $("#dActions").innerHTML = ""; setTabs([]);
-  const parts = [];
+  const last = rot().log?.[0];
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("calendar")}</span><div class="d-title"><h2 id="dName">Today</h2>`
+    + `<p>${esc(data.name)}${last?.end ? ` · last played ${esc(dayName(last.end))}, ${esc(clock(last.end))}` : ""}</p></div>` + closeBtn;
+  $("#dActions").innerHTML = panel.arrange ? "" : `<button class="btn small" type="button" data-today-arrange title="Move or hide the parts of Today">Arrange</button>`;
+  setTabs([]);
   if (!panel.askedLast) {   // the last time on a lot, kept by the tracker (7.53): asked once when Today opens
     panel.askedLast = true;
     api("/api/live").then(r => {   // (only what the tracker has: an empty answer doesn't clear what this page knows)
-      if (r.last && Object.keys(r.last).length) { lastVisits = {...lastVisits, ...r.last}; if (panel?.kind === "today" && lastVisits[current]) renderPanel(); }
+      if (r.last && Object.keys(r.last).length) { lastVisits = {...lastVisits, ...r.last}; if (panel?.kind === "today" && lastVisits[current] && !panel.arrange) renderPanel(); }
     }).catch(() => {});
   }
+  if (panel.arrange) return renderTodayArrange();
+  const hidden = todayHidden(), html = {};
+  const card = (id, inner, tone = "") => `<section class="card today-card${tone}" data-part="${id}" id="today${id[0].toUpperCase() + id.slice(1)}">${inner}</section>`;
+  // (filled in after drawing, each in its own box)
+  html.crash = `<section class="card tone-warn today-card" data-part="crash" id="todayCrash" hidden></section>`;
+  html.health = `<section class="card today-card" data-part="health" id="todayHealth" hidden></section>`;
+  html.backup = `<div class="today-backup" data-part="backup" id="todayBackup"></div>`;
+  html.since = `<section class="card today-card" data-part="since" id="todaySince" hidden></section>`;
+  html.last = `<section class="card today-card" data-part="last" id="todayLast" hidden></section>`;
+  if (todayStartShown()) html.start = card("start", todayStartHtml());
   const ls = liveState();   // playing now: who's on the lot, and anyone in a bad mood, with the way into Live
   if (ls === "on" && liveNow.hood === current) {
     const sims = simsByGuid(), low = Object.entries(liveNow.sims).filter(([g, x]) => !x.visitor && x.mood != null && x.mood < -30).map(([g]) => sims.get(g)).filter(Boolean);
-    parts.push(`<section class="card today-card"><h3 class="sec">Playing now</h3><p>${playingLotText()}</p>`
+    html.playing = card("playing", `<h3 class="sec">Playing now</h3><p>${playingLotText()}</p>`
       + (low.length ? `<p class="hint">In a bad mood: ${low.map(x => `<button class="simlink" data-open-sim="${x.guid}">${esc(x.first)}</button>`).join(", ")}</p>` : "")
-      + `<div class="today-acts"><button class="btn small primary" data-open-live>Open Live</button></div></section>`);
-  } else if (ls === "setup" && gameOpen) parts.push(`<section class="card today-card"><h3 class="sec">Playing now</h3><p>Live can show your Sims' mood and needs while you play, once it's set up.</p>`
-      + `<div class="today-acts"><button class="btn small" data-open-live>How to set it up</button></div></section>`);
-  if (ls !== "on") { const lv = lastVisitHtml(); if (lv) parts.push(lv); }
+      + `<div class="today-acts"><button class="btn small primary" data-open-live>Open Live</button></div>`);
+  } else if (ls === "setup" && gameOpen) html.playing = card("playing", `<h3 class="sec">Playing now</h3><p>Live can show your Sims' mood and needs while you play, once it's set up.</p>`
+      + `<div class="today-acts"><button class="btn small" data-open-live>How to set it up</button></div>`);
+  else { const lv = lastVisitHtml(); if (lv) html.playing = lv.replace("<section", `<section data-part="playing"`); }
   const nx = famById(rot().up_next);
   if (nx) {
     let plan = "";
     try { plan = sessionPlanHtml(nx); } catch (e) { clientLog(e, "today plan"); }   // the wants are in the plan, so they're shown once
     const playing = ls === "on" && liveNow.hood === current && liveNow.household?.id === nx.id;   // (7.56: their turn is now)
-    parts.push(`<section class="card today-card"><h3 class="sec">${playing ? "This turn" : "Up next"}</h3><p><b>The ${esc(nx.name)} household</b>`
+    html.up = card("up", `<h3 class="sec">${playing ? "This turn" : "Up next"}</h3><p><b>The ${esc(nx.name)} household</b>`
       + `<span class="hint"> · ${playing ? "playing now" : esc(lastPlayedText(nx, true))}</span></p>${plan}`
-      + `<div class="today-acts"><button class="btn small primary" data-family="${nx.id}">Open household</button><button class="btn small" data-rot-open>Rotation</button></div></section>`);
+      + `<div class="today-acts"><button class="btn small primary" data-family="${nx.id}">Open household</button><button class="btn small" data-rot-open>Rotation</button></div>`);
   }
   const soon = upcomingBirthdays().filter(x => x.b.days <= 3);
-  if (soon.length) parts.push(`<section class="card today-card"><h3 class="sec">Birthdays in the next 3 days</h3>`
+  if (soon.length) html.bdays = card("bdays", `<h3 class="sec">Birthdays in the next 3 days</h3>`
     + soon.map(({s, b, fam}) => `<div class="bd-row">${faceHtml(s)}<div><button class="simlink" data-open-sim="${s.guid}">${esc(fullName(s))}</button>`
-      + `<small>${esc(s.age)} → ${esc(b.next)} · ${esc(fam.name)} household</small></div><span class="bd-days">${b.days}<small> day${b.days === 1 ? "" : "s"}</small></span></div>`).join("")
-    + `</section>`);
+      + `<small>${esc(s.age)} → ${esc(b.next)} · ${esc(fam.name)} household</small></div><span class="bd-days">${b.days}<small> day${b.days === 1 ? "" : "s"}</small></span></div>`).join(""));
+  const cl = todayChalHtml();
+  if (cl) html.chal = card("chal", cl);
   const warn = (healthSummary.hoods[current] || {}).warn || 0;
-  if (warn) parts.push(`<section class="card tone-warn today-card"><h3 class="sec">Worth a look</h3><p>The save check found ${warn} thing${warn === 1 ? "" : "s"} in this neighbourhood's save. `
-    + `<button class="btn small" data-today="health">Open the Save check</button></p></section>`);
+  if (warn) html.worth = card("worth", `<h3 class="sec">Worth a look</h3><p>The save check found ${warn} thing${warn === 1 ? "" : "s"} in this neighbourhood's save. `
+    + `<button class="btn small" data-today="health">Open the Save check</button></p>`, " tone-warn");
   const near = goalsNearlyDone();
-  if (near.length) parts.push(`<section class="card today-card" id="todayGoals"><h3 class="sec">Goals close to done</h3>`
+  if (near.length) html.goals = card("goals", `<h3 class="sec">Goals close to done</h3>`
     + near.map(({s, g, p}) => `<div class="bd-row">${faceHtml(s)}<div><button class="simlink" data-goal-sim="${s.guid}">${esc(fullName(s))}</button>`
-      + `<small>${esc(g.title)} · ${esc(p.text)}</small></div><span class="goal-bar"><span class="bar"><i style="width:${p.pct}%"></i></span></span></div>`).join("")
-    + `</section>`);
-  parts.unshift(`<div class="today-backup" id="todayBackup"></div>`);
-  parts.push(`<section class="card today-card" id="todayLast" hidden></section>`);
-  parts.unshift(`<section class="card tone-warn today-card" id="todayCrash" hidden></section>`);
-  queueMicrotask(todayExtras); queueMicrotask(todayCrash);
-  $("#dBody").innerHTML = parts.length > 3 ? parts.join("") : parts.join("") + `<div class="empty"><h2>Nothing needs you today</h2>No one is up next in the rotation and no birthdays are close. `
-    + (healthFailed ? `The save check couldn't run. <button class="btn small" data-today="health">Open the Save check</button> to try again.</div>` : `The save check found nothing.</div>`);
+      + `<small>${esc(g.title)} · ${esc(p.text)}</small></div><span class="goal-bar"><span class="bar"><i style="width:${p.pct}%"></i></span></span></div>`).join(""));
+  const shown = todayOrder().filter(id => html[id] && (id === "crash" || !hidden.has(id)));
+  const said = shown.filter(id => !["crash", "health", "backup", "since", "last"].includes(id)).length;
+  $("#dBody").innerHTML = `<div class="today-grid">${shown.map(id => html[id]).join("")}</div>`
+    + (said ? "" : `<div class="empty" id="todayEmpty"><h2>Nothing needs you today</h2>No one is up next in the rotation and no birthdays are close. `
+      + (healthFailed ? `The save check couldn't run. <button class="btn small" data-today="health">Open the Save check</button> to try again.</div>` : `The save check found nothing.</div>`));
+  if (shown.includes("crash")) queueMicrotask(todayCrash);
+  if (shown.includes("backup") || shown.includes("last")) queueMicrotask(todayExtras);
+  if (shown.includes("health")) queueMicrotask(todayHealth);
+  if (shown.includes("since")) queueMicrotask(todaySince);
 }
+/* Arrange: every part (also those with nothing to say now) with ↑, ↓ and Hide; hidden ones at the end. */
+function renderTodayArrange() {
+  const hidden = todayHidden(), order = todayOrder().filter(id => id !== "start" || todayStartShown());
+  const on = order.filter(id => !hidden.has(id)), off = order.filter(id => hidden.has(id)), part = id => TODAY_PARTS.find(p => p.id === id);
+  $("#dBody").innerHTML = `<p class="hint">Move a part with ↑ and ↓ (or Alt+↑ and Alt+↓), or hide it. Parts only show when they have something to say.</p>`
+    + `<div class="today-grid arranging">` + on.map((id, i) => { const p = part(id);
+      return `<section class="card today-card${p.wide ? " today-wide" : ""}" data-part="${id}"><h3 class="sec">${esc(p.name)}</h3><p class="hint">${esc(p.what)}</p>`
+        + `<div class="today-acts"><button class="btn small" type="button" data-today-move="${id}" data-d="-1" aria-label="Move ${esc(p.name)} up"${i ? "" : " disabled"}>↑</button>`
+        + `<button class="btn small" type="button" data-today-move="${id}" data-d="1" aria-label="Move ${esc(p.name)} down"${i < on.length - 1 ? "" : " disabled"}>↓</button>`
+        + (p.fixed ? `<span class="hint">Can't be hidden</span>` : `<button class="btn small" type="button" data-today-hide="${id}">Hide</button>`) + `</div></section>`; }).join("")
+    + `<section class="card today-card today-wide today-hidden-list"><h3 class="sec">Hidden</h3>`
+    + (off.length ? `<p>${off.map(id => `${esc(part(id).name)} <button class="btn small" type="button" data-today-show="${id}">Show again</button>`).join(" · ")}</p>` : `<p class="hint">Nothing hidden.</p>`)
+    + `<div class="today-acts"><button class="btn small primary" type="button" data-today-done>Done</button><button class="btn small" type="button" data-today-usual>Back to the usual order</button></div></section></div>`;
+}
+function todayMove(id, d) {
+  const hidden = todayHidden(), order = todayOrder(), on = order.filter(x => !hidden.has(x) && (x !== "start" || todayStartShown()));
+  const i = on.indexOf(id), j = i + d;
+  if (i < 0 || j < 0 || j >= on.length) return;
+  const a = order.indexOf(id), b = order.indexOf(on[j]);   // swapped with the next shown part, hidden ones staying put
+  [order[a], order[b]] = [order[b], order[a]];
+  store.set("todayOrder", order);
+  renderPanel();
+  const btn = $(`#dBody [data-today-move="${id}"][data-d="${d}"]`);
+  (btn && !btn.disabled ? btn : $(`#dBody [data-today-move="${id}"]:not([disabled])`))?.focus();
+  $("#saveSay").textContent = (`${TODAY_PARTS.find(p => p.id === id).name} moved ${d < 0 ? "up" : "down"}`);
+}
+$("#dBody").addEventListener("click", e => {
+  if (panel?.kind !== "today") return;
+  const t = e.target.closest("[data-today-move],[data-today-hide],[data-today-show],[data-today-done],[data-today-usual],[data-today-start-close],[data-today-start]");
+  if (!t) return;
+  if (t.dataset.todayMove) return todayMove(t.dataset.todayMove, +t.dataset.d);
+  if (t.dataset.todayHide) { store.set("todayHidden", [...todayHidden(), t.dataset.todayHide]); renderPanel(); return $("#dBody [data-today-done]")?.focus(); }
+  if (t.dataset.todayShow) { store.set("todayHidden", [...todayHidden()].filter(x => x !== t.dataset.todayShow)); renderPanel(); return $(`#dBody [data-today-hide="${t.dataset.todayShow}"]`)?.focus(); }
+  if (t.hasAttribute("data-today-usual")) { store.set("todayOrder", []); store.set("todayHidden", []); renderPanel(); return $("#dBody [data-today-done]")?.focus(); }
+  if (t.hasAttribute("data-today-done")) { panel.arrange = false; renderPanel(); return $("#dActions [data-today-arrange]")?.focus(); }
+  if (t.hasAttribute("data-today-start-close")) { store.set("startDone", true); return renderPanel(); }
+  const go = t.dataset.todayStart;
+  if (go === "sims") return closePanel();
+  if (go === "backup") return verAction({dataset: {verAct: "backup-live", key: current}}).then(() => setTimeout(() => panel?.kind === "today" && renderPanel(), 1500));
+  if (go === "tour") return startTour("basics");
+});
+$("#dActions").addEventListener("click", e => {
+  if (!e.target.closest("[data-today-arrange]") || panel?.kind !== "today") return;
+  panel.arrange = true; renderPanel(); $("#dBody [data-today-move]:not([disabled])")?.focus();
+});
+$("#dBody").addEventListener("keydown", e => {   // Alt+↑ / Alt+↓ on a part's button moves it
+  if (panel?.kind !== "today" || !panel.arrange || !e.altKey || !["ArrowUp", "ArrowDown"].includes(e.key)) return;
+  const id = e.target.closest("[data-part]")?.dataset.part;
+  if (!id) return;
+  e.preventDefault(); todayMove(id, e.key === "ArrowUp" ? -1 : 1);
+});
+/* Start here, on a new copy: the first steps, each ticked off when done. */
+function todayStartHtml() {
+  const backed = !!store.get("startBackedUp", false), toured = store.get("toured", false);
+  const step = (done, text, btn) => `<li>${done ? `<s>${text}</s> <span class="hint">done</span>` : `${text} ${btn}`}</li>`;
+  return `<h3 class="sec">Start here</h3><ol class="today-steps">`
+    + step(true, "Find your game's saves", "")
+    + step(false, "Look at your Sims", `<button class="btn small" type="button" data-today-start="sims">Sims</button>`)
+    + step(backed, "Back up the neighbourhood you play most", `<button class="btn small" type="button" data-today-start="backup">Back up now</button>`)
+    + step(toured, "Have a short look round", `<button class="btn small" type="button" data-today-start="tour">Take the tour</button>`)
+    + `</ol><p class="hint">Studio, the Downloads check's extra tools and the rest are under More tools in the side bar when you want them.</p>`
+    + `<div class="today-acts"><button class="btn link small" type="button" data-today-start-close>Close this</button></div>`;
+}
+/* Your challenge: the up-next household's challenge (or the first one running here), its score and its counts. */
+function todayChalHtml() {
+  const list = chalList().filter(c => c.ended == null && c.data);
+  const c = list.find(x => x.fam_id === rot().up_next) || list[0];
+  if (!c) return "";
+  const counts = (c.score?.items || []).filter(it => it.kind === "manual_count" || it.kind === "game_event").slice(0, 4);
+  return `<h3 class="sec">Your challenge <span class="hint">${esc(c.family || "")} · ${esc(chalName(c))}</span></h3><p>Score <b>${chalScore(c)}</b></p>`
+    + counts.map(it => `<div class="today-count"><span>${esc(it.label)}</span><span class="chal-count"><button class="btn small" type="button" data-today-count="${it.id}" data-chal-id="${c.id}" data-d="-1" aria-label="One less: ${esc(it.label)}">−</button> `
+      + `<b>${chalNum(c.data.manual?.[it.id] || 0)}</b> <button class="btn small" type="button" data-today-count="${it.id}" data-chal-id="${c.id}" data-d="1" aria-label="One more: ${esc(it.label)}">+</button></span></div>`).join("")
+    + `<div class="today-acts"><button class="btn small" type="button" data-chal="${c.id}">Open the challenge</button></div>`;
+}
+$("#dBody").addEventListener("click", e => {
+  const b = e.target.closest("[data-today-count]");
+  if (!b || panel?.kind !== "today") return;
+  const c = chalList().find(x => x.id === b.dataset.chalId);
+  if (!c) return;
+  const k = b.dataset.todayCount, want = `[data-today-count="${CSS.escape(k)}"][data-d="${b.dataset.d}"]`;
+  chalSave(c, d => { d.manual ||= {}; d.manual[k] = (d.manual[k] || 0) + +b.dataset.d; if (!d.manual[k]) delete d.manual[k]; })
+    .then(() => { if (panel?.kind === "today" && !panel.arrange) { renderPanel(); refocus(want); } });
+});
+/* Neighbourhood health (Phase 5): the save check, the Downloads check, game stability and the game's memory, each in
+   words, "N of M clear", and a strip of how each went over the last saves. The server keeps each save's raw facts
+   (healthline.py); what they mean is worked out here, so findings hidden in the Save check count as clear. */
+const HEALTH_PARTS = [["save", "Save check"], ["downloads", "Downloads check"], ["crash", "Game stability"], ["memory", "Game memory"]];
+const SAVE_UNREADABLE = /^(No neighbourhood file|The neighbourhood file can't be opened|The family tree can't be read)$/;
+function healthStates(snap, hood, at) {
+  const out = {}, s = snap || {}, n = (k, one, many = one + "s") => `${k} ${k === 1 ? one : many}`;
+  const sv = s.save;
+  if (!sv) out.save = {state: "none", text: "Not checked yet"};
+  else {
+    const warn = (sv.warn || []).filter(t => !isHidden("hood:" + hood, t));
+    out.save = warn.some(t => SAVE_UNREADABLE.test(t)) ? {state: "bad", text: "Part of the save can't be read"}
+      : warn.length ? {state: "look", text: `${n(warn.length, "thing")} to look at`} : {state: "ok", text: "Nothing found"};
+  }
+  const dl = s.downloads;
+  out.downloads = !dl ? {state: "none", text: "Not run yet"}
+    : dl.damaged ? {state: "bad", text: `${n(dl.damaged, "file")} the game can't read`}
+    : dl.problems ? {state: "look", text: `${n(dl.problems, "file")} to look at`}
+    : dl.changed ? {state: "look", text: "Downloads changed since the check"}
+    : {state: "ok", text: dl.exists === false ? "No Downloads folder" : "Nothing found"};
+  const cr = s.crash, day = 86400;
+  if (!cr) out.crash = {state: "none", text: "No session recorded yet"};
+  else if (cr.last && cr.last > at - 30 * day && (!cr.good_end || cr.last > cr.good_end)) out.crash = {state: "bad", text: `Crashed ${stabDay(cr.last)}`};
+  else if (cr.last && cr.last > at - 7 * day) out.crash = {state: "look", text: `Crashed ${stabDay(cr.last)}, fine since`};
+  else out.crash = {state: "ok", text: cr.last ? `No crash since ${dayName(cr.last)}` : "No crashes found"};
+  const m = s.memory, pct = m && m.limit_mb ? Math.round(100 * m.mb / m.limit_mb) : null;
+  out.memory = pct == null ? {state: "none", text: "No session measured yet"}
+    : {state: pct >= 90 ? "bad" : pct >= 80 ? "look" : "ok", text: `${pct}% of its limit at the peak`};
+  return out;
+}
+const healthScore = st => { const checked = HEALTH_PARTS.filter(([k]) => st[k].state !== "none"); return {clear: checked.filter(([k]) => st[k].state === "ok").length, of: checked.length}; };
+const healthLines = {};   // neighbourhood -> the last answer, for the side bar's Look after heading
+async function healthLineLoad(hood = current) {
+  const r = await api(`/api/hood/${encodeURIComponent(hood)}/healthline`);
+  healthLines[hood] = r;
+  if (hood === current) healthRail();
+  return r;
+}
+function healthRail() {   // "3 of 4 clear" on the Look after heading, and a dot on any check with something to look at
+  const r = healthLines[current], head = $("#lookHead");
+  if (!head) return;
+  const st = r ? healthStates(r.now, current, Date.now() / 1000) : null, sc = st && healthScore(st);
+  head.querySelector(".rail-score")?.remove();
+  head.parentElement.setAttribute("aria-label", sc?.of ? `Look after, ${sc.clear} of ${sc.of} clear` : "Look after");
+  if (sc?.of) head.insertAdjacentHTML("beforeend", `<span class="rail-score" title="Neighbourhood health: ${sc.clear} of ${sc.of} checks clear">${sc.clear} of ${sc.of} clear</span>`);
+  const dot = (id, on) => { const b = $("#" + id); if (!b) return; b.querySelector(".rail-dot")?.remove(); if (on) b.insertAdjacentHTML("beforeend", `<span class="rail-dot" aria-hidden="true"></span>`); };
+  dot("healthBtn", st && st.save.state !== "ok" && st.save.state !== "none");
+  dot("ccBtn", st && (st.downloads.state === "look" || st.downloads.state === "bad"));
+  dot("stabBtn", st && (st.crash.state === "bad" || st.memory.state === "bad"));
+}
+async function todayHealth() {
+  const hood = current, box = $("#todayHealth"), still = () => panel?.kind === "today" && current === hood && $("#todayHealth");
+  if (!box) return;
+  let r;
+  try { r = await healthLineLoad(hood); } catch (e) { if (still()) { box.innerHTML = errorCard("Couldn't work out the neighbourhood's health", e, () => still() && todayHealth(), true); box.hidden = false; } return; }
+  if (!still()) return;
+  const now = healthStates(r.now, hood, Date.now() / 1000), sc = healthScore(now);
+  const off = HEALTH_PARTS.filter(([k]) => now[k].state !== "ok" && now[k].state !== "none").map(([k, name]) => `${name}: ${now[k].text.charAt(0).toLowerCase() + now[k].text.slice(1)}.`);
+  const unchecked = HEALTH_PARTS.filter(([k]) => now[k].state === "none").length;
+  const OPEN = {save: "health", downloads: "cc", crash: "stab", memory: "stab"};
+  let html = `<h3 class="sec">Neighbourhood health</h3><p class="health-sum"><b>${sc.of ? `${sc.clear} of ${sc.of} clear` : "Not checked yet"}</b> `
+    + `<span>${off.length ? esc(off.join(" ")) : sc.of ? "Nothing to look at." : ""}${unchecked && sc.of ? ` <span class="hint">${unchecked === 1 ? "One check hasn't" : `${unchecked} checks haven't`} run yet.</span>` : ""}</span></p>`
+    + `<div class="health-parts">${HEALTH_PARTS.map(([k, name]) => `<button type="button" class="health-part ${now[k].state}" data-health-open="${OPEN[k]}" title="Open ${name === "Game memory" ? "Game stability" : name}">`
+      + `<b>${name}</b><span>${esc(now[k].text)}</span></button>`).join("")}</div>`;
+  const saves = r.saves || [];
+  if (saves.length > 1) {
+    const cols = saves.map(x => ({at: x.stamp, st: healthStates(x.snap, hood, x.stamp)}));
+    const say = HEALTH_PARTS.map(([k, name]) => `${name}: clear at ${cols.filter(c => c.st[k].state === "ok").length} of ${cols.length} saves`).join("; ");
+    const label = i => i === 0 || i === cols.length - 1 || i % 4 === 0;
+    html += `<div class="health-strip" style="--cols:${cols.length}" role="img" aria-label="The last ${cols.length} saves. ${esc(say)}.">`
+      + HEALTH_PARTS.map(([k, name]) => `<span class="rn">${name}</span>` + cols.map(c => `<i class="c ${c.st[k].state}" title="${esc(`${dayName(c.at)}, ${clock(c.at)}: ${c.st[k].text}`)}"></i>`).join("")).join("")
+      + `<span></span>` + cols.map((c, i) => `<span class="d">${label(i) ? esc(shortDay(c.at)) : ""}</span>`).join("") + `</div>`
+      + `<p class="health-key hint"><span><i class="c ok"></i>Clear</span><span><i class="c look"></i>Something to look at</span><span><i class="c bad"></i>A problem</span><span><i class="c none"></i>Not checked then</span></p>`;
+  } else html += `<p class="hint">Each save adds a column here, so you can see how the neighbourhood is doing over time.</p>`;
+  box.innerHTML = html;
+  box.hidden = false;
+}
+const shortDay = t => new Date(t * 1000).toLocaleDateString([], {day: "numeric", month: "short"});
+$("#dBody").addEventListener("click", e => {
+  const b = e.target.closest("[data-health-open]");
+  if (!b) return;
+  const inst = hoods.find(h => h.id === current)?.instance, k = b.dataset.healthOpen;
+  if (k === "health") return $("#healthBtn").click();
+  openCc(inst, k === "stab" ? "ccStab" : null);
+});
+/* Since you last played (P5, P18): what the tracker put in the game, and Studio work made since the last session. */
+async function todaySince() {
+  const hood = current, box = $("#todaySince"), still = () => panel?.kind === "today" && current === hood && $("#todaySince");
+  const since = rot().log?.[0]?.end, inst = hoods.find(h => h.id === hood)?.instance;
+  if (!box || !since) return;
+  const get = url => api(url).catch(() => null), studio = !!window.Studio;
+  const [gc, sc, vid, ph, sh] = await Promise.all([inst == null ? null : get(`/api/gamechanges?instance=${inst}`),
+    studio ? get("/api/studio/scenes") : null, studio ? get("/api/studio/edit/list") : null, studio ? get("/api/studio/photosims") : null, studio ? get("/api/studio/share/made") : null]);
+  if (!still()) return;
+  const after = t => +t > since, rows = [];
+  for (const x of (gc?.changes || []).filter(x => after(x.at) && !x.undone).slice(0, 4)) rows.push(`<li>${esc(x.what)}${x.detail ? ` <span class="hint">${esc(x.detail)}</span>` : ""}</li>`);
+  for (const x of (sc?.scenes || []).filter(x => after(x.saved) && (!x.hood || x.hood === hood)).slice(0, 3)) rows.push(`<li>Saved scene <button class="simlink" type="button" data-since-scene="${esc(x.id)}">${esc(x.name || "A scene")}</button></li>`);
+  for (const x of (vid?.videos || []).filter(x => after(x.at)).slice(0, 3)) rows.push(`<li>Worked on video <button class="simlink" type="button" data-since-video="${esc(x.id)}">${esc(x.name || "A video")}</button></li>`);
+  for (const x of (ph?.sims || []).filter(x => after(x.made)).slice(0, 3)) rows.push(`<li>Made photo Sim <b>${esc(x.name || "A photo Sim")}</b> <button class="btn small" type="button" data-since-photos>Photo Sims</button></li>`);
+  const waiting = (sh?.items || []).length;
+  if (waiting) rows.push(`<li>${waiting === 1 ? "1 made item" : `${waiting} made items`} from shared files, not yet in the game <button class="btn small" type="button" data-since-maker>Put in the game…</button></li>`);
+  if (!rows.length) return;
+  box.innerHTML = `<h3 class="sec">Since you last played</h3><ul class="since-list">${rows.join("")}</ul>`
+    + ((gc?.changes || []).some(x => after(x.at)) ? `<div class="today-acts"><button class="btn small" type="button" data-since-changes>Changes to your game</button></div>` : "");
+  box.hidden = false;
+  $("#todayEmpty")?.remove();
+}
+$("#dBody").addEventListener("click", e => {
+  const t = e.target.closest("[data-since-scene],[data-since-video],[data-since-photos],[data-since-maker],[data-since-changes]");
+  if (!t || panel?.kind !== "today") return;
+  if (t.dataset.sinceScene) return window.Studio?.scene({scene: t.dataset.sinceScene});
+  if (t.dataset.sinceVideo) return window.Studio?.open("videos", {videos: t.dataset.sinceVideo});
+  if (t.hasAttribute("data-since-photos")) return window.Studio?.open("photos", {});
+  if (t.hasAttribute("data-since-maker")) return window.Studio?.maker({});
+  if (t.hasAttribute("data-since-changes")) return $("#chgBtn")?.click();
+});
 /* Goals at 60% or more that haven't come true yet, closest first (at most 5). */
 function goalsNearlyDone() {
   const sims = simsByGuid(), out = [];
@@ -14080,6 +14391,28 @@ function goalsNearlyDone() {
   return out.sort((a, b) => b.p.pct - a.p.pct).slice(0, 5);
 }
 $("#todayBtn").onclick = () => data && openPanel({kind: "today"});
+/* (Phase 5) More tools: opens the tools marked data-more in place (until the tracker is closed), with Keep every tool
+   showing, the same as the Settings tick. A tool that's open, or opened by its key or Find anything, shows anyway. */
+function railMoreSync() {
+  const simple = !store.get("railAll", true), root = document.documentElement;
+  root.toggleAttribute("data-rail-simple", simple);
+  const open = root.hasAttribute("data-more-open");
+  const n = [...document.querySelectorAll("#rail .rail-item")].filter(b => !b.hidden && b.closest("[data-more]") && b.id !== "moreBtn").length;
+  $("#moreCount").textContent = n || "";
+  $("#moreBtn").setAttribute("aria-expanded", String(open));
+  $("#moreBtn").title = open ? "Put the extra tools away again" : `Show the other ${n} tools`;
+  $("#moreBtn .lbl").textContent = open ? "Fewer tools" : "More tools";
+  $("#railKeep").hidden = !open;
+  $("#railKeepBox").checked = !simple;
+}
+$("#moreBtn").onclick = () => { document.documentElement.toggleAttribute("data-more-open"); railMoreSync(); };
+$("#railKeepBox").onchange = e => {
+  store.set("railAll", e.target.checked);
+  document.documentElement.removeAttribute("data-more-open");
+  railMoreSync();
+  if (e.target.checked) toast("Every tool now shows in the side bar. You can change this in Settings.", false, 6000);
+};
+railMoreSync();
 /* After the panel is drawn: when this neighbourhood was last backed up, and what happened in the last session. */
 /* (Game stability) A card on Today for a crash in the last week, until it's opened or put off with Not now. */
 async function todayCrash() {
@@ -14112,6 +14445,7 @@ async function todayExtras() {
     const r = await api(`/api/hood/${encodeURIComponent(hood)}/backups`);
     if (!still() || !$("#todayBackup")) return;
     const last = r.backups?.[0]?.made, behind = !last || (data.stamp && data.stamp > last);
+    if (last) store.set("startBackedUp", true);   // (Start here: its backup step is done)
     $("#todayBackup").innerHTML = `<span class="ic-slot" data-ic="shield_checkmark" aria-hidden="true"></span>`
       + `<span>${last ? `Backed up ${esc(ago(last))}` : "Not backed up yet"}${behind && last ? " · saved since" : ""}</span>`
       + (r.busy ? backupProgHtml(hood, r.progress) : `<button class="btn small ${behind ? "primary" : ""}" data-today="backup">Back up now</button>`);
@@ -14481,6 +14815,23 @@ railTips();
 const keyMode = () => store.get("keysOn", "on");
 document.addEventListener("keydown", e => {   // Ctrl+K: the quick finder (always on, as in most apps)
   if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); if (!$("#ask").open) finderOpen(); }
+});
+/* (Phase 5) Ctrl shortcuts for common jobs, as in most apps (not while typing, where Ctrl+Z undoes the typing):
+   Ctrl+B backs up this neighbourhood, Ctrl+Z is the Undo of the last message that offers one, Ctrl+O opens a shared
+   Studio file and Ctrl+, opens Settings. */
+document.addEventListener("keydown", e => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || $("#ask").open || tour) return;
+  const k = e.key.toLowerCase();
+  if (k === "," && $("#settingsBtn")) { e.preventDefault(); $("#settingsBtn").click(); return; }
+  if (e.target.closest?.("input, textarea, select, [contenteditable]") || !data) return;
+  if (k === "b") {
+    e.preventDefault();
+    verAction({dataset: {verAct: "backup-live", key: current}}).then(() => { if (panel?.kind === "today") setTimeout(todayExtras, 1500); });
+  } else if (k === "z") {
+    const act = [...document.querySelectorAll("#toast .toast-act")].filter(b => b.textContent === "Undo").pop();
+    if (!act) return;
+    e.preventDefault(); act.click();
+  } else if (k === "o" && window.Studio?.openShared) { e.preventDefault(); Studio.openShared(); }
 });
 document.addEventListener("keydown", e => {
   const mode = keyMode();
