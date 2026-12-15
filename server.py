@@ -167,6 +167,12 @@ def game_start_time():
     return got[0] if got else None
 
 
+def game_open_now():
+    """Is The Sims 2 running right now? A fresh look at the running programs (through running_game, which the tests
+    replace), for the checks just before a change; App.game_open is the watcher's flag, or the flag or this."""
+    return game_start_time() is not None
+
+
 def running_game():
     """(start time, program path) of the running Sims 2 (the first started, if two are), or None."""
     got = running_game_process()
@@ -928,7 +934,7 @@ class Watcher(threading.Thread):
         if now - self._last_quick_check >= 2:
             self._last_quick_check = now
             try:
-                self.game_running = game_start_time() is not None
+                self.game_running = game_open_now()
             except Exception:  # noqa: BLE001
                 pass
         return self.game_running
@@ -1636,9 +1642,9 @@ class App:
         self.map_jobs, self.map_lock = {}, threading.Lock()   # hood -> [backups read, backups to read] for the map's history
         self.packs_cache, self.space_cache = (0, None), (0.0, None)
         # changes to each game's Downloads folder, only on the player's click (see modchanges.py)
-        self.changes = modchanges.Changes(watcher.data_dir, game_open=lambda: game_start_time() is not None) if watcher is not None else None
+        self.changes = modchanges.Changes(watcher.data_dir, game_open=game_open_now) if watcher is not None else None
         # installing / updating / undoing TS2 Extender, only on the owner's click (see modinstall.py)
-        self.modinstall = (modinstall.Installer(watcher.data_dir, game_open=lambda: game_start_time() is not None)
+        self.modinstall = (modinstall.Installer(watcher.data_dir, game_open=game_open_now)
                            if watcher is not None else None)   # the game is asked about again right before a change
         self.mods_lock = threading.Lock()
         self.live_hoods = {}   # hood -> (save stamp, stored neighborhood): live data from the game is matched to it
@@ -1815,10 +1821,15 @@ class App:
                 self.live_hoods[key] = got
         return got[1]
 
+    def game_open(self, fresh=False):
+        """Is The Sims 2 running? The watcher's flag (it looks every 10 s), or with fresh=True the flag or else a fresh
+        look now (game_open_now), for a change that mustn't start while the game runs."""
+        return self.watcher.game_running or (fresh and game_open_now())
+
     def recover_writes(self, game_open=None):
         """Finish or undo a custom content move or a TS2 Extender change a crash cut short (their journals). Run in
         the background once the tracker is serving, and again each time the game closes; never while it's open."""
-        game_open = game_open or (lambda: game_start_time() is not None)
+        game_open = game_open or game_open_now
         if game_open():
             return
         if self.modinstall is not None:
@@ -2048,7 +2059,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _playing(self):
         """Where the game is right now, from the tracker bridge (TS2 Extender), while the game runs: {"where", "since"}."""
-        if not self.watcher.game_running:
+        if not self.app.game_open():
             return None
         for inst in self.store.instances():
             live = bridge.read_live(inst["path"]) if inst["available"] else None
@@ -2328,7 +2339,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True})
         if action == "bridge" and not isinstance(body.get("on"), bool):
             return self._send(400, {"error": "bad request"})
-        if action in ("prepare", "apply", "undo", "finish") and (self.watcher.game_running or game_start_time() is not None):
+        if action in ("prepare", "apply", "undo", "finish") and self.app.game_open(fresh=True):
             return self._send(409, {"error": game_open_error("the game uses these files while it runs")})
         if action in ("prepare", "apply") and state.get("blocked"):
             return self._send(409, {"error": state["blocked"]})
@@ -2948,7 +2959,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(409, {"error": "There's no update ready to install."})
                 if job.get("damaged"):
                     return self._send(409, {"error": "Couldn't install it: a file in it is damaged inside, and the game may crash on it. Try another download."})
-                if self.watcher.game_running or game_start_time() is not None:
+                if self.app.game_open(fresh=True):
                     return self._send(409, {"error": game_open_error()})
                 job["state"] = "installing"
             elif job.get("state") in ("running", "installing"):
@@ -3272,7 +3283,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True})
         if action == "archive_delete":
             return self._send(200 if self.app.archive.delete(str(item or "")) else 404, {"ok": True})
-        if self.watcher.game_running or game_start_time() is not None:
+        if self.app.game_open(fresh=True):
             return self._send(409, {"error": game_open_error()})
         if action == "archive_restore":   # back into Downloads (the kept copy stays), through a change set
             entry = self.app.archive.get(str(item or ""))
@@ -3336,17 +3347,17 @@ class Handler(BaseHTTPRequestHandler):
     def _mods_status(self, inst_id):
         st = self.app.changes.status(inst_id) if self.app.changes else None
         if not st:
-            return {"open": None, "ask": False, "game": self.watcher.game_running}
+            return {"open": None, "ask": False, "game": self.app.game_open()}
         # only a run of this save folder's own edition answers "Did everything work?" (playing the Legacy
         # Collection says nothing about a change to the Ultimate Collection's custom content)
         inst = next((i for i in self.store.instances() if i["id"] == inst_id), None)
         runs = self.store.game_runs_since(st["made"], install_of_location(inst["path"]) if inst else None)
-        played = bool(runs) and not self.watcher.game_running
+        played = bool(runs) and not self.app.game_open()
         # (phase 4c) a round of finding the troublemaker is never asked about: "It works" would empty its half
         search = self._halves_owns(inst_id, st)
         return {"open": {k: st[k] for k in ("made", "actions", "folder")}, "played": played, "undoing": bool(st.get("undoing")),
                 "ask": played and runs[-1] != st.get("asked_after") and not search, "last_run": runs[-1] if runs else None,
-                "game": self.watcher.game_running, **({"searching": True} if search else {})}
+                "game": self.app.game_open(), **({"searching": True} if search else {})}
 
     def _halves_owns(self, inst_id, st):
         """True when the open change set is a round of finding the troublemaker (halves.py)."""
@@ -3410,7 +3421,7 @@ class Handler(BaseHTTPRequestHandler):
             except OSError as e:
                 return self._send(500, {"error": friendly(e, "empty the set-aside folder"), **self._mods_status(inst_id)})
             return self._send(200, {"ok": kept is not None, "kept": kept or 0})
-        if self.watcher.game_running or game_start_time() is not None:
+        if self.app.game_open(fresh=True):
             return self._send(409, {"error": game_open_error()})
         with self.app.ccjob_lock:   # one put aside or Undo at a time per game folder
             if inst_id in self.app.mods_jobs:
@@ -3714,7 +3725,7 @@ class Handler(BaseHTTPRequestHandler):
         inst = next((i for i in self.store.instances() if i["id"] == inst_id), None)
         if not inst:
             return 404, {"error": "That game folder isn't known to the tracker."}
-        running = bool(self.watcher.game_running or game_start_time() is not None)
+        running = self.app.game_open(fresh=True)
         with self.app.stab_lock:
             kept = self.app.stab_last.get(inst_id)
             if running and not kept:   # (phase 4c) the tracker started while the game runs: the last answer it kept
@@ -3753,7 +3764,7 @@ class Handler(BaseHTTPRequestHandler):
             return 404, {"error": "That game folder isn't known to the tracker."}
         got = gamechanges.gather(self.store, self.watcher.data_dir, inst_id, inst["path"], face3d.install_for(inst["path"]),
                                  self.app.changes, self.app.modinstall, bool(STUDIO))
-        return 200, {"changes": got, "game": bool(self.watcher.game_running or game_start_time() is not None)}
+        return 200, {"changes": got, "game": self.app.game_open(fresh=True)}
 
     def _gate_for(self, inst_id, route, files, replaced=()):
         """(phase 4c) The one gate's report (gamegate.check) for packages about to go into a game folder's Downloads:
@@ -3799,7 +3810,7 @@ class Handler(BaseHTTPRequestHandler):
         if action == "stop" and (not state or not state.get("set")):
             self.store.set_setting(k, None)
             return self._send(200, {"halves": None})
-        if self.watcher.game_running or game_start_time() is not None:
+        if self.app.game_open(fresh=True):
             return self._send(409, {"error": game_open_error()})
         with self.app.ccjob_lock:
             if inst_id in self.app.mods_jobs:
@@ -3911,7 +3922,7 @@ class Handler(BaseHTTPRequestHandler):
         if not gamegate.SHRINK_IN_GAME:
             return self._send(409, {"error": "Couldn't make the textures smaller: this waits for its test in the game. "
                                              "Nothing was changed."})
-        if self.watcher.game_running or game_start_time() is not None:
+        if self.app.game_open(fresh=True):
             return self._send(409, {"error": game_open_error()})
         with self.app.ccjob_lock:
             if inst_id in self.app.mods_jobs:
@@ -3970,7 +3981,7 @@ class Handler(BaseHTTPRequestHandler):
         """(phase 4c) The packages added to a game folder's Downloads since its last measured session started, through
         the one gate (playcheck.check): the gauge for the Downloads check and Game stability. Never while the game
         runs (Downloads isn't walked then); kept until Downloads or the peak changes."""
-        if self.watcher.game_running or game_start_time() is not None:
+        if self.app.game_open(fresh=True):
             return None
         key = (os.path.normcase(user_dir), peak["start"], peak["mb"], notices.stamp(notices.DOWNLOADS))
         kept = self.app.__dict__.setdefault("since_peak", {})
@@ -4196,7 +4207,7 @@ class Handler(BaseHTTPRequestHandler):
                     for r in self.store.changes_for(hood, members, ("household", "new", "gone"))]
             states = hoodmap.rebuilt_from_log(states[0], rows) + states
         return 200, {"areas": self._map_areas(hood, folder, prefix), "states": states, "importing": importing,
-                     "game": self.watcher.game_running}
+                     "game": self.app.game_open()}
 
     def _lot_pictures(self, hood, lot):
         """[{"from": "now" or a backup's name, "at": time}] for one lot, newest first."""
@@ -4496,7 +4507,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(400, {"error": "bad request"})
                 vm = self.watcher.versions
                 game_dir = next((os.path.join(i["path"], "Neighborhoods") for i in self.store.instances() if i["id"] == inst), None)
-                return self._send(200, {"hoods": vm.listing(inst), "job": vm.job, "game": self.watcher.game_running,
+                return self._send(200, {"hoods": vm.listing(inst), "job": vm.job, "game": self.app.game_open(),
                                         "game_folder": game_dir, "backups_folder": os.path.join(self.watcher.data_dir, savebackup.ROOT_NAME),
                                         "space": self._space(),
                                         "keep": self.store.setting("backup_keep", savebackup.KEEP_DEFAULT), "auto": self.store.setting("backup_auto", True),
@@ -4520,7 +4531,7 @@ class Handler(BaseHTTPRequestHandler):
                                         "busy": self.watcher.backing_up == hood, "progress": self.watcher.backup_progress.get(hood),
                                         "available": bool(self.watcher.hood_path(hood)),
                                         "auto": self.store.setting("backup_auto", True), "keep": self.store.setting("backup_keep", savebackup.KEEP_DEFAULT),
-                                        "game": self.watcher.game_running, "last": self.watcher.backup_result.get(hood),
+                                        "game": self.app.game_open(), "last": self.watcher.backup_result.get(hood),
                                         "copy_dir": self.store.setting("backup_copy_dir")})
             m = re.fullmatch(r"/api/hood/([^/]+)/map(?:/([A-Za-z0-9]{1,24})\.json)?", path)
             if m:   # the neighborhood map: areas and who lived where over time, or one area's land and lots
@@ -4600,7 +4611,7 @@ class Handler(BaseHTTPRequestHandler):
                 part = m.group(2)
                 if part == "stamp":   # "playing": where the game is (the page's Playing now and live needs need it)
                     return self._send(200, {"stamp": self.store.stamp(hood), "progress": self.watcher.progress,
-                                        "game": self.watcher.game_running, "version": VERSION, "playing": self._playing()})
+                                        "game": self.app.game_open(), "version": VERSION, "playing": self._playing()})
                 if part == "health":
                     return self._send(200, self.store.health(hood) or {"findings": None})
                 if part == "stats":
@@ -5306,7 +5317,7 @@ class Handler(BaseHTTPRequestHandler):
                     if now is None:
                         return self._send(404, {"error": "no such neighbourhood"})
                     return self._send(200, savebackup.compare(old, now["sims"], now["families"]))
-                if self.watcher.game_running and not body.get("anyway"):
+                if self.app.game_open() and not body.get("anyway"):
                     return self._send(200, {"ok": False, "game": True})
                 why = self.watcher.start_backup(hood)
                 if why == "A backup is already being made.":
@@ -5515,7 +5526,7 @@ def main():
     if PORTABLE:
         UPDATER.cleanup()   # this version started: tidy up after the last update
     watcher = Watcher(store, data_dir, args.folders)
-    watcher.versions = hoodversions.Manager(store, data_dir, watcher, lambda: game_start_time() is not None)
+    watcher.versions = hoodversions.Manager(store, data_dir, watcher, game_open_now)
     migrate_backup_names(store, watcher)
     if args.no_deep_scan:
         watcher.deep["last"] = time.time()

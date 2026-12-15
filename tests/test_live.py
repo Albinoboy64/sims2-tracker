@@ -11,6 +11,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
+import bridge  # noqa: E402
 import live  # noqa: E402
 
 REPO = os.path.dirname(HERE)
@@ -119,9 +120,9 @@ class LiveTest(unittest.TestCase):
         self.assertIsNone(live.read(self.tmp))
         self.put(dict(good, every=7))   # one it hasn't seen
         parses = []
-        real = live._strict
-        live._strict = lambda s: parses.append(1) or real(s)
-        self.addCleanup(setattr, live, "_strict", real)
+        real = bridge._strict   # (the one reader of the file, bridge.read_live_file, parses it)
+        bridge._strict = lambda s: parses.append(1) or real(s)
+        self.addCleanup(setattr, bridge, "_strict", real)
         live.read(self.tmp)
         live.read(self.tmp)
         self.assertEqual(len(parses), 1, "an unchanged file is parsed once")
