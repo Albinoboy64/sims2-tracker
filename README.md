@@ -1211,8 +1211,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   phone video into shorter files first avoids it.
 
 - **The memory gauge is an estimate until checked in a real session:** its figures come from research. It reads
-  Material Detail from the game's settings file, which the game writes when it starts or closes, so a change made in
-  Options counts from the next time the game is closed.
+  Material Detail from the game's settings file, which the game writes only when it's quit normally (not on Apply in
+  Options, and not after a crash), so a change made in Options counts from the next normal quit.
 - **Old crashes from before the tracker saw the game's program:** the tracker
   records the game's 4 GB setting from the program file's date, so for a crash
   from before that date it can only say the game may have run out of memory.

@@ -9,15 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 7.93 (15 Dec 2026).
-
-- Phase 4c follow-up:
-  - "Find the troublemaker can also search files your neighbourhoods use, as long as you don't save while it runs."
-- Phase 4b group 2c (Find online, switched on 15 Dec 2026):
-  - "Studio's photo window can find hair, clothes and glasses online: Find online… lists Mod The Sims' newest ones closest to the photo."
-  - "Try the closest 3 on them puts each on the Sim in 3D before anything goes in the game. Keep adds the one you like, with Undo."
-  - "Look in other places too adds LeeFish, the Internet Archive and Around the Sims 2. Those open in your browser."
-  - "The first Find online asks to get its picture-matching model (107 MB) from the tracker's GitHub page."
+Everything waiting here went out in 7.84 to 7.94 (15 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

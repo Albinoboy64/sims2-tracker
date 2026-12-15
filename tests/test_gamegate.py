@@ -145,6 +145,7 @@ class CostAndGaugeTests(unittest.TestCase):
         self.assertEqual((g["pct"], g["pct_before"], g["near"]), (78, 73, False))
         self.assertIn("about 78% of its memory", g["line"])
         self.assertIn("Material Detail at Medium, it would be about 74%", g["line"])
+        self.assertIn("once you've next quit the game normally", g["line"])   # r9b: written only at a normal quit
         near = gg.gauge({"mb": 3500, "limit_mb": 4096}, 300 * MB)
         self.assertTrue(near["near"])
         self.assertIn("close enough to the limit", near["line"])
