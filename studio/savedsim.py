@@ -562,10 +562,12 @@ def file_stem(name):
     return "Sims 2 Tracker " + (clean or "photo Sim")
 
 
-def make(planner, install, spec, photo_names, age=None):
+def make(planner, install, spec, photo_names, age=None, extra_families=None):
     """A photo Sim (studio_server's spec) as a saved Sim package: {"raw": bytes, "file": stem, "age", "held": how many
     face values were brought within -1..1 or the dead zone, "kept_clothes": True if their chosen clothes weren't made
-    for this age, "hair": the hair part used}. photo_names(spec, stage): the face's texture layers. Raises Cannot."""
+    for this age, "hair": the hair part used}. photo_names(spec, stage): the face's texture layers. extra_families (Phase
+    4b, 2b): {layer name: family} for layers photo_names adds that aren't the game's own (a photo Sim's face details),
+    filled in by photo_names itself. Raises Cannot."""
     age = age if age in AGES else spec.get("age") if spec.get("age") in AGES else "Adult"
     flag, stage = AGES[age]
     sex = spec["sex"]
@@ -613,6 +615,7 @@ def make(planner, install, spec, photo_names, age=None):
     fams = overlay_families(install)
     eye = fams.get("uuface_eye_" + spec["eye"])
     layers = photo_names(spec, stage)
+    fams = {**fams, **{k.replace("-", "_"): v for k, v in (extra_families or {}).items()}}
     missing = [x for x in layers[1:] if x.replace("-", "_") not in fams]
     if eye is None or missing:
         raise Cannot("the game's record for “%s” couldn't be found" % (missing[0] if missing else "uuface-eye-" + spec["eye"]))

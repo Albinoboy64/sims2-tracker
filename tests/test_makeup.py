@@ -373,5 +373,63 @@ class TheWorld(unittest.TestCase):
         self.assertEqual(wld.clash(cc.T["XTOL"], 0x8C249102), "game")
 
 
+@unittest.skipIf(mu is None, "Studio isn't part of this copy")
+class FaceDetails(unittest.TestCase):
+    """(Phase 4b, 2b) A photo Sim's marks and age lines made as their own make-up item, a copy of the game's blush."""
+    BLUSH = "2c17b74a:6c1e5a12"
+
+    def game(self):
+        g = FakeGame()
+        g.over[self.BLUSH] = overlay("uuface_blushpink", 6, 8, 20)
+        g.refs[self.BLUSH] = [(cc.T["TXMT"], MAT_GROUP, 0xFF5A1E0D, 0)] * 3
+        m = w.material("s2t_uuface_blushpink", "SimSkin", [("stdMatBaseTextureName", "uuface-blushpink")], ["uuface-blushpink"])
+        g.mats[0xFF5A1E0D] = cc.read_rcol(m[4], cc.T["TXMT"])["block"]
+        g.cat[self.BLUSH] = (g.cat[SHADOW][0], g.cat[SHADOW][1][:2] + [(cc.T["XTOL"], SKIN_GROUP, 0x6C1E5A12, 0), (0, 0, 0, 0)])
+        return g
+
+    def test_made_from_a_picture_and_checked(self):
+        from studio import studio_server as ss
+        g = self.game()
+        n = g.px[0]
+        pic = bytes((90, 60, 40, 200 if q % 7 == 0 else 0)[k] for q in range(n * n) for k in range(4))
+        got = mu.make(g, self.BLUSH, None, "Face details Bea", pixels=(n, n, pic))
+        self.assertEqual(got["what"], "blush")
+        rep = cc.check(w.package_bytes(got["resources"]), world())
+        self.assertTrue(rep.ok, rep.problems)
+        tx = next(r for r in got["resources"] if r[0] == cc.T["TXTR"])
+        bgra = bytes(pic[q - q % 4 + (2 - q % 4 if q % 4 < 3 else 3)] for q in range(64))   # (stored blue first)
+        self.assertIn(bgra, tx[4], "the picture itself, not a recolour of the game's")
+        with self.assertRaises(mu.MakeupError):
+            mu.make(g, self.BLUSH, None, "Face details Bea", pixels=(n // 2, n // 2, pic[:len(pic) // 4]))
+        self.assertEqual(ss._details_base(g), self.BLUSH)
+
+    def test_age_lines_and_marks_laid_together(self):
+        import struct as st
+        from studio import studio_server as ss
+
+        class Planner:
+            pngs = {}
+
+            def _png(self, key, maker):
+                r = maker()
+                self.pngs[key] = b"S2TX" + st.pack("<3I", *r[:3]) + r[3]
+                return self.pngs[key]
+
+        g = self.game()
+        n = g.px[0]
+        lines = bytes((60, 40, 30, 255 if q < n else 0)[k] for q in range(n * n) for k in range(4))   # (the top row only)
+        g.texture = lambda name, want=1024: (n, n, lines) if name == "uuface-aging2" else self.game().texture(name)
+        spec = {"name": "Bea", "agel": 2, "marks": [{"k": "mole", "u": 0.5, "v": 0.5, "r": 0.02, "e": 1, "t": 0, "c": "#301810", "a": 0.9}]}
+        key, (w_, h_, px) = ss.face_details(Planner(), g, spec)
+        self.assertEqual((key, w_, h_), (self.BLUSH, n, n))
+        self.assertEqual(px[3], 255, "the age lines")
+        mid = 4 * ((n // 2) * n + n // 2)
+        self.assertGreater(px[mid + 3], 100, "the mole")
+        self.assertEqual(px[4 * (n * n - 1) + 3], 0, "the rest clear")
+        self.assertIsNone(ss.face_details(Planner(), g, {"name": "Bea", "marks": [dict(spec["marks"][0], off=True)]}))
+        self.assertEqual(ss.details_label({"name": "Bea!"}), "Face details Bea")
+        self.assertFalse(ss.DETAILS_IN_GAME)
+
+
 if __name__ == "__main__":
     unittest.main()

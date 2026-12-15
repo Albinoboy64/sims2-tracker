@@ -1180,8 +1180,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   that don't add to Rotation's Sim days, and "grew up about N days before the
   tracker" isn't shown for neighbourhoods it first read before then.
 
-- **Age lines on photo Sims:** Studio draws them, but **Put in the game** leaves
-  them out for now, until they've been checked in the game.
+- **Age lines and skin marks on photo Sims:** Studio draws them, but **Put in the
+  game** leaves them out for now. They're ready to go in as the Sim's own make-up
+  (it takes the blush place), once that has been checked in the game.
 
 - **Glasses and jewellery in Make for the game:** new colours are shown flat and
   checked, but can't be put in the game until they've been tested in it. Metal

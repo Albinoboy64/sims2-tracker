@@ -370,16 +370,21 @@ def painted(width, height, rgba, recipe, weights=None):
     return bytes(blend)
 
 
-def make(src, key, target, label, small=False):
+def make(src, key, target, label, small=False, pixels=None):
     """The resources of a new colour of the game's make-up `key`, named after `label`: target a colour (sRGB triple)
-    or a recipe with one texture. {"resources", "parts", "kind", "name", "what"}; MakeupError if it can't be made."""
+    or a recipe with one texture. {"resources", "parts", "kind", "name", "what"}; MakeupError if it can't be made.
+    pixels (Phase 4b, 2b: a photo Sim's face details): (width, height, RGBA) laid in place of the game's texture,
+    at the game texture's own size; target is then ignored."""
     pl = plan(src, key)
-    try:
-        recipes = paint.recipe_from(target, 1)
-    except paint.PaintError as e:
-        raise MakeupError(str(e)) from None
     props = pl["props"]
-    tag = "%02x%02x%02x" % tuple(target) if isinstance(target, (list, tuple)) else "r" + paint.recipe_key(recipes)
+    if pixels is not None:
+        recipes, tag = None, "d%08x" % zlib.crc32(bytes(pixels[2]))
+    else:
+        try:
+            recipes = paint.recipe_from(target, 1)
+        except paint.PaintError as e:
+            raise MakeupError(str(e)) from None
+        tag = "%02x%02x%02x" % tuple(target) if isinstance(target, (list, tuple)) else "r" + paint.recipe_key(recipes)
     part = str(props.get("name", "")).replace("uuface_", "")
     shown = recolour.slug(part)
     shown = shown if len(re.sub(r"[^a-z0-9]+", "", part.lower())) <= 24 else recolour.slug_kept(part, shown)   # (end plan 1.4)
@@ -392,7 +397,12 @@ def make(src, key, target, label, small=False):
         raise MakeupError("its texture is a size the tracker doesn't make")
     res = []
     tname, mname = base, base + "_m"
-    levels = recolour.mip_levels(tw, th, painted(tw, th, px, recipes[0], iris_weights(src, props, tw, th)))
+    if pixels is not None:
+        if (pixels[0], pixels[1]) != (tw, th) or len(pixels[2]) != tw * th * 4:
+            raise MakeupError("its picture isn't the size of the game's")
+        levels = recolour.mip_levels(tw, th, bytes(pixels[2]))
+    else:
+        levels = recolour.mip_levels(tw, th, painted(tw, th, px, recipes[0], iris_weights(src, props, tw, th)))
     if small:
         fmt, levels = paint.dxt_levels(tw, th, levels)
         res.append(w.texture(tname, tw, th, fmt, levels))

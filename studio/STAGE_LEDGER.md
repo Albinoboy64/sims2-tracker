@@ -3450,3 +3450,11 @@ subtype. Textures are read from the game's 3D packages directly (3D faces' index
 overlays with a catalogue entry, 394 have a coloured texture to change (most of the packs' rings and studs are metal
 coloured only by a reflection map: not offered); on the scratch copy 389 of the 394 make a file the checker passes.
 Switched off until the Legacy copy test (PARKED). Tests: test_accessories (6).
+
+**Face details as a made make-up layer (Phase 4b group 2b, items 11 and 12's route into the game).** Read on the
+Legacy copy: the game's ten blushes (subtype 6, layer 20) include five made for one skin tone only and one face paint;
+the plain base game blush `uuface_makeup` (every tone, children to elders) is the one copied. Its texture is 512 by
+512, the face's own layout, so the details picture (the game's age lines at the chosen strength, then the marks layer
+Studio draws, both laid at 512) needs no moving. On the scratch copy a photo Sim with a mole, freckles and Medium
+age lines made a 352 kB file the checker passes; the picture was checked by eye. Not measured for likeness: it carries
+what the player already chose into the game. Off until its Legacy test (PARKED). Tests: test_makeup.FaceDetails.

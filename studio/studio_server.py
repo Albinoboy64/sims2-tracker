@@ -6775,6 +6775,132 @@ def _photo_names(spec, age, planner=None):
 PHOTO_AGE_LINES = (1, 2, 3)
 AGE_LINES_IN_GAME = False   # (written by Put in the game only after a test on the Legacy copy: the game lists these
 #                            for elders and young adults, not adults)
+# (Phase 4b, 2b) Face details: a photo Sim's skin marks and age lines made as one make-up item of their own, a copy
+# of the game's first blush with their picture in place of its texture (layer 20: over the skin, under the eyes and
+# make-up; children to elders, so an adult's age lines show too, which the game's own age lines don't). Put in the
+# game makes it (recorded, with Undo and sharing) and the saved Sim wears it in the blush place. Off until a test on
+# the Legacy copy: it loads, Create-a-Sim lists it and shows it at every age, and a saved Sim wears it.
+DETAILS_IN_GAME = False
+
+
+def _details_base(src):
+    """The game blush a photo Sim's face details are copied from: the plainest (shortest name, then key: the base
+    game's "uuface_makeup") that the writer can make and that every skin tone wears (some of the game's blushes are
+    made for one tone only, and some are face paint)."""
+    from studio import cc_check, makeup
+    items = src.items()
+    for key in sorted(items, key=lambda k: (len(str(items[k][1].get("name", ""))), k)):
+        props = items[key][1]
+        if (makeup.kind_of(props) or {}).get("what") == "blush" and props.get("skintone") == cc_check.ZERO_GUID:
+            try:
+                makeup.plan(src, key)
+            except makeup.MakeupError:
+                continue
+            return key
+    return None
+
+
+def _over(px, w, h, layer):
+    """Lays (lw, lh, RGBA) over px (w by h, straight alpha), scaled to w by h by nearest texel."""
+    lw, lh, lp = layer
+    for y in range(h):
+        sy = y * lh // h
+        for x in range(w):
+            o, s = 4 * (y * w + x), 4 * (sy * lw + x * lw // w)
+            a1 = lp[s + 3] / 255
+            if a1 <= 0:
+                continue
+            a0 = px[o + 3] / 255
+            a = a1 + a0 * (1 - a1)
+            for k in range(3):
+                px[o + k] = int(round((lp[s + k] * a1 + px[o + k] * a0 * (1 - a1)) / a))
+            px[o + 3] = int(round(a * 255))
+
+
+def face_details(planner, src, spec):
+    """(key of the game blush, (w, h, RGBA)) of a photo Sim's face details: age lines (the game's own picture), then
+    the skin marks that are on; None when there are none. Raises makeup.MakeupError when the game's parts can't be
+    read."""
+    from studio import makeup
+    marks = [m for m in spec.get("marks") or () if not m.get("off")]
+    lines = spec.get("agel") if spec.get("agel") in PHOTO_AGE_LINES else None
+    if not marks and not lines:
+        return None
+    key = _details_base(src)
+    if key is None:
+        raise makeup.MakeupError("the game's blush couldn't be read")
+    got = src.texture(makeup.plan(src, key)["texture"])
+    if got is None:
+        raise makeup.MakeupError("the game's blush picture couldn't be read")
+    w, h = got[0], got[1]
+    px = bytearray(w * h * 4)
+    if lines:
+        age = src.texture("uuface-aging%d" % lines)
+        if age is None:
+            raise makeup.MakeupError("the game's age lines couldn't be read")
+        _over(px, w, h, age)
+    if marks:
+        tid = marks_layer(planner, marks)
+        data = planner.pngs.get(tid) if tid else None
+        if not data:
+            raise makeup.MakeupError("the skin marks couldn't be drawn")
+        mw, mh, fmt = struct.unpack_from("<3I", data, 4)
+        _over(px, w, h, (mw, mh, data[16:]))
+    return key, (w, h, bytes(px))
+
+
+def details_label(spec):
+    return re.sub(r" {2,}", " ", re.sub(r"[^A-Za-z0-9 _-]+", " ", "Face details %s" % (spec.get("name") or ""))).strip()[:40].strip()
+
+
+def photo_details_check(h, sc, body):
+    """(Phase 4b, 2b) A photo Sim's face details made and checked as Put in the game would, but not saved: {"ok",
+    "problems", "size", "name", "family"}, {"none": True} when they have no marks or age lines, or {"error"}."""
+    from studio import cc_check, dbpf_write, makeup
+    sid = body.get("id")
+    if not isinstance(sid, str) or not re.fullmatch(r"[0-9a-f]{16}", sid):
+        raise Bad("bad request")
+    spec = next((x for x in sc.photo_sims()["sims"] if x["id"] == sid), None)
+    if spec is None:
+        raise Bad("that photo Sim isn't one the Studio knows")
+    got = _make_ready(h, sc, body.get("hood", ""), "check it")
+    if isinstance(got, dict):
+        return got
+    planner, install, made = got
+    src = _makeup_source(planner, install)
+    try:
+        det = face_details(planner, src, spec)
+        if det is None:
+            return {"none": True}
+        res = makeup.make(src, det[0], None, details_label(spec), small=True, pixels=det[1])
+    except makeup.MakeupError as e:
+        return {"error": "Couldn't check it: %s." % e}
+    raw = dbpf_write.package_bytes(res["resources"])
+    rep = cc_check.check(raw, _saved_sim_world(install, made.downloads))
+    return {"ok": rep.ok, "problems": rep.problems[:5], "size": len(raw), "name": res["name"], "family": res["family"]}
+
+
+def _details_into_game(planner, install, made, spec):
+    """Put in the game's own step for face details: made (or the same file found already made) and its family, or
+    None when there are none. Raises makeup.MakeupError or dbpf_write.Refused."""
+    from studio import dbpf_write, makeup
+    src = _makeup_source(planner, install)
+    det = face_details(planner, src, spec)
+    if det is None:
+        return None
+    title = details_label(spec)
+    res = makeup.make(src, det[0], None, title, small=True, pixels=det[1])
+    raw = dbpf_write.package_bytes(res["resources"])
+    digest = hashlib.sha256(raw).hexdigest()
+    live = [r for r in made.manifest()["made"] if not r.get("undone") and os.path.isfile(os.path.join(made.folder, r["file"]))]
+    if not any(r.get("sha256") == digest for r in live):
+        stem, n = "Sims 2 Tracker %s" % title, 2
+        while os.path.lexists(os.path.join(made.folder, stem + ".package")):
+            stem, n = "Sims 2 Tracker %s %d" % (title, n), n + 1
+        made.save(stem, raw, _saved_sim_world(install, made.downloads), "the face details “%s”" % title, kind="makeup", full_colour=False)
+    return res["family"]
+
+
 PHOTO_BODIES = {"fit": 0x10, "fat": 0x1}   # (0.72, B6) the Body Flags bits a photo Sim's body shape stands for (face3d.body_shape)
 
 
@@ -8091,10 +8217,28 @@ def photo_sim_into_game(h, sc, body):
     game, install, made = _ingame_place(h, sc, body.get("hood", ""))
     if _game_running():
         return {"error": "Couldn't put them in the game: The Sims 2 is open. Close the game, then try again."}
-    if not AGE_LINES_IN_GAME:   # (Phase 4b, item 12: age lines stay in Studio until they're seen right in the game)
+    names, extra = _photo_names, {}
+    if DETAILS_IN_GAME:   # (Phase 4b, 2b: marks and age lines as the Sim's own make-up, in the blush place)
+        from studio import makeup
+        try:
+            fam = _details_into_game(planner, install, made, spec)
+        except (makeup.MakeupError, dbpf_write.Refused) as e:
+            return {"error": "Couldn't put them in the game: their face details couldn't be made: %s." % e}
+        spec = {k: v for k, v in spec.items() if k not in ("agel", "marks")}
+        if fam:
+            def names(sp, stage, fam=fam):
+                out = _photo_names(sp, stage)
+                got = planner.overlay_layer(fam, stage, sp["sex"]) if stage in (1, 2, 3, 4) else None
+                if not got:
+                    return out
+                extra[got[0]] = fam
+                blush = set(photo_makeup().get("blush") or {})
+                rest = [x for x in out[2:] if x not in blush]
+                return out[:2] + [got[0]] + rest
+    elif not AGE_LINES_IN_GAME:   # (Phase 4b, item 12: age lines stay in Studio until they're seen right in the game)
         spec = {k: v for k, v in spec.items() if k != "agel"}
     try:
-        got = savedsim.make(planner, install, spec, _photo_names, age)
+        got = savedsim.make(planner, install, spec, names, age, extra_families=extra)
     except savedsim.Cannot as e:
         return {"error": "Couldn't put them in the game: %s." % e}
     world = _saved_sim_world(install, made.downloads)
@@ -9734,6 +9878,8 @@ def handle_post(h, path, body):
             return h._send(200, photo_sim_into_game(h, sc, body))
         if path == "/api/studio/photosim/ingame/undo":
             return h._send(200, photo_sim_out_of_game(h, sc, body))
+        if path == "/api/studio/photo/details/check":   # (Phase 4b, 2b: face details made and checked, not saved)
+            return h._send(200, photo_details_check(h, sc, body))
         if path == "/api/studio/recolour/preview":   # (0.77: a hairstyle or clothes in a new colour, into the game)
             return h._send(200, recolour_preview(h, sc, body))
         if path == "/api/studio/recolour":
@@ -9940,7 +10086,7 @@ GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/a
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file",
               "/api/studio/edit/list", "/api/studio/edit/project", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/pictures", "/api/studio/edit/file",
               "/api/studio/share/file", "/api/studio/share/made"]
-POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench",
+POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/photo/fit", "/api/studio/photo/hairshape", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete",
                "/api/studio/edit/save", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/picture", "/api/studio/edit/mv", "/api/studio/edit/out", "/api/studio/edit/delete", "/api/studio/edit/restore",
                "/api/studio/share/plan", "/api/studio/share/make", "/api/studio/share/upload", "/api/studio/share/read", "/api/studio/share/add",
