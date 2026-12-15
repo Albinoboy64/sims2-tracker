@@ -72,6 +72,40 @@ def documents_folders():
     return uniq
 
 
+DOWNLOADS_GUID = "{374DE290-123F-4565-9164-39C4925E467B}"   # FOLDERID_Downloads
+
+
+def windows_downloads():
+    """Windows' own Downloads folder, where the browser saves (it may have been moved to another drive or OneDrive);
+    <home>\\Downloads if Windows can't say."""
+    return _known_folder(DOWNLOADS_GUID) or os.path.join(os.path.expanduser("~"), "Downloads")
+
+
+def is_hood_file(name):
+    """True for a neighbourhood's main file name, in any letter case (audit WC2: Mac and zip copies can have
+    "n001_neighborhood.package")."""
+    return name.lower().endswith("_neighborhood.package")
+
+
+def has_hood_file(folder):
+    """True if `folder` holds a neighbourhood file: the one test of "is this a neighbourhood folder?" (D10). False
+    when it can't be read."""
+    try:
+        return any(is_hood_file(f) for f in os.listdir(folder))
+    except OSError:
+        return False
+
+
+def user_dir_of(hood_dir):
+    """The user folder (location) a neighbourhood folder is in: <user folder>\\Neighborhoods\\<id>."""
+    return os.path.dirname(os.path.dirname(hood_dir))
+
+
+def downloads_of(user_dir):
+    """A user folder's Downloads folder, where the game reads custom content."""
+    return os.path.join(user_dir, "Downloads")
+
+
 def is_location(folder):
     """True if `folder` holds a Neighborhoods folder with at least one saved neighbourhood."""
     nb = os.path.join(folder, "Neighborhoods")
@@ -80,15 +114,12 @@ def is_location(folder):
     try:
         with os.scandir(nb) as entries:
             for entry in entries:
-                if entry.is_dir() and os.path.isfile(os.path.join(entry.path, entry.name + "_Neighborhood.package")):
-                    return True
                 if not entry.is_dir():
                     continue
-                try:   # one folder that can't be read (locked, or a OneDrive placeholder) mustn't hide the rest (GH2)
-                    if any(f.lower().endswith("_neighborhood.package") for f in os.listdir(entry.path)):
-                        return True
-                except OSError:
-                    continue
+                # (the usual name first, then any letter case; one folder that can't be read (locked, or a OneDrive
+                # placeholder) mustn't hide the rest (GH2), and has_hood_file says False for it)
+                if os.path.isfile(os.path.join(entry.path, entry.name + "_Neighborhood.package")) or has_hood_file(entry.path):
+                    return True
     except OSError:
         return False
     return False

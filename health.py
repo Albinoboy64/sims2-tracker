@@ -233,6 +233,7 @@ def check_neighborhood(hood_dir):
 
 def check_location(location_path):
     """Problems with neighbourhood folders themselves (e.g. an empty Pleasantview folder)."""
+    import discovery
     findings = []
     nb = os.path.join(location_path, "Neighborhoods")
     try:
@@ -246,7 +247,7 @@ def check_location(location_path):
             files = os.listdir(e.path)
         except OSError:
             continue
-        has_pkg = any(f.lower().endswith("_neighborhood.package") for f in files)
+        has_pkg = any(discovery.is_hood_file(f) for f in files)   # (the files are listed once: the empty-folder test needs them too)
         if not has_pkg and e.name.lower() not in ("tutorial",) and (os.path.isdir(os.path.join(e.path, "Characters")) or not files):
             premade = e.name.upper() in ("N001", "N002", "N003")   # a game neighbourhood you removed: worth knowing, not a problem
             findings.append({"level": "info" if premade else "warn", "title": f"Empty neighbourhood folder: {e.name}",
@@ -311,11 +312,13 @@ def _own_roots(hood_dir):
     """The installs of a neighbourhood's own edition (its save folder is two folders up), so the Ultimate
     Collection's saves compare with its originals, not the Legacy Collection's."""
     import discovery
-    location = os.path.dirname(os.path.dirname(os.path.normpath(hood_dir)))
+    location = discovery.user_dir_of(os.path.normpath(hood_dir))
     return discovery.own_installs(location, _install_roots())
 
 
 def _find_templates(roots=None):
+    # (D5: not hoodversions.find_maxis_originals, on purpose: this also takes NeighborhoodTemplate sub-neighbourhoods
+    # and keys by name, first copy found, for the compare; that one wants whole neighbourhoods only, newest copy)
     _templates = {}
     import discovery
     for root in discovery.game_folders(_install_roots() if roots is None else roots):

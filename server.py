@@ -770,7 +770,7 @@ class Watcher(threading.Thread):
             for e in entries:
                 try:
                     if e.is_dir() and not e.name.lower().endswith((".moving", ".tracker-part")) \
-                            and any(f.lower().endswith("_neighborhood.package") for f in os.listdir(e.path)):   # not the tracker's own half-done folders
+                            and discovery.has_hood_file(e.path):   # not the tracker's own half-done folders
                         out.append((f"{inst['id']}~{e.name}", e.name, e.path))
                 except OSError:
                     continue
@@ -1164,7 +1164,7 @@ class Watcher(threading.Thread):
         if threading.current_thread() is not self or now - getattr(self, "_watch_set", 0) < 30:
             return
         self._watch_set = now
-        notices.WATCH.watch([os.path.join(i["path"], "Downloads") for i in self.store.instances()
+        notices.WATCH.watch([discovery.downloads_of(i["path"]) for i in self.store.instances()
                              if i["enabled"] and not i["hidden"] and i["available"]])
 
     def _hk_planner(self, now):
@@ -1596,7 +1596,7 @@ def pick_file(title="Choose the update you downloaded (a .package, .zip, .rar or
         comdlg, user32 = ctypes.WinDLL("comdlg32"), ctypes.WinDLL("user32")
         user32.GetForegroundWindow.restype = wintypes.HWND
         buf = ctypes.create_unicode_buffer(1024)
-        start = os.path.join(os.path.expanduser("~"), "Downloads")
+        start = discovery.windows_downloads()   # (moved or not: the one lookup Studio uses too)
         ofn = OPENFILENAMEW(ctypes.sizeof(OPENFILENAMEW), user32.GetForegroundWindow(), None, filt, None, 0, 1, buf, 1024,
                             None, 0, start if os.path.isdir(start) else None, title, 0x00001000 | 0x00000800 | 0x00080000 | 0x00000008,
                             0, 0, None, 0, None, None, None, 0, 0)   # file must exist, path must exist, Explorer style, keep folder
@@ -1685,7 +1685,7 @@ class App:
         for inst in mine:
             if not good:
                 continue
-            got = playcheck.check(os.path.join(inst["path"], "Downloads"), good["start"], memory_peak(self.store, root),
+            got = playcheck.check(discovery.downloads_of(inst["path"]), good["start"], memory_peak(self.store, root),
                                   gamegate.material_detail(inst["path"]))
             got.update(instance=inst["id"], at=round(time.time()))
             with self.preplay_lock:
@@ -2819,7 +2819,7 @@ class Handler(BaseHTTPRequestHandler):
     # ---------- custom content checker (read-only; see ccscan.py) ----------
     def _cc_folder(self, inst_id):
         inst = next((i for i in self.store.instances() if i["id"] == inst_id), None)
-        return (inst, os.path.join(inst["path"], "Downloads")) if inst else (None, None)
+        return (inst, discovery.downloads_of(inst["path"])) if inst else (None, None)
 
     def _cc_run(self, inst_id, folder):
         job = self.app.ccjobs[inst_id]
@@ -3947,7 +3947,7 @@ class Handler(BaseHTTPRequestHandler):
         location = None
         if qs.get("hood"):
             hood_dir = self.watcher.hood_path(qs["hood"][0])
-            location = os.path.dirname(os.path.dirname(hood_dir)) if hood_dir else None
+            location = discovery.user_dir_of(hood_dir) if hood_dir else None
         elif qs.get("instance"):
             try:
                 inst_id = int(qs["instance"][0])
@@ -3976,7 +3976,7 @@ class Handler(BaseHTTPRequestHandler):
         if key not in kept:
             if len(kept) > 20:
                 kept.clear()
-            got = playcheck.check(os.path.join(user_dir, "Downloads"), peak["start"], peak, gamegate.material_detail(user_dir))
+            got = playcheck.check(discovery.downloads_of(user_dir), peak["start"], peak, gamegate.material_detail(user_dir))
             kept[key] = {"count": got["count"], "files": got["files"][:20], "gate": got["gate"]}
         return kept[key]
 
@@ -4028,7 +4028,7 @@ class Handler(BaseHTTPRequestHandler):
         install = self._first_born(location=user_dir).get("install")
         akey = (inst["id"], last["file"])
         added = self.app.stab_added.get(akey)
-        downloads = os.path.join(user_dir, "Downloads")
+        downloads = discovery.downloads_of(user_dir)
         if added is None and not running and os.path.isdir(downloads):   # a walk of Downloads: never while the game runs
             added = stability.added_before(downloads, stability.local_time(last["when"]))
             self.app.stab_added[akey] = added
@@ -4353,7 +4353,7 @@ class Handler(BaseHTTPRequestHandler):
                     if self.app.parts is None:
                         self.app.parts = cc.GameParts(self.watcher.data_dir)
                     names = {int(s["guid"], 16): (s["first"], s["last"]) for s in (self.store.hood(hood) or {}).get("sims", [])}
-                    location = os.path.dirname(os.path.dirname(folder))
+                    location = discovery.user_dir_of(folder)
 
                     def prog(part, f, text):   # the game's parts (first time only), Downloads, then each Sim
                         start, size = {"game": (0, 50), "dl": (50, 25), "sims": (75, 25)}[part]
@@ -4638,7 +4638,7 @@ class Handler(BaseHTTPRequestHandler):
                 # the 3D faces have read them; the base game's own values until then)
                 hood_dir = self.watcher.hood_path(hood)
                 data["genetics_catalog"] = face3d.kept_catalog(
-                    self.watcher.data_dir, os.path.join(os.path.dirname(os.path.dirname(hood_dir)), "Downloads") if hood_dir else None)
+                    self.watcher.data_dir, discovery.downloads_of(discovery.user_dir_of(hood_dir)) if hood_dir else None)
                 return self._send(200, data)
             m = re.fullmatch(r"/api/export/([^/]+)\.xlsx", path)
             if m:

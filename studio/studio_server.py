@@ -26,6 +26,7 @@ import struct
 import threading
 import time
 
+import discovery
 import safefile
 
 VERSION = "1.07"
@@ -73,22 +74,6 @@ MP_SHA256 = {"vision_bundle.mjs": "fb0c02c296f44ce0cc324ba16bd646d8773eb4a7847db
              "osnet_x1_0_market.onnx": "603f2e2b16ce3f401c8804faebd0797d1548f8fd774f36adf9382efd4972f1c5"}
 log = logging.getLogger("tracker")   # (0.48: the tracker's own log)
 _mp_ok = {}   # (name: (size, mtime) last found to match, so a file is hashed once, not on every request)
-
-
-def downloads_folder():
-    """Where the browser saves: Windows' own Downloads folder (it may have been moved to another drive or OneDrive)."""
-    try:
-        import ctypes
-        guid = (ctypes.c_byte * 16).from_buffer_copy(bytes.fromhex("90e24d373f126545916439c4925e467b"))   # FOLDERID_Downloads
-        out = ctypes.c_wchar_p()
-        if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(guid), 0, None, ctypes.byref(out)) == 0:
-            path = out.value
-            ctypes.windll.ole32.CoTaskMemFree(out)
-            if path:
-                return path
-    except (AttributeError, OSError, ValueError):
-        pass
-    return os.path.join(os.path.expanduser("~"), "Downloads")
 
 
 MP_HOME = {"mp4box.all.min.js": os.path.join(HERE, "vendor", "mp4box"),
@@ -1753,7 +1738,7 @@ class _LotView(_CCObjects):
 
 def _hood_downloads(hood_dir):
     """The Downloads folder of the game a neighbourhood folder is in (beside its Neighborhoods folder)."""
-    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(hood_dir))), "Downloads")
+    return discovery.downloads_of(discovery.user_dir_of(os.path.abspath(hood_dir)))
 
 
 def _cc_cat(planner):
@@ -4750,7 +4735,7 @@ def sim_at_age(h, hood_key, guid, qs):
             sex = {"Female": "f", "Male": "m"}.get(sim.get("gender"), "f")
             m = re.search(r"face-s(\d)", ((out.get("face") or {}).get("tex") or [""])[0] or "")
             tone = int(m.group(1)) if m else face3d.SKIN_NUM.get(((sim.get("genes") or {}).get("skin") or ["Medium"])[0], 2)
-            out = wear_on(planner, os.path.dirname(os.path.dirname(hood_dir)), out, age, sex, stance, wear, whair,
+            out = wear_on(planner, discovery.user_dir_of(hood_dir), out, age, sex, stance, wear, whair,
                           tone=tone, skin_guid=face3d.character_info(f).get("skin_guid", ""), shape=face3d.body_shape(face3d.body_flags(sim)) if age == own else None)
     except Bad as e:
         return h._send(200, {"error": "Couldn't put that on them: %s. Try another." % e})
@@ -7044,7 +7029,7 @@ def photo_face(planner, game, spec, outfit="everyday", oseed=0, stance="", age=N
             planner._anim_key, planner._studio, planner._partner_age = "", bool(whole), None
             outfit = outfit if outfit in face3d.OUTFIT_CATS else "everyday"
             planner.job = {"pct": 5, "text": "Reading the game's 3D files"}
-            planner.install.ready(os.path.join(game, "Downloads"))
+            planner.install.ready(discovery.downloads_of(game))
             rig, why = planner.rig(game)
             if rig is None:
                 raise ValueError(why)
@@ -8136,7 +8121,7 @@ def _game_of(h, hood_key):
     """The game's save folder for a neighbourhood (where its Downloads and the rig are found), or None."""
     hood = h._hood(hood_key) if hood_key else None
     hood_dir = h.watcher.hood_path(hood) if hood else None
-    return os.path.dirname(os.path.dirname(hood_dir)) if hood_dir else None
+    return discovery.user_dir_of(hood_dir) if hood_dir else None
 
 
 def _sound_sets(h, fresh=False):
@@ -8313,7 +8298,7 @@ def trial_for(h, planner, game):
     root = _scenes(h).root
     work = planner.__dict__.setdefault("_work", threading.Lock())
     with work:
-        planner.install.ready(os.path.join(game, "Downloads"))
+        planner.install.ready(discovery.downloads_of(game))
         base = planner.install.idx
         got = _trials.get(root)
         if got and got["id"] == t["id"] and got["base"] is base:
@@ -10011,7 +9996,7 @@ def handle_get(h, path, qs):
             except ValueError:
                 raise Bad("bad request") from None
             what = {"this video": "save this video", "this picture": "save this picture"}.get(qs.get("what", [""])[0], "save that")
-            free = savebackup.free_space(downloads_folder())
+            free = savebackup.free_space(discovery.windows_downloads())   # (where the browser saves)
             need = mb * 1_000_000 * 1.1 + savebackup.RESERVE
             if free is not None and free < need:
                 gb = lambda n: f"{n / 1e9:.1f} GB" if n >= 1e9 else f"{max(1, round(n / 1e6))} MB"
@@ -10082,7 +10067,7 @@ def handle_get(h, path, qs):
             game = _game_of(h, qs.get("hood", [""])[0])
             if not game:
                 return h._send(404, {"error": "no such neighbourhood"})
-            downloads = os.path.join(game, "Downloads")
+            downloads = discovery.downloads_of(game)
             with planner.__dict__.setdefault("_work", threading.Lock()):   # (that game folder's custom content, as sim_face reads it)
                 planner.install.ready(downloads)
                 items = wardrobe(planner, age, sex, kind, downloads)
@@ -10338,7 +10323,7 @@ def handle_get(h, path, qs):
                 if not tr:
                     return h._send(200, {"error": "Nothing is being tried on."})
                 planner, only = tr["planner"], {k for k, v in tr["keys"].items() if v[0] == "hair"}
-            return h._send(200, hair_outlines(planner, age, sex, box, start, count, os.path.join(game, "Downloads"), head, turn, mid, only=only))
+            return h._send(200, hair_outlines(planner, age, sex, box, start, count, discovery.downloads_of(game), head, turn, mid, only=only))
         if path == "/api/studio/photo/custom.json":   # (Phase 2: custom skins, colours and make-up photo Sims can wear)
             planner = h._get_planner()
             if not h._planner_ready(planner):
@@ -10350,7 +10335,7 @@ def handle_get(h, path, qs):
             if not game:
                 return h._send(404, {"error": "no such neighbourhood"})
             with planner.__dict__.setdefault("_work", threading.Lock()):
-                planner.install.ready(os.path.join(game, "Downloads"))
+                planner.install.ready(discovery.downloads_of(game))
                 return h._send(200, photo_custom_items(planner, sex, age))
         if path == "/api/studio/photo/haircolours.json":   # (B: a chosen hairstyle in another colour, when a photo Sim is changed)
             planner = h._get_planner()
@@ -10363,7 +10348,7 @@ def handle_get(h, path, qs):
             if not game:
                 return h._send(404, {"error": "no such neighbourhood"})
             with planner.__dict__.setdefault("_work", threading.Lock()):
-                planner.install.ready(os.path.join(game, "Downloads"))
+                planner.install.ready(discovery.downloads_of(game))
                 return h._send(200, {"items": hair_colours(planner, age, sex, key)})
         if path == "/api/studio/photo/outfits.json":   # (0.50: outfits' looks, for the closest to a photo)
             planner = h._get_planner()
@@ -10385,7 +10370,7 @@ def handle_get(h, path, qs):
                 if not tr:
                     return h._send(200, {"error": "Nothing is being tried on."})
                 planner, only = tr["planner"], {k for k, v in tr["keys"].items() if v[0] == "outfit"}
-            return h._send(200, outfit_looks(planner, age, sex, start, count, os.path.join(game, "Downloads"), only=only))
+            return h._send(200, outfit_looks(planner, age, sex, start, count, discovery.downloads_of(game), only=only))
         if path == "/api/studio/petfaces.json":   # (0.94: a posed pet's expressions, by kind)
             planner = h._get_planner()
             if not h._planner_ready(planner):
@@ -10577,7 +10562,7 @@ def handle_post(h, path, body):
             if os.environ.get("S2T_STUDIO_BENCH") == "1" and isinstance(body.get("range"), list) and len(body["range"]) == 2:   # (measuring only, on a scratch tracker)
                 more = {"rng": (_num(body["range"][0], 0.3, 1), _num(body["range"][1], 1, 3)), "k": int(_num(body.get("k", HAIR_SHAPE_K), 1, 8))}
             try:
-                got = hair_shape_fit(planner, age, sex, key, box, photo, known, os.path.join(game, "Downloads"), truth, **more)
+                got = hair_shape_fit(planner, age, sex, key, box, photo, known, discovery.downloads_of(game), truth, **more)
             except Bad:
                 raise
             except Exception as e:  # noqa: BLE001 - one odd custom hairstyle: a clear message, not a broken page

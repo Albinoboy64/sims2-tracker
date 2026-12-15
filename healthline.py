@@ -117,8 +117,8 @@ def gather(store, data_dir, hood_key, peak_for=None, findings=None):
         return snapshot(findings, None, None, None, None, None)
     user_dir = inst["path"]
     install = None
+    import discovery
     try:
-        import discovery
         install = discovery.install_for(user_dir)
     except Exception:  # noqa: BLE001 (no game install found: crash and memory stay empty)
         install = None
@@ -129,7 +129,7 @@ def gather(store, data_dir, hood_key, peak_for=None, findings=None):
         pass
     good = playcheck.last_good(store, install) if install else None
     peak = peak_for(install) if (peak_for and install) else None
-    return snapshot(findings, _cc_kept(data_dir, inst_id), downloads_changed_at(os.path.join(user_dir, "Downloads")),
+    return snapshot(findings, _cc_kept(data_dir, inst_id), downloads_changed_at(discovery.downloads_of(user_dir)),
                     crash_at, good, peak)
 
 

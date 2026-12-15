@@ -84,10 +84,8 @@ def folder_size(path):
 
 
 def is_hood_folder(path):
-    try:
-        return os.path.isdir(path) and any(f.lower().endswith("_neighborhood.package") for f in os.listdir(path))
-    except OSError:
-        return False
+    import discovery
+    return os.path.isdir(path) and discovery.has_hood_file(path)
 
 
 def fingerprint(path):
@@ -116,6 +114,8 @@ def same_folder(item, path):
     return (now[0] == was[0] and abs(now[1] - was[1]) <= 2) or now[1] > item.get("at", float("inf"))
 
 
+# (D5: health._find_templates finds these too, on purpose differently: it also takes NeighborhoodTemplate sub-
+# neighbourhoods and keys by name for its compare, where a Fresh Maxis Start wants whole neighbourhoods, newest copy)
 def find_maxis_originals(installs=None):
     """{folder: path} of the game's own original copy of each neighbourhood that came with it (in each
     pack's TSData/Res/UserData/Neighborhoods, e.g. N001 Pleasantview). The game only copies these into

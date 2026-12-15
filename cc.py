@@ -152,7 +152,7 @@ def check(hood_dir, location, game, names=None, progress=None, dl_progress=None)
     parts, groups = game
     # no game parts at all: the install wasn't found, and every part would count as custom (audit P9)
     no_game = not parts
-    dl = scan_downloads(os.path.join(location, "Downloads"), dl_progress)
+    dl = scan_downloads(discovery.downloads_of(location), dl_progress)
     missing, using, checked = [], 0, 0
     import sims2data
     chars = [] if no_game else sorted(os.listdir(os.path.join(hood_dir, "Characters")) if os.path.isdir(os.path.join(hood_dir, "Characters")) else [])
