@@ -9,20 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 7.94 (15 Dec 2026).
-
-- Today is now a page of its own beside the side bar, with your game at a glance. Arrange moves or hides each part, and Alt+↑ or Alt+↓ moves the one you're on. (Phase 5 step 7)
-- How your game is doing: Today's health card shows the save check, your Downloads, crashes and memory for the last two weeks, one square a day, and the number beside Look after says how many of the four are clear. (Phase 5 step 7)
-- What's changed since you last played: new and removed custom content, game changes the tracker made, and new scenes, videos and photo Sims, each with a button to open it. (Phase 5 step 7)
-- A new copy of the tracker starts simpler: Start here on Today walks through the first four steps, and tools you use less often wait under More tools. Settings → Keep every tool showing turns that off. (Phase 5 step 7)
-- Photo Sims has a page of its own in Studio: every Sim made from a photo, with Change, Put in the game, Share, Pose in Scene and Undo. (Phase 5 step 7)
-- Make for the game is grouped into A Sim's looks, Clothes, Homes, and Sims and sound, and a new look can go straight onto a photo Sim. (Phase 5 step 7)
-- New shortcuts: Ctrl+B backs up this neighbourhood, Ctrl+Z undoes the last change that offers Undo, Ctrl+O opens a shared file and Ctrl+, opens Settings. (Phase 5 step 7)
-- Family tree is a button on every Sim's page, beside the others, instead of under ⋯. (Phase 5 step 7)
-- The Challenges card on Today has − and + to count things the game can't tell the tracker. (Phase 5 step 7)
-- Making a video reads each video file once, however many clips come from it, so long phone videos cut into many clips no longer run out of memory. (Phase 5 step 7)
-- Dates are written the same way everywhere, in your PC's own style, and Studio's messages are worded like the rest of the tracker. (Phase 5 step 7)
-- Scene puts the keyboard focus in its window when it opens, and Tab stays inside it. Played households in Rotation are easier to read. (Phase 5 step 7)
+Everything waiting here went out in 7.84 to 7.95 (15 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
