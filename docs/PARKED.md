@@ -9,40 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 7.92 (13 Dec 2026).
-
-- Phase 5 groundwork:
-  - "Custom content you add, set aside or make shows in 3D faces and Studio straight away (it could take two minutes)."
-- Phase 4c:
-  - "One check for everything the tracker puts in your game: made items, shared items, saved Sims and mod installs are all checked the same way before they go in."
-  - "Before something goes in, the tracker says how close it would take the game to its memory limit, from your last session plus what it adds."
-  - "Game stability's last session line now counts what you've added to Downloads since."
-  - "When the game starts, the tracker checks what's new in Downloads since the last session that didn't crash, and warns while the game loads if something looks risky."
-  - "The crash explanation now lists everything the tracker changed in your game in the day before, not only new Downloads files."
-  - "The memory figures follow your Material Detail setting."
-  - "Game stability judges each crash against the memory the game could use at the time, keeps crash dumps from both copies of the Legacy Collection, and reads this PC's own graphics log on a synced folder."
-  - "Visible Hood FX's shaders are recognised when they're split over two files."
-  - "Report a problem, under Look after and in Copy details, shows the whole report with names hidden and lets you add a line. Game stability offers Send this crash for a recent crash. Until the report service is set up, you can copy the report and open the project's issues page."
-  - "Find the troublemaker in the Downloads check sets half your files aside at a time, so a few games tell you which file causes a problem. Stop puts everything back."
-- Fixes:
-  - "Sharing an item you made for the game works again, and Export all includes the record of what you made."
-  - "The Material Detail advice now says that custom textures of odd sizes or without smaller sizes don't get smaller."
-- Phase 4b, colour reading:
-  - "Create a Sim: with several photos, the colours come from the best-lit one."
-  - "Create a Sim: hair colour is read from the hair's middle tones, past shine and shadow."
-  - "Create a Sim: the Colours tab shows the photo's cheek, hair and eye beside the colours chosen."
-  - "Create a Sim: click something white or grey in the photo to even the light for hair and eyes."
-  - "Create a Sim: says when none of the game's hair colours is close, and points to Hair in the photo's colour."
-- Phase 4b, likeness:
-  - "Create a Sim: Eyes in the photo's colour makes an eye colour from the photo, which their Sim then wears."
-  - "Fixed: a hair colour made with Hair in the photo's colour is now put on their Sim as soon as it's made."
-  - "Create a Sim: eye colours and make-up you made are listed by the names you gave them."
-  - "Create a Sim: brows are chosen by their shape in the photo (thick, thin or arched)."
-  - "Create a Sim: Brows in the photo's colour makes their brows in the photo's brow colour."
-  - "Create a Sim: add a mole, freckles, a scar or a birthmark by clicking it in the photo (Extras)."
-  - "Create a Sim: Age lines (Extras) draws the game's own age lines, light to strong, on adults and elders."
-  - "Create a Sim: the suggested lipstick and facial hair can now be one from Downloads or made in Studio."
-  - "Make for the game: glasses and jewellery in new colours, shown and checked (they go into the game after a test there)."
+Everything waiting here went out in 7.84 to 7.93 (15 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
