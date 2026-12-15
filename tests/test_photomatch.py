@@ -457,3 +457,37 @@ class AgeLines(unittest.TestCase):
         self.assertIn("...(sp.agel ? {agel: sp.agel} : {}),", js)
         self.assertEqual(studio.PHOTO_AGE_LINES, (1, 2, 3))
         self.assertFalse(studio.AGE_LINES_IN_GAME, "not written to the game before its test there")
+
+
+class CustomSuggestions(unittest.TestCase):
+    """(Phase 4b) Lipstick and facial hair suggestions weigh Downloads and Studio-made items, by each area's colour."""
+
+    def test_areas_read_by_alpha(self):
+        size = 64
+        px = bytearray(size * size * 4)
+        for y in range(int(0.80 * size), int(0.92 * size)):   # (a chin only, mid-grey, half opaque)
+            for x in range(int(0.36 * size), int(0.64 * size)):
+                px[4 * (y * size + x):4 * (y * size + x) + 4] = bytes((100, 100, 100, 128))
+
+        class Tex:
+            def _load(self, name, w, decode=False):
+                return (size, size, bytes(px))
+
+        class P:
+            tex = Tex()
+
+        got = studio._tex_areas(P(), "uuface-test")
+        self.assertEqual(got[0][3], 0, "no moustache")
+        self.assertEqual(got[0][:3], [0, 0, 0])
+        self.assertEqual(got[1][:3], [100.0, 100.0, 100.0])
+        self.assertGreater(got[1][3], 0.2, "about half the chin box at half alpha")
+        self.assertEqual(got[2][3], 0, "no jaw")
+
+    def test_page_weighs_custom_items(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "studio", "web", "scene.js"), encoding="utf-8") as f:
+            js = f.read()
+        self.assertIn("const PHOTO_CUSTOM_SUGGEST = true;", js)
+        self.assertIn("suggestLipstick(makeupColours(ph.src, ph.L), sex, ph.age, custom)", js)
+        self.assertIn("suggestBeard(makeupColours(ph.src, ph.L), sex, ph.age, custom)", js)
+        self.assertIn("let cbd = bd - 5, pick = best;", js, "a custom beard must beat the game's best by 5 units")

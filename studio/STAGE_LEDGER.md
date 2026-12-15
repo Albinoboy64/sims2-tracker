@@ -3422,3 +3422,19 @@ versions gave the same picture are left out (b8, b11 and b14 chose Combed either
 **Item 14, sliders past the menu range:** the wide run went past 1 on five of the ten portraits (one to 16 sliders
 each). Not adopted until round 6 favours it and an in-game test on the Legacy copy shows the game drawing such a face
 right (the photo limit stays 1).
+
+
+**Lipstick and facial hair suggestions from custom items (Phase 4b, group 2).** How an item shows on a photo is learnt
+from the game's own: each game lipstick's and facial hair's texture, read as custom ones are (`custom.game`; facial hair
+per area, upper lip, chin and jaw, `_tex_areas`, the boxes placed from the game's beard textures), against its seen
+change (makeup.json), per skin tone and channel, as c1 x alpha x colour + c0 x alpha. Left out one at a time:
+
+| | Seen change predicted within (median / 90%) | Nearest other item | Right item named |
+|---|---|---|---|
+| Lipstick (26, one left out) | 2.3 / 5.3 | 7.3 | 103 of 104 |
+| Facial hair (7 styles x 5 colours, a whole style left out) | 6.5 / 16.5 | 6.4 | 111 of 140 |
+
+Adopted: a custom lipstick takes the suggestion when it's closer than the game's best (the same 10-unit and
+not-bare rules); a custom beard or stubble must also beat the game's best by 5 units, as None must. Tried on the scratch
+copy with a Studio-made blue goatee: chosen for a reading made from its own prediction, not for the game goatee's, and
+a real photo (b5) still gets the game's goatee. Nothing changes for players with no custom lipstick or facial hair.

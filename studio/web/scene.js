@@ -5121,12 +5121,16 @@
         out.push({what: "Hair colour", before: hairName(sp, cu), after: hairName(after, cu), apply: s => { s.hair = after.hair; if (after.hairg) s.hairg = after.hairg; else delete s.hairg; }});
     }
     if (ph.L && ph.src) {
-      const m = makeupColours(ph.src, ph.L), lip = suggestLipstick(m, sp.sex, age), beard = suggestBeard(m, sp.sex, age);
+      const m = makeupColours(ph.src, ph.L), lip = suggestLipstick(m, sp.sex, age, cu), beard = suggestBeard(m, sp.sex, age, cu);
       const lipName = t => MAKEUP?.lipstick?.items?.find(i => i.tex === t)?.name || "None";
-      if (lip && lip !== sp.makeup?.lipstick && !sp.cmk?.lipstick)
-        out.push({what: "Lipstick", before: lipName(sp.makeup?.lipstick), after: lipName(lip), apply: s => { s.makeup = {...(s.makeup || {}), lipstick: lip}; }});
-      if (beard && beard !== (sp.beard || "") && !sp.cmk?.beard && !sp.cmk?.stubble)
-        out.push({what: "Facial hair", before: BEARDS.find(b => b[0] === (sp.beard || ""))?.[1] || "None", after: BEARDS.find(b => b[0] === beard)?.[1] || beard, apply: s => { s.beard = beard; }});
+      const cuName = (kind, id) => cu?.makeup?.[kind]?.find(x => x.id === id)?.name || "Custom";
+      const lipNow = sp.cmk?.lipstick ? cuName("lipstick", sp.cmk.lipstick) : lipName(sp.makeup?.lipstick);
+      if (lip?.cmk ? lip.cmk !== sp.cmk?.lipstick : lip && lip !== sp.makeup?.lipstick && !sp.cmk?.lipstick)   // (Phase 4b: a custom one too)
+        out.push({what: "Lipstick", before: lipNow, after: lip.cmk ? lip.name : lipName(lip), apply: s => { if (lip.cmk) s.cmk = {...(s.cmk || {}), lipstick: lip.cmk}; else s.makeup = {...(s.makeup || {}), lipstick: lip}; }});
+      const beardNow = sp.cmk?.beard || sp.cmk?.stubble ? cuName(sp.cmk.beard ? "beard" : "stubble", sp.cmk.beard || sp.cmk.stubble) : BEARDS.find(b => b[0] === (sp.beard || ""))?.[1] || "None";
+      if (beard?.cmk ? beard.cmk !== sp.cmk?.[beard.kind] : beard && beard !== (sp.beard || "") && !sp.cmk?.beard && !sp.cmk?.stubble)
+        out.push({what: "Facial hair", before: beardNow, after: beard.cmk ? beard.name : BEARDS.find(b => b[0] === beard)?.[1] || beard,
+                  apply: s => { if (beard.cmk) { const c = {...(s.cmk || {})}; delete c.beard; delete c.stubble; s.cmk = {...c, [beard.kind]: beard.cmk}; } else s.beard = beard; }});
       try {
         say?.("Comparing the hairstyles…");
         ph.hairAge = age;
@@ -5497,7 +5501,38 @@
   // coloured lipstick given one, none of the 6 with nude or pale lips. Eyeshadow and blush gave no clean signal (shadow
   // from the brow and the photo's light outweighed them), so they and eyeliner stay menu only.
   const PHOTO_MAKEUP_SUGGEST = true;
-  function suggestLipstick(m, sex, age) {
+  // (Phase 4b) Lipstick and facial hair from Downloads and Studio-made items join the suggestions. How an item shows
+  // on a face is learnt from the game's own: each game item's texture, read as custom ones are (the server's
+  // custom.game), against its seen change, per skin tone and channel, as c1 x alpha x its colour + c0 x alpha. Left out
+  // one at a time, this gave each game lipstick's seen change within 2.3 L*a*b* units (median; the nearest other
+  // lipstick is 7.3 away) and named the right one 103 times in 104; facial hair, a whole style left out, within 6.5
+  // (nearest other 6.4) and the right one 111 in 140, so a custom beard must beat the game's best by 5 units as well.
+  const PHOTO_CUSTOM_SUGGEST = true;
+  function lookModel(custom) {
+    if (!custom || custom._look !== undefined) return custom?._look || {};
+    const ls2 = rows => { let s11 = 0, s12 = 0, s22 = 0, b1 = 0, b2 = 0;
+      for (const [x, a, y] of rows) { s11 += x * x; s12 += x * a; s22 += a * a; b1 += x * y; b2 += a * y; }
+      const det = s11 * s22 - s12 * s12; return det ? [(b1 * s22 - b2 * s12) / det, (s11 * b2 - s12 * b1) / det] : [0, 0]; };
+    const out = {}, lab = rgb => toLab(rgb.map(v => v / 255)), gl = custom.game?.lipstick, gb = custom.game?.beard;
+    if (gl && MAKEUP?.lipstick?.items) {
+      out.lip = {};
+      for (const t of ["1", "2", "3", "4"]) out.lip[t] = [0, 1, 2].map(j => ls2(MAKEUP.lipstick.items.filter(i => gl[i.tex] && i.seen?.[t])
+        .map(i => [gl[i.tex].alpha * lab(gl[i.tex].rgb)[j], gl[i.tex].alpha, i.seen[t][j]])));
+    }
+    if (gb && BEARD_SEEN?.seen) {
+      out.beard = {};
+      for (const t of [1, 2, 3, 4]) out.beard[t] = [0, 1, 2, 3].map(j => { const rows = [];
+        for (const [b, tab] of Object.entries(BEARD_SEEN.seen)) for (const [k, q] of Object.entries(tab)) {
+          const [tt, c] = k.split("|"), g = gb[`${b}-${c}`];
+          if (+tt === t && g) g.forEach((a, ar) => { const L = lab(a.slice(0, 3)); rows.push([a[3] * L[j === 3 ? 0 : j], a[3], q[4 * ar + j]]); });
+        }
+        return ls2(rows); });
+    }
+    return (custom._look = out);
+  }
+  const lookLip = (M, it) => { const L = toLab(it.rgb.map(v => v / 255)); return [0, 1, 2].map(j => M[j][0] * it.alpha * L[j] + M[j][1] * it.alpha); };
+  const lookBeard = (M, areas) => areas.flatMap(a => { const L = toLab(a.slice(0, 3).map(v => v / 255)); return [0, 1, 2, 3].map(j => M[j][0] * a[3] * L[j === 3 ? 0 : j] + M[j][1] * a[3]); });
+  function suggestLipstick(m, sex, age, custom = null) {
     const T = MAKEUP?.lipstick, line = T?.bare?.line;
     if (!(PH.makeupSuggest ?? PHOTO_MAKEUP_SUGGEST) || !m?.lips || !line || sex !== "f" || !["Teen", "Adult", "Elder"].includes(age)) return null;
     const L = m.skin[0], d = [0, 1, 2].map(i => m.lips[i] - (line[i][0] + line[i][1] * L));
@@ -5506,7 +5541,10 @@
     const far = q => Math.sqrt(0.25 * (d[0] - q[0]) ** 2 + (d[1] - q[1]) ** 2 + (d[2] - q[2]) ** 2);
     let best = null, bd = Infinity;
     for (const it of T.items) if (it.seen?.[tone] && it.ages.includes(ag)) { const f = far(it.seen[tone]); if (f < bd) { bd = f; best = it; } }
-    return best && z > 1.5 && far([0, 0, 0]) - bd > 10 ? best.tex : null;
+    let pick = best?.tex || null;
+    const M = (PH.customSuggest ?? PHOTO_CUSTOM_SUGGEST) && lookModel(custom).lip?.[tone];
+    if (M) for (const it of custom.makeup?.lipstick || []) { const f = far(lookLip(M, it)); if (f < bd) { bd = f; pick = {cmk: it.id, kind: "lipstick", name: it.name}; } }
+    return pick && z > 1.5 && far([0, 0, 0]) - bd > 10 ? pick : null;
   }
   // (0.70, B9) The facial hair suggestion, by colour round the mouth and jaw (the face recogniser's guess of 0.63 was
   // dropped when the second judge disagreed). The moustache's place, the chin and the jaw (makeupColours) less the
@@ -5567,14 +5605,17 @@
     return {brow, scores, rgb: mine.rgb.map(v => +v.toFixed(3))};
   }
   const PHOTO_BEARD_SUGGEST = true;
-  function suggestBeard(m, sex, age) {
+  function suggestBeard(m, sex, age, custom = null) {
     const T = BEARD_SEEN;
     if (!(PH.beardSuggest ?? PHOTO_BEARD_SUGGEST) || !T?.bare || sex !== "m" || !["Adult", "Elder"].includes(age) || !T.areas.every(r => m?.[r])) return "";
     const f = T.areas.flatMap(r => m[r]), d = f.map((v, i) => v - T.bare[i]), tone = m.skin[0] > 68 ? 1 : m.skin[0] > 60 ? 2 : m.skin[0] > 47 ? 3 : 4;
     const far = q => Math.sqrt(d.reduce((t, v, i) => t + (i % 4 === 0 ? 0.25 : 1) * (v - q[i]) ** 2, 0));
     let best = "", bd = far(d.map(() => 0)) - 5;
     for (const [b, tab] of Object.entries(T.seen)) for (const [k, q] of Object.entries(tab)) if (k.startsWith(tone + "|")) { const x = far(q); if (x < bd) { bd = x; best = b; } }
-    return best;
+    const M = (PH.customSuggest ?? PHOTO_CUSTOM_SUGGEST) && lookModel(custom).beard?.[tone];
+    let cbd = bd - 5, pick = best;   // (a custom one 5 units closer than the game's best, or than None)
+    if (M) for (const kind of ["beard", "stubble"]) for (const it of custom.makeup?.[kind] || []) if (it.areas) { const x = far(lookBeard(M, it.areas)); if (x < cbd) { cbd = x; pick = {cmk: it.id, kind, name: it.name}; } }
+    return pick;
   }
   // (0.70c, B8) What glasses leave in a photo: edges across the nose's bridge (the glasses' bridge), in the band round
   // each eye below and beside it (the rims; above it the brow has edges of its own), and how dark the eyes are against
@@ -6913,10 +6954,10 @@
           ph.spec = {name: ph.spec?.name || ph.raw || "A photo Sim", sex, age: ph.age, fit: {}, tone: col.tone, eye: col.eye, brow: "combed", hair: col.hair, style: "", sname: "", outfit: "", oname: "", ...col.custom};
           if (!MAKEUP) await makeupTable();
           if (n !== ph.run) return;
-          const lip = suggestLipstick(makeupColours(ph.src, ph.L), sex, ph.age);   // (0.70: lipstick, when the photo clearly shows some)
-          if (lip) ph.spec.makeup = {lipstick: lip};
-          const beard = suggestBeard(makeupColours(ph.src, ph.L), sex, ph.age);   // (0.70: facial hair, when the jaw clearly shows some)
-          if (beard) ph.spec.beard = beard;
+          const lip = suggestLipstick(makeupColours(ph.src, ph.L), sex, ph.age, custom);   // (0.70: lipstick, when the photo clearly shows some)
+          if (lip?.cmk) ph.spec.cmk = {...(ph.spec.cmk || {}), lipstick: lip.cmk}; else if (lip) ph.spec.makeup = {lipstick: lip};   // (Phase 4b: or a custom one)
+          const beard = suggestBeard(makeupColours(ph.src, ph.L), sex, ph.age, custom);   // (0.70: facial hair, when the jaw clearly shows some)
+          if (beard?.cmk) ph.spec.cmk = {...(ph.spec.cmk || {}), [beard.kind]: beard.cmk}; else if (beard) ph.spec.beard = beard;
           if (!ACC) await accTable();
           const gl = await glassesFrom(ph.src, ph.L).catch(er => { console.warn("glasses:", er); return null; });   // (0.70c: offered once ticked)
           if (n !== ph.run) return;
@@ -12312,7 +12353,7 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {set photoBrowPick(v) { PH.browPick = v; }, browPatch, photoBrow, get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoEyeSpan(v) { PH.eyeSpan = v; }, set photoAvgOverride(v) { PH.avgOverride = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.simsStyle = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoCustomSkinMinL(v) { PH.customSkinMinL = v; }, set photoMoreW(v) { PH.moreW = v; }, set photoDepthW(v) { PH.depthW = v; }, set photoYawSign(v) { PH.yawSign = v; }, set photoMoreExpr(v) { PH.moreExpr = v; }, set photoMoreQ(v) { PH.moreQ = v; }, set photoShineWB(v) { PH.shineWB = v; }, set photoHairMid(v) { PH.hairMid = v; }, set photoHairMidLo(v) { PH.hairMidLo = v; }, set photoHairMidHi(v) { PH.hairMidHi = v; }, set photoHairMidTable(v) { GAME_HAIR_LAB_MID = v; }, set photoRefMode(v) { PH.refMode = v; }, set photoColourLead(v) { PH.colourLead = v; }, set photoLitTones(v) { PH.litTones = v; }, litTones, set photoSexW(v) { PH.sexW = v; }, set photoSexGuess(v) { PH.sexGuess = v; }, guessSex, set photoShineK(v) { PH.shineK = v; }, set photoMoreQW(v) { PH.moreQW = v; }, set photoHairTurnSign(v) { PH.hairTurnSign = v; }, get photoViews() { return PH.views; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, get photoStyle() { return PH.open?.spec?.style || ""; }, get photoHshape() { return PH.open?.spec?.hshape || null; }, get photoSpec() { return PH.open?.spec ? JSON.parse(JSON.stringify(PH.open.spec)) : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, copyDialog, musicVideo, addAndSit, cameraPose, poseRest, balanceHint, playMove, holdMove, setSetting, soundDialog, speakerOf, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames, gameDance, gameDanceStop, gdSeedKey, liveParts: {gameStateOf, weatherNow, gdSkill, tiredFace, gameLights, gameSky, lightUp, playedHousehold, set live(v) { LV.got = v; LV.at = performance.now(); }, fadeReset() { GS.at = 0; GS.seen = null; }}, gameDanceClip: (i, name, mirror) => gdClip(S.actors[i], name, mirror),
+  window.StudioScene = {set photoBrowPick(v) { PH.browPick = v; }, browPatch, photoBrow, get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoEyeSpan(v) { PH.eyeSpan = v; }, set photoAvgOverride(v) { PH.avgOverride = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.simsStyle = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoCustomSkinMinL(v) { PH.customSkinMinL = v; }, set photoMoreW(v) { PH.moreW = v; }, set photoDepthW(v) { PH.depthW = v; }, set photoYawSign(v) { PH.yawSign = v; }, set photoMoreExpr(v) { PH.moreExpr = v; }, set photoMoreQ(v) { PH.moreQ = v; }, set photoShineWB(v) { PH.shineWB = v; }, set photoHairMid(v) { PH.hairMid = v; }, set photoHairMidLo(v) { PH.hairMidLo = v; }, set photoHairMidHi(v) { PH.hairMidHi = v; }, set photoHairMidTable(v) { GAME_HAIR_LAB_MID = v; }, set photoRefMode(v) { PH.refMode = v; }, set photoColourLead(v) { PH.colourLead = v; }, set photoLitTones(v) { PH.litTones = v; }, litTones, set photoSexW(v) { PH.sexW = v; }, set photoSexGuess(v) { PH.sexGuess = v; }, guessSex, set photoShineK(v) { PH.shineK = v; }, set photoMoreQW(v) { PH.moreQW = v; }, set photoHairTurnSign(v) { PH.hairTurnSign = v; }, get photoViews() { return PH.views; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoCustomSuggest(v) { PH.customSuggest = v; }, lookModel, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, get photoStyle() { return PH.open?.spec?.style || ""; }, get photoHshape() { return PH.open?.spec?.hshape || null; }, get photoSpec() { return PH.open?.spec ? JSON.parse(JSON.stringify(PH.open.spec)) : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, copyDialog, musicVideo, addAndSit, cameraPose, poseRest, balanceHint, playMove, holdMove, setSetting, soundDialog, speakerOf, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames, gameDance, gameDanceStop, gdSeedKey, liveParts: {gameStateOf, weatherNow, gdSkill, tiredFace, gameLights, gameSky, lightUp, playedHousehold, set live(v) { LV.got = v; LV.at = performance.now(); }, fadeReset() { GS.at = 0; GS.seen = null; }}, gameDanceClip: (i, name, mirror) => gdClip(S.actors[i], name, mirror),
     skinMarks, marksOnHead, set photoMarkSet(v) { PH.markSet = v; }, set photoMarksFind(v) { PH.marksFind = v; }, set photoMarksOn(v) { PH.marksOn = v; }, set photoHairFringe(v) { PH.hairFringe = v; }, set photoHairSide(v) { PH.hairSide = v; }, set photoHairCrown(v) { PH.hairCrown = v; }, set photoHairTol(v) { PH.hairTol = v; }, set photoLookW(v) { PH.lookW = v; }, set photoLookLab(v) { PH.lookLab = v; },   // (Phase 2, 2.5: the skin marks exam)
     closestOutfits: (src, faces, sex, age = "Adult", say) => closestOutfits({src, faces, pick: 0, age, spec: {sex}}, say),   // (Phase 2, 2.4: the clothes exam)
     closestHair: async (cv, L, sex, hair, say, keep) => closestHair(Object.assign(keep || {}, {src: cv, L, spec: {sex, hair}}), await headMap(sex), say),

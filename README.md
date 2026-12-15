@@ -1017,7 +1017,8 @@ Scene poses Sims, babies and pets with the game's own furniture, lots and
 animations, and makes music videos from a video you choose. Create a Sim makes a
 Sim from a photo.
 A photo Sim can wear custom skins, eye and hair colours, make-up, brows and beards
-from your Downloads folder or made in Make for the game, as well as the game's own.
+from your Downloads folder or made in Make for the game, as well as the game's own,
+and the lipstick and facial hair Studio suggests from the photo can be one of them.
 Hairstyles are offered by what the game's files say they are, so Studio's own hair
 colours and Downloads hair with unusual names are in the list. **Check for closer
 matches** on a saved photo Sim looks again with today's choices and shows before and

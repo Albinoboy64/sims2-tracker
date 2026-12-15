@@ -7278,7 +7278,37 @@ def _tex_mean(planner, name, alpha_min=8, inner=None, colourful=0.0):
     return {"rgb": [round(sum(c[k] for c in keep) / n, 1) for k in range(3)], "alpha": round(sum(c[3] for c in keep) / n / 255, 3)}
 
 
-_FACE_INNER = (0.3, 0.45, 0.7, 0.75)   # (where a face texture holds the cheeks and nose: the skin's own colour)
+_FACE_INNER = (0.3, 0.45, 0.7, 0.75)
+# (Phase 4b) Where facial hair shows on a face texture, as the page's upper lip, chin and jaw readings (makeupColours)
+_BEARD_AREAS = ([(0.34, 0.57, 0.66, 0.68)], [(0.34, 0.78, 0.66, 0.93)], [(0.12, 0.45, 0.26, 0.80), (0.74, 0.45, 0.88, 0.80)])
+
+
+def _tex_areas(planner, name, areas=_BEARD_AREAS):
+    """(Phase 4b) A face overlay's colour in each area, for facial hair: [[r, g, b, alpha], ...] with the colour weighted
+    by alpha (sRGB 0-255, 0s where it's bare) and the alpha the mean over every texel in the area, so a sparse stubble
+    reads fainter than a full beard. None if it can't be read."""
+    look = planner._texname(name) if name.startswith("##") else name
+    try:
+        got = planner.tex._load(look, 64, decode=True)
+    except Exception:  # noqa: BLE001 - an odd custom texture is passed over
+        got = None
+    if not got:
+        return None
+    w, h, px = got
+    out = []
+    for boxes in areas:
+        n, sa, sc = 0, 0.0, [0.0, 0.0, 0.0]
+        for x0, y0, x1, y1 in boxes:
+            for y in range(int(y0 * h), max(int(y0 * h) + 1, int(y1 * h))):
+                for x in range(int(x0 * w), max(int(x0 * w) + 1, int(x1 * w))):
+                    o = 4 * (y * w + x)
+                    if o + 3 < len(px):
+                        a = px[o + 3] / 255
+                        n += 1; sa += a
+                        for k in range(3):
+                            sc[k] += a * px[o + k]
+        out.append([round(c / sa, 1) if sa else 0 for c in sc] + [round(sa / n, 3) if n else 0])
+    return out   # (where a face texture holds the cheeks and nose: the skin's own colour)
 
 
 def _rgb_near(rgb, table):
@@ -7355,6 +7385,12 @@ def photo_custom_items(planner, sex="f", age=3):
             got = hair_rgb(hair_parts[guid])
             if got:
                 game["hair"][c] = got
+    # (Phase 4b) the game's lipsticks and facial hair read the same way as custom ones, so the page can learn how a
+    # texture's colour shows on the face from the game's items and judge Downloads and Studio-made ones by it
+    game["lipstick"] = {t: m for t in sorted(photo_makeup().get("lipstick", {})) if (m := _tex_mean(planner, t))}
+    if sex == "m" and age in (3, 4):
+        game["beard"] = {"%s-%s" % (b, c): a for b in PHOTO_BEARDS if b for c in ("black", "brown", "blond", "red", "grey")
+                         if (a := _tex_areas(planner, "%s-%s" % (b, c)))}
     out = {"skin": [], "eye": [], "hair": [], "makeup": {k: [] for k in PHOTO_CUSTOM_KINDS}, "game": game}
     pkgs, skin_pkg = idx.get("pkgs") or [], {}
     for v in (idx.get("skinfaces") or {}).values():
@@ -7383,7 +7419,8 @@ def photo_custom_items(planner, sex="f", age=3):
             m = _tex_mean(planner, got[0])
             if m:
                 made_name = made_item_name(pkgs[v[1]]) if isinstance(v[1], int) and 0 <= v[1] < len(pkgs) else ""
-                out["makeup"][v[3]].append({"id": v[2], "name": made_name or (v[0] or "Custom")[:60], "rgb": m["rgb"], "alpha": m["alpha"], "layer": got[2]})
+                out["makeup"][v[3]].append({"id": v[2], "name": made_name or (v[0] or "Custom")[:60], "rgb": m["rgb"], "alpha": m["alpha"], "layer": got[2],
+                                            **({"areas": a} if v[3] in ("beard", "stubble") and (a := _tex_areas(planner, got[0])) else {})})
     for guid, part in sorted(hair_parts.items()):
         if guid in tones or re.fullmatch(_GAME_GUID, guid) or not re.fullmatch(_GUID, guid):
             continue

@@ -41,6 +41,7 @@ Everything waiting here went out in 7.84 to 7.92 (13 Dec 2026).
   - "Create a Sim: Brows in the photo's colour makes their brows in the photo's brow colour."
   - "Create a Sim: add a mole, freckles, a scar or a birthmark by clicking it in the photo (Extras)."
   - "Create a Sim: Age lines (Extras) draws the game's own age lines, light to strong, on adults and elders."
+  - "Create a Sim: the suggested lipstick and facial hair can now be one from Downloads or made in Studio."
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
