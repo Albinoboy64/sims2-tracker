@@ -63,14 +63,16 @@ class ReleaseToolingTests(TempCase):
     PARKED = ("# Parked\n\n## What's new, ready for the next release\n\n"
               "Lines for `WHATS_NEW` in `index.html` at the next release. Take each off when it's used.\n"
               "Everything waiting here went out in 7.84 to 7.94 (15 Dec 2026).\n\n- Group:\n"
-              '  - "Find online lists the closest."\n  - "A line with \\"quotes\\" in it."\n\n## Next section\nkept\n')
+              '  - "Find online lists the closest."\n  - "A line with \\"quotes\\" in it."\n'
+              "- A plain line, Alt+\u2191 too. (Phase 5 step 7)\n- Ends (in brackets) as it is.\n\n## Next section\nkept\n")
 
     def test_next_version(self):
         self.assertEqual([release.next_version(v) for v in ("7.94", "7.99", "8.00", "10.9")], ["7.95", "8.00", "8.01", "11.0"])
 
     def test_lines_taken_from_parked_and_the_list_emptied(self):
         lines, after = release.take_ready(self.PARKED, "7.95", "16 Dec 2026")
-        self.assertEqual(lines, ["Find online lists the closest.", 'A line with \\"quotes\\" in it.'])
+        self.assertEqual(lines, ["Find online lists the closest.", 'A line with "quotes" in it.',
+                                 "A plain line, Alt+\u2191 too.", "Ends (in brackets) as it is."])
         self.assertIn("Everything waiting here went out in 7.84 to 7.95 (16 Dec 2026).", after)
         self.assertIn("Lines for `WHATS_NEW`", after)
         self.assertNotIn("Find online", after)

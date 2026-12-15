@@ -88,12 +88,19 @@ READY = "## What's new, ready for the next release"
 
 
 def take_ready(parked, ver, when):
-    """(the quoted lines waiting in PARKED's ready list, PARKED with the list emptied)."""
+    """(the lines waiting in PARKED's ready list, PARKED with the list emptied). Lines may be quoted JS strings or
+    plain text; a closing tag such as "(Phase 5 step 7)" is left out."""
     start = parked.index(READY)
     end = parked.find("\n## ", start + len(READY))
     end = len(parked) if end < 0 else end
     body = parked[start + len(READY):end]
-    lines = re.findall(r'^\s*- "(.+)"\s*$', body, re.M)
+    lines = []
+    for item in re.findall(r"^\s*- (.+)$", body, re.M):
+        quoted = re.fullmatch(r'"(.+)"\s*', item)
+        if quoted:   # written as a JS string: back to plain text, add_whats_new quotes it again
+            lines.append(re.sub(r'\\(["\\])', r"\1", quoted.group(1)))
+        elif not item.rstrip().endswith(":"):   # a plain line; "- Group:" headings are skipped
+            lines.append(re.sub(r"\s*\((?:Phase|Part|Step|Group)\b[^()]*\)\s*$", "", item).strip())
     keep = [line for line in body.strip("\n").split("\n") if line.startswith("Lines for ")]
     first = re.search(r"went out in ([0-9.]+) to", body)
     gone = f"Everything waiting here went out in {first.group(1) if first else ver} to {ver} ({when})."
