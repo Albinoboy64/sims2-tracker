@@ -5,6 +5,7 @@ tracker.db*
 *.log
 notes.json*
 data/
+!tests/data/
 backups/
 
 # Built app (published as a release download instead)

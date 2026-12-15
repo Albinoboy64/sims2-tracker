@@ -209,6 +209,12 @@ class GameLoaderRuleTests(TempCase):
         self.assertEqual(p.data(next(e for e in p.entries if e[0] == T_A)), packed)
         self.assertEqual(p.data(next(e for e in p.entries if e[0] == T_B)), data)
 
+    def test_helper_compresses_a_short_match_far_back(self):
+        # Brief 3 found the test helper crashed on a 4-byte match more than 16 KB back (only the 4-byte form reaches
+        # that far, and it needs 5 or more): such matches are now left as literals.
+        data = b"ABCD" + bytes((i * 7 + 3) % 251 for i in range(20000)) + b"ABCDz"
+        self.assertEqual(dbpf.qfs_decompress(helpers_compress(data)), data)
+
     def test_only_the_games_own_compression_list(self):
         data = b"squeezed " * 40
         small = helpers_compress(data)

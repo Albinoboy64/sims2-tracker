@@ -173,6 +173,9 @@ def qfs_compress(data):
         while i + size < n and size < 1028 and data[j + size] == data[i + size]:
             size += 1
         off = i - j - 1
+        if size < 5 and off >= 16384:   # only the 4-byte form reaches this far, and it needs 5 or more
+            i += 1
+            continue
         literals(i)
         plain = i - lit
         if size <= 10 and off < 1024:
