@@ -82,6 +82,18 @@ class SharedReading(TempCase):
         with self.assertRaises(OSError):
             got.stat(os.path.join(self.dl, "gone.package"))
 
+    def test_the_3d_index_lists_paths_as_its_folder_is_spelled(self):
+        """(phase 4.2 speed check) A reading made by the Downloads check with the folder spelled one way mustn't
+        change the 3D index's file list when it asks with another spelling (Windows ignores letter case), or the
+        kept index looks out of date and is read again on the next start."""
+        other = self.dl.upper() if self.dl.upper() != self.dl else self.dl.lower()
+        mine = face3d.Install._cc_packages(self.dl, ccfolder.reading(self.dl, fresh=True))
+        sig = face3d.Install._sig(mine)
+        got = ccfolder.reading(other, fresh=True)   # (the shared reading, spelled the other way)
+        cc = face3d.Install._cc_packages(self.dl, got)
+        self.assertEqual(cc, mine)
+        self.assertEqual(face3d.Install._sig(cc, got), sig)
+
     def test_folders_that_couldnt_be_opened_are_told_in_the_same_place(self):
         failed = []
         with mock.patch.object(os, "walk", lambda top, onerror=None, **k: (onerror(PermissionError(13, "denied", os.path.join(top, "locked"))), iter(()))[1]):

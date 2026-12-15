@@ -70,13 +70,6 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   Also to check (R7, lower risk): plain opens without delete sharing in `hoodversions.copy_tree` (game closed, not
   checked again per file) and Downloads reads in `ccdeps`, `ccscan`, `modchanges.sha256`, `madefiles` (AWARENESS.md part 4).
 
-## Speed check on a big copy (phase 4.2, 13 Dec 2026)
-
-- The Uber-Megahood (HystericalParoxysm, Mod The Sims 301194, about 270 MB, owner's yes 13 Dec) is downloaded and
-  its baseline is in CLAUDE.md. Still to come: a large custom content set for the Downloads check. None found yet
-  from a trusted source with clear terms; the owner is to choose one. Then put it in the scratch copy's
-  `Downloads` and run `tools\speed_check.py` on 7.91 and on main.
-
 ## Sharing from Studio: later (phase 4.3, 13 Dec 2026)
 
 - **Made items from before 7.92** have no recipe kept, so they can't be shared: make them again to share them.

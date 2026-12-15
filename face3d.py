@@ -783,6 +783,12 @@ def install_for(location):
     return discovery.install_for(location)
 
 
+def _inside(path, folder):
+    """True when path is in folder (Windows letter case ignored)."""
+    p, f = os.path.normcase(path), os.path.normcase(folder).rstrip("\\/")
+    return p.startswith(f + os.sep)
+
+
 CC_RECHECK = 120   # seconds: how often a Downloads folder Windows isn't watching is looked at again for new custom content
 
 
@@ -820,7 +826,10 @@ class Install:
         import loadorder
         out = []
         if folder and os.path.isdir(folder):
-            out = [p for p in (got or ccfolder.reading(folder)).files() if p.lower().endswith(".package")]
+            got = got or ccfolder.reading(folder)
+            # (phase 4.2) paths spelled as `folder` is: the shared reading may have been made by another part with the
+            # folder's name in other letter case, and the index's file list (its sig) must match the kept one
+            out = [os.path.join(folder, os.path.relpath(p, got.folder)) for p in got.files() if p.lower().endswith(".package")]
         return sorted(out, key=lambda p: loadorder.key(os.path.relpath(p, folder)))   # (G8 follow-up 2)
 
     @staticmethod
@@ -830,7 +839,7 @@ class Install:
         sig = []
         for p in pkgs:
             try:
-                st = got.stat(p) if got is not None and p.startswith(got.folder) else os.stat(p)
+                st = got.stat(os.path.join(got.folder, os.path.relpath(p, got.folder))) if got is not None and _inside(p, got.folder) else os.stat(p)
                 sig.append([p, st.st_size, int(st.st_mtime)])
             except OSError:
                 pass

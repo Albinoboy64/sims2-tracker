@@ -196,7 +196,14 @@ Before each release (end-of-work plan, phase 4; release.py takes the PC's heavy 
     1.5 s, 1.4 s.
   - A copy of the Legacy user folder (8 neighbourhoods, first E001, no Downloads). Cold: 1.0 s, 11.7 s, 4.3 s,
     7.3 s, 7.9 s. Warm: 1.0 s, 1.1 s, 0.6 s, 2.6 s, 2.2 s.
-  - A large custom content set for the Downloads check is still to come (docs/PARKED.md).
+  - The megahood plus 1,858 test packages (1.5 GB of hair, clothes, make-up and furniture colours, made from the
+    game's own files through Make for the game, each checked by cc_check; kept in
+    `Desktop\Claude\downloads\test-cc-set`, copied into the scratch copy's `Downloads` in Hair, Clothes, Make-up and
+    Objects folders), 15 Dec, main with the fix below. Cold: startup 1.2 s, first neighbourhood 21-32 s, Downloads
+    check 7.2 s, 3D faces 6.9 s, Studio's first lot 6.5 s. Warm: 1.0 s, 1.1 s, 2.9 s, 1.5 s, 1.5 s. 7.91 and 7.92
+    were the same within the spread. It found one slowdown: after phase 5.5's shared Downloads reading, warm 3D
+    faces took 3.5 s, because the 3D index got its file paths spelled as whichever part read the folder first, so
+    its kept copy looked out of date (fixed in `face3d.Install._cc_packages`; test in test_notices).
 
 ## Know-how
 
