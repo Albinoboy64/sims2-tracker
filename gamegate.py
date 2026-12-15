@@ -45,6 +45,9 @@ ROUTES = {"made": "Make for the game", "shared": "a shared item", "savedsim": "a
           "copy": "a copy of your mod list", "extender": "TS2 Extender", "shrink": "smaller textures",
           "online": "an online find", "lot": "the Lot maker"}
 MAX_FILES = 2000              # packages one check looks inside (the rest are counted by size only)
+# Making a Downloads file's textures smaller (texshrink, the Downloads check's Make smaller): off until Sitting A has
+# loaded a shrunk texture in the game. Off, the check and the page are exactly as before; /api/shrink only plans.
+SHRINK_IN_GAME = False
 
 
 def _pow2(n):

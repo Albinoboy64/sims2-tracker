@@ -5545,6 +5545,7 @@ async function ccRefresh(autoStart) {
   let st;
   try { st = await api(`/api/ccscan?instance=${inst}`); } catch (e) { if (!stale()) $("#ccBody").innerHTML = errorCard("Couldn't check your custom content", e, () => ccOpen() && ccRefresh(autoStart)); return; }
   if (stale()) return;
+  ccShrinkOn = !!st.shrink;
   $("#ccTitle").textContent = `Downloads check: ${st.game}`;
   if (st.state === "idle" && autoStart) {
     if (!st.exists) {   // no Downloads folder: game stability still shows
@@ -5873,8 +5874,12 @@ async function ccArchiveClick(e) {
   }
   return false;
 }
-/* A one-click fix for the findings that have an obvious one (it only ever sets files aside; Undo puts them back). */
+/* A one-click fix for the findings that have an obvious one (it only ever sets files aside, or with Make smaller puts
+   in a copy with smaller textures; Undo puts them back). Make smaller shows only once it's switched on (phase 4c). */
+let ccShrinkOn = false;
 function ccFixHtml(f) {
+  if (f.kind === "big_texture" && ccShrinkOn && f.files.length === 1)
+    return `<p class="cc-fix"><button class="btn small" data-cc-shrink="${esc(f.files[0])}" title="A copy with smaller textures; Undo brings the original back">Make smaller</button></p>`;
   if (f.extra?.length) return `<p class="cc-fix"><button class="btn small" data-cc-fix="${esc(JSON.stringify(f.extra))}" data-cc-why="extra copies">Set aside the ${f.extra.length} extra cop${f.extra.length === 1 ? "y" : "ies"}</button></p>`;
   if (["broken", "wrong_game", "sims2pack", "archive", "program", "missing_mesh"].includes(f.kind) && f.files.length)
     return `<p class="cc-fix"><button class="btn small" data-cc-fix="${esc(JSON.stringify(f.files))}" data-cc-why="${esc(CC_KIND[f.kind]?.[0] || f.kind)}">Set ${f.files.length === 1 ? "it" : `all ${f.files.length}`} aside</button></p>`;
@@ -5914,6 +5919,28 @@ async function ccAside(files, why) {
   }
   if (j.stopped) return toast("Stopped. Nothing was moved.");
   toast(`Set aside ${j.moved} file${j.moved === 1 ? "" : "s"}`, false, 9000, {action: {label: "Undo", run: () => ccUndo(true)}});
+  try { await api("/api/ccscan", {instance: ccInst}); } catch {}
+  ccRefresh(false);
+}
+/* (phase 4c) Make smaller: what would change first (read only), then on a yes a copy with smaller textures goes in
+   through the change set, the original kept; Undo brings it back. The game must be closed. */
+const SHRINK_WHY = {big: "very large", odd: "sides not a power of two", "no mips": "no smaller sizes"};
+async function ccShrink(file) {
+  let p;
+  try { p = (await api("/api/shrink", {instance: ccInst, file})).plan; }
+  catch (e) { return toast(couldnt("look at this file's textures", e), true); }
+  if (!p.textures.length) return toast("Nothing in this file needs smaller textures.");
+  const mb = n => (n / 1048576).toFixed(1);
+  const list = p.textures.slice(0, 12).map(t => `<li>${esc(t.name || "texture")}: ${t.width}×${t.height} to ${t.new_width}×${t.new_height} (${esc(SHRINK_WHY[t.why] || t.why)})</li>`).join("")
+    + (p.textures.length > 12 ? `<li>…and ${p.textures.length - 12} more</li>` : "");
+  if (!await ask({title: "Make this file's textures smaller?",
+      html: `<p><b>${esc(file)}</b></p><ul class="ask-list">${list}</ul><p>Its textures go from ${mb(p.bytes_before)} MB to ${mb(p.bytes_after)} MB. The original moves to the tracker's set-aside folder and <b>Undo</b> brings it back. The game must be closed.${p.textures.some(t => t.remade) ? " Some textures have to be made again, which can take a minute or two." : ""}</p>`,
+      ok: "Make smaller"})) return;
+  let j;
+  try { j = await ccBusy("Making the textures smaller…", api("/api/shrink", {instance: ccInst, file, go: true}), false); }
+  catch (e) { return toast(couldnt("make the textures smaller", e), true); }
+  if (!j.done) return toast("Nothing in this file needed smaller textures.");
+  toast("Made smaller", false, 9000, {action: {label: "Undo", run: () => ccUndo(true)}});
   try { await api("/api/ccscan", {instance: ccInst}); } catch {}
   ccRefresh(false);
 }
@@ -6316,6 +6343,8 @@ $("#ccBody").addEventListener("click", async e => {
     const item = keep.closest(".cc-item"), others = [...item.querySelectorAll("[data-cc-keep]")].map(b => b.dataset.ccKeep).filter(x => x !== keep.dataset.ccKeep);
     return ccAside(others, "kept " + keep.dataset.ccKeep);
   }
+  const shrink = e.target.closest("[data-cc-shrink]");
+  if (shrink) return ccShrink(shrink.dataset.ccShrink);
   const fix = e.target.closest("[data-cc-fix]");
   if (fix) return ccAside(JSON.parse(fix.dataset.ccFix), fix.dataset.ccWhy);
   if (e.target.closest("[data-cc-undo]")) return ccUndo();

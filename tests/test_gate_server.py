@@ -6,6 +6,7 @@ import os
 import time
 from unittest import mock
 
+import helpers
 from helpers import TempCase
 
 import gamegate
@@ -15,7 +16,7 @@ import server
 from test_texshrink import levels_for, txtr_bytes
 
 
-class GateServer(TempCase):
+class ServerCase(TempCase):
     def setUp(self):
         super().setUp()
         self.httpd = self.start_server()
@@ -30,6 +31,8 @@ class GateServer(TempCase):
         c.close()
         return out
 
+
+class GateServer(ServerCase):
     def test_material_detail_advice_corrected(self):
         """r9: only textures with smaller sizes and power-of-two sides shrink at Medium; the old words said all."""
         w = server.memory_warning(3800, 4096)
@@ -113,3 +116,61 @@ class GateServer(TempCase):
         self.assertEqual(code, 200)
         self.assertEqual(got["since"]["count"], 1)
         self.assertIn("about 5 MB, which barely moves", got["since"]["gate"]["gauge"]["line"])
+
+
+class MakeSmaller(ServerCase):
+    """(phase 4c item 3) Make smaller in the Downloads check: switched off until a shrunk texture has been tested in
+    the game, and then a copy with smaller textures goes in through the change set, the original kept, with Undo."""
+
+    def setUp(self):
+        super().setUp()
+        self.downloads = os.path.join(self.game, "Downloads")
+        os.makedirs(self.downloads, exist_ok=True)
+        self.path = os.path.join(self.downloads, "odd.package")
+        # 1,000 by 1,000 with no smaller sizes: Material Detail can't shrink it
+        raw = pkgwrite.package_bytes([(0x1C4A276C, 0x1C050000, 1, 0, txtr_bytes("odd_txtr", 1000, 1000, 8,
+                                                                              levels_for(8, 1000, 1000, count=1)))])
+        with open(self.path, "wb") as f:
+            f.write(raw)
+        self.raw = raw
+        p = mock.patch.object(server, "game_start_time", lambda: None)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_off_plans_only(self):
+        self.assertFalse(gamegate.SHRINK_IN_GAME)
+        code, st = self.call("GET", f"/api/ccscan?instance={self.inst}")
+        self.assertEqual(code, 200)
+        self.assertNotIn("shrink", st)   # the page shows no Make smaller
+        code, got = self.call("POST", "/api/shrink", {"instance": self.inst, "file": "odd.package"})
+        self.assertEqual(code, 200)
+        self.assertFalse(got["on"])
+        t = got["plan"]["textures"][0]
+        self.assertEqual((t["new_width"], t["new_height"], t["why"]), (1024, 1024, "odd"))
+        code, got = self.call("POST", "/api/shrink", {"instance": self.inst, "file": "odd.package", "go": True})
+        self.assertEqual(code, 409)
+        self.assertIn("waits for its test in the game", got["error"])
+        with open(self.path, "rb") as f:
+            self.assertEqual(f.read(), self.raw)
+        self.assertIsNone(self.app.changes.status(self.inst))
+        for bad in ({}, {"instance": self.inst}, {"instance": self.inst, "file": "../x.package"},
+                    {"instance": self.inst, "file": "gone.package"}):
+            self.assertEqual(self.call("POST", "/api/shrink", bad)[0], 400)
+
+    def test_on_puts_in_a_smaller_copy_with_undo(self):
+        with mock.patch.object(gamegate, "SHRINK_IN_GAME", True):
+            self.assertTrue(self.call("GET", f"/api/ccscan?instance={self.inst}")[1]["shrink"])
+            with mock.patch.object(server, "game_start_time", lambda: time.time() - 60):
+                code, _ = self.call("POST", "/api/shrink", {"instance": self.inst, "file": "odd.package", "go": True})
+            self.assertEqual(code, 409)   # the game is open: nothing changes
+            code, got = self.call("POST", "/api/shrink", {"instance": self.inst, "file": "odd.package", "go": True})
+        self.assertEqual(code, 200, got)
+        self.assertTrue(got["done"])
+        facts = gamegate.inspect_file(self.path)
+        self.assertEqual([(t["w"], t["h"], t["levels"]) for t in facts["textures"]], [(1024, 1024, 11)])
+        self.assertEqual(gamegate.written_problems(facts), [])
+        incoming = os.path.join(self.app.watcher.data_dir, "Custom Content Changes", "_incoming")
+        helpers.wait_for(lambda: not os.listdir(incoming), "the working copy removed")
+        self.app.changes.undo(self.inst)
+        with open(self.path, "rb") as f:
+            self.assertEqual(f.read(), self.raw)

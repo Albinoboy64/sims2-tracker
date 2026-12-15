@@ -69,6 +69,7 @@ import gamechanges
 import dbpf
 import gamegate
 import playcheck
+import texshrink
 import helpdetails
 import updater
 from db import AGE_ORDER, RULES, Store
@@ -3658,6 +3659,7 @@ class Handler(BaseHTTPRequestHandler):
         return 200, {"game": inst.get("label") or os.path.basename(inst["path"]), "folder": folder,
                      "exists": os.path.isdir(folder), "game_mods": self._first_born(location=inst["path"]),
                      "deep_available": ccscan.deep_available(),
+                     **({"shrink": True} if gamegate.SHRINK_IN_GAME else {}),   # (phase 4c: Make smaller, once tested)
                      **{k: v for k, v in job.items() if k != "stop"},
                      **({"elapsed": round(time.time() - job["started"], 1)} if job.get("state") == "running" and job.get("started") else {})}
 
@@ -3747,6 +3749,63 @@ class Handler(BaseHTTPRequestHandler):
         peak = memory_peak(self.store, face3d.install_for(user_dir)) if user_dir else None
         return gamegate.check(route, facts, peak=peak, reduction=gamegate.material_detail(user_dir) if user_dir else None,
                               skip=frozenset(skip), names=names)
+
+    def _shrink(self, body):
+        """(phase 4c item 3) POST /api/shrink {instance, file, go}. Without go, read only: what making the file's
+        textures smaller would do (texshrink.plan with odd=True: too big, odd sizes, no smaller sizes) and whether it's
+        switched on. With go, and only once it's switched on (gamegate.SHRINK_IN_GAME, after a shrunk texture has
+        been tested in the game) and with the game closed: a smaller copy is made in the tracker's own folder, read
+        back by the gate, and put in through the change set (modchanges.install), which keeps the original; Undo
+        brings it back. One change to a Downloads folder at a time."""
+        inst_id, rel = body.get("instance"), body.get("file")
+        if not isinstance(inst_id, int) or not isinstance(rel, str):
+            return self._send(400, {"error": "bad request"})
+        inst, folder = self._cc_folder(inst_id)
+        if not inst:
+            return self._send(404, {"error": "That game folder isn't known to the tracker."})
+        full = ccscan.file_in(folder, rel)
+        if not full or not full.lower().endswith(".package"):
+            return self._send(400, {"error": "That file isn't in the Downloads folder any more. Check again first."})
+        rel = os.path.relpath(full, os.path.realpath(folder))
+        if not body.get("go"):
+            try:
+                got = texshrink.plan(full, odd=True)
+            except (OSError, dbpf.Damaged, texshrink.CantShrink) as e:
+                return self._send(400, {"error": friendly(e, "look at this file's textures")})
+            return self._send(200, {"plan": got, "on": gamegate.SHRINK_IN_GAME})
+        if not gamegate.SHRINK_IN_GAME:
+            return self._send(409, {"error": "Couldn't make the textures smaller: this waits for its test in the game. "
+                                             "Nothing was changed."})
+        if self.watcher.game_running or game_start_time() is not None:
+            return self._send(409, {"error": game_open_error()})
+        with self.app.ccjob_lock:
+            if inst_id in self.app.mods_jobs:
+                return self._send(409, {"error": "The tracker is already changing this Downloads folder. Wait for it to finish."})
+            self.app.mods_jobs[inst_id] = {"stop": False}
+        key = f"mods:{inst_id}"
+        incoming = os.path.join(self.watcher.data_dir, modchanges.ROOT_NAME, "_incoming")
+        work = None
+        try:
+            self.app.progress[key] = {"pct": None, "text": "Making the textures smaller…"}
+            os.makedirs(incoming, exist_ok=True)
+            work = tempfile.mkdtemp(prefix="shrink-", dir=incoming)
+            out = os.path.join(work, os.path.basename(full))
+            got = texshrink.shrink(full, out, odd=True)
+            if not got["textures"]:
+                return self._send(200, {"done": False, "plan": got})
+            gate = self._gate_for(inst_id, "shrink", [(rel, out)], replaced=[full])
+            if not gate["ok"]:
+                return self._send(400, {"error": f"Couldn't make the textures smaller: {gate['problems'][0]}. Nothing was changed."})
+            done = self.app.changes.install(inst_id, folder, out, rel, "textures made smaller")
+            return self._send(200, {"done": True, "plan": got, "installed": [done]})
+        except (OSError, ValueError, dbpf.Damaged, texshrink.CantShrink) as e:
+            return self._send(400, {"error": friendly(e, "make the textures smaller")})
+        finally:
+            self.app.progress.pop(key, None)
+            if work:
+                shutil.rmtree(work, ignore_errors=True)
+            with self.app.ccjob_lock:
+                self.app.mods_jobs.pop(inst_id, None)
 
     def _memory_peak(self, qs):
         """(Phase 3.2) GET /api/memorypeak?hood=<key> or ?instance=<id>: {"peak": memory_peak or None} for the game
@@ -4752,6 +4811,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not entry or entry.get("game") != inst_id:
                     return self._send(404, {"error": "That mod isn't in the archive."})
                 return self._send(200, self._gate_for(inst_id, "archive", [(entry["rel"], entry["path"])]))
+            if path == "/api/shrink":   # (phase 4c item 3) a Downloads file's textures made smaller: plan, or go
+                return self._shrink(body)
             if path == "/api/helpdetails":   # (phase 4.1) Copy details for help: the text, shown before it's copied
                 return self._send(200, {"text": self._help_details(str(body.get("error") or "")[:2000], body.get("log", True) is not False)})
             if path == "/api/quit":   # only with this run's token: an older launcher's quit mustn't stop a newer tracker

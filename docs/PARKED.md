@@ -109,6 +109,15 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
     Material Detail is read from `Config\userProps.xml` (research r9b, `gamegate.material_detail`). The crash
     explanation lists every route's changes in the day before (`gamechanges.before`). Research r9 and texshrink disagree
     on format 7 (r9: 2 bytes a pixel; cc_deep's table, which texshrink checks sizes with: 1): the gauge uses r9's.
+  - Texture shrinking (built, item 3, switched off: `gamegate.SHRINK_IN_GAME`). texshrink is core (Studio's
+    `paint.dxt`, `recolour.mip_levels` and `dbpf_write.package_bytes` now import `texcore` and `pkgwrite`, writer
+    fingerprints unchanged), with a QFS compressor beside `dbpf.qfs_decompress`. With odd=True it also makes
+    odd-sized textures the nearest power of two (at most 1,024) and gives mip-less ones every smaller size. Make
+    smaller sits on the Downloads check's very large texture finding: `/api/shrink` plans (read only) and, once
+    switched on, puts a smaller copy in through `modchanges.install` (original kept, Undo). Switch on only after
+    Sitting A has loaded a shrunk texture in the game. Odd-sized textures under 2,048 have no finding of their own
+    yet: the gate's notes count them ("keep full size whatever Material Detail is set to"); a finding with Make smaller
+    waits for the switch.
   - Check before you play (done, item 5): `playcheck.py`; the good-session record and the page's message.
 
 ## Sharing from Studio: later (phase 4.3, 13 Dec 2026)
