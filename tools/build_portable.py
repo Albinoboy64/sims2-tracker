@@ -866,30 +866,23 @@ def run_tests():
     print("running tests...")
     tests = os.path.join(ROOT, "tests")
     others = sorted(f[:-3] for f in os.listdir(tests) if f.startswith("test_") and f.endswith(".py") and f != "test_page.py")
-    # Seconds each file takes on its own, measured 15 Dec 2026 with the PC otherwise quiet (the 12 Dec figures were
-    # taken beside another project's run and were up to three times too high, so groups looked fuller than they were).
-    # A file not listed counts as half a second. Time a file alone (py -B -m unittest test_x) when it gets much slower.
-    took = {"test_studio": 77.8, "test_reader_fuzz": 29.1, "test_studio_page": 23.4, "test_savedsim": 13.4,
-            "test_storybook_pdf": 11.7, "test_phone": 10.4, "test_safer": 9.7, "test_server": 9.4,
-            "test_recovery": 6.8, "test_tidy": 6.5, "test_notices": 6.2, "test_modchanges": 4.1,
-            "test_writer_prints": 4.0, "test_ccsources": 3.6, "test_modinstall": 3.6, "test_versions": 3.1,
-            "test_texshrink": 3.0, "test_ccscan": 2.9, "test_genetics": 2.7, "test_sims2pack": 2.7,
-            "test_bigfaces": 2.5, "test_modarchive": 2.4, "test_routes": 2.3, "test_stability": 2.3,
-            "test_share": 2.1, "test_ccwriter": 2.0, "test_rotimport": 1.9, "test_a11y_check": 1.8, "test_map": 1.8,
-            "test_past": 1.8, "test_steam": 1.8, "test_bigcc": 1.7, "test_updatecheck": 1.7, "test_backups": 1.5,
-            "test_release": 1.5, "test_rotation": 1.5, "test_games": 1.4, "test_dbpf": 1.3, "test_fixer": 1.3,
-            "test_knownfixes": 1.3, "test_customgames": 1.2, "test_partial": 1.2, "test_face3d": 1.1,
-            "test_gamechanges": 1.1, "test_health": 1.1, "test_pictures": 1.1, "test_quiet": 1.1,
-            "test_timemods": 1.1, "test_build_tables": 1.0, "test_safety": 1.0, "test_saveparts": 1.0,
-            "test_visits": 1.0, "test_cc": 0.9, "test_cc_deep": 0.9, "test_ccdeps": 0.9, "test_discovery": 0.9,
-            "test_goals": 0.9, "test_history": 0.9, "test_likeness": 0.9, "test_onlineonly": 0.9,
-            "test_unplayed": 0.9, "test_anysave": 0.8, "test_export": 0.8, "test_gamemusic": 0.8,
-            "test_lots_above": 0.8, "test_moredata": 0.8, "test_pets": 0.8, "test_robust": 0.8, "test_updater": 0.8,
-            "test_words": 0.8, "test_makeup": 0.7, "test_roomsizes": 0.7, "test_gamemods": 0.6,
-            "test_helpdetails": 0.6, "test_paint": 0.6, "test_photomatch": 0.6, "test_savereader": 0.6,
-            "test_furniture": 0.5, "test_madefiles": 0.5, "test_osm_outline": 0.5, "test_recolour": 0.5,
-            "test_docs": 0.4, "test_live": 0.4, "test_qr": 0.4, "test_challenges": 0.3, "test_gamefocus": 0.3,
-            "test_loadorder": 0.2, "test_probe": 0.2}
+    # Seconds each file takes on its own (measured 12 Dec 2026 with another project's tests running, so a little high;
+    # test_studio was listed at 1 s but takes about two minutes, which put one group past the time limit). A file not
+    # listed counts as half a second. Time a file alone (py -B -m unittest test_x) when it gets much slower.
+    took = {"test_storybook_pdf": 12.7, "test_a11y_check": 6.6, "test_texshrink": 6.5, "test_sims2pack": 4.0, "test_roomsizes": 0.7, "test_osm_outline": 0.6, "test_notices": 43.1, "test_helpdetails": 0.5, "test_share": 4.6, "test_madefiles": 0.1, "test_gamechanges": 0.9, "test_photomatch": 0.2, "test_writer_prints": 5.0, "test_studio": 123.3, "test_studio_page": 46.4, "test_reader_fuzz": 49.0, "test_server": 33.3,
+            "test_phone": 28.6, "test_modchanges": 20.5, "test_savedsim": 19.4, "test_ccscan": 18.2,
+            "test_versions": 16.4, "test_backups": 15.6, "test_modinstall": 15.5, "test_safer": 14.0,
+            "test_recovery": 12.0, "test_tidy": 11.5, "test_live": 11.4, "test_ccsources": 10.9, "test_bigcc": 9.7,
+            "test_anysave": 9.2, "test_bigfaces": 8.7, "test_modarchive": 8.3, "test_past": 6.4, "test_partial": 6.2,
+            "test_dbpf": 6.0, "test_games": 5.5, "test_pictures": 5.4, "test_map": 5.1, "test_rotation": 4.9,
+            "test_ccwriter": 4.8, "test_visits": 4.4, "test_rotimport": 3.9, "test_timemods": 3.8,
+            "test_build_tables": 3.7, "test_quiet": 3.7, "test_genetics": 3.5, "test_customgames": 3.4,
+            "test_ccdeps": 3.2, "test_routes": 3.1, "test_cc": 2.8, "test_history": 2.7, "test_fixer": 2.6,
+            "test_health": 2.6, "test_steam": 2.6, "test_safety": 2.5, "test_goals": 2.4, "test_release": 2.3,
+            "test_unplayed": 2.2, "test_discovery": 2.0, "test_stability": 1.9, "test_updatecheck": 1.9,
+            "test_onlineonly": 1.8, "test_lots_above": 1.7, "test_updater": 1.7, "test_face3d": 1.5,
+            "test_moredata": 1.5, "test_saveparts": 1.5, "test_cc_deep": 1.4, "test_gamemusic": 1.4,
+            "test_pets": 1.4, "test_robust": 1.3, "test_export": 1.1, "test_likeness": 1.0}
     halves = [[], [], [], []]
     for m in sorted(others, key=lambda m: -took.get(m, 0.5)):   # each to the group with the least so far
         min(halves, key=lambda g: sum(took.get(x, 0.5) for x in g)).append(m)
