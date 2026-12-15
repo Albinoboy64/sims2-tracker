@@ -143,3 +143,16 @@ class Loop(TempCase):
         self.assertEqual((got["halves"]["suspects"], got["halves"]["left_out"]), (5, 1))
         self.assertIn(os.path.join("sub", "item1.package"), self.present())
         self.call({"action": "stop"})
+        self.assertFalse(got["halves"]["used"])
+
+    def test_files_a_neighbourhood_uses_searched_when_asked(self):
+        """(4c follow-up) The page's "Also search files your neighbourhoods use": nothing is left out, and the
+        round says so, so the page can warn not to save."""
+        used = {os.path.join("sub", "item1.package"): {"sims": [("Pleasantview", "Bella")], "lots": []}}
+        with mock.patch.object(server.ccdeps, "dependents", return_value=used) as dep:
+            code, got = self.call({"action": "start", "include_used": True})
+        self.assertEqual(code, 200)
+        dep.assert_not_called()
+        self.assertEqual((got["halves"]["suspects"], got["halves"]["left_out"], got["halves"]["used"]), (6, 0, True))
+        self.call({"action": "stop"})
+        self.assertEqual(self.present(), set(self.files))

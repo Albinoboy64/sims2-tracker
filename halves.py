@@ -23,11 +23,13 @@ def key(inst):
     return f"{KEY}{int(inst)}"
 
 
-def start(files, left_out=0, scope="all"):
-    """A new search over `files` (Downloads-relative paths). left_out: files a neighbourhood uses, not searched."""
+def start(files, left_out=0, scope="all", used=False):
+    """A new search over `files` (Downloads-relative paths). left_out: files a neighbourhood uses, not searched.
+    used: the player chose to search those too, so the page warns them not to save while a round is open."""
     suspects = sorted(dict.fromkeys(f for f in files if isinstance(f, str)), key=str.lower)[:MOST]
     return {"suspects": suspects, "round": 0, "aside": [], "confirmed": False, "left_out": int(left_out),
-            "scope": scope, "started": round(time.time()), "set": None, "result": None, "first": len(suspects)}
+            "scope": scope, "started": round(time.time()), "set": None, "result": None, "first": len(suspects),
+            "used": bool(used)}
 
 
 def next_half(state):
@@ -74,4 +76,4 @@ def public(state):
     return {"round": state["round"], "suspects": len(state["suspects"]), "aside": len(state["aside"]),
             "left_out": state["left_out"], "first": state["first"], "rounds_left": rounds_left(state) if state["suspects"] else 0,
             "result": state["result"], "file": state["suspects"][0] if state["result"] == "found" else None,
-            "scope": state["scope"], "started": state["started"]}
+            "scope": state["scope"], "started": state["started"], "used": bool(state.get("used"))}

@@ -122,6 +122,16 @@ class ReaderFuzz(unittest.TestCase):
                 # (about 0.3 s: Windows counts a thread's processor time in 15.6 ms ticks, so a job of a few ticks
                 # can be counted as none on a busy machine)
                 reader_fuzz.timed("slow", lambda: sum(range(20_000_000)))
+            # (4c follow-up) a big neighbourhood's backup gets a limit from its own clean read, not the plain one
+            reader_fuzz.timed("slow but allowed", lambda: sum(range(20_000_000)), cpu_limit=60)
+            folder = os.path.join(self.seeds, "N001")
+            os.makedirs(os.path.join(folder, "Characters"))
+            with open(os.path.join(folder, "N001_Neighborhood.package"), "wb") as f:
+                f.write(self.hood())
+            raw = reader_fuzz.zip_hood(folder, "N001")
+            with mock.patch.object(reader_fuzz.time, "thread_time", side_effect=[0.0, 5.0]):
+                self.assertEqual(self.run_._clean_backup_time("N001", raw), 5.0 * reader_fuzz.BACKUP_SLACK)
+            self.assertEqual(self.run_._clean_backup_time("N001", b"not a zip"), reader_fuzz.CPU_LIMIT)
         finally:
             reader_fuzz.CPU_LIMIT = old
 

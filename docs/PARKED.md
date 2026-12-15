@@ -11,6 +11,9 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 7.93 (15 Dec 2026).
 
+- Phase 4c follow-up:
+  - "Find the troublemaker can also search files your neighbourhoods use, as long as you don't save while it runs."
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;
@@ -99,7 +102,8 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
     waits for the switch.
   - Find the troublemaker by halves (done, item 4): `halves.py`, `/api/halves`, the Downloads check's box. One
     problem file is assumed; two that each cause it would end on one of them. Files a neighbourhood uses are left
-    out (the page doesn't yet offer to include them, though `/api/halves` takes include_used).
+    out unless the player ticks Also search files your neighbourhoods use (include_used), and then each round
+    says not to save until it ends.
   - Report a problem and Send this crash (done, item 7): `report.py` builds docs/report-format.md's format 1 from
     Copy details' gathering (helpdetails), the player's line and, for a crash, its explanation; the page shows it
     whole and sends only on Send (POST from Python, 20 s). `report.RELAY_URL` is empty until the owner sets up the

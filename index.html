@@ -5986,11 +5986,12 @@ function ccHalvesHtml() {
   const h = ccHalves;
   if (!h) return `<p class="hint cc-halves-start">Something wrong in the game that the check doesn't explain? <button class="btn small" data-halves="start">Find the troublemaker</button></p>`;
   const left = h.left_out ? ` ${h.left_out} file${h.left_out === 1 ? "" : "s"} your neighbourhoods use ${h.left_out === 1 ? "wasn't" : "weren't"} searched.` : "";
+  const unsaved = h.used && !h.result ? " Files your neighbourhoods use are in this search, so don't save until it ends." : "";
   if (h.result === "found") return `<div class="banner cc-changes" role="status">${ic("info")} <div><b>Found it: ${esc(h.file)}.</b> The problem went away when this file was set aside. Everything is back in Downloads.${left}`
     + `<div class="cc-change-btns"><button class="btn small primary" data-cc-fix="${esc(JSON.stringify([h.file]))}" data-cc-why="the troublemaker">Set it aside</button><button class="btn small" data-halves="stop">Done</button></div></div></div>`;
   if (h.result === "not_here") return `<div class="banner cc-changes" role="status">${ic("info")} <div><b>It isn't one of these files.</b> The problem still happened with each of them set aside, so it's probably something else, such as a game mod, a save or the game itself. Everything is back in Downloads.${left}`
     + `<div class="cc-change-btns"><button class="btn small" data-halves="stop">Done</button></div></div></div>`;
-  return `<div class="banner cc-changes" role="status">${ic("info")} <div><b>Finding the troublemaker: round ${h.round + 1}.</b> ${h.aside.toLocaleString()} of ${h.suspects.toLocaleString()} suspect files ${h.aside === 1 ? "is" : "are"} set aside, kept safe in the tracker's folder. Play until you'd expect the problem, close the game, then say what happened. About ${h.rounds_left} round${h.rounds_left === 1 ? "" : "s"} left.${left}`
+  return `<div class="banner cc-changes" role="status">${ic("info")} <div><b>Finding the troublemaker: round ${h.round + 1}.</b> ${h.aside.toLocaleString()} of ${h.suspects.toLocaleString()} suspect files ${h.aside === 1 ? "is" : "are"} set aside, kept safe in the tracker's folder. Play until you'd expect the problem, close the game, then say what happened. About ${h.rounds_left} round${h.rounds_left === 1 ? "" : "s"} left.${left}${unsaved}`
     + `<div class="cc-change-btns"><button class="btn small" data-halves="still">It still happens</button><button class="btn small" data-halves="gone">It's gone</button><button class="btn small" data-halves="stop">Stop: put everything back</button></div></div></div>`;
 }
 async function ccHalvesDo(what) {
@@ -5998,9 +5999,11 @@ async function ccHalvesDo(what) {
   if (what === "still" || what === "gone") body.still = what === "still";
   if (what === "start") {
     if (!await ask({title: "Find the troublemaker?",
-        html: `<p>The tracker sets half of your Downloads files aside. You play, close the game and say whether the problem still happens; then it halves again. About ten rounds find one file in a thousand.</p><p>Files your neighbourhoods use stay in. Nothing is deleted, and Stop puts everything back. The game must be closed.</p><p><label><input type="checkbox" id="halvesNew"> Only files added since your last game without a crash</label></p>`,
+        html: `<p>The tracker sets half of your Downloads files aside. You play, close the game and say whether the problem still happens; then it halves again. About ten rounds find one file in a thousand.</p><p>Files your neighbourhoods use stay in. Nothing is deleted, and Stop puts everything back. The game must be closed.</p><p><label><input type="checkbox" id="halvesNew"> Only files added since your last game without a crash</label></p>`
+          + `<p><label><input type="checkbox" id="halvesUsed"> Also search files your neighbourhoods use</label><br><span class="hint">While those are set aside, don't save: Sims and lots would lose what they use.</span></p>`,
         ok: "Start"})) return;
     body.scope = $("#halvesNew")?.checked ? "new" : "all";
+    if ($("#halvesUsed")?.checked) body.include_used = true;
   }
   if (what === "stop" && ccHalves && !ccHalves.result && !await ask({title: "Stop and put everything back?", ok: "Stop", html: "<p>Every file set aside for the search goes back into Downloads. The game must be closed.</p>"})) return;
   let r;

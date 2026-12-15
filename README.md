@@ -842,7 +842,9 @@ shows its description, and Lots shows the neighbourhood's own story.
   half of your Downloads files aside (or only those added since your last game
   without a crash), you play, close the game and say whether the problem still
   happens, and it halves again. About ten rounds find one file in a thousand.
-  Files your neighbourhoods use stay in, and Stop puts everything back. If the
+  Files your neighbourhoods use stay in unless you tick **Also search files your
+  neighbourhoods use** (then don't save until the search ends, or Sims and lots
+  lose what they use), and Stop puts everything back. If the
   problem still happens with every file set aside in turn, it says it isn't one
   of them.
   **Set aside** (on any file, or one click for the obvious fixes: extra

@@ -43,6 +43,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 CPU_LIMIT = 2.0      # processor seconds for one reader on one damaged file
+BACKUP_SLACK = 2.0   # a damaged backup may take this many times its clean read and unpack together
 HANG_LIMIT = 30.0    # clock seconds: only to catch a hang (a busy PC can be slow, so this is loose)
 EXTREMES = (0, 1, 0x60, 0x7FFFFFF, 0x7FFFFFFF, 0x80000000, 0xFFFFFFF0, 0xFFFFFFFF)
 
@@ -154,9 +155,9 @@ class Finding(Exception):
     pass
 
 
-def timed(what, fn, allowed=()):
+def timed(what, fn, allowed=(), cpu_limit=None):
     """Run fn() on its own thread: a Finding if it raises something its callers don't catch, takes more than
-    CPU_LIMIT processor seconds, or doesn't finish (a hang)."""
+    CPU_LIMIT processor seconds (or `cpu_limit`), or doesn't finish (a hang)."""
     got = {}
 
     def go():
@@ -180,7 +181,7 @@ def timed(what, fn, allowed=()):
         mine = [f for f in where if os.path.abspath(f.filename).startswith(ROOT)] or where
         at = f" (at {os.path.relpath(mine[-1].filename, ROOT)}:{mine[-1].lineno})" if mine else ""
         raise Finding(f"{what}: {type(e).__name__}: {str(e)[:200]}{at}")
-    if got["cpu"] > CPU_LIMIT:
+    if got["cpu"] > (cpu_limit or CPU_LIMIT):
         raise Finding(f"{what}: took {got['cpu']:.1f} processor seconds")
     return got.get("value")
 
@@ -250,14 +251,16 @@ def check_hood(folder):
         sims2data.CHARACTERS.forget(folder)
 
 
-def check_backup(zip_path, work, code):
+def check_backup(zip_path, work, code, cpu_limit=None):
+    """cpu_limit: a big neighbourhood's backup takes seconds to read even undamaged, so its limit is set from its
+    clean read (Run.backups); a damaged copy taking much longer than that is still a finding."""
     import hoodversions
     import savebackup
-    timed("savebackup.read_backup", lambda: savebackup.read_backup(zip_path, work), (ValueError, zipfile.BadZipFile))
+    timed("savebackup.read_backup", lambda: savebackup.read_backup(zip_path, work), (ValueError, zipfile.BadZipFile), cpu_limit)
     dst = os.path.join(work, "out", code)
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     try:
-        timed("hoodversions.extract_backup", lambda: hoodversions.extract_backup(zip_path, dst), (ValueError, zipfile.BadZipFile))
+        timed("hoodversions.extract_backup", lambda: hoodversions.extract_backup(zip_path, dst), (ValueError, zipfile.BadZipFile), cpu_limit)
     finally:
         shutil.rmtree(os.path.dirname(dst), ignore_errors=True)
 
@@ -514,16 +517,34 @@ class Run:
             shutil.rmtree(os.path.join(self.tmp, f"c{self.n}"), ignore_errors=True)
 
     def backups(self, seeds, cases):
-        """`seeds`: [(code, zip bytes)]."""
+        """`seeds`: [(code, zip bytes)]. Each seed's limit is BACKUP_SLACK times its clean read and unpack (at least
+        CPU_LIMIT), measured once here."""
+        limits = [self._clean_backup_time(code, raw) for code, raw in seeds]
         for k in range(cases):
             code, raw = seeds[k % len(seeds)]
             bad = mutate(raw, self.rnd)
+            limit = limits[k % len(seeds)]
 
             def go():
                 p = self._write("backup.zip", bad)
-                check_backup(p, os.path.dirname(p), code)
+                check_backup(p, os.path.dirname(p), code, limit)
             self._case("backup", go)
             shutil.rmtree(os.path.join(self.tmp, f"c{self.n}"), ignore_errors=True)
+
+    def _clean_backup_time(self, code, raw):
+        import hoodversions
+        import savebackup
+        p = self._write("clean.zip", raw)
+        work = os.path.dirname(p)
+        t0 = time.thread_time()
+        try:
+            savebackup.read_backup(p, work)
+            hoodversions.extract_backup(p, os.path.join(work, "out", code))
+        except Exception:  # noqa: BLE001 - a seed that doesn't read cleanly gets the plain limit
+            return CPU_LIMIT
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+        return max(CPU_LIMIT, BACKUP_SLACK * (time.thread_time() - t0))
 
     def live(self, seeds, cases):
         """`seeds`: {file name in TS2Tracker: bytes}; each case damages one of them."""

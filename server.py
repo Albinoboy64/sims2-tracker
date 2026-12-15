@@ -3871,7 +3871,7 @@ class Handler(BaseHTTPRequestHandler):
             left, files = len(files) - len(kept), kept
         if not files:
             return 409, {"error": "There are no files to search" + (": your neighbourhoods use all of them." if left else ".")}
-        return halves.start(files, left, scope)
+        return halves.start(files, left, scope, used=body.get("include_used") is True)
 
     def _shrink(self, body):
         """(phase 4c item 3) POST /api/shrink {instance, file, go}. Without go, read only: what making the file's
