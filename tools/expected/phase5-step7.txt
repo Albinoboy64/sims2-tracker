@@ -1,0 +1,8 @@
+# app_regress expected differences: Phase 5 step 7 (layout and merges). Written before the run. Format: <glob> <reason>.
+#
+# Today is a page of its own with new parts: How your game is doing (the health card), Since you last played, and on a
+# new copy (the record starts from a fresh data folder) Start here. Challenges gained - and + for counted items.
+saves:*/page.tracker/today/* Today as a page: health card, since you last played, Start here, challenge counts
+#
+# Nothing else should change: the duplicate merges (D2-D17) keep what each reader and helper answers, dates are
+# written as before (vDate), and the side bar and tours aren't part of the record.
