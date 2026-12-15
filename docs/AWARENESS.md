@@ -308,7 +308,11 @@ them now. What the existing parts already have that the Lot maker could use is l
 
 ### 3c. Proposals for the layout step (players would see these; agree with the owner first)
 
-None of these is built. Each says what changes on screen and where the knowledge comes from.
+All of these were agreed by the owner (15 Dec 2026) and built in Phase 5 step 7. Each says what changes on screen
+and where the knowledge comes from. As built: P6 names the mod from the kept Downloads check or its file name (the
+known mods list has no hair or clothes); P18 lists made items from friends' shared files, as everything made in Make
+for the game goes in when it's made; P14 only offers to leave the missing Sims out; P15 fills in only a crash dump,
+as the game's own reports say where they were.
 
 | # | Proposal | From → to | What the player would see |
 |---|---|---|---|

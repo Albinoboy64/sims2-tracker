@@ -227,7 +227,7 @@ While you play a lot, the top bar shows a button with the household's name:
 click it to open that household, switching neighbourhood first if needed. In the
 table, that household is highlighted with a **Playing now** tag (since 7.44).
 
-**Main screen**, at the top of the side bar, closes whatever is open and goes back
+**Sims**, at the top of the side bar, closes whatever is open and goes back
 to the table. Clicking a side bar button a second time (or pressing its key again)
 closes what it opened, and **Esc** closes one thing at a time.
 
@@ -490,7 +490,8 @@ shows its description, and Lots shows the neighbourhood's own story.
 - **Family tree:** grandparents down to grandchildren, opening on the last
   Sim you looked at; each card's **⋯** opens, centres, shows life stages or marks
   the heir. Switch to **👑 Legacy**, pick a founder and see every generation, mark
-  each generation's heir, and save the tree as a picture.
+  each generation's heir, and save the tree as a picture. **Pose in Scene** sets
+  out the family shown together in Studio's Scene, or a legacy's heirs in a row.
 - **Relationships:** couples first, then crushes, love triangles, best
   friends, enemies and Sims without friends, with jump chips, a household filter,
   Their children (in Babies) for each couple and Find a partner for Sims with no friends.
@@ -878,7 +879,8 @@ shows its description, and Lots shows the neighbourhood's own story.
   closed. Nothing is deleted. Before the first change the tracker records every
   file in Downloads (and so its load order); **Undo** puts everything back
   exactly as it was and checks it. Files your neighbourhoods use need a second,
-  clear yes. When you close the game after a change, the tracker asks whether
+  clear yes, and Set aside names any photo Sim wearing a file's hair or clothes.
+  If Downloads changes after a check, the check says so, with **Check again**. When you close the game after a change, the tracker asks whether
   everything worked: yes empties the set-aside folder, no puts everything back (or it
   asks again next time). Emptying it only sends a file to the Recycle Bin if its
   Mod The Sims page still offers it; anything that can't be downloaded again
@@ -998,7 +1000,10 @@ each version and backup is kept.
 - **Phone view** (in Settings, off until you turn it on): your households
   (in rotation order, with who's up next and when each last played), birthdays
   and the Timeline (grouped by save, game events in plain words), on a phone or
-  tablet on the same Wi-Fi as your PC. If the PC can't be reached for a moment,
+  tablet on the same Wi-Fi as your PC. Households start with Today: up next,
+  birthdays in the next 3 days, a recent crash and when the neighbourhood was
+  last backed up. While you play, an **On the lot now** tab shows who's on the
+  lot with their mood and needs, from the Live link's reading on the PC. If the PC can't be reached for a moment,
   the phone keeps showing what it last had and says so. A phone left open
   doesn't keep the tracker running: it still closes by itself once no window is
   open on the PC (since 6.99). To open it, point the phone's camera at the QR code in
@@ -1088,12 +1093,18 @@ Scene, **Save picture** then **Add to my video** turns the timeline, what's
 playing (a dance, a move, an interaction) or a still picture into a clip. In
 Videos, **Add…** brings in saved scenes, music videos, your own MP4 and MOV
 videos (phone videos either way up; up to 400 MB and 10 minutes each), pictures,
-titles, the game's music and your own songs. Drag clips to put them in order, drag their ends
+titles, the game's music and your own songs. **From the Timeline** turns a Sim's
+or household's events (or a legacy's heirs) into title cards. Drag clips to put them in order, drag their ends
 to trim them, and pick how each one joins the last (a cross-fade by default, or a
 cut, a fade through black or white, or a slide). Pictures can drift or zoom
 slowly, titles go over the picture, and the music fades in and out. **Make the
 video** saves one MP4, made in the page; a long one can be stopped and carried on
-later. Videos are kept in the tracker's data folder, never in the game. A few things write into the game, each only when you click,
+later. Videos are kept in the tracker's data folder, never in the game, and show
+on the pages of the Sims in them (Remove takes one off a Sim's page, with Undo).
+Songs you put on the game's radio come first in Scene's music, and a finished
+music video's song can go onto the radio the same way. Scene's setting can be an
+Album photo, and a scene with Sims this version of the neighbourhood doesn't have
+says so and can leave them out. A few things write into the game, each only when you click,
 with the game closed, and each with Undo:
 
 - a photo Sim saved into the game's `SavedSims` folder;
@@ -1362,7 +1373,11 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 - **Game stability** reads only what the game leaves behind. Graphics memory comes from the log the game rewrites
   each time it starts, so it shows the last start. Crashes come from the game's own crash reports
   (`Logs\Sims2Exception <date>.txt`) and, on the Legacy Collection, which writes no such reports, from its crash
-  dumps. A crash dump doesn't say which neighbourhood or lot was open, only how long the game had been running.
+  dumps. A crash dump doesn't say which neighbourhood or lot was open, only how long the game had been running;
+  with the Live link in, the lot visit it saw going on when the game stopped fills that in (not one a later lot or
+  game start ended, and not one begun over 12 hours before). When the neighbourhood is known, the explanation says
+  what the Save check found there and offers the newest backup made before the crash, which opens in Versions &
+  backups with Restore's usual confirm.
   On this PC the Legacy Collection's crash dumps showed the same place nine times, each time when a test session
   ended, so the game may be crashing as it closes. That can't be told for sure from the dump, so the tracker
   doesn't say it. Object error logs are only written with cheats on. None have been seen yet, so the tracker
