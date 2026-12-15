@@ -37,7 +37,7 @@ back. The app side (Phase 4c) builds to this; the relay's tests check the relay 
 |---|---|---|---|---|
 | `format` | number | yes | exactly `1` | Anything else is refused. |
 | `client_id` | text | yes | 16-64 characters | Letters, digits, `-` and `_` only. Made once per install at random and kept; never a name, email or machine id. Used only, hashed, for the daily limit. |
-| `version` | text | yes | | The tracker's `VERSION`, such as `7.93` (digits and dots, and one optional lower-case letter at the end, as `0.73b`). Goes in the issue title and a `v7.93` label. |
+| `version` | text | yes | | The tracker's `VERSION`, such as `7.93` (digits and dots, and one optional lower-case letter at the end, as `0.73b`). Goes in the issue title (no labels). |
 | `windows` | text | yes | 100 | May be empty. |
 | `editions` | list of text | yes | 10 items, 60 each | May be empty. Extra items are dropped. |
 | `studio` | true or false | yes | | Whether Studio is on. |

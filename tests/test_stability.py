@@ -758,6 +758,20 @@ class Route(unittest.TestCase):
             self.call("GET", f"/api/stability?instance={self.case.inst}")
         self.assertEqual(held, [False])
 
+    def test_send_this_crash_puts_the_explanation_in_the_report(self):
+        """(phase 4c item 7) Send this crash: the report carries the crash explanation and the stability line."""
+        code, got = self.call("POST", "/api/report", {"action": "preview", "summary": "The game crashed",
+                                                      "instance": self.case.inst, "crash": self.crash})
+        self.assertEqual(code, 200)
+        r = got["report"]
+        self.assertIn("The game stopped", r["crash"])
+        self.assertIn("Likely: it most likely ran out of memory.", r["crash"])
+        self.assertTrue(r["checks"]["stability"].startswith("1 crash in 30 days, the last "), r["checks"])
+        self.assertIn("The crash:", got["text"])
+        none = self.call("POST", "/api/report", {"action": "preview", "summary": "x", "instance": self.case.inst,
+                                                 "crash": "not a crash.txt"})[1]["report"]
+        self.assertEqual(none["crash"], "")
+
     def test_refuses_what_the_page_never_sends(self):
         self.assertEqual(self.call("GET", "/api/stability?instance=x")[0], 400)
         self.assertEqual(self.call("GET", "/api/stability?instance=999")[0], 404)

@@ -11,8 +11,8 @@ are what you do once to put it online.
 
 - `POST /report` takes one report (the format is in [docs/report-format.md](../../docs/report-format.md)). It checks
   it, trims and cuts each piece of text to its limit, swaps the user name in anything like `C:\Users\<name>` for
-  `<user>`, and files an issue titled `7.93: <the first 60 characters of the summary>` with the labels `from-app` and
-  `v7.93`. The player gets back a short reference, which is also written at the top of the issue.
+  `<user>`, and files an issue titled `7.93: <the first 60 characters of the summary>` (no labels: the version is in
+  the title). The player gets back a short reference, which is also written at the top of the issue.
 - Each install can send five reports a day from the same connection. The count is kept as a scrambled code (a
   hash), never as an IP address or the install's id, and is forgotten after two days.
 - `GET /health` answers `ok`, so the tracker can tell whether the relay is there.
@@ -27,8 +27,6 @@ About half an hour. You need a GitHub account (you have one) and a free Cloudfla
 
 1. On GitHub, press **New repository**.
 2. Name it `sims2-tracker-reports`, choose **Private**, and tick **Add a README file**. Press **Create repository**.
-3. In the new repo, open **Issues**, then **Labels**, then **New label**. Name it `from-app` and press
-   **Create label**. (The version labels, such as `v7.93`, come with each report.)
 
 ### 2. The GitHub key (a fine-grained token)
 
@@ -78,7 +76,7 @@ right-click the folder, then **Open in Terminal**). Then:
    ```
 
    It should answer `ok: True` and an `id`. On GitHub, `sims2-tracker-reports` now has an issue starting
-   "7.92: Set-up check", with the same reference at the top, the labels `from-app` and `v7.92`, and `<user>` in place
+   "7.92: Set-up check", with the same reference at the top and `<user>` in place
    of `SampleName` in the log. Close the issue.
 3. If it says the service "isn't set up yet", one of the secrets is missing: do step 4.4 or 4.5 again. If it says
    the store "didn't accept the report", the token is wrong, has run out, or wasn't given the repo or the Issues

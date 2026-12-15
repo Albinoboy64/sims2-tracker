@@ -113,7 +113,7 @@ test("a good report is filed as an issue", async () => {
   assert.equal(call.init.headers.authorization, `Bearer ${TOKEN}`);
   assert.ok(call.init.headers["user-agent"]);
   assert.equal(call.body.title, "7.93: The Sim's page shows the wrong age after a birthday");
-  assert.deepEqual(call.body.labels, ["from-app", "v7.93"]);
+  assert.equal(call.body.labels, undefined, "no labels: the version is in the title");
   const body = call.body.body;
   assert.ok(body.includes(`Reference: ${r.json.id}`));
   for (const heading of ["## About", "## Summary", "## Details", "## Last error", "## Checks", "## Log (2 lines)"]) {
@@ -200,7 +200,7 @@ test("player text can't mention people, link issues or break out of its block", 
 test("the client id and version are trimmed", async () => {
   const r = await send(goodReport({ client_id: "  a1b2c3d4e5f6a7b8c9d0  ", version: " 0.73b " }));
   assert.equal(r.status, 200, r.text);
-  assert.deepEqual(calls[0].body.labels, ["from-app", "v0.73b"]);
+  assert.ok(calls[0].body.title.startsWith("0.73b: "), calls[0].body.title);
 });
 
 // ---- User paths ----

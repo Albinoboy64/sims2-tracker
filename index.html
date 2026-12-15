@@ -911,6 +911,8 @@ dialog.ask .ask-body p, dialog.ask .ask-body .ask-p { margin: 0 0 10px; }
 dialog.help-det { width: min(640px, calc(100vw - 32px)); }
 dialog.help-det textarea { display: block; width: 100%; box-sizing: border-box; height: 300px; resize: vertical; font: .78rem/1.4 Consolas, "Cascadia Mono", monospace; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 dialog.help-det .chk { display: flex; gap: 8px; align-items: center; margin: 8px 0 0; }
+dialog.help-det textarea#repMore { height: 4.5em; margin-top: 4px; font: inherit; font-weight: 400; white-space: normal; }
+dialog.help-det textarea#helpDetText.rep { height: 220px; }
 dialog.ask .ask-body .warnbox { background: var(--warn-soft); color: var(--ink); border-radius: 8px; padding: 8px 10px; }
 dialog.ask .ask-field { display: block; font-weight: 600; margin: 4px 0 4px; }
 dialog.ask .ask-field input { display: block; width: 100%; margin-top: 4px; font: inherit; font-weight: 400; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--ink); }
@@ -1829,7 +1831,8 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
       <button class="rail-item" id="stabBtn" type="button" data-also="crash crashes pink soup unstable graphics memory texture" title="Why the game crashed, pink soup and graphics memory"><span class="ic-slot" data-ic="heart_pulse" aria-hidden="true"></span><span class="lbl">Game stability</span></button>
       <button class="rail-item" id="chgBtn" type="button" data-also="undo changes installed mods live link made" title="Everything the tracker changed in your game, with Undo"><span class="ic-slot" data-ic="history" aria-hidden="true"></span><span class="lbl">Changes to your game</span></button>
       <button class="rail-item" id="verBtn" type="button" title="Back up, switch to another version, or restore a backup"><span class="ic-slot" data-ic="archive" aria-hidden="true"></span><span class="lbl">Versions &amp; backups</span><kbd aria-hidden="true">V</kbd></button>
-      <button class="rail-item" id="helpDetBtn" type="button" data-also="report problem support log details" title="Details to paste when asking for help, names hidden"><span class="ic-slot" data-ic="copy" aria-hidden="true"></span><span class="lbl">Copy details for help</span></button>
+      <button class="rail-item" id="helpDetBtn" type="button" data-also="support log details" title="Details to paste when asking for help, names hidden"><span class="ic-slot" data-ic="copy" aria-hidden="true"></span><span class="lbl">Copy details for help</span></button>
+      <button class="rail-item" id="reportBtn" type="button" data-also="report problem bug send" title="Tell the tracker's maker what went wrong, names hidden"><span class="ic-slot" data-ic="question_circle" aria-hidden="true"></span><span class="lbl">Report a problem</span></button>
     </div>
   </nav>
   <div class="ctx export-menu" id="exportMenu" role="menu" aria-label="Export" hidden>
@@ -6216,6 +6219,7 @@ function stabCrashHtml(s, running) {
   let html = `<div class="stab-crash${c.recent ? " recent" : ""}" id="ccStabCrash"><h4>The last crash</h4>`
     + `<p>The game stopped ${esc(stabDay(c.t))} at ${esc(clock(c.t))}${stabWhere(c)}.${mem} ${stabWhy(c)}</p>`;
   if (c.near_limit) html += `<p class="hint">Fewer large custom content items, a lower texture memory setting${c.limit_gb === 2 ? ", or a fix that lets the game use 4 GB" : ""} can help.</p>`;
+  if (c.recent && !running) html += `<p class="cc-fix"><button class="btn small" type="button" data-report-crash="${esc(c.file)}" title="Shows the whole report first; nothing is sent without Send">Send this crash</button></p>`;
   if (c.same_count > 1) html += `<p class="hint">It has stopped at this same place ${c.same_count} times, so the same thing keeps causing it.</p>`;
   else if (c.same_before) html += `<p class="hint">The crash before it stopped in the same place.</p>`;
   if (!c.complete) html += `<p class="hint">The report is incomplete, so some details may be missing.</p>`;
@@ -10591,8 +10595,9 @@ async function helpDetails(err = "") {
     + `<p>This is what will be copied. Names and folders are swapped for stand-ins like &lt;user&gt;, &lt;Sim 2&gt; and &lt;neighbourhood 1&gt;. Read it through before you share it.</p>`
     + `<textarea id="helpDetText" readonly aria-label="The details that will be copied" spellcheck="false">Getting the details…</textarea>`
     + `<label class="chk"><input type="checkbox" id="helpDetLog" checked> Include recent log lines</label></div>`
-    + `<div class="ask-btns"><button type="button" class="btn" id="helpDetNo">Close</button><button type="submit" class="btn primary" id="helpDetOk" disabled>Copy</button></div></form>`;
+    + `<div class="ask-btns"><button type="button" class="btn" id="helpDetNo">Close</button><button type="button" class="btn" id="helpDetReport">Report it</button><button type="submit" class="btn primary" id="helpDetOk" disabled>Copy</button></div></form>`;
   const ta = $("#helpDetText"), okb = $("#helpDetOk");
+  $("#helpDetReport").onclick = () => reportProblem({error: helpDetErr});
   const load = async () => {
     okb.disabled = true; ta.value = "Getting the details…";
     try { ta.value = (await api("/api/helpdetails", {error: helpDetErr, log: $("#helpDetLog").checked})).text; okb.disabled = false; }
@@ -10616,6 +10621,63 @@ document.addEventListener("click", e => {
   if (b) helpDetails(b.dataset.helpDetails);
 });
 $("#helpDetBtn").onclick = () => helpDetails();
+/* (phase 4c) Report a problem and Send this crash: the whole report is shown, the player writes one line (and can add
+   more), and only Send sends it, through the tracker to the report service. Until that service is set up, Copy and a
+   link to the project's issues page stand in. Nothing is sent without the click. */
+async function reportProblem({error = "", crash = null, inst = null} = {}) {
+  const d = $("#helpDet");
+  const title = crash ? "Send this crash" : "Report a problem";
+  d.innerHTML = `<form><h2 id="helpDetTitle">${title}</h2><div class="ask-body">`
+    + `<p>This is everything that will be sent. Names and folders are swapped for stand-ins like &lt;user&gt;, &lt;Sim 2&gt; and &lt;neighbourhood 1&gt;.</p>`
+    + `<label class="ask-field">What went wrong, in a line<input id="repSum" maxlength="300" autocomplete="off" value="${esc(crash ? "The game crashed" : String(error || "").slice(0, 300))}"></label>`
+    + `<label class="ask-field">Anything to add (optional)<textarea id="repMore" maxlength="2000" rows="2"></textarea></label>`
+    + `<textarea id="helpDetText" class="rep" readonly aria-label="The report that will be sent" spellcheck="false">Getting the details…</textarea>`
+    + `<label class="chk"><input type="checkbox" id="helpDetLog" checked> Include recent log lines</label>`
+    + `<p class="hint" id="repSaid" role="status"></p></div>`
+    + `<div class="ask-btns"><button type="button" class="btn" id="helpDetNo">Close</button><button type="button" class="btn" id="repCopy" disabled>Copy</button><button type="submit" class="btn primary" id="helpDetOk" disabled>Send</button></div></form>`;
+  const ta = $("#helpDetText"), send = $("#helpDetOk"), copy = $("#repCopy"), said = $("#repSaid");
+  let rep = null, gen = 0, timer = 0;
+  const load = async () => {
+    const mine = ++gen;
+    send.disabled = copy.disabled = true;
+    try {
+      const got = await api("/api/report", {action: "preview", summary: $("#repSum").value, details: $("#repMore").value,
+        error, log: $("#helpDetLog").checked, ...(inst != null ? {instance: inst} : {}), ...(crash ? {crash} : {})});
+      if (mine !== gen) return;
+      rep = got.report; ta.value = got.text; copy.disabled = false;
+      send.disabled = !got.relay || !rep.summary;
+      if (!got.relay) said.innerHTML = `Reports can't be sent from the tracker yet. Copy the report and paste it into a new issue on <a href="${esc(got.issues)}" target="_blank" rel="noopener">the project's issues page</a>.`;
+      else if (!rep.summary) said.textContent = "Write what went wrong in a line first.";
+      else said.textContent = "";
+    } catch (e) { if (mine === gen) ta.value = couldnt("get the details", e); }
+  };
+  const later = () => { clearTimeout(timer); timer = setTimeout(load, 400); };
+  $("#repSum").oninput = later; $("#repMore").oninput = later; $("#helpDetLog").onchange = load;
+  $("#helpDetNo").onclick = () => d.close();
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(ta.value); toast("Copied"); }
+    catch { ta.focus(); ta.select(); toast("Couldn't copy: the text is selected, so press Ctrl+C.", true, 0, {noDetails: true}); }
+  };
+  d.querySelector("form").onsubmit = async e => {
+    e.preventDefault();
+    if (send.disabled || !rep) return;
+    send.disabled = true; said.textContent = "Sending…";
+    let r;
+    try { r = await api("/api/report", {action: "send", report: rep}); }
+    catch (err) { said.textContent = couldnt("send the report", err); send.disabled = false; return; }
+    if (r.ok) { d.close(); return toast(`Sent. Reference ${r.id}.`, false, 0); }
+    said.textContent = `Couldn't send the report: ${r.why.replace(/\.$/, "")}. ${r.later ? "Try again later, or copy the report instead." : r.status === 429 ? "Try again tomorrow." : "Copy the report instead."}`;
+    send.disabled = !r.later;
+  };
+  if (!d.open) { helpDetFrom = document.activeElement; d.showModal(); }
+  $("#repSum").focus();
+  await load();
+}
+$("#reportBtn").onclick = () => reportProblem();
+document.addEventListener("click", e => {
+  const b = e.target.closest?.("[data-report-crash]");
+  if (b) reportProblem({crash: b.dataset.reportCrash, inst: ccInst});
+});
 $("#helpDet").addEventListener("close", () => { const f = helpDetFrom; helpDetFrom = null; if (f?.isConnected) f.focus(); });
 window.addEventListener("keydown", e => { if (e.key === "Escape" && $("#helpDet").open) { e.preventDefault(); e.stopPropagation(); $("#helpDet").close(); } }, true);
 function ask({title, html, ok, no, danger, input, mustType, blocked, info}) {

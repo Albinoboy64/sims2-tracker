@@ -288,7 +288,8 @@ async function fileIssue(env, report, reference) {
       body: JSON.stringify({
         title: issueTitle(report),
         body: issueBody(report, reference),
-        labels: ["from-app", `v${report.version}`],
+        // No labels (owner's decision, phase 4c): the version is in the title, and a fine-grained token that can
+        // only write issues may not be allowed to make new labels.
       }),
     });
   } catch (e) {

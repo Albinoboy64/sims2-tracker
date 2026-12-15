@@ -70,6 +70,7 @@ import dbpf
 import gamegate
 import halves
 import playcheck
+import report
 import texshrink
 import helpdetails
 import updater
@@ -4863,6 +4864,12 @@ class Handler(BaseHTTPRequestHandler):
         """(phase 4.1) The Copy details for help report, through helpdetails' redactor: names from the tracker's own
         records (Sims, households, neighbourhoods, game copies' labels, Studio's photo Sims and scenes) and the folders
         it knows (game folders, save folders, its own) become numbered stand-ins."""
+        red, editions, extra = self._help_parts()
+        return helpdetails.report(VERSION + (" (Studio %s)" % STUDIO.VERSION if STUDIO else ""), editions, bool(STUDIO), red,
+                                  os.path.join(self.watcher.data_dir, "tracker.log"), error, with_log, extra)
+
+    def _help_parts(self):
+        """(redactor, editions found, extra lines) for Copy details for help and Report a problem."""
         data_dir = self.watcher.data_dir
         names = {"Sim": [], "household": [], "neighbourhood": [], "name": [], "user": []}
         try:
@@ -4921,8 +4928,85 @@ class Handler(BaseHTTPRequestHandler):
             extra["Live link"] = ("bridge " + ", ".join(vs)) if vs else "not installed"
         except Exception:  # noqa: BLE001
             pass
-        return helpdetails.report(VERSION + (" (Studio %s)" % STUDIO.VERSION if STUDIO else ""), editions, bool(STUDIO), red,
-                                  os.path.join(data_dir, "tracker.log"), error, with_log, extra)
+        return red, editions, extra
+
+    def _report(self, body):
+        """(phase 4c item 7) POST /api/report. "preview" {summary, details, error, log, instance, crash}: the whole
+        report as it would be sent (report.build, names and folders swapped for stand-ins as in Copy details), its
+        text, and whether the relay is set up. "send" {report}: the report the player read, checked again
+        (report.checked: this install's id and version), then sent to the relay; nothing is sent otherwise."""
+        action = body.get("action")
+        if action not in ("preview", "send"):
+            return self._send(400, {"error": "bad request"})
+        if action == "send":
+            r = report.checked(body.get("report"), report.client_id(self.store), VERSION)
+            if r is None:
+                return self._send(400, {"error": "bad request"})
+            got = report.send(r)
+            if got.get("fault"):
+                log.warning("The report service refused a report (%s): %s", got.get("status"), got.get("why"))
+            elif not got["ok"] and not got.get("no_relay"):
+                log.info("A report couldn't be sent (%s).", got.get("status"))
+            return self._send(200, got)
+        red, editions, _extra = self._help_parts()
+        tail, last = helpdetails.log_tail(os.path.join(self.watcher.data_dir, "tracker.log"), report.LOG_LINES)
+        error = " ".join(str(body.get("error") or "").split())[:600]
+        last_error = ("Error shown: " + error + "\n" if error else "") + (last or "")
+        crash, checks = "", {}
+        inst_id = body.get("instance")
+        if isinstance(inst_id, int):
+            crash, checks = self._report_crash(inst_id, body.get("crash"), red.text)
+        r = report.build(report.client_id(self.store), VERSION, helpdetails.windows_version(), editions, bool(STUDIO),
+                         red.text(str(body.get("summary") or "")), red.text(str(body.get("details") or "")),
+                         red.text(last_error), [red.text(x) for x in tail] if body.get("log", True) is not False else [],
+                         crash, checks)
+        return self._send(200, {"report": r, "text": report.as_text(r), "relay": bool(report.RELAY_URL),
+                                "issues": report.ISSUES_URL})
+
+    def _report_crash(self, inst_id, file, hide):
+        """(crash explanation in words for the crash named `file`, or "", {"stability": ..., "downloads": ...}) from
+        what Game stability and the last Downloads check already know (read only). hide: the redactor, for the parts
+        that come from the player's game (where, the modules); the tracker's own words aren't passed through it."""
+        crash, checks = "", {}
+        try:
+            code, st = self._stability(inst_id)
+        except Exception:  # noqa: BLE001 - a report is still made without it
+            log_once("report stability", "Couldn't read game stability for a report")
+            code, st = 500, {}
+        if code == 200:
+            every = ([st["last"]] if st.get("last") else []) + list(st.get("crashes") or [])
+            c = next((x for x in every if isinstance(file, str) and x.get("file") == file), None)
+            if c:
+                t = c.get("t")
+                when = time.strftime("%Y-%m-%d %H:%M", time.localtime(t)) if t else "an unknown time"
+                parts = [f"The game stopped {when}" + (f", {hide(c['where'])}" if c.get("where") else "") + "."]
+                parts.append(f"Code {c.get('code')}" + (f" ({c['code_name']})" if c.get("code_name") else "") + ".")
+                if c.get("memory"):
+                    parts.append(f"Memory in use: {c['memory'] / (1 << 30):.2f} GB of {c.get('limit_gb')} GB.")
+                if c.get("module"):
+                    parts.append(f"Stopped inside {hide(c['module'])}" + (f" at {c['offset']}" if c.get("offset") else "") + ".")
+                if c.get("likely"):
+                    parts.append(f"Likely: {c['likely']}.")
+                if c.get("same_count", 0) > 1:
+                    parts.append(f"The same place {c['same_count']} times.")
+                if c.get("alongside"):
+                    parts.append("Alongside: " + ", ".join(hide(x) for x in c["alongside"][:10]) + ".")
+                a = c.get("added") or {}
+                if a.get("count"):
+                    parts.append(f"{a['count']} file{'' if a['count'] == 1 else 's'} added to Downloads in the day before.")
+                crash = " ".join(parts)
+            last = st.get("last")
+            if not last:
+                checks["stability"] = "No crash reports"
+            else:
+                day = time.strftime("%Y-%m-%d", time.localtime(last["t"])) if last.get("t") else "on an unknown day"
+                n = len(st.get("crashes") or [])
+                checks["stability"] = f"{n} crash{'' if n == 1 else 'es'} in 30 days, the last {day}"
+        job = self.app.ccjobs.get(inst_id) or {}
+        counts = (job.get("report") or {}).get("counts")
+        if isinstance(counts, dict):
+            checks["downloads"] = f"{counts.get('problem', 0)} problems, {counts.get('note', 0)} worth a look"
+        return crash, checks
 
     def do_POST(self):
         if not self._trusted(write=True):
@@ -4975,6 +5059,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._shrink(body)
             if path == "/api/halves":   # (phase 4c item 4) find the troublemaker by halves
                 return self._halves(body)
+            if path == "/api/report":   # (phase 4c item 7) Report a problem and Send this crash: preview, then send
+                return self._report(body)
             if path == "/api/helpdetails":   # (phase 4.1) Copy details for help: the text, shown before it's copied
                 return self._send(200, {"text": self._help_details(str(body.get("error") or "")[:2000], body.get("log", True) is not False)})
             if path == "/api/quit":   # only with this run's token: an older launcher's quit mustn't stop a newer tracker

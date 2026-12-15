@@ -22,6 +22,7 @@ Everything waiting here went out in 7.84 to 7.92 (13 Dec 2026).
   - "The memory figures follow your Material Detail setting."
   - "Game stability judges each crash against the memory the game could use at the time, keeps crash dumps from both copies of the Legacy Collection, and reads this PC's own graphics log on a synced folder."
   - "Visible Hood FX's shaders are recognised when they're split over two files."
+  - "Report a problem, under Look after and in Copy details, shows the whole report with names hidden and lets you add a line. Game stability offers Send this crash for a recent crash. Until the report service is set up, you can copy the report and open the project's issues page."
   - "Find the troublemaker in the Downloads check sets half your files aside at a time, so a few games tell you which file causes a problem. Stop puts everything back."
 - Fixes:
   - "Sharing an item you made for the game works again, and Export all includes the record of what you made."
@@ -126,6 +127,12 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   - Find the troublemaker by halves (done, item 4): `halves.py`, `/api/halves`, the Downloads check's box. One
     problem file is assumed; two that each cause it would end on one of them. Files a neighbourhood uses are left
     out (the page doesn't yet offer to include them, though `/api/halves` takes include_used).
+  - Report a problem and Send this crash (done, item 7): `report.py` builds docs/report-format.md's format 1 from
+    Copy details' gathering (helpdetails), the player's line and, for a crash, its explanation; the page shows it
+    whole and sends only on Send (POST from Python, 20 s). `report.RELAY_URL` is empty until the owner sets up the
+    relay (services/report-relay/README.md), so the page offers Copy and the issues link. Labels skipped (owner):
+    the relay files no labels; its README and node tests changed with it. To switch on: put the relay's address in
+    `RELAY_URL` and send one report from the app.
   - Check before you play (done, item 5): `playcheck.py`; the good-session record and the page's message.
 
 ## Sharing from Studio: later (phase 4.3, 13 Dec 2026)
