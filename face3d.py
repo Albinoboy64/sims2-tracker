@@ -779,7 +779,8 @@ def kept_catalog(data_dir, downloads=None):
 
 
 def install_for(location):
-    """The game install that plays a save location's games (discovery.install_for)."""
+    """The game install that plays a save location's games: discovery.install_for, under the name the server and
+    the tests use (they stand in for it here)."""
     return discovery.install_for(location)
 
 
@@ -2309,26 +2310,13 @@ _FACE_TARGETS = ("faceblends", "topteethblends", "botteethblends")   # an animat
 _PET_FACE_TARGETS = ("dufaceblends", "lufaceblends", "fufaceblends", "wufaceblends", "kufaceblends")
 
 
-def _crc_table():
-    out = []
-    for i in range(256):
-        c = i << 24
-        for _ in range(8):
-            c = ((c << 1) ^ 0x04C11DB7) & 0xFFFFFFFF if c & 0x80000000 else (c << 1) & 0xFFFFFFFF
-        out.append(c)
-    return out
-
-
-_CRC_T = _crc_table()
 _CRC_NAMES = {}   # (Studio 1.04) CRC-32/MPEG-2 of a name -> the name: every skeleton node and clip channel read so far
 
 
 def crc_name(name):
     """A name's CRC-32/MPEG-2 (lower case), as a clip's reach chains name bones and channels; remembered, so the
     hash can be turned back into the name (_crc_lookup)."""
-    c = 0xFFFFFFFF
-    for b in name.lower().encode("latin1"):
-        c = ((c << 8) & 0xFFFFFFFF) ^ _CRC_T[((c >> 24) ^ b) & 0xFF]
+    c = _dbpf.crc32_mpeg2(name.lower().encode("latin1"))
     _CRC_NAMES[c] = name.lower()
     return c
 

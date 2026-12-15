@@ -41,7 +41,9 @@ class MadeFiles(unittest.TestCase):
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(here, "studio", "studio_server.py"), encoding="utf-8") as f:
             src = f.read()
-        self.assertIn('gid = hashlib.sha1(os.path.normcase(os.path.abspath(game)).encode("utf-8")).hexdigest()[:12]', src)
+        self.assertIn('gid = madefiles.game_id(game)', src)   # (Studio files the record under madefiles' own id)
+        self.assertEqual(madefiles.game_id(self.game),   # (and the id itself has stayed as it was, or old records go missing)
+                         hashlib.sha1(os.path.normcase(os.path.abspath(self.game)).encode("utf-8")).hexdigest()[:12])
         self.assertIn('os.path.join(sc.root, "games", gid)', src)
         self.assertIn('self.root = os.path.join(data_dir, "studio")', src)
         self.assertIn('self.home = os.path.join(os.path.abspath(data_dir), "made")', open(dbpf_write.__file__, encoding="utf-8").read())
