@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en-GB" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 5 layout: mock-ups for the whole app</title>
+<style>
+:root { --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; --r-sm: 4px; --radius: 8px;
+  --bg: #f3f3f3; --panel: #ffffff; --panel-2: #fbfbfb; --ink: #1b1b1b; --muted: #5c5c5c; --line: #e0e0e0;
+  --accent: #237a34; --accent-strong: #1b6e2c; --accent-ink: #fff; --accent-soft: #e5f4e8;
+  --warn: #b54708; --warn-soft: #fff3e2; --danger: #c92a2a; --danger-soft: #fde8e8; --hh: #eef3ee; --frame: #d4d4d4; }
+:root[data-theme="dark"] { --bg: #202020; --panel: #2d2d2d; --panel-2: #272727; --ink: #e8e8e8; --muted: #a6a6a6; --line: #3d3d3d;
+  --accent: #4caf6a; --accent-strong: #6cc485; --accent-ink: #0c1a10; --accent-soft: #1d3a26;
+  --warn: #f5a524; --warn-soft: #3a2a12; --danger: #ff6b6b; --danger-soft: #3a1c1c; --hh: #29302b; --frame: #4a4a4a; color-scheme: dark; }
+:root[data-theme="contrast"] { --bg: #000; --panel: #000; --panel-2: #0b0b0b; --ink: #fff; --muted: #e6e6e6; --line: #fff;
+  --accent: #ffd60a; --accent-strong: #ffe45c; --accent-ink: #000; --accent-soft: #332b00;
+  --warn: #ffa31a; --warn-soft: #2b1a00; --danger: #ff7070; --danger-soft: #2b0000; --hh: #141414; --frame: #fff; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: .875rem/1.45 var(--font); }
+main { max-width: 1180px; margin: 0 auto; padding: 20px 20px 80px; }
+h1 { font-size: 1.5rem; margin: 0 0 4px; font-weight: 600; }
+h2 { font-size: 1.25rem; margin: 44px 0 4px; font-weight: 600; padding-top: 8px; border-top: 1px solid var(--line); }
+h3 { font-size: 1rem; margin: 18px 0 4px; font-weight: 600; }
+p { margin: 4px 0; }
+.note { color: var(--muted); max-width: 86ch; margin: 4px 0 12px; }
+a { color: var(--accent-strong); }
+kbd { font: .75rem/1 Consolas, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 3px; padding: 1px 4px; background: var(--panel-2); color: var(--ink); }
+.toolbar { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); padding: 8px 0; margin-bottom: 8px;
+  display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.toolbar .lbl { color: var(--muted); margin-right: 4px; }
+.toolbar nav { margin-left: auto; display: flex; gap: 10px; flex-wrap: wrap; font-size: .8rem; }
+.btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--panel); border-radius: var(--r-sm);
+  padding: 3px 10px; font: inherit; color: var(--ink); white-space: nowrap; cursor: default; min-height: 28px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.link { border: 0; background: none; color: var(--accent-strong); padding: 3px 4px; min-height: 0; }
+.btn.small { font-size: .8rem; padding: 1px 8px; min-height: 24px; }
+.btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); font-weight: 600; }
+.muted { color: var(--muted); }
+.small { font-size: .8rem; }
+.tag { display: inline-block; font-size: .72rem; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.tag.new { border-color: var(--accent); color: var(--accent-strong); }
+.tag.later { border-style: dashed; }
+
+/* the app window */
+.win { border: 1px solid var(--frame); border-radius: 8px; overflow: hidden; background: var(--bg); margin: 10px 0; }
+.win .top { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.win .top .name { font-weight: 600; width: 190px; }
+.win .top .search { flex: 0 1 300px; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 4px 10px; color: var(--muted); background: var(--panel-2); }
+.win .top .right { margin-left: auto; display: flex; gap: 10px; align-items: center; color: var(--muted); }
+.win .body { display: flex; min-height: 520px; }
+.rail { width: 216px; flex: none; background: var(--panel-2); border-right: 1px solid var(--line); padding: 8px; font-size: .84rem; }
+.rail .hood { display: flex; gap: 8px; align-items: center; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); margin-bottom: 6px; }
+.rail .hood i { width: 30px; height: 30px; border-radius: 4px; background: var(--hh); border: 1px solid var(--line); flex: none; }
+.rail .hood small { display: block; color: var(--muted); font-size: .72rem; }
+.rail .head { font-size: .72rem; font-weight: 600; color: var(--muted); padding: 10px 8px 3px; display: flex; justify-content: space-between; }
+.rail .it { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 4px; min-height: 28px; position: relative; }
+.rail .it::before { content: ""; width: 14px; height: 14px; border: 1.5px solid var(--muted); border-radius: 3px; flex: none; opacity: .7; }
+.rail .it kbd { margin-left: auto; font-size: .66rem; color: var(--muted); }
+.rail .it.on { background: var(--accent-soft); font-weight: 600; }
+.rail .it.on::after { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--accent); }
+.rail .it.later { color: var(--muted); }
+.rail .it .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); margin-left: auto; }
+.rail .more { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+.rail .it.moved { outline: 1.5px dashed var(--accent); outline-offset: -1px; }
+.content { flex: 1; padding: 16px 20px; min-width: 0; }
+.pagehead { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.pagehead h4 { font-size: 1.15rem; margin: 0; font-weight: 600; }
+.pagehead .end { margin-left: auto; display: flex; gap: 6px; }
+
+/* Today */
+.today { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; position: relative; }
+.card.wide { grid-column: 1 / -1; }
+.card h5 { margin: 0 0 6px; font-size: .9rem; font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
+.card h5 .end { margin-left: auto; font-weight: 400; }
+.card.warn { background: var(--warn-soft); border-color: var(--warn); }
+.card ul { margin: 4px 0; padding-left: 18px; }
+.card li { margin: 2px 0; }
+.card .acts { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.arranging .card { outline: 1.5px dashed var(--muted); outline-offset: 2px; }
+.grip { display: none; position: absolute; top: 8px; right: 10px; gap: 4px; }
+.arranging .grip { display: flex; }
+.health-line { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; }
+.health-line .score { font-size: 1.05rem; font-weight: 600; }
+.parts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0 10px; }
+.part { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: var(--panel-2); }
+.part b { display: block; font-size: .8rem; }
+.part span { font-size: .8rem; }
+.part.ok span { color: var(--accent-strong); }
+.part.look { border-color: var(--warn); }
+.part.look span { color: var(--warn); }
+/* the strip: a column per save, a row per check */
+.strip { display: grid; grid-template-columns: 112px repeat(14, 1fr); gap: 3px; align-items: center; font-size: .72rem; }
+.strip .rn { color: var(--muted); white-space: nowrap; }
+.strip .c { height: 16px; border-radius: 3px; border: 1px solid var(--line); background: var(--panel); }
+.strip .c.ok { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.strip .c.look { background: var(--warn-soft); border-color: var(--warn); background-image: linear-gradient(135deg, transparent 45%, var(--warn) 45%, var(--warn) 55%, transparent 55%); }
+.strip .c.bad { background: var(--danger); border-color: var(--danger); }
+.strip .c.none { background: transparent; border-style: dashed; }
+.strip .d { color: var(--muted); text-align: center; font-size: .66rem; }
+.legend { display: flex; gap: 14px; font-size: .75rem; color: var(--muted); margin-top: 6px; flex-wrap: wrap; }
+.legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; border: 1px solid var(--line); }
+
+/* lists and tables */
+table.t { width: 100%; border-collapse: collapse; font-size: .84rem; }
+table.t th, table.t td { text-align: left; padding: 6px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+table.t th { font-size: .75rem; color: var(--muted); font-weight: 600; border-top: 0; }
+table.t td.n { text-align: right; white-space: nowrap; }
+table.t tr.better td.n:last-child { color: var(--accent-strong); font-weight: 600; }
+.face { display: inline-block; width: 28px; height: 28px; border-radius: 50%; background: var(--hh); border: 1px solid var(--line); vertical-align: middle; margin-right: 6px; }
+.dialog { max-width: 560px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 16px 40px rgba(0,0,0,.18); padding: 18px 20px; }
+.dialog h5 { margin: 0 0 8px; font-size: 1.05rem; font-weight: 600; }
+.dialog .end { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin: 4px 0 10px; }
+.tabs span { padding: 5px 12px; border-bottom: 2px solid transparent; color: var(--muted); }
+.tabs span.on { border-color: var(--accent); color: var(--ink); font-weight: 600; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.kinds { columns: 2; column-gap: 28px; }
+.kinds .grp { break-inside: avoid; margin-bottom: 12px; }
+.kinds .grp b { display: block; font-size: .78rem; color: var(--muted); margin-bottom: 2px; }
+.kinds .row { display: flex; gap: 10px; align-items: baseline; padding: 6px 8px; border-top: 1px solid var(--line); }
+.kinds .row .what { flex: 1; }
+.kinds .row .what small { display: block; color: var(--muted); }
+.pick { border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); }
+.pick .g { font-size: .72rem; color: var(--muted); padding: 6px 8px 2px; font-weight: 600; }
+.pick .o { padding: 4px 8px; display: flex; gap: 8px; align-items: center; }
+.pick .o.sel { background: var(--accent-soft); }
+.pick .o i { width: 22px; height: 22px; border-radius: 4px; background: var(--hh); border: 1px solid var(--line); }
+.sheet { columns: 2; column-gap: 32px; }
+.sheet .k { display: flex; gap: 12px; padding: 4px 0; border-top: 1px solid var(--line); break-inside: avoid; }
+.sheet .k span:first-child { width: 120px; flex: none; }
+.sheet h6 { margin: 10px 0 2px; font-size: .8rem; color: var(--muted); break-after: avoid; }
+.q { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; margin: 8px 0; }
+.q b.n { display: inline-block; min-width: 2.2em; }
+.q .rec { color: var(--accent-strong); }
+.mini { transform-origin: top left; }
+.themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.themes > div { border: 1px solid var(--frame); border-radius: 8px; padding: 10px; background: var(--bg); color: var(--ink); }
+.callout { border-left: 3px solid var(--accent); padding: 4px 10px; margin: 8px 0; background: var(--panel); }
+.lotph { border: 1.5px dashed var(--muted); border-radius: 8px; padding: 18px; color: var(--muted); text-align: center; }
+@media (max-width: 900px) { .today, .two, .three, .themes { grid-template-columns: 1fr; } .parts { grid-template-columns: 1fr 1fr; } .rail { display: none; } .kinds, .sheet { columns: 1; } }
+</style>
+</head>
+<body>
+<main>
+<div class="toolbar" role="group" aria-label="Theme">
+  <span class="lbl">Show in:</span>
+  <button class="btn small" data-th="light" aria-pressed="true">Light</button>
+  <button class="btn small" data-th="dark" aria-pressed="false">Dark</button>
+  <button class="btn small" data-th="contrast" aria-pressed="false">High contrast</button>
+  <nav aria-label="Sections"><a href="#s1">In short</a><a href="#s2">Side bar</a><a href="#s3">Today</a><a href="#s4">Health</a><a href="#s5">Studio</a><a href="#s6">Links</a><a href="#s7">Keys</a><a href="#s8">Journeys</a><a href="#s9">Questions</a></nav>
+</div>
+
+<h1>Phase 5 layout: the whole app</h1>
+<p class="note">A proposed layout for the tracker and Studio, designed once for the finished app: Phase 4b's photo controls, sharing and Phase 6's Lot maker all have a place, so Phase 6 slots in without another redesign. Nothing here is built yet. The buttons at the top switch every mock-up between the light, dark and high-contrast themes. Names and data are from the scratch copy of the Maxis neighbourhoods. The questions are at the end; until they're answered, the recommended choice is what would be built.</p>
+
+<h2 id="s1">1. In short</h2>
+<ul>
+  <li><b>Most of it stays where it is.</b> The side bar, its keys, Find anything (<kbd>Ctrl</kbd>+<kbd>K</kbd>), the Sims table and every panel keep their places. Players who know the app today find nothing moved except Babies and the new entries below.</li>
+  <li><b>A simple start for new players.</b> A new copy shows a shorter side bar: the everyday parts, with Studio and the specialist tools under <b>More tools</b>, one click away. Anyone who already uses the tracker keeps the full side bar.</li>
+  <li><b>Today becomes its own page,</b> in the main area rather than a side panel, so it has room. The player can move, hide and bring back its parts. A player in a challenge can keep its score there.</li>
+  <li><b>Neighbourhood health on Today:</b> one line from the Save check, the Downloads check, the stability check and the memory gauge, a part for each linking to its check, and a strip showing how it went over the last 14 saves.</li>
+  <li><b>Photo Sims get their own page</b> in Studio, with Share and Put in the game on each row. Sharing a Sim goes from 7 clicks to 3.</li>
+  <li><b>One place to undo</b> anything the app put in the game: Changes to your game. Studio's separate list becomes a link to it.</li>
+  <li><b>Four new shortcuts</b> for common jobs: back up now, undo the last change, open a shared file, and Settings.</li>
+  <li><b>Dark and high contrast</b> already exist (Settings, Look and comfort). They now cover every new screen, Studio included; the accessibility tool checks each theme's contrast as the layout is built.</li>
+</ul>
+
+<h2 id="s2">2. The side bar</h2>
+<p class="note">Left: what a new player sees. Right: the full side bar, which existing players keep, and which anyone gets by ticking <b>Keep every tool showing</b> under More tools (also in Settings). Items marked with a dashed line are new or moved. Keys stay as they are.</p>
+<div class="two">
+  <div>
+    <h3>New player: the simple start</h3>
+    <div class="win"><div class="top"><span class="name">Sims 2 Tracker</span></div><div class="body" style="min-height:0">
+    <div class="rail" style="width:100%">
+      <div class="hood"><i></i><div><b>Pleasantview</b><small>Backed up today, 14:02</small></div></div>
+      <div class="it on">Today<kbd>Y</kbd></div>
+      <div class="it">Sims</div>
+      <div class="head">Playing</div>
+      <div class="it">Live<kbd>L</kbd></div><div class="it">Rotation<kbd>R</kbd></div><div class="it">Timeline<kbd>N</kbd></div>
+      <div class="head">Family &amp; love</div>
+      <div class="it">Family tree<kbd>T</kbd></div><div class="it">Relationships<kbd>O</kbd></div><div class="it moved">Babies<kbd>B</kbd></div>
+      <div class="head">Neighbourhood</div>
+      <div class="it">Map<kbd>M</kbd></div><div class="it">Album<kbd>A</kbd></div>
+      <div class="head">Look after</div>
+      <div class="it">Save check<kbd>H</kbd></div><div class="it">Downloads check<kbd>C</kbd></div><div class="it">Versions &amp; backups<kbd>V</kbd></div>
+      <div class="more"><div class="it">More tools <span class="muted small" style="margin-left:auto">15</span></div></div>
+    </div></div></div>
+    <p class="note small">More tools opens in place and lists the rest under their own headings: Challenges, Find a partner, Stats, Guides, all of Studio, Game stability, Changes to your game and Copy details for help. Keys and Find anything reach them while they're folded, and a link from elsewhere (the crash card, a Sim's page) still opens them.</p>
+  </div>
+  <div>
+    <h3>Every tool (existing players)</h3>
+    <div class="win"><div class="top"><span class="name">Sims 2 Tracker</span></div><div class="body" style="min-height:0">
+    <div class="rail" style="width:100%">
+      <div class="hood"><i></i><div><b>Pleasantview</b><small>Backed up today, 14:02</small></div></div>
+      <div class="it on">Today<kbd>Y</kbd></div>
+      <div class="it">Sims</div>
+      <div class="head">Playing</div>
+      <div class="it">Live<kbd>L</kbd></div><div class="it">Rotation<kbd>R</kbd></div><div class="it">Timeline<kbd>N</kbd></div><div class="it">Challenges<kbd>E</kbd></div>
+      <div class="head">Family &amp; love</div>
+      <div class="it">Family tree<kbd>T</kbd></div><div class="it">Relationships<kbd>O</kbd></div><div class="it">Find a partner<kbd>P</kbd></div><div class="it moved">Babies<kbd>B</kbd></div>
+      <div class="head">Neighbourhood</div>
+      <div class="it">Map<kbd>M</kbd></div><div class="it">Album<kbd>A</kbd></div><div class="it">Stats<kbd>S</kbd></div><div class="it">Guides<kbd>G</kbd></div>
+      <div class="head">Studio</div>
+      <div class="it">Scene<kbd>D</kbd></div><div class="it">Faces<kbd>F</kbd></div><div class="it moved">Photo Sims</div><div class="it">Videos</div><div class="it">Make for the game</div><div class="it later moved">Lot maker <span class="tag later" style="margin-left:auto">Phase 6</span></div>
+      <div class="head">Look after <span class="muted" style="font-weight:400">3 of 4 clear</span></div>
+      <div class="it">Save check<kbd>H</kbd></div><div class="it">Downloads check<kbd>C</kbd><span class="dot" style="margin-left:6px" title="2 files to look at"></span></div><div class="it">Game stability</div><div class="it">Changes to your game</div><div class="it">Versions &amp; backups<kbd>V</kbd></div><div class="it">Copy details for help</div>
+    </div></div></div>
+  </div>
+</div>
+<div class="callout"><b>What moves.</b> <b>Babies</b> joins Family &amp; love, where players plan families; it keeps its key and its 3D children. <b>Photo Sims</b> is new in Studio (section 5). <b>Lot maker</b> takes its place in Studio with Phase 6; until then it isn't shown. The <b>Look after</b> heading carries the health line's short form, and a check with something to look at gets a dot. Main screen is renamed <b>Sims</b>, which says what's there. Settings and Help stay at the top right.</div>
+
+<h2 id="s3">3. Today, arranged by the player</h2>
+<p class="note">Today opens in the main area (press <kbd>Y</kbd>, or choose it as the first screen in Settings as now). <b>Sims</b> or <kbd>Esc</kbd> goes back to the table. Each part only shows when it has something to say. <b>Arrange</b> lets the player move parts up and down (drag, or <kbd>Alt</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> on a focused part), hide them, and bring them back; <b>Back to the usual order</b> undoes it all. The order is kept for every neighbourhood.</p>
+<div class="win">
+  <div class="top"><span class="name">Sims 2 Tracker</span><span class="search">Search Sims… (/)</span><span class="btn small">Find anything <kbd>Ctrl+K</kbd></span><span class="right"><span>Up to date</span><span>Settings</span><span>Help</span></span></div>
+  <div class="body">
+  <div class="rail">
+    <div class="hood"><i></i><div><b>Pleasantview</b><small>Backed up today, 14:02</small></div></div>
+    <div class="it on">Today<kbd>Y</kbd></div><div class="it">Sims</div>
+    <div class="head">Playing</div><div class="it">Live<kbd>L</kbd></div><div class="it">Rotation<kbd>R</kbd></div><div class="it">Timeline<kbd>N</kbd></div><div class="it">Challenges<kbd>E</kbd></div>
+    <div class="head">Family &amp; love</div><div class="it">Family tree<kbd>T</kbd></div><div class="it">Relationships<kbd>O</kbd></div><div class="it">Find a partner<kbd>P</kbd></div><div class="it">Babies<kbd>B</kbd></div>
+    <div class="head">Neighbourhood</div><div class="it">Map<kbd>M</kbd></div><div class="it">Album<kbd>A</kbd></div>
+    <div class="head">…</div>
+  </div>
+  <div class="content">
+    <div class="pagehead"><h4>Today</h4><span class="muted">Pleasantview · last played Sunday, 13 December, 18:40</span><span class="end"><button class="btn small">Arrange</button></span></div>
+    <div class="today">
+      <div class="card wide">
+        <h5>Neighbourhood health <span class="end"><button class="btn link small">What this covers</button></span></h5>
+        <div class="health-line"><span class="score">3 of 4 clear</span><span>The Downloads check has 2 files to look at. Everything else is fine.</span></div>
+        <div class="parts">
+          <div class="part ok"><b>Save check</b><span>Nothing found</span></div>
+          <div class="part look"><b>Downloads check</b><span>2 files to look at</span></div>
+          <div class="part ok"><b>Game stability</b><span>No crash since 12 Dec</span></div>
+          <div class="part ok"><b>Game memory</b><span>62% of its limit at the peak</span></div>
+        </div>
+        <div class="strip" aria-label="The last 14 saves">
+          <span class="rn">Save check</span><i class="c ok"></i><i class="c ok"></i><i class="c look"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i>
+          <span class="rn">Downloads check</span><i class="c none"></i><i class="c none"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c look"></i><i class="c look"></i><i class="c look"></i><i class="c look"></i>
+          <span class="rn">Game stability</span><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c bad"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i>
+          <span class="rn">Game memory</span><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c look"></i><i class="c bad"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i>
+          <span></span><span class="d">29 Nov</span><span></span><span></span><span class="d">3 Dec</span><span></span><span></span><span class="d">7 Dec</span><span></span><span></span><span class="d">10 Dec</span><span></span><span></span><span></span><span class="d">13 Dec</span>
+        </div>
+        <div class="legend"><span><i style="background:var(--accent-soft)"></i>Clear</span><span><i style="background:var(--warn-soft);border-color:var(--warn)"></i>Something to look at</span><span><i style="background:var(--danger);border-color:var(--danger)"></i>A problem (a crash, or memory near the limit)</span><span><i style="border-style:dashed"></i>Not checked then</span><span>Each column is a save; pointing at one shows its date and what was found.</span></div>
+      </div>
+      <div class="card">
+        <h5>Up next</h5>
+        <p><b>The Pleasant household</b> · last played 9 days ago</p>
+        <ul class="small"><li>Daniel: one more Cooking point for his promotion</li><li>Mary-Sue: wants to have a baby</li><li>Angela and Lilith: teens in 2 days</li></ul>
+        <div class="acts"><button class="btn small primary">Open household</button><button class="btn small">Rotation</button></div>
+      </div>
+      <div class="card">
+        <h5>Birthdays in the next 3 days</h5>
+        <p><span class="face"></span>Angela Pleasant, teen in 2 days</p>
+        <p><span class="face"></span>Lilith Pleasant, teen in 2 days</p>
+        <p><span class="face"></span>Cassandra Goth, adult in 3 days</p>
+      </div>
+      <div class="card">
+        <h5>Since you last played <span class="tag new">new</span></h5>
+        <ul>
+          <li>Saved scene <a href="#">Pleasant family portrait</a></li>
+          <li>Made video <a href="#">Lilith's birthday</a> (1 min 12 s)</li>
+          <li>Hair colour <b>Copper ombré</b> made, not yet in the game <button class="btn small">Put in the game…</button></li>
+          <li>Photo Sim <a href="#">Wendy</a> put in the game</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h5>Your challenge <span class="tag new">new</span><span class="end muted small">Legacy, generation 3</span></h5>
+        <p>Score <b>41</b> · this session +3</p>
+        <div class="acts"><button class="btn small" aria-label="Take a point off">−</button><button class="btn small" aria-label="Add a point">+</button><button class="btn link small">Open Challenges</button></div>
+      </div>
+      <div class="card">
+        <h5>Goals close to done</h5>
+        <p>Daniel Pleasant: Cooking 5 (one point left)</p>
+        <p>Brandi Broke: Max 7 skills (6 of 7)</p>
+      </div>
+      <div class="card">
+        <h5>Last session</h5>
+        <p class="small">Sunday, 18:02-18:40, the Pleasants. Played 38 minutes; Lilith got an A, Daniel lost his job.</p>
+      </div>
+    </div>
+  </div></div>
+</div>
+<h3>Arranging</h3>
+<p class="note">After <b>Arrange</b>: every part shows its controls and a dashed edge; parts with nothing to say show as empty so they can still be placed. Hidden parts are listed at the end with <b>Show again</b>.</p>
+<div class="today arranging" style="max-width:760px">
+  <div class="card"><h5>Up next</h5><p class="muted small">The Pleasant household</p><div class="grip"><button class="btn small" aria-label="Move up">↑</button><button class="btn small" aria-label="Move down">↓</button><button class="btn small">Hide</button></div></div>
+  <div class="card"><h5>Birthdays</h5><p class="muted small">3 in the next 3 days</p><div class="grip"><button class="btn small" aria-label="Move up">↑</button><button class="btn small" aria-label="Move down">↓</button><button class="btn small">Hide</button></div></div>
+  <div class="card wide" style="outline-style:solid;outline-color:var(--line)"><h5>Hidden</h5><p>Worth a look <button class="btn small">Show again</button> · Last session <button class="btn small">Show again</button></p>
+    <div class="acts"><button class="btn small primary">Done</button><button class="btn small">Back to the usual order</button></div></div>
+</div>
+<p class="note">The parts are: neighbourhood health, the game crashed (only after a crash; it can't be hidden while it's new), playing now, up next, birthdays, since you last played, your challenge, goals close to done, worth a look, last session and backups. A new player also gets <b>Start here</b> at the top (below), which goes once its steps are done or it's closed.</p>
+<div class="card" style="max-width:760px">
+  <h5>Start here</h5>
+  <ol style="margin:4px 0;padding-left:20px">
+    <li><s>Find your game's saves</s> <span class="muted small">done: 3 neighbourhoods</span></li>
+    <li>Open a neighbourhood and look at your Sims <button class="btn small">Sims</button></li>
+    <li>Back up the neighbourhood you play most <button class="btn small">Back up now</button></li>
+    <li>Have a short look round <button class="btn small">Take the tour</button></li>
+  </ol>
+  <p class="small muted">Studio, the Downloads check's extra tools and the rest are under More tools in the side bar when you want them.</p>
+  <div class="acts"><button class="btn link small">Close this</button></div>
+</div>
+
+<h2 id="s4">4. Neighbourhood health in detail</h2>
+<p class="note">The score is the number of checks with nothing to look at, out of four, rather than a number out of 100: each part says in words what it found and opens its own check, so a player can always see why. The strip is filled in from each save from now on (the save check can also be filled in from kept backups). Nothing new is read for it: it uses what each check already records.</p>
+<table class="t" style="max-width:900px">
+  <tr><th>Part</th><th>Clear when</th><th>Something to look at</th><th>A problem</th><th>Opens</th></tr>
+  <tr><td>Save check</td><td>Nothing found in this neighbourhood, or only notes the player hid</td><td>Only notes (leftovers, spare files, a very big neighbourhood)</td><td>A warning (a Sim twice, broken family links, a file that can't be read)</td><td>Save check</td></tr>
+  <tr><td>Downloads check</td><td>Its last run found nothing; Downloads unchanged since</td><td>Files to look at, or Downloads changed since the check</td><td>A file the game refuses (over 16 MB unpacked)</td><td>Downloads check</td></tr>
+  <tr><td>Game stability</td><td>No crash since the last normal quit</td><td>An earlier crash whose likely cause is still in Downloads</td><td>The last session ended in a crash</td><td>Game stability</td></tr>
+  <tr><td>Game memory</td><td>The last session's peak under 80% of the game's limit</td><td>80% to 90%</td><td>90% or more (the stability check's "near the limit")</td><td>Game stability, its memory part</td></tr>
+</table>
+<p class="note">The same short form ("3 of 4 clear") sits on the Look after heading in the side bar, and on the phone view's Households tab (P12).</p>
+
+<h2 id="s5">5. Studio</h2>
+<h3>Photo Sims: their own page</h3>
+<p class="note">Every photo Sim in one list, with what players do to them on their row. <b>New from a photo…</b> opens the same photo window Scene uses. Opening a row opens that window; Scene's "A Sim from a photo…" stays too.</p>
+<div class="win"><div class="body" style="min-height:0"><div class="content">
+  <div class="pagehead"><h4>Photo Sims</h4><span class="muted">4 made</span><span class="end"><button class="btn small primary">New from a photo…</button><button class="btn small">Open a shared file…</button></span></div>
+  <table class="t">
+    <tr><th></th><th>Name</th><th>Made</th><th>In the game</th><th></th></tr>
+    <tr><td><span class="face"></span></td><td><b>Wendy</b><br><span class="small muted">Adult, from 3 photos</span></td><td>12 Dec</td><td>Yes, in the Sim Bin <button class="btn link small">Undo</button></td><td><button class="btn small">Change…</button> <button class="btn small">Share…</button> <button class="btn small">Pose in Scene</button></td></tr>
+    <tr><td><span class="face"></span></td><td><b>Grandad Ray</b><br><span class="small muted">Elder, from 1 photo</span></td><td>14 Dec</td><td>No <button class="btn small">Put in the game…</button></td><td><button class="btn small">Change…</button> <button class="btn small">Share…</button> <button class="btn small">Pose in Scene</button></td></tr>
+    <tr><td><span class="face"></span></td><td><b>Priya</b><br><span class="small muted">Young adult, from 2 photos</span></td><td>15 Dec</td><td>No <button class="btn small">Put in the game…</button></td><td><button class="btn small">Change…</button> <button class="btn small">Share…</button> <button class="btn small">Pose in Scene</button></td></tr>
+  </table>
+  <p class="small muted">Right-click a row for Remove (with Undo), Show in Babies as a parent and Add to a scene.</p>
+</div></div></div>
+
+<h3>The photo window, with Phase 4b's controls placed</h3>
+<p class="note">The window keeps its tabs (Face, Colours, Hair and clothes, Extras). Each list shows the game's own choices first, then what the player has made, then the way to make or find one. <b>Find closer online</b> (on now) and the made skin tones and hairstyles (switched off until their in-game sitting) sit in those lists, so nothing new is needed elsewhere.</p>
+<div class="two">
+  <div class="card">
+    <div class="tabs"><span>Face</span><span class="on">Colours</span><span>Hair and clothes</span><span>Extras</span></div>
+    <b class="small">Skin</b>
+    <div class="pick">
+      <div class="g">Closest in your game</div>
+      <div class="o sel"><i></i>Medium 3 <span class="muted small" style="margin-left:auto">closest</span></div>
+      <div class="o"><i></i>Medium 2</div>
+      <div class="g">Made by you</div>
+      <div class="o"><i></i>Wendy's skin <span class="tag" style="margin-left:auto">in the game</span></div>
+      <div class="o"><button class="btn small">Make a skin tone from the photo…</button></div>
+    </div>
+    <p class="small muted" style="margin-top:6px">Eyes, hair, brows, facial hair and make-up follow the same order.</p>
+  </div>
+  <div class="card">
+    <div class="tabs"><span>Face</span><span>Colours</span><span class="on">Hair and clothes</span><span>Extras</span></div>
+    <b class="small">Hairstyle</b>
+    <div class="pick">
+      <div class="g">Closest in your game and Downloads</div>
+      <div class="o sel"><i></i>Long layered (Downloads)</div>
+      <div class="o"><i></i>Afshin bob (game)</div>
+      <div class="g">Made to this photo</div>
+      <div class="o"><i></i>Wendy's waves</div>
+      <div class="o"><button class="btn small">Make one from the photo…</button><button class="btn small">Find closer online…</button></div>
+    </div>
+  </div>
+</div>
+
+<h3>Make for the game: a grouped list, and what comes next after putting something in</h3>
+<p class="note">The tiles become a list in groups, which reads faster as the kinds grow (Phase 6 adds walls, floors, paintings and lots). Each row says what it makes and its state. After <b>Put in the game</b>, the confirmation offers the next step (P19).</p>
+<div class="two">
+  <div class="card">
+    <div class="pagehead"><h4 style="font-size:1rem">Make for the game</h4><span class="end"><button class="btn small">Changes to your game</button></span></div>
+    <div class="kinds" style="columns:1">
+      <div class="grp"><b>A Sim's looks</b>
+        <div class="row"><span class="what">Hair colours<small>Any hairstyle in your own colours</small></span><span class="tag">Ready</span></div>
+        <div class="row"><span class="what">Hairstyles<small>Reshaped to a photo Sim's hair</small></span><span class="tag">Needs a game test</span></div>
+        <div class="row"><span class="what">Skin tones<small>Your own, which children can inherit</small></span><span class="tag">Needs a game test</span></div>
+        <div class="row"><span class="what">Eye colours</span><span class="tag">Ready</span></div>
+        <div class="row"><span class="what">Make-up, brows and beards</span><span class="tag">Ready</span></div>
+        <div class="row"><span class="what">Glasses and jewellery</span><span class="tag">Needs a game test</span></div>
+      </div>
+      <div class="grp"><b>Clothes</b>
+        <div class="row"><span class="what">Clothes colours</span><span class="tag">Ready</span></div>
+        <div class="row"><span class="what">New clothes</span><span class="tag later">Later</span></div>
+      </div>
+      <div class="grp"><b>Homes</b>
+        <div class="row"><span class="what">Furniture colours</span><span class="tag">Ready</span></div>
+        <div class="row"><span class="what">Walls and floors<small>From a picture (Phase 6)</small></span><span class="tag later">Phase 6</span></div>
+        <div class="row"><span class="what">Paintings<small>Recolours of the game's paintings (Phase 6)</small></span><span class="tag later">Phase 6</span></div>
+        <div class="row"><span class="what">Lots<small>Opens the Lot maker (Phase 6)</small></span><span class="tag later">Phase 6</span></div>
+      </div>
+      <div class="grp"><b>Sims and sound</b>
+        <div class="row"><span class="what">Sims from photos<small>Opens Photo Sims</small></span><span class="tag">Ready</span></div>
+        <div class="row"><span class="what">Songs on the radio</span><span class="tag">Ready</span></div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <div class="dialog">
+      <h5>Copper ombré is in the game</h5>
+      <p>It's in Downloads as <b>Sims 2 Tracker made\Copper ombre.package</b>. Changes to your game has Undo.</p>
+      <p class="small muted">The game shows it next time it starts.</p>
+      <div class="end"><button class="btn">Use on a photo Sim…</button><button class="btn primary">Done</button></div>
+    </div>
+    <p class="note" style="margin-top:12px"><b>Use on a photo Sim…</b> asks which one, then opens their window on Hair and clothes with the new colour chosen. With a default replacement in Downloads that would hide it, the confirmation says so first (P6).</p>
+    <h3>Lot maker (Phase 6)</h3>
+    <div class="lotph">The Lot maker's own screen is the second big mock-up, shown to the owner at Phase 6.<br>Its place: Studio in the side bar; Make for the game's Lots; the Map's and Lots tab's lot panel (Lot history, Check this lot); Scene's Setting list (A lot you made); Changes to your game (Undo); Today (Since you last played).</div>
+  </div>
+</div>
+
+<h3>Sharing, one way everywhere</h3>
+<p class="note">Every Studio thing that can be shared has a <b>Share…</b> button with the same box as now (photos of real people left out unless ticked). Opening a friend's file is <b>Open a shared file…</b> on Photo Sims, Make for the game, Scene's file menu, the video editor and Versions &amp; backups, and <kbd>Ctrl</kbd>+<kbd>O</kbd> anywhere. Lots join this with Phase 6; Sims2Pack sits in the same Share box as a second choice.</p>
+<div class="dialog">
+  <h5>Share Wendy</h5>
+  <p>A small file a friend opens in their own tracker. Their game makes Wendy from its own files.</p>
+  <label class="small"><input type="checkbox"> Include the photos she was made from (photos of a real person)</label><br>
+  <label class="small"><input type="checkbox" checked> Include her made hair colour</label>
+  <p class="small muted" style="margin-top:6px">As a Sims2Pack for friends without the tracker: Phase 6.</p>
+  <div class="end"><button class="btn">Cancel</button><button class="btn primary">Save the file…</button></div>
+</div>
+
+<h3>One layout for both apps</h3>
+<p class="note">Scene and the photo window keep their own windows (they need the room), with the tracker's top bar look, themes and keys. Scene's <b>More</b> menu loses "What the tracker put in the game", which becomes a link to Changes to your game (P21). The video editor, Make for the game, the stability check and known mods go through the word and layout check as they're rebuilt: plain names, sentence case, short tooltips, and the side bar's spacing and type.</p>
+
+<h2 id="s6">6. Each feature where it's useful: the links players would see</h2>
+<p class="note">From the awareness map (steps 1-5). Each says where it appears. Recommended: build all of them, in this order, with P19-P21 first as they shorten the longest journeys.</p>
+<table class="t">
+  <tr><th>#</th><th>Where the player sees it</th><th>What it says or does</th></tr>
+  <tr><td>P19</td><td>Make for the game, after Put in the game</td><td>Use on a photo Sim… (shown above)</td></tr>
+  <tr><td>P20</td><td>Photo Sims rows; My photo Sims in Scene's Add list and in Babies</td><td>Share…</td></tr>
+  <tr><td>P21</td><td>Scene, More</td><td>"What the tracker put in the game" opens Changes to your game</td></tr>
+  <tr><td>P1</td><td>Crash card on Today, and Game stability</td><td>Restore the backup from before the crash (the usual confirm)</td></tr>
+  <tr><td>P2</td><td>Save check and Game stability</td><td>"The game crashed on 12 Dec: see why" / "The Save check found 2 things in this neighbourhood"</td></tr>
+  <tr><td>P15</td><td>Game stability</td><td>"It crashed on the Goths' lot", from the Live link's last visit</td></tr>
+  <tr><td>P7</td><td>Downloads check</td><td>"Downloads has changed since this check" with Check again</td></tr>
+  <tr><td>P8</td><td>Downloads check, Set aside's confirm</td><td>"Wendy (a photo Sim) wears this hair; she'll show the closest game hair instead"</td></tr>
+  <tr><td>P6</td><td>Make for the game, Put in the game</td><td>A mod in Downloads replaces this item, with its name</td></tr>
+  <tr><td>P16</td><td>Faces and Babies, under a face</td><td>"Drawn with the game's own hair: hers is missing from Downloads"</td></tr>
+  <tr><td>P5, P18</td><td>Today</td><td>Since you last played (shown above)</td></tr>
+  <tr><td>P3</td><td>Video editor, Add</td><td>A From the Timeline tab: life events as title cards</td></tr>
+  <tr><td>P4</td><td>Family tree</td><td>Pose in Scene, in a family layout</td></tr>
+  <tr><td>P9</td><td>Scene's music list; a finished music video</td><td>Songs on the radio first; Put this song on the radio</td></tr>
+  <tr><td>P10</td><td>A Sim's page, Studio strip</td><td>Videos beside the pictures</td></tr>
+  <tr><td>P13</td><td>Scene, Setting</td><td>A photo from the Album…</td></tr>
+  <tr><td>P14</td><td>Scene, on opening a scene</td><td>"2 Sims in this scene aren't in this version of the neighbourhood"</td></tr>
+  <tr><td>P11, P12, P17</td><td>The phone view</td><td>On the lot now (while playing); Up next, birthdays, a crash and health at the top; the last backup</td></tr>
+</table>
+
+<h2 id="s7">7. Keyboard shortcuts</h2>
+<p class="note">The single-letter keys stay as they are (they can be turned off, or set to need <kbd>Alt</kbd>, in Settings). New ones use <kbd>Ctrl</kbd>, so they're always on and never fire while typing. <kbd>?</kbd> shows this sheet. The accessibility tool checks that every one has a visible button too and that none clashes with the browser's own.</p>
+<div class="card sheet">
+  <h6>Anywhere</h6>
+  <div class="k"><span><kbd>Ctrl</kbd>+<kbd>K</kbd></span><span>Find any tool, tab, setting, Sim, household or lot</span></div>
+  <div class="k"><span><kbd>/</kbd></span><span>Search Sims</span></div>
+  <div class="k"><span><kbd>Ctrl</kbd>+<kbd>B</kbd> <span class="tag new">new</span></span><span>Back up the open neighbourhood now</span></div>
+  <div class="k"><span><kbd>Ctrl</kbd>+<kbd>Z</kbd> <span class="tag new">new</span></span><span>Undo the last change, while its Undo message shows</span></div>
+  <div class="k"><span><kbd>Ctrl</kbd>+<kbd>O</kbd> <span class="tag new">new</span></span><span>Open a shared file</span></div>
+  <div class="k"><span><kbd>Ctrl</kbd>+<kbd>,</kbd> <span class="tag new">new</span></span><span>Settings</span></div>
+  <div class="k"><span><kbd>?</kbd></span><span>Help and this sheet</span></div>
+  <div class="k"><span><kbd>Esc</kbd></span><span>Close the panel or page; back to Sims</span></div>
+  <h6>Going to a part</h6>
+  <div class="k"><span><kbd>Y</kbd> <kbd>L</kbd> <kbd>R</kbd> <kbd>N</kbd> <kbd>E</kbd></span><span>Today, Live, Rotation, Timeline, Challenges</span></div>
+  <div class="k"><span><kbd>T</kbd> <kbd>O</kbd> <kbd>P</kbd> <kbd>B</kbd></span><span>Family tree, Relationships, Find a partner, Babies</span></div>
+  <div class="k"><span><kbd>M</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>G</kbd> <kbd>I</kbd></span><span>Map, Album, Stats, Guides, Iconic</span></div>
+  <div class="k"><span><kbd>D</kbd> <kbd>F</kbd></span><span>Scene, Faces (Birthdays with Studio off)</span></div>
+  <div class="k"><span><kbd>H</kbd> <kbd>C</kbd> <kbd>V</kbd></span><span>Save check, Downloads check, Versions &amp; backups</span></div>
+  <h6>On a page</h6>
+  <div class="k"><span><kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd></span><span>Today: move the focused part (when arranging)</span></div>
+  <div class="k"><span><kbd>Shift</kbd>+<kbd>F10</kbd></span><span>A row's menu</span></div>
+  <div class="k"><span><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span><span>Add the note being written</span></div>
+  <div class="k"><span><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></span><span>Scene, Make for the game, video editor: undo and redo</span></div>
+</div>
+
+<h2>Themes</h2>
+<p class="note">The same Today part in each theme. Colour-blind colours and bigger text (Settings, Look and comfort) work with all three. The health strip uses a pattern as well as colour for "something to look at", and a filled square for a problem, so it doesn't rely on colour alone.</p>
+<div class="themes">
+  <div data-theme-demo="light">Light</div><div data-theme-demo="dark">Dark</div><div data-theme-demo="contrast">High contrast</div>
+</div>
+
+<h2 id="s8">8. Journeys: clicks before and after</h2>
+<p class="note">Counted as in step 2: from the first screen, shortest way, a key press counts as a click, typing and Windows' file box noted, not counted. Every journey is the same or shorter; the shorter ones are marked.</p>
+<table class="t">
+  <tr><th>#</th><th>Job</th><th>After</th><th class="n">Today</th><th class="n">After</th></tr>
+  <tr><td>J1</td><td>See what changed after playing</td><td>New save · show, Timeline, or Today's Since you last played</td><td class="n">1</td><td class="n">1</td></tr>
+  <tr><td>J2</td><td>Who to play next</td><td>Today (Up next)</td><td class="n">1</td><td class="n">1</td></tr>
+  <tr><td>J3-J5</td><td>Look up a Sim, rate looks, note on a household</td><td>unchanged</td><td class="n">1-2</td><td class="n">1-2</td></tr>
+  <tr><td>J6</td><td>Plan a baby and see the children</td><td>Babies (now in Family &amp; love), parents, Show</td><td class="n">4</td><td class="n">4</td></tr>
+  <tr class="better"><td>J7</td><td>Back up now</td><td><kbd>Ctrl</kbd>+<kbd>B</kbd> from anywhere</td><td class="n">1-2</td><td class="n">1</td></tr>
+  <tr class="better"><td>J8</td><td>Restore a backup</td><td>after a crash: Today's crash card, Restore the backup from before it, confirm</td><td class="n">4</td><td class="n">4 (3 after a crash)</td></tr>
+  <tr><td>J9-J11</td><td>Switch version, check Downloads, set a file aside</td><td>unchanged</td><td class="n">2-3</td><td class="n">2-3</td></tr>
+  <tr><td>J12</td><td>Why the game crashed</td><td>Today's crash card (now also names the lot, P15)</td><td class="n">2 / 4</td><td class="n">2 / 4</td></tr>
+  <tr class="better"><td>J13</td><td>Undo something the app changed</td><td>Changes to your game, the one place</td><td class="n">3 (Studio 4)</td><td class="n">3</td></tr>
+  <tr><td>J14, J15</td><td>Install TS2 Extender, add the Live link</td><td>unchanged</td><td class="n">2-3</td><td class="n">2-3</td></tr>
+  <tr class="better"><td>J16</td><td>Keep a challenge's score</td><td>Today's Your challenge, + or −</td><td class="n">3</td><td class="n">2</td></tr>
+  <tr class="better"><td>J17</td><td>A Sim's family tree</td><td>their name, Family tree (out of the ⋯ menu, beside Find a partner)</td><td class="n">3</td><td class="n">2</td></tr>
+  <tr><td>J18</td><td>Pose a household, save a picture</td><td>unchanged</td><td class="n">4</td><td class="n">4</td></tr>
+  <tr class="better"><td>J19</td><td>Make a Sim from a photo</td><td>Photo Sims, New from a photo… (file box), Save</td><td class="n">5</td><td class="n">3</td></tr>
+  <tr class="better"><td>J20</td><td>Put a photo Sim in the game</td><td>after J19: Put in the game… on the row, Put them in</td><td class="n">7</td><td class="n">5</td></tr>
+  <tr class="better"><td>J21</td><td>Make an item, use it on a photo Sim</td><td>Make for the game, kind, item, paint, Put in the game…, confirm, Use on a photo Sim…, the Sim, Save</td><td class="n">about 14</td><td class="n">9</td></tr>
+  <tr class="better"><td>J22</td><td>Share a Sim</td><td>Photo Sims, Share… on the row, Save the file</td><td class="n">7</td><td class="n">3</td></tr>
+  <tr class="better"><td>J23</td><td>Open a friend's shared file</td><td><kbd>Ctrl</kbd>+<kbd>O</kbd> (file box), Add to my Studio</td><td class="n">3</td><td class="n">2</td></tr>
+  <tr><td>J24-J26</td><td>Song on the radio, dance from a video, video from scenes</td><td>unchanged</td><td class="n">5-7</td><td class="n">5-7</td></tr>
+  <tr><td>J27, J28</td><td>Get help; the phone</td><td>unchanged</td><td class="n">1-2</td><td class="n">1-2</td></tr>
+  <tr class="better"><td>J29</td><td>How healthy is this neighbourhood? <span class="tag new">new</span></td><td>Today (or the Look after heading)</td><td class="n">4 checks</td><td class="n">1</td></tr>
+  <tr><td>J30</td><td>Arrange Today <span class="tag new">new</span></td><td>Today, Arrange, move or hide, Done</td><td class="n">-</td><td class="n">3+</td></tr>
+</table>
+<p class="note">For a new player with More tools folded, a tool under it is one click further until they tick Keep every tool showing (or use its key or Find anything, which are unchanged). Their everyday journeys above aren't affected.</p>
+
+<h2>Under the hood (not seen by players)</h2>
+<p class="note">Step 7 also merges the duplicates found in step 1: finding the game install and its program (D2, D3), user folders and Downloads (D4), the game's packages (D5), name checksums (D6), the made-items record (D7), "is the game running" (D8), the Live link status (D9), neighbourhood folders (D10), progress and error wording (D12, D13), binary requests (D14), dates (D15) and waiting for 3D faces (D17). Two need a decision and are left as they are unless the owner says otherwise: which day a backup week starts (D11, it changes which old copy is kept) and settings folder keys (D16, stored keys would move). The video editor reads each clip's file once when making a video. Each is checked with the regression tools as usual.</p>
+
+<h2 id="s9">9. Questions</h2>
+<div class="q"><b class="n">1.</b> <b>Today as its own page</b> in the main area, instead of the side panel it is now? <span class="rec">Recommended: yes.</span> It needs the room for the health strip and arranging. The Sims table is one key away (<kbd>Esc</kbd>).</div>
+<div class="q"><b class="n">2.</b> <b>The simple start</b>: new copies show the shorter side bar with More tools; existing players keep every tool showing? <span class="rec">Recommended: yes.</span> No existing player's journeys change.</div>
+<div class="q"><b class="n">3.</b> <b>Health as "3 of 4 clear"</b>, each part in words and a strip over the saves, rather than a score out of 100? <span class="rec">Recommended: yes.</span> A number like 86 would always need explaining.</div>
+<div class="q"><b class="n">4.</b> <b>Babies moves to Family &amp; love</b>, and <b>Photo Sims</b> gets its own Studio entry? <span class="rec">Recommended: yes.</span></div>
+<div class="q"><b class="n">5.</b> <b>The links P1-P21</b> in section 6: build all of them? <span class="rec">Recommended: all.</span> Any can be left out.</div>
+<div class="q"><b class="n">6.</b> <b>The four new shortcuts</b> (<kbd>Ctrl</kbd>+<kbd>B</kbd>, <kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>O</kbd>, <kbd>Ctrl</kbd>+<kbd>,</kbd>)? <span class="rec">Recommended: yes.</span></div>
+<div class="q"><b class="n">7.</b> <b>Make for the game as a grouped list</b> instead of tiles? <span class="rec">Recommended: yes.</span> It reads faster as Phase 6 adds kinds.</div>
+<div class="q"><b class="n">8.</b> <b>"Main screen" renamed "Sims"</b>? <span class="rec">Recommended: yes.</span></div>
+</main>
+<script>
+const demo = `<div style="font-weight:600;margin-bottom:6px">{name}</div><div style="background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px">
+<div style="font-weight:600;font-size:.85rem">Neighbourhood health</div><div style="margin:4px 0"><b>3 of 4 clear</b> <span style="color:var(--muted)">· 2 files to look at</span></div>
+<div class="strip" style="grid-template-columns:70px repeat(8,1fr)"><span class="rn">Downloads</span><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c look"></i><i class="c look"></i><i class="c look"></i><i class="c look"></i>
+<span class="rn">Stability</span><i class="c ok"></i><i class="c bad"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i><i class="c ok"></i></div>
+<div style="margin-top:8px;display:flex;gap:6px"><button class="btn small primary">Open the Downloads check</button><button class="btn small">Not now</button></div></div>`;
+const vars = {light: "", dark: "", contrast: ""};
+document.querySelectorAll("[data-theme-demo]").forEach(d => {
+  const t = d.dataset.themeDemo;
+  d.innerHTML = demo.replace("{name}", d.textContent);
+  // each demo carries its own theme's colours, whatever the page is shown in
+  const probe = document.createElement("div"); probe.hidden = true; document.body.appendChild(probe);
+  const root = document.documentElement, was = root.dataset.theme;
+  root.dataset.theme = t;
+  const cs = getComputedStyle(root);
+  for (const v of ["--bg", "--panel", "--panel-2", "--ink", "--muted", "--line", "--accent", "--accent-strong", "--accent-ink", "--accent-soft", "--warn", "--warn-soft", "--danger", "--frame"]) d.style.setProperty(v, cs.getPropertyValue(v));
+  root.dataset.theme = was; probe.remove();
+});
+document.querySelectorAll("[data-th]").forEach(b => b.onclick = () => {
+  document.documentElement.dataset.theme = b.dataset.th;
+  document.querySelectorAll("[data-th]").forEach(x => x.setAttribute("aria-pressed", x === b));
+});
+</script>
+</body>
+</html>
