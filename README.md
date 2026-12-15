@@ -1175,6 +1175,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   video near the 10-minute limit can run the page out of memory. Splitting the
   phone video into shorter files first avoids it.
 
+- **The memory gauge counts Material Detail as High:** the tracker can't read the setting from the game yet, so
+  with Medium or Low it overestimates what large textures add. Its figures are also estimates from research until
+  they're checked against a real play session.
 - **Old crashes after a memory fix:** the crash explanation judges every past
   crash against the memory limit the game has now, so a crash from before a 4 GB
   fix may no longer say the game ran out of memory.
@@ -1418,6 +1421,23 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   within 10% of the limit, with what usually helps: Material Detail at Medium in the game's Options (the research
   found textures are the biggest use of memory, and Medium loads each at half its width and height), or fewer
   large custom textures. No session recorded, no warning.
+  **One gate into the game and the breaking-point gauge (phase 4c, research r9):** every route into the game (Make
+  for the game, shared items, saved Sims, Mod The Sims installs and updates, putting a file back from the mod archive)
+  goes through `gamegate.py`. It reads each package by seeking: every texture's header, every mesh's unpacked size and
+  the parts listed as compressed. Textures the tracker writes must have power-of-two sides, every smaller size and be
+  DXT1 or DXT5 (or 32-bit where the player chose full colour), and no compressed part may unpack to 16 MB or more
+  (the game refuses it): `MadeFolder.save` refuses anything else. The gauge is the last session's measured peak plus
+  what's added, against 4,096 MB (with the program's large-address flag) or 2,048 MB: textures by their format
+  (DXT1 half a byte a pixel, DXT3/DXT5 one, 32-bit and 24-bit four, a third more for the smaller sizes), each
+  distinct texture and mesh once however many copies, and 28 bytes for each part in Downloads. Material Detail only
+  drops the largest sizes of power-of-two textures over 32 by 32 that have smaller sizes (Medium one, Low two), as
+  the game's loader does; odd-sized textures or ones without smaller sizes keep full size. The Downloads check and
+  Game stability add what arrived since the measured session. The tracker can't yet read the player's Material
+  Detail, so it counts High (the Legacy default).
+  **A check before you play (phase 4c):** a session that ends without a crash report (or, on the Legacy Collection,
+  a crash dump written after it started, looked for 30 seconds after the game closes) is kept as the last good one.
+  When the game starts, the packages written to Downloads since that session started go through the gate; if one
+  can't be read, would be refused in part, or takes the game near its limit, the page says so while the game loads.
   Object error logs (`Logs\ObjectError_*.txt`; the program holds `ObjectError_%s_t%d.txt`) are written only with
   testingcheats on. Their first six lines are shown as text.
 - How the custom content checker works: it reads each package's index, and the

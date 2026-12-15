@@ -281,7 +281,7 @@ class Saving(unittest.TestCase):
         os.makedirs(dl)
         made = w.MadeFolder(dl, os.path.join(tmp, "data"), lambda: False)
         raw = w.package_bytes(rc.make(FakeGame(), "2c17b74a:00000001", (40, 90, 220), "x")["resources"])
-        rec = made.save("Sims 2 Tracker x hair", raw, world(), "the hair recolour", kind="recolour")
+        rec = made.save("Sims 2 Tracker x hair", raw, world(), "the hair recolour", kind="recolour", full_colour=True)
         self.assertEqual((rec["state"], rec["kind"]), ("saved", "recolour"))
         self.assertTrue(os.path.isfile(os.path.join(dl, w.FOLDER, "Sims 2 Tracker x hair.package")))
         self.assertEqual(made.manifest()["made"][0]["kind"], "recolour")
@@ -297,7 +297,7 @@ class Saving(unittest.TestCase):
         with open(path, "w", encoding="utf-8") as f:
             f.write(text.replace('"kind": "recolour"', '"kind": "<b>"'))
         with self.assertRaises(w.Refused):
-            made.save("Sims 2 Tracker y hair", raw, world(), "the hair recolour", kind="recolour")
+            made.save("Sims 2 Tracker y hair", raw, world(), "the hair recolour", kind="recolour", full_colour=True)
 
 
 if __name__ == "__main__":

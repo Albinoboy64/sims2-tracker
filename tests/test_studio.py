@@ -3450,7 +3450,9 @@ class StudioRoutes(TempCase):
         def ok(*a):
             return cc_check.Report()
         planner = mock.Mock(status=lambda: "ready", game_faces=lambda: object())
-        made = {"raw": b"made", "file": "Sims 2 Tracker Dolma", "age": "Teen", "held": 2, "kept_clothes": False, "hair": None}
+        import pkgwrite   # (phase 4c: the one gate reads what's saved, so the stand-in is a real package)
+        raw = pkgwrite.package_bytes([(0x12345678, 1, 1, 0, b"made")])
+        made = {"raw": raw, "file": "Sims 2 Tracker Dolma", "age": "Teen", "held": 2, "kept_clothes": False, "hair": None}
         with mock.patch.object(server.Handler, "_get_planner", lambda h: planner), \
                 mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g"), lambda: running[0]))), \
                 mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: object()), \
@@ -3460,7 +3462,7 @@ class StudioRoutes(TempCase):
             code, got = self.req("POST", "/api/studio/photosim/ingame", {"id": sid, "hood": "x", "age": "Teen"})
             self.assertEqual((code, got.get("file"), got.get("age"), got.get("held")), (200, "Sims 2 Tracker Dolma.package", "Teen", 2), got)
             with open(os.path.join(game, "SavedSims", "Sims 2 Tracker Dolma.package"), "rb") as fh:
-                self.assertEqual(fh.read(), b"made")
+                self.assertEqual(fh.read(), raw)
             got = self.req("POST", "/api/studio/photosim/ingame", {"id": sid, "hood": "x"})[1]     # (a second: its own name)
             self.assertEqual(got.get("file"), "Sims 2 Tracker Dolma 2.package", got)
             listed = self.req("GET", "/api/studio/photosim/ingame?hood=x")[1]["sims"]

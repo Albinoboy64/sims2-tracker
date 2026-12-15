@@ -207,7 +207,7 @@ class TheWorld(unittest.TestCase):
         dl = os.path.join(tmp, "Downloads")
         os.makedirs(dl)
         made = w.MadeFolder(dl, os.path.join(tmp, "data"), lambda: False)
-        rec = made.save("Sims 2 Tracker Bea sofa", w.package_bytes(make()["resources"]), world(), "the sofa colour", kind="furniture")
+        rec = made.save("Sims 2 Tracker Bea sofa", w.package_bytes(make()["resources"]), world(), "the sofa colour", kind="furniture", full_colour=True)
         self.assertEqual((rec["state"], rec["kind"]), ("saved", "furniture"))
         made.undo("Sims 2 Tracker Bea sofa.package")
         self.assertEqual(os.listdir(os.path.join(dl, w.FOLDER)), [])

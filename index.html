@@ -5736,11 +5736,24 @@ function ccUpdatesHtml() {
   }
   return out ? out + (links.length || ccCheck ? `</div>` : "") : "";
 }
-/* (Phase 3.2) The last play session came within 10% of the game's memory limit: the server's words, shown before
-   anything adds custom content (an update, a put-back, TS2 Extender). Nothing when no session was recorded. */
+/* (Phase 3.2, 4c) The last play session came within 10% of the game's memory limit: the gauge's line and the advice,
+   shown before anything adds custom content whose size isn't known yet (a put-back from a copy, TS2 Extender).
+   Nothing when no session was recorded or it wasn't close. */
 async function memWarnHtml(query) {
-  try { const r = await api(`/api/memorypeak?${query}`); return r?.peak?.warn ? `<div class="cc-affects mem-warn">⚠ ${esc(r.peak.warn)}</div>` : ""; }
-  catch { return ""; }
+  try {
+    const r = await api(`/api/memorypeak?${query}`);
+    return r?.peak?.near ? `<div class="cc-affects mem-warn">⚠ ${esc(r.gauge?.line || r.peak.warn)} ${esc((r.peak.warn || "").replace(/^.*?crash\. /, ""))}</div>` : "";
+  } catch { return ""; }
+}
+/* (phase 4c) The one gate's report, shown the same way on every route into the game: what it refuses, the
+   breaking-point line (the last session's measured peak plus what this adds), and notes. */
+function gateHtml(g) {
+  if (!g) return "";
+  let h = "";
+  if (g.problems?.length) h += `<div class="cc-affects">⚠ <b>The game would refuse part of ${g.problems.length === 1 ? "this" : "these"}:</b><ul>${g.problems.slice(0, 8).map(p => `<li>${esc(p)}</li>`).join("")}</ul></div>`;
+  if (g.gauge?.line) h += `<div class="cc-affects${g.gauge.near ? " mem-warn" : ""}">${g.gauge.near ? "⚠ " : ""}${esc(g.gauge.line)}</div>`;
+  for (const n of g.notes || []) h += `<p class="hint">${esc(n)}</p>`;
+  return h;
 }
 async function ccUpdateRun(body) {
   try {
@@ -5761,8 +5774,8 @@ async function ccUpdateRun(body) {
     return toast(u.skipped.length ? `Nothing to install: ${u.skipped.join(" · ")}` : "Nothing to install.", true, 9000);
   }
   const probs = u.problems.length ? `<div class="cc-affects">⚠ <b>The check found ${u.problems.length} new problem${u.problems.length === 1 ? "" : "s"} with the update in:</b><ul>${u.problems.map(f => `<li>${esc(f.detail)}</li>`).join("")}</ul></div>` : `<p>✓ The full check found no new problems with the update in.</p>`;
-  const mem = await memWarnHtml(`instance=${ccInst}`);
-  const ok = await ask({title: `Install ${files.length} file${files.length === 1 ? "" : "s"}?`, ok: "Install", danger: !!u.problems.length,
+  const mem = u.gate ? gateHtml(u.gate) : await memWarnHtml(`instance=${ccInst}`);
+  const ok = await ask({title: `Install ${files.length} file${files.length === 1 ? "" : "s"}?`, ok: "Install", danger: !!u.problems.length || !!u.gate?.problems?.length,
     html: `<ul class="ask-list">${files.join("")}</ul>${probs}${mem}`
       + (u.skipped.length ? `<p class="hint">Not installed: ${esc(u.skipped.join(" · "))}</p>` : "")
       + `<p>The files they replace are set aside first (nothing is deleted), so <b>Undo</b> puts everything back. The game must be closed. When you next close the game, the tracker asks whether everything worked.</p>`});
@@ -5811,7 +5824,8 @@ async function ccArchiveClick(e) {
   const t = e.target;
   const restore = t.closest("[data-arch-restore]");
   if (restore) {
-    const mem = await memWarnHtml(`instance=${ccInst}`);
+    const gate = await api("/api/gate", {instance: ccInst, route: "archive", id: restore.dataset.archRestore}).catch(() => null);
+    const mem = gate ? ((gate.gauge?.near || gate.problems?.length) ? gateHtml(gate) : "") : await memWarnHtml(`instance=${ccInst}`);
     if (mem && !await ask({title: "Put it back in Downloads?", ok: "Put back", html: mem})) return true;
     try { const r = await api("/api/ccarchive", {instance: ccInst, action: "archive_restore", id: restore.dataset.archRestore}); toast(`Put back ${r.installed.join(", ")}. Undo is at the top.`); }
     catch (err) { return toast(couldnt("put it back", err), true); }
@@ -6092,15 +6106,18 @@ function stabMemHtml(m) {
     advice: near ? "Save now, then quit and start the game again: it frees the memory. Fewer custom content files use less." : ""})
     .replace("</div><small", `<p><button class="btn small" type="button" data-stab-mem>Read again</button></p></div><small`);
 }
-/* (Phase 3.2) The last play session's highest memory, kept for each game: the figure the warnings go by. */
-function stabPeakHtml(p) {
+/* (Phase 3.2) The last play session's highest memory, kept for each game: the figure the warnings go by. (phase 4c)
+   With the breaking-point line for what's arrived in Downloads since that session (the one gate's estimate). */
+function stabPeakHtml(p, since) {
   if (!p) return "";
   const long = p.start && p.seen > p.start ? Math.round((p.seen - p.start) / 60) : 0;
   const span = long ? `${stabDay(p.start)}, ${long >= 60 ? `${Math.floor(long / 60)} h ${long % 60} min` : `${long} min`}` : p.start ? stabDay(p.start) : "";
-  return stabRowHtml({id: "memory_peak", level: p.near ? "problem" : "ok", sure: "sure",
+  const g = since?.count ? since.gate?.gauge : null, near = p.near || !!g?.near;
+  return stabRowHtml({id: "memory_peak", level: near ? "problem" : "ok", sure: "sure",
     title: `Last session: the most was ${stabGb(p.mb * 2 ** 20)} of ${p.limit_mb / 1024} GB`,
-    detail: (span ? `Played ${span}. ` : "") + "Make for the game and mod installs warn when this is within 10% of the limit.",
-    advice: p.near ? p.warn.replace(/^.*?crash\. /, "") : ""});
+    detail: (span ? `Played ${span}. ` : "")
+      + (g ? `Since then, ${since.count} package${since.count === 1 ? " was" : "s were"} added to Downloads. ${g.line}` : "Make for the game and mod installs add what they'd bring to this figure, to show how close the game would come to its limit."),
+    advice: near ? (p.warn || "").replace(/^.*?crash\. /, "") || "Take out large custom textures, or set Material Detail to Medium in the game's Options." : ""});
 }
 /* Object error logs (written only with testingcheats on): how many, and each one's first lines as text. */
 function stabObjHtml(list) {
@@ -6167,7 +6184,7 @@ function ccStabHtml() {
     + `<p class="hint">From the game's own logs and program, and the game fixes you have. Nothing is changed.`
     + (s.running ? " The game is open, so this is what the tracker read before it started." : "") + `</p>`
     + (!s.installed ? `<p class="hint">The tracker couldn't find the game's program for this game folder, so it only read the crash reports.</p>` : "")
-    + stabMemHtml(s.running && s.memory_now) + stabPeakHtml(s.memory_peak) + rows.map(stabRowHtml).join("") + stabCrashHtml(s, s.running) + stabObjHtml(s.object_errors) + `</section>`;
+    + stabMemHtml(s.running && s.memory_now) + stabPeakHtml(s.memory_peak, s.memory_since) + rows.map(stabRowHtml).join("") + stabCrashHtml(s, s.running) + stabObjHtml(s.object_errors) + `</section>`;
 }
 function renderCc() {
   const st = ccLast, r = st?.report;
@@ -14345,13 +14362,28 @@ setInterval(poll, 2500);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { lastPoll = 0; poll(); pollHoods(); } });
 setInterval(() => pollHoods(), 5000);
 let hoodsSeen = null, hoodsAt = 0;
+/* (phase 4c) A check before you play: the game has just started with something new in Downloads since the last
+   session that didn't crash, and the one gate found it risky. Said once for each start, while the game loads. */
+const preplaySaid = new Set();
+function preplayShow(list) {
+  for (const p of list || []) {
+    const key = `${p.instance}:${p.at}`;
+    if (preplaySaid.has(key)) continue;
+    preplaySaid.add(key);
+    const g = p.gate || {}, n = p.count;
+    const why = g.problems?.[0] ? `${g.problems[0]}.` : g.gauge?.near ? g.gauge.line : "";
+    toast(`The game is starting with ${n} new file${n === 1 ? "" : "s"} in Downloads since the last time it closed without crashing. ${why} If it crashes, Game stability can find which file.`,
+      true, 0, {noDetails: true, action: {label: "Game stability", run: () => $("#stabBtn")?.click()}});
+  }
+}
 async function pollHoods() {   // pick up neighbourhoods and game folders that appear or go missing
   if (trackerClosed || document.hidden || hoodsPolling) return;
   hoodsPolling = true;
   try {
     // (phase 5.4) the full list only when a save or the game folders changed (the change notices' stamps), and once a
     // minute for the rest (backups made, space); before, every 5 seconds
-    const ch = await api("/api/changes").then(r => r.changes).catch(() => null);
+    const got = await api("/api/changes").catch(() => null), ch = got?.changes || null;
+    preplayShow(got?.preplay);
     const seen = ch ? ch.save + "/" + ch.game_folder : null;
     if (seen !== null && seen === hoodsSeen && hoods.length && Date.now() - hoodsAt < 60e3) return;
     const res = await api("/api/hoods");

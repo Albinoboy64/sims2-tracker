@@ -560,10 +560,12 @@ class MadeFolder:
         notices.notify(notices.MADE, record=path, game=os.path.dirname(self.downloads))
         notices.notify(notices.DOWNLOADS, folder=self.folder, why="made")
 
-    def save(self, file_name, raw, world, what="the item", place="downloads", tag=None, kind=None):
+    def save(self, file_name, raw, world, what="the item", place="downloads", tag=None, kind=None, full_colour=False):
         """Write a checked package as `file_name`.package. Returns its manifest record; raises Refused. What it
         wrote into Downloads is added to `world`, so a second package with the same IDs is refused. place
-        "savedsims" (0.73b): a saved Sim, into the game's SavedSims folder."""
+        "savedsims" (0.73b): a saved Sim, into the game's SavedSims folder. (phase 4c) It goes through the one gate's
+        rules for written textures first (gamegate.written_problems: powers of two, every smaller size, DXT1 or DXT5,
+        nothing compressed past 16 MB); full_colour: the player chose full colour (32-bit), tested in the game."""
         doing = f"save {what}"
         if place not in ("downloads", "savedsims"):   # (songs go through save_song)
             raise Refused(f"Couldn't {doing}: the tracker only saves packages into Downloads or SavedSims.")
@@ -584,6 +586,14 @@ class MadeFolder:
             what = next((cc_check.WAITING_WHAT[t] for t in waiting if t in cc_check.WAITING_WHAT), None)
             raise Refused(f"Couldn't {doing}: " + (f"{what} goes into the game only after it's been tested in it." if what
                           else "face templates go into the game only after they've been tested in it."))
+        import dbpf
+        import gamegate   # (phase 4c: the one gate's rules for what the tracker writes)
+        try:
+            gate = gamegate.written_problems(gamegate.inspect_bytes(raw), full_colour)
+        except dbpf.Damaged as e:
+            gate = [f"it couldn't be read back as a package ({e})"]
+        if gate:
+            raise Refused(f"Couldn't {doing}: {_reason(gate[0])}")
         with self._locked(doing):
             m = self.manifest()
             final = os.path.join(folder, file_name + ".package")

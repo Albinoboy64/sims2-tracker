@@ -175,6 +175,28 @@ def _read_txtr(d):
     return {"name": name, "w": w, "h": h, "fmt": fmt, "at": at, "pictures": pictures}
 
 
+def txtr_header(d):
+    """(phase 4c) A texture's header only, for the memory gauge: {"name", "w", "h", "fmt", "pictures", "levels"
+    (the first picture's number of sizes)}. Needs only the first few hundred bytes. Raises _Odd."""
+    r = _R(d)
+    ver, name = _rcol_head(r, "cImageData")
+    if ver != 9:
+        raise _Odd("it's in an older layout")
+    w, h, fmt, _mips = r.take("<4I")
+    if not (1 <= w <= MAX_SIDE and 1 <= h <= MAX_SIDE):
+        raise _Odd("its size can't be right")
+    r.raw(4)
+    count = r.u32()
+    r.u32()
+    r.s7()
+    if not 1 <= count <= 64:
+        raise _Odd("its number of pictures can't be right")
+    levels = r.u32()
+    if not 1 <= levels <= 16:
+        raise _Odd("its number of sizes can't be right")
+    return {"name": name, "w": w, "h": h, "fmt": fmt, "pictures": count, "levels": levels}
+
+
 def _read_lifo(d):
     """(name, width, height, level bytes) of a large level kept on its own. Raises _Odd."""
     r = _R(d)

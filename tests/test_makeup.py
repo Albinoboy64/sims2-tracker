@@ -232,9 +232,9 @@ class Making(unittest.TestCase):
         res = mu.make(FakeGame(), EYE_G, (40, 90, 200), "Bea")["resources"]
         with mock.patch.object(cc, "AWAITING_OVERLAYS", {"eye colour": "eye colours aren't switched on in the tracker yet"}):
             with self.assertRaisesRegex(w.Refused, "eye colours aren't switched on in the tracker yet"):
-                made.save("Sims 2 Tracker Bea eyes", w.package_bytes(res), world(), "the eye colour", kind="eyes")
+                made.save("Sims 2 Tracker Bea eyes", w.package_bytes(res), world(), "the eye colour", kind="eyes", full_colour=True)
         self.assertFalse(os.path.isdir(os.path.join(dl, w.FOLDER)) and os.listdir(os.path.join(dl, w.FOLDER)))
-        self.assertEqual(made.save("Sims 2 Tracker Bea eyes", w.package_bytes(res), world(), "the eye colour", kind="eyes")["state"], "saved")
+        self.assertEqual(made.save("Sims 2 Tracker Bea eyes", w.package_bytes(res), world(), "the eye colour", kind="eyes", full_colour=True)["state"], "saved")
 
     def test_smaller_format_and_previews(self):
         got = make(small=True)
@@ -350,9 +350,9 @@ class Checks(unittest.TestCase):
         made = w.MadeFolder(dl, os.path.join(tmp, "data"), lambda: False)
         with mock.patch.object(cc, "AWAITING_GAME_TEST", cc.AWAITING_GAME_TEST | {cc.T["XTOL"]}),                 mock.patch.object(cc, "WAITING_WHAT", {cc.T["XTOL"]: "make-up"}):
             with self.assertRaisesRegex(w.Refused, "make-up goes into the game only after it's been tested in it"):
-                made.save("Sims 2 Tracker Bea lipstick", w.package_bytes(self.res), world(), "the lipstick colour", kind="makeup")
+                made.save("Sims 2 Tracker Bea lipstick", w.package_bytes(self.res), world(), "the lipstick colour", kind="makeup", full_colour=True)
         self.assertFalse(os.path.isdir(os.path.join(dl, w.FOLDER)) and os.listdir(os.path.join(dl, w.FOLDER)))
-        rec = made.save("Sims 2 Tracker Bea lipstick", w.package_bytes(self.res), world(), "the lipstick colour", kind="makeup")
+        rec = made.save("Sims 2 Tracker Bea lipstick", w.package_bytes(self.res), world(), "the lipstick colour", kind="makeup", full_colour=True)
         self.assertEqual((rec["state"], rec["kind"]), ("saved", "makeup"))
         self.assertTrue(os.path.isfile(os.path.join(dl, w.FOLDER, "Sims 2 Tracker Bea lipstick.package")))
 

@@ -647,8 +647,11 @@
   async function put() {
     if (M.busy || !canPut()) return;
     // (phase 3.2) the last session came close to the game's memory limit: said with the question
-    const w = (await api(`/api/memorypeak?hood=${encodeURIComponent(M.hood)}`).catch(() => null))?.peak?.warn;
-    if (!confirm("Put it in the game? The Sims 2 must be closed. Undo takes it out again." + (w ? `\n\n⚠ ${w}` : ""))) return;
+    // (phase 4c) the one gate's line: the last session's peak plus what this item adds (from Check), against the limit
+    const c = M.check && M.check.cost != null ? `&adds=${M.check.cost}&medium=${M.check.cost_medium}` : "";
+    const g = (await api(`/api/memorypeak?hood=${encodeURIComponent(M.hood)}${c}`).catch(() => null))?.gauge;
+    const w = g && (g.known || c) ? `${g.near ? "⚠ " : ""}${g.line}` : "";
+    if (!confirm("Put it in the game? The Sims 2 must be closed. Undo takes it out again." + (w ? `\n\n${w}` : ""))) return;
     if (M.busy) return;
     M.busy = true; M.tab = "game"; M.msg = progHtml(null, "Making it, checking it and saving it"); draw();
     let got;

@@ -8292,7 +8292,7 @@ def recolour_into_game(h, sc, body):
         stem, n = "Sims 2 Tracker %s %s %d" % (title, kind, n), n + 1
     world = _saved_sim_world(install, made.downloads)
     try:
-        rec = made.save(stem, raw, world, "the %s recolour “%s”" % (kind, title), kind="recolour")
+        rec = made.save(stem, raw, world, "the %s recolour “%s”" % (kind, title), kind="recolour", full_colour=True)
     except dbpf_write.Refused as e:
         return {"error": str(e)}
     from studio import sharing   # (phase 4.3: as Make for the game's colour recipe, so it can be shared)
@@ -8852,8 +8852,11 @@ def make_check(h, sc, body):
     kinds = {}
     for r in res["resources"]:
         kinds[cc_check.NAMES.get(r[0], "%08X" % r[0])] = kinds.get(cc_check.NAMES.get(r[0], "%08X" % r[0]), 0) + 1
+    import gamegate   # (phase 4c) the memory it adds once on screen, at High and at Medium, for the gauge's line
+    facts = gamegate.inspect_bytes(raw)
     return {"ok": rep.ok, "problems": rep.problems[:5], "size": len(raw), "needs": len(rep.needs_downloads),
-            "resources": len(res["resources"]), "kinds": kinds, "parts": res["parts"]}
+            "resources": len(res["resources"]), "kinds": kinds, "parts": res["parts"],
+            "cost": gamegate.cost([facts])["bytes"], "cost_medium": gamegate.cost([facts], 1)["bytes"]}
 
 
 def make_into_game(h, sc, body, shared=None):
@@ -8916,7 +8919,7 @@ def make_into_game(h, sc, body, shared=None):
         stem, n = "Sims 2 Tracker %s %s %d" % (title, word, n), n + 1
     world = world or _saved_sim_world(install, made.downloads)
     try:
-        rec = made.save(stem, raw, world, what, kind=rkind)
+        rec = made.save(stem, raw, world, what, kind=rkind, full_colour=not small)
     except dbpf_write.Refused as e:
         return {"error": str(e)}
     from studio import sharing   # (phase 4.3: what it was made from, so it can be shared and made again)

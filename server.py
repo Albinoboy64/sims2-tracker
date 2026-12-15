@@ -66,6 +66,9 @@ import sims2data
 import madefiles
 import stability
 import gamechanges
+import dbpf
+import gamegate
+import playcheck
 import helpdetails
 import updater
 from db import AGE_ORDER, RULES, Store
@@ -179,7 +182,8 @@ def memory_peak(store, install):
         return None
     near = rec["mb"] >= rec["limit_mb"] * stability.NEAR_LIMIT
     return {"mb": rec["mb"], "limit_mb": rec["limit_mb"], "near": near, "start": rec.get("start"), "seen": rec.get("seen"),
-            "warn": memory_warning(rec["mb"], rec["limit_mb"]) if near else None}
+            "warn": memory_warning(rec["mb"], rec["limit_mb"]) if near else None,
+            "line": gamegate.gauge(rec, 0)["line"]}   # (phase 4c) the measured reading, in the gauge's words
 
 
 def _gb(mb):
@@ -188,10 +192,12 @@ def _gb(mb):
 
 def memory_warning(mb, limit_mb):
     """(Phase 3.2) The words every warning uses (Make for the game, mod installs, TS2 Extender): the advice is from
-    research E10, where textures are the biggest use of memory and Material Detail at Medium halves each side."""
+    research E10, where textures are the biggest use of memory and Material Detail at Medium halves each side, and
+    (phase 4c) r9: only textures with power-of-two sides and smaller sizes shrink; others keep full size."""
     return (f"Last time you played, the game reached {_gb(mb)} of its {_gb(limit_mb)} GB. More custom content can make "
-            "it crash. What usually helps: set Material Detail to Medium in the game's Options (textures then take "
-            "about a quarter of the memory), or take out large custom textures.")
+            "it crash. What usually helps: set Material Detail to Medium in the game's Options (textures with smaller "
+            "sizes and power-of-two sides then take about a quarter of the memory; custom textures of odd sizes or "
+            "without smaller sizes keep full size), or take out large custom textures.")
 
 
 def running_game_process():
@@ -1018,6 +1024,13 @@ class Watcher(threading.Thread):
 
     MEMORY_EVERY = 30   # seconds between two looks at the running game's memory for its session peak
 
+    @staticmethod
+    def _safely(what, fn, *args):
+        try:
+            fn(*args)
+        except Exception:  # noqa: BLE001
+            log_once(what, f"Couldn't do the {what}")
+
     def _note_memory(self, now):
         """(Phase 3.2) The highest memory the running game reaches in this session, kept for its game folder
         (memory_peak), asked of Windows every 30 seconds while it runs (a few milliseconds; nothing runs inside the
@@ -1064,6 +1077,7 @@ class Watcher(threading.Thread):
             return
         self._last_game_check = now
         was_running = self.game_running
+        got = None
         try:
             got = running_game()
             self.game_running = got is not None
@@ -1071,6 +1085,17 @@ class Watcher(threading.Thread):
                 self.store.game_seen(got[0], discovery.install_of(got[1], discovery.cached_installs()))
         except Exception:  # noqa: BLE001
             log_once("game check", "Couldn't check whether the game is running")
+        app = getattr(self, "app", None)
+        if app is not None and got and not was_running:   # (phase 4c) the check before play, while the game loads
+            self._play = got
+            threading.Thread(target=self._safely, args=("check before play", app.before_play, got[1]), daemon=True,
+                             name="before-play").start()
+        if app is not None and was_running and not self.game_running and getattr(self, "_play", None):
+            start, program = self._play[:2]
+            self._play = None   # a crash dump is written as the game ends: looked for 30 s later
+            t = threading.Timer(30, self._safely, args=("good session", app.after_play, start, program, now))
+            t.daemon = True
+            t.start()
         self._set_resting(self.game_running)
         if not self.game_running and self._deferred:
             self._run_deferred()
@@ -1591,6 +1616,7 @@ class App:
         # before each crash, worked out once.
         self.stab_mem = None
         self.stab_last, self.stab_reports, self.stab_added, self.stab_lock = {}, {}, {}, threading.Lock()
+        self.preplay, self.preplay_lock = {}, threading.Lock()   # (phase 4c) game folder id -> its check before play
         self.quitting, self.quit_lock = False, threading.Lock()   # request_quit: closing once nothing is busy
         self.must_close = False   # closing for an update: a reopened window doesn't call it off
         self.ccjobs, self.ccjob_lock = {}, threading.Lock()   # game folder (instance id) -> its latest full check
@@ -1624,6 +1650,53 @@ class App:
         self.backups = modarchive.Backups(watcher.data_dir) if watcher is not None else None
         self.backup_jobs = {}   # game folder -> a backup being made
         self.mods_jobs = {}     # game folder -> the put aside or Undo running now ({"stop"}), one at a time
+
+    def _folders_of(self, program):
+        """(phase 4c) The game folder (install) a running program belongs to, and the tracker's game folders it plays."""
+        root = stability.game_root(program) if program else None
+        if not root:
+            return None, []
+        key = os.path.normcase(os.path.realpath(root))
+        mine = []
+        for inst in self.store.instances():
+            own = face3d.install_for(inst["path"])
+            if own and os.path.normcase(os.path.realpath(own)) == key:
+                mine.append(inst)
+        return root, mine
+
+    def before_play(self, program):
+        """(phase 4c item 5) The game has just started: for each game folder it plays, check only what's new in
+        Downloads since the last good session (playcheck.check), so the page can warn while the game loads. Nothing
+        is checked before the first good session is known."""
+        root, mine = self._folders_of(program)
+        good = playcheck.last_good(self.store, root) if root else None
+        for inst in mine:
+            if not good:
+                continue
+            got = playcheck.check(os.path.join(inst["path"], "Downloads"), good["start"], memory_peak(self.store, root),
+                                  gamegate.material_detail(inst["path"]))
+            got.update(instance=inst["id"], at=round(time.time()))
+            with self.preplay_lock:
+                self.preplay[inst["id"]] = got
+            if got["risky"]:
+                log.info("Check before play: %d new package%s since the last good session, worth a look.", got["count"],
+                         "" if got["count"] == 1 else "s")
+
+    def after_play(self, start, program, end):
+        """(phase 4c) The game closed: the session is kept as the last good one if it left no crash."""
+        root, mine = self._folders_of(program)
+        if not root:
+            return
+        legacy = gamemods.install_kind(root).startswith("legacy")
+        if playcheck.note_session_end(self.store, root, [i["path"] for i in mine], start, end, legacy):
+            with self.preplay_lock:   # a good session: its warning (if any) is answered
+                for inst in mine:
+                    self.preplay.pop(inst["id"], None)
+
+    def preplay_warnings(self):
+        """The checks before play that found something, for the page (it says each once until it's dismissed)."""
+        with self.preplay_lock:
+            return [dict(v) for v in self.preplay.values() if v.get("risky")]
 
     def _game_folder_changed(self, info):
         """(phase 5.4) A game folder was added, removed or chosen for a save folder, a watched folder was turned on or
@@ -2967,8 +3040,10 @@ class Handler(BaseHTTPRequestHandler):
                             and set(f["files"]) & set(overlay)]
             if stopped():
                 return
+            gate = self._gate_for(inst_id, "update", list(overlay.items()),   # (phase 4c) the one gate's checks and gauge
+                                  [os.path.join(folder, rel) for it in items for rel, _ in it["replace"]]) if overlay else None
             job.update(state="ready", progress=1.0, text="", items=[{k: v for k, v in it.items() if k != "_page"} for it in items],
-                       skipped=skipped, problems=problems, _items=items)
+                       skipped=skipped, problems=problems, gate=gate, _items=items)
         except InterruptedError:   # Cancel during the check: stopped() has already tidied up
             return
         except (OSError, ValueError, zipfile.BadZipFile) as e:
@@ -3080,8 +3155,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
             item = {"title": page["title"], "page": number, "replace": [], "add": add, "_page": page, "kept": [],
                     "reason": f"added from Mod The Sims: {page['title']}"}
+            gate = self._gate_for(inst_id, "install", add)   # (phase 4c) the one gate's checks and gauge
             job.update(state="ready", progress=1.0, text="", items=[{k: v for k, v in item.items() if k != "_page"}],
-                       skipped=skipped, problems=[f for f in new if f["level"] == "problem"],
+                       skipped=skipped, problems=[f for f in new if f["level"] == "problem"], gate=gate,
                        notes=[f for f in new if f["level"] == "note"], damaged=damaged, folder=home, _items=[item])
         except InterruptedError:
             return
@@ -3620,8 +3696,9 @@ class Handler(BaseHTTPRequestHandler):
                 out = self._stability_read(inst, running)
                 self.app.stab_last[inst_id] = out
             now_mem = self._stab_memory(inst, out.get("laa")) if running else None
-        return 200, {**out, "running": running, "memory_now": now_mem,
-                     "memory_peak": memory_peak(self.store, face3d.install_for(inst["path"])),
+        peak = memory_peak(self.store, face3d.install_for(inst["path"]))
+        return 200, {**out, "running": running, "memory_now": now_mem, "memory_peak": peak,
+                     "memory_since": self._since_peak(inst["path"], peak) if peak and peak.get("start") else None,   # (phase 4c)
                      "seen": self.store.setting(f"stability_seen:{inst_id}")}
 
     def _live_link(self, user_dir, on):
@@ -3647,6 +3724,30 @@ class Handler(BaseHTTPRequestHandler):
                                  self.app.changes, self.app.modinstall, bool(STUDIO))
         return 200, {"changes": got, "game": bool(self.watcher.game_running or game_start_time() is not None)}
 
+    def _gate_for(self, inst_id, route, files, replaced=()):
+        """(phase 4c) The one gate's report (gamegate.check) for packages about to go into a game folder's Downloads:
+        files [(rel, path)], replaced the paths of files they replace (their parts are in the last session's peak
+        already, so the same parts don't count again). Read only, each file opened with delete sharing."""
+        inst = next((i for i in self.store.instances() if i["id"] == inst_id), None)
+        user_dir = inst["path"] if inst else None
+        facts, names = [], []
+        for rel, path in list(files)[:gamegate.MAX_FILES]:
+            try:
+                facts.append(gamegate.inspect_file(path))
+            except (OSError, dbpf.Damaged):
+                facts.append(None)
+            names.append(os.path.basename(rel))
+        skip = set()
+        for path in list(replaced)[:gamegate.MAX_FILES]:
+            try:
+                old = gamegate.inspect_file(path)
+            except (OSError, dbpf.Damaged):
+                continue
+            skip |= {t["key"] for t in old["textures"]} | {m["key"] for m in old["meshes"]}
+        peak = memory_peak(self.store, face3d.install_for(user_dir)) if user_dir else None
+        return gamegate.check(route, facts, peak=peak, reduction=gamegate.material_detail(user_dir) if user_dir else None,
+                              skip=frozenset(skip), names=names)
+
     def _memory_peak(self, qs):
         """(Phase 3.2) GET /api/memorypeak?hood=<key> or ?instance=<id>: {"peak": memory_peak or None} for the game
         that plays it, so Make for the game and the installers can warn before adding more."""
@@ -3660,7 +3761,31 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 return 400, {"error": "bad request"}
             location = next((i["path"] for i in self.store.instances() if i["id"] == inst_id), None)
-        return 200, {"peak": memory_peak(self.store, face3d.install_for(location)) if location else None}
+        peak = memory_peak(self.store, face3d.install_for(location)) if location else None
+        try:   # (phase 4c) what's about to be added, in bytes, at the player's Material Detail and at Medium
+            adds = max(0, min(1 << 40, int(qs.get("adds", ["0"])[0])))
+            medium = int(qs["medium"][0]) if qs.get("medium") else None
+        except ValueError:
+            return 400, {"error": "bad request"}
+        out = {"peak": peak, "gauge": gamegate.gauge(peak, adds, medium) if location else None}
+        if qs.get("since") and location and peak and peak.get("start"):   # (phase 4c) what's arrived since that session
+            out["since"] = self._since_peak(location, peak)
+        return 200, out
+
+    def _since_peak(self, user_dir, peak):
+        """(phase 4c) The packages added to a game folder's Downloads since its last measured session started, through
+        the one gate (playcheck.check): the gauge for the Downloads check and Game stability. Never while the game
+        runs (Downloads isn't walked then); kept until Downloads or the peak changes."""
+        if self.watcher.game_running or game_start_time() is not None:
+            return None
+        key = (os.path.normcase(user_dir), peak["start"], peak["mb"], notices.stamp(notices.DOWNLOADS))
+        kept = self.app.__dict__.setdefault("since_peak", {})
+        if key not in kept:
+            if len(kept) > 20:
+                kept.clear()
+            got = playcheck.check(os.path.join(user_dir, "Downloads"), peak["start"], peak, gamegate.material_detail(user_dir))
+            kept[key] = {"count": got["count"], "files": got["files"][:20], "gate": got["gate"]}
+        return kept[key]
 
     STAB_MEM_EVERY = 30   # seconds between two looks at the running game's memory
 
@@ -3902,7 +4027,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"app": "sims2-tracker", "version": VERSION, "pid": os.getpid(), "instance": INSTANCE,
                                         "home": HOME})
             if path == "/api/changes":   # (phase 5.4) the change notices' stamps: the page reloads only what they say changed
-                return self._send(200, {"changes": notices.stamps()})
+                return self._send(200, {"changes": notices.stamps(), "preplay": self.app.preplay_warnings()})
             if path == "/api/progress":   # how far a slow request has got (see App.progress)
                 return self._send(200, {"progress": self.app.progress.get(qs.get("key", [""])[0][:80])})
             if path == "/api/status":
@@ -4611,6 +4736,14 @@ class Handler(BaseHTTPRequestHandler):
                     clip = lambda k, m: str(body.get(k) or "")[:m].replace("\r", " ")   # noqa: E731
                     log.warning("Page error (%s): %s\n%s", clip("where", 80), clip("message", 500), clip("stack", 2000))
                 return self._send(200, {"ok": True})
+            if path == "/api/gate":   # (phase 4c) the one gate's report for a file the page is about to put back
+                inst_id = body.get("instance")
+                if not isinstance(inst_id, int) or body.get("route") != "archive" or not isinstance(body.get("id"), str):
+                    return self._send(400, {"error": "bad request"})
+                entry = self.app.archive.get(body["id"])
+                if not entry or entry.get("game") != inst_id:
+                    return self._send(404, {"error": "That mod isn't in the archive."})
+                return self._send(200, self._gate_for(inst_id, "archive", [(entry["rel"], entry["path"])]))
             if path == "/api/helpdetails":   # (phase 4.1) Copy details for help: the text, shown before it's copied
                 return self._send(200, {"text": self._help_details(str(body.get("error") or "")[:2000], body.get("log", True) is not False)})
             if path == "/api/quit":   # only with this run's token: an older launcher's quit mustn't stop a newer tracker

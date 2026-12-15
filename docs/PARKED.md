@@ -13,8 +13,14 @@ Everything waiting here went out in 7.84 to 7.92 (13 Dec 2026).
 
 - Phase 5 groundwork:
   - "Custom content you add, set aside or make shows in 3D faces and Studio straight away (it could take two minutes)."
+- Phase 4c:
+  - "One check for everything the tracker puts in your game: made items, shared items, saved Sims and mod installs are all checked the same way before they go in."
+  - "Before something goes in, the tracker says how close it would take the game to its memory limit, from your last session plus what it adds."
+  - "Game stability's last session line now counts what you've added to Downloads since."
+  - "When the game starts, the tracker checks what's new in Downloads since the last session that didn't crash, and warns while the game loads if something looks risky."
 - Fixes:
   - "Sharing an item you made for the game works again, and Export all includes the record of what you made."
+  - "The Material Detail advice now says that custom textures of odd sizes or without smaller sizes don't get smaller."
 - Phase 4b, colour reading:
   - "Create a Sim: with several photos, the colours come from the best-lit one."
   - "Create a Sim: hair colour is read from the hair's middle tones, past shine and shadow."
@@ -87,6 +93,20 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
     power of two (at most 1,024) and power-of-two ones without smaller sizes given them (r9), and a rewritten texture
     that was stored compressed is compressed again. Not yet offered to players: a shrunk texture loading in the game
     is Sitting A.
+  - The gate (done, item 1): `gamegate.py`, used by `MadeFolder.save` (every made item, shared item and saved Sim),
+    Mod The Sims installs and updates (`_gate_for`, the job's `gate`) and putting a file back from the mod archive
+    (`/api/gate`). Each route keeps its own record and Undo, gathered in Changes to your game. Still to use it: the Mod
+    The Sims dialog in Studio's scene page (`scene.js`, Phase 4b's file: it shows `peak.warn` and could show the job's
+    `gate`), online finds (4b group 2c) and Lot maker lots (Phase 6). **Owner decision:** written textures must be
+    DXT1 or DXT5 except where the player chose full colour (Make for the game's choice and the 0.77 single colour,
+    32-bit, both tested in the game); switching those to DXT would change tested output, so they're allowed and
+    counted at four times the memory.
+  - The gauge (done, item 2): the last session's peak plus what's added (`gamegate.gauge`), in Make for the game's
+    question, the install and update question, the mod archive's put-back, and Game stability's Last session row
+    (with what arrived since). `memory_warning` corrected: only power-of-two textures with smaller sizes shrink.
+    Material Detail isn't read yet (asked of the research chat); High is assumed. Research r9 and texshrink disagree
+    on format 7 (r9: 2 bytes a pixel; cc_deep's table, which texshrink checks sizes with: 1): the gauge uses r9's.
+  - Check before you play (done, item 5): `playcheck.py`; the good-session record and the page's message.
 
 ## Sharing from Studio: later (phase 4.3, 13 Dec 2026)
 
