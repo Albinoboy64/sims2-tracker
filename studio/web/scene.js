@@ -12325,7 +12325,9 @@
       + group("In your households", sims(able.filter(x => x.playable)))
       + group("Townies and other Sims", sims(able.filter(x => !x.playable)))
       + group("Sims who have died (as ghosts)", sims(gone))
-      + group("My photo Sims", (PH.sims || []).map(x => row(`data-sc-addphoto="${x.id}"`, x.name, "Photo Sim", S.scene.sims.some(r => r.guid === x.id))).join(""))
+      // (Phase 5, P20) each photo Sim can be shared from here too, without opening its photo window
+      + group("My photo Sims", (PH.sims || []).map(x => row(`data-sc-addphoto="${x.id}"`, x.name, "Photo Sim", S.scene.sims.some(r => r.guid === x.id))
+          .replace("</li>", `<button type="button" class="btn small subtle sc-addshare" data-sc-sharephoto="${esc(x.id)}" title="One file to send to a friend with the tracker" aria-label="Share ${esc(x.name || "this photo Sim")}">Share…</button></li>`)).join(""))
       + group("Pets", pets.map(x => row(`data-sc-addsim="${x.guid}"`, x.first, x.species || "Pet", inScene.has(x.guid))).join(""))
       + group("Furniture", furniture().map(([k, t]) => row(`data-sc-additem="${k}"`, t, "", false)).join("")
         + row(`data-sc-additem="+dining"`, "A dining set", "Table and four chairs", false)
@@ -12349,6 +12351,7 @@
       };
       box.querySelectorAll("[data-sc-addsim]").forEach(b => b.onclick = () => { closeDialog(); addSims([b.dataset.scAddsim], hood); });
       box.querySelectorAll("[data-sc-addphoto]").forEach(b => b.onclick = () => { closeDialog(); addPhoto(b.dataset.scAddphoto); });
+      box.querySelectorAll("[data-sc-sharephoto]").forEach(b => b.onclick = () => { closeDialog(); Studio.share("photo", [b.dataset.scSharephoto]); });
       const wireItems = el => el.querySelectorAll("[data-sc-additem]").forEach(b => b.onclick = () => {
         const k = b.dataset.scAdditem; closeDialog();
         return k === "+dining" ? addDiningSet() : k.startsWith("+sectional-") ? addSectional(k.slice(11)) : k.startsWith("+cc-") ? addCC(k.slice(4)) : addItem(k);

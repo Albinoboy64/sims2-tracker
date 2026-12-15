@@ -335,6 +335,9 @@ body.studio-scene-open { overflow: hidden; }
 .sc-addrow small { display: block; color: var(--muted); font-size: .75rem; min-height: 1em; }
 .sc-addrow:hover:not(:disabled), .sc-addrow:focus-visible { border-color: var(--accent); background: var(--accent-soft, transparent); }
 .sc-addrow:disabled { opacity: .5; cursor: default; }
+.sc-addlist li:has(.sc-addshare) { display: flex; gap: 4px; align-items: stretch; }
+.sc-addlist li:has(.sc-addshare)[hidden] { display: none; }
+.sc-addlist li .sc-addshare { flex: none; }
 .sc-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
 .sc-card { border: 1px solid var(--line); border-radius: var(--radius, 8px); padding: 10px 12px; background: var(--panel-2, var(--panel)); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .sc-card h4 { margin: 0; font-size: .9375rem; }

@@ -383,7 +383,8 @@
     const P = side("pa", "a"), Q = side("pb", "b");
     const card = document.createElement("div");
     card.className = "baby-card";
-    const who = x => x.photo ? `<div class="parent"><div><b>${esc(x.name)}</b> <span class="tag">Photo Sim</span><small>Genes from their photo's colours</small></div></div>`
+    // (Phase 5, P20) a photo Sim parent can be shared from here
+    const who = x => x.photo ? `<div class="parent"><div><b>${esc(x.name)}</b> <span class="tag">Photo Sim</span> <button class="btn small subtle" type="button" data-baby-share="${esc(x.id.slice(1))}" title="One file to send to a friend with the tracker" aria-label="Share ${esc(x.name)}">Share…</button><small>Genes from their photo's colours</small></div></div>`
       : `<div class="parent">${faceHtml(x.sim)}<div><button class="simlink" data-open-sim="${x.id}">${esc(x.name)}</button> ${whereTag(x.sim)}<small>${esc(genesText(x.sim) || "Genes not known")}</small></div></div>`;
     const young = [P, Q].find(x => x && !x.photo && !PARENT_AGES.test(x.sim.age || ""));
     if (!P || !Q || P.id === Q.id) card.innerHTML = `<p class="hint">Choose two different Sims.</p>`;
@@ -399,6 +400,7 @@
     $("#dBody").querySelector(".baby-card, :scope > p.hint:not(.studio-across)")?.replaceWith(card);
     if (!$("#dBody").contains(card)) $("#dBody").append(card);
     card.querySelectorAll("[data-open-sim]").forEach(b => b.onclick = () => openPanel({kind: "sim", guid: b.dataset.openSim}));
+    card.querySelectorAll("[data-baby-share]").forEach(b => b.onclick = () => Studio.share("photo", [b.dataset.babyShare]));
     $("#babyPhotoScene") && ($("#babyPhotoScene").onclick = () => Studio.scene({
       guids: [P, Q].filter(x => !x.photo).map(x => x.id), photos: [P, Q].filter(x => x.photo).map(x => x.id.slice(1)),
       kids: [{a: P.id, b: Q.id, seed: 1 + Math.floor(Math.random() * 1e9), sex: "", style: "", outfit: "", oseed: 0, pin: "",

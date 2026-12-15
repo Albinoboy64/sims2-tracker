@@ -1021,11 +1021,25 @@
         await until(() => q("#babyPhotoScene"), "the photo parents' card");
         eq(q("#babyB").value, "p" + made.id, "the photo Sim stays picked");
         ok(!q("#babyColours") && /Pema/.test(q(".baby-card").textContent), "no colour chances, and the photo Sim named");
+        // (Phase 5, P20) Share on the photo Sim, here and in Scene's Add list
+        const realShare = Studio.share, shared = [];
+        Studio.share = (kind, ids) => { shared.push([kind, ...ids]); };
+        try {
+          q(`[data-baby-share="${made.id}"]`).click();
+          eq(shared.pop(), ["photo", made.id], "Babies' Share sends this photo Sim");
+        } finally { Studio.share = realShare; }
         q("#babyPhotoScene").click();
         await until(() => sceneOpen() && S.scene.sims.length === 3, "the Sim, the photo Sim and their child in Scene");
         eq(S.scene.sims.slice(0, 2).map(r => r.photo || r.guid), [a.guid, made.id], "the Sim, then the photo Sim");
         const k = S.scene.sims[2].kid;
         ok(k && k.a === a.guid && k.b === "p" + made.id && k.k === "k1", `the child of both: ${JSON.stringify(k)}`);
+        q("#scAddAny").click();
+        await until(() => q(`[data-sc-sharephoto="${made.id}"]`), "Share beside the photo Sim in Add…");
+        Studio.share = (kind, ids) => { shared.push([kind, ...ids]); };
+        try {
+          q(`[data-sc-sharephoto="${made.id}"]`).click();
+          eq(shared.pop(), ["photo", made.id], "Add…'s Share sends this photo Sim");
+        } finally { Studio.share = realShare; }
         await closeScene();
         openPanel({kind: "baby", a: a.guid, b: b.guid}); await sleep(200);
         await until(() => q("#babyB optgroup[label='My photo Sims']"), "the photo Sims listed");
