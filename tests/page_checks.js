@@ -3789,6 +3789,31 @@
       } finally { store.set("railAll", true); document.documentElement.removeAttribute("data-more-open"); window.applyLook(); railMoreSync(); qa("#toast .toast-x").forEach(x => x.click()); }
     });
 
+    await check("Phase 5: a crash dump placed by the Live link, with the Save check's count and the backup before it (P15, P2, P1)", async () => {
+      const real = window.api, t = Date.now() / 1000 - 3600, keptSum = healthSummary.hoods[current], box = document.createElement("div");
+      let asked = 0;
+      window.api = async (p, b) => p.startsWith("/api/versions?") ? (asked++, {hoods: [{home: current, live: {key: "live-1", backups: [
+        {name: "after", made: t + 100, size: 1}, {name: "before", made: t - 500, size: 1}, {name: "older", made: t - 5000, size: 1}]}}]}) : real(p, b);
+      try {
+        healthSummary.hoods[current] = {warn: 2, warn_titles: ["Damaged lot", "Missing family"]};
+        const c = {file: "0b5fd9e1.dmp", t, kind: "dump", where: null, complete: true, code: "0xC0000005", recent: true,
+                   visit: {household: "Goth", lot: "Pleasant <Lane>", hood: null, home: current}};
+        document.body.append(box);
+        box.innerHTML = stabCrashHtml({last: c, crashes: [c]}, false);
+        ok(/on Pleasant <Lane> while the Goth household was played/.test(box.textContent) && !box.querySelector("lane"), "where the game was, from the Live link, as text");
+        ok(/The Save check found 2 things worth a look/.test(box.textContent) && box.querySelector(`[data-stab-hood="${current}"]`), "the Save check's count, with the way there");
+        await until(() => box.querySelector("[data-stab-bk]"), "the backup from before the crash");
+        eq(box.querySelector("[data-stab-bk]").dataset.backup, "before", "the newest backup made before the crash");
+        box.innerHTML = stabCrashHtml({last: c, crashes: [c]}, false);
+        eq(asked, 1, "looked up once per crash");
+        box.innerHTML = stabCrashHtml({last: c, crashes: [c]}, true);
+        ok(!box.querySelector("#stabBk"), "no restore offered while the game is open");
+        healthSummary.hoods[current] = {warn: 0, warn_titles: []};
+        box.innerHTML = stabCrashHtml({last: {...c, visit: null, t: t + 1}, crashes: []}, false);
+        ok(!/Save check found/.test(box.textContent) && !box.querySelector("[data-stab-hood]"), "nothing said without a place");
+      } finally { window.api = real; healthSummary.hoods[current] = keptSum; box.remove(); }
+    });
+
     await check("Phase 5: the Downloads check says when Downloads changed after it (P7)", async () => {
       openCc();
       await until(() => ccLast?.report && q("#ccBody")?.textContent.trim(), "the Downloads check");

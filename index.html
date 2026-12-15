@@ -6284,7 +6284,9 @@ const STAB_LVL = {problem: "Problem", note: "Worth a look", info: "For your info
 const stabGb = n => n < 2 ** 30 ? Math.max(1, Math.round(n / 2 ** 20)).toLocaleString() + " MB" : (n / 2 ** 30).toFixed(1) + " GB";
 const stabSize = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
 /* ", on Goth Residence (Pleasantview)" for a report; ", 5 minutes after it started" for a dump, which doesn't say where. */
-const stabWhere = c => c.where ? `, ${esc(c.where)}` : c.ran >= 60 ? `, ${Math.round(c.ran / 60)} minute${Math.round(c.ran / 60) === 1 ? "" : "s"} after it started`
+// (Phase 5, P15) a crash dump doesn't say where; the Live link's visit that the crash ended does
+const stabVisit = v => `${v.lot ? `, on ${esc(v.lot)}` : ""} while the ${esc(v.household)} household was played${v.hood ? ` (${esc(v.hood)})` : ""}`;
+const stabWhere = c => c.where ? `, ${esc(c.where)}` : c.visit ? stabVisit(c.visit) : c.ran >= 60 ? `, ${Math.round(c.ran / 60)} minute${Math.round(c.ran / 60) === 1 ? "" : "s"} after it started`
   : c.ran != null ? ", less than a minute after it started" : "";
 const stabDay = t => { const d = dayName(t); return d === "Today" || d === "Yesterday" ? d.toLowerCase() : "on " + d; };
 async function stabLoad(inst) {
@@ -6352,6 +6354,30 @@ function stabWhy(c) {
   if (c.inside_kind === "windows") return `It stopped inside a part of Windows (${at}). That alone doesn't say what caused it.`;
   return "It stopped inside the game itself, and the report doesn't say why.";
 }
+/* The neighbourhood a crash happened in: from the game's report, or (a crash dump) from the Live link's visit (P15). */
+const stabHoodOf = c => c.prefix ? hoods.find(h => h.instance === ccInst && h.folder === c.prefix)
+  : c.visit?.home ? hoods.find(h => h.id === c.visit.home) : null;
+/* (Phase 5, P2) the Save check's problems in one neighbourhood (its own, not the game folder's), hidden ones left out */
+function hoodProblemCount(id) {
+  const h = healthSummary?.hoods?.[id] || {};
+  return (h.warn_titles || Array(h.warn || 0).fill("")).filter(t => !isHidden("hood:" + id, t)).length;
+}
+/* (Phase 5, P1) the newest backup made before the crash, from Versions & backups (looked up once per crash): Restore
+   there, with its usual confirm. */
+const stabBk = {};
+function stabBkHtml(hood, t) {
+  const k = hood.id + "|" + t, got = stabBk[k];
+  if (got === undefined) {
+    stabBk[k] = null;
+    api(`/api/versions?inst=${hood.instance}`).then(r => {
+      const live = r.hoods.find(x => x.home === hood.id)?.live;
+      const b = (live?.backups || []).filter(x => x.made && x.made < t).sort((x, y) => y.made - x.made)[0];
+      stabBk[k] = b ? {key: live.key, name: b.name, made: b.made} : false;
+    }).catch(() => { stabBk[k] = false; }).finally(() => { const p = $("#stabBk"); if (p) p.innerHTML = stabBkHtml(hood, t); });
+  }
+  const b = stabBk[k];
+  return b ? `<button class="btn small" type="button" data-stab-bk="${esc(hood.id)}" data-key="${esc(b.key)}" data-backup="${esc(b.name)}" title="Opens it in Versions &amp; backups; nothing changes until you confirm">Restore the backup from before the crash</button> <small class="hint">Made ${esc(when(b.made))}.</small>` : "";
+}
 function stabCrashHtml(s, running) {
   const c = s.last;
   if (!c) return `<div class="stab-row"><span class="lvl ok">Fine</span><div><b>No crash reports</b><p>The game hasn't left a crash report${s.edition === "legacy" ? " or crash dump" : " in its Logs folder"}.</p></div></div>`;
@@ -6374,8 +6400,12 @@ function stabCrashHtml(s, running) {
     html += `<p>The tracker changed your game ${c.changes.length === 1 ? "once" : `${c.changes.length} times`} in the day before:</p><ul class="ask-list">`
       + c.changes.map(x => `<li>${esc(x.what)} <small class="hint">${esc(clock(x.at))}${x.undone ? " · undone since" : ""}</small></li>`).join("")
       + `</ul><p class="hint">Changes to your game, under Look after, has Undo for each.</p>`;
-  const hood = c.prefix && hoods.find(h => h.instance === ccInst && h.folder === c.prefix);
-  if (hood) html += `<p><button class="btn small" type="button" data-stab-hood="${esc(hood.id)}">Open the Save check for ${esc(hood.name)}</button></p>`;
+  const hood = stabHoodOf(c);
+  if (hood) {   // (Phase 5, P2) what the Save check found there; (P1) the backup from before the crash, once looked up
+    const n = hoodProblemCount(hood.id);
+    html += `<p>${n ? `The Save check found ${n === 1 ? "1 thing" : `${n} things`} worth a look in ${esc(hood.name)}. ` : ""}<button class="btn small" type="button" data-stab-hood="${esc(hood.id)}">Open the Save check for ${esc(hood.name)}</button></p>`;
+    if (!running && c.t) html += `<p id="stabBk">${stabBkHtml(hood, c.t)}</p>`;
+  }
   html += `<details class="stab-more"><summary>Details from the report</summary><dl class="stab-dl">`
     + `<dt>${c.kind === "dump" ? "Crash dump" : "Report"}</dt><dd><code>${esc(c.file)}</code></dd><dt>Error</dt><dd>${esc(c.code)}${c.code_name ? ` (${esc(c.code_name)})` : ""}</dd>`
     + (c.module ? `<dt>Stopped in</dt><dd>${esc(c.module)}${c.offset ? ` at ${esc(c.offset)}` : ""}</dd>` : "")
@@ -6466,6 +6496,9 @@ $("#ccBody").addEventListener("click", async e => {
   if (e.target.closest("[data-stab-aside]") && ccStab?.last?.added) return ccAside(ccStab.last.added.files, `Arrived the day before the crash ${stabDay(ccStab.last.t)}`);
   const stabHood = e.target.closest("[data-stab-hood]");
   if (stabHood) { closeCc(); await select(stabHood.dataset.stabHood); if (data) openPanel({kind: "health"}); return; }
+  const stabBkBtn = e.target.closest("[data-stab-bk]");
+  if (stabBkBtn) { const d = stabBkBtn.dataset; closeCc(); return openPanel({kind: "versions", home: d.stabBk, openBk: d.key, focus: d.key, focusBk: d.backup,
+                                                                            then: {verAct: "restore", key: d.key, backup: d.backup}}); }
   const os = e.target.closest("[data-open-sim]"); if (os) return openPanel({kind: "sim", guid: os.dataset.openSim, tab: "overview"});
   const f = e.target.closest("[data-ccf]"); if (f) { ccFilter = ccFilter === f.dataset.ccf ? "all" : f.dataset.ccf; return renderCc(); }
   const jump = e.target.closest("[data-cc-jump]"); if (jump) { $("#" + jump.dataset.ccJump)?.scrollIntoView({block: "start", behavior: "smooth"}); return; }
@@ -10077,7 +10110,7 @@ async function renderHealthPanel() {
   if (res.checked) facts.push(`Checked ${when(res.checked)}.`);
   if (facts.length) html += `<p class="hint">${facts.join(" ")}</p>`;
   const crash = stabRecent(stab);
-  if (crash && crash.prefix && hood.split("~")[1] === crash.prefix)
+  if (crash && (crash.prefix ? hood.split("~")[1] === crash.prefix : crash.visit?.home === hood))   // (P2: a crash dump by its Live link visit, P15)
     html += `<p class="hint h-crash">The game crashed in ${esc(data.name)} ${esc(stabDay(crash.t))}. <button class="btn link small" type="button" data-h-stab="${hInst}">Why it crashed</button></p>`;
   html += `<h3 class="sec">Problems <span class="count">${problems.length}</span></h3>`
     + (problems.length ? problems.map(([f, w]) => findingHtml(f, w, false)).join("") : `<p class="hint">None.</p>`);

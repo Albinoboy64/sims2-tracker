@@ -1635,6 +1635,7 @@ class App:
         # before each crash, worked out once.
         self.stab_mem = None
         self.stab_last, self.stab_reports, self.stab_added, self.stab_lock = {}, {}, {}, threading.Lock()
+        self.stab_visit = {}   # (Phase 5, P15) (game folder id, crash file) -> the Live link visit it ended, or None
         self.preplay, self.preplay_lock = {}, threading.Lock()   # (phase 4c) game folder id -> its check before play
         self.quitting, self.quit_lock = False, threading.Lock()   # request_quit: closing once nothing is busy
         self.must_close = False   # closing for an update: a reopened window doesn't call it off
@@ -4032,6 +4033,38 @@ class Handler(BaseHTTPRequestHandler):
             self.store.set_setting(k, hist)
         return hist
 
+    CRASH_VISIT_HOURS = 12   # (a lot visit longer than this before a crash isn't trusted to be the one it ended)
+
+    def _crash_visit(self, inst, t):
+        """(Phase 5, P15) {"household", "lot", "hood"} of the lot visit the Live link saw going on when the game
+        crashed at t (a visit begun before t that no later lot, neighbourhood or game start ended first), or None.
+        Read only: the Live link's session file and the tracker's own neighbourhood data."""
+        try:
+            sessions = bridge.read_sessions(inst["path"])
+        except Exception:  # noqa: BLE001
+            log_once("crash visit", "Couldn't read the Live link's sessions for a crash")
+            return None
+        visit = None
+        for s in sessions:   # oldest first: the last lot_ready at or before the crash, if nothing ended it before
+            if s["t"] > t:
+                break
+            if s["event"] == "lot_ready" and s.get("family") is not None:
+                visit = s
+            elif s["event"] in ("lot_loaded", "hood_loaded", "game_started"):
+                visit = None
+        if not visit or t - visit["t"] > self.CRASH_VISIT_HOURS * 3600:
+            return None
+        key = self.watcher.hood_key_for(inst["id"], visit.get("folder"))
+        h = self.app.live_hood(key) if key else None   # (kept until the game saves the neighbourhood again)
+        if not h:
+            return None
+        h = dict(h, name=next((x["name"] for x in self.store.hoods() if x["id"] == key), None))
+        fam = next((f for f in h.get("families") or [] if f.get("id") == visit["family"]), None)
+        lot = next((x for x in h.get("lots") or [] if x.get("id") == visit.get("lot")), None)
+        if not fam or not fam.get("name"):
+            return None
+        return {"household": fam["name"], "lot": (lot or {}).get("name") or None, "hood": h.get("name") or None, "home": key}
+
     def _stab_before(self, inst, out, running):
         """The last crash with what arrived in Downloads the day before (a walk of Downloads, never while the game
         runs, kept per crash) and every route's changes before it. Run outside the stability lock (phase 4c)."""
@@ -4058,6 +4091,12 @@ class Handler(BaseHTTPRequestHandler):
             if made:
                 added = dict(added, made=[f for f in added["files"] if madefiles.made_of(f, made)])
         last["added"] = added
+        if last.get("kind") == "dump" and not last.get("where") and last.get("t") and self.watcher is not None:   # (Phase 5, P15) a crash dump doesn't say where
+            vkey = (inst["id"], last["file"])
+            if vkey not in self.app.stab_visit:
+                self.app.stab_visit[vkey] = self._crash_visit(inst, last["t"])
+            if self.app.stab_visit[vkey]:
+                last["visit"] = self.app.stab_visit[vkey]
         if self.watcher is not None and last.get("t"):   # (phase 4c) every route into the game, from each part's record
             try:
                 every = gamechanges.gather(self.store, self.watcher.data_dir, inst["id"], user_dir, install, self.app.changes,

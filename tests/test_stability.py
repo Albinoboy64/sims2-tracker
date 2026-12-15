@@ -688,6 +688,37 @@ class Route(unittest.TestCase):
         self.assertEqual([c["what"] for c in last["changes"]], ["Live link put in"])
         self.assertEqual(gamechanges.before([{"at": 5}, {"at": 1}, {"at": 100000}], 10), [{"at": 1}, {"at": 5}])
 
+    def test_a_crash_without_a_place_is_placed_from_the_live_link(self):
+        """(Phase 5, P15) A crash dump, which doesn't say where the game was, is placed on the lot visit the Live link
+        saw going on, named from the tracker's own neighbourhood data; a visit a later lot or game start ended, or one
+        far older than the crash, isn't used. (A game crash report says where itself.)"""
+        import time
+        import bridge
+        from unittest import mock
+        os.remove(os.path.join(self.case.game, "Logs", self.crash))
+        self.put_dump("0b5fd9e1-6d36-4c2b-9a7c-1f2e3d4c5b6a.dmp", os.path.join(self.install, "EP9", "TSBin", "Sims2EP9.exe"),
+                      0x400000 + 0x56798E, int(time.time()) - 60)
+        folder = os.path.join(self.case.game, bridge.FOLDER)
+        os.makedirs(folder)
+        now = time.time()
+
+        def lines(*rows):
+            with open(os.path.join(folder, "session.jsonl"), "w", encoding="utf-8") as f:
+                f.write("".join(self.json.dumps(r) + "\n" for r in rows))
+            self.httpd.app.stab_visit.clear()
+
+        ready = {"t": now - 600, "event": "lot_ready", "family": 7, "lot": 12, "name": "N001_Bella1 - Bella Goth"}
+        hood = {"sims": [], "rels": [], "families": [{"id": 7, "name": "Goth"}], "lots": [{"id": 12, "name": "Pleasant Lane 1"}]}
+        with mock.patch.object(self.httpd.app.watcher, "hood_key_for", lambda inst, code: f"{inst}~N001" if code == "N001" else None), \
+                mock.patch.object(self.httpd.app, "live_hood", lambda key: hood if key.endswith("~N001") else None):
+            lines({"t": now - 900, "event": "game_started"}, ready)
+            last = self.call("GET", f"/api/stability?instance={self.case.inst}")[1]["last"]
+            self.assertEqual((last["kind"], last["where"], last["visit"]), ("dump", None, {"household": "Goth", "lot": "Pleasant Lane 1", "hood": None, "home": f"{self.case.inst}~N001"}), last)
+            lines(ready, {"t": now - 300, "event": "lot_loaded"})
+            self.assertNotIn("visit", self.call("GET", f"/api/stability?instance={self.case.inst}")[1]["last"], "a later lot ended it")
+            lines(dict(ready, t=now - 13 * 3600))
+            self.assertNotIn("visit", self.call("GET", f"/api/stability?instance={self.case.inst}")[1]["last"], "too long before")
+
     def test_files_made_in_studio_are_named(self):
         """(end plan 1.3) A package Studio's Make for the game put in Downloads is named as made in Studio, from its
         record, and the Downloads check's own copy of the tracker needn't have Studio on."""
