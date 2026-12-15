@@ -20,6 +20,7 @@ Everything waiting here went out in 7.84 to 7.92 (13 Dec 2026).
   - "When the game starts, the tracker checks what's new in Downloads since the last session that didn't crash, and warns while the game loads if something looks risky."
   - "The crash explanation now lists everything the tracker changed in your game in the day before, not only new Downloads files."
   - "The memory figures follow your Material Detail setting."
+  - "Find the troublemaker in the Downloads check sets half your files aside at a time, so a few games tell you which file causes a problem. Stop puts everything back."
 - Fixes:
   - "Sharing an item you made for the game works again, and Export all includes the record of what you made."
   - "The Material Detail advice now says that custom textures of odd sizes or without smaller sizes don't get smaller."
@@ -118,6 +119,9 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
     Sitting A has loaded a shrunk texture in the game. Odd-sized textures under 2,048 have no finding of their own
     yet: the gate's notes count them ("keep full size whatever Material Detail is set to"); a finding with Make smaller
     waits for the switch.
+  - Find the troublemaker by halves (done, item 4): `halves.py`, `/api/halves`, the Downloads check's box. One
+    problem file is assumed; two that each cause it would end on one of them. Files a neighbourhood uses are left
+    out (the page doesn't yet offer to include them, though `/api/halves` takes include_used).
   - Check before you play (done, item 5): `playcheck.py`; the good-session record and the page's message.
 
 ## Sharing from Studio: later (phase 4.3, 13 Dec 2026)

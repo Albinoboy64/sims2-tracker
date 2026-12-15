@@ -68,6 +68,7 @@ import stability
 import gamechanges
 import dbpf
 import gamegate
+import halves
 import playcheck
 import texshrink
 import helpdetails
@@ -3328,9 +3329,16 @@ class Handler(BaseHTTPRequestHandler):
         inst = next((i for i in self.store.instances() if i["id"] == inst_id), None)
         runs = self.store.game_runs_since(st["made"], install_of_location(inst["path"]) if inst else None)
         played = bool(runs) and not self.watcher.game_running
+        # (phase 4c) a round of finding the troublemaker is never asked about: "It works" would empty its half
+        search = self._halves_owns(inst_id, st)
         return {"open": {k: st[k] for k in ("made", "actions", "folder")}, "played": played, "undoing": bool(st.get("undoing")),
-                "ask": played and runs[-1] != st.get("asked_after"), "last_run": runs[-1] if runs else None,
-                "game": self.watcher.game_running}
+                "ask": played and runs[-1] != st.get("asked_after") and not search, "last_run": runs[-1] if runs else None,
+                "game": self.watcher.game_running, **({"searching": True} if search else {})}
+
+    def _halves_owns(self, inst_id, st):
+        """True when the open change set is a round of finding the troublemaker (halves.py)."""
+        h = self.store.setting(halves.key(inst_id))
+        return bool(h and h.get("set") and st and st.get("made") == h["set"])
 
     @staticmethod
     def _order_clashes(body):
@@ -3379,6 +3387,9 @@ class Handler(BaseHTTPRequestHandler):
             self.app.changes.mark_asked(inst_id, st.get("last_run"))
             return self._send(200, {"ok": True})
         if action == "confirm":   # files that can't be downloaded again are kept for good, not binned
+            if self._halves_owns(inst_id, self.app.changes.status(inst_id)):
+                return self._send(409, {"error": "These files are set aside to find the troublemaker. Stop the search to put "
+                                                 "them back first.", **self._mods_status(inst_id)})
             try:
                 kept = self.app.changes.confirm(inst_id, keep=self._keep_unavailable(inst_id))
             except ValueError as e:   # the Recycle Bin said no: the set stays open, so it can be tried again (audit P9)
@@ -3749,6 +3760,112 @@ class Handler(BaseHTTPRequestHandler):
         peak = memory_peak(self.store, face3d.install_for(user_dir)) if user_dir else None
         return gamegate.check(route, facts, peak=peak, reduction=gamegate.material_detail(user_dir) if user_dir else None,
                               skip=frozenset(skip), names=names)
+
+    def _halves(self, body):
+        """(phase 4c item 4) POST /api/halves {instance, action}: "status"; "start" {scope: "all" or "new" (since the
+        last session without a crash), include_used}; "answer" {still}; "stop". Each round puts the next half aside
+        through the change set (after Undo of the last round's), with the game closed; once the file is found, or
+        it isn't any of them, everything goes back. "stop" puts everything back too. halves.py keeps the count."""
+        inst_id, action = body.get("instance"), body.get("action")
+        if not isinstance(inst_id, int) or action not in ("status", "start", "answer", "stop") or not self.app.changes:
+            return self._send(400, {"error": "bad request"})
+        inst, folder = self._cc_folder(inst_id)
+        if not inst:
+            return self._send(404, {"error": "That game folder isn't known to the tracker."})
+        k = halves.key(inst_id)
+        state = self.store.setting(k)
+        if action == "status":
+            return self._send(200, {"halves": halves.public(state)})
+        if action == "answer" and (not state or state.get("result") or not isinstance(body.get("still"), bool)):
+            return self._send(400, {"error": "bad request"})
+        if action == "stop" and (not state or not state.get("set")):
+            self.store.set_setting(k, None)
+            return self._send(200, {"halves": None})
+        if self.watcher.game_running or game_start_time() is not None:
+            return self._send(409, {"error": game_open_error()})
+        with self.app.ccjob_lock:
+            if inst_id in self.app.mods_jobs:
+                return self._send(409, {"error": "The tracker is already changing this Downloads folder. Wait for it to finish."})
+            self.app.mods_jobs[inst_id] = {"stop": False}
+        key = f"mods:{inst_id}"
+
+        def prog(f, text):
+            self.app.progress[key] = {"pct": round(100 * f), "text": text}
+        try:
+            return self._halves_step(inst_id, inst, folder, k, state, action, body, prog)
+        finally:
+            self.app.progress.pop(key, None)
+            with self.app.ccjob_lock:
+                self.app.mods_jobs.pop(inst_id, None)
+
+    def _halves_step(self, inst_id, inst, folder, k, state, action, body, prog):
+        open_set = self.app.changes.status(inst_id)
+        ours = bool(state and state.get("set") and open_set and open_set.get("made") == state["set"])
+        if open_set and not ours:
+            return self._send(409, {"error": "Finish your other changes to Downloads first: press Undo, or It works."})
+        if state and state.get("set") and not open_set and action == "answer":
+            self.store.set_setting(k, None)
+            return self._send(409, {"error": "The files from this round were put back meanwhile, so it can't count. "
+                                             "Start again when you're ready.", "halves": None})
+        try:
+            if ours:   # the last round's half back first (or everything, to stop or once it's over)
+                self.app.changes.undo(inst_id, prog)
+                state["set"] = None
+                self.store.set_setting(k, state)
+            if action == "stop":
+                self.store.set_setting(k, None)
+                return self._send(200, {"halves": None, **self._mods_status(inst_id)})
+            if action == "start":
+                state = self._halves_start(inst_id, inst, folder, body, prog)
+                if isinstance(state, tuple):
+                    return self._send(*state)
+            else:
+                state = halves.answer(state, body["still"])
+            if state["result"]:
+                self.store.set_setting(k, state)
+                return self._send(200, {"halves": halves.public(state), **self._mods_status(inst_id)})
+            half = halves.next_half(state)
+            moved = self.app.changes.put_aside(inst_id, folder, half,
+                                               f"finding the troublemaker, round {state['round'] + 1}", prog)
+            st = self.app.changes.status(inst_id) or {}
+            state = dict(state, aside=half, set=st.get("made"))
+            self.store.set_setting(k, state)
+            return self._send(200, {"halves": halves.public(state), "moved": moved, **self._mods_status(inst_id)})
+        except InterruptedError as e:   # the game was opened meanwhile: what moved is in the set, Undo puts it back
+            return self._send(409, {"error": str(e), **self._mods_status(inst_id)})
+        except ValueError as e:
+            return self._send(400, {"error": str(e), **self._mods_status(inst_id)})
+        except OSError as e:
+            log.exception("Finding the troublemaker: a file couldn't move")
+            return self._send(500, {"error": f"Couldn't move a file: Windows wouldn't allow it ({e.strerror or e}). "
+                                             "Undo puts back anything moved.", **self._mods_status(inst_id)})
+
+    def _halves_start(self, inst_id, inst, folder, body, prog):
+        """The suspects for a new search, or (code, body) to refuse."""
+        scope = body.get("scope", "all")
+        if scope not in ("all", "new"):
+            return 400, {"error": "bad request"}
+        if scope == "new":
+            good = playcheck.last_good(self.store, face3d.install_for(inst["path"]))
+            if not good:
+                return 409, {"error": "The tracker hasn't seen a session without a crash yet, so it can't tell what's "
+                                      "new. Search all of Downloads instead."}
+            since = good["start"]
+        else:
+            since = 0
+        files = [r for r, _p in playcheck.new_since(folder, since, halves.MOST)[0]]
+        left = 0
+        if files and body.get("include_used") is not True:
+            prog(0, "Checking whether your neighbourhoods use these files")
+            names = {h["folder"]: h["name"] for h in self.store.hoods() if h["instance"] == inst_id}
+            index = ccdeps.downloads_index(folder)
+            used = set(ccdeps.dependents(os.path.dirname(folder), index, names)) if index["parts"] or index["objects"] else set()
+            used = {os.path.normcase(u) for u in used}
+            kept = [f for f in files if os.path.normcase(f) not in used]
+            left, files = len(files) - len(kept), kept
+        if not files:
+            return 409, {"error": "There are no files to search" + (": your neighbourhoods use all of them." if left else ".")}
+        return halves.start(files, left, scope)
 
     def _shrink(self, body):
         """(phase 4c item 3) POST /api/shrink {instance, file, go}. Without go, read only: what making the file's
@@ -4813,6 +4930,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, self._gate_for(inst_id, "archive", [(entry["rel"], entry["path"])]))
             if path == "/api/shrink":   # (phase 4c item 3) a Downloads file's textures made smaller: plan, or go
                 return self._shrink(body)
+            if path == "/api/halves":   # (phase 4c item 4) find the troublemaker by halves
+                return self._halves(body)
             if path == "/api/helpdetails":   # (phase 4.1) Copy details for help: the text, shown before it's copied
                 return self._send(200, {"text": self._help_details(str(body.get("error") or "")[:2000], body.get("log", True) is not False)})
             if path == "/api/quit":   # only with this run's token: an older launcher's quit mustn't stop a newer tracker

@@ -838,6 +838,13 @@ shows its description, and Lots shows the neighbourhood's own story.
   ways, or the picks go round in a circle), it says so: no order fixes that, so
   an update, a merged file or putting one aside is the way out. One **Rename**
   click does it all, and **Undo** puts every name back.
+  **Find the troublemaker** looks for one problem file by halves: the tracker sets
+  half of your Downloads files aside (or only those added since your last game
+  without a crash), you play, close the game and say whether the problem still
+  happens, and it halves again. About ten rounds find one file in a thousand.
+  Files your neighbourhoods use stay in, and Stop puts everything back. If the
+  problem still happens with every file set aside in turn, it says it isn't one
+  of them.
   **Set aside** (on any file, or one click for the obvious fixes: extra
   copies, damaged files, files for another game, recolours missing their mesh,
   or **Keep only this one** where mods clash) moves files out of Downloads into
@@ -1441,6 +1448,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   a crash dump written after it started, looked for 30 seconds after the game closes) is kept as the last good one.
   When the game starts, the packages written to Downloads since that session started go through the gate; if one
   can't be read, would be refused in part, or takes the game near its limit, the page says so while the game loads.
+  **Find the troublemaker (phase 4c):** `halves.py` keeps the count per game folder in the tracker's settings; each
+  round is a change set (`modchanges.put_aside`, then Undo before the next), so one Undo always puts everything back.
+  A round's set is never asked about after play ("It works" would empty its half) and can't be confirmed. If the
+  last suspect was never set aside in a round where the problem went away, one more round sets it aside alone.
   Object error logs (`Logs\ObjectError_*.txt`; the program holds `ObjectError_%s_t%d.txt`) are written only with
   testingcheats on. Their first six lines are shown as text.
 - How the custom content checker works: it reads each package's index, and the

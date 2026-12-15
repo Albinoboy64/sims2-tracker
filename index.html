@@ -5570,14 +5570,15 @@ async function ccRefresh(autoStart) {
   }
   if (st.state === "error") { $("#ccBody").innerHTML = `<p class="hint">${esc(st.error || "The check didn't finish.")}</p><button class="btn small" data-cc="start">Try again</button>`; return; }
   if (st.state === "stopped") { $("#ccBody").innerHTML = `<p class="hint">The check was stopped.</p><button class="btn small" data-cc="start">Check again</button>`; return; }
-  let mods = null, src = {sources: {}, update: {state: "idle"}}, arch = null;
+  let mods = null, src = {sources: {}, update: {state: "idle"}}, arch = null, halves = null;
   try { mods = await api(`/api/mods?instance=${inst}`); } catch {}
+  try { halves = (await api("/api/halves", {instance: inst, action: "status"})).halves; } catch {}
   try { src = await api(`/api/ccsources?instance=${inst}`); } catch {}
   try { arch = await api(`/api/ccarchive?instance=${inst}`); } catch {}
   let stab = null;
   try { stab = await stabLoad(inst); } catch {}   // (the report still shows without it)
   if (stale()) return;
-  ccLast = st; ccMods = mods; ccSrc = src; ccArch = arch; ccStab = stab;
+  ccLast = st; ccMods = mods; ccSrc = src; ccArch = arch; ccStab = stab; ccHalves = halves;
   const a = document.activeElement;   // not while another box in the report is being typed in
   if (a && $("#ccBody").contains(a) && a.matches("input:not(#ccQ), textarea, select")) return;
   renderCc();
@@ -5948,7 +5949,7 @@ async function ccShrink(file) {
 let ccMods = null;
 function ccModsHtml() {
   const o = ccMods?.open;
-  if (!o) return "";
+  if (!o || ccMods.searching) return "";   // (a round of finding the troublemaker has its own box)
   const n = o.actions.filter(a => a.kind === "aside").length, added = o.actions.filter(a => a.kind === "install").length,
     ren = o.actions.filter(a => a.kind === "rename").length;
   const did = [ren ? `set ${ren} file${ren === 1 ? "" : "s"} to load last` : "", added ? `installed ${added} file${added === 1 ? "" : "s"}` : "",
@@ -5957,6 +5958,38 @@ function ccModsHtml() {
     + (n ? `${n === 1 ? "The file set aside is" : "Files set aside are"} kept in <code>${esc(o.folder)}</code>, so nothing is lost.` : "Undo puts every name back.")
     + ` ${ccMods.played ? (n || added ? "You've played since: if everything looked right, empty the set-aside folder." : "You've played since: if everything looked right, keep the new names.") : "Play a little to check everything looks right, then come back here (the tracker asks when the game closes)."}`
     + `<div class="cc-change-btns"><button class="btn small" data-cc-undo>Undo: put everything back</button><button class="btn small primary" data-cc-works>${n || added ? "Everything works: empty the set-aside folder" : "Everything works: keep the new names"}</button></div></div></div>`;
+}
+/* (phase 4c) Find the troublemaker by halves: half the suspects set aside each round through the change set, the
+   player plays and says whether the problem still happens; everything goes back at the end or on Stop. */
+let ccHalves = null;
+function ccHalvesHtml() {
+  const h = ccHalves;
+  if (!h) return `<p class="hint cc-halves-start">Something wrong in the game that the check doesn't explain? <button class="btn small" data-halves="start">Find the troublemaker</button></p>`;
+  const left = h.left_out ? ` ${h.left_out} file${h.left_out === 1 ? "" : "s"} your neighbourhoods use ${h.left_out === 1 ? "wasn't" : "weren't"} searched.` : "";
+  if (h.result === "found") return `<div class="banner cc-changes" role="status">${ic("info")} <div><b>Found it: ${esc(h.file)}.</b> The problem went away when this file was set aside. Everything is back in Downloads.${left}`
+    + `<div class="cc-change-btns"><button class="btn small primary" data-cc-fix="${esc(JSON.stringify([h.file]))}" data-cc-why="the troublemaker">Set it aside</button><button class="btn small" data-halves="stop">Done</button></div></div></div>`;
+  if (h.result === "not_here") return `<div class="banner cc-changes" role="status">${ic("info")} <div><b>It isn't one of these files.</b> The problem still happened with each of them set aside, so it's probably something else, such as a game mod, a save or the game itself. Everything is back in Downloads.${left}`
+    + `<div class="cc-change-btns"><button class="btn small" data-halves="stop">Done</button></div></div></div>`;
+  return `<div class="banner cc-changes" role="status">${ic("info")} <div><b>Finding the troublemaker: round ${h.round + 1}.</b> ${h.aside.toLocaleString()} of ${h.suspects.toLocaleString()} suspect files ${h.aside === 1 ? "is" : "are"} set aside, kept safe in the tracker's folder. Play until you'd expect the problem, close the game, then say what happened. About ${h.rounds_left} round${h.rounds_left === 1 ? "" : "s"} left.${left}`
+    + `<div class="cc-change-btns"><button class="btn small" data-halves="still">It still happens</button><button class="btn small" data-halves="gone">It's gone</button><button class="btn small" data-halves="stop">Stop: put everything back</button></div></div></div>`;
+}
+async function ccHalvesDo(what) {
+  let body = {instance: ccInst, action: what === "still" || what === "gone" ? "answer" : what};
+  if (what === "still" || what === "gone") body.still = what === "still";
+  if (what === "start") {
+    if (!await ask({title: "Find the troublemaker?",
+        html: `<p>The tracker sets half of your Downloads files aside. You play, close the game and say whether the problem still happens; then it halves again. About ten rounds find one file in a thousand.</p><p>Files your neighbourhoods use stay in. Nothing is deleted, and Stop puts everything back. The game must be closed.</p><p><label><input type="checkbox" id="halvesNew"> Only files added since your last game without a crash</label></p>`,
+        ok: "Start"})) return;
+    body.scope = $("#halvesNew")?.checked ? "new" : "all";
+  }
+  if (what === "stop" && ccHalves && !ccHalves.result && !await ask({title: "Stop and put everything back?", ok: "Stop", html: "<p>Every file set aside for the search goes back into Downloads. The game must be closed.</p>"})) return;
+  let r;
+  try { r = await ccBusy(what === "stop" ? "Putting everything back…" : "Setting the next half aside…", api("/api/halves", body), false); }
+  catch (e) { ccHalves = e.body && "halves" in e.body ? e.body.halves : ccHalves; return toast(couldnt(what === "stop" ? "put everything back" : "set the next half aside", e), true); }
+  ccHalves = r.halves;
+  if (r.halves?.result === "found") toast(`Found it: ${r.halves.file}`, false, 9000);
+  try { await api("/api/ccscan", {instance: ccInst}); } catch {}
+  ccRefresh(false);
 }
 async function ccUndo(now) {
   if (!now && !await ask({title: "Put everything back?", ok: "Undo", html: "<p>Every file this change set aside goes back into Downloads, exactly as it was. The game must be closed.</p>"})) return;
@@ -6242,7 +6275,7 @@ function renderCc() {
     + jumps.map(([id, t]) => `<button type="button" class="menu-item" data-cc-jump="${id}">${t}</button>`).join("") + `</div></details>`
     + `<details class="menu cc-more"><summary class="btn small" aria-label="More for the Downloads check" title="More">⋯</summary><div class="menu-panel">${more.join("")}</div></details>`
     + `<small class="hint">${st.finished ? `Last checked ${esc(when(st.finished))}${took > 1 ? ` (took ${took < 90 ? took + " seconds" : Math.round(took / 60) + " minutes"})` : ""}${r.deep ? ", looking inside every file" : ""}` : ""}</small></div>`;
-  html += ccStabHtml() + gmStatusHtml(st.game_mods) + ccAskBackupHtml() + ccModsHtml() + ccUpdatesHtml() + `<div class="tiles" id="ccFind" role="group" aria-label="Show">`
+  html += ccStabHtml() + gmStatusHtml(st.game_mods) + ccAskBackupHtml() + ccModsHtml() + ccHalvesHtml() + ccUpdatesHtml() + `<div class="tiles" id="ccFind" role="group" aria-label="Show">`
     + `<button type="button" class="tile" data-ccf="all" aria-pressed="${ccFilter === "all"}"><b>Files in Downloads</b><span>${r.packages.toLocaleString()}</span><small>packages · ${size(r.size)}${r.files > r.packages ? ` · ${r.files - r.packages} other files` : ""}</small></button>`
     + `<button type="button" class="tile" data-ccf="problem" aria-pressed="${ccFilter === "problem"}"><b>Problems</b><span>${c.problem || 0}</span><small>stop things working</small></button>`
     + `<button type="button" class="tile" data-ccf="note" aria-pressed="${ccFilter === "note"}"><b>Worth a look</b><span>${c.note || 0}</span><small>may slow the game or look odd</small></button>`
@@ -6343,6 +6376,8 @@ $("#ccBody").addEventListener("click", async e => {
     const item = keep.closest(".cc-item"), others = [...item.querySelectorAll("[data-cc-keep]")].map(b => b.dataset.ccKeep).filter(x => x !== keep.dataset.ccKeep);
     return ccAside(others, "kept " + keep.dataset.ccKeep);
   }
+  const hv = e.target.closest("[data-halves]");
+  if (hv) return ccHalvesDo(hv.dataset.halves);
   const shrink = e.target.closest("[data-cc-shrink]");
   if (shrink) return ccShrink(shrink.dataset.ccShrink);
   const fix = e.target.closest("[data-cc-fix]");
