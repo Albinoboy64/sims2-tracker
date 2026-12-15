@@ -2211,6 +2211,28 @@
       await setBackdrop("pic:" + r.id);
     } catch (e) { busy(""); toast(`Couldn't keep that picture: ${(e.message || "").replace(/\.$/, "")}. Try again.`, true); }
   }
+  // (Phase 5, P13) a photo from the neighbourhood's Album (the game's own snapshots the tracker keeps) behind the scene:
+  // fetched from the tracker and kept as the player's own picture would be, so the Album's copy is never changed
+  async function albumDialog() {
+    const h = S.scene.hood || current;
+    let pics;
+    try { pics = ((await hoodData(h)).pictures || []).slice().sort((a, b) => (b.taken || 0) - (a.taken || 0)); }
+    catch (e) { return toast(`Couldn't list the Album's photos: ${lc(e.message).replace(/\.$/, "")}. Try again.`, true); }
+    const url = (n, thumb) => `/api/pic/${encodeURIComponent(h)}/${encodeURIComponent(n)}${thumb ? "?thumb=1" : ""}`;
+    dialog("A photo from the Album", pics.length ? `<p class="hint">The game's snapshots of this neighbourhood, as in the Album.</p><div class="sc-albumpick">`
+        + pics.slice(0, 200).map((p, k) => `<button type="button" class="sc-albumpic" data-sc-album="${k}" title="${esc(p.caption || p.name)}"><img src="${esc(url(p.name, true))}" alt="${esc(p.caption || "A photo")}" loading="lazy"></button>`).join("") + `</div>`
+      : `<p class="hint">This neighbourhood's Album has no photos yet. Snapshots taken in the game appear there.</p>`, box => {
+      box.addEventListener("click", async e => {
+        const b = e.target.closest("[data-sc-album]");
+        if (!b) return;
+        closeDialog();
+        let blob;
+        try { blob = await apiRaw(url(pics[+b.dataset.scAlbum].name)).then(r => r.blob()); }
+        catch (er) { return toast(`Couldn't use that photo: ${lc(er.message).replace(/\.$/, "")}. Try again.`, true); }
+        await ownPicture(blob);
+      });
+    });
+  }
   function lotDialog() {
     const lots = (data.lots || []).filter(l => l.name).sort((a, b) => a.name.localeCompare(b.name));
     dialog("A lot's picture", lots.length ? `<p class="hint">The picture the game keeps of each lot, as on the map.</p><ul class="sc-list sc-lots">` + lots.map(l =>
@@ -2506,7 +2528,30 @@
     shell();
     $("#scCv")?.focus({preventScroll: true});   // (the window was rebuilt: keyboard users keep their place)
     await refresh();
+    missingSay();
     return true;
+  }
+  // (Phase 5, P14) a scene that names Sims this version of the neighbourhood doesn't have (an older save put back, or
+  // a Sim gone from the game) says so once it's open, with the choice to leave them out: one step of Undo
+  async function missingSay() {
+    const n = S.docN, gone = [];
+    for (const r of S.scene.sims) {
+      if (r.photo || r.kid) continue;
+      const h = hoodOf(r);
+      try { await hoodData(h); } catch { continue; }   // (a neighbourhood that can't be read says so on the Sim)
+      if (!whoOf(r.guid, h)) gone.push(r);
+    }
+    if (!gone.length || !S.open || S.docN !== n) return;
+    toast(`${gone.length === 1 ? "1 Sim in this scene isn't" : `${gone.length} Sims in this scene aren't`} in this version of the neighbourhood.`, false, 12000,
+      {action: {label: gone.length === 1 ? "Leave them out" : "Leave them all out", run: () => leaveOut(gone, n)}});
+  }
+  async function leaveOut(gone, n) {
+    if (!S.open || S.docN !== n) return;
+    const keys = new Set(gone.map(r => hoodOf(r) + "|" + r.guid));   // (by who they are: Undo may have copied the records)
+    const si = S.scene.sims.map((r, i) => !r.photo && !r.kid && keys.has(hoodOf(r) + "|" + r.guid) && !whoOf(r.guid, hoodOf(r)) ? i : -1).filter(i => i >= 0);
+    if (!si.length) return;
+    S.sel = si.map(i => "s" + i);
+    await removeSel();
   }
   // (Part 7, problem 11) a dialog gives the focus back to the button that opened it (or the picture, if that's gone)
   let dlgFrom = null;
@@ -11559,6 +11604,7 @@
     const lotsHere = lots?.some(l => "lot:" + l.id === now) ? lots : lots && S.scene.lot ? [...lots, {id: S.scene.lot.id, name: S.scene.lot.name || "A lot"}] : lots;
     const setting = `<select id="scSetting">` + o("plain", "A plain colour") + o("picture", "A picture: sky, garden, living room…")
       + (now === "own" ? o("own", "Your own picture") + `<option value="+pic">Another picture of your own…</option>` : `<option value="+pic">Your own picture…</option>`)
+      + `<option value="+album">A photo from the Album…</option>`   // (Phase 5, P13)
       + (now === "lotpic" ? o("lotpic", "A lot's picture") : "") + `<option value="+lotpic">A lot's picture…</option>`
       + (now === "room" ? o("room", "A room with the game's floors and walls") + `<option value="+room">Change the room…</option>` : `<option value="+room">A room with the game's floors and walls…</option>`)
       + (lotsHere === null ? `<optgroup label="Lots in ${esc(hoodName)}">${S.scene.lot ? o(now, S.scene.lot.name || "A lot") : ""}${lotErr ? "" : `<option value="" disabled>Reading the lots…</option>`}</optgroup>`
@@ -11591,6 +11637,7 @@
     const now = settingNow();
     const back = () => { if (sel) sel.value = now; };
     if (v === "+pic") { back(); return $("#scPicFile").click(); }
+    if (v === "+album") { back(); return albumDialog(); }
     if (v === "+lotpic") { back(); return lotDialog(); }
     if (v === "+room") { back(); return roomDialog(); }
     if (v === "+lots") { back(); return lotSceneDialog(); }
@@ -12558,6 +12605,13 @@
         for (const id of opts.photos || []) await addPhoto(id);
         if (opts.kids?.length) { await addKids(opts.kids); render(); fit(); }
       } finally { S.arriving = false; }
+      // (Phase 5, P4) from the family tree: set out as Add a household's families are (tallest at the back), or a
+      // legacy's heirs in a row, founder first
+      if (S.open && (opts.layout === "family" || opts.layout === "row") && S.scene.sims.length > 1) {
+        S.sel = S.scene.sims.map((r, i) => !r.photo && !r.kid ? "s" + i : "").filter(Boolean);
+        await arrange(opts.layout);
+        S.sel = []; render(); fit();
+      }
       if (S.open) sideAndTop();
       if (prev) toast("Started a new scene.", false, 0, {action: {label: "Back to the last one", run: () => openDoc(prev.doc, prev.id)}});
       return;

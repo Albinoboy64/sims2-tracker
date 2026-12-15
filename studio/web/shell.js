@@ -478,6 +478,27 @@
     if (!who.length) return;
     $("#dActions").insertAdjacentHTML("beforeend", `<button class="btn small" type="button" data-studio-scene="${who.map(x => x.guid).join(",")}" title="Pose the household together in Scene">Pose in Scene</button>`);
   };
+  // (Phase 5, P4) Pose in Scene on the family tree: the people it shows, set out as a family (tallest at the back);
+  // on the Legacy view, the founder and each generation's heir in a row, founder first, as Add a household's legacy
+  // line-up does. Close family leaves out those who died or left; a legacy's heirs who died come as ghosts.
+  function treeWho() {
+    const sims = simsByGuid();
+    if (treeMode === "legacy") {
+      const lg = [...legacyAuto()].filter(([, v]) => v.role === "Founder" || v.role === "Heir").sort((a, b) => a[1].gen - b[1].gen);
+      return {guids: lg.map(([g]) => sims.get(g)).filter(s => s && !s.gone && F3D_AGES.includes(s.age)).map(s => s.guid), layout: "row"};
+    }
+    const shown = [...new Set([...document.querySelectorAll("#tree [data-node]")].map(n => n.dataset.node))];
+    return {guids: shown.map(g => sims.get(g)).filter(s => s && f3dAble(s) && !s.dead && !s.gone).map(s => s.guid).slice(0, 64), layout: "family"};
+  }
+  const treeBar = document.querySelector("#treeview .tv-bar"), treeShut = document.querySelector("#treeClose");
+  if (treeBar && treeShut && !document.querySelector("#treeScene")) {
+    treeShut.insertAdjacentHTML("beforebegin", `<button class="btn" id="treeScene" type="button" title="Pose the people shown here together in Scene">Pose in Scene</button>`);
+    document.querySelector("#treeScene").onclick = () => {
+      const w = treeWho();
+      if (!w.guids.length) return toast(treeMode === "legacy" ? "Choose a founder first: their heirs are posed in Scene." : "Nobody here can be posed in Scene.");
+      Studio.scene(w);
+    };
+  }
   // (Part 7: Relationships' "Their babies in 3D" link went: Their children opens Babies, whose 3D is a click away)
   $("#drawer").addEventListener("click", e => {
     const b = e.target.closest("[data-studio-scene]");

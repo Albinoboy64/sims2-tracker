@@ -84,6 +84,11 @@ body.studio-scene-open { overflow: hidden; }
 .sc-frame i:nth-child(3) { top: 33.333%; } .sc-frame i:nth-child(4) { top: 66.667%; }
 .sc-check { display: flex; align-items: center; gap: 6px; font-size: .8125rem; margin: 0 0 8px; }
 .sc-lots img { width: 64px; height: 48px; object-fit: cover; border-radius: var(--r-sm); background: var(--panel-2); flex: none; }
+/* (Phase 5, P13) the Album's photos to pick from, for the scene's background */
+.sc-albumpick { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; max-height: 60vh; overflow: auto; }
+.sc-albumpic { padding: 0; border: 1px solid var(--line, transparent); border-radius: var(--r-sm); background: var(--panel-2); cursor: pointer; aspect-ratio: 4 / 3; overflow: hidden; }
+.sc-albumpic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sc-albumpic:hover, .sc-albumpic:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .sc-more { margin: 4px 0 10px; font-size: .8125rem; }
 .sc-more > summary { cursor: pointer; color: var(--muted); margin-bottom: 6px; }

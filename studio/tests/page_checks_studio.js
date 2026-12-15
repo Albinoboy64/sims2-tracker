@@ -203,6 +203,77 @@
       closePanel(true);
     });
 
+    await check("Studio: Phase 5, P4: Pose in Scene on the family tree, as a family or a legacy's heirs", async () => {
+      const realScene = Studio.scene, asked = [], A = sim("Arthur"), B = sim("Beatrice"), C = sim("Clara"), O = sim("Old");
+      Studio.scene = async opts => { asked.push(opts); };
+      const prefs = data.prefs;
+      try {
+        openTree(A.guid);
+        await until(() => q("#treeview.show #treeScene"), "Pose in Scene on the tree");
+        eq([q("#treeScene").textContent, q("#treeScene").nextElementSibling?.id], ["Pose in Scene", "treeClose"], "beside Close");
+        q("#treeScene").click();
+        const shown = [...new Set(qa("#tree [data-node]").map(n => n.dataset.node))];
+        ok(shown.includes(O.guid), "Arthur's late father is shown on the tree");
+        eq(asked[0]?.layout, "family", "set out as a family");
+        eq([...asked[0].guids].sort(), shown.filter(g => g !== O.guid && f3dAble(simsByGuid().get(g))).sort(), "everyone shown who can be posed, not the late father");
+        ok([A, B, C].every(s => asked[0].guids.includes(s.guid)), "Arthur, Beatrice and Clara");
+        // the Legacy view: the founder and heirs in a row, founder first (a founder who died comes as a ghost)
+        data.prefs = {...(prefs || {}), legacy_founder: O.guid};
+        q("#modeLegacy").click();
+        await until(() => treeMode === "legacy", "the Legacy view");
+        q("#treeScene").click();
+        eq(asked[1], {guids: [O.guid], layout: "row"}, "the founder (no heirs marked yet), in a row");
+      } finally {
+        Studio.scene = realScene; data.prefs = prefs;
+        if (treeMode === "legacy") q("#modeFamily").click();
+        closeTree();
+      }
+      // in Scene: the family set out in two rows (tallest at the back); without a layout they arrive side by side
+      const S = StudioScene.state, rows = () => new Set(S.scene.sims.map(r => Math.round(r.place.y * 100))).size;
+      try {
+        await Studio.scene({guids: [A.guid, B.guid, C.guid], layout: "family"});
+        await until(() => sceneOpen() && S.scene.sims.length === 3 && rows() === 2, "the family in two rows");
+        eq(S.sel, [], "nobody left selected");
+      } finally {
+        if (sceneOpen()) { await StudioScene.kit.openDoc({...StudioScene.kit.sceneDoc(), sims: [], items: []}); await closeScene(); }   // (the checks after this start from an empty scene)
+      }
+    });
+
+    await check("Studio: Phase 5, P10: a made video on its Sims' pages, to play, open and remove with Undo", async () => {
+      const realFetch = window.fetch, realScene = Studio.scene, asked = [], opened = [], vid = "00000000000000ab";
+      let listed = [{id: vid, name: "Hugs <i>and</i> more", at: 5, file: "Hugs.mp4"}];
+      const json = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
+      window.fetch = (u, o, ...a) => {
+        const p = String(u);
+        if (p.startsWith("/api/studio/edit/sim")) { asked.push(p); return json({videos: listed}); }
+        if (p === "/api/studio/edit/offpage") { asked.push(p + " " + o.body); return json({was: {id: vid, guid: sim("Arthur").guid, hood: current}}); }
+        if (p === "/api/studio/edit/onpage") { asked.push(p + " " + o.body); return json({id: vid}); }
+        return realFetch(u, o, ...a);
+      };
+      Studio.scene = async opts => { opened.push(opts); };
+      try {
+        dispatchEvent(new Event("focus"));   // (anything asked before is asked again)
+        openPanel({kind: "sim", guid: sim("Arthur").guid, tab: "overview"});
+        await until(() => q("#studioMade figure"), "the Studio videos on Arthur's page");
+        ok(asked[0] === `/api/studio/edit/sim?hood=${encodeURIComponent(current)}&guid=${sim("Arthur").guid}`, "asked for Arthur's: " + asked[0]);
+        eq(q("#studioMade h3").textContent, "Studio videos", "its heading");
+        eq(q("#studioMade figcaption").textContent, "Hugs <i>and</i> more", "the video's name, as words");
+        ok(q("#studioMade video").getAttribute("src") === `/api/studio/edit/file?id=${vid}` && q("#studioMade video").controls, "played on the page");
+        q(`[data-studio-openvideo="${vid}"]`).click();
+        eq(opened, [{videos: vid}], "Open opens it in the video editor");
+        q(`[data-studio-unmade="${vid}"]`).click();
+        await until(() => !q("#studioMade"), "taken off the page");
+        ok(asked.some(x => x.startsWith("/api/studio/edit/offpage") && JSON.parse(x.split(" ").slice(1).join(" ")).id === vid), "the tracker told");
+        const t = [...q("#toast").children].find(x => x.dataset.msg === "Removed from their page" && x.querySelector(".toast-act")?.textContent === "Undo");
+        ok(t, "Removed, with Undo");
+        t.querySelector(".toast-act").click();
+        await until(() => asked.some(x => x.startsWith("/api/studio/edit/onpage")) && q("#studioMade figure"), "Undo puts it back");
+        listed = [];
+        dispatchEvent(new Event("focus")); renderPanel();
+        await until(() => !q("#studioMade"), "no section without videos");
+      } finally { window.fetch = realFetch; Studio.scene = realScene; closePanel(true); }
+    });
+
     // (0.35) this window runs with the graphics card turned off (--disable-gpu), so Scene's own drawing gets its
     // software-drawing check here: its shaders build, the background and floor draw, and no 3D error is raised
     await check("Studio: Scene's view draws without a graphics card", async () => {
@@ -271,6 +342,32 @@
       ok(q("#scTab-together")?.getAttribute("aria-selected") === "true", "with Together open");
       eq(qa("#scRight [role=tab]").map(t => t.textContent).slice(0, 4), ["Scene", "Together", "Pose", "Face"], "Scene first, then the pair's tabs (Moves only when one of them can move)");
       { const ids = qa("#studioScene [id]").map(e => e.id); eq(ids.filter((x, i) => ids.indexOf(x) !== i), [], "no id twice in Scene, hidden tabs included"); }
+      await closeScene();
+    });
+
+    await check("Studio: Phase 5, P14: a scene with Sims this neighbourhood doesn't have says so, and leaves them out on a click", async () => {
+      const S = StudioScene.state, msg2 = "2 Sims in this scene aren't in this version of the neighbourhood.", msg1 = "1 Sim in this scene isn't in this version of the neighbourhood.";
+      const said = m => [...q("#toast").children].find(t => t.dataset.msg === m);
+      await Studio.scene({guids: [sim("Arthur").guid]});
+      await until(() => sceneOpen() && S.scene.sims.length === 1, "Arthur in the scene");
+      const doc = JSON.parse(JSON.stringify(StudioScene.kit.sceneDoc()));
+      ok(!said(msg1) && !said(msg2), "nothing said while everyone's here");
+      const ghost = (guid, name) => ({...doc.sims[0], guid, name, with: "", stance: ""});
+      doc.sims.push(ghost("0000fff1", "Gone One"), ghost("0000fff2", "Gone Two"));
+      ok(await StudioScene.kit.openDoc(doc), "the scene opened");
+      await until(() => said(msg2), "the message");
+      eq(S.scene.sims.length, 3, "nobody taken out before the click");
+      eq(said(msg2).querySelector(".toast-act").textContent, "Leave them all out", "the choice");
+      said(msg2).querySelector(".toast-act").click();
+      await until(() => S.scene.sims.length === 1, "the two left out");
+      eq([S.scene.sims[0].guid, S.done.length], [sim("Arthur").guid, 1], "Arthur stays; one step");
+      key("z", q("#scCv"), {ctrlKey: true});
+      await until(() => S.scene.sims.length === 3, "Undo puts them back");
+      doc.sims.pop();
+      await StudioScene.kit.openDoc(doc);
+      await until(() => said(msg1), "one Sim: said for one");
+      eq(said(msg1).querySelector(".toast-act").textContent, "Leave them out", "the choice for one");
+      said(msg1).querySelector(".toast-x").click(); said(msg2)?.querySelector(".toast-x")?.click();
       await closeScene();
     });
 
@@ -863,6 +960,32 @@
       const lotsGot = (await api(`/api/studio/lots.json?hood=${encodeURIComponent(StudioScene.state.scene.hood)}`)).lots || [];
       eq(vals.filter(v => /^lot:/.test(v)).length, lotsGot.length, "every lot of the neighbourhood listed");
       ok(vals.includes("+lots"), "A lot, choosing where and turn… always offered");
+      // (Phase 5, P13) a photo from the Album, beside your own picture, kept as a picture of the scene's own
+      eq(vals[vals.indexOf("+pic") + 1], "+album", "A photo from the Album… beside Your own picture…");
+      eq([...q("#scSetting").options].find(o => o.value === "+album").textContent, "A photo from the Album…", "its words");
+      {
+        const Sa = StudioScene.state, had = data.pictures, realFetch = window.fetch, got = [];
+        const png = await new Promise(r => Object.assign(document.createElement("canvas"), {width: 8, height: 6}).toBlob(r, "image/png"));
+        data.pictures = [{name: "Snapshot_1.jpg", caption: "A day <b>out</b>", taken: 2}];
+        window.fetch = (u, ...a) => { if (String(u).startsWith("/api/pic/")) { got.push(String(u)); return Promise.resolve(new Response(png, {headers: {"Content-Type": "image/png"}})); } return realFetch(u, ...a); };
+        try {
+          const before = Sa.scene.backdrop, steps = Sa.done.length, set = q("#scSetting");
+          set.value = "+album"; set.dispatchEvent(new Event("change", {bubbles: true}));
+          await until(() => q("#scDialog [data-sc-album]"), "the Album's photos");
+          ok(q("#scDialog [data-sc-album] img").alt === "A day <b>out</b>" && !q("#scDialog b"), "each with its caption, escaped");
+          q("#scDialog [data-sc-album]").click();
+          await until(() => /^pic:[0-9a-f]{16}$/.test(Sa.scene.backdrop || ""), "the photo behind the scene");
+          ok(got.some(u => u === `/api/pic/${encodeURIComponent(Sa.scene.hood || current)}/Snapshot_1.jpg`), "the full photo fetched from the Album: " + got.join(" "));
+          eq(Sa.done.length, steps + 1, "one step");
+          key("z", q("#scCv"), {ctrlKey: true});
+          await until(() => Sa.scene.backdrop === before, "Undo puts the setting back");
+          data.pictures = [];
+          const set2 = q("#scSetting");   // (the panel was drawn again)
+          set2.value = "+album"; set2.dispatchEvent(new Event("change", {bubbles: true}));
+          await until(() => /no photos yet/.test(q("#scDialog")?.textContent || ""), "an empty Album says so");
+          q("#scDialog [data-sc-dlg-close]").click();
+        } finally { data.pictures = had; window.fetch = realFetch; }
+      }
       // (Part 7 review) lots that couldn't be read say so, with Try again, instead of quietly listing none
       const S = StudioScene.state;
       S.lotList = {hood: S.scene.hood, lots: null, err: "the test said no"}; S.sel = []; q("#scTop [data-sc-tool=move]").click();
