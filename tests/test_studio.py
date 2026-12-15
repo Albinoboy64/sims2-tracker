@@ -3575,7 +3575,7 @@ class StudioRoutes(TempCase):
                      {"kind": "hair", "key": "2c17b74a:00000001", "recipe": {"textures": ["keep"] * 17}},
                      {"kind": "hair", "key": "2c17b74a:00000001", "recipe": {"textures": [], "more": 1}}):
             self.assertEqual(self.req("POST", "/api/studio/make/preview", dict(body, hood="x"))[0], 400, body)
-        self.assertEqual(self.req("GET", "/api/studio/make/items.json?hood=x&kind=skins")[0], 400)
+        self.assertEqual(self.req("GET", "/api/studio/make/items.json?hood=x&kind=walls")[0], 400)
         self.assertIn("aren't read yet", self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "hair", "key": "2c17b74a:00000001"})[1]["error"])
         game = os.path.join(self.data, "maker game")
         os.makedirs(os.path.join(game, "Downloads"))
@@ -3687,6 +3687,42 @@ class StudioRoutes(TempCase):
             with mock.patch.object(studio, "_game_of", lambda h, k: game if k == "1~N001" else "other game"):
                 self.assertEqual(studio.eye_carriers(mock.Mock(store=store), game, fam),
                                  [("A Sim with no name", "Pleasantview"), ("Bea Test", "Pleasantview")])
+
+    def test_make_skin_tones_routes(self):
+        """(Phase 4b group 3) skin tones in Make for the game: the game's tones listed with their colours, planned,
+        shown with the place On the scale would give, checked with the player's choice, never put in the game before
+        their test in it (SKINS_IN_GAME); bad keys and choices refused."""
+        import test_skins
+        from studio import dbpf_write, skins
+        game = os.path.join(self.data, "skin game")
+        os.makedirs(os.path.join(game, "Downloads"))
+        planner = mock.Mock(status=lambda: "ready", game_faces=lambda: object(), _tid=lambda kind, name: "%s-%s" % (kind, name))
+        made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g5"), lambda: False)
+        fake = test_skins.FakeGame()
+        with mock.patch.object(server.Handler, "_get_planner", lambda h: planner), \
+                mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", made)), \
+                mock.patch.object(studio, "_skin_source", lambda planner, install: fake), \
+                mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: test_skins.world()), \
+                mock.patch.object(skins, "genetic_on_scale", lambda src, target: 0.42), \
+                mock.patch.object(studio, "_game_running", lambda: False):
+            got = self.req("GET", "/api/studio/make/items.json?hood=x&kind=skins")[1]
+            self.assertEqual([(x["key"], x["label"], x["what"]) for x in got["items"]], [(test_skins.MEDIUM, "Medium", "skin tone")], got)
+            self.assertRegex(got["items"][0]["colour"], r"^#[0-9a-f]{6}$")
+            got = self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "skins", "key": test_skins.MEDIUM})[1]
+            self.assertEqual((got["what"], got["parts"], got["tested"], got["from"]), ("skin tone", 11, False, "Medium"), got)
+            tone = {"hood": "x", "kind": "skins", "key": test_skins.MEDIUM, "recipe": "#966450", "name": "Bea"}
+            got = self.req("POST", "/api/studio/make/preview", tone)[1]
+            self.assertEqual(([p["index"] for p in got["pictures"]], got["genetic"]), ([0, 1], 0.42), "the face and the body")
+            for g in ("off", "scale"):
+                got = self.req("POST", "/api/studio/make/check", dict(tone, genetic=g))[1]
+                self.assertTrue(got["ok"], got)
+                self.assertEqual((got["kinds"]["SKIN"], got["kinds"]["GZPS"], got["kinds"]["IMG"]), (1, 11, 1))
+            self.assertEqual(self.req("POST", "/api/studio/make/check", dict(tone, genetic="half"))[0], 400)
+            self.assertEqual(self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "skins", "key": "00000005-0000-0000-0000-000000000000"})[0], 400)
+            self.assertEqual(self.req("POST", "/api/studio/make/check", dict(tone, recipe={"textures": ["keep"]}))[0], 400)
+            self.assertIn("skin tones wait for their test in the game", self.req("POST", "/api/studio/make", tone)[1]["error"])
+            self.assertFalse(os.path.isdir(os.path.join(game, "Downloads", dbpf_write.FOLDER)) and os.listdir(os.path.join(game, "Downloads", dbpf_write.FOLDER)))
+            self.assertFalse(studio.SKINS_IN_GAME)
 
     def test_photo_sims_through_the_routes(self):
         sim = {"name": "Dolma", "sex": "f", "fit": {"uumodnosesmallbig": 0.4}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black"}

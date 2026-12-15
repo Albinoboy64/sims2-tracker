@@ -8804,11 +8804,14 @@ def recolour_out_of_game(h, sc, body):
 # One screen for everything Studio makes for the game (docs/CONTENT_MAKER_PROPOSAL.md, studio/web/maker.js): hair and
 # clothes colours (recolour.py) and furniture colours (furniture.py), each painted by a recipe (paint.py), shown on a
 # stand-in Sim or the piece itself, checked and put in the game through MadeFolder.save as the 0.77 recolours are.
-MAKE_KINDS = ("hair", "clothes", "furniture", "makeup", "eyes", "accessories")
+MAKE_KINDS = ("hair", "clothes", "furniture", "makeup", "eyes", "accessories", "skins")
 SHARED_TRIES = 9   # (phase 4.3: names a shared made item may try before it gives up rather than clash)
-MADE_KINDS = ("recolour", "furniture", "makeup", "eyes")   # (the records the made list shows and its Undo takes)
+MADE_KINDS = ("recolour", "furniture", "makeup", "eyes", "skin")   # (the records the made list shows and its Undo takes)
 ACCESSORIES_IN_GAME = False   # (Phase 4b: glasses and jewellery colours, shown and checked, saved only after their
 #                               Legacy copy test, as cc_check.AWAITING_GAME_TEST also holds them back)
+SKINS_IN_GAME = False   # (Phase 4b group 3: skin tones, shown and checked, saved only after their Legacy copy test
+#                         (Sitting B: listed in Create-a-Sim at every age, a baby inheriting one), as cc_check holds them)
+SKIN_KEY = re.compile(r"0000000[1-4]-0000-0000-0000-000000000000")   # (a game tone to start from: its family)
 OVERLAY_KINDS = ("makeup", "eyes")   # (the kinds studio/makeup.py makes: make-up, brows and beards; eye colours)
 FURNITURE_IN_GAME = True   # (furniture colours: their in-game test passed on 12 Dec 2026, a checked club sofa in Buy mode)
 MAKEUP_IN_GAME = True      # (stage 2: make-up, brows and facial hair passed their in-game test on 12 Dec 2026, listed in
@@ -8920,8 +8923,41 @@ gem tortoiseshell tortoise jade ruby diamond lens lenses""".split()), key=len, r
 
 
 def _accessory_error():
-    from studio import accessories
-    return accessories.AccessoryError
+    """(Phase 4b) The errors glasses, jewellery and (group 3) skin tones give, for an except clause."""
+    from studio import accessories, skins
+    return (accessories.AccessoryError, skins.SkinError)
+
+
+def _skin_source(planner, install):
+    """skins.GameSource for this install, kept as _accessory_source keeps its own."""
+    from studio import skins
+    with _lock:
+        got = getattr(planner, "_s2t_skins", None)
+        if got and got[0] is planner.install.idx and got[1] == install:
+            return got[2]
+    src = skins.GameSource(install, planner.tex)
+    with _lock:
+        planner._s2t_skins = (planner.install.idx, install, src)
+    return src
+
+
+def _skin_genetic(body, src, target):
+    """(owner, 13 Dec) The genetic value the player chose: "off" (Not genetic, 0, the default) or "scale" (On the
+    scale, from the tone's darkness). Bad for anything else."""
+    from studio import skins
+    g = body.get("genetic", "off")
+    if g not in ("off", "scale"):
+        raise Bad("bad request")
+    return skins.genetic_on_scale(src, target) if g == "scale" else 0.0
+
+
+def _skin_colour(target):
+    """A skin tone's one colour, from the recipe the page sends (its first picture's even colour)."""
+    from studio import skins
+    c = target if isinstance(target, tuple) else _main_colour(target)
+    if c is None:
+        raise skins.SkinError("a skin tone is one colour")
+    return c
 
 
 def _accessory_label(props):
@@ -8955,7 +8991,7 @@ def _makeup_label(props):
 def _make_args(body):
     """(kind, key or model) from a request; Bad if they aren't one."""
     kind, key = body.get("kind"), body.get("key")
-    if kind not in MAKE_KINDS or not isinstance(key, str) or not (MODEL_NAME if kind == "furniture" else PART_KEY).fullmatch(key):
+    if kind not in MAKE_KINDS or not isinstance(key, str) or not (MODEL_NAME if kind == "furniture" else SKIN_KEY if kind == "skins" else PART_KEY).fullmatch(key):
         raise Bad("bad request")
     return kind, key
 
@@ -9049,6 +9085,16 @@ def make_items(h, sc, qs):
                                 {1: "women", 2: "men"}.get(gender, "everyone"))
                 out.append({"key": k, "label": _clothes_label(name), "who": who, "file": _cc_file(planner, v[1], made.downloads),
                             "what": CLOTHES_WORD[part], "name": name})
+        elif kind == "skins":   # (Phase 4b group 3: the game's four tones, to start from; each with its face's colour)
+            from studio import recolour, skins
+            ssrc = _skin_source(planner, install)
+            for fam, (name, genetic, parts) in sorted(ssrc.tones().items()):
+                try:
+                    colour = "#%02x%02x%02x" % tuple(recolour.rgb(skins.face_lab(ssrc, fam)))
+                except skins.SkinError:
+                    continue
+                out.append({"key": fam, "label": name or "Skin tone", "who": "everyone", "file": "", "what": "skin tone",
+                            "name": name, "colour": colour})
         elif kind == "accessories":   # (Phase 4b: the game's glasses and jewellery)
             from studio import accessories
             for k, (_, props, _) in _accessory_source(planner, install).makeable().items():
@@ -9073,7 +9119,8 @@ def make_items(h, sc, qs):
             for model in src.models():
                 if MODEL_NAME.fullmatch(model) and furniture.parts(src, model):
                     out.append({"key": model, "label": _words(model[:-len("_cres")]), "who": "", "file": "", "what": "furniture", "name": model})
-        out.sort(key=lambda x: (bool(x["file"]), x["what"] if kind in OVERLAY_KINDS + ("accessories",) else "", x["label"].lower(), x["who"]))
+        if kind != "skins":   # (skins keep the game's order, lightest first)
+            out.sort(key=lambda x: (bool(x["file"]), x["what"] if kind in OVERLAY_KINDS + ("accessories",) else "", x["label"].lower(), x["who"]))
         cache[kind] = out
     items = [x for x in cache[kind] if not find or any(find in x[f].lower() for f in ("label", "file", "name", "who"))]
     return {"items": items[:MAKE_LIST_MAX], "total": len(items)}
@@ -9093,6 +9140,16 @@ def make_plan(h, sc, body):
     if isinstance(got, dict):
         return got
     planner, install, _ = got
+    if kind == "skins":   # (Phase 4b group 3)
+        from studio import skins
+        ssrc = _skin_source(planner, install)
+        try:
+            pl = skins.plan(ssrc, key)
+        except skins.SkinError as e:
+            return {"error": "Couldn't start from that: %s." % e}
+        return {"kind": kind, "what": "skin tone", "sex": "f", "ages": ["Baby", "Toddler", "Child", "Teen", "Adult", "Elder"],
+                "textures": [{"label": "skin", "tids": [], "size": _size_of(ssrc, pl["face"])}], "parts": len(pl["parts"]),
+                "tested": SKINS_IN_GAME, "from": pl["name"]}
     if kind == "accessories":   # (Phase 4b)
         from studio import accessories
         asrc = _accessory_source(planner, install)
@@ -9285,12 +9342,19 @@ def make_preview(h, sc, body):
         return got
     planner, install, _ = got
     from studio import makeup
+    extra = {}
     try:
         if kind in OVERLAY_KINDS:
             pics, tone = makeup.previews(_makeup_source(planner, install), key, target, size), None
         elif kind == "accessories":
             from studio import accessories
             pics, tone = accessories.previews(_accessory_source(planner, install), key, target, size)[:1], None
+        elif kind == "skins":   # (Phase 4b group 3: the adult woman's face and body; and the value On the scale would give)
+            from studio import skins
+            ssrc = _skin_source(planner, install)
+            colour = _skin_colour(target)
+            pics, tone = skins.previews(ssrc, key, colour, size), None
+            extra = {"genetic": skins.genetic_on_scale(ssrc, colour)}
         elif kind == "furniture":
             pics = [(k, pic) for k, _, pic in furniture.previews(_furniture_source(planner, install), key, target, body.get("starts") or None, size)]
             tone = None
@@ -9305,7 +9369,7 @@ def make_preview(h, sc, body):
     # (the pixels themselves, not a PNG: the page's 2D canvas would premultiply a PNG, turning see-through texels'
     # colour black, as f3dTex notes for the game's own)
     return {"pictures": [{"index": k, "w": pic[0], "h": pic[1], "rgba": base64.b64encode(pic[2]).decode()} for k, pic in pics],
-            "tone": tone}
+            "tone": tone, **extra}
 
 
 def _main_colour(target):
@@ -9317,6 +9381,12 @@ def _main_colour(target):
 def _make_resources(planner, install, kind, key, target, title, body, small):
     """(resources, what make gave, record kind, word for the file name, what it is in words)."""
     from studio import accessories, furniture, makeup, recolour
+    if kind == "skins":   # (Phase 4b group 3: always the smaller picture format; see studio/skins.py)
+        from studio import skins
+        ssrc = _skin_source(planner, install)
+        colour = _skin_colour(target)
+        res = skins.make(ssrc, key, colour, title, _skin_genetic(body, ssrc, colour))
+        return res, "skin", "skin tone", "the skin tone “%s”" % title
     if kind == "accessories":
         res = accessories.make(_accessory_source(planner, install), key, target, title, small=small)
         return res, "accessories", res["what"], "the %s colour “%s”" % (res["what"], title)
@@ -9338,7 +9408,7 @@ def _make_resources(planner, install, kind, key, target, title, body, small):
 def _make_title(body, kind):
     name = body.get("name")
     title = re.sub(r"[^A-Za-z0-9 _-]+", " ", name if isinstance(name, str) else "")
-    return re.sub(r" {2,}", " ", title).strip()[:40].strip() or {"furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour", "accessories": "Accessory colour"}.get(kind, "Recolour")
+    return re.sub(r" {2,}", " ", title).strip()[:40].strip() or {"furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour", "accessories": "Accessory colour", "skins": "Skin tone"}.get(kind, "Recolour")
 
 
 def make_check(h, sc, body):
@@ -9391,6 +9461,8 @@ def make_into_game(h, sc, body, shared=None):
         return {"error": "Couldn't put it in the game: eye colours aren't switched on in the tracker yet."}
     if kind == "accessories" and not ACCESSORIES_IN_GAME:
         return {"error": "Couldn't put it in the game: glasses and jewellery wait for their test in the game first."}
+    if kind == "skins" and not SKINS_IN_GAME:
+        return {"error": "Couldn't put it in the game: skin tones wait for their test in the game first."}
     got = _make_ready(h, sc, body.get("hood", ""), "put it in the game")
     if isinstance(got, dict):
         return got

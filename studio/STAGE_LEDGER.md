@@ -3594,3 +3594,29 @@ For the long-haired photo an Internet Archive hair recolour ranked third, betwee
 Found on the way: Downloads hair whose parts are named `casie_...` (as many creators name
 them) was left out of Find the closest, as only the game's own Create-a-Sim copies should be; now only those are. The
 first Wear after a try takes several seconds while the trial planner reads its textures.
+
+## Phase 4b, group 3: skin tones of the player's own (items 15-19; 15 Dec)
+
+**What a skin tone is in the game (read on the Legacy copy).** One SKIN record (0x4C158081, group 0x2C17B74A: age 63,
+creator nothing, family `0000000N-0000-...`, flags 0, gender 3, genetic 0.1/0.3/0.6/0.9, name, preview empty, species
+1, type "skintone") and the Create-a-Sim parts of type "skin" whose `skintone` names that family: faces and bald heads
+for every age, the nude tops, bodies and bottoms, each list naming the game's model and shape and the tone's material.
+Medium has 75 part names; 17 are left out of a copy (`_fried` electrocution and werewolf parts naming pack materials,
+and the young adults' `_clone` repeats), so a made tone has 58 parts, 58 materials and 33 textures. A Body Shop tone
+(SleepyTabby's Imperfection, Mod The Sims) was read for the rest: the parts keep the game's names and family, the
+tone record gets a catalogue entry (BINX) whose list names the first part's model, shape and material, a 64x64 PNG
+icon (IMG), the name (STR#), the built-in skin tones collection 0x0FFEFEFE:0x0FFE0008 (no file in the game) and the
+record. Only the game's Zombie tone has one of its own. Genetic 0 (research r2) makes a Create-a-Sim Sim "pure": with
+a game-tone partner their children always get it. On the scale, a baby gets any installed tone between its parents'
+values, so a made tone can turn up in other families. A baby always gets one whole tone, never a mix.
+
+**Built (`studio/skins.py`, switched off: `skins.ON`, `SKINS_IN_GAME`, SKIN in `cc_check.AWAITING_GAME_TEST`).**
+Make for the game gains Skin tones: start from one of the game's four, a photo Sim's skin (from the nearest game tone)
+or a colour from a photo. Every texture's lightness is scaled and its colour moved to the chosen colour in Lab,
+weighted by how coloured each texel is, so eye whites, teeth and greys stay the game's. Children: Not genetic (0, the
+default) or On the scale (the colour's lightness placed among the four game faces' afface-s1..s4, 0.1 to 0.9, shown
+in the page). `cc_check.check_skintone`, `check_skin_part` and `check_icon` hold a made one to the game's values: one
+tone a package, its own family, faces for every age, parts only for that tone, the icon a 64x64 RGB PNG and the
+catalogue entry the built-in collection's. Made from Medium on the scratch copy: 15.8 MB, passes every check with all
+links in the game, about 65 s the first time (pure Python DXT) and 0.05 s again. Tests: test_skins (14), and
+test_studio's skin tone routes. Wearing a made tone from Put in the game waits (PARKED).

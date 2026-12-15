@@ -35,24 +35,26 @@ T = {"TXTR": 0x1C4A276C, "TXMT": 0x49596978, "GMDC": 0xAC4F8687, "SHPE": 0xFC6EB
      "GZPS": 0xEBCF3E27, "MMAT": 0x4C697E5A, "BINX": 0x0C560F39, "3IDR": 0xAC506764, "STR#": 0x53545223,
      "CTSS": 0x43545353, "GMND": 0x7BA3838C, "CRES": 0xE519C933, "LIFO": 0xED534136, "DIR": 0xE86B1EEF,
      "OBJD": 0x4F424A44, "FACE": 0x8C93E35C, "COLL": 0x6C4F359D, "XTOL": 0x2C1FD8A1, "IMG": 0x856DDBAC,
-     "XMOL": 0x0C1FE246}
+     "XMOL": 0x0C1FE246, "SKIN": 0x4C158081}
 NAMES = {v: k for k, v in T.items()}
 WHAT = {T["TXTR"]: "texture", T["TXMT"]: "material", T["GMDC"]: "mesh", T["SHPE"]: "shape", T["ANIM"]: "animation",
         T["GZPS"]: "Create-a-Sim part", T["MMAT"]: "object recolour", T["BINX"]: "catalogue entry",
         T["3IDR"]: "list of parts", T["STR#"]: "text list", T["CTSS"]: "catalogue text", T["GMND"]: "mesh node",
         T["CRES"]: "model", T["LIFO"]: "large texture", T["FACE"]: "face template", T["COLL"]: "catalogue collection",
-        T["XTOL"]: "make-up", T["IMG"]: "picture", T["XMOL"]: "glasses or jewellery"}
+        T["XTOL"]: "make-up", T["IMG"]: "picture", T["XMOL"]: "glasses or jewellery", T["SKIN"]: "skin tone"}
 RCOL_TYPES = {T["TXTR"]: ("cImageData", "_txtr"), T["TXMT"]: ("cMaterialDefinition", "_txmt"),
               T["GMDC"]: ("cGeometryDataContainer", "_gmdc"), T["SHPE"]: ("cShape", "_shpe"),
               T["ANIM"]: ("cAnimResourceConst", "_anim"), T["GMND"]: ("cGeometryNode", "_gmnd"),
               T["CRES"]: ("cResourceNode", "_cres")}
-MADE = set(RCOL_TYPES) | {T["GZPS"], T["MMAT"], T["BINX"], T["3IDR"], T["STR#"], T["CTSS"], T["FACE"], T["XTOL"], T["XMOL"]}
+MADE = set(RCOL_TYPES) | {T["GZPS"], T["MMAT"], T["BINX"], T["3IDR"], T["STR#"], T["CTSS"], T["FACE"], T["XTOL"], T["XMOL"],
+                          T["SKIN"], T["IMG"]}
 NOT_YET = {T["LIFO"]}   # (mesh nodes and models are made only in the one layout the game's face templates use)
 # kinds the checker reads strictly but MadeFolder.save still refuses, until their in-game test (plan 0.73, gate b)
 # (make-up, XTOL, passed its game test in the Legacy copy's Create-a-Sim on 12 Dec 2026 and is made since)
 # (Phase 4b: glasses and jewellery, XMOL, wait for theirs: listed in Create-a-Sim and worn right on the Legacy copy)
-AWAITING_GAME_TEST = {T["FACE"], T["GMND"], T["CRES"], T["XMOL"]}
-WAITING_WHAT = {T["XMOL"]: "a colour of glasses or jewellery"}   # (what the refusal calls a kind, for a kind held back like make-up was; otherwise face templates' pieces)
+# (Phase 4b group 3: skin tones, SKIN, wait for theirs: listed in Create-a-Sim at every age, a baby inheriting one)
+AWAITING_GAME_TEST = {T["FACE"], T["GMND"], T["CRES"], T["XMOL"], T["SKIN"]}
+WAITING_WHAT = {T["XMOL"]: "a colour of glasses or jewellery", T["SKIN"]: "a skin tone"}   # (what the refusal calls a kind, for a kind held back like make-up was; otherwise face templates' pieces)
 # overlay kinds (MAKEUP_KINDS' "what", to the refusal's reason) the checker reads strictly but MadeFolder.save still
 # refuses (eye colours, genes passed on to children, were held here until their game test and the owner's yes to
 # rule C, both on 12 Dec 2026)
@@ -503,8 +505,9 @@ def check_binx(props, raw, entries, g, i, mine):
         raise Bad("A catalogue entry has no list of parts with the same ID.")
     refs = read_idr(raw[idr[0][4]:idr[0][4] + idr[0][5]])
     # (stage 2) a make-up's entry names it at objectidx and the game's own picture of it at iconidx, as the game's do
-    want = {"objectidx": (T["GZPS"], T["XTOL"], T["XMOL"]), "stringsetidx": (T["STR#"],), "binidx": (T["COLL"],),
-            "iconidx": (0, T["TXTR"]) + ((T["IMG"],) if refs and 0 <= props["objectidx"] < len(refs) and refs[props["objectidx"]][0] in (T["XTOL"], T["XMOL"]) else ())}
+    obj = refs[props["objectidx"]][0] if refs and 0 <= props["objectidx"] < len(refs) else None
+    want = {"objectidx": (T["GZPS"], T["XTOL"], T["XMOL"], T["SKIN"]), "stringsetidx": (T["STR#"],), "binidx": (T["COLL"],),
+            "iconidx": (0, T["TXTR"]) + ((T["IMG"],) if obj in (T["XTOL"], T["XMOL"], T["SKIN"]) else ())}
     for k, kinds in want.items():
         n = props[k]
         if not 0 <= n < len(refs) or refs[n][0] not in kinds:
@@ -513,6 +516,92 @@ def check_binx(props, raw, entries, g, i, mine):
         raise Bad("A catalogue entry is for a Create-a-Sim part or make-up that isn't in the package.")
     if refs[props["objectidx"]][0] == T["XTOL"] and tuple(refs[props["binidx"]][1:3]) == HIDDEN_COLLECTION:
         raise Bad("A catalogue entry puts the make-up in the game's list of things Create-a-Sim hides.")
+    # (Phase 4b group 3) a skin tone's is Body Shop's: in the built-in skin tones collection, with its own picture
+    if (obj == T["SKIN"]) != (tuple(refs[props["binidx"]]) == SKIN_BIN):
+        raise Bad("A catalogue entry for a skin tone isn't in the skin tones' collection, or another is.")
+    if obj == T["SKIN"] and (refs[props["iconidx"]][0] != T["IMG"] or tuple(refs[props["iconidx"]]) not in mine):
+        raise Bad("A skin tone's catalogue entry hasn't its own picture.")
+    if refs[props["iconidx"]][0] == T["IMG"] and tuple(refs[props["iconidx"]]) in mine and obj != T["SKIN"]:
+        raise Bad("Only a skin tone's catalogue entry brings its own picture.")
+
+
+SKIN_BIN = (0x6C4F359D, 0x0FFEFEFE, 0x0FFE0008, 0)   # (the built-in skin tones collection Body Shop files a tone in: no file)
+SKIN_FIELDS_MADE = {"age": 63, "creator": "00000000-0000-0000-0000-000000000000", "flags": 0, "gender": 3, "preview": "",
+                    "species": 1, "type": "skintone"}
+SKIN_FACE_AGES = {1, 2, 4, 8, 16, 32}   # (toddler, child, teen, adult, elder, baby)
+GAME_TONE = re.compile(r"0000000[0-9a-f]-0000-0000-0000-000000000000")
+ICON_SIDE = 64
+
+
+def check_skintone(props, raw, entries, parsed):
+    """(Phase 4b group 3) A skin tone record, in the game's form (its four tones' records): exactly its ten values, a
+    family of its own, a genetic value of 0 (not genetic) or on the game's scale (0.1 to 0.9), and in the package a
+    skin part of that tone with a face for every age. Returns the family."""
+    if set(props) != set(SKIN_FIELDS_MADE) | {"family", "genetic", "name"}:
+        raise Bad("A skin tone hasn't the values the game's own have.")
+    if any(props[k] != v or type(props[k]) is not type(v) for k, v in SKIN_FIELDS_MADE.items()):
+        raise Bad("A skin tone has values the game's own don't have.")
+    fam = props["family"]
+    if not isinstance(fam, str) or not UUID.fullmatch(fam) or fam == NO_ONE or GAME_TONE.fullmatch(fam):
+        raise Bad("A skin tone's family isn't one of its own.")
+    g = props["genetic"]
+    if not isinstance(g, float) or not (g == 0.0 or 0.1 - 1e-6 <= g <= 0.9 + 1e-6):
+        raise Bad("A skin tone's genetic value isn't one the game uses.")
+    printable(props["name"], "skin tone")
+    if not props["name"].strip() or len(props["name"]) > 64:
+        raise Bad("A skin tone hasn't a name Create-a-Sim can show.")
+    faces = set()
+    for t, g2, i, i2, off, size in entries:
+        if t == T["GZPS"]:
+            p = read_cpf(raw[off:off + size], WHAT[t])
+            if p.get("type") == "skin" and p.get("skintone") == fam and p.get("outfit") == 2:
+                faces.add(p.get("age"))
+    if not SKIN_FACE_AGES <= faces:
+        raise Bad("A skin tone hasn't a face for every age, so Sims of some ages would have none.")
+    return fam
+
+
+def check_skin_part(props, tones):
+    """(Phase 4b group 3) A Create-a-Sim part in a package that holds a skin tone (the game's clothes and hair are of
+    type "skin" too, so it's the package that says): one of that tone's, not genetic itself (the record is), a Sim's
+    and one of the kinds a tone has (bald head, face, top, body or bottom)."""
+    if props.get("type") != "skin" or props.get("skintone") not in tones:
+        raise Bad("A skin part isn't for a skin tone in the package.")
+    if props.get("genetic") != 0.0 or props.get("species") != 1 or props.get("outfit") not in (1, 2, 4, 8, 16):
+        raise Bad("A skin part has values the game's own don't have.")
+
+
+def check_icon(d):
+    """(Phase 4b group 3) A skin tone's picture: a 64 x 64 8-bit RGB PNG, every chunk whole, its pixels all there."""
+    if d[:8] != b"\x89PNG\r\n\x1a\n":
+        raise Bad("A picture in the package isn't a PNG.")
+    o, data, head = 8, b"", None
+    while o < len(d):
+        if o + 12 > len(d):
+            raise Bad("A picture in the package is cut short.")
+        n, kind = struct.unpack_from(">I4s", d, o)
+        body = d[o + 8:o + 8 + n]
+        if len(body) != n or o + 12 + n > len(d) or struct.unpack_from(">I", d, o + 8 + n)[0] != zlib.crc32(kind + body) & 0xFFFFFFFF:
+            raise Bad("A picture in the package is damaged.")
+        o += 12 + n
+        if head is None and kind != b"IHDR":
+            raise Bad("A picture in the package isn't a PNG the tracker makes.")
+        if kind == b"IHDR":
+            head = struct.unpack(">IIBBBBB", body) if n == 13 else None
+            if head != (ICON_SIDE, ICON_SIDE, 8, 2, 0, 0, 0):
+                raise Bad("A picture in the package isn't a PNG the tracker makes.")
+        elif kind == b"IDAT":
+            data += body
+        elif kind == b"IEND":
+            break
+        else:
+            raise Bad("A picture in the package isn't a PNG the tracker makes.")
+    try:
+        px = zlib.decompressobj().decompress(data, (ICON_SIDE * 3 + 1) * ICON_SIDE + 1)
+    except zlib.error:
+        raise Bad("A picture in the package is damaged.") from None
+    if o != len(d) or len(px) != (ICON_SIDE * 3 + 1) * ICON_SIDE or any(px[r * (ICON_SIDE * 3 + 1)] != 0 for r in range(ICON_SIDE)):
+        raise Bad("A picture in the package isn't a PNG the tracker makes.")
 
 
 HIDDEN_COLLECTION = (0x7F9F46ED, 0x6DC12DAB)   # (the game's collection of things Create-a-Sim hides: its text list
@@ -1286,6 +1375,7 @@ def _check(raw, world, rep):
         raise Bad("The package holds two resources of the same kind with the same instance number.")
     needs = []          # (type, group or None, instance, instance2 or None, what needs it)
     parsed = {}
+    tones = set()       # (Phase 4b group 3: the skin tone record's family, at most one)
     for t, g, i, i2, off, size in entries:
         d = raw[off:off + size]
         if t in BEHAVIOUR or t == T["OBJD"]:
@@ -1317,7 +1407,7 @@ def _check(raw, world, rep):
                 needs.append((lt, lg, li, li2, label(t, name)))
             parsed[(t, g, i, i2)] = res
             _links_of(t, res, name, needs, world, rep)
-        elif t in (T["GZPS"], T["MMAT"], T["BINX"], T["FACE"], T["XTOL"], T["XMOL"]):
+        elif t in (T["GZPS"], T["MMAT"], T["BINX"], T["FACE"], T["XTOL"], T["XMOL"], T["SKIN"]):
             props = read_cpf(d, WHAT[t])
             parsed[(t, g, i, i2)] = props
             if i2 != 0:
@@ -1328,6 +1418,10 @@ def _check(raw, world, rep):
                     raise Bad("An object recolour's ID doesn't match its material and object.")
             elif t == T["GZPS"] and (T["3IDR"], g, i) not in mine3:
                 raise Bad("A Create-a-Sim part has no list of parts with the same ID, so the game can't find its pieces.")
+            elif t == T["SKIN"]:
+                if i2 != 0 or tones:
+                    raise Bad("The package holds more than one skin tone.")
+                tones.add(check_skintone(props, raw, entries, parsed))
             elif t == T["BINX"]:
                 check_binx(props, raw, entries, g, i, mine)
             elif t == T["XTOL"]:
@@ -1362,6 +1456,10 @@ def _check(raw, world, rep):
                 if (lt, lg, li, li2) == (0, 0, 0, 0) and n in empty:
                     continue
                 needs.append((lt, lg, li, li2, "a list of parts"))
+        elif t == T["IMG"]:
+            if i2 != 0:
+                raise Bad(f"{label(t).capitalize()} has a second instance number; the game's own have none.")
+            check_icon(d)
         else:
             if i2 != 0:
                 raise Bad(f"{label(t).capitalize()} has a second instance number; the game's own have none.")
@@ -1369,6 +1467,12 @@ def _check(raw, world, rep):
         rep.resources.append({"type": t, "group": g, "instance": i, "instance2": i2, "name": name, "kind": NAMES[t]})
         if t == T["XTOL"]:
             rep.resources[-1]["what"] = overlay     # (which overlay kind: MadeFolder.save holds some back)
+    # (Phase 4b group 3) a skin tone's package holds only its parts; every picture is its catalogue entry's
+    for k, props in parsed.items():
+        if k[0] == T["GZPS"] and tones:
+            check_skin_part(props, tones)
+    if any(k[0] == T["IMG"] for k in mine) and not tones:
+        raise Bad("A picture in the package isn't for anything the tracker makes.")
     # cross-check with the tracker's own reader: what it sees must be exactly this
     seen, comp, has2 = dbpf.read_index(lambda o, n: raw[o:o + n], len(raw))
     if comp or not has2 or sorted(seen) != sorted(entries):
@@ -1376,6 +1480,8 @@ def _check(raw, world, rep):
     for lt, lg, li, li2, who in needs:
         if lg is not None and (lt, lg, li, li2 or 0) in mine:
             continue
+        if tones and (lt, lg, li, li2 or 0) == SKIN_BIN:
+            continue   # (the built-in skin tones collection: no file holds it)
         if lg is None and any((t, x) == (lt, li) for t, _, x in mine3):
             continue
         where = world.has(lt, lg, li, li2 or 0)

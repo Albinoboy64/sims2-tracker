@@ -21,7 +21,7 @@
     {key: "furniture", title: "Furniture colours", text: "A new colour for a sofa, bed or any piece with the game's colour choices.", status: "ready"},
     {key: "sims", title: "Sims from photos", text: "A Sim made from a photo, into the Sim Bin. Made in Scene.", status: "ready", scene: "photo"},
     {key: "songs", title: "Songs on the radio", text: "Your own song on one of the game's stations. Made in Scene.", status: "ready", scene: "song"},
-    {key: "skins", title: "Skins", text: "Skin tones of your own.", status: "later"},
+    {key: "skins", title: "Skin tones", text: "Skin tones of your own, which children can inherit.", status: "test"},
     {key: "makeup", title: "Make-up, brows and beards", text: "Lipstick, eye shadow, eyeliner, blush, eyebrows and facial hair in new colours.", status: "ready"},
     {key: "eyes", title: "Eye colours", text: "Eye colours of your own, which children can inherit.", status: "ready"},
     {key: "accessories", title: "Glasses and jewellery", text: "Glasses, earrings and bracelets in new colours.", status: "test"},
@@ -48,9 +48,10 @@
              recipes: [], at: 0, age: "", sex: "f", stage: null, view: null, yaw: 0, turning: 0, gen: 0, pics: null, tone: "",
              undo: [], redo: [], check: null, tab: "game", small: true, name: "", busy: false, msg: "", made: null, madeErr: [],
              photo: null, pickFor: "colour", paintOn: false, brush: {colour: "#ffffff", size: 12, rub: false}, dirty: false,
-             err: "", preset: null, scene: null};
+             err: "", preset: null, scene: null, genetic: "off", gval: null};
   const $m = s => M.box?.querySelector(s);
   const overlay = () => M.kind === "makeup" || M.kind === "eyes";   // (studio/makeup.py's kinds: face overlays)
+  const laidFlat = () => M.kind === "accessories" || M.kind === "skins";   // (Phase 4b: shown as their pictures, not worn)
   const hex = c => "#" + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
   const rgb = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
   const why = e => { const t = String(e?.message || e || "the tracker didn't answer"); return (t[0].toLowerCase() + t.slice(1)).replace(/[.\s]*$/, ""); };
@@ -124,7 +125,8 @@
   }
   // (furniture: each part's game colour to start from, by its mesh group, as furniture.plan takes them)
   const starts = () => M.kind === "furniture" ? Object.fromEntries(M.recipes.map((r, k) => [M.plan.textures[k].subset, r.start || M.plan.textures[k].default])) : null;
-  const ask = (more = {}) => ({hood: M.hood, kind: M.kind, key: M.item.key, recipe: recipeOut(), ...(M.kind === "furniture" ? {starts: starts()} : {}), ...more});
+  const ask = (more = {}) => ({hood: M.hood, kind: M.kind, key: M.item.key, recipe: recipeOut(), ...(M.kind === "furniture" ? {starts: starts()} : {}),
+    ...(M.kind === "skins" ? {genetic: M.genetic} : {}), ...more});
 
   // ---------------------------------------------------------------- the screen
   function shell() {
@@ -209,17 +211,17 @@
 
   // (Start from: the game's own, Downloads', a photo Sim's in Scene, or the game's with a photo's colours)
   function picker() {
-    const tabs = [["game", "The game"], ...(!overlay() && M.kind !== "accessories" ? [["downloads", "Downloads"]] : []), ...(M.kind === "hair" || M.kind === "clothes" ? [["scene", "A Sim in Scene"]] : []), ["photo", "A photo"]];
+    const tabs = [["game", "The game"], ...(!overlay() && !laidFlat() ? [["downloads", "Downloads"]] : []), ...(M.kind === "hair" || M.kind === "clothes" ? [["scene", "A Sim in Scene"]] : M.kind === "skins" ? [["scene", "A photo Sim"]] : []), ["photo", "A photo"]];
     const list = (M.items || []).filter(x => M.from === "downloads" ? x.file : M.from === "scene" ? true : !x.file || M.from === "photo");
     return `<div class="mk-pick"><h3 class="mk-h">Start from</h3><div class="mk-seg" role="tablist">${tabs.map(([k, w]) => `<button type="button" role="tab" class="chip-btn${M.from === k ? " on" : ""}" aria-selected="${M.from === k}" data-mk-from="${k}">${w}</button>`).join("")}</div>`
       + (M.from === "photo" ? `<div class="mk-photo">${photoTool()}<p class="hint">Click the photo to take a colour from it, then choose what to colour.</p><div aria-live="polite">${M.msg}</div></div>` : "")
-      + (M.from === "scene" ? "" : `<label class="sc-field mk-find"><span>Find</span><input type="search" id="mkFind" value="${esc(M.find)}" placeholder="${M.kind === "furniture" ? "Sofa, bed, chair…" : M.kind === "makeup" ? "Lipstick, brows, red…" : M.kind === "eyes" ? "Green, brown, blue…" : M.kind === "accessories" ? "Glasses, earring, gold…" : "Name or colour"}" autocomplete="off"></label>`)
+      + (M.from === "scene" ? "" : `<label class="sc-field mk-find"><span>Find</span><input type="search" id="mkFind" value="${esc(M.find)}" placeholder="${M.kind === "furniture" ? "Sofa, bed, chair…" : M.kind === "makeup" ? "Lipstick, brows, red…" : M.kind === "eyes" ? "Green, brown, blue…" : M.kind === "accessories" ? "Glasses, earring, gold…" : M.kind === "skins" ? "Light, dark…" : "Name or colour"}" autocomplete="off"></label>`)
       + (M.err ? errP(M.err) : "")
       + (M.items === null ? progHtml(null, "Reading the game's list") : list.length
-        ? `<ul class="mk-items">${list.map(x => `<li><button type="button" class="mk-item" data-mk-item="${esc(x.key)}"><b>${esc(x.label)}</b>`
+        ? `<ul class="mk-items">${list.map((x, i) => `<li><button type="button" class="mk-item" data-mk-item="${esc(x.key)}" data-mk-pick="${i}"><b>${esc(x.label)}</b>`
             + `<small>${esc([x.who, x.what !== "hair" && x.what !== "furniture" ? x.what : "", x.file ? "Downloads: " + x.file : ""].filter(Boolean).join(" · "))}</small></button></li>`).join("")}</ul>`
           + (M.total > list.length && M.from !== "scene" ? say(`Showing ${list.length} of ${M.total}. Type to find others.`) : "")
-        : say(M.from === "downloads" ? "Nothing from Downloads matches." : M.from === "scene" ? "No photo Sim has a hairstyle or clothes chosen yet. Make one in Scene with A Sim from a photo." : "Nothing matches."))
+        : say(M.from === "downloads" ? "Nothing from Downloads matches." : M.from === "scene" ? (M.kind === "skins" ? "No photo Sim has a skin colour read from their photo yet. Make one in Scene with A Sim from a photo." : "No photo Sim has a hairstyle or clothes chosen yet. Make one in Scene with A Sim from a photo.") : "Nothing matches."))
       + `</div>`;
   }
   async function loadItems() {
@@ -227,7 +229,14 @@
     const n = ++M.gen;
     let got;
     try {
-      if (M.from === "scene") {
+      if (M.from === "scene" && M.kind === "skins") {   // (Phase 4b group 3: each photo Sim's skin, from the game tone nearest it)
+        const [r, tones] = await Promise.all([api("/api/studio/photosims"), api(`/api/studio/make/items.json?hood=${encodeURIComponent(M.hood)}&kind=skins&find=`)]);
+        const near = c => { const v = rgb(c); return (tones.items || []).reduce((b, t) => { const d = rgb(t.colour).reduce((s, x, i) => s + (x - v[i]) ** 2, 0); return !b || d < b.d ? {d, t} : b; }, null)?.t; };
+        got = {items: (r.sims || r.photosims || []).filter(x => x.codes?.skin && near(x.codes.skin))
+          .map(x => ({key: near(x.codes.skin).key, label: `${x.name}'s skin`, who: "everyone", file: "", what: "skin tone", colour: x.codes.skin, sim: x.name}))};
+        got.total = got.items.length;
+        if (tones.error) got.error = tones.error;
+      } else if (M.from === "scene") {
         const r = await api("/api/studio/photosims");
         const want = M.kind === "hair" ? "style" : "outfit";
         got = {items: (r.sims || r.photosims || []).filter(x => x[want]).map(x => ({key: x[want], label: `${x.name}'s ${M.kind === "hair" ? "hairstyle" : "everyday clothes"}`, who: "", file: "", what: M.kind === "hair" ? "hair" : "clothes", colour: M.kind === "hair" ? x.codes?.hair : ""}))
@@ -255,7 +264,8 @@
     const start = M.preset?.key === item.key && M.preset.colour ? M.preset.colour : item.colour || store.get("mkColour", "#3a5fcd");
     M.recipes = got.textures.map((t, k) => Object.assign(fresh(start), M.kind === "furniture" ? {start: t.default} : {},
       /hat/i.test(t.label) && k > 0 ? {keep: true} : {}));
-    M.name = item.label.split(",")[0].replace(/'s (hairstyle|everyday clothes|eyes|brows)$/, "").slice(0, 30);
+    M.name = item.label.split(",")[0].replace(/'s (hairstyle|everyday clothes|eyes|brows|skin)$/, "").slice(0, 30);
+    M.genetic = "off"; M.gval = null;
     M.preset = null;
     draw();
     await stage();
@@ -278,6 +288,20 @@
   function tools() {
     const r = M.recipes[M.at], t = M.plan.textures[M.at], many = M.plan.textures.length > 1;
     const sw = (id, v, label) => `<label class="sc-field"><span>${label}</span><input type="color" id="${id}" value="${esc(v)}"></label>`;
+    if (M.kind === "skins") {   // (group 3: one colour for the whole tone, and whether babies inherit it)
+      $m("#mkTools").innerHTML = `<h3 class="mk-h">Change it</h3>`
+        + `<div class="mk-from"><b>${esc(M.item.label)}</b><small>${esc(M.item.sim ? "Starts from the game's " + M.plan.from + " tone" : "The game's own tone")}</small></div>`
+        + `<div class="mk-row">${sw("mkColour", r.colour, "Colour")}</div>`
+        + `<p class="hint">The whole tone moves to this colour: face, body and every age, with the game's light and shade kept.</p>`
+        + `<details class="mk-more"${M.photo ? " open" : ""}><summary>Colour from a photo</summary>${photoTool()}</details>`
+        + `<div class="mk-sect">Children</div><div class="mk-seg" role="radiogroup" aria-label="Children">`
+        + [["off", "Not genetic"], ["scale", "On the scale"]].map(([k, w]) => `<button type="button" class="chip-btn${M.genetic === k ? " on" : ""}" role="radio" aria-checked="${M.genetic === k}" data-mk-genetic="${k}">${w}</button>`).join("") + `</div>`
+        + `<p class="hint">A baby always gets one whole installed tone, never a mix. ${M.genetic === "off"
+          ? "With a game-tone partner, their children always get this one, and it never turns up in other families."
+          : `Babies get any installed tone between the parents' places on the scale, so this one can turn up in other families too. Its place: ${M.gval == null ? "worked out from its colour" : M.gval.toFixed(2) + " (Light 0.1, Medium 0.3, Medium-dark 0.6, Dark 0.9)"}.`}</p>`;
+      paintPhoto();
+      return;
+    }
     $m("#mkTools").innerHTML = `<h3 class="mk-h">Change it</h3>`
       + `<div class="mk-from"><b>${esc(M.item.label)}</b><small>${esc(M.item.file ? "From Downloads: " + M.item.file : "The game's own" + (M.item.who ? ", for " + M.item.who : ""))}</small></div>`
       + (many ? `<label class="sc-field"><span>${M.kind === "furniture" ? "Part" : "Picture"}</span><select id="mkAt">${M.plan.textures.map((x, k) => `<option value="${k}"${k === M.at ? " selected" : ""}>${esc(cap(x.label))}</option>`).join("")}</select></label>` : "")
@@ -321,6 +345,7 @@
     $m("#mkAges").hidden = ages.length < 2;
     $m("#mkHint").textContent = M.paintOn ? "Paint on the picture as the game lays it on. Your strokes go on top of the colours." : "Drag to turn it round. Changes show here as you make them.";
     $m("#mkCv").hidden = M.paintOn; $m("#mkFlat").hidden = !M.paintOn;
+    if (M.kind === "skins") { $m("#mkViews").hidden = $m("#mkAges").hidden = $m("#mkCv").hidden = true; $m("#mkHint").textContent = "The face and the body, as the game lays them out. Changes show here as you make them."; }
   }
   function right() {
     const tabs = [["game", "In the game"], ["checks", "Checks"]];
@@ -332,6 +357,7 @@
     if (M.kind === "furniture") return `In Buy mode, it's one more colour of this piece, after the game's own.`;
     if (M.kind === "makeup") return `In Create-a-Sim's face choices, it's one more ${esc(M.plan.what)} after the game's own.`;
     if (M.kind === "accessories") return `In Create-a-Sim's ${M.plan.what === "glasses" ? "glasses" : "jewellery"}, after the game's own. Lenses keep the game's colour.`;
+    if (M.kind === "skins") return `In Create-a-Sim's skin tones, after the game's own, for every age.`;
     if (M.kind === "eyes") return `In Create-a-Sim's eye colours, after the game's own. Children can inherit it: ${M.plan.genetic === 1 ? "like dark brown, it shows over weaker colours" : "like green, it gives way to stronger colours"}.`;
     if (M.plan.what === "hair") return `In Create-a-Sim's hair, pick the ${esc(M.tone || "matching")} colour: the new hair comes first.`;
     return `In Create-a-Sim's clothes, it comes first among the ${M.plan.what === "body" ? "full outfits" : M.plan.what === "top" ? "tops" : "bottoms"} for its age.`;
@@ -339,10 +365,11 @@
   function gameTab() {
     return `<p class="hint">${where()}</p>`
       + `<label class="sc-field"><span>Its name</span><input type="text" id="mkName" maxlength="40" value="${esc(M.name)}" autocomplete="off"></label>`
-      + `<label class="mk-check"><input type="checkbox" id="mkSmall"${M.small ? " checked" : ""}> Smaller file</label>`
-      + `<p class="hint">${M.small ? "About a quarter of the size, as the game's own pictures are kept. Fine detail softens a little." : "Every pixel exactly as shown, about four times the size."}</p>`
+      + (M.kind === "skins" ? `<p class="hint">About 17 MB, its pictures kept as the game keeps its own. Making it takes a minute or two the first time.</p>`
+        : `<label class="mk-check"><input type="checkbox" id="mkSmall"${M.small ? " checked" : ""}> Smaller file</label>`
+          + `<p class="hint">${M.small ? "About a quarter of the size, as the game's own pictures are kept. Fine detail softens a little." : "Every pixel exactly as shown, about four times the size."}</p>`)
       + (canPut() ? `<ol class="sc-phsteps"><li>Close The Sims 2.</li><li>Press Put in the game.</li><li>Start the game: ${where().replace(/^In /, "in ")}</li></ol>`
-        : `<p class="hint">${M.kind === "makeup" ? "Make-up is" : M.kind === "accessories" ? "Glasses and jewellery are" : "Furniture colours are"} made and checked here, but can't go in the game until ${M.kind === "makeup" ? "it's" : "they've"} passed a test in the game itself.</p>`);
+        : `<p class="hint">${M.kind === "makeup" ? "Make-up is" : M.kind === "accessories" ? "Glasses and jewellery are" : M.kind === "skins" ? "Skin tones are" : "Furniture colours are"} made and checked here, but can't go in the game until ${M.kind === "makeup" ? "it's" : "they've"} passed a test in the game itself.</p>`);
   }
   function checksTab() {
     const c = M.check;
@@ -376,7 +403,7 @@
     : new Promise((ok, no) => document.head.appendChild(Object.assign(document.createElement("script"), {src, onload: ok, onerror: () => { ready3dP = null; no(new Error("its files didn't load")); }})))), Promise.resolve()));
   async function stage() {
     const n = ++M.gen;
-    if (M.kind === "accessories") { M.stage = null; wait(""); if (M.pics) flatAcc(M.pics); return; }   // (Phase 4b: shown flat, not worn)
+    if (laidFlat()) { M.stage = null; wait(""); if (M.pics) flatAcc(M.pics); return; }   // (Phase 4b: shown flat, not worn)
     wait(progHtml(null, M.kind === "furniture" ? "Drawing the piece" : overlay() ? "Putting it on a Sim" : "Dressing a Sim in it"));
     let got;
     try {
@@ -436,18 +463,25 @@
     return v;
   }
   // (Phase 4b) Glasses and jewellery, shown as their new colour laid flat (Studio doesn't put them on a Sim here yet)
+  // (group 3) a skin tone: the adult woman's face and body pictures side by side
   function flatAcc(pics) {
-    const host = $m("#mkStage"), p = pics?.[0];
-    if (!host || !p) return;
+    const host = $m("#mkStage"), list = (pics || []).slice(0, M.kind === "skins" ? 2 : 1);
+    if (!host || !list.length) return;
     let c = host.querySelector("#mkAccFlat");
-    if (!c) { c = document.createElement("canvas"); c.id = "mkAccFlat"; c.setAttribute("aria-label", "Its new colour, laid flat");
+    if (!c) { c = document.createElement("canvas"); c.id = "mkAccFlat";
       c.style.cssText = "position:absolute;inset:0;margin:auto;width:min(70%,70vh);height:auto;max-height:85%;object-fit:contain;background:#808080"; host.appendChild(c); }
-    const bin = atob(p.rgba), px = new Uint8ClampedArray(bin.length);
-    for (let i = 0; i < bin.length; i++) px[i] = bin.charCodeAt(i);
-    c.width = p.w; c.height = p.h; c.getContext("2d").putImageData(new ImageData(px, p.w, p.h), 0, 0);
+    c.setAttribute("aria-label", M.kind === "skins" ? "The new skin tone: the face and the body as the game lays them out" : "Its new colour, laid flat");
+    c.style.width = M.kind === "skins" ? "min(90%,140vh)" : "min(70%,70vh)";
+    c.width = list.reduce((s, p) => s + p.w, 0); c.height = Math.max(...list.map(p => p.h));
+    let x = 0;
+    for (const p of list) {
+      const bin = atob(p.rgba), px = new Uint8ClampedArray(bin.length);
+      for (let i = 0; i < bin.length; i++) px[i] = bin.charCodeAt(i);
+      c.getContext("2d").putImageData(new ImageData(px, p.w, p.h), x, 0); x += p.w;
+    }
   }
   function show(pics) {
-    if (M.kind === "accessories") { flatAcc(pics); return; }
+    if (laidFlat()) { flatAcc(pics); return; }
     if (!M.view || !M.stage) return;
     const to = new Map(), g = ++M.texGen;
     for (const p of pics) {
@@ -476,7 +510,8 @@
       if (n !== M.lookN || !M.open) return;
       if (got.error) { M.msg = errP(got.error); return right(); }
       if (M.msg && /sc-err/.test(M.msg)) M.msg = "";
-      M.pics = got.pictures; M.tone = got.tone || M.tone;
+      M.pics = got.pictures; M.tone = got.tone || M.tone; M.gval = got.genetic ?? M.gval;
+      if (M.kind === "skins") tools();
       show(got.pictures);
       right();
     }, 220);
@@ -563,8 +598,12 @@
       if (d.mkShdel) { try { const g = await api("/api/studio/share/made/remove", {id: d.mkShdel}); if (g.error) toast(g.error, true); } catch (er) { toast(`Couldn't remove it: ${why(er)}. Try again.`, true); } await loadMade(); return M.open && draw(); }
       if (t.id === "mkOpenShared") return window.Studio?.openShared(async () => { await loadMade(); if (M.open && !M.kind) draw(); });
       if (d.mkFrom) { M.from = d.mkFrom; M.find = M.from === "scene" ? "" : M.find; M.msg = ""; draw(); return loadItems(); }
-      if (d.mkItem) return choose(M.items.find(x => x.key === d.mkItem));
+      if (d.mkItem) {   // (by its place in the list: two photo Sims' skins can start from the same game tone)
+        const list = (M.items || []).filter(x => M.from === "downloads" ? x.file : M.from === "scene" ? true : !x.file || M.from === "photo");
+        return choose(list[+d.mkPick]?.key === d.mkItem ? list[+d.mkPick] : M.items.find(x => x.key === d.mkItem));
+      }
       if (d.mkStyle) { remember(); r.style = d.mkStyle; tools(); return look(); }
+      if (d.mkGenetic) { M.genetic = d.mkGenetic; M.check = null; M.dirty = true; M.ver = (M.ver || 0) + 1; tools(); return right(); }
       if (d.mkPattern) { remember(); r.pattern.kind = d.mkPattern; tools(); return look(); }
       if (d.mkTab) { M.tab = d.mkTab; return right(); }
       if (d.mkYaw !== undefined) { stopTurn(); M.yaw = +d.mkYaw; return paint3d(); }

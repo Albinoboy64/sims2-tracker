@@ -297,6 +297,13 @@ None waiting.
   earring, check each is listed in Create-a-Sim after the game's own, worn and drawn right (frame recoloured, lenses
   as the game's) at each age it's for, and saved with a Sim; then switch all three on. Not drawn on a Sim in the
   maker yet (shown flat).
+- **Skin tones of the player's own (Phase 4b group 3, 15 Dec 2026):** built switched off (`skins.ON`,
+  `SKINS_IN_GAME`, and `cc_check.AWAITING_GAME_TEST` holding SKIN back in MadeFolder.save). Legacy copy test, with
+  the owner at the PC: make one Not genetic and one On the scale; check each is listed in Create-a-Sim after the
+  game's own with its icon, at every age, a Sim wearing it saves and loads, and a baby of a Sim wearing the Not
+  genetic one and a game-tone partner gets it; the owner confirms the look. Then switch all three on. Afterwards: a
+  photo Sim wearing a made tone through Put in the game (`savedsim` writes only the game's tones 1-5, and the
+  checker's saved-Sim tone rule allows only those), and making it quicker than about a minute.
 - **Hairstyle from several photos (13 Dec 2026):** turned photos are now laid on hairstyles turned the same way
   (bench only). Searching a face-on and a turned picture together found the style no more often than face on alone
   (STAGE_LEDGER), so the photo window still searches one photo. It may help custom hair made from a photo later; each

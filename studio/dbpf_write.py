@@ -447,8 +447,9 @@ def _good_name(file_name):
 
 PLACES = ("downloads", "savedsims", "music")   # where a made file goes: Downloads\Sims 2 Tracker made, (0.73b) SavedSims,
                                               # or (0.76) a station's folder in the game's Music folder (a song)
-KINDS = ("recolour", "furniture", "makeup", "eyes")    # (0.77) what a made file in Downloads is, where the record says (none:
-#   older records; "furniture" from stage 1 of Make for the game, "makeup" and "eyes" from stage 2)
+KINDS = ("recolour", "furniture", "makeup", "eyes", "skin")    # (0.77) what a made file in Downloads is, where the record says (none:
+#   older records; "furniture" from stage 1 of Make for the game, "makeup" and "eyes" from stage 2, "skin" from Phase 4b
+#   group 3, which cc_check holds back until its game test)
 SAFE_SONG = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _\-]{0,80}\.(mp3|wav)")
 
 

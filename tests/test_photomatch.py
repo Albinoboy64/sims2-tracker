@@ -430,7 +430,7 @@ class EyesFromPhoto(unittest.TestCase):
         self.assertIn("M.onMadeKey = opts.start?.key || null;", self.maker)
         self.assertIn("if (M.onMade && M.item?.key === M.onMadeKey)", self.maker)
         self.assertNotIn("if (M.preset && M.onMade)", self.maker)
-        self.assertIn("'s (hairstyle|everyday clothes|eyes|brows)$/", self.maker)
+        self.assertIn("'s (hairstyle|everyday clothes|eyes|brows|skin)$/", self.maker)
 
     def test_words(self):
         m = re.search(r'id="scPhRecEye" title="([^"]+)">([^<]+)<', self.js)
@@ -462,7 +462,7 @@ class BrowsFromPhoto(unittest.TestCase):
         self.assertIn('id="scPhRecBrow"', js)
         self.assertIn("uuface_brow${sp.brow}_${sp.hair}", js)
         self.assertIn("sp.cmk = {...(sp.cmk || {}), brows: got.family};", js)
-        self.assertIn("'s (hairstyle|everyday clothes|eyes|brows)$/", self.maker)
+        self.assertIn("'s (hairstyle|everyday clothes|eyes|brows|skin)$/", self.maker)
         m = re.search(r'id="scPhRecBrow" title="([^"]+)">([^<]+)<', js)
         self.assertLessEqual(len(m.group(1).split()), 12)
         self.assertEqual(m.group(2), "Brows in the photo's colour…")
