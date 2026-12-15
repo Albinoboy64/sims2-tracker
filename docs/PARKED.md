@@ -254,6 +254,9 @@ None waiting.
   (`AGE_LINES_IN_GAME` off) until a Legacy copy test shows an adult and an elder wearing them right (the game lists the
   three for elders and young adults only). Reading their strength from the photo was measured on FairFace and is too
   weak to set (STAGE_LEDGER); sharper labelled photos could be tried.
+- **Likeness round 6 and sliders past the menu range (Phase 4b items 13 and 14, 15 Dec 2026):** round 6 is set in
+  `Desktop\Claude\likeness-test-round6` for the owner to take. Sliders up to 1.5 wait for it to favour them and for an
+  in-game check on the Legacy copy; until then the photo limit stays 1.
 - **Hairstyle from several photos (13 Dec 2026):** turned photos are now laid on hairstyles turned the same way
   (bench only). Searching a face-on and a turned picture together found the style no more often than face on alone
   (STAGE_LEDGER), so the photo window still searches one photo. It may help custom hair made from a photo later; each

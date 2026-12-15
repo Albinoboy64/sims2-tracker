@@ -3413,3 +3413,12 @@ Too weak to set a strength from (0.5 is a guess), so the photo doesn't set them.
 picture at about 0.37, 0.71 and 1 times, mean alpha up to 0.17 round the eyes, peak 0.8, dark brown), drawn at their
 own layer 60 on adults and elders (`agel`). Put in the game leaves them out (`AGE_LINES_IN_GAME` off) until a Legacy
 copy test. No change for Sims without them: the layer list is the same (tests), so faces, babies and pets are as before.
+
+**Item 13, likeness round 6** (`Desktop\Claude\likeness-test-round6`, 41 questions, about 7 minutes; port 8806): nine
+held-out portraits (b23 left out, its face wasn't found right in any version), today against the brows as before
+Phase 4b and against sliders up to 1.5 (item 14), in pairs, and today and the wide sliders in line-ups. Pairs where two
+versions gave the same picture are left out (b8, b11 and b14 chose Combed either way). Waiting for the owner's answers.
+
+**Item 14, sliders past the menu range:** the wide run went past 1 on five of the ten portraits (one to 16 sliders
+each). Not adopted until round 6 favours it and an in-game test on the Legacy copy shows the game drawing such a face
+right (the photo limit stays 1).
