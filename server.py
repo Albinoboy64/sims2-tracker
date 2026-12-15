@@ -242,9 +242,10 @@ def running_game_process():
 
 
 def install_of_location(location):
-    """The install that plays a save folder's games, or None (no install, or it can't be told)."""
+    """The install that plays a save folder's games, or None (no install, or it can't be told): discovery.install_for
+    on the installs looked up every few minutes."""
     try:
-        return discovery.install_for(location, discovery.cached_installs())
+        return discovery.install_for(location, cached=True)
     except Exception:  # noqa: BLE001
         return None
 

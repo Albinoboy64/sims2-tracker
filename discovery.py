@@ -795,9 +795,6 @@ def same_path(a, b):
     return bool(a) and bool(b) and os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
 
 
-_installs_cache = (None, 0.0, [])
-
-
 def tsdata_folders(root, depth=4):
     """The TSData folders in a game folder, up to `depth` folders down (packs: <root>\\TSData, <root>\\EP5\\TSData,
     <root>\\Double Deluxe\\Base\\TSData), without looking inside them."""
@@ -814,8 +811,12 @@ def tsdata_folders(root, depth=4):
     return out
 
 
+_installs_cache = (None, 0.0, [])
+
+
 def cached_installs(max_age=300):
-    """game_installs(), looked up again at most every few minutes (it reads the registry and every drive)."""
+    """game_installs(), looked up again at most every few minutes (it reads the registry and every drive). Unlike
+    game_installs, a folder the owner adds by hand shows here only after the next look."""
     global _installs_cache
     fn, t, got = _installs_cache
     if fn is not game_installs or time.time() - t > max_age:
@@ -863,10 +864,14 @@ def same_edition(location, installs=None):
     return [p for p in installs if eds[p] not in ("legacy", "ultimate")]
 
 
-def install_for(location, installs=None):
+def install_for(location, installs=None, cached=False):
     """The game install that plays a save location's games (same_edition; of two copies, the one played, see
-    choose_copy). Any install when the save folder's own edition isn't installed; None if there's none."""
-    installs = game_installs() if installs is None else installs
+    choose_copy). Any install when the save folder's own edition isn't installed; None if there's none.
+    The one way to find it: from `installs` when given, else game_installs() (its search remembered FOUND_FOR
+    seconds), or with cached=True cached_installs() (a few minutes). face3d.install_for and
+    server.install_of_location are thin names over this one, kept because the tests stand in for them."""
+    if installs is None:
+        installs = cached_installs() if cached else game_installs()
     if choose_for and location:   # "Game used for this folder", when the owner picked one
         try:
             said = choose_for(location, installs)

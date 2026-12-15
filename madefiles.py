@@ -24,26 +24,29 @@ def record_path(data_dir, game):
     return os.path.join(data_dir, "studio", "games", game_id(game), "made", "manifest.json")
 
 
+def _rows(path):
+    """The rows of one record with a usable "file" name (no folders in it), any place and undone ones too; [] when
+    it isn't a record of rows, None when it can't be read (missing, damaged or oversized). The one loose reader:
+    MadeFolder.manifest reads the same file strictly, on purpose, as saving over a damaged record would lose it."""
+    try:
+        if os.path.getsize(path) > MAX_BYTES:
+            return None
+        with open(path, encoding="utf-8") as f:
+            m = json.load(f)
+    except (OSError, ValueError, UnicodeError):
+        return None
+    rows = m.get("made") if isinstance(m, dict) else None
+    return [r for r in rows if isinstance(r, dict) and isinstance(r.get("file"), str) and r["file"]
+            and "/" not in r["file"] and "\\" not in r["file"] and r["file"] not in (".", "..")] \
+        if isinstance(rows, list) else []
+
+
 def all_made(data_dir, game):
     """(Phase 3.1) Every record Studio kept for this game folder, any place (Downloads, SavedSims, Music) and undone
     ones too, as dicts with a usable "file" name; [] when there's no record or it can't be read."""
     if not data_dir or not game:
         return []
-    path = record_path(data_dir, game)
-    try:
-        if os.path.getsize(path) > MAX_BYTES:
-            return []
-        with open(path, encoding="utf-8") as f:
-            m = json.load(f)
-    except (OSError, ValueError, UnicodeError):
-        return []
-    rows = m.get("made") if isinstance(m, dict) else None
-    out = []
-    for r in rows if isinstance(rows, list) else []:
-        name = r.get("file") if isinstance(r, dict) else None
-        if isinstance(name, str) and name and "/" not in name and "\\" not in name and name not in (".", ".."):
-            out.append(r)
-    return out
+    return _rows(record_path(data_dir, game)) or []
 
 
 def every_record(data_dir):
@@ -56,18 +59,9 @@ def every_record(data_dir):
     except OSError:
         return out
     for gid in ids:
-        path = os.path.join(games, gid, "made", "manifest.json")
-        try:
-            if os.path.getsize(path) > MAX_BYTES:
-                continue
-            with open(path, encoding="utf-8") as f:
-                m = json.load(f)
-        except (OSError, ValueError, UnicodeError):
-            continue
-        rows = m.get("made") if isinstance(m, dict) else None
-        out[gid] = [r for r in rows if isinstance(r, dict) and isinstance(r.get("file"), str) and r["file"]
-                    and "/" not in r["file"] and "\\" not in r["file"] and r["file"] not in (".", "..")] \
-            if isinstance(rows, list) else []
+        rows = _rows(os.path.join(games, gid, "made", "manifest.json"))
+        if rows is not None:
+            out[gid] = rows
     return out
 
 
@@ -77,26 +71,14 @@ def made_in_downloads(data_dir, game):
     record or it can't be read."""
     if not data_dir or not game:
         return {}
-    path = record_path(data_dir, game)
-    try:
-        if os.path.getsize(path) > MAX_BYTES:
-            return {}
-        with open(path, encoding="utf-8") as f:
-            m = json.load(f)
-    except (OSError, ValueError, UnicodeError):
-        return {}
     out = {}
-    rows = m.get("made") if isinstance(m, dict) else None
-    for r in rows if isinstance(rows, list) else []:
-        if not isinstance(r, dict) or r.get("undone") or r.get("place", "downloads") != "downloads":
+    for r in _rows(record_path(data_dir, game)) or []:
+        if r.get("undone") or r.get("place", "downloads") != "downloads":
             continue
-        name = r.get("file")
-        if not isinstance(name, str) or not name or "/" in name or "\\" in name or name in (".", ".."):
-            continue
-        out[f"{FOLDER}/{name}"] = {"what": r.get("what") if isinstance(r.get("what"), str) else "",
-                                   "kind": r.get("kind") if r.get("kind") in KINDS else None,
-                                   "made": r.get("made") if isinstance(r.get("made"), (int, float)) else None,
-                                   "sha256": r.get("sha256") if isinstance(r.get("sha256"), str) else None}
+        out[f"{FOLDER}/{r['file']}"] = {"what": r.get("what") if isinstance(r.get("what"), str) else "",
+                                        "kind": r.get("kind") if r.get("kind") in KINDS else None,
+                                        "made": r.get("made") if isinstance(r.get("made"), (int, float)) else None,
+                                        "sha256": r.get("sha256") if isinstance(r.get("sha256"), str) else None}
     return out
 
 

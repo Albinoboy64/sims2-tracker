@@ -97,19 +97,7 @@ def crc24(data):
     return crc & 0xFFFFFF
 
 
-_CRC32 = []
-for _n in range(256):
-    _c = _n << 24
-    for _ in range(8):
-        _c = ((_c << 1) ^ 0x04C11DB7) & 0xFFFFFFFF if _c & 0x80000000 else (_c << 1) & 0xFFFFFFFF
-    _CRC32.append(_c)
-
-
-def crc32_mpeg2(data):
-    crc = 0xFFFFFFFF
-    for b in data:
-        crc = ((crc << 8) & 0xFFFFFFFF) ^ _CRC32[((crc >> 24) ^ b) & 0xFF]
-    return crc
+crc32_mpeg2 = dbpf.crc32_mpeg2   # (one table for the whole tracker, in dbpf; ccscan.crc32_mpeg2 stays its name here)
 
 
 SUFFIX = {T["TXTR"]: "_txtr", T["TXMT"]: "_txmt", T["CRES"]: "_cres", T["SHPE"]: "_shpe", T["GMND"]: "_gmnd", T["GMDC"]: "_gmdc"}

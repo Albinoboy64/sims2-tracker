@@ -49,6 +49,27 @@ class Damaged(ValueError, IndexError, struct.error):
 MAX_ENTRIES = 2_000_000   # far more than any real package holds: the tracker's own limit, not the game's
 
 
+# CRC-32/MPEG-2 (polynomial 0x04C11DB7, start 0xFFFFFFFF, no reflection, no final XOR): the game's hash for a
+# scene-graph name's second instance (ccscan.name_key) and for the bones and points a clip's reach chains name
+# (face3d.crc_name, Studio's _hand_binds). One table for the whole tracker; Studio's voices keep their own (they
+# carry a running value between calls).
+_CRC32 = []
+for _n in range(256):
+    _c = _n << 24
+    for _ in range(8):
+        _c = ((_c << 1) ^ 0x04C11DB7) & 0xFFFFFFFF if _c & 0x80000000 else (_c << 1) & 0xFFFFFFFF
+    _CRC32.append(_c)
+del _n, _c
+
+
+def crc32_mpeg2(data):
+    """CRC-32/MPEG-2 of some bytes (the caller picks the text's encoding)."""
+    crc = 0xFFFFFFFF
+    for b in data:
+        crc = ((crc << 8) & 0xFFFFFFFF) ^ _CRC32[((crc >> 24) ^ b) & 0xFF]
+    return crc
+
+
 def header(h, total):
     """The header fields the game uses, checked as the game checks them (G8 8.2, `FUN_00daaeb0`): a dict, or
     Damaged. `h` is the first 96 bytes and `total` the file's length."""

@@ -2901,12 +2901,9 @@ USE_BASE_CHILD = {"sit": "c-idle-outdoor-chairliving-deepbreath_anim", "dine": "
 
 
 def _crc32_mpeg2(data):
-    crc = 0xFFFFFFFF
-    for b in data:
-        crc ^= b << 24
-        for _ in range(8):
-            crc = ((crc << 1) ^ 0x04C11DB7 if crc & 0x80000000 else crc << 1) & 0xFFFFFFFF
-    return crc
+    """CRC-32/MPEG-2 of some bytes (dbpf's, the tracker's one table)."""
+    import dbpf
+    return dbpf.crc32_mpeg2(data)
 
 
 def _hand_binds(d, sk):
@@ -8415,6 +8412,7 @@ def _ingame_place(h, sc, hood_key):
     """(game folder, its install, MadeFolder) for the neighbourhood's game; Bad if it can't be found. Each game folder
     keeps its own record of what was made, in <data>/studio/games/<id>."""
     import discovery
+    import madefiles
     from studio import dbpf_write
     game = _game_of(h, hood_key)
     if not game or not os.path.isdir(game):
@@ -8422,7 +8420,7 @@ def _ingame_place(h, sc, hood_key):
     install = discovery.install_for(game)
     if not install:
         raise Bad("the game that plays this neighbourhood wasn't found")
-    gid = hashlib.sha1(os.path.normcase(os.path.abspath(game)).encode("utf-8")).hexdigest()[:12]
+    gid = madefiles.game_id(game)   # (the id madefiles reads the record under, so the two never drift apart)
     made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(sc.root, "games", gid), _game_running)
     return game, install, made
 
