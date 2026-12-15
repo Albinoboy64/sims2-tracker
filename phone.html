@@ -49,6 +49,12 @@ main { padding: 12px 16px 40px; max-width: 720px; margin: 0 auto; }
 .empty { text-align: center; color: var(--muted); padding: 30px 10px; }
 .legend { margin: 0 4px 10px; }
 footer { text-align: center; color: var(--muted); font-size: .8125rem; padding: 0 16px 24px; }
+/* (Phase 5, P11) On the lot now: mood and needs as bars, with a word, as in Live on the PC */
+.needs { display: grid; grid-template-columns: auto 1fr auto; gap: 3px 8px; align-items: center; font-size: .8125rem; margin-top: 6px; }
+.needs .bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.needs .bar i { display: block; height: 100%; background: var(--accent); }
+.needs .bar.mid i { background: var(--muted); } .needs .bar.low i { background: var(--warn); }
+.needs .val { color: var(--muted); min-width: 2.5em; }
 @media (forced-colors: active) { nav button[aria-pressed="true"] { border-bottom-color: Highlight; } .pos, .face { border: 1px solid CanvasText; } }
 </style>
 </head>
@@ -57,7 +63,7 @@ footer { text-align: center; color: var(--muted); font-size: .8125rem; padding: 
   <h1><i aria-hidden="true"></i>Sims 2 Tracker</h1>
   <label for="hood" class="sr">Neighbourhood</label>
   <select id="hood"></select>
-  <nav aria-label="Show"><button type="button" data-tab="homes" aria-pressed="true">Households</button><button type="button" data-tab="bdays" aria-pressed="false">Birthdays</button><button type="button" data-tab="news" aria-pressed="false">Timeline</button></nav>
+  <nav aria-label="Show"><button type="button" data-tab="homes" aria-pressed="true">Households</button><button type="button" data-tab="lot" aria-pressed="false" hidden>On the lot now</button><button type="button" data-tab="bdays" aria-pressed="false">Birthdays</button><button type="button" data-tab="news" aria-pressed="false">Timeline</button></nav>
 </header>
 <main>
   <div class="banner" id="away" role="status" hidden></div>
@@ -118,6 +124,45 @@ function simHtml(s, hood) {
     + `<div><b>${esc(fullName(s))}</b><span class="muted">${esc(bits.join(" · "))}</span>`
     + (goal || grow ? `<span class="muted">${goal}${goal && grow ? " · " : ""}${grow}</span>` : "") + `</div></div>`;
 }
+const an = w => (/^[AEIOU]/.test(w) ? "an " : "a ") + w;
+const bdayText = s => `<b>${esc(fullName(s))}</b> becomes ${esc(an(NEXT[s.age]))} <span class="${growDays(s) <= 2 ? "soon" : ""}">${growText(s)}</span>`;
+const playedText = f => f.last_played ? `Played ${ago(f.last_played)}` : !f.bin && (data.sessions || []).length ? "Not played yet" : "";   // (only once the tracker has seen some play)
+/* (Phase 5, P12, P17) The top of Households, as Today on the PC: any crash card, up next, birthdays in the next 3 days,
+   and when the neighbourhood was last backed up. */
+function todayHtml() {
+  const rows = [], c = data.crash;
+  if (c) {   // the PC's words: when, and where (or how long after it started) if the report says
+    const where = c.where ? `, ${c.where}` : c.ran >= 60 ? `, ${Math.round(c.ran / 60)} minute${Math.round(c.ran / 60) === 1 ? "" : "s"} after it started`
+      : c.ran != null ? ", less than a minute after it started" : "";
+    const day = /^(today|yesterday)$/.test(midDay(c.t)) ? midDay(c.t) : "on " + midDay(c.t);
+    rows.push(`<div class="row"><b class="soon">The game crashed recently</b><span class="muted">It stopped ${esc(day)} at ${esc(clock(c.t))}${esc(where)}. Game stability on your PC says why.</span></div>`);
+  }
+  const nx = data.families.find(f => f.id === data.up_next && people(f).length);
+  if (nx) rows.push(`<div class="row"><b>Up next: the ${esc(nx.name)} household</b>${playedText(nx) ? `<span class="muted">${esc(playedText(nx))}</span>` : ""}</div>`);
+  const soon = data.families.flatMap(f => people(f).map(s => ({...s, fam: f.name}))).filter(s => NEXT[s.age] && s.age_days_left != null && growDays(s) <= 3)
+    .sort((a, b) => a.age_days_left - b.age_days_left);
+  if (soon.length) rows.push(`<div class="row"><b>Birthdays in the next 3 days</b>${soon.map(s => `<span class="muted">${bdayText(s)}</span>`).join("")}</div>`);
+  const b = data.backup;
+  rows.push(`<div class="row" id="backup">${b ? `Last backup: ${esc(midDay(b))} ${esc(clock(b))}${data.stamp > b ? " · saved since" : ""}` : "Not backed up yet"}</div>`);
+  return `<section class="card" aria-labelledby="todayH"><h2 id="todayH">Today</h2>${rows.join("")}</section>`;
+}
+/* (Phase 5, P11) On the lot now: who's on the lot being played and their mood and needs, from the Live link's latest
+   reading on the PC (the game's −100 to 100 scale, worded as on the PC). */
+const NEEDS = [["hunger", "Hunger"], ["comfort", "Comfort"], ["bladder", "Bladder"], ["energy", "Energy"], ["fun", "Fun"],
+               ["social", "Social"], ["hygiene", "Hygiene"], ["room", "Room"]];
+function needsHtml(x) {
+  const bar = (label, v) => v == null ? "" : `<span>${label}</span><span class="bar${v < -30 ? " low" : v < 20 ? " mid" : ""}" aria-hidden="true"><i style="width:${Math.round((v + 100) / 2)}%"></i></span>`
+    + `<span class="val">${v < -30 ? "Low" : v < 60 ? "OK" : "Full"}</span>`;
+  return `<div class="needs">${bar("Mood", x.mood)}${NEEDS.map(([k, label]) => bar(label, (x.needs || {})[k])).join("")}</div>`;
+}
+function lotHtml() {
+  const l = data.live;
+  if (!l) return `<div class="empty">Nobody is on a lot in the game right now. While you play, this shows who's there and their needs.</div>`;
+  const head = `${l.household ? `The ${esc(l.household)} household` : "On a lot"}${l.lot ? ` at ${esc(l.lot)}` : ""}`;
+  return `<section class="card"><h2><span>${head}</span>${l.clock ? `<small>${esc(l.clock)}${l.paused ? " (paused)" : ""}</small>` : ""}</h2>`
+    + l.sims.map(x => `<div class="row"><b>${esc(x.name)}</b>${x.visitor ? ` <span class="muted">Visiting</span>` : ""}${needsHtml(x)}</div>`).join("")
+    + `</section><p class="muted legend">Right now in your game, as Live shows it on your PC.</p>`;
+}
 /* Timeline groups, as on the PC: a save's changes together, game events under the play session they happened in. */
 function groups(changes) {
   const out = new Map();
@@ -140,14 +185,16 @@ function groups(changes) {
 function render() {
   const m = $("#main");
   if (!data) return;
+  $('[data-tab="lot"]').hidden = !data.live && tab !== "lot";   // (Phase 5, P11) only while the game is played
   document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tab === tab)));
-  if (tab === "homes") {
+  if (tab === "lot") m.innerHTML = lotHtml();
+  else if (tab === "homes") {
     const order = data.order || [];
     const pos = f => order.indexOf(f.id) + 1;
     const fams = [...data.families].sort((a, b) => (a.bin - b.bin) || ((pos(a) || 999) - (pos(b) || 999)) || a.name.localeCompare(b.name));
     const rotHint = fams.some(f => !f.bin && pos(f) && people(f).length) ? `<p class="muted legend">The number beside a household is its place in the rotation.</p>` : "";
-    m.innerHTML = rotHint + fams.filter(f => people(f).length).map(f => {
-      const played = f.last_played ? `Played ${ago(f.last_played)}` : !f.bin && (data.sessions || []).length ? "Not played yet" : "";   // only once the tracker has seen some play
+    m.innerHTML = todayHtml() + rotHint + fams.filter(f => people(f).length).map(f => {
+      const played = playedText(f);
       return `<section class="card"><h2><span>${!f.bin && pos(f) ? `<span class="pos" title="Place in the rotation">${pos(f)}</span>` : ""}${esc(f.name)}`
         + `${f.id === data.up_next ? `<span class="next">Up next</span>` : ""}</span>`
         + `<small>${f.bin ? "Family Bin" : esc([money(f.funds), played].filter(Boolean).join(" · "))}</small></h2>${people(f).map(s => simHtml(s, data.id)).join("")}</section>`;
@@ -155,8 +202,7 @@ function render() {
   } else if (tab === "bdays") {
     const all = data.families.flatMap(f => people(f).map(s => ({...s, fam: f.name}))).filter(s => NEXT[s.age] && s.age_days_left != null)
       .sort((a, b) => a.age_days_left - b.age_days_left);
-    m.innerHTML = all.length ? `<section class="card">${all.map(s => `<div class="row"><b>${esc(fullName(s))}</b> becomes ${/^[AEIOU]/.test(NEXT[s.age]) ? "an" : "a"} ${esc(NEXT[s.age])}`
-      + ` <span class="${growDays(s) <= 2 ? "soon" : ""}">${growText(s)}</span><span class="muted">${esc(s.fam)} household</span></div>`).join("")}</section>`
+    m.innerHTML = all.length ? `<section class="card">${all.map(s => `<div class="row">${bdayText(s)}<span class="muted">${esc(s.fam)} household</span></div>`).join("")}</section>`
       : `<div class="empty">No birthdays coming up.</div>`;
   } else {
     const list = data.changes.slice(0, shown);
@@ -185,8 +231,9 @@ async function load(force) {
     const d = await get(`api/hood/${encodeURIComponent(id)}`);
     if (id !== $("#hood").value) return;   // another neighbourhood was picked meanwhile: its own answer draws it (part 9)
     lastOk = Date.now(); away(null);
-    if (!force && data && d.stamp === stamp && d.id === data.id) return;
-    data = d; stamp = d.stamp; render();
+    const sig = JSON.stringify([d.stamp, d.backup, d.crash, d.live]);   // (Phase 5: Live, backups and crashes change between saves)
+    if (!force && data && sig === stamp && d.id === data.id) return;
+    data = d; stamp = sig; render();
     $("#foot").textContent = `Last save ${dayName(d.stamp).toLowerCase()} ${clock(d.stamp)}. Read-only: change things on your PC. This page updates by itself.`;
   } catch (e) {   // keep showing what we have: a phone on the move loses the Wi-Fi now and then
     if (id !== $("#hood").value) return;
@@ -212,7 +259,9 @@ document.querySelector("nav").addEventListener("click", e => { const b = e.targe
 $("#main").addEventListener("click", e => { if (e.target.closest("#older")) { shown += PAGE; render(); } });
 // the list of neighbourhoods is read again every few minutes, so one added on the PC shows up (audit PH3)
 let listRead = 0, listIds = "";
-setInterval(() => { if (!document.hidden) hoods.length && Date.now() - listRead < 300000 ? load(false) : start(); }, 15000);
+// (Phase 5, P11) every 5 seconds while the game is played on a lot (needs change quickly), otherwise every 15
+let ticks = 0;
+setInterval(() => { if (document.hidden || (++ticks % 3 && !data?.live)) return; hoods.length && Date.now() - listRead < 300000 ? load(false) : start(); }, 5000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && hoods.length) load(false); });
 start();
 </script>

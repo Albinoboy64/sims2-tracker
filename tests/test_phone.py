@@ -125,6 +125,25 @@ class PhoneTests(TempCase):
         self.assertEqual(len(d["changes"]), phone.HISTORY)
         self.assertEqual(d["changes"][0]["text"], "Re-Nu-You? Knowledge → Fortune 249 (aspiration changed in the game)")
 
+    def test_what_the_pc_knows_beside_the_save_comes_with_it(self):
+        """(Phase 5, P11, P12, P17) the last backup, Today's crash card and the Live link's reading come with the
+        neighbourhood's answer, only those three; the households still come when working them out fails."""
+        k = self.ph.key
+        asked = []
+        self.ph.extras = lambda hood: asked.append(hood) or {"backup": 5.0, "crash": None, "live": {"sims": []}, "notes": "private"}
+        d = json.loads(self.get(f"/{k}/api/hood/{self.home.replace('~', '%7E')}")[1])
+        self.assertEqual(asked, [self.home])
+        self.assertEqual((d["backup"], d["crash"], d["live"]), (5.0, None, {"sims": []}))
+        self.assertNotIn("notes", d)
+
+        def broken(hood):
+            raise OSError("no")
+        self.ph.extras = broken
+        with self.assertLogs("tracker", "ERROR"):
+            code, body, _ = self.get(f"/{k}/api/hood/{self.home.replace('~', '%7E')}")
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(body)["families"][0]["name"], "Roseland")
+
     def test_a_hidden_game_folder_isnt_shown(self):
         """v6.48: neighborhoods of a game folder hidden in Settings stay off the phone too, as on the PC."""
         k = self.ph.key
@@ -189,6 +208,65 @@ class PhoneTests(TempCase):
         self.assertTrue(all(u.endswith(f":{self.port}/{self.ph.key}/") for u in st["links"]))
         self.ph.stop()
         self.assertEqual(self.ph.status(), {"on": False, "port": None, "error": None, "links": []})
+
+
+class ExtrasTests(TempCase):
+    """(Phase 5, P11, P12, P17) server.phone_extras: what the phone shows beside the save, all of it what the PC already
+    knows and shows. Nothing is read from the game for it: the Live link's latest reading is the PC's own."""
+    def app(self, **kw):
+        from types import SimpleNamespace
+        sims = [{"guid": "0000a001", "first": "Arthur", "last": "Roseland"}, {"guid": "0000a002", "first": "Bella", "last": "Goth"}]
+        base = dict(store=self.store, watcher=SimpleNamespace(data_dir=self.data, game_running=True), stab_last={}, live_seen=None,
+                    live_hood=lambda hood: {"sims": sims} if hood == self.home else None)
+        return SimpleNamespace(**{**base, **kw})
+
+    def test_the_last_backup(self):
+        self.assertIsNone(server.phone_extras(self.app(), self.home)["backup"])
+        import savebackup
+        folder = savebackup.folder_for(self.data, self.home)
+        os.makedirs(folder)
+        for name, t in (("older.zip", 1_700_000_000), ("newer.zip", 1_700_100_000)):
+            with open(os.path.join(folder, name), "wb") as f:
+                f.write(b"PK")
+            os.utime(os.path.join(folder, name), (t, t))
+        self.assertEqual(server.phone_extras(self.app(), self.home)["backup"], 1_700_100_000)
+
+    def test_a_crash_in_the_last_week_not_yet_looked_at(self):
+        now = time.time()
+        last = {"t": now - 3600, "file": "crash-1.txt", "where": "on 3 Sim Lane (Test Valley)", "ran": 1200, "memory": 3.9, "inside": "x.dll"}
+        self.store.set_setting(f"stability_last:{self.inst}", {"last": last})   # (kept by the PC's own stability check)
+        self.assertEqual(server.phone_extras(self.app(), self.home)["crash"], {"t": now - 3600, "where": "on 3 Sim Lane (Test Valley)", "ran": 1200})
+        self.assertEqual(server.phone_extras(self.app(stab_last={self.inst: {"last": dict(last, where=None)}}), self.home)["crash"]["where"], None,
+                         "the answer in memory first")
+        self.store.set_setting(f"stability_seen:{self.inst}", "crash-1.txt")   # looked at on the PC: Today's card went
+        self.assertIsNone(server.phone_extras(self.app(), self.home)["crash"])
+        self.store.set_setting(f"stability_seen:{self.inst}", None)
+        self.store.set_setting(f"stability_last:{self.inst}", {"last": dict(last, t=now - 8 * 86400)})
+        self.assertIsNone(server.phone_extras(self.app(), self.home)["crash"], "older than a week, as on Today")
+        self.assertIsNone(server.phone_extras(self.app(), "99~N001")["crash"], "another game folder's")
+
+    def test_who_is_on_the_lot_from_the_live_links_latest_reading(self):
+        view = {"hood": self.home, "household": {"id": 1, "name": "Roseland"}, "lot": "3 Sim Lane", "clock": {"text": "5:02 pm", "paused": True},
+                "sims": {"0000a002": {"visitor": True, "mood": 10, "needs": {"fun": -50}, "skills": {"cooking": 3}},
+                         "0000a001": {"mood": -40, "needs": {"hunger": 20, "energy": 90}, "personality": {"nice": 5}}}}
+        live = server.phone_extras(self.app(live_seen=(time.time() - 5, view)), self.home)["live"]
+        self.assertEqual(live, {"household": "Roseland", "lot": "3 Sim Lane", "clock": "5:02 pm", "paused": True, "sims": [
+            {"name": "Arthur Roseland", "visitor": False, "mood": -40, "needs": {"hunger": 20, "energy": 90}},
+            {"name": "Bella Goth", "visitor": True, "mood": 10, "needs": {"fun": -50}}]}, "the household first, then visitors; mood and needs only")
+        self.assertIsNone(server.phone_extras(self.app(live_seen=(time.time() - 60, view)), self.home)["live"], "an old reading")
+        from types import SimpleNamespace
+        closed = SimpleNamespace(data_dir=self.data, game_running=False)
+        self.assertIsNone(server.phone_extras(self.app(live_seen=(time.time(), view), watcher=closed), self.home)["live"], "the game has closed")
+        self.assertIsNone(server.phone_extras(self.app(live_seen=(time.time(), view)), f"{self.inst}~N002")["live"], "another neighbourhood")
+        self.assertIsNone(server.phone_extras(self.app(live_seen=(time.time(), None)), self.home)["live"], "not on a lot")
+
+    def test_the_live_links_reading_is_kept_for_the_phone(self):
+        app = server.App(self.store, None)
+        app._live_view = lambda: {"hood": self.home, "sims": {}}
+        app._live_session = lambda view: None
+        app.live_view()
+        self.assertEqual(app.live_seen[1], {"hood": self.home, "sims": {}})
+        self.assertLess(time.time() - app.live_seen[0], 5)
 
 
 class SettingsRouteTests(TempCase):
@@ -361,6 +439,93 @@ class PageTests(unittest.TestCase):
         self.assertIn("/api/hood/1~N002", calls, "the page didn't move on to a neighbourhood still there")
         self.assertIn("Parker", dom)
         self.assertNotIn("no such neighbourhood", dom)
+
+    def phone_dom(self, hood, tab=None):
+        """The phone page in headless Edge, given this neighbourhood's answer; tab: the tab this phone showed last."""
+        body, csp = server.phone_page()
+        if tab:
+            body = body.replace(b'"use strict";', b'"use strict";\ntry { localStorage.setItem("s2t.phone.tab", "' + tab.encode() + b'"); } catch {}', 1)
+            csp = server.csp_for(body)
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                if self.path == "/":
+                    out, kind = body, "text/html; charset=utf-8"
+                else:
+                    out = json.dumps({"hoods": [{"id": hood["id"], "name": hood["name"], "label": hood["name"]}]} if self.path == "/api/hoods"
+                                     else hood).encode("utf-8")
+                    kind = "application/json"
+                self.send_response(200)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(out)))
+                if self.path == "/":
+                    self.send_header("Content-Security-Policy", csp)
+                self.end_headers()
+                self.wfile.write(out)
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        prof = tempfile.mkdtemp()
+        try:
+            r = subprocess.run([EDGE, "--headless=new", "--no-first-run", "--disable-extensions", "--disable-sync", f"--user-data-dir={prof}",
+                                "--virtual-time-budget=8000", "--dump-dom", f"http://127.0.0.1:{srv.server_address[1]}/"],
+                               capture_output=True, text=True, encoding="utf-8", timeout=90, env={**os.environ, "TEMP": prof, "TMP": prof})
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            shutil.rmtree(prof, ignore_errors=True)
+        return r.stdout[:r.stdout.find("<script>")]   # (the page as drawn, without its script's own words)
+
+    def test_households_start_with_today_and_the_last_backup(self):
+        """(Phase 5, P12, P17) the top of Households, as Today on the PC: the crash card, up next, birthdays in the next 3
+        days, and when the neighbourhood was last backed up."""
+        now = time.time()
+        hood = {"id": "1~N001", "name": "Test Valley", "stamp": now - 30, "up_next": 1, "order": [1, 2], "sessions": [], "changes": [],
+                "backup": now - 5, "crash": {"t": now - 5, "where": "on 3 Sim Lane (Test Valley)", "ran": 1200}, "live": None,
+                "families": [{"id": 1, "name": "Roseland", "funds": 900, "bin": False, "area": "", "last_played": now - 3 * 86400,
+                              "members": [{"guid": "0000a001", "first": "Arthur", "last": "Roseland", "gender": "Male", "age": "Teen", "age_days_left": 1, "face": False}]},
+                             {"id": 2, "name": "Goth", "funds": 900, "bin": False, "area": "", "last_played": None,
+                              "members": [{"guid": "0000a002", "first": "Cassandra", "last": "Goth", "gender": "Female", "age": "Child", "age_days_left": 6, "face": False}]}]}
+        dom = self.phone_dom(hood)
+        top = dom[dom.index('id="todayH"'):dom.index("</section>", dom.index('id="todayH"'))]
+        self.assertIn("The game crashed recently", top)
+        self.assertRegex(top, r"It stopped today at [^<]+, on 3 Sim Lane \(Test Valley\)\. Game stability on your PC says why\.")
+        self.assertIn("Up next: the Roseland household</b><span class=\"muted\">Played 3 days ago", top)
+        self.assertIn("Birthdays in the next 3 days", top)
+        self.assertIn("<b>Arthur Roseland</b> becomes an Adult", top)
+        self.assertNotIn("Cassandra", top, "a birthday 7 Sim days away isn't in the next 3")
+        self.assertRegex(top, r'id="backup">Last backup: today \d{1,2}:\d\d(?: [ap]m)?</div>', "P17: when it was last backed up")
+        self.assertLess(dom.index('id="todayH"'), dom.index(">Roseland<"), "Today isn't at the top")
+        self.assertRegex(dom, r'data-tab="lot"[^>]*hidden', "On the lot now shows with the game not on a lot")
+        hood.update(backup=now - 600, stamp=now - 30, crash=None)
+        top = self.phone_dom(hood)
+        self.assertIn("· saved since", top, "a save after the last backup")
+        self.assertNotIn("crashed", top)
+        hood.update(backup=None)
+        self.assertIn('id="backup">Not backed up yet', self.phone_dom(hood))
+
+    def test_on_the_lot_now_while_the_game_is_played(self):
+        """(Phase 5, P11) On the lot now: who's there and their mood and needs, from the PC's Live link reading."""
+        now = time.time()
+        hood = {"id": "1~N001", "name": "Test Valley", "stamp": now - 30, "up_next": None, "order": [], "sessions": [], "changes": [], "backup": None, "crash": None,
+                "live": {"household": "Roseland", "lot": "3 Sim Lane", "clock": "5:02 pm", "paused": True, "sims": [
+                    {"name": "Arthur Roseland", "visitor": False, "mood": -40, "needs": {"hunger": -60, "energy": 90}},
+                    {"name": "Bella Goth", "visitor": True, "mood": 10, "needs": {}}]},
+                "families": [{"id": 1, "name": "Roseland", "funds": 900, "bin": False, "area": "", "last_played": None,
+                              "members": [{"guid": "0000a001", "first": "Arthur", "last": "Roseland", "gender": "Male", "age": "Adult", "age_days_left": None, "face": False}]}]}
+        dom = self.phone_dom(hood, tab="lot")
+        self.assertRegex(dom, r'data-tab="lot" aria-pressed="true">On the lot now<')
+        self.assertIn("<span>The Roseland household at 3 Sim Lane</span><small>5:02 pm (paused)</small>", dom)
+        self.assertRegex(dom, r"<b>Arthur Roseland</b><div class=\"needs\"><span>Mood</span>.*?<span class=\"val\">Low</span><span>Hunger</span>"
+                              r".*?<span class=\"val\">Low</span><span>Energy</span>.*?<span class=\"val\">Full</span></div>")
+        self.assertIn('<b>Bella Goth</b> <span class="muted">Visiting</span>', dom)
+        self.assertNotIn("Comfort", dom, "a need the game didn't send")
+        hood["live"] = None
+        dom = self.phone_dom(hood, tab="lot")
+        self.assertIn("Nobody is on a lot in the game right now.", dom, "the tab once the game has left the lot")
 
 
 if __name__ == "__main__":

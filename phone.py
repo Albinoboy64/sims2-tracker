@@ -1,5 +1,9 @@
 """Phone view: a small, read-only copy of the tracker for a phone or tablet on the same home network.
 
+(Phase 5) Beside the save it shows a few things the PC already knows and shows (server.phone_extras): the last
+backup and Today's crash card at the top of Households, and while the game is played, an "On the lot now" tab
+from the Live link's latest reading on the PC. Nothing is read from the game for the phone.
+
 Off unless switched on in Settings. It's a second web server, separate from the tracker's own (which only
 ever answers this PC), and it can only show things: it has no way to change notes, saves, backups or settings,
 and none of the PC page's commands. Every address has a secret key in it (made on this PC, replaceable at any
@@ -320,7 +324,13 @@ class PhoneHandler(BaseHTTPRequestHandler):
                 if data is None:   # removed since the list was read (audit PH5)
                     return self._send(404, {"error": "no such neighbourhood"})
                 import db
-                return self._send(200, slim(data, ph.store.history(key, None, HISTORY), db.LABELS))
+                out = slim(data, ph.store.history(key, None, HISTORY), db.LABELS)
+                if ph.extras:
+                    try:
+                        out.update({k: v for k, v in (ph.extras(key) or {}).items() if k in ("backup", "crash", "live")})
+                    except Exception:  # noqa: BLE001 - the households still show without them
+                        log.exception("Phone view: the extras for %s failed", key)
+                return self._send(200, out)
             m = re.fullmatch(r"face/([^/]+)/([0-9a-f]{8})\.jpg", rest)
             if m:
                 key = unquote(m.group(1))
@@ -337,8 +347,11 @@ class PhoneHandler(BaseHTTPRequestHandler):
 class Phone:
     """The phone view's server: started and stopped from Settings."""
 
-    def __init__(self, store, page=None, host="0.0.0.0", first_port=FIRST_PORT):
+    def __init__(self, store, page=None, host="0.0.0.0", first_port=FIRST_PORT, extras=None):
         self.store, self._page, self.first_port = store, page, first_port
+        # (Phase 5, P11, P12, P17) extras(hood) -> {"backup", "crash", "live"}: what the PC knows beside the save
+        # (server.phone_extras), added to the neighbourhood's answer
+        self.extras = extras
         self.host = host            # every network on this PC (tests use 127.0.0.1: no firewall question)
         self.server = None
         self.error = None

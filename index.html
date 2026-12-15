@@ -10713,7 +10713,7 @@ async function renderPhoneBox(r) {
   const box = $("#phoneBox");
   if (!box) return;
   try { r = r || await api("/api/phone"); } catch (e) { box.innerHTML = errorCard("Couldn't check the phone view", e, () => renderPhoneBox(), true); return; }
-  box.innerHTML = `<p style="margin:0 0 8px">See your households, birthdays and the Timeline on your phone or tablet while you play. It only shows things: nothing can be changed from the phone.</p>
+  box.innerHTML = `<p style="margin:0 0 8px">See your households, birthdays, the Timeline and your last backup on your phone or tablet, and who's on the lot while you play. It only shows things: nothing can be changed from the phone.</p>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="phoneOn" ${r.on ? "checked" : ""}> Turn on the phone view</label>`
     + (r.on ? (r.links.length
         ? `<p style="margin:10px 0 4px">On your phone, connected to the same Wi-Fi as this PC, point the camera at this code, or open the address below:</p>`

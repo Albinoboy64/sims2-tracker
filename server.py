@@ -1649,6 +1649,7 @@ class App:
                            if watcher is not None else None)   # the game is asked about again right before a change
         self.mods_lock = threading.Lock()
         self.live_hoods = {}   # hood -> (save stamp, stored neighborhood): live data from the game is matched to it
+        self.live_seen = None   # (Phase 5, P11) (time.time(), view): the Live link's latest reading, for the phone view
         # hood -> the household's last time on a lot, as Live last saw it (for Today's "Last time on the lot", 7.53);
         # kept in the tracker's own data since 7.56 (note_visit)
         try:
@@ -1747,6 +1748,7 @@ class App:
         with self.live_lock:
             view = self._live_view()
             self._live_session(view)
+            self.live_seen = (time.time(), view)
             return view
 
     def _live_session(self, view):
@@ -1901,6 +1903,41 @@ def csp_for(body):
 
 
 _phone_cache = {}
+PHONE_LIVE_FRESH = 30   # (Phase 5, P11) seconds a Live link reading counts as "now" on the phone (read every 10 s while playing)
+
+
+def phone_extras(app, hood):
+    """(Phase 5, P11, P12, P17) What the phone view shows beside a neighbourhood, all of it what this PC already knows and
+    shows (nothing is read from the game for the phone): "backup", when it was last backed up; "crash", Today's card
+    (a game crash in the last week not yet looked at on the PC: when, and where if known); and while the game is
+    played on one of its lots, "live", the Live link's latest reading: the household, lot and game clock, and each
+    Sim there with their mood and needs (Live's panel)."""
+    out = {"backup": None, "crash": None, "live": None}
+    bks = savebackup.list_backups(app.watcher.data_dir, hood)
+    if bks:
+        out["backup"] = bks[0]["made"]
+    try:
+        inst = int(hood.split("~", 1)[0])
+    except ValueError:
+        inst = None
+    if inst is not None:
+        kept = app.stab_last.get(inst) or app.store.setting(f"stability_last:{inst}") or {}
+        c = kept.get("last") if isinstance(kept, dict) else None
+        if isinstance(c, dict) and isinstance(c.get("t"), (int, float)) and c["t"] >= time.time() - 7 * 86400 \
+                and c.get("file") != app.store.setting(f"stability_seen:{inst}"):
+            out["crash"] = {"t": c["t"], "where": c.get("where"), "ran": c.get("ran")}
+    seen = app.live_seen
+    view = seen[1] if seen and app.watcher.game_running and time.time() - seen[0] < PHONE_LIVE_FRESH else None
+    if view and view.get("hood") == hood and view.get("sims"):
+        saved = {s["guid"]: s for s in (app.live_hood(hood) or {}).get("sims", [])}
+        sims = [{"name": f"{saved.get(g, {}).get('first', '')} {saved.get(g, {}).get('last', '')}".strip() or "A Sim",
+                 "visitor": bool(x.get("visitor")), "mood": x.get("mood"), "needs": x.get("needs") or {}}
+                for g, x in view["sims"].items()]
+        sims.sort(key=lambda s: (s["visitor"], s["name"]))
+        clock = view.get("clock") or {}
+        out["live"] = {"household": (view.get("household") or {}).get("name"), "lot": view.get("lot"),
+                       "clock": clock.get("text"), "paused": bool(clock.get("paused")), "sims": sims}
+    return out
 
 
 def phone_page():
@@ -5572,7 +5609,7 @@ def main():
     if args.no_deep_scan:
         watcher.deep["last"] = time.time()
     watcher.idle_limit = args.exit_when_idle or None
-    ph = phone.Phone(store, page=phone_page)
+    ph = phone.Phone(store, page=phone_page, extras=lambda hood: phone_extras(srv.app, hood))
     srv.app = watcher.app = App(store, watcher, ph, srv)
     # what a crash cut short is finished in the background: the window opens meanwhile, and the CC and Extender
     # locks keep their buttons waiting until it's done
