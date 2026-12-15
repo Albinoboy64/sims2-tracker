@@ -1,0 +1,7 @@
+{"generator": "hand-made damaged sample: a node north of the North Pole",
+ "elements": [
+  {"type": "node", "id": 1, "lat": 123.0, "lon": -1.0},
+  {"type": "node", "id": 2, "lat": 52.0, "lon": -0.9999},
+  {"type": "node", "id": 3, "lat": 52.0001, "lon": -0.9999},
+  {"type": "way", "id": 10, "nodes": [1, 2, 3, 1], "tags": {"building": "yes"}}
+ ]}

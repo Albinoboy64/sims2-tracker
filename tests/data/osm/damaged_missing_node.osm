@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-made damaged sample: a building way uses node 999, which isn't in the file. -->
+<osm version="0.6" generator="hand-made">
+  <node id="1" lat="52.00000" lon="-1.00000"/>
+  <node id="2" lat="52.00000" lon="-0.99990"/>
+  <node id="3" lat="52.00008" lon="-0.99990"/>
+  <way id="10">
+    <nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="999"/><nd ref="1"/>
+    <tag k="building" v="yes"/>
+  </way>
+</osm>

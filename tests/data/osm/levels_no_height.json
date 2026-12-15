@@ -1,0 +1,11 @@
+{
+  "version": 0.6,
+  "generator": "hand-made sample for tests/test_osm_outline.py in Overpass's 'out geom' layout; ids and positions invented",
+  "elements": [
+    {"type": "way", "id": 801, "nodes": [901, 902, 903, 904, 901],
+     "geometry": [{"lat": 52.00300, "lon": -1.00010}, {"lat": 52.00300, "lon": -0.99990},
+                  {"lat": 52.00312, "lon": -0.99990}, {"lat": 52.00312, "lon": -1.00010},
+                  {"lat": 52.00300, "lon": -1.00010}],
+     "tags": {"building": "office", "building:levels": "4", "building:min_level": "1"}}
+  ]
+}

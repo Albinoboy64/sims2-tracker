@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<!DOCTYPE osm [
+  <!ENTITY a "aaaaaaaaaa">
+  <!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">
+  <!ENTITY c "&b;&b;&b;&b;&b;&b;&b;&b;&b;&b;">
+]>
+<osm version="0.6"><node id="1" lat="52.0" lon="-1.0"><tag k="note" v="&c;"/></node></osm>
