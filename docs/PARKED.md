@@ -39,6 +39,7 @@ Everything waiting here went out in 7.84 to 7.92 (13 Dec 2026).
   - "Create a Sim: eye colours and make-up you made are listed by the names you gave them."
   - "Create a Sim: brows are chosen by their shape in the photo (thick, thin or arched)."
   - "Create a Sim: Brows in the photo's colour makes their brows in the photo's brow colour."
+  - "Create a Sim: add a mole, freckles, a scar or a birthmark by clicking it in the photo (Extras)."
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

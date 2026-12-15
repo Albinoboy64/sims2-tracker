@@ -1034,7 +1034,8 @@ helps less. A hair colour made with **Hair in the photo's colour**, or an eye
 colour made with **Eyes in the photo's colour**, is worn by their Sim as soon as
 it's made (eye colours are genes, so their children can inherit it). Brows are
 chosen by their shape in the photo, and **Brows in the photo's colour** makes
-their brows in the photo's own brow colour.
+their brows in the photo's own brow colour. Under **Extras**, a mole, freckles, a
+scar or a birthmark can be added by choosing it and clicking it in the photo.
 Colours come from the best-lit of the photos. The **Colours** tab shows the
 photo's cheek, hair and eye beside the colours chosen for them, and says when
 none of the game's four hair colours is close. **Click something white or

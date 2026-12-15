@@ -410,3 +410,25 @@ class BrowsFromPhoto(unittest.TestCase):
         m = re.search(r'id="scPhRecBrow" title="([^"]+)">([^<]+)<', js)
         self.assertLessEqual(len(m.group(1).split()), 12)
         self.assertEqual(m.group(2), "Brows in the photo's colour…")
+
+
+class MarkByClick(unittest.TestCase):
+    """(Phase 4b, item 11) A skin mark added by clicking it in the photo."""
+
+    @classmethod
+    def setUpClass(cls):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "studio", "web", "scene.js"), encoding="utf-8") as f:
+            cls.js = f.read()
+
+    def test_wired_and_kept_to_the_saved_form(self):
+        js = self.js
+        self.assertIn('id="scPhMarkAdd" title="Click the photo where the mark is"', js)
+        self.assertIn("if (ph.markPick && ph.src && ph.L && ph.spec", js)
+        self.assertIn("sp.marks = [...(sp.marks || []), m].slice(0, 40);", js)
+        self.assertEqual(studio.MARKS_MAX, 40)
+        for k in re.findall(r'\["(\w+)", "\w+"\]', re.search(r"const MARK_KINDS_ADD = \[(.*?)\];", js).group(1)):
+            self.assertIn(k, studio.MARK_KINDS)
+        # (a mark as marksOnHead lays it passes the server's check)
+        m = {"k": "mole", "u": 0.8242, "v": 0.4006, "r": 0.00757, "e": 2.34, "t": 1.63, "c": "#88563e", "a": 0.75, "where": "right cheek"}
+        self.assertEqual(studio._photo_marks([m])[0]["where"], "right cheek")

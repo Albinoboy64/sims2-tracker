@@ -3390,3 +3390,10 @@ moustache) drawn on a plain face. Drawn men, 48 per seed:
 The gain is all light stubble that today's suggestion leaves out on purpose (fitted on 63 labelled men so that no
 clean-shaven man is given facial hair). Where today's suggestion finds facial hair, its choice is right 46 of 48 times;
 the outline's 38. Kept as it is.
+
+**Item 11, marks by a click:** under Extras, choose Mole, Freckles, Scar or Birthmark, then click it in the photo.
+The mark is sized as a share of the face (mole 2.2%, freckles spread over 8%, scar 8% by 0.8%, birthmark 7% by
+4.5%), coloured from the darkest quarter round the click (a birthmark from the whole patch) and moved to the Sim's skin
+as found marks are, then laid on the head by the same code (`marksOnHead`), listed with a tick box. Tried on the
+scratch copy: a mole on the cheek is listed as "Mole, right cheek" and passes the saved-form check. Not measured: the
+player places it.

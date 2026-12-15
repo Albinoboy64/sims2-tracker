@@ -5142,11 +5142,35 @@
     }
     return out;
   }
+  // (Phase 4b, item 11) A mark added by a click on the photo: its kind chosen first, its size a share of the face's
+  // height (as the finder's marks are, measured on the 13 Dec marks set: moles 1-3%, freckles spread over about 8%), its
+  // colour the darkest quarter round the click (a birthmark: the whole patch), its place in words as the finder's
+  const MARK_ADD = {mole: {len: 0.022, wid: 0.022}, freckles: {rad: 0.08, n: 16}, scar: {len: 0.08, wid: 0.008}, birthmark: {len: 0.07, wid: 0.045}};
+  async function photoMarkAt(ph, kind, x, y) {
+    const W = ph.src.width, H = ph.src.height, L = ph.L, P = L.map(q => [q.x * W, q.y * H]), face = Math.hypot(P[10][0] - P[152][0], P[10][1] - P[152][1]);
+    const X = x * W, Y = y * H, R = Math.max(2, Math.round((kind === "birthmark" ? 0.03 : 0.012) * face));
+    const px = ph.src.getContext("2d").getImageData(Math.max(0, Math.round(X) - R), Math.max(0, Math.round(Y) - R), 2 * R + 1, 2 * R + 1).data, all = [];
+    for (let i = 0; i < px.length; i += 4) all.push([0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2], px[i], px[i + 1], px[i + 2]]);
+    all.sort((a, b) => a[0] - b[0]);
+    const use = kind === "birthmark" ? all : all.slice(0, Math.max(1, Math.floor(all.length / 4)));
+    const rgb = [1, 2, 3].map(i => use.reduce((t, v) => t + v[i], 0) / use.length), d = MARK_ADD[kind];
+    const m = {k: kind, x: X, y: Y, turn: 0, len: (d.len || 0) * face, wid: (d.wid || 0) * face, rad: (d.rad || 0) * face, rgb, n: d.n || 0, where: markPlace(P, X, Y)};
+    const out = marksOnHead([m], L, W, H, await headMap(ph.spec.sex, ph.age || "Adult"));
+    const cu = customNow(ph.spec.sex, ph.age || "Adult"), game = cu?.game?.skin?.[ph.spec.tone], hex = ph.codes?.skin;
+    if (out[0] && game && /^#[0-9a-f]{6}$/.test(hex || "")) {   // (its colour moved from the photo's skin to the Sim's, as photoMarks does)
+      const photo = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+      out[0].c = "#" + [1, 3, 5].map((i, k) => Math.max(0, Math.min(255, Math.round(parseInt(out[0].c.slice(i, i + 2), 16) / Math.max(20, photo[k]) * game[k]))).toString(16).padStart(2, "0")).join("");
+    }
+    return out[0] || null;
+  }
+  const MARK_KINDS_ADD = [["mole", "Mole"], ["freckles", "Freckles"], ["scar", "Scar"], ["birthmark", "Birthmark"]];
   function marksHtml(ph, sp) {
     const list = sp.marks || [], find = PH.marksFind ?? PHOTO_MARKS_FIND;
-    if (!list.length && !(ph.L && find)) return "";
-    return `<div class="sc-phmarks"><p class="hint">${list.length ? "Skin marks from the photo. Untick any to leave it off." : ph.marksLooked ? "No skin marks found in the photo." : "Moles, freckles, scars and birthmarks can be drawn from the photo."}</p>`
-      + list.map((m, i) => `<label class="sc-check"><input type="checkbox" id="scPhMark-${i}"${m.off ? "" : " checked"}> ${esc(markName(m))}</label>`).join("")
+    if (!list.length && !ph.L) return "";
+    const add = ph.L ? `<div class="sc-tools">${ph.markPick ? `<span class="hint" aria-live="polite">Click the ${esc(MARK_KINDS_ADD.find(k => k[0] === ph.markPick)?.[1].toLowerCase() || "mark")} in the photo.</span><button type="button" class="btn small" id="scPhMarkNo">Cancel</button>`
+      : `<select id="scPhMarkKind" aria-label="Kind of mark">${MARK_KINDS_ADD.map(([k, t]) => `<option value="${k}"${k === (ph.markKind || "mole") ? " selected" : ""}>${t}</option>`).join("")}</select><button type="button" class="btn small" id="scPhMarkAdd" title="Click the photo where the mark is"${(sp.marks || []).length >= 40 ? " disabled" : ""}>Add from the photo</button>`}</div>` : "";
+    return `<div class="sc-phmarks"><p class="hint">${list.length ? "Skin marks from the photo. Untick any to leave it off." : ph.marksLooked ? "No skin marks found in the photo." : "Moles, freckles, scars and birthmarks can be drawn from the photo: choose one and click it in the photo."}</p>`
+      + list.map((m, i) => `<label class="sc-check"><input type="checkbox" id="scPhMark-${i}"${m.off ? "" : " checked"}> ${esc(markName(m))}</label>`).join("") + add
       + (ph.L && find ? `<div class="sc-tools"><button type="button" class="btn small" id="scPhMarksFind" title="Looks for moles, freckles, scars and birthmarks in the photo"${ph.finding ? " disabled" : ""}>${list.length || ph.marksLooked ? "Find skin marks again" : "Find skin marks"}</button></div>` : "") + `</div>`;
   }
   // (Phase 4b, item 23) The photo's cheek, hair and eye beside the colours chosen for them, to check before saving;
@@ -6946,7 +6970,7 @@
         const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height)), cv = box.querySelector("#scPhPhoto"), src = document.createElement("canvas");
         src.width = cv.width = Math.round(bmp.width * k); src.height = cv.height = Math.round(bmp.height * k);
         src.getContext("2d").drawImage(bmp, 0, 0, src.width, src.height); bmp.close?.();
-        ph.src = src; ph.cv = cv; ph.faces = null; ph.raw = f.name.replace(/\.[^.]+$/, "").slice(0, 60); ph.ref = null; ph.refPick = false; ph.q = null;
+        ph.src = src; ph.cv = cv; ph.faces = null; ph.raw = f.name.replace(/\.[^.]+$/, "").slice(0, 60); ph.ref = null; ph.refPick = false; ph.markPick = null; ph.q = null;
         box.querySelector("#scPhKeepRow").hidden = false;   // (0.49: a photo to keep, if they want)
         drawFaces(); photosHtml(); run();
       };
@@ -7065,6 +7089,16 @@
       box.querySelector("#scPhPhoto")?.addEventListener("click", e => {
         const cv = ph.cv, r = cv.getBoundingClientRect(), sc = Math.min(r.width / cv.width, r.height / cv.height);
         const x = (e.clientX - r.left - (r.width - cv.width * sc) / 2) / (cv.width * sc), y = (e.clientY - r.top - (r.height - cv.height * sc) / 2) / (cv.height * sc);
+        if (ph.markPick && ph.src && ph.L && ph.spec && x >= 0 && y >= 0 && x <= 1 && y <= 1) {   // (Phase 4b, item 11: a mark where they clicked)
+          const kind = ph.markPick, sp = ph.spec;
+          ph.markPick = null;
+          photoMarkAt(ph, kind, x, y).then(m => {
+            if (ph.spec !== sp) return;
+            if (!m) { settings(); return toast("Couldn't add a mark there: it isn't on the face. Click on the face's skin.", true); }
+            sp.marks = [...(sp.marks || []), m].slice(0, 40); show(); settings();
+          }, er => { console.warn("add a mark:", er); settings(); toast(`Couldn't add the mark: ${why(er)}. Try again.`, true); });
+          return;
+        }
         if (ph.refPick && ph.src && x >= 0 && y >= 0 && x <= 1 && y <= 1) {   // (Phase 4b, item 21: the white or grey they clicked, a small patch's mean)
           const R = Math.max(2, Math.round(ph.src.width / 200)), px = ph.src.getContext("2d").getImageData(Math.max(0, Math.round(x * ph.src.width) - R), Math.max(0, Math.round(y * ph.src.height) - R), 2 * R + 1, 2 * R + 1).data, m = [0, 0, 0];
           for (let i = 0; i < px.length; i += 4) for (let c = 0; c < 3; c++) m[c] += px[i + c] / 255 / (px.length / 4);
@@ -7173,6 +7207,8 @@
       set.addEventListener("click", async e => {
         const g = e.target.closest("[data-ph-grp]");
         if (g) { store.set("scPhGroup", g.dataset.phGrp); settings(); return; }
+        if (e.target.closest("#scPhMarkAdd")) { ph.markKind = set.querySelector("#scPhMarkKind")?.value || "mole"; ph.markPick = ph.markKind; ph.refPick = false; settings(); return; }   // (Phase 4b, item 11)
+        if (e.target.closest("#scPhMarkNo")) { ph.markPick = null; settings(); return; }
         if (e.target.closest("#scPhMarksFind") && ph.L && !ph.finding) {   // (Phase 2, 2.5)
           ph.finding = true; settings();
           const src = ph.src, still = () => ph.src === src && box.isConnected;
