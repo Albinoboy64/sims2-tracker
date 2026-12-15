@@ -507,8 +507,10 @@
     return m;
   }
 
-  async function frameReader(url) {
-    const buf = await (await fetch(url)).arrayBuffer();
+  // (Phase 5) a video file read and parsed once, shared by every clip cut from it (a long phone video cut into
+  // several clips was read whole again for each)
+  async function videoSource(url) {
+    const buf = await (await apiRaw(url)).arrayBuffer();   // (D14: a refusal is an error, not a damaged video)
     const MP4Box = await K().mp4box(), file = MP4Box.createFile();
     let info = null, bad = false;
     file.onReady = i => { info = i; }; file.onError = () => { bad = true; };
@@ -517,6 +519,15 @@
     if (bad || !tr) throw new Error("a clip's video couldn't be read");
     const {config, turn} = trackConfig(MP4Box, file, tr);
     if (!(await VideoDecoder.isConfigSupported(config)).supported) throw new Error("this window can't read a clip's video");
+    const trak = file.getTrackById(tr.id), shift = (trak?.edts?.elst?.entries || []).find(e => e.media_time >= 0)?.media_time || 0;
+    const samples = [];
+    file.onSamples = (_, __, got) => { for (const x of got) samples.push(x); };
+    file.setExtractionOptions(tr.id, null, {nbSamples: 1e9}); file.start(); file.flush();
+    return {config, turn, tr, samples, shift};
+  }
+  // one clip's frames, from its file's shared reading (each clip keeps its own decoder, as clips can overlap)
+  function frameReader({config, turn, tr, samples, shift}) {
+    const ts = x => (x.cts - shift) / x.timescale;
     // (1.07) a turned picture (a phone video) is drawn upright onto a canvas of its own, once per frame
     const upright = turn ? Object.assign(document.createElement("canvas"), turn % 180 ? {width: tr.video.height, height: tr.video.width} : {width: tr.video.width, height: tr.video.height}) : null;
     let shown = null;
@@ -529,11 +540,6 @@
       }
       return upright;
     };
-    const trak = file.getTrackById(tr.id), shift = (trak?.edts?.elst?.entries || []).find(e => e.media_time >= 0)?.media_time || 0;
-    const samples = [];
-    file.onSamples = (_, __, got) => { for (const x of got) samples.push(x); };
-    file.setExtractionOptions(tr.id, null, {nbSamples: 1e9}); file.start(); file.flush();
-    const ts = x => (x.cts - shift) / x.timescale;
     // decoded frames, oldest first: only the latest at or before the moment asked for is kept with those after it
     // (the browser's decoder stops giving frames while too many are held)
     const frames = [];
@@ -586,7 +592,11 @@
     const n = Math.max(1, Math.round(total * 48000)), ctx = new OfflineAudioContext(2, n, 48000);
     const dec = new OfflineAudioContext(2, 1, 48000), RATE = 200;
     let any = false;
-    const bufOf = async url => { const r = await fetch(url); if (!r.ok) throw new Error("a sound couldn't be fetched"); return dec.decodeAudioData(await r.arrayBuffer()); };
+    const bufs = new Map();   // (Phase 5) each file's sound decoded once, shared by the clips cut from it
+    const bufOf = url => {
+      if (!bufs.has(url)) bufs.set(url, (async () => { let r; try { r = await apiRaw(url); } catch { throw new Error("a sound couldn't be fetched"); } return dec.decodeAudioData(await r.arrayBuffer()); })());
+      return bufs.get(url);
+    };
     const play = (buf, from, dur, offset, gainAt) => {
       if (!(dur > 0.01) || from >= total) return;
       dur = Math.min(dur, total - from);
@@ -659,10 +669,13 @@
       sent += n;
     };
     // what each clip shows: its video's frames, its picture, or nothing (a card is drawn by drawAt)
-    const readers = new Map(), pics = new Map();
+    const readers = new Map(), pics = new Map(), sources = new Map();   // (sources: each video file's one reading, by its media id)
     const need = async c => {
       if (c.kind === "pic" && !pics.has(c.m)) pics.set(c.m, await loadImage(V().mediaUrl(id, c.m)));
-      if (V().moving(c) && !readers.has(c.id)) readers.set(c.id, await frameReader(V().mediaUrl(id, c.m)));
+      if (V().moving(c) && !readers.has(c.id)) {
+        if (!sources.has(c.m)) sources.set(c.m, videoSource(V().mediaUrl(id, c.m)));
+        readers.set(c.id, frameReader(await sources.get(c.m)));
+      }
     };
     const cv = Object.assign(document.createElement("canvas"), {width: W, height: H}), ctx = cv.getContext("2d");
     const t0 = Date.now();
@@ -677,6 +690,7 @@
           shown.set(it.c.id, it.c.kind === "pic" ? pics.get(it.c.m) : readers.has(it.c.id) ? await readers.get(it.c.id).frame(lt) : null);
         }
         for (const [cid, r] of readers) if (!live.some(it => it.c.id === cid) && lay.clips.find(it => it.c.id === cid)?.end < t) { r.close(); readers.delete(cid); }   // (done with)
+        for (const m of sources.keys()) if (!lay.clips.some(it => it.c.m === m && it.end >= t)) sources.delete(m);   // (a file no clip still to come uses: let go)
         V().drawAt(ctx, W, H, P, t, c => shown.get(c.id) || null);
         await enc.add(cv, f);
         if (enc.pendBytes >= PIECE) await flush();

@@ -293,17 +293,8 @@
   const loadKey = r => `${r.stance}|${r.with}|${r.outfit || ""}|${r.oseed || 0}|${r.age || ""}|${r.kid ? JSON.stringify(r.kid) : ""}|${r.wear ? JSON.stringify(r.wear) : ""}`;
   const AGES = ["Toddler", "Child", "Teen", "Adult", "Elder"];   // (G5: any of these; Scene draws from toddler up)
   const faceQuery = r => new URLSearchParams({outfit: r.outfit || "everyday", oseed: r.oseed || 0, pose: ""});   // (the outfit and seed, as Faces asks for them)
-  async function ready3d() {   // the very first time, the game's 3D files are read once (a few minutes)
-    const first = await api("/api/face3d/status?retry=1");
-    if (first.error) throw new Error(first.error);
-    for (let t0 = Date.now(), s = first; s.state !== "ready";) {
-      if (!S.open) throw new Error("");
-      if (Date.now() - t0 > 10 * 60e3) throw new Error("reading the game's 3D files is taking too long");
-      busy(`Reading the game's 3D files (the first time takes a few minutes)`, s.progress?.pct || 1);
-      await new Promise(r => setTimeout(r, 700));
-      s = await api("/api/face3d/status");
-      if (s.error) throw new Error(s.error);
-    }
+  async function ready3d() {   // the very first time, the game's 3D files are read once (a few minutes; D17: the page's one wait)
+    await face3dReady(() => S.open, s => busy(`Reading the game's 3D files (the first time takes a few minutes)`, s.progress?.pct || 1));
   }
   // who Scene can draw: as 3D faces can, and Sims who have died too (as ghosts, or as they were in life)
   const sceneAble = x => !!x && !x.gone && (x.species ? !x.dead : F3D_AGES.includes(x.age));
@@ -2587,7 +2578,7 @@
     let list = [];
     try { list = (await api("/api/studio/scenes")).scenes; } catch (e) { return toast(`Couldn't list the saved scenes: ${e.message.replace(/\.$/, "")}. Try again.`, true); }
     const hoodName = id => hoods.find(h => h.id === id)?.name || "another neighbourhood";
-    const when = t => new Date(t * 1000).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
+    const when = t => `${dayMonth(t)}, ${clock(t)}`;   // (D15: as the tracker writes dates and times)
     dialog("Open a scene", (list.length ? `<ul class="sc-list">` + list.map(s => s.error
         ? `<li class="sc-row bad"><span>${esc(s.error)}</span></li>`
         : `<li class="sc-row"><div><b>${esc(s.name)}</b><small>${esc(s.who.join(", ") || "No Sims")}${s.sims > s.who.length ? ` and ${s.sims - s.who.length} more` : ""}`
@@ -3757,11 +3748,8 @@
     if (SND.bufs.has(src)) return SND.bufs.get(src);
     const p = (async () => {
       let r;
-      try { r = await fetch(soundUrl(src)); } catch { throw new Error("the tracker isn't answering"); }
-      if ((r.headers.get("Content-Type") || "").startsWith("application/json") || !r.ok) {
-        const j = await r.json().catch(() => ({}));
-        throw new Error(String(j.error || "the tracker didn't send it").replace(/^Couldn't play that sound: /, "").replace(/\. Try again\.$|\.$/, ""));
-      }
+      try { r = await apiRaw(soundUrl(src)); }   // (D14)
+      catch (e) { throw new Error(String(e.message).replace(/^The tracker isn't answering.*$/, "the tracker isn't answering").replace(/^Couldn't play that sound: /, "").replace(/\. Try again\.$|\.$/, "")); }
       try { return await audioCtx().decodeAudioData(await r.arrayBuffer()); }
       catch { throw new Error("this window can't play that kind of sound"); }
     })();
@@ -4363,7 +4351,7 @@
     }
     return out.sort((a, b) => (b.box[2] - b.box[0]) * (b.box[3] - b.box[1]) - (a.box[2] - a.box[0]) * (a.box[3] - a.box[1]));
   }
-  const why = (e, dflt = "the tracker didn't answer") => lc(String(e?.message || dflt)).replace(/[.?!]+$/, "");   // (a reason after "Couldn't X: ")
+  const why = (e, dflt = "the tracker didn't answer") => errWhy(e) || dflt;   // (a reason after "Couldn't X: "; D13: the page's own wording)
   const b64 = (s, T) => { const b = Uint8Array.from(atob(s), c => c.charCodeAt(0)); return new T(b.buffer, 0, b.byteLength / T.BYTES_PER_ELEMENT); };
   // a head drawn front on in software (no 3D context): its own axes, x across, y to the front, z up; each point's
   // place in the picture, and whether it can be seen
@@ -6166,7 +6154,7 @@
             + `<div class="sc-mtsfiles" role="group" aria-label="Downloads on the page">${st.page.files.map(f => `<label><input type="checkbox" data-mts-file="${f.file}"${st.pick.has(f.file) ? " checked" : ""}> ${esc(f.name)}</label>`).join("")}</div>`
             + `<div class="sc-tools"><button type="button" class="btn small primary" id="scMtsGo" title="Downloads, unpacks and checks it; nothing changes yet"${st.pick.size && !st.busy ? "" : " disabled"}>Get it ready</button></div>`;
         }
-        if (run) h += progHtml(j.progress != null ? j.progress * 100 : null, j.text || "Working");   // (the job counts 0-1, as the Custom content page reads it)
+        if (run) h += progOfHtml(j.progress, j.text || "Working", true);   // (the job counts 0-1, as the Custom content page reads it)
         if (j?.state === "error") h += bad(j.error || "Couldn't get it ready. Try again.");
         if (ready) {
           const list = files(j);
@@ -6357,13 +6345,13 @@
           const mrun = st.mjob?.state === "running";
           h += `<p class="hint">Comparing pictures needs a picture-matching model on this PC (SigLIP 2 by Google, Apache 2.0; ${st.mb || 107} MB, from the tracker's own GitHub, once).</p>`
             + `<div class="sc-tools"><button type="button" class="btn small" id="scOnModel"${mrun ? " disabled" : ""}>Get the model</button></div>`
-            + (mrun ? progHtml(st.mjob.progress != null ? st.mjob.progress * 100 : null, "Downloading the picture-matching model") : "")
+            + (mrun ? progOfHtml(st.mjob.progress, "Downloading the picture-matching model", true) : "")
             + (st.mjob?.state === "error" ? bad(st.mjob.error) : "");
         }
         h += `<div class="sc-tools"><button type="button" class="btn small" id="scOnRead"${run ? " disabled" : ""}>${st.items.some(x => !x.site) ? "Look for newer ones" : "Look on Mod The Sims"}</button>`
           + `<button type="button" class="btn small" id="scOnElse"${run ? " disabled" : ""} title="${kind === "clothes" ? "LeeFish, the Internet Archive and Around the Sims 2" : "LeeFish and the Internet Archive"}: links only">Look in other places too</button>`
           + (run ? `<button type="button" class="btn small" id="scOnStop">Stop</button>` : "") + `</div>`;
-        if (run) h += progHtml(j.progress != null ? j.progress * 100 : null, j.text || "Working");
+        if (run) h += progOfHtml(j.progress, j.text || "Working", true);
         if (j?.state === "error") h += bad(j.error);
         if (j?.state === "done" && j.notes?.length) h += `<p class="hint">${esc(j.notes.join(" "))}</p>`;
         const list = st.ranked || (st.model ? [] : st.items);
@@ -6383,7 +6371,7 @@
         const n = Math.min(TRY_COUNT, mtsOnly().length);
         if (!j || j.state === "idle") return h + `<p class="hint">Gets the closest ${n} from Mod The Sims into a holding folder (not the game), checks them and puts each on them here.</p>`
           + `<div class="sc-tools"><button type="button" class="btn small" id="scOnTry">Try the closest ${n} on them</button></div>`;
-        if (j.state === "running") return h + progHtml(j.progress != null ? j.progress * 100 : null, j.text || "Working");
+        if (j.state === "running") return h + progOfHtml(j.progress, j.text || "Working", true);
         if (j.state === "error") return h + bad(j.error) + `<div class="sc-tools"><button type="button" class="btn small" id="scOnTry">Try again</button></div>`;
         const out = (j.items || []).map(it => {
           const best = (st.tried || []).filter(x => x.n === it.n).sort((a, b) => b.score - a.score)[0];
@@ -9838,6 +9826,20 @@
   // (0.60) the same through the capture helper (GVHMR on the graphics card), as the dialog's Use the capture helper
   // does it: opts.helperId (a kept video's id), opts.still (the camera stood still), opts.pins and opts.cuts (as above:
   // seconds into the part, and into the video). For the Golden run's comparison of the two.
+  // (Phase 5, D17) a capture helper job, waited for: its result, or null once stillWanted() is false (the job is
+  // stopped). An error the helper reports has .helper set; limit (ms) stops a job that runs too long.
+  async function helperWait(job, stillWanted = () => true, onStatus = null, limit = 0) {
+    const t0 = performance.now(), stop = () => api("/api/studio/helper/cancel", {job}).catch(() => {});
+    for (;;) {
+      if (!stillWanted()) { stop(); return null; }
+      await new Promise(r => setTimeout(r, 1000));
+      const s = await api(`/api/studio/helper/status?job=${encodeURIComponent(job)}`);
+      if (s.state === "error") throw Object.assign(new Error(s.error || "it stopped"), {helper: true});
+      onStatus?.(s);
+      if (s.state === "done") return s.result;
+      if (limit && performance.now() - t0 > limit) { stop(); throw new Error("the capture helper took over 30 minutes"); }
+    }
+  }
   async function helperBench(a, url, from, dur, opts) {
     const v = document.createElement("video");
     v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
@@ -9846,14 +9848,9 @@
     const pins = (opts.pins || []).filter(p => (p.who || 0) === Math.min(...opts.pins.map(q => q.who || 0))).map(p => ({t: Math.round(p.t * 1000) / 1000, x: p.x, y: p.y}));
     const cutsIn = (opts.cuts || []).filter(c => c > from && c < to).map(c => Math.round((c - from) * 1000) / 1000);
     const st = await api("/api/studio/helper/start", {id: opts.helperId, from, length: dur, still: !!opts.still, ...(pins.length ? {picks: pins, cuts: cutsIn} : {})});
-    let res = null;
-    for (;;) {
-      await new Promise(r => setTimeout(r, 1000));
-      const s2 = await api(`/api/studio/helper/status?job=${encodeURIComponent(st.job)}`);
-      if (s2.state === "error") throw new Error("the capture helper: " + (s2.error || "it stopped"));
-      if (s2.state === "done") { res = s2.result; break; }
-      if (performance.now() - t0 > 30 * 60000) { api("/api/studio/helper/cancel", {job: st.job}).catch(() => {}); throw new Error("the capture helper took over 30 minutes"); }
-    }
+    let res;
+    try { res = await helperWait(st.job, undefined, null, 30 * 60000); }
+    catch (e) { throw e.helper ? new Error("the capture helper: " + e.message) : e; }
     const n = Math.max(2, Math.min(MOTION_MAX * MOTION_FPS, Math.floor(dur / step + 1e-6) + 1));
     const pick = k => res.frames[Math.min(res.frames.length - 1, Math.round(k * step * res.fps))];
     const f = Array.from({length: n}, (_, k) => { const r2 = pick(k); return {w: r2.w, img: r2.img || null, id: 0}; });
@@ -10540,16 +10537,9 @@
           const hc = cuts.filter(c => c > f0 && c < to).map(c => Math.round((c - f0) * 1000) / 1000);
           try { st = await api("/api/studio/helper/start", {id: srcId, from: Math.round(f0 * 1000) / 1000, length: Math.round((to - f0) * 1000) / 1000, still, ...(hp.length ? {picks: hp, cuts: hc} : {})}); helperPick = lead; }
           catch (e) { if (srcFile && /isn't there any more/.test(e.message || "")) srcId = ""; throw e; }   // (the tracker no longer keeps it: sent again next time)
-          let res = null;
-          const stop = () => api("/api/studio/helper/cancel", {job: st.job}).catch(() => {});
-          while (true) {
-            if (job.off || !mine()) { stop(); return done(); }   // (the dialog closed, or another search began: the helper stops too)
-            await new Promise(r => setTimeout(r, 1000));
-            const s2 = await api(`/api/studio/helper/status?job=${encodeURIComponent(st.job)}`);
-            if (s2.state === "error") return done(`Couldn't use the capture helper: ${lc(s2.error || "it stopped").replace(/\.$/, "")}. Try again, or use Find the people.`);
-            prog.textContent = `The capture helper: ${s2.progress}%, ${s2.what}.`;
-            if (s2.state === "done") { res = s2.result; break; }
-          }
+          let res;   // (the dialog closed, or another search began: the helper stops too)
+          try { res = await helperWait(st.job, () => !job.off && mine(), s2 => { prog.textContent = `The capture helper: ${s2.progress}%, ${s2.what}.`; }); }
+          catch (e) { if (e.helper) return done(`Couldn't use the capture helper: ${lc(e.message).replace(/\.$/, "")}. Try again, or use Find the people.`); throw e; }
           if (!res || job.off || !mine()) return done();
           // (its frames, one per frame of the video, read at Studio's own rate and speed)
           step = speed / MOTION_FPS; from = f0;

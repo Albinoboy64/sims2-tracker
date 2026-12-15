@@ -224,10 +224,7 @@
   };
   const secs = s => `${+(+s).toFixed(1)} s`;
   const joinText = j => !j || j.k === "cut" ? "Cut" : `${JOIN_NAME[j.k] || "Cross-fade"}, ${LEN_NAME[j.d] || secs(j.d)}`;
-  const why = (e, what) => {
-    if (typeof errWhy === "function") return errWhy(e, what);
-    return String(e?.message || e || "").replace(/[.\s]*$/, "");
-  };
+  const why = (e, what) => errWhy(e, what);   // (D13: the page's own wording of a reason)
   const couldntDo = (what, e) => `Couldn't ${what}: ${why(e, what) || "the tracker didn't say why"}. Try again.`;
   const esc2 = s => (typeof esc === "function" ? esc(s) : String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`));
   const hex8 = () => [...crypto.getRandomValues(new Uint8Array(4))].map(b => b.toString(16).padStart(2, "0")).join("");
@@ -1181,7 +1178,7 @@
   async function openDialog() {
     let vids;
     try { vids = await list(); } catch (e) { return toast(couldntDo("list your videos", e), true); }
-    const when = at => at ? new Date(at * 1000).toLocaleDateString("en-GB", {day: "numeric", month: "short"}) : "";
+    const when = at => at ? dayMonth(at) : "";
     dlg("Open a video", (vids.length ? `<ul class="sc-list ve-vlist">${vids.map(v => `<li class="sc-row"><div><b>${esc2(v.name || "Untitled video")}</b><small>${v.clips === 1 ? "1 clip" : `${v.clips} clips`} · ${tm(v.dur)} · ${when(v.at)}${v.file ? " · made" : ""}</small></div>`
       + (v.id === V.id ? `<span class="hint">Open now</span>` : `<button type="button" class="btn small" data-ve-open="${v.id}">Open</button>`)
       + `<button type="button" class="btn small" data-ve-share="${v.id}" title="One file to send to a friend with the tracker">Share</button></li>`).join("")}</ul>` : `<p class="hint">No videos yet.</p>`)
@@ -1231,7 +1228,7 @@
     body.dataset.tab = tab;
     body.innerHTML = `<p class="hint">Loading…</p>`;
     const still = () => body.isConnected && body.dataset.tab === tab;
-    const when = at => at ? new Date((at > 1e11 ? at / 1000 : at) * 1000).toLocaleDateString("en-GB", {day: "numeric", month: "short"}) : "";
+    const when = at => at ? dayMonth(at > 1e11 ? at / 1000 : at) : "";
     if (tab === "scenes") {
       let got;
       try { got = (await api("/api/studio/scenes")).scenes || []; } catch (e) { if (still()) body.innerHTML = `<p class="sc-err">${esc2(couldntDo("list your saved scenes", e))}</p>`; return; }

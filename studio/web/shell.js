@@ -58,8 +58,8 @@
                    made: "Made items to send to a friend who also has the tracker. Their tracker makes them again from their own game.",
                    video: "A video project to send to a friend who also has the tracker.",
                    all: "One file with all your Studio work, for moving to another PC or keeping safe."};
-  // "2026-12-13" -> "13 Dec 2026" (anything else as it is)
-  const shDate = d => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(d)); return m ? `${+m[3]} ${"Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[+m[2] - 1] || m[2]} ${m[1]}` : String(d); };
+  // "2026-12-13" -> the date written as the tracker writes dates (vDate, D15); anything else as it is
+  const shDate = d => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(d)); return m ? vDate(new Date(+m[1], +m[2] - 1, +m[3]).getTime() / 1000) : String(d); };
   Studio.share = async (kind, ids = [], made = [], hood = "") => {
     let plan;
     try { plan = await api("/api/studio/share/plan", {kind, ids, made, ...(hood ? {hood} : {})}); } catch (e) { return toast(`Couldn't get it ready to share: ${shWhy(e)}. Try again.`, true); }

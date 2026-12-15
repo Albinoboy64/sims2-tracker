@@ -2157,6 +2157,17 @@ async function api(path, body) {
   if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), {status: r.status, body: j});
   return j;
 }
+/* (Phase 5, D14) a file from the tracker (a picture, a sound, a video, a spreadsheet), not JSON: the Response, after the
+   same checks as api(). A refusal comes as JSON with its reason, which becomes the error, as with api(). */
+async function apiRaw(path) {
+  let r;
+  try { r = await fetch(path); } catch { throw new Error("The tracker isn't answering. Is it still open?"); }
+  if (!r.ok || (r.headers.get("Content-Type") || "").startsWith("application/json")) {
+    const j = await r.clone().json().catch(() => null);
+    if (!r.ok || j?.error) throw Object.assign(new Error(j?.error || r.statusText || "the tracker didn't send it"), {status: r.status, body: j || {}});
+  }
+  return r;
+}
 /* "Couldn't save: <reason>. Try again." (the words rule for errors). The reason starts lower case (names such as
    Windows or GitHub keep their capital), and one the server already worded "Couldn't <the same>: " isn't said twice. */
 const NAMES_START = /^(Windows|GitHub|Mod The Sims|Steam|The Sims|Sims|Studio|Legacy|Ultimate|TS2|Extender|Downloads|Live|Edge|OneDrive|Excel|SimPE|Body Shop|Maxis|Neighborhoods|EA|I)\b/;
@@ -2169,6 +2180,7 @@ function errWhy(e, what = "") {
 }
 /* A reason that already says "Couldn't …" in other words is shown as it is (not "Couldn't X: couldn't Y"), and a
    reason that already asks to try again doesn't get a second "Try again". */
+const CLOSE_FIRST = "Close The Sims 2 first";   // (D13: one wording for a job that waits for the game to close)
 const couldnt = (what, e) => {
   const why = errWhy(e, what), again = /\btry again\b/i.test(why) ? "" : " Try again.";
   if (/^couldn.t /i.test(why)) return `C${why.slice(1)}.${again}`;
@@ -3251,6 +3263,14 @@ function progHtml(pct, text, cls = "") {
   return `<div class="prog${known ? "" : " busy"} ${cls}" role="progressbar" aria-valuemin="0" aria-valuemax="100"${known ? ` aria-valuenow="${p}"` : ""} aria-label="${esc(text || "Working")}">`
     + `<div class="track"><div class="fill" style="width:${known ? p : 35}%"></div></div><small>${esc(text || "Working…")}${known ? ` · ${p}%` : ""}</small></div>`;
 }
+/* (Phase 5, D12) a progress answer from the tracker, whichever shape its job gives: {pct, text}, {pct, message} (the
+   save scan), a fraction 0-1 with its own text (frac: true), or a bare percentage. -> {pct (0-100 or null), text}. */
+function progOf(p, text = "", frac = false) {
+  if (p == null) return {pct: null, text};
+  if (typeof p === "number") return {pct: frac ? p * 100 : p, text};
+  return {pct: p.pct ?? (p.progress != null ? p.progress * 100 : null), text: p.text || p.message || text};
+}
+const progOfHtml = (p, text, frac, cls) => { const g = progOf(p, text, frac); return progHtml(g.pct, g.text, cls); };
 /* The one "loading" look for panels: a moving bar with what is being fetched. */
 const loadingHtml = (what = "Loading") => progHtml(null, what + "…", "loading");
 /* While a slow request runs, ask the tracker how far it has got (App.progress on the server) and show it in el. */
@@ -3263,7 +3283,7 @@ async function withProgress(key, el, first, promise, onBar) {   // el: an elemen
     while (!done) {
       await new Promise(r => setTimeout(r, 400));
       if (done) break;
-      try { const p = (await api(`/api/progress?key=${encodeURIComponent(key)}`)).progress; if (p && !done) bar(progHtml(p.pct, p.text)); } catch { /* keep the last bar */ }
+      try { const p = (await api(`/api/progress?key=${encodeURIComponent(key)}`)).progress; if (p && !done) bar(progOfHtml(p)); } catch { /* keep the last bar */ }
     }
   };
   tick();
@@ -3660,7 +3680,7 @@ function kindWhy(k, {live, maxis, busy}) {
   if (!live) return "Not in your game right now";
   if (k === "maxis" && !maxis) return "Only for neighbourhoods that came with the game";
   if (busy) return "Another change is running";
-  if (k !== "backup" && gameOpen) return "Close The Sims 2 first";
+  if (k !== "backup" && gameOpen) return CLOSE_FIRST;
   return "";
 }
 /* A Fresh Maxis Start for a neighbourhood that's only stored (nothing in the game to store first). */
@@ -3836,7 +3856,7 @@ function showWelcome(progress) {
   const games = instances.filter(i => i.available);
   const where = games.map(i => `<li><b>${esc(i.label || "The Sims 2")}</b>${i.edition ? ` (${esc(i.edition)})` : ""}<br><code>${esc(i.path)}\\Neighborhoods</code></li>`).join("");
   const m = $("#main"), html = `<div class="welcome"><h2>Welcome to Sims 2 Tracker</h2>`
-    + (busy ? progHtml(progress.pct ?? null, progress.message || "Looking for your Sims 2 games…") + `<p>The first time takes a moment for each neighbourhood.</p>`
+    + (busy ? progOfHtml(progress, "Looking for your Sims 2 games…") + `<p>The first time takes a moment for each neighbourhood.</p>`
     : games.length ? `<p>Found your game. The tracker is watching:</p><ul class="welcome-where">${where}</ul>
       <p>There are no saved neighbourhoods there yet. Start The Sims 2, open a neighbourhood (Pleasantview, for example), play for a moment and <b>save</b>. It appears here a few seconds after the game finishes saving.</p>
       <p class="hint">Saves somewhere else? <button class="btn small" data-act="add-loc">Add a Sims 2 folder…</button></p>`
@@ -3974,7 +3994,7 @@ function setStatus() {
   const live = data.status === "live";
   if (progress && progress.busy) {
     $("#dot").className = "dot busy";   // the dot only pulses while the tracker is working
-    $("#status").innerHTML = progHtml(progress.pct ?? null, progress.message);
+    $("#status").innerHTML = progOfHtml(progress);
     return;
   }
   $("#dot").className = "dot" + (live ? "" : " idle");
@@ -5825,7 +5845,7 @@ function ccUpdatesHtml() {
   const links = Object.values(ccSrc.sources).filter(e => e.page);
   const u = ccSrc.update;
   let out = links.length || ccCheck ? `<div class="cc-updates" id="ccUpd"><button class="btn small" data-cc-check>Check for updates</button> <small class="hint">${links.length ? `${new Set(links.map(e => e.page)).size} Mod The Sims page${new Set(links.map(e => e.page)).size === 1 ? "" : "s"} linked. Only checked when you press this.` : ""}</small>` : "";
-  if (u.state === "running") out += progHtml(u.progress != null ? u.progress * 100 : null, u.text || "Getting the update ready");
+  if (u.state === "running") out += progOfHtml(u.progress, u.text || "Getting the update ready", true);
   if (u.state === "error") out += `<p class="cc-bad">⚠ ${esc(u.error)}</p>`;
   if (ccCheck) {
     out += ccCheck.updates.length ? `<ul class="cc-up-list">` + ccCheck.updates.map(x => `<li><b><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a></b>: ${esc(x.new.map(f => f.name).join(", "))} <button class="btn small" data-cc-update="${x.page}">Update</button></li>`).join("") + `</ul>`
@@ -6964,7 +6984,7 @@ async function lotStrip(id) {
   const pics = (await lotPics(id)).slice().reverse(), el = $("#mapStrip");
   if (!el || MAP.sel !== id || pics.length < 2) return;
   el.innerHTML = `<h3>How it changed</h3><div class="strip">` + pics.map(p => `<button data-strip="${esc(p.from)}" aria-pressed="${p.from === "now"}" title="${esc(p.from === "now" ? "Now" : when(p.at))}">`
-    + `<img src="${lotPicUrl(id, p.from)}" alt="" loading="lazy"><small>${esc(p.from === "now" ? "Now" : new Date(p.at * 1000).toLocaleDateString([], {day: "numeric", month: "short"}))}</small></button>`).join("") + `</div>`;
+    + `<img src="${lotPicUrl(id, p.from)}" alt="" loading="lazy"><small>${esc(p.from === "now" ? "Now" : dayMonth(p.at))}</small></button>`).join("") + `</div>`;
 }
 $("#mapSide").addEventListener("click", e => {
   const t = e.target;
@@ -7893,23 +7913,13 @@ async function f3dLoad(A, B) {
   let done = false;
   const poll = (async () => {   // the server says how far it has got while it works
     while (!done) {
-      try { const s = await api("/api/face3d/status"); if (s.error) throw new Error(s.error); if (s.progress && !done) show(s.progress.pct, s.progress.text); } catch (e) { if (e.message) st.err = e.message; }
+      try { const s = await api("/api/face3d/status"); if (s.error) throw new Error(s.error); if (s.progress && !done) { const g = progOf(s.progress); show(g.pct, g.text); } } catch (e) { if (e.message) st.err = e.message; }
       await new Promise(r => setTimeout(r, 400));
     }
   })();
   try {
-    const first = await api("/api/face3d/status?retry=1");
-    if (first.error) throw new Error(first.error);
     // the very first time, wait for the game's 3D files to be read: up to 10 minutes, and only while it's on screen
-    st.firstUse = first.state !== "ready";
-    for (let t0 = Date.now(); first.state !== "ready";) {
-      if (panel?.f3d !== st) throw new Error("");
-      if (Date.now() - t0 > 10 * 60e3) throw new Error("reading the game's 3D files is taking too long");
-      const s = await api("/api/face3d/status");
-      if (s.error) throw new Error(s.error);
-      if (s.state === "ready") break;
-      await new Promise(r => setTimeout(r, 700));
-    }
+    st.firstUse = (await face3dReady(() => panel?.f3d === st)).state !== "ready";
     const men = A.gender === "Male" && B.gender === "Male";
     const pin = st.firstborn ? "" : f3dPinParam(st, A, B);
     // a hairstyle belongs to a girl's or a boy's styles: with one chosen, Another child keeps the same girl or boy
@@ -8013,6 +8023,22 @@ function renderFacesPanel() {
   } else if (!st.busy && !st.msg) facesLoad(people);
   if (st.busy) f3dBar(st.pct || 0, st.text || "");
 }
+/* (Phase 5, D17) wait until the game's 3D files are read: the first time takes a few minutes, at most 10. Faces,
+   Babies, Scene and Make for the game all wait here. stillWanted() false stops quietly (an error with no words);
+   onStatus(s) is called with each answer while waiting. Returns the first answer (firstUse: its state isn't ready). */
+async function face3dReady(stillWanted = () => true, onStatus = null) {
+  const first = await api("/api/face3d/status?retry=1");
+  if (first.error) throw new Error(first.error);
+  for (let t0 = Date.now(), s = first; s.state !== "ready";) {
+    if (!stillWanted()) throw new Error("");
+    if (Date.now() - t0 > 10 * 60e3) throw new Error("reading the game's 3D files is taking too long");
+    onStatus?.(s);
+    await new Promise(r => setTimeout(r, 700));
+    s = await api("/api/face3d/status");
+    if (s.error) throw new Error(s.error);
+  }
+  return first;
+}
 async function facesLoad(who) {   // who: the Sims (or pets) shown, in order
   const st = panel.f3d;
   if (st.busy) return;
@@ -8020,17 +8046,7 @@ async function facesLoad(who) {   // who: the Sims (or pets) shown, in order
   const show = (pct, text) => { st.pct = pct; st.text = text; if (panel?.f3d === st) f3dBar(pct, text); };
   show(1, "Starting");
   try {
-    const first = await api("/api/face3d/status?retry=1");
-    if (first.error) throw new Error(first.error);
-    st.firstUse = first.state !== "ready";
-    for (let t0 = Date.now(), s = first; s.state !== "ready";) {   // the very first time: the game's 3D files are read once
-      if (panel?.f3d !== st) throw new Error("");
-      if (Date.now() - t0 > 10 * 60e3) throw new Error("reading the game's 3D files is taking too long");
-      await new Promise(r => setTimeout(r, 700));
-      s = await api("/api/face3d/status");
-      if (s.error) throw new Error(s.error);
-      if (s.progress) show(s.progress.pct, s.progress.text);
-    }
+    st.firstUse = (await face3dReady(() => panel?.f3d === st, s => { if (s.progress) { const g = progOf(s.progress); show(g.pct, g.text); } })).state !== "ready";   // the very first time: the game's 3D files are read once
     const q = new URLSearchParams({outfit: st.outfit || "everyday", oseed: st.oseed || 0, pose: st.pose || ""});
     const faces = [];
     for (const [i, x] of who.entries()) {
@@ -9655,7 +9671,7 @@ async function oldCopies() {
   if (d.open) d.close();
   let st = {copies: []};
   try { st = await api("/api/oldcopies", {hood: current, action: "status"}); } catch { /* shown empty */ }
-  const fmt = t => new Date(t * 1000).toLocaleDateString([], {day: "numeric", month: "short", year: "numeric"});
+  const fmt = vDate;
   d.innerHTML = `<form method="dialog"><button class="x" type="submit" aria-label="Close" title="Close (Esc)" style="float:right">×</button><h2 id="askTitle">History from old saves you kept</h2><div class="ask-body">`
     + `<p style="margin-top:0">Played ${esc(data.name)} before the tracker? If you kept copies of it (a copied neighbourhood or Neighborhoods folder, or a zip), the tracker can read them to fill in what happened before it started: the Timeline with real dates, earlier points on the Stats charts, and earlier steps on the map's time slider.</p>`
     + `<p class="hint">Choose the folder they're in (the tracker looks inside, for folders and zips) or a single zip. Copies are only read, never changed. Each copy is dated by when it was made${st.start ? `, and only copies from before ${esc(fmt(st.start))} (when the tracker started) are used` : ""}. Reading copies again replaces what was read before.</p>`
@@ -10803,7 +10819,9 @@ function ask({title, html, ok, no, danger, input, mustType, blocked, info}) {
 let verData = null, verTimer = null, verJobTimer = null, verResult = null, verReopen = null, verJobFails = 0;
 const verOpenBk = new Set(), verSeenHome = new Set();   // which backup lists are open, and which neighbourhoods have been shown
 const vSize = n => !n ? "" : n > 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
-const vDate = t => new Date(t * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"});
+// (Phase 5, D15) dates on screen, in the PC's own way of writing them, the same in the tracker and Studio
+const vDate = t => new Date(t * 1000).toLocaleDateString([], {day: "numeric", month: "short", year: "numeric"});
+const dayMonth = t => new Date(t * 1000).toLocaleDateString([], {day: "numeric", month: "short"});
 function verMeta(sm, saved = true) {
   return [sm?.households != null ? `${sm.households} household${sm.households === 1 ? "" : "s"}` : "",
           sm?.sims != null ? `${sm.sims} Sims` : "", saved && sm?.saved ? `last saved ${when(sm.saved)}` : ""].filter(Boolean).join(" · ");
@@ -10943,7 +10961,7 @@ function verHoodHtml(h, r) {
     : `<div class="ver-card gone-card"><b>Nothing in your game right now.</b><p class="hint">${h.maxis
         ? `Get a brand-new ${esc(h.hood)}, as it came with the game, or put a stored version back below.`
         : "Put a stored version back below to play it again."}</p>`
-      + (h.maxis ? `<div class="kind-grid">${kindHtml("maxis", `data-ver-act="maxis-fresh" data-home="${esc(h.home)}"`, {why: locked ? (r.game ? "Close The Sims 2 first" : "Another change is running") : "",
+      + (h.maxis ? `<div class="kind-grid">${kindHtml("maxis", `data-ver-act="maxis-fresh" data-home="${esc(h.home)}"`, {why: locked ? (r.game ? CLOSE_FIRST : "Another change is running") : "",
           what: "Copies a brand-new one into your game, as it came with the game.", game: "Your stored versions aren't changed", fx: "ok"})}</div>` : "") + `</div>`;
   html += `<h3 class="sec">Stored in the tracker <span class="count">${h.stored.length}</span></h3>`;
   html += h.stored.length ? `<p class="hint ver-stored-note">Waiting safely in the tracker. Choose <b>▶ Switch to…</b> to play one; the version in your game is stored in its place.</p>` + h.stored.map(v => verCard(h, v, false, locked)).join("")
@@ -10981,7 +10999,7 @@ function verCard(h, v, live, locked) {
   const meta = live ? verMeta(v.summary) : [verMeta(v.summary, false), vSize(v.size)].filter(Boolean).join(" · ");
   const canCheck = live && h.home === current;
   const why = k => k === "backup" ? (v.busy ? "A backup is being made" : r_jobRunning() ? "Another change is running" : "")
-    : kindWhy(k, {live: true, maxis: h.maxis, busy: r_jobRunning()}) || (verData?.game ? "Close The Sims 2 first" : "");
+    : kindWhy(k, {live: true, maxis: h.maxis, busy: r_jobRunning()}) || (verData?.game ? CLOSE_FIRST : "");
   const btns = live
     ? `<div class="kind-q" style="flex-basis:100%">What would you like to do with it?</div><div class="kind-grid" style="flex-basis:100%">`
       + ["backup", "version", "maxis"].map(k => kindHtml(k, `data-ver-act="${{backup: "backup-live", version: "newver", maxis: "maxis"}[k]}" data-key="${esc(v.key)}"`,
@@ -11108,7 +11126,7 @@ async function verAction(btn) {
   const act = btn.dataset.verAct, key = btn.dataset.key, {h, v, live} = verFind(key);
   const hoodName = h ? esc(h.hood) : "this neighbourhood";
   if (!v) return;
-  const today = new Date().toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"});
+  const today = vDate(Date.now() / 1000);
   if (act === "backup-live") {
     try {
       let r = await api(`/api/backup/${encodeURIComponent(key)}`, {});
@@ -12571,11 +12589,10 @@ function renderRotationPanel() {
    ("Round 12"), or a rotation spreadsheet, which can bring the household order too (rotimport.py). Nothing
    changes until you choose what to use. */
 let roundFound = null;   // {hood, source, ...what was found}
-const longDate = t => new Date(t * 1000).toLocaleDateString([], {day: "numeric", month: "short", year: "numeric"});
 function roundNumberHtml(r) {
   const rd = r.round || {}, set = data.prefs?.round_set, f = roundFound?.hood === current ? roundFound : null;
   let html = `<h3 class="sec">Round number</h3><p class="hint" style="margin-top:0">${set
-    ? `You set the round number on ${esc(longDate(set.at))}. <button class="btn link small" id="roundReset" type="button">Count from when the tracker started</button>`
+    ? `You set the round number on ${esc(vDate(set.at))}. <button class="btn link small" id="roundReset" type="button">Count from when the tracker started</button>`
     : "Counted from the first household the tracker saw you play. Further along than that? Say which round this is."}</p>`
     + (r.pattern && r.pattern.verdict !== "unknown" ? patternHtml(r) : "")
     + `<div class="turn-box"><label for="roundNum">${rd.complete ? "The round just finished is round" : "This is round"}</label> `
@@ -12589,7 +12606,7 @@ function roundNumberHtml(r) {
     html += !f.found.length
       ? `<p class="hint">Couldn't find a round number in this neighbourhood's stories, photo albums, captions or your notes. Type it in above instead.</p>`
       : `<div class="away-box"><p style="margin-top:0">Found in the save:</p><ul class="hint" style="color:var(--ink)">` + f.found.map(x =>
-        `<li><b>Round ${x.n}</b>, in ${esc(x.where)}${x.when ? ` (${esc(longDate(x.when))})` : ""}: “${esc(x.text)}” `
+        `<li><b>Round ${x.n}</b>, in ${esc(x.where)}${x.when ? ` (${esc(vDate(x.when))})` : ""}: “${esc(x.text)}” `
         + `<button class="btn small" data-round-use="${x.n}" type="button">Use round ${x.n}</button></li>`).join("")
         + `</ul><p class="hint" style="margin-bottom:0">The highest is first, as rounds only go up. Pick the one that's this round.</p></div>`;
   }
@@ -12602,7 +12619,7 @@ function daysBeforeHtml(r, list) {
   if (!b) return `<h3 class="sec">Before the tracker</h3><p class="hint" style="margin-top:0">The game doesn't keep how long you play, so time before the tracker can't be read from a save. Sim days can, from copies you kept: ${more}.</p>`;
   const rows = list.map(({f}) => ({f, x: b.fams[f.id] || {days: 0, turns: 0}}));
   const max = Math.max(1, ...rows.map(y => y.x.days));
-  return `<h3 class="sec">Before the tracker</h3><p class="hint" style="margin-top:0">Sim days played from ${esc(longDate(b.from))} to ${esc(longDate(b.to))}, from ${b.copies} old save${b.copies === 1 ? "" : "s"} you kept.</p>`
+  return `<h3 class="sec">Before the tracker</h3><p class="hint" style="margin-top:0">Sim days played from ${esc(vDate(b.from))} to ${esc(vDate(b.to))}, from ${b.copies} old save${b.copies === 1 ? "" : "s"} you kept.</p>`
     + `<div class="bars" style="grid-template-columns:max-content 1fr max-content">` + rows.map(({f, x}) =>
       `<span class="lbl">${esc(f.name)}</span><span class="bar" title="${esc(f.name)}: ${daysTxt(x.days)} before the tracker"><i style="width:${x.days / max * 100}%;background:var(--s3)"></i></span>`
       + `<span class="val">${x.days}</span>`).join("") + `</div>`
@@ -13913,8 +13930,7 @@ $("#exportMenu").addEventListener("click", e => { if (e.target.closest("a")) set
 /* A spreadsheet from the tracker, fetched first: if the tracker can't make it, a message says why and the page stays. */
 async function downloadFile(url, what) {
   try {
-    const r = await fetch(url);
-    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || r.statusText || "the tracker didn't answer"); }
+    const r = await apiRaw(url);
     const blob = await r.blob(), name = (/filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") || "") || [])[1] || "Sims 2 Tracker.xlsx";
     const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(blob), download: name});
     document.body.appendChild(a); a.click(); a.remove();
@@ -14331,13 +14347,12 @@ async function todayHealth() {
     const label = i => i === 0 || i === cols.length - 1 || i % 4 === 0;
     html += `<div class="health-strip" style="--cols:${cols.length}" role="img" aria-label="The last ${cols.length} saves. ${esc(say)}.">`
       + HEALTH_PARTS.map(([k, name]) => `<span class="rn">${name}</span>` + cols.map(c => `<i class="c ${c.st[k].state}" title="${esc(`${dayName(c.at)}, ${clock(c.at)}: ${c.st[k].text}`)}"></i>`).join("")).join("")
-      + `<span></span>` + cols.map((c, i) => `<span class="d">${label(i) ? esc(shortDay(c.at)) : ""}</span>`).join("") + `</div>`
+      + `<span></span>` + cols.map((c, i) => `<span class="d">${label(i) ? esc(dayMonth(c.at)) : ""}</span>`).join("") + `</div>`
       + `<p class="health-key hint"><span><i class="c ok"></i>Clear</span><span><i class="c look"></i>Something to look at</span><span><i class="c bad"></i>A problem</span><span><i class="c none"></i>Not checked then</span></p>`;
   } else html += `<p class="hint">Each save adds a column here, so you can see how the neighbourhood is doing over time.</p>`;
   box.innerHTML = html;
   box.hidden = false;
 }
-const shortDay = t => new Date(t * 1000).toLocaleDateString([], {day: "numeric", month: "short"});
 $("#dBody").addEventListener("click", e => {
   const b = e.target.closest("[data-health-open]");
   if (!b) return;

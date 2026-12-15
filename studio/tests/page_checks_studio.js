@@ -1412,6 +1412,13 @@
           P = (await api(`/api/studio/edit/project?id=${veId}`)).project; c = P.clips.at(-1);
           eq([c.kind, c.len, c.sound], ["vid", 0.5, false], "half a second of the moving view, as a video clip");
           ok(performance.now !== undefined && !Object.prototype.hasOwnProperty.call(performance, "now"), "the page's own clock is back");
+          // (Phase 5) two clips cut from one file: the file is read once when making the video
+          const two = {...P, size: "720", clips: [{...c, id: "ca", out: 0.25}, {...c, id: "cb", in: 0.25}], titles: [], sounds: []};
+          const realFetch = window.fetch, media = [];
+          window.fetch = (u, ...a) => { if (/\/api\/studio\/edit\/media\?/.test(String(u))) media.push(String(u)); return realFetch(u, ...a); };
+          try { await vm.make({id: veId, project: two, size: "720", name: "Check", job: {off: false}, say: () => {}}); }
+          finally { window.fetch = realFetch; }
+          eq(media.length, 1, "the clip's file was fetched once for both clips");
         }
       } finally { on = false; }
     });

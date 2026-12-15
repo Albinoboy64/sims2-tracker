@@ -38,7 +38,7 @@
   const $q = s => st.box?.querySelector(s);
   const save = () => api("/api/studio/mv/save", {id: st.id, project: st.p});
   const b64 = u8 => { let s = ""; for (let q = 0; q < u8.length; q += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(q, q + 0x8000)); return btoa(s); };
-  const why = e => K().lc(String(e?.message || e || "the tracker didn't answer")).replace(/[.\s]*$/, "");
+  const why = e => errWhy(e) || "the tracker didn't answer";   // (D13: the page's own wording of a reason)
   const fmt = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
   const dot = (a, b) => { let s = 0; for (let k = 0; k < a.length; k++) s += a[k] * b[k]; return s; };
   const unit = v => { const n = Math.hypot(...v) || 1; return Float32Array.from(v, x => x / n); };
@@ -456,8 +456,8 @@
     const missing = st.p.cast.filter(c => simIndex(c) < 0).map(c => c.name);
     if (missing.length) throw new Error(`${missing.join(" and ")} ${missing.length === 1 ? "isn't" : "aren't"} in this scene. Open the scene it was made in`);
     if (st.url) return;
-    const r = await fetch(`/api/studio/mv/video?id=${encodeURIComponent(st.id)}`);
-    if (!r.ok) throw new Error("its video isn't kept any more");
+    let r;
+    try { r = await apiRaw(`/api/studio/mv/video?id=${encodeURIComponent(st.id)}`); } catch { throw new Error("its video isn't kept any more"); }
     st.blob = await r.blob(); st.url = URL.createObjectURL(st.blob);
   }
   async function reopen(id) {

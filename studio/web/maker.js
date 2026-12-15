@@ -61,7 +61,7 @@
   const laidFlat = () => M.kind === "accessories" || M.kind === "skins" || M.kind === "hairstyles";   // (Phase 4b: shown as their pictures, not worn)
   const hex = c => "#" + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
   const rgb = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
-  const why = e => { const t = String(e?.message || e || "the tracker didn't answer"); return (t[0].toLowerCase() + t.slice(1)).replace(/[.\s]*$/, ""); };
+  const why = e => errWhy(e) || "the tracker didn't answer";   // (D13: the page's own wording of a reason)
   const errP = t => `<p class="hint sc-err" role="alert">${esc(t)}</p>`;
   const say = t => `<p class="hint">${esc(t)}</p>`;
 
@@ -181,7 +181,7 @@
   function madeList() {
     if (!M.made) return `<div id="mkMade">${progHtml(null, "Looking at what's in the game")}</div>`;
     const all = MADE.filter(k => M.made[k.key]?.length);
-    const when = t => t ? new Date(t * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"}) : "";
+    const when = t => t ? vDate(t) : "";   // (D15: the tracker's own date)
     return `<div id="mkMade">${[...new Set(M.madeErr)].map(errP).join("")}`
       + (all.length ? all.map(k => `<h4>${k.title}</h4><ul class="sc-songs">${M.made[k.key].map((r, i) => `<li>${esc(k.name(r))}`
           + `${r.made ? ` <span class="hint">${esc(when(r.made))}</span>` : ""}${r.state === "saved" ? "" : ` <span class="hint">(not saved properly: Undo takes it out)</span>`}`
@@ -409,17 +409,8 @@
 
   // ---------------------------------------------------------------- the 3D view
   let ready3dP = null;
-  async function ready3d() {
-    const first = await api("/api/face3d/status?retry=1");
-    if (first.error) throw new Error(first.error);
-    for (let t0 = Date.now(), s = first; s.state !== "ready";) {
-      if (!M.open) throw new Error("");
-      if (Date.now() - t0 > 10 * 60e3) throw new Error("reading the game's 3D files is taking too long");
-      wait(progHtml(s.progress?.pct || 1, "Reading the game's 3D files (the first time takes a few minutes)"));
-      await new Promise(r => setTimeout(r, 700));
-      s = await api("/api/face3d/status");
-      if (s.error) throw new Error(s.error);
-    }
+  async function ready3d() {   // (D17: the page's one wait for the game's 3D files)
+    await face3dReady(() => M.open, s => wait(progHtml(s.progress?.pct || 1, "Reading the game's 3D files (the first time takes a few minutes)")));
   }
   const wait = html => { const w = $m("#mkWait"); if (w) { w.hidden = !html; w.innerHTML = html || ""; } };
   const scripts = () => (ready3dP ||= [/* S3View's own maths */ "/studio/s3math.js", "/studio/s3view.js"].reduce((p, src) => p.then(() => window[src.includes("math") ? "S3" : "S3View"] ? null
