@@ -5786,6 +5786,7 @@
   // laughing it brought all 16 closer to their neutral face (8.33 to 6.62 mm a point), smiling 13 of 16 (6.44 to 6.13),
   // and neutral faces stayed as they were (5.34 to 5.32). Counting the smiling points for less did nothing.
   const PHOTO_EXTRA = false;   // (Phase 4b, 2b: the extra shape beyond the sliders; measuring until it's shown to help)
+  const PHOTO_ONLINE = false;   // (Phase 4b, 2c: Find online, with the server's ONLINE_ON; off until the model's address is settled)
   const PHOTO_DISTINCT = true, PHOTO_CARRY = true, PHOTO_AUTO_SEARCH = false, PHOTO_EXPR = 1, PHOTO_SEARCH_HOLD = 1;
   // (0.71, B4) the Sims-style face: the carried face with what's distinct about them made stronger, as the game's
   // artists made Rod Humble (7 mm from the plain head, against real Sims' typical 4.6). Gain 1.5, between the
@@ -6121,11 +6122,14 @@
   // the picked files, unpacks them, checks Downloads with them in (and looks inside every file), then installs them
   // into Downloads\Sims 2 Tracker downloads\<page title> with the game closed. Undo is the Custom content page's.
   function mtsDialog() {
+    dialog("Add from Mod The Sims", `<div id="scMtsBody"></div>`, box => mtsPanel(box.querySelector("#scMtsBody")));
+  }
+  // (Phase 4b, 2c) the same steps in any element: url, a page chosen from the online finds, read at once
+  function mtsPanel(body, url = null) {
     const inst = parseInt(S.scene.hood, 10);
-    const st = {url: store.get("scMtsUrl", ""), page: null, pick: new Set(), job: null, msg: "", busy: false};
+    const st = {url: url || store.get("scMtsUrl", ""), page: null, pick: new Set(), job: null, msg: "", busy: false};
     const bad = t => `<p class="hint sc-err" role="alert">${esc(t)}</p>`;
-    dialog("Add from Mod The Sims", `<div id="scMtsBody"></div>`, box => {
-      const body = box.querySelector("#scMtsBody");
+    {
       let timer = 0;
       const poll = async () => {
         clearTimeout(timer);
@@ -6213,7 +6217,141 @@
       if (!inst) st.msg = bad("Open a neighbourhood first: items are added to the game that plays it.");
       draw();
       if (inst) poll();
-    });
+      if (inst && url) setTimeout(() => body.querySelector("#scMtsRead")?.click(), 0);
+    }
+  }
+  // ---- (Phase 4b, 2c) Closer custom content online: Mod The Sims' newest hair, everyday clothes or glasses for the
+  // photo Sim's sex (studio/online.py reads its listings at the pace it asks, on the player's click), each cover picture
+  // compared with the item in the photo by SigLIP 2's picture half (Google, Apache 2.0) run here by ONNX Runtime Web, and
+  // the closest shown for the player to choose from. Nothing is chosen for them: Add opens Add from Mod The Sims with
+  // the page, and its checks, the gate and Undo. Measured on about 100 labelled previews (STAGE_LEDGER).
+  const ONLINE_KINDS = {hair: "hair", clothes: "clothes", glasses: "glasses and other accessories"};
+  // where each kind sits round the face box (the face points' box, x0 y0 x1 y1 as parts of its width and height)
+  const ONLINE_BOX = {hair: [-0.7, -0.9, 1.7, 1.5], glasses: [-0.2, 0.05, 1.2, 0.65], clothes: [-1.1, 1.15, 2.1, 3.6]};
+  const ONLINE_SHOW = 10;
+  // the other places the owner approved, not searched here yet, each with why (open in the browser)
+  const ONLINE_ELSEWHERE = [
+    ["LeeFish", "https://www.leefish.nl/", "its downloads are for members, so open it in your browser"],
+    ["Internet Archive", "https://archive.org/", "old collections kept there; not searched here yet"],
+    ["Around the Sims 2", "http://sims2.aroundthesims3.com/", "not searched here yet"],
+    ["SimFileShare", "https://simfileshare.net/", "a file host: links only, it has no listings"],
+    ["Sims Graveyard", "https://www.simsgraveyard.com/", "links to creators' sites that have closed"],
+    ["Garden of Shadows", "https://www.gardenofshadows.org.uk/", "open in your browser"],
+    ["Sims 2 Artists", "https://sims2artists.com/", "open in your browser"],
+    ["Medieval Sims", "https://www.medievalsims.com/", "open in your browser"],
+    ["Sims Workshop", "https://www.simsworkshop.net/", "open in your browser"],
+    ["Tumblr", "", "left out: too many posts link elsewhere or need a login"]];
+  let sigP = null;
+  const sigModel = () => (sigP ||= (async () => {
+    const ort = await import("/studio/mp/ort.wasm.min.mjs");
+    ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = false;
+    ort.env.wasm.wasmPaths = {mjs: "/studio/mp/ort-wasm-simd-threaded.mjs", wasm: "/studio/mp/ort-wasm-simd-threaded.wasm"};
+    const [r, m] = await Promise.all([fetch("/api/studio/online/model"), fetch("/studio/online_means.json")]);
+    if (!r.ok || !m.ok) throw new Error("the picture-matching model isn't here");
+    const session = await ort.InferenceSession.create(new Uint8Array(await r.arrayBuffer()), {executionProviders: ["wasm"]});
+    return {ort, session, means: await m.json()};
+  })().catch(e => { sigP = null; throw e; }));
+  // a picture (canvas or image) as SigLIP 2 takes it: padded square with grey (nothing cut off), 224 pixels, -1 to 1
+  function sigInput(src, box = null) {
+    const [x0, y0, x1, y1] = box || [0, 0, src.width, src.height], w = x1 - x0, h = y1 - y0, side = Math.max(w, h);
+    const cv = document.createElement("canvas"); cv.width = cv.height = 224;
+    const g = cv.getContext("2d", {willReadFrequently: true});
+    g.fillStyle = "rgb(128,128,128)"; g.fillRect(0, 0, 224, 224);
+    const k = 224 / side;
+    g.imageSmoothingQuality = "high";
+    g.drawImage(src, x0, y0, w, h, (side - w) / 2 * k, (side - h) / 2 * k, w * k, h * k);
+    const px = g.getImageData(0, 0, 224, 224).data, out = new Float32Array(3 * 224 * 224);
+    for (let i = 0; i < 224 * 224; i++) for (let c = 0; c < 3; c++) out[c * 224 * 224 + i] = px[i * 4 + c] / 127.5 - 1;
+    return out;
+  }
+  async function sigEmbed(src, box, mean) {
+    const {ort, session} = await sigModel();
+    const got = await session.run({[session.inputNames[0]]: new ort.Tensor("float32", sigInput(src, box), [1, 3, 224, 224])});
+    const v = Array.from(got[session.outputNames[0]].data);
+    let n = 0;
+    for (const x of v) n += x * x;
+    n = Math.sqrt(n) || 1;
+    const c = v.map((x, i) => x / n - (mean?.[i] || 0));   // (centred: photos and game pictures sit apart in the model's space)
+    let m = 0;
+    for (const x of c) m += x * x;
+    m = Math.sqrt(m) || 1;
+    return c.map(x => x / m);
+  }
+  const onlineSeen = new Map();   // (each cover picture's numbers, made once a session)
+  function onlineBox(ph, kind) {
+    const W = ph.cv.width, H = ph.cv.height, P = ph.L.slice(0, 468), xs = P.map(p => p.x * W), ys = P.map(p => p.y * H);
+    const fx = Math.min(...xs), fy = Math.min(...ys), fw = Math.max(...xs) - fx, fh = Math.max(...ys) - fy, [a, b, c, d] = ONLINE_BOX[kind];
+    return [Math.max(0, fx + a * fw), Math.max(0, fy + b * fh), Math.min(W, fx + c * fw), Math.min(H, fy + d * fh)];
+  }
+  // shown in host (a part of the photo window its settings don't redraw), with Close
+  function onlinePanel(host, ph, kind) {
+    const sex = ph.spec?.sex === "m" ? "m" : "f", st = {items: [], job: null, ranked: null, msg: "", busy: false, model: false};
+    const bad = t => `<p class="hint sc-err" role="alert">${esc(t)}</p>`;
+    host.hidden = false;
+    host.innerHTML = `<div class="sc-dlg-head"><h4>Find ${ONLINE_KINDS[kind]} online</h4><button type="button" class="x" id="scOnClose" aria-label="Close">×</button></div><div id="scOnBody"></div><div id="scOnAdd"></div>`;
+    host.querySelector("#scOnClose").onclick = () => { host.hidden = true; host.innerHTML = ""; };
+    {
+      const body = host.querySelector("#scOnBody");
+      let timer = 0, ranking = 0;
+      const load = async () => {
+        const got = await api(`/api/studio/online/find?kind=${kind}&sex=${sex}`);
+        st.items = got.items || []; st.job = got.job; st.model = got.model;
+        if (st.job?.state === "running") { clearTimeout(timer); timer = setTimeout(() => body.isConnected && load().then(draw), 1500); }
+        else if (st.items.length && st.model && !st.ranked) rank();
+      };
+      const rank = async () => {
+        const run = ++ranking;
+        try {
+          const {means} = await sigModel();
+          st.msg = progHtml(null, "Comparing the pictures with the photo"); draw();
+          const want = await sigEmbed(ph.cv, onlineBox(ph, kind), means.photo);
+          const out = [];
+          for (const [i, it] of st.items.entries()) {
+            if (run !== ranking || !body.isConnected) return;
+            let e = onlineSeen.get(it.pic);
+            if (!e) {
+              const img = new Image(); img.src = `/api/studio/online/picture?name=${encodeURIComponent(it.pic)}`;
+              try { await img.decode(); } catch { continue; }
+              e = await sigEmbed(img, null, means.preview); onlineSeen.set(it.pic, e);
+            }
+            out.push({...it, score: e.reduce((t, x, k) => t + x * want[k], 0)});
+            if (i % 5 === 4) { st.msg = progHtml(100 * (i + 1) / st.items.length, "Comparing the pictures with the photo"); draw(); }
+          }
+          st.ranked = out.sort((a, b) => b.score - a.score); st.msg = "";
+        } catch (er) { st.msg = bad(`Couldn't compare the pictures: ${why(er)}.`); }
+        draw();
+      };
+      const draw = () => {
+        if (!body.isConnected) return;
+        const j = st.job, run = j?.state === "running";
+        let h = hintMore(`Mod The Sims' newest ${ONLINE_KINDS[kind]}, the closest to the photo first.`,
+          "The tracker reads Mod The Sims' Sims 2 listings only when you press Look on Mod The Sims, at the pace the site asks for (a page every 30 seconds), "
+          + "and keeps them for a week. Each cover picture is compared with the photo on this PC. Nothing is added to the game unless you choose an item and install it.")
+          + `<details class="sc-more"><summary>Other places, not searched here</summary><ul>${ONLINE_ELSEWHERE.map(([n, u, w]) => `<li>${u ? `<a href="${u}" target="_blank" rel="noopener noreferrer">${n}</a>` : n}: ${w}.</li>`).join("")}</ul></details>`;
+        if (!st.model) h += `<p class="hint">The picture-matching model isn't on this PC yet.</p>`;
+        h += `<div class="sc-tools"><button type="button" class="btn small" id="scOnRead"${run ? " disabled" : ""}>${st.items.length ? "Look for newer ones" : "Look on Mod The Sims"}</button>`
+          + (run ? `<button type="button" class="btn small" id="scOnStop">Stop</button>` : "") + `</div>`;
+        if (run) h += progHtml(j.progress != null ? j.progress * 100 : null, j.text || "Working");
+        if (j?.state === "error") h += bad(j.error);
+        const list = st.ranked || (st.model ? [] : st.items);
+        if (list.length) {
+          h += `<ul class="sc-onlist">${list.slice(0, ONLINE_SHOW).map(it => `<li><img src="/api/studio/online/picture?name=${esc(it.pic)}" alt="" loading="lazy">`
+            + `<a href="${esc(it.page)}" target="_blank" rel="noopener noreferrer">${esc(it.title || "Mod The Sims item")}</a>`
+            + `<button type="button" class="btn small" data-on-add="${esc(it.page)}" title="Reads its page, then checks it before anything goes in">Add</button></li>`).join("")}</ul>`;
+        } else if (!run && !st.items.length) h += `<p class="hint">Nothing read yet.</p>`;
+        body.innerHTML = h + `<div aria-live="polite">${st.msg}</div>`;
+      };
+      body.addEventListener("click", async e => {
+        if (e.target.closest("#scOnRead")) {
+          try { const got = await api("/api/studio/online/find", {kind, sex}); if (got.error) { st.msg = bad(got.error); return draw(); } st.ranked = null; }
+          catch (er) { st.msg = bad(`Couldn't start: ${why(er)}. Try again.`); return draw(); }
+          await load(); draw();
+        } else if (e.target.closest("#scOnStop")) { await api("/api/studio/online/stop", {}).catch(() => null); await load(); draw(); }
+        else { const b = e.target.closest("[data-on-add]"); if (b) { mtsPanel(host.querySelector("#scOnAdd"), b.dataset.onAdd); host.querySelector("#scOnAdd").scrollIntoView?.({block: "nearest"}); } }
+      });
+      body.innerHTML = progHtml(null, "Looking at what's been read");
+      load().then(draw, er => { st.msg = bad(`Couldn't load: ${why(er)}. Try again.`); draw(); });
+    }
   }
   // (0.77) A photo Sim's hairstyle or clothes in a new colour, as a recolour in the game (Create-a-Sim lists it), with
   // Undo. preset: {key, colour "#rrggbb", name, from} (from the photo dialog: the photo's own colour)
@@ -6245,7 +6383,7 @@
       + `<div class="sc-ph3dbar"><div class="sc-seg" role="group" aria-label="View">${[["face", "Face"], ["body", "Whole body"]].map(([k, t]) => `<button type="button" class="chip-btn${k === (PH.view3 || "face") ? " on" : ""}" data-ph-view="${k}" aria-pressed="${k === (PH.view3 || "face")}">${t}</button>`).join("")}</div>`
       + `<span class="sc-ph3dturn"><button type="button" class="btn small" data-ph-turn="-1" title="Turn them to their right">Turn left</button><button type="button" class="btn small" data-ph-turn="0" title="Face on again">Face on</button><button type="button" class="btn small" data-ph-turn="1" title="Turn them to their left">Turn right</button></span></div>`
       + `<p class="hint">Drag the Sim to turn them all the way round.</p>`
-      + `</div><div class="sc-ph2-set"><p class="hint" id="scPhProg" aria-live="polite"></p><div id="scPhSet"></div></div></div>`, box => {
+      + `</div><div class="sc-ph2-set"><p class="hint" id="scPhProg" aria-live="polite"></p><div id="scPhSet"></div><div id="scPhOnline" class="sc-onpanel" hidden></div></div></div>`, box => {
       box.classList.add("sc-phdlg");
       const prog = box.querySelector("#scPhProg"), set = box.querySelector("#scPhSet"), simCv = box.querySelector("#scPhSim");
       // (Part 7) an empty box says what will show in it, until something is drawn there (its width set)
@@ -6340,7 +6478,8 @@
         if (sp.outfit && !list.some(x => x[0] === sp.outfit)) list.unshift([sp.outfit, sp.oname || "Chosen before", "", -1]);
         return `<div class="sc-mvrow">` + field("Clothes", `<select id="scPhOutfit"><option value="">The game's choice</option>`
             + list.map(([k, nm, file, sc]) => `<option value="${esc(k)}"${k === sp.outfit ? " selected" : ""}>${esc(wearName(nm))}${file ? " (Downloads)" : ""}${sc >= 0 ? `: ${Math.round(sc * 100)}% alike` : ""}</option>`).join("") + `</select>`)
-          + (ph.L ? `<div class="sc-tools"><button type="button" class="btn small" id="scPhOutfitFind"${ph.finding ? " disabled" : ""}>${ph.outfits ? "Look again" : "Find the closest to the photo"}</button></div>` : "")
+          + (ph.L ? `<div class="sc-tools"><button type="button" class="btn small" id="scPhOutfitFind"${ph.finding ? " disabled" : ""}>${ph.outfits ? "Look again" : "Find the closest to the photo"}</button>`
+             + (PHOTO_ONLINE ? `<button type="button" class="btn small" data-ph-online="clothes" title="Mod The Sims' newest clothes, closest to the photo first">Find online…</button>` : "") + `</div>` : "")
           // (0.72, B6) the game's three body shapes: fit and fat change the bare skin, and fat the clothes too
           + (photoFitAge(ph) !== "Child" ? field("Body", `<select id="scPhBody" title="Their build, as the game's fitness and weight show it">${[["", "Normal"], ["fit", "Fit"], ["fat", "Fat"]].map(([k, t]) => `<option value="${k}"${k === (sp.body || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`) : "")
           + `</div>`;
@@ -6350,7 +6489,8 @@
         if (sp.style && !list.some(x => x[0] === sp.style)) list.unshift([sp.style, sp.sname || "Chosen before", "", -1]);
         return `<div class="sc-mvrow">` + field("Hairstyle", `<select id="scPhStyle"><option value="">The game's choice</option>`
             + list.map(([k, nm, file, sc]) => `<option value="${esc(k)}"${k === sp.style ? " selected" : ""}>${esc(wearName(nm))}${file ? " (Downloads)" : ""}${sc >= 0 ? `: ${Math.round(sc * 100)}% alike` : ""}</option>`).join("") + `</select>`)
-          + (ph.L ? `<div class="sc-tools"><button type="button" class="btn small" id="scPhStyleFind"${ph.finding ? " disabled" : ""}>${ph.styles ? "Look again" : "Find the closest to the photo"}</button></div>` : "")
+          + (ph.L ? `<div class="sc-tools"><button type="button" class="btn small" id="scPhStyleFind"${ph.finding ? " disabled" : ""}>${ph.styles ? "Look again" : "Find the closest to the photo"}</button>`
+             + (PHOTO_ONLINE ? `<button type="button" class="btn small" data-ph-online="hair" title="Mod The Sims' newest hairstyles, closest to the photo first">Find online…</button>` : "") + `</div>` : "")
           + `</div>`;
       };
       // (0.70c) Glasses and jewellery: a tick box, off unless this Sim has some, then a menu each
@@ -6359,6 +6499,7 @@
         const at = `${{Child: 1, Teen: 2, Elder: 4}[ph.age] || 3}${sp.sex}`;
         return `<label class="sc-check"><input type="checkbox" id="scPhAcc"${ph.accOn ? " checked" : ""}> Glasses and jewellery</label>`
           + (!ph.accOn && ph.glasses ? `<p class="hint">The photo shows ${ph.glasses === "sun" ? "sunglasses" : "glasses"}: tick Glasses and jewellery to add them.</p>` : "")
+          + (PHOTO_ONLINE && ph.L && ph.glasses ? `<div class="sc-tools"><button type="button" class="btn small" data-ph-online="glasses" title="Mod The Sims' newest glasses, closest to the photo first">Find glasses online…</button></div>` : "")
           + (ph.accOn ? `<div class="sc-mvrow">` + ACC_MENUS.map(([k, t]) => field(t, `<select id="scPhAcc-${k}"><option value="">None</option>`
              + Object.entries(ACC[k] || {}).filter(([key, x]) => x.at[at] || sp.acc?.[k] === key).map(([key, x]) => `<option value="${esc(key)}"${sp.acc?.[k] === key ? " selected" : ""}>${esc(x.name)}</option>`).join("") + `</select>`)).join("") + `</div>` : "");
       };
@@ -7355,6 +7496,8 @@
           return;
         }
         if (e.target.closest("#scPhCheckNo")) { ph.check = null; prog.textContent = "Kept as they are."; settings(); return; }
+        const onl = e.target.closest("[data-ph-online]");
+        if (onl && ph.L && PHOTO_ONLINE) return onlinePanel(box.querySelector("#scPhOnline"), ph, onl.dataset.phOnline);   // (Phase 4b, 2c)
         if (e.target.closest("#scPhOutfitFind") && ph.L && !ph.finding) {   // (0.50)
           ph.finding = true; settings();
           const src = ph.src, L = ph.L, still = () => ph.src === src && ph.L === L && box.isConnected;

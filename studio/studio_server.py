@@ -37,7 +37,8 @@ FILES = {"shell.js": "text/javascript; charset=utf-8", "scene.js": "text/javascr
          "bench.js": "text/javascript; charset=utf-8", "mpworker.js": "text/javascript; charset=utf-8", "musicvideo.js": "text/javascript; charset=utf-8",
          "gamedance.js": "text/javascript; charset=utf-8", "mp4write.js": "text/javascript; charset=utf-8", "videoedit.js": "text/javascript; charset=utf-8", "videomake.js": "text/javascript; charset=utf-8",
          "maker.js": "text/javascript; charset=utf-8",
-         "face_points_model.json": "application/json", "photo_average_moves.json": "application/json", "makeup.json": "application/json", "accessories.json": "application/json"}   # (bench.js: loaded by hand on a scratch tracker only; mpworker.js: 0.35, the pose model in workers)
+         "face_points_model.json": "application/json", "photo_average_moves.json": "application/json", "makeup.json": "application/json", "accessories.json": "application/json",
+         "online_means.json": "application/json"}   # (bench.js: loaded by hand on a scratch tracker only; mpworker.js: 0.35, the pose model in workers)
 
 # MediaPipe (step 10: body points from a video, in the page): Google's tasks-vision 1.2.3 from npm (checked against
 # npm's SHA-512) and its pose model, Apache 2.0, in vendor/mediapipe; served from /studio/mp/ by this fixed list only
@@ -8204,6 +8205,63 @@ def _scenes(h):
     return Scenes(data_dir)
 
 
+# ---- Phase 4b group 2c: closer custom content online (studio/online.py reads Mod The Sims' listings; the page ranks
+# the cover pictures by SigLIP 2's picture half, MODEL below, and offers the closest; nothing goes in but by Add from
+# Mod The Sims). Switched off until the model's download address is settled (ONLINE_ON).
+ONLINE_ON = False
+# SigLIP 2 B/16 at 224 (Google, Apache 2.0), its picture half made into ONNX here, with 8-bit weights (MatMulNBits:
+# the sums stay in full precision; the same results as the full model, 0.9999 alike, in ONNX Runtime Web 1.31.1).
+# Fetched on the player's first search, kept in <data>/studio/models, never served unless it matches.
+MODEL = {"name": "siglip2_b16_224_img_w8.onnx", "size": 107147842,
+         "sha256": "a090e1c6a4ea431a1c9c8ee121622e0f175a18249a135f2d01a4670844b4a6dd", "url": None}
+_finders = {}
+
+
+def _finder(h):
+    from studio import online
+    root = _scenes(h).root
+    with _lock:
+        if root not in _finders:
+            _finders[root] = online.Finder(root)
+        return _finders[root]
+
+
+def model_path(h):
+    return os.path.join(_scenes(h).root, "models", MODEL["name"])
+
+
+def model_bytes(h):
+    """The matching model's bytes if it's here and is the one checked, else None."""
+    path = model_path(h)
+    try:
+        with open(path, "rb") as f:
+            data = f.read(MODEL["size"] + 1)
+    except OSError:
+        return None
+    if len(data) != MODEL["size"] or not MODEL["sha256"] or hashlib.sha256(data).hexdigest() != MODEL["sha256"]:
+        return None
+    return data
+
+
+def online_find(h, qs):
+    from studio import online
+    kind, sex = qs.get("kind", [""])[0], qs.get("sex", [""])[0]
+    if (kind, sex) not in online.LISTINGS:
+        raise Bad("bad request")
+    fd = _finder(h)
+    return {"on": ONLINE_ON, "job": fd.view(), "items": fd.items(kind, sex), "model": os.path.isfile(model_path(h))}
+
+
+def online_start(h, body):
+    from studio import online
+    kind, sex = body.get("kind"), body.get("sex")
+    if (kind, sex) not in online.LISTINGS or not isinstance(body.get("pages", 0), int) or set(body) - {"kind", "sex", "pages"}:
+        raise Bad("bad request")
+    if not ONLINE_ON:
+        return {"error": "Finding custom content online isn't switched on yet."}
+    return {"job": _finder(h).start(kind, sex, body.get("pages") or None)}
+
+
 # ---- 0.73b: a photo Sim into the game as a saved Sim (studio/savedsim.py; written only by dbpf_write.MadeFolder) ----
 _saved_world = {"key": None, "world": None}
 
@@ -9529,7 +9587,7 @@ def handle_get(h, path, qs):
     try:
         if path == "/api/studio/info":
             sc = _scenes(h)
-            return h._send(200, {"version": VERSION, "whats_new": WHATS_NEW, "usage": sc.usage()})
+            return h._send(200, {"version": VERSION, "whats_new": WHATS_NEW, "usage": sc.usage(), "online": ONLINE_ON})
         if path == "/api/studio/space":   # (0.25) room in Downloads for a video or a big picture, the tracker's own check
             import savebackup
             try:
@@ -9623,6 +9681,18 @@ def handle_get(h, path, qs):
             return h._send(200, {"sliders": got})
         if path == "/api/studio/photosim/ingame":   # (0.73b: the photo Sims put into this neighbourhood's game)
             return h._send(200, photo_sims_in_game(h, _scenes(h), qs.get("hood", [""])[0]))
+        if path == "/api/studio/online/find":   # (Phase 4b, 2c: what's been read from Mod The Sims for a kind, and the search)
+            return h._send(200, online_find(h, qs))
+        if path == "/api/studio/online/picture":   # (a kept cover picture)
+            got = _finder(h).picture(qs.get("name", [""])[0])
+            if not got:
+                return h._send(404, {"error": "not found"})
+            return h._send(200, got[0], got[1], {"Cache-Control": "private, max-age=604800"})
+        if path == "/api/studio/online/model":   # (the matching model, only as checked)
+            data = model_bytes(h)
+            if data is None:
+                return h._send(404, {"error": "The matching model isn't here yet."})
+            return h._send(200, data, "application/octet-stream", {"Cache-Control": "private, max-age=604800"})
         if path == "/api/studio/recolours":   # (0.77: the recolours put into this neighbourhood's game)
             return h._send(200, recolours_in_game(h, _scenes(h), qs.get("hood", [""])[0]))
         if path == "/api/studio/make/items.json":   # (Make for the game, stage 1: what to start from)
@@ -9957,6 +10027,12 @@ def handle_post(h, path, body):
             return h._send(200, sc.delete_photo_sim(body.get("id")))
         if path == "/api/studio/photosim/ingame":   # (0.73b: into the game as a saved Sim, on the player's click)
             return h._send(200, photo_sim_into_game(h, sc, body))
+        if path == "/api/studio/online/find":   # (Phase 4b, 2c: the player's click: read Mod The Sims' listing, politely)
+            return h._send(200, online_start(h, body))
+        if path == "/api/studio/online/stop":
+            if body:
+                raise Bad("bad request")
+            return h._send(200, {"job": _finder(h).stop()})
         if path == "/api/studio/photosim/ingame/undo":
             return h._send(200, photo_sim_out_of_game(h, sc, body))
         if path == "/api/studio/photo/details/check":   # (Phase 4b, 2b: face details made and checked, not saved)
@@ -10170,14 +10246,14 @@ def handle_post(h, path, body):
 
 # Every route Studio serves (a test checks each handler's path is listed; one example for each pattern), so the
 # cross-site and hostile-request checks cover them all
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/gamesongs", "/api/studio/recolours", "/api/studio/make/items.json", "/api/studio/make/view.json", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/online/find", "/api/studio/online/picture", "/api/studio/online/model", "/api/studio/gamesongs", "/api/studio/recolours", "/api/studio/make/items.json", "/api/studio/make/view.json", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/gamedancepair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/pairprop.json", "/api/studio/sounds/voices1.json", "/api/studio/voices.json", "/api/studio/voicerun.wav",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/petfaces.json", "/api/studio/photo/hairs.json", "/api/studio/photo/custom.json", "/api/studio/sim/wear.json", "/api/studio/photo/haircolours.json", "/api/studio/photo/outfits.json",
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file",
               "/api/studio/edit/list", "/api/studio/edit/project", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/pictures", "/api/studio/edit/file",
               "/api/studio/share/file", "/api/studio/share/made"]
-POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
+POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete",
                "/api/studio/edit/save", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/picture", "/api/studio/edit/mv", "/api/studio/edit/out", "/api/studio/edit/delete", "/api/studio/edit/restore",
                "/api/studio/share/plan", "/api/studio/share/make", "/api/studio/share/upload", "/api/studio/share/read", "/api/studio/share/add",

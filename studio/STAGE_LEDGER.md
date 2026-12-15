@@ -3505,3 +3505,46 @@ pytorch3d, nvdiffrast and a TensorFlow face parser, built and tested only on Lin
 Basel Face Model, which needs a licence agreement to download; its gain over a plain 3D face model is fine detail
 (wrinkles, pores), which the sliders can't take and the extra shape above showed face points don't carry. Downloads
 deleted after measuring. Tests: none (bench only).
+
+## Phase 4b, group 2c: closer custom content online (15 Dec)
+
+**Which picture model ranks Mod The Sims' cover pictures against a photo (re-measured, as the plan asked).** 159 cover
+pictures from Mod The Sims' Sims 2 listings, read at the pace its robots.txt asks (31 s a request): hair (forums 372
+and 374, 50), everyday clothes (359 and 353, 51) and glasses (379: 36 from its newest two pages, then 22 more from
+pages 3 to 22 kept by title, since that listing is mostly nails, jewellery and masks: 1 glasses item in its newest 36).
+89 were labelled by eye (hair length and colour; clothes type and colour; glasses thin, thick or sun, and colour); the
+other 70 (two Sims in one picture, children, hats, nails and the like) stay in as pictures that never count as a match.
+Against them, 62 crops of the earlier labelled photo sets (hair, glasses and top, placed round the face box): a cover
+picture matches a crop when it has the same length, style or type and shares a colour. Pictures padded square with
+grey, nothing cut off. "Centred" takes away each side's average first; here each kind is centred by the other kinds'
+averages, so the figure isn't flattered by the set it's scored on. Top 5: crops with a match in the five closest;
+chance: the same for five picked at random.
+
+| Model | Hair top 5 (of 20) | MRR | Glasses top 5 (of 23) | MRR | Clothes top 5 (of 13) | MRR |
+|---|---|---|---|---|---|---|
+| Chance | 5.7 | | 4.1 | | 3.0 | |
+| SigLIP 2 B/16-224, plain | 10 | 0.32 | 13 | 0.35 | 6 | 0.31 |
+| SigLIP 2, centred | 12 | 0.40 | 12 | 0.31 | 10 | 0.48 |
+| **SigLIP 2 with 8-bit weights, centred (adopted)** | **12** | **0.40** | **11** | **0.31** | **10** | **0.48** |
+| nomic-embed-vision 1.5, centred | 10 | 0.27 | 8 | 0.20 | 8 | 0.43 |
+| nomic-embed-vision 1.5 8-bit, centred | 9 | 0.26 | 11 | 0.27 | 6 | 0.35 |
+
+SigLIP 2 still leads, so it's kept: 33 of 56 crops have a right match in its five closest (59%, chance 23%). Its
+picture half was made into ONNX here (timm's model from Google's own weights; the same results as the original,
+cosine 1.00000), then its weights stored in 8 bits (MatMulNBits, block 32: the sums stay in full precision; 107 MB,
+0.9999 alike to the full model on every picture, while ONNX Runtime's usual 8-bit gave 0.80-0.91 and 4-bit 0.97). In
+Studio's own ONNX Runtime Web (1.31.1, one thread) it loads in 0.3 s and takes about 1 s a picture, using 420 MB
+(the full model 1.4 GB). The averages it centres by are kept in `online_means.json` (from all 62 crops and 159
+pictures). Ranking 50 pictures took about a minute the first time (each picture's numbers are kept for the session).
+
+**Built (switched off: `ONLINE_ON`, `PHOTO_ONLINE`).** Find online… beside Hairstyle and Clothes in the photo window
+(and Find glasses online… when the photo shows glasses) opens a panel in the window: Look on Mod The Sims reads the
+listings for the Sim's sex (`studio/online.py`: robots.txt first each time, 31 s between listing pages, 2 s between
+cover pictures, kept a week; glasses by title), the page ranks the cover pictures against the item's part of the photo
+and lists the ten closest, each linking to its page; Add runs the usual Add from Mod The Sims steps in the panel (its
+download checks, the Phase 4c gate, Install and the Custom content page's Undo). The other places the owner approved
+are listed with why they aren't searched. Checked in a scratch tracker with the finds seeded from the measuring set and
+the network stubbed: the panel draws, ranks (dark long hair first for a photo with dark long hair), and both Add and
+Look fail with plain messages. Waiting: where the model is fetched from (an owner question); trying items on the Sim
+in 3D before keeping one (next block: it needs a separate index for not-installed packages); searching LeeFish, the
+Internet Archive and Around the Sims 2. Tests: test_online (13), StudioRoutes.

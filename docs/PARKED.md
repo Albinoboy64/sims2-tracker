@@ -244,6 +244,19 @@ None waiting.
   SFace 0.142 to 0.125, FaceNet 0.155 to 0.110); its depth alone was no worse on average but the halves disagreed and
   fewer than 7 of 10 portraits were no worse. HRN not run (Linux and CUDA only; Basel Face Model). Numbers in
   STAGE_LEDGER. Bench hook `pointsFor` kept for any later face model.
+- **Find online: closer custom content from Mod The Sims (Phase 4b group 2c, 15 Dec 2026):** built, switched off
+  (`ONLINE_ON` in studio_server, `PHOTO_ONLINE` in scene.js). In the photo window, Find online… beside Hairstyle and
+  Clothes (and for glasses when the photo shows some) reads Mod The Sims' Sims 2 listings at the pace its robots.txt
+  asks, ranks the cover pictures against the photo with SigLIP 2's picture half (8-bit weights, run in the page; still
+  the best of the models re-measured on 159 cover pictures, numbers in STAGE_LEDGER) and lists the ten closest; Add
+  runs the usual Add from Mod The Sims steps, the Phase 4c gate and Undo. Before switching on: the model (107 MB,
+  SHA-256 pinned in `MODEL`) needs an address to be fetched from on first use (owner question: a release file on the
+  tracker's own GitHub is recommended) and the fetch itself; an in-page check with the real network. Still to build:
+  trying the top few on the Sim in 3D before keeping one (a separate index for packages that aren't installed, so the
+  shared 3D index doesn't change), and searching LeeFish, the Internet Archive and Around the Sims 2 (listed in the
+  panel for now as places not searched, with SimFileShare, Sims Graveyard, Garden of Shadows, Sims 2 Artists, Medieval
+  Sims and Sims Workshop as links). Glasses are rare on Mod The Sims (about one item a listing page), so their panel
+  reads ten pages and keeps items by title.
 - **Face details in the game (Phase 4b group 2b, 15 Dec 2026):** a photo Sim's skin marks and age lines are made
   into one make-up item of their own (`face_details`: a copy of the base game's plain blush, uuface_makeup, with their
   picture laid in place of its texture, so it shows on children to elders at the blush layer, adults included). The
