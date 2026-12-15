@@ -426,6 +426,7 @@
     const btn = $("#dActions").querySelector("[data-faces3d]");
     btn?.insertAdjacentHTML("afterend", `<button class="btn small" type="button" data-studio-scene="${s.guid}" title="Pose ${esc(s.first)} in Scene">Pose in Scene</button>`);
     keptStrip(s);
+    madeStrip(s);
   };
   // (step 8, G7) pictures from Scene kept with this Sim: shown on their page, with Remove (and Undo); never in the game.
   // The last answer is drawn straight away and asked again only after 15 s: the page is redrawn at each Live reading
@@ -468,6 +469,51 @@
           catch (e) { toast(`Couldn't put the picture back: ${(e.message || "the tracker didn't answer").replace(/[.?!]$/, "")}. Try again.`, true); }
         }}});
       } catch (e) { toast(`Couldn't remove the picture: ${(e.message || "the tracker didn't answer").replace(/[.?!]$/, "")}. Try again.`, true); }
+    });
+  }
+  // (Phase 5, P10) videos made in the video editor with this Sim in a clip from Scene: beside their Studio pictures,
+  // to play, open in the editor, or take off this page (with Undo; the video itself stays). Asked for as the
+  // pictures are: the last answer drawn at once, asked again after 15 s.
+  let madeLast = null, madeGen = 0;
+  const madeForget = () => { madeLast = null; madeGen++; };
+  addEventListener("focus", madeForget);   // (back from Scene's window, which may have made one)
+  function madeStrip(s) {
+    const body = $("#dBody");
+    if (!body) return;
+    const key = current + "|" + s.guid, last = madeLast?.key === key ? madeLast : null;
+    if (last) madeDraw(s, body, last.videos);
+    if (last && Date.now() - last.at < 15000) return;
+    const gen = madeGen;
+    api(`/api/studio/edit/sim?hood=${encodeURIComponent(current)}&guid=${s.guid}`).then(r => {
+      if (gen !== madeGen) return;
+      const videos = r?.videos || [], same = last && JSON.stringify(last.videos) === JSON.stringify(videos);
+      madeLast = {key, videos, at: Date.now()};
+      if (!same) madeDraw(s, body, videos);
+    }).catch(() => {});
+  }
+  function madeDraw(s, body, videos) {
+    if (panel?.kind !== "sim" || panel.guid !== s.guid) return;
+    $("#studioMade")?.remove();
+    if (!videos.length) return;
+    const html = `<section class="studio-kept" id="studioMade" aria-label="Studio videos"><h3>Studio videos</h3><div class="studio-kept-row">`
+      + videos.map(v => `<figure><video src="/api/studio/edit/file?id=${v.id}" preload="metadata" controls aria-label="${esc(v.name || "A video")}"></video><figcaption>${esc(v.name || "A video")}</figcaption>`
+        + `<button type="button" class="btn small" data-studio-openvideo="${v.id}" title="Open it in the video editor">Open</button>`
+        + `<button type="button" class="btn small" data-studio-unmade="${v.id}" title="Takes it off this page; the video is kept">Remove</button></figure>`).join("") + `</div></section>`;
+    const pics = body.querySelector("#studioKept");
+    if (pics) pics.insertAdjacentHTML("afterend", html); else body.insertAdjacentHTML("beforeend", html);
+    body.querySelectorAll("[data-studio-openvideo]").forEach(b => b.onclick = () => Studio.scene({videos: b.dataset.studioOpenvideo}));
+    body.querySelectorAll("[data-studio-unmade]").forEach(b => b.onclick = async () => {
+      try {
+        const got = await api("/api/studio/edit/offpage", {id: b.dataset.studioUnmade, guid: s.guid, hood: current});
+        if (got?.error) throw new Error(got.error);
+        madeForget();
+        b.closest("figure")?.remove();
+        if (!body.querySelector("#studioMade figure")) $("#studioMade")?.remove();
+        toast("Removed from their page", false, 0, {action: {label: "Undo", run: async () => {
+          try { await api("/api/studio/edit/onpage", {was: got.was}); madeForget(); if (panel?.guid === s.guid) renderPanel(); }
+          catch (e) { toast(`Couldn't put the video back: ${(e.message || "the tracker didn't answer").replace(/[.?!]$/, "")}. Try again.`, true); }
+        }}});
+      } catch (e) { toast(`Couldn't remove the video: ${(e.message || "the tracker didn't answer").replace(/[.?!]$/, "")}. Try again.`, true); }
     });
   }
   const familyPanel = renderFamilyPanel;

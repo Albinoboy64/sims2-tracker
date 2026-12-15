@@ -514,6 +514,83 @@ class Edits:
             _bad("it hasn't been made yet")
         return name, os.path.join(d, "made", name)
 
+    # ---- (Phase 5, P10) made videos on the pages of the Sims in them, as kept pictures are: the Sims are those of
+    # its clips from Scene (each clip keeps a copy of its scene). Remove takes a video off one Sim's page only (kept
+    # in <studio>/video_pages_off.json as [{id, guid, hood}]); the video itself stays in the editor.
+    def _off_path(self):
+        return os.path.join(self.studio, "video_pages_off.json")
+
+    def _off(self, strict=False):
+        try:
+            with safefile.open_shared(self._off_path()) as f:
+                got = json.loads(f.read().decode("utf-8"))
+        except FileNotFoundError:
+            return []
+        except (OSError, ValueError):
+            if strict:
+                _bad("the list of videos taken off Sims' pages couldn't be read, so nothing was changed")
+            return []
+        return [x for x in got if isinstance(x, dict) and ID.fullmatch(str(x.get("id", "")))] if isinstance(got, list) else []
+
+    def _sims_of(self, d, p):
+        """{(neighbourhood, Sim ID)} of the Sims in a video's clips from Scene."""
+        out = set()
+        for c in p["clips"]:
+            if c["kind"] != "scene" or not c["m"]:
+                continue
+            try:
+                with open(os.path.join(d, "media", c["m"][:-4] + ".json"), encoding="utf-8") as f:
+                    doc = json.load(f)
+            except (OSError, ValueError):
+                continue
+            hood = doc.get("hood") if isinstance(doc, dict) and isinstance(doc.get("hood"), str) else ""
+            for r in doc.get("sims") or [] if isinstance(doc, dict) else []:
+                if isinstance(r, dict) and not r.get("photo") and not r.get("kid") and isinstance(r.get("guid"), str):
+                    h = r.get("hood") if isinstance(r.get("hood"), str) and r.get("hood") else hood
+                    if h:
+                        out.add((h, r["guid"]))
+        return out
+
+    def for_sim(self, hood, guid):
+        """The made videos one Sim is in, newest first: [{id, name, at, file}]."""
+        if not isinstance(guid, str) or not re.fullmatch(r"[0-9a-f]{8}", guid) or not isinstance(hood, str) or not hood:
+            _bad("that Sim isn't one the Studio knows")
+        off = {(x["id"], x.get("guid"), x.get("hood")) for x in self._off()}
+        out = []
+        for v in self.list():
+            if not v["file"] or (v["id"], guid, hood) in off:
+                continue
+            d = os.path.join(self.root, v["id"])
+            try:
+                if (hood, guid) in self._sims_of(d, self._read(d)):
+                    out.append({"id": v["id"], "name": v["name"], "at": v["at"], "file": v["file"]})
+            except EditError:
+                continue
+        return out
+
+    def off_page(self, vid, hood, guid):
+        """Takes a made video off one Sim's page; returns what Undo needs."""
+        self._dir(vid)
+        if not isinstance(guid, str) or not re.fullmatch(r"[0-9a-f]{8}", guid) or not isinstance(hood, str) or not 0 < len(hood) <= 200:
+            _bad("that Sim isn't one the Studio knows")
+        with _lock:
+            off = self._off(strict=True)
+            if not any(x["id"] == vid and x.get("guid") == guid and x.get("hood") == hood for x in off):
+                off.append({"id": vid, "guid": guid, "hood": hood})
+                safefile.write_json(self._off_path(), off[-2000:])
+        return {"was": {"id": vid, "guid": guid, "hood": hood}}
+
+    def on_page(self, entry):
+        """Undo of off_page: the video back on that Sim's page."""
+        if not isinstance(entry, dict) or not ID.fullmatch(str(entry.get("id", ""))):
+            _bad("that video isn't one the tracker knows")
+        with _lock:
+            off = self._off(strict=True)
+            left = [x for x in off if not (x["id"] == entry["id"] and x.get("guid") == entry.get("guid") and x.get("hood") == entry.get("hood"))]
+            if len(left) != len(off):
+                safefile.write_json(self._off_path(), left)
+        return {"id": entry["id"]}
+
     # ---- deleting, with Undo
     def delete(self, vid):
         d = self._dir(vid)

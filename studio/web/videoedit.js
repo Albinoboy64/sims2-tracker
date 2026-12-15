@@ -1214,7 +1214,43 @@
   }
 
   // ---------------------------------------------------------------- Add
-  const ADD_TABS = [["scenes", "Saved scenes"], ["mv", "Music videos"], ["files", "Video files"], ["pics", "Pictures"], ["title", "A title"], ["sound", "Music and sound"]];
+  const ADD_TABS = [["scenes", "Saved scenes"], ["mv", "Music videos"], ["files", "Video files"], ["pics", "Pictures"], ["title", "A title"], ["timeline", "From the Timeline"], ["sound", "Music and sound"]];
+  // (Phase 5, P3) title cards from the tracker's Timeline: a Sim's or a household's life events over a stretch of
+  // time, oldest first, one card each ("Lilith grew up", "Lilith married Don"); a legacy gives one card per heir.
+  // rows: the Timeline's changes (/api/hood/<h>/history), nameOf(guid): the Sim's first name.
+  const TL_MAX = 60;
+  const an = w => (/^[aeiou]/i.test(w) ? "an " : "a ") + w.toLowerCase();
+  function timelineCards(rows, nameOf, from = 0, to = Infinity) {
+    const out = [], seen = new Set();
+    for (const c of [...rows].sort((a, b) => a.stamp - b.stamp)) {
+      if (!(c.stamp >= from && c.stamp <= to)) continue;
+      const who = nameOf(c.subject);
+      if (!who) continue;
+      let text = "", text2 = "";
+      if (c.field === "new" && c.baby) text = `${who} was born`;
+      else if (c.field === "age" && c.new) { text = `${who} grew up`; text2 = `Now ${an(c.new)}`; }
+      else if (c.field === "partner" && c.new) {
+        const m = /^(.*?)\s*(?:\(([^)]*)\))?$/.exec(String(c.new)), other = (m[1] || "").split(" ")[0], how = (m[2] || "married").toLowerCase();
+        if (other) text = how === "married" ? `${who} married ${other}` : how === "engaged" ? `${who} got engaged to ${other}` : `${who} started going steady with ${other}`;
+      }
+      else if (c.field === "love" && c.new) text = `${who} fell in love with ${String(c.new).split(" ")[0]}`;
+      else if (c.field === "dead" && c.new === "Yes") text = `${who} died`;
+      else if (c.field === "level" && Number(c.new) > Number(c.old)) { text = `${who} was promoted`; text2 = `Level ${c.new}`; }
+      else if (c.field === "goal" && c.new) { text = `${who} reached their goal`; text2 = String(c.new); }
+      const key = c.subject + "|" + text;
+      if (!text || seen.has(key + "|" + text2)) continue;
+      seen.add(key + "|" + text2);
+      out.push({text: text.slice(0, 120), text2: text2.slice(0, 120)});
+    }
+    return out;
+  }
+  // a legacy: one card per generation's heir (the founder first)
+  function legacyCards() {   // (the tracker's own legacy layout: simsByGuid, legacyGens, isHeir, fullName are index.html's)
+    const sims = simsByGuid(), founder = sims.get(data?.prefs?.legacy_founder);
+    if (!founder) return [];
+    return legacyGens(founder, sims).map((g, i) => [i, i === 0 ? founder : g.find(isHeir)]).filter(([, s]) => s)
+      .map(([i, s]) => ({text: `Generation ${i + 1}: ${fullName(s)}`, text2: i === 0 ? "The founder" : "The heir"}));
+  }
   function addDialog(tab = store.get("veAddTab", "scenes")) {
     if (!ADD_TABS.some(([k]) => k === tab)) tab = "scenes";
     dlg("Add to the video", `<div class="ve-add"><div class="ve-kinds" role="tablist" aria-label="What to add">${ADD_TABS.map(([k, t]) => `<button type="button" role="tab" class="ve-kind" data-ve-tab="${k}">${t}</button>`).join("")}`
@@ -1357,6 +1393,54 @@
         change(p => { p.titles.push(ti); });
         select("title", ti.id);
       };
+      return;
+    }
+    if (tab === "timeline") {   // (Phase 5, P3)
+      const people = (data?.sims || []).filter(s => s.first && !s.species).sort((a, b) => (a.first + a.last).localeCompare(b.first + b.last));
+      const fams = (data?.families || []).filter(f => f.household && f.members?.length).sort((a, b) => a.name.localeCompare(b.name));
+      const legacy = legacyCards().length > 0, pick = store.get("veTlWho", "");
+      const opt = (v, t) => `<option value="${esc2(v)}"${v === pick ? " selected" : ""}>${esc2(t)}</option>`;
+      body.innerHTML = `<div class="sc-two">` + fld("Whose story", `<select id="veTlWho">${legacy ? opt("legacy", "The legacy: one card per heir") : ""}`
+          + (fams.length ? `<optgroup label="Households">${fams.map(f => opt("family:" + f.id, f.name)).join("")}</optgroup>` : "")
+          + `<optgroup label="Sims">${people.map(s => opt(s.guid, `${s.first} ${s.last || ""}`.trim())).join("")}</optgroup></select>`) + `</div>`
+        + `<div class="sc-two" id="veTlDates">` + fld("From", `<input type="date" id="veTlFrom">`) + fld("To", `<input type="date" id="veTlTo">`) + `</div>`
+        + `<p class="hint">Each event becomes a title card of its own, oldest first. Leave the dates empty for all of it.</p>`
+        + `<div id="veTlList" class="ve-tllist" aria-live="polite"></div><div class="sc-dlg-end"><button type="button" class="btn primary" id="veTlGo" disabled>Add</button></div>`;
+      const who = body.querySelector("#veTlWho"), list = body.querySelector("#veTlList"), go = body.querySelector("#veTlGo");
+      let cards = [], n = 0;
+      const day = (id, end) => { const v = body.querySelector(id).value; return v ? new Date(v + (end ? "T23:59:59" : "T00:00:00")).getTime() / 1000 : end ? Infinity : 0; };
+      const show = async () => {
+        const me = ++n, w = who.value;
+        store.set("veTlWho", w);
+        body.querySelector("#veTlDates").hidden = w === "legacy";
+        list.innerHTML = `<p class="hint">Reading the Timeline…</p>`; go.disabled = true;
+        try {
+          if (w === "legacy") cards = legacyCards();
+          else {
+            const fam = w.startsWith("family:") && fams.find(f => "family:" + f.id === w), members = new Set(fam ? fam.members : [w]);
+            const got = await api(`/api/hood/${encodeURIComponent(current)}/history?limit=2000${fam ? "" : "&subject=" + encodeURIComponent(w)}`);
+            const first = new Map((data?.sims || []).map(s => [s.guid, s.first]));
+            cards = timelineCards((got.changes || []).filter(c => members.has(c.subject)), g => first.get(g) || "", day("#veTlFrom"), day("#veTlTo", true));
+          }
+        } catch (e) { if (me === n) list.innerHTML = `<p class="sc-err">${esc2(couldntDo("read the Timeline", e))}</p>`; return; }
+        if (me !== n || !list.isConnected) return;
+        const more = cards.length > TL_MAX;
+        cards = cards.slice(0, TL_MAX);
+        list.innerHTML = cards.length ? `<ol class="ve-tlcards">${cards.map(c => `<li><b>${esc2(c.text)}</b>${c.text2 ? ` <small>${esc2(c.text2)}</small>` : ""}</li>`).join("")}</ol>`
+            + (more ? `<p class="hint">Only the first ${TL_MAX} fit; choose a shorter stretch of time for the rest.</p>` : "")
+          : `<p class="hint">Nothing on the Timeline ${w === "legacy" ? "for the legacy yet" : "in that time"}: births, growing up, weddings, promotions and goals become cards.</p>`;
+        go.disabled = !cards.length; go.textContent = cards.length > 1 ? `Add ${cards.length} title cards` : "Add";
+      };
+      who.onchange = show;
+      body.querySelector("#veTlFrom").onchange = show; body.querySelector("#veTlTo").onchange = show;
+      go.onclick = () => {
+        const room = Math.floor((600 - P().clips.reduce((t, c) => t + (c.out - c.in), 0)) / 4);   // (a video is 10 minutes at most)
+        if (!cards.length) return;
+        if (room < cards.length) return toast(room > 0 ? `Couldn't add ${cards.length} title cards: only ${room} more fit in a video of up to 10 minutes. Try a shorter stretch of time.` : "Couldn't add the cards: the video is already 10 minutes long. Try taking a clip out.", true);
+        closeDlg();
+        addClips(cards.map(c => newClip("card", {name: c.text, text: c.text, text2: c.text2, font: "plain", colour: "white", bg: "black"})));
+      };
+      if (who.options.length) show(); else list.innerHTML = `<p class="hint">No Sims in this neighbourhood yet.</p>`;
       return;
     }
     // music and sound: the game's own or the player's own, as Scene lists them
@@ -1564,6 +1648,6 @@
     get lastId() { return store.get("veLast", "") || ""; },
     // (for the page checks)
     get state() { return V; },
-    kit: {undo, redo, split, duplicate, removeSel, select, seek, play, pause, flush, addClips, newClip, change, insertIndex, addDialog, makeDialog, tourStart, openPop, joinAct},
+    kit: {undo, redo, split, duplicate, removeSel, select, seek, play, pause, flush, addClips, newClip, change, insertIndex, addDialog, makeDialog, tourStart, openPop, joinAct, timelineCards, legacyCards},
   };
 })();

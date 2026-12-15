@@ -1605,6 +1605,50 @@
       key("Escape", q("#veDialog"));
       await until(() => q("#veDialog").hidden, "the Add box to close");
     });
+    await check("Studio: Phase 5, P3: title cards from the Timeline, a card per event, and a legacy's heirs", async () => {
+      if (!StudioVideos.isOpen) await StudioVideos.open({id: veId});
+      const K = StudioVideos.kit, V = StudioVideos.state, A = sim("Arthur").guid, C = sim("Clara").guid;
+      const day = (d, h = 12) => Date.UTC(2026, 0, d, h) / 1000;
+      const rows = [
+        {subject: C, stamp: day(3), field: "age", old: "Toddler", new: "Child"},
+        {subject: A, stamp: day(1), field: "partner", old: "", new: "Beatrice Roseland (Married)"},
+        {subject: A, stamp: day(2), field: "level", old: "2", new: "3"},
+        {subject: A, stamp: day(2), field: "funds", old: "1", new: "2"},
+        {subject: A, stamp: day(4), field: "partner", old: "", new: "Tina Townie (Engaged)"},
+        {subject: C, stamp: day(5), field: "new", old: "", new: "", baby: true},
+        {subject: A, stamp: day(6), field: "dead", old: "No", new: "Yes"},
+        {subject: "0000ffff", stamp: day(6), field: "dead", old: "No", new: "Yes"}];
+      const first = new Map([[A, "Arthur"], [C, "Clara"]]), nameOf = g => first.get(g) || "";
+      eq(K.timelineCards(rows, nameOf).map(c => [c.text, c.text2]), [["Arthur married Beatrice", ""], ["Arthur was promoted", "Level 3"], ["Clara grew up", "Now a child"],
+        ["Arthur got engaged to Tina", ""], ["Clara was born", ""], ["Arthur died", ""]], "a card per event, oldest first, nobody unknown");
+      eq(K.timelineCards(rows, nameOf, day(2, 0), day(3, 23)).map(c => c.text), ["Arthur was promoted", "Clara grew up"], "only the stretch of time asked for");
+      // a legacy: one card per heir, the founder first
+      const prefs = data.prefs, was = prefs?.legacy_founder;
+      if (!was) eq(K.legacyCards(), [], "no founder, no legacy cards");
+      data.prefs = {...(prefs || {}), legacy_founder: sim("Old").guid};
+      try { eq(K.legacyCards()[0], {text: "Generation 1: Old Roseland", text2: "The founder"}, "the founder's card"); }
+      finally { data.prefs = prefs; }
+      // the Add box's own tab: whose story, a stretch of time, the cards listed, then added at the red line
+      const realFetch = window.fetch, asked = [];
+      window.fetch = (u, ...a) => { const p = String(u); if (/\/api\/hood\/[^/]+\/history\?/.test(p)) { asked.push(p); return Promise.resolve(new Response(JSON.stringify({changes: rows.filter(r => r.subject === A)}), {headers: {"Content-Type": "application/json"}})); } return realFetch(u, ...a); };
+      try {
+        K.seek(0);
+        const n0 = V.project.clips.length;
+        K.addDialog("timeline");
+        await until(() => q("#veTlWho"), "From the Timeline");
+        eq(q('[data-ve-tab="timeline"]').textContent, "From the Timeline", "the tab's name");
+        const who = q("#veTlWho"); who.value = A; who.dispatchEvent(new Event("change"));
+        await until(() => /Arthur died/.test(q("#veTlList").textContent), "Arthur's cards listed").catch(e => { throw new Error(e.message + ": " + q("#veTlList")?.textContent + " | " + asked.join(" ")); });
+        ok(asked.some(p => p.includes("subject=" + A)), "Arthur's Timeline asked for: " + asked.join(" "));
+        eq(q("#veTlGo").textContent, "Add 4 title cards", "the button says how many");
+        q("#veTlGo").click();
+        await until(() => V.project.clips.length === n0 + 4, "four cards in the video");
+        const added = V.project.clips.slice(0, 4);
+        eq(added.map(c => [c.kind, c.text, c.out]), [["card", "Arthur married Beatrice", 4], ["card", "Arthur was promoted", 4], ["card", "Arthur got engaged to Tina", 4], ["card", "Arthur died", 4]], "each a title card of 4 seconds, in order");
+        key("z", q("#studioVideos"), {ctrlKey: true});
+        eq(V.project.clips.length, n0, "one Undo takes them all out");
+      } finally { window.fetch = realFetch; if (!q("#veDialog").hidden) key("Escape", q("#veDialog")); }
+    });
     await check("Studio: phase 3.4: Add to my video from a 3D view outside Scene", async () => {
       await StudioScene.kit.veLoad();
       const vm = window.StudioVideoMake, cv = Object.assign(document.createElement("canvas"), {width: 264, height: 320}), g = cv.getContext("2d");

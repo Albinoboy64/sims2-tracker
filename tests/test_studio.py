@@ -4236,6 +4236,35 @@ class StudioRoutes(TempCase):
         self.assertEqual(self.req("POST", "/api/studio/edit/save", {"id": vid, "project": self.a_video(clips=clips[1:])})[0], 200)
         self.assertEqual(sorted(self.req("GET", f"/api/studio/edit/project?id={vid}")[1]["media"]), sorted([m, p1]))   # (taken out today: kept)
 
+    def test_made_videos_on_their_sims_pages(self):
+        """(Phase 5, P10) a made video is listed on the pages of the Sims in its clips from Scene (from each clip's
+        copy of its scene), only once it's made; Remove takes it off one Sim's page, and Undo puts it back."""
+        b = lambda x: base64.b64encode(x).decode()   # noqa: E731
+        vid = self.req("POST", "/api/studio/edit/save", {"project": self.a_video()})[1]["id"]
+        m = self.req("POST", "/api/studio/edit/media", {"id": vid, "op": "start", "data": b(b"\x00\x00\x00\x0cftyp" + bytes(4))})[1]["m"]
+        self.req("POST", "/api/studio/edit/media", {"id": vid, "op": "end", "m": m})
+        self.assertEqual(self.req("POST", "/api/studio/edit/scene", {"id": vid, "m": m, "scene": a_scene()})[0], 200)
+        clips = [{"id": "c0000002", "kind": "scene", "m": m, "name": "Hug", "len": 6, "in": 1, "out": 5, "sound": True}]
+        self.req("POST", "/api/studio/edit/save", {"id": vid, "project": self.a_video(clips=clips)})
+        on = lambda guid, hood="1~N001": self.req("GET", f"/api/studio/edit/sim?hood={hood}&guid={guid}")[1]["videos"]   # noqa: E731
+        self.assertEqual(on("0000a001"), [])   # (not made yet)
+        self.req("POST", "/api/studio/edit/out", {"id": vid, "op": "start", "data": b(b"head")})
+        self.req("POST", "/api/studio/edit/out", {"id": vid, "op": "end", "name": "Hugs"})
+        self.assertEqual([(v["id"], v["name"], v["file"]) for v in on("0000a001")], [(vid, "The Baldwins' week", "Hugs.mp4")])
+        self.assertEqual(len(on("0000a002")), 1)
+        self.assertEqual((on("0000c001"), on("0000a001", "1~N002")), ([], []))   # (not in it; the same ID in another neighbourhood)
+        for bad in ("/api/studio/edit/sim?hood=1~N001&guid=x", "/api/studio/edit/sim?hood=&guid=0000a001"):
+            self.assertEqual(self.req("GET", bad)[0], 400)
+        code, got = self.req("POST", "/api/studio/edit/offpage", {"id": vid, "hood": "1~N001", "guid": "0000a001"})
+        self.assertEqual((code, got["was"]), (200, {"id": vid, "guid": "0000a001", "hood": "1~N001"}))
+        self.assertEqual((on("0000a001"), len(on("0000a002"))), ([], 1))   # (off Arthur's page only; the video stays)
+        self.assertEqual(len(self.req("GET", "/api/studio/edit/list")[1]["videos"]), 1)
+        self.assertEqual(self.req("POST", "/api/studio/edit/onpage", {"was": got["was"]})[0], 200)
+        self.assertEqual(len(on("0000a001")), 1)
+        for body in ({"id": "../x", "hood": "1~N001", "guid": "0000a001"}, {"id": vid, "hood": "1~N001", "guid": "zz"}, {"id": vid, "hood": "", "guid": "0000a001"}):
+            self.assertEqual(self.req("POST", "/api/studio/edit/offpage", body)[0], 400, body)
+        self.assertEqual(self.req("POST", "/api/studio/edit/onpage", {"was": {"id": "../x"}})[0], 400)
+
 
 if __name__ == "__main__":
     unittest.main()
