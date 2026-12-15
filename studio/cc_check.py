@@ -70,9 +70,7 @@ NO_ONE = "00000000-0000-0000-0000-000000000000"
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 # Limits for what the tracker makes (the game's own items stay well inside them)
-MAX_PACKAGE = 64 << 20
-MAX_RESOURCES = 4096
-MAX_RESOURCE = 16 << 20
+from pkgwrite import MAX_PACKAGE, MAX_RESOURCES, MAX_RESOURCE  # noqa: E402  (phase 4c: one place for them)
 MAX_LINKS = 64
 MAX_BLOCKS = 16
 MAX_TEXT = 1024               # characters in one name or value

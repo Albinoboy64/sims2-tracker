@@ -80,6 +80,14 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   Also to check (R7, lower risk): plain opens without delete sharing in `hoodversions.copy_tree` (game closed, not
   checked again per file) and Downloads reads in `ccdeps`, `ccscan`, `modchanges.sha256`, `madefiles` (AWARENESS.md part 4).
 
+- **Phase 4c, one gate into the game and the breaking-point gauge** (owner, 13 Dec; built from 15 Dec):
+  - Core moves (done): `pkgwrite.package_bytes`, `texcore.mip_levels` and `texcore.dxt` moved out of Studio (Studio
+    imports them; writer fingerprints unchanged), `dbpf.qfs_compress` beside the reader (from the tests' helper), and
+    `texshrink.py` now core only. `texshrink.plan/shrink(odd=True)` also offers odd-sized textures made the nearest
+    power of two (at most 1,024) and power-of-two ones without smaller sizes given them (r9), and a rewritten texture
+    that was stored compressed is compressed again. Not yet offered to players: a shrunk texture loading in the game
+    is Sitting A.
+
 ## Sharing from Studio: later (phase 4.3, 13 Dec 2026)
 
 - **Made items from before 7.92** have no recipe kept, so they can't be shared: make them again to share them.

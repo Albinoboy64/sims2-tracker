@@ -152,45 +152,9 @@ def qfs_literal(data):
 
 
 def qfs_compress(data):
-    """QFS-compress `data` for real (back-references as well as literal runs), as the game's own files are: the
-    game reads a part as compressed only when it's stored smaller than its full size (research G8)."""
-    out, n, i, lit, last = bytearray(), len(data), 0, 0, {}
-
-    def literals(upto):              # runs of 4 to 112 bytes; up to 3 are left for the next command to carry
-        nonlocal lit
-        while upto - lit >= 4:
-            k = min(112, (upto - lit) // 4 * 4)
-            out.append(0xE0 + (k - 4) // 4)
-            out.extend(data[lit:lit + k])
-            lit += k
-    while i + 4 <= n:
-        j = last.get(data[i:i + 4])
-        last[data[i:i + 4]] = i
-        if j is None or i - j > 131072:
-            i += 1
-            continue
-        size = 4
-        while i + size < n and size < 1028 and data[j + size] == data[i + size]:
-            size += 1
-        off = i - j - 1
-        if size < 5 and off >= 16384:   # only the 4-byte form reaches this far, and it needs 5 or more
-            i += 1
-            continue
-        literals(i)
-        plain = i - lit
-        if size <= 10 and off < 1024:
-            out += bytes((((off >> 3) & 0x60) | ((size - 3) << 2) | plain, off & 0xFF))
-        elif size <= 67 and off < 16384:
-            out += bytes((0x80 | (size - 4), (plain << 6) | (off >> 8), off & 0xFF))
-        else:
-            out += bytes((0xC0 | ((off >> 16) << 4) | (((size - 5) >> 8) << 2) | plain, (off >> 8) & 0xFF, off & 0xFF, (size - 5) & 0xFF))
-        out.extend(data[lit:i])
-        i += size
-        lit = i
-    literals(n)
-    out.append(0xFC + n - lit)
-    out.extend(data[lit:])
-    return struct.pack("<I", 9 + len(out)) + b"\x10\xfb" + n.to_bytes(3, "big") + bytes(out)
+    """QFS-compress `data` for real: dbpf.qfs_compress (phase 4c moved it into core)."""
+    import dbpf
+    return dbpf.qfs_compress(data)
 
 
 def package(path, resources):

@@ -1,5 +1,5 @@
 """Shrinking oversized textures in a package (texshrink.py). Temporary folders only.
-Skipped where the studio folder isn't present (its writer builds the test packages and makes new mip levels)."""
+Since phase 4c texshrink is core code only (texcore, pkgwrite), so these run without the studio folder too."""
 import hashlib
 import os
 import shutil
@@ -13,10 +13,7 @@ import helpers
 import dbpf
 import texshrink as ts
 
-try:
-    from studio import dbpf_write as w
-except ImportError:
-    w = None
+import pkgwrite as w
 
 T_TXMT = 0x49596978
 T_ODD = 0x12345678     # a resource type nothing here knows
@@ -83,7 +80,6 @@ def textures_in(path):
     return out
 
 
-@unittest.skipIf(w is None, "Studio isn't part of this copy")
 class ShrinkTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="s2t-test-")
@@ -187,7 +183,6 @@ class ShrinkTests(unittest.TestCase):
     def test_compressed_parts_and_their_list(self):
         """A type-1 package (as the game's own) with compressed parts: the list still matches the copy."""
         small = txtr_bytes("c_small_txtr", 64, 64, 4, levels_for(4, 64))
-        # (two levels of one byte: helpers.qfs_compress can't yet store a 4-byte match more than 16 KB back)
         big = txtr_bytes("c_big_txtr", 2048, 2048, 4, [b"\x11" * ts.level_bytes(4, 1024, 1024),
                                                      b"\x11" * ts.level_bytes(4, 2048, 2048)])
         src = helpers.package(self.path("c.package"), [(ts.T_TXTR, 0x1C050000, 1, big, True),
@@ -197,10 +192,13 @@ class ShrinkTests(unittest.TestCase):
         dst, report = self.shrink(src)
         self.assertEqual([t["name"] for t in report["textures"]], ["c_big_txtr"])
         a, b = dbpf.Package(src), dbpf.Package(dst)
-        self.assertEqual(set(b.compressed), {(ts.T_TXTR, 0x1C050000, 2, 0), (T_TXMT, 1, 4, 0)})
+        # (phase 4c) the rewritten texture was stored compressed, so it is again, with its new size on the list
+        big_key = (ts.T_TXTR, 0x1C050000, 1, 0)
+        self.assertEqual(set(b.compressed), {big_key, (ts.T_TXTR, 0x1C050000, 2, 0), (T_TXMT, 1, 4, 0)})
+        self.assertEqual(b.compressed[big_key], len(b.data(next(e for e in b.entries if e[:4] == big_key))))
         stored_a = {e[:4]: a.raw[e[4]:e[4] + e[5]] for e in a.entries}
         for e in b.entries:
-            if e[:4] in b.compressed:                                   # kept compressed, byte for byte
+            if e[:4] in b.compressed and e[:4] != big_key:              # kept compressed, byte for byte
                 self.assertEqual(b.raw[e[4]:e[4] + e[5]], stored_a[e[:4]])
         self.assertEqual(textures_in(dst)["c_big_txtr"]["w"], 1024)
         self.assert_others_kept(src, dst)
@@ -323,16 +321,66 @@ class ShrinkTests(unittest.TestCase):
         self.assertEqual([e[0] for e in dbpf.Package(dst).entries], [ts.T_TXTR])
 
     def test_without_studio(self):
-        """plan() still works (textures that need making again are skipped); shrink() refuses and writes nothing."""
+        """(phase 4c) Core only: a texture that has to be made again is shrunk with the studio folder missing."""
+        import sys
         src = self.write("n.package", [(ts.T_TXTR, 0x1C050000, 1, txtr_bytes("one_txtr", 2048, 2048, 4, levels_for(4, 2048, count=1))),
                                        (ts.T_TXTR, 0x1C050000, 2, txtr_bytes("full_txtr", 2048, 2048, 4, levels_for(4, 2048)))])
-        with mock.patch.object(ts, "_studio_present", return_value=False):
-            report = ts.plan(src)
-            self.assertEqual([t["name"] for t in report["textures"]], ["full_txtr"])
-            self.assertEqual(report["skipped"], [{"name": "one_txtr", "reason": "It has no smaller sizes, and making them needs Studio."}])
-            with self.assertRaises(ts.CantShrink):
-                ts.shrink(src, self.path("out.package"))
-        self.assertEqual(os.listdir(self.tmp), ["n.package"])
+        gone = {k: None for k in ("studio", "studio.paint", "studio.recolour", "studio.dbpf_write")}
+        with mock.patch.dict(sys.modules, gone):
+            dst, report = self.shrink(src)
+        self.assertEqual(sorted(t["name"] for t in report["textures"]), ["full_txtr", "one_txtr"])
+        self.assertEqual(report["skipped"], [])
+        with open(ts.__file__, encoding="utf-8") as f:
+            self.assertNotIn("from studio", f.read())
+
+    # ---- (phase 4c) odd sizes and textures without smaller sizes (research r9)
+
+    def test_odd_sizes_left_alone_unless_asked(self):
+        src = self.write("o.package", [(ts.T_TXTR, 0x1C050000, 1, txtr_bytes("odd_txtr", 1000, 1000, 1, levels_for(1, 1000, count=1)))])
+        self.assertEqual(ts.plan(src)["textures"], [])
+        dst = self.path("same.package")
+        ts.shrink(src, dst)
+        self.assertEqual(sha(dst), sha(src))
+
+    def test_odd_size_made_a_power_of_two_with_every_size(self):
+        def px(x, y):
+            return (x % 256, y % 256, 128, 255)
+        raw = bytearray()
+        for y in range(1000):
+            for x in range(1000):
+                b, g, r, a = px(x, y)
+                raw += bytes((b, g, r, a))
+        src = self.write("o.package", [(ts.T_TXTR, 0x1C050000, 1, txtr_bytes("odd_txtr", 1000, 1000, 1, [bytes(raw)]))])
+        report = ts.plan(src, odd=True)
+        self.assertEqual([(t["why"], t["new_width"], t["new_height"], t["remade"]) for t in report["textures"]], [("odd", 1024, 1024, True)])
+        dst = self.path("out.package")
+        ts.shrink(src, dst, odd=True)
+        tx = textures_in(dst)["odd_txtr"]
+        self.assertEqual((tx["w"], tx["h"], tx["fmt"], len(tx["pictures"][0][1])), (1024, 1024, 1, 11))
+        self.assertEqual(ts.plan(dst, odd=True)["textures"], [], "nothing left to fix")
+        top = tx["pictures"][0][1][-1][3]
+        self.assertEqual(len(top), 1024 * 1024 * 4)
+        self.assertEqual(top[3::4].count(255), 1024 * 1024, "alpha kept solid")
+
+    def test_wide_odd_size(self):
+        src = self.write("w.package", [(ts.T_TXTR, 0x1C050000, 1, txtr_bytes("wide_txtr", 1500, 700, 8, levels_for(8, 1500, 700, count=1)))])
+        t = ts.plan(src, odd=True)["textures"][0]
+        self.assertEqual((t["new_width"], t["new_height"], t["why"]), (1024, 512, "odd"))
+
+    def test_no_mips_given_every_size(self):
+        src = self.write("m.package", [(ts.T_TXTR, 0x1C050000, 1, txtr_bytes("flat_txtr", 512, 512, 4, levels_for(4, 512, count=1)))])
+        t = ts.plan(src, odd=True)["textures"][0]
+        self.assertEqual((t["why"], t["new_width"], t["bytes_after"]), ("no mips", 512, ts.chain_bytes(4, 512, 512, 10)))
+        dst = self.path("out.package")
+        ts.shrink(src, dst, odd=True)
+        tx = textures_in(dst)["flat_txtr"]
+        self.assertEqual(([len(p[1]) for p in tx["pictures"]], tx["w"]), ([10], 512))
+
+    def test_small_textures_never_listed(self):
+        """32 by 32 and smaller: the game never shrinks them, so there's nothing to fix (r9 rule 2)."""
+        src = self.write("s.package", [(ts.T_TXTR, 0x1C050000, 1, txtr_bytes("tiny_txtr", 30, 30, 1, levels_for(1, 30, count=1))),
+                                       (ts.T_TXTR, 0x1C050000, 2, txtr_bytes("tiny2_txtr", 32, 32, 4, levels_for(4, 32, count=1)))])
+        self.assertEqual(ts.plan(src, odd=True)["textures"], [])
 
     def test_lifo_in_another_file_is_skipped(self):
         src = self.write("x.package", [(ts.T_TXTR, 0x1C050000, 1, txtr_bytes("far_txtr", 2048, 2048, 4, ["##0x1c050000!far_lifo"]))])

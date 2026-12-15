@@ -28,7 +28,7 @@ CRASH_SURE = 2 << 30
 # the "DBPF" right after them (G8 8.2, follow-up 6).
 MARKER = bytes((0x80, 0x9D, 0x88, 0xEC, 0x8F, 0x24, 0x03, 0x6C, 0xC9, 0xA6, 0x31, 0x56, 0x5B, 0xCF, 0x77, 0x22))
 SCAN_CHUNK = 1 << 20
-QFS_MAX = 0x1000000       # the biggest part the game unpacks (16 MB, G8 8.6)
+QFS_MAX = 0x1000000       # the biggest part the game unpacks (16 MB, G8 8.6; r9: a 2,048 32-bit texture with mips is refused)
 
 
 class Damaged(ValueError, IndexError, struct.error):
@@ -169,6 +169,53 @@ def qfs_size(data):
         raise Damaged("not QFS", "part")
     at = 6 if data[4] == 0x10 else 9
     return (data[at] << 16) | (data[at + 1] << 8) | data[at + 2], at + 3
+
+
+def qfs_compress(data):
+    """(phase 4c) QFS-compress `data` (back-references as well as literal runs), as the game's own files are: the
+    game reads a part as compressed only when it's stored smaller than its full size (research G8), so a caller
+    stores the result only when it is smaller. Raises ValueError from QFS_MAX up: the block's own size is 24 bits,
+    and the game refuses a bigger part anyway (r9).
+    Moved here from the tests' helpers (where the far 4-byte match was fixed, 13 Dec); qfs_decompress reads it back."""
+    if len(data) >= QFS_MAX:
+        raise ValueError("a compressed part can unpack to at most 16 MB")
+    out, n, i, lit, last = bytearray(), len(data), 0, 0, {}
+
+    def literals(upto):              # runs of 4 to 112 bytes; up to 3 are left for the next command to carry
+        nonlocal lit
+        while upto - lit >= 4:
+            k = min(112, (upto - lit) // 4 * 4)
+            out.append(0xE0 + (k - 4) // 4)
+            out.extend(data[lit:lit + k])
+            lit += k
+    while i + 4 <= n:
+        j = last.get(data[i:i + 4])
+        last[data[i:i + 4]] = i
+        if j is None or i - j > 131072:
+            i += 1
+            continue
+        size = 4
+        while i + size < n and size < 1028 and data[j + size] == data[i + size]:
+            size += 1
+        off = i - j - 1
+        if size < 5 and off >= 16384:   # only the 4-byte form reaches this far, and it needs 5 or more
+            i += 1
+            continue
+        literals(i)
+        plain = i - lit
+        if size <= 10 and off < 1024:
+            out += bytes((((off >> 3) & 0x60) | ((size - 3) << 2) | plain, off & 0xFF))
+        elif size <= 67 and off < 16384:
+            out += bytes((0x80 | (size - 4), (plain << 6) | (off >> 8), off & 0xFF))
+        else:
+            out += bytes((0xC0 | ((off >> 16) << 4) | (((size - 5) >> 8) << 2) | plain, (off >> 8) & 0xFF, off & 0xFF, (size - 5) & 0xFF))
+        out.extend(data[lit:i])
+        i += size
+        lit = i
+    literals(n)
+    out.append(0xFC + n - lit)
+    out.extend(data[lit:])
+    return struct.pack("<I", 9 + len(out)) + b"\x10\xfb" + n.to_bytes(3, "big") + bytes(out)
 
 
 def qfs_decompress(data, limit=None, size=None):

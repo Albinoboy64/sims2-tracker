@@ -9,28 +9,34 @@ How a texture is halved:
   out its biggest level: the rest are the creator's own, kept byte for byte, and nothing is decoded. This is quick
   and loses nothing.
 - A texture without enough smaller sizes is decoded (face3d.dxt_decode), made smaller and given new mip levels
-  (studio.recolour.mip_levels), then encoded again in its own format (studio.paint.dxt): DXT1 (keeping its
-  cut-out texels), DXT3, DXT5, 32-bit or 24-bit. This is slow in plain Python (13.5 s for a 2,048 DXT5
-  texture on the owner's PC, about four times that for 4,096) and Studio has to be present; without it such
-  textures are listed as skipped.
+  (texcore.mip_levels), then encoded again in its own format (texcore.dxt): DXT1 (keeping its cut-out texels),
+  DXT3, DXT5, 32-bit or 24-bit. This is slow in plain Python (13.5 s for a 2,048 DXT5 texture on the owner's PC,
+  about four times that for 4,096).
+
+With odd=True (phase 4c, research r9) it also offers the textures the player's Material Detail can't shrink: one
+over 32 by 32 whose sides aren't powers of two is made the nearest power of two (at most 1,024 a side) with every
+smaller size, and a power-of-two one with no smaller sizes gets them. The game drops the largest sizes of a texture
+at Material Detail Medium or Low only when it has smaller sizes and both sides are powers of two, so these keep full
+size otherwise.
 
 Large levels can be kept in their own resources (LIFO, "cLevelInfo"), which the texture names. A LIFO whose level
 was left out, and which nothing else in the package names any more, is left out of the copy too: that's where most
 of the memory goes. A LIFO the package doesn't hold is never needed for the quick way.
 
-Everything else is copied as stored, compressed parts still compressed. Rewritten textures are stored uncompressed,
-so they're taken off the package's compression list (the DIR record); every other line of it is kept. The copy is
-laid out by studio.dbpf_write.package_bytes (index type 2, resources in key order).
+Everything else is copied as stored, compressed parts still compressed. A rewritten texture that was stored
+compressed is compressed again (dbpf.qfs_compress) when that's smaller, keeping its line on the package's
+compression list (the DIR record) with its new size; one that wasn't stays uncompressed. Every other line of the
+list is kept. The copy is laid out by pkgwrite.package_bytes (index type 2, resources in key order).
 
-Core code: imports without Studio, and plan() works without it. Studio's helpers are imported only inside the
-functions that need them; without Studio, shrink() makes an exact copy when there's nothing to shrink and otherwise
-refuses (CantShrink), since the copy is laid out by Studio's writer.
+Core code: everything it uses is core (texcore, pkgwrite, dbpf, face3d), so it works without Studio (phase 4c).
 """
 import os
 import struct
 
 import dbpf
+import pkgwrite
 import safefile
+import texcore
 
 T_TXTR = 0x1C4A276C
 T_LIFO = 0xED534136
@@ -38,6 +44,8 @@ BLOCK_BYTES = {4: 8, 5: 16, 8: 16}             # DXT1, DXT3, DXT5: bytes per 4 b
 PIXEL_BYTES = {1: 4, 2: 3, 6: 1, 7: 1}         # 32-bit, 24-bit, alpha only, grey (as studio.cc_deep)
 REMAKE = (1, 2, 4, 5, 8)                       # the formats a texture can be made again in
 MAX_SIDE = 16384
+ODD_MOST = 1024                                # odd=True: a texture made a power of two is at most this a side
+SMALL = 1024                                   # pixels: the game never shrinks a texture this size or smaller (r9)
 
 
 class CantShrink(ValueError):
@@ -190,8 +198,36 @@ def _data(pkg, e):
     return pkg.data(e)
 
 
-def _survey(pkg, min_side, remake_ok):
-    """What shrinking would do: (report, work). work holds, for each texture to shrink, what shrink() needs."""
+def _target(w, h, n, min_side, odd):
+    """(new width, new height, levels to keep from the old chain or None to make it again, why) for a texture, or
+    None when it's fine as it is. why: "big" (min_side or more), "odd" (sides not powers of two), "no mips"."""
+    pow2 = texcore.power_of_two(w) and texcore.power_of_two(h)
+    big = max(w, h) >= min_side
+    if pow2 and big:
+        k = 0
+        while max(max(1, w >> k), max(1, h >> k)) >= min_side:
+            k += 1
+        nw, nh = max(1, w >> k), max(1, h >> k)
+        if n > k:
+            return nw, nh, n - k, "big"
+        return nw, nh, None, "big"
+    if not odd or w * h <= SMALL:
+        if big:   # (odd=False: an odd-sized big texture is halved, sides kept odd, as before phase 4c)
+            k = 0
+            while max(max(1, w >> k), max(1, h >> k)) >= min_side:
+                k += 1
+            return max(1, w >> k), max(1, h >> k), (n - k if n > k else None), "big"
+        return None
+    if not pow2:
+        most = min(ODD_MOST, max(1, min_side // 2))
+        return texcore.nearest_power_of_two(w, most), texcore.nearest_power_of_two(h, most), None, "odd"
+    if n == 1:
+        return w, h, None, "no mips"
+    return None
+
+
+def _survey(pkg, min_side, odd=False):
+    """What shrinking would do: (report, work). work holds, for each texture to change, what shrink() needs."""
     seen = set()
     for e in pkg.entries:
         if e[4] + e[5] > len(pkg.raw):
@@ -211,30 +247,29 @@ def _survey(pkg, min_side, remake_ok):
                 skipped.append({"name": name, "reason": f"Couldn't read it: {why}."})
             continue
         w, h, fmt = tx["w"], tx["h"], tx["fmt"]
-        if max(w, h) < min_side:
+        if max(w, h) < min_side and not odd:
             continue
-        k = 0
-        while max(max(1, w >> k), max(1, h >> k)) >= min_side:
-            k += 1
-        nw, nh = max(1, w >> k), max(1, h >> k)
         if level_bytes(fmt, w, h) is None:
-            skipped.append({"name": tx["name"], "reason": f"Its picture format ({fmt}) isn't one the tracker knows."})
+            if max(w, h) >= min_side:
+                skipped.append({"name": tx["name"], "reason": f"Its picture format ({fmt}) isn't one the tracker knows."})
             continue
         counts = {len(p[1]) for p in tx["pictures"]}
         if len(counts) != 1:
             skipped.append({"name": tx["name"], "reason": "Its pictures have different numbers of sizes."})
             continue
         n = counts.pop()
+        got = _target(w, h, n, min_side, odd)
+        if got is None:
+            continue
+        nw, nh, keep, why = got
         before = chain_bytes(fmt, w, h, n) * len(tx["pictures"])
-        if n > k:
-            levels_after, remade = n - k, False
+        if keep is not None:
+            levels_after, remade = keep, False
         else:
             if fmt not in REMAKE:
                 skipped.append({"name": tx["name"], "reason": "It has no smaller sizes, and its picture format "
-                                f"({fmt}) isn't one the tracker can make again."})
-                continue
-            if not remake_ok:
-                skipped.append({"name": tx["name"], "reason": "It has no smaller sizes, and making them needs Studio."})
+                                f"({fmt}) isn't one the tracker can make again." if why != "odd" else
+                                f"Its picture format ({fmt}) isn't one the tracker can make again."})
                 continue
             if lifos is None:
                 lifos = _lifo_names(pkg)
@@ -242,13 +277,13 @@ def _survey(pkg, min_side, remake_ok):
                        and _find_lifo(lifos, lv[3]) is None]
             if missing:
                 skipped.append({"name": tx["name"], "reason": "It has no smaller sizes, and its biggest size is kept "
-                                "in another file."})
+                                "in another file." if why != "odd" else "Its biggest size is kept in another file."})
                 continue
             levels_after, remade = _full_chain(nw, nh), True
         after = chain_bytes(fmt, nw, nh, levels_after) * len(tx["pictures"])
         textures.append({"name": tx["name"], "width": w, "height": h, "format": _fmt_name(fmt), "new_width": nw,
-                         "new_height": nh, "bytes_before": before, "bytes_after": after, "remade": remade})
-        work.append((e, tx, k, remade))
+                         "new_height": nh, "bytes_before": before, "bytes_after": after, "remade": remade, "why": why})
+        work.append((e, tx, (nw, nh, levels_after), remade))
     report = {"textures": textures, "bytes_before": sum(t["bytes_before"] for t in textures),
               "bytes_after": sum(t["bytes_after"] for t in textures), "skipped": skipped}
     return report, work
@@ -312,23 +347,14 @@ def _find_lifo(lifos, ref):
     return None
 
 
-def _studio_present():
-    try:
-        import studio.paint  # noqa: F401
-        import studio.recolour  # noqa: F401
-        import studio.dbpf_write  # noqa: F401
-    except ImportError:
-        return False
-    return True
-
-
-def plan(path, min_side=2048):
+def plan(path, min_side=2048, odd=False):
     """Read only. What shrink() would do to the package at `path`: {"textures": [{"name", "width", "height",
-    "format", "new_width", "new_height", "bytes_before", "bytes_after", "remade"}], "bytes_before",
+    "format", "new_width", "new_height", "bytes_before", "bytes_after", "remade", "why"}], "bytes_before",
     "bytes_after", "skipped": [{"name", "reason"}]}. Bytes are the textures' own (every level and picture), the
     memory they take as stored. "remade" is true for a texture that has to be decoded and encoded again (slow).
+    why: "big", or with odd=True also "odd" (sides made a power of two) or "no mips" (smaller sizes added).
     Raises dbpf.Damaged for a damaged package and CantShrink for one that can't be rewritten."""
-    report, _ = _survey(_load(path), min_side, _studio_present())
+    report, _ = _survey(_load(path), min_side, odd)
     return report
 
 
@@ -410,7 +436,6 @@ def _dxt3_alpha(w, h, bgra, blocks):
 
 
 def _encode(fmt, w, h, bgra):
-    from studio import paint
     if fmt == 1:
         return bgra
     if fmt == 2:
@@ -418,34 +443,42 @@ def _encode(fmt, w, h, bgra):
         out[0::3], out[1::3], out[2::3] = bgra[0::4], bgra[1::4], bgra[2::4]
         return bytes(out)
     if fmt == 4:
-        blocks = paint.dxt(w, h, bgra, False)
-        return _dxt1_cutouts(w, h, bgra, blocks) if paint.see_through(bgra) else blocks
-    blocks = paint.dxt(w, h, bgra, True)
+        blocks = texcore.dxt(w, h, bgra, False)
+        return _dxt1_cutouts(w, h, bgra, blocks) if texcore.see_through(bgra) else blocks
+    blocks = texcore.dxt(w, h, bgra, True)
     return _dxt3_alpha(w, h, bgra, blocks) if fmt == 5 else blocks
 
 
-def _remade_levels(pkg, lifos, tx, levels, k):
-    """A picture's new levels, smallest first, made from its biggest."""
-    from studio import recolour
+def _remade_levels(pkg, lifos, tx, levels, size):
+    """A picture's new levels, smallest first, made from its biggest: resized first if its new size isn't a halving
+    (odd sides made a power of two), then every smaller size made again."""
     w, h, fmt = tx["w"], tx["h"], tx["fmt"]
-    top = _level_data(pkg, lifos, levels[-1], fmt, w, h)
-    bgra = recolour.mip_levels(w, h, _to_rgba(fmt, w, h, top))[:-k]
+    nw, nh, count = size
+    top = _to_rgba(fmt, w, h, _level_data(pkg, lifos, levels[-1], fmt, w, h))
+    k = 0
+    while (max(1, w >> k), max(1, h >> k)) != (nw, nh) and (w >> k > nw or h >> k > nh):
+        k += 1
+    if (max(1, w >> k), max(1, h >> k)) == (nw, nh):
+        bgra = texcore.mip_levels(w, h, top)
+        bgra = bgra[:len(bgra) - k]
+    else:
+        bgra = texcore.mip_levels(nw, nh, texcore.resize(w, h, top, nw, nh))
+    bgra = bgra[-count:]
     n = len(bgra)
-    nw, nh = max(1, w >> k), max(1, h >> k)
     return [_encode(fmt, max(1, nw >> (n - 1 - j)), max(1, nh >> (n - 1 - j)), lv) for j, lv in enumerate(bgra)]
 
 
-def _rebuilt(pkg, lifos, tx, k, remade, d):
+def _rebuilt(pkg, lifos, tx, size, remade, d):
     """The texture's new bytes, and the LIFO names its new levels still use."""
-    w, h, fmt, at = tx["w"], tx["h"], tx["fmt"], tx["at"]
-    nw, nh = max(1, w >> k), max(1, h >> k)
+    fmt, at = tx["fmt"], tx["at"]
+    nw, nh, keep = size
     pics, used, count = [], set(), None
     for start, levels, end in tx["pictures"]:
         if remade:
-            new = _remade_levels(pkg, lifos, tx, levels, k)
+            new = _remade_levels(pkg, lifos, tx, levels, size)
             body = b"".join(b"\0" + struct.pack("<I", len(lv)) + lv for lv in new)
         else:
-            new = levels[:len(levels) - k]
+            new = levels[:keep]
             body = b"".join(d[lv[1]:lv[2]] for lv in new)
             used.update(lv[3] for lv in new if lv[0] == "lifo")
         count = len(new)
@@ -466,27 +499,23 @@ def _same_file(a, b):
         return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
 
 
-def shrink(src, dst, min_side=2048):
+def shrink(src, dst, min_side=2048, odd=False):
     """Write a copy of `src` to `dst` with each texture whose longer side is min_side or more halved until it's
-    under min_side, its mip levels kept or made again, alpha kept, in the same format. Every other resource is kept
-    byte for byte. `src` is never changed; `dst` is written under a temporary name, then renamed (an existing
+    under min_side, its mip levels kept or made again, alpha kept, in the same format; with odd=True, also the
+    textures plan() lists as "odd" or "no mips". Every other resource is kept byte for byte. `src` is never changed; `dst` is written under a temporary name, then renamed (an existing
     file there is replaced). Returns the same report as plan(). A damaged package raises dbpf.Damaged and one
     that can't be rewritten CantShrink; either way nothing is written."""
     if os.path.exists(dst) and _same_file(src, dst):
         raise CantShrink("the copy can't be written over the package itself")
     pkg = _load(src)
-    studio = _studio_present()
-    report, work = _survey(pkg, min_side, studio)
+    report, work = _survey(pkg, min_side, odd)
     if not work:
         safefile.write_bytes(dst, pkg.raw)          # nothing to shrink: an exact copy
         return report
-    if not studio:
-        raise CantShrink("shrinking textures needs Studio, which is switched off in this copy")
-    from studio import dbpf_write
     lifos = _lifo_names(pkg) if pkg.of_type(T_LIFO) else {}
     changed, dropped_refs, kept_refs = {}, set(), set()
-    for e, tx, k, remade in work:
-        data, used = _rebuilt(pkg, lifos, tx, k, remade, _data(pkg, e))
+    for e, tx, size, remade in work:
+        data, used = _rebuilt(pkg, lifos, tx, size, remade, _data(pkg, e))
         changed[e[:4]] = data
         dropped_refs |= _lifo_refs(tx) - used
         kept_refs |= used
@@ -505,7 +534,7 @@ def shrink(src, dst, min_side=2048):
         e = _find_lifo(lifos, ref)
         if e is not None:
             drop.add(e[:4])
-    resources, dir_entry = [], None
+    resources, dir_entry, repacked = [], None, {}
     for e in pkg.entries:
         key = e[:4]
         if key == dbpf.DIR_KEY:
@@ -514,20 +543,26 @@ def shrink(src, dst, min_side=2048):
         if key in drop:
             continue
         if key in changed:
-            resources.append(key + (changed[key],))
+            data = changed[key]
+            if key in pkg.compressed and len(data) < dbpf.QFS_MAX:   # (stored compressed before: again, if smaller)
+                packed = dbpf.qfs_compress(data)
+                if len(packed) < len(data):
+                    repacked[key] = len(data)
+                    data = packed
+            resources.append(key + (data,))
         else:
             resources.append(key + (pkg.raw[e[4]:e[4] + e[5]],))
     if dir_entry is not None:
         listing = _dir_listing(pkg.raw[dir_entry[4]:dir_entry[4] + dir_entry[5]], pkg.has_inst2)
         keep = {key for key in (r[:4] for r in resources) if key not in changed}
-        rows = [struct.pack("<5I", *key, size) for key, size in listing if key in keep]
+        rows = [struct.pack("<5I", *key, repacked.get(key, size)) for key, size in listing if key in keep or key in repacked]
         if rows:
             resources.append(dbpf.DIR_KEY + (b"".join(rows),))
     try:
-        out = dbpf_write.package_bytes(resources)
+        out = pkgwrite.package_bytes(resources)
     except ValueError as why:
         raise CantShrink(f"the copy can't be laid out: {why}") from None
-    _check(out, resources, changed)
+    _check(out, resources, changed, repacked)
     safefile.write_bytes(dst, out)
     return report
 
@@ -546,14 +581,22 @@ def _dir_listing(d, has_inst2):
     return out
 
 
-def _check(out, resources, changed):
+def _check(out, resources, changed, repacked=None):
     """Read the copy back as the tracker reads packages: every part where it should be, each texture readable."""
-    entries, _compressed, _ = dbpf.read_index(lambda o, n: out[o:o + n], len(out))
+    entries, compressed, _ = dbpf.read_index(lambda o, n: out[o:o + n], len(out))
     got = {e[:4]: out[e[4]:e[4] + e[5]] for e in entries}
     if len(got) != len(resources) or any(got.get(r[:4]) != r[4] for r in resources):
         raise CantShrink("the copy didn't read back the same")
+    for key, size in (repacked or {}).items():
+        if compressed.get(key) != size:
+            raise CantShrink("the copy's list of compressed parts didn't read back the same")
     for key in changed:
         try:
-            _read_txtr(got[key])
-        except _Odd as why:
+            data = got[key]
+            if key in compressed:
+                data = bytes(dbpf.qfs_decompress(data, size=compressed[key]))
+            if data != changed[key]:
+                raise _Odd("it didn't unpack to what was written")
+            _read_txtr(data)
+        except (_Odd, dbpf.Damaged) as why:
             raise CantShrink(f"a rewritten texture didn't read back: {why}") from None

@@ -185,29 +185,8 @@ def recolour_pixels(width, height, rgba, target):
     return bytes(out), src
 
 
-def mip_levels(width, height, rgba):
-    """Every size of a texture, smallest first, each half the last (2 by 2 averaged), as BGRA (the game's 32-bit
-    order)."""
-    levels = [(width, height, rgba)]
-    while width > 1 or height > 1:
-        nw, nh = max(1, width // 2), max(1, height // 2)
-        src = levels[-1][2]
-        out = bytearray(nw * nh * 4)
-        for y in range(nh):
-            for x in range(nw):
-                xs = (2 * x, min(width - 1, 2 * x + 1)) if width > 1 else (0, 0)
-                ys = (2 * y, min(height - 1, 2 * y + 1)) if height > 1 else (0, 0)
-                q = 4 * (y * nw + x)
-                for j in range(4):
-                    out[q + j] = sum(src[4 * (yy * width + xx) + j] for yy in ys for xx in xs) // 4
-        levels.append((nw, nh, bytes(out)))
-        width, height = nw, nh
-    bgra = []
-    for lw, lh, px in reversed(levels):
-        b = bytearray(px)
-        b[0::4], b[2::4] = px[2::4], px[0::4]
-        bgra.append(bytes(b))
-    return bgra
+# (phase 4c) Moved into core (texcore.py); kept here by name.
+from texcore import mip_levels  # noqa: E402,F401
 
 
 # ---------------------------------------------------------------- the recolour
