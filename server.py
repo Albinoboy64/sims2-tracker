@@ -3676,6 +3676,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------- game stability (read only; see stability.py) ----------
     STAB_DAYS = 30      # crashes listed from the last 30 days
+    LEGACY_PROGRAM = "sims2ep9.exe"   # the Legacy Collection's program, in either copy (the EA app's or Steam's)
     STAB_MAX = 10       # at most this many crash reports read
 
     def _stab_report(self, path):
@@ -3703,12 +3704,16 @@ class Handler(BaseHTTPRequestHandler):
         running = bool(self.watcher.game_running or game_start_time() is not None)
         with self.app.stab_lock:
             kept = self.app.stab_last.get(inst_id)
+            if running and not kept:   # (phase 4c) the tracker started while the game runs: the last answer it kept
+                kept = self.store.setting(f"stability_last:{inst_id}")
             if running and kept:
                 out = kept
             else:
                 out = self._stability_read(inst, running)
-                self.app.stab_last[inst_id] = out
+                self.store.set_setting(f"stability_last:{inst_id}", out)
+            self.app.stab_last[inst_id] = out
             now_mem = self._stab_memory(inst, out.get("laa")) if running else None
+        out = self._stab_before(inst, out, running)   # (phase 4c) outside the lock: it may walk Downloads
         peak = memory_peak(self.store, face3d.install_for(inst["path"]))
         return 200, {**out, "running": running, "memory_now": now_mem, "memory_peak": peak,
                      "memory_since": self._since_peak(inst["path"], peak) if peak and peak.get("start") else None,   # (phase 4c)
@@ -3985,6 +3990,58 @@ class Handler(BaseHTTPRequestHandler):
         limit = 4096 if laa else 2048
         return {"mb": mb, "limit_mb": limit, "near": mb >= limit * stability.NEAR_LIMIT}
 
+    def _laa_history(self, program, now):
+        """[[since, flag], ...]: the program's 4 GB flag as the tracker has seen it, each from the program file's own
+        date (a crash before that date ran an older program file). Kept per program in the settings (phase 4c)."""
+        if now is None:
+            return None
+        k = f"stability_laa:{os.path.normcase(os.path.realpath(program))}"
+        hist = self.store.setting(k) or []
+        try:
+            changed = os.path.getmtime(program)
+        except OSError:
+            return hist or None
+        if not hist or hist[-1][1] != now:
+            hist = (hist + [[max(changed, hist[-1][0]) if hist else changed, now]])[-20:]
+            self.store.set_setting(k, hist)
+        return hist
+
+    def _stab_before(self, inst, out, running):
+        """The last crash with what arrived in Downloads the day before (a walk of Downloads, never while the game
+        runs, kept per crash) and every route's changes before it. Run outside the stability lock (phase 4c)."""
+        last = dict(out["last"]) if out.get("last") else None
+        if not last:
+            return out
+        user_dir = inst["path"]
+        install = self._first_born(location=user_dir).get("install")
+        akey = (inst["id"], last["file"])
+        added = self.app.stab_added.get(akey)
+        downloads = os.path.join(user_dir, "Downloads")
+        if added is None and not running and os.path.isdir(downloads):   # a walk of Downloads: never while the game runs
+            added = stability.added_before(downloads, stability.local_time(last["when"]))
+            self.app.stab_added[akey] = added
+        if added and added.get("files") and os.path.isdir(downloads):   # (end plan 1.4) files set aside since aren't listed
+            here = [f for f in added["files"] if os.path.isfile(os.path.join(downloads, f))]
+            if len(here) < len(added["files"]):
+                gone = len(added["files"]) - len(here)
+                added = dict(added, files=here, count=max(added["count"] - gone, len(here)),
+                             bytes=sum(os.path.getsize(os.path.join(downloads, f)) for f in here)
+                             if added["count"] <= len(added["files"]) else added["bytes"])
+        if added and added.get("files") and self.watcher is not None:   # (end plan 1.3) files Studio made, from its record
+            made = madefiles.made_in_downloads(self.watcher.data_dir, user_dir)
+            if made:
+                added = dict(added, made=[f for f in added["files"] if madefiles.made_of(f, made)])
+        last["added"] = added
+        if self.watcher is not None and last.get("t"):   # (phase 4c) every route into the game, from each part's record
+            try:
+                every = gamechanges.gather(self.store, self.watcher.data_dir, inst["id"], user_dir, install, self.app.changes,
+                                           self.app.modinstall, bool(STUDIO))
+                last["changes"] = [{k: e.get(k) for k in ("at", "source", "what", "detail", "undone")}
+                                   for e in gamechanges.before(every, last["t"])][:20]
+            except Exception:  # noqa: BLE001
+                log_once("crash changes", "Couldn't gather the changes before a crash")
+        return dict(out, last=last)
+
     def _stability_read(self, inst, running):
         user_dir = inst["path"]
         gm = self._first_born(location=user_dir)
@@ -3996,6 +4053,16 @@ class Handler(BaseHTTPRequestHandler):
             from ts2gen import rig as _rig
             exe = _rig.game_exe(install) or discovery.game_exe(install)
         laa = stability.large_address_aware(exe) if exe else None
+        flags = {}   # (phase 4c) program -> (4 GB flag today, its history), for judging each crash by its own limit
+
+        def flag(program):
+            k = os.path.normcase(os.path.realpath(program))
+            if k not in flags:
+                now = laa if exe and k == os.path.normcase(os.path.realpath(exe)) else stability.large_address_aware(program)
+                flags[k] = (now, self._laa_history(program, now))
+            return flags[k]
+        if exe:
+            flag(exe)
         logs = stability.config_logs(user_dir)
         gfx = stability.graphics_memory(stability.read_config_log(logs[0][0])) if logs else None
         fix = stability.pink_fix(gm) if install else {}
@@ -4014,8 +4081,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not r:
                     continue
                 prog = stability.game_root(r["program"]) if r.get("program") else None
-                if root and prog and os.path.normcase(os.path.realpath(prog)) != root:
-                    continue   # another copy of the Legacy Collection (the EA app's and Steam's share the folder)
+                if root and prog and os.path.normcase(os.path.realpath(prog)) != root \
+                        and os.path.basename(r["program"].replace("\\", "/")).lower() != self.LEGACY_PROGRAM:
+                    continue   # (phase 4c: the EA app's and Steam's Legacy Collection share this user folder: both kept)
                 t = r.get("time") or mtime
                 found.append((t, path, r, tuple(time.localtime(t)[:6])))
         found.sort(key=lambda x: x[0] or 0)
@@ -4026,7 +4094,9 @@ class Handler(BaseHTTPRequestHandler):
                 spots[k] = spots.get(k, 0) + 1
         prev = None
         for t, path, r, when in found:   # oldest first, so "the same as before" can be said
-            w = stability.crash_words(r, when, laa, names)
+            prog = r.get("program") if r.get("kind") == "dump" and r.get("program") else exe
+            now, hist = flag(prog) if prog else (laa, None)
+            w = stability.crash_words(r, when, now, names, t=t, history=hist)
             w.update(file=os.path.basename(path), code=f"0x{r['code']:08X}", code_name=r.get("code_name"),
                      memory_k=r.get("memory_k"), module=os.path.basename((r.get("module") or "").replace("\\", "/")) or None,
                      offset=r.get("offset"), same_before=stability.same_place(r, prev), recent=bool(t and t >= cutoff),
@@ -4037,33 +4107,6 @@ class Handler(BaseHTTPRequestHandler):
             prev = r
         crashes.reverse()
         last = dict(crashes[0]) if crashes else None
-        if last:
-            akey = (inst["id"], last["file"])
-            added = self.app.stab_added.get(akey)
-            downloads = os.path.join(user_dir, "Downloads")
-            if added is None and not running and os.path.isdir(downloads):   # a walk of Downloads: never while the game runs
-                added = stability.added_before(downloads, stability.local_time(last["when"]))
-                self.app.stab_added[akey] = added
-            if added and added.get("files") and os.path.isdir(downloads):   # (end plan 1.4) files set aside since aren't listed
-                here = [f for f in added["files"] if os.path.isfile(os.path.join(downloads, f))]
-                if len(here) < len(added["files"]):
-                    gone = len(added["files"]) - len(here)
-                    added = dict(added, files=here, count=max(added["count"] - gone, len(here)),
-                                 bytes=sum(os.path.getsize(os.path.join(downloads, f)) for f in here)
-                                 if added["count"] <= len(added["files"]) else added["bytes"])
-            if added and added.get("files") and self.watcher is not None:   # (end plan 1.3) files Studio made, from its record
-                made = madefiles.made_in_downloads(self.watcher.data_dir, user_dir)
-                if made:
-                    added = dict(added, made=[f for f in added["files"] if madefiles.made_of(f, made)])
-            last["added"] = added
-            if self.watcher is not None and last.get("t"):   # (phase 4c) every route into the game, from each part's record
-                try:
-                    every = gamechanges.gather(self.store, self.watcher.data_dir, inst["id"], user_dir, install, self.app.changes,
-                                               self.app.modinstall, bool(STUDIO))
-                    last["changes"] = [{k: e.get(k) for k in ("at", "source", "what", "detail", "undone")}
-                                       for e in gamechanges.before(every, last["t"])][:20]
-                except Exception:  # noqa: BLE001
-                    log_once("crash changes", "Couldn't gather the changes before a crash")
         return {"edition": edition, "edition_name": gamemods.edition_name(install) if install else None,
                 "installed": bool(install), "graphics": rows, "laa": laa, "gfx": gfx, "fix": fix,
                 "crashes": [c for c in crashes if c["recent"]], "last": last, "checked": int(time.time()),

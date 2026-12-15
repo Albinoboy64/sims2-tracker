@@ -55,8 +55,10 @@ def logs_folder(user_dir):
 
 # ---------------------------------------------------------------- the config log
 
-def config_logs(user_dir):
-    """The config logs in a user folder, newest first: [(path, modified time)]. One per PC the folder was used on."""
+def config_logs(user_dir, pc=None):
+    """The config logs in a user folder, newest first: [(path, modified time)]. One per PC the folder was used on.
+    This PC's own log comes first whatever its age (phase 4c: a user folder synced between PCs holds the others' too,
+    and another PC's newer log says nothing about this one's graphics card); pc: this PC's name (tests)."""
     folder = logs_folder(user_dir)
     out = []
     try:
@@ -65,7 +67,10 @@ def config_logs(user_dir):
                 out.append((e.path, e.stat().st_mtime))
     except (OSError, TypeError):
         return []
-    return sorted(out, key=lambda x: -x[1])
+    if pc is None:
+        pc = os.environ.get("COMPUTERNAME") or ""
+    mine = (pc.lower() + "-config-log.txt") if pc else None
+    return sorted(out, key=lambda x: (os.path.basename(x[0]).lower() != mine, -x[1]))
 
 
 def _num(s):
@@ -636,9 +641,29 @@ def graphics_findings(edition, gfx, laa, fix):
     return rows
 
 
-def crash_words(report, when, laa, hood_names=None):
+def limit_then(t, laa, history=None, used=0, version=""):
+    """(The memory limit in GB the game had when it crashed at `t`, sure). laa: the program's 4 GB flag today (None
+    when it couldn't be read). history: [[since, flag], ...] as the tracker saw the program, each from the program
+    file's own date (phase 4c: a crash is judged against the limit it had then, not today's). A game past 2 GB had
+    the flag whatever the record says. A crash from before the program file last changed, with the flag on today,
+    isn't sure: the 4 GB fix may have come after it."""
+    if used >= 2 * GB:
+        return 4, True
+    if history and t:
+        before = [v for at, v in history if at <= t]
+        if before:
+            return (4 if before[-1] else 2), True
+        if laa:
+            return 4, False
+    if laa is None:
+        return (4 if (version or "").startswith("1.18") else 2), True
+    return (4 if laa else 2), True
+
+
+def crash_words(report, when, laa, hood_names=None, t=None, history=None):
     """One crash report in words: {"when" (y, m, d, h, mi, s), "where", "memory", "limit_gb", "near_limit",
-    "inside", "inside_kind", "alongside": [names], "likely": short reason or None, "complete"}."""
+    "maybe_near", "inside", "inside_kind", "alongside": [names], "likely": short reason or None, "complete"}.
+    t and history: when it crashed and the program's 4 GB flag over time (limit_then); without them, today's flag."""
     r = report
     hood = r.get("hood") or (hood_names or {}).get(r.get("prefix") or "")
     if r.get("kind") == "dump":
@@ -653,15 +678,18 @@ def crash_words(report, when, laa, hood_names=None):
         where = f"in {hood}, outside a lot"
     else:
         where = "before a neighbourhood was open"
-    limit = 4 if laa or laa is None and (r.get("version") or "").startswith("1.18") else 2
     used = (r.get("memory_k") or 0) * 1024
+    limit, sure = limit_then(t, laa, history, used, r.get("version") or "")
     near = bool(r.get("memory_k")) and used >= NEAR_LIMIT * limit * GB
+    maybe = not sure and bool(r.get("memory_k")) and used >= NEAR_LIMIT * 2 * GB
     kind = r.get("module_kind")
     inside = None if kind in (None, "game") else module_name(r.get("module"))
     alongside = sorted({module_name(m["path"]) for m in r.get("modules") or [] if m["kind"] in ("mod", "other")})
     likely = ("it most likely ran out of memory" if near else
+              "it may have run out of memory: the game's program has changed since, so the tracker can't tell whether "
+              "its 4 GB fix was in then" if maybe else
               f"it stopped inside {inside}" if inside and kind in ("mod", "other") else None)
-    return {"when": when, "where": where, "memory": used or None, "limit_gb": limit, "near_limit": near,
+    return {"when": when, "where": where, "memory": used or None, "limit_gb": limit, "near_limit": near, "maybe_near": maybe,
             "inside": inside, "inside_kind": kind, "alongside": alongside, "likely": likely,
             "complete": r.get("complete", False)}
 

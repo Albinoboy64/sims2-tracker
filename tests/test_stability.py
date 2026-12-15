@@ -253,6 +253,15 @@ class ConfigLog(Base):
         self.assertEqual(S.config_logs(os.path.join(self.tmp, "nowhere")), [])
         self.assertEqual(S.config_logs(None), [])
 
+    def test_this_pcs_log_first_on_a_synced_folder(self):
+        """(phase 4c) A user folder synced between PCs holds each PC's log: this PC's comes first, however old."""
+        self.put("THISPC-config-log.txt", DISC_LOG, mtime=1_700_000_000)
+        self.put("LAPTOP-config-log.txt", LEGACY_LOG, mtime=1_800_000_000)
+        got = [os.path.basename(p) for p, _ in S.config_logs(self.user, pc="ThisPC")]
+        self.assertEqual(got, ["THISPC-config-log.txt", "LAPTOP-config-log.txt"])
+        got = [os.path.basename(p) for p, _ in S.config_logs(self.user, pc="Other")]
+        self.assertEqual(got, ["LAPTOP-config-log.txt", "THISPC-config-log.txt"], "no log of its own: the newest")
+
     def test_not_a_config_log(self):
         for text in ("", "hello", "=== Application info ===\n", "\x00\x00\x00 zeroed by a power cut"):
             self.assertIsNone(S.read_config_log(self.put("PC-config-log.txt", text)), repr(text))
@@ -495,6 +504,23 @@ class CrashWords(Base):
         self.assertTrue(S.crash_words(r, None, False)["near_limit"])
         self.assertFalse(S.crash_words(r, None, True)["near_limit"])
 
+    def test_judged_against_the_limit_it_had_then(self):
+        """(phase 4c) A crash is judged against the 4 GB flag the program had when it crashed, not today's."""
+        r = self.read(mem=1900000)
+        hist = [[1000, False], [5000, True]]   # patched with the 4 GB fix at 5000
+        before = S.crash_words(r, None, True, t=4000, history=hist)
+        self.assertEqual((before["limit_gb"], before["near_limit"]), (2, True))
+        after = S.crash_words(r, None, True, t=6000, history=hist)
+        self.assertEqual((after["limit_gb"], after["near_limit"]), (4, False))
+        # before the program file the tracker first saw: the fix may have come after it
+        unsure = S.crash_words(r, None, True, t=500, history=hist)
+        self.assertEqual((unsure["near_limit"], unsure["maybe_near"]), (False, True))
+        self.assertTrue(unsure["likely"].startswith("it may have run out of memory"))
+        past_2 = S.crash_words(self.read(mem=2500000), None, False, t=500, history=[[1000, False]])
+        self.assertEqual(past_2["limit_gb"], 4, "past 2 GB the flag was on, whatever the record says")
+        self.assertEqual(S.limit_then(None, None, version="1.18.0.1"), (4, True))
+        self.assertEqual(S.limit_then(7, False, [[9, False]]), (2, True))
+
     def test_inside_a_mod_and_the_neighbourhood_from_its_code(self):
         w = S.crash_words(self.read(module=GAME + r"\TS2Extender.asi", prefix="N001", lot="Goth Residence"), None, True,
                           {"N001": "Pleasantview"})
@@ -692,6 +718,46 @@ class Route(unittest.TestCase):
         self.assertIsNone(got["memory_now"], "no game program found: nothing guessed")
         self.assertIsNone(self.call("GET", f"/api/stability?instance={self.case.inst}")[1]["last"], "read again once closed")
 
+    def test_a_crash_before_the_program_changed(self):
+        """(phase 4c) The program's 4 GB flag is recorded from its file's date; a crash from before that date, with
+        the flag on today, isn't said to be under the 4 GB limit for sure."""
+        exe = os.path.join(self.install, "EP9", "TSBin", "Sims2EP9.exe")
+        later = __import__("time").time() + 3600
+        os.utime(exe, (later, later))   # the program file changed after the crash (a 4 GB fix put in, say)
+        with open(os.path.join(self.case.game, "Logs", self.crash), "w", encoding="utf-8") as f:
+            f.write(crash_text(mem=1900000, prefix="N001", lot="Goth Residence"))   # 1.8 GB: near 2 GB, far from 4
+        last = self.call("GET", f"/api/stability?instance={self.case.inst}")[1]["last"]
+        self.assertEqual(self.case.store.setting(f"stability_laa:{os.path.normcase(os.path.realpath(exe))}"),
+                         [[later, True]])
+        self.assertEqual((last["near_limit"], last["maybe_near"]), (False, True))
+
+    def test_started_while_the_game_runs_shows_the_kept_answer(self):
+        """(phase 4c) A tracker started while the game runs shows the answer the last one kept, reading nothing."""
+        from unittest import mock
+        import server
+        self.call("GET", f"/api/stability?instance={self.case.inst}")
+        self.httpd.app.stab_last.clear()   # as a tracker that has just started
+        os.remove(os.path.join(self.case.game, "Logs", self.crash))
+        with mock.patch.object(server, "game_start_time", lambda: 1.0), \
+                mock.patch.object(server.stability, "crash_reports", side_effect=AssertionError("read while running")):
+            code, got = self.call("GET", f"/api/stability?instance={self.case.inst}")
+        self.assertEqual((code, got["running"], got["last"]["file"]), (200, True, self.crash))
+
+    def test_the_downloads_walk_is_outside_the_lock(self):
+        """(phase 4c) Walking Downloads for what arrived before a crash doesn't hold the stability lock."""
+        from unittest import mock
+        import server
+        held = []
+        real = server.stability.added_before
+
+        def walk(*a, **k):
+            held.append(self.httpd.app.stab_lock.locked())
+            return real(*a, **k)
+        os.makedirs(os.path.join(self.case.game, "Downloads"), exist_ok=True)
+        with mock.patch.object(server.stability, "added_before", walk):
+            self.call("GET", f"/api/stability?instance={self.case.inst}")
+        self.assertEqual(held, [False])
+
     def test_refuses_what_the_page_never_sends(self):
         self.assertEqual(self.call("GET", "/api/stability?instance=x")[0], 400)
         self.assertEqual(self.call("GET", "/api/stability?instance=999")[0], 404)
@@ -716,8 +782,9 @@ class Route(unittest.TestCase):
         code, got = self.call("GET", f"/api/stability?instance={self.case.inst}")
         self.assertEqual(code, 200)
         kinds = [(c["kind"], c["file"][:2]) for c in got["crashes"]]
-        self.assertEqual(kinds, [("report", "Si"), ("dump", "1c"), ("dump", "0b")], "newest first; another copy's left out")
-        d = got["crashes"][1]
+        # (phase 4c) the other copy of the Legacy Collection (the EA app's or Steam's) shares this user folder: kept
+        self.assertEqual(kinds, [("report", "Si"), ("dump", "2d"), ("dump", "1c"), ("dump", "0b")], "newest first")
+        d = got["crashes"][2]
         self.assertEqual((d["offset"], d["module"], d["ran"], d["where"], d["same_count"], d["same_before"]),
                          ("0x56798e", "Sims2EP9.exe", 600, None, 2, True))
         self.assertEqual(self.call("POST", "/api/stability", {"instance": self.case.inst, "seen": d["file"]})[0], 200)

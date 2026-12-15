@@ -129,6 +129,25 @@ def _variants(m, digests):
     return whole, half and not whole
 
 
+def _split(m, files, hit, versions, edited):
+    """Versions of `m` no single file holds whole but several files do together (a set split over two files):
+    each of those files is counted as holding that version, and none of them as an edited copy."""
+    for name, parts in m["variants"].items():
+        if any(name in v for v in versions.values()):
+            continue
+        holders = {f: parts & (rec[2] if len(rec) > 2 else set()) for f, rec in files.items()}
+        holders = {f: d for f, d in holders.items() if d}
+        if len(holders) < 2 or set().union(*holders.values()) != parts:
+            continue
+        for f in sorted(holders):
+            if f not in hit:
+                hit.append(f)
+            if name not in versions.setdefault(f, []):
+                versions[f].append(name)
+            if f in edited:
+                edited.remove(f)
+
+
 def find(files, game=None, copy=None):
     """The known mods in a Downloads folder. `files` is {file: (behaviour keys {(type, group, instance)}, object GUIDs
     [, part hashes])} for every package the scan read; `game` a ready ccscan.GameIndex (or None); `copy` what's known
@@ -157,6 +176,8 @@ def find(files, game=None, copy=None):
             if ((m.get("guids") and guids & m["guids"]) or (m.get("keys") and keys & m["keys"])
                     or (m.get("keys_most") and len(keys & m["keys_most"]) * 5 >= len(m["keys_most"]) * 4)):
                 hit.append(f)
+        if m.get("variants"):   # (phase 4c) a version split over several files, each holding some of its parts
+            _split(m, files, hit, versions, edited)
         if not hit:
             continue
         e = {"id": m["id"], "name": m["name"], "kind": m["kind"], "files": hit, "time_mod": bool(m.get("time_mod")),

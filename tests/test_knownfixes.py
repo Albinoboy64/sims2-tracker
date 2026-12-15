@@ -136,6 +136,20 @@ class KnownFixes(TempCase):
         self.assertEqual(e["edited"], ["abd_cut.package"])
         self.assertIn("edited copy", self.found(rep, "known_part")[0]["detail"])
 
+    def test_a_set_split_over_two_files(self):
+        """(phase 4c) Visible Hood FX's two shaders in two files, as some people keep them, are matched whole."""
+        mk = lambda name, res: package(os.path.join(self.tmp, name), res)
+        a = mk("vh_a.package", [(MATSHAD, SHADER_GROUP, VHFX_A, shader("vh a"), False)])
+        b = mk("vh_b.package", [(MATSHAD, SHADER_GROUP, VHFX_B, shader("vh b"), False)])
+        self.put(a, b)
+        rep = self.scan("ultimate", {"vhfx"})
+        [e] = rep["known"]
+        self.assertEqual((e["id"], e["versions"], e["edited"]),
+                         ("spock_vhfx_shaders", {"vh_a.package": ["Maxis"], "vh_b.package": ["Maxis"]}, []))
+        self.assertEqual(self.found(rep, "known_choice"), [])   # one version, not two
+        os.remove(os.path.join(self.dl, "vh_b.package"))
+        self.assertEqual(self.scan("ultimate", {"vhfx"})["known"], [], "half a set alone isn't a copy")
+
     def test_a_single_matching_part_isnt_enough(self):
         package(os.path.join(self.dl, "other.package"), [(T["BHAV"], ABD, 0x2036, bhav("Telescope"), False),
                                                          (T["BHAV"], ABD, 0x203A, bhav("Something else"), False)])

@@ -20,6 +20,8 @@ Everything waiting here went out in 7.84 to 7.92 (13 Dec 2026).
   - "When the game starts, the tracker checks what's new in Downloads since the last session that didn't crash, and warns while the game loads if something looks risky."
   - "The crash explanation now lists everything the tracker changed in your game in the day before, not only new Downloads files."
   - "The memory figures follow your Material Detail setting."
+  - "Game stability judges each crash against the memory the game could use at the time, keeps crash dumps from both copies of the Legacy Collection, and reads this PC's own graphics log on a synced folder."
+  - "Visible Hood FX's shaders are recognised when they're split over two files."
   - "Find the troublemaker in the Downloads check sets half your files aside at a time, so a few games tell you which file causes a problem. Stop puts everything back."
 - Fixes:
   - "Sharing an item you made for the game works again, and Export all includes the record of what you made."
@@ -55,11 +57,13 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   memory-peak session; and one Studio-made item tried in the Ultimate Collection); cross-fades checked in a real
   music video.
   Left from phase 1's fresh-eyes reviews (13 Dec), for later in the plan: the video editor reads a clip's whole file
-  again for each clip when making a video (cache one reading per file: README Known issues); the stability check
-  holds its lock during the Downloads walk and reads everything once if the tracker starts while the game runs; old
-  crashes are judged against today's memory limit (README Known issues); Visible Hood FX sets split over two files
-  aren't matched whole; the newest config log may be another PC's on a synced folder, and Legacy dumps are dropped
-  when the tracker settles on the other copy of the Legacy Collection.
+  again for each clip when making a video (cache one reading per file: README Known issues). The stability check's
+  leftovers were done in phase 4c: the Downloads walk runs outside its lock and a tracker started while the game runs
+  shows the answer the last one kept (`stability_last:<id>`; only the very first answer is read while the game runs);
+  each crash is judged against the 4 GB setting the program had then (`stability.limit_then`, history from the
+  program file's date in `stability_laa:<program>`); Visible Hood FX sets split over two files are matched whole
+  (`knownmods._split`); this PC's config log comes first; and dumps from either copy of the Legacy Collection are
+  kept.
 - **Phase 2, photo matching uses everything, retroactively:** photo Sims can be given custom skins, eye and hair
   colours, and Downloads or Studio-made make-up, brows, beards, glasses and jewellery; hairstyles chosen by their
   fields, so Studio's own recolours and differently named Downloads hair are offered; "Check for closer matches" for

@@ -1185,9 +1185,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 - **The memory gauge is an estimate until checked in a real session:** its figures come from research. It reads
   Material Detail from the game's settings file, which the game writes when it starts or closes, so a change made in
   Options counts from the next time the game is closed.
-- **Old crashes after a memory fix:** the crash explanation judges every past
-  crash against the memory limit the game has now, so a crash from before a 4 GB
-  fix may no longer say the game ran out of memory.
+- **Old crashes from before the tracker saw the game's program:** the tracker
+  records the game's 4 GB setting from the program file's date, so for a crash
+  from before that date it can only say the game may have run out of memory.
 
 - **Skin tone from photos in coloured light:** Create a Sim reads the skin as
   the photo shows it, so a light face in warm indoor light can come out a tone

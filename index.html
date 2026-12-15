@@ -6201,6 +6201,7 @@ function stabRowHtml(r) {
 /* Why it stopped, in a sentence, never blaming more than the report shows. */
 function stabWhy(c) {
   if (c.near_limit) return "It most likely ran out of memory.";
+  if (c.maybe_near) return "It may have run out of memory: the game's program has changed since, so the tracker can't tell whether it could use 4 GB then.";
   const at = esc(c.inside || "");
   if (c.inside_kind === "mod") return `It stopped inside ${at}, a mod in the game's program folder.`;
   if (c.inside_kind === "other") return `It stopped inside ${at}, a program that isn't part of the game.`;
@@ -6211,7 +6212,7 @@ function stabWhy(c) {
 function stabCrashHtml(s, running) {
   const c = s.last;
   if (!c) return `<div class="stab-row"><span class="lvl ok">Fine</span><div><b>No crash reports</b><p>The game hasn't left a crash report${s.edition === "legacy" ? " or crash dump" : " in its Logs folder"}.</p></div></div>`;
-  const mem = c.memory ? ` It was using ${stabGb(c.memory)} of the ${c.limit_gb} GB it can use.` : "";
+  const mem = c.memory ? (c.maybe_near ? ` It was using ${stabGb(c.memory)}.` : ` It was using ${stabGb(c.memory)} of the ${c.limit_gb} GB it could use then.`) : "";
   let html = `<div class="stab-crash${c.recent ? " recent" : ""}" id="ccStabCrash"><h4>The last crash</h4>`
     + `<p>The game stopped ${esc(stabDay(c.t))} at ${esc(clock(c.t))}${stabWhere(c)}.${mem} ${stabWhy(c)}</p>`;
   if (c.near_limit) html += `<p class="hint">Fewer large custom content items, a lower texture memory setting${c.limit_gb === 2 ? ", or a fix that lets the game use 4 GB" : ""} can help.</p>`;
