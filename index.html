@@ -856,6 +856,7 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .f3d-big-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--grey); font-size: 0.875rem; pointer-events: none; }
 .f3d-big-looks { margin: 0; font-size: 0.8125rem; }
 .f3d-desc .looks { font-weight: 600; }
+.f3d-miss { display: block; margin-top: 4px; }   /* (Phase 5, P16) a face drawn without its own custom hair or clothes */
 .f3d-desc .from b { font-weight: 700; }
 .f3d-twins { font-size: 0.8125rem; display: inline-flex; gap: 4px; align-items: center; }
 .f3d-pins { margin: 0 0 8px; font-size: 0.8125rem; }
@@ -8134,6 +8135,15 @@ async function facesLoad(who) {   // who: the Sims (or pets) shown, in order
   st.busy = false;
   if (panel?.f3d === st) renderPanel();
 }
+/* (Phase 5, P16) A face drawn without the Sim's own custom hair or clothes because the part isn't in the game or
+   Downloads (face3d's missing_cc): in words, for under the face. With name, a sentence about that Sim (Babies). */
+function f3dMissingText(x, face, name = false) {
+  const m = face?.missing_cc || [];
+  if (!m.length || !x || x.species) return "";
+  const what = m.length > 1 ? "hair and clothes" : m[0], theirs = x.gender === "Female" ? "hers" : x.gender === "Male" ? "his" : "theirs";
+  return `${name ? `${x.first} is drawn` : "Drawn"} with the game's own ${what}: ${theirs} ${what === "hair" ? "is" : "are"} missing from Downloads.`;
+}
+const f3dMissingLink = `<button class="btn link small" type="button" data-sims-cc-open title="In the Downloads check">Sims' missing custom content</button>`;
 function facesShow(d, who) {
   F3D_LOOK = d.portrait?.lights?.length ? d.portrait : F3D_GAME_LOOK;
   const out = $("#f3dOut"), [A, B] = [who[0], who[1] || who[0]];
@@ -8141,7 +8151,9 @@ function facesShow(d, who) {
   out.innerHTML = `<div class="f3d-tree"><div class="f3d-par faces-row" role="group" aria-label="Their faces">` + who.map((x, i) =>
       `<figure><canvas width="264" height="320" data-f3dp="${i}" aria-label="${esc(x.first)}, from their saved face"></canvas>`
       + `<button type="button" class="f3d-zoom" data-f3d-big="p${i}" title="Bigger view" aria-label="Bigger view of ${esc(x.first)}">⤢</button>`
-      + `<figcaption><b>${esc(fullName(x))}</b><br>${esc(words(x))}</figcaption></figure>`).join("") + `</div></div>`;
+      + `<figcaption><b>${esc(fullName(x))}</b><br>${esc(words(x))}`
+      + (f3dMissingText(x, d.parents[i]) ? `<span class="f3d-miss hint">${esc(f3dMissingText(x, d.parents[i]))} ${f3dMissingLink}</span>` : "")
+      + `</figcaption></figure>`).join("") + `</div></div>`;
   const ref = f3dRef(d);
   for (const v of f3dViews) try { v.close(); } catch {}
   const views = f3dViews = [...out.querySelectorAll("canvas[data-f3dp]")].map(c => f3dView(c, d.parents[+c.dataset.f3dp], ref));
@@ -8253,6 +8265,7 @@ function f3dShow(d, A, B) {
   const parent = (p, i) => `<figure>${d.parents?.[i] ? `<canvas width="264" height="320" data-f3dp="${i}" aria-label="${esc(p.first)}, from their saved face"></canvas>${big("p" + i, p.first)}`
       : faceHtml(p, "big", true)}<figcaption><b>${esc(p.first)}</b>${role(i) ? "<br>" + esc(role(i)) : ""}</figcaption></figure>`;
   const kid = d.sex === "f" ? "daughter" : "son";
+  const missing = [A, B].map((p, i) => f3dMissingText(p, d.parents?.[i], true)).filter(Boolean).join(" ");   // (Phase 5, P16)
   // As a baby: in the game every newborn has the same plain baby head, so only its skin and eye colours differ (said in words below)
   const babyWords = c => `${(c.baby.skin[0] || "?").toLowerCase()} skin and ${(c.baby.eyes[0] || "?").toLowerCase()} eyes`;
   out.innerHTML = `<div class="f3d-tree">`
@@ -8272,6 +8285,7 @@ function f3dShow(d, A, B) {
     + reg
     + (d.dominant?.length ? `<div class="hint">Dominant face parts (favoured in their own children): ${esc(d.dominant.join(", "))}</div>` : "")
     + (d.custom && Object.keys(d.custom).length ? `<div class="hint">Custom ${esc(Object.keys(d.custom).join(" and "))} colour: drawn with the nearest game colour.</div>` : "")
+    + (missing ? `<div class="hint f3d-miss">${esc(missing)} ${f3dMissingLink}</div>` : "")
     + `<small class="hint">${d.first_born ? "A copy of their first child's genes and face; boy or girl is still 50/50."
       : "The game's real baby will be one of these possibilities: it rolls them with its own dice at the birth. Another child shows another."}</small></div>`;
   const ref = f3dRef(d);

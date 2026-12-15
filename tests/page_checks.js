@@ -834,6 +834,47 @@
       await closeAll();
     });
 
+    await check("(Phase 5, P16) a face drawn without its own custom hair or clothes says so, with Sims' missing custom content", async () => {
+      const A = simsByGuid().get("0000a001"), B = simsByGuid().get("0000a002");
+      const real = window.api, realView = window.f3dView;
+      // (the test game has no 3D files: asking for the faces never answers, so nothing is left asking after this
+      // check; the answers are put in by hand and not drawn)
+      window.api = (path, body) => path.startsWith("/api/face3d/") ? new Promise(() => {}) : real(path, body);
+      window.f3dView = () => ({draw() {}, close() {}, express() {}});
+      try {
+        openPanel({kind: "faces", a: A.guid, b: B.guid});
+        await until(() => q("#facesA"), "Faces");
+        panel.f3d = {pair: `faces:${A.guid},${B.guid}`, outfit: "everyday", pose: "", expr: "", oseed: 0,
+                     data: {parents: [{missing_cc: ["hair"]}, {}], stages: [], who: [A, B], expressions: {}, poses: [], outfit: "everyday"}};
+        renderPanel();
+        await until(() => qa("#f3dOut figure").length === 2, "the two faces");
+        const [a, b] = qa("#f3dOut figure");
+        const his = A.gender === "Female" ? "hers" : A.gender === "Male" ? "his" : "theirs";
+        eq(a.querySelector(".f3d-miss")?.textContent.trim(), `Drawn with the game's own hair: ${his} is missing from Downloads. Sims' missing custom content`, "the note under the face");
+        ok(!b.querySelector(".f3d-miss"), "a face drawn with everything of its own has the note");
+        const realCc = window.openCc;
+        let went = null;
+        window.openCc = (inst, at) => { went = at; };
+        try { a.querySelector("[data-sims-cc-open]").click(); } finally { window.openCc = realCc; }
+        eq(went, "ccSims", "the link doesn't open Sims' missing custom content");
+        await closeAll();
+        // Babies: one sentence under the faces naming each parent drawn that way
+        openPanel({kind: "baby", a: A.guid, b: B.guid});
+        await until(() => q("#babyF3d"), "Babies");
+        const kid = {seed: 5, sex: "f", hair: "Black", eyes: "dkbrown", eye_name: "Dark Brown", skin: 1, skin_name: "Light", brow: "combed",
+          custom: {}, carries: {}, style: null, regions: {}, dominant: [], dna: {}, stages: []};
+        panel.f3d = {...(panel.f3d || {}), pair: A.guid + B.guid, busy: false, msg: "",
+                     data: {...kid, parents: [{}, {missing_cc: ["hair", "clothes"]}], styles: [], expressions: {}, poses: [], outfit: "everyday", parent1: "B", single_parent: {on: false}, first_born: false, twin: null}};
+        renderPanel();
+        await until(() => q(".f3d-desc"), "the 3D results");
+        const hers = B.gender === "Female" ? "hers" : B.gender === "Male" ? "his" : "theirs";
+        eq(q("#f3dDesc .f3d-miss")?.textContent.trim(), `${B.first} is drawn with the game's own hair and clothes: ${hers} are missing from Downloads. Sims' missing custom content`, "the note under Babies' faces");
+        ok(q("#f3dDesc .f3d-miss [data-sims-cc-open]"), "no way to the missing custom content from Babies");
+        panel.f3d = null;
+      } finally { window.api = real; window.f3dView = realView; }
+      await closeAll();
+    });
+
     await check("Part 7 round 2: Babies waits for Show their children in 3D; the first press makes later couples start by themselves", async () => {
       const A = simsByGuid().get("0000a001"), B = simsByGuid().get("0000a002");
       const third = babyAble().find(x => x.guid !== A.guid && x.guid !== B.guid);

@@ -1058,6 +1058,13 @@ class Face3dTests(unittest.TestCase):
             self.assertNotIn("own_hair_missing", e)
             gone = dict(P, outfits={1: {1: "cc:2"}})   # a part no longer in Downloads
             self.assertTrue(Fake({"game:1"})._parent_face(gone, {"hair": ["Black"]}, 1)["own_hair_missing"])
+            # (Phase 5, P16) only a part the game and Downloads don't have is "missing" (the page says so under the
+            # face); one that's there but couldn't be drawn isn't. Their own outfit the same way.
+            self.assertNotIn("missing_cc", e)
+            self.assertNotIn("missing_cc", f._parent_face(P, {"hair": ["Black"]}, 1), "cc:1 is in Downloads, only not drawable")
+            self.assertEqual(Fake({"game:1"})._parent_face(gone, {"hair": ["Black"]}, 1)["missing_cc"], ["hair"])
+            dressed = dict(P, outfits={1: {1: "cc:2", 4: "cc:top"}})   # their own top, also gone from Downloads
+            self.assertEqual(Fake({"game:1"})._parent_face(dressed, {"hair": ["Black"]}, 1)["missing_cc"], ["hair", "clothes"])
 
     def test_index_joined_in_the_games_load_order(self):
         def found(mesh_off, hair, idr=None):

@@ -6422,6 +6422,9 @@ class Planner:
             # the page says so beside the game's hairstyle shown instead
             if saved and not (entry["hair"] or {}).get("own"):
                 entry["own_hair_missing"] = True
+            # (Phase 5, P16) and when it isn't in the game or Downloads at all (missing custom content, as the Downloads
+            # check's "Sims' missing custom content" finds it), the page says so under the face, with the way there
+            missing = ["hair"] if saved and not (entry["hair"] or {}).get("own") and not any(k in self.install.idx["gzps"] for k in saved) else []
             # a full beard or moustache: a mesh the game keeps fitted to the face it shows (only with that face)
             for piece in self._face_pieces(P["file"], shown) if shown is not None else []:
                 entry["hair"] = entry["hair"] or {"more": []}
@@ -6451,6 +6454,11 @@ class Planner:
                 if entry["body"]:
                     entry["body"]["own"] = okey in keys[:n_own]
                     break
+            own_keys = [k for k in keys[:n_own] if k]   # (Phase 5, P16) their own outfit, missing from the game and Downloads
+            if own_keys and not (entry.get("body") or {}).get("own") and not any(k in self.install.idx.get("outfits", {}) for k in own_keys):
+                missing.append("clothes")
+            if missing:
+                entry["missing_cc"] = missing
             entry.update(pose_info)
             return entry
         except Exception:  # noqa: BLE001 - the children still show without their parents
