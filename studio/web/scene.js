@@ -6295,8 +6295,8 @@
       let timer = 0, ranking = 0;
       const load = async () => {
         const got = await api(`/api/studio/online/find?kind=${kind}&sex=${sex}`);
-        st.items = got.items || []; st.job = got.job; st.model = got.model;
-        if (st.job?.state === "running") { clearTimeout(timer); timer = setTimeout(() => body.isConnected && load().then(draw), 1500); }
+        st.items = got.items || []; st.job = got.job; st.model = got.model; st.mjob = got.model_job; st.mb = got.model_mb;
+        if (st.job?.state === "running" || st.mjob?.state === "running") { clearTimeout(timer); timer = setTimeout(() => body.isConnected && load().then(draw), 1500); }
         else if (st.items.length && st.model && !st.ranked) rank();
       };
       const rank = async () => {
@@ -6328,7 +6328,13 @@
           "The tracker reads Mod The Sims' Sims 2 listings only when you press Look on Mod The Sims, at the pace the site asks for (a page every 30 seconds), "
           + "and keeps them for a week. Each cover picture is compared with the photo on this PC. Nothing is added to the game unless you choose an item and install it.")
           + `<details class="sc-more"><summary>Other places, not searched here</summary><ul>${ONLINE_ELSEWHERE.map(([n, u, w]) => `<li>${u ? `<a href="${u}" target="_blank" rel="noopener noreferrer">${n}</a>` : n}: ${w}.</li>`).join("")}</ul></details>`;
-        if (!st.model) h += `<p class="hint">The picture-matching model isn't on this PC yet.</p>`;
+        if (!st.model) {
+          const mrun = st.mjob?.state === "running";
+          h += `<p class="hint">Comparing pictures needs a picture-matching model on this PC (SigLIP 2 by Google, Apache 2.0; ${st.mb || 107} MB, from the tracker's own GitHub, once).</p>`
+            + `<div class="sc-tools"><button type="button" class="btn small" id="scOnModel"${mrun ? " disabled" : ""}>Get the model</button></div>`
+            + (mrun ? progHtml(st.mjob.progress != null ? st.mjob.progress * 100 : null, "Downloading the picture-matching model") : "")
+            + (st.mjob?.state === "error" ? bad(st.mjob.error) : "");
+        }
         h += `<div class="sc-tools"><button type="button" class="btn small" id="scOnRead"${run ? " disabled" : ""}>${st.items.length ? "Look for newer ones" : "Look on Mod The Sims"}</button>`
           + (run ? `<button type="button" class="btn small" id="scOnStop">Stop</button>` : "") + `</div>`;
         if (run) h += progHtml(j.progress != null ? j.progress * 100 : null, j.text || "Working");
@@ -6346,6 +6352,10 @@
           try { const got = await api("/api/studio/online/find", {kind, sex}); if (got.error) { st.msg = bad(got.error); return draw(); } st.ranked = null; }
           catch (er) { st.msg = bad(`Couldn't start: ${why(er)}. Try again.`); return draw(); }
           await load(); draw();
+        } else if (e.target.closest("#scOnModel")) {
+          try { const got = await api("/api/studio/online/model/get", {}); if (got.error) { st.msg = bad(got.error); return draw(); } }
+          catch (er) { st.msg = bad(`Couldn't start the download: ${why(er)}. Try again.`); return draw(); }
+          st.msg = ""; await load(); draw();
         } else if (e.target.closest("#scOnStop")) { await api("/api/studio/online/stop", {}).catch(() => null); await load(); draw(); }
         else { const b = e.target.closest("[data-on-add]"); if (b) { mtsPanel(host.querySelector("#scOnAdd"), b.dataset.onAdd); host.querySelector("#scOnAdd").scrollIntoView?.({block: "nearest"}); } }
       });

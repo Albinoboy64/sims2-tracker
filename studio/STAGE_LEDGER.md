@@ -3545,6 +3545,8 @@ and lists the ten closest, each linking to its page; Add runs the usual Add from
 download checks, the Phase 4c gate, Install and the Custom content page's Undo). The other places the owner approved
 are listed with why they aren't searched. Checked in a scratch tracker with the finds seeded from the measuring set and
 the network stubbed: the panel draws, ranks (dark long hair first for a photo with dark long hair), and both Add and
-Look fail with plain messages. Waiting: where the model is fetched from (an owner question); trying items on the Sim
+Look fail with plain messages. The model is fetched once from the tracker's own GitHub release "models-1" (owner, 15
+Dec 2026), kept only if its size and SHA-256 match, credit in `vendor/onnx/LICENSE-siglip2.txt`. Waiting: that release
+to be published; trying items on the Sim
 in 3D before keeping one (next block: it needs a separate index for not-installed packages); searching LeeFish, the
-Internet Archive and Around the Sims 2. Tests: test_online (13), StudioRoutes.
+Internet Archive and Around the Sims 2. Tests: test_online (17), StudioRoutes.

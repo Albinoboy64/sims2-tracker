@@ -163,6 +163,59 @@ class Search(unittest.TestCase):
         self.assertEqual(len(os.listdir(os.path.join(self.root, "online", "pictures"))), 1)
 
 
+class Model(unittest.TestCase):
+    """The picture-matching model from the tracker's own GitHub release: kept only when it matches."""
+
+    def setUp(self):
+        import hashlib
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dest = os.path.join(self.tmp.name, "models", "m.onnx")
+        self.data = b"model bytes " * 1000
+        self.model = {"name": "m.onnx", "size": len(self.data), "sha256": hashlib.sha256(self.data).hexdigest(),
+                      "url": "https://github.com/Albinoboy64/sims2-tracker/releases/download/models-1/m.onnx"}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def opener(self, data, final="https://objects.githubusercontent.com/x"):
+        import io
+
+        class R(io.BytesIO):
+            def geturl(self):
+                return final
+        return lambda url: R(data)
+
+    def test_kept_when_it_matches(self):
+        seen = []
+        online.fetch_model(self.model, self.dest, progress=seen.append, opener=self.opener(self.data))
+        with open(self.dest, "rb") as f:
+            self.assertEqual(f.read(), self.data)
+        self.assertEqual(seen[-1], 1.0)
+        self.assertEqual(os.listdir(os.path.dirname(self.dest)), ["m.onnx"])
+
+    def test_refused(self):
+        for data, final, why in ((self.data[:-1] + b"x", None, "damaged"), (self.data + b"x", None, "bigger"),
+                                 (self.data, "https://example.com/m.onnx", "unexpected place")):
+            with self.subTest(why=why), self.assertRaises(ValueError) as e:
+                online.fetch_model(self.model, self.dest, opener=self.opener(data, *(final and [final] or [])))
+            self.assertIn(why, str(e.exception))
+            self.assertEqual(os.listdir(os.path.dirname(self.dest)), [], "nothing kept, not even the part file")
+        for url in ("https://github.com/someone/else/releases/download/models-1/m.onnx", "http://github.com/Albinoboy64/sims2-tracker/releases/download/models-1/m.onnx",
+                    "https://example.com/Albinoboy64/sims2-tracker/releases/download/models-1/m.onnx"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                online.fetch_model({**self.model, "url": url}, self.dest, opener=self.opener(self.data))
+
+    def test_the_release_address_and_credit(self):
+        from studio import studio_server as ss
+        self.assertTrue(online.model_trusted(ss.MODEL["url"]))
+        self.assertIn("/releases/download/models-1/", ss.MODEL["url"])
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(here, "studio", "vendor", "onnx", "LICENSE-siglip2.txt"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn(ss.MODEL["sha256"], text)
+        self.assertIn("Apache License", text)
+
+
 class Page(unittest.TestCase):
     """The switches, the routes and what the page shows."""
 
@@ -204,6 +257,31 @@ class Page(unittest.TestCase):
 
     def test_start_refused_while_off(self):
         self.assertIn("isn't switched on", self.ss.online_start(self.h, {"kind": "hair", "sex": "f"})["error"])
+        self.assertIn("isn't switched on", self.ss.model_get(self.h)["error"])
+        self.assertIn("/api/studio/online/model/get", self.ss.POST_ROUTES)
+
+    def test_model_job_when_on(self):
+        from unittest import mock
+        import time
+
+        def fake(model, dest, progress=None, **k):
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with open(dest, "wb") as f:
+                f.write(b"x")
+            progress(1.0)
+        with mock.patch.object(self.ss, "ONLINE_ON", True), mock.patch.object(online, "fetch_model", fake):
+            self.ss._model_job.clear()
+            self.ss._model_job["state"] = "idle"
+            self.ss.model_get(self.h)
+            for _ in range(100):
+                if self.ss._model_job["state"] != "running":
+                    break
+                time.sleep(0.02)
+            self.assertEqual(self.ss._model_job["state"], "done")
+            self.assertTrue(self.ss.online_find(self.h, {"kind": ["hair"], "sex": ["f"]})["model"])
+            self.assertEqual(self.ss.model_get(self.h), {"model_job": {"state": "done"}})
+        self.ss._model_job.clear()
+        self.ss._model_job["state"] = "idle"
 
     def test_find_and_model(self):
         got = self.ss.online_find(self.h, {"kind": ["hair"], "sex": ["m"]})

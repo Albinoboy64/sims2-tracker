@@ -14,12 +14,15 @@ How Mod The Sims is read (its robots.txt, checked 15 Dec 2026, and read again at
 - what's read is kept in <data>/studio/online: a listing page is read again after a week; cover pictures are kept
   (at most PICTURE_LIMIT, the oldest dropped first).
 """
+import hashlib
+import html
 import json
 import os
 import re
 import threading
 import time
-import html
+import urllib.parse
+import urllib.request
 
 import safefile
 
@@ -44,6 +47,60 @@ PICTURE_LIMIT = 3000
 PICTURE_MAX = 3_000_000
 CARD = re.compile(r"<a href='(/d/(\d{1,9})/[^']*)'>\s*<img class='featuredimage'[^>]*src='([^']+?largethumb[^']+)'", re.S)
 TITLE = re.compile(r"<a href='/d/(\d{1,9})/[^']*'[^>]*>([^<]{2,160})</a>")
+
+
+# ---- the picture-matching model: fetched from the tracker's own GitHub release the first time Find online is used
+# (owner, 15 Dec 2026), kept only if it matches. Only github.com's release downloads, followed only to GitHub's own
+# file host, as the tracker's updater does.
+MODEL_REPO = "Albinoboy64/sims2-tracker"
+
+
+def model_trusted(url):
+    u = urllib.parse.urlparse(url or "")
+    return u.scheme == "https" and u.hostname == "github.com" and u.path.startswith(f"/{MODEL_REPO}/releases/download/")
+
+
+def _open_model(url):
+    req = urllib.request.Request(url, headers={"Accept": "application/octet-stream", "User-Agent": "Sims 2 Tracker"})
+    return urllib.request.urlopen(req, timeout=30)
+
+
+def fetch_model(model, dest, progress=None, opener=None, stop=None):
+    """Downloads model {"url", "size", "sha256", "name"} to dest (a .part file first, renamed only once its size and
+    SHA-256 match). Raises ValueError (with the reason in plain words) or OSError."""
+    if not model_trusted(model.get("url")) or not re.fullmatch(r"[0-9a-f]{64}", str(model.get("sha256") or "")):
+        raise ValueError("The tracker doesn't know where to get the picture-matching model yet.")
+    part = dest + ".part"
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    h, got = hashlib.sha256(), 0
+    try:
+        with (opener or _open_model)(model["url"]) as r:
+            final = (urllib.parse.urlparse(r.geturl()).hostname or "").lower()
+            if not (final == "github.com" or final.endswith(".githubusercontent.com")):
+                raise ValueError("The download came from an unexpected place, so it wasn't kept.")
+            with open(part, "wb") as out:
+                while True:
+                    if stop and stop():
+                        raise InterruptedError
+                    piece = r.read(256 * 1024)
+                    if not piece:
+                        break
+                    got += len(piece)
+                    if got > model["size"]:
+                        raise ValueError("The download was bigger than it should be, so it wasn't kept.")
+                    h.update(piece)
+                    out.write(piece)
+                    if progress:
+                        progress(got / model["size"])
+        if got != model["size"] or h.hexdigest() != model["sha256"]:
+            raise ValueError("The download was damaged or changed on the way, so it wasn't kept. Try again later.")
+        os.replace(part, dest)
+    finally:
+        if os.path.exists(part):
+            try:
+                os.remove(part)
+            except OSError:
+                pass
 
 
 class Refused(Exception):

@@ -249,9 +249,13 @@ None waiting.
   Clothes (and for glasses when the photo shows some) reads Mod The Sims' Sims 2 listings at the pace its robots.txt
   asks, ranks the cover pictures against the photo with SigLIP 2's picture half (8-bit weights, run in the page; still
   the best of the models re-measured on 159 cover pictures, numbers in STAGE_LEDGER) and lists the ten closest; Add
-  runs the usual Add from Mod The Sims steps, the Phase 4c gate and Undo. Before switching on: the model (107 MB,
-  SHA-256 pinned in `MODEL`) needs an address to be fetched from on first use (owner question: a release file on the
-  tracker's own GitHub is recommended) and the fetch itself; an in-page check with the real network. Still to build:
+  runs the usual Add from Mod The Sims steps, the Phase 4c gate and Undo. The model (107 MB, SHA-256 pinned in
+  `MODEL`) is fetched on the first "Get the model" click from the tracker's own GitHub release "models-1" (owner, 15
+  Dec 2026), with its Apache 2.0 credit in `studio/vendor/onnx/LICENSE-siglip2.txt`. Before switching on: publish
+  release "models-1" with `siglip2_b16_224_img_w8.onnx` and `LICENSE-siglip2.txt` (ready in
+  `Desktop\Claude\downloads\image-match-2c\models-1`; a plan-chat or owner step), then an in-page check with the real
+  network (get the model, Look on Mod The Sims, Add one item to a scratch copy), then `ONLINE_ON` and `PHOTO_ONLINE`
+  on. The release must not be marked latest (the updater takes the latest release's zip). Still to build:
   trying the top few on the Sim in 3D before keeping one (a separate index for packages that aren't installed, so the
   shared 3D index doesn't change), and searching LeeFish, the Internet Archive and Around the Sims 2 (listed in the
   panel for now as places not searched, with SimFileShare, Sims Graveyard, Garden of Shadows, Sims 2 Artists, Medieval

@@ -8207,14 +8207,17 @@ def _scenes(h):
 
 # ---- Phase 4b group 2c: closer custom content online (studio/online.py reads Mod The Sims' listings; the page ranks
 # the cover pictures by SigLIP 2's picture half, MODEL below, and offers the closest; nothing goes in but by Add from
-# Mod The Sims). Switched off until the model's download address is settled (ONLINE_ON).
+# Mod The Sims). Switched off until the model is published on the tracker's GitHub as release "models-1" (ONLINE_ON).
 ONLINE_ON = False
 # SigLIP 2 B/16 at 224 (Google, Apache 2.0), its picture half made into ONNX here, with 8-bit weights (MatMulNBits:
 # the sums stay in full precision; the same results as the full model, 0.9999 alike, in ONNX Runtime Web 1.31.1).
-# Fetched on the player's first search, kept in <data>/studio/models, never served unless it matches.
+# Fetched from the tracker's own GitHub release "models-1" (owner, 15 Dec 2026) when the player first uses Find online,
+# kept in <data>/studio/models, never kept or served unless it matches (credit: vendor/onnx/LICENSE-siglip2.txt).
 MODEL = {"name": "siglip2_b16_224_img_w8.onnx", "size": 107147842,
-         "sha256": "a090e1c6a4ea431a1c9c8ee121622e0f175a18249a135f2d01a4670844b4a6dd", "url": None}
+         "sha256": "a090e1c6a4ea431a1c9c8ee121622e0f175a18249a135f2d01a4670844b4a6dd",
+         "url": "https://github.com/Albinoboy64/sims2-tracker/releases/download/models-1/siglip2_b16_224_img_w8.onnx"}
 _finders = {}
+_model_job = {"state": "idle"}
 
 
 def _finder(h):
@@ -8249,7 +8252,42 @@ def online_find(h, qs):
     if (kind, sex) not in online.LISTINGS:
         raise Bad("bad request")
     fd = _finder(h)
-    return {"on": ONLINE_ON, "job": fd.view(), "items": fd.items(kind, sex), "model": os.path.isfile(model_path(h))}
+    return {"on": ONLINE_ON, "job": fd.view(), "items": fd.items(kind, sex), "model": os.path.isfile(model_path(h)),
+            "model_job": dict(_model_job), "model_mb": round(MODEL["size"] / 1e6)}
+
+
+def model_get(h):
+    """(the player's click) Fetches the matching model in the background; the panel follows model_job."""
+    from studio import online
+    import savebackup
+    if not ONLINE_ON:
+        return {"error": "Finding custom content online isn't switched on yet."}
+    path = model_path(h)
+    with _lock:
+        if _model_job.get("state") == "running":
+            return {"model_job": dict(_model_job)}
+        if os.path.isfile(path):
+            return {"model_job": {"state": "done"}}
+        try:
+            savebackup.check_space(os.path.dirname(os.path.dirname(path)), MODEL["size"], "the picture-matching model")
+        except ValueError as e:
+            return {"error": str(e)}
+        _model_job.clear()
+        _model_job.update(state="running", progress=0.0, error="")
+
+    def run():
+        try:
+            online.fetch_model(MODEL, path, progress=lambda p: _model_job.update(progress=round(p, 3)))
+            _model_job.update(state="done", progress=1.0)
+        except ValueError as e:
+            _model_job.update(state="error", error=str(e))
+        except OSError:
+            _model_job.update(state="error", error="GitHub couldn't be reached. Check the internet connection and try again.")
+        except Exception:  # noqa: BLE001
+            log.exception("Studio: getting the picture-matching model failed")
+            _model_job.update(state="error", error="Something went wrong. The details are in tracker.log.")
+    threading.Thread(target=run, name="online-model", daemon=True).start()
+    return {"model_job": dict(_model_job)}
 
 
 def online_start(h, body):
@@ -10029,6 +10067,10 @@ def handle_post(h, path, body):
             return h._send(200, photo_sim_into_game(h, sc, body))
         if path == "/api/studio/online/find":   # (Phase 4b, 2c: the player's click: read Mod The Sims' listing, politely)
             return h._send(200, online_start(h, body))
+        if path == "/api/studio/online/model/get":   # (the player's click: the model from the tracker's GitHub release)
+            if body:
+                raise Bad("bad request")
+            return h._send(200, model_get(h))
         if path == "/api/studio/online/stop":
             if body:
                 raise Bad("bad request")
@@ -10253,7 +10295,7 @@ GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/a
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file",
               "/api/studio/edit/list", "/api/studio/edit/project", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/pictures", "/api/studio/edit/file",
               "/api/studio/share/file", "/api/studio/share/made"]
-POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
+POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete",
                "/api/studio/edit/save", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/picture", "/api/studio/edit/mv", "/api/studio/edit/out", "/api/studio/edit/delete", "/api/studio/edit/restore",
                "/api/studio/share/plan", "/api/studio/share/make", "/api/studio/share/upload", "/api/studio/share/read", "/api/studio/share/add",

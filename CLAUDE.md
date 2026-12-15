@@ -37,9 +37,11 @@ touches their real game or their own copy of the tracker.
   pastes, only on their Get it button (`studio/video.py`: public addresses only, checked on the connection itself;
   MP4 or WebM; 200 MB and 5 minutes at most). Studio's Find online (Phase 4b, 2c; `studio/online.py`, switched off
   by `ONLINE_ON`): Mod The Sims' Sims 2 listing pages and cover pictures, through `ccsources._get`, only on the player's
-  click; robots.txt read first each time, 31 s between listing pages, 2 s between pictures, never `/search.php`. Tests
+  click; robots.txt read first each time, 31 s between listing pages, 2 s between pictures, never `/search.php`; and
+  its picture-matching model once, from the tracker's own GitHub release "models-1" (owner, 15 Dec 2026), kept only if
+  its SHA-256 matches (`online.fetch_model`). Tests
   never touch the network (stub `ccsources._get`, `modinstall._get`, `studio.video._open`, or give `online.Finder` a
-  fetch).
+  fetch and `online.fetch_model` an opener).
 - The owner's own tracker runs from their Downloads folder and updates itself from GitHub releases: don't quit it.
   `dist\` is only the build output.
 - The tests never touch real saves, the network or other windows: keep it that way (stub `os.startfile`,
