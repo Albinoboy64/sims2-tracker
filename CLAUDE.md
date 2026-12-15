@@ -180,7 +180,7 @@ heading.
    as a draft, checks GitHub's copy matches the zip built here, and then publishes. A failure before the push leaves
    nothing pushed; a failure after it leaves main pushed but nothing published.
 
-Before each release (end-of-work plan, phase 4; take the "Heavy runs" turn, nothing else running):
+Before each release (end-of-work plan, phase 4; release.py takes the PC's heavy run lock itself, so it waits while another full run or build holds it):
 - **Health check:** `py -B tools\health_check.py <scratch folder> --out <this.json> --compare <last release's.json>`
   runs the Save, Downloads and stability checks on a scratch copy as a player sees them. Anything listed as new is
   either a real finding for What's new or a check that has started saying something it shouldn't: look at each.

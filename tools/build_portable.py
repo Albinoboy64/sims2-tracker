@@ -845,7 +845,11 @@ def check_sources():
     print("source files: ok")
 
 
-TEST_LIMIT = 300   # seconds for every test group together; a whole run takes about half a minute
+# Test groups take about 80 s each alone (15 Dec 2026). A group still running after SLOW_AFTER seconds is reported as
+# slow, not failed: on a busy PC that is load, not a fault (owner, 15 Dec, "Heavy run lock.md"). TEST_LIMIT is only
+# the guard against a run that is truly stuck, far above the normal time.
+SLOW_AFTER = 300
+TEST_LIMIT = 1800
 
 
 def _kill_tree(proc):
@@ -890,7 +894,8 @@ def run_tests():
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")   # matches the decoding below
     # A stuck test mustn't hold the build (and a release) for ever (audit X2): every group has TEST_LIMIT seconds
     # (S2T_TEST_LIMIT changes it). Shortly before that, a group prints where each of its threads is; at the limit it's
-    # stopped with everything it started (the page test's invisible Edge windows too) and the build fails.
+    # stopped with everything it started (the page test's invisible Edge windows too) and the build fails. A group
+    # that only takes longer than SLOW_AFTER is named at the end as slow, and doesn't fail the build.
     limit = float(os.environ.get("S2T_TEST_LIMIT") or TEST_LIMIT)
     start = ("import faulthandler, sys, unittest; faulthandler.dump_traceback_later(%r, exit=False); "
              "unittest.main(module=None, argv=['unittest'] + sys.argv[1:])") % max(1.0, limit - 10)
@@ -905,11 +910,13 @@ def run_tests():
         f = tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace")
         runs.append((mods, f, subprocess.Popen([sys.executable, "-B", "-c", start, *mods], cwd=tests, env=env, stdout=f,
                                                stderr=subprocess.STDOUT)))
-    ran, failed, began = 0, False, time.monotonic()
+    ran, failed, began, slow = 0, False, time.monotonic(), []
     for mods, f, r in runs:
         try:
             r.wait(timeout=max(1.0, began + limit - time.monotonic()))
             stopped = ""
+            if time.monotonic() - began > SLOW_AFTER:
+                slow.append((mods, time.monotonic() - began))
         except subprocess.TimeoutExpired:
             _kill_tree(r)
             r.wait()
@@ -925,6 +932,9 @@ def run_tests():
             failed = True
             enc = sys.stdout.encoding or "utf-8"   # a console in an older code page can't print every character
             print("\n".join(lines[-80:]).encode(enc, "backslashreplace").decode(enc))
+    for mods, took_s in slow:
+        print(f"Slow: {', '.join(mods[:3])}{' and others' if len(mods) > 3 else ''} finished after {took_s:.0f} s "
+              f"(about 80 s alone; the PC was probably busy).")
     if failed:
         sys.exit("Some tests failed, so nothing was built.")
     print(f"tests: OK - {ran} tests")
@@ -1022,4 +1032,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import heavylock
+    with heavylock.heavy_run("full build", "BUILD"):   # one heavy run at a time across the PC's projects
+        main()

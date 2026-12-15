@@ -99,4 +99,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import heavylock
+    with heavylock.heavy_run("release", "EXCLUSIVE"):   # the build inside runs under the same hold
+        main()
