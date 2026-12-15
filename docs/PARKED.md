@@ -11,6 +11,8 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 7.95 (15 Dec 2026).
 
+- Updates from this version on are much smaller: the tracker downloads only the files that changed, often less than 1 MB instead of 110 MB. If anything about that doesn't check out, it downloads the whole update as before. (Phase 5 step 8)
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;

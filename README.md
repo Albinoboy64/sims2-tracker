@@ -147,6 +147,9 @@ Click **More info → Run anyway**.
   version ever fails to start, the one before is put back and the tracker says
   so once. Not now? **Update ready** stays at the top right until you update.
   It only installs a download that matches the checksum GitHub publishes for it.
+  It downloads only the files that changed, checked one by one against a
+  list of files GitHub also has a checksum for, and the whole update if anything
+  about that doesn't check out.
 
 ## Finding your games
 
