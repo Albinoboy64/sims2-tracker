@@ -9,25 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 7.96 (15 Dec 2026).
-
-- A crash dump now says where the game was, from the Live link: the lot and the household being played. (Phase 5 step 7)
-- The crash explanation says what the Save check found in that neighbourhood, and offers the backup made just before the crash, with Restore's usual confirm. (Phase 5 step 7)
-- The Downloads check says when Downloads has changed since it ran, with Check again. (Phase 5 step 7)
-- Set aside names any photo Sim wearing that hair or outfit, who'll show the closest game item instead. (Phase 5 step 7)
-- Photo Sims can be shared from Scene's Add list and Babies, without opening their photo window. (Phase 5 step 7)
-- Scene's list of what the tracker put in the game is now Changes to your game, one list with Undo for everything. (Phase 5 step 7)
-- Faces and Babies say when a Sim is drawn with the game's own hair or clothes because theirs is missing from Downloads, with a link to Sims' missing custom content. (Phase 5 step 7)
-- Made items from a friend's shared file that aren't in the game yet are listed on Today under Since you last played, each with Put in the game. (Phase 5 step 7)
-- The phone view has an On the lot now tab while you play: who's on the lot, with their mood and needs. (Phase 5 step 7)
-- The phone view's Households start with Today: up next, birthdays in the next 3 days, a recent crash and when the neighbourhood was last backed up. (Phase 5 step 7)
-- Make for the game names a mod in your Downloads that changes the same hair or clothes, so you know the game may not show your colour. (Phase 5 step 7)
-- Songs you put on the game's radio come first in Scene's music, and a finished music video's song can go onto the radio, with Undo. (Phase 5 step 7)
-- Scene's Setting list has A photo from the Album, beside Your own picture. (Phase 5 step 7)
-- Opening a scene with Sims this version of the neighbourhood doesn't have says how many, and can leave them out. (Phase 5 step 7)
-- Videos you make show on the pages of the Sims in them, beside their Studio pictures, to play, open or remove with Undo. (Phase 5 step 7)
-- The video editor's Add box has From the Timeline: a Sim's or household's events become title cards, and a legacy gives one card per heir. (Phase 5 step 7)
-- The family tree has Pose in Scene: the family shown is set out together, or a legacy's heirs in a row. (Phase 5 step 7)
+Everything waiting here went out in 7.84 to 7.97 (15 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
