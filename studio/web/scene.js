@@ -2533,6 +2533,7 @@
   };
   const closeDialog = () => {
     soundStop(); mvStop();
+    PH.onlineEnd?.(); PH.onlineEnd = PH.onlineUnkept = null;   // (Phase 4b, 2c: a try ends with the photo window)
     PH.dlgView?.close?.(); PH.dlgView = null;   // (13 Dec 2026: the photo window's 3D view)
     const box = $("#scDialog"); if (box) { box.hidden = true; box.innerHTML = ""; }
     // (a button redrawn meanwhile is found again by its id; one in a menu that has closed: the menu's own button)
@@ -4685,13 +4686,13 @@
     me.cover.forEach((c, i) => { const oc = o.cover?.[i] ?? -1; if (c < 0) return; w += wc; d += wc * (oc < 0 ? 0.5 : Math.abs(c - oc)); });
     return w ? Math.max(0, 1 - 2.5 * d / w) : 0;   // (spread out: most outfits are within a few per cent of each other otherwise)
   }
-  async function closestOutfits(ph, say) {
+  async function closestOutfits(ph, say, q = "") {   // (q, Phase 4b 2c: "&trial=1", only the outfits being tried on)
     const me = await photoLook(ph);
     if (!me.top && me.cover.every(c => c < 0)) throw new Error("their clothes couldn't be seen clearly in the photo");
     const all = [];
     let from = 0, total = 1;
     while (from < total) {
-      const got = await api(`/api/studio/photo/outfits.json?hood=${encodeURIComponent(S.scene.hood)}&age=${encodeURIComponent(ph.age || "Adult")}&sex=${ph.spec.sex}&from=${from}&n=25`);
+      const got = await api(`/api/studio/photo/outfits.json?hood=${encodeURIComponent(S.scene.hood)}&age=${encodeURIComponent(ph.age || "Adult")}&sex=${ph.spec.sex}&from=${from}&n=25${q}`);
       if (got?.error) throw new Error(got.error);
       total = got.total || 0; from += 25; all.push(...(got.items || []));
       say?.(Math.round(100 * Math.min(from, total) / Math.max(1, total)));
@@ -4704,7 +4705,7 @@
   const HAIR_FRINGE = 1, HAIR_SIDE = 1, HAIR_CROWN = 1, HAIR_TOL = 0;
   const HAIR_TURN_SIGN = 1;   // (13 Dec 2026: which way the server turns a hairstyle for drawHead's turn; checked on drawn Sims)   // (Phase 2, 2.4: see closestHair; set from the hair exam's tuning half)
   const hairIn = (list, colour) => list.find(x => x[3] === colour) || list.find(([, nm]) => new RegExp(`(?:_|[^a-z])${colour}${colour === "blond" ? "e?" : ""}$`, "i").test(nm)) || list[0];   // (Phase 2: by its hairtone first)
-  async function closestHair(ph, map, say) {
+  async function closestHair(ph, map, say, q = "") {   // (q, Phase 4b 2c: "&trial=1", only the hairstyles being tried on)
     const ours = await photoHair(ph.src, ph.L, map), G = HAIR_GRID, half = PH_SIZE / 2 / map.S;
     const box = [map.cx - half, map.cx + half, map.cy - half, map.cy + half].map(v => Math.round(v * 1e4) / 1e4).join(",");
     // (13 Dec 2026) a turned photo: the outlines' meshes run the other way across from drawHead's (the columns are
@@ -4720,7 +4721,7 @@
     const all = [];
     let from = 0, total = 1;
     while (from < total) {
-      const got = await api(`/api/studio/photo/hairs.json?hood=${encodeURIComponent(S.scene.hood)}&age=${age}&sex=${ph.spec.sex}&box=${sbox}&from=${from}&n=40${map.turn ? `&turn=${((PH.hairTurnSign ?? HAIR_TURN_SIGN) * map.turn).toFixed(3)}&mid=${((mir ? -1 : 1) * map.mid[0]).toFixed(4)},${map.mid[1].toFixed(4)}` : ""}${PH.hairHead !== undefined ? `&head=${PH.hairHead ? 1 : 0}` : ""}`);
+      const got = await api(`/api/studio/photo/hairs.json?hood=${encodeURIComponent(S.scene.hood)}&age=${age}&sex=${ph.spec.sex}&box=${sbox}&from=${from}&n=40${map.turn ? `&turn=${((PH.hairTurnSign ?? HAIR_TURN_SIGN) * map.turn).toFixed(3)}&mid=${((mir ? -1 : 1) * map.mid[0]).toFixed(4)},${map.mid[1].toFixed(4)}` : ""}${PH.hairHead !== undefined ? `&head=${PH.hairHead ? 1 : 0}` : ""}${q}`);
       if (got?.error) throw new Error(got.error);
       total = got.total || 0; from += 40; all.push(...got.items);
       say?.(Math.round(100 * Math.min(from, total) / Math.max(1, total)));
@@ -6125,7 +6126,7 @@
     dialog("Add from Mod The Sims", `<div id="scMtsBody"></div>`, box => mtsPanel(box.querySelector("#scMtsBody")));
   }
   // (Phase 4b, 2c) the same steps in any element: url, a page chosen from the online finds, read at once
-  function mtsPanel(body, url = null) {
+  function mtsPanel(body, url = null, done = null) {   // (done: told once it's installed)
     const inst = parseInt(S.scene.hood, 10);
     const st = {url: url || store.get("scMtsUrl", ""), page: null, pick: new Set(), job: null, msg: "", busy: false};
     const bad = t => `<p class="hint sc-err" role="alert">${esc(t)}</p>`;
@@ -6201,6 +6202,7 @@
             const got = await api("/api/ccupdate", {instance: inst, action: "install"});
             st.msg = got.errors?.length ? bad(`Couldn't install all of it: ${got.errors.join("; ")}. Try again.`)
               : `<p class="hint">Installed: ${got.installed.length} file${got.installed.length === 1 ? "" : "s"}. It's in the game next time it starts. The Custom content page's Undo takes it out again.</p>`;
+            if (!got.errors?.length) done?.();
             st.page = null; st.pick.clear();
             st.job = null;
           } else {
@@ -6228,7 +6230,7 @@
   const ONLINE_KINDS = {hair: "hair", clothes: "clothes", glasses: "glasses and other accessories"};
   // where each kind sits round the face box (the face points' box, x0 y0 x1 y1 as parts of its width and height)
   const ONLINE_BOX = {hair: [-0.7, -0.9, 1.7, 1.5], glasses: [-0.2, 0.05, 1.2, 0.65], clothes: [-1.1, 1.15, 2.1, 3.6]};
-  const ONLINE_SHOW = 10;
+  const ONLINE_SHOW = 10, TRY_COUNT = 3;
   // the other places the owner approved, not searched here yet, each with why (open in the browser)
   const ONLINE_ELSEWHERE = [
     ["LeeFish", "https://www.leefish.nl/", "its downloads are for members, so open it in your browser"],
@@ -6284,12 +6286,23 @@
     return [Math.max(0, fx + a * fw), Math.max(0, fy + b * fh), Math.min(W, fx + c * fw), Math.min(H, fy + d * fh)];
   }
   // shown in host (a part of the photo window its settings don't redraw), with Close
-  function onlinePanel(host, ph, kind) {
-    const sex = ph.spec?.sex === "m" ? "m" : "f", st = {items: [], job: null, ranked: null, msg: "", busy: false, model: false};
+  function onlinePanel(host, ph, kind, win = {}) {   // (win.redraw: the photo window's settings and Sim again; win.hairPh: the photo hair is read from)
+    const redraw = win.redraw || (() => {});
+    const sex = ph.spec?.sex === "m" ? "m" : "f", st = {items: [], job: null, ranked: null, msg: "", busy: false, model: false, tr: null, tried: null, kept: new Set()};
+    const field_ = kind === "hair" ? ["style", "sname"] : ["outfit", "oname"];
+    const before = {[field_[0]]: ph.spec[field_[0]], [field_[1]]: ph.spec[field_[1]], hshape: ph.spec.hshape};
+    // (block B) the try ends with the panel: the earlier choice back unless one was kept, the holding folder emptied
+    const unkept = () => (st.tried || []).some(x => x.key === ph.spec[field_[0]] && !st.kept.has(x.n));   // (wearing one not installed)
+    const endTry = (clear = true) => {   // (a new try empties the holding folder itself, so it sends no clear that could arrive after it)
+      if (st.tr && unkept()) { Object.assign(ph.spec, before); if (!before.hshape) delete ph.spec.hshape; redraw(); }
+      if (st.tr && clear) api("/api/studio/online/try/clear", {}).catch(() => null);
+      st.tr = null;
+    };
     const bad = t => `<p class="hint sc-err" role="alert">${esc(t)}</p>`;
     host.hidden = false;
     host.innerHTML = `<div class="sc-dlg-head"><h4>Find ${ONLINE_KINDS[kind]} online</h4><button type="button" class="x" id="scOnClose" aria-label="Close">×</button></div><div id="scOnBody"></div><div id="scOnAdd"></div>`;
-    host.querySelector("#scOnClose").onclick = () => { host.hidden = true; host.innerHTML = ""; };
+    PH.onlineEnd?.(); PH.onlineEnd = () => endTry(); PH.onlineUnkept = unkept;
+    host.querySelector("#scOnClose").onclick = () => { endTry(); PH.onlineEnd = PH.onlineUnkept = null; host.hidden = true; host.innerHTML = ""; };
     {
       const body = host.querySelector("#scOnBody");
       let timer = 0, ranking = 0;
@@ -6345,9 +6358,82 @@
             + `<a href="${esc(it.page)}" target="_blank" rel="noopener noreferrer">${esc(it.title || "Mod The Sims item")}</a>`
             + `<button type="button" class="btn small" data-on-add="${esc(it.page)}" title="Reads its page, then checks it before anything goes in">Add</button></li>`).join("")}</ul>`;
         } else if (!run && !st.items.length) h += `<p class="hint">Nothing read yet.</p>`;
+        if (st.ranked?.length && kind !== "glasses") h += tryHtml();
         body.innerHTML = h + `<div aria-live="polite">${st.msg}</div>`;
       };
+      // ---- (block B) the closest few tried on: downloaded into a holding folder, checked, drawn on the Sim from a
+      // trial index and ranked by the same closest-hairstyle and closest-outfit searches as the game's own
+      const tryHtml = () => {
+        const j = st.tr;
+        let h = `<h4>Try them on</h4>`;
+        if (!j || j.state === "idle") return h + `<p class="hint">Gets the closest ${Math.min(TRY_COUNT, st.ranked.length)} into a holding folder (not the game), checks them and puts each on them here.</p>`
+          + `<div class="sc-tools"><button type="button" class="btn small" id="scOnTry">Try the closest ${Math.min(TRY_COUNT, st.ranked.length)} on them</button></div>`;
+        if (j.state === "running") return h + progHtml(j.progress != null ? j.progress * 100 : null, j.text || "Working");
+        if (j.state === "error") return h + bad(j.error) + `<div class="sc-tools"><button type="button" class="btn small" id="scOnTry">Try again</button></div>`;
+        const out = (j.items || []).map(it => {
+          const best = (st.tried || []).filter(x => x.n === it.n).sort((a, b) => b.score - a.score)[0];
+          const why = !it.packages.length ? (it.damaged.length ? "Left out: the check found damage." : "Nothing in it could be tried on.")
+            : !best && st.tried && st.meshless?.[it.n] && !st.keyed?.has(it.n) ? "Needs a mesh from another download. Its page says which."
+            : !best && st.tried && kind === "clothes" ? "No everyday clothes for this Sim's age and sex in it."
+            : !best ? (st.tried ? "Not a style for this Sim's age or sex." : "Reading it…") : best.score < 0 ? "Not compared" : `${Math.round(best.score * 100)}% alike on them`;
+          const on = best && ph.spec[field_[0]] === best.key;
+          return `<li><span><a href="${esc(it.page)}" target="_blank" rel="noopener noreferrer">${esc(it.title)}</a><br><span class="hint">${esc(why)}</span></span>`
+            + (best ? `<button type="button" class="btn small${on ? " on" : ""}" data-on-wear="${esc(best.key)}" aria-pressed="${on}">Wear</button>` : "<span></span>")
+            + (best ? (st.kept.has(it.n) ? `<span class="hint">Kept</span>` : `<button type="button" class="btn small" data-on-keep="${esc(it.page)}" data-on-n="${it.n}" title="Installs it the usual way, with its checks and Undo">Keep</button>`) : "") + `</li>`;
+        });
+        return h + `<ul class="sc-ontry">${out.join("")}</ul><p class="hint">Closing this puts back what they wore unless you keep one; the rest are deleted.</p>`;
+      };
+      const tryPoll = async () => {
+        let got;
+        try { got = await api(`/api/studio/online/try?hood=${encodeURIComponent(S.scene.hood)}`); } catch (er) { st.msg = bad(`Couldn't follow it: ${why(er)}.`); return draw(); }
+        st.tr = got.job; st.meshless = got.meshless || {}; st.keyed = new Set(Object.values(got.keys || {}).map(v => v[1]));
+        if (got.job.state === "running") { setTimeout(() => body.isConnected && tryPoll(), 1500); return draw(); }
+        if (got.job.state === "ready" && !st.tried) {
+          draw();
+          try {
+            const keys = got.keys || {}, q = "&trial=1", say = p => { st.msg = progHtml(p, "Comparing them on the Sim"); draw(); };
+            let list;
+            if (kind === "hair") { ph.hairAge = ph.age || "Adult"; list = await closestHair(win.hairPh?.() || ph, await headMap(ph.spec.sex, ph.hairAge), say, q); }
+            else list = await closestOutfits(ph, say, q);
+            st.tried = list.filter(x => keys[x[0]]).map(x => ({key: x[0], name: x[1], score: x[3], n: keys[x[0]][1]}));
+            st.msg = "";
+          } catch (er) {   // (not compared with the photo: still there to wear, in the listing's order)
+            st.msg = `<p class="hint">Couldn't compare them with the photo: ${esc(why(er))}. Wear each to see.</p>`;
+            const keys = got.keys || {}, fits = [];
+            if (kind === "clothes") try {   // (the outfits a Sim of this age and sex can wear, as the comparison would have had them)
+              for (let from = 0, total = 1; from < total; from += 25) {
+                const page = await api(`/api/studio/photo/outfits.json?hood=${encodeURIComponent(S.scene.hood)}&age=${encodeURIComponent(ph.age || "Adult")}&sex=${ph.spec.sex}&from=${from}&n=25&trial=1`);
+                total = page.total || 0; fits.push(...(page.items || []));
+                if (!(page.items || []).length) break;
+              }
+            } catch { fits.length = 0; }
+            st.tried = fits.filter(x => keys[x[0]]).map(x => ({key: x[0], name: x[1], score: -1, n: keys[x[0]][1]}));
+          }
+        }
+        draw();
+      };
       body.addEventListener("click", async e => {
+        if (e.target.closest("#scOnTry")) {
+          endTry(false); st.tried = null;
+          try { const got = await api("/api/studio/online/try", {kind, numbers: st.ranked.slice(0, TRY_COUNT).map(x => x.n), who: ({Child: "c", Teen: "t", Elder: "e"}[ph.age] || "a") + sex}); if (got.error) { st.msg = bad(got.error); return draw(); } st.tr = got.job; }
+          catch (er) { st.msg = bad(`Couldn't start: ${why(er)}. Try again.`); return draw(); }
+          return tryPoll();
+        }
+        const wear = e.target.closest("[data-on-wear]");
+        if (wear) {
+          const x = st.tried.find(t => t.key === wear.dataset.onWear);
+          ph.spec[field_[0]] = x.key; ph.spec[field_[1]] = x.name.slice(0, 120); delete ph.spec.hshape;
+          redraw(); return draw();
+        }
+        const keep = e.target.closest("[data-on-keep]");
+        if (keep) {
+          const add = host.querySelector("#scOnAdd");
+          const best = st.tried.filter(x => x.n === +keep.dataset.onN).sort((a, b) => b.score - a.score)[0];
+          mtsPanel(add, keep.dataset.onKeep, () => {   // (installed: worn, and staying when the try ends)
+            st.kept.add(best.n); ph.spec[field_[0]] = best.key; ph.spec[field_[1]] = best.name.slice(0, 120); delete ph.spec.hshape; redraw(); draw();
+          });
+          return add.scrollIntoView?.({block: "nearest"});
+        }
         if (e.target.closest("#scOnRead")) {
           try { const got = await api("/api/studio/online/find", {kind, sex}); if (got.error) { st.msg = bad(got.error); return draw(); } st.ranked = null; }
           catch (er) { st.msg = bad(`Couldn't start: ${why(er)}. Try again.`); return draw(); }
@@ -7507,7 +7593,7 @@
         }
         if (e.target.closest("#scPhCheckNo")) { ph.check = null; prog.textContent = "Kept as they are."; settings(); return; }
         const onl = e.target.closest("[data-ph-online]");
-        if (onl && ph.L && PHOTO_ONLINE) return onlinePanel(box.querySelector("#scPhOnline"), ph, onl.dataset.phOnline);   // (Phase 4b, 2c)
+        if (onl && ph.L && PHOTO_ONLINE) return onlinePanel(box.querySelector("#scPhOnline"), ph, onl.dataset.phOnline, {redraw: () => { if (box.isConnected) { settings(); show(); } }, hairPh});   // (Phase 4b, 2c)
         if (e.target.closest("#scPhOutfitFind") && ph.L && !ph.finding) {   // (0.50)
           ph.finding = true; settings();
           const src = ph.src, L = ph.L, still = () => ph.src === src && ph.L === L && box.isConnected;
@@ -7575,6 +7661,7 @@
           await refresh(); render(); return sideAndTop();
         }
         if (e.target.closest("#scPhSave")) {
+          if (PH.onlineUnkept?.()) { prog.textContent = "They're trying on something not installed. Keep it, or choose another, before saving."; return; }   // (Phase 4b, 2c)
           const sp = ph.spec;
           sp.name = (box.querySelector("#scPhName")?.value || sp.name).trim().slice(0, 60) || "A photo Sim";
           const keep = !!box.querySelector("#scPhKeep")?.checked;

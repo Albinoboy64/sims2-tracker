@@ -3547,6 +3547,30 @@ are listed with why they aren't searched. Checked in a scratch tracker with the 
 the network stubbed: the panel draws, ranks (dark long hair first for a photo with dark long hair), and both Add and
 Look fail with plain messages. The model is fetched once from the tracker's own GitHub release "models-1" (owner, 15
 Dec 2026), kept only if its size and SHA-256 match, credit in `vendor/onnx/LICENSE-siglip2.txt`. Waiting: that release
-to be published; trying items on the Sim
-in 3D before keeping one (next block: it needs a separate index for not-installed packages); searching LeeFish, the
-Internet Archive and Around the Sims 2. Tests: test_online (17), StudioRoutes.
+to be published; searching LeeFish, the Internet Archive and Around the Sims 2. Tests: test_online, StudioRoutes.
+
+**Block B: trying the closest three on before keeping one (built, switched off with the rest).** Try the closest 3 on
+them gets their downloads into a holding folder (`<studio>/online/trial`, never the game's; at most 4 files a page and
+150 MB a try, files named for the Sim's age and sex and meshes first, all at Mod The Sims' 31 s pace), unpacks them
+with the Add steps' guards, leaves out any the deep check finds damaged, and reads them into a trial index: a copy of
+the 3D index with the trial packages laid on last, as Downloads are (`face3d.overlay_index`), drawn by a trial planner
+with its own model, textures, lists and texture ids (`t<try>-...`). The shared index, its files on disk, the main
+planner's caches and the main model's meshes are never changed (tests: test_online.Overlay). The three are then
+ranked by Find the closest's own hairstyle and outfit searches, limited to them; Wear draws one on the Sim, Keep runs
+the usual Add (checks, Install, the record and Undo) and puts the kept one on; closing puts back what they wore unless
+the worn one was kept, and empties the holding folder (as does the next start). Saving waits while they wear one not
+kept. Measured on the scratch copy against the real Mod The Sims, for a photo of a woman with long dark hair:
+
+| Hair, the three closest cover pictures | Packages | On the Sim in 3D |
+|---|---|---|
+| Anne Hair | 5 | 66% alike, first |
+| Alicia Hair | 21 | 58% |
+| Sue Hair (V2) | 18 | 47% |
+
+The 3D order kept the cover pictures' order. Anne Hair was kept: 5 files in `Downloads\Sims 2 Tracker
+downloads\Anne Hair`, "Checked: nothing wrong found". The shortlist's top-5 rate is block A's (33 of 56). For clothes,
+a head-and-shoulders photo can't be compared (they stay to wear, unranked) and the three closest dresses had no
+everyday adult outfit: one was for children, one formal (its Qipao draws), and one's adult mesh is another download,
+which the panel now says. Found on the way: Downloads hair whose parts are named `casie_...` (as many creators name
+them) was left out of Find the closest, as only the game's own Create-a-Sim copies should be; now only those are. The
+first Wear after a try takes several seconds while the trial planner reads its textures.

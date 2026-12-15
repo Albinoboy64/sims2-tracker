@@ -163,6 +163,122 @@ class Search(unittest.TestCase):
         self.assertEqual(len(os.listdir(os.path.join(self.root, "online", "pictures"))), 1)
 
 
+def zipped(files):
+    import io
+    import zipfile
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        for name, data in files.items():
+            z.writestr(name, data)
+    return b.getvalue()
+
+
+class Trying(unittest.TestCase):
+    """(block B) The closest few into a holding folder, checked, and gone again after."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        page = lambda n, title, files: ("<title>Mod The Sims - %s</title>" % title + "".join(
+            '<a class="downloadlink" href="https://chii.modthesims.info/getfile.php?file=%d&amp;v=1">%s</a>' % (fid, nm) for fid, nm in files))
+        self.net = Net(pages={"https://modthesims.info/d/11": page(11, "Bob Hair", [(501, "bob.zip")]),
+                              "https://modthesims.info/d/12": page(12, "Long Hair", [(502, "long.zip"), (503, "readme.zip")])},
+                       pics={"file=501": zipped({"bob.package": b"DBPF" + b"\0" * 60}),
+                             "file=502": zipped({"long/long.package": b"DBPF" + b"\0" * 60}),
+                             "file=503": zipped({"readme.txt": b"hello"})})
+        self.fd = online.Finder(self.tmp.name, fetch=self.net.fetch, clock=self.net.clock, sleep=self.net.sleep)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_into_the_holding_folder_politely(self):
+        job = self.fd.try_run("hair", [11, 12])
+        self.assertEqual(job["state"], "ready", job)
+        a, b = job["items"]
+        self.assertEqual((a["n"], a["title"], len(a["packages"])), (11, "Bob Hair", 1))
+        self.assertEqual(len(b["packages"]), 1)
+        for p in a["packages"] + b["packages"]:
+            self.assertTrue(os.path.commonpath([p, self.fd.holding]) == self.fd.holding, p)
+        times = [t for u, t in self.net.calls]
+        self.assertTrue(all(y - x >= 31 for x, y in zip(times, times[1:])), "pages and downloads 31 s apart")
+        self.assertEqual(self.fd.try_clear(), {"state": "idle"})
+        self.assertFalse(os.path.exists(self.fd.holding))
+
+    def test_damaged_left_out(self):
+        import ccscan
+        from unittest import mock
+        with mock.patch.object(ccscan, "deep_available", lambda: True), \
+                mock.patch("studio.cc_deep.problems", lambda p, limit=1: ["its index is cut short"] if "bob" in p else []):
+            job = self.fd.try_run("hair", [11, 12])
+        self.assertEqual(job["items"][0]["packages"], [])
+        self.assertIn("cut short", job["items"][0]["damaged"][0])
+        self.assertEqual(len(job["items"][1]["packages"]), 1)
+
+    def test_refused(self):
+        for kind, numbers, who in (("glasses", [1], "af"), ("hair", [], "af"), ("hair", [1, 2, 3, 4], "af"), ("hair", ["1"], "af"),
+                                   ("hair", [0], "af"), ("hair", [1], "xx"), ("hair", [1], "af;")):
+            with self.subTest(kind=kind, numbers=numbers, who=who), self.assertRaises(ValueError):
+                self.fd.try_start(kind, numbers, who)
+
+    def test_their_downloads_first(self):
+        files = [{"name": n} for n in ("othercolours.rar", "cfdress.rar", "afdress.rar", "pfdressmesh.rar", "dressmesh.rar",
+                                        "afdressmesh.rar", "amsuit.rar", "ufscarf.rar")]
+        self.assertEqual([f["name"] for f in online.pick_files(files, "af")],
+                         ["afdressmesh.rar", "afdress.rar", "ufscarf.rar", "dressmesh.rar", "othercolours.rar", "cfdress.rar",
+                          "pfdressmesh.rar", "amsuit.rar"])
+        self.assertEqual(online.pick_files(files, "yf")[1]["name"], "afdress.rar", "young adults wear adults' clothes")
+
+    def test_left_from_before_is_cleared(self):
+        os.makedirs(os.path.join(self.fd.holding, "11"))
+        online.Finder(self.tmp.name, fetch=self.net.fetch)
+        self.assertFalse(os.path.exists(self.fd.holding))
+
+
+class Overlay(unittest.TestCase):
+    """face3d's trial index: the trial packages laid on last, the shared index untouched."""
+
+    def test_overlay_and_planner(self):
+        import face3d
+        idx = {"version": face3d.INDEX_VERSION, "sig": [["a", 1, 1]], "pkgs": ["game.package", "dl.package"], "cc_from": 1,
+               "gzps": {"1:1": ["old hair", 1, "", 8, [], 0, 1, 1, ""]}, "outfits": {}, "idr": {"1:x": [1]}, "tex": {"t": [0, 5]}}
+        keep = json.dumps(idx, sort_keys=True)
+        found = {"trial.package": {"gzps": {"1:1": ["new hair", 0, "", 8, [], 0, 1, 1, ""], "2:2": ["other", 0, "", 8, [], 0, 1, 1, ""]},
+                                   "idr": {"1:x": [0]}, "tex": {"t": [0, 9]}}}
+        out = face3d.overlay_index(idx, found, ["trial.package"])
+        self.assertEqual(json.dumps(idx, sort_keys=True), keep, "the shared index isn't changed")
+        self.assertEqual(out["pkgs"][-1], "trial.package")
+        self.assertEqual(out["gzps"]["1:1"][:2], ["new hair", 2], "the trial wins, as later custom content does")
+        self.assertIn("2:1:x", out["idr"])
+        self.assertEqual(out["tex"]["t"], [2, 9])
+        self.assertNotEqual(out["sig"], idx["sig"])
+        with tempfile.TemporaryDirectory() as d:
+            main = face3d.Planner.__new__(face3d.Planner)
+            main.install = face3d.Install(d)
+            main.install.idx = idx
+            main.model, main._work = face3d.FaceModel(main.install), object()
+            tp = face3d.trial_planner(main, out)
+            self.assertIs(tp.install.ready(r"C:\elsewhere"), out)
+            self.assertIs(main.install.idx, idx)
+            self.assertIs(tp.model.ins, tp.install)
+            self.assertIs(main.model.ins, main.install)
+            self.assertIsNot(tp.model.meshes, main.model.meshes, "a trial mesh is never kept in the main model")
+            # a mesh the trial doesn't touch is the main model's; one it adds is read through the trial install
+            main.install.idx["gmdc"] = {"afface_tslocator_gmdc": [0, 1, 2, 0]}
+            out["gmdc"] = {"afface_tslocator_gmdc": [0, 1, 2, 0], "afbodynew_tslocator_gmdc": [2, 1, 2, 0]}
+            main.model.meshes["afface"] = "the game's face"
+            self.assertEqual(tp.model.mesh("afface"), "the game's face")
+            read = []
+            tp.install.get = lambda kind, key, limit=None: read.append(key)
+            self.assertIsNone(tp.model.mesh("afbodynew"))
+            self.assertEqual(read, ["afbodynew_tslocator_gmdc"])
+            self.assertNotIn("afbodynew", main.model.meshes)
+            self.assertIsNone(tp.model.mesh("nowhere"))
+            self.assertNotIn("nowhere", main.model.meshes, "a name neither has isn't kept as missing in the main model")
+            self.assertIs(tp._work, main._work)
+            self.assertIsNot(tp.tex, getattr(main, "tex", None))
+            self.assertEqual(tp._tid("h", "afhairbob_black"), "t-h-afhairbob_black", "its textures' ids are its own")
+            self.assertEqual(face3d.Planner._tid("h", "afhairbob_black"), "h-afhairbob_black")
+
+
 class Model(unittest.TestCase):
     """The picture-matching model from the tracker's own GitHub release: kept only when it matches."""
 

@@ -7379,9 +7379,11 @@ def photo_hair_db(planner):
     if got and got["idx"] is idx:
         return got
     parts = []
+    cc_from = idx.get("cc_from", 1 << 30)
     for key, v in idx.get("gzps", {}).items():
         name = v[0] or ""
-        if name.startswith("casie_"):
+        cc = isinstance(v[1], int) and v[1] >= cc_from
+        if name.startswith("casie_") and not cc:   # (the game's Create-a-Sim copies; custom hair is often named so too, 2c)
             continue
         v = list(v) + [None] * (9 - len(v))   # (a part read without the fields is told by its name alone)
         flags, category, gender, tone = v[5] or 0, v[6] or 0, v[7] or 0, v[8] or ""
@@ -7403,7 +7405,7 @@ def photo_hair_db(planner):
             continue
         cm = re.search(r"_(black|brown|blond|red|grey)(?:_clone)?$", name)
         colour = _HAIR_COLOURS.get(tone) or (cm.group(1) if cm else "")
-        parts.append({"key": key, "name": name, "sex": sex, "ages": ages, "colour": colour, "tone": tone, "fam": fam or "n:" + name})
+        parts.append({"key": key, "name": name, "sex": sex, "ages": ages, "colour": colour, "tone": tone, "fam": fam or "n:" + name, "cc": cc})
     got = {"idx": idx, "parts": parts, "by_key": {p["key"]: p for p in parts}}
     planner._photo_hdb = got
     return got
@@ -7698,7 +7700,7 @@ def hair_outline(V, T, box, grid=HAIR_GRID, head=None, turn=0.0, mid=(0.0, 0.0))
     return bytes(on)
 
 
-def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None, head=False, turn=0.0, mid=(0.0, 0.0)):
+def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None, head=False, turn=0.0, mid=(0.0, 0.0), only=None):
     """(0.48) {"total", "items": [[key, name, file, outline (base64 of hair_outline, "" if it can't be read)], ...]}
     for the hairstyles a Sim of this age and sex can wear (wardrobe's, custom content first), count of them from
     start; each worked out once (meshes only, no textures). downloads: that game folder's Downloads, readied first, as
@@ -7709,6 +7711,8 @@ def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None, hea
         if downloads:
             planner.install.ready(downloads)
         items = wardrobe(planner, age, sex, "hair", downloads)
+        if only is not None:   # (Phase 4b, 2c: only the items being tried on)
+            items = [x for x in items if x[0] in only]
         cache = _cache(planner).setdefault("_hair_outlines", {})
         if cache.get("idx") is not planner.install.idx:
             cache.clear(); cache["idx"] = planner.install.idx
@@ -7999,7 +8003,7 @@ def outfit_look(planner, okey, head):
             "cover": [round(acc[r][3] / acc[r][4], 2) if acc[r][4] else -1 for r in ("up", "fore", "thigh", "shin")]}
 
 
-def outfit_looks(planner, age, sex, start=0, count=25, downloads=None):
+def outfit_looks(planner, age, sex, start=0, count=25, downloads=None, only=None):
     """(0.50) {"total", "items": [[key, name, file, look (outfit_look's, or None)], ...]} for the everyday outfits a
     Sim of this age and sex can wear (wardrobe's, as a photo Sim's own clothes are their everyday ones), count of them
     from start; each worked out once per reading of the install. The lock is let go between outfits, so Sims waiting
@@ -8009,7 +8013,7 @@ def outfit_looks(planner, age, sex, start=0, count=25, downloads=None):
         if downloads:
             planner.install.ready(downloads)
         every = set(studio_outfits(planner, age, sex, "everyday"))
-        items = [x for x in wardrobe(planner, age, sex, "outfit", downloads) if x[0] in every]
+        items = [x for x in wardrobe(planner, age, sex, "outfit", downloads) if x[0] in every and (only is None or x[0] in only)]
         cache = _cache(planner).setdefault("_outfit_looks", {})
         if cache.get("idx") is not planner.install.idx or len(cache) > 4000:
             cache.clear(); cache["idx"] = planner.install.idx
@@ -8049,7 +8053,7 @@ def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=N
                 raise Bad("it isn't made for their age and sex")
         if hair:
             p = photo_hair_db(planner)["by_key"].get(hair) or planner._hair_db()["by_key"].get(hair)   # (Phase 2: either list's)
-            if not p or p["sex"] not in (sex, "u") or not p["ages"] & bit or p["name"].startswith("casie_"):
+            if not p or p["sex"] not in (sex, "u") or not p["ages"] & bit or (p["name"].startswith("casie_") and not p.get("cc")):
                 raise Bad("it isn't made for their age and sex")
         try:
             planner._whole, planner._studio, planner._anim_key, planner._partner_age = True, True, "", None
@@ -8254,6 +8258,79 @@ def online_find(h, qs):
     fd = _finder(h)
     return {"on": ONLINE_ON, "job": fd.view(), "items": fd.items(kind, sex), "model": os.path.isfile(model_path(h)),
             "model_job": dict(_model_job), "model_mb": round(MODEL["size"] / 1e6)}
+
+
+_trials = {}   # studio root -> the open try's planner and keys
+
+
+def trial_for(h, planner, game):
+    """(block B) The open try's planner and its items' keys ({key: [kind, Mod The Sims number]}), made once a try and
+    again when the main index changes; None without a try ready. Reading a few packages takes a moment."""
+    import face3d
+    fd = _finder(h)
+    t = fd.trial
+    if not t or t.get("state") != "ready":
+        return None
+    root = _scenes(h).root
+    work = planner.__dict__.setdefault("_work", threading.Lock())
+    with work:
+        planner.install.ready(os.path.join(game, "Downloads"))
+        base = planner.install.idx
+        got = _trials.get(root)
+        if got and got["id"] == t["id"] and got["base"] is base:
+            return got
+        pkgs = [p for it in t["items"] for p in it["packages"]]
+        owner = {p: it["n"] for it in t["items"] for p in it["packages"]}
+        found = face3d._scan_packages([(p, True) for p in pkgs])
+        tp = face3d.trial_planner(planner, face3d.overlay_index(base, found, pkgs), "t%s-" % t["id"][-6:])
+        keys, meshless = {}, {}
+        for p in pkgs:
+            parts = found.get(p) or {}
+            for k in parts.get("gzps") or {}:
+                keys[k] = ["hair", owner[p]]
+            for k in parts.get("outfits") or {}:
+                v = tp.install.idx["outfits"].get(k)
+                if v and v[1] >= len(base.get("pkgs") or []) and not face3d.part_has_mesh(tp, v, k):
+                    meshless[owner[p]] = meshless.get(owner[p], 0) + 1   # (its mesh is another download's)
+                    continue
+                keys[k] = ["outfit", owner[p]]
+        got = {"id": t["id"], "base": base, "keys": keys, "meshless": meshless, "planner": tp}
+        _trials[root] = got
+        return got
+
+
+def trial_texture(h, tid):
+    """A texture the open try's drawing pointed to (ids "t<try>-..."), or None."""
+    got = _trials.get(_scenes(h).root)
+    return got["planner"].texture(tid) if got and tid.startswith("t%s-" % got["id"][-6:]) else None
+
+
+def online_try(h, qs):
+    fd = _finder(h)
+    out = {"job": fd.try_view(), "keys": {}, "meshless": {}}
+    game = _game_of(h, qs.get("hood", [""])[0])
+    planner = h._get_planner()
+    if game and fd.trial and fd.trial.get("state") == "ready" and h._planner_ready(planner):
+        tr = trial_for(h, planner, game)
+        out["keys"], out["meshless"] = tr["keys"], tr["meshless"]
+    return out
+
+
+def online_try_start(h, body):
+    if set(body) - {"kind", "numbers", "who"} or body.get("kind") not in ("hair", "clothes") or not isinstance(body.get("numbers"), list) \
+            or not re.fullmatch(r"[ptcyae][fm]", str(body.get("who", "af"))):
+        raise Bad("bad request")
+    if not ONLINE_ON:
+        return {"error": "Finding custom content online isn't switched on yet."}
+    try:
+        return {"job": _finder(h).try_start(body["kind"], body["numbers"], body.get("who", "af"))}
+    except ValueError:
+        raise Bad("bad request") from None
+
+
+def online_try_clear(h):
+    _trials.pop(_scenes(h).root, None)
+    return {"job": _finder(h).try_clear()}
 
 
 def model_get(h):
@@ -9726,6 +9803,8 @@ def handle_get(h, path, qs):
             if not got:
                 return h._send(404, {"error": "not found"})
             return h._send(200, got[0], got[1], {"Cache-Control": "private, max-age=604800"})
+        if path == "/api/studio/online/try":   # (block B: the items being tried on, and their keys once read)
+            return h._send(200, online_try(h, qs))
         if path == "/api/studio/online/model":   # (the matching model, only as checked)
             data = model_bytes(h)
             if data is None:
@@ -9769,6 +9848,10 @@ def handle_get(h, path, qs):
                     spec = _photo_spec(json.loads(qs.get("spec", ["{}"])[0][:16000]))   # (Phase 4b: room for an extra shape)
                 except (ValueError, RecursionError):
                     raise Bad("that photo Sim isn't what the Studio writes") from None
+            if spec and _finder(h).trial and (spec.get("style") or spec.get("outfit")):   # (Phase 4b, 2c: one being tried on)
+                tr = trial_for(h, planner, game)
+                if tr and (spec.get("style") in tr["keys"] or spec.get("outfit") in tr["keys"]):
+                    planner = tr["planner"]
             age = AGES.get(qs.get("age", ["Adult"])[0] or "Adult")
             stance = qs.get("stance", [""])[0]
             try:
@@ -9948,7 +10031,13 @@ def handle_get(h, path, qs):
                 return h._send(404, {"error": "no such neighbourhood"})
             head = qs.get("head", [""])[0]
             head = HAIR_HEAD if head not in ("0", "1") else head == "1"
-            return h._send(200, hair_outlines(planner, age, sex, box, start, count, os.path.join(game, "Downloads"), head, turn, mid))
+            only = None
+            if qs.get("trial", [""])[0] == "1":   # (Phase 4b, 2c: only the hairstyles being tried on)
+                tr = trial_for(h, planner, game)
+                if not tr:
+                    return h._send(200, {"error": "Nothing is being tried on."})
+                planner, only = tr["planner"], {k for k, v in tr["keys"].items() if v[0] == "hair"}
+            return h._send(200, hair_outlines(planner, age, sex, box, start, count, os.path.join(game, "Downloads"), head, turn, mid, only=only))
         if path == "/api/studio/photo/custom.json":   # (Phase 2: custom skins, colours and make-up photo Sims can wear)
             planner = h._get_planner()
             if not h._planner_ready(planner):
@@ -9989,7 +10078,13 @@ def handle_get(h, path, qs):
             game = _game_of(h, qs.get("hood", [""])[0])
             if not game:
                 return h._send(404, {"error": "no such neighbourhood"})
-            return h._send(200, outfit_looks(planner, age, sex, start, count, os.path.join(game, "Downloads")))
+            only = None
+            if qs.get("trial", [""])[0] == "1":   # (Phase 4b, 2c: only the outfits being tried on)
+                tr = trial_for(h, planner, game)
+                if not tr:
+                    return h._send(200, {"error": "Nothing is being tried on."})
+                planner, only = tr["planner"], {k for k, v in tr["keys"].items() if v[0] == "outfit"}
+            return h._send(200, outfit_looks(planner, age, sex, start, count, os.path.join(game, "Downloads"), only=only))
         if path == "/api/studio/petfaces.json":   # (0.94: a posed pet's expressions, by kind)
             planner = h._get_planner()
             if not h._planner_ready(planner):
@@ -10067,6 +10162,12 @@ def handle_post(h, path, body):
             return h._send(200, photo_sim_into_game(h, sc, body))
         if path == "/api/studio/online/find":   # (Phase 4b, 2c: the player's click: read Mod The Sims' listing, politely)
             return h._send(200, online_start(h, body))
+        if path == "/api/studio/online/try":   # (block B: the player's click: the closest few into the holding folder)
+            return h._send(200, online_try_start(h, body))
+        if path == "/api/studio/online/try/clear":   # (the try ended: its holding folder emptied)
+            if body:
+                raise Bad("bad request")
+            return h._send(200, online_try_clear(h))
         if path == "/api/studio/online/model/get":   # (the player's click: the model from the tracker's GitHub release)
             if body:
                 raise Bad("bad request")
@@ -10288,14 +10389,14 @@ def handle_post(h, path, body):
 
 # Every route Studio serves (a test checks each handler's path is listed; one example for each pattern), so the
 # cross-site and hostile-request checks cover them all
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/online/find", "/api/studio/online/picture", "/api/studio/online/model", "/api/studio/gamesongs", "/api/studio/recolours", "/api/studio/make/items.json", "/api/studio/make/view.json", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/online/find", "/api/studio/online/picture", "/api/studio/online/model", "/api/studio/online/try", "/api/studio/gamesongs", "/api/studio/recolours", "/api/studio/make/items.json", "/api/studio/make/view.json", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/gamedancepair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/pairprop.json", "/api/studio/sounds/voices1.json", "/api/studio/voices.json", "/api/studio/voicerun.wav",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/petfaces.json", "/api/studio/photo/hairs.json", "/api/studio/photo/custom.json", "/api/studio/sim/wear.json", "/api/studio/photo/haircolours.json", "/api/studio/photo/outfits.json",
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file",
               "/api/studio/edit/list", "/api/studio/edit/project", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/pictures", "/api/studio/edit/file",
               "/api/studio/share/file", "/api/studio/share/made"]
-POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
+POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete",
                "/api/studio/edit/save", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/picture", "/api/studio/edit/mv", "/api/studio/edit/out", "/api/studio/edit/delete", "/api/studio/edit/restore",
                "/api/studio/share/plan", "/api/studio/share/make", "/api/studio/share/upload", "/api/studio/share/read", "/api/studio/share/add",

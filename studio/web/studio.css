@@ -274,6 +274,9 @@ body.studio-scene-open { overflow: hidden; }
 .sc-onlist { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; max-height: 360px; overflow: hidden auto; }
 .sc-onlist li { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 .sc-onlist a { overflow-wrap: anywhere; }
+.sc-ontry { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; }
+.sc-ontry li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: center; }
+.sc-ontry a { overflow-wrap: anywhere; }
 .sc-onlist img { width: 96px; height: 52px; object-fit: cover; border-radius: 4px; background: var(--line); }
 /* (13d-13f) the thing on the lot that's selected */
 .sc-lotmark { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border: 2px solid var(--accent-strong); border-radius: 50%; box-shadow: 0 0 0 2px color-mix(in srgb, #000 40%, transparent); pointer-events: none; }

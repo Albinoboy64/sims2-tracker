@@ -255,9 +255,17 @@ None waiting.
   release "models-1" with `siglip2_b16_224_img_w8.onnx` and `LICENSE-siglip2.txt` (ready in
   `Desktop\Claude\downloads\image-match-2c\models-1`; a plan-chat or owner step), then an in-page check with the real
   network (get the model, Look on Mod The Sims, Add one item to a scratch copy), then `ONLINE_ON` and `PHOTO_ONLINE`
-  on. The release must not be marked latest (the updater takes the latest release's zip). Still to build:
-  trying the top few on the Sim in 3D before keeping one (a separate index for packages that aren't installed, so the
-  shared 3D index doesn't change), and searching LeeFish, the Internet Archive and Around the Sims 2 (listed in the
+  on. The release must not be marked latest (the updater takes the latest release's zip). Try the closest 3 on them
+  (block B): their downloads go into a holding folder (`<studio>/online/trial`, never the game's; at most 4 files and
+  150 MB a try, files named for the Sim's age and sex and meshes first), are unpacked with the Add steps' guards and
+  looked inside by the deep check, then drawn on the Sim from a trial index (`face3d.overlay_index`, a trial planner
+  with its own model, textures and lists: the shared index, its caches and the main planner are never changed) and
+  ranked with Find the closest's own hairstyle and outfit searches. Wear puts one on; Keep runs the usual Add
+  (checks, Install, the record and Undo); closing puts back what they wore unless the worn one was kept, and empties
+  the holding folder (it's emptied at start too). Saving is refused while they wear one not kept. An outfit whose mesh
+  is another download says so. Checked on the scratch copy against the real Mod The Sims (hair: the three closest all
+  ranked and drawn, one kept; clothes: a mesh-less item named). Still to build: searching LeeFish, the Internet
+  Archive and Around the Sims 2 (listed in the
   panel for now as places not searched, with SimFileShare, Sims Graveyard, Garden of Shadows, Sims 2 Artists, Medieval
   Sims and Sims Workshop as links). Glasses are rare on Mod The Sims (about one item a listing page), so their panel
   reads ten pages and keeps items by title.

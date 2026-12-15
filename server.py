@@ -2410,6 +2410,8 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/face3d/tex/([a-z0-9_\-]{1,160})\.bin", path)
         if m:   # a texture as the game stores it; the page decodes it (see f3dTex in index.html)
             data = planner.texture(m.group(1))
+            if not data and STUDIO and m.group(1).startswith("t"):   # (Studio, Phase 4b 2c: one drawn for an item being tried on)
+                data = STUDIO.trial_texture(self, m.group(1))
             if not data:
                 return self._send(404, {"error": "no picture"})
             return self._send(200, data, "application/octet-stream", {"Cache-Control": "private, max-age=86400"})

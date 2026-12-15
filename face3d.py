@@ -6655,6 +6655,89 @@ def character_sex(charfile):
     return "m"
 
 
+# ---- (Phase 4b, 2c) trying custom content on before it's installed: a copy of the index with a few packages from a
+# holding folder laid on last (as later custom content is), drawn by a planner of its own. Nothing here changes the
+# shared index, its caches on disk or the main planner's lists.
+def overlay_index(idx, found, pkgs):
+    """A copy of index idx with packages pkgs (their findings in found, from _scan_packages) laid on after everything
+    else, as _merge_index lays later custom content: they win over the game and over Downloads. idx is untouched."""
+    out = {k: (dict(v) if isinstance(v, dict) else v) for k, v in idx.items()}
+    base = list(idx.get("pkgs") or [])
+    for n, path in enumerate(pkgs):
+        pi = len(base) + n
+        for kind, items in (found.get(path) or {}).items():
+            dest = out.setdefault(kind, {})
+            if kind == "genetics":
+                for k, v in items.items():
+                    dest[k] = list(v)
+                continue
+            slot = 1 if kind in ("gzps", "outfits", "overlays", "skinfaces") else 0
+            for k, v in items.items():
+                if kind == "idr":
+                    k = "%d:%s" % (pi, k)
+                v = list(v); v[slot] = pi
+                dest[k] = v
+    out["pkgs"] = base + list(pkgs)
+    out["sig"] = list(idx.get("sig") or []) + [["trial:" + p, 0, 0] for p in pkgs]
+    return out
+
+
+class TrialInstall(Install):
+    """The install as the main planner reads it, but with a fixed index (overlay_index's): ready() changes nothing."""
+
+    def __init__(self, main, idx):   # noqa: super() not called: everything is the main install's, but the index
+        self.__dict__.update(main.__dict__)
+        self.idx, self.building, self.on_new_index, self._lock = idx, False, [], threading.Lock()
+
+    def ready(self, downloads=None):
+        return self.idx
+
+
+class TrialModel(FaceModel):
+    """The main planner's head model, but reading meshes through the trial install: one the trial packages replace or
+    add comes from them and is kept here; any other is the main model's own (shared, as it's the same file)."""
+
+    def __init__(self, main, install):   # noqa: super() not called: the bases and regions are the main model's
+        self.__dict__.update(main.__dict__)
+        self.ins, self.meshes, self._main = install, {}, main
+
+    def mesh(self, name):
+        key = name.lower() + "_tslocator_gmdc"
+        loc = self._main.ins.idx.get("gmdc", {}).get(key)
+        if loc is not None and self.ins.idx.get("gmdc", {}).get(key) == loc:   # (one the main index hasn't: never asked of it)
+            return self._main.mesh(name)
+        return FaceModel.mesh(self, name)
+
+
+def part_has_mesh(planner, v, key):
+    """(Phase 4b, 2c) Whether an outfit part (the index's outfits entry v, by key) finds its shape and that shape's
+    mesh in the planner's index: custom clothes often need a mesh from another download."""
+    d = planner.install.get("idr", "%d:%s" % (v[1], key))
+    if not d or len(d) < 12:
+        return False
+    cnt = struct.unpack_from("<I", d, 8)[0]
+    refs = [struct.unpack_from("<4I", d, 12 + 16 * k) for k in range(cnt) if 12 + 16 * k + 16 <= len(d)]
+    shp = next((r for r in refs if r[0] == T_SHPE), None)
+    sd = planner.install.ref(*shp[:3]) if shp else None
+    names = _gmnd_names(sd) if sd else []
+    return bool(names) and planner._mesh(sorted(names, key=lambda n: "lod" in n)[0]) is not None
+
+
+def trial_planner(planner, idx, prefix="t-"):
+    """A planner drawing from index idx (overlay_index's) with lists and textures of its own; the game's head model,
+    the face rig and the work lock are the main planner's. Its textures' ids start with prefix, so the page never
+    mixes them up with the main planner's (or with a picture it keeps from before)."""
+    tp = Planner.__new__(Planner)
+    keep = ("rig_file", "objects_file", "_lookalikes_dir", "_work")
+    tp.__dict__.update({k: v for k, v in planner.__dict__.items() if k in keep})
+    tp.install = TrialInstall(planner.install, idx)
+    tp.model = TrialModel(planner.model, tp.install)
+    tp.tex = Textures(tp.install)
+    tp.parents, tp.pngs, tp._hair_names, tp.job, tp._lookalikes, tp._made_from = {}, {}, None, None, None, idx
+    tp._tid = lambda kind, name, size=TEXTURE_SIZE: prefix + Planner._tid(kind, name, size)   # (8 characters at most)
+    return tp
+
+
 class Lookalikes:
     """How alike Sims' faces are (for rating similar faces at once).
 

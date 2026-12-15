@@ -19,10 +19,12 @@ import html
 import json
 import os
 import re
+import shutil
 import threading
 import time
 import urllib.parse
 import urllib.request
+import zipfile
 
 import safefile
 
@@ -103,6 +105,33 @@ def fetch_model(model, dest, progress=None, opener=None, stop=None):
                 pass
 
 
+# ---- (block B) trying the closest few on before keeping one: their downloads in a holding folder (never the game's),
+# each unpacked with ccsources' guards and looked inside by the deep check; drawn on the Sim from a trial index
+# (face3d.overlay_index). Kept only through Add from Mod The Sims; the holding folder is emptied after.
+TRY_MAX_ITEMS = 3
+TRY_FILES = 4                 # downloads read from one page at most
+TRY_BYTES = 150_000_000       # all of one try's downloads together
+
+
+def site_of(url):
+    """The site a request counts against for pacing: Mod The Sims' pages and downloads together."""
+    host = (urllib.parse.urlparse(url).hostname or "").lower()
+    return "modthesims.info" if host == "modthesims.info" or host.endswith(".modthesims.info") else host
+
+
+def pick_files(files, who):
+    """A page's downloads, the ones most likely to be this Sim's first: meshes and files named for their age and sex
+    ("af..." for an adult woman; young adults wear adults' too), then files named for no age, then the rest."""
+    ages = who[0] + ("a" if who[0] == "y" else "")
+    def rank(f):
+        name = f["name"].lower()
+        m = re.match(r"([ptcyaeu])([fmu])(?=[a-z])", name)
+        mine = bool(m) and m.group(1) in ages + "u" and m.group(2) in who[1] + "u"
+        mesh = "mesh" in name
+        return 0 if mine and mesh else 1 if mine else 2 if not m and mesh else 3 if not m else 4
+    return sorted(files, key=rank)
+
+
 class Refused(Exception):
     """Mod The Sims' robots.txt no longer allows what a search reads: nothing more is fetched."""
 
@@ -174,7 +203,10 @@ class Finder:
         self.sleep = sleep or time.sleep
         self.lock = threading.Lock()
         self.job = None
-        self._last = {}   # host -> time of the last request
+        self.trial = None
+        self._last = {}   # site -> time of the last request
+        self.holding = os.path.join(self.home, "trial")
+        shutil.rmtree(self.holding, ignore_errors=True)   # (a try left from before the tracker last closed)
 
     # ---- the kept index ----
     def _load(self):
@@ -228,7 +260,7 @@ class Finder:
 
     # ---- reading Mod The Sims, politely ----
     def _get(self, url, gap, limit=ccsources.MAX_DOWNLOAD):
-        host = re.match(r"https://([^/]+)", url).group(1).lower()
+        host = site_of(url)
         wait = gap - (self.clock() - self._last.get(host, -1e9))
         if wait > 0:
             self._wait(wait)
@@ -238,7 +270,7 @@ class Finder:
     def _wait(self, secs):
         end = self.clock() + secs
         while True:
-            if self.job and self.job.get("stop"):
+            if (self.job and self.job.get("stop")) or (self.trial and self.trial.get("stop")):
                 raise InterruptedError
             left = end - self.clock()
             if left <= 0:
@@ -333,6 +365,88 @@ class Finder:
             j.update(state="error", error="Mod The Sims couldn't be reached. Check the internet connection and try again.")
         except ValueError as e:   # (ccsources' own words: an address it won't fetch, or a reply too big)
             j.update(state="error", error="Couldn't read Mod The Sims: %s" % e)
+
+    # ---- trying items on
+    def try_start(self, kind, numbers, who="af"):
+        """Starts getting the chosen items (Mod The Sims download numbers, closest first) into the holding folder.
+        who: the Sim's age and sex as the game's file names start ("af" adult female, "ym" young adult male...)."""
+        if kind not in ("hair", "clothes") or not isinstance(numbers, list) or not 1 <= len(numbers) <= TRY_MAX_ITEMS \
+                or not all(isinstance(n, int) and 0 < n < 10 ** 9 for n in numbers) or not re.fullmatch(r"[ptcyae][fm]", who):
+            raise ValueError("bad request")
+        with self.lock:
+            if (self.trial and self.trial["state"] == "running") or (self.job and self.job["state"] == "running"):
+                return self.try_view()
+            self.trial = {"state": "running", "kind": kind, "text": "Starting", "progress": 0.0, "error": "", "items": [],
+                          "stop": False, "id": "%x" % int(self.clock() * 1000)}
+        threading.Thread(target=self._try_run, args=(list(dict.fromkeys(numbers)), who), name="online-try", daemon=True).start()
+        return self.try_view()
+
+    def try_view(self):
+        t = self.trial
+        return {k: v for k, v in t.items() if k != "stop"} if t else {"state": "idle"}
+
+    def try_clear(self):
+        """Ends a try: what's in the holding folder is deleted."""
+        with self.lock:
+            if self.trial and self.trial["state"] == "running":
+                self.trial["stop"] = True
+            self.trial = None
+        shutil.rmtree(self.holding, ignore_errors=True)
+        return {"state": "idle"}
+
+    def try_run(self, kind, numbers, who="af"):
+        """The try itself, here (the tests)."""
+        self.trial = {"state": "running", "kind": kind, "text": "", "progress": 0.0, "error": "", "items": [], "stop": False, "id": "t"}
+        self._try_run(numbers, who)
+        return self.try_view()
+
+    def _try_run(self, numbers, who="af"):
+        t = self.trial
+        import ccscan
+        deep = ccscan.deep_available()
+        try:
+            shutil.rmtree(self.holding, ignore_errors=True)
+            os.makedirs(self.holding, exist_ok=True)
+            used = 0
+            for k, n in enumerate(numbers):
+                t["text"] = "Getting %d of %d from Mod The Sims (it asks for 30 seconds between requests)" % (k + 1, len(numbers))
+                t["progress"] = k / len(numbers)
+                page = ccsources.read_page(n, fetch=lambda url, limit=5_000_000: self._get(url, PAGE_GAP, limit))
+                item = {"n": n, "title": page["title"], "page": page["url"], "packages": [], "skipped": [], "damaged": []}
+                home = os.path.join(self.holding, str(n))
+                for f in pick_files(page["files"], who)[:TRY_FILES]:
+                    data = self._get(f["url"], PAGE_GAP, ccsources.MAX_DOWNLOAD)
+                    used += len(data)
+                    if used > TRY_BYTES:
+                        item["skipped"].append("%s: too big to try" % f["name"])
+                        break
+                    name = re.sub(r'[\\/:*?"<>|]', "_", f["name"])[:120] or "download"
+                    dest = os.path.join(home, "dl", str(f["file"]), name)
+                    os.makedirs(os.path.dirname(dest), exist_ok=True)
+                    safefile.write_bytes(dest, data)
+                    try:
+                        pkgs = ccsources.unpack(dest, os.path.join(home, "x", str(f["file"])))
+                    except (ValueError, OSError, zipfile.BadZipFile) as e:
+                        item["skipped"].append("%s: %s" % (f["name"], e))
+                        continue
+                    for p in sorted(pkgs):
+                        found = []
+                        if deep:
+                            from studio import cc_deep
+                            found = cc_deep.problems(p, limit=1)
+                        if found:
+                            item["damaged"].append("%s: %s" % (os.path.basename(p), found[0]))
+                        else:
+                            item["packages"].append(p)
+                t["items"].append(item)
+            t.update(state="ready", text="", progress=1.0)
+        except InterruptedError:
+            shutil.rmtree(self.holding, ignore_errors=True)
+            t.update(state="stopped", text="")
+        except OSError:
+            t.update(state="error", error="Mod The Sims couldn't be reached. Check the internet connection and try again.")
+        except ValueError as e:
+            t.update(state="error", error="Couldn't get it to try: %s" % e)
 
     def _prune(self, d):
         have = sorted(((it.get("at", 0), n) for n, it in d["items"].items() if it.get("pic")), reverse=True)
