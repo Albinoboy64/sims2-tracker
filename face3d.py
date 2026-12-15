@@ -5657,7 +5657,7 @@ class Planner:
                 self._partner_age = partner if partner in (2, 3, 4) else None   # (a couple pose: the other Sim's age, see _stance)
                 self.job = {"pct": 5, "text": "Reading the game's 3D files"}
                 game = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(charfile)))))
-                self.install.ready(os.path.join(game, "Downloads"))
+                self.install.ready(discovery.downloads_of(game))
                 rig, rule_why = self.rig(game)
                 if rig is None:
                     raise ValueError(rule_why)
@@ -5701,7 +5701,7 @@ class Planner:
             try:
                 self.job = {"pct": 30, "text": "Reading the pet"}
                 game = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(charfile)))))
-                self.install.ready(os.path.join(game, "Downloads"))
+                self.install.ready(discovery.downloads_of(game))
                 res, age, species = {}, None, None
                 for t, g, i, i2, off, size, comp in _package_index(charfile):
                     if t == T_AGED and age is None:
@@ -6080,7 +6080,7 @@ class Planner:
         on_disk = [f for f in (file_a, file_b) if isinstance(f, str)]
         if on_disk:
             game = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(on_disk[0])))))
-        self.install.ready(os.path.join(game, "Downloads"))
+        self.install.ready(discovery.downloads_of(game))
         rig, rule_why = self.rig(game)
         catalog = genetics_catalog(self.install.idx)
         self.job = {"pct": 8, "text": "Reading the parents' faces"}

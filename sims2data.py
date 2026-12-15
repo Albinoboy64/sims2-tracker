@@ -11,6 +11,7 @@ import re
 import struct
 import threading
 
+import discovery
 from dbpf import Package, open_cached
 import knownmods
 
@@ -1330,7 +1331,7 @@ def hood_file(hood_dir):
     """The neighbourhood file in a folder, or None. With more than one (a stray "Copy of ..." beside it), the one
     named after the folder, else the one saved last (audit SR8)."""
     try:   # any letter case (audit WC2): Mac and zip copies can have "n001_neighborhood.package"
-        found = [os.path.join(hood_dir, f) for f in sorted(os.listdir(hood_dir)) if f.lower().endswith("_neighborhood.package")]
+        found = [os.path.join(hood_dir, f) for f in sorted(os.listdir(hood_dir)) if discovery.is_hood_file(f)]
     except OSError:
         found = []
     if len(found) <= 1:

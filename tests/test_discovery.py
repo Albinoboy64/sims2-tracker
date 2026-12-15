@@ -1,6 +1,7 @@
 """Finding save folders (discovery.py): the deep search over the PC, a folder picked by hand, and the Live link's
 status line (bridge.status). Audit C2: these parts never ran in a test. Made-up folders only."""
 import os
+from unittest import mock
 
 from helpers import TempCase, make_hood
 
@@ -38,6 +39,25 @@ class DeepSearch(TempCase):
         for picked in (loc, os.path.join(loc, "Neighborhoods"), os.path.join(loc, "Neighborhoods", "N001")):
             self.assertEqual(key(discovery.location_for(picked)), key(loc), picked)
         self.assertIsNone(discovery.location_for(os.path.join(self.tmp, "PC")))
+
+    def test_the_shared_folder_helpers(self):
+        # (step 7, D4 and D10: one way to get a neighbourhood's user folder and Downloads, and to tell a
+        # neighbourhood folder)
+        loc = self.saves("Mine")
+        hood = os.path.join(loc, "Neighborhoods", "N001")
+        self.assertEqual(discovery.user_dir_of(hood), loc)
+        self.assertEqual(discovery.downloads_of(loc), os.path.join(loc, "Downloads"))
+        self.assertTrue(discovery.has_hood_file(hood))
+        lower = os.path.join(loc, "Neighborhoods", "N002")   # any letter case (audit WC2)
+        os.makedirs(lower)
+        open(os.path.join(lower, "n002_neighborhood.package"), "wb").close()
+        self.assertTrue(discovery.has_hood_file(lower))
+        self.assertFalse(discovery.has_hood_file(os.path.join(loc, "Neighborhoods")))
+        self.assertFalse(discovery.has_hood_file(os.path.join(loc, "missing")), "a folder that can't be read is no")
+        with mock.patch.object(discovery, "_known_folder", lambda guid: None):   # Windows can't say: <home>\Downloads
+            self.assertEqual(discovery.windows_downloads(), os.path.join(os.path.expanduser("~"), "Downloads"))
+        with mock.patch.object(discovery, "_known_folder", lambda guid: r"D:\Moved\Downloads" if guid == discovery.DOWNLOADS_GUID else None):
+            self.assertEqual(discovery.windows_downloads(), r"D:\Moved\Downloads")
 
 
 class LiveLinkStatus(TempCase):
