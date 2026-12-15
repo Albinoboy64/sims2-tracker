@@ -48,6 +48,15 @@
     } catch (e) { makerP = null; return toast(`Couldn't open Make for the game: ${e.message}. Try again.`, true); }
     await window.StudioMaker.open({hood: current, ...opts});
   };
+  // (Phase 5, P18) a made item from a shared file put in the game from Today: Make for the game's own question and way
+  // in (its record and Undo, in Changes to your game); null when the player says no
+  Studio.putWaiting = async (id, onBusy) => {
+    try {
+      makerP ||= script("/studio/maker.js");
+      await makerP;
+    } catch (e) { makerP = null; return {error: `Couldn't put it in the game: ${e.message}. Try again.`}; }
+    return window.StudioMaker.putWaiting(id, current, onBusy);
+  };
 
   // ---- (phase 4.3, 4.4) sharing: one file a friend with the tracker can open, and Export all my Studio work. The
   // server chooses what goes in (studio/sharing.py); photos and video of real people go only when ticked here.

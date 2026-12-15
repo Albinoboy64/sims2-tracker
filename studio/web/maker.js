@@ -715,14 +715,18 @@
     M.check = ver === M.ver && small === M.small ? got : null;   // (changed while it was checked: not this one's answer)
     if (M.open) draw();
   }
+  // The question before Put in the game (also for a made item waiting, here and on Today: Phase 5, P18).
+  // (phase 3.2) the last session came close to the game's memory limit: said with the question
+  // (phase 4c) the one gate's line: the last session's peak plus what this item adds (from Check), against the limit
+  async function askPut(hood, check = null) {
+    const c = check && check.cost != null ? `&adds=${check.cost}&medium=${check.cost_medium}` : "";
+    const g = (await api(`/api/memorypeak?hood=${encodeURIComponent(hood)}${c}`).catch(() => null))?.gauge;
+    const w = g && (g.known || c) ? `${g.near ? "⚠ " : ""}${g.line}` : "";
+    return window.ask({title: "Put it in the game", html: `<p>The Sims 2 must be closed. Undo takes it out again.</p>${w ? `<p class="${g.near ? "sc-err" : "hint"}">${esc(w)}</p>` : ""}`, ok: "Put it in the game"});
+  }
   async function put() {
     if (M.busy || !canPut()) return;
-    // (phase 3.2) the last session came close to the game's memory limit: said with the question
-    // (phase 4c) the one gate's line: the last session's peak plus what this item adds (from Check), against the limit
-    const c = M.check && M.check.cost != null ? `&adds=${M.check.cost}&medium=${M.check.cost_medium}` : "";
-    const g = (await api(`/api/memorypeak?hood=${encodeURIComponent(M.hood)}${c}`).catch(() => null))?.gauge;
-    const w = g && (g.known || c) ? `${g.near ? "⚠ " : ""}${g.line}` : "";
-    if (!await window.ask({title: "Put it in the game", html: `<p>The Sims 2 must be closed. Undo takes it out again.</p>${w ? `<p class="${g.near ? "sc-err" : "hint"}">${esc(w)}</p>` : ""}`, ok: "Put it in the game"})) return;
+    if (!await askPut(M.hood, M.check)) return;
     if (M.busy) return;
     M.busy = true; M.tab = "game"; M.msg = progHtml(null, "Making it, checking it and saving it"); draw();
     let got;
@@ -771,12 +775,20 @@
     await loadMade();
     if (M.open) draw();
   }
+  // a made item from a shared file, waiting: made again from this game's own files and put in (the server's checks,
+  // record and Undo); {file} or {error} (with "already" when the very same file is there)
+  const sharedPut = (id, hood) => api("/api/studio/share/made/put", {id, hood}).catch(e => ({error: `Couldn't put it in the game: ${why(e)}. Try again.`}));
+  // (Phase 5, P18) the same from Today: asked first, as here; null when the player says no (onBusy: after the yes)
+  async function putWaiting(id, hood, onBusy = null) {
+    if (!await askPut(hood)) return null;
+    onBusy?.();
+    return sharedPut(id, hood);
+  }
   async function putShared(id) {
+    if (M.busy || !await askPut(M.hood) || M.busy) return;
     M.busy = true; M.msg = progHtml(null, "Making it from your game's files and checking it"); draw();
-    try {
-      const got = await api("/api/studio/share/made/put", {id, hood: M.hood});
-      M.msg = got.already ? say(got.error) : got.error ? errP(got.error) : say(`Put in the game as “${got.file}”. Undo is in the list above, and in Changes to your game.`);
-    } catch (e) { M.msg = errP(`Couldn't put it in the game: ${why(e)}. Try again.`); }
+    const got = await sharedPut(id, M.hood);
+    M.msg = got.already ? say(got.error) : got.error ? errP(got.error) : say(`Put in the game as “${got.file}”. Undo is in the list above, and in Changes to your game.`);
     M.busy = false;
     await loadMade();
     if (M.open) draw();
@@ -825,5 +837,5 @@
     M.box?.remove(); M.box = null;
     if (M.returnTo?.isConnected) M.returnTo.focus();
   }
-  window.StudioMaker = {open, close, get state() { return M; }, KINDS, layerOf, drawPattern, remap, colourAt, fresh};
+  window.StudioMaker = {open, close, get state() { return M; }, KINDS, layerOf, drawPattern, remap, colourAt, fresh, putWaiting};
 })();

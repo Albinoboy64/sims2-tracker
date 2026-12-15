@@ -1464,6 +1464,41 @@
       await closeScene();
       ok(!StudioVideos.isOpen, "closing Scene leaves the editor closed");
     });
+    await check("(Phase 5, P18) a made item waiting is on Today with Put in the game: Make for the game's question first", async () => {
+      const real = window.api, realAsk = window.ask, put = [];
+      const item = {id: "a1b2c3d4", from: "Anna's things", added: 1, recipe: {kind: "hair", name: "Sky", what: "Long hair in sky blue"}};
+      window.api = async (path, body) => {
+        if (path === "/api/studio/share/made/put") { put.push(body); return {file: "Sims 2 Tracker sky.package"}; }
+        if (path === "/api/studio/share/made") return {items: [put.length ? {...item, done: "Sims 2 Tracker sky.package"} : item]};
+        return real(path, body);
+      };
+      let asked = null, answer = false;
+      window.ask = async o => { asked = o; return answer; };
+      const hidden = store.get("todayHidden", []);
+      try {
+        store.set("todayHidden", []);
+        openPanel({kind: "today"});
+        await until(() => q('#todaySince [data-since-put="a1b2c3d4"]'), "the waiting item on Today");
+        ok(/Waiting to go in the game: Long hair in sky blue from “Anna's things”/.test(q("#todaySince").textContent), "its words: " + q("#todaySince").textContent);
+        q('[data-since-put="a1b2c3d4"]').click();
+        await until(() => asked, "Make for the game's question");
+        ok(asked.title === "Put it in the game" && /must be closed/.test(asked.html) && asked.ok === "Put it in the game", "not Make for the game's own question");
+        await sleep(100);
+        eq(put, [], "it went in after a no");
+        ok(!q('[data-since-put="a1b2c3d4"]').disabled, "the button stays off after a no");
+        answer = true; asked = null;
+        q('[data-since-put="a1b2c3d4"]').click();
+        await until(() => put.length, "Put in the game");
+        eq(put[0], {id: "a1b2c3d4", hood: current}, "what was put in");
+        await until(() => !q("[data-since-put]"), "the list again, without it");
+        ok(/Put in the game as “Sims 2 Tracker sky\.package”\. Undo is in Changes to your game\./.test(q("#toast").textContent), "no word on where Undo is: " + q("#toast").textContent);
+        // Arrange: hidden, the part isn't drawn
+        put.length = 0;
+        store.set("todayHidden", ["since"]); renderPanel(); await sleep(200);
+        ok(!q("#todaySince") && !q("[data-since-put]"), "Since you last played shows while hidden");
+      } finally { window.api = real; window.ask = realAsk; store.set("todayHidden", hidden); }
+      closePanel(true);
+    });
     const rest = errors.splice(0);
     await fetch("/__page_checks", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({checks, errors: rest})});
   }

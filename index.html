@@ -14192,7 +14192,7 @@ const TODAY_PARTS = [
   {id: "backup", name: "Backups", what: "When this neighbourhood was last backed up"},
   {id: "up", name: "Up next", what: "The next household in the rotation"},
   {id: "bdays", name: "Birthdays", what: "Birthdays in the next 3 days"},
-  {id: "since", name: "Since you last played", what: "What you made and changed since the last session"},
+  {id: "since", name: "Since you last played", what: "What you made since the last session, and made items waiting for the game"},
   {id: "chal", name: "Your challenge", what: "The score, with − and + for counts you keep"},
   {id: "goals", name: "Goals close to done", what: "Goals at 60% or more"},
   {id: "worth", name: "Worth a look", what: "What the save check found"},
@@ -14435,37 +14435,53 @@ $("#dBody").addEventListener("click", e => {
   if (k === "health") return $("#healthBtn").click();
   openCc(inst, k === "stab" ? "ccStab" : null);
 });
-/* Since you last played (P5, P18): what the tracker put in the game, and Studio work made since the last session. */
+/* Since you last played (P5, P18): what the tracker put in the game, and Studio work made since the last session.
+   (Phase 5, P18) Made items waiting to go in the game (from friends' shared files: anything made in Make for the game
+   goes in when it's made) are listed whenever they wait, each with Put in the game. */
 async function todaySince() {
   const hood = current, box = $("#todaySince"), still = () => panel?.kind === "today" && current === hood && $("#todaySince");
-  const since = rot().log?.[0]?.end, inst = hoods.find(h => h.id === hood)?.instance;
-  if (!box || !since) return;
-  const get = url => api(url).catch(() => null), studio = !!window.Studio;
+  const since = rot().log?.[0]?.end, inst = hoods.find(h => h.id === hood)?.instance, studio = !!window.Studio;
+  if (!box || (!since && !studio)) return;
+  const get = url => api(url).catch(() => null);
   const [gc, sc, vid, ph, sh] = await Promise.all([inst == null ? null : get(`/api/gamechanges?instance=${inst}`),
     studio ? get("/api/studio/scenes") : null, studio ? get("/api/studio/edit/list") : null, studio ? get("/api/studio/photosims") : null, studio ? get("/api/studio/share/made") : null]);
   if (!still()) return;
-  const after = t => +t > since, rows = [];
+  const after = t => !!since && +t > since, rows = [];
   for (const x of (gc?.changes || []).filter(x => after(x.at) && !x.undone).slice(0, 4)) rows.push(`<li>${esc(x.what)}${x.detail ? ` <span class="hint">${esc(x.detail)}</span>` : ""}</li>`);
   for (const x of (sc?.scenes || []).filter(x => after(x.saved) && (!x.hood || x.hood === hood)).slice(0, 3)) rows.push(`<li>Saved scene <button class="simlink" type="button" data-since-scene="${esc(x.id)}">${esc(x.name || "A scene")}</button></li>`);
   for (const x of (vid?.videos || []).filter(x => after(x.at)).slice(0, 3)) rows.push(`<li>Worked on video <button class="simlink" type="button" data-since-video="${esc(x.id)}">${esc(x.name || "A video")}</button></li>`);
   for (const x of (ph?.sims || []).filter(x => after(x.made)).slice(0, 3)) rows.push(`<li>Made photo Sim <b>${esc(x.name || "A photo Sim")}</b> <button class="btn small" type="button" data-since-photos>Photo Sims</button></li>`);
-  const waiting = (sh?.items || []).length;
-  if (waiting) rows.push(`<li>${waiting === 1 ? "1 made item" : `${waiting} made items`} from shared files, not yet in the game <button class="btn small" type="button" data-since-maker>Put in the game…</button></li>`);
-  if (!rows.length) return;
+  const waiting = (sh?.items || []).filter(x => !x.done);
+  for (const x of waiting.slice(0, 3)) rows.push(`<li>Waiting to go in the game: <b>${esc(x.recipe?.what || `${x.recipe?.kind || "A"} colour “${x.recipe?.name || ""}”`)}</b>`
+    + `${x.from ? ` <span class="hint">from “${esc(x.from)}”</span>` : ""} <span class="since-put"><button class="btn small" type="button" data-since-put="${esc(x.id)}" title="Made from your game's files, checked, with Undo">Put in the game</button></span></li>`);
+  if (waiting.length > 3) rows.push(`<li>${waiting.length - 3} more made items waiting to go in the game <button class="btn small" type="button" data-since-maker>Make for the game</button></li>`);
+  if (!rows.length) { box.hidden = true; return; }
   box.innerHTML = `<h3 class="sec">Since you last played</h3><ul class="since-list">${rows.join("")}</ul>`
     + ((gc?.changes || []).some(x => after(x.at)) ? `<div class="today-acts"><button class="btn small" type="button" data-since-changes>Changes to your game</button></div>` : "");
   box.hidden = false;
   $("#todayEmpty")?.remove();
 }
 $("#dBody").addEventListener("click", e => {
-  const t = e.target.closest("[data-since-scene],[data-since-video],[data-since-photos],[data-since-maker],[data-since-changes]");
+  const t = e.target.closest("[data-since-scene],[data-since-video],[data-since-photos],[data-since-maker],[data-since-changes],[data-since-put]");
   if (!t || panel?.kind !== "today") return;
+  if (t.dataset.sincePut) return todaySincePut(t);
   if (t.dataset.sinceScene) return window.Studio?.scene({scene: t.dataset.sinceScene});
   if (t.dataset.sinceVideo) return window.Studio?.open("videos", {videos: t.dataset.sinceVideo});
   if (t.hasAttribute("data-since-photos")) return window.Studio?.open("photos", {});
   if (t.hasAttribute("data-since-maker")) return window.Studio?.maker({});
   if (t.hasAttribute("data-since-changes")) return $("#chgBtn")?.click();
 });
+/* (Phase 5, P18) Put in the game on a waiting made item: Make for the game's own question and way in, then the list
+   again (what went in is under Changes to your game, with Undo). */
+async function todaySincePut(btn) {
+  const slot = btn.closest(".since-put"), was = slot.innerHTML;
+  btn.disabled = true;
+  const got = await window.Studio?.putWaiting(btn.dataset.sincePut, () => { slot.innerHTML = progHtml(null, "Making it from your game's files and checking it"); });
+  if (!got) { btn.disabled = false; return btn.focus(); }   // (they said no)
+  if (got.error && !got.already) { slot.innerHTML = was; toast(got.error, true); return; }
+  toast(got.already ? got.error : `Put in the game as “${got.file}”. Undo is in Changes to your game.`, false, 8000);
+  if (panel?.kind === "today" && !panel.arrange) todaySince();
+}
 /* Goals at 60% or more that haven't come true yet, closest first (at most 5). */
 function goalsNearlyDone() {
   const sims = simsByGuid(), out = [];
