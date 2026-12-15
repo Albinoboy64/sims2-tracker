@@ -304,10 +304,20 @@ None waiting.
   genetic one and a game-tone partner gets it; the owner confirms the look. Then switch all three on. Afterwards: a
   photo Sim wearing a made tone through Put in the game (`savedsim` writes only the game's tones 1-5, and the
   checker's saved-Sim tone rule allows only those), and making it quicker than about a minute.
+- **Hairstyles made to a photo (Phase 4b group 4, 15 Dec 2026):** built switched off (`hairstyles.ON`,
+  `HAIRSTYLES_IN_GAME`, and `cc_check.AWAITING_GAME_TEST` holding models and mesh nodes back in MadeFolder.save). A
+  made hairstyle is the photo Sim's game style copied with its bones, three groups, layers and both shaders, its
+  points moved to the face-on outline and then the turned one. Legacy copy test, with the owner at the PC: make one
+  for an adult woman and an adult man from photo Sims with a turned photo; check each shows in Create-a-Sim's hair in
+  every colour, follows the head through walking, dancing and lying down, doesn't flicker, keeps its look from far
+  away (the far mesh is named as the game looks it up, unconfirmed until then), survives ageing up, and Undo takes it
+  out. Then switch all three on. Afterwards: other ages; photo Sims saved before 15 Dec need their photo read again
+  (Find the closest) to keep the outlines; of the game's 140 adult styles, 126 pass the checker as made, 10 fail as
+  their plain recolours do, and hats with materials of their own (top hat, crown) are refused for now.
 - **Hairstyle from several photos (13 Dec 2026):** turned photos are now laid on hairstyles turned the same way
   (bench only). Searching a face-on and a turned picture together found the style no more often than face on alone
-  (STAGE_LEDGER), so the photo window still searches one photo. It may help custom hair made from a photo later; each
-  photo Sim now keeps the outline of the hair seen in each photo for that (`look` in the photo Sim).
+  (STAGE_LEDGER), so the photo window still searches one photo. Each photo Sim keeps the outline of the hair seen in
+  each photo (`look` in the photo Sim); hairstyles made to a photo (Phase 4b group 4) use the face-on and turned ones.
 - **Custom colours, make-up and marks in Put in the game:** a photo Sim's custom skin, eye and hair colours, custom
   make-up and skin marks are drawn in Studio but written into the game as the game's nearest own colours, without
   the custom make-up or marks. Each needs its in-game test on the Legacy copy first (README Known issues).

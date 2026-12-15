@@ -585,6 +585,8 @@ class MadeFolder:
             raise Refused(f"Couldn't {doing}: {held}.")
         if place == "downloads" and waiting:
             what = next((cc_check.WAITING_WHAT[t] for t in waiting if t in cc_check.WAITING_WHAT), None)
+            if what is None and cc_check.T["CRES"] in waiting and cc_check.T["FACE"] not in waiting:
+                what = "a hairstyle"   # (Phase 4b group 4: a model of its own without a face template)
             raise Refused(f"Couldn't {doing}: " + (f"{what} goes into the game only after it's been tested in it." if what
                           else "face templates go into the game only after they've been tested in it."))
         import dbpf

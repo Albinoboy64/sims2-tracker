@@ -90,7 +90,7 @@ def check_recipe(r):
     if kind not in ss.MAKE_KINDS or not isinstance(key, str) or not (ss.MODEL_NAME if kind == "furniture" else ss.PART_KEY).fullmatch(key):
         raise share.ShareError("a made item in it isn't what Studio writes")
     try:
-        ss._make_recipe(r.get("recipe"))
+        ss._hair_recipe(r.get("recipe")) if kind == "hairstyles" else ss._make_recipe(r.get("recipe"))
     except (ss.Bad, ValueError, TypeError):
         raise share.ShareError("a made item's recipe in it isn't what Studio writes") from None
     if type(r.get("small", True)) is not bool:

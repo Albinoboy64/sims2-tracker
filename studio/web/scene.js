@@ -4714,9 +4714,17 @@
     const mir = map.turn && map.flip > 0, sbox = mir ? [-(map.cx + half), -(map.cx - half), map.cy - half, map.cy + half].map(v => Math.round(v * 1e4) / 1e4).join(",") : box;
     const age = ph.hairAge || "Adult";   // (0.72c: the age whose head made the map, so its own hairstyles are compared in its own box)
     ph.hairMask = {ours, box, flip: map.flip, src: ph.src, age};   // (0.67, D3: for making the chosen style to the photo)
-    {   // (13 Dec 2026: the outline kept with the Sim, one a turn)
+    {   // (13 Dec 2026: the outline kept with the Sim, one a turn; Phase 4b group 4: with the server's way round of it,
+        // its box, turn and the head's middle, so a hairstyle can be made to it later: studio_server.hairstyle_move)
       const t = +(map.turn || 0).toFixed(3), list = (ph.lookHair || []).filter(x => x.turn !== t);
-      ph.lookHair = [...list, {turn: t, grid: packBits(ours.hair)}];
+      const sh = new Uint8Array(G * G), sk = new Uint8Array(G * G);
+      for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
+        const i = y * G + x, j = y * G + (map.flip < 0 ? x : G - 1 - x);
+        sk[j] = ours.known[i] ? 1 : 0; sh[j] = ours.known[i] && ours.hair[i] ? 1 : 0;
+      }
+      const st = map.turn ? +((PH.hairTurnSign ?? HAIR_TURN_SIGN) * map.turn).toFixed(3) : 0;
+      const smid = map.turn ? [+((mir ? -1 : 1) * map.mid[0]).toFixed(4), +map.mid[1].toFixed(4)] : [0, 0];
+      ph.lookHair = [...list, {turn: t, grid: packBits(ours.hair), fit: {hair: packBits(sh), known: packBits(sk), box: sbox.split(",").map(Number), turn: st, mid: smid}}];
     }
     const all = [];
     let from = 0, total = 1;

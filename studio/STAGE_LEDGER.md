@@ -3620,3 +3620,34 @@ tone a package, its own family, faces for every age, parts only for that tone, t
 catalogue entry the built-in collection's. Made from Medium on the scratch copy: 15.8 MB, passes every check with all
 links in the game, about 65 s the first time (pure Python DXT) and 0.05 s again. Tests: test_skins (14), and
 test_studio's skin tone routes. Wearing a made tone from Put in the game waits (PARKED).
+
+## Phase 4b, group 4: hairstyles made to a photo (15 Dec)
+
+**What a hairstyle is in the game (research r3, read on the Legacy copy).** Each colour's Create-a-Sim part (outfit 1)
+and its list name a model (CRES), a shape (SHPE) and one material a group. The shape names mesh nodes (GMND), each
+linking to its mesh (GMDC version 4: the opaque cap "hair" and the strand shells "hairalpha3" and "hairalpha5", every
+point weighted to the head and hair bones). The far mesh is a second node: the later packs (EP9's A-line) list both in
+the one shape; the earlier ones have a second shape named with "LOD15", which the model doesn't link and the game finds
+by name. The game's 3D packages are each pack's `TSData\Res\Sims3D` or (later packs) `Res\3D`: 378 files, more than
+the 3D faces index reads, so the maker reads them itself.
+
+**Built (`studio/hairstyles.py`, switched off: `hairstyles.ON`, `HAIRSTYLES_IN_GAME`, CRES and GMND in
+`cc_check.AWAITING_GAME_TEST`).** Make for the game gains Hairstyles, from a photo Sim only. The photo window now keeps,
+with each photo's hair outline, the grids and box in the server's way round (`look.hair[].fit`). The style's shape is
+made face on with D3's fit (`hair_shape_fit`), then from the most turned photo (0.6 radians or more) in that view after
+the first (`turned_reshape`, `hairstyle_steps`); each step is kept only when the outline comes closer. The made style
+copies the game's chain byte for byte with its own names (lower case, s2t_..., the far shape as the game looks it up)
+and links, its mesh points and bounding points moved; bones, weights, groups, layers, shaders and materials stay the
+game's, and every shown colour of the style at that age comes along. The checker takes a copied model or mesh node
+only when it is one of the game's own apart from its names and links (`World.add_copied`: SHA-256 with link keys
+zeroed and names cut to their endings), as the face-layout readers refuse it otherwise. Sharing carries only the steps
+(the shape numbers, turn and centre), never the photo; the same steps remake the same bytes.
+
+**Measured on the scratch copy.** A-line (EP9) reshaped to the long style's outline: face on 0.28 to 0.35 alike, turned
+0.57 to 0.62, largest move 5.4 cm; passes every check with all links in the game; the planner's mesh and the GMDC's
+points are the same 543; remade from the recipe alone, the same bytes. Of the game's 140 adult styles (one a model),
+126 make and pass, all with both levels of detail; 10 fail the checker as their plain recolours do, 2 have no
+catalogue entry, 1 has no model in its list, 1 isn't named after its model, and the top hat and crown need materials
+of their own. Tests: test_hairstyles (13), and test_studio's hairstyle routes. Found on the way: group 3's except
+clauses nested the accessory and skin tone errors in a tuple, so a skin tone error was a server error rather than a
+message (not released; fixed, the skin tone route test now checks the message).

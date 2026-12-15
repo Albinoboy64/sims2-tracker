@@ -158,6 +158,15 @@ class World:
         self.object_materials = set(object_materials)
         self.material_families = set(material_families)
         self.skeletons = dict(skeletons or {})        # skeleton tag ("auskel") -> set of bone names
+        # (Phase 4b group 4) copied_digest of the game's own models and mesh nodes a made hairstyle was copied from:
+        # a model or mesh node in another layout than the face templates' must be one of these exactly
+        self.copied = set()
+
+    def add_copied(self, datas):
+        """(Phase 4b group 4) Note the game's own models and mesh nodes (their bytes, read from the game's files) that
+        a made package may hold copies of, renamed."""
+        for d in datas:
+            self.copied.add(copied_digest(d))
 
     def add_premades(self, path):
         """(0.73b) Note the face mesh nodes, models and shapes of the premade Sims in a catalogue bins package (the
@@ -368,11 +377,17 @@ def printable(s, what, empty=False):
 
 # ---------------------------------------------------------------- RCOL resources (scene graph)
 
-def read_rcol(d, t):
+def read_rcol(d, t, world=None):
     """{"links": [(type, group, instance, instance2)], "name", "block": {...}} of a scene-graph resource with one
-    block, read to its last byte."""
+    block, read to its last byte. world (Phase 4b group 4): a model or mesh node not in the face templates' layout is
+    read as a renamed copy of one of the game's own (World.add_copied), or refused."""
     if t in NODE_READERS:
-        return NODE_READERS[t](d)
+        try:
+            return NODE_READERS[t](d)
+        except Bad:
+            if world is None or not world.copied or copied_digest(d) not in world.copied:
+                raise
+            return read_copied(d, t)
     block_name, _ = RCOL_TYPES[t]
     r = R(d, WHAT[t])
     n = r.u32()
@@ -483,6 +498,61 @@ def read_model(d):
 
 
 NODE_READERS = {T["GMND"]: read_node, T["CRES"]: read_model}
+
+
+# ---- (Phase 4b group 4) models and mesh nodes copied from the game's own, renamed
+# A made hairstyle keeps its game hairstyle's model (the skeleton, bone adjustments and level-of-detail list) and mesh
+# nodes byte for byte; only the names of the scene-graph resources inside them (each ending as the game ends them:
+# "_cres", "_untagged0_shpe", "_tslocator_gmnd", "_tslocator_gmdc", maybe after "LOD15") and the link list change.
+# copied_digest takes exactly those out, so a copy has the same digest as its original, and anything else changed
+# doesn't.
+SG_NAME_END = re.compile(rb"(?i)(lod\d+)?_(cres|untagged\d+_shpe|tslocator_gmnd|tslocator_gmdc)")
+
+
+def scene_names(d):
+    """[(start, end, text)]: every name of a scene-graph resource inside d, read by the length byte in front of it."""
+    out = []
+    for m in SG_NAME_END.finditer(d):
+        e = m.end()
+        for start in range(max(1, e - 127), m.start() + 1):   # (the longest whose length byte fits)
+            if d[start - 1] == e - start and all(32 <= c < 127 for c in d[start:e]):
+                out.append((start, e, d[start:e].decode("latin1")))
+                break
+    return out
+
+
+def copied_digest(d):
+    """SHA-256 of a model or mesh node with its link list's keys zeroed and each scene-graph name inside it cut down to
+    its ending (as scene_names finds them), in lower case."""
+    import hashlib
+    d = bytes(d)
+    if len(d) < 8 or struct.unpack_from("<I", d)[0] != 0xFFFF0001:
+        return ""
+    n = struct.unpack_from("<I", d, 4)[0]
+    if n > MAX_LINKS or 8 + 16 * n > len(d):
+        return ""
+    out, at = bytearray(d[:8]) + bytes(16 * n), 8 + 16 * n
+    for start, end, text in scene_names(d):
+        if start - 1 < at:
+            return ""
+        tail = "@" + SG_NAME_END.search(text.encode("latin1")).group(0).decode("latin1").lower()
+        out += d[at:start - 1] + bytes([len(tail)]) + tail.encode("latin1")
+        at = end
+    return hashlib.sha256(bytes(out + d[at:])).hexdigest()
+
+
+def read_copied(d, t):
+    """A model or mesh node copied from the game's own (the caller has checked its digest): its links, its own name
+    (its cSGResource's) and the other scene-graph names it gives, as "names"."""
+    what = WHAT[t]
+    n = struct.unpack_from("<I", d, 4)[0]
+    links = []
+    for k in range(n):
+        g, i, i2, lt = struct.unpack_from("<4I", d, 8 + 16 * k)
+        links.append((lt, g, i, i2))
+    name = _after(d, s7_bytes("cSGResource") + struct.pack("<2I", 0, 2), what)
+    names = list(dict.fromkeys(x[2] for x in scene_names(d) if x[2] != name))
+    return {"links": links, "name": name, "version": 0, "block": {"names": names}}
 
 
 # ---- face templates (property sets of type 0x8C93E35C, as Catalog\Skins\Skins.package holds 214 of them)
@@ -1395,7 +1465,7 @@ def _check(raw, world, rep):
             raise Bad(f"{label(t).capitalize()} has the same ID as one in “{where}” in Downloads.")
         name = None
         if t in RCOL_TYPES:
-            res = read_rcol(d, t)
+            res = read_rcol(d, t, world)
             name = res["name"]
             printable(name, WHAT[t])
             if not name.lower().startswith(PREFIX + "s2t_") or not name.lower().endswith(RCOL_TYPES[t][1]):
@@ -1503,8 +1573,14 @@ def name_key(name, t):
 
 
 def _links_of(t, res, name, needs, world, rep):
-    """What a material, shape or animation names inside itself."""
+    """What a material, shape, animation or copied model or mesh node names inside itself."""
     b = res["block"]
+    for other in b.get("names", ()) if t in NODE_READERS else ():   # (Phase 4b group 4: a copy's other names)
+        kind = next(T[k] for k, end in (("CRES", "_cres"), ("SHPE", "_shpe"), ("GMND", "_gmnd"), ("GMDC", "_gmdc")) if other.lower().endswith(end))
+        if not other.lower().startswith(PREFIX + "s2t_"):
+            raise Bad(f"The {WHAT[t]} “{name}” names “{other}”, which isn't one of the tracker's own.")
+        g, i, i2 = ccscan.name_key(other, kind)
+        needs.append((kind, g, i, i2 if g is not None else None, f"the {WHAT[t]} “{name}”"))
     if t == T["TXMT"]:
         tex = [v for k, v in b["props"].items() if k.startswith("stdMatBase") and k.endswith("TextureName")]
         for v in dict.fromkeys(tex + b["textures"]):

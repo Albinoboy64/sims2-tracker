@@ -6690,6 +6690,16 @@ def _photo_codes(v):
 PHOTO_LOOK_AREAS = ("forehead", "foreheadL", "foreheadR", "underL", "underR", "cheekL", "cheekR", "nose", "chin")
 
 
+def _grid_ok(g):
+    """A hair outline as the page keeps it: base64 of HAIR_GRID x HAIR_GRID bits."""
+    if not isinstance(g, str) or len(g) > 800:
+        return False
+    try:
+        return len(base64.b64decode(g, validate=True)) == HAIR_GRID * HAIR_GRID // 8
+    except ValueError:
+        return False
+
+
 def _photo_look(v):
     bad = Bad("that photo Sim isn't what the Studio writes")
     if not isinstance(v, dict) or v.get("v") != 1 or set(v) - {"v", "skin", "cast", "hair"}:
@@ -6712,15 +6722,21 @@ def _photo_look(v):
         out["hair"] = []
         for x in hair:
             g = x.get("grid") if isinstance(x, dict) else None
-            if not isinstance(g, str) or set(x) - {"turn", "grid"} or len(g) > 800:
+            if not isinstance(g, str) or set(x) - {"turn", "grid", "fit"} or not _grid_ok(g):
                 raise bad
-            try:
-                raw = base64.b64decode(g, validate=True)
-            except ValueError:
-                raise bad from None
-            if len(raw) != HAIR_GRID * HAIR_GRID // 8:
-                raise bad
-            out["hair"].append({"turn": round(_num(x.get("turn", 0), -3.2, 3.2), 3), "grid": g})
+            one = {"turn": round(_num(x.get("turn", 0), -3.2, 3.2), 3), "grid": g}
+            fit = x.get("fit")
+            if fit is not None:   # (Phase 4b group 4: the server's way round, for making a hairstyle to it)
+                if not isinstance(fit, dict) or set(fit) != {"hair", "known", "box", "turn", "mid"} or not _grid_ok(fit["hair"]) \
+                        or not _grid_ok(fit["known"]) or not isinstance(fit["box"], list) or len(fit["box"]) != 4 \
+                        or not isinstance(fit["mid"], list) or len(fit["mid"]) != 2:
+                    raise bad
+                box = [round(_num(b, -1, 3), 4) for b in fit["box"]]
+                if not (box[0] < box[1] and box[2] < box[3]):
+                    raise bad
+                one["fit"] = {"hair": fit["hair"], "known": fit["known"], "box": box, "turn": round(_num(fit["turn"], -3.2, 3.2), 3),
+                              "mid": [round(_num(m, -1, 1), 4) for m in fit["mid"]]}
+            out["hair"].append(one)
     return out
 
 
@@ -7902,12 +7918,32 @@ def _iou(a, b, known, grid=HAIR_GRID):
     return both / any_ if any_ else 0.0
 
 
-def hair_shape_fit(planner, age, sex, key, box, photo, known, downloads=None, truth=None, rng=HAIR_SHAPE_RANGE, k=HAIR_SHAPE_K):
+def turned_reshape(shape, prof, turn=0.0, mid=(0.0, 0.0), rng=HAIR_SHAPE_RANGE):
+    """(Phase 4b group 4) hair_reshape's move made in a view turned by turn round mid (prof: the head seen from that
+    side), as a function of the mesh's own points; None for no change."""
+    move = hair_reshape(shape, prof, rng)
+    if move is None or not turn:
+        return move
+    return lambda V: _turned(move(_turned(V, turn, mid)), -turn, mid)
+
+
+def _turned_profile(planner, age, sex, turn, mid):
+    """head_profile of the head seen from a photo turned by turn round mid."""
+    if not turn:
+        return _head_profile_of(planner, age, sex)
+    return head_profile([(_turned(V, turn, mid), T) for V, T in _head_meshes(planner, age, sex)])
+
+
+def hair_shape_fit(planner, age, sex, key, box, photo, known, downloads=None, truth=None, rng=HAIR_SHAPE_RANGE, k=HAIR_SHAPE_K,
+                   turn=0.0, mid=(0.0, 0.0), start=None):
     """(0.67, D3) {"shape": [...] (as hair_reshape's; [] when it doesn't help), "before", "after": how closely the
     hairstyle's outline matches the photo's hair (shared cells over all, 0-1) before and after}. photo, known: the
     photo's hair and which cells the photo covers, as hair_outline's bytes over box. truth (the bench's hairstyle
     exam): the key of the style really worn; adds "truth": [overlap with its outline before, after]. rng, k: the
-    factor's range and the number of waves (the bench's measuring only: stored shapes use the defaults)."""
+    factor's range and the number of waves (the bench's measuring only: stored shapes use the defaults).
+    (Phase 4b group 4) turn, mid: a photo taken that far round (as hair_outline's), the shape then made in that view
+    (turned_reshape); start: a move made first (the face-on photo's, for a turned one); adds "move": the two as one
+    function of the mesh's points, or None."""
     box = tuple(float(b) for b in box)
     with planner.__dict__.setdefault("_work", threading.Lock()):
         if downloads:
@@ -7919,10 +7955,11 @@ def hair_shape_fit(planner, age, sex, key, box, photo, known, downloads=None, tr
         if not (hm and hm.v and hm.t):
             raise Bad("that hairstyle's mesh couldn't be read")
         head = _head_meshes(planner, age, sex)
-        prof = _head_profile_of(planner, age, sex)
+        prof = _turned_profile(planner, age, sex, turn, mid)
         if not prof:
             raise Bad("the head's mesh couldn't be read")
-        ours = hair_outline(hm.v, hm.t, box, head=head)
+        V0 = start(hm.v) if start else hm.v
+        ours = hair_outline(V0, hm.t, box, head=head, turn=turn, mid=mid)
         before = _iou(ours, photo, known)
         want, have = _hair_reach(photo, known, box, prof), _hair_reach(ours, None, box, prof)
         lo, hi = rng
@@ -7948,12 +7985,14 @@ def hair_shape_fit(planner, age, sex, key, box, photo, known, downloads=None, tr
             for i in range(n):   # (a gentle hold on each wave, firmer on the finer ones: smooth shapes only)
                 A[i][i] += 0.05 * len(rows) / bins * (1 + (i + 1) // 2) ** 2
             shape = [round(max(-0.5, min(0.5, v)), 4) for v in _solve(A, b) or []]
-        move = hair_reshape(shape, prof, rng)
-        made = hair_outline(move(hm.v), hm.t, box, head=head) if move else ours
+        move = turned_reshape(shape, prof, turn, mid, rng)
+        made = hair_outline(move(V0), hm.t, box, head=head, turn=turn, mid=mid) if move else ours
         after = _iou(made, photo, known)
         if after <= before:   # (kept only when the outline comes closer to the photo's hair)
-            shape, made, after = [], ours, before
+            shape, made, after, move = [], ours, before, None
         out = {"shape": shape, "before": round(before, 4), "after": round(after, 4)}
+        if start or turn:
+            out["move"] = (lambda V, a=start, b=move: b(a(V))) if start and move else move or start
         tname = planner._hair_materials(truth)[0] if truth and truth in planner.install.idx.get("gzps", {}) else None
         tm = planner._mesh(tname[:-len("_tslocator_gmdc")]) if tname else None
         if tm and tm.v and tm.t:
@@ -8804,14 +8843,18 @@ def recolour_out_of_game(h, sc, body):
 # One screen for everything Studio makes for the game (docs/CONTENT_MAKER_PROPOSAL.md, studio/web/maker.js): hair and
 # clothes colours (recolour.py) and furniture colours (furniture.py), each painted by a recipe (paint.py), shown on a
 # stand-in Sim or the piece itself, checked and put in the game through MadeFolder.save as the 0.77 recolours are.
-MAKE_KINDS = ("hair", "clothes", "furniture", "makeup", "eyes", "accessories", "skins")
+MAKE_KINDS = ("hair", "clothes", "furniture", "makeup", "eyes", "accessories", "skins", "hairstyles")
 SHARED_TRIES = 9   # (phase 4.3: names a shared made item may try before it gives up rather than clash)
-MADE_KINDS = ("recolour", "furniture", "makeup", "eyes", "skin")   # (the records the made list shows and its Undo takes)
+MADE_KINDS = ("recolour", "furniture", "makeup", "eyes", "skin", "hairstyle")   # (the records the made list shows and its Undo takes)
 ACCESSORIES_IN_GAME = False   # (Phase 4b: glasses and jewellery colours, shown and checked, saved only after their
 #                               Legacy copy test, as cc_check.AWAITING_GAME_TEST also holds them back)
 SKINS_IN_GAME = False   # (Phase 4b group 3: skin tones, shown and checked, saved only after their Legacy copy test
 #                         (Sitting B: listed in Create-a-Sim at every age, a baby inheriting one), as cc_check holds them)
 SKIN_KEY = re.compile(r"0000000[1-4]-0000-0000-0000-000000000000")   # (a game tone to start from: its family)
+HAIRSTYLES_IN_GAME = False   # (Phase 4b group 4: hairstyles made to a photo, shown and checked, saved only after a made one
+#                              loads and moves right in the game on the Legacy copy (Sitting B), as cc_check holds back
+#                              their models and mesh nodes)
+HAIRSTYLE_TURN = (0.35, 0.6)   # (a kept outline under the first turn is the face-on one; from the second, the side one)
 OVERLAY_KINDS = ("makeup", "eyes")   # (the kinds studio/makeup.py makes: make-up, brows and beards; eye colours)
 FURNITURE_IN_GAME = True   # (furniture colours: their in-game test passed on 12 Dec 2026, a checked club sofa in Buy mode)
 MAKEUP_IN_GAME = True      # (stage 2: make-up, brows and facial hair passed their in-game test on 12 Dec 2026, listed in
@@ -8923,9 +8966,137 @@ gem tortoiseshell tortoise jade ruby diamond lens lenses""".split()), key=len, r
 
 
 def _accessory_error():
-    """(Phase 4b) The errors glasses, jewellery and (group 3) skin tones give, for an except clause."""
-    from studio import accessories, skins
-    return (accessories.AccessoryError, skins.SkinError)
+    """(Phase 4b) The errors glasses, jewellery, (group 3) skin tones and (group 4) hairstyles give, for an except
+    clause."""
+    from studio import accessories, hairstyles, skins
+    return (accessories.AccessoryError, skins.SkinError, hairstyles.HairstyleError)
+
+
+def _hair_source(planner, install):
+    """hairstyles.GameSource for this install, kept as _skin_source keeps its own."""
+    from studio import hairstyles, savedsim
+    with _lock:
+        got = getattr(planner, "_s2t_hairstyles", None)
+        if got and got[0] is planner.install.idx and got[1] == install:
+            return got[2]
+    src = hairstyles.GameSource(planner.install, planner.tex, savedsim.bins_files(install), hairstyles.scene_files(install))
+    with _lock:
+        planner._s2t_hairstyles = (planner.install.idx, install, src)
+    return src
+
+
+def _hair_fits(spec):
+    """(face-on, side): the photo Sim's kept hair outlines a hairstyle is made to (each look.hair's "fit"), or None."""
+    fits = [x["fit"] for x in ((spec.get("look") or {}).get("hair") or []) if isinstance(x, dict) and x.get("fit")]
+    lo, hi = HAIRSTYLE_TURN
+    front = min((x for x in fits if abs(x["turn"]) < lo), key=lambda x: abs(x["turn"]), default=None)
+    side = max((x for x in fits if abs(x["turn"]) >= hi), key=lambda x: abs(x["turn"]), default=None)
+    return front, side
+
+
+def _hairstyle_sim(h, body):
+    """(Phase 4b group 4) The photo Sim a hairstyle is made for (body "sim", their id), as photo_sims lists it, with
+    their age and sex as the 3D faces take them; Bad if there's no such Sim or they wear another style."""
+    sid = body.get("sim")
+    if not isinstance(sid, str) or not re.fullmatch(r"[0-9a-f]{16}", sid):
+        raise Bad("bad request")
+    sim = next((x for x in _scenes(h).photo_sims()["sims"] if x.get("id") == sid), None)
+    if sim is None or sim.get("style") != body.get("key") or not any(_hair_fits(sim)):
+        raise Bad("bad request")
+    age = AGES.get(sim.get("age") or "Adult")
+    if age is None or sim.get("sex") not in ("f", "m"):
+        raise Bad("bad request")
+    return sim, age, sim["sex"]
+
+
+def hairstyle_steps(planner, age, sex, key, spec, downloads=None):
+    """(Phase 4b group 4) How a hairstyle is reshaped to the photo Sim's kept outlines: the face-on one's shape
+    (hair_shape_fit), then the side one's, made in its own view after the first. ([{"shape", "turn", "mid"}] for each
+    that brought the outline closer, {"front": [before, after], "side": [...]}: how closely the outline matches each
+    photo's hair). The steps are all a shared hairstyle carries (never the photo)."""
+    steps, scores, move = [], {}, None
+    for name, fit in zip(("front", "side"), _hair_fits(spec)):
+        if fit is None:
+            continue
+        photo, known = base64.b64decode(fit["hair"]), base64.b64decode(fit["known"])
+        turn, mid = float(fit["turn"]), [float(m) for m in fit["mid"]]
+        got = hair_shape_fit(planner, age, sex, key, fit["box"], photo, known, downloads, turn=turn, mid=tuple(mid), start=move)
+        scores[name] = [got["before"], got["after"]]
+        if got["shape"]:
+            steps.append({"shape": got["shape"], "turn": round(turn, 4), "mid": [round(m, 4) for m in mid]})
+            move = steps_move(planner, age, sex, steps)
+    return steps, scores
+
+
+def steps_move(planner, age, sex, steps):
+    """The steps (hairstyle_steps') as one move of the mesh's points, or None for none."""
+    moves = [turned_reshape(s["shape"], _turned_profile(planner, age, sex, s["turn"], tuple(s["mid"])), s["turn"], tuple(s["mid"])) for s in steps]
+    moves = [m for m in moves if m]
+    if not moves:
+        return None
+
+    def move(V):
+        for m in moves:
+            V = m(V)
+        return V
+    return move
+
+
+def _hair_recipe(r):
+    """A hairstyle's recipe as it's kept and shared: {"age", "sex", "steps"} (hairstyle_steps'). Bad otherwise."""
+    num = lambda v, lim: type(v) in (int, float) and math.isfinite(v) and abs(v) <= lim   # noqa: E731
+    if not (isinstance(r, dict) and set(r) == {"age", "sex", "steps"} and r["age"] in AGES and r["sex"] in ("f", "m")
+            and isinstance(r["steps"], list) and len(r["steps"]) <= 2):
+        raise Bad("bad request")
+    for s in r["steps"]:
+        if not (isinstance(s, dict) and set(s) == {"shape", "turn", "mid"} and isinstance(s["shape"], list)
+                and len(s["shape"]) == 1 + 2 * HAIR_SHAPE_K and all(num(v, 0.5) for v in s["shape"])
+                and num(s["turn"], math.pi) and isinstance(s["mid"], list) and len(s["mid"]) == 2 and all(num(m, 10) for m in s["mid"])):
+            raise Bad("bad request")
+    return r
+
+
+def _hair_tag(steps):
+    return hashlib.sha256(json.dumps(steps, sort_keys=True).encode()).hexdigest()[:8]
+
+
+HAIRSTYLE_VIEW = 3   # (each outline cell drawn as 3 x 3 pixels)
+
+
+def hairstyle_views(planner, age, sex, key, spec, move, downloads=None):
+    """[(index, (w, h, rgba))]: for each kept outline (face on, then side), a picture of the photo's hair (light), the
+    game's style (mid) and the made one (dark) where they cover it, over the photo's part of the picture."""
+    with planner.__dict__.setdefault("_work", threading.Lock()):
+        if downloads:
+            planner.install.ready(downloads)
+        mname = planner._hair_materials(key)[0]
+        hm = planner._mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
+        if not (hm and hm.v and hm.t):
+            raise Bad("that hairstyle's mesh couldn't be read")
+        head = _head_meshes(planner, age, sex)
+        moved = move(hm.v) if move else hm.v
+        out = []
+        for n, fit in enumerate(_hair_fits(spec)):
+            if fit is None:
+                continue
+            photo, known = base64.b64decode(fit["hair"]), base64.b64decode(fit["known"])
+            turn, mid, box = fit["turn"], tuple(fit["mid"]), tuple(fit["box"])
+            game = hair_outline(hm.v, hm.t, box, head=head, turn=turn, mid=mid)
+            made = hair_outline(moved, hm.t, box, head=head, turn=turn, mid=mid)
+            G, s = HAIR_GRID, HAIRSTYLE_VIEW
+            on = lambda b, i: (b[i >> 3] >> (i & 7)) & 1   # noqa: E731
+            px = bytearray(G * s * G * s * 4)
+            for j in range(G):
+                for i in range(G):
+                    c = j * G + i
+                    col = (52, 58, 70) if on(made, c) else (120, 140, 175) if on(game, c) else (226, 214, 190) if on(photo, c) \
+                        else (238, 238, 238) if on(known, c) else (200, 200, 200)
+                    for y in range(s):
+                        row = ((j * s + y) * G * s + i * s) * 4
+                        for x in range(s):
+                            px[row + 4 * x:row + 4 * x + 4] = bytes(col) + b"\xff"
+            out.append((n, (G * s, G * s, bytes(px))))
+        return out
 
 
 def _skin_source(planner, install):
@@ -8988,6 +9159,14 @@ def _makeup_label(props):
     return text[:1].upper() + text[1:]
 
 
+def _make_target(kind, body):
+    """The recipe a request gives, as _make_recipe; hairstyles (Phase 4b group 4) have none from the page (their shape
+    is the photo Sim's) but carry their steps when shared (_hair_recipe)."""
+    if kind == "hairstyles":
+        return _hair_recipe(body["recipe"]) if body.get("recipe") is not None else None
+    return _make_recipe(body.get("recipe"))
+
+
 def _make_args(body):
     """(kind, key or model) from a request; Bad if they aren't one."""
     kind, key = body.get("kind"), body.get("key")
@@ -9044,6 +9223,17 @@ def make_items(h, sc, qs):
     if isinstance(got, dict):
         return got
     planner, install, made = got
+    if kind == "hairstyles":   # (Phase 4b group 4: each photo Sim's hairstyle with the outlines kept from their photos)
+        out = []
+        for sim in _scenes(h).photo_sims()["sims"]:
+            key, (front, side) = sim.get("style"), _hair_fits(sim)
+            if not key or key not in planner.install.idx.get("gzps", {}) or not (front or side):
+                continue
+            views = " and ".join(w for w, x in (("face on", front), ("side", side)) if x)
+            out.append({"key": key, "label": "%s's hairstyle" % sim.get("name", "A photo Sim"), "who": {"f": "women", "m": "men"}.get(sim.get("sex"), ""),
+                        "file": "", "what": "hairstyle, made to the photo " + views, "name": sim.get("sname") or "", "sim": sim["id"]})
+        items = [x for x in out if not find or any(find in x[f].lower() for f in ("label", "name", "who"))]
+        return {"items": items[:MAKE_LIST_MAX], "total": len(items)}
     cache = _cache(planner).setdefault("make_items", {})
     if kind not in cache:
         out = []
@@ -9140,6 +9330,19 @@ def make_plan(h, sc, body):
     if isinstance(got, dict):
         return got
     planner, install, _ = got
+    if kind == "hairstyles":   # (Phase 4b group 4)
+        from studio import hairstyles, recolour
+        sim, age, sex = _hairstyle_sim(h, body)
+        hsrc = _hair_source(planner, install)
+        try:
+            ch = hairstyles.chain(hsrc, key)
+            cols = hairstyles.colours(hsrc, key, ch)
+        except hairstyles.HairstyleError as e:
+            return {"error": "Couldn't start from that: %s." % e}
+        front, side = _hair_fits(sim)
+        return {"kind": kind, "what": "hairstyle", "sex": sex, "ages": [], "textures": [], "parts": len(cols),
+                "colours": [str(recolour.props_of(it).get("name", "")) for _k, it, _r in cols], "views": [bool(front), bool(side)],
+                "tested": HAIRSTYLES_IN_GAME, "from": sim.get("sname") or "the game's hairstyle"}
     if kind == "skins":   # (Phase 4b group 3)
         from studio import skins
         ssrc = _skin_source(planner, install)
@@ -9333,18 +9536,23 @@ def make_preview(h, sc, body):
     at most `size` wide (a kept one is the game's own)."""
     from studio import furniture, recolour
     kind, key = _make_args(body)
-    target = _make_recipe(body.get("recipe"))
+    target = _make_target(kind, body)
     size = body.get("size", 256)
     if size not in MAKE_SIZES:
         raise Bad("bad request")
     got = _make_ready(h, sc, body.get("hood", ""), "show it")
     if isinstance(got, dict):
         return got
-    planner, install, _ = got
+    planner, install, made = got
     from studio import makeup
     extra = {}
     try:
-        if kind in OVERLAY_KINDS:
+        if kind == "hairstyles":   # (Phase 4b group 4: its outline against the photo's hair, face on and from the side)
+            sim, age, sex = _hairstyle_sim(h, body)
+            steps, scores = hairstyle_steps(planner, age, sex, key, sim, made.downloads)
+            pics, tone = hairstyle_views(planner, age, sex, key, sim, steps_move(planner, age, sex, steps), made.downloads), None
+            extra = {"scores": scores}
+        elif kind in OVERLAY_KINDS:
             pics, tone = makeup.previews(_makeup_source(planner, install), key, target, size), None
         elif kind == "accessories":
             from studio import accessories
@@ -9364,7 +9572,7 @@ def make_preview(h, sc, body):
             parts = recolour.parts_for(src, key)
             colour = target if isinstance(target, tuple) else _main_colour(target)
             tone = recolour.shown_tone(parts, recolour.nearest_hair(recolour.lab(colour))) if recolour.OUTFITS.get(recolour.props_of(parts[0][1]).get("outfit")) == "hair" and colour else None
-    except (recolour.RecolourError, furniture.FurnitureError, makeup.MakeupError, _accessory_error()) as e:
+    except (recolour.RecolourError, furniture.FurnitureError, makeup.MakeupError) + _accessory_error() as e:
         return {"error": "Couldn't show it: %s." % e}
     # (the pixels themselves, not a PNG: the page's 2D canvas would premultiply a PNG, turning see-through texels'
     # colour black, as f3dTex notes for the game's own)
@@ -9381,6 +9589,17 @@ def _main_colour(target):
 def _make_resources(planner, install, kind, key, target, title, body, small):
     """(resources, what make gave, record kind, word for the file name, what it is in words)."""
     from studio import accessories, furniture, makeup, recolour
+    if kind == "hairstyles":   # (Phase 4b group 4: body "_sim" is _hairstyle_sim's, set by the route; or a shared recipe)
+        from studio import hairstyles
+        if body.get("_sim"):
+            sim, age, sex = body["_sim"]
+            steps, _scores = hairstyle_steps(planner, age, sex, key, sim)
+            body["recipe"] = {"age": next(a for a, n in AGES.items() if n == age), "sex": sex, "steps": steps}   # (kept for sharing)
+        else:
+            r = _hair_recipe(body.get("recipe"))
+            age, sex, steps = AGES[r["age"]], r["sex"], r["steps"]
+        res = hairstyles.make(_hair_source(planner, install), key, steps_move(planner, age, sex, steps), title, _hair_tag(steps))
+        return res, "hairstyle", "hairstyle", "the hairstyle “%s”" % title
     if kind == "skins":   # (Phase 4b group 3: always the smaller picture format; see studio/skins.py)
         from studio import skins
         ssrc = _skin_source(planner, install)
@@ -9408,7 +9627,7 @@ def _make_resources(planner, install, kind, key, target, title, body, small):
 def _make_title(body, kind):
     name = body.get("name")
     title = re.sub(r"[^A-Za-z0-9 _-]+", " ", name if isinstance(name, str) else "")
-    return re.sub(r" {2,}", " ", title).strip()[:40].strip() or {"furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour", "accessories": "Accessory colour", "skins": "Skin tone"}.get(kind, "Recolour")
+    return re.sub(r" {2,}", " ", title).strip()[:40].strip() or {"furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour", "accessories": "Accessory colour", "skins": "Skin tone", "hairstyles": "Hairstyle"}.get(kind, "Recolour")
 
 
 def make_check(h, sc, body):
@@ -9416,20 +9635,24 @@ def make_check(h, sc, body):
     "size", "needs", "resources", "kinds"}."""
     from studio import cc_check, dbpf_write, furniture, makeup, recolour
     kind, key = _make_args(body)
-    target = _make_recipe(body.get("recipe"))
+    target = _make_target(kind, body)
     small = body.get("small", True)
     if type(small) is not bool:
         raise Bad("bad request")
+    if kind == "hairstyles":
+        body["_sim"] = _hairstyle_sim(h, body)
     got = _make_ready(h, sc, body.get("hood", ""), "check it")
     if isinstance(got, dict):
         return got
     planner, install, made = got
     try:
         res, _, _, _ = _make_resources(planner, install, kind, key, target, _make_title(body, kind), body, small)
-    except (recolour.RecolourError, furniture.FurnitureError, makeup.MakeupError, _accessory_error()) as e:
+    except (recolour.RecolourError, furniture.FurnitureError, makeup.MakeupError) + _accessory_error() as e:
         return {"error": "Couldn't check it: %s." % e}
     raw = dbpf_write.package_bytes(res["resources"])
-    rep = cc_check.check(raw, _saved_sim_world(install, made.downloads))
+    world = _saved_sim_world(install, made.downloads)
+    world.add_copied(res.get("copied", ()))   # (Phase 4b group 4: the game's own models and mesh nodes it copies)
+    rep = cc_check.check(raw, world)
     kinds = {}
     for r in res["resources"]:
         kinds[cc_check.NAMES.get(r[0], "%08X" % r[0])] = kinds.get(cc_check.NAMES.get(r[0], "%08X" % r[0]), 0) + 1
@@ -9448,11 +9671,15 @@ def make_into_game(h, sc, body, shared=None):
     here is reported as there rather than refused."""
     from studio import dbpf_write, furniture, makeup, recolour
     kind, key = _make_args(body)
-    target = _make_recipe(body.get("recipe"))
+    target = _make_target(kind, body)
     small = body.get("small", True)
     if type(small) is not bool:
         raise Bad("bad request")
     title = _make_title(body, kind)
+    if kind == "hairstyles" and not HAIRSTYLES_IN_GAME:
+        return {"error": "Couldn't put it in the game: hairstyles wait for their test in the game first."}
+    if kind == "hairstyles" and shared is None:
+        body["_sim"] = _hairstyle_sim(h, body)
     if kind == "furniture" and not FURNITURE_IN_GAME:
         return {"error": "Couldn't put it in the game: furniture colours wait for their test in the game first."}
     if kind == "makeup" and not MAKEUP_IN_GAME:
@@ -9480,7 +9707,7 @@ def make_into_game(h, sc, body, shared=None):
             title = "%s %d" % (base_title[:36].strip(), attempt)
         try:
             res, rkind, word, what = _make_resources(planner, install, kind, key, target, title, body, small)
-        except (recolour.RecolourError, furniture.FurnitureError, makeup.MakeupError, _accessory_error()) as e:
+        except (recolour.RecolourError, furniture.FurnitureError, makeup.MakeupError) + _accessory_error() as e:
             return {"error": "Couldn't put it in the game: %s." % e}
         raw = dbpf_write.package_bytes(res["resources"])
         mine = {tuple(r[:4]) for r in res["resources"]}
@@ -9503,6 +9730,7 @@ def make_into_game(h, sc, body, shared=None):
     while os.path.lexists(os.path.join(made.folder, stem + ".package")):
         stem, n = "Sims 2 Tracker %s %s %d" % (title, word, n), n + 1
     world = world or _saved_sim_world(install, made.downloads)
+    world.add_copied(res.get("copied", ()))
     try:
         rec = made.save(stem, raw, world, what, kind=rkind, full_colour=not small)
     except dbpf_write.Refused as e:

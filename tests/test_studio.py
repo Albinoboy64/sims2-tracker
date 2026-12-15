@@ -3719,10 +3719,54 @@ class StudioRoutes(TempCase):
                 self.assertEqual((got["kinds"]["SKIN"], got["kinds"]["GZPS"], got["kinds"]["IMG"]), (1, 11, 1))
             self.assertEqual(self.req("POST", "/api/studio/make/check", dict(tone, genetic="half"))[0], 400)
             self.assertEqual(self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "skins", "key": "00000005-0000-0000-0000-000000000000"})[0], 400)
-            self.assertEqual(self.req("POST", "/api/studio/make/check", dict(tone, recipe={"textures": ["keep"]}))[0], 400)
+            self.assertEqual(self.req("POST", "/api/studio/make/check", dict(tone, recipe={"textures": ["keep"]}))[1], {"error": "Couldn't check it: a skin tone is one colour."})
             self.assertIn("skin tones wait for their test in the game", self.req("POST", "/api/studio/make", tone)[1]["error"])
             self.assertFalse(os.path.isdir(os.path.join(game, "Downloads", dbpf_write.FOLDER)) and os.listdir(os.path.join(game, "Downloads", dbpf_write.FOLDER)))
             self.assertFalse(studio.SKINS_IN_GAME)
+
+    def test_make_hairstyles_routes(self):
+        """(Phase 4b group 4) hairstyles in Make for the game: each photo Sim with their photo's hair outline kept, planned
+        in the style's colours, shown as outlines with how closely they match, checked with the game's copies taken as
+        its own, never put in the game before their test in it (HAIRSTYLES_IN_GAME); another Sim's id refused."""
+        import test_hairstyles as th
+        from studio import dbpf_write
+        game = os.path.join(self.data, "hair game")
+        os.makedirs(os.path.join(game, "Downloads"))
+        key = "2c17b74a:00000001"
+        planner = mock.Mock(status=lambda: "ready", game_faces=lambda: object(), _tid=lambda kind, name: "%s-%s" % (kind, name))
+        planner.install.idx = {"gzps": {key: 1}}
+        made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g6"), lambda: False)
+        grid = base64.b64encode(bytes(studio.HAIR_GRID * studio.HAIR_GRID // 8)).decode()
+        fit = {"hair": grid, "known": grid, "box": [-0.2, 0.2, 1.5, 1.9], "turn": 0.05, "mid": [0.0, 0.0]}
+        sim = {"name": "Dolma", "sex": "f", "fit": {}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black", "style": key, "sname": "Test bob",
+               "look": {"v": 1, "hair": [{"turn": 0.05, "grid": grid, "fit": fit}, {"turn": 0.8, "grid": grid, "fit": dict(fit, turn=0.8)}]}}
+        sid = self.req("POST", "/api/studio/photosim", {"sim": sim})[1]["id"]
+        other = self.req("POST", "/api/studio/photosim", {"sim": dict(sim, name="Bare", look={"v": 1})})[1]["id"]
+        steps = [{"shape": [0.05] + [0.0] * (2 * studio.HAIR_SHAPE_K), "turn": 0.05, "mid": [0.0, 0.0]}]
+        with mock.patch.object(server.Handler, "_get_planner", lambda h: planner), \
+                mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", made)), \
+                mock.patch.object(studio, "_hair_source", lambda planner, install: th.FakeGame()), \
+                mock.patch.object(studio, "hairstyle_steps", lambda *a, **k: (steps, {"front": [0.5, 0.6], "side": [0.4, 0.45]})), \
+                mock.patch.object(studio, "steps_move", lambda planner, age, sex, s: th.up if s else None), \
+                mock.patch.object(studio, "hairstyle_views", lambda *a, **k: [(0, (2, 2, bytes(16))), (1, (2, 2, bytes(16)))]), \
+                mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: th.world()), \
+                mock.patch.object(studio, "_game_running", lambda: False):
+            got = self.req("GET", "/api/studio/make/items.json?hood=x&kind=hairstyles")[1]
+            self.assertEqual([(x["key"], x["sim"], x["label"]) for x in got["items"]], [(key, sid, "Dolma's hairstyle")], got)
+            self.assertIn("face on and side", got["items"][0]["what"])
+            ask = {"hood": "x", "kind": "hairstyles", "key": key, "sim": sid, "name": "Dolma bob"}
+            got = self.req("POST", "/api/studio/make/plan", ask)[1]
+            self.assertEqual((got["what"], got["parts"], got["views"], got["tested"], got["from"]), ("hairstyle", 2, [True, True], False, "Test bob"), got)
+            got = self.req("POST", "/api/studio/make/preview", ask)[1]
+            self.assertEqual(([p["index"] for p in got["pictures"]], got["scores"]["front"]), ([0, 1], [0.5, 0.6]))
+            got = self.req("POST", "/api/studio/make/check", ask)[1]
+            self.assertTrue(got["ok"], got)
+            self.assertEqual((got["kinds"]["CRES"], got["kinds"]["GMDC"], got["kinds"]["GZPS"]), (1, 2, 2))
+            for bad in (dict(ask, sim=other), dict(ask, sim="0" * 16), dict(ask, sim="x"), dict(ask, key="2c17b74a:00000002")):
+                self.assertEqual(self.req("POST", "/api/studio/make/check", bad)[0], 400, bad)
+            self.assertIn("hairstyles wait for their test in the game", self.req("POST", "/api/studio/make", ask)[1]["error"])
+            self.assertFalse(os.path.isdir(os.path.join(game, "Downloads", dbpf_write.FOLDER)) and os.listdir(os.path.join(game, "Downloads", dbpf_write.FOLDER)))
+            self.assertFalse(studio.HAIRSTYLES_IN_GAME)
 
     def test_photo_sims_through_the_routes(self):
         sim = {"name": "Dolma", "sex": "f", "fit": {"uumodnosesmallbig": 0.4}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black"}
