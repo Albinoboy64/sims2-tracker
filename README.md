@@ -49,16 +49,31 @@ Click **More info → Run anyway**.
   instead of over it; Settings, which is wider, needs about 1600 pixels for that
   (since Part 8). In a window narrower than about 600 pixels, one line at the
   top points to the phone view in Settings; its **×** hides it for good.
-- **Today (key Y):** who you're playing now (with anyone in a bad mood), when you
-  last backed up (with Back up now), who's up next with their plan, birthdays
-  coming up, anything the Save check found and what happened in the last session.
+- **Today (key Y):** a page of its own beside the side bar: who you're playing
+  now (with anyone in a bad mood), when you last backed up (with Back up now),
+  who's up next with their plan, birthdays coming up, challenges (with − and +
+  for things the game can't tell the tracker) and what happened in the last
+  session. **Arrange** moves each part up or down (Alt+↑ and Alt+↓ too) or hides
+  it; a recent crash always shows. **Since you last played** lists new and
+  removed custom content, changes the tracker made to the game, and new scenes,
+  videos and photo Sims, each with a button to open it (Phase 5).
+- **How your game is doing:** Today's health card shows four checks for the last
+  two weeks, one square a day: the Save check, your Downloads, crashes and the
+  game's memory. Each square is clear, worth a look, a problem, or not checked
+  that day (dashed), and each check opens its tool. The number beside **Look
+  after** in the side bar says how many of the four are clear now, and a dot
+  marks the tool to look at. A crash counts for 30 days after it, or until a
+  session ends without one; memory counts from 80% of what the game can use.
 - **Live (key L):** every Sim on the lot you're playing, with their mood and
   needs, updated every few seconds. The dot beside it in the side bar shows
   whether it's on, waiting for the game, or needs setting up (it then shows the
   steps); **Playing now** in the top bar opens it too. It needs TS2 Extender and
   the Live link.
-- **Ctrl+K** finds anything: a tool, a window's tab, a Settings section, a Sim,
-  a household or a lot. **/** jumps to Sim search.
+- **Ctrl+K** finds anything: a tool (those under More tools too), a window's tab,
+  a Settings section, a Sim, a household or a lot. **/** jumps to Sim search.
+  **Ctrl+B** backs up this neighbourhood, **Ctrl+Z** undoes the last change that
+  offers Undo, **Ctrl+O** opens a file a friend shared and **Ctrl+,** opens
+  Settings (Help lists every key).
 - **← Back** goes back through windows and the full views (map, family tree,
   stats, custom content), to the tab you were on (Alt+Left or the mouse's back
   button too). Quick changes, like leaving a household out of the rotation, can
@@ -70,7 +85,13 @@ Click **More info → Run anyway**.
   very first time you open the tracker. Rest the mouse on a Sim's or
   household's name in a window for a short card about them.
 - **Shortcuts:** **Settings → Shortcuts** adds it to your desktop and Start menu.
-- **New to the tracker?** The welcome tour starts by itself, and then a note above the
+- **New to the tracker?** A new copy starts simpler: **Start here** on Today walks
+  through four first steps (look at your Sims, back up, take the tour, check your
+  Downloads), and the tools you'll use less often wait under **More tools** at the
+  bottom of the side bar. A tool you open from there, by its key or from Find anything
+  shows while it's open. **Settings → Look & comfort → Keep every tool showing** turns
+  this off; copies updated from before Phase 5 keep every tool showing. The welcome
+  tour starts by itself, and then a note above the
   table offers to set up the Live link (once; **Not now** is fine, Live in the side bar has
   it any time). Long explanations in Settings and Help fold behind **More about this**
   (since 7.66).
@@ -220,8 +241,8 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
   *Relationships*, *Notes* and *History*. History's *Story view* shows every
   life-stage portrait, their family, the game's own memories and milestones,
   which you can save as a picture. The header has 💖/👎 Looks, 👑 Heir, Find a
-  partner and their household; ⋯ has Similar faces, the family tree and
-  **Missing custom content** (the Sims check in the Downloads check).
+  partner, their household and **Family tree** (Phase 5); ⋯ has Similar faces
+  and **Missing custom content** (the Sims check in the Downloads check).
 - **A Sim's menu in the table:** right-click a Sim's row, or press Shift+F10 (or
   the menu key) on it, to open their page, rate their looks, mark or unmark the
   heir, add a note or open their household. Arrow keys move through it and Esc
@@ -1012,9 +1033,13 @@ each version and backup is kept.
 ### Studio
 
 Since 7.83 **Studio** is part of the tracker (it makes the download about 120 MB,
-for its face and pose models). It has six parts: **Faces** and **Babies** open in
-the side drawer, and **Scene**, **Videos**, **Create a Sim**, **Create** and
-**Make for the game** fill the window.
+for its face and pose models). **Faces** opens in the side drawer (Babies is with
+it under Family & love), **Scene**, **Videos** and **Make for the game** fill the
+window, and **Photo Sims** (Phase 5) lists every Sim made from a photo, each with
+Change, Put in the game, Share, Pose in Scene and Undo, and **New from a photo**.
+**Make for the game** is grouped into A Sim's looks, Clothes, Homes, and Sims and
+sound; each kind says if it still needs a check in the game or comes later, and a
+new look can go straight onto a photo Sim with **Use on a photo Sim**.
 Scene poses Sims, babies and pets with the game's own furniture, lots and
 animations, and makes music videos from a video you choose. Create a Sim makes a
 Sim from a photo.
@@ -1204,11 +1229,6 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   custom content straight away. Where Windows can't watch the folder (some
   network drives, or more than 60 watched game folders), it's looked at again
   every two minutes instead, as before.
-
-- **Long videos in Studio's video editor:** making a video from one long phone
-  video cut into several clips reads the whole file again for each clip, so a
-  video near the 10-minute limit can run the page out of memory. Splitting the
-  phone video into shorter files first avoids it.
 
 - **The memory gauge is an estimate until checked in a real session:** its figures come from research. It reads
   Material Detail from the game's settings file, which the game writes only when it's quit normally (not on Apply in

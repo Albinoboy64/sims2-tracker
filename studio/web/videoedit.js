@@ -500,6 +500,7 @@
     $v("#veRedo").disabled = !V.redo.length;
     const empty = !P().clips.length, e = $v("#veEmpty");
     e.hidden = !empty;
+    $v("#veMake").disabled = empty;   // (Phase 5 layout check: nothing to make until a clip is in)
     if (empty) e.innerHTML = `<p><b>Nothing in this video yet</b></p><p class="hint">Use Add to put in saved scenes, music videos, your own video files, pictures and titles, or Add to my video in Scene's Save picture.</p><button type="button" class="btn small primary" data-act="add">Add…</button>`;
   }
   function previewFrame(c) {

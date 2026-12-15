@@ -383,7 +383,9 @@ WALK_JS = r"""
       if (menu && A11Y.shown(menu)) { record([{kind: "escape", where: "#exportMenu", text: "Export", detail: ""}], "Main page, Export menu"); q("#exportBtn").click(); }
     }
 
-    const tools = qa("#settingsBtn, #helpBtn, #rail .rail-item, #helpDetBtn").filter(b => !/^(homeBtn|railFold)$/.test(b.id) && A11Y.shown(b));
+    // (Phase 5) a new copy keeps the extra tools under More tools: every tool is shown, so each is looked at
+    if (typeof store !== "undefined" && window.applyLook) { store.set("railAll", true); applyLook(); window.railMoreSync?.(); await sleep(100); }
+    const tools = qa("#settingsBtn, #helpBtn, #rail .rail-item, #helpDetBtn").filter(b => !/^(homeBtn|railFold|moreBtn)$/.test(b.id) && A11Y.shown(b));
     for (const b of [...new Set(tools)]) {
       const label = txt(b.getAttribute("aria-label") || b.querySelector(".lbl")?.textContent || A11Y.words(b));
       b.focus(); b.click();

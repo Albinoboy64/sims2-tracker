@@ -573,7 +573,7 @@
   // ---- the family tour: Scene after Faces and Babies
   const famTour = TOURS.family?.steps, famAt = famTour ? famTour.findIndex(s => s.title === "More") : -1;
   if (famAt >= 0 && !famTour.some(s => s.at === "#sceneBtn"))
-    famTour.splice(famAt + 1, 0, {at: "#sceneBtn", title: "Scene", text: "Pose Sims together with the game's furniture, lots and animations, and save pictures. <b>Pose in Scene</b> on Faces, Babies and a Sim's page brings them in."});
+    famTour.splice(famAt + 1, 0, {at: "#sceneBtn", title: "Scene", text: "Pose Sims together with the game's furniture, lots and animations, and save pictures. <b>Pose in Scene</b> on Faces, Babies and a Sim's page brings them in. Sims made from a photo are listed in <b>Photo Sims</b>."});
   if (famAt >= 0 && !famTour.some(s => s.at === "#videosBtn"))   // (1.07)
     famTour.splice(famTour.findIndex(s => s.at === "#sceneBtn") + 1, 0, {at: "#videosBtn", title: "Videos", text: "Put Scene clips, music videos, pictures, titles and music together, and save one video. In Scene, <b>Save picture</b> then <b>Add to my video</b> makes a clip."});
 

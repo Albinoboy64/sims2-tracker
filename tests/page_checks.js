@@ -3780,6 +3780,8 @@
         openPanel({kind: "challenge"}); syncRail();
         ok(shows("chalBtn"), "an open tool shows even under More tools");
         closePanel(true); syncRail();
+        ok(finderItems("challen").some(x => x.label === "Challenges" && x.kind === "tool"), "Find anything still finds a tool kept under More tools");
+        ok(!finderItems("more tool").some(x => x.kind === "tool" && /More tools/.test(x.label)), "but not More tools itself");
         q("#moreBtn").click();
         q("#railKeepBox").click();
         ok(store.get("railAll") === true && !document.documentElement.hasAttribute("data-rail-simple") && shows("chalBtn"), "Keep every tool showing keeps them");

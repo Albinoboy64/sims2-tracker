@@ -11230,6 +11230,8 @@
       + `<div class="sc-dialog" id="scDialog" hidden></div>`;
     el.hidden = false;
     document.body.classList.add("studio-scene-open");
+    // (Phase 5, a11y) focus moves into Scene as it's drawn (opening, or drawn again), unless something in it has it
+    setTimeout(() => { const w = $("#studioScene"); if (S.open && w && !w.contains(document.activeElement)) $("#scCv")?.focus({preventScroll: true}); }, 0);
   }
   function render() {
     if (!S.open || !$("#studioScene")) return;
@@ -12512,7 +12514,10 @@
   };
   function trapTab(e) {
     const root = !$("#scDialog").hidden ? $("#scDialog") : $("#studioScene");
-    const all = [...root.querySelectorAll("button, select, input, [tabindex='0'], summary, a[href]")].filter(x => !x.disabled && x.offsetParent !== null);
+    // (Phase 5, a11y) only what can take focus: a control in a folded part passes offsetParent but not checkVisibility,
+    // and with one of those last Tab never reached "the last" and left Scene
+    const all = [...root.querySelectorAll("button, select, input, [tabindex='0'], summary, a[href]")]
+      .filter(x => !x.disabled && x.offsetParent !== null && (x.checkVisibility ? x.checkVisibility({visibilityProperty: true}) : true) && !x.closest("[inert], [hidden]"));
     if (!all.length) return;
     const i = all.indexOf(document.activeElement);
     if (e.shiftKey && (i <= 0)) { e.preventDefault(); all.at(-1).focus(); }

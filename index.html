@@ -203,7 +203,8 @@ small { font-size: max(.75rem, .85em); }   /* never smaller than 12px */
 .skip-card .ver-btns .btn { background: var(--panel); }
 .tag.warn { background: var(--warn-soft); color: var(--ink); border: 1px solid var(--warn); }
 button.tag { cursor: pointer; font: inherit; font-size: 0.75rem; font-weight: 700; }
-.rot.skipped, .rot.left-out { opacity: .75; border-style: dashed; }
+/* (Phase 5, a11y: a tint, not a fade, so the words keep their contrast; the tags say what happened) */
+.rot.skipped, .rot.left-out { border-style: dashed; background: color-mix(in srgb, var(--line) 22%, transparent); }
 .rot-note { color: var(--muted); }
 .hood img, .hood .ph { width: 36px; height: 26px; border-radius: 999px; object-fit: cover; background: var(--hh); flex: none; }
 .hood.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
@@ -972,7 +973,7 @@ body.set-open .drawer { width: min(860px, 100vw); }   /* (7.64) Settings opens w
 .draghint { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; margin-bottom: 10px; border-radius: 10px;
   background: var(--hh); font-size: 0.8125rem; }
 .rot.next { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
-.rot.done { opacity: .7; }
+.rot.done { background: color-mix(in srgb, var(--line) 22%, transparent); }
 .rot .rot-n { width: 26px; height: 26px; border-radius: 50%; background: var(--hh); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.75rem; flex: none; }
 .rot.next .rot-n { background: var(--accent); color: var(--accent-ink); }
 .rot .who2 { flex: 1; min-width: 0; }
@@ -2284,7 +2285,7 @@ const TOURS = {
     {at: "#status", title: "Always up to date", text: "Keep this window open while you play. Each time you <b>save in The Sims 2</b>, this page updates within a few seconds."},
     {at: "#grid", title: "The table", text: "Every Sim, grouped by household in your play order. Click a <b>Sim's name</b> for their page, or a <b>household's name</b> for the whole family."},
     {at: ".search", title: "Search", text: "Find Sims by name, job, Lifetime Want, turn-on or your notes. Press <b>/</b> to jump here, or <b>Ctrl+K</b> to find any tool, setting, Sim or lot. If only Sims who aren't listed match, such as townies, <b>Show them</b> lists them."},
-    {at: "#rail", title: "The toolbar", text: "Everything the tracker does, in five groups: <b>Playing</b>, <b>Family &amp; love</b>, <b>Studio</b>, <b>Neighbourhood</b> and <b>Look after</b>. The letter beside each one is its key."},
+    {at: "#rail", title: "The toolbar", text: "Everything the tracker does, in five groups: <b>Playing</b>, <b>Family &amp; love</b>, <b>Studio</b>, <b>Neighbourhood</b> and <b>Look after</b>. The letter beside each one is its key. Tools you use less often wait under <b>More tools</b> until you want them."},
     {at: "#helpBtn", title: "Help and tours", text: "<b>Help</b> explains everything in words, and its <b>Tours</b> button has a short tour for each part of the tracker."}]},
   table: {icon: "table", title: "The table", about: "Views, sorting, columns, notes and rating looks", steps: [
     {at: "#grid tr.hh", title: "Households", text: "Each household starts with its name, its place in your rotation, when you last played it and its money."},
@@ -2295,15 +2296,15 @@ const TOURS = {
     {at: "#showMenu", title: "Show and Columns", text: "<b>Show</b> chooses who's listed: Family Bin households, townies, Sims who died or left. <b>Columns</b> chooses what's shown, from skills to hidden abilities."}]},
   sim: {icon: "person", title: "A Sim's page", about: "Everything about one Sim: overview, relationships, notes and history", steps: [
     {go: () => { const s = firstSim(); if (s) openPanel({kind: "sim", guid: s.guid, tab: "overview"}); }, at: "#dHead", title: "A Sim's page", text: "Click any Sim's name to open their page. Click their face to see them at every life stage."},
-    {at: "#dActions", title: "Quick actions", text: "Rate their looks, mark them as their generation's <b>👑 Heir</b>, find them a partner or open their household. <b>⋯</b> has Similar faces, the family tree and missing custom content."},
+    {at: "#dActions", title: "Quick actions", text: "Rate their looks, mark them as their generation's <b>👑 Heir</b>, find them a partner or open their household. <b>Family tree</b> is on the same row, and <b>⋯</b> has Similar faces and missing custom content."},
     {at: "#dTabs", title: "Tabs", text: "<b>Overview</b> (goals, work, love and their next promotion), <b>Relationships</b>, <b>Notes</b> and <b>History</b>, which has a Story view of their life."},
     {at: "#dBody", title: "The overview", text: "Straight from your save: aspiration and wants, skills, personality, career, turn-ons, talent badges, hobbies, illness and more. It also shows their aspiration level and age in Sim days at the last save, and <b>Permanent platinum</b> once their Lifetime Want has come true."}]},
   playing: {icon: "arrow_repeat_all", title: "Rotation & Timeline", about: "Who to play next, what changed, challenges and live play", steps: [
+    {go: tourPanel({kind: "today"}), at: "#dBody", title: "Today", text: "Your game at a glance: who's up next, how your game is doing, what's changed since you last played and birthdays coming up. <b>Arrange</b> moves or hides each part."},
     {at: "#rotBtn", title: "Rotation", text: "Which household to play next, and for how long. The tracker notices who you played and moves the rotation on by itself."},
     {go: tourPanel({kind: "rotation", tab: "now"}), at: "#dBody", title: "Your play order", text: "Drag households to set your own order, or leave some out. The household up next shows each Sim's wants and fears from their last save. <b>Birthdays</b> is a tab here too, and <b>Settings</b> has the round number, if you were further along before the tracker."},
     {at: "#recentBtn", title: "Timeline", text: "Everything that changed, newest first: births, deaths, promotions, new couples, moves and your album photos on the day they were taken."},
-    {at: "#chalBtn", title: "Challenges", text: "Run the Legacy Challenge or your own for a household, scored from your saves; every point says where it came from. With the <b>Live link</b> (set up in Live), Sim Shrink visits, reloads and Re-Nu-You changes count by themselves as you play."},
-    {go: tourPanel({kind: "challenge", tab: "legacy"}), at: "#dTabs", title: "Legacy family", text: "Follow your legacy family: every generation and each generation's heir. Its score is on the Challenges tab."},
+    {at: "#chalBtn", title: "Challenges", text: "Run the Legacy Challenge or your own for a household, scored from your saves; every point says where it came from. With the <b>Live link</b> (set up in Live), Sim Shrink visits, reloads and Re-Nu-You changes count by themselves as you play. Its <b>Legacy family</b> tab follows every generation and each heir."},
     {go: () => closePanel(), at: "#status", title: "Playing now", text: "With TS2 Extender and the Live link, this line shows which household you're playing, on which lot, and the game's clock. Click it for Live."},
     {at: "#liveBtn", title: "Live", text: "Every Sim on the lot you're playing, with mood and needs. TS2 Extender and the Live link are installed, updated and undone here, and a badge shows when they need you."}]},
   family: {icon: "people", title: "Family & love", about: "Family trees, relationships, Faces, Babies and finding partners", steps: [
@@ -2320,6 +2321,7 @@ const TOURS = {
     {at: "#guidesBtn", title: "Guides", text: "The graveyard, every career level by level, and the Iconic Sims with their stories."}]},
   safety: {icon: "shield_checkmark", title: "Save check & backups", about: "Checking your save, backups and versions of your neighbourhoods", steps: [
     {at: "#healthBtn", title: "Save check", text: "Looks for signs of damage in this neighbourhood's save, in plain words, with what to do. The number counts problems only; things worth knowing don't count."},
+    {at: "#lookHead", title: "How your game is doing", text: "The number beside <b>Look after</b> says how many of four checks are clear: the save, your Downloads, crashes and memory. A dot marks the tool to look at, and Today shows the last two weeks."},
     {at: "#chgBtn", title: "Changes to your game", text: "Everything the tracker changed in your game's folders, newest first, each with its own Undo."},
     {at: "#verBtn", title: "Versions & backups", text: "Automatic backups after you play, extra versions of a neighbourhood you can switch to, and a fresh copy of the game's own neighbourhoods."},
     {go: tourPanel({kind: "versions"}), at: "#dTabs, #dBody", title: "Four tabs", text: "<b>Versions</b> and <b>Backups</b> for each neighbourhood, <b>Storage</b> for where everything is kept, and <b>Settings</b> for automatic backups. Everything asks first and works with the game closed."}]},
@@ -11493,7 +11495,9 @@ function renderHelpPanel() {
     </section></section>
     <section class="help-sec" aria-labelledby="hg1"><h2 class="help-group" id="hg1">Playing</h2>
     <section class="help-topic"><h3>Today</h3>
-    <p><b>Today</b> (key Y) is a short page for the start of a session: who you're playing now, who's up next in the rotation, birthdays in the next three days, and anything worth a look, like a Save check problem or a backup that's due.</p>
+    <p><b>Today</b> (key Y) is a page for the start of a session, beside the side bar: who you're playing now, who's up next in the rotation, birthdays in the next three days, what's changed since you last played, and anything worth a look, like a Save check problem or a backup that's due. <b>Arrange</b> moves each part up or down (Alt+↑ and Alt+↓ too) or hides it.</p>
+    <p><b>How your game is doing</b> shows four checks for the last two weeks, one square a day: the Save check, your Downloads, crashes and memory. A dashed square wasn't checked that day. The number beside <b>Look after</b> in the side bar says how many of the four are clear now.</p>
+    <p>On a new copy, <b>Start here</b> walks through four first steps, and the tools you'll use less often wait under <b>More tools</b> at the bottom of the side bar. <b>Settings → Look &amp; comfort → Keep every tool showing</b> shows them all.</p>
     </section>
     <section class="help-topic"><h3>Live</h3>
     <p><b>Live</b> (key L) shows every Sim on the lot you're playing, with their mood and needs, updated every few seconds. The dot beside it in the side bar says where it stands: green when Sims are coming through, orange when it needs setting up (it then shows the steps). <b>Playing now</b> in the top bar opens it too. It needs TS2 Extender and the Live link (see <b>Live link</b> below).</p>
@@ -14510,7 +14514,10 @@ const FINDER_TABS = [
   ["Sims' missing custom content", "Downloads check", () => openCc(undefined, "ccSims")],
   ["Copies of your mod list", "Downloads check", () => openCc(undefined, "ccBackups")],
   ["Mod archive", "Downloads check", () => openCc(undefined, "ccArchive")],
-  ["TS2 Extender and the Live link", "Live", () => openLiveGame()]];
+  ["TS2 Extender and the Live link", "Live", () => openLiveGame()],
+  ["Game health", "Today", () => openPanel({kind: "today"})],
+  ["Start here", "Today", () => { store.set("startNew", true); store.set("startDone", false); openPanel({kind: "today"}); }],
+  ["Arrange Today", "Today", () => { openPanel({kind: "today"}); setTimeout(() => $("#dActions [data-today-arrange]")?.click(), 0); }]];
 /* Ctrl+K's Settings entries: each section of the Settings panel, by its id, plus a few other words people look for. */
 const FINDER_SETTINGS = [...SET_SECTIONS.filter(([id]) => id !== "setLive").map(([id, label]) => [label, id]), ["Look and colours", "setLook"], ["Text size", "setLook"],
   ["Shortcuts", "setShortcuts"], ["Daily copies of your data", "setData"]];
@@ -14524,7 +14531,10 @@ function finderItems(text) {
     out.push({label, where, run, key, kind, rank: !q ? 0 : i === 0 ? 0 : l.includes(" " + q) ? 1 : i >= 0 ? 2 : 3});
   };
   for (const b of document.querySelectorAll("#rail .rail-item, .top-tools .rail-icon")) {
-    if (b.hidden || b.closest("[hidden]") || getComputedStyle(b).display === "none") continue;   // tools the side bar hides
+    if (b.id === "moreBtn") continue;
+    // (Phase 5) a tool kept under More tools is still found here, and shows while it's open
+    const underMore = document.documentElement.hasAttribute("data-rail-simple") && !!b.closest("[data-more]");
+    if (b.hidden || b.closest("[hidden]") || (getComputedStyle(b).display === "none" && !underMore)) continue;   // tools the side bar hides
     const label = (b.querySelector(".lbl")?.textContent || b.getAttribute("aria-label") || "").trim();
     if (label) add(label, "Tool", () => b.click(), (keyOf(b.id) || "").toUpperCase(), "tool", b.dataset.also || "");
   }
