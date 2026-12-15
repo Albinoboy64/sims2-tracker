@@ -5,9 +5,15 @@ The exam (StudioBench.colours in the page) draws photo Sims of known colours und
 a labelled run reads real portraits whose colours were labelled by hand (a JSON file of {name: {"tone": [1],
 "hair": ["brown"], "eye": [...]}}, lists allowing either answer where a photo sits between two).
 
+Phase 4b adds two more: "set" scores StudioBench.colourSet on a labelled photo set with Monk skin tones (Google's Monk
+Skin Tone Examples), each variant on each half of the people (even and odd subject numbers: tune on one, judge on the
+other), well-lit and poorly lit apart; "variants" scores StudioBench.coloursVariants (the drawn exam, per variant).
+
 Usage:
   py tools/studio_colours.py exam <bench folder> <exam name> [<exam name>...]
   py tools/studio_colours.py real <bench folder> <labels.json> <run name> [<run name>...]
+  py tools/studio_colours.py set <bench folder> <run name>
+  py tools/studio_colours.py variants <bench folder> <run name>
 """
 import json
 import os
@@ -52,10 +58,97 @@ def real(folder, labels_path, names):
             print(f"  {k:5s} {right}/{n}")
 
 
+def monk_band(mst):
+    """The game's four tones against Monk's ten (as measured on 13 Dec 2026): 1-3 Light, 4-5, 6-7, 8-10 Dark."""
+    return 1 if mst <= 3 else 2 if mst <= 5 else 3 if mst <= 7 else 4
+
+
+def _lab(hexcode):
+    import math
+    if not hexcode:
+        return None
+    c = [int(hexcode[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    lin = [((v + 0.055) / 1.055) ** 2.4 if v > 0.04045 else v / 12.92 for v in c]
+    f = lambda t: math.cbrt(t) if t > 216 / 24389 else (24389 / 27 * t + 16) / 116
+    X = f((0.4124 * lin[0] + 0.3576 * lin[1] + 0.1805 * lin[2]) / 0.95047)
+    Y = f(0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2])
+    Z = f((0.0193 * lin[0] + 0.1192 * lin[1] + 0.9505 * lin[2]) / 1.08883)
+    return [116 * Y - 16, 500 * (X - Y), 200 * (Y - Z)]
+
+
+def _corr(xs, ys):
+    n = len(xs)
+    if n < 3:
+        return 0.0
+    mx, my = sum(xs) / n, sum(ys) / n
+    sx = sum((x - mx) ** 2 for x in xs) ** 0.5
+    sy = sum((y - my) ** 2 for y in ys) ** 0.5
+    return sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / (sx * sy) if sx and sy else 0.0
+
+
+def _set_rows(items, variant, pick=None):
+    rows = [x for x in items if x.get("v", {}).get(variant)]
+    return [x for x in rows if pick is None or pick(x)]
+
+
+def score_set(items, variant, pick=None):
+    """Tone right, within one, the correlation of Monk tone with the tone, each person's spread of skin colour (mean
+    CIE76 distance from their own mean), and the hair colour's steadiness (each person's share in their most common
+    reading)."""
+    rows = _set_rows(items, variant, pick)
+    if not rows:
+        return None
+    tone = [x["v"][variant]["tone"] for x in rows]
+    band = [monk_band(x["mst"]) for x in rows]
+    right = sum(t == b for t, b in zip(tone, band))
+    near = sum(abs(t - b) <= 1 for t, b in zip(tone, band))
+    by = {}
+    for x in rows:
+        by.setdefault(x["who"], []).append(x)
+    spreads, steady = [], []
+    for who, xs in by.items():
+        labs = [lab for lab in (_lab((x["v"][variant].get("codes") or {}).get("skin")) for x in xs) if lab]
+        if len(labs) >= 2:
+            m = [sum(c[i] for c in labs) / len(labs) for i in range(3)]
+            spreads.append(sum(sum((c[i] - m[i]) ** 2 for i in range(3)) ** 0.5 for c in labs) / len(labs))
+        hs = [x["v"][variant]["hair"] for x in xs]
+        if len(hs) >= 2:
+            steady.append(max(hs.count(h) for h in set(hs)) / len(hs))
+    return {"n": len(rows), "right": right / len(rows), "near": near / len(rows),
+            "corr": _corr([x["mst"] for x in rows], tone),
+            "spread": sum(spreads) / max(1, len(spreads)), "hair_steady": sum(steady) / max(1, len(steady)),
+            "white_seen": sum(1 for x in rows if x["v"][variant].get("white")) / len(rows)}
+
+
+def scored_set(folder, name):
+    items = [x for x in _load(folder, name)["items"] if "v" in x]
+    variants = sorted({k for x in items for k in x["v"]})
+    print(f"{name}: {len(items)} photos read")
+    for half, test in (("even", lambda x: int(x["who"]) % 2 == 0), ("odd", lambda x: int(x["who"]) % 2 == 1)):
+        for lit in ("w", "p"):
+            for v in variants:
+                r = score_set(items, v, lambda x: test(x) and x["lit"] == lit)
+                if r:
+                    print(f"  {half:4s} {'well lit' if lit == 'w' else 'poorly lit':10s} {v:10s} n {r['n']:3d}  right {r['right']:.2f}  within one {r['near']:.2f}"
+                          f"  corr {r['corr']:+.2f}  spread {r['spread']:5.1f}  hair steady {r['hair_steady']:.2f}  whites {r['white_seen']:.2f}")
+
+
+def scored_variants(folder, name):
+    items = [x for x in _load(folder, name)["items"] if "v" in x]
+    variants = sorted({k for x in items for k in x["v"]})
+    print(f"{name}: {len(items)} drawn Sims")
+    for v in variants:
+        print(f"  {v:12s} " + "  ".join(f"{k} {sum(x['v'][v][k] == x['spec'][k] for x in items) / len(items):.3f}" for k in KINDS))
+
+
 if __name__ == "__main__":
-    if len(sys.argv) < 4 or sys.argv[1] not in ("exam", "real"):
+    if len(sys.argv) < 4 or sys.argv[1] not in ("exam", "real", "set", "variants"):
         sys.exit(__doc__)
     if sys.argv[1] == "exam":
         exam(sys.argv[2], sys.argv[3:])
+    elif sys.argv[1] == "set":
+        scored_set(sys.argv[2], sys.argv[3])
+    elif sys.argv[1] == "variants":
+        scored_variants(sys.argv[2], sys.argv[3])
     else:
         real(sys.argv[2], sys.argv[3], sys.argv[4:])

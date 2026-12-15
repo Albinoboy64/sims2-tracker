@@ -736,6 +736,93 @@ window.StudioBench = (() => {
     const ok = k => out.filter(x => x.pick && x.pick[k] === x.spec[k]).length / Math.max(1, out.filter(x => x.pick).length);
     return {n: out.length, missed: out.filter(x => x.missed).length, tone: ok("tone"), eye: ok("eye"), hair: ok("hair")};
   }
+  // (Phase 4b) Labelled photos (o.list: [{pid: a picture kept by /api/studio/picture, who, mst, lit, pose}], such as
+  // Google's Monk Skin Tone Examples) read as the photo window reads them, once per variant (o.variants: {name: {ph:
+  // {StudioScene setter: value}}}), with each photo's face brightness, whole-picture brightness and eye span. Saved as
+  // bench/<o.name>.json; scored by tools/studio_colours.py set.
+  async function colourSet(o) {
+    Studio.here = true;
+    await Studio.scene({});
+    await until(() => window.StudioScene.state.open && window.StudioScene.state.scene, "the scene");
+    const SS = window.StudioScene, list = o.list;
+    const out = [], st = window.ColourSetState = {done: 0, all: list.length, err: null};
+    const lum = (px, o) => 0.299 * px[o] + 0.587 * px[o + 1] + 0.114 * px[o + 2];
+    for (const p of list.slice(o.from || 0, o.to || list.length)) {
+      try {
+        const blob = o.blob ? await o.blob(p) : await (await fetch("/api/studio/picture?id=" + p.pid)).blob();   // (o.blob: a set kept in the page, as Studio keeps only 30 loose pictures)
+        const bmp = await createImageBitmap(blob), k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height)), cv = document.createElement("canvas");
+        cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k); cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+        const F = (await SS.findFaces(cv))[0];
+        const rec = {pid: p.pid, who: p.who, mst: +p.mst, lit: p.lit, pose: p.pose};
+        if (!F) { out.push({...rec, missed: true}); st.done++; continue; }
+        const W = cv.width, H = cv.height, px = cv.getContext("2d").getImageData(0, 0, W, H).data;
+        const pts = F.L.slice(0, 468);
+        rec.light = +(pts.reduce((t, q) => t + lum(px, 4 * (Math.min(H - 1, Math.max(0, q.y * H | 0)) * W + Math.min(W - 1, Math.max(0, q.x * W | 0)))), 0) / pts.length).toFixed(1);
+        let s = 0, n = 0; for (let i = 0; i < px.length; i += 64) { s += lum(px, i); n++; } rec.frame = +(s / n).toFixed(1);
+        rec.span = +Math.hypot((F.L[263].x - F.L[33].x) * W, (F.L[263].y - F.L[33].y) * H).toFixed(1);
+        rec.v = {};
+        for (const [name, set] of Object.entries(o.variants)) {
+          for (const [key, val] of Object.entries(set.ph || {})) SS[key] = val;
+          try {
+            const ref = set.ref ? set.ref(cv, F) : null;
+            const c = await SS.photoColours(cv, F.L, null, ref ? {ref} : {});
+            rec.v[name] = {tone: c.tone, eye: c.eye, hair: c.grey ? "grey" : c.hair, codes: c.codes, hairUsed: c.raw.hairUsed, hairGap: c.raw.hairGap, white: !!c.codes?.evened, ...(set.extra ? set.extra(c) : {})};
+          } finally { for (const key of Object.keys(set.ph || {})) if (!/Table$/.test(key)) SS[key] = undefined; }
+        }
+        out.push(rec);
+      } catch (e) { out.push({pid: p.pid, error: String(e)}); }
+      st.done++;
+    }
+    await fetch("/api/studio/bench", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({name: o.name, data: JSON.stringify({name: o.name, at: new Date().toISOString(), items: out})})});
+    st.finished = true;
+    return out.length;
+  }
+  // (Phase 4b) The colour exam (as colours above) read under each variant: o.hard widens the light, o.side lights
+  // the drawn face from a random side; a variant with ref: true is given the background's corner (grey before the
+  // light) as the clicked white or grey. Saved as bench/<o.name>.json; scored by tools/studio_colours.py variants.
+  async function coloursVariants(o) {
+    Studio.here = true;
+    await Studio.scene({});
+    const SS = window.StudioScene, S = SS.state;
+    await until(() => S.open && S.scene, "the scene");
+    let seed = o.seed || 4242;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const gauss = () => Math.sqrt(-2 * Math.log(Math.max(1e-9, rnd()))) * Math.cos(2 * Math.PI * rnd());
+    const hood = S.scene.hood, names = Object.keys((await (await fetch("/api/studio/photo/sliders.json")).json()).sliders || {}).filter(n => /^uumod/.test(n));
+    const out = [], st = window.ColourSetState = {done: 0};
+    for (let t = 0; t < (o.n || 40); t++) {
+      const elder = rnd() < 0.15, sex = rnd() < 0.5 ? "m" : "f";
+      const spec = {name: "", sex, fit: Object.fromEntries(names.map(n => [n, +Math.max(-1, Math.min(1, 0.25 * gauss())).toFixed(3)])), tone: 1 + Math.floor(rnd() * 4),
+                    eye: ["dkbrown", "dkblue", "ltblue", "green", "gray"][Math.floor(rnd() * 5)], brow: "combed", hair: ["black", "brown", "blond", "red"][Math.floor(rnd() * 4)], v: 2};
+      const got = await (await fetch(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(hood)}${elder ? "&age=Elder" : ""}&spec=${encodeURIComponent(JSON.stringify(spec))}`)).json();
+      if (!got?.face) continue;
+      const size = [512, 640, 720][t % 3], turn = rnd() < 0.5 ? [0.3 * (rnd() * 2 - 1), 0.12 * (rnd() * 2 - 1)] : null;
+      const side = o.side ? (rnd() * 2 - 1) * 0.7 : null;
+      const cv = (await SS.drawHead(got.face, size, {hair: true, ...(turn ? {turn} : {}), ...(side !== null ? {light: {dir: [side, 0.8, 0.35], key: [0.6, 0.6, 0.6], amb: [0.45, 0.45, 0.45]}} : {})})).cv;
+      const light = o.hard ? {b: 0.45 + 1.05 * rnd(), warm: (rnd() * 2 - 1) * 0.3} : {b: 0.6 + 0.7 * rnd(), warm: (rnd() * 2 - 1) * 0.15};
+      const g = cv.getContext("2d"), im = g.getImageData(0, 0, cv.width, cv.height), d = im.data, k = [light.b * (1 + light.warm), light.b, light.b * (1 - light.warm)];
+      for (let i = 0; i < d.length; i += 4) { d[i] = Math.min(255, d[i] * k[0]); d[i + 1] = Math.min(255, d[i + 1] * k[1]); d[i + 2] = Math.min(255, d[i + 2] * k[2]); }
+      g.putImageData(im, 0, 0);
+      const img = new Image(); img.src = cv.toDataURL("image/jpeg", 0.9); await img.decode();
+      const c2 = document.createElement("canvas"); c2.width = img.width; c2.height = img.height; c2.getContext("2d").drawImage(img, 0, 0);
+      const F = (await SS.findFaces(c2))[0];
+      const truth = {tone: spec.tone, eye: spec.eye, hair: elder ? "grey" : spec.hair, sex};
+      if (!F) { out.push({spec: truth, missed: true}); continue; }
+      const corner = (() => { const p = c2.getContext("2d").getImageData(4, 4, 12, 12).data, s = [0, 0, 0]; for (let i = 0; i < p.length; i += 4) for (let c = 0; c < 3; c++) s[c] += p[i + c]; return s.map(v => v / (p.length / 4) / 255); })();
+      const rec = {spec: truth, elder, light, side, v: {}};
+      for (const [name, set] of Object.entries(o.variants)) {
+        for (const [key, val] of Object.entries(set.ph || {})) SS[key] = val;
+        try {
+          const c = await SS.photoColours(c2, F.L, null, {...(set.ref ? {ref: corner} : {}), sex, age: elder ? "Elder" : "Adult"});
+          rec.v[name] = {tone: c.tone, eye: c.eye, hair: c.grey ? "grey" : c.hair, hairMid: c.raw.hairMid, hairLo: c.raw.hairLo, lit: c.raw.lit, white: !!c.raw.areas && !!c.codes?.evened};
+        } finally { for (const key of Object.keys(set.ph || {})) if (!/Table$/.test(key)) SS[key] = undefined; }
+      }
+      out.push(rec); st.done++;
+    }
+    await fetch("/api/studio/bench", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({name: o.name, data: JSON.stringify({name: o.name, items: out})})});
+    st.finished = true;
+    return out.length;
+  }
   // (0.70, B7) Make-up as Studio draws it: a plain photo Sim (o.sex, default female) at each skin tone, bare and with
   // each of the game's make-up items in turn, through a JPEG, its lip, eyelid and cheek colours read as the photo
   // dialog reads a photo's (makeupColours). Saved as bench/<o.name>.json for the suggestion's table.
@@ -972,5 +1059,5 @@ window.StudioBench = (() => {
     if (o.name) try { await post(o.name, {name: o.name, at: new Date().toISOString(), hood, shift, sims: out.map(r => ({...r, pics: undefined}))}); } catch (e) { console.warn(e.message); }
     return out;
   }
-  return {run, scene, frames, sheet, compare, wobble, soak, shots, same, golden, faceGap, details, photos, truth, hairs, outfitsExam, marksExam, halfOf, pointsData, colours, makeupSeen, beardSeen, exprExam, portraitPoses, portraitMask};
+  return {run, scene, frames, sheet, compare, wobble, soak, shots, same, golden, faceGap, details, photos, truth, hairs, outfitsExam, marksExam, halfOf, pointsData, colours, colourSet, coloursVariants, makeupSeen, beardSeen, exprExam, portraitPoses, portraitMask};
 })();

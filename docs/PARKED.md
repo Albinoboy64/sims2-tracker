@@ -15,6 +15,12 @@ Everything waiting here went out in 7.84 to 7.92 (13 Dec 2026).
   - "Custom content you add, set aside or make shows in 3D faces and Studio straight away (it could take two minutes)."
 - Fixes:
   - "Sharing an item you made for the game works again, and Export all includes the record of what you made."
+- Phase 4b, colour reading:
+  - "Create a Sim: with several photos, the colours come from the best-lit one."
+  - "Create a Sim: hair colour is read from the hair's middle tones, past shine and shadow."
+  - "Create a Sim: the Colours tab shows the photo's cheek, hair and eye beside the colours chosen."
+  - "Create a Sim: click something white or grey in the photo to even the light for hair and eyes."
+  - "Create a Sim: says when none of the game's hair colours is close, and points to Hair in the photo's colour."
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -172,8 +178,11 @@ None waiting.
   less is built (`PHOTO_MORE_Q`, off) and could be measured on the same sets if downloaded again.
 - **Light colour from the photo (13 Dec 2026):** taking the light's colour from the skin's shine was measured on 367
   Monk photos and left off: it made well-lit photos less steady (STAGE_LEDGER). A warm-lit light face can still read
-  a tone too dark. Something that knows the light better (a white or grey card in the photo, or a second photo in
-  daylight) would be the next thing to try.
+  a tone too dark. Since Phase 4b (15 Dec 2026) the best-lit of several photos leads the colours, and a clicked white
+  or grey evens the hair and eyes. Still open: the skin under a clicked white (evening it too made tones worse on the
+  drawn exam) and the game's tones drawn lit like the photo (`PHOTO_LIT_TONES`, built and off: it moved 9 of 367 Monk
+  photos and nothing on the held-back half, as it needs the whites of the eyes to know the light). Real photos with a
+  grey card in them, labelled for skin tone, would settle both (STAGE_LEDGER, Phase 4b group 1).
 - **Hairstyle from several photos (13 Dec 2026):** turned photos are now laid on hairstyles turned the same way
   (bench only). Searching a face-on and a turned picture together found the style no more often than face on alone
   (STAGE_LEDGER), so the photo window still searches one photo. It may help custom hair made from a photo later; each

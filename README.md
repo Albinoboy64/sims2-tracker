@@ -1025,6 +1025,11 @@ Studio sets Sex from the face when it's clear (change it if it's wrong), and an
 extra photo that is blurred, dim, small or smiling says so on its card, as it
 helps less. A hair colour made with **Hair in the photo's colour** is
 worn by their Sim as soon as it's made.
+Colours come from the best-lit of the photos. The **Colours** tab shows the
+photo's cheek, hair and eye beside the colours chosen for them, and says when
+none of the game's four hair colours is close. **Click something white or
+grey** in the photo (a wall, paper or a grey card) to even the light for the
+hair and eyes.
 
 **Videos** puts your own video together, as a video editing program does. In
 Scene, **Save picture** then **Add to my video** turns the timeline, what's
@@ -1175,8 +1180,11 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 
 - **Skin tone from photos in coloured light:** Create a Sim reads the skin as
   the photo shows it, so a light face in warm indoor light can come out a tone
-  too dark, and a dark face lit hard against black a tone too light. Choose the
-  tone yourself if it looks wrong; a photo in daylight reads best.
+  too dark, and a dark face lit hard against black a tone too light. With
+  several photos the best-lit one is used, and the Colours tab shows the photo's
+  cheek beside the tone chosen; choose the tone yourself if it looks wrong. A
+  white or grey you click evens the hair and eyes, not the skin (it made skin
+  tones worse when measured).
 
 - **Custom colours on photo Sims put in the game:** a photo Sim with a custom
   skin, eye or hair colour or custom make-up is saved into the game's

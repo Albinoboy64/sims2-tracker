@@ -4427,6 +4427,12 @@
           const tx = Math.max(0, Math.min(tex.w - 1, Math.floor(u * tex.w))), ty = Math.max(0, Math.min(tex.h - 1, Math.floor((opts.vflip ? 1 - vv : vv) * tex.h))), ti = 4 * (ty * tex.w + tx);
           r = tex.rgba[ti]; gg = tex.rgba[ti + 1]; bb = tex.rgba[ti + 2];
         }
+        if (opts.light && N) {   // (Phase 4b: lit as a photo is, from opts.light's side, in its colours)
+          const Lt = opts.light, nx = w0 * N[3 * a] + w1 * N[3 * b] + w2 * N[3 * c], ny = flip * (w0 * N[3 * a + 1] + w1 * N[3 * b + 1] + w2 * N[3 * c + 1]), nz = w0 * N[3 * a + 2] + w1 * N[3 * b + 2] + w2 * N[3 * c + 2];
+          const nl = Math.hypot(nx, ny, nz) || 1, d = Math.max(0, (flip * nx * Lt.dir[0] + ny * Lt.dir[1] + nz * Lt.dir[2]) / nl);
+          D[4 * o] = r * (Lt.amb[0] + Lt.key[0] * d); D[4 * o + 1] = gg * (Lt.amb[1] + Lt.key[1] * d); D[4 * o + 2] = bb * (Lt.amb[2] + Lt.key[2] * d);
+          continue;
+        }
         const lit = N ? 0.55 + 0.45 * Math.max(0, flip * (w0 * N[3 * a + 1] + w1 * N[3 * b + 1] + w2 * N[3 * c + 1])) : 1;
         D[4 * o] = r * lit; D[4 * o + 1] = gg * lit; D[4 * o + 2] = bb * lit;
       }
@@ -5143,13 +5149,55 @@
       + list.map((m, i) => `<label class="sc-check"><input type="checkbox" id="scPhMark-${i}"${m.off ? "" : " checked"}> ${esc(markName(m))}</label>`).join("")
       + (ph.L && find ? `<div class="sc-tools"><button type="button" class="btn small" id="scPhMarksFind" title="Looks for moles, freckles, scars and birthmarks in the photo"${ph.finding ? " disabled" : ""}>${list.length || ph.marksLooked ? "Find skin marks again" : "Find skin marks"}</button></div>` : "") + `</div>`;
   }
+  // (Phase 4b, item 23) The photo's cheek, hair and eye beside the colours chosen for them, to check before saving;
+  // with (item 21) a click on something white or grey to even the light, and (item 24) a note when none of the game's
+  // four hair colours is close to the photo's
+  const HAIR_FAR = 19;   // (CIE76 from the nearest of the game's four, middle tones: the tuning exam's 95th percentile, 18.9; 17.4 held back; 7% of Monk photos)
+  function fromLab([L, a, b]) {
+    const fy = (L + 16) / 116, fx = fy + a / 500, fz = fy - b / 200, inv = t => t ** 3 > 216 / 24389 ? t ** 3 : (116 * t - 16) / (24389 / 27);
+    const X = inv(fx) * 0.95047, Y = inv(fy), Z = inv(fz) * 1.08883;
+    const r = 3.2406 * X - 1.5372 * Y - 0.4986 * Z, g = -0.9689 * X + 1.8758 * Y + 0.0415 * Z, bl = 0.0557 * X - 0.204 * Y + 1.057 * Z;
+    const gam = v => { v = Math.max(0, Math.min(1, v)); return Math.round(255 * (v > 0.0031308 ? 1.055 * v ** (1 / 2.4) - 0.055 : 12.92 * v)); };
+    return "#" + [r, g, bl].map(v => gam(v).toString(16).padStart(2, "0")).join("");
+  }
+  function chosenColours(sp, cu) {
+    const rgbHex = c => c && "#" + c.slice(0, 3).map(v => Math.round(v).toString(16).padStart(2, "0")).join("");
+    const sk = sp.skin && cu?.skin?.find(x => x.id === sp.skin), ey = sp.eyeg && cu?.eye?.find(x => x.id === sp.eyeg), hr = sp.hairg && cu?.hair?.find(x => x.id === sp.hairg);
+    const htab = (PH.hairMid ?? PHOTO_HAIR_MID) ? GAME_HAIR_LAB_MID : GAME_HAIR_LAB;
+    return {cheek: rgbHex(sk?.rgb) || (AREA_SKIN_LAB[sp.tone] && fromLab(AREA_SKIN_LAB[sp.tone])),
+            hair: rgbHex(hr?.rgb) || (htab[sp.hair] && fromLab(htab[sp.hair])),
+            eye: rgbHex(ey?.rgb) || (AREA_EYE_LAB[sp.eye] && fromLab(AREA_EYE_LAB[sp.eye]))};
+  }
+  function colourCheckHtml(ph, sp, cu) {
+    const ch = chosenColours(sp, cu), sw = c => `<span class="sc-phsw" style="background:${c}"></span>`;
+    const rows = [["cheek", "Cheek"], ["hair", "Hair"], ["eye", "Eye"]].filter(([k]) => ch[k]).map(([k, t]) =>
+      `<div class="sc-phcc"><canvas data-ph-crop="${k}" width="40" height="40" aria-hidden="true"></canvas>${sw(ch[k])}<span>${t}</span></div>`).join("");
+    const far = ph.hairGap > HAIR_FAR && !sp.hairg && !ph.age?.startsWith("Elder");
+    return `<div class="sc-phccs" role="group" aria-label="The photo beside the colours chosen"><p class="hint">The photo (left) beside the colour chosen (right). Light in the photo can make them look different.</p><div class="sc-phccrow">${rows}</div>`
+      + `<div class="sc-tools">${ph.refPick ? `<span class="hint" aria-live="polite">Click something white or grey in the photo.</span><button type="button" class="btn small" id="scPhRefNo">Cancel</button>`
+        : `<button type="button" class="btn small" id="scPhRef" title="Evens the photo's light, for truer colours">Click something white or grey</button>`
+          + (ph.ref ? `<button type="button" class="btn small" id="scPhRefOff" title="Reads the colours without it">Forget the white point</button>` : "")}</div>`
+      + (far ? `<p class="hint sc-phfar">None of the game's four hair colours is close to the photo's. Save, then use <strong>Hair in the photo's colour</strong> under In the game to make it.</p>` : "")
+      + `</div>`;
+  }
+  function drawColourCrops(box, ph) {
+    const src = ph.leadSrc || ph.src, L = ph.leadL || ph.L;
+    if (!src || !L) return;
+    const W = src.width, H = src.height, P = k => [L[k].x * W, L[k].y * H], face = Math.hypot(P(10)[0] - P(152)[0], P(10)[1] - P(152)[1]);
+    const ir = L.length > 471 ? Math.hypot(P(469)[0] - P(471)[0], P(469)[1] - P(471)[1]) / 2 : face * 0.02;
+    const at = {cheek: [...P(205), face * 0.06], hair: [P(10)[0], P(10)[1] - face * 0.14, face * 0.07], eye: [...(L.length > 468 ? P(468) : P(159)), Math.max(2, ir * 1.3)]};
+    for (const c of box.querySelectorAll("[data-ph-crop]")) {
+      const [x, y, r] = at[c.dataset.phCrop] || [], g = c.getContext("2d");
+      if (r) g.drawImage(src, x - r, y - r, 2 * r, 2 * r, 0, 0, c.width, c.height);
+    }
+  }
   function photoCheckHtml(ph) {
     const rows = (ph.check || []).map((c, i) => `<label class="sc-check"><input type="checkbox" id="scPhCheck-${i}" checked> ${esc(c.what)}: ${esc(c.before)} → ${esc(c.after)}</label>`).join("");
     return `<div class="sc-tools"><button type="button" class="btn small" id="scPhCheck" title="Looks again at hairstyles, clothes, colours and make-up available now"${ph.finding ? " disabled" : ""}>Check for closer matches</button>`
       + (ph.checkUndo ? `<button type="button" class="btn small" id="scPhCheckBack">Put back</button>` : "") + `</div>`
       + (rows ? `<div class="sc-phcheck"><p class="hint">Before → after. Untick any to leave as it is.</p>${rows}<div class="sc-tools"><button type="button" class="btn small primary" id="scPhCheckUse">Use the ticked ones</button><button type="button" class="btn small" id="scPhCheckNo">Keep as they are</button></div></div>` : "");
   }
-  async function photoColours(cv, L, custom = null) {
+  async function photoColours(cv, L, custom = null, opts = {}) {
     const g = cv.getContext("2d"), W = cv.width, H = cv.height;
     const at = (x, y, r) => {
       const x0 = Math.max(0, Math.round(x - r)), y0 = Math.max(0, Math.round(y - r)), w = Math.max(1, Math.min(W - x0, Math.round(2 * r))), h = Math.max(1, Math.min(H - y0, Math.round(2 * r)));
@@ -5161,7 +5209,7 @@
     const lum = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
     const skin = [50, 280, 151].map(k => at(...P(k), face * 0.03)).reduce((s, c) => s.map((v, i) => v + c[i] / 3), [0, 0, 0]);
     const top = P(10);
-    let hc = at(top[0], top[1] - face * 0.12, face * 0.04), from = "spots", hairLo = null, skinSeg = null, areas = null;
+    let hc = at(top[0], top[1] - face * 0.12, face * 0.04), from = "spots", hairLo = null, hairMid = null, skinSeg = null, areas = null;
     try {
       const seg = await segModel(), res = seg.segment(cv), mk = res.categoryMask;
       try {
@@ -5184,6 +5232,8 @@
         if (hr) { hc = hr; from = "segmenter"; }
         // (0.69, B10 measuring) the hair's darker half, past the shine, and the face's skin as the segmenter finds it
         hairLo = pick(x0 - 0.6 * fw, y0 - 0.6 * (y1 - y0), x1 + 0.6 * fw, y1 + 0.4 * (y1 - y0), 1, 0.2, 0.5);
+        // (Phase 4b, item 25) the hair's middle tones, past both shadow and shine
+        hairMid = pick(x0 - 0.6 * fw, y0 - 0.6 * (y1 - y0), x1 + 0.6 * fw, y1 + 0.4 * (y1 - y0), 1, PH.hairMidLo ?? HAIR_MID[0], PH.hairMidHi ?? HAIR_MID[1]);
         skinSeg = pick(x0, y0, x1, y1, 3, 0.3, 0.7);
         areas = colourAreas(px, W, H, P, face, L, (x, y) => cls[Math.min(MH - 1, Math.floor(y * MH / H)) * MW + Math.min(MW - 1, Math.floor(x * MW / W))]);
       } finally { mk?.close?.(); res?.close?.(); }
@@ -5213,11 +5263,12 @@
     // seen clearly (brighter than the skin and nearly colourless: a smile or an eyelid hides them in most photos)
     const near = (f, C, wl = 0.3) => Object.keys(C).reduce((b, k) => { const c = C[k], d = wl * (f[0] - c[0]) ** 2 + (f[1] - c[1]) ** 2 + (f[2] - c[2]) ** 2; return d < b[1] ? [k, d] : b; }, ["", Infinity])[0];
     const gameCols = PH.gameColours ?? PHOTO_GAME_COLOURS;   // (the bench can set the old rule back, to compare)
-    if (gameCols && hairLo) {
-      const h = near(toLab(hairLo), GAME_HAIR_LAB);
-      grey = h === "grey";
-      hair = grey ? near(toLab(hairLo), Object.fromEntries(Object.entries(GAME_HAIR_LAB).filter(([k]) => k !== "grey"))) : h;
-    }
+    // (Phase 4b, item 25) the hair from its middle tones (HAIR_MID) against the game's read the same way, or from its
+    // darker half as before (PH.hairMid, measuring)
+    const midHair = (PH.hairMid ?? PHOTO_HAIR_MID) && hairMid, HTAB = midHair ? GAME_HAIR_LAB_MID : GAME_HAIR_LAB;
+    let hairC = midHair ? hairMid : hairLo;
+    const hairPick = () => { const h = near(toLab(hairC), HTAB); grey = h === "grey"; hair = grey ? near(toLab(hairC), Object.fromEntries(Object.entries(HTAB).filter(([k]) => k !== "grey"))) : h; };
+    if (gameCols && hairC) hairPick();
     if ((PH.gameSkin ?? PHOTO_GAME_SKIN) && skinSeg) {   // (off: see PHOTO_GAME_SKIN)
       const lw = white && toLab(white), lk = toLab(skinSeg), even = lw && lw[0] >= lk[0] && Math.hypot(lw[1], lw[2]) <= 10;
       tone = +near(even ? toLab(skinSeg.map((v, i) => v / Math.max(0.05, white[i]) * 0.8)) : lk, even ? GAME_SKIN_LAB_EVEN : GAME_SKIN_LAB);
@@ -5225,19 +5276,24 @@
     // (0.69b) the area reader: skin, eyes and the whites of the eyes read area by area (colourAreas), the light evened
     // by the whites when they're seen clearly, each matched to the game's own as Studio draws them; and each read
     // colour given as a colour code
-    const ac = areas && areaColours(areas);
-    if (ac?.cast && hairLo) {   // (13 Dec 2026: the hair under the same light as the skin, evened the same way)
+    const ac = areas && areaColours(areas, opts.ref);
+    let litRead = null;
+    if (ac?.cast && hairC) {   // (13 Dec 2026: the hair under the same light as the skin, evened the same way; Phase 4b: or by the clicked white or grey)
       const lin = v => v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92, gam = v => { v = Math.max(0, Math.min(1, v)); return v > 0.0031308 ? 1.055 * v ** (1 / 2.4) - 0.055 : 12.92 * v; };
-      const y = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], l0 = hairLo.slice(0, 3).map(lin), t = l0.map((v, i) => v / ac.cast[i]), k = y(t) > 0 ? y(l0) / y(t) : 1;
-      hairLo = t.map(v => gam(v * k)).concat(hairLo.slice(3));
-      if (gameCols) { const h = near(toLab(hairLo), GAME_HAIR_LAB); grey = h === "grey"; hair = grey ? near(toLab(hairLo), Object.fromEntries(Object.entries(GAME_HAIR_LAB).filter(([q]) => q !== "grey"))) : h; }
+      const y = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], l0 = hairC.slice(0, 3).map(lin), t = l0.map((v, i) => v / ac.cast[i]), k = y(t) > 0 ? y(l0) / y(t) : 1;
+      hairC = t.map(v => gam(v * k)).concat(hairC.slice(3));
+      if (gameCols) hairPick();
     }
     if (ac) {
       if (ac.skin && (PH.areaSkin ?? PHOTO_AREA_SKIN)) tone = +near(toLab(ac.skin), AREA_SKIN_LAB);
+      if ((PH.litTones ?? PHOTO_LIT_TONES) && ac.white) {   // (Phase 4b, item 20: the tones lit like the photo)
+        const lt = litTone(await litTones(opts.sex || "f", opts.age === "Elder" ? "Elder" : opts.age || "Adult"), areas, ac.white, ac.byRef ? opts.ref : null);
+        if (lt) { tone = lt.tone; litRead = lt; }
+      }
       if (ac.eye && (PH.areaEyes ?? PHOTO_AREA_EYES)) eye = ac.irisL < 12 ? "dkbrown" : near(toLab(ac.eye), AREA_EYE_LAB, 1);   // (too dark to tell: dark brown)
     }
     const hex = c => c && "#" + c.slice(0, 3).map(v => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, "0")).join("");
-    const codes = ac ? {skin: hex(ac.skin), eye: hex(ac.eye), hair: hex(hairLo || hc), evened: ac.evened} : null;
+    const codes = ac ? {skin: hex(ac.skin), eye: hex(ac.eye), hair: hex(hairC || hc), evened: ac.evened, ...(ac.byRef ? {ref: true} : {})} : null;
     const r3 = c => c && c.map(v => +v.toFixed(3));
     // (Phase 2, 2.1) a custom skin, eye or hair colour when one is clearly nearer the photo than the game's (custom: the
     // photo Sim's custom table, given by the caller)
@@ -5247,13 +5303,13 @@
       if (sk) { cus.skin = sk.id; tone = sk.tone; }
       const ey = ac?.eye && ac.irisL >= 12 && customColour(toLab(ac.eye), custom.eye, custom.game?.eye, AREA_EYE_LAB, "eye", eye);
       if (ey) { cus.eyeg = ey.id; eye = ey.eye; }
-      const hr = hairLo && !grey && customColour(toLab(hairLo), custom.hair, custom.game?.hair, GAME_HAIR_LAB, "hair", hair);
+      const hr = hairC && !grey && customColour(toLab(hairC), custom.hair, custom.game?.hair, HTAB, "hair", hair);
       if (hr) { cus.hairg = hr.id; hair = hr.hair; }
     }
     const look = {v: 1, ...(ac?.cast ? {cast: ac.cast} : {}),   // (13 Dec 2026: kept with the Sim, for things made to the photo later)
       ...(areas?.skin ? {skin: Object.fromEntries(Object.entries(areas.skin).filter(([, c]) => c && c[3] >= 20).map(([k, c]) => [k, hex(c)]))} : {})};
     return {tone, eye, hair, grey, codes, look, custom: cus,
-      raw: {skin: +ls.toFixed(3), hairLab: [hl, hcr, hh].map(v => +v.toFixed(1)), eye: r3(ec), from, skinRgb: r3(skin), hairRgb: r3(hc), white: r3(white), hairLo: r3(hairLo), skinSeg: r3(skinSeg), areas}};
+      raw: {skin: +ls.toFixed(3), hairLab: [hl, hcr, hh].map(v => +v.toFixed(1)), eye: r3(ec), from, skinRgb: r3(skin), hairRgb: r3(hc), white: r3(white), hairLo: r3(hairLo), hairMid: r3(hairMid), hairUsed: r3(hairC), lit: litRead, skinSeg: r3(skinSeg), areas, hairGap: hairC ? +Math.sqrt(Object.values(HTAB).reduce((b, c) => Math.min(b, (toLab(hairC)[0] - c[0]) ** 2 + (toLab(hairC)[1] - c[1]) ** 2 + (toLab(hairC)[2] - c[2]) ** 2), Infinity)).toFixed(1) : null}};
   }
   // (0.69b) The photo's colours area by area, as a colour checker reads a face: the skin in nine areas (forehead,
   // each side of it, under each eye, each cheek, the nose's bridge and the chin), each only where the segmenter
@@ -5278,9 +5334,24 @@
   // not 26%) but made well-lit ones worse (each person's skin varying 14.2 across their photos, not 9.8; the tone's
   // match to their Monk tone 0.29, not 0.37), and the gap between the same face in good and poor light stayed 31. Off.
   const PHOTO_SHINE_WB = false;
+  // (Phase 4b, item 21) what a clicked white or grey evens: "hairEyes" (the hair and eyes, by its colour), "cast" (the
+  // skin too) or "white" (taken as white, brightness and all)
+  const PHOTO_REF_MODE = "hairEyes";
+  // (Phase 4b, item 25) hair read from its middle tones (between these brightness fractions, past shadow and shine),
+  // matched to the game's four read the same way (GAME_HAIR_LAB_MID: the colour exam's means, 240 drawn Sims, seed 4242).
+  // On the held-back exam (seed 777) 223 of 233 right against 222 for the darker half; on 367 Monk photos each person's
+  // hair read the same in more of their photos (held-back half: well lit 0.85, not 0.77; poorly lit 0.78, not 0.74)
+  const PHOTO_HAIR_MID = true, HAIR_MID = [0.3, 0.7];
+  // (Phase 4b, item 22) with several photos, the colours are read from the best lit (its face's brightness, photoQuality's
+  // light, 0-255) unless the first is within LEAD_MARGIN of it. Measured on 367 Monk photos (STAGE_LEDGER): the brighter
+  // face was the well-lit photo in 95% of a person's mixed pairs; on the held-back half's pairs the tone was right 25%
+  // (not 21%) and within one 67% (not 57%)
+  const PHOTO_COLOUR_LEAD = true, LEAD_MARGIN = 20;
+  const leadScore = q => q ? q.light : -1;
+  let GAME_HAIR_LAB_MID = {black: [7.1, 0.2, 0.0], blond: [43.2, 4.2, 23.6], brown: [11.4, 7.0, 7.1], grey: [49.3, 1.7, -0.1], red: [18.7, 22.3, 24.3]};
   const AREA_SKIN_LAB = {1: [72.0, 10.4, 19.7], 2: [64.7, 11.1, 22.1], 3: [57.0, 11.6, 24.6], 4: [37.4, 10.4, 24.3]};
   const AREA_EYE_LAB = {dkblue: [31.5, 3.2, -18.7], dkbrown: [35.0, 9.1, 12.0], gray: [50.0, 0, -6.6], green: [39.1, -24.1, 8.2], ltblue: [43.3, 1.7, -23.6]};
-  function areaColours(a) {
+  function areaColours(a, ref = null) {
     const lin = v => v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92, gam = v => { v = Math.max(0, Math.min(1, v)); return v > 0.0031308 ? 1.055 * v ** (1 / 2.4) - 0.055 : 12.92 * v; };
     const med = xs => { const s = [...xs].sort((p, q) => p - q); return s[s.length >> 1]; };
     const mid = vs => [0, 1, 2].map(i => med(vs.map(v => v[i])));
@@ -5294,10 +5365,24 @@
     const sc = (a.sclera || []).filter(v => v && v[3] >= 15);
     let white = sc.length ? mid(sc) : null;
     if (white) { const w = toLab(white); if (Math.hypot(w[1], w[2]) > 12 || w[0] < Math.max(50, sk.length ? toLab(mid(sk))[0] : 0)) white = null; }
+    // (Phase 4b, item 21) something white or grey the player clicked in the photo: its colour is the light's colour, so
+    // it's taken out of every colour, the brightness kept ("cast"); or, measuring (PH.refMode "white"), it's taken as
+    // white and stands for the whites of the eyes, brightness and all
+    const clearWhite = white;   // (the whites of the eyes when seen clearly, for the tones lit like the photo)
+    let byRef = false;
+    if (ref && ref.length >= 3 && Math.max(ref[0], ref[1], ref[2]) > 0.04) {
+      byRef = true;
+      if ((PH.refMode ?? PHOTO_REF_MODE) === "white") white = ref.slice(0, 3);
+    }
     // (13 Dec 2026) with no clear whites, the light's colour from the skin's shine (PH.shineWB, measuring): the shine
     // less the skin's own colour, in linear light, as a colour cast; each channel then divided by it, the brightness kept
     let cast = null;
-    if (!white && skin && (PH.shineWB ?? PHOTO_SHINE_WB)) {
+    const refMode = PH.refMode ?? PHOTO_REF_MODE;
+    if (byRef && (refMode === "cast" || refMode === "hairEyes")) {
+      const rl = ref.slice(0, 3).map(lin), y = 0.2126 * rl[0] + 0.7152 * rl[1] + 0.0722 * rl[2];
+      if (y > 1e-4) cast = rl.map(v => Math.min(2.5, Math.max(0.4, v / y)));
+      if (refMode === "cast") white = null;
+    } else if (!white && skin && (PH.shineWB ?? PHOTO_SHINE_WB)) {
       const sh = Object.values(a.shine || {}).filter(v => v && v[3] >= 3);
       if (sh.length >= 3) {
         const d = [0, 1, 2].map(i => Math.max(0, med(sh.map(v => lin(v[i]))) - lin(skin[i])));
@@ -5308,11 +5393,12 @@
         }
       }
     }
-    const even = c => c && (white ? c.map((v, i) => gam(lin(v) / Math.max(1e-3, lin(white[i])) * lin(0.8)))
+    const even = (c, useWhite = true) => c && (white && useWhite ? c.map((v, i) => gam(lin(v) / Math.max(1e-3, lin(white[i])) * lin(0.8)))
       : cast ? (() => { const y0 = 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]), t = c.map((v, i) => lin(v) / cast[i]), y1 = 0.2126 * t[0] + 0.7152 * t[1] + 0.0722 * t[2];
           return t.map(v => gam(v * (y1 > 0 ? y0 / y1 : 1))); })() : c);
     const ir = (a.iris || []).filter(v => v && v[3] >= 15), iris = ir.length ? mid(ir) : null;
-    return {skin: even(skin), eye: even(iris), irisL: iris ? toLab(iris)[0] : null, evened: !!white, cast: cast && cast.map(v => +v.toFixed(3))};
+    const hairEyes = byRef && refMode === "hairEyes";   // (the skin read as without it: by the whites of the eyes, if seen; the eyes by the clicked colour)
+    return {skin: hairEyes ? (white ? even(skin) : skin) : even(skin), eye: hairEyes ? even(iris, false) : even(iris), irisL: iris ? toLab(iris)[0] : null, evened: !!white && !byRef, byRef, white: clearWhite, cast: cast && cast.map(v => +v.toFixed(3))};
   }
   // (0.70, B7) Make-up's places on a face, read as colourAreas reads skin: the lips (inside their outline, outside the
   // mouth's opening), each upper eyelid (between the lid's line and halfway to the brow) and each cheek's apple, each
@@ -5490,6 +5576,67 @@
     return {skin, iris, sclera, wp, bg, shine};
   }
   const HAIR_LAB = {black: 22, redC: 25, blondL: 55};
+  // (Phase 4b, item 20) The skin tone matched under the photo's own light. The game's four tones are drawn on the
+  // average face (cached per sex and age) lit from straight ahead and from either side, each read area by area as the
+  // photo is (colourAreas), and the whites of the eyes with them. The photo's light (its colour and brightness) is taken
+  // from the whites of the eyes when they're seen clearly, with the colour from a clicked white or grey when there is
+  // one; each tone and side is lit by it and compared with the photo area by area (CIE76), and the nearest wins.
+  // Without a clear reference the light can't be told from the skin, so the area reader's pick stands.
+  const PHOTO_LIT_TONES = false;
+  const LIT_SIDES = [-0.6, 0, 0.6];
+  const LIT = new Map();
+  async function litTones(sex, age) {
+    const k = `${S.scene?.hood || ""}|${sex}|${age}`;
+    if (LIT.has(k)) return LIT.get(k);
+    const job = (async () => {
+      const out = {};
+      let L = null;
+      for (const tone of [1, 2, 3, 4]) {
+        const spec = {name: "", sex, fit: {}, tone, eye: "gray", brow: "combed", hair: "brown", v: 2};
+        const got = await (await fetch(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene?.hood || "")}${age && age !== "Adult" ? "&age=" + encodeURIComponent(age) : ""}&spec=${encodeURIComponent(JSON.stringify(spec))}`)).json();
+        if (!got?.face) return null;
+        out[tone] = {};
+        for (const sx of LIT_SIDES) {
+          const dir = M.unit([sx, 0.8, 0.35]), h = await drawHead(got.face, 512, {asSeen: true, light: {dir, key: [0.6, 0.6, 0.6], amb: [0.45, 0.45, 0.45]}});
+          if (!L) { L = (await faceModelOnce()).detect(h.cv).faceLandmarks?.[0]; if (!L) return null; }
+          const g = h.cv.getContext("2d"), W = h.cv.width, H = h.cv.height, px = g.getImageData(0, 0, W, H).data;
+          const P = q => [L[q].x * W, L[q].y * H], face = Math.hypot(P(10)[0] - P(152)[0], P(10)[1] - P(152)[1]);
+          const a = colourAreas(px, W, H, P, face, L, (x, y) => { const o = 4 * (y * W + x); return px[o] === 150 && px[o + 1] === 150 && px[o + 2] === 150 ? 0 : 3; });
+          const sc = (a.sclera || []).filter(Boolean);
+          out[tone][sx] = {skin: a.skin, white: sc.length ? [0, 1, 2].map(i => sc.reduce((t, v) => t + v[i], 0) / sc.length) : null};
+        }
+      }
+      return out;
+    })().catch(e => { console.warn("lit tones:", e); return null; });
+    LIT.set(k, job);
+    const t = await job;
+    if (!t) LIT.delete(k);
+    return t;
+  }
+  function litTone(lit, areas, white, ref) {
+    if (!lit || !areas?.skin || !white) return null;
+    const lin = v => v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92, gam = v => { v = Math.max(0, Math.min(1, v)); return v > 0.0031308 ? 1.055 * v ** (1 / 2.4) - 0.055 : 12.92 * v; };
+    const Y = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    let best = null;
+    for (const [tone, sides] of Object.entries(lit)) for (const [sx, d] of Object.entries(sides)) {
+      if (!d.white) continue;
+      const pw = white.slice(0, 3).map(lin), dw = d.white.slice(0, 3).map(lin);
+      let gain = pw.map((v, i) => v / Math.max(1e-4, dw[i]));
+      if (ref) {   // (the colour from the clicked white or grey, the brightness from the whites of the eyes)
+        const rl = ref.slice(0, 3).map(lin), k = Y(gain) / Math.max(1e-4, Y(rl));
+        gain = rl.map(v => v * k);
+      }
+      let sum = 0, n = 0;
+      for (const [nm, pa] of Object.entries(areas.skin)) {
+        const da = d.skin?.[nm];
+        if (!pa || !da || pa[3] < 20) continue;
+        const pred = da.slice(0, 3).map((v, i) => gam(lin(v) * gain[i])), a = toLab(pa), b = toLab(pred);
+        sum += Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); n++;
+      }
+      if (n >= 3 && (!best || sum / n < best.gap)) best = {tone: +tone, side: +sx, gap: +(sum / n).toFixed(2)};
+    }
+    return best;
+  }
   // (0.69, B10) The game's hair colours and skin tones as Studio's face view draws them, in CIE L*a*b*: the means of the
   // colour exam (StudioBench.colours, 240 photo Sims of known colours under changed light, seed 4242), hair from its
   // darker half, past the shine. Hair against the thresholds above: right 93% of the time on a fresh exam (30%), 23 of
@@ -6061,7 +6208,8 @@
           + (sp.sex === "m" ? field("Facial hair", `<select id="scPhBeard">${opt(BEARDS, beardC ? null : sp.beard || "")}${copt([...(cu?.makeup?.beard || []), ...(cu?.makeup?.stubble || [])], beardC)}</select>`) : "") + `</div>`
           + (ph.codes && ph.L ? `<p class="hint" title="Colours read from the photo, before the game's nearest were picked">From the photo: `
              + [["skin", "Skin"], ["eye", "eyes"], ["hair", "hair"]].filter(([k]) => ph.codes[k]).map(([k, t]) => `${t} <span style="display:inline-block;width:0.9em;height:0.9em;border-radius:2px;border:1px solid rgba(0,0,0,0.25);vertical-align:-0.1em;background:${ph.codes[k]}"></span> ${ph.codes[k].toUpperCase()}`).join(", ")
-             + (ph.codes.evened ? " (light evened by the whites of the eyes)" : "") + `.</p>` : "")
+             + (ph.codes.ref ? " (hair and eyes evened by the white or grey you clicked)" : ph.codes.evened ? " (light evened by the whites of the eyes)" : "")
+             + (ph.leadName ? `. Read from ${esc(ph.leadName)}, the best-lit photo` : "") + `.</p>` + colourCheckHtml(ph, sp, cu) : "")
           + (MAKEUP ? `<div class="sc-mvrow">` + MAKEUP_KINDS.map(([k, t]) => field(t, `<select id="scPhMk-${k}"><option value="">None</option>`
              + (MAKEUP[k]?.items || []).map(i => `<option value="${esc(i.tex)}"${!cmk[k] && sp.makeup?.[k] === i.tex ? " selected" : ""}>${esc(i.name)}</option>`).join("") + copt(cu?.makeup?.[k], cmk[k]) + `</select>`)).join("") + `</div>` : "");
         P.more += (ACC ? accHtml(sp) : "")
@@ -6082,6 +6230,7 @@
         set.innerHTML = `<div class="sc-seg sc-phtabs" role="tablist" aria-label="Settings">${TABS.map(([k, t]) => `<button type="button" class="chip-btn${k === ph.tab ? " on" : ""}" role="tab" id="scPhTab-${k}" data-ph-tab="${k}" aria-selected="${k === ph.tab}" aria-controls="scPhPane-${k}">${t}</button>`).join("")}</div>`
           + TABS.map(([k]) => `<div class="sc-phpane" role="tabpanel" id="scPhPane-${k}" aria-labelledby="scPhTab-${k}"${k === ph.tab ? "" : " hidden"}>${P[k] || `<p class="hint">Nothing here for this photo.</p>`}</div>`).join("")
           + P.end;
+        drawColourCrops(set, ph);   // (Phase 4b: the photo's cheek, hair and eye beside the chosen colours)
         steps();
       };
       // (0.62) the face points' moves from the plain head, in the head's own units and axes, for points P (MediaPipe's,
@@ -6620,6 +6769,7 @@
           if (n !== ph.run) return;
           if (!ph.faces.length) { ph.spec = null; set.innerHTML = ""; set.inert = false; drawFaces(); prog.textContent = "Couldn't find a face in that photo: none is clear enough. Try another where the face can be seen."; return; }
           ph.L = ph.faces[ph.pick].L;
+          if (ph.qFor !== ph.L) { ph.qFor = ph.L; ph.q = await photoQuality({src: ph.src, L: ph.L}).catch(() => null); if (n !== ph.run) return; }   // (Phase 4b: for the best-lit photo's colours)
           drawFaces();
           if (!ph.sexTouched && ph.sexFor !== ph.L) {   // (13 Dec 2026: Sex guessed from the face, until they choose it)
             ph.sexFor = ph.L;
@@ -6628,9 +6778,10 @@
             const sel = box.querySelector("#scPhSex");
             if (sel && g) { sel.value = g.sex; sel.title = "Guessed from the photo: change it if it's wrong"; }
           }
-          const sex = box.querySelector("#scPhSex")?.value || ph.spec?.sex || "f", custom = await customLoad(sex, ph.age || "Adult"), col = await photoColours(ph.src, ph.L, custom);
+          const sex = box.querySelector("#scPhSex")?.value || ph.spec?.sex || "f", custom = await customLoad(sex, ph.age || "Adult"), lead = colourLead();
+          const col = await photoColours(lead.src, lead.L, custom, {ref: lead.src === ph.src ? ph.ref : null, sex, age: ph.age});
           if (n !== ph.run) return;
-          ph.codes = col.codes; ph.look = col.look; ph.lookHair = null;
+          ph.codes = col.codes; ph.look = col.look; ph.lookHair = null; ph.hairGap = col.raw.hairGap; ph.leadSrc = lead.src; ph.leadL = lead.L; ph.leadName = lead.src === ph.src ? "" : lead.name || "another photo";
           ph.spec = {name: ph.spec?.name || ph.raw || "A photo Sim", sex, age: ph.age, fit: {}, tone: col.tone, eye: col.eye, brow: "combed", hair: col.hair, style: "", sname: "", outfit: "", oname: "", ...col.custom};
           if (!MAKEUP) await makeupTable();
           if (n !== ph.run) return;
@@ -6692,7 +6843,7 @@
         const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height)), cv = box.querySelector("#scPhPhoto"), src = document.createElement("canvas");
         src.width = cv.width = Math.round(bmp.width * k); src.height = cv.height = Math.round(bmp.height * k);
         src.getContext("2d").drawImage(bmp, 0, 0, src.width, src.height); bmp.close?.();
-        ph.src = src; ph.cv = cv; ph.faces = null; ph.raw = f.name.replace(/\.[^.]+$/, "").slice(0, 60);
+        ph.src = src; ph.cv = cv; ph.faces = null; ph.raw = f.name.replace(/\.[^.]+$/, "").slice(0, 60); ph.ref = null; ph.refPick = false; ph.q = null;
         box.querySelector("#scPhKeepRow").hidden = false;   // (0.49: a photo to keep, if they want)
         drawFaces(); photosHtml(); run();
       };
@@ -6809,12 +6960,44 @@
         });
       };
       box.querySelector("#scPhPhoto")?.addEventListener("click", e => {
-        if (!ph.faces || ph.faces.length < 2) return;
         const cv = ph.cv, r = cv.getBoundingClientRect(), sc = Math.min(r.width / cv.width, r.height / cv.height);
         const x = (e.clientX - r.left - (r.width - cv.width * sc) / 2) / (cv.width * sc), y = (e.clientY - r.top - (r.height - cv.height * sc) / 2) / (cv.height * sc);
+        if (ph.refPick && ph.src && x >= 0 && y >= 0 && x <= 1 && y <= 1) {   // (Phase 4b, item 21: the white or grey they clicked, a small patch's mean)
+          const R = Math.max(2, Math.round(ph.src.width / 200)), px = ph.src.getContext("2d").getImageData(Math.max(0, Math.round(x * ph.src.width) - R), Math.max(0, Math.round(y * ph.src.height) - R), 2 * R + 1, 2 * R + 1).data, m = [0, 0, 0];
+          for (let i = 0; i < px.length; i += 4) for (let c = 0; c < 3; c++) m[c] += px[i + c] / 255 / (px.length / 4);
+          ph.refPick = false;
+          if (Math.max(...m) < 0.08) { settings(); return toast("Couldn't use that spot: it's too dark. Click something lighter.", true); }
+          ph.ref = m; recolour();
+          return;
+        }
+        if (!ph.faces || ph.faces.length < 2) return;
         const k = ph.faces.findIndex(fc => x >= fc.box[0] && x <= fc.box[2] && y >= fc.box[1] && y <= fc.box[3]);
         if (k < 0 || k === ph.pick) return;
         ph.pick = k; ph.spec = ph.spec ? {...ph.spec, name: ph.spec.name} : null; run();
+      });
+      // (Phase 4b) the colours read again, as a white point is clicked or forgotten: skin, eyes and hair only
+      const recolour = async () => {
+        const sp = ph.spec;
+        if (!sp || !ph.L) return settings();
+        try {
+          const custom = await customLoad(sp.sex, ph.age || "Adult"), col = await photoColours(ph.src, ph.L, custom, {ref: ph.ref, sex: sp.sex, age: ph.age});
+          if (ph.spec !== sp) return;
+          ph.codes = col.codes; ph.look = {...col.look, ...(ph.look?.hair ? {hair: ph.look.hair} : {})}; ph.hairGap = col.raw.hairGap; ph.leadSrc = ph.src; ph.leadL = ph.L; ph.leadName = "";
+          for (const k of ["skin", "eyeg", "hairg"]) delete sp[k];
+          Object.assign(sp, {tone: col.tone, eye: col.eye, hair: col.hair}, col.custom);
+          settings(); show();
+        } catch (er) { console.warn("photo colours:", er); toast(`Couldn't read the colours again: ${why(er, "the photo couldn't be read")}. Try again.`, true); }
+      };
+      // (Phase 4b, item 22) the photo the colours are read from: the best lit of those showing the face (see colourLead)
+      const colourLead = () => {
+        if (ph.ref || !(PH.colourLead ?? PHOTO_COLOUR_LEAD)) return {src: ph.src, L: ph.L};
+        const all = [{src: ph.src, L: ph.L, q: ph.q}, ...(ph.more || []).filter(m => m.L && m.kind !== "back")];
+        return all.reduce((b, m) => leadScore(m.q) > leadScore(b.q) + LEAD_MARGIN ? m : b);
+      };
+      set.addEventListener("click", e => {   // (Phase 4b: the white point)
+        if (e.target.closest("#scPhRef")) { ph.refPick = true; settings(); return; }
+        if (e.target.closest("#scPhRefNo")) { ph.refPick = false; settings(); return; }
+        if (e.target.closest("#scPhRefOff")) { ph.ref = null; recolour(); }
       });
       set.addEventListener("click", e => {   // (13 Dec 2026: the settings' tabs)
         const t = e.target.closest("[data-ph-tab]")?.dataset.phTab;
@@ -11980,7 +12163,7 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoEyeSpan(v) { PH.eyeSpan = v; }, set photoAvgOverride(v) { PH.avgOverride = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.simsStyle = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoCustomSkinMinL(v) { PH.customSkinMinL = v; }, set photoMoreW(v) { PH.moreW = v; }, set photoDepthW(v) { PH.depthW = v; }, set photoYawSign(v) { PH.yawSign = v; }, set photoMoreExpr(v) { PH.moreExpr = v; }, set photoMoreQ(v) { PH.moreQ = v; }, set photoShineWB(v) { PH.shineWB = v; }, set photoSexW(v) { PH.sexW = v; }, set photoSexGuess(v) { PH.sexGuess = v; }, guessSex, set photoShineK(v) { PH.shineK = v; }, set photoMoreQW(v) { PH.moreQW = v; }, set photoHairTurnSign(v) { PH.hairTurnSign = v; }, get photoViews() { return PH.views; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, get photoStyle() { return PH.open?.spec?.style || ""; }, get photoHshape() { return PH.open?.spec?.hshape || null; }, get photoSpec() { return PH.open?.spec ? JSON.parse(JSON.stringify(PH.open.spec)) : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, copyDialog, musicVideo, addAndSit, cameraPose, poseRest, balanceHint, playMove, holdMove, setSetting, soundDialog, speakerOf, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames, gameDance, gameDanceStop, gdSeedKey, liveParts: {gameStateOf, weatherNow, gdSkill, tiredFace, gameLights, gameSky, lightUp, playedHousehold, set live(v) { LV.got = v; LV.at = performance.now(); }, fadeReset() { GS.at = 0; GS.seen = null; }}, gameDanceClip: (i, name, mirror) => gdClip(S.actors[i], name, mirror),
+  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoEyeSpan(v) { PH.eyeSpan = v; }, set photoAvgOverride(v) { PH.avgOverride = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.simsStyle = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoCustomSkinMinL(v) { PH.customSkinMinL = v; }, set photoMoreW(v) { PH.moreW = v; }, set photoDepthW(v) { PH.depthW = v; }, set photoYawSign(v) { PH.yawSign = v; }, set photoMoreExpr(v) { PH.moreExpr = v; }, set photoMoreQ(v) { PH.moreQ = v; }, set photoShineWB(v) { PH.shineWB = v; }, set photoHairMid(v) { PH.hairMid = v; }, set photoHairMidLo(v) { PH.hairMidLo = v; }, set photoHairMidHi(v) { PH.hairMidHi = v; }, set photoHairMidTable(v) { GAME_HAIR_LAB_MID = v; }, set photoRefMode(v) { PH.refMode = v; }, set photoColourLead(v) { PH.colourLead = v; }, set photoLitTones(v) { PH.litTones = v; }, litTones, set photoSexW(v) { PH.sexW = v; }, set photoSexGuess(v) { PH.sexGuess = v; }, guessSex, set photoShineK(v) { PH.shineK = v; }, set photoMoreQW(v) { PH.moreQW = v; }, set photoHairTurnSign(v) { PH.hairTurnSign = v; }, get photoViews() { return PH.views; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, get photoStyle() { return PH.open?.spec?.style || ""; }, get photoHshape() { return PH.open?.spec?.hshape || null; }, get photoSpec() { return PH.open?.spec ? JSON.parse(JSON.stringify(PH.open.spec)) : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, copyDialog, musicVideo, addAndSit, cameraPose, poseRest, balanceHint, playMove, holdMove, setSetting, soundDialog, speakerOf, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames, gameDance, gameDanceStop, gdSeedKey, liveParts: {gameStateOf, weatherNow, gdSkill, tiredFace, gameLights, gameSky, lightUp, playedHousehold, set live(v) { LV.got = v; LV.at = performance.now(); }, fadeReset() { GS.at = 0; GS.seen = null; }}, gameDanceClip: (i, name, mirror) => gdClip(S.actors[i], name, mirror),
     skinMarks, marksOnHead, set photoMarkSet(v) { PH.markSet = v; }, set photoMarksFind(v) { PH.marksFind = v; }, set photoMarksOn(v) { PH.marksOn = v; }, set photoHairFringe(v) { PH.hairFringe = v; }, set photoHairSide(v) { PH.hairSide = v; }, set photoHairCrown(v) { PH.hairCrown = v; }, set photoHairTol(v) { PH.hairTol = v; }, set photoLookW(v) { PH.lookW = v; }, set photoLookLab(v) { PH.lookLab = v; },   // (Phase 2, 2.5: the skin marks exam)
     closestOutfits: (src, faces, sex, age = "Adult", say) => closestOutfits({src, faces, pick: 0, age, spec: {sex}}, say),   // (Phase 2, 2.4: the clothes exam)
     closestHair: async (cv, L, sex, hair, say, keep) => closestHair(Object.assign(keep || {}, {src: cv, L, spec: {sex, hair}}), await headMap(sex), say),

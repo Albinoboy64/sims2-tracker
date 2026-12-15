@@ -296,3 +296,49 @@ class LookAndHair(unittest.TestCase):
         self.assertIn("&mid=${((mir ? -1 : 1) * map.mid[0]).toFixed(4)}", js, "turned outlines round the head's middle, mirrored for the server")
         for name in ("const photoQuality = async", "const photoLookOf = (", "function headMapAt(", "PHOTO_SHINE_WB = false", "PHOTO_MORE_Q = false"):
             self.assertIn(name, js)
+
+
+class ColourReading(unittest.TestCase):
+    """(Phase 4b, items 20-25) Colour reading: the best-lit photo leads, hair from its middle tones, a clicked white or
+    grey, the photo beside the chosen colours, and the tones lit like the photo (built, measured, off)."""
+
+    @classmethod
+    def setUpClass(cls):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "studio", "web", "scene.js"), encoding="utf-8") as f:
+            cls.js = f.read()
+        with open(os.path.join(root, "studio", "web", "studio.css"), encoding="utf-8") as f:
+            cls.css = f.read()
+
+    def test_settings_as_measured(self):
+        js = self.js
+        self.assertIn("const PHOTO_HAIR_MID = true, HAIR_MID = [0.3, 0.7];", js)
+        self.assertIn("const PHOTO_COLOUR_LEAD = true, LEAD_MARGIN = 20;", js)
+        self.assertIn('const PHOTO_REF_MODE = "hairEyes";', js)
+        self.assertIn("const PHOTO_LIT_TONES = false;", js, "measured and left off (STAGE_LEDGER)")
+        self.assertIn("const HAIR_FAR = 19;", js)
+        tab = re.search(r"let GAME_HAIR_LAB_MID = \{(.*?)\};", js).group(1)
+        self.assertEqual(sorted(re.findall(r"(\w+): \[", tab)), ["black", "blond", "brown", "grey", "red"], "the game's four and grey")
+
+    def test_the_photo_window_wires_them_up(self):
+        js = self.js
+        for marker in ('id="scPhRef"', 'id="scPhRefNo"', 'id="scPhRefOff"', "data-ph-crop", "drawColourCrops(set, ph)",
+                       "const colourLead = () =>", "const recolour = async () =>", "{ref: lead.src === ph.src ? ph.ref : null, sex, age: ph.age}",
+                       "Hair in the photo's colour</strong>", "ph.ref = null; ph.refPick = false;"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, js)
+        for cls in (".sc-phccs", ".sc-phccrow", ".sc-phcc", ".sc-phsw", ".sc-phfar"):
+            with self.subTest(cls=cls):
+                self.assertIn(cls, self.css)
+
+    def test_words(self):
+        """Tooltips of 12 words or fewer; no exclamation marks in the new text."""
+        for title in re.findall(r'id="scPhRef(?:Off)?" title="([^"]+)"', self.js):
+            self.assertLessEqual(len(title.split()), 12, title)
+        new = self.js[self.js.index("function colourCheckHtml"):self.js.index("function drawColourCrops")]
+        self.assertNotIn("!", new.replace("!sp.", "").replace("!ph.", "").replace("!=", ""))
+
+    def test_draw_head_unchanged_without_a_light(self):
+        """drawHead's own lighting is kept when no light is given, so faces drawn elsewhere don't move."""
+        self.assertIn("const lit = N ? 0.55 + 0.45 * Math.max(0, flip * (w0 * N[3 * a + 1] + w1 * N[3 * b + 1] + w2 * N[3 * c + 1])) : 1;", self.js)
+        self.assertIn("if (opts.light && N) {", self.js)

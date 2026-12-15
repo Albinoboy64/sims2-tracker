@@ -3273,3 +3273,81 @@ had been deleted.
 
 **Hair colour made from the photo** is now worn by the photo Sim as soon as it's made (the recolour's family as
 their custom hair colour).
+
+## Phase 4b, group 1: colour reading (items 20-25; 15 Dec, after 7.92)
+
+Measured on a scratch tracker (the Legacy copy's Belladonna Cove). Labelled photos: 380 of Google's Monk Skin Tone
+Examples (research use only; 19 people, up to 10 well-lit and 10 poorly lit each, no masks, read out of the 5.6 GB zip
+by byte ranges into their own folder and shrunk to 1,280 pixels; deleted after measuring), 367 with a face found.
+Tone bands as before (Monk 1-3 Light, 4-5, 6-7, 8-10 Dark). The tuning half is the people with even subject numbers,
+the held-back half the odd ones. Drawn exams: the colour exam (`StudioBench.colours`, seeds 4242 to tune and 777 held
+back) and, for light, `StudioBench.coloursVariants` with harder light (`hard`: exposure 0.45-1.5, warm or cool cast up
+to 0.3) and each face lit from a random side (`side`). Scored by `tools/studio_colours.py set` and `variants`.
+
+**Hair from its middle tones (items 24-25).** The hair's pixels between the 30th and 70th brightest (past shadow and
+shine), against the game's four read the same way (`GAME_HAIR_LAB_MID`: the tuning exam's means, 240 drawn Sims).
+The Monk set has no hair labels, so the real-photo measure is steadiness: each person's share of their photos in
+their most common reading.
+
+| | Exam, tuning (237) | Exam, held back (233) | Monk tuning, well / poorly lit | Monk held back, well / poorly lit |
+|---|---|---|---|---|
+| Darker half (as released) | 223 right | 222 | 0.75 / 0.80 | 0.77 / 0.74 |
+| Middle tones | 225 | 223 | 0.80 / 0.78 | 0.85 / 0.78 |
+
+**Adopted** (`PHOTO_HAIR_MID`): steadier on both held-back groups, the exams no worse. F4 (nine of the bench
+portraits in `downloads\golden-portraits`, 3 rounds, no likeness search, so each run repeats exactly): eight of the
+nine Sims came out byte-identical; the bearded man's hair went from black to brown. F4_RESULT
+When none of the game's four is near (more than `HAIR_FAR`, 19, from the nearest: the tuning exam's 95th percentile;
+17.4 held back; 27 of 367 Monk photos) the Colours tab says so and points to Hair in the photo's colour.
+
+**The best-lit photo leads (item 22).** With several photos, the colours are read from the one whose face is
+brightest (`photoQuality`'s light), unless the first is within `LEAD_MARGIN`. In each person's mixed pairs (one
+well-lit, one poorly lit), the brighter face was the well-lit photo 95% of the time. On every ordered pair of one
+person's photos (first photo, extra photo):
+
+| Margin | Tuning: right, first only / best-lit leads | Within one | Held back: right | Within one |
+|---|---|---|---|---|
+| 0 | 0.456 / 0.489 | 0.645 / 0.707 | 0.211 / 0.249 | 0.568 / 0.676 |
+| 10 | 0.456 / 0.492 | 0.645 / 0.711 | 0.211 / 0.251 | 0.568 / 0.671 |
+| 20 (chosen on tuning) | 0.456 / 0.499 | 0.645 / 0.716 | 0.211 / 0.248 | 0.568 / 0.666 |
+| 30 | 0.456 / 0.500 | 0.645 / 0.713 | 0.211 / 0.239 | 0.568 / 0.658 |
+
+**Adopted** (`PHOTO_COLOUR_LEAD`, margin 20): on the held-back pairs, right 21% to 25% and within one 57% to 67%. A
+clicked white point keeps the first photo leading. The Colours tab names the photo the colours came from.
+
+**A clicked white or grey (item 21).** The drawn exams' backdrop (grey before the light) stood for the clicked spot.
+
+| Hard light, side lit, 120 Sims | Tuning (4242): tone / hair / eyes | Held back (777) |
+|---|---|---|
+| As released | 0.558 / 0.750 / 0.625 | 0.508 / 0.742 / 0.758 |
+| Its colour taken out of everything (`cast`) | 0.500 / 0.858 / 0.708 | 0.533 / 0.833 / 0.825 |
+| Taken as white, brightness and all (`white`) | 0.467 / 0.758 / 0.858 | |
+| Hair and eyes by its colour, skin as before (`hairEyes`) | 0.558 / 0.858 / 0.708 | 0.508 / 0.833 / 0.825 |
+
+**Adopted** as `hairEyes` (`PHOTO_REF_MODE`): it lost skin tone on the tuning half when the skin was evened too, and
+taken as white it guesses the brightness of something that may be grey. Real photos with a known white or grey
+weren't at hand, so this rests on the drawn exam.
+
+**Colours under the photo's own light (item 20).** Built (`litTones`, `litTone`): the game's four tones drawn on the
+average face, lit from ahead and from either side, read area by area as the photo is; the photo's light colour and
+brightness from the whites of the eyes (and colour from a clicked white); the nearest tone and side across the nine
+skin areas wins. Without a clear white the light can't be told from the skin, so it applies only when the whites
+are seen clearly (21% of well-lit Monk photos on the tuning half, 11% held back, 2-3% poorly lit).
+
+| | Monk tuning, well lit: right / within one | Held back, well lit | Hard drawn exam, tuning / held back: tone |
+|---|---|---|---|
+| As released | 0.52 / 0.73 | 0.28 / 0.74 | 0.558 / 0.508 |
+| Lit like the photo | 0.49 / 0.77 | 0.28 / 0.74 | 0.567 / 0.525 |
+
+**Not adopted** (`PHOTO_LIT_TONES` off): it changed 9 of 367 photos and nothing on the held-back half; on drawn Sims
+it gained under two points. Darkness in a poorly lit photo still reads as darker skin.
+
+**The photo beside the chosen colours (item 23):** the Colours tab shows the photo's cheek, hair and iris beside the
+colour chosen for each (the game's colour as Studio draws it, or the custom item's), with the note that light in the
+photo can make them look different. Not measured: it's a check for the player.
+
+**Faces, babies and pets unchanged:** no Python changed in this group (face3d.py, the babies and pets are as in
+7.92), so face_regress has nothing to compare. In the page, `drawHead` without a light draws as before
+(`test_draw_head_unchanged_without_a_light`), and on F4 eight of the nine Sims came out identical. Checked by hand in
+the photo window: the cheek, hair and eye crops, a click on a grey T-shirt (eyes and hair read again, the hint says
+so) and Forget the white point (back to the first reading).

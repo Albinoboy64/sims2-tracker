@@ -589,6 +589,12 @@ body.studio-videos-open { overflow: hidden; }
 .sc-phmore { margin-top: 10px; display: grid; gap: 8px; }
 .sc-phmore-h { margin: 0; font-weight: 600; font-size: 0.9rem; }
 .sc-phmcard { display: grid; grid-template-columns: 64px 1fr auto; gap: 8px; align-items: start; padding: 6px; border: 1px solid var(--line); border-radius: 8px; }
+/* (Phase 4b) the photo beside the colours chosen for it */
+.sc-phccs { margin: 6px 0 10px; }
+.sc-phccrow { display: flex; flex-wrap: wrap; gap: 10px; margin: 4px 0; }
+.sc-phcc { display: flex; align-items: center; gap: 4px; font-size: .8125rem; }
+.sc-phcc canvas, .sc-phsw { width: 32px; height: 32px; border-radius: 4px; border: 1px solid var(--line); display: inline-block; }
+.sc-phfar { border-left: 3px solid var(--accent, #4fc3f7); padding-left: 8px; }
 .sc-phmcard canvas { width: 64px; height: 64px; border-radius: 6px; background: #000; }
 .sc-phmcard .sc-field { margin: 0; }
 .sc-phmcard .sc-field span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
