@@ -1035,7 +1035,9 @@ colour made with **Eyes in the photo's colour**, is worn by their Sim as soon as
 it's made (eye colours are genes, so their children can inherit it). Brows are
 chosen by their shape in the photo, and **Brows in the photo's colour** makes
 their brows in the photo's own brow colour. Under **Extras**, a mole, freckles, a
-scar or a birthmark can be added by choosing it and clicking it in the photo.
+scar or a birthmark can be added by choosing it and clicking it in the photo, and
+**Age lines** draws the game's own age lines (light, medium or strong) on adults
+and elders.
 Colours come from the best-lit of the photos. The **Colours** tab shows the
 photo's cheek, hair and eye beside the colours chosen for them, and says when
 none of the game's four hair colours is close. **Click something white or
@@ -1173,6 +1175,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   stage's full length instead of the age countdown, so saves it recorded before
   that don't add to Rotation's Sim days, and "grew up about N days before the
   tracker" isn't shown for neighbourhoods it first read before then.
+
+- **Age lines on photo Sims:** Studio draws them, but **Put in the game** leaves
+  them out for now, until they've been checked in the game.
 
 - **New custom content on some drives:** the tracker asks Windows to tell it
   when anything in a Downloads folder changes, so 3D faces and Studio show new

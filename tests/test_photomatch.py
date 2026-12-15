@@ -432,3 +432,28 @@ class MarkByClick(unittest.TestCase):
         # (a mark as marksOnHead lays it passes the server's check)
         m = {"k": "mole", "u": 0.8242, "v": 0.4006, "r": 0.00757, "e": 2.34, "t": 1.63, "c": "#88563e", "a": 0.75, "where": "right cheek"}
         self.assertEqual(studio._photo_marks([m])[0]["where"], "right cheek")
+
+
+class AgeLines(unittest.TestCase):
+    """(Phase 4b, item 12) The game's age lines, chosen by the player, at their own layer, for adults and elders."""
+
+    def test_kept_and_drawn_at_their_layer(self):
+        base = {"name": "A", "sex": "f", "fit": {}, "tone": 2, "eye": "green", "brow": "combed", "hair": "red"}
+        self.assertNotIn("agel", studio._photo_spec(dict(base)))
+        self.assertNotIn("agel", studio._photo_spec(dict(base, agel=7)), "only the game's three")
+        spec = studio._photo_spec(dict(base, agel=2))
+        self.assertEqual(spec["agel"], 2)
+        self.assertEqual(studio._photo_names(spec, 3), ["afface-s2", "uuface-eye-green", "uuface-aging2", "uuface-browcombed-red"])
+        self.assertEqual(studio._photo_names(spec, 4)[2], "uuface-aging2")
+        self.assertNotIn("uuface-aging2", studio._photo_names(spec, 2), "not on teens")
+        lip = dict(base, sex="m", beard="uuface-stubble1", agel=3)
+        self.assertEqual(studio._photo_names(studio._photo_spec(lip), 3)[2:4], ["uuface-stubble1-red", "uuface-aging3"], "over the stubble, as the game's layer 60")
+
+    def test_page_offers_them(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "studio", "web", "scene.js"), encoding="utf-8") as f:
+            js = f.read()
+        self.assertIn('id="scPhAgeOn"', js)
+        self.assertIn("...(sp.agel ? {agel: sp.agel} : {}),", js)
+        self.assertEqual(studio.PHOTO_AGE_LINES, (1, 2, 3))
+        self.assertFalse(studio.AGE_LINES_IN_GAME, "not written to the game before its test there")

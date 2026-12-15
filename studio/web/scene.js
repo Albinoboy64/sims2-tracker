@@ -5142,6 +5142,14 @@
     }
     return out;
   }
+  // (Phase 4b, item 12) The game's age lines (aging1-3), for adults and elders, chosen by the player: reading them from
+  // the photo was measured and is too weak to set them (STAGE_LEDGER)
+  const AGE_LINES = [[1, "Light"], [2, "Medium"], [3, "Strong"]];
+  function ageLinesHtml(ph, sp) {
+    if (!["Adult", "Elder"].includes(ph.age || "Adult")) return "";
+    return `<div class="sc-tools"><label class="sc-check"><input type="checkbox" id="scPhAgeOn"${sp.agel ? " checked" : ""}> Age lines</label>`
+      + `<select id="scPhAgeL" aria-label="How strong the age lines are"${sp.agel ? "" : " disabled"}>${AGE_LINES.map(([k, t]) => `<option value="${k}"${k === (sp.agel || 1) ? " selected" : ""}>${t}</option>`).join("")}</select></div>`;
+  }
   // (Phase 4b, item 11) A mark added by a click on the photo: its kind chosen first, its size a share of the face's
   // height (as the finder's marks are, measured on the 13 Dec marks set: moles 1-3%, freckles spread over about 8%), its
   // colour the darkest quarter round the click (a birthmark: the whole patch), its place in words as the finder's
@@ -6333,7 +6341,7 @@
           + (MAKEUP ? `<div class="sc-mvrow">` + MAKEUP_KINDS.map(([k, t]) => field(t, `<select id="scPhMk-${k}"><option value="">None</option>`
              + (MAKEUP[k]?.items || []).map(i => `<option value="${esc(i.tex)}"${!cmk[k] && sp.makeup?.[k] === i.tex ? " selected" : ""}>${esc(i.name)}</option>`).join("") + copt(cu?.makeup?.[k], cmk[k]) + `</select>`)).join("") + `</div>` : "");
         P.more += (ACC ? accHtml(sp) : "")
-          + marksHtml(ph, sp);
+          + ageLinesHtml(ph, sp) + marksHtml(ph, sp);
         P.face += (photoFitAge(ph) === "Adult" && (ph.distinctFit || ph.id) ? `<label class="sc-check" title="Their stand-out features made stronger. Less like the photo."><input type="checkbox" id="scPhSims"${ph.sims ? " checked" : ""}> Bolder features, like a game Sim</label>` : "");
         P.wear += hairStyleHtml(sp) + outfitHtml(sp);
         P.face += (ph.L ? field("How closely to follow the photo", `<input type="range" id="scPhStrength" min="50" max="200" step="10" value="${Math.round(ph.strength * 100)}">`)
@@ -7195,6 +7203,8 @@
         if (t.id.startsWith("scPhAcc-")) { const k = t.id.slice(8), m = {...(sp.acc || {})}; if (t.value) m[k] = t.value; else delete m[k]; sp.acc = m; show(); }
         if (t.id.startsWith("scPhMk-")) { const k = t.id.slice(7), m = {...(sp.makeup || {})}; delete m[k]; if (t.value && !cid) m[k] = t.value; sp.makeup = m; setCmk(k, cid); show(); }
         if (t.id.startsWith("scPhMark-")) { const m = sp.marks?.[+t.id.slice(9)]; if (m) { if (t.checked) delete m.off; else m.off = true; show(); } }
+        if (t.id === "scPhAgeOn") { if (t.checked) sp.agel = +(set.querySelector("#scPhAgeL")?.value || 1); else delete sp.agel; show(); settings(); }   // (Phase 4b, item 12)
+        if (t.id === "scPhAgeL") { sp.agel = +t.value; show(); }
         if (t.id === "scPhBody") { if (t.value === "fit" || t.value === "fat") sp.body = t.value; else delete sp.body; }
         if (t.id === "scPhOutfit") { const x = (ph.outfits || []).find(s => s[0] === t.value); sp.outfit = t.value; sp.oname = t.value ? (x ? x[1].slice(0, 120) : sp.oname || "") : ""; }
         if (t.id === "scPhStyle") {
@@ -7354,7 +7364,7 @@
           let got;
           try { got = await api("/api/studio/photosim", {sim: {name: sp.name, sex: sp.sex, fit: sp.fit, tone: sp.tone, eye: sp.eye, brow: sp.brow, hair: sp.hair, beard: sp.beard || "", style: sp.style || "", sname: sp.sname || "", outfit: sp.outfit || "", oname: sp.oname || "", photo: sp.photo || "", pick: Math.max(0, Math.min(9, ph.pick || 0)), strength: ph.strength, v: sp.v === 2 ? 2 : 1, ...(ph.age !== "Adult" ? {age: ph.age} : {}),
             ...(sp.hshape && sp.style ? {hshape: sp.hshape} : {}), ...(Object.keys(sp.makeup || {}).length ? {makeup: sp.makeup} : {}),   // (0.70: make-up kept too)
-            ...(ph.accOn && Object.keys(sp.acc || {}).length ? {acc: sp.acc} : {}), ...(ph.sims && photoFitAge(ph) === "Adult" ? {sims: true} : {}), ...(sp.body && photoFitAge(ph) !== "Child" ? {body: sp.body} : {}),
+            ...(ph.accOn && Object.keys(sp.acc || {}).length ? {acc: sp.acc} : {}), ...(ph.sims && photoFitAge(ph) === "Adult" ? {sims: true} : {}), ...(sp.body && photoFitAge(ph) !== "Child" ? {body: sp.body} : {}), ...(sp.agel ? {agel: sp.agel} : {}),
             ...photoCustomOf(sp), ...photoCodesOf(ph, sp), ...photoLookOf(ph, sp), ...(sp.marks?.length ? {marks: sp.marks} : {}), ...(sp.photos?.length ? {photos: sp.photos} : {})}, id: ph.id}); }   // (Phase 2: custom skin, colours and make-up; the photo's colours)   // (0.70c: glasses and jewellery, when ticked; 0.72: the body shape)
           catch (er) { return toast(`Couldn't save them: ${why(er)}. Try again.`, true); }
           await photoSims(true);

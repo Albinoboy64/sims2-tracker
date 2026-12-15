@@ -40,6 +40,7 @@ Everything waiting here went out in 7.84 to 7.92 (13 Dec 2026).
   - "Create a Sim: brows are chosen by their shape in the photo (thick, thin or arched)."
   - "Create a Sim: Brows in the photo's colour makes their brows in the photo's brow colour."
   - "Create a Sim: add a mole, freckles, a scar or a birthmark by clicking it in the photo (Extras)."
+  - "Create a Sim: Age lines (Extras) draws the game's own age lines, light to strong, on adults and elders."
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -249,6 +250,10 @@ None waiting.
   light stubble, which the colour suggestion leaves out on purpose so clean-shaven men stay bare, and chose the
   style worse when there was facial hair (38 of 48 against 46). Labelled real photos of stubble would be needed to
   try it again (STAGE_LEDGER).
+- **Age lines in the game (Phase 4b item 12, 15 Dec 2026):** Studio draws them; Put in the game leaves them out
+  (`AGE_LINES_IN_GAME` off) until a Legacy copy test shows an adult and an elder wearing them right (the game lists the
+  three for elders and young adults only). Reading their strength from the photo was measured on FairFace and is too
+  weak to set (STAGE_LEDGER); sharper labelled photos could be tried.
 - **Hairstyle from several photos (13 Dec 2026):** turned photos are now laid on hairstyles turned the same way
   (bench only). Searching a face-on and a turned picture together found the style no more often than face on alone
   (STAGE_LEDGER), so the photo window still searches one photo. It may help custom hair made from a photo later; each

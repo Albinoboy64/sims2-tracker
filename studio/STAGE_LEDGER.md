@@ -3397,3 +3397,19 @@ The mark is sized as a share of the face (mole 2.2%, freckles spread over 8%, sc
 as found marks are, then laid on the head by the same code (`marksOnHead`), listed with a tick box. Tried on the
 scratch copy: a mole on the cheek is listed as "Mole, right cheek" and passes the saved-form check. Not measured: the
 player places it.
+
+**Item 12, age lines:** measured first on FairFace's validation set (CC BY 4.0, 224 by 224): 150 faces per age band
+from 20-29 to 70+, 859 found, halves by row. Fine detail (each pixel against its 3 or 5 pixel mean, eye span scaled to
+60 pixels) in the crow's feet, under the eyes, the nose-to-mouth lines and the forehead, from YuNet's five points:
+
+| Measure | Rank correlation with age, tuning / held back | Twenties against over 60 (AUC), held back |
+|---|---|---|
+| Under the eyes | 0.245 / 0.224 | 0.68 |
+| All four areas | 0.237 / 0.161 | 0.63 |
+| Forehead | 0.302 / 0.171 | 0.61 |
+
+Too weak to set a strength from (0.5 is a guess), so the photo doesn't set them. Built instead as the player's choice:
+**Age lines** under Extras with Light, Medium or Strong, which are the game's own `uuface-aging1-3` (research R5: one
+picture at about 0.37, 0.71 and 1 times, mean alpha up to 0.17 round the eyes, peak 0.8, dark brown), drawn at their
+own layer 60 on adults and elders (`agel`). Put in the game leaves them out (`AGE_LINES_IN_GAME` off) until a Legacy
+copy test. No change for Sims without them: the layer list is the same (tests), so faces, babies and pets are as before.

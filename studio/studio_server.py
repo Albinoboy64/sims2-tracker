@@ -6509,7 +6509,7 @@ def _face_prior():
 
 def _photo_spec(v):
     """A photo Sim as the page sends it: {name, sex, fit {slider: -1..1}, tone 1-4, eye, brow, hair}."""
-    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "photos", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup", "acc", "sims", "body", "fmt", "skin", "eyeg", "hairg", "cmk", "codes", "marks", "look"), "photo Sim")
+    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo", "photos", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup", "acc", "sims", "body", "fmt", "skin", "eyeg", "hairg", "cmk", "codes", "marks", "look", "agel"), "photo Sim")
     fit = v.get("fit") or {}
     if not isinstance(fit, dict) or len(fit) > 100 or any(not isinstance(k, str) or not (re.fullmatch(SLIDER, k) or k in TEMPLATES) for k in fit):
         raise Bad("that photo Sim's face isn't what the Studio writes")
@@ -6529,6 +6529,7 @@ def _photo_spec(v):
             **({"acc": _photo_acc(v["acc"])} if v.get("acc") else {}),   # (0.70c, B8: the game's glasses and jewellery, by menu)
             **({"sims": True} if v.get("sims") is True else {}),   # (0.71, B4: made with the Sims-style face ticked)
             **({"body": v["body"]} if v.get("body") in PHOTO_BODIES else {}),   # (0.72, B6: fit or fat, as the game's Body Flags)
+            **({"agel": v["agel"]} if v.get("agel") in PHOTO_AGE_LINES else {}),   # (Phase 4b, item 12: the game's age lines, light to strong)
             "v": PHOTO_SPEC if v.get("v") == PHOTO_SPEC else 1,   # (0.64: 2 = the fit in the game's own units and sign; 1 = before)
             **({"tried": PHOTO_SPEC} if v.get("tried") == PHOTO_SPEC and v.get("v") != PHOTO_SPEC else {}),   # (0.64: couldn't be moved; not tried again)
             **_photo_custom(v),   # (phase 2: custom skins, colours and make-up, by GUID; format 2)
@@ -6761,10 +6762,19 @@ def _photo_names(spec, age, planner=None):
             elif kind in kinds:
                 mk = [x for x in mk if not (table.get(kind) and x[1] in table[kind])] + [(got[2] or {"blush": 20, "eyeshadow": 30, "eyeliner": 40, "lipstick": 90}[kind], got[0])]
         mk.sort(key=lambda x: x[0])
+    if spec.get("agel") in PHOTO_AGE_LINES and age in (3, 4):   # (Phase 4b, item 12)
+        mk = sorted(mk + [(60, "uuface-aging%d" % spec["agel"])], key=lambda x: x[0])
     under, over = [t for l, t in mk if l < 60], [t for l, t in mk if l >= 60]
     return [skin, eye] + under + beard + over + [brow]
 
 
+# (Phase 4b, item 12) Age lines: the game's own three age-line pictures (uuface_aging1-3: one picture at about 0.37,
+# 0.71 and 1 times aging3's strength, a dark brown, mean alpha up to 0.17 round the eyes, peak 0.8; research R5), drawn
+# at their own layer (60) on adults and elders. Chosen by the player: read from the photo they told a person in their
+# twenties from one over 60 only 61-68% of the time on FairFace (STAGE_LEDGER), too weakly to set.
+PHOTO_AGE_LINES = (1, 2, 3)
+AGE_LINES_IN_GAME = False   # (written by Put in the game only after a test on the Legacy copy: the game lists these
+#                            for elders and young adults, not adults)
 PHOTO_BODIES = {"fit": 0x10, "fat": 0x1}   # (0.72, B6) the Body Flags bits a photo Sim's body shape stands for (face3d.body_shape)
 
 
@@ -8044,6 +8054,8 @@ def photo_sim_into_game(h, sc, body):
     game, install, made = _ingame_place(h, sc, body.get("hood", ""))
     if _game_running():
         return {"error": "Couldn't put them in the game: The Sims 2 is open. Close the game, then try again."}
+    if not AGE_LINES_IN_GAME:   # (Phase 4b, item 12: age lines stay in Studio until they're seen right in the game)
+        spec = {k: v for k, v in spec.items() if k != "agel"}
     try:
         got = savedsim.make(planner, install, spec, _photo_names, age)
     except savedsim.Cannot as e:
