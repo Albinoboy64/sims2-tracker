@@ -7291,6 +7291,14 @@ def custom_skin_name(name, pkg_path=""):
     return (stem or name or "Custom")[:60]
 
 
+def made_item_name(pkg_path):
+    """(Phase 4b) The name a player gave something made in Make for the game, from its file ("Sims 2 Tracker Anna's
+    green eyes.package" -> "Anna's green"), or "" for anything else: the game knows it only by an inner name such as
+    "s2t_annasgreen_eyegray_rc9a911_s"."""
+    m = re.fullmatch(r"Sims 2 Tracker (.+?) (?:facial hair|\S+)(?: \d+)?\.package", os.path.basename(str(pkg_path or "")), re.I)
+    return m.group(1).strip()[:60] if m else ""
+
+
 def photo_custom_items(planner, sex="f", age=3):
     """(Phase 2, 2.1) What photo Sims can wear from custom content and Studio's own made items, beside the game's:
     {"skin": [{"id", "name", "tone", "rgb"}], "eye": [{"id", "name", "eye", "rgb"}], "hair": [{"id", "name", "hair",
@@ -7359,11 +7367,13 @@ def photo_custom_items(planner, sex="f", age=3):
         if v[3] == "eye":
             m = _tex_mean(planner, got[0], alpha_min=128, colourful=0.15)
             if m and game["eye"]:
-                out["eye"].append({"id": v[2], "name": (names["eye"].get(v[2]) or v[0] or "Custom")[:60], "eye": _rgb_near(m["rgb"], game["eye"]), "rgb": m["rgb"]})
+                made_name = made_item_name(pkgs[v[1]]) if isinstance(v[1], int) and 0 <= v[1] < len(pkgs) else ""
+                out["eye"].append({"id": v[2], "name": made_name or (names["eye"].get(v[2]) or v[0] or "Custom")[:60], "eye": _rgb_near(m["rgb"], game["eye"]), "rgb": m["rgb"]})
         elif v[3] in out["makeup"]:
             m = _tex_mean(planner, got[0])
             if m:
-                out["makeup"][v[3]].append({"id": v[2], "name": (v[0] or "Custom")[:60], "rgb": m["rgb"], "alpha": m["alpha"], "layer": got[2]})
+                made_name = made_item_name(pkgs[v[1]]) if isinstance(v[1], int) and 0 <= v[1] < len(pkgs) else ""
+                out["makeup"][v[3]].append({"id": v[2], "name": made_name or (v[0] or "Custom")[:60], "rgb": m["rgb"], "alpha": m["alpha"], "layer": got[2]})
     for guid, part in sorted(hair_parts.items()):
         if guid in tones or re.fullmatch(_GAME_GUID, guid) or not re.fullmatch(_GUID, guid):
             continue

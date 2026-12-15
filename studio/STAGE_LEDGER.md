@@ -3351,3 +3351,13 @@ photo can make them look different. Not measured: it's a check for the player.
 (`test_draw_head_unchanged_without_a_light`), and on F4 eight of the nine Sims came out identical. Checked by hand in
 the photo window: the cheek, hair and eye crops, a click on a grey T-shirt (eyes and hair read again, the hint says
 so) and Forget the white point (back to the first reading).
+
+## Phase 4b, group 2: likeness (items 9, 8, 10, 11, 12, 13, 14; 15 Dec)
+
+**Item 9, an eye colour from the photo:** **Eyes in the photo's colour** (under In the game, once saved) opens Make
+for the game on the game's eye colour nearest the photo, in the photo's iris colour; when it's put in the game the
+photo Sim wears it (`eyeg`, the new overlay's family). Not offered when the iris was too dark to read (lightness under
+12, already read as dark brown). Tried on the scratch copy: made, listed under Eyes by its name, worn. Found on the
+way: the maker let its start go once used, so "they wear it" never ran for **Hair in the photo's colour** either
+(13 Dec); it now goes by the item it was started on. Not measured: the colour is the photo's own, as read for the
+Colours tab.

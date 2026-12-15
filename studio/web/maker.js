@@ -254,7 +254,7 @@
     const start = M.preset?.key === item.key && M.preset.colour ? M.preset.colour : item.colour || store.get("mkColour", "#3a5fcd");
     M.recipes = got.textures.map((t, k) => Object.assign(fresh(start), M.kind === "furniture" ? {start: t.default} : {},
       /hat/i.test(t.label) && k > 0 ? {keep: true} : {}));
-    M.name = item.label.split(",")[0].replace(/'s (hairstyle|everyday clothes)$/, "").slice(0, 30);
+    M.name = item.label.split(",")[0].replace(/'s (hairstyle|everyday clothes|eyes)$/, "").slice(0, 30);
     M.preset = null;
     draw();
     await stage();
@@ -659,7 +659,7 @@
     else {
       M.dirty = false; M.made = null;
       if (got.tone) M.tone = got.tone;
-      if (M.preset && M.onMade) { try { M.onMade(got); } catch (e) { console.warn("made:", e); } }   // (13 Dec 2026: the photo Sim it was started for wears it)
+      if (M.onMade && M.item?.key === M.onMadeKey) { try { M.onMade(got); } catch (e) { console.warn("made:", e); } }   // (13 Dec 2026: the photo Sim it was started for wears it; Phase 4b: by the item's key, as the start colour is let go once used)
       M.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, ${where().replace(/^In /, "in ")}${got.needs ? ` It uses ${got.needs === 1 ? "an item" : got.needs + " items"} from Downloads, which must stay there.` : ""}`);
     }
     if (M.open) draw();
@@ -708,7 +708,7 @@
   // ---------------------------------------------------------------- open and close
   async function open(opts = {}) {
     if (M.open) close(true);
-    M.open = true; M.hood = opts.hood || (typeof current !== "undefined" ? current : "") || ""; M.preset = opts.start || null; M.onMade = opts.onMade || null; M.made = null; M.msg = "";
+    M.open = true; M.hood = opts.hood || (typeof current !== "undefined" ? current : "") || ""; M.preset = opts.start || null; M.onMade = opts.onMade || null; M.onMadeKey = opts.start?.key || null; M.made = null; M.msg = "";
     M.kind = ""; M.item = null; M.plan = null; M.photo = null; M.paintOn = false; M.undo = []; M.redo = []; M.dirty = false; M.err = "";
     M.returnTo = document.activeElement;
     M.box = shell();

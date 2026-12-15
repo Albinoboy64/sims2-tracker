@@ -430,7 +430,8 @@ def make(src, key, target, label, small=False):
     binst = zlib.crc32((base + "_binx").encode()) | 0x80000000
     res.append((T["BINX"], w.GROUP, binst, 0, recolour.cpf_bytes(bnew)))
     res.append((T["3IDR"], w.GROUP, binst, 0, w.part_list(refs)))
-    return {"resources": res, "parts": 1, "kind": "makeup", "name": base, "what": pl["kind"]["what"]}
+    return {"resources": res, "parts": 1, "kind": "makeup", "name": base, "what": pl["kind"]["what"],
+            "family": str(uuid.uuid5(FAMILY_NS, base))}   # (Phase 4b: a photo Sim can then wear the eye colour made for them)
 
 
 def previews(src, key, target, size=256):

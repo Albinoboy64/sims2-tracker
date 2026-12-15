@@ -21,6 +21,10 @@ Everything waiting here went out in 7.84 to 7.92 (13 Dec 2026).
   - "Create a Sim: the Colours tab shows the photo's cheek, hair and eye beside the colours chosen."
   - "Create a Sim: click something white or grey in the photo to even the light for hair and eyes."
   - "Create a Sim: says when none of the game's hair colours is close, and points to Hair in the photo's colour."
+- Phase 4b, likeness:
+  - "Create a Sim: Eyes in the photo's colour makes an eye colour from the photo, which their Sim then wears."
+  - "Fixed: a hair colour made with Hair in the photo's colour is now put on their Sim as soon as it's made."
+  - "Create a Sim: eye colours and make-up you made are listed by the names you gave them."
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

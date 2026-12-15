@@ -5756,17 +5756,41 @@
         : `<div class="sc-tools">${field("Age in the game", `<select id="scPhGameAge">${PHOTO_AGES.map(a => `<option${a === age ? " selected" : ""}>${a}</option>`).join("")}</select>`)}`
           + `<button type="button" class="btn small" id="scPhGameGo" title="Saves them for Create-a-Family; the game must be closed"${g.busy ? " disabled" : ""}>Put in the game</button></div>`)
       + `<div id="scPhGameMsg" aria-live="polite">${g.msg || ""}</div>`
-      + (!photoUnsaved(ph) && ph.L && ((ph.spec?.style && ph.codes?.hair) || (ph.spec?.outfit && ph.src))
-        ? `<p class="hint">Their hairstyle or clothes can also go in the game in the photo's own colours, to pick in Create-a-Sim.</p><div class="sc-tools">`
+      + (!photoUnsaved(ph) && ph.L && ((ph.spec?.style && ph.codes?.hair) || (ph.spec?.outfit && ph.src) || photoEyeSeen(ph))
+        ? `<p class="hint">Their eyes, hairstyle or clothes can also go in the game in the photo's own colours, to pick in Create-a-Sim.</p><div class="sc-tools">`
+          + (photoEyeSeen(ph) ? `<button type="button" class="btn small" id="scPhRecEye" title="A new eye colour from the photo, which they then wear">Eyes in the photo's colour…</button>` : "")
           + (ph.spec.style && ph.codes?.hair ? `<button type="button" class="btn small" id="scPhRecHair" title="Their hairstyle in the photo's hair colour">Hair in the photo's colour…</button>` : "")
           + (ph.spec.outfit && ph.src ? `<button type="button" class="btn small" id="scPhRecCloth" title="Their clothes in the photo's clothes colour">Clothes in the photo's colour…</button>` : "") + `</div>` : "")
       + `</div>`;
   }
+  // (Phase 4b, item 9) whether the photo showed the iris well enough to make an eye colour from it: the reading is
+  // kept as dark brown when the iris is too dark to tell (lightness under 12), and that is no colour to copy
+  const photoEyeSeen = ph => !!(ph.spec && /^#[0-9a-f]{6}$/i.test(ph.codes?.eye || "") && toLab(ph.codes.eye.slice(1).match(/../g).map(h => parseInt(h, 16) / 255))[0] >= 12);
   async function photoGameClick(ph, e, redraw) {
     const g = ph.game;
     if (!g || g.busy) return false;
     if (e.target.closest("#scPhGameGo")) { g.age = document.querySelector("#scPhGameAge")?.value || g.age; g.ask = true; g.msg = ""; redraw(); return true; }
     if (e.target.closest("#scPhGameNo")) { g.ask = false; redraw(); return true; }
+    if (e.target.closest("#scPhRecEye")) {   // (Phase 4b, item 9: an eye colour of their own, made from the photo's, which they then wear)
+      const sp = ph.spec;
+      g.busy = true; redraw();
+      let key = null;
+      try {
+        const got = await api(`/api/studio/make/items.json?hood=${encodeURIComponent(S.scene?.hood || current || "")}&kind=eyes&find=`);
+        key = (got.items || []).find(x => x.name === "uuface_eye_" + sp.eye)?.key || (got.items || [])[0]?.key || null;
+      } catch (er) { g.msg = `<p class="hint sc-err" role="alert">Couldn't start the eye colour: ${esc(why(er))}. Try again.</p>`; }
+      g.busy = false;
+      if (!key) { if (!g.msg) g.msg = `<p class="hint sc-err" role="alert">Couldn't start the eye colour: the game's eye colours weren't found. Try again.</p>`; redraw(); return true; }
+      g.msg = ""; redraw();
+      maker({kind: "eyes", key, colour: ph.codes.eye.toLowerCase(), label: `${sp.name}'s eyes`}, got => {
+        if (!got?.family || ph.spec !== sp) return;
+        sp.eyeg = got.family;
+        CUSTOM.clear();   // (the new colour is listed from now on)
+        g.msg = `<p class="hint">${esc(sp.name || "They")} now ${sp.name ? "has" : "have"} the new eye colour. Save to keep it.</p>`;
+        redraw();
+      });
+      return true;
+    }
     if (e.target.closest("#scPhRecHair")) {   // (0.77: a recolour in the photo's hair colour)
       const sp = ph.spec;
       maker({kind: "hair", key: sp.style, colour: ph.codes.hair.toLowerCase(), label: `${sp.name}'s hairstyle`}, got => {   // (13 Dec 2026: and they wear it)

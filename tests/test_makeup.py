@@ -199,6 +199,7 @@ class Making(unittest.TestCase):
         self.assertTrue(cc.check(w.package_bytes(got["resources"]), world()).ok)
         xt = next(r for r in got["resources"] if r[0] == cc.T["XTOL"])
         self.assertEqual(rc.props_of(rc.cpf_items(xt[4]))["genetic"], 2.0)
+        self.assertEqual(got["family"], rc.props_of(rc.cpf_items(xt[4]))["family"])   # (Phase 4b: what a photo Sim then wears)
         bx = next(r for r in got["resources"] if r[0] == cc.T["BINX"])
         refs = cc.read_idr(next(r for r in got["resources"] if r[0] == cc.T["3IDR"] and r[2] == bx[2])[4])
         self.assertEqual(refs, [(cc.T["STR#"], CAT_GROUP, 3, 0), (cc.T["COLL"], CAT_GROUP, 0x8CD8E6F7, 0), xt[:4], (0, 0, 0, 0)])

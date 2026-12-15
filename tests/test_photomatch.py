@@ -342,3 +342,41 @@ class ColourReading(unittest.TestCase):
         """drawHead's own lighting is kept when no light is given, so faces drawn elsewhere don't move."""
         self.assertIn("const lit = N ? 0.55 + 0.45 * Math.max(0, flip * (w0 * N[3 * a + 1] + w1 * N[3 * b + 1] + w2 * N[3 * c + 1])) : 1;", self.js)
         self.assertIn("if (opts.light && N) {", self.js)
+
+
+class EyesFromPhoto(unittest.TestCase):
+    """(Phase 4b, item 9) An eye colour made from the photo's, which the photo Sim then wears."""
+
+    @classmethod
+    def setUpClass(cls):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "studio", "web", "scene.js"), encoding="utf-8") as f:
+            cls.js = f.read()
+        with open(os.path.join(root, "studio", "web", "maker.js"), encoding="utf-8") as f:
+            cls.maker = f.read()
+
+    def test_made_names_read_from_the_file(self):
+        f = studio.made_item_name
+        self.assertEqual(f(r"C:\Game\Downloads\Sims 2 Tracker Anna s green eyes.package"), "Anna s green")
+        self.assertEqual(f("Sims 2 Tracker Anna eyes 2.package"), "Anna")
+        self.assertEqual(f("Sims 2 Tracker Bob facial hair 3.package"), "Bob")
+        self.assertEqual(f("Sims 2 Tracker Red lipstick.package"), "Red")
+        self.assertEqual(f("SleepyTabby_Eyes.package"), "")
+        self.assertEqual(f(""), "")
+
+    def test_the_button_starts_from_their_eyes_and_they_wear_it(self):
+        js = self.js
+        self.assertIn('id="scPhRecEye"', js)
+        self.assertIn('x.name === "uuface_eye_" + sp.eye', js)
+        self.assertIn("sp.eyeg = got.family;", js)
+        self.assertIn("[0] >= 12);", js, "not offered when the iris was too dark to read")
+        # (the maker calls back for the item it was started on, even after it lets the start colour go)
+        self.assertIn("M.onMadeKey = opts.start?.key || null;", self.maker)
+        self.assertIn("if (M.onMade && M.item?.key === M.onMadeKey)", self.maker)
+        self.assertNotIn("if (M.preset && M.onMade)", self.maker)
+        self.assertIn("'s (hairstyle|everyday clothes|eyes)$/", self.maker)
+
+    def test_words(self):
+        m = re.search(r'id="scPhRecEye" title="([^"]+)">([^<]+)<', self.js)
+        self.assertLessEqual(len(m.group(1).split()), 12)
+        self.assertEqual(m.group(2), "Eyes in the photo's colour…")
