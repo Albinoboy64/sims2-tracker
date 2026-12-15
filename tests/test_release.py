@@ -118,6 +118,42 @@ class ReleaseToolingTests(TempCase):
         with self.assertRaises(SystemExit):
             release_check.previous_of("v9.99", rels)
 
+    def test_an_update_by_the_previous_updater_is_checked_file_by_file(self):
+        """(Phase 5 step 8 follow-up) step 5 compares what an update replaces (app\\ and the launcher) in the new zip
+        with the updated copy, leaving out what each PC makes, and tells the changed-files way from the whole zip."""
+        import io
+        import zipfile
+        import release_check as rc
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("Sims 2 Tracker/app/server.py", b'VERSION = "7.97"')
+            z.writestr("Sims 2 Tracker/app/web/index.html", b"<html>")
+            z.writestr("Sims 2 Tracker/Sims 2 Tracker.exe", b"MZ1")
+            z.writestr("Sims 2 Tracker/runtime/python.exe", b"MZpy")   # never replaced by an update
+            z.writestr("Sims 2 Tracker/app/", b"")
+        with zipfile.ZipFile(buf) as z:
+            want = rc.zip_manifest(z)
+        self.assertEqual(sorted(want), ["Sims 2 Tracker.exe", "app/server.py", "app/web/index.html"])
+        top = os.path.join(self.tmp, "copy")
+        for rel, data in (("app/server.py", b'VERSION = "7.97"'), ("app/web/index.html", b"<html>"), ("Sims 2 Tracker.exe", b"MZ1"),
+                          ("app/careers.json", b"{}"), ("app/__pycache__/server.cpython-315.pyc", b"x"), ("runtime/python.exe", b"old")):
+            os.makedirs(os.path.dirname(os.path.join(top, rel)), exist_ok=True)
+            with open(os.path.join(top, rel), "wb") as f:
+                f.write(data)
+        self.assertEqual(rc.differences(want, rc.copy_manifest(top)), [])
+        with open(os.path.join(top, "app", "web", "index.html"), "wb") as f:
+            f.write(b"<old>")
+        with open(os.path.join(top, "app", "stray.py"), "wb") as f:
+            f.write(b"")
+        os.remove(os.path.join(top, "Sims 2 Tracker.exe"))
+        self.assertEqual(rc.differences(want, rc.copy_manifest(top)),
+                         ["missing: Sims 2 Tracker.exe", "extra: app/stray.py", "different: app/web/index.html"])
+        self.assertEqual(rc.way_taken(["Finding what changed", "Downloading 3 changed files: 0.2 MB of 0.3 MB"], []), "changed")
+        self.assertEqual(rc.way_taken(["Finding what changed", "Downloading: 4.0 MB of 110.0 MB"],
+                                      ["Update: the whole zip instead of only the changed files (6 pieces)"]), "whole")
+        self.assertIsNone(rc.way_taken([], []))
+        self.assertTrue(rc.version_of("v7.96") >= rc.LISTS_FROM > rc.version_of("v7.95"))
+
 
 if __name__ == "__main__":
     unittest.main()

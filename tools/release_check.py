@@ -7,6 +7,11 @@
 3. Unpacks both in a scratch folder and starts the previous one on an empty game folder there, so it makes its data
    as a player's copy would; then closes it.
 4. Starts the new one on that same data, checks it answers with the new version and settles, and closes it.
+5. Updates the previous copy to the new release with the previous release's own updater, as a player's Update
+   button would (tools\\update_drive.py, run with that copy's Python, downloading from GitHub). When both releases
+   know about file lists (7.96 and later), it must take the changed-files way; afterwards every program file and the
+   launcher must be the same as in the new release's zip, and the updated copy must start on the same data and
+   answer as the new version.
 
 Each copy runs with its own runtime through tools\\scratch_server.py (copied in), so it never looks at the real save
 folder, never checks for updates and stays off the owner's ports. The scratch folder is deleted afterwards unless
@@ -16,6 +21,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -28,6 +34,10 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 from speed_check import _get, _post, _until  # noqa: E402
 
 TOP = "Sims 2 Tracker"
+APP = TOP + "/app/"
+LAUNCHER = TOP + "/Sims 2 Tracker.exe"
+KEEP = ("careers.json", "wants.json")   # made on each PC: carried across by the updater, not in the zip
+LISTS_FROM = (7, 96)   # the first release whose updater fetches only the changed files
 
 
 def _gh(*args):
@@ -57,6 +67,68 @@ def previous_of(tag, rels):
     return tags[k + 1] if k + 1 < len(tags) else None
 
 
+def _sha(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for piece in iter(lambda: f.read(1 << 20), b""):
+            h.update(piece)
+    return h.hexdigest()
+
+
+def zip_manifest(z):
+    """{path inside the copy's folder: SHA-256} of what an update replaces: app\\ and the launcher."""
+    return {n[len(TOP) + 1:]: hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist()
+            if not n.endswith("/") and (n.startswith(APP) or n == LAUNCHER)}
+
+
+def copy_manifest(top):
+    """The same for a copy on disk (files the tracker makes on each PC, and Python's caches, left out)."""
+    out = {}
+    app = os.path.join(top, "app")
+    for d, dirs, files in os.walk(app):
+        dirs[:] = [x for x in dirs if x != "__pycache__"]
+        for f in files:
+            rel = os.path.relpath(os.path.join(d, f), top).replace("\\", "/")
+            if rel[len("app/"):] not in KEEP:
+                out[rel] = _sha(os.path.join(d, f))
+    exe = os.path.join(top, os.path.basename(LAUNCHER))
+    if os.path.isfile(exe):
+        out[os.path.basename(LAUNCHER)] = _sha(exe)
+    return out
+
+
+def differences(want, got):
+    """Plain lines for what differs between two manifests (at most 10), or []."""
+    lines = [f"missing: {p}" for p in sorted(set(want) - set(got))] + [f"extra: {p}" for p in sorted(set(got) - set(want))]
+    lines += [f"different: {p}" for p in sorted(set(want) & set(got)) if want[p] != got[p]]
+    return lines[:10] + ([f"...and {len(lines) - 10} more"] if len(lines) > 10 else [])
+
+
+def way_taken(steps, log):
+    """How the updater got the new files: "changed" (only the changed files), "whole" (the whole zip) or None."""
+    if any(re.match(r"Downloading \d+ changed file", s) for s in steps) or any("changed files," in x for x in log):
+        return "changed"
+    if any(s.startswith("Downloading:") for s in steps) or any("whole zip" in x for x in log):
+        return "whole"
+    return None
+
+
+def update_with_old(old, scratch, tag, previous):
+    """Step 5: the previous copy's own updater installs `tag` into that copy. Its report (update_drive.py)."""
+    py = os.path.join(old, "runtime", "python.exe")
+    shutil.copy2(os.path.join(ROOT, "tools", "update_drive.py"), os.path.join(old, "app", "tools"))   # (fetch made the folder)
+    data = os.path.join(scratch, "data")
+    r = subprocess.run([py, "-B", os.path.join(old, "app", "tools", "update_drive.py"), os.path.join(old, "app"), data, tag],
+                       cwd=scratch, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
+    try:
+        got = json.loads(r.stdout.strip().splitlines()[-1])
+    except (IndexError, ValueError):
+        sys.exit(f"{previous}'s updater stopped without an answer (exit {r.returncode}): {(r.stderr or r.stdout).strip()[-500:]}")
+    if not got.get("ok"):
+        sys.exit(f"{previous}'s updater couldn't install {tag}: {got.get('message')}")
+    return got
+
+
 def fetch(rel, where):
     """The release's zip downloaded, checked against GitHub's SHA-256, and unpacked: the copy's folder."""
     folder = os.path.join(where, rel["tag"])
@@ -69,6 +141,7 @@ def fetch(rel, where):
         sys.exit(f"{rel['tag']}'s zip from GitHub doesn't match GitHub's checksum ({got} vs {rel['zip']['digest']}).")
     with zipfile.ZipFile(path) as z:
         z.extractall(folder)
+        manifests[rel["tag"]] = zip_manifest(z)
     os.remove(path)
     top = os.path.join(folder, TOP)
     tools = os.path.join(top, "app", "tools")
@@ -105,6 +178,13 @@ def run_copy(top, scratch, port, want=None):
     return status
 
 
+def version_of(tag):
+    return tuple(int(x) for x in re.findall(r"\d+", tag)[:3])
+
+
+manifests = {}   # tag -> zip_manifest of its zip, kept by fetch
+
+
 def check(tag, previous=None, port=8853, keep=False):
     if 8722 <= port < 8800:
         sys.exit("Ports 8722 to 8799 are kept for the owner's tracker: use another one.")
@@ -123,6 +203,24 @@ def check(tag, previous=None, port=8853, keep=False):
         status = run_copy(new, scratch, port, want=tag.lstrip("v"))
         print(f"release check: {tag} from GitHub started on {previous or 'fresh'} data, answered as {status.get('version')} "
               f"and closed")
+        if previous:   # 5. the previous release's own updater, as a player's Update button
+            got = update_with_old(old, scratch, tag, previous)
+            way = way_taken(got["steps"], got["log"])
+            both = version_of(previous) >= LISTS_FROM and version_of(tag) >= LISTS_FROM
+            if both and (not got.get("list") or way != "changed"):
+                why = next((x for x in got["log"] if "whole zip" in x), "") or ("no file list offered" if not got.get("list") else "")
+                sys.exit(f"{previous}'s updater didn't take only the changed files of {tag} ({way or 'way not known'}"
+                         f"{': ' + why if why else ''}).")
+            diff = differences(manifests[tag], copy_manifest(old))
+            if diff:
+                sys.exit(f"After {previous}'s updater installed {tag}, the copy isn't the same as {tag}'s zip:\n  " + "\n  ".join(diff))
+            os.makedirs(os.path.join(old, "app", "tools"), exist_ok=True)   # (the zip has no tools folder)
+            shutil.copy2(os.path.join(ROOT, "tools", "scratch_server.py"), os.path.join(old, "app", "tools"))
+            status = run_copy(old, scratch, port, want=tag.lstrip("v"))
+            fetched = next((s for s in reversed(got["steps"]) if s.startswith("Downloading")), "")
+            print(f"release check: {previous}'s updater installed {tag} ({'only the changed files' if way == 'changed' else 'the whole zip'}"
+                  f"{': ' + fetched if fetched else ''}); every program file matches {tag}'s zip, and it started on the same "
+                  f"data as {status.get('version')}")
     finally:
         if keep:
             print(f"kept {where}")

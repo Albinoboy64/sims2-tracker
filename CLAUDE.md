@@ -191,7 +191,11 @@ heading.
    it's within 10% of the updater's largest download, and only then pushes. It uploads the zip as a draft, checks
    GitHub's copy matches the zip built here, and then publishes. Last, `tools\release_check.py` downloads the
    published zip, starts it in a scratch folder on data the previous release made, checks it answers with the new
-   version and closes it (port 8853). A failure before the push leaves nothing pushed; a failure after it leaves
+   version and closes it (port 8853); then the previous release's own updater installs the new one into its copy
+   (`tools\update_drive.py`, from GitHub, as a player's Update button), which must take only the changed files when
+   both have file lists (7.96 on), leave every program file and the launcher as in the new zip, and start on the same
+   data as the new version. Updates replace only `app\` and the launcher: a new Python runtime or `Read me.txt`
+   reaches players only through a fresh download. A failure before the push leaves nothing pushed; a failure after it leaves
    main pushed but nothing published; a failed after-release check means the release is out but needs looking at.
 
 Before each release (end-of-work plan, phase 4; release.py takes the PC's heavy run lock itself, so it waits while another full run or build holds it):
