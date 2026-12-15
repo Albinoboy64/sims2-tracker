@@ -3537,7 +3537,9 @@ Studio's own ONNX Runtime Web (1.31.1, one thread) it loads in 0.3 s and takes a
 (the full model 1.4 GB). The averages it centres by are kept in `online_means.json` (from all 62 crops and 159
 pictures). Ranking 50 pictures took about a minute the first time (each picture's numbers are kept for the session).
 
-**Built (switched off: `ONLINE_ON`, `PHOTO_ONLINE`).** Find online… beside Hairstyle and Clothes in the photo window
+**Built; switched on 15 Dec 2026 (`ONLINE_ON`, `PHOTO_ONLINE`)** once release "models-1" was published: Get the
+model fetched it from the release's real address (107,147,842 bytes, SHA-256 a090e1c6...b4a6dd, nothing partial left)
+and Find online then read Mod The Sims, LeeFish and the Internet Archive in the page and ranked the 71 hairs with it. Find online… beside Hairstyle and Clothes in the photo window
 (and Find glasses online… when the photo shows glasses) opens a panel in the window: Look on Mod The Sims reads the
 listings for the Sim's sex (`studio/online.py`: robots.txt first each time, 31 s between listing pages, 2 s between
 cover pictures, kept a week; glasses by title), the page ranks the cover pictures against the item's part of the photo

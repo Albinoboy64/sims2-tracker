@@ -477,12 +477,12 @@ class Page(unittest.TestCase):
         self.ss._finders.clear()
         self.tmp.cleanup()
 
-    def test_switched_off_and_listed(self):
+    def test_switched_on_and_listed(self):
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(here, "studio", "web", "scene.js"), encoding="utf-8") as f:
             js = f.read()
-        self.assertIn("const PHOTO_ONLINE = false;", js)
-        self.assertFalse(self.ss.ONLINE_ON)
+        self.assertIn("const PHOTO_ONLINE = true;", js, "on since models-1 was published (15 Dec 2026)")
+        self.assertTrue(self.ss.ONLINE_ON)
         for p in ("/api/studio/online/find", "/api/studio/online/picture", "/api/studio/online/model"):
             self.assertIn(p, self.ss.GET_ROUTES)
         for p in ("/api/studio/online/find", "/api/studio/online/stop"):
@@ -493,8 +493,10 @@ class Page(unittest.TestCase):
         self.assertNotIn("search.php", js[js.index("const ONLINE_KINDS"):js.index("function onlinePanel(")])
 
     def test_start_refused_while_off(self):
-        self.assertIn("isn't switched on", self.ss.online_start(self.h, {"kind": "hair", "sex": "f"})["error"])
-        self.assertIn("isn't switched on", self.ss.model_get(self.h)["error"])
+        from unittest import mock
+        with mock.patch.object(self.ss, "ONLINE_ON", False):
+            self.assertIn("isn't switched on", self.ss.online_start(self.h, {"kind": "hair", "sex": "f"})["error"])
+            self.assertIn("isn't switched on", self.ss.model_get(self.h)["error"])
         self.assertIn("/api/studio/online/model/get", self.ss.POST_ROUTES)
 
     def test_model_job_when_on(self):

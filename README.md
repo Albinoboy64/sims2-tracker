@@ -1025,6 +1025,14 @@ Hairstyles are offered by what the game's files say they are, so Studio's own ha
 colours and Downloads hair with unusual names are in the list. **Check for closer
 matches** on a saved photo Sim looks again with today's choices and shows before and
 after; nothing changes until you pick.
+**Find online…** beside Hairstyle and Clothes (and glasses, when the photo shows
+some) looks through Mod The Sims' newest Sims 2 hair and clothes and lists the ones
+closest to the photo. The first time, it asks to get its picture-matching model
+(107 MB, from this tracker's GitHub page). **Try the closest 3 on them** puts each
+on the Sim in 3D from a holding folder, not the game; **Keep** or **Add** then goes
+through the usual Add from Mod The Sims checks, with Undo. **Look in other places
+too** adds LeeFish, the Internet Archive and, for clothes, Around the Sims 2; those
+open in your browser.
 The photo window shows their Sim in 3D: drag to turn them all the way round, or
 switch to the whole body. **Add photos from other angles** takes up to five more
 photos of the same person (turned to the side, at an angle, or from the back), each
@@ -1125,7 +1133,10 @@ check on this GitHub page (you can turn it off in Settings). Custom content
 pages on Mod The Sims are read only when you press a button (link a file, check
 for updates, show pictures, update), and then the tracker only tells Mod The
 Sims which page it wants, as "Sims 2 Tracker"; the links you make stay in your
-data folder.
+data folder. Studio's **Find online** reads Mod The Sims' listings, and on **Look
+in other places too** LeeFish, the Internet Archive and Around the Sims 2, only when
+you press those buttons, at the pace each site asks for; the photo is compared with
+the pictures on this PC and never leaves it.
 
 The tracker reads your saves without ever changing them. Since 7.29 it reads them
 in a way that still lets the game rename or delete a file at that moment, so a

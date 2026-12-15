@@ -13,6 +13,11 @@ Everything waiting here went out in 7.84 to 7.93 (15 Dec 2026).
 
 - Phase 4c follow-up:
   - "Find the troublemaker can also search files your neighbourhoods use, as long as you don't save while it runs."
+- Phase 4b group 2c (Find online, switched on 15 Dec 2026):
+  - "Studio's photo window can find hair, clothes and glasses online: Find online… lists Mod The Sims' newest ones closest to the photo."
+  - "Try the closest 3 on them puts each on the Sim in 3D before anything goes in the game. Keep adds the one you like, with Undo."
+  - "Look in other places too adds LeeFish, the Internet Archive and Around the Sims 2. Those open in your browser."
+  - "The first Find online asks to get its picture-matching model (107 MB) from the tracker's GitHub page."
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -244,18 +249,18 @@ None waiting.
   SFace 0.142 to 0.125, FaceNet 0.155 to 0.110); its depth alone was no worse on average but the halves disagreed and
   fewer than 7 of 10 portraits were no worse. HRN not run (Linux and CUDA only; Basel Face Model). Numbers in
   STAGE_LEDGER. Bench hook `pointsFor` kept for any later face model.
-- **Find online: closer custom content from Mod The Sims (Phase 4b group 2c, 15 Dec 2026):** built, switched off
-  (`ONLINE_ON` in studio_server, `PHOTO_ONLINE` in scene.js). In the photo window, Find online… beside Hairstyle and
+- **Find online: closer custom content from Mod The Sims (Phase 4b group 2c, 15 Dec 2026):** switched on 15 Dec
+  2026 (`ONLINE_ON` in studio_server, `PHOTO_ONLINE` in scene.js) after release "models-1" was published and the
+  model was got from its real address (107,147,842 bytes, SHA-256 matching) and Find online read the real sites in
+  the page; What's new lines above. In the photo window, Find online… beside Hairstyle and
   Clothes (and for glasses when the photo shows some) reads Mod The Sims' Sims 2 listings at the pace its robots.txt
   asks, ranks the cover pictures against the photo with SigLIP 2's picture half (8-bit weights, run in the page; still
   the best of the models re-measured on 159 cover pictures, numbers in STAGE_LEDGER) and lists the ten closest; Add
   runs the usual Add from Mod The Sims steps, the Phase 4c gate and Undo. The model (107 MB, SHA-256 pinned in
   `MODEL`) is fetched on the first "Get the model" click from the tracker's own GitHub release "models-1" (owner, 15
-  Dec 2026), with its Apache 2.0 credit in `studio/vendor/onnx/LICENSE-siglip2.txt`. Before switching on: publish
-  release "models-1" with `siglip2_b16_224_img_w8.onnx` and `LICENSE-siglip2.txt` (ready in
-  `Desktop\Claude\downloads\image-match-2c\models-1`; a plan-chat or owner step), then an in-page check with the real
-  network (get the model, Look on Mod The Sims, Add one item to a scratch copy), then `ONLINE_ON` and `PHOTO_ONLINE`
-  on. The release must not be marked latest (the updater takes the latest release's zip). Try the closest 3 on them
+  Dec 2026), with its Apache 2.0 credit in `studio/vendor/onnx/LICENSE-siglip2.txt`. "models-1" holds
+  `siglip2_b16_224_img_w8.onnx` and `LICENSE-siglip2.txt`, published as a pre-release on the owner's yes (15 Dec
+  2026). It must never be marked latest (the updater takes the latest release's zip). Try the closest 3 on them
   (block B): their downloads go into a holding folder (`<studio>/online/trial`, never the game's; at most 4 files and
   150 MB a try, files named for the Sim's age and sex and meshes first), are unpacked with the Add steps' guards and
   looked inside by the deep check, then drawn on the Sim from a trial index (`face3d.overlay_index`, a trial planner

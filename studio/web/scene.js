@@ -5787,7 +5787,7 @@
   // laughing it brought all 16 closer to their neutral face (8.33 to 6.62 mm a point), smiling 13 of 16 (6.44 to 6.13),
   // and neutral faces stayed as they were (5.34 to 5.32). Counting the smiling points for less did nothing.
   const PHOTO_EXTRA = false;   // (Phase 4b, 2b: the extra shape beyond the sliders; measuring until it's shown to help)
-  const PHOTO_ONLINE = false;   // (Phase 4b, 2c: Find online, with the server's ONLINE_ON; off until the model's address is settled)
+  const PHOTO_ONLINE = true;   // (Phase 4b, 2c: Find online, with the server's ONLINE_ON; on since the models-1 release, 15 Dec 2026)
   const PHOTO_DISTINCT = true, PHOTO_CARRY = true, PHOTO_AUTO_SEARCH = false, PHOTO_EXPR = 1, PHOTO_SEARCH_HOLD = 1;
   // (0.71, B4) the Sims-style face: the carried face with what's distinct about them made stronger, as the game's
   // artists made Rod Humble (7 mm from the plain head, against real Sims' typical 4.6). Gain 1.5, between the

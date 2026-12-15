@@ -35,8 +35,8 @@ touches their real game or their own copy of the tracker.
   the owner opens its note or presses a button) and, only when the owner presses a custom content button, Mod The
   Sims' own domains (`ccsources.mts_host`). Studio only (owner approved, 6 Dec 2026): a video from a link the player
   pastes, only on their Get it button (`studio/video.py`: public addresses only, checked on the connection itself;
-  MP4 or WebM; 200 MB and 5 minutes at most). Studio's Find online (Phase 4b, 2c; `studio/online.py`, switched off
-  by `ONLINE_ON`): Mod The Sims' Sims 2 listing pages and cover pictures, through `ccsources._get`, only on the player's
+  MP4 or WebM; 200 MB and 5 minutes at most). Studio's Find online (Phase 4b, 2c; `studio/online.py`, on since 15 Dec
+  2026, `ONLINE_ON` switches it off): Mod The Sims' Sims 2 listing pages and cover pictures, through `ccsources._get`, only on the player's
   click; robots.txt read first each time, 31 s between listing pages, 2 s between pictures, never `/search.php`;
   on Look in other places too, LeeFish's gallery listings, the Internet Archive's search API and Around the Sims 2's
   clothes lists, through `online.other_get` (those hosts only, https, the final address checked too), each after its

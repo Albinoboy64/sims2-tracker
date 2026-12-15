@@ -8211,8 +8211,8 @@ def _scenes(h):
 
 # ---- Phase 4b group 2c: closer custom content online (studio/online.py reads Mod The Sims' listings; the page ranks
 # the cover pictures by SigLIP 2's picture half, MODEL below, and offers the closest; nothing goes in but by Add from
-# Mod The Sims). Switched off until the model is published on the tracker's GitHub as release "models-1" (ONLINE_ON).
-ONLINE_ON = False
+# Mod The Sims). On since release "models-1" was published (15 Dec 2026); ONLINE_ON switches it off.
+ONLINE_ON = True
 # SigLIP 2 B/16 at 224 (Google, Apache 2.0), its picture half made into ONNX here, with 8-bit weights (MatMulNBits:
 # the sums stay in full precision; the same results as the full model, 0.9999 alike, in ONNX Runtime Web 1.31.1).
 # Fetched from the tracker's own GitHub release "models-1" (owner, 15 Dec 2026) when the player first uses Find online,
