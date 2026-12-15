@@ -1,0 +1,9 @@
+# app_regress expected differences: Phase 5 step 7, the awareness links P1-P21. Format: <glob> <reason>.
+#
+# The phone view's Households start with a Today card (P12: up next, birthdays, a recent crash; P17: the last backup).
+saves:*/page.phone/homes Phone Households start with Today and the last backup
+#
+# Nothing else in the record should change: the other links add buttons and lines that appear only with a crash,
+# a backup before it, a Live link visit, a made item waiting, a Downloads change or Studio data, none of which the
+# scratch saves have. (face_regress: P16 adds missing_cc to a face whose own hair or clothes are missing; checked
+# with that field taken out, every face is identical.)
