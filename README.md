@@ -1274,9 +1274,11 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   become the ones they've chosen, and doors, windows and things it hasn't got
   are left off, with a line saying how many. A tracker older than this one
   can't open a shared lot.
-  Lot check (Lots in this neighbourhood, in the Lot maker) doesn't yet say
-  whether Sims can reach every room: it can't read stairs yet, so rooms upstairs
-  and basements would look shut. It needs the game's 3D files read.
+  Lot check (Lots in this neighbourhood, in the Lot maker) doesn't judge whether
+  Sims can reach every room on a lot with a pool or a lift, or with stairs it
+  can't follow, when something there looks shut; it says how many it left. It
+  works from the lot's doors, arches, gates and stairs, not the game's own
+  route finding, so what it says is worth a look in the game first.
   A lot's history (under Lot check) compares only the things placed on the lot,
   not its walls, floors or roof, and reads the newest 30 backups.
   A family for a made lot (Put in with the family, in the Lot maker) waits, as

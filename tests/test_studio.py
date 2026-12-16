@@ -1830,6 +1830,59 @@ class SceneFiles(TempCase):
         self.assertEqual((rows["Lot 2"]["busy"], rows["Lot 2"]["crashes"], rows["Lot 3"]["crashes"]), (True, 1, 0), "a crash in another neighbourhood's Lot 3 isn't this one's")
         self.assertEqual((rows["Lot 1"]["busy"], rows["Lot 3"]["busy"], rows["Lot 3"]["missing"]), (False, False, []))
         self.assertIn("Couldn't read this lot's file", rows["Lot 4"]["error"])
+        self.assertEqual(rows["Lot 1"]["reach"], {"judged": False, "why": "its room map doesn't read"}, "rooms asked of every lot read")
+
+    def test_rooms_sims_cant_reach(self):
+        """(Phase 6 extra, research r21) Lot check's rooms out of reach: a 10 by 6 lot whose garden climbs modular
+        stairs (End, 14 steps, Portal A) to an upstairs bedroom, with a front room by a door and a kitchen with no
+        way in: only the kitchen's fridge is said. A pool ladder (not followed) leaves it unjudged; with nothing shut
+        it's still judged; a door into the kitchen opens it; a lot without its maps isn't judged."""
+        from dbpf import Package
+        from studio import dbpf_write
+        W, H, DEP = 10, 6, 3   # (levels from -1: the basement, the ground, upstairs)
+
+        def arr(inst, w, h, fmt, vals):
+            return (0x2A51171B, 0xFFFFFFFF, inst, 0, b"\x08c3DArray" + struct.pack("<3I", w, h, DEP) + struct.pack("<%d%s" % (len(vals), fmt), *vals))
+        room = {}
+        for x in range(1, 7):
+            for y in (1, 2):
+                room[(1, x, y)] = 1 if x < 4 else 4   # (front room and hall on the ground)
+                room[(2, x, y)] = 3                   # (the bedroom upstairs)
+        for x in (7, 8):
+            for y in (1, 2):
+                room[(1, x, y)] = 2                   # (the kitchen, no door)
+        rooms = [room.get((lv, x, y), 0) for lv in range(DEP) for x in range(W) for y in range(H) for _ in range(4)]
+        floors = [1 if r else 0 for r in rooms]
+        heights = [(-3.0, 0.0, 3.0)[lv] for lv in range(DEP) for x in range(W + 1) for y in range(H + 1)]
+
+        def lot(extra=()):
+            raw = dbpf_write.package_bytes([arr(0, W, H, "H", floors), arr(1, W + 1, H + 1, "f", heights), arr(9, W, H, "H", rooms)])
+            return Package("", raw)
+        up = (0, 0, 0, 1)
+        recs = [("staircasemodulardecknorailingend", "Stair Modular - Deck - End", (1.0, 0.5, 0.0), up)]
+        recs += [("staircasemodulardecknorailing", "Stair Modular - Deck - Bridge", (1.0 + 0.25 * k, 0.5, 0.1875 * k), up) for k in range(1, 15)]
+        recs += [("staircasemodulardecknorailingtop", "Stair Modular - Deck - Portal - A", (4.75, 0.5, 2.8125), up)]
+        recs = [(m, o, (x, 1.5, z), q) for m, o, (x, _, z), q in recs]   # (along the row y = 1)
+        recs += [("doorvalue", "", (2.5, 1.5, 0.0), up),   # (yaw 0 faces -y: the garden)
+                 ("bedsinglevalue", "Bed", (2.5, 2.5, 3.0), up), ("chairdiningvalue", "", (2.5, 2.5, 0.0), up),
+                 ("fridgecheap", "Fridge", (7.5, 1.5, 0.0), up), ("plantfigtree", "", (8.5, 2.5, 0.0), up),
+                 ("nullmodel", "Portal - Pedestrian", (5.5, 0.5, 0.0), up)]
+        # (the hall, room 4, joined to the front room through an arch marker)
+        recs += [("circularsocialdistancemarker", "Connected Arch - 1 Tile Marker", (3.5, 1.5, 0.0), up), ("deskcheap", "", (4.5, 2.5, 0.0), up)]
+        self.assertEqual(studio.lot_reach(lot(), recs), {"judged": True, "shut": [["on the ground floor", ["Fridge cheap"], 1]]})
+        ladder = [("poolladder", "", (0.5, 4.5, 0.0), up)]
+        self.assertEqual(studio.lot_reach(lot(), recs + ladder)["judged"], False)
+        no_fridge = [r for r in recs if r[0] != "fridgecheap"]
+        self.assertEqual(studio.lot_reach(lot(), no_fridge + ladder), {"judged": True, "shut": []}, "nothing shut: judged even with a pool")
+        # (a door in the kitchen's tile facing 270, -x: the hall; the hall faces back through it as well)
+        self.assertEqual(studio.lot_reach(lot(), recs + [("doorvalue", "", (7.5, 1.5, 0.0), (0, 0, -0.7071068, 0.7071068))]),
+                         {"judged": True, "shut": []}, "a door from the kitchen")
+        no_stairs = [r for r in recs if not r[0].startswith("staircase")]
+        self.assertEqual(studio.lot_reach(lot(), no_stairs)["shut"], [["on the ground floor", ["Fridge cheap"], 1], ["on the first floor", ["Bed single value"], 1]])
+        self.assertEqual(studio.lot_reach(Package("", dbpf_write.package_bytes([arr(1, W + 1, H + 1, "f", heights)])), recs),
+                         {"judged": False, "why": "its room map doesn't read"})
+        self.assertEqual([studio._floor_word(z) for z in (-3, 0, 0.75, 3, 9, 21)],
+                         ["in the basement", "on the ground floor", "on the ground floor", "on the first floor", "on the third floor", "7 floors up"])
 
     def test_lot_history(self):
         """(Phase 6 extra) Lot history: the lot now and in each backup that has it, newest first, with the things added

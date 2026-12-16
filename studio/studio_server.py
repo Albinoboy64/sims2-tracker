@@ -2147,15 +2147,180 @@ def _s7(d, o):
 # - How busy it is: its placed things, and the busiest of the neighbourhood (three times the middle lot's count, and at
 #   least LOT_BUSY), since every placed thing's model and textures stay in memory while the lot is open.
 # - Crashes on it, from the game's own crash reports (stability.py), and which of those were near its memory limit.
-# Whether Sims can reach everything isn't judged yet: stairs aren't read, so upstairs rooms and basements would look
-# shut (tried on the 272 lots of the Legacy copy's neighbourhoods, 16 Dec 2026).
+# - Rooms Sims can't reach (lot_reach), with the things in them.
 LOT_CHECK_GAME_MADE = re.compile(r"staircasemodular|(?:a[fmu]|c[fmu]|e[fmu]|p[fmu]|t[fmu]|y[fmu])?accessory")
 LOT_BUSY = 800   # (16 Dec: at 400 and twice the middle, 6 to 11 lots of each shipped neighbourhood were called busy)
 LOT_CHECK_CRASHES = 200   # (newest crash reports read)
 
 
+# (Phase 6 extra) Can Sims reach every room? Research r21's recipe, on the lot's own records (nothing is saved per lot:
+# the game links rooms as it loads them). Areas are (level, room) from the room map (c3DArray instance 9, four u16 room
+# numbers a tile, one per quarter, laid as the floor tiles are); room 0 is outside on each level. Joined by:
+# - doors, archways, gates and secret bookcases (models door*, arch*, *gate*, bookcasesecret*): the tile they stand on
+#   and the ones before and behind it along their yaw (0: -y, 90: +x, 180: +y, 270: -x; 1,915 doors on the Legacy copy
+#   face the room they open into; a secret bookcase faces its own);
+# - "Connected Arch" markers: their tile and the four round it;
+# - modular stairs: from each "Portal - A" piece (a step below the floor it reaches) down its line of steps, a quarter
+#   tile and 0.1875 m apart, to the lowest (an End stands on the floor below), joining the tiles past each end;
+# - one-piece stairs (stair*, most parts without a record): the base's rooms to every room a storey up within 5 tiles,
+#   which errs towards reachable.
+# - "Route - Step Over" helpers (stepoverobject): their tile and the four round it (r21 left them open; it errs
+#   towards reachable).
+# The walk starts at the arrival point ("Portal - Pedestrian") and the ground floor's room 0. Pools and elevators
+# (and a portal with no step under it) aren't followed, so a lot with them and a shut room isn't judged; with none
+# shut it is, since a crossing not followed can only make rooms look shut. Only rooms with a floor laid
+# in most of their tiles count (planters and fenced beds have none), and only things Sims use (LOT_REACH_NO_USE
+# leaves out decor, plants, lights, chimneys, windows and doors, and sectional sofas and booths, which r21 leaves
+# out), nor rooms under 2 tiles. On the Legacy copy's 142 shipped lots (16 Dec 2026), as written: none has a shut room
+# said; 4 aren't judged (2 with pools, 1 with stairs this doesn't follow, 1 whose room map doesn't read). On all 278
+# lots of its 8 neighbourhoods: 2 said, both in Belladonna Cove and both worth a look in the game (Lot 22's upstairs
+# kitchen has no door or arch at its height; Lot 42's playground is fenced with no gate), so the page says "may not".
+LOT_REACH_NO_USE = re.compile(r"staircase|stair|window|door|arch|chimney|plant|shrub|flower|tree|bush|hedge|lighting|lamp|light|"
+                              r"fence|column|painting|picture|poster|mirror|sculpture|statue|rug|curtain|blind|deco|vase|clock|"
+                              r"wall|roof|counterisland|sofasectional|booth")
+LOT_REACH_UNSURE = re.compile(r".*(elevator|poolladder|pooldiving|poolslide|pooljump)")
+LOT_OBJT_NAME = re.compile(rb"([ -~]{3,80})_objt")
+LOT_STEP, LOT_RISE = 0.25, 0.1875
+
+
+def _lot_rooms(pkg):
+    """(w, h, levels, room numbers: four a tile) of a lot's room map, first level -1 as lot_tiles; None if unread."""
+    for e in pkg.of_type(0x2A51171B):
+        if e[2] != 9:
+            continue
+        d = pkg.data(e)
+        k = d.find(b"\x08c3DArray")
+        if k < 0:
+            return None
+        try:
+            w, h, dep = struct.unpack_from("<3I", d, k + 9)
+            if not (1 <= w <= 300 and 1 <= h <= 300 and 1 <= dep <= LOT_LEVELS_MAX):
+                return None
+            return _from_level_minus_one(pkg, w, h, dep, struct.unpack_from("<%dH" % (w * h * dep * 4), d, k + 21), 4, True)
+        except struct.error:
+            return None
+    return None
+
+
+def _floor_word(z):
+    """Where a height is, as the page says it: "on the ground floor", "in the basement"."""
+    n = round(z / 3.0)   # (a foundation's 0.75 m is still the ground floor)
+    names = ("ground", "first", "second", "third", "fourth", "fifth")
+    return "in the basement" if n < 0 else "on the %s floor" % names[n] if n < len(names) else "%d floors up" % n
+
+
+def lot_reach(pkg, recs):
+    """{"judged": True, "shut": [[where ("on the first floor"), [up to 8 thing labels], how many]]} for the rooms with things Sims use that they can't walk
+    to; {"judged": False, "why"} where the lot has crossings this doesn't follow or its maps don't read. recs: the
+    lot's placed things as (model, objt name, (x, y, z), (qx, qy, qz, qw))."""
+    R, L, T = _lot_rooms(pkg), lot_levels(pkg), lot_tiles(pkg)
+    if not R or not L or not T:
+        return {"judged": False, "why": "its room map doesn't read"}
+    w, h, dep, rooms = R
+    lw, lh, ldep, heights = L
+    tw, th, tdep, tiles = T
+
+    def tile_rooms(lv, x, y):
+        if not (0 <= lv < dep and 0 <= x < w and 0 <= y < h):
+            return set()
+        i = (lv * w * h + x * h + y) * 4
+        return set(rooms[i:i + 4])
+
+    def level_at(x, y, z):   # (the highest level whose floor there is at or below z: a level added under the ground
+        x, y = min(max(int(x), 0), lw - 2), min(max(int(y), 0), lh - 2)   # has the ground's own heights)
+        best = 0
+        for lv in range(min(dep, ldep)):
+            b = lv * lw * lh
+            if sum(heights[b + (x + a) * lh + y + c] for a in (0, 1) for c in (0, 1)) / 4 <= z + 0.1:
+                best = lv
+        return best
+    link, starts, unsure = {}, {(1, 0)}, []   # (level 1 is the ground floor: the tables start at -1)
+
+    def join(lv_a, ra, lv_b, rb):
+        for a in ra:
+            for b in rb:
+                link.setdefault((lv_a, a), set()).add((lv_b, b))
+                link.setdefault((lv_b, b), set()).add((lv_a, a))
+    face = {0: (0, -1), 90: (1, 0), 180: (0, 1), 270: (-1, 0)}
+    tile = lambda v: int(math.floor(v))
+    for model, objt, (x, y, z), q in recs:
+        lv = level_at(x, y, z)
+        tx, ty = tile(x), tile(y)
+        if model.startswith(("door", "arch", "bookcasesecret")) or "gate" in model:   # (a secret bookcase is a door too)
+            qx, qy, qz, qw = q
+            yaw = int(round(math.degrees(math.atan2(2 * (qw * qz + qx * qy), 1 - 2 * (qy * qy + qz * qz))) / 90.0)) * 90 % 360
+            dx, dy = face[yaw]
+            for k in (1, -1):   # (both ways: a secret bookcase faces into its own room, with the way through behind it)
+                join(lv, tile_rooms(lv, tx, ty), lv, tile_rooms(lv, tx + k * dx, ty + k * dy))
+        elif "Connected Arch" in objt or "Connect Arch" in objt or model == "stepoverobject":   # (and a step over a low wall)
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                join(lv, tile_rooms(lv, tx, ty), lv, tile_rooms(lv, tx + dx, ty + dy))
+        elif objt.endswith("Portal - Pedestrian"):
+            starts |= {(lv, r) for r in tile_rooms(lv, tx, ty)}
+        elif model.startswith("stair") and not model.startswith("staircasemodular"):
+            near = set().union(*(tile_rooms(lv, tx + a, ty + b) for a in (-1, 0, 1) for b in (-1, 0, 1)))
+            up = set().union(*(tile_rooms(lv + 1, tx + a, ty + b) for a in range(-5, 6) for b in range(-5, 6)))
+            join(lv, near, lv + 1, up)   # (room 0 too: stacked spiral stairs pass through an open floor, E001's Lot 147)
+        elif LOT_REACH_UNSURE.match(model):
+            unsure.append(model)
+    pieces = [(x, y, z, objt) for model, objt, (x, y, z), q in recs if model.startswith("staircasemodular")]
+    steps = [(x, y, z, o.endswith("End")) for x, y, z, o in pieces if not o.endswith("Portal - A") and "Stub" not in o and "Cutout" not in o]
+    at = lambda s, x, y, z: abs(s[0] - x) < 0.05 and abs(s[1] - y) < 0.05 and abs(s[2] - z) < 0.05
+    for x, y, z, o in pieces:
+        if not o.endswith("Portal - A"):
+            continue
+        below = [s for s in steps if abs(s[2] - (z - LOT_RISE)) < 0.05 and abs(math.hypot(s[0] - x, s[1] - y) - LOT_STEP) < 0.05]
+        if not below:
+            unsure.append("stairs")
+            continue
+        cur = below[0]
+        dx, dy = round((x - cur[0]) / LOT_STEP), round((y - cur[1]) / LOT_STEP)
+        for _ in range(64):
+            nxt = [s for s in steps if at(s, cur[0] - dx * LOT_STEP, cur[1] - dy * LOT_STEP, cur[2] - LOT_RISE)]
+            if not nxt:
+                break
+            cur = nxt[0]
+        top = (x + dx * 0.5, y + dy * 0.5, z + LOT_RISE)   # (Portal A: a step below the floor it reaches)
+        bot = (cur[0] - dx * 0.5, cur[1] - dy * 0.5, cur[2] if cur[3] else cur[2] - LOT_RISE)   # (an End stands on the floor)
+        lt, lb = level_at(*top), level_at(*bot)
+        join(lt, tile_rooms(lt, tile(top[0]), tile(top[1])), lb, tile_rooms(lb, tile(bot[0]), tile(bot[1])))
+    seen, todo = set(starts), list(starts)
+    while todo:
+        for b in link.get(todo.pop(), ()):
+            if b not in seen:
+                seen.add(b)
+                todo.append(b)
+    size, floored = {}, {}
+    for lv in range(min(dep, tdep)):
+        for x in range(min(w, tw)):
+            for y in range(min(h, th)):
+                i, j = (lv * w * h + x * h + y) * 4, (lv * tw * th + x * th + y) * 4
+                for qn in range(4):
+                    k = (lv, rooms[i + qn])
+                    size[k] = size.get(k, 0) + 1
+                    if tiles[j + qn]:
+                        floored[k] = floored.get(k, 0) + 1
+    shut = {}
+    for model, objt, (x, y, z), q in recs:
+        if LOT_OBJ_SKIP.match(model) or LOT_REACH_NO_USE.match(model) or x == 0 and y == 0:   # (0, 0: held, not placed)
+            continue
+        lv = level_at(x, y, z)
+        for r in tile_rooms(lv, tile(x), tile(y)):
+            k = (lv, r)
+            if r and k not in seen and floored.get(k, 0) * 2 > size.get(k, 1) and size.get(k, 0) >= 8:   # (2 tiles: a nook
+                # walled in by diagonal windows holds a podium used from beside it, N002's Lot 61)
+                shut.setdefault(k, [z, []])[1].append(_words(model)[:40] or model[:40])
+    if shut and unsure:   # (a crossing not followed can only leave rooms looking shut: with none shut, it's still judged)
+        return {"judged": False, "why": "it has %s the check doesn't follow yet" % ("a pool or a lift" if any(u != "stairs" for u in unsure) else "stairs")}
+    out = {}
+    for k, (z, names) in sorted(shut.items()):
+        out.setdefault(_floor_word(z), []).extend(names)
+    return {"judged": True, "shut": [[f, sorted(set(n))[:8], len(n)] for f, n in out.items()]}
+
+
 def lot_health(planner, hood_dir, crash_paths=None):
-    """{"lots": [{"id", "name", "things", "missing": [[label, count]], "busy", "crashes", "near_limit"}], "middle"} for a
+    """{"lots": [{"id", "name", "things", "missing": [[label, count]], "busy", "crashes", "near_limit", "reach"}],
+    "middle"} (reach: lot_reach's answer) for a
     neighbourhood's lots (those with a lot file), as lot_list orders them. crash_paths: the crash reports to read
     (stability.crash_reports' paths, newest first); None reads the game's own."""
     import stability
@@ -2185,9 +2350,13 @@ def lot_health(planner, hood_dir, crash_paths=None):
         row = {"id": lot["id"], "name": lot["name"], "things": 0, "missing": [], "busy": False, "crashes": 0, "near_limit": 0}
         try:
             pkg = Package(files[lot["id"]])
-            missing = {}
+            missing, recs = {}, []
             for e in pkg.of_type(0xFA1C39F7):
-                rec = lot_object_record(pkg.data(e))
+                d = pkg.data(e)
+                rec = lot_object_record(d)
+                if rec:
+                    m = LOT_OBJT_NAME.search(d)
+                    recs.append((rec[0], m.group(1).decode("latin1").lstrip("".join(map(chr, range(0, 10))) + ":;<=>?@").strip() if m else "", rec[2], rec[3]))
                 if not rec or LOT_OBJ_SKIP.match(rec[0]):
                     continue
                 row["things"] += 1
@@ -2198,6 +2367,11 @@ def lot_health(planner, hood_dir, crash_paths=None):
                     missing[rec[0]] = missing.get(rec[0], 0) + 1
             row["missing"] = [[_words(m)[:60] or m[:60], n] for m, n in sorted(missing.items(), key=lambda x: (-x[1], x[0]))][:40]
             row["missing_kinds"] = len(missing)
+            try:
+                row["reach"] = lot_reach(pkg, recs)
+            except (ValueError, KeyError, IndexError, struct.error) as e:   # (one odd map: the rest of the check still said)
+                log.info("Studio: a lot's rooms couldn't be followed: %s", e)
+                row["reach"] = {"judged": False, "why": "its room map doesn't read"}
         except (OSError, ValueError, KeyError, struct.error) as e:
             row["error"] = "Couldn't read this lot's file: %s." % (getattr(e, "strerror", None) or e)
         row["crashes"], row["near_limit"] = crashes.get(lot["name"].strip().lower(), (0, 0))

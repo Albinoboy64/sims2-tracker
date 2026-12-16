@@ -18,8 +18,8 @@ Everything waiting here went out in 7.84 to 7.99 (16 Dec 2026).
   joins their Lots you're making, and their Lot maker builds it from their own game. Export all carries your lots
   too. (Phase 6 extra; it changes nothing in the game)
 - Lot check: Lots in this neighbourhood, on the Lot maker's start screen, lists lots that need custom content your
-  game hasn't got, lots much busier than the rest, and crashes on each lot, with those near the memory limit.
-  (Phase 6 extra; reads only. Whether Sims can reach every room waits on reading stairs)
+  game hasn't got, rooms Sims may not be able to reach, lots much busier than the rest, and crashes on each lot, with
+  those near the memory limit. (Phase 6 extra; reads only. Lots with pools or lifts aren't judged for rooms yet)
 - Lot history: under Lot check, a lot now and in each of the neighbourhood's backups, with the things added and taken
   away since the one before, each drawn in 3D, and Pictures of each keeps a picture of every version. (Phase 6 extra;
   the backups are only read. Walls, floors and roofs aren't compared yet)

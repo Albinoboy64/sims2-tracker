@@ -150,9 +150,16 @@ Create parts) fill the window.
   (`lot_object_record`, the game's helpers left out), those whose model is in neither the game nor Downloads
   (`lot_planner`'s view, as Scene draws lots), busy where the count is three times the neighbourhood's middle and at least
   `LOT_BUSY`, and the game's crash reports whose prefix and lot name match, near the limit as `stability.crash_words`
-  judges. Reachability was tried and left out (16 Dec): door records stand on a tile with their yaw pointing across
-  the wall (0: -y, 90: +x, 180: +y, 270: -x; 1,915 doors on the Legacy copy's lots agree), and array 9 gives each
-  tile quarter's room (4 u16), but stairs and gates aren't read, so upstairs rooms and basements look shut.
+  judges. Rooms out of reach (`lot_reach`, research r21): areas are (level, room) from array 9 (4 u16 a tile, one a
+  quarter), joined by doors, archways, gates and secret bookcases (their tile and the ones before and behind it along
+  their yaw: 0: -y, 90: +x, 180: +y, 270: -x; 1,915 doors on the Legacy copy's lots agree), "Connected Arch" markers
+  and step-over helpers (their tile and the four round it), modular stairs (from each Portal A down its steps, a
+  quarter tile and 0.1875 m apart, to the floors past each end) and one-piece stairs (their base's rooms to every
+  room a storey up within 5 tiles). The walk starts at the Portal - Pedestrian and the ground's room 0. Rooms count
+  only with a floor in most of their tiles, 2 tiles or more, and things Sims use (`LOT_REACH_NO_USE`; held things
+  at 0,0 left out). A lot with a pool, a lift or stairs not followed, and a room shut, isn't judged. On all 278 lots
+  of the Legacy copy's 8 neighbourhoods: 2 said (Belladonna Cove's Lot 22 upstairs kitchen, Lot 42's fenced
+  playground), 7 not judged, 6.6 s in all.
   Pieces the game makes as they're placed (modular stairs), Sims' held accessories and variants wearing the game's
   own materials (the tech windows) aren't called missing: on the Legacy copy's three shipped neighbourhoods nothing
   is. Busy was twice the middle and 400 at first, which named 6 to 11 shipped lots in each; now three times and 800.

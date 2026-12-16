@@ -69,18 +69,21 @@
   // (Phase 6 extra) Lot check: missing custom content, busy lots and crashes on each of this neighbourhood's lots
   function healthList() {
     const H = L.health;
-    if (!H) return `<div id="lmHealth"><button type="button" class="btn small" id="lmHealthGo" title="Missing custom content, busy lots and crashes"${L.busy ? " disabled" : ""}>Check them</button>`
-      + say("Looks for custom content a lot needs that isn't in your game, lots busy enough to strain the game's memory, and crashes on each lot.") + `</div>`;
+    if (!H) return `<div id="lmHealth"><button type="button" class="btn small" id="lmHealthGo" title="Missing content, rooms out of reach, busy lots, crashes"${L.busy ? " disabled" : ""}>Check them</button>`
+      + say("Looks for custom content a lot needs that isn't in your game, rooms Sims may not be able to reach, lots busy enough to strain the game's memory, and crashes on each lot.") + `</div>`;
     if (H.busy) return `<div id="lmHealth"><p class="hint" role="status">Checking the lots…</p></div>`;
     if (H.error) return `<div id="lmHealth">${errP(H.error)}<button type="button" class="btn small" id="lmHealthGo">Try again</button></div>`;
-    const worth = H.lots.filter(r => r.error || r.missing.length || r.busy || r.crashes);
+    const shut = r => r.reach?.judged && r.reach.shut?.length ? r.reach.shut : null;
+    const worth = H.lots.filter(r => r.error || r.missing.length || r.busy || r.crashes || shut(r));
+    const unjudged = H.lots.filter(r => !r.error && r.reach && !r.reach.judged).length;
     const line = r => r.error ? esc(r.error) : [
       r.missing.length ? `needs ${plural(r.missing_kinds, "thing", "things")} that ${r.missing_kinds === 1 ? "isn't" : "aren't"} in your game or Downloads: ${esc(r.missing.slice(0, 4).map(([n, k]) => k > 1 ? `${n} (${k})` : n).join(", "))}${r.missing_kinds > 4 ? ` and ${r.missing_kinds - 4} more` : ""}` : "",
+      shut(r) ? `Sims may not be able to reach ${shut(r).map(([f, names, n]) => `${esc(names.slice(0, 3).join(", "))}${n > 3 ? ` and ${n - 3} more` : ""} ${esc(f)}`).join(", or ")}` : "",
       r.busy ? `busy: ${r.things} things, against ${H.middle} on the neighbourhood's middle lot` : "",
       r.crashes ? `the game crashed here ${r.crashes === 1 ? "once" : `${r.crashes} times`}${r.near_limit ? `, ${r.near_limit === r.crashes ? (r.crashes === 1 ? "near" : "each near") : `${r.near_limit} of them near`} its memory limit` : ""}` : ""].filter(Boolean).join("; ");
     return `<div id="lmHealth">${worth.length ? `<ul class="sc-songs lm-health">${worth.map(r => `<li><b>${esc(r.name)}</b>: ${line(r)}.</li>`).join("")}</ul>`
         : say(`Nothing found on ${plural(H.lots.length, "lot", "lots")}.`)}`
-      + say("Whether Sims can reach every room isn't checked yet. Busy lots and missing content are what to look at after a crash.")
+      + say(`Rooms out of reach are worked out from the lot's doors, arches, gates and stairs: look in the game before changing anything.${unjudged ? ` ${plural(unjudged, "lot wasn't", "lots weren't")} checked for them: pools, lifts and some stairs aren't followed yet.` : ""} Busy lots and missing content are what to look at after a crash.`)
       + `<button type="button" class="btn small" id="lmHealthGo"${L.busy ? " disabled" : ""}>Check again</button>`
       + (H.lots.length ? `<div class="lm-go"><label class="lm-field">A lot's history <select id="lmHistLot">${H.lots.map(r => `<option value="${r.id}"${HI.lot?.id === r.id ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
         + `<button type="button" class="btn small" id="lmHistGo" title="How it changed across your neighbourhood's backups">Show its history</button></div>` : "")

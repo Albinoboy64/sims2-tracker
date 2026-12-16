@@ -1947,14 +1947,19 @@
         window.fetch = (u, o, ...a) => String(u).startsWith("/api/studio/lots/health.json") ? reply({middle: 200, lots: [
           {id: 1, name: "10 Oak Street", things: 150, missing: [["Sofa retro", 2], ["Lamp", 1]], missing_kinds: 2, busy: false, crashes: 0, near_limit: 0},
           {id: 2, name: "Big House", things: 820, missing: [], missing_kinds: 0, busy: true, crashes: 2, near_limit: 2},
-          {id: 3, name: "Quiet Lot", things: 90, missing: [], missing_kinds: 0, busy: false, crashes: 0, near_limit: 0}]}) : realFetch(u, o, ...a);
+          {id: 3, name: "Quiet Lot", things: 90, missing: [], missing_kinds: 0, busy: false, crashes: 0, near_limit: 0, reach: {judged: true, shut: []}},
+          {id: 4, name: "Pool House", things: 90, missing: [], missing_kinds: 0, busy: false, crashes: 0, near_limit: 0, reach: {judged: false, why: "it has a pool or a lift the check doesn't follow yet"}},
+          {id: 5, name: "Shut Kitchen", things: 90, missing: [], missing_kinds: 0, busy: false, crashes: 0, near_limit: 0,
+           reach: {judged: true, shut: [["on the ground floor", ["Fridge cheap"], 1], ["on the first floor", ["Bed", "Desk", "Chair", "Lamp"], 5]]}}]}) : realFetch(u, o, ...a);
         q("#lmHome").click();
         q("#lmHealthGo").click();
         await until(() => q("#lmHealth .lm-health"), "the lots checked");
         eq(qa("#lmHealth li").map(li => li.textContent), ["10 Oak Street: needs 2 things that aren't in your game or Downloads: Sofa retro (2), Lamp.",
-          "Big House: busy: 820 things, against 200 on the neighbourhood's middle lot; the game crashed here 2 times, each near its memory limit."], "only the lots with something to say");
+          "Big House: busy: 820 things, against 200 on the neighbourhood's middle lot; the game crashed here 2 times, each near its memory limit.",
+          "Shut Kitchen: Sims may not be able to reach Fridge cheap on the ground floor, or Bed, Desk, Chair and 2 more on the first floor."], "only the lots with something to say");
+        ok(/1 lot wasn't checked for them: pools, lifts and some stairs/.test(q("#lmHealth").textContent), "says a lot wasn't judged");
         // (Phase 6 extra) Lot history: every lot to pick from, its versions with what changed
-        eq(qa("#lmHistLot option").map(o => o.textContent), ["10 Oak Street", "Big House", "Quiet Lot"], "every lot checked can show its history");
+        eq(qa("#lmHistLot option").map(o => o.textContent), ["10 Oak Street", "Big House", "Quiet Lot", "Pool House", "Shut Kitchen"], "every lot checked can show its history");
         const histAsked = [];
         window.fetch = (u, o, ...a) => {
           const url = String(u);
