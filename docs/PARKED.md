@@ -11,8 +11,6 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.01 (16 Dec 2026).
 
-- The README's Known issues are brought up to date: the Lot maker's doors and windows, the in-game checks of Live link
-  7 and apartments, and skin tones and hairstyles in Make for the game waiting for their game test. (Phase 7)
 - Story book, on a household's page: the family's story as a PDF to print, with a page for each Sim (portraits,
   family, milestones and memories), Studio pictures and the album. Made on your PC and saved to Downloads. (Phase 7)
 - Your backups are checked: about once a week the newest backup of each neighbourhood is opened, the way Restore
