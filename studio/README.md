@@ -208,7 +208,7 @@ Create parts) fill the window.
     game's sizes, with a price and description the player sets. Its GUID is new (owner's yes, 13 Dec), never one any
     covering or object in the game or Downloads has. A name whose texture or material number the game already uses
     (it numbers its own by the same 24-bit hash, about one name in 300) steps to the next. `cc_check.check_covering`
-    checks it all. Put in the game waits for its test in the game (`COVERINGS_IN_GAME`).
+    checks it all. Put in the game is on since 8.04, after its test in the game (`COVERINGS_IN_GAME`).
   - **Paintings:** a photo in one of 28 of the game's flat paintings, posters and tapestries
     (`furniture.PAINTINGS`), made as a furniture colour, so it's on like furniture colours. The photo goes in the
     picture's own area of its texture, turned upright and the right way round, as read from the picture's front

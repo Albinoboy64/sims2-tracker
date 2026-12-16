@@ -9253,9 +9253,9 @@ HAIRSTYLES_IN_GAME = False   # (Phase 4b group 4: hairstyles made to a photo, sh
 #                              their models and mesh nodes)
 HAIRSTYLE_TURN = (0.35, 0.6)   # (a kept outline under the first turn is the face-on one; from the second, the side one)
 OVERLAY_KINDS = ("makeup", "eyes")   # (the kinds studio/makeup.py makes: make-up, brows and beards; eye colours)
-COVERINGS_IN_GAME = False   # (Phase 6 extra: walls and floors, shown and checked, saved only after their Legacy copy
-#                             test (Phase 6's sitting: listed in Build mode, priced, drawn, picture made), as cc_check
-#                             holds them back too)
+COVERINGS_IN_GAME = True   # (Phase 6 extra: walls and floors; switched on in 8.04 after Phase 6's Sitting 1 on the
+#                            Legacy copy, 16 Dec 2026: listed in Build mode with name and price, drawn evenly, kept
+#                            after save and reload, and after Undo the game's own covering in their place)
 COVER_KEY = re.compile(r"[0-9a-f]{8}")   # (a game wall or floor to start from: its catalogue GUID)
 FURNITURE_IN_GAME = True   # (furniture colours: their in-game test passed on 12 Dec 2026, a checked club sofa in Buy mode)
 MAKEUP_IN_GAME = True      # (stage 2: make-up, brows and facial hair passed their in-game test on 12 Dec 2026, listed in

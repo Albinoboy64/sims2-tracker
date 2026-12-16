@@ -55,7 +55,8 @@ NOT_YET = {T["LIFO"]}   # (mesh nodes and models are made only in the one layout
 # (Phase 4b: glasses and jewellery, XMOL, wait for theirs: listed in Create-a-Sim and worn right on the Legacy copy)
 # (Phase 4b group 3: skin tones, SKIN, wait for theirs: listed in Create-a-Sim at every age, a baby inheriting one)
 # (Phase 6: walls and floors, COVER, wait for theirs: listed in Build mode, priced, drawn, picture made, Legacy copy)
-AWAITING_GAME_TEST = {T["FACE"], T["GMND"], T["CRES"], T["XMOL"], T["SKIN"], T["COVER"], T["OBJD"]}
+AWAITING_GAME_TEST = {T["FACE"], T["GMND"], T["CRES"], T["XMOL"], T["SKIN"], T["OBJD"]}   # (COVER out in 8.04: walls
+#   and floors passed Phase 6's Sitting 1)
 WAITING_WHAT = {T["XMOL"]: "a colour of glasses or jewellery", T["SKIN"]: "a skin tone", T["COVER"]: "a wall or floor",
                 T["OBJD"]: "a made table or decor"}   # (Phase 6 stage 5: a copy of one of the game's tables, studio/measured.py)   # (what the refusal calls a kind, for a kind held back like make-up was; otherwise face templates' pieces)
 # overlay kinds (MAKEUP_KINDS' "what", to the refusal's reason) the checker reads strictly but MadeFolder.save still

@@ -132,8 +132,8 @@ heading.
   `studio/coverings.py` (record kind "covering"). `cc_check.check_covering` checks every key and value against the
   game's own, the four resources and nothing else, and that its GUID is new. A name whose texture or material
   number the game already uses steps to the next (`coverings.free_name`: the game numbers its own by the same
-  24-bit hash). Put in the game waits for its in-game test (`COVERINGS_IN_GAME`, and `AWAITING_GAME_TEST` in the
-  checker).
+  24-bit hash). Switched on in 8.04 after Phase 6's Sitting 1 (`COVERINGS_IN_GAME`; COVER out of the checker's
+  `AWAITING_GAME_TEST`).
 - **Lots** (Phase 6 stage 2, `studio/lots.py`): an empty lot made from one of the game's own lot templates
   (`<pack>\\TSData\\Res\\LotTemplates`), every part of the template copied byte for byte (its SimAntics lot data and
   object records included, never changed), plus only what every bin lot has: a name and description in its lot

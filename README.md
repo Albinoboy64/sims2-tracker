@@ -1254,10 +1254,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 
 - **Glasses and jewellery in Make for the game:** new colours are shown flat and
   checked, but can't be put in the game until they've been tested in it. Metal
-  rings and studs coloured only by their shine aren't offered.
-
-- **Walls and floors in Make for the game:** new ones are made and checked, but
-  can't be put in the game until they've been tested in it.
+  rings and studs coloured only by their shine aren't offered, nor is Bon Voyage
+  jewellery sold only in its holiday shops, which Create-a-Sim doesn't list.
 
 - **The Lot maker:** empty lots of every size are made and checked, but can't be
   put in the lot bin until they've been tested in the game. Four community lot

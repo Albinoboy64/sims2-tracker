@@ -13,6 +13,8 @@ Everything waiting here went out in 7.84 to 8.03 (16 Dec 2026).
 
 - The check before play now gives the memory your last game reached, not the one just starting, and says the game can empty a package it can't read.
 - The memory gauge now says a Material Detail change counts once you've quit the game from the neighbourhood screen.
+- Make smaller is on: in the Downloads check, a file with very large textures can have a smaller copy put in its place, with Undo.
+- Walls and floors from Make for the game now go into your game, with Undo. They passed their test in the game.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -113,7 +115,7 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
     Material Detail is read from `Config\userProps.xml` (research r9b, `gamegate.material_detail`). The crash
     explanation lists every route's changes in the day before (`gamechanges.before`). Research r9 and texshrink disagree
     on format 7 (r9: 2 bytes a pixel; cc_deep's table, which texshrink checks sizes with: 1): the gauge uses r9's.
-  - Texture shrinking (built, item 3, switched off: `gamegate.SHRINK_IN_GAME`). texshrink is core (Studio's
+  - Texture shrinking (built, item 3, switched on in 8.04 after Sitting A: `gamegate.SHRINK_IN_GAME`). texshrink is core (Studio's
     `paint.dxt`, `recolour.mip_levels` and `dbpf_write.package_bytes` now import `texcore` and `pkgwrite`, writer
     fingerprints unchanged), with a QFS compressor beside `dbpf.qfs_decompress`. With odd=True it also makes
     odd-sized textures the nearest power of two (at most 1,024) and gives mip-less ones every smaller size. Make

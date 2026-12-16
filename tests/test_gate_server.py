@@ -142,8 +142,11 @@ class MakeSmaller(ServerCase):
         p.start()
         self.addCleanup(p.stop)
 
+    def test_switched_on_after_its_game_test(self):
+        self.assertTrue(gamegate.SHRINK_IN_GAME, "Sitting A, 16 Dec 2026")
+
+    @mock.patch.object(gamegate, "SHRINK_IN_GAME", False)
     def test_off_plans_only(self):
-        self.assertFalse(gamegate.SHRINK_IN_GAME)
         code, st = self.call("GET", f"/api/ccscan?instance={self.inst}")
         self.assertEqual(code, 200)
         self.assertNotIn("shrink", st)   # the page shows no Make smaller

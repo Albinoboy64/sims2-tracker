@@ -3955,7 +3955,7 @@ class StudioRoutes(TempCase):
                 mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", made)), \
                 mock.patch.object(studio, "_covering_source", lambda planner, install: tc.FakeGame()), \
                 mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: tc.world()), \
-                mock.patch.object(studio, "_game_running", lambda: False):
+                mock.patch.object(studio, "_game_running", lambda: False), mock.patch.object(studio, "COVERINGS_IN_GAME", False):
             got = self.req("GET", "/api/studio/make/items.json?hood=x&kind=walls")[1]
             self.assertEqual(sorted(x["what"] for x in got["items"]), ["floor", "wall"], got)
             wall = "%08x" % tc.WALL
@@ -3973,7 +3973,20 @@ class StudioRoutes(TempCase):
             self.assertEqual(self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "walls", "key": "../wall"})[0], 400)
             self.assertIn("walls and floors wait for their test in the game", self.req("POST", "/api/studio/make", ask)[1]["error"])
             self.assertFalse(os.path.isdir(os.path.join(game, "Downloads", dbpf_write.FOLDER)) and os.listdir(os.path.join(game, "Downloads", dbpf_write.FOLDER)))
-            self.assertFalse(studio.COVERINGS_IN_GAME)
+        # (8.04) switched on after Phase 6's Sitting 1: made, recorded as a covering, and undone
+        from studio import cc_check
+        self.assertTrue(studio.COVERINGS_IN_GAME)
+        self.assertNotIn(cc_check.T["COVER"], cc_check.AWAITING_GAME_TEST)
+        with mock.patch.object(server.Handler, "_get_planner", lambda h: planner), \
+                mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", made)), \
+                mock.patch.object(studio, "_covering_source", lambda planner, install: tc.FakeGame()), \
+                mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: tc.world()), \
+                mock.patch.object(studio, "_game_running", lambda: False):
+            got = self.req("POST", "/api/studio/make", dict(ask, tsize=[512, 1024]))[1]
+            self.assertEqual(got.get("kind"), "covering", got)
+            self.assertTrue(os.path.isfile(os.path.join(made.folder, got["file"])))
+            self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": got["file"]}), (200, {"ok": True}))
+            self.assertFalse(os.path.isfile(os.path.join(made.folder, got["file"])))
 
     def test_make_paintings_routes(self):
         """(Phase 6 extra) paintings: furniture's list kept to the game's paintings (only=paintings) under their own
