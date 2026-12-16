@@ -554,6 +554,38 @@ class AgeLines(unittest.TestCase):
         lip = dict(base, sex="m", beard="uuface-stubble1", agel=3)
         self.assertEqual(studio._photo_names(studio._photo_spec(lip), 3)[2:4], ["uuface-stubble1-red", "uuface-aging3"], "over the stubble, as the game's layer 60")
 
+    def test_held_to_half_the_games_strength(self):
+        """Sitting A (16 Dec): at the game's own strength an adult showed deep elder wrinkles, so Studio draws them,
+        and face details carry them, at AGE_LINES_HELD of the game's picture."""
+        import face3d
+        base = {"name": "A", "sex": "f", "fit": {}, "tone": 2, "eye": "green", "brow": "combed", "hair": "red", "agel": 3}
+        spec = studio._photo_spec(base)
+        game = bytes((15, 5, 2, 200, 15, 5, 2, 0, 15, 5, 2, 255, 40, 30, 20, 51))
+        read = []
+
+        class Tex:
+            def rgba(self, name, want=256):
+                read.append((name, want))
+                return (2, 2, game) if name == "uuface-aging3" else None
+
+            def raw(self, name, want=256):
+                return (2, 2, 0, b"\0" * 16)
+
+        planner = face3d.Planner.__new__(face3d.Planner)
+        planner.tex, planner.pngs = Tex(), {}
+        names = studio._photo_names(spec, 3, planner)
+        self.assertEqual(names[2], "s2t-agel3-held50")
+        self.assertNotIn("uuface-aging3", names)
+        ids = planner._layers(names)
+        self.assertEqual(len(ids), len(names))
+        data = planner.pngs[ids[2]]
+        self.assertEqual(struct.unpack_from("<3I", data, 4), (2, 2, 0))
+        self.assertEqual(list(data[16:][3::4]), [100, 0, 128, 26], "alpha halved")
+        self.assertEqual(data[16:][0:3], game[0:3], "the game's colour kept")
+        self.assertEqual(read[0][0], "uuface-aging3")
+        self.assertEqual(studio._photo_names(spec, 3)[2], "uuface-aging3", "without a planner nothing is drawn")
+        self.assertEqual(studio.AGE_LINES_HELD, 0.5)
+
     def test_page_offers_them(self):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(root, "studio", "web", "scene.js"), encoding="utf-8") as f:

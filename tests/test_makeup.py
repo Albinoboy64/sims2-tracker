@@ -422,7 +422,7 @@ class FaceDetails(unittest.TestCase):
         spec = {"name": "Bea", "agel": 2, "marks": [{"k": "mole", "u": 0.5, "v": 0.5, "r": 0.02, "e": 1, "t": 0, "c": "#301810", "a": 0.9}]}
         key, (w_, h_, px) = ss.face_details(Planner(), g, spec)
         self.assertEqual((key, w_, h_), (self.BLUSH, n, n))
-        self.assertEqual(px[3], 255, "the age lines")
+        self.assertEqual(px[3], 128, "the age lines, held to half the game's strength (Sitting A)")
         mid = 4 * ((n // 2) * n + n // 2)
         self.assertGreater(px[mid + 3], 100, "the mole")
         self.assertEqual(px[4 * (n * n - 1) + 3], 0, "the rest clear")

@@ -7212,8 +7212,8 @@ def _photo_names(spec, age, planner=None):
             elif kind in kinds:
                 mk = [x for x in mk if not (table.get(kind) and x[1] in table[kind])] + [(got[2] or {"blush": 20, "eyeshadow": 30, "eyeliner": 40, "lipstick": 90}[kind], got[0])]
         mk.sort(key=lambda x: x[0])
-    if spec.get("agel") in PHOTO_AGE_LINES and age in (3, 4):   # (Phase 4b, item 12)
-        mk = sorted(mk + [(60, "uuface-aging%d" % spec["agel"])], key=lambda x: x[0])
+    if spec.get("agel") in PHOTO_AGE_LINES and age in (3, 4):   # (Phase 4b, item 12; held lighter, as they go in the game)
+        mk = sorted(mk + [(60, age_lines_name(planner, spec["agel"]))], key=lambda x: x[0])
     under, over = [t for l, t in mk if l < 60], [t for l, t in mk if l >= 60]
     return [skin, eye] + under + beard + over + [brow]
 
@@ -7223,6 +7223,12 @@ def _photo_names(spec, age, planner=None):
 # at their own layer (60) on adults and elders. Chosen by the player: read from the photo they told a person in their
 # twenties from one over 60 only 61-68% of the time on FairFace (STAGE_LEDGER), too weakly to set.
 PHOTO_AGE_LINES = (1, 2, 3)
+# Age lines are held to half the game's own strength wherever Studio draws them and in face details (Sitting A, 16 Dec:
+# the game's picture, worn at full strength in the blush place, gave an adult deep elder wrinkles). The game offers its
+# own only to young adults and elders, on an elder skin that already carries faint creases; face details are worn
+# from adult on, on smoother skin. So Strong is now between the game's aging1 and aging2, Light far below aging1
+# (R5: the three are one picture at x0.37, x0.71 and x1). Judged in the game before AGE_LINES_IN_GAME goes on.
+AGE_LINES_HELD = 0.5
 AGE_LINES_IN_GAME = False   # (written by Put in the game only after a test on the Legacy copy: the game lists these
 #                            for elders and young adults, not adults)
 # (Phase 4b, 2b) Face details: a photo Sim's skin marks and age lines made as one make-up item of their own, a copy
@@ -7231,6 +7237,32 @@ AGE_LINES_IN_GAME = False   # (written by Put in the game only after a test on t
 # game makes it (recorded, with Undo and sharing) and the saved Sim wears it in the blush place. Off until a test on
 # the Legacy copy: it loads, Create-a-Sim lists it and shows it at every age, and a saved Sim wears it.
 DETAILS_IN_GAME = False
+
+
+def _held(layer):
+    """(w, h, RGBA) of a game age-line picture with its alpha held to AGE_LINES_HELD."""
+    w, h, px = layer
+    px = bytearray(px)
+    px[3::4] = bytes(int(round(a * AGE_LINES_HELD)) for a in px[3::4])
+    return w, h, bytes(px)
+
+
+def age_lines_name(planner, step):
+    """The face layer name for a photo Sim's age lines at step 1-3: the game's picture held to AGE_LINES_HELD, painted
+    by Studio (face3d's made_layers). Without a planner (nothing drawn), the game's own name."""
+    game = "uuface-aging%d" % step
+    if planner is None:
+        return game
+    name = "s2t-agel%d-held%02d" % (step, round(AGE_LINES_HELD * 100))
+
+    def paint(size):
+        got = planner.tex.rgba(game, size)
+        if not got:
+            return None
+        w, h, px = _held(got)
+        return w, h, 0, px
+    planner.__dict__.setdefault("made_layers", {})[name] = paint
+    return name
 
 
 def _details_base(src):
@@ -7288,7 +7320,7 @@ def face_details(planner, src, spec):
         age = src.texture("uuface-aging%d" % lines)
         if age is None:
             raise makeup.MakeupError("the game's age lines couldn't be read")
-        _over(px, w, h, age)
+        _over(px, w, h, _held(age))
     if marks:
         tid = marks_layer(planner, marks)
         data = planner.pngs.get(tid) if tid else None

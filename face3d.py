@@ -5072,12 +5072,14 @@ class Planner:
     def _layers(self, names, size=TEXTURE_SIZE):
         """Picture ids for a face's texture layers (skin first), sent separately at the game's full size
         and painted together by the page; layers the install doesn't have (custom content) are left out.
-        [] if even the skin is missing."""
+        [] if even the skin is missing. A name in made_layers (Studio's own layers, such as a photo Sim's age lines
+        held lighter) is painted by its maker, given the size, instead of read from the game."""
         out = []
+        made = self.__dict__.get("made_layers") or {}
         for k, name in enumerate(names):
             name = self._texname(name) if name.startswith("##") else name   # by its group first (_layer_name)
             tid = self._tid("t", name, size)
-            if self._png(tid, lambda: self.tex.raw(name, size)):
+            if self._png(tid, (lambda: made[name](size)) if name in made else (lambda: self.tex.raw(name, size))):
                 out.append(tid)
             elif k == 0:
                 return []

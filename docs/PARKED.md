@@ -12,6 +12,7 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
 Everything waiting here went out in 7.84 to 8.04 (16 Dec 2026).
 
 - The Lot maker's lots now go in the game's lot bin, with Undo, and as a Sims2Pack: empty lots, and lots with ground-floor rooms, walls, floors and paint. They passed their test in the game. Roofs, an upstairs, and doors, windows and things still wait for theirs.
+- Age lines on photo Sims are now drawn at half the game's strength, so Strong no longer gives an adult deep elder wrinkles.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -85,7 +86,8 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
     no colours of it are offered (the test earring was a Far East fan). "Collectibles" is left out on the same
     reasoning, not seen.
   - Before switching on: face details worn by a saved Sim on load, and a non-holiday earring listed, worn and undone
-    (a short sitting). Age lines need their strength held to the game's own range (R5) before their test.
+    (a short sitting). Age lines are now held to half the game's picture (`AGE_LINES_HELD`) in Studio and in face
+    details (8.05): Strong sits between the game's aging1 and aging2. The same sitting judges that on an adult.
   - Found about the game: it rewrote a cut-short package in Downloads as an empty one when it started; it writes
     userProps.xml as it starts and when it's quit from the neighbourhood screen, not when it's quit from a lot (r9b
     said only at a normal quit). Told to the research chat for E8 and r9b.
