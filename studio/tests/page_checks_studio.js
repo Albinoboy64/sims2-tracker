@@ -1679,11 +1679,12 @@
       const area = {credit: "Map data © OpenStreetMap contributors, ODbL", centre: [52.2, 0.13], left_out: 0, buildings: [
         {id: "way/2", name: "", kind: "garage", levels: null, height: null, roof: "", outline: sq(14, 2, 4, 3), holes: [], across: [4, 3]},
         {id: "way/1", name: "Rose Cottage", kind: "house", levels: 2, height: null, roof: "hipped", outline: sq(-4, -3, 8, 6), holes: [], across: [8, 6]}]};
-      // (an L: 6 by 3 along the front and a 3 by 2 wing at the back left, at tiles 12-17, 15-19 of a 30 by 30 lot)
+      // (an L: 6 by 3 along the front and a 3 by 2 wing at the back left, at tiles 12-17, 13-17 of a 30 by 30 lot, 2
+      // tiles back from the clear area's front)
       const tiles = [];
-      for (let x = 12; x < 18; x++) for (let y = 17; y < 20; y++) tiles.push([x, y]);
-      for (let x = 12; x < 15; x++) for (let y = 15; y < 17; y++) tiles.push([x, y]);
-      const made = {template: [30, 30], at: [12, 15], tiles, storeys: 2, roof: "hipped", roofs: [[12, 17, 17, 19], [12, 15, 14, 16]], across: [6, 5],
+      for (let x = 12; x < 18; x++) for (let y = 15; y < 18; y++) tiles.push([x, y]);
+      for (let x = 12; x < 15; x++) for (let y = 13; y < 15; y++) tiles.push([x, y]);
+      const made = {template: [30, 30], at: [12, 13], tiles, storeys: 2, roof: "hipped", roofs: [[12, 15, 17, 17], [12, 13, 14, 14]], across: [6, 5],
                     lined_up: -12.4, turn: 0, match: 0.94, levels: 2};
       const realFetch = window.fetch, asked = [];
       const reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
@@ -1691,6 +1692,7 @@
         if (String(u) === "/api/studio/lots/area") { asked.push(["area", JSON.parse(o.body)]); return reply(area); }
         if (String(u) === "/api/studio/lots/building") { const b = JSON.parse(o.body); asked.push(["building", b]); return reply(b.turn === 1 ? {...made, turn: 1, sloping: 3} : made); }
         if (String(u).startsWith("/api/studio/lots/keep")) return reply({id: "p1"});
+        if (String(u).startsWith("/api/studio/lots/things.json")) return reply({tested: false, things: [{key: "Base/1/20", kind: "door", name: "Door value"}, {key: "Base/1/30", kind: "window", name: "Window double hung"}, {key: "Base/1/31", kind: "window", name: "Window arched"}]});
         return realFetch(u, o, ...a);
       };
       try {
@@ -1720,14 +1722,55 @@
         const L = StudioLots.state;
         eq([L.up[0].tiles.size, L.up[1].tiles.size], [24, 24], "floors on both storeys");
         eq(L.up[0].segs.size, 22, "walls all round the L, and none inside it");
-        eq(L.up[0].segs.get("12,15,h"), ["2cd905d3", "2cd905d3"], "the chosen wall");
-        ok(!L.up[0].segs.has("12,17,h") && L.up[0].segs.has("15,17,h"), "open where the wing joins, a wall beside it");
-        eq(L.roofs, [[12, 17, 17, 19, "hipped", 1], [12, 15, 14, 16, "hipped", 1]], "roofs on top of the top storey");
+        eq(L.up[0].segs.get("12,13,h"), ["2cd905d3", "2cd905d3"], "the chosen wall");
+        ok(!L.up[0].segs.has("12,15,h") && L.up[0].segs.has("15,15,h"), "open where the wing joins, a wall beside it");
+        eq(L.roofs, [[12, 15, 17, 17, "hipped", 1], [12, 13, 14, 14, "hipped", 1]], "roofs on top of the top storey");
         eq([L.name, L.desc], ["Rose Cottage", "Outline from OpenStreetMap: (c) OpenStreetMap contributors, ODbL."], "its name, and the credit in the description");
         eq(q("#lmBuilt").textContent.split(", ").slice(0, 3).join(", "), "2 storeys, 2 rooms, 44 walls", "a room a storey");
         ok(/^Rose Cottage, 2 storeys, 8 × 6 m: 6 × 5 m on the grid, two storeys, a hipped roof\. Its walls are turned 12°/.test(q("#lmBldSay").textContent), q("#lmBldSay").textContent);
+        // (part 2: windows and doors from a photo of the front: a straight-on mapping takes the middle of the quad's
+        // diagonals to the middle of the wall, as perspective does)
+        const quad = [[70, 50], [330, 60], [350, 250], [50, 260]], mapQ = StudioLots.squareToQuad(quad), [cx, cy] = mapQ(0.5, 0.5);
+        const cross = (([[x1, y1], [x2, y2]], [[x3, y3], [x4, y4]]) => { const d = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4), t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / d; return [x1 + t * (x2 - x1), y1 + t * (y2 - y1)]; })([quad[0], quad[2]], [quad[1], quad[3]]);
+        ok(Math.hypot(cx - cross[0], cy - cross[1]) < 1e-6 && Math.hypot(...mapQ(1, 1).map((v, i) => v - quad[2][i])) < 1e-6, "the mapping's middle and corner");
+        q("#lmFacOpen").click();
+        const pic = Object.assign(document.createElement("canvas"), {width: 400, height: 300}), pg = pic.getContext("2d");
+        pg.fillStyle = "#304050"; pg.fillRect(0, 0, 400, 300);
+        pg.fillStyle = "#d8c8a0"; pg.beginPath(); quad.forEach(([x, y], i) => i ? pg.lineTo(x, y) : pg.moveTo(x, y)); pg.fill();
+        await StudioLots.facadeFrom(new File([await new Promise(r => pic.toBlob(r, "image/png"))], "front.png", {type: "image/png"}));
+        await until(() => q("#lmFacPhoto"), "the photo, to click its corners");
+        ok(/bottom left corner, at the ground/.test(q("#lmFacSay").textContent), "it asks for the bottom left first");
+        const clickOn = (cv, u, v) => { const r = cv.getBoundingClientRect(); cv.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, button: 0, pointerId: 1, clientX: r.left + u * r.width, clientY: r.top + v * r.height})); };
+        for (const [x, y] of [quad[3], quad[2], quad[1], quad[0]]) clickOn(q("#lmFacPhoto"), x / 400, y / 300);
+        await until(() => q("#lmFacFlat"), "the front made flat");
+        const fl = q("#lmFacFlat");
+        eq([fl.width, fl.height], [240, 240], "6 m along by two 3 m storeys, at 40 pixels a metre");
+        const inside = [...fl.getContext("2d").getImageData(5, 5, 1, 1).data].slice(0, 3), mid = [...fl.getContext("2d").getImageData(100, 100, 1, 1).data].slice(0, 3);
+        ok(inside.every((v, i) => Math.abs(v - [0xd8, 0xc8, 0xa0][i]) < 30) && mid.every((v, i) => Math.abs(v - [0xd8, 0xc8, 0xa0][i]) < 30), "only the wall's own colour: corners to corners " + inside + " " + mid);
+        const box = (cv, a, b) => { const r = cv.getBoundingClientRect(), at = ([u, v]) => ({bubbles: true, button: 0, pointerId: 1, clientX: r.left + u * r.width, clientY: r.top + v * r.height});
+          cv.dispatchEvent(new PointerEvent("pointerdown", at(a))); cv.dispatchEvent(new PointerEvent("pointermove", at(b))); cv.dispatchEvent(new PointerEvent("pointerup", at(b))); };
+        box(q("#lmFacFlat"), [0.05, 0.6], [0.3, 0.8]);                    // (a 1.5 m window on the ground floor: two of the game's)
+        box(q("#lmFacFlat"), [0.7, 0.1], [0.9, 0.3]);                     // (one upstairs)
+        box(q("#lmFacFlat"), [0.5, 0.5], [0.501, 0.501]);                 // (a click: nothing)
+        q('#studioLots [data-lm-fac="door"]').click();
+        box(q("#lmFacFlat"), [0.55, 0.55], [0.7, 0.95]);                  // (the front door)
+        box(q("#lmFacFlat"), [0.3, 0.1], [0.45, 0.3]);                    // (a door upstairs: left off)
+        eq(StudioLots.facade.boxes.map(b => b[4]), ["window", "window", "door", "door"], "four marked, the click not");
+        ok(/2 windows and 2 doors marked/.test(q("#lmFacSay").textContent), q("#lmFacSay").textContent);
+        eq([...q("#lmFacWindow").options].map(o => o.textContent), ["Window double hung", "Window arched"], "the game's own windows to choose from");
+        const ws = q("#lmFacWindow"); ws.value = "Base/1/31"; ws.dispatchEvent(new Event("change", {bubbles: true}));
+        q("#lmFacPut").click();
+        eq([...new Set(L.things.filter(t => t.kind === "window").map(t => t.key))], ["Base/1/31"], "the window chosen");
+        const placed = L.things.map(t => [t.kind, t.x, t.y, t.dir, t.level].join(" ")).sort();
+        eq(placed, ["door 15 17 4 0", "window 12 17 4 0", "window 13 17 4 0", "window 16 17 4 1"], "on the front walls, facing the street, each on its storey");
+        ok(/^4 windows and doors put on the front; 1 left off/.test(q("#lmFacSay").textContent), q("#lmFacSay").textContent);
+        q("#lmFacPut").click();
+        eq(L.things.length, 4, "the same again: nothing twice");
+        q("#lmUndoStep").click(); q("#lmUndoStep").click();
+        eq(L.things.length, 0, "Undo takes them off");
         q("#lmBldTurn").click();
         await until(() => asked.length === 3 && !StudioLots.building.busy, "turned");
+        ok(q("#lmFacPhoto") && !StudioLots.facade.corners.length, "a new front: its corners clicked again, the photo kept");
         eq([asked[2][1].turn, StudioLots.building.turn], [1, 1], "a quarter turn asked for");
         ok(/ 3 tiles are on sloping ground, where walls and floors can't go yet: move it or choose another size\./.test(q("#lmBldSay").textContent), "sloping ground said");
         q("#lmBldAgain").click();

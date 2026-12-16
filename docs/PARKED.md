@@ -40,6 +40,9 @@ Everything waiting here went out in 7.84 to 7.98 (16 Dec 2026).
   from openstreetmap.org), pick the building, and the Lot maker builds its outline on the grid with its storeys and
   roof, on the smallest lot it fits, for you to change. Map data © OpenStreetMap contributors, ODbL. (Phase 6
   stage 7; the lot waits for the same sitting as the builder)
+- Windows and doors from your photo of the front: click the front wall's four corners, drag over each window and door
+  on the wall made flat, choose which of your game's windows and doors to use, and they go on the front walls.
+  (Phase 6 stage 7; switched off with doors and windows until their sitting)
 - The Lot maker shows what the building costs at build mode's prices: walls, wallpaper and floors. (Phase 6; S11 in
   a sitting settles what moving in charges)
 - Save as a Sims2Pack: a lot from the Lot maker for a friend without the tracker, installed with the Clean Installer.

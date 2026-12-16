@@ -38,6 +38,13 @@ Create parts) fill the window.
   most. The page makes walls round the tiles on each storey, floors on them, roofs on the top, and the description
   carries the credit (plain ASCII, as lot descriptions are). Tried live 16 Dec: Cambridge's Pightle (2 levels, 21 by
   17 m) proposed in 40 s from Overpass, 0.3 s from the cache; Check passed (71 parts).
+- **The front from a photo, stage 7 (part 2)** (`web/lotmaker.js` F): the four corners clicked (bottom left first,
+  anticlockwise as seen) map the unit square onto the photo (`squareToQuad`, Heckbert's projective mapping), which
+  `facadeFlat` samples at the front's size on the plan (its columns' extent by 3 m a storey, 40 pixels a metre, at
+  most 1200 by 600). A box's storey is from its middle's height; windows are one a metre of its width (at least one),
+  centred on it; doors one a box, ground floor only. Each goes on the tile nearest the street in its column, facing
+  it (direction 4), if that wall is there and free and a door's outside tile is off the street; the rest are counted
+  as left off. One Undo step for them all.
 - **Decor from a photo, stage 6 (part 2)** (Phase 6, 16 Dec; `photoshape.py`, `measured.py` kind "decor", `web/maker.js`
   "Decor from a photo"): the player draws round the thing (`decorMask` fills the outline, crops the picture to 256 with
   the outside in the thing's average colour, and reads a profile: half its width at 24 heights). Shapes:

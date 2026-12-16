@@ -52,7 +52,7 @@
     $l("#lmHome").hidden = !L.start;
     const body = $l("#lmBody");
     body.innerHTML = L.start ? main() : home();
-    if (L.start) { plan(); attach3d(); buildingMap(); }
+    if (L.start) { plan(); attach3d(); buildingMap(); facadeDraw(); }
   }
 
   // ---------------------------------------------------------------- the ways to start, and the lots in the bin
@@ -417,7 +417,7 @@
         + `Its walls are turned ${Math.abs(Math.round(B.made.lined_up))}° to line up with the grid.${B.made.sloping ? ` ${plural(B.made.sloping, "tile is", "tiles are")} on sloping ground, where walls and floors can't go yet: move it or choose another size.` : ""}${B.made.levels > 2 ? ` OpenStreetMap gives ${B.made.levels} storeys; the Lot maker builds up to 2.` : ""}</p>`
         + `<div class="lm-go"><button type="button" class="btn small" id="lmBldTurn" title="A quarter turn, so another side faces the street"${B.busy ? " disabled" : ""}>Turn it</button>`
         + `<button type="button" class="btn small" id="lmBldAgain" title="Pick another building, or another place">Choose another</button></div>`
-        + `<p class="hint lm-credit">${esc(B.credit)}</p></div>`;
+        + `<p class="hint lm-credit">${esc(B.credit)}</p>${facadeBox()}</div>`;
     }
     const list = B.list ? (B.list.length
       ? `<canvas id="lmBldMap" width="320" height="220" aria-label="The buildings found, round the place"></canvas>`
@@ -491,6 +491,7 @@
     if (!L.open) return;
     if (r.error) { B.err = r.error; B.again = true; return draw(); }
     B.made = r; B.turn = r.turn; B.again = false;
+    Object.assign(F, {corners: [], flat: null, boxes: [], say: "", drag: null});   // (a new front: its corners clicked again)
     L.up = [newStorey(), newStorey()]; L.roofs = []; L.things = [];   // (so choose() starts it without asking again)
     choose(r.template[0], r.template[1]);
     const inside = new Set(r.tiles.map(([x, y]) => x + "," + y));
@@ -510,6 +511,158 @@
     if (!L.name) L.name = (b.name || "").replace(/[^ -~]/g, "").trim().slice(0, 40);
     if (!L.desc) L.desc = "Outline from OpenStreetMap: (c) OpenStreetMap contributors, ODbL.";
     draw(); later(); keepSoon();
+  }
+
+  // ---------------------------------------------------------------- the front from the player's photo (stage 7)
+  // F.corners: the front wall's corners clicked on the photo (bottom left, bottom right, top right, top left, in its
+  // pixels); F.flat the wall made flat at its size on the plan (PER_M pixels a metre, 3 m a storey); F.boxes the
+  // windows and doors dragged over it, [u0, v0, u1, v1, "window" | "door"] in 0-1 across and down.
+  const F = {img: null, name: "", corners: [], flat: null, boxes: [], mode: "window", drag: null, say: ""};
+  const PER_M = 40, STOREY_M = 3, CORNER_NAMES = ["bottom left", "bottom right", "top right", "top left"];
+  function front() {   // (the building's front on the plan: for each column, its tile nearest the street, a storey)
+    const r = B.made;
+    if (!r) return null;
+    const xs = r.tiles.map(t => t[0]), x0 = Math.min(...xs), x1 = Math.max(...xs), near = new Map();
+    for (const [x, y] of r.tiles) if (!near.has(x) || y > near.get(x)) near.set(x, y);
+    return {x0, x1, near, storeys: r.storeys, w: x1 - x0 + 1, h: r.storeys * STOREY_M};
+  }
+  function facadeBox() {
+    const fr = front();
+    if (!fr) return "";
+    const head = `<h4>Windows and doors from your photo</h4>`;
+    if (!F.img) return head + `<div class="lm-go"><button type="button" class="btn small" id="lmFacOpen">Open a photo of the front…</button><input type="file" id="lmFacFile" accept="image/*" hidden></div>`
+      + say("A photo of the side facing the street, taken from in front. It stays on this computer.");
+    if (F.corners.length < 4) return head + `<canvas id="lmFacPhoto" aria-label="Your photo: click the front wall's corners"></canvas>`
+      + `<p class="hint" role="status" id="lmFacSay">Click the front wall's ${CORNER_NAMES[F.corners.length]} corner${F.corners.length ? "" : ", at the ground"}.</p>`
+      + `<div class="lm-go"><button type="button" class="btn small" id="lmFacAgain">Start again</button></div>`;
+    const n = k => F.boxes.filter(b => b[4] === k).length;
+    return head + `<div class="lm-go" role="group" aria-label="Mark"><button type="button" class="chip-btn${F.mode === "window" ? " on" : ""}" data-lm-fac="window" aria-pressed="${F.mode === "window"}">Windows</button>`
+      + `<button type="button" class="chip-btn${F.mode === "door" ? " on" : ""}" data-lm-fac="door" aria-pressed="${F.mode === "door"}">Doors</button></div>`
+      + facadeKinds()
+      + `<canvas id="lmFacFlat" aria-label="The front, made flat: drag over each window or door"></canvas>`
+      + `<p class="hint" id="lmFacSay">${esc(F.say || `The front made flat, ${fr.w} × ${fr.h} m. Drag over each ${F.mode}. ${plural(n("window"), "window", "windows")} and ${plural(n("door"), "door", "doors")} marked.`)}</p>`
+      + `<div class="lm-go"><button type="button" class="btn small primary" id="lmFacPut"${F.boxes.length ? "" : " disabled"}>Put them on the plan</button>`
+      + `<button type="button" class="btn small" id="lmFacUndo"${F.boxes.length ? "" : " disabled"}>Take the last off</button>`
+      + `<button type="button" class="btn small" id="lmFacAgain">Start again</button></div>`;
+  }
+  function facadeKinds() {   // (which of the game's own windows and doors to use)
+    if (!L.offer) return say("Reading your game's own windows and doors…");
+    const sel = (k, id, label) => {
+      const rows = L.offer.filter(r => r.kind === k);
+      if (!rows.length) return "";
+      if (!rows.some(r => r.key === F[k])) F[k] = rows[0].key;
+      return `<label class="lm-field">${label} <select id="${id}">${rows.map(r => `<option value="${esc(r.key)}"${r.key === F[k] ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`;
+    };
+    return `<div class="lm-go">${sel("window", "lmFacWindow", "Window")}${sel("door", "lmFacDoor", "Door")}</div>`;
+  }
+  async function facadeFrom(f) {
+    if (f.size > 40e6) { F.say = ""; B.err = "That photo is too big. Choose one under 40 MB."; return draw(); }
+    let img;
+    try { img = await createImageBitmap(f); } catch (_) { B.err = "That file isn't a picture this page can show."; return draw(); }
+    const k = Math.min(1, 1600 / Math.max(img.width, img.height)), cv = Object.assign(document.createElement("canvas"), {width: Math.round(img.width * k), height: Math.round(img.height * k)});
+    cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+    Object.assign(F, {img: cv, name: f.name || "Photo", corners: [], flat: null, boxes: [], say: ""});
+    B.err = ""; draw();
+  }
+  function squareToQuad(q) {   // (the unit square's (0,0), (1,0), (1,1), (0,1) onto q's four points: Heckbert's mapping)
+    const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q;
+    const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+    let g = 0, h = 0;
+    if (Math.abs(dx3) > 1e-9 || Math.abs(dy3) > 1e-9) {
+      const den = dx1 * dy2 - dx2 * dy1;
+      g = (dx3 * dy2 - dx2 * dy3) / den; h = (dx1 * dy3 - dx3 * dy1) / den;
+    }
+    const a = x1 - x0 + g * x1, b = x3 - x0 + h * x3, d = y1 - y0 + g * y1, e = y3 - y0 + h * y3;
+    return (u, v) => { const w = g * u + h * v + 1; return [(a * u + b * v + x0) / w, (d * u + e * v + y0) / w]; };
+  }
+  function facadeFlat() {   // (the photo inside the four corners, made flat at the front's size)
+    const fr = front(), [bl, br, tr, tl] = F.corners, map = squareToQuad([tl, tr, br, bl]);
+    const k = Math.min(PER_M, 1200 / fr.w, 600 / fr.h), W = Math.max(8, Math.round(fr.w * k)), H = Math.max(8, Math.round(fr.h * k));
+    const src = F.img.getContext("2d").getImageData(0, 0, F.img.width, F.img.height), out = new ImageData(W, H);
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const [x, y] = map((i + .5) / W, (j + .5) / H), sx = Math.min(F.img.width - 1, Math.max(0, Math.round(x))), sy = Math.min(F.img.height - 1, Math.max(0, Math.round(y)));
+      const a = 4 * (sy * F.img.width + sx), b = 4 * (j * W + i);
+      out.data[b] = src.data[a]; out.data[b + 1] = src.data[a + 1]; out.data[b + 2] = src.data[a + 2]; out.data[b + 3] = 255;
+    }
+    const cv = Object.assign(document.createElement("canvas"), {width: W, height: H});
+    cv.getContext("2d").putImageData(out, 0, 0);
+    F.flat = cv;
+  }
+  function facadeDraw() {
+    const ph = $l("#lmFacPhoto");
+    if (ph && F.img) {
+      const k = Math.min(1, 420 / F.img.width);
+      ph.width = Math.round(F.img.width * k); ph.height = Math.round(F.img.height * k); F.shown = k;
+      const g = ph.getContext("2d");
+      g.drawImage(F.img, 0, 0, ph.width, ph.height);
+      g.fillStyle = "#c0392b"; g.strokeStyle = "#c0392b"; g.lineWidth = 2; g.beginPath();
+      F.corners.forEach(([x, y], i) => { i ? g.lineTo(x * k, y * k) : g.moveTo(x * k, y * k); });
+      g.stroke();
+      for (const [x, y] of F.corners) { g.beginPath(); g.arc(x * k, y * k, 4, 0, 7); g.fill(); }
+    }
+    const fl = $l("#lmFacFlat");
+    if (fl && F.flat) {
+      const fr = front();
+      fl.width = F.flat.width; fl.height = F.flat.height;
+      const g = fl.getContext("2d");
+      g.drawImage(F.flat, 0, 0);
+      g.strokeStyle = "rgba(255,255,255,.45)"; g.lineWidth = 1;   // (the tiles along it, and the storeys)
+      for (let i = 1; i < fr.w; i++) { g.beginPath(); g.moveTo(i * fl.width / fr.w + .5, 0); g.lineTo(i * fl.width / fr.w + .5, fl.height); g.stroke(); }
+      for (let i = 1; i < fr.storeys; i++) { g.beginPath(); g.moveTo(0, i * fl.height / fr.storeys + .5); g.lineTo(fl.width, i * fl.height / fr.storeys + .5); g.stroke(); }
+      for (const [u0, v0, u1, v1, k] of [...F.boxes, ...(F.drag ? [F.drag] : [])]) {
+        g.strokeStyle = k === "door" ? "#e0a050" : "#7fc4f0"; g.lineWidth = 2;
+        g.strokeRect(u0 * fl.width, v0 * fl.height, (u1 - u0) * fl.width, (v1 - v0) * fl.height);
+      }
+    }
+  }
+  const facAt = (e, cv) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+  function facadeDown(e) {
+    if (e.target.id === "lmFacPhoto") {
+      const [u, v] = facAt(e, e.target);
+      F.corners.push([u * F.img.width, v * F.img.height]);
+      if (F.corners.length === 4) facadeFlat();
+      return draw();
+    }
+    const [u, v] = facAt(e, e.target);
+    F.drag = [u, v, u, v, F.mode, u, v];
+    e.target.setPointerCapture?.(e.pointerId);
+  }
+  function facadeMove(e) {
+    const cv = $l("#lmFacFlat");
+    if (!F.drag || !cv) return;
+    const [u, v] = facAt(e, cv).map(z => Math.min(1, Math.max(0, z))), [, , , , k, su, sv] = F.drag;
+    F.drag = [Math.min(su, u), Math.min(sv, v), Math.max(su, u), Math.max(sv, v), k, su, sv];
+    facadeDraw();
+  }
+  function facadeUp(e) {
+    if (!F.drag) return;
+    facadeMove(e);
+    const [u0, v0, u1, v1, k] = F.drag, fr = front();
+    F.drag = null;
+    if ((u1 - u0) * fr.w >= 0.3 && (v1 - v0) * fr.h >= 0.3) F.boxes.push([u0, v0, u1, v1, k]);   // (a click, not a box: nothing)
+    F.say = ""; draw();
+  }
+  function facadePut() {   // (each box: the game's own window or door, on the front wall of the tile behind it)
+    const fr = front(), want = k => (L.offer || []).find(r => r.kind === k && r.key === F[k]) || (L.offer || []).find(r => r.kind === k);
+    if (!L.offer) { F.say = "Reading your game's own windows and doors. Try again in a moment."; loadThings(); return draw(); }
+    const before = save();
+    let put = 0, skipped = 0;
+    for (const [u0, v0, u1, v1, k] of F.boxes) {
+      const o = want(k), level = Math.max(0, Math.min(fr.storeys - 1, fr.storeys - 1 - Math.floor((v0 + v1) / 2 * fr.storeys)));
+      if (!o || k === "door" && level) { skipped++; continue; }
+      const wide = (u1 - u0) * fr.w, n = k === "door" ? 1 : Math.max(1, Math.round(wide)), mid = (u0 + u1) / 2 * fr.w;
+      for (let i = 0; i < n; i++) {
+        const x = fr.x0 + Math.min(fr.w - 1, Math.max(0, Math.floor(mid - n / 2 + i + .5))), y = fr.near.get(x);
+        const t = {key: o.key, kind: o.kind, x, y, dir: 4, level};   // (facing the street: its wall behind it, on the tile's street side)
+        const clash = y === undefined || !L.up[level].segs.has(wallKey(t))
+          || L.things.some(u => u.level === level && kindOf(u) !== "thing" && wallKey(u) === wallKey(t))
+          || thingTiles(t).some(([i2, j2]) => j2 >= L.d - STREET || takenAt(i2, j2, level));
+        if (clash) { skipped++; continue; }
+        L.things.push(t); put++;
+      }
+    }
+    F.say = `${plural(put, "window or door", "windows and doors")} put on the front${skipped ? `; ${skipped} left off (a door upstairs, a bit of wall already taken, or no wall there)` : ""}. Undo takes them off.`;
+    changed(before);
   }
 
   // ---------------------------------------------------------------- doors, windows and things (stage 4)
@@ -983,6 +1136,7 @@
       if (ds.lmStart === "building") {
         Object.assign(L, {start: "building", err: "", check: null, picture: "", planId: "", step: "", w: 0, d: 0, name: "", desc: ""});
         Object.assign(B, {list: null, pick: "", made: null, err: "", again: false, turn: null});
+        Object.assign(F, {img: null, corners: [], flat: null, boxes: [], say: "", drag: null});
         L.up = [newStorey(), newStorey()]; L.roofs = []; L.things = []; L.hist = []; L.fut = [];
         draw(); $l("#lmBldPlace")?.focus(); return;
       }
@@ -995,7 +1149,12 @@
       if (ds.lmBld) { B.pick = ds.lmBld; return draw(); }
       if (t.id === "lmBldBuild") return buildingBuild(null);
       if (t.id === "lmBldTurn") return buildingBuild(((B.turn ?? 0) + 1) % 4);
-      if (t.id === "lmBldAgain") { B.again = true; B.made = null; return draw(); }
+      if (t.id === "lmBldAgain") { B.again = true; B.made = null; Object.assign(F, {img: null, corners: [], flat: null, boxes: [], say: ""}); return draw(); }
+      if (t.id === "lmFacOpen") { loadThings(); return $l("#lmFacFile")?.click(); }
+      if (t.id === "lmFacAgain") { Object.assign(F, {corners: [], flat: null, boxes: [], say: ""}); return draw(); }
+      if (t.id === "lmFacUndo") { F.boxes.pop(); F.say = ""; return draw(); }
+      if (t.id === "lmFacPut") return facadePut();
+      if (ds.lmFac) { F.mode = ds.lmFac; F.say = ""; return draw(); }
       if (ds.lmStart === "empty" || ds.lmStart === "plan") {
         const pick = ds.lmStart === "plan";
         L.start = "empty"; L.err = ""; L.check = null; L.picture = ""; L.planId = "";   // (a new lot: kept as one of its own)
@@ -1042,9 +1201,9 @@
       if (t.id === "lmRoomTurn") { [L.rw, L.rd] = [L.rd, L.rw]; L.roomSize = "own"; return draw(); }
       if (t.id === "lmClear") { const before = save(); L.up = [newStorey(), newStorey()]; L.sup = null; L.roofs = []; L.things = []; L.note = ""; return changed(before); }
     });
-    box.addEventListener("pointerdown", e => { if (e.target.id === "lmPlan") down(e); else if (e.target.id === "lmBldMap") buildingAt(e); });
-    box.addEventListener("pointermove", e => { if (L.drag) move(e); });
-    box.addEventListener("pointerup", e => { if (L.drag) up(e); });
+    box.addEventListener("pointerdown", e => { if (e.target.id === "lmPlan") down(e); else if (e.target.id === "lmBldMap") buildingAt(e); else if (e.target.id === "lmFacPhoto" || e.target.id === "lmFacFlat") facadeDown(e); });
+    box.addEventListener("pointermove", e => { if (L.drag) move(e); else if (F.drag) facadeMove(e); });
+    box.addEventListener("pointerup", e => { if (L.drag) up(e); else if (F.drag) facadeUp(e); });
     box.addEventListener("pointercancel", () => { if (L.drag) { L.drag = null; plan(); } });
     box.addEventListener("change", e => {
       const id = e.target.id;
@@ -1058,6 +1217,8 @@
       }
       if (id === "lmRoof") { L.roof = e.target.value; if (L.roofs.length) { L.check = null; later(); } return; }
       if (id === "lmGuideFile") { const f = e.target.files?.[0]; if (f) guideFrom(f); return; }
+      if (id === "lmFacWindow" || id === "lmFacDoor") { F[id === "lmFacWindow" ? "window" : "door"] = e.target.value; return; }
+      if (id === "lmFacFile") { const f = e.target.files?.[0]; if (f) facadeFrom(f); return; }
       if (id === "lmBldFile") {   // (a map file the player saved: sent as it is, read by the tracker)
         const f = e.target.files?.[0];
         if (!f) return;
@@ -1128,6 +1289,7 @@
                       things: [], offer: null, offerFor: "", offerErr: "", thingKey: "", thingDir: 0, thingsTested: false,
                       hist: [], fut: [], drag: null, note: ""});
     Object.assign(G, {img: null, name: "", picks: null});
+    Object.assign(F, {img: null, corners: [], flat: null, boxes: [], say: "", drag: null});
     L.returnTo = document.activeElement;
     L.box = shell();
     wire(L.box);
@@ -1145,5 +1307,5 @@
     L.box?.remove(); L.box = null; G.img = null;
     if (L.returnTo?.isConnected) L.returnTo.focus();
   }
-  window.StudioLots = {open, close, get state() { return L; }, get guide() { return G; }, get building() { return B; }, get view3d() { return V3; }, STARTS, TOOLS, planOut, fromLot, price, wallKey, thingTiles, keep, regions, guideFrom, guideScale};
+  window.StudioLots = {open, close, get state() { return L; }, get guide() { return G; }, get building() { return B; }, get facade() { return F; }, facadeFrom, squareToQuad, get view3d() { return V3; }, STARTS, TOOLS, planOut, fromLot, price, wallKey, thingTiles, keep, regions, guideFrom, guideScale};
 })();

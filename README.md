@@ -1273,7 +1273,11 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   picture can go under it as a guide). A building wider or deeper than 40 m
   doesn't fit any lot. Finding buildings by position asks OpenStreetMap's map
   service, which can take up to a minute; a map file saved from
-  openstreetmap.org works without it.
+  openstreetmap.org works without it. Windows and doors from a photo of the
+  front go only on the side facing the street, one game window a metre of the
+  box you drag and one door a box, and doors only on the ground floor; a photo
+  taken from far to one side is made flat less well. They wait for the same
+  test as other doors and windows.
 
 - **Tables from sizes in Make for the game:** only end tables and low side tables
   so far, each on one tile, and their tops stay at the game table's height (80 cm
