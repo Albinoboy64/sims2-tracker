@@ -3979,6 +3979,60 @@ class StudioRoutes(TempCase):
                     self.assertEqual(self.req("POST", "/api/studio/lots/put", ask)[1], {"ok": True, "file": "cx_00000001.package"})
             self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), ["cx_00000001.package"])
 
+    def test_made_table_routes(self):
+        """(Phase 6 stage 5) tables from their sizes: listed with their top's height, made and checked by Check, Put
+        refused while MEASURED_IN_GAME is off, and saved and recorded (with Undo's kind) once it's on and their hold
+        in the checker is lifted; requests the page never sends refused."""
+        import test_measured as tm
+        from studio import cc_check, dbpf_write, measured
+        game = os.path.join(self.data, "tables game")
+        os.makedirs(os.path.join(game, "Downloads"))
+        made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g11"), lambda: False)
+        files = tm.scene_files()
+
+        class Src:
+            def objects(self):
+                return tm.objects()
+            scene = staticmethod(tm.scene_of(files))
+            def heights(self):
+                return {"endtable": tm.SLOT_Z}
+        floors = {"floors": [["floor_fakewood", "Fake wood"], ["floor_fakestone", "Fake stone"]], "walls": []}
+        tex = {"floor_fakewood": tm.FINISH, "floor_fakestone": tm.FRAME_FINISH}
+        ask = {"hood": "x", "kind": "endtable", "width": 60, "depth": 45, "top": 4, "leg": 5, "base": "pedestal", "price": 150,
+               "top_finish": "floor_fakewood", "frame_finish": "floor_fakestone", "name": "Oak side table", "description": "Small."}
+        with mock.patch.dict(measured.KINDS, {"endtable": tm.KIND}, clear=True), \
+                mock.patch.object(studio, "_make_ready", lambda h, sc, hood, doing: (object(), "install", made)), \
+                mock.patch.object(studio, "_table_source", lambda planner, install: Src()), \
+                mock.patch.object(studio, "room_materials", lambda planner: floors), \
+                mock.patch.object(studio, "_cover_texture", lambda planner, name: tex.get(name)), \
+                mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: tm.world()), \
+                mock.patch.object(studio, "_game_running", lambda: False):
+            got = self.req("GET", "/api/studio/tables.json?hood=x")[1]
+            self.assertEqual(got["kinds"], [{"key": "endtable", "label": "End table", "height": 80}])
+            self.assertEqual((got["finishes"], got["tested"]), (floors["floors"], False))
+            got = self.req("POST", "/api/studio/tables/check", ask)[1]
+            self.assertTrue(got["ok"], got)
+            self.assertEqual((got["height"], got["resources"]), (80, 15))
+            self.assertIn("from the list", self.req("POST", "/api/studio/tables/check", dict(ask, top_finish="floor_other"))[1]["error"])
+            self.assertIn("width must be from 30 to 98", self.req("POST", "/api/studio/tables/check", dict(ask, width=120))[1]["error"])
+            for bad in ({"kind": "sofa"}, {"base": "three"}, {"name": 5}):
+                self.assertEqual(self.req("POST", "/api/studio/tables/check", dict(ask, **bad))[0], 400, bad)
+            self.assertFalse(studio.MEASURED_IN_GAME)
+            self.assertIn("made tables wait for their test", self.req("POST", "/api/studio/tables/put", ask)[1]["error"])
+            with mock.patch.object(studio, "MEASURED_IN_GAME", True):
+                self.assertIn("a made table goes into the game only after", self.req("POST", "/api/studio/tables/put", ask)[1]["error"])
+                with mock.patch.object(cc_check, "AWAITING_GAME_TEST", cc_check.AWAITING_GAME_TEST - {cc_check.T["OBJD"]}):
+                    got = self.req("POST", "/api/studio/tables/put", ask)[1]
+            self.assertEqual(got["file"], "Sims 2 Tracker Oak side table table.package", got)
+            self.assertEqual([r["kind"] for r in made.manifest()["made"]], ["table"])
+            self.assertIn("table", studio.MADE_KINDS)
+            self.assertEqual(os.listdir(os.path.join(game, "Downloads")), ["Sims 2 Tracker made"])
+            with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", made)):
+                listed = self.req("GET", "/api/studio/recolours?hood=x")[1]
+                self.assertEqual([r["kind"] for r in listed["recolours"]], ["table"], listed)
+                self.assertNotIn("error", self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": got["file"]})[1])
+            self.assertEqual(os.listdir(os.path.join(game, "Downloads", "Sims 2 Tracker made")), [], "Undo took it out")
+
     def test_lot_maker_things_routes(self):
         """(Phase 6 stage 4) things from the game's own bin lots: listed for the size's template (one a kind, only
         what fits its version), copied in by Check, Put refused while THINGS_IN_GAME is off even with rooms on, and

@@ -1267,6 +1267,12 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   hasn't been checked in the game yet. Save as a Sims2Pack waits for the same
   test as the lot bin, and the pack lists only the base game.
 
+- **Tables from sizes in Make for the game:** only end tables and low side tables
+  so far, each on one tile, and their tops stay at the game table's height (80 cm
+  and 50 cm) so Sims can still put things on them. Their finishes are the game's
+  own floor textures. They're made and checked, but wait for a test in the game
+  before they can go in. Shelves, counters, beds, wardrobes and sofas come later.
+
 - **Paintings in Make for the game:** a photo goes only in the game's flat
   paintings, posters and tapestries (28 of them). Masks, fish reliefs and other
   shaped pieces keep their own pictures, though Furniture colours can still

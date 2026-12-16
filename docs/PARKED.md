@@ -43,6 +43,9 @@ Everything waiting here went out in 7.84 to 7.98 (16 Dec 2026).
 - Things in the Lot maker: doors, windows and one-tile furniture from your game's own ready-made lots. Click by a wall
   for a door or window, or on a tile for a thing, and press R to turn it. The walk check counts the doors. (Phase 6
   stage 4; switched off until its sitting)
+- Tables from sizes in Make for the game: an end table or low side table to your own width, depth, top and legs,
+  with the game's floors as finishes and your own price. Sims use it like the game's table it copies. (Phase 6
+  stage 5; switched off until its sitting)
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

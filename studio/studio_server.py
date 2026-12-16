@@ -8877,7 +8877,7 @@ def recolour_out_of_game(h, sc, body):
 # stand-in Sim or the piece itself, checked and put in the game through MadeFolder.save as the 0.77 recolours are.
 MAKE_KINDS = ("hair", "clothes", "furniture", "makeup", "eyes", "accessories", "skins", "hairstyles", "walls")
 SHARED_TRIES = 9   # (phase 4.3: names a shared made item may try before it gives up rather than clash)
-MADE_KINDS = ("recolour", "furniture", "makeup", "eyes", "skin", "hairstyle", "covering")   # (the records the made list shows and its Undo takes)
+MADE_KINDS = ("recolour", "furniture", "makeup", "eyes", "skin", "hairstyle", "covering", "table")   # (the records the made list shows and its Undo takes)
 ACCESSORIES_IN_GAME = False   # (Phase 4b: glasses and jewellery colours, shown and checked, saved only after their
 #                               Legacy copy test, as cc_check.AWAITING_GAME_TEST also holds them back)
 SKINS_IN_GAME = False   # (Phase 4b group 3: skin tones, shown and checked, saved only after their Legacy copy test
@@ -9757,7 +9757,7 @@ def _make_resources(planner, install, kind, key, target, title, body, small):
 def _make_title(body, kind):
     name = body.get("name")
     title = re.sub(r"[^A-Za-z0-9 _-]+", " ", name if isinstance(name, str) else "")
-    return re.sub(r" {2,}", " ", title).strip()[:40].strip() or {"walls": "Wall or floor", "furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour", "accessories": "Accessory colour", "skins": "Skin tone", "hairstyles": "Hairstyle"}.get(kind, "Recolour")
+    return re.sub(r" {2,}", " ", title).strip()[:40].strip() or {"tables": "Table", "walls": "Wall or floor", "furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour", "accessories": "Accessory colour", "skins": "Skin tone", "hairstyles": "Hairstyle"}.get(kind, "Recolour")
 
 
 def make_check(h, sc, body):
@@ -10238,6 +10238,135 @@ def _lot_version(parts):
     from studio import lotthings
     raw = next((p[4] for p in parts if p[0] == lotthings.T_OBJM and p[2] == 1), None)
     return lotthings.read_objm(raw)["version"] if raw else 0
+
+
+# ---- (Phase 6 stage 5) tables from their sizes: a copy of one of the game's tables, its code byte for byte (the owner's
+# narrow exception), a new GUID and group clash-checked, a shape of the player's sizes (studio/measured.py)
+MEASURED_IN_GAME = False   # (saved only after a made table's Legacy copy test: in Buy mode, a Sim puts a plate on it
+                           # and eats there, it saves, loads and comes out with Undo; until then made and checked only)
+
+
+def _table_source(planner, install):
+    """measured.GameSource for this install, kept on the planner while its index and the install are the same."""
+    from studio import measured
+    with _lock:
+        got = getattr(planner, "_s2t_tables", None)
+        if got and got[0] is planner.install.idx and got[1] == install:
+            return got[2]
+    src = measured.GameSource(planner, install)
+    with _lock:
+        planner._s2t_tables = (planner.install.idx, install, src)
+    return src
+
+
+def _table_asked(body):
+    """A made table's request checked before anything is read: Bad (a 400) for anything its page never sends."""
+    from studio import measured
+    if not isinstance(body, dict) or body.get("kind") not in measured.KINDS or body.get("base") not in measured.BASES:
+        raise Bad("bad request")
+    if not isinstance(body.get("hood", ""), str) or any(not isinstance(body.get(k), str) for k in ("top_finish", "frame_finish")):
+        raise Bad("bad request")
+    for k in ("width", "depth", "top", "leg", "price"):
+        if type(body.get(k)) not in (int, float):
+            raise Bad("bad request")
+    for k in ("name", "description"):
+        if body.get(k) is not None and not isinstance(body.get(k), str):
+            raise Bad("bad request")
+
+
+def _table_body(planner, body):
+    """The made table's choices from a request, the finishes as the game's floor textures; Bad for anything the page
+    never sends, measured.MeasuredError for a choice it can't take."""
+    from studio import measured
+    if body.get("kind") not in measured.KINDS or body.get("base") not in measured.BASES:
+        raise Bad("bad request")
+    out = {k: body.get(k) for k in ("width", "depth", "top", "leg", "base", "price")}
+    floors = {n for n, _ in (room_materials(planner) or {}).get("floors", [])}
+    for k in ("top_finish", "frame_finish"):
+        f = body.get(k)
+        tex = _cover_texture(planner, f) if isinstance(f, str) and f in floors else None
+        if not tex:
+            raise measured.MeasuredError("choose a finish for its top and its frame from the list")
+        out[k] = tex
+    for k in ("name", "description"):
+        if body.get(k) is not None and not isinstance(body.get(k), str):
+            raise Bad("bad request")
+    return out
+
+
+def tables_info(h, sc, qs):
+    """(Phase 6 stage 5) What a table can be made from: {kinds: [{key, label, height (cm)}], finishes: [[key, label]],
+    bases, sizes, price, tested}; {"error"} while the game's 3D files aren't read."""
+    from studio import measured
+    got = _make_ready(h, sc, qs.get("hood", [""])[0], "list the tables")
+    if isinstance(got, dict):
+        return got
+    planner, install, _ = got
+    heights = _table_source(planner, install).heights()
+    mats = room_materials(planner) or {}
+    return {"kinds": [{"key": k, "label": v["label"], "height": round(heights[k] * 100)} for k, v in measured.KINDS.items() if k in heights],
+            "finishes": mats.get("floors", []), "bases": list(measured.BASES), "sizes": measured.SIZE, "price": list(measured.PRICE),
+            "tested": MEASURED_IN_GAME}
+
+
+def _table_made(h, sc, body, doing):
+    """(planner, install, made, world, resources from measured.make) or {"error"}."""
+    from studio import measured
+    got = _make_ready(h, sc, body.get("hood", ""), doing)
+    if isinstance(got, dict):
+        return got
+    planner, install, made = got
+    world = _saved_sim_world(install, made.downloads)
+    src = _table_source(planner, install)
+    try:
+        choice = _table_body(planner, body)
+        groups = set(world.game_groups) | {(k >> 64) & 0xFFFFFFFF for k in world._dl}
+        res = measured.make(src.objects(), src.scene, body["kind"], choice, _make_title(body, "tables"),
+                            body.get("description") or "", world.object_guids | world.covering_guids, groups)
+    except measured.MeasuredError as e:
+        return {"error": "Couldn't %s: %s." % (doing, e)}
+    world.allow_objects(src.objects(), src.scene)
+    return planner, install, made, world, res
+
+
+def tables_check(h, sc, body):
+    """The made table, made and checked as Put in the game would check it, but not saved."""
+    from studio import cc_check, dbpf_write
+    _table_asked(body)
+    got = _table_made(h, sc, body, "check it")
+    if isinstance(got, dict):
+        return got
+    _, _, _, world, res = got
+    raw = dbpf_write.package_bytes(res["resources"])
+    rep = cc_check.check(raw, world)
+    import gamegate
+    facts = gamegate.inspect_bytes(raw)
+    return {"ok": rep.ok, "problems": rep.problems[:5], "size": len(raw), "resources": len(res["resources"]),
+            "height": round(res["height"] * 100), "cost": gamegate.cost([facts])["bytes"], "tested": MEASURED_IN_GAME}
+
+
+def tables_put(h, sc, body):
+    """Put the made table in Downloads, as make_into_game: the game closed, checked twice, recorded with Undo."""
+    from studio import dbpf_write
+    _table_asked(body)
+    if not MEASURED_IN_GAME:
+        return {"error": "Couldn't put it in the game: made tables wait for their test in the game first."}
+    if _game_running():
+        return {"error": "Couldn't put it in the game: The Sims 2 is open. Close the game, then try again."}
+    got = _table_made(h, sc, body, "put it in the game")
+    if isinstance(got, dict):
+        return got
+    _, _, made, world, res = got
+    raw = dbpf_write.package_bytes(res["resources"])
+    title = _make_title(body, "tables")
+    stem, n = "Sims 2 Tracker %s table" % title, 2
+    while os.path.lexists(os.path.join(made.folder, stem + ".package")):
+        stem, n = "Sims 2 Tracker %s table %d" % (title, n), n + 1
+    try:
+        rec = made.save(stem, raw, world, "the table “%s”" % title, kind="table")
+    except dbpf_write.Refused as e:
+        return {"error": str(e)}
+    return {"file": rec["file"], "kind": "table", "size": len(raw)}
 
 
 def lots_things(h, sc, qs):
@@ -10962,6 +11091,8 @@ def handle_get(h, path, qs):
             return h._send(200, recolours_in_game(h, _scenes(h), qs.get("hood", [""])[0]))
         if path == "/api/studio/make/items.json":   # (Make for the game, stage 1: what to start from)
             return h._send(200, make_items(h, _scenes(h), qs))
+        if path == "/api/studio/tables.json":   # (Phase 6 stage 5: tables from their sizes)
+            return h._send(200, tables_info(h, _scenes(h), qs))
         if path == "/api/studio/lots/things.json":   # (Phase 6 stage 4: doors, windows and things from the game's own lots)
             return h._send(200, lots_things(h, _scenes(h), qs))
         if path == "/api/studio/lots/start.json":   # (Phase 6: the Lot maker's ways to start and what's in the lot bin)
@@ -11353,6 +11484,10 @@ def handle_post(h, path, body):
             return h._send(200, make_into_game(h, sc, body))
         if path == "/api/studio/make/check":
             return h._send(200, make_check(h, sc, body))
+        if path == "/api/studio/tables/check":   # (Phase 6 stage 5)
+            return h._send(200, tables_check(h, sc, body))
+        if path == "/api/studio/tables/put":
+            return h._send(200, tables_put(h, sc, body))
         if path == "/api/studio/lots/preview":   # (Phase 6: the Lot maker)
             return h._send(200, lots_preview(h, sc, body))
         if path == "/api/studio/lots/view":   # (stage 3: the small 3D view)
@@ -11572,14 +11707,14 @@ def handle_post(h, path, body):
 
 # Every route Studio serves (a test checks each handler's path is listed; one example for each pattern), so the
 # cross-site and hostile-request checks cover them all
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/online/find", "/api/studio/online/picture", "/api/studio/online/model", "/api/studio/online/try", "/api/studio/gamesongs", "/api/studio/radiosong", "/api/studio/recolours", "/api/studio/make/items.json", "/api/studio/make/view.json", "/api/studio/lots/start.json", "/api/studio/lots/things.json", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/online/find", "/api/studio/online/picture", "/api/studio/online/model", "/api/studio/online/try", "/api/studio/gamesongs", "/api/studio/radiosong", "/api/studio/recolours", "/api/studio/make/items.json", "/api/studio/make/view.json", "/api/studio/lots/start.json", "/api/studio/lots/things.json", "/api/studio/tables.json", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/gamedancepair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/pairprop.json", "/api/studio/sounds/voices1.json", "/api/studio/voices.json", "/api/studio/voicerun.wav",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/petfaces.json", "/api/studio/photo/hairs.json", "/api/studio/photo/custom.json", "/api/studio/sim/wear.json", "/api/studio/photo/haircolours.json", "/api/studio/photo/outfits.json",
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file",
               "/api/studio/edit/list", "/api/studio/edit/project", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/pictures", "/api/studio/edit/file", "/api/studio/edit/sim",
               "/api/studio/share/file", "/api/studio/share/made"]
-POST_ROUTES = ["/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/lots/preview", "/api/studio/lots/view", "/api/studio/lots/check", "/api/studio/lots/keep", "/api/studio/lots/sims2pack", "/api/studio/lots/plan", "/api/studio/lots/forget", "/api/studio/lots/unforget", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
+POST_ROUTES = ["/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/tables/check", "/api/studio/tables/put", "/api/studio/lots/preview", "/api/studio/lots/view", "/api/studio/lots/check", "/api/studio/lots/keep", "/api/studio/lots/sims2pack", "/api/studio/lots/plan", "/api/studio/lots/forget", "/api/studio/lots/unforget", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete",
                "/api/studio/edit/save", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/picture", "/api/studio/edit/mv", "/api/studio/edit/out", "/api/studio/edit/delete", "/api/studio/edit/restore", "/api/studio/edit/offpage", "/api/studio/edit/onpage",
                "/api/studio/share/plan", "/api/studio/share/make", "/api/studio/share/upload", "/api/studio/share/read", "/api/studio/share/add",

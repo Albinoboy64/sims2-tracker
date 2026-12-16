@@ -55,8 +55,9 @@ NOT_YET = {T["LIFO"]}   # (mesh nodes and models are made only in the one layout
 # (Phase 4b: glasses and jewellery, XMOL, wait for theirs: listed in Create-a-Sim and worn right on the Legacy copy)
 # (Phase 4b group 3: skin tones, SKIN, wait for theirs: listed in Create-a-Sim at every age, a baby inheriting one)
 # (Phase 6: walls and floors, COVER, wait for theirs: listed in Build mode, priced, drawn, picture made, Legacy copy)
-AWAITING_GAME_TEST = {T["FACE"], T["GMND"], T["CRES"], T["XMOL"], T["SKIN"], T["COVER"]}
-WAITING_WHAT = {T["XMOL"]: "a colour of glasses or jewellery", T["SKIN"]: "a skin tone", T["COVER"]: "a wall or floor"}   # (what the refusal calls a kind, for a kind held back like make-up was; otherwise face templates' pieces)
+AWAITING_GAME_TEST = {T["FACE"], T["GMND"], T["CRES"], T["XMOL"], T["SKIN"], T["COVER"], T["OBJD"]}
+WAITING_WHAT = {T["XMOL"]: "a colour of glasses or jewellery", T["SKIN"]: "a skin tone", T["COVER"]: "a wall or floor",
+                T["OBJD"]: "a made table"}   # (Phase 6 stage 5: a copy of one of the game's tables, studio/measured.py)   # (what the refusal calls a kind, for a kind held back like make-up was; otherwise face templates' pieces)
 # overlay kinds (MAKEUP_KINDS' "what", to the refusal's reason) the checker reads strictly but MadeFolder.save still
 # refuses (eye colours, genes passed on to children, were held here until their game test and the owner's yes to
 # rule C, both on 12 Dec 2026)
@@ -169,6 +170,13 @@ class World:
         # (Phase 4b group 4) copied_digest of the game's own models and mesh nodes a made hairstyle was copied from:
         # a model or mesh node in another layout than the face templates' must be one of these exactly
         self.copied = set()
+        self.made_objects = None   # (Phase 6 stage 5: allow_objects)
+
+    def allow_objects(self, objects, scene):
+        """(Phase 6 stage 5) Let a made table through: the base game's objects package parts and its 3D files by name
+        (studio/measured.py's `objects` and `scene`), which the check compares its copied files with. Without this,
+        any package with an object in it is refused as game behaviour."""
+        self.made_objects = (objects, scene)
 
     def add_copied(self, datas):
         """(Phase 4b group 4) Note the game's own models and mesh nodes (their bytes, read from the game's files) that
@@ -204,6 +212,10 @@ class World:
             return "game" if _k2(t, i) in self._game_ti else self._dl_ti.get(_k2(t, i))
         k = _k4(t, g, i, i2 or 0)
         return "game" if k in self._game else self._dl.get(k)
+
+    def group_in_downloads(self, g):
+        """(Phase 6 stage 5) Whether any file in Downloads uses group g (a made object's group must be its own)."""
+        return any((k >> 64) & 0xFFFFFFFF == g for k in self._dl)
 
     def replaced(self, t, g, i, i2=0):
         """(Phase 5, P6) The Downloads file holding one of the game's own resources too (a default replacement: the
@@ -1549,6 +1561,9 @@ def _check(raw, world, rep):
     _unreadable(world, "rule out a clash with it")
     if GROUP in world.game_groups:
         raise Bad("The game itself uses the tracker's group, so nothing can be added safely.")
+    if any(e[0] == T["OBJD"] for e in entries) and getattr(world, "made_objects", None):
+        _check_made_object(raw, world, entries, rep)   # (Phase 6 stage 5: a made table, read on its own terms)
+        return
     mine = {e[:4]: e for e in entries}
     mine3 = {(t, g, i) for t, g, i, i2 in mine}
     if len({(t, i) for t, g, i, i2 in mine}) != len(mine):
@@ -2150,6 +2165,22 @@ def _jpeg_ok(d, w, h):
             break
         o += 2 + n
     return scan and frame == (8, h, w, 3)
+
+
+def _check_made_object(raw, world, entries, rep):
+    """(Phase 6 stage 5) A made table: studio/measured.check against the game's own files the server gave the world
+    (World.allow_objects), each of its files then also a clash-free key of its own."""
+    from studio import measured
+    objects, scene = world.made_objects
+    try:
+        measured.check(raw, world, objects, scene)
+    except measured.MeasuredError as e:
+        raise Bad("The made table isn't as the tracker makes it: %s." % e) from None
+    for t, g, i, i2, _o, _n in entries:
+        where = world.has(t, g, i, i2)
+        if where:
+            raise Bad(f"{label(t).capitalize()} has the same ID as " + ("one of the game's own." if where == "game" else f"one in “{where}” in Downloads."))
+        rep.resources.append({"type": t, "group": g, "instance": i, "instance2": i2, "kind": label(t)})
 
 
 def check_lot(raw, source):

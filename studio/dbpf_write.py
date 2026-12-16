@@ -173,8 +173,8 @@ def text_list(lines, title=""):
 
 def mesh(name, groups, joints=()):
     """A GMDC (version 4). groups: [{"name", "pos": [(x,y,z)], "norm": [...], "uv": [(u,v)], "faces": [i, ...],
-    "bones": [joint numbers], "assign": [(b0,b1,b2,b3)] (0xFF unused), "weights": [(w0,w1,w2)]}], one linkage
-    each; joints: [((qx,qy,qz,qw), (tx,ty,tz))]. Every bone gets an empty shape."""
+    "bones": [joint numbers], "assign": [(b0,b1,b2,b3)] (0xFF unused), "weights": [(w0,w1,w2)], "opacity" (the
+    game's 3 for a shadow; 0xFFFFFFFF if not given)}], one linkage each; joints: [((qx,qy,qz,qw), (tx,ty,tz))]. Every bone gets an empty shape."""
     els, links, gbytes = [], [], b""
 
     def element(ident, block_fmt, set_fmt, values, fmt):
@@ -190,7 +190,7 @@ def mesh(name, groups, joints=()):
         links.append(struct.pack("<I", len(idx)) + b"".join(struct.pack("<H", k) for k in idx)
                      + struct.pack("<2I", len(g["pos"]), len(idx)) + struct.pack("<3I", 0, 0, 0))
         gbytes += struct.pack("<2I", 2, li) + s7(g["name"]) + struct.pack("<I", len(g["faces"]))
-        gbytes += struct.pack("<%dH" % len(g["faces"]), *g["faces"]) + struct.pack("<II", 0xFFFFFFFF, len(g.get("bones", ())))
+        gbytes += struct.pack("<%dH" % len(g["faces"]), *g["faces"]) + struct.pack("<II", g.get("opacity", 0xFFFFFFFF), len(g.get("bones", ())))
         gbytes += struct.pack("<%dH" % len(g.get("bones", ())), *g.get("bones", ()))
     body = struct.pack("<I", len(els)) + b"".join(els) + struct.pack("<I", len(links)) + b"".join(links)
     body += struct.pack("<I", len(groups)) + gbytes
@@ -449,9 +449,9 @@ PLACES = ("downloads", "savedsims", "music", "lotcatalog")   # where a made file
 #   (0.73b) SavedSims, (0.76) a station's folder in the game's Music folder (a song), or (Phase 6) the lot bin
 LOT_FILE = re.compile(r"cx_(\d{8})\.package", re.I)   # (Phase 6: a bin lot's file name, r12; never cx_Character_...)
 MAX_LOTS = 9999
-KINDS = ("recolour", "furniture", "makeup", "eyes", "skin", "covering", "lot")    # (0.77) what a made file in Downloads is, where the record says (none:
+KINDS = ("recolour", "furniture", "makeup", "eyes", "skin", "covering", "lot", "table")    # (0.77) what a made file in Downloads is, where the record says (none:
 #   older records; "furniture" from stage 1 of Make for the game, "makeup" and "eyes" from stage 2, "skin" from Phase 4b
-#   group 3, which cc_check holds back until its game test)
+#   group 3, which cc_check holds back until its game test); "table": a made table, Phase 6 stage 5
 SAFE_SONG = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _\-]{0,80}\.(mp3|wav)")
 
 
@@ -590,6 +590,8 @@ class MadeFolder:
         if not rep.ok:   # (Part 9: as "Couldn't X: reason.", with "Try again." where a file couldn't be read)
             raise Refused(f"Couldn't {doing}: {_reason(rep.problems[0])}" + (" Try again." if "couldn't be read" in rep.problems[0] else ""))
         waiting = [r["type"] for r in rep.resources if r["type"] in cc_check.AWAITING_GAME_TEST]
+        if cc_check.T["OBJD"] in {r["type"] for r in rep.resources}:   # (Phase 6 stage 5: a made table's model is the game's,
+            waiting = [t for t in waiting if t == cc_check.T["OBJD"]]   # copied: it waits only on made tables' own test)
         held = next((cc_check.AWAITING_OVERLAYS[r["what"]] for r in rep.resources if r.get("what") in cc_check.AWAITING_OVERLAYS), None)
         if place == "downloads" and held:
             raise Refused(f"Couldn't {doing}: {held}.")

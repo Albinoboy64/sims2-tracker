@@ -1670,6 +1670,46 @@
       key("Escape", q("#lmClose"));
       await until(() => !q("#studioLots"), "Escape to close it");
     });
+    await check("Studio: (Phase 6 stage 5) tables from their sizes in Make for the game", async () => {
+      const info = {kinds: [{key: "endtable", label: "End table", height: 80}, {key: "lowtable", label: "Low side table", height: 50}],
+                    finishes: [["floor_ash", "Ash"], ["floor_oakdark", "Oak dark"]], bases: ["four", "pedestal", "solid"],
+                    sizes: {width: [30, 98], depth: [30, 98], top: [2, 8], leg: [3, 12]}, price: [10, 5000], tested: false};
+      const realFetch = window.fetch, asked = [];
+      const reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
+      window.fetch = (u, o, ...a) => {
+        if (String(u).startsWith("/api/studio/tables.json")) return reply(info);
+        if (String(u) === "/api/studio/tables/check") { asked.push(JSON.parse(o.body)); return reply({ok: true, problems: [], size: 30720, resources: 21, height: 80, cost: 1000, tested: false}); }
+        return realFetch(u, o, ...a);
+      };
+      try {
+        if (!q("#studioMaker")) { q("#makerBtn").click(); await until(() => q("#studioMaker") && typeof StudioMaker?.open === "function", "Make for the game"); }
+        if (q("#mkHome") && !q("#mkHome").hidden) q("#mkHome").click();
+        const card = q('#studioMaker [data-mk-kind="tables"]');
+        ok(card && /Needs a game test/.test(card.textContent), "a card in Homes, marked as needing a game test");
+        card.click();
+        await until(() => q("#mkTbFront"), "the tables form");
+        eq(q('[data-tb="kind"]').selectedOptions[0].textContent, "End table (top at 80 cm)", "each kind with its top's height");
+        eq(q('[data-tb="top_finish"]').value, "floor_oakdark", "a wood finish to start");
+        ok(q("#mkTbPut").disabled, "Put waits for the game test");
+        ok(/can't go in the game until/.test(q(".mk-tb-form").textContent), "and says so");
+        const w = q('[data-tb="width"]');
+        w.value = "150"; w.dispatchEvent(new Event("change", {bubbles: true}));
+        eq(w.value, "98", "a size past the tile is brought back to the most");
+        const b = q('[data-tb="base"]');
+        b.value = "pedestal"; b.dispatchEvent(new Event("change", {bubbles: true}));
+        ok(/98 by 45 cm on one tile/.test(q("#mkTbSay").textContent), "the views' line follows the sizes");
+        const px = q("#mkTbTop").getContext("2d").getImageData(q("#mkTbTop").width / 2, q("#mkTbTop").height / 2, 1, 1).data;
+        ok(px[3] > 0, "the table is drawn from above");
+        q("#mkTbCheck").click();
+        await until(() => /Checked: 21 parts/.test(q(".mk-tb-form").textContent), "the check's answer");
+        eq(asked[0].kind + " " + asked[0].width + " " + asked[0].base + " " + asked[0].top_finish, "endtable 98 pedestal floor_oakdark", "the choices sent");
+        q("#mkHome").click();
+        await until(() => q('#studioMaker [data-mk-kind="tables"]'), "back to the start");
+      } finally {
+        window.fetch = realFetch;
+        if (q("#mkClose")) { key("Escape", q("#mkClose")); await until(() => !q("#studioMaker"), "closed"); }
+      }
+    });
     await check("Studio: Make for the game's layers: patterns, the player's picture and paint, and the 3D view's ids moved", async () => {
       if (!window.StudioMaker) { q("#makerBtn").click(); await until(() => q("#studioMaker"), "Make for the game"); key("Escape", q("#mkClose")); await until(() => !q("#studioMaker"), "closed"); }
       const MK = StudioMaker, r = MK.fresh("#204060");

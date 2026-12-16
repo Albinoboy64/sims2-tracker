@@ -17,6 +17,22 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Tables from sizes, stage 5** (Phase 6, 16 Dec; `studio/measured.py`, `web/maker.js`'s "Tables from sizes"):
+  `measured.make` copies a game table's whole object group (`KINDS`: "Table - End - Octagonal" and "Table - Coffee
+  End - Value 1" from Base's objects.package) into a group of its own (0x7F + CRC-24, `free_group`), the OBJD with a
+  new name, GUID (`free_guid`, past every object and covering GUID; the proxy GUID word 0x1D follows it, as the
+  game's own do in 3,309 of 3,314) and price, the CTSS with the player's text,
+  STR# 0x85 naming the made model and NREF its own name (r19); everything else byte for byte, and only from a game
+  table whose code doesn't hold its own GUID or group (`object_files`). Its CRES and GMND are the game's renamed (`renamed`:
+  names and links), so its slots and routes are the game's; the SHPE is the game's with its parts rebuilt
+  (`shape_with_parts`: the game's ground shadow, then "top" and "frame"); the GMDC is built (`shape_groups`: boxes
+  wound as the game's meshes are, top at the slot's height, inside the tile); two TXMTs are the game table's material
+  with one of the game's floor textures each. `measured.check` is the checker's side, reached from `cc_check._check`
+  only when the server called `World.allow_objects`. Routes: `/api/studio/tables.json`, `/api/studio/tables/check`,
+  `/api/studio/tables/put` (refused while `MEASURED_IN_GAME` is off; OBJD is also held in `AWAITING_GAME_TEST`, and a
+  made table waits only on that). Record kind "table" (Undo from the made list). Tests: `tests/test_measured.py`
+  (made-up game table), `test_studio.test_made_table_routes`, the page check, writer prints `made_table_*`. Checked
+  against the real base game too: all three bases of both kinds pass, 14 kinds of tampering are refused.
 - **The Lot maker, stage 4: doors, windows and things** (Phase 6, 16 Dec; `studio/lotthings.py`, `web/lotmaker.js`):
   `lots_things` (`/api/studio/lots/things.json`) lists one of each kind of thing the game's shipped bin lots offer
   that fits the size's template (`_lot_offers`, read once per install, 2.6 s over all 69; `LOT_THING_SKIP` leaves out

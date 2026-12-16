@@ -37,6 +37,12 @@ touches their real game or their own copy of the tracker.
   Phase 6 (owner approved 13 Dec 2026): a made wall or floor has a new GUID of its own, a covering's catalogue GUID
   and never an object's, clash-checked against every covering and object GUID in the game and Downloads, recorded,
   and gone again with Undo (see "Mods the tracker makes").
+  Phase 6 stage 5 (owner's narrow exception, r11): a made table (`studio/measured.py`) is a copy of one of the game's
+  own tables, its BHAV, BCON, OBJf, SLOT, TTAs, GLOB and FWAV copied byte for byte from the base game's
+  objects.package and never written or edited; only its OBJD's name, GUID and price (and its proxy GUID, which
+  the game sets to the object's own), its catalogue text, its model list and its NREF name change (research r19). A
+  game table whose code holds its own GUID or group is never copied. Saved only through `MadeFolder.save` into Downloads, recorded, Undo; switched off
+  (`MEASURED_IN_GAME`, and OBJD held in `cc_check.AWAITING_GAME_TEST`) until its Legacy sitting.
   Own video on TVs only once research finds a clean custom-item way and the owner has heard how.
 - Never launch The Sims 2 without asking first. The one standing exception (owner, 6 Dec 2026): Studio's in-game
   tests may start, drive and then close the **Legacy** test copy (`Documents\EA Games\The Sims 2 Legacy`; game
@@ -215,10 +221,19 @@ heading.
   - If the game or Downloads couldn't be read, nothing passes.
   - An object recolour must name an installed object GUID (game or Downloads), and the tracker never adds an object
     GUID of its own.
-  - A made wall or floor is the one thing with a new GUID (owner, 13 Dec 2026): never one any covering or object in
+  - A made wall or floor has a new GUID of its own (owner, 13 Dec 2026): never one any covering or object in
     the game or Downloads has (`World.covering_guids`, `object_guids`), recorded, and gone with Undo.
+  - So does a made table (Phase 6 stage 5, owner r11), an object GUID: never one any object or covering in the game
+    or Downloads has, nor its game table's, and in an object group (0x7F...) of its own that neither the game nor
+    Downloads uses; recorded, and gone with Undo.
 - **No behaviour.** No BHAV or other code resources, and no scripts (a lot carries its template's own parts
-  unchanged: see Lots). Only TXTR, TXMT, GMDC, SHPE, ANIM, GZPS, MMAT,
+  unchanged: see Lots). The one exception is a made table (Phase 6 stage 5, the owner's narrow exception in r11):
+  `cc_check` lets an OBJD through only when the server has given its world the game's own files
+  (`World.allow_objects`), and then `measured.check` reads the whole package on its own terms: every object file the
+  game table's byte for byte (the OBJD apart from its name, GUID, proxy GUID and price; the catalogue text; the model list naming
+  only the made model; the NREF its own name), the model, mesh node and shape the game's renamed, the mesh inside its tile with its top at
+  the game's slot height, the two materials the game table's with one of the game's floor textures; anything else is
+  refused. Only TXTR, TXMT, GMDC, SHPE, ANIM, GZPS, MMAT,
   XTOL, BINX, 3IDR, STR#, CTSS and a wall or floor's catalogue entry. GMND, CRES and face templates (0x8C93E35C) are checked strictly in the game's
   face-template layout but not saved until their in-game test; LIFO waits for the in-game mesh study.
 - **Content checks.**

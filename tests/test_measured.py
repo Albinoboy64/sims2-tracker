@@ -1,0 +1,336 @@
+"""(Phase 6 stage 5) Tables from their sizes (studio/measured.py): a copy of one of the game's tables with its code
+byte for byte, a new GUID and group, and a shape of the player's sizes; and the checker's side (cc_check). Everything
+here is made up: a small "game" table with the same kinds of files as the base game's end tables."""
+import os
+import struct
+import sys
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+try:
+    import ccscan
+    from studio import cc_check, measured
+    from studio import dbpf_write as w
+except ImportError:   # (a copy without Studio)
+    measured = None
+
+s7 = lambda t: bytes([len(t)]) + (t.encode("latin1") if isinstance(t, str) else t)
+MODEL, SOURCE, GROUP, GUID = "tablefake", "Table - End - Fake", 0x7F00F00D, 0x1234ABCD
+SLOT_Z = 0.8
+FINISH, FRAME_FINISH = "floor-fakewood", "floor-fakestone"
+KIND = {"label": "End table", "source": SOURCE, "model": MODEL, "slot": "slot_table_std_0"}
+T = cc_check.T if measured else {}
+
+
+def objd(name=SOURCE, guid=GUID, price=95):
+    words = [0] * 0x6C
+    words[0x07], words[0x09], words[0x28] = 0x80, 4, 2   # (TTAB id, type, function sort: surfaces)
+    words[measured.W_GUID], words[measured.W_GUID + 1], words[measured.W_PRICE] = guid & 0xFFFF, guid >> 16, price
+    words[measured.W_PROXY], words[measured.W_PROXY + 1] = guid & 0xFFFF, guid >> 16   # (its own, as the game's are)
+    words[0x46], words[0x47] = 0x5678, 0x0ABC   # (the original GUID: another, kept)
+    return name.encode().ljust(64, b"\0") + struct.pack("<%dH" % len(words), *words)
+
+
+def objects():
+    """The made-up game's object files: the table's group, and another object's beside it."""
+    names = measured.text_bytes("Model - Names", [(1, "", ""), (1, MODEL, ""), (2, MODEL, "")])
+    mine = [(measured.T_OBJD, GROUP, 0x41AB, 0, objd()), (measured.T_OBJF, GROUP, 0x41AB, 0, b"OBJf" + bytes(range(60))),
+            (measured.T_BHAV, GROUP, 0x1000, 0, b"Function - Main".ljust(64, b"\0") + bytes(range(1, 40))),
+            (measured.T_BHAV, GROUP, 0x1008, 0, b"Function - Init".ljust(64, b"\0") + bytes(range(2, 30))),
+            (measured.T_BCON, GROUP, 0x1000, 0, b"Tuning".ljust(64, b"\0") + b"\x01\x80\x05\x00"),
+            (measured.T_SLOT, GROUP, 0x80, 0, b"SLOT" + bytes(40)),
+            (measured.T_STR, GROUP, measured.MODEL_LIST, 0, names),
+            (measured.T_CTSS, GROUP, 0x7D0, 0, measured.text_bytes("Catalog", [(1, "Fake end table", ""), (1, "A table.", "")])),
+            (measured.T_NREF, GROUP, 0x41AB, 0, b"TableEnd_Fake")]
+    other = [(measured.T_OBJD, 0x7F00BEEF, 0x41AB, 0, objd("Chair - Fake", 0x0BADF00D)),
+             (measured.T_BHAV, 0x7F00BEEF, 0x1000, 0, b"x" * 70)]
+    return mine + other
+
+
+def _node(name, t, kids=()):
+    return (s7("cTransformNode") + struct.pack("<2I", 0x65246462, 7) + s7("cCompositionTreeNode") + struct.pack("<2I", 0, 11)
+            + s7("cObjectGraphNode") + struct.pack("<2I", 0, 4) + struct.pack("<I", 0) + s7(name)
+            + struct.pack("<I", len(kids)) + b"".join(struct.pack("<BBI", 1, 0, k) for k in kids)
+            + struct.pack("<3f", *t) + struct.pack("<4f", 0, 0, 0, 1) + struct.pack("<I", 0xFFFFFFFF))
+
+
+def _links(*keys):
+    return struct.pack("<2I", 0xFFFF0001, len(keys)) + b"".join(struct.pack("<4I", g, i, i2, t) for t, g, i, i2 in keys)
+
+
+def _gkey(name, t):
+    g, i, i2 = ccscan.name_key(name, t)
+    return (t, 0x1C0532FA if g is None else g, i, i2)
+
+
+def scene_files():
+    """{(kind, name): bytes} of the made-up table's model, shape, mesh node and materials, as the game's are laid out."""
+    shape_name, gmnd_name = MODEL + "_root_rot_shpe", MODEL + "_root_rot_tslocator_gmnd"
+    res = s7("cResourceNode") + struct.pack("<2I", 0xE519C933, 7) + s7("cSGResource") + struct.pack("<2I", 0, 2) + s7(MODEL + "_cres")
+    blocks = [(0xE519C933, res), (0x65246462, _node("tableend", (0, 0, 0), kids=(2, 3))),
+              (0x65246462, _node("slot_table_std_0", (0, 0, SLOT_Z))), (0x65246462, _node("route_table_std_0_s", (0, -0.7, 0)))]
+    cres = (_links(_gkey(shape_name, T["SHPE"])) + struct.pack("<I", len(blocks)) + struct.pack("<%dI" % len(blocks), *[t for t, _ in blocks])
+            + b"".join(b for _, b in blocks))
+    shape = (_links(_gkey(gmnd_name, T["GMND"])) + struct.pack("<2I", 1, T["SHPE"]) + s7("cShape") + struct.pack("<2I", T["SHPE"], 8)
+             + s7("cSGResource") + struct.pack("<2I", 0, 2) + s7(shape_name)
+             + s7("cReferentNode") + struct.pack("<2I", 0, 1) + s7("cObjectGraphNode") + struct.pack("<3I", 0, 4, 0) + s7("")
+             + struct.pack("<I", 1) + struct.pack("<I", 0)
+             + struct.pack("<I", 1) + bytes([0, 0, 0, 0, 1]) + s7(gmnd_name)
+             + struct.pack("<I", 2) + s7("groundshadow") + s7(MODEL + "_shadow_alpha") + bytes(9)
+             + s7("wood") + s7(MODEL + "_wood") + bytes([0, 0, 0, 0, 1, 0, 0, 0, 0]))
+    gmnd = (_links(_gkey(MODEL + "_root_rot_tslocator_gmdc", T["GMDC"])) + struct.pack("<2I", 1, T["GMND"]) + s7("cGeometryNode")
+            + struct.pack("<2I", T["GMND"], 12) + s7("cSGResource") + struct.pack("<2I", 0, 2) + s7(gmnd_name) + bytes(30))
+    props = [("stdMatBaseTextureName", "tablefake_wood_base"), ("stdMatBaseTextureEnabled", "true"),
+             ("stdMatSpecCoef", "0.2,0.2,0.2"), ("stdMatBaseTextureAddressingU", "tile")]
+    mat = w.material("s2t_gamewood", "StandardMaterial", props, ["tablefake_wood_base"])[4]
+    return {("cres", MODEL + "_cres"): cres, ("shpe", shape_name): shape, ("gmnd", gmnd_name): gmnd,
+            ("txmt", MODEL + "_wood_txmt"): mat}
+
+
+def scene_of(files):
+    def scene(kind, name):
+        if kind == "names":
+            return sorted(n for k, n in files if k == "shpe" and n.startswith(name.lower()))
+        return files.get((kind, name.lower()))
+    return scene
+
+
+def world(guids=(GUID, 0x0BADF00D), groups=(GROUP, 0x7F00BEEF), downloads=None):
+    """A checker's world for the made-up game: its object GUIDs and groups, and its floors' textures."""
+    game = [_gkey(t + "_txtr", T["TXTR"]) for t in (FINISH, FRAME_FINISH)] + [(T["OBJD"], g, 0x41AB, 0) for g in groups]
+    out = cc_check.World(game=game, game_groups=groups, downloads=downloads or {}, object_guids=guids)
+    return out
+
+
+BODY = {"width": 60, "depth": 45, "top": 4, "leg": 5, "base": "four", "price": 120, "top_finish": FINISH, "frame_finish": FRAME_FINISH}
+
+
+def made(body=None, label="Oak side table", files=None, taken_guids=(GUID, 0x0BADF00D), taken_groups=(GROUP, 0x7F00BEEF)):
+    with mock.patch.dict(measured.KINDS, {"endtable": KIND}):
+        return measured.make(objects(), scene_of(files or scene_files()), "endtable", dict(BODY, **(body or {})), label,
+                             "A small oak table.", set(taken_guids), set(taken_groups))
+
+
+def checked(res, wld=None, files=None, allow=True):
+    wld = wld or world()
+    if allow:
+        wld.allow_objects(objects(), scene_of(files or scene_files()))
+    with mock.patch.dict(measured.KINDS, {"endtable": KIND}):
+        return cc_check.check(w.package_bytes([tuple(r) for r in res]), wld)
+
+
+@unittest.skipIf(measured is None, "Studio isn't part of this copy")
+class Made(unittest.TestCase):
+    def test_object_files_copied_byte_for_byte_but_name_guid_and_price(self):
+        got = made()
+        src = {(t, i): d for t, g, i, i2, d in objects() if g == GROUP}
+        mine = {(t, i): (g, d) for t, g, i, i2, d in got["resources"] if t in measured.OBJECT_TYPES}
+        self.assertEqual(sorted(mine), sorted(src), "every one of the game table's files, no other object's")
+        self.assertEqual({g for g, _ in mine.values()}, {got["group"]})
+        self.assertEqual(got["group"] & 0xFF000000, 0x7F000000)
+        self.assertNotEqual(got["group"], GROUP)
+        for k in src:
+            if k[0] in (measured.T_OBJF, measured.T_BHAV, measured.T_BCON, measured.T_SLOT):
+                self.assertEqual(mine[k][1], src[k], "copied byte for byte")
+        d, s = mine[(measured.T_OBJD, 0x41AB)][1], src[(measured.T_OBJD, 0x41AB)]
+        self.assertEqual(d[:64].rstrip(b"\0"), b"Oak side table")
+        self.assertEqual(measured.guid_of(d), got["guid"])
+        self.assertNotIn(got["guid"], (GUID, 0x0BADF00D))
+        self.assertEqual(measured._words(d)[measured.W_PRICE], 120)
+        changed = [k for k, (a, b) in enumerate(zip(measured._words(d), measured._words(s))) if a != b]
+        self.assertEqual(changed, [measured.W_GUID, measured.W_GUID + 1, measured.W_PRICE, measured.W_PROXY, measured.W_PROXY + 1])
+        self.assertEqual(measured._guid_at(d, measured.W_PROXY), got["guid"], "the proxy GUID follows its own")
+        other = measured.new_objd(objd(guid=GUID) [:64 + 2 * measured.W_PROXY] + struct.pack("<HH", 1, 0) + objd()[64 + 2 * measured.W_PROXY + 4:], "X", 7, 10)
+        self.assertEqual(measured._guid_at(other, measured.W_PROXY), 1, "a proxy GUID of another object's is kept")
+        names = measured.text_list(mine[(measured.T_STR, measured.MODEL_LIST)][1])[1]
+        self.assertEqual([t for _, t, _ in names], ["", w.PREFIX + got["name"], w.PREFIX + got["name"]])
+        self.assertEqual([t for _, t, _ in measured.text_list(mine[(measured.T_CTSS, 0x7D0)][1])[1]], ["Oak side table", "A small oak table."])
+        self.assertEqual(mine[(measured.T_NREF, 0x41AB)][1], got["name"].encode(), "a name of its own (r19)")
+
+    def test_a_game_table_whose_code_names_itself_isnt_copied(self):
+        for what in (struct.pack("<I", GUID), struct.pack("<I", GROUP)):
+            parts = [(t, g, i, i2, d + what if t == measured.T_BHAV and i == 0x1008 else d) for t, g, i, i2, d in objects()]
+            with self.assertRaisesRegex(measured.MeasuredError, "names itself in its code"):
+                measured.object_files(parts, SOURCE)
+        self.assertEqual(measured.object_files(objects(), SOURCE)["group"], GROUP)
+
+    def test_model_copied_renamed_with_its_slots(self):
+        got = made()
+        by = {r[0]: r for r in got["resources"] if r[0] in (T["CRES"], T["SHPE"], T["GMND"], T["GMDC"])}
+        self.assertEqual(len([r for r in got["resources"] if r[0] == T["TXMT"]]), 2)
+        import face3d
+        cres = by[T["CRES"]][4]
+        self.assertAlmostEqual(face3d.object_nodes(cres)["slot_table_std_0"]["at"][2], SLOT_Z, places=5, msg="the slot is the game's")
+        self.assertEqual(measured._own_name(cres), w.PREFIX + got["name"] + "_cres")
+        self.assertNotIn(MODEL.encode(), cres.replace(b"tableend", b""), "no name of the game's model is left")
+        # each link names the next made file
+        link = lambda d: struct.unpack_from("<4I", d, 8)
+        g, i, i2, t = link(cres)
+        self.assertEqual((t, g, i, i2), tuple(by[T["SHPE"]][:4]))
+        g, i, i2, t = link(by[T["SHPE"]][4])
+        self.assertEqual((t, g, i, i2), tuple(by[T["GMND"]][:4]))
+        g, i, i2, t = link(by[T["GMND"]][4])
+        self.assertEqual((t, g, i, i2), tuple(by[T["GMDC"]][:4]))
+        parts = measured.shape_parts(by[T["SHPE"]][4])
+        self.assertEqual(parts, [("groundshadow", MODEL + "_shadow_alpha"), ("top", w.PREFIX + got["name"] + "_top"),
+                                 ("frame", w.PREFIX + got["name"] + "_frame")], "the game's shadow, the made materials")
+        mats = {cc_check.read_rcol(r[4], T["TXMT"])["name"]: cc_check.read_rcol(r[4], T["TXMT"])["block"] for r in got["resources"] if r[0] == T["TXMT"]}
+        self.assertEqual(mats[w.PREFIX + got["name"] + "_top_txmt"]["props"]["stdMatBaseTextureName"], FINISH)
+        self.assertEqual(mats[w.PREFIX + got["name"] + "_frame_txmt"]["props"]["stdMatBaseTextureName"], FRAME_FINISH)
+        self.assertEqual(mats[w.PREFIX + got["name"] + "_top_txmt"]["props"]["stdMatSpecCoef"], "0.2,0.2,0.2", "the rest is the game's")
+
+    def test_shape_to_the_sizes_top_at_the_slot(self):
+        import face3d
+        for base in measured.BASES:
+            got = made({"base": base, "width": 98, "depth": 30})
+            mesh = face3d.Mesh(next(r[4] for r in got["resources"] if r[0] == T["GMDC"]))
+            self.assertEqual(mesh.groups, ["top", "frame", "groundshadow"])
+            top = mesh.v[:mesh.group_sizes[0] * 0 + 24]
+            self.assertAlmostEqual(max(v[2] for v in top), SLOT_Z, places=4, msg=base)
+            self.assertAlmostEqual(max(abs(v[0]) for v in top), 0.49, places=4)
+            self.assertAlmostEqual(max(abs(v[1]) for v in top), 0.15, places=4)
+            self.assertGreaterEqual(min(v[2] for v in mesh.v), 0)
+            for a, b, c in mesh.t:   # (counter-clockwise from outside, as the game's meshes are)
+                A, B, C = mesh.v[a], mesh.v[b], mesh.v[c]
+                u, v = [B[k] - A[k] for k in range(3)], [C[k] - A[k] for k in range(3)]
+                cr = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+                self.assertGreater(sum(cr[k] * mesh.n[a][k] for k in range(3)), 0, base)
+        self.assertEqual(len(measured.shape_groups(0.8, 0.6, 0.45, 0.04, "four", 0.05)[1]["faces"]), 4 * 5 * 6, "four legs of five faces")
+
+    def test_choices_refused(self):
+        for bad, why in (({"width": 99}, "width"), ({"width": 29}, "width"), ({"depth": float("nan")}, "depth"), ({"top": True}, "top"),
+                         ({"leg": "5"}, "leg"), ({"base": "three"}, "base"), ({"price": 9}, "price"), ({"price": 120.5}, "price"),
+                         ({"top_finish": "../x"}, "finish"), ({"frame_finish": None}, "finish"), ({"top": 8, "width": 30}, None)):
+            if why is None:
+                made(bad)   # (a thick top on a narrow table is fine)
+                continue
+            with self.assertRaises(measured.MeasuredError, msg=bad) as e:
+                made(bad)
+            self.assertIn(why, str(e.exception))
+        with self.assertRaisesRegex(measured.MeasuredError, "name"):
+            made(label="  ")
+        files = scene_files()
+        del files[("cres", MODEL + "_cres")]
+        with self.assertRaisesRegex(measured.MeasuredError, "3D files"):
+            made(files=files)
+        with mock.patch.dict(measured.KINDS, {"endtable": dict(KIND, source="Table - None")}), \
+                self.assertRaisesRegex(measured.MeasuredError, "isn't in its objects"):
+            measured.make(objects(), scene_of(scene_files()), "endtable", BODY, "X", "", set(), set())
+
+    def test_new_guid_and_group_step_past_taken_ones(self):
+        first = made()
+        again = made(taken_guids=(GUID, 0x0BADF00D, first["guid"]), taken_groups=(GROUP, 0x7F00BEEF, first["group"]))
+        self.assertEqual(again["name"], first["name"], "the same table")
+        self.assertNotEqual(again["guid"], first["guid"])
+        self.assertNotEqual(again["group"], first["group"])
+        with self.assertRaisesRegex(measured.MeasuredError, "GUID"):
+            measured.free_guid("x", type("All", (), {"__contains__": lambda s, v: True})())
+
+
+@unittest.skipIf(measured is None, "Studio isn't part of this copy")
+class Checked(unittest.TestCase):
+    def setUp(self):
+        self.res = [list(r) for r in made()["resources"]]
+
+    def tampered(self, fn):
+        res = [list(r) for r in self.res]
+        fn(res)
+        return checked(res)
+
+    def of(self, res, t, i=None):
+        return next(r for r in res if r[0] == t and (i is None or r[2] == i))
+
+    def test_made_table_passes(self):
+        rep = checked(self.res)
+        self.assertTrue(rep.ok, rep.problems)
+        self.assertEqual(len(rep.resources), len(self.res))
+
+    def test_without_the_servers_permission_an_object_is_behaviour(self):
+        rep = checked(self.res, allow=False)
+        self.assertIn("game behaviour", rep.problems[0])
+
+    def test_changed_code_refused(self):
+        for t in (measured.T_BHAV, measured.T_BCON, measured.T_OBJF, measured.T_SLOT):
+            def flip(res, t=t):
+                r = self.of(res, t)
+                r[4] = r[4][:-1] + bytes([r[4][-1] ^ 1])
+            self.assertIn("byte for byte", self.tampered(flip).problems[0], hex(t))
+
+    def test_object_record_changes_refused(self):
+        def word(res):
+            r = self.of(res, measured.T_OBJD)
+            b = bytearray(r[4]); b[64 + 2 * 0x28] ^= 1; r[4] = bytes(b)
+        self.assertIn("more than its name, GUID and price", self.tampered(word).problems[0])
+        def proxy(res):
+            r = self.of(res, measured.T_OBJD)
+            b = bytearray(r[4]); struct.pack_into("<HH", b, 64 + 2 * measured.W_PROXY, GUID & 0xFFFF, GUID >> 16); r[4] = bytes(b)
+        self.assertIn("more than its name, GUID and price", self.tampered(proxy).problems[0], "the game table's proxy GUID left in")
+        for g in (GUID, 0x0BADF00D):
+            def guid(res, g=g):
+                r = self.of(res, measured.T_OBJD); r[4] = measured.new_objd(r[4], "X", g, 120)
+            self.assertIn("GUID", self.tampered(guid).problems[0])
+        def price(res):
+            r = self.of(res, measured.T_OBJD); r[4] = measured.new_objd(r[4], "X", measured.guid_of(r[4]), 9000)
+        self.assertIn("price", self.tampered(price).problems[0])
+
+    def test_group_clash_refused(self):
+        def into(res):
+            for r in res:
+                if r[0] in measured.OBJECT_TYPES:
+                    r[1] = 0x7F00BEEF
+        self.assertIn("object group", self.tampered(into).problems[0])
+        g = self.of(self.res, measured.T_OBJD)[1]
+        dl = world(downloads={(measured.T_BHAV, g, 0x1000, 0): "someone's.package"})
+        self.assertIn("object group", checked(self.res, dl).problems[0])
+
+    def test_model_and_files_refused(self):
+        def shape(res):
+            r = self.of(res, T["SHPE"]); r[4] = r[4].replace(b"groundshadow", b"groundshadoX")
+        self.assertIn("shape isn't the game table's", self.tampered(shape).problems[0])
+        self.assertIn("aren't the game table's", self.tampered(lambda res: res.append([measured.T_BHAV, res[-1][1], 0x2000, 0, b"x" * 70])).problems[0])
+        self.assertIn("files the tracker doesn't make", self.tampered(lambda res: res.append([measured.T_BHAV, 0x7F00CAFE, 0x2000, 0, b"x" * 70])).problems[0])
+        self.assertIn("files the tracker doesn't make", self.tampered(lambda res: res.append(list(w.texture("s2t_extra", 4, 4, 1, [bytes(8)] * 3)))).problems[0])
+        self.assertIn("aren't the game table's", self.tampered(lambda res: res.remove(self.of(res, measured.T_BCON))).problems[0])
+        def models(res):
+            r = self.of(res, measured.T_STR, measured.MODEL_LIST)
+            r[4] = measured.text_bytes("Model - Names", [(1, "", ""), (1, MODEL, ""), (2, MODEL, "")])
+        self.assertIn("model list", self.tampered(models).problems[0])
+        def nref(res):
+            self.of(res, measured.T_NREF)[4] = b"TableEnd_Fake"
+        self.assertIn("name isn't its own", self.tampered(nref).problems[0])
+
+    def test_mesh_out_of_place_refused(self):
+        name = cc_check.read_rcol(self.of(self.res, T["GMDC"])[4], T["GMDC"])["name"][len(w.PREFIX):-len("_gmdc")]
+        for groups, why in ((measured.shape_groups(0.9, 0.5, 0.5, 0.04, "four", 0.05), "outside its tile or above its top"),
+                            (measured.shape_groups(0.8, 1.2, 0.5, 0.04, "four", 0.05), "outside its tile"),
+                            (measured.shape_groups(0.7, 0.5, 0.5, 0.04, "four", 0.05), "isn't at the height"),
+                            (measured.shape_groups(0.8, 0.5, 0.5, 0.04, "four", 0.05)[:2], "isn't one the tracker makes")):
+            def mesh(res, groups=groups):
+                self.of(res, T["GMDC"])[4] = w.mesh(name, groups)[4]
+            self.assertIn(why, self.tampered(mesh).problems[0])
+
+    def test_material_refused(self):
+        def tex(res):
+            r = self.of(res, T["TXMT"]); r[4] = r[4].replace(FINISH.encode(), b"floor-notthere")
+        self.assertIn("isn't one of the game's", self.tampered(tex).problems[0])
+        def prop(res):
+            r = self.of(res, T["TXMT"]); r[4] = r[4].replace(b"0.2,0.2,0.2", b"0.9,0.2,0.2")
+        self.assertIn("with a new texture", self.tampered(prop).problems[0])
+
+    def test_downloads_save_waits_for_the_game_test(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            dl = os.path.join(tmp, "Downloads")
+            os.makedirs(dl)
+            folder = w.MadeFolder(dl, os.path.join(tmp, "home"), lambda: False)
+            wld = world()
+            wld.allow_objects(objects(), scene_of(scene_files()))
+            with mock.patch.dict(measured.KINDS, {"endtable": KIND}), self.assertRaisesRegex(w.Refused, "a made table goes into the game only after"):
+                folder.save("Sims 2 Tracker Oak table", w.package_bytes([tuple(r) for r in self.res]), wld, "the table", kind="table")
+            self.assertEqual(os.listdir(dl), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

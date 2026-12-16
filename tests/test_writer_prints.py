@@ -55,6 +55,9 @@ def outputs():
     import test_lotthings   # (stage 4: a door, a window and a fridge copied from a made-up bin lot)
     lot, _ = test_lotthings.room_lot()
     out["lot_things"] = w.package_bytes(test_lotthings.place(lot, test_lotthings.bin_lot(), test_lotthings.THINGS))
+    import test_measured   # (stage 5: a made table, copied from a made-up game table, in each base)
+    for base in ("four", "pedestal", "solid"):
+        out["made_table_" + base] = w.package_bytes([tuple(r) for r in test_measured.made({"base": base})["resources"]])
     import test_savedsim
     if test_savedsim.HAVE:
         out["savedsim_adult_f"] = test_savedsim.build()["raw"]

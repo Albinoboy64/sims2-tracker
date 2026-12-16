@@ -27,12 +27,13 @@
     {key: "accessories", title: "Glasses and jewellery", text: "Glasses, earrings and bracelets in new colours.", status: "test"},
     {key: "paintings", title: "Paintings", text: "A photo of your own in one of the game's paintings, posters or tapestries.", status: "ready", as: "furniture"},
     {key: "walls", title: "Walls and floors", text: "Wallpapers and floor coverings in new colours or from a picture.", status: "test"},
+    {key: "tables", title: "Tables from sizes", text: "An end table or low table to your own sizes, used by Sims like the game's.", status: "test"},
     {key: "hairstyles", title: "Hairstyles", text: "A photo Sim's hairstyle, reshaped to their photo, as a new style.", status: "test"},
     {key: "shapes", title: "New clothes", text: "New shapes of clothes, not only colours.", status: "later"}];
   const STATUS = {ready: ["ready", "Ready"], test: ["test", "Needs a game test"], later: ["no", "Later"]};
   // (Phase 5) the start screen's groups, in the order players look for them; the Lot maker joins Homes in Phase 6
   const GROUPS = [["A Sim's looks", ["hair", "hairstyles", "makeup", "eyes", "skins", "accessories"]], ["Clothes", ["clothes", "shapes"]],
-                  ["Homes", ["furniture", "paintings", "walls"]], ["Sims and sound", ["sims", "songs"]]];
+                  ["Homes", ["furniture", "paintings", "walls", "tables"]], ["Sims and sound", ["sims", "songs"]]];
   const LOOKS = new Set(GROUPS[0][1]);   // (made for a Sim's looks: Use on a photo Sim afterwards, P19)
   const STYLES = [["even", "Even"], ["streaks", "Streaks"], ["ombre", "Ombré"], ["tips", "Tips"]];
   const PATTERNS = [["none", "None"], ["stripes", "Stripes"], ["checks", "Checks"], ["dots", "Dots"]];
@@ -166,6 +167,7 @@
     $m("#mkHome").hidden = !M.kind;
     const body = $m("#mkBody");
     if (!M.kind) body.innerHTML = home();
+    else if (M.kind === "tables") { body.innerHTML = tablesForm(); tablesWire(); tablesDraw(); }
     else if (!editing) body.innerHTML = picker();
     else editor(body);
     paintPhoto();
@@ -655,6 +657,7 @@
       if (d.mkKind) {
         const k = KINDS.find(x => x.key === d.mkKind);
         if (k.scene) return toScene(k.scene);
+        if (k.key === "tables") { M.kind = "tables"; M.only = ""; M.item = null; M.plan = null; return loadTables(); }
         M.kind = k.as || k.key; M.only = k.as ? k.key : ""; M.from = k.key === "hairstyles" ? "scene" : "game"; M.find = ""; M.item = null; M.plan = null;
         draw(); return loadItems();
       }
@@ -862,6 +865,118 @@
     if (!M.made) loadMade().then(() => { if (M.open && !M.kind) draw(); });
   }
 
+  // ---------------------------------------------------------------- (Phase 6 stage 5) tables from their sizes
+  // A copy of one of the game's tables (so Sims use it as that table) in a shape of the player's sizes; its top stays
+  // at the game table's height, where things are put on it (studio/measured.py). Checked here; Put waits for its test.
+  const TB_FIELDS = [["width", "Width"], ["depth", "Depth"], ["top", "Top thickness"], ["leg", "Leg width"]];
+  const TB_BASES = {four: "Four legs", pedestal: "Pedestal", solid: "Solid base"};
+  async function loadTables() {
+    M.tb = {info: null, err: "", kind: "", width: 60, depth: 45, top: 4, leg: 5, base: "four", price: 120, top_finish: "", frame_finish: "",
+            name: "", desc: "", check: null, busy: false, msg: ""};
+    draw();
+    let got;
+    try { got = await api(`/api/studio/tables.json?hood=${encodeURIComponent(M.hood)}`); }
+    catch (e) { got = {error: `Couldn't list the tables: ${why(e)}. Try again.`}; }
+    if (!M.open || M.kind !== "tables") return;
+    if (got.error) M.tb.err = got.error;
+    else {
+      M.tb.info = got;
+      M.tb.kind = got.kinds[0]?.key || "";
+      M.tb.top_finish = M.tb.frame_finish = (got.finishes.find(f => /oak|wood/i.test(f[1])) || got.finishes[0] || [""])[0];
+    }
+    draw();
+  }
+  function tablesForm() {
+    const T = M.tb, I = T?.info;
+    if (!T || (!I && !T.err)) return `<div class="mk-tables">${progHtml(null, "Reading the game's tables")}</div>`;
+    if (!I) return `<div class="mk-tables">${errP(T.err)}</div>`;
+    if (!I.kinds.length) return `<div class="mk-tables">${say("The game's tables to copy aren't in its files, so none can be made.")}</div>`;
+    const k = I.kinds.find(x => x.key === T.kind) || I.kinds[0];
+    const num = ([f, label]) => { const [lo, hi] = I.sizes[f]; return `<label class="sc-field"><span>${label} (cm)</span><input type="number" data-tb="${f}" min="${lo}" max="${hi}" step="1" value="${T[f]}"></label>`; };
+    const fin = (f, label) => `<label class="sc-field"><span>${label}</span><select data-tb="${f}">${I.finishes.map(([v, l]) => `<option value="${esc(v)}"${v === T[f] ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
+    const c = T.check;
+    return `<div class="mk-tables"><div class="mk-tb-form">`
+      + `<p class="hint">A copy of one of the game's tables, so Sims use it the same way, in a shape of your own sizes. Its top stays at the game table's height.</p>`
+      + `<label class="sc-field"><span>Kind</span><select data-tb="kind">${I.kinds.map(x => `<option value="${x.key}"${x.key === k.key ? " selected" : ""}>${esc(x.label)} (top at ${x.height} cm)</option>`).join("")}</select></label>`
+      + TB_FIELDS.map(num).join("")
+      + `<label class="sc-field"><span>Base</span><select data-tb="base">${I.bases.map(b => `<option value="${b}"${b === T.base ? " selected" : ""}>${TB_BASES[b] || b}</option>`).join("")}</select></label>`
+      + fin("top_finish", "Top finish") + fin("frame_finish", "Frame finish")
+      + `<label class="sc-field"><span>Price (§)</span><input type="number" data-tb="price" min="${I.price[0]}" max="${I.price[1]}" step="1" value="${T.price}"></label>`
+      + `<label class="sc-field"><span>Name</span><input type="text" data-tb="name" maxlength="40" value="${esc(T.name)}" placeholder="Oak side table"></label>`
+      + `<label class="sc-field"><span>Description</span><input type="text" data-tb="desc" maxlength="200" value="${esc(T.desc)}"></label>`
+      + `<p><button type="button" class="btn small" id="mkTbCheck" title="Makes it and checks it as the game would read it"${T.busy ? " disabled" : ""}>Check</button> `
+      + `<button type="button" class="btn small primary" id="mkTbPut" title="Saves it into Downloads; the game must be closed"${T.busy || !I.tested ? " disabled" : ""}>Put in the game…</button></p>`
+      + (I.tested ? "" : say("Made tables are made and checked here, but can't go in the game until they've passed a test in the game itself."))
+      + (T.msg || "") + (c ? (c.ok ? say(`Checked: ${c.resources} parts, ${Math.round(c.size / 1024)} KB, top at ${c.height} cm.`) : c.problems.map(errP).join("")) : "")
+      + `</div><div class="mk-tb-view"><canvas id="mkTbFront" width="320" height="220" aria-label="The table from the front"></canvas>`
+      + `<canvas id="mkTbTop" width="220" height="220" aria-label="The table from above, on its tile"></canvas>`
+      + `<p class="hint" id="mkTbSay"></p></div></div>`;
+  }
+  // The front view and the view from above, to scale: the tile is 1 m; the top's height is the game table's.
+  function tablesDraw() {
+    const T = M.tb, I = T?.info, front = $m("#mkTbFront"), top = $m("#mkTbTop");
+    if (!I || !front || !top) return;
+    const k = I.kinds.find(x => x.key === T.kind) || I.kinds[0];
+    const css = getComputedStyle(M.box), ink = css.getPropertyValue("--ink").trim() || "#222", dim = css.getPropertyValue("--muted").trim() || "#888";
+    const W = T.width / 100, D = T.depth / 100, H = k.height / 100, th = T.top / 100, L = T.leg / 100, inset = 0.02;
+    let g = front.getContext("2d"), s = 180;   // (pixels a metre)
+    g.clearRect(0, 0, front.width, front.height);
+    const ox = front.width / 2, oy = front.height - 20, X = x => ox + x * s, Y = z => oy - z * s;
+    g.strokeStyle = dim; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(X(-0.5), oy); g.lineTo(X(-0.5), Y(1)); g.moveTo(X(0.5), oy); g.lineTo(X(0.5), Y(1)); g.stroke(); g.setLineDash([]);
+    g.beginPath(); g.moveTo(10, oy); g.lineTo(front.width - 10, oy); g.stroke();
+    g.fillStyle = ink;
+    g.fillRect(X(-W / 2), Y(H), W * s, th * s);
+    if (T.base === "four") for (const x of [-W / 2 + inset, W / 2 - inset - L]) g.fillRect(X(x), Y(H - th), L * s, (H - th) * s);
+    else if (T.base === "pedestal") { g.fillRect(X(-L / 2), Y(H - th), L * s, (H - th - 0.03) * s); g.fillRect(X(-W * 0.3), Y(0.03), W * 0.6 * s, 0.03 * s); }
+    else g.fillRect(X(-W / 2 + inset), Y(H - th), (W - 2 * inset) * s, (H - th) * s);
+    g = top.getContext("2d"); s = 180;
+    g.clearRect(0, 0, top.width, top.height);
+    const cx = top.width / 2, cy = top.height / 2;
+    g.strokeStyle = dim; g.strokeRect(cx - 0.5 * s, cy - 0.5 * s, s, s);
+    g.fillStyle = ink; g.fillRect(cx - W / 2 * s, cy - D / 2 * s, W * s, D * s);
+    $m("#mkTbSay").textContent = `${T.width} by ${T.depth} cm on one tile (the dashed lines), its top at ${k.height} cm.`;
+  }
+  function tablesWire() {
+    const box = $m(".mk-tables");
+    if (!box || box.dataset.wired) return;
+    box.dataset.wired = "1";
+    box.addEventListener("change", e => {
+      const f = e.target.dataset.tb;
+      if (!f) return;
+      const T = M.tb, v = e.target.value;
+      if (["width", "depth", "top", "leg", "price"].includes(f)) {
+        const [lo, hi] = f === "price" ? T.info.price : T.info.sizes[f];
+        const n = Math.round(Number(v));
+        T[f] = Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : T[f];
+        e.target.value = T[f];
+      } else T[f] = v;
+      T.check = null; T.msg = "";
+      tablesDraw();
+    });
+    box.addEventListener("click", e => {
+      const t = e.target.closest("button");
+      if (!t || t.disabled) return;
+      if (t.id === "mkTbCheck") return tablesSend("check");
+      if (t.id === "mkTbPut") return tablesSend("put");
+    });
+  }
+  async function tablesSend(what) {
+    const T = M.tb;
+    if (T.busy) return;
+    if (what === "put" && !await askPut(M.hood, T.check)) return;
+    T.busy = true; T.msg = progHtml(null, what === "put" ? "Making it, checking it and saving it" : "Making it and checking it"); draw();
+    const body = {hood: M.hood, kind: T.kind, width: T.width, depth: T.depth, top: T.top, leg: T.leg, base: T.base, price: T.price,
+                  top_finish: T.top_finish, frame_finish: T.frame_finish, name: T.name, description: T.desc};
+    let got;
+    try { got = await api(`/api/studio/tables/${what}`, body); }
+    catch (e) { got = {error: `Couldn't ${what === "put" ? "put it in the game" : "check it"}: ${why(e)}. Try again.`}; }
+    if (!M.open || M.kind !== "tables") return;
+    T.busy = false; T.msg = got.error ? errP(got.error) : "";
+    if (!got.error && what === "check") T.check = got;
+    if (!got.error && what === "put") { M.made = null; T.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's tables.`); }
+    draw();
+  }
+
   // ---------------------------------------------------------------- open and close
   async function open(opts = {}) {
     if (M.open) close(true);
@@ -878,6 +993,7 @@
       return choose({key: opts.start.key, label: opts.start.label || "The chosen part", who: "", file: "", what: opts.start.kind, colour: opts.start.colour});
     }
     const ko = opts.kind && KINDS.find(k => k.key === opts.kind && !k.scene && k.status !== "later");
+    if (ko?.key === "tables") { M.kind = "tables"; return loadTables(); }
     if (ko) { M.kind = ko.as || ko.key; M.only = ko.as ? ko.key : ""; M.from = "game"; draw(); return loadItems(); }
     await loadMade();
     if (M.open && !M.kind) draw();
