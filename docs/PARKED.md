@@ -9,10 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.04 (16 Dec 2026).
-
-- The Lot maker's lots now go in the game's lot bin, with Undo, and as a Sims2Pack: empty lots, and lots with ground-floor rooms, walls, floors and paint. They passed their test in the game. Roofs, an upstairs, and doors, windows and things still wait for theirs.
-- Age lines on photo Sims are now drawn at half the game's strength, so Strong no longer gives an adult deep elder wrinkles.
+Everything waiting here went out in 7.84 to 8.05 (16 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
