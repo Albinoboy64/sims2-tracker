@@ -7,9 +7,13 @@
     {"title": "The Goth family", "subtitle": "Pleasantview",              # subtitle optional
      "pages": [{"heading": "1. A new house",                             # each page of the book starts a new sheet
                 "paragraphs": ["Bella moved in.", "..."],
+                "row": [{"data": b"...", "name": "Bella as a child", "caption": "Child"}],   # small pictures side by side
+                "lists": [{"heading": "Milestones", "items": [["Day 3", "Grew up into a teen"]]}],
                 "pictures": [{"path": "C:/.../house.png", "caption": "The house"}]}]}
 
-A4 sheets: a title sheet, then each page's heading, paragraphs and pictures, running on to more sheets as needed.
+A picture is a file ("path") or its bytes ("data", with "name" for the note if it can't be read).
+A4 sheets: a title sheet, then each page's heading, paragraphs, row, lists and pictures, in that order, running on to
+more sheets as needed.
 Text is set in the built-in Times fonts with the WinAnsi character set; a character it hasn't got is replaced.
 JPEG pictures go in as they are (turned the right way up if the camera noted it); PNG pictures are stored
 compressed, see-through parts flattened onto white. A picture that can't be read is left out, with a line on the
@@ -30,6 +34,8 @@ TEXT_W = PAGE_W - 2 * SIDE
 MAX_PIXELS = 40_000_000                  # a bigger picture is left out
 MAX_FILE = 60 * 1024 * 1024              # bytes of one picture file
 MIN_PICTURE_H = 180.0                    # less room than this left on a sheet: the picture starts the next one
+ROW_CELL, ROW_GAP = 84.0, 10.0           # a row's small pictures: each in a square this size, this far apart
+LABEL_W = 92.0                           # a dated list's label column
 
 ROMAN, BOLD, ITALIC = "F1", "F2", "F3"
 FONT_NAMES = {ROMAN: "Times-Roman", BOLD: "Times-Bold", ITALIC: "Times-Italic"}
@@ -413,6 +419,12 @@ def read_picture(path):
         data = safefile.read_shared(path, MAX_FILE + 1)
     except (OSError, ValueError, TypeError):
         raise BadPicture("the file couldn't be opened") from None
+    return read_picture_data(data)
+
+
+def read_picture_data(data):
+    if not isinstance(data, (bytes, bytearray)):
+        raise BadPicture("no picture was given")
     if len(data) > MAX_FILE:
         raise BadPicture("the file is too big")
     try:
@@ -457,21 +469,90 @@ class _Book:
             self.line(data, font, size, centre=centre)
             self.y += leading
 
-    def picture(self, item):
-        path = item.get("path") if isinstance(item, dict) else None
-        caption = str(item.get("caption") or "") if isinstance(item, dict) else ""
-        key = str(path)
+    def _read(self, item):
+        """(key, label, (name, Picture) or BadPicture) for a picture item: a file, or bytes given in the book."""
+        item = item if isinstance(item, dict) else {}
+        data, path = item.get("data"), item.get("path")
+        if data is not None:
+            key = "data:%s:%d:%08x" % (item.get("name") or "", len(data) if isinstance(data, (bytes, bytearray)) else -1,
+                                       zlib.crc32(data) if isinstance(data, (bytes, bytearray)) else 0)
+            label = str(item.get("name") or "")
+        else:
+            key, label = str(path), os.path.basename(str(path)) if path else ""
         if key not in self.pictures:
             try:
-                if not path:
+                if data is not None:
+                    self.pictures[key] = (f"Im{len(self.pictures) + 1}", read_picture_data(data))
+                elif not path:
                     raise BadPicture("no file was given")
-                self.pictures[key] = (f"Im{len(self.pictures) + 1}", read_picture(path))
+                else:
+                    self.pictures[key] = (f"Im{len(self.pictures) + 1}", read_picture(path))
             except BadPicture as e:
                 self.pictures[key] = e
-        got = self.pictures[key]
+        return key, label, self.pictures[key]
+
+    def _draw(self, name, pic, x, top, w, h):
+        """The picture in the box (x, top, w, h), `top` measured down from the top of the sheet."""
+        y = PAGE_H - top - h
+        # PDF draws a picture in a unit square; these matrices also turn it the way the camera noted.
+        a, b, c, d, e, f = {1: (w, 0, 0, h, x, y), 2: (-w, 0, 0, h, x + w, y), 3: (-w, 0, 0, -h, x + w, y + h),
+                            4: (w, 0, 0, -h, x, y + h), 5: (0, -h, -w, 0, x + w, y + h), 6: (0, -h, w, 0, x, y + h),
+                            7: (0, h, w, 0, x, y), 8: (0, h, -w, 0, x + w, y)}[pic.turn]
+        self.sheets[-1][0].append(b"q %.2f %.2f %.2f %.2f %.2f %.2f cm /%s Do Q" % (a, b, c, d, e, f, name.encode()))
+        self.sheets[-1][1].add(name)
+
+    def row(self, items, cell=ROW_CELL):
+        """Small pictures side by side (a Sim at each life stage), each in a `cell`-point square with its caption
+        under it; as many to a line as fit, more lines as needed. One that can't be read is left out with a note."""
+        got = []
+        for item in items:
+            key, label, pic = self._read(item)
+            if isinstance(pic, BadPicture):
+                self.notes.append((label if key.startswith("data:") else key, str(pic)))
+                continue
+            got.append((pic, str(item.get("caption") or "") if isinstance(item, dict) else ""))
+        per = max(1, int((TEXT_W + ROW_GAP) // (cell + ROW_GAP)))
+        for at in range(0, len(got), per):
+            line = got[at:at + per]
+            high = cell + 16
+            if self.room() < high:
+                self.new_sheet()
+            for i, ((name, pic), caption) in enumerate(line):
+                pw, ph = pic.shown_size()
+                scale = min(cell / pw, cell / ph)
+                w, h = pw * scale, ph * scale
+                x = SIDE + i * (cell + ROW_GAP) + (cell - w) / 2
+                self._draw(name, pic, x, self.y + (cell - h), w, h)
+                cap = wrap(caption, ITALIC, 9, cell)[:1]
+                if cap:
+                    save = self.y
+                    self.y += cell + 3
+                    self.line(cap[0], ITALIC, 9, x=SIDE + i * (cell + ROW_GAP) + (cell - width(cap[0], ITALIC, 9)) / 2)
+                    self.y = save
+            self.y += high + 6
+
+    def items(self, rows):
+        """A dated list: each label in bold in a narrow column, its text wrapped beside it. A list with no labels
+        at all uses the whole width."""
+        indent = LABEL_W if any(label for label, _ in rows) else 0.0
+        for label, text in rows:
+            heads = wrap(label, BOLD, 10, LABEL_W - 6) if label else []
+            lines = wrap(text, ROMAN, 11, TEXT_W - indent) or [b""]
+            for i in range(max(len(heads), len(lines))):
+                if self.room() < 14.5:
+                    self.new_sheet()
+                if i < len(heads):
+                    self.line(heads[i], BOLD, 10)
+                if i < len(lines):
+                    self.line(lines[i], ROMAN, 11, x=SIDE + indent)
+                self.y += 14.5
+            self.y += 2
+
+    def picture(self, item):
+        caption = str(item.get("caption") or "") if isinstance(item, dict) else ""
+        key, name, got = self._read(item)
         if isinstance(got, BadPicture):
-            self.notes.append((key, str(got)))
-            name = os.path.basename(key) if path else ""
+            self.notes.append((name if key.startswith("data:") else key, str(got)))
             self.y += 6
             self.text(f"A picture is missing here{': ' + name if name else ''} ({got}).", ITALIC, 10, 14, centre=True)
             if caption:
@@ -488,13 +569,7 @@ class _Book:
                 self.new_sheet()
             scale = min(scale, (self.room() - below) / ph)
         w, h = pw * scale, ph * scale
-        x, y = (PAGE_W - w) / 2, PAGE_H - self.y - 6 - h
-        # PDF draws a picture in a unit square; these matrices also turn it the way the camera noted.
-        a, b, c, d, e, f = {1: (w, 0, 0, h, x, y), 2: (-w, 0, 0, h, x + w, y), 3: (-w, 0, 0, -h, x + w, y + h),
-                            4: (w, 0, 0, -h, x, y + h), 5: (0, -h, -w, 0, x + w, y + h), 6: (0, -h, w, 0, x, y + h),
-                            7: (0, h, w, 0, x, y), 8: (0, h, -w, 0, x + w, y)}[pic.turn]
-        self.sheets[-1][0].append(b"q %.2f %.2f %.2f %.2f %.2f %.2f cm /%s Do Q" % (a, b, c, d, e, f, name.encode()))
-        self.sheets[-1][1].add(name)
+        self._draw(name, pic, (PAGE_W - w) / 2, self.y + 6, w, h)
         self.y += h + 12
         for data in caption_lines[:12]:
             self.line(data, ITALIC, 9.5, centre=True)
@@ -518,6 +593,18 @@ def _lay_out(book):
         for para in page.get("paragraphs") or []:
             out.text(para, ROMAN, 11.5, 15.5)
             out.y += 7
+        if page.get("row"):
+            out.y += 4
+            out.row(page["row"])
+        for part in page.get("lists") or []:
+            rows = [(str(r[0] or ""), str(r[1] or "")) for r in part.get("items") or [] if isinstance(r, (list, tuple)) and len(r) == 2]
+            if not rows:
+                continue
+            out.y += 6
+            if part.get("heading"):
+                out.text(part["heading"], BOLD, 13, 18, keep=30)
+                out.y += 3
+            out.items(rows)
         for item in page.get("pictures") or []:
             out.picture(item)
     for number, (commands, _) in enumerate(out.sheets[1:], 2):        # numbers on every sheet but the title
@@ -574,10 +661,15 @@ def _file_bytes(out, title):
     return b"".join(parts)
 
 
+def make_bytes(book):
+    """The PDF of `book` as bytes, and [(picture, why it was left out)]."""
+    out = _lay_out(book)
+    return _file_bytes(out, book.get("title") or "Family story"), out.notes
+
+
 def make(book, out_path):
     """Writes `book` as a PDF at `out_path`. Returns [(picture path, why it was left out)]."""
-    out = _lay_out(book)
-    data = _file_bytes(out, book.get("title") or "Family story")
+    data, notes = make_bytes(book)
     tmp = f"{out_path}.{os.getpid()}.{threading.get_ident()}{safefile.TEMP}"
     try:
         with open(tmp, "wb") as f:
@@ -588,4 +680,4 @@ def make(book, out_path):
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)
-    return out.notes
+    return notes

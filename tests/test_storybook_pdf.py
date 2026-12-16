@@ -235,6 +235,47 @@ class StorybookTests(unittest.TestCase):
         self.assertEqual(self.image_pixels(png(w, h, 2, bytes(data), lace=1))[1],
                          b"".join(pixel(x, y) for y in range(h) for x in range(w)))
 
+    def test_pictures_given_as_bytes_rows_and_dated_lists(self):
+        """(Phase 7) The tracker's own pictures go in as bytes; a Sim's life stages side by side; milestones as a
+        dated list with the label in its own column."""
+        faces = [{"data": jpeg(80, 100), "name": f"face {i}", "caption": st}
+                 for i, st in enumerate(["Baby", "Toddler", "Child", "Teen", "Adult", "Elder", "Young Adult"])]
+        faces.append({"data": b"not a picture", "name": "Bella as a ghost", "caption": "Ghost"})
+        long = "Reached the top of the Science career and was given a big rise " * 3
+        pdf, notes = self.make({"title": "The Goths", "pages": [{
+            "heading": "Bella", "paragraphs": ["Adult"], "row": faces,
+            "lists": [{"heading": "Family", "items": [["Brothers, sisters and half-brothers", "Cassandra"]]},
+                      {"heading": "Milestones", "items": [["Day 3", "Grew up into a teen"], ["Day 40", long]]},
+                      {"heading": "Memories", "items": [["", "First kiss with Mortimer"]]},
+                      {"heading": "Empty", "items": []}],
+            "pictures": [{"data": png(4, 4, 2, [bytes(12)] * 4), "name": "album 1", "caption": "On the beach"}]}]})
+        self.assertEqual(notes, [("Bella as a ghost", "it isn't a JPEG or PNG picture")], "a bytes picture is named in the notes")
+        page = sheets(pdf)[1]
+        said = words(page)
+        for t in ("Bella", "Adult", "Baby", "Elder", "Milestones", "Day 3", "Grew up into a teen", "Day 40", "On the beach"):
+            self.assertIn(t, said)
+        self.assertNotIn("Empty", said, "a list with nothing in it has no heading")
+        self.assertNotIn("Ghost", said, "a row's unreadable picture is left out, caption and all")
+        drawn = [p for p in self.placed(pdf)]
+        self.assertEqual(len(drawn), 8, "seven faces and the album picture")
+        per = int((sp.TEXT_W + sp.ROW_GAP) // (sp.ROW_CELL + sp.ROW_GAP))
+        faces_at = drawn[:7]
+        self.assertEqual(len({round(f) for *_, f in faces_at}), 2, f"{per} to a line, the rest on the next")
+        for a, b, c, d, e, f in faces_at:
+            self.assertLessEqual(max(a, d), sp.ROW_CELL + 0.01)
+            self.assertAlmostEqual(a / d, 0.8, delta=0.01)
+            self.assertLessEqual(e + a, sp.PAGE_W - sp.SIDE + 0.1)
+        text_x = {float(x) for x, _, line in re.findall(rb"Tf ([\d.]+) ([\d.]+) Td \(([^)]*)\)", page) if line.startswith(b"Reached")}
+        self.assertEqual(text_x, {sp.SIDE + sp.LABEL_W}, "the text sits in its own column")
+        label = [t for t in said[said.index("Family") + 1:said.index("Milestones")] if t != "Cassandra"]
+        self.assertEqual(" ".join(label), "Brothers, sisters and half-brothers", "a long label wraps in its column, not cut off")
+        self.assertTrue(all(sp.width(sp.encode(t), sp.BOLD, 10) <= sp.LABEL_W - 6 for t in label))
+        mem_x = {float(x) for x, _, line in re.findall(rb"Tf ([\d.]+) ([\d.]+) Td \(([^)]*)\)", page) if line.startswith(b"First kiss")}
+        self.assertEqual(mem_x, {sp.SIDE}, "a list with no labels uses the whole width")
+        self.assertEqual(sum(t.startswith("Reached") for t in said), 1, "a long milestone wraps")
+        self.assertEqual(sp.make_bytes({"title": "The Goths", "pages": [{"paragraphs": ["x"]}]})[0],
+                         sp.make_bytes({"title": "The Goths", "pages": [{"paragraphs": ["x"]}]})[0])
+
     def test_missing_and_damaged_pictures_get_a_note(self):
         good_png, good_jpg = png(4, 4, 2, [bytes(12)] * 4), jpeg(16, 16)
         flipped = bytearray(good_png)
@@ -300,6 +341,8 @@ class StorybookTests(unittest.TestCase):
     def test_windows_own_pdf_reader_renders_it(self):
         """A second opinion on the file: Windows' PDF reader draws every sheet (no window is opened)."""
         self.make({"title": "Zo\u00eb", "pages": [{"heading": "H", "paragraphs": ["Text."],
+                   "row": [{"data": jpeg(40, 50), "caption": "Child"}],
+                   "lists": [{"heading": "Milestones", "items": [["Day 1", "Born"]]}],
                    "pictures": [{"path": self.put("a.jpg", jpeg(64, 48))},
                                 {"path": self.put("b.png", png(3, 3, 2, [bytes(9)] * 3))}]}]})
         try:

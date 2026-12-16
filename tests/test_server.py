@@ -69,6 +69,49 @@ class ServerTests(TempCase):
             f.write(json.dumps({"t": start + 20, "up": 0, "event": "game_started"}) + "\n")
         self.assertIsNone(h._bridge_silent(user, None), "it started that time")
 
+    def test_the_family_story_book(self):
+        """(Phase 7) The story book: the page sends the words and picture references; the PDF comes back, made only
+        from this neighbourhood's own pictures. A path, a file name of its own or a picture of another
+        neighbourhood is never read."""
+        import http.client
+        from test_storybook_pdf import jpeg, sheets, words
+        self.store.ingest({"id": self.home, "stamp": 1.0, "name": "Test Valley", "families": [], "sims": [], "rels": []})
+        pic = os.path.join(self.tmp, "p.jpg")
+        with open(pic, "wb") as f:
+            f.write(jpeg(64, 48))
+        self.store.add_pictures(self.home, {"snapshot_00000001_00000002.jpg": {"family": 1, "album": "", "lot": "", "caption": "Ann's party",
+                                                                               "taken": 1, "path": pic}})
+        url = f"/api/hood/{self.home.replace('~', '%7E')}/storybook.pdf"
+
+        def post(body, where=url):
+            c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+            c.request("POST", where, body=json.dumps(body), headers={"Host": f"127.0.0.1:{self.port}", "Content-Type": "application/json"})
+            r = c.getresponse()
+            got = (r.status, r.getheader("Content-Type"), r.getheader("X-Left-Out"), r.read())
+            c.close()
+            return got
+
+        book = {"title": "The Smiths", "subtitle": "Test Valley", "pages": [
+            {"heading": "Ann Smith", "paragraphs": ["Adult"], "row": [{"face": "0000a001", "stage": "Adult", "caption": "Adult"}],
+             "lists": [{"heading": "Milestones", "items": [["1 Dec 2026", "Grew up into an adult"]]}],
+             "pictures": [{"studio": "0123456789abcdef", "guid": "0000a001", "caption": "In Studio"}]},
+            {"heading": "The album", "pictures": [{"album": "snapshot_00000001_00000002.jpg", "caption": "Ann's party"},
+                                                  {"album": "snapshot_00000009_00000009.jpg", "caption": "Gone"}]}]}
+        code, kind, left, pdf = post(book)
+        self.assertEqual((code, kind, left), (200, "application/pdf", "3"), "no portrait, no Studio and one album picture gone")
+        said = [w for s in sheets(pdf) for w in words(s)]
+        for t in ("The Smiths", "Ann Smith", "1 Dec 2026", "Grew up into an adult", "Ann's party"):
+            self.assertIn(t, said)
+        self.assertEqual(pdf.count(b"/Subtype /Image"), 1, "only the album picture")
+        for bad in ({"pages": [{"pictures": [{"path": pic}]}]},
+                    {"pages": [{"pictures": [{"album": "..\\..\\p.jpg"}]}]},
+                    {"pages": [{"row": [{"face": "0000a001", "stage": "Ghost"}]}]},
+                    {"pages": [{"pictures": [{"album": "snapshot_00000001_00000002.jpg"}] * 401}]},
+                    {"pages": [{"lists": [{"items": [["a", "b", "c"]]}]}]},
+                    {"title": 5}, {"pages": "x"}):
+            self.assertEqual(post(bad)[0], 400, bad)
+        self.assertEqual(post(book, "/api/hood/9~X999/storybook.pdf")[0], 404)
+
     def test_ping(self):
         code, body = self.req("GET", "/api/ping")
         self.assertEqual((code, body["app"]), (200, "sims2-tracker"))

@@ -7242,6 +7242,83 @@ function storySave(st) {
   });
 }
 
+/* (Phase 7) The family story book: a page for each of the household's Sims (their portraits, family, milestones and
+   memories, in the Timeline's own words), Studio pictures kept with them and the album, as a PDF to print. The
+   tracker makes it on this PC from its own pictures; nothing leaves it. */
+const bookDay = t => okTime(t) ? new Date(t * 1000).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"}) : "";
+function storyBookAsk(f) {
+  const d = $("#ask");
+  if (d.open) d.close();
+  const pics = (data.pictures || []).filter(p => p.family === f.id).length;
+  const tick = (id, label, on = true, off = false) => `<label class="pref-check"><input type="checkbox" id="${id}"${on && !off ? " checked" : ""}${off ? " disabled" : ""}> ${label}</label>`;
+  d.innerHTML = `<form method="dialog"><button class="x" type="submit" aria-label="Close" title="Close (Esc)" style="float:right">×</button><h2 id="askTitle">The ${esc(f.name)} family's story book</h2><div class="ask-body">`
+    + `<p style="margin-top:0">A book to print or keep: a page for each of their Sims with what the Timeline saw, then their pictures. It's made on this PC and saved to your Downloads folder as a PDF.</p>`
+    + tick("sbFaces", "Portraits at each life stage") + tick("sbMem", "Memories")
+    + tick("sbAlbum", pics ? `The album (${pics} picture${pics === 1 ? "" : "s"})` : "The album (no pictures yet)", true, !pics)
+    + (window.Studio ? tick("sbStudio", "Pictures kept from Studio") : "")
+    + `<p class="hint" id="sbSay" role="status"></p></div><div class="ask-btns"><button class="btn" type="submit">Cancel</button>`
+    + `<button class="btn primary" type="button" id="sbMake">Make the PDF</button></div></form>`;
+  d.oncancel = null; d.onclick = null;
+  $("#sbMake").onclick = async () => {
+    const o = {faces: $("#sbFaces").checked, memories: $("#sbMem").checked, album: $("#sbAlbum").checked, studio: !!$("#sbStudio")?.checked};
+    d.querySelectorAll(".ask-btns button").forEach(b => b.disabled = true);
+    $("#sbSay").textContent = "Making the book…";
+    try {
+      const book = await storyBookOf(f, o);
+      let r;
+      try { r = await fetch(`/api/hood/${encodeURIComponent(current)}/storybook.pdf`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(book)}); }
+      catch { throw new Error("The tracker isn't answering. Is it still open?"); }
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `the tracker answered ${r.status}`);
+      const left = +r.headers.get("X-Left-Out") || 0, blob = await r.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${f.name} family story book.pdf`.replace(/[^\p{L}\p{N} .'-]/gu, "");
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      d.close();
+      toast(`Saved to your Downloads folder${left ? `. ${left} picture${left === 1 ? " wasn't" : "s weren't"} there any more, so ${left === 1 ? "it's" : "they're"} left out` : ""}`);
+    } catch (e) {
+      $("#sbSay").textContent = couldnt("make the book", e);
+      d.querySelectorAll(".ask-btns button").forEach(b => b.disabled = false);
+    }
+  };
+  d.showModal();
+  $("#sbMake").focus();
+}
+async function storyBookOf(f, o) {
+  const sims = simsByGuid(), nm = g => sims.get(g) ? fullName(sims.get(g)) : null;
+  const members = f.members.map(g => sims.get(g)).filter(Boolean);
+  const tmp = document.createElement("div"), seen = new Set();
+  const line = c => { tmp.innerHTML = describe(c); return tmp.textContent.trim(); };
+  const pages = [{heading: "The household", paragraphs: [f.about, `${members.filter(m => !m.dead).length} Sims · ${money(f.funds)} · ${f.lot ? "Living on a lot" : "In the Family Bin"}`].filter(Boolean),
+                  lists: [{heading: "Who's who", items: members.map(m => [m.dead ? "Died" : m.age || "", fullName(m)])}]}];
+  for (const s of members) {
+    const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?subject=${encodeURIComponent(s.guid)}&limit=2000`);
+    const have = new Set(data.face_stages?.[s.guid] || []), t = s.tree || {};
+    const fam = [["Parents", t.parents], ["Partner", t.spouses], ["Brothers and sisters", t.siblings], ["Children", t.children]]
+      .map(([k, gs]) => [k, (gs || []).map(nm).filter(Boolean).join(", ")]).filter(([, n]) => n);
+    let pictures = [];
+    if (o.studio && window.Studio) {
+      try {
+        const {kept} = await api(`/api/studio/kept?hood=${encodeURIComponent(current)}&guid=${s.guid}`);
+        pictures = kept.filter(k => !seen.has(k.id) && seen.add(k.id))
+          .map(k => ({studio: k.id, guid: s.guid, caption: (k.guids || []).map(nm).filter(Boolean).join(", ")}));
+      } catch { /* the book is made without them */ }
+    }
+    pages.push({heading: fullName(s),
+      paragraphs: [[s.age, s.zodiac, s.aspiration && s.aspiration + " aspiration", s.career && (s.job || s.career), s.dead && "Died"].filter(Boolean).join(" · ")].filter(Boolean),
+      row: o.faces ? STAGES.filter(st => have.has(st)).map(st => ({face: s.guid, stage: st, caption: st})) : [],
+      lists: [{heading: "Family", items: fam},
+              {heading: "Milestones", items: changes.filter(c => STORY_FIELDS.has(c.field)).sort((a, b) => a.stamp - b.stamp).slice(-400).map(c => [bookDay(c.stamp), line(c)])},
+              {heading: "Memories", items: o.memories ? (s.memories || []).slice(-300).map(([m, w]) => ["", m.replace(" - ", " · ") + (w && nm(w) && w !== s.guid ? ` with ${nm(w)}` : "")]) : []}],
+      pictures});
+  }
+  const album = o.album ? (data.pictures || []).filter(p => p.family === f.id).sort((a, b) => (a.taken || 0) - (b.taken || 0)) : [];
+  if (album.length) pages.push({heading: "The album", pictures: album.slice(-300).map(p => ({album: p.name, caption: [p.caption, bookDay(p.taken)].filter(Boolean).join(" · ")}))});
+  return {title: `The ${f.name} family`, subtitle: `${data.name} · ${new Date().toLocaleDateString("en-GB", {day: "numeric", month: "long", year: "numeric"})}`, pages};
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-storybook]"); if (b) { const f = famById(+b.dataset.storybook); if (f) storyBookAsk(f); } });
+
 function renderFamilyPanel() {
   const f = famById(panel.id);
   if (!f) return closePanel(true);
@@ -7256,7 +7333,8 @@ function renderFamilyPanel() {
     + (!f.household ? "" : c ? `<button class="btn small" data-chal="${c.id}" title="${esc(chalName(c))}: open it">Challenge</button>`
       : `<button class="btn small" data-chal-start="${f.id}" title="Legacy Core, Advanced Legacy or your own rules, scored from your saves">Start a challenge</button>`)
     + (f.household && f.lot ? `<button class="btn small" data-fam-plan title="Wants and plans for this household's next turn">Plan next turn</button>` : "")
-    + (f.lot ? `<button class="btn small" data-map-lot="${f.lot}">Show on map</button>` : "");
+    + (f.lot ? `<button class="btn small" data-map-lot="${f.lot}">Show on map</button>` : "")
+    + `<button class="btn small" type="button" data-storybook="${f.id}" title="Their story as a book to print, saved as a PDF">Story book</button>`;
   const fpics = (data.pictures || []).filter(p => p.family === f.id);
   setTabs([["members", "Members"], ["pics", "Album", fpics.length], ["notes", "Notes", notesFor(fkey).length], ["history", "History"]]);
   const body = $("#dBody");
@@ -11013,6 +11091,13 @@ function renderVersionsBody() {
     html += `<div class="banner${verResult.ok ? " good" : ""}" role="status" style="margin:0 0 12px">${verResult.ok ? "✓" : "⚠"} <div>${esc(verResult.message)}</div></div>`;
   const keptNote = Object.values(r.last || {}).filter(x => x?.kept && Date.now() / 1000 - x.at < 86400).map(x => x.kept);
   keptNote.forEach(m => { html += `<div class="banner" role="status" style="margin:0 0 12px">${ic("info")} <div><b>An older backup was kept, just in case.</b> ${esc(m)}</div></div>`; });
+  for (const [key, c] of Object.entries(r.restore_checks || {})) {   // (Phase 7) the weekly backup check
+    if (c?.ok !== false) continue;
+    const name = hoods.find(h => h.id === key)?.name || "a neighbourhood";
+    html += `<div class="banner" role="status" style="margin:0 0 12px" data-restore-bad="${esc(key)}">${ic("warning")} <div><b>A backup of ${esc(name)} didn't open.</b> `
+      + `Each week the tracker opens your newest backup in a folder of its own, to make sure Restore could use it. ${esc(String(c.name || "").replace(/\.zip$/i, ""))} couldn't be opened: ${esc(c.why || "it didn't read back")}. `
+      + `Your neighbourhood itself isn't affected. A new backup is made after you next play, or you can back up now.</div></div>`;
+  }
   if (r.game && !job.running) html += `<div class="banner" role="status" style="margin:0 0 12px">${ic("info")} <div><b>The Sims 2 is open.</b> You can look around and rename versions. Close the game to swap, restore or store neighbourhoods.</div></div>`;
   const hh = panel.home && r.hoods.find(h => h.home === panel.home);
   if (hh && !verSeenHome.has(hh.home)) { verSeenHome.add(hh.home); if (hh.live?.backups.length) verOpenBk.add(hh.live.key); }
@@ -14472,6 +14557,7 @@ function healthRail() {   // "3 of 4 clear" on the Look after heading, and a dot
   dot("healthBtn", st && st.save.state !== "ok" && st.save.state !== "none");
   dot("ccBtn", st && (st.downloads.state === "look" || st.downloads.state === "bad"));
   dot("stabBtn", st && (st.crash.state === "bad" || st.memory.state === "bad"));
+  dot("verBtn", r?.restore_check?.ok === false);   // (Phase 7) its newest backup didn't open in the weekly check
 }
 async function todayHealth() {
   const hood = current, box = $("#todayHealth"), still = () => panel?.kind === "today" && current === hood && $("#todayHealth");

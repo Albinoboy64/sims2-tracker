@@ -240,6 +240,110 @@ class BackupTests(TempCase):
         self.assertEqual(len(there), 2)
         self.assertIn(safety, there)
 
+    def read_as(self, result):
+        """sims2data.load_neighborhood stood in for (a made-up neighbourhood has no real save to read); the folders it
+        was asked to read are noted."""
+        import sims2data
+        seen = []
+
+        def fake(folder, **k):
+            seen.append((folder, sorted(os.listdir(folder))))
+            if isinstance(result, Exception):
+                raise result
+            return result
+        real, sims2data.load_neighborhood = sims2data.load_neighborhood, fake
+        self.addCleanup(setattr, sims2data, "load_neighborhood", real)
+        return seen
+
+    def test_a_backup_is_proved_to_restore_in_a_scratch_folder(self):
+        """(Phase 7) The backup check unpacks a backup the way Restore does, somewhere of the tracker's own, reads it,
+        and leaves nothing behind; the game's folder isn't touched."""
+        import zipfile
+        name = self.backup()
+        zp = os.path.join(self.folder, name)
+        before = {f: os.path.getmtime(os.path.join(dp, f)) for dp, _, fs in os.walk(self.hood) for f in fs}
+        seen = self.read_as({"sims": [{"guid": "0000a001"}]})
+        self.assertEqual(savebackup.restore_check(zp, self.data), (True, ""))
+        [(folder, inside)] = seen
+        self.assertTrue(folder.startswith(os.path.join(self.data, "_restore-check")), folder)
+        self.assertEqual(inside, ["Characters", f"{self.CODE}_Neighborhood.package"])
+        self.assertFalse(os.path.exists(os.path.join(self.data, "_restore-check")), "the scratch folder goes")
+        self.assertEqual(before, {f: os.path.getmtime(os.path.join(dp, f)) for dp, _, fs in os.walk(self.hood) for f in fs})
+
+        self.read_as({"sims": []})
+        self.assertEqual(savebackup.restore_check(zp, self.data), (False, "no Sims could be read from it"))
+        self.read_as(ValueError("not a save"))
+        self.assertEqual(savebackup.restore_check(zp, self.data), (False, "its neighbourhood couldn't be read"))
+        self.assertFalse(os.path.exists(os.path.join(self.data, "_restore-check")))
+
+        self.read_as({"sims": [{"guid": "0000a001"}]})
+        with open(zp, "rb") as f:
+            whole = f.read()
+        cut = os.path.join(self.tmp, "cut.zip")
+        with open(cut, "wb") as f:
+            f.write(whole[:len(whole) // 2])
+        self.assertEqual(savebackup.restore_check(cut, self.data), (False, "the file is damaged"))
+        with zipfile.ZipFile(cut, "w", zipfile.ZIP_STORED) as z:   # a file inside changed: its checksum no longer matches
+            z.writestr(f"{self.CODE}/{self.CODE}_Neighborhood.package", b"pretend neighborhood")
+        with open(cut, "rb") as f:
+            flipped = bytearray(f.read())
+        flipped[flipped.index(b"pretend")] ^= 0xFF
+        with open(cut, "wb") as f:
+            f.write(bytes(flipped))
+        ok, why = savebackup.restore_check(cut, self.data)
+        self.assertEqual((ok, why), (False, "the file is damaged"))
+        two = os.path.join(self.tmp, "two.zip")
+        with zipfile.ZipFile(two, "w") as z:
+            z.writestr("N001/N001_Neighborhood.package", b"x")
+            z.writestr("N002/N002_Neighborhood.package", b"x")
+        self.assertEqual(savebackup.restore_check(two, self.data), (False, "it doesn't hold one neighbourhood folder"))
+        notahood = os.path.join(self.tmp, "nh.zip")
+        with zipfile.ZipFile(notahood, "w") as z:
+            z.writestr("N001/readme.txt", b"x")
+        ok, why = savebackup.restore_check(notahood, self.data)
+        self.assertEqual(ok, False)
+        self.assertIn("Restore would refuse it", why)
+
+        # what isn't the backup's fault is tried again later, not counted against it
+        self.assertEqual(savebackup.restore_check(os.path.join(self.tmp, "gone.zip"), self.data)[0], None)
+        real = savebackup.free_space
+        savebackup.free_space = lambda p: 0
+        try:
+            ok, why = savebackup.restore_check(zp, self.data)
+        finally:
+            savebackup.free_space = real
+        self.assertEqual(ok, None)
+        self.assertIn("free disk space", why)
+
+    def test_the_weekly_backup_check(self):
+        """(Phase 7) The watcher checks the neighbourhood's newest backup about once a week, keeps the result for Look
+        after, tries a newer backup at once after one failed, and does nothing while the game runs."""
+        import server
+        w = server.Watcher(self.store, self.data, [])
+        self.store.ingest({"id": self.home, "stamp": 1.0, "name": "Pleasantview", "families": [], "sims": [], "rels": []})
+        self.assertIsNone(w.restore_check_one(), "no backups yet")
+        first = self.backup()
+        self.read_as({"sims": [{"guid": "0000a001"}]})
+        w.game_running = True
+        self.assertIsNone(w.restore_check_one())
+        w.game_running = False
+        now = time.time()
+        self.assertEqual(w.restore_check_one(now), self.home)
+        self.assertEqual(self.store.setting("restore_check:" + self.home), {"name": first, "at": now, "ok": True, "why": ""})
+        self.assertIsNone(w.restore_check_one(now + 86400), "checked this week")
+        self.assertEqual(w.restore_check_one(now + savebackup.CHECK_EVERY + 1), self.home, "a week on, again")
+        self.read_as(ValueError("not a save"))
+        later = now + 3 * savebackup.CHECK_EVERY
+        self.assertEqual(w.restore_check_one(later), self.home)
+        self.assertEqual(self.store.setting("restore_check:" + self.home)["ok"], False)
+        self.assertIsNone(w.restore_check_one(later + 60), "the same backup isn't tried again straight away")
+        self.read_as({"sims": [{"guid": "0000a001"}]})
+        second = self.backup(keep=5)
+        os.utime(os.path.join(self.folder, second), (time.time(), time.time()))
+        self.assertEqual(w.restore_check_one(later + 120), self.home, "a newer backup is tried at once")
+        self.assertEqual(self.store.setting("restore_check:" + self.home)["name"], second)
+        self.assertTrue(self.store.setting("restore_check:" + self.home)["ok"])
+
     def test_empty_folder_is_refused(self):
         empty = os.path.join(self.hoods_dir, "N002")
         os.makedirs(empty)

@@ -328,6 +328,13 @@ club**, **career rewards** and other things in their inventory, their
 the game stored for them at birth if it has changed since. A household's page
 shows its description, and Lots shows the neighbourhood's own story.
 
+**Story book**, on a household's page, makes the family's story as a PDF to
+print or keep: a page for each of their Sims with their portraits at each life
+stage, their family, their milestones and memories in the Timeline's words, then
+pictures kept with them in Studio and the household's album. It's made on this
+PC from the tracker's own copies and saved to your Downloads folder; nothing is
+sent anywhere.
+
 ### History from before the tracker
 
 - **Life stories:** the first time the tracker reads a neighbourhood, it tells each
@@ -964,6 +971,12 @@ each version and backup is kept.
   - Use **Back up now** before anything risky. A bar shows how far it has got
     (by the size of the files copied so far), then a message says it's done or why
     it couldn't be.
+
+  About once a week, with the game closed, the tracker opens each neighbourhood's
+  newest backup in a folder of its own, the way Restore would, and reads it, to
+  make sure it would restore. If one doesn't, **Versions & backups** gets a dot
+  and says which backup and why; a new backup is made after you next play, and
+  that one is checked soon after. The game's own folder isn't touched.
 
   When only the newest backup is kept, the tracker compares the one before with
   the new one before clearing it out (the usual choice since 7.56 keeps one from

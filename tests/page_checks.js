@@ -3942,6 +3942,58 @@
       } finally { window.api = real; localStorage.setItem("s2t.healthHidden", JSON.stringify(hidden)); delete healthLines[current]; healthRail(); closePanel(true); }
     });
 
+    await check("Phase 7: a backup that didn't open shows in Look after", async () => {
+      const real = window.api, bad = {name: "Test 2026-12-01 10.00.zip", at: Date.now() / 1000, ok: false, why: "the file is damaged"};
+      window.api = async (url, body) => /\/healthline$/.test(url) ? {now: {}, saves: [], restore_check: bad}
+        : url.startsWith("/api/versions?") ? {...await real(url, body), restore_checks: {[current]: bad}} : real(url, body);
+      try {
+        openPanel({kind: "today"});
+        await until(() => q("#verBtn .rail-dot"), "a dot on Versions & backups");
+        closePanel(true);
+        openPanel({kind: "versions", home: current});
+        await until(() => q(`#dBody [data-restore-bad="${CSS.escape(current)}"]`), "the line in Versions & backups");
+        const say = q(`#dBody [data-restore-bad="${CSS.escape(current)}"]`).textContent;
+        ok(say.includes("Test 2026-12-01 10.00 couldn't be opened: the file is damaged") && !/\.zip/.test(say), "which backup and why, in words");
+      } finally { window.api = real; delete healthLines[current]; healthRail(); closePanel(true); }
+      ok(!q("#verBtn .rail-dot"), "the dot goes with the finding");
+    });
+
+    await check("Phase 7: the family story book", async () => {
+      const f = data.families.find(x => x.household && x.members.length > 1);
+      ok(f, "a household with Sims");
+      const realFetch = window.fetch, realClick = HTMLAnchorElement.prototype.click, sent = [], saved = [];
+      window.fetch = async (url, opts) => {
+        if (String(url).endsWith("/storybook.pdf")) { sent.push(JSON.parse(opts.body)); return new Response(new Blob(["%PDF-1.4"]), {status: 200, headers: {"Content-Type": "application/pdf", "X-Left-Out": "1"}}); }
+        return realFetch(url, opts);
+      };
+      HTMLAnchorElement.prototype.click = function () { if (this.download) saved.push(this.download); else realClick.call(this); };
+      try {
+        openPanel({kind: "family", id: f.id, tab: "members"});
+        await until(() => q(`#dActions [data-storybook="${f.id}"]`), "Story book on the household");
+        q(`#dActions [data-storybook="${f.id}"]`).click();
+        await until(() => q("#ask[open] #sbMake"), "the story book dialog");
+        eq(document.activeElement, q("#sbMake"), "the keyboard starts on Make the PDF");
+        q("#sbMake").click();
+        await until(() => saved.length, "the book saved");
+        const book = sent[0], sims = f.members.map(g => simsByGuid().get(g)).filter(Boolean), members = sims.length;
+        eq(book.title, `The ${f.name} family`, "its title");
+        eq(book.pages[0].heading, "The household", "the household first");
+        eq(book.pages.slice(1, 1 + members).map(p => p.heading), sims.map(fullName), "a page for each Sim in the save");
+        ok(book.pages.slice(1, 1 + members).every(p => p.lists.map(l => l.heading).join() === "Family,Milestones,Memories"), "family, milestones and memories");
+        const refs = book.pages.flatMap(p => [...(p.row || []), ...(p.pictures || [])]);
+        ok(refs.every(r => ["face", "album", "studio"].some(k => k in r) && !("path" in r)), "pictures only by reference");
+        ok(refs.filter(r => "face" in r).every(r => STAGES.includes(r.stage)), "portraits by life stage");
+        eq(saved[0], `${f.name} family story book.pdf`.replace(/[^\p{L}\p{N} .'-]/gu, ""), "saved under the family's name");
+        await until(() => [...qa("#toast .toast")].some(t => /1 picture wasn't there any more/.test(t.textContent)), "a picture left out is said");
+        ok(!q("#ask").open, "the dialog closes");
+      } finally {
+        window.fetch = realFetch; HTMLAnchorElement.prototype.click = realClick;
+        if (q("#ask").open) q("#ask").close();
+        qa("#toast .toast-x").forEach(x => x.click());
+        closePanel(true);
+      }
+    });
+
     await check("Phase 5: Start here on a new copy's Today, until it's closed", async () => {
       try {
         store.set("startNew", true); store.set("startDone", false);

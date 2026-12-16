@@ -63,6 +63,7 @@ import hoodmap
 import hoodversions
 import safefile
 import savebackup
+import storybook_pdf
 import sims2data
 import madefiles
 import stability
@@ -440,6 +441,8 @@ class Watcher(threading.Thread):
         self._last_backup_check = 0
         self._last_game_check = 0
         self._last_save_backup = 0
+        self._last_restore_check = 0
+        self.checking_backup = None   # (Phase 7) hood key whose backup is being opened to prove it restores
         self.game_running = False
         self.backing_up = None     # hood key being backed up right now
         self.copying_data = False  # the hourly/daily copy of tracker.db is being made
@@ -1019,7 +1022,8 @@ class Watcher(threading.Thread):
         """The watcher's regular jobs, each on its own: one that fails doesn't stop the backups or the idle check
         after it (audit S4), and one that keeps failing is logged now and then, not every few seconds (SV5)."""
         now = time.time()
-        for step in (self._hk_update, self._hk_game, self._hk_watch, self._hk_planner, self._hk_save_backup, self._hk_data_copy, self._hk_idle):
+        for step in (self._hk_update, self._hk_game, self._hk_watch, self._hk_planner, self._hk_save_backup, self._hk_restore_check,
+                     self._hk_data_copy, self._hk_idle):
             try:
                 step(now)
             except Exception:  # noqa: BLE001
@@ -1192,6 +1196,48 @@ class Watcher(threading.Thread):
                 and self.store.setting("backup_auto", True) and now - self.started > 30:
             self._last_save_backup = now
             threading.Thread(target=self._auto_backup, daemon=True, name="auto-backup").start()
+
+    def _hk_restore_check(self, now):
+        """(Phase 7) Now and then, with the game closed and no backup being made, one neighbourhood's newest backup
+        is opened in a scratch folder to prove it restores (savebackup.restore_check)."""
+        if now - self._last_restore_check < 3600 or now - self.started < 300 or self.game_running or self.backing_up \
+                or self.checking_backup:
+            return
+        self._last_restore_check = now
+        threading.Thread(target=self.restore_check_one, daemon=True, name="backup-check").start()
+
+    def restore_check_one(self, now=None):
+        """Checks the backup of the neighbourhood that has waited longest, if one is due. Returns its key, or None."""
+        now = time.time() if now is None else now
+        due = []
+        for key, _, _ in self._hood_dirs():
+            usual = [b for b in savebackup.list_backups(self.data_dir, key, own_only=True) if not savebackup.is_safety(b["name"])]
+            if not usual:
+                continue
+            last = self.store.setting("restore_check:" + key) or {}
+            newest = usual[0]["name"]
+            # about once a week each; sooner after one didn't restore, as soon as there's a newer backup to try
+            if now - (last.get("at") or 0) < savebackup.CHECK_EVERY and not (last.get("ok") is False and last.get("name") != newest):
+                continue
+            due.append((last.get("at") or 0, key, newest))
+        if not due or self.game_running or self.backing_up:
+            return None
+        _, key, name = min(due)
+        self.checking_backup = key
+        try:
+            with self.compare_lock:   # (the backup check's comparison uses the same scratch room)
+                ok, why = savebackup.restore_check(os.path.join(savebackup.folder_for(self.data_dir, key), name), self.data_dir)
+        except Exception:  # noqa: BLE001 - a check that can't run says nothing about the backup
+            log.exception("Backup check for %s couldn't run", key)
+            ok, why = None, "the check couldn't run"
+        finally:
+            self.checking_backup = None
+        if ok is None:
+            log.info("Backup check for %s put off: %s", key, why)
+            return None
+        self.store.set_setting("restore_check:" + key, {"name": name, "at": now, "ok": ok, "why": why})
+        (log.info if ok else log.warning)("Backup check for %s: %s %s", key, name, "restores" if ok else "doesn't restore: " + why)
+        return key
 
     def _hk_data_copy(self, now):
         if now - self._last_backup_check <= 3600:
@@ -1880,6 +1926,7 @@ SECURITY_HEADERS = {
     "Cross-Origin-Resource-Policy": "same-origin",
 }
 MAX_BODY = 200_000
+BOOK_BODY = 1_500_000   # (Phase 7) a family story book's words, every Sim's milestones and memories
 SCRIPT_RE = re.compile(rb"<script>(.*?)</script>", re.S)
 _page_cache = {}   # "both": (file stamp, body, policy), see _cached_page
 RESTARTING = "Restarting for the update. Try again in a moment."
@@ -4287,6 +4334,84 @@ class Handler(BaseHTTPRequestHandler):
         return 200, {"areas": self._map_areas(hood, folder, prefix), "states": states, "importing": importing,
                      "game": self.app.game_open()}
 
+    def _storybook(self, hood, body):
+        """(Phase 7) The family story book as a PDF. The page writes the words (the Timeline's own lines); a
+        picture comes only as a reference to this neighbourhood's album, a Sim's portrait or a Studio picture kept
+        with one of its Sims, never as a path or a file. Returns (PDF bytes, pictures left out)."""
+        def text(v, most):
+            if v is None:
+                return ""
+            if not isinstance(v, str) or len(v) > most:
+                raise ValueError
+            return v
+
+        def many(v, most):
+            if v is None:
+                return []
+            if not isinstance(v, list) or len(v) > most:
+                raise ValueError
+            return v
+
+        studio = STUDIO.Scenes(os.path.dirname(os.path.abspath(self.store.path))) if STUDIO else None
+        kept = {}
+
+        def picture(ref):
+            if not isinstance(ref, dict):
+                raise ValueError
+            caption, data = text(ref.get("caption"), 300), None
+            if "album" in ref:
+                name = text(ref["album"], 80)
+                if not re.fullmatch(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg", name):
+                    raise ValueError
+                data = self.store.picture(hood, name)
+            elif "face" in ref:
+                guid, stage = text(ref["face"], 8), text(ref.get("stage"), 20)
+                if not re.fullmatch(r"[0-9a-f]{8}", guid) or stage and stage not in Store.STAGE_ORDER:
+                    raise ValueError
+                data = self.store.face_stage(hood, guid, stage) if stage else self.store.face(hood, guid)
+            elif "studio" in ref:
+                pid, guid = text(ref["studio"], 16), text(ref.get("guid"), 8)
+                if not re.fullmatch(r"[0-9a-f]{16}", pid) or not re.fullmatch(r"[0-9a-f]{8}", guid):
+                    raise ValueError
+                if studio is not None:
+                    if guid not in kept:
+                        kept[guid] = {k["id"] for k in studio.kept(hood, guid)["kept"]}
+                    if pid in kept[guid]:
+                        try:
+                            data = studio.picture(pid)
+                        except Exception:   # (the Studio's own "isn't there any more")
+                            data = None
+            else:
+                raise ValueError
+            return {"data": data if data is not None else b"", "name": caption or "a picture", "caption": caption}
+
+        try:
+            pages, count = [], 0
+            for p in many(body.get("pages"), 80):
+                if not isinstance(p, dict):
+                    raise ValueError
+                row = [picture(r) for r in many(p.get("row"), 12)]
+                pics = [picture(r) for r in many(p.get("pictures"), 200)]
+                count += len(row) + len(pics)
+                lists = []
+                for part in many(p.get("lists"), 6):
+                    if not isinstance(part, dict):
+                        raise ValueError
+                    items = many(part.get("items"), 600)
+                    if not all(isinstance(i, list) and len(i) == 2 for i in items):
+                        raise ValueError
+                    lists.append({"heading": text(part.get("heading"), 80),
+                                  "items": [[text(a, 40), text(b, 600)] for a, b in items]})
+                pages.append({"heading": text(p.get("heading"), 200), "paragraphs": [text(x, 4000) for x in many(p.get("paragraphs"), 40)],
+                              "row": row, "lists": lists, "pictures": pics})
+            if count > 400:
+                raise ValueError
+            book = {"title": text(body.get("title"), 120), "subtitle": text(body.get("subtitle"), 160), "pages": pages}
+        except ValueError:
+            return None, None
+        data, notes = storybook_pdf.make_bytes(book)
+        return data, len(notes)
+
     def _lot_pictures(self, hood, lot):
         """[{"from": "now" or a backup's name, "at": time}] for one lot, newest first."""
         folder, prefix = self._map_folder(hood)
@@ -4592,14 +4717,17 @@ class Handler(BaseHTTPRequestHandler):
                                         "data_copies": self.store.setting("data_copies", "auto"),
                                         "copy_dir": self.store.setting("backup_copy_dir"),
                                         "last": dict(self.watcher.backup_result), "backup_progress": dict(self.watcher.backup_progress),
+                                        "restore_checks": {k: self.store.setting("restore_check:" + k) for k, _, _ in self.watcher._hood_dirs()
+                                                           if self.store.setting("restore_check:" + k)},
                                         "folder": os.path.join(self.watcher.data_dir, hoodversions.ROOT_NAME)})
             m = re.fullmatch(r"/api/hood/([^/]+)/healthline", path)
             if m:   # (phase 5.7) neighbourhood health on Today: the four checks now and over the last saves
                 hood = self._hood(m.group(1))
                 if not hood:
                     return self._send(404, {"error": "no such neighbourhood"})
-                return self._send(200, healthline.answer(self.store, self.watcher.data_dir, hood,
-                                                         lambda install: memory_peak(self.store, install)))
+                return self._send(200, {**healthline.answer(self.store, self.watcher.data_dir, hood,
+                                                            lambda install: memory_peak(self.store, install)),
+                                        "restore_check": self.store.setting("restore_check:" + hood)})   # (Phase 7: Look after's dot)
             m = re.fullmatch(r"/api/hood/([^/]+)/backups", path)
             if m:
                 hood = self._hood(m.group(1))
@@ -5125,7 +5253,8 @@ class Handler(BaseHTTPRequestHandler):
             if length < 0:
                 self.close_connection = True
                 return self._send(400, {"error": "bad request"})
-            if length > (STUDIO.MAX_BODY if STUDIO and path.startswith("/api/studio/") else MAX_BODY):
+            if length > (STUDIO.MAX_BODY if STUDIO and path.startswith("/api/studio/")
+                         else BOOK_BODY if path.endswith("/storybook.pdf") else MAX_BODY):
                 self.close_connection = True
                 return self._send(413, {"error": "too large"})
             try:
@@ -5261,6 +5390,16 @@ class Handler(BaseHTTPRequestHandler):
                         fields[k] = 1 if body[k] else 0
                 self.store.update_instance(inst, **fields)
                 return self._send(200, {"ok": True})
+
+            m = re.fullmatch(r"/api/hood/([^/]+)/storybook\.pdf", path)
+            if m:   # (Phase 7) the family story book, made on the player's click, given back to save in Downloads
+                hood = self._hood(m.group(1))
+                if not hood:
+                    return self._send(404, {"error": "no such neighbourhood"})
+                data, left = self._storybook(hood, body)
+                if data is None:
+                    return self._send(400, {"error": "bad request"})
+                return self._send(200, data, "application/pdf", {"X-Left-Out": str(left)})
 
             if path == "/api/versions":
                 return self._versions_action(body)

@@ -428,6 +428,65 @@ def read_backup(zip_path, work_dir):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+CHECK_EVERY = 7 * 86400   # (Phase 7) each neighbourhood's newest backup is opened to prove it restores, about weekly
+
+
+def restore_check(zip_path, work_root):
+    """(Phase 7) Proves a backup restores: it's unpacked the way Restore unpacks one, into a scratch folder of the
+    tracker's own, and its neighbourhood is read. Nothing of the game's is touched, and the folder goes afterwards.
+
+    Returns (True, ""), (False, what's wrong in plain words) or (None, why it couldn't be checked now), as when
+    there isn't room on the drive: that says nothing about the backup, so it's tried again later."""
+    import hoodversions
+    import sims2data
+    try:
+        with zipfile.ZipFile(zip_path) as z:
+            tops = {n.replace("\\", "/").split("/")[0] for n in z.namelist()}
+            size = sum(i.file_size for i in z.infolist())
+    except FileNotFoundError:
+        return None, "the backup isn't there any more"
+    except Exception as e:  # noqa: BLE001 - only damage counts against the backup
+        if isinstance(e, zipfile.BadZipFile) or hoodversions.zip_damage(e):
+            return False, "the file is damaged"
+        return None, "it couldn't be opened just now"
+    if len(tops) != 1:
+        return False, "it doesn't hold one neighbourhood folder"
+    work = os.path.join(work_root, "_restore-check")
+    try:
+        check_space(work_root, size, "checking a backup")
+    except ValueError as e:
+        return None, str(e)
+    shutil.rmtree(work, ignore_errors=True)
+    try:
+        os.makedirs(work)
+        dst = os.path.join(work, tops.pop())
+        try:
+            hoodversions.extract_backup(zip_path, dst)
+        except ValueError as e:   # damaged, or not a neighbourhood: Restore would refuse it the same way
+            said = str(e)
+            if "free disk space" in said:
+                return None, said
+            if said == hoodversions.DAMAGED_BACKUP:
+                return False, "the file is damaged"
+            return False, "Restore would refuse it (" + said.rstrip(".") + ")"
+        except zipfile.BadZipFile:
+            return False, "the file is damaged"
+        try:
+            got = sims2data.load_neighborhood(dst, with_faces=False)
+        except Exception:  # noqa: BLE001 - a neighbourhood the reader can't read wouldn't restore well either
+            import logging
+            logging.getLogger("tracker").warning("Backup check: %s couldn't be read", zip_path, exc_info=True)
+            return False, "its neighbourhood couldn't be read"
+        if not got.get("sims"):
+            return False, "no Sims could be read from it"
+        return True, ""
+    except OSError as e:
+        return None, f"Windows couldn't unpack it just now ({e.strerror or e})"
+    finally:
+        sims2data.CHARACTERS.forget(work)
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def compare(old, now_sims, now_fams):
     """What's different between a backup (`old`) and the neighbourhood now. Looks for signs of
     damage: Sims or households that disappeared and family links that broke."""
