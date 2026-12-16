@@ -101,7 +101,16 @@ def take_ready(parked, ver, when):
     end = len(parked) if end < 0 else end
     body = parked[start + len(READY):end]
     lines = []
-    for item in re.findall(r"^\s*- (.+)$", body, re.M):
+    items = []   # each bullet with its wrapped lines joined on
+    for line in body.split("\n"):
+        bullet = re.match(r"\s*- (.+)$", line)
+        if bullet:
+            items.append(bullet.group(1).strip())
+        elif items and line[:1].isspace() and line.strip():
+            items[-1] += " " + line.strip()
+        elif not line.strip() and items:
+            items.append(None)   # a blank line ends the bullet
+    for item in filter(None, items):
         quoted = re.fullmatch(r'"(.+)"\s*', item)
         if quoted:   # written as a JS string: back to plain text, add_whats_new quotes it again
             lines.append(re.sub(r'\\(["\\])', r"\1", quoted.group(1)))
