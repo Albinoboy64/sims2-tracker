@@ -9,11 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.06 (16 Dec 2026).
-
-- If a photo Sim can't go into the game, face details made for them a moment before are taken out again.
-- Hairstyles made to a photo can now go into the game from Make for the game, with Undo. They're for adults only:
-  a Sim who ages up wears one of the game's styles instead.
+Everything waiting here went out in 7.84 to 8.07 (16 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
