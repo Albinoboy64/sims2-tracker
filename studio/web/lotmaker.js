@@ -52,7 +52,7 @@
     $l("#lmHome").hidden = !L.start;
     const body = $l("#lmBody");
     body.innerHTML = L.start ? main() : home();
-    if (L.start) { plan(); attach3d(); buildingMap(); facadeDraw(); roomDraw(); }
+    if (L.start) { plan(); attach3d(); buildingMap(); facadeDraw(); roomDraw(); } else attachHist();
   }
 
   // ---------------------------------------------------------------- the ways to start, and the lots in the bin
@@ -81,7 +81,92 @@
     return `<div id="lmHealth">${worth.length ? `<ul class="sc-songs lm-health">${worth.map(r => `<li><b>${esc(r.name)}</b>: ${line(r)}.</li>`).join("")}</ul>`
         : say(`Nothing found on ${plural(H.lots.length, "lot", "lots")}.`)}`
       + say("Whether Sims can reach every room isn't checked yet. Busy lots and missing content are what to look at after a crash.")
-      + `<button type="button" class="btn small" id="lmHealthGo"${L.busy ? " disabled" : ""}>Check again</button></div>`;
+      + `<button type="button" class="btn small" id="lmHealthGo"${L.busy ? " disabled" : ""}>Check again</button>`
+      + (H.lots.length ? `<div class="lm-go"><label class="lm-field">A lot's history <select id="lmHistLot">${H.lots.map(r => `<option value="${r.id}"${HI.lot?.id === r.id ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
+        + `<button type="button" class="btn small" id="lmHistGo" title="How it changed across your neighbourhood's backups">Show its history</button></div>` : "")
+      + historyBox() + `</div>`;
+  }
+
+  // ---------------------------------------------------------------- Lot history (Phase 6 extra)
+  // One lot now and in each of the neighbourhood's backups, newest first, with what was added and taken away since the
+  // one before; any of them drawn in Studio's 3D view, and Pictures of each draws them all in turn to keep a picture.
+  const HI = {lot: null, versions: null, busy: false, err: "", pick: "now", pics: {}, cv: null, view: null, gen: 0, msg: ""};
+  function historyBox() {
+    if (!HI.lot) return "";
+    const label = v => v.from === "now" ? "Now" : `Backup of ${vDate(v.at)}`;
+    const words = list => list.map(([n, k]) => k > 1 ? `${n} (${k})` : n).join(", ");
+    return `<section id="lmHist" aria-label="History of ${esc(HI.lot.name)}"><h4>History of “${esc(HI.lot.name)}”</h4>`
+      + (HI.busy ? `<p class="hint" role="status">Reading the backups…</p>` : HI.err ? errP(HI.err)
+        : !HI.versions.length ? say("This lot isn't in any backup yet.")
+        : `<ol class="lm-hist">${HI.versions.map((v, i) => `<li${HI.pick === v.from ? ' class="on"' : ""}>`
+            + (HI.pics[v.from] ? `<img src="${HI.pics[v.from]}" alt="${esc(label(v))}" width="120">` : "")
+            + `<button type="button" class="chip-btn${HI.pick === v.from ? " on" : ""}" data-lm-ver="${i}" aria-pressed="${HI.pick === v.from}">${esc(label(v))}</button>`
+            + ` <span class="hint">${plural(v.things, "thing", "things")}${v.added.length ? `; added: ${esc(words(v.added))}` : ""}${v.removed.length ? `; taken away: ${esc(words(v.removed))}` : ""}${i === HI.versions.length - 1 ? "" : !v.added.length && !v.removed.length ? "; no things changed" : ""}</span></li>`).join("")}</ol>`
+          + `<div id="lmHistHost" class="lm-3d-host"></div><p class="hint" id="lmHistMsg" role="status">${esc(HI.msg)}</p>`)
+      + `<div class="lm-go">${HI.versions?.length ? `<button type="button" class="btn small" id="lmHistPics" title="Draws each in turn and keeps a picture of it">Pictures of each</button>` : ""}`
+      + `<button type="button" class="btn small" id="lmHistClose">Close the history</button></div></section>`;
+  }
+  const sayHist = t => { HI.msg = t; const m = $l("#lmHistMsg"); if (m) m.textContent = t; };
+  function attachHist() { const host = $l("#lmHistHost"); if (host && HI.cv && HI.cv.parentElement !== host) host.appendChild(HI.cv); }
+  async function historyOpen(id) {
+    const row = L.health?.lots?.find(r => r.id === id);
+    if (!row) return;
+    closeHistView();
+    Object.assign(HI, {lot: row, versions: null, busy: true, err: "", pick: "now", pics: {}, msg: ""}); draw();
+    let r;
+    try { r = await api(`/api/studio/lots/history.json?hood=${encodeURIComponent(L.hood)}&id=${id}`); } catch (e) { r = {error: couldnt("read the backups", e)}; }
+    if (!L.open || HI.lot !== row) return;
+    HI.busy = false;
+    if (r.error) HI.err = r.error; else HI.versions = r.versions;
+    draw();
+    if (HI.versions?.length) histShow(HI.versions[0].from);
+  }
+  function closeHistView() { HI.gen++; HI.view?.close?.(); HI.view = null; }
+  // the version drawn on the history's canvas; resolves once drawn (or null, with the reason said)
+  async function histDraw(from) {
+    const n = ++HI.gen;
+    try {
+      await scripts3d();
+      await face3dReady(() => L.open && HI.gen === n, s => sayHist(`Reading the game's 3D files (${Math.round(s.progress?.pct || 1)}%). The first time takes a few minutes.`));
+    } catch (e) { sayHist(couldnt("draw it", e)); return null; }
+    let got;
+    try { got = await api(`/api/studio/lot.json?hood=${encodeURIComponent(L.hood)}&id=${HI.lot.id}&where=middle&things=1&from=${encodeURIComponent(from)}`); }
+    catch (e) { got = {error: couldnt("draw it", e)}; }
+    if (n !== HI.gen || !L.open) return null;
+    if (got.error) { sayHist(got.error); return null; }
+    HI.view?.close?.(); HI.view = null;   // (a new canvas each time, as refresh3d's)
+    HI.cv?.remove();
+    HI.cv = document.createElement("canvas"); HI.cv.className = "lm-3d-cv"; HI.cv.setAttribute("aria-label", "The lot in 3D");
+    attachHist();
+    const host = $l("#lmHistHost"), w = Math.max(280, Math.round(host?.getBoundingClientRect().width || 480)), h = Math.round(w * 0.55), dpr = devicePixelRatio || 1;
+    const span = Math.max(got.lot?.w || 30, got.lot?.d || 30) + 4, D = 1.3 * span;
+    let ready;
+    const done = new Promise(ok => { ready = ok; });
+    HI.view = window.S3View(HI.cv, [got], {size: [w * dpr | 0, h * dpr | 0], places: [{x: 0, y: 0, turn: 0}], shadows: () => false,
+      frame: {s: 2 * D / span, cx: 0, cz: 0, dist: D}, wide: () => true, lot: () => ({walls: "", top: null}), onReady: () => { HI.view?.draw(Math.PI / 2, -0.75, 1, 0); ready(); }});
+    if (!HI.view) { sayHist("Couldn't draw it: this computer's graphics can't draw in 3D here."); return null; }
+    HI.cv.style.width = w + "px"; HI.cv.style.height = h + "px";
+    HI.view.draw(Math.PI / 2, -0.75, 1, 0);
+    await Promise.race([done, new Promise(ok => setTimeout(ok, 8000))]);
+    if (n !== HI.gen) return null;
+    HI.view.draw(Math.PI / 2, -0.75, 1, 0);
+    return HI.cv;
+  }
+  async function histShow(from) {
+    HI.pick = from; sayHist("Drawing…"); draw();
+    if (await histDraw(from)) sayHist("");
+  }
+  async function histPictures() {
+    const keep = HI.pick;
+    for (const [i, v] of HI.versions.entries()) {
+      if (!L.open || !HI.lot) return;
+      sayHist(`Drawing ${i + 1} of ${HI.versions.length}…`);
+      const cv = await histDraw(v.from);
+      if (!cv) return;
+      try { HI.pics[v.from] = cv.toDataURL("image/jpeg", 0.8); } catch (_) { /* (a canvas the page can't read: no picture) */ }
+    }
+    draw();
+    await histShow(keep);
   }
   async function healthCheck() {
     L.health = {busy: true}; draw();
@@ -1269,11 +1354,11 @@
     try { got = await api("/api/studio/lots/view", ask()); } catch (e) { got = {error: couldnt("draw it", e)}; }
     if (n !== V3.gen || !L.open || !V3.on) return;
     if (got.error) return say3d(got.error);
+    // (a new canvas each time: S3View's close lets its 3D context go, and a canvas never gets another)
     V3.view?.close?.();
-    if (!V3.cv) {
-      V3.cv = document.createElement("canvas"); V3.cv.className = "lm-3d-cv"; V3.cv.setAttribute("aria-label", "The lot in 3D");
-      wire3d(V3.cv);
-    }
+    V3.cv?.remove();
+    V3.cv = document.createElement("canvas"); V3.cv.className = "lm-3d-cv"; V3.cv.setAttribute("aria-label", "The lot in 3D");
+    wire3d(V3.cv);
     attach3d();
     const host = $l("#lm3dHost"), w = Math.max(280, Math.round(host?.getBoundingClientRect().width || 480)), h = Math.round(w * 0.55), dpr = devicePixelRatio || 1;
     // (framed for the part that can be built on: the camera 1.3 times its width away, that width filling the view; S3View's
@@ -1311,6 +1396,10 @@
       if (t.id === "lmClose") return close();
       if (t.id === "lmHome") { L.start = null; L.err = ""; return draw(); }
       if (t.id === "lmHealthGo") return healthCheck();
+      if (t.id === "lmHistGo") return historyOpen(+$l("#lmHistLot").value);
+      if (t.id === "lmHistClose") { closeHistView(); HI.lot = null; HI.cv = null; return draw(); }
+      if (t.id === "lmHistPics") return histPictures();
+      if (ds.lmVer !== undefined) return histShow(HI.versions[+ds.lmVer].from);
       if (t.id === "lmCheck") return runCheck();
       if (t.id === "lmPut") return put();
       if (t.id === "lmPack") return pack();
@@ -1499,6 +1588,7 @@
     L.open = false; L.seq++;
     removeEventListener("resize", onResize);
     V3.gen++; V3.view?.close?.(); V3.view = null; V3.cv = null; V3.on = false;
+    closeHistView(); Object.assign(HI, {lot: null, versions: null, cv: null, pics: {}});
     L.box?.remove(); L.box = null; G.img = null;
     if (L.returnTo?.isConnected) L.returnTo.focus();
   }

@@ -1785,7 +1785,7 @@ class SceneFiles(TempCase):
 
     def test_lot_check(self):
         """(Phase 6 extra) Lot check: a neighbourhood's lots with the things they need that the game hasn't got, the
-        busy ones (twice the middle lot's count and at least LOT_BUSY), and the game's crashes on each, judged as the
+        busy ones (three times the middle lot's count and at least LOT_BUSY), and the game's crashes on each, judged as the
         stability check judges them; the game's helpers aren't counted; an unreadable lot says so."""
         import stability
         import test_stability as tst
@@ -1795,11 +1795,15 @@ class SceneFiles(TempCase):
             return bytes([len(t)]) + t.encode()
 
         def placed(model):
+            if model == "windowtechc":   # (a variant in the game's own materials)
+                return bytes(64) + struct.pack("<II", 0xFA1C39F7, 17) + s7("cObject") + s7(model) + struct.pack("<I", 1) + s7(model) + struct.pack("<II", 12, 1) \
+                    + s7("windowtecha_glass_clear") + s7("glass") + struct.pack("<7f", 5.5, 5.5, 0, 0, 0, 0, 1) + bytes(40)
             return bytes(64) + struct.pack("<II", 0xFA1C39F7, 16) + s7("cObject") + s7(model) + struct.pack("<I", 0) + struct.pack("<7f", 5.5, 5.5, 0, 0, 0, 0, 1)
         hood = os.path.join(self.data, "game", "Neighborhoods", "N009")
         os.makedirs(os.path.join(hood, "Lots"))
         lots = {1: ["chairdiningvalue"] * 3 + ["sofamissingcc", "sofamissingcc", "lampgone"] + ["cameramarker"],
-                2: ["chairdiningvalue"] * (studio.LOT_BUSY + 5), 3: ["chairdiningvalue"] * 10}
+                2: ["chairdiningvalue"] * (studio.LOT_BUSY + 5),
+                3: ["chairdiningvalue"] * 6 + ["windowtechc", "staircasemodularbalustradewithrailings", "amaccessoryweddingring", "accessoryscythe"]}
         for n, models in lots.items():
             with open(os.path.join(hood, "Lots", "N009_Lot%d.package" % n), "wb") as f:
                 f.write(dbpf_write.package_bytes([(0xFA1C39F7, 0xFFFFFFFF, i, 0, placed(m)) for i, m in enumerate(models)]))
@@ -1817,7 +1821,7 @@ class SceneFiles(TempCase):
             install = None
 
             def _objects(self):
-                return {"shpe": {"chairdiningvalue_chair": 1}}
+                return {"shpe": {"chairdiningvalue_chair": 1}, "txmt": {"windowtecha_glass_clear_txmt": 1}}
         got = studio.lot_health(Planner(), hood, crashes)
         rows = {r["name"]: r for r in got["lots"]}
         self.assertEqual(sorted(rows), ["Lot 1", "Lot 2", "Lot 3", "Lot 4"])
@@ -1826,6 +1830,55 @@ class SceneFiles(TempCase):
         self.assertEqual((rows["Lot 2"]["busy"], rows["Lot 2"]["crashes"], rows["Lot 3"]["crashes"]), (True, 1, 0), "a crash in another neighbourhood's Lot 3 isn't this one's")
         self.assertEqual((rows["Lot 1"]["busy"], rows["Lot 3"]["busy"], rows["Lot 3"]["missing"]), (False, False, []))
         self.assertIn("Couldn't read this lot's file", rows["Lot 4"]["error"])
+
+    def test_lot_history(self):
+        """(Phase 6 extra) Lot history: the lot now and in each backup that has it, newest first, with the things added
+        and taken away since the one before; a backup's lot copied out (with its neighbourhood file and their own
+        times) for the 3D view, only the last few kept; nothing written to the backups or the game."""
+        import savebackup
+        import zipfile
+        from studio import dbpf_write
+
+        def s7(t):
+            return bytes([len(t)]) + t.encode()
+
+        def lot(models):
+            placed = lambda m: bytes(64) + struct.pack("<II", 0xFA1C39F7, 16) + s7("cObject") + s7(m) + struct.pack("<I", 0) + struct.pack("<7f", 5.5, 5.5, 0, 0, 0, 0, 1)
+            return dbpf_write.package_bytes([(0xFA1C39F7, 0xFFFFFFFF, i, 0, placed(m)) for i, m in enumerate(models)])
+        hood = os.path.join(self.data, "game", "Neighborhoods", "N009")
+        os.makedirs(os.path.join(hood, "Lots"))
+        with open(os.path.join(hood, "Lots", "N009_Lot3.package"), "wb") as f:
+            f.write(lot(["sofavalue", "sofavalue", "tvcheap", "bedsingle"]))
+        key = "1~N009"
+        folder = savebackup.folder_for(self.data, key)
+        os.makedirs(folder)
+        backups = {"N009 2026-12-10 10.00.zip": ["sofavalue", "chairdiningvalue", "chairdiningvalue"],
+                   "N009 2026-12-12 10.00.zip": ["sofavalue", "sofavalue", "tvcheap", "chairdiningvalue"],
+                   "N009 2026-12-11 10.00.zip": None}   # (a backup from before the lot was built)
+        for name, models in backups.items():
+            with zipfile.ZipFile(os.path.join(folder, name), "w") as z:
+                z.writestr("N009/N009_Neighborhood.package", b"hood " + name.encode())
+                if models is not None:
+                    z.writestr(zipfile.ZipInfo("N009/Lots/N009_Lot3.package", (2026, 12, 12, 9, 30, 0)), lot(models))
+        got = studio.lot_history(self.data, key, hood, 3)["versions"]
+        self.assertEqual([(v["from"], v["things"]) for v in got], [("now", 4), ("N009 2026-12-12 10.00.zip", 4), ("N009 2026-12-10 10.00.zip", 3)])
+        self.assertEqual((got[0]["added"], got[0]["removed"]), ([["Bed single", 1]], [["Chair dining value", 1]]))
+        self.assertEqual((got[1]["added"], got[1]["removed"]), ([["Sofa value", 1], ["Tv cheap", 1]], [["Chair dining value", 1]]))
+        self.assertEqual((got[2]["added"], got[2]["removed"]), ([], []), "the oldest has nothing to compare with")
+        root = os.path.join(self.data, "studio")
+        dest = studio.lot_from_backup(self.data, root, key, hood, 3, "N009 2026-12-10 10.00.zip")
+        self.assertEqual(sorted(os.listdir(dest)), ["Lots", "N009_Neighborhood.package"])
+        with open(os.path.join(dest, "Lots", "N009_Lot3.package"), "rb") as f:
+            self.assertEqual(studio._lot_things(f.read()), {"sofavalue": 1, "chairdiningvalue": 2})
+        self.assertEqual(time.localtime(os.path.getmtime(os.path.join(dest, "Lots", "N009_Lot3.package")))[:5], (2026, 12, 12, 9, 30))
+        self.assertEqual(studio.lot_from_backup(self.data, root, key, hood, 3, "N009 2026-12-10 10.00.zip"), dest, "read once")
+        for name, why in (("N009 2026-12-11 10.00.zip", "isn't in that backup"), ("gone.zip", "isn't there any more"), ("../x.zip", "isn't there any more")):
+            with self.assertRaisesRegex(studio.Bad, why):
+                studio.lot_from_backup(self.data, root, key, hood, 3, name)
+        with mock.patch.object(studio, "LOT_HISTORY_KEEP", 1):
+            other = studio.lot_from_backup(self.data, root, key, hood, 3, "N009 2026-12-12 10.00.zip")
+        self.assertEqual((os.path.isdir(other), os.path.isdir(dest)), (True, False), "only the last few kept")
+        self.assertEqual(sorted(os.listdir(folder)), sorted(backups))
 
     def test_the_things_on_a_lot(self):
         # (0.83) a placed object's record, in both of the game's layouts (with a cAnimatable block before it or not)

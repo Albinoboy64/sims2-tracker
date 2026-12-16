@@ -148,11 +148,21 @@ Create parts) fill the window.
   taken; Export all picks them up as it walks Studio's folder.
 - **Lot check** (Phase 6 extra, `lot_health`, `/api/studio/lots/health.json`): each lot file's placed things
   (`lot_object_record`, the game's helpers left out), those whose model is in neither the game nor Downloads
-  (`lot_planner`'s view, as Scene draws lots), busy where the count is twice the neighbourhood's middle and at least
+  (`lot_planner`'s view, as Scene draws lots), busy where the count is three times the neighbourhood's middle and at least
   `LOT_BUSY`, and the game's crash reports whose prefix and lot name match, near the limit as `stability.crash_words`
   judges. Reachability was tried and left out (16 Dec): door records stand on a tile with their yaw pointing across
   the wall (0: -y, 90: +x, 180: +y, 270: -x; 1,915 doors on the Legacy copy's lots agree), and array 9 gives each
   tile quarter's room (4 u16), but stairs and gates aren't read, so upstairs rooms and basements look shut.
+  Pieces the game makes as they're placed (modular stairs), Sims' held accessories and variants wearing the game's
+  own materials (the tech windows) aren't called missing: on the Legacy copy's three shipped neighbourhoods nothing
+  is. Busy was twice the middle and 400 at first, which named 6 to 11 shipped lots in each; now three times and 800.
+- **Lot history** (Phase 6 extra, `lot_history`, `lot_from_backup`, `/api/studio/lots/history.json`, `lot.json?from=`):
+  the lot file now and in the newest `LOT_HISTORY_MOST` backups that hold it, each against the one before by placed
+  things. For the 3D view a backup's lot file and neighbourhood file are copied out (with their own times, which name
+  Studio's cached pictures) into `<studio>/lothistory/<hash>/<prefix>`, the last `LOT_HISTORY_KEEP` kept, and drawn
+  with the neighbourhood's own Downloads. Pictures of each draws them in turn and keeps a JPEG of each in the page.
+  Each draw gets a new canvas: S3View's close lets the old canvas's 3D context go for good (the Lot maker's own Show
+  in 3D reused its canvas, so it went blank after the first change; fixed with it).
 - **The Lot maker, stage 2b** (Phase 6, 16 Dec; `studio/lotwalls.py`): a lot with one room. The writer grows the
   template's nine tile arrays to the ceiling level (level 0's heights + 3 m, as every shipped lot has), writes the
   room's walls into wall graphs 5, 6 and 7 with their rooms, 0x18 and 0x16 without, and layer 4, fills in the three

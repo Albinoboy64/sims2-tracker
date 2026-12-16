@@ -1921,6 +1921,40 @@
         await until(() => q("#lmHealth .lm-health"), "the lots checked");
         eq(qa("#lmHealth li").map(li => li.textContent), ["10 Oak Street: needs 2 things that aren't in your game or Downloads: Sofa retro (2), Lamp.",
           "Big House: busy: 820 things, against 200 on the neighbourhood's middle lot; the game crashed here 2 times, each near its memory limit."], "only the lots with something to say");
+        // (Phase 6 extra) Lot history: every lot to pick from, its versions with what changed
+        eq(qa("#lmHistLot option").map(o => o.textContent), ["10 Oak Street", "Big House", "Quiet Lot"], "every lot checked can show its history");
+        const histAsked = [];
+        window.fetch = (u, o, ...a) => {
+          const url = String(u);
+          if (url.startsWith("/api/studio/lots/history.json")) { histAsked.push(url); return reply({versions: [
+            {from: "now", at: 1797400000, things: 5, added: [["Sofa value", 2]], removed: [["Chair dining value", 1]]},
+            {from: "N001 2026-12-12 10.00.zip", at: 1797300000, things: 4, added: [], removed: []},
+            {from: "N001 2026-12-10 10.00.zip", at: 1797200000, things: 4, added: [], removed: []}]}); }
+          if (url.startsWith("/api/studio/lot.json")) {
+            histAsked.push(url);
+            return reply(/from=N001%202026-12-10/.test(url) ? {error: "Couldn't draw that lot as it was: that backup isn't there any more."}
+              : {body: {parts: []}, room: true, noshadow: true, noframe: true, label: "Lot", slots: [], use: "", lot: {w: 30, d: 30, spot: [20, 15], level: 1, floors: [[1, 0]]}});
+          }
+          return realFetch(u, o, ...a);
+        };
+        q("#lmHistLot").value = "2";
+        q("#lmHistGo").click();
+        await until(() => qa("#lmHist [data-lm-ver]").length === 3, "the lot's versions");
+        ok(/lots\/history\.json\?hood=.*&id=2$/.test(histAsked[0]), "asked for Big House's history: " + histAsked[0]);
+        ok(/^Now 5 things; added: Sofa value \(2\); taken away: Chair dining value$/.test(qa("#lmHist .lm-hist li")[0].textContent), qa("#lmHist .lm-hist li")[0].textContent);
+        ok(/4 things; no things changed$/.test(qa("#lmHist .lm-hist li")[1].textContent) && /4 things$/.test(qa("#lmHist .lm-hist li")[2].textContent), "unchanged said, except for the oldest");
+        const histCv = () => q("#lmHistHost canvas");
+        await until(() => histCv() && /from=now/.test(histAsked.at(-1)) && !/Drawing|Reading/.test(q("#lmHistMsg").textContent), "now drawn");
+        const firstCv = histCv();
+        q('#lmHist [data-lm-ver="1"]').click();
+        await until(() => /from=N001%202026-12-12/.test(histAsked.at(-1)) && histCv() !== firstCv && !/Drawing/.test(q("#lmHistMsg").textContent), "the 12 Dec backup drawn");
+        ok(!histCv().getContext("webgl2")?.isContextLost(), "drawn on a canvas that can still draw (a closed view's canvas never gets its 3D back)");
+        q('#lmHist [data-lm-ver="2"]').click();
+        eq(q('#lmHist [data-lm-ver="2"]').getAttribute("aria-pressed"), "true", "the oldest chosen");
+        await until(() => q("#lmHistMsg").textContent && !/Drawing/.test(q("#lmHistMsg").textContent), "its 3D view tried");
+        ok(/Couldn't/.test(q("#lmHistMsg").textContent), "a reason when it can't be drawn: " + q("#lmHistMsg").textContent);
+        q("#lmHistClose").click();
+        ok(!q("#lmHist"), "the history closed");
       } finally { window.fetch = realFetch; }
       key("Escape", q("#lmClose"));
       await until(() => !q("#studioLots"), "Escape to close it");

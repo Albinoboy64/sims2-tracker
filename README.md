@@ -1277,6 +1277,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   Lot check (Lots in this neighbourhood, in the Lot maker) doesn't yet say
   whether Sims can reach every room: it can't read stairs yet, so rooms upstairs
   and basements would look shut. It needs the game's 3D files read.
+  A lot's history (under Lot check) compares only the things placed on the lot,
+  not its walls, floors or roof, and reads the newest 30 backups.
   From a real building squares the outline to the game's 1 m tiles, so round
   or slanted walls become steps, and the building is turned so most of its walls
   line up. It builds one big room a storey, up to two storeys, with gable or

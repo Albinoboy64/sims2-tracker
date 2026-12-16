@@ -1853,21 +1853,22 @@ def _level_at(lv, level, x, y):
             + at(x0, y0 + 1) * (1 - fx) * fy + at(x0 + 1, y0 + 1) * fx * fy)
 
 
-def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, level=None, gone=(), near=False, lit=False):
+def lot_stage(planner, hood_dir, lot_id, where="front", objects=False, at=None, level=None, gone=(), near=False, lit=False, downloads=None):
     """A lot as the page draws a room: {"body": {"parts": [...]}, "room": True, "lot": {...}}, or None if its file
     has no model. where: the spot at the scene's middle ("front": before the buildings on the lot's front side,
     "inside": the middle of the buildings, "middle": the middle of the lot); (13d) at: (x, y) on the lot instead,
     level: the floor the scene stands on (1 the ground; None: a house's floor where the spot is on its foundation,
     else the ground), gone: the things on the lot left out (their record numbers: taken into the scene or removed),
     near: a floor asked for with no tile at the spot goes to its nearest tile (else to the ground); lit (1.05): the
-    lot's lights on, for an evening or night scene."""
+    lot's lights on, for an evening or night scene. downloads (Phase 6, Lot history): the Downloads folder to draw with,
+    where hood_dir is a copy out of a backup."""
     import face3d
     import hoodmap
     from dbpf import Package
     path = _lot_files(hood_dir).get(lot_id)
     if not path:
         return None
-    planner = lot_planner(planner, _hood_downloads(hood_dir))   # (1.05: with Downloads' things and coverings)
+    planner = lot_planner(planner, downloads or _hood_downloads(hood_dir))   # (1.05: with Downloads' things and coverings)
     try:
         lot_tables(planner)   # (1.05: from the data folder where they were read before)
     except Exception as e:  # noqa: BLE001 - each table is read on its own when it's wanted, as before
@@ -2143,12 +2144,13 @@ def _s7(d, o):
 # (Phase 6 extra) Lot check: each lot in a neighbourhood, for things the player would want to know before playing it.
 # - Custom content it needs that's missing: placed things whose model is in neither the game nor Downloads (the game
 #   leaves them out, or shows an error box when the lot loads).
-# - How busy it is: its placed things, and the busiest of the neighbourhood (twice the middle lot's count, and at
+# - How busy it is: its placed things, and the busiest of the neighbourhood (three times the middle lot's count, and at
 #   least LOT_BUSY), since every placed thing's model and textures stay in memory while the lot is open.
 # - Crashes on it, from the game's own crash reports (stability.py), and which of those were near its memory limit.
 # Whether Sims can reach everything isn't judged yet: stairs aren't read, so upstairs rooms and basements would look
 # shut (tried on the 272 lots of the Legacy copy's neighbourhoods, 16 Dec 2026).
-LOT_BUSY = 400
+LOT_CHECK_GAME_MADE = re.compile(r"staircasemodular|(?:a[fmu]|c[fmu]|e[fmu]|p[fmu]|t[fmu]|y[fmu])?accessory")
+LOT_BUSY = 800   # (16 Dec: at 400 and twice the middle, 6 to 11 lots of each shipped neighbourhood were called busy)
 LOT_CHECK_CRASHES = 200   # (newest crash reports read)
 
 
@@ -2160,7 +2162,13 @@ def lot_health(planner, hood_dir, crash_paths=None):
     from dbpf import Package
     prefix = os.path.basename(os.path.normpath(hood_dir))
     view = lot_planner(planner, _hood_downloads(hood_dir))
-    known = {n.split("_", 1)[0] for n in view._objects()["shpe"]}
+    known, mats_known = set(), set()   # (every model the game or Downloads has, by its resource names, and their materials)
+    for kind in ("cres", "shpe"):
+        for n in view._objects().get(kind, {}):
+            n = n.lower()
+            known |= {n, re.sub(r"_(?:cres|shpe)$", "", n), n.split("_", 1)[0]}
+    for n in view._objects().get("txmt", {}):
+        mats_known.add(re.sub(r"_txmt$", "", n.lower()))
     files = _lot_files(hood_dir)
     if crash_paths is None:
         crash_paths = [p for p, _ in stability.crash_reports(discovery.user_dir_of(os.path.abspath(hood_dir)))]
@@ -2183,7 +2191,10 @@ def lot_health(planner, hood_dir, crash_paths=None):
                 if not rec or LOT_OBJ_SKIP.match(rec[0]):
                     continue
                 row["things"] += 1
-                if rec[0] not in known:
+                # (a piece the game makes as it's placed, modular stairs, or a Sim's held accessory isn't a model of
+                # its own; a piece wearing the game's own materials is one of its variants, as the tech windows are)
+                if rec[0] not in known and not LOT_CHECK_GAME_MADE.match(rec[0]) and not any(
+                        str(m).lower() in mats_known for m in rec[1].values()):
                     missing[rec[0]] = missing.get(rec[0], 0) + 1
             row["missing"] = [[_words(m)[:60] or m[:60], n] for m, n in sorted(missing.items(), key=lambda x: (-x[1], x[0]))][:40]
             row["missing_kinds"] = len(missing)
@@ -2194,8 +2205,113 @@ def lot_health(planner, hood_dir, crash_paths=None):
     counts = sorted(r["things"] for r in rows if "error" not in r)
     middle = counts[len(counts) // 2] if counts else 0
     for r in rows:
-        r["busy"] = r["things"] >= max(LOT_BUSY, 2 * middle)
+        r["busy"] = r["things"] >= max(LOT_BUSY, 3 * middle)
     return {"lots": rows, "middle": middle}
+
+
+# (Phase 6 extra) Lot history: a lot as it was in each of the neighbourhood's backups (savebackup.py), what changed
+# from one to the next (its placed things, by kind), and the lot as it was drawn in Studio's 3D view. Backups are
+# only read: the lot file and the neighbourhood file of the one asked for are copied out into the Studio's own
+# folder (lothistory), the last LOT_HISTORY_KEEP of them kept.
+LOT_HISTORY_MOST = 30
+LOT_HISTORY_KEEP = 12
+LOT_HISTORY_BIG = 200_000_000   # (bytes: a lot or neighbourhood file bigger than this in a backup isn't copied out)
+
+
+def _lot_things(raw):
+    """{model: count} of a lot file's placed things (the game's helpers left out)."""
+    from dbpf import Package
+    p = Package("", raw)
+    out = {}
+    for e in p.of_type(0xFA1C39F7):
+        rec = lot_object_record(p.data(e))
+        if rec and not LOT_OBJ_SKIP.match(rec[0]):
+            out[rec[0]] = out.get(rec[0], 0) + 1
+    return out
+
+
+def _lot_member(names, prefix, lot_id):
+    """The lot file's name in a backup zip (<prefix>/Lots/<prefix>_Lot<id>.package), or None."""
+    want = ("%s/lots/%s_lot%d.package" % (prefix, prefix, lot_id)).lower()
+    return next((n for n in names if n.lower() == want), None)
+
+
+def lot_history(data_dir, hood_key, hood_dir, lot_id):
+    """{"versions": [{"from": "now" or a backup's name, "at", "things", "added": [[label, n]], "removed": [...]}]},
+    newest first, each against the one before it (the oldest has no changes); only versions where the lot file was
+    there. At most LOT_HISTORY_MOST backups are read."""
+    import savebackup
+    import zipfile
+    prefix = os.path.basename(os.path.normpath(hood_dir))
+    rows = []
+    now = _lot_files(hood_dir).get(lot_id)
+    if now:
+        try:
+            rows.append({"from": "now", "at": os.path.getmtime(now), "_things": _lot_things(safefile.read_shared(now))})
+        except (OSError, ValueError, struct.error):
+            pass
+    for b in savebackup.list_backups(data_dir, hood_key)[:LOT_HISTORY_MOST]:
+        try:
+            with zipfile.ZipFile(savebackup.backup_path(data_dir, hood_key, b["name"])) as z:
+                n = _lot_member(z.namelist(), prefix, lot_id)
+                if not n or z.getinfo(n).file_size > LOT_HISTORY_BIG:
+                    continue
+                rows.append({"from": b["name"], "at": b["order"], "_things": _lot_things(z.read(n))})
+        except (OSError, ValueError, struct.error, zipfile.BadZipFile, KeyError):
+            continue
+    words = lambda m: _words(m)[:60] or m[:60]
+    things = [r.pop("_things") for r in rows]
+    for i, r in enumerate(rows):
+        now_t, before = things[i], things[i + 1] if i + 1 < len(rows) else None
+        r["things"] = sum(now_t.values())
+        r["added"] = r["removed"] = []
+        if before is not None:
+            r["added"] = sorted([[words(m), n - before.get(m, 0)] for m, n in now_t.items() if n > before.get(m, 0)], key=lambda x: (-x[1], x[0]))[:20]
+            r["removed"] = sorted([[words(m), n - now_t.get(m, 0)] for m, n in before.items() if n > now_t.get(m, 0)], key=lambda x: (-x[1], x[0]))[:20]
+    return {"versions": rows}
+
+
+def lot_from_backup(data_dir, studio_root, hood_key, hood_dir, lot_id, name):
+    """A folder like the neighbourhood's own, holding only the lot file and the neighbourhood file as they were in the
+    backup `name` (one of the neighbourhood's listed backups), for lot_stage; Bad if it isn't there."""
+    import hashlib as hl
+    import savebackup
+    import zipfile
+    if not any(b["name"] == name for b in savebackup.list_backups(data_dir, hood_key)):
+        raise Bad("that backup isn't there any more")
+    prefix = os.path.basename(os.path.normpath(hood_dir))
+    root = os.path.join(studio_root, "lothistory")
+    dest = os.path.join(root, hl.sha1(("%s|%s|%d" % (hood_key, name, lot_id)).encode()).hexdigest()[:16], prefix)
+    lot_file = os.path.join(dest, "Lots", "%s_Lot%d.package" % (prefix, lot_id))
+    if not os.path.isfile(lot_file):
+        try:
+            with zipfile.ZipFile(savebackup.backup_path(data_dir, hood_key, name)) as z:
+                names = z.namelist()
+                lot_n = _lot_member(names, prefix, lot_id)
+                hood_n = next((n for n in names if n.lower() == ("%s/%s_neighborhood.package" % (prefix, prefix)).lower()), None)
+                if not lot_n or not hood_n:
+                    raise Bad("that lot isn't in that backup")
+                if any(z.getinfo(n).file_size > LOT_HISTORY_BIG for n in (lot_n, hood_n)):
+                    raise Bad("that backup's lot is too big to draw")
+                tmp = dest + ".part"
+                shutil.rmtree(tmp, ignore_errors=True)
+                os.makedirs(os.path.join(tmp, "Lots"))
+                for n, out in ((lot_n, os.path.join(tmp, "Lots", os.path.basename(lot_file))), (hood_n, os.path.join(tmp, prefix + "_Neighborhood.package"))):
+                    with open(out, "wb") as f:
+                        f.write(z.read(n))
+                    when = time.mktime(z.getinfo(n).date_time + (0, 0, -1))
+                    os.utime(out, (when, when))   # (the file's own time: Studio names a lot's pictures by it)
+                shutil.rmtree(dest, ignore_errors=True)
+                os.replace(tmp, dest)
+        except (OSError, zipfile.BadZipFile) as e:
+            raise Bad("that backup couldn't be read (%s)" % (getattr(e, "strerror", None) or e)) from None
+        try:   # (only the last few kept)
+            kept = sorted((os.path.getmtime(os.path.join(root, d)), d) for d in os.listdir(root) if re.fullmatch(r"[0-9a-f]{16}", d))
+            for _, d in kept[:-LOT_HISTORY_KEEP]:
+                shutil.rmtree(os.path.join(root, d), ignore_errors=True)
+        except OSError:
+            pass
+    return dest
 
 
 def lot_object_record(d):
@@ -11506,6 +11622,16 @@ def handle_get(h, path, qs):
             if not h._planner_ready(planner):
                 return h._send(200, {"error": "Couldn't check the lots: the game's 3D files aren't read yet. Try again in a moment."})
             return h._send(200, lot_health(planner, hood_dir))
+        if path == "/api/studio/lots/history.json":   # (Phase 6 extra: Lot history, one lot across the backups)
+            hood = h._hood(qs.get("hood", [""])[0])
+            hood_dir = h.watcher.hood_path(hood) if hood else None
+            if not hood_dir:
+                return h._send(404, {"error": "no such neighbourhood"})
+            try:
+                lid = int(qs.get("id", [""])[0])
+            except ValueError:
+                raise Bad("bad request") from None
+            return h._send(200, lot_history(h.watcher.data_dir, hood, hood_dir, lid))
         if path in ("/api/studio/lots.json", "/api/studio/lot.json"):   # (step 13b: a neighbourhood's lots, one lot's model)
             hood = h._hood(qs.get("hood", [""])[0])
             hood_dir = h.watcher.hood_path(hood) if hood else None
@@ -11524,9 +11650,16 @@ def handle_get(h, path, qs):
             if where not in LOT_WHERE:
                 raise Bad("bad request")
             at, level, gone = _lot_query(qs)
+            src, downloads = qs.get("from", ["now"])[0], None
+            if src != "now":   # (Phase 6 extra, Lot history: the lot as it was in a backup)
+                try:
+                    downloads = _hood_downloads(hood_dir)
+                    hood_dir = lot_from_backup(h.watcher.data_dir, _scenes(h).root, hood, hood_dir, lid, src)
+                except Bad as e:
+                    return h._send(200, {"error": "Couldn't draw that lot as it was: %s." % e})
             try:
                 got = lot_stage(planner, hood_dir, lid, where, objects=qs.get("things", [""])[0] == "1", at=at, level=level, gone=gone,
-                                near=qs.get("near", [""])[0] == "1", lit=qs.get("lit", [""])[0] == "1")
+                                near=qs.get("near", [""])[0] == "1", lit=qs.get("lit", [""])[0] == "1", downloads=downloads)
             except Exception:  # noqa: BLE001 - one odd lot file shouldn't break the Studio
                 got = None
             return h._send(200, got or {"error": "That lot's file has no model the Studio can draw yet (the game makes one when the lot is saved)."})
@@ -12231,7 +12364,7 @@ def handle_post(h, path, body):
 
 # Every route Studio serves (a test checks each handler's path is listed; one example for each pattern), so the
 # cross-site and hostile-request checks cover them all
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/online/find", "/api/studio/online/picture", "/api/studio/online/model", "/api/studio/online/try", "/api/studio/gamesongs", "/api/studio/radiosong", "/api/studio/recolours", "/api/studio/make/items.json", "/api/studio/make/view.json", "/api/studio/lots/start.json", "/api/studio/lots/health.json", "/api/studio/lots/things.json", "/api/studio/tables.json", "/api/studio/decor.json", "/api/studio/decor/model", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/online/find", "/api/studio/online/picture", "/api/studio/online/model", "/api/studio/online/try", "/api/studio/gamesongs", "/api/studio/radiosong", "/api/studio/recolours", "/api/studio/make/items.json", "/api/studio/make/view.json", "/api/studio/lots/start.json", "/api/studio/lots/health.json", "/api/studio/lots/history.json", "/api/studio/lots/things.json", "/api/studio/tables.json", "/api/studio/decor.json", "/api/studio/decor/model", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/gamedancepair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/pairprop.json", "/api/studio/sounds/voices1.json", "/api/studio/voices.json", "/api/studio/voicerun.wav",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/petfaces.json", "/api/studio/photo/hairs.json", "/api/studio/photo/custom.json", "/api/studio/sim/wear.json", "/api/studio/photo/haircolours.json", "/api/studio/photo/outfits.json",
