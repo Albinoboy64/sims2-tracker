@@ -1539,6 +1539,42 @@
       key("Escape", q("#lmClose"));
       await until(() => !q("#studioLots"), "Escape to close it");
     });
+    await check("Studio: (Phase 6) a lot being made, used as a scene's set", async () => {
+      q("#lotsBtn").click();
+      await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");
+      Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}], walls: [{guid: "2cd905d3", name: "Paint"}],
+                                       floors: [{guid: "8d5b8978", name: "Carpet"}], wall: "2cd905d3", floor: "8d5b8978", roofCovers: []});
+      q('#studioLots [data-lm-start="empty"]').click();
+      await until(() => q("#lmPlan") && StudioLots.state.pt, "the plan");
+      q('#studioLots [data-lm-size="30x30"]').click();
+      ok(q("#lmScene").disabled, "Use in a scene waits for something built");
+      const L = StudioLots.state, cv = q("#lmPlan"), r = cv.getBoundingClientRect();
+      const at = (x, y) => ({bubbles: true, button: 0, pointerId: 1, clientX: r.left + (x + 1) * L.pt, clientY: r.top + (y + 1) * L.pt});
+      cv.dispatchEvent(new PointerEvent("pointerdown", at(12.5, 12.5))); cv.dispatchEvent(new PointerEvent("pointermove", at(15.5, 14.5))); cv.dispatchEvent(new PointerEvent("pointerup", at(15.5, 14.5)));
+      ok(!q("#lmScene").disabled, "and is offered once a room is drawn");
+      const view = {body: {parts: []}, room: true, noshadow: true, noframe: true, label: "Lot", slots: [], use: "", lot: {w: 30, d: 30, spot: [20, 15], level: 1, floors: [[1, 0]]}};
+      const realFetch = window.fetch, asked = [];
+      window.fetch = (u, o, ...a) => {
+        if (String(u) === "/api/studio/lots/view") { asked.push(JSON.parse(o.body)); return Promise.resolve(new Response(JSON.stringify(view), {headers: {"Content-Type": "application/json"}})); }
+        return realFetch(u, o, ...a);
+      };
+      try {
+        q("#lmScene").click();
+        await until(() => !q("#studioLots") && sceneOpen() && StudioScene.state.scene?.lot?.made && StudioScene.state.room?.id?.startsWith("made|"), "Scene on the lot being made", 20000);
+        const Sc = StudioScene.state;
+        eq([asked[0].kind, asked[0].width, asked[0].plan.walls.length, asked[0].hood === Sc.scene.hood, asked[0].where], ["home", 30, 14, true, "front"], "asked for as the Lot maker's view is, on the scene's neighbourhood, in front of the rooms");
+        ok(Math.abs(Sc.room.rec.place.turn - Math.PI / 2) < 1e-9, "As built: a quarter turn, its street side towards the camera");
+        Sc.sel = []; q("#scTop [data-sc-tool=move]").click();
+        await until(() => q("#scSetting")?.value === "made", "Setting shows the made lot");
+        eq(q("#scSetting").selectedOptions[0].textContent, "My lot · from the Lot maker", "named as made in the Lot maker");
+        ok(/From the Lot maker/.test(q("#scRight").textContent) && !q("#scLotStuff") && !q("#scLotHome"), "its own controls: turn and walls, no things or household");
+        const wh = q("#scLotAt"); wh.value = "inside"; wh.dispatchEvent(new Event("change", {bubbles: true}));
+        await until(() => asked.length === 2 && Sc.room?.id?.endsWith("|inside"), "Among the buildings asks again");
+        eq(asked[1].where, "inside", "where the scene stands, sent");
+        key("z", q("#scCv"), {ctrlKey: true}); key("z", q("#scCv"), {ctrlKey: true});
+        await until(() => !Sc.scene.lot?.made, "Undo takes the set away again");
+      } finally { window.fetch = realFetch; }
+    });
     await check("Studio: Make for the game's layers: patterns, the player's picture and paint, and the 3D view's ids moved", async () => {
       if (!window.StudioMaker) { q("#makerBtn").click(); await until(() => q("#studioMaker"), "Make for the game"); key("Escape", q("#mkClose")); await until(() => !q("#studioMaker"), "closed"); }
       const MK = StudioMaker, r = MK.fresh("#204060");

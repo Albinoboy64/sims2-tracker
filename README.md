@@ -1256,7 +1256,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   hipped, all in one covering, as the game keeps them. Show in 3D draws the lot in
   your game's own walls, floors and roof; it needs the game's 3D files read first,
   which takes a few minutes the first time. Its roofs are drawn by the tracker, so
-  their slope and eaves may differ a little from the game's. The walk check
+  their slope and eaves may differ a little from the game's, and so do they when
+  Use in a scene makes the lot a scene's set. The walk check
   only knows about doors and stairs once the Lot maker can place them, so until
   then it says which rooms still need one.
 

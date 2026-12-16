@@ -629,7 +629,7 @@
     const needItems = S.items.filter(it => !it.stage && !it.err);
     const needRoom = !!roomId() && S.room?.id !== roomId();
     if (!roomId()) S.room = null;
-    else if (S.room && S.scene.lot && S.room.id === roomId()) S.room.rec.place.turn = S.scene.lot.turn || 0;   // (only turned: nothing fetched)
+    else if (S.room && S.scene.lot && S.room.id === roomId()) S.room.rec.place.turn = lotTurn(S.scene.lot);   // (only turned: nothing fetched)
     if (need.length || needItems.length || needRoom) {
       try { await ready3d(); } catch (e) { if (S.open && e.message) S.err = `Couldn't read the game's 3D files: ${e.message}. Try again.`; busy(""); draw(); return; }
       if (needRoom) await loadRoom();
@@ -2046,16 +2046,20 @@
   const LOT_LIT = ["sunset", "night"];   // (1.05: the scene lights in which a lot's lamps are on, in their own lit materials)
   const lotQuery = l => `${l.things ? "&things=1" : ""}${l.at ? `&at=${l.at.map(c => +c.toFixed(3)).join(",")}` : ""}${l.level ? `&level=${l.level}` : ""}${l.gone?.length ? `&gone=${l.gone.join(",")}` : ""}${l.things && litNow() ? "&lit=1" : ""}`;
   const litNow = () => LOT_LIT.includes(S.scene.light) || (S.scene.light === "game" && GS.to === "night");   // (phase 3.3: lamps on at the game's night)
-  const roomId = () => S.scene.lot ? `lot|${S.scene.hood}|${S.scene.lot.id}|${S.scene.lot.where || "front"}${lotQuery(S.scene.lot)}` : S.scene.room ? S.scene.room.floor + "|" + S.scene.room.wall : "";
+  // (Phase 6) a lot from the Lot maker runs back from its street along x, so a quarter turn puts its street side
+  // towards the camera, as "As built" does for the game's own lots
+  const lotTurn = l => (l.turn || 0) + (l.made ? Math.PI / 2 : 0);
+  const roomId = () => S.scene.lot?.made ? `made|${S.scene.lot.made.key}|${S.scene.lot.where || "front"}` : S.scene.lot ? `lot|${S.scene.hood}|${S.scene.lot.id}|${S.scene.lot.where || "front"}${lotQuery(S.scene.lot)}` : S.scene.room ? S.scene.room.floor + "|" + S.scene.room.wall : "";
   // (fetched each time it's asked for, not kept: quick, and a lot saved again in the game shows as it is now)
   async function loadLot(fromDialog = false) {
     const want = S.scene.lot, id = roomId();
-    if (S.room?.id === id) { S.room.rec.place.turn = want.turn || 0; return; }   // (only turned: the view keeps this place)
+    if (S.room?.id === id) { S.room.rec.place.turn = lotTurn(want); return; }   // (only turned: the view keeps this place)
     try {
       const near = S.lotNear; S.lotNear = false;   // (13d: a floor chosen from where it has none: its nearest spot)
-      const r = await api(`/api/studio/lot.json?hood=${encodeURIComponent(S.scene.hood)}&id=${want.id}&where=${want.where || "front"}${lotQuery(want)}${near ? "&near=1" : ""}`);
+      const r = want.made ? await api("/api/studio/lots/view", {...want.made, hood: S.scene.hood, where: want.where || "front"})   // (Phase 6: a lot from the Lot maker, drawn as its 3D view is)
+        : await api(`/api/studio/lot.json?hood=${encodeURIComponent(S.scene.hood)}&id=${want.id}&where=${want.where || "front"}${lotQuery(want)}${near ? "&near=1" : ""}`);
       if (r?.error || !r?.body) throw new Error(r?.error || "the tracker didn't answer");
-      S.room = {id, key: "room", rec: {place: {x: 0, y: 0, turn: want.turn || 0}}, stage: r, slot: undefined};
+      S.room = {id, key: "room", rec: {place: {x: 0, y: 0, turn: lotTurn(want)}}, stage: r, slot: undefined};
       if (near && r.lot?.spot && S.scene.lot === want) { S.scene.lot = {...want, at: r.lot.spot}; S.room.id = roomId(); }
     } catch (e) {
       S.room = null;
@@ -2266,6 +2270,9 @@
     const away = (l.gone || []).filter(n => !taken.has(n)).length;
     const sel = (id, list, v) => `<select id="${id}">${list.map(([k, t]) => `<option value="${k}"${String(k) === String(v) ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
     const names = floorNames(floors, !!info.found), dis = S.playing ? " disabled" : "";
+    if (l.made) return fold("lot", "The lot", field("Where", `<select id="scLotAt"${dis}>${WHERE.map(([k, t]) => `<option value="${k}"${k === (l.where || "front") ? " selected" : ""}>${t}</option>`).join("")}</select>`) + field("Turn", `<select id="scLotSpin"${dis}>${TURNS.map(([k, t]) => `<option value="${k}"${Math.abs(k - (l.turn || 0)) < 1e-6 ? " selected" : ""}>${t}</option>`).join("")}</select>`)
+      + field("Walls", sel("scLotWalls", [["", "Up"], ["cut", "Cut away"], ["down", "Down"]], l.walls || ""))
+      + `<p class="hint">From the Lot maker, as it was when you chose Use in a scene.</p>`);   // (Phase 6: nothing on it yet, and no one lives there)
     // (Part 7) where on the lot, its turn and the things on it, changed here after choosing it in Setting
     return fold("lot", "The lot", field("Where", `<select id="scLotAt"${dis}>${WHERE.map(([k, t]) => `<option value="${k}"${k === (l.where || "front") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
       + field("Turn", `<select id="scLotSpin"${dis}>${TURNS.map(([k, t]) => `<option value="${k}"${Math.abs(k - (l.turn || 0)) < 1e-6 ? " selected" : ""}>${t}</option>`).join("")}</select>`)
@@ -11593,7 +11600,7 @@
   }
   function settingNow() {
     const bg = S.scene.backdrop || "dark";
-    return S.scene.lot ? "lot:" + S.scene.lot.id : S.scene.room ? "room" : bg.startsWith("pic:") ? "own" : bg.startsWith("lot:") ? "lotpic" : PLAIN.includes(bg) ? "plain" : "picture";
+    return S.scene.lot?.made ? "made" : S.scene.lot ? "lot:" + S.scene.lot.id : S.scene.room ? "room" : bg.startsWith("pic:") ? "own" : bg.startsWith("lot:") ? "lotpic" : PLAIN.includes(bg) ? "plain" : "picture";
   }
   function sceneTabHtml() {
     const bg = S.scene.backdrop || "dark", booth = (S.extras || []).find(x => x.key === "photobooth"), now = settingNow(), lots = lotList();
@@ -11601,13 +11608,14 @@
     const o = (v, t) => `<option value="${esc(v)}"${v === now ? " selected" : ""}>${esc(t)}</option>`;
     const hoodName = hoodLabel(S.scene.hood);
     const lotErr = S.lotList?.err || "";
-    const lotsHere = lots?.some(l => "lot:" + l.id === now) ? lots : lots && S.scene.lot ? [...lots, {id: S.scene.lot.id, name: S.scene.lot.name || "A lot"}] : lots;
+    const lotsHere = lots?.some(l => "lot:" + l.id === now) || now === "made" ? lots : lots && S.scene.lot ? [...lots, {id: S.scene.lot.id, name: S.scene.lot.name || "A lot"}] : lots;
     const setting = `<select id="scSetting">` + o("plain", "A plain colour") + o("picture", "A picture: sky, garden, living room…")
       + (now === "own" ? o("own", "Your own picture") + `<option value="+pic">Another picture of your own…</option>` : `<option value="+pic">Your own picture…</option>`)
       + `<option value="+album">A photo from the Album…</option>`   // (Phase 5, P13)
       + (now === "lotpic" ? o("lotpic", "A lot's picture") : "") + `<option value="+lotpic">A lot's picture…</option>`
+      + (now === "made" ? o("made", `${S.scene.lot.name} · from the Lot maker`) : "")
       + (now === "room" ? o("room", "A room with the game's floors and walls") + `<option value="+room">Change the room…</option>` : `<option value="+room">A room with the game's floors and walls…</option>`)
-      + (lotsHere === null ? `<optgroup label="Lots in ${esc(hoodName)}">${S.scene.lot ? o(now, S.scene.lot.name || "A lot") : ""}${lotErr ? "" : `<option value="" disabled>Reading the lots…</option>`}</optgroup>`
+      + (lotsHere === null ? `<optgroup label="Lots in ${esc(hoodName)}">${S.scene.lot && now !== "made" ? o(now, S.scene.lot.name || "A lot") : ""}${lotErr ? "" : `<option value="" disabled>Reading the lots…</option>`}</optgroup>`
         : lotsHere.length ? `<optgroup label="Lots in ${esc(hoodName)}">${lotsHere.map(l => o("lot:" + l.id, `${l.name}${l.kind ? " · " + l.kind : ""}${l.size ? " · " + l.size : ""}`)).join("")}</optgroup>` : "")
       + `<option value="+lots">A lot, choosing where and turn…</option></select>`;
     const colour = now === "plain" ? field("Colour", `<select id="scBg">${F3D_BACKDROPS.filter(([k]) => PLAIN.includes(k)).map(([k, t]) => `<option value="${k}"${k === bg ? " selected" : ""}>${t}</option>`).join("")}</select>`)
@@ -12553,6 +12561,12 @@
   // ---------------------------------------------------------------- open and close
   async function open(opts = {}) {
     if (!data) return;
+    if (opts.madeLot) {   // (Phase 6) from the Lot maker: the lot being made, as the scene's set
+      const {madeLot, ...rest} = opts;
+      await open(rest);
+      if (S.open && S.scene && madeLot && typeof madeLot === "object") await useLot({made: madeLot, name: String(madeLot.name || "").slice(0, 120) || "A made lot", where: "front", turn: 0});
+      return;
+    }
     if (opts.videos) {   // (1.07) Studio's Videos: Scene underneath, the video editor over it
       const {videos, ...rest} = opts;
       await open(rest);

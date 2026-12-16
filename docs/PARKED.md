@@ -32,6 +32,8 @@ Everything waiting here went out in 7.84 to 7.98 (16 Dec 2026).
   switched off until its sitting)
 - Room sizes in the Lot maker: pick a bedroom, kitchen or other everyday room, or type your own measurements, and
   click to put it down. The walk check says which rooms still need a door. (Phase 6; switched off until its sitting)
+- Use a lot you're making as a scene's set: Use in a scene opens Scene on it, in front of the house or among its
+  rooms. (Phase 6; it writes nothing to the game, so it needs no sitting)
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

@@ -5355,6 +5355,19 @@ def _lot_ref(v):
     (0.83) "things": true where the things on it are drawn too (scenes saved before have none)."""
     if v is None:
         return None
+    if isinstance(v, dict) and "made" in v:   # (Phase 6: a lot from the Lot maker, kept whole: Scene draws it again from this)
+        v = _dict(v, ("made", "name", "where", "turn", "walls"), "lot")
+        made = _dict(v["made"], ("kind", "width", "depth", "name", "description", "plan", "key"), "lot")
+        if not isinstance(made.get("key"), str) or not re.fullmatch(r"[0-9a-z]{4,24}", made["key"]) or "plan" not in made \
+                or v.get("where", "front") not in LOT_WHERE:
+            raise Bad("the scene's lot isn't what the Studio writes")
+        try:
+            _lot_ask(made)
+        except Bad:
+            raise Bad("the scene's lot isn't what the Studio writes") from None
+        out = {"made": made, "name": _text(v.get("name"), 120), "where": v.get("where", "front"), "turn": _num(v.get("turn", 0), -100, 100)}
+        walls = _text(v.get("walls"), 8, "|".join(LOT_WALLS))
+        return dict(out, walls=walls) if walls else out
     v = _dict(v, ("id", "name", "where", "turn", "things", "at", "level", "walls", "top", "gone"), "lot")
     lid = v.get("id")
     if isinstance(lid, bool) or not isinstance(lid, int) or not 0 <= lid <= 99999 or v.get("where", "front") not in LOT_WHERE:
@@ -10464,6 +10477,9 @@ def lots_view(h, sc, body):
     from studio import dbpf_write
     from studio import lots
     _lot_ask(body)   # (a request its page didn't send is refused before anything is read)
+    where = body.get("where", "middle")   # (Scene's set: where the scene stands, as for a placed lot; the view: the middle)
+    if where not in LOT_WHERE:
+        raise Bad("bad request")
     planner = h._get_planner()
     if not h._planner_ready(planner):
         return {"error": "The game's 3D files aren't read yet. Try again in a minute."}
@@ -10477,6 +10493,11 @@ def lots_view(h, sc, body):
     if not lv:
         return {"error": "Couldn't draw it: the lot's heights couldn't be read."}
     sx, sy = (w + lots.STREET) / 2, d / 2            # (the middle of the part that can be built on: its street is x 0 to 9)
+    ground_walls = [x for x in (body.get("plan") or {}).get("walls") or [] if len(x) < 7 or x[6] == 0]
+    if where != "middle" and ground_walls:   # (on a tile's middle, never on a wall line)
+        xs, ys = [v for x in ground_walls for v in (x[0], x[2])], [v for x in ground_walls for v in (x[1], x[3])]
+        sy = math.floor((min(ys) + max(ys)) / 2) + 0.5
+        sx = math.floor((min(xs) + max(xs)) / 2) + 0.5 if where == "inside" else max(lots.STREET + 1.5, min(xs) - 2.5)   # (front: off the street)
     ground = _level_at(lv, 1, sx, sy) or 0.0
     place = lambda X, Y, Z: (sx - X, sy - Y, Z - ground)
     turn = lambda nx, ny, nz: (-nx, -ny, nz)

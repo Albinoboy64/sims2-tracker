@@ -104,6 +104,7 @@
       + `<dt>Lot size</dt><dd>${L.w ? `${L.w} × ${L.d} tiles` : "Choose a size"}</dd>${L.w ? `<dt>To build on</dt><dd>${L.w} × ${L.d - STREET} tiles</dd>` : ""}`
       + `<dt>Walk check</dt><dd id="lmWalk">${esc(walkText())}</dd>`
       + `<dt>Game memory</dt><dd id="lmMem">${esc(memText())}</dd></dl>`
+      + `<h4>In Studio</h4><p><button type="button" class="btn small" id="lmScene" title="Open Scene with this lot as the set"${L.w && anyBuilt() ? "" : " disabled"}>Use in a scene</button></p>`
       + `<h4>The lot bin's picture</h4>${L.picture ? `<img class="lm-pic" id="lmPic" src="${L.picture}" alt="The picture the lot bin shows for this lot" width="150" height="150">` : say("Choose a size to see it.")}`
       + `<h4>Before it goes in</h4>`
       + say("Checked twice, listed in Changes to your game, and Undo takes it out of the lot bin. The game must be closed.")
@@ -713,6 +714,13 @@
       }
       if (t.id === "lm3dShow") return show3d();
       if (t.id === "lm3dHide") return hide3d();
+      if (t.id === "lmScene") {   // (the lot as it is now, kept in the scene: Scene draws it as the 3D view does)
+        if (!L.w || !anyBuilt() || typeof Studio?.scene !== "function") return;
+        const {hood, ...made} = ask();
+        made.key = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        close();
+        return Studio.scene({madeLot: made});
+      }
       if (t.id === "lmRoomTurn") { [L.rw, L.rd] = [L.rd, L.rw]; L.roomSize = "own"; return draw(); }
       if (t.id === "lmClear") { const before = save(); L.up = [newStorey(), newStorey()]; L.sup = null; L.roofs = []; L.note = ""; return changed(before); }
     });

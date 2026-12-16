@@ -222,6 +222,17 @@ class SharingTests(unittest.TestCase):
         self.assertTrue(any("Sim Lane" in x for x in got["left_out"]))
         self.assertTrue(any("Arthur Roseland" in x for x in got["left_out"]))
 
+    def test_a_scene_on_a_lot_being_made(self):
+        """(Phase 6) a lot from the Lot maker is the player's own work: it goes with the scene, and isn't listed as left out."""
+        made = {"kind": "home", "width": 30, "depth": 30, "name": "Mine", "description": "", "key": "m1abc",
+                "plan": {"walls": [[12, 12, 13, 12, "2cd905d3", "2cd905d3"]], "floors": [], "roofs": [], "roof": ""}}
+        sid = self.sc.save(a_scene(lot={"made": made, "name": "Mine", "where": "front", "turn": 0}))["id"]
+        _, got = self.make("scene", [sid])
+        with share.open_shared(got["path"]) as s:
+            doc = s.json("scenes/%s.json" % sid)["scene"]
+        self.assertEqual(doc["lot"]["made"], made)
+        self.assertFalse(any("Mine" in x for x in got["left_out"]))
+
     def test_scene_opened_by_a_friend(self):
         _, got = self.make("scene", [self.sid], include=["photo:" + self.pid])
         data, sc = self.friend()

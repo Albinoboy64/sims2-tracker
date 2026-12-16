@@ -236,7 +236,7 @@ def _add_scene(plan, sc, sid, said=True, name_as=None):
     for r in doc["sims"]:
         r["hood"] = ""
     lot = doc.get("lot")
-    doc["lot"] = None
+    doc["lot"] = lot if lot and lot.get("made") else None   # (Phase 6: a lot from the Lot maker is the player's own work, not their neighbourhood's)
     radio = str((doc.get("music") or {}).get("src", "")).startswith("radio:")
     if radio:   # (Phase 5, P9: the player's own song in their game, never sent)
         doc["music"] = None
@@ -268,7 +268,7 @@ def _add_scene(plan, sc, sid, said=True, name_as=None):
         if game:
             plan.left_out.append("Sims from your neighbourhood (%s): your friend sees them only if they have the same neighbourhood, "
                                  "such as a premade one" % ", ".join(game[:6]) + (" and more" if len(game) > 6 else ""))
-        if lot:
+        if lot and not lot.get("made"):
             plan.left_out.append("The lot it was set on (%s)" % (lot.get("name") or "a lot"))
         if radio:
             plan.left_out.append(RADIO_LEFT)

@@ -36,6 +36,11 @@ Create parts) fill the window.
   its corner under the pointer (`rect`). The right panel's walk check (`walkCheck`) counts closed rooms with no door
   on each storey and an upstairs with no stairs; `L.doors`/`L.stairs` stay empty until stage 4 places them. Game
   memory shows Phase 4c's gauge line from `/api/memorypeak` (a lot of the game's own things adds nothing new).
+  Use in a scene closes the Lot maker and opens Scene with `{madeLot}`: the lot's request as it is then, with a key.
+  Scene keeps it in `S.scene.lot.made` and draws it from `/api/studio/lots/view` with a `where` (front: 2.5 m before
+  the ground floor's walls on the street side, never on the street; inside: the middle of the walls; middle: the
+  view's own), turned a quarter more (`lotTurn`) so its street side faces the camera as "As built" does for placed
+  lots. Nothing is on it yet, so Scene offers only Where, Turn and Walls.
 - **The Lot maker, stage 2b** (Phase 6, 16 Dec; `studio/lotwalls.py`): a lot with one room. The writer grows the
   template's nine tile arrays to the ceiling level (level 0's heights + 3 m, as every shipped lot has), writes the
   room's walls into wall graphs 5, 6 and 7 with their rooms, 0x18 and 0x16 without, and layer 4, fills in the three

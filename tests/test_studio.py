@@ -2545,6 +2545,16 @@ class SceneFiles(TempCase):
         sc = a_scene(lot={"id": 7, "name": "Lot 7", "where": "inside", "turn": 1.5708})
         self.assertEqual(studio.check_scene(sc)["lot"]["where"], "inside")
         self.assertIsNone(studio.check_scene(a_scene())["lot"])
+        # (Phase 6) a lot from the Lot maker, kept whole in the scene
+        made = {"kind": "home", "width": 30, "depth": 30, "name": "Mine", "description": "", "key": "m1abc",
+                "plan": {"walls": [[12, 12, 13, 12, "2cd905d3", "2cd905d3"]], "floors": [], "roofs": [], "roof": ""}}
+        got = studio.check_scene(a_scene(lot={"made": made, "name": "Mine", "where": "inside", "turn": 0, "walls": "cut"}))["lot"]
+        self.assertEqual((got["made"], got["where"], got["walls"]), (made, "inside", "cut"))
+        for bad in ({"made": dict(made, key="NO!")}, {"made": dict(made, plan={"walls": [[1, 2]], "floors": []})}, {"made": dict(made, extra=1)},
+                    {"made": made, "id": 7}, {"made": made, "where": "roof"}, {"made": dict(made, kind="castle")}):
+            with self.subTest(bad=str(bad)[:60]):
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(a_scene(lot=bad))
         for bad in ({"id": -1}, {"id": "7"}, {"id": 7, "where": "roof"}, {"id": 7, "extra": 1}, {"id": True}):
             with self.subTest(bad=bad):
                 with self.assertRaises(studio.Bad):
@@ -4047,6 +4057,10 @@ class StudioRoutes(TempCase):
             self.assertEqual(seen["floors"][1], (0, 40, 0, 30))
             self.assertEqual(seen["floors"][2], (0.0, 0.0, 0.0))       # (the lot's middle: the scene's)
             self.assertEqual(planner.pngs["lm-lawn"][:3], (4, 4, 0))
+            # (Phase 6: as Scene's set, where the scene stands: before the rooms on the street's side, or among them)
+            for where, spot in (("middle", [25, 15]), ("front", [11.5, 14.5]), ("inside", [15.5, 14.5])):
+                self.assertEqual(self.req("POST", "/api/studio/lots/view", dict(ask, where=where))[1]["lot"]["spot"], spot, where)
+            self.assertEqual(self.req("POST", "/api/studio/lots/view", dict(ask, where="roof"))[0], 400)
             self.assertIn("isn't in your game's catalogue", self.req("POST", "/api/studio/lots/view", dict(ask, plan=dict(plan, floors=[[12, 12, "00c0ffee"]])))[1]["error"])
         with mock.patch.object(server.Handler, "_get_planner", lambda h: planner), mock.patch.object(server.Handler, "_planner_ready", lambda h, p: False):
             self.assertIn("aren't read yet", self.req("POST", "/api/studio/lots/view", ask)[1]["error"])
