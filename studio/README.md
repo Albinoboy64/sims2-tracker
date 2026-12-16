@@ -47,6 +47,12 @@ Create parts) fill the window.
   making lists them (`plansList`); Carry on reads one back onto the plan (`fromLot`, planOut the other way) and Delete
   moves it to `studio/removed/lot_<id>.json`, with Undo. Over Scene, the Lot maker keeps its own keys (Scene's
   `outside` leaves `#studioLots` alone, as it does Make for the game).
+  Build cost (`price`, research r17): §70 a wall piece on either storey, each side's covering at its catalogue
+  `cost` (now in `_lot_coverings`' rows), each floor tile at its floor's cost, summed in quarters and rounded down
+  once; roofs cost nothing. It matched the game's stored total on 20 of the 64 bin lots, so it says "about".
+  Save as a Sims2Pack (`lots_sims2pack`, research r10): the package Put in the lot bin writes, as the pack's only
+  file `lotSegmentForUpload.sims`, type Lot, through `sims2pack.write`; made in the outgoing folder and saved by the
+  browser through `/api/studio/share/file`, like a shared file. Off with Put in the lot bin.
 - **The Lot maker, stage 2b** (Phase 6, 16 Dec; `studio/lotwalls.py`): a lot with one room. The writer grows the
   template's nine tile arrays to the ceiling level (level 0's heights + 3 m, as every shipped lot has), writes the
   room's walls into wall graphs 5, 6 and 7 with their rooms, 0x18 and 0x16 without, and layer 4, fills in the three

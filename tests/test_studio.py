@@ -3895,6 +3895,43 @@ class StudioRoutes(TempCase):
                 self.assertEqual(sorted(os.listdir(os.path.join(game, "LotCatalog"))), ["cx_00000001.package"])
                 self.assertEqual(self.req("GET", "/api/studio/lots/start.json?hood=x")[1]["made"], [])
 
+    def test_lot_maker_sims2pack(self):
+        """(Phase 6 extra) Save as a Sims2Pack: refused until Put in the lot bin is switched on; then the same package
+        Put writes, as the game packs a lot (one Lot file, the game's header, its manifest), saved through the shared
+        file route and nothing written to the game; bad requests refused."""
+        import sims2pack
+        import test_lots as tl
+        from studio import dbpf_write
+        game = os.path.join(self.data, "pack game")
+        install = os.path.join(self.data, "pack install")
+        os.makedirs(os.path.join(game, "Downloads"))
+        os.makedirs(os.path.join(game, "LotCatalog"))
+        folder = os.path.join(install, "Base", "TSData", "Res", "LotTemplates")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "LotTemplate30x30.package"), "wb") as f:
+            f.write(dbpf_write.package_bytes(tl.template()))
+        made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g9"), lambda: False)
+        ask = {"hood": "x", "kind": "home", "width": 30, "depth": 30, "name": "Maple Corner?.", "description": "Quiet."}   # (? and a last . left out of the file name)
+        with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, install, made)), \
+                mock.patch.object(studio, "_game_running", lambda: False):
+            self.assertIn("only after they've been tested", self.req("POST", "/api/studio/lots/sims2pack", ask)[1]["error"])
+            with mock.patch.object(studio, "LOTS_IN_GAME", True):
+                for bad in ({"kind": "beach"}, {"width": "30"}, {"name": 3}):
+                    self.assertEqual(self.req("POST", "/api/studio/lots/sims2pack", dict(ask, **bad))[0], 400, bad)
+                got = self.req("POST", "/api/studio/lots/sims2pack", ask)[1]
+                self.assertEqual(got.get("name"), "Maple Corner.Sims2Pack", got)
+                st, raw = self.req("GET", "/api/studio/share/file?token=" + got["token"])
+                self.assertEqual((st, len(raw), raw[:18]), (200, got["size"], sims2pack.MAGIC))
+                path = os.path.join(self.data, "pack.Sims2Pack")
+                with open(path, "wb") as f:
+                    f.write(raw)
+                pack = sims2pack.read(path)
+                self.assertEqual((pack.type, [(p.name, p.type) for p in pack.files]), ("Lot", [("lotSegmentForUpload.sims", "Lot")]))
+                built = studio._lot_build(None, studio.Scenes(self.data), ask, "x")[0]
+                self.assertEqual(pack.files[0].read(), dbpf_write.package_bytes(built["resources"]))   # (what Put writes, byte for byte)
+                self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), [])
+                self.assertEqual(self.req("GET", "/api/studio/share/file?token=" + "0" * 32)[0], 400)
+
     def test_lot_maker_room_routes(self):
         """(Phase 6 stage 2b) a lot with one room: placed on flat ground in the middle, walls and floor only from the
         game's catalogue, refused while ROOMS_IN_GAME is off even once lots are on; bad rooms refused."""
@@ -4163,19 +4200,19 @@ class StudioRoutes(TempCase):
 
     def test_lot_maker_coverings(self):
         """(stage 2b) the walls and floors the room can have: the catalogue's shown ones, repeated names numbered; (3b)
-        its roofs from their own entries."""
+        its roofs from their own entries; (r17) walls and floors with their catalogue cost."""
         from studio import coverings, dbpf_write, recolour
         install = os.path.join(self.data, "cov install")
         os.makedirs(os.path.join(install, "Base", "TSData", "Res", "Catalog", "Materials"))
 
-        def entry(kind, guid, name, shown=1, old=0):
+        def entry(kind, guid, name, shown=1, old=0, cost=0):
             v = {k: 0 for k in coverings.ENTRY_KEYS}
             v.update({k: "" for k, t in coverings.ENTRY_KIND.items() if t == coverings.TEXT})
-            v.update(type=kind, guid=guid, name=name, showincatalog=shown, deprecated=old, material="m_%x" % guid)
+            v.update(type=kind, guid=guid, name=name, showincatalog=shown, deprecated=old, material="m_%x" % guid, cost=cost)
             return (coverings.COVER, 0x1C050000, guid, 0, coverings.entry_xml(v))
         with open(os.path.join(install, "Base", "TSData", "Res", "Catalog", "Materials", "c.package"), "wb") as f:
             f.write(dbpf_write.package_bytes([entry("floor", 0x30, "Olding Linoleum"), entry("floor", 0x20, "Olding Linoleum"),
-                                              entry("floor", 0x10, "Carpet"), entry("wall", 0x40, '"Paste" Paint'),
+                                              entry("floor", 0x10, "Carpet", cost=3), entry("wall", 0x40, '"Paste" Paint', cost=7),
                                               entry("wall", 0x50, "Hidden", shown=0), entry("wall", 0x60, "Old", old=1)]))
         T, U = 0x0B8BEA18, 0xEB61E4F7   # (text, number)
         roof = lambda guid, name, shown=1, kind="roof": (studio.LOT_ROOF_ENTRY, 0x1C050000, guid, 0, recolour.cpf_bytes(
@@ -4185,9 +4222,9 @@ class StudioRoutes(TempCase):
             f.write(dbpf_write.package_bytes([roof(0x70, "Gray Slate"), roof(0x80, "Hidden", shown=0), roof(0x90, "Not a roof", kind="wall")]))
         got = studio._lot_coverings(install)
         self.assertEqual(got["roofs"], [{"guid": "00000070", "name": "Gray Slate"}])
-        self.assertEqual(got["floors"], [{"guid": "00000010", "name": "Carpet"}, {"guid": "00000020", "name": "Olding Linoleum"},
-                                         {"guid": "00000030", "name": "Olding Linoleum 2"}])
-        self.assertEqual(got["walls"], [{"guid": "00000040", "name": '"Paste" Paint'}])
+        self.assertEqual(got["floors"], [{"guid": "00000010", "name": "Carpet", "cost": 3}, {"guid": "00000020", "name": "Olding Linoleum", "cost": 0},
+                                         {"guid": "00000030", "name": "Olding Linoleum 2", "cost": 0}])
+        self.assertEqual(got["walls"], [{"guid": "00000040", "name": '"Paste" Paint', "cost": 7}])   # (each with its price, r17 Q2)
         self.assertEqual(studio._lot_coverings(os.path.join(self.data, "none")), {"walls": [], "floors": [], "roofs": []})
 
     def test_photo_sims_wearing_a_downloads_file(self):

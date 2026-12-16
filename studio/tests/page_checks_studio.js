@@ -1542,8 +1542,8 @@
     await check("Studio: (Phase 6) a lot being made, used as a scene's set", async () => {
       q("#lotsBtn").click();
       await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");
-      Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}], walls: [{guid: "2cd905d3", name: "Paint"}],
-                                       floors: [{guid: "8d5b8978", name: "Carpet"}], wall: "2cd905d3", floor: "8d5b8978", roofCovers: []});
+      Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}], walls: [{guid: "2cd905d3", name: "Paint", cost: 5}, {guid: "ace48517", name: "Brick", cost: 0}],
+                                       floors: [{guid: "8d5b8978", name: "Carpet", cost: 3}], wall: "2cd905d3", floor: "8d5b8978", roofCovers: [], tested: false});
       q('#studioLots [data-lm-start="empty"]').click();
       await until(() => q("#lmPlan") && StudioLots.state.pt, "the plan");
       q('#studioLots [data-lm-size="30x30"]').click();
@@ -1552,6 +1552,9 @@
       const at = (x, y) => ({bubbles: true, button: 0, pointerId: 1, clientX: r.left + (x + 1) * L.pt, clientY: r.top + (y + 1) * L.pt});
       cv.dispatchEvent(new PointerEvent("pointerdown", at(12.5, 12.5))); cv.dispatchEvent(new PointerEvent("pointermove", at(15.5, 14.5))); cv.dispatchEvent(new PointerEvent("pointerup", at(15.5, 14.5)));
       ok(!q("#lmScene").disabled, "and is offered once a room is drawn");
+      // (r17: 14 wall pieces at §70 and both sides painted at §5, 12 carpet tiles at §3)
+      eq(q("#lmPrice").textContent, "About §1,156", "the build cost, at build mode's prices");
+      ok(q("#lmPack").disabled && q("#lmPut").disabled, "Save as a Sims2Pack waits with Put in the lot bin for the sitting");
       // (kept as it's built: the plan back from the lot's own tiles is the plan drawn)
       const sorted = o => JSON.stringify(["walls", "floors", "roofs"].map(k => o[k].map(x => JSON.stringify(x)).sort()));
       L.segs.set("12,12,h", ["2cd905d3", "ace48517"]);   // (a wall with two coverings, a roof each storey and an upstairs floor and wall)

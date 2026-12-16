@@ -36,6 +36,10 @@ Everything waiting here went out in 7.84 to 7.98 (16 Dec 2026).
   rooms. (Phase 6; it writes nothing to the game, so it needs no sitting)
 - The Lot maker keeps the lot you're building as you go: carry on with it later from Lots you're making, or delete it
   there, with Undo. (Phase 6; it writes nothing to the game, so it needs no sitting)
+- The Lot maker shows what the building costs at build mode's prices: walls, wallpaper and floors. (Phase 6; S11 in
+  a sitting settles what moving in charges)
+- Save as a Sims2Pack: a lot from the Lot maker for a friend without the tracker, installed with the Clean Installer.
+  (Phase 6 extra; switched off with Put in the lot bin until its sitting)
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

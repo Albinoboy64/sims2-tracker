@@ -10020,7 +10020,7 @@ def share_file(h, sc, token):
         raise Bad("that file isn't one the tracker made")
     d = os.path.join(out_dir, token)
     try:
-        names = [n for n in os.listdir(d) if n.endswith(share.EXT)]
+        names = [n for n in os.listdir(d) if n.endswith((share.EXT, ".Sims2Pack"))]   # (and a lot made as a Sims2Pack)
     except OSError:
         names = []
     if len(names) != 1:
@@ -10216,9 +10216,10 @@ LOT_ROOF_ENTRY = 0xACA8EA06   # (a roof covering's catalogue entry, XROF)
 
 
 def _lot_coverings(install):
-    """{"walls": [{"guid", "name"}], "floors": [...], "roofs": [...]} the game's catalogue shows (coverings.entry_props;
-    roofs from their own entries, XROF 0xACA8EA06, research r16 Q3), by name, kept for the install's catalogue files as
-    they are."""
+    """{"walls": [{"guid", "name", "cost"}], "floors": [...], "roofs": [{"guid", "name"}]} the game's catalogue shows
+    (coverings.entry_props; roofs from their own entries, XROF 0xACA8EA06, research r16 Q3), by name, kept for the
+    install's catalogue files as they are. A wall or floor's cost is its catalogue entry's, as build mode charges it
+    (research r17 Q2: per wall side, per floor tile); roofs cost nothing (r17 Q3)."""
     from studio import cc_check, coverings
     import dbpf
     files = coverings.catalogue_files(install)
@@ -10233,7 +10234,9 @@ def _lot_coverings(install):
             for e in pk.of_type(coverings.COVER):
                 props = coverings.entry_props(pk.data(e))
                 if props and props.get("showincatalog", 1) and not props.get("deprecated", 0):
-                    out[coverings.kind_of(props)].setdefault("%08x" % props["guid"], str(props.get("name") or "").strip() or "%08x" % props["guid"])
+                    cost = props.get("cost", 0)
+                    out[coverings.kind_of(props)].setdefault("%08x" % props["guid"], (str(props.get("name") or "").strip() or "%08x" % props["guid"],
+                                                                                    cost if isinstance(cost, int) and 0 <= cost <= 100000 else 0))
             for e in pk.of_type(LOT_ROOF_ENTRY):
                 try:
                     props = {k.lower(): v for k, v in cc_check.read_cpf(pk.data(e), "catalogue entry").items()}
@@ -10241,12 +10244,13 @@ def _lot_coverings(install):
                     continue
                 if str(props.get("type", "")).lower() == "roof" and isinstance(props.get("guid"), int) and 0 < props["guid"] <= 0xFFFFFFFF \
                         and props.get("showincatalog", 1) and not props.get("deprecated", 0):
-                    out["roof"].setdefault("%08x" % props["guid"], str(props.get("name") or "").strip() or "%08x" % props["guid"])
+                    out["roof"].setdefault("%08x" % props["guid"], (str(props.get("name") or "").strip() or "%08x" % props["guid"], None))
         except (OSError, ValueError, struct.error, dbpf.Damaged):
             continue
     got = {}
     for k, v in out.items():
-        rows, seen = sorted(({"guid": g, "name": n} for g, n in v.items()), key=lambda r: (r["name"].lower(), r["guid"])), {}
+        rows = sorted(({"guid": g, "name": n, **({} if c is None else {"cost": c})} for g, (n, c) in v.items()), key=lambda r: (r["name"].lower(), r["guid"]))
+        seen = {}
         for r in rows:   # (one name for several colours: numbered, so the list tells them apart)
             seen[r["name"]] = seen.get(r["name"], 0) + 1
             if seen[r["name"]] > 1:
@@ -10641,6 +10645,40 @@ def lots_put(h, sc, body):
     except dbpf_write.Refused as e:
         return {"error": str(e)}
     return {"ok": True, "file": rec["file"]}
+
+
+LOT_PACK_FILE = "lotSegmentForUpload.sims"   # (the name the game itself gives a lot in a Sims2Pack, research r10 §3)
+
+
+def lots_sims2pack(h, sc, body):
+    """(Phase 6 extra) The lot as a Sims2Pack for another player to install: the same package Put in the lot bin
+    writes, packed as the game packs a lot (one file, LOT_PACK_FILE, type Lot; a made lot has no household or Sims),
+    in the game's own layout (sims2pack.write, r10 §4). Made in the outgoing folder for the page to save, as shared
+    files are; nothing goes in the game. Switched off with Put in the lot bin, since another player's game would take
+    what this one hasn't been seen to."""
+    import sims2pack
+    from studio import dbpf_write
+    if not LOTS_IN_GAME or _lot_ask(body)[5] and not ROOMS_IN_GAME:
+        _lot_ask(body)
+        return {"error": "Couldn't make the Sims2Pack: %s go to other players only after they've been tested in the game."
+                         % ("lots" if not LOTS_IN_GAME else "lots with walls or floors")}
+    got = _lot_build(h, sc, body, "make the Sims2Pack")
+    if isinstance(got, dict):
+        return got
+    lot = got[0]
+    name = (re.sub(r'[\\/:*?"<>|\x00-\x1f\x7f]', "", lot["name"]).strip(" .")[:80] or "My lot") + ".Sims2Pack"
+    out_dir, _ = _share_dirs(sc)
+    _tidy_outgoing(out_dir)
+    token = secrets.token_hex(16)
+    folder = os.path.join(out_dir, token)
+    os.makedirs(folder)
+    pack = sims2pack.Pack("Lot", [sims2pack.PackedFile(LOT_PACK_FILE, "Lot", dbpf_write.package_bytes(lot["resources"]))])
+    try:
+        sims2pack.write(os.path.join(folder, name), pack)
+    except (ValueError, OSError) as e:
+        shutil.rmtree(folder, ignore_errors=True)
+        return {"error": "Couldn't make the Sims2Pack: %s." % e}
+    return {"token": token, "name": name, "size": os.path.getsize(os.path.join(folder, name))}
 
 
 def lots_undo(h, sc, body):
@@ -11205,6 +11243,8 @@ def handle_post(h, path, body):
             return h._send(200, lots_view(h, sc, body))
         if path == "/api/studio/lots/check":
             return h._send(200, lots_check(h, sc, body))
+        if path == "/api/studio/lots/sims2pack":   # (Phase 6 extra: the lot for another player)
+            return h._send(200, lots_sims2pack(h, sc, body))
         if path == "/api/studio/lots/keep":   # (Phase 6: the lot being made, kept as it's built)
             return h._send(200, _lot_plans(h).keep(body.get("lot"), body.get("id") or None))
         if path == "/api/studio/lots/plan":
@@ -11423,7 +11463,7 @@ GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/a
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file",
               "/api/studio/edit/list", "/api/studio/edit/project", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/pictures", "/api/studio/edit/file", "/api/studio/edit/sim",
               "/api/studio/share/file", "/api/studio/share/made"]
-POST_ROUTES = ["/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/lots/preview", "/api/studio/lots/view", "/api/studio/lots/check", "/api/studio/lots/keep", "/api/studio/lots/plan", "/api/studio/lots/forget", "/api/studio/lots/unforget", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
+POST_ROUTES = ["/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/lots/preview", "/api/studio/lots/view", "/api/studio/lots/check", "/api/studio/lots/keep", "/api/studio/lots/sims2pack", "/api/studio/lots/plan", "/api/studio/lots/forget", "/api/studio/lots/unforget", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete",
                "/api/studio/edit/save", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/picture", "/api/studio/edit/mv", "/api/studio/edit/out", "/api/studio/edit/delete", "/api/studio/edit/restore", "/api/studio/edit/offpage", "/api/studio/edit/onpage",
                "/api/studio/share/plan", "/api/studio/share/make", "/api/studio/share/upload", "/api/studio/share/read", "/api/studio/share/add",

@@ -164,6 +164,7 @@
       + `<aside class="lm-side lm-right"><h4>The lot so far</h4>`
       + `<dl class="lm-facts"><dt>Built</dt><dd id="lmBuilt">${built ? builtText(n) : "Nothing yet"}</dd><dt>Things placed</dt><dd>None</dd>`
       + `<dt>Lot size</dt><dd>${L.w ? `${L.w} × ${L.d} tiles` : "Choose a size"}</dd>${L.w ? `<dt>To build on</dt><dd>${L.w} × ${L.d - STREET} tiles</dd>` : ""}`
+      + `<dt title="Build mode's full prices; moving in may charge less">Build cost</dt><dd id="lmPrice">${esc(priceText())}</dd>`
       + `<dt>Walk check</dt><dd id="lmWalk">${esc(walkText())}</dd>`
       + `<dt>Game memory</dt><dd id="lmMem">${esc(memText())}</dd></dl>`
       + `<h4>In Studio</h4><p><button type="button" class="btn small" id="lmScene" title="Open Scene with this lot as the set"${L.w && anyBuilt() ? "" : " disabled"}>Use in a scene</button></p>`
@@ -175,6 +176,8 @@
       + (L.err ? errP(L.err) : "") + put
       + `<div class="lm-go"><button type="button" class="btn small" id="lmCheck"${L.busy || !L.w ? " disabled" : ""}>Check</button>`
       + `<button type="button" class="btn small primary" id="lmPut" title="Saves it into the game's lot bin; the game must be closed"${L.busy || !L.w || !ready ? " disabled" : ""}>Put in the lot bin…</button></div>`
+      + `<h4>For another player</h4>${say("A Sims2Pack they install with the Clean Installer. Lots made by the tracker hold no Sims.")}`
+      + `<p><button type="button" class="btn small" id="lmPack" title="Saves the lot as a Sims2Pack to your downloads"${L.busy || !L.w || !ready ? " disabled" : ""}>Save as a Sims2Pack</button></p>`
       + `</aside></div>`;
   }
   // (the plan view: the lot's tiles, a heavier line every 10, and the street, which takes the front 10 tiles of the
@@ -311,6 +314,19 @@
       else { toast(`In the lot bin as ${r.file}. Place it from the bin in the neighbourhood view.`); await load(); L.start = null; }
     } catch (e) { L.err = couldnt("put it in the lot bin", e); }
     L.busy = false;
+    if (L.open) draw();
+  }
+  async function pack() {   // (made by the tracker in its outgoing folder, then saved by the browser like a shared file)
+    L.busy = true; L.err = ""; draw();
+    let r;
+    try { r = await api("/api/studio/lots/sims2pack", ask()); } catch (e) { r = {error: couldnt("make the Sims2Pack", e)}; }
+    L.busy = false;
+    if (r.error) L.err = r.error;
+    else {
+      const a = Object.assign(document.createElement("a"), {href: `/api/studio/share/file?token=${r.token}`, download: r.name});
+      document.body.append(a); a.click(); a.remove();
+      toast(`Saving “${r.name}” where your browser keeps downloads.`, false, 8000);
+    }
     if (L.open) draw();
   }
   async function undo(i) {
@@ -547,6 +563,20 @@
     return [n ? `${plural(n, "room has", "rooms have")} no door yet` : "", stairs ? "upstairs has no stairs yet" : ""].filter(Boolean).join(", and ")
       .replace(/^./, c => c.toUpperCase()) + ". Add them in the game's Build mode for now.";
   }
+  // (the build cost, research r17: §70 a wall piece on either storey, each side's covering at its catalogue cost, each
+  // floor tile at its covering's cost; roofs free. It matched the game's own stored total on 20 of its 64 bin lots,
+  // the rest differing by things the Lot maker doesn't build, so it's "about" until the sitting's S11)
+  const WALL_PRICE = 70;
+  function price() {
+    const cost = (rows, g) => rows.find(r => r.guid === g)?.cost || 0;
+    let n = 0, floors = 0;
+    for (const u of L.up) {
+      for (const sides of u.segs.values()) n += WALL_PRICE + cost(L.walls, sides[0]) + cost(L.walls, sides[1]);
+      for (const g of u.tiles.values()) floors += cost(L.floors, g) * 4;   // (in quarters, rounded down once, as the game does)
+    }
+    return n + Math.floor(floors / 4);
+  }
+  const priceText = () => L.w && anyBuilt() ? `About §${price().toLocaleString("en-GB")}` : "Nothing yet";
   const memText = () => L.mem?.known ? `Adds nothing new: it's all the game's own. ${L.mem.line}` : "Adds nothing new: it's all the game's own.";
   const builtText = n => [n.storeys > 1 ? "2 storeys" : "", n.rooms ? plural(n.rooms, "room", "rooms") : "", n.walls ? plural(n.walls, "wall", "walls") : "",
                           n.floors ? plural(n.floors, "floor tile", "floor tiles") : "", n.roofs ? plural(n.roofs, "roof", "roofs") : ""].filter(Boolean).join(", ");
@@ -743,6 +773,7 @@
       if (t.id === "lmHome") { L.start = null; L.err = ""; return draw(); }
       if (t.id === "lmCheck") return runCheck();
       if (t.id === "lmPut") return put();
+      if (t.id === "lmPack") return pack();
       if (ds.lmStart === "empty" || ds.lmStart === "plan") {
         const pick = ds.lmStart === "plan";
         L.start = "empty"; L.err = ""; L.check = null; L.picture = ""; L.planId = "";   // (a new lot: kept as one of its own)
@@ -876,5 +907,5 @@
     L.box?.remove(); L.box = null; G.img = null;
     if (L.returnTo?.isConnected) L.returnTo.focus();
   }
-  window.StudioLots = {open, close, get state() { return L; }, get guide() { return G; }, get view3d() { return V3; }, STARTS, TOOLS, planOut, fromLot, keep, regions, guideFrom, guideScale};
+  window.StudioLots = {open, close, get state() { return L; }, get guide() { return G; }, get view3d() { return V3; }, STARTS, TOOLS, planOut, fromLot, price, keep, regions, guideFrom, guideScale};
 })();

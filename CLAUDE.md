@@ -163,6 +163,9 @@ heading.
   (`LotPlans`; deleted ones in `studio/removed/lot_<id>.json`) and a scene can stand on one (`S.scene.lot.made`, drawn
   by the 3D view's route with a `where`). Both hold the request Check sends and are read through `_lot_ask`, so a
   damaged or hand-edited file is refused; neither writes to the game. A shared scene keeps its made lot.
+- **Lots as Sims2Packs** (Phase 6 extra): `lots_sims2pack` writes only to the tracker's outgoing folder, but another
+  player installs what it makes, so it's refused while Put in the lot bin is (`LOTS_IN_GAME`, and `ROOMS_IN_GAME`
+  for a lot with walls or floors). It packs exactly the bytes Put would write.
 - **The Lot maker's 3D view** (`/api/studio/lots/view`): the made lot's records read as Scene reads a placed lot's
   (`lot_floor_parts`, `lot_wall_parts`) on a flat lawn, drawn by S3View with a frame sized to the lot. S3View's tilt
   looks down for values below 0. Roofs (`lot_view_roofs`, `roof_faces`) are the Lot maker's own drawing of the ROOF

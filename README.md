@@ -1260,6 +1260,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   Use in a scene makes the lot a scene's set. The walk check
   only knows about doors and stairs once the Lot maker can place them, so until
   then it says which rooms still need one.
+  The build cost uses build mode's full prices for walls, wallpaper and floors;
+  it may differ a little from the game's own total, and what moving in charges
+  hasn't been checked in the game yet. Save as a Sims2Pack waits for the same
+  test as the lot bin, and the pack lists only the base game.
 
 - **Paintings in Make for the game:** a photo goes only in the game's flat
   paintings, posters and tapestries (28 of them). Masks, fish reliefs and other
