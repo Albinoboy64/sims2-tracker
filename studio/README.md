@@ -163,6 +163,12 @@ Create parts) fill the window.
   with the neighbourhood's own Downloads. Pictures of each draws them in turn and keeps a JPEG of each in the page.
   Each draw gets a new canvas: S3View's close lets the old canvas's 3D context go for good (the Lot maker's own Show
   in 3D reused its canvas, so it went blank after the first change; fixed with it).
+- **A family and their home** (Phase 6 extra, `lots_family`, `lots_family_undo`, `/api/studio/lots/family`): the lot
+  built and checked first, then each photo Sim through `photo_sim_into_game` and the lot through `made.save`, as Put
+  in the game and Put in the lot bin do; if one fails, the Sims already in are undone (newest first) and the reply
+  says "Nothing was put in". Undo all undoes the lot and each Sim, and names any that couldn't be. At most
+  `FAMILY_MOST` (8). The player places the lot, builds the family from the Sim Bin and moves them in with the game's
+  own tools: the tracker never writes a household or a neighbourhood.
 - **The Lot maker, stage 2b** (Phase 6, 16 Dec; `studio/lotwalls.py`): a lot with one room. The writer grows the
   template's nine tile arrays to the ceiling level (level 0's heights + 3 m, as every shipped lot has), writes the
   room's walls into wall graphs 5, 6 and 7 with their rooms, 0x18 and 0x16 without, and layer 4, fills in the three

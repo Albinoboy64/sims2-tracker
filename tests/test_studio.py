@@ -3997,6 +3997,63 @@ class StudioRoutes(TempCase):
                 self.assertEqual(sorted(os.listdir(os.path.join(game, "LotCatalog"))), ["cx_00000001.package"])
                 self.assertEqual(self.req("GET", "/api/studio/lots/start.json?hood=x")[1]["made"], [])
 
+    def test_a_family_and_their_home(self):
+        """(Phase 6 extra) A family and their home: refused until Put in the lot bin is switched on; then the lot in the
+        lot bin and each photo Sim in SavedSims, each recorded; all or nothing when one can't go in; Undo takes them
+        all out again; bad requests refused."""
+        import pkgwrite
+        import test_lots as tl
+        from studio import cc_check, dbpf_write, savedsim
+        game = os.path.join(self.data, "family game")
+        install = os.path.join(self.data, "family install")
+        for d in ("Downloads", "LotCatalog"):
+            os.makedirs(os.path.join(game, d))
+        folder = os.path.join(install, "Base", "TSData", "Res", "LotTemplates")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "LotTemplate30x30.package"), "wb") as f:
+            f.write(dbpf_write.package_bytes(tl.template()))
+        ids = [self.req("POST", "/api/studio/photosim", {"sim": {"name": n, "sex": x, "fit": {}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black", "v": 2}})[1]["id"]
+               for n, x in (("Dolma", "f"), ("Tenzin", "m"))]
+        made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g11"), lambda: False)
+        raw = pkgwrite.package_bytes([(0x12345678, 1, 1, 0, b"made")])
+        refuse = []
+
+        def make(planner, install, spec, names, age):
+            if spec["name"] in refuse:
+                raise savedsim.Cannot("their hair isn't in your game")
+            return {"raw": raw, "file": "Sims 2 Tracker " + spec["name"], "age": age or "Adult", "held": 0, "kept_clothes": False, "hair": None}
+        ok = lambda *a: cc_check.Report()
+        planner = mock.Mock(status=lambda: "ready", game_faces=lambda: object())
+        ask = {"hood": "x", "kind": "home", "width": 30, "depth": 30, "name": "Maple Corner", "description": "Quiet.",
+               "sims": [{"id": ids[0], "age": "Adult"}, {"id": ids[1], "age": "Child"}]}
+        listing = lambda d: sorted(os.listdir(os.path.join(game, d))) if os.path.isdir(os.path.join(game, d)) else []
+        with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, install, made)), \
+                mock.patch.object(studio, "_game_running", lambda: False), \
+                mock.patch.object(server.Handler, "_get_planner", lambda h: planner), \
+                mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: object()), \
+                mock.patch.object(savedsim, "make", make), \
+                mock.patch.object(cc_check, "check_saved_sim", ok), mock.patch.object(cc_check, "check_saved_sim_file", ok):
+            self.assertIn("only after they've been tested", self.req("POST", "/api/studio/lots/family", ask)[1]["error"])
+            self.assertEqual((listing("LotCatalog"), listing("SavedSims")), ([], []))
+            with mock.patch.object(studio, "LOTS_IN_GAME", True):
+                for bad in ({"sims": []}, {"sims": [{"id": "nope"}]}, {"sims": [{"id": ids[0], "age": "Toddler"}]}, {"sims": [{"id": ids[0], "x": 1}]},
+                            {"sims": [{"id": ids[0]}] * 9}, {"sims": [{"id": "0" * 16}]}, {"width": "30"}):
+                    self.assertEqual(self.req("POST", "/api/studio/lots/family", dict(ask, **bad))[0], 400, bad)
+                refuse.append("Tenzin")
+                got = self.req("POST", "/api/studio/lots/family", ask)[1]
+                self.assertEqual(got, {"error": "Couldn't put them in the game: their hair isn't in your game (Tenzin). Nothing was put in."})
+                self.assertEqual((listing("LotCatalog"), listing("SavedSims")), ([], []), "Dolma came out again")
+                refuse.clear()
+                got = self.req("POST", "/api/studio/lots/family", ask)[1]
+                self.assertEqual(got, {"ok": True, "lot": "cx_00000001.package", "sims": ["Sims 2 Tracker Dolma.package", "Sims 2 Tracker Tenzin.package"], "name": "Maple Corner"})
+                self.assertEqual((listing("LotCatalog"), listing("SavedSims")), (["cx_00000001.package"], got["sims"]))
+                self.assertEqual(sorted((r["place"], r["file"]) for r in made.manifest()["made"] if not r.get("undone")),
+                                 [("lotcatalog", "cx_00000001.package"), ("savedsims", "Sims 2 Tracker Dolma.package"), ("savedsims", "Sims 2 Tracker Tenzin.package")])
+                self.assertEqual(self.req("POST", "/api/studio/lots/family/undo", {"hood": "x", "lot": got["lot"], "sims": got["sims"]})[1], {"ok": True})
+                self.assertEqual((listing("LotCatalog"), listing("SavedSims")), ([], []))
+                self.assertIn("no record", self.req("POST", "/api/studio/lots/family/undo", {"hood": "x", "lot": got["lot"], "sims": []})[1]["error"])
+                self.assertEqual(self.req("POST", "/api/studio/lots/family/undo", {"hood": "x", "lot": got["lot"], "sims": ["../x.package"]})[0], 400)
+
     def test_lot_maker_sims2pack(self):
         """(Phase 6 extra) Save as a Sims2Pack: refused until Put in the lot bin is switched on; then the same package
         Put writes, as the game packs a lot (one Lot file, the game's header, its manifest), saved through the shared

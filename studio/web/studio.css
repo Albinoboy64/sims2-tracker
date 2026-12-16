@@ -468,6 +468,9 @@ body.studio-scene-open { overflow: hidden; }
 .lm-3d.on { flex-direction: column; align-items: stretch; }
 .lm-3d-host { width: 100%; max-width: 640px; align-self: center; }
 .lm-hist { margin: 6px 0; padding-left: 1.4em; }
+.lm-fam { list-style: none; margin: 4px 0; padding: 0; }
+.lm-fam li { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 2px 0; }
+.lm-steps { margin: 4px 0; padding-left: 1.4em; font-size: 12px; }
 .lm-hist li { margin: 3px 0; }
 .lm-hist img { display: block; margin: 2px 0; border-radius: 3px; border: 1px solid var(--line); }
 .lm-3d-cv { display: block; border: 1px solid var(--line); border-radius: 4px; touch-action: none; cursor: grab; }

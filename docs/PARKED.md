@@ -23,6 +23,9 @@ Everything waiting here went out in 7.84 to 7.99 (16 Dec 2026).
 - Lot history: under Lot check, a lot now and in each of the neighbourhood's backups, with the things added and taken
   away since the one before, each drawn in 3D, and Pictures of each keeps a picture of every version. (Phase 6 extra;
   the backups are only read. Walls, floors and roofs aren't compared yet)
+- A family and their home: in the Lot maker, photo Sims put in with the lot all at once (the lot bin and SavedSims,
+  all or nothing, one Undo for all), then the game's steps to place it, make the family and move them in. (Phase 6
+  extra; switched off with Put in the lot bin until its sitting)
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

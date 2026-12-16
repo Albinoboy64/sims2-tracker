@@ -314,10 +314,67 @@
       + (L.err ? errP(L.err) : "") + put
       + `<div class="lm-go"><button type="button" class="btn small" id="lmCheck"${L.busy || !L.w ? " disabled" : ""}>Check</button>`
       + `<button type="button" class="btn small primary" id="lmPut" title="Saves it into the game's lot bin; the game must be closed"${L.busy || !L.w || !ready ? " disabled" : ""}>Put in the lot bin…</button></div>`
+      + `<h4>A family for it</h4><div id="lmFam">${familyBox(ready)}</div>`
       + `<h4>For another player</h4>${say("A Sims2Pack they install with the Clean Installer. Lots made by the tracker hold no Sims.")}`
       + `<p><button type="button" class="btn small" id="lmPack" title="Saves the lot as a Sims2Pack to your downloads"${L.busy || !L.w || !ready ? " disabled" : ""}>Save as a Sims2Pack</button></p>`
       + `</aside></div>`;
   }
+  // ---------------------------------------------------------------- a family and their home (Phase 6 extra)
+  // Photo Sims put in with the lot, all at once (the lot bin and SavedSims, all or nothing, one Undo for all); the
+  // player places the lot, makes the family from the Sim Bin and moves them in, with the game's own tools.
+  const FAM_AGES = ["Child", "Teen", "Adult", "Elder"];
+  const FAM = {sims: null, pick: {}, err: "", done: null, busy: false};
+  function familyBox(ready) {
+    if (FAM.done) {
+      const d = FAM.done, lot = `“${esc(d.name)}”`;
+      return `<p class="hint" role="status">In the game: ${lot} in the lot bin and ${plural(d.sims.length, "Sim", "Sims")} saved for the Sim Bin.</p>`
+        + `<ol class="lm-steps"><li>In the neighbourhood view, open Lots and Houses, pick ${lot} from the lot bin and place it.</li>`
+        + `<li>Open Create-a-Family. For each Sim, add a Sim of their age and sex, press the Sim Bin button and pick them: a star marks them.</li>`
+        + `<li>Save the family, then pick them in the Family Bin and click ${lot} to move them in.</li></ol>`
+        + (FAM.err ? errP(FAM.err) : "")
+        + `<div class="lm-go"><button type="button" class="btn small" id="lmFamUndo" title="Takes the lot and the Sims out again; nothing is deleted"${FAM.busy ? " disabled" : ""}>Undo all</button>`
+        + `<button type="button" class="btn small" id="lmFamDone">Done</button></div>`;
+    }
+    if (!FAM.sims) return say("Photo Sims to move in, put in with the lot all at once.")
+      + (FAM.err ? errP(FAM.err) : "") + `<p><button type="button" class="btn small" id="lmFamLoad"${FAM.busy ? " disabled" : ""}>Choose a family…</button></p>`;
+    if (!FAM.sims.length) return say("No photo Sims yet. Make one from a photo in Scene first.");
+    const n = Object.keys(FAM.pick).length;
+    return `<ul class="lm-fam">${FAM.sims.map(s => `<li><label><input type="checkbox" data-lm-fam="${s.id}"${FAM.pick[s.id] ? " checked" : ""}> ${esc(s.name || "Unnamed")}</label>`
+        + ` <select data-lm-famage="${s.id}" aria-label="${esc(s.name || "Their")} age"${FAM.pick[s.id] ? "" : " disabled"}>${FAM_AGES.map(a => `<option${(FAM.pick[s.id] || famAge(s)) === a ? " selected" : ""}>${a}</option>`).join("")}</select></li>`).join("")}</ul>`
+      + say(`At most 8. If one can't go in, none does.${ready ? "" : " Until lots have been tested in the game, this waits too."}`)
+      + (FAM.err ? errP(FAM.err) : "")
+      + `<p><button type="button" class="btn small" id="lmFamPut" title="The lot and the Sims, all at once; the game must be closed"${FAM.busy || L.busy || !L.w || !ready || !n || n > 8 ? " disabled" : ""}>Put in with the family…</button></p>`;
+  }
+  const famAge = s => FAM_AGES.includes(s.age) ? s.age : "Adult";
+  const putReady = () => { const n = counts(), built = n.walls + n.floors > 0; return L.tested && (!built || L.roomsTested) && (!L.things.length || L.thingsTested); };
+  const drawFam = () => { const b = $l("#lmFam"); if (b) b.innerHTML = familyBox(putReady()); };
+  async function familyLoad() {
+    FAM.busy = true; FAM.err = ""; drawFam();
+    try { const r = await api("/api/studio/photosims"); FAM.sims = r.sims || []; } catch (e) { FAM.err = couldnt("list your photo Sims", e); }
+    FAM.busy = false;
+    if (L.open) draw();
+  }
+  async function familyPut() {
+    const sims = Object.entries(FAM.pick).map(([id, age]) => ({id, age}));
+    if (!confirm(`Put “${L.name.trim() || "My lot"}” in the lot bin and ${plural(sims.length, "photo Sim", "photo Sims")} in the game? The game must be closed. Undo all takes them out again.`)) return;
+    FAM.busy = L.busy = true; FAM.err = ""; draw();
+    let r;
+    try { r = await api("/api/studio/lots/family", {...ask(), sims}); } catch (e) { r = {error: couldnt("put them in the game", e)}; }
+    FAM.busy = L.busy = false;
+    if (r.error) FAM.err = r.error;
+    else { FAM.done = r; FAM.pick = {}; await load(); }
+    if (L.open) draw();
+  }
+  async function familyUndo() {
+    FAM.busy = true; FAM.err = ""; drawFam();
+    let r;
+    try { r = await api("/api/studio/lots/family/undo", {hood: L.hood, lot: FAM.done.lot, sims: FAM.done.sims}); } catch (e) { r = {error: couldnt("undo it", e)}; }
+    FAM.busy = false;
+    if (r.error) FAM.err = r.error;
+    else { FAM.done = null; toast("Taken out of the lot bin and SavedSims. Nothing was deleted."); await load(); }
+    if (L.open) draw();
+  }
+
   // (the plan view: the lot's tiles, a heavier line every 10, and the street, which takes the front 10 tiles of the
   // lot, along the bottom; the same as the bin's picture, lots.plan_picture)
   const STREET = 10;
@@ -1402,6 +1459,10 @@
       if (ds.lmVer !== undefined) return histShow(HI.versions[+ds.lmVer].from);
       if (t.id === "lmCheck") return runCheck();
       if (t.id === "lmPut") return put();
+      if (t.id === "lmFamLoad") return familyLoad();
+      if (t.id === "lmFamPut") return familyPut();
+      if (t.id === "lmFamUndo") return familyUndo();
+      if (t.id === "lmFamDone") { FAM.done = null; FAM.err = ""; return draw(); }
       if (t.id === "lmPack") return pack();
       if (ds.lmStart === "building") {
         Object.assign(L, {start: "building", err: "", check: null, picture: "", planId: "", step: "", w: 0, d: 0, name: "", desc: ""});
@@ -1485,6 +1546,12 @@
       const id = e.target.id;
       if (id === "lmWall" || id === "lmFloor") { L[id === "lmWall" ? "wall" : "floor"] = e.target.value; return; }
       if (id === "lmRoofShape") { L.roofShape = e.target.value; return; }
+      if (e.target.dataset.lmFam) {
+        const s = FAM.sims.find(x => x.id === e.target.dataset.lmFam);
+        if (e.target.checked) FAM.pick[s.id] = famAge(s); else delete FAM.pick[s.id];
+        return drawFam();
+      }
+      if (e.target.dataset.lmFamage) { if (FAM.pick[e.target.dataset.lmFamage]) FAM.pick[e.target.dataset.lmFamage] = e.target.value; return; }
       if (id === "lmThing") { L.thingKey = e.target.value; L.note = ""; return draw(); }
       if (id === "lmRoomSize") {
         L.roomSize = e.target.value; L.tool = "room"; L.note = "";
@@ -1589,6 +1656,7 @@
     removeEventListener("resize", onResize);
     V3.gen++; V3.view?.close?.(); V3.view = null; V3.cv = null; V3.on = false;
     closeHistView(); Object.assign(HI, {lot: null, versions: null, cv: null, pics: {}});
+    Object.assign(FAM, {sims: null, pick: {}, err: "", done: null, busy: false});
     L.box?.remove(); L.box = null; G.img = null;
     if (L.returnTo?.isConnected) L.returnTo.focus();
   }

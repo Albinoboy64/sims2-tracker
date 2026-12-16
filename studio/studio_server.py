@@ -11248,6 +11248,70 @@ def lots_put(h, sc, body):
     return {"ok": True, "file": rec["file"]}
 
 
+FAMILY_MOST = 8   # (the game's households hold at most 8 Sims)
+
+
+def lots_family(h, sc, body):
+    """(Phase 6 extra) A family and their home: the lot into the lot bin and the photo Sims body["sims"] ([{"id",
+    "age"}], 1 to FAMILY_MOST) into SavedSims together, each as Put in the lot bin and Put in the game do it (the gate,
+    the made record, Undo). All or nothing: if one can't go in, the ones already in come out again. The player then
+    places the lot, makes the family from the Sim Bin and moves them in, with the game's own tools. Switched off with
+    Put in the lot bin."""
+    from studio import dbpf_write, savedsim
+    sims = body.get("sims")
+    if not isinstance(sims, list) or not 1 <= len(sims) <= FAMILY_MOST or any(
+            not isinstance(s, dict) or set(s) - {"id", "age"} or not isinstance(s.get("id"), str) or not re.fullmatch(r"[0-9a-f]{16}", s["id"])
+            or s.get("age") is not None and s.get("age") not in savedsim.AGES for s in sims):
+        raise Bad("bad request")
+    room = _lot_ask(body)[5]
+    if not LOTS_IN_GAME or room and not ROOMS_IN_GAME or room and (room.get("plan") or {}).get("things") and not THINGS_IN_GAME:
+        return {"error": "Couldn't put them in the game: %s go in the game only after they've been tested in it."
+                         % ("lots" if not LOTS_IN_GAME else "lots with walls or floors" if not ROOMS_IN_GAME else "doors, windows and things")}
+    known = {x["id"]: x for x in sc.photo_sims()["sims"]}
+    if any(s["id"] not in known for s in sims):
+        raise Bad("that photo Sim isn't one the Studio knows")
+    got = _lot_build(h, sc, body, "put them in the game")   # (built and checked before anything goes in)
+    if isinstance(got, dict):
+        return got
+    lot, parts, made = got
+    put = []
+
+    def back(why):   # (the ones already in come out again, newest first)
+        for f in reversed(put):
+            try:
+                made.undo(f, "savedsims")
+            except dbpf_write.Refused as e:
+                log.warning("Studio: a family's Sim couldn't be taken out again: %s", e)
+        return {"error": why}
+    for s in sims:
+        r = photo_sim_into_game(h, sc, {"id": s["id"], "age": s.get("age"), "hood": body.get("hood", "")})
+        if r.get("error"):
+            return back("%s (%s). Nothing was put in." % (r["error"].rstrip("."), known[s["id"]]["name"]))
+        put.append(r["file"])
+    try:
+        rec = made.save(None, dbpf_write.package_bytes(lot["resources"]), parts, what=lot["name"], place="lotcatalog", kind="lot")
+    except dbpf_write.Refused as e:
+        return back("%s Nothing was put in." % e)
+    return {"ok": True, "lot": rec["file"], "sims": put, "name": lot["name"]}
+
+
+def lots_family_undo(h, sc, body):
+    """Undo a family and their home: the lot out of the lot bin and each Sim out of SavedSims (never deleted)."""
+    import sims2pack
+    from studio import dbpf_write
+    lot, sims = body.get("lot"), body.get("sims")
+    if not isinstance(lot, str) or not isinstance(sims, list) or len(sims) > FAMILY_MOST or not all(isinstance(f, str) and sims2pack.plain_name(f) for f in sims):
+        raise Bad("bad request")
+    _, _, made = _ingame_place(h, sc, body.get("hood", ""))
+    left = []
+    for f, place in [(lot, "lotcatalog")] + [(f, "savedsims") for f in sims]:
+        try:
+            made.undo(f, place)
+        except dbpf_write.Refused as e:
+            left.append(str(e))
+    return {"error": " ".join(dict.fromkeys(left))} if left else {"ok": True}
+
+
 LOT_PACK_FILE = "lotSegmentForUpload.sims"   # (the name the game itself gives a lot in a Sims2Pack, research r10 §3)
 
 
@@ -12165,6 +12229,10 @@ def handle_post(h, path, body):
             return h._send(200, lots_put(h, sc, body))
         if path == "/api/studio/lots/undo":
             return h._send(200, lots_undo(h, sc, body))
+        if path == "/api/studio/lots/family":   # (Phase 6 extra: a family and their home, together)
+            return h._send(200, lots_family(h, sc, body))
+        if path == "/api/studio/lots/family/undo":
+            return h._send(200, lots_family_undo(h, sc, body))
         if path == "/api/studio/share/plan":   # (phase 4.3, 4.4) sharing: what would go in, before anything is made
             return h._send(200, share_plan(h, sc, body))
         if path == "/api/studio/share/make":
@@ -12371,7 +12439,7 @@ GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/a
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file",
               "/api/studio/edit/list", "/api/studio/edit/project", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/pictures", "/api/studio/edit/file", "/api/studio/edit/sim",
               "/api/studio/share/file", "/api/studio/share/made"]
-POST_ROUTES = ["/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/tables/check", "/api/studio/tables/put", "/api/studio/decor/shape", "/api/studio/decor/check", "/api/studio/decor/put", "/api/studio/lots/preview", "/api/studio/lots/view", "/api/studio/lots/check", "/api/studio/lots/keep", "/api/studio/lots/sims2pack", "/api/studio/lots/area", "/api/studio/lots/building", "/api/studio/lots/colours", "/api/studio/lots/scan", "/api/studio/made/sims2pack", "/api/studio/lots/plan", "/api/studio/lots/forget", "/api/studio/lots/unforget", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
+POST_ROUTES = ["/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/tables/check", "/api/studio/tables/put", "/api/studio/decor/shape", "/api/studio/decor/check", "/api/studio/decor/put", "/api/studio/lots/preview", "/api/studio/lots/view", "/api/studio/lots/check", "/api/studio/lots/keep", "/api/studio/lots/sims2pack", "/api/studio/lots/area", "/api/studio/lots/building", "/api/studio/lots/colours", "/api/studio/lots/scan", "/api/studio/made/sims2pack", "/api/studio/lots/plan", "/api/studio/lots/forget", "/api/studio/lots/unforget", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/lots/family", "/api/studio/lots/family/undo", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete",
                "/api/studio/edit/save", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/picture", "/api/studio/edit/mv", "/api/studio/edit/out", "/api/studio/edit/delete", "/api/studio/edit/restore", "/api/studio/edit/offpage", "/api/studio/edit/onpage",
                "/api/studio/share/plan", "/api/studio/share/make", "/api/studio/share/upload", "/api/studio/share/read", "/api/studio/share/add",

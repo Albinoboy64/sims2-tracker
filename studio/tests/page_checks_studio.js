@@ -1626,6 +1626,38 @@
       q(`[data-lm-plan="${pid}"]`).click();
       await until(() => q("#lmPlan") && StudioLots.state.planId === pid, "carried on with");
       eq([StudioLots.state.segs.size, StudioLots.state.tiles.size, StudioLots.state.roofs.length, sorted(StudioLots.planOut())], [14, 12, 2, drawn], "the same lot, room and all");
+      {   // (Phase 6 extra) a family and their home: photo Sims picked, put in with the lot, the game's steps, Undo all
+        const SL = StudioLots.state, keepTested = [SL.tested, SL.roomsTested], realFetch2 = window.fetch, realConfirm = window.confirm, sent = [];
+        const reply2 = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
+        const A = "a".repeat(16), tickSim = (id, on) => { const t = q(`[data-lm-fam="${id}"]`); t.checked = on; t.dispatchEvent(new Event("change", {bubbles: true})); };
+        window.confirm = () => true;
+        window.fetch = (u, o, ...a) => {
+          const url = String(u);
+          if (url === "/api/studio/photosims") return reply2({sims: [{id: A, name: "Dolma", age: "Teen"}, {id: "b".repeat(16), name: "Tenzin"}]});
+          if (url === "/api/studio/lots/family") { sent.push(JSON.parse(o.body)); return reply2({ok: true, lot: "cx_00000009.package", sims: ["Sims 2 Tracker Dolma.package"], name: "My lot"}); }
+          if (url === "/api/studio/lots/family/undo") { sent.push(JSON.parse(o.body)); return reply2({ok: true}); }
+          return realFetch2(u, o, ...a);
+        };
+        try {
+          q("#lmFamLoad").click();
+          await until(() => qa("#lmFam [data-lm-fam]").length === 2, "the photo Sims to choose from");
+          ok(q("#lmFamPut").disabled, "nothing picked yet");
+          tickSim(A, true);
+          eq(q(`[data-lm-famage="${A}"]`).value, "Teen", "their own age to start with");
+          ok(q("#lmFamPut").disabled, "waits, as Put in the lot bin does, for lots to be tested in the game");
+          SL.tested = SL.roomsTested = true;
+          tickSim(A, false); tickSim(A, true);
+          const age = q(`[data-lm-famage="${A}"]`); age.value = "Adult"; age.dispatchEvent(new Event("change", {bubbles: true}));
+          ok(!q("#lmFamPut").disabled, "ready once lots are");
+          q("#lmFamPut").click();
+          await until(() => q("#lmFamUndo"), "put in, with the game's steps");
+          eq([sent[0].sims, sent[0].width, sent[0].plan.walls.length], [[{id: A, age: "Adult"}], 30, 15], "the lot as Put sends it, with the family");
+          ok(/“My lot” in the lot bin and 1 Sim saved/.test(q("#lmFam").textContent) && qa("#lmFam .lm-steps li").length === 3, "what went in and the steps in the game");
+          q("#lmFamUndo").click();
+          await until(() => sent.length === 2 && !q("#lmFamUndo"), "Undo all");
+          eq(sent[1], {hood: SL.hood, lot: "cx_00000009.package", sims: ["Sims 2 Tracker Dolma.package"]}, "the lot and the Sim taken out");
+        } finally { window.fetch = realFetch2; window.confirm = realConfirm; SL.tested = keepTested[0]; SL.roomsTested = keepTested[1]; }
+      }
       q("#lmHome").click();
       await until(() => q(`[data-lm-forget="${pid}"]`), "back to the ways to start");
       // (Phase 6 extra) Share: the sharing window with the lot in it, as for a scene
