@@ -283,7 +283,7 @@
   }
   function main() {
     const c = L.check, n = counts(), built = n.walls + n.floors > 0;
-    const why = held(), ready = L.tested && !why;
+    const why = waitsFor(), ready = L.tested && !why;
     const put = !L.tested ? say("Lots go in the lot bin once they've been tested in the game. Until then, Check shows what would go in.")
       : why ? say(`Lots with ${why} go in once they've been tested in the game. Until then, Check shows what would go in.`) : "";
     return `<div class="lm-main">`
@@ -357,7 +357,7 @@
   const famAge = s => FAM_AGES.includes(s.age) ? s.age : "Adult";
   // What in this lot still waits for its test in the game, as words for "Lots with ... go in once ...", or "" (the
   // server's _lot_held says the same and refuses on its own).
-  function held() {
+  function waitsFor() {
     const n = counts();
     if (n.walls + n.floors > 0 && !L.roomsTested) return "walls or floors";
     if (n.roofs && !L.roofsTested) return "roofs";
@@ -365,7 +365,7 @@
     if (L.things.length && !L.thingsTested) return "doors, windows and things";
     return "";
   }
-  const putReady = () => L.tested && !held();
+  const putReady = () => L.tested && !waitsFor();
   const drawFam = () => { const b = $l("#lmFam"); if (b) b.innerHTML = familyBox(putReady()); };
   async function familyLoad() {
     FAM.busy = true; FAM.err = ""; drawFam();

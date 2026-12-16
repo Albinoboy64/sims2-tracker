@@ -1517,7 +1517,7 @@
       drag([12.5, 12.5], [15.5, 14.5]);
       eq([S.segs.size, S.tiles.size, q("#lmBuilt").textContent], [14, 12, "1 room, 14 walls, 12 floor tiles"], "a 4 by 3 room");
       eq(S.segs.get("12,13,v"), ["2cd905d3", "2cd905d3"], "a new wall has the chosen wall on both sides");
-      ok(q("#lmPut").disabled, "Put stays off");
+      ok(!q("#lmPut").disabled, "Put is on for a ground-floor room (switched on in 8.05)");
       drag([3.5, 3.5], [5.5, 5.5]);
       ok(/10 tiles from every edge/.test(q("#lmPlanNote").textContent) && S.segs.size === 14, "no room outside the clear part");
       q("#lmUndoStep").click(); eq(S.segs.size, 0, "Undo takes the room away");
@@ -1671,7 +1671,7 @@
       await until(() => q("#lmPlan") && StudioLots.state.planId === pid, "carried on with");
       eq([StudioLots.state.segs.size, StudioLots.state.tiles.size, StudioLots.state.roofs.length, sorted(StudioLots.planOut())], [14, 12, 2, drawn], "the same lot, room and all");
       {   // (Phase 6 extra) a family and their home: photo Sims picked, put in with the lot, the game's steps, Undo all
-        const SL = StudioLots.state, keepTested = [SL.tested, SL.roomsTested], realFetch2 = window.fetch, realConfirm = window.confirm, sent = [];
+        const SL = StudioLots.state, keepTested = [SL.tested, SL.roomsTested, SL.roofsTested, SL.upstairsTested], realFetch2 = window.fetch, realConfirm = window.confirm, sent = [];
         const reply2 = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
         const A = "a".repeat(16), tickSim = (id, on) => { const t = q(`[data-lm-fam="${id}"]`); t.checked = on; t.dispatchEvent(new Event("change", {bubbles: true})); };
         window.confirm = () => true;
@@ -1686,10 +1686,14 @@
           q("#lmFamLoad").click();
           await until(() => qa("#lmFam [data-lm-fam]").length === 2, "the photo Sims to choose from");
           ok(q("#lmFamPut").disabled, "nothing picked yet");
+          SL.tested = false;   // (as before the sitting)
           tickSim(A, true);
           eq(q(`[data-lm-famage="${A}"]`).value, "Teen", "their own age to start with");
           ok(q("#lmFamPut").disabled, "waits, as Put in the lot bin does, for lots to be tested in the game");
           SL.tested = SL.roomsTested = true;
+          tickSim(A, false); tickSim(A, true);
+          ok(q("#lmFamPut").disabled, "its roof still waits for its own test (8.05)");
+          SL.roofsTested = SL.upstairsTested = true;
           tickSim(A, false); tickSim(A, true);
           const age = q(`[data-lm-famage="${A}"]`); age.value = "Adult"; age.dispatchEvent(new Event("change", {bubbles: true}));
           ok(!q("#lmFamPut").disabled, "ready once lots are");
@@ -1700,7 +1704,7 @@
           q("#lmFamUndo").click();
           await until(() => sent.length === 2 && !q("#lmFamUndo"), "Undo all");
           eq(sent[1], {hood: SL.hood, lot: "cx_00000009.package", sims: ["Sims 2 Tracker Dolma.package"]}, "the lot and the Sim taken out");
-        } finally { window.fetch = realFetch2; window.confirm = realConfirm; SL.tested = keepTested[0]; SL.roomsTested = keepTested[1]; }
+        } finally { window.fetch = realFetch2; window.confirm = realConfirm; [SL.tested, SL.roomsTested, SL.roofsTested, SL.upstairsTested] = keepTested; }
       }
       q("#lmHome").click();
       await until(() => q(`[data-lm-forget="${pid}"]`), "back to the ways to start");
