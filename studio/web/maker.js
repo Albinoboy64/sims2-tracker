@@ -199,7 +199,8 @@
       + (all.length ? all.map(k => `<h4>${k.title}</h4><ul class="sc-songs">${M.made[k.key].map((r, i) => `<li>${esc(k.name(r))}`
           + `${r.made ? ` <span class="hint">${esc(when(r.made))}</span>` : ""}${r.state === "saved" ? "" : ` <span class="hint">(not saved properly: Undo takes it out)</span>`}`
           + ` <button type="button" class="btn small" data-mk-undo="${k.key}:${i}" title="Takes it out of the game; nothing is deleted"${M.busy ? " disabled" : ""}>Undo</button>`
-          + (k.key === "recolours" ? ` <button type="button" class="btn small" data-mk-share="${i}" title="One file to send to a friend with the tracker">Share</button>` : "") + `</li>`).join("")}</ul>`).join("")
+          + (k.key === "recolours" ? ` <button type="button" class="btn small" data-mk-share="${i}" title="One file to send to a friend with the tracker">Share</button>` : "")
+          + ((k.key === "recolours" || k.key === "sims") && r.state === "saved" ? ` <button type="button" class="btn small" data-mk-pack="${k.key}:${i}" title="The game's own file, for a friend without the tracker"${M.busy ? " disabled" : ""}>Sims2Pack</button>` : "") + `</li>`).join("")}</ul>`).join("")
         : say("Nothing yet. What you put in the game is listed here, with Undo for each."))
       + sharedList()
       + `<div aria-live="polite">${M.msg}</div></div>`;
@@ -665,6 +666,7 @@
         draw(); return loadItems();
       }
       if (d.mkUndo) return undoMade(d.mkUndo);
+      if (d.mkPack) return packMade(d.mkPack);
       if (d.mkShare !== undefined) { const r0 = M.made.recolours?.[+d.mkShare]; return r0 && window.Studio?.share("made", [], [r0.file], M.hood); }
       if (d.mkShput) return putShared(d.mkShput);
       if (d.mkShdel) { try { const g = await api("/api/studio/share/made/remove", {id: d.mkShdel}); if (g.error) toast(g.error, true); } catch (er) { toast(`Couldn't remove it: ${why(er)}. Try again.`, true); } await loadMade(); return M.open && draw(); }
@@ -835,6 +837,26 @@
     } catch (e) { M.msg = errP(/^(Couldn't|Close) /.test(e?.message || "") ? e.message : `Couldn't undo it: ${why(e)}. Try again.`); }
     M.busy = false;
     await loadMade();
+    if (M.open) draw();
+  }
+  // (Phase 6 extra) one made item or saved Sim as a Sims2Pack, saved to the player's downloads; what it needs from
+  // Downloads that isn't the tracker's own is named, for the player to send too if they may
+  async function packMade(ref) {
+    const [key, i] = ref.split(":"), r = M.made[key]?.[+i];
+    if (M.busy || !r) return;
+    M.busy = true; M.msg = progHtml(null, "Making the Sims2Pack"); draw();
+    let got;
+    try { got = await api("/api/studio/made/sims2pack", {hood: M.hood, files: key === "sims" ? [] : [r.file], sims: key === "sims" ? [r.file] : []}); }
+    catch (e) { got = {error: `Couldn't make the Sims2Pack: ${why(e)}. Try again.`}; }
+    M.busy = false;
+    if (got.error) M.msg = errP(got.error);
+    else {
+      const a = Object.assign(document.createElement("a"), {href: `/api/studio/share/file?token=${got.token}`, download: got.name});
+      document.body.appendChild(a); a.click(); a.remove();
+      M.msg = say(`Saved “${got.name}” to your downloads, for a friend to install with the Clean Installer.`
+        + (got.files.length > 1 ? ` It holds ${got.files.length} files: what it needs that the tracker made is in it too.` : "")
+        + (got.needs.length ? ` It also uses custom content from your Downloads folder that isn't in it: ${got.needs.slice(0, 5).join(", ")}${got.needs.length > 5 ? ` and ${got.needs.length - 5} more` : ""}. Your friend needs that as well.` : ""));
+    }
     if (M.open) draw();
   }
   // a made item from a shared file, waiting: made again from this game's own files and put in (the server's checks,

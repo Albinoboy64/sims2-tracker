@@ -11108,6 +11108,108 @@ def lots_sims2pack(h, sc, body):
     return {"token": token, "name": name, "size": os.path.getsize(os.path.join(folder, name))}
 
 
+# (Phase 6 extra) What the tracker made, as the game's own Sims2Pack for a friend without the tracker. The type text
+# for each file is the packager's own (research r10 §3, r13 §1): "sim" for a saved Sim (exact, real files), "Object",
+# "WallPattern" and "FloorPattern" (exact, a real pack); the Sim part names (Hairtone, Top, Bottom, Fullbody,
+# Eyecolor, Skintone, FullFaceMakeup) are the game's table's, not yet seen in a real pack. The Clean Installer sorts
+# by what's in each file (r12), so the text is a label.
+MADE_PACK_TYPES = {"furniture": "Object", "table": "Object", "decor": "Object", "eyes": "Eyecolor", "skin": "Skintone",
+                   "makeup": "FullFaceMakeup", "hairstyle": "Hairtone"}
+RECOLOUR_PACK_TYPES = {"hair": "Hairtone", "top": "Top", "bottom": "Bottom", "outfit": "Fullbody"}
+MADE_PACK_MOST = 50
+
+
+def _made_pack_type(rec, raw):
+    """The packager's type text for one made file."""
+    import dbpf
+    from studio import coverings
+    if rec.get("place") == "savedsims":
+        return "sim"
+    kind = rec.get("kind")
+    if kind == "covering":
+        try:
+            p = dbpf.Package("", raw)
+            props = next((coverings.entry_props(p.data(e)) for e in p.of_type(coverings.COVER)), None) or {}
+        except (dbpf.Damaged, ValueError):
+            props = {}
+        return {"wall": "WallPattern", "floor": "FloorPattern"}.get(props.get("type"), "UnknownType")
+    if kind == "recolour":
+        m = re.match(r"the (?:shared )?(hair|top|bottom|outfit) recolour", str(rec.get("what") or ""))
+        return RECOLOUR_PACK_TYPES[m.group(1)] if m else "UnknownType"
+    return MADE_PACK_TYPES.get(kind, "UnknownType")
+
+
+def made_sims2pack(h, sc, body):
+    """(Phase 6 extra) Made items ("files": their names in Downloads' "Sims 2 Tracker made") and saved Sims ("sims":
+    their names in SavedSims), as the tracker recorded and still has them, unchanged since, packed as one Sims2Pack
+    (sims2pack.write) in the outgoing folder for the page to save, as shared files are. A tracker-made file one of them
+    needs goes in too; other custom content from Downloads is only named (it's other people's to share). Nothing in
+    the game changes."""
+    import sims2pack
+    from studio import cc_check, dbpf_write
+    files, sims, hood = (body.get(k, d) for k, d in (("files", []), ("sims", []), ("hood", ""))) if isinstance(body, dict) else (None,) * 3
+    names = lambda v: isinstance(v, list) and len(v) <= MADE_PACK_MOST and len(set(v)) == len(v) and all(
+        isinstance(f, str) and sims2pack.plain_name(f) and f.lower().endswith(".package") for f in v)
+    if not names(files) or not names(sims) or not files and not sims or len(files) + len(sims) > MADE_PACK_MOST or not isinstance(hood, str):
+        raise Bad("bad request")
+    doing = "make the Sims2Pack"
+    try:
+        _, _, made = _ingame_place(h, sc, hood)
+        rows = made.manifest()["made"]
+    except Bad as e:
+        return {"error": "Couldn't %s: %s." % (doing, e)}
+    except dbpf_write.Refused as e:
+        return {"error": str(e)}
+    live = {}
+    for r in rows:
+        place = r.get("place", "downloads")
+        if not r.get("undone") and r.get("state") == "saved" and (place == "savedsims" or place == "downloads" and r.get("kind") in MADE_KINDS):
+            live[(place, r["file"])] = r
+    want = [("downloads", f) for f in files] + [("savedsims", f) for f in sims]
+    packed, needs, done = [], [], set()
+    while want:
+        key = want.pop(0)
+        if key in done:
+            continue
+        done.add(key)
+        rec = live.get(key)
+        if rec is None:
+            return {"error": "Couldn't %s: “%s” isn't one the tracker made and still has in the game." % (doing, key[1])}
+        path = os.path.join(made.saved_sims if key[0] == "savedsims" else made.folder, key[1])
+        try:
+            with open(path, "rb") as f:
+                raw = f.read(cc_check.MAX_PACKAGE + 1)
+        except OSError as e:
+            return {"error": "Couldn't %s: “%s” couldn't be read (%s)." % (doing, key[1], e.strerror or e)}
+        if hashlib.sha256(raw).hexdigest() != rec["sha256"]:
+            return {"error": "Couldn't %s: “%s” has changed since the tracker made it, so it isn't packed." % (doing, key[1])}
+        what = re.sub(r"^the (?:shared )?", "", str(rec.get("what") or ""))
+        packed.append(sims2pack.PackedFile(key[1], _made_pack_type(rec, raw), raw, display_name=what[:200]))
+        for n in rec.get("needs_downloads") or ():
+            where = str(n[3]) if isinstance(n, list) and len(n) == 4 else ""
+            head, _, tail = where.replace("/", "\\").partition("\\")
+            if head == dbpf_write.FOLDER and ("downloads", tail) in live:
+                want.append(("downloads", tail))
+            elif where and where not in needs:
+                needs.append(where)
+    sims_in = [p for p in packed if p.type == "sim"]
+    kind = "Sim" if sims_in else packed[0].type if len({p.type for p in packed}) == 1 else "Object"
+    title = (packed[0].display_name or packed[0].name[:-8]) if len(files) + len(sims) == 1 else "%d made items" % (len(files) + len(sims))
+    name = (re.sub(r'[\\/:*?"<>|\x00-\x1f\x7f“”]', "", title).strip(" .")[:80] or "Made items") + ".Sims2Pack"
+    out_dir, _ = _share_dirs(sc)
+    _tidy_outgoing(out_dir)
+    token = secrets.token_hex(16)
+    folder = os.path.join(out_dir, token)
+    os.makedirs(folder)
+    try:
+        sims2pack.write(os.path.join(folder, name), sims2pack.Pack(kind, packed))
+    except (ValueError, OSError) as e:
+        shutil.rmtree(folder, ignore_errors=True)
+        return {"error": "Couldn't %s: %s." % (doing, e)}
+    return {"token": token, "name": name, "size": os.path.getsize(os.path.join(folder, name)), "files": [p.name for p in packed],
+            "needs": needs[:40]}
+
+
 def _lot_sizes(temps):
     """[{"kind", "width", "depth"}]: the templates the Lot maker can make a lot from, homes first, smallest first."""
     import dbpf
@@ -11843,6 +11945,8 @@ def handle_post(h, path, body):
             return h._send(200, lots_area(h, body))
         if path == "/api/studio/lots/building":
             return h._send(200, lots_building(h, sc, body))
+        if path == "/api/studio/made/sims2pack":   # (Phase 6 extra: made items and saved Sims for another player)
+            return h._send(200, made_sims2pack(h, sc, body))
         if path == "/api/studio/lots/scan":   # (stage 7: a phone's room scan on the grid)
             return h._send(200, lots_scan(h, sc, body))
         if path == "/api/studio/lots/colours":   # (stage 7: walls and floors like the ones in a photo of a room)
@@ -12067,7 +12171,7 @@ GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/a
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file",
               "/api/studio/edit/list", "/api/studio/edit/project", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/pictures", "/api/studio/edit/file", "/api/studio/edit/sim",
               "/api/studio/share/file", "/api/studio/share/made"]
-POST_ROUTES = ["/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/tables/check", "/api/studio/tables/put", "/api/studio/decor/shape", "/api/studio/decor/check", "/api/studio/decor/put", "/api/studio/lots/preview", "/api/studio/lots/view", "/api/studio/lots/check", "/api/studio/lots/keep", "/api/studio/lots/sims2pack", "/api/studio/lots/area", "/api/studio/lots/building", "/api/studio/lots/colours", "/api/studio/lots/scan", "/api/studio/lots/plan", "/api/studio/lots/forget", "/api/studio/lots/unforget", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
+POST_ROUTES = ["/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/tables/check", "/api/studio/tables/put", "/api/studio/decor/shape", "/api/studio/decor/check", "/api/studio/decor/put", "/api/studio/lots/preview", "/api/studio/lots/view", "/api/studio/lots/check", "/api/studio/lots/keep", "/api/studio/lots/sims2pack", "/api/studio/lots/area", "/api/studio/lots/building", "/api/studio/lots/colours", "/api/studio/lots/scan", "/api/studio/made/sims2pack", "/api/studio/lots/plan", "/api/studio/lots/forget", "/api/studio/lots/unforget", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete",
                "/api/studio/edit/save", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/picture", "/api/studio/edit/mv", "/api/studio/edit/out", "/api/studio/edit/delete", "/api/studio/edit/restore", "/api/studio/edit/offpage", "/api/studio/edit/onpage",
                "/api/studio/share/plan", "/api/studio/share/make", "/api/studio/share/upload", "/api/studio/share/read", "/api/studio/share/add",

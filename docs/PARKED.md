@@ -11,6 +11,10 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 7.99 (16 Dec 2026).
 
+- Sims2Pack for Sims and made items: in Make for the game, You've made has a Sims2Pack button for each saved Sim and
+  made item, for a friend without the tracker. What the tracker made that it needs goes in too. (Phase 6 extra; it
+  changes nothing in the game)
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;

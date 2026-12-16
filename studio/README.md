@@ -137,6 +137,12 @@ Create parts) fill the window.
   Save as a Sims2Pack (`lots_sims2pack`, research r10): the package Put in the lot bin writes, as the pack's only
   file `lotSegmentForUpload.sims`, type Lot, through `sims2pack.write`; made in the outgoing folder and saved by the
   browser through `/api/studio/share/file`, like a shared file. Off with Put in the lot bin.
+  Made items and saved Sims (`made_sims2pack`): only files the made record has as saved, not undone, and still the
+  same SHA-256 as made; a tracker-made file one of them needs (`needs_downloads` under "Sims 2 Tracker made") is added,
+  other Downloads files are only named back. Type text per file from the packager's table (r10 §3, r13 §1):
+  `sim` (root `Sim`), `Object`, `WallPattern`/`FloorPattern` (from the covering's catalogue entry), `Hairtone`, `Top`,
+  `Bottom`, `Fullbody`, `Eyecolor`, `Skintone`, `FullFaceMakeup`; the Clean Installer sorts by content (r12), so the
+  text is a label. On already: it writes nothing to the game.
 - **The Lot maker, stage 2b** (Phase 6, 16 Dec; `studio/lotwalls.py`): a lot with one room. The writer grows the
   template's nine tile arrays to the ceiling level (level 0's heights + 3 m, as every shipped lot has), writes the
   room's walls into wall graphs 5, 6 and 7 with their rooms, 0x18 and 0x16 without, and layer 4, fills in the three

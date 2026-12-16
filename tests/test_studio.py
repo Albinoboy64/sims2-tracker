@@ -3937,6 +3937,69 @@ class StudioRoutes(TempCase):
                 self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), [])
                 self.assertEqual(self.req("GET", "/api/studio/share/file?token=" + "0" * 32)[0], 400)
 
+    def test_made_sims2pack(self):
+        """(Phase 6 extra) made items and saved Sims as one Sims2Pack: each as the tracker recorded it, with the
+        packager's type text; a tracker-made file a Sim needs goes in too, other Downloads content is only named; a file
+        changed since, or undone, or not the tracker's, is refused; nothing in the game changes; bad requests refused."""
+        import hashlib as hl
+        import json as js
+        import sims2pack
+        import test_coverings as tc
+        from studio import coverings, dbpf_write
+        game = os.path.join(self.data, "mpack game")
+        made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g10"), lambda: False)
+        os.makedirs(made.folder)
+        os.makedirs(made.saved_sims)
+        os.makedirs(made.home)
+        rows = []
+        pkg = lambda n: dbpf_write.package_bytes([(0x11111111, 0x7FD5438F, n, 0, b"made %d" % n)])
+
+        def put(place, name, raw, **rec):
+            with open(os.path.join(made.saved_sims if place == "savedsims" else made.folder, name), "wb") as f:
+                f.write(raw)
+            rows.append({"file": name, "sha256": hl.sha256(raw).hexdigest(), "size": len(raw), "state": "saved", "undone": None,
+                         "resources": [], "needs_downloads": [], **({"place": place} if place != "downloads" else {}), **rec})
+        wall = dbpf_write.package_bytes([(coverings.COVER, 0x1C050000, 1, 0, tc.entry("wall", tc.WALL, "wall_test_cream"))])
+        put("downloads", "Sims 2 Tracker Cream wall.package", wall, kind="covering", what="the wall “Cream”")
+        put("downloads", "Sims 2 Tracker Blue hair.package", pkg(1), kind="recolour", what="the hair recolour “Blue”")
+        put("downloads", "Sims 2 Tracker Old.package", pkg(2), kind="table", what="the table “Old”", undone={"at": 1})
+        put("downloads", "Sims 2 Tracker Moved.package", pkg(3), kind="decor", what="the decor “Moved”")
+        with open(os.path.join(made.folder, "Sims 2 Tracker Moved.package"), "ab") as f:
+            f.write(b"!")
+        put("savedsims", "Anna Photo.package", pkg(4), what="the saved Sim “Anna”",
+            needs_downloads=[[1, 2, 3, "Sims 2 Tracker made\\Sims 2 Tracker Blue hair.package"], [1, 2, 4, "Hair by Someone.package"]])
+        with open(os.path.join(made.home, dbpf_write.MANIFEST), "w", encoding="utf-8") as f:
+            js.dump({"made": rows}, f)
+        ask = {"hood": "x", "files": [], "sims": ["Anna Photo.package"]}
+
+        def pack_of(got):
+            st, raw = self.req("GET", "/api/studio/share/file?token=" + got["token"])
+            self.assertEqual((st, len(raw)), (200, got["size"]))
+            path = os.path.join(self.data, "made.Sims2Pack")
+            with open(path, "wb") as f:
+                f.write(raw)
+            return sims2pack.read(path)
+        with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", made)):
+            got = self.req("POST", "/api/studio/made/sims2pack", ask)[1]
+            self.assertNotIn("error", got)
+            self.assertEqual((got["name"], got["needs"]), ("saved Sim Anna.Sims2Pack", ["Hair by Someone.package"]), got)
+            pack = pack_of(got)
+            self.assertEqual((pack.type, [(p.name, p.type) for p in pack.files]),
+                             ("Sim", [("Anna Photo.package", "sim"), ("Sims 2 Tracker Blue hair.package", "Hairtone")]))
+            self.assertEqual(pack.files[0].read(), pkg(4))
+            got = self.req("POST", "/api/studio/made/sims2pack", dict(ask, sims=[], files=["Sims 2 Tracker Cream wall.package", "Sims 2 Tracker Blue hair.package"]))[1]
+            pack = pack_of(got)
+            self.assertEqual((got["name"], pack.type, [p.type for p in pack.files], pack.files[0].read()),
+                             ("2 made items.Sims2Pack", "Object", ["WallPattern", "Hairtone"], wall))
+            for f, why in (("Sims 2 Tracker Moved.package", "has changed since"), ("Sims 2 Tracker Old.package", "isn't one the tracker made"),
+                           ("Other.package", "isn't one the tracker made")):
+                self.assertIn(why, self.req("POST", "/api/studio/made/sims2pack", dict(ask, sims=[], files=[f]))[1]["error"])
+            for bad in ({"files": "x"}, {"sims": []}, {"files": ["../x.package"]}, {"files": ["x.txt"]}, {"sims": ["a.package"] * 2},
+                        {"sims": ["a%d.package" % i for i in range(51)]}, {"hood": 1}):
+                self.assertEqual(self.req("POST", "/api/studio/made/sims2pack", dict(ask, **bad))[0], 400, bad)
+        self.assertEqual(sorted(os.listdir(made.folder)), ["Sims 2 Tracker Blue hair.package", "Sims 2 Tracker Cream wall.package",
+                                                           "Sims 2 Tracker Moved.package", "Sims 2 Tracker Old.package"])
+
     def test_lot_maker_room_routes(self):
         """(Phase 6 stage 2b) a lot with one room: placed on flat ground in the middle, walls and floor only from the
         game's catalogue, refused while ROOMS_IN_GAME is off even once lots are on; bad rooms refused."""

@@ -1266,6 +1266,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   it may differ a little from the game's own total, and what moving in charges
   hasn't been checked in the game yet. Save as a Sims2Pack waits for the same
   test as the lot bin, and the pack lists only the base game.
+  A Sims2Pack of something from You've made in Make for the game hasn't been
+  through the Clean Installer yet. It holds only files the tracker made; other
+  custom content a Sim wears from your Downloads folder is named, not packed.
   From a real building squares the outline to the game's 1 m tiles, so round
   or slanted walls become steps, and the building is turned so most of its walls
   line up. It builds one big room a storey, up to two storeys, with gable or

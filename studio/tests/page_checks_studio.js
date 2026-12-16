@@ -1357,6 +1357,37 @@
       }
       await closeScene();
     });
+    await check("Studio: (Phase 6 extra) made items and saved Sims as a Sims2Pack from You've made", async () => {
+      const realFetch = window.fetch, realClick = HTMLAnchorElement.prototype.click, asked = [], saved = [];
+      const reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
+      window.fetch = (u, o, ...a) => {
+        const url = String(u);
+        if (url.startsWith("/api/studio/recolours?")) return reply({recolours: [{file: "Sims 2 Tracker Cream wall.package", what: "the wall “Cream”", state: "saved", kind: "covering"},
+                                                                          {file: "Sims 2 Tracker Bad.package", what: "the table “Bad”", state: "damaged", kind: "table"}]});
+        if (url.startsWith("/api/studio/photosim/ingame?")) return reply({sims: [{file: "Anna Photo.package", what: "the saved Sim “Anna”", state: "saved"}]});
+        if (url === "/api/studio/made/sims2pack") {
+          asked.push(JSON.parse(o.body));
+          return reply(asked.length === 1 ? {token: "a".repeat(32), name: "saved Sim Anna.Sims2Pack", size: 9, files: ["Anna Photo.package", "Sims 2 Tracker Blue hair.package"], needs: ["Hair by Someone.package"]}
+                                          : {error: "Couldn't make the Sims2Pack: “Sims 2 Tracker Cream wall.package” has changed since the tracker made it, so it isn't packed."});
+        }
+        return realFetch(u, o, ...a);
+      };
+      HTMLAnchorElement.prototype.click = function () { if (this.download) saved.push([this.getAttribute("href"), this.download]); else realClick.call(this); };
+      try {
+        q("#makerBtn").click();
+        await until(() => qa("#studioMaker [data-mk-pack]").length, "the made list with Sims2Pack buttons");
+        eq(qa("#studioMaker [data-mk-pack]").map(b => b.dataset.mkPack), ["recolours:0", "sims:0"], "one for each made file saved properly (not the damaged one)");
+        q('#studioMaker [data-mk-pack="sims:0"]').click();
+        await until(() => saved.length, "the pack saved");
+        eq([asked[0].files, asked[0].sims, saved[0]], [[], ["Anna Photo.package"], ["/api/studio/share/file?token=" + "a".repeat(32), "saved Sim Anna.Sims2Pack"]], "the saved Sim asked for and its pack saved");
+        ok(/Saved “saved Sim Anna\.Sims2Pack” to your downloads.*holds 2 files.*Hair by Someone\.package\. Your friend needs that as well\./.test(q("#mkMade").textContent), q("#mkMade").textContent);
+        q('#studioMaker [data-mk-pack="recolours:0"]').click();
+        await until(() => /has changed since/.test(q("#mkMade").textContent), "the refusal");
+        eq(asked[1].files, ["Sims 2 Tracker Cream wall.package"], "a made item asked for by its file");
+      } finally { window.fetch = realFetch; HTMLAnchorElement.prototype.click = realClick; }
+      key("Escape", q("#studioMaker"));
+      await until(() => !q("#studioMaker"), "Make for the game closed");
+    });
     await check("Studio: Make for the game opens from the side bar, lists every kind, and closes with Escape", async () => {
       ok(q("#makerBtn"), "the side bar has Make for the game");
       q("#makerBtn").click();
