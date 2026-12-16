@@ -2011,6 +2011,36 @@
       key("Escape", q("#lmClose"));
       await until(() => !q("#studioLots"), "Escape to close it");
     });
+    await check("Studio: (Phase 7) the Lot maker's tour of what's new", async () => {
+      try {
+        await whatsNew("7.98", "8.01", false);
+        await until(() => q('#ask[open] [data-wn-feature="lotmaker"]'), "offered after an update past 8.00");
+        eq(document.activeElement, q('#ask [data-wn-feature="lotmaker"]'), "the keyboard starts on it");
+        q('#ask [data-wn-feature="lotmaker"]').click();
+        await until(() => q("#tourCard h2")?.textContent === "The Lot maker", "the tour starts");
+        ok(tourTarget(tour.steps[0]) === q("#lotMakerBtn"), "pointing at the Lot maker's button");
+        const seen = [];
+        for (let i = 1; i < tour.steps.length; i++) {
+          q("#tourNext").click();
+          await until(() => tour?.i === i && q("#tourCard h2")?.textContent === tour.steps[i].title, `step ${i + 1}`);
+          await until(() => tourTarget(tour.steps[i]) || i === 0, `step ${i + 1} points at something`);
+          seen.push([tour.steps[i].title, !!window.StudioLots?.state?.open]);
+        }
+        eq(seen.map(([t]) => t), ["Ways to start", "Lots you're making", "In your lot bin", "Lot check and Lot history", "From the Map"], "every step");
+        eq(seen.map(([, o]) => o), [true, true, true, true, false], "the Lot maker open for its steps, closed for the Map's");
+        q("#tourNext").click();
+        await until(() => !q("#tourCard"), "Finish ends it");
+        ok(!window.StudioLots?.state?.open, "nothing left open");
+        StudioLots.open({});
+        await until(() => StudioLots.state.loaded, "the Lot maker opened by the player");
+        startTour("lotmaker");
+        await until(() => q("#tourCard #tourEnd"), "the tour from Tours");
+        q("#tourEnd").click();
+        await until(() => !q("#tourCard"), "ended");
+        ok(StudioLots.state.open, "a Lot maker the player had open stays open");
+      } finally { endTour(false); if (q("#ask").open) q("#ask").close(); window.StudioLots?.close?.(); }
+    });
+
     await check("Studio: (Phase 7) Lot check and Lot history for one lot, from the Map and from a crash", async () => {
       const realFetch = window.fetch, realLots = Studio.lots, asked = [], opened = [], box = document.createElement("div");
       const reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));

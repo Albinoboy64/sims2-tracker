@@ -34,7 +34,10 @@ Click **More info → Run anyway**.
   content, settings), any time. Each tour is a few steps and puts you back where
   you were when it ends. After an update, a window shows what's new since
   the version you last used, even if you skipped several, with a tour of the new
-  parts.
+  parts. After a big update it also offers a tour of the new tool itself, such as
+  **Tour of the Lot maker** after 8.00, which opens the tool, points at each part
+  and closes it again; Tours keeps it for later. A tour for a Studio tool is only
+  offered with Studio on.
 - **Progress bars:** anything that takes more than a moment shows a bar with what
   it's doing, and a percentage whenever the tracker can tell how far it has got
   (otherwise a moving stripe that says it's still working).

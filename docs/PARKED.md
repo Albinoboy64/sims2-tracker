@@ -17,6 +17,8 @@ Everything waiting here went out in 7.84 to 8.01 (16 Dec 2026).
   family, milestones and memories), Studio pictures and the album. Made on your PC and saved to Downloads. (Phase 7)
 - Your backups are checked: about once a week the newest backup of each neighbourhood is opened, the way Restore
   would, to make sure it works. If one doesn't, Versions & backups says so. (Phase 7)
+- A tour of what's new: after a big update, What's new offers a short tour of the new tool itself. The first is the
+  Lot maker's, for anyone updating past 8.00 with Studio on; it's also in Tours. (Phase 7)
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -65,6 +67,9 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   useful link built); one change notice in the code that every cache and view listens to; shared readings; one
   layout for both apps shown to the owner first; the in-app Help rewritten as a plain player's guide; a full audit
   and regression run.
+  The Lot maker's tour of what's new (TOURS.lotmaker in index.html, Phase 7) is a first draft: finish its wording
+  with the player's guide. A later big update gets its own tour the same way: a TOURS entry with `version` (and
+  `need` where it applies only sometimes).
   Steps 1-5 done 13 Dec 2026 (docs/AWARENESS.md): the inventory, journeys, the awareness map with every cell's
   outcome (the Lot maker's row and column kept as "planned, Phase 6", with what it could use in part 3d), the change
   notice (`notices.py`) and one shared Downloads reading (`ccfolder.py`). Waiting for the layout step: proposals P1-P21 (players would see them; agree with the owner first) and the duplicates D2-D17 (step 7, "the

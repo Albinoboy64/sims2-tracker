@@ -1302,6 +1302,11 @@
     await check("every guided tour runs to the end and finds what it points at", async () => {
       const missing = [];
       for (const [name, t] of Object.entries(TOURS)) {
+        if (t.need && !t.need()) {   // (Phase 7) a Studio tool's tour, run in the Studio page checks
+          startTour(name);
+          ok(!q("#tourCard"), `the ${name} tour starts where it doesn't apply`);
+          continue;
+        }
         startTour(name);
         for (let i = 0; i < t.steps.length; i++) {
           await until(() => q("#tourCard h2")?.textContent === t.steps[i].title, `${name} step ${i + 1}`);
@@ -3956,6 +3961,37 @@
         ok(say.includes("Test 2026-12-01 10.00 couldn't be opened: the file is damaged") && !/\.zip/.test(say), "which backup and why, in words");
       } finally { window.api = real; delete healthLines[current]; healthRail(); closePanel(true); }
       ok(!q("#verBtn .rail-dot"), "the dot goes with the finding");
+    });
+
+    await check("Phase 7: a tour of what's new after a big update", async () => {
+      const studio = !!window.Studio?.lots;
+      try {
+        await whatsNew("7.98", "8.01", false);
+        await until(() => q("#ask[open]"), "What's new after the update");
+        eq(!!q('#ask [data-wn-feature="lotmaker"]'), studio, "the Lot maker's tour is offered only with Studio on");
+        if (studio) eq(document.activeElement, q('#ask [data-wn-feature="lotmaker"]'), "and the keyboard starts on it");
+        q("#ask").close();
+        await whatsNew("8.00", "8.01", false);
+        await until(() => q("#ask[open]"), "What's new since 8.00");
+        ok(!q("#ask [data-wn-feature]"), "not offered again once past it");
+        q("#ask").close();
+        tourMenu();
+        eq(!!q('#ask [data-tour="lotmaker"]'), studio, "in Tours only where it applies");
+        q("#ask").close();
+        startTour("whatsnew", [{title: "Shown", text: "a"}, {title: "Not here", text: "b", need: () => false}]);
+        await until(() => q("#tourCard h2"), "a tour");
+        ok(/1 of 1/.test(q("#tourCard .tour-count").textContent), "a step for something that isn't here is left out");
+        endTour(true);
+        if (studio) {
+          startTour("lotmaker");
+          await until(() => q("#tourCard h2")?.textContent === "The Lot maker", "the Lot maker's tour");
+          q("#tourNext").click();
+          await until(() => window.StudioLots?.state?.open && q("#tourCard h2")?.textContent === "Ways to start", "it opens the Lot maker");
+          await until(() => tourTarget(tour.steps[tour.i]), "and points at the ways to start");
+          q("#tourEnd").click();
+          await until(() => !window.StudioLots?.state?.open, "ending the tour closes what it opened");
+        }
+      } finally { endTour(false); if (q("#ask").open) q("#ask").close(); window.StudioLots?.close?.(); }
     });
 
     await check("Phase 7: the family story book", async () => {

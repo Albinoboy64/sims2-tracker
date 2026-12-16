@@ -2339,7 +2339,18 @@ const TOURS = {
     {at: "#exportBtn", title: "Export", text: "Above the table: this neighbourhood as an Excel spreadsheet, or the rotation sheet in play order."},
     {go: tourPanel({kind: "settings"}), at: ".set-toc, #dBody", title: "Settings", text: "The list on the left switches between pages, and the search box at the top finds any setting: appearance, comfort, updates, reminders, the phone view, game folders, packs and your data."},
     {go: tourPanel({kind: "settings", section: "setPhone"}), at: "#phoneBox", title: "Phone view", text: "See your neighbourhood on your phone over your home Wi-Fi (read-only, with a private link)."},
-    {go: tourPanel({kind: "settings", section: "setUpd"}), at: "#updBox", title: "Updates", text: "The tracker checks for a new version when it starts. Your notes and history are always kept."}]}};
+    {go: tourPanel({kind: "settings", section: "setUpd"}), at: "#updBox", title: "Updates", text: "The tracker checks for a new version when it starts. Your notes and history are always kept."}]},
+  // (Phase 7) a feature tour: offered after an update past its "version", in Tours only where "need" says it applies.
+  // A step's own "need" drops it where it doesn't. Wording is a first draft, finished with the player's guide.
+  lotmaker: {icon: "building", title: "The Lot maker", about: "Make lots for your game, and check the ones you have", version: "8.00",
+    need: () => !!window.Studio?.lots, steps: [
+    {at: "#lotMakerBtn", title: "The Lot maker", text: "New in Studio's side bar: make a lot for your game, from an empty lot of any size to a whole house."},
+    {go: () => window.Studio.lots({}), at: "#studioLots .mk-kinds", title: "Ways to start", text: "Start from an empty lot, a floor plan picture, a real building on the map, or your own photos and room scans. Each opens the builder, where you draw rooms, walls, floors and roofs."},
+    {at: "#lmPlans", title: "Lots you're making", text: "What you build is kept as you go. Carry on with a lot here later, share it with a friend who has the tracker, or delete it, with Undo."},
+    {at: "#lmMade", title: "In your lot bin", text: "Lots you've put in the game, each with Undo. A lot goes in once that kind has passed a test in the game."},
+    {at: "#lmHealth", title: "Lot check and Lot history", text: "Checks this neighbourhood's own lots for missing custom content, rooms Sims can't reach, busy lots and crashes. A lot's history shows what changed on it across your backups."},
+    {go: () => window.StudioLots?.close(), at: "#mapBtn", title: "From the Map", text: "On the Map, a lot's panel has <b>Check this lot</b> and <b>Lot history</b>, so you can go straight to one lot."}]},
+};
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
@@ -3107,8 +3118,12 @@ let tour = null;
 function startTour(name, steps) {
   endTour(false);
   const t = TOURS[name];
+  if (t?.need && !t.need()) return;   // (Phase 7) a tour for a tool that isn't here
   const view = ccOpen() ? "cc" : mapOpen() ? "map" : $("#statsview").classList.contains("show") ? "stats" : null;
-  tour = {name, steps: steps || t.steps, i: 0, title: t ? t.title : "What's new", before: {panel: panel ? {...panel} : null, view}, back: document.activeElement};
+  const use = (steps || t.steps).filter(s => !s.need || s.need());   // (Phase 7) a step for something that isn't here is left out
+  if (!use.length) return;
+  tour = {name, steps: use, i: 0, title: t ? t.title : "What's new", before: {panel: panel ? {...panel} : null, view, lots: !!window.StudioLots?.state?.open},
+          back: document.activeElement};
   document.body.insertAdjacentHTML("beforeend", `<div class="tour-hole" id="tourHole" aria-hidden="true"></div><div class="tour-block" id="tourBlock"></div>`
     + `<div class="tour-card" id="tourCard" role="dialog" aria-modal="true" aria-labelledby="tourTitle"></div>`);
   document.addEventListener("keydown", tourKeys, true);
@@ -3225,6 +3240,7 @@ function endTour(tidy) {
   window.removeEventListener("resize", tourPlace);
   if (name === "basics") { store.set("toured", true); if (firstRunTour) { firstRunTour = false; setTimeout(offerLive, 500); } }   // (7.66) then, once, the Live link
   if (tidy) {   // close what the tour opened
+    if (!before?.lots && window.StudioLots?.state?.open) window.StudioLots.close();   // (Phase 7) the Lot maker, for its tour
     if (panel) closePanel();
     for (const [view, btn] of [["#ccview", "#ccClose"], ["#mapview", "#mapClose"], ["#statsview", "#statsClose"], ["#treeview", "#treeClose"]])
       if ($(view)?.classList.contains("show")) $(btn)?.click();
@@ -3238,7 +3254,7 @@ function tourMenu() {
   const d = $("#ask");
   if (d.open) d.close();
   d.innerHTML = `<form method="dialog"><h2 id="askTitle">Tours</h2><div class="ask-body"><p class="hint" style="margin-top:0">Short tours that point at each part of the tracker. Use the arrow keys or the buttons; Esc stops.</p>`
-    + `<div class="tour-list">${Object.entries(TOURS).map(([k, t]) => `<button type="button" class="tour-pick" data-tour="${k}"><span class="ic-slot" aria-hidden="true">${ic(t.icon)}</span><span><b>${esc(t.title)}</b><small>${esc(t.about)}</small></span></button>`).join("")}`
+    + `<div class="tour-list">${Object.entries(TOURS).filter(([, t]) => !t.need || t.need()).map(([k, t]) => `<button type="button" class="tour-pick" data-tour="${k}"><span class="ic-slot" aria-hidden="true">${ic(t.icon)}</span><span><b>${esc(t.title)}</b><small>${esc(t.about)}</small></span></button>`).join("")}`
     + `<button type="button" class="tour-pick" data-tour-new><span class="ic-slot" aria-hidden="true">${ic("history")}</span><span><b>What's new in the tracker</b><small>The latest versions' new features</small></span></button></div></div>`
     + `<div class="ask-btns"><button class="btn" id="askNo" type="submit">Close</button></div></form>`;
   d.onclick = e => {
@@ -3258,8 +3274,11 @@ async function whatsNew(since, now, asked) {
   if (!items.length) return;
   const d = $("#ask");
   if (d.open) { if (!asked) return; d.close(); }
-  const steps = items.slice().reverse().flatMap(([, , s]) => s || []).slice(-8)   // at most 8 steps: the newest ones
+  const steps = items.slice().reverse().flatMap(([, , s]) => s || []).filter(s => !s.need || s.need()).slice(-8)   // at most 8 steps: the newest ones
     .map(s => ({...s, title: wnPlain(s.title), text: wnPlain(s.text)}));
+  // (Phase 7) after a big update: the feature tours of the versions it went past, where they apply (newest first)
+  const feats = Object.entries(TOURS).filter(([, t]) => t.version && vCmp(t.version, since) > 0 && vCmp(t.version, now) <= 0 && (!t.need || t.need()))
+    .sort(([, a], [, b]) => vCmp(b.version, a.version)).slice(0, 2);
   // every version skipped (newest first), in a list that scrolls on its own so the buttons stay in view
   const shown = items.slice(0, 300), more = items.length - shown.length;
   d.innerHTML = `<form method="dialog"><h2 id="askTitle">${asked ? "What's new in the tracker" : `What's new in the tracker since version ${esc(since)}`}</h2><div class="ask-body wn-body">`
@@ -3267,11 +3286,17 @@ async function whatsNew(since, now, asked) {
     + shown.map(([v, notes]) => `<h3 class="wn-ver">Version ${esc(v)}</h3><ul class="wn-list">${notes.map(n => `<li>${esc(wnPlain(n))}</li>`).join("")}</ul>`).join("")
     + (more ? `<p class="hint">And ${more} more version${more === 1 ? "" : "s"} before that: see the release notes on GitHub.</p>` : "")
     + `</div><div class="ask-btns"><button class="btn" id="askNo" type="submit">Close</button>`
-    + (steps.length ? `<button class="btn primary" type="button" id="wnTour">Take the tour (${steps.length} step${steps.length === 1 ? "" : "s"})</button>` : "") + `</div></form>`;
+    + (steps.length ? `<button class="btn${feats.length ? "" : " primary"}" type="button" id="wnTour">Take the tour (${steps.length} step${steps.length === 1 ? "" : "s"})</button>` : "")
+    + feats.map(([k, t], i) => `<button class="btn${i ? "" : " primary"}" type="button" data-wn-feature="${k}" title="A short tour of what's new">Tour of ${esc(t.title.replace(/^The /, "the "))}</button>`).join("")
+    + `</div></form>`;
   d.oncancel = null;
-  d.onclick = e => { if (e.target.closest("#wnTour")) { d.close(); startTour("whatsnew", steps); } };
+  d.onclick = e => {
+    if (e.target.closest("#wnTour")) { d.close(); startTour("whatsnew", steps); }
+    const f = e.target.closest("[data-wn-feature]");
+    if (f) { d.close(); startTour(f.dataset.wnFeature); }
+  };
   d.showModal();
-  ($("#wnTour") || $("#askNo")).focus();
+  (d.querySelector("[data-wn-feature]") || $("#wnTour") || $("#askNo")).focus();
 }
 async function whatsNewCheck(version) {
   if (!version) return;
