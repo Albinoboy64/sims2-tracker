@@ -1925,6 +1925,14 @@
         ok(/^From the scan, 4 × 3 m: 14 walls, 1 door, 2 windows and 1 thing; 1 left off \(not in your game's lists, or no room for it\)\. It has more storeys: the ground floor's taken\. Undo takes it off\.$/.test(q("#lmScanSay").textContent), q("#lmScanSay").textContent);
         q("#lmUndoStep").click();
         eq([L.up[0].segs.size, L.things.length], [0, 0], "Undo takes it all off");
+        // several rooms of one home at once: put together as one scan's rooms, in the order picked
+        ok(q("#lmScanFile").multiple, "several scans can be picked");
+        await StudioLots.scanFrom([new File([JSON.stringify({walls: [1], version: 2})], "kitchen.json"), new File([JSON.stringify({rooms: [{walls: [2]}, {walls: [3]}]})], "upstairs.json")]);
+        eq(atob(sent[1].file), JSON.stringify({rooms: [{walls: [1], version: 2}, {walls: [2]}, {walls: [3]}]}), "three rooms sent as one");
+        q("#lmUndoStep").click();
+        sent.length = 0;
+        await StudioLots.scanFrom([new File(["{"], "broken.json"), new File(["{}"], "room.json")]);
+        eq([sent.length, q("#lmScanSay").textContent], [0, "broken.json isn't a room scan saved as JSON."], "a broken one named, nothing sent");
         // (Phase 6 extra) a lot from a friend's game: what this game hasn't got swapped or left off, and said
         const friends = {kind: "home", width: 30, depth: 30, name: "From Sam", description: "",
                          plan: {walls: [[10, 10, 10, 11, "aaaa0001", "ffff0001"]], floors: [[10, 10, "ffff0002"], [11, 10, "bbbb0001"]], roofs: [], roof: "ffff0003",

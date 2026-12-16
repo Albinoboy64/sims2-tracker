@@ -52,10 +52,13 @@ Create parts) fill the window.
   3D index, 3.4 s on the owner's PC; `coverings.nearest`: plain L*a*b* distance), and the page shows those in the
   lot's own lists. `roomscan.py`: RoomPlan's CapturedRoom JSON (or a CapturedStructure's rooms), each surface's
   middle (transform column 3), its own x axis (column 0) and length (dimensions[0]) on the floor (x, z); turned by
-  `building.lined_up`, ends rounded to whole metres, straightened, cut into tile edges; openings take their edge out;
-  doors and windows the edge nearest their middles, windows one a metre; objects their middle's tile and a word
-  (`CATEGORIES`). Transforms are read as 4 columns of 4 or 16 numbers, as Swift may encode either; no real scan has
-  been read yet. `lots_scan` places it like a building (or on the size chosen); the page keeps walls already there,
+  `building.lined_up`, ends rounded to whole metres, straightened, cut into tile edges; openings take out the edges
+  they span (not under `OPENING_LEAST`: a real one was 3 cm); doors and windows the edge nearest their middles, one an
+  edge (rooms of a house list their shared door each), windows one a metre; objects their middle's tile, kept inside,
+  and a word (`CATEGORIES`). Transforms are read as 4 columns of 4 or 16 numbers, as Swift may encode either. Tried on
+  13 real scans (16 Dec 2026, research r20); three are kept in tests/data/roomplan with their MIT licences, Apple's 11
+  rooms of one house among them, put together as one scan's rooms (they share one frame), as the page does when
+  several scans are picked at once. `lots_scan` places it like a building (or on the size chosen); the page keeps walls already there,
   floors the rooms its walls close (`regions`), puts doors and windows on the room's side and things the game has by
   name (`THING_WORDS`), and on a lot from a real building moves it to the outline's corner.
 - **Decor from a photo, stage 6 (part 2)** (Phase 6, 16 Dec; `photoshape.py`, `measured.py` kind "decor", `web/maker.js`

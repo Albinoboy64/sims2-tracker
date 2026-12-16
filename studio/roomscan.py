@@ -5,12 +5,15 @@ CapturedStructure's "rooms" from iOS 17, encoded with Swift's JSONEncoder: array
 "openings" and "objects", each surface or object with "dimensions" [x, y, z] in metres and "transform", a 4 by 4
 matrix, column by column, either as 4 arrays of 4 or as 16 numbers; y is up). Walls run along their own x axis,
 dimensions[0] long; doors, windows and openings sit in them the same way; objects carry a "category" such as
-{"refrigerator": {}}. Not yet checked against a real scan from a phone: every field is checked and anything else
-refused with a plain message.
+{"refrigerator": {}}. Every field is checked and anything else refused with a plain message. Checked against 13
+real scans (16 Dec 2026; three kept in tests/data/roomplan): version 2 scans from iOS 17 carry more fields
+("coreModel", "floors", "sections", "referenceOriginTransform", "confidence", "completedEdges"), which are left
+alone, and Apple's rooms of one house share one frame, so a {"rooms": [...]} of them is one plan.
 
 plan() lays it on the Lot maker's grid as building.py lays an outline: turned so most walls run along the grid
 (building.lined_up), each wall's ends rounded to whole metres and straightened along the grid, in whole tiles from 0;
-doors and windows as the tile edges of their walls nearest their middles; openings leave their walls out; objects at
+doors and windows as the tile edges of their walls nearest their middles; openings leave out the edges they span
+(those under OPENING_LEAST wide aren't openings: a real scan had one of 3 cm, which took a wall tile); objects at
 their middles' tiles, with a plain word for each. Only the lowest storey is taken. Standard library only."""
 import json
 import math
@@ -20,6 +23,7 @@ from studio import building
 MAX_BYTES = 10_000_000
 MOST = 500                   # surfaces and objects of each kind
 SPREAD = 100.0               # metres from the scan's start
+OPENING_LEAST = 0.5          # metres: narrower "openings" are left as wall
 CATEGORIES = {               # (RoomPlan's object categories, as words for the player and for finding the game's things)
     "bathtub": "bath", "bed": "bed", "chair": "chair", "dishwasher": "dishwasher", "fireplace": "fireplace",
     "oven": "oven", "refrigerator": "fridge", "sink": "sink", "sofa": "sofa", "stairs": "stairs", "storage": "storage",
@@ -137,19 +141,32 @@ def plan(scan):
         x, y = turn(flat(p["at"]))
         best = min(units, key=lambda u: math.hypot(u[0] + (u[2] == "h") * 0.5 - x, u[1] + (u[2] == "v") * 0.5 - y))
         return [best[0], best[1], best[2], max(1, round(p["size"][0]))]
-    gaps = {tuple(edge(p)[:3]) for p in on("openings")}
-    units -= gaps
+    for p in on("openings"):
+        if p["size"][0] < OPENING_LEAST:
+            continue
+        bx, by, o, n = edge(p)
+        x, y = turn(flat(p["at"]))
+        start = round((x if o == "h" else y) - n / 2)   # (the n edges along its wall centred on its middle)
+        units -= {(k, by, "h") if o == "h" else (bx, k, "v") for k in range(start, start + n)}
     xs = [u[0] for u in units] + [u[0] + (u[2] == "h") for u in units]
     ys = [u[1] for u in units] + [u[1] + (u[2] == "v") for u in units]
     x0, y0 = min(xs), min(ys)
     shift = lambda e: [e[0] - x0, e[1] - y0, *e[2:]]
+    w, d = max(xs) - x0, max(ys) - y0
     objects = []
-    for p in on("objects"):
+    for p in on("objects"):   # (kept inside: a sofa against a wall can round to the tile past it)
         x, y = turn(flat(p["at"]))
-        objects.append([math.floor(x) - x0, math.floor(y) - y0, _word(p["category"])])
-    return {"walls": sorted(shift(u) for u in units), "doors": [shift(edge(p)) for p in on("doors")],
-            "windows": [shift(edge(p)) for p in on("windows")], "objects": objects,
-            "across": [max(xs) - x0, max(ys) - y0], "lined_up": round(a, 1),
+        objects.append([min(max(math.floor(x) - x0, 0), max(w - 1, 0)), min(max(math.floor(y) - y0, 0), max(d - 1, 0)), _word(p["category"])])
+
+    def once(parts):   # (rooms of one house list the door between them in each: one door an edge, the widest)
+        got = {}
+        for e in (shift(edge(p)) for p in parts):
+            k = tuple(e[:3])
+            if k not in got or e[3] > got[k][3]:
+                got[k] = e
+        return list(got.values())
+    return {"walls": sorted(shift(u) for u in units), "doors": once(on("doors")), "windows": once(on("windows")), "objects": objects,
+            "across": [w, d], "lined_up": round(a, 1),
             "storeys": len({p["story"] for p in scan["walls"]})}
 
 

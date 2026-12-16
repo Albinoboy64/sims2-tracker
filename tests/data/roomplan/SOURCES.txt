@@ -1,0 +1,17 @@
+Samples for tests/test_roomscan.py: real room scans from Apple's RoomPlan (an iPhone or iPad with LiDAR), each a
+CapturedRoom saved as JSON. Downloaded on 16 Dec 2026 through the GitHub API at the commits below; each file's git blob
+hash matched GitHub's. The only change is that each room's "coreModel" (an opaque base64 blob the Lot maker never
+reads) is taken out and the JSON written compactly. All three are under the MIT licence, kept beside them.
+
+- real_openplan3d_living_room.json: one living room, 4 walls, 2 doors, 2 windows, 5 objects.
+  From https://github.com/laanlabs/openPlan3D, commit 789bc2f7c18ee8056c640f715f821bb042e0dcd9,
+  static/test-roomplan.json. Copyright (c) 2026 theLodgeStudio, MIT (LICENSE-openplan3d.txt).
+- real_heyday_two_walls.json: a scan stopped after 2 walls.
+  From https://github.com/edwardzke/heyday, commit eed4bef07106c59fee4bd7c013e944853e24a171,
+  backend/media/scans/2e76eb85-6f68-41ff-9b91-08edf1b3c380/88f9d0e837db4c418797e4200058ed28.json.
+  Copyright (c) 2025 Edward Ke, MIT (LICENSE-heyday.txt).
+- real_apple_myhome_11_rooms.json: Apple's 11 rooms of one house (two bathrooms, four bedrooms, a dining room, two
+  hallways, a kitchen and a living room, in that order), which share one frame, put together as {"rooms": [...]}.
+  From Apple's WWDC23 sample code "Merging multiple scans into a single structure", RoomPlanMultiscanMerging/MyHome/
+  <Room>/capturedRoom.json, as copied at https://github.com/gromb57/ios-wwdc23__MergingMultipleScansIntoASingleStructure,
+  commit cc5cb5fa1cd177b626a774f4b79846bc2fb00cb0. Copyright (c) 2023 Apple Inc., MIT wording (LICENSE-apple.txt).

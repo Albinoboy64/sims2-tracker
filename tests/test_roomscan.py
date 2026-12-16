@@ -1,6 +1,6 @@
-"""(Phase 6 stage 7) A phone's room scan (Apple RoomPlan's JSON) on the Lot maker's grid (studio/roomscan.py). The
+"""(Phase 6 stage 7) A phone's room scan (Apple RoomPlan's JSON) on the Lot maker's grid (studio/roomscan.py). Most
 scans here are made up in RoomPlan's layout: a 4 by 3 m room, turned 20 degrees, with a door, a window, an opening
-and a fridge; no real scan from a phone yet."""
+and a fridge. Three real ones are in tests/data/roomplan (see SOURCES.txt there)."""
 import json
 import math
 import os
@@ -14,6 +14,7 @@ try:
 except ImportError:   # (a copy without Studio)
     roomscan = None
 
+DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "roomplan")
 SIZES = [{"kind": "home", "width": w, "depth": d} for w in (20, 30, 40) for d in (20, 30, 40)]
 
 
@@ -69,6 +70,38 @@ class RoomScan(unittest.TestCase):
         self.assertTrue(all(10 <= w[0] <= 20 and 10 <= w[1] <= 20 for w in got["walls"]))
         moved = roomscan.proposal(roomscan.read(room()), SIZES, ground=lambda s: {(x0, y0)} if s["width"] == 30 and s["depth"] == 30 else set())
         self.assertNotEqual(moved["at"], got["at"], "off sloping ground")
+
+    def test_openings(self):
+        """An opening leaves out every tile edge it spans, and one under half a metre (a real scan had 3 cm) none;
+        a door listed by two rooms is one door."""
+        top = {(x, 3, "h") for x in range(4)}
+        for width, gone in ((2.0, {(1, 3, "h"), (2, 3, "h")}), (0.03, set()), (1.0, {(2, 3, "h")})):
+            got = roomscan.plan(roomscan.read(room(openings=[part(2.5 if width == 1.0 else 2, 3, width, 180, 2.0)])))
+            self.assertEqual(top - {tuple(w) for w in got["walls"]}, gone, "an opening %s m wide" % width)
+        door = part(1.5, 0, 0.9, 0, 2.0, category={"door": {"isOpen": False}})
+        self.assertEqual(roomscan.plan(roomscan.read(room(doors=[door, door, dict(door, dimensions=[1.8, 2.0, 0.1])])))["doors"], [[1, 0, "h", 2]])
+
+    def test_real_scans(self):
+        """Real scans from phones: a living room, a scan stopped after two walls, and Apple's 11 rooms of one house
+        put together (they share one frame). iOS 17's extra fields are left alone."""
+        def load(name):
+            with open(os.path.join(DATA, name), "rb") as f:
+                return roomscan.read(f.read())
+        living = roomscan.plan(load("real_openplan3d_living_room.json"))
+        self.assertEqual((living["across"], len(living["doors"]), len(living["windows"]), living["storeys"]), ([4, 4], 2, 2, 1))
+        self.assertEqual(sorted(o[2] for o in living["objects"]), ["chair", "sofa", "storage", "table", "table"])
+        self.assertTrue(all(0 <= o[0] < 4 and 0 <= o[1] < 4 for o in living["objects"]), "things inside, the sofa by the wall too")
+        self.assertEqual(roomscan.proposal(load("real_openplan3d_living_room.json"), SIZES)["template"], [30, 30])
+        two = roomscan.plan(load("real_heyday_two_walls.json"))
+        self.assertEqual((len(two["walls"]), len(two["doors"])), (3, 1))
+        house = load("real_apple_myhome_11_rooms.json")
+        with open(os.path.join(DATA, "real_apple_myhome_11_rooms.json"), encoding="utf-8") as f:
+            self.assertEqual(len(house["walls"]), sum(len(r["walls"]) for r in json.load(f)["rooms"]), "every room's walls")
+        self.assertIn(0.03, [round(o["size"][0], 2) for o in house["openings"]])
+        got = roomscan.plan(house)
+        self.assertEqual((got["across"], len(got["doors"]), len(got["windows"]), len(got["objects"])), ([17, 19], 24, 11, 82))
+        self.assertEqual(len({tuple(d[:3]) for d in got["doors"]}), len(got["doors"]), "each shared door once")
+        self.assertEqual(roomscan.proposal(house, SIZES)["template"], [40, 40])
 
     def test_refused(self):
         for data, why in ((b"{", "isn't a room scan saved as JSON"), (b"[]", "knows"), (json.dumps({"walls": []}).encode(), "no walls"),

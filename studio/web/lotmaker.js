@@ -295,8 +295,8 @@
       + `<label class="lm-field">Roof <select id="lmRoof"><option value="">The game's own</option>${L.roofCovers.map(r => `<option value="${r.guid}"${r.guid === L.roof ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
       + say("From your game's catalogue. New rooms, walls and floors use these, and Paint puts them on a whole room. The game keeps one roof covering for the whole lot.")
       + `<h4>From a photo of a room</h4><div id="lmRoomPick">${roomBox()}</div>`
-      + `<h4>From a room scan</h4><div id="lmScan"><button type="button" class="btn small" id="lmScanOpen"${L.busy ? " disabled" : ""}>Open a room scan…</button><input type="file" id="lmScanFile" accept=".json,application/json" hidden>`
-      + (L.scanSay ? `<p class="hint" role="status" id="lmScanSay">${esc(L.scanSay)}</p>` : say("A room scanned with a phone, such as an iPhone's RoomPlan scan saved as JSON. Its walls, doors and windows go on the ground floor."))
+      + `<h4>From a room scan</h4><div id="lmScan"><button type="button" class="btn small" id="lmScanOpen"${L.busy ? " disabled" : ""}>Open a room scan…</button><input type="file" id="lmScanFile" accept=".json,application/json" multiple hidden>`
+      + (L.scanSay ? `<p class="hint" role="status" id="lmScanSay">${esc(L.scanSay)}</p>` : say("A room scanned with a phone, such as an iPhone's RoomPlan scan saved as JSON. Its walls, doors and windows go on the ground floor. Pick several rooms of one home to put them together."))
       + `</div>`
       + `<h4>Floor plan picture</h4><div id="lmGuide">${guideText()}</div>`
       + `</aside>`
@@ -789,6 +789,17 @@
                        bed: /\bbed\b/i, sofa: /sofa|couch|loveseat/i, chair: /chair/i, table: /table/i, television: /\btv\b|television/i,
                        dishwasher: /dishwasher/i, fireplace: /fireplace/i, storage: /dresser|bookcase|shel/i};
   async function scanFrom(f) {
+    if (Array.isArray(f) && f.length === 1) f = f[0];
+    if (Array.isArray(f)) {   // (rooms of one home, scanned one by one: RoomPlan keeps them in one frame, so put together)
+      if (f.reduce((n, x) => n + x.size, 0) > 10e6) { L.scanSay = "Those room scans are too big together."; return draw(); }
+      const rooms = [];
+      for (const x of f) {
+        let j;
+        try { j = JSON.parse(await x.text()); } catch (e) { L.scanSay = `${x.name} isn't a room scan saved as JSON.`; return draw(); }
+        if (j && Array.isArray(j.rooms)) rooms.push(...j.rooms); else rooms.push(j);
+      }
+      f = new File([JSON.stringify({rooms})], "rooms.json", {type: "application/json"});
+    }
     if (f.size > 10e6) { L.scanSay = "That room scan is too big."; return draw(); }
     const file = await new Promise(done => { const rd = new FileReader(); rd.onload = () => done(String(rd.result).split(",")[1] || ""); rd.onerror = () => done(null); rd.readAsDataURL(f); });
     if (file === null) { L.scanSay = "Couldn't read that file."; return draw(); }
@@ -1565,7 +1576,7 @@
       if (id === "lmGuideFile") { const f = e.target.files?.[0]; if (f) guideFrom(f); return; }
       if (id === "lmFacWindow" || id === "lmFacDoor") { F[id === "lmFacWindow" ? "window" : "door"] = e.target.value; return; }
       if (id === "lmFacFile") { const f = e.target.files?.[0]; if (f) facadeFrom(f); return; }
-      if (id === "lmScanFile") { const f = e.target.files?.[0]; if (f) scanFrom(f); return; }
+      if (id === "lmScanFile") { const fs = [...(e.target.files || [])]; if (fs.length) scanFrom(fs); e.target.value = ""; return; }
       if (id === "lmRoomFile") {
         const f = e.target.files?.[0];
         if (!f) return;

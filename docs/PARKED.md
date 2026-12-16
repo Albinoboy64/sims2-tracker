@@ -26,6 +26,8 @@ Everything waiting here went out in 7.84 to 7.99 (16 Dec 2026).
 - A family and their home: in the Lot maker, photo Sims put in with the lot all at once (the lot bin and SavedSims,
   all or nothing, one Undo for all), then the game's steps to place it, make the family and move them in. (Phase 6
   extra; switched off with Put in the lot bin until its sitting)
+- From a room scan: pick several rooms of one home at once and they're put together; doors two rooms share come in
+  once, and tiny gaps a phone takes for openings stay wall. Tried on 13 real scans. (Phase 6 extra)
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
