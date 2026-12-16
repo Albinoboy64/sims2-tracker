@@ -3604,7 +3604,7 @@ class StudioRoutes(TempCase):
                      {"kind": "hair", "key": "2c17b74a:00000001", "recipe": {"textures": ["keep"] * 17}},
                      {"kind": "hair", "key": "2c17b74a:00000001", "recipe": {"textures": [], "more": 1}}):
             self.assertEqual(self.req("POST", "/api/studio/make/preview", dict(body, hood="x"))[0], 400, body)
-        self.assertEqual(self.req("GET", "/api/studio/make/items.json?hood=x&kind=walls")[0], 400)
+        self.assertEqual(self.req("GET", "/api/studio/make/items.json?hood=x&kind=nothing")[0], 400)   # (an unknown kind)
         self.assertIn("aren't read yet", self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "hair", "key": "2c17b74a:00000001"})[1]["error"])
         game = os.path.join(self.data, "maker game")
         os.makedirs(os.path.join(game, "Downloads"))
@@ -3770,6 +3770,70 @@ class StudioRoutes(TempCase):
             self.assertIn("skin tones wait for their test in the game", self.req("POST", "/api/studio/make", tone)[1]["error"])
             self.assertFalse(os.path.isdir(os.path.join(game, "Downloads", dbpf_write.FOLDER)) and os.listdir(os.path.join(game, "Downloads", dbpf_write.FOLDER)))
             self.assertFalse(studio.SKINS_IN_GAME)
+
+    def test_make_walls_routes(self):
+        """(Phase 6 extra) walls and floors in Make for the game: the game's listed, planned with their sizes and price,
+        shown, checked with a GUID nothing has, and never put in the game before their test in it (COVERINGS_IN_GAME);
+        bad sizes, prices and keys refused."""
+        import test_coverings as tc
+        from studio import dbpf_write
+        game = os.path.join(self.data, "walls game")
+        os.makedirs(os.path.join(game, "Downloads"))
+        planner = mock.Mock(status=lambda: "ready", game_faces=lambda: object(), _tid=lambda kind, name: "%s-%s" % (kind, name))
+        made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g6"), lambda: False)
+        with mock.patch.object(server.Handler, "_get_planner", lambda h: planner), \
+                mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", made)), \
+                mock.patch.object(studio, "_covering_source", lambda planner, install: tc.FakeGame()), \
+                mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: tc.world()), \
+                mock.patch.object(studio, "_game_running", lambda: False):
+            got = self.req("GET", "/api/studio/make/items.json?hood=x&kind=walls")[1]
+            self.assertEqual(sorted(x["what"] for x in got["items"]), ["floor", "wall"], got)
+            wall = "%08x" % tc.WALL
+            got = self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "walls", "key": wall})[1]
+            self.assertEqual((got["what"], got["tested"], got["sizes"], got["cost"]), ("wall", False, [[256, 512], [512, 1024]], 3), got)
+            ask = {"hood": "x", "kind": "walls", "key": wall, "recipe": "#966450", "name": "Kitchen cream", "cost": 7, "description": "Warm."}
+            got = self.req("POST", "/api/studio/make/preview", dict(ask, tsize=[512, 1024]))[1]
+            self.assertEqual([p["index"] for p in got["pictures"]], [0], got)
+            got = self.req("POST", "/api/studio/make/check", ask)[1]
+            self.assertTrue(got["ok"], got)
+            self.assertEqual(got["kinds"], {"TXTR": 1, "TXMT": 1, "COVER": 1, "STR#": 1})
+            for bad in ({"tsize": [256, 256]}, {"cost": 0}, {"cost": 501}, {"description": "Caf\u00e9"}):
+                got = self.req("POST", "/api/studio/make/check", dict(ask, **bad))[1]
+                self.assertIn("error", got, bad)
+            self.assertEqual(self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "walls", "key": "../wall"})[0], 400)
+            self.assertIn("walls and floors wait for their test in the game", self.req("POST", "/api/studio/make", ask)[1]["error"])
+            self.assertFalse(os.path.isdir(os.path.join(game, "Downloads", dbpf_write.FOLDER)) and os.listdir(os.path.join(game, "Downloads", dbpf_write.FOLDER)))
+            self.assertFalse(studio.COVERINGS_IN_GAME)
+
+    def test_make_paintings_routes(self):
+        """(Phase 6 extra) paintings: furniture's list kept to the game's paintings (only=paintings) under their own
+        names, and a painting's plan saying where its picture is and which way up; other furniture as before."""
+        import test_furniture as tf
+        from studio import furniture
+        game = os.path.join(self.data, "paint game")
+        os.makedirs(os.path.join(game, "Downloads"))
+        planner = mock.Mock(status=lambda: "ready", game_faces=lambda: object(), _tid=lambda kind, name: "%s-%s" % (kind, name))
+
+        class Source(tf.PaintingGame):
+            def models(self):
+                return ["sofatest_cres", "chairtest_cres"]
+
+            def records(self, model):
+                return super().records("sofatest_cres" if model == "chairtest_cres" else model)
+        src = Source(tf.UPRIGHT)
+        with mock.patch.object(server.Handler, "_get_planner", lambda h: planner), \
+                mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", None)), \
+                mock.patch.object(studio, "_furniture_source", lambda planner, install: src), \
+                mock.patch.dict(furniture.PAINTINGS, {"sofatest_cres": ("fabric", "Test painting")}):
+            every = self.req("GET", "/api/studio/make/items.json?hood=x&kind=furniture")[1]
+            self.assertEqual(sorted((x["key"], x["what"]) for x in every["items"]), [("chairtest_cres", "furniture"), ("sofatest_cres", "furniture")])
+            got = self.req("GET", "/api/studio/make/items.json?hood=x&kind=furniture&only=paintings")[1]
+            self.assertEqual([(x["key"], x["label"], x["what"]) for x in got["items"]], [("sofatest_cres", "Test painting", "painting")], got)
+            got = self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "furniture", "key": "sofatest_cres"})[1]
+            self.assertEqual(got["painting"], {"part": 0, "box": [0.25, 0.0, 0.75, 1.0], "turn": 0, "mirror": False}, got)
+            got = self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "furniture", "key": "chairtest_cres"})[1]
+            self.assertNotIn("painting", got)
+            self.assertEqual(len(got["textures"]), 2)
 
     def test_photo_sims_wearing_a_downloads_file(self):
         """(Phase 5, P8) before Set aside: the photo Sims whose hairstyle or clothes come from these Downloads files;

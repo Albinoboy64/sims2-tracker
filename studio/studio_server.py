@@ -8858,9 +8858,9 @@ def recolour_out_of_game(h, sc, body):
 # One screen for everything Studio makes for the game (docs/CONTENT_MAKER_PROPOSAL.md, studio/web/maker.js): hair and
 # clothes colours (recolour.py) and furniture colours (furniture.py), each painted by a recipe (paint.py), shown on a
 # stand-in Sim or the piece itself, checked and put in the game through MadeFolder.save as the 0.77 recolours are.
-MAKE_KINDS = ("hair", "clothes", "furniture", "makeup", "eyes", "accessories", "skins", "hairstyles")
+MAKE_KINDS = ("hair", "clothes", "furniture", "makeup", "eyes", "accessories", "skins", "hairstyles", "walls")
 SHARED_TRIES = 9   # (phase 4.3: names a shared made item may try before it gives up rather than clash)
-MADE_KINDS = ("recolour", "furniture", "makeup", "eyes", "skin", "hairstyle")   # (the records the made list shows and its Undo takes)
+MADE_KINDS = ("recolour", "furniture", "makeup", "eyes", "skin", "hairstyle", "covering")   # (the records the made list shows and its Undo takes)
 ACCESSORIES_IN_GAME = False   # (Phase 4b: glasses and jewellery colours, shown and checked, saved only after their
 #                               Legacy copy test, as cc_check.AWAITING_GAME_TEST also holds them back)
 SKINS_IN_GAME = False   # (Phase 4b group 3: skin tones, shown and checked, saved only after their Legacy copy test
@@ -8871,6 +8871,10 @@ HAIRSTYLES_IN_GAME = False   # (Phase 4b group 4: hairstyles made to a photo, sh
 #                              their models and mesh nodes)
 HAIRSTYLE_TURN = (0.35, 0.6)   # (a kept outline under the first turn is the face-on one; from the second, the side one)
 OVERLAY_KINDS = ("makeup", "eyes")   # (the kinds studio/makeup.py makes: make-up, brows and beards; eye colours)
+COVERINGS_IN_GAME = False   # (Phase 6 extra: walls and floors, shown and checked, saved only after their Legacy copy
+#                             test (Phase 6's sitting: listed in Build mode, priced, drawn, picture made), as cc_check
+#                             holds them back too)
+COVER_KEY = re.compile(r"[0-9a-f]{8}")   # (a game wall or floor to start from: its catalogue GUID)
 FURNITURE_IN_GAME = True   # (furniture colours: their in-game test passed on 12 Dec 2026, a checked club sofa in Buy mode)
 MAKEUP_IN_GAME = True      # (stage 2: make-up, brows and facial hair passed their in-game test on 12 Dec 2026, listed in
 #                            Create-a-Sim and drawn right; switched on at the owner's yes)
@@ -8934,6 +8938,43 @@ def _clothes_label(name):
     return text[:1].upper() + text[1:]
 
 
+def _painting_of(src, model):
+    """(Phase 6) {"painting": furniture.picture_box's} for one of the game's paintings a photo can go in
+    (furniture.PAINTINGS): its picture part, where that is in its texture and which way up; {} for other furniture."""
+    from studio import furniture
+    if model not in furniture.PAINTINGS:
+        return {}
+    got = furniture.picture_box(src, model)
+    if got is None:   # (its meshes not found: the whole texture, upright)
+        k = next((i for i, p in enumerate(furniture.parts(src, model)) if p["subset"] == furniture.PAINTINGS[model][0]), 0)
+        got = {"part": k, "box": [0, 0, 1, 1], "turn": 0, "mirror": False}
+    return {"painting": got}
+
+
+def _covering_source(planner, install):
+    """(Phase 6) coverings.GameSource for the 3D files' index and the game's Catalog packages, kept as
+    _furniture_source keeps its own."""
+    from studio import coverings
+    with _lock:
+        got = getattr(planner, "_s2t_coverings", None)
+        if got and got[0] is planner.install.idx and got[1] == install:
+            return got[2]
+    src = coverings.GameSource(planner, coverings.catalogue_files(install))
+    with _lock:
+        planner._s2t_coverings = (planner.install.idx, install, src)
+    return src
+
+
+def _covering_size(body):
+    """A wall or floor's texture size from a request ("tsize": "size" is the preview's): None (the kind's first) or [width, height]; Bad for anything else."""
+    v = body.get("tsize")
+    if v is None:
+        return None
+    if not isinstance(v, list) or len(v) != 2 or not all(type(x) is int for x in v):
+        raise Bad("bad request")
+    return tuple(v)
+
+
 def _furniture_source(planner, install):
     """furniture.GameSource for the 3D files' index and this install's Catalog packages, kept on the planner while
     both are the same (as _recolour_source)."""
@@ -8983,8 +9024,8 @@ gem tortoiseshell tortoise jade ruby diamond lens lenses""".split()), key=len, r
 def _accessory_error():
     """(Phase 4b) The errors glasses, jewellery, (group 3) skin tones and (group 4) hairstyles give, for an except
     clause."""
-    from studio import accessories, hairstyles, skins
-    return (accessories.AccessoryError, skins.SkinError, hairstyles.HairstyleError)
+    from studio import accessories, coverings, hairstyles, skins
+    return (accessories.AccessoryError, skins.SkinError, hairstyles.HairstyleError, coverings.CoveringError)
 
 
 def _hair_source(planner, install):
@@ -9185,7 +9226,7 @@ def _make_target(kind, body):
 def _make_args(body):
     """(kind, key or model) from a request; Bad if they aren't one."""
     kind, key = body.get("kind"), body.get("key")
-    if kind not in MAKE_KINDS or not isinstance(key, str) or not (MODEL_NAME if kind == "furniture" else SKIN_KEY if kind == "skins" else PART_KEY).fullmatch(key):
+    if kind not in MAKE_KINDS or not isinstance(key, str) or not (MODEL_NAME if kind == "furniture" else SKIN_KEY if kind == "skins" else COVER_KEY if kind == "walls" else PART_KEY).fullmatch(key):
         raise Bad("bad request")
     return kind, key
 
@@ -9322,6 +9363,11 @@ def make_items(h, sc, qs):
                     continue
                 out.append({"key": fam, "label": name or "Skin tone", "who": "everyone", "file": "", "what": "skin tone",
                             "name": name, "colour": colour})
+        elif kind == "walls":   # (Phase 6: the game's walls and floors, to start from)
+            from studio import coverings
+            for k, props in _covering_source(planner, install).items().items():
+                out.append({"key": k, "label": str(props.get("name") or props.get("material")), "who": "", "file": "",
+                            "what": coverings.kind_of(props), "name": str(props.get("material", ""))})
         elif kind == "accessories":   # (Phase 4b: the game's glasses and jewellery)
             from studio import accessories
             for k, (_, props, _) in _accessory_source(planner, install).makeable().items():
@@ -9347,9 +9393,14 @@ def make_items(h, sc, qs):
                 if MODEL_NAME.fullmatch(model) and furniture.parts(src, model):
                     out.append({"key": model, "label": _words(model[:-len("_cres")]), "who": "", "file": "", "what": "furniture", "name": model})
         if kind != "skins":   # (skins keep the game's order, lightest first)
-            out.sort(key=lambda x: (bool(x["file"]), x["what"] if kind in OVERLAY_KINDS + ("accessories",) else "", x["label"].lower(), x["who"]))
+            out.sort(key=lambda x: (bool(x["file"]), x["what"] if kind in OVERLAY_KINDS + ("accessories", "walls") else "", x["label"].lower(), x["who"]))
         cache[kind] = out
-    items = [x for x in cache[kind] if not find or any(find in x[f].lower() for f in ("label", "file", "name", "who"))]
+    pool = cache[kind]
+    if kind == "furniture" and qs.get("only", [""])[0] == "paintings":   # (Phase 6: the paintings a photo can go in)
+        from studio import furniture
+        pool = sorted(({**x, "label": furniture.PAINTINGS[x["key"]][1], "what": "painting"} for x in pool
+                       if x["key"] in furniture.PAINTINGS), key=lambda x: x["label"].lower())
+    items = [x for x in pool if not find or any(find in x[f].lower() for f in ("label", "file", "name", "who"))]
     return {"items": items[:MAKE_LIST_MAX], "total": len(items)}
 
 
@@ -9390,6 +9441,15 @@ def make_plan(h, sc, body):
         return {"kind": kind, "what": "skin tone", "sex": "f", "ages": ["Baby", "Toddler", "Child", "Teen", "Adult", "Elder"],
                 "textures": [{"label": "skin", "tids": [], "size": _size_of(ssrc, pl["face"])}], "parts": len(pl["parts"]),
                 "tested": SKINS_IN_GAME, "from": pl["name"]}
+    if kind == "walls":   # (Phase 6: a wall or floor, its texture at the size the player picks)
+        from studio import coverings
+        try:
+            pl = coverings.plan(_covering_source(planner, install), key, _covering_size(body))
+        except coverings.CoveringError as e:
+            return {"error": "Couldn't start from that: %s." % e}
+        return {"kind": kind, "what": pl["what"], "ages": [], "parts": 1, "tested": COVERINGS_IN_GAME, "flat": pl["what"],
+                "textures": [{"label": pl["what"], "tids": [], "size": pl["size"]}], "sizes": pl["sizes"],
+                "cost": pl["cost"], "subsort": pl["subsort"], "from": pl["label"]}
     if kind == "accessories":   # (Phase 4b)
         from studio import accessories
         asrc = _accessory_source(planner, install)
@@ -9425,7 +9485,8 @@ def make_plan(h, sc, body):
             return {"kind": kind, "what": "furniture", "tested": FURNITURE_IN_GAME,
                     "textures": [{"label": _words(p["subset"]), "subset": p["subset"], "tids": [], "size": _size_of(fsrc, p["texture"]),
                                   "colours": [[c, _colour_name(c, key[:-len("_cres")], p["subset"])] for c in p["colours"]],
-                                  "default": p["default"]} for p in pl["parts"]]}
+                                  "default": p["default"]} for p in pl["parts"]],
+                    **_painting_of(fsrc, key)}
         src = _recolour_source(planner, install)
         pl = recolour.plan(src, key)
     except (recolour.RecolourError, furniture.FurnitureError) as e:
@@ -9600,6 +9661,9 @@ def make_preview(h, sc, body):
             colour = _skin_colour(target)
             pics, tone = skins.previews(ssrc, key, colour, size), None
             extra = {"genetic": skins.genetic_on_scale(ssrc, colour)}
+        elif kind == "walls":   # (Phase 6)
+            from studio import coverings
+            pics, tone = [(0, coverings.previews(_covering_source(planner, install), key, target, _covering_size(body), size))], None
         elif kind == "furniture":
             pics = [(k, pic) for k, _, pic in furniture.previews(_furniture_source(planner, install), key, target, body.get("starts") or None, size)]
             tone = None
@@ -9656,6 +9720,18 @@ def _make_resources(planner, install, kind, key, target, title, body, small):
     if kind == "furniture":
         res = furniture.make(_furniture_source(planner, install), key, target, title, body.get("starts") or None, small=small)
         return res, "furniture", "furniture", "the furniture colour “%s”" % title
+    if kind == "walls":   # (Phase 6: always DXT1; a GUID no covering or object in the game or Downloads has)
+        from studio import coverings
+        world = body.get("_world")
+        taken = (world.covering_guids | world.object_guids) if world is not None else set()
+        cost = body.get("cost")
+        if cost is not None and type(cost) is not int:
+            raise coverings.CoveringError("its price must be a whole number")
+        desc = body.get("description")
+        res = coverings.make(_covering_source(planner, install), key, target, title, taken, _covering_size(body), cost,
+                             desc if isinstance(desc, str) else "", clash=world.clash if world is not None else None)
+        res["parts"] = 1
+        return res, "covering", res["what"], "the %s “%s”" % (res["what"], title)
     res = recolour.make(_recolour_source(planner, install), key, target, title, small=small)
     word = RECOLOUR_KINDS.get(res["kind"], "outfit")
     return res, "recolour", word, "the %s recolour “%s”" % (word, title)
@@ -9664,7 +9740,7 @@ def _make_resources(planner, install, kind, key, target, title, body, small):
 def _make_title(body, kind):
     name = body.get("name")
     title = re.sub(r"[^A-Za-z0-9 _-]+", " ", name if isinstance(name, str) else "")
-    return re.sub(r" {2,}", " ", title).strip()[:40].strip() or {"furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour", "accessories": "Accessory colour", "skins": "Skin tone", "hairstyles": "Hairstyle"}.get(kind, "Recolour")
+    return re.sub(r" {2,}", " ", title).strip()[:40].strip() or {"walls": "Wall or floor", "furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour", "accessories": "Accessory colour", "skins": "Skin tone", "hairstyles": "Hairstyle"}.get(kind, "Recolour")
 
 
 def make_check(h, sc, body):
@@ -9682,12 +9758,14 @@ def make_check(h, sc, body):
     if isinstance(got, dict):
         return got
     planner, install, made = got
+    world = _saved_sim_world(install, made.downloads)
+    if kind == "walls":
+        body["_world"] = world   # (Phase 6: the GUIDs a made wall or floor mustn't take)
     try:
         res, rkind, _, _ = _make_resources(planner, install, kind, key, target, _make_title(body, kind), body, small)
     except (recolour.RecolourError, furniture.FurnitureError, makeup.MakeupError) + _accessory_error() as e:
         return {"error": "Couldn't check it: %s." % e}
     raw = dbpf_write.package_bytes(res["resources"])
-    world = _saved_sim_world(install, made.downloads)
     world.add_copied(res.get("copied", ()))   # (Phase 4b group 4: the game's own models and mesh nodes it copies)
     rep = cc_check.check(raw, world)
     kinds = {}
@@ -9763,6 +9841,8 @@ def make_into_game(h, sc, body, shared=None):
         return {"error": "Couldn't put it in the game: glasses and jewellery wait for their test in the game first."}
     if kind == "skins" and not SKINS_IN_GAME:
         return {"error": "Couldn't put it in the game: skin tones wait for their test in the game first."}
+    if kind == "walls" and not COVERINGS_IN_GAME:
+        return {"error": "Couldn't put it in the game: walls and floors wait for their test in the game first."}
     got = _make_ready(h, sc, body.get("hood", ""), "put it in the game")
     if isinstance(got, dict):
         return got
@@ -9773,7 +9853,9 @@ def make_into_game(h, sc, body, shared=None):
         have = made.manifest()["made"]
     except dbpf_write.Refused as e:
         return {"error": str(e)}
-    world = _saved_sim_world(install, made.downloads) if shared is not None else None
+    world = _saved_sim_world(install, made.downloads) if shared is not None or kind == "walls" else None
+    if kind == "walls":
+        body["_world"] = world
     base_title = title
     for attempt in range(1, (SHARED_TRIES if shared is not None else 1) + 1):
         if attempt > 1:
@@ -9813,7 +9895,8 @@ def make_into_game(h, sc, body, shared=None):
         return {"error": str(e)}
     from studio import sharing   # (phase 4.3: what it was made from, so it can be shared and made again)
     sharing.keep_recipe(os.path.dirname(made.home), rec["sha256"], {"kind": kind, "key": key, "recipe": body.get("recipe"), "name": title,
-                                                                    "small": small, **({"starts": body["starts"]} if body.get("starts") else {})})
+                                                                    "small": small, **({"starts": body["starts"]} if body.get("starts") else {}),
+                                                                    **{k: body[k] for k in ("tsize", "cost", "description") if kind == "walls" and body.get(k) is not None}})
     return {"file": rec["file"], "kind": rkind, "tone": res.get("hairtone"), "parts": res["parts"], "size": len(raw),
             "needs": len(rec.get("needs_downloads") or []), "family": res.get("family", ""),   # (13 Dec 2026: a photo Sim can then wear it)
             "replaced_by": replaced}

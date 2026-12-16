@@ -1238,6 +1238,15 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   checked, but can't be put in the game until they've been tested in it. Metal
   rings and studs coloured only by their shine aren't offered.
 
+- **Walls and floors in Make for the game:** new ones are made and checked, but
+  can't be put in the game until they've been tested in it.
+
+- **Paintings in Make for the game:** a photo goes only in the game's flat
+  paintings, posters and tapestries (28 of them). Masks, fish reliefs and other
+  shaped pieces keep their own pictures, though Furniture colours can still
+  recolour them. All but one come with expansion or stuff packs; the base game's
+  is the Central Asian wall tapestry.
+
 - **New custom content on some drives:** the tracker asks Windows to tell it
   when anything in a Downloads folder changes, so 3D faces and Studio show new
   custom content straight away. Where Windows can't watch the folder (some

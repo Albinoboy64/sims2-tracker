@@ -19,6 +19,7 @@ Only parts with no states (object state -1, state flags 0: most furniture; lamps
 offered. No object, GUID or behaviour is ever made: the game's piece gains a colour, as Body Shop's and SimPE's
 recolours give it."""
 import glob
+import math
 import os
 import re
 import struct
@@ -33,6 +34,47 @@ from studio import recolour
 T = cc_check.T
 FAMILY_NS = uuid.UUID("6b1e0f3a-8c2d-4e5f-a1b0-9d8c7e6f5a4b")   # (a made colour's family, from its name and part)
 MAX_PARTS = 8            # parts one colour changes (the game's pieces have at most a handful)
+
+
+# (Phase 6) the game's paintings a photo can go in, by model, with the part that is the picture and a name for the
+# list. Of the 41 painting objects with object recolours (an OBJD named painting, picture, portrait, poster or photo;
+# tools/build_mode_survey.py on the Legacy copy, 16 Dec 2026), these are the 29 whose picture is one flat surface
+# (28 models: the bulletin board and the Will Wright poster share one), each looked at with a photo in it. Left out:
+# the masks, fish reliefs, growth chart and China mask (shaped, their pictures cut into pieces), the table photo
+# collection (several small frames on one texture), the hanging sign (it stands out from the wall, a picture on each
+# side), the shadow box (a box of things) and the neon flamingo (its glowing parts change with the light). Of the
+# base game's three only the Central Asian wall tapestry is here; the rest come with packs, and as the list is read
+# from the player's own install, a pack they don't have adds nothing to it.
+PAINTINGS = {
+    "paintingcentralasianwalltapes_cres": ("tapestry", "Central Asian wall tapestry"),
+    "paintingbulletinboard_cres": ("surface", "Bulletin board and Will Wright poster"),
+    "paintingfantasytapestry_cres": ("painting", "Fantasy tapestry"),
+    "paintingwoodcarving_cres": ("surface", "Woodcarving"),
+    "paintingpostertech_cres": ("poster", "Tech poster"),
+    "paintinglargemetro_cres": ("painting", "Large metro painting"),
+    "paintingjerseysporty_cres": ("painting", "Sports jersey"),
+    "posterplumbob_cres": ("poster", "Plumbob poster"),
+    "paintingsims3_cres": ("surface", "Sims 3 painting"),
+    "paintinglargecomic_cres": ("painting", "Large comic painting"),
+    "paintingcartooncat_cres": ("body", "Cartoon cat"),
+    "sculpturetokonoma_cres": ("painting", "Tokonoma"),
+    "paintingsunset_cres": ("painting", "Sunset painting"),
+    "paintingposter_cres": ("poster", "Travel poster"),
+    "paintingsophisticatedmetro_cres": ("painting", "Sophisticated metro painting"),
+    "paintingatomicagekids_cres": ("painting", "Atomic Age kids"),
+    "paintinggearhead_cres": ("canvas", "Gearhead painting"),
+    "paintingtech_cres": ("canvas", "Tech painting"),
+    "paintingpetcartoon_cres": ("body", "Pet cartoon"),
+    "posterpetfood_cres": ("poster", "Pet food poster"),
+    "paintingseasonalhome_cres": ("canvas", "Seasonal home painting"),
+    "paintinglandscapemysims_cres": ("surface", "MySims landscape"),
+    "paintingatomicage_cres": ("painting", "Atomic Age painting"),
+    "paintingpetbird_cres": ("birdpainting", "Pet bird painting"),
+    "paintingcanvasbohemian_cres": ("painting", "Bohemian canvas"),
+    "postermovies_cres": ("poster", "Movie poster"),
+    "paintinghomesweethome_cres": ("needlepoint", "Home sweet home needlepoint"),
+    "paintingneedlework_cres": ("needlepoint", "Needlework"),
+}
 
 
 class FurnitureError(Exception):
@@ -112,7 +154,7 @@ class GameSource:
                 node = node.split("!")[-1]
                 if not node.lower().endswith("_gmnd") or re.search(r"lod\d", node.lower()):
                     continue
-                md = self.planner._obj_res("gmdc", node[:-5] + "_gmdc")
+                md = self.planner._obj_res("gmdc", node[:-5].lower() + "_gmdc")   # (the index is lower case; some shapes name theirs "paintingLargeComic_...")
                 try:
                     mesh = face3d.Mesh(md) if md else None
                 except (ValueError, struct.error, IndexError):
@@ -152,6 +194,77 @@ def parts(src, model):
             p["default"] = p["default"] or p["colours"][0]
             out.append(p)
     return out
+
+
+def picture_box(src, model):
+    """(Phase 6) For one of PAINTINGS: {"part": its picture part's place in parts(), "box": [u0, v0, u1, v1] the
+    part's triangles cover in its texture (0 to 1 from the top left, each triangle taken into one tile as
+    paint.uv_maps does), "turn": 0, 90, 180 or 270 (degrees clockwise a photo is turned to stand upright in it),
+    "mirror": whether it's also flipped left to right}, for the page to fit a photo to. None for anything else, or
+    when its meshes aren't found or cover almost nothing.
+
+    A piece hangs on a wall behind it at -y. Its picture faces the side (+y, or +x or -x for a sign standing out from
+    the wall) whose triangles cover the most; a canvas's back and edges are mapped too, Gearhead's back the other way
+    up, so only that side's triangles are read. From them comes which way u and v run across the picture, and from
+    that which way in the texture is up and which is the viewer's right: a texture laid on sideways (Atomic Age kids)
+    gets a turn, one laid on back to front (Sunset) a mirror, and a sheared one (Sophisticated Metro) still its
+    right way up."""
+    got = PAINTINGS.get(str(model).lower())
+    if not got or not hasattr(src, "pieces"):
+        return None
+    subs = [p["subset"] for p in parts(src, model)]
+    if got[0] not in subs:
+        return None
+    k, us, vs = subs.index(got[0]), [], []
+    sides = {}   # (+y, +x or -x: [area, ways u runs, ways v runs], the ways summed by size)
+    for pos, uv, tris, at in src.pieces(model[:-len("_cres")], subs):
+        if at != k:
+            continue
+        for tri in tris:
+            if max(tri) >= len(uv) or max(tri) >= len(pos):
+                continue
+            tu, tv = [uv[j][0] for j in tri], [uv[j][1] for j in tri]
+            fu, fv = math.floor(sum(tu) / 3), math.floor(sum(tv) / 3)
+            us += [u - fu for u in tu]
+            vs += [v - fv for v in tv]
+            a, b, c = (pos[j] for j in tri)
+            e1, e2 = [b[i] - a[i] for i in range(3)], [c[i] - a[i] for i in range(3)]
+            n = (e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0])
+            ax = max(range(3), key=lambda i: abs(n[i]))
+            side = ("x", 1 if n[0] > 0 else -1) if ax == 0 else ("y", 1) if ax == 1 and n[1] > 0 else None
+            du1, dv1, du2, dv2 = tu[1] - tu[0], tv[1] - tv[0], tu[2] - tu[0], tv[2] - tv[0]
+            det = du1 * dv2 - du2 * dv1
+            if side is None or abs(det) < 1e-12:
+                continue
+            w = 1.0 if det > 0 else -1.0   # (dP/du and dP/dv times |det|)
+            got_s = sides.setdefault(side, [0.0, [0.0] * 3, [0.0] * 3])
+            got_s[0] += math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2])
+            for i in range(3):
+                got_s[1][i] += (e1[i] * dv2 - e2[i] * dv1) * w
+                got_s[2][i] += (e2[i] * du1 - e1[i] * du2) * w
+    if not us:
+        return None
+    box = [max(0.0, min(us)), max(0.0, min(vs)), min(1.0, max(us)), min(1.0, max(vs))]
+    if box[2] - box[0] < 0.05 or box[3] - box[1] < 0.05:
+        return None
+    turn, mirror = 0, False
+    if sides:
+        side = max(sides, key=lambda q: sides[q][0])
+        _, tan, bit = sides[side]
+        right = (-1.0, 0.0, 0.0) if side[0] == "y" else (0.0, float(side[1]), 0.0)   # (the viewer's right: looking at it, up +z)
+        a11, a12 = sum(tan[i] * right[i] for i in range(3)), sum(bit[i] * right[i] for i in range(3))
+        a21, a22 = tan[2], bit[2]
+        det = a11 * a22 - a12 * a21
+        if abs(det) > 1e-12:
+            up = (-a12 / det, a11 / det)       # (the texture's way that is up on the piece, in u and v)
+            rt = (a22 / det, -a21 / det)       # (and the viewer's right)
+            if abs(up[1]) >= abs(up[0]):
+                turn = 0 if up[1] < 0 else 180
+            else:
+                turn = 90 if up[0] > 0 else 270
+            ahead = {0: (1, 0), 180: (-1, 0), 90: (0, 1), 270: (0, -1)}[turn]   # (where the turned photo's right lies)
+            mirror = rt[0] * ahead[0] + rt[1] * ahead[1] < 0
+    return {"part": k, "box": [round(x, 4) for x in box], "turn": turn, "mirror": mirror}
 
 
 def _texture_of(src, name):

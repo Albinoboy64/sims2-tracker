@@ -11,6 +11,12 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 7.97 (15 Dec 2026).
 
+- Make for the game has Paintings: put a photo of your own in one of the game's paintings, posters or tapestries,
+  the right way up. (Phase 6 extra)
+- Walls and floors in new colours or from a picture can be made and checked in Make for the game. They go in the
+  game once they've passed a test in it. (Phase 6 extra; switched off until its sitting)
+- Furniture colours with streaks, ombré or tips follow the shape of more of the game's pieces. (Phase 6 extra)
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;
@@ -124,6 +130,15 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
 
 - **Own video files the window can't read** (often HEVC, VP9 or AV1, depending on the PC) are refused with a note to
   save them as H.264 (Studio 1.07). Taking them would need a decoder of the tracker's own.
+
+## Phase 6: walls, floors and paintings (16 Dec 2026)
+
+- **Photo matching:** walls, floors and paintings belong to a home, not a Sim, so photo Sims have nothing to match
+  them to (as with furniture colours).
+- **Paintings left out of photos:** of the game's 41 recolourable paintings, 13 don't take a photo well: the five
+  masks, two fish reliefs, the growth chart and China mask (shaped, their pictures cut into pieces), the table photo
+  collection, the hanging sign (a picture on each side), the shadow box and the neon flamingo (its glow changes
+  with the light). A photo would need a new object of its own for these.
 
 ## Small tidy-ups
 

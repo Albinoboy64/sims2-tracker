@@ -25,13 +25,14 @@
     {key: "makeup", title: "Make-up, brows and beards", text: "Lipstick, eye shadow, eyeliner, blush, eyebrows and facial hair in new colours.", status: "ready"},
     {key: "eyes", title: "Eye colours", text: "Eye colours of your own, which children can inherit.", status: "ready"},
     {key: "accessories", title: "Glasses and jewellery", text: "Glasses, earrings and bracelets in new colours.", status: "test"},
-    {key: "walls", title: "Walls and floors", text: "Wallpapers and floor coverings from a picture.", status: "later"},
+    {key: "paintings", title: "Paintings", text: "A photo of your own in one of the game's paintings, posters or tapestries.", status: "ready", as: "furniture"},
+    {key: "walls", title: "Walls and floors", text: "Wallpapers and floor coverings in new colours or from a picture.", status: "test"},
     {key: "hairstyles", title: "Hairstyles", text: "A photo Sim's hairstyle, reshaped to their photo, as a new style.", status: "test"},
     {key: "shapes", title: "New clothes", text: "New shapes of clothes, not only colours.", status: "later"}];
   const STATUS = {ready: ["ready", "Ready"], test: ["test", "Needs a game test"], later: ["no", "Later"]};
   // (Phase 5) the start screen's groups, in the order players look for them; the Lot maker joins Homes in Phase 6
   const GROUPS = [["A Sim's looks", ["hair", "hairstyles", "makeup", "eyes", "skins", "accessories"]], ["Clothes", ["clothes", "shapes"]],
-                  ["Homes", ["furniture", "walls"]], ["Sims and sound", ["sims", "songs"]]];
+                  ["Homes", ["furniture", "paintings", "walls"]], ["Sims and sound", ["sims", "songs"]]];
   const LOOKS = new Set(GROUPS[0][1]);   // (made for a Sim's looks: Use on a photo Sim afterwards, P19)
   const STYLES = [["even", "Even"], ["streaks", "Streaks"], ["ombre", "Ombré"], ["tips", "Tips"]];
   const PATTERNS = [["none", "None"], ["stripes", "Stripes"], ["checks", "Checks"], ["dots", "Dots"]];
@@ -58,7 +59,7 @@
              err: "", preset: null, scene: null, genetic: "off", gval: null};
   const $m = s => M.box?.querySelector(s);
   const overlay = () => M.kind === "makeup" || M.kind === "eyes";   // (studio/makeup.py's kinds: face overlays)
-  const laidFlat = () => M.kind === "accessories" || M.kind === "skins" || M.kind === "hairstyles";   // (Phase 4b: shown as their pictures, not worn)
+  const laidFlat = () => M.kind === "accessories" || M.kind === "skins" || M.kind === "hairstyles" || M.kind === "walls";   // (Phase 4b: shown as their pictures, not worn; Phase 6: walls and floors tiled)
   const hex = c => "#" + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
   const rgb = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
   const why = e => errWhy(e) || "the tracker didn't answer";   // (D13: the page's own wording of a reason)
@@ -105,11 +106,18 @@
     if (!has) return null;
     const [w, h] = sizeOf(k), cv = canvasOf(w, h), g = cv.getContext("2d");
     drawPattern(g, w, h, r.pattern);
-    if (r.picture?.img) {
-      const im = r.picture.img, s = r.picture.scale / 100 * Math.max(w / im.width, h / im.height);
+    if (r.picture?.img) {   // (Phase 6: in a painting, filling the area its picture part covers, turned upright)
+      const pt = M.plan?.painting?.part === k ? M.plan.painting : {box: [0, 0, 1, 1], turn: 0, mirror: false};
+      const b = pt.box, bx = b[0] * w, by = b[1] * h, bw = (b[2] - b[0]) * w, bh = (b[3] - b[1]) * h;
+      const side = pt.turn % 180 ? [bh, bw] : [bw, bh];   // (the area as the photo sees it)
+      const im = r.picture.img, s = r.picture.scale / 100 * Math.max(side[0] / im.width, side[1] / im.height);
+      g.save(); g.beginPath(); g.rect(bx, by, bw, bh); g.clip();
       g.globalAlpha = r.picture.opacity / 100;
-      g.drawImage(im, w * r.picture.x / 100 - im.width * s / 2, h * r.picture.y / 100 - im.height * s / 2, im.width * s, im.height * s);
-      g.globalAlpha = 1;
+      g.translate(bx + bw / 2, by + bh / 2); g.rotate(pt.turn * Math.PI / 180);
+      g.translate((pt.mirror ? -1 : 1) * side[0] * (r.picture.x - 50) / 100, side[1] * (r.picture.y - 50) / 100);
+      if (pt.mirror) g.scale(-1, 1);
+      g.drawImage(im, -im.width * s / 2, -im.height * s / 2, im.width * s, im.height * s);
+      g.restore();
     }
     if (r.paint) g.drawImage(r.paint, 0, 0, w, h);
     return cv;
@@ -127,13 +135,14 @@
     return {textures: M.recipes.map((r, k) => {
       if (r.keep) return "keep";
       const lay = layerOf(r, k);
-      return {style: r.style, colour: r.colour, second: r.second, amount: r.amount, ...(lay ? {layer: lay.toDataURL("image/png")} : {})};
+      return {style: r.style, colour: r.colour, second: r.second, amount: r.amount, ...(lay ? {layer: lay.toDataURL("image/png"), ...(r.flat ? {flat: true} : {})} : {})};
     })};
   }
   // (furniture: each part's game colour to start from, by its mesh group, as furniture.plan takes them)
   const starts = () => M.kind === "furniture" ? Object.fromEntries(M.recipes.map((r, k) => [M.plan.textures[k].subset, r.start || M.plan.textures[k].default])) : null;
   const ask = (more = {}) => ({hood: M.hood, kind: M.kind, key: M.item.key, recipe: recipeOut(), ...(M.kind === "furniture" ? {starts: starts()} : {}),
-    ...(M.kind === "skins" ? {genetic: M.genetic} : {}), ...(M.kind === "hairstyles" ? {sim: M.item.sim} : {}), ...more});
+    ...(M.kind === "skins" ? {genetic: M.genetic} : {}), ...(M.kind === "hairstyles" ? {sim: M.item.sim} : {}),
+    ...(M.kind === "walls" ? {tsize: M.plan.textures[0].size, cost: M.cost, ...(M.desc ? {description: M.desc} : {})} : {}), ...more});
 
   // ---------------------------------------------------------------- the screen
   function shell() {
@@ -152,7 +161,7 @@
   function draw() {
     if (!M.box) return;
     const editing = !!(M.item && M.plan);
-    $m("#mkWhat").textContent = editing ? `${M.item.label}${M.item.who ? " (" + M.item.who + ")" : ""}` : M.kind ? KINDS.find(k => k.key === M.kind).title : "";
+    $m("#mkWhat").textContent = editing ? `${M.item.label}${M.item.who ? " (" + M.item.who + ")" : ""}` : M.kind ? KINDS.find(k => k.key === (M.only || M.kind)).title : "";
     topBar();
     $m("#mkHome").hidden = !M.kind;
     const body = $m("#mkBody");
@@ -220,15 +229,15 @@
   // (Start from: the game's own, Downloads', a photo Sim's in Scene, or the game's with a photo's colours)
   function picker() {
     const tabs = M.kind === "hairstyles" ? [["scene", "A photo Sim"]]   // (group 4: made to a photo Sim's own photos)
-      : [["game", "The game"], ...(!overlay() && !laidFlat() ? [["downloads", "Downloads"]] : []), ...(M.kind === "hair" || M.kind === "clothes" ? [["scene", "A Sim in Scene"]] : M.kind === "skins" ? [["scene", "A photo Sim"]] : []), ["photo", "A photo"]];
+      : [["game", "The game"], ...(!overlay() && !laidFlat() && !M.only ? [["downloads", "Downloads"]] : []), ...(M.kind === "hair" || M.kind === "clothes" ? [["scene", "A Sim in Scene"]] : M.kind === "skins" ? [["scene", "A photo Sim"]] : []), ["photo", "A photo"]];
     const list = (M.items || []).filter(x => M.from === "downloads" ? x.file : M.from === "scene" ? true : !x.file || M.from === "photo");
     return `<div class="mk-pick"><h3 class="mk-h">Start from</h3><div class="mk-seg" role="tablist">${tabs.map(([k, w]) => `<button type="button" role="tab" class="chip-btn${M.from === k ? " on" : ""}" aria-selected="${M.from === k}" data-mk-from="${k}">${w}</button>`).join("")}</div>`
       + (M.from === "photo" ? `<div class="mk-photo">${photoTool()}<p class="hint">Click the photo to take a colour from it, then choose what to colour.</p><div aria-live="polite">${M.msg}</div></div>` : "")
-      + (M.from === "scene" ? "" : `<label class="sc-field mk-find"><span>Find</span><input type="search" id="mkFind" value="${esc(M.find)}" placeholder="${M.kind === "furniture" ? "Sofa, bed, chair…" : M.kind === "makeup" ? "Lipstick, brows, red…" : M.kind === "eyes" ? "Green, brown, blue…" : M.kind === "accessories" ? "Glasses, earring, gold…" : M.kind === "skins" ? "Light, dark…" : "Name or colour"}" autocomplete="off"></label>`)
+      + (M.from === "scene" ? "" : `<label class="sc-field mk-find"><span>Find</span><input type="search" id="mkFind" value="${esc(M.find)}" placeholder="${M.only === "paintings" ? "Poster, tapestry, canvas…" : M.kind === "furniture" ? "Sofa, bed, chair…" : M.kind === "walls" ? "Wallpaper, carpet, wood…" : M.kind === "makeup" ? "Lipstick, brows, red…" : M.kind === "eyes" ? "Green, brown, blue…" : M.kind === "accessories" ? "Glasses, earring, gold…" : M.kind === "skins" ? "Light, dark…" : "Name or colour"}" autocomplete="off"></label>`)
       + (M.err ? errP(M.err) : "")
       + (M.items === null ? progHtml(null, "Reading the game's list") : list.length
         ? `<ul class="mk-items">${list.map((x, i) => `<li><button type="button" class="mk-item" data-mk-item="${esc(x.key)}" data-mk-pick="${i}"><b>${esc(x.label)}</b>`
-            + `<small>${esc([x.who, x.what !== "hair" && x.what !== "furniture" ? x.what : "", x.file ? "Downloads: " + x.file : ""].filter(Boolean).join(" · "))}</small></button></li>`).join("")}</ul>`
+            + `<small>${esc([x.who, x.what !== "hair" && x.what !== "furniture" && x.what !== "painting" ? x.what : "", x.file ? "Downloads: " + x.file : ""].filter(Boolean).join(" · "))}</small></button></li>`).join("")}</ul>`
           + (M.total > list.length && M.from !== "scene" ? say(`Showing ${list.length} of ${M.total}. Type to find others.`) : "")
         : say(M.from === "downloads" ? "Nothing from Downloads matches." : M.from === "scene" ? (M.kind === "hairstyles" ? "No photo Sim has their photo's hair outline kept yet. In Scene, open a photo Sim's photo window and choose Find the closest hairstyle; a turned photo gives the side too." : M.kind === "skins" ? "No photo Sim has a skin colour read from their photo yet. Make one in Scene with A Sim from a photo." : "No photo Sim has a hairstyle or clothes chosen yet. Make one in Scene with A Sim from a photo.") : "Nothing matches."))
       + `</div>`;
@@ -252,7 +261,7 @@
         got = {items: (r.sims || r.photosims || []).filter(x => x[want]).map(x => ({key: x[want], label: `${x.name}'s ${M.kind === "hair" ? "hairstyle" : "everyday clothes"}`, who: "", file: "", what: M.kind === "hair" ? "hair" : "clothes", colour: M.kind === "hair" ? x.codes?.hair : ""}))
           .filter((p, i, all) => all.findIndex(q => q.key === p.key) === i)};
         got.total = got.items.length;
-      } else got = await api(`/api/studio/make/items.json?hood=${encodeURIComponent(M.hood)}&kind=${M.kind}&find=${encodeURIComponent(M.find)}`);
+      } else got = await api(`/api/studio/make/items.json?hood=${encodeURIComponent(M.hood)}&kind=${M.kind}${M.only ? "&only=" + M.only : ""}&find=${encodeURIComponent(M.find)}`);
     } catch (e) { got = {error: `Couldn't read the list: ${why(e)}. Try again.`}; }
     if (n !== M.gen || !M.open) return;
     M.items = got.items || []; M.total = got.total || 0; M.err = got.error || "";
@@ -276,6 +285,11 @@
       /hat/i.test(t.label) && k > 0 ? {keep: true} : {}));
     M.name = item.label.split(",")[0].replace(/'s (hairstyle|everyday clothes|eyes|brows|skin)$/, "").slice(0, 30);
     M.genetic = "off"; M.gval = null; M.scores = null;
+    M.cost = got.cost || 5; M.desc = "";   // (Phase 6: a wall or floor's price and description, the game's to start)
+    if (got.painting) {   // (Phase 6: a painting starts on its picture, its frame kept, a photo laid on as it is)
+      M.at = got.painting.part;
+      M.recipes.forEach((r, k) => { if (k !== M.at) r.keep = true; else r.flat = true; });
+    }
     M.preset = null;
     draw();
     await stage();
@@ -335,7 +349,8 @@
         + (r.style === "even" ? "" : `<label class="mk-check"><input type="radio" name="mkPickFor" value="second"${M.pickFor === "second" ? " checked" : ""}> Second colour</label>`) + `</div></details>`
         + `<div class="mk-sect">Pattern</div><div class="mk-seg">${PATTERNS.map(([k, w]) => `<button type="button" class="chip-btn${r.pattern.kind === k ? " on" : ""}" data-mk-pattern="${k}">${w}</button>`).join("")}</div>`
         + (r.pattern.kind === "none" ? "" : `<div class="mk-row">${sw("mkPatColour", r.pattern.colour, "Pattern colour")}<label class="sc-field"><span>Size</span><input type="range" id="mkPatSize" min="8" max="128" step="4" value="${r.pattern.size}"></label></div>`)
-        + `<div class="mk-sect">Your own picture</div>`
+        + `<div class="mk-sect">Your own picture</div>` + (M.plan.painting && M.at === M.plan.painting.part && !r.picture ? say("Your photo fills the painting, the right way up.") : "")
+        + (r.picture && (M.plan.painting || M.kind === "walls") ? `<label class="mk-check"><input type="checkbox" id="mkShade"${r.flat ? "" : " checked"}> Keep the game's light and shade under it</label>` : "")
         + (r.picture ? `<div class="mk-row"><label class="sc-field"><span>Size</span><input type="range" id="mkPicScale" min="10" max="200" step="5" value="${r.picture.scale}"></label>`
             + `<label class="sc-field"><span>See-through</span><input type="range" id="mkPicOpacity" min="10" max="100" step="5" value="${r.picture.opacity}"></label></div>`
             + `<div class="mk-row"><label class="sc-field"><span>Across</span><input type="range" id="mkPicX" min="0" max="100" value="${r.picture.x}"></label><label class="sc-field"><span>Up and down</span><input type="range" id="mkPicY" min="0" max="100" value="${r.picture.y}"></label></div>`
@@ -366,6 +381,7 @@
     $m("#mkHint").textContent = M.paintOn ? "Paint on the picture as the game lays it on. Your strokes go on top of the colours." : "Drag to turn it round. Changes show here as you make them.";
     $m("#mkCv").hidden = M.paintOn; $m("#mkFlat").hidden = !M.paintOn;
     if (M.kind === "skins") { $m("#mkViews").hidden = $m("#mkAges").hidden = $m("#mkCv").hidden = true; $m("#mkHint").textContent = "The face and the body, as the game lays them out. Changes show here as you make them."; }
+    if (M.kind === "walls" && !M.paintOn) { $m("#mkViews").hidden = $m("#mkAges").hidden = $m("#mkCv").hidden = true; $m("#mkHint").textContent = M.plan.what === "floor" ? "Three tiles by three, as Build mode lays them. Changes show here as you make them." : "Three wall sections side by side, as Build mode lays them. Changes show here as you make them."; }
     if (M.kind === "hairstyles") { $m("#mkViews").hidden = $m("#mkAges").hidden = $m("#mkCv").hidden = true; $m("#mkHint").textContent = "Face on and from the side: the photo's hair (cream), the game's style (blue) and the new one (dark)."; }
   }
   function right() {
@@ -375,7 +391,9 @@
       + (M.tab === "game" ? gameTab() : checksTab()) + `<div id="mkMsg" aria-live="polite">${M.msg}</div>`;
   }
   function where() {
+    if (M.plan.painting) return `In Buy mode, it's one more colour of this painting, after the game's own.`;
     if (M.kind === "furniture") return `In Buy mode, it's one more colour of this piece, after the game's own.`;
+    if (M.kind === "walls") return `In Build mode's ${M.plan.what === "floor" ? "floor coverings" : "wall coverings"}, with the game's own ${esc(M.plan.subsort || "")}.`;
     if (M.kind === "makeup") return `In Create-a-Sim's face choices, it's one more ${esc(M.plan.what)} after the game's own.`;
     if (M.kind === "accessories") return `In Create-a-Sim's ${M.plan.what === "glasses" ? "glasses" : "jewellery"}, after the game's own. Lenses keep the game's colour.`;
     if (M.kind === "skins") return `In Create-a-Sim's skin tones, after the game's own, for every age.`;
@@ -389,10 +407,19 @@
       + `<label class="sc-field"><span>Its name</span><input type="text" id="mkName" maxlength="40" value="${esc(M.name)}" autocomplete="off"></label>`
       + (M.kind === "hairstyles" ? `<p class="hint">A small file: it keeps the game's own pictures for the hair.</p>`
         : M.kind === "skins" ? `<p class="hint">About 17 MB, its pictures kept as the game keeps its own. Making it takes a minute or two the first time.</p>`
+        : M.kind === "walls" ? coverFields()
         : `<label class="mk-check"><input type="checkbox" id="mkSmall"${M.small ? " checked" : ""}> Smaller file</label>`
           + `<p class="hint">${M.small ? "About a quarter of the size, as the game's own pictures are kept. Fine detail softens a little." : "Every pixel exactly as shown, about four times the size."}</p>`)
       + (canPut() ? `<ol class="sc-phsteps"><li>Close The Sims 2.</li><li>Press Put in the game.</li><li>Start the game: ${where().replace(/^In /, "in ")}</li></ol>`
-        : `<p class="hint">${M.kind === "makeup" ? "Make-up is" : M.kind === "accessories" ? "Glasses and jewellery are" : M.kind === "skins" ? "Skin tones are" : M.kind === "hairstyles" ? "Hairstyles are" : "Furniture colours are"} made and checked here, but can't go in the game until ${M.kind === "makeup" ? "it's" : "they've"} passed a test in the game itself.</p>`);
+        : `<p class="hint">${M.kind === "makeup" ? "Make-up is" : M.kind === "accessories" ? "Glasses and jewellery are" : M.kind === "skins" ? "Skin tones are" : M.kind === "hairstyles" ? "Hairstyles are" : M.kind === "walls" ? "Walls and floors are" : "Furniture colours are"} made and checked here, but can't go in the game until ${M.kind === "makeup" ? "it's" : "they've"} passed a test in the game itself.</p>`);
+  }
+  // (Phase 6) a wall or floor's size, price and description: its picture is always kept as the game keeps its own
+  function coverFields() {
+    const t = M.plan.textures[0], cur = t.size.join("x");
+    return `<label class="sc-field"><span>Picture size</span><select id="mkCoverSize">${(M.plan.sizes || []).map(s => `<option value="${s.join("x")}"${s.join("x") === cur ? " selected" : ""}>${s[0]} by ${s[1]}</option>`).join("")}</select></label>`
+      + `<label class="sc-field"><span>Price (§ a ${M.plan.what === "floor" ? "tile" : "wall section"})</span><input type="number" id="mkCost" min="1" max="500" step="1" value="${M.cost}"></label>`
+      + `<label class="sc-field"><span>Description</span><input type="text" id="mkDesc" maxlength="200" value="${esc(M.desc)}" autocomplete="off"></label>`
+      + `<p class="hint">Its picture is kept as the game keeps its own. A larger one shows more detail and uses more of the game's memory.</p>`;
   }
   // (Phase 5, P6) a default replacement in Downloads for the same hair or clothes: the game draws that one, so the new
   // colour may not show. From the check (and the save); only said, never a reason to stop.
@@ -489,6 +516,7 @@
   // (group 3) a skin tone: the adult woman's face and body pictures side by side
   function flatAcc(pics) {
     const host = $m("#mkStage"), list = (pics || []).slice(0, M.kind === "skins" || M.kind === "hairstyles" ? 2 : 1);
+    if (M.kind === "walls" && list.length) return flatCover(host, list[0]);
     if (!host || !list.length) return;
     let c = host.querySelector("#mkAccFlat");
     if (!c) { c = document.createElement("canvas"); c.id = "mkAccFlat";
@@ -504,6 +532,19 @@
       for (let i = 0; i < bin.length; i++) px[i] = bin.charCodeAt(i);
       c.getContext("2d").putImageData(new ImageData(px, p.w, p.h), x, 0); x += p.w;
     }
+  }
+  // (Phase 6) a wall as three sections side by side, a floor as three by three tiles, as Build mode lays them
+  function flatCover(host, p) {
+    let c = host.querySelector("#mkAccFlat");
+    if (!c) { c = document.createElement("canvas"); c.id = "mkAccFlat";
+      c.style.cssText = "position:absolute;inset:0;margin:auto;max-width:85%;max-height:85%;object-fit:contain;background:#808080"; host.appendChild(c); }
+    const floor = M.plan.what === "floor", nx = 3, ny = floor ? 3 : 1;
+    c.setAttribute("aria-label", floor ? "The new floor, three tiles by three" : "The new wall, three sections side by side");
+    c.width = p.w * nx; c.height = p.h * ny;
+    const bin = atob(p.rgba), px = new Uint8ClampedArray(bin.length);
+    for (let i = 0; i < bin.length; i++) px[i] = bin.charCodeAt(i);
+    const im = new ImageData(px, p.w, p.h), g = c.getContext("2d");
+    for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) g.putImageData(im, x * p.w, y * p.h);
   }
   function show(pics) {
     if (laidFlat()) { flatAcc(pics); return; }
@@ -614,7 +655,7 @@
       if (d.mkKind) {
         const k = KINDS.find(x => x.key === d.mkKind);
         if (k.scene) return toScene(k.scene);
-        M.kind = k.key; M.from = k.key === "hairstyles" ? "scene" : "game"; M.find = ""; M.item = null; M.plan = null;
+        M.kind = k.as || k.key; M.only = k.as ? k.key : ""; M.from = k.key === "hairstyles" ? "scene" : "game"; M.find = ""; M.item = null; M.plan = null;
         draw(); return loadItems();
       }
       if (d.mkUndo) return undoMade(d.mkUndo);
@@ -643,6 +684,7 @@
       const t = e.target, r = M.recipes[M.at];
       if (t.id === "mkFind") { M.find = t.value; clearTimeout(M.findT); M.findT = setTimeout(loadItems, 250); return; }
       if (t.id === "mkName") { M.name = t.value; return; }
+      if (t.id === "mkDesc") { M.desc = t.value; M.check = null; return; }
       if (t.id === "mkBrushSize") { M.brush.size = +t.value; return; }
       const live = {mkAmount: v => { r.amount = +v; }, mkPatSize: v => { r.pattern.size = +v; }, mkPicScale: v => { r.picture.scale = +v; },
                     mkPicOpacity: v => { r.picture.opacity = +v; }, mkPicX: v => { r.picture.x = +v; }, mkPicY: v => { r.picture.y = +v; }};
@@ -654,6 +696,7 @@
       if (t.id === "mkAt") { M.at = +t.value; tools(); if (M.paintOn) flat(); return; }
       if (t.id === "mkStart") { remember(); r.start = t.value; return look(); }
       if (t.id === "mkKeep") { remember(); r.keep = t.checked; tools(); return look(); }
+      if (t.id === "mkShade") { remember(); r.flat = !t.checked; return look(); }
       if (t.id === "mkColour" || t.id === "mkSecond" || t.id === "mkPatColour") {
         remember();
         if (t.id === "mkPatColour") r.pattern.colour = t.value; else r[t.id === "mkColour" ? "colour" : "second"] = t.value;
@@ -663,6 +706,8 @@
       if (t.id === "mkBrush") { M.brush.colour = t.value; return; }
       if (t.id === "mkRub") { M.brush.rub = t.checked; return; }
       if (t.id === "mkSmall") { M.small = t.checked; M.check = null; M.ver = (M.ver || 0) + 1; return right(); }
+      if (t.id === "mkCoverSize") { remember(); M.plan.textures[0].size = t.value.split("x").map(Number); right(); return look(); }
+      if (t.id === "mkCost") { const v = Math.round(+t.value); M.cost = v >= 1 && v <= 500 ? v : M.cost; t.value = M.cost; M.check = null; return; }
       if (t.name === "mkPickFor") { M.pickFor = t.value; return; }
       if (t.id === "mkPicFile" || t.id === "mkPhotoFile") {
         const f = t.files?.[0];
@@ -670,7 +715,9 @@
         let img;
         try { img = await picture(f); } catch (er) { M.msg = errP(`Couldn't use that picture: ${why(er)}. Try a PNG or JPEG.`); return right(); }
         if (t.id === "mkPhotoFile") { M.photo = img; return draw(); }
-        remember(); r.picture = {img, scale: 100, opacity: 100, x: 50, y: 50}; tools(); return look();
+        remember(); r.picture = {img, scale: 100, opacity: 100, x: 50, y: 50};
+        if (M.kind === "walls" && r.flat === undefined) r.flat = true;   // (Phase 6: a photo on a wall or floor as it is)
+        tools(); return look();
       }
     });
     box.addEventListener("pointerdown", e => {
@@ -809,7 +856,7 @@
     window.Studio?.scene?.({hood: M.hood, maker: what});
   }
   function home0() {
-    M.kind = ""; M.item = null; M.plan = null; M.msg = ""; M.paintOn = false; stopTurn();
+    M.kind = ""; M.only = ""; M.item = null; M.plan = null; M.msg = ""; M.paintOn = false; stopTurn();
     M.view?.close?.(); M.view = null; M.stage = null; M.undo = []; M.redo = []; M.dirty = false;
     draw();
     if (!M.made) loadMade().then(() => { if (M.open && !M.kind) draw(); });
@@ -819,7 +866,7 @@
   async function open(opts = {}) {
     if (M.open) close(true);
     M.open = true; M.hood = opts.hood || (typeof current !== "undefined" ? current : "") || ""; M.preset = opts.start || null; M.onMade = opts.onMade || null; M.onMadeKey = opts.start?.key || null; M.made = null; M.msg = "";
-    M.kind = ""; M.item = null; M.plan = null; M.photo = null; M.paintOn = false; M.undo = []; M.redo = []; M.dirty = false; M.err = "";
+    M.kind = ""; M.only = ""; M.item = null; M.plan = null; M.photo = null; M.paintOn = false; M.undo = []; M.redo = []; M.dirty = false; M.err = "";
     M.returnTo = document.activeElement;
     M.box = shell();
     wire(M.box);
@@ -830,7 +877,8 @@
       M.kind = opts.start.kind; M.from = "scene";
       return choose({key: opts.start.key, label: opts.start.label || "The chosen part", who: "", file: "", what: opts.start.kind, colour: opts.start.colour});
     }
-    if (opts.kind && KINDS.some(k => k.key === opts.kind && !k.scene && k.status !== "later")) { M.kind = opts.kind; M.from = "game"; draw(); return loadItems(); }
+    const ko = opts.kind && KINDS.find(k => k.key === opts.kind && !k.scene && k.status !== "later");
+    if (ko) { M.kind = ko.as || ko.key; M.only = ko.as ? ko.key : ""; M.from = "game"; draw(); return loadItems(); }
     await loadMade();
     if (M.open && !M.kind) draw();
   }

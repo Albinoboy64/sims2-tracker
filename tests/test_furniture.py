@@ -213,5 +213,98 @@ class TheWorld(unittest.TestCase):
         self.assertEqual(os.listdir(os.path.join(dl, w.FOLDER)), [])
 
 
+# (Phase 6) a painting: a flat picture on the piece's front (+y; the viewer's right -x, up +z), as the game's meshes
+# have it, with a back the other way up that must not count
+CORNERS = {"tl": (0.0, 0.0, 1.0), "tr": (-1.0, 0.0, 1.0), "br": (-1.0, 0.0, 0.0), "bl": (0.0, 0.0, 0.0)}
+
+
+class FakePlanner:
+    """The 3D files' index for one shape naming its mesh in mixed case, as the game's paintings do."""
+
+    def __init__(self, uvs, back=None):
+        pos, uv, faces = [], [], []
+        for side, (order, at) in (("front", (("tl", "bl", "br"), ("tl", "br", "tr"))), ("back", (("tl", "br", "bl"), ("tl", "tr", "br")))):
+            got = uvs if side == "front" else back
+            if got is None:
+                continue
+            y = 0.0 if side == "front" else -0.05
+            for tri in (order, at):
+                for c in tri:
+                    x, _, z = CORNERS[c]
+                    faces.append(len(pos))
+                    pos.append((x * (3 if side == "back" else 1), y, z * (3 if side == "back" else 1)))
+                    uv.append(got[c])
+        mesh = w.mesh("s2t_sofatest_tslocator", [{"name": "fabric", "pos": pos, "norm": [(0.0, 1.0, 0.0)] * len(pos), "uv": uv, "faces": faces}])
+        self.res = {("shpe", "sofatest_fabric_shpe"): w.shape("s2t_sofatest_fabric", "SofaTest_tslocator_gmnd")[4],
+                    ("gmdc", "sofatest_tslocator_gmdc"): mesh[4]}
+
+    def _objects(self):
+        return {"shpe": {n: None for k, n in self.res if k == "shpe"}}
+
+    def _obj_res(self, kind, name):
+        return self.res.get((kind, name))
+
+
+class PaintingGame(FakeGame):
+    pieces = fu.GameSource.pieces if fu else None
+
+    def __init__(self, uvs, back=None):
+        super().__init__()
+        self.planner = FakePlanner(uvs, back)
+
+
+def uvs(tl, tr, br, bl):
+    return {"tl": tl, "tr": tr, "br": br, "bl": bl}
+
+
+UPRIGHT = uvs((0.25, 0.0), (0.75, 0.0), (0.75, 1.0), (0.25, 1.0))
+
+
+@unittest.skipIf(fu is None, "Studio isn't part of this copy")
+class Paintings(unittest.TestCase):
+    def setUp(self):
+        keep = dict(fu.PAINTINGS)
+        self.addCleanup(lambda: (fu.PAINTINGS.clear(), fu.PAINTINGS.update(keep)))
+        fu.PAINTINGS["sofatest_cres"] = ("fabric", "Test painting")
+
+    def box(self, front, back=None):
+        return fu.picture_box(PaintingGame(front, back), "sofatest_cres")
+
+    def test_a_mesh_named_in_mixed_case_is_found(self):
+        got = PaintingGame(UPRIGHT).pieces("sofatest", ["fabric", "frame"])
+        self.assertEqual(len(got), 1)
+        self.assertEqual((len(got[0][2]), got[0][3]), (2, 0))
+
+    def test_upright_and_its_box(self):
+        self.assertEqual(self.box(UPRIGHT), {"part": 0, "box": [0.25, 0.0, 0.75, 1.0], "turn": 0, "mirror": False})
+
+    def test_turned_mirrored_and_sheared(self):
+        cases = [(uvs((1, 0), (1, 1), (0, 1), (0, 0)), 90, False),     # (up is +u, right +v)
+                 (uvs((0, 1), (0, 0), (1, 0), (1, 1)), 270, False),    # (up is -u, right -v: Atomic Age kids)
+                 (uvs((1, 1), (0, 1), (0, 0), (1, 0)), 180, False),
+                 (uvs((1, 0), (0, 0), (0, 1), (1, 1)), 0, True),       # (back to front: Sunset)
+                 (uvs((0, 1), (1, 1), (1, 0), (0, 0)), 180, True),     # (upside down only)
+                 (uvs((0.3, 0), (1, 0.2), (0.7, 1), (0, 0.8)), 0, False)]   # (sheared: Sophisticated Metro)
+        for front, turn, mirror in cases:
+            got = self.box(front)
+            self.assertEqual((got["turn"], got["mirror"]), (turn, mirror), front)
+
+    def test_only_the_front_counts(self):
+        back = uvs((0, 1), (0, 0), (1, 0), (1, 1))   # (bigger, and turned: Gearhead's back)
+        self.assertEqual(self.box(UPRIGHT, back)["turn"], 0)
+
+    def test_anything_else_has_none(self):
+        self.assertIsNone(fu.picture_box(PaintingGame(UPRIGHT), "chairtest_cres"))
+        self.assertIsNone(fu.picture_box(FakeGame(), "sofatest_cres"))          # (no meshes to read)
+        self.assertIsNone(self.box(uvs((0.5, 0.5), (0.51, 0.5), (0.51, 0.51), (0.5, 0.51))))   # (almost nothing covered)
+
+    def test_the_games_list(self):
+        self.assertEqual(len(fu.PAINTINGS), 29)   # (28 of the game's and this test's own)
+        for model, (part, label) in fu.PAINTINGS.items():
+            self.assertRegex(model, r"^[a-z0-9]+_cres$")
+            self.assertRegex(part, r"^[a-z]+$")
+            self.assertTrue(label[:1].isupper() and len(label) <= 40, label)
+
+
 if __name__ == "__main__":
     unittest.main()

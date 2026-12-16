@@ -35,26 +35,28 @@ T = {"TXTR": 0x1C4A276C, "TXMT": 0x49596978, "GMDC": 0xAC4F8687, "SHPE": 0xFC6EB
      "GZPS": 0xEBCF3E27, "MMAT": 0x4C697E5A, "BINX": 0x0C560F39, "3IDR": 0xAC506764, "STR#": 0x53545223,
      "CTSS": 0x43545353, "GMND": 0x7BA3838C, "CRES": 0xE519C933, "LIFO": 0xED534136, "DIR": 0xE86B1EEF,
      "OBJD": 0x4F424A44, "FACE": 0x8C93E35C, "COLL": 0x6C4F359D, "XTOL": 0x2C1FD8A1, "IMG": 0x856DDBAC,
-     "XMOL": 0x0C1FE246, "SKIN": 0x4C158081}
+     "XMOL": 0x0C1FE246, "SKIN": 0x4C158081, "COVER": 0xCCA8E925}
 NAMES = {v: k for k, v in T.items()}
 WHAT = {T["TXTR"]: "texture", T["TXMT"]: "material", T["GMDC"]: "mesh", T["SHPE"]: "shape", T["ANIM"]: "animation",
         T["GZPS"]: "Create-a-Sim part", T["MMAT"]: "object recolour", T["BINX"]: "catalogue entry",
         T["3IDR"]: "list of parts", T["STR#"]: "text list", T["CTSS"]: "catalogue text", T["GMND"]: "mesh node",
         T["CRES"]: "model", T["LIFO"]: "large texture", T["FACE"]: "face template", T["COLL"]: "catalogue collection",
-        T["XTOL"]: "make-up", T["IMG"]: "picture", T["XMOL"]: "glasses or jewellery", T["SKIN"]: "skin tone"}
+        T["XTOL"]: "make-up", T["IMG"]: "picture", T["XMOL"]: "glasses or jewellery", T["SKIN"]: "skin tone",
+        T["COVER"]: "wall or floor entry"}
 RCOL_TYPES = {T["TXTR"]: ("cImageData", "_txtr"), T["TXMT"]: ("cMaterialDefinition", "_txmt"),
               T["GMDC"]: ("cGeometryDataContainer", "_gmdc"), T["SHPE"]: ("cShape", "_shpe"),
               T["ANIM"]: ("cAnimResourceConst", "_anim"), T["GMND"]: ("cGeometryNode", "_gmnd"),
               T["CRES"]: ("cResourceNode", "_cres")}
 MADE = set(RCOL_TYPES) | {T["GZPS"], T["MMAT"], T["BINX"], T["3IDR"], T["STR#"], T["CTSS"], T["FACE"], T["XTOL"], T["XMOL"],
-                          T["SKIN"], T["IMG"]}
+                          T["SKIN"], T["IMG"], T["COVER"]}
 NOT_YET = {T["LIFO"]}   # (mesh nodes and models are made only in the one layout the game's face templates use)
 # kinds the checker reads strictly but MadeFolder.save still refuses, until their in-game test (plan 0.73, gate b)
 # (make-up, XTOL, passed its game test in the Legacy copy's Create-a-Sim on 12 Dec 2026 and is made since)
 # (Phase 4b: glasses and jewellery, XMOL, wait for theirs: listed in Create-a-Sim and worn right on the Legacy copy)
 # (Phase 4b group 3: skin tones, SKIN, wait for theirs: listed in Create-a-Sim at every age, a baby inheriting one)
-AWAITING_GAME_TEST = {T["FACE"], T["GMND"], T["CRES"], T["XMOL"], T["SKIN"]}
-WAITING_WHAT = {T["XMOL"]: "a colour of glasses or jewellery", T["SKIN"]: "a skin tone"}   # (what the refusal calls a kind, for a kind held back like make-up was; otherwise face templates' pieces)
+# (Phase 6: walls and floors, COVER, wait for theirs: listed in Build mode, priced, drawn, picture made, Legacy copy)
+AWAITING_GAME_TEST = {T["FACE"], T["GMND"], T["CRES"], T["XMOL"], T["SKIN"], T["COVER"]}
+WAITING_WHAT = {T["XMOL"]: "a colour of glasses or jewellery", T["SKIN"]: "a skin tone", T["COVER"]: "a wall or floor"}   # (what the refusal calls a kind, for a kind held back like make-up was; otherwise face templates' pieces)
 # overlay kinds (MAKEUP_KINDS' "what", to the refusal's reason) the checker reads strictly but MadeFolder.save still
 # refuses (eye colours, genes passed on to children, were held here until their game test and the owner's yes to
 # rule C, both on 12 Dec 2026)
@@ -136,7 +138,7 @@ class World:
     750,000 for the whole game)."""
 
     def __init__(self, game=None, game_groups=(), downloads=None, object_guids=(), skeletons=None, premade_parts=(),
-                 object_materials=(), material_families=()):
+                 object_materials=(), material_families=(), covering_guids=()):
         self.game_read = game is not None
         # (0.73b) SHA-256 of each game premade's face mesh nodes, model and shape as a saved Sim carries them
         # (premade_part): a saved Sim's pieces of those kinds must be one of these exactly
@@ -156,6 +158,9 @@ class World:
         for k, f in (downloads or {}).items():
             self.add_download(k, f)
         self.object_guids = set(object_guids)
+        # (Phase 6) the GUIDs of every wall, floor and other catalogue entry (0xCCA8E925) in the game and Downloads: a
+        # made covering's GUID must be none of these, nor an object's (r11 Q1, the owner's rule for new GUIDs)
+        self.covering_guids = set(covering_guids)
         # (stage 1) the parts of objects the game itself recolours, each (object GUID, model name, subset name,
         # object state, state flags) in lower case, and the colour families its recolours use (from its MMATs)
         self.object_materials = set(object_materials)
@@ -225,7 +230,7 @@ class World:
         that opens but is damaged is left out, as the game's own loader leaves it out."""
         import face3d
         skel_keys = {ccscan.name_key(s + "_cres", T["CRES"])[1]: s for s in skeleton_tags}
-        game, groups, guids, skel_res, mats, fams = set(), set(), set(), {}, set(), set()
+        game, groups, guids, skel_res, mats, fams, covers = set(), set(), set(), {}, set(), set(), set()
         # (a saved Sim's description and baked face aren't in WATCHED: their group, 0xFFFFFFFF, is each saved Sim
         # file's own, and the game never looks for them by number outside that file, so no clash is possible)
 
@@ -242,6 +247,11 @@ class World:
                             if t == T["OBJD"] and size >= 0x60:
                                 d = face3d._read_from(f, off, size, comp, 0x80, total)
                                 guids.add(struct.unpack_from("<I", d, 0x5C)[0])
+                            elif t == T["COVER"] and size <= 1 << 16:
+                                # (Phase 6: catalogue entries' GUIDs, so a made wall or floor takes a GUID no one has)
+                                g_ = covering_guid(face3d._read_from(f, off, size, comp, None, total))
+                                if g_ is not None:
+                                    covers.add(g_)
                             elif t == T["MMAT"] and on_entry is in_game and size <= 1 << 16:
                                 # (stage 1: the game's own recolours, so one the tracker makes matches a part it colours)
                                 d = face3d._read_from(f, off, size, comp, None, total)
@@ -271,7 +281,8 @@ class World:
                 skeletons[tag] = set(face3d.read_skeleton(d))
             except ValueError:
                 pass
-        wld = cls(game if read_any else None, groups, None, guids, skeletons, object_materials=mats, material_families=fams)
+        wld = cls(game if read_any else None, groups, None, guids, skeletons, object_materials=mats, material_families=fams,
+                  covering_guids=covers)
         wld.game_unreadable = game_failed
         for path in game_packages:
             if os.path.basename(path).lower() == "globalcatbin.bundle.package":
@@ -290,6 +301,7 @@ class World:
                         read(path, lambda t, g, i, i2: wld.add_download((t, g, i, i2), rel), failed)
             wld.downloads_unreadable = [os.path.relpath(f, downloads_folder) for f in failed]
             wld.object_guids |= guids
+            wld.covering_guids |= covers
         return wld
 
 
@@ -806,6 +818,92 @@ def check_xmol(props, raw, entries, g, i, mine):
     if not own:
         raise Bad(f"The {what} has no material of its own: it would be the game's item again.")
     return "glasses or jewellery"
+
+
+COVER_KEYS = {"type": str, "name": str, "description": str, "guid": int, "cost": int, "deprecated": int,
+              "showincatalog": int, "version": int, "nicenessmultiplier": float, "crapscore": float,
+              "resourcerestypeid": int, "resourcegroupid": int, "resourceid": int, "stringsetrestypeid": int,
+              "stringsetgroupid": int, "stringsetid": int, "material": str, "subsort": str, "surfacetype": str,
+              "routingcost": float, "brightness": int, "filename": str}
+COVER_FIXED = {"deprecated": 0, "showincatalog": 1, "version": 2, "nicenessmultiplier": 1.0, "crapscore": 0.0,
+               "brightness": 5}
+COVER_SIZES = {"wall": {(256, 512), (512, 1024)}, "floor": {(256, 256), (512, 512), (1024, 1024)}}
+COVER_MATERIALS = {"wall": {"Wallpaper", "StandardMaterial", "WallpaperBump", "BaseTextureMaterial"}, "floor": {"Floor"}}
+COVER_SUBSORTS = {"wall": {"wallpaper", "paint", "paneling", "poured", "siding", "brick", "tile", "masonry", "other"},
+                  "floor": {"carpet", "tile", "stone", "lino", "brick", "wood", "other", "poured"}}
+COVER_SURFACES = {"wall": {""}, "floor": {"cpet", "marble", "cment", "lino", "wood", "grass", "gravel", "wdeck"}}
+COVER_ROUTING = {"wall": {0.0}, "floor": {0.5, 1.0, 4.0}}
+COVER_COST = (1, 500)
+
+
+def covering_guid(d):
+    """The GUID of a catalogue entry (0xCCA8E925: walls, floors, fences, terrain paints...), or None."""
+    try:
+        v = {k.lower(): v for k, v in read_cpf(d, "catalogue entry").items()}.get("guid")
+    except (Bad, ValueError, struct.error):
+        return None
+    return v if type(v) is int else None
+
+
+def check_covering(props, raw, entries, g, i, world):
+    """(Phase 6, studio/coverings.py) A made wall or floor's catalogue entry: exactly the game's version-2 keys, each
+    of the kind the game's own have, naming itself and its own text list, a material and texture in the package of
+    the kind and size the game's walls or floors use (DXT1, every smaller size), and a GUID no covering or object in
+    the game or Downloads has. Returns its kind ("wall" or "floor")."""
+    if set(props) != set(COVER_KEYS):
+        raise Bad("A wall or floor entry doesn't have exactly the values the game's own have.")
+    for k, kind in COVER_KEYS.items():
+        v = props[k]
+        if type(v) is not kind and not (kind is float and type(v) is int):
+            raise Bad(f"A wall or floor entry's “{k}” isn't the kind the game's own have.")
+    kind = props["type"]
+    if kind not in COVER_SIZES:
+        raise Bad("A wall or floor entry is of a kind the tracker doesn't make.")
+    for k, v in COVER_FIXED.items():
+        if props[k] != v:
+            raise Bad(f"A wall or floor entry's “{k}” isn't the game's usual value.")
+    if (props["resourcerestypeid"], props["resourcegroupid"], props["resourceid"]) != (T["COVER"], g, i):
+        raise Bad("A wall or floor entry doesn't name itself.")
+    if (props["stringsetrestypeid"], props["stringsetgroupid"]) != (T["STR#"], g):
+        raise Bad("A wall or floor entry's text list isn't in the package.")
+    strs = [e for e in entries if e[:3] == (T["STR#"], g, props["stringsetid"])]
+    if len(strs) != 1:
+        raise Bad("A wall or floor entry's text list isn't in the package.")
+    lines = read_str(raw[strs[0][4]:strs[0][4] + strs[0][5]], WHAT[T["STR#"]])
+    if [(x[0], x[1]) for x in lines] != [(1, props["name"]), (1, props["description"]), (1, str(props["cost"]))]:
+        raise Bad("A wall or floor's text list doesn't say its name, description and price.")
+    for k in ("name", "description", "filename"):
+        printable(props[k], "wall or floor", empty=(k == "description"))
+        if len(props[k]) > 200:
+            raise Bad("A wall or floor's name or description is too long.")
+    if not COVER_COST[0] <= props["cost"] <= COVER_COST[1]:
+        raise Bad(f"A wall or floor's price must be from §{COVER_COST[0]} to §{COVER_COST[1]}.")
+    if props["subsort"] not in COVER_SUBSORTS[kind] or props["surfacetype"] not in COVER_SURFACES[kind] \
+            or float(props["routingcost"]) not in COVER_ROUTING[kind]:
+        raise Bad("A wall or floor's sort, footsteps or walking cost isn't one the game's own use.")
+    guid = props["guid"]
+    if guid in (0, 0xFFFFFFFF) or guid in world.covering_guids or guid in world.object_guids:
+        raise Bad("A wall or floor's GUID is already used in the game or Downloads.")
+    mname = props["material"]
+    if not mname.lower().startswith(PREFIX + "s2t_"):
+        raise Bad("A wall or floor names a material that isn't the tracker's own.")
+    mg, mi, mi2 = name_key(mname + "_txmt", T["TXMT"])
+    me = [e for e in entries if e[:4] == (T["TXMT"], mg, mi, mi2)]
+    if len(me) != 1:
+        raise Bad("A wall or floor's material isn't in the package.")
+    mat = read_rcol(raw[me[0][4]:me[0][4] + me[0][5]], T["TXMT"])["block"]
+    if mat["kind"] not in COVER_MATERIALS[kind]:
+        raise Bad(f"A {kind}'s material is a kind the game's own {kind}s don't use.")
+    tname = mat["props"].get("stdMatBaseTextureName", "")
+    tg, ti, ti2 = name_key(tname + "_txtr", T["TXTR"])
+    te = [e for e in entries if e[:4] == (T["TXTR"], tg, ti, ti2)]
+    if len(te) != 1:
+        raise Bad("A wall or floor's texture isn't in the package.")
+    tex = read_rcol(raw[te[0][4]:te[0][4] + te[0][5]], T["TXTR"])["block"]
+    if (tex["width"], tex["height"]) not in COVER_SIZES[kind] or tex["format"] != 4 \
+            or tex["levels"] != max(tex["width"], tex["height"]).bit_length():
+        raise Bad(f"A {kind}'s texture isn't a size and format the game's own {kind}s use (DXT1, every smaller size).")
+    return kind
 
 
 def check_xtol(props, raw, entries, g, i, mine):
@@ -1458,6 +1556,7 @@ def _check(raw, world, rep):
     needs = []          # (type, group or None, instance, instance2 or None, what needs it)
     parsed = {}
     tones = set()       # (Phase 4b group 3: the skin tone record's family, at most one)
+    covers = []         # (Phase 6: walls and floors, one a package)
     for t, g, i, i2, off, size in entries:
         d = raw[off:off + size]
         if t in BEHAVIOUR or t == T["OBJD"]:
@@ -1538,6 +1637,10 @@ def _check(raw, world, rep):
                 if (lt, lg, li, li2) == (0, 0, 0, 0) and n in empty:
                     continue
                 needs.append((lt, lg, li, li2, "a list of parts"))
+        elif t == T["COVER"]:
+            if i2 != 0:
+                raise Bad(f"{label(t).capitalize()} has a second instance number; the game's own have none.")
+            covers.append(check_covering(read_cpf(d, WHAT[t]), raw, entries, g, i, world))
         elif t == T["IMG"]:
             if i2 != 0:
                 raise Bad(f"{label(t).capitalize()} has a second instance number; the game's own have none.")
@@ -1553,6 +1656,8 @@ def _check(raw, world, rep):
     for k, props in parsed.items():
         if k[0] == T["GZPS"] and tones:
             check_skin_part(props, tones)
+    if covers and (len(covers) > 1 or len(mine) != 4):
+        raise Bad("A wall or floor's package holds something more than its entry, text list, material and texture.")
     if any(k[0] == T["IMG"] for k in mine) and not tones:
         raise Bad("A picture in the package isn't for anything the tracker makes.")
     # cross-check with the tracker's own reader: what it sees must be exactly this

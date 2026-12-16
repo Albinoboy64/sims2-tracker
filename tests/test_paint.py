@@ -228,6 +228,31 @@ class Painting(unittest.TestCase):
         self.assertTrue(all(lum(got, a) >= lum(got, b) for a, b in pairs))  # (its light and dark stay)
         self.assertEqual(got[3::4], px[3::4])
 
+    def test_a_flat_layer_is_laid_on_as_drawn(self):
+        # (Phase 6: a photo in a painting or on a wall, where the old picture's light and dark would show through it)
+        size, _, px = FakeGame().px
+        layer = bytes((20, 200, 40, 255)) * (size * size)
+        shaded = rc.painted(size, size, px, paint.recipe_from({"textures": [plain(layer=png(size, size, layer))]}, 1)[0])
+        flat = paint.recipe_from({"textures": [plain(layer=png(size, size, layer), flat=True)]}, 1)[0]
+        got = rc.painted(size, size, px, flat)
+        self.assertEqual(set(zip(got[0::4], got[1::4], got[2::4])), {(20, 200, 40)})
+        self.assertGreater(len(set(zip(shaded[0::4], shaded[1::4], shaded[2::4]))), 1)
+        self.assertEqual(got[3::4], px[3::4])
+
+    def test_flat_is_a_true_or_false_and_names_the_recipe(self):
+        lay = png(2, 2, picture(2, 2))
+        for v in (1, "yes", None):
+            with self.assertRaisesRegex(paint.PaintError, "reads"):
+                paint.recipe_from({"textures": [plain(layer=lay, flat=v)]}, 1)
+        shaded = paint.recipe_from({"textures": [plain(layer=lay)]}, 1)
+        self.assertNotIn("flat", shaded[0])
+        self.assertEqual(paint.recipe_from({"textures": [plain(layer=lay, flat=False)]}, 1), shaded)
+        self.assertNotIn("flat", paint.recipe_from({"textures": [plain(flat=True)]}, 1)[0])   # (nothing to lay on)
+        flat = paint.recipe_from({"textures": [plain(layer=lay, flat=True)]}, 1)
+        self.assertNotEqual(paint.recipe_key(flat), paint.recipe_key(shaded))
+        self.assertEqual(paint.recipe_key(shaded), "%06x" % (zlib.crc32(("even:c81e1e:1e3cc8:50:%08x" % (
+            zlib.crc32(shaded[0]["layer"][2]) ^ 2 << 16 ^ 2)).encode()) & 0xFFFFFF))   # (as before Phase 6)
+
     def test_a_layer_of_another_size(self):
         size, _, px = FakeGame().px
         for side in (4, 32):

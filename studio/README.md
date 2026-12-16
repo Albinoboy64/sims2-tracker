@@ -17,6 +17,24 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Walls, floors and paintings** (Phase 6 extra, 16 Dec; `studio/coverings.py`, `studio/furniture.py`):
+  - **Walls and floors:** a new wallpaper or floor covering from any of the game's, in new colours, a pattern or a
+    picture of the player's own, shown tiled as Build mode lays it. Each is a catalogue entry (0xCCA8E925) in the
+    game's own XML layout with its text list, a material copied from the game's and a DXT1 texture at one of the
+    game's sizes, with a price and description the player sets. Its GUID is new (owner's yes, 13 Dec), never one any
+    covering or object in the game or Downloads has. A name whose texture or material number the game already uses
+    (it numbers its own by the same 24-bit hash, about one name in 300) steps to the next. `cc_check.check_covering`
+    checks it all. Put in the game waits for its test in the game (`COVERINGS_IN_GAME`).
+  - **Paintings:** a photo in one of 28 of the game's flat paintings, posters and tapestries
+    (`furniture.PAINTINGS`), made as a furniture colour, so it's on like furniture colours. The photo goes in the
+    picture's own area of its texture, turned upright and the right way round, as read from the picture's front
+    triangles (`furniture.picture_box`: Atomic Age kids is laid on sideways, Sunset back to front, Gearhead's back
+    upside down, Sophisticated Metro sheared), and is laid on as drawn rather than shaded by the old picture
+    (`paint.py`'s `flat`; a tick box puts the shading back). The other 13 recolourable paintings are shaped or
+    several pictures in one, so they're left to Furniture colours.
+  - **Fixed:** a piece whose shape names its mesh in mixed case ("paintingLargeComic_tslocator") had its mesh
+    missed, so streaks, ombré and tips ran down its texture's rows instead of its shape.
+
 - **Make for the game, stage 2: eye colours** (12 Dec; `studio/makeup.py`): new colours of the game's five eye
   colours, from Make for the game's Eye colours card. Put in the game is on (`EYES_IN_GAME`) since their game test
   and the owner's yes to rule C (12 Dec 2026): children inherit them, and Undo first names the Sims who carry one.

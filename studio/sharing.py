@@ -84,10 +84,21 @@ def check_recipe(r):
     as the page sends it), "name", "small", "starts"?, "what"?}. ShareError otherwise. The recipe's pictures are
     checked again (as PNGs) only when the item is made."""
     ss = _ss()
-    if not isinstance(r, dict) or not set(r) <= {"kind", "key", "recipe", "name", "small", "starts", "what", "v", "made"}:
+    if not isinstance(r, dict) or not set(r) <= {"kind", "key", "recipe", "name", "small", "starts", "what", "v", "made",
+                                                 "tsize", "cost", "description"}:
         raise share.ShareError("a made item in it isn't what Studio writes")
     kind, key = r.get("kind"), r.get("key")
-    if kind not in ss.MAKE_KINDS or not isinstance(key, str) or not (ss.MODEL_NAME if kind == "furniture" else ss.PART_KEY).fullmatch(key):
+    if kind not in ss.MAKE_KINDS or not isinstance(key, str) or not (ss.MODEL_NAME if kind == "furniture" else ss.COVER_KEY if kind == "walls" else ss.PART_KEY).fullmatch(key):
+        raise share.ShareError("a made item in it isn't what Studio writes")
+    # (Phase 6: a wall or floor keeps its size, price and description; nothing else has them)
+    if kind != "walls" and set(r) & {"tsize", "cost", "description"}:
+        raise share.ShareError("a made item in it isn't what Studio writes")
+    size, cost, desc = r.get("tsize"), r.get("cost"), r.get("description")
+    if size is not None and not (isinstance(size, list) and len(size) == 2 and all(type(x) is int and 1 <= x <= 1024 for x in size)):
+        raise share.ShareError("a made item in it isn't what Studio writes")
+    if cost is not None and not (type(cost) is int and 1 <= cost <= 500):
+        raise share.ShareError("a made item in it isn't what Studio writes")
+    if desc is not None and not (isinstance(desc, str) and len(desc) <= 200):
         raise share.ShareError("a made item in it isn't what Studio writes")
     try:
         ss._hair_recipe(r.get("recipe")) if kind == "hairstyles" else ss._make_recipe(r.get("recipe"))
@@ -101,6 +112,9 @@ def check_recipe(r):
     out = {"kind": kind, "key": key, "recipe": r["recipe"], "name": ss._make_title(r, kind), "small": r.get("small", True)}
     if starts:
         out["starts"] = list(starts)
+    for k, v in (("tsize", size), ("cost", cost), ("description", desc)):
+        if v is not None:
+            out[k] = list(v) if k == "tsize" else v
     if isinstance(r.get("what"), str):
         out["what"] = re.sub(r"[\x00-\x1f\x7f]+", " ", r["what"])[:160]
     if type(r.get("made")) is int and 0 <= r["made"] < 1e11:

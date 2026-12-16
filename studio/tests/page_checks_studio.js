@@ -1390,6 +1390,22 @@
       eq(q("#mkFind").placeholder, "Green, brown, blue…", "eye colours' own search hint");
       q("#mkHome").click();
       await until(() => q('#studioMaker [data-mk-kind="eyes"]'), "back to the start");
+      // (Phase 6) paintings: the furniture route kept to the game's paintings, from the game or a photo
+      ok(!q('#studioMaker [data-mk-kind="paintings"] .mk-status') && !q('#studioMaker [data-mk-kind="paintings"]').disabled, "paintings are open and ready");
+      q('#studioMaker [data-mk-kind="paintings"]').click();
+      await until(() => q("#mkFind") && StudioMaker.state.items !== null, "the paintings");
+      eq([StudioMaker.state.kind, StudioMaker.state.only, q("#mkWhat").textContent], ["furniture", "paintings", "Paintings"], "made as furniture, listed as paintings");
+      eq(qa("#studioMaker [data-mk-from]").map(b => b.dataset.mkFrom), ["game", "photo"], "paintings start from the game or a photo");
+      eq(q("#mkFind").placeholder, "Poster, tapestry, canvas…", "paintings' own search hint");
+      q("#mkHome").click();
+      await until(() => q('#studioMaker [data-mk-kind="walls"]'), "back to the start");
+      eq(StudioMaker.state.only, "", "All kinds lets the paintings go");
+      q('#studioMaker [data-mk-kind="walls"]').click();
+      await until(() => q("#mkFind") && StudioMaker.state.items !== null, "the walls and floors");
+      eq([StudioMaker.state.kind, StudioMaker.state.only, q("#mkFind").placeholder], ["walls", "", "Wallpaper, carpet, wood…"], "walls and floors are their own kind");
+      eq(qa("#studioMaker [data-mk-from]").map(b => b.dataset.mkFrom), ["game", "photo"], "walls and floors start from the game or a photo");
+      q("#mkHome").click();
+      await until(() => q('#studioMaker [data-mk-kind="walls"]'), "back to the start");
       key("Escape", q("#mkClose"));
       await until(() => !q("#studioMaker"), "Escape to close it");
     });
@@ -1417,6 +1433,19 @@
       ok(!/A mod in your Downloads/.test(MK.checksTab()), "nothing said without one");
       MK.state.check = was;
       ok(/^<p class="sc-err mk-replaced">A mod in your Downloads changes this item, so the game may not show your colour: “A”, “B”\.<\/p>$/.test(MK.replacedLine([{name: "A"}, {name: "B"}])), "the line with Put in the game and after saving");
+      // (Phase 6) a photo in a painting fills its picture's area, turned and mirrored to stand upright
+      const plan0 = MK.state.plan, photo = Object.assign(document.createElement("canvas"), {width: 40, height: 20}), pg = photo.getContext("2d");
+      pg.fillStyle = "#ff0000"; pg.fillRect(0, 0, 20, 20); pg.fillStyle = "#0000ff"; pg.fillRect(20, 0, 20, 20);
+      const p = MK.fresh("#204060");
+      p.picture = {img: photo, scale: 100, opacity: 100, x: 50, y: 50};
+      const at = (painting, x, y) => { MK.state.plan = {painting, textures: [{size: [256, 256]}]}; return [...MK.layerOf(p, 0).getContext("2d").getImageData(x, y, 1, 1).data]; };
+      const box = [0.25, 0, 0.75, 1], red = [255, 0, 0, 255], blue = [0, 0, 255, 255];
+      eq([at({part: 0, box, turn: 0, mirror: false}, 70, 128), at({part: 0, box, turn: 0, mirror: false}, 186, 128), at({part: 0, box, turn: 0, mirror: false}, 20, 128)[3]], [red, blue, 0], "upright: left red, right blue, nothing outside its area");
+      eq([at({part: 0, box, turn: 0, mirror: true}, 70, 128), at({part: 0, box, turn: 0, mirror: true}, 186, 128)], [blue, red], "mirrored: the other way round");
+      eq([at({part: 0, box, turn: 90, mirror: false}, 128, 30), at({part: 0, box, turn: 90, mirror: false}, 128, 226)], [red, blue], "turned 90: its left at the top");
+      eq([at({part: 0, box, turn: 270, mirror: false}, 128, 30), at({part: 0, box, turn: 270, mirror: false}, 128, 226)], [blue, red], "turned 270: its left at the bottom");
+      eq(at({part: 1, box, turn: 90, mirror: false}, 20, 128), red, "another part: the whole picture, as before");
+      MK.state.plan = plan0;
       const st = {body: {parts: [{mesh: {pos: "a-1"}, tex: "t-a"}, {mesh: {pos: "x"}, tex: {coat: [["t-a", "t-m", 1]]}}]}, hair: {tex: ["h-b", "t-a"]}};
       eq(MK.remap(st, new Map([["t-a", "mk1-0"], ["h-b", "mk1-1"]])), {body: {parts: [{mesh: {pos: "a-1"}, tex: "mk1-0"}, {mesh: {pos: "x"}, tex: {coat: [["mk1-0", "t-m", 1]]}}]}, hair: {tex: ["mk1-1", "mk1-0"]}},
          "every texture id moved, meshes left alone");

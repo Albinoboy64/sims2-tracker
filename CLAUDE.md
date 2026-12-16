@@ -26,6 +26,9 @@ touches their real game or their own copy of the tracker.
   (`modchanges.install`: game closed, checked, recorded, Undo; owner approved 10 Dec 2026, tested on Legacy only).
   Shared made items (owner approved 12 Dec 2026): a made item from a friend's shared file, remade from this PC's own
   game files and saved only through `MadeFolder.save`, on the player's Put in the game (see "Mods the tracker makes").
+  Phase 6 (owner approved 13 Dec 2026): a made wall or floor has a new GUID of its own, a covering's catalogue GUID
+  and never an object's, clash-checked against every covering and object GUID in the game and Downloads, recorded,
+  and gone again with Undo (see "Mods the tracker makes").
   Own video on TVs only once research finds a clean custom-item way and the owner has heard how.
 - Never launch The Sims 2 without asking first. The one standing exception (owner, 6 Dec 2026): Studio's in-game
   tests may start, drive and then close the **Legacy** test copy (`Documents\EA Games\The Sims 2 Legacy`; game
@@ -102,11 +105,23 @@ heading.
   kind "eyes") passed their in-game test on 12 Dec 2026 (listed, drawn, inherited; brown after Undo) and the owner
   said yes to rule C the same day, so Put in the game is on (`EYES_IN_GAME`). Children inherit them, so their Undo
   first names the Sims who carry one and asks.
+- **Walls and floors** (Phase 6 extra): a covering's catalogue entry (0xCCA8E925, the game's own XML layout), its
+  STR# (name, description, price), a material copied from the game's covering with the new texture's name, and a
+  DXT1 texture at one of the game's sizes (walls 256 x 512 or 512 x 1,024, floors 256 to 1,024 square), through
+  `studio/coverings.py` (record kind "covering"). `cc_check.check_covering` checks every key and value against the
+  game's own, the four resources and nothing else, and that its GUID is new. A name whose texture or material
+  number the game already uses steps to the next (`coverings.free_name`: the game numbers its own by the same
+  24-bit hash). Put in the game waits for its in-game test (`COVERINGS_IN_GAME`, and `AWAITING_GAME_TEST` in the
+  checker).
+- **Paintings** (Phase 6 extra): furniture colours of the game's flat paintings (`furniture.PAINTINGS`, 28 models,
+  each looked at with a photo in it), so every furniture rule applies. The photo is laid on as drawn (the recipe's
+  `flat`, `studio/paint.py`), in the picture's own area of its texture and turned upright (`furniture.picture_box`).
 - **Photo matching gets every new kind** (owner's end-of-work plan, phase 2): each new kind of item Make for the
   game (the asset editor) makes is offered to photo matching in the same change: photo Sims' menus, Find the closest
   and Check for closer matches. If it can't be, list it in `docs/PARKED.md` with the reason in that change. Today:
   hair and clothes recolours (Studio's wardrobe, `photo_hair_db`, `studio_outfits`), make-up, brows, beards and eye
-  colours (the index's `overlays`, by family); furniture colours have nothing to match on a photo (PARKED).
+  colours (the index's `overlays`, by family); furniture colours, paintings, walls and floors have nothing to match
+  on a photo (PARKED).
 - **Shared made items** (owner approved 12 Dec 2026; end-of-work plan, phase 4.3). A shared file
   (`studio/share.py`, `studio/sharing.py`) never carries package bytes: a made item travels as its recipe (what it
   was made from and how it was painted), which is checked as the maker checks its own (`sharing.check_recipe`). It
@@ -129,8 +144,10 @@ heading.
   - If the game or Downloads couldn't be read, nothing passes.
   - An object recolour must name an installed object GUID (game or Downloads), and the tracker never adds an object
     GUID of its own.
+  - A made wall or floor is the one thing with a new GUID (owner, 13 Dec 2026): never one any covering or object in
+    the game or Downloads has (`World.covering_guids`, `object_guids`), recorded, and gone with Undo.
 - **No behaviour.** No BHAV or other code resources, and no scripts. Only TXTR, TXMT, GMDC, SHPE, ANIM, GZPS, MMAT,
-  XTOL, BINX, 3IDR, STR# and CTSS. GMND, CRES and face templates (0x8C93E35C) are checked strictly in the game's
+  XTOL, BINX, 3IDR, STR#, CTSS and a wall or floor's catalogue entry. GMND, CRES and face templates (0x8C93E35C) are checked strictly in the game's
   face-template layout but not saved until their in-game test; LIFO waits for the in-game mesh study.
 - **Content checks.**
   - Every link resolves, including its second instance.

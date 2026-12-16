@@ -6,7 +6,8 @@ A recipe says how each of a part's textures is coloured (recipe_from reads one s
 - the colours, and how much of the second ("amount", 5 to 95);
 - an optional layer: a picture the page made of the texture (a pattern, a placed picture, paint by hand), its
   see-through parts leaving the colour below. It is painted with the part's own shading kept, so folds and strands
-  stay as the game drew them;
+  stay as the game drew them, unless "flat" (Phase 6: a photo in a painting or on a wall or floor, where the shading
+  would be the old picture showing through);
 - or "keep": that texture's material stays the game's own (a hat's band on a hat hairstyle, say).
 
 Ombré, tips and streaks follow the part's own shape: each texel's height on the Sim and its direction around them
@@ -43,7 +44,8 @@ def _colour(v):
 def recipe_from(obj, textures):
     """[recipe per texture] from a request's recipe for a part with `textures` textures: a colour (all of them even
     in it, as 0.77), or {"textures": [...]} with one entry each: "keep" or {"style", "colour", "second", "amount",
-    "layer"}. layer: PNG bytes or None (the page's data URL is turned into bytes by the caller). PaintError."""
+    "layer", "flat"}. layer: PNG bytes or None (the page's data URL is turned into bytes by the caller); flat: true
+    to lay it on as drawn (Phase 6). PaintError."""
     if isinstance(obj, (list, tuple)):
         c = _colour(obj)
         return [{"style": "even", "colour": c, "second": c, "amount": 50, "layer": None}] * textures
@@ -57,7 +59,7 @@ def recipe_from(obj, textures):
         if r == "keep":
             out.append("keep")
             continue
-        if not isinstance(r, dict) or not set(r) <= {"style", "colour", "second", "amount", "layer"} or "colour" not in r:
+        if not isinstance(r, dict) or not set(r) <= {"style", "colour", "second", "amount", "layer", "flat"} or "colour" not in r:
             raise PaintError("the recipe isn't one the tracker reads")
         style = r.get("style", "even")
         if style not in STYLES:
@@ -72,7 +74,11 @@ def recipe_from(obj, textures):
             if not isinstance(layer, (bytes, bytearray)) or len(layer) > MAX_LAYER_BYTES:
                 raise PaintError("the picture on it is too large")
             layer = png_read(bytes(layer))
-        out.append({"style": style, "colour": colour, "second": second, "amount": amount, "layer": layer})
+        flat = r.get("flat", False)
+        if type(flat) is not bool:
+            raise PaintError("the recipe isn't one the tracker reads")
+        out.append({"style": style, "colour": colour, "second": second, "amount": amount, "layer": layer,
+                    **({"flat": True} if flat and layer else {})})
     if all(r == "keep" for r in out):
         raise PaintError("every picture is kept as the game's, so there's nothing new to make")
     return out
@@ -87,7 +93,8 @@ def recipe_key(recipes):
             continue
         layer = r["layer"]
         lk = "%08x" % (zlib.crc32(layer[2]) ^ layer[0] << 16 ^ layer[1]) if layer else "-"
-        parts.append("%s:%02x%02x%02x:%02x%02x%02x:%d:%s" % ((r["style"],) + r["colour"] + r["second"] + (r["amount"], lk)))
+        parts.append("%s:%02x%02x%02x:%02x%02x%02x:%d:%s" % ((r["style"],) + r["colour"] + r["second"] + (r["amount"], lk))
+                     + (":flat" if r.get("flat") else ""))   # (Phase 6: nothing added for the recipes made before it)
     return "%06x" % (zlib.crc32("|".join(parts).encode()) & 0xFFFFFF)
 
 
@@ -370,7 +377,8 @@ def layer_at(layer, w, h):
 def paint(width, height, rgba, recipe, the_map, recolour_pixels):
     """The texture painted by one texture's recipe (not "keep"): the colours as recolour_pixels moves a texture to a
     colour (recolour.recolour_pixels, lightness scaled and colour shifted), the second colour where the style puts
-    it, then the layer, shaded by the texture's own light and dark. Transparency stays the game's."""
+    it, then the layer, shaded by the texture's own light and dark (or as drawn when "flat"). Transparency stays the
+    game's."""
     first, _ = recolour_pixels(width, height, rgba, recipe["colour"])
     out = bytearray(first)
     if recipe["style"] != "even" and recipe["second"] != recipe["colour"]:
@@ -386,7 +394,7 @@ def paint(width, height, rgba, recipe, the_map, recolour_pixels):
                     out[k + j] = round(first[k + j] * (1 - s) + other[k + j] * s)
     if recipe["layer"]:
         lay = layer_at(recipe["layer"], width, height)
-        mean = _mean_light(rgba)
+        mean = 0.0 if recipe.get("flat") else _mean_light(rgba)   # (flat: every texel's shade 1.0)
         memo = {}
         for q in range(width * height):
             k = 4 * q

@@ -24,7 +24,8 @@ LIVE_KEY = "live_link_log:"
 LIVE_MAX = 50              # notes kept per game folder
 MADE_UNDO = {"downloads": "/api/studio/recolour/undo", "savedsims": "/api/studio/photosim/ingame/undo",
              "music": "/api/studio/gamesong/undo"}
-MADE_WORDS = {"recolour": "Colour", "furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour"}
+MADE_WORDS = {"recolour": "Colour", "furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour",
+              "covering": "Wall or floor"}
 VERSION_LINES = ("Put in your game", "Brand-new copy put in your game", "Put back the backup")
 
 

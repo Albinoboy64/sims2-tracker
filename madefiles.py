@@ -12,7 +12,8 @@ import safefile
 
 FOLDER = "Sims 2 Tracker made"     # (dbpf_write.FOLDER: where made packages go in Downloads)
 MAX_BYTES = 8 * 1024 * 1024         # a record bigger than this isn't one the tracker wrote
-KINDS = {"recolour": "a colour", "furniture": "furniture", "makeup": "make-up", "eyes": "an eye colour"}
+KINDS = {"recolour": "a colour", "furniture": "furniture", "makeup": "make-up", "eyes": "an eye colour",
+         "covering": "a wall or floor"}
 
 
 def game_id(game):
