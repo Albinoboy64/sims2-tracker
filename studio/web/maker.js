@@ -396,14 +396,14 @@
       + (M.tab === "game" ? gameTab() : checksTab()) + `<div id="mkMsg" aria-live="polite">${M.msg}</div>`;
   }
   function where() {
-    if (M.plan.painting) return `In Buy mode, it's one more colour of this painting, after the game's own.`;
-    if (M.kind === "furniture") return `In Buy mode, it's one more colour of this piece, after the game's own.`;
+    if (M.plan.painting) return `In Buy mode, it's one more colour of this painting, listed first with a star.`;
+    if (M.kind === "furniture") return `In Buy mode, it's one more colour of this piece, listed first with a star.`;
     if (M.kind === "walls") return `In Build mode's ${M.plan.what === "floor" ? "floor coverings" : "wall coverings"}, with the game's own ${esc(M.plan.subsort || "")}.`;
-    if (M.kind === "makeup") return `In Create-a-Sim's face choices, it's one more ${esc(M.plan.what)} after the game's own.`;
-    if (M.kind === "accessories") return `In Create-a-Sim's ${M.plan.what === "glasses" ? "glasses" : "jewellery"}, after the game's own. Lenses keep the game's colour.`;
-    if (M.kind === "skins") return `In Create-a-Sim's skin tones, after the game's own, for every age.`;
+    if (M.kind === "makeup") return `In Create-a-Sim's face choices, it's one more ${esc(M.plan.what)}, listed first with a star.`;
+    if (M.kind === "accessories") return `In Create-a-Sim's ${M.plan.what === "glasses" ? "glasses" : "jewellery"}, listed first with a star. Lenses keep the game's colour.`;
+    if (M.kind === "skins") return `In Create-a-Sim's skin tones, marked with a star, for every age.`;
     if (M.kind === "hairstyles") return `In Create-a-Sim's hair, a new style in each of its colours, for the age it's made for.`;
-    if (M.kind === "eyes") return `In Create-a-Sim's eye colours, after the game's own. Children can inherit it: ${M.plan.genetic === 1 ? "like dark brown, it shows over weaker colours" : "like green, it gives way to stronger colours"}.`;
+    if (M.kind === "eyes") return `In Create-a-Sim's eye colours, marked with a star. Children can inherit it: ${M.plan.genetic === 1 ? "like dark brown, it shows over weaker colours" : "like green, it gives way to stronger colours"}.`;
     if (M.plan.what === "hair") return `In Create-a-Sim's hair, pick the ${esc(M.tone || "matching")} colour: the new hair comes first.`;
     return `In Create-a-Sim's clothes, it comes first among the ${M.plan.what === "body" ? "full outfits" : M.plan.what === "top" ? "tops" : "bottoms"} for its age.`;
   }

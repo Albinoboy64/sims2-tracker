@@ -185,10 +185,14 @@ def memory_peak_key(install):
     return "memory_peak:" + os.path.normcase(os.path.realpath(install))
 
 
-def memory_peak(store, install):
+def memory_peak(store, install, running=None):
     """(Phase 3.2) The last play session's highest memory for a game folder: {"mb", "limit_mb", "near" (within 10% of
-    the limit, the stability check's NEAR_LIMIT), "start", "seen"} or None when no session has been recorded."""
+    the limit, the stability check's NEAR_LIMIT), "start", "seen"} or None when no session has been recorded.
+    running: the start time of a session under way, whose own figure is then passed over for the one before it (Sitting
+    A, 16 Dec: the check before play said "the last time you played" of the game just starting)."""
     rec = store.setting(memory_peak_key(install)) if install else None
+    if running is not None and isinstance(rec, dict) and isinstance(rec.get("start"), (int, float)) and abs(rec["start"] - running) < 5:
+        rec = rec.get("last")
     if not isinstance(rec, dict) or not rec.get("mb") or not rec.get("limit_mb"):
         return None
     near = rec["mb"] >= rec["limit_mb"] * stability.NEAR_LIMIT
@@ -1072,8 +1076,9 @@ class Watcher(threading.Thread):
         key = memory_peak_key(root)
         rec = self.store.setting(key) or {}
         start = round(proc[0])
-        if rec.get("start") != start:
-            rec = {"start": start, "mb": 0, "written": 0}
+        if rec.get("start") != start:   # a new session: the one before is kept beside it, for the check before play
+            last = {k: rec[k] for k in ("start", "mb", "limit_mb", "seen") if k in rec} if rec.get("mb") else rec.get("last")
+            rec = {"start": start, "mb": 0, "written": 0, **({"last": last} if isinstance(last, dict) else {})}
         higher = mb > rec.get("mb", 0)
         rec.update(mb=max(mb, rec.get("mb", 0)), limit_mb=4096 if laa[proc[1]] else 2048, seen=round(now))
         if higher or now - rec.get("written", 0) >= 300:
@@ -1110,7 +1115,7 @@ class Watcher(threading.Thread):
         app = getattr(self, "app", None)
         if app is not None and got and not was_running:   # (phase 4c) the check before play, while the game loads
             self._play = got
-            threading.Thread(target=self._safely, args=("check before play", app.before_play, got[1]), daemon=True,
+            threading.Thread(target=self._safely, args=("check before play", app.before_play, got[1], got[0]), daemon=True,
                              name="before-play").start()
         if app is not None and was_running and not self.game_running and getattr(self, "_play", None):
             start, program = self._play[:2]
@@ -1731,7 +1736,7 @@ class App:
                 mine.append(inst)
         return root, mine
 
-    def before_play(self, program):
+    def before_play(self, program, start=None):
         """(phase 4c item 5) The game has just started: for each game folder it plays, check only what's new in
         Downloads since the last good session (playcheck.check), so the page can warn while the game loads. Nothing
         is checked before the first good session is known."""
@@ -1740,7 +1745,7 @@ class App:
         for inst in mine:
             if not good:
                 continue
-            got = playcheck.check(discovery.downloads_of(inst["path"]), good["start"], memory_peak(self.store, root),
+            got = playcheck.check(discovery.downloads_of(inst["path"]), good["start"], memory_peak(self.store, root, start),
                                   gamegate.material_detail(inst["path"]))
             got.update(instance=inst["id"], at=round(time.time()))
             with self.preplay_lock:

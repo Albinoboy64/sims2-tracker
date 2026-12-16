@@ -880,6 +880,15 @@ class Route(unittest.TestCase):
             w._note_memory(400)
         peak = self.call("GET", f"/api/memorypeak?instance={self.case.inst}")[1]["peak"]
         self.assertEqual((peak["mb"], peak["near"], peak["warn"]), (1200, False, None), "the next session replaces the last one's figure")
+        # (Sitting A, 16 Dec) while that session runs, the check before play still means the one before it
+        root = S.game_root(prog)
+        self.assertEqual(server.memory_peak(w.store, root, running=2000.0)["mb"], 3800)
+        self.assertEqual(server.memory_peak(w.store, root, running=2000.0)["start"], 1000)
+        self.assertEqual(server.memory_peak(w.store, root, running=5000.0)["mb"], 1200, "another start: the record as it is")
+        with mock.patch.object(server, "running_game_process", lambda: (3000.0, prog, 4444)), \
+                mock.patch.object(S, "process_memory", lambda pid: 900):
+            w._note_memory(800)
+        self.assertEqual(server.memory_peak(w.store, root, running=3000.0)["mb"], 1200, "only the one before is kept")
         self.assertEqual(self.call("GET", "/api/memorypeak?instance=x")[0], 400)
         self.assertIsNone(self.call("GET", "/api/memorypeak?instance=999")[1]["peak"])
 

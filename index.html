@@ -15181,7 +15181,7 @@ function preplayShow(list) {
     if (preplaySaid.has(key)) continue;
     preplaySaid.add(key);
     const g = p.gate || {}, n = p.count;
-    const why = g.problems?.[0] ? `${g.problems[0]}.` : g.gauge?.near ? g.gauge.line : "";
+    const why = g.problems?.[0] ? `${g.problems[0]}.${p.advice ? " " + p.advice : ""}` : g.gauge?.near ? g.gauge.line : "";
     toast(`The game is starting with ${n} new file${n === 1 ? "" : "s"} in Downloads since the last time it closed without crashing. ${why} If it crashes, Game stability can find which file.`,
       true, 0, {noDetails: true, action: {label: "Game stability", run: () => $("#stabBtn")?.click()}});
   }

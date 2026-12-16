@@ -214,7 +214,7 @@ def gauge(peak, added, added_medium=None, reduction=0):
     if added and added_medium is not None and reduction < 1 and _mb(added - added_medium) >= 8:
         at_medium = round(100 * (peak["mb"] + _mb(added_medium)) / limit)
         line += (f" With Material Detail at Medium, it would be about {at_medium}%. A change in the game's Options shows"
-                 " here once you've next quit the game normally.")
+                 " here once you've quit the game from the neighbourhood screen.")
     if near:
         line += " That's close enough to the limit for the game to crash."
     return {"line": line, "known": True, "near": near, "pct": pct, "pct_before": before, "mb": round(after),
@@ -231,9 +231,10 @@ PROPS_MOST = 1 << 20
 def material_detail(user_dir):
     """The player's Material Detail as the game's reduction (0 High, 1 Medium, 2 Low), or None when it can't be read
     (the gauge then assumes High, Legacy's default, r9). A file without the line counts as High: a fresh install
-    has none until the game has been left once (r9b). The game writes the file only when it's quit normally (r9b,
-    15 Dec: Options' Apply changes memory only, start-up only reads it, a crash skips the write), so this is the
-    setting as of the last normal quit."""
+    has none until the game has been left once (r9b). Options' Apply changes memory only and a crash skips the write
+    (r9b, 15 Dec). Seen in the Legacy copy (Sitting A, 16 Dec): the game writes the file as it starts and when it's
+    quit from the neighbourhood screen, not when it's quit from a lot, so a change made on a lot and quit there is
+    lost. So this is the setting as of the last start or quit from the neighbourhood screen."""
     try:
         with safefile.open_shared(os.path.join(user_dir, "Config", "userProps.xml")) as f:
             text = f.read(PROPS_MOST + 1)

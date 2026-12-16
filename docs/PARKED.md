@@ -11,6 +11,9 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.03 (16 Dec 2026).
 
+- The check before play now gives the memory your last game reached, not the one just starting, and says the game can empty a package it can't read.
+- The memory gauge now says a Material Detail change counts once you've quit the game from the neighbourhood screen.
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;
@@ -69,6 +72,25 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   per game under `<data>\studio\games\<id>\made\`; both now read every game's record (`madefiles.every_record`).
   The lower-risk plain opens (R7: `hoodversions.copy_tree`, Downloads reads in `ccdeps`, `ccscan`, `modchanges.sha256`,
   `madefiles`) read shared since phase 4c (AWARENESS.md part 4).
+
+- **Sitting A, 16 Dec 2026 (Legacy copy; results in the shared notes, sitting-16-dec-evening.md):**
+  - Passed: Make smaller (two of the four test files seen on a bar stool at High and Medium, the odd-size and
+    compressed ones loaded with no texture errors but their object wasn't found; Undo put every original back), made
+    glasses (listed first with a star, worn, clear lenses), face details placed by hand (mole, freckles, soft shadow
+    under the eyes, at adult and elder), the check before play, one round of Find the troublemaker.
+  - Fixed after it, all still switched off: age lines went in with face details on although `AGE_LINES_IN_GAME` was
+    off, at full strength (deep elder lines on an adult); the saved Sim didn't wear its face details because the 3D
+    index didn't hold the file just made (Put in the game now reads Downloads again first); made glasses and jewellery
+    ("accessories") were missing from `dbpf_write.KINDS` and `MADE_KINDS`, so their Undo couldn't find them; Bon
+    Voyage's holiday-shop jewellery (Far East, Tropical, Mountain, Collectibles collections) isn't in Create-a-Sim, so
+    no colours of it are offered (the test earring was a Far East fan). "Collectibles" is left out on the same
+    reasoning, not seen.
+  - Before switching on: face details worn by a saved Sim on load, and a non-holiday earring listed, worn and undone
+    (a short sitting). Age lines need their strength held to the game's own range (R5) before their test.
+  - Found about the game: it rewrote a cut-short package in Downloads as an empty one when it started; it writes
+    userProps.xml as it starts and when it's quit from the neighbourhood screen, not when it's quit from a lot (r9b
+    said only at a normal quit). Told to the research chat for E8 and r9b.
+  - Not done: the deliberate crash (owner: another evening), r9's memory readings, the Live link items.
 
 - **Phase 4c, one gate into the game and the breaking-point gauge** (owner, 13 Dec; built from 15 Dec):
   - Core moves (done): `pkgwrite.package_bytes`, `texcore.mip_levels` and `texcore.dxt` moved out of Studio (Studio

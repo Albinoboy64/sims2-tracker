@@ -431,5 +431,92 @@ class FaceDetails(unittest.TestCase):
         self.assertFalse(ss.DETAILS_IN_GAME)
 
 
+@unittest.skipIf(mu is None, "Studio isn't part of this copy")
+class FaceDetailsIntoTheGame(unittest.TestCase):
+    """Sitting A (16 Dec): with face details on, age lines still went in while their own switch was off, and the saved
+    Sim didn't wear the details because the 3D index didn't hold the file just made."""
+    SPEC = {"id": "a9f494337c6e8bcc", "name": "Bea", "sex": "f", "agel": 3,
+            "marks": [{"k": "mole", "u": 0.5, "v": 0.5, "r": 0.02, "e": 1, "t": 0, "c": "#301810", "a": 0.9}]}
+
+    def put(self, found_after_ready=True):
+        from studio import savedsim
+        from studio import studio_server as ss
+        seen = {"details": None, "ready": [], "names": None}
+
+        class Install:
+            def ready(self, folder):
+                seen["ready"].append(folder)
+
+        class Planner:
+            install = Install()
+
+            def game_faces(self):
+                return {}
+
+            def overlay_layer(self, fam, age, sex):
+                return ("##0x1c050000!details", 6, 20) if found_after_ready and seen["ready"] else None
+
+        class Made:
+            downloads, saved_sims = "DL", "SS"
+
+            def save(self, stem, raw, world, what, **kw):
+                return {"file": stem + ".package"}
+
+        class H:
+            def _get_planner(self):
+                return Planner()
+
+            def _planner_ready(self, planner):
+                return True
+
+        class SC:
+            def photo_sims(self):
+                return {"sims": [dict(FaceDetailsIntoTheGame.SPEC)]}
+
+        def details(planner, install, made, spec):
+            seen["details"] = spec
+            return "fam-guid"
+
+        def make(planner, install, spec, names, age, **kw):
+            seen["names"] = names(spec, 3)
+            return {"file": "Sims 2 Tracker Bea", "raw": b"x", "age": "Adult", "held": 0, "kept_clothes": False}
+        with mock.patch.object(ss, "DETAILS_IN_GAME", True), mock.patch.object(ss, "AGE_LINES_IN_GAME", False), \
+                mock.patch.object(ss, "_ingame_place", lambda h, sc, hood: ("game", "install", Made())), \
+                mock.patch.object(ss, "_game_running", lambda: False), mock.patch.object(ss, "_details_into_game", details), \
+                mock.patch.object(ss, "_saved_sim_world", lambda install, dl: None), \
+                mock.patch.object(ss, "_photo_names", lambda sp, stage, planner=None: ["skin", "eyes", "brows"]), \
+                mock.patch.object(ss, "photo_makeup", lambda: {}), mock.patch.object(savedsim, "make", make):
+            got = ss.photo_sim_into_game(H(), SC(), {"id": self.SPEC["id"], "hood": "x"})
+        return got, seen
+
+    def test_age_lines_held_back_and_details_worn(self):
+        got, seen = self.put()
+        self.assertNotIn("error", got)
+        self.assertNotIn("agel", seen["details"], "age lines stay out while AGE_LINES_IN_GAME is off")
+        self.assertIn("marks", seen["details"])
+        self.assertEqual(seen["ready"], ["DL"], "Downloads read again after the details are made")
+        self.assertIn("##0x1c050000!details", seen["names"], "the saved Sim wears them")
+
+    def test_details_not_found_again_is_said(self):
+        got, _ = self.put(found_after_ready=False)
+        self.assertIn("couldn't be found again", got.get("error", ""))
+
+    def test_the_check_leaves_age_lines_out_too(self):
+        from studio import studio_server as ss
+        seen = {}
+
+        class SC:
+            def photo_sims(self):
+                return {"sims": [dict(FaceDetailsIntoTheGame.SPEC)]}
+
+        def details(planner, src, spec):
+            seen["spec"] = spec
+        with mock.patch.object(ss, "AGE_LINES_IN_GAME", False), \
+                mock.patch.object(ss, "_make_ready", lambda h, sc, hood, doing: (None, None, None)), \
+                mock.patch.object(ss, "_makeup_source", lambda planner, install: None), mock.patch.object(ss, "face_details", details):
+            self.assertEqual(ss.photo_details_check(None, SC(), {"id": self.SPEC["id"], "hood": "x"}), {"none": True})
+        self.assertNotIn("agel", seen["spec"])
+
+
 if __name__ == "__main__":
     unittest.main()

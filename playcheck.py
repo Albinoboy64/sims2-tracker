@@ -16,6 +16,8 @@ import stability
 
 KEY = "good_session:"
 MAX_NEW = 300          # new packages looked inside at most (the rest are counted)
+EMPTIED = ("When the game starts it can empty a package it can't read, so get that file again from where you "
+           "downloaded it.")
 
 
 def _key(install):
@@ -77,9 +79,10 @@ def new_since(downloads, since, limit=MAX_NEW):
 
 def check(downloads, since, peak=None, reduction=None):
     """The check before play: {"since", "count" (new packages), "files": [rel], "gate": gamegate.check's report or
-    None when nothing is new, "risky": something would be refused, can't be read, or the gauge is near the limit}."""
+    None when nothing is new, "risky": something would be refused, can't be read, or the gauge is near the limit,
+    "advice": a line for packages that can't be read, else ""}."""
     pairs, count = new_since(downloads, since) if os.path.isdir(downloads) else ([], 0)
-    out = {"since": since, "count": count, "files": [r for r, _ in pairs], "gate": None, "risky": False}
+    out = {"since": since, "count": count, "files": [r for r, _ in pairs], "gate": None, "risky": False, "advice": ""}
     if not pairs:
         return out
     facts = []
@@ -90,5 +93,7 @@ def check(downloads, since, peak=None, reduction=None):
             facts.append(None)
     gate = gamegate.check("install", facts, peak=peak, reduction=reduction, names=[r for r, _ in pairs])
     out["gate"] = gate
+    if any(f is None for f in facts):   # (Sitting A, 16 Dec: the Legacy game rewrote a cut-short package as an empty one)
+        out["advice"] = EMPTIED
     out["risky"] = bool(gate["problems"]) or bool(gate["gauge"].get("near"))
     return out

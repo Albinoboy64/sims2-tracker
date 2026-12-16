@@ -119,6 +119,16 @@ class Making(unittest.TestCase):
         with self.assertRaises(ac.AccessoryError):
             make(RING)
 
+    def test_holiday_shop_items_arent_offered(self):
+        # (Sitting A, 16 Dec) a colour of Bon Voyage's fan earring (only sold on holiday) wasn't in Create-a-Sim
+        g = FakeGame()
+        self.assertIsNotNone(ac.plan(g, GLASSES))
+        g.collections = lambda: {(CAT, 0xACD8E7B1): ("cosmetics", (cc.T["STR#"], CAT, 9, 0), ["EP6 - Far East", "fan"])}
+        with self.assertRaisesRegex(ac.AccessoryError, "holiday"):
+            ac.plan(g, GLASSES)
+        g.collections = lambda: {(CAT, 0xACD8E7B1): ("cosmetics", (cc.T["STR#"], CAT, 9, 0), ["EP6 - Non Vacation"])}
+        self.assertIsNotNone(ac.plan(g, GLASSES))
+
     def test_waits_for_its_game_test(self):
         self.assertFalse(ac.ON)
         self.assertIn(cc.T["XMOL"], cc.AWAITING_GAME_TEST)

@@ -35,6 +35,10 @@ T = cc_check.T
 ON = False                # (switched on after the Legacy copy test: listed in Create-a-Sim, drawn and worn right)
 KEEP_SUBSETS = ("lens", "glass", "lenses")   # (left the game's colour: a lens is tinted glass, not the frame)
 DROP = makeup.DROP
+# (Sitting A, 16 Dec 2026) Bon Voyage's catalogue collections of things sold only in its holiday shops: Create-a-Sim
+# never lists them (a colour of its fan earring, in "EP6 - Far East", wasn't there, nor was the game's own), so no
+# colour is offered of them. 220 of the Legacy copy's 1,017 listed glasses and jewellery.
+HOLIDAY_ONLY = ("EP6 - Far East", "EP6 - Tropical", "EP6 - Mountain", "EP6 - Collectibles")
 FAMILY_NS = makeup.FAMILY_NS
 
 
@@ -165,6 +169,15 @@ class GameSource(makeup.GameSource):
         return self._cat.get(key)
 
 
+def _holiday_only(src, cat):
+    """Whether a catalogue entry's collection (its binidx part) is one of Bon Voyage's holiday shop ones."""
+    colls = src.collections() if hasattr(src, "collections") else {}
+    n = recolour.props_of(cat[0]).get("binidx")
+    ref = cat[1][n] if type(n) is int and 0 <= n < len(cat[1]) else None
+    got = colls.get(tuple(ref[1:3])) if ref and ref[0] == T["COLL"] else None
+    return bool(got and got[2] and got[2][0] in HOLIDAY_ONLY)
+
+
 def _override_keys(props):
     return {"override%d%s" % (k, s) for k in range(props.get("numoverrides", 0) if type(props.get("numoverrides")) is int else 0)
             for s in ("subset", "shape", "resourcekeyidx")}
@@ -209,6 +222,8 @@ def plan(src, key):
     cat = src.catalogue(key)
     if cat is None:
         raise AccessoryError("the game has no catalogue entry for it")
+    if _holiday_only(src, cat):
+        raise AccessoryError("it's sold only in Bon Voyage's holiday shops, so Create-a-Sim doesn't list it")
     return {"props": props, "items": items, "refs": refs, "kind": kind_of(props), "catalogue": cat, "materials": mats}
 
 

@@ -7299,6 +7299,12 @@ def face_details(planner, src, spec):
     return key, (w, h, bytes(px))
 
 
+def _details_spec(spec):
+    """A photo Sim's spec as it goes into the game: age lines left out until they're switched on (Sitting A, 16 Dec:
+    with face details on they went in anyway, at full strength, so an adult showed deep elder lines)."""
+    return spec if AGE_LINES_IN_GAME else {k: v for k, v in spec.items() if k != "agel"}
+
+
 def details_label(spec):
     return re.sub(r" {2,}", " ", re.sub(r"[^A-Za-z0-9 _-]+", " ", "Face details %s" % (spec.get("name") or ""))).strip()[:40].strip()
 
@@ -7319,7 +7325,7 @@ def photo_details_check(h, sc, body):
     planner, install, made = got
     src = _makeup_source(planner, install)
     try:
-        det = face_details(planner, src, spec)
+        det = face_details(planner, src, _details_spec(spec))
         if det is None:
             return {"none": True}
         res = makeup.make(src, det[0], None, details_label(spec), small=True, pixels=det[1])
@@ -8866,6 +8872,7 @@ def photo_sim_into_game(h, sc, body):
         return {"error": "Couldn't put them in the game: The Sims 2 is open. Close the game, then try again."}
     if not EXTRA_SHAPE_IN_GAME:   # (Phase 4b, 2b: the extra shape stays in Studio until it's been tested in the game)
         spec = {k: v for k, v in spec.items() if k != "xs"}
+    spec = _details_spec(spec)
     names, extra = _photo_names, {}
     if DETAILS_IN_GAME:   # (Phase 4b, 2b: marks and age lines as the Sim's own make-up, in the blush place)
         from studio import makeup
@@ -8875,6 +8882,12 @@ def photo_sim_into_game(h, sc, body):
             return {"error": "Couldn't put them in the game: their face details couldn't be made: %s." % e}
         spec = {k: v for k, v in spec.items() if k not in ("agel", "marks")}
         if fam:
+            # (Sitting A, 16 Dec) the 3D index must hold the file just made, or the saved Sim is written without it
+            # and loads with no face details: read Downloads again now (only new or changed files are read)
+            planner.install.ready(made.downloads)
+            if not planner.overlay_layer(fam, 3, spec["sex"]):
+                return {"error": "Couldn't put them in the game: their face details were made but couldn't be found "
+                                 "again in Downloads. Try again in a moment."}
             def names(sp, stage, fam=fam):
                 out = _photo_names(sp, stage)
                 got = planner.overlay_layer(fam, stage, sp["sex"]) if stage in (1, 2, 3, 4) else None
@@ -8884,8 +8897,6 @@ def photo_sim_into_game(h, sc, body):
                 blush = set(photo_makeup().get("blush") or {})
                 rest = [x for x in out[2:] if x not in blush]
                 return out[:2] + [got[0]] + rest
-    elif not AGE_LINES_IN_GAME:   # (Phase 4b, item 12: age lines stay in Studio until they're seen right in the game)
-        spec = {k: v for k, v in spec.items() if k != "agel"}
     try:
         got = savedsim.make(planner, install, spec, names, age, **({"extra_families": extra} if names is not _photo_names else {}))   # (filled as the layers are named)
     except savedsim.Cannot as e:
@@ -9231,7 +9242,7 @@ def recolour_out_of_game(h, sc, body):
 # stand-in Sim or the piece itself, checked and put in the game through MadeFolder.save as the 0.77 recolours are.
 MAKE_KINDS = ("hair", "clothes", "furniture", "makeup", "eyes", "accessories", "skins", "hairstyles", "walls")
 SHARED_TRIES = 9   # (phase 4.3: names a shared made item may try before it gives up rather than clash)
-MADE_KINDS = ("recolour", "furniture", "makeup", "eyes", "skin", "hairstyle", "covering", "table", "decor")   # (the records the made list shows and its Undo takes)
+MADE_KINDS = ("recolour", "furniture", "makeup", "eyes", "skin", "hairstyle", "covering", "table", "decor", "accessories")   # (the records the made list shows and its Undo takes)
 ACCESSORIES_IN_GAME = False   # (Phase 4b: glasses and jewellery colours, shown and checked, saved only after their
 #                               Legacy copy test, as cc_check.AWAITING_GAME_TEST also holds them back)
 SKINS_IN_GAME = False   # (Phase 4b group 3: skin tones, shown and checked, saved only after their Legacy copy test
@@ -11577,7 +11588,7 @@ def lots_sims2pack(h, sc, body):
 # Eyecolor, Skintone, FullFaceMakeup) are the game's table's, not yet seen in a real pack. The Clean Installer sorts
 # by what's in each file (r12), so the text is a label.
 MADE_PACK_TYPES = {"furniture": "Object", "table": "Object", "decor": "Object", "eyes": "Eyecolor", "skin": "Skintone",
-                   "makeup": "FullFaceMakeup", "hairstyle": "Hairtone"}
+                   "makeup": "FullFaceMakeup", "hairstyle": "Hairtone", "accessories": "Accesory"}   # ("Accesory": the game's own spelling, r13)
 RECOLOUR_PACK_TYPES = {"hair": "Hairtone", "top": "Top", "bottom": "Bottom", "outfit": "Fullbody"}
 MADE_PACK_MOST = 50
 
@@ -11593,7 +11604,7 @@ def _made_switched_on(rec):
         return DETAILS_IN_GAME and MAKEUP_IN_GAME
     return {"recolour": True, "furniture": FURNITURE_IN_GAME, "makeup": MAKEUP_IN_GAME, "eyes": EYES_IN_GAME,
             "skin": SKINS_IN_GAME, "hairstyle": HAIRSTYLES_IN_GAME, "covering": COVERINGS_IN_GAME,
-            "table": MEASURED_IN_GAME, "decor": MEASURED_IN_GAME}.get(kind, False)
+            "table": MEASURED_IN_GAME, "decor": MEASURED_IN_GAME, "accessories": ACCESSORIES_IN_GAME}.get(kind, False)
 
 
 def _made_pack_type(rec, raw):

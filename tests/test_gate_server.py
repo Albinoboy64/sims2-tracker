@@ -92,8 +92,13 @@ class GateServer(ServerCase):
             self.assertIsNotNone(playcheck.last_good(self.store, root))
             with open(os.path.join(downloads, "new.package"), "wb") as f:
                 f.write(b"DBPF" + bytes(40))   # damaged: the game won't open it
-            self.app.before_play(program)
+            now = round(time.time())   # (Sitting A, 16 Dec) the game just started has replaced the peak: the last one's is used
+            self.store.set_setting(server.memory_peak_key(root), {"start": now, "mb": 234, "limit_mb": 4096, "seen": now,
+                                                                  "last": {"start": now - 600, "mb": 1020, "limit_mb": 4096, "seen": now - 300}})
+            self.app.before_play(program, now)
             warn = self.app.preplay_warnings()
+            self.assertEqual(warn[0]["gate"]["gauge"]["mb"], 1020, warn[0]["gate"]["gauge"])
+            self.assertEqual(warn[0]["advice"], playcheck.EMPTIED, "the game can empty a package it can't read")
             self.assertEqual(len(warn), 1)
             self.assertEqual(warn[0]["files"], ["new.package"])
             code, got = self.call("GET", "/api/changes")

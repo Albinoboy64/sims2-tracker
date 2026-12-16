@@ -244,6 +244,16 @@ class Server(unittest.TestCase):
         # had no kind and missed the made list and its Undo once hairstyles are switched on
         self.assertEqual(set(ss.MADE_KINDS) - set(w.KINDS), set())
 
+    def test_every_kind_make_for_the_game_returns_is_kept_and_undoable(self):
+        # (Sitting A, 16 Dec 2026) made glasses and jewellery are "accessories", which neither list held: the record
+        # kept no kind and Undo said it had no record of them
+        import inspect
+        import re
+        made = set(re.findall(r'return res, "([a-z]+)"', inspect.getsource(ss._make_resources)))
+        self.assertIn("accessories", made)
+        self.assertEqual(made - set(ss.MADE_KINDS), set(), "listed and undone in the made list")
+        self.assertEqual(made - set(w.KINDS), set(), "kept in the record")
+
     def test_recipe_kept_for_sharing(self):
         ok = {"age": "Adult", "sex": "f", "steps": [{"shape": [0.1] + [0.0] * (2 * ss.HAIR_SHAPE_K), "turn": 0.7, "mid": [0.0, 0.1]}]}
         self.assertIs(ss._hair_recipe(ok), ok)
