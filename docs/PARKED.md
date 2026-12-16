@@ -11,6 +11,8 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.06 (16 Dec 2026).
 
+- If a photo Sim can't go into the game, face details made for them a moment before are taken out again.
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;
@@ -98,8 +100,8 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   card badges were written by hand and still said walls and floors needed a test; a test now ties them to the
   switches. Not seen in the game: age lines on an elder at half strength (glance in Sitting B); the closet-door
   Make smaller files.
-  - Found: when Put in the game is refused at the saved Sim step, the face details file made just before stays in
-    Downloads (recorded, with Undo). It could be taken out again when the Sim doesn't go in.
+  - Found: when Put in the game was refused at the saved Sim step, the face details file made just before stayed in
+    Downloads. Fixed after 8.06: details made for that Sim a moment before come out again (Undo); ones made earlier stay.
 
 - **Phase 4c, one gate into the game and the breaking-point gauge** (owner, 13 Dec; built from 15 Dec):
   - Core moves (done): `pkgwrite.package_bytes`, `texcore.mip_levels` and `texcore.dxt` moved out of Studio (Studio

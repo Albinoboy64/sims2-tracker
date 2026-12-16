@@ -438,10 +438,10 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
     SPEC = {"id": "a9f494337c6e8bcc", "name": "Bea", "sex": "f", "agel": 3,
             "marks": [{"k": "mole", "u": 0.5, "v": 0.5, "r": 0.02, "e": 1, "t": 0, "c": "#301810", "a": 0.9}]}
 
-    def put(self, found_after_ready=True):
-        from studio import savedsim
+    def put(self, found_after_ready=True, refuse=False, new="Sims 2 Tracker Face details Bea.package"):
+        from studio import dbpf_write, savedsim
         from studio import studio_server as ss
-        seen = {"details": None, "ready": [], "names": None}
+        seen = {"details": None, "ready": [], "names": None, "undone": []}
 
         class Install:
             def ready(self, folder):
@@ -460,7 +460,12 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
             downloads, saved_sims = "DL", "SS"
 
             def save(self, stem, raw, world, what, **kw):
+                if refuse:
+                    raise dbpf_write.Refused("The saved Sim's face material has a layer the game's own faces don't use.")
                 return {"file": stem + ".package"}
+
+            def undo(self, file, place):
+                seen["undone"].append((file, place))
 
         class H:
             def _get_planner(self):
@@ -475,7 +480,7 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
 
         def details(planner, install, made, spec):
             seen["details"] = spec
-            return "fam-guid"
+            return "fam-guid", new
 
         def make(planner, install, spec, names, age, **kw):
             seen["names"] = names(spec, 3)
@@ -498,8 +503,21 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
         self.assertIn("##0x1c050000!details", seen["names"], "the saved Sim wears them")
 
     def test_details_not_found_again_is_said(self):
-        got, _ = self.put(found_after_ready=False)
+        got, seen = self.put(found_after_ready=False)
         self.assertIn("couldn't be found again", got.get("error", ""))
+        self.assertEqual(seen["undone"], [("Sims 2 Tracker Face details Bea.package", "downloads")])
+
+    def test_details_made_now_come_out_when_the_sim_is_refused(self):
+        """(Short sitting, 16 Dec) the saved Sim was refused, but the face details made for them a moment before stayed
+        in Downloads. They come out again; details made earlier (found, not made now) and a Sim that goes in stay."""
+        got, seen = self.put(refuse=True)
+        self.assertIn("layer the game's own faces don't use", got.get("error", ""))
+        self.assertEqual(seen["undone"], [("Sims 2 Tracker Face details Bea.package", "downloads")])
+        got, seen = self.put(refuse=True, new=None)
+        self.assertEqual(seen["undone"], [], "already in the game before: left for the made list's Undo")
+        got, seen = self.put()
+        self.assertNotIn("error", got)
+        self.assertEqual(seen["undone"], [])
 
     def test_the_check_leaves_age_lines_out_too(self):
         from studio import studio_server as ss

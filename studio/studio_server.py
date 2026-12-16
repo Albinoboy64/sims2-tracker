@@ -7375,26 +7375,28 @@ def photo_details_check(h, sc, body):
 
 
 def _details_into_game(planner, install, made, spec):
-    """Put in the game's own step for face details: made (or the same file found already made) and its family, or
-    None when there are none. Raises makeup.MakeupError or dbpf_write.Refused."""
+    """Put in the game's own step for face details: made (or the same file found already made). (family, the file
+    name if it was made just now, else None), or (None, None) when there are none. Raises makeup.MakeupError or
+    dbpf_write.Refused."""
     from studio import dbpf_write, makeup
     if not _has_details(spec):   # (8.06: nothing to make, so the game's make-up isn't read for it)
-        return None
+        return None, None
     src = _makeup_source(planner, install)
     det = face_details(planner, src, spec)
     if det is None:
-        return None
+        return None, None
     title = details_label(spec)
     res = makeup.make(src, det[0], None, title, small=True, pixels=det[1])
     raw = dbpf_write.package_bytes(res["resources"])
     digest = hashlib.sha256(raw).hexdigest()
     live = [r for r in made.manifest()["made"] if not r.get("undone") and os.path.isfile(os.path.join(made.folder, r["file"]))]
+    new = None
     if not any(r.get("sha256") == digest for r in live):
         stem, n = "Sims 2 Tracker %s" % title, 2
         while os.path.lexists(os.path.join(made.folder, stem + ".package")):
             stem, n = "Sims 2 Tracker %s %d" % (title, n), n + 1
-        made.save(stem, raw, _saved_sim_world(install, made.downloads), "the face details “%s”" % title, kind="makeup", full_colour=False)
-    return res["family"]
+        new = made.save(stem, raw, _saved_sim_world(install, made.downloads), "the face details “%s”" % title, kind="makeup", full_colour=False)["file"]
+    return res["family"], new
 
 
 PHOTO_BODIES = {"fit": 0x10, "fat": 0x1}   # (0.72, B6) the Body Flags bits a photo Sim's body shape stands for (face3d.body_shape)
@@ -8913,11 +8915,20 @@ def photo_sim_into_game(h, sc, body):
     if not EXTRA_SHAPE_IN_GAME:   # (Phase 4b, 2b: the extra shape stays in Studio until it's been tested in the game)
         spec = {k: v for k, v in spec.items() if k != "xs"}
     spec = _details_spec(spec)
-    names, extra = _photo_names, {}
+    names, extra, made_now = _photo_names, {}, None
+
+    def failed(msg):
+        """(short sitting, 16 Dec) the Sim didn't go in: face details made for them just now come out again (Undo)."""
+        if made_now:
+            try:
+                made.undo(made_now, "downloads")
+            except dbpf_write.Refused:
+                pass   # (still recorded, so the made list's Undo can take it out)
+        return {"error": msg}
     if DETAILS_IN_GAME:   # (Phase 4b, 2b: marks and age lines as the Sim's own make-up, in the blush place)
         from studio import makeup
         try:
-            fam = _details_into_game(planner, install, made, spec)
+            fam, made_now = _details_into_game(planner, install, made, spec)
         except (makeup.MakeupError, dbpf_write.Refused) as e:
             return {"error": "Couldn't put them in the game: their face details couldn't be made: %s." % e}
         spec = {k: v for k, v in spec.items() if k not in ("agel", "marks")}
@@ -8926,8 +8937,8 @@ def photo_sim_into_game(h, sc, body):
             # and loads with no face details: read Downloads again now (only new or changed files are read)
             planner.install.ready(made.downloads)
             if not planner.overlay_layer(fam, 3, spec["sex"]):
-                return {"error": "Couldn't put them in the game: their face details were made but couldn't be found "
-                                 "again in Downloads. Try again in a moment."}
+                return failed("Couldn't put them in the game: their face details were made but couldn't be found "
+                              "again in Downloads. Try again in a moment.")
             def names(sp, stage, fam=fam):
                 out = _photo_names(sp, stage)
                 got = planner.overlay_layer(fam, stage, sp["sex"]) if stage in (1, 2, 3, 4) else None
@@ -8940,7 +8951,7 @@ def photo_sim_into_game(h, sc, body):
     try:
         got = savedsim.make(planner, install, spec, names, age, **({"extra_families": extra} if names is not _photo_names else {}))   # (filled as the layers are named)
     except savedsim.Cannot as e:
-        return {"error": "Couldn't put them in the game: %s." % e}
+        return failed("Couldn't put them in the game: %s." % e)
     world = _saved_sim_world(install, made.downloads)
     stem, n = got["file"], 2
     while os.path.lexists(os.path.join(made.saved_sims, stem + ".package")):
@@ -8948,7 +8959,7 @@ def photo_sim_into_game(h, sc, body):
     try:
         rec = made.save(stem, got["raw"], world, "the saved Sim “%s”" % spec["name"], place="savedsims", tag=sid)
     except dbpf_write.Refused as e:
-        return {"error": str(e)}
+        return failed(str(e))
     return {"file": rec["file"], "age": got["age"], "held": got["held"], "kept_clothes": got["kept_clothes"],
             "needs": len(rec.get("needs_downloads") or [])}
 
