@@ -4950,7 +4950,7 @@ class StudioRoutes(TempCase):
     def test_make_hairstyles_routes(self):
         """(Phase 4b group 4) hairstyles in Make for the game: each photo Sim with their photo's hair outline kept, planned
         in the style's colours, shown as outlines with how closely they match, checked with the game's copies taken as
-        its own, never put in the game before their test in it (HAIRSTYLES_IN_GAME); another Sim's id refused."""
+        its own, put in the game since 8.07's Sitting B (HAIRSTYLES_IN_GAME, still obeyed when off); another Sim's id refused."""
         import test_hairstyles as th
         from studio import dbpf_write
         game = os.path.join(self.data, "hair game")
@@ -4979,7 +4979,7 @@ class StudioRoutes(TempCase):
             self.assertIn("face on and side", got["items"][0]["what"])
             ask = {"hood": "x", "kind": "hairstyles", "key": key, "sim": sid, "name": "Dolma bob"}
             got = self.req("POST", "/api/studio/make/plan", ask)[1]
-            self.assertEqual((got["what"], got["parts"], got["views"], got["tested"], got["from"]), ("hairstyle", 2, [True, True], False, "Test bob"), got)
+            self.assertEqual((got["what"], got["parts"], got["views"], got["tested"], got["from"]), ("hairstyle", 2, [True, True], True, "Test bob"), got)
             got = self.req("POST", "/api/studio/make/preview", ask)[1]
             self.assertEqual(([p["index"] for p in got["pictures"]], got["scores"]["front"]), ([0, 1], [0.5, 0.6]))
             got = self.req("POST", "/api/studio/make/check", ask)[1]
@@ -4987,9 +4987,13 @@ class StudioRoutes(TempCase):
             self.assertEqual((got["kinds"]["CRES"], got["kinds"]["GMDC"], got["kinds"]["GZPS"]), (1, 2, 2))
             for bad in (dict(ask, sim=other), dict(ask, sim="0" * 16), dict(ask, sim="x"), dict(ask, key="2c17b74a:00000002")):
                 self.assertEqual(self.req("POST", "/api/studio/make/check", bad)[0], 400, bad)
-            self.assertIn("hairstyles wait for their test in the game", self.req("POST", "/api/studio/make", ask)[1]["error"])
+            with mock.patch.object(studio, "HAIRSTYLES_IN_GAME", False):   # (the switch still holds them back when off)
+                self.assertIn("hairstyles wait for their test in the game", self.req("POST", "/api/studio/make", ask)[1]["error"])
             self.assertFalse(os.path.isdir(os.path.join(game, "Downloads", dbpf_write.FOLDER)) and os.listdir(os.path.join(game, "Downloads", dbpf_write.FOLDER)))
-            self.assertFalse(studio.HAIRSTYLES_IN_GAME)
+            self.assertTrue(studio.HAIRSTYLES_IN_GAME)   # (on in 8.07 after Sitting B)
+            got = self.req("POST", "/api/studio/make", ask)[1]
+            self.assertNotIn("error", got, got)
+            self.assertTrue(os.path.isfile(os.path.join(game, "Downloads", dbpf_write.FOLDER, got["file"])))
 
     def test_photo_sims_through_the_routes(self):
         sim = {"name": "Dolma", "sex": "f", "fit": {"uumodnosesmallbig": 0.4}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black"}

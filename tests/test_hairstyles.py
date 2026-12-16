@@ -7,6 +7,7 @@ import base64
 import math
 import struct
 import unittest
+from unittest import mock
 
 import helpers  # noqa: F401  (puts the repo on the path)
 
@@ -184,16 +185,27 @@ class Making(unittest.TestCase):
         with self.assertRaisesRegex(hs.HairstyleError, "mesh"):
             hs.chain(g, "2c17b74a:00000001")
 
-    def test_saving_is_held_back(self):
+    def test_saved_and_undone_since_sitting_b(self):
+        """(8.07) made hairstyles passed Sitting B, so their models and mesh nodes go in; face templates stay held by FACE."""
         import os
         import tempfile
+        self.assertTrue(hs.ON)
+        self.assertNotIn(cc.T["CRES"], cc.AWAITING_GAME_TEST)
+        self.assertNotIn(cc.T["GMND"], cc.AWAITING_GAME_TEST)
+        self.assertIn(cc.T["FACE"], cc.AWAITING_GAME_TEST)
         got = hs.make(FakeGame(), "2c17b74a:00000001", up, "Bea", "ab12")
         with tempfile.TemporaryDirectory() as tmp:
             dl, home = os.path.join(tmp, "Downloads"), os.path.join(tmp, "made")
             os.makedirs(dl)
             made = w.MadeFolder(dl, home, lambda: False)
-            with self.assertRaisesRegex(w.Refused, "a hairstyle goes into the game only after"):
-                made.save("Sims 2 Tracker Bea hairstyle", w.package_bytes(got["resources"]), world(got["copied"]), "the hairstyle", kind="hairstyle")
+            saved = made.save("Sims 2 Tracker Bea hairstyle", w.package_bytes(got["resources"]), world(got["copied"]), "the hairstyle", kind="hairstyle")
+            path = os.path.join(dl, w.FOLDER, saved["file"])
+            self.assertTrue(os.path.isfile(path))
+            made.undo(saved["file"], "downloads")
+            self.assertFalse(os.path.exists(path))
+            with mock.patch.object(cc, "AWAITING_GAME_TEST", cc.AWAITING_GAME_TEST | {cc.T["CRES"]}):   # (held, as before 8.07)
+                with self.assertRaisesRegex(w.Refused, "only after"):
+                    made.save("Sims 2 Tracker Bea hairstyle", w.package_bytes(got["resources"]), world(got["copied"]), "the hairstyle", kind="hairstyle")
 
 
 @unittest.skipIf(hs is None, "Studio isn't part of this copy")

@@ -9299,9 +9299,8 @@ ACCESSORIES_IN_GAME = True   # (Phase 4b: glasses and jewellery colours; switche
 SKINS_IN_GAME = False   # (Phase 4b group 3: skin tones, shown and checked, saved only after their Legacy copy test
 #                         (Sitting B: listed in Create-a-Sim at every age, a baby inheriting one), as cc_check holds them)
 SKIN_KEY = re.compile(r"0000000[1-4]-0000-0000-0000-000000000000")   # (a game tone to start from: its family)
-HAIRSTYLES_IN_GAME = False   # (Phase 4b group 4: hairstyles made to a photo, shown and checked, saved only after a made one
-#                              loads and moves right in the game on the Legacy copy (Sitting B), as cc_check holds back
-#                              their models and mesh nodes)
+HAIRSTYLES_IN_GAME = True   # (Phase 4b group 4: hairstyles made to a photo; on in 8.07 after Sitting B on the Legacy copy,
+#                             where made ones loaded and moved right; adult only, so a Sim ageing up gets a game style)
 HAIRSTYLE_TURN = (0.35, 0.6)   # (a kept outline under the first turn is the face-on one; from the second, the side one)
 OVERLAY_KINDS = ("makeup", "eyes")   # (the kinds studio/makeup.py makes: make-up, brows and beards; eye colours)
 COVERINGS_IN_GAME = True   # (Phase 6 extra: walls and floors; switched on in 8.04 after Phase 6's Sitting 1 on the

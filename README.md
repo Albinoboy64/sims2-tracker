@@ -1332,8 +1332,11 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   recolour them. All but one come with expansion or stuff packs; the base game's
   is the Central Asian wall tapestry.
 
-- **Skin tones and hairstyles in Make for the game:** new ones are made and
-  checked, but can't be put in the game until they've been tested in it.
+- **Skin tones in Make for the game:** new ones are made and checked, but
+  can't be put in the game yet: in the first test the game didn't list them.
+
+- **Hairstyles made to a photo** are for adults only. A Sim who ages up wears
+  one of the game's styles instead, and other ages come later.
 
 - **Sims2Packs from Make for the game:** a Sims2Pack of something from You've
   made hasn't been through the Clean Installer yet. It holds only files the

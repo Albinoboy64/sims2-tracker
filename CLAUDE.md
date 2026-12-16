@@ -252,7 +252,10 @@ heading.
   shadow inside its tile and at most 2 m tall, and its one material wearing its own picture; anything else is
   refused. Only TXTR, TXMT, GMDC, SHPE, ANIM, GZPS, MMAT,
   XTOL, BINX, 3IDR, STR#, CTSS and a wall or floor's catalogue entry. GMND, CRES and face templates (0x8C93E35C) are checked strictly in the game's
-  face-template layout but not saved until their in-game test; LIFO waits for the in-game mesh study.
+  face-template layout; face templates aren't saved until their in-game test (FACE stays in `AWAITING_GAME_TEST`).
+  A made hairstyle's GMND and CRES (copies of one of the game's adult hairstyles, names, links and mesh points apart;
+  `studio/hairstyles.py`, record kind "hairstyle") are saved since 8.07, after Sitting B on the Legacy copy
+  (`hairstyles.ON`, `HAIRSTYLES_IN_GAME`). LIFO waits for the in-game mesh study.
 - **Content checks.**
   - Every link resolves, including its second instance.
   - Textures are power-of-two sides up to 1,024 with exact level sizes.

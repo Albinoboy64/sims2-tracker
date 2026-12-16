@@ -12,6 +12,8 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
 Everything waiting here went out in 7.84 to 8.06 (16 Dec 2026).
 
 - If a photo Sim can't go into the game, face details made for them a moment before are taken out again.
+- Hairstyles made to a photo can now go into the game from Make for the game, with Undo. They're for adults only:
+  a Sim who ages up wears one of the game's styles instead.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -103,19 +105,26 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   - Found: when Put in the game was refused at the saved Sim step, the face details file made just before stayed in
     Downloads. Fixed after 8.06: details made for that Sim a moment before come out again (Undo); ones made earlier stay.
 - **Sitting B, 16 Dec 2026 evening (Legacy copy; results in sitting-16-dec-evening.md):** skin tones failed,
-  hairstyles passed what was tried; both stay off.
+  hairstyles passed (with a second game start the same evening), so hairstyles are on for 8.07 and skin tones stay off.
   - Skin tones: two made tones (from Light, Not genetic; from Dark, On the scale) were in Downloads, but Create-a-Sim's
     Custom Skins button stayed greyed out, so the game didn't load either. The made skintone record is in the
     tracker's group (the game's are in 0x2C17B74A) and there are no young adult parts; which of these matters is with
     heavy research. Found while making them: one tone named "Porcelain" was refused because a made material's ID
     matched a game material's. Made IDs are 24-bit name hashes and the check compares type and ID only, so a tone's
-    ~90 named pieces can hit one by chance; another name worked. To do: try another name by itself, or compare the
-    second ID too if the game does.
+    ~90 named pieces can hit one by chance; another name worked. To do: step to a free name by itself, as
+    `coverings.free_name` already does for walls and floors, or compare the second ID too if the game does.
+    In the second start, with no made tones in Downloads, Custom Skins looked and behaved the same (a tooltip, nothing
+    opens), so the made tones weren't loaded at all.
   - Hairstyles: one for a woman (Messedup, blond) and a man (Choppypeak, brown), each made to a face-on photo (no
     turned photo of the same person was on the PC). Both listed first with a star in all four colours, worn in
     Create-a-Sim, right front and back; on a lot they stayed on the head running, scratching the head and lying on
-    the grass, and the far version drew right zoomed out. Not seen yet: dancing and ageing up, so they stay off until a
-    short check of those. Switching on also needs the CRES/GMND hold split from face templates' (plan, group 4).
+    the grass, and the far version drew right zoomed out. Second start: made again (same sizes), both stayed on the
+    head dancing to a stereo; a real birthday couldn't be set up (no cake option in the fridge menu, and shift-click
+    cheats don't reach the game through computer use), so ageing was checked in Create-a-Sim instead: an adult man
+    wearing his made style changed to elder wore a game grey style, and back to adult wore the made one again. Undo
+    took both out each time. Switched on for 8.07: `hairstyles.ON`, `HAIRSTYLES_IN_GAME`, GMND and CRES out of
+    `AWAITING_GAME_TEST` (face templates stay held by FACE, which every one has). Not seen: a real birthday, a long
+    watch for flicker, a style made from a turned photo. Next for hairstyles: other ages, then the two hats.
   - Elder age lines at half strength: still not seen.
 
 - **Phase 4c, one gate into the game and the breaking-point gauge** (owner, 13 Dec; built from 15 Dec):
@@ -405,7 +414,7 @@ None waiting.
   genetic one and a game-tone partner gets it; the owner confirms the look. Then switch all three on. Afterwards: a
   photo Sim wearing a made tone through Put in the game (`savedsim` writes only the game's tones 1-5, and the
   checker's saved-Sim tone rule allows only those), and making it quicker than about a minute.
-- **Hairstyles made to a photo (Phase 4b group 4, 15 Dec 2026):** built switched off (`hairstyles.ON`,
+- **Hairstyles made to a photo (Phase 4b group 4, 15 Dec 2026; switched on for 8.07 after Sitting B):** built switched off (`hairstyles.ON`,
   `HAIRSTYLES_IN_GAME`, and `cc_check.AWAITING_GAME_TEST` holding models and mesh nodes back in MadeFolder.save). A
   made hairstyle is the photo Sim's game style copied with its bones, three groups, layers and both shaders, its
   points moved to the face-on outline and then the turned one. Legacy copy test, with the owner at the PC: make one

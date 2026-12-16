@@ -15,8 +15,10 @@ A made hairstyle copies all of that from the game's style the photo Sim wears, b
 cc_check holds the copies to that: a model or mesh node must be one of the game's own apart from its names and links
 (World.add_copied), the meshes are read to their last byte.
 
-Switched off (ON, studio_server.HAIRSTYLES_IN_GAME, and CRES and GMND in cc_check.AWAITING_GAME_TEST) until a made
-hairstyle loads and moves right in the game on the Legacy copy (PARKED).
+Switched on in 8.07 (ON, studio_server.HAIRSTYLES_IN_GAME, CRES and GMND out of cc_check.AWAITING_GAME_TEST) after
+Sitting B on the Legacy copy (16 Dec 2026): made hairstyles for a woman and a man listed with a star in every colour,
+stayed on the head walking, dancing and lying down, drew right from far away, gave way to a game style at elder and
+came back at adult in Create-a-Sim, and Undo took them out.
 """
 import math
 import re
@@ -28,7 +30,7 @@ from studio import cc_check
 from studio import dbpf_write as w
 from studio import recolour as rc
 
-ON = False
+ON = True
 T = cc_check.T
 FAMILY_NS = uuid.UUID("2d6c4e8a-1f3b-4a5c-8e7d-9b0a1c2d3e4f")
 E_POS = 0x5B830781
