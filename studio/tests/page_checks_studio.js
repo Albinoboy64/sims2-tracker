@@ -1911,6 +1911,16 @@
         await until(() => /Your game hasn't got everything/.test(q("#lmPlanNote")?.textContent || ""), "the line about what's missing");
         eq(q("#lmPlanNote").textContent, "Your game hasn't got everything this lot uses: 3 walls and floors now use your chosen ones, and 1 door, window or thing was left off. Undo shows it as it was.", "said plainly");
         eq([[...L.up[0].segs.values()][0], [...L.up[0].tiles.values()].sort(), L.things.map(t => t.key), L.roof], [["aaaa0001", L.wall], [L.floor, "bbbb0001"].sort(), ["Base/00000001/20"], ""], "swapped and left off");
+        // (Phase 6 extra) Lot check, on the start screen
+        window.fetch = (u, o, ...a) => String(u).startsWith("/api/studio/lots/health.json") ? reply({middle: 200, lots: [
+          {id: 1, name: "10 Oak Street", things: 150, missing: [["Sofa retro", 2], ["Lamp", 1]], missing_kinds: 2, busy: false, crashes: 0, near_limit: 0},
+          {id: 2, name: "Big House", things: 820, missing: [], missing_kinds: 0, busy: true, crashes: 2, near_limit: 2},
+          {id: 3, name: "Quiet Lot", things: 90, missing: [], missing_kinds: 0, busy: false, crashes: 0, near_limit: 0}]}) : realFetch(u, o, ...a);
+        q("#lmHome").click();
+        q("#lmHealthGo").click();
+        await until(() => q("#lmHealth .lm-health"), "the lots checked");
+        eq(qa("#lmHealth li").map(li => li.textContent), ["10 Oak Street: needs 2 things that aren't in your game or Downloads: Sofa retro (2), Lamp.",
+          "Big House: busy: 820 things, against 200 on the neighbourhood's middle lot; the game crashed here 2 times, each near its memory limit."], "only the lots with something to say");
       } finally { window.fetch = realFetch; }
       key("Escape", q("#lmClose"));
       await until(() => !q("#studioLots"), "Escape to close it");

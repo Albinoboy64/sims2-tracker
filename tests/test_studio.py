@@ -1783,6 +1783,50 @@ class SceneFiles(TempCase):
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(sc2)
 
+    def test_lot_check(self):
+        """(Phase 6 extra) Lot check: a neighbourhood's lots with the things they need that the game hasn't got, the
+        busy ones (twice the middle lot's count and at least LOT_BUSY), and the game's crashes on each, judged as the
+        stability check judges them; the game's helpers aren't counted; an unreadable lot says so."""
+        import stability
+        import test_stability as tst
+        from studio import dbpf_write
+
+        def s7(t):
+            return bytes([len(t)]) + t.encode()
+
+        def placed(model):
+            return bytes(64) + struct.pack("<II", 0xFA1C39F7, 16) + s7("cObject") + s7(model) + struct.pack("<I", 0) + struct.pack("<7f", 5.5, 5.5, 0, 0, 0, 0, 1)
+        hood = os.path.join(self.data, "game", "Neighborhoods", "N009")
+        os.makedirs(os.path.join(hood, "Lots"))
+        lots = {1: ["chairdiningvalue"] * 3 + ["sofamissingcc", "sofamissingcc", "lampgone"] + ["cameramarker"],
+                2: ["chairdiningvalue"] * (studio.LOT_BUSY + 5), 3: ["chairdiningvalue"] * 10}
+        for n, models in lots.items():
+            with open(os.path.join(hood, "Lots", "N009_Lot%d.package" % n), "wb") as f:
+                f.write(dbpf_write.package_bytes([(0xFA1C39F7, 0xFFFFFFFF, i, 0, placed(m)) for i, m in enumerate(models)]))
+        with open(os.path.join(hood, "Lots", "N009_Lot4.package"), "wb") as f:
+            f.write(b"not a package")
+        crashes = []
+        for i, (lot, prefix, mem) in enumerate((("Lot 1", "N009", 1_990_000), ("Lot 1", "N009", 150_000), ("Lot 3", "N001", 150_000), ("Lot 2", "N009", 150_000))):
+            path = os.path.join(self.data, "crash%d.txt" % i)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(tst.crash_text(hood="Test", prefix=prefix, lot=lot, mem=mem))
+            crashes.append(path)
+        near = stability.crash_words(stability.read_crash(crashes[0]), None, None)["near_limit"]
+
+        class Planner:
+            install = None
+
+            def _objects(self):
+                return {"shpe": {"chairdiningvalue_chair": 1}}
+        got = studio.lot_health(Planner(), hood, crashes)
+        rows = {r["name"]: r for r in got["lots"]}
+        self.assertEqual(sorted(rows), ["Lot 1", "Lot 2", "Lot 3", "Lot 4"])
+        self.assertEqual((rows["Lot 1"]["things"], rows["Lot 1"]["missing"], rows["Lot 1"]["missing_kinds"]), (6, [["Sofa missingcc", 2], ["Lamp gone", 1]], 2))
+        self.assertEqual((rows["Lot 1"]["crashes"], rows["Lot 1"]["near_limit"]), (2, int(near)))
+        self.assertEqual((rows["Lot 2"]["busy"], rows["Lot 2"]["crashes"], rows["Lot 3"]["crashes"]), (True, 1, 0), "a crash in another neighbourhood's Lot 3 isn't this one's")
+        self.assertEqual((rows["Lot 1"]["busy"], rows["Lot 3"]["busy"], rows["Lot 3"]["missing"]), (False, False, []))
+        self.assertIn("Couldn't read this lot's file", rows["Lot 4"]["error"])
+
     def test_the_things_on_a_lot(self):
         # (0.83) a placed object's record, in both of the game's layouts (with a cAnimatable block before it or not)
         def s7(t):

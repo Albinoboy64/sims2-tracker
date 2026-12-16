@@ -63,7 +63,32 @@
       + (L.err ? errP(L.err) : "")
       + `<h3 class="mk-h">Start a lot</h3><div class="mk-kinds">${STARTS.map(card).join("")}</div>`
       + `<h3 class="mk-h">Lots you're making</h3>${plansList()}`
-      + `<h3 class="mk-h">In your lot bin</h3>${madeList()}</div>`;
+      + `<h3 class="mk-h">In your lot bin</h3>${madeList()}`
+      + `<h3 class="mk-h">Lots in this neighbourhood</h3>${healthList()}</div>`;
+  }
+  // (Phase 6 extra) Lot check: missing custom content, busy lots and crashes on each of this neighbourhood's lots
+  function healthList() {
+    const H = L.health;
+    if (!H) return `<div id="lmHealth"><button type="button" class="btn small" id="lmHealthGo" title="Missing custom content, busy lots and crashes"${L.busy ? " disabled" : ""}>Check them</button>`
+      + say("Looks for custom content a lot needs that isn't in your game, lots busy enough to strain the game's memory, and crashes on each lot.") + `</div>`;
+    if (H.busy) return `<div id="lmHealth"><p class="hint" role="status">Checking the lots…</p></div>`;
+    if (H.error) return `<div id="lmHealth">${errP(H.error)}<button type="button" class="btn small" id="lmHealthGo">Try again</button></div>`;
+    const worth = H.lots.filter(r => r.error || r.missing.length || r.busy || r.crashes);
+    const line = r => r.error ? esc(r.error) : [
+      r.missing.length ? `needs ${plural(r.missing_kinds, "thing", "things")} that ${r.missing_kinds === 1 ? "isn't" : "aren't"} in your game or Downloads: ${esc(r.missing.slice(0, 4).map(([n, k]) => k > 1 ? `${n} (${k})` : n).join(", "))}${r.missing_kinds > 4 ? ` and ${r.missing_kinds - 4} more` : ""}` : "",
+      r.busy ? `busy: ${r.things} things, against ${H.middle} on the neighbourhood's middle lot` : "",
+      r.crashes ? `the game crashed here ${r.crashes === 1 ? "once" : `${r.crashes} times`}${r.near_limit ? `, ${r.near_limit === r.crashes ? (r.crashes === 1 ? "near" : "each near") : `${r.near_limit} of them near`} its memory limit` : ""}` : ""].filter(Boolean).join("; ");
+    return `<div id="lmHealth">${worth.length ? `<ul class="sc-songs lm-health">${worth.map(r => `<li><b>${esc(r.name)}</b>: ${line(r)}.</li>`).join("")}</ul>`
+        : say(`Nothing found on ${plural(H.lots.length, "lot", "lots")}.`)}`
+      + say("Whether Sims can reach every room isn't checked yet. Busy lots and missing content are what to look at after a crash.")
+      + `<button type="button" class="btn small" id="lmHealthGo"${L.busy ? " disabled" : ""}>Check again</button></div>`;
+  }
+  async function healthCheck() {
+    L.health = {busy: true}; draw();
+    let r;
+    try { r = await api(`/api/studio/lots/health.json?hood=${encodeURIComponent(L.hood)}`); } catch (e) { r = {error: couldnt("check the lots", e)}; }
+    if (!L.open) return;
+    L.health = r; draw();
   }
   // (the lots kept as they're made: carry on with one, or delete it, with Undo)
   function plansList() {
@@ -1285,6 +1310,7 @@
       const ds = t.dataset;
       if (t.id === "lmClose") return close();
       if (t.id === "lmHome") { L.start = null; L.err = ""; return draw(); }
+      if (t.id === "lmHealthGo") return healthCheck();
       if (t.id === "lmCheck") return runCheck();
       if (t.id === "lmPut") return put();
       if (t.id === "lmPack") return pack();
@@ -1450,7 +1476,7 @@
   const onResize = () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (L.open && L.start) plan(); }, 150); };
   async function open(opts = {}) {
     if (L.open) close();
-    Object.assign(L, {open: true, hood: opts.hood || (typeof current !== "undefined" ? current : "") || "", start: null, sizes: [], made: [], kind: "home", w: 0, d: 0, scanSay: "",
+    Object.assign(L, {open: true, hood: opts.hood || (typeof current !== "undefined" ? current : "") || "", start: null, sizes: [], made: [], kind: "home", w: 0, d: 0, scanSay: "", health: null,
                       name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "",
                       wall: "", floor: "", loaded: false, ground: new Set(), tool: "room", level: 0, up: [newStorey(), newStorey()], sup: null,
                       roof: "", roofShape: "gable", roofs: [], planId: "", plans: [], keeping: false, keepAgain: false,

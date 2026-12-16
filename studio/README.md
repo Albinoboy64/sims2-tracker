@@ -146,6 +146,13 @@ Create parts) fill the window.
   Shared lots (`share.py` kind `lot`, `lotplans/<id>.json`; `sharing._read_lot` checks each with `LotPlans.check`):
   a friend's file adds each lot not kept already (compared by content, under any ID), under a new ID where theirs is
   taken; Export all picks them up as it walks Studio's folder.
+- **Lot check** (Phase 6 extra, `lot_health`, `/api/studio/lots/health.json`): each lot file's placed things
+  (`lot_object_record`, the game's helpers left out), those whose model is in neither the game nor Downloads
+  (`lot_planner`'s view, as Scene draws lots), busy where the count is twice the neighbourhood's middle and at least
+  `LOT_BUSY`, and the game's crash reports whose prefix and lot name match, near the limit as `stability.crash_words`
+  judges. Reachability was tried and left out (16 Dec): door records stand on a tile with their yaw pointing across
+  the wall (0: -y, 90: +x, 180: +y, 270: -x; 1,915 doors on the Legacy copy's lots agree), and array 9 gives each
+  tile quarter's room (4 u16), but stairs and gates aren't read, so upstairs rooms and basements look shut.
 - **The Lot maker, stage 2b** (Phase 6, 16 Dec; `studio/lotwalls.py`): a lot with one room. The writer grows the
   template's nine tile arrays to the ceiling level (level 0's heights + 3 m, as every shipped lot has), writes the
   room's walls into wall graphs 5, 6 and 7 with their rooms, 0x18 and 0x16 without, and layer 4, fills in the three

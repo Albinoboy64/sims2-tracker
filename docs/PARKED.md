@@ -17,6 +17,9 @@ Everything waiting here went out in 7.84 to 7.99 (16 Dec 2026).
 - Share a lot: Lots you're making in the Lot maker has Share, one file for a friend who also has the tracker; it
   joins their Lots you're making, and their Lot maker builds it from their own game. Export all carries your lots
   too. (Phase 6 extra; it changes nothing in the game)
+- Lot check: Lots in this neighbourhood, on the Lot maker's start screen, lists lots that need custom content your
+  game hasn't got, lots much busier than the rest, and crashes on each lot, with those near the memory limit.
+  (Phase 6 extra; reads only. Whether Sims can reach every room waits on reading stairs)
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

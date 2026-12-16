@@ -2140,6 +2140,64 @@ def _s7(d, o):
     return d[o:o + n].decode("latin1"), o + n
 
 
+# (Phase 6 extra) Lot check: each lot in a neighbourhood, for things the player would want to know before playing it.
+# - Custom content it needs that's missing: placed things whose model is in neither the game nor Downloads (the game
+#   leaves them out, or shows an error box when the lot loads).
+# - How busy it is: its placed things, and the busiest of the neighbourhood (twice the middle lot's count, and at
+#   least LOT_BUSY), since every placed thing's model and textures stay in memory while the lot is open.
+# - Crashes on it, from the game's own crash reports (stability.py), and which of those were near its memory limit.
+# Whether Sims can reach everything isn't judged yet: stairs aren't read, so upstairs rooms and basements would look
+# shut (tried on the 272 lots of the Legacy copy's neighbourhoods, 16 Dec 2026).
+LOT_BUSY = 400
+LOT_CHECK_CRASHES = 200   # (newest crash reports read)
+
+
+def lot_health(planner, hood_dir, crash_paths=None):
+    """{"lots": [{"id", "name", "things", "missing": [[label, count]], "busy", "crashes", "near_limit"}], "middle"} for a
+    neighbourhood's lots (those with a lot file), as lot_list orders them. crash_paths: the crash reports to read
+    (stability.crash_reports' paths, newest first); None reads the game's own."""
+    import stability
+    from dbpf import Package
+    prefix = os.path.basename(os.path.normpath(hood_dir))
+    view = lot_planner(planner, _hood_downloads(hood_dir))
+    known = {n.split("_", 1)[0] for n in view._objects()["shpe"]}
+    files = _lot_files(hood_dir)
+    if crash_paths is None:
+        crash_paths = [p for p, _ in stability.crash_reports(discovery.user_dir_of(os.path.abspath(hood_dir)))]
+    crashes = {}
+    for path in crash_paths[:LOT_CHECK_CRASHES]:
+        r = stability.read_crash(path)
+        if r and r.get("lot") and (r.get("prefix") or "").lower() == prefix.lower():
+            near = stability.crash_words(r, None, None)["near_limit"]   # (judged as the stability check judges it)
+            got = crashes.setdefault(r["lot"].strip().lower(), [0, 0])
+            got[0] += 1
+            got[1] += near
+    rows = []
+    for lot in lot_list(hood_dir):
+        row = {"id": lot["id"], "name": lot["name"], "things": 0, "missing": [], "busy": False, "crashes": 0, "near_limit": 0}
+        try:
+            pkg = Package(files[lot["id"]])
+            missing = {}
+            for e in pkg.of_type(0xFA1C39F7):
+                rec = lot_object_record(pkg.data(e))
+                if not rec or LOT_OBJ_SKIP.match(rec[0]):
+                    continue
+                row["things"] += 1
+                if rec[0] not in known:
+                    missing[rec[0]] = missing.get(rec[0], 0) + 1
+            row["missing"] = [[_words(m)[:60] or m[:60], n] for m, n in sorted(missing.items(), key=lambda x: (-x[1], x[0]))][:40]
+            row["missing_kinds"] = len(missing)
+        except (OSError, ValueError, KeyError, struct.error) as e:
+            row["error"] = "Couldn't read this lot's file: %s." % (getattr(e, "strerror", None) or e)
+        row["crashes"], row["near_limit"] = crashes.get(lot["name"].strip().lower(), (0, 0))
+        rows.append(row)
+    counts = sorted(r["things"] for r in rows if "error" not in r)
+    middle = counts[len(counts) // 2] if counts else 0
+    for r in rows:
+        r["busy"] = r["things"] >= max(LOT_BUSY, 2 * middle)
+    return {"lots": rows, "middle": middle}
+
+
 def lot_object_record(d):
     """One placed object's record: (model name, {mesh group: material}, (x, y, z), (qx, qy, qz, qw)), or None if it
     can't be read. The record starts with its block's 64-byte name and sometimes a cAnimatable block before it."""
@@ -11439,6 +11497,15 @@ def handle_get(h, path, qs):
             return h._send(200, _scenes(h).picture(qs.get("id", [""])[0]), "image/jpeg")
         if path == "/api/studio/poses":
             return h._send(200, _scenes(h).poses())
+        if path == "/api/studio/lots/health.json":   # (Phase 6 extra: Lot check, this neighbourhood's lots)
+            hood = h._hood(qs.get("hood", [""])[0])
+            hood_dir = h.watcher.hood_path(hood) if hood else None
+            if not hood_dir:
+                return h._send(404, {"error": "no such neighbourhood"})
+            planner = h._get_planner()
+            if not h._planner_ready(planner):
+                return h._send(200, {"error": "Couldn't check the lots: the game's 3D files aren't read yet. Try again in a moment."})
+            return h._send(200, lot_health(planner, hood_dir))
         if path in ("/api/studio/lots.json", "/api/studio/lot.json"):   # (step 13b: a neighbourhood's lots, one lot's model)
             hood = h._hood(qs.get("hood", [""])[0])
             hood_dir = h.watcher.hood_path(hood) if hood else None
@@ -12164,7 +12231,7 @@ def handle_post(h, path, body):
 
 # Every route Studio serves (a test checks each handler's path is listed; one example for each pattern), so the
 # cross-site and hostile-request checks cover them all
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/online/find", "/api/studio/online/picture", "/api/studio/online/model", "/api/studio/online/try", "/api/studio/gamesongs", "/api/studio/radiosong", "/api/studio/recolours", "/api/studio/make/items.json", "/api/studio/make/view.json", "/api/studio/lots/start.json", "/api/studio/lots/things.json", "/api/studio/tables.json", "/api/studio/decor.json", "/api/studio/decor/model", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/online/find", "/api/studio/online/picture", "/api/studio/online/model", "/api/studio/online/try", "/api/studio/gamesongs", "/api/studio/radiosong", "/api/studio/recolours", "/api/studio/make/items.json", "/api/studio/make/view.json", "/api/studio/lots/start.json", "/api/studio/lots/health.json", "/api/studio/lots/things.json", "/api/studio/tables.json", "/api/studio/decor.json", "/api/studio/decor/model", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/gamedancepair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/pairprop.json", "/api/studio/sounds/voices1.json", "/api/studio/voices.json", "/api/studio/voicerun.wav",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/petfaces.json", "/api/studio/photo/hairs.json", "/api/studio/photo/custom.json", "/api/studio/sim/wear.json", "/api/studio/photo/haircolours.json", "/api/studio/photo/outfits.json",
