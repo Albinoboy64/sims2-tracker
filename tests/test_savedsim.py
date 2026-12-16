@@ -333,6 +333,41 @@ class SavedSimTests(unittest.TestCase):
         self.refused(self.adult["raw"], "isn't one of the game's own", wld)
 
 
+    def test_face_details_layer_made_by_the_tracker(self):
+        """(Short sitting, 16 Dec) A photo Sim wearing face details (Make for the game's make-up, "##0x<group>!s2t_...")
+        goes in when that texture is in the tracker's own made folder, and is refused when it's anywhere else or
+        missing. The checker used to refuse every such layer, so no Sim with face details could go into the game."""
+        layer, fam = "##0x7f001234!s2t_face_details_test", "5e5510a0-c0ff-ee01-0000-000000000001"
+
+        def names(sp, stage):
+            out = studio_server._photo_names(sp, stage)
+            return out[:2] + [layer] + out[2:]
+        flag = ss.AGES["Adult"][0]
+        base = next(p for p in ss.premades(LEGACY) if (p["age"], p["gender"], p["tone"]) == (flag, 1, 2))
+        pkg = dbpf.Package(base["path"])
+        aged = next(e for e in pkg.entries if e[1] == base["group"] and e[0] == ss.T_AGED)
+        idr = next(e for e in pkg.entries if e[1] == base["group"] and e[0] == ss.T_IDR and e[2] == 1)
+        a, refs = ss.props(pkg.data(aged)), ss.read_parts(pkg.data(idr))[1]
+        hair = next(refs[a["le%d_0" % k]] for k in range(a["listcnt"]) if int(a["lk%d" % k]) == ss.K_HAIR)
+        raw = ss.make(FakePlanner("%08x:%08x" % hair[1:3], "f"), LEGACY, spec("f", 2), names, "Adult",
+                      extra_families={layer: fam})["raw"]
+        g, i, i2 = ccscan.name_key(layer, cc.T["TXTR"])
+
+        def world_with(where):
+            wld = world_for([raw])
+            wld._game = {k for k in wld._game if not (k >> 96 == cc.T["TXTR"] and (k >> 32) & 0xFFFFFFFF == i)}
+            wld._game_ti.discard(cc._k2(cc.T["TXTR"], i))
+            if where:
+                wld.add_download((cc.T["TXTR"], g, i, i2), where)
+            return wld
+        rep = cc.check_saved_sim(raw, world_with(os.path.join("Sims 2 Tracker made", "Sims 2 Tracker Face details Test.package")))
+        self.assertTrue(rep.ok, rep.problems)
+        self.refused(raw, "isn't in a file the tracker made", world_with(os.path.join("Someone's CC", "details.package")))
+        self.refused(raw, "isn't in a file the tracker made", world_with(None))
+        other = layer.replace("s2t_", "abc_")   # (anyone else's custom content: a layer the game's faces don't use)
+        self.refused(raw.replace(layer.encode(), other.encode()), None, world_with(os.path.join("Sims 2 Tracker made", "x.package")))
+
+
 @unittest.skipUnless(HAVE, "needs the Studio and the Legacy copy's install")
 class SavedSimFuzzTests(unittest.TestCase):
     """Broken saved Sims: the checker never raises, refuses every broken header, index and cut, and a damaged byte

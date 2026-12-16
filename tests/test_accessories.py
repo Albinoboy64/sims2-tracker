@@ -129,9 +129,11 @@ class Making(unittest.TestCase):
         g.collections = lambda: {(CAT, 0xACD8E7B1): ("cosmetics", (cc.T["STR#"], CAT, 9, 0), ["EP6 - Non Vacation"])}
         self.assertIsNotNone(ac.plan(g, GLASSES))
 
-    def test_waits_for_its_game_test(self):
-        self.assertFalse(ac.ON)
-        self.assertIn(cc.T["XMOL"], cc.AWAITING_GAME_TEST)
+    def test_switched_on_after_its_game_test(self):
+        """(8.06) Made glasses (Sitting A) and a made earring (the short sitting, 16 Dec 2026) were listed first with a
+        star in the Legacy copy's Create-a-Sim and worn right, so they're saved now."""
+        self.assertTrue(ac.ON)
+        self.assertNotIn(cc.T["XMOL"], cc.AWAITING_GAME_TEST)
 
 
 @unittest.skipIf(ac is None, "Studio isn't part of this copy")

@@ -593,7 +593,7 @@ class AgeLines(unittest.TestCase):
         self.assertIn('id="scPhAgeOn"', js)
         self.assertIn("...(sp.agel ? {agel: sp.agel} : {}),", js)
         self.assertEqual(studio.PHOTO_AGE_LINES, (1, 2, 3))
-        self.assertFalse(studio.AGE_LINES_IN_GAME, "not written to the game before its test there")
+        self.assertTrue(studio.AGE_LINES_IN_GAME, "switched on in 8.06: a saved adult wore them right in the short sitting")
 
 
 class CustomSuggestions(unittest.TestCase):

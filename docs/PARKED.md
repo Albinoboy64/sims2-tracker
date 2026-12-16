@@ -11,6 +11,10 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.05 (16 Dec 2026).
 
+- Photo Sims now go into the game wearing their face details: moles, freckles, scars, birthmarks, age lines and the shadow under the eyes, as one make-up of their own in the blush place. They passed their test in the game.
+- Glasses, earrings and bracelets in new colours from Make for the game now go into your game, with Undo. They passed their test in the game.
+- Make for the game no longer marks walls and floors as needing a game test.
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;
@@ -89,6 +93,17 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
     userProps.xml as it starts and when it's quit from the neighbourhood screen, not when it's quit from a lot (r9b
     said only at a normal quit). Told to the research chat for E8 and r9b.
   - Not done: the deliberate crash (owner: another evening), r9's memory readings, the Live link items.
+- **Short sitting, 16 Dec 2026 evening (Legacy copy; results in sitting-16-dec-evening.md):** passed, so face
+  details, age lines and glasses and jewellery are switched on in 8.06. A saved adult loaded from the Sim Bin wearing
+  her face details (mole, Medium age lines at half strength, clear but moderate); a made chandelier earring was
+  listed first with a star, worn and undone; the photo tapestry ("The Fourth Element" Wall Hanging) is upright and
+  the right way round. Fixed with it: `check_saved_sim` refused every face details layer (the game's own only), so
+  no Sim wearing details could go in; it now allows the tracker's own layer from its made folder. Make for the game's
+  card badges were written by hand and still said walls and floors needed a test; a test now ties them to the
+  switches. Not seen in the game: age lines on an elder at half strength (glance in Sitting B); the closet-door
+  Make smaller files.
+  - Found: when Put in the game is refused at the saved Sim step, the face details file made just before stays in
+    Downloads (recorded, with Undo). It could be taken out again when the Sim doesn't go in.
 
 - **Phase 4c, one gate into the game and the breaking-point gauge** (owner, 13 Dec; built from 15 Dec):
   - Core moves (done): `pkgwrite.package_bytes`, `texcore.mip_levels` and `texcore.dxt` moved out of Studio (Studio
@@ -291,9 +306,9 @@ None waiting.
   light stubble, which the colour suggestion leaves out on purpose so clean-shaven men stay bare, and chose the
   style worse when there was facial hair (38 of 48 against 46). Labelled real photos of stubble would be needed to
   try it again (STAGE_LEDGER).
-- **Age lines in the game (Phase 4b item 12, 15 Dec 2026):** Studio draws them; Put in the game leaves them out
-  (`AGE_LINES_IN_GAME` off) until a Legacy copy test shows an adult and an elder wearing them right (the game lists the
-  three for elders and young adults only). Reading their strength from the photo was measured on FairFace and is too
+- **Age lines in the game (Phase 4b item 12, 15 Dec 2026):** Studio draws them, and since 8.06 Put in the game puts
+  them in with face details (`AGE_LINES_IN_GAME` on after the short sitting: an adult wore them right; an elder not
+  seen yet). Reading their strength from the photo was measured on FairFace and is too
   weak to set (STAGE_LEDGER); sharper labelled photos could be tried.
 - **Face shape beyond the sliders (Phase 4b group 2b, 15 Dec 2026):** built and measured, not adopted. After the
   slider rounds, what the drawn face still misses at each face point is made into a small shape on top (smoothed over
@@ -356,14 +371,15 @@ None waiting.
   (recorded in the made folder, so Undo and sharing work) and the saved Sim wears it in place of any blush, but only
   with `DETAILS_IN_GAME` on. Legacy copy test, with the owner at the PC: a photo Sim with a mole, freckles and age
   lines put in; check Create-a-Sim lists the item with the blushes, the saved Sim wears it at adult and elder, the
-  marks sit where Studio drew them, and the file loads with the game's own blushes still there. Then switch it on
-  (and `AGE_LINES_IN_GAME` stays off: details carry the age lines). Also check (16 Dec) a mole placed by hand on the
+  marks sit where Studio drew them, and the file loads with the game's own blushes still there. Switched on in 8.06
+  after Sitting A and the short sitting (`DETAILS_IN_GAME`, with `AGE_LINES_IN_GAME`). Also check (16 Dec) a mole placed by hand on the
   face and the shadow under the eyes (Medium) sit where Studio drew them, the shadow soft-edged and not a band.
 - **Likeness round 6 and sliders past the menu range (Phase 4b items 13 and 14, 15 Dec 2026):** round 6 is set in
   `Desktop\Claude\likeness-test-round6` for the owner to take. Sliders up to 1.5 wait for it to favour them and for an
   in-game check on the Legacy copy; until then the photo limit stays 1.
-- **Glasses and jewellery colours (Phase 4b group 2, 15 Dec 2026):** built switched off (`accessories.ON`,
-  `ACCESSORIES_IN_GAME`, and `cc_check.AWAITING_GAME_TEST` holding XMOL back in MadeFolder.save). On the scratch copy
+- **Glasses and jewellery colours (Phase 4b group 2, 15 Dec 2026):** switched on in 8.06 after Sitting A (glasses)
+  and the short sitting (an earring): `accessories.ON`, `ACCESSORIES_IN_GAME`, XMOL out of
+  `cc_check.AWAITING_GAME_TEST`. Built switched off first. On the scratch copy
   389 of the 394 game items offered make a file the checker passes (4 textures the reader can't decode, 1 texture name
   clash, both refused). Legacy copy test, with the owner at the PC: make a colour of a pair of glasses and of an
   earring, check each is listed in Create-a-Sim after the game's own, worn and drawn right (frame recoloured, lenses

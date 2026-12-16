@@ -428,7 +428,7 @@ class FaceDetails(unittest.TestCase):
         self.assertEqual(px[4 * (n * n - 1) + 3], 0, "the rest clear")
         self.assertIsNone(ss.face_details(Planner(), g, {"name": "Bea", "marks": [dict(spec["marks"][0], off=True)]}))
         self.assertEqual(ss.details_label({"name": "Bea!"}), "Face details Bea")
-        self.assertFalse(ss.DETAILS_IN_GAME)
+        self.assertTrue(ss.DETAILS_IN_GAME, "switched on in 8.06: Sitting A and the short sitting, 16 Dec 2026")
 
 
 @unittest.skipIf(mu is None, "Studio isn't part of this copy")

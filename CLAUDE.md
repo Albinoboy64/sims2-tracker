@@ -103,6 +103,9 @@ heading.
   face 0xCCCEF852, the skin GZPS, GMND and CRES allowed there only, with strict checks first. The checker also covers
   SavedSims; names follow Body Shop's (see the README). Outfits, hair and skins are
   the game's own, never copied. Its in-game gates passed (10 Dec); built in Studio 0.73b.
+  One face layer may be the tracker's own (8.06): a photo Sim's face details (`##0x<group>!s2t_...`), allowed by
+  `check_saved_sim` only after the skin layer and only when its texture is in a file in
+  `Downloads\Sims 2 Tracker made`; any other custom layer is still refused.
 - **Songs** (0.76): the player's own MP3 or WAV into a station's folder in the game's `Music` folder, through
   `MadeFolder.save_song` only, checked by `studio/gamemusic.check_song` before and after writing (MP3 or 16-bit WAV
   at 44.1 kHz, like the game's own), with the same record and Undo. Never into a folder the game didn't make.
@@ -126,6 +129,11 @@ heading.
   kind "eyes") passed their in-game test on 12 Dec 2026 (listed, drawn, inherited; brown after Undo) and the owner
   said yes to rule C the same day, so Put in the game is on (`EYES_IN_GAME`). Children inherit them, so their Undo
   first names the Sims who carry one and asks.
+  Face details (a photo Sim's marks, age lines held to half the game's strength and shadow under the eyes, as
+  one copy of the game's first blush, record kind "makeup") and glasses and jewellery colours (XMOL, record
+  kind "accessories", `studio/accessories.py`) passed their Legacy copy tests on 16 Dec 2026 and are on in
+  8.06 (`DETAILS_IN_GAME`, `AGE_LINES_IN_GAME`, `ACCESSORIES_IN_GAME`, `accessories.ON`; XMOL out of
+  `AWAITING_GAME_TEST`).
 - **Walls and floors** (Phase 6 extra): a covering's catalogue entry (0xCCA8E925, the game's own XML layout), its
   STR# (name, description, price), a material copied from the game's covering with the new texture's name, and a
   DXT1 texture at one of the game's sizes (walls 256 x 512 or 512 x 1,024, floors 256 to 1,024 square), through

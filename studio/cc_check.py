@@ -52,11 +52,11 @@ MADE = set(RCOL_TYPES) | {T["GZPS"], T["MMAT"], T["BINX"], T["3IDR"], T["STR#"],
 NOT_YET = {T["LIFO"]}   # (mesh nodes and models are made only in the one layout the game's face templates use)
 # kinds the checker reads strictly but MadeFolder.save still refuses, until their in-game test (plan 0.73, gate b)
 # (make-up, XTOL, passed its game test in the Legacy copy's Create-a-Sim on 12 Dec 2026 and is made since)
-# (Phase 4b: glasses and jewellery, XMOL, wait for theirs: listed in Create-a-Sim and worn right on the Legacy copy)
+# (Phase 4b: glasses and jewellery, XMOL, passed theirs on 16 Dec 2026: listed in Create-a-Sim and worn right)
 # (Phase 4b group 3: skin tones, SKIN, wait for theirs: listed in Create-a-Sim at every age, a baby inheriting one)
 # (Phase 6: walls and floors, COVER, wait for theirs: listed in Build mode, priced, drawn, picture made, Legacy copy)
-AWAITING_GAME_TEST = {T["FACE"], T["GMND"], T["CRES"], T["XMOL"], T["SKIN"], T["OBJD"]}   # (COVER out in 8.04: walls
-#   and floors passed Phase 6's Sitting 1)
+AWAITING_GAME_TEST = {T["FACE"], T["GMND"], T["CRES"], T["SKIN"], T["OBJD"]}   # (COVER out in 8.04: walls and floors
+#   passed Phase 6's Sitting 1; XMOL out in 8.06: glasses and jewellery passed Sitting A and the short sitting)
 WAITING_WHAT = {T["XMOL"]: "a colour of glasses or jewellery", T["SKIN"]: "a skin tone", T["COVER"]: "a wall or floor",
                 T["OBJD"]: "a made table or decor"}   # (Phase 6 stage 5: a copy of one of the game's tables, studio/measured.py)   # (what the refusal calls a kind, for a kind held back like make-up was; otherwise face templates' pieces)
 # overlay kinds (MAKEUP_KINDS' "what", to the refusal's reason) the checker reads strictly but MadeFolder.save still
@@ -1843,6 +1843,11 @@ EMPTY_LIST = 0x43464B4B    # every premade has an empty part list with this numb
 MAX_FACE_OFFSET = 0.1      # metres a face point may move from the plain head (the game's own stay well inside)
 TONE = re.compile(r"0000000([1-5])-0000-0000-0000-000000000000")
 LAYER = re.compile(r"[a-z]{2}face-s[1-4]|uuface-[a-z0-9\-]{1,60}")
+# (short sitting, 16 Dec) the face details layer the tracker made for a photo Sim (Make for the game's make-up,
+# "##0x<group>!s2t_..."): allowed after the skin layer only when its texture is in a file in the tracker's own
+# made folder in Downloads (dbpf_write.FOLDER), never any other custom content
+MADE_LAYER = re.compile(r"##0x[0-9a-f]{8}!s2t_[a-z0-9_\-]{1,80}")
+MADE_DIR = "Sims 2 Tracker made"
 
 
 def premade_part(d, group):
@@ -2043,7 +2048,8 @@ def _check_saved_sim(raw, world, rep):
         {f"cafOverlay{k}" for k in range(over_n)}
     if set(p) != want:
         raise Bad("The saved Sim's face material doesn't have the fields the game's own have.")
-    if not all(LAYER.fullmatch(x) for x in layers) or not layers[0].endswith("-s" + skin_tone.group(1)) or LAYER.fullmatch(layers[0]).group(0).startswith("uu"):
+    if not LAYER.fullmatch(layers[0]) or not all(LAYER.fullmatch(x) or MADE_LAYER.fullmatch(x) for x in layers[1:]) \
+            or not layers[0].endswith("-s" + skin_tone.group(1)) or LAYER.fullmatch(layers[0]).group(0).startswith("uu"):
         raise Bad("The saved Sim's face material has a layer the game's own faces don't use.")
     if not all(x.endswith(",") and GUID.fullmatch(x[:-1]) for x in overlays) or overlays != sorted(set(overlays)) or eye + "," not in overlays:
         raise Bad("The saved Sim's face material lists its layers' families in a way the game's own don't.")
@@ -2053,7 +2059,11 @@ def _check_saved_sim(raw, world, rep):
         raise Bad("The saved Sim's face material doesn't match their description.")
     for x in layers:
         g, i, _ = ccscan.name_key(x, T["TXTR"])
-        if world.has(T["TXTR"], None, i) != "game":
+        where = world.has(T["TXTR"], None, i)
+        if MADE_LAYER.fullmatch(x):
+            if not where or where == "game" or os.path.dirname(where.replace("/", "\\")).lower() != MADE_DIR.lower():
+                rep.refuse(f"The saved Sim's face uses the texture “{x}”, which isn't in a file the tracker made.")
+        elif where != "game":
             rep.refuse(f"The saved Sim's face uses the texture “{x}”, which isn't one of the game's own.")
     # filed as Body Shop files a saved Sim
     (bi, bi2), bd = data[T["BINX"]][0]

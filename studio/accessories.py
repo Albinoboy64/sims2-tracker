@@ -32,7 +32,7 @@ from studio import paint
 from studio import recolour
 
 T = cc_check.T
-ON = False                # (switched on after the Legacy copy test: listed in Create-a-Sim, drawn and worn right)
+ON = True                 # (switched on in 8.06 after the Legacy copy tests: listed in Create-a-Sim, drawn and worn right)
 KEEP_SUBSETS = ("lens", "glass", "lenses")   # (left the game's colour: a lens is tinted glass, not the frame)
 DROP = makeup.DROP
 # (Sitting A, 16 Dec 2026) Bon Voyage's catalogue collections of things sold only in its holiday shops: Create-a-Sim

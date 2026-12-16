@@ -71,6 +71,23 @@ class StudioSources(unittest.TestCase):
                 self.assertEqual([k for k, c in collections.Counter(names).items() if c > 1], [])
 
 
+    def test_maker_badges_follow_the_switches(self):
+        """(Short sitting, 16 Dec) Make for the game's cards said "Needs a game test" for walls and floors after they were
+        switched on in 8.04: the badge was written in the page by hand. Each card's badge must match its switch."""
+        web = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web")
+        with open(os.path.join(web, "maker.js"), encoding="utf-8") as f:
+            js = f.read()
+        badges = dict(re.findall(r'\{key: "([a-z]+)", title: "[^"]*", text: "[^"]*", status: "([a-z]+)"', js))
+        from studio import accessories, hairstyles, skins
+        switches = {"furniture": studio.FURNITURE_IN_GAME, "paintings": studio.FURNITURE_IN_GAME, "makeup": studio.MAKEUP_IN_GAME,
+                    "eyes": studio.EYES_IN_GAME, "accessories": studio.ACCESSORIES_IN_GAME and accessories.ON,
+                    "walls": studio.COVERINGS_IN_GAME, "skins": studio.SKINS_IN_GAME and skins.ON,
+                    "hairstyles": studio.HAIRSTYLES_IN_GAME and hairstyles.ON, "tables": studio.MEASURED_IN_GAME,
+                    "decor": studio.MEASURED_IN_GAME}
+        self.assertEqual(set(switches) - set(badges), set(), badges)
+        for key, on in switches.items():
+            self.assertEqual(badges[key], "ready" if on else "test", key)
+
     def test_page_knows_the_scene_movement_limit(self):
         """(0.28) the page checks copied movement against the same limit the tracker checks when a scene saves."""
         web = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web")

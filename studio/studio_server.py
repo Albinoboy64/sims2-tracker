@@ -7229,14 +7229,15 @@ PHOTO_AGE_LINES = (1, 2, 3)
 # from adult on, on smoother skin. So Strong is now between the game's aging1 and aging2, Light far below aging1
 # (R5: the three are one picture at x0.37, x0.71 and x1). Judged in the game before AGE_LINES_IN_GAME goes on.
 AGE_LINES_HELD = 0.5
-AGE_LINES_IN_GAME = False   # (written by Put in the game only after a test on the Legacy copy: the game lists these
-#                            for elders and young adults, not adults)
+AGE_LINES_IN_GAME = True   # (switched on in 8.06 after the short sitting on the Legacy copy, 16 Dec 2026: a saved adult
+#                           wore Medium lines at AGE_LINES_HELD, clear but moderate; they go in as part of face details)
 # (Phase 4b, 2b) Face details: a photo Sim's skin marks and age lines made as one make-up item of their own, a copy
 # of the game's first blush with their picture in place of its texture (layer 20: over the skin, under the eyes and
 # make-up; children to elders, so an adult's age lines show too, which the game's own age lines don't). Put in the
 # game makes it (recorded, with Undo and sharing) and the saved Sim wears it in the blush place. Off until a test on
-# the Legacy copy: it loads, Create-a-Sim lists it and shows it at every age, and a saved Sim wears it.
-DETAILS_IN_GAME = False
+# the Legacy copy: it loads, Create-a-Sim lists it and shows it at every age, and a saved Sim wears it. Switched on in
+# 8.06: Sitting A (16 Dec 2026) saw it listed and worn at adult and elder, the short sitting a saved Sim wearing it on load.
+DETAILS_IN_GAME = True
 
 
 def _held(layer):
@@ -9275,8 +9276,8 @@ def recolour_out_of_game(h, sc, body):
 MAKE_KINDS = ("hair", "clothes", "furniture", "makeup", "eyes", "accessories", "skins", "hairstyles", "walls")
 SHARED_TRIES = 9   # (phase 4.3: names a shared made item may try before it gives up rather than clash)
 MADE_KINDS = ("recolour", "furniture", "makeup", "eyes", "skin", "hairstyle", "covering", "table", "decor", "accessories")   # (the records the made list shows and its Undo takes)
-ACCESSORIES_IN_GAME = False   # (Phase 4b: glasses and jewellery colours, shown and checked, saved only after their
-#                               Legacy copy test, as cc_check.AWAITING_GAME_TEST also holds them back)
+ACCESSORIES_IN_GAME = True   # (Phase 4b: glasses and jewellery colours; switched on in 8.06 after the Legacy copy tests
+#                              of 16 Dec 2026: made glasses and a made earring listed first with a star and worn right)
 SKINS_IN_GAME = False   # (Phase 4b group 3: skin tones, shown and checked, saved only after their Legacy copy test
 #                         (Sitting B: listed in Create-a-Sim at every age, a baby inheriting one), as cc_check holds them)
 SKIN_KEY = re.compile(r"0000000[1-4]-0000-0000-0000-000000000000")   # (a game tone to start from: its family)
