@@ -5,6 +5,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 import helpers  # noqa: F401  (puts the repo on the path)
 
@@ -217,15 +218,20 @@ class Checker(unittest.TestCase):
         self.assertFalse(cc.check(raw, world()).ok)
 
     def test_saving_waits_for_the_game_test(self):
+        """Held back while COVER is in AWAITING_GAME_TEST; taken out in 8.04 after Phase 6's Sitting 1, so saved."""
         tmp = tempfile.mkdtemp()
         try:
             dl = os.path.join(tmp, "Downloads")
             os.makedirs(dl)
             made_folder = w.MadeFolder(dl, os.path.join(tmp, "data"), lambda: False)
-            with self.assertRaises(w.Refused) as e:
-                made_folder.save("wall", raw_of(made()), world())
+            with mock.patch.object(cc, "AWAITING_GAME_TEST", cc.AWAITING_GAME_TEST | {cc.T["COVER"]}):
+                with self.assertRaises(w.Refused) as e:
+                    made_folder.save("wall", raw_of(made()), world())
             self.assertIn("a wall or floor goes into the game only after", str(e.exception))
             self.assertEqual(os.listdir(dl), [])
+            self.assertNotIn(cc.T["COVER"], cc.AWAITING_GAME_TEST)
+            made_folder.save("wall", raw_of(made()), world())
+            self.assertEqual(len(os.listdir(os.path.join(dl, w.FOLDER))), 1)
         finally:
             shutil.rmtree(tmp)
 
