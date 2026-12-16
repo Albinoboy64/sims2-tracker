@@ -9,12 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.03 (16 Dec 2026).
-
-- The check before play now gives the memory your last game reached, not the one just starting, and says the game can empty a package it can't read.
-- The memory gauge now says a Material Detail change counts once you've quit the game from the neighbourhood screen.
-- Make smaller is on: in the Downloads check, a file with very large textures can have a smaller copy put in its place, with Undo.
-- Walls and floors from Make for the game now go into your game, with Undo. They passed their test in the game.
+Everything waiting here went out in 7.84 to 8.04 (16 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
