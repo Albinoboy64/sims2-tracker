@@ -1552,6 +1552,17 @@
       const at = (x, y) => ({bubbles: true, button: 0, pointerId: 1, clientX: r.left + (x + 1) * L.pt, clientY: r.top + (y + 1) * L.pt});
       cv.dispatchEvent(new PointerEvent("pointerdown", at(12.5, 12.5))); cv.dispatchEvent(new PointerEvent("pointermove", at(15.5, 14.5))); cv.dispatchEvent(new PointerEvent("pointerup", at(15.5, 14.5)));
       ok(!q("#lmScene").disabled, "and is offered once a room is drawn");
+      // (kept as it's built: the plan back from the lot's own tiles is the plan drawn)
+      const sorted = o => JSON.stringify(["walls", "floors", "roofs"].map(k => o[k].map(x => JSON.stringify(x)).sort()));
+      L.segs.set("12,12,h", ["2cd905d3", "ace48517"]);   // (a wall with two coverings, a roof each storey and an upstairs floor and wall)
+      L.up[1].tiles.set("13,13", "8d5b8978"); L.up[1].segs.set("13,13,v", ["ace48517", "2cd905d3"]);
+      L.roofs.push([12, 12, 15, 14, "hipped", 0], [13, 13, 13, 13, "gable", 1]);
+      const drawn = sorted(StudioLots.planOut());
+      StudioLots.fromLot(StudioLots.planOut());
+      eq(sorted(StudioLots.planOut()), drawn, "fromLot is planOut the other way");
+      await StudioLots.keep();
+      const pid = L.planId;
+      ok(/^[0-9a-f]{16}$/.test(pid), "kept as one of Lots you're making");
       const view = {body: {parts: []}, room: true, noshadow: true, noframe: true, label: "Lot", slots: [], use: "", lot: {w: 30, d: 30, spot: [20, 15], level: 1, floors: [[1, 0]]}};
       const realFetch = window.fetch, asked = [];
       window.fetch = (u, o, ...a) => {
@@ -1562,7 +1573,7 @@
         q("#lmScene").click();
         await until(() => !q("#studioLots") && sceneOpen() && StudioScene.state.scene?.lot?.made && StudioScene.state.room?.id?.startsWith("made|"), "Scene on the lot being made", 20000);
         const Sc = StudioScene.state;
-        eq([asked[0].kind, asked[0].width, asked[0].plan.walls.length, asked[0].hood === Sc.scene.hood, asked[0].where], ["home", 30, 14, true, "front"], "asked for as the Lot maker's view is, on the scene's neighbourhood, in front of the rooms");
+        eq([asked[0].kind, asked[0].width, asked[0].plan.walls.length, asked[0].hood === Sc.scene.hood, asked[0].where], ["home", 30, 15, true, "front"], "asked for as the Lot maker's view is, on the scene's neighbourhood, in front of the rooms");
         ok(Math.abs(Sc.room.rec.place.turn - Math.PI / 2) < 1e-9, "As built: a quarter turn, its street side towards the camera");
         Sc.sel = []; q("#scTop [data-sc-tool=move]").click();
         await until(() => q("#scSetting")?.value === "made", "Setting shows the made lot");
@@ -1574,6 +1585,21 @@
         key("z", q("#scCv"), {ctrlKey: true}); key("z", q("#scCv"), {ctrlKey: true});
         await until(() => !Sc.scene.lot?.made, "Undo takes the set away again");
       } finally { window.fetch = realFetch; }
+      // (carried on with from Lots you're making, then deleted from the list)
+      q("#lotsBtn").click();
+      await until(() => q(`#studioLots [data-lm-plan="${pid}"]`), "the kept lot listed");
+      ok(/My lot Home, 30 × 30 tiles/.test(q(`[data-lm-plan="${pid}"]`).closest("li").textContent), "with its name, kind and size");
+      q(`[data-lm-plan="${pid}"]`).click();
+      await until(() => q("#lmPlan") && StudioLots.state.planId === pid, "carried on with");
+      eq([StudioLots.state.segs.size, StudioLots.state.tiles.size, StudioLots.state.roofs.length, sorted(StudioLots.planOut())], [14, 12, 2, drawn], "the same lot, room and all");
+      q("#lmHome").click();
+      await until(() => q(`[data-lm-forget="${pid}"]`), "back to the ways to start");
+      q(`[data-lm-forget="${pid}"]`).click();
+      await until(() => !q(`[data-lm-plan="${pid}"]`), "Delete takes it off the list");
+      ok(sceneOpen(), "over Scene, which is still open");
+      key("Escape", q("#lmClose"));
+      await until(() => !q("#studioLots"), "Escape closes the Lot maker, not Scene under it");
+      ok(sceneOpen(), "Scene stays open");
     });
     await check("Studio: Make for the game's layers: patterns, the player's picture and paint, and the 3D view's ids moved", async () => {
       if (!window.StudioMaker) { q("#makerBtn").click(); await until(() => q("#studioMaker"), "Make for the game"); key("Escape", q("#mkClose")); await until(() => !q("#studioMaker"), "closed"); }

@@ -10264,6 +10264,99 @@ def _lot_made(made, hood_key):
     return [{"file": r["file"], "what": r.get("what") or r["file"], "made": r.get("made"), "state": r.get("state")} for r in reversed(rows)]
 
 
+LOT_PLAN_KEYS = ("kind", "width", "depth", "name", "description", "plan")
+MAX_LOT_PLANS = 200
+
+
+class LotPlans:
+    """(Phase 6) The Lot maker's lots, kept as they're made so the player can carry on later or share one:
+    <data>/studio/lotplans/<id>.json, {"saved", "lot": the request the page sends for Check (kind, width, depth, name,
+    description, plan)}, checked with _lot_ask on the way in and out. Deleted ones go to studio/removed, for Undo."""
+
+    def __init__(self, data_dir):
+        self.root = os.path.join(data_dir, "studio")
+        self.dir = os.path.join(self.root, "lotplans")
+
+    def _path(self, pid):
+        if not isinstance(pid, str) or not re.fullmatch(r"[0-9a-f]{16}", pid):
+            raise Bad("that lot isn't one the Lot maker knows")
+        return os.path.join(self.dir, pid + ".json")
+
+    def _gone(self, pid):
+        return os.path.join(self.root, "removed", "lot_" + pid + ".json")
+
+    @staticmethod
+    def check(lot):
+        if not isinstance(lot, dict) or set(lot) - set(LOT_PLAN_KEYS) or "plan" not in lot:
+            raise Bad("that lot isn't what the Lot maker writes")
+        try:
+            _lot_ask(lot)
+        except Bad:
+            raise Bad("that lot isn't what the Lot maker writes") from None
+        return {k: lot[k] for k in LOT_PLAN_KEYS if k in lot}
+
+    def list(self):
+        out = []
+        if not os.path.isdir(self.dir):
+            return out
+        for fn in os.listdir(self.dir):
+            if not re.fullmatch(r"[0-9a-f]{16}\.json", fn):
+                continue
+            path = os.path.join(self.dir, fn)
+            try:
+                doc = Scenes._read(path) or {}
+                lot = self.check(doc.get("lot"))
+                out.append({"id": fn[:16], "name": lot["name"] or "My lot", "kind": lot["kind"], "width": lot["width"], "depth": lot["depth"],
+                            "saved": _num(doc.get("saved", os.path.getmtime(path)), 0, 1e11), "walls": len(lot["plan"]["walls"])})
+            except (Bad, OSError, OverflowError, TypeError, ValueError) as e:   # (one damaged file is listed as such)
+                out.append({"id": fn[:16], "name": "", "error": f"Couldn't read this lot: {e}."})
+        out.sort(key=lambda r: -r.get("saved", 0))
+        return out
+
+    def get(self, pid):
+        doc = Scenes._read(self._path(pid))
+        if doc is None:
+            raise Bad("that lot isn't there any more")
+        return {"id": pid, "saved": _num(doc.get("saved", 0), 0, 1e11), "lot": self.check(doc.get("lot"))}
+
+    def keep(self, lot, pid=None):
+        lot = self.check(lot)
+        with _lock:
+            os.makedirs(self.dir, exist_ok=True)
+            if pid:
+                if not os.path.isfile(self._path(pid)):   # (kept again: only a lot that's there)
+                    raise Bad("that lot isn't there any more")
+            else:
+                if len([f for f in os.listdir(self.dir) if f.endswith(".json")]) >= MAX_LOT_PLANS:
+                    raise Bad(f"there are already {MAX_LOT_PLANS} lots kept; delete some first")
+                pid = secrets.token_hex(8)
+            now = time.time()
+            safefile.write_json(self._path(pid), {"saved": now, "lot": lot}, ensure_ascii=False, separators=(",", ":"))
+        return {"id": pid, "saved": now}
+
+    def forget(self, pid):
+        path = self._path(pid)
+        with _lock:
+            if not os.path.isfile(path):
+                raise Bad("that lot isn't there any more")
+            os.makedirs(os.path.dirname(self._gone(pid)), exist_ok=True)
+            os.replace(path, self._gone(pid))
+        return {"ok": True}
+
+    def unforget(self, pid):
+        path = self._path(pid)
+        with _lock:
+            if not os.path.isfile(self._gone(pid)) or os.path.exists(path):
+                raise Bad("that lot can't be put back")
+            os.makedirs(self.dir, exist_ok=True)
+            os.replace(self._gone(pid), path)
+        return {"ok": True}
+
+
+def _lot_plans(h):
+    return LotPlans(os.path.dirname(os.path.abspath(h.store.path)))
+
+
 def lots_start(h, sc, qs):
     """The Lot maker's start: {"sizes": [{"kind", "width", "depth"}], "tested", "made": [...], "next"} or {"error"}."""
     import dbpf
@@ -10288,7 +10381,7 @@ def lots_start(h, sc, qs):
         sizes.append({"kind": k, "width": w, "depth": d})
     cov = _lot_coverings(install)
     pick = lambda rows, want: want if any(r["guid"] == want for r in rows) else (rows[0]["guid"] if rows else None)
-    return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "made": rows, "next": made.next_lot(),
+    return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "made": rows, "next": made.next_lot(), "plans": _lot_plans(h).list(),
             "bin": os.path.isdir(made.lot_bin), "walls": cov["walls"], "floors": cov["floors"], "roofs": cov["roofs"],
             "wall": pick(cov["walls"], ROOM_WALL), "floor": pick(cov["floors"], ROOM_FLOOR),
             **({"made_error": err} if err else {})}
@@ -11112,6 +11205,14 @@ def handle_post(h, path, body):
             return h._send(200, lots_view(h, sc, body))
         if path == "/api/studio/lots/check":
             return h._send(200, lots_check(h, sc, body))
+        if path == "/api/studio/lots/keep":   # (Phase 6: the lot being made, kept as it's built)
+            return h._send(200, _lot_plans(h).keep(body.get("lot"), body.get("id") or None))
+        if path == "/api/studio/lots/plan":
+            return h._send(200, _lot_plans(h).get(body.get("id")))
+        if path == "/api/studio/lots/forget":
+            return h._send(200, _lot_plans(h).forget(body.get("id")))
+        if path == "/api/studio/lots/unforget":
+            return h._send(200, _lot_plans(h).unforget(body.get("id")))
         if path == "/api/studio/lots/put":
             return h._send(200, lots_put(h, sc, body))
         if path == "/api/studio/lots/undo":
@@ -11322,7 +11423,7 @@ GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/a
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file",
               "/api/studio/edit/list", "/api/studio/edit/project", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/pictures", "/api/studio/edit/file", "/api/studio/edit/sim",
               "/api/studio/share/file", "/api/studio/share/made"]
-POST_ROUTES = ["/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/lots/preview", "/api/studio/lots/view", "/api/studio/lots/check", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
+POST_ROUTES = ["/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/lots/preview", "/api/studio/lots/view", "/api/studio/lots/check", "/api/studio/lots/keep", "/api/studio/lots/plan", "/api/studio/lots/forget", "/api/studio/lots/unforget", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete",
                "/api/studio/edit/save", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/picture", "/api/studio/edit/mv", "/api/studio/edit/out", "/api/studio/edit/delete", "/api/studio/edit/restore", "/api/studio/edit/offpage", "/api/studio/edit/onpage",
                "/api/studio/share/plan", "/api/studio/share/make", "/api/studio/share/upload", "/api/studio/share/read", "/api/studio/share/add",

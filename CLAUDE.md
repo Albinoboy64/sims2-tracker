@@ -159,6 +159,10 @@ heading.
   ground floor's (one numbering a lot), and array 0x14 stays 0xFF. A ground-floor lot is written byte for byte as
   before. The page sends a last 1 on an upstairs wall, floor or roof (the server refuses anything but 0 or 1, booleans
   included) and lets upstairs go only over the ground floor's floors and room insides (load doesn't check support).
+- **Kept lots and Scene sets** (Phase 6): the Lot maker keeps the lot being built in `<data>/studio/lotplans/<id>.json`
+  (`LotPlans`; deleted ones in `studio/removed/lot_<id>.json`) and a scene can stand on one (`S.scene.lot.made`, drawn
+  by the 3D view's route with a `where`). Both hold the request Check sends and are read through `_lot_ask`, so a
+  damaged or hand-edited file is refused; neither writes to the game. A shared scene keeps its made lot.
 - **The Lot maker's 3D view** (`/api/studio/lots/view`): the made lot's records read as Scene reads a placed lot's
   (`lot_floor_parts`, `lot_wall_parts`) on a flat lawn, drawn by S3View with a frame sized to the lot. S3View's tilt
   looks down for values below 0. Roofs (`lot_view_roofs`, `roof_faces`) are the Lot maker's own drawing of the ROOF

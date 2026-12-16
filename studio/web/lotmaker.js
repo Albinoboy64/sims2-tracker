@@ -60,7 +60,69 @@
     return `<div class="mk-home"><p class="hint">Make a lot, then put it in the game's lot bin. You place it from the bin in the neighbourhood view, with the game's own tool.</p>`
       + (L.err ? errP(L.err) : "")
       + `<h3 class="mk-h">Start a lot</h3><div class="mk-kinds">${STARTS.map(card).join("")}</div>`
+      + `<h3 class="mk-h">Lots you're making</h3>${plansList()}`
       + `<h3 class="mk-h">In your lot bin</h3>${madeList()}</div>`;
+  }
+  // (the lots kept as they're made: carry on with one, or delete it, with Undo)
+  function plansList() {
+    const ps = L.plans || [];
+    if (!ps.length) return `<div id="lmPlans">${say("None yet. A lot you build is kept here as you go, to carry on with later.")}</div>`;
+    return `<div id="lmPlans"><ul class="sc-songs">${ps.map(p => p.error ? `<li>${errP(p.error)}</li>`
+      : `<li>${esc(p.name)} <span class="hint">${p.kind === "community" ? "Community lot" : "Home"}, ${p.depth} × ${p.width} tiles, ${esc(vDate(p.saved))}</span>`
+        + ` <button type="button" class="btn small" data-lm-plan="${p.id}" title="Open it in the Lot maker"${L.busy ? " disabled" : ""}>Carry on</button>`
+        + ` <button type="button" class="btn small" data-lm-forget="${p.id}" title="Delete it from this list; Undo puts it back"${L.busy ? " disabled" : ""}>Delete</button></li>`).join("")}</ul></div>`;
+  }
+  // (the lot as it's built, kept a moment after each change: one request at a time, the last change always kept)
+  let keepT = 0;
+  const keepSoon = () => { clearTimeout(keepT); keepT = setTimeout(keep, 1500); };
+  async function keep() {
+    clearTimeout(keepT); keepT = 0;
+    if (!L.open || !L.start || !L.w || !anyBuilt()) return;
+    if (L.keeping) { L.keepAgain = true; return; }
+    L.keeping = true;
+    const {hood, ...lot} = ask();
+    try {
+      const r = await api("/api/studio/lots/keep", {lot, ...(L.planId ? {id: L.planId} : {})});
+      if (r.id) L.planId = r.id;
+    } catch (e) { console.warn("Lot maker: couldn't keep the lot:", e); }
+    L.keeping = false;
+    if (L.keepAgain) { L.keepAgain = false; keep(); }
+  }
+  function fromLot(p) {   // (a kept plan, in the lot's tiles, back on the plan: planOut the other way)
+    const up = [newStorey(), newStorey()], back = (a, b) => [L.w - b, L.d - a];
+    for (const x of p.walls || []) {
+      const [X0, Y0] = back(x[0], x[1]), [X1, Y1] = back(x[2], x[3]);
+      up[x[6] ? 1 : 0].segs.set(Y0 === Y1 ? `${Math.min(X0, X1)},${Y0},h` : `${X0},${Math.min(Y0, Y1)},v`, [x[5], x[4]]);
+    }
+    for (const f of p.floors || []) up[f[3] ? 1 : 0].tiles.set(`${L.w - 1 - f[1]},${L.d - 1 - f[0]}`, f[2]);
+    L.up = up; L.sup = null;
+    L.roofs = (p.roofs || []).map(r => [L.w - r[1], L.d - r[0], L.w - r[3] - 1, L.d - r[2] - 1, r[4], r[5] ? 1 : 0]);
+    if (p.roof) L.roof = p.roof;
+  }
+  async function carryOn(id) {
+    L.busy = true; draw();
+    let r;
+    try { r = await api("/api/studio/lots/plan", {id}); } catch (e) { r = {error: couldnt("open it", e)}; }
+    L.busy = false;
+    if (!L.open) return;
+    if (r.error || !r.lot) { L.err = r.error || couldnt("open it", "it isn't there any more"); return draw(); }
+    const lot = r.lot;
+    Object.assign(L, {kind: lot.kind, start: "empty", step: "", err: "", check: null, picture: "", name: lot.name || "", desc: lot.description || ""});
+    choose(lot.width, lot.depth);
+    fromLot(lot.plan || {});
+    L.planId = id; L.hist = []; L.fut = [];
+    draw(); later();
+  }
+  async function forget(id) {
+    try {
+      const r = await api("/api/studio/lots/forget", {id});
+      if (r.error) return toast(r.error, true);
+      L.plans = (L.plans || []).filter(p => p.id !== id); draw();
+      toast("Deleted from Lots you're making", false, 0, {action: {label: "Undo", run: async () => {
+        try { const u = await api("/api/studio/lots/unforget", {id}); if (u.error) toast(u.error, true); } catch (e) { toast(couldnt("put it back", e), true); }
+        await load();
+      }}});
+    } catch (e) { toast(couldnt("delete it", e), true); }
   }
   function madeList() {
     if (L.madeErr) return `<div id="lmMade">${errP(L.madeErr)}</div>`;
@@ -343,7 +405,7 @@
     L.hist.push(before); if (L.hist.length > 200) L.hist.shift();
     L.sup = null;
     L.fut = []; L.check = null;
-    draw(); later();
+    draw(); later(); keepSoon();
   }
   let laterT = 0;
   const later = () => { clearTimeout(laterT); laterT = setTimeout(preview, 300); later3d(); };
@@ -683,7 +745,7 @@
       if (t.id === "lmPut") return put();
       if (ds.lmStart === "empty" || ds.lmStart === "plan") {
         const pick = ds.lmStart === "plan";
-        L.start = "empty"; L.err = ""; L.check = null; L.picture = "";
+        L.start = "empty"; L.err = ""; L.check = null; L.picture = ""; L.planId = "";   // (a new lot: kept as one of its own)
         const first = L.sizes.find(s => s.kind === L.kind && s.width === 30 && s.depth === 30) || L.sizes.find(s => s.kind === L.kind);
         L.step = pick ? "scale" : "";
         if (first) { choose(first.width, first.depth); if (pick) $l("#lmGuideFile")?.click(); return; }
@@ -691,6 +753,8 @@
       }
       if (ds.lmSize) { const [w, d] = ds.lmSize.split("x").map(Number); return choose(w, d); }
       if (ds.lmUndo) return undo(+ds.lmUndo);
+      if (ds.lmPlan) return carryOn(ds.lmPlan);
+      if (ds.lmForget) return forget(ds.lmForget);
       if (ds.lmTool) { L.tool = ds.lmTool; L.note = ""; return draw(); }
       if (ds.lmLevel) { L.level = +ds.lmLevel; L.sup = null; L.note = ""; return draw(); }
       if (ds.lmStep) {
@@ -754,8 +818,8 @@
         $l("#lmRoomSize").value = "own"; $l("#lmPlanNote").textContent = `${L.w} × ${L.d} tiles with the street, 1 tile = 1 m. ${toolHint()}`;
         return;
       }
-      if (e.target.id === "lmName") { L.name = e.target.value; L.check = null; $l("#lmWhat").textContent = L.name || "A new lot"; }
-      if (e.target.id === "lmDesc") { L.desc = e.target.value; L.check = null; }
+      if (e.target.id === "lmName") { L.name = e.target.value; L.check = null; $l("#lmWhat").textContent = L.name || "A new lot"; keepSoon(); }
+      if (e.target.id === "lmDesc") { L.desc = e.target.value; L.check = null; keepSoon(); }
     });
     box.addEventListener("keydown", e => {
       if (e.key === "Escape") { e.preventDefault(); if (L.drag) { L.drag = null; plan(); } else close(); return; }
@@ -774,6 +838,7 @@
       if (r.error) { L.err = r.error; L.sizes = []; L.made = []; }
       else {
         L.sizes = r.sizes; L.tested = !!r.tested; L.made = r.made; L.next = r.next; L.madeErr = r.made_error || ""; L.err = "";
+        L.plans = r.plans || [];
         L.roomsTested = !!r.rooms_tested; L.walls = r.walls || []; L.floors = r.floors || []; L.roofCovers = r.roofs || [];
         L.wall ||= r.wall || ""; L.floor ||= r.floor || "";
         api("/api/memorypeak?hood=" + encodeURIComponent(L.hood)).then(m => {   // (Phase 4c's gauge: the last time played)
@@ -791,7 +856,7 @@
     Object.assign(L, {open: true, hood: opts.hood || (typeof current !== "undefined" ? current : "") || "", start: null, sizes: [], made: [], kind: "home", w: 0, d: 0,
                       name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "",
                       wall: "", floor: "", loaded: false, ground: new Set(), tool: "room", level: 0, up: [newStorey(), newStorey()], sup: null,
-                      roof: "", roofShape: "gable", roofs: [],
+                      roof: "", roofShape: "gable", roofs: [], planId: "", plans: [], keeping: false, keepAgain: false,
                       hist: [], fut: [], drag: null, note: ""});
     Object.assign(G, {img: null, name: "", picks: null});
     L.returnTo = document.activeElement;
@@ -804,11 +869,12 @@
   }
   function close() {
     if (!L.open) return;
+    if (keepT) keep();   // (a change still waiting to be kept: kept now, as the Lot maker closes)
     L.open = false; L.seq++;
     removeEventListener("resize", onResize);
     V3.gen++; V3.view?.close?.(); V3.view = null; V3.cv = null; V3.on = false;
     L.box?.remove(); L.box = null; G.img = null;
     if (L.returnTo?.isConnected) L.returnTo.focus();
   }
-  window.StudioLots = {open, close, get state() { return L; }, get guide() { return G; }, get view3d() { return V3; }, STARTS, TOOLS, planOut, regions, guideFrom, guideScale};
+  window.StudioLots = {open, close, get state() { return L; }, get guide() { return G; }, get view3d() { return V3; }, STARTS, TOOLS, planOut, fromLot, keep, regions, guideFrom, guideScale};
 })();

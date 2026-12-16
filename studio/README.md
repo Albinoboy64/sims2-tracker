@@ -41,6 +41,12 @@ Create parts) fill the window.
   the ground floor's walls on the street side, never on the street; inside: the middle of the walls; middle: the
   view's own), turned a quarter more (`lotTurn`) so its street side faces the camera as "As built" does for placed
   lots. Nothing is on it yet, so Scene offers only Where, Turn and Walls.
+  The lot being built is kept a moment and a half after each change (`keepSoon`, `keep`: one request at a time, the
+  last change always kept, and any change waiting kept as the Lot maker closes) as `LotPlans` in
+  `<data>/studio/lotplans/<id>.json`, the same request Check sends, checked by `_lot_ask` both ways. Lots you're
+  making lists them (`plansList`); Carry on reads one back onto the plan (`fromLot`, planOut the other way) and Delete
+  moves it to `studio/removed/lot_<id>.json`, with Undo. Over Scene, the Lot maker keeps its own keys (Scene's
+  `outside` leaves `#studioLots` alone, as it does Make for the game).
 - **The Lot maker, stage 2b** (Phase 6, 16 Dec; `studio/lotwalls.py`): a lot with one room. The writer grows the
   template's nine tile arrays to the ceiling level (level 0's heights + 3 m, as every shipped lot has), writes the
   room's walls into wall graphs 5, 6 and 7 with their rooms, 0x18 and 0x16 without, and layer 4, fills in the three

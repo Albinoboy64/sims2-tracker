@@ -4065,6 +4065,33 @@ class StudioRoutes(TempCase):
         with mock.patch.object(server.Handler, "_get_planner", lambda h: planner), mock.patch.object(server.Handler, "_planner_ready", lambda h, p: False):
             self.assertIn("aren't read yet", self.req("POST", "/api/studio/lots/view", ask)[1]["error"])
 
+    def test_lot_maker_keeps_lots(self):
+        """(Phase 6) the lot being made, kept as it's built: kept again under its id, listed, opened, deleted to
+        studio/removed and put back; anything the page never sends is refused, and a damaged file is listed as such."""
+        lot = {"kind": "home", "width": 30, "depth": 30, "name": "Kept", "description": "",
+               "plan": {"walls": [[12, 12, 13, 12, "2cd905d3", "2cd905d3"]], "floors": [[12, 12, "8d5b8978"]], "roofs": [], "roof": ""}}
+        st, got = self.req("POST", "/api/studio/lots/keep", {"lot": lot})
+        self.assertEqual(st, 200, got)
+        pid = got["id"]
+        self.assertRegex(pid, "^[0-9a-f]{16}$")
+        self.assertEqual(self.req("POST", "/api/studio/lots/plan", {"id": pid})[1]["lot"], lot)
+        self.assertEqual(self.req("POST", "/api/studio/lots/keep", {"id": pid, "lot": dict(lot, name="Kept again")})[1]["id"], pid)
+        self.assertEqual([(p["id"], p["name"], p["walls"]) for p in studio.LotPlans(self.data).list()], [(pid, "Kept again", 1)])
+        for bad in ({"lot": dict(lot, kind="castle")}, {"lot": dict(lot, extra=1)}, {"lot": {k: v for k, v in lot.items() if k != "plan"}},
+                    {"lot": dict(lot, plan={"walls": [[1, 2]], "floors": []})}, {"id": "../x", "lot": lot}, {"id": "0" * 16, "lot": lot}, {"lot": [lot]}):
+            with self.subTest(bad=str(bad)[:60]):
+                self.assertEqual(self.req("POST", "/api/studio/lots/keep", bad)[0], 400)
+        self.assertEqual(self.req("POST", "/api/studio/lots/forget", {"id": pid})[1], {"ok": True})
+        self.assertEqual(studio.LotPlans(self.data).list(), [])
+        self.assertTrue(os.path.isfile(os.path.join(self.data, "studio", "removed", "lot_" + pid + ".json")))
+        self.assertEqual(self.req("POST", "/api/studio/lots/unforget", {"id": pid})[1], {"ok": True})
+        self.assertEqual(self.req("POST", "/api/studio/lots/unforget", {"id": pid})[0], 400)
+        with open(os.path.join(self.data, "studio", "lotplans", "0123456789abcdef.json"), "w") as f:
+            f.write("{")
+        listed = {p["id"]: p for p in studio.LotPlans(self.data).list()}
+        self.assertEqual(listed[pid]["name"], "Kept again")
+        self.assertIn("Couldn't read this lot", listed["0123456789abcdef"]["error"])
+
     def test_lot_maker_view_roofs(self):
         """(stage 3b) a made lot's roofs in the view: the covered faces in the covering's texture, up from the ceiling
         to a ridge half the span higher (45 degrees), along the longer side; a gable's two ends as plain wall, a
