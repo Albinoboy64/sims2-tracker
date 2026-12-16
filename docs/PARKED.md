@@ -9,11 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.05 (16 Dec 2026).
-
-- Photo Sims now go into the game wearing their face details: moles, freckles, scars, birthmarks, age lines and the shadow under the eyes, as one make-up of their own in the blush place. They passed their test in the game.
-- Glasses, earrings and bracelets in new colours from Make for the game now go into your game, with Undo. They passed their test in the game.
-- Make for the game no longer marks walls and floors as needing a game test.
+Everything waiting here went out in 7.84 to 8.06 (16 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
