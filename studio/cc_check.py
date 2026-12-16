@@ -2195,6 +2195,9 @@ def _check_lot(raw, source, rep):
     own = {(lots.T_TOKENS, lots.GROUP, 1, 0): lots.TOKENS, (lots.T_BINMARK, lots.GROUP, 0, 0): lots.BINMARK}
     names = (lots.T_STRINGS, lots.GROUP, lots.NAME_LIST, 0)   # (the name list: checked against the definition's name)
     pictures = {(lots.T_PICTURE, lots.GROUP, k, 0) for k in lots.PICTURES}
+    from studio import lotwalls
+    built_keys = {(t, lots.GROUP, i) for t, i in lotwalls.CHANGED}
+    built = False
     got = {}
     for t, g, i, i2, off, size in entries:
         k, d = (t, g, i, i2), raw[off:off + size]
@@ -2202,9 +2205,13 @@ def _check_lot(raw, source, rep):
         if g != lots.GROUP:
             raise Bad("A part of the lot isn't in the group the game's lots use.")
         if k in src and k[0] != lots.T_LOTDEF:
-            if d != src[k]:
+            if d == src[k]:
+                kind = "PART"
+            elif k[:3] in built_keys:
+                kind = "BUILT"            # (stage 2b: walls, floors and rooms, checked below with lotwalls.check_built)
+                built = True
+            else:
                 raise Bad("A part copied from the game's lot template isn't the same as the game's.")
-            kind = "PART"
         elif k in own:
             if d != own[k]:
                 raise Bad("The lot's bin records aren't the ones the game's own bin lots have.")
@@ -2230,8 +2237,15 @@ def _check_lot(raw, source, rep):
         raise Bad(f"The lot's definition isn't one the tracker writes ({e}).")
     if lots.def_bytes(mine) != got[src_defs[0]]:
         raise Bad("The lot's definition has bytes after its last field.")
-    same = {k: v for k, v in theirs.items() if k not in ("name", "description")}
-    if {k: mine[k] for k in same} != same:
-        raise Bad("The lot's definition changes more than its name and description.")
+    same = {k: v for k, v in theirs.items() if k not in ("name", "description", "flags")}
+    if {k: mine[k] for k in same} != same or mine["flags"] != theirs["flags"] | (lots.FLAG_HOUSE if built else 0):
+        raise Bad("The lot's definition changes more than its name, description and whether it has a house.")
+    if built:
+        try:
+            walls = lotwalls.check_built(got, src)
+        except lots.LotError as e:
+            raise Bad(f"The lot's walls and floors aren't as the tracker builds them: {e}.")
+        if walls < 4:
+            raise Bad("The lot has a level added but no room on it.")
     if got[names] != lots.name_list(mine["name"]):
         raise Bad("The lot's name list isn't its name in the form the game's own bin lots have.")

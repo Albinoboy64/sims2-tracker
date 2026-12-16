@@ -146,10 +146,10 @@ def street_colour(k):
     return (72, 74, 78)
 
 
-def plan_picture(width, depth):
+def plan_picture(width, depth, room=None):
     """The bin's picture of an empty width x depth lot (tiles): a plan of the lot's grass with the street, which takes
     the front 10 tiles of the lot, along the bottom, as 8-pixel blocks (jpegflat.blocks_jpeg). The game draws its own
-    when the lot is saved in it."""
+    when the lot is saved in it. room: (x0, y0, x1, y1) in tiles, drawn as its floor with a dark edge for its walls."""
     from studio import jpegflat
     n = PICTURE_SIDE // 8 + 1                    # blocks a side (38)
     scale = (n - 2) / max(width, depth)          # blocks a tile, with a 1-block edge each side
@@ -160,6 +160,12 @@ def plan_picture(width, depth):
         if not (x0 <= bx < x0 + w and y0 <= by < y0 + d):
             return (152, 146, 134)
         tx, ty = int((bx - x0) / scale), int((by - y0) / scale)
+        if room and room[0] <= tx < room[2] and room[1] <= ty < room[3]:
+            ex, ey = int((bx - x0 + 1) / scale), int((by - y0 + 1) / scale)    # (the tile one block on: an edge where it's outside)
+            px, py = int((bx - x0 - 1) / scale), int((by - y0 - 1) / scale)
+            if min(tx, px) < room[0] or ty == room[1] and py < room[1] or ex >= room[2] or ey >= room[3]:
+                return (59, 58, 55)
+            return (226, 220, 205)
         k = depth - 1 - ty                       # (lines from the front edge)
         if k < STREET:
             if k == STREET // 2 and bx % 3 == 2:

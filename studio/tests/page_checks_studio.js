@@ -1417,7 +1417,19 @@
       eq(qa("#studioLots [data-lm-start]").map(b => b.dataset.lmStart), StudioLots.STARTS.map(s => s.key), "one card a way to start");
       eq(qa("#studioLots [data-lm-start]:not(:disabled)").map(b => b.dataset.lmStart), ["empty"], "only an empty lot is ready (stage 2)");
       ok(q("#lmHome").hidden, "no All ways to start on the start");
-      await until(() => /Nothing yet|Couldn't/.test(q("#lmBody").textContent), "the lot bin's list, or why not");   // (the test game has no lot templates)
+      await until(() => StudioLots.state.loaded && /Nothing yet|Couldn't/.test(q("#lmBody").textContent), "the lot bin's list, or why not");
+      // (stage 2b: the room's controls, with a size and catalogue given by hand, the same on any PC)
+      Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}], walls: [{guid: "2cd905d3", name: "Paint"}],
+                                       floors: [{guid: "8d5b8978", name: "Carpet"}, {guid: "acc12d01", name: "Lino"}], wall: "2cd905d3", floor: "8d5b8978"});
+      q('#studioLots [data-lm-start="empty"]').click();
+      await until(() => q("#lmRoom"), "the main screen's room box");
+      ok(!q("#lmRoomW"), "no room until it's asked for");
+      q("#lmRoom").click();
+      await until(() => q("#lmRoomW"), "the room's size and coverings");
+      eq([...q("#lmFloor").options].map(o => o.textContent), ["Carpet", "Lino"], "floors from the catalogue");
+      eq(q("#lmWall").value, "2cd905d3", "the default wall");
+      ok(q("#lmPut").disabled, "Put stays off");
+      ok(StudioLots.state.room && StudioLots.state.rw === 4, "a 4 by 4 room asked for");
       key("Escape", q("#lmClose"));
       await until(() => !q("#studioLots"), "Escape to close it");
     });

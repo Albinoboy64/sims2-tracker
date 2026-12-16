@@ -10126,6 +10126,10 @@ def daily_studio_copy(data_dir, folder, keep, version):
 # lowest free cx_ number, recorded, Undo, Changes to your game. Shown and checked now; saved only after Phase 6's first
 # sitting (S1) has shown the bin lists it, places it and the lot loads.
 LOTS_IN_GAME = False
+# Stage 2b: one room of ordinary walls with a floor (studio/lotwalls.py), on flat ground 10 tiles from every edge. Its
+# own switch: on only once the sitting has loaded such a lot, its rooms lit and scored.
+ROOMS_IN_GAME = False
+ROOM_WALL, ROOM_FLOOR = "2cd905d3", "8d5b8978"   # ("Paste" Paint and "Snow-Blind White" Carpet, both base game)
 
 
 def _lot_place(h, sc, hood):
@@ -10155,13 +10159,56 @@ _LOT_PARTS = {}
 
 
 def _lot_ask(body):
-    """(kind, width, depth, name, description) from a request; Bad for anything the page never sends."""
+    """(kind, width, depth, name, description, room) from a request, room None or {"width", "depth", "wall",
+    "floor"} (stage 2b); Bad for anything the page never sends."""
     kind, w, d = body.get("kind"), body.get("width"), body.get("depth")
-    name, desc = body.get("name", ""), body.get("description", "")
+    name, desc, room = body.get("name", ""), body.get("description", ""), body.get("room")
     if kind not in ("home", "community") or type(w) is not int or type(d) is not int or not (20 <= w <= 60 and 20 <= d <= 60) \
             or not isinstance(name, str) or not isinstance(desc, str) or len(name) > 200 or len(desc) > 2000:
         raise Bad("bad request")
-    return kind, w, d, name, desc
+    if room is not None:
+        if not isinstance(room, dict) or set(room) != {"width", "depth", "wall", "floor"} \
+                or any(type(room[k]) is not int or not 2 <= room[k] <= 40 for k in ("width", "depth")) \
+                or any(not isinstance(room[k], str) or not re.fullmatch(r"[0-9a-f]{8}", room[k]) for k in ("wall", "floor")):
+            raise Bad("bad request")
+    return kind, w, d, name, desc, room
+
+
+_LOT_COVERINGS = {}
+
+
+def _lot_coverings(install):
+    """{"walls": [{"guid", "name"}], "floors": [...]} the game's catalogue shows (coverings.entry_props), by name,
+    kept for the install's catalogue files as they are."""
+    from studio import coverings
+    import dbpf
+    files = coverings.catalogue_files(install)
+    key = tuple((f, os.path.getsize(f), os.path.getmtime(f)) for f in files if os.path.isfile(f))
+    with _lock:
+        if _LOT_COVERINGS.get("key") == key:
+            return _LOT_COVERINGS["got"]
+    out = {"wall": {}, "floor": {}}
+    for f in files:
+        try:
+            pk = dbpf.Package(f)
+            for e in pk.of_type(coverings.COVER):
+                props = coverings.entry_props(pk.data(e))
+                if props and props.get("showincatalog", 1) and not props.get("deprecated", 0):
+                    out[coverings.kind_of(props)].setdefault("%08x" % props["guid"], str(props.get("name") or "").strip() or "%08x" % props["guid"])
+        except (OSError, ValueError, struct.error, dbpf.Damaged):
+            continue
+    got = {}
+    for k, v in out.items():
+        rows, seen = sorted(({"guid": g, "name": n} for g, n in v.items()), key=lambda r: (r["name"].lower(), r["guid"])), {}
+        for r in rows:   # (one name for several colours: numbered, so the list tells them apart)
+            seen[r["name"]] = seen.get(r["name"], 0) + 1
+            if seen[r["name"]] > 1:
+                r["name"] = "%s %d" % (r["name"], seen[r["name"]])
+        got[k + "s"] = rows
+    with _lock:
+        _LOT_COVERINGS.clear()
+        _LOT_COVERINGS.update(key=key, got=got)
+    return got
 
 
 def _lot_made(made, hood_key):
@@ -10192,7 +10239,11 @@ def lots_start(h, sc, qs):
         except (lots.LotError, OSError, ValueError, dbpf.Damaged):
             continue
         sizes.append({"kind": k, "width": w, "depth": d})
-    return {"sizes": sizes, "tested": LOTS_IN_GAME, "made": rows, "next": made.next_lot(), "bin": os.path.isdir(made.lot_bin),
+    cov = _lot_coverings(install)
+    pick = lambda rows, want: want if any(r["guid"] == want for r in rows) else (rows[0]["guid"] if rows else None)
+    return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "made": rows, "next": made.next_lot(),
+            "bin": os.path.isdir(made.lot_bin), "walls": cov["walls"], "floors": cov["floors"],
+            "wall": pick(cov["walls"], ROOM_WALL), "floor": pick(cov["floors"], ROOM_FLOOR),
             **({"made_error": err} if err else {})}
 
 
@@ -10200,9 +10251,10 @@ def _lot_build(h, sc, body, doing):
     """(the lot, its template's parts, MadeFolder) or {"error"}."""
     import dbpf
     from studio import lots
-    kind, w, d, name, desc = _lot_ask(body)
+    from studio import lotwalls
+    kind, w, d, name, desc, room = _lot_ask(body)
     try:
-        _, _, made, temps = _lot_place(h, sc, body.get("hood", ""))
+        _, install, made, temps = _lot_place(h, sc, body.get("hood", ""))
     except Bad as e:
         return {"error": "Couldn't %s: %s." % (doing, e)}
     path = temps.get((kind, w, d))
@@ -10210,7 +10262,17 @@ def _lot_build(h, sc, body, doing):
         return {"error": "Couldn't %s: your game has no %s lot of %d by %d." % (doing, "home" if kind == "home" else "community", w // 10, d // 10)}
     try:
         parts = _lot_parts(path)
-        return lots.empty_lot(parts, name, desc), parts, made
+        if not room:
+            return lots.empty_lot(parts, name, desc), parts, made
+        cov = _lot_coverings(install)
+        if not any(r["guid"] == room["wall"] for r in cov["walls"]) or not any(r["guid"] == room["floor"] for r in cov["floors"]):
+            return {"error": "Couldn't %s: that wall or floor isn't in your game's catalogue." % doing}
+        heights = next(lotwalls.read_array(p[4]) for p in parts if p[0] == lotwalls.T_ARRAY and p[2] == 1)
+        spot = lotwalls.flat_spot([struct.unpack("<f", c)[0] for c in heights["cells"]], w, d, room["width"], room["depth"])
+        if not spot:
+            return {"error": "Couldn't %s: there's no flat ground for a %d × %d room on this lot, 10 tiles from every "
+                             "edge. Try a smaller room or a bigger lot." % (doing, room["width"], room["depth"])}
+        return lotwalls.walled_lot(parts, name, desc, spot, room["wall"], room["floor"]), parts, made
     except lots.LotError as e:
         return {"error": "Couldn't %s: %s." % (doing, e)}
     except (OSError, dbpf.Damaged) as e:
@@ -10226,7 +10288,8 @@ def lots_preview(h, sc, body):
         return got
     lot = got[0]
     pic = next(r[4] for r in lot["resources"] if r[0] == lots.T_PICTURE)
-    return {"picture": "data:image/jpeg;base64," + base64.b64encode(pic).decode(), "tiles": [lot["width"], lot["depth"]]}
+    return {"picture": "data:image/jpeg;base64," + base64.b64encode(pic).decode(), "tiles": [lot["width"], lot["depth"]],
+            "room": list(lot.get("room") or [])}
 
 
 def lots_check(h, sc, body):
@@ -10249,9 +10312,10 @@ def lots_put(h, sc, body):
     """Put in the lot bin: the player's click, the game closed, checked twice, the lowest free cx_ number, recorded with
     Undo. Refused until the lot bin's sitting (LOTS_IN_GAME)."""
     from studio import dbpf_write
-    if not LOTS_IN_GAME:
+    if not LOTS_IN_GAME or _lot_ask(body)[5] and not ROOMS_IN_GAME:
         _lot_ask(body)
-        return {"error": "Couldn't put it in the lot bin: lots go in the game only after they've been tested in it."}
+        return {"error": "Couldn't put it in the lot bin: %s go in the game only after they've been tested in it."
+                         % ("lots" if not LOTS_IN_GAME else "lots with a room")}
     got = _lot_build(h, sc, body, "put it in the lot bin")
     if isinstance(got, dict):
         return got

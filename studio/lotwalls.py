@@ -1,0 +1,479 @@
+"""(Phase 6, Lot maker stage 2b) Walls and floors on a lot made from the game's lot template (studio/lots.py).
+
+What it writes, all read from the game's own lots (Phase 6 notes; research r14 B and C):
+
+- **Levels.** A template's nine tile arrays (c3DArray 0x2A51171B) have one level; a lot with walls has a second, the
+  ceiling (Tiny House, one storey, has two). Growing one: heights +3 m (array 1), the street strip copied up (3), no
+  floor, rooms or objects (0, 9, 0xA, 0xB, 0xC), buildable everywhere (0x15), and the first level of 0x14, which has
+  one level fewer than the rest, all 0xFF.
+- **Walls**, type 1 (the ordinary wall of walls.txt), on level 0, whole tiles only: the same nodes and walls in wall
+  graphs 5 (placement), 6 (load-bearing) and 7 (light) with their rooms, 0x18 (every wall) and 0x16 (graph 7's) with
+  room 0, as the game's own lots have them. A wall from node A to node B has the room on its right (side (dy, -dx))
+  first and the one on its left second; layer 4's first pattern goes on the first room's side.
+- **Rooms.** The game never numbers rooms when a lot loads (r14 B5), so they're worked out here: every tile is filled
+  from its neighbours across any side with no wall, the area that reaches the lot's edge is room 0 (outside) and the
+  rest are numbered from 1. One fill serves all three room maps (9, 0xA, 0xB), since an ordinary wall blocks
+  placement, bears load and blocks light.
+- **Coverings.** String maps 0xD (walls) and 0xE (floors) name each covering by its catalogue GUID in lower-case hex,
+  with an id and how many wall sides or tile quarters use it; array 0 holds the floor id of each tile's four quarters.
+- **The lot definition** gets the "has a house" flag 0x02.
+
+Everything else stays the template's, byte for byte. Switched off with the rest of the Lot maker until its sitting."""
+import struct
+
+from studio import lots
+
+T_ARRAY = 0x2A51171B
+T_GRAPH = 0x0A284D0B
+T_LAYER = 0x8A84D7B0
+T_SMAP = 0xCAC4FC40
+GRAPHS_ROOMS = (5, 6, 7)          # placement, load-bearing, light: each with its room map
+ROOM_MAP = {5: 9, 6: 0xA, 7: 0xB}
+GRAPHS_PLAIN = (0x18, 0x16)       # every wall; graph 7's walls (the game rebuilds it from 7 if it's missing)
+LAYER = 4
+WALLS_MAP, FLOORS_MAP = 0xD, 0xE
+ARRAYS = (0, 1, 3, 9, 0xA, 0xB, 0xC, 0x14, 0x15)
+WALL_TYPE = 1
+STOREY = 3.0                      # metres between levels (array 1)
+MARGIN = lots.STREET              # tiles kept clear at every edge, until the sitting shows which side the street takes
+NO_PATTERN = 0xFFFF
+CHANGED = {(T_ARRAY, i) for i in ARRAYS} | {(T_GRAPH, i) for i in GRAPHS_ROOMS + GRAPHS_PLAIN} \
+    | {(T_LAYER, LAYER), (T_SMAP, WALLS_MAP), (T_SMAP, FLOORS_MAP), (lots.T_LOTDEF, 0)}
+
+
+class Bad(lots.LotError):
+    pass
+
+
+# ---------------------------------------------------------------- the records
+
+def frame(raw, cls):
+    """(the bytes before a record's own fields: name, type, version and class string, offset after them). Bad when the
+    record isn't that class at version 1 or 2."""
+    if len(raw) < 73 or raw[73:73 + raw[72]] != cls or len(raw) < 73 + raw[72]:
+        raise Bad("the game's lot template isn't one the tracker knows")
+    o = 73 + raw[72]
+    return raw[:o], o
+
+
+def read_array(raw):
+    """{"frame", "w", "h", "levels", "cells": [bytes, x-major by level]} of a c3DArray: fixed-size cells, except 0xC's
+    (a u32 count and that many u32 object ids)."""
+    fr, o = frame(raw, b"c3DArray")
+    if len(raw) < o + 12:
+        raise Bad("the game's lot template isn't one the tracker knows")
+    w, h, lv = struct.unpack_from("<3i", raw, o)
+    o += 12
+    n = w * h * lv
+    if not (0 < w <= 80 and 0 < h <= 80 and 0 <= lv <= 8):
+        raise Bad("the game's lot template isn't one the tracker knows")
+    body = raw[o:]
+    if n and len(body) % n == 0 and len(body) // n in (1, 4, 8, 16):
+        size = len(body) // n
+        cells = [body[size * i:size * (i + 1)] for i in range(n)]
+        return {"frame": fr, "w": w, "h": h, "levels": lv, "cells": cells, "counted": False}
+    cells, p = [], 0                       # (0xC: a count, then that many ids)
+    for _ in range(n):
+        if p + 4 > len(body):
+            raise Bad("the game's lot template isn't one the tracker knows")
+        k, = struct.unpack_from("<I", body, p)
+        cells.append(body[p:p + 4 + 4 * k])
+        p += 4 + 4 * k
+    if p != len(body) or not n and body:
+        raise Bad("the game's lot template isn't one the tracker knows")
+    return {"frame": fr, "w": w, "h": h, "levels": lv, "cells": cells, "counted": True}
+
+
+def array_bytes(a):
+    return a["frame"] + struct.pack("<3i", a["w"], a["h"], a["levels"]) + b"".join(a["cells"])
+
+
+def read_graph(raw):
+    fr, o = frame(raw, b"cWallGraph")
+    try:
+        head = raw[o:o + 24]
+        o += 24
+        nn, nw, k = struct.unpack_from("<3i", raw, o)
+        o += 12
+        nodes = [struct.unpack_from("<iffi", raw, o + 16 * i) for i in range(k)]
+        o += 16 * k
+        k, = struct.unpack_from("<i", raw, o)
+        rooms = list(struct.unpack_from("<%di" % k, raw, o + 4))
+        o += 4 + 4 * k
+        k, = struct.unpack_from("<i", raw, o)
+        walls = [struct.unpack_from("<5i", raw, o + 4 + 20 * i) for i in range(k)]
+        o += 4 + 20 * k
+    except struct.error:
+        raise Bad("the game's lot template isn't one the tracker knows")
+    if o != len(raw) or len(head) != 24:
+        raise Bad("the game's lot template isn't one the tracker knows")
+    return {"frame": fr, "head": head, "next": (nn, nw), "nodes": nodes, "rooms": rooms, "walls": walls}
+
+
+def graph_bytes(g):
+    return (g["frame"] + g["head"] + struct.pack("<3i", g["next"][0], g["next"][1], len(g["nodes"]))
+            + b"".join(struct.pack("<iffi", *n) for n in g["nodes"]) + struct.pack("<i", len(g["rooms"]))
+            + struct.pack("<%di" % len(g["rooms"]), *g["rooms"]) + struct.pack("<i", len(g["walls"]))
+            + b"".join(struct.pack("<5i", *w) for w in g["walls"]))
+
+
+def read_layer(raw):
+    fr, o = frame(raw, b"cWallLayer")
+    if len(raw) < o + 4:
+        raise Bad("the game's lot template isn't one the tracker knows")
+    k, = struct.unpack_from("<i", raw, o)
+    if k < 0 or len(raw) != o + 4 + 12 * k:
+        raise Bad("the game's lot template isn't one the tracker knows")
+    return {"frame": fr, "rows": [struct.unpack_from("<iIHH", raw, o + 4 + 12 * i) for i in range(k)]}
+
+
+def layer_bytes(lay):
+    return lay["frame"] + struct.pack("<i", len(lay["rows"])) + b"".join(struct.pack("<iIHH", *r) for r in lay["rows"])
+
+
+def read_smap(raw):
+    fr, o = frame(raw, b"cStringMap")
+    try:
+        k, = struct.unpack_from("<I", raw, o)
+        o += 4
+        rows = []
+        for _ in range(k):
+            n = raw[o]
+            name = raw[o + 1:o + 1 + n]
+            i, c = struct.unpack_from("<HI", raw, o + 1 + n)
+            rows.append((name.decode("ascii"), i, c))
+            o += 1 + n + 6
+    except (struct.error, IndexError, UnicodeDecodeError):
+        raise Bad("the game's lot template isn't one the tracker knows")
+    if o != len(raw):
+        raise Bad("the game's lot template isn't one the tracker knows")
+    return {"frame": fr, "rows": rows}
+
+
+def smap_bytes(m):
+    out = [m["frame"], struct.pack("<I", len(m["rows"]))]
+    for name, i, c in m["rows"]:
+        b = name.encode("ascii")
+        out.append(bytes([len(b)]) + b + struct.pack("<HI", i, c))
+    return b"".join(out)
+
+
+# ---------------------------------------------------------------- what the player asks for
+
+def room_walls(x0, y0, x1, y1):
+    """The unit walls round a room of tiles x0..x1-1 by y0..y1-1, each ((xa, ya), (xb, yb)), running clockwise in the
+    lot's own axes so the room is on every wall's right."""
+    out = []
+    for x in range(x0, x1):
+        out.append(((x + 1, y0), (x, y0)))     # (along y0, x falling: the room, +y, on the right)
+        out.append(((x, y1), (x + 1, y1)))     # (along y1, x rising: the room, -y, on the right)
+    for y in range(y0, y1):
+        out.append(((x0, y), (x0, y + 1)))     # (along x0, y rising: +x on the right)
+        out.append(((x1, y + 1), (x1, y)))
+    return out
+
+
+def safe_area(w, h):
+    """(x0, y0, x1, y1), the tiles a room may take: MARGIN clear of every edge. None on lots too small for one."""
+    if w - 2 * MARGIN < 2 or h - 2 * MARGIN < 2:
+        return None
+    return MARGIN, MARGIN, w - MARGIN, h - MARGIN
+
+
+def rooms_of(w, h, walls):
+    """[[room id]] per tile (x-major: rooms[x][y]) from unit walls on whole-tile edges: 0 for the area that reaches the
+    lot's edge, then 1, 2... in the order their first tile comes (x, then y)."""
+    block = set()
+    for (xa, ya), (xb, yb) in walls:
+        block.add((min(xa, xb), min(ya, yb), xa == xb))   # (corner, upright: an edge on x = xa between y and y+1)
+    room = [[None] * h for _ in range(w)]
+
+    def fill(sx, sy, rid):
+        todo = [(sx, sy)]
+        room[sx][sy] = rid
+        while todo:
+            x, y = todo.pop()
+            for nx, ny, edge in ((x + 1, y, (x + 1, y, True)), (x - 1, y, (x, y, True)),
+                                 (x, y + 1, (x, y + 1, False)), (x, y - 1, (x, y, False))):
+                if 0 <= nx < w and 0 <= ny < h and room[nx][ny] is None and edge not in block:
+                    room[nx][ny] = rid
+                    todo.append((nx, ny))
+    for x in range(w):
+        for y in range(h):
+            if (x in (0, w - 1) or y in (0, h - 1)) and room[x][y] is None:
+                fill(x, y, 0)
+    rid = 0
+    for x in range(w):
+        for y in range(h):
+            if room[x][y] is None:
+                rid += 1
+                fill(x, y, rid)
+    return room
+
+
+def side_room(room, w, h, a, b, right):
+    """The room on a unit wall's right (or left) side, 0 past the lot's edge."""
+    (xa, ya), (xb, yb) = a, b
+    dx, dy = xb - xa, yb - ya
+    nx, ny = (dy, -dx) if right else (-dy, dx)
+    if dx == 0:                                   # (upright: on x = xa, tiles min(y) to the +x or -x side)
+        tx, ty = (xa if nx > 0 else xa - 1), min(ya, yb)
+    else:
+        tx, ty = min(xa, xb), (ya if ny > 0 else ya - 1)
+    return room[tx][ty] if 0 <= tx < w and 0 <= ty < h else 0
+
+
+def flat_spot(heights, w, h, rw, rd):
+    """(x0, y0, x1, y1) of a rw x rd room on flat ground (every corner under it the same height: what the sitting tries
+    first), inside safe_area and nearest the lot's middle; None when there's none. heights: level 0 of array 1, x-major
+    over the (w + 1) x (h + 1) corners."""
+    area = safe_area(w, h)
+    if not area or rw < 2 or rd < 2:
+        return None
+    best = None
+    for x0 in range(area[0], area[2] - rw + 1):
+        for y0 in range(area[1], area[3] - rd + 1):
+            z = {heights[x * (h + 1) + y] for x in range(x0, x0 + rw + 1) for y in range(y0, y0 + rd + 1)}
+            if len(z) == 1:
+                d = abs(2 * x0 + rw - w) + abs(2 * y0 + rd - h)
+                if best is None or d < best[0]:
+                    best = (d, (x0, y0, x0 + rw, y0 + rd))
+    return best and best[1]
+
+
+# ---------------------------------------------------------------- the lot
+
+def grow(a, inst):
+    """One more level of a template array (see the module's notes)."""
+    n = a["w"] * a["h"]
+    if inst == 0x14:
+        if a["levels"] != 0:
+            raise Bad("the game's lot template isn't one the tracker knows")
+        a["cells"] = [b"\xff" * 16] * n
+    else:
+        if a["levels"] != 1 or len(a["cells"]) != n:
+            raise Bad("the game's lot template isn't one the tracker knows")
+        base = a["cells"]
+        if inst == 1:
+            up = [struct.pack("<f", struct.unpack("<f", c)[0] + STOREY) for c in base]
+        elif inst in (3, 0x15):
+            up = list(base)
+        elif inst == 0xC:
+            up = [bytes(4)] * n
+        else:
+            up = [bytes(len(base[0]))] * n
+        a["cells"] = base + up
+    a["levels"] += 1
+
+
+def walled_lot(parts, name, description, room, wall, floor):
+    """A bin lot with one room: lots.empty_lot's parts, then walls round room (x0, y0, x1, y1, in the template's
+    tiles, inside safe_area), wall (the covering's GUID) on both sides and floor (a GUID) on its tiles. Raises
+    LotError."""
+    lot = lots.empty_lot(parts, name, description)
+    res = {r[:4]: r[4] for r in lot["resources"]}
+    keys = {k[:3]: k for k in res}
+    w_, h_ = lot["width"], lot["depth"]
+    arrays = {}
+    for i in ARRAYS:
+        k = keys.get((T_ARRAY, lots.GROUP, i))
+        if not k:
+            raise Bad("the game's lot template isn't one the tracker knows")
+        arrays[i] = read_array(res[k])
+        if (arrays[i]["w"], arrays[i]["h"]) != ((w_ + 1, h_ + 1) if i == 1 else (w_, h_)):
+            raise Bad("the game's lot template isn't one the tracker knows")
+    area = safe_area(w_, h_)
+    x0, y0, x1, y1 = room
+    if not area or not (area[0] <= x0 < x1 <= area[2] and area[1] <= y0 < y1 <= area[3]) or x1 - x0 < 2 or y1 - y0 < 2:
+        raise lots.LotError("a room has to be at least 2 by 2 tiles and 10 tiles from every edge of the lot")
+    for g in (wall, floor):
+        if not (isinstance(g, str) and len(g) == 8 and all(c in "0123456789abcdef" for c in g)) or g == "00000000":
+            raise lots.LotError("a wall or floor covering isn't one the tracker knows")
+    for i, a in arrays.items():
+        grow(a, i)
+    walls = room_walls(x0, y0, x1, y1)
+    rooms = rooms_of(w_, h_, walls)
+    corners = sorted({p for wl in walls for p in wl})
+    node_id = {p: k + 1 for k, p in enumerate(corners)}
+    nodes = [(node_id[p], float(p[0]), float(p[1]), 0) for p in corners]
+    ids = list(range(1, len(walls) + 1))
+    sides = [(side_room(rooms, w_, h_, a, b, True), side_room(rooms, w_, h_, a, b, False)) for a, b in walls]
+    room_ids = sorted({0} | {r for col in rooms for r in col})
+    for gi in GRAPHS_ROOMS + GRAPHS_PLAIN:
+        k = keys.get((T_GRAPH, lots.GROUP, gi))
+        if not k:
+            raise Bad("the game's lot template isn't one the tracker knows")
+        g = read_graph(res[k])
+        if g["nodes"] or g["walls"] or g["rooms"] != [0]:
+            raise Bad("the game's lot template isn't one the tracker knows")
+        own = gi in GRAPHS_ROOMS
+        g["nodes"] = nodes
+        g["rooms"] = room_ids if own else [0]
+        g["walls"] = [(wid, node_id[a], s[0] if own else 0, node_id[b], s[1] if own else 0)
+                      for wid, (a, b), s in zip(ids, walls, sides)]
+        g["next"] = (len(nodes) + 1, len(walls) + 1)
+        res[k] = graph_bytes(g)
+    for gi, ai in ROOM_MAP.items():
+        a = arrays[ai]
+        for x in range(w_):
+            for y in range(h_):
+                a["cells"][x * h_ + y] = struct.pack("<4H", *([rooms[x][y]] * 4))
+    k = keys.get((T_LAYER, lots.GROUP, LAYER))
+    wk = keys.get((T_SMAP, lots.GROUP, WALLS_MAP))
+    fk = keys.get((T_SMAP, lots.GROUP, FLOORS_MAP))
+    if not (k and wk and fk):
+        raise Bad("the game's lot template isn't one the tracker knows")
+    lay, wmap, fmap = read_layer(res[k]), read_smap(res[wk]), read_smap(res[fk])
+    if lay["rows"] or wmap["rows"]:
+        raise Bad("the game's lot template isn't one the tracker knows")
+    lay["rows"] = [(wid, WALL_TYPE, 0, 0) for wid in ids]
+    wmap["rows"] = [(wall, 0, 2 * len(walls))]
+    used = {i for _, i, _ in fmap["rows"]} | {0}
+    fid = max(used) + 1
+    inside = [(x, y) for x in range(x0, x1) for y in range(y0, y1)]
+    if any(fid in struct.unpack("<4H", arrays[0]["cells"][x * h_ + y]) or arrays[0]["cells"][x * h_ + y] != bytes(8) for x, y in inside):
+        raise Bad("the game's lot template isn't one the tracker knows")
+    for x, y in inside:
+        arrays[0]["cells"][x * h_ + y] = struct.pack("<4H", fid, fid, fid, fid)
+    fmap["rows"] = fmap["rows"] + [(floor, fid, 4 * len(inside))]
+    res[k], res[wk], res[fk] = layer_bytes(lay), smap_bytes(wmap), smap_bytes(fmap)
+    for i, a in arrays.items():
+        res[keys[(T_ARRAY, lots.GROUP, i)]] = array_bytes(a)
+    dk = keys[(lots.T_LOTDEF, lots.GROUP, 0)]
+    d = lots.read_def(res[dk])
+    res[dk] = lots.def_bytes({**d, "flags": d["flags"] | lots.FLAG_HOUSE})
+    pic = lots.plan_picture(w_, h_, (x0, y0, x1, y1))
+    for k in res:
+        if k[0] == lots.T_PICTURE:
+            res[k] = pic
+    lot["resources"] = [k + (v,) for k, v in res.items()]
+    lot["room"] = (x0, y0, x1, y1)
+    return lot
+
+
+# ---------------------------------------------------------------- the check (cc_check.check_lot, for a lot with walls)
+
+def check_built(got, src):
+    """Raises Bad unless the changed records (got, {key: bytes}) are a template's (src) records grown as grow() does,
+    with whole-tile type-1 walls on level 0 in the safe area, rooms that agree with the walls in all three maps, and
+    floors and patterns named in the string maps with the right counts. Read on its own terms: nothing here calls
+    walled_lot."""
+    def one(t, i):
+        k = [x for x in got if x[0] == t and x[2] == i]
+        s = [x for x in src if x[0] == t and x[2] == i]
+        if len(k) != 1 or len(s) != 1 or k[0] != s[0]:
+            raise Bad("a lot record is missing")
+        return got[k[0]], src[s[0]]
+    arr = {}
+    for i in ARRAYS:
+        mine, theirs = one(T_ARRAY, i)
+        a, b = read_array(mine), read_array(theirs)
+        grow(b, i)
+        if (a["w"], a["h"], a["levels"], a["frame"]) != (b["w"], b["h"], b["levels"], b["frame"]):
+            raise Bad("a tile array isn't the template's grown by one level")
+        if i in (1, 3, 0xC, 0x14, 0x15) and a["cells"] != b["cells"]:
+            raise Bad("a tile array the tracker doesn't build on has changed")
+        n = a["w"] * a["h"]
+        if i in (0, 9, 0xA, 0xB) and (a["cells"][n:] != b["cells"][n:]):
+            raise Bad("the level above has floors or rooms")
+        arr[i] = (a, b)
+    w, h = arr[0][0]["w"], arr[0][0]["h"]
+    area = safe_area(w, h)
+    graphs = {}
+    for gi in GRAPHS_ROOMS + GRAPHS_PLAIN:
+        mine, theirs = one(T_GRAPH, gi)
+        g, t = read_graph(mine), read_graph(theirs)
+        if (g["frame"], g["head"]) != (t["frame"], t["head"]) or t["nodes"] or t["walls"]:
+            raise Bad("a wall graph isn't the template's")
+        graphs[gi] = g
+    base = graphs[5]
+    nodes = {n[0]: n for n in base["nodes"]}
+    if len(nodes) != len(base["nodes"]):
+        raise Bad("two wall corners have one id")
+    edges, seen = [], set()
+    for wid, na, ra, nb, rb in base["walls"]:
+        if na not in nodes or nb not in nodes:
+            raise Bad("a wall ends at a corner that isn't there")
+        (_, xa, ya, la), (_, xb, yb, lb) = nodes[na], nodes[nb]
+        if la or lb or any(v != int(v) for v in (xa, ya, xb, yb)) or abs(xb - xa) + abs(yb - ya) != 1:
+            raise Bad("a wall isn't one whole tile long on the ground")
+        a_, b_ = (int(xa), int(ya)), (int(xb), int(yb))
+        if not area or not all(area[0] <= p[0] <= area[2] and area[1] <= p[1] <= area[3] for p in (a_, b_)):
+            raise Bad("a wall is too near the lot's edge")
+        key = (min(a_, b_), max(a_, b_))
+        if key in seen or wid in {e[0] for e in edges}:
+            raise Bad("two walls share a place or an id")
+        seen.add(key)
+        edges.append((wid, a_, b_, ra, rb))
+    if base["next"][0] <= max(nodes, default=0) or base["next"][1] <= max((e[0] for e in edges), default=0):
+        raise Bad("a wall graph's next ids are taken")
+    block = {(min(a[0], b[0]), min(a[1], b[1]), a[0] == b[0]) for _, a, b, _, _ in edges}
+    for gi, g in graphs.items():
+        own = gi in GRAPHS_ROOMS
+        if g["nodes"] != base["nodes"] or g["next"] != base["next"] or \
+                [(x[0], x[1], x[3]) for x in g["walls"]] != [(x[0], x[1], x[3]) for x in base["walls"]]:
+            raise Bad("the wall graphs don't hold the same walls")
+        if not own and (g["rooms"] != [0] or any(x[2] or x[4] for x in g["walls"])):
+            raise Bad("a wall graph without rooms has some")
+        if own:
+            cells = arr[ROOM_MAP[gi]][0]["cells"]
+            room = [[None] * h for _ in range(w)]
+            for x in range(w):
+                for y in range(h):
+                    q = struct.unpack("<4H", cells[x * h + y])
+                    if len(set(q)) != 1:
+                        raise Bad("a tile is split between rooms")
+                    room[x][y] = q[0]
+            ids = {v for col in room for v in col}
+            if sorted(ids | {0}) != sorted(g["rooms"]):
+                raise Bad("a wall graph's rooms aren't the ones on the lot")
+            for x in range(w):
+                for y in range(h):
+                    if (x in (0, w - 1) or y in (0, h - 1)) and room[x][y]:
+                        raise Bad("the lot's edge isn't outside")
+                    if x + 1 < w and (x + 1, y, True) not in block and room[x][y] != room[x + 1][y]:
+                        raise Bad("two rooms meet with no wall between them")
+                    if y + 1 < h and (x, y + 1, False) not in block and room[x][y] != room[x][y + 1]:
+                        raise Bad("two rooms meet with no wall between them")
+            for (wid, a_, b_, _, _), x in zip(edges, g["walls"]):
+                if (x[2], x[4]) != (side_room(room, w, h, a_, b_, True), side_room(room, w, h, a_, b_, False)):
+                    raise Bad("a wall's rooms aren't the ones either side of it")
+    mine, theirs = one(T_LAYER, LAYER)
+    lay = read_layer(mine)
+    if lay["frame"] != read_layer(theirs)["frame"] or read_layer(theirs)["rows"]:
+        raise Bad("the wall layer isn't the template's")
+    if sorted(r[0] for r in lay["rows"]) != sorted(e[0] for e in edges) or any(r[1] != WALL_TYPE for r in lay["rows"]):
+        raise Bad("the wall layer doesn't list each wall once as an ordinary wall")
+    hexname = lambda s: len(s) == 8 and all(c in "0123456789abcdef" for c in s) and s != "00000000"
+    mine, theirs = one(T_SMAP, WALLS_MAP)
+    wm, wt = read_smap(mine), read_smap(theirs)
+    if wm["frame"] != wt["frame"] or wt["rows"]:
+        raise Bad("the wall patterns aren't the template's")
+    uses = {}
+    for r in lay["rows"]:
+        for p in r[2:]:
+            if p != NO_PATTERN:
+                uses[p] = uses.get(p, 0) + 1
+    if sorted((i, c) for _, i, c in wm["rows"]) != sorted(uses.items()) or not all(hexname(n) for n, _, _ in wm["rows"]) \
+            or len({n for n, _, _ in wm["rows"]}) != len(wm["rows"]):
+        raise Bad("the wall patterns aren't named as the game names them")
+    mine, theirs = one(T_SMAP, FLOORS_MAP)
+    fm, ft = read_smap(mine), read_smap(theirs)
+    if fm["frame"] != ft["frame"] or fm["rows"][:len(ft["rows"])] != ft["rows"]:
+        raise Bad("the floors the template has aren't kept")
+    new = fm["rows"][len(ft["rows"]):]
+    if not all(hexname(n) for n, _, _ in new) or len({i for _, i, _ in fm["rows"]}) != len(fm["rows"]) or 0 in {i for _, i, _ in new}:
+        raise Bad("the floors aren't named as the game names them")
+    floor, tmpl = arr[0]
+    counts = {}
+    for k_, (c, c0) in enumerate(zip(floor["cells"][:w * h], tmpl["cells"][:w * h])):
+        if c == c0:
+            continue
+        x, y = divmod(k_, h)
+        q = struct.unpack("<4H", c)
+        if c0 != bytes(8) or len(set(q)) != 1 or not (area[0] <= x < area[2] and area[1] <= y < area[3]):
+            raise Bad("a floor is where the tracker doesn't put them")
+        counts[q[0]] = counts.get(q[0], 0) + 4
+    if sorted(counts.items()) != sorted((i, c) for _, i, c in new):
+        raise Bad("the floors' counts aren't the tiles they cover")
+    return len(edges)

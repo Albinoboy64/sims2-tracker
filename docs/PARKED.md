@@ -14,6 +14,8 @@ Everything waiting here went out in 7.84 to 7.98 (16 Dec 2026).
 - The Lot maker, in Studio's side bar: start an empty lot of any size the game has, home or community, name it and
   check it. It goes in the lot bin once it's passed a test in the game. (Phase 6 stage 2; switched off until its
   sitting)
+- The Lot maker can put one room on a lot, with the game's own walls and floor. It goes in the lot bin once it's
+  passed a test in the game. (Phase 6 stage 2b; switched off until its sitting)
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -150,6 +152,14 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   checked on 14 shipped lots, none with a wall inside it). The game's templates have it along the 30-tile side of a
   2 × 3 lot, but the shipped 2 × 3 houses along the 20-tile side, so the game re-makes it when a lot is placed. The
   Lot maker draws it along the width; the first sitting shows which is right before stage 3 builds near it.
+
+- **Rooms only on flat ground, 10 tiles in (stage 2b):** most home templates have small bumps (up to 0.4 m), so a
+  room fits on few home lots (community lots are flat). After the sitting shows how the game treats walls and floors
+  on uneven ground, and which side the street takes, the builder (stage 3) can level the ground under a room or
+  build on the slope, and come nearer the edges.
+- **The wall and floor lists are long (stage 2b):** 1,501 walls and 657 floors in one list each, by name, repeats
+  numbered. Stage 3's builder needs pictures and the catalogue's own groups; Make for the game's made walls and
+  floors join the lists then.
 
 ## Small tidy-ups
 

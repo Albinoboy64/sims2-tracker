@@ -1246,6 +1246,11 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   sizes (4 × 5, 5 × 4, 5 × 5 and 6 × 3) aren't offered yet: the game's templates
   for them were saved from a played lot.
 
+- **Rooms in the Lot maker:** a lot with one room is made and checked, but can't
+  be put in the lot bin until it's been tested in the game. The room goes only on
+  flat ground at least 10 tiles from the lot's edges, so most small home lots
+  have no place for one yet.
+
 - **Paintings in Make for the game:** a photo goes only in the game's flat
   paintings, posters and tapestries (28 of them). Masks, fish reliefs and other
   shaped pieces keep their own pictures, though Furniture colours can still

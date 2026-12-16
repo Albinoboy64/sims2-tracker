@@ -5,7 +5,9 @@
    game's lot bin (studio/lots.py, studio_server.lots_*). The main screen is the mock-up's: the lot on the left, a plan
    view in the middle, and on the right what it adds up to and what happens before it goes in (always shown, Q5). The
    player places the lot from the bin with the game's own tool. Put in the lot bin waits for its test in the game
-   ("tested"); Check works now. The later stages add the builder's tools to the same screen. */
+   ("tested"); Check works now. Stage 2b adds one room of ordinary walls with a floor (studio/lotwalls.py), on flat
+   ground 10 tiles from every edge, with its own switch ("rooms_tested"). The later stages add the builder's tools to
+   the same screen. */
 (() => {
   "use strict";
   const STARTS = [
@@ -17,7 +19,8 @@
     {key: "shared", title: "A friend's shared lot", text: "Made again from your own game's files."},
   ];
   const L = {open: false, box: null, hood: "", start: null, sizes: [], tested: false, made: [], next: "", kind: "home", w: 0, d: 0,
-             name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "", returnTo: null, seq: 0};
+             name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "", returnTo: null, seq: 0,
+             room: false, rw: 4, rd: 4, wall: "", floor: "", walls: [], floors: [], roomsTested: false, spot: []};
   const $l = s => L.box?.querySelector(s);
   const say = t => `<p class="hint">${esc(t)}</p>`;
   const errP = t => `<p class="hint sc-err" role="alert">${esc(t)}</p>`;
@@ -67,18 +70,26 @@
       + `data-lm-size="${s.width}x${s.depth}" aria-pressed="${s.width === L.w && s.depth === L.d}">${blocks(s.width)} × ${blocks(s.depth)}</button>`).join("")}</div>`;
   }
   function main() {
-    const c = L.check;
-    const put = !L.tested ? say("Lots go in the lot bin once they've been tested in the game. Until then, Check shows what would go in.") : "";
+    const c = L.check, built = L.room && L.spot.length === 4, ready = L.tested && (!L.room || L.roomsTested);
+    const put = !L.tested ? say("Lots go in the lot bin once they've been tested in the game. Until then, Check shows what would go in.")
+      : !ready ? say("Lots with a room go in once they've been tested in the game. Until then, Check shows what would go in.") : "";
     return `<div class="lm-main">`
       + `<aside class="lm-side"><h4>Lot</h4>`
       + `<div class="lm-kind" role="group" aria-label="Kind of lot">${["home", "community"].map(k => `<label><input type="radio" name="lmKind" value="${k}"${L.kind === k ? " checked" : ""}> ${k === "home" ? "Home" : "Community lot"}</label>`).join("")}</div>`
       + `<h4>Size</h4>${sizeButtons()}<p class="hint">In 10-tile blocks, wide by deep. The street takes the front 10 tiles of every lot.</p>`
       + `<label class="lm-field">Name <input type="text" id="lmName" maxlength="40" value="${esc(L.name)}" placeholder="My lot" autocomplete="off"></label>`
-      + `<label class="lm-field">Description <textarea id="lmDesc" maxlength="300" rows="3">${esc(L.desc)}</textarea></label></aside>`
+      + `<label class="lm-field">Description <textarea id="lmDesc" maxlength="300" rows="3">${esc(L.desc)}</textarea></label>`
+      + `<h4>A room</h4><label class="lm-kind"><span><input type="checkbox" id="lmRoom"${L.room ? " checked" : ""}> Add a room</span></label>`
+      + (L.room ? `<div class="lm-room"><label class="lm-field">Wide <input type="number" id="lmRoomW" min="2" max="40" value="${L.rw}"></label>`
+        + `<label class="lm-field">Deep <input type="number" id="lmRoomD" min="2" max="40" value="${L.rd}"></label></div>`
+        + `<label class="lm-field">Walls <select id="lmWall">${L.walls.map(r => `<option value="${r.guid}"${r.guid === L.wall ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
+        + `<label class="lm-field">Floor <select id="lmFloor">${L.floors.map(r => `<option value="${r.guid}"${r.guid === L.floor ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
+        + `<p class="hint">In tiles. It goes in the middle of the lot, on flat ground at least 10 tiles from every edge.</p>` : "")
+      + `</aside>`
       + `<section class="lm-plan"><canvas id="lmPlan" aria-label="Plan of the lot"></canvas>`
-      + `<p class="hint" id="lmPlanNote">${L.w ? `${L.w} × ${L.d} tiles with the street, 1 tile = 1 m. Nothing is built on it yet.` : ""}</p></section>`
+      + `<p class="hint" id="lmPlanNote">${L.w ? `${L.w} × ${L.d} tiles with the street, 1 tile = 1 m. ${built ? "One room on it." : "Nothing is built on it yet."}` : ""}</p></section>`
       + `<aside class="lm-side lm-right"><h4>The lot so far</h4>`
-      + `<dl class="lm-facts"><dt>Built</dt><dd>Nothing yet</dd><dt>Things placed</dt><dd>None</dd>`
+      + `<dl class="lm-facts"><dt>Built</dt><dd>${built ? `A room of ${L.spot[2] - L.spot[0]} × ${L.spot[3] - L.spot[1]} tiles` : "Nothing yet"}</dd><dt>Things placed</dt><dd>None</dd>`
       + `<dt>Lot size</dt><dd>${L.w ? `${L.w} × ${L.d} tiles` : "Choose a size"}</dd>${L.w ? `<dt>To build on</dt><dd>${L.w} × ${L.d - STREET} tiles</dd>` : ""}`
       + `<dt>Game memory</dt><dd>Adds nothing the game loads</dd></dl>`
       + `<h4>The lot bin's picture</h4>${L.picture ? `<img class="lm-pic" id="lmPic" src="${L.picture}" alt="The picture the lot bin shows for this lot" width="150" height="150">` : say("Choose a size to see it.")}`
@@ -88,7 +99,7 @@
                    : errP("Not ready: " + (c.problems[0] || "it didn't pass"))) : "")
       + (L.err ? errP(L.err) : "") + put
       + `<div class="lm-go"><button type="button" class="btn small" id="lmCheck"${L.busy || !L.w ? " disabled" : ""}>Check</button>`
-      + `<button type="button" class="btn small primary" id="lmPut" title="Saves it into the game's lot bin; the game must be closed"${L.busy || !L.w || !L.tested ? " disabled" : ""}>Put in the lot bin…</button></div>`
+      + `<button type="button" class="btn small primary" id="lmPut" title="Saves it into the game's lot bin; the game must be closed"${L.busy || !L.w || !ready ? " disabled" : ""}>Put in the lot bin…</button></div>`
       + `</aside></div>`;
   }
   // (the plan view: the lot's tiles, a heavier line every 10, and the street, which takes the front 10 tiles of the
@@ -116,19 +127,25 @@
     const mid = t + (L.d - STREET / 2) * t;
     g.beginPath(); g.moveTo(t, mid); g.lineTo(t + L.w * t, mid); g.stroke(); g.setLineDash([]);
     g.strokeStyle = col("--muted"); g.lineWidth = 1; g.strokeRect(t + .5, t + .5, L.w * t - 1, L.d * t - 1);
+    if (L.room && L.spot.length === 4) {   // (the room: its floor, then its walls)
+      const [x0, y0, x1, y1] = L.spot;
+      g.fillStyle = "#e2dccd"; g.fillRect(t + x0 * t, t + y0 * t, (x1 - x0) * t, (y1 - y0) * t);
+      g.strokeStyle = "#3b3a37"; g.lineWidth = Math.max(2, t / 3); g.strokeRect(t + x0 * t, t + y0 * t, (x1 - x0) * t, (y1 - y0) * t);
+    }
     g.font = `${Math.max(11, Math.min(14, t * 1.5))}px system-ui, sans-serif`; g.textBaseline = "middle";
     g.fillStyle = "#f2efe6"; g.fillText("Street", t * 2, t + (L.d - STREET / 2 - 1.5) * t);
   }
 
   // ---------------------------------------------------------------- what the player does
-  const ask = () => ({hood: L.hood, kind: L.kind, width: L.w, depth: L.d, name: L.name.trim() || "My lot", description: L.desc});
+  const ask = () => ({hood: L.hood, kind: L.kind, width: L.w, depth: L.d, name: L.name.trim() || "My lot", description: L.desc,
+                      ...(L.room ? {room: {width: L.rw, depth: L.rd, wall: L.wall, floor: L.floor}} : {})});
   async function preview() {
     const seq = ++L.seq;
     L.picture = ""; L.check = null;
     try {
       const r = await api("/api/studio/lots/preview", ask());
       if (seq !== L.seq || !L.open) return;
-      L.err = r.error || ""; L.picture = r.picture || "";
+      L.err = r.error || ""; L.picture = r.picture || ""; L.spot = r.room || [];
     } catch (e) { if (seq === L.seq) L.err = couldnt("show it", e); }
     if (L.open) draw();
   }
@@ -186,6 +203,14 @@
       if (ds.lmUndo) return undo(+ds.lmUndo);
     });
     box.addEventListener("change", e => {
+      const id = e.target.id;
+      if (id === "lmRoom") { L.room = e.target.checked; L.spot = []; return L.w ? preview() : draw(); }
+      if (id === "lmWall" || id === "lmFloor") { L[id === "lmWall" ? "wall" : "floor"] = e.target.value; return preview(); }
+      if (id === "lmRoomW" || id === "lmRoomD") {
+        const v = Math.max(2, Math.min(40, Math.round(+e.target.value) || 2));
+        L[id === "lmRoomW" ? "rw" : "rd"] = v; e.target.value = v;
+        return preview();
+      }
       if (e.target.name === "lmKind") {
         L.kind = e.target.value;
         const same = L.sizes.find(s => s.kind === L.kind && s.width === L.w && s.depth === L.d) || L.sizes.find(s => s.kind === L.kind);
@@ -203,8 +228,13 @@
   async function load() {
     try {
       const r = await api("/api/studio/lots/start.json?hood=" + encodeURIComponent(L.hood));
+      L.loaded = true;
       if (r.error) { L.err = r.error; L.sizes = []; L.made = []; }
-      else { L.sizes = r.sizes; L.tested = !!r.tested; L.made = r.made; L.next = r.next; L.madeErr = r.made_error || ""; L.err = ""; }
+      else {
+        L.sizes = r.sizes; L.tested = !!r.tested; L.made = r.made; L.next = r.next; L.madeErr = r.made_error || ""; L.err = "";
+        L.roomsTested = !!r.rooms_tested; L.walls = r.walls || []; L.floors = r.floors || [];
+        L.wall ||= r.wall || ""; L.floor ||= r.floor || "";
+      }
     } catch (e) { L.err = couldnt("open the Lot maker", e); }
     if (L.open) draw();
   }
@@ -213,7 +243,8 @@
   async function open(opts = {}) {
     if (L.open) close();
     Object.assign(L, {open: true, hood: opts.hood || (typeof current !== "undefined" ? current : "") || "", start: null, sizes: [], made: [], kind: "home", w: 0, d: 0,
-                      name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: ""});
+                      name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "",
+                      room: false, rw: 4, rd: 4, wall: "", floor: "", spot: [], loaded: false});
     L.returnTo = document.activeElement;
     L.box = shell();
     wire(L.box);

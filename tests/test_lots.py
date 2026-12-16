@@ -33,6 +33,31 @@ def template(width=3, depth=3):
             (0x2A51171B, G, 0, 0, b"floors" * 20), (0x0A284D0B, G, 5, 0, b"walls" * 30), (0xFC6EB1F7, G, 7, 0x1234, b"shape" * 4)]
 
 
+def rec(t, cls, body, version=1):
+    """A world record as the game writes them: a 64-byte name, its type, version and class name, then its fields."""
+    return bytes(64) + struct.pack("<II", t, version) + bytes([len(cls)]) + cls + body
+
+
+def built_template(w=40, h=30, bumps=()):
+    """A made-up template with the records stage 2b builds on (studio/lotwalls.py), at one level as the game's are:
+    tile arrays with the street's pavement on x 0-9, empty wall graphs, layers and wall patterns, the floors map with
+    the pavement. bumps: corners raised 0.25 m."""
+    from studio import lotwalls as lw
+    n = w * h
+    arr = lambda i, cells, levels=1, ww=w, hh=h: (lw.T_ARRAY, G, i, 0, rec(lw.T_ARRAY, b"c3DArray", struct.pack("<3i", ww, hh, levels) + b"".join(cells)))
+    floors = [struct.pack("<4H", 1, 1, 1, 1) if x in (0, 9) else bytes(8) for x in range(w) for y in range(h)]
+    heights = [struct.pack("<f", 0.25 if (x, y) in bumps else 0.0) for x in range(w + 1) for y in range(h + 1)]
+    objects = [struct.pack("<II", 1, 7) if k == 5 else bytes(4) for k in range(n)]
+    graph = lambda i: (lw.T_GRAPH, G, i, 0, rec(lw.T_GRAPH, b"cWallGraph", struct.pack("<6i", 0, 0, 0, 32, 32, 1) + struct.pack("<5i", 0, 0, 0, 1, 0) + struct.pack("<i", 0), 2))
+    smap = lambda i, rows: (lw.T_SMAP, G, i, 0, rec(lw.T_SMAP, b"cStringMap", struct.pack("<I", len(rows)) + b"".join(bytes([len(nm)]) + nm + struct.pack("<HI", k, c) for nm, k, c in rows)))
+    return [(lots.T_LOTDEF, G, 0, 0, lot_def(w // 10, h // 10)), (0x4F626A4D, G, 1, 0, b"objm one" * 9),
+            arr(0, floors), arr(1, heights, ww=w + 1, hh=h + 1), arr(3, [b"\x01" if x < 10 else b"\x00" for x in range(w) for y in range(h)]),
+            arr(9, [bytes(8)] * n), arr(0xA, [bytes(8)] * n), arr(0xB, [bytes(8)] * n), arr(0xC, objects), arr(0x14, [], 0),
+            arr(0x15, [b"\x01" * 4] * n)] + [graph(i) for i in (5, 6, 7, 8, 0x13, 0x16, 0x17, 0x18)] + [
+            (lw.T_LAYER, G, i, 0, rec(lw.T_LAYER, b"cWallLayer", struct.pack("<i", 0))) for i in (4, 0x12)] + [
+            smap(0xD, []), smap(0xE, [(b"sidewalk", 1, 8 * h)])]
+
+
 def made(parts=None, name="Maple Corner", desc="A quiet corner."):
     return lots.empty_lot(parts or template(), name, desc)
 
@@ -254,6 +279,121 @@ class LotBin(unittest.TestCase):
                            {"kind": "made", "route": "/api/studio/lots/undo", "file": "cx_00000001.package"})])
 
 
+@unittest.skipIf(lots is None, "Studio isn't part of this copy")
+class LotRoom(unittest.TestCase):
+    """(stage 2b) One room of ordinary walls with a floor, studio/lotwalls.py, and its check."""
+    def setUp(self):
+        from studio import lotwalls
+        self.lw = lotwalls
+        self.parts = built_template()
+        self.lot = lotwalls.walled_lot(self.parts, "Room test", "", (16, 12, 22, 16), "2cd905d3", "8d5b8978")
+        self.res = {(r[0], r[2]): r[4] for r in self.lot["resources"]}
+
+    def test_rooms_are_filled_from_the_walls(self):
+        lw = self.lw
+        walls = lw.room_walls(2, 2, 5, 4) + lw.room_walls(5, 2, 7, 4)
+        room = lw.rooms_of(10, 8, walls)
+        self.assertEqual((room[0][0], room[3][3], room[6][2], room[7][3], room[9][7]), (0, 1, 2, 0, 0))
+        self.assertEqual({room[x][y] for x in range(2, 5) for y in range(2, 4)}, {1})
+        stub = lw.rooms_of(10, 8, [((3, 2), (3, 3))])     # (a wall on its own makes no room)
+        self.assertEqual({v for col in stub for v in col}, {0})
+        self.assertEqual(lw.side_room(room, 10, 8, (2, 2), (2, 3), True), 1)    # (going +y: +x on the right)
+        self.assertEqual(lw.side_room(room, 10, 8, (2, 2), (2, 3), False), 0)
+        self.assertEqual(lw.side_room(room, 10, 8, (3, 2), (2, 2), True), 1)    # (going -x: +y on the right)
+        self.assertEqual(lw.side_room(room, 10, 8, (5, 3), (5, 2), True), 1)    # (between the two rooms)
+        self.assertEqual(lw.side_room(room, 10, 8, (5, 3), (5, 2), False), 2)
+        for a, b in walls[:4]:
+            self.assertNotEqual(lw.side_room(room, 10, 8, a, b, True), 0)       # (room_walls goes round with it on the right)
+
+    def test_the_room_is_written_as_the_games_lots_have_it(self):
+        lw, res = self.lw, self.res
+        g5, g7, g18, g16 = (lw.read_graph(res[(lw.T_GRAPH, i)]) for i in (5, 7, 0x18, 0x16))
+        self.assertEqual((len(g5["nodes"]), len(g5["walls"]), g5["rooms"], g5["next"]), (20, 20, [0, 1], (21, 21)))
+        self.assertEqual({(w[2], w[4]) for w in g5["walls"]}, {(1, 0)})
+        self.assertEqual({(w[2], w[4]) for w in g18["walls"] + g16["walls"]}, {(0, 0)})
+        self.assertEqual((g18["rooms"], g7["walls"]), ([0], g5["walls"]))
+        self.assertEqual(lw.read_graph(res[(lw.T_GRAPH, 8)])["walls"], [])       # (the graphs it doesn't use stay empty)
+        for i in lw.ARRAYS:
+            self.assertEqual(lw.read_array(res[(lw.T_ARRAY, i)])["levels"], 1 if i == 0x14 else 2)
+        m = lw.read_array(res[(lw.T_ARRAY, 0xA)])
+        self.assertEqual(m["cells"][16 * 30 + 12], struct.pack("<4H", 1, 1, 1, 1))
+        self.assertEqual((m["cells"][15 * 30 + 12], m["cells"][16 * 30 + 16]), (bytes(8), bytes(8)))
+        heights = lw.read_array(res[(lw.T_ARRAY, 1)])["cells"]
+        self.assertEqual(struct.unpack("<f", heights[41 * 31 + 5])[0], 3.0)
+        self.assertEqual(lw.read_array(res[(lw.T_ARRAY, 3)])["cells"][1200 + 5], b"\x01")   # (the street strip, up a level)
+        self.assertEqual(lw.read_array(res[(lw.T_ARRAY, 0x14)])["cells"][0], b"\xff" * 16)
+        lay = lw.read_layer(res[(lw.T_LAYER, 4)])["rows"]
+        self.assertEqual(sorted(lay), [(k, 1, 0, 0) for k in range(1, 21)])
+        self.assertEqual(lw.read_smap(res[(lw.T_SMAP, 0xD)])["rows"], [("2cd905d3", 0, 40)])
+        self.assertEqual(lw.read_smap(res[(lw.T_SMAP, 0xE)])["rows"], [("sidewalk", 1, 240), ("8d5b8978", 2, 96)])
+        floor = lw.read_array(res[(lw.T_ARRAY, 0)])["cells"]
+        self.assertEqual((floor[16 * 30 + 12], floor[22 * 30 + 12], floor[0]), (struct.pack("<4H", 2, 2, 2, 2), bytes(8), struct.pack("<4H", 1, 1, 1, 1)))
+        self.assertEqual(lots.read_def(res[(lots.T_LOTDEF, 0)])["flags"], 3)   # ("has a house")
+        self.assertEqual(self.lot["room"], (16, 12, 22, 16))
+        rep = cc_check.check_lot(w.package_bytes(self.lot["resources"]), self.parts)
+        self.assertTrue(rep.ok, rep)
+        self.assertEqual(sum(1 for r in rep.resources if r["kind"] == "BUILT"), 17)
+
+    def test_only_flat_ground_well_inside_the_lot(self):
+        lw = self.lw
+        flat = [0.0] * (41 * 31)
+        self.assertEqual(lw.flat_spot(flat, 40, 30, 4, 4), (18, 13, 22, 17))
+        self.assertEqual(lw.flat_spot(flat, 40, 30, 20, 10), (10, 10, 30, 20))
+        self.assertIsNone(lw.flat_spot(flat, 40, 30, 21, 4))
+        self.assertIsNone(lw.flat_spot([0.0] * (21 * 31), 20, 30, 2, 2))      # (2 x 3: no room 10 tiles from every edge)
+        bumpy = list(flat)
+        bumpy[20 * 31 + 15] = 0.25
+        self.assertEqual(lw.flat_spot(bumpy, 40, 30, 4, 4), (15, 13, 19, 17))  # (the nearest flat spot to the middle, the first of two)
+        for room in ((9, 12, 14, 16), (16, 12, 31, 16), (16, 12, 17, 16), (16, 21, 20, 25)):
+            with self.assertRaises(lots.LotError):
+                lw.walled_lot(self.parts, "Room test", "", room, "2cd905d3", "8d5b8978")
+        for wall, floor in (("2CD905D3", "8d5b8978"), ("2cd905d", "8d5b8978"), ("2cd905d3", "00000000"), ("2cd905d3", 5)):
+            with self.assertRaises(lots.LotError):
+                lw.walled_lot(self.parts, "Room test", "", (16, 12, 22, 16), wall, floor)
+
+    def test_the_check_refuses_rooms_that_dont_add_up(self):
+        lw, res = self.lw, self.res
+        keys = {(r[0], r[2]): r[:4] for r in self.lot["resources"]}
+
+        def changed(key, how):
+            got = dict(res)
+            got[key] = how(got[key])
+            return w.package_bytes([keys[k] + (v,) for k, v in got.items()])
+
+        def edit(reader, writer, fn):
+            def go(raw):
+                x = reader(raw)
+                fn(x)
+                return writer(x)
+            return go
+        cell = lambda a, k, v: a["cells"].__setitem__(k, v)
+        cases = {
+            "a hole in the room": ((lw.T_ARRAY, 9), edit(lw.read_array, lw.array_bytes, lambda a: cell(a, 18 * 30 + 13, bytes(8)))),
+            "a room field wrong": ((lw.T_GRAPH, 6), edit(lw.read_graph, lw.graph_bytes, lambda g: g["walls"].__setitem__(0, g["walls"][0][:2] + (0,) + g["walls"][0][3:]))),
+            "a wall left out of 5": ((lw.T_GRAPH, 5), edit(lw.read_graph, lw.graph_bytes, lambda g: g["walls"].pop())),
+            "rooms in 0x18": ((lw.T_GRAPH, 0x18), edit(lw.read_graph, lw.graph_bytes, lambda g: g.update(rooms=[0, 1]))),
+            "the floor count": ((lw.T_SMAP, 0xE), edit(lw.read_smap, lw.smap_bytes, lambda m: m["rows"].__setitem__(-1, ("8d5b8978", 2, 4)))),
+            "a floor outside": ((lw.T_ARRAY, 0), edit(lw.read_array, lw.array_bytes, lambda a: cell(a, 3 * 30 + 3, struct.pack("<4H", 2, 2, 2, 2)))),
+            "a height changed": ((lw.T_ARRAY, 1), edit(lw.read_array, lw.array_bytes, lambda a: cell(a, 40 * 31, struct.pack("<f", 9.0)))),
+            "an object moved": ((lw.T_ARRAY, 0xC), edit(lw.read_array, lw.array_bytes, lambda a: (cell(a, 5, bytes(4)), cell(a, 6, struct.pack("<II", 1, 7))))),
+            "a pattern not named by GUID": ((lw.T_SMAP, 0xD), edit(lw.read_smap, lw.smap_bytes, lambda m: m["rows"].__setitem__(0, ("Paste", 0, 40)))),
+            "a fence in the layer": ((lw.T_LAYER, 4), edit(lw.read_layer, lw.layer_bytes, lambda l: l["rows"].__setitem__(0, (l["rows"][0][0], 0x12345678, 0, 0)))),
+            "no house flag": ((lots.T_LOTDEF, 0), lambda raw: lots.def_bytes({**lots.read_def(raw), "flags": 1})),
+            "a wall near the edge": ((lw.T_GRAPH, 5), edit(lw.read_graph, lw.graph_bytes, lambda g: g["nodes"].__setitem__(0, (g["nodes"][0][0], 3.0, 12.0, 0)))),
+        }
+        for what, (key, how) in cases.items():
+            with self.subTest(what):
+                self.assertFalse(cc_check.check_lot(changed(key, how), self.parts).ok)
+        house = changed((lots.T_LOTDEF, 0), lambda raw: raw)       # (the empty lot with only the house flag)
+        self.assertTrue(cc_check.check_lot(house, self.parts).ok)
+        empty = made(self.parts)
+        d = {(r[0], r[2]): r for r in empty["resources"]}
+        with_flag = [r if r[0] != lots.T_LOTDEF else r[:4] + (lots.def_bytes({**lots.read_def(r[4]), "flags": 3}),) for r in empty["resources"]]
+        self.assertFalse(cc_check.check_lot(w.package_bytes(with_flag), self.parts).ok)    # (a house flag with nothing built)
+        del d
+
+
+
 @unittest.skipUnless(lots and os.path.isdir(os.path.join(GAME, "Base", "TSData", "Res", "LotTemplates")), "the Legacy copy isn't installed here")
 class GameTemplates(unittest.TestCase):
     def test_every_plain_template_makes_a_lot_that_passes(self):
@@ -272,6 +412,20 @@ class GameTemplates(unittest.TestCase):
             self.assertTrue(rep.ok, (key, rep))
         self.assertGreaterEqual(plain, 28)
         self.assertEqual(sum(1 for k in temps if k[0] == "home"), 16)
+
+    def test_a_room_on_the_games_own_template(self):
+        from studio import lotwalls
+        parts = lots.template_parts(lots.templates(GAME)[("community", 40, 30)])
+        heights = next(lotwalls.read_array(p[4]) for p in parts if p[0] == lotwalls.T_ARRAY and p[2] == 1)
+        spot = lotwalls.flat_spot([struct.unpack("<f", c)[0] for c in heights["cells"]], 40, 30, 6, 4)
+        lot = lotwalls.walled_lot(parts, "Room test", "", spot, "2cd905d3", "8d5b8978")
+        rep = cc_check.check_lot(w.package_bytes(lot["resources"]), parts)
+        self.assertTrue(rep.ok, rep)
+        for (t, g, i, i2, data) in parts:      # (every record the writer reads comes back byte for byte)
+            reader = {lotwalls.T_GRAPH: (lotwalls.read_graph, lotwalls.graph_bytes), lotwalls.T_ARRAY: (lotwalls.read_array, lotwalls.array_bytes),
+                      lotwalls.T_SMAP: (lotwalls.read_smap, lotwalls.smap_bytes), lotwalls.T_LAYER: (lotwalls.read_layer, lotwalls.layer_bytes)}.get(t)
+            if reader:
+                self.assertEqual(reader[1](reader[0](data)), data)
 
 
 if __name__ == "__main__":

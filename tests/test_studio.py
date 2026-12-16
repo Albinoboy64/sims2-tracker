@@ -3885,6 +3885,68 @@ class StudioRoutes(TempCase):
                 self.assertEqual(sorted(os.listdir(os.path.join(game, "LotCatalog"))), ["cx_00000001.package"])
                 self.assertEqual(self.req("GET", "/api/studio/lots/start.json?hood=x")[1]["made"], [])
 
+    def test_lot_maker_room_routes(self):
+        """(Phase 6 stage 2b) a lot with one room: placed on flat ground in the middle, walls and floor only from the
+        game's catalogue, refused while ROOMS_IN_GAME is off even once lots are on; bad rooms refused."""
+        import test_lots as tl
+        from studio import dbpf_write
+        game = os.path.join(self.data, "room game")
+        install = os.path.join(self.data, "room install")
+        os.makedirs(os.path.join(game, "Downloads"))
+        os.makedirs(os.path.join(game, "LotCatalog"))
+        folder = os.path.join(install, "Base", "TSData", "Res", "LotTemplates")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "CommunityLotTemplate40x30.package"), "wb") as f:
+            f.write(dbpf_write.package_bytes(tl.built_template(bumps={(20, 15)})))
+        made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g8"), lambda: False)
+        cov = {"walls": [{"guid": "2cd905d3", "name": '"Paste" Paint'}], "floors": [{"guid": "8d5b8978", "name": "Carpet"}, {"guid": "acc12d01", "name": "Lino"}]}
+        with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, install, made)), \
+                mock.patch.object(studio, "_game_running", lambda: False), mock.patch.object(studio, "_lot_coverings", lambda install: cov):
+            got = self.req("GET", "/api/studio/lots/start.json?hood=x")[1]
+            self.assertEqual((got["walls"], got["floors"], got["wall"], got["floor"], got["rooms_tested"]),
+                             (cov["walls"], cov["floors"], "2cd905d3", "8d5b8978", False))
+            ask = {"hood": "x", "kind": "community", "width": 40, "depth": 30, "name": "Room lot", "description": "",
+                   "room": {"width": 4, "depth": 4, "wall": "2cd905d3", "floor": "acc12d01"}}
+            got = self.req("POST", "/api/studio/lots/preview", ask)[1]
+            self.assertEqual(got["room"], [15, 13, 19, 17])     # (beside the bump at 20, 15)
+            got = self.req("POST", "/api/studio/lots/check", ask)[1]
+            self.assertTrue(got["ok"], got)
+            self.assertEqual(got["kinds"]["BUILT"], 17)
+            self.assertEqual(self.req("POST", "/api/studio/lots/preview", dict(ask, room=None))[1]["room"], [])
+            self.assertIn("no flat ground for a 21 × 4 room", self.req("POST", "/api/studio/lots/check", dict(ask, room=dict(ask["room"], width=21)))[1]["error"])
+            self.assertIn("isn't in your game's catalogue", self.req("POST", "/api/studio/lots/check", dict(ask, room=dict(ask["room"], wall="2cc64250")))[1]["error"])
+            for bad in ({"width": 1}, {"width": 41}, {"depth": "4"}, {"wall": "2CD905D3"}, {"floor": "acc12d0"}, {"more": 1}):
+                self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, room=dict(ask["room"], **bad)))[0], 400, bad)
+            self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, room=[4, 4]))[0], 400)
+            self.assertFalse(studio.ROOMS_IN_GAME)
+            with mock.patch.object(studio, "LOTS_IN_GAME", True):
+                self.assertIn("lots with a room go in the game only after", self.req("POST", "/api/studio/lots/put", ask)[1]["error"])
+                self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), [])
+                with mock.patch.object(studio, "ROOMS_IN_GAME", True):
+                    self.assertEqual(self.req("POST", "/api/studio/lots/put", ask)[1], {"ok": True, "file": "cx_00000001.package"})
+            self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), ["cx_00000001.package"])
+
+    def test_lot_maker_coverings(self):
+        """(stage 2b) the walls and floors the room can have: the catalogue's shown ones, repeated names numbered."""
+        from studio import coverings, dbpf_write
+        install = os.path.join(self.data, "cov install")
+        os.makedirs(os.path.join(install, "Base", "TSData", "Res", "Catalog", "Materials"))
+
+        def entry(kind, guid, name, shown=1, old=0):
+            v = {k: 0 for k in coverings.ENTRY_KEYS}
+            v.update({k: "" for k, t in coverings.ENTRY_KIND.items() if t == coverings.TEXT})
+            v.update(type=kind, guid=guid, name=name, showincatalog=shown, deprecated=old, material="m_%x" % guid)
+            return (coverings.COVER, 0x1C050000, guid, 0, coverings.entry_xml(v))
+        with open(os.path.join(install, "Base", "TSData", "Res", "Catalog", "Materials", "c.package"), "wb") as f:
+            f.write(dbpf_write.package_bytes([entry("floor", 0x30, "Olding Linoleum"), entry("floor", 0x20, "Olding Linoleum"),
+                                              entry("floor", 0x10, "Carpet"), entry("wall", 0x40, '"Paste" Paint'),
+                                              entry("wall", 0x50, "Hidden", shown=0), entry("wall", 0x60, "Old", old=1)]))
+        got = studio._lot_coverings(install)
+        self.assertEqual(got["floors"], [{"guid": "00000010", "name": "Carpet"}, {"guid": "00000020", "name": "Olding Linoleum"},
+                                         {"guid": "00000030", "name": "Olding Linoleum 2"}])
+        self.assertEqual(got["walls"], [{"guid": "00000040", "name": '"Paste" Paint'}])
+        self.assertEqual(studio._lot_coverings(os.path.join(self.data, "none")), {"walls": [], "floors": []})
+
     def test_photo_sims_wearing_a_downloads_file(self):
         """(Phase 5, P8) before Set aside: the photo Sims whose hairstyle or clothes come from these Downloads files;
         nothing said until the game's 3D files are read."""
