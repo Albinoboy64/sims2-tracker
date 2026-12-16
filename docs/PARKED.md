@@ -102,6 +102,21 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   Make smaller files.
   - Found: when Put in the game was refused at the saved Sim step, the face details file made just before stayed in
     Downloads. Fixed after 8.06: details made for that Sim a moment before come out again (Undo); ones made earlier stay.
+- **Sitting B, 16 Dec 2026 evening (Legacy copy; results in sitting-16-dec-evening.md):** skin tones failed,
+  hairstyles passed what was tried; both stay off.
+  - Skin tones: two made tones (from Light, Not genetic; from Dark, On the scale) were in Downloads, but Create-a-Sim's
+    Custom Skins button stayed greyed out, so the game didn't load either. The made skintone record is in the
+    tracker's group (the game's are in 0x2C17B74A) and there are no young adult parts; which of these matters is with
+    heavy research. Found while making them: one tone named "Porcelain" was refused because a made material's ID
+    matched a game material's. Made IDs are 24-bit name hashes and the check compares type and ID only, so a tone's
+    ~90 named pieces can hit one by chance; another name worked. To do: try another name by itself, or compare the
+    second ID too if the game does.
+  - Hairstyles: one for a woman (Messedup, blond) and a man (Choppypeak, brown), each made to a face-on photo (no
+    turned photo of the same person was on the PC). Both listed first with a star in all four colours, worn in
+    Create-a-Sim, right front and back; on a lot they stayed on the head running, scratching the head and lying on
+    the grass, and the far version drew right zoomed out. Not seen yet: dancing and ageing up, so they stay off until a
+    short check of those. Switching on also needs the CRES/GMND hold split from face templates' (plan, group 4).
+  - Elder age lines at half strength: still not seen.
 
 - **Phase 4c, one gate into the game and the breaking-point gauge** (owner, 13 Dec; built from 15 Dec):
   - Core moves (done): `pkgwrite.package_bytes`, `texcore.mip_levels` and `texcore.dxt` moved out of Studio (Studio
