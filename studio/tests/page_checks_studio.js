@@ -1893,6 +1893,24 @@
         ok(/^From the scan, 4 × 3 m: 14 walls, 1 door, 2 windows and 1 thing; 1 left off \(not in your game's lists, or no room for it\)\. It has more storeys: the ground floor's taken\. Undo takes it off\.$/.test(q("#lmScanSay").textContent), q("#lmScanSay").textContent);
         q("#lmUndoStep").click();
         eq([L.up[0].segs.size, L.things.length], [0, 0], "Undo takes it all off");
+        // (Phase 6 extra) a lot from a friend's game: what this game hasn't got swapped or left off, and said
+        const friends = {kind: "home", width: 30, depth: 30, name: "From Sam", description: "",
+                         plan: {walls: [[10, 10, 10, 11, "aaaa0001", "ffff0001"]], floors: [[10, 10, "ffff0002"], [11, 10, "bbbb0001"]], roofs: [], roof: "ffff0003",
+                                things: [["Base/00000001/20", 10, 9, 0, 0], ["Pack9/00000004/7", 11, 9, 0, 0]]}};
+        window.fetch = (u, o, ...a) => {
+          if (String(u) === "/api/studio/lots/plan") return reply({lot: friends});
+          if (String(u).startsWith("/api/studio/lots/things.json")) return reply({tested: false, things: [{key: "Base/00000001/20", kind: "door", name: "Door value"}]});
+          if (String(u) === "/api/studio/lots/keep") return reply({id: "abcdefabcdef0123", saved: 1});
+          return realFetch(u, o, ...a);
+        };
+        L.offerFor = "";   // (the things list read again: the stub above lists other keys)
+        L.plans = [{id: "abcdefabcdef0123", name: "From Sam", kind: "home", width: 30, depth: 30, saved: 1, walls: 1}];
+        q("#lmHome").click();
+        await until(() => q('[data-lm-plan="abcdefabcdef0123"]'), "the friend's lot listed");
+        q('[data-lm-plan="abcdefabcdef0123"]').click();
+        await until(() => /Your game hasn't got everything/.test(q("#lmPlanNote")?.textContent || ""), "the line about what's missing");
+        eq(q("#lmPlanNote").textContent, "Your game hasn't got everything this lot uses: 3 walls and floors now use your chosen ones, and 1 door, window or thing was left off. Undo shows it as it was.", "said plainly");
+        eq([[...L.up[0].segs.values()][0], [...L.up[0].tiles.values()].sort(), L.things.map(t => t.key), L.roof], [["aaaa0001", L.wall], [L.floor, "bbbb0001"].sort(), ["Base/00000001/20"], ""], "swapped and left off");
       } finally { window.fetch = realFetch; }
       key("Escape", q("#lmClose"));
       await until(() => !q("#studioLots"), "Escape to close it");

@@ -363,7 +363,7 @@ class SharingTests(unittest.TestCase):
         studio_server.safefile.write_json(theirs._path(pid), {"saved": 1, "lot": other})   # (the same ID, a different lot)
         prev, added = self.open_into(got["path"], sc, data)
         self.assertEqual((prev["kind"], prev["adds"]), ("lot", ["The lot “Maple Corner”: a home lot of 40 by 30 tiles, 2 walls, 1 door, window and thing, for the Lot maker"]))
-        self.assertIn("Check says which", prev["missing"][0])
+        self.assertIn("uses your chosen walls and floors instead", prev["missing"][0])
         self.assertEqual(added["added"], ["1 lot, in the Lot maker's Lots you're making"])
         self.assertEqual(sorted(r["name"] for r in theirs.list()), ["Maple Corner", "Theirs"])
         self.assertEqual(theirs.get(pid)["lot"]["name"], "Theirs", "theirs kept as it was")

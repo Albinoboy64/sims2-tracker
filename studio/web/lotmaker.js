@@ -114,9 +114,27 @@
     Object.assign(L, {kind: lot.kind, start: "empty", step: "", err: "", check: null, picture: "", name: lot.name || "", desc: lot.description || ""});
     choose(lot.width, lot.depth);
     fromLot(lot.plan || {});
-    if (L.things.length) loadThings();   // (their kinds, to draw them as doors, windows or things)
     L.planId = id; L.hist = []; L.fut = [];
-    draw(); later();
+    draw();
+    // (Phase 6 extra) a lot from a friend's game: walls, floors and a roof this game hasn't got become the ones chosen
+    // here, and things it hasn't got are left off, with a line saying so (Undo puts them back to look at)
+    const before = save(), walls = new Set(L.walls.map(r => r.guid)), floors = new Set(L.floors.map(r => r.guid));
+    let covers = 0, gone = 0;
+    for (const g of L.up) {
+      for (const [k, v] of g.segs) if (!walls.has(v[0]) || !walls.has(v[1])) { g.segs.set(k, v.map(x => walls.has(x) ? x : L.wall)); covers++; }
+      for (const [k, v] of g.tiles) if (!floors.has(v)) { g.tiles.set(k, L.floor); covers++; }
+    }
+    if (L.roof && !L.roofCovers.some(r => r.guid === L.roof)) { L.roof = ""; covers++; }
+    if (L.things.length) {
+      await loadThings();   // (their kinds, to draw them as doors, windows or things)
+      if (!L.open || L.planId !== id) return;
+      if (L.offer) { const have = new Set(L.offer.map(o => o.key)), n = L.things.length; L.things = L.things.filter(t => have.has(t.key)); gone = n - L.things.length; }
+    }
+    if (covers || gone) {
+      L.note = `Your game hasn't got everything this lot uses: ${[covers ? `${plural(covers, "wall or floor", "walls and floors")} now use${covers === 1 ? "s" : ""} your chosen ones` : "", gone ? `${plural(gone, "door, window or thing was", "doors, windows and things were")} left off` : ""].filter(Boolean).join(", and ")}. Undo shows it as it was.`;
+      changed(before);
+    } else draw();
+    later();
   }
   async function forget(id) {
     try {

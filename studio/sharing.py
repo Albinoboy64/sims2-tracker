@@ -616,8 +616,8 @@ def preview(s, have_custom=None, sc=None):
     if len(lots) > 20:
         adds.append("and %d more lots" % (len(lots) - 20))
     if lots and s.kind != "all":
-        missing.append("Walls, floors, doors, windows and things from packs or custom content you haven't got: the Lot "
-                       "maker's Check says which before it goes in your game")
+        missing.append("Walls, floors, doors, windows and things from packs or custom content you haven't got: when you "
+                       "carry on with the lot, the Lot maker uses your chosen walls and floors instead and leaves the rest off")
     recipes = _read_recipes(s)
     if s.kind == "all" and "made/manifest.json" in s.files:
         adds.append("The record of made items (kept for reference)")
