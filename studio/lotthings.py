@@ -1,0 +1,648 @@
+"""(Phase 6 stage 4) Doors, windows and one-tile things copied from the game's own bin lots into a lot the Lot maker
+makes. Nothing is made up: each thing is a placed object from a shipped bin lot (TSData\\Res\\UserData\\LotCatalog),
+its records copied byte for byte with only what ties it to its old lot changed (research r16 Q5 and r18, and what
+the shipped lots show):
+
+- **Its records.** OBJT 0xFA1C39F7 (cObject: model, materials, then its place x, y, z and its turn as a quaternion,
+  and for animated things a second copy of the place after the node list) and its state record, XOBJ 0x584F424A or
+  XMTO 0x584D544F (kept as it was), each with the object's id as its instance.
+- **The state record** (r18 Q1): the 64-byte name, 16 zero bytes, f32 y, f32 x, i32 level + 1, i16 1, f32, i32, i16
+  (and one more f32 in lots above version 214), two counted lists of attributes, 8 temps, the data fields (88 to
+  114 shorts by the lot's version, VERSION_FIELDS), 8 shorts, the thread (a header, a frame count and three shorts,
+  the frames, then u32 3, u32 k and k u32s: k is 0 on idle things, and the k values are object ids), the marker -101
+  and the rest as it was. XMTO records end with six i32 and the lead's id.
+- **What changes in the copy:** the place in both records; data field 1 (direction: 2 faces +y with no turn, 0 a
+  quarter turn anticlockwise, 4 clockwise, 6 a half turn), 11 (its id), 19 and an XMTO's last i16 (its lead's id),
+  29 (its room); 2, 3, 12, 80 and 81 (container, slot, target, links) kept only inside the thing's own set, else
+  cleared; in every thread frame the stack object and the two ids, and the definition index, and the ids after the
+  frames. Only things whose thread names nothing outside their own set, and runs only their own definitions, are
+  offered.
+- **Multi-tile things** (a Base door is two objects, one each side of its wall: r18 Q2): the parts are the objects
+  whose field 19 names the lead. Each step of 2 in direction turns a part's offset from its lead by (x, y) -> (y, -x)
+  (every two-part set in the shipped lots).
+- **A door or window's wall** (every one in the shipped lots): on its own level, on the edge of its tile that its
+  direction gives: 2 the low-y edge, 6 the high-y edge, 4 the low-x edge, 0 the high-x edge.
+- **The lot's lists:** ObjM 1 (a pair (id, objt index) per object; then the per-id table, a u32 count and a u32 a
+  slot, slot id - 1 for object id, 0x0000FFFF for a new object as the game sets it; then the live count, which is
+  the number of pairs), objt (the definitions: an entry copied from the source lot, with the next free index, unless
+  the made lot already has that GUID), and array 0xC (each tile's object ids, level by level, x-major).
+- **Versions** (r18): a record goes into a lot whose version lays it out the same (the same number of data fields,
+  both at most 214 or both above), or a newer one, padded with zero fields (and the f32 above 214) as the game pads
+  them. Never into an older one with fewer fields.
+
+Switched off with the rest of the Lot maker until its sitting (S10: a copied door and window cut their walls, Sims
+walk through, nothing in the object error log)."""
+import math
+import struct
+
+T_OBJM = 0x4F626A4D
+T_OBJT = 0x6F626A74
+T_OBJECT = 0xFA1C39F7
+T_XOBJ = 0x584F424A
+T_XMTO = 0x584D544F
+T_ARRAY = 0x2A51171B
+STATES = (T_XOBJ, T_XMTO)
+NEW_SLOT = 0x0000FFFF
+MARK = struct.pack("<h", -101)
+VERSION_FIELDS = ((177, 88), (178, 98), (181, 99), (186, 101), (187, 102), (190, 103), (191, 104), (197, 108),
+                  (199, 111), (200, 112), (213, 113))
+F_DIRECTION, F_CONTAINER, F_SLOT, F_ID, F_TARGET, F_WALLS, F_LEAD, F_ROOM, F_NEXT, F_BACK = 1, 2, 3, 11, 12, 13, 19, 29, 80, 81
+DIRECTIONS = (0, 2, 4, 6)
+WALL_EDGE = {2: (0, 0, 1, 0), 6: (0, 1, 1, 1), 4: (0, 0, 0, 1), 0: (1, 0, 1, 1)}   # (the wall's ends from the tile's corner)
+MAX_THINGS = 200
+
+
+class Bad(ValueError):
+    """A lot or a thing that can't be copied, in words for the player."""
+
+
+def fields_of(version):
+    for top, n in VERSION_FIELDS:
+        if version <= top:
+            return n
+    return 114
+
+
+def _h(d, o):
+    return struct.unpack_from("<h", d, o)[0]
+
+
+# ---------------------------------------------------------------- ObjM 1 and objt
+def read_objm(raw):
+    """{"head", "pairs": [(id, objt index)], "table": [slot], "rest"} of ObjM 1, checked whole."""
+    try:
+        version, n = struct.unpack_from("<I", raw, 68)[0], struct.unpack_from("<I", raw, 76)[0]
+        if n > 20000:
+            raise Bad("its object list is too long")
+        pairs = [struct.unpack_from("<II", raw, 80 + 8 * i) for i in range(n)]
+        o = 80 + 8 * n
+        size, = struct.unpack_from("<I", raw, o)
+        if size > 65536:
+            raise Bad("its object list isn't one the tracker knows")
+        table = list(struct.unpack_from("<%dI" % size, raw, o + 4))
+        o += 4 + 4 * size
+        live, = struct.unpack_from("<I", raw, o)
+    except struct.error:
+        raise Bad("its object list is cut short") from None
+    if live != n:
+        raise Bad("its object list isn't one the tracker knows")
+    return {"head": raw[:76], "version": version, "pairs": pairs, "table": table, "rest": raw[o + 4:]}
+
+
+def objm_bytes(m):
+    return (m["head"] + struct.pack("<I", len(m["pairs"])) + b"".join(struct.pack("<II", *p) for p in m["pairs"])
+            + struct.pack("<I", len(m["table"])) + struct.pack("<%dI" % len(m["table"]), *m["table"])
+            + struct.pack("<I", len(m["pairs"])) + m["rest"])
+
+
+def read_objt(raw):
+    """{"head", "entries": [(guid, index, bytes)], "tail"} of the lot's definitions list."""
+    if raw[64:68] != b"tjbo":
+        raise Bad("its definitions list isn't one the tracker knows")
+    o, out = 76, []
+    try:
+        while o < len(raw) - 4:
+            st = o
+            guid, = struct.unpack_from("<I", raw, o)
+            idx, = struct.unpack_from("<H", raw, o + 24)
+            o += 28
+            n = sh = 0
+            while True:
+                c = raw[o]
+                o += 1
+                n |= (c & 0x7F) << sh
+                sh += 7
+                if not c & 0x80:
+                    break
+            o += n + 8
+            if o > len(raw):
+                raise IndexError
+            out.append((guid, idx, raw[st:o]))
+    except (struct.error, IndexError):
+        raise Bad("its definitions list is cut short") from None
+    if raw[o:] != bytes(4):
+        raise Bad("its definitions list isn't one the tracker knows")
+    return {"head": raw[:76], "entries": out, "tail": raw[o:]}
+
+
+def objt_bytes(t):
+    return t["head"] + b"".join(e[2] for e in t["entries"]) + t["tail"]
+
+
+# ---------------------------------------------------------------- one placed object's records
+def read_state(d, version):
+    """Where things are in a state record (see the module's notes), or Bad: {"data", "nf", "attrs": [(at, n)],
+    "temps", "frames": [{"at", "lead", "ids_at", "defi_at"}], "marker"}."""
+    try:
+        o = 104 + (4 if version > 214 else 0)
+        attrs = []
+        for _ in range(2):
+            n = _h(d, o)
+            if not 0 <= n <= 64:
+                raise Bad("its state isn't one the tracker knows")
+            attrs.append((o + 2, n))
+            o += 2 + 2 * n
+        temps, data, nf = o, o + 16, fields_of(version)
+        thread = data + 2 * nf + 16
+        m = thread
+        while True:
+            m = d.find(MARK, m)
+            if m < 0:
+                raise Bad("its state isn't one the tracker knows")
+            if (m - thread) % 2 == 0:
+                break
+            m += 1
+        for head in range(64):
+            q = thread + 2 * head
+            if q + 8 > m:
+                break
+            count = _h(d, q)
+            if not 0 <= count <= 16:
+                continue
+            r, frames = q + 8, []
+            for _ in range(count):
+                if r + 12 > m:
+                    break
+                lead, _, _, c = struct.unpack_from("<hhhH", d, r)
+                na, nl = c & 0xFF, c >> 8
+                end = r + 12 + 2 * (na + nl)
+                if na > 16 or nl > 40 or end + 6 > m:
+                    break
+                frames.append({"at": r, "lead": lead, "ids_at": r + 8, "defi_at": end + 4})
+                r = end + 6
+            else:
+                if r + 8 <= m and struct.unpack_from("<I", d, r)[0] == 3 and r + 8 + 4 * struct.unpack_from("<I", d, r + 4)[0] == m:
+                    return {"data": data, "nf": nf, "attrs": attrs, "temps": temps, "frames": frames, "marker": m,
+                            "ends_at": r + 8, "ends": struct.unpack_from("<I", d, r + 4)[0]}
+    except struct.error:
+        pass
+    raise Bad("its state isn't one the tracker knows")
+
+
+def _frame_ids(d, fr):
+    return struct.unpack_from("<hh", d, fr["ids_at"])
+
+
+def _ends(d, st):   # (the object ids after a thread's frames: r18, mostly another object the thing works with)
+    return struct.unpack_from("<%dI" % st["ends"], d, st["ends_at"])
+
+
+def field(d, st, k):
+    return _h(d, st["data"] + 2 * k)
+
+
+def _s7_skip(d, o):
+    n = sh = 0
+    while True:
+        c = d[o]
+        o += 1
+        n |= (c & 0x7F) << sh
+        sh += 7
+        if not c & 0x80:
+            return o + n
+
+
+def object_places(d):
+    """(offset of the place and turn, offset of the second copy or None) in an OBJT record, each 7 f32 (x, y, z, qx,
+    qy, qz, qw), read as studio_server.lot_object_record and _lot_record_tail read them; Bad if it isn't one."""
+    k = d.find(b"\x07cObject")
+    if k < 8 or struct.unpack_from("<I", d, k - 8)[0] != T_OBJECT:
+        raise Bad("its object record isn't one the tracker knows")
+    try:
+        ver = struct.unpack_from("<I", d, k - 4)[0]
+        o = _s7_skip(d, k + 8)
+        n, = struct.unpack_from("<I", d, o)
+        o += 4
+        if n > 64:
+            raise Bad("its object record isn't one the tracker knows")
+        if ver >= 17:
+            for _ in range(n):
+                o = _s7_skip(d, o)
+            o += 4
+            ns, = struct.unpack_from("<I", d, o)
+            o += 4
+            for _ in range(2 * min(ns, 257)):
+                o = _s7_skip(d, o)
+        else:
+            for _ in range(n):
+                o = _s7_skip(d, o)
+                ns, = struct.unpack_from("<I", d, o)
+                o += 4
+                for _ in range(2 * min(ns, 257)):
+                    o = _s7_skip(d, o)
+        place = o
+        struct.unpack_from("<7f", d, place)
+        second = None
+        try:
+            p = place + 28
+            nb, = struct.unpack_from("<I", d, p)
+            p += 4
+            if nb <= 2000:
+                for _ in range(nb):
+                    p = _s7_skip(d, p) + 28
+                if struct.unpack_from("<I", d, p)[0] == 0 and struct.unpack_from("<I", d, p + 8)[0] == 1:
+                    vals = struct.unpack_from("<7f", d, p + 40)
+                    if all(math.isfinite(v) for v in vals) and 0.9 < math.sqrt(sum(c * c for c in vals[3:])) < 1.1:
+                        second = p + 40
+        except (struct.error, IndexError):
+            second = None
+    except (struct.error, IndexError):
+        raise Bad("its object record isn't one the tracker knows") from None
+    return place, second
+
+
+def turn_quat(direction):
+    """The quaternion (x, y, z, w) of a direction: a turn of (2 - direction) eighths about up."""
+    a = math.radians((2 - direction) * 45)
+    return (0.0, 0.0, math.sin(a / 2), math.cos(a / 2))
+
+
+def turn_offset(dx, dy, steps):
+    """A part's offset from its lead after the lead turns by `steps` steps of 2 in direction."""
+    for _ in range(steps % 4):
+        dx, dy = dy, -dx
+    return dx, dy
+
+
+# ---------------------------------------------------------------- what a bin lot offers
+def _lot_records(parts):
+    by = {}
+    for t, g, i, i2, data in parts:
+        by.setdefault((t, i & 0xFFFF if t in STATES + (T_OBJECT,) else i), data)
+    return by
+
+
+def offers(parts):
+    """The things a shipped bin lot can give, by its set's lead: {lead id: {"ids": [lead, parts...], "guid",
+    "model", "kind": "door" | "window" | "thing", "version": the lot's (fits says where it can go)}}. Only sets that read whole, run only their own code and name only
+    themselves, each object on one tile (array 0xC), with a model, and not slotted on another thing."""
+    by = _lot_records(parts)
+    try:
+        om = read_objm(by[(T_OBJM, 1)])
+        ot = read_objt(by[(T_OBJT, 0)] if (T_OBJT, 0) in by else next(d for (t, _), d in by.items() if t == T_OBJT))
+    except (KeyError, StopIteration):
+        return {}
+    from studio import lotwalls
+    defs = {i: g for g, i, _ in ot["entries"]}
+    live = dict(om["pairs"])
+    tiles = {}   # (each object's tiles, from the per-tile lists: a one-tile thing is on exactly one)
+    try:
+        cells = lotwalls.read_array(by[(T_ARRAY, 0xC)])["cells"]
+    except (KeyError, lotwalls.Bad):
+        return {}
+    for c in cells:
+        k, = struct.unpack_from("<I", c)
+        for oid in struct.unpack_from("<%dI" % k, c, 4):
+            tiles[oid] = tiles.get(oid, 0) + 1
+    sets, states = {}, {}
+    for oid in live:
+        st = next((by.get((t, oid)) for t in STATES if (t, oid) in by), None)
+        if st is None or (T_OBJECT, oid) not in by:
+            continue
+        try:
+            states[oid] = (st, read_state(st, om["version"]))
+            object_places(by[(T_OBJECT, oid)])
+        except Bad:
+            continue
+    for oid, (d, st) in states.items():
+        lead = field(d, st, F_LEAD) or oid
+        sets.setdefault(lead, []).append(oid)
+    out = {}
+    for lead, ids in sets.items():
+        if lead not in states or len(ids) > 2 or any(i not in states for i in ids):
+            continue
+        ids = [lead] + sorted(i for i in ids if i != lead)
+        own_defs = {live[i] for i in ids}
+        ok = True
+        for i in ids:
+            d, st = states[i]
+            if field(d, st, F_CONTAINER) or any(fr["lead"] not in (0,) + tuple(ids) or _h(d, fr["defi_at"]) not in own_defs
+                                                or any(v not in (0,) + tuple(ids) for v in _frame_ids(d, fr))
+                                                for fr in st["frames"]) or any(v not in ids for v in _ends(d, st)):
+                ok = False
+        if not ok or any(live[i] not in defs or tiles.get(i) != 1 for i in ids):
+            continue
+        d, st = states[lead]
+        walls = field(d, st, F_WALLS)
+        kind = "door" if len(ids) == 2 and walls == 4 else "window" if len(ids) == 1 and walls == 164 else \
+            "thing" if len(ids) == 1 and walls == 0 else None
+        if not kind:
+            continue
+        model = _model(by[(T_OBJECT, lead)])
+        if model:   # (a thing with no model is one of the game's unseen helpers)
+            out[lead] = {"ids": ids, "guid": defs[live[lead]], "model": model, "kind": kind, "version": om["version"]}
+    return out
+
+
+def fits(src_version, dst_version):
+    """Whether a record from a lot of src_version can go into one of dst_version (r18: never into fewer fields, never
+    from above 214 to 214 or below)."""
+    return fields_of(src_version) <= fields_of(dst_version) and not src_version > 214 >= dst_version
+
+
+def _model(d):
+    k = d.find(b"\x07cObject")
+    try:
+        o = k + 8
+        n = sh = 0
+        while True:
+            c = d[o]
+            o += 1
+            n |= (c & 0x7F) << sh
+            sh += 7
+            if not c & 0x80:
+                break
+        return d[o:o + n].decode("latin-1").lower()
+    except IndexError:
+        return ""
+
+
+# ---------------------------------------------------------------- the copy
+def _remap(v, ids):
+    return ids.get(v, 0)
+
+
+def copy_state(d, src_version, dst_version, ids, defs, at, direction, room, lead_new, xmto):
+    """The state record of one object of a set in its new lot: `ids` old id -> new id for the set, `defs` old objt
+    index -> new, at = (x, y, level); xmto: it's an XMTO record, which ends with its lead's id."""
+    st = read_state(d, src_version)
+    nf_src, nf_dst = fields_of(src_version), fields_of(dst_version)
+    if not fits(src_version, dst_version):
+        raise Bad("it comes from a newer lot than this one")
+    b = bytearray(d)
+    x, y, level = at
+    struct.pack_into("<ffi", b, 80, y, x, level + 1)
+    put = lambda k, v: struct.pack_into("<h", b, st["data"] + 2 * k, v)
+    old = {k: field(d, st, k) for k in (F_CONTAINER, F_TARGET, F_NEXT, F_BACK)}
+    put(F_DIRECTION, direction)
+    me = _h(d, st["data"] + 2 * F_ID)
+    put(F_ID, ids[me])
+    put(F_LEAD, lead_new)
+    put(F_ROOM, room)
+    for k in (F_TARGET, F_NEXT, F_BACK):
+        put(k, _remap(old[k], ids))
+    if old[F_CONTAINER]:
+        put(F_CONTAINER, 0)
+        put(F_SLOT, -1)
+    for at_, n in st["attrs"] + [(st["temps"], 8)]:   # (an attribute or temp that names one of the set: its new id)
+        for j in range(n):
+            v = _h(d, at_ + 2 * j)
+            if v in ids and v:
+                struct.pack_into("<h", b, at_ + 2 * j, ids[v])
+    for fr in st["frames"]:
+        if fr["lead"]:
+            struct.pack_into("<h", b, fr["at"], ids[fr["lead"]])
+        for j in (0, 2):
+            v = _h(d, fr["ids_at"] + j)
+            if v in ids:
+                struct.pack_into("<h", b, fr["ids_at"] + j, ids[v])
+        struct.pack_into("<h", b, fr["defi_at"], defs[_h(d, fr["defi_at"])])
+    for j, v in enumerate(_ends(d, st)):   # (offers only takes things whose ids here are in their own set)
+        struct.pack_into("<I", b, st["ends_at"] + 4 * j, ids[v])
+    if xmto:
+        struct.pack_into("<h", b, len(b) - 2, lead_new)   # (an XMTO's lead, at its end: r18, always field 19)
+    if nf_dst > nf_src:
+        at_ = st["data"] + 2 * nf_src
+        b[at_:at_] = bytes(2 * (nf_dst - nf_src))
+    if src_version <= 214 < dst_version:
+        b[104:104] = bytes(4)
+    return bytes(b)
+
+
+def copy_object(d, x, y, z, direction):
+    """The OBJT record moved to (x, y, z) facing `direction`, in both its copies of the place."""
+    b = bytearray(d)
+    q = turn_quat(direction)
+    for o in object_places(d):
+        if o is not None:
+            struct.pack_into("<7f", b, o, x, y, z, *q)
+    return bytes(b)
+
+
+def _wall_edges(parts):
+    """{(level, (x0, y0), (x1, y1))} of every wall on the lot, from wall graph 0x18 (every wall), ends sorted."""
+    from studio import lotwalls
+    raw = next((d for t, _, i, _, d in parts if t == lotwalls.T_GRAPH and i == 0x18), None)
+    if raw is None:
+        return set()
+    g = lotwalls.read_graph(raw)
+    nodes = {n[0]: n for n in g["nodes"]}
+    out = set()
+    for _, a, _, b, _ in g["walls"]:
+        if a in nodes and b in nodes:
+            pa, pb = (round(nodes[a][1]), round(nodes[a][2])), (round(nodes[b][1]), round(nodes[b][2]))
+            out.add((nodes[a][3], min(pa, pb), max(pa, pb)))
+    return out
+
+
+def _cell(a, level, x, y):
+    if not (0 <= level < a["levels"] and 0 <= x < a["w"] and 0 <= y < a["h"]):
+        raise Bad("a thing is off the lot")
+    return level * a["w"] * a["h"] + x * a["h"] + y
+
+
+def place_things(parts, things):
+    """The lot's parts with things copied in. parts: the made lot's (type, group, instance, instance-high, bytes);
+    things: [{"src": a shipped bin lot's parts, "lead": its set's lead id there, "x", "y" (the lead's tile), "level",
+    "direction"}]. Each is checked: offered (offers), on the lot, on a tile no other thing takes, a door or window
+    with a wall on its edge (WALL_EDGE), at most MAX_THINGS. Bad, in words for the player, if any isn't."""
+    from studio import lotwalls
+    if not things:
+        return list(parts)
+    if len(things) > MAX_THINGS:
+        raise Bad("a lot can have at most %d things from the Lot maker" % MAX_THINGS)
+    out = list(parts)
+    at = {(t, i): n for n, (t, _, i, _, _) in enumerate(out)}
+    try:
+        om = read_objm(out[at[(T_OBJM, 1)]][4])
+        ot_n = next(n for n, p in enumerate(out) if p[0] == T_OBJT)
+        arrays = {i: lotwalls.read_array(out[at[(T_ARRAY, i)]][4]) for i in (1, 9, 0xC)}
+    except (KeyError, StopIteration, lotwalls.Bad):
+        raise Bad("the game's lot template isn't one the tracker knows") from None
+    ot = read_objt(out[ot_n][4])
+    version = om["version"]
+    taken = {p[0] for p in om["pairs"]} | {i & 0xFFFF for t, _, i, _, _ in out if t in STATES + (T_OBJECT,)}
+    next_id = max(taken | {0}) + 1
+    by_guid = {g: i for g, i, _ in ot["entries"]}
+    next_def = max([i for _, i, _ in ot["entries"]] + [-1]) + 1
+    walls, used, offered = _wall_edges(out), set(), {}
+    cells, heights, rooms = arrays[0xC], arrays[1], arrays[9]
+    for n, th in enumerate(things):
+        src = th["src"]
+        key = id(src)
+        if key not in offered:
+            offered[key] = (offers(src), _lot_records(src))
+        offer, by = offered[key]
+        o = offer.get(th["lead"])
+        if not o:
+            raise Bad("thing %d isn't one the Lot maker can copy" % (n + 1))
+        direction, level, tx, ty = th["direction"], th["level"], th["x"], th["y"]
+        if direction not in DIRECTIONS:
+            raise Bad("thing %d faces a way the game doesn't" % (n + 1))
+        if o["kind"] in ("door", "window"):
+            ex = WALL_EDGE[direction]
+            a, b = (tx + ex[0], ty + ex[1]), (tx + ex[2], ty + ex[3])
+            if (level, a, b) not in walls:
+                raise Bad("%s %d isn't on a wall" % ("door" if o["kind"] == "door" else "window", n + 1))
+        src_om = read_objm(by[(T_OBJM, 1)])
+        src_ot = read_objt(next(d for (t, _), d in by.items() if t == T_OBJT))
+        src_live, src_defs = dict(src_om["pairs"]), {i: (g, raw) for g, i, raw in src_ot["entries"]}
+        lead_d = next(by[(t, th["lead"])] for t in STATES if (t, th["lead"]) in by)
+        lead_st = read_state(lead_d, src_om["version"])
+        steps = (direction - field(lead_d, lead_st, F_DIRECTION)) // 2
+        ly, lx = struct.unpack_from("<ff", lead_d, 80)
+        ids = {}
+        for old in o["ids"]:
+            ids[old] = next_id
+            next_id += 1
+        if next_id > 32767:
+            raise Bad("the lot has too many things")
+        defs = {}
+        for old in o["ids"]:
+            di = src_live[old]
+            g, raw = src_defs[di]
+            if g not in by_guid:
+                e = bytearray(raw)
+                struct.pack_into("<H", e, 24, next_def)
+                ot["entries"].append((g, next_def, bytes(e)))
+                by_guid[g] = next_def
+                next_def += 1
+            defs[di] = by_guid[g]
+        for old in o["ids"]:
+            t = next(t for t in STATES if (t, old) in by)
+            d = by[(t, old)]
+            sy, sx = struct.unpack_from("<ff", d, 80)
+            dx, dy = turn_offset(round(sx - lx), round(sy - ly), steps)
+            x, y = tx + dx, ty + dy
+            if (level, x, y) in used:
+                raise Bad("thing %d is on a tile another thing takes" % (n + 1))
+            c = _cell(cells, level, x, y)
+            if struct.unpack_from("<I", cells["cells"][c])[0]:
+                raise Bad("thing %d is on a tile the lot already has something on" % (n + 1))
+            used.add((level, x, y))
+            room = struct.unpack_from("<H", rooms["cells"][_cell(rooms, level, x, y)])[0]
+            z = struct.unpack_from("<f", heights["cells"][_cell(heights, level, x, y)])[0]
+            new = ids[old]
+            out.append((t, 0xFFFFFFFF, new, 0, copy_state(d, src_om["version"], version, ids, defs, (x + 0.5, y + 0.5, level),
+                                                         direction, room, ids[o["ids"][0]], t == T_XMTO)))
+            out.append((T_OBJECT, 0xFFFFFFFF, new, 0, copy_object(by[(T_OBJECT, old)], x + 0.5, y + 0.5, z, direction)))
+            om["pairs"].append((new, defs[src_live[old]]))
+            if len(om["table"]) < new:
+                om["table"] += [0] * (new - len(om["table"]))
+            om["table"][new - 1] = NEW_SLOT
+            k = struct.unpack_from("<I", cells["cells"][c])[0]
+            cells["cells"][c] = struct.pack("<I", k + 1) + cells["cells"][c][4:] + struct.pack("<I", new)
+    p = out[at[(T_OBJM, 1)]]
+    out[at[(T_OBJM, 1)]] = p[:4] + (objm_bytes(om),)
+    out[ot_n] = out[ot_n][:4] + (objt_bytes(ot),)
+    p = out[at[(T_ARRAY, 0xC)]]
+    out[at[(T_ARRAY, 0xC)]] = p[:4] + (lotwalls.array_bytes(cells),)
+    return out
+
+
+def strip_things(got, src):
+    """(got without the things copied in, the things' record keys) for the lot checker (cc_check._check_lot), or
+    Bad. got and src: {(type, group, instance, instance-high): bytes} of the made lot and its template. Read on its
+    own terms, nothing here calls place_things: ObjM 1 and objt are the template's with pairs, slots and entries added
+    as place_things adds them; every new id has one OBJT and one state record, which read whole, name their own id,
+    a lead in their own set (field 19, and an XMTO's last i16), only their own set and definitions in their thread,
+    stand on a tile's middle on a level the lot has, face as their quaternion turns, carry their tile's room, and are
+    in that tile's object list (array 0xC) after the template's own; a door or window has its wall."""
+    from studio import lotwalls
+    G = 0xFFFFFFFF
+    k_om, k_ot = (T_OBJM, G, 1, 0), next((k for k in src if k[0] == T_OBJT), None)
+    k_c = (T_ARRAY, G, 0xC, 0)
+    if k_om not in src or k_ot is None or k_om not in got or k_ot not in got:
+        return dict(got), []
+    if got[k_om] == src[k_om] and got[k_ot] == src[k_ot] and not [k for k in got if k not in src and k[0] in STATES + (T_OBJECT,)]:
+        return dict(got), []
+    bad = lambda why: Bad("a thing copied in isn't as the Lot maker copies it: " + why)
+    mine, theirs = read_objm(got[k_om]), read_objm(src[k_om])
+    n0 = len(theirs["pairs"])
+    new = mine["pairs"][n0:]
+    if mine["head"] != theirs["head"] or mine["rest"] != theirs["rest"] or mine["pairs"][:n0] != theirs["pairs"] or not new:
+        raise bad("the object list changes more than its new things")
+    old_ids = {p[0] for p in theirs["pairs"]} | {k[2] & 0xFFFF for k in src if k[0] in STATES + (T_OBJECT,)}
+    ids = [p[0] for p in new]
+    if len(set(ids)) != len(ids) or min(ids) <= max(old_ids | {0}) or max(ids) > 32767:
+        raise bad("their ids clash")
+    table = list(theirs["table"]) + [0] * max(0, len(mine["table"]) - len(theirs["table"]))
+    for i in ids:
+        table[i - 1] = NEW_SLOT
+    if mine["table"] != table:
+        raise bad("the object table isn't the template's with a slot for each")
+    to, tt = read_objt(got[k_ot]), read_objt(src[k_ot])
+    e0 = len(tt["entries"])
+    if to["head"] != tt["head"] or to["tail"] != tt["tail"] or to["entries"][:e0] != tt["entries"]:
+        raise bad("the definitions list changes more than its new definitions")
+    first = max([i for _, i, _ in tt["entries"]] + [-1]) + 1
+    added = to["entries"][e0:]
+    if [i for _, i, _ in added] != list(range(first, first + len(added))) or \
+            len({g for g, _, _ in to["entries"]}) != len(to["entries"]):
+        raise bad("a definition is added twice or out of order")
+    defs = {i for _, i, _ in to["entries"]}
+    pair = dict(new)
+    if any(d not in defs for d in pair.values()):
+        raise bad("one names a definition the lot doesn't have")
+    keys = [k for k in got if k not in src and k[0] in STATES + (T_OBJECT,)]   # (any other new part: the checker's own rules)
+    states = {k[2]: (k, got[k]) for k in keys if k[0] in STATES}
+    objects = {k[2]: got[k] for k in keys if k[0] == T_OBJECT}
+    if sorted(states) != sorted(ids) or sorted(objects) != sorted(ids) or len(keys) != 2 * len(ids) \
+            or any(k[1] != G or k[3] != 0 for k in keys):
+        raise bad("each needs one object record and one state record")
+    cells = lotwalls.read_array(got[k_c]) if k_c in got else None
+    rooms = lotwalls.read_array(got[(T_ARRAY, G, 9, 0)]) if (T_ARRAY, G, 9, 0) in got else None
+    if not cells or not rooms:
+        raise bad("the lot's tile arrays are missing")
+    edges = _wall_edges([(k[0], k[1], k[2], k[3], v) for k, v in got.items()])
+    want = {}
+    for i in ids:
+        (k, d), o = states[i], objects[i]
+        st = read_state(d, mine["version"])
+        lead = field(d, st, F_LEAD)
+        if field(d, st, F_ID) != i or lead not in pair or field(states[lead][1], read_state(states[lead][1], mine["version"]), F_LEAD) != lead:
+            raise bad("one doesn't name itself and its lead")
+        if k[0] == T_XMTO and _h(d, len(d) - 2) != lead:
+            raise bad("a part doesn't name its lead at its end")
+        group = {j for j in ids if field(states[j][1], read_state(states[j][1], mine["version"]), F_LEAD) == lead}
+        if len(group) > 2:
+            raise bad("one has more parts than a door")
+        if lead != i:   # (a part: an XMTO record on the tile next to its lead's, as place_things copies a door's)
+            ly, lx = struct.unpack_from("<ff", states[lead][1], 80)
+            py_, px = struct.unpack_from("<ff", d, 80)
+            if k[0] != T_XMTO or abs(px - lx) + abs(py_ - ly) != 1:
+                raise bad("a part isn't beside its lead")
+        if any(fr["lead"] not in {0} | group or _h(d, fr["defi_at"]) not in {pair[j] for j in group}
+               or any(v not in {0} | group for v in _frame_ids(d, fr)) for fr in st["frames"]) or any(v not in group for v in _ends(d, st)):
+            raise bad("one's thread names something outside it")
+        y, x, lv = struct.unpack_from("<ffi", d, 80)
+        place, second = object_places(o)
+        p = struct.unpack_from("<7f", o, place)
+        if (p[0], p[1]) != (x, y) or x % 1 != 0.5 or y % 1 != 0.5 or not 1 <= lv <= cells["levels"]:
+            raise bad("one isn't in the middle of a tile on the lot")
+        direction = field(d, st, F_DIRECTION)
+        if direction not in DIRECTIONS or any(abs(a - b) > 1e-6 for a, b in zip(p[3:], turn_quat(direction))):
+            raise bad("one doesn't face the way its turn says")
+        if second is not None and struct.unpack_from("<7f", o, second) != p:
+            raise bad("one's second place isn't its first")
+        tx, ty, level = int(x), int(y), lv - 1
+        if field(d, st, F_ROOM) != struct.unpack_from("<H", rooms["cells"][_cell(rooms, level, tx, ty)])[0]:
+            raise bad("one doesn't carry its tile's room")
+        if field(d, st, F_WALLS) in (4, 164) and lead == i:
+            ex = WALL_EDGE[direction]
+            if (level, (tx + ex[0], ty + ex[1]), (tx + ex[2], ty + ex[3])) not in edges:
+                raise bad("a door or window isn't on a wall")
+        want.setdefault(_cell(cells, level, tx, ty), []).append(i)
+    out = dict(got)
+    for c, on in want.items():
+        raw = cells["cells"][c]
+        k, = struct.unpack_from("<I", raw)
+        have = list(struct.unpack_from("<%dI" % k, raw, 4))
+        if k < len(on) or have[k - len(on):] != on:
+            raise bad("one isn't in its tile's object list")
+        cells["cells"][c] = struct.pack("<I", k - len(on)) + raw[4:4 + 4 * (k - len(on))]
+    out[k_c] = lotwalls.array_bytes(cells)
+    out[k_om], out[k_ot] = src[k_om], src[k_ot]
+    for k in keys:
+        del out[k]
+    return out, keys

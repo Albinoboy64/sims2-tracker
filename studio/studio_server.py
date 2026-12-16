@@ -10148,6 +10148,12 @@ LOTS_IN_GAME = False
 ROOMS_IN_GAME = False
 ROOM_WALL, ROOM_FLOOR = "2cd905d3", "8d5b8978"
 LOT_MOST_WALLS, LOT_MOST_FLOORS, LOT_MOST_ROOFS = 4000, 3600, 64
+# Stage 4: doors, windows and one-tile things copied from the game's own bin lots (studio/lotthings.py). Its own switch:
+# on only once the sitting's S10 has seen a copied door and window cut their walls and Sims walk through.
+THINGS_IN_GAME = False
+LOT_MOST_THINGS = 200
+LOT_THING_KEY = re.compile(r"([A-Za-z0-9]{1,12})/(\d{8})/(\d{1,5})")   # (pack folder / bin lot number / its set's lead)
+LOT_THING_SKIP = re.compile(r"(staircase|chimney|nullmodel|plumbob|mailbox|placeholder|fence|pool|column)")
 LOT_ROOF_SHAPES = ("gable", "hipped", "tall")   # (stage 3b: lotwalls.ROOF_SHAPES)     # (stage 3: the builder's plan, at most a 6 x 6 lot's worth)   # ("Paste" Paint and "Snow-Blind White" Carpet, both base game)
 
 
@@ -10177,6 +10183,93 @@ def _lot_parts(path):
 _LOT_PARTS = {}
 
 
+_LOT_OFFERS = {}
+
+
+def _lot_bin_files(install):
+    """{(pack, number): path} of the game's own bin lots, every pack's (TSData\\Res\\UserData\\LotCatalog)."""
+    out = {}
+    for pack in sorted(os.listdir(install)) if os.path.isdir(install) else ():
+        folder = os.path.join(install, pack, "TSData", "Res", "UserData", "LotCatalog")
+        for name in sorted(os.listdir(folder)) if re.fullmatch(r"[A-Za-z0-9]{1,12}", pack) and os.path.isdir(folder) else ():
+            m = re.fullmatch(r"cx_(\d{8})\.package", name, re.I)
+            if m:
+                out[(pack, m.group(1))] = os.path.join(folder, name)
+    return out
+
+
+def _lot_bin_parts(path):
+    """A shipped bin lot's parts (type, group, instance, instance-high, bytes), read whole."""
+    import dbpf
+    with open(path, "rb") as f:
+        raw = f.read()
+    p = dbpf.Package(path, raw)
+    return [(e[0], e[1], e[2], e[3], p.data(e)) for e in p.entries]
+
+
+def _lot_offers(install):
+    """{key: {"kind", "model", "guid", "version", "path", "lead"}} of the things the game's own bin lots can give
+    (lotthings.offers; LOT_THING_SKIP's kinds left out: stairs, chimneys and the like need more than one tile or the
+    game's own tools), kept for the files as they are. Reading all 69 takes a few seconds."""
+    import dbpf
+    from studio import lotthings
+    files = _lot_bin_files(install)
+    key = tuple(sorted((k, os.path.getsize(f), os.path.getmtime(f)) for k, f in files.items()))
+    with _lock:
+        if _LOT_OFFERS.get("key") == key:
+            return _LOT_OFFERS["got"]
+    got = {}
+    for (pack, num), f in sorted(files.items()):
+        try:
+            offered = lotthings.offers(_lot_bin_parts(f))
+        except (OSError, ValueError, struct.error, dbpf.Damaged, lotthings.Bad):
+            continue
+        for lead, o in offered.items():
+            if not LOT_THING_SKIP.search(o["model"]):
+                got["%s/%s/%d" % (pack, num, lead)] = {"kind": o["kind"], "model": o["model"], "guid": o["guid"],
+                                                       "version": o["version"], "path": f, "lead": lead}
+    with _lock:
+        _LOT_OFFERS.clear()
+        _LOT_OFFERS.update(key=key, got=got)
+    return got
+
+
+def _lot_version(parts):
+    from studio import lotthings
+    raw = next((p[4] for p in parts if p[0] == lotthings.T_OBJM and p[2] == 1), None)
+    return lotthings.read_objm(raw)["version"] if raw else 0
+
+
+def lots_things(h, sc, qs):
+    """(Phase 6 stage 4) The things the Lot maker can copy into a lot of this kind and size: {"things": [{"key",
+    "kind", "name"}], "tested"}, one a kind of thing, those whose records fit the size's template (lotthings.fits)."""
+    from studio import lotthings
+    one = lambda k: qs.get(k, [""])[0]
+    try:
+        w, d = int(one("width")), int(one("depth"))
+    except ValueError:
+        raise Bad("bad request") from None
+    _lot_ask({"kind": one("kind"), "width": w, "depth": d})
+    try:
+        _, install, _, temps = _lot_place(h, sc, one("hood"))
+    except Bad as e:
+        return {"error": "Couldn't list the things: %s." % e}
+    path = temps.get((one("kind"), w, d))
+    if not path:
+        return {"things": [], "tested": THINGS_IN_GAME}
+    try:
+        version = _lot_version(_lot_parts(path))
+    except (OSError, ValueError, lotthings.Bad) as e:
+        return {"error": "Couldn't list the things: the game's lot template couldn't be read (%s)." % e}
+    seen, rows = set(), []
+    for key, o in sorted(_lot_offers(install).items()):
+        if lotthings.fits(o["version"], version) and (o["kind"], o["guid"]) not in seen:
+            seen.add((o["kind"], o["guid"]))
+            rows.append({"key": key, "kind": o["kind"], "name": _words(o["model"])})
+    rows.sort(key=lambda r: (("door", "window", "thing").index(r["kind"]), r["name"].lower(), r["key"]))
+    return {"things": rows, "tested": THINGS_IN_GAME}
+
+
 def _lot_ask(body):
     """(kind, width, depth, name, description, room) from a request, room None, {"width", "depth", "wall", "floor"}
     (stage 2b) or {"plan": {"walls", "floors"}, and (3b) "roofs" and "roof"} (stage 3, the builder); Bad for anything
@@ -10196,7 +10289,13 @@ def _lot_ask(body):
         tile = lambda v: type(v) is int and 0 <= v <= 60
         storey = lambda rest: rest in ([], [0], [1]) and all(type(v) is int for v in rest)   # (none, or 0 or 1: r16 Q4)
         roofs = plan.get("roofs", []) if isinstance(plan, dict) else None
-        if room is not None or not isinstance(plan, dict) or set(plan) not in ({"walls", "floors"}, {"walls", "floors", "roofs", "roof"}) \
+        things = plan.get("things", []) if isinstance(plan, dict) else None   # (stage 4: [key, x, y, direction, storey])
+        if not isinstance(things, list) or len(things) > LOT_MOST_THINGS \
+                or any(not isinstance(x, list) or len(x) != 5 or not isinstance(x[0], str) or not LOT_THING_KEY.fullmatch(x[0])
+                       or not tile(x[1]) or not tile(x[2]) or x[3] not in (0, 2, 4, 6) or type(x[3]) is not int or x[4] not in (0, 1)
+                       or type(x[4]) is not int for x in things):
+            raise Bad("bad request")
+        if room is not None or not isinstance(plan, dict) or set(plan) - {"things"} not in ({"walls", "floors"}, {"walls", "floors", "roofs", "roof"}) \
                 or not isinstance(roofs, list) or len(roofs) > LOT_MOST_ROOFS or plan.get("roof", "") != "" and not hexg(plan.get("roof")) \
                 or any(not isinstance(x, list) or len(x) not in (5, 6) or not all(tile(v) for v in x[:4]) or x[4] not in LOT_ROOF_SHAPES
                        or not storey(x[5:]) for x in roofs) \
@@ -10385,7 +10484,7 @@ def lots_start(h, sc, qs):
         sizes.append({"kind": k, "width": w, "depth": d})
     cov = _lot_coverings(install)
     pick = lambda rows, want: want if any(r["guid"] == want for r in rows) else (rows[0]["guid"] if rows else None)
-    return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "made": rows, "next": made.next_lot(), "plans": _lot_plans(h).list(),
+    return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "things_tested": THINGS_IN_GAME, "made": rows, "next": made.next_lot(), "plans": _lot_plans(h).list(),
             "bin": os.path.isdir(made.lot_bin), "walls": cov["walls"], "floors": cov["floors"], "roofs": cov["roofs"],
             "wall": pick(cov["walls"], ROOM_WALL), "floor": pick(cov["floors"], ROOM_FLOOR),
             **({"made_error": err} if err else {})}
@@ -10434,8 +10533,23 @@ def _lot_build(h, sc, body, doing):
                 return {"error": "Couldn't %s: two floors are on one tile." % doing}
             walls = [((x[0], x[1]), (x[2], x[3]), x[4], x[5], lev(x, 6)) for x in plan["walls"]]
             floors = {(x[0], x[1], lev(x, 3)): x[2] for x in plan["floors"]}
-            return lotwalls.built_lot(parts, name, desc, walls, floors, [((x[0], x[1]), (x[2], x[3]), x[4], lev(x, 5)) for x in roofs],
-                                      int(roof, 16) if roofs and roof else 0), parts, made
+            lot = lotwalls.built_lot(parts, name, desc, walls, floors, [((x[0], x[1]), (x[2], x[3]), x[4], lev(x, 5)) for x in roofs],
+                                     int(roof, 16) if roofs and roof else 0)
+            if plan.get("things"):   # (stage 4: copied from the game's own bin lots, lotthings.place_things)
+                from studio import lotthings
+                offered, sources, want = _lot_offers(install), {}, []
+                for x in plan["things"]:
+                    o = offered.get(x[0])
+                    if not o:
+                        return {"error": "Couldn't %s: a thing on it isn't in your game's own lots." % doing}
+                    if o["path"] not in sources:
+                        sources[o["path"]] = _lot_bin_parts(o["path"])
+                    want.append({"src": sources[o["path"]], "lead": o["lead"], "x": x[1], "y": x[2], "direction": x[3], "level": x[4]})
+                try:
+                    lot["resources"] = lotthings.place_things([tuple(r) for r in lot["resources"]], want)
+                except lotthings.Bad as e:
+                    return {"error": "Couldn't %s: %s." % (doing, e)}
+            return lot, parts, made
         if not any(r["guid"] == room["wall"] for r in cov["walls"]) or not any(r["guid"] == room["floor"] for r in cov["floors"]):
             return {"error": "Couldn't %s: that wall or floor isn't in your game's catalogue." % doing}
         spot = lotwalls.flat_spot([struct.unpack("<f", c)[0] for c in heights["cells"]], w, d, room["width"], room["depth"])
@@ -10632,10 +10746,10 @@ def lots_put(h, sc, body):
     """Put in the lot bin: the player's click, the game closed, checked twice, the lowest free cx_ number, recorded with
     Undo. Refused until the lot bin's sitting (LOTS_IN_GAME)."""
     from studio import dbpf_write
-    if not LOTS_IN_GAME or _lot_ask(body)[5] and not ROOMS_IN_GAME:
-        _lot_ask(body)
+    room = _lot_ask(body)[5]
+    if not LOTS_IN_GAME or room and not ROOMS_IN_GAME or room and (room.get("plan") or {}).get("things") and not THINGS_IN_GAME:
         return {"error": "Couldn't put it in the lot bin: %s go in the game only after they've been tested in it."
-                         % ("lots" if not LOTS_IN_GAME else "lots with walls or floors")}
+                         % ("lots" if not LOTS_IN_GAME else "lots with walls or floors" if not ROOMS_IN_GAME else "doors, windows and things")}
     got = _lot_build(h, sc, body, "put it in the lot bin")
     if isinstance(got, dict):
         return got
@@ -10658,10 +10772,10 @@ def lots_sims2pack(h, sc, body):
     what this one hasn't been seen to."""
     import sims2pack
     from studio import dbpf_write
-    if not LOTS_IN_GAME or _lot_ask(body)[5] and not ROOMS_IN_GAME:
-        _lot_ask(body)
+    room = _lot_ask(body)[5]
+    if not LOTS_IN_GAME or room and not ROOMS_IN_GAME or room and (room.get("plan") or {}).get("things") and not THINGS_IN_GAME:
         return {"error": "Couldn't make the Sims2Pack: %s go to other players only after they've been tested in the game."
-                         % ("lots" if not LOTS_IN_GAME else "lots with walls or floors")}
+                         % ("lots" if not LOTS_IN_GAME else "lots with walls or floors" if not ROOMS_IN_GAME else "doors, windows and things")}
     got = _lot_build(h, sc, body, "make the Sims2Pack")
     if isinstance(got, dict):
         return got
@@ -10848,6 +10962,8 @@ def handle_get(h, path, qs):
             return h._send(200, recolours_in_game(h, _scenes(h), qs.get("hood", [""])[0]))
         if path == "/api/studio/make/items.json":   # (Make for the game, stage 1: what to start from)
             return h._send(200, make_items(h, _scenes(h), qs))
+        if path == "/api/studio/lots/things.json":   # (Phase 6 stage 4: doors, windows and things from the game's own lots)
+            return h._send(200, lots_things(h, _scenes(h), qs))
         if path == "/api/studio/lots/start.json":   # (Phase 6: the Lot maker's ways to start and what's in the lot bin)
             return h._send(200, lots_start(h, _scenes(h), qs))
         if path == "/api/studio/make/view.json":   # (a stand-in Sim wearing it, or the piece)
@@ -11456,7 +11572,7 @@ def handle_post(h, path, body):
 
 # Every route Studio serves (a test checks each handler's path is listed; one example for each pattern), so the
 # cross-site and hostile-request checks cover them all
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/online/find", "/api/studio/online/picture", "/api/studio/online/model", "/api/studio/online/try", "/api/studio/gamesongs", "/api/studio/radiosong", "/api/studio/recolours", "/api/studio/make/items.json", "/api/studio/make/view.json", "/api/studio/lots/start.json", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/online/find", "/api/studio/online/picture", "/api/studio/online/model", "/api/studio/online/try", "/api/studio/gamesongs", "/api/studio/radiosong", "/api/studio/recolours", "/api/studio/make/items.json", "/api/studio/make/view.json", "/api/studio/lots/start.json", "/api/studio/lots/things.json", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/gamedancepair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/pairprop.json", "/api/studio/sounds/voices1.json", "/api/studio/voices.json", "/api/studio/voicerun.wav",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/petfaces.json", "/api/studio/photo/hairs.json", "/api/studio/photo/custom.json", "/api/studio/sim/wear.json", "/api/studio/photo/haircolours.json", "/api/studio/photo/outfits.json",

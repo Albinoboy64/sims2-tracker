@@ -1431,7 +1431,7 @@
       eq([StudioLots.state.w, StudioLots.state.d], [20, 40], "a 40 x 20 template, 20 along the street");
       q('#studioLots [data-lm-size="30x30"]').click();
       // (stage 3: the builder, drawn with the pointer on the plan; a 30 x 30 lot builds on tiles 10 to 19)
-      eq(qa("#studioLots [data-lm-tool]").map(b => b.dataset.lmTool), ["room", "wall", "floor", "paint", "roof", "erase"], "the builder's tools");
+      eq(qa("#studioLots [data-lm-tool]").map(b => b.dataset.lmTool), ["room", "wall", "floor", "paint", "roof", "things", "erase"], "the builder's tools");
       ok(q("#lm3dShow") && !q("#lm3dHost"), "Show in 3D under the plan, the view itself only once asked for");
       eq([...q("#lmFloor").options].map(o => o.textContent), ["Carpet", "Lino"], "floors from the catalogue");
       eq(q("#lmWall").value, "2cd905d3", "the default wall");
@@ -1484,7 +1484,7 @@
       storey(1); drag([11.5, 11.5], [12.5, 12.5]);
       eq([S.level, S.segs.size, S.tiles.size, S.up[0].tiles.size], [1, 8, 4, 12], "a 2 by 2 room upstairs, over the room below");
       ok(/^2 storeys, 2 rooms, /.test(q("#lmBuilt").textContent), "the lot so far counts both storeys");
-      eq(q("#lmWalk").textContent, "2 rooms have no door yet, and upstairs has no stairs yet. Add them in the game's Build mode for now.", "the walk check: no doors or stairs yet");
+      eq(q("#lmWalk").textContent, "2 rooms have no door yet, and upstairs has no stairs yet. Add doors with Things, and stairs in the game's Build mode.", "the walk check: no doors or stairs yet");
       const out = StudioLots.planOut();
       eq([out.walls.filter(w => w.length === 7 && w[6] === 1).length, out.floors.filter(f => f.length === 4 && f[3] === 1).length], [8, 4], "upstairs sent with a last 1");
       tool("roof"); drag([11.5, 11.5], [12.5, 12.5]);
@@ -1493,7 +1493,7 @@
       q("#lmUndoStep").click(); q("#lmUndoStep").click();
       eq([S.up[1].segs.size, S.roofs.length], [0, 2], "Undo takes the upstairs room and its roof away");
       storey(0);
-      eq(q("#lmWalk").textContent, "1 room has no door yet. Add them in the game's Build mode for now.", "the walk check on one storey");
+      eq(q("#lmWalk").textContent, "1 room has no door yet. Add doors with Things.", "the walk check on one storey");
       ok(/^Adds nothing new/.test(q("#lmMem").textContent), "the memory line: the game's own things only");
       // (room templates: everyday sizes or typed measurements, placed with one click)
       const rz = q("#lmRoomSize"); rz.value = "1"; rz.dispatchEvent(new Event("change", {bubbles: true}));
@@ -1531,7 +1531,7 @@
       ok(!q("#studioLots .lm-steps"), "no steps strip on a lot not started from a floor plan");
       S.start = "plan"; tool("room");      // (as the floor plan card starts it, without its file picker)
       eq(qa("#studioLots [data-lm-step]").map(b => b.textContent), ["1. Scale", "2. Inside walls", "3. Outside", "4. Decorate", "5. Furnish"], "the steps strip (owner: floor plans only)");
-      ok(q('[data-lm-step="furnish"]').disabled, "Furnish comes later");
+      ok(!q('[data-lm-step="furnish"]').disabled, "Furnish is ready (stage 4)");
       q('[data-lm-step="decorate"]').click();
       eq([S.tool, q('[data-lm-step="decorate"]').getAttribute("aria-current")], ["paint", "step"], "a step picks its tool");
       ok(/Paint each room/.test(q("#lmPlanNote").textContent), "and says what to do");
@@ -1603,6 +1603,72 @@
       key("Escape", q("#lmClose"));
       await until(() => !q("#studioLots"), "Escape closes the Lot maker, not Scene under it");
       ok(sceneOpen(), "Scene stays open");
+    });
+    await check("Studio: (Phase 6 stage 4) doors, windows and things from the game's own lots", async () => {
+      q("#lotsBtn").click();
+      await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");
+      Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}], walls: [{guid: "2cd905d3", name: "Paint", cost: 5}],
+                                       floors: [{guid: "8d5b8978", name: "Carpet", cost: 3}], wall: "2cd905d3", floor: "8d5b8978", roofCovers: [], tested: true, roomsTested: true});
+      const offer = {things: [{key: "Base/00000001/20", kind: "door", name: "Door value"}, {key: "Base/00000001/30", kind: "window", name: "Window double hung"},
+                              {key: "Base/00000001/40", kind: "thing", name: "Fridge cheap"}], tested: false};
+      const realFetch = window.fetch, asked = [];
+      window.fetch = (u, o, ...a) => {
+        if (String(u).startsWith("/api/studio/lots/things.json")) { asked.push(String(u)); return Promise.resolve(new Response(JSON.stringify(offer), {headers: {"Content-Type": "application/json"}})); }
+        return realFetch(u, o, ...a);
+      };
+      try {
+        q('#studioLots [data-lm-start="empty"]').click();
+        await until(() => q("#lmPlan") && StudioLots.state.pt, "the plan");
+        q('#studioLots [data-lm-size="30x30"]').click();
+        const L = StudioLots.state, cv = () => q("#lmPlan");
+        const at = (x, y) => { const r = cv().getBoundingClientRect(); return {bubbles: true, button: 0, pointerId: 1, clientX: r.left + (x + 1) * L.pt, clientY: r.top + (y + 1) * L.pt}; };
+        const drag = (a, b) => { cv().dispatchEvent(new PointerEvent("pointerdown", at(...a))); cv().dispatchEvent(new PointerEvent("pointermove", at(...b))); cv().dispatchEvent(new PointerEvent("pointerup", at(...b))); };
+        const click = (x, y) => cv().dispatchEvent(new PointerEvent("pointerdown", at(x, y)));
+        const pick = key => { const s = q("#lmThing"); s.value = key; s.dispatchEvent(new Event("change", {bubbles: true})); };
+        drag([12.5, 12.5], [15.5, 14.5]);   // (a 4 by 3 room on tiles 12-15, 12-14)
+        eq(q("#lmWalk").textContent, "1 room has no door yet. Add doors with Things.", "no door yet");
+        q('#studioLots [data-lm-tool="things"]').click();
+        await until(() => q("#lmThing"), "the things the game's own lots offer");
+        ok(asked[0].includes("kind=home&width=30&depth=30"), "asked for this kind and size of lot: " + asked[0]);
+        eq([...q("#lmThing").querySelectorAll("optgroup")].map(g => g.label), ["Doors", "Windows", "Things"], "one list a kind");
+        pick("Base/00000001/20");
+        ok(q("#lmThingTurn").disabled, "doors and windows turn to their wall, not with Turn");
+        click(13.5, 13.5);
+        ok(/go on a wall/.test(q("#lmPlanNote").textContent) && !L.things.length, "a door in the room's middle says why not");
+        click(13.5, 12.2);   // (inside the room's top row, near its top wall)
+        eq(L.things, [{key: "Base/00000001/20", kind: "door", x: 13, y: 12, dir: 0, level: 0}], "a door on the nearest wall, facing into the room");
+        eq(q("#lmWalk").textContent, "Sims can reach everything", "the walk check counts the door");
+        click(13.5, 12.2);
+        ok(/already/.test(q("#lmPlanNote").textContent) && L.things.length === 1, "one on a tile");
+        click(12.2, 13.5);   // (the left wall: a door's second part outside, at 11)
+        eq(L.things[1], {key: "Base/00000001/20", kind: "door", x: 12, y: 13, dir: 6, level: 0}, "a door on the left wall faces right");
+        click(11.5, 13.5);
+        ok(/already/.test(q("#lmPlanNote").textContent) && L.things.length === 2, "its outside tile is taken");
+        pick("Base/00000001/30"); click(15.8, 13.5);
+        eq(L.things[2], {key: "Base/00000001/30", kind: "window", x: 15, y: 13, dir: 2, level: 0}, "a window on the right wall");
+        pick("Base/00000001/40"); ok(!q("#lmThingTurn").disabled, "things turn");
+        q("#lmThingTurn").click(); key("r", cv());
+        click(14.5, 13.5);
+        eq(L.things[3], {key: "Base/00000001/40", kind: "thing", x: 14, y: 13, dir: 4, level: 0}, "a fridge turned twice, a half turn");
+        eq(q("#lmThings").textContent, "2 doors, 1 window, 1 thing", "Things placed");
+        // (sent as the lot's own tiles: x = 29 - y, y = 29 - x, as walls and floors are)
+        eq(StudioLots.planOut().things, [["Base/00000001/20", 17, 16, 0, 0], ["Base/00000001/20", 16, 17, 6, 0], ["Base/00000001/30", 16, 14, 2, 0], ["Base/00000001/40", 16, 15, 4, 0]], "the things sent to the tracker");
+        const out = StudioLots.planOut();
+        StudioLots.fromLot(out);
+        eq(StudioLots.planOut(), out, "fromLot is planOut the other way, things and all");
+        eq([StudioLots.wallKey(L.things[0]), StudioLots.wallKey(L.things[1]), StudioLots.wallKey(L.things[2])], ["13,12,h", "12,13,v", "16,13,v"], "each on its wall");
+        q("#lmUndoStep").click(); eq(L.things.length, 3, "Undo takes the fridge away");
+        q("#lmRedoStep").click(); eq(L.things.length, 4, "Redo puts it back");
+        q('#studioLots [data-lm-tool="erase"]').click(); drag([11.5, 13.5], [11.5, 13.5]);
+        eq(L.things.length, 3, "Erase on a door's outside tile takes the door");
+        ok(q("#lmPut").disabled && /doors, windows and things go in once/.test(q("#studioLots").textContent), "Put waits for the things' sitting, though rooms are tested");
+        q('#studioLots [data-lm-tool="things"]').click();
+        q("#lmClear").click();
+        eq([L.things.length, q("#lmThings").textContent], [0, "None"], "Clear takes them too");
+        eq(asked.length, 1, "the list read once for this kind and size");
+      } finally { window.fetch = realFetch; }
+      key("Escape", q("#lmClose"));
+      await until(() => !q("#studioLots"), "Escape to close it");
     });
     await check("Studio: Make for the game's layers: patterns, the player's picture and paint, and the 3D view's ids moved", async () => {
       if (!window.StudioMaker) { q("#makerBtn").click(); await until(() => q("#studioMaker"), "Make for the game"); key("Escape", q("#mkClose")); await until(() => !q("#studioMaker"), "closed"); }

@@ -17,6 +17,17 @@ Create parts) fill the window.
 
 ## What's new
 
+- **The Lot maker, stage 4: doors, windows and things** (Phase 6, 16 Dec; `studio/lotthings.py`, `web/lotmaker.js`):
+  `lots_things` (`/api/studio/lots/things.json`) lists one of each kind of thing the game's shipped bin lots offer
+  that fits the size's template (`_lot_offers`, read once per install, 2.6 s over all 69; `LOT_THING_SKIP` leaves out
+  stairs, chimneys, mailboxes and the like), keyed `<pack>/<lot number>/<lead id>`. The plan's `things` rows are
+  `[key, x, y, direction 0/2/4/6, storey]` (`_lot_ask`), placed after `built_lot` by `lotthings.place_things`;
+  `cc_check._check_lot` reads them with `strip_things` (kind THING). Put and Save as a Sims2Pack refuse them while
+  `THINGS_IN_GAME` is off. The page's Things tool (`L.things`: plan tile, the game's direction, storey) puts a door or
+  window on the nearest wall of the tile clicked, facing away from it (`wallKey`; a door's second part takes the tile
+  across, `thingTiles`), and a thing on the tile, turned with Turn or R (`L.thingDir`). The game's direction 2 faces
+  the plan's left (measured from the shipped lots' dining chairs at their tables). The walk check counts doors; Erase, Undo, Clear,
+  `planOut` and `fromLot` carry them; Furnish in the floor plan steps picks the tool.
 - **The Lot maker, stage 3: the builder** (Phase 6, 16 Dec; `lotwalls.built_lot`, `web/lotmaker.js`): Room, Wall,
   Floor, Paint and Erase on the plan, with Undo and Redo. The page keeps whole-tile walls with the covering on each
   side and floor tiles, works out rooms as the writer does (Paint fills a closed room), shades what it can't build on

@@ -2660,6 +2660,11 @@ class SceneFiles(TempCase):
 
 
 @unittest.skipUnless(studio, "the studio folder isn't here")
+def lotwalls_room(x0, y0, x1, y1):
+    from studio import lotwalls
+    return lotwalls.room_walls(x0, y0, x1, y1)
+
+
 class StudioRoutes(TempCase):
     def setUp(self):
         super().setUp()
@@ -3973,6 +3978,62 @@ class StudioRoutes(TempCase):
                 with mock.patch.object(studio, "ROOMS_IN_GAME", True):
                     self.assertEqual(self.req("POST", "/api/studio/lots/put", ask)[1], {"ok": True, "file": "cx_00000001.package"})
             self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), ["cx_00000001.package"])
+
+    def test_lot_maker_things_routes(self):
+        """(Phase 6 stage 4) things from the game's own bin lots: listed for the size's template (one a kind, only
+        what fits its version), copied in by Check, Put refused while THINGS_IN_GAME is off even with rooms on, and
+        written whole once it's on; bad things refused."""
+        import test_lotthings as tt
+        from studio import dbpf_write, lotthings
+        game = os.path.join(self.data, "things game")
+        install = os.path.join(self.data, "things install")
+        os.makedirs(os.path.join(game, "Downloads"))
+        os.makedirs(os.path.join(game, "LotCatalog"))
+        folder = os.path.join(install, "Base", "TSData", "Res", "LotTemplates")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "CommunityLotTemplate40x30.package"), "wb") as f:
+            f.write(dbpf_write.package_bytes(tt.template()))
+        shipped = os.path.join(install, "Base", "TSData", "Res", "UserData", "LotCatalog")
+        os.makedirs(shipped)
+        with open(os.path.join(shipped, "cx_00000001.package"), "wb") as f:
+            f.write(dbpf_write.package_bytes(tt.bin_lot()))
+        with open(os.path.join(shipped, "cx_00000002.package"), "wb") as f:   # (a newer lot: its things don't fit a 171 template)
+            f.write(dbpf_write.package_bytes(tt.bin_lot(190)))
+        made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g10"), lambda: False)
+        cov = {"walls": [{"guid": "2cd905d3", "name": "Paint", "cost": 5}], "floors": [{"guid": "8d5b8978", "name": "Carpet", "cost": 3}], "roofs": []}
+        walls = [list(a) + list(b) + ["2cd905d3", "2cd905d3"] for a, b in lotwalls_room(12, 12, 16, 16)]
+        floors = [[x, y, "8d5b8978"] for x in range(12, 16) for y in range(12, 16)]
+        things = [["Base/00000001/20", 13, 12, 2, 0], ["Base/00000001/30", 14, 15, 6, 0], ["Base/00000001/40", 12, 13, 0, 0]]
+        ask = {"hood": "x", "kind": "community", "width": 40, "depth": 30, "name": "Thing lot", "description": "",
+               "plan": {"walls": walls, "floors": floors, "things": things}}
+        with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, install, made)), \
+                mock.patch.object(studio, "_game_running", lambda: False), mock.patch.object(studio, "_lot_coverings", lambda install: cov):
+            got = self.req("GET", "/api/studio/lots/things.json?hood=x&kind=community&width=40&depth=30")[1]
+            self.assertEqual(got, {"things": [{"key": "Base/00000001/20", "kind": "door", "name": studio._words("doorvalue")},
+                                              {"key": "Base/00000001/30", "kind": "window", "name": studio._words("windowdoublehung")},
+                                              {"key": "Base/00000001/40", "kind": "thing", "name": studio._words("fridgecheap")}], "tested": False})
+            self.assertEqual(self.req("GET", "/api/studio/lots/things.json?hood=x&kind=community&width=60&depth=60")[1]["things"], [])
+            self.assertEqual(self.req("GET", "/api/studio/lots/things.json?hood=x&kind=castle&width=40&depth=30")[0], 400)
+            got = self.req("POST", "/api/studio/lots/check", ask)[1]
+            self.assertTrue(got["ok"], got)
+            self.assertEqual(got["kinds"]["THING"], 8)
+            self.assertIn("comes from a newer lot", self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(ask["plan"], things=[["Base/00000002/40", 12, 13, 0, 0]])))[1]["error"])
+            self.assertIn("isn't in your game's own lots", self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(ask["plan"], things=[["Base/00000009/40", 12, 13, 0, 0]])))[1]["error"])
+            self.assertIn("isn't on a wall", self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(ask["plan"], things=[["Base/00000001/30", 13, 13, 6, 0]])))[1]["error"])
+            for bad in (["Base/1/40", 12, 13, 0, 0], ["Base/00000001/40", 12, 13, 1, 0], ["Base/00000001/40", 12, 13, 0, 2], ["Base/00000001/40", 12, 13, 0],
+                        ["../x/00000001/40", 12, 13, 0, 0], ["Base/00000001/40", 12, 61, 0, 0], ["Base/00000001/40", 12, 13, True, 0]):
+                self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(ask["plan"], things=[bad])))[0], 400, bad)
+            self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(ask["plan"], things=[things[2]] * 201)))[0], 400)
+            self.assertFalse(studio.THINGS_IN_GAME)
+            with mock.patch.object(studio, "LOTS_IN_GAME", True), mock.patch.object(studio, "ROOMS_IN_GAME", True):
+                self.assertIn("doors, windows and things go in the game only after", self.req("POST", "/api/studio/lots/put", ask)[1]["error"])
+                self.assertIn("doors, windows and things go to other players only after", self.req("POST", "/api/studio/lots/sims2pack", ask)[1]["error"])
+                self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), [])
+                with mock.patch.object(studio, "THINGS_IN_GAME", True):
+                    self.assertEqual(self.req("POST", "/api/studio/lots/put", ask)[1], {"ok": True, "file": "cx_00000001.package"})
+            import dbpf
+            p = dbpf.Package(os.path.join(game, "LotCatalog", "cx_00000001.package"))
+            self.assertEqual(sorted(e[2] for e in p.entries if e[0] in lotthings.STATES), [8, 9, 10, 11])
 
     def test_lot_maker_plan_routes(self):
         """(Phase 6 stage 3) the builder's plan: walls and floors as drawn, the ground it can't go on, only coverings

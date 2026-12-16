@@ -2198,9 +2198,20 @@ def _check_lot(raw, source, rep):
     from studio import lotwalls
     built_keys = {(t, lots.GROUP, i) for t, i in lotwalls.CHANGED}
     built = False
+    from studio import lotthings
+    whole = {(t, g, i, i2): raw[off:off + size] for t, g, i, i2, off, size in entries}
+    try:   # (Phase 6 stage 4: things copied from the game's bin lots, checked on their own and then set aside)
+        whole, things = lotthings.strip_things(whole, src)
+    except (lotthings.Bad, lots.LotError) as e:
+        raise Bad(f"What's on the lot isn't as the tracker puts it there: {e}.")
+    for k in things:
+        rep.resources.append({"type": k[0], "group": k[1], "instance": k[2], "instance2": k[3], "name": None, "kind": "THING"})
     got = {}
     for t, g, i, i2, off, size in entries:
-        k, d = (t, g, i, i2), raw[off:off + size]
+        k = (t, g, i, i2)
+        if k in things:
+            continue
+        d = whole[k]
         got[k] = d
         if g != lots.GROUP:
             raise Bad("A part of the lot isn't in the group the game's lots use.")

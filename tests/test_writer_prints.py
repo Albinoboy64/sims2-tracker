@@ -52,6 +52,9 @@ def outputs():
     out["lot_roofs"] = w.package_bytes(lotwalls.built_lot(test_lots.built_template(), "Roofed", "", *test_lots.two_rooms(),
                                                           [((12, 11), (16, 17), "gable"), ((16, 11), (20, 17), "hipped"),
                                                            ((12, 17), (19, 19), "tall")], 0x0CDCC049)["resources"])   # (stage 3b)
+    import test_lotthings   # (stage 4: a door, a window and a fridge copied from a made-up bin lot)
+    lot, _ = test_lotthings.room_lot()
+    out["lot_things"] = w.package_bytes(test_lotthings.place(lot, test_lotthings.bin_lot(), test_lotthings.THINGS))
     import test_savedsim
     if test_savedsim.HAVE:
         out["savedsim_adult_f"] = test_savedsim.build()["raw"]

@@ -30,7 +30,10 @@ touches their real game or their own copy of the tracker.
   folder as the lowest free `cx_<n>.package`, through `MadeFolder.save` (place "lotcatalog") on the player's click,
   game closed, checked against the game's lot template it was made from, never over a file, recorded, Undo; only
   after its in-game sitting (`LOTS_IN_GAME`). The player places it with the game's own tool; the tracker never writes
-  a lot into a neighbourhood.
+  a lot into a neighbourhood. Doors, windows and things on it (stage 4, `studio/lotthings.py`) are copies of records
+  from the game's own shipped bin lots, read from the install and never written back, renumbered and placed by the
+  copier only; the lot checker reads them on their own terms and refuses anything else; switched off on their own
+  (`THINGS_IN_GAME`) until their sitting.
   Phase 6 (owner approved 13 Dec 2026): a made wall or floor has a new GUID of its own, a covering's catalogue GUID
   and never an object's, clash-checked against every covering and object GUID in the game and Downloads, recorded,
   and gone again with Undo (see "Mods the tracker makes").
@@ -166,6 +169,17 @@ heading.
 - **Lots as Sims2Packs** (Phase 6 extra): `lots_sims2pack` writes only to the tracker's outgoing folder, but another
   player installs what it makes, so it's refused while Put in the lot bin is (`LOTS_IN_GAME`, and `ROOMS_IN_GAME`
   for a lot with walls or floors). It packs exactly the bytes Put would write.
+- **Doors, windows and things** (Phase 6 stage 4, `studio/lotthings.py`, research r16 Q5, r18): copied whole from a
+  shipped bin lot (`<pack>/TSData/Res/UserData/LotCatalog/cx_*.package`) into the made lot: each object's state
+  record (XOBJ, or XMTO for a door's second part), its OBJT, an objt entry by GUID, an ObjM pair and slot, and its
+  tiles in array 0xC. `offers` lists only objects whose thread runs only their own code and names only their own
+  set (its frames and the object ids after them), not in a slot, one tile each, with a model: doors (two parts, data field 13 = 4), windows (one, 164) and one-tile things. The copy gets new ids
+  after the lot's highest, new slots (0x0000FFFF; ObjM's table is indexed id - 1), the room from array 9, the height
+  from array 1, and the direction's turn on its place and on a door part's offset; its data fields are padded to the
+  lot's version (`VERSION_FIELDS`, never newer into older, `fits`). A door or window must have a wall on its tile's
+  edge behind it (`WALL_EDGE`). `strip_things` is the checker's side: it reads each copied thing back, checks it
+  against the rules above and the lot's own records, and hands the rest to `check_built` without them. Only base-game
+  templates (version 171) take base-game lots' things so far; the sitting (S10) checks doors cut their walls.
 - **The Lot maker's 3D view** (`/api/studio/lots/view`): the made lot's records read as Scene reads a placed lot's
   (`lot_floor_parts`, `lot_wall_parts`) on a flat lawn, drawn by S3View with a frame sized to the lot. S3View's tilt
   looks down for values below 0. Roofs (`lot_view_roofs`, `roof_faces`) are the Lot maker's own drawing of the ROOF

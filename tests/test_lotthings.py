@@ -1,0 +1,309 @@
+"""(Phase 6 stage 4) studio/lotthings.py: doors, windows and one-tile things copied from a bin lot into a made lot, on
+made-up records laid out as the game's (research r16 Q5, r18): what a bin lot offers, the copy, and the checker's
+own reading of it."""
+import struct
+import unittest
+
+import helpers  # noqa: F401  (puts the repo on the path)
+import test_lots as tl
+from studio import cc_check, dbpf_write, lots, lotthings as lt, lotwalls as lw
+
+G = 0xFFFFFFFF
+DOOR, DOOR2, WINDOW, THING = 0x6C77520E, 0xEC77520D, 0x2BEC2730, 0x6C516C66
+
+
+def objm(version, pairs, size=None):
+    size = size if size is not None else max([p[0] for p in pairs] + [1])
+    table = [0] * size
+    for i, d in pairs:
+        table[i - 1] = 0x10000 | d
+    return (bytes(64) + struct.pack("<II", 0, version) + b"MjbO" + struct.pack("<I", len(pairs))
+            + b"".join(struct.pack("<II", *p) for p in pairs) + struct.pack("<I", size) + struct.pack("<%dI" % size, *table)
+            + struct.pack("<I", len(pairs)) + bytes(13))
+
+
+def objt(entries):
+    return (bytes(64) + b"tjbo" + struct.pack("<II", 78, 0)
+            + b"".join(struct.pack("<I", g) + bytes(range(20)) + struct.pack("<HH", i, 0) + bytes([len(n)]) + n + struct.pack("<II", 5, g ^ 1)
+                       for g, i, n in entries) + bytes(4))
+
+
+def obj_record(model, x, y, z=0.0, q=(0.0, 0.0, 0.0, 1.0)):
+    """An OBJT record: a cObject block with no materials, its place, no nodes, then the place again (an animated
+    thing's second copy)."""
+    place = struct.pack("<7f", x, y, z, *q)
+    return (bytes(64) + struct.pack("<II", lt.T_OBJECT, 18) + b"\x07cObject" + bytes([len(model)]) + model
+            + struct.pack("<III", 0, 0, 0) + place + struct.pack("<I", 0) + struct.pack("<10I", 0, 0, 1, 0, 0, 0, 0, 0, 0, 0) + place)
+
+
+def state(oid, lead, x, y, defi, direction=2, walls=0, room=0, level=0, version=173, xmto=False, frame_lead=None, extra=(), ends=()):
+    """A state record: header, no attributes, temps, the data fields, a thread of one frame (the object's own code),
+    then the ids after the frames (ends)."""
+    nf = lt.fields_of(version)
+    data = [0] * nf
+    data[lt.F_DIRECTION], data[lt.F_ID], data[lt.F_LEAD], data[lt.F_WALLS], data[lt.F_ROOM], data[lt.F_SLOT] = direction, oid, lead, walls, room, -1
+    for k, v in extra:
+        data[k] = v
+    head = bytes(64) + bytes(16) + struct.pack("<ffihfih", y, x, level + 1, 1, 0.0, -1, 0) + (bytes(4) if version > 214 else b"")
+    fl = oid if frame_lead is None else frame_lead
+    frame = struct.pack("<hhhHhh", fl, 0x2007, 6, 1, oid, oid) + struct.pack("<h", 0) + struct.pack("<hhh", 0, 0, defi)
+    thread = bytes(22) + struct.pack("<hhhh", 1, 0, 0, 0) + frame + struct.pack("<II", 3, len(ends)) + struct.pack("<%dI" % len(ends), *ends)
+    rec = head + struct.pack("<hh", 0, 0) + bytes(16) + struct.pack("<%dh" % nf, *data) + bytes(16) + thread + struct.pack("<h", -101) + struct.pack("<hI", 0, 0)
+    if xmto:
+        rec += struct.pack("<6ih", 0, 1, 0, 0, 1, 0, lead)
+    return rec
+
+
+def with_objects(parts, version, objects, defs):
+    """A made-up template's parts with real object lists: objects [(id, def index, (type, state bytes), OBJT bytes,
+    (x, y))], defs [(guid, index, name)]. The template's own object 7 (at tile 0, 5) is kept."""
+    out = [p for p in parts if p[0] not in (lt.T_OBJM, lt.T_OBJT, lt.T_ARRAY) or p[0] == lt.T_ARRAY and p[2] != 0xC]
+    pairs = [(7, 0)] + [(o[0], o[1]) for o in objects]
+    out.append((lt.T_OBJM, G, 1, 0, objm(version, pairs)))
+    out.append((lt.T_OBJT, G, 0, 0, objt([(0x11111111, 0, b"Mailbox")] + defs)))
+    arr = lw.read_array(next(p[4] for p in parts if p[0] == lt.T_ARRAY and p[2] == 0xC))
+    for oid, _, (t, s), o, (x, y) in objects:
+        out += [(t, G, oid, 0, s), (lt.T_OBJECT, G, oid, 0, o)]
+        c = x * arr["h"] + y
+        k, = struct.unpack_from("<I", arr["cells"][c])
+        arr["cells"][c] = struct.pack("<I", k + 1) + arr["cells"][c][4:] + struct.pack("<I", oid)
+    out.append((lt.T_ARRAY, G, 0xC, 0, lw.array_bytes(arr)))
+    return out
+
+
+def bin_lot(version=173):
+    """A made-up shipped bin lot: a two-part door (20 and 21, walls 4), a window (30, walls 164), a fridge (40) and
+    things it mustn't offer: one whose thread names another object (41), one in a slot (42), one on two tiles (43),
+    one with no model (44), one whose thread ends naming another object (45)."""
+    T = lambda d: (lt.T_XOBJ, d)
+    objs = [(20, 1, T(state(20, 20, 13.5, 12.5, 1, 2, 4, version=version)), obj_record(b"doorvalue", 13.5, 12.5), (13, 12)),
+            (21, 2, (lt.T_XMTO, state(21, 20, 13.5, 11.5, 2, 2, 4, version=version, xmto=True)), obj_record(b"doorvalue", 13.5, 11.5), (13, 11)),
+            (30, 3, T(state(30, 30, 20.5, 14.5, 3, 6, 164, version=version)), obj_record(b"windowdoublehung", 20.5, 14.5), (20, 14)),
+            (40, 4, T(state(40, 40, 22.5, 22.5, 4, 0, version=version, ends=(40,))), obj_record(b"fridgecheap", 22.5, 22.5), (22, 22)),
+            (41, 4, T(state(41, 41, 23.5, 22.5, 4, 0, version=version, frame_lead=99)), obj_record(b"fridgecheap", 23.5, 22.5), (23, 22)),
+            (42, 4, T(state(42, 42, 24.5, 22.5, 4, 0, version=version, extra=((lt.F_CONTAINER, 40),))), obj_record(b"fridgecheap", 24.5, 22.5), (24, 22)),
+            (43, 4, T(state(43, 43, 25.5, 22.5, 4, 0, version=version)), obj_record(b"fridgecheap", 25.5, 22.5), (25, 22)),
+            (44, 4, T(state(44, 44, 26.5, 22.5, 4, 0, version=version)), obj_record(b"", 26.5, 22.5), (26, 22)),
+            (45, 4, T(state(45, 45, 27.5, 22.5, 4, 0, version=version, ends=(40,))), obj_record(b"fridgecheap", 27.5, 22.5), (27, 22))]
+    parts = with_objects(tl.built_template(), version, objs, [(DOOR, 1, b""), (DOOR2, 2, b""), (WINDOW, 3, b""), (THING, 4, b"Fridge")])
+    arr = lw.read_array(next(p[4] for p in parts if p[0] == lt.T_ARRAY and p[2] == 0xC))   # (43 on a second tile)
+    c = 25 * arr["h"] + 23
+    arr["cells"][c] = struct.pack("<II", 1, 43)
+    return [p for p in parts if not (p[0] == lt.T_ARRAY and p[2] == 0xC)] + [(lt.T_ARRAY, G, 0xC, 0, lw.array_bytes(arr))]
+
+
+def template(version=171):
+    """The made lot's template: built_template with its own object 7 and a definitions list."""
+    return with_objects(tl.built_template(), version, [], [])
+
+
+def room_lot(version=171):
+    """The template with one room (12-16 by 12-16) built on it, and that template."""
+    src = template(version)
+    walls = [(a, b, "2cd905d3", "2cd905d3") for a, b in lw.room_walls(12, 12, 16, 16)]
+    floors = {(x, y): "8d5b8978" for x in range(12, 16) for y in range(12, 16)}
+    return [tuple(r) for r in lw.built_lot(src, "Things", "", walls, floors)["resources"]], src
+
+
+def place(lot, src_lot, things):
+    return lt.place_things(lot, [dict({"src": src_lot, "level": 0}, **t) for t in things])
+
+
+# (a door on the room's low-y wall at (13, 12) facing 2: its wall on the tile's low-y edge, the part outside at
+# (13, 11); a window on the high-y wall at (14, 15) facing 6; the fridge in the room at (12, 13) facing 0)
+THINGS = [{"lead": 20, "x": 13, "y": 12, "direction": 2}, {"lead": 30, "x": 14, "y": 15, "direction": 6},
+          {"lead": 40, "x": 12, "y": 13, "direction": 0}]
+
+
+class Offers(unittest.TestCase):
+    def test_what_a_bin_lot_offers(self):
+        got = lt.offers(bin_lot())
+        self.assertEqual({k: (v["kind"], v["ids"], v["model"], v["guid"], v["version"]) for k, v in got.items()},
+                         {20: ("door", [20, 21], "doorvalue", DOOR, 173), 30: ("window", [30], "windowdoublehung", WINDOW, 173),
+                          40: ("thing", [40], "fridgecheap", THING, 173)})
+
+    def test_versions(self):
+        self.assertEqual([lt.fields_of(v) for v in (171, 173, 177, 178, 190, 197, 213, 214, 216)], [88, 88, 88, 98, 103, 108, 113, 114, 114])
+        self.assertTrue(lt.fits(173, 171))       # (the same 88 fields)
+        self.assertTrue(lt.fits(173, 216))       # (padded up)
+        self.assertFalse(lt.fits(190, 177))      # (never into fewer fields)
+        self.assertFalse(lt.fits(215, 214))      # (never from above 214 to below)
+
+    def test_state_records_read_as_the_game_lays_them_out(self):
+        d = state(20, 20, 13.5, 12.5, 1, 2, 4)
+        st = lt.read_state(d, 173)
+        self.assertEqual((lt.field(d, st, lt.F_ID), lt.field(d, st, lt.F_WALLS), len(st["frames"]), st["marker"]),
+                         (20, 4, 1, len(d) - 8))
+        d = state(20, 20, 13.5, 12.5, 1, version=216)
+        self.assertEqual(lt.field(d, lt.read_state(d, 216), lt.F_ID), 20)
+        for bad in (d[:-8], d.replace(struct.pack("<II", 3, 0), struct.pack("<II", 4, 0))):
+            with self.assertRaises(lt.Bad):
+                lt.read_state(bad, 216)
+
+
+class Copy(unittest.TestCase):
+    def test_a_door_a_window_and_a_fridge(self):
+        lot, src = room_lot()
+        out = place(lot, bin_lot(), THINGS)
+        om = lt.read_objm(next(r[4] for r in out if r[0] == lt.T_OBJM and r[2] == 1))
+        self.assertEqual(om["pairs"], [(7, 0), (8, 1), (9, 2), (10, 3), (11, 4)])   # (new ids after the template's, new definitions)
+        self.assertEqual(om["table"][7:11], [lt.NEW_SLOT] * 4)
+        self.assertEqual(om["table"][6], 0x10000)
+        ot = lt.read_objt(next(r[4] for r in out if r[0] == lt.T_OBJT))
+        self.assertEqual([(g, i) for g, i, _ in ot["entries"]], [(0x11111111, 0), (DOOR, 1), (DOOR2, 2), (WINDOW, 3), (THING, 4)])
+        self.assertEqual(ot["entries"][4][2][28:35], b"\x06Fridge")   # (the entry as the bin lot had it)
+        new = {(r[0], r[2]): r[4] for r in out[len(lot):]}
+        self.assertEqual(sorted(new), sorted([(lt.T_XOBJ, 8), (lt.T_XMTO, 9), (lt.T_XOBJ, 10), (lt.T_XOBJ, 11)] + [(lt.T_OBJECT, i) for i in (8, 9, 10, 11)]))
+        want = {8: (2, 8, 8, 1, (12.5, 13.5)), 9: (2, 9, 8, 0, (11.5, 13.5)), 10: (6, 10, 10, 1, (15.5, 14.5)), 11: (0, 11, 11, 1, (13.5, 12.5))}
+        for i, (direction, me, lead, room, yx) in want.items():
+            d = next(v for (t, k), v in new.items() if k == i and t in lt.STATES)
+            st = lt.read_state(d, 171)
+            with self.subTest(thing=i):
+                self.assertEqual([lt.field(d, st, k) for k in (lt.F_DIRECTION, lt.F_ID, lt.F_LEAD, lt.F_ROOM)], [direction, me, lead, room])
+                self.assertEqual(struct.unpack_from("<ffi", d, 80), yx + (1,))
+                self.assertEqual([(f["lead"], struct.unpack_from("<hh", d, f["ids_at"]), struct.unpack_from("<h", d, f["defi_at"])[0]) for f in st["frames"]],
+                                 [(i, (i, i), dict(om["pairs"])[i])])
+                o = new[(lt.T_OBJECT, i)]
+                for at in lt.object_places(o):
+                    self.assertEqual(struct.unpack_from("<7f", o, at), tuple(struct.unpack("<7f", struct.pack("<7f", yx[1], yx[0], 0.0, *lt.turn_quat(direction)))))
+        self.assertEqual(struct.unpack_from("<h", new[(lt.T_XMTO, 9)], len(new[(lt.T_XMTO, 9)]) - 2)[0], 8)   # (the part's lead, at its end)
+        d = new[(lt.T_XOBJ, 11)]
+        st = lt.read_state(d, 171)
+        self.assertEqual((st["ends"], struct.unpack_from("<I", d, st["ends_at"])[0]), (1, 11))   # (the fridge's own id after its frames, renumbered)
+        cells = lw.read_array(next(r[4] for r in out if r[0] == lt.T_ARRAY and r[2] == 0xC))
+        listed = {i: (i // cells["h"], i % cells["h"]) for i, c in enumerate(cells["cells"]) if c[:4] != bytes(4)}
+        self.assertEqual({tuple(struct.unpack_from("<%dI" % struct.unpack_from("<I", cells["cells"][i])[0], cells["cells"][i], 4)): xy for i, xy in listed.items()},
+                         {(7,): (0, 5), (8,): (13, 12), (9,): (13, 11), (10,): (14, 15), (11,): (12, 13)})
+        self.assertEqual(place(lot, bin_lot(), []), lot)
+
+    def test_turned(self):
+        """The door turned to the room's low-x wall: its part's offset turns with it."""
+        lot, _ = room_lot()
+        out = place(lot, bin_lot(), [{"lead": 20, "x": 12, "y": 14, "direction": 4}])
+        part = next(r[4] for r in out if r[0] == lt.T_XMTO)
+        self.assertEqual(struct.unpack_from("<ff", part, 80), (14.5, 11.5))   # (y, x: one tile across the wall, at x 11)
+
+    def test_into_a_newer_lot(self):
+        """A record from a version-173 lot into a version-216 one: padded to 114 fields with the header's f32 added."""
+        lot, _ = room_lot(216)
+        out = place(lot, bin_lot(173), [{"lead": 40, "x": 12, "y": 13, "direction": 0}])
+        d = next(r[4] for r in out if r[0] == lt.T_XOBJ)
+        st = lt.read_state(d, 216)
+        self.assertEqual((st["nf"], lt.field(d, st, lt.F_ID), len(d)), (114, 8, len(state(40, 40, 0, 0, 4, ends=(40,))) + 4 + 2 * 26))
+        with self.assertRaises(lt.Bad):
+            place(room_lot(171)[0], bin_lot(190), [{"lead": 40, "x": 12, "y": 13, "direction": 0}])
+
+    def test_refused(self):
+        lot, _ = room_lot()
+        src = bin_lot()
+        for why, things in (("isn't one", [{"lead": 41, "x": 12, "y": 13, "direction": 0}]),
+                            ("isn't one", [{"lead": 21, "x": 12, "y": 13, "direction": 0}]),
+                            ("isn't on a wall", [{"lead": 20, "x": 14, "y": 14, "direction": 2}]),
+                            ("isn't on a wall", [{"lead": 30, "x": 14, "y": 15, "direction": 2}]),
+                            ("another thing takes", [THINGS[2], dict(THINGS[2])]),
+                            ("already has something", [{"lead": 40, "x": 0, "y": 5, "direction": 0}]),
+                            ("off the lot", [{"lead": 40, "x": 45, "y": 5, "direction": 0}]),
+                            ("faces a way", [{"lead": 40, "x": 12, "y": 13, "direction": 3}])):
+            with self.subTest(why=why), self.assertRaisesRegex(lt.Bad, why):
+                place(lot, src, things)
+        with self.assertRaisesRegex(lt.Bad, "at most"):
+            place(lot, src, [THINGS[2]] * (lt.MAX_THINGS + 1))
+
+
+class Checked(unittest.TestCase):
+    """The lot checker reads the things on their own terms (strip_things) and checks the rest as before."""
+
+    def lot(self):
+        lot, src = room_lot()
+        return place(lot, bin_lot(), THINGS), src
+
+    def test_a_lot_with_things_passes(self):
+        out, src = self.lot()
+        rep = cc_check.check_lot(dbpf_write.package_bytes(out), src)
+        self.assertTrue(rep.ok, rep.problems)
+        self.assertEqual(sum(r["kind"] == "THING" for r in rep.resources), 8)
+        lot, _ = room_lot()
+        self.assertTrue(cc_check.check_lot(dbpf_write.package_bytes(lot), src).ok)   # (none: as before)
+
+    def test_changed_things_are_refused(self):
+        def edit(fn, t=None, i=None):
+            out, src = self.lot()
+            res = []
+            for r in out:
+                if (t is None or r[0] == t) and (i is None or r[2] == i):
+                    r = r[:4] + (fn(bytearray(r[4])),)
+                res.append(r)
+            return cc_check.check_lot(dbpf_write.package_bytes(res), src)
+
+        def field_to(k, v):
+            def fn(b):
+                st = lt.read_state(bytes(b), 171)
+                struct.pack_into("<h", b, st["data"] + 2 * k, v)
+                return bytes(b)
+            return fn
+
+        def frame_lead(b):
+            st = lt.read_state(bytes(b), 171)
+            struct.pack_into("<h", b, st["frames"][0]["at"], 7)
+            return bytes(b)
+
+        def end_id(b):
+            st = lt.read_state(bytes(b), 171)
+            struct.pack_into("<I", b, st["ends_at"], 7)
+            return bytes(b)
+
+        def frame_id(b):
+            st = lt.read_state(bytes(b), 171)
+            struct.pack_into("<h", b, st["frames"][0]["ids_at"] + 2, 7)
+            return bytes(b)
+
+        def moved(b):
+            struct.pack_into("<f", b, 84, 13.25)
+            return bytes(b)
+
+        def turned(b):
+            at, _ = lt.object_places(bytes(b))
+            struct.pack_into("<4f", b, at + 12, *lt.turn_quat(4))
+            return bytes(b)
+
+        def slot(b):
+            m = lt.read_objm(bytes(b))
+            m["table"][10] = 0
+            return lt.objm_bytes(m)
+
+        def unlisted(b):
+            a = lw.read_array(bytes(b))
+            a["cells"][12 * a["h"] + 13] = bytes(4)
+            return lw.array_bytes(a)
+        for why, got in (("room", edit(field_to(lt.F_ROOM, 3), lt.T_XOBJ, 11)),
+                         ("name itself", edit(field_to(lt.F_ID, 9), lt.T_XOBJ, 11)),
+                         ("beside its lead", edit(field_to(lt.F_LEAD, 10), lt.T_XOBJ, 11)),
+                         ("thread", edit(frame_lead, lt.T_XOBJ, 11)),
+                         ("middle of a tile", edit(moved, lt.T_XOBJ, 11)),
+                         ("face", edit(turned, lt.T_OBJECT, 11)),
+                         ("slot", edit(slot, lt.T_OBJM, 1)),
+                         ("object list", edit(unlisted, lt.T_ARRAY, 0xC)),
+                         ("outside it", edit(end_id, lt.T_XOBJ, 11)),
+                         ("outside it", edit(frame_id, lt.T_XOBJ, 11))):
+            with self.subTest(why=why):
+                self.assertFalse(got.ok)
+                self.assertIn(why, got.problems[0])
+
+    def test_a_window_off_its_wall_is_refused(self):
+        lot, src = room_lot()
+        out = place(lot, bin_lot(), [{"lead": 40, "x": 13, "y": 13, "direction": 0}])
+        res = []
+        for r in out:   # (the fridge made out to be a window: field 13 164, in the room's middle)
+            if r[0] == lt.T_XOBJ and r[2] == 8:
+                b = bytearray(r[4])
+                st = lt.read_state(r[4], 171)
+                struct.pack_into("<h", b, st["data"] + 2 * lt.F_WALLS, 164)
+                r = r[:4] + (bytes(b),)
+            res.append(r)
+        got = cc_check.check_lot(dbpf_write.package_bytes(res), src)
+        self.assertFalse(got.ok)
+        self.assertIn("isn't on a wall", got.problems[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

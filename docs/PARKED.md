@@ -40,6 +40,9 @@ Everything waiting here went out in 7.84 to 7.98 (16 Dec 2026).
   a sitting settles what moving in charges)
 - Save as a Sims2Pack: a lot from the Lot maker for a friend without the tracker, installed with the Clean Installer.
   (Phase 6 extra; switched off with Put in the lot bin until its sitting)
+- Things in the Lot maker: doors, windows and one-tile furniture from your game's own ready-made lots. Click by a wall
+  for a door or window, or on a tile for a thing, and press R to turn it. The walk check counts the doors. (Phase 6
+  stage 4; switched off until its sitting)
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

@@ -1258,8 +1258,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   which takes a few minutes the first time. Its roofs are drawn by the tracker, so
   their slope and eaves may differ a little from the game's, and so do they when
   Use in a scene makes the lot a scene's set. The walk check
-  only knows about doors and stairs once the Lot maker can place them, so until
-  then it says which rooms still need one.
+  counts the Lot maker's own doors; stairs still go in with the game's Build mode.
+  Doors, windows and things come from your game's own ready-made lots, only those
+  on one tile, and only from lots no newer than the lot being made. They wait for
+  a test in the game before they can go in the lot bin.
   The build cost uses build mode's full prices for walls, wallpaper and floors;
   it may differ a little from the game's own total, and what moving in charges
   hasn't been checked in the game yet. Save as a Sims2Pack waits for the same
