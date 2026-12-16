@@ -2240,7 +2240,7 @@ class Handler(BaseHTTPRequestHandler):
         files in its program folder ({"install": None} if there's no install)."""
         if hood is not None:
             hood_dir = self.watcher.hood_path(hood)
-            location = os.path.dirname(os.path.dirname(hood_dir)) if hood_dir else None
+            location = discovery.user_dir_of(hood_dir) if hood_dir else None
         install = face3d.install_for(location)
         if not install:
             return {"install": None, "fix": None, "links": gamemods.LINKS}

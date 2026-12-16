@@ -60,6 +60,21 @@ class DeepSearch(TempCase):
             self.assertEqual(discovery.windows_downloads(), r"D:\Moved\Downloads")
 
 
+    def test_no_app_code_builds_those_folders_by_hand(self):
+        """(16 Dec, Phase 5's D4 follow-ups) a Downloads folder or a neighbourhood's user folder is always got from
+        downloads_of / user_dir_of, so the rule lives in one place."""
+        import re
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        by_hand = re.compile(r'os\.path\.join\([^()]*,\s*"Downloads"\)|os\.path\.dirname\(os\.path\.dirname\(hood_dir\)\)')
+        found = []
+        for sub in ("", "studio"):
+            for name in sorted(os.listdir(os.path.join(here, sub))):
+                if name.endswith(".py") and name != "discovery.py":
+                    with open(os.path.join(here, sub, name), encoding="utf-8") as f:
+                        found += [f"{sub}/{name}:{i}" for i, line in enumerate(f, 1) if by_hand.search(line)]
+        self.assertEqual(found, [])
+
+
 class LiveLinkStatus(TempCase):
     def test_status_says_whether_the_script_is_in_and_up_to_date(self):
         user = os.path.join(self.tmp, "Docs", "The Sims 2 Legacy")
