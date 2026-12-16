@@ -3843,6 +3843,7 @@
         box.innerHTML = stabCrashHtml({last: c, crashes: [c]}, false);
         ok(/on Pleasant <Lane> while the Goth household was played/.test(box.textContent) && !box.querySelector("lane"), "where the game was, from the Live link, as text");
         ok(/The Save check found 2 things worth a look/.test(box.textContent) && box.querySelector(`[data-stab-hood="${current}"]`), "the Save check's count, with the way there");
+        eq(!!box.querySelector("[data-stab-lot]"), !!window.Studio?.lots, "Check the lot in Lot check only with Studio on (Phase 7)");
         await until(() => box.querySelector("[data-stab-bk]"), "the backup from before the crash");
         eq(box.querySelector("[data-stab-bk]").dataset.backup, "before", "the newest backup made before the crash");
         box.innerHTML = stabCrashHtml({last: c, crashes: [c]}, false);

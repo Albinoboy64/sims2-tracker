@@ -6459,6 +6459,8 @@ function stabCrashHtml(s, running) {
   if (hood) {   // (Phase 5, P2) what the Save check found there; (P1) the backup from before the crash, once looked up
     const n = hoodProblemCount(hood.id);
     html += `<p>${n ? `The Save check found ${n === 1 ? "1 thing" : `${n} things`} worth a look in ${esc(hood.name)}. ` : ""}<button class="btn small" type="button" data-stab-hood="${esc(hood.id)}">Open the Save check for ${esc(hood.name)}</button></p>`;
+    const lot = c.lot || c.visit?.lot;   // (Phase 7, awareness map) the lot it crashed on, in the Lot maker's Lot check
+    if (lot && window.Studio?.lots) html += `<p><button class="btn small" type="button" data-stab-lot="${esc(hood.id)}" data-lot="${esc(lot)}" title="Missing content, busy lots and crashes on each lot">Check ${esc(lot)} in Lot check</button></p>`;
     if (!running && c.t) html += `<p id="stabBk">${stabBkHtml(hood, c.t)}</p>`;
   }
   html += `<details class="stab-more"><summary>Details from the report</summary><dl class="stab-dl">`
@@ -6551,6 +6553,8 @@ $("#ccBody").addEventListener("click", async e => {
   if (e.target.closest("[data-stab-aside]") && ccStab?.last?.added) return ccAside(ccStab.last.added.files, `Arrived the day before the crash ${stabDay(ccStab.last.t)}`);
   const stabHood = e.target.closest("[data-stab-hood]");
   if (stabHood) { closeCc(); await select(stabHood.dataset.stabHood); if (data) openPanel({kind: "health"}); return; }
+  const stabLot = e.target.closest("[data-stab-lot]");   // (Phase 7) the crash's lot in the Lot maker's Lot check
+  if (stabLot) { closeCc(); await select(stabLot.dataset.stabLot); if (data) window.Studio?.lots({lot: {name: stabLot.dataset.lot}, check: true}); return; }
   const stabBkBtn = e.target.closest("[data-stab-bk]");
   if (stabBkBtn) { const d = stabBkBtn.dataset; closeCc(); return openPanel({kind: "versions", home: d.stabBk, openBk: d.key, focus: d.key, focusBk: d.backup,
                                                                             then: {verAct: "restore", key: d.key, backup: d.backup}}); }
@@ -7050,7 +7054,10 @@ function renderMapSide() {
     + `<h3>${atLatest() ? "Living here now" : "Living here then"}</h3>`
     + (homes.length ? homes.map(h => `<button class="pick" data-family="${h[0]}"><b>The ${esc(h[1] || "")} household</b></button>`
         + h[2].map(gd => whoButton(gd, atLatest() ? null : st.stamp, story?.ages)).join("")).join("") : `<p class="hint">Nobody${atLatest() ? "" : " lived here then"}.</p>`)
-    + `<div id="mapStory">${atLatest() ? `<p class="hint">Loading the lot's history…</p>` : `<p class="hint">Move the slider to the latest step to see this lot's whole history.</p><button class="btn small" data-map-now>Go to now</button>`}</div>`;
+    + `<div id="mapStory">${atLatest() ? `<p class="hint">Loading the lot's history…</p>` : `<p class="hint">Move the slider to the latest step to see this lot's whole history.</p><button class="btn small" data-map-now>Go to now</button>`}</div>`
+    // (Phase 7, awareness map) the Lot maker's Lot check and Lot history for this lot (Studio; the main area's lots)
+    + (window.Studio?.lots && MAP.area === "main" && st.lots[l.id] ? `<p class="map-lot-tools"><button class="btn small" type="button" data-map-lotcheck="${l.id}" title="Missing content, rooms out of reach, crashes">Check this lot</button>`
+      + ` <button class="btn small" type="button" data-map-lothist="${l.id}" title="Things added and taken away across your backups, in 3D">Lot history</button></p>` : "");
   lotPicture(l.id, st.stamp);
   if (atLatest() || !story) loadLotStory(l.id);
 }
@@ -7107,6 +7114,12 @@ $("#mapSide").addEventListener("click", e => {
   const pick = t.closest("[data-pick]"); if (pick) return selectLot(+pick.dataset.pick);
   if (t.closest("[data-map-back]")) { MAP.sel = null; drawLots(); return renderMapSide(); }
   if (t.closest("[data-map-now]")) return goTime(MAP.states.length - 1);
+  const lt = t.closest("[data-map-lotcheck], [data-map-lothist]");
+  if (lt) {   // (Phase 7) in the Lot maker, over the map
+    const id = +(lt.dataset.mapLotcheck ?? lt.dataset.mapLothist), l = MAP.geo[MAP.area]?.lots?.find(x => x.id === id);
+    const name = curState().lots[id]?.[0] || l?.name || "";
+    return window.Studio?.lots({hood: MAP.hood, lot: {id, name}, check: true, history: !!lt.dataset.mapLothist});
+  }
   const sb = t.closest("[data-strip]");
   if (sb) {
     const img = $("#mapLotPic"), p = (MAP.pics[MAP.sel] || []).find(x => x.from === sb.dataset.strip);

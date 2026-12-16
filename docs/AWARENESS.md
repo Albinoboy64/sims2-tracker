@@ -7,6 +7,12 @@ of the app knows that another could use. Links players wouldn't see are built; l
 the layout step, to be agreed with the owner first (part 3c). Parts 4 and 5 describe the change notice and the shared
 Downloads reading.
 
+**Phase 7 (16 Dec 2026)** ran the map again with everything added since: Phase 4b (photo likeness, Find online, custom
+skins and hairstyles), Phase 4c (the one gate, the memory gauge, check before play, Report a problem), Phase 5's own
+additions (Today's health card, sharing) and Phase 6 (the Lot maker and its extras). Eight parts were added and the
+Lot maker's placeholder row and column filled in; the codes under the table (E32-E45, V1-V2, N8-N16) say what was
+found and what was built.
+
 How often a player needs each control is judged from the journeys in part 2. The app keeps no usage data and none is
 added. **O** = most play sessions, **S** = now and then (a new save, a problem, a project), **R** = rarely (setting
 up, once per game copy, or a one-off).
@@ -177,7 +183,7 @@ below).
 
 ### 3a. The parts
 
-Save side: SR, TD, LV, TL, PL, RO, LC, FT, AL. The checks: SC, DC, KM, ST, VB, MI. Live and the phone: LL, PH. Studio: FB, SN, PS, SS, MG, SO, CV, MV, VE. Planned: LM (the Lot maker, Phase 6; added 13 Dec when the plan changed).
+Save side: SR, TD, LV, TL, PL, RO, LC, FT, AL. The checks: SC, DC, KM, ST, VB, MI. Live and the phone: LL, PH. Studio: FB, SN, PS, SS, MG, SO, CV, MV, VE. Lots (Phase 6): LM, LK, LH, SP, FH. Added in Phase 7: FO, GA, RP, SH.
 
 - **SR** Save reader
 - **TD** Today
@@ -205,45 +211,64 @@ Save side: SR, TD, LV, TL, PL, RO, LC, FT, AL. The checks: SC, DC, KM, ST, VB, M
 - **CV** Copy from video
 - **MV** Music videos
 - **VE** Video editor
-- **LM** Lot maker and its extras (planned, Phase 6)
+- **LM** Lot maker (the builder, from a floor plan, a real building or photos, things, kept and shared lots)
+- **LK** Lot check (Phase 6 extra)
+- **LH** Lot history (Phase 6 extra)
+- **SP** Sims2Pack (lots, saved Sims and made items for a friend without the tracker)
+- **FH** A family and their home (Phase 6 extra)
+- **FO** Find online (Phase 4b: hair, clothes and glasses from Mod The Sims for a photo Sim)
+- **GA** The one gate and the memory gauge (Phase 4c, with the check before play)
+- **RP** Report a problem (Phase 4c, with Send this crash)
+- **SH** Sharing (a file for a friend with the tracker: photo Sims, scenes, videos, made items, lots)
 
 ### 3b. The map
 
 A row is the part that knows something; a column is the part that could use it. Each cell has one or more outcomes:
 **B** built now (no change players see), **E** built earlier, **P** proposed for the layout step (players would see
-it), **N** no use, with the reason. The codes are explained under the table.
+it; all agreed and built in Phase 5), **V** built in Phase 7 (players see it), **N** no use, with the reason. The
+codes are explained under the table.
 
-| knows ↓ / could use → | SR | TD | LV | TL | PL | RO | LC | FT | AL | SC | DC | KM | ST | VB | MI | LL | PH | FB | SN | PS | SS | MG | SO | CV | MV | VE | LM |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| **SR** | · | B5 | E24 | E24 | E24 | E24 | E24 | E24 | E24 | N1 | N1 | N1 | N1 | B5 | N1 | N1 | E21 | E1 | E22 | E1 | N1 | N1 | N1 | N1 | N1 | N1 | L6 |
-| **TD** | N2 | · | N2 | N2 | N2 | N2 | N2 | N2 | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | P12 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | L6 |
-| **LV** | N2 | N2 | · | N2 | N2 | N2 | N2 | N2 | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N5 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | L6 |
-| **TL** | N2 | N2 | N2 | · | N2 | N2 | N2 | N2 | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | E21 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | P3 | L6 |
-| **PL** | N2 | E18 | E18 | N2 | · | E18 | N2 | N2 | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N5 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | L6 |
-| **RO** | N2 | E24 | N2 | N2 | N2 | · | N2 | N2 | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | E21 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | L6 |
-| **LC** | N2 | N2 | N2 | N2 | N2 | N2 | · | E20 | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N5 | N1 | E20 | N1 | N1 | N1 | N1 | N1 | N1 | P3 | L6 |
-| **FT** | N2 | N2 | N2 | N2 | N2 | N2 | E20 | · | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N5 | E31 | P4 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | L6 |
-| **AL** | N2 | N2 | N2 | E19 | N2 | N2 | N2 | E19 | · | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N5 | N1 | P13 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | L6 |
-| **SC** | N1 | N1 | E3 | N1 | N1 | N1 | E25 | N1 | N1 | · | B1 E3b | N6 | B1 E3b | N6 | N6 | N1 | N5 | B1 P16 | N3 | N3 | B1 | B1 | N3 | N3 | N3 | N3 | L6 |
-| **DC** | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | B1 | · | N6 | B1 E4 | E12 | E5 | N1 | N5 | B1 | B3 | B3 | B1 | B1 | N3 | N3 | N3 | N3 | L6 |
-| **KM** | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N6 | E5 | · | E5 | N6 | N6 | N1 | N5 | N3 | N3 | N3 | N3 | P6 | N3 | N3 | N3 | N3 | L6 |
-| **ST** | N1 | E2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | B1 P2 | B1 E4 E16b | N6 | · | P1 | N6 | N1 | N5 | B1 | N3 | N3 | B1 E16b | B1 E16b | E16 | N3 | N3 | N3 | L6 |
-| **VB** | N1 | E27 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | E27 | N6 | N6 | N6 | · | N6 | N1 | P17 | N3 | P14 | N3 | N3 | N3 | N3 | N3 | N3 | N3 | L6 |
-| **MI** | N1 | N1 | E28 | N1 | N1 | N1 | N1 | N1 | N1 | B4 | B4 | B4 | B4 | E12 | · | N1 | N5 | B4 | N3 | N3 | N3 | N3 | N3 | N3 | N3 | N3 | L6 |
-| **LL** | N1 | B6 | E18 | N1 | E18 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | P15 | E12 | N1 | · | P11 | N1 | E6 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | L6 |
-| **PH** | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | · | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | L6 |
-| **FB** | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | B1 | B1 | N3 | B1 | N3 | N3 | N1 | N5 | · | E7 | N4 | B1 | B1 | N4 | N4 | N4 | E14 | L6 |
-| **SN** | N1 | P5 | N1 | N1 | N1 | N1 | N1 | N1 | E29 | N3 | N3 | N3 | N3 | E15 | N3 | N1 | N5 | N4 | · | N4 | N4 | N4 | N4 | E30 | N4 | E14 | L6 |
-| **PS** | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N3 | P8 | N3 | N3 | E15 | N3 | N1 | N5 | E8 | N4 | · | E9 | E10 | N4 | N4 | N4 | N4 | L6 |
-| **SS** | N1 | P5 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | B1 | B1 | N3 | B1 | E12 | N3 | N1 | N5 | B1 | N4 | N4 | · | B1 | N4 | N4 | N4 | N4 | L6 |
-| **MG** | N1 | P18 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | B1 | B1 E17 | N3 | B1 E17 | E12 | N3 | N1 | N5 | B1 | B2 | B2 | B1 | · | E11 | N4 | N4 | N4 | L6 |
-| **SO** | N1 | P5 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N3 | N3 | N3 | N3 | E12 | N3 | N1 | N5 | N4 | P9 | N4 | N4 | E11 | · | N4 | N4 | N4 | L6 |
-| **CV** | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N3 | N3 | N3 | N3 | N3 | N3 | N1 | N5 | N4 | E30 | N4 | N4 | N4 | N4 | · | E13 | N4 | L6 |
-| **MV** | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N3 | N3 | N3 | N3 | N3 | N3 | N1 | N5 | N4 | N4 | N4 | N4 | N4 | P9 | E13 | · | E14 | L6 |
-| **VE** | N1 | P5 | N1 | N1 | N1 | N1 | N1 | N1 | P10 | N3 | N3 | N3 | N3 | E15 | N3 | N1 | N5 | N4 | E14 | N4 | N4 | N4 | N4 | N4 | N4 | · | L6 |
-| **LM** | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | L6 | · |
+| knows ↓ / could use → | SR | TD | LV | TL | PL | RO | LC | FT | AL | SC | DC | KM | ST | VB | MI | LL | PH | FB | SN | PS | SS | MG | SO | CV | MV | VE | LM | LK | LH | SP | FH | FO | GA | RP | SH |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **SR** | · | B5 | E24 | E24 | E24 | E24 | E24 | E24 | E24 | N1 | N1 | N1 | N1 | B5 | N1 | N1 | E21 | E1 | E22 | E1 | N1 | N1 | N1 | N1 | N1 | N1 | N8 | V1 | V1 | N8 | N8 | N13 | N1 | N12 | N9 |
+| **TD** | N2 | · | N2 | N2 | N2 | N2 | N2 | N2 | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | P12 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N8 | N8 | N8 | N8 | N8 | N13 | N1 | N12 | N9 |
+| **LV** | N2 | N2 | · | N2 | N2 | N2 | N2 | N2 | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N5 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N8 | N8 | N8 | N8 | N8 | N13 | N1 | N12 | N9 |
+| **TL** | N2 | N2 | N2 | · | N2 | N2 | N2 | N2 | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | E21 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | P3 | N8 | N8 | N8 | N8 | N8 | N13 | N1 | N12 | N9 |
+| **PL** | N2 | E18 | E18 | N2 | · | E18 | N2 | N2 | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N5 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N8 | N8 | N8 | N8 | N8 | N13 | N1 | N12 | N9 |
+| **RO** | N2 | E24 | N2 | N2 | N2 | · | N2 | N2 | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | E21 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N8 | N8 | N8 | N8 | N8 | N13 | N1 | N12 | N9 |
+| **LC** | N2 | N2 | N2 | N2 | N2 | N2 | · | E20 | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N5 | N1 | E20 | N1 | N1 | N1 | N1 | N1 | N1 | P3 | N8 | N8 | N8 | N8 | N8 | N13 | N1 | N12 | N9 |
+| **FT** | N2 | N2 | N2 | N2 | N2 | N2 | E20 | · | N2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N5 | E31 | P4 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N8 | N8 | N8 | N8 | N8 | N13 | N1 | N12 | N9 |
+| **AL** | N2 | N2 | N2 | E19 | N2 | N2 | N2 | E19 | · | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N5 | N1 | P13 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N8 | N8 | N8 | N8 | N8 | N13 | N1 | N12 | N9 |
+| **SC** | N1 | E43 | E3 | N1 | N1 | N1 | E25 | N1 | N1 | · | B1 E3b | N6 | B1 E3b | N6 | N6 | N1 | N5 | B1 P16 | N3 | N3 | B1 | B1 | N3 | N3 | N3 | N3 | N10 | N6 | N10 | N10 | N10 | N13 | N1 | E42 | N9 |
+| **DC** | N1 | E43 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | B1 | · | N6 | B1 E4 | E12 | E5 | N1 | N5 | B1 | B3 | B3 | B1 | B1 | N3 | N3 | N3 | N3 | N10 | E35 | N10 | N10 | N10 | N13 | E44 | E42 | N9 |
+| **KM** | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N6 | E5 | · | E5 | N6 | N6 | N1 | N5 | N3 | N3 | N3 | N3 | P6 | N3 | N3 | N3 | N3 | N10 | N10 | N10 | N10 | N10 | N13 | N1 | N12 | N9 |
+| **ST** | N1 | E2 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | B1 P2 | B1 E4 E16b | N6 | · | P1 | N6 | N1 | N5 | B1 | N3 | N3 | B1 E16b | B1 E16b | E16 | N3 | N3 | N3 | N10 | E35 V2 | N10 | N10 | N10 | N13 | E34 E44 | E42 | N9 |
+| **VB** | N1 | E27 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | E27 | N6 | N6 | N6 | · | N6 | N1 | P17 | N3 | P14 | N3 | N3 | N3 | N3 | N3 | N3 | N3 | N10 | N10 | E36 | N10 | N10 | N13 | N1 | N12 | E15 |
+| **MI** | N1 | N1 | E28 | N1 | N1 | N1 | N1 | N1 | N1 | B4 | B4 | B4 | B4 | E12 | · | N1 | N5 | B4 | N3 | N3 | N3 | N3 | N3 | N3 | N3 | N3 | N10 | N10 | N10 | N10 | N10 | N13 | N1 | N12 | N9 |
+| **LL** | N1 | B6 | E18 | N1 | E18 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | P15 | E12 | N1 | · | P11 | N1 | E6 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N8 | V2 | N8 | N8 | N8 | N13 | N1 | N12 | N9 |
+| **PH** | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | · | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 | N7 |
+| **FB** | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | B1 | B1 | N3 | B1 | N3 | N3 | N1 | N5 | · | E7 | N4 | B1 | B1 | N4 | N4 | N4 | E14 | N4 | N4 | N4 | N4 | N4 | N13 | N1 | N12 | N9 |
+| **SN** | N1 | P5 | N1 | N1 | N1 | N1 | N1 | N1 | E29 | N3 | N3 | N3 | N3 | E15 | N3 | N1 | N5 | N4 | · | N4 | N4 | N4 | N4 | E30 | N4 | E14 | E37 | N4 | E36 | N4 | N4 | N13 | N1 | N12 | E38 |
+| **PS** | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N3 | P8 | N3 | N3 | E15 | N3 | N1 | N5 | E8 | N4 | · | E9 | E10 | N4 | N4 | N4 | N4 | N4 | N4 | N4 | N9 | E40 | N13 | N1 | N12 | E38 |
+| **SS** | N1 | P5 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | B1 | B1 | N3 | B1 | E12 | N3 | N1 | N5 | B1 | N4 | N4 | · | B1 | N4 | N4 | N4 | N4 | N4 | N4 | N4 | E39 | E40 | N13 | N1 | N12 | N9 |
+| **MG** | N1 | P18 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | B1 | B1 E17 | N3 | B1 E17 | E12 | N3 | N1 | N5 | B1 | B2 | B2 | B1 | · | E11 | N4 | N4 | N4 | N4 | N4 | N4 | E39 | N4 | N13 | N1 | N12 | E38 |
+| **SO** | N1 | P5 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N3 | N3 | N3 | N3 | E12 | N3 | N1 | N5 | N4 | P9 | N4 | N4 | E11 | · | N4 | N4 | N4 | N4 | N4 | N4 | N4 | N4 | N13 | N1 | N12 | N9 |
+| **CV** | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N3 | N3 | N3 | N3 | N3 | N3 | N1 | N5 | N4 | E30 | N4 | N4 | N4 | N4 | · | E13 | N4 | N4 | N4 | N4 | N4 | N4 | N13 | N1 | N12 | N9 |
+| **MV** | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N3 | N3 | N3 | N3 | N3 | N3 | N1 | N5 | N4 | N4 | N4 | N4 | N4 | P9 | E13 | · | E14 | N4 | N4 | N4 | N4 | N4 | N13 | N1 | N12 | N9 |
+| **VE** | N1 | P5 | N1 | N1 | N1 | N1 | N1 | N1 | P10 | N3 | N3 | N3 | N3 | E15 | N3 | N1 | N5 | N4 | E14 | N4 | N4 | N4 | N4 | N4 | N4 | · | N4 | N4 | N4 | N4 | N4 | N13 | N1 | N12 | E38 |
+| **LM** | N8 | E32 | N8 | N8 | N8 | N8 | N8 | N8 | N8 | N10 | N10 | N10 | E32 | E32 | N10 | N8 | N5 | N4 | E37 | N4 | N4 | N4 | N4 | N4 | N4 | N4 | · | N9 | N9 | E39 | E40 | N13 | N1 | N12 | E38 |
+| **LK** | N8 | N14 | N8 | N8 | N8 | N8 | N8 | N8 | N8 | N14 | N14 | N10 | N14 | N10 | N10 | N8 | N5 | N4 | N4 | N4 | N4 | N4 | N4 | N4 | N4 | N4 | N9 | · | E45 | N9 | N9 | N13 | N1 | N12 | N9 |
+| **LH** | N8 | N8 | N8 | N8 | N8 | N8 | N8 | N8 | N8 | N10 | N10 | N10 | N10 | N15 | N10 | N8 | N5 | N4 | N4 | N4 | N4 | N4 | N4 | N4 | N4 | N4 | N9 | N9 | · | N9 | N9 | N13 | N1 | N12 | N9 |
+| **SP** | N16 | N16 | N16 | N16 | N16 | N16 | N16 | N16 | N16 | N16 | N16 | N16 | N16 | N16 | N16 | N16 | N5 | N16 | N16 | N16 | N16 | N16 | N16 | N16 | N16 | N16 | N16 | N16 | N16 | · | N16 | N16 | N16 | N16 | N16 |
+| **FH** | N8 | E32 | N8 | N8 | N8 | N8 | N8 | N8 | N8 | N10 | N10 | N10 | E32 | E32 | N10 | N8 | N5 | N4 | N4 | N4 | N4 | N4 | N4 | N4 | N4 | N4 | N9 | N9 | N9 | N9 | · | N13 | N1 | N12 | N9 |
+| **FO** | N11 | N11 | N11 | N11 | N11 | N11 | N11 | N11 | N11 | N11 | E41 | N11 | N11 | E41 | N11 | N11 | N5 | E41 | E41 | E41 | N11 | E41 | N11 | N11 | N11 | N11 | N11 | N11 | N11 | N11 | N11 | · | N11 | N12 | N11 |
+| **GA** | N1 | E43 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | N1 | E33 | N1 | E34 | N1 | E34 | N1 | N5 | N1 | N1 | N1 | E33 | E33 | N1 | N1 | N1 | N1 | E33 E34 | N1 | N1 | N1 | E33 | E33 | · | N12 | E33 |
+| **RP** | N12 | N12 | N12 | N12 | N12 | N12 | N12 | N12 | N12 | N12 | N12 | N12 | N12 | N12 | N12 | N12 | N5 | N12 | N12 | N12 | N12 | N12 | N12 | N12 | N12 | N12 | N12 | N12 | N12 | N12 | N12 | N12 | N12 | · | N12 |
+| **SH** | N9 | P18 | N9 | N9 | N9 | N9 | N9 | N9 | N9 | N9 | N9 | N9 | N9 | E15 | N9 | N9 | N5 | N9 | E38 | E38 | N9 | E38 | N9 | N9 | N9 | E38 | E38 | N9 | N9 | N9 | N9 | N13 | N1 | N12 | · |
 
-**In all:** 42 built now (B), 69 built earlier (E), 22 proposed (P), 528 no use (N), 52 planned for the Lot maker (L6), 713 in all. Every cell has an outcome.
+**In all** (Phase 7, 35 parts, 1,190 cells): 42 built in Phase 5 (B), 125 built earlier (E), 23 from Phase 5's
+proposals (P), 4 built in Phase 7 (V), 1,010 no use (N): 1,204 outcomes, as some cells have two. Every cell has an
+outcome and none is left planned. (Phase 5's map, 27 parts: 42 B, 69 E, 22 P, 528 N, 52 planned for the Lot maker.)
 
 **Built now (phase 5; nothing players see changes):**
 - **B1** One reading of each Downloads folder, shared by the Downloads check, the Save check's "Sims' missing custom
@@ -286,10 +311,42 @@ it), **N** no use, with the reason. The codes are explained under the table.
   off-screen births rule feeds challenge scores. **E27** Today's back-up strip and the Save check's Back up now.
   **E29** Studio's pictures kept on Sims' pages.
 
-**Planned (L6):** the Lot maker and its extras (walls, floors and paintings from photos, a family and their home,
-the lot check, lot history, Sims2Pack export) come in Phase 6, after the layout step, which is now designed once for
-the finished app. Their row and column are kept here and filled in when Phase 7 reruns this map. Nothing is built for
-them now. What the existing parts already have that the Lot maker could use is listed in 3d.
+**Built since Phase 5's map** (Phase 4b, 4c, Phase 5's own work and Phase 6; Phase 7 found them in the code):
+- **E32** A lot put in the lot bin, and a family and their home, are made items (`gamechanges`, place "lotcatalog"):
+  Changes to your game lists them with Undo, the crash explanation's "changed in the day before" names them, and
+  Today's Since you last played counts them with the other game changes.
+- **E33** The one gate (Phase 4c, `gamegate.py`): everything Studio writes through `MadeFolder` (made items, shared
+  items, saved Sims, lots, a family and their home) meets its rules for written textures, and mod installs, updates,
+  files put back from the mod archive and online finds kept through Add from Mod The Sims get its checks and gauge.
+- **E34** The memory gauge (the last session's peak plus what's being added, by Material Detail) in the Lot maker's
+  memory line, Make for the game, mod installs, TS2 Extender and Game stability.
+- **E35** Lot check counts each lot's crashes from the stability check's crash reports, judged near the memory limit
+  the same way, and finds missing content through the 3D index, which follows the shared Downloads reading.
+- **E36** Lot history reads the neighbourhood's backups (Versions & backups) and draws each version through Scene's
+  own lot reading.
+- **E37** Use in a scene: the lot being made as Scene's set; the Lot maker's 3D view is drawn by Scene's lot reading.
+- **E38** Sharing carries photo Sims, scenes, videos, made items and lots; a friend's lot uses this game's walls and
+  floors where it lacks theirs; made items go in only through Make for the game's Put in the game.
+- **E39** Sims2Pack: saved Sims, made items and lots, only kinds switched on for this game, with the Legacy Clean
+  Installer warning.
+- **E40** A family and their home puts photo Sims (as saved Sims) and the Lot maker's lot in together, one Undo.
+- **E41** Find online's Keep goes through Add from Mod The Sims, so a kept find is an ordinary Downloads file: the
+  Downloads check knows where it's from, Changes to your game has its Undo, and Faces, Scene's Try on and Make for
+  the game's Start from Downloads see it at once (B2, B3).
+- **E42** Report a problem and Copy details carry the Save check's, the Downloads check's and the stability check's
+  summaries; Game stability has Send this crash.
+- **E43** Today's health card: the Save check, Downloads, crashes and the memory gauge, one square a day.
+- **E44** The check before play compares Downloads with the last session that didn't crash and warns while the game
+  loads; the gauge reads the memory record.
+- **E45** Lot history is picked from Lot check's list of the neighbourhood's lots.
+- **P18** (row SH) Made items from a friend's shared file that aren't in the game yet are on Today.
+
+**Built in Phase 7 (players see these):**
+- **V1** The Map's lot panel (a lot of the main area, at the latest time, with Studio on) has Check this lot and Lot
+  history. Each opens the Lot maker on Lot check with that lot marked, or straight on its history.
+- **V2** The crash explanation, when it knows the lot (the game's report, or the Live link's visit for a crash dump),
+  has "Check <lot> in Lot check", which opens the Lot maker's Lot check with that lot marked, or says when nothing
+  was found on it.
 
 **No use, and why:**
 - **N1** Different subjects: one is about the neighbourhood's story or the screen in front of the player, the other
@@ -305,6 +362,26 @@ them now. What the existing parts already have that the Lot maker could use is l
 - **N6** Two checks about different things (saves, Downloads, crashes, versions, the game's program) that already
   link where their findings meet (E3b, E4, E5, B4); nothing else of one is useful to the other.
 - **N7** The phone view only shows; it knows nothing the PC doesn't already know.
+- **N8** The Lot maker and its extras are about lots; the save side is about Sims and households, their turns, stories
+  and trees, and shows lots only on the Map, where V1 is the link. A lot being made isn't in the neighbourhood.
+- **N9** Already reached another way: each part with something to share has its own Share (E38), Sims2Pack is in
+  You've made and the Lot maker (E39), a family and their home is in the Lot maker, and the lot parts open from each
+  other in the Lot maker.
+- **N10** A lot in the lot bin isn't in a neighbourhood or Downloads until the player places it, so the checks have
+  nothing to say about it before then (the one gate checks it on the way in, E33); afterwards it's one of the
+  neighbourhood's lots and Lot check covers it. Links that would only show the lot bin, things, tables, decor or a
+  family and their home stay behind the same switches until their sittings.
+- **N11** Find online is a search inside the photo window; what it finds becomes an ordinary Downloads file once kept
+  (E41), and from then on every part sees it as Downloads.
+- **N12** A report goes out of the app on the player's click; it carries the error, the log and the checks' summaries
+  (E42), and nothing comes back for another part to use.
+- **N13** Find online ranks Mod The Sims' newest listings by likeness to a photo; it can't look up a named item, so a
+  missing item elsewhere (Lot check, the Save check) can't be sent to it.
+- **N14** Lot check needs the game's 3D files read and a pass over every lot, so it runs only when asked; Today, the
+  checks and the phone show only quick checks. Where its findings meet a crash, V2 links them.
+- **N15** Restoring is a whole-neighbourhood step; Lot history names each backup by its date, as Versions & backups
+  lists it, and the crash explanation already offers the backup from before a crash (P1).
+- **N16** A Sims2Pack is only written as a file to send; nothing else reads it back.
 
 ### 3c. Proposals for the layout step (players would see these; agree with the owner first)
 
@@ -340,7 +417,7 @@ as the game's own reports say where they were.
 
 ### 3d. What the Lot maker (Phase 6) could use
 
-Found while making this map; nothing is built for it now.
+Found while making Phase 5's map, before Phase 6; Phase 6 used most of it (E32-E40 above).
 - **Lot reading in Studio:** Scene already reads a lot's walls, floors, roofs, fences, terrain paint and objects
   (`studio_server` lot routes, `lot_planner`, the lot tables kept in `studio_lot_tables.json`), places things in their
   slots (phase 3.5) and walks round a lot. The builder's view, and lot history's pictures, can start from it.

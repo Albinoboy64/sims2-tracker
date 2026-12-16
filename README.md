@@ -788,7 +788,9 @@ shows its description, and Lots shows the neighbourhood's own story.
   away (its roofs, shaded by their slope, and its paths, gardens and ponds), read
   from the lot's own file; untick it for plain colours. Click a lot for the
   game's own picture of it, who lives there, and its
-  history: every household that lived there and what happened while they did. The
+  history: every household that lived there and what happened while they did. With
+  Studio on, **Check this lot** and **Lot history** open the Lot maker's Lot check on
+  that lot, or what was added and taken away on it across your backups. The
   **time slider** steps back through each save that moved someone in or out (and
   your backups, for earlier times, and before those, worked back from the
   tracker's own history of who joined and left each household), showing who lived where then, with the lot's

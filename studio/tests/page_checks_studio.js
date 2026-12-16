@@ -2005,6 +2005,66 @@
       key("Escape", q("#lmClose"));
       await until(() => !q("#studioLots"), "Escape to close it");
     });
+    await check("Studio: (Phase 7) Lot check and Lot history for one lot, from the Map and from a crash", async () => {
+      const realFetch = window.fetch, realLots = Studio.lots, asked = [], opened = [], box = document.createElement("div");
+      const reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
+      const lots = [{id: 1, name: "10 Oak Street", things: 150, missing: [["Lamp", 1]], missing_kinds: 1, busy: false, crashes: 0, near_limit: 0},
+                    {id: 2, name: "Big House", things: 820, missing: [], missing_kinds: 0, busy: true, crashes: 2, near_limit: 2},
+                    {id: 3, name: "Quiet Lot", things: 90, missing: [], missing_kinds: 0, busy: false, crashes: 0, near_limit: 0}];
+      try {
+        window.fetch = (u, o, ...a) => {
+          const url = String(u);
+          if (url.startsWith("/api/studio/lots/health.json") || url.startsWith("/api/studio/lots/history.json")) {
+            asked.push(url);
+            return reply(url.includes("health") ? {middle: 120, lots} : {versions: []});
+          }
+          return realFetch(u, o, ...a);
+        };
+        await StudioLots.open({lot: {name: " big house"}, check: true});
+        await until(() => q("#lmHealth .lm-focus"), "the crash's lot marked");
+        eq(q("#lmHealth .lm-focus b").textContent, "Big House", "found by its name, as a crash report gives it");
+        eq(document.activeElement, q("#lmHealth .lm-focus"), "and focused");
+        eq(q("#lmHistLot").value, "2", "its history ready to show");
+        await StudioLots.open({lot: {id: 3, name: "Quiet Lot"}, check: true});
+        await until(() => q("#lmHealth .lm-health"), "checked again");
+        ok(/Nothing found on Quiet Lot\./.test(q("#lmHealth").textContent) && !q("#lmHealth .lm-focus"), "a lot with nothing to say is said to be clear");
+        await StudioLots.open({lot: {id: 9, name: "Gone Lot"}, check: true});
+        await until(() => q("#lmHealth .lm-health"), "checked a third time");
+        ok(/Gone Lot isn't one of this neighbourhood's lots with a lot file/.test(q("#lmHealth").textContent), "a lot it hasn't got is said");
+        await StudioLots.open({lot: {id: 1, name: "10 Oak Street"}, check: true, history: true});
+        await until(() => q("#lmHist") && !/Reading/.test(q("#lmHist").textContent), "the lot's history");
+        ok(/history\.json\?hood=.*&id=1$/.test(asked.at(-1)), "that lot's history asked for: " + asked.at(-1));
+        StudioLots.close();
+        await StudioLots.open({});
+        await until(() => StudioLots.state.loaded, "opened plainly");
+        ok(!q("#lmHealth .lm-health") && asked.length === 5, "opened from the side bar, nothing is checked until asked");
+        StudioLots.close();
+        // the ways there: a crash on a lot, and a lot on the Map
+        Studio.lots = o => { opened.push(o); };
+        const c = {file: "0b5fd9e1.dmp", t: Date.now() / 1000 - 3600, kind: "dump", where: null, complete: true, code: "0xC0000005", recent: false,
+                   visit: {household: "Goth", lot: "Pleasant <Lane>", hood: null, home: current}};
+        document.body.append(box);
+        box.innerHTML = stabCrashHtml({last: c, crashes: [c]}, true);
+        const b = box.querySelector("[data-stab-lot]");
+        ok(b && b.dataset.lot === "Pleasant <Lane>" && b.textContent === "Check Pleasant <Lane> in Lot check" && b.dataset.stabLot === current, "the crash's lot, from the Live link");
+        box.innerHTML = stabCrashHtml({last: {...c, visit: {...c.visit, lot: ""}}, crashes: []}, true);
+        ok(!box.querySelector("[data-stab-lot]"), "no lot, no button");
+        // (the map's lot panel, drawn from a made-up map: the test neighbourhood has no map file)
+        Object.assign(MAP, {hood: current, area: "main", sel: 7, idx: 0, story: {7: {periods: [], names: [], events: [], since: 0}},
+                            geo: {main: {lots: [{id: 7, name: "Oak Corner", type: 0, size: "3x3"}]}}, states: [{lots: {7: ["Oak Corner"]}, homes: {}}]});
+        renderMapSide();
+        ok(q("#mapSide [data-map-lotcheck]") && q("#mapSide [data-map-lothist]"), "Check this lot and Lot history on the lot's panel");
+        q("#mapSide [data-map-lothist]").click();
+        eq([opened.length, opened[0].hood, opened[0].lot, opened[0].check, opened[0].history], [1, current, {id: 7, name: "Oak Corner"}, true, true], "Lot history opens the Lot maker on that lot");
+        q("#mapSide [data-map-lotcheck]").click();
+        eq([opened[1].lot.id, opened[1].history], [7, false], "and Check this lot on its Lot check");
+        MAP.area = "sub"; MAP.geo.sub = MAP.geo.main; renderMapSide();
+        ok(!q("#mapSide [data-map-lotcheck]"), "only on the main area's lots");
+      } finally {
+        window.fetch = realFetch; Studio.lots = realLots; box.remove(); StudioLots.close();
+        Object.assign(MAP, {hood: null, area: "main", sel: null, geo: {}, story: {}, states: [], idx: 0}); $("#mapSide").innerHTML = "";
+      }
+    });
     await check("Studio: (Phase 6 stage 5) tables from their sizes in Make for the game", async () => {
       const info = {kinds: [{key: "endtable", label: "End table", height: 80}, {key: "lowtable", label: "Low side table", height: 50}],
                     finishes: [["floor_ash", "Ash"], ["floor_oakdark", "Oak dark"]], bases: ["four", "pedestal", "solid"],

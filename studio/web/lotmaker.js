@@ -75,17 +75,21 @@
     if (H.error) return `<div id="lmHealth">${errP(H.error)}<button type="button" class="btn small" id="lmHealthGo">Try again</button></div>`;
     const shut = r => r.reach?.judged && r.reach.shut?.length ? r.reach.shut : null;
     const worth = H.lots.filter(r => r.error || r.missing.length || r.busy || r.crashes || shut(r));
+    // (Phase 7, awareness map) opened for one lot, from the Map or a crash: that lot is marked, or said to be clear
+    const focus = L.focus ? H.lots.find(r => r.id === L.focus.id || L.focus.name && r.name.trim().toLowerCase() === L.focus.name.trim().toLowerCase()) : null;
+    const focusSay = !L.focus ? "" : !focus ? say(`${L.focus.name || "That lot"} isn't one of this neighbourhood's lots with a lot file, so it wasn't checked.`)
+      : worth.includes(focus) ? "" : say(`Nothing found on ${focus.name}.`);
     const unjudged = H.lots.filter(r => !r.error && r.reach && !r.reach.judged).length;
     const line = r => r.error ? esc(r.error) : [
       r.missing.length ? `needs ${plural(r.missing_kinds, "thing", "things")} that ${r.missing_kinds === 1 ? "isn't" : "aren't"} in your game or Downloads: ${esc(r.missing.slice(0, 4).map(([n, k]) => k > 1 ? `${n} (${k})` : n).join(", "))}${r.missing_kinds > 4 ? ` and ${r.missing_kinds - 4} more` : ""}` : "",
       shut(r) ? `Sims may not be able to reach ${shut(r).map(([f, names, n]) => `${esc(names.slice(0, 3).join(", "))}${n > 3 ? ` and ${n - 3} more` : ""} ${esc(f)}`).join(", or ")}` : "",
       r.busy ? `busy: ${r.things} things, against ${H.middle} on the neighbourhood's middle lot` : "",
       r.crashes ? `the game crashed here ${r.crashes === 1 ? "once" : `${r.crashes} times`}${r.near_limit ? `, ${r.near_limit === r.crashes ? (r.crashes === 1 ? "near" : "each near") : `${r.near_limit} of them near`} its memory limit` : ""}` : ""].filter(Boolean).join("; ");
-    return `<div id="lmHealth">${worth.length ? `<ul class="sc-songs lm-health">${worth.map(r => `<li><b>${esc(r.name)}</b>: ${line(r)}.</li>`).join("")}</ul>`
+    return `<div id="lmHealth">${focusSay}${worth.length ? `<ul class="sc-songs lm-health">${worth.map(r => `<li${r === focus ? ' class="lm-focus" tabindex="-1"' : ""}><b>${esc(r.name)}</b>: ${line(r)}.</li>`).join("")}</ul>`
         : say(`Nothing found on ${plural(H.lots.length, "lot", "lots")}.`)}`
       + say(`Rooms out of reach are worked out from the lot's doors, arches, gates and stairs: look in the game before changing anything.${unjudged ? ` ${plural(unjudged, "lot wasn't", "lots weren't")} checked for them: pools, lifts and some stairs aren't followed yet.` : ""} Busy lots and missing content are what to look at after a crash.`)
       + `<button type="button" class="btn small" id="lmHealthGo"${L.busy ? " disabled" : ""}>Check again</button>`
-      + (H.lots.length ? `<div class="lm-go"><label class="lm-field">A lot's history <select id="lmHistLot">${H.lots.map(r => `<option value="${r.id}"${HI.lot?.id === r.id ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
+      + (H.lots.length ? `<div class="lm-go"><label class="lm-field">A lot's history <select id="lmHistLot">${H.lots.map(r => `<option value="${r.id}"${(HI.lot ? HI.lot.id === r.id : focus === r) ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
         + `<button type="button" class="btn small" id="lmHistGo" title="How it changed across your neighbourhood's backups">Show its history</button></div>` : "")
       + historyBox() + `</div>`;
   }
@@ -177,6 +181,8 @@
     try { r = await api(`/api/studio/lots/health.json?hood=${encodeURIComponent(L.hood)}`); } catch (e) { r = {error: couldnt("check the lots", e)}; }
     if (!L.open) return;
     L.health = r; draw();
+    const f = $l(".lm-focus");
+    if (f) { f.scrollIntoView({block: "center"}); f.focus({preventScroll: true}); }
   }
   // (the lots kept as they're made: carry on with one, or delete it, with Undo)
   function plansList() {
@@ -1647,6 +1653,7 @@
   async function open(opts = {}) {
     if (L.open) close();
     Object.assign(L, {open: true, hood: opts.hood || (typeof current !== "undefined" ? current : "") || "", start: null, sizes: [], made: [], kind: "home", w: 0, d: 0, scanSay: "", health: null,
+                      focus: opts.lot ? {id: opts.lot.id ?? null, name: opts.lot.name || ""} : null,
                       name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "",
                       wall: "", floor: "", loaded: false, ground: new Set(), tool: "room", level: 0, up: [newStorey(), newStorey()], sup: null,
                       roof: "", roofShape: "gable", roofs: [], planId: "", plans: [], keeping: false, keepAgain: false,
@@ -1662,6 +1669,12 @@
     L.box.querySelector("#lmClose").focus();
     addEventListener("resize", onResize);
     await load();
+    // (Phase 7, awareness map) from the Map's lot panel or a crash: straight to Lot check, or to one lot's history
+    if (L.open && !L.err && (opts.check || opts.history)) {
+      await healthCheck();
+      const row = opts.history && L.health?.lots?.find(r => r.id === L.focus?.id);
+      if (row) { await historyOpen(row.id); $l("#lmHist")?.scrollIntoView({block: "start"}); }
+    }
   }
   function close() {
     if (!L.open) return;

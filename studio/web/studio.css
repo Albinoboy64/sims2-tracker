@@ -472,6 +472,7 @@ body.studio-scene-open { overflow: hidden; }
 .lm-fam li { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 2px 0; }
 .lm-steps { margin: 4px 0; padding-left: 1.4em; font-size: 12px; }
 .lm-hist li { margin: 3px 0; }
+.lm-health li.lm-focus { background: var(--accent-soft); border-left: 3px solid var(--accent); padding-left: 6px; }
 .lm-hist img { display: block; margin: 2px 0; border-radius: 3px; border: 1px solid var(--line); }
 .lm-3d-cv { display: block; border: 1px solid var(--line); border-radius: 4px; touch-action: none; cursor: grab; }
 .lm-3d .btn { align-self: flex-start; }
