@@ -3860,7 +3860,7 @@
       await until(() => ccLast?.report && q("#ccBody")?.textContent.trim(), "the Downloads check");
       const kept = ccLast, at = Date.now() / 1000 - 3600;
       try {
-        ccLast = {...kept, state: "done", started: at - 5, finished: at,
+        ccLast = {...kept, state: "done", started: at - 5, finished: at, changed_at: undefined,
                   report: {exists: true, findings: [], counts: {}, packages: 3, size: 3e6, files: 3, ...(kept.report.exists ? kept.report : {})}};
         renderCc();
         ok(!q("#ccChangedSince"), "nothing said while Downloads hasn't changed");

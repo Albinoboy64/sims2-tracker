@@ -25,6 +25,8 @@ import hoodversions  # noqa: E402
 def wait_for(test, what="it", timeout=20.0, every=0.02):
     """Wait until test() gives something true and return it; fail with `what` after `timeout` seconds. Long enough
     for a loaded PC running the tests in parallel; it returns as soon as the thing has happened (audit T2)."""
+    if isinstance(test, unittest.TestCase):   # (16 Dec: wait_for(self, ...) ran the test inside itself for 100 s and checked nothing)
+        raise TypeError("wait_for takes the check first: wait_for(lambda: ..., what)")
     end = time.monotonic() + timeout
     while True:
         got = test()
@@ -51,6 +53,26 @@ def read_marker(folder, code):
         return f.read().rsplit(" ", 1)[-1]
 
 
+def hide_the_pcs_game(test):
+    """(16 Dec, faster builds) The PC's own game isn't seen for the rest of this test: the registry, Steam libraries,
+    Epic's list, Games folders and the game's crash dumps give nothing and the remembered installs are forgotten, so
+    a test finds only the made-up folders it names (a Steam library, Epic folder or dump folder passed in). 78 tests
+    had listed or walked the real install, one of them 1,800 files 163 times. A test class that reads the real game on purpose (and skips without
+    it) says why in REAL_GAME instead; tools/testgroup.py fails any other test that reaches it."""
+    import discovery
+    real_epic = discovery._epic_installs
+    for name, value in (("_registry_installs", lambda *a, **k: []), ("_steam_libraries", lambda *a, **k: []),
+                        ("_plain_game_places", lambda *a, **k: []),
+                        ("_epic_installs", lambda folder=None: real_epic(folder) if folder else []),
+                        ("_found_cache", (None, 0.0, [])), ("_installs_cache", (None, 0.0, []))):
+        test.addCleanup(setattr, discovery, name, getattr(discovery, name))
+        setattr(discovery, name, value)
+    import stability   # (and the Legacy Collection's real crash dumps in the PC's temp folder, unless a test names one)
+    real_dumps = stability.dump_reports
+    test.addCleanup(setattr, stability, "dump_reports", real_dumps)
+    stability.dump_reports = lambda temp_dir=None: real_dumps(temp_dir) if temp_dir else []
+
+
 class TempCase(unittest.TestCase):
     """A temporary data folder, a fresh Store, and a fake game folder with one neighborhood."""
     CODE = "N001"
@@ -70,6 +92,11 @@ class TempCase(unittest.TestCase):
         self.inst, _ = self.store.add_instance(self.game, "manual")
         self.home = f"{self.inst}~{self.CODE}"
         self._recycle = hoodversions.recycle
+        if not getattr(self, "REAL_GAME", None):
+            hide_the_pcs_game(self)
+        import healthline   # (the "Downloads changed since this check" stamps are per run of the tracker: one test's
+        with healthline._lock:   # notice mustn't show in the next; the shuffled run found it, 16 Dec)
+            healthline._changed.clear()
         hoodversions.recycle = lambda p, **k: shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
         # Nothing a test does may open a window on the screen (a folder picker, File Explorer, a web page) or
         # make desktop shortcuts: those are swapped for stand-ins that note the attempt, and the test fails.

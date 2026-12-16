@@ -164,6 +164,7 @@ class PickHairTests(unittest.TestCase):
 
 @unittest.skipUnless(HAVE, "needs the Studio and the Legacy copy's install")
 class SavedSimTests(unittest.TestCase):
+    REAL_GAME = "a saved Sim is built from the Legacy copy's own premades; skipped without it"   # (tools/testgroup.py: reads the real game on purpose)
     @classmethod
     def setUpClass(cls):
         cls.adult = build()
@@ -336,6 +337,7 @@ class SavedSimTests(unittest.TestCase):
 class SavedSimFuzzTests(unittest.TestCase):
     """Broken saved Sims: the checker never raises, refuses every broken header, index and cut, and a damaged byte
     inside passes only where it's a free value (a position, a texture place)."""
+    REAL_GAME = "a saved Sim is built from the Legacy copy's own premades; skipped without it"   # (tools/testgroup.py: reads the real game on purpose)
 
     @classmethod
     def setUpClass(cls):
@@ -414,6 +416,7 @@ class SavedSimFuzzTests(unittest.TestCase):
 @unittest.skipUnless(HAVE, "needs the Studio and the Legacy copy's install")
 class SavedSimFolderTests(unittest.TestCase):
     """Saving into SavedSims: the same temporary name, read back, record and Undo as Downloads."""
+    REAL_GAME = "a saved Sim is built from the Legacy copy's own premades; skipped without it"   # (tools/testgroup.py: reads the real game on purpose)
 
     @classmethod
     def setUpClass(cls):

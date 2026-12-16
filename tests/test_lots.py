@@ -606,6 +606,7 @@ class LotBuilt(unittest.TestCase):
 
 @unittest.skipUnless(lots and os.path.isdir(os.path.join(GAME, "Base", "TSData", "Res", "LotTemplates")), "the Legacy copy isn't installed here")
 class GameTemplates(unittest.TestCase):
+    REAL_GAME = "the game's own lot templates; skipped without the Legacy copy"   # (tools/testgroup.py: reads the real game on purpose)
     def test_every_plain_template_makes_a_lot_that_passes(self):
         temps = lots.templates(GAME)
         plain = 0

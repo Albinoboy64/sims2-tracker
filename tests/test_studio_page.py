@@ -17,6 +17,7 @@ except ImportError:
 
 @unittest.skipUnless(studio and test_page.EDGE, "the studio folder or Edge isn't here")
 class StudioPage(test_page.PageTests):
+    REAL_GAME = "Scene draws Sims from the game's own files"   # (tools/testgroup.py: reads the real game on purpose)
     PARTS = 1
     test_part_1 = test_part_2 = test_part_3 = test_part_4 = None   # (test_page runs those)
 

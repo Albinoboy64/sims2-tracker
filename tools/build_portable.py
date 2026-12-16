@@ -887,35 +887,96 @@ def _kill_tree(proc):
         pass
 
 
+PAGE_PARTS = 4   # (test_page.PageTests.PARTS)
+
+
+def last_times(path=None):
+    """{test file: seconds} from the last build on this PC (compare_times keeps them), or {} on a first build."""
+    try:
+        with open(path or TIMES_FILE, encoding="utf-8") as f:
+            got = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return {m: t for m, t in got.items() if isinstance(m, str) and isinstance(t, (int, float)) and t >= 0} \
+        if isinstance(got, dict) else {}
+
+
+def deal_tests(others, took, measured, groups=8, shuffle=None):
+    """(faster builds, 16 Dec 2026) The test groups: the page test's parts each start a group of their own (each mostly
+    waits on its invisible Edge window), then every other test file, slowest first, joins whichever group has least
+    so far. A file's time is the last build's on this PC where there is one, else `took`, else half a second, so the
+    groups stay even as files get slower without anyone editing the table."""
+    def cost(m):
+        return measured.get(m, took.get(m, 0.5))
+    page = cost("test_page") / PAGE_PARTS if "test_page" in measured else 25.0
+    out = [[f"test_page.PageTests.test_part_{k}"] for k in range(1, PAGE_PARTS + 1)] + [[] for _ in range(groups - PAGE_PARTS)]
+    load = [page] * PAGE_PARTS + [0.0] * (groups - PAGE_PARTS)
+    order = sorted(others, key=lambda m: (-cost(m), m))
+    if shuffle:   # (the shuffled run: other neighbours in each group too)
+        import random
+        random.Random(shuffle).shuffle(order)
+    for m in order:
+        i = min(range(groups), key=lambda k: (load[k], k))
+        out[i].append(m)
+        load[i] += cost(m)
+    return out
+
+
+def real_game_folders():
+    """The PC's real save folders, game installs and the game's crash dumps, which tests must never read
+    (tools/testgroup.py watches)."""
+    if ROOT not in sys.path:
+        sys.path.insert(0, ROOT)
+    try:
+        import tempfile
+        import discovery
+        import stability
+        dumps = os.path.join(tempfile.gettempdir(), *stability.DUMP_FOLDER)   # (the Legacy Collection's crash dumps)
+        return list(discovery.quick_scan()) + list(discovery.game_installs()) + ([dumps] if os.path.isdir(dumps) else [])
+    except Exception:   # (a PC without the game, or a folder that can't be read: nothing to watch)
+        return []
+
+
 def run_tests():
     """Every build runs the tests in tests\\ first; a failing test stops the build. They run in eight processes at
-    once: the page test's four parts (each mostly waiting on its own invisible Edge window) and the rest in four
-    groups of about the same length, the slowest files dealt out first. No __pycache__ folders are left behind."""
+    once (deal_tests): the page test's four parts each start a group, and every other file, slowest first, joins the
+    group with least so far, by the last build's times on this PC. A test that reads the PC's real game folders
+    fails its group (tools/testgroup.py). S2T_SHUFFLE=<seed> is the shuffled run. No __pycache__ folders are left
+    behind. (16 Dec 2026: 138 s before these changes and two slow tests fixed, 56 s after.)"""
     print("running tests...")
     tests = os.path.join(ROOT, "tests")
     others = sorted(f[:-3] for f in os.listdir(tests) if f.startswith("test_") and f.endswith(".py") and f != "test_page.py")
-    # Seconds each file takes on its own (measured 12 Dec 2026 with another project's tests running, so a little high;
-    # test_studio was listed at 1 s but takes about two minutes, which put one group past the time limit). A file not
-    # listed counts as half a second. Time a file alone (py -B -m unittest test_x) when it gets much slower.
-    took = {"test_online": 0.5, "test_accessories": 0.1, "test_skins": 0.2, "test_hairstyles": 0.1, "test_texcore": 0.6, "test_gamegate": 0.5, "test_playcheck": 0.3, "test_gate_server": 6.0, "test_shared_reads": 0.2, "test_halves": 2.0, "test_report": 0.5, "test_storybook_pdf": 12.7, "test_a11y_check": 6.6, "test_texshrink": 24.0, "test_sims2pack": 4.0, "test_roomsizes": 0.7, "test_osm_outline": 0.6, "test_notices": 43.1, "test_helpdetails": 0.5, "test_share": 4.6, "test_madefiles": 0.1, "test_gamechanges": 0.9, "test_photomatch": 0.2, "test_writer_prints": 5.0, "test_studio": 123.3, "test_studio_page": 46.4, "test_reader_fuzz": 49.0, "test_server": 33.3,
-            "test_phone": 28.6, "test_modchanges": 20.5, "test_savedsim": 19.4, "test_ccscan": 18.2,
-            "test_versions": 16.4, "test_backups": 15.6, "test_modinstall": 15.5, "test_safer": 14.0,
-            "test_recovery": 12.0, "test_tidy": 11.5, "test_live": 11.4, "test_ccsources": 10.9, "test_bigcc": 9.7,
-            "test_anysave": 9.2, "test_bigfaces": 8.7, "test_modarchive": 8.3, "test_past": 6.4, "test_partial": 6.2,
-            "test_dbpf": 6.0, "test_games": 5.5, "test_pictures": 5.4, "test_map": 5.1, "test_rotation": 4.9,
-            "test_ccwriter": 4.8, "test_visits": 4.4, "test_rotimport": 3.9, "test_timemods": 3.8,
-            "test_build_tables": 3.7, "test_quiet": 3.7, "test_genetics": 3.5, "test_customgames": 3.4,
-            "test_ccdeps": 3.2, "test_routes": 3.1, "test_cc": 2.8, "test_history": 2.7, "test_fixer": 2.6,
-            "test_health": 2.6, "test_steam": 2.6, "test_safety": 2.5, "test_goals": 2.4, "test_release": 2.3,
-            "test_unplayed": 2.2, "test_discovery": 2.0, "test_stability": 1.9, "test_updatecheck": 1.9,
-            "test_onlineonly": 1.8, "test_lots_above": 1.7, "test_updater": 1.7, "test_face3d": 1.5,
-            "test_moredata": 1.5, "test_saveparts": 1.5, "test_cc_deep": 1.4, "test_gamemusic": 1.4,
-            "test_pets": 1.4, "test_robust": 1.3, "test_export": 1.1, "test_likeness": 1.0}
-    halves = [[], [], [], []]
-    for m in sorted(others, key=lambda m: -took.get(m, 0.5)):   # each to the group with the least so far
-        min(halves, key=lambda g: sum(took.get(x, 0.5) for x in g)).append(m)
-    groups = [[f"test_page.PageTests.test_part_{k}"] for k in (1, 2, 3, 4)] + halves
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")   # matches the decoding below
+    # Seconds each file took in a full build (16 Dec 2026, eight groups at once), used only where this PC has no last
+    # build's times (dist/test-times.json, as in a fresh clone). A file not listed counts as half a second.
+    took = {"test_reader_fuzz": 35.4, "test_studio_page": 34.2, "test_studio": 24.5, "test_coverings": 16.5,
+            "test_phone": 15.0, "test_texshrink": 12.6, "test_savedsim": 11.8, "test_safer": 8.8,
+            "test_storybook_pdf": 7.9, "test_server": 6.8, "test_recovery": 5.8, "test_writer_prints": 5.5,
+            "test_gate_server": 5.4, "test_tidy": 5.3, "test_modinstall": 2.7, "test_genetics": 2.4,
+            "test_modchanges": 2.3, "test_ccsources": 2.2, "test_notices": 2.1, "test_bigfaces": 2.0,
+            "test_sims2pack": 1.9, "test_release": 1.6, "test_ccscan": 1.5, "test_ccwriter": 1.5,
+            "test_versions": 1.3, "test_halves": 1.2, "test_routes": 1.2, "test_measured": 1.1,
+            "test_modarchive": 1.1, "test_past": 1.0, "test_stability": 1.0, "test_bigcc": 0.8, "test_map": 0.8,
+            "test_a11y_check": 0.7, "test_gamemusic": 0.7, "test_lots": 0.7, "test_rotimport": 0.7,
+            "test_games": 0.6, "test_likeness": 0.6, "test_share": 0.6, "test_updater": 0.6, "test_backups": 0.5,
+            "test_cc_deep": 0.5, "test_fixer": 0.5, "test_photoshape": 0.5, "test_updatecheck": 0.5,
+            "test_helpdetails": 0.4, "test_knownfixes": 0.4, "test_steam": 0.4, "test_building": 0.3,
+            "test_dbpf": 0.3, "test_partial": 0.3, "test_report": 0.3, "test_challenges": 0.2,
+            "test_customgames": 0.2, "test_discovery": 0.2, "test_face3d": 0.2, "test_gamechanges": 0.2,
+            "test_health": 0.2, "test_heavylock": 0.2, "test_live": 0.2, "test_lotthings": 0.2, "test_online": 0.2,
+            "test_pictures": 0.2, "test_roomsizes": 0.2, "test_rotation": 0.2, "test_timemods": 0.2,
+            "test_anysave": 0.1, "test_build_tables": 0.1, "test_cc": 0.1, "test_ccdeps": 0.1, "test_furniture": 0.1,
+            "test_gamegate": 0.1, "test_gamemods": 0.1, "test_goals": 0.1, "test_healthline": 0.1,
+            "test_history": 0.1, "test_lots_above": 0.1, "test_madefiles": 0.1, "test_makeup": 0.1,
+            "test_paint": 0.1, "test_photomatch": 0.1, "test_quiet": 0.1, "test_recolour": 0.1, "test_safety": 0.1,
+            "test_skins": 0.1, "test_texcore": 0.1, "test_unplayed": 0.1, "test_visits": 0.1,
+            "test_accessories": 0.1, "test_docs": 0.1, "test_export": 0.1, "test_gamefocus": 0.1,
+            "test_hairstyles": 0.1, "test_loadorder": 0.1, "test_moredata": 0.1, "test_onlineonly": 0.1,
+            "test_osm_outline": 0.1, "test_pets": 0.1, "test_playcheck": 0.1, "test_probe": 0.1, "test_qr": 0.1,
+            "test_robust": 0.1, "test_roomscan": 0.1, "test_saveparts": 0.1, "test_savereader": 0.1,
+            "test_shared_reads": 0.1, "test_words": 0.1}
+    groups = deal_tests(others, took, last_times(), shuffle=os.environ.get("S2T_SHUFFLE"))
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8",   # matches the decoding below
+               S2T_REAL_FOLDERS=os.pathsep.join(real_game_folders()))
     # A stuck test mustn't hold the build (and a release) for ever (audit X2): every group has TEST_LIMIT seconds
     # (S2T_TEST_LIMIT changes it). Shortly before that, a group prints where each of its threads is; at the limit it's
     # stopped with everything it started (the page test's invisible Edge windows too) and tried once more on its own

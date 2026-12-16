@@ -7,7 +7,7 @@ import tempfile
 import time
 import unittest
 
-from helpers import make_hood
+from helpers import hide_the_pcs_game, make_hood
 
 import discovery
 import hoodversions
@@ -16,6 +16,7 @@ import server
 
 class SteamTests(unittest.TestCase):
     def setUp(self):
+        hide_the_pcs_game(self)   # (only the made-up Steam library is found)
         self.tmp = tempfile.mkdtemp(prefix="s2t-steam-")
         self.lib = os.path.join(self.tmp, "SteamLibrary")
         self.install = os.path.join(self.lib, "steamapps", "common", "The Sims 2 Legacy Collection")

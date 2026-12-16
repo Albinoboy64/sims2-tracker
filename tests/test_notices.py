@@ -152,7 +152,8 @@ class SharedReading(TempCase):
             told.clear()
             with open(os.path.join(self.dl, "Hair", "new.package"), "wb") as f:
                 f.write(b"new")
-            wait_for(self, lambda: any(i.get("why") == "changed" and notices.same_folder(i.get("folder"), self.dl) for i in told))
+            wait_for(lambda: any(i.get("why") == "changed" and notices.same_folder(i.get("folder"), self.dl) for i in told),
+                     "a changed notice for the Downloads folder")
         w.stop()
         self.assertFalse(w.watched(self.dl))
 

@@ -261,10 +261,19 @@ heading.
   `test_page`, takes about 55 s on its own, or 12-20 s for one of its four parts such as
   `test_page.PageTests.test_part_1`; run it when `index.html` changed).
 - Don't run the whole suite separately before building: the build runs it (source checks, then every test in eight
-  processes) and stops on any failure. Each group has 5 minutes. The page checks run in four parts; the other test
-  files took about 600 s one after another on 12 Dec 2026 (test_studio alone about two minutes) and run in four
-  groups balanced by each file's measured time (`took` in `tools\build_portable.py`). Update `took` when a test file
-  gets much slower or faster: a file listed far too low (test_studio was at 1 s) pushes its group past the limit.
+  processes) and stops on any failure. Each group has 5 minutes. The page checks' four parts each start a group, and
+  every other file, slowest first, joins the group with least so far, by the last build's times on this PC
+  (`dist\test-times.json`; `took` in `tools\build_portable.py` only for a fresh clone). Measured 16 Dec 2026: the
+  test step took 138 s; after balancing all eight groups by measured time and fixing two slow tests it takes 56 s
+  (about 350 s of tests; the page test's parts, about 27 s each, are now the longest pieces).
+- Tests never read the PC's real game: `helpers.hide_the_pcs_game` (every `TempCase`) hides the registry, Steam,
+  Epic and Games-folder installs and the game's crash dumps, so a test finds only the made-up folders it names. In a
+  build, `tools\testgroup.py` fails any test that opens or lists the real save folders, install or crash dumps. A
+  class that uses the real game on purpose (and skips without it) says why in `REAL_GAME`. `wait_for` takes the
+  check first (`wait_for(lambda: ..., what)`); `wait_for(self, ...)` ran a test inside itself for 100 s.
+- The shuffled run: `set S2T_SHUFFLE=<seed>` before a build (or `py -B tools\testgroup.py` by hand) shuffles which
+  files share a group, the order of classes and the order of each class's tests. Run it after changing shared test
+  set-up.
 - Builds share the PC with every other project's tests. Several test runs at once on the C: drive have made groups
   stall for minutes in plain file writes: check nothing else is running tests (`Get-CimInstance Win32_Process`) before
   a full build or a release.

@@ -2,6 +2,7 @@
 import os
 import sys
 import unittest
+import unittest.mock
 import zipfile
 
 from helpers import TempCase
@@ -155,6 +156,71 @@ class ReleaseToolingTests(TempCase):
                                       ["Update: the whole zip instead of only the changed files (6 pieces)"]), "whole")
         self.assertIsNone(rc.way_taken([], []))
         self.assertTrue(rc.version_of("v7.96") >= rc.LISTS_FROM > rc.version_of("v7.95"))
+
+
+class RealFolderGuardTests(TempCase):
+    """(faster builds, 16 Dec 2026) tools/testgroup.py fails a group whose tests open or list a real game folder."""
+    def run_group(self, body, real):
+        import json
+        import subprocess
+        here = os.path.join(self.tmp, "group")
+        import shutil
+        shutil.rmtree(here, ignore_errors=True)
+        os.makedirs(here)
+        with open(os.path.join(here, "test_made_up.py"), "w", encoding="utf-8") as f:
+            f.write("import os\nimport unittest\n\nclass T(unittest.TestCase):\n    def test_it(self):\n" + body + "\n")
+        runner = os.path.join(os.path.dirname(build_portable.__file__), "testgroup.py")
+        times = os.path.join(self.tmp, "times.json")
+        env = dict(os.environ, S2T_REAL_FOLDERS=real, PYTHONIOENCODING="utf-8")
+        r = subprocess.run([sys.executable, "-B", runner, "60", times, "test_made_up"], cwd=here, env=env,
+                           capture_output=True, text=True, encoding="utf-8", timeout=60)
+        with open(times, encoding="utf-8") as f:
+            self.assertIn("test_made_up", json.load(f))
+        return r.returncode, r.stdout + r.stderr
+
+    def test_a_test_reading_a_real_game_folder_fails_its_group(self):
+        real = os.path.join(self.tmp, "EA Games", "The Sims 2 Legacy")
+        os.makedirs(os.path.join(real, "Downloads"))
+        with open(os.path.join(real, "Downloads", "a.package"), "wb") as f:
+            f.write(b"DBPF")
+        code, out = self.run_group(f"        os.listdir({os.path.join(real, 'Downloads')!r})", real)
+        self.assertEqual(code, 1, out)
+        self.assertIn("Read the PC's real game folders: test_made_up.T.test_it: ", out)
+        code, out = self.run_group(f"        open({os.path.join(real, 'Downloads', 'a.package')!r}, 'rb').close()", real)
+        self.assertEqual(code, 1, out)
+
+    def test_made_up_folders_and_no_list_pass(self):
+        real = os.path.join(self.tmp, "EA Games", "The Sims 2 Legacy")
+        near = os.path.join(self.tmp, "EA Games", "The Sims 2 Legacy copy")   # (a folder whose name only starts the same)
+        os.makedirs(real)
+        os.makedirs(near)
+        self.assertEqual(self.run_group(f"        os.listdir({near!r})", real)[0], 0)
+        self.assertEqual(self.run_group(f"        os.listdir({real!r})", "")[0], 0)   # (run by hand: nothing watched)
+
+    def test_groups_are_dealt_from_the_last_builds_times(self):
+        took = {"test_a": 1.0, "test_slow": 2.0}
+        g = build_portable.deal_tests(["test_a", "test_b", "test_slow"], took, {"test_slow": 300.0, "test_page": 40.0})
+        self.assertEqual([x[0] for x in g[:4]], [f"test_page.PageTests.test_part_{k}" for k in (1, 2, 3, 4)])
+        self.assertEqual(sorted(sum(g, [])), sorted(["test_a", "test_b", "test_slow"] + [x[0] for x in g[:4]]))
+        self.assertEqual(g[4], ["test_slow"], "measured as the slowest, it starts an empty group on its own")
+        self.assertEqual(len(g), 8)
+        path = os.path.join(self.tmp, "times.json")
+        self.assertEqual(build_portable.last_times(path), {})
+        with open(path, "w", encoding="utf-8") as f:
+            f.write('{"test_a": 3.5, "bad": "x", "neg": -1}')
+        self.assertEqual(build_portable.last_times(path), {"test_a": 3.5})
+
+    def test_the_build_names_this_pcs_folders(self):
+        import discovery
+        import stability
+        import tempfile
+        with unittest.mock.patch.object(discovery, "quick_scan", lambda: ["C:\\Docs\\EA Games\\The Sims 2"]), \
+                unittest.mock.patch.object(discovery, "game_installs", lambda: ["C:\\Games\\The Sims 2"]), \
+                unittest.mock.patch.object(tempfile, "gettempdir", lambda: self.tmp):
+            self.assertEqual(build_portable.real_game_folders(), ["C:\\Docs\\EA Games\\The Sims 2", "C:\\Games\\The Sims 2"])
+            dumps = os.path.join(self.tmp, *stability.DUMP_FOLDER)   # (the game's crash dumps, once it has some)
+            os.makedirs(dumps)
+            self.assertEqual(build_portable.real_game_folders()[-1], dumps)
 
 
 if __name__ == "__main__":

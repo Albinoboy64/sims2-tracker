@@ -2612,7 +2612,12 @@ class SceneFiles(TempCase):
     def test_a_lot_as_the_backdrop(self):
         # a lot file's own model (ground 20 x 20 tiles at height 4.5, one wall from x 5-15 at y 10, 3 high), drawn
         # around the spot asked for, half turned so the buildings stand behind the Sims, the ground there at 0
+        import discovery
         import hoodmap
+        # (16 Dec) no real game: each fresh Planner below read this PC's whole install for its roofs (55 of 56 s)
+        no_game = mock.patch.object(discovery, "game_installs", lambda *a, **k: [])
+        no_game.start()
+        self.addCleanup(no_game.stop)
         from helpers import package, txtr
         from test_lots_above import gmdc, quad
         hood = os.path.join(self.tmp, "N001")

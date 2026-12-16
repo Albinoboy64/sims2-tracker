@@ -71,6 +71,7 @@ def outputs():
 
 @unittest.skipIf(w is None, "Studio isn't part of this copy")
 class WriterPrints(unittest.TestCase):
+    REAL_GAME = "the saved Sim's print is built from the Legacy copy's premades"   # (tools/testgroup.py: reads the real game on purpose)
     def test_every_writer_makes_the_same_bytes(self):
         got = {k: hashlib.sha256(v).hexdigest() for k, v in outputs().items()}
         if os.environ.get("S2T_PRINTS_UPDATE"):
