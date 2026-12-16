@@ -23,7 +23,7 @@ KEPT_UNDONE = 30 * 86400   # undone lines stay listed, greyed, this long
 LIVE_KEY = "live_link_log:"
 LIVE_MAX = 50              # notes kept per game folder
 MADE_UNDO = {"downloads": "/api/studio/recolour/undo", "savedsims": "/api/studio/photosim/ingame/undo",
-             "music": "/api/studio/gamesong/undo"}
+             "music": "/api/studio/gamesong/undo", "lotcatalog": "/api/studio/lots/undo"}
 MADE_WORDS = {"recolour": "Colour", "furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour",
               "covering": "Wall or floor"}
 VERSION_LINES = ("Put in your game", "Brand-new copy put in your game", "Put back the backup")
@@ -140,6 +140,8 @@ def _made(data_dir, user_dir, studio_on, now):
         name = r.get("what") or r.get("file")
         if place == "savedsims":
             what, detail = f"Photo Sim {name.replace('Sims 2 Tracker ', '')} saved for Create-a-Sim", "Create-a-Sim's saved Sims"
+        elif place == "lotcatalog":   # (Phase 6: a lot from the Lot maker)
+            what, detail = f"Lot {name} put in the lot bin", "Lot maker · LotCatalog\\" + r["file"]
         elif place == "music":
             what = f"Song {r['file'].rsplit('.', 1)[0].replace('Sims 2 Tracker ', '')} added to the radio"
             detail = (r.get("station") or "Music") + " station"

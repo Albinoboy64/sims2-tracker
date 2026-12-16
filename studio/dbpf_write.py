@@ -445,9 +445,11 @@ def _good_name(file_name):
         not re.fullmatch(r"(con|prn|aux|nul|com\d|lpt\d)", stem, re.I)
 
 
-PLACES = ("downloads", "savedsims", "music")   # where a made file goes: Downloads\Sims 2 Tracker made, (0.73b) SavedSims,
-                                              # or (0.76) a station's folder in the game's Music folder (a song)
-KINDS = ("recolour", "furniture", "makeup", "eyes", "skin", "covering")    # (0.77) what a made file in Downloads is, where the record says (none:
+PLACES = ("downloads", "savedsims", "music", "lotcatalog")   # where a made file goes: Downloads\Sims 2 Tracker made,
+#   (0.73b) SavedSims, (0.76) a station's folder in the game's Music folder (a song), or (Phase 6) the lot bin
+LOT_FILE = re.compile(r"cx_(\d{8})\.package", re.I)   # (Phase 6: a bin lot's file name, r12; never cx_Character_...)
+MAX_LOTS = 9999
+KINDS = ("recolour", "furniture", "makeup", "eyes", "skin", "covering", "lot")    # (0.77) what a made file in Downloads is, where the record says (none:
 #   older records; "furniture" from stage 1 of Make for the game, "makeup" and "eyes" from stage 2, "skin" from Phase 4b
 #   group 3, which cc_check holds back until its game test)
 SAFE_SONG = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _\-]{0,80}\.(mp3|wav)")
@@ -488,13 +490,14 @@ class MadeFolder:
         self.folder = os.path.join(self.downloads, FOLDER)
         self.saved_sims = os.path.join(os.path.dirname(self.downloads), "SavedSims")
         self.music = os.path.join(os.path.dirname(self.downloads), "Music")   # (0.76) the game's stations' folders
+        self.lot_bin = os.path.join(os.path.dirname(self.downloads), "LotCatalog")   # (Phase 6) the game's lot bin
         self.home = os.path.join(os.path.abspath(data_dir), "made")
         self.game_open = game_open
         self.lock = threading.Lock()
 
     def _closed(self, what, place="downloads"):
         if self.game_open():
-            where = {"savedsims": "its SavedSims folder", "music": "its Music folder"}.get(place, "Downloads")
+            where = {"savedsims": "its SavedSims folder", "music": "its Music folder", "lotcatalog": "its lot bin"}.get(place, "Downloads")
             raise Refused(f"Couldn't {what}: The Sims 2 is open, and it reads {where} while it runs. Try again once the game is closed.")
 
     def _place_of(self, place, station=None):
@@ -503,6 +506,8 @@ class MadeFolder:
             return os.path.join(self.music, station), f"Music\\{station}", None, None
         if place == "savedsims":
             return self.saved_sims, "SavedSims", cc_check.check_saved_sim, cc_check.check_saved_sim_file
+        if place == "lotcatalog":
+            return self.lot_bin, "LotCatalog", cc_check.check_lot, cc_check.check_lot_file
         return self.folder, FOLDER, cc_check.check, cc_check.check_file
 
     @contextlib.contextmanager
@@ -568,11 +573,16 @@ class MadeFolder:
         rules for written textures first (gamegate.written_problems: powers of two, every smaller size, DXT1 or DXT5,
         nothing compressed past 16 MB); full_colour: the player chose full colour (32-bit), tested in the game."""
         doing = f"save {what}"
-        if place not in ("downloads", "savedsims"):   # (songs go through save_song)
-            raise Refused(f"Couldn't {doing}: the tracker only saves packages into Downloads or SavedSims.")
+        if place not in ("downloads", "savedsims", "lotcatalog"):   # (songs go through save_song)
+            raise Refused(f"Couldn't {doing}: the tracker only saves packages into Downloads, SavedSims or the lot bin.")
         folder, label, check, check_file = self._place_of(place)
-        if not isinstance(file_name, str) or not _good_name(file_name + ".package"):
+        lot = place == "lotcatalog"   # (Phase 6: `world` is the lot template's parts; the name is the lowest free number)
+        if lot and file_name is not None:
+            raise Refused(f"Couldn't {doing}: the game numbers the lots in its lot bin itself.")
+        if not lot and (not isinstance(file_name, str) or not _good_name(file_name + ".package")):
             raise Refused(f"Couldn't {doing}: its file name can only have letters, digits, spaces, '-' and '_'.")
+        if lot and not os.path.isdir(self.lot_bin):
+            raise Refused(f"Couldn't {doing}: the game's lot bin folder (LotCatalog) isn't there. Start the game once, then try again.")
         if not os.path.isdir(self.downloads if place == "downloads" else os.path.dirname(self.downloads)):
             raise Refused(f"Couldn't {doing}: the game's {'Downloads' if place == 'downloads' else 'user'} folder isn't there.")
         self._closed(doing, place)
@@ -599,6 +609,11 @@ class MadeFolder:
             raise Refused(f"Couldn't {doing}: {_reason(gate[0])}")
         with self._locked(doing):
             m = self.manifest()
+            if lot:
+                file_name = self.next_lot()
+                if file_name is None:
+                    raise Refused(f"Couldn't {doing}: the lot bin is full.")
+                file_name = file_name[:-len(".package")]
             final = os.path.join(folder, file_name + ".package")
             if os.path.lexists(final):
                 raise Refused(f"Couldn't {doing}: a file called “{file_name}.package” is already there, and the tracker never replaces one.")
@@ -660,6 +675,16 @@ class MadeFolder:
             if on_disk != digest:
                 raise Refused(f"Couldn't {doing}: the saved file doesn't match what was written. It's in “{label}”; Undo moves it out.")
             return rec
+
+    def next_lot(self):
+        """(Phase 6) The file name the next lot in the lot bin takes: the lowest free cx_%08d.package from 1, as the
+        game numbers them (r12: gaps are filled, never renumbered). None when all MAX_LOTS are taken."""
+        try:
+            taken = {int(m.group(1)) for m in map(LOT_FILE.fullmatch, os.listdir(self.lot_bin)) if m}
+        except OSError:
+            taken = set()
+        n = next((k for k in range(1, MAX_LOTS + 1) if k not in taken), None)
+        return None if n is None else "cx_%08d.package" % n
 
     def save_song(self, file_name, raw, station, what="the song"):
         """(0.76) Write a checked song (gamemusic.check_song) as `file_name` (.mp3 or .wav) into the game's

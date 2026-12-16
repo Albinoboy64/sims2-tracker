@@ -104,7 +104,7 @@
     await check("Studio: the side bar's Studio group has Faces, Scene, Videos, Photo Sims and Make for the game", async () => {   // (Part 7; 1.07: Videos; Make for the game, stage 1; Phase 5: Photo Sims, Babies in Family & love)
       ok(!q("#babyBtn").hidden && !q("#facesBtn").hidden, "Faces and Babies in the side bar");
       eq(q("#babyBtn").closest(".rail-group").getAttribute("aria-label"), "Family & love", "Babies with Family & love");
-      eq([...q("#studioGroup").querySelectorAll(".rail-item:not([hidden])")].map(b => b.querySelector(".lbl").textContent), ["Faces", "Scene", "Videos", "Photo Sims", "Make for the game"], "the Studio group");
+      eq([...q("#studioGroup").querySelectorAll(".rail-item:not([hidden])")].map(b => b.querySelector(".lbl").textContent), ["Faces", "Scene", "Videos", "Photo Sims", "Make for the game", "Lot maker"], "the Studio group");
       eq(q("#sceneBtn").getAttribute("aria-keyshortcuts"), "D", "Scene's key");
       ok(!q("#studioBtn") && !q("#studioMore") && !q("#studioMenu"), "no Studio button or menu of parts");
     });
@@ -1408,6 +1408,18 @@
       await until(() => q('#studioMaker [data-mk-kind="walls"]'), "back to the start");
       key("Escape", q("#mkClose"));
       await until(() => !q("#studioMaker"), "Escape to close it");
+    });
+    await check("Studio: (Phase 6) the Lot maker opens from the side bar on its ways to start, and closes with Escape", async () => {
+      ok(q("#lotsBtn"), "the side bar has the Lot maker");
+      q("#lotsBtn").click();
+      await until(() => q("#studioLots") && typeof StudioLots?.open === "function", "the Lot maker");
+      ok(scripts().includes("/studio/lotmaker.js"), "lotmaker.js loaded");
+      eq(qa("#studioLots [data-lm-start]").map(b => b.dataset.lmStart), StudioLots.STARTS.map(s => s.key), "one card a way to start");
+      eq(qa("#studioLots [data-lm-start]:not(:disabled)").map(b => b.dataset.lmStart), ["empty"], "only an empty lot is ready (stage 2)");
+      ok(q("#lmHome").hidden, "no All ways to start on the start");
+      await until(() => /Nothing yet|Couldn't/.test(q("#lmBody").textContent), "the lot bin's list, or why not");   // (the test game has no lot templates)
+      key("Escape", q("#lmClose"));
+      await until(() => !q("#studioLots"), "Escape to close it");
     });
     await check("Studio: Make for the game's layers: patterns, the player's picture and paint, and the 3D view's ids moved", async () => {
       if (!window.StudioMaker) { q("#makerBtn").click(); await until(() => q("#studioMaker"), "Make for the game"); key("Escape", q("#mkClose")); await until(() => !q("#studioMaker"), "closed"); }

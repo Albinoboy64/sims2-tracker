@@ -11,6 +11,10 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 7.98 (16 Dec 2026).
 
+- The Lot maker, in Studio's side bar: start an empty lot of any size the game has, home or community, name it and
+  check it. It goes in the lot bin once it's passed a test in the game. (Phase 6 stage 2; switched off until its
+  sitting)
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;
@@ -133,6 +137,19 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   masks, two fish reliefs, the growth chart and China mask (shaped, their pictures cut into pieces), the table photo
   collection, the hanging sign (a picture on each side), the shadow box and the neon flamingo (its glow changes
   with the light). A photo would need a new object of its own for these.
+
+## Phase 6: the Lot maker, after stage 2 (16 Dec 2026)
+
+- **Four community lot sizes:** the game's community templates for 4 × 5, 5 × 4, 5 × 5 and 6 × 3 were saved from a
+  played lot (they already carry pictures and 0xCD8B6498, and EP1's differ from the base game's), so `lots.plain_def`
+  leaves them out. Making a lot from them means taking those parts out again: after the first sitting shows plain
+  lots work.
+- **Ways to start:** from a floor plan, a real building, your photos, a lot you made and a friend's shared lot are
+  cards marked Later; each comes with its stage (3 and 7, and sharing).
+- **Which side the street takes:** every lot's front 10 tiles are street and pavement (c3DArray 3, as r14 said;
+  checked on 14 shipped lots, none with a wall inside it). The game's templates have it along the 30-tile side of a
+  2 × 3 lot, but the shipped 2 × 3 houses along the 20-tile side, so the game re-makes it when a lot is placed. The
+  Lot maker draws it along the width; the first sitting shows which is right before stage 3 builds near it.
 
 ## Small tidy-ups
 

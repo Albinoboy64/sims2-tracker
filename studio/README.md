@@ -17,6 +17,17 @@ Create parts) fill the window.
 
 ## What's new
 
+- **The Lot maker, stage 2** (Phase 6, 16 Dec; `studio/lots.py`, `studio/web/lotmaker.js`): a screen of its own in
+  the side bar, opening on the ways to start a lot (the owner's mock-up; only an empty lot works yet). An empty lot is
+  the game's own lot template of that size, every part copied byte for byte, plus what every one of the 64 bin lots
+  on the Legacy copy has and no template does: the name and description, the name list STR# 0xA46 (the name twice
+  in each of 22 languages), the empty token list 0x8DC0278D, 0xCD8B6498 and five 300 × 300 JPEG pictures (a plan of
+  the lot, from `studio/jpegflat.py`, a small writer for pictures of one-colour 8 × 8 blocks). The flags stay the
+  template's: 0x02 means "has a house" (r14), so it waits for a lot with walls. The game's templates hold only the
+  mailbox, the trash can and six street portals, so the game itself starts lots without the global controllers. Checked against the template
+  (`cc_check.check_lot`) and saved by `MadeFolder.save` into `LotCatalog` as the lowest free `cx_` number, with the
+  record, Undo and Changes to your game; Put in the lot bin waits for the sitting (`LOTS_IN_GAME`).
+
 - **Walls, floors and paintings** (Phase 6 extra, 16 Dec; `studio/coverings.py`, `studio/furniture.py`):
   - **Walls and floors:** a new wallpaper or floor covering from any of the game's, in new colours, a pattern or a
     picture of the player's own, shown tiled as Build mode lays it. Each is a catalogue entry (0xCCA8E925) in the

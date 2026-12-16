@@ -37,7 +37,7 @@ FILES = {"shell.js": "text/javascript; charset=utf-8", "scene.js": "text/javascr
          "s3math.js": "text/javascript; charset=utf-8", "s3view.js": "text/javascript; charset=utf-8", "studio.css": "text/css; charset=utf-8",
          "bench.js": "text/javascript; charset=utf-8", "mpworker.js": "text/javascript; charset=utf-8", "musicvideo.js": "text/javascript; charset=utf-8",
          "gamedance.js": "text/javascript; charset=utf-8", "mp4write.js": "text/javascript; charset=utf-8", "videoedit.js": "text/javascript; charset=utf-8", "videomake.js": "text/javascript; charset=utf-8",
-         "maker.js": "text/javascript; charset=utf-8",
+         "maker.js": "text/javascript; charset=utf-8", "lotmaker.js": "text/javascript; charset=utf-8",
          "face_points_model.json": "application/json", "photo_average_moves.json": "application/json", "makeup.json": "application/json", "accessories.json": "application/json",
          "online_means.json": "application/json"}   # (bench.js: loaded by hand on a scratch tracker only; mpworker.js: 0.35, the pose model in workers)
 
@@ -10120,6 +10120,161 @@ def daily_studio_copy(data_dir, folder, keep, version):
     return sharing.daily_copy(Scenes(data_dir), data_dir, folder, keep, version)
 
 
+# ---------------------------------------------------------------- (Phase 6) the Lot maker
+# Stage 2: an empty lot of any size the game has a template for, into the game's lot bin (studio/lots.py), through
+# MadeFolder.save's place "lotcatalog": the game closed, checked twice against the template it was made from, the
+# lowest free cx_ number, recorded, Undo, Changes to your game. Shown and checked now; saved only after Phase 6's first
+# sitting (S1) has shown the bin lists it, places it and the lot loads.
+LOTS_IN_GAME = False
+
+
+def _lot_place(h, sc, hood):
+    """(game folder, install, MadeFolder, {(kind, width, depth): template path}); Bad when the game isn't found."""
+    from studio import lots
+    game, install, made = _ingame_place(h, sc, hood)
+    return game, install, made, lots.templates(install)
+
+
+def _lot_parts(path):
+    """A template's parts (lots.template_parts), kept while the file is unchanged."""
+    from studio import lots
+    st = os.stat(path)
+    key = (os.path.normcase(path), st.st_size, st.st_mtime_ns)
+    with _lock:
+        got = _LOT_PARTS.get(key)
+    if got is None:
+        got = lots.template_parts(path)
+        with _lock:
+            if len(_LOT_PARTS) >= 64:
+                _LOT_PARTS.clear()
+            _LOT_PARTS[key] = got
+    return got
+
+
+_LOT_PARTS = {}
+
+
+def _lot_ask(body):
+    """(kind, width, depth, name, description) from a request; Bad for anything the page never sends."""
+    kind, w, d = body.get("kind"), body.get("width"), body.get("depth")
+    name, desc = body.get("name", ""), body.get("description", "")
+    if kind not in ("home", "community") or type(w) is not int or type(d) is not int or not (20 <= w <= 60 and 20 <= d <= 60) \
+            or not isinstance(name, str) or not isinstance(desc, str) or len(name) > 200 or len(desc) > 2000:
+        raise Bad("bad request")
+    return kind, w, d, name, desc
+
+
+def _lot_made(made, hood_key):
+    """The lots this game's record lists in the lot bin and not undone, newest first."""
+    rows = [r for r in made.manifest()["made"] if r.get("place") == "lotcatalog" and not r.get("undone") and r.get("state") != "pending"]
+    return [{"file": r["file"], "what": r.get("what") or r["file"], "made": r.get("made"), "state": r.get("state")} for r in reversed(rows)]
+
+
+def lots_start(h, sc, qs):
+    """The Lot maker's start: {"sizes": [{"kind", "width", "depth"}], "tested", "made": [...], "next"} or {"error"}."""
+    import dbpf
+    from studio import dbpf_write, lots
+    hood = qs.get("hood", [""])[0]
+    try:
+        game, install, made, temps = _lot_place(h, sc, hood)
+    except Bad as e:
+        return {"error": "Couldn't open the Lot maker: %s." % e}
+    try:
+        rows = _lot_made(made, hood)
+    except dbpf_write.Refused as e:
+        rows, err = [], str(e)
+    else:
+        err = ""
+    sizes = []
+    for k, w, d in sorted(temps, key=lambda x: (x[0] != "home", x[1] * x[2], x[1])):
+        try:
+            lots.plain_def(_lot_parts(temps[(k, w, d)]))   # (only the templates the Lot maker can make a lot from)
+        except (lots.LotError, OSError, ValueError, dbpf.Damaged):
+            continue
+        sizes.append({"kind": k, "width": w, "depth": d})
+    return {"sizes": sizes, "tested": LOTS_IN_GAME, "made": rows, "next": made.next_lot(), "bin": os.path.isdir(made.lot_bin),
+            **({"made_error": err} if err else {})}
+
+
+def _lot_build(h, sc, body, doing):
+    """(the lot, its template's parts, MadeFolder) or {"error"}."""
+    import dbpf
+    from studio import lots
+    kind, w, d, name, desc = _lot_ask(body)
+    try:
+        _, _, made, temps = _lot_place(h, sc, body.get("hood", ""))
+    except Bad as e:
+        return {"error": "Couldn't %s: %s." % (doing, e)}
+    path = temps.get((kind, w, d))
+    if not path:
+        return {"error": "Couldn't %s: your game has no %s lot of %d by %d." % (doing, "home" if kind == "home" else "community", w // 10, d // 10)}
+    try:
+        parts = _lot_parts(path)
+        return lots.empty_lot(parts, name, desc), parts, made
+    except lots.LotError as e:
+        return {"error": "Couldn't %s: %s." % (doing, e)}
+    except (OSError, dbpf.Damaged) as e:
+        return {"error": "Couldn't %s: the game's lot template couldn't be read (%s). Try again." % (doing, getattr(e, "strerror", None) or e)}
+
+
+def lots_preview(h, sc, body):
+    """The bin's picture of the lot, as a data URL, and its size in tiles."""
+    import base64
+    from studio import lots
+    got = _lot_build(h, sc, body, "show it")
+    if isinstance(got, dict):
+        return got
+    lot = got[0]
+    pic = next(r[4] for r in lot["resources"] if r[0] == lots.T_PICTURE)
+    return {"picture": "data:image/jpeg;base64," + base64.b64encode(pic).decode(), "tiles": [lot["width"], lot["depth"]]}
+
+
+def lots_check(h, sc, body):
+    """The Check button: the lot made and checked as Put in the lot bin would check it, not saved."""
+    from studio import cc_check, dbpf_write
+    got = _lot_build(h, sc, body, "check it")
+    if isinstance(got, dict):
+        return got
+    lot, parts, made = got
+    raw = dbpf_write.package_bytes(lot["resources"])
+    rep = cc_check.check_lot(raw, parts)
+    kinds = {}
+    for r in rep.resources:
+        kinds[r["kind"]] = kinds.get(r["kind"], 0) + 1
+    return {"ok": rep.ok, "problems": rep.problems[:5], "size": len(raw), "resources": len(lot["resources"]), "kinds": kinds,
+            "next": made.next_lot()}
+
+
+def lots_put(h, sc, body):
+    """Put in the lot bin: the player's click, the game closed, checked twice, the lowest free cx_ number, recorded with
+    Undo. Refused until the lot bin's sitting (LOTS_IN_GAME)."""
+    from studio import dbpf_write
+    if not LOTS_IN_GAME:
+        _lot_ask(body)
+        return {"error": "Couldn't put it in the lot bin: lots go in the game only after they've been tested in it."}
+    got = _lot_build(h, sc, body, "put it in the lot bin")
+    if isinstance(got, dict):
+        return got
+    lot, parts, made = got
+    try:
+        rec = made.save(None, dbpf_write.package_bytes(lot["resources"]), parts, what=lot["name"], place="lotcatalog", kind="lot")
+    except dbpf_write.Refused as e:
+        return {"error": str(e)}
+    return {"ok": True, "file": rec["file"]}
+
+
+def lots_undo(h, sc, body):
+    """Undo: the lot's file moved out of the lot bin into the tracker's data folder (never deleted). Lots already
+    placed in a neighbourhood stay there."""
+    from studio import dbpf_write
+    _, _, made = _ingame_place(h, sc, body.get("hood", ""))
+    try:
+        made.undo(body.get("file"), "lotcatalog")
+    except dbpf_write.Refused as e:
+        return {"error": str(e)}
+    return {"ok": True}
+
+
 def handle_get(h, path, qs):
     """A GET under /studio/ or /api/studio/. h is server.Handler; returns its reply."""
     if path.startswith("/studio/mp/"):
@@ -10275,6 +10430,8 @@ def handle_get(h, path, qs):
             return h._send(200, recolours_in_game(h, _scenes(h), qs.get("hood", [""])[0]))
         if path == "/api/studio/make/items.json":   # (Make for the game, stage 1: what to start from)
             return h._send(200, make_items(h, _scenes(h), qs))
+        if path == "/api/studio/lots/start.json":   # (Phase 6: the Lot maker's ways to start and what's in the lot bin)
+            return h._send(200, lots_start(h, _scenes(h), qs))
         if path == "/api/studio/make/view.json":   # (a stand-in Sim wearing it, or the piece)
             return h._send(200, make_view(h, _scenes(h), qs))
         if path == "/api/studio/gamesongs":   # (0.76: the game's stations and the songs put in them)
@@ -10662,6 +10819,14 @@ def handle_post(h, path, body):
             return h._send(200, make_into_game(h, sc, body))
         if path == "/api/studio/make/check":
             return h._send(200, make_check(h, sc, body))
+        if path == "/api/studio/lots/preview":   # (Phase 6: the Lot maker)
+            return h._send(200, lots_preview(h, sc, body))
+        if path == "/api/studio/lots/check":
+            return h._send(200, lots_check(h, sc, body))
+        if path == "/api/studio/lots/put":
+            return h._send(200, lots_put(h, sc, body))
+        if path == "/api/studio/lots/undo":
+            return h._send(200, lots_undo(h, sc, body))
         if path == "/api/studio/share/plan":   # (phase 4.3, 4.4) sharing: what would go in, before anything is made
             return h._send(200, share_plan(h, sc, body))
         if path == "/api/studio/share/make":
@@ -10861,14 +11026,14 @@ def handle_post(h, path, body):
 
 # Every route Studio serves (a test checks each handler's path is listed; one example for each pattern), so the
 # cross-site and hostile-request checks cover them all
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/online/find", "/api/studio/online/picture", "/api/studio/online/model", "/api/studio/online/try", "/api/studio/gamesongs", "/api/studio/radiosong", "/api/studio/recolours", "/api/studio/make/items.json", "/api/studio/make/view.json", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/front", "/api/studio/photosims", "/api/studio/photosim/ingame", "/api/studio/online/find", "/api/studio/online/picture", "/api/studio/online/model", "/api/studio/online/try", "/api/studio/gamesongs", "/api/studio/radiosong", "/api/studio/recolours", "/api/studio/make/items.json", "/api/studio/make/view.json", "/api/studio/lots/start.json", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json", "/api/studio/lotthing.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/gamedancepair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/pairprop.json", "/api/studio/sounds/voices1.json", "/api/studio/voices.json", "/api/studio/voicerun.wav",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/petfaces.json", "/api/studio/photo/hairs.json", "/api/studio/photo/custom.json", "/api/studio/sim/wear.json", "/api/studio/photo/haircolours.json", "/api/studio/photo/outfits.json",
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file",
               "/api/studio/edit/list", "/api/studio/edit/project", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/pictures", "/api/studio/edit/file", "/api/studio/edit/sim",
               "/api/studio/share/file", "/api/studio/share/made"]
-POST_ROUTES = ["/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
+POST_ROUTES = ["/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/lots/preview", "/api/studio/lots/check", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete",
                "/api/studio/edit/save", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/picture", "/api/studio/edit/mv", "/api/studio/edit/out", "/api/studio/edit/delete", "/api/studio/edit/restore", "/api/studio/edit/offpage", "/api/studio/edit/onpage",
                "/api/studio/share/plan", "/api/studio/share/make", "/api/studio/share/upload", "/api/studio/share/read", "/api/studio/share/add",

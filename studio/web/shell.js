@@ -48,6 +48,19 @@
     } catch (e) { makerP = null; return toast(`Couldn't open Make for the game: ${e.message}. Try again.`, true); }
     await window.StudioMaker.open({hood: current, ...opts});
   };
+  // (Phase 6) the Lot maker: lots for the game's lot bin, opened in this page (lotmaker.js)
+  group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="lotsBtn" type="button" title="Make a lot and put it in the game's lot bin">`
+    + `<span class="ic-slot" data-ic="building" aria-hidden="true"></span><span class="lbl">Lot maker</span></button>`);
+  drawIcons(group);
+  $("#lotsBtn").onclick = () => { if (data) Studio.lots({}); };
+  let lotsP = null;
+  Studio.lots = async (opts = {}) => {
+    try {
+      lotsP ||= script("/studio/lotmaker.js");
+      await lotsP;
+    } catch (e) { lotsP = null; return toast(`Couldn't open the Lot maker: ${e.message}. Try again.`, true); }
+    await window.StudioLots.open({hood: current, ...opts});
+  };
   // (Phase 5, P18) a made item from a shared file put in the game from Today: Make for the game's own question and way
   // in (its record and Undo, in Changes to your game); null when the player says no
   Studio.putWaiting = async (id, onBusy) => {

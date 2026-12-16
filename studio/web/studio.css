@@ -435,6 +435,23 @@ body.studio-scene-open { overflow: hidden; }
 .mk-title { font-size: 1rem; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
 .mk-title small { color: var(--muted); font-weight: 400; font-size: .8125rem; margin-left: 6px; }
 .studio-maker .btn[hidden] { display: none; }
+/* (Phase 6) the Lot maker: the lot on the left, the plan in the middle, what it adds up to on the right */
+.lm-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px 1fr 260px; }
+.lm-side { overflow: auto; padding: 12px 14px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.lm-right { border-right: 0; border-left: 1px solid var(--line); }
+.lm-side h4 { margin: 8px 0 2px; font-size: .8125rem; }
+.lm-sizes { display: flex; flex-wrap: wrap; gap: 4px; }
+.lm-sizes .on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
+.lm-kind { display: flex; flex-direction: column; gap: 2px; font-size: .8125rem; }
+.lm-field { display: flex; flex-direction: column; gap: 2px; font-size: .8125rem; }
+.lm-field input, .lm-field textarea { font: inherit; }
+.lm-plan { overflow: auto; padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.lm-facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; font-size: .8125rem; }
+.lm-facts dt { color: var(--muted); }
+.lm-facts dd { margin: 0; }
+.lm-pic { border: 1px solid var(--line); border-radius: 4px; }
+.lm-go { display: flex; gap: 6px; margin-top: 4px; }
+@media (max-width: 900px) { .lm-main { grid-template-columns: 1fr; } .lm-side { border: 0; } }
 /* ---- (1.07) the video editor: a full-window screen over Scene (videoedit.js) */
 .studio-videos { position: fixed; inset: 0; z-index: 19; display: grid; grid-template-rows: auto minmax(0, 1fr) 262px; background: var(--bg); color: var(--ink); outline: none; }
 .studio-videos[hidden] { display: none; }

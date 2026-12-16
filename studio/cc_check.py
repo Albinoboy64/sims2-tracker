@@ -2119,3 +2119,119 @@ def _check_face_record(face):
                         if all(abs(q[a] - p[a]) < tol for a in range(3)):
                             raise Bad("The Sim's face record isn't written the way the game writes one.")
         grid[cell].append(x)
+
+
+# ---------------------------------------------------------------- (Phase 6) lots for the game's lot bin
+# A made lot (studio/lots.py) goes into the game's LotCatalog folder, so it isn't checked against the game's index as
+# Downloads files are: it's checked against the game's own lot template it was made from. Every part the template has
+# must be there with the same bytes (nothing of the game's is changed or left out), and the only parts of its own are
+# the ones every bin lot has (lots.py): its lot definition (the template's, with the bin's flag, a name and a
+# description), the empty token list, 0xCD8B6498 and its five plan pictures.
+MAX_LOT_PICTURE = 256 << 10
+
+
+def _jpeg_ok(d, w, h):
+    """A plain baseline JPEG of w x h, as jpegflat writes: start and end markers, one frame, every segment whole."""
+    if d[:2] != b"\xff\xd8" or d[-2:] != b"\xff\xd9" or len(d) > MAX_LOT_PICTURE:
+        return False
+    o, frame, scan = 2, None, False
+    while o + 4 <= len(d):
+        if d[o] != 0xFF:
+            return False
+        m, n = d[o + 1], struct.unpack_from(">H", d, o + 2)[0]
+        if n < 2 or o + 2 + n > len(d) or m not in (0xE0, 0xDB, 0xC0, 0xC4, 0xDA):
+            return False
+        if m == 0xC0:
+            if frame is not None or n != 17:
+                return False
+            frame = struct.unpack_from(">BHHB", d, o + 4)
+        if m == 0xDA:
+            scan = True
+            break
+        o += 2 + n
+    return scan and frame == (8, h, w, 3)
+
+
+def check_lot(raw, source):
+    """Report on a made lot (bytes) against `source`, the parts of the game's lot template it was made from
+    ([(type, group, instance, instance2, bytes)], lots.template_parts). Never raises for a bad file."""
+    rep = Report()
+    try:
+        _check_lot(raw, source, rep)
+    except Bad as e:
+        rep.refuse(str(e))
+    except (struct.error, ValueError, IndexError, KeyError, TypeError, OverflowError, MemoryError, RecursionError, AttributeError) as e:
+        rep.refuse(f"The lot couldn't be read ({type(e).__name__}).")
+    return rep
+
+
+def check_lot_file(path, source):
+    rep = Report()
+    try:
+        with open(path, "rb") as f:
+            raw = f.read(MAX_PACKAGE + 1)
+    except OSError as e:
+        rep.refuse(f"The file couldn't be read: {e.strerror or e}.")
+        return rep
+    return check_lot(raw, source)
+
+
+def names_in(parts):
+    """Whether a set of lot part keys has a bin lot's name list."""
+    from studio import lots
+    return any(k[:3] == (lots.T_STRINGS, lots.GROUP, lots.NAME_LIST) for k in parts)
+
+
+def _check_lot(raw, source, rep):
+    from studio import lots
+    if not isinstance(raw, (bytes, bytearray)):
+        raise Bad("That isn't a file's contents.")
+    raw = bytes(raw)
+    entries = read_header(raw)
+    src = {p[:4]: p[4] for p in source or ()}
+    src_defs = [k for k in src if k[0] == lots.T_LOTDEF]
+    if len(src_defs) != 1 or names_in(src) or any(k[0] in (lots.T_CLST, lots.T_TOKENS, lots.T_BINMARK, lots.T_PICTURE) for k in src):
+        raise Bad("The game's lot template it was made from couldn't be read.")
+    own = {(lots.T_TOKENS, lots.GROUP, 1, 0): lots.TOKENS, (lots.T_BINMARK, lots.GROUP, 0, 0): lots.BINMARK}
+    names = (lots.T_STRINGS, lots.GROUP, lots.NAME_LIST, 0)   # (the name list: checked against the definition's name)
+    pictures = {(lots.T_PICTURE, lots.GROUP, k, 0) for k in lots.PICTURES}
+    got = {}
+    for t, g, i, i2, off, size in entries:
+        k, d = (t, g, i, i2), raw[off:off + size]
+        got[k] = d
+        if g != lots.GROUP:
+            raise Bad("A part of the lot isn't in the group the game's lots use.")
+        if k in src and k[0] != lots.T_LOTDEF:
+            if d != src[k]:
+                raise Bad("A part copied from the game's lot template isn't the same as the game's.")
+            kind = "PART"
+        elif k in own:
+            if d != own[k]:
+                raise Bad("The lot's bin records aren't the ones the game's own bin lots have.")
+            kind = "BIN"
+        elif k == names:
+            kind = "BIN"
+        elif k in pictures:
+            if not _jpeg_ok(d, lots.PICTURE_SIDE, lots.PICTURE_SIDE):
+                raise Bad("A picture of the lot isn't a %d by %d JPEG as the lot bin's own are." % (lots.PICTURE_SIDE, lots.PICTURE_SIDE))
+            kind = "PICTURE"
+        elif k == src_defs[0]:
+            kind = "LOT"
+        else:
+            raise Bad("The lot has a part the game's lot template doesn't, which the tracker never adds.")
+        rep.resources.append({"type": t, "group": g, "instance": i, "instance2": i2, "name": None, "kind": kind})
+    missing = (set(src) | set(own) | pictures | {names}) - set(got)
+    if missing:
+        raise Bad("The lot is missing a part the game's lots have.")
+    try:
+        mine, theirs = lots.read_def(got[src_defs[0]]), lots.read_def(src[src_defs[0]])
+        lots.check_words(mine["name"].decode("ascii"), mine["description"].decode("ascii"))
+    except (lots.LotError, UnicodeDecodeError) as e:
+        raise Bad(f"The lot's definition isn't one the tracker writes ({e}).")
+    if lots.def_bytes(mine) != got[src_defs[0]]:
+        raise Bad("The lot's definition has bytes after its last field.")
+    same = {k: v for k, v in theirs.items() if k not in ("name", "description")}
+    if {k: mine[k] for k in same} != same:
+        raise Bad("The lot's definition changes more than its name and description.")
+    if got[names] != lots.name_list(mine["name"]):
+        raise Bad("The lot's name list isn't its name in the form the game's own bin lots have.")

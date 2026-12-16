@@ -44,6 +44,8 @@ def outputs():
     photo = test_paint.png(size, size, bytes(v for k in range(size * size) for v in ((k * 29) % 256, (k * 7) % 256, 90, 255)))
     flat = {"textures": [{"style": "even", "colour": [90, 60, 30], "second": [90, 60, 30], "amount": 50, "layer": photo, "flat": True}, "keep"]}
     out["furniture_photo_flat"] = w.package_bytes(test_furniture.make(flat)["resources"])
+    import test_lots   # (Phase 6 stage 2: an empty lot for the lot bin, from a made-up template)
+    out["lot_empty"] = w.package_bytes(test_lots.made()["resources"])
     import test_savedsim
     if test_savedsim.HAVE:
         out["savedsim_adult_f"] = test_savedsim.build()["raw"]

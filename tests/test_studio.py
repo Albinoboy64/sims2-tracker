@@ -3835,6 +3835,56 @@ class StudioRoutes(TempCase):
             self.assertNotIn("painting", got)
             self.assertEqual(len(got["textures"]), 2)
 
+    def test_lot_maker_routes(self):
+        """(Phase 6 stage 2) the Lot maker: the sizes the game has templates for (plain ones only), the bin's picture,
+        Check against the template, Put in the lot bin refused until its sitting (LOTS_IN_GAME), Undo; bad requests
+        refused."""
+        import test_lots as tl
+        from studio import dbpf_write, lots
+        game = os.path.join(self.data, "lot game")
+        install = os.path.join(self.data, "lot install")
+        os.makedirs(os.path.join(game, "Downloads"))
+        os.makedirs(os.path.join(game, "LotCatalog"))
+        open(os.path.join(game, "LotCatalog", "cx_00000001.package"), "wb").close()
+        folder = os.path.join(install, "Base", "TSData", "Res", "LotTemplates")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "LotTemplate30x30.package"), "wb") as f:
+            f.write(dbpf_write.package_bytes(tl.template()))
+        played = tl.template(5, 5) + [(lots.T_PICTURE, tl.G, lots.PICTURES[0], 0, b"x")]
+        with open(os.path.join(folder, "CommunityLotTemplate50x50.package"), "wb") as f:
+            f.write(dbpf_write.package_bytes(played))
+        made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g7"), lambda: False)
+        with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, install, made)), \
+                mock.patch.object(studio, "_game_running", lambda: False):
+            got = self.req("GET", "/api/studio/lots/start.json?hood=x")[1]
+            self.assertEqual((got["sizes"], got["tested"], got["made"], got["next"], got["bin"]),
+                             ([{"kind": "home", "width": 30, "depth": 30}], False, [], "cx_00000002.package", True), got)
+            ask = {"hood": "x", "kind": "home", "width": 30, "depth": 30, "name": "Maple Corner", "description": "Quiet."}
+            got = self.req("POST", "/api/studio/lots/preview", ask)[1]
+            self.assertEqual(got["tiles"], [30, 30])
+            self.assertTrue(got["picture"].startswith("data:image/jpeg;base64,/9j/"))
+            got = self.req("POST", "/api/studio/lots/check", ask)[1]
+            self.assertTrue(got["ok"], got)
+            self.assertEqual((got["kinds"], got["next"]), ({"PART": 4, "LOT": 1, "BIN": 3, "PICTURE": 5}, "cx_00000002.package"))
+            self.assertIn("isn't one the tracker knows", self.req("POST", "/api/studio/lots/check", dict(ask, kind="community", width=50, depth=50))[1]["error"])
+            self.assertIn("has no home lot of 4 by 4", self.req("POST", "/api/studio/lots/check", dict(ask, width=40, depth=40))[1]["error"])
+            self.assertIn("its name can have", self.req("POST", "/api/studio/lots/check", dict(ask, name="Caf\u00e9"))[1]["error"])
+            for bad in ({"kind": "beach"}, {"width": 70}, {"width": "30"}, {"depth": 10}, {"name": 3}, {"description": None}):
+                self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, **bad))[0], 400, bad)
+                self.assertEqual(self.req("POST", "/api/studio/lots/put", dict(ask, **bad))[0], 400, bad)
+            self.assertIn("only after they've been tested", self.req("POST", "/api/studio/lots/put", ask)[1]["error"])
+            self.assertEqual(sorted(os.listdir(os.path.join(game, "LotCatalog"))), ["cx_00000001.package"])
+            self.assertFalse(studio.LOTS_IN_GAME)
+            with mock.patch.object(studio, "LOTS_IN_GAME", True):   # (as it will be after the sitting)
+                got = self.req("POST", "/api/studio/lots/put", ask)[1]
+                self.assertEqual(got, {"ok": True, "file": "cx_00000002.package"})
+                got = self.req("GET", "/api/studio/lots/start.json?hood=x")[1]
+                self.assertEqual(([r["what"] for r in got["made"]], got["next"]), (["Maple Corner"], "cx_00000003.package"))
+                self.assertIn("no record", self.req("POST", "/api/studio/lots/undo", {"hood": "x", "file": "cx_00000001.package"})[1]["error"])
+                self.assertEqual(self.req("POST", "/api/studio/lots/undo", {"hood": "x", "file": "cx_00000002.package"})[1], {"ok": True})
+                self.assertEqual(sorted(os.listdir(os.path.join(game, "LotCatalog"))), ["cx_00000001.package"])
+                self.assertEqual(self.req("GET", "/api/studio/lots/start.json?hood=x")[1]["made"], [])
+
     def test_photo_sims_wearing_a_downloads_file(self):
         """(Phase 5, P8) before Set aside: the photo Sims whose hairstyle or clothes come from these Downloads files;
         nothing said until the game's 3D files are read."""

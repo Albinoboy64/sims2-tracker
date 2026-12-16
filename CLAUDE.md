@@ -26,6 +26,11 @@ touches their real game or their own copy of the tracker.
   (`modchanges.install`: game closed, checked, recorded, Undo; owner approved 10 Dec 2026, tested on Legacy only).
   Shared made items (owner approved 12 Dec 2026): a made item from a friend's shared file, remade from this PC's own
   game files and saved only through `MadeFolder.save`, on the player's Put in the game (see "Mods the tracker makes").
+  Lot maker (owner approved 13 Dec 2026, Phase 6: "the lot bin first"): a made lot into the game's `LotCatalog`
+  folder as the lowest free `cx_<n>.package`, through `MadeFolder.save` (place "lotcatalog") on the player's click,
+  game closed, checked against the game's lot template it was made from, never over a file, recorded, Undo; only
+  after its in-game sitting (`LOTS_IN_GAME`). The player places it with the game's own tool; the tracker never writes
+  a lot into a neighbourhood.
   Phase 6 (owner approved 13 Dec 2026): a made wall or floor has a new GUID of its own, a covering's catalogue GUID
   and never an object's, clash-checked against every covering and object GUID in the game and Downloads, recorded,
   and gone again with Undo (see "Mods the tracker makes").
@@ -113,6 +118,14 @@ heading.
   number the game already uses steps to the next (`coverings.free_name`: the game numbers its own by the same
   24-bit hash). Put in the game waits for its in-game test (`COVERINGS_IN_GAME`, and `AWAITING_GAME_TEST` in the
   checker).
+- **Lots** (Phase 6 stage 2, `studio/lots.py`): an empty lot made from one of the game's own lot templates
+  (`<pack>\\TSData\\Res\\LotTemplates`), every part of the template copied byte for byte (its SimAntics lot data and
+  object records included, never changed), plus only what every bin lot has: a name and description in its lot
+  definition (its flags kept: no "has a house" 0x02 on an empty lot, r14), the name list STR# 0xA46, the empty token
+  list, 0xCD8B6498 and five plan pictures (`studio/jpegflat.py`). Group
+  0xFFFFFFFF, as the game's lots. `cc_check.check_lot` refuses any other part, any changed part of the template's and
+  any other change to the definition. Record kind "lot", place "lotcatalog". Put in the lot bin waits for Phase 6's
+  first sitting (`LOTS_IN_GAME`).
 - **Paintings** (Phase 6 extra): furniture colours of the game's flat paintings (`furniture.PAINTINGS`, 28 models,
   each looked at with a photo in it), so every furniture rule applies. The photo is laid on as drawn (the recipe's
   `flat`, `studio/paint.py`), in the picture's own area of its texture and turned upright (`furniture.picture_box`).
@@ -146,7 +159,8 @@ heading.
     GUID of its own.
   - A made wall or floor is the one thing with a new GUID (owner, 13 Dec 2026): never one any covering or object in
     the game or Downloads has (`World.covering_guids`, `object_guids`), recorded, and gone with Undo.
-- **No behaviour.** No BHAV or other code resources, and no scripts. Only TXTR, TXMT, GMDC, SHPE, ANIM, GZPS, MMAT,
+- **No behaviour.** No BHAV or other code resources, and no scripts (a lot carries its template's own parts
+  unchanged: see Lots). Only TXTR, TXMT, GMDC, SHPE, ANIM, GZPS, MMAT,
   XTOL, BINX, 3IDR, STR#, CTSS and a wall or floor's catalogue entry. GMND, CRES and face templates (0x8C93E35C) are checked strictly in the game's
   face-template layout but not saved until their in-game test; LIFO waits for the in-game mesh study.
 - **Content checks.**
