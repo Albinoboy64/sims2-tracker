@@ -108,8 +108,13 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   hairstyles passed (with a second game start the same evening), so hairstyles are on for 8.07 and skin tones stay off.
   - Skin tones: two made tones (from Light, Not genetic; from Dark, On the scale) were in Downloads, but Create-a-Sim's
     Custom Skins button stayed greyed out, so the game didn't load either. The made skintone record is in the
-    tracker's group (the game's are in 0x2C17B74A) and there are no young adult parts; which of these matters is with
-    heavy research. Found while making them: one tone named "Porcelain" was refused because a made material's ID
+    tracker's group (the game's are in 0x2C17B74A) and there are no young adult parts. Neither matters (research r22,
+    `TS2Anthropometry\notes\r22_made_skin_tones_not_listed.md`): the record had no creator and no product number, so
+    the game counted each tone as one of its own, and the custom skins list leaves those out. Fixed after Sitting B
+    (still off): the record carries `product` 0, `version` 6 and the tracker's own creator ID
+    (`cc_check.TRACKER_CREATOR`, made up once), as Body Shop's do. To check in one game start: SleepyTabby's
+    Imperfection Ebony (`Desktop\Claude\downloads\imperfection-skin`) as the control, plus one made tone; all should
+    show behind the custom skins button at every age; then a baby of a Sim wearing it. Found while making them: one tone named "Porcelain" was refused because a made material's ID
     matched a game material's. Made IDs are 24-bit name hashes and the check compares type and ID only, so a tone's
     ~90 named pieces can hit one by chance; another name worked. To do: step to a free name by itself, as
     `coverings.free_name` already does for walls and floors, or compare the second ID too if the game does.

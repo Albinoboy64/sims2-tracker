@@ -634,15 +634,19 @@ def check_binx(props, raw, entries, g, i, mine):
 
 
 SKIN_BIN = (0x6C4F359D, 0x0FFEFEFE, 0x0FFE0008, 0)   # (the built-in skin tones collection Body Shop files a tone in: no file)
-SKIN_FIELDS_MADE = {"age": 63, "creator": "00000000-0000-0000-0000-000000000000", "flags": 0, "gender": 3, "preview": "",
-                    "species": 1, "type": "skintone"}
+# (Sitting B, research r22: a tone record with no creator reads as one of the game's own tones (its product number stays
+# 0xFFFF), and Create-a-Sim's custom skins list leaves those out. Body Shop's records carry product 0, version 6 and the
+# maker's creator ID; the tracker's tones carry the same with this ID of its own, made up once, never a real creator's)
+TRACKER_CREATOR = "47637589-4806-4c6a-bbdf-2c6b1c5259a5"
+SKIN_FIELDS_MADE = {"age": 63, "creator": TRACKER_CREATOR, "flags": 0, "gender": 3, "preview": "", "product": 0,
+                    "species": 1, "type": "skintone", "version": 6}
 SKIN_FACE_AGES = {1, 2, 4, 8, 16, 32}   # (toddler, child, teen, adult, elder, baby)
 GAME_TONE = re.compile(r"0000000[0-9a-f]-0000-0000-0000-000000000000")
 ICON_SIDE = 64
 
 
 def check_skintone(props, raw, entries, parsed):
-    """(Phase 4b group 3) A skin tone record, in the game's form (its four tones' records): exactly its ten values, a
+    """(Phase 4b group 3) A skin tone record, in Body Shop's form (r22): exactly its twelve values, a
     family of its own, a genetic value of 0 (not genetic) or on the game's scale (0.1 to 0.9), and in the package a
     skin part of that tone with a face for every age. Returns the family."""
     if set(props) != set(SKIN_FIELDS_MADE) | {"family", "genetic", "name"}:

@@ -318,9 +318,9 @@ def make(src, key, target, label, genetic=0.0, progress=None):
         res.append((T["3IDR"], w.GROUP, inst, 0, w.part_list(new_refs)))
         first = first or new_refs
     S, U, F = recolour.CPF_TYPES["AnyString"], recolour.CPF_TYPES["AnyUint32"], recolour.CPF_TYPES["AnyFloat32"]
-    record = [(U, "age", 63), (S, "creator", cc_check.ZERO_GUID), (S, "family", family), (U, "flags", 0), (U, "gender", 3),
-              (F, "genetic", float(genetic)), (S, "name", label[:40] or "Skin tone"), (S, "preview", ""), (U, "species", 1),
-              (S, "type", "skintone")]
+    record = [(U, "age", 63), (S, "creator", cc_check.TRACKER_CREATOR), (S, "family", family), (U, "flags", 0), (U, "gender", 3),
+              (F, "genetic", float(genetic)), (S, "name", label[:40] or "Skin tone"), (S, "preview", ""), (U, "product", 0),
+              (U, "species", 1), (S, "type", "skintone"), (U, "version", 6)]   # (r22: a creator and product 0 mark it custom)
     rinst = zlib.crc32((base + "_tone").encode()) | 0x80000000
     res.append((SKIN, w.GROUP, rinst, 0, recolour.cpf_bytes(record)))
     # (the catalogue entry, as Body Shop's: the first part's model, shape and material, the picture, the name, the

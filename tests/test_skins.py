@@ -109,11 +109,21 @@ class Making(unittest.TestCase):
         got = make(genetic=0.45)
         rec = rc.props_of(rc.cpf_items(next(r for r in got["resources"] if r[0] == sk.SKIN)[4]))
         self.assertEqual({k: v for k, v in rec.items() if k not in ("family", "genetic", "name")},
-                         {"age": 63, "creator": ZERO, "flags": 0, "gender": 3, "preview": "", "species": 1, "type": "skintone"})
+                         {"age": 63, "creator": cc.TRACKER_CREATOR, "flags": 0, "gender": 3, "preview": "", "product": 0,
+                          "species": 1, "type": "skintone", "version": 6})
         self.assertAlmostEqual(rec["genetic"], 0.45, places=5)
         self.assertEqual(rec["name"], "Bea")
         self.assertEqual(rec["family"], got["family"])
         self.assertNotEqual(make(genetic=0.0)["family"], got["family"], "a different value is a different tone")
+
+    def test_the_record_reads_as_custom_content(self):
+        """(Sitting B, r22) the made tones weren't in Create-a-Sim's custom skins list: with no creator and no product
+        number the game counts a tone as its own, and that list leaves its own out. Body Shop's carry both."""
+        got = make()
+        rec = rc.props_of(rc.cpf_items(next(r for r in got["resources"] if r[0] == sk.SKIN)[4]))
+        self.assertNotEqual(rec.get("creator"), ZERO)
+        self.assertEqual(rec.get("product"), 0)
+        self.assertEqual(cc.TRACKER_CREATOR, "47637589-4806-4c6a-bbdf-2c6b1c5259a5", "made up once, kept")
 
     def test_parts_wear_the_new_tone(self):
         got = make()
@@ -188,7 +198,8 @@ class Checker(unittest.TestCase):
     def test_refuses_a_record_unlike_the_games(self):
         got = make()
         for change in ({"flags": 1}, {"age": 127}, {"species": 2}, {"genetic": 0.05}, {"genetic": 0.95}, {"family": MEDIUM},
-                       {"family": ZERO}, {"name": ""}, {"creator": "11111111-0000-0000-0000-000000000000"}):
+                       {"family": ZERO}, {"name": ""}, {"creator": "11111111-0000-0000-0000-000000000000"},
+                       {"creator": ZERO}, {"product": 1}, {"version": 1}):
             with self.subTest(change=change):
                 self.assertFalse(cc.check(w.package_bytes(changed(got, sk.SKIN, change)), world()).ok)
 
