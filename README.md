@@ -1269,6 +1269,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   A Sims2Pack of something from You've made in Make for the game hasn't been
   through the Clean Installer yet. It holds only files the tracker made; other
   custom content a Sim wears from your Downloads folder is named, not packed.
+  A lot shared with Share in Lots you're making is built from your friend's own
+  game: walls, floors, doors, windows and things from packs or custom content
+  they haven't got are named by the Lot maker's Check before it goes in. A
+  tracker older than this one can't open a shared lot.
   From a real building squares the outline to the game's 1 m tiles, so round
   or slanted walls become steps, and the building is turned so most of its walls
   line up. It builds one big room a storey, up to two storeys, with gable or

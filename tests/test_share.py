@@ -343,6 +343,48 @@ class SharingTests(unittest.TestCase):
         with share.open_shared(got["path"]) as s:
             self.assertEqual(len(s.json("made/recipes.json")), 1)
 
+    def test_a_lot_shared(self):
+        """(Phase 6 extra) a lot from the Lot maker as a shared file: only the lot, with its words; opened by a friend it
+        joins their Lots you're making, under a new ID where theirs is taken by a different lot, and not twice; a lot
+        that isn't what the Lot maker writes is refused; Export all carries the lots too."""
+        lot = {"kind": "home", "width": 30, "depth": 40, "name": "Maple Corner", "description": "Quiet.",
+               "plan": {"walls": [[12, 12, 13, 12, "2cd905d3", "2cd905d3"], [13, 12, 14, 12, "2cd905d3", "2cd905d3"]], "floors": [],
+                        "roofs": [], "roof": "", "things": [["Base/00000001/31", 12, 11, 4, 0]]}}
+        store = studio_server.LotPlans(self.data)
+        pid = store.keep(lot)["id"]
+        plan, got = self.make("lot", [pid])
+        self.assertEqual((plan.title, plan.summary()["lines"]), ("Maple Corner", ["The lot “Maple Corner”: a home lot of 40 by 30 tiles, 2 walls, 1 door, window and thing"]))
+        with share.open_shared(got["path"]) as s:
+            self.assertEqual((s.kind, sorted(s.files)), ("lot", ["lotplans/%s.json" % pid]))
+        data, sc = self.friend()
+        theirs = studio_server.LotPlans(data)
+        os.makedirs(theirs.dir)
+        other = dict(lot, name="Theirs")
+        studio_server.safefile.write_json(theirs._path(pid), {"saved": 1, "lot": other})   # (the same ID, a different lot)
+        prev, added = self.open_into(got["path"], sc, data)
+        self.assertEqual((prev["kind"], prev["adds"]), ("lot", ["The lot “Maple Corner”: a home lot of 40 by 30 tiles, 2 walls, 1 door, window and thing, for the Lot maker"]))
+        self.assertIn("Check says which", prev["missing"][0])
+        self.assertEqual(added["added"], ["1 lot, in the Lot maker's Lots you're making"])
+        self.assertEqual(sorted(r["name"] for r in theirs.list()), ["Maple Corner", "Theirs"])
+        self.assertEqual(theirs.get(pid)["lot"]["name"], "Theirs", "theirs kept as it was")
+        _, again = self.open_into(got["path"], sc, data)
+        self.assertEqual((again["added"], len(theirs.list())), ([], 2), "not added twice")
+        # (a lot the Lot maker wouldn't write is refused before anything is added)
+        bad = json.dumps({"saved": 1, "lot": dict(lot, width=99)}).encode()
+        path = os.path.join(self.tmp, "bad.s2tshare")
+        with open(path, "wb") as f:
+            f.write(zip_of([("lotplans/%s.json" % ("0" * 16), bad)], kind="lot"))
+        with share.open_shared(path) as s, self.assertRaisesRegex(share.ShareError, "isn't one the Lot maker can open"):
+            sharing.check_contents(s)
+        with self.assertRaisesRegex(share.ShareError, "choose one lot"):
+            self.make("lot", [])
+        with self.assertRaisesRegex(share.ShareError, "isn't there any more"):
+            self.make("lot", ["1" * 16])
+        # (Export all: the lots go too)
+        plan = sharing.plan_all(self.sc, self.data)
+        self.assertIn("lotplans/%s.json" % pid, plan.entries)
+        self.assertIn("1 lot from the Lot maker", plan.lines)
+
     def test_export_all_and_back(self):
         sharing.keep_recipe(self.data, "ab" * 32, {"kind": "hair", "key": "0000000a:0000000b", "recipe": "#aa3300", "name": "Red", "small": True})
         rec = madefiles.record_path(self.data, os.path.join(self.tmp, "game"))   # where MadeFolder keeps it

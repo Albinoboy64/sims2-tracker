@@ -413,6 +413,16 @@ def plan_for(sc, data_dir, kind, ids, made_rows=()):
                 raise share.ShareError("made items from before 7.92 can't be shared: make them again first")
             plan.title = str(made_rows[0].get("what") or "Made items")[:120] if len(made_rows) == 1 else "%d made items" % len(made_rows)
             return plan
+        if kind == "lot":
+            if len(ids) != 1:
+                raise share.ShareError("choose one lot")
+            got = ss.LotPlans(data_dir).get(ids[0])
+            lot = got["lot"]
+            plan = Plan("lot", lot["name"] or "My lot")
+            plan.add("lotplans/%s.json" % ids[0], _dumps({"saved": got["saved"], "lot": lot}))
+            plan.lines.append(_lot_line(lot))
+            plan.counts = {"lots": 1}
+            return plan
         if kind == "all":
             return plan_all(sc, data_dir)
     except (ss.Bad, ValueError, TypeError) as e:
@@ -420,6 +430,25 @@ def plan_for(sc, data_dir, kind, ids, made_rows=()):
             raise
         raise share.ShareError(str(e)) from None
     raise share.ShareError("that isn't something Studio shares")
+
+
+def _lot_line(lot):
+    plan = lot.get("plan") or {}
+    walls, things = len(plan.get("walls") or ()), len(plan.get("things") or ())
+    return "The lot “%s”: a %s lot of %d by %d tiles%s" % (
+        lot["name"] or "My lot", "community" if lot["kind"] == "community" else "home", lot["depth"], lot["width"],
+        ", %d wall%s%s" % (walls, "" if walls == 1 else "s", ", %d door%s, window%s and thing%s" % ((things,) + ("" if things == 1 else "s",) * 3) if things else "") if walls else ", empty")
+
+
+def _read_lot(s, name):
+    """A shared lot read with the Lot maker's own checks: {"saved", "lot"}; ShareError if it isn't right."""
+    doc = s.json(name)
+    try:
+        if not isinstance(doc, dict):
+            raise ValueError
+        return {"saved": float(doc.get("saved", 0)), "lot": _ss().LotPlans.check(doc.get("lot"))}
+    except (_ss().Bad, ValueError, TypeError, OverflowError):
+        raise share.ShareError("a lot in it isn't one the Lot maker can open") from None
 
 
 # ---------------------------------------------------------------- Export all, and the daily copy
@@ -489,10 +518,16 @@ def plan_all(sc, data_dir, media=True, daily=False):
         mvs = len([f for f in os.listdir(os.path.join(root, "musicvideos")) if ID.fullmatch(f)])
     except OSError:
         mvs = 0
-    plan.counts = {"scenes": scenes, "photo_sims": len(rows), "videos": vids, "music_videos": mvs, "made": len(recipes)}
+    try:
+        lots = len([f for f in os.listdir(os.path.join(root, "lotplans")) if re.fullmatch(r"[0-9a-f]{16}\.json", f)])
+    except OSError:
+        lots = 0
+    plan.counts = {"scenes": scenes, "photo_sims": len(rows), "videos": vids, "music_videos": mvs, "made": len(recipes), "lots": lots}
     plan.lines.append("%d saved scene%s and %d photo Sim%s, with your poses" % (scenes, "" if scenes == 1 else "s", len(rows), "" if len(rows) == 1 else "s"))
     if vids or mvs:
         plan.lines.append("%d video project%s and %d music video%s" % (vids, "" if vids == 1 else "s", mvs, "" if mvs == 1 else "s"))
+    if lots:
+        plan.lines.append("%d lot%s from the Lot maker" % (lots, "" if lots == 1 else "s"))
     if records:
         plan.lines.append("The record of the items you made, and how to make %d of them again" % len(recipes))
     return plan
@@ -575,6 +610,14 @@ def preview(s, have_custom=None, sc=None):
         adds.append("%d music video%s" % (len(mvs), "" if len(mvs) == 1 else "s"))
     if "poses.json" in s.files:
         adds.append("Saved poses")
+    lots = s.names("lotplans/")
+    for n in lots[:20]:
+        adds.append(_lot_line(_read_lot(s, n)["lot"]) + ", for the Lot maker")
+    if len(lots) > 20:
+        adds.append("and %d more lots" % (len(lots) - 20))
+    if lots and s.kind != "all":
+        missing.append("Walls, floors, doors, windows and things from packs or custom content you haven't got: the Lot "
+                       "maker's Check says which before it goes in your game")
     recipes = _read_recipes(s)
     if s.kind == "all" and "made/manifest.json" in s.files:
         adds.append("The record of made items (kept for reference)")
@@ -664,6 +707,8 @@ def check_contents(s):
         if not isinstance(s.json("musicvideos/%s/project.json" % m), dict):
             raise share.ShareError("a music video in it can't be read")
     _read_recipes(s)
+    for n in s.names("lotplans/"):
+        _read_lot(s, n)
     snd = s.json("sounds.json", [])
     if not isinstance(snd, list) or len(snd) > ss.Scenes.MAX_SOUNDS:
         raise share.ShareError("the sounds in it can't be read")
@@ -846,6 +891,33 @@ def add_to_studio(s, sc, data_dir, hood=""):
                            and json.dumps(k, sort_keys=True) not in seen][:max(0, sc.MAX_KEPT - len(have))]
                     if new:
                         safefile.write_json(sc._kept_path(), have + new)
+    lots = s.names("lotplans/")
+    if lots:
+        n_new = 0
+        store = ss.LotPlans(data_dir)
+        with ss._lock:
+            os.makedirs(store.dir, exist_ok=True)
+            have = {f[:16] for f in os.listdir(store.dir) if re.fullmatch(r"[0-9a-f]{16}\.json", f)}
+            if len(have | {n[9:25] for n in lots}) > ss.MAX_LOT_PLANS:
+                raise share.ShareError("there would be more than %d lots in the Lot maker; delete some first" % ss.MAX_LOT_PLANS)
+            kept = []   # (each kept lot as it is: the same lot already here, under any ID, isn't added again)
+            for k in sorted(have):
+                try:
+                    kept.append(store.get(k)["lot"])
+                except ss.Bad:
+                    pass
+            for n in lots:
+                pid, got = n[9:25], _read_lot(s, n)
+                if got["lot"] in kept:
+                    continue
+                if pid in have:
+                    pid = _new_id(have)
+                safefile.write_json(store._path(pid), {"saved": time.time(), "lot": got["lot"]}, ensure_ascii=False, separators=(",", ":"))
+                have.add(pid)
+                kept.append(got["lot"])
+                n_new += 1
+        if n_new:
+            added.append("%d lot%s, in the Lot maker's Lots you're making" % (n_new, "" if n_new == 1 else "s"))
     if "made/manifest.json" in s.files:   # (Export all: the record as it was, for reference; this PC's own isn't touched)
         keep = os.path.join(root, "imported")
         os.makedirs(keep, exist_ok=True)

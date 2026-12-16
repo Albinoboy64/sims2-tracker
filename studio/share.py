@@ -6,7 +6,9 @@ tracker; "Export all my Studio work" and the daily copy of Studio's work use the
   {name: [size, sha256]}, "counts", "needs", "left_out"}; every other entry is listed in "files", and nothing else;
 - the Studio's own files under fixed names (NAMES below): photosims.json, scenes/<id>.json, pictures/<id>.jpg,
   sounds.json and sounds/<id>.<ext>, videos/<id>.mp4, edits/<id>/..., musicvideos/<id>/... (Export all only),
-  poses.json and kept.json (Export all only), made/recipes.json and made/manifest.json.
+  poses.json and kept.json (Export all only), made/recipes.json and made/manifest.json;
+- (Phase 6) lotplans/<id>.json: a lot from the Lot maker as it keeps them, {"saved", "lot"}; the friend's tracker
+  builds it from its own game's walls, floors and things, through its own checks, only when they put it in.
 
 Made items travel as their recipe (what they were made from and how), never as a package to drop in the game: the
 friend's tracker makes them again from its own game's files, through the same checks and record as anything else
@@ -29,9 +31,9 @@ import zipfile
 FORMAT = "sims2-tracker-share"
 VERSION = 1
 EXT = ".s2tshare"
-KINDS = ("photo", "scene", "made", "video", "all")
+KINDS = ("photo", "scene", "made", "video", "all", "lot")
 KIND_WORDS = {"photo": "photo Sims", "scene": "a scene", "made": "made items", "video": "a video project",
-              "all": "all Studio work"}
+              "all": "all Studio work", "lot": "a lot"}
 
 MAX_FILE = 6_000_000_000      # the whole shared file (Export all with every video file of a big Studio)
 MAX_TOTAL = 8_000_000_000     # everything inside it, unpacked
@@ -63,6 +65,7 @@ NAMES = (
     (r"kept\.json", 2_000_000),
     (r"made/recipes\.json", 40_000_000),
     (r"made/manifest\.json", 8_000_000),
+    (r"lotplans/%s\.json" % ID, 4_000_000),   # (Phase 6: a lot from the Lot maker, as it keeps them)
 )
 _NAMES = [(re.compile(p), n) for p, n in NAMES]
 # what each kind may hold (Export all: everything above)
@@ -70,6 +73,7 @@ KIND_NAMES = {
     "photo": ("photosims.json", "pictures/"),
     "scene": ("photosims.json", "pictures/", "scenes/", "sounds.json", "sounds/", "videos/", "made/recipes.json"),
     "made": ("made/recipes.json",),
+    "lot": ("lotplans/",),
     "video": ("photosims.json", "pictures/", "scenes/", "sounds.json", "sounds/", "edits/", "made/recipes.json"),
 }
 # packed or not: pictures, sounds and video are already packed, so they're stored as they are

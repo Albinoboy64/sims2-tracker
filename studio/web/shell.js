@@ -79,6 +79,7 @@
   const SH_WHAT = {photo: "A photo Sim to send to a friend who also has the tracker.", scene: "A scene to send to a friend who also has the tracker.",
                    made: "Made items to send to a friend who also has the tracker. Their tracker makes them again from their own game.",
                    video: "A video project to send to a friend who also has the tracker.",
+                   lot: "A lot to send to a friend who also has the tracker. Their Lot maker builds it from their own game's walls, floors and things.",
                    all: "One file with all your Studio work, for moving to another PC or keeping safe."};
   // "2026-12-13" -> the date written as the tracker writes dates (vDate, D15); anything else as it is
   const shDate = d => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(d)); return m ? vDate(new Date(+m[1], +m[2] - 1, +m[3]).getTime() / 1000) : String(d); };
@@ -132,7 +133,7 @@
         const pv = await api("/api/studio/share/read", {token, hood: current});
         note?.remove(); note = null;
         if (pv.error) { token = ""; return toast(pv.error, true); }
-        const WORDS = {photo: "Photo Sims", scene: "A scene", made: "Made items", video: "A video project", all: "All of someone's Studio work"};
+        const WORDS = {photo: "Photo Sims", scene: "A scene", made: "Made items", video: "A video project", all: "All of someone's Studio work", lot: "A lot"};
         const html = `<p>${esc(WORDS[pv.kind] || "Studio work")} shared from Sims 2 Tracker ${esc(pv.made_with || "")}${pv.made ? ` on ${esc(shDate(pv.made))}` : ""}.</p>`
           + shList("Will be added to your Studio", pv.adds) + shList("Not on this PC", pv.missing)
           + (pv.made_items ? `<h3 class="sh-h">Made items for your game</h3><p>${pv.made_items === 1 ? "1 made item" : `${pv.made_items} made items`}. ${pv.made_items === 1 ? "It's" : "They're"} made again from your own game's files and checked like everything Studio makes, and go into your game only when you press <b>Put in the game</b> in Make for the game, with Undo.</p>` : "")

@@ -72,6 +72,7 @@
     return `<div id="lmPlans"><ul class="sc-songs">${ps.map(p => p.error ? `<li>${errP(p.error)}</li>`
       : `<li>${esc(p.name)} <span class="hint">${p.kind === "community" ? "Community lot" : "Home"}, ${p.depth} × ${p.width} tiles, ${esc(vDate(p.saved))}</span>`
         + ` <button type="button" class="btn small" data-lm-plan="${p.id}" title="Open it in the Lot maker"${L.busy ? " disabled" : ""}>Carry on</button>`
+        + ` <button type="button" class="btn small" data-lm-share="${p.id}" title="One file to send to a friend with the tracker"${L.busy ? " disabled" : ""}>Share</button>`
         + ` <button type="button" class="btn small" data-lm-forget="${p.id}" title="Delete it from this list; Undo puts it back"${L.busy ? " disabled" : ""}>Delete</button></li>`).join("")}</ul></div>`;
   }
   // (the lot as it's built, kept a moment after each change: one request at a time, the last change always kept)
@@ -1308,6 +1309,7 @@
       if (ds.lmUndo) return undo(+ds.lmUndo);
       if (ds.lmPlan) return carryOn(ds.lmPlan);
       if (ds.lmForget) return forget(ds.lmForget);
+      if (ds.lmShare) return window.Studio?.share("lot", [ds.lmShare]);
       if (ds.lmTool) { L.tool = ds.lmTool; L.note = ""; return draw(); }
       if (ds.lmLevel) { L.level = +ds.lmLevel; L.sup = null; L.note = ""; return draw(); }
       if (ds.lmStep) {

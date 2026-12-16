@@ -143,6 +143,9 @@ Create parts) fill the window.
   `sim` (root `Sim`), `Object`, `WallPattern`/`FloorPattern` (from the covering's catalogue entry), `Hairtone`, `Top`,
   `Bottom`, `Fullbody`, `Eyecolor`, `Skintone`, `FullFaceMakeup`; the Clean Installer sorts by content (r12), so the
   text is a label. On already: it writes nothing to the game.
+  Shared lots (`share.py` kind `lot`, `lotplans/<id>.json`; `sharing._read_lot` checks each with `LotPlans.check`):
+  a friend's file adds each lot not kept already (compared by content, under any ID), under a new ID where theirs is
+  taken; Export all picks them up as it walks Studio's folder.
 - **The Lot maker, stage 2b** (Phase 6, 16 Dec; `studio/lotwalls.py`): a lot with one room. The writer grows the
   template's nine tile arrays to the ceiling level (level 0's heights + 3 m, as every shipped lot has), writes the
   room's walls into wall graphs 5, 6 and 7 with their rooms, 0x18 and 0x16 without, and layer 4, fills in the three

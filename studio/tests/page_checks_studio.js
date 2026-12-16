@@ -1628,6 +1628,13 @@
       eq([StudioLots.state.segs.size, StudioLots.state.tiles.size, StudioLots.state.roofs.length, sorted(StudioLots.planOut())], [14, 12, 2, drawn], "the same lot, room and all");
       q("#lmHome").click();
       await until(() => q(`[data-lm-forget="${pid}"]`), "back to the ways to start");
+      // (Phase 6 extra) Share: the sharing window with the lot in it, as for a scene
+      q(`[data-lm-share="${pid}"]`).click();
+      const askBox = document.querySelector("#ask");
+      await until(() => askBox.open && /A lot to send to a friend/.test(askBox.textContent) && /The lot “My lot”: a home lot of 30 by 30 tiles/.test(askBox.textContent), "the sharing window for the lot");
+      [...askBox.querySelectorAll("button")].find(b => /Cancel/.test(b.textContent)).click();
+      await until(() => !askBox.open, "the sharing window closed");
+      ok(q("#studioLots"), "the Lot maker still open");
       q(`[data-lm-forget="${pid}"]`).click();
       await until(() => !q(`[data-lm-plan="${pid}"]`), "Delete takes it off the list");
       ok(sceneOpen(), "over Scene, which is still open");
