@@ -4041,7 +4041,7 @@ class StudioRoutes(TempCase):
                 mock.patch.object(studio, "_game_running", lambda: False):
             got = self.req("GET", "/api/studio/lots/start.json?hood=x")[1]
             self.assertEqual((got["sizes"], got["tested"], got["made"], got["next"], got["bin"]),
-                             ([{"kind": "home", "width": 30, "depth": 30}], False, [], "cx_00000002.package", True), got)
+                             ([{"kind": "home", "width": 30, "depth": 30}], True, [], "cx_00000002.package", True), got)
             ask = {"hood": "x", "kind": "home", "width": 30, "depth": 30, "name": "Maple Corner", "description": "Quiet."}
             got = self.req("POST", "/api/studio/lots/preview", ask)[1]
             self.assertEqual(got["tiles"], [30, 30])
@@ -4055,18 +4055,18 @@ class StudioRoutes(TempCase):
             for bad in ({"kind": "beach"}, {"width": 70}, {"width": "30"}, {"depth": 10}, {"name": 3}, {"description": None}):
                 self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, **bad))[0], 400, bad)
                 self.assertEqual(self.req("POST", "/api/studio/lots/put", dict(ask, **bad))[0], 400, bad)
-            self.assertIn("only after they've been tested", self.req("POST", "/api/studio/lots/put", ask)[1]["error"])
+            with mock.patch.object(studio, "LOTS_IN_GAME", False):   # (as it was before Sitting 1)
+                self.assertIn("only after they've been tested", self.req("POST", "/api/studio/lots/put", ask)[1]["error"])
             self.assertEqual(sorted(os.listdir(os.path.join(game, "LotCatalog"))), ["cx_00000001.package"])
-            self.assertFalse(studio.LOTS_IN_GAME)
-            with mock.patch.object(studio, "LOTS_IN_GAME", True):   # (as it will be after the sitting)
-                got = self.req("POST", "/api/studio/lots/put", ask)[1]
-                self.assertEqual(got, {"ok": True, "file": "cx_00000002.package"})
-                got = self.req("GET", "/api/studio/lots/start.json?hood=x")[1]
-                self.assertEqual(([r["what"] for r in got["made"]], got["next"]), (["Maple Corner"], "cx_00000003.package"))
-                self.assertIn("no record", self.req("POST", "/api/studio/lots/undo", {"hood": "x", "file": "cx_00000001.package"})[1]["error"])
-                self.assertEqual(self.req("POST", "/api/studio/lots/undo", {"hood": "x", "file": "cx_00000002.package"})[1], {"ok": True})
-                self.assertEqual(sorted(os.listdir(os.path.join(game, "LotCatalog"))), ["cx_00000001.package"])
-                self.assertEqual(self.req("GET", "/api/studio/lots/start.json?hood=x")[1]["made"], [])
+            self.assertTrue(studio.LOTS_IN_GAME)   # (on since 8.05: Sitting 1 part C)
+            got = self.req("POST", "/api/studio/lots/put", ask)[1]
+            self.assertEqual(got, {"ok": True, "file": "cx_00000002.package"})
+            got = self.req("GET", "/api/studio/lots/start.json?hood=x")[1]
+            self.assertEqual(([r["what"] for r in got["made"]], got["next"]), (["Maple Corner"], "cx_00000003.package"))
+            self.assertIn("no record", self.req("POST", "/api/studio/lots/undo", {"hood": "x", "file": "cx_00000001.package"})[1]["error"])
+            self.assertEqual(self.req("POST", "/api/studio/lots/undo", {"hood": "x", "file": "cx_00000002.package"})[1], {"ok": True})
+            self.assertEqual(sorted(os.listdir(os.path.join(game, "LotCatalog"))), ["cx_00000001.package"])
+            self.assertEqual(self.req("GET", "/api/studio/lots/start.json?hood=x")[1]["made"], [])
 
     def test_a_family_and_their_home(self):
         """(Phase 6 extra) A family and their home: refused until Put in the lot bin is switched on; then the lot in the
@@ -4104,7 +4104,8 @@ class StudioRoutes(TempCase):
                 mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: object()), \
                 mock.patch.object(savedsim, "make", make), \
                 mock.patch.object(cc_check, "check_saved_sim", ok), mock.patch.object(cc_check, "check_saved_sim_file", ok):
-            self.assertIn("only after they've been tested", self.req("POST", "/api/studio/lots/family", ask)[1]["error"])
+            with mock.patch.object(studio, "LOTS_IN_GAME", False):   # (as it was before Sitting 1)
+                self.assertIn("only after they've been tested", self.req("POST", "/api/studio/lots/family", ask)[1]["error"])
             self.assertEqual((listing("LotCatalog"), listing("SavedSims")), ([], []))
             with mock.patch.object(studio, "LOTS_IN_GAME", True):
                 for bad in ({"sims": []}, {"sims": [{"id": "nope"}]}, {"sims": [{"id": ids[0], "age": "Toddler"}]}, {"sims": [{"id": ids[0], "x": 1}]},
@@ -4144,7 +4145,8 @@ class StudioRoutes(TempCase):
         ask = {"hood": "x", "kind": "home", "width": 30, "depth": 30, "name": "Maple Corner?.", "description": "Quiet."}   # (? and a last . left out of the file name)
         with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, install, made)), \
                 mock.patch.object(studio, "_game_running", lambda: False):
-            self.assertIn("only after they've been tested", self.req("POST", "/api/studio/lots/sims2pack", ask)[1]["error"])
+            with mock.patch.object(studio, "LOTS_IN_GAME", False):   # (as it was before Sitting 1)
+                self.assertIn("only after they've been tested", self.req("POST", "/api/studio/lots/sims2pack", ask)[1]["error"])
             with mock.patch.object(studio, "LOTS_IN_GAME", True):
                 for bad in ({"kind": "beach"}, {"width": "30"}, {"name": 3}):
                     self.assertEqual(self.req("POST", "/api/studio/lots/sims2pack", dict(ask, **bad))[0], 400, bad)
@@ -4258,7 +4260,7 @@ class StudioRoutes(TempCase):
                 mock.patch.object(studio, "_game_running", lambda: False), mock.patch.object(studio, "_lot_coverings", lambda install: cov):
             got = self.req("GET", "/api/studio/lots/start.json?hood=x")[1]
             self.assertEqual((got["walls"], got["floors"], got["roofs"], got["wall"], got["floor"], got["rooms_tested"]),
-                             (cov["walls"], cov["floors"], cov["roofs"], "2cd905d3", "8d5b8978", False))
+                             (cov["walls"], cov["floors"], cov["roofs"], "2cd905d3", "8d5b8978", True))
             ask = {"hood": "x", "kind": "community", "width": 40, "depth": 30, "name": "Room lot", "description": "",
                    "room": {"width": 4, "depth": 4, "wall": "2cd905d3", "floor": "acc12d01"}}
             got = self.req("POST", "/api/studio/lots/preview", ask)[1]
@@ -4272,8 +4274,8 @@ class StudioRoutes(TempCase):
             for bad in ({"width": 1}, {"width": 41}, {"depth": "4"}, {"wall": "2CD905D3"}, {"floor": "acc12d0"}, {"more": 1}):
                 self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, room=dict(ask["room"], **bad)))[0], 400, bad)
             self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, room=[4, 4]))[0], 400)
-            self.assertFalse(studio.ROOMS_IN_GAME)
-            with mock.patch.object(studio, "LOTS_IN_GAME", True):
+            self.assertTrue(studio.ROOMS_IN_GAME)   # (on since 8.05: Sitting 1 parts D and E)
+            with mock.patch.object(studio, "LOTS_IN_GAME", True), mock.patch.object(studio, "ROOMS_IN_GAME", False):
                 self.assertIn("lots with walls or floors go in the game only after", self.req("POST", "/api/studio/lots/put", ask)[1]["error"])
                 self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), [])
                 with mock.patch.object(studio, "ROOMS_IN_GAME", True):
@@ -4702,11 +4704,28 @@ class StudioRoutes(TempCase):
                         dict(roofed, roofs=[[12, 11, 16.5, 17, "gable"]]), {k: v for k, v in roofed.items() if k != "roof"},
                         dict(roofed, roofs=[[12, 11, 13, 12, "gable"]] * (studio.LOT_MOST_ROOFS + 1)), dict(roofed, roofs="gable")):
                 self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, plan=bad))[0], 400, bad)
-            with mock.patch.object(studio, "LOTS_IN_GAME", True):
+            with mock.patch.object(studio, "LOTS_IN_GAME", True), mock.patch.object(studio, "ROOMS_IN_GAME", False):
                 self.assertIn("lots with walls or floors go in the game only after", self.req("POST", "/api/studio/lots/put", dict(ask, plan=plan))[1]["error"])
                 with mock.patch.object(studio, "ROOMS_IN_GAME", True):
                     self.assertEqual(self.req("POST", "/api/studio/lots/put", dict(ask, plan=plan))[1], {"ok": True, "file": "cx_00000001.package"})
             self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), ["cx_00000001.package"])
+            # (8.05) As shipped: ground-floor walls, floors and paint go in and come out again; roofs and an upstairs
+            # wait for Sitting 1's parts F and G, for the lot bin, a family's home and a Sims2Pack alike.
+            self.assertEqual((studio.LOTS_IN_GAME, studio.ROOMS_IN_GAME, studio.ROOFS_IN_GAME, studio.UPSTAIRS_IN_GAME), (True, True, False, False))
+            got = self.req("GET", "/api/studio/lots/start.json?hood=x")[1]
+            self.assertEqual((got["tested"], got["rooms_tested"], got["roofs_tested"], got["upstairs_tested"]), (True, True, False, False))
+            upstairs = dict(plan, walls=plan["walls"] + [[12, 12, 13, 12, plan["walls"][0][4], plan["walls"][0][5], 1]])
+            upfloor = dict(plan, floors=plan["floors"] + [[12, 12, plan["floors"][0][2], 1]])
+            for route, words in (("put", "in the game only after"), ("sims2pack", "to other players only after")):
+                self.assertIn("roofs go " + words, self.req("POST", "/api/studio/lots/" + route, dict(ask, plan=roofed))[1]["error"])
+                for up in (upstairs, upfloor):
+                    self.assertIn("upstairs rooms go " + words, self.req("POST", "/api/studio/lots/" + route, dict(ask, plan=up))[1]["error"])
+            self.assertIn("roofs go in the game only after", self.req("POST", "/api/studio/lots/family", dict(ask, plan=roofed, sims=[{"id": "0" * 16}]))[1]["error"])
+            self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), ["cx_00000001.package"])
+            self.assertEqual(self.req("POST", "/api/studio/lots/undo", {"hood": "x", "file": "cx_00000001.package"})[1], {"ok": True})
+            self.assertEqual(self.req("POST", "/api/studio/lots/put", dict(ask, plan=plan))[1], {"ok": True, "file": "cx_00000001.package"})
+            self.assertEqual(self.req("POST", "/api/studio/lots/undo", {"hood": "x", "file": "cx_00000001.package"})[1], {"ok": True})
+            self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), [])
 
     def test_lot_maker_view_route(self):
         """(Phase 6 stage 3) the small 3D view: the made lot's own records read as Scene reads a placed lot's, on flat

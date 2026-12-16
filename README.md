@@ -1257,14 +1257,13 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   rings and studs coloured only by their shine aren't offered, nor is Bon Voyage
   jewellery sold only in its holiday shops, which Create-a-Sim doesn't list.
 
-- **The Lot maker:** empty lots of every size are made and checked, but can't be
-  put in the lot bin until they've been tested in the game. Four community lot
+- **The Lot maker:** empty lots of every size go in the lot bin, with Undo. Four community lot
   sizes (4 × 5, 5 × 4, 5 × 5 and 6 × 3) aren't offered yet: the game's templates
   for them were saved from a played lot.
 
-- **Building in the Lot maker:** rooms, walls and floors are drawn and checked,
-  but a lot with them can't be put in the lot bin until it's been tested in the
-  game. They go only on flat ground at least 10 tiles from the lot's edges, so
+- **Building in the Lot maker:** ground-floor rooms, walls, floors and paint go in
+  the lot bin; a lot with a roof or an upstairs is drawn and checked, but can't go
+  in until those have been tested in the game. Rooms go only on flat ground at least 10 tiles from the lot's edges, so
   most small home lots have little room for them yet. One storey can go above
   the ground floor, over its rooms and floors; foundations and stairs come
   later, so for now an upstairs can only be reached once you add stairs in the
@@ -1280,8 +1279,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   a test in the game before they can go in the lot bin.
   The build cost uses build mode's full prices for walls, wallpaper and floors;
   it may differ a little from the game's own total, and what moving in charges
-  hasn't been checked in the game yet. Save as a Sims2Pack waits for the same
-  test as the lot bin, and the pack lists only the base game.
+  hasn't been checked in the game yet. Save as a Sims2Pack takes what the lot bin
+  takes, and the pack lists only the base game.
   A lot shared with Share in Lots you're making is built from your friend's own
   game: when they carry on with it, walls and floors their game hasn't got
   become the ones they've chosen, and doors, windows and things it hasn't got
@@ -1294,8 +1293,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   route finding, so what it says is worth a look in the game first.
   A lot's history (under Lot check) compares only the things placed on the lot,
   not its walls, floors or roof, and reads the newest 30 backups.
-  A family for a made lot (Put in with the family, in the Lot maker) waits, as
-  Put in the lot bin does, for lots to be tested in the game.
+  A family for a made lot (Put in with the family, in the Lot maker) takes what
+  Put in the lot bin takes.
   From a real building squares the outline to the game's 1 m tiles, so round
   or slanted walls become steps, and the building is turned so most of its walls
   line up. It builds one big room a storey, up to two storeys, with gable or

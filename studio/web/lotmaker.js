@@ -283,9 +283,9 @@
   }
   function main() {
     const c = L.check, n = counts(), built = n.walls + n.floors > 0;
-    const ready = L.tested && (!built || L.roomsTested) && (!L.things.length || L.thingsTested);
+    const why = held(), ready = L.tested && !why;
     const put = !L.tested ? say("Lots go in the lot bin once they've been tested in the game. Until then, Check shows what would go in.")
-      : !ready ? say(`Lots with ${built && !L.roomsTested ? "walls or floors" : "doors, windows and things"} go in once they've been tested in the game. Until then, Check shows what would go in.`) : "";
+      : why ? say(`Lots with ${why} go in once they've been tested in the game. Until then, Check shows what would go in.`) : "";
     return `<div class="lm-main">`
       + `<aside class="lm-side"><h4>Lot</h4>`
       + `<div class="lm-kind" role="group" aria-label="Kind of lot">${["home", "community"].map(k => `<label><input type="radio" name="lmKind" value="${k}"${L.kind === k ? " checked" : ""}> ${k === "home" ? "Home" : "Community lot"}</label>`).join("")}</div>`
@@ -350,12 +350,22 @@
     const n = Object.keys(FAM.pick).length;
     return `<ul class="lm-fam">${FAM.sims.map(s => `<li><label><input type="checkbox" data-lm-fam="${s.id}"${FAM.pick[s.id] ? " checked" : ""}> ${esc(s.name || "Unnamed")}</label>`
         + ` <select data-lm-famage="${s.id}" aria-label="${esc(s.name || "Their")} age"${FAM.pick[s.id] ? "" : " disabled"}>${FAM_AGES.map(a => `<option${(FAM.pick[s.id] || famAge(s)) === a ? " selected" : ""}>${a}</option>`).join("")}</select></li>`).join("")}</ul>`
-      + say(`At most 8. If one can't go in, none does.${ready ? "" : " Until lots have been tested in the game, this waits too."}`)
+      + say(`At most 8. If one can't go in, none does.${ready ? "" : " Until this lot can go in the lot bin, this waits too."}`)
       + (FAM.err ? errP(FAM.err) : "")
       + `<p><button type="button" class="btn small" id="lmFamPut" title="The lot and the Sims, all at once; the game must be closed"${FAM.busy || L.busy || !L.w || !ready || !n || n > 8 ? " disabled" : ""}>Put in with the family…</button></p>`;
   }
   const famAge = s => FAM_AGES.includes(s.age) ? s.age : "Adult";
-  const putReady = () => { const n = counts(), built = n.walls + n.floors > 0; return L.tested && (!built || L.roomsTested) && (!L.things.length || L.thingsTested); };
+  // What in this lot still waits for its test in the game, as words for "Lots with ... go in once ...", or "" (the
+  // server's _lot_held says the same and refuses on its own).
+  function held() {
+    const n = counts();
+    if (n.walls + n.floors > 0 && !L.roomsTested) return "walls or floors";
+    if (n.roofs && !L.roofsTested) return "roofs";
+    if ((n.storeys > 1 || L.things.some(t => t.level === 1)) && !L.upstairsTested) return "an upstairs";
+    if (L.things.length && !L.thingsTested) return "doors, windows and things";
+    return "";
+  }
+  const putReady = () => L.tested && !held();
   const drawFam = () => { const b = $l("#lmFam"); if (b) b.innerHTML = familyBox(putReady()); };
   async function familyLoad() {
     FAM.busy = true; FAM.err = ""; drawFam();
@@ -1638,7 +1648,7 @@
       else {
         L.sizes = r.sizes; L.tested = !!r.tested; L.made = r.made; L.next = r.next; L.madeErr = r.made_error || ""; L.err = "";
         L.plans = r.plans || []; L.thingsTested = !!r.things_tested;
-        L.roomsTested = !!r.rooms_tested; L.walls = r.walls || []; L.floors = r.floors || []; L.roofCovers = r.roofs || [];
+        L.roomsTested = !!r.rooms_tested; L.roofsTested = !!r.roofs_tested; L.upstairsTested = !!r.upstairs_tested; L.walls = r.walls || []; L.floors = r.floors || []; L.roofCovers = r.roofs || [];
         L.wall ||= r.wall || ""; L.floor ||= r.floor || "";
         api("/api/memorypeak?hood=" + encodeURIComponent(L.hood)).then(m => {   // (Phase 4c's gauge: the last time played)
           L.mem = m?.gauge || null;

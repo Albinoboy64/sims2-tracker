@@ -10507,10 +10507,14 @@ def daily_studio_copy(data_dir, folder, keep, version):
 # MadeFolder.save's place "lotcatalog": the game closed, checked twice against the template it was made from, the
 # lowest free cx_ number, recorded, Undo, Changes to your game. Shown and checked now; saved only after Phase 6's first
 # sitting (S1) has shown the bin lists it, places it and the lot loads.
-LOTS_IN_GAME = False
+LOTS_IN_GAME = True   # (switched on in 8.05: Sitting 1 part C, 16 Dec, the bin listed six made lots, placed and loaded)
 # Stage 2b: one room of ordinary walls with a floor (studio/lotwalls.py), on flat ground 10 tiles from every edge. Its
-# own switch: on only once the sitting has loaded such a lot, its rooms lit and scored.
-ROOMS_IN_GAME = False
+# own switch: on only once the sitting has loaded such a lot, its rooms lit and scored. Stage 3's builder rides on it
+# for ground-floor walls, floors and paint (Sitting 1 parts D and E); roofs and an upstairs keep their own switches.
+ROOMS_IN_GAME = True
+# Stage 3b roofs (Sitting 1 part F) and stage 3's second storey (part G): off until their part of the sitting.
+ROOFS_IN_GAME = False
+UPSTAIRS_IN_GAME = False
 ROOM_WALL, ROOM_FLOOR = "2cd905d3", "8d5b8978"
 LOT_MOST_WALLS, LOT_MOST_FLOORS, LOT_MOST_ROOFS = 4000, 3600, 64
 # Stage 4: doors, windows and one-tile things copied from the game's own bin lots (studio/lotthings.py). Its own switch:
@@ -10520,6 +10524,28 @@ LOT_MOST_THINGS = 200
 LOT_THING_KEY = re.compile(r"([A-Za-z0-9]{1,12})/(\d{8})/(\d{1,5})")   # (pack folder / bin lot number / its set's lead)
 LOT_THING_SKIP = re.compile(r"(staircase|chimney|nullmodel|plumbob|mailbox|placeholder|fence|pool|column)")
 LOT_ROOF_SHAPES = ("gable", "hipped", "tall")   # (stage 3b: lotwalls.ROOF_SHAPES)     # (stage 3: the builder's plan, at most a 6 x 6 lot's worth)   # ("Paste" Paint and "Snow-Blind White" Carpet, both base game)
+
+
+def _lot_held(room):
+    """What in a lot request still waits for its test in the game, as the words for "... go in the game only after
+    they've been tested in it", or "" if nothing does. room is _lot_ask's: None, a stage 2b room or {"plan": ...}."""
+    if not LOTS_IN_GAME:
+        return "lots"
+    if not room:
+        return ""
+    if not ROOMS_IN_GAME:
+        return "lots with walls or floors"
+    plan = room.get("plan") or {}
+    if plan.get("roofs") and not ROOFS_IN_GAME:
+        return "roofs"
+    if not UPSTAIRS_IN_GAME and (any(len(x) == 7 and x[6] == 1 for x in plan.get("walls", []))
+                                 or any(len(x) == 4 and x[3] == 1 for x in plan.get("floors", []))
+                                 or any(len(x) == 6 and x[5] == 1 for x in plan.get("roofs", []))
+                                 or any(x[4] == 1 for x in plan.get("things", []))):
+        return "upstairs rooms"
+    if plan.get("things") and not THINGS_IN_GAME:
+        return "doors, windows and things"
+    return ""
 
 
 def _lot_place(h, sc, hood):
@@ -11207,7 +11233,7 @@ def lots_start(h, sc, qs):
     sizes = _lot_sizes(temps)
     cov = _lot_coverings(install)
     pick = lambda rows, want: want if any(r["guid"] == want for r in rows) else (rows[0]["guid"] if rows else None)
-    return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "things_tested": THINGS_IN_GAME, "made": rows, "next": made.next_lot(), "plans": _lot_plans(h).list(),
+    return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "roofs_tested": ROOFS_IN_GAME, "upstairs_tested": UPSTAIRS_IN_GAME, "things_tested": THINGS_IN_GAME, "made": rows, "next": made.next_lot(), "plans": _lot_plans(h).list(),
             "bin": os.path.isdir(made.lot_bin), "walls": cov["walls"], "floors": cov["floors"], "roofs": cov["roofs"],
             "wall": pick(cov["walls"], ROOM_WALL), "floor": pick(cov["floors"], ROOM_FLOOR),
             **({"made_error": err} if err else {})}
@@ -11467,12 +11493,13 @@ def lots_check(h, sc, body):
 
 def lots_put(h, sc, body):
     """Put in the lot bin: the player's click, the game closed, checked twice, the lowest free cx_ number, recorded with
-    Undo. Refused until the lot bin's sitting (LOTS_IN_GAME)."""
+    Undo. Refused for anything still waiting for its sitting (_lot_held)."""
     from studio import dbpf_write
     room = _lot_ask(body)[5]
-    if not LOTS_IN_GAME or room and not ROOMS_IN_GAME or room and (room.get("plan") or {}).get("things") and not THINGS_IN_GAME:
+    held = _lot_held(room)
+    if held:
         return {"error": "Couldn't put it in the lot bin: %s go in the game only after they've been tested in it."
-                         % ("lots" if not LOTS_IN_GAME else "lots with walls or floors" if not ROOMS_IN_GAME else "doors, windows and things")}
+                         % held}
     got = _lot_build(h, sc, body, "put it in the lot bin")
     if isinstance(got, dict):
         return got
@@ -11500,9 +11527,10 @@ def lots_family(h, sc, body):
             or s.get("age") is not None and s.get("age") not in savedsim.AGES for s in sims):
         raise Bad("bad request")
     room = _lot_ask(body)[5]
-    if not LOTS_IN_GAME or room and not ROOMS_IN_GAME or room and (room.get("plan") or {}).get("things") and not THINGS_IN_GAME:
+    held = _lot_held(room)
+    if held:
         return {"error": "Couldn't put them in the game: %s go in the game only after they've been tested in it."
-                         % ("lots" if not LOTS_IN_GAME else "lots with walls or floors" if not ROOMS_IN_GAME else "doors, windows and things")}
+                         % held}
     known = {x["id"]: x for x in sc.photo_sims()["sims"]}
     if any(s["id"] not in known for s in sims):
         raise Bad("that photo Sim isn't one the Studio knows")
@@ -11560,9 +11588,10 @@ def lots_sims2pack(h, sc, body):
     import sims2pack
     from studio import dbpf_write
     room = _lot_ask(body)[5]
-    if not LOTS_IN_GAME or room and not ROOMS_IN_GAME or room and (room.get("plan") or {}).get("things") and not THINGS_IN_GAME:
+    held = _lot_held(room)
+    if held:
         return {"error": "Couldn't make the Sims2Pack: %s go to other players only after they've been tested in the game."
-                         % ("lots" if not LOTS_IN_GAME else "lots with walls or floors" if not ROOMS_IN_GAME else "doors, windows and things")}
+                         % held}
     got = _lot_build(h, sc, body, "make the Sims2Pack")
     if isinstance(got, dict):
         return got

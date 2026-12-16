@@ -11,6 +11,8 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.04 (16 Dec 2026).
 
+- The Lot maker's lots now go in the game's lot bin, with Undo, and as a Sims2Pack: empty lots, and lots with ground-floor rooms, walls, floors and paint. They passed their test in the game. Roofs, an upstairs, and doors, windows and things still wait for theirs.
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;
@@ -184,6 +186,16 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   stairs. Roofs (3b) and one upper storey are done; foundations (a level of their own, r16 Q4) and shed roofs (style
   1, until the sitting shows which side the game raises) aren't offered yet. Building keeps 10 tiles clear
   of every edge until the sitting shows how near the street, the sides and the back the game lets a house go.
+
+- **Switched on in 8.05, after Sitting 1 (16 Dec):** `LOTS_IN_GAME` (part C: six made lots listed in the bin with
+  their pictures, placed and loaded in Strangetown, undone with the placed ones kept) and `ROOMS_IN_GAME` (parts D
+  and E: rooms, walls, floors and paint, a door into a made wall, a wall taken down and put back, saved and loaded;
+  the builder's lot the right way round from the street). `_lot_held` keeps roofs (`ROOFS_IN_GAME`, part F) and an
+  upstairs (`UPSTAIRS_IN_GAME`, part G) off, for the lot bin, a family's home and Save as a Sims2Pack, with the
+  usual "waits for its test" words; `THINGS_IN_GAME` and `MEASURED_IN_GAME` stay off. Not seen in the sitting: which
+  side of a 2 × 3 lot the street took, lights on the builder's lot, and carpet and paint up close (windowless rooms
+  are dark, as the game's own are). The combined Sims2Pack of what the tracker made still leaves lots out (a lot
+  packs on its own, as `LOT_PACK_FILE`); the Lot maker's own Save as a Sims2Pack covers them.
 
 ## Small tidy-ups
 
