@@ -104,6 +104,16 @@ def world(guids=(GUID, 0x0BADF00D), groups=(GROUP, 0x7F00BEEF), downloads=None):
     return out
 
 
+def picture(seed=1):
+    """A made-up 256 by 256 photo crop: a wood-like stripe pattern."""
+    px = bytearray()
+    for y in range(256):
+        for x in range(256):
+            v = (x * 7 + y * seed) % 64
+            px += bytes((120 + v, 80 + v // 2, 40, 255))
+    return (256, 256, bytes(px))
+
+
 BODY = {"width": 60, "depth": 45, "top": 4, "leg": 5, "base": "four", "price": 120, "top_finish": FINISH, "frame_finish": FRAME_FINISH}
 
 
@@ -227,6 +237,46 @@ class Made(unittest.TestCase):
         self.assertNotEqual(again["group"], first["group"])
         with self.assertRaisesRegex(measured.MeasuredError, "GUID"):
             measured.free_guid("x", type("All", (), {"__contains__": lambda s, v: True})())
+
+
+@unittest.skipIf(measured is None, "Studio isn't part of this copy")
+class FromAPhoto(unittest.TestCase):
+    """(Phase 6 stage 6) a finish from the player's photo: a texture of its own, named after its material."""
+    def setUp(self):
+        self.got = made({"top_finish": picture()})
+        self.res = [list(r) for r in self.got["resources"]]
+
+    def test_made_with_its_own_picture(self):
+        texs = [r for r in self.res if r[0] == T["TXTR"]]
+        self.assertEqual(len(texs), 1, "only the top's: the frame keeps a game floor")
+        img = cc_check.read_rcol(texs[0][4], T["TXTR"])
+        self.assertEqual(img["name"], w.PREFIX + self.got["name"] + "_top_txtr")
+        self.assertEqual((img["block"]["width"], img["block"]["height"], img["block"]["format"], img["block"]["levels"]), (256, 256, 4, 9))
+        mat = next(cc_check.read_rcol(r[4], T["TXMT"])["block"] for r in self.res if r[0] == T["TXMT"] and b"_top_txmt" in r[4])
+        self.assertEqual(mat["props"]["stdMatBaseTextureName"], w.PREFIX + self.got["name"] + "_top")
+        self.assertNotEqual(made({"top_finish": picture(3)})["name"], self.got["name"], "another photo, another name")
+        rep = checked(self.res)
+        self.assertTrue(rep.ok, rep.problems)
+        both = made({"top_finish": picture(), "frame_finish": picture(5)})["resources"]
+        self.assertEqual(len([r for r in both if r[0] == T["TXTR"]]), 2)
+        self.assertTrue(checked(both).ok)
+
+    def test_photo_finish_refused(self):
+        for bad in ((128, 128, bytes(128 * 128 * 4)), (256, 256, b"x"), (256, 256)):
+            with self.assertRaisesRegex(measured.MeasuredError, "finish"):
+                made({"top_finish": bad})
+        def drop(res):
+            res.remove(next(r for r in res if r[0] == T["TXTR"]))
+        def small(res):
+            r = next(r for r in res if r[0] == T["TXTR"])
+            levels = [bytes(max(1, (128 >> (7 - k)) // 4) ** 2 * 8) for k in range(8)]
+            r[4] = w.texture(self.got["name"] + "_top", 128, 128, 4, levels)[4]
+        def extra(res):
+            res.append(list(w.texture(self.got["name"] + "_other", 4, 4, 4, [bytes(8)] * 3)))
+        for fn, why in ((drop, "picture isn't in it"), (small, "isn't one the tracker makes"), (extra, "files the tracker doesn't make")):
+            res = [list(r) for r in self.res]
+            fn(res)
+            self.assertIn(why, checked(res).problems[0], why)
 
 
 @unittest.skipIf(measured is None, "Studio isn't part of this copy")

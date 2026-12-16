@@ -4014,6 +4014,15 @@ class StudioRoutes(TempCase):
             self.assertTrue(got["ok"], got)
             self.assertEqual((got["height"], got["resources"]), (80, 15))
             self.assertIn("from the list", self.req("POST", "/api/studio/tables/check", dict(ask, top_finish="floor_other"))[1]["error"])
+            # (stage 6) the top's finish from the player's photo: a 256 by 256 PNG
+            png = "data:image/png;base64," + base64.b64encode(studio.face3d_png(*tm.picture())).decode()
+            got = self.req("POST", "/api/studio/tables/check", dict(ask, top_finish="photo", top_picture=png))[1]
+            self.assertTrue(got["ok"], got)
+            self.assertEqual(got["resources"], 16, "and its own picture")
+            self.assertIn("pick the part of your photo", self.req("POST", "/api/studio/tables/check", dict(ask, top_finish="photo"))[1]["error"])
+            small = "data:image/png;base64," + base64.b64encode(studio.face3d_png(4, 4, bytes(64))).decode()
+            self.assertIn("isn't 256 by 256", self.req("POST", "/api/studio/tables/check", dict(ask, top_finish="photo", top_picture=small))[1]["error"])
+            self.assertEqual(self.req("POST", "/api/studio/tables/check", dict(ask, top_finish="photo", top_picture=5))[0], 400)
             self.assertIn("width must be from 30 to 98", self.req("POST", "/api/studio/tables/check", dict(ask, width=120))[1]["error"])
             for bad in ({"kind": "sofa"}, {"base": "three"}, {"name": 5}):
                 self.assertEqual(self.req("POST", "/api/studio/tables/check", dict(ask, **bad))[0], 400, bad)

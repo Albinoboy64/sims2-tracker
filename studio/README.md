@@ -17,6 +17,14 @@ Create parts) fill the window.
 
 ## What's new
 
+- **From a photo, stage 6 (part 1, no model)** (Phase 6, 16 Dec; `web/maker.js`'s tables form, "From a photo"):
+  the photo is read in the page only (`photoOpen`, at most 1,600 across). Two clicks on a known length set the scale
+  (`photoScale`), two on each edge give the width and depth (`photoSizes`, clamped to `measured.SIZE`), and a dragged box
+  is squared into a 256 by 256 PNG (`photoCrop`) sent as `top_picture`/`frame_picture` with a finish of "photo".
+  `_table_picture` reads it (`paint.png_read`, exactly 256); `measured.picture_texture` makes it a solid DXT1 texture
+  named after its material (`<model>_top_txtr`), and `measured.check` takes a material's texture as either one of the
+  game's or that picture of its own (256, DXT1, nothing else). The photo-to-3D model (part 2) waits for the owner's
+  answer on hosting.
 - **Tables from sizes, stage 5** (Phase 6, 16 Dec; `studio/measured.py`, `web/maker.js`'s "Tables from sizes"):
   `measured.make` copies a game table's whole object group (`KINDS`: "Table - End - Octagonal" and "Table - Coffee
   End - Value 1" from Base's objects.package) into a group of its own (0x7F + CRC-24, `free_group`), the OBJD with a

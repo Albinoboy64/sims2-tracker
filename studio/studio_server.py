@@ -10269,9 +10269,25 @@ def _table_asked(body):
     for k in ("width", "depth", "top", "leg", "price"):
         if type(body.get(k)) not in (int, float):
             raise Bad("bad request")
-    for k in ("name", "description"):
+    for k in ("name", "description", "top_picture", "frame_picture"):
         if body.get(k) is not None and not isinstance(body.get(k), str):
             raise Bad("bad request")
+
+
+def _table_picture(body, part):
+    """(256, 256, RGBA) of the player's picture for a finish of "photo" (a PNG data URL), measured.MeasuredError if
+    it's missing or isn't one."""
+    from studio import measured, paint
+    url = body.get(part + "_picture") or ""
+    if not url.startswith(DATA_PNG):
+        raise measured.MeasuredError("pick the part of your photo to use as its finish")
+    try:
+        got = paint.png_read(base64.b64decode(url[len(DATA_PNG):], validate=True))
+    except (ValueError, paint.PaintError):
+        raise measured.MeasuredError("the picture for its finish couldn't be read") from None
+    if got[:2] != (measured.PICTURE, measured.PICTURE):
+        raise measured.MeasuredError("the picture for its finish isn't %d by %d" % (measured.PICTURE, measured.PICTURE))
+    return got
 
 
 def _table_body(planner, body):
@@ -10284,6 +10300,9 @@ def _table_body(planner, body):
     floors = {n for n, _ in (room_materials(planner) or {}).get("floors", [])}
     for k in ("top_finish", "frame_finish"):
         f = body.get(k)
+        if f == "photo":   # (stage 6: the player's own photo, a texture of its own)
+            out[k] = _table_picture(body, k[:-len("_finish")])
+            continue
         tex = _cover_texture(planner, f) if isinstance(f, str) and f in floors else None
         if not tex:
             raise measured.MeasuredError("choose a finish for its top and its frame from the list")

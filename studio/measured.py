@@ -51,6 +51,7 @@ KINDS = {
 BASES = ("four", "pedestal", "solid")
 SIZE = {"width": (30, 98), "depth": (30, 98), "top": (2, 8), "leg": (3, 12)}
 PRICE = (10, 5000)
+PICTURE = 256        # (a finish from the player's photo: a 256 by 256 texture, DXT1, every smaller size)
 SHADOW = "groundshadow"
 TOP, FRAME = "top", "frame"
 
@@ -341,8 +342,12 @@ def make(objects, scene, kind, body, label, description, taken_guids, taken_grou
     if type(price) is not int or not PRICE[0] <= price <= PRICE[1]:
         raise MeasuredError("its price must be from §%d to §%d" % PRICE)
     finishes = [body.get("top_finish"), body.get("frame_finish")]
-    if any(not isinstance(f, str) or not re.fullmatch(r"[a-z0-9_\-.]{1,80}", f) for f in finishes):
-        raise MeasuredError("choose a finish for its top and its frame")
+    for f in finishes:   # (one of the game's textures by name, or the player's picture: (256, 256, RGBA bytes))
+        if isinstance(f, tuple):
+            if len(f) != 3 or f[:2] != (PICTURE, PICTURE) or not isinstance(f[2], (bytes, bytearray)) or len(f[2]) != PICTURE * PICTURE * 4:
+                raise MeasuredError("a finish from a photo must be a %d by %d picture" % (PICTURE, PICTURE))
+        elif not isinstance(f, str) or not re.fullmatch(r"[a-z0-9_\-.]{1,80}", f):
+            raise MeasuredError("choose a finish for its top and its frame")
     label = (label or "").strip()
     if not 1 <= len(label) <= 40 or not all(32 <= ord(c) < 256 for c in label):
         raise MeasuredError("give it a name of up to 40 letters")
@@ -373,7 +378,7 @@ def make(objects, scene, kind, body, label, description, taken_guids, taken_grou
         raise MeasuredError("the game table's materials aren't in the game's 3D files")
 
     stem = "s2t_%s_%s_%s" % (re.sub(r"[^a-z0-9]+", "", label.lower())[:24] or "table", kind,
-                             "%08x" % (zlib.crc32(repr((kind, width, depth, top, leg, base, finishes)).encode()) & 0xFFFFFFFF))
+                             "%08x" % (zlib.crc32(repr((kind, width, depth, top, leg, base, [_finish_tag(f) for f in finishes])).encode()) & 0xFFFFFFFF))
     guid = free_guid(stem, taken_guids)
     group = free_group(stem, taken_groups)
     new_model = stem
@@ -398,6 +403,9 @@ def make(objects, scene, kind, body, label, description, taken_guids, taken_grou
     res.append(w.mesh(mesh_base, shape_groups(height, width, depth, top, base, leg)))
     m = cc_check.read_rcol(mat, T["TXMT"])["block"]
     for mname, finish in ((mtop, finishes[0]), (mframe, finishes[1])):
+        if isinstance(finish, tuple):   # (the player's picture: a texture of its own, named after its material)
+            res.append(picture_texture(mname, finish[2]))
+            finish = w.PREFIX + mname
         props = [(pk, finish if pk.startswith("stdMatBase") and pk.endswith("TextureName") else pv) for pk, pv in m["props"].items()]
         if not any(pk == "stdMatBaseTextureName" for pk, _ in props):
             raise MeasuredError("the game table's material has no texture to swap")
@@ -419,6 +427,22 @@ def make(objects, scene, kind, body, label, description, taken_guids, taken_grou
         raise MeasuredError("no free GUID could be found for it")
     return {"resources": res, "name": new_model, "guid": guid, "group": group, "kind": kind, "height": height,
             "copied": [cres, gmnd], "source": obj["group"]}
+
+
+def _finish_tag(f):
+    return f if isinstance(f, str) else "photo%08x" % (zlib.crc32(bytes(f[2])) & 0xFFFFFFFF)
+
+
+def picture_texture(name, rgba):
+    """A made table's finish from the player's picture: `name`_txtr, 256 by 256, solid, DXT1 with every smaller size
+    (as a made wall or floor's)."""
+    from studio import paint, recolour
+    b = bytearray(rgba)
+    b[3::4] = b"\xff" * (len(b) // 4)
+    fmt, levels = paint.dxt_levels(PICTURE, PICTURE, recolour.mip_levels(PICTURE, PICTURE, bytes(b)))
+    if fmt != 4:
+        raise MeasuredError("its picture couldn't be made solid")
+    return w.texture(name, PICTURE, PICTURE, fmt, levels)
 
 
 def _keyed(t, d):
@@ -532,6 +556,7 @@ def check(raw, world, objects, scene):
     if gmat is None:
         raise MeasuredError("the game table's material isn't in the game's 3D files")
     gb = cc_check.read_rcol(gmat, T["TXMT"])["block"]
+    pictures = set()
     for key in of(T["TXMT"]):
         mb = cc_check.read_rcol(got[key], T["TXMT"])
         nm = mb["name"].lower()
@@ -543,13 +568,24 @@ def check(raw, world, objects, scene):
             raise MeasuredError("a material isn't the game table's with a new texture")
         if any(v != gb["props"][pk] and not (pk.startswith("stdMatBase") and pk.endswith("TextureName")) for pk, v in mb["props"].items()):
             raise MeasuredError("a material isn't the game table's with a new texture")
+        own = nm[:-len("_txmt")]   # (a picture of its own is named after its material)
+        if tex and tex.lower() == own:
+            pic = (T["TXTR"],) + ccscan.name_key(own + "_txtr", T["TXTR"])
+            if pic not in got:
+                raise MeasuredError("a material's picture isn't in it")
+            img = cc_check.read_rcol(got[pic], T["TXTR"])
+            if img["name"].lower() != own + "_txtr" or img["block"]["width"] != PICTURE or img["block"]["height"] != PICTURE \
+                    or img["block"]["format"] != 4:
+                raise MeasuredError("a material's picture isn't one the tracker makes")
+            pictures.add(pic)
+            continue
         g_, i_, i2_ = ccscan.name_key(tex or "", T["TXTR"])
         if not tex or g_ is not None or world.has(T["TXTR"], None, i_, i2_) != "game":
             raise MeasuredError("a material's texture isn't one of the game's")
     # the object files: the game table's, in a group of its own
     files = {key: d for key, d in got.items() if key[0] in OBJECT_TYPES}
     groups = {key[1] for key in files}
-    if len(groups) != 1 or len(files) + 6 != len(got):
+    if len(groups) != 1 or len(files) + 6 + len(pictures) != len(got) or len(of(T["TXTR"])) != len(pictures):
         raise MeasuredError("it holds files the tracker doesn't make")
     group = groups.pop()
     if group & 0xFF000000 != 0x7F000000 or group in world.game_groups or world.group_in_downloads(group):

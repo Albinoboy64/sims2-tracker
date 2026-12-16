@@ -1270,8 +1270,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 - **Tables from sizes in Make for the game:** only end tables and low side tables
   so far, each on one tile, and their tops stay at the game table's height (80 cm
   and 50 cm) so Sims can still put things on them. Their finishes are the game's
-  own floor textures. They're made and checked, but wait for a test in the game
-  before they can go in. Shelves, counters, beds, wardrobes and sofas come later.
+  own floor textures or a part of your own photo. Sizes read off a photo are only
+  as good as the marks: an edge seen at an angle reads short, so check them. Made
+  tables are made and checked, but wait for a test in the game before they can go
+  in. Shelves, counters, beds, wardrobes and sofas come later.
 
 - **Paintings in Make for the game:** a photo goes only in the game's flat
   paintings, posters and tapestries (28 of them). Masks, fish reliefs and other

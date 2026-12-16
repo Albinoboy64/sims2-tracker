@@ -893,7 +893,10 @@
     if (!I.kinds.length) return `<div class="mk-tables">${say("The game's tables to copy aren't in its files, so none can be made.")}</div>`;
     const k = I.kinds.find(x => x.key === T.kind) || I.kinds[0];
     const num = ([f, label]) => { const [lo, hi] = I.sizes[f]; return `<label class="sc-field"><span>${label} (cm)</span><input type="number" data-tb="${f}" min="${lo}" max="${hi}" step="1" value="${T[f]}"></label>`; };
-    const fin = (f, label) => `<label class="sc-field"><span>${label}</span><select data-tb="${f}">${I.finishes.map(([v, l]) => `<option value="${esc(v)}"${v === T[f] ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
+    const fin = (f, label) => { const pic = T[f.replace("finish", "picture")]; return `<label class="sc-field"><span>${label}</span><select data-tb="${f}">`
+      + (pic ? `<option value="photo"${T[f] === "photo" ? " selected" : ""}>Your photo</option>` : "")
+      + `${I.finishes.map(([v, l]) => `<option value="${esc(v)}"${v === T[f] ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`; };
+    const P = T.photo, mark = (k, label) => `<button type="button" class="btn small${P?.mode === k ? " primary" : ""}" data-tb-mark="${k}"${P ? "" : " disabled"}>${label}</button>`;
     const c = T.check;
     return `<div class="mk-tables"><div class="mk-tb-form">`
       + `<p class="hint">A copy of one of the game's tables, so Sims use it the same way, in a shape of your own sizes. Its top stays at the game table's height.</p>`
@@ -908,6 +911,14 @@
       + `<button type="button" class="btn small primary" id="mkTbPut" title="Saves it into Downloads; the game must be closed"${T.busy || !I.tested ? " disabled" : ""}>Put in the game…</button></p>`
       + (I.tested ? "" : say("Made tables are made and checked here, but can't go in the game until they've passed a test in the game itself."))
       + (T.msg || "") + (c ? (c.ok ? say(`Checked: ${c.resources} parts, ${Math.round(c.size / 1024)} KB, top at ${c.height} cm.`) : c.problems.map(errP).join("")) : "")
+      + `<details class="mk-tb-photo"${P ? " open" : ""}><summary>From a photo</summary>`
+      + `<p class="hint">Your photo stays on this PC. Mark something you know the length of, then the table's width and depth. Drag over a part of it to use as a finish.</p>`
+      + `<p><label class="btn small mk-file">${P ? "Another photo…" : "Open a photo…"}<input type="file" id="mkTbFile" accept="image/png,image/jpeg,image/webp" hidden></label></p>`
+      + (P ? `<canvas id="mkTbPhoto" width="${P.view.width}" height="${P.view.height}" aria-label="Your photo, with your marks"></canvas>`
+        + `<p class="mk-tb-marks">${mark("scale", "Known length")}${mark("width", "Width")}${mark("depth", "Depth")}${mark("top_picture", "Top finish")}${mark("frame_picture", "Frame finish")}</p>`
+        + `<label class="sc-field"><span>Known length (cm)</span><input type="number" data-tb="known" min="1" max="1000" step="1" value="${P.known}"></label>`
+        + `<p class="hint" id="mkTbPhotoSay"></p>` : "")
+      + `</details>`
       + `</div><div class="mk-tb-view"><canvas id="mkTbFront" width="320" height="220" aria-label="The table from the front"></canvas>`
       + `<canvas id="mkTbTop" width="220" height="220" aria-label="The table from above, on its tile"></canvas>`
       + `<p class="hint" id="mkTbSay"></p></div></div>`;
@@ -935,6 +946,62 @@
     g.strokeStyle = dim; g.strokeRect(cx - 0.5 * s, cy - 0.5 * s, s, s);
     g.fillStyle = ink; g.fillRect(cx - W / 2 * s, cy - D / 2 * s, W * s, D * s);
     $m("#mkTbSay").textContent = `${T.width} by ${T.depth} cm on one tile (the dashed lines), its top at ${k.height} cm.`;
+    photoDraw();
+  }
+  // (Phase 6 stage 6) sizes and finishes from the player's photo: two clicks on a known length set the scale, two on
+  // each edge give a size; a dragged box becomes a 256 by 256 finish. Lines seen at an angle read short: the sizes stay
+  // the player's to correct. Nothing of the photo leaves the page but the finishes picked.
+  const TB_MARKS = {scale: "#2f7dd1", width: "#c2410c", depth: "#15803d"};
+  function photoDraw() {
+    const P = M.tb?.photo, cv = $m("#mkTbPhoto");
+    if (!P || !cv) return;
+    const g = cv.getContext("2d"), k = P.view.width / P.full.width;
+    g.drawImage(P.full, 0, 0, cv.width, cv.height);
+    g.lineWidth = 2;
+    for (const [key, colour] of Object.entries(TB_MARKS)) {
+      const pts = P.marks[key] || [];
+      g.strokeStyle = g.fillStyle = colour;
+      pts.forEach(([x, y]) => { g.beginPath(); g.arc(x * k, y * k, 4, 0, 7); g.fill(); });
+      if (pts.length === 2) { g.beginPath(); g.moveTo(pts[0][0] * k, pts[0][1] * k); g.lineTo(pts[1][0] * k, pts[1][1] * k); g.stroke(); }
+    }
+    for (const key of ["top_picture", "frame_picture"]) {
+      const r = P.boxes[key];
+      if (r) { g.strokeStyle = key === "top_picture" ? "#a21caf" : "#ca8a04"; g.setLineDash([5, 4]); g.strokeRect(r[0] * k, r[1] * k, (r[2] - r[0]) * k, (r[3] - r[1]) * k); g.setLineDash([]); }
+    }
+    const say = $m("#mkTbPhotoSay"), px = photoScale();
+    if (say) say.textContent = !P.marks.scale || P.marks.scale.length < 2 ? "Click both ends of something you know the length of."
+      : px ? `Scale set: ${px.toFixed(1)} pixels a centimetre. Now mark the width and depth.` : "";
+  }
+  const dist = p => p && p.length === 2 ? Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]) : 0;
+  const photoScale = () => { const P = M.tb.photo, d = dist(P.marks.scale); return d && P.known > 0 ? d / P.known : 0; };
+  function photoSizes() {   // (the marked sizes, brought into the sizes the game takes)
+    const T = M.tb, px = photoScale();
+    if (!px) return;
+    for (const f of ["width", "depth"]) {
+      const d = dist(T.photo.marks[f]);
+      if (!d) continue;
+      const [lo, hi] = T.info.sizes[f], cm = Math.round(d / px);
+      T[f] = Math.max(lo, Math.min(hi, cm));
+      if (cm !== T[f]) T.msg = say(`The ${f} marked is ${cm} cm; a table on one tile takes ${lo} to ${hi} cm, so it's ${T[f]}.`);
+    }
+    T.check = null;
+  }
+  async function photoOpen(file) {
+    if (file.size > 30e6) throw new Error("it's over 30 MB");
+    const img = await createImageBitmap(file);
+    const f = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const full = canvasOf(Math.max(1, Math.round(img.width * f)), Math.max(1, Math.round(img.height * f)));
+    full.getContext("2d").drawImage(img, 0, 0, full.width, full.height);
+    img.close?.();
+    const vw = Math.min(480, full.width);
+    M.tb.photo = {full, view: {width: vw, height: Math.max(1, Math.round(full.height * vw / full.width))}, marks: {}, boxes: {}, mode: "scale", known: M.tb.photo?.known || 100, drag: null};
+    delete M.tb.top_picture; delete M.tb.frame_picture;
+    for (const f of ["top_finish", "frame_finish"]) if (M.tb[f] === "photo") M.tb[f] = M.tb.info.finishes[0]?.[0] || "";
+  }
+  function photoCrop(r) {   // (the dragged box, squared to 256 by 256, as a PNG data URL)
+    const P = M.tb.photo, out = canvasOf(256, 256);
+    out.getContext("2d").drawImage(P.full, r[0], r[1], Math.max(1, r[2] - r[0]), Math.max(1, r[3] - r[1]), 0, 0, 256, 256);
+    return out.toDataURL("image/png");
   }
   function tablesWire() {
     const box = $m(".mk-tables");
@@ -944,6 +1011,7 @@
       const f = e.target.dataset.tb;
       if (!f) return;
       const T = M.tb, v = e.target.value;
+      if (f === "known") { T.photo.known = Math.max(1, Math.min(1000, Math.round(Number(v)) || 100)); e.target.value = T.photo.known; photoSizes(); return draw(); }
       if (["width", "depth", "top", "leg", "price"].includes(f)) {
         const [lo, hi] = f === "price" ? T.info.price : T.info.sizes[f];
         const n = Math.round(Number(v));
@@ -953,9 +1021,45 @@
       T.check = null; T.msg = "";
       tablesDraw();
     });
+    box.addEventListener("change", async e => {
+      if (e.target.id !== "mkTbFile" || !e.target.files?.[0]) return;
+      try { await photoOpen(e.target.files[0]); M.tb.msg = ""; }
+      catch (er) { M.tb.msg = errP(`Couldn't open the photo: ${why(er)}.`); }
+      draw();
+    });
+    const at = e => { const cv = $m("#mkTbPhoto"), r = cv.getBoundingClientRect(), P = M.tb.photo, k = P.full.width / r.width;
+      return [Math.max(0, Math.min(P.full.width, (e.clientX - r.left) * k)), Math.max(0, Math.min(P.full.height, (e.clientY - r.top) * k))]; };
+    box.addEventListener("pointerdown", e => {
+      if (e.target.id !== "mkTbPhoto") return;
+      const P = M.tb.photo, p = at(e);
+      if (P.mode.endsWith("_picture")) { P.drag = p; P.boxes[P.mode] = [...p, ...p]; e.target.setPointerCapture?.(e.pointerId); return photoDraw(); }
+      const pts = P.marks[P.mode] = (P.marks[P.mode]?.length === 1 ? P.marks[P.mode] : []);
+      pts.push(p);
+      if (pts.length === 2) { photoSizes(); if (P.mode === "width") P.mode = "depth"; else if (P.mode === "scale") P.mode = "width"; return draw(); }
+      photoDraw();
+    });
+    box.addEventListener("pointermove", e => {
+      const P = M.tb?.photo;
+      if (!P?.drag || e.target.id !== "mkTbPhoto") return;
+      const p = at(e);
+      P.boxes[P.mode] = [Math.min(P.drag[0], p[0]), Math.min(P.drag[1], p[1]), Math.max(P.drag[0], p[0]), Math.max(P.drag[1], p[1])];
+      photoDraw();
+    });
+    box.addEventListener("pointerup", e => {
+      const P = M.tb?.photo;
+      if (!P?.drag) return;
+      P.drag = null;
+      const r = P.boxes[P.mode];
+      if (!r || r[2] - r[0] < 8 || r[3] - r[1] < 8) { delete P.boxes[P.mode]; return photoDraw(); }
+      M.tb[P.mode] = photoCrop(r);
+      M.tb[P.mode.replace("picture", "finish")] = "photo";
+      M.tb.check = null;
+      draw();
+    });
     box.addEventListener("click", e => {
       const t = e.target.closest("button");
       if (!t || t.disabled) return;
+      if (t.dataset.tbMark) { M.tb.photo.mode = t.dataset.tbMark; return draw(); }
       if (t.id === "mkTbCheck") return tablesSend("check");
       if (t.id === "mkTbPut") return tablesSend("put");
     });
@@ -966,7 +1070,8 @@
     if (what === "put" && !await askPut(M.hood, T.check)) return;
     T.busy = true; T.msg = progHtml(null, what === "put" ? "Making it, checking it and saving it" : "Making it and checking it"); draw();
     const body = {hood: M.hood, kind: T.kind, width: T.width, depth: T.depth, top: T.top, leg: T.leg, base: T.base, price: T.price,
-                  top_finish: T.top_finish, frame_finish: T.frame_finish, name: T.name, description: T.desc};
+                  top_finish: T.top_finish, frame_finish: T.frame_finish, name: T.name, description: T.desc,
+                  ...(T.top_finish === "photo" ? {top_picture: T.top_picture} : {}), ...(T.frame_finish === "photo" ? {frame_picture: T.frame_picture} : {})};
     let got;
     try { got = await api(`/api/studio/tables/${what}`, body); }
     catch (e) { got = {error: `Couldn't ${what === "put" ? "put it in the game" : "check it"}: ${why(e)}. Try again.`}; }
@@ -1010,5 +1115,5 @@
     M.box?.remove(); M.box = null;
     if (M.returnTo?.isConnected) M.returnTo.focus();
   }
-  window.StudioMaker = {open, close, get state() { return M; }, KINDS, layerOf, drawPattern, remap, colourAt, fresh, putWaiting, checksTab, replacedLine};
+  window.StudioMaker = {open, close, get state() { return M; }, tablePhoto: async f => { await photoOpen(f); draw(); }, KINDS, layerOf, drawPattern, remap, colourAt, fresh, putWaiting, checksTab, replacedLine};
 })();

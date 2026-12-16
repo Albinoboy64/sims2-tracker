@@ -1703,6 +1703,32 @@
         q("#mkTbCheck").click();
         await until(() => /Checked: 21 parts/.test(q(".mk-tb-form").textContent), "the check's answer");
         eq(asked[0].kind + " " + asked[0].width + " " + asked[0].base + " " + asked[0].top_finish, "endtable 98 pedestal floor_oakdark", "the choices sent");
+        ok(!("top_picture" in asked[0]), "no picture sent without a photo");
+        // (stage 6) from a photo: a made-up 400 by 300 picture; 100 px = 100 cm known, then 70 px wide and 40 px deep
+        const pic = Object.assign(document.createElement("canvas"), {width: 400, height: 300}), pg = pic.getContext("2d");
+        pg.fillStyle = "#8b5a2b"; pg.fillRect(0, 0, 400, 300); pg.fillStyle = "#d9c7a0"; pg.fillRect(200, 100, 120, 80);
+        const blob = await new Promise(r => pic.toBlob(r, "image/png"));
+        await StudioMaker.tablePhoto(new File([blob], "table.png", {type: "image/png"}));
+        await until(() => q("#mkTbPhoto"), "the photo");
+        const P = StudioMaker.state.tb.photo;
+        eq(P.mode, "scale", "starts with the known length");
+        const ev = (type, x, y) => { const cv = q("#mkTbPhoto"), r = cv.getBoundingClientRect(), k = r.width / P.full.width;
+          cv.dispatchEvent(new PointerEvent(type, {bubbles: true, button: 0, pointerId: 1, clientX: r.left + x * k, clientY: r.top + y * k})); };
+        const click = (x, y) => ev("pointerdown", x, y);
+        click(10, 20); click(110, 20);
+        ok(/1\.0 pixels a centimetre/.test(q("#mkTbPhotoSay").textContent), "the scale from the known length");
+        eq(StudioMaker.state.tb.photo.mode, "width", "then the width");
+        click(10, 60); click(80, 60);
+        click(10, 90); click(10, 130);
+        eq([StudioMaker.state.tb.width, StudioMaker.state.tb.depth].join(" by "), "70 by 40", "sizes read off the photo");
+        q('[data-tb-mark="top_picture"]').click();
+        ev("pointerdown", 210, 110); ev("pointermove", 300, 170); ev("pointerup", 300, 170);
+        await until(() => q('[data-tb="top_finish"]')?.value === "photo", "the photo as the top's finish");
+        ok(StudioMaker.state.tb.top_picture.startsWith("data:image/png;base64,"), "the finish kept as a picture");
+        q("#mkTbCheck").click();
+        await until(() => asked.length === 2 && !StudioMaker.state.tb.busy, "the second check");
+        eq(asked[1].top_finish + " " + asked[1].width + " " + asked[1].depth, "photo 70 40", "the photo's sizes and finish sent");
+        ok(asked[1].top_picture === StudioMaker.state.tb.top_picture && !("frame_picture" in asked[1]), "only the picked finish's picture");
         q("#mkHome").click();
         await until(() => q('#studioMaker [data-mk-kind="tables"]'), "back to the start");
       } finally {
