@@ -9,12 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.02 (16 Dec 2026).
-
-- Photo Sims: Place on their face, under Extras, puts moles, freckles, scars and birthmarks where you click on the
-  Sim's face, with a size and colour, and each mark can be removed. Shadow under the eyes adds darker skin under each
-  eye, light to strong or as in the photo. Both show in Studio now and go into the game with the other face details
-  once those have passed their game test.
+Everything waiting here went out in 7.84 to 8.03 (16 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
