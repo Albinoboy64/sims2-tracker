@@ -9,14 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.01 (16 Dec 2026).
-
-- Story book, on a household's page: the family's story as a PDF to print, with a page for each Sim (portraits,
-  family, milestones and memories), Studio pictures and the album. Made on your PC and saved to Downloads. (Phase 7)
-- Your backups are checked: about once a week the newest backup of each neighbourhood is opened, the way Restore
-  would, to make sure it works. If one doesn't, Versions & backups says so. (Phase 7)
-- A tour of what's new: after a big update, What's new offers a short tour of the new tool itself. The first is the
-  Lot maker's, for anyone updating past 8.00 with Studio on; it's also in Tours. (Phase 7)
+Everything waiting here went out in 7.84 to 8.02 (16 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
