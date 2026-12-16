@@ -239,6 +239,11 @@ class Server(unittest.TestCase):
             for p, q in zip(a, b):
                 self.assertAlmostEqual(p, q, places=6)
 
+    def test_every_kind_the_made_list_shows_is_kept_in_the_record(self):
+        # (16 Dec 2026) "hairstyle" was in MADE_KINDS but not dbpf_write.KINDS, so a made hairstyle's record would have
+        # had no kind and missed the made list and its Undo once hairstyles are switched on
+        self.assertEqual(set(ss.MADE_KINDS) - set(w.KINDS), set())
+
     def test_recipe_kept_for_sharing(self):
         ok = {"age": "Adult", "sex": "f", "steps": [{"shape": [0.1] + [0.0] * (2 * ss.HAIR_SHAPE_K), "turn": 0.7, "mid": [0.0, 0.1]}]}
         self.assertIs(ss._hair_recipe(ok), ok)
