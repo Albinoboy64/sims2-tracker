@@ -12,27 +12,26 @@ Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides whe
 Everything waiting here went out in 7.84 to 7.99 (16 Dec 2026).
 
 - Sims2Pack for Sims and made items: in Make for the game, You've made has a Sims2Pack button for each saved Sim and
-  made item, for a friend without the tracker. What the tracker made that it needs goes in too. (Phase 6 extra; it
-  changes nothing in the game)
+  made item, for a friend without the tracker. What the tracker made that it needs goes in too. Only kinds already
+  switched on for your own game are offered. On the Legacy Collection, the Clean Installer needs the Body Shop
+  Installer for Legacy run once first. (Phase 6 extra; it changes nothing in the game)
 - Share a lot: Lots you're making in the Lot maker has Share, one file for a friend who also has the tracker; it
   joins their Lots you're making, and their Lot maker builds it from their own game. Export all carries your lots
   too. (Phase 6 extra; it changes nothing in the game)
 - Lot check: Lots in this neighbourhood, on the Lot maker's start screen, lists lots that need custom content your
   game hasn't got, rooms Sims may not be able to reach, lots much busier than the rest, and crashes on each lot, with
-  those near the memory limit. (Phase 6 extra; reads only. Lots with pools or lifts aren't judged for rooms yet)
+  those near the memory limit. Lots with pools or lifts aren't judged for rooms yet. (Phase 6 extra; reads only)
 - Lot history: under Lot check, a lot now and in each of the neighbourhood's backups, with the things added and taken
   away since the one before, each drawn in 3D, and Pictures of each keeps a picture of every version. (Phase 6 extra;
   the backups are only read. Walls, floors and roofs aren't compared yet)
 - A family and their home: in the Lot maker, photo Sims put in with the lot all at once (the lot bin and SavedSims,
-  all or nothing, one Undo for all), then the game's steps to place it, make the family and move them in. (Phase 6
-  extra; switched off with Put in the lot bin until its sitting)
+  all or nothing, one Undo for all), then the game's steps to place it, make the family and move them in. It goes
+  in once it has passed a test in the game. (Phase 6 extra; switched off with Put in the lot bin until its sitting)
 - From a room scan: pick several rooms of one home at once and they're put together; doors two rooms share come in
   once, and tiny gaps a phone takes for openings stay wall. Tried on 13 real scans. (Phase 6 extra)
 - Decor from a photo: the photo-to-3D model (TripoSR, MIT) can now be got from the decor panel, 514 MB once from the
   tracker's own GitHub, to shape things that aren't round on your graphics card. (Phase 6 stage 6; made decor still
   waits for its sitting)
-- Sims2Pack for made items offers only kinds already switched on for your own game, and says that on the Legacy
-  Collection the Clean Installer needs the Body Shop Installer for Legacy run once first. (Phase 6 extra)
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
