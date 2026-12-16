@@ -21,6 +21,9 @@ Create parts) fill the window.
   Floor, Paint and Erase on the plan, with Undo and Redo. The page keeps whole-tile walls with the covering on each
   side and floor tiles, works out rooms as the writer does (Paint fills a closed room), shades what it can't build on
   (10 tiles from the edges, ground that isn't flat, from the preview's `ground`), and sends the plan on Check.
+  A floor plan picture can go under the plan (`G` in lotmaker.js; it never leaves the page): scaled from two clicks
+  and a length, moved with Move picture, and Trace walls proposes walls along its dark lines at tile edges. Lots
+  started From a floor plan show the steps strip (owner, 16 Dec: floor plans only).
 - **The Lot maker, stage 2b** (Phase 6, 16 Dec; `studio/lotwalls.py`): a lot with one room. The writer grows the
   template's nine tile arrays to the ceiling level (level 0's heights + 3 m, as every shipped lot has), writes the
   room's walls into wall graphs 5, 6 and 7 with their rooms, 0x18 and 0x16 without, and layer 4, fills in the three

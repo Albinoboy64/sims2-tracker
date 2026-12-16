@@ -9,12 +9,13 @@
    ground 10 tiles from every edge, with its own switch ("rooms_tested"). Stage 3 turns that into the builder: rooms,
    walls and floors drawn on the plan, painted room by room, sent as a plan of whole-tile walls (each side's covering)
    and floor tiles (lotwalls.built_lot). Until the sitting shows the game's own rules, everything goes on flat ground
-   at least 10 tiles from every edge, and the plan shows where that is. */
+   at least 10 tiles from every edge, and the plan shows where that is. A floor plan picture can go under the plan as
+   a guide (G, below): scaled from a length the player knows, traced into walls for the player to fix. */
 (() => {
   "use strict";
   const STARTS = [
     {key: "empty", title: "An empty lot", text: "Pick a size, from 2 × 3 up to 6 × 6, for a home or a community lot.", ready: true},
-    {key: "plan", title: "From a floor plan", text: "A plan saved from a house listing, or drawn of your own home."},
+    {key: "plan", title: "From a floor plan", text: "A plan saved from a house listing, or drawn of your own home.", ready: true},
     {key: "building", title: "From a real building", text: "A building's outline and storeys from OpenStreetMap, and your own photos of it."},
     {key: "photos", title: "From your photos", text: "Photos or a video of rooms, for walls, colours and furniture to check."},
     {key: "mine", title: "A lot you made", text: "Carry on with one you saved, or a copy of it."},
@@ -86,9 +87,10 @@
       + `<label class="lm-field">Walls <select id="lmWall">${L.walls.map(r => `<option value="${r.guid}"${r.guid === L.wall ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
       + `<label class="lm-field">Floor <select id="lmFloor">${L.floors.map(r => `<option value="${r.guid}"${r.guid === L.floor ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
       + say("From your game's catalogue. New rooms, walls and floors use these, and Paint puts them on a whole room.")
+      + `<h4>Floor plan picture</h4><div id="lmGuide">${guideText()}</div>`
       + `</aside>`
-      + `<section class="lm-plan">${tools()}<canvas id="lmPlan" aria-label="Plan of the lot"></canvas>`
-      + `<p class="hint${L.note ? " sc-err" : ""}" id="lmPlanNote"${L.note ? ' role="alert"' : ""}>${esc(L.note || (L.w ? `${L.w} × ${L.d} tiles with the street, 1 tile = 1 m. ${TOOLS.find(x => x.key === L.tool).hint}` : ""))}</p></section>`
+      + `<section class="lm-plan">${steps()}${tools()}<canvas id="lmPlan" aria-label="Plan of the lot"></canvas>`
+      + `<p class="hint${L.note ? " sc-err" : ""}" id="lmPlanNote"${L.note ? ' role="alert"' : ""}>${esc(L.note || (L.w ? `${L.w} × ${L.d} tiles with the street, 1 tile = 1 m. ${L.start === "plan" && L.step ? STEPS.find(x => x.key === L.step).hint : TOOLS.find(x => x.key === L.tool).hint}` : ""))}</p></section>`
       + `<aside class="lm-side lm-right"><h4>The lot so far</h4>`
       + `<dl class="lm-facts"><dt>Built</dt><dd id="lmBuilt">${built ? builtText(n) : "Nothing yet"}</dd><dt>Things placed</dt><dd>None</dd>`
       + `<dt>Lot size</dt><dd>${L.w ? `${L.w} × ${L.d} tiles` : "Choose a size"}</dd>${L.w ? `<dt>To build on</dt><dd>${L.w} × ${L.d - STREET} tiles</dd>` : ""}`
@@ -128,6 +130,7 @@
     const mid = t + (L.d - STREET / 2) * t;
     g.beginPath(); g.moveTo(t, mid); g.lineTo(t + L.w * t, mid); g.stroke(); g.setLineDash([]);
     g.strokeStyle = col("--muted"); g.lineWidth = 1; g.strokeRect(t + .5, t + .5, L.w * t - 1, L.d * t - 1);
+    guideDraw(g, t);
     const a = area();
     if (a) {   // (where building can go: shaded outside it, and on ground that isn't flat)
       g.fillStyle = "rgba(30,30,30,.28)";
@@ -139,7 +142,7 @@
     g.fillStyle = "#e2dccd";
     for (const k of L.tiles.keys()) { const [x, y] = k.split(",").map(Number); g.fillRect(t + x * t, t + y * t, t, t); }
     const drag = L.drag && L.drag.now ? L.drag : null;
-    if (drag && drag.tool !== "wall") {   // (the tiles being dragged across)
+    if (drag && drag.tool !== "wall" && drag.tool !== "move") {   // (the tiles being dragged across)
       const [x0, y0, x1, y1] = rect(drag);
       g.fillStyle = drag.tool === "erase" ? "rgba(190,60,50,.25)" : "rgba(70,110,170,.25)";
       g.fillRect(t + x0 * t, t + y0 * t, (x1 - x0 + 1) * t, (y1 - y0 + 1) * t);
@@ -223,9 +226,22 @@
     {key: "floor", label: "Floor", hint: "Drag across the tiles to lay floor."},
     {key: "paint", label: "Paint", hint: "Click inside a room to put the chosen walls and floor on all of it."},
     {key: "erase", label: "Erase", hint: "Drag across walls and floors to take them away."},
+    {key: "move", label: "Move picture", hint: "Drag the floor plan picture to line it up with the plan.", guide: true},
   ];
+  const STEPS = [
+    {key: "scale", label: "Scale", tool: null, hint: "Click both ends of a length you know on the picture, then say how long it is."},
+    {key: "inside", label: "Inside walls", tool: "room", hint: "Trace walls, then fix them, or draw the rooms over the picture."},
+    {key: "outside", label: "Outside", tool: "floor", hint: "Lay paths and patios round the house."},
+    {key: "decorate", label: "Decorate", tool: "paint", hint: "Choose walls and a floor, then Paint each room."},
+    {key: "furnish", label: "Furnish", later: true, hint: "Furniture comes in a later part of the Lot maker."},
+  ];
+  function steps() {   // (lots started from a floor plan only)
+    if (L.start !== "plan") return "";
+    return `<ol class="lm-steps" aria-label="Steps">${STEPS.map((x, i) => `<li><button type="button" class="chip-btn${L.step === x.key ? " on" : ""}" data-lm-step="${x.key}"`
+      + `${L.step === x.key ? ' aria-current="step"' : ""}${x.later ? " disabled" : ""} title="${esc(x.hint)}">${i + 1}. ${x.label}</button></li>`).join("")}</ol>`;
+  }
   function tools() {
-    return `<div class="lm-tools" role="toolbar" aria-label="Build">${TOOLS.map(x => `<button type="button" class="chip-btn${L.tool === x.key ? " on" : ""}" `
+    return `<div class="lm-tools" role="toolbar" aria-label="Build">${TOOLS.filter(x => !x.guide || G.img).map(x => `<button type="button" class="chip-btn${L.tool === x.key ? " on" : ""}" `
       + `data-lm-tool="${x.key}" aria-pressed="${L.tool === x.key}" title="${esc(x.hint)}">${x.label}</button>`).join("")}<span class="sc-gap"></span>`
       + `<button type="button" class="btn small" id="lmUndoStep" title="Undo the last change to the plan"${L.hist.length ? "" : " disabled"}>Undo</button>`
       + `<button type="button" class="btn small" id="lmRedoStep" title="Redo it"${L.fut.length ? "" : " disabled"}>Redo</button>`
@@ -357,22 +373,104 @@
   function down(e) {
     if (e.button !== 0 || !L.w || L.busy) return;
     const p = at(e);
+    if (G.picks && G.picks.length < 2) { G.picks.push(p); return draw(); }
     if (L.tool === "paint") { const before = save(); L.note = paint(p); return L.note ? draw() : changed(before); }
     L.drag = {tool: L.tool, from: p, now: p};
     try { e.target.setPointerCapture(e.pointerId); } catch (_) { /* (no such pointer: the drag still works inside the plan) */ }
     plan();
   }
-  function move(e) { if (L.drag) { L.drag.now = at(e); plan(); } }
+  function move(e) {
+    if (!L.drag) return;
+    const was = L.drag.now;
+    L.drag.now = at(e);
+    if (L.drag.tool === "move" && G.img) { G.x += L.drag.now[0] - was[0]; G.y += L.drag.now[1] - was[1]; }
+    plan();
+  }
   function up(e) {
     const d = L.drag;
     if (!d) return;
     L.drag = null; d.now = at(e);
     const before = save();
+    if (d.tool === "move") return draw();
     L.note = d.tool === "room" ? addRoom(rect(d)) : d.tool === "wall" ? addWall(...wallLine(d))
       : d.tool === "floor" ? addFloor(rect(d)) : d.tool === "erase" ? erase(rect(d)) : "";
     if (L.note) { restore(before); return draw(); }
     changed(before);
   }
+  // ---------------------------------------------------------------- the floor plan guide (stage 3)
+  // A picture of a floor plan, shown under the plan to build over. It never leaves the page. Set the scale with two
+  // clicks on a length you know; Trace walls finds the plan's dark lines along the tile edges, for the player to fix.
+  // G.x, G.y: where the picture's top-left corner is, in tiles; G.s: tiles (metres) per picture pixel.
+  const G = {img: null, name: "", x: 0, y: 0, s: 0.05, alpha: 0.5, picks: null, move: null};
+  function guideText() {
+    if (!G.img) return `<button type="button" class="btn small" id="lmGuideAdd" title="Show a floor plan picture under the plan">Choose a picture…</button>`
+      + `<input type="file" id="lmGuideFile" accept="image/*" hidden>`
+      + say("A floor plan from a house listing, or a drawing. It stays on this computer.");
+    if (G.picks && G.picks.length === 2)
+      return `<p class="hint">${esc(G.name)}</p><div class="lm-go"><label class="lm-field">That length is <input type="number" id="lmGuideMetres" min="0.5" max="200" step="0.1" placeholder="metres"></label></div>`
+        + `<div class="lm-go"><button type="button" class="btn small primary" id="lmGuideSet">Set the scale</button><button type="button" class="btn small" id="lmGuideCancel">Cancel</button></div>`
+        + say("In metres: 1 tile in the game is 1 m.");
+    const picking = G.picks ? (G.picks.length ? "Now click the other end." : "Click one end of a length you know.") : "";
+    return `<p class="hint">${esc(G.name)}, ${Math.round(G.img.width * G.s)} × ${Math.round(G.img.height * G.s)} m as set.</p>`
+      + `<div class="lm-go"><button type="button" class="btn small${G.picks ? " on" : ""}" id="lmGuideScale" title="Click both ends of a length you know">Set the scale</button>`
+      + `<button type="button" class="btn small" id="lmGuideTrace" title="Draw walls along the picture's dark lines">Trace walls</button></div>`
+      + `<label class="lm-field">Show it <input type="range" id="lmGuideAlpha" min="10" max="100" value="${Math.round(G.alpha * 100)}"></label>`
+      + `<div class="lm-go"><button type="button" class="btn small" id="lmGuideRemove" title="Take the picture away">Remove the picture</button></div>`
+      + (picking ? `<p class="hint" role="status">${picking}</p>` : say("Drag it with Move picture. Traced walls are a start: check each one against the picture."));
+  }
+  function guideDraw(g, t) {
+    if (!G.img) return;
+    g.save(); g.globalAlpha = G.alpha;
+    g.drawImage(G.img, t + G.x * t, t + G.y * t, G.img.width * G.s * t, G.img.height * G.s * t);
+    g.restore();
+    if (G.picks) {
+      g.fillStyle = "#c0392b";
+      for (const p of G.picks) { g.beginPath(); g.arc(t + p[0] * t, t + p[1] * t, Math.max(3, t / 3), 0, 7); g.fill(); }
+    }
+  }
+  async function guideFrom(src, name) {   // (a File, Blob, image or canvas)
+    let img = src;
+    if (src instanceof Blob) {
+      if (src.size > 40e6) { L.note = "That picture is too big. Choose one under 40 MB."; return draw(); }
+      try { img = await createImageBitmap(src); } catch (_) { L.note = "That file isn't a picture this page can show."; return draw(); }
+    }
+    G.img = img; G.name = name || src.name || "Floor plan";
+    const a = area() || [0, 0, L.w, L.d];
+    G.s = Math.min((a[2] - a[0]) / img.width, (a[3] - a[1]) / img.height);   // (to fill the area that can be built on, until the scale is set)
+    G.x = a[0]; G.y = a[1]; G.picks = L.start === "plan" && L.step === "scale" ? [] : null; L.note = "";
+    draw();
+  }
+  function guideScale(metres) {   // (the two picks are `metres` apart: scale about the first)
+    const [p, q] = G.picks, d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    G.picks = null;
+    if (!(metres > 0) || d < 0.05) return;
+    const k = metres / d, px = (p[0] - G.x) / G.s, py = (p[1] - G.y) / G.s;
+    G.s *= k; G.x = p[0] - px * G.s; G.y = p[1] - py * G.s;
+  }
+  function guideTrace() {   // (the edges whose length runs along a dark line in the picture)
+    const c = document.createElement("canvas");
+    c.width = G.img.width; c.height = G.img.height;
+    const cx = c.getContext("2d", {willReadFrequently: true});
+    cx.drawImage(G.img, 0, 0);
+    const px = cx.getImageData(0, 0, c.width, c.height).data;
+    const hit = (x, y) => {   // (a picture pixel at tile point x, y: dark enough to be a wall line)
+      const ix = Math.round((x - G.x) / G.s), iy = Math.round((y - G.y) / G.s);
+      if (ix < 0 || iy < 0 || ix >= c.width || iy >= c.height) return false;
+      const i = (iy * c.width + ix) * 4;
+      return px[i + 3] > 128 && px[i] * .3 + px[i + 1] * .59 + px[i + 2] * .11 < 100;
+    };
+    const near = (x, y, across) => {   // (the line may be up to a quarter tile off the edge, either side)
+      for (let k = -0.25; k <= 0.25; k += 0.0625) if (across ? hit(x, y + k) : hit(x + k, y)) return true;
+      return false;
+    };
+    const along = at => { let n = 0; for (let k = 1; k < 8; k++) n += at(k / 8); return n >= 6; };
+    let added = 0;
+    const take = k => { if (!L.segs.has(k) && okSeg(k)) { L.segs.set(k, [L.wall, L.wall]); added++; } };
+    for (let x = 0; x < L.w; x++) for (let y = 0; y <= L.d; y++) if (along(f => near(x + f, y, true))) take(`${x},${y},h`);
+    for (let x = 0; x <= L.w; x++) for (let y = 0; y < L.d; y++) if (along(f => near(x, y + f, false))) take(`${x},${y},v`);
+    return added;
+  }
+
   function step(back) {
     const from = back ? L.hist : L.fut, to = back ? L.fut : L.hist;
     if (!from.length) return;
@@ -388,17 +486,36 @@
       if (t.id === "lmHome") { L.start = null; L.err = ""; return draw(); }
       if (t.id === "lmCheck") return runCheck();
       if (t.id === "lmPut") return put();
-      if (ds.lmStart === "empty") {
+      if (ds.lmStart === "empty" || ds.lmStart === "plan") {
+        const pick = ds.lmStart === "plan";
         L.start = "empty"; L.err = ""; L.check = null; L.picture = "";
         const first = L.sizes.find(s => s.kind === L.kind && s.width === 30 && s.depth === 30) || L.sizes.find(s => s.kind === L.kind);
-        if (first) return choose(first.width, first.depth);
+        L.step = pick ? "scale" : "";
+        if (first) { choose(first.width, first.depth); if (pick) $l("#lmGuideFile")?.click(); return; }
         L.err = "Your game has no lot templates to start from."; return draw();
       }
       if (ds.lmSize) { const [w, d] = ds.lmSize.split("x").map(Number); return choose(w, d); }
       if (ds.lmUndo) return undo(+ds.lmUndo);
       if (ds.lmTool) { L.tool = ds.lmTool; L.note = ""; return draw(); }
+      if (ds.lmStep) {
+        const st = STEPS.find(x => x.key === ds.lmStep);
+        L.step = st.key; L.note = "";
+        if (st.tool) L.tool = st.tool;
+        if (st.key === "scale" && G.img && !G.picks) G.picks = [];
+        return draw();
+      }
       if (t.id === "lmUndoStep") return step(true);
       if (t.id === "lmRedoStep") return step(false);
+      if (t.id === "lmGuideAdd") return $l("#lmGuideFile")?.click();
+      if (t.id === "lmGuideScale") { G.picks = G.picks ? null : []; return draw(); }
+      if (t.id === "lmGuideCancel") { G.picks = null; return draw(); }
+      if (t.id === "lmGuideSet") { guideScale(+$l("#lmGuideMetres").value); return draw(); }
+      if (t.id === "lmGuideRemove") { G.img = null; G.picks = null; if (L.tool === "move") L.tool = "room"; return draw(); }
+      if (t.id === "lmGuideTrace") {
+        const before = save(), n = guideTrace();
+        L.note = n ? "" : "No wall lines found along the tile edges. Set the scale, line the picture up, then try again.";
+        return n ? changed(before) : draw();
+      }
       if (t.id === "lmClear") { const before = save(); L.segs = new Map(); L.tiles = new Map(); L.note = ""; return changed(before); }
     });
     box.addEventListener("pointerdown", e => { if (e.target.id === "lmPlan") down(e); });
@@ -408,6 +525,7 @@
     box.addEventListener("change", e => {
       const id = e.target.id;
       if (id === "lmWall" || id === "lmFloor") { L[id === "lmWall" ? "wall" : "floor"] = e.target.value; return; }
+      if (id === "lmGuideFile") { const f = e.target.files?.[0]; if (f) guideFrom(f); return; }
       if (e.target.name === "lmKind") {
         L.kind = e.target.value;
         const same = L.sizes.find(s => s.kind === L.kind && s.width === L.w && s.depth === L.d) || L.sizes.find(s => s.kind === L.kind);
@@ -415,6 +533,7 @@
       }
     });
     box.addEventListener("input", e => {
+      if (e.target.id === "lmGuideAlpha") { G.alpha = +e.target.value / 100; return plan(); }
       if (e.target.id === "lmName") { L.name = e.target.value; L.check = null; $l("#lmWhat").textContent = L.name || "A new lot"; }
       if (e.target.id === "lmDesc") { L.desc = e.target.value; L.check = null; }
     });
@@ -449,6 +568,7 @@
                       name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "",
                       wall: "", floor: "", loaded: false, ground: new Set(), tool: "room", segs: new Map(), tiles: new Map(),
                       hist: [], fut: [], drag: null, note: ""});
+    Object.assign(G, {img: null, name: "", picks: null});
     L.returnTo = document.activeElement;
     L.box = shell();
     wire(L.box);
@@ -461,8 +581,8 @@
     if (!L.open) return;
     L.open = false; L.seq++;
     removeEventListener("resize", onResize);
-    L.box?.remove(); L.box = null;
+    L.box?.remove(); L.box = null; G.img = null;
     if (L.returnTo?.isConnected) L.returnTo.focus();
   }
-  window.StudioLots = {open, close, get state() { return L; }, STARTS, TOOLS, planOut, regions};
+  window.StudioLots = {open, close, get state() { return L; }, get guide() { return G; }, STARTS, TOOLS, planOut, regions, guideFrom, guideScale};
 })();

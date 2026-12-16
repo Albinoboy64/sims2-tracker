@@ -1415,7 +1415,7 @@
       await until(() => q("#studioLots") && typeof StudioLots?.open === "function", "the Lot maker");
       ok(scripts().includes("/studio/lotmaker.js"), "lotmaker.js loaded");
       eq(qa("#studioLots [data-lm-start]").map(b => b.dataset.lmStart), StudioLots.STARTS.map(s => s.key), "one card a way to start");
-      eq(qa("#studioLots [data-lm-start]:not(:disabled)").map(b => b.dataset.lmStart), ["empty"], "only an empty lot is ready (stage 2)");
+      eq(qa("#studioLots [data-lm-start]:not(:disabled)").map(b => b.dataset.lmStart), ["empty", "plan"], "an empty lot and a floor plan are ready (stages 2, 3)");
       ok(q("#lmHome").hidden, "no All ways to start on the start");
       await until(() => StudioLots.state.loaded && /Nothing yet|Couldn't/.test(q("#lmBody").textContent), "the lot bin's list, or why not");
       // (stage 2b: the room's controls, with a size and catalogue given by hand, the same on any PC)
@@ -1449,6 +1449,36 @@
       tool("erase"); drag([11.5, 11.5], [15.5, 15.5]);
       eq([S.segs.size, S.tiles.size], [3, 0], "Erase takes away the room, not the wall beside it");
       eq(StudioLots.planOut().walls.map(w => w.slice(0, 4)).sort(), [[17, 12, 17, 13], [17, 13, 17, 14], [17, 14, 17, 15]], "the plan sent to the tracker");
+      // (stage 3: a floor plan picture under the plan: a made-up plan of one 4 x 3 m room drawn at 20 pixels a metre)
+      const pic = document.createElement("canvas");
+      pic.width = 200; pic.height = 160;
+      const pg = pic.getContext("2d");
+      pg.fillStyle = "#fff"; pg.fillRect(0, 0, 200, 160);
+      pg.strokeStyle = "#000"; pg.lineWidth = 4; pg.strokeRect(20, 20, 80, 60);
+      tool("erase"); drag([9.5, 9.5], [20.5, 20.5]);
+      await StudioLots.guideFrom(pic, "Test plan");
+      const Gd = StudioLots.guide;
+      ok(q('#studioLots [data-lm-tool="move"]'), "Move picture, once there's a picture");
+      q("#lmGuideScale").click();
+      const pickAt = (x, y) => cv().dispatchEvent(new PointerEvent("pointerdown", at(x, y)));
+      pickAt(Gd.x + 20 * Gd.s, Gd.y + 20 * Gd.s); pickAt(Gd.x + 100 * Gd.s, Gd.y + 20 * Gd.s);
+      ok(q("#lmGuideMetres"), "asks how long that is");
+      q("#lmGuideMetres").value = "4"; q("#lmGuideSet").click();
+      ok(Math.abs(Gd.s - 0.05) < 0.002, `the scale is 20 pixels a metre (${Gd.s})`);
+      Gd.x = 11 - 20 * Gd.s; Gd.y = 12 - 20 * Gd.s;   // (the room's corner on tile corner 11, 12)
+      q("#lmGuideTrace").click();
+      eq([S.segs.size, q("#lmBuilt").textContent.startsWith("1 room")], [14, true], "Trace walls finds the 4 by 3 room");
+      q("#lmUndoStep").click(); eq(S.segs.size, 0, "Undo takes the traced walls away");
+      q("#lmGuideRemove").click();
+      ok(!Gd.img && !q('#studioLots [data-lm-tool="move"]'), "Remove the picture");
+      ok(!q("#studioLots .lm-steps"), "no steps strip on a lot not started from a floor plan");
+      S.start = "plan"; tool("room");      // (as the floor plan card starts it, without its file picker)
+      eq(qa("#studioLots [data-lm-step]").map(b => b.textContent), ["1. Scale", "2. Inside walls", "3. Outside", "4. Decorate", "5. Furnish"], "the steps strip (owner: floor plans only)");
+      ok(q('[data-lm-step="furnish"]').disabled, "Furnish comes later");
+      q('[data-lm-step="decorate"]').click();
+      eq([S.tool, q('[data-lm-step="decorate"]').getAttribute("aria-current")], ["paint", "step"], "a step picks its tool");
+      ok(/Paint each room/.test(q("#lmPlanNote").textContent), "and says what to do");
+      S.start = "empty"; S.step = ""; tool("room");
       key("Escape", q("#lmClose"));
       await until(() => !q("#studioLots"), "Escape to close it");
     });

@@ -455,6 +455,9 @@ body.studio-scene-open { overflow: hidden; }
 .lm-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; align-self: stretch; }
 .lm-tools .on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
 #lmPlan { touch-action: none; cursor: crosshair; }
+.lm-steps { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0; padding: 0; align-self: stretch; }
+.lm-steps .on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
+.lm-go .btn.on { border-color: var(--accent); color: var(--accent-strong); }
 @media (max-width: 900px) { .lm-main { grid-template-columns: 1fr; } .lm-side { border: 0; } }
 /* ---- (1.07) the video editor: a full-window screen over Scene (videoedit.js) */
 .studio-videos { position: fixed; inset: 0; z-index: 19; display: grid; grid-template-rows: auto minmax(0, 1fr) 262px; background: var(--bg); color: var(--ink); outline: none; }
