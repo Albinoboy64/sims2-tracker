@@ -138,6 +138,18 @@ heading.
   walls on level 0, each side's covering its own, several rooms, and floor tiles with or without walls, all on flat
   ground in the same area. The page sends the plan as walls `[xa, ya, xb, yb, right, left]` and floors `[x, y, guid]`;
   the room of stage 2b is a plan of one rectangle (byte for byte the same records). Same switch.
+- **Which way round a lot is** (Phase 6 stage 3, from the game's own files): every lot template's street floors are
+  its tiles x 0 to 9 across the whole of y, so a lot runs back from the street along its arrays' first axis, and a
+  template named `WxD` is D tiles along the street and W back. The Lot maker's plan and bin picture are the lot from
+  above with the street at the foot: plan tile (x, y) is the lot's (W - 1 - y, D - 1 - x). That's a mirror, so the
+  page swaps each wall's two coverings as it sends the plan (`lotmaker.js` `toLot`, `lots.plan_picture`).
+- **A wall's two sides** (checked on the game's own 169 shipped lots): a wall from node A to node B has its graph's
+  first room on the (dy, -dx) side every time (29,451 walls), and its layer's first pattern faces that room (sidings,
+  bricks and stucco face outdoors). Scene's `lot_wall_parts` had them the other way round from 0.86; fixed in Phase 6,
+  and `test_lot_walls_drawn_on_their_own_sides` reads a `built_lot` room back to hold the two together.
+- **The Lot maker's 3D view** (`/api/studio/lots/view`): the made lot's records read as Scene reads a placed lot's
+  (`lot_floor_parts`, `lot_wall_parts`) on a flat lawn, drawn by S3View with a frame sized to the lot. S3View's tilt
+  looks down for values below 0.
 - **Paintings** (Phase 6 extra): furniture colours of the game's flat paintings (`furniture.PAINTINGS`, 28 models,
   each looked at with a photo in it), so every furniture rule applies. The photo is laid on as drawn (the recipe's
   `flat`, `studio/paint.py`), in the picture's own area of its texture and turned upright (`furniture.picture_box`).

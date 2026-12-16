@@ -1250,7 +1250,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   but a lot with them can't be put in the lot bin until it's been tested in the
   game. They go only on flat ground at least 10 tiles from the lot's edges, so
   most small home lots have little room for them yet. Doors, windows, stairs,
-  roofs and upper storeys come later.
+  roofs and upper storeys come later. Show in 3D draws the lot in your game's own
+  walls and floors; it needs the game's 3D files read first, which takes a few
+  minutes the first time.
 
 - **Paintings in Make for the game:** a photo goes only in the game's flat
   paintings, posters and tapestries (28 of them). Masks, fish reliefs and other

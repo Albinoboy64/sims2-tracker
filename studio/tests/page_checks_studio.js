@@ -1419,12 +1419,19 @@
       ok(q("#lmHome").hidden, "no All ways to start on the start");
       await until(() => StudioLots.state.loaded && /Nothing yet|Couldn't/.test(q("#lmBody").textContent), "the lot bin's list, or why not");
       // (stage 2b: the room's controls, with a size and catalogue given by hand, the same on any PC)
-      Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}], walls: [{guid: "2cd905d3", name: "Paint"}],
+      Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}, {kind: "home", width: 40, depth: 20}], walls: [{guid: "2cd905d3", name: "Paint"}],
                                        floors: [{guid: "8d5b8978", name: "Carpet"}, {guid: "acc12d01", name: "Lino"}], wall: "2cd905d3", floor: "8d5b8978"});
       q('#studioLots [data-lm-start="empty"]').click();
       await until(() => q("#lmPlan") && StudioLots.state.pt, "the main screen's plan");
+      // (a lot runs back from the street along its template's first axis: a 40 x 20 template is 2 blocks along the
+      // street and 4 back, and its plan is drawn that way round)
+      eq(qa("#studioLots [data-lm-size]").map(b => b.textContent), ["3 × 3", "2 × 4"], "sizes along the street, then back");
+      q('#studioLots [data-lm-size="40x20"]').click();
+      eq([StudioLots.state.w, StudioLots.state.d], [20, 40], "a 40 x 20 template, 20 along the street");
+      q('#studioLots [data-lm-size="30x30"]').click();
       // (stage 3: the builder, drawn with the pointer on the plan; a 30 x 30 lot builds on tiles 10 to 19)
       eq(qa("#studioLots [data-lm-tool]").map(b => b.dataset.lmTool), ["room", "wall", "floor", "paint", "erase"], "the builder's tools");
+      ok(q("#lm3dShow") && !q("#lm3dHost"), "Show in 3D under the plan, the view itself only once asked for");
       eq([...q("#lmFloor").options].map(o => o.textContent), ["Carpet", "Lino"], "floors from the catalogue");
       eq(q("#lmWall").value, "2cd905d3", "the default wall");
       const S = StudioLots.state, cv = () => q("#lmPlan");
@@ -1448,7 +1455,10 @@
       eq([S.segs.has("17,12,v"), S.segs.has("17,14,v"), S.segs.size], [true, true, 17], "a straight wall along the grid");
       tool("erase"); drag([11.5, 11.5], [15.5, 15.5]);
       eq([S.segs.size, S.tiles.size], [3, 0], "Erase takes away the room, not the wall beside it");
-      eq(StudioLots.planOut().walls.map(w => w.slice(0, 4)).sort(), [[17, 12, 17, 13], [17, 13, 17, 14], [17, 14, 17, 15]], "the plan sent to the tracker");
+      // (the plan's x = 17, y 12 to 15, sent as the lot's own tiles: x = 30 - y, y = 30 - 17; mirrored, so its sides swap)
+      eq(StudioLots.planOut().walls.map(w => w.slice(0, 4)).sort(), [[16, 13, 15, 13], [17, 13, 16, 13], [18, 13, 17, 13]], "the plan sent to the tracker");
+      S.segs.set("17,12,v", ["2cd905d3", "ace48517"]);
+      eq(StudioLots.planOut().walls.find(w => w[0] === 18).slice(4), ["ace48517", "2cd905d3"], "the plan's right side is the lot's left");
       // (stage 3: a floor plan picture under the plan: a made-up plan of one 4 x 3 m room drawn at 20 pixels a metre)
       const pic = document.createElement("canvas");
       pic.width = 200; pic.height = 160;

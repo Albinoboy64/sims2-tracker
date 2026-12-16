@@ -191,6 +191,13 @@ class LotParts(unittest.TestCase):
         flat = jpegflat.blocks_jpeg(16, 8, lambda bx, by: (255, 255, 255) if bx else (0, 0, 0))
         self.assertEqual(dc_values(flat), [tuple(v - 128 for v in jpegflat.ycc((0, 0, 0))), tuple(v - 128 for v in jpegflat.ycc((255, 255, 255)))])
         self.assertNotEqual(lots.plan_picture(60, 20), lots.plan_picture(20, 60))
+        # (a lot runs back from the street along its first axis: a 40 x 20 template is 20 along the street and 40
+        # back, so the picture is taller than wide, and a floor at the back of the lot (x 35) is near its top; seen
+        # from the street, the lot's y runs right to left)
+        tall = dc_values(lots.plan_picture(40, 20, floors={(35, 2)}))
+        self.assertEqual(tall[38 * 19 + 4], at((152, 146, 134)))       # (beside the lot: not on it)
+        self.assertEqual(tall[38 * 33 + 19], at((72, 74, 78)))         # (the street along the foot)
+        self.assertEqual(tall[38 * 5 + 26], at((226, 220, 205)))       # (the floor, near the top right)
         with self.assertRaises(ValueError):
             jpegflat.blocks_jpeg(0, 8, lambda bx, by: (0, 0, 0))
 

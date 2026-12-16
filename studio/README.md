@@ -23,7 +23,10 @@ Create parts) fill the window.
   (10 tiles from the edges, ground that isn't flat, from the preview's `ground`), and sends the plan on Check.
   A floor plan picture can go under the plan (`G` in lotmaker.js; it never leaves the page): scaled from two clicks
   and a length, moved with Move picture, and Trace walls proposes walls along its dark lines at tile edges. Lots
-  started From a floor plan show the steps strip (owner, 16 Dec: floor plans only).
+  started From a floor plan show the steps strip (owner, 16 Dec: floor plans only). Show in 3D (`V3`,
+  `/api/studio/lots/view`) draws the made lot with Scene's own lot readers on a flat lawn, from the street; it
+  follows the plan as it changes. The plan is the lot mirrored from its arrays (the street is their x 0 to 9), so
+  walls' coverings swap sides on the way out (`toLot`; CLAUDE.md, "Which way round a lot is").
 - **The Lot maker, stage 2b** (Phase 6, 16 Dec; `studio/lotwalls.py`): a lot with one room. The writer grows the
   template's nine tile arrays to the ceiling level (level 0's heights + 3 m, as every shipped lot has), writes the
   room's walls into wall graphs 5, 6 and 7 with their rooms, 0x18 and 0x16 without, and layer 4, fills in the three

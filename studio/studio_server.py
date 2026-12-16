@@ -1285,7 +1285,8 @@ def lot_ground(planner, pkg, sig):
 
 
 def _wall_layer(pkg):
-    """{wall id: (type, left pattern, right pattern)} from a lot's biggest wall layer, or {}."""
+    """{wall id: (type, first pattern, second pattern)} from a lot's biggest wall layer, or {}: the first is on the side
+    of a wall from A to B that its graph's first room is, (dy, -dx), the second the other (lotwalls.py; Phase 6)."""
     best = {}
     for e in pkg.of_type(LOT_WALL_LAYER):
         d = pkg.data(e)
@@ -1442,7 +1443,10 @@ def lot_wall_parts(planner, pkg, lv, place, turn, openings=(), roofs=()):
         t1 = t1 if t1 is not None and t1 > z1 + 0.05 else z1 + 3.0
         t2 = t2 if t2 is not None and t2 > z2 + 0.05 else z2 + 3.0
         ux, uy = dx / ln, dy / ln
-        nx, ny = -uy, ux   # (its left)
+        # (the side its first pattern faces: (dy, -dx), where its graph's first room is. On the game's own 169 lots the
+        # first room is on that side of all 29,451 whole-tile walls, and the first pattern is the outdoor one (siding,
+        # brick, stucco) where that room is outdoors; 0.86 to 1.07 had the patterns the other way round (Phase 6))
+        nx, ny = uy, -ux
         bot = lambda s: z1 + (z2 - z1) * s / ln
         rim = lambda s: t1 + (t2 - t1) * s / ln   # (its own top, which its wallpaper is laid from)
         under, attic = {}, kind == LOT_ATTIC
@@ -1511,7 +1515,7 @@ def lot_wall_parts(planner, pkg, lv, place, turn, openings=(), roofs=()):
                     k = len(V)
                     for s, z in ((q[0][0], q[0][1]), (q[1][0], q[1][1]), (q[1][0], q[1][2]), (q[0][0], q[0][2])):
                         V.append(place(x1 + ux * s + ox, y1 + uy * s + oy, z))
-                        u = s / ln if side < 0 else 1.0 - s / ln   # (the picture the right way round from its side)
+                        u = s / ln if side > 0 else 1.0 - s / ln   # (the picture the right way round from its side)
                         tall = span or max(rim(s) - bot(s), 0.05)
                         uv.append((u, (rim(s) - z) / tall))
                         N.append(normal)
@@ -10340,6 +10344,47 @@ def _lot_ground(parts, w, d):
             if any(z[(x + i) * (d + 1) + y + j] != usual for i in (0, 1) for j in (0, 1))]
 
 
+LOT_VIEW_LAWN = (104, 150, 76)   # (the lot's ground in the Lot maker's view: its template has no model of its own)
+
+
+def lots_view(h, sc, body):
+    """(stage 3) The lot being made, in 3D for the Lot maker's small view: its floors and walls in the game's own
+    coverings, read from the made lot's records exactly as Scene reads a placed lot's (lot_floor_parts,
+    lot_wall_parts), the template's own street among its floors, on a flat lawn, as a stage S3View draws (lot_stage's form)."""
+    import dbpf
+    import face3d
+    from studio import dbpf_write
+    from studio import lots
+    _lot_ask(body)   # (a request its page didn't send is refused before anything is read)
+    planner = h._get_planner()
+    if not h._planner_ready(planner):
+        return {"error": "The game's 3D files aren't read yet. Try again in a minute."}
+    got = _lot_build(h, sc, body, "draw it")
+    if isinstance(got, dict):
+        return got
+    lot = got[0]
+    p = dbpf.Package("made lot", dbpf_write.package_bytes(lot["resources"]))
+    w, d = lot["width"], lot["depth"]
+    lv = lot_levels(p)
+    if not lv:
+        return {"error": "Couldn't draw it: the lot's heights couldn't be read."}
+    sx, sy = (w + lots.STREET) / 2, d / 2            # (the middle of the part that can be built on: its street is x 0 to 9)
+    ground = _level_at(lv, 1, sx, sy) or 0.0
+    place = lambda X, Y, Z: (sx - X, sy - Y, Z - ground)
+    turn = lambda nx, ny, nz: (-nx, -ny, nz)
+    out = []
+    planner._png("lm-lawn", lambda: (4, 4, 0, bytes(LOT_VIEW_LAWN + (255,)) * 16))
+    V = [place(X, Y, ground - 0.01) for X, Y in ((0, 0), (w, 0), (w, d), (0, d))]   # (1 cm under the floors, so they never fight)
+    out.append({"mesh": dict(face3d.mesh_json(V, [(0, 0), (1, 0), (1, 1), (0, 1)], [(0, 1, 2), (0, 2, 3)], [(0, 0, 1)] * 4), ground=1), "tex": "lm-lawn"})
+    try:
+        out += lot_floor_parts(planner, p, lv, (0, w, 0, d), place)
+        out += lot_wall_parts(planner, p, lv, place, turn)[0]
+    except Exception as e:  # noqa: BLE001 - one odd covering shouldn't stop the view
+        log.info("Studio: the Lot maker's view couldn't draw a covering: %s", e)
+        return {"error": "Couldn't draw it: a wall or floor couldn't be read from your game's files."}
+    info = {"w": w, "d": d, "spot": [round(sx, 3), round(sy, 3)], "level": 1, "floors": [[1, 0.0]]}
+    return {"body": {"parts": out}, "room": True, "noshadow": True, "noframe": True, "label": "Lot", "slots": [], "use": "", "lot": info}
+
 def lots_check(h, sc, body):
     """The Check button: the lot made and checked as Put in the lot bin would check it, not saved."""
     from studio import cc_check, dbpf_write
@@ -10933,6 +10978,8 @@ def handle_post(h, path, body):
             return h._send(200, make_check(h, sc, body))
         if path == "/api/studio/lots/preview":   # (Phase 6: the Lot maker)
             return h._send(200, lots_preview(h, sc, body))
+        if path == "/api/studio/lots/view":   # (stage 3: the small 3D view)
+            return h._send(200, lots_view(h, sc, body))
         if path == "/api/studio/lots/check":
             return h._send(200, lots_check(h, sc, body))
         if path == "/api/studio/lots/put":
@@ -11145,7 +11192,7 @@ GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/a
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file",
               "/api/studio/edit/list", "/api/studio/edit/project", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/pictures", "/api/studio/edit/file", "/api/studio/edit/sim",
               "/api/studio/share/file", "/api/studio/share/made"]
-POST_ROUTES = ["/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/lots/preview", "/api/studio/lots/check", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
+POST_ROUTES = ["/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/lots/preview", "/api/studio/lots/view", "/api/studio/lots/check", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete",
                "/api/studio/edit/save", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/picture", "/api/studio/edit/mv", "/api/studio/edit/out", "/api/studio/edit/delete", "/api/studio/edit/restore", "/api/studio/edit/offpage", "/api/studio/edit/onpage",
                "/api/studio/share/plan", "/api/studio/share/make", "/api/studio/share/upload", "/api/studio/share/read", "/api/studio/share/add",

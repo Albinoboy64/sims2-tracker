@@ -21,6 +21,11 @@ Everything waiting here went out in 7.84 to 7.98 (16 Dec 2026).
 - Start a lot from a floor plan: the picture goes under the plan, you set its scale from a length you know, and
   Trace walls draws its walls for you to check. The picture stays on your computer. (Phase 6 stage 3; switched off
   until its sitting)
+- See the lot you're making in 3D, in your game's own walls and floors, and turn round it as you build. The plan now
+  shows each lot the way round the game has it, with the street along the front. (Phase 6 stage 3; switched off until
+  its sitting)
+- Lots in Scene show each wall's own covering on each side: wallpaper inside and siding or brick outside. They were
+  the wrong way round before. (Phase 6 stage 3)
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -169,7 +174,8 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   another, say) isn't traced; the player draws it where it best fits. A scanned plan with heavy text or furniture
   drawn in dark lines may give stray walls, which Erase takes away.
 - **Builder, still to come (stage 3):** doors, windows and stairs are placed objects (r14 F), so they come with the
-  game furniture (stage 4); upper storeys and roofs (ROOF 0xAB9406AA, r14 D) and the floor plan guide follow.
+  game furniture (stage 4); upper storeys and roofs (ROOF 0xAB9406AA, r14 D) follow. Building keeps 10 tiles clear
+  of every edge until the sitting shows how near the street, the sides and the back the game lets a house go.
 
 ## Small tidy-ups
 

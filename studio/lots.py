@@ -147,16 +147,21 @@ def street_colour(k):
 
 
 def plan_picture(width, depth, floors=(), walls=()):
-    """The bin's picture of a width x depth lot (tiles): a plan of the lot's grass with the street, which takes the
-    front 10 tiles of the lot, along the bottom, as 8-pixel blocks (jpegflat.blocks_jpeg). floors: tiles (x, y) with a
-    floor, drawn light; walls: unit walls ((xa, ya), (xb, yb)), drawn dark on the blocks either side. The game draws its
-    own when the lot is saved in it."""
+    """The bin's picture of a width x depth lot (tiles, as its template is named: the lot's arrays' two axes): a plan
+    of the lot's grass with the street, which takes the front 10 tiles of the lot, along the bottom, as 8-pixel blocks
+    (jpegflat.blocks_jpeg). floors: tiles (x, y) with a floor, drawn light; walls: unit walls ((xa, ya), (xb, yb)),
+    drawn dark on the blocks either side, both in the lot's own tiles. The game draws its own when the lot is saved.
+    A lot runs back from the street along its first axis (every template's tiles x 0 to 9 are its street), so the
+    picture is the lot from above with the street at the foot, as the Lot maker's plan is: depth tiles across, width
+    down, lot tile (x, y) at the picture's (depth - 1 - y, width - 1 - x)."""
     from studio import jpegflat
+    floors = {(depth - 1 - y, width - 1 - x) for x, y in floors}
+    walls = [((depth - a[1], width - a[0]), (depth - b[1], width - b[0])) for a, b in walls]
+    width, depth = depth, width
     n = PICTURE_SIDE // 8 + 1                    # blocks a side (38)
     scale = (n - 2) / max(width, depth)          # blocks a tile, with a 1-block edge each side
     w, d = max(2, round(width * scale)), max(2, round(depth * scale))
     x0, y0 = (n - w) // 2, (n - d) // 2
-    floors = set(floors)
     edges = {(min(a[0], b[0]), min(a[1], b[1]), a[0] == b[0]) for a, b in walls}   # (corner, upright)
 
     def colour(bx, by):

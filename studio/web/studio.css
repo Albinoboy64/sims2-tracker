@@ -455,6 +455,11 @@ body.studio-scene-open { overflow: hidden; }
 .lm-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; align-self: stretch; }
 .lm-tools .on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
 #lmPlan { touch-action: none; cursor: crosshair; }
+.lm-3d { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; align-self: stretch; }
+.lm-3d.on { flex-direction: column; align-items: stretch; }
+.lm-3d-host { width: 100%; max-width: 640px; align-self: center; }
+.lm-3d-cv { display: block; border: 1px solid var(--line); border-radius: 4px; touch-action: none; cursor: grab; }
+.lm-3d .btn { align-self: flex-start; }
 .lm-steps { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0; padding: 0; align-self: stretch; }
 .lm-steps .on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
 .lm-go .btn.on { border-color: var(--accent); color: var(--accent-strong); }

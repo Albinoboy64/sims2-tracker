@@ -46,7 +46,7 @@
     $l("#lmHome").hidden = !L.start;
     const body = $l("#lmBody");
     body.innerHTML = L.start ? main() : home();
-    if (L.start) plan();
+    if (L.start) { plan(); attach3d(); }
   }
 
   // ---------------------------------------------------------------- the ways to start, and the lots in the bin
@@ -71,7 +71,7 @@
   function sizeButtons() {
     const mine = L.sizes.filter(s => s.kind === L.kind);
     return `<div class="lm-sizes" role="group" aria-label="Lot size">${mine.map(s => `<button type="button" class="chip-btn${s.width === L.w && s.depth === L.d ? " on" : ""}" `
-      + `data-lm-size="${s.width}x${s.depth}" aria-pressed="${s.width === L.w && s.depth === L.d}">${blocks(s.width)} × ${blocks(s.depth)}</button>`).join("")}</div>`;
+      + `data-lm-size="${s.width}x${s.depth}" aria-pressed="${s.depth === L.w && s.width === L.d}">${blocks(s.depth)} × ${blocks(s.width)}</button>`).join("")}</div>`;
   }
   function main() {
     const c = L.check, n = counts(), built = n.walls + n.floors > 0, ready = L.tested && (!built || L.roomsTested);
@@ -80,7 +80,7 @@
     return `<div class="lm-main">`
       + `<aside class="lm-side"><h4>Lot</h4>`
       + `<div class="lm-kind" role="group" aria-label="Kind of lot">${["home", "community"].map(k => `<label><input type="radio" name="lmKind" value="${k}"${L.kind === k ? " checked" : ""}> ${k === "home" ? "Home" : "Community lot"}</label>`).join("")}</div>`
-      + `<h4>Size</h4>${sizeButtons()}<p class="hint">In 10-tile blocks, wide by deep. The street takes the front 10 tiles of every lot.</p>`
+      + `<h4>Size</h4>${sizeButtons()}<p class="hint">In 10-tile blocks, along the street by back from it. The street takes the front 10 tiles of every lot.</p>`
       + `<label class="lm-field">Name <input type="text" id="lmName" maxlength="40" value="${esc(L.name)}" placeholder="My lot" autocomplete="off"></label>`
       + `<label class="lm-field">Description <textarea id="lmDesc" maxlength="300" rows="3">${esc(L.desc)}</textarea></label>`
       + `<h4>Build with</h4>`
@@ -90,7 +90,7 @@
       + `<h4>Floor plan picture</h4><div id="lmGuide">${guideText()}</div>`
       + `</aside>`
       + `<section class="lm-plan">${steps()}${tools()}<canvas id="lmPlan" aria-label="Plan of the lot"></canvas>`
-      + `<p class="hint${L.note ? " sc-err" : ""}" id="lmPlanNote"${L.note ? ' role="alert"' : ""}>${esc(L.note || (L.w ? `${L.w} × ${L.d} tiles with the street, 1 tile = 1 m. ${L.start === "plan" && L.step ? STEPS.find(x => x.key === L.step).hint : TOOLS.find(x => x.key === L.tool).hint}` : ""))}</p></section>`
+      + `<p class="hint${L.note ? " sc-err" : ""}" id="lmPlanNote"${L.note ? ' role="alert"' : ""}>${esc(L.note || (L.w ? `${L.w} × ${L.d} tiles with the street, 1 tile = 1 m. ${L.start === "plan" && L.step ? STEPS.find(x => x.key === L.step).hint : TOOLS.find(x => x.key === L.tool).hint}` : ""))}</p>${L.w ? view3dText() : ""}</section>`
       + `<aside class="lm-side lm-right"><h4>The lot so far</h4>`
       + `<dl class="lm-facts"><dt>Built</dt><dd id="lmBuilt">${built ? builtText(n) : "Nothing yet"}</dd><dt>Things placed</dt><dd>None</dd>`
       + `<dt>Lot size</dt><dd>${L.w ? `${L.w} × ${L.d} tiles` : "Choose a size"}</dd>${L.w ? `<dt>To build on</dt><dd>${L.w} × ${L.d - STREET} tiles</dd>` : ""}`
@@ -165,7 +165,14 @@
   }
 
   // ---------------------------------------------------------------- what the player does
-  const ask = () => ({hood: L.hood, kind: L.kind, width: L.w, depth: L.d, name: L.name.trim() || "My lot", description: L.desc,
+  // (the game's lots run back from the street along their first axis: a template's tiles x 0 to 9 are its street. The
+  // plan is the lot seen from above with the street along its foot, as the 3D view shows it from the street: its width
+  // is a template's second number, its depth the first, and plan tile (x, y) is the lot's (depth - 1 - y, width - 1 - x).
+  // That's a mirror of the plan's own x and y, so a wall's right side on the plan is its left in the lot, and the two
+  // are swapped as they're sent.)
+  const toLot = (x, y) => [L.d - y, L.w - x];                 // (a grid corner)
+  const tileFromLot = (x, y) => [L.w - 1 - y, L.d - 1 - x];   // (a tile, back)
+  const ask = () => ({hood: L.hood, kind: L.kind, width: L.d, depth: L.w, name: L.name.trim() || "My lot", description: L.desc,
                       ...(L.segs.size || L.tiles.size ? {plan: planOut()} : {})});
   async function preview() {
     const seq = ++L.seq;
@@ -174,7 +181,7 @@
       const r = await api("/api/studio/lots/preview", ask());
       if (seq !== L.seq || !L.open) return;
       L.err = r.error || ""; L.picture = r.picture || "";
-      if (r.ground) L.ground = new Set(r.ground.map(p => p.join(",")));
+      if (r.ground) L.ground = new Set(r.ground.map(([x, y]) => tileFromLot(x, y).join(",")));
     } catch (e) { if (seq === L.seq) L.err = couldnt("show it", e); }
     if (L.open) draw();
   }
@@ -209,11 +216,12 @@
     L.busy = false;
     await load();
   }
-  function choose(w, d) {
+  function choose(tw, td) {   // (a template's size: the plan is it turned, see toLot)
+    const w = td, d = tw;
     if ((L.segs.size || L.tiles.size) && (w !== L.w || d !== L.d) && !confirm("A new size starts the plan again. Carry on?")) return draw();
     L.w = w; L.d = d; L.ground = new Set();
     L.segs = new Map(); L.tiles = new Map(); L.hist = []; L.fut = []; L.note = ""; L.check = null;
-    draw(); preview();
+    draw(); preview(); later3d();
   }
 
   // ---------------------------------------------------------------- the builder (stage 3)
@@ -268,7 +276,7 @@
     draw(); later();
   }
   let laterT = 0;
-  const later = () => { clearTimeout(laterT); laterT = setTimeout(preview, 300); };
+  const later = () => { clearTimeout(laterT); laterT = setTimeout(preview, 300); later3d(); };
 
   function at(e) {   // (the pointer in tiles, on the plan)
     const r = $l("#lmPlan").getBoundingClientRect(), t = L.pt || 1;
@@ -366,8 +374,8 @@
   const builtText = n => [n.rooms ? plural(n.rooms, "room", "rooms") : "", n.walls ? plural(n.walls, "wall", "walls") : "",
                           n.floors ? plural(n.floors, "floor tile", "floor tiles") : ""].filter(Boolean).join(", ");
   function planOut() {
-    const walls = [...L.segs].map(([k, s]) => { const [x, y, o] = k.split(","), X = +x, Y = +y; return [X, Y, X + (o === "h"), Y + (o === "v"), s[0], s[1]]; });
-    const floors = [...L.tiles].map(([k, g]) => { const [x, y] = k.split(",").map(Number); return [x, y, g]; });
+    const walls = [...L.segs].map(([k, s]) => { const [x, y, o] = k.split(","), X = +x, Y = +y; return [...toLot(X, Y), ...toLot(X + (o === "h"), Y + (o === "v")), s[1], s[0]]; });
+    const floors = [...L.tiles].map(([k, g]) => { const [x, y] = k.split(",").map(Number); return [L.d - 1 - y, L.w - 1 - x, g]; });
     return {walls, floors};
   }
   function down(e) {
@@ -471,6 +479,73 @@
     return added;
   }
 
+  // ---------------------------------------------------------------- the small 3D view (owner, 16 Dec: plan first, with a small 3D view)
+  // The lot as the plan has it, in the game's own wallpapers and floors (lots_view: the made lot's records, read as
+  // Scene reads a placed lot's), drawn by Scene's S3View. Its canvas is kept across redraws of the screen (a new
+  // canvas would need a new 3D context each time); drag it to turn round the lot.
+  const V3 = {on: false, cv: null, view: null, yaw: Math.PI / 2, gen: 0, msg: "", t: 0};   // (pi / 2: from the street)
+  let scripts3dP = null;
+  const scripts3d = () => (scripts3dP ||= ["/studio/s3math.js", "/studio/s3view.js"].reduce((p, src) => p.then(() => window[src.includes("math") ? "S3" : "S3View"] ? null
+    : new Promise((ok, no) => document.head.appendChild(Object.assign(document.createElement("script"), {src, onload: ok, onerror: () => { scripts3dP = null; no(new Error("its files didn't load")); }})))), Promise.resolve()));
+  function view3dText() {
+    if (!V3.on) return `<div class="lm-3d"><button type="button" class="btn small" id="lm3dShow" title="See the lot in 3D, in your game's own walls and floors">Show in 3D</button>`
+      + `<span class="hint">The first time reads the game's 3D files, which takes a few minutes.</span></div>`;
+    return `<div class="lm-3d on"><div id="lm3dHost" class="lm-3d-host"></div><p class="hint" id="lm3dMsg" role="status">${esc(V3.msg || "Drag to turn round the lot.")}</p>`
+      + `<button type="button" class="btn small" id="lm3dHide" title="Hide the 3D view">Hide 3D</button></div>`;
+  }
+  function attach3d() {   // (after each redraw: the kept canvas back in its place)
+    const host = $l("#lm3dHost");
+    if (host && V3.cv && V3.cv.parentElement !== host) host.appendChild(V3.cv);
+  }
+  const say3d = t => { V3.msg = t; const m = $l("#lm3dMsg"); if (m) m.textContent = t || "Drag to turn round the lot."; };
+  async function show3d() {
+    V3.on = true; V3.msg = "Reading the game's 3D files…"; draw();
+    try {
+      await scripts3d();
+      await face3dReady(() => L.open && V3.on, s => say3d(`Reading the game's 3D files (${Math.round(s.progress?.pct || 1)}%). The first time takes a few minutes.`));
+    } catch (e) { say3d(couldnt("show it in 3D", e)); return; }
+    if (L.open && V3.on) refresh3d();
+  }
+  function hide3d() {
+    V3.on = false; V3.gen++; V3.view?.close?.(); V3.view = null; V3.cv = null; V3.msg = ""; draw();
+  }
+  const later3d = () => { if (V3.on) { clearTimeout(V3.t); V3.t = setTimeout(refresh3d, 700); } };
+  async function refresh3d() {
+    if (!V3.on || !L.w || !window.S3View) return;
+    const n = ++V3.gen;
+    say3d("Drawing…");
+    let got;
+    try { got = await api("/api/studio/lots/view", ask()); } catch (e) { got = {error: couldnt("draw it", e)}; }
+    if (n !== V3.gen || !L.open || !V3.on) return;
+    if (got.error) return say3d(got.error);
+    V3.view?.close?.();
+    if (!V3.cv) {
+      V3.cv = document.createElement("canvas"); V3.cv.className = "lm-3d-cv"; V3.cv.setAttribute("aria-label", "The lot in 3D");
+      wire3d(V3.cv);
+    }
+    attach3d();
+    const host = $l("#lm3dHost"), w = Math.max(280, Math.round(host?.getBoundingClientRect().width || 480)), h = Math.round(w * 0.55), dpr = devicePixelRatio || 1;
+    // (framed for the part that can be built on: the camera 1.3 times its width away, that width filling the view; S3View's
+    // scale is the picture's size at what the camera looks at, its x in proportion to the distance)
+    const span = Math.max(L.w, L.d - STREET) + 4, D = 1.3 * span;
+    V3.view = window.S3View(V3.cv, [got], {size: [w * dpr | 0, h * dpr | 0], places: [{x: 0, y: 0, turn: 0}], shadows: () => false,
+      frame: {s: 2 * D / span, cx: 0, cz: 0, dist: D}, wide: () => true, lot: () => ({walls: "", top: null}), onReady: () => paint3dLot()});
+    if (!V3.view) return say3d("Couldn't show it in 3D: this computer's graphics can't draw in 3D here.");
+    V3.cv.style.width = w + "px"; V3.cv.style.height = h + "px";
+    say3d("");
+    paint3dLot();
+  }
+  function paint3dLot() {   // (from above: S3View's tilt is down for less than 0)
+    if (V3.view) V3.view.draw(V3.yaw, -0.75, 1, 0);
+  }
+  function wire3d(cv) {
+    let from = null;
+    cv.addEventListener("pointerdown", e => { from = e.clientX; try { cv.setPointerCapture(e.pointerId); } catch (_) { /* (no such pointer) */ } });
+    cv.addEventListener("pointermove", e => { if (from === null) return; V3.yaw += (e.clientX - from) * 0.01; from = e.clientX; paint3dLot(); });
+    const stop = () => { from = null; };
+    cv.addEventListener("pointerup", stop); cv.addEventListener("pointercancel", stop);
+  }
+
   function step(back) {
     const from = back ? L.hist : L.fut, to = back ? L.fut : L.hist;
     if (!from.length) return;
@@ -516,6 +591,8 @@
         L.note = n ? "" : "No wall lines found along the tile edges. Set the scale, line the picture up, then try again.";
         return n ? changed(before) : draw();
       }
+      if (t.id === "lm3dShow") return show3d();
+      if (t.id === "lm3dHide") return hide3d();
       if (t.id === "lmClear") { const before = save(); L.segs = new Map(); L.tiles = new Map(); L.note = ""; return changed(before); }
     });
     box.addEventListener("pointerdown", e => { if (e.target.id === "lmPlan") down(e); });
@@ -528,7 +605,7 @@
       if (id === "lmGuideFile") { const f = e.target.files?.[0]; if (f) guideFrom(f); return; }
       if (e.target.name === "lmKind") {
         L.kind = e.target.value;
-        const same = L.sizes.find(s => s.kind === L.kind && s.width === L.w && s.depth === L.d) || L.sizes.find(s => s.kind === L.kind);
+        const same = L.sizes.find(s => s.kind === L.kind && s.depth === L.w && s.width === L.d) || L.sizes.find(s => s.kind === L.kind);
         if (same) choose(same.width, same.depth); else { L.w = L.d = 0; draw(); }
       }
     });
@@ -581,8 +658,9 @@
     if (!L.open) return;
     L.open = false; L.seq++;
     removeEventListener("resize", onResize);
+    V3.gen++; V3.view?.close?.(); V3.view = null; V3.cv = null; V3.on = false;
     L.box?.remove(); L.box = null; G.img = null;
     if (L.returnTo?.isConnected) L.returnTo.focus();
   }
-  window.StudioLots = {open, close, get state() { return L; }, get guide() { return G; }, STARTS, TOOLS, planOut, regions, guideFrom, guideScale};
+  window.StudioLots = {open, close, get state() { return L; }, get guide() { return G; }, get view3d() { return V3; }, STARTS, TOOLS, planOut, regions, guideFrom, guideScale};
 })();

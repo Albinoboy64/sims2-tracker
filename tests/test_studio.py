@@ -2264,7 +2264,7 @@ class SceneFiles(TempCase):
                          [["g-terrain-grass-b-paint", None, "sig-p0"]], [3, 2], [1 / 20, 1 / 4]))
         w, h, fmt, px = Planner.pngs["sig-p0"]
         self.assertEqual((w, h, fmt, px[3::4], px[0::4]), (3, 2, 0, bytes([1, 3, 5, 2, 4, 6]), b"\xff" * 6))
-        # the walls: 6 m of storey heights; wall 1 (2 m, its left side papered, a door through its first metre) cut
+        # the walls: 6 m of storey heights; wall 1 (2 m, its first side papered, a door through its first metre) cut
         # round the door; wall 2's left names a pattern with no texture (a foundation's brick): the stand-in's kept
         W = H = 5
         hv = [{0: 0.0, 1: 4.5, 2: 7.5}[L] for L in range(3) for x in range(W) for y in range(H)]
@@ -2277,10 +2277,10 @@ class SceneFiles(TempCase):
         self.assertEqual([(pt["tex"], pt["mesh"]["wall"], pt["mesh"]["repeat"]) for pt in parts], [("t-paint", 1, 1)])
         P = st.unpack("<%df" % (parts[0]["mesh"]["n"] * 3), base64.b64decode(parts[0]["mesh"]["pos"]))
         tri = st.unpack("<%dH" % (len(base64.b64decode(parts[0]["mesh"]["tri"])) // 2), base64.b64decode(parts[0]["mesh"]["tri"]))
-        def covers(x, z):   # (a triangle of the left face over this point)
+        def covers(x, z):   # (a triangle of the papered face over this point: wall 1 runs +x, so its first side is -y)
             for a, b, c in zip(tri[0::3], tri[1::3], tri[2::3]):
                 q = [(P[3 * i], P[3 * i + 1], P[3 * i + 2]) for i in (a, b, c)]
-                if any(abs(v[1] - (1.0 + studio.LOT_WALL_HALF)) > 1e-4 for v in q):
+                if any(abs(v[1] - (1.0 - studio.LOT_WALL_HALF)) > 1e-4 for v in q):
                     continue
                 (x0, _, z0), (x1, _, z1), (x2, _, z2) = q
                 d = (x1 - x0) * (z2 - z0) - (x2 - x0) * (z1 - z0)
@@ -3973,6 +3973,85 @@ class StudioRoutes(TempCase):
                 with mock.patch.object(studio, "ROOMS_IN_GAME", True):
                     self.assertEqual(self.req("POST", "/api/studio/lots/put", dict(ask, plan=plan))[1], {"ok": True, "file": "cx_00000001.package"})
             self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), ["cx_00000001.package"])
+
+    def test_lot_maker_view_route(self):
+        """(Phase 6 stage 3) the small 3D view: the made lot's own records read as Scene reads a placed lot's, on flat
+        ground with the street; the plan's walls and floors reach the wall and floor readers."""
+        import test_lots as tl
+        from studio import dbpf_write
+        game = os.path.join(self.data, "view game")
+        install = os.path.join(self.data, "view install")
+        os.makedirs(os.path.join(game, "Downloads"))
+        os.makedirs(os.path.join(game, "LotCatalog"))
+        folder = os.path.join(install, "Base", "TSData", "Res", "LotTemplates")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "CommunityLotTemplate40x30.package"), "wb") as f:
+            f.write(dbpf_write.package_bytes(tl.built_template()))
+        made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g10"), lambda: False)
+        cov = {"walls": [{"guid": g, "name": g} for g in ("2cc64250", "2cd905d3", "ace48517")],
+               "floors": [{"guid": g, "name": g} for g in ("8d5b8978", "acc12d01", "1f0a2b3c")]}
+        walls, floors = tl.two_rooms()
+        plan = {"walls": [[a[0], a[1], b[0], b[1], r, l] for a, b, r, l in walls], "floors": [[x, y, g] for (x, y), g in floors.items()]}
+
+        class Planner:
+            def __init__(self):
+                self.pngs = {}
+
+            def _png(self, key, maker):
+                self.pngs[key] = maker()
+                return True
+        planner, seen = Planner(), {}
+
+        def floor_parts(pl, p, lv, bounds, place):
+            seen["floors"] = (studio.lot_tiles(p)[0], bounds, place(25, 15, lv[3][lv[0] * lv[1]]))
+            return [{"mesh": {"floor": 1}, "tex": "f"}]
+
+        def wall_parts(pl, p, lv, place, turn):
+            seen["walls"] = len(studio._wall_layer(p) or [])
+            return [{"mesh": {"wall": 1}, "tex": "w"}], []
+        ask = {"hood": "x", "kind": "community", "width": 40, "depth": 30, "name": "Two rooms", "description": "", "plan": plan}
+        with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, install, made)), \
+                mock.patch.object(studio, "_game_running", lambda: False), mock.patch.object(studio, "_lot_coverings", lambda install: cov), \
+                mock.patch.object(studio, "lot_floor_parts", floor_parts), mock.patch.object(studio, "lot_wall_parts", wall_parts), \
+                mock.patch.object(server.Handler, "_get_planner", lambda h: planner), mock.patch.object(server.Handler, "_planner_ready", lambda h, p: True):
+            got = self.req("POST", "/api/studio/lots/view", ask)[1]
+            self.assertEqual((got["room"], got["lot"]["w"], got["lot"]["d"]), (True, 40, 30), got)
+            kinds = [p["tex"] for p in got["body"]["parts"]]
+            self.assertEqual(kinds, ["lm-lawn", "f", "w"])
+            self.assertEqual(seen["walls"], 26)                       # (the plan's walls, as the wall reader finds them)
+            self.assertEqual(seen["floors"][1], (0, 40, 0, 30))
+            self.assertEqual(seen["floors"][2], (0.0, 0.0, 0.0))       # (the lot's middle: the scene's)
+            self.assertEqual(planner.pngs["lm-lawn"][:3], (4, 4, 0))
+            self.assertIn("isn't in your game's catalogue", self.req("POST", "/api/studio/lots/view", dict(ask, plan=dict(plan, floors=[[12, 12, "00c0ffee"]])))[1]["error"])
+        with mock.patch.object(server.Handler, "_get_planner", lambda h: planner), mock.patch.object(server.Handler, "_planner_ready", lambda h, p: False):
+            self.assertIn("aren't read yet", self.req("POST", "/api/studio/lots/view", ask)[1]["error"])
+
+    def test_lot_walls_drawn_on_their_own_sides(self):
+        """(Phase 6) a wall's first pattern is drawn on the side its first room is, (dy, -dx), as the game's own lots have
+        it and the Lot maker writes it: a room made by lotwalls.built_lot, read back as Scene reads a lot, has its
+        inside covering inside and its outside covering outside."""
+        import test_lots as tl
+        from dbpf import Package
+        from studio import dbpf_write, lotwalls
+        inside, outside = "ace48517", "2cc64250"
+        edge = [((x, 12), (x + 1, 12)) for x in (12, 13)] + [((14, y), (14, y + 1)) for y in (12, 13)] \
+            + [((x + 1, 14), (x, 14)) for x in (13, 12)] + [((12, y + 1), (12, y)) for y in (13, 12)]   # (round it anticlockwise)
+        lot = lotwalls.built_lot(tl.built_template(), "Room", "", [(a, b, outside, inside) for a, b in edge], {})
+        p = Package("room", dbpf_write.package_bytes(lot["resources"]))
+
+        class Planner:
+            def _png(self, key, maker):
+                return True
+        with mock.patch.object(studio, "floor_materials", return_value={}), mock.patch.object(studio, "_cc_cat", return_value={"floormats": {}}), \
+                mock.patch.object(studio, "_catalog_scripts", return_value={"walls": {}}), \
+                mock.patch.object(studio, "_material_tex", side_effect=lambda pl, n: "t-" + n if n in (inside, outside) else None):
+            parts, drawn = studio.lot_wall_parts(Planner(), p, studio.lot_levels(p), lambda X, Y, Z: (X, Y, Z), lambda *n: n)
+        self.assertEqual(len(drawn), 8)
+        at = {pt["tex"]: struct.unpack("<%df" % (pt["mesh"]["n"] * 3), base64.b64decode(pt["mesh"]["pos"])) for pt in parts}
+        xy = lambda P: [(P[i], P[i + 1]) for i in range(0, len(P), 3)]
+        within = lambda x, y: 12 <= x <= 14 and 12 <= y <= 14   # (the room, its walls' middles on its edge)
+        self.assertTrue(all(within(x, y) for x, y in xy(at["t-" + inside])), "the inside covering, inside")
+        self.assertTrue(any(not within(x, y) for x, y in xy(at["t-" + outside])), "the outside covering, outside")
 
     def test_lot_maker_coverings(self):
         """(stage 2b) the walls and floors the room can have: the catalogue's shown ones, repeated names numbered."""
