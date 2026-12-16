@@ -55,7 +55,8 @@ def built_template(w=40, h=30, bumps=()):
             arr(9, [bytes(8)] * n), arr(0xA, [bytes(8)] * n), arr(0xB, [bytes(8)] * n), arr(0xC, objects), arr(0x14, [], 0),
             arr(0x15, [b"\x01" * 4] * n)] + [graph(i) for i in (5, 6, 7, 8, 0x13, 0x16, 0x17, 0x18)] + [
             (lw.T_LAYER, G, i, 0, rec(lw.T_LAYER, b"cWallLayer", struct.pack("<i", 0))) for i in (4, 0x12)] + [
-            smap(0xD, []), smap(0xE, [(b"sidewalk", 1, 8 * h)])]
+            smap(0xD, []), smap(0xE, [(b"sidewalk", 1, 8 * h)]),
+            (lw.T_WORLD, G, 0, 0, rec(lw.T_WORLD, b"cWorldDB", struct.pack("<7i", 0, 0, 0, w - 1, h - 1, 0, 0), 4))]
 
 
 def made(parts=None, name="Maple Corner", desc="A quiet corner."):
@@ -322,6 +323,10 @@ class LotRoom(unittest.TestCase):
         self.assertEqual(struct.unpack("<f", heights[41 * 31 + 5])[0], 3.0)
         self.assertEqual(lw.read_array(res[(lw.T_ARRAY, 3)])["cells"][1200 + 5], b"\x01")   # (the street strip, up a level)
         self.assertEqual(lw.read_array(res[(lw.T_ARRAY, 0x14)])["cells"][0], b"\xff" * 16)
+        world = lw.read_world(res[(lw.T_WORLD, 0)])                     # (r15: the levels the game loads)
+        self.assertEqual((world["fields"], world["rest"]), ([0, 0, 0, 39, 29, 1], bytes(4)))
+        self.assertEqual({struct.unpack("<6i", lw.read_graph(res[(lw.T_GRAPH, i)])["head"])[5] for i in (5, 6, 7, 0x16, 0x18)}, {2})
+        self.assertEqual(struct.unpack("<6i", lw.read_graph(res[(lw.T_GRAPH, 8)])["head"])[5], 1)
         lay = lw.read_layer(res[(lw.T_LAYER, 4)])["rows"]
         self.assertEqual(sorted(lay), [(k, 1, 0, 0) for k in range(1, 21)])
         self.assertEqual(lw.read_smap(res[(lw.T_SMAP, 0xD)])["rows"], [("2cd905d3", 0, 40)])
@@ -332,7 +337,7 @@ class LotRoom(unittest.TestCase):
         self.assertEqual(self.lot["room"], (16, 12, 22, 16))
         rep = cc_check.check_lot(w.package_bytes(self.lot["resources"]), self.parts)
         self.assertTrue(rep.ok, rep)
-        self.assertEqual(sum(1 for r in rep.resources if r["kind"] == "BUILT"), 17)
+        self.assertEqual(sum(1 for r in rep.resources if r["kind"] == "BUILT"), 18)
 
     def test_only_flat_ground_well_inside_the_lot(self):
         lw = self.lw
@@ -347,6 +352,9 @@ class LotRoom(unittest.TestCase):
         for room in ((9, 12, 14, 16), (16, 12, 31, 16), (16, 12, 17, 16), (16, 21, 20, 25)):
             with self.assertRaises(lots.LotError):
                 lw.walled_lot(self.parts, "Room test", "", room, "2cd905d3", "8d5b8978")
+        extra = self.parts + [(lw.T_ARRAY, G, 0x1B, 0, self.parts[[p[:3] for p in self.parts].index((lw.T_ARRAY, G, 9))][4])]
+        with self.assertRaises(lots.LotError):                           # (an array it wouldn't grow)
+            lw.walled_lot(extra, "Room test", "", (16, 12, 22, 16), "2cd905d3", "8d5b8978")
         for wall, floor in (("2CD905D3", "8d5b8978"), ("2cd905d", "8d5b8978"), ("2cd905d3", "00000000"), ("2cd905d3", 5)):
             with self.assertRaises(lots.LotError):
                 lw.walled_lot(self.parts, "Room test", "", (16, 12, 22, 16), wall, floor)
@@ -379,6 +387,8 @@ class LotRoom(unittest.TestCase):
             "a pattern not named by GUID": ((lw.T_SMAP, 0xD), edit(lw.read_smap, lw.smap_bytes, lambda m: m["rows"].__setitem__(0, ("Paste", 0, 40)))),
             "a fence in the layer": ((lw.T_LAYER, 4), edit(lw.read_layer, lw.layer_bytes, lambda l: l["rows"].__setitem__(0, (l["rows"][0][0], 0x12345678, 0, 0)))),
             "no house flag": ((lots.T_LOTDEF, 0), lambda raw: lots.def_bytes({**lots.read_def(raw), "flags": 1})),
+            "the world still one level": ((lw.T_WORLD, 0), edit(lw.read_world, lw.world_bytes, lambda x: x["fields"].__setitem__(5, 0))),
+            "a graph still one level": ((lw.T_GRAPH, 7), edit(lw.read_graph, lw.graph_bytes, lambda g: g.update(head=struct.pack("<6i", 0, 0, 0, 32, 32, 1)))),
             "a wall near the edge": ((lw.T_GRAPH, 5), edit(lw.read_graph, lw.graph_bytes, lambda g: g["nodes"].__setitem__(0, (g["nodes"][0][0], 3.0, 12.0, 0)))),
         }
         for what, (key, how) in cases.items():

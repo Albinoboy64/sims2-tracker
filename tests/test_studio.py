@@ -3911,7 +3911,7 @@ class StudioRoutes(TempCase):
             self.assertEqual(got["room"], [15, 13, 19, 17])     # (beside the bump at 20, 15)
             got = self.req("POST", "/api/studio/lots/check", ask)[1]
             self.assertTrue(got["ok"], got)
-            self.assertEqual(got["kinds"]["BUILT"], 17)
+            self.assertEqual(got["kinds"]["BUILT"], 18)
             self.assertEqual(self.req("POST", "/api/studio/lots/preview", dict(ask, room=None))[1]["room"], [])
             self.assertIn("no flat ground for a 21 × 4 room", self.req("POST", "/api/studio/lots/check", dict(ask, room=dict(ask["room"], width=21)))[1]["error"])
             self.assertIn("isn't in your game's catalogue", self.req("POST", "/api/studio/lots/check", dict(ask, room=dict(ask["room"], wall="2cc64250")))[1]["error"])

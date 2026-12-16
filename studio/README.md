@@ -21,7 +21,8 @@ Create parts) fill the window.
   template's nine tile arrays to the ceiling level (level 0's heights + 3 m, as every shipped lot has), writes the
   room's walls into wall graphs 5, 6 and 7 with their rooms, 0x18 and 0x16 without, and layer 4, fills in the three
   room maps itself (the game doesn't on load) and names the wall and floor by their catalogue GUID in string maps 0xD
-  and 0xE. Read from Tiny House: a wall's first room is on its right, and the layer's first pattern goes on that
+  and 0xE. The world record's top level and each graph's level count go up with the arrays: the game loads the
+  levels the world record names and never adds one (research r15). Read from Tiny House: a wall's first room is on its right, and the layer's first pattern goes on that
   side. Only on flat ground 10 tiles from every edge until the sitting; `ROOMS_IN_GAME` off.
 - **The Lot maker, stage 2** (Phase 6, 16 Dec; `studio/lots.py`, `studio/web/lotmaker.js`): a screen of its own in
   the side bar, opening on the ways to start a lot (the owner's mock-up; only an empty lot works yet). An empty lot is

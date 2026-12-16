@@ -129,7 +129,9 @@ heading.
 - **A lot with a room** (Phase 6 stage 2b, `studio/lotwalls.py`): the same, plus one room of ordinary walls (type 1)
   and a floor, both named by a catalogue GUID the player's game has, on flat ground at least 10 tiles from every
   edge. It rewrites only the template's tile arrays (grown to the ceiling level as the game's one-storey lots are),
-  wall graphs 5, 6, 7, 0x16 and 0x18, wall layer 4, string maps 0xD and 0xE, and sets "has a house" 0x02; rooms are
+  wall graphs 5, 6, 7, 0x16 and 0x18 (their level count too), wall layer 4, string maps 0xD and 0xE, the world
+  record's top level (0x49FF7D76; the game takes the levels from it and never adds one on load, r15), and sets
+  "has a house" 0x02; rooms are
   filled in by the writer, since the game never numbers them on load (r14 B5). `lotwalls.check_built` checks those
   records on their own terms. Its own switch, `ROOMS_IN_GAME`, after the sitting.
 - **Paintings** (Phase 6 extra): furniture colours of the game's flat paintings (`furniture.PAINTINGS`, 28 models,

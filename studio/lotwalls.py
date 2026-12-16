@@ -16,6 +16,9 @@ What it writes, all read from the game's own lots (Phase 6 notes; research r14 B
   placement, bears load and blocks light.
 - **Coverings.** String maps 0xD (walls) and 0xE (floors) name each covering by its catalogue GUID in lower-case hex,
   with an id and how many wall sides or tile quarters use it; array 0 holds the floor id of each tile's four quarters.
+- **The world record** (cWorldDB 0x49FF7D76) holds the levels the game loads: its sixth field, the top level, goes
+  from 0 to 1 with the arrays, and so does the last field of each wall graph's head, the level count. The game never
+  adds a level on load (research r15), so the record and every array must agree.
 - **The lot definition** gets the "has a house" flag 0x02.
 
 Everything else stays the template's, byte for byte. Switched off with the rest of the Lot maker until its sitting."""
@@ -27,6 +30,7 @@ T_ARRAY = 0x2A51171B
 T_GRAPH = 0x0A284D0B
 T_LAYER = 0x8A84D7B0
 T_SMAP = 0xCAC4FC40
+T_WORLD = 0x49FF7D76
 GRAPHS_ROOMS = (5, 6, 7)          # placement, load-bearing, light: each with its room map
 ROOM_MAP = {5: 9, 6: 0xA, 7: 0xB}
 GRAPHS_PLAIN = (0x18, 0x16)       # every wall; graph 7's walls (the game rebuilds it from 7 if it's missing)
@@ -38,7 +42,7 @@ STOREY = 3.0                      # metres between levels (array 1)
 MARGIN = lots.STREET              # tiles kept clear at every edge, until the sitting shows which side the street takes
 NO_PATTERN = 0xFFFF
 CHANGED = {(T_ARRAY, i) for i in ARRAYS} | {(T_GRAPH, i) for i in GRAPHS_ROOMS + GRAPHS_PLAIN} \
-    | {(T_LAYER, LAYER), (T_SMAP, WALLS_MAP), (T_SMAP, FLOORS_MAP), (lots.T_LOTDEF, 0)}
+    | {(T_LAYER, LAYER), (T_SMAP, WALLS_MAP), (T_SMAP, FLOORS_MAP), (T_WORLD, 0), (lots.T_LOTDEF, 0)}
 
 
 class Bad(lots.LotError):
@@ -54,6 +58,28 @@ def frame(raw, cls):
         raise Bad("the game's lot template isn't one the tracker knows")
     o = 73 + raw[72]
     return raw[:o], o
+
+
+def read_world(raw):
+    """{"frame", "fields": [x start, y start, lowest level, x end, y end, top level], "rest"} of the world record."""
+    fr, o = frame(raw, b"cWorldDB")
+    if len(raw) < o + 24:
+        raise Bad("the game's lot template isn't one the tracker knows")
+    return {"frame": fr, "fields": list(struct.unpack_from("<6i", raw, o)), "rest": raw[o + 24:]}
+
+
+def world_bytes(wd):
+    return wd["frame"] + struct.pack("<6i", *wd["fields"]) + wd["rest"]
+
+
+def raise_world(raw, w, h):
+    """The template's world record with the ceiling level added (top level 0 to 1). Bad unless it's one level, 0 to 0,
+    the lot's size."""
+    wd = read_world(raw)
+    if wd["fields"] != [0, 0, 0, w - 1, h - 1, 0]:
+        raise Bad("the game's lot template isn't one the tracker knows")
+    wd["fields"][5] = 1
+    return world_bytes(wd)
 
 
 def read_array(raw):
@@ -275,6 +301,8 @@ def walled_lot(parts, name, description, room, wall, floor):
     keys = {k[:3]: k for k in res}
     w_, h_ = lot["width"], lot["depth"]
     arrays = {}
+    if {k[2] for k in keys if k[0] == T_ARRAY} != set(ARRAYS):    # (r15: every array must have the world's levels)
+        raise Bad("the game's lot template isn't one the tracker knows")
     for i in ARRAYS:
         k = keys.get((T_ARRAY, lots.GROUP, i))
         if not k:
@@ -312,6 +340,11 @@ def walled_lot(parts, name, description, room, wall, floor):
         g["walls"] = [(wid, node_id[a], s[0] if own else 0, node_id[b], s[1] if own else 0)
                       for wid, (a, b), s in zip(ids, walls, sides)]
         g["next"] = (len(nodes) + 1, len(walls) + 1)
+        head = list(struct.unpack("<6i", g["head"]))
+        if head[2] != 0 or head[5] != 1:
+            raise Bad("the game's lot template isn't one the tracker knows")
+        head[5] = 2                                # (levels: the ceiling's added, as in the world record)
+        g["head"] = struct.pack("<6i", *head)
         res[k] = graph_bytes(g)
     for gi, ai in ROOM_MAP.items():
         a = arrays[ai]
@@ -339,6 +372,10 @@ def walled_lot(parts, name, description, room, wall, floor):
     res[k], res[wk], res[fk] = layer_bytes(lay), smap_bytes(wmap), smap_bytes(fmap)
     for i, a in arrays.items():
         res[keys[(T_ARRAY, lots.GROUP, i)]] = array_bytes(a)
+    wk = keys.get((T_WORLD, lots.GROUP, 0))
+    if not wk:
+        raise Bad("the game's lot template isn't one the tracker knows")
+    res[wk] = raise_world(res[wk], w_, h_)
     dk = keys[(lots.T_LOTDEF, lots.GROUP, 0)]
     d = lots.read_def(res[dk])
     res[dk] = lots.def_bytes({**d, "flags": d["flags"] | lots.FLAG_HOUSE})
@@ -379,12 +416,17 @@ def check_built(got, src):
         arr[i] = (a, b)
     w, h = arr[0][0]["w"], arr[0][0]["h"]
     area = safe_area(w, h)
+    mine, theirs = one(T_WORLD, 0)
+    if mine != raise_world(theirs, w, h):
+        raise Bad("the world record doesn't have the ceiling level")
     graphs = {}
     for gi in GRAPHS_ROOMS + GRAPHS_PLAIN:
         mine, theirs = one(T_GRAPH, gi)
         g, t = read_graph(mine), read_graph(theirs)
-        if (g["frame"], g["head"]) != (t["frame"], t["head"]) or t["nodes"] or t["walls"]:
-            raise Bad("a wall graph isn't the template's")
+        th = list(struct.unpack("<6i", t["head"]))
+        th[5] += 1
+        if (g["frame"], g["head"]) != (t["frame"], struct.pack("<6i", *th)) or t["nodes"] or t["walls"]:
+            raise Bad("a wall graph isn't the template's with the ceiling level")
         graphs[gi] = g
     base = graphs[5]
     nodes = {n[0]: n for n in base["nodes"]}
