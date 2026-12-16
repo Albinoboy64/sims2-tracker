@@ -2244,7 +2244,7 @@ def _check_lot(raw, source, rep):
         try:
             built_on = lotwalls.check_built(got, src)
         except lots.LotError as e:
-            raise Bad(f"The lot's walls and floors aren't as the tracker builds them: {e}.")
+            raise Bad(f"What's built on the lot isn't as the tracker builds it: {e}.")
         if not built_on:
             raise Bad("The lot has a level added but nothing built on it.")
     if got[names] != lots.name_list(mine["name"]):

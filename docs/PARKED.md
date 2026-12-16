@@ -26,6 +26,8 @@ Everything waiting here went out in 7.84 to 7.98 (16 Dec 2026).
   its sitting)
 - Lots in Scene show each wall's own covering on each side: wallpaper inside and siding or brick outside. They were
   the wrong way round before. (Phase 6 stage 3)
+- Put roofs on the lot you're making: drag over the rooms, choose gable or hipped and one of your game's roof
+  coverings, and see them in 3D. (Phase 6 stage 3; switched off until its sitting)
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -174,7 +176,8 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   another, say) isn't traced; the player draws it where it best fits. A scanned plan with heavy text or furniture
   drawn in dark lines may give stray walls, which Erase takes away.
 - **Builder, still to come (stage 3):** doors, windows and stairs are placed objects (r14 F), so they come with the
-  game furniture (stage 4); upper storeys and roofs (ROOF 0xAB9406AA, r14 D) follow. Building keeps 10 tiles clear
+  game furniture (stage 4); upper storeys (r16 Q4) follow. Roofs are done (3b); shed roofs (style 1) aren't offered
+  until the sitting shows which side the game raises. Building keeps 10 tiles clear
   of every edge until the sitting shows how near the street, the sides and the back the game lets a house go.
 
 ## Small tidy-ups

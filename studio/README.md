@@ -26,7 +26,10 @@ Create parts) fill the window.
   started From a floor plan show the steps strip (owner, 16 Dec: floor plans only). Show in 3D (`V3`,
   `/api/studio/lots/view`) draws the made lot with Scene's own lot readers on a flat lawn, from the street; it
   follows the plan as it changes. The plan is the lot mirrored from its arrays (the street is their x 0 to 9), so
-  walls' coverings swap sides on the way out (`toLot`; CLAUDE.md, "Which way round a lot is").
+  walls' coverings swap sides on the way out (`toLot`; CLAUDE.md, "Which way round a lot is"). Roof (stage 3b)
+  drags a rectangle of tiles for a roof in the chosen shape (gable along the long or the short side, hipped); the lot
+  keeps one roof covering (`#lmRoof`, the catalogue's XROF entries, or the game's own). Erase takes a roof only when it
+  covers it whole. The view draws them (`lot_view_roofs`).
 - **The Lot maker, stage 2b** (Phase 6, 16 Dec; `studio/lotwalls.py`): a lot with one room. The writer grows the
   template's nine tile arrays to the ceiling level (level 0's heights + 3 m, as every shipped lot has), writes the
   room's walls into wall graphs 5, 6 and 7 with their rooms, 0x18 and 0x16 without, and layer 4, fills in the three

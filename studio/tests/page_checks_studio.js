@@ -1420,7 +1420,8 @@
       await until(() => StudioLots.state.loaded && /Nothing yet|Couldn't/.test(q("#lmBody").textContent), "the lot bin's list, or why not");
       // (stage 2b: the room's controls, with a size and catalogue given by hand, the same on any PC)
       Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}, {kind: "home", width: 40, depth: 20}], walls: [{guid: "2cd905d3", name: "Paint"}],
-                                       floors: [{guid: "8d5b8978", name: "Carpet"}, {guid: "acc12d01", name: "Lino"}], wall: "2cd905d3", floor: "8d5b8978"});
+                                       floors: [{guid: "8d5b8978", name: "Carpet"}, {guid: "acc12d01", name: "Lino"}], wall: "2cd905d3", floor: "8d5b8978",
+                                       roofCovers: [{guid: "0cdcc049", name: "Slate"}]});
       q('#studioLots [data-lm-start="empty"]').click();
       await until(() => q("#lmPlan") && StudioLots.state.pt, "the main screen's plan");
       // (a lot runs back from the street along its template's first axis: a 40 x 20 template is 2 blocks along the
@@ -1430,7 +1431,7 @@
       eq([StudioLots.state.w, StudioLots.state.d], [20, 40], "a 40 x 20 template, 20 along the street");
       q('#studioLots [data-lm-size="30x30"]').click();
       // (stage 3: the builder, drawn with the pointer on the plan; a 30 x 30 lot builds on tiles 10 to 19)
-      eq(qa("#studioLots [data-lm-tool]").map(b => b.dataset.lmTool), ["room", "wall", "floor", "paint", "erase"], "the builder's tools");
+      eq(qa("#studioLots [data-lm-tool]").map(b => b.dataset.lmTool), ["room", "wall", "floor", "paint", "roof", "erase"], "the builder's tools");
       ok(q("#lm3dShow") && !q("#lm3dHost"), "Show in 3D under the plan, the view itself only once asked for");
       eq([...q("#lmFloor").options].map(o => o.textContent), ["Carpet", "Lino"], "floors from the catalogue");
       eq(q("#lmWall").value, "2cd905d3", "the default wall");
@@ -1459,6 +1460,21 @@
       eq(StudioLots.planOut().walls.map(w => w.slice(0, 4)).sort(), [[16, 13, 15, 13], [17, 13, 16, 13], [18, 13, 17, 13]], "the plan sent to the tracker");
       S.segs.set("17,12,v", ["2cd905d3", "ace48517"]);
       eq(StudioLots.planOut().walls.find(w => w[0] === 18).slice(4), ["ace48517", "2cd905d3"], "the plan's right side is the lot's left");
+      // (stage 3b: roofs over rectangles of tiles, in a shape and the lot's one covering, sent as the lot's corners)
+      eq([...q("#lmRoof").options].map(o => o.textContent), ["The game's own", "Slate"], "roof coverings from the catalogue, or the game's own");
+      tool("roof"); drag([11.5, 11.5], [14.5, 13.5]);
+      eq([S.roofs, q("#lmBuilt").textContent], [[[11, 11, 14, 13, "gable"]], "3 walls, 1 roof"], "a gable roof over 4 by 3 tiles");
+      eq(StudioLots.planOut().roofs, [[19, 19, 16, 15, "gable"]], "a roof sent as two of the lot's corners");
+      eq(StudioLots.planOut().roof, "", "the game's own covering unless one is chosen");
+      const rs = q("#lmRoof"); rs.value = "0cdcc049"; rs.dispatchEvent(new Event("change", {bubbles: true}));
+      const sh = q("#lmRoofShape"); sh.value = "hipped"; sh.dispatchEvent(new Event("change", {bubbles: true}));
+      drag([11.5, 15.5], [12.5, 16.5]);
+      eq([S.roofs.length, S.roofs[1][4], StudioLots.planOut().roof], [2, "hipped", "0cdcc049"], "a second roof, hipped, in the chosen covering");
+      drag([3.5, 3.5], [5.5, 5.5]);
+      ok(/flat ground at least 10 tiles/.test(q("#lmPlanNote").textContent) && S.roofs.length === 2, "no roof outside the clear part");
+      tool("erase"); drag([10.5, 14.5], [13.5, 17.5]);
+      eq(S.roofs.map(r => r[4]), ["gable"], "Erase takes away a roof it covers whole, not one it crosses");
+      q("#lmUndoStep").click(); eq(S.roofs.length, 2, "Undo puts the roof back");
       // (stage 3: a floor plan picture under the plan: a made-up plan of one 4 x 3 m room drawn at 20 pixels a metre)
       const pic = document.createElement("canvas");
       pic.width = 200; pic.height = 160;

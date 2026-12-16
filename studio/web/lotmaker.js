@@ -24,6 +24,7 @@
   const L = {open: false, box: null, hood: "", start: null, sizes: [], tested: false, made: [], next: "", kind: "home", w: 0, d: 0,
              name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "", returnTo: null, seq: 0,
              wall: "", floor: "", walls: [], floors: [], roomsTested: false, ground: new Set(),
+             roof: "", roofShape: "gable", roofCovers: [], roofs: [],
              tool: "room", segs: new Map(), tiles: new Map(), hist: [], fut: [], drag: null, note: "", pt: 0};
   const $l = s => L.box?.querySelector(s);
   const say = t => `<p class="hint">${esc(t)}</p>`;
@@ -86,7 +87,9 @@
       + `<h4>Build with</h4>`
       + `<label class="lm-field">Walls <select id="lmWall">${L.walls.map(r => `<option value="${r.guid}"${r.guid === L.wall ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
       + `<label class="lm-field">Floor <select id="lmFloor">${L.floors.map(r => `<option value="${r.guid}"${r.guid === L.floor ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
-      + say("From your game's catalogue. New rooms, walls and floors use these, and Paint puts them on a whole room.")
+      + `<label class="lm-field">Roof shape <select id="lmRoofShape">${ROOF_SHAPES.map(([k, n]) => `<option value="${k}"${k === L.roofShape ? " selected" : ""}>${n}</option>`).join("")}</select></label>`
+      + `<label class="lm-field">Roof <select id="lmRoof"><option value="">The game's own</option>${L.roofCovers.map(r => `<option value="${r.guid}"${r.guid === L.roof ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
+      + say("From your game's catalogue. New rooms, walls and floors use these, and Paint puts them on a whole room. The game keeps one roof covering for the whole lot.")
       + `<h4>Floor plan picture</h4><div id="lmGuide">${guideText()}</div>`
       + `</aside>`
       + `<section class="lm-plan">${steps()}${tools()}<canvas id="lmPlan" aria-label="Plan of the lot"></canvas>`
@@ -154,6 +157,7 @@
       g.moveTo(t + x * t, t + y * t); g.lineTo(t + (+x + (o === "h")) * t, t + (+y + (o === "v")) * t);
     }
     g.stroke();
+    for (const r of L.roofs) roofDraw(g, t, r, "rgba(150,72,52,.32)", "rgba(120,52,36,.9)");
     if (drag && drag.tool === "wall") {
       const [p, q] = wallLine(drag);
       g.strokeStyle = "rgba(70,110,170,.9)"; g.beginPath(); g.moveTo(t + p[0] * t, t + p[1] * t); g.lineTo(t + q[0] * t, t + q[1] * t); g.stroke();
@@ -162,6 +166,33 @@
     L.pt = t;
     g.font = `${Math.max(11, Math.min(14, t * 1.5))}px system-ui, sans-serif`; g.textBaseline = "middle";
     g.fillStyle = "#f2efe6"; g.fillText("Street", t * 2, t + (L.d - STREET / 2 - 1.5) * t);
+  }
+
+  // (a roof on the plan: its tiles shaded and its ridge drawn as the game puts it, along the longer side, a tall
+  // gable's along the shorter, a hipped roof's shorter by half the span at each end, with lines down to the corners)
+  function ridgeOf([x0, y0, x1, y1, shape]) {
+    const w = x1 - x0 + 1, h = y1 - y0 + 1;
+    let across = shape === "tall" ? w < h : w > h;   // (along the plan's x; square: along the lot's x, the plan's y)
+    const span = across ? h : w, A = [x0, y0], B = [x1 + 1, y1 + 1];
+    if (across) {
+      const ym = (A[1] + B[1]) / 2, cut = shape === "hipped" ? Math.min(span / 2, w / 2) : 0;
+      return [[A[0] + cut, ym], [B[0] - cut, ym]];
+    }
+    const xm = (A[0] + B[0]) / 2, cut = shape === "hipped" ? Math.min(span / 2, h / 2) : 0;
+    return [[xm, A[1] + cut], [xm, B[1] - cut]];
+  }
+  function roofDraw(g, t, r, fill, line) {
+    const [x0, y0, x1, y1, shape] = r, X = v => t + v * t;
+    g.fillStyle = fill; g.fillRect(X(x0), X(y0), (x1 - x0 + 1) * t, (y1 - y0 + 1) * t);
+    g.strokeStyle = line; g.lineWidth = Math.max(1, t / 6);
+    g.strokeRect(X(x0) + .5, X(y0) + .5, (x1 - x0 + 1) * t - 1, (y1 - y0 + 1) * t - 1);
+    const [p, q] = ridgeOf(r);
+    g.beginPath(); g.moveTo(X(p[0]), X(p[1])); g.lineTo(X(q[0]), X(q[1]));
+    if (shape === "hipped") {
+      const c = [[x0, y0], [x1 + 1, y0], [x1 + 1, y1 + 1], [x0, y1 + 1]];
+      for (const k of c) { const e = Math.hypot(k[0] - p[0], k[1] - p[1]) <= Math.hypot(k[0] - q[0], k[1] - q[1]) ? p : q; g.moveTo(X(k[0]), X(k[1])); g.lineTo(X(e[0]), X(e[1])); }
+    }
+    g.stroke();
   }
 
   // ---------------------------------------------------------------- what the player does
@@ -173,7 +204,7 @@
   const toLot = (x, y) => [L.d - y, L.w - x];                 // (a grid corner)
   const tileFromLot = (x, y) => [L.w - 1 - y, L.d - 1 - x];   // (a tile, back)
   const ask = () => ({hood: L.hood, kind: L.kind, width: L.d, depth: L.w, name: L.name.trim() || "My lot", description: L.desc,
-                      ...(L.segs.size || L.tiles.size ? {plan: planOut()} : {})});
+                      ...(L.segs.size || L.tiles.size || L.roofs.length ? {plan: planOut()} : {})});
   async function preview() {
     const seq = ++L.seq;
     L.picture = ""; L.check = null;
@@ -218,9 +249,9 @@
   }
   function choose(tw, td) {   // (a template's size: the plan is it turned, see toLot)
     const w = td, d = tw;
-    if ((L.segs.size || L.tiles.size) && (w !== L.w || d !== L.d) && !confirm("A new size starts the plan again. Carry on?")) return draw();
+    if ((L.segs.size || L.tiles.size || L.roofs.length) && (w !== L.w || d !== L.d) && !confirm("A new size starts the plan again. Carry on?")) return draw();
     L.w = w; L.d = d; L.ground = new Set();
-    L.segs = new Map(); L.tiles = new Map(); L.hist = []; L.fut = []; L.note = ""; L.check = null;
+    L.segs = new Map(); L.tiles = new Map(); L.roofs = []; L.hist = []; L.fut = []; L.note = ""; L.check = null;
     draw(); preview(); later3d();
   }
 
@@ -228,12 +259,14 @@
   // Walls are whole-tile edges: "x,y,h" runs from corner (x, y) to (x + 1, y), "x,y,v" from (x, y) to (x, y + 1). Each
   // holds [covering on its right, on its left] going that way, as the game stores them: an h wall's right is the tile
   // above it (x, y - 1), a v wall's right is the tile (x, y). Floors are tiles "x,y" with their covering.
+  const ROOF_SHAPES = [["gable", "Gable, ridge along the long side"], ["tall", "Gable, ridge along the short side"], ["hipped", "Hipped"]];
   const TOOLS = [
     {key: "room", label: "Room", hint: "Drag across the tiles for a room: walls round it and a floor inside."},
     {key: "wall", label: "Wall", hint: "Drag along the grid lines for a straight wall."},
     {key: "floor", label: "Floor", hint: "Drag across the tiles to lay floor."},
     {key: "paint", label: "Paint", hint: "Click inside a room to put the chosen walls and floor on all of it."},
-    {key: "erase", label: "Erase", hint: "Drag across walls and floors to take them away."},
+    {key: "roof", label: "Roof", hint: "Drag across the tiles a roof covers. It sits on top of the walls."},
+    {key: "erase", label: "Erase", hint: "Drag across walls, floors and whole roofs to take them away."},
     {key: "move", label: "Move picture", hint: "Drag the floor plan picture to line it up with the plan.", guide: true},
   ];
   const STEPS = [
@@ -253,7 +286,7 @@
       + `data-lm-tool="${x.key}" aria-pressed="${L.tool === x.key}" title="${esc(x.hint)}">${x.label}</button>`).join("")}<span class="sc-gap"></span>`
       + `<button type="button" class="btn small" id="lmUndoStep" title="Undo the last change to the plan"${L.hist.length ? "" : " disabled"}>Undo</button>`
       + `<button type="button" class="btn small" id="lmRedoStep" title="Redo it"${L.fut.length ? "" : " disabled"}>Redo</button>`
-      + `<button type="button" class="btn small" id="lmClear" title="Take everything off the plan"${L.segs.size || L.tiles.size ? "" : " disabled"}>Clear</button></div>`;
+      + `<button type="button" class="btn small" id="lmClear" title="Take everything off the plan"${L.segs.size || L.tiles.size || L.roofs.length ? "" : " disabled"}>Clear</button></div>`;
   }
   const MARGIN = 10;
   const area = () => L.w - 2 * MARGIN < 2 || L.d - 2 * MARGIN < 2 ? null : [MARGIN, MARGIN, L.w - MARGIN, L.d - MARGIN];
@@ -267,8 +300,8 @@
     const near = o === "h" ? [[X, Y - 1], [X, Y]] : [[X - 1, Y], [X, Y]];
     return near.every(([i, j]) => i < a[0] || j < a[1] || i >= a[2] || j >= a[3] || !L.ground.has(i + "," + j));
   }
-  const save = () => JSON.stringify([[...L.segs], [...L.tiles]]);
-  function restore(st) { const [s, t] = JSON.parse(st); L.segs = new Map(s); L.tiles = new Map(t); }
+  const save = () => JSON.stringify([[...L.segs], [...L.tiles], L.roofs]);
+  function restore(st) { const [s, t, r] = JSON.parse(st); L.segs = new Map(s); L.tiles = new Map(t); L.roofs = r || []; }
   function changed(before) {
     if (before === save()) return;
     L.hist.push(before); if (L.hist.length > 200) L.hist.shift();
@@ -321,7 +354,17 @@
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) okTile(x, y) ? L.tiles.set(x + "," + y, L.floor) : skipped++;
     return skipped ? "Floor goes only on the clear part of the plan; the rest was left." : "";
   }
+  const ROOFS_MOST = 64;   // (lotwalls.ROOF_MOST)
+  function addRoof([x0, y0, x1, y1]) {
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (!okTile(x, y)) return "A roof goes over flat ground at least 10 tiles from every edge (the clear part of the plan).";
+    const same = L.roofs.findIndex(r => r[0] === x0 && r[1] === y0 && r[2] === x1 && r[3] === y1);
+    if (same >= 0) { L.roofs[same] = [x0, y0, x1, y1, L.roofShape]; return ""; }
+    if (L.roofs.length >= ROOFS_MOST) return `A lot can have up to ${ROOFS_MOST} roofs.`;
+    L.roofs.push([x0, y0, x1, y1, L.roofShape]);
+    return "";
+  }
   function erase([x0, y0, x1, y1]) {
+    L.roofs = L.roofs.filter(r => !(r[0] >= x0 && r[1] >= y0 && r[2] <= x1 && r[3] <= y1));
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) L.tiles.delete(x + "," + y);
     for (const k of [...L.segs.keys()]) {
       const [x, y, o] = k.split(","), X = +x, Y = +y, X1 = X + (o === "h"), Y1 = Y + (o === "v");
@@ -368,15 +411,16 @@
   function counts() {
     let rooms = 0;
     if (L.segs.size && L.w) { const {reg, outside} = regions(); rooms = new Set([...reg.values()].filter(r => r !== outside)).size; }
-    return {walls: L.segs.size, floors: L.tiles.size, rooms};
+    return {walls: L.segs.size, floors: L.tiles.size, rooms, roofs: L.roofs.length};
   }
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const builtText = n => [n.rooms ? plural(n.rooms, "room", "rooms") : "", n.walls ? plural(n.walls, "wall", "walls") : "",
-                          n.floors ? plural(n.floors, "floor tile", "floor tiles") : ""].filter(Boolean).join(", ");
+                          n.floors ? plural(n.floors, "floor tile", "floor tiles") : "", n.roofs ? plural(n.roofs, "roof", "roofs") : ""].filter(Boolean).join(", ");
   function planOut() {
     const walls = [...L.segs].map(([k, s]) => { const [x, y, o] = k.split(","), X = +x, Y = +y; return [...toLot(X, Y), ...toLot(X + (o === "h"), Y + (o === "v")), s[1], s[0]]; });
     const floors = [...L.tiles].map(([k, g]) => { const [x, y] = k.split(",").map(Number); return [L.d - 1 - y, L.w - 1 - x, g]; });
-    return {walls, floors};
+    const roofs = L.roofs.map(([x0, y0, x1, y1, s]) => [...toLot(x0, y0), ...toLot(x1 + 1, y1 + 1), s]);
+    return {walls, floors, roofs, roof: L.roofs.length ? L.roof : ""};
   }
   function down(e) {
     if (e.button !== 0 || !L.w || L.busy) return;
@@ -401,7 +445,7 @@
     const before = save();
     if (d.tool === "move") return draw();
     L.note = d.tool === "room" ? addRoom(rect(d)) : d.tool === "wall" ? addWall(...wallLine(d))
-      : d.tool === "floor" ? addFloor(rect(d)) : d.tool === "erase" ? erase(rect(d)) : "";
+      : d.tool === "floor" ? addFloor(rect(d)) : d.tool === "roof" ? addRoof(rect(d)) : d.tool === "erase" ? erase(rect(d)) : "";
     if (L.note) { restore(before); return draw(); }
     changed(before);
   }
@@ -593,7 +637,7 @@
       }
       if (t.id === "lm3dShow") return show3d();
       if (t.id === "lm3dHide") return hide3d();
-      if (t.id === "lmClear") { const before = save(); L.segs = new Map(); L.tiles = new Map(); L.note = ""; return changed(before); }
+      if (t.id === "lmClear") { const before = save(); L.segs = new Map(); L.tiles = new Map(); L.roofs = []; L.note = ""; return changed(before); }
     });
     box.addEventListener("pointerdown", e => { if (e.target.id === "lmPlan") down(e); });
     box.addEventListener("pointermove", e => { if (L.drag) move(e); });
@@ -602,6 +646,8 @@
     box.addEventListener("change", e => {
       const id = e.target.id;
       if (id === "lmWall" || id === "lmFloor") { L[id === "lmWall" ? "wall" : "floor"] = e.target.value; return; }
+      if (id === "lmRoofShape") { L.roofShape = e.target.value; return; }
+      if (id === "lmRoof") { L.roof = e.target.value; if (L.roofs.length) { L.check = null; later(); } return; }
       if (id === "lmGuideFile") { const f = e.target.files?.[0]; if (f) guideFrom(f); return; }
       if (e.target.name === "lmKind") {
         L.kind = e.target.value;
@@ -631,7 +677,7 @@
       if (r.error) { L.err = r.error; L.sizes = []; L.made = []; }
       else {
         L.sizes = r.sizes; L.tested = !!r.tested; L.made = r.made; L.next = r.next; L.madeErr = r.made_error || ""; L.err = "";
-        L.roomsTested = !!r.rooms_tested; L.walls = r.walls || []; L.floors = r.floors || [];
+        L.roomsTested = !!r.rooms_tested; L.walls = r.walls || []; L.floors = r.floors || []; L.roofCovers = r.roofs || [];
         L.wall ||= r.wall || ""; L.floor ||= r.floor || "";
       }
     } catch (e) { L.err = couldnt("open the Lot maker", e); }
@@ -644,6 +690,7 @@
     Object.assign(L, {open: true, hood: opts.hood || (typeof current !== "undefined" ? current : "") || "", start: null, sizes: [], made: [], kind: "home", w: 0, d: 0,
                       name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "",
                       wall: "", floor: "", loaded: false, ground: new Set(), tool: "room", segs: new Map(), tiles: new Map(),
+                      roof: "", roofShape: "gable", roofs: [],
                       hist: [], fut: [], drag: null, note: ""});
     Object.assign(G, {img: null, name: "", picks: null});
     L.returnTo = document.activeElement;

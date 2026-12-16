@@ -19,6 +19,10 @@ What it writes, all read from the game's own lots (Phase 6 notes; research r14 B
 - **The world record** (cWorldDB 0x49FF7D76) holds the levels the game loads: its sixth field, the top level, goes
   from 0 to 1 with the arrays, and so does the last field of each wall graph's head, the level count. The game never
   adds a level on load (research r15), so the record and every array must agree.
+- **Roofs** (stage 3b, research r16): the ROOF record (0xAB9406AA) at version 3, a row a roof over a rectangle of
+  whole tiles: its corners at the ceiling level (1, the walls' level + 1), the shape's style and the catalogue id the
+  roof tool gives it (gable 4/3, hipped 5/4, tall gable 3/2), pitch 0.5, and one covering GUID for them all (the game
+  keeps one a lot). No level above it and no array marks it. A lot with no roofs keeps the template's record as it is.
 - **The lot definition** gets the "has a house" flag 0x02.
 
 Everything else stays the template's, byte for byte. Switched off with the rest of the Lot maker until its sitting."""
@@ -31,6 +35,7 @@ T_GRAPH = 0x0A284D0B
 T_LAYER = 0x8A84D7B0
 T_SMAP = 0xCAC4FC40
 T_WORLD = 0x49FF7D76
+T_ROOF = 0xAB9406AA
 GRAPHS_ROOMS = (5, 6, 7)          # placement, load-bearing, light: each with its room map
 ROOM_MAP = {5: 9, 6: 0xA, 7: 0xB}
 GRAPHS_PLAIN = (0x18, 0x16)       # every wall; graph 7's walls (the game rebuilds it from 7 if it's missing)
@@ -42,11 +47,45 @@ STOREY = 3.0                      # metres between levels (array 1)
 MARGIN = lots.STREET              # tiles kept clear at every edge, until the sitting shows which side the street takes
 NO_PATTERN = 0xFFFF
 CHANGED = {(T_ARRAY, i) for i in ARRAYS} | {(T_GRAPH, i) for i in GRAPHS_ROOMS + GRAPHS_PLAIN} \
-    | {(T_LAYER, LAYER), (T_SMAP, WALLS_MAP), (T_SMAP, FLOORS_MAP), (T_WORLD, 0), (lots.T_LOTDEF, 0)}
+    | {(T_LAYER, LAYER), (T_SMAP, WALLS_MAP), (T_SMAP, FLOORS_MAP), (T_WORLD, 0), (lots.T_LOTDEF, 0), (T_ROOF, 0)}
 
 
 class Bad(lots.LotError):
     pass
+
+
+# ---------------------------------------------------------------- roofs (stage 3b; research r16 Q1-Q3)
+# A lot's roofs are one record (ROOF 0xAB9406AA, instance 0): the 64-byte name block, then type, version and count,
+# then a row a roof. Templates carry version 1 with none; the roof tool writes version 3, a row of 44 bytes: id,
+# corner A (x, y, level), corner B (x, y, level), style, covering GUID, pitch, and the catalogue id it was picked
+# from. Only the style draws (r16 Q1, exact); the corners are the wall outline in whole tiles, at the level the roof
+# stands on (the walls' level + 1, the ceiling); no level above it is needed and no array marks it (Q2, exact).
+ROOF_VERSION = 3
+ROOF_PITCH = 0.5                  # (every shape's default, r16 Q1)
+ROOF_SHAPES = {"gable": (4, 3), "hipped": (5, 4), "tall": (3, 2)}   # (style, catalogue id): what the tool writes
+ROOF_MOST = 64
+
+
+def read_roofs(raw):
+    """{"head": the 64-byte name block and type, "version", "rows": [bytes]} of a ROOF record."""
+    if len(raw) < 76 or struct.unpack_from("<I", raw, 64)[0] != T_ROOF:
+        raise Bad("the game's lot template isn't one the tracker knows")
+    ver, n = struct.unpack_from("<2I", raw, 68)
+    size = {1: 36, 2: 40, 3: 44}.get(ver)
+    if not size or len(raw) != 76 + size * n:
+        raise Bad("the game's lot template isn't one the tracker knows")
+    return {"head": raw[:68], "version": ver, "rows": [raw[76 + size * i:76 + size * (i + 1)] for i in range(n)]}
+
+
+def roofs_bytes(head, roofs, guid):
+    """A version 3 ROOF record of roofs [((xa, ya), (xb, yb), shape)] on the ceiling level (1), all in covering guid
+    (one a lot: the game keeps only one, r14), A the low corner and B the high one as the game's own mostly are."""
+    rows = []
+    for k, ((xa, ya), (xb, yb), shape) in enumerate(roofs, 1):
+        style, cat = ROOF_SHAPES[shape]
+        rows.append(struct.pack("<iffiffiiIfi", k, float(min(xa, xb)), float(min(ya, yb)), 1,
+                                float(max(xa, xb)), float(max(ya, yb)), 1, style, guid, ROOF_PITCH, cat))
+    return head + struct.pack("<2I", ROOF_VERSION, len(rows)) + b"".join(rows)
 
 
 # ---------------------------------------------------------------- the records
@@ -311,10 +350,12 @@ def walled_lot(parts, name, description, room, wall, floor):
     return lot
 
 
-def built_lot(parts, name, description, walls, floors):
+def built_lot(parts, name, description, walls, floors, roofs=(), roof=0):
     """A bin lot with walls and floors on level 0: lots.empty_lot's parts, then walls [((xa, ya), (xb, yb), the
     covering on its right, on its left)] (unit lengths on whole tiles, GUIDs) and floors {(x, y): GUID}, all inside
-    safe_area. Rooms are filled in from the walls; the lot's "rooms" says how many. Raises LotError."""
+    safe_area, and (stage 3b) roofs [((xa, ya), (xb, yb), shape)] over rectangles of whole tiles in it, in covering
+    roof (its catalogue GUID as a number, or 0 for the game's default). Rooms are filled in from the walls; the
+    lot's "rooms" says how many. Raises LotError."""
     lot = lots.empty_lot(parts, name, description)
     res = {r[:4]: r[4] for r in lot["resources"]}
     keys = {k[:3]: k for k in res}
@@ -331,7 +372,7 @@ def built_lot(parts, name, description, walls, floors):
             raise Bad("the game's lot template isn't one the tracker knows")
     area = safe_area(w_, h_)
     near = lots.LotError("walls and floors have to be at least 10 tiles from every edge of the lot")
-    if not walls and not floors:
+    if not walls and not floors and not roofs:
         raise lots.LotError("there's nothing to build")
     if not area:
         raise near
@@ -350,6 +391,17 @@ def built_lot(parts, name, description, walls, floors):
         if type(x) is not int or type(y) is not int or not (area[0] <= x < area[2] and area[1] <= y < area[3]):
             raise near
         _guid(g)
+    if len(roofs) > ROOF_MOST:
+        raise lots.LotError("a lot can have up to %d roofs" % ROOF_MOST)
+    for (xa, ya), (xb, yb), shape in roofs:
+        if any(type(v) is not int for v in (xa, ya, xb, yb)) or xa == xb or ya == yb:
+            raise lots.LotError("a roof has to cover whole tiles")
+        if not all(area[0] <= x <= area[2] and area[1] <= y <= area[3] for x, y in ((xa, ya), (xb, yb))):
+            raise near
+        if shape not in ROOF_SHAPES:
+            raise lots.LotError("the tracker doesn't know that roof")
+    if type(roof) is not int or not 0 <= roof <= 0xFFFFFFFF:
+        raise lots.LotError("the tracker doesn't know that roof covering")
     for i, a in arrays.items():
         grow(a, i)
     segs = [(a, b) for a, b, _, _ in walls]
@@ -422,6 +474,12 @@ def built_lot(parts, name, description, walls, floors):
     if not wk:
         raise Bad("the game's lot template isn't one the tracker knows")
     res[wk] = raise_world(res[wk], w_, h_)
+    if roofs:
+        rk = keys.get((T_ROOF, lots.GROUP, 0))
+        rf = read_roofs(res[rk]) if rk else None
+        if not rf or rf["version"] != 1 or rf["rows"]:
+            raise Bad("the game's lot template isn't one the tracker knows")
+        res[rk] = roofs_bytes(rf["head"], roofs, roof)
     dk = keys[(lots.T_LOTDEF, lots.GROUP, 0)]
     d = lots.read_def(res[dk])
     res[dk] = lots.def_bytes({**d, "flags": d["flags"] | lots.FLAG_HOUSE})
@@ -465,6 +523,24 @@ def check_built(got, src):
     mine, theirs = one(T_WORLD, 0)
     if mine != raise_world(theirs, w, h):
         raise Bad("the world record doesn't have the ceiling level")
+    mine, theirs = one(T_ROOF, 0)
+    roofs = 0
+    if mine != theirs:   # (stage 3b: none, or every row as roofs_bytes writes them over the template's empty record)
+        rf, rt = read_roofs(mine), read_roofs(theirs)
+        if rt["version"] != 1 or rt["rows"] or rf["head"] != rt["head"] or rf["version"] != ROOF_VERSION \
+                or not 0 < len(rf["rows"]) <= ROOF_MOST:
+            raise Bad("the roofs aren't ones the tracker writes")
+        cats, covers = dict(ROOF_SHAPES.values()), set()
+        for k_, row in enumerate(rf["rows"], 1):
+            rid, xa, ya, la, xb, yb, lb, style, guid, pitch, cat = struct.unpack("<iffiffiiIfi", row)
+            if rid != k_ or (la, lb) != (1, 1) or cats.get(style, -1) != cat or pitch != ROOF_PITCH \
+                    or any(v != int(v) for v in (xa, ya, xb, yb)) or not (xa < xb and ya < yb) \
+                    or not area or not (area[0] <= xa and xb <= area[2] and area[1] <= ya and yb <= area[3]):
+                raise Bad("a roof isn't one the tracker writes")
+            covers.add(guid)
+        if len(covers) != 1:
+            raise Bad("the roofs have more than one covering")
+        roofs = len(rf["rows"])
     graphs = {}
     for gi in GRAPHS_ROOMS + GRAPHS_PLAIN:
         mine, theirs = one(T_GRAPH, gi)
@@ -564,4 +640,4 @@ def check_built(got, src):
         counts[q[0]] = counts.get(q[0], 0) + 4
     if sorted(counts.items()) != sorted((i, c) for _, i, c in new):
         raise Bad("the floors' counts aren't the tiles they cover")
-    return len(edges) + sum(counts.values()) // 4
+    return len(edges) + sum(counts.values()) // 4 + roofs

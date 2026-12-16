@@ -49,6 +49,9 @@ def outputs():
     from studio import lotwalls   # (stage 2b: one room on a made-up template)
     out["lot_room"] = w.package_bytes(lotwalls.walled_lot(test_lots.built_template(), "Room test", "", (16, 12, 22, 16), "2cd905d3", "8d5b8978")["resources"])
     out["lot_built"] = w.package_bytes(lotwalls.built_lot(test_lots.built_template(), "Two rooms", "", *test_lots.two_rooms())["resources"])   # (stage 3)
+    out["lot_roofs"] = w.package_bytes(lotwalls.built_lot(test_lots.built_template(), "Roofed", "", *test_lots.two_rooms(),
+                                                          [((12, 11), (16, 17), "gable"), ((16, 11), (20, 17), "hipped"),
+                                                           ((12, 17), (19, 19), "tall")], 0x0CDCC049)["resources"])   # (stage 3b)
     import test_savedsim
     if test_savedsim.HAVE:
         out["savedsim_adult_f"] = test_savedsim.build()["raw"]

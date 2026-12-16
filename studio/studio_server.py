@@ -10134,7 +10134,8 @@ LOTS_IN_GAME = False
 # own switch: on only once the sitting has loaded such a lot, its rooms lit and scored.
 ROOMS_IN_GAME = False
 ROOM_WALL, ROOM_FLOOR = "2cd905d3", "8d5b8978"
-LOT_MOST_WALLS, LOT_MOST_FLOORS = 4000, 3600     # (stage 3: the builder's plan, at most a 6 x 6 lot's worth)   # ("Paste" Paint and "Snow-Blind White" Carpet, both base game)
+LOT_MOST_WALLS, LOT_MOST_FLOORS, LOT_MOST_ROOFS = 4000, 3600, 64
+LOT_ROOF_SHAPES = ("gable", "hipped", "tall")   # (stage 3b: lotwalls.ROOF_SHAPES)     # (stage 3: the builder's plan, at most a 6 x 6 lot's worth)   # ("Paste" Paint and "Snow-Blind White" Carpet, both base game)
 
 
 def _lot_place(h, sc, hood):
@@ -10165,7 +10166,8 @@ _LOT_PARTS = {}
 
 def _lot_ask(body):
     """(kind, width, depth, name, description, room) from a request, room None, {"width", "depth", "wall", "floor"}
-    (stage 2b) or {"plan": {"walls", "floors"}} (stage 3, the builder); Bad for anything the page never sends."""
+    (stage 2b) or {"plan": {"walls", "floors"}, and (3b) "roofs" and "roof"} (stage 3, the builder); Bad for anything
+    the page never sends."""
     kind, w, d = body.get("kind"), body.get("width"), body.get("depth")
     name, desc, room, plan = body.get("name", ""), body.get("description", ""), body.get("room"), body.get("plan")
     if kind not in ("home", "community") or type(w) is not int or type(d) is not int or not (20 <= w <= 60 and 20 <= d <= 60) \
@@ -10179,7 +10181,10 @@ def _lot_ask(body):
     if plan is not None:   # (stage 3: the builder's walls and floors, in the template's tiles)
         hexg = lambda g: isinstance(g, str) and re.fullmatch(r"[0-9a-f]{8}", g)
         tile = lambda v: type(v) is int and 0 <= v <= 60
-        if room is not None or not isinstance(plan, dict) or set(plan) != {"walls", "floors"} \
+        roofs = plan.get("roofs", []) if isinstance(plan, dict) else None
+        if room is not None or not isinstance(plan, dict) or set(plan) not in ({"walls", "floors"}, {"walls", "floors", "roofs", "roof"}) \
+                or not isinstance(roofs, list) or len(roofs) > LOT_MOST_ROOFS or plan.get("roof", "") != "" and not hexg(plan.get("roof")) \
+                or any(not isinstance(x, list) or len(x) != 5 or not all(tile(v) for v in x[:4]) or x[4] not in LOT_ROOF_SHAPES for x in roofs) \
                 or not isinstance(plan["walls"], list) or not isinstance(plan["floors"], list) \
                 or len(plan["walls"]) > LOT_MOST_WALLS or len(plan["floors"]) > LOT_MOST_FLOORS \
                 or any(not isinstance(x, list) or len(x) != 6 or not all(tile(v) for v in x[:4]) or not hexg(x[4]) or not hexg(x[5]) for x in plan["walls"]) \
@@ -10190,19 +10195,21 @@ def _lot_ask(body):
 
 
 _LOT_COVERINGS = {}
+LOT_ROOF_ENTRY = 0xACA8EA06   # (a roof covering's catalogue entry, XROF)
 
 
 def _lot_coverings(install):
-    """{"walls": [{"guid", "name"}], "floors": [...]} the game's catalogue shows (coverings.entry_props), by name,
-    kept for the install's catalogue files as they are."""
-    from studio import coverings
+    """{"walls": [{"guid", "name"}], "floors": [...], "roofs": [...]} the game's catalogue shows (coverings.entry_props;
+    roofs from their own entries, XROF 0xACA8EA06, research r16 Q3), by name, kept for the install's catalogue files as
+    they are."""
+    from studio import cc_check, coverings
     import dbpf
     files = coverings.catalogue_files(install)
     key = tuple((f, os.path.getsize(f), os.path.getmtime(f)) for f in files if os.path.isfile(f))
     with _lock:
         if _LOT_COVERINGS.get("key") == key:
             return _LOT_COVERINGS["got"]
-    out = {"wall": {}, "floor": {}}
+    out = {"wall": {}, "floor": {}, "roof": {}}
     for f in files:
         try:
             pk = dbpf.Package(f)
@@ -10210,6 +10217,14 @@ def _lot_coverings(install):
                 props = coverings.entry_props(pk.data(e))
                 if props and props.get("showincatalog", 1) and not props.get("deprecated", 0):
                     out[coverings.kind_of(props)].setdefault("%08x" % props["guid"], str(props.get("name") or "").strip() or "%08x" % props["guid"])
+            for e in pk.of_type(LOT_ROOF_ENTRY):
+                try:
+                    props = {k.lower(): v for k, v in cc_check.read_cpf(pk.data(e), "catalogue entry").items()}
+                except cc_check.Bad:
+                    continue
+                if str(props.get("type", "")).lower() == "roof" and isinstance(props.get("guid"), int) and 0 < props["guid"] <= 0xFFFFFFFF \
+                        and props.get("showincatalog", 1) and not props.get("deprecated", 0):
+                    out["roof"].setdefault("%08x" % props["guid"], str(props.get("name") or "").strip() or "%08x" % props["guid"])
         except (OSError, ValueError, struct.error, dbpf.Damaged):
             continue
     got = {}
@@ -10257,7 +10272,7 @@ def lots_start(h, sc, qs):
     cov = _lot_coverings(install)
     pick = lambda rows, want: want if any(r["guid"] == want for r in rows) else (rows[0]["guid"] if rows else None)
     return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "made": rows, "next": made.next_lot(),
-            "bin": os.path.isdir(made.lot_bin), "walls": cov["walls"], "floors": cov["floors"],
+            "bin": os.path.isdir(made.lot_bin), "walls": cov["walls"], "floors": cov["floors"], "roofs": cov["roofs"],
             "wall": pick(cov["walls"], ROOM_WALL), "floor": pick(cov["floors"], ROOM_FLOOR),
             **({"made_error": err} if err else {})}
 
@@ -10289,9 +10304,14 @@ def _lot_build(h, sc, body, doing):
             walls_ok, floors_ok = {r["guid"] for r in cov["walls"]}, {r["guid"] for r in cov["floors"]}
             if any(x[4] not in walls_ok or x[5] not in walls_ok for x in plan["walls"]) or any(x[2] not in floors_ok for x in plan["floors"]):
                 return {"error": "Couldn't %s: a wall or floor isn't in your game's catalogue." % doing}
+            roofs, roof = plan.get("roofs", []), plan.get("roof", "")
+            if roofs and roof and roof not in {r["guid"] for r in cov["roofs"]}:
+                return {"error": "Couldn't %s: that roof isn't in your game's catalogue." % doing}
             z = [struct.unpack("<f", c)[0] for c in heights["cells"]]
             used = {(x, y) for a in plan["walls"] for x, y in ((a[0], a[1]), (a[2], a[3]))} \
-                | {(x + i, y + j) for x, y, _ in plan["floors"] for i in (0, 1) for j in (0, 1)}
+                | {(x + i, y + j) for x, y, _ in plan["floors"] for i in (0, 1) for j in (0, 1)} \
+                | {(x, y) for r in roofs for x in range(min(r[0], r[2]), max(r[0], r[2]) + 1)
+                   for y in range(min(r[1], r[3]), max(r[1], r[3]) + 1)}   # (a roof's whole ceiling)
             if len({z[x * (d + 1) + y] for x, y in used if x <= w and y <= d}) > 1:
                 return {"error": "Couldn't %s: some of it is on sloping ground. Walls and floors go only on flat ground "
                                  "until they've been tested in the game." % doing}
@@ -10299,7 +10319,8 @@ def _lot_build(h, sc, body, doing):
                 return {"error": "Couldn't %s: two floors are on one tile." % doing}
             walls = [((x[0], x[1]), (x[2], x[3]), x[4], x[5]) for x in plan["walls"]]
             floors = {(x[0], x[1]): x[2] for x in plan["floors"]}
-            return lotwalls.built_lot(parts, name, desc, walls, floors), parts, made
+            return lotwalls.built_lot(parts, name, desc, walls, floors, [((x[0], x[1]), (x[2], x[3]), x[4]) for x in roofs],
+                                      int(roof, 16) if roofs and roof else 0), parts, made
         if not any(r["guid"] == room["wall"] for r in cov["walls"]) or not any(r["guid"] == room["floor"] for r in cov["floors"]):
             return {"error": "Couldn't %s: that wall or floor isn't in your game's catalogue." % doing}
         spot = lotwalls.flat_spot([struct.unpack("<f", c)[0] for c in heights["cells"]], w, d, room["width"], room["depth"])
@@ -10344,6 +10365,88 @@ def _lot_ground(parts, w, d):
             if any(z[(x + i) * (d + 1) + y + j] != usual for i in (0, 1) for j in (0, 1))]
 
 
+LOT_VIEW_EAVE = 0.4       # (metres a made roof's eaves reach past its walls in the Lot maker's view: the game adds its own when it draws)
+LOT_VIEW_SLOPE = 1.0      # (rise a metre across: pitch 0.5 drawn as 45 degrees, to be compared in the sitting)
+
+
+def _ridge_x_faces(x0, x1, y0, y1, base, hipped):
+    """A roof's faces with its ridge along x (see roof_faces)."""
+    e, k = LOT_VIEW_EAVE, LOT_VIEW_SLOPE
+    d = y1 - y0
+    ym, top, low = (y0 + y1) / 2, base + k * d / 2, base - e * k
+    ex0, ex1, ey0, ey1 = x0 - e, x1 + e, y0 - e, y1 + e
+    if hipped:
+        r0, r1 = x0 + d / 2, x1 - d / 2                       # (the ridge's ends: a square roof comes to a point)
+        if r1 < r0:
+            r0 = r1 = (x0 + x1) / 2
+        return [(True, [(ex0, ey0, low), (ex1, ey0, low), (r1, ym, top), (r0, ym, top)]),
+                (True, [(ex1, ey1, low), (ex0, ey1, low), (r0, ym, top), (r1, ym, top)]),
+                (True, [(ex0, ey1, low), (ex0, ey0, low), (r0, ym, top)]),
+                (True, [(ex1, ey0, low), (ex1, ey1, low), (r1, ym, top)])]
+    return [(True, [(ex0, ey0, low), (ex1, ey0, low), (ex1, ym, top), (ex0, ym, top)]),
+            (True, [(ex1, ey1, low), (ex0, ey1, low), (ex0, ym, top), (ex1, ym, top)]),
+            (False, [(x0, y0, base), (x0, y1, base), (x0, ym, top)]),
+            (False, [(x1, y1, base), (x1, y0, base), (x1, ym, top)])]
+
+
+def roof_faces(x0, x1, y0, y1, base, shape):
+    """The faces of a made roof over tiles x0-x1, y0-y1 (the lot's own metres), its eaves at the walls' top (base):
+    [(covered, [(x, y, z), ...])], covered False for a gable's end. As r16 Q2 has the game build them: a gable's
+    ridge along the longer side, a tall gable's along the shorter (both along x when square), a hipped roof's ridge
+    along the longer side with its ends sloped too. The eaves reach LOT_VIEW_EAVE past the walls."""
+    w, d = x1 - x0, y1 - y0
+    along_x = w <= d if shape == "tall" else w >= d   # (r16 S8: a 6 x 10 gable's ridge along the 10, a tall one's along the 6)
+    if along_x:
+        return _ridge_x_faces(x0, x1, y0, y1, base, shape == "hipped")
+    return [(c, [(y, x, z) for x, y, z in f]) for c, f in _ridge_x_faces(y0, y1, x0, x1, base, shape == "hipped")]
+
+
+def lot_view_roofs(planner, pkg, lv, place):
+    """(stage 3b) A made lot's roofs for the Lot maker's view, from its ROOF record: each roof_faces' covered faces in
+    the covering's top texture (laid as lot_stage lays the game's, a tile a cell, its rows along the eave) and its
+    gable ends in a plain pale wall, at the ceiling's height."""
+    import face3d
+    from studio import lotwalls
+    raw = next((pkg.data(e) for e in pkg.of_type(lotwalls.T_ROOF) if e[2] == 0), None)
+    rows = lotwalls.read_roofs(raw)["rows"] if raw else []
+    shape = {s: k for k, (s, _) in lotwalls.ROOF_SHAPES.items()}
+    groups = {}
+    for row in rows:
+        _, xa, ya, _, xb, yb, _, style, guid, _, _ = struct.unpack("<iffiffiiIfi", row)
+        if style not in shape:
+            continue
+        name = roof_patterns(planner).get(guid) or _catalog_scripts(planner)["roofs"].get(guid) or _catalog_scripts(planner)["roofs"].get(0)
+        tid = _roof_tex(planner, name) if name else None
+        base = _level_at(lv, 2, (xa + xb) / 2, (ya + yb) / 2)
+        if base is None:
+            continue
+        for covered, f in roof_faces(xa, xb, ya, yb, base, shape[style]):
+            key = (tid if covered and tid else "lm-gable", covered)
+            V, uv, T, N = groups.setdefault(key, ([], [], [], []))
+            (x0, y0, z0), (x1, y1, z1), (x2, y2, z2) = f[0], f[1], f[2]
+            ux, uy, uz, vx, vy, vz = x1 - x0, y1 - y0, z1 - z0, x2 - x0, y2 - y0, z2 - z0
+            nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+            ln = math.sqrt(nx * nx + ny * ny + nz * nz) or 1.0
+            if covered and nz < 0 or not covered and (nx * (x0 - (xa + xb) / 2) + ny * (y0 - (ya + yb) / 2)) < 0:
+                nx, ny, nz = -nx, -ny, -nz   # (up for the covered faces, out for a gable's end)
+            hx, hy = nx / ln, ny / ln
+            down = math.hypot(hx, hy)
+            k = len(V)
+            for X, Y, Z in f:
+                V.append(place(X, Y, Z))
+                if covered and down > 0.05:   # (one cell a tile seen from above, its rows along the eave)
+                    uv.append((X * -hy / down + Y * hx / down, (X * hx + Y * hy) / down))
+                else:
+                    uv.append((X + Y, Z) if not covered else (X, Y))
+                N.append((-nx / ln, -ny / ln, nz / ln))
+            T += [(k, k + i, k + i + 1) for i in range(1, len(f) - 1)]
+    if any(k[0] == "lm-gable" for k in groups):
+        planner._png("lm-gable", lambda: (4, 4, 0, bytes(LOT_VIEW_GABLE + (255,)) * 16))
+    return [{"mesh": dict(face3d.mesh_json(V, uv, T, N), **({"roof": 1, "repeat": 1} if covered else {"wall": 1, "repeat": 1})), "tex": tid}
+            for (tid, covered), (V, uv, T, N) in groups.items()]
+
+
+LOT_VIEW_GABLE = (226, 221, 208)   # (a made gable's end in the view: the game fills it with the walls below, to be seen in the sitting)
 LOT_VIEW_LAWN = (104, 150, 76)   # (the lot's ground in the Lot maker's view: its template has no model of its own)
 
 
@@ -10379,6 +10482,7 @@ def lots_view(h, sc, body):
     try:
         out += lot_floor_parts(planner, p, lv, (0, w, 0, d), place)
         out += lot_wall_parts(planner, p, lv, place, turn)[0]
+        out += lot_view_roofs(planner, p, lv, place)
     except Exception as e:  # noqa: BLE001 - one odd covering shouldn't stop the view
         log.info("Studio: the Lot maker's view couldn't draw a covering: %s", e)
         return {"error": "Couldn't draw it: a wall or floor couldn't be read from your game's files."}

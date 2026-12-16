@@ -147,9 +147,16 @@ heading.
   first room on the (dy, -dx) side every time (29,451 walls), and its layer's first pattern faces that room (sidings,
   bricks and stucco face outdoors). Scene's `lot_wall_parts` had them the other way round from 0.86; fixed in Phase 6,
   and `test_lot_walls_drawn_on_their_own_sides` reads a `built_lot` room back to hold the two together.
+- **Roofs** (Phase 6 stage 3b, research r16 Q3): `built_lot` also writes the ROOF record (0xAB9406AA), which every
+  template has empty at version 1, as the game's roof tool does: version 3, a 44-byte row a roof (id, corner A, its
+  level, corner B, its level, style, covering GUID, pitch 0.5, catalogue id), its corners on whole tiles at the ceiling
+  level (1), A the low corner. Shapes: gable style 4 / id 3, hipped 5 / 4, tall gable 3 / 2 (`lotwalls.ROOF_SHAPES`).
+  The game keeps one covering a lot (an XROF 0xACA8EA06 entry's GUID, 0 for its own); `check_built` refuses two. Up
+  to 64 roofs. A lot without roofs keeps the template's record byte for byte. Every corner under a roof must be flat.
 - **The Lot maker's 3D view** (`/api/studio/lots/view`): the made lot's records read as Scene reads a placed lot's
   (`lot_floor_parts`, `lot_wall_parts`) on a flat lawn, drawn by S3View with a frame sized to the lot. S3View's tilt
-  looks down for values below 0.
+  looks down for values below 0. Roofs (`lot_view_roofs`, `roof_faces`) are the Lot maker's own drawing of the ROOF
+  rows (45 degrees, 0.4 m eaves, gable ends as plain wall), not the game's; the sitting compares them.
 - **Paintings** (Phase 6 extra): furniture colours of the game's flat paintings (`furniture.PAINTINGS`, 28 models,
   each looked at with a photo in it), so every furniture rule applies. The photo is laid on as drawn (the recipe's
   `flat`, `studio/paint.py`), in the picture's own area of its texture and turned upright (`furniture.picture_box`).

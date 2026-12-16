@@ -56,7 +56,8 @@ def built_template(w=40, h=30, bumps=()):
             arr(0x15, [b"\x01" * 4] * n)] + [graph(i) for i in (5, 6, 7, 8, 0x13, 0x16, 0x17, 0x18)] + [
             (lw.T_LAYER, G, i, 0, rec(lw.T_LAYER, b"cWallLayer", struct.pack("<i", 0))) for i in (4, 0x12)] + [
             smap(0xD, []), smap(0xE, [(b"sidewalk", 1, 8 * h)]),
-            (lw.T_WORLD, G, 0, 0, rec(lw.T_WORLD, b"cWorldDB", struct.pack("<7i", 0, 0, 0, w - 1, h - 1, 0, 0), 4))]
+            (lw.T_WORLD, G, 0, 0, rec(lw.T_WORLD, b"cWorldDB", struct.pack("<7i", 0, 0, 0, w - 1, h - 1, 0, 0), 4)),
+            (lw.T_ROOF, G, 0, 0, bytes(64) + struct.pack("<3I", lw.T_ROOF, 1, 0))]   # (no roofs, at version 1, as every template)
 
 
 def two_rooms():
@@ -498,6 +499,51 @@ class LotBuilt(unittest.TestCase):
         for what, (wl, fl) in bad.items():
             with self.subTest(what), self.assertRaises(lots.LotError):
                 lw.built_lot(self.parts, "Bad", "", wl, fl)
+
+    def test_roofs(self):
+        """(stage 3b) Roofs over the two rooms and the patio, in one covering, as the game's roof tool writes them
+        (research r16 Q3): version 3, a 44-byte row each at the ceiling level, the shape's style and catalogue id."""
+        lw = self.lw
+        roofs = [((12, 11), (16, 17), "gable"), ((16, 11), (20, 17), "hipped"), ((12, 17), (19, 19), "tall")]
+        lot = lw.built_lot(self.parts, "Roofed", "", self.walls, self.floors, roofs, 0x0CDCC049)
+        res = {(r[0], r[2]): r[4] for r in lot["resources"]}
+        rf = lw.read_roofs(res[(lw.T_ROOF, 0)])
+        self.assertEqual((rf["version"], len(res[(lw.T_ROOF, 0)])), (3, 76 + 3 * 44))
+        self.assertEqual([struct.unpack("<iffiffiiIfi", r) for r in rf["rows"]], [
+            (1, 12.0, 11.0, 1, 16.0, 17.0, 1, 4, 0x0CDCC049, 0.5, 3),
+            (2, 16.0, 11.0, 1, 20.0, 17.0, 1, 5, 0x0CDCC049, 0.5, 4),
+            (3, 12.0, 17.0, 1, 19.0, 19.0, 1, 3, 0x0CDCC049, 0.5, 2)])
+        self.assertTrue(cc_check.check_lot(w.package_bytes(lot["resources"]), self.parts).ok)
+        # (drawn from either corner, it's the same roof; with none, the template's record is kept as it is)
+        flipped = lw.built_lot(self.parts, "Roofed", "", self.walls, self.floors, [(b, a, s) for a, b, s in roofs], 0x0CDCC049)
+        self.assertEqual({(r[0], r[2]): r[4] for r in flipped["resources"]}[(lw.T_ROOF, 0)], res[(lw.T_ROOF, 0)])
+        tmpl = {(r[0], r[2]): r[4] for r in self.parts}[(lw.T_ROOF, 0)]
+        self.assertEqual(self.res[(lw.T_ROOF, 0)], tmpl)
+        only = lw.built_lot(self.parts, "Just a roof", "", [], {}, roofs[:1])
+        self.assertTrue(cc_check.check_lot(w.package_bytes(only["resources"]), self.parts).ok)
+        # (refused: a roof the tracker doesn't write, two coverings, one past the edge, a level up)
+        keys = {(r[0], r[2]): r[:4] for r in lot["resources"]}
+        def tampered(fix):
+            rows = [list(struct.unpack("<iffiffiiIfi", r)) for r in rf["rows"]]
+            fix(rows)
+            raw = res[(lw.T_ROOF, 0)][:76] + b"".join(struct.pack("<iffiffiiIfi", *r) for r in rows)
+            got = {**res, (lw.T_ROOF, 0): raw}
+            return cc_check.check_lot(w.package_bytes([keys[k] + (v,) for k, v in got.items()]), self.parts)
+        for what, fix in {"two coverings": lambda r: r[1].__setitem__(8, 7),
+                          "a shape's id that isn't its style's": lambda r: r[0].__setitem__(10, 4),
+                          "past the edge": lambda r: r[2].__setitem__(4, 35.0),
+                          "a level up": lambda r: r[0].__setitem__(3, 2),
+                          "half a tile": lambda r: r[0].__setitem__(1, 12.5)}.items():
+            with self.subTest(what):
+                self.assertFalse(tampered(fix).ok)
+        bad = {"a roof with no width": [((12, 12), (12, 16), "gable")], "a roof near the edge": [((5, 12), (14, 16), "gable")],
+               "a roof the tracker doesn't know": [((12, 12), (14, 16), "mansard")],
+               "a roof at half a tile": [((12.5, 12), (14, 16), "gable")], "too many roofs": [((12, 12), (13, 13), "gable")] * 65}
+        for what, rl in bad.items():
+            with self.subTest(what), self.assertRaises(lots.LotError):
+                lw.built_lot(self.parts, "Bad", "", self.walls, self.floors, rl)
+        with self.assertRaises(lots.LotError):
+            lw.built_lot(self.parts, "Bad", "", self.walls, self.floors, roofs, "0cdcc049")
 
     def test_the_bin_picture_shows_walls_and_floors(self):
         plain, built = (lots.plan_picture(40, 30, floors=f, walls=w_) for f, w_ in (((), ()), (set(self.floors), [(a, b) for a, b, _, _ in self.walls])))

@@ -3899,12 +3899,13 @@ class StudioRoutes(TempCase):
         with open(os.path.join(folder, "CommunityLotTemplate40x30.package"), "wb") as f:
             f.write(dbpf_write.package_bytes(tl.built_template(bumps={(20, 15)})))
         made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g8"), lambda: False)
-        cov = {"walls": [{"guid": "2cd905d3", "name": '"Paste" Paint'}], "floors": [{"guid": "8d5b8978", "name": "Carpet"}, {"guid": "acc12d01", "name": "Lino"}]}
+        cov = {"walls": [{"guid": "2cd905d3", "name": '"Paste" Paint'}], "floors": [{"guid": "8d5b8978", "name": "Carpet"}, {"guid": "acc12d01", "name": "Lino"}],
+               "roofs": [{"guid": "0cdcc049", "name": "Slate"}]}
         with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, install, made)), \
                 mock.patch.object(studio, "_game_running", lambda: False), mock.patch.object(studio, "_lot_coverings", lambda install: cov):
             got = self.req("GET", "/api/studio/lots/start.json?hood=x")[1]
-            self.assertEqual((got["walls"], got["floors"], got["wall"], got["floor"], got["rooms_tested"]),
-                             (cov["walls"], cov["floors"], "2cd905d3", "8d5b8978", False))
+            self.assertEqual((got["walls"], got["floors"], got["roofs"], got["wall"], got["floor"], got["rooms_tested"]),
+                             (cov["walls"], cov["floors"], cov["roofs"], "2cd905d3", "8d5b8978", False))
             ask = {"hood": "x", "kind": "community", "width": 40, "depth": 30, "name": "Room lot", "description": "",
                    "room": {"width": 4, "depth": 4, "wall": "2cd905d3", "floor": "acc12d01"}}
             got = self.req("POST", "/api/studio/lots/preview", ask)[1]
@@ -3941,7 +3942,7 @@ class StudioRoutes(TempCase):
             f.write(dbpf_write.package_bytes(tl.built_template(bumps={(20, 15)})))
         made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g9"), lambda: False)
         cov = {"walls": [{"guid": g, "name": g} for g in ("2cc64250", "2cd905d3", "ace48517")],
-               "floors": [{"guid": g, "name": g} for g in ("8d5b8978", "acc12d01", "1f0a2b3c")]}
+               "floors": [{"guid": g, "name": g} for g in ("8d5b8978", "acc12d01", "1f0a2b3c")], "roofs": []}
         walls, floors = tl.two_rooms()
         plan = {"walls": [[a[0], a[1], b[0], b[1], r, l] for a, b, r, l in walls], "floors": [[x, y, g] for (x, y), g in floors.items()]}
         with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, install, made)), \
@@ -3968,6 +3969,21 @@ class StudioRoutes(TempCase):
                         {"walls": [], "floors": [[12, 12.0, "8d5b8978"]]}, {"walls": [], "floors": [[12, 12, "8d5b8978"]] * (studio.LOT_MOST_FLOORS + 1)}):
                 self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, plan=bad))[0], 400, bad)
             self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, plan=plan, room={"width": 4, "depth": 4, "wall": "2cc64250", "floor": "8d5b8978"}))[0], 400)
+            # (stage 3b: roofs in a covering from the catalogue; plans without them as before)
+            cov["roofs"] = [{"guid": "0cdcc049", "name": "Slate"}]
+            roofed = dict(plan, roofs=[[12, 11, 16, 17, "gable"], [16, 11, 19, 17, "hipped"]], roof="0cdcc049")   # (clear of the bump at 20, 15)
+            got = self.req("POST", "/api/studio/lots/check", dict(ask, plan=roofed))[1]
+            self.assertTrue(got["ok"], got)
+            self.assertEqual(got["kinds"]["BUILT"], 19)       # (the roofs' record too)
+            self.assertIn("that roof isn't in your game's catalogue",
+                          self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(roofed, roof="0cdcc04a")))[1]["error"])
+            self.assertTrue(self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(roofed, roof="")))[1]["ok"])   # (the game's own)
+            self.assertIn("on sloping ground", self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(roofed, roofs=[[18, 13, 21, 16, "gable"]])))[1]["error"])
+            self.assertIn("a roof has to cover whole tiles", self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(roofed, roofs=[[12, 11, 12, 17, "gable"]])))[1]["error"])
+            for bad in (dict(roofed, roofs=[[12, 11, 16, 17, "mansard"]]), dict(roofed, roofs=[[12, 11, 16, 17]]), dict(roofed, roof="0CDCC049"),
+                        dict(roofed, roofs=[[12, 11, 16.5, 17, "gable"]]), {k: v for k, v in roofed.items() if k != "roof"},
+                        dict(roofed, roofs=[[12, 11, 13, 12, "gable"]] * (studio.LOT_MOST_ROOFS + 1)), dict(roofed, roofs="gable")):
+                self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, plan=bad))[0], 400, bad)
             with mock.patch.object(studio, "LOTS_IN_GAME", True):
                 self.assertIn("lots with walls or floors go in the game only after", self.req("POST", "/api/studio/lots/put", dict(ask, plan=plan))[1]["error"])
                 with mock.patch.object(studio, "ROOMS_IN_GAME", True):
@@ -3989,7 +4005,7 @@ class StudioRoutes(TempCase):
             f.write(dbpf_write.package_bytes(tl.built_template()))
         made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g10"), lambda: False)
         cov = {"walls": [{"guid": g, "name": g} for g in ("2cc64250", "2cd905d3", "ace48517")],
-               "floors": [{"guid": g, "name": g} for g in ("8d5b8978", "acc12d01", "1f0a2b3c")]}
+               "floors": [{"guid": g, "name": g} for g in ("8d5b8978", "acc12d01", "1f0a2b3c")], "roofs": []}
         walls, floors = tl.two_rooms()
         plan = {"walls": [[a[0], a[1], b[0], b[1], r, l] for a, b, r, l in walls], "floors": [[x, y, g] for (x, y), g in floors.items()]}
 
@@ -4026,6 +4042,46 @@ class StudioRoutes(TempCase):
         with mock.patch.object(server.Handler, "_get_planner", lambda h: planner), mock.patch.object(server.Handler, "_planner_ready", lambda h, p: False):
             self.assertIn("aren't read yet", self.req("POST", "/api/studio/lots/view", ask)[1]["error"])
 
+    def test_lot_maker_view_roofs(self):
+        """(stage 3b) a made lot's roofs in the view: the covered faces in the covering's texture, up from the ceiling
+        to a ridge half the span higher (45 degrees), along the longer side; a gable's two ends as plain wall, a
+        hipped roof's none."""
+        import test_lots as tl
+        from dbpf import Package
+        from studio import dbpf_write, lotwalls
+        walls, floors = tl.two_rooms()
+
+        class Planner:
+            def _png(self, key, maker):
+                return True
+
+        def drawn(roofs):
+            lot = lotwalls.built_lot(tl.built_template(), "Roofed", "", walls, floors, roofs, 0x0CDCC049)
+            p = Package("roofed", dbpf_write.package_bytes(lot["resources"]))
+            with mock.patch.object(studio, "roof_patterns", return_value={0x0CDCC049: "slate"}), \
+                    mock.patch.object(studio, "_roof_tex", side_effect=lambda pl, n: "t-" + n):
+                parts = studio.lot_view_roofs(Planner(), p, studio.lot_levels(p), lambda X, Y, Z: (X, Y, Z))
+            out = {}
+            for pt in parts:
+                m = pt["mesh"]
+                P = struct.unpack("<%df" % (m["n"] * 3), base64.b64decode(m["pos"]))
+                out[pt["tex"]] = (m.get("roof"), m.get("wall"), [(P[i], P[i + 1], P[i + 2]) for i in range(0, len(P), 3)])
+            return out
+        gable = drawn([((12, 11), (16, 17), "gable")])
+        self.assertEqual(sorted(gable), ["lm-gable", "t-slate"])
+        roof, wall, pts = gable["t-slate"]
+        self.assertEqual((roof, wall), (1, None))
+        top = [p for p in pts if abs(p[2] - 5.0) < 1e-6]                 # (ceiling 3 m, half of 4 tiles up)
+        self.assertEqual({p[0] for p in top}, {14.0})                       # (the ridge along y, the longer side)
+        self.assertEqual(round(min(p[2] for p in pts), 2), 2.6)            # (the eaves a little past and below the walls)
+        self.assertEqual(gable["lm-gable"][:2], (None, 1))
+        self.assertEqual({p[1] for p in gable["lm-gable"][2]}, {11.0, 17.0})   # (its ends on the short walls)
+        hipped = drawn([((16, 11), (19, 17), "hipped")])
+        self.assertEqual(sorted(hipped), ["t-slate"])
+        self.assertEqual(max(p[2] for p in hipped["t-slate"][2]), 4.5)
+        tall = drawn([((12, 11), (16, 17), "tall")])
+        self.assertEqual(max(p[2] for p in tall["t-slate"][2]), 6.0)      # (its ridge across the short way: half of 6 up)
+
     def test_lot_walls_drawn_on_their_own_sides(self):
         """(Phase 6) a wall's first pattern is drawn on the side its first room is, (dy, -dx), as the game's own lots have
         it and the Lot maker writes it: a room made by lotwalls.built_lot, read back as Scene reads a lot, has its
@@ -4054,8 +4110,9 @@ class StudioRoutes(TempCase):
         self.assertTrue(any(not within(x, y) for x, y in xy(at["t-" + outside])), "the outside covering, outside")
 
     def test_lot_maker_coverings(self):
-        """(stage 2b) the walls and floors the room can have: the catalogue's shown ones, repeated names numbered."""
-        from studio import coverings, dbpf_write
+        """(stage 2b) the walls and floors the room can have: the catalogue's shown ones, repeated names numbered; (3b)
+        its roofs from their own entries."""
+        from studio import coverings, dbpf_write, recolour
         install = os.path.join(self.data, "cov install")
         os.makedirs(os.path.join(install, "Base", "TSData", "Res", "Catalog", "Materials"))
 
@@ -4068,11 +4125,18 @@ class StudioRoutes(TempCase):
             f.write(dbpf_write.package_bytes([entry("floor", 0x30, "Olding Linoleum"), entry("floor", 0x20, "Olding Linoleum"),
                                               entry("floor", 0x10, "Carpet"), entry("wall", 0x40, '"Paste" Paint'),
                                               entry("wall", 0x50, "Hidden", shown=0), entry("wall", 0x60, "Old", old=1)]))
+        T, U = 0x0B8BEA18, 0xEB61E4F7   # (text, number)
+        roof = lambda guid, name, shown=1, kind="roof": (studio.LOT_ROOF_ENTRY, 0x1C050000, guid, 0, recolour.cpf_bytes(
+            [(T, "type", kind), (U, "guid", guid), (T, "name", name), (U, "showincatalog", shown), (T, "texturetop", "roof-%x" % guid)]))
+        os.makedirs(os.path.join(install, "Base", "TSData", "Res", "Catalog", "Patterns"))
+        with open(os.path.join(install, "Base", "TSData", "Res", "Catalog", "Patterns", "r.package"), "wb") as f:   # (stage 3b)
+            f.write(dbpf_write.package_bytes([roof(0x70, "Gray Slate"), roof(0x80, "Hidden", shown=0), roof(0x90, "Not a roof", kind="wall")]))
         got = studio._lot_coverings(install)
+        self.assertEqual(got["roofs"], [{"guid": "00000070", "name": "Gray Slate"}])
         self.assertEqual(got["floors"], [{"guid": "00000010", "name": "Carpet"}, {"guid": "00000020", "name": "Olding Linoleum"},
                                          {"guid": "00000030", "name": "Olding Linoleum 2"}])
         self.assertEqual(got["walls"], [{"guid": "00000040", "name": '"Paste" Paint'}])
-        self.assertEqual(studio._lot_coverings(os.path.join(self.data, "none")), {"walls": [], "floors": []})
+        self.assertEqual(studio._lot_coverings(os.path.join(self.data, "none")), {"walls": [], "floors": [], "roofs": []})
 
     def test_photo_sims_wearing_a_downloads_file(self):
         """(Phase 5, P8) before Set aside: the photo Sims whose hairstyle or clothes come from these Downloads files;
