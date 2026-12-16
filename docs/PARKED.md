@@ -9,66 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 7.98 (16 Dec 2026).
-
-- The Lot maker, in Studio's side bar: start an empty lot of any size the game has, home or community, name it and
-  check it. It goes in the lot bin once it's passed a test in the game. (Phase 6 stage 2; switched off until its
-  sitting)
-- The Lot maker can put one room on a lot, with the game's own walls and floor. It goes in the lot bin once it's
-  passed a test in the game. (Phase 6 stage 2b; switched off until its sitting)
-- The Lot maker has a builder: draw rooms, walls and floors on the plan, paint a whole room at once, and undo as you
-  go. (Phase 6 stage 3; switched off until its sitting)
-- Start a lot from a floor plan: the picture goes under the plan, you set its scale from a length you know, and
-  Trace walls draws its walls for you to check. The picture stays on your computer. (Phase 6 stage 3; switched off
-  until its sitting)
-- See the lot you're making in 3D, in your game's own walls and floors, and turn round it as you build. The plan now
-  shows each lot the way round the game has it, with the street along the front. (Phase 6 stage 3; switched off until
-  its sitting)
-- Lots in Scene show each wall's own covering on each side: wallpaper inside and siding or brick outside. They were
-  the wrong way round before. (Phase 6 stage 3)
-- Put roofs on the lot you're making: drag over the rooms, choose gable or hipped and one of your game's roof
-  coverings, and see them in 3D. (Phase 6 stage 3; switched off until its sitting)
-- Build upstairs: switch to Upstairs and draw rooms over the ground floor, with their own roofs. (Phase 6 stage 3;
-  switched off until its sitting)
-- Room sizes in the Lot maker: pick a bedroom, kitchen or other everyday room, or type your own measurements, and
-  click to put it down. The walk check says which rooms still need a door. (Phase 6; switched off until its sitting)
-- Use a lot you're making as a scene's set: Use in a scene opens Scene on it, in front of the house or among its
-  rooms. (Phase 6; it writes nothing to the game, so it needs no sitting)
-- The Lot maker keeps the lot you're building as you go: carry on with it later from Lots you're making, or delete it
-  there, with Undo. (Phase 6; it writes nothing to the game, so it needs no sitting)
-- From a real building in the Lot maker: type a building's position or paste a map link (or open a map file saved
-  from openstreetmap.org), pick the building, and the Lot maker builds its outline on the grid with its storeys and
-  roof, on the smallest lot it fits, for you to change. Map data © OpenStreetMap contributors, ODbL. (Phase 6
-  stage 7; the lot waits for the same sitting as the builder)
-- Windows and doors from your photo of the front: click the front wall's four corners, drag over each window and door
-  on the wall made flat, choose which of your game's windows and doors to use, and they go on the front walls.
-  (Phase 6 stage 7; switched off with doors and windows until their sitting)
-- Walls and floors like your photo's: open a photo of a room, or pick a moment from a video, click a wall or floor in
-  it, and choose from your game's nearest. (Phase 6 stage 7; it changes only the lot being made)
-- A room scan from your phone: open an iPhone RoomPlan scan saved as JSON and its walls, doors, windows and things
-  your game has (fridge, toilet, bath and so on) go on the plan, inside the real building's outline if you started
-  from one. (Phase 6 stage 7; switched off with the builder until its sitting; not yet tried with a real scan)
-- Photos and videos: wherever the Lot maker opens a photo, a video works too; pick the moment and use that frame.
-  (Phase 6 stage 7)
-- The Lot maker shows what the building costs at build mode's prices: walls, wallpaper and floors. (Phase 6; S11 in
-  a sitting settles what moving in charges)
-- Save as a Sims2Pack: a lot from the Lot maker for a friend without the tracker, installed with the Clean Installer.
-  (Phase 6 extra; switched off with Put in the lot bin until its sitting)
-- Things in the Lot maker: doors, windows and one-tile furniture from your game's own ready-made lots. Click by a wall
-  for a door or window, or on a tile for a thing, and press R to turn it. The walk check counts the doors. (Phase 6
-  stage 4; switched off until its sitting)
-- Tables from sizes in Make for the game: an end table or low side table to your own width, depth, top and legs,
-  with the game's floors as finishes and your own price. Sims use it like the game's table it copies. (Phase 6
-  stage 5; switched off until its sitting)
-- Tables from a photo: open a photo of a table, mark something you know the length of, then its width and depth,
-  and drag over part of the photo to use it as the top's or frame's finish. The photo stays on your PC. (Phase 6
-  stage 6; switched off with tables from sizes until its sitting)
-- Decor from a photo: draw round a vase, jug or ornament in your photo, and the tracker makes a copy of the game's
-  Vase Collection in that shape, wearing your photo. Round things are spun from the outline. Height, turn, detail
-  and smoothing to taste. (Phase 6 stage 6; switched off until its sitting; the photo-to-3D model's line waits for
-  models-2)
-- Made lots and everything on them, walls and floors, tables and decor can be made and checked now. Each goes into
-  the game, or into a Sims2Pack, once it has passed a test in the game.
+Everything waiting here went out in 7.84 to 7.99 (16 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
