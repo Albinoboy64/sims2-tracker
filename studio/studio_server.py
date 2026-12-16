@@ -7300,6 +7300,11 @@ def _over(px, w, h, layer):
             px[o + 3] = int(round(a * 255))
 
 
+def _has_details(spec):
+    """Whether a photo Sim has face details to put in: a mark that's on, or age lines."""
+    return any(not m.get("off") for m in spec.get("marks") or ()) or spec.get("agel") in PHOTO_AGE_LINES
+
+
 def face_details(planner, src, spec):
     """(key of the game blush, (w, h, RGBA)) of a photo Sim's face details: age lines (the game's own picture), then
     the skin marks that are on; None when there are none. Raises makeup.MakeupError when the game's parts can't be
@@ -7307,7 +7312,7 @@ def face_details(planner, src, spec):
     from studio import makeup
     marks = [m for m in spec.get("marks") or () if not m.get("off")]
     lines = spec.get("agel") if spec.get("agel") in PHOTO_AGE_LINES else None
-    if not marks and not lines:
+    if not _has_details(spec):
         return None
     key = _details_base(src)
     if key is None:
@@ -7373,6 +7378,8 @@ def _details_into_game(planner, install, made, spec):
     """Put in the game's own step for face details: made (or the same file found already made) and its family, or
     None when there are none. Raises makeup.MakeupError or dbpf_write.Refused."""
     from studio import dbpf_write, makeup
+    if not _has_details(spec):   # (8.06: nothing to make, so the game's make-up isn't read for it)
+        return None
     src = _makeup_source(planner, install)
     det = face_details(planner, src, spec)
     if det is None:
