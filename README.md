@@ -1252,10 +1252,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   but a lot with them can't be put in the lot bin until it's been tested in the
   game. They go only on flat ground at least 10 tiles from the lot's edges, so
   most small home lots have little room for them yet. One storey can go above
-  the ground floor, over its rooms and floors; foundations, doors, windows and
-  stairs come later, so for now an upstairs can only be reached once you add
-  stairs in the game. Roofs come in three shapes, gable both ways and
-  hipped, all in one covering, as the game keeps them. Show in 3D draws the lot in
+  the ground floor, over its rooms and floors; foundations and stairs come
+  later, so for now an upstairs can only be reached once you add stairs in the
+  game. Roofs come in three shapes (gable either way, and hipped), all in one
+  covering, as the game keeps them. Show in 3D draws the lot in
   your game's own walls, floors and roof; it needs the game's 3D files read first,
   which takes a few minutes the first time. Its roofs are drawn by the tracker, so
   their slope and eaves may differ a little from the game's, and so do they when
@@ -1268,9 +1268,6 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   it may differ a little from the game's own total, and what moving in charges
   hasn't been checked in the game yet. Save as a Sims2Pack waits for the same
   test as the lot bin, and the pack lists only the base game.
-  A Sims2Pack of something from You've made in Make for the game hasn't been
-  through the Clean Installer yet. It holds only files the tracker made; other
-  custom content a Sim wears from your Downloads folder is named, not packed.
   A lot shared with Share in Lots you're making is built from your friend's own
   game: when they carry on with it, walls and floors their game hasn't got
   become the ones they've chosen, and doors, windows and things it hasn't got
@@ -1325,6 +1322,14 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   shaped pieces keep their own pictures, though Furniture colours can still
   recolour them. All but one come with expansion or stuff packs; the base game's
   is the Central Asian wall tapestry.
+
+- **Skin tones and hairstyles in Make for the game:** new ones are made and
+  checked, but can't be put in the game until they've been tested in it.
+
+- **Sims2Packs from Make for the game:** a Sims2Pack of something from You've
+  made hasn't been through the Clean Installer yet. It holds only files the
+  tracker made; other custom content a Sim wears from your Downloads folder is
+  named, not packed.
 
 - **New custom content on some drives:** the tracker asks Windows to tell it
   when anything in a Downloads folder changes, so 3D faces and Studio show new
@@ -1405,10 +1410,12 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   at all: if you updated it in one of those, update it again. Live link 6 (7.32)
   was checked in the game on 3 December 2026: it starts, looks over a family lot
   (30 by 30 tiles) in about 1 ms, and keeps the played household first on a full
-  lot. The gain on a very big lot is worked out, not measured, and which files the
-  game saves for visits and apartments hasn't been checked in the game yet.
-  Live link 7 (7.33) reads the Sims on a busy lot over several frames; that has
-  been tested only in a pretend game so far, not in The Sims 2 itself.
+  lot. The gain on a very big lot is worked out, not measured. What the game saves
+  for a visit to a community lot and for apartments was checked in the game on 4
+  December 2026; a visit to another household's home needs a visiting mod, so it
+  hasn't been.
+  Live link 7 (7.33) reads the Sims on a busy lot over several frames; it was
+  checked in the game on 4 December 2026.
 - **Live missing household Sims** (found in the game on 5 December 2026: two of
   the four Smiths missing for hours): Live link 8 (7.43) keeps looking for them,
   and Live lists anyone still missing under **Not seen on the lot**. Checked in
@@ -1420,9 +1427,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   (7.45) asks the game for its own list of the Sims on the lot, which should find
   both; Live link 10 (7.46) adds keeping Live during a pause. Both have only been
   tested in a pretend game so far.
-- **Apartments:** which files the game saves when an apartment household is
-  played hasn't been checked in the game. With the Live link in, the household the
-  game was playing counts as played; without it, each unit's own lot file is used.
+- **Apartments:** when one apartment household is played, the game saves every
+  unit in the building (seen in the game on 4 December 2026). With the Live link
+  in, only the household the game was playing counts as played; without it, each
+  unit's own lot file is used.
 - **Gameplay mods by name:** the custom content check names Apartments and
   Shopping on the Same Lot (since 7.31) and Visible Hood FX (its program file and
   its shaders), but not Story Progression or Visit Other Sims. Story Progression
