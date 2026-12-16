@@ -31,7 +31,11 @@ Create parts) fill the window.
   keeps one roof covering (`#lmRoof`, the catalogue's XROF entries, or the game's own). Erase takes a roof only when it
   covers it whole. The view draws them (`lot_view_roofs`). Ground floor and Upstairs (`L.level`, `L.up`; `L.segs` and
   `L.tiles` are the storey being built on) switch storeys: upstairs shows the ground floor faded under it and builds
-  only over its floors and room insides (`supported`), and its walls, floors and roofs go out with a last 1.
+  only over its floors and room insides (`supported`), and its walls, floors and roofs go out with a last 1. Room
+  size (`ROOM_SIZES`, or typed metres in `L.rw`/`L.rd`) makes the Room tool place a room of that size with one click,
+  its corner under the pointer (`rect`). The right panel's walk check (`walkCheck`) counts closed rooms with no door
+  on each storey and an upstairs with no stairs; `L.doors`/`L.stairs` stay empty until stage 4 places them. Game
+  memory shows Phase 4c's gauge line from `/api/memorypeak` (a lot of the game's own things adds nothing new).
 - **The Lot maker, stage 2b** (Phase 6, 16 Dec; `studio/lotwalls.py`): a lot with one room. The writer grows the
   template's nine tile arrays to the ceiling level (level 0's heights + 3 m, as every shipped lot has), writes the
   room's walls into wall graphs 5, 6 and 7 with their rooms, 0x18 and 0x16 without, and layer 4, fills in the three

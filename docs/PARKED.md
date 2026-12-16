@@ -30,6 +30,8 @@ Everything waiting here went out in 7.84 to 7.98 (16 Dec 2026).
   coverings, and see them in 3D. (Phase 6 stage 3; switched off until its sitting)
 - Build upstairs: switch to Upstairs and draw rooms over the ground floor, with their own roofs. (Phase 6 stage 3;
   switched off until its sitting)
+- Room sizes in the Lot maker: pick a bedroom, kitchen or other everyday room, or type your own measurements, and
+  click to put it down. The walk check says which rooms still need a door. (Phase 6; switched off until its sitting)
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

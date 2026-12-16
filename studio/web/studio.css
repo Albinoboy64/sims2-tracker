@@ -452,6 +452,8 @@ body.studio-scene-open { overflow: hidden; }
 .lm-pic { border: 1px solid var(--line); border-radius: 4px; }
 .lm-go { display: flex; gap: 6px; margin-top: 4px; }
 .lm-field select { font: inherit; max-width: 100%; }
+.lm-size2 { display: flex; gap: 6px; align-items: end; }
+.lm-size2 input { width: 4.5em; }
 .lm-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; align-self: stretch; }
 .lm-tools .on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
 #lmPlan { touch-action: none; cursor: crosshair; }

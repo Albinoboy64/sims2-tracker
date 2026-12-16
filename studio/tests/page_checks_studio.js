@@ -1484,6 +1484,7 @@
       storey(1); drag([11.5, 11.5], [12.5, 12.5]);
       eq([S.level, S.segs.size, S.tiles.size, S.up[0].tiles.size], [1, 8, 4, 12], "a 2 by 2 room upstairs, over the room below");
       ok(/^2 storeys, 2 rooms, /.test(q("#lmBuilt").textContent), "the lot so far counts both storeys");
+      eq(q("#lmWalk").textContent, "2 rooms have no door yet, and upstairs has no stairs yet. Add them in the game's Build mode for now.", "the walk check: no doors or stairs yet");
       const out = StudioLots.planOut();
       eq([out.walls.filter(w => w.length === 7 && w[6] === 1).length, out.floors.filter(f => f.length === 4 && f[3] === 1).length], [8, 4], "upstairs sent with a last 1");
       tool("roof"); drag([11.5, 11.5], [12.5, 12.5]);
@@ -1492,6 +1493,19 @@
       q("#lmUndoStep").click(); q("#lmUndoStep").click();
       eq([S.up[1].segs.size, S.roofs.length], [0, 2], "Undo takes the upstairs room and its roof away");
       storey(0);
+      eq(q("#lmWalk").textContent, "1 room has no door yet. Add them in the game's Build mode for now.", "the walk check on one storey");
+      ok(/^Adds nothing new/.test(q("#lmMem").textContent), "the memory line: the game's own things only");
+      // (room templates: everyday sizes or typed measurements, placed with one click)
+      const rz = q("#lmRoomSize"); rz.value = "1"; rz.dispatchEvent(new Event("change", {bubbles: true}));
+      eq([S.tool, S.rw, S.rd, q("#lmRoomW").value], ["room", 4, 4, "4"], "a double bedroom, 4 by 4 m");
+      const t0 = S.tiles.size; drag([11.5, 15.5], [11.5, 15.5]);
+      eq([S.tiles.size - t0, S.tiles.has("14,18"), S.tiles.has("15,18")], [16, true, false], "one click puts it down, its corner where clicked");
+      const rw = q("#lmRoomW"); rw.value = "5"; rw.dispatchEvent(new Event("input", {bubbles: true}));
+      eq([S.roomSize, S.rw, q("#lmRoomSize").value], ["own", 5, "own"], "typed sizes are the player's own");
+      q("#lmRoomTurn").click(); eq([S.rw, S.rd], [4, 5], "Turn swaps across and down");
+      q("#lmUndoStep").click(); eq(S.tiles.size, t0, "Undo takes the sized room away");
+      rz.value = ""; q("#lmRoomSize").value = ""; q("#lmRoomSize").dispatchEvent(new Event("change", {bubbles: true}));
+      eq([S.roomSize, q("#lmRoomW")], ["", null], "back to dragging a room to size");
       // (stage 3: a floor plan picture under the plan: a made-up plan of one 4 x 3 m room drawn at 20 pixels a metre)
       const pic = document.createElement("canvas");
       pic.width = 200; pic.height = 160;

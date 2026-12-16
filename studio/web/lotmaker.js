@@ -25,7 +25,7 @@
   const L = {open: false, box: null, hood: "", start: null, sizes: [], tested: false, made: [], next: "", kind: "home", w: 0, d: 0,
              name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "", returnTo: null, seq: 0,
              wall: "", floor: "", walls: [], floors: [], roomsTested: false, ground: new Set(),
-             roof: "", roofShape: "gable", roofCovers: [], roofs: [],
+             roof: "", roofShape: "gable", roofCovers: [], roofs: [], roomSize: "", rw: 4, rd: 4,
              tool: "room", level: 0, up: [newStorey(), newStorey()], sup: null, hist: [], fut: [], drag: null, note: "", pt: 0};
   for (const k of ["segs", "tiles"]) Object.defineProperty(L, k, {get: () => L.up[L.level][k], set: v => { L.up[L.level][k] = v; }});
   const anyBuilt = () => L.up.some(u => u.segs.size || u.tiles.size) || L.roofs.length > 0;
@@ -88,6 +88,8 @@
       + `<label class="lm-field">Name <input type="text" id="lmName" maxlength="40" value="${esc(L.name)}" placeholder="My lot" autocomplete="off"></label>`
       + `<label class="lm-field">Description <textarea id="lmDesc" maxlength="300" rows="3">${esc(L.desc)}</textarea></label>`
       + `<h4>Build with</h4>`
+      + `<label class="lm-field">Room size <select id="lmRoomSize"><option value="">Drag to size</option>${ROOM_SIZES.map(([n, w, d], i) => `<option value="${i}"${L.roomSize === String(i) ? " selected" : ""}>${n}, ${w} × ${d} m</option>`).join("")}<option value="own"${L.roomSize === "own" ? " selected" : ""}>Your own size</option></select></label>`
+      + (L.roomSize ? `<div class="lm-size2"><label class="lm-field">Across, m <input type="number" id="lmRoomW" min="1" max="${ROOM_MOST}" value="${L.rw}"></label><label class="lm-field">Down, m <input type="number" id="lmRoomD" min="1" max="${ROOM_MOST}" value="${L.rd}"></label><button type="button" class="btn small" id="lmRoomTurn" title="Swap across and down">Turn</button></div>` : "")
       + `<label class="lm-field">Walls <select id="lmWall">${L.walls.map(r => `<option value="${r.guid}"${r.guid === L.wall ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
       + `<label class="lm-field">Floor <select id="lmFloor">${L.floors.map(r => `<option value="${r.guid}"${r.guid === L.floor ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
       + `<label class="lm-field">Roof shape <select id="lmRoofShape">${ROOF_SHAPES.map(([k, n]) => `<option value="${k}"${k === L.roofShape ? " selected" : ""}>${n}</option>`).join("")}</select></label>`
@@ -96,11 +98,12 @@
       + `<h4>Floor plan picture</h4><div id="lmGuide">${guideText()}</div>`
       + `</aside>`
       + `<section class="lm-plan">${steps()}${tools()}<canvas id="lmPlan" aria-label="Plan of the lot"></canvas>`
-      + `<p class="hint${L.note ? " sc-err" : ""}" id="lmPlanNote"${L.note ? ' role="alert"' : ""}>${esc(L.note || (L.w ? `${L.w} × ${L.d} tiles with the street, 1 tile = 1 m. ${L.start === "plan" && L.step ? STEPS.find(x => x.key === L.step).hint : TOOLS.find(x => x.key === L.tool).hint}` : ""))}</p>${L.w ? view3dText() : ""}</section>`
+      + `<p class="hint${L.note ? " sc-err" : ""}" id="lmPlanNote"${L.note ? ' role="alert"' : ""}>${esc(L.note || (L.w ? `${L.w} × ${L.d} tiles with the street, 1 tile = 1 m. ${L.start === "plan" && L.step ? STEPS.find(x => x.key === L.step).hint : toolHint()}` : ""))}</p>${L.w ? view3dText() : ""}</section>`
       + `<aside class="lm-side lm-right"><h4>The lot so far</h4>`
       + `<dl class="lm-facts"><dt>Built</dt><dd id="lmBuilt">${built ? builtText(n) : "Nothing yet"}</dd><dt>Things placed</dt><dd>None</dd>`
       + `<dt>Lot size</dt><dd>${L.w ? `${L.w} × ${L.d} tiles` : "Choose a size"}</dd>${L.w ? `<dt>To build on</dt><dd>${L.w} × ${L.d - STREET} tiles</dd>` : ""}`
-      + `<dt>Game memory</dt><dd>Adds nothing the game loads</dd></dl>`
+      + `<dt>Walk check</dt><dd id="lmWalk">${esc(walkText())}</dd>`
+      + `<dt>Game memory</dt><dd id="lmMem">${esc(memText())}</dd></dl>`
       + `<h4>The lot bin's picture</h4>${L.picture ? `<img class="lm-pic" id="lmPic" src="${L.picture}" alt="The picture the lot bin shows for this lot" width="150" height="150">` : say("Choose a size to see it.")}`
       + `<h4>Before it goes in</h4>`
       + say("Checked twice, listed in Changes to your game, and Undo takes it out of the lot bin. The game must be closed.")
@@ -280,6 +283,13 @@
     {key: "erase", label: "Erase", hint: "Drag across walls, floors and whole roofs to take them away."},
     {key: "move", label: "Move picture", hint: "Drag the floor plan picture to line it up with the plan.", guide: true},
   ];
+  // Room templates: everyday sizes in metres (1 tile = 1 m), or the player's own measurements.
+  const ROOM_SIZES = [["Single bedroom", 3, 3], ["Double bedroom", 4, 4], ["Bathroom", 3, 2], ["Kitchen", 4, 3],
+                      ["Living room", 5, 4], ["Dining room", 4, 3], ["Hall", 2, 4], ["Garage", 3, 6]];
+  const ROOM_MOST = 30;
+  const toolHint = () => L.tool === "room" && L.roomSize
+    ? `Click where the room's top left corner goes for a ${L.rw} × ${L.rd} m room. Hold to move it first.`
+    : TOOLS.find(x => x.key === L.tool).hint;
   const STEPS = [
     {key: "scale", label: "Scale", tool: null, hint: "Click both ends of a length you know on the picture, then say how long it is."},
     {key: "inside", label: "Inside walls", tool: "room", hint: "Trace walls, then fix them, or draw the rooms over the picture."},
@@ -344,6 +354,7 @@
   const tileOf = p => [Math.floor(p[0]), Math.floor(p[1])];
   const cornerOf = p => [Math.round(p[0]), Math.round(p[1])];
   function rect(d) {
+    if (d.tool === "room" && L.roomSize) { const [x, y] = tileOf(d.now); return [x, y, x + L.rw - 1, y + L.rd - 1]; }   // (a sized room, its corner under the pointer)
     const a = tileOf(d.from), b = tileOf(d.now);
     return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
   }
@@ -448,6 +459,32 @@
     return {walls, floors, rooms, roofs: L.roofs.length, storeys: L.up[1].segs.size || L.up[1].tiles.size || L.roofs.some(r => r[5]) ? 2 : 1};
   }
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  // (the walk check: can Sims get everywhere? A closed room needs a door in its walls, and an upstairs needs stairs.
+  // The Lot maker places neither yet (they're objects, which come with the game's furniture), so it says so.)
+  function walkCheck() {
+    const shut = [0, 0];
+    L.up.forEach((u, lev) => {
+      if (!u.segs.size || !L.w) return;
+      const {reg, outside} = regions(u.segs), doors = L.doors?.[lev] || new Set();
+      for (const id of new Set([...reg.values()].filter(r => r !== outside))) {
+        const way = [...u.segs.keys()].some(k => doors.has(k) && (() => {
+          const [i, j, o] = k.split(","), I = +i, J = +j;
+          return [o === "h" ? reg.get(I + "," + (J - 1)) : reg.get(I + "," + J), o === "h" ? reg.get(I + "," + J) : reg.get((I - 1) + "," + J)].includes(id);
+        })());
+        if (!way) shut[lev]++;
+      }
+    });
+    const up = L.up[1].segs.size > 0 || L.up[1].tiles.size > 0;
+    return {shut, stairs: up && !L.stairs};
+  }
+  function walkText() {
+    if (!L.w || !anyBuilt()) return "Nothing to walk to yet";
+    const {shut, stairs} = walkCheck(), n = shut[0] + shut[1];
+    if (!n && !stairs) return "Sims can reach everything";
+    return [n ? `${plural(n, "room has", "rooms have")} no door yet` : "", stairs ? "upstairs has no stairs yet" : ""].filter(Boolean).join(", and ")
+      .replace(/^./, c => c.toUpperCase()) + ". Add them in the game's Build mode for now.";
+  }
+  const memText = () => L.mem?.known ? `Adds nothing new: it's all the game's own. ${L.mem.line}` : "Adds nothing new: it's all the game's own.";
   const builtText = n => [n.storeys > 1 ? "2 storeys" : "", n.rooms ? plural(n.rooms, "room", "rooms") : "", n.walls ? plural(n.walls, "wall", "walls") : "",
                           n.floors ? plural(n.floors, "floor tile", "floor tiles") : "", n.roofs ? plural(n.roofs, "roof", "roofs") : ""].filter(Boolean).join(", ");
   function planOut() {
@@ -676,6 +713,7 @@
       }
       if (t.id === "lm3dShow") return show3d();
       if (t.id === "lm3dHide") return hide3d();
+      if (t.id === "lmRoomTurn") { [L.rw, L.rd] = [L.rd, L.rw]; L.roomSize = "own"; return draw(); }
       if (t.id === "lmClear") { const before = save(); L.up = [newStorey(), newStorey()]; L.sup = null; L.roofs = []; L.note = ""; return changed(before); }
     });
     box.addEventListener("pointerdown", e => { if (e.target.id === "lmPlan") down(e); });
@@ -686,6 +724,11 @@
       const id = e.target.id;
       if (id === "lmWall" || id === "lmFloor") { L[id === "lmWall" ? "wall" : "floor"] = e.target.value; return; }
       if (id === "lmRoofShape") { L.roofShape = e.target.value; return; }
+      if (id === "lmRoomSize") {
+        L.roomSize = e.target.value; L.tool = "room"; L.note = "";
+        const t = ROOM_SIZES[+L.roomSize]; if (L.roomSize !== "own" && t) [L.rw, L.rd] = [t[1], t[2]];
+        return draw();
+      }
       if (id === "lmRoof") { L.roof = e.target.value; if (L.roofs.length) { L.check = null; later(); } return; }
       if (id === "lmGuideFile") { const f = e.target.files?.[0]; if (f) guideFrom(f); return; }
       if (e.target.name === "lmKind") {
@@ -696,6 +739,13 @@
     });
     box.addEventListener("input", e => {
       if (e.target.id === "lmGuideAlpha") { G.alpha = +e.target.value / 100; return plan(); }
+      if (e.target.id === "lmRoomW" || e.target.id === "lmRoomD") {   // (typed measurements: whole metres, 1 to 30)
+        const v = Math.round(+e.target.value);
+        if (!(v >= 1 && v <= ROOM_MOST)) return;
+        L[e.target.id === "lmRoomW" ? "rw" : "rd"] = v; L.roomSize = "own";
+        $l("#lmRoomSize").value = "own"; $l("#lmPlanNote").textContent = `${L.w} × ${L.d} tiles with the street, 1 tile = 1 m. ${toolHint()}`;
+        return;
+      }
       if (e.target.id === "lmName") { L.name = e.target.value; L.check = null; $l("#lmWhat").textContent = L.name || "A new lot"; }
       if (e.target.id === "lmDesc") { L.desc = e.target.value; L.check = null; }
     });
@@ -718,6 +768,10 @@
         L.sizes = r.sizes; L.tested = !!r.tested; L.made = r.made; L.next = r.next; L.madeErr = r.made_error || ""; L.err = "";
         L.roomsTested = !!r.rooms_tested; L.walls = r.walls || []; L.floors = r.floors || []; L.roofCovers = r.roofs || [];
         L.wall ||= r.wall || ""; L.floor ||= r.floor || "";
+        api("/api/memorypeak?hood=" + encodeURIComponent(L.hood)).then(m => {   // (Phase 4c's gauge: the last time played)
+          L.mem = m?.gauge || null;
+          const el = $l("#lmMem"); if (el) el.textContent = memText();
+        }).catch(() => { /* (no reading yet: the line says what it can) */ });
       }
     } catch (e) { L.err = couldnt("open the Lot maker", e); }
     if (L.open) draw();
