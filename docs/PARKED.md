@@ -9,13 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 7.97 (15 Dec 2026).
-
-- Make for the game has Paintings: put a photo of your own in one of the game's paintings, posters or tapestries,
-  the right way up. (Phase 6 extra)
-- Walls and floors in new colours or from a picture can be made and checked in Make for the game. They go in the
-  game once they've passed a test in it. (Phase 6 extra; switched off until its sitting)
-- Furniture colours with streaks, ombré or tips follow the shape of more of the game's pieces. (Phase 6 extra)
+Everything waiting here went out in 7.84 to 7.98 (16 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
