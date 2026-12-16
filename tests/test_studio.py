@@ -4169,6 +4169,56 @@ class StudioRoutes(TempCase):
                         {"building": dict(ask["building"], roof=5)}, {"hood": 5}):
                 self.assertEqual(self.req("POST", "/api/studio/lots/building", dict(ask, **bad))[0], 400, bad)
 
+    def test_lot_maker_scan_route(self):
+        """(Phase 6 stage 7) a phone's room scan: proposed on the smallest lot, or on the one the player chose;
+        refused plainly when it can't be read, and for anything the page never sends."""
+        import test_building as tb
+        import test_roomscan as tr
+        ask = {"hood": "x", "kind": "home", "file": base64.b64encode(tr.room()).decode(), "size": None}
+        with mock.patch.object(studio, "_lot_place", lambda h, sc, hood: ("game", "install", None, {})), \
+                mock.patch.object(studio, "_lot_sizes", lambda temps: tb.SIZES):
+            got = self.req("POST", "/api/studio/lots/scan", ask)[1]
+            self.assertEqual((got["template"], got["across"], len(got["doors"]), got["objects"][0][2]), ([30, 30], [4, 3], 1, "fridge"), got)
+            chosen = self.req("POST", "/api/studio/lots/scan", dict(ask, size=[40, 50]))[1]
+            self.assertEqual(chosen["template"], [40, 50], "on the lot already chosen")
+            self.assertIn("more than this lot takes", self.req("POST", "/api/studio/lots/scan", dict(ask, size=[20, 20]))[1]["error"])
+            self.assertIn("Couldn't use the room scan: this isn't a room scan saved as JSON", self.req("POST", "/api/studio/lots/scan", dict(ask, file=base64.b64encode(b"{").decode()))[1]["error"])
+            for bad in ({"file": "!!"}, {"file": 5}, {"kind": "flat"}, {"size": [30]}, {"size": ["30", 30]}, {"hood": 5}):
+                self.assertEqual(self.req("POST", "/api/studio/lots/scan", dict(ask, **bad))[0], 400, bad)
+
+    def test_lot_maker_colours_route(self):
+        """(Phase 6 stage 7) walls and floors like a photo's: the game's nearest to each colour, of the kind asked, each
+        covering's colour worked out once; refused while the 3D files aren't read, and for anything the page never sends."""
+        import test_coverings as tc
+        from studio import coverings
+        game = tc.FakeGame()
+        game.entries["%08x" % tc.FENCE] = coverings.entry_props(tc.entry("wall", tc.FENCE, "wall_test_red"))
+        game.mats["wall_test_red"] = tc.w.material("s2t_wall_test_red", "Wallpaper", [("stdMatBaseTextureName", "wall_test_red")], ["wall_test_red"])
+        real = game.texture
+        reads = []
+
+        def texture(name, want=1024):
+            reads.append(name)
+            return (2, 2, bytes((210, 40, 40, 255)) * 4) if name == "wall_test_red" else real(name, want)
+        game.texture = texture
+        ask = {"hood": "x", "kind": "wall", "colours": [[200, 50, 45], [150, 150, 130]]}
+        planner = type("P", (), {})()
+        with mock.patch.object(studio, "_make_ready", lambda h, sc, hood, doing: (planner, "install", None)), \
+                mock.patch.object(studio, "_covering_source", lambda planner, install: game), \
+                mock.patch.object(studio, "_cache", lambda planner: planner.__dict__.setdefault("c", {})):
+            got = self.req("POST", "/api/studio/lots/colours", ask)[1]
+            self.assertEqual([[m["guid"] for m in row] for row in got["matches"]], [["%08x" % tc.FENCE, "%08x" % tc.WALL], ["%08x" % tc.WALL, "%08x" % tc.FENCE]])
+            self.assertEqual(got["matches"][0][0]["colour"], "#d22828")
+            self.assertEqual(got["matches"][0][0]["name"], "Test wall")
+            floors = self.req("POST", "/api/studio/lots/colours", dict(ask, kind="floor", colours=[[1, 2, 3]]))[1]
+            self.assertEqual([m["guid"] for m in floors["matches"][0]], ["%08x" % tc.FLOOR])
+            self.assertEqual(len(reads), 3, "each covering's colour worked out once")
+            for bad in ({"kind": "roof"}, {"colours": []}, {"colours": [[1, 2]]}, {"colours": [[1, 2, 300]]}, {"colours": [[1, 2, 3.5]]},
+                        {"colours": [[1, 2, 3]] * 7}, {"hood": 5}):
+                self.assertEqual(self.req("POST", "/api/studio/lots/colours", dict(ask, **bad))[0], 400, bad)
+        with mock.patch.object(studio, "_make_ready", lambda h, sc, hood, doing: {"error": "Couldn't %s: the game's 3D files aren't read yet. Try again in a moment." % doing}):
+            self.assertIn("Couldn't match the colours: the game's 3D files", self.req("POST", "/api/studio/lots/colours", ask)[1]["error"])
+
     def test_lot_maker_things_routes(self):
         """(Phase 6 stage 4) things from the game's own bin lots: listed for the size's template (one a kind, only
         what fits its version), copied in by Check, Put refused while THINGS_IN_GAME is off even with rooms on, and

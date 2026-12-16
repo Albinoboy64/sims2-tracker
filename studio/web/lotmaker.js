@@ -19,7 +19,7 @@
     {key: "empty", title: "An empty lot", text: "Pick a size, from 2 × 3 up to 6 × 6, for a home or a community lot.", ready: true},
     {key: "plan", title: "From a floor plan", text: "A plan saved from a house listing, or drawn of your own home.", ready: true},
     {key: "building", title: "From a real building", text: "A building's outline and storeys from OpenStreetMap, and your own photos of it.", ready: true},
-    {key: "photos", title: "From your photos", text: "Photos or a video of rooms, for walls, colours and furniture to check."},
+    {key: "photos", title: "From your photos", text: "Photos or a video of rooms, or a phone's room scan, for walls, colours and furniture.", ready: true},
     {key: "mine", title: "A lot you made", text: "Carry on with one you saved, or a copy of it."},
     {key: "shared", title: "A friend's shared lot", text: "Made again from your own game's files."},
   ];
@@ -52,7 +52,7 @@
     $l("#lmHome").hidden = !L.start;
     const body = $l("#lmBody");
     body.innerHTML = L.start ? main() : home();
-    if (L.start) { plan(); attach3d(); buildingMap(); facadeDraw(); }
+    if (L.start) { plan(); attach3d(); buildingMap(); facadeDraw(); roomDraw(); }
   }
 
   // ---------------------------------------------------------------- the ways to start, and the lots in the bin
@@ -162,6 +162,10 @@
       + `<label class="lm-field">Roof shape <select id="lmRoofShape">${ROOF_SHAPES.map(([k, n]) => `<option value="${k}"${k === L.roofShape ? " selected" : ""}>${n}</option>`).join("")}</select></label>`
       + `<label class="lm-field">Roof <select id="lmRoof"><option value="">The game's own</option>${L.roofCovers.map(r => `<option value="${r.guid}"${r.guid === L.roof ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
       + say("From your game's catalogue. New rooms, walls and floors use these, and Paint puts them on a whole room. The game keeps one roof covering for the whole lot.")
+      + `<h4>From a photo of a room</h4><div id="lmRoomPick">${roomBox()}</div>`
+      + `<h4>From a room scan</h4><div id="lmScan"><button type="button" class="btn small" id="lmScanOpen"${L.busy ? " disabled" : ""}>Open a room scan…</button><input type="file" id="lmScanFile" accept=".json,application/json" hidden>`
+      + (L.scanSay ? `<p class="hint" role="status" id="lmScanSay">${esc(L.scanSay)}</p>` : say("A room scanned with a phone, such as an iPhone's RoomPlan scan saved as JSON. Its walls, doors and windows go on the ground floor."))
+      + `</div>`
       + `<h4>Floor plan picture</h4><div id="lmGuide">${guideText()}</div>`
       + `</aside>`
       + `<section class="lm-plan">${steps()}${L.start === "building" ? buildingBox() : ""}${tools()}<canvas id="lmPlan" aria-label="Plan of the lot"></canvas>`
@@ -513,6 +517,140 @@
     draw(); later(); keepSoon();
   }
 
+  // ---------------------------------------------------------------- a still from a photo or a video (stage 7)
+  // A photo comes back as it is; a video opens over the Lot maker to pick the moment, then that frame comes back.
+  // Either is drawn on a canvas at most 1600 pixels across. null when it can't be read or the player cancels.
+  async function stillFrom(f) {
+    if (f.size > 2e9) return null;
+    const canvasOf = src => {
+      const w = src.videoWidth || src.width, h = src.videoHeight || src.height, k = Math.min(1, 1600 / Math.max(w, h));
+      const cv = Object.assign(document.createElement("canvas"), {width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h * k))});
+      cv.getContext("2d").drawImage(src, 0, 0, cv.width, cv.height);
+      return cv;
+    };
+    if (!/^video\//.test(f.type)) {
+      if (f.size > 40e6) return null;
+      try { return canvasOf(await createImageBitmap(f)); } catch (_) { return null; }
+    }
+    const url = URL.createObjectURL(f), box = document.createElement("div");
+    box.className = "lm-frame"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Pick a moment in the video");
+    box.innerHTML = `<p class="hint">Play or drag to the moment you want, then use that frame.</p><video id="lmFrameVideo" controls muted playsinline preload="auto"></video>`
+      + `<div class="lm-go"><button type="button" class="btn small primary" id="lmFrameUse" disabled>Use this frame</button><button type="button" class="btn small" id="lmFrameCancel">Cancel</button></div>`;
+    L.box.appendChild(box);
+    const v = box.querySelector("video");
+    v.src = url;
+    try {
+      return await new Promise(done => {
+        v.addEventListener("loadeddata", () => { box.querySelector("#lmFrameUse").disabled = false; }, {once: true});
+        v.addEventListener("error", () => done(null), {once: true});
+        box.querySelector("#lmFrameUse").addEventListener("click", () => { v.pause(); done(v.videoWidth ? canvasOf(v) : null); });
+        box.querySelector("#lmFrameCancel").addEventListener("click", () => done(null));
+        box.addEventListener("keydown", e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(null); } });
+        box.querySelector("#lmFrameCancel").focus();
+      });
+    } finally { box.remove(); URL.revokeObjectURL(url); }
+  }
+
+  // ---------------------------------------------------------------- walls and floors like a photo's (stage 7)
+  // R.img: the photo of a room; each click on it takes the colour there (the mean of a 9 by 9 patch) and asks for
+  // the game's walls or floors nearest it; R.matches those (only ones in this lot's catalogue lists).
+  const R = {img: null, mode: "wall", picked: null, matches: null, busy: false, err: ""};
+  function roomBox() {
+    if (!R.img) return `<button type="button" class="btn small" id="lmRoomOpen" title="Find your game's walls and floors like the ones in a photo">Open a photo or video…</button><input type="file" id="lmRoomFile" accept="image/*,video/*" hidden>`
+      + say("Click a wall or floor in it to find your game's nearest. It stays on this computer.");
+    const list = L[R.mode === "wall" ? "walls" : "floors"], have = new Set(list.map(r => r.guid));
+    const found = (R.matches || []).filter(m => have.has(m.guid));
+    return `<div class="lm-go" role="group" aria-label="Match"><button type="button" class="chip-btn${R.mode === "wall" ? " on" : ""}" data-lm-room="wall" aria-pressed="${R.mode === "wall"}">Walls</button>`
+      + `<button type="button" class="chip-btn${R.mode === "floor" ? " on" : ""}" data-lm-room="floor" aria-pressed="${R.mode === "floor"}">Floors</button></div>`
+      + `<canvas id="lmRoomPhoto" aria-label="Your photo: click a ${R.mode} in it"></canvas>`
+      + (R.busy ? `<p class="hint" role="status">Finding the nearest…</p>` : R.err ? errP(R.err)
+        : R.matches ? (found.length ? `<p class="hint">Nearest first. Choosing one makes it the ${R.mode} to build and paint with.</p><ul class="lm-matches">${found.map(m => `<li><button type="button" class="chip-btn${(R.mode === "wall" ? L.wall : L.floor) === m.guid ? " on" : ""}" data-lm-match="${m.guid}" title="${esc(m.name)}"><span class="lm-swatch" style="background:${/^#[0-9a-f]{6}$/.test(m.colour) ? m.colour : "transparent"}"></span>${esc(m.name)}</button></li>`).join("")}</ul>`
+          : say("None of the nearest is in this lot's list. Try another spot.")) : say(`Click a ${R.mode} in the photo.`))
+      + `<div class="lm-go"><button type="button" class="btn small" id="lmRoomClose">Close the photo</button></div>`;
+  }
+  function roomDraw() {
+    const cv = $l("#lmRoomPhoto");
+    if (!cv || !R.img) return;
+    const k = Math.min(1, 230 / R.img.width);
+    cv.width = Math.round(R.img.width * k); cv.height = Math.round(R.img.height * k);
+    const g = cv.getContext("2d");
+    g.drawImage(R.img, 0, 0, cv.width, cv.height);
+    if (R.picked) { g.strokeStyle = "#fff"; g.lineWidth = 2; g.beginPath(); g.arc(R.picked[0] * cv.width, R.picked[1] * cv.height, 6, 0, 7); g.stroke(); }
+  }
+  async function roomPick(e) {
+    const cv = e.target, r = cv.getBoundingClientRect(), u = (e.clientX - r.left) / r.width, v = (e.clientY - r.top) / r.height;
+    const x = Math.round(u * R.img.width), y = Math.round(v * R.img.height), x0 = Math.max(0, x - 4), y0 = Math.max(0, y - 4);
+    const px = R.img.getContext("2d").getImageData(x0, y0, Math.min(9, R.img.width - x0), Math.min(9, R.img.height - y0)).data, sum = [0, 0, 0];
+    for (let i = 0; i < px.length; i += 4) for (let c = 0; c < 3; c++) sum[c] += px[i + c];
+    const n = px.length / 4, colour = sum.map(c => Math.round(c / n));
+    R.picked = [u, v]; R.busy = true; R.err = ""; R.matches = null; draw();
+    let got;
+    try { got = await api("/api/studio/lots/colours", {hood: L.hood, kind: R.mode, colours: [colour]}); } catch (er) { got = {error: couldnt("match the colour", er)}; }
+    R.busy = false;
+    if (!L.open) return;
+    if (got.error) R.err = got.error; else R.matches = got.matches[0];
+    draw();
+  }
+
+  // ---------------------------------------------------------------- a phone's room scan (stage 7)
+  // The server lays it on the grid (studio/roomscan.py); here it joins the plan: walls kept where there are some,
+  // floors in the rooms its walls close, the game's own doors and windows on their walls facing in, and things the
+  // game has with the scan's words for them (fridge, toilet...). On a lot from a real building, inside its outline.
+  const THING_WORDS = {fridge: /fridge|refrigerator/i, stove: /stove|oven|range/i, oven: /oven|stove/i, sink: /sink/i, toilet: /toilet/i, bath: /bath|tub/i,
+                       bed: /\bbed\b/i, sofa: /sofa|couch|loveseat/i, chair: /chair/i, table: /table/i, television: /\btv\b|television/i,
+                       dishwasher: /dishwasher/i, fireplace: /fireplace/i, storage: /dresser|bookcase|shel/i};
+  async function scanFrom(f) {
+    if (f.size > 10e6) { L.scanSay = "That room scan is too big."; return draw(); }
+    const file = await new Promise(done => { const rd = new FileReader(); rd.onload = () => done(String(rd.result).split(",")[1] || ""); rd.onerror = () => done(null); rd.readAsDataURL(f); });
+    if (file === null) { L.scanSay = "Couldn't read that file."; return draw(); }
+    L.busy = true; L.scanSay = "Reading the scan…"; draw();
+    let r;
+    try { r = await api("/api/studio/lots/scan", {hood: L.hood, kind: L.kind, file, size: L.w ? [L.d, L.w] : null}); } catch (e) { r = {error: couldnt("use the room scan", e)}; }
+    L.busy = false;
+    if (!L.open) return;
+    if (r.error) { L.scanSay = r.error; return draw(); }
+    if (!L.w) choose(r.template[0], r.template[1]);
+    const b = B.made && B.made.template[0] === L.d && B.made.template[1] === L.w ? B.made : null;
+    const dx = b ? b.at[0] - r.at[0] : 0, dy = b ? b.at[1] - r.at[1] : 0;   // (the same building: its rooms inside the outline)
+    if (L.things.length || r.doors.length || r.windows.length || r.objects.length) await loadThings();
+    const before = save(), g = L.up[0];
+    for (const [x, y, o] of r.walls) { const k = `${x + dx},${y + dy},${o}`; if (!g.segs.has(k)) g.segs.set(k, [L.wall, L.wall]); }
+    const {reg, outside} = regions(g.segs);
+    const inRoom = (x, y) => reg.has(x + "," + y) && reg.get(x + "," + y) !== outside;
+    for (let x = r.at[0] + dx; x < r.at[0] + dx + r.across[0]; x++) for (let y = r.at[1] + dy; y < r.at[1] + dy + r.across[1]; y++)
+      if (inRoom(x, y) && !g.tiles.has(x + "," + y)) g.tiles.set(x + "," + y, L.floor);
+    const pick = (k, want) => (L.offer || []).find(r2 => r2.kind === k && r2.key === want) || (L.offer || []).find(r2 => r2.kind === k);
+    let doors = 0, windows = 0, things = 0, missing = 0;
+    const onWall = (o, x, y, side) => {   // (the game's door or window on edge (x, y, side), on its tile in the room)
+      const t = side === "h" ? (inRoom(x, y) ? {x, y, dir: 0} : {x, y: y - 1, dir: 4}) : (inRoom(x, y) ? {x, y, dir: 6} : {x: x - 1, y, dir: 2});
+      Object.assign(t, {key: o.key, kind: o.kind, level: 0});
+      if (!g.segs.has(wallKey(t)) || L.things.some(u => u.level === 0 && kindOf(u) !== "thing" && wallKey(u) === wallKey(t))
+          || thingTiles(t).some(([i, j]) => i < 0 || j < 0 || i >= L.w || j >= L.d - STREET || takenAt(i, j, 0))) return false;
+      L.things.push(t); return true;
+    };
+    for (const [kind, list] of [["door", r.doors], ["window", r.windows]]) {
+      const o = pick(kind, F[kind]);
+      for (const [x, y, side, n] of list) {
+        if (!o) { missing++; continue; }
+        for (let i = 0; i < (kind === "door" ? 1 : n); i++) {   // (a wide window: one of the game's a metre along its wall)
+          const k = i - Math.floor(((kind === "door" ? 1 : n) - 1) / 2), X = x + dx + (side === "h" ? k : 0), Y = y + dy + (side === "v" ? k : 0);
+          if (onWall(o, X, Y, side)) kind === "door" ? doors++ : windows++;
+        }
+      }
+    }
+    for (const [x, y, word] of r.objects) {
+      const o = word && (L.offer || []).find(r2 => r2.kind === "thing" && THING_WORDS[word]?.test(r2.name));
+      const X = x + dx, Y = y + dy;
+      if (!o || !okTile(X, Y) || takenAt(X, Y, 0)) { missing++; continue; }
+      L.things.push({key: o.key, kind: o.kind, x: X, y: Y, dir: 0, level: 0}); things++;
+    }
+    L.scanSay = `From the scan, ${r.across[0]} × ${r.across[1]} m: ${plural(r.walls.length, "wall", "walls")}, ${plural(doors, "door", "doors")}, ${plural(windows, "window", "windows")} and ${plural(things, "thing", "things")}`
+      + `${missing ? `; ${missing} left off (not in your game's lists, or no room for it)` : ""}.${r.storeys > 1 ? " It has more storeys: the ground floor's taken." : ""}`
+      + `${b ? " Put inside the building's outline." : ""} Undo takes it off.`;
+    L.level = 0;
+    changed(before);
+  }
+
   // ---------------------------------------------------------------- the front from the player's photo (stage 7)
   // F.corners: the front wall's corners clicked on the photo (bottom left, bottom right, top right, top left, in its
   // pixels); F.flat the wall made flat at its size on the plan (PER_M pixels a metre, 3 m a storey); F.boxes the
@@ -530,7 +668,7 @@
     const fr = front();
     if (!fr) return "";
     const head = `<h4>Windows and doors from your photo</h4>`;
-    if (!F.img) return head + `<div class="lm-go"><button type="button" class="btn small" id="lmFacOpen">Open a photo of the front…</button><input type="file" id="lmFacFile" accept="image/*" hidden></div>`
+    if (!F.img) return head + `<div class="lm-go"><button type="button" class="btn small" id="lmFacOpen">Open a photo or video of the front…</button><input type="file" id="lmFacFile" accept="image/*,video/*" hidden></div>`
       + say("A photo of the side facing the street, taken from in front. It stays on this computer.");
     if (F.corners.length < 4) return head + `<canvas id="lmFacPhoto" aria-label="Your photo: click the front wall's corners"></canvas>`
       + `<p class="hint" role="status" id="lmFacSay">Click the front wall's ${CORNER_NAMES[F.corners.length]} corner${F.corners.length ? "" : ", at the ground"}.</p>`
@@ -556,11 +694,9 @@
     return `<div class="lm-go">${sel("window", "lmFacWindow", "Window")}${sel("door", "lmFacDoor", "Door")}</div>`;
   }
   async function facadeFrom(f) {
-    if (f.size > 40e6) { F.say = ""; B.err = "That photo is too big. Choose one under 40 MB."; return draw(); }
-    let img;
-    try { img = await createImageBitmap(f); } catch (_) { B.err = "That file isn't a picture this page can show."; return draw(); }
-    const k = Math.min(1, 1600 / Math.max(img.width, img.height)), cv = Object.assign(document.createElement("canvas"), {width: Math.round(img.width * k), height: Math.round(img.height * k)});
-    cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+    const cv = await stillFrom(f);
+    if (!L.open) return;
+    if (!cv) { B.err = "That file isn't a photo or video this page can show (photos up to 40 MB)."; return draw(); }
     Object.assign(F, {img: cv, name: f.name || "Photo", corners: [], flat: null, boxes: [], say: ""});
     B.err = ""; draw();
   }
@@ -1154,13 +1290,18 @@
       if (t.id === "lmFacAgain") { Object.assign(F, {corners: [], flat: null, boxes: [], say: ""}); return draw(); }
       if (t.id === "lmFacUndo") { F.boxes.pop(); F.say = ""; return draw(); }
       if (t.id === "lmFacPut") return facadePut();
+      if (t.id === "lmRoomOpen") return $l("#lmRoomFile")?.click();
+      if (t.id === "lmScanOpen") return $l("#lmScanFile")?.click();
+      if (t.id === "lmRoomClose") { Object.assign(R, {img: null, picked: null, matches: null, err: ""}); return draw(); }
+      if (ds.lmRoom) { R.mode = ds.lmRoom; R.matches = null; R.picked = null; R.err = ""; return draw(); }
+      if (ds.lmMatch) { L[R.mode] = ds.lmMatch; return draw(); }
       if (ds.lmFac) { F.mode = ds.lmFac; F.say = ""; return draw(); }
-      if (ds.lmStart === "empty" || ds.lmStart === "plan") {
+      if (ds.lmStart === "empty" || ds.lmStart === "plan" || ds.lmStart === "photos") {
         const pick = ds.lmStart === "plan";
         L.start = "empty"; L.err = ""; L.check = null; L.picture = ""; L.planId = "";   // (a new lot: kept as one of its own)
         const first = L.sizes.find(s => s.kind === L.kind && s.width === 30 && s.depth === 30) || L.sizes.find(s => s.kind === L.kind);
         L.step = pick ? "scale" : "";
-        if (first) { choose(first.width, first.depth); if (pick) $l("#lmGuideFile")?.click(); return; }
+        if (first) { choose(first.width, first.depth); if (pick) $l("#lmGuideFile")?.click(); if (ds.lmStart === "photos") { $l("#lmRoomOpen")?.scrollIntoView({block: "center"}); $l("#lmRoomOpen")?.focus(); } return; }
         L.err = "Your game has no lot templates to start from."; return draw();
       }
       if (ds.lmSize) { const [w, d] = ds.lmSize.split("x").map(Number); return choose(w, d); }
@@ -1201,7 +1342,7 @@
       if (t.id === "lmRoomTurn") { [L.rw, L.rd] = [L.rd, L.rw]; L.roomSize = "own"; return draw(); }
       if (t.id === "lmClear") { const before = save(); L.up = [newStorey(), newStorey()]; L.sup = null; L.roofs = []; L.things = []; L.note = ""; return changed(before); }
     });
-    box.addEventListener("pointerdown", e => { if (e.target.id === "lmPlan") down(e); else if (e.target.id === "lmBldMap") buildingAt(e); else if (e.target.id === "lmFacPhoto" || e.target.id === "lmFacFlat") facadeDown(e); });
+    box.addEventListener("pointerdown", e => { if (e.target.id === "lmPlan") down(e); else if (e.target.id === "lmBldMap") buildingAt(e); else if (e.target.id === "lmFacPhoto" || e.target.id === "lmFacFlat") facadeDown(e); else if (e.target.id === "lmRoomPhoto" && !R.busy) roomPick(e); });
     box.addEventListener("pointermove", e => { if (L.drag) move(e); else if (F.drag) facadeMove(e); });
     box.addEventListener("pointerup", e => { if (L.drag) up(e); else if (F.drag) facadeUp(e); });
     box.addEventListener("pointercancel", () => { if (L.drag) { L.drag = null; plan(); } });
@@ -1219,6 +1360,13 @@
       if (id === "lmGuideFile") { const f = e.target.files?.[0]; if (f) guideFrom(f); return; }
       if (id === "lmFacWindow" || id === "lmFacDoor") { F[id === "lmFacWindow" ? "window" : "door"] = e.target.value; return; }
       if (id === "lmFacFile") { const f = e.target.files?.[0]; if (f) facadeFrom(f); return; }
+      if (id === "lmScanFile") { const f = e.target.files?.[0]; if (f) scanFrom(f); return; }
+      if (id === "lmRoomFile") {
+        const f = e.target.files?.[0];
+        if (!f) return;
+        stillFrom(f).then(cv => { if (!L.open) return; Object.assign(R, {img: cv, picked: null, matches: null, err: cv ? "" : ""}); if (!cv) L.note = "That file isn't a photo or video this page can show (photos up to 40 MB)."; draw(); });
+        return;
+      }
       if (id === "lmBldFile") {   // (a map file the player saved: sent as it is, read by the tracker)
         const f = e.target.files?.[0];
         if (!f) return;
@@ -1282,7 +1430,7 @@
   const onResize = () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (L.open && L.start) plan(); }, 150); };
   async function open(opts = {}) {
     if (L.open) close();
-    Object.assign(L, {open: true, hood: opts.hood || (typeof current !== "undefined" ? current : "") || "", start: null, sizes: [], made: [], kind: "home", w: 0, d: 0,
+    Object.assign(L, {open: true, hood: opts.hood || (typeof current !== "undefined" ? current : "") || "", start: null, sizes: [], made: [], kind: "home", w: 0, d: 0, scanSay: "",
                       name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "",
                       wall: "", floor: "", loaded: false, ground: new Set(), tool: "room", level: 0, up: [newStorey(), newStorey()], sup: null,
                       roof: "", roofShape: "gable", roofs: [], planId: "", plans: [], keeping: false, keepAgain: false,
@@ -1290,6 +1438,7 @@
                       hist: [], fut: [], drag: null, note: ""});
     Object.assign(G, {img: null, name: "", picks: null});
     Object.assign(F, {img: null, corners: [], flat: null, boxes: [], say: "", drag: null});
+    Object.assign(R, {img: null, mode: "wall", picked: null, matches: null, busy: false, err: ""});
     L.returnTo = document.activeElement;
     L.box = shell();
     wire(L.box);
@@ -1307,5 +1456,5 @@
     L.box?.remove(); L.box = null; G.img = null;
     if (L.returnTo?.isConnected) L.returnTo.focus();
   }
-  window.StudioLots = {open, close, get state() { return L; }, get guide() { return G; }, get building() { return B; }, get facade() { return F; }, facadeFrom, squareToQuad, get view3d() { return V3; }, STARTS, TOOLS, planOut, fromLot, price, wallKey, thingTiles, keep, regions, guideFrom, guideScale};
+  window.StudioLots = {open, close, get state() { return L; }, get guide() { return G; }, get building() { return B; }, get facade() { return F; }, get room() { return R; }, scanFrom, facadeFrom, squareToQuad, stillFrom, roomFrom: async f => { R.img = await stillFrom(f); R.matches = null; R.picked = null; draw(); }, get view3d() { return V3; }, STARTS, TOOLS, planOut, fromLot, price, wallKey, thingTiles, keep, regions, guideFrom, guideScale};
 })();

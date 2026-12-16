@@ -148,6 +148,30 @@ class Making(unittest.TestCase):
 
 
 @unittest.skipIf(co is None, "Studio isn't part of this copy")
+@unittest.skipIf(co is None, "the studio folder isn't here")
+class NearestColours(unittest.TestCase):
+    """(Phase 6 stage 7) the game's walls and floors nearest a colour from a photo of a room."""
+
+    def test_colour_of_a_covering(self):
+        g = FakeGame()
+        from studio import recolour
+        lab = co.colour_of(g, "%08x" % WALL)
+        want = recolour.mean_lab(*g.texture("wall_test_cream"))
+        self.assertEqual(lab, want)
+        self.assertIsNone(co.colour_of(g, "%08x" % FENCE), "not in the catalogue")
+        self.assertIsNone(co.colour_of(g, "nothex"))
+        g.mats["wall_test_cream"] = w.material("s2t_x", "Wallpaper", [("stdMatBaseTextureName", "wall_gone")], ["wall_gone"])
+        self.assertIsNone(co.colour_of(g, "%08x" % WALL), "its texture can't be read")
+
+    def test_nearest_first(self):
+        from studio import recolour
+        labs = {"red": recolour.lab((200, 40, 40)), "cream": recolour.lab((240, 230, 210)), "brick": recolour.lab((170, 70, 50)),
+                "navy": recolour.lab((20, 30, 90))}
+        self.assertEqual(co.nearest(labs, (190, 50, 45)), ["red", "brick", "cream", "navy"])
+        self.assertEqual(co.nearest(labs, (235, 228, 215), most=1), ["cream"])
+        self.assertEqual(co.nearest({}, (1, 2, 3)), [])
+
+
 class Checker(unittest.TestCase):
     def entry_changed(self, **values):
         m = made()

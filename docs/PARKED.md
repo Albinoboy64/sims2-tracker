@@ -43,6 +43,13 @@ Everything waiting here went out in 7.84 to 7.98 (16 Dec 2026).
 - Windows and doors from your photo of the front: click the front wall's four corners, drag over each window and door
   on the wall made flat, choose which of your game's windows and doors to use, and they go on the front walls.
   (Phase 6 stage 7; switched off with doors and windows until their sitting)
+- Walls and floors like your photo's: open a photo of a room, or pick a moment from a video, click a wall or floor in
+  it, and choose from your game's nearest. (Phase 6 stage 7; it changes only the lot being made)
+- A room scan from your phone: open an iPhone RoomPlan scan saved as JSON and its walls, doors, windows and things
+  your game has (fridge, toilet, bath and so on) go on the plan, inside the real building's outline if you started
+  from one. (Phase 6 stage 7; switched off with the builder until its sitting; not yet tried with a real scan)
+- Photos and videos: wherever the Lot maker opens a photo, a video works too; pick the moment and use that frame.
+  (Phase 6 stage 7)
 - The Lot maker shows what the building costs at build mode's prices: walls, wallpaper and floors. (Phase 6; S11 in
   a sitting settles what moving in charges)
 - Save as a Sims2Pack: a lot from the Lot maker for a friend without the tracker, installed with the Clean Installer.

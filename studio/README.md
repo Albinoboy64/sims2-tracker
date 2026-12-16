@@ -45,6 +45,19 @@ Create parts) fill the window.
   centred on it; doors one a box, ground floor only. Each goes on the tile nearest the street in its column, facing
   it (direction 4), if that wall is there and free and a door's outside tile is off the street; the rest are counted
   as left off. One Undo step for them all.
+- **The inside, stage 7 (parts 3 and 4)**: `lotmaker.js` `stillFrom` gives a canvas from a photo, or from a video at
+  the moment the player picks (a small dialog over the Lot maker; Escape cancels). R, From a photo of a room: a click
+  takes a 9 by 9 patch's mean colour; `studio_server.lots_colours` answers each colour with the five nearest walls or
+  floors (`coverings.colour_of`: the mean L*a*b* of the texture's 16-pixel picture, all of them worked out once per
+  3D index, 3.4 s on the owner's PC; `coverings.nearest`: plain L*a*b* distance), and the page shows those in the
+  lot's own lists. `roomscan.py`: RoomPlan's CapturedRoom JSON (or a CapturedStructure's rooms), each surface's
+  middle (transform column 3), its own x axis (column 0) and length (dimensions[0]) on the floor (x, z); turned by
+  `building.lined_up`, ends rounded to whole metres, straightened, cut into tile edges; openings take their edge out;
+  doors and windows the edge nearest their middles, windows one a metre; objects their middle's tile and a word
+  (`CATEGORIES`). Transforms are read as 4 columns of 4 or 16 numbers, as Swift may encode either; no real scan has
+  been read yet. `lots_scan` places it like a building (or on the size chosen); the page keeps walls already there,
+  floors the rooms its walls close (`regions`), puts doors and windows on the room's side and things the game has by
+  name (`THING_WORDS`), and on a lot from a real building moves it to the outline's corner.
 - **Decor from a photo, stage 6 (part 2)** (Phase 6, 16 Dec; `photoshape.py`, `measured.py` kind "decor", `web/maker.js`
   "Decor from a photo"): the player draws round the thing (`decorMask` fills the outline, crops the picture to 256 with
   the outside in the thing's average colour, and reads a profile: half its width at 24 heights). Shapes:

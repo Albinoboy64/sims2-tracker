@@ -1415,7 +1415,7 @@
       await until(() => q("#studioLots") && typeof StudioLots?.open === "function", "the Lot maker");
       ok(scripts().includes("/studio/lotmaker.js"), "lotmaker.js loaded");
       eq(qa("#studioLots [data-lm-start]").map(b => b.dataset.lmStart), StudioLots.STARTS.map(s => s.key), "one card a way to start");
-      eq(qa("#studioLots [data-lm-start]:not(:disabled)").map(b => b.dataset.lmStart), ["empty", "plan", "building"], "an empty lot, a floor plan and a real building are ready (stages 2, 3, 7)");
+      eq(qa("#studioLots [data-lm-start]:not(:disabled)").map(b => b.dataset.lmStart), ["empty", "plan", "building", "photos"], "an empty lot, a floor plan, a real building and photos are ready (stages 2, 3, 7)");
       ok(q("#lmHome").hidden, "no All ways to start on the start");
       await until(() => StudioLots.state.loaded && /Nothing yet|Couldn't/.test(q("#lmBody").textContent), "the lot bin's list, or why not");
       // (stage 2b: the room's controls, with a size and catalogue given by hand, the same on any PC)
@@ -1775,6 +1775,86 @@
         ok(/ 3 tiles are on sloping ground, where walls and floors can't go yet: move it or choose another size\./.test(q("#lmBldSay").textContent), "sloping ground said");
         q("#lmBldAgain").click();
         ok(q("#lmBldPlace") && q('#studioLots [data-lm-bld="way/1"]'), "back to the buildings");
+      } finally { window.fetch = realFetch; }
+      key("Escape", q("#lmClose"));
+      await until(() => !q("#studioLots"), "Escape to close it");
+    });
+    await check("Studio: (Phase 6 stage 7) walls and floors like a photo's, and a frame from a video", async () => {
+      q("#lotsBtn").click();
+      await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");
+      Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}], walls: [{guid: "aaaa0001", name: "Red paint", cost: 5}, {guid: "aaaa0002", name: "Brick", cost: 5}],
+                                       floors: [{guid: "bbbb0001", name: "Oak", cost: 3}], wall: "aaaa0002", floor: "bbbb0001", roofCovers: [], tested: false});
+      const realFetch = window.fetch, asked = [];
+      const reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
+      window.fetch = (u, o, ...a) => {
+        if (String(u) === "/api/studio/lots/colours") {
+          const b = JSON.parse(o.body); asked.push(b);
+          return reply({matches: [b.kind === "wall" ? [{guid: "cccc0009", name: "Not in this list", colour: "#c03030"}, {guid: "aaaa0001", name: "Red paint", colour: "#c83228"}, {guid: "aaaa0002", name: "Brick", colour: "#a04030"}]
+                                                    : [{guid: "bbbb0001", name: "Oak", colour: "#806040"}]]});
+        }
+        return realFetch(u, o, ...a);
+      };
+      try {
+        q('#studioLots [data-lm-start="photos"]').click();
+        await until(() => q("#lmPlan") && StudioLots.state.pt, "the plan");
+        ok(document.activeElement === q("#lmRoomOpen") && /Click a wall or floor in it/.test(q("#lmRoomPick").textContent), "From your photos: an empty lot, Open a photo or video to hand");
+        const pic = Object.assign(document.createElement("canvas"), {width: 200, height: 100}), pg = pic.getContext("2d");
+        pg.fillStyle = "#c83228"; pg.fillRect(0, 0, 100, 100); pg.fillStyle = "#806040"; pg.fillRect(100, 0, 100, 100);
+        await StudioLots.roomFrom(new File([await new Promise(r => pic.toBlob(r, "image/png"))], "room.png", {type: "image/png"}));
+        await until(() => q("#lmRoomPhoto"), "the photo");
+        const click = (u, v) => { const cv = q("#lmRoomPhoto"), r = cv.getBoundingClientRect(); cv.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, button: 0, pointerId: 1, clientX: r.left + u * r.width, clientY: r.top + v * r.height})); };
+        click(0.25, 0.5);
+        await until(() => qa("#studioLots [data-lm-match]").length, "the nearest walls");
+        eq(asked[0], {hood: StudioLots.state.hood, kind: "wall", colours: [[0xc8, 0x32, 0x28]]}, "the colour clicked, as a wall");
+        eq(qa("#studioLots [data-lm-match]").map(b => b.textContent), ["Red paint", "Brick"], "only walls this lot's list has, nearest first");
+        q('#studioLots [data-lm-match="aaaa0001"]').click();
+        eq([StudioLots.state.wall, q("#lmWall").value], ["aaaa0001", "aaaa0001"], "chosen: the wall to build and paint with");
+        q('#studioLots [data-lm-room="floor"]').click();
+        click(0.75, 0.5);
+        await until(() => asked.length === 2 && q('#studioLots [data-lm-match="bbbb0001"]'), "the nearest floors");
+        eq([asked[1].kind, asked[1].colours], ["floor", [[0x80, 0x60, 0x40]]], "as a floor");
+        // (a video: the moment picked over the Lot maker, that frame used as the photo)
+        const vc = Object.assign(document.createElement("canvas"), {width: 64, height: 48}), vg = vc.getContext("2d");
+        const rec = new MediaRecorder(vc.captureStream(10), {mimeType: "video/webm"}), parts = [];
+        rec.ondataavailable = e => parts.push(e.data);
+        rec.start();
+        for (let i = 0; i < 8; i++) { vg.fillStyle = "#20a040"; vg.fillRect(0, 0, 64, 48); await new Promise(r => setTimeout(r, 100)); }
+        await new Promise(r => { rec.onstop = r; rec.stop(); });
+        const still = StudioLots.stillFrom(new File(parts, "room.webm", {type: "video/webm"}));
+        await until(() => q("#lmFrameUse") && !q("#lmFrameUse").disabled, "the moment to pick");
+        ok(q(".lm-frame[role=dialog]") && document.activeElement === q("#lmFrameCancel"), "over the Lot maker, Cancel to hand");
+        q("#lmFrameUse").click();
+        const cv = await still;
+        ok(cv && cv.width === 64 && !q(".lm-frame"), "the frame, and the picker gone");
+        const px = cv.getContext("2d").getImageData(32, 24, 1, 1).data;
+        ok(Math.abs(px[0] - 0x20) < 40 && Math.abs(px[1] - 0xa0) < 40 && Math.abs(px[2] - 0x40) < 40, "that frame's picture: " + [...px]);
+        const again = StudioLots.stillFrom(new File(parts, "room.webm", {type: "video/webm"}));
+        await until(() => q("#lmFrameCancel"), "the picker again");
+        key("Escape", q("#lmFrameCancel"));
+        eq(await again, null, "Escape: nothing used");
+        ok(q("#studioLots"), "and the Lot maker still open");
+        q("#lmRoomClose").click();
+        ok(q("#lmRoomOpen"), "the photo closed");
+        // (a phone's room scan: a closed 4 by 3 room at tiles 13-16, 14-16, its door at the back, a wide window on the right)
+        const walls = [];
+        for (let x = 13; x < 17; x++) walls.push([x, 14, "h"], [x, 17, "h"]);
+        for (let y = 14; y < 17; y++) walls.push([13, y, "v"], [17, y, "v"]);
+        const scan = {template: [30, 30], at: [13, 14], across: [4, 3], walls, doors: [[14, 14, "h", 1]], windows: [[17, 15, "v", 2]],
+                      objects: [[15, 16, "fridge"], [14, 15, "stairs"]], storeys: 2, lined_up: 3.2};
+        const sent = [];
+        window.fetch = (u, o, ...a) => {
+          if (String(u) === "/api/studio/lots/scan") { sent.push(JSON.parse(o.body)); return reply(scan); }
+          if (String(u).startsWith("/api/studio/lots/things.json")) return reply({tested: false, things: [{key: "Base/1/20", kind: "door", name: "Door value"}, {key: "Base/1/30", kind: "window", name: "Window double hung"}, {key: "Base/1/40", kind: "thing", name: "Fridge cheap"}]});
+          return realFetch(u, o, ...a);
+        };
+        await StudioLots.scanFrom(new File([JSON.stringify({walls: []})], "room.json", {type: "application/json"}));
+        const L = StudioLots.state;
+        ok(sent[0] && sent[0].kind === "home" && sent[0].size[0] === 30 && typeof sent[0].file === "string", "sent with the lot's size");
+        eq([L.up[0].segs.size, L.up[0].tiles.size], [14, 12], "its walls, and floors in the room they close");
+        eq(L.things.map(t => [t.kind, t.x, t.y, t.dir].join(" ")).sort(), ["door 14 14 0", "thing 15 16 0", "window 16 15 2", "window 16 16 2"], "door and windows on their walls facing in; the fridge");
+        ok(/^From the scan, 4 × 3 m: 14 walls, 1 door, 2 windows and 1 thing; 1 left off \(not in your game's lists, or no room for it\)\. It has more storeys: the ground floor's taken\. Undo takes it off\.$/.test(q("#lmScanSay").textContent), q("#lmScanSay").textContent);
+        q("#lmUndoStep").click();
+        eq([L.up[0].segs.size, L.things.length], [0, 0], "Undo takes it all off");
       } finally { window.fetch = realFetch; }
       key("Escape", q("#lmClose"));
       await until(() => !q("#studioLots"), "Escape to close it");

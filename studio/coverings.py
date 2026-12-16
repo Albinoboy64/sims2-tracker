@@ -149,6 +149,27 @@ def _start(src, key):
     return props, mat, tex
 
 
+def colour_of(src, key, want=16):
+    """(Phase 6 stage 7) The covering's mean colour in L*a*b*, from its texture's smallest picture of at least `want`
+    pixels a side; None when it can't be read."""
+    from studio import recolour
+    try:
+        _, _, tex = _start(src, key)
+    except CoveringError:
+        return None
+    got = src.texture(tex, want)
+    if got is None:
+        return None
+    return recolour.mean_lab(*got)
+
+
+def nearest(labs, colour, most=5):
+    """The keys of `labs` ({key: L*a*b*}) nearest an sRGB colour, nearest first (plain distance in L*a*b*)."""
+    from studio import recolour
+    want = recolour.lab(colour)
+    return sorted(labs, key=lambda k: (sum((p - q) ** 2 for p, q in zip(labs[k], want)), k))[:most]
+
+
 def _size(kind, size):
     sizes = SIZES[kind]
     if size is None:
