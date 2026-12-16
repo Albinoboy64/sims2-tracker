@@ -2242,10 +2242,10 @@ def _check_lot(raw, source, rep):
         raise Bad("The lot's definition changes more than its name, description and whether it has a house.")
     if built:
         try:
-            walls = lotwalls.check_built(got, src)
+            built_on = lotwalls.check_built(got, src)
         except lots.LotError as e:
             raise Bad(f"The lot's walls and floors aren't as the tracker builds them: {e}.")
-        if walls < 4:
-            raise Bad("The lot has a level added but no room on it.")
+        if not built_on:
+            raise Bad("The lot has a level added but nothing built on it.")
     if got[names] != lots.name_list(mine["name"]):
         raise Bad("The lot's name list isn't its name in the form the game's own bin lots have.")

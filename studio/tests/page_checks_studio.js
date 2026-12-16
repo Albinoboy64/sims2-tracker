@@ -1422,14 +1422,33 @@
       Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}], walls: [{guid: "2cd905d3", name: "Paint"}],
                                        floors: [{guid: "8d5b8978", name: "Carpet"}, {guid: "acc12d01", name: "Lino"}], wall: "2cd905d3", floor: "8d5b8978"});
       q('#studioLots [data-lm-start="empty"]').click();
-      await until(() => q("#lmRoom"), "the main screen's room box");
-      ok(!q("#lmRoomW"), "no room until it's asked for");
-      q("#lmRoom").click();
-      await until(() => q("#lmRoomW"), "the room's size and coverings");
+      await until(() => q("#lmPlan") && StudioLots.state.pt, "the main screen's plan");
+      // (stage 3: the builder, drawn with the pointer on the plan; a 30 x 30 lot builds on tiles 10 to 19)
+      eq(qa("#studioLots [data-lm-tool]").map(b => b.dataset.lmTool), ["room", "wall", "floor", "paint", "erase"], "the builder's tools");
       eq([...q("#lmFloor").options].map(o => o.textContent), ["Carpet", "Lino"], "floors from the catalogue");
       eq(q("#lmWall").value, "2cd905d3", "the default wall");
+      const S = StudioLots.state, cv = () => q("#lmPlan");
+      const at = (x, y) => { const r = cv().getBoundingClientRect(); return {bubbles: true, button: 0, pointerId: 1, clientX: r.left + (x + 1) * S.pt, clientY: r.top + (y + 1) * S.pt}; };
+      const drag = (a, b) => { cv().dispatchEvent(new PointerEvent("pointerdown", at(...a))); cv().dispatchEvent(new PointerEvent("pointermove", at(...b))); cv().dispatchEvent(new PointerEvent("pointerup", at(...b))); };
+      const tool = k => q(`#studioLots [data-lm-tool="${k}"]`).click();
+      drag([12.5, 12.5], [15.5, 14.5]);
+      eq([S.segs.size, S.tiles.size, q("#lmBuilt").textContent], [14, 12, "1 room, 14 walls, 12 floor tiles"], "a 4 by 3 room");
+      eq(S.segs.get("12,13,v"), ["2cd905d3", "2cd905d3"], "a new wall has the chosen wall on both sides");
       ok(q("#lmPut").disabled, "Put stays off");
-      ok(StudioLots.state.room && StudioLots.state.rw === 4, "a 4 by 4 room asked for");
+      drag([3.5, 3.5], [5.5, 5.5]);
+      ok(/10 tiles from every edge/.test(q("#lmPlanNote").textContent) && S.segs.size === 14, "no room outside the clear part");
+      q("#lmUndoStep").click(); eq(S.segs.size, 0, "Undo takes the room away");
+      q("#lmRedoStep").click(); eq(S.segs.size, 14, "Redo puts it back");
+      const sel = q("#lmFloor"); sel.value = "acc12d01"; sel.dispatchEvent(new Event("change", {bubbles: true}));
+      tool("paint"); cv().dispatchEvent(new PointerEvent("pointerdown", at(13.5, 13.5)));
+      eq([...new Set(S.tiles.values())], ["acc12d01"], "Paint puts the floor on the whole room");
+      cv().dispatchEvent(new PointerEvent("pointerdown", at(18.5, 18.5)));
+      ok(/closed room/.test(q("#lmPlanNote").textContent), "Paint outside a room says why not");
+      tool("wall"); drag([17, 12], [17.2, 15]);
+      eq([S.segs.has("17,12,v"), S.segs.has("17,14,v"), S.segs.size], [true, true, 17], "a straight wall along the grid");
+      tool("erase"); drag([11.5, 11.5], [15.5, 15.5]);
+      eq([S.segs.size, S.tiles.size], [3, 0], "Erase takes away the room, not the wall beside it");
+      eq(StudioLots.planOut().walls.map(w => w.slice(0, 4)).sort(), [[17, 12, 17, 13], [17, 13, 17, 14], [17, 14, 17, 15]], "the plan sent to the tracker");
       key("Escape", q("#lmClose"));
       await until(() => !q("#studioLots"), "Escape to close it");
     });

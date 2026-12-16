@@ -59,6 +59,24 @@ def built_template(w=40, h=30, bumps=()):
             (lw.T_WORLD, G, 0, 0, rec(lw.T_WORLD, b"cWorldDB", struct.pack("<7i", 0, 0, 0, w - 1, h - 1, 0, 0), 4))]
 
 
+def two_rooms():
+    """(walls, floors) for stage 3's builder: two rooms side by side sharing a wall, painted differently inside and
+    out, two floors, and a patio of floor with no walls."""
+    from studio import lotwalls as lw
+    out_, in1, in2 = "2cc64250", "ace48517", "2cd905d3"
+    walls = []
+    for (a, b) in lw.room_walls(12, 12, 16, 16):     # (clockwise: the room on each wall's right)
+        walls.append((a, b, in1, out_ if a[0] != 16 or b[0] != 16 else in2))
+    for (a, b) in lw.room_walls(16, 12, 19, 16):
+        if a[0] == 16 and b[0] == 16:
+            continue
+        walls.append((a, b, in2, out_))
+    floors = {(x, y): "8d5b8978" for x in range(12, 16) for y in range(12, 16)}
+    floors.update({(x, y): "acc12d01" for x in range(16, 19) for y in range(12, 16)})
+    floors.update({(x, y): "1f0a2b3c" for x in range(12, 19) for y in range(16, 18)})
+    return walls, floors
+
+
 def made(parts=None, name="Maple Corner", desc="A quiet corner."):
     return lots.empty_lot(parts or template(), name, desc)
 
@@ -402,6 +420,85 @@ class LotRoom(unittest.TestCase):
         self.assertFalse(cc_check.check_lot(w.package_bytes(with_flag), self.parts).ok)    # (a house flag with nothing built)
         del d
 
+
+
+class LotBuilt(unittest.TestCase):
+    """(stage 3) The builder's plan: any whole-tile walls with a covering each side, several rooms, floors of their own
+    (lotwalls.built_lot), and its check."""
+    def setUp(self):
+        from studio import lotwalls
+        self.lw = lotwalls
+        self.parts = built_template()
+        self.walls, self.floors = two_rooms()
+        self.lot = lotwalls.built_lot(self.parts, "Two rooms", "", self.walls, self.floors)
+        self.res = {(r[0], r[2]): r[4] for r in self.lot["resources"]}
+
+    def test_two_rooms_and_a_patio(self):
+        lw, res = self.lw, self.res
+        self.assertEqual(self.lot["rooms"], 2)
+        g5 = lw.read_graph(res[(lw.T_GRAPH, 5)])
+        self.assertEqual((len(g5["walls"]), g5["rooms"]), (26, [0, 1, 2]))
+        nodes = {n[0]: n[1:3] for n in g5["nodes"]}
+        shared = [w_ for w_ in g5["walls"] if nodes[w_[1]][0] == 16 and nodes[w_[3]][0] == 16]
+        self.assertEqual({(w_[2], w_[4]) for w_ in shared}, {(1, 2)})        # (room 1 on its right going down, 2 on its left)
+        names = {i: n for n, i, _ in lw.read_smap(res[(lw.T_SMAP, 0xD)])["rows"]}
+        lay = {r[0]: (names[r[2]], names[r[3]]) for r in lw.read_layer(res[(lw.T_LAYER, 4)])["rows"]}
+        self.assertEqual({lay[w_[0]] for w_ in shared}, {("ace48517", "2cd905d3")})
+        self.assertEqual(sorted((n, c) for n, _, c in lw.read_smap(res[(lw.T_SMAP, 0xD)])["rows"]),
+                         [("2cc64250", 22), ("2cd905d3", 14), ("ace48517", 16)])
+        self.assertEqual([(n, c) for n, _, c in lw.read_smap(res[(lw.T_SMAP, 0xE)])["rows"]],
+                         [("sidewalk", 240), ("8d5b8978", 64), ("acc12d01", 48), ("1f0a2b3c", 56)])
+        rooms = lw.read_array(res[(lw.T_ARRAY, 0xB)])["cells"]
+        self.assertEqual([struct.unpack("<4H", rooms[x * 30 + 14])[0] for x in (11, 13, 17, 19)], [0, 1, 2, 0])
+        self.assertEqual(struct.unpack("<4H", rooms[13 * 30 + 16])[0], 0)       # (the patio is outside)
+        self.assertEqual(lw.read_world(res[(lw.T_WORLD, 0)])["fields"][5], 1)
+        rep = cc_check.check_lot(w.package_bytes(self.lot["resources"]), self.parts)
+        self.assertTrue(rep.ok, rep)
+
+    def test_floors_on_their_own(self):
+        lw = self.lw
+        lot = lw.built_lot(self.parts, "Patio", "", [], {(x, 19): "1f0a2b3c" for x in range(12, 20)})
+        res = {(r[0], r[2]): r[4] for r in lot["resources"]}
+        self.assertEqual((lw.read_graph(res[(lw.T_GRAPH, 5)])["walls"], lot["rooms"]), ([], 0))
+        self.assertEqual(struct.unpack("<6i", lw.read_graph(res[(lw.T_GRAPH, 5)])["head"])[5], 2)
+        self.assertTrue(cc_check.check_lot(w.package_bytes(lot["resources"]), self.parts).ok)
+        # (a level added and the house flag, but nothing on it: refused)
+        bare = dict(res)
+        a = lw.read_array(bare[(lw.T_ARRAY, 0)])
+        a["cells"] = [bytes(8) if c == struct.pack("<4H", 2, 2, 2, 2) else c for c in a["cells"]]
+        bare[(lw.T_ARRAY, 0)] = lw.array_bytes(a)
+        fm = lw.read_smap(bare[(lw.T_SMAP, 0xE)])
+        fm["rows"] = fm["rows"][:1]
+        bare[(lw.T_SMAP, 0xE)] = lw.smap_bytes(fm)
+        keys = {(r[0], r[2]): r[:4] for r in lot["resources"]}
+        rep = cc_check.check_lot(w.package_bytes([keys[k] + (v,) for k, v in bare.items()]), self.parts)
+        self.assertFalse(rep.ok)
+        self.assertIn("nothing built on it", " ".join(rep.problems))
+
+    def test_plans_it_refuses(self):
+        lw, walls, floors = self.lw, self.walls, self.floors
+        bad = {
+            "nothing": ([], {}),
+            "a wall two tiles long": ([((12, 12), (14, 12), "2cc64250", "2cc64250")], {}),
+            "a slanted wall": ([((12, 12), (13, 13), "2cc64250", "2cc64250")], {}),
+            "a wall near the edge": ([((9, 12), (10, 12), "2cc64250", "2cc64250")], {}),
+            "two walls in one place": (walls + [(walls[0][1], walls[0][0], "2cc64250", "2cc64250")], floors),
+            "a wall at half a tile": ([((12.5, 12), (13.5, 12), "2cc64250", "2cc64250")], {}),
+            "a covering not by GUID": ([((12, 12), (13, 12), "Paste", "2cc64250")], {}),
+            "a floor near the edge": ([], {(30, 12): "8d5b8978"}),
+            "a floor by name": ([], {(12, 12): "Carpet"}),
+        }
+        for what, (wl, fl) in bad.items():
+            with self.subTest(what), self.assertRaises(lots.LotError):
+                lw.built_lot(self.parts, "Bad", "", wl, fl)
+
+    def test_the_bin_picture_shows_walls_and_floors(self):
+        plain, built = (lots.plan_picture(40, 30, floors=f, walls=w_) for f, w_ in (((), ()), (set(self.floors), [(a, b) for a, b, _, _ in self.walls])))
+        dark = lambda pic: sum(1 for y, cb, cr in dc_values(pic) if y < -60)
+        light = lambda pic: sum(1 for y, cb, cr in dc_values(pic) if y > 80)
+        self.assertGreater(dark(built), dark(plain))
+        self.assertGreater(light(built), light(plain))
+        self.assertEqual(lots.plan_picture(40, 30), plain)
 
 
 @unittest.skipUnless(lots and os.path.isdir(os.path.join(GAME, "Base", "TSData", "Res", "LotTemplates")), "the Legacy copy isn't installed here")

@@ -146,32 +146,35 @@ def street_colour(k):
     return (72, 74, 78)
 
 
-def plan_picture(width, depth, room=None):
-    """The bin's picture of an empty width x depth lot (tiles): a plan of the lot's grass with the street, which takes
-    the front 10 tiles of the lot, along the bottom, as 8-pixel blocks (jpegflat.blocks_jpeg). The game draws its own
-    when the lot is saved in it. room: (x0, y0, x1, y1) in tiles, drawn as its floor with a dark edge for its walls."""
+def plan_picture(width, depth, floors=(), walls=()):
+    """The bin's picture of a width x depth lot (tiles): a plan of the lot's grass with the street, which takes the
+    front 10 tiles of the lot, along the bottom, as 8-pixel blocks (jpegflat.blocks_jpeg). floors: tiles (x, y) with a
+    floor, drawn light; walls: unit walls ((xa, ya), (xb, yb)), drawn dark on the blocks either side. The game draws its
+    own when the lot is saved in it."""
     from studio import jpegflat
     n = PICTURE_SIDE // 8 + 1                    # blocks a side (38)
     scale = (n - 2) / max(width, depth)          # blocks a tile, with a 1-block edge each side
     w, d = max(2, round(width * scale)), max(2, round(depth * scale))
     x0, y0 = (n - w) // 2, (n - d) // 2
+    floors = set(floors)
+    edges = {(min(a[0], b[0]), min(a[1], b[1]), a[0] == b[0]) for a, b in walls}   # (corner, upright)
 
     def colour(bx, by):
         if not (x0 <= bx < x0 + w and y0 <= by < y0 + d):
             return (152, 146, 134)
-        tx, ty = int((bx - x0) / scale), int((by - y0) / scale)
-        if room and room[0] <= tx < room[2] and room[1] <= ty < room[3]:
-            ex, ey = int((bx - x0 + 1) / scale), int((by - y0 + 1) / scale)    # (the tile one block on: an edge where it's outside)
-            px, py = int((bx - x0 - 1) / scale), int((by - y0 - 1) / scale)
-            if min(tx, px) < room[0] or ty == room[1] and py < room[1] or ex >= room[2] or ey >= room[3]:
-                return (59, 58, 55)
-            return (226, 220, 205)
+        at = lambda b, o: int((b - o) / scale)
+        tx, ty = at(bx, x0), at(by, y0)
         k = depth - 1 - ty                       # (lines from the front edge)
         if k < STREET:
             if k == STREET // 2 and bx % 3 == 2:
                 return (200, 196, 180)           # (the white line down the middle)
             return street_colour(k)
-        px, py = int((bx - x0 - 1) / scale), int((by - y0 - 1) / scale)   # (the tile one block back: a line where it's another 10)
+        px, py, ex, ey = at(bx - 1, x0), at(by - 1, y0), at(bx + 1, x0), at(by + 1, y0)
+        if (px != tx and (tx, ty, True) in edges or ex != tx and (tx + 1, ty, True) in edges
+                or py != ty and (tx, ty, False) in edges or ey != ty and (tx, ty + 1, False) in edges):
+            return (59, 58, 55)
+        if (tx, ty) in floors:
+            return (226, 220, 205)
         if scale * 10 >= 2 and (bx > x0 and px // 10 != tx // 10 or by > y0 and py // 10 != ty // 10):
             return (88, 128, 64)
         return (104, 150, 76)

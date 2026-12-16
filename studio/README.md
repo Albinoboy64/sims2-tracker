@@ -17,6 +17,10 @@ Create parts) fill the window.
 
 ## What's new
 
+- **The Lot maker, stage 3: the builder** (Phase 6, 16 Dec; `lotwalls.built_lot`, `web/lotmaker.js`): Room, Wall,
+  Floor, Paint and Erase on the plan, with Undo and Redo. The page keeps whole-tile walls with the covering on each
+  side and floor tiles, works out rooms as the writer does (Paint fills a closed room), shades what it can't build on
+  (10 tiles from the edges, ground that isn't flat, from the preview's `ground`), and sends the plan on Check.
 - **The Lot maker, stage 2b** (Phase 6, 16 Dec; `studio/lotwalls.py`): a lot with one room. The writer grows the
   template's nine tile arrays to the ceiling level (level 0's heights + 3 m, as every shipped lot has), writes the
   room's walls into wall graphs 5, 6 and 7 with their rooms, 0x18 and 0x16 without, and layer 4, fills in the three

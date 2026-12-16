@@ -10129,7 +10129,8 @@ LOTS_IN_GAME = False
 # Stage 2b: one room of ordinary walls with a floor (studio/lotwalls.py), on flat ground 10 tiles from every edge. Its
 # own switch: on only once the sitting has loaded such a lot, its rooms lit and scored.
 ROOMS_IN_GAME = False
-ROOM_WALL, ROOM_FLOOR = "2cd905d3", "8d5b8978"   # ("Paste" Paint and "Snow-Blind White" Carpet, both base game)
+ROOM_WALL, ROOM_FLOOR = "2cd905d3", "8d5b8978"
+LOT_MOST_WALLS, LOT_MOST_FLOORS = 4000, 3600     # (stage 3: the builder's plan, at most a 6 x 6 lot's worth)   # ("Paste" Paint and "Snow-Blind White" Carpet, both base game)
 
 
 def _lot_place(h, sc, hood):
@@ -10159,10 +10160,10 @@ _LOT_PARTS = {}
 
 
 def _lot_ask(body):
-    """(kind, width, depth, name, description, room) from a request, room None or {"width", "depth", "wall",
-    "floor"} (stage 2b); Bad for anything the page never sends."""
+    """(kind, width, depth, name, description, room) from a request, room None, {"width", "depth", "wall", "floor"}
+    (stage 2b) or {"plan": {"walls", "floors"}} (stage 3, the builder); Bad for anything the page never sends."""
     kind, w, d = body.get("kind"), body.get("width"), body.get("depth")
-    name, desc, room = body.get("name", ""), body.get("description", ""), body.get("room")
+    name, desc, room, plan = body.get("name", ""), body.get("description", ""), body.get("room"), body.get("plan")
     if kind not in ("home", "community") or type(w) is not int or type(d) is not int or not (20 <= w <= 60 and 20 <= d <= 60) \
             or not isinstance(name, str) or not isinstance(desc, str) or len(name) > 200 or len(desc) > 2000:
         raise Bad("bad request")
@@ -10171,6 +10172,16 @@ def _lot_ask(body):
                 or any(type(room[k]) is not int or not 2 <= room[k] <= 40 for k in ("width", "depth")) \
                 or any(not isinstance(room[k], str) or not re.fullmatch(r"[0-9a-f]{8}", room[k]) for k in ("wall", "floor")):
             raise Bad("bad request")
+    if plan is not None:   # (stage 3: the builder's walls and floors, in the template's tiles)
+        hexg = lambda g: isinstance(g, str) and re.fullmatch(r"[0-9a-f]{8}", g)
+        tile = lambda v: type(v) is int and 0 <= v <= 60
+        if room is not None or not isinstance(plan, dict) or set(plan) != {"walls", "floors"} \
+                or not isinstance(plan["walls"], list) or not isinstance(plan["floors"], list) \
+                or len(plan["walls"]) > LOT_MOST_WALLS or len(plan["floors"]) > LOT_MOST_FLOORS \
+                or any(not isinstance(x, list) or len(x) != 6 or not all(tile(v) for v in x[:4]) or not hexg(x[4]) or not hexg(x[5]) for x in plan["walls"]) \
+                or any(not isinstance(x, list) or len(x) != 3 or not tile(x[0]) or not tile(x[1]) or not hexg(x[2]) for x in plan["floors"]):
+            raise Bad("bad request")
+        room = {"plan": plan}
     return kind, w, d, name, desc, room
 
 
@@ -10265,9 +10276,28 @@ def _lot_build(h, sc, body, doing):
         if not room:
             return lots.empty_lot(parts, name, desc), parts, made
         cov = _lot_coverings(install)
+        raw = next((p[4] for p in parts if p[0] == lotwalls.T_ARRAY and p[2] == 1), None)
+        if raw is None:
+            raise lotwalls.Bad("the game's lot template isn't one the tracker knows")
+        heights = lotwalls.read_array(raw)
+        if "plan" in room:
+            plan = room["plan"]
+            walls_ok, floors_ok = {r["guid"] for r in cov["walls"]}, {r["guid"] for r in cov["floors"]}
+            if any(x[4] not in walls_ok or x[5] not in walls_ok for x in plan["walls"]) or any(x[2] not in floors_ok for x in plan["floors"]):
+                return {"error": "Couldn't %s: a wall or floor isn't in your game's catalogue." % doing}
+            z = [struct.unpack("<f", c)[0] for c in heights["cells"]]
+            used = {(x, y) for a in plan["walls"] for x, y in ((a[0], a[1]), (a[2], a[3]))} \
+                | {(x + i, y + j) for x, y, _ in plan["floors"] for i in (0, 1) for j in (0, 1)}
+            if len({z[x * (d + 1) + y] for x, y in used if x <= w and y <= d}) > 1:
+                return {"error": "Couldn't %s: some of it is on sloping ground. Walls and floors go only on flat ground "
+                                 "until they've been tested in the game." % doing}
+            if len({tuple(x[:2]) for x in plan["floors"]}) != len(plan["floors"]):
+                return {"error": "Couldn't %s: two floors are on one tile." % doing}
+            walls = [((x[0], x[1]), (x[2], x[3]), x[4], x[5]) for x in plan["walls"]]
+            floors = {(x[0], x[1]): x[2] for x in plan["floors"]}
+            return lotwalls.built_lot(parts, name, desc, walls, floors), parts, made
         if not any(r["guid"] == room["wall"] for r in cov["walls"]) or not any(r["guid"] == room["floor"] for r in cov["floors"]):
             return {"error": "Couldn't %s: that wall or floor isn't in your game's catalogue." % doing}
-        heights = next(lotwalls.read_array(p[4]) for p in parts if p[0] == lotwalls.T_ARRAY and p[2] == 1)
         spot = lotwalls.flat_spot([struct.unpack("<f", c)[0] for c in heights["cells"]], w, d, room["width"], room["depth"])
         if not spot:
             return {"error": "Couldn't %s: there's no flat ground for a %d × %d room on this lot, 10 tiles from every "
@@ -10289,7 +10319,25 @@ def lots_preview(h, sc, body):
     lot = got[0]
     pic = next(r[4] for r in lot["resources"] if r[0] == lots.T_PICTURE)
     return {"picture": "data:image/jpeg;base64," + base64.b64encode(pic).decode(), "tiles": [lot["width"], lot["depth"]],
-            "room": list(lot.get("room") or [])}
+            "room": list(lot.get("room") or []), "ground": _lot_ground(got[1], lot["width"], lot["depth"]),
+            "rooms": lot.get("rooms", 0)}
+
+
+def _lot_ground(parts, w, d):
+    """[[x, y]] of the tiles whose corners aren't all at the lot's usual ground height: where walls and floors can't go
+    yet, shown on the builder's plan."""
+    from studio import lotwalls
+    raw = next((p[4] for p in parts if p[0] == lotwalls.T_ARRAY and p[2] == 1), None)
+    try:
+        heights = lotwalls.read_array(raw) if raw else None
+    except lotwalls.Bad:
+        heights = None
+    if not heights or len(heights["cells"]) < (w + 1) * (d + 1):
+        return []
+    z = [struct.unpack("<f", c)[0] for c in heights["cells"][:(w + 1) * (d + 1)]]
+    usual = max(set(z), key=z.count)
+    return [[x, y] for x in range(w) for y in range(d)
+            if any(z[(x + i) * (d + 1) + y + j] != usual for i in (0, 1) for j in (0, 1))]
 
 
 def lots_check(h, sc, body):
@@ -10315,7 +10363,7 @@ def lots_put(h, sc, body):
     if not LOTS_IN_GAME or _lot_ask(body)[5] and not ROOMS_IN_GAME:
         _lot_ask(body)
         return {"error": "Couldn't put it in the lot bin: %s go in the game only after they've been tested in it."
-                         % ("lots" if not LOTS_IN_GAME else "lots with a room")}
+                         % ("lots" if not LOTS_IN_GAME else "lots with walls or floors")}
     got = _lot_build(h, sc, body, "put it in the lot bin")
     if isinstance(got, dict):
         return got

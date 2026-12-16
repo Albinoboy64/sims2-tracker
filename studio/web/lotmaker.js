@@ -6,8 +6,10 @@
    view in the middle, and on the right what it adds up to and what happens before it goes in (always shown, Q5). The
    player places the lot from the bin with the game's own tool. Put in the lot bin waits for its test in the game
    ("tested"); Check works now. Stage 2b adds one room of ordinary walls with a floor (studio/lotwalls.py), on flat
-   ground 10 tiles from every edge, with its own switch ("rooms_tested"). The later stages add the builder's tools to
-   the same screen. */
+   ground 10 tiles from every edge, with its own switch ("rooms_tested"). Stage 3 turns that into the builder: rooms,
+   walls and floors drawn on the plan, painted room by room, sent as a plan of whole-tile walls (each side's covering)
+   and floor tiles (lotwalls.built_lot). Until the sitting shows the game's own rules, everything goes on flat ground
+   at least 10 tiles from every edge, and the plan shows where that is. */
 (() => {
   "use strict";
   const STARTS = [
@@ -20,7 +22,8 @@
   ];
   const L = {open: false, box: null, hood: "", start: null, sizes: [], tested: false, made: [], next: "", kind: "home", w: 0, d: 0,
              name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "", returnTo: null, seq: 0,
-             room: false, rw: 4, rd: 4, wall: "", floor: "", walls: [], floors: [], roomsTested: false, spot: []};
+             wall: "", floor: "", walls: [], floors: [], roomsTested: false, ground: new Set(),
+             tool: "room", segs: new Map(), tiles: new Map(), hist: [], fut: [], drag: null, note: "", pt: 0};
   const $l = s => L.box?.querySelector(s);
   const say = t => `<p class="hint">${esc(t)}</p>`;
   const errP = t => `<p class="hint sc-err" role="alert">${esc(t)}</p>`;
@@ -70,26 +73,24 @@
       + `data-lm-size="${s.width}x${s.depth}" aria-pressed="${s.width === L.w && s.depth === L.d}">${blocks(s.width)} × ${blocks(s.depth)}</button>`).join("")}</div>`;
   }
   function main() {
-    const c = L.check, built = L.room && L.spot.length === 4, ready = L.tested && (!L.room || L.roomsTested);
+    const c = L.check, n = counts(), built = n.walls + n.floors > 0, ready = L.tested && (!built || L.roomsTested);
     const put = !L.tested ? say("Lots go in the lot bin once they've been tested in the game. Until then, Check shows what would go in.")
-      : !ready ? say("Lots with a room go in once they've been tested in the game. Until then, Check shows what would go in.") : "";
+      : !ready ? say("Lots with walls or floors go in once they've been tested in the game. Until then, Check shows what would go in.") : "";
     return `<div class="lm-main">`
       + `<aside class="lm-side"><h4>Lot</h4>`
       + `<div class="lm-kind" role="group" aria-label="Kind of lot">${["home", "community"].map(k => `<label><input type="radio" name="lmKind" value="${k}"${L.kind === k ? " checked" : ""}> ${k === "home" ? "Home" : "Community lot"}</label>`).join("")}</div>`
       + `<h4>Size</h4>${sizeButtons()}<p class="hint">In 10-tile blocks, wide by deep. The street takes the front 10 tiles of every lot.</p>`
       + `<label class="lm-field">Name <input type="text" id="lmName" maxlength="40" value="${esc(L.name)}" placeholder="My lot" autocomplete="off"></label>`
       + `<label class="lm-field">Description <textarea id="lmDesc" maxlength="300" rows="3">${esc(L.desc)}</textarea></label>`
-      + `<h4>A room</h4><label class="lm-kind"><span><input type="checkbox" id="lmRoom"${L.room ? " checked" : ""}> Add a room</span></label>`
-      + (L.room ? `<div class="lm-room"><label class="lm-field">Wide <input type="number" id="lmRoomW" min="2" max="40" value="${L.rw}"></label>`
-        + `<label class="lm-field">Deep <input type="number" id="lmRoomD" min="2" max="40" value="${L.rd}"></label></div>`
-        + `<label class="lm-field">Walls <select id="lmWall">${L.walls.map(r => `<option value="${r.guid}"${r.guid === L.wall ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
-        + `<label class="lm-field">Floor <select id="lmFloor">${L.floors.map(r => `<option value="${r.guid}"${r.guid === L.floor ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
-        + `<p class="hint">In tiles. It goes in the middle of the lot, on flat ground at least 10 tiles from every edge.</p>` : "")
+      + `<h4>Build with</h4>`
+      + `<label class="lm-field">Walls <select id="lmWall">${L.walls.map(r => `<option value="${r.guid}"${r.guid === L.wall ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
+      + `<label class="lm-field">Floor <select id="lmFloor">${L.floors.map(r => `<option value="${r.guid}"${r.guid === L.floor ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
+      + say("From your game's catalogue. New rooms, walls and floors use these, and Paint puts them on a whole room.")
       + `</aside>`
-      + `<section class="lm-plan"><canvas id="lmPlan" aria-label="Plan of the lot"></canvas>`
-      + `<p class="hint" id="lmPlanNote">${L.w ? `${L.w} × ${L.d} tiles with the street, 1 tile = 1 m. ${built ? "One room on it." : "Nothing is built on it yet."}` : ""}</p></section>`
+      + `<section class="lm-plan">${tools()}<canvas id="lmPlan" aria-label="Plan of the lot"></canvas>`
+      + `<p class="hint${L.note ? " sc-err" : ""}" id="lmPlanNote"${L.note ? ' role="alert"' : ""}>${esc(L.note || (L.w ? `${L.w} × ${L.d} tiles with the street, 1 tile = 1 m. ${TOOLS.find(x => x.key === L.tool).hint}` : ""))}</p></section>`
       + `<aside class="lm-side lm-right"><h4>The lot so far</h4>`
-      + `<dl class="lm-facts"><dt>Built</dt><dd>${built ? `A room of ${L.spot[2] - L.spot[0]} × ${L.spot[3] - L.spot[1]} tiles` : "Nothing yet"}</dd><dt>Things placed</dt><dd>None</dd>`
+      + `<dl class="lm-facts"><dt>Built</dt><dd id="lmBuilt">${built ? builtText(n) : "Nothing yet"}</dd><dt>Things placed</dt><dd>None</dd>`
       + `<dt>Lot size</dt><dd>${L.w ? `${L.w} × ${L.d} tiles` : "Choose a size"}</dd>${L.w ? `<dt>To build on</dt><dd>${L.w} × ${L.d - STREET} tiles</dd>` : ""}`
       + `<dt>Game memory</dt><dd>Adds nothing the game loads</dd></dl>`
       + `<h4>The lot bin's picture</h4>${L.picture ? `<img class="lm-pic" id="lmPic" src="${L.picture}" alt="The picture the lot bin shows for this lot" width="150" height="150">` : say("Choose a size to see it.")}`
@@ -127,25 +128,50 @@
     const mid = t + (L.d - STREET / 2) * t;
     g.beginPath(); g.moveTo(t, mid); g.lineTo(t + L.w * t, mid); g.stroke(); g.setLineDash([]);
     g.strokeStyle = col("--muted"); g.lineWidth = 1; g.strokeRect(t + .5, t + .5, L.w * t - 1, L.d * t - 1);
-    if (L.room && L.spot.length === 4) {   // (the room: its floor, then its walls)
-      const [x0, y0, x1, y1] = L.spot;
-      g.fillStyle = "#e2dccd"; g.fillRect(t + x0 * t, t + y0 * t, (x1 - x0) * t, (y1 - y0) * t);
-      g.strokeStyle = "#3b3a37"; g.lineWidth = Math.max(2, t / 3); g.strokeRect(t + x0 * t, t + y0 * t, (x1 - x0) * t, (y1 - y0) * t);
+    const a = area();
+    if (a) {   // (where building can go: shaded outside it, and on ground that isn't flat)
+      g.fillStyle = "rgba(30,30,30,.28)";
+      for (let x = 0; x < L.w; x++) for (let y = 0; y < yard; y++)
+        if (!okTile(x, y)) g.fillRect(t + x * t, t + y * t, t, t);
+      g.strokeStyle = "rgba(255,255,255,.8)"; g.lineWidth = 1; g.setLineDash([4, 3]);
+      g.strokeRect(t + a[0] * t + .5, t + a[1] * t + .5, (a[2] - a[0]) * t - 1, (a[3] - a[1]) * t - 1); g.setLineDash([]);
     }
+    g.fillStyle = "#e2dccd";
+    for (const k of L.tiles.keys()) { const [x, y] = k.split(",").map(Number); g.fillRect(t + x * t, t + y * t, t, t); }
+    const drag = L.drag && L.drag.now ? L.drag : null;
+    if (drag && drag.tool !== "wall") {   // (the tiles being dragged across)
+      const [x0, y0, x1, y1] = rect(drag);
+      g.fillStyle = drag.tool === "erase" ? "rgba(190,60,50,.25)" : "rgba(70,110,170,.25)";
+      g.fillRect(t + x0 * t, t + y0 * t, (x1 - x0 + 1) * t, (y1 - y0 + 1) * t);
+    }
+    g.strokeStyle = "#3b3a37"; g.lineWidth = Math.max(2, t / 3); g.lineCap = "square";
+    g.beginPath();
+    for (const k of L.segs.keys()) {
+      const [x, y, o] = k.split(",");
+      g.moveTo(t + x * t, t + y * t); g.lineTo(t + (+x + (o === "h")) * t, t + (+y + (o === "v")) * t);
+    }
+    g.stroke();
+    if (drag && drag.tool === "wall") {
+      const [p, q] = wallLine(drag);
+      g.strokeStyle = "rgba(70,110,170,.9)"; g.beginPath(); g.moveTo(t + p[0] * t, t + p[1] * t); g.lineTo(t + q[0] * t, t + q[1] * t); g.stroke();
+    }
+    g.lineCap = "butt";
+    L.pt = t;
     g.font = `${Math.max(11, Math.min(14, t * 1.5))}px system-ui, sans-serif`; g.textBaseline = "middle";
     g.fillStyle = "#f2efe6"; g.fillText("Street", t * 2, t + (L.d - STREET / 2 - 1.5) * t);
   }
 
   // ---------------------------------------------------------------- what the player does
   const ask = () => ({hood: L.hood, kind: L.kind, width: L.w, depth: L.d, name: L.name.trim() || "My lot", description: L.desc,
-                      ...(L.room ? {room: {width: L.rw, depth: L.rd, wall: L.wall, floor: L.floor}} : {})});
+                      ...(L.segs.size || L.tiles.size ? {plan: planOut()} : {})});
   async function preview() {
     const seq = ++L.seq;
     L.picture = ""; L.check = null;
     try {
       const r = await api("/api/studio/lots/preview", ask());
       if (seq !== L.seq || !L.open) return;
-      L.err = r.error || ""; L.picture = r.picture || ""; L.spot = r.room || [];
+      L.err = r.error || ""; L.picture = r.picture || "";
+      if (r.ground) L.ground = new Set(r.ground.map(p => p.join(",")));
     } catch (e) { if (seq === L.seq) L.err = couldnt("show it", e); }
     if (L.open) draw();
   }
@@ -181,8 +207,177 @@
     await load();
   }
   function choose(w, d) {
-    L.w = w; L.d = d;
+    if ((L.segs.size || L.tiles.size) && (w !== L.w || d !== L.d) && !confirm("A new size starts the plan again. Carry on?")) return draw();
+    L.w = w; L.d = d; L.ground = new Set();
+    L.segs = new Map(); L.tiles = new Map(); L.hist = []; L.fut = []; L.note = ""; L.check = null;
     draw(); preview();
+  }
+
+  // ---------------------------------------------------------------- the builder (stage 3)
+  // Walls are whole-tile edges: "x,y,h" runs from corner (x, y) to (x + 1, y), "x,y,v" from (x, y) to (x, y + 1). Each
+  // holds [covering on its right, on its left] going that way, as the game stores them: an h wall's right is the tile
+  // above it (x, y - 1), a v wall's right is the tile (x, y). Floors are tiles "x,y" with their covering.
+  const TOOLS = [
+    {key: "room", label: "Room", hint: "Drag across the tiles for a room: walls round it and a floor inside."},
+    {key: "wall", label: "Wall", hint: "Drag along the grid lines for a straight wall."},
+    {key: "floor", label: "Floor", hint: "Drag across the tiles to lay floor."},
+    {key: "paint", label: "Paint", hint: "Click inside a room to put the chosen walls and floor on all of it."},
+    {key: "erase", label: "Erase", hint: "Drag across walls and floors to take them away."},
+  ];
+  function tools() {
+    return `<div class="lm-tools" role="toolbar" aria-label="Build">${TOOLS.map(x => `<button type="button" class="chip-btn${L.tool === x.key ? " on" : ""}" `
+      + `data-lm-tool="${x.key}" aria-pressed="${L.tool === x.key}" title="${esc(x.hint)}">${x.label}</button>`).join("")}<span class="sc-gap"></span>`
+      + `<button type="button" class="btn small" id="lmUndoStep" title="Undo the last change to the plan"${L.hist.length ? "" : " disabled"}>Undo</button>`
+      + `<button type="button" class="btn small" id="lmRedoStep" title="Redo it"${L.fut.length ? "" : " disabled"}>Redo</button>`
+      + `<button type="button" class="btn small" id="lmClear" title="Take everything off the plan"${L.segs.size || L.tiles.size ? "" : " disabled"}>Clear</button></div>`;
+  }
+  const MARGIN = 10;
+  const area = () => L.w - 2 * MARGIN < 2 || L.d - 2 * MARGIN < 2 ? null : [MARGIN, MARGIN, L.w - MARGIN, L.d - MARGIN];
+  function okTile(x, y) {
+    const a = area();
+    return !!a && x >= a[0] && x < a[2] && y >= a[1] && y < a[3] && !L.ground.has(x + "," + y);
+  }
+  function okSeg(k) {   // (inside the area, and every tile the wall touches flat)
+    const a = area(), [x, y, o] = k.split(","), X = +x, Y = +y;
+    if (!a || X < a[0] || Y < a[1] || X + (o === "h") > a[2] || Y + (o === "v") > a[3]) return false;
+    const near = o === "h" ? [[X, Y - 1], [X, Y]] : [[X - 1, Y], [X, Y]];
+    return near.every(([i, j]) => i < a[0] || j < a[1] || i >= a[2] || j >= a[3] || !L.ground.has(i + "," + j));
+  }
+  const save = () => JSON.stringify([[...L.segs], [...L.tiles]]);
+  function restore(st) { const [s, t] = JSON.parse(st); L.segs = new Map(s); L.tiles = new Map(t); }
+  function changed(before) {
+    if (before === save()) return;
+    L.hist.push(before); if (L.hist.length > 200) L.hist.shift();
+    L.fut = []; L.check = null;
+    draw(); later();
+  }
+  let laterT = 0;
+  const later = () => { clearTimeout(laterT); laterT = setTimeout(preview, 300); };
+
+  function at(e) {   // (the pointer in tiles, on the plan)
+    const r = $l("#lmPlan").getBoundingClientRect(), t = L.pt || 1;
+    return [(e.clientX - r.left) / t - 1, (e.clientY - r.top) / t - 1];
+  }
+  const tileOf = p => [Math.floor(p[0]), Math.floor(p[1])];
+  const cornerOf = p => [Math.round(p[0]), Math.round(p[1])];
+  function rect(d) {
+    const a = tileOf(d.from), b = tileOf(d.now);
+    return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+  }
+  function wallLine(d) {   // (from the corner pressed, straight across or down, whichever is longer)
+    const p = cornerOf(d.from), q = cornerOf(d.now);
+    return Math.abs(q[0] - p[0]) >= Math.abs(q[1] - p[1]) ? [p, [q[0], p[1]]] : [p, [p[0], q[1]]];
+  }
+  function segsOf(p, q) {
+    const out = [];
+    if (p[1] === q[1]) for (let x = Math.min(p[0], q[0]); x < Math.max(p[0], q[0]); x++) out.push(`${x},${p[1]},h`);
+    else for (let y = Math.min(p[1], q[1]); y < Math.max(p[1], q[1]); y++) out.push(`${p[0]},${y},v`);
+    return out;
+  }
+  function addRoom([x0, y0, x1, y1]) {
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (!okTile(x, y)) return "A room goes on flat ground at least 10 tiles from every edge (the clear part of the plan).";
+    const side = (k, inside) => {   // (inside: 0 = the room is on the wall's right, 1 = its left)
+      const s = L.segs.get(k) || [L.wall, L.wall];
+      s[inside] = L.wall; L.segs.set(k, s);
+    };
+    for (let x = x0; x <= x1; x++) { side(`${x},${y0},h`, 1); side(`${x},${y1 + 1},h`, 0); }
+    for (let y = y0; y <= y1; y++) { side(`${x0},${y},v`, 0); side(`${x1 + 1},${y},v`, 1); }
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) L.tiles.set(x + "," + y, L.floor);
+    return "";
+  }
+  function addWall(p, q) {
+    const ks = segsOf(p, q);
+    if (!ks.length) return "";
+    if (!ks.every(okSeg)) return "Walls go on flat ground at least 10 tiles from every edge (the clear part of the plan).";
+    for (const k of ks) if (!L.segs.has(k)) L.segs.set(k, [L.wall, L.wall]);
+    return "";
+  }
+  function addFloor([x0, y0, x1, y1]) {
+    let skipped = 0;
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) okTile(x, y) ? L.tiles.set(x + "," + y, L.floor) : skipped++;
+    return skipped ? "Floor goes only on the clear part of the plan; the rest was left." : "";
+  }
+  function erase([x0, y0, x1, y1]) {
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) L.tiles.delete(x + "," + y);
+    for (const k of [...L.segs.keys()]) {
+      const [x, y, o] = k.split(","), X = +x, Y = +y, X1 = X + (o === "h"), Y1 = Y + (o === "v");
+      if (X >= x0 && X1 <= x1 + 1 && Y >= y0 && Y1 <= y1 + 1) L.segs.delete(k);
+    }
+    return "";
+  }
+  function regions() {   // ({tile: region}, the region that reaches the edge): tiles joined across sides with no wall
+    const reg = new Map();
+    let n = 0, outside = -1;
+    for (let sx = 0; sx < L.w; sx++) for (let sy = 0; sy < L.d; sy++) {
+      if (reg.has(sx + "," + sy)) continue;
+      const id = n++, todo = [[sx, sy]];
+      reg.set(sx + "," + sy, id);
+      while (todo.length) {
+        const [x, y] = todo.pop();
+        if (x === 0 || y === 0 || x === L.w - 1 || y === L.d - 1) outside = id;
+        for (const [nx, ny, wall] of [[x + 1, y, `${x + 1},${y},v`], [x - 1, y, `${x},${y},v`], [x, y + 1, `${x},${y + 1},h`], [x, y - 1, `${x},${y},h`]]) {
+          if (nx < 0 || ny < 0 || nx >= L.w || ny >= L.d || L.segs.has(wall) || reg.has(nx + "," + ny)) continue;
+          reg.set(nx + "," + ny, id); todo.push([nx, ny]);
+        }
+      }
+    }
+    return {reg, outside};
+  }
+  function paint(p) {
+    const [x, y] = tileOf(p), {reg, outside} = regions(), id = reg.get(x + "," + y);
+    if (id === undefined) return "";
+    if (id === outside) return "Paint fills a closed room. Draw all its walls first, or use Floor outside.";
+    for (const [k, r] of reg) if (r === id) {
+      const [i, j] = k.split(",").map(Number);
+      if (!okTile(i, j)) return "Part of that room isn't on the clear part of the plan.";
+    }
+    for (const [k, r] of reg) if (r === id) L.tiles.set(k, L.floor);
+    for (const [k, s] of L.segs) {   // (each wall side that faces the room)
+      const [i, j, o] = k.split(","), I = +i, J = +j;
+      const right = o === "h" ? reg.get(I + "," + (J - 1)) : reg.get(I + "," + J);
+      const left = o === "h" ? reg.get(I + "," + J) : reg.get((I - 1) + "," + J);
+      if (right === id) s[0] = L.wall;
+      if (left === id) s[1] = L.wall;
+    }
+    return "";
+  }
+  function counts() {
+    let rooms = 0;
+    if (L.segs.size && L.w) { const {reg, outside} = regions(); rooms = new Set([...reg.values()].filter(r => r !== outside)).size; }
+    return {walls: L.segs.size, floors: L.tiles.size, rooms};
+  }
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const builtText = n => [n.rooms ? plural(n.rooms, "room", "rooms") : "", n.walls ? plural(n.walls, "wall", "walls") : "",
+                          n.floors ? plural(n.floors, "floor tile", "floor tiles") : ""].filter(Boolean).join(", ");
+  function planOut() {
+    const walls = [...L.segs].map(([k, s]) => { const [x, y, o] = k.split(","), X = +x, Y = +y; return [X, Y, X + (o === "h"), Y + (o === "v"), s[0], s[1]]; });
+    const floors = [...L.tiles].map(([k, g]) => { const [x, y] = k.split(",").map(Number); return [x, y, g]; });
+    return {walls, floors};
+  }
+  function down(e) {
+    if (e.button !== 0 || !L.w || L.busy) return;
+    const p = at(e);
+    if (L.tool === "paint") { const before = save(); L.note = paint(p); return L.note ? draw() : changed(before); }
+    L.drag = {tool: L.tool, from: p, now: p};
+    try { e.target.setPointerCapture(e.pointerId); } catch (_) { /* (no such pointer: the drag still works inside the plan) */ }
+    plan();
+  }
+  function move(e) { if (L.drag) { L.drag.now = at(e); plan(); } }
+  function up(e) {
+    const d = L.drag;
+    if (!d) return;
+    L.drag = null; d.now = at(e);
+    const before = save();
+    L.note = d.tool === "room" ? addRoom(rect(d)) : d.tool === "wall" ? addWall(...wallLine(d))
+      : d.tool === "floor" ? addFloor(rect(d)) : d.tool === "erase" ? erase(rect(d)) : "";
+    if (L.note) { restore(before); return draw(); }
+    changed(before);
+  }
+  function step(back) {
+    const from = back ? L.hist : L.fut, to = back ? L.fut : L.hist;
+    if (!from.length) return;
+    to.push(save()); restore(from.pop());
+    L.check = null; L.note = ""; draw(); later();
   }
   function wire(box) {
     box.addEventListener("click", e => {
@@ -201,16 +396,18 @@
       }
       if (ds.lmSize) { const [w, d] = ds.lmSize.split("x").map(Number); return choose(w, d); }
       if (ds.lmUndo) return undo(+ds.lmUndo);
+      if (ds.lmTool) { L.tool = ds.lmTool; L.note = ""; return draw(); }
+      if (t.id === "lmUndoStep") return step(true);
+      if (t.id === "lmRedoStep") return step(false);
+      if (t.id === "lmClear") { const before = save(); L.segs = new Map(); L.tiles = new Map(); L.note = ""; return changed(before); }
     });
+    box.addEventListener("pointerdown", e => { if (e.target.id === "lmPlan") down(e); });
+    box.addEventListener("pointermove", e => { if (L.drag) move(e); });
+    box.addEventListener("pointerup", e => { if (L.drag) up(e); });
+    box.addEventListener("pointercancel", () => { if (L.drag) { L.drag = null; plan(); } });
     box.addEventListener("change", e => {
       const id = e.target.id;
-      if (id === "lmRoom") { L.room = e.target.checked; L.spot = []; return L.w ? preview() : draw(); }
-      if (id === "lmWall" || id === "lmFloor") { L[id === "lmWall" ? "wall" : "floor"] = e.target.value; return preview(); }
-      if (id === "lmRoomW" || id === "lmRoomD") {
-        const v = Math.max(2, Math.min(40, Math.round(+e.target.value) || 2));
-        L[id === "lmRoomW" ? "rw" : "rd"] = v; e.target.value = v;
-        return preview();
-      }
+      if (id === "lmWall" || id === "lmFloor") { L[id === "lmWall" ? "wall" : "floor"] = e.target.value; return; }
       if (e.target.name === "lmKind") {
         L.kind = e.target.value;
         const same = L.sizes.find(s => s.kind === L.kind && s.width === L.w && s.depth === L.d) || L.sizes.find(s => s.kind === L.kind);
@@ -221,7 +418,13 @@
       if (e.target.id === "lmName") { L.name = e.target.value; L.check = null; $l("#lmWhat").textContent = L.name || "A new lot"; }
       if (e.target.id === "lmDesc") { L.desc = e.target.value; L.check = null; }
     });
-    box.addEventListener("keydown", e => { if (e.key === "Escape") { e.preventDefault(); close(); } });
+    box.addEventListener("keydown", e => {
+      if (e.key === "Escape") { e.preventDefault(); if (L.drag) { L.drag = null; plan(); } else close(); return; }
+      if ((e.ctrlKey || e.metaKey) && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && L.start) {
+        if (e.key.toLowerCase() === "z") { e.preventDefault(); step(!e.shiftKey); }
+        else if (e.key.toLowerCase() === "y") { e.preventDefault(); step(false); }
+      }
+    });
   }
 
   // ---------------------------------------------------------------- open and close
@@ -244,7 +447,8 @@
     if (L.open) close();
     Object.assign(L, {open: true, hood: opts.hood || (typeof current !== "undefined" ? current : "") || "", start: null, sizes: [], made: [], kind: "home", w: 0, d: 0,
                       name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "",
-                      room: false, rw: 4, rd: 4, wall: "", floor: "", spot: [], loaded: false});
+                      wall: "", floor: "", loaded: false, ground: new Set(), tool: "room", segs: new Map(), tiles: new Map(),
+                      hist: [], fut: [], drag: null, note: ""});
     L.returnTo = document.activeElement;
     L.box = shell();
     wire(L.box);
@@ -260,5 +464,5 @@
     L.box?.remove(); L.box = null;
     if (L.returnTo?.isConnected) L.returnTo.focus();
   }
-  window.StudioLots = {open, close, get state() { return L; }, STARTS};
+  window.StudioLots = {open, close, get state() { return L; }, STARTS, TOOLS, planOut, regions};
 })();

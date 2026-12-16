@@ -3920,10 +3920,58 @@ class StudioRoutes(TempCase):
             self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, room=[4, 4]))[0], 400)
             self.assertFalse(studio.ROOMS_IN_GAME)
             with mock.patch.object(studio, "LOTS_IN_GAME", True):
-                self.assertIn("lots with a room go in the game only after", self.req("POST", "/api/studio/lots/put", ask)[1]["error"])
+                self.assertIn("lots with walls or floors go in the game only after", self.req("POST", "/api/studio/lots/put", ask)[1]["error"])
                 self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), [])
                 with mock.patch.object(studio, "ROOMS_IN_GAME", True):
                     self.assertEqual(self.req("POST", "/api/studio/lots/put", ask)[1], {"ok": True, "file": "cx_00000001.package"})
+            self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), ["cx_00000001.package"])
+
+    def test_lot_maker_plan_routes(self):
+        """(Phase 6 stage 3) the builder's plan: walls and floors as drawn, the ground it can't go on, only coverings
+        from the game's catalogue, refused while ROOMS_IN_GAME is off; plans the page never sends refused."""
+        import test_lots as tl
+        from studio import dbpf_write
+        game = os.path.join(self.data, "plan game")
+        install = os.path.join(self.data, "plan install")
+        os.makedirs(os.path.join(game, "Downloads"))
+        os.makedirs(os.path.join(game, "LotCatalog"))
+        folder = os.path.join(install, "Base", "TSData", "Res", "LotTemplates")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "CommunityLotTemplate40x30.package"), "wb") as f:
+            f.write(dbpf_write.package_bytes(tl.built_template(bumps={(20, 15)})))
+        made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g9"), lambda: False)
+        cov = {"walls": [{"guid": g, "name": g} for g in ("2cc64250", "2cd905d3", "ace48517")],
+               "floors": [{"guid": g, "name": g} for g in ("8d5b8978", "acc12d01", "1f0a2b3c")]}
+        walls, floors = tl.two_rooms()
+        plan = {"walls": [[a[0], a[1], b[0], b[1], r, l] for a, b, r, l in walls], "floors": [[x, y, g] for (x, y), g in floors.items()]}
+        with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, install, made)), \
+                mock.patch.object(studio, "_game_running", lambda: False), mock.patch.object(studio, "_lot_coverings", lambda install: cov):
+            ask = {"hood": "x", "kind": "community", "width": 40, "depth": 30, "name": "Two rooms", "description": ""}
+            got = self.req("POST", "/api/studio/lots/preview", ask)[1]
+            self.assertEqual(sorted(got["ground"]), [[19, 14], [19, 15], [20, 14], [20, 15]])   # (the four tiles round the bump)
+            got = self.req("POST", "/api/studio/lots/preview", dict(ask, plan=plan))[1]
+            self.assertEqual(got["rooms"], 2, got)
+            got = self.req("POST", "/api/studio/lots/check", dict(ask, plan=plan))[1]
+            self.assertTrue(got["ok"], got)
+            self.assertEqual(got["kinds"]["BUILT"], 18)
+            on_bump = dict(plan, floors=plan["floors"] + [[19, 15, "8d5b8978"]])
+            self.assertIn("on sloping ground", self.req("POST", "/api/studio/lots/check", dict(ask, plan=on_bump))[1]["error"])
+            nope = dict(plan, walls=plan["walls"][:-1] + [plan["walls"][-1][:5] + ["2cc64251"]])
+            self.assertIn("isn't in your game's catalogue", self.req("POST", "/api/studio/lots/check", dict(ask, plan=nope))[1]["error"])
+            twice = dict(plan, floors=plan["floors"] + [plan["floors"][0][:2] + ["acc12d01"]])
+            self.assertIn("two floors are on one tile", self.req("POST", "/api/studio/lots/check", dict(ask, plan=twice))[1]["error"])
+            self.assertIn("a wall has to run along whole tiles",
+                          self.req("POST", "/api/studio/lots/check", dict(ask, plan={"walls": [[12, 12, 14, 12, "2cc64250", "2cc64250"]], "floors": []}))[1]["error"])
+            self.assertIn("nothing to build", self.req("POST", "/api/studio/lots/check", dict(ask, plan={"walls": [], "floors": []}))[1]["error"])
+            for bad in ([], {"walls": []}, {"walls": [], "floors": [], "more": 1}, {"walls": [[12, 12, 13, 12, "2cc64250"]], "floors": []},
+                        {"walls": [[12, 12, 13, 12, "2CC64250", "2cc64250"]], "floors": []}, {"walls": [], "floors": [[12, -1, "8d5b8978"]]},
+                        {"walls": [], "floors": [[12, 12.0, "8d5b8978"]]}, {"walls": [], "floors": [[12, 12, "8d5b8978"]] * (studio.LOT_MOST_FLOORS + 1)}):
+                self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, plan=bad))[0], 400, bad)
+            self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, plan=plan, room={"width": 4, "depth": 4, "wall": "2cc64250", "floor": "8d5b8978"}))[0], 400)
+            with mock.patch.object(studio, "LOTS_IN_GAME", True):
+                self.assertIn("lots with walls or floors go in the game only after", self.req("POST", "/api/studio/lots/put", dict(ask, plan=plan))[1]["error"])
+                with mock.patch.object(studio, "ROOMS_IN_GAME", True):
+                    self.assertEqual(self.req("POST", "/api/studio/lots/put", dict(ask, plan=plan))[1], {"ok": True, "file": "cx_00000001.package"})
             self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), ["cx_00000001.package"])
 
     def test_lot_maker_coverings(self):

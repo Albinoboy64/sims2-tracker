@@ -292,10 +292,29 @@ def grow(a, inst):
     a["levels"] += 1
 
 
+def _guid(g):
+    if not (isinstance(g, str) and len(g) == 8 and all(c in "0123456789abcdef" for c in g)) or g == "00000000":
+        raise lots.LotError("a wall or floor covering isn't one the tracker knows")
+    return g
+
+
 def walled_lot(parts, name, description, room, wall, floor):
-    """A bin lot with one room: lots.empty_lot's parts, then walls round room (x0, y0, x1, y1, in the template's
-    tiles, inside safe_area), wall (the covering's GUID) on both sides and floor (a GUID) on its tiles. Raises
-    LotError."""
+    """A bin lot with one room: walls round room (x0, y0, x1, y1, in the template's tiles, inside safe_area), wall (the
+    covering's GUID) on both sides and floor (a GUID) on its tiles (built_lot). Raises LotError."""
+    x0, y0, x1, y1 = room
+    if x1 - x0 < 2 or y1 - y0 < 2:
+        raise lots.LotError("a room has to be at least 2 by 2 tiles and 10 tiles from every edge of the lot")
+    walls = [(a, b, wall, wall) for a, b in room_walls(x0, y0, x1, y1)]
+    floors = {(x, y): floor for x in range(x0, x1) for y in range(y0, y1)}
+    lot = built_lot(parts, name, description, walls, floors)
+    lot["room"] = (x0, y0, x1, y1)
+    return lot
+
+
+def built_lot(parts, name, description, walls, floors):
+    """A bin lot with walls and floors on level 0: lots.empty_lot's parts, then walls [((xa, ya), (xb, yb), the
+    covering on its right, on its left)] (unit lengths on whole tiles, GUIDs) and floors {(x, y): GUID}, all inside
+    safe_area. Rooms are filled in from the walls; the lot's "rooms" says how many. Raises LotError."""
     lot = lots.empty_lot(parts, name, description)
     res = {r[:4]: r[4] for r in lot["resources"]}
     keys = {k[:3]: k for k in res}
@@ -311,21 +330,35 @@ def walled_lot(parts, name, description, room, wall, floor):
         if (arrays[i]["w"], arrays[i]["h"]) != ((w_ + 1, h_ + 1) if i == 1 else (w_, h_)):
             raise Bad("the game's lot template isn't one the tracker knows")
     area = safe_area(w_, h_)
-    x0, y0, x1, y1 = room
-    if not area or not (area[0] <= x0 < x1 <= area[2] and area[1] <= y0 < y1 <= area[3]) or x1 - x0 < 2 or y1 - y0 < 2:
-        raise lots.LotError("a room has to be at least 2 by 2 tiles and 10 tiles from every edge of the lot")
-    for g in (wall, floor):
-        if not (isinstance(g, str) and len(g) == 8 and all(c in "0123456789abcdef" for c in g)) or g == "00000000":
-            raise lots.LotError("a wall or floor covering isn't one the tracker knows")
+    near = lots.LotError("walls and floors have to be at least 10 tiles from every edge of the lot")
+    if not walls and not floors:
+        raise lots.LotError("there's nothing to build")
+    if not area:
+        raise near
+    seen = set()
+    for (xa, ya), (xb, yb), r, l in walls:
+        if any(type(v) is not int for v in (xa, ya, xb, yb)) or abs(xb - xa) + abs(yb - ya) != 1:
+            raise lots.LotError("a wall has to run along whole tiles")
+        if not all(area[0] <= x <= area[2] and area[1] <= y <= area[3] for x, y in ((xa, ya), (xb, yb))):
+            raise near
+        key = (min((xa, ya), (xb, yb)), max((xa, ya), (xb, yb)))
+        if key in seen:
+            raise lots.LotError("two walls are in the same place")
+        seen.add(key)
+        _guid(r), _guid(l)
+    for (x, y), g in floors.items():
+        if type(x) is not int or type(y) is not int or not (area[0] <= x < area[2] and area[1] <= y < area[3]):
+            raise near
+        _guid(g)
     for i, a in arrays.items():
         grow(a, i)
-    walls = room_walls(x0, y0, x1, y1)
-    rooms = rooms_of(w_, h_, walls)
-    corners = sorted({p for wl in walls for p in wl})
+    segs = [(a, b) for a, b, _, _ in walls]
+    rooms = rooms_of(w_, h_, segs)
+    corners = sorted({p for wl in segs for p in wl})
     node_id = {p: k + 1 for k, p in enumerate(corners)}
     nodes = [(node_id[p], float(p[0]), float(p[1]), 0) for p in corners]
     ids = list(range(1, len(walls) + 1))
-    sides = [(side_room(rooms, w_, h_, a, b, True), side_room(rooms, w_, h_, a, b, False)) for a, b in walls]
+    sides = [(side_room(rooms, w_, h_, a, b, True), side_room(rooms, w_, h_, a, b, False)) for a, b in segs]
     room_ids = sorted({0} | {r for col in rooms for r in col})
     for gi in GRAPHS_ROOMS + GRAPHS_PLAIN:
         k = keys.get((T_GRAPH, lots.GROUP, gi))
@@ -338,7 +371,7 @@ def walled_lot(parts, name, description, room, wall, floor):
         g["nodes"] = nodes
         g["rooms"] = room_ids if own else [0]
         g["walls"] = [(wid, node_id[a], s[0] if own else 0, node_id[b], s[1] if own else 0)
-                      for wid, (a, b), s in zip(ids, walls, sides)]
+                      for wid, (a, b), s in zip(ids, segs, sides)]
         g["next"] = (len(nodes) + 1, len(walls) + 1)
         head = list(struct.unpack("<6i", g["head"]))
         if head[2] != 0 or head[5] != 1:
@@ -359,16 +392,29 @@ def walled_lot(parts, name, description, room, wall, floor):
     lay, wmap, fmap = read_layer(res[k]), read_smap(res[wk]), read_smap(res[fk])
     if lay["rows"] or wmap["rows"]:
         raise Bad("the game's lot template isn't one the tracker knows")
-    lay["rows"] = [(wid, WALL_TYPE, 0, 0) for wid in ids]
-    wmap["rows"] = [(wall, 0, 2 * len(walls))]
-    used = {i for _, i, _ in fmap["rows"]} | {0}
-    fid = max(used) + 1
-    inside = [(x, y) for x in range(x0, x1) for y in range(y0, y1)]
-    if any(fid in struct.unpack("<4H", arrays[0]["cells"][x * h_ + y]) or arrays[0]["cells"][x * h_ + y] != bytes(8) for x, y in inside):
-        raise Bad("the game's lot template isn't one the tracker knows")
-    for x, y in inside:
-        arrays[0]["cells"][x * h_ + y] = struct.pack("<4H", fid, fid, fid, fid)
-    fmap["rows"] = fmap["rows"] + [(floor, fid, 4 * len(inside))]
+    pat = {}
+    for _, _, r, l in walls:
+        for g in (r, l):
+            pat.setdefault(g, len(pat))
+    lay["rows"] = [(wid, WALL_TYPE, pat[r], pat[l]) for wid, (_, _, r, l) in zip(ids, walls)]
+    uses = {}
+    for _, _, r, l in walls:
+        uses[r] = uses.get(r, 0) + 1
+        uses[l] = uses.get(l, 0) + 1
+    wmap["rows"] = [(g, i, uses[g]) for g, i in pat.items()]
+    fid = max({i for _, i, _ in fmap["rows"]} | {0}) + 1
+    fids = {}
+    for g in floors.values():
+        if g not in fids:
+            fids[g] = fid
+            fid += 1
+    count = {}
+    for (x, y), g in floors.items():
+        if arrays[0]["cells"][x * h_ + y] != bytes(8):
+            raise Bad("the game's lot template isn't one the tracker knows")
+        arrays[0]["cells"][x * h_ + y] = struct.pack("<4H", *([fids[g]] * 4))
+        count[g] = count.get(g, 0) + 4
+    fmap["rows"] = fmap["rows"] + [(g, i, count[g]) for g, i in fids.items()]
     res[k], res[wk], res[fk] = layer_bytes(lay), smap_bytes(wmap), smap_bytes(fmap)
     for i, a in arrays.items():
         res[keys[(T_ARRAY, lots.GROUP, i)]] = array_bytes(a)
@@ -379,12 +425,12 @@ def walled_lot(parts, name, description, room, wall, floor):
     dk = keys[(lots.T_LOTDEF, lots.GROUP, 0)]
     d = lots.read_def(res[dk])
     res[dk] = lots.def_bytes({**d, "flags": d["flags"] | lots.FLAG_HOUSE})
-    pic = lots.plan_picture(w_, h_, (x0, y0, x1, y1))
+    pic = lots.plan_picture(w_, h_, floors=set(floors), walls=segs)
     for k in res:
         if k[0] == lots.T_PICTURE:
             res[k] = pic
     lot["resources"] = [k + (v,) for k, v in res.items()]
-    lot["room"] = (x0, y0, x1, y1)
+    lot["rooms"] = len(room_ids) - 1
     return lot
 
 
@@ -518,4 +564,4 @@ def check_built(got, src):
         counts[q[0]] = counts.get(q[0], 0) + 4
     if sorted(counts.items()) != sorted((i, c) for _, i, c in new):
         raise Bad("the floors' counts aren't the tiles they cover")
-    return len(edges)
+    return len(edges) + sum(counts.values()) // 4

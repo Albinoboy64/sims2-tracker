@@ -16,6 +16,8 @@ Everything waiting here went out in 7.84 to 7.98 (16 Dec 2026).
   sitting)
 - The Lot maker can put one room on a lot, with the game's own walls and floor. It goes in the lot bin once it's
   passed a test in the game. (Phase 6 stage 2b; switched off until its sitting)
+- The Lot maker has a builder: draw rooms, walls and floors on the plan, paint a whole room at once, and undo as you
+  go. (Phase 6 stage 3; switched off until its sitting)
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -158,8 +160,10 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   on uneven ground, and which side the street takes, the builder (stage 3) can level the ground under a room or
   build on the slope, and come nearer the edges.
 - **The wall and floor lists are long (stage 2b):** 1,501 walls and 657 floors in one list each, by name, repeats
-  numbered. Stage 3's builder needs pictures and the catalogue's own groups; Make for the game's made walls and
-  floors join the lists then.
+  numbered. The builder (stage 3) still uses these lists; it needs pictures and the catalogue's own groups, and Make
+  for the game's made walls and floors should join them.
+- **Builder, still to come (stage 3):** doors, windows and stairs are placed objects (r14 F), so they come with the
+  game furniture (stage 4); upper storeys and roofs (ROOF 0xAB9406AA, r14 D) and the floor plan guide follow.
 
 ## Small tidy-ups
 

@@ -134,6 +134,10 @@ heading.
   "has a house" 0x02; rooms are
   filled in by the writer, since the game never numbers them on load (r14 B5). `lotwalls.check_built` checks those
   records on their own terms. Its own switch, `ROOMS_IN_GAME`, after the sitting.
+- **The builder** (Phase 6 stage 3, `lotwalls.built_lot`): the same records from the player's plan: any whole-tile
+  walls on level 0, each side's covering its own, several rooms, and floor tiles with or without walls, all on flat
+  ground in the same area. The page sends the plan as walls `[xa, ya, xb, yb, right, left]` and floors `[x, y, guid]`;
+  the room of stage 2b is a plan of one rectangle (byte for byte the same records). Same switch.
 - **Paintings** (Phase 6 extra): furniture colours of the game's flat paintings (`furniture.PAINTINGS`, 28 models,
   each looked at with a photo in it), so every furniture rule applies. The photo is laid on as drawn (the recipe's
   `flat`, `studio/paint.py`), in the picture's own area of its texture and turned upright (`furniture.picture_box`).
