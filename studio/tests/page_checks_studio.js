@@ -1463,7 +1463,7 @@
       // (stage 3b: roofs over rectangles of tiles, in a shape and the lot's one covering, sent as the lot's corners)
       eq([...q("#lmRoof").options].map(o => o.textContent), ["The game's own", "Slate"], "roof coverings from the catalogue, or the game's own");
       tool("roof"); drag([11.5, 11.5], [14.5, 13.5]);
-      eq([S.roofs, q("#lmBuilt").textContent], [[[11, 11, 14, 13, "gable"]], "3 walls, 1 roof"], "a gable roof over 4 by 3 tiles");
+      eq([S.roofs, q("#lmBuilt").textContent], [[[11, 11, 14, 13, "gable", 0]], "3 walls, 1 roof"], "a gable roof over 4 by 3 tiles, on the ground floor");
       eq(StudioLots.planOut().roofs, [[19, 19, 16, 15, "gable"]], "a roof sent as two of the lot's corners");
       eq(StudioLots.planOut().roof, "", "the game's own covering unless one is chosen");
       const rs = q("#lmRoof"); rs.value = "0cdcc049"; rs.dispatchEvent(new Event("change", {bubbles: true}));
@@ -1475,6 +1475,23 @@
       tool("erase"); drag([10.5, 14.5], [13.5, 17.5]);
       eq(S.roofs.map(r => r[4]), ["gable"], "Erase takes away a roof it covers whole, not one it crosses");
       q("#lmUndoStep").click(); eq(S.roofs.length, 2, "Undo puts the roof back");
+      // (upper storeys, r16 Q4: built over the ground floor's rooms and floors, sent with a last 1)
+      const storey = i => q(`#studioLots [data-lm-level="${i}"]`).click();
+      eq(qa("#studioLots [data-lm-level]").map(b => b.textContent), ["Ground floor", "Upstairs"], "the storey switch");
+      storey(1); tool("room"); drag([11.5, 11.5], [12.5, 12.5]);
+      ok(/Upstairs, a room goes over/.test(q("#lmPlanNote").textContent) && S.segs.size === 0, "nothing upstairs over open ground");
+      storey(0); drag([11.5, 11.5], [14.5, 13.5]);
+      storey(1); drag([11.5, 11.5], [12.5, 12.5]);
+      eq([S.level, S.segs.size, S.tiles.size, S.up[0].tiles.size], [1, 8, 4, 12], "a 2 by 2 room upstairs, over the room below");
+      ok(/^2 storeys, 2 rooms, /.test(q("#lmBuilt").textContent), "the lot so far counts both storeys");
+      const out = StudioLots.planOut();
+      eq([out.walls.filter(w => w.length === 7 && w[6] === 1).length, out.floors.filter(f => f.length === 4 && f[3] === 1).length], [8, 4], "upstairs sent with a last 1");
+      tool("roof"); drag([11.5, 11.5], [12.5, 12.5]);
+      eq(S.roofs[2].slice(4), ["hipped", 1], "a roof drawn upstairs sits on the storey above");
+      eq(StudioLots.planOut().roofs[2].slice(4), ["hipped", 1], "and is sent so");
+      q("#lmUndoStep").click(); q("#lmUndoStep").click();
+      eq([S.up[1].segs.size, S.roofs.length], [0, 2], "Undo takes the upstairs room and its roof away");
+      storey(0);
       // (stage 3: a floor plan picture under the plan: a made-up plan of one 4 x 3 m room drawn at 20 pixels a metre)
       const pic = document.createElement("canvas");
       pic.width = 200; pic.height = 160;

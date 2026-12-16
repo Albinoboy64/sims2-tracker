@@ -1249,8 +1249,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 - **Building in the Lot maker:** rooms, walls and floors are drawn and checked,
   but a lot with them can't be put in the lot bin until it's been tested in the
   game. They go only on flat ground at least 10 tiles from the lot's edges, so
-  most small home lots have little room for them yet. Doors, windows, stairs and
-  upper storeys come later. Roofs come in three shapes, gable both ways and
+  most small home lots have little room for them yet. One storey can go above
+  the ground floor, over its rooms and floors; foundations, doors, windows and
+  stairs come later, so for now an upstairs can only be reached once you add
+  stairs in the game. Roofs come in three shapes, gable both ways and
   hipped, all in one covering, as the game keeps them. Show in 3D draws the lot in
   your game's own walls, floors and roof; it needs the game's 3D files read first,
   which takes a few minutes the first time. Its roofs are drawn by the tracker, so

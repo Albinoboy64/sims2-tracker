@@ -28,6 +28,8 @@ Everything waiting here went out in 7.84 to 7.98 (16 Dec 2026).
   the wrong way round before. (Phase 6 stage 3)
 - Put roofs on the lot you're making: drag over the rooms, choose gable or hipped and one of your game's roof
   coverings, and see them in 3D. (Phase 6 stage 3; switched off until its sitting)
+- Build upstairs: switch to Upstairs and draw rooms over the ground floor, with their own roofs. (Phase 6 stage 3;
+  switched off until its sitting)
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -176,8 +178,9 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   another, say) isn't traced; the player draws it where it best fits. A scanned plan with heavy text or furniture
   drawn in dark lines may give stray walls, which Erase takes away.
 - **Builder, still to come (stage 3):** doors, windows and stairs are placed objects (r14 F), so they come with the
-  game furniture (stage 4); upper storeys (r16 Q4) follow. Roofs are done (3b); shed roofs (style 1) aren't offered
-  until the sitting shows which side the game raises. Building keeps 10 tiles clear
+  game furniture (stage 4), stairs included, so an upstairs can't be reached until then except with the game's own
+  stairs. Roofs (3b) and one upper storey are done; foundations (a level of their own, r16 Q4) and shed roofs (style
+  1, until the sitting shows which side the game raises) aren't offered yet. Building keeps 10 tiles clear
   of every edge until the sitting shows how near the street, the sides and the back the game lets a house go.
 
 ## Small tidy-ups

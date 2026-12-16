@@ -10181,14 +10181,18 @@ def _lot_ask(body):
     if plan is not None:   # (stage 3: the builder's walls and floors, in the template's tiles)
         hexg = lambda g: isinstance(g, str) and re.fullmatch(r"[0-9a-f]{8}", g)
         tile = lambda v: type(v) is int and 0 <= v <= 60
+        storey = lambda rest: rest in ([], [0], [1]) and all(type(v) is int for v in rest)   # (none, or 0 or 1: r16 Q4)
         roofs = plan.get("roofs", []) if isinstance(plan, dict) else None
         if room is not None or not isinstance(plan, dict) or set(plan) not in ({"walls", "floors"}, {"walls", "floors", "roofs", "roof"}) \
                 or not isinstance(roofs, list) or len(roofs) > LOT_MOST_ROOFS or plan.get("roof", "") != "" and not hexg(plan.get("roof")) \
-                or any(not isinstance(x, list) or len(x) != 5 or not all(tile(v) for v in x[:4]) or x[4] not in LOT_ROOF_SHAPES for x in roofs) \
+                or any(not isinstance(x, list) or len(x) not in (5, 6) or not all(tile(v) for v in x[:4]) or x[4] not in LOT_ROOF_SHAPES
+                       or not storey(x[5:]) for x in roofs) \
                 or not isinstance(plan["walls"], list) or not isinstance(plan["floors"], list) \
                 or len(plan["walls"]) > LOT_MOST_WALLS or len(plan["floors"]) > LOT_MOST_FLOORS \
-                or any(not isinstance(x, list) or len(x) != 6 or not all(tile(v) for v in x[:4]) or not hexg(x[4]) or not hexg(x[5]) for x in plan["walls"]) \
-                or any(not isinstance(x, list) or len(x) != 3 or not tile(x[0]) or not tile(x[1]) or not hexg(x[2]) for x in plan["floors"]):
+                or any(not isinstance(x, list) or len(x) not in (6, 7) or not all(tile(v) for v in x[:4]) or not hexg(x[4]) or not hexg(x[5])
+                       or not storey(x[6:]) for x in plan["walls"]) \
+                or any(not isinstance(x, list) or len(x) not in (3, 4) or not tile(x[0]) or not tile(x[1]) or not hexg(x[2])
+                       or not storey(x[3:]) for x in plan["floors"]):
             raise Bad("bad request")
         room = {"plan": plan}
     return kind, w, d, name, desc, room
@@ -10309,17 +10313,18 @@ def _lot_build(h, sc, body, doing):
                 return {"error": "Couldn't %s: that roof isn't in your game's catalogue." % doing}
             z = [struct.unpack("<f", c)[0] for c in heights["cells"]]
             used = {(x, y) for a in plan["walls"] for x, y in ((a[0], a[1]), (a[2], a[3]))} \
-                | {(x + i, y + j) for x, y, _ in plan["floors"] for i in (0, 1) for j in (0, 1)} \
+                | {(x[0] + i, x[1] + j) for x in plan["floors"] for i in (0, 1) for j in (0, 1)} \
                 | {(x, y) for r in roofs for x in range(min(r[0], r[2]), max(r[0], r[2]) + 1)
                    for y in range(min(r[1], r[3]), max(r[1], r[3]) + 1)}   # (a roof's whole ceiling)
             if len({z[x * (d + 1) + y] for x, y in used if x <= w and y <= d}) > 1:
                 return {"error": "Couldn't %s: some of it is on sloping ground. Walls and floors go only on flat ground "
                                  "until they've been tested in the game." % doing}
-            if len({tuple(x[:2]) for x in plan["floors"]}) != len(plan["floors"]):
+            lev = lambda x, n: x[n] if len(x) > n else 0
+            if len({(x[0], x[1], lev(x, 3)) for x in plan["floors"]}) != len(plan["floors"]):
                 return {"error": "Couldn't %s: two floors are on one tile." % doing}
-            walls = [((x[0], x[1]), (x[2], x[3]), x[4], x[5]) for x in plan["walls"]]
-            floors = {(x[0], x[1]): x[2] for x in plan["floors"]}
-            return lotwalls.built_lot(parts, name, desc, walls, floors, [((x[0], x[1]), (x[2], x[3]), x[4]) for x in roofs],
+            walls = [((x[0], x[1]), (x[2], x[3]), x[4], x[5], lev(x, 6)) for x in plan["walls"]]
+            floors = {(x[0], x[1], lev(x, 3)): x[2] for x in plan["floors"]}
+            return lotwalls.built_lot(parts, name, desc, walls, floors, [((x[0], x[1]), (x[2], x[3]), x[4], lev(x, 5)) for x in roofs],
                                       int(roof, 16) if roofs and roof else 0), parts, made
         if not any(r["guid"] == room["wall"] for r in cov["walls"]) or not any(r["guid"] == room["floor"] for r in cov["floors"]):
             return {"error": "Couldn't %s: that wall or floor isn't in your game's catalogue." % doing}
@@ -10412,12 +10417,12 @@ def lot_view_roofs(planner, pkg, lv, place):
     shape = {s: k for k, (s, _) in lotwalls.ROOF_SHAPES.items()}
     groups = {}
     for row in rows:
-        _, xa, ya, _, xb, yb, _, style, guid, _, _ = struct.unpack("<iffiffiiIfi", row)
+        _, xa, ya, la, xb, yb, _, style, guid, _, _ = struct.unpack("<iffiffiiIfi", row)
         if style not in shape:
             continue
         name = roof_patterns(planner).get(guid) or _catalog_scripts(planner)["roofs"].get(guid) or _catalog_scripts(planner)["roofs"].get(0)
         tid = _roof_tex(planner, name) if name else None
-        base = _level_at(lv, 2, (xa + xb) / 2, (ya + yb) / 2)
+        base = _level_at(lv, la + 1, (xa + xb) / 2, (ya + yb) / 2)   # (lot_levels counts from level -1)
         if base is None:
             continue
         for covered, f in roof_faces(xa, xb, ya, yb, base, shape[style]):

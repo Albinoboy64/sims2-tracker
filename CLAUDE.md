@@ -153,6 +153,12 @@ heading.
   level (1), A the low corner. Shapes: gable style 4 / id 3, hipped 5 / 4, tall gable 3 / 2 (`lotwalls.ROOF_SHAPES`).
   The game keeps one covering a lot (an XROF 0xACA8EA06 entry's GUID, 0 for its own); `check_built` refuses two. Up
   to 64 roofs. A lot without roofs keeps the template's record byte for byte. Every corner under a roof must be flat.
+- **Upper storeys** (Phase 6 stage 3, r16 Q4): one storey above the ground, level 1, no foundation. The arrays grow by
+  two levels (heights +3 and +6 m), the world record's top level is 2 and the graphs' level count 3. Upstairs walls are
+  level-1 nodes in the same graphs, its rooms sit in maps 9/0xA/0xB at level index 1 with ids running on from the
+  ground floor's (one numbering a lot), and array 0x14 stays 0xFF. A ground-floor lot is written byte for byte as
+  before. The page sends a last 1 on an upstairs wall, floor or roof (the server refuses anything but 0 or 1, booleans
+  included) and lets upstairs go only over the ground floor's floors and room insides (load doesn't check support).
 - **The Lot maker's 3D view** (`/api/studio/lots/view`): the made lot's records read as Scene reads a placed lot's
   (`lot_floor_parts`, `lot_wall_parts`) on a flat lawn, drawn by S3View with a frame sized to the lot. S3View's tilt
   looks down for values below 0. Roofs (`lot_view_roofs`, `roof_faces`) are the Lot maker's own drawing of the ROOF

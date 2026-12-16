@@ -3969,6 +3969,15 @@ class StudioRoutes(TempCase):
                         {"walls": [], "floors": [[12, 12.0, "8d5b8978"]]}, {"walls": [], "floors": [[12, 12, "8d5b8978"]] * (studio.LOT_MOST_FLOORS + 1)}):
                 self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, plan=bad))[0], 400, bad)
             self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, plan=plan, room={"width": 4, "depth": 4, "wall": "2cc64250", "floor": "8d5b8978"}))[0], 400)
+            # (upper storeys: a last 1 puts a wall, floor or roof on the storey above the ground)
+            upstairs = dict(plan, walls=plan["walls"] + [[a[0], a[1], b[0], b[1], "ace48517", "2cc64250", 1] for a, b in tl.lw_room(12, 12, 16, 16)],
+                            floors=plan["floors"] + [[x, y, "acc12d01", 1] for x in range(12, 16) for y in range(12, 16)])
+            got = self.req("POST", "/api/studio/lots/check", dict(ask, plan=upstairs))[1]
+            self.assertTrue(got.get("ok"), got)
+            self.assertEqual(self.req("POST", "/api/studio/lots/preview", dict(ask, plan=upstairs))[1]["rooms"], 3)
+            for bad in (dict(plan, walls=[plan["walls"][0] + [2]]), dict(plan, floors=[plan["floors"][0] + [True]]),
+                        dict(plan, floors=[plan["floors"][0] + [1, 1]])):
+                self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, plan=bad))[0], 400, bad)
             # (stage 3b: roofs in a covering from the catalogue; plans without them as before)
             cov["roofs"] = [{"guid": "0cdcc049", "name": "Slate"}]
             roofed = dict(plan, roofs=[[12, 11, 16, 17, "gable"], [16, 11, 19, 17, "hipped"]], roof="0cdcc049")   # (clear of the bump at 20, 15)
@@ -4081,6 +4090,8 @@ class StudioRoutes(TempCase):
         self.assertEqual(max(p[2] for p in hipped["t-slate"][2]), 4.5)
         tall = drawn([((12, 11), (16, 17), "tall")])
         self.assertEqual(max(p[2] for p in tall["t-slate"][2]), 6.0)      # (its ridge across the short way: half of 6 up)
+        upper = drawn([((12, 11), (16, 17), "gable", 1)])
+        self.assertEqual(max(p[2] for p in upper["t-slate"][2]), 8.0)     # (on top of the storey above: 6 m, then 2)
 
     def test_lot_walls_drawn_on_their_own_sides(self):
         """(Phase 6) a wall's first pattern is drawn on the side its first room is, (dy, -dx), as the game's own lots have

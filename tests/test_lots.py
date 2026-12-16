@@ -60,6 +60,12 @@ def built_template(w=40, h=30, bumps=()):
             (lw.T_ROOF, G, 0, 0, bytes(64) + struct.pack("<3I", lw.T_ROOF, 1, 0))]   # (no roofs, at version 1, as every template)
 
 
+def lw_room(x0, y0, x1, y1):
+    """lotwalls.room_walls, for tests that have no lotwalls of their own."""
+    from studio import lotwalls
+    return lotwalls.room_walls(x0, y0, x1, y1)
+
+
 def two_rooms():
     """(walls, floors) for stage 3's builder: two rooms side by side sharing a wall, painted differently inside and
     out, two floors, and a patio of floor with no walls."""
@@ -544,6 +550,50 @@ class LotBuilt(unittest.TestCase):
                 lw.built_lot(self.parts, "Bad", "", self.walls, self.floors, rl)
         with self.assertRaises(lots.LotError):
             lw.built_lot(self.parts, "Bad", "", self.walls, self.floors, roofs, "0cdcc049")
+
+    def test_an_upper_storey(self):
+        """(stage 3, r16 Q4) a storey above: level 1's walls in the same graphs, its rooms numbered on from the ground
+        floor's in the same maps at level index 1, its floors in array 0 at level 1, and the arrays, world record and
+        graphs grown to the ceiling over it (level 2, 6 m up); a roof on top of it at level 2."""
+        lw = self.lw
+        up_walls = [(a, b, "ace48517", "2cc64250", 1) for a, b in lw.room_walls(12, 12, 16, 16)]
+        up_floors = {(x, y, 1): "acc12d01" for x in range(12, 16) for y in range(12, 16)}
+        lot = lw.built_lot(self.parts, "Two storeys", "", self.walls + up_walls, {**self.floors, **up_floors},
+                           [((12, 12), (16, 16), "hipped", 1)])
+        res = {(r[0], r[2]): r[4] for r in lot["resources"]}
+        n = 40 * 30
+        self.assertEqual(lot["rooms"], 3)
+        self.assertEqual(lw.read_world(res[(lw.T_WORLD, 0)])["fields"][5], 2)
+        heights = lw.read_array(res[(lw.T_ARRAY, 1)])
+        self.assertEqual((heights["levels"], struct.unpack("<f", heights["cells"][2 * 41 * 31])[0]), (3, 6.0))
+        self.assertEqual(lw.read_array(res[(lw.T_ARRAY, 0x14)])["levels"], 2)
+        g5 = lw.read_graph(res[(lw.T_GRAPH, 5)])
+        self.assertEqual((struct.unpack("<6i", g5["head"])[5], g5["rooms"]), (3, [0, 1, 2, 3]))
+        self.assertEqual(sorted({nd[3] for nd in g5["nodes"]}), [0, 1])
+        self.assertEqual(len(g5["walls"]), 26 + 16)
+        rooms = lw.read_array(res[(lw.T_ARRAY, 9)])["cells"]
+        self.assertEqual([struct.unpack("<4H", rooms[lev * n + 13 * 30 + 13])[0] for lev in (0, 1, 2)], [1, 3, 0])
+        floors = lw.read_array(res[(lw.T_ARRAY, 0)])["cells"]
+        self.assertNotEqual(floors[n + 13 * 30 + 13], bytes(8))
+        self.assertEqual(floors[n + 17 * 30 + 13], bytes(8))                     # (nothing upstairs over room 2)
+        row = struct.unpack("<iffiffiiIfi", lw.read_roofs(res[(lw.T_ROOF, 0)])["rows"][0])
+        self.assertEqual((row[3], row[6]), (2, 2))
+        rep = cc_check.check_lot(w.package_bytes(lot["resources"]), self.parts)
+        self.assertTrue(rep.ok, rep)
+        # (a ground-floor lot is written as before; two storeys above the ground are refused)
+        self.assertEqual(lw.built_lot(self.parts, "Two rooms", "", [x + (0,) for x in self.walls],
+                                      {k + (0,): g for k, g in self.floors.items()})["resources"], self.lot["resources"])
+        with self.assertRaises(lots.LotError):
+            lw.built_lot(self.parts, "Bad", "", [x[:4] + (2,) for x in up_walls], {})
+        # (refused by the check: an upper room with a ground room's id)
+        keys = {(r[0], r[2]): r[:4] for r in lot["resources"]}
+        for i in (9, 0xA, 0xB):
+            a = lw.read_array(res[(lw.T_ARRAY, i)])
+            a["cells"] = [struct.pack("<4H", 1, 1, 1, 1) if k >= n and c == struct.pack("<4H", 3, 3, 3, 3) else c for k, c in enumerate(a["cells"])]
+            res[(lw.T_ARRAY, i)] = lw.array_bytes(a)
+        rep = cc_check.check_lot(w.package_bytes([keys[k] + (v,) for k, v in res.items()]), self.parts)
+        self.assertFalse(rep.ok)
+        self.assertIn("two storeys share a room", " ".join(rep.problems))
 
     def test_the_bin_picture_shows_walls_and_floors(self):
         plain, built = (lots.plan_picture(40, 30, floors=f, walls=w_) for f, w_ in (((), ()), (set(self.floors), [(a, b) for a, b, _, _ in self.walls])))

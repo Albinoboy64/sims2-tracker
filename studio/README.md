@@ -29,7 +29,9 @@ Create parts) fill the window.
   walls' coverings swap sides on the way out (`toLot`; CLAUDE.md, "Which way round a lot is"). Roof (stage 3b)
   drags a rectangle of tiles for a roof in the chosen shape (gable along the long or the short side, hipped); the lot
   keeps one roof covering (`#lmRoof`, the catalogue's XROF entries, or the game's own). Erase takes a roof only when it
-  covers it whole. The view draws them (`lot_view_roofs`).
+  covers it whole. The view draws them (`lot_view_roofs`). Ground floor and Upstairs (`L.level`, `L.up`; `L.segs` and
+  `L.tiles` are the storey being built on) switch storeys: upstairs shows the ground floor faded under it and builds
+  only over its floors and room insides (`supported`), and its walls, floors and roofs go out with a last 1.
 - **The Lot maker, stage 2b** (Phase 6, 16 Dec; `studio/lotwalls.py`): a lot with one room. The writer grows the
   template's nine tile arrays to the ceiling level (level 0's heights + 3 m, as every shipped lot has), writes the
   room's walls into wall graphs 5, 6 and 7 with their rooms, 0x18 and 0x16 without, and layer 4, fills in the three

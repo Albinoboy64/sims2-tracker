@@ -23,6 +23,12 @@ What it writes, all read from the game's own lots (Phase 6 notes; research r14 B
   whole tiles: its corners at the ceiling level (1, the walls' level + 1), the shape's style and the catalogue id the
   roof tool gives it (gable 4/3, hipped 5/4, tall gable 3/2), pitch 0.5, and one covering GUID for them all (the game
   keeps one a lot). No level above it and no array marks it. A lot with no roofs keeps the template's record as it is.
+- **Upper storeys** (r16 Q4): a second storey is level 1 (no foundation yet), so the arrays grow by two levels (the
+  ceiling over it is level 2, heights +6 m) and the world record's top level and the graphs' level count go up with
+  them. Its walls are nodes on level 1 in the same graphs; its rooms use the same three maps at level index 1, and
+  room ids run on from the ground floor's (one numbering a lot, room 0 outside on every level). Array 0x14 stays 0xFF
+  everywhere, as the game grows it (the room pass refills it, r16 S9). Load doesn't check that anything holds an
+  upper floor up, so the Lot maker's page does.
 - **The lot definition** gets the "has a house" flag 0x02.
 
 Everything else stays the template's, byte for byte. Switched off with the rest of the Lot maker until its sitting."""
@@ -46,6 +52,8 @@ WALL_TYPE = 1
 STOREY = 3.0                      # metres between levels (array 1)
 MARGIN = lots.STREET              # tiles kept clear at every edge, until the sitting shows which side the street takes
 NO_PATTERN = 0xFFFF
+STOREYS = (0, 1)                  # (the ground and one storey above it, no foundation: r16 Q4)
+STOREYS_MOST = (1, 2)             # (storeys a written lot has)
 CHANGED = {(T_ARRAY, i) for i in ARRAYS} | {(T_GRAPH, i) for i in GRAPHS_ROOMS + GRAPHS_PLAIN} \
     | {(T_LAYER, LAYER), (T_SMAP, WALLS_MAP), (T_SMAP, FLOORS_MAP), (T_WORLD, 0), (lots.T_LOTDEF, 0), (T_ROOF, 0)}
 
@@ -78,13 +86,14 @@ def read_roofs(raw):
 
 
 def roofs_bytes(head, roofs, guid):
-    """A version 3 ROOF record of roofs [((xa, ya), (xb, yb), shape)] on the ceiling level (1), all in covering guid
-    (one a lot: the game keeps only one, r14), A the low corner and B the high one as the game's own mostly are."""
+    """A version 3 ROOF record of roofs [((xa, ya), (xb, yb), shape, storey)] on the ceiling over their storey (level
+    storey + 1), all in covering guid (one a lot: the game keeps only one, r14), A the low corner and B the high one
+    as the game's own mostly are."""
     rows = []
-    for k, ((xa, ya), (xb, yb), shape) in enumerate(roofs, 1):
+    for k, ((xa, ya), (xb, yb), shape, lev) in enumerate(roofs, 1):
         style, cat = ROOF_SHAPES[shape]
-        rows.append(struct.pack("<iffiffiiIfi", k, float(min(xa, xb)), float(min(ya, yb)), 1,
-                                float(max(xa, xb)), float(max(ya, yb)), 1, style, guid, ROOF_PITCH, cat))
+        rows.append(struct.pack("<iffiffiiIfi", k, float(min(xa, xb)), float(min(ya, yb)), lev + 1,
+                                float(max(xa, xb)), float(max(ya, yb)), lev + 1, style, guid, ROOF_PITCH, cat))
     return head + struct.pack("<2I", ROOF_VERSION, len(rows)) + b"".join(rows)
 
 
@@ -111,13 +120,13 @@ def world_bytes(wd):
     return wd["frame"] + struct.pack("<6i", *wd["fields"]) + wd["rest"]
 
 
-def raise_world(raw, w, h):
-    """The template's world record with the ceiling level added (top level 0 to 1). Bad unless it's one level, 0 to 0,
-    the lot's size."""
+def raise_world(raw, w, h, storeys=1):
+    """The template's world record with its storeys' levels and the ceiling over them added (top level 0 to 1, or 2
+    with an upper storey). Bad unless it's one level, 0 to 0, the lot's size."""
     wd = read_world(raw)
-    if wd["fields"] != [0, 0, 0, w - 1, h - 1, 0]:
+    if wd["fields"] != [0, 0, 0, w - 1, h - 1, 0] or storeys not in (1, 2):
         raise Bad("the game's lot template isn't one the tracker knows")
-    wd["fields"][5] = 1
+    wd["fields"][5] = storeys
     return world_bytes(wd)
 
 
@@ -309,25 +318,26 @@ def flat_spot(heights, w, h, rw, rd):
 # ---------------------------------------------------------------- the lot
 
 def grow(a, inst):
-    """One more level of a template array (see the module's notes)."""
+    """One more level of a template array (see the module's notes), over the levels it has: the template's one, or
+    (an upper storey) the ceiling grown before."""
     n = a["w"] * a["h"]
     if inst == 0x14:
-        if a["levels"] != 0:
+        if a["levels"] not in (0, 1) or len(a["cells"]) != n * a["levels"]:
             raise Bad("the game's lot template isn't one the tracker knows")
-        a["cells"] = [b"\xff" * 16] * n
+        a["cells"] = a["cells"] + [b"\xff" * 16] * n
     else:
-        if a["levels"] != 1 or len(a["cells"]) != n:
+        if a["levels"] not in (1, 2) or len(a["cells"]) != n * a["levels"]:
             raise Bad("the game's lot template isn't one the tracker knows")
-        base = a["cells"]
+        base, top = a["cells"][:n], a["cells"][-n:]
         if inst == 1:
-            up = [struct.pack("<f", struct.unpack("<f", c)[0] + STOREY) for c in base]
+            up = [struct.pack("<f", struct.unpack("<f", c)[0] + STOREY) for c in top]
         elif inst in (3, 0x15):
             up = list(base)
         elif inst == 0xC:
             up = [bytes(4)] * n
         else:
             up = [bytes(len(base[0]))] * n
-        a["cells"] = base + up
+        a["cells"] = a["cells"] + up
     a["levels"] += 1
 
 
@@ -351,11 +361,12 @@ def walled_lot(parts, name, description, room, wall, floor):
 
 
 def built_lot(parts, name, description, walls, floors, roofs=(), roof=0):
-    """A bin lot with walls and floors on level 0: lots.empty_lot's parts, then walls [((xa, ya), (xb, yb), the
-    covering on its right, on its left)] (unit lengths on whole tiles, GUIDs) and floors {(x, y): GUID}, all inside
-    safe_area, and (stage 3b) roofs [((xa, ya), (xb, yb), shape)] over rectangles of whole tiles in it, in covering
-    roof (its catalogue GUID as a number, or 0 for the game's default). Rooms are filled in from the walls; the
-    lot's "rooms" says how many. Raises LotError."""
+    """A bin lot with walls and floors: lots.empty_lot's parts, then walls [((xa, ya), (xb, yb), the covering on its
+    right, on its left[, storey])] (unit lengths on whole tiles, GUIDs) and floors {(x, y[, storey]): GUID}, all inside
+    safe_area, and (stage 3b) roofs [((xa, ya), (xb, yb), shape[, storey])] over rectangles of whole tiles in it, on
+    top of that storey, in covering roof (its catalogue GUID as a number, or 0 for the game's default). Storey 0 is
+    the ground (the default), 1 the one above it. Rooms are filled in from the walls; the lot's "rooms" says how many.
+    Raises LotError."""
     lot = lots.empty_lot(parts, name, description)
     res = {r[:4]: r[4] for r in lot["resources"]}
     keys = {k[:3]: k for k in res}
@@ -374,26 +385,32 @@ def built_lot(parts, name, description, walls, floors, roofs=(), roof=0):
     near = lots.LotError("walls and floors have to be at least 10 tiles from every edge of the lot")
     if not walls and not floors and not roofs:
         raise lots.LotError("there's nothing to build")
+    walls = [tuple(x) + (0,) if len(x) == 4 else tuple(x) for x in walls]
+    floors = {(k + (0,) if len(k) == 2 else k): g for k, g in floors.items()}
+    roofs = [tuple(x) + (0,) if len(x) == 3 else tuple(x) for x in roofs]
+    if any(x[4] not in STOREYS for x in walls) or any(k[2] not in STOREYS for k in floors) or any(x[3] not in STOREYS for x in roofs):
+        raise lots.LotError("a lot can have a ground floor and one storey above it")
+    storeys = 2 if any(x[4] for x in walls) or any(k[2] for k in floors) or any(x[3] for x in roofs) else 1
     if not area:
         raise near
     seen = set()
-    for (xa, ya), (xb, yb), r, l in walls:
+    for (xa, ya), (xb, yb), r, l, lev in walls:
         if any(type(v) is not int for v in (xa, ya, xb, yb)) or abs(xb - xa) + abs(yb - ya) != 1:
             raise lots.LotError("a wall has to run along whole tiles")
         if not all(area[0] <= x <= area[2] and area[1] <= y <= area[3] for x, y in ((xa, ya), (xb, yb))):
             raise near
-        key = (min((xa, ya), (xb, yb)), max((xa, ya), (xb, yb)))
+        key = (min((xa, ya), (xb, yb)), max((xa, ya), (xb, yb)), lev)
         if key in seen:
             raise lots.LotError("two walls are in the same place")
         seen.add(key)
         _guid(r), _guid(l)
-    for (x, y), g in floors.items():
+    for (x, y, _), g in floors.items():
         if type(x) is not int or type(y) is not int or not (area[0] <= x < area[2] and area[1] <= y < area[3]):
             raise near
         _guid(g)
     if len(roofs) > ROOF_MOST:
         raise lots.LotError("a lot can have up to %d roofs" % ROOF_MOST)
-    for (xa, ya), (xb, yb), shape in roofs:
+    for (xa, ya), (xb, yb), shape, _ in roofs:
         if any(type(v) is not int for v in (xa, ya, xb, yb)) or xa == xb or ya == yb:
             raise lots.LotError("a roof has to cover whole tiles")
         if not all(area[0] <= x <= area[2] and area[1] <= y <= area[3] for x, y in ((xa, ya), (xb, yb))):
@@ -403,15 +420,21 @@ def built_lot(parts, name, description, walls, floors, roofs=(), roof=0):
     if type(roof) is not int or not 0 <= roof <= 0xFFFFFFFF:
         raise lots.LotError("the tracker doesn't know that roof covering")
     for i, a in arrays.items():
-        grow(a, i)
-    segs = [(a, b) for a, b, _, _ in walls]
-    rooms = rooms_of(w_, h_, segs)
-    corners = sorted({p for wl in segs for p in wl})
+        for _ in range(storeys):
+            grow(a, i)
+    segs = [(a, b) for a, b, _, _, _ in walls]
+    rooms, top = [], 0
+    for lev in range(storeys):   # (one numbering for the lot: a storey's rooms run on from the one below's, r16 Q4)
+        rm = rooms_of(w_, h_, [(a, b) for a, b, _, _, l in walls if l == lev])
+        rm = [[r + top if r else 0 for r in col] for col in rm]
+        top = max([top] + [r for col in rm for r in col])
+        rooms.append(rm)
+    corners = sorted({(lev, x, y) for a, b, _, _, lev in walls for x, y in (a, b)})
     node_id = {p: k + 1 for k, p in enumerate(corners)}
-    nodes = [(node_id[p], float(p[0]), float(p[1]), 0) for p in corners]
+    nodes = [(node_id[p], float(p[1]), float(p[2]), p[0]) for p in corners]
     ids = list(range(1, len(walls) + 1))
-    sides = [(side_room(rooms, w_, h_, a, b, True), side_room(rooms, w_, h_, a, b, False)) for a, b in segs]
-    room_ids = sorted({0} | {r for col in rooms for r in col})
+    sides = [(side_room(rooms[lev], w_, h_, a, b, True), side_room(rooms[lev], w_, h_, a, b, False)) for a, b, _, _, lev in walls]
+    room_ids = sorted({0} | {r for rm in rooms for col in rm for r in col})
     for gi in GRAPHS_ROOMS + GRAPHS_PLAIN:
         k = keys.get((T_GRAPH, lots.GROUP, gi))
         if not k:
@@ -422,20 +445,21 @@ def built_lot(parts, name, description, walls, floors, roofs=(), roof=0):
         own = gi in GRAPHS_ROOMS
         g["nodes"] = nodes
         g["rooms"] = room_ids if own else [0]
-        g["walls"] = [(wid, node_id[a], s[0] if own else 0, node_id[b], s[1] if own else 0)
-                      for wid, (a, b), s in zip(ids, segs, sides)]
+        g["walls"] = [(wid, node_id[(x[4],) + x[0]], s[0] if own else 0, node_id[(x[4],) + x[1]], s[1] if own else 0)
+                      for wid, x, s in zip(ids, walls, sides)]
         g["next"] = (len(nodes) + 1, len(walls) + 1)
         head = list(struct.unpack("<6i", g["head"]))
         if head[2] != 0 or head[5] != 1:
             raise Bad("the game's lot template isn't one the tracker knows")
-        head[5] = 2                                # (levels: the ceiling's added, as in the world record)
+        head[5] = 1 + storeys                      # (levels: the storeys' and the ceiling's, as in the world record)
         g["head"] = struct.pack("<6i", *head)
         res[k] = graph_bytes(g)
     for gi, ai in ROOM_MAP.items():
         a = arrays[ai]
-        for x in range(w_):
-            for y in range(h_):
-                a["cells"][x * h_ + y] = struct.pack("<4H", *([rooms[x][y]] * 4))
+        for lev, rm in enumerate(rooms):
+            for x in range(w_):
+                for y in range(h_):
+                    a["cells"][lev * w_ * h_ + x * h_ + y] = struct.pack("<4H", *([rm[x][y]] * 4))
     k = keys.get((T_LAYER, lots.GROUP, LAYER))
     wk = keys.get((T_SMAP, lots.GROUP, WALLS_MAP))
     fk = keys.get((T_SMAP, lots.GROUP, FLOORS_MAP))
@@ -445,12 +469,12 @@ def built_lot(parts, name, description, walls, floors, roofs=(), roof=0):
     if lay["rows"] or wmap["rows"]:
         raise Bad("the game's lot template isn't one the tracker knows")
     pat = {}
-    for _, _, r, l in walls:
+    for _, _, r, l, _ in walls:
         for g in (r, l):
             pat.setdefault(g, len(pat))
-    lay["rows"] = [(wid, WALL_TYPE, pat[r], pat[l]) for wid, (_, _, r, l) in zip(ids, walls)]
+    lay["rows"] = [(wid, WALL_TYPE, pat[r], pat[l]) for wid, (_, _, r, l, _) in zip(ids, walls)]
     uses = {}
-    for _, _, r, l in walls:
+    for _, _, r, l, _ in walls:
         uses[r] = uses.get(r, 0) + 1
         uses[l] = uses.get(l, 0) + 1
     wmap["rows"] = [(g, i, uses[g]) for g, i in pat.items()]
@@ -461,10 +485,11 @@ def built_lot(parts, name, description, walls, floors, roofs=(), roof=0):
             fids[g] = fid
             fid += 1
     count = {}
-    for (x, y), g in floors.items():
-        if arrays[0]["cells"][x * h_ + y] != bytes(8):
+    for (x, y, lev), g in floors.items():
+        at = lev * w_ * h_ + x * h_ + y
+        if arrays[0]["cells"][at] != bytes(8):
             raise Bad("the game's lot template isn't one the tracker knows")
-        arrays[0]["cells"][x * h_ + y] = struct.pack("<4H", *([fids[g]] * 4))
+        arrays[0]["cells"][at] = struct.pack("<4H", *([fids[g]] * 4))
         count[g] = count.get(g, 0) + 4
     fmap["rows"] = fmap["rows"] + [(g, i, count[g]) for g, i in fids.items()]
     res[k], res[wk], res[fk] = layer_bytes(lay), smap_bytes(wmap), smap_bytes(fmap)
@@ -473,7 +498,7 @@ def built_lot(parts, name, description, walls, floors, roofs=(), roof=0):
     wk = keys.get((T_WORLD, lots.GROUP, 0))
     if not wk:
         raise Bad("the game's lot template isn't one the tracker knows")
-    res[wk] = raise_world(res[wk], w_, h_)
+    res[wk] = raise_world(res[wk], w_, h_, storeys)
     if roofs:
         rk = keys.get((T_ROOF, lots.GROUP, 0))
         rf = read_roofs(res[rk]) if rk else None
@@ -483,7 +508,7 @@ def built_lot(parts, name, description, walls, floors, roofs=(), roof=0):
     dk = keys[(lots.T_LOTDEF, lots.GROUP, 0)]
     d = lots.read_def(res[dk])
     res[dk] = lots.def_bytes({**d, "flags": d["flags"] | lots.FLAG_HOUSE})
-    pic = lots.plan_picture(w_, h_, floors=set(floors), walls=segs)
+    pic = lots.plan_picture(w_, h_, floors={(x, y) for x, y, lev in floors if not lev}, walls=[(a, b) for a, b, _, _, lev in walls if not lev])
     for k in res:
         if k[0] == lots.T_PICTURE:
             res[k] = pic
@@ -506,22 +531,26 @@ def check_built(got, src):
             raise Bad("a lot record is missing")
         return got[k[0]], src[s[0]]
     arr = {}
+    storeys = read_array(one(T_ARRAY, 0)[0])["levels"] - 1
+    if storeys not in STOREYS_MOST:
+        raise Bad("a tile array isn't the template's grown by a storey and its ceiling")
     for i in ARRAYS:
         mine, theirs = one(T_ARRAY, i)
         a, b = read_array(mine), read_array(theirs)
-        grow(b, i)
+        for _ in range(storeys):
+            grow(b, i)
         if (a["w"], a["h"], a["levels"], a["frame"]) != (b["w"], b["h"], b["levels"], b["frame"]):
-            raise Bad("a tile array isn't the template's grown by one level")
+            raise Bad("a tile array isn't the template's grown by a storey and its ceiling")
         if i in (1, 3, 0xC, 0x14, 0x15) and a["cells"] != b["cells"]:
             raise Bad("a tile array the tracker doesn't build on has changed")
         n = a["w"] * a["h"]
-        if i in (0, 9, 0xA, 0xB) and (a["cells"][n:] != b["cells"][n:]):
+        if i in (0, 9, 0xA, 0xB) and (a["cells"][n * storeys:] != b["cells"][n * storeys:]):
             raise Bad("the level above has floors or rooms")
         arr[i] = (a, b)
     w, h = arr[0][0]["w"], arr[0][0]["h"]
     area = safe_area(w, h)
     mine, theirs = one(T_WORLD, 0)
-    if mine != raise_world(theirs, w, h):
+    if mine != raise_world(theirs, w, h, storeys):
         raise Bad("the world record doesn't have the ceiling level")
     mine, theirs = one(T_ROOF, 0)
     roofs = 0
@@ -533,7 +562,7 @@ def check_built(got, src):
         cats, covers = dict(ROOF_SHAPES.values()), set()
         for k_, row in enumerate(rf["rows"], 1):
             rid, xa, ya, la, xb, yb, lb, style, guid, pitch, cat = struct.unpack("<iffiffiiIfi", row)
-            if rid != k_ or (la, lb) != (1, 1) or cats.get(style, -1) != cat or pitch != ROOF_PITCH \
+            if rid != k_ or la != lb or not 1 <= la <= storeys or cats.get(style, -1) != cat or pitch != ROOF_PITCH \
                     or any(v != int(v) for v in (xa, ya, xb, yb)) or not (xa < xb and ya < yb) \
                     or not area or not (area[0] <= xa and xb <= area[2] and area[1] <= ya and yb <= area[3]):
                 raise Bad("a roof isn't one the tracker writes")
@@ -546,7 +575,7 @@ def check_built(got, src):
         mine, theirs = one(T_GRAPH, gi)
         g, t = read_graph(mine), read_graph(theirs)
         th = list(struct.unpack("<6i", t["head"]))
-        th[5] += 1
+        th[5] += storeys
         if (g["frame"], g["head"]) != (t["frame"], struct.pack("<6i", *th)) or t["nodes"] or t["walls"]:
             raise Bad("a wall graph isn't the template's with the ceiling level")
         graphs[gi] = g
@@ -559,19 +588,19 @@ def check_built(got, src):
         if na not in nodes or nb not in nodes:
             raise Bad("a wall ends at a corner that isn't there")
         (_, xa, ya, la), (_, xb, yb, lb) = nodes[na], nodes[nb]
-        if la or lb or any(v != int(v) for v in (xa, ya, xb, yb)) or abs(xb - xa) + abs(yb - ya) != 1:
-            raise Bad("a wall isn't one whole tile long on the ground")
+        if la != lb or not 0 <= la < storeys or any(v != int(v) for v in (xa, ya, xb, yb)) or abs(xb - xa) + abs(yb - ya) != 1:
+            raise Bad("a wall isn't one whole tile long on one of the lot's storeys")
         a_, b_ = (int(xa), int(ya)), (int(xb), int(yb))
         if not area or not all(area[0] <= p[0] <= area[2] and area[1] <= p[1] <= area[3] for p in (a_, b_)):
             raise Bad("a wall is too near the lot's edge")
-        key = (min(a_, b_), max(a_, b_))
+        key = (min(a_, b_), max(a_, b_), la)
         if key in seen or wid in {e[0] for e in edges}:
             raise Bad("two walls share a place or an id")
         seen.add(key)
-        edges.append((wid, a_, b_, ra, rb))
+        edges.append((wid, a_, b_, ra, rb, la))
     if base["next"][0] <= max(nodes, default=0) or base["next"][1] <= max((e[0] for e in edges), default=0):
         raise Bad("a wall graph's next ids are taken")
-    block = {(min(a[0], b[0]), min(a[1], b[1]), a[0] == b[0]) for _, a, b, _, _ in edges}
+    block = {(min(a[0], b[0]), min(a[1], b[1]), a[0] == b[0], lev) for _, a, b, _, _, lev in edges}
     for gi, g in graphs.items():
         own = gi in GRAPHS_ROOMS
         if g["nodes"] != base["nodes"] or g["next"] != base["next"] or \
@@ -581,26 +610,32 @@ def check_built(got, src):
             raise Bad("a wall graph without rooms has some")
         if own:
             cells = arr[ROOM_MAP[gi]][0]["cells"]
-            room = [[None] * h for _ in range(w)]
-            for x in range(w):
-                for y in range(h):
-                    q = struct.unpack("<4H", cells[x * h + y])
-                    if len(set(q)) != 1:
-                        raise Bad("a tile is split between rooms")
-                    room[x][y] = q[0]
-            ids = {v for col in room for v in col}
+            rooms, ids = [], set()
+            for lev in range(storeys):
+                room = [[None] * h for _ in range(w)]
+                for x in range(w):
+                    for y in range(h):
+                        q = struct.unpack("<4H", cells[lev * w * h + x * h + y])
+                        if len(set(q)) != 1:
+                            raise Bad("a tile is split between rooms")
+                        room[x][y] = q[0]
+                here = {v for col in room for v in col} - {0}
+                if here & ids:
+                    raise Bad("two storeys share a room")
+                ids |= here
+                for x in range(w):
+                    for y in range(h):
+                        if (x in (0, w - 1) or y in (0, h - 1)) and room[x][y]:
+                            raise Bad("the lot's edge isn't outside")
+                        if x + 1 < w and (x + 1, y, True, lev) not in block and room[x][y] != room[x + 1][y]:
+                            raise Bad("two rooms meet with no wall between them")
+                        if y + 1 < h and (x, y + 1, False, lev) not in block and room[x][y] != room[x][y + 1]:
+                            raise Bad("two rooms meet with no wall between them")
+                rooms.append(room)
             if sorted(ids | {0}) != sorted(g["rooms"]):
                 raise Bad("a wall graph's rooms aren't the ones on the lot")
-            for x in range(w):
-                for y in range(h):
-                    if (x in (0, w - 1) or y in (0, h - 1)) and room[x][y]:
-                        raise Bad("the lot's edge isn't outside")
-                    if x + 1 < w and (x + 1, y, True) not in block and room[x][y] != room[x + 1][y]:
-                        raise Bad("two rooms meet with no wall between them")
-                    if y + 1 < h and (x, y + 1, False) not in block and room[x][y] != room[x][y + 1]:
-                        raise Bad("two rooms meet with no wall between them")
-            for (wid, a_, b_, _, _), x in zip(edges, g["walls"]):
-                if (x[2], x[4]) != (side_room(room, w, h, a_, b_, True), side_room(room, w, h, a_, b_, False)):
+            for (wid, a_, b_, _, _, lev), x in zip(edges, g["walls"]):
+                if (x[2], x[4]) != (side_room(rooms[lev], w, h, a_, b_, True), side_room(rooms[lev], w, h, a_, b_, False)):
                     raise Bad("a wall's rooms aren't the ones either side of it")
     mine, theirs = one(T_LAYER, LAYER)
     lay = read_layer(mine)
@@ -630,10 +665,10 @@ def check_built(got, src):
         raise Bad("the floors aren't named as the game names them")
     floor, tmpl = arr[0]
     counts = {}
-    for k_, (c, c0) in enumerate(zip(floor["cells"][:w * h], tmpl["cells"][:w * h])):
+    for k_, (c, c0) in enumerate(zip(floor["cells"][:w * h * storeys], tmpl["cells"][:w * h * storeys])):
         if c == c0:
             continue
-        x, y = divmod(k_, h)
+        x, y = divmod(k_ % (w * h), h)
         q = struct.unpack("<4H", c)
         if c0 != bytes(8) or len(set(q)) != 1 or not (area[0] <= x < area[2] and area[1] <= y < area[3]):
             raise Bad("a floor is where the tracker doesn't put them")

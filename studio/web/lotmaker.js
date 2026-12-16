@@ -21,11 +21,14 @@
     {key: "mine", title: "A lot you made", text: "Carry on with one you saved, or a copy of it."},
     {key: "shared", title: "A friend's shared lot", text: "Made again from your own game's files."},
   ];
+  const newStorey = () => ({segs: new Map(), tiles: new Map()});
   const L = {open: false, box: null, hood: "", start: null, sizes: [], tested: false, made: [], next: "", kind: "home", w: 0, d: 0,
              name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "", returnTo: null, seq: 0,
              wall: "", floor: "", walls: [], floors: [], roomsTested: false, ground: new Set(),
              roof: "", roofShape: "gable", roofCovers: [], roofs: [],
-             tool: "room", segs: new Map(), tiles: new Map(), hist: [], fut: [], drag: null, note: "", pt: 0};
+             tool: "room", level: 0, up: [newStorey(), newStorey()], sup: null, hist: [], fut: [], drag: null, note: "", pt: 0};
+  for (const k of ["segs", "tiles"]) Object.defineProperty(L, k, {get: () => L.up[L.level][k], set: v => { L.up[L.level][k] = v; }});
+  const anyBuilt = () => L.up.some(u => u.segs.size || u.tiles.size) || L.roofs.length > 0;
   const $l = s => L.box?.querySelector(s);
   const say = t => `<p class="hint">${esc(t)}</p>`;
   const errP = t => `<p class="hint sc-err" role="alert">${esc(t)}</p>`;
@@ -114,6 +117,7 @@
   const streetColour = k => k === 0 || k === STREET - 1 ? "#c4beb0" : k === 1 || k === STREET - 2 ? "#78965c" : "#484a4e";
   function plan() {
     const cv = $l("#lmPlan");
+    L.sup = null;   // (what upstairs can go over, worked out again for each drawing)
     if (!cv || !L.w) return;
     const box = cv.parentElement.getBoundingClientRect(), ratio = devicePixelRatio || 1;
     const room = Math.max(200, Math.min(box.width - 24, 900));
@@ -142,6 +146,13 @@
       g.strokeStyle = "rgba(255,255,255,.8)"; g.lineWidth = 1; g.setLineDash([4, 3]);
       g.strokeRect(t + a[0] * t + .5, t + a[1] * t + .5, (a[2] - a[0]) * t - 1, (a[3] - a[1]) * t - 1); g.setLineDash([]);
     }
+    if (L.level) {   // (upstairs: the ground floor faded under it)
+      g.fillStyle = "rgba(226,220,205,.35)";
+      for (const k of L.up[0].tiles.keys()) { const [x, y] = k.split(",").map(Number); g.fillRect(t + x * t, t + y * t, t, t); }
+      g.strokeStyle = "rgba(59,58,55,.35)"; g.lineWidth = Math.max(1, t / 5); g.beginPath();
+      for (const k of L.up[0].segs.keys()) { const [x, y, o] = k.split(","); g.moveTo(t + x * t, t + y * t); g.lineTo(t + (+x + (o === "h")) * t, t + (+y + (o === "v")) * t); }
+      g.stroke();
+    }
     g.fillStyle = "#e2dccd";
     for (const k of L.tiles.keys()) { const [x, y] = k.split(",").map(Number); g.fillRect(t + x * t, t + y * t, t, t); }
     const drag = L.drag && L.drag.now ? L.drag : null;
@@ -157,7 +168,7 @@
       g.moveTo(t + x * t, t + y * t); g.lineTo(t + (+x + (o === "h")) * t, t + (+y + (o === "v")) * t);
     }
     g.stroke();
-    for (const r of L.roofs) roofDraw(g, t, r, "rgba(150,72,52,.32)", "rgba(120,52,36,.9)");
+    for (const r of L.roofs) if (r[5] === L.level) roofDraw(g, t, r, "rgba(150,72,52,.32)", "rgba(120,52,36,.9)");
     if (drag && drag.tool === "wall") {
       const [p, q] = wallLine(drag);
       g.strokeStyle = "rgba(70,110,170,.9)"; g.beginPath(); g.moveTo(t + p[0] * t, t + p[1] * t); g.lineTo(t + q[0] * t, t + q[1] * t); g.stroke();
@@ -204,7 +215,7 @@
   const toLot = (x, y) => [L.d - y, L.w - x];                 // (a grid corner)
   const tileFromLot = (x, y) => [L.w - 1 - y, L.d - 1 - x];   // (a tile, back)
   const ask = () => ({hood: L.hood, kind: L.kind, width: L.d, depth: L.w, name: L.name.trim() || "My lot", description: L.desc,
-                      ...(L.segs.size || L.tiles.size || L.roofs.length ? {plan: planOut()} : {})});
+                      ...(anyBuilt() ? {plan: planOut()} : {})});
   async function preview() {
     const seq = ++L.seq;
     L.picture = ""; L.check = null;
@@ -249,9 +260,9 @@
   }
   function choose(tw, td) {   // (a template's size: the plan is it turned, see toLot)
     const w = td, d = tw;
-    if ((L.segs.size || L.tiles.size || L.roofs.length) && (w !== L.w || d !== L.d) && !confirm("A new size starts the plan again. Carry on?")) return draw();
+    if (anyBuilt() && (w !== L.w || d !== L.d) && !confirm("A new size starts the plan again. Carry on?")) return draw();
     L.w = w; L.d = d; L.ground = new Set();
-    L.segs = new Map(); L.tiles = new Map(); L.roofs = []; L.hist = []; L.fut = []; L.note = ""; L.check = null;
+    L.up = [newStorey(), newStorey()]; L.level = 0; L.sup = null; L.roofs = []; L.hist = []; L.fut = []; L.note = ""; L.check = null;
     draw(); preview(); later3d();
   }
 
@@ -281,30 +292,45 @@
     return `<ol class="lm-steps" aria-label="Steps">${STEPS.map((x, i) => `<li><button type="button" class="chip-btn${L.step === x.key ? " on" : ""}" data-lm-step="${x.key}"`
       + `${L.step === x.key ? ' aria-current="step"' : ""}${x.later ? " disabled" : ""} title="${esc(x.hint)}">${i + 1}. ${x.label}</button></li>`).join("")}</ol>`;
   }
+  const STOREY_NAMES = [["Ground floor", "Build on the ground floor"], ["Upstairs", "Build the storey above, over the ground floor's rooms"]];
   function tools() {
-    return `<div class="lm-tools" role="toolbar" aria-label="Build">${TOOLS.filter(x => !x.guide || G.img).map(x => `<button type="button" class="chip-btn${L.tool === x.key ? " on" : ""}" `
+    return `<div class="lm-tools" role="toolbar" aria-label="Build">`
+      + STOREY_NAMES.map(([n, tip], i) => `<button type="button" class="chip-btn${L.level === i ? " on" : ""}" data-lm-level="${i}" aria-pressed="${L.level === i}" title="${tip}">${n}</button>`).join("")
+      + `<span class="sc-gap"></span>${TOOLS.filter(x => !x.guide || G.img).map(x => `<button type="button" class="chip-btn${L.tool === x.key ? " on" : ""}" `
       + `data-lm-tool="${x.key}" aria-pressed="${L.tool === x.key}" title="${esc(x.hint)}">${x.label}</button>`).join("")}<span class="sc-gap"></span>`
       + `<button type="button" class="btn small" id="lmUndoStep" title="Undo the last change to the plan"${L.hist.length ? "" : " disabled"}>Undo</button>`
       + `<button type="button" class="btn small" id="lmRedoStep" title="Redo it"${L.fut.length ? "" : " disabled"}>Redo</button>`
-      + `<button type="button" class="btn small" id="lmClear" title="Take everything off the plan"${L.segs.size || L.tiles.size || L.roofs.length ? "" : " disabled"}>Clear</button></div>`;
+      + `<button type="button" class="btn small" id="lmClear" title="Take everything off the plan"${anyBuilt() ? "" : " disabled"}>Clear</button></div>`;
   }
   const MARGIN = 10;
   const area = () => L.w - 2 * MARGIN < 2 || L.d - 2 * MARGIN < 2 ? null : [MARGIN, MARGIN, L.w - MARGIN, L.d - MARGIN];
+  function supported() {   // (upstairs: the tiles over a ground-floor floor or inside a ground-floor room)
+    const g = L.up[0], out = new Set(g.tiles.keys());
+    if (g.segs.size) { const {reg, outside} = regions(g.segs); for (const [k, r] of reg) if (r !== outside) out.add(k); }
+    return out;
+  }
+  const held = k => (L.sup ||= supported()).has(k);
   function okTile(x, y) {
     const a = area();
-    return !!a && x >= a[0] && x < a[2] && y >= a[1] && y < a[3] && !L.ground.has(x + "," + y);
+    return !!a && x >= a[0] && x < a[2] && y >= a[1] && y < a[3] && !L.ground.has(x + "," + y) && (!L.level || held(x + "," + y));
   }
+  const upMsg = (ground, upstairs) => L.level ? upstairs : ground;
   function okSeg(k) {   // (inside the area, and every tile the wall touches flat)
     const a = area(), [x, y, o] = k.split(","), X = +x, Y = +y;
     if (!a || X < a[0] || Y < a[1] || X + (o === "h") > a[2] || Y + (o === "v") > a[3]) return false;
     const near = o === "h" ? [[X, Y - 1], [X, Y]] : [[X - 1, Y], [X, Y]];
+    if (L.level && !L.up[0].segs.has(k) && !near.some(([i, j]) => held(i + "," + j))) return false;   // (upstairs: over a wall or a floor)
     return near.every(([i, j]) => i < a[0] || j < a[1] || i >= a[2] || j >= a[3] || !L.ground.has(i + "," + j));
   }
-  const save = () => JSON.stringify([[...L.segs], [...L.tiles], L.roofs]);
-  function restore(st) { const [s, t, r] = JSON.parse(st); L.segs = new Map(s); L.tiles = new Map(t); L.roofs = r || []; }
+  const save = () => JSON.stringify([L.up.map(u => [[...u.segs], [...u.tiles]]), L.roofs]);
+  function restore(st) {
+    const [u, r] = JSON.parse(st);
+    L.up = u.map(([s, t]) => ({segs: new Map(s), tiles: new Map(t)})); L.roofs = r || []; L.sup = null;
+  }
   function changed(before) {
     if (before === save()) return;
     L.hist.push(before); if (L.hist.length > 200) L.hist.shift();
+    L.sup = null;
     L.fut = []; L.check = null;
     draw(); later();
   }
@@ -332,7 +358,8 @@
     return out;
   }
   function addRoom([x0, y0, x1, y1]) {
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (!okTile(x, y)) return "A room goes on flat ground at least 10 tiles from every edge (the clear part of the plan).";
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (!okTile(x, y)) return upMsg("A room goes on flat ground at least 10 tiles from every edge (the clear part of the plan).",
+                                                                                          "Upstairs, a room goes over the ground floor's rooms or floors.");
     const side = (k, inside) => {   // (inside: 0 = the room is on the wall's right, 1 = its left)
       const s = L.segs.get(k) || [L.wall, L.wall];
       s[inside] = L.wall; L.segs.set(k, s);
@@ -345,26 +372,29 @@
   function addWall(p, q) {
     const ks = segsOf(p, q);
     if (!ks.length) return "";
-    if (!ks.every(okSeg)) return "Walls go on flat ground at least 10 tiles from every edge (the clear part of the plan).";
+    if (!ks.every(okSeg)) return upMsg("Walls go on flat ground at least 10 tiles from every edge (the clear part of the plan).",
+                                       "Upstairs, walls go over the ground floor's walls, rooms or floors.");
     for (const k of ks) if (!L.segs.has(k)) L.segs.set(k, [L.wall, L.wall]);
     return "";
   }
   function addFloor([x0, y0, x1, y1]) {
     let skipped = 0;
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) okTile(x, y) ? L.tiles.set(x + "," + y, L.floor) : skipped++;
-    return skipped ? "Floor goes only on the clear part of the plan; the rest was left." : "";
+    return skipped ? upMsg("Floor goes only on the clear part of the plan; the rest was left.",
+                           "Upstairs, floor goes only over the ground floor's rooms or floors; the rest was left.") : "";
   }
   const ROOFS_MOST = 64;   // (lotwalls.ROOF_MOST)
   function addRoof([x0, y0, x1, y1]) {
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (!okTile(x, y)) return "A roof goes over flat ground at least 10 tiles from every edge (the clear part of the plan).";
-    const same = L.roofs.findIndex(r => r[0] === x0 && r[1] === y0 && r[2] === x1 && r[3] === y1);
-    if (same >= 0) { L.roofs[same] = [x0, y0, x1, y1, L.roofShape]; return ""; }
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (!okTile(x, y)) return upMsg("A roof goes over flat ground at least 10 tiles from every edge (the clear part of the plan).",
+                                                                                          "Upstairs, a roof goes over the ground floor's rooms or floors.");
+    const same = L.roofs.findIndex(r => r[0] === x0 && r[1] === y0 && r[2] === x1 && r[3] === y1 && r[5] === L.level);
+    if (same >= 0) { L.roofs[same] = [x0, y0, x1, y1, L.roofShape, L.level]; return ""; }
     if (L.roofs.length >= ROOFS_MOST) return `A lot can have up to ${ROOFS_MOST} roofs.`;
-    L.roofs.push([x0, y0, x1, y1, L.roofShape]);
+    L.roofs.push([x0, y0, x1, y1, L.roofShape, L.level]);   // (a roof sits on the storey it's drawn on)
     return "";
   }
   function erase([x0, y0, x1, y1]) {
-    L.roofs = L.roofs.filter(r => !(r[0] >= x0 && r[1] >= y0 && r[2] <= x1 && r[3] <= y1));
+    L.roofs = L.roofs.filter(r => r[5] !== L.level || !(r[0] >= x0 && r[1] >= y0 && r[2] <= x1 && r[3] <= y1));
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) L.tiles.delete(x + "," + y);
     for (const k of [...L.segs.keys()]) {
       const [x, y, o] = k.split(","), X = +x, Y = +y, X1 = X + (o === "h"), Y1 = Y + (o === "v");
@@ -372,7 +402,7 @@
     }
     return "";
   }
-  function regions() {   // ({tile: region}, the region that reaches the edge): tiles joined across sides with no wall
+  function regions(segs = L.segs) {   // ({tile: region}, the region that reaches the edge): tiles joined across sides with no wall
     const reg = new Map();
     let n = 0, outside = -1;
     for (let sx = 0; sx < L.w; sx++) for (let sy = 0; sy < L.d; sy++) {
@@ -383,7 +413,7 @@
         const [x, y] = todo.pop();
         if (x === 0 || y === 0 || x === L.w - 1 || y === L.d - 1) outside = id;
         for (const [nx, ny, wall] of [[x + 1, y, `${x + 1},${y},v`], [x - 1, y, `${x},${y},v`], [x, y + 1, `${x},${y + 1},h`], [x, y - 1, `${x},${y},h`]]) {
-          if (nx < 0 || ny < 0 || nx >= L.w || ny >= L.d || L.segs.has(wall) || reg.has(nx + "," + ny)) continue;
+          if (nx < 0 || ny < 0 || nx >= L.w || ny >= L.d || segs.has(wall) || reg.has(nx + "," + ny)) continue;
           reg.set(nx + "," + ny, id); todo.push([nx, ny]);
         }
       }
@@ -410,16 +440,23 @@
   }
   function counts() {
     let rooms = 0;
-    if (L.segs.size && L.w) { const {reg, outside} = regions(); rooms = new Set([...reg.values()].filter(r => r !== outside)).size; }
-    return {walls: L.segs.size, floors: L.tiles.size, rooms, roofs: L.roofs.length};
+    let walls = 0, floors = 0;
+    for (const u of L.up) {
+      walls += u.segs.size; floors += u.tiles.size;
+      if (u.segs.size && L.w) { const {reg, outside} = regions(u.segs); rooms += new Set([...reg.values()].filter(r => r !== outside)).size; }
+    }
+    return {walls, floors, rooms, roofs: L.roofs.length, storeys: L.up[1].segs.size || L.up[1].tiles.size || L.roofs.some(r => r[5]) ? 2 : 1};
   }
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  const builtText = n => [n.rooms ? plural(n.rooms, "room", "rooms") : "", n.walls ? plural(n.walls, "wall", "walls") : "",
+  const builtText = n => [n.storeys > 1 ? "2 storeys" : "", n.rooms ? plural(n.rooms, "room", "rooms") : "", n.walls ? plural(n.walls, "wall", "walls") : "",
                           n.floors ? plural(n.floors, "floor tile", "floor tiles") : "", n.roofs ? plural(n.roofs, "roof", "roofs") : ""].filter(Boolean).join(", ");
   function planOut() {
-    const walls = [...L.segs].map(([k, s]) => { const [x, y, o] = k.split(","), X = +x, Y = +y; return [...toLot(X, Y), ...toLot(X + (o === "h"), Y + (o === "v")), s[1], s[0]]; });
-    const floors = [...L.tiles].map(([k, g]) => { const [x, y] = k.split(",").map(Number); return [L.d - 1 - y, L.w - 1 - x, g]; });
-    const roofs = L.roofs.map(([x0, y0, x1, y1, s]) => [...toLot(x0, y0), ...toLot(x1 + 1, y1 + 1), s]);
+    const walls = [], floors = [], up = lev => lev ? [1] : [];   // (a last 1: on the storey above, r16 Q4)
+    L.up.forEach((u, lev) => {
+      for (const [k, s] of u.segs) { const [x, y, o] = k.split(","), X = +x, Y = +y; walls.push([...toLot(X, Y), ...toLot(X + (o === "h"), Y + (o === "v")), s[1], s[0], ...up(lev)]); }
+      for (const [k, g] of u.tiles) { const [x, y] = k.split(",").map(Number); floors.push([L.d - 1 - y, L.w - 1 - x, g, ...up(lev)]); }
+    });
+    const roofs = L.roofs.map(([x0, y0, x1, y1, s, lev]) => [...toLot(x0, y0), ...toLot(x1 + 1, y1 + 1), s, ...up(lev)]);
     return {walls, floors, roofs, roof: L.roofs.length ? L.roof : ""};
   }
   function down(e) {
@@ -441,6 +478,7 @@
   function up(e) {
     const d = L.drag;
     if (!d) return;
+    L.sup = null;
     L.drag = null; d.now = at(e);
     const before = save();
     if (d.tool === "move") return draw();
@@ -616,6 +654,7 @@
       if (ds.lmSize) { const [w, d] = ds.lmSize.split("x").map(Number); return choose(w, d); }
       if (ds.lmUndo) return undo(+ds.lmUndo);
       if (ds.lmTool) { L.tool = ds.lmTool; L.note = ""; return draw(); }
+      if (ds.lmLevel) { L.level = +ds.lmLevel; L.sup = null; L.note = ""; return draw(); }
       if (ds.lmStep) {
         const st = STEPS.find(x => x.key === ds.lmStep);
         L.step = st.key; L.note = "";
@@ -637,7 +676,7 @@
       }
       if (t.id === "lm3dShow") return show3d();
       if (t.id === "lm3dHide") return hide3d();
-      if (t.id === "lmClear") { const before = save(); L.segs = new Map(); L.tiles = new Map(); L.roofs = []; L.note = ""; return changed(before); }
+      if (t.id === "lmClear") { const before = save(); L.up = [newStorey(), newStorey()]; L.sup = null; L.roofs = []; L.note = ""; return changed(before); }
     });
     box.addEventListener("pointerdown", e => { if (e.target.id === "lmPlan") down(e); });
     box.addEventListener("pointermove", e => { if (L.drag) move(e); });
@@ -689,7 +728,7 @@
     if (L.open) close();
     Object.assign(L, {open: true, hood: opts.hood || (typeof current !== "undefined" ? current : "") || "", start: null, sizes: [], made: [], kind: "home", w: 0, d: 0,
                       name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "",
-                      wall: "", floor: "", loaded: false, ground: new Set(), tool: "room", segs: new Map(), tiles: new Map(),
+                      wall: "", floor: "", loaded: false, ground: new Set(), tool: "room", level: 0, up: [newStorey(), newStorey()], sup: null,
                       roof: "", roofShape: "gable", roofs: [],
                       hist: [], fut: [], drag: null, note: ""});
     Object.assign(G, {img: null, name: "", picks: null});
