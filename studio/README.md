@@ -76,7 +76,11 @@ Create parts) fill the window.
   `<data>/studio/models/triposr`, hashed once (`SHAPE_MODEL`); the page frames the cut-out photo to 0.85 on mid grey at
   512, runs it on WebGPU, samples its planes itself (bilinear, align_corners false, radius 0.87) and the decoder on
   WASM, turning the model's front (+x) to the game's (+y). Trial on the RTX 4070: 4.4 s from click to shape.
-  `SHAPE_MODEL_URL` is empty until the owner answers where it's hosted (asked 16 Dec).
+  `SHAPE_MODEL_URL` is the tracker's GitHub pre-release models-2 (the owner's choice, 16 Dec; its notes credit TripoSR,
+  MIT, DINO, Apache-2.0, and ONNX Runtime Web, MIT, with the three licence files beside them). `decor_model_get`
+  (POST `/api/studio/decor/model/get`, on the player's click after the panel names the model, 514 MB, its source and
+  licences) fetches only the files not here and matching, each through `online.fetch_model` (GitHub only, size and
+  SHA-256 checked, a .part file renamed only when right); the panel follows `model.job` from `decor.json`.
 - **Tables from sizes, stage 5** (Phase 6, 16 Dec; `studio/measured.py`, `web/maker.js`'s "Tables from sizes"):
   `measured.make` copies a game table's whole object group (`KINDS`: "Table - End - Octagonal" and "Table - Coffee
   End - Value 1" from Base's objects.package) into a group of its own (0x7F + CRC-24, `free_group`), the OBJD with a
@@ -156,7 +160,7 @@ Create parts) fill the window.
   judges. Rooms out of reach (`lot_reach`, research r21): areas are (level, room) from array 9 (4 u16 a tile, one a
   quarter), joined by doors, archways, gates and secret bookcases (their tile and the ones before and behind it along
   their yaw: 0: -y, 90: +x, 180: +y, 270: -x; 1,915 doors on the Legacy copy's lots agree), "Connected Arch" markers
-  and step-over helpers (their tile and the four round it), modular stairs (from each Portal A down its steps, a
+  (their tile and the four round it; step-over helpers join nothing, r21), modular stairs (from each Portal A down its steps, a
   quarter tile and 0.1875 m apart, to the floors past each end) and one-piece stairs (their base's rooms to every
   room a storey up within 5 tiles). The walk starts at the Portal - Pedestrian and the ground's room 0. Rooms count
   only with a floor in most of their tiles, 2 tiles or more, and things Sims use (`LOT_REACH_NO_USE`; held things

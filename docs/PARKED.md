@@ -28,6 +28,11 @@ Everything waiting here went out in 7.84 to 7.99 (16 Dec 2026).
   extra; switched off with Put in the lot bin until its sitting)
 - From a room scan: pick several rooms of one home at once and they're put together; doors two rooms share come in
   once, and tiny gaps a phone takes for openings stay wall. Tried on 13 real scans. (Phase 6 extra)
+- Decor from a photo: the photo-to-3D model (TripoSR, MIT) can now be got from the decor panel, 514 MB once from the
+  tracker's own GitHub, to shape things that aren't round on your graphics card. (Phase 6 stage 6; made decor still
+  waits for its sitting)
+- Sims2Pack for made items offers only kinds already switched on for your own game, and says that on the Legacy
+  Collection the Clean Installer needs the Body Shop Installer for Legacy run once first. (Phase 6 extra)
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

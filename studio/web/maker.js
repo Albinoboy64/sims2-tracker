@@ -200,7 +200,7 @@
           + `${r.made ? ` <span class="hint">${esc(when(r.made))}</span>` : ""}${r.state === "saved" ? "" : ` <span class="hint">(not saved properly: Undo takes it out)</span>`}`
           + ` <button type="button" class="btn small" data-mk-undo="${k.key}:${i}" title="Takes it out of the game; nothing is deleted"${M.busy ? " disabled" : ""}>Undo</button>`
           + (k.key === "recolours" ? ` <button type="button" class="btn small" data-mk-share="${i}" title="One file to send to a friend with the tracker">Share</button>` : "")
-          + ((k.key === "recolours" || k.key === "sims") && r.state === "saved" ? ` <button type="button" class="btn small" data-mk-pack="${k.key}:${i}" title="The game's own file, for a friend without the tracker"${M.busy ? " disabled" : ""}>Sims2Pack</button>` : "") + `</li>`).join("")}</ul>`).join("")
+          + ((k.key === "recolours" && r.pack || k.key === "sims") && r.state === "saved" ? ` <button type="button" class="btn small" data-mk-pack="${k.key}:${i}" title="The game's own file, for a friend without the tracker"${M.busy ? " disabled" : ""}>Sims2Pack</button>` : "") + `</li>`).join("")}</ul>`).join("")
         : say("Nothing yet. What you put in the game is listed here, with Undo for each."))
       + sharedList()
       + `<div aria-live="polite">${M.msg}</div></div>`;
@@ -854,6 +854,7 @@
       const a = Object.assign(document.createElement("a"), {href: `/api/studio/share/file?token=${got.token}`, download: got.name});
       document.body.appendChild(a); a.click(); a.remove();
       M.msg = say(`Saved “${got.name}” to your downloads, for a friend to install with the Clean Installer.`
+        + " On the Legacy Collection, the Clean Installer can put files in the wrong folder until the Body Shop Installer for Legacy Collection (Mod The Sims, 690428) has been run once."
         + (got.files.length > 1 ? ` It holds ${got.files.length} files: what it needs that the tracker made is in it too.` : "")
         + (got.needs.length ? ` It also uses custom content from your Downloads folder that isn't in it: ${got.needs.slice(0, 5).join(", ")}${got.needs.length > 5 ? ` and ${got.needs.length - 5} more` : ""}. Your friend needs that as well.` : ""));
     }
@@ -1124,6 +1125,30 @@
     if (got.error) M.dc.err = got.error; else M.dc.info = got;
     draw();
   }
+  // (the optional model) fetched on the player's click; followed until it's here, then offered as a way to shape
+  let modelTimer = 0;
+  async function decorModelGet() {
+    const D = M.dc;
+    let got;
+    try { got = await api("/api/studio/decor/model/get", {}); } catch (e) { got = {error: `Couldn't start the download: ${why(e)}. Try again.`}; }
+    if (!M.open || M.dc !== D) return;
+    if (got.error) { D.info.model.job = {state: "error", error: got.error}; return draw(); }
+    D.info.model.job = got.job;
+    draw();
+    decorModelFollow(D);
+  }
+  async function decorModelFollow(D) {
+    clearTimeout(modelTimer);
+    if (D.info.model.job?.state !== "running") return;
+    modelTimer = setTimeout(async () => {
+      let got;
+      try { got = await api(`/api/studio/decor.json?hood=${encodeURIComponent(M.hood)}`); } catch (e) { got = null; }
+      if (!M.open || M.dc !== D || !got || got.error) return;
+      D.info.model = got.model;
+      draw();
+      decorModelFollow(D);
+    }, 1500);
+  }
   function decorForm() {
     const D = M.dc, I = D?.info;
     if (!D || (!I && !D.err)) return `<div class="mk-decor">${progHtml(null, "Starting")}</div>`;
@@ -1139,7 +1164,11 @@
         + `<p class="hint" id="mkDcPhotoSay">${D.closed ? "Outline done. Pick how to shape it below." : D.outline.length < 3 ? "Click round the edge of the thing, then click the first point again to close it."
           : "Keep clicking round its edge; click the first point again to close it."}</p>` : "")
       + `<label class="sc-field"><span>Shape</span><select data-dc="way"><option value="turned"${D.way === "turned" ? " selected" : ""}>Turned from the outline (round things)</option>${model}</select></label>`
-      + (I.model.here ? "" : `<p class="hint">${I.model.offered ? `The photo-to-3D model (${I.model.mb} MB, runs on your graphics card) can shape things that aren't round.` : "The photo-to-3D model isn't offered yet, so shapes are turned from the outline."}</p>`)
+      + (I.model.here ? "" : !I.model.offered ? say("The photo-to-3D model isn't offered yet, so shapes are turned from the outline.")
+        : `<div id="mkDcModelBox">${say(`A photo-to-3D model can shape things that aren't round: TripoSR (Stability AI and Tripo AI, MIT licence), with the DINO picture reader inside it (Apache 2.0) and ONNX Runtime Web (Microsoft, MIT) to run it on your graphics card. ${I.model.mb} MB, from the tracker's own GitHub (release models-2), once; it stays on this PC.`)}`
+          + (I.model.job?.state === "running" ? progHtml(Math.round((I.model.job.progress || 0) * 100), "Downloading the photo-to-3D model")
+            : `<p><button type="button" class="btn small" id="mkDcModel" title="Downloads the model once, about ${I.model.mb} MB">Get the model</button></p>`)
+          + (I.model.job?.state === "error" ? errP(I.model.job.error) : "") + `</div>`)
       + num("height", "Height (cm)", I.height) + num("turn", "Turn (degrees)", [-360, 360], 15) + num("detail", "Detail (triangles)", I.detail, 100) + num("smooth", "Smoothing", [0, 3])
       + `<label class="sc-field"><span>Price (§)</span><input type="number" data-dc="price" min="${I.price[0]}" max="${I.price[1]}" step="1" value="${D.price}"></label>`
       + `<label class="sc-field"><span>Name</span><input type="text" data-dc="name" maxlength="40" value="${esc(D.name)}" placeholder="Painted jug"></label>`
@@ -1361,6 +1390,7 @@
       const D = M.dc;
       if (t.id === "mkDcClear") { Object.assign(D, {outline: [], closed: false, mask: null, grid: null, shape: null, check: null, msg: ""}); return draw(); }
       if (t.id === "mkDcShape") return decorShape();
+      if (t.id === "mkDcModel") return decorModelGet();
       if (t.id === "mkDcCheck") return decorSend("check");
       if (t.id === "mkDcPut") return decorSend("put");
     });

@@ -318,7 +318,7 @@
       + `<div class="lm-go"><button type="button" class="btn small" id="lmCheck"${L.busy || !L.w ? " disabled" : ""}>Check</button>`
       + `<button type="button" class="btn small primary" id="lmPut" title="Saves it into the game's lot bin; the game must be closed"${L.busy || !L.w || !ready ? " disabled" : ""}>Put in the lot bin…</button></div>`
       + `<h4>A family for it</h4><div id="lmFam">${familyBox(ready)}</div>`
-      + `<h4>For another player</h4>${say("A Sims2Pack they install with the Clean Installer. Lots made by the tracker hold no Sims.")}`
+      + `<h4>For another player</h4>${say("A Sims2Pack they install with the Clean Installer. Lots made by the tracker hold no Sims. On the Legacy Collection, the Clean Installer can put files in the wrong folder until the Body Shop Installer for Legacy Collection (Mod The Sims, 690428) has been run once.")}`
       + `<p><button type="button" class="btn small" id="lmPack" title="Saves the lot as a Sims2Pack to your downloads"${L.busy || !L.w || !ready ? " disabled" : ""}>Save as a Sims2Pack</button></p>`
       + `</aside></div>`;
   }

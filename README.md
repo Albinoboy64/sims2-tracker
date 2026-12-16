@@ -1313,8 +1313,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 - **Decor from a photo in Make for the game** is a copy of the game's Vase
   Collection, shaped from your photo and wearing it. Round things work best
   without the photo-to-3D model: the outline is spun round, so a handle or spout
-  becomes a ring. The photo-to-3D model isn't offered for download yet. Where it is
-  on the PC, it needs a graphics card that Edge can use (WebGPU), and the back of
+  becomes a ring. The photo-to-3D model (514 MB, got once from the decor panel)
+  needs a graphics card that Edge can use (WebGPU), and the back of
   the shape is its guess. The back of the picture is the front mirrored. Made
   decor waits for a test in the game before it can go in.
 

@@ -2164,8 +2164,8 @@ LOT_CHECK_CRASHES = 200   # (newest crash reports read)
 #   tile and 0.1875 m apart, to the lowest (an End stands on the floor below), joining the tiles past each end;
 # - one-piece stairs (stair*, most parts without a record): the base's rooms to every room a storey up within 5 tiles,
 #   which errs towards reachable.
-# - "Route - Step Over" helpers (stepoverobject): their tile and the four round it (r21 left them open; it errs
-#   towards reachable).
+# "Route - Step Over" helpers are left out: the engine puts one on a thing Sims may walk over (a garden spotlight),
+# within its own tile, and it joins no rooms (r21, settled 16 Dec).
 # The walk starts at the arrival point ("Portal - Pedestrian") and the ground floor's room 0. Pools and elevators
 # (and a portal with no step under it) aren't followed, so a lot with them and a shut room isn't judged; with none
 # shut it is, since a crossing not followed can only make rooms look shut. Only rooms with a floor laid
@@ -2252,7 +2252,7 @@ def lot_reach(pkg, recs):
             dx, dy = face[yaw]
             for k in (1, -1):   # (both ways: a secret bookcase faces into its own room, with the way through behind it)
                 join(lv, tile_rooms(lv, tx, ty), lv, tile_rooms(lv, tx + k * dx, ty + k * dy))
-        elif "Connected Arch" in objt or "Connect Arch" in objt or model == "stepoverobject":   # (and a step over a low wall)
+        elif "Connected Arch" in objt or "Connect Arch" in objt:
             for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
                 join(lv, tile_rooms(lv, tx, ty), lv, tile_rooms(lv, tx + dx, ty + dy))
         elif objt.endswith("Portal - Pedestrian"):
@@ -9119,7 +9119,7 @@ def recolours_in_game(h, sc, hood_key):
         return {"recolours": [], "error": str(e)}
     except Bad:
         return {"recolours": []}
-    out = [{"file": r["file"], "what": r.get("what"), "made": r.get("made"), "state": r["state"], "kind": r["kind"]}
+    out = [{"file": r["file"], "what": r.get("what"), "made": r.get("made"), "state": r["state"], "kind": r["kind"], "pack": _made_switched_on(r)}
            for r in m["made"] if r.get("kind") in MADE_KINDS and r.get("place", "downloads") == "downloads" and not r.get("undone")
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.folder, r["file"])))]
     return {"recolours": out}
@@ -10741,42 +10741,87 @@ def tables_put(h, sc, body):
 # optional photo-to-3D model (TripoSR, MIT; cgb/triposr-onnx-webgpu's export, its picture half with 8-bit weights) runs
 # in the page on the graphics card with ONNX Runtime Web's WebGPU build (MIT, 1.31.1 as vendor/onnx), fetched with it
 # rather than shipped (its .wasm, the asyncify build its WebGPU part loads, is 29 MB). Trial 16 Dec on this PC's RTX 4070: loaded in 2.6 s, a photo read in 1.0 s,
-# its 64-point grid in 1.1 s. Kept in <data>/studio/models/triposr. Where it's fetched from waits for the owner (asked
-# 16 Dec): until then SHAPE_MODEL_URL is empty and the page offers the turned shape only, unless the files are there.
+# its 64-point grid in 1.1 s. Kept in <data>/studio/models/triposr, fetched on the player's click (the panel names the
+# model, its size, where it comes from and the licences first) from the tracker's own GitHub pre-release models-2
+# (the owner's choice, 16 Dec; published by the plan chat with the three licence files and credits), each file's size
+# and SHA-256 checked as online.fetch_model checks Find online's model.
 SHAPE_MODEL = [{"name": "triplane_q8.onnx", "size": 885712, "sha256": "7721f5a45e79e02de8c6e909c21fb8e922fd0b594038a8fc1cfefa42c79ad6d5"},
                {"name": "triplane_q8.onnx.data", "size": 483785728, "sha256": "50bf9b1c1218dc2c7fb6051d0d2cb7a48a1c5f75cc86e67a9d0e09a931298e35"},
                {"name": "decoder.onnx", "size": 173796, "sha256": "6ff43581f1d2b46aa61764c2729a8d33985b51cb6c8088cf36ffee3fd70355eb"},
                {"name": "ort.webgpu.min.mjs", "size": 70742, "sha256": "329cd956772397a1aedd668e911195d39afefb182f6fc14aafa4f08ac8d8f379"},
                {"name": "ort-wasm-simd-threaded.asyncify.mjs", "size": 53457, "sha256": "59cf781530e1a16df2a291d78798e3ec1152467edaec402d6f9599d85047c302"},
                {"name": "ort-wasm-simd-threaded.asyncify.wasm", "size": 28747738, "sha256": "ca319e9539cd0f1e291cf56074760121eaf39650f5dbf84b6e52c07f4b2944ec"}]
-SHAPE_MODEL_URL = ""
+SHAPE_MODEL_URL = "https://github.com/Albinoboy64/sims2-tracker/releases/download/models-2/"
 _shape_model_seen = {}   # path -> (size, mtime) of a file whose hash matched
+_shape_job = {"state": "idle"}
 
 
 def _shape_model_path(h, name):
     return os.path.join(_scenes(h).root, "models", "triposr", name)
 
 
-def shape_model_here(h):
-    """Every file of the photo-to-3D model here and matching (each hashed once while its size and time stay)."""
-    for m in SHAPE_MODEL:
-        path = _shape_model_path(h, m["name"])
-        try:
-            st = os.stat(path)
-        except OSError:
-            return False
-        if st.st_size != m["size"]:
-            return False
-        if _shape_model_seen.get(path) == (st.st_size, st.st_mtime_ns):
-            continue
-        sha = hashlib.sha256()
-        with open(path, "rb") as f:
-            for b in iter(lambda: f.read(1 << 22), b""):
-                sha.update(b)
-        if sha.hexdigest() != m["sha256"]:
-            return False
-        _shape_model_seen[path] = (st.st_size, st.st_mtime_ns)
+def _shape_file_ok(path, m):
+    """One of the model's files here and matching (hashed once while its size and time stay)."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return False
+    if st.st_size != m["size"]:
+        return False
+    if _shape_model_seen.get(path) == (st.st_size, st.st_mtime_ns):
+        return True
+    sha = hashlib.sha256()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 22), b""):
+            sha.update(b)
+    if sha.hexdigest() != m["sha256"]:
+        return False
+    _shape_model_seen[path] = (st.st_size, st.st_mtime_ns)
     return True
+
+
+def shape_model_here(h):
+    """Every file of the photo-to-3D model here and matching."""
+    return all(_shape_file_ok(_shape_model_path(h, m["name"]), m) for m in SHAPE_MODEL)
+
+
+def decor_model_get(h):
+    """(the player's click, after the panel's words on it) Fetches the photo-to-3D model's files that aren't here and
+    matching, in the background, from SHAPE_MODEL_URL; the panel follows "job"."""
+    from studio import online
+    import savebackup
+    if not SHAPE_MODEL_URL:
+        return {"error": "The photo-to-3D model isn't offered yet."}
+    with _lock:
+        if _shape_job.get("state") == "running":
+            return {"job": dict(_shape_job)}
+        if shape_model_here(h):
+            return {"job": {"state": "done"}}
+        want = [m for m in SHAPE_MODEL if not _shape_file_ok(_shape_model_path(h, m["name"]), m)]
+        try:
+            savebackup.check_space(os.path.dirname(os.path.dirname(_shape_model_path(h, "x"))), sum(m["size"] for m in want), "the photo-to-3D model")
+        except ValueError as e:
+            return {"error": str(e)}
+        _shape_job.clear()
+        _shape_job.update(state="running", progress=0.0, error="")
+    total, done = sum(m["size"] for m in want), [0]
+
+    def run():
+        try:
+            for m in want:
+                online.fetch_model(dict(m, url=SHAPE_MODEL_URL + m["name"]), _shape_model_path(h, m["name"]),
+                                   progress=lambda p, m=m: _shape_job.update(progress=round((done[0] + p * m["size"]) / total, 3)))
+                done[0] += m["size"]
+            _shape_job.update(state="done", progress=1.0)
+        except ValueError as e:
+            _shape_job.update(state="error", error=str(e).replace("picture-matching", "photo-to-3D"))
+        except OSError:
+            _shape_job.update(state="error", error="GitHub couldn't be reached. Check the internet connection and try again.")
+        except Exception:  # noqa: BLE001
+            log.exception("Studio: getting the photo-to-3D model failed")
+            _shape_job.update(state="error", error="Something went wrong. The details are in tracker.log.")
+    threading.Thread(target=run, name="shape-model", daemon=True).start()
+    return {"job": dict(_shape_job)}
 
 
 def _decor_asked(body, saving):
@@ -10813,11 +10858,11 @@ def _decor_shape(body):
 
 
 def decor_info(h, sc, qs):
-    """What decor from a photo takes: {height, detail, price, tested, model: {"here", "offered", "mb"}}."""
+    """What decor from a photo takes: {height, detail, price, tested, model: {"here", "offered", "mb", "job"}}."""
     from studio import measured, photoshape
     here = shape_model_here(h)
     return {"height": list(photoshape.HEIGHT), "detail": list(photoshape.BUDGET), "width": [2, 100], "price": list(measured.PRICE),
-            "tested": MEASURED_IN_GAME, "model": {"here": here, "offered": bool(SHAPE_MODEL_URL),
+            "tested": MEASURED_IN_GAME, "model": {"here": here, "offered": bool(SHAPE_MODEL_URL), "job": dict(_shape_job),
                                                   "mb": round(sum(m["size"] for m in SHAPE_MODEL) / 1e6)}}
 
 
@@ -11531,6 +11576,20 @@ RECOLOUR_PACK_TYPES = {"hair": "Hairtone", "top": "Top", "bottom": "Bottom", "ou
 MADE_PACK_MOST = 50
 
 
+def _made_switched_on(rec):
+    """Whether a made record's kind is switched on for the player's own game, so it may go to another player's in a
+    Sims2Pack too (a friend's game takes it with no tracker to check or undo it). Saved Sims are always on; what they
+    wear that's still off is never written into them."""
+    kind = rec.get("kind")
+    if rec.get("place") == "savedsims":
+        return True
+    if kind == "makeup" and str(rec.get("what") or "").startswith("the face details"):
+        return DETAILS_IN_GAME and MAKEUP_IN_GAME
+    return {"recolour": True, "furniture": FURNITURE_IN_GAME, "makeup": MAKEUP_IN_GAME, "eyes": EYES_IN_GAME,
+            "skin": SKINS_IN_GAME, "hairstyle": HAIRSTYLES_IN_GAME, "covering": COVERINGS_IN_GAME,
+            "table": MEASURED_IN_GAME, "decor": MEASURED_IN_GAME}.get(kind, False)
+
+
 def _made_pack_type(rec, raw):
     """The packager's type text for one made file."""
     import dbpf
@@ -11587,6 +11646,9 @@ def made_sims2pack(h, sc, body):
         rec = live.get(key)
         if rec is None:
             return {"error": "Couldn't %s: “%s” isn't one the tracker made and still has in the game." % (doing, key[1])}
+        if not _made_switched_on(rec):
+            return {"error": "Couldn't %s: “%s” is a kind still waiting for its test in the game, so it can't go to "
+                             "another player's game yet." % (doing, key[1])}
         path = os.path.join(made.saved_sims if key[0] == "savedsims" else made.folder, key[1])
         try:
             with open(path, "rb") as f:
@@ -12337,6 +12399,10 @@ def handle_post(h, path, body):
             if body:
                 raise Bad("bad request")
             return h._send(200, online_try_clear(h))
+        if path == "/api/studio/decor/model/get":   # (the player's click: the photo-to-3D model from the tracker's GitHub)
+            if body:
+                raise Bad("bad request")
+            return h._send(200, decor_model_get(h))
         if path == "/api/studio/online/model/get":   # (the player's click: the model from the tracker's GitHub release)
             if body:
                 raise Bad("bad request")
@@ -12613,7 +12679,7 @@ GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/a
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file",
               "/api/studio/edit/list", "/api/studio/edit/project", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/pictures", "/api/studio/edit/file", "/api/studio/edit/sim",
               "/api/studio/share/file", "/api/studio/share/made"]
-POST_ROUTES = ["/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/tables/check", "/api/studio/tables/put", "/api/studio/decor/shape", "/api/studio/decor/check", "/api/studio/decor/put", "/api/studio/lots/preview", "/api/studio/lots/view", "/api/studio/lots/check", "/api/studio/lots/keep", "/api/studio/lots/sims2pack", "/api/studio/lots/area", "/api/studio/lots/building", "/api/studio/lots/colours", "/api/studio/lots/scan", "/api/studio/made/sims2pack", "/api/studio/lots/plan", "/api/studio/lots/forget", "/api/studio/lots/unforget", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/lots/family", "/api/studio/lots/family/undo", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
+POST_ROUTES = ["/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/decor/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/tables/check", "/api/studio/tables/put", "/api/studio/decor/shape", "/api/studio/decor/check", "/api/studio/decor/put", "/api/studio/lots/preview", "/api/studio/lots/view", "/api/studio/lots/check", "/api/studio/lots/keep", "/api/studio/lots/sims2pack", "/api/studio/lots/area", "/api/studio/lots/building", "/api/studio/lots/colours", "/api/studio/lots/scan", "/api/studio/made/sims2pack", "/api/studio/lots/plan", "/api/studio/lots/forget", "/api/studio/lots/unforget", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/lots/family", "/api/studio/lots/family/undo", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete",
                "/api/studio/edit/save", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/picture", "/api/studio/edit/mv", "/api/studio/edit/out", "/api/studio/edit/delete", "/api/studio/edit/restore", "/api/studio/edit/offpage", "/api/studio/edit/onpage",
                "/api/studio/share/plan", "/api/studio/share/make", "/api/studio/share/upload", "/api/studio/share/read", "/api/studio/share/add",

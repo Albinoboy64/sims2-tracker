@@ -4147,7 +4147,9 @@ class StudioRoutes(TempCase):
     def test_made_sims2pack(self):
         """(Phase 6 extra) made items and saved Sims as one Sims2Pack: each as the tracker recorded it, with the
         packager's type text; a tracker-made file a Sim needs goes in too, other Downloads content is only named; a file
-        changed since, or undone, or not the tracker's, is refused; nothing in the game changes; bad requests refused."""
+        changed since, or undone, or not the tracker's, is refused, and so is a kind still switched off for the player's
+        own game (walls, tables, face details: another player's game would take it with no tracker to undo it), and the
+        made list offers it only when on; nothing in the game changes; bad requests refused."""
         import hashlib as hl
         import json as js
         import sims2pack
@@ -4173,6 +4175,8 @@ class StudioRoutes(TempCase):
         put("downloads", "Sims 2 Tracker Moved.package", pkg(3), kind="decor", what="the decor “Moved”")
         with open(os.path.join(made.folder, "Sims 2 Tracker Moved.package"), "ab") as f:
             f.write(b"!")
+        put("downloads", "Sims 2 Tracker Marks.package", pkg(5), kind="makeup", what="the face details “Marks”")
+        put("downloads", "Sims 2 Tracker Rose.package", pkg(6), kind="makeup", what="the blush colour “Rose”")
         put("savedsims", "Anna Photo.package", pkg(4), what="the saved Sim “Anna”",
             needs_downloads=[[1, 2, 3, "Sims 2 Tracker made\\Sims 2 Tracker Blue hair.package"], [1, 2, 4, "Hair by Someone.package"]])
         with open(os.path.join(made.home, dbpf_write.MANIFEST), "w", encoding="utf-8") as f:
@@ -4186,7 +4190,16 @@ class StudioRoutes(TempCase):
             with open(path, "wb") as f:
                 f.write(raw)
             return sims2pack.read(path)
-        with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", made)):
+        place = mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", made))
+        with place, mock.patch.object(studio, "COVERINGS_IN_GAME", False), mock.patch.object(studio, "MEASURED_IN_GAME", False), \
+                mock.patch.object(studio, "DETAILS_IN_GAME", False):
+            for f in ("Sims 2 Tracker Cream wall.package", "Sims 2 Tracker Moved.package", "Sims 2 Tracker Marks.package"):
+                self.assertIn("still waiting for its test in the game", self.req("POST", "/api/studio/made/sims2pack", dict(ask, sims=[], files=[f]))[1]["error"])
+            self.assertNotIn("error", self.req("POST", "/api/studio/made/sims2pack", dict(ask, sims=[], files=["Sims 2 Tracker Rose.package"]))[1])
+            listed = {r["file"]: r["pack"] for r in self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]}
+            self.assertEqual(listed, {"Sims 2 Tracker Cream wall.package": False, "Sims 2 Tracker Blue hair.package": True, "Sims 2 Tracker Moved.package": False,
+                                      "Sims 2 Tracker Marks.package": False, "Sims 2 Tracker Rose.package": True}, "offered only when on")
+        with place, mock.patch.object(studio, "COVERINGS_IN_GAME", True), mock.patch.object(studio, "MEASURED_IN_GAME", True):
             got = self.req("POST", "/api/studio/made/sims2pack", ask)[1]
             self.assertNotIn("error", got)
             self.assertEqual((got["name"], got["needs"]), ("saved Sim Anna.Sims2Pack", ["Hair by Someone.package"]), got)
@@ -4204,8 +4217,8 @@ class StudioRoutes(TempCase):
             for bad in ({"files": "x"}, {"sims": []}, {"files": ["../x.package"]}, {"files": ["x.txt"]}, {"sims": ["a.package"] * 2},
                         {"sims": ["a%d.package" % i for i in range(51)]}, {"hood": 1}):
                 self.assertEqual(self.req("POST", "/api/studio/made/sims2pack", dict(ask, **bad))[0], 400, bad)
-        self.assertEqual(sorted(os.listdir(made.folder)), ["Sims 2 Tracker Blue hair.package", "Sims 2 Tracker Cream wall.package",
-                                                           "Sims 2 Tracker Moved.package", "Sims 2 Tracker Old.package"])
+        self.assertEqual(sorted(os.listdir(made.folder)), ["Sims 2 Tracker Blue hair.package", "Sims 2 Tracker Cream wall.package", "Sims 2 Tracker Marks.package",
+                                                           "Sims 2 Tracker Moved.package", "Sims 2 Tracker Old.package", "Sims 2 Tracker Rose.package"])
 
     def test_lot_maker_room_routes(self):
         """(Phase 6 stage 2b) a lot with one room: placed on flat ground in the middle, walls and floor only from the
@@ -4339,7 +4352,7 @@ class StudioRoutes(TempCase):
                 mock.patch.object(studio, "_game_running", lambda: False):
             info = self.req("GET", "/api/studio/decor.json?hood=x")[1]
             self.assertEqual((info["height"], info["detail"], info["tested"]), ([5, 200], [200, 2000], False))
-            self.assertEqual((info["model"]["here"], info["model"]["offered"]), (False, False), "no model, and none offered yet")
+            self.assertEqual((info["model"]["here"], info["model"]["offered"]), (False, True), "no model here, and offered (models-2)")
             self.assertEqual(self.req("GET", "/api/studio/decor/model?file=decoder.onnx")[0], 404)
             got = self.req("POST", "/api/studio/decor/shape", ask)[1]
             self.assertEqual((got["height"], got["across"]), (45, [30, 30]), got.get("error"))
@@ -4390,6 +4403,66 @@ class StudioRoutes(TempCase):
             st, body = self.req("GET", "/api/studio/decor/model?file=decoder.onnx")[:2]
             self.assertEqual((st, body), (200, b"deco"))
             self.assertEqual(self.req("GET", "/api/studio/decor/model?file=..%5Ctracker.db")[0], 404)
+
+    def test_photo_to_3d_model_download(self):
+        """(Phase 6 stage 6) The photo-to-3D model from the tracker's GitHub pre-release models-2, pinned: its six files
+        by name, size and SHA-256 (as the plan chat checked them on the release, 16 Dec), 514 MB in all, each URL one
+        online.fetch_model trusts. On the player's click only the files not here and matching are fetched, each
+        checked; a wrong one isn't kept; a request with a body is refused; with no URL nothing is fetched."""
+        import hashlib
+        from studio import online
+        base = "https://github.com/Albinoboy64/sims2-tracker/releases/download/models-2/"
+        self.assertEqual(studio.SHAPE_MODEL_URL, base)
+        self.assertEqual([(m["name"], m["size"], m["sha256"]) for m in studio.SHAPE_MODEL], [
+            ("triplane_q8.onnx", 885712, "7721f5a45e79e02de8c6e909c21fb8e922fd0b594038a8fc1cfefa42c79ad6d5"),
+            ("triplane_q8.onnx.data", 483785728, "50bf9b1c1218dc2c7fb6051d0d2cb7a48a1c5f75cc86e67a9d0e09a931298e35"),
+            ("decoder.onnx", 173796, "6ff43581f1d2b46aa61764c2729a8d33985b51cb6c8088cf36ffee3fd70355eb"),
+            ("ort.webgpu.min.mjs", 70742, "329cd956772397a1aedd668e911195d39afefb182f6fc14aafa4f08ac8d8f379"),
+            ("ort-wasm-simd-threaded.asyncify.mjs", 53457, "59cf781530e1a16df2a291d78798e3ec1152467edaec402d6f9599d85047c302"),
+            ("ort-wasm-simd-threaded.asyncify.wasm", 28747738, "ca319e9539cd0f1e291cf56074760121eaf39650f5dbf84b6e52c07f4b2944ec")])
+        self.assertTrue(all(online.model_trusted(base + m["name"]) for m in studio.SHAPE_MODEL))
+        info = self.req("GET", "/api/studio/decor.json?hood=x")[1]["model"]
+        self.assertEqual((info["offered"], info["mb"], info["job"]["state"]), (True, 514, "idle"))
+        root = os.path.join(self.data, "studio", "models", "triposr")
+        os.makedirs(root, exist_ok=True)
+        body = {m: m.encode()[:4] for m in ("triplane_q8.onnx", "decoder.onnx")}
+        fake = [dict(name=n, size=4, sha256=hashlib.sha256(b).hexdigest()) for n, b in body.items()]
+        with open(os.path.join(root, "decoder.onnx"), "wb") as f:
+            f.write(body["decoder.onnx"])   # (already here and right: not fetched again)
+        asked = []
+
+        class Reply(io.BytesIO):
+            def __init__(self, url, raw):
+                super().__init__(raw)
+                self.url = url
+
+            def geturl(self):
+                return self.url
+
+        def opener(url):
+            asked.append(url)
+            return Reply(url, serve.get(url.rsplit("/", 1)[1], b"????"))
+        serve = dict(body)
+        wait = lambda: [time.sleep(0.02) for _ in range(500) if studio._shape_job.get("state") == "running"]
+        with mock.patch.object(studio, "SHAPE_MODEL", fake), mock.patch.object(online, "_open_model", opener), \
+                mock.patch.dict(studio._shape_job, {"state": "idle"}, clear=True):
+            self.assertEqual(self.req("POST", "/api/studio/decor/model/get", {"x": 1})[0], 400)
+            serve["triplane_q8.onnx"] = b"bad!"
+            self.assertEqual(self.req("POST", "/api/studio/decor/model/get", {})[1]["job"]["state"], "running")
+            wait()
+            self.assertEqual((studio._shape_job["state"], asked), ("error", [base + "triplane_q8.onnx"]))
+            self.assertIn("damaged or changed", studio._shape_job["error"])
+            self.assertFalse(os.path.exists(os.path.join(root, "triplane_q8.onnx")), "a wrong file isn't kept")
+            serve["triplane_q8.onnx"] = body["triplane_q8.onnx"]
+            self.req("POST", "/api/studio/decor/model/get", {})
+            wait()
+            self.assertEqual(studio._shape_job["state"], "done")
+            got = self.req("GET", "/api/studio/decor.json?hood=x")[1]["model"]
+            self.assertEqual((got["here"], got["job"]["state"]), (True, "done"))
+            self.assertEqual(self.req("POST", "/api/studio/decor/model/get", {})[1], {"job": {"state": "done"}})
+            self.assertEqual(asked, [base + "triplane_q8.onnx"] * 2, "only what wasn't here, never twice")
+            with mock.patch.object(studio, "SHAPE_MODEL_URL", ""):
+                self.assertIn("isn't offered yet", self.req("POST", "/api/studio/decor/model/get", {})[1]["error"])
 
     def test_lot_maker_building_routes(self):
         """(Phase 6 stage 7) From a real building: the buildings near a typed place (the map service only asked then,

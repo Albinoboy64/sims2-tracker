@@ -1362,8 +1362,9 @@
       const reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
       window.fetch = (u, o, ...a) => {
         const url = String(u);
-        if (url.startsWith("/api/studio/recolours?")) return reply({recolours: [{file: "Sims 2 Tracker Cream wall.package", what: "the wall “Cream”", state: "saved", kind: "covering"},
-                                                                          {file: "Sims 2 Tracker Bad.package", what: "the table “Bad”", state: "damaged", kind: "table"}]});
+        if (url.startsWith("/api/studio/recolours?")) return reply({recolours: [{file: "Sims 2 Tracker Cream wall.package", what: "the wall “Cream”", state: "saved", kind: "covering", pack: true},
+                                                                          {file: "Sims 2 Tracker Bad.package", what: "the table “Bad”", state: "damaged", kind: "table", pack: true},
+                                                                          {file: "Sims 2 Tracker Low.package", what: "the table “Low”", state: "saved", kind: "table", pack: false}]});
         if (url.startsWith("/api/studio/photosim/ingame?")) return reply({sims: [{file: "Anna Photo.package", what: "the saved Sim “Anna”", state: "saved"}]});
         if (url === "/api/studio/made/sims2pack") {
           asked.push(JSON.parse(o.body));
@@ -1376,11 +1377,11 @@
       try {
         q("#makerBtn").click();
         await until(() => qa("#studioMaker [data-mk-pack]").length, "the made list with Sims2Pack buttons");
-        eq(qa("#studioMaker [data-mk-pack]").map(b => b.dataset.mkPack), ["recolours:0", "sims:0"], "one for each made file saved properly (not the damaged one)");
+        eq(qa("#studioMaker [data-mk-pack]").map(b => b.dataset.mkPack), ["recolours:0", "sims:0"], "one for each made file saved properly and switched on (not the damaged one, nor the table still off)");
         q('#studioMaker [data-mk-pack="sims:0"]').click();
         await until(() => saved.length, "the pack saved");
         eq([asked[0].files, asked[0].sims, saved[0]], [[], ["Anna Photo.package"], ["/api/studio/share/file?token=" + "a".repeat(32), "saved Sim Anna.Sims2Pack"]], "the saved Sim asked for and its pack saved");
-        ok(/Saved “saved Sim Anna\.Sims2Pack” to your downloads.*holds 2 files.*Hair by Someone\.package\. Your friend needs that as well\./.test(q("#mkMade").textContent), q("#mkMade").textContent);
+        ok(/Saved “saved Sim Anna\.Sims2Pack” to your downloads.*Body Shop Installer for Legacy Collection \(Mod The Sims, 690428\).*holds 2 files.*Hair by Someone\.package\. Your friend needs that as well\./.test(q("#mkMade").textContent), q("#mkMade").textContent);
         q('#studioMaker [data-mk-pack="recolours:0"]').click();
         await until(() => /has changed since/.test(q("#mkMade").textContent), "the refusal");
         eq(asked[1].files, ["Sims 2 Tracker Cream wall.package"], "a made item asked for by its file");
@@ -2130,6 +2131,39 @@
         eq(asked[2][1].turn, 90, "with the new turn");
         q("#mkHome").click();
         await until(() => q('#studioMaker [data-mk-kind="decor"]'), "back to the start");
+      } finally {
+        window.fetch = realFetch;
+        if (q("#mkClose")) { key("Escape", q("#mkClose")); await until(() => !q("#studioMaker"), "closed"); }
+      }
+    });
+    await check("Studio: (Phase 6 stage 6) the photo-to-3D model: named, sized and credited, got on a click, then offered", async () => {
+      const model = {here: false, offered: true, mb: 514, job: {state: "idle"}};
+      const info = {height: [5, 200], detail: [200, 2000], width: [2, 100], price: [10, 5000], tested: false, model};
+      const realFetch = window.fetch, asked = [];
+      const reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
+      let calls = 0;
+      window.fetch = (u, o, ...a) => {
+        if (String(u).startsWith("/api/studio/decor.json")) {
+          calls++;
+          return reply(Object.assign({}, info, {model: calls === 1 ? model : calls === 2 ? {...model, job: {state: "running", progress: 0.5}} : {...model, here: true, job: {state: "done", progress: 1}}}));
+        }
+        if (String(u) === "/api/studio/decor/model/get") { asked.push(JSON.parse(o.body)); return reply({job: {state: "running", progress: 0}}); }
+        return realFetch(u, o, ...a);
+      };
+      try {
+        if (!q("#studioMaker")) { q("#makerBtn").click(); await until(() => q("#studioMaker") && typeof StudioMaker?.open === "function", "Make for the game"); }
+        if (q("#mkHome") && !q("#mkHome").hidden) q("#mkHome").click();
+        q('#studioMaker [data-mk-kind="decor"]').click();
+        await until(() => q("#mkDcModel"), "the model's question");
+        const words = q("#mkDcModelBox").textContent;
+        ok(/TripoSR \(Stability AI and Tripo AI, MIT licence\)/.test(words) && /DINO.*Apache 2\.0/.test(words) && /ONNX Runtime Web \(Microsoft, MIT\)/.test(words)
+           && /514 MB, from the tracker's own GitHub \(release models-2\), once/.test(words), words);
+        ok(!q('[data-dc="way"] option[value="model"]'), "not a way to shape yet");
+        q("#mkDcModel").click();
+        await until(() => asked.length && /Downloading the photo-to-3D model/.test(q("#mkDcModelBox")?.textContent || ""), "the download under way");
+        eq(asked, [{}], "asked once, with nothing else");
+        await until(() => q('[data-dc="way"] option[value="model"]'), "offered once it's here", 8000);
+        ok(!q("#mkDcModelBox"), "the question gone");
       } finally {
         window.fetch = realFetch;
         if (q("#mkClose")) { key("Escape", q("#mkClose")); await until(() => !q("#studioMaker"), "closed"); }
