@@ -64,9 +64,11 @@ Everything waiting here went out in 7.84 to 7.98 (16 Dec 2026).
   and drag over part of the photo to use it as the top's or frame's finish. The photo stays on your PC. (Phase 6
   stage 6; switched off with tables from sizes until its sitting)
 - Decor from a photo: draw round a vase, jug or ornament in your photo, and the tracker makes a copy of the game's
-  Vase Collection in that shape, wearing your photo. Round things are spun from the outline; the optional
-  photo-to-3D model (TripoSR, run on your graphics card) shapes others. Height, turn, detail and smoothing to taste.
-  (Phase 6 stage 6; switched off until its sitting; the model's download waits for the owner's answer on hosting)
+  Vase Collection in that shape, wearing your photo. Round things are spun from the outline. Height, turn, detail
+  and smoothing to taste. (Phase 6 stage 6; switched off until its sitting; the photo-to-3D model's line waits for
+  models-2)
+- Made lots and everything on them, walls and floors, tables and decor can be made and checked now. Each goes into
+  the game, or into a Sims2Pack, once it has passed a test in the game.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
