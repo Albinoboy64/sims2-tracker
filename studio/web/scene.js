@@ -5147,7 +5147,7 @@
     }
     return out;
   }
-  const markName = m => `${{mole: "Mole", freckles: "Freckles", scar: "Scar", birthmark: "Birthmark"}[m.k] || "Mark"}${m.where ? ", " + m.where : ""}`;
+  const markName = m => `${{mole: "Mole", freckles: "Freckles", scar: "Scar", birthmark: "Birthmark", undereye: "Shadow"}[m.k] || "Mark"}${m.where ? ", " + m.where : ""}`;
 
   // (Phase 2, 2.3) Check for closer matches, for a saved photo Sim: their colours, make-up, hairstyle and clothes
   // matched again against everything there is now (custom content and Studio's made items included). From the kept
@@ -5239,13 +5239,173 @@
   }
   const MARK_KINDS_ADD = [["mole", "Mole"], ["freckles", "Freckles"], ["scar", "Scar"], ["birthmark", "Birthmark"]];
   function marksHtml(ph, sp) {
-    const list = sp.marks || [], find = PH.marksFind ?? PHOTO_MARKS_FIND;
-    if (!list.length && !ph.L) return "";
+    const all = sp.marks || [], list = all.map((m, i) => [m, i]).filter(([m]) => m.k !== "undereye"), find = PH.marksFind ?? PHOTO_MARKS_FIND, full = all.length >= 40;
     const add = ph.L ? `<div class="sc-tools">${ph.markPick ? `<span class="hint" aria-live="polite">Click the ${esc(MARK_KINDS_ADD.find(k => k[0] === ph.markPick)?.[1].toLowerCase() || "mark")} in the photo.</span><button type="button" class="btn small" id="scPhMarkNo">Cancel</button>`
       : `<select id="scPhMarkKind" aria-label="Kind of mark">${MARK_KINDS_ADD.map(([k, t]) => `<option value="${k}"${k === (ph.markKind || "mole") ? " selected" : ""}>${t}</option>`).join("")}</select><button type="button" class="btn small" id="scPhMarkAdd" title="Click the photo where the mark is"${(sp.marks || []).length >= 40 ? " disabled" : ""}>Add from the photo</button>`}</div>` : "";
-    return `<div class="sc-phmarks"><p class="hint">${list.length ? "Skin marks from the photo. Untick any to leave it off." : ph.marksLooked ? "No skin marks found in the photo." : "Moles, freckles, scars and birthmarks can be drawn from the photo: choose one and click it in the photo."}</p>`
-      + list.map((m, i) => `<label class="sc-check"><input type="checkbox" id="scPhMark-${i}"${m.off ? "" : " checked"}> ${esc(markName(m))}</label>`).join("") + add
-      + (ph.L && find ? `<div class="sc-tools"><button type="button" class="btn small" id="scPhMarksFind" title="Looks for moles, freckles, scars and birthmarks in the photo"${ph.finding ? " disabled" : ""}>${list.length || ph.marksLooked ? "Find skin marks again" : "Find skin marks"}</button></div>` : "") + `</div>`;
+    // (16 Dec 2026) marks placed by hand on a picture of their face, with or without a photo
+    const hand = ph.hand ? `<div class="sc-phhand"><canvas id="scPhHandCv" width="${HAND_SIZE}" height="${HAND_SIZE}" tabindex="0" aria-label="Their face. Click where the mark goes, or use the arrow keys and Enter."></canvas>`
+        + `<div class="sc-tools"><select id="scPhHandKind" aria-label="Kind of mark">${MARK_KINDS_ADD.map(([k, t]) => `<option value="${k}"${k === (ph.handKind || "mole") ? " selected" : ""}>${t}</option>`).join("")}</select>`
+        + `<select id="scPhHandSize" aria-label="Size of mark">${HAND_SCALE.map(([k, t]) => `<option value="${k}"${k === (ph.handScale || "m") ? " selected" : ""}>${t}</option>`).join("")}</select>`
+        + `<label class="sc-check" title="Set from their skin until you choose a colour"><input type="color" id="scPhHandCol" value="${/^#[0-9a-f]{6}$/.test(ph.handCol || "") ? ph.handCol : "#6b4a3e"}"> Colour</label>`
+        + (ph.handColSet ? `<button type="button" class="btn small" id="scPhHandAuto" title="Each mark's colour from their skin again">From their skin</button>` : "")
+        + `<button type="button" class="btn small" id="scPhHandDone">Done</button></div>`
+        + `<p class="hint" aria-live="polite">${esc(ph.handSay || (full ? "That's the most marks a Sim can have." : "Click their face where the mark goes."))}</p></div>`
+      : `<div class="sc-tools"><button type="button" class="btn small" id="scPhHand" title="Click their face to add moles and other marks"${full ? " disabled" : ""}>Place on their face</button></div>`;
+    return `<div class="sc-phmarks"><p class="hint">${list.length ? "Skin marks. Untick any to leave it off." : ph.marksLooked ? "No skin marks found in the photo." : ph.L ? "Moles, freckles, scars and birthmarks: choose one and click it in the photo, or place it on their face." : "Moles, freckles, scars and birthmarks can be placed on their face."}</p>`
+      + list.map(([m, i]) => `<div class="sc-phmark"><label class="sc-check"><input type="checkbox" id="scPhMark-${i}"${m.off ? "" : " checked"}> ${esc(markName(m))}</label><button type="button" class="btn small" data-ph-mark-del="${i}" aria-label="Remove ${esc(markName(m).toLowerCase())}">Remove</button></div>`).join("") + add + hand
+      + (ph.L && find ? `<div class="sc-tools"><button type="button" class="btn small" id="scPhMarksFind" title="Looks for moles, freckles, scars and birthmarks in the photo"${ph.finding ? " disabled" : ""}>${list.length || ph.marksLooked ? "Find skin marks again" : "Find skin marks"}</button></div>` : "") + `</div>`
+      + underEyeHtml(ph, sp);
+  }
+  // ---- (16 Dec 2026) The colour under the eyes, from the photo or chosen, and marks placed by hand on the face.
+  // Under each eye: the band between MediaPipe's first and third rings below the lid (the lid's own ring left out, as
+  // the lashes read dark), against a patch of the cheek below it. Both are kept as marks of kind "undereye"
+  // (studio_server.MARK_KINDS), a wide soft patch, so they're drawn, shared and put in the game as the other marks are.
+  // Light from above shades the eye sockets in most photos, so the reading is shown, never used until it's chosen.
+  const UE_RINGS = [[[130, 25, 110, 24, 23, 22, 26, 112, 243], [143, 111, 117, 118, 119, 120, 121, 128, 245], 205],
+                    [[359, 255, 339, 254, 253, 252, 256, 341, 463], [372, 340, 346, 347, 348, 349, 350, 357, 465], 425]];
+  const UE_LOOK = [[0.35, "Light"], [0.55, "Medium"], [0.8, "Strong"]], UE_TINT = [0.78, 0.72, 0.8], UE_PHOTO_A = 0.85;
+  const UE_PHOTO = "under the eyes as in the photo", UE_HAND = "under the eyes";
+  const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN; };
+  // the photo's colour under the eyes against the cheek's: {dL: how much darker (CIE L*), ratio: [r, g, b] under over
+  // cheek}, or null when the face is too small or the areas can't be read
+  function underEyeRead(src, L) {
+    const W = src.width, H = src.height, P = L.map(q => [q.x * W, q.y * H]), face = Math.hypot(P[10][0] - P[152][0], P[10][1] - P[152][1]);
+    if (face < 60) return null;
+    const g = src.getContext("2d", {willReadFrequently: true}), under = [], cheek = [];
+    const take = (pts, out, test) => {
+      const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+      const x0 = Math.max(0, Math.floor(Math.min(...xs))), y0 = Math.max(0, Math.floor(Math.min(...ys))), x1 = Math.min(W - 1, Math.ceil(Math.max(...xs))), y1 = Math.min(H - 1, Math.ceil(Math.max(...ys)));
+      if (x1 <= x0 || y1 <= y0) return;
+      const w = x1 - x0 + 1, d = g.getImageData(x0, y0, w, y1 - y0 + 1).data;
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (test(x + 0.5, y + 0.5)) { const o = 4 * ((y - y0) * w + x - x0); out.push([d[o], d[o + 1], d[o + 2]]); }
+    };
+    for (const [top, low, ck] of UE_RINGS) {
+      const poly = [...top.map(k => P[k]), ...[...low].reverse().map(k => P[k])], c = P[ck], r = face * 0.045;
+      take(poly, under, (x, y) => inPoly(x, y, poly));
+      take([[c[0] - r, c[1] - r], [c[0] + r, c[1] + r]], cheek, (x, y) => Math.hypot(x - c[0], y - c[1]) <= r);
+    }
+    if (under.length < 20 || cheek.length < 20) return null;
+    const med = px => [0, 1, 2].map(i => median(px.map(p => p[i]))), u = med(under), c = med(cheek);
+    return {dL: +(toLab(c.map(v => v / 255))[0] - toLab(u.map(v => v / 255))[0]).toFixed(1), ratio: u.map((v, i) => +Math.min(1.1, Math.max(0.4, v / Math.max(1, c[i]))).toFixed(3))};
+  }
+  // their skin's colour: a custom skin's, else the game tone's (its texture's mean), else the tone's colour by area
+  function simSkinRgb(sp, cu) {
+    const own = sp.skin && cu?.skin?.find(x => x.id === sp.skin)?.rgb, game = cu?.game?.skin?.[sp.tone];
+    const lab = AREA_SKIN_LAB[sp.tone], c = own || game || (lab && (h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)))(fromLab(lab)));
+    return c ? c.slice(0, 3).map(Number) : [200, 160, 135];
+  }
+  const hexOf = rgb => "#" + rgb.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+  // the two patches under the eyes on the head's texture: the ends, middle and depth of each eye's band found on the
+  // texture as a photo's marks are (headMap's own face points standing in for a photo's), and the patch's size and
+  // turn taken from those points' own places there (a triangle's stretch, as marksOnHead uses for a small mark, is too
+  // rough over a band this wide)
+  function underEyeMarks(map, rgb, a, where) {
+    const P = map.L, L = P.map(p => ({x: p[0] / PH_SIZE, y: p[1] / PH_SIZE})), out = [];
+    const onTex = pts => marksOnHead(pts.map(([x, y]) => ({k: "mole", x, y, turn: 0, len: 1, wid: 1, rgb: [0, 0, 0], n: 0})), L, PH_SIZE, PH_SIZE, map);
+    for (const [top, low] of UE_RINGS) {
+      const mid = k => [(P[top[k]][0] + P[low[k]][0]) / 2, (P[top[k]][1] + P[low[k]][1]) / 2], n = top.length;
+      const got = onTex([mid(0), mid(n - 1), mid(n >> 1), P[top[n >> 1]], P[low[n >> 1]]]);
+      if (got.length !== 5) continue;
+      const [e0, e1, c, hi, lo] = got.map(m => [m.u, m.v]), len = Math.hypot(e1[0] - e0[0], e1[1] - e0[1]), gap = Math.hypot(hi[0] - lo[0], hi[1] - lo[1]);
+      if (!(len > 0 && gap > 0)) continue;
+      const r = Math.min(0.08, 0.8 * gap), e = Math.max(1, Math.min(12, len / 2 / r));
+      let t = Math.atan2(e1[1] - e0[1], e1[0] - e0[0]);
+      if (t > Math.PI / 2) t -= Math.PI; else if (t < -Math.PI / 2) t += Math.PI;   // (a patch has no front or back)
+      out.push({k: "undereye", u: c[0], v: c[1], r, e, t, c: hexOf(rgb), a, where});
+    }
+    // (the game's head is the same both sides, so the two are made alike: their mean size, level, at their mean
+    // height; the points' own matching differs a little from eye to eye)
+    if (out.length === 2) {
+      const r = (out[0].r + out[1].r) / 2, e = (out[0].e + out[1].e) / 2, v = (out[0].v + out[1].v) / 2;
+      for (const m of out) Object.assign(m, {r, e, v, t: 0});
+    }
+    return out.map(m => ({...m, u: +m.u.toFixed(4), v: +m.v.toFixed(4), r: +m.r.toFixed(5), e: +m.e.toFixed(2), t: +m.t.toFixed(3)}));
+  }
+  function underEyeHtml(ph, sp) {
+    const src = ph.leadSrc || ph.src, L = ph.leadL || ph.L;
+    if (src && L && ph.ueOf !== L) { ph.ueOf = L; try { ph.ueRead = underEyeRead(src, L); } catch (e) { ph.ueRead = null; console.warn("under the eyes:", e); } }
+    if (!L) ph.ueRead = null;
+    const ue = (sp.marks || []).filter(m => m.k === "undereye"), on = ue.length > 0 && !ue[0].off, photo = ue[0]?.where === UE_PHOTO, rd = ph.ueRead;
+    const level = photo ? "photo" : ue.length ? String(UE_LOOK.reduce((b, l) => Math.abs(l[0] - ue[0].a) < Math.abs(b[0] - ue[0].a) ? l : b)[0]) : String(UE_LOOK[1][0]);
+    const say = rd ? (rd.dL >= 8 ? "In the photo it's clearly darker under the eyes than on the cheek." : rd.dL >= 4 ? "In the photo it's a little darker under the eyes than on the cheek." : "In the photo it's about the same under the eyes as on the cheek.") : "";
+    return `<div class="sc-tools"><label class="sc-check" title="Darker skin under each eye"><input type="checkbox" id="scPhUeOn"${on ? " checked" : ""}> Shadow under the eyes</label>`
+      + `<select id="scPhUeL" aria-label="How strong the shadow is"${on ? "" : " disabled"}>${UE_LOOK.map(([a, t]) => `<option value="${a}"${String(a) === level ? " selected" : ""}>${t}</option>`).join("")}`
+      + (rd || photo ? `<option value="photo"${photo ? " selected" : ""}>As in the photo</option>` : "") + `</select></div>`
+      + (say ? `<p class="hint">${say} Light from above can shade it too.</p>` : "");
+  }
+  // the shadow under the eyes set to a strength (a UE_LOOK value as a string), "photo" (the photo's own colours), or
+  // null (none)
+  async function setUnderEye(ph, level) {
+    const sp = ph.spec, rest = (sp.marks || []).filter(m => m.k !== "undereye"), kept = (sp.marks || []).filter(m => m.k === "undereye");
+    if (level == null) { if (rest.length) sp.marks = rest; else delete sp.marks; return; }
+    if (level === "photo" && !ph.ueRead) { if (!kept.length) throw new Error("the photo's colours under the eyes couldn't be read"); kept.forEach(m => delete m.off); return; }
+    const map = await headMap(sp.sex, ph.age || "Adult"), skin = simSkinRgb(sp, customNow(sp.sex, ph.age || "Adult")), photo = level === "photo";
+    const ue = underEyeMarks(map, skin.map((v, i) => v * (photo ? ph.ueRead.ratio[i] : UE_TINT[i])), photo ? UE_PHOTO_A : +level, photo ? UE_PHOTO : UE_HAND);
+    if (ue.length !== 2) throw new Error("the eyes weren't found on the game's head");
+    sp.marks = [...rest.slice(0, 38), ...ue];
+  }
+  // Placing by hand: their face drawn front on (no hair, so the forehead can be reached), as a camera in front sees it;
+  // the front-most triangle of the face under the click gives the place on the face's texture, and that triangle's
+  // stretch the mark's size and turn there. Sizes are a share of the face's height (MARK_ADD, the photo's own), times
+  // Small, Medium or Large; the colour their skin's at the click, darker (a scar a little lighter), until one is chosen.
+  const HAND_SIZE = 320, HAND_SCALE = [["s", "Small", 0.6], ["m", "Medium", 1], ["l", "Large", 1.6]];
+  const HAND_TINT = {mole: [0.45, 0.38, 0.35], freckles: [0.75, 0.62, 0.52], scar: [1.06, 0.98, 0.98], birthmark: [0.78, 0.56, 0.52]};
+  const HAND_A = {mole: 0.75, freckles: 0.55, scar: 0.6, birthmark: 0.4};
+  async function handView(ph) {
+    const got = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&age=${ph.age}&spec=${encodeURIComponent(JSON.stringify(ph.spec))}`);
+    if (got?.error) throw new Error(got.error);
+    const map = await headMap(ph.spec.sex, ph.age || "Adult").catch(() => null) || {opts: {}};
+    const h = await drawHead(got.face, HAND_SIZE, {...map.opts, asSeen: true});
+    let L = null;
+    try { L = (await faceModelOnce()).detect(h.cv).faceLandmarks?.[0] || null; } catch (e) { console.warn("placing marks: the face points", e); }
+    return {entry: got.face, h, cv: h.cv, asSeen: true, L};
+  }
+  function handMarkAt(view, kind, x, y, o = {}) {   // x, y: 0-1 across the picture as shown
+    const f = view.entry.face, h = view.h, U = b64(f.uv, Float32Array), T = b64(f.tri, f.tri32 ? Uint32Array : Uint16Array), size = view.size || HAND_SIZE;
+    const px = (view.asSeen ? 1 - x : x) * size, py = y * size;
+    let best = null;
+    for (let t = 0; t < T.length; t += 3) {
+      const a = T[t], b = T[t + 1], c = T[t + 2], ax = h.sx[a], ay = h.sy[a], bx = h.sx[b], by = h.sy[b], qx = h.sx[c], qy = h.sy[c];
+      const area = (bx - ax) * (qy - ay) - (by - ay) * (qx - ax);
+      if (Math.abs(area) < 1e-6) continue;
+      const w0 = ((bx - px) * (qy - py) - (by - py) * (qx - px)) / area, w1 = ((qx - px) * (ay - py) - (qy - py) * (ax - px)) / area, w2 = 1 - w0 - w1;
+      if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+      const z = w0 * h.sz[a] + w1 * h.sz[b] + w2 * h.sz[c];
+      if (!best || z > best.z) best = {a, b, c, w0, w1, w2, z};
+    }
+    if (!best) return null;
+    const {a, b, c, w0, w1, w2} = best, uv = v => [U[2 * v], U[2 * v + 1]], ua = uv(a), ub = uv(b), uc = uv(c);
+    const p1 = [h.sx[b] - h.sx[a], h.sy[b] - h.sy[a]], p2 = [h.sx[c] - h.sx[a], h.sy[c] - h.sy[a]], q1 = [ub[0] - ua[0], ub[1] - ua[1]], q2 = [uc[0] - ua[0], uc[1] - ua[1]];
+    const dp = p1[0] * p2[1] - p1[1] * p2[0];
+    if (Math.abs(dp) < 1e-9) return null;
+    // (picture to texture: J = [uv(b)-uv(a), uv(c)-uv(a)] times the inverse of [b-a, c-a]; its columns carry a step
+    // across and a step down the picture onto the texture)
+    const tA = [(q1[0] * p2[1] - q2[0] * p1[1]) / dp, (q1[1] * p2[1] - q2[1] * p1[1]) / dp], tC = [(q2[0] * p1[0] - q1[0] * p2[0]) / dp, (q2[1] * p1[0] - q1[1] * p2[0]) / dp];
+    const d = MARK_ADD[kind], face = (o.face || size * 0.5) * (o.scale || 1), fr = kind === "freckles";
+    const la = Math.hypot(...tA) * (fr ? d.rad : d.len / 2) * face, lc = Math.hypot(...tC) * (fr ? d.rad : d.wid / 2) * face;
+    const r = Math.max(0.0005, Math.min(0.08, fr ? Math.max(la, lc) : Math.min(la, lc))), e = fr ? 1 : Math.max(1, Math.min(12, Math.max(la, lc) / Math.max(1e-6, Math.min(la, lc))));
+    const along = la >= lc ? tA : tC, u = w0 * ua[0] + w1 * ub[0] + w2 * uc[0], v = w0 * ua[1] + w1 * ub[1] + w2 * uc[1];
+    return {k: kind, u: +Math.max(0, Math.min(1, u)).toFixed(4), v: +Math.max(0, Math.min(1, v)).toFixed(4), r: +r.toFixed(5), e: +e.toFixed(2), t: +Math.atan2(along[1], along[0]).toFixed(3),
+      c: /^#[0-9a-f]{6}$/.test(o.hex || "") ? o.hex : "#6b4a3e", a: HAND_A[kind] ?? 0.6, ...(fr ? {n: d.n} : {}), ...(o.where ? {where: o.where} : {})};
+  }
+  // their skin at a point of the picture: a 5 x 5 patch's mean
+  function pictureSkin(cv, x, y) {
+    const X = Math.max(2, Math.min(cv.width - 3, Math.round(x * cv.width))), Y = Math.max(2, Math.min(cv.height - 3, Math.round(y * cv.height)));
+    const d = cv.getContext("2d", {willReadFrequently: true}).getImageData(X - 2, Y - 2, 5, 5).data, m = [0, 0, 0];
+    for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) m[k] += d[i + k] / 25;
+    return m;
+  }
+  // the picture of their face into the settings' canvas, with the keyboard's aim when it's in use
+  function paintHand(set, ph) {
+    const c = set.querySelector("#scPhHandCv"), v = ph.handView;
+    if (!c || !v) return;
+    const g = c.getContext("2d");
+    g.drawImage(v.cv, 0, 0, c.width, c.height);
+    if (ph.handAim) {
+      const [x, y] = ph.handAim, X = x * c.width, Y = y * c.height;
+      g.strokeStyle = "#fff"; g.lineWidth = 3; g.beginPath(); g.moveTo(X - 9, Y); g.lineTo(X + 9, Y); g.moveTo(X, Y - 9); g.lineTo(X, Y + 9); g.stroke();
+      g.strokeStyle = "#000"; g.lineWidth = 1; g.stroke();
+    }
   }
   // (Phase 4b, item 23) The photo's cheek, hair and eye beside the colours chosen for them, to check before saving;
   // with (item 21) a click on something white or grey to even the light, and (item 24) a note when none of the game's
@@ -6659,6 +6819,8 @@
           + TABS.map(([k]) => `<div class="sc-phpane" role="tabpanel" id="scPhPane-${k}" aria-labelledby="scPhTab-${k}"${k === ph.tab ? "" : " hidden"}>${P[k] || `<p class="hint">Nothing here for this photo.</p>`}</div>`).join("")
           + P.end;
         drawColourCrops(set, ph);   // (Phase 4b: the photo's cheek, hair and eye beside the chosen colours)
+        paintHand(set, ph);   // (16 Dec 2026: their face, for placing marks by hand)
+        if (ph.handFocus) { ph.handFocus = false; set.querySelector("#scPhHandCv")?.focus(); }
         steps();
       };
       // (0.62) the face points' moves from the plain head, in the head's own units and axes, for points P (MediaPipe's,
@@ -7549,6 +7711,15 @@
         if (t.id.startsWith("scPhAcc-")) { const k = t.id.slice(8), m = {...(sp.acc || {})}; if (t.value) m[k] = t.value; else delete m[k]; sp.acc = m; show(); }
         if (t.id.startsWith("scPhMk-")) { const k = t.id.slice(7), m = {...(sp.makeup || {})}; delete m[k]; if (t.value && !cid) m[k] = t.value; sp.makeup = m; setCmk(k, cid); show(); }
         if (t.id.startsWith("scPhMark-")) { const m = sp.marks?.[+t.id.slice(9)]; if (m) { if (t.checked) delete m.off; else m.off = true; show(); } }
+        if (t.id === "scPhUeOn" || t.id === "scPhUeL") {   // (16 Dec 2026: the shadow under the eyes)
+          const lv = t.id === "scPhUeL" ? t.value : t.checked ? set.querySelector("#scPhUeL")?.value || String(UE_LOOK[1][0]) : null;
+          try { await setUnderEye(ph, lv); } catch (er) { toast(`Couldn't change the shadow under the eyes: ${why(er)}. Try again.`, true); }
+          show(); settings(); if (ph.hand) refreshHand();
+          return;
+        }
+        if (t.id === "scPhHandKind") { ph.handKind = t.value; if (!ph.handColSet) ph.handSay = ""; return; }
+        if (t.id === "scPhHandSize") { ph.handScale = t.value; return; }
+        if (t.id === "scPhHandCol") { if (/^#[0-9a-f]{6}$/.test(t.value)) { ph.handCol = t.value; ph.handColSet = true; settings(); } return; }
         if (t.id === "scPhAgeOn") { if (t.checked) sp.agel = +(set.querySelector("#scPhAgeL")?.value || 1); else delete sp.agel; show(); settings(); }   // (Phase 4b, item 12)
         if (t.id === "scPhAgeL") { sp.agel = +t.value; show(); }
         if (t.id === "scPhBody") { if (t.value === "fit" || t.value === "fat") sp.body = t.value; else delete sp.body; }
@@ -7560,11 +7731,54 @@
         }
         if (t.id === "scPhStrength") { ph.strength = +t.value / 100; const n = ++ph.run; prog.textContent = "Fitting the game's face sliders…"; try { await fitNow(n); if (n !== ph.run) return; prog.textContent = "Done."; settings(); show(); } catch (er) { if (n === ph.run) prog.textContent = `Couldn't fit the face: ${why(er)}. Try again.`; } }
       });
+      // (16 Dec 2026) marks placed by hand: their face drawn again after each change, a mark where they click (or
+      // where the arrow keys aim, with Enter)
+      const refreshHand = async () => {
+        const n = ph.handN = (ph.handN || 0) + 1, sp = ph.spec;
+        try {
+          const v = await handView(ph);
+          if (n !== ph.handN || !ph.hand || ph.spec !== sp || !box.isConnected) return;
+          ph.handView = v;
+          if (ph.handSay === "Drawing their face…") ph.handSay = "";
+          const kb = document.activeElement?.id === "scPhHandCv";
+          if (kb) paintHand(set, ph); else settings();
+        } catch (er) { if (n === ph.handN && box.isConnected) { ph.handSay = `Couldn't draw their face: ${why(er)}. Try again.`; settings(); } }
+      };
+      const placeHand = (x, y) => {
+        const v = ph.handView, sp = ph.spec;
+        if (!v || !sp || !(x >= 0 && y >= 0 && x <= 1 && y <= 1)) return;
+        const kb = document.activeElement?.id === "scPhHandCv";
+        if ((sp.marks || []).length >= 40) { ph.handSay = "That's the most marks a Sim can have."; ph.handFocus = kb; return settings(); }
+        const kind = MARK_ADD[ph.handKind] ? ph.handKind : "mole", scale = HAND_SCALE.find(s => s[0] === ph.handScale)?.[2] || 1;
+        const face = v.L ? Math.hypot((v.L[10].x - v.L[152].x) * HAND_SIZE, (v.L[10].y - v.L[152].y) * HAND_SIZE) : 0;
+        const where = v.L ? markPlace(v.L.map(q => [q.x * HAND_SIZE, q.y * HAND_SIZE]), x * HAND_SIZE, y * HAND_SIZE) : "";
+        const skin = pictureSkin(v.cv, x, y), hex = ph.handColSet && /^#[0-9a-f]{6}$/.test(ph.handCol || "") ? ph.handCol : hexOf(skin.map((c, i) => c * HAND_TINT[kind][i]));
+        const m = handMarkAt(v, kind, x, y, {face, scale, hex, where});
+        if (!m) { ph.handSay = "That's not on their face. Click on their skin."; ph.handFocus = kb; return settings(); }
+        sp.marks = [...(sp.marks || []), m].slice(0, 40);
+        if (!ph.handColSet) ph.handCol = hex;
+        ph.handSay = `Added: ${markName(m).toLowerCase()}.`; ph.handFocus = kb;
+        show(); settings(); refreshHand();
+      };
+      set.addEventListener("keydown", e => {
+        if (e.target.id !== "scPhHandCv" || !ph.handView) return;
+        const d = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.key];
+        if (d) { e.preventDefault(); const at = ph.handAim ||= [0.5, 0.45]; at[0] = Math.max(0, Math.min(1, at[0] + d[0] / 64)); at[1] = Math.max(0, Math.min(1, at[1] + d[1] / 64)); paintHand(set, ph); }
+        else if ((e.key === "Enter" || e.key === " ") && ph.handAim) { e.preventDefault(); placeHand(...ph.handAim); }
+      });
       set.addEventListener("click", async e => {
         const g = e.target.closest("[data-ph-grp]");
         if (g) { store.set("scPhGroup", g.dataset.phGrp); settings(); return; }
         if (e.target.closest("#scPhMarkAdd")) { ph.markKind = set.querySelector("#scPhMarkKind")?.value || "mole"; ph.markPick = ph.markKind; ph.refPick = false; settings(); return; }   // (Phase 4b, item 11)
         if (e.target.closest("#scPhMarkNo")) { ph.markPick = null; settings(); return; }
+        if (e.target.closest("#scPhHand")) { ph.hand = true; ph.handSay = "Drawing their face…"; ph.handAim = null; settings(); refreshHand(); return; }   // (16 Dec 2026)
+        if (e.target.closest("#scPhHandDone")) { ph.hand = false; ph.handView = null; ph.handSay = ""; settings(); return; }
+        if (e.target.closest("#scPhHandAuto")) { ph.handColSet = false; settings(); return; }
+        if (e.target.id === "scPhHandCv") { const r = e.target.getBoundingClientRect(); ph.handAim = null; placeHand((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); return; }
+        { const del = e.target.closest("[data-ph-mark-del]");
+          if (del) { const i = +del.dataset.phMarkDel, sp = ph.spec, m = sp.marks?.[i];
+            if (m) { sp.marks = sp.marks.filter((_, j) => j !== i); if (!sp.marks.length) delete sp.marks; ph.handSay = `Removed: ${markName(m).toLowerCase()}.`; show(); settings(); if (ph.hand) refreshHand(); }
+            return; } }
         if (e.target.closest("#scPhMarksFind") && ph.L && !ph.finding) {   // (Phase 2, 2.5)
           ph.finding = true; settings();
           const src = ph.src, still = () => ph.src === src && box.isConnected;
@@ -12699,7 +12913,7 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {set photoPointsFor(v) { PH.pointsFor = v; }, set photoBrowPick(v) { PH.browPick = v; }, set photoExtra(v) { PH.extra = v; }, set photoExtraGain(v) { PH.extraGain = v; }, set photoExtraRounds(v) { PH.extraRounds = v; }, set photoExtraSpread(v) { PH.extraSpread = v; }, browPatch, photoBrow, get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoEyeSpan(v) { PH.eyeSpan = v; }, set photoAvgOverride(v) { PH.avgOverride = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.simsStyle = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoCustomSkinMinL(v) { PH.customSkinMinL = v; }, set photoMoreW(v) { PH.moreW = v; }, set photoDepthW(v) { PH.depthW = v; }, set photoYawSign(v) { PH.yawSign = v; }, set photoMoreExpr(v) { PH.moreExpr = v; }, set photoMoreQ(v) { PH.moreQ = v; }, set photoShineWB(v) { PH.shineWB = v; }, set photoHairMid(v) { PH.hairMid = v; }, set photoHairMidLo(v) { PH.hairMidLo = v; }, set photoHairMidHi(v) { PH.hairMidHi = v; }, set photoHairMidTable(v) { GAME_HAIR_LAB_MID = v; }, set photoRefMode(v) { PH.refMode = v; }, set photoColourLead(v) { PH.colourLead = v; }, set photoLitTones(v) { PH.litTones = v; }, litTones, set photoSexW(v) { PH.sexW = v; }, set photoSexGuess(v) { PH.sexGuess = v; }, guessSex, set photoShineK(v) { PH.shineK = v; }, set photoMoreQW(v) { PH.moreQW = v; }, set photoHairTurnSign(v) { PH.hairTurnSign = v; }, get photoViews() { return PH.views; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoCustomSuggest(v) { PH.customSuggest = v; }, lookModel, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, get photoStyle() { return PH.open?.spec?.style || ""; }, get photoHshape() { return PH.open?.spec?.hshape || null; }, get photoSpec() { return PH.open?.spec ? JSON.parse(JSON.stringify(PH.open.spec)) : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, copyDialog, musicVideo, addAndSit, cameraPose, poseRest, balanceHint, playMove, holdMove, setSetting, soundDialog, speakerOf, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames, gameDance, gameDanceStop, gdSeedKey, liveParts: {gameStateOf, weatherNow, gdSkill, tiredFace, gameLights, gameSky, lightUp, playedHousehold, set live(v) { LV.got = v; LV.at = performance.now(); }, fadeReset() { GS.at = 0; GS.seen = null; }}, gameDanceClip: (i, name, mirror) => gdClip(S.actors[i], name, mirror),
+  window.StudioScene = {set photoPointsFor(v) { PH.pointsFor = v; }, set photoBrowPick(v) { PH.browPick = v; }, set photoExtra(v) { PH.extra = v; }, set photoExtraGain(v) { PH.extraGain = v; }, set photoExtraRounds(v) { PH.extraRounds = v; }, set photoExtraSpread(v) { PH.extraSpread = v; }, browPatch, photoBrow, get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoSearchHold(v) { PH.searchHold = v; }, set photoSearchSig(v) { PH.searchSig = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoEyeSpan(v) { PH.eyeSpan = v; }, set photoAvgOverride(v) { PH.avgOverride = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, set photoDistinct(v) { PH.distinct = v; }, set photoCarry(v) { PH.carry = v; }, set photoStyleGain(v) { PH.styleGain = v; }, set photoFewTop(v) { PH.fewTop = v; }, set photoFewPush(v) { PH.fewPush = v; }, set photoFewKeep(v) { PH.fewKeep = v; }, set photoSimsStyle(v) { PH.simsStyle = v; }, set photoStyleLimit(v) { PH.styleLimit = v; }, set photoBestRound(v) { PH.bestRound = v; }, set photoGameColours(v) { PH.gameColours = v; }, set photoGameSkin(v) { PH.gameSkin = v; }, set photoAreaSkin(v) { PH.areaSkin = v; }, set photoAreaEyes(v) { PH.areaEyes = v; }, set photoCustomSkinMinL(v) { PH.customSkinMinL = v; }, set photoMoreW(v) { PH.moreW = v; }, set photoDepthW(v) { PH.depthW = v; }, set photoYawSign(v) { PH.yawSign = v; }, set photoMoreExpr(v) { PH.moreExpr = v; }, set photoMoreQ(v) { PH.moreQ = v; }, set photoShineWB(v) { PH.shineWB = v; }, set photoHairMid(v) { PH.hairMid = v; }, set photoHairMidLo(v) { PH.hairMidLo = v; }, set photoHairMidHi(v) { PH.hairMidHi = v; }, set photoHairMidTable(v) { GAME_HAIR_LAB_MID = v; }, set photoRefMode(v) { PH.refMode = v; }, set photoColourLead(v) { PH.colourLead = v; }, set photoLitTones(v) { PH.litTones = v; }, litTones, set photoSexW(v) { PH.sexW = v; }, set photoSexGuess(v) { PH.sexGuess = v; }, guessSex, set photoShineK(v) { PH.shineK = v; }, set photoMoreQW(v) { PH.moreQW = v; }, set photoHairTurnSign(v) { PH.hairTurnSign = v; }, get photoViews() { return PH.views; }, set photoMakeupSuggest(v) { PH.makeupSuggest = v; }, set photoBeardSuggest(v) { PH.beardSuggest = v; }, set photoCustomSuggest(v) { PH.customSuggest = v; }, lookModel, set photoGlassesSuggest(v) { PH.glassesSuggest = v; }, set photoGlassesLook(v) { PH.glassesLook = v; }, set photoAccOn(v) { PH.accOn = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, get photoStyle() { return PH.open?.spec?.style || ""; }, get photoHshape() { return PH.open?.spec?.hshape || null; }, get photoSpec() { return PH.open?.spec ? JSON.parse(JSON.stringify(PH.open.spec)) : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, makeupColours, makeupTable, suggestLipstick, suggestBeard, glassesReading, glassesKind, glassesFrom, accTable, segModel, beardList: BEARDS, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, faceMoveModel, gameFace, gameHands, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, copyDialog, musicVideo, addAndSit, cameraPose, poseRest, balanceHint, playMove, holdMove, setSetting, soundDialog, speakerOf, motionDialog, photoDialog, wardrobeDialog, headMap, handMarkAt, underEyeRead, underEyeMarks, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames, gameDance, gameDanceStop, gdSeedKey, liveParts: {gameStateOf, weatherNow, gdSkill, tiredFace, gameLights, gameSky, lightUp, playedHousehold, set live(v) { LV.got = v; LV.at = performance.now(); }, fadeReset() { GS.at = 0; GS.seen = null; }}, gameDanceClip: (i, name, mirror) => gdClip(S.actors[i], name, mirror),
     skinMarks, marksOnHead, set photoMarkSet(v) { PH.markSet = v; }, set photoMarksFind(v) { PH.marksFind = v; }, set photoMarksOn(v) { PH.marksOn = v; }, set photoHairFringe(v) { PH.hairFringe = v; }, set photoHairSide(v) { PH.hairSide = v; }, set photoHairCrown(v) { PH.hairCrown = v; }, set photoHairTol(v) { PH.hairTol = v; }, set photoLookW(v) { PH.lookW = v; }, set photoLookLab(v) { PH.lookLab = v; },   // (Phase 2, 2.5: the skin marks exam)
     closestOutfits: (src, faces, sex, age = "Adult", say) => closestOutfits({src, faces, pick: 0, age, spec: {sex}}, say),   // (Phase 2, 2.4: the clothes exam)
     closestHair: async (cv, L, sex, hair, say, keep) => closestHair(Object.assign(keep || {}, {src: cv, L, spec: {sex, hair}}), await headMap(sex), say),

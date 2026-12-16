@@ -490,6 +490,55 @@ class MarkByClick(unittest.TestCase):
         self.assertEqual(studio._photo_marks([m])[0]["where"], "right cheek")
 
 
+class UnderEyesAndMarksByHand(unittest.TestCase):
+    """(16 Dec 2026) The shadow under the eyes (from the photo or chosen) and marks placed by hand on the face."""
+
+    @classmethod
+    def setUpClass(cls):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "studio", "web", "scene.js"), encoding="utf-8") as f:
+            cls.js = f.read()
+
+    class P:
+        def __init__(self):
+            self.pngs = {}
+
+        def _png(self, key, maker):
+            self.pngs.setdefault(key, maker())
+            return self.pngs[key]
+
+    def test_the_shadow_is_a_mark_kind_drawn_with_a_soft_edge(self):
+        ue = {"k": "undereye", "u": 0.5, "v": 0.5, "r": 0.1 / 2, "e": 1, "t": 0, "c": "#604040", "a": 0.8, "where": "under the eyes as in the photo"}
+        got = studio._photo_marks([ue])[0]
+        self.assertEqual((got["k"], got["where"]), ("undereye", "under the eyes as in the photo"))
+        p = self.P()
+
+        def alpha(m, u):
+            tid = studio.marks_layer(p, [m], size=128)
+            px = p.pngs[tid][3]
+            return px[4 * (64 * 128 + int(u * 128)) + 3]
+        mole = dict(ue, k="mole")
+        self.assertGreater(alpha(ue, 0.5), 190, "strongest in the middle")
+        at = 0.5 + 0.7 * ue["r"]   # (seven tenths of the way to the edge)
+        self.assertLess(alpha(ue, at), alpha(mole, at) / 2, "fading over its whole size, not only at the edge as a mole does")
+        self.assertEqual(alpha(ue, 0.5 + 1.1 * ue["r"]), 0, "nothing past its edge")
+
+    def test_wired_in_the_photo_window(self):
+        js = self.js
+        for s in ('id="scPhHand" title="Click their face to add moles and other marks"', 'id="scPhHandCv"', 'id="scPhUeOn"',
+                  "data-ph-mark-del=", "sp.marks = [...(sp.marks || []), m].slice(0, 40);"):
+            self.assertIn(s, js)
+        for where in re.findall(r'const UE_PHOTO = "([^"]+)", UE_HAND = "([^"]+)";', js)[0]:
+            self.assertRegex(where, r"^[a-z ]{1,40}$", "a place the server keeps")
+        self.assertIn('"undereye"', js)
+        self.assertIn("undereye", studio.MARK_KINDS)
+        for k in re.findall(r"(\w+): \[[\d., ]+\]", re.search(r"const HAND_TINT = \{(.*?)\};", js).group(1)):
+            self.assertIn(k, studio.MARK_KINDS)
+        # (a mark as handMarkAt makes it passes the server's check)
+        m = {"k": "freckles", "u": 0.31, "v": 0.52, "r": 0.012, "e": 1, "t": 0.1, "c": "#8a6a50", "a": 0.55, "n": 16, "where": "left cheek"}
+        self.assertEqual(studio._photo_marks([m])[0]["n"], 16)
+
+
 class AgeLines(unittest.TestCase):
     """(Phase 4b, item 12) The game's age lines, chosen by the player, at their own layer, for adults and elders."""
 

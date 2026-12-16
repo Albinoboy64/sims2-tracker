@@ -7094,7 +7094,10 @@ def _photo_look(v):
 #   e  how many times longer than wide (1 round; a scar's long thin line up to 12); t  its turn (radians);
 #   c  colour "#rrggbb"; a  how strongly it shows (0-1); n  freckles in a patch (freckles only); off  turned off.
 # Kept with the photo Sim; nothing goes into the game until the owner's face overlay test (Phase 1.6) picks the route.
-MARK_KINDS = ("mole", "freckles", "scar", "birthmark")
+# (16 Dec 2026) "undereye": the colour under one eye (dark circles), a wide soft patch whose edge fades over its whole
+# size rather than a mark's narrow soft edge; placed by the page under each eye (scene.js underEyeMarks), from the photo
+# or chosen by hand, and goes into the game with the other marks as part of the face details.
+MARK_KINDS = ("mole", "freckles", "scar", "birthmark", "undereye")
 MARKS_MAX = 40
 MARKS_SIZE = 512   # (the layer's side: a mole of 2 mm is 2-3 texels, as the game's own face texture at 1,024 shows it)
 
@@ -7135,14 +7138,17 @@ def marks_layer(planner, marks, size=MARKS_SIZE):
     def paint():
         px = bytearray(size * size * 4)
 
-        def spot(cx, cy, rx, ry, turn, rgb, alpha):
+        def spot(cx, cy, rx, ry, turn, rgb, alpha, soft=False):
             cs, sn = math.cos(turn), math.sin(turn)
             reach = max(rx, ry) + 1.5
             for y in range(max(0, int(cy - reach)), min(size, int(cy + reach) + 2)):
                 for x in range(max(0, int(cx - reach)), min(size, int(cx + reach) + 2)):
                     dx, dy = x + 0.5 - cx, y + 0.5 - cy
                     d = math.hypot((dx * cs + dy * sn) / max(rx, 0.5), (-dx * sn + dy * cs) / max(ry, 0.5))
-                    w = alpha * min(1.0, max(0.0, (1.0 - d) / 0.4))   # (a soft edge, as a real mark's)
+                    if soft:   # (under the eyes: strongest in the middle, fading to nothing at the edge)
+                        w = alpha * (max(0.0, 1.0 - d) ** 2) * (3 - 2 * max(0.0, 1.0 - d)) if d < 1 else 0.0
+                    else:
+                        w = alpha * min(1.0, max(0.0, (1.0 - d) / 0.4))   # (a soft edge, as a real mark's)
                     if w <= 0:
                         continue
                     o = 4 * (y * size + x)
@@ -7161,7 +7167,7 @@ def marks_layer(planner, marks, size=MARKS_SIZE):
                     dr = max(0.6, r * rnd.uniform(0.06, 0.12))
                     spot(cx + dist * math.cos(ang) * m["e"], cy + dist * math.sin(ang), dr, dr, 0, rgb, m["a"] * rnd.uniform(0.6, 1.0))
             else:
-                spot(cx, cy, r * m["e"], r, m["t"], rgb, m["a"])
+                spot(cx, cy, r * m["e"], r, m["t"], rgb, m["a"], m["k"] == "undereye")
         return (size, size, 0, bytes(px))
     return tid if planner._png(tid, paint) else None
 

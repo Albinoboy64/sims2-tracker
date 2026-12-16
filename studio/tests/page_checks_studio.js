@@ -937,6 +937,43 @@
       await closeScene();
     });
 
+    await check("Studio: photo Sims: a mark placed by hand, and the shadow under the eyes", async () => {   // (16 Dec 2026)
+      const SS = StudioScene, b64of = a => btoa(String.fromCharCode(...new Uint8Array(a.buffer)));
+      // a flat square face across the whole picture, its texture laid on it the same way round: a click's place on
+      // the picture is its place on the texture (mirrored, as the picture is shown as a camera in front sees it)
+      const pos = new Float32Array(12), uv = new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), tri = new Uint16Array([0, 1, 2, 0, 2, 3]);
+      const h = {sx: new Float32Array([0, 320, 320, 0]), sy: new Float32Array([0, 0, 320, 320]), sz: new Float32Array(4)};
+      const view = {entry: {face: {pos: b64of(pos), uv: b64of(uv), tri: b64of(tri), n: 4}}, h, asSeen: true};
+      const m = SS.handMarkAt(view, "mole", 0.25, 0.5, {face: 160, hex: "#402010", where: "left cheek"});
+      eq([m.k, m.u, m.v, m.c, m.where], ["mole", 0.75, 0.5, "#402010", "left cheek"], "the mole where it was clicked, mirrored");
+      ok(Math.abs(m.r - 0.022 * 160 / 2 / 320) < 1e-4 && m.e === 1, "its size a share of the face's height: " + m.r);
+      const big = SS.handMarkAt(view, "mole", 0.25, 0.5, {face: 160, scale: 1.6});
+      ok(Math.abs(big.r / m.r - 1.6) < 0.01, "Large is bigger");
+      const scar = SS.handMarkAt(view, "scar", 0.5, 0.5, {face: 160});
+      ok(scar.e >= 9.9 && Math.abs(scar.t) < 1e-3, "a scar long and thin, across the face");
+      eq(SS.handMarkAt(view, "mole", 1.2, 0.5, {}), null, "nothing off the face");
+      // the photo's colour under the eyes against the cheek's
+      const cv = Object.assign(document.createElement("canvas"), {width: 400, height: 400}), g = cv.getContext("2d");
+      const L = Array.from({length: 478}, (_, k) => ({x: 0.05 + (k % 22) * 0.04, y: 0.05 + Math.floor(k / 22) * 0.04}));
+      const ring = (ids, x0, x1, y) => ids.forEach((k, i) => { L[k] = {x: x0 + (x1 - x0) * i / (ids.length - 1), y}; });
+      ring([130, 25, 110, 24, 23, 22, 26, 112, 243], 0.30, 0.45, 0.40); ring([143, 111, 117, 118, 119, 120, 121, 128, 245], 0.30, 0.45, 0.47);
+      ring([359, 255, 339, 254, 253, 252, 256, 341, 463], 0.70, 0.55, 0.40); ring([372, 340, 346, 347, 348, 349, 350, 357, 465], 0.70, 0.55, 0.47);
+      L[205] = {x: 0.36, y: 0.6}; L[425] = {x: 0.64, y: 0.6}; L[10] = {x: 0.5, y: 0.2}; L[152] = {x: 0.5, y: 0.8};
+      g.fillStyle = "#c89878"; g.fillRect(0, 0, 400, 400);
+      const same = SS.underEyeRead(cv, L);
+      ok(same && Math.abs(same.dL) < 0.5 && same.ratio.every(r => Math.abs(r - 1) < 0.02), "the same skin: no darker under the eyes");
+      g.fillStyle = "#8a6458"; g.fillRect(120, 160, 60, 28); g.fillRect(220, 160, 60, 28);
+      const dark = SS.underEyeRead(cv, L);
+      ok(dark.dL > 8 && dark.ratio.every(r => r < 0.8), "darker under the eyes, and by how much: " + JSON.stringify(dark));
+      ok(SS.underEyeRead(Object.assign(document.createElement("canvas"), {width: 40, height: 40}), L) === null, "a face too small to read: none");
+      // laid on the head: one patch under each eye, between the rings, with the colour and strength asked for
+      const P = L.map(p => [p.x * 512, p.y * 512, 0]), map = {L: P, vert: Int32Array.from(P, (_, k) => k), uv: Float32Array.from(P.flatMap(p => [p[0] / 512, p[1] / 512]))};
+      const ue = SS.underEyeMarks(map, [120, 80, 70], 0.55, "under the eyes");
+      eq(ue.map(x => [x.k, x.c, x.a, x.where]), [["undereye", "#785046", 0.55, "under the eyes"], ["undereye", "#785046", 0.55, "under the eyes"]], "two, as asked");
+      ok(Math.abs(ue[0].u - 0.375) < 0.02 && Math.abs(ue[1].u - 0.625) < 0.02 && ue.every(x => Math.abs(x.v - 0.435) < 0.02), "each under its eye: " + ue.map(x => [x.u, x.v]).join(" "));
+      ok(ue.every(x => x.e > 1.2), "wider than tall");
+    });
+
     await check("Studio: Try on lists clothes and hair, and says why when it can't", async () => {
       await Studio.scene({guids: [sim("Arthur").guid]});
       await until(() => sceneOpen() && StudioScene.state.scene.sims.length === 1, "Arthur in the scene");

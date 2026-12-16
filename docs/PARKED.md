@@ -11,6 +11,11 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.02 (16 Dec 2026).
 
+- Photo Sims: Place on their face, under Extras, puts moles, freckles, scars and birthmarks where you click on the
+  Sim's face, with a size and colour, and each mark can be removed. Shadow under the eyes adds darker skin under each
+  eye, light to strong or as in the photo. Both show in Studio now and go into the game with the other face details
+  once those have passed their game test.
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;
@@ -327,7 +332,8 @@ None waiting.
   with `DETAILS_IN_GAME` on. Legacy copy test, with the owner at the PC: a photo Sim with a mole, freckles and age
   lines put in; check Create-a-Sim lists the item with the blushes, the saved Sim wears it at adult and elder, the
   marks sit where Studio drew them, and the file loads with the game's own blushes still there. Then switch it on
-  (and `AGE_LINES_IN_GAME` stays off: details carry the age lines). Under-eye colour from the photo isn't read yet.
+  (and `AGE_LINES_IN_GAME` stays off: details carry the age lines). Also check (16 Dec) a mole placed by hand on the
+  face and the shadow under the eyes (Medium) sit where Studio drew them, the shadow soft-edged and not a band.
 - **Likeness round 6 and sliders past the menu range (Phase 4b items 13 and 14, 15 Dec 2026):** round 6 is set in
   `Desktop\Claude\likeness-test-round6` for the owner to take. Sliders up to 1.5 wait for it to favour them and for an
   in-game check on the Legacy copy; until then the photo limit stays 1.
