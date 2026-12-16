@@ -469,6 +469,13 @@ body.studio-scene-open { overflow: hidden; }
 .lm-3d-host { width: 100%; max-width: 640px; align-self: center; }
 .lm-3d-cv { display: block; border: 1px solid var(--line); border-radius: 4px; touch-action: none; cursor: grab; }
 .lm-3d .btn { align-self: flex-start; }
+.lm-bld { align-self: stretch; border: 1px solid var(--line, rgba(0,0,0,.15)); border-radius: 6px; padding: 6px 10px; }
+.lm-bld h4 { margin: 0 0 4px; }
+.lm-bld .lm-field input[type=text] { width: 22em; max-width: 100%; }
+#lmBldMap { display: block; margin: 6px 0; background: var(--bg); border: 1px solid var(--line, rgba(0,0,0,.15)); border-radius: 4px; cursor: pointer; max-width: 100%; }
+.lm-bld-list { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 4px 0; padding: 0; max-height: 7.5em; overflow: auto; }
+.lm-bld-list .on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
+.lm-credit { font-size: 11px; }
 .lm-steps { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0; padding: 0; align-self: stretch; }
 .lm-steps .on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
 .lm-go .btn.on { border-color: var(--accent); color: var(--accent-strong); }

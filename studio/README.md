@@ -24,6 +24,20 @@ Create parts) fill the window.
   `_table_picture` reads it (`paint.png_read`, exactly 256); `measured.picture_texture` makes it a solid DXT1 texture
   named after its material (`<model>_top_txtr`), and `measured.check` takes a material's texture as either one of the
   game's or that picture of its own (256, DXT1, nothing else).
+- **From a real building, stage 7 (part 1)** (Phase 6, 16 Dec; `building.py`, `studio_server.lots_area` and
+  `lots_building`, `web/lotmaker.js` B): `lots_area` lists the buildings 80 m round the typed position
+  (`building.place_of` takes "lat, lon" or any map link holding them; `osm_outline.fetch_area`, cached) or in the
+  player's map file (base64, at most 5 MB), nearest first, 200 at most, with ODbL's credit. `building.proposal`: the
+  outline turned by `lined_up` (the length-weighted mean of 4 x each edge's angle, over 4), then the quarter turns asked
+  (None: 0 or 1, whichever takes the smaller lot), on the plan's axes (north up), sampled at quarter metres by
+  scanline (even-odd, so courtyards stay open) and laid on tiles at the best of 16 quarter-metre offsets (a tile when
+  most of it is inside); the smallest template with 10 clear all round where it sits on flat ground (`_spot`: centred
+  along the street, 2 tiles back, else the nearest flat place; the template's sloping tiles from `_lot_ground`), else
+  where it would go, with the count; storeys from levels (or a height of 5 m or more), at most 2; roofs from roof:shape
+  (none given: a gable on houses and their like, none on others), greedy largest rectangles of 2 by 2 or more, 8 at
+  most. The page makes walls round the tiles on each storey, floors on them, roofs on the top, and the description
+  carries the credit (plain ASCII, as lot descriptions are). Tried live 16 Dec: Cambridge's Pightle (2 levels, 21 by
+  17 m) proposed in 40 s from Overpass, 0.3 s from the cache; Check passed (71 parts).
 - **Decor from a photo, stage 6 (part 2)** (Phase 6, 16 Dec; `photoshape.py`, `measured.py` kind "decor", `web/maker.js`
   "Decor from a photo"): the player draws round the thing (`decorMask` fills the outline, crops the picture to 256 with
   the outside in the thing's average colour, and reads a profile: half its width at 24 heights). Shapes:

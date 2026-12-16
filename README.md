@@ -1266,6 +1266,14 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   it may differ a little from the game's own total, and what moving in charges
   hasn't been checked in the game yet. Save as a Sims2Pack waits for the same
   test as the lot bin, and the pack lists only the base game.
+  From a real building squares the outline to the game's 1 m tiles, so round
+  or slanted walls become steps, and the building is turned so most of its walls
+  line up. It builds one big room a storey, up to two storeys, with gable or
+  hipped roofs over its rectangles; inside walls are yours to add (a floor plan
+  picture can go under it as a guide). A building wider or deeper than 40 m
+  doesn't fit any lot. Finding buildings by position asks OpenStreetMap's map
+  service, which can take up to a minute; a map file saved from
+  openstreetmap.org works without it.
 
 - **Tables from sizes in Make for the game:** only end tables and low side tables
   so far, each on one tile, and their tops stay at the game table's height (80 cm

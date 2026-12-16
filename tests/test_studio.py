@@ -4121,6 +4121,54 @@ class StudioRoutes(TempCase):
             self.assertEqual((st, body), (200, b"deco"))
             self.assertEqual(self.req("GET", "/api/studio/decor/model?file=..%5Ctracker.db")[0], 404)
 
+    def test_lot_maker_building_routes(self):
+        """(Phase 6 stage 7) From a real building: the buildings near a typed place (the map service only asked then,
+        with that place) or in a map file, nearest first, with the credit; one proposed for the game's lot sizes;
+        requests the page never sends refused, and nothing read from or written to the game."""
+        import test_building as tb
+        from studio import osm_outline
+        with open(os.path.join(tb.DATA, "real_cambridge_lodge_and_garage.json"), "rb") as f:
+            data = f.read()
+        asked = []
+
+        def fetch(lat, lon, radius_m=60, cache_dir=None):
+            asked.append((lat, lon, radius_m, cache_dir))
+            return data
+        with mock.patch.object(osm_outline, "fetch_area", fetch):
+            got = self.req("POST", "/api/studio/lots/area", {"place": "https://www.openstreetmap.org/#map=19/52.19950/0.10967"})[1]
+            self.assertEqual(asked, [(52.1995, 0.10967, studio.AREA_RADIUS, os.path.join(self.data, "studio", "osm"))])
+            self.assertEqual(got["credit"], "Map data © OpenStreetMap contributors, ODbL")
+            self.assertEqual(got["centre"], [52.1995, 0.10967])
+            self.assertEqual(got["buildings"][0]["id"], "way/160958920", "the garage at the place given comes first")
+            first = got["buildings"][0]
+            self.assertEqual((first["kind"], first["roof"], first["levels"]), ("garage", "", None))
+            self.assertIn("type its position", self.req("POST", "/api/studio/lots/area", {"place": "the old lodge"})[1]["error"])
+            self.assertEqual(len(asked), 1, "nothing asked for a place that isn't one")
+            from_file = self.req("POST", "/api/studio/lots/area", {"file": base64.b64encode(data).decode()})[1]
+            self.assertEqual(len(asked), 1, "a map file is read here")
+            self.assertEqual({b["id"] for b in from_file["buildings"]}, {b["id"] for b in got["buildings"]})
+            self.assertIsNone(from_file["centre"])
+            self.assertIn("Couldn't read the map", self.req("POST", "/api/studio/lots/area", {"file": base64.b64encode(b"<osm><way").decode()})[1]["error"])
+            for bad in ({}, {"place": "1.5, 2.5", "file": ""}, {"place": 5}, {"file": "!!"}):
+                self.assertEqual(self.req("POST", "/api/studio/lots/area", bad)[0], 400, bad)
+
+        def busy(*a, **k):
+            raise ValueError("Couldn't get the map: OpenStreetMap's map service is busy. Try again in a minute.")
+        with mock.patch.object(osm_outline, "fetch_area", busy):
+            self.assertIn("is busy", self.req("POST", "/api/studio/lots/area", {"place": "52.2, 0.1"})[1]["error"])
+        garage = first
+        ask = {"hood": "x", "kind": "home", "turn": None, "building": {k: garage[k] for k in ("outline", "holes", "levels", "height", "kind")} | {"roof": None}}
+        with mock.patch.object(studio, "_lot_place", lambda h, sc, hood: ("game", "install", None, {})), \
+                mock.patch.object(studio, "_lot_sizes", lambda temps: tb.SIZES):
+            got = self.req("POST", "/api/studio/lots/building", ask)[1]
+            self.assertEqual((got["template"], got["roof"], got["storeys"]), ([30, 30], "gable", 1), got)
+            turned = self.req("POST", "/api/studio/lots/building", dict(ask, turn=1))[1]
+            self.assertEqual((turned["turn"], turned["across"]), (1, got["across"][::-1]))
+            self.assertIn("Couldn't build it: on the grid it's", self.req("POST", "/api/studio/lots/building", dict(ask, building=dict(ask["building"], outline=tb.box(60, 8))))[1]["error"])
+            for bad in ({"kind": "flat"}, {"turn": "1"}, {"building": "x"}, {"building": dict(ask["building"], levels="2")},
+                        {"building": dict(ask["building"], roof=5)}, {"hood": 5}):
+                self.assertEqual(self.req("POST", "/api/studio/lots/building", dict(ask, **bad))[0], 400, bad)
+
     def test_lot_maker_things_routes(self):
         """(Phase 6 stage 4) things from the game's own bin lots: listed for the size's template (one a kind, only
         what fits its version), copied in by Check, Put refused while THINGS_IN_GAME is off even with rooms on, and

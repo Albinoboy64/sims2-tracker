@@ -10782,8 +10782,7 @@ def _lot_plans(h):
 
 def lots_start(h, sc, qs):
     """The Lot maker's start: {"sizes": [{"kind", "width", "depth"}], "tested", "made": [...], "next"} or {"error"}."""
-    import dbpf
-    from studio import dbpf_write, lots
+    from studio import dbpf_write
     hood = qs.get("hood", [""])[0]
     try:
         game, install, made, temps = _lot_place(h, sc, hood)
@@ -10795,13 +10794,7 @@ def lots_start(h, sc, qs):
         rows, err = [], str(e)
     else:
         err = ""
-    sizes = []
-    for k, w, d in sorted(temps, key=lambda x: (x[0] != "home", x[1] * x[2], x[1])):
-        try:
-            lots.plain_def(_lot_parts(temps[(k, w, d)]))   # (only the templates the Lot maker can make a lot from)
-        except (lots.LotError, OSError, ValueError, dbpf.Damaged):
-            continue
-        sizes.append({"kind": k, "width": w, "depth": d})
+    sizes = _lot_sizes(temps)
     cov = _lot_coverings(install)
     pick = lambda rows, want: want if any(r["guid"] == want for r in rows) else (rows[0]["guid"] if rows else None)
     return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "things_tested": THINGS_IN_GAME, "made": rows, "next": made.next_lot(), "plans": _lot_plans(h).list(),
@@ -11113,6 +11106,92 @@ def lots_sims2pack(h, sc, body):
         shutil.rmtree(folder, ignore_errors=True)
         return {"error": "Couldn't make the Sims2Pack: %s." % e}
     return {"token": token, "name": name, "size": os.path.getsize(os.path.join(folder, name))}
+
+
+def _lot_sizes(temps):
+    """[{"kind", "width", "depth"}]: the templates the Lot maker can make a lot from, homes first, smallest first."""
+    import dbpf
+    from studio import lots
+    sizes = []
+    for k, w, d in sorted(temps, key=lambda x: (x[0] != "home", x[1] * x[2], x[1])):
+        try:
+            lots.plain_def(_lot_parts(temps[(k, w, d)]))
+        except (lots.LotError, OSError, ValueError, dbpf.Damaged):
+            continue
+        sizes.append({"kind": k, "width": w, "depth": d})
+    return sizes
+
+
+# ---- (Phase 6 stage 7) From a real building: buildings near a place from OpenStreetMap (the public Overpass service,
+# only when the player asks, or a map file they saved), and one of them proposed on the Lot maker's grid
+# (studio/building.py) for the player to change. Nothing here reads or writes the game.
+AREA_RADIUS = 80          # metres round the place
+AREA_MOST = 200           # buildings listed, the nearest first
+
+
+def _osm_cache(h):
+    return os.path.join(_scenes(h).root, "osm")
+
+
+def lots_area(h, body):
+    """{"buildings": [{"id", "name", "kind", "levels", "height", "roof", "outline", "holes", "across"}], "left_out",
+    "credit", "centre"} near the place the player gave, or from their map file; {"error"} otherwise."""
+    from studio import building, osm_outline
+    if not isinstance(body, dict) or not (isinstance(body.get("place"), str) ^ isinstance(body.get("file"), str)):
+        raise Bad("bad request")
+    centre = data = None
+    if isinstance(body.get("file"), str):
+        if len(body["file"]) > osm_outline.MAX_BYTES * 4 // 3 + 8:
+            return {"error": "Couldn't read the map file: it's too big. Export a smaller area."}
+        try:
+            data = base64.b64decode(body["file"], validate=True)
+        except ValueError:
+            raise Bad("bad request") from None
+    try:
+        if data is None:
+            centre = building.place_of(body["place"])
+            if centre is None:
+                return {"error": "Couldn't find that place: type its position as 52.2022, 0.1334, or paste a map link that has it."}
+            data = osm_outline.fetch_area(centre[0], centre[1], AREA_RADIUS, cache_dir=_osm_cache(h))
+        got = osm_outline.read_area(data, centre)
+    except ValueError as e:
+        return {"error": str(e) if str(e).startswith("Couldn't") else "Couldn't read the map: %s" % e}
+    near = lambda b: min(math.hypot(x, y) for x, y in b["outline"])
+    rows = []
+    for b in sorted(got["buildings"], key=near)[:AREA_MOST]:
+        xs, ys = [p[0] for p in b["outline"]], [p[1] for p in b["outline"]]
+        rows.append({"id": b["id"], "name": b["name"] or "", "kind": b["kind"], "levels": b["levels"], "height": b["height"],
+                     "roof": b["roof"] or "", "outline": [[round(x, 2), round(y, 2)] for x, y in b["outline"]],
+                     "holes": [[[round(x, 2), round(y, 2)] for x, y in r] for r in b["holes"]],
+                     "across": [round(max(xs) - min(xs), 1), round(max(ys) - min(ys), 1)]})
+    return {"buildings": rows, "left_out": len(got["left_out"]), "credit": osm_outline.ATTRIBUTION,
+            "centre": list(centre) if centre else None}
+
+
+def lots_building(h, sc, body):
+    """One building proposed on the grid for the player's game's lot sizes (building.proposal); {"error"}."""
+    from studio import building
+    if (not isinstance(body, dict) or not isinstance(body.get("building"), dict) or body.get("kind") not in ("home", "community")
+            or body.get("turn") is not None and type(body.get("turn")) is not int or not isinstance(body.get("hood", ""), str)):
+        raise Bad("bad request")
+    b = body["building"]
+    for k, kinds in (("levels", (int, type(None))), ("height", (int, float, type(None))), ("roof", (str, type(None))), ("kind", (str, type(None)))):
+        if type(b.get(k)) not in kinds:
+            raise Bad("bad request")
+    try:
+        _, _, _, temps = _lot_place(h, sc, body.get("hood", ""))
+    except Bad as e:
+        return {"error": "Couldn't open the Lot maker: %s." % e}
+    def ground(size):   # (the template's sloping tiles, on the plan: the Lot maker's tileFromLot)
+        w, d = size["width"], size["depth"]
+        try:
+            return {(d - 1 - y, w - 1 - x) for x, y in _lot_ground(_lot_parts(temps[(size["kind"], w, d)]), w, d)}
+        except (KeyError, OSError, ValueError):
+            return set()
+    try:
+        return building.proposal(b, _lot_sizes(temps), body["kind"], body.get("turn"), ground)
+    except building.Bad as e:
+        return {"error": "Couldn't build it: %s." % e}
 
 
 def lots_undo(h, sc, body):
@@ -11697,6 +11776,10 @@ def handle_post(h, path, body):
             return h._send(200, lots_view(h, sc, body))
         if path == "/api/studio/lots/check":
             return h._send(200, lots_check(h, sc, body))
+        if path == "/api/studio/lots/area":   # (stage 7: buildings near a place, from OpenStreetMap)
+            return h._send(200, lots_area(h, body))
+        if path == "/api/studio/lots/building":
+            return h._send(200, lots_building(h, sc, body))
         if path == "/api/studio/lots/sims2pack":   # (Phase 6 extra: the lot for another player)
             return h._send(200, lots_sims2pack(h, sc, body))
         if path == "/api/studio/lots/keep":   # (Phase 6: the lot being made, kept as it's built)
@@ -11917,7 +12000,7 @@ GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/a
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file",
               "/api/studio/edit/list", "/api/studio/edit/project", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/pictures", "/api/studio/edit/file", "/api/studio/edit/sim",
               "/api/studio/share/file", "/api/studio/share/made"]
-POST_ROUTES = ["/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/tables/check", "/api/studio/tables/put", "/api/studio/decor/shape", "/api/studio/decor/check", "/api/studio/decor/put", "/api/studio/lots/preview", "/api/studio/lots/view", "/api/studio/lots/check", "/api/studio/lots/keep", "/api/studio/lots/sims2pack", "/api/studio/lots/plan", "/api/studio/lots/forget", "/api/studio/lots/unforget", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
+POST_ROUTES = ["/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/tables/check", "/api/studio/tables/put", "/api/studio/decor/shape", "/api/studio/decor/check", "/api/studio/decor/put", "/api/studio/lots/preview", "/api/studio/lots/view", "/api/studio/lots/check", "/api/studio/lots/keep", "/api/studio/lots/sims2pack", "/api/studio/lots/area", "/api/studio/lots/building", "/api/studio/lots/plan", "/api/studio/lots/forget", "/api/studio/lots/unforget", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete",
                "/api/studio/edit/save", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/picture", "/api/studio/edit/mv", "/api/studio/edit/out", "/api/studio/edit/delete", "/api/studio/edit/restore", "/api/studio/edit/offpage", "/api/studio/edit/onpage",
                "/api/studio/share/plan", "/api/studio/share/make", "/api/studio/share/upload", "/api/studio/share/read", "/api/studio/share/add",

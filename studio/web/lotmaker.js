@@ -10,13 +10,15 @@
    walls and floors drawn on the plan, painted room by room, sent as a plan of whole-tile walls (each side's covering)
    and floor tiles (lotwalls.built_lot). Until the sitting shows the game's own rules, everything goes on flat ground
    at least 10 tiles from every edge, and the plan shows where that is. A floor plan picture can go under the plan as
-   a guide (G, below): scaled from a length the player knows, traced into walls for the player to fix. */
+   a guide (G, below): scaled from a length the player knows, traced into walls for the player to fix. Stage 7 starts
+   one from a real building (B, below): buildings near a place from OpenStreetMap, or from a map file the player
+   saved; the one picked is proposed on the grid (studio/building.py), walls, floors, storeys and roofs, to change. */
 (() => {
   "use strict";
   const STARTS = [
     {key: "empty", title: "An empty lot", text: "Pick a size, from 2 × 3 up to 6 × 6, for a home or a community lot.", ready: true},
     {key: "plan", title: "From a floor plan", text: "A plan saved from a house listing, or drawn of your own home.", ready: true},
-    {key: "building", title: "From a real building", text: "A building's outline and storeys from OpenStreetMap, and your own photos of it."},
+    {key: "building", title: "From a real building", text: "A building's outline and storeys from OpenStreetMap, and your own photos of it.", ready: true},
     {key: "photos", title: "From your photos", text: "Photos or a video of rooms, for walls, colours and furniture to check."},
     {key: "mine", title: "A lot you made", text: "Carry on with one you saved, or a copy of it."},
     {key: "shared", title: "A friend's shared lot", text: "Made again from your own game's files."},
@@ -50,7 +52,7 @@
     $l("#lmHome").hidden = !L.start;
     const body = $l("#lmBody");
     body.innerHTML = L.start ? main() : home();
-    if (L.start) { plan(); attach3d(); }
+    if (L.start) { plan(); attach3d(); buildingMap(); }
   }
 
   // ---------------------------------------------------------------- the ways to start, and the lots in the bin
@@ -162,7 +164,7 @@
       + say("From your game's catalogue. New rooms, walls and floors use these, and Paint puts them on a whole room. The game keeps one roof covering for the whole lot.")
       + `<h4>Floor plan picture</h4><div id="lmGuide">${guideText()}</div>`
       + `</aside>`
-      + `<section class="lm-plan">${steps()}${tools()}<canvas id="lmPlan" aria-label="Plan of the lot"></canvas>`
+      + `<section class="lm-plan">${steps()}${L.start === "building" ? buildingBox() : ""}${tools()}<canvas id="lmPlan" aria-label="Plan of the lot"></canvas>`
       + `<p class="hint${L.note ? " sc-err" : ""}" id="lmPlanNote"${L.note ? ' role="alert"' : ""}>${esc(L.note || (L.w ? `${L.w} × ${L.d} tiles with the street, 1 tile = 1 m. ${L.start === "plan" && L.step ? STEPS.find(x => x.key === L.step).hint : toolHint()}` : ""))}</p>${L.w ? view3dText() : ""}</section>`
       + `<aside class="lm-side lm-right"><h4>The lot so far</h4>`
       + `<dl class="lm-facts"><dt>Built</dt><dd id="lmBuilt">${built ? builtText(n) : "Nothing yet"}</dd><dt>Things placed</dt><dd id="lmThings">${esc(thingsText())}</dd>`
@@ -397,6 +399,119 @@
       + `<button type="button" class="btn small" id="lmClear" title="Take everything off the plan"${anyBuilt() ? "" : " disabled"}>Clear</button></div>`
       + (L.tool === "things" ? (loadThings(), thingBar()) : "");   // (loadThings: again only for another kind or size)
   }
+  // ---------------------------------------------------------------- from a real building (stage 7)
+  // B.list: the buildings near the place (in metres round it, x east and y north), nearest first; B.pick the one
+  // chosen; B.made what the server proposed for it, on the plan.
+  const B = {place: "", list: null, credit: "", pick: "", busy: false, err: "", made: null, turn: null, again: false};
+  const BUILT_SHOWN = 30;
+  const bldLabel = b => {
+    const what = b.name || (b.kind && b.kind !== "yes" ? b.kind[0].toUpperCase() + b.kind.slice(1).replace(/_/g, " ") : "Building");
+    const lev = b.levels ? `, ${b.levels} ${b.levels === 1 ? "storey" : "storeys"}` : "";
+    return `${what}${lev}, ${Math.round(b.across[0])} × ${Math.round(b.across[1])} m`;
+  };
+  function buildingBox() {
+    const picked = B.list?.find(b => b.id === B.pick);
+    if (B.made && picked && !B.again) {
+      return `<div class="lm-bld" id="lmBld"><p class="hint" id="lmBldSay">${esc(bldLabel(picked))}: ${B.made.across[0]} × ${B.made.across[1]} m on the grid, `
+        + `${B.made.storeys === 1 ? "one storey" : "two storeys"}${B.made.roof ? `, ${B.made.roof === "hipped" ? "a hipped" : "a gable"} roof` : ", a flat roof"}. `
+        + `Its walls are turned ${Math.abs(Math.round(B.made.lined_up))}° to line up with the grid.${B.made.sloping ? ` ${plural(B.made.sloping, "tile is", "tiles are")} on sloping ground, where walls and floors can't go yet: move it or choose another size.` : ""}${B.made.levels > 2 ? ` OpenStreetMap gives ${B.made.levels} storeys; the Lot maker builds up to 2.` : ""}</p>`
+        + `<div class="lm-go"><button type="button" class="btn small" id="lmBldTurn" title="A quarter turn, so another side faces the street"${B.busy ? " disabled" : ""}>Turn it</button>`
+        + `<button type="button" class="btn small" id="lmBldAgain" title="Pick another building, or another place">Choose another</button></div>`
+        + `<p class="hint lm-credit">${esc(B.credit)}</p></div>`;
+    }
+    const list = B.list ? (B.list.length
+      ? `<canvas id="lmBldMap" width="320" height="220" aria-label="The buildings found, round the place"></canvas>`
+        + `<ul class="lm-bld-list">${B.list.slice(0, BUILT_SHOWN).map(b => `<li><button type="button" class="chip-btn${b.id === B.pick ? " on" : ""}" data-lm-bld="${esc(b.id)}" aria-pressed="${b.id === B.pick}">${esc(bldLabel(b))}</button></li>`).join("")}</ul>`
+        + `<div class="lm-go"><button type="button" class="btn small primary" id="lmBldBuild"${B.pick && !B.busy ? "" : " disabled"}>Build it</button></div>`
+        + `<p class="hint lm-credit">${esc(B.credit)}</p>`
+      : say("No buildings there. Try another place, or check the position.")) : "";
+    return `<div class="lm-bld" id="lmBld"><h4>Find the building</h4>`
+      + `<div class="lm-go"><label class="lm-field">Place <input type="text" id="lmBldPlace" value="${esc(B.place)}" placeholder="52.2022, 0.1334, or a map link" autocomplete="off"></label>`
+      + `<button type="button" class="btn small primary" id="lmBldFind"${B.busy ? " disabled" : ""}>Find buildings</button>`
+      + `<button type="button" class="btn small" id="lmBldOpen"${B.busy ? " disabled" : ""}>Open a map file…</button><input type="file" id="lmBldFile" accept=".osm,.json,.xml" hidden></div>`
+      + say("Find buildings sends the position to OpenStreetMap's map service. A map file is one saved from openstreetmap.org with Export; it stays on this computer.")
+      + (B.busy ? `<p class="hint" role="status">Reading the map. The map service can take up to a minute.</p>` : "") + (B.err ? errP(B.err) : "") + list + `</div>`;
+  }
+  function buildingMap() {   // (the outlines found, north up, the picked one filled)
+    const cv = $l("#lmBldMap");
+    if (!cv || !B.list?.length) return;
+    const shown = B.list.slice(0, BUILT_SHOWN), pts = shown.flatMap(b => b.outline);
+    const x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0])), y0 = Math.min(...pts.map(p => p[1])), y1 = Math.max(...pts.map(p => p[1]));
+    const k = Math.min((cv.width - 16) / Math.max(1, x1 - x0), (cv.height - 16) / Math.max(1, y1 - y0));
+    const at = ([x, y]) => [8 + (x - x0) * k, cv.height - 8 - (y - y0) * k];
+    const g = cv.getContext("2d");
+    g.clearRect(0, 0, cv.width, cv.height);
+    B.mapAt = {x0, y0, k, h: cv.height};
+    for (const b of shown) {
+      g.beginPath();
+      for (const ring of [b.outline, ...b.holes]) ring.forEach((p, i) => { const [x, y] = at(p); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+      g.closePath();
+      g.fillStyle = b.id === B.pick ? "rgba(70,110,170,.75)" : "rgba(120,120,120,.25)"; g.fill("evenodd");
+      g.strokeStyle = b.id === B.pick ? "#2c4f86" : "rgba(80,80,80,.7)"; g.lineWidth = 1; g.stroke();
+    }
+  }
+  const insideRing = (ring, x, y) => {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i], [xj, yj] = ring[j];
+      if ((yi > y) !== (yj > y) && x < xi + (y - yi) * (xj - xi) / (yj - yi)) inside = !inside;
+    }
+    return inside;
+  };
+  function buildingAt(e) {   // (a click on the map: the building under it)
+    const cv = $l("#lmBldMap"), m = B.mapAt;
+    if (!cv || !m) return;
+    const r = cv.getBoundingClientRect(), px = (e.clientX - r.left) * cv.width / r.width, py = (e.clientY - r.top) * cv.height / r.height;
+    const x = m.x0 + (px - 8) / m.k, y = m.y0 + (m.h - 8 - py) / m.k;
+    const hit = B.list.slice(0, BUILT_SHOWN).find(b => insideRing(b.outline, x, y) && !b.holes.some(hh => insideRing(hh, x, y)));
+    if (hit) { B.pick = hit.id; draw(); }
+  }
+  async function buildingFind(ask) {
+    B.busy = true; B.err = ""; draw();
+    let r;
+    try { r = await api("/api/studio/lots/area", ask); } catch (e) { r = {error: couldnt("read the map", e)}; }
+    B.busy = false;
+    if (!L.open) return;
+    if (r.error) { B.err = r.error; return draw(); }
+    B.list = r.buildings; B.credit = r.credit;
+    const inside = r.centre ? r.buildings.find(b => insideRing(b.outline, 0, 0)) : null;   // (the place given is the map's middle)
+    B.pick = (inside || r.buildings[0])?.id || "";
+    draw();
+  }
+  async function buildingBuild(turn) {
+    const b = B.list?.find(x => x.id === B.pick);
+    if (!b) return;
+    if (anyBuilt() && !B.made && !confirm("Building it starts the plan again. Carry on?")) return;
+    B.busy = true; B.err = ""; draw();
+    let r;
+    const {outline, holes, levels, height, roof, kind} = b;
+    try { r = await api("/api/studio/lots/building", {hood: L.hood, kind: L.kind, turn, building: {outline, holes, levels, height, roof: roof || null, kind}}); }
+    catch (e) { r = {error: couldnt("build it", e)}; }
+    B.busy = false;
+    if (!L.open) return;
+    if (r.error) { B.err = r.error; B.again = true; return draw(); }
+    B.made = r; B.turn = r.turn; B.again = false;
+    L.up = [newStorey(), newStorey()]; L.roofs = []; L.things = [];   // (so choose() starts it without asking again)
+    choose(r.template[0], r.template[1]);
+    const inside = new Set(r.tiles.map(([x, y]) => x + "," + y));
+    for (let lev = 0; lev < r.storeys; lev++) {
+      const u = L.up[lev];
+      const side = (k, at) => { const w = u.segs.get(k) || [L.wall, L.wall]; w[at] = L.wall; u.segs.set(k, w); };
+      for (const [x, y] of r.tiles) {
+        u.tiles.set(x + "," + y, L.floor);
+        if (!inside.has(x + "," + (y - 1))) side(`${x},${y},h`, 1);
+        if (!inside.has(x + "," + (y + 1))) side(`${x},${y + 1},h`, 0);
+        if (!inside.has((x - 1) + "," + y)) side(`${x},${y},v`, 0);
+        if (!inside.has((x + 1) + "," + y)) side(`${x + 1},${y},v`, 1);
+      }
+    }
+    if (r.roof) L.roofs = r.roofs.map(q => [...q, r.roof, r.storeys - 1]);
+    L.level = 0; L.sup = null; L.check = null;
+    if (!L.name) L.name = (b.name || "").replace(/[^ -~]/g, "").trim().slice(0, 40);
+    if (!L.desc) L.desc = "Outline from OpenStreetMap: (c) OpenStreetMap contributors, ODbL.";
+    draw(); later(); keepSoon();
+  }
+
   // ---------------------------------------------------------------- doors, windows and things (stage 4)
   // Each is copied from one of the game's own bin lots (studio/lotthings.py). On the plan: L.things [{key, x, y (the
   // plan tile of its lead), dir (the game's direction), level}]. The game's direction 2 faces the lot's +y, which is
@@ -865,6 +980,22 @@
       if (t.id === "lmCheck") return runCheck();
       if (t.id === "lmPut") return put();
       if (t.id === "lmPack") return pack();
+      if (ds.lmStart === "building") {
+        Object.assign(L, {start: "building", err: "", check: null, picture: "", planId: "", step: "", w: 0, d: 0, name: "", desc: ""});
+        Object.assign(B, {list: null, pick: "", made: null, err: "", again: false, turn: null});
+        L.up = [newStorey(), newStorey()]; L.roofs = []; L.things = []; L.hist = []; L.fut = [];
+        draw(); $l("#lmBldPlace")?.focus(); return;
+      }
+      if (t.id === "lmBldFind") {
+        B.place = $l("#lmBldPlace").value.trim();
+        if (!B.place) { B.err = "Type the building's position, or paste a map link that has it."; return draw(); }
+        return buildingFind({place: B.place});
+      }
+      if (t.id === "lmBldOpen") return $l("#lmBldFile")?.click();
+      if (ds.lmBld) { B.pick = ds.lmBld; return draw(); }
+      if (t.id === "lmBldBuild") return buildingBuild(null);
+      if (t.id === "lmBldTurn") return buildingBuild(((B.turn ?? 0) + 1) % 4);
+      if (t.id === "lmBldAgain") { B.again = true; B.made = null; return draw(); }
       if (ds.lmStart === "empty" || ds.lmStart === "plan") {
         const pick = ds.lmStart === "plan";
         L.start = "empty"; L.err = ""; L.check = null; L.picture = ""; L.planId = "";   // (a new lot: kept as one of its own)
@@ -911,7 +1042,7 @@
       if (t.id === "lmRoomTurn") { [L.rw, L.rd] = [L.rd, L.rw]; L.roomSize = "own"; return draw(); }
       if (t.id === "lmClear") { const before = save(); L.up = [newStorey(), newStorey()]; L.sup = null; L.roofs = []; L.things = []; L.note = ""; return changed(before); }
     });
-    box.addEventListener("pointerdown", e => { if (e.target.id === "lmPlan") down(e); });
+    box.addEventListener("pointerdown", e => { if (e.target.id === "lmPlan") down(e); else if (e.target.id === "lmBldMap") buildingAt(e); });
     box.addEventListener("pointermove", e => { if (L.drag) move(e); });
     box.addEventListener("pointerup", e => { if (L.drag) up(e); });
     box.addEventListener("pointercancel", () => { if (L.drag) { L.drag = null; plan(); } });
@@ -927,6 +1058,16 @@
       }
       if (id === "lmRoof") { L.roof = e.target.value; if (L.roofs.length) { L.check = null; later(); } return; }
       if (id === "lmGuideFile") { const f = e.target.files?.[0]; if (f) guideFrom(f); return; }
+      if (id === "lmBldFile") {   // (a map file the player saved: sent as it is, read by the tracker)
+        const f = e.target.files?.[0];
+        if (!f) return;
+        if (f.size > 5e6) { B.err = "That map file is too big. Export a smaller area from openstreetmap.org."; return draw(); }
+        const rd = new FileReader();
+        rd.onload = () => buildingFind({file: String(rd.result).split(",")[1] || ""});
+        rd.onerror = () => { B.err = "Couldn't read that file."; draw(); };
+        rd.readAsDataURL(f);
+        return;
+      }
       if (e.target.name === "lmKind") {
         L.kind = e.target.value;
         const same = L.sizes.find(s => s.kind === L.kind && s.depth === L.w && s.width === L.d) || L.sizes.find(s => s.kind === L.kind);
@@ -942,11 +1083,13 @@
         $l("#lmRoomSize").value = "own"; $l("#lmPlanNote").textContent = `${L.w} × ${L.d} tiles with the street, 1 tile = 1 m. ${toolHint()}`;
         return;
       }
+      if (e.target.id === "lmBldPlace") { B.place = e.target.value; return; }
       if (e.target.id === "lmName") { L.name = e.target.value; L.check = null; $l("#lmWhat").textContent = L.name || "A new lot"; keepSoon(); }
       if (e.target.id === "lmDesc") { L.desc = e.target.value; L.check = null; keepSoon(); }
     });
     box.addEventListener("keydown", e => {
       if (e.key === "Escape") { e.preventDefault(); if (L.drag) { L.drag = null; plan(); } else close(); return; }
+      if (e.key === "Enter" && e.target.id === "lmBldPlace") { e.preventDefault(); $l("#lmBldFind")?.click(); return; }
       if (e.key.toLowerCase() === "r" && L.tool === "things" && !e.ctrlKey && !e.metaKey && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) { L.thingDir = TURN_NEXT[L.thingDir]; return; }
       if ((e.ctrlKey || e.metaKey) && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && L.start) {
         if (e.key.toLowerCase() === "z") { e.preventDefault(); step(!e.shiftKey); }
@@ -1002,5 +1145,5 @@
     L.box?.remove(); L.box = null; G.img = null;
     if (L.returnTo?.isConnected) L.returnTo.focus();
   }
-  window.StudioLots = {open, close, get state() { return L; }, get guide() { return G; }, get view3d() { return V3; }, STARTS, TOOLS, planOut, fromLot, price, wallKey, thingTiles, keep, regions, guideFrom, guideScale};
+  window.StudioLots = {open, close, get state() { return L; }, get guide() { return G; }, get building() { return B; }, get view3d() { return V3; }, STARTS, TOOLS, planOut, fromLot, price, wallKey, thingTiles, keep, regions, guideFrom, guideScale};
 })();

@@ -1415,7 +1415,7 @@
       await until(() => q("#studioLots") && typeof StudioLots?.open === "function", "the Lot maker");
       ok(scripts().includes("/studio/lotmaker.js"), "lotmaker.js loaded");
       eq(qa("#studioLots [data-lm-start]").map(b => b.dataset.lmStart), StudioLots.STARTS.map(s => s.key), "one card a way to start");
-      eq(qa("#studioLots [data-lm-start]:not(:disabled)").map(b => b.dataset.lmStart), ["empty", "plan"], "an empty lot and a floor plan are ready (stages 2, 3)");
+      eq(qa("#studioLots [data-lm-start]:not(:disabled)").map(b => b.dataset.lmStart), ["empty", "plan", "building"], "an empty lot, a floor plan and a real building are ready (stages 2, 3, 7)");
       ok(q("#lmHome").hidden, "no All ways to start on the start");
       await until(() => StudioLots.state.loaded && /Nothing yet|Couldn't/.test(q("#lmBody").textContent), "the lot bin's list, or why not");
       // (stage 2b: the room's controls, with a size and catalogue given by hand, the same on any PC)
@@ -1666,6 +1666,72 @@
         q("#lmClear").click();
         eq([L.things.length, q("#lmThings").textContent], [0, "None"], "Clear takes them too");
         eq(asked.length, 1, "the list read once for this kind and size");
+      } finally { window.fetch = realFetch; }
+      key("Escape", q("#lmClose"));
+      await until(() => !q("#studioLots"), "Escape to close it");
+    });
+    await check("Studio: (Phase 6 stage 7) a lot from a real building", async () => {
+      q("#lotsBtn").click();
+      await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");
+      Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}], walls: [{guid: "2cd905d3", name: "Paint", cost: 5}],
+                                       floors: [{guid: "8d5b8978", name: "Carpet", cost: 3}], wall: "2cd905d3", floor: "8d5b8978", roofCovers: [], tested: false});
+      const sq = (x, y, w, d) => [[x, y], [x, y + d], [x + w, y + d], [x + w, y]];
+      const area = {credit: "Map data © OpenStreetMap contributors, ODbL", centre: [52.2, 0.13], left_out: 0, buildings: [
+        {id: "way/2", name: "", kind: "garage", levels: null, height: null, roof: "", outline: sq(14, 2, 4, 3), holes: [], across: [4, 3]},
+        {id: "way/1", name: "Rose Cottage", kind: "house", levels: 2, height: null, roof: "hipped", outline: sq(-4, -3, 8, 6), holes: [], across: [8, 6]}]};
+      // (an L: 6 by 3 along the front and a 3 by 2 wing at the back left, at tiles 12-17, 15-19 of a 30 by 30 lot)
+      const tiles = [];
+      for (let x = 12; x < 18; x++) for (let y = 17; y < 20; y++) tiles.push([x, y]);
+      for (let x = 12; x < 15; x++) for (let y = 15; y < 17; y++) tiles.push([x, y]);
+      const made = {template: [30, 30], at: [12, 15], tiles, storeys: 2, roof: "hipped", roofs: [[12, 17, 17, 19], [12, 15, 14, 16]], across: [6, 5],
+                    lined_up: -12.4, turn: 0, match: 0.94, levels: 2};
+      const realFetch = window.fetch, asked = [];
+      const reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
+      window.fetch = (u, o, ...a) => {
+        if (String(u) === "/api/studio/lots/area") { asked.push(["area", JSON.parse(o.body)]); return reply(area); }
+        if (String(u) === "/api/studio/lots/building") { const b = JSON.parse(o.body); asked.push(["building", b]); return reply(b.turn === 1 ? {...made, turn: 1, sloping: 3} : made); }
+        if (String(u).startsWith("/api/studio/lots/keep")) return reply({id: "p1"});
+        return realFetch(u, o, ...a);
+      };
+      try {
+        q('#studioLots [data-lm-start="building"]').click();
+        await until(() => q("#lmBldPlace"), "Find the building");
+        ok(document.activeElement === q("#lmBldPlace"), "the place box has the focus");
+        ok(/sends the position to OpenStreetMap's map service/.test(q("#lmBld").textContent), "it says what's sent, and where");
+        q("#lmBldFind").click();
+        ok(/Type the building's position/.test(q("#lmBld").textContent) && !asked.length, "nothing asked without a place");
+        const place = q("#lmBldPlace"); place.value = "https://www.openstreetmap.org/#map=19/52.2/0.13";
+        place.dispatchEvent(new Event("input", {bubbles: true}));
+        place.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
+        await until(() => qa("#studioLots [data-lm-bld]").length === 2, "the buildings found");
+        eq(asked[0], ["area", {place: "https://www.openstreetmap.org/#map=19/52.2/0.13"}], "the place sent as typed");
+        eq(qa("#studioLots [data-lm-bld]").map(b => b.textContent), ["Garage, 4 × 3 m", "Rose Cottage, 2 storeys, 8 × 6 m"], "each named, nearest first");
+        eq(StudioLots.building.pick, "way/1", "the building at the place given is picked");
+        ok(/© OpenStreetMap contributors, ODbL/.test(q("#lmBld").textContent), "the map's credit shown");
+        const map = q("#lmBldMap"), r = map.getBoundingClientRect(), m = StudioLots.building.mapAt;   // (a click on the garage on the map)
+        const px = 8 + (16 - m.x0) * m.k, py = m.h - 8 - (3.5 - m.y0) * m.k;
+        map.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, button: 0, pointerId: 1, clientX: r.left + px * r.width / map.width, clientY: r.top + py * r.height / map.height}));
+        eq(StudioLots.building.pick, "way/2", "a click on the map picks the building there");
+        q('#studioLots [data-lm-bld="way/1"]').click();
+        q("#lmBldBuild").click();
+        await until(() => StudioLots.state.w === 30 && StudioLots.building.made, "built");
+        eq(asked[1][1].building.roof, "hipped", "its roof shape sent");
+        ok(asked[1][1].turn === null && asked[1][1].kind === "home" && asked[1][1].building.outline.length === 4, "the best turn, the lot's kind and the outline");
+        const L = StudioLots.state;
+        eq([L.up[0].tiles.size, L.up[1].tiles.size], [24, 24], "floors on both storeys");
+        eq(L.up[0].segs.size, 22, "walls all round the L, and none inside it");
+        eq(L.up[0].segs.get("12,15,h"), ["2cd905d3", "2cd905d3"], "the chosen wall");
+        ok(!L.up[0].segs.has("12,17,h") && L.up[0].segs.has("15,17,h"), "open where the wing joins, a wall beside it");
+        eq(L.roofs, [[12, 17, 17, 19, "hipped", 1], [12, 15, 14, 16, "hipped", 1]], "roofs on top of the top storey");
+        eq([L.name, L.desc], ["Rose Cottage", "Outline from OpenStreetMap: (c) OpenStreetMap contributors, ODbL."], "its name, and the credit in the description");
+        eq(q("#lmBuilt").textContent.split(", ").slice(0, 3).join(", "), "2 storeys, 2 rooms, 44 walls", "a room a storey");
+        ok(/^Rose Cottage, 2 storeys, 8 × 6 m: 6 × 5 m on the grid, two storeys, a hipped roof\. Its walls are turned 12°/.test(q("#lmBldSay").textContent), q("#lmBldSay").textContent);
+        q("#lmBldTurn").click();
+        await until(() => asked.length === 3 && !StudioLots.building.busy, "turned");
+        eq([asked[2][1].turn, StudioLots.building.turn], [1, 1], "a quarter turn asked for");
+        ok(/ 3 tiles are on sloping ground, where walls and floors can't go yet: move it or choose another size\./.test(q("#lmBldSay").textContent), "sloping ground said");
+        q("#lmBldAgain").click();
+        ok(q("#lmBldPlace") && q('#studioLots [data-lm-bld="way/1"]'), "back to the buildings");
       } finally { window.fetch = realFetch; }
       key("Escape", q("#lmClose"));
       await until(() => !q("#studioLots"), "Escape to close it");

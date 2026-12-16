@@ -62,9 +62,12 @@ touches their real game or their own copy of the tracker.
   on Look in other places too, LeeFish's gallery listings, the Internet Archive's search API and Around the Sims 2's
   clothes lists, through `online.other_get` (those hosts only, https, the final address checked too), each after its
   robots.txt at 5, 2 and 3 s between requests; and its picture-matching model once, from the tracker's own GitHub release "models-1" (owner, 15 Dec 2026), kept only if
-  its SHA-256 matches (`online.fetch_model`). Tests
-  never touch the network (stub `ccsources._get`, `modinstall._get`, `studio.video._open`, or give `online.Finder` a
-  fetch and `online.fetch_model` an opener).
+  its SHA-256 matches (`online.fetch_model`). The Lot maker's From a real building (Phase 6 stage 7): OpenStreetMap's
+  public Overpass API (`osm_outline.fetch_area`: the position the player typed, 80 m round it, one request at a time,
+  answers cached in `<data>/studio/osm`, a User-Agent naming only the app), only on their Find buildings; a map file
+  they saved is read without the network. Tests
+  never touch the network (stub `ccsources._get`, `modinstall._get`, `studio.video._open`, `osm_outline.fetch_area`,
+  or give `online.Finder` a fetch and `online.fetch_model` an opener).
 - The owner's own tracker runs from their Downloads folder and updates itself from GitHub releases: don't quit it.
   `dist\` is only the build output.
 - The tests never touch real saves, the network or other windows: keep it that way (stub `os.startfile`,
