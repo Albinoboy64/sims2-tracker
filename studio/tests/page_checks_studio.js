@@ -303,6 +303,9 @@
       const tabFrom = (el, shift) => { el.focus(); const ev = new KeyboardEvent("keydown", {key: "Tab", shiftKey: shift, bubbles: true, cancelable: true}); el.dispatchEvent(ev); return ev.defaultPrevented; };
       ok(tabFrom(can.at(-1), false) && document.activeElement === can[0], "Tab from Scene's last control goes to its first");
       ok(tabFrom(can[0], true) && document.activeElement === can.at(-1), "Shift+Tab from its first goes to its last");
+      // (Phase 7, a11y_check: Tab got out of Scene from a control its list didn't count as last) every Tab stays inside
+      const out = can.filter(x => !(tabFrom(x, false) && q("#studioScene").contains(document.activeElement)) || !(tabFrom(x, true) && q("#studioScene").contains(document.activeElement)));
+      eq(out.map(x => x.id || x.textContent.trim().slice(0, 30)), [], "Tab and Shift+Tab from each of Scene's controls stay in Scene");
       q("#scCv").focus();
       ok(q("#scListMenuPop") && q("#scRight") && q("#scCv"), "Scene's list and panel");
       ok(q("#scRight").offsetWidth > 0 && q("#scTab-scene"), "the panel is always there, Scene's tab first");
@@ -1442,8 +1445,11 @@
       await until(() => !q("#studioMaker"), "Escape to close it");
     });
     await check("Studio: (Phase 6) the Lot maker opens from the side bar on its ways to start, and closes with Escape", async () => {
-      ok(q("#lotsBtn"), "the side bar has the Lot maker");
-      q("#lotsBtn").click();
+      ok(q("#lotMakerBtn"), "the side bar has the Lot maker");
+      eq([qa("#lotsBtn").length, !!q("#lotsBtn").closest("#studioGroup")], [1, false], "the tracker's own Lots keeps its id (Phase 7: the Lot maker had it too)");
+      for (const [words, tool] of [["lot history", "Lot maker"], ["lot check", "Lot maker"], ["sims2pack", "Make for the game"], ["find online", "Photo Sims"], ["video editor", "Videos"]])
+        ok(finderItems(words).some(x => x.kind === "tool" && x.label === tool), `Find anything finds ${tool} for "${words}" (Phase 7)`);
+      q("#lotMakerBtn").click();
       await until(() => q("#studioLots") && typeof StudioLots?.open === "function", "the Lot maker");
       ok(scripts().includes("/studio/lotmaker.js"), "lotmaker.js loaded");
       eq(qa("#studioLots [data-lm-start]").map(b => b.dataset.lmStart), StudioLots.STARTS.map(s => s.key), "one card a way to start");
@@ -1572,7 +1578,7 @@
       await until(() => !q("#studioLots"), "Escape to close it");
     });
     await check("Studio: (Phase 6) a lot being made, used as a scene's set", async () => {
-      q("#lotsBtn").click();
+      q("#lotMakerBtn").click();
       await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");
       Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}], walls: [{guid: "2cd905d3", name: "Paint", cost: 5}, {guid: "ace48517", name: "Brick", cost: 0}],
                                        floors: [{guid: "8d5b8978", name: "Carpet", cost: 3}], wall: "2cd905d3", floor: "8d5b8978", roofCovers: [], tested: false});
@@ -1621,7 +1627,7 @@
         await until(() => !Sc.scene.lot?.made, "Undo takes the set away again");
       } finally { window.fetch = realFetch; }
       // (carried on with from Lots you're making, then deleted from the list)
-      q("#lotsBtn").click();
+      q("#lotMakerBtn").click();
       await until(() => q(`#studioLots [data-lm-plan="${pid}"]`), "the kept lot listed");
       ok(/My lot Home, 30 × 30 tiles/.test(q(`[data-lm-plan="${pid}"]`).closest("li").textContent), "with its name, kind and size");
       q(`[data-lm-plan="${pid}"]`).click();
@@ -1676,7 +1682,7 @@
       ok(sceneOpen(), "Scene stays open");
     });
     await check("Studio: (Phase 6 stage 4) doors, windows and things from the game's own lots", async () => {
-      q("#lotsBtn").click();
+      q("#lotMakerBtn").click();
       await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");
       Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}], walls: [{guid: "2cd905d3", name: "Paint", cost: 5}],
                                        floors: [{guid: "8d5b8978", name: "Carpet", cost: 3}], wall: "2cd905d3", floor: "8d5b8978", roofCovers: [], tested: true, roomsTested: true});
@@ -1742,7 +1748,7 @@
       await until(() => !q("#studioLots"), "Escape to close it");
     });
     await check("Studio: (Phase 6 stage 7) a lot from a real building", async () => {
-      q("#lotsBtn").click();
+      q("#lotMakerBtn").click();
       await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");
       Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}], walls: [{guid: "2cd905d3", name: "Paint", cost: 5}],
                                        floors: [{guid: "8d5b8978", name: "Carpet", cost: 3}], wall: "2cd905d3", floor: "8d5b8978", roofCovers: [], tested: false});
@@ -1851,7 +1857,7 @@
       await until(() => !q("#studioLots"), "Escape to close it");
     });
     await check("Studio: (Phase 6 stage 7) walls and floors like a photo's, and a frame from a video", async () => {
-      q("#lotsBtn").click();
+      q("#lotMakerBtn").click();
       await until(() => q("#studioLots") && StudioLots.state.loaded, "the Lot maker");
       Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}], walls: [{guid: "aaaa0001", name: "Red paint", cost: 5}, {guid: "aaaa0002", name: "Brick", cost: 5}],
                                        floors: [{guid: "bbbb0001", name: "Oak", cost: 3}], wall: "aaaa0002", floor: "bbbb0001", roofCovers: [], tested: false});

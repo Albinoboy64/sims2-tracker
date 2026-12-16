@@ -18,25 +18,25 @@
 
   // ---- the side bar: Scene in the Studio group (Part 7: each part opens itself, every time)
   const group = $("#studioGroup") || $("#babyBtn").parentElement;
-  group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="sceneBtn" type="button" title="Pose Sims together, add furniture and take pictures (D)" aria-keyshortcuts="D">`
+  group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="sceneBtn" type="button" data-also="pose picture photo shoot set" title="Pose Sims together, add furniture and take pictures (D)" aria-keyshortcuts="D">`
     + `<span class="ic-slot" data-ic="camera" aria-hidden="true"></span><span class="lbl">Scene</span><kbd aria-hidden="true">D</kbd></button>`);
   drawIcons(group);
   KEYS.d = "sceneBtn";   // (D was the old Birthdays button, a Rotation tab since 7.37)
   $("#bdayBtn")?.removeAttribute("aria-keyshortcuts");
   $("#sceneBtn").onclick = () => { if (data) Studio.scene({}); };
   // (1.07) Videos: the video editor, in Studio's window over Scene
-  group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="videosBtn" type="button" title="Put clips, pictures, titles and music together into a video">`
+  group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="videosBtn" type="button" data-also="video editor film movie music video" title="Put clips, pictures, titles and music together into a video">`
     + `<span class="ic-slot" data-ic="video" aria-hidden="true"></span><span class="lbl">Videos</span></button>`);
   drawIcons(group);
   $("#videosBtn").onclick = () => { if (data) Studio.scene({videos: true}); };
   // (Phase 5, P20) Photo Sims: every photo Sim in one list, with what's done to them on their row
-  group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="photosBtn" type="button" title="Your Sims made from photos: change, share or put in the game">`
+  group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="photosBtn" type="button" data-also="create a sim from a photo share find online likeness" title="Your Sims made from photos: change, share or put in the game">`
     + `<span class="ic-slot" data-ic="person" aria-hidden="true"></span><span class="lbl">Photo Sims</span></button>`);
   drawIcons(group);
   $("#photosBtn").onclick = () => { if (data) openPanel({kind: "photos"}); };
   KIND_BTN.photos = "photosBtn";
   // (Make for the game, stage 1) one screen for everything Studio makes for the game, opened in this page
-  group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="makerBtn" type="button" title="New colours of hair, clothes, furniture and make-up for the game">`
+  group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="makerBtn" type="button" data-also="recolour colours make-up walls floors paintings tables decor songs radio sims2pack" title="New colours of hair, clothes, furniture and make-up for the game">`
     + `<span class="ic-slot" data-ic="edit" aria-hidden="true"></span><span class="lbl">Make for the game</span></button>`);
   drawIcons(group);
   $("#makerBtn").onclick = () => { if (data) Studio.maker({}); };
@@ -49,10 +49,10 @@
     await window.StudioMaker.open({hood: current, ...opts});
   };
   // (Phase 6) the Lot maker: lots for the game's lot bin, opened in this page (lotmaker.js)
-  group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="lotsBtn" type="button" title="Make a lot and put it in the game's lot bin">`
+  group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="lotMakerBtn" type="button" data-also="lot check lot history build house home lot bin sims2pack room scan floor plan" title="Make a lot and put it in the game's lot bin">`
     + `<span class="ic-slot" data-ic="building" aria-hidden="true"></span><span class="lbl">Lot maker</span></button>`);
   drawIcons(group);
-  $("#lotsBtn").onclick = () => { if (data) Studio.lots({}); };
+  $("#lotMakerBtn").onclick = () => { if (data) Studio.lots({}); };
   let lotsP = null;
   Studio.lots = async (opts = {}) => {
     try {

@@ -12538,11 +12538,15 @@
     // (Phase 5, a11y) only what can take focus: a control in a folded part passes offsetParent but not checkVisibility,
     // and with one of those last Tab never reached "the last" and left Scene
     const all = [...root.querySelectorAll("button, select, input, [tabindex='0'], summary, a[href]")]
-      .filter(x => !x.disabled && x.offsetParent !== null && (x.checkVisibility ? x.checkVisibility({visibilityProperty: true}) : true) && !x.closest("[inert], [hidden]"));
+      .filter(x => !x.disabled && x.tabIndex >= 0 && x.offsetParent !== null && (x.checkVisibility ? x.checkVisibility({visibilityProperty: true}) : true) && !x.closest("[inert], [hidden]"))
+      // (one stop for a group of radio buttons, as the browser makes it: the chosen one, or the first)
+      .filter((x, _, list) => x.type !== "radio" || !x.name || (x.checked || !list.some(y => y.type === "radio" && y.name === x.name && y.checked) && list.find(y => y.type === "radio" && y.name === x.name) === x));
     if (!all.length) return;
+    // (Phase 7, a11y_check) Scene moves the focus itself on every Tab: left to the browser, a control the list above
+    // doesn't count (a closed fold's contents, a colour box) let Tab out from what looked like the middle
     const i = all.indexOf(document.activeElement);
-    if (e.shiftKey && (i <= 0)) { e.preventDefault(); all.at(-1).focus(); }
-    else if (!e.shiftKey && (i === all.length - 1 || i < 0)) { e.preventDefault(); all[0].focus(); }
+    e.preventDefault();
+    all[i < 0 ? (e.shiftKey ? all.length - 1 : 0) : (i + (e.shiftKey ? all.length - 1 : 1)) % all.length].focus();
   }
   let resizeT = 0;
   const onResize = () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (S.open) render(); }, 200); };

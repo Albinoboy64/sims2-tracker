@@ -1538,7 +1538,9 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
 .col-list label { padding: 5px 8px; }
 .col-pick > summary { cursor: pointer; margin: -4px 8px 4px 34px; font-size: .75rem; color: var(--accent-strong); }
 .col-pick > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-#hideUglyRow.off { opacity: .5; cursor: default; }
+#hideUglyRow.off { cursor: default; }
+#hideUglyRow.off input { opacity: .5; }   /* (Phase 7: the words stay readable, a11y_check's contrast; only the box looks off) */
+#hideUglyRow.off > span { color: var(--muted); }
 .simlink .ln { font-weight: 400; color: var(--muted); }
 .notice-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; margin: 6px 0; border: 1px solid var(--line);
   border-left: 3px solid var(--accent); border-radius: var(--radius); background: var(--panel-2); font-size: .8125rem; }

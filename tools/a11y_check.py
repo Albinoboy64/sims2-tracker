@@ -19,8 +19,11 @@ toolbar's menus and the finder (Ctrl+K), it looks for:
 
 Each finding is listed once, under the first place it was seen. It always exits 0: a report, not a gate.
 
-What it can't see: contrast over pictures and gradients (skipped, and counted), the dark theme, and what a screen
-reader really says (names are worked out the way browsers do, in short). A finding is worth a look, not always a fault.
+Since Phase 7 it also builds a lot in the Lot maker (with Studio), and looks at the main page, Today, the Save check,
+the Downloads check, Settings, Make for the game and the Lot maker again in the dark and high-contrast themes.
+
+What it can't see: contrast over pictures and gradients (skipped, and counted), and what a screen reader really says
+(names are worked out the way browsers do, in short). A finding is worth a look, not always a fault.
 """
 import argparse
 import json
@@ -414,6 +417,37 @@ WALK_JS = r"""
     await until(() => open().length, 3000);
     await visit("Finder");
     await closeAll("Finder");
+
+    // (Phase 7) the Lot maker's builder, with sizes and coverings given by hand (the test game has no lot templates)
+    if (STUDIO && window.Studio?.lots) {
+      await Studio.lots({});
+      await until(() => window.StudioLots?.state.loaded, 5000);
+      Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}], walls: [{guid: "2cd905d3", name: "Paint"}],
+                                       floors: [{guid: "8d5b8978", name: "Carpet"}], wall: "2cd905d3", floor: "8d5b8978", roofCovers: [{guid: "0cdcc049", name: "Slate"}]});
+      q('#studioLots [data-lm-start="empty"]')?.click();
+      if (await until(() => q("#lmPlan"), 3000)) await visit("Lot maker, building a lot");
+      else notes.push("Lot maker, building a lot: the builder didn't open");
+      await closeAll("Lot maker, building a lot");
+    }
+    // (Phase 7) the dark and high-contrast themes: the main page and the screens used most, looked at again in each
+    if (typeof store !== "undefined" && window.applyLook) {
+      const was = store.get("theme", "auto");
+      for (const [theme, name] of [["dark", "dark theme"], ["contrast", "high-contrast theme"]]) {
+        store.set("theme", theme); applyLook(); await sleep(150);
+        look(`Main page (${name})`);
+        for (const id of ["todayBtn", "healthBtn", "ccBtn", "settingsBtn", "makerBtn", "lotMakerBtn"]) {
+          const b = q("#" + id);
+          if (!b || !A11Y.shown(b)) continue;
+          const label = `${txt(b.getAttribute("aria-label") || b.querySelector(".lbl")?.textContent || A11Y.words(b))} (${name})`;
+          b.click();
+          await until(() => open().length, 4000);
+          await settle();
+          look(label);
+          await closeAll(label);
+        }
+      }
+      store.set("theme", was); applyLook();
+    }
   }
   addEventListener("load", () => setTimeout(async () => {
     try { await run(); } catch (e) { errors.push("the walk stopped: " + ((e && e.stack) || e)); }

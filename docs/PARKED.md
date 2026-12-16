@@ -14,6 +14,8 @@ Everything waiting here went out in 7.84 to 8.00 (16 Dec 2026).
 - Lot check and Lot history are a click away from the lot: with Studio on, a lot on the Map has Check this lot and
   Lot history, and the crash explanation has a Check button for the lot the game was on, when it knows it. Each opens
   the Lot maker on that lot. (Phase 7)
+- Find anything (Ctrl+K) finds Studio's tools by what they do, such as lot history, Sims2Pack, video editor or find
+  online. Tab stays inside Scene, and the Show menu's greyed option reads clearly in every theme. (Phase 7)
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
