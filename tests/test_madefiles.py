@@ -67,6 +67,31 @@ class MadeFiles(unittest.TestCase):
         os.remove(os.path.join(self.downloads, madefiles.FOLDER, "s2t_eyes_sea.package"))
         self.assertIsNone(madefiles.changed_since_made(self.downloads, key, made[key]))
 
+    def test_every_kind_studio_puts_in_downloads_is_named_with_undo(self):
+        """(16 Dec) skin tones, hairstyles, tables and decor were missing here, so once switched on the crash
+        explanation wouldn't have named them and Changes to your game wouldn't have offered their Undo."""
+        import gamechanges
+        from studio import studio_server
+        self.assertEqual(set(studio_server.MADE_KINDS) - set(madefiles.KINDS), set())
+        self.assertEqual(set(madefiles.KINDS), set(gamechanges.MADE_WORDS))
+        h = self.put("s2t_table.package", b"DBPF1")
+        self.record([{"file": "s2t_table.package", "sha256": h, "state": "saved", "what": "Low table", "kind": "table", "made": 5}])
+        self.assertEqual(madefiles.made_in_downloads(self.data, self.game)[f"{madefiles.FOLDER}/s2t_table.package"]["kind"], "table")
+        line = gamechanges._made(self.data, self.game, True, 10)[0]
+        self.assertEqual(line["what"], "Table: Low table put in the game")
+        self.assertEqual(line["undo"]["route"], "/api/studio/recolour/undo")
+
+    def test_a_kind_that_is_a_list_or_dict_is_no_kind(self):
+        """(16 Dec) a damaged record's list or dict kind raised TypeError (unhashable) in made_in_downloads."""
+        import gamechanges
+        h = self.put("odd.package", b"DBPF1")
+        for odd in ([1], {"a": 1}, 7, None):
+            self.record([{"file": "odd.package", "sha256": h, "state": "saved", "what": "x", "kind": odd, "made": 5}])
+            self.assertIsNone(madefiles.made_in_downloads(self.data, self.game)[f"{madefiles.FOLDER}/odd.package"]["kind"])
+            line = gamechanges._made(self.data, self.game, True, 10)[0]
+            self.assertEqual(line["what"], "x put in the game")
+            self.assertIsNone(line["undo"])
+
     def test_no_record_or_a_damaged_one_names_nothing(self):
         self.assertEqual(madefiles.made_in_downloads(self.data, self.game), {})
         self.assertEqual(madefiles.made_in_downloads(None, self.game), {})

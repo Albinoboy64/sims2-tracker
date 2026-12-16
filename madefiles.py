@@ -13,7 +13,14 @@ import safefile
 FOLDER = "Sims 2 Tracker made"     # (dbpf_write.FOLDER: where made packages go in Downloads)
 MAX_BYTES = 8 * 1024 * 1024         # a record bigger than this isn't one the tracker wrote
 KINDS = {"recolour": "a colour", "furniture": "furniture", "makeup": "make-up", "eyes": "an eye colour",
-         "covering": "a wall or floor"}
+         "covering": "a wall or floor", "skin": "a skin tone", "hairstyle": "a hairstyle", "table": "a table",
+         "decor": "decor"}   # (every kind studio_server.MADE_KINDS puts in Downloads; a test keeps them in step)
+
+
+def kind_of(r):
+    """A record row's kind when it's one of KINDS, else None (a damaged record can hold a list or dict there)."""
+    k = r.get("kind")
+    return k if isinstance(k, str) and k in KINDS else None
 
 
 def game_id(game):
@@ -77,7 +84,7 @@ def made_in_downloads(data_dir, game):
         if r.get("undone") or r.get("place", "downloads") != "downloads":
             continue
         out[f"{FOLDER}/{r['file']}"] = {"what": r.get("what") if isinstance(r.get("what"), str) else "",
-                                        "kind": r.get("kind") if r.get("kind") in KINDS else None,
+                                        "kind": kind_of(r),
                                         "made": r.get("made") if isinstance(r.get("made"), (int, float)) else None,
                                         "sha256": r.get("sha256") if isinstance(r.get("sha256"), str) else None}
     return out
