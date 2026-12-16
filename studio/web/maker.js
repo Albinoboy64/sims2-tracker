@@ -28,12 +28,13 @@
     {key: "paintings", title: "Paintings", text: "A photo of your own in one of the game's paintings, posters or tapestries.", status: "ready", as: "furniture"},
     {key: "walls", title: "Walls and floors", text: "Wallpapers and floor coverings in new colours or from a picture.", status: "test"},
     {key: "tables", title: "Tables from sizes", text: "An end table or low table to your own sizes, used by Sims like the game's.", status: "test"},
+    {key: "decor", title: "Decor from a photo", text: "A vase, jug or ornament shaped from your photo, used by Sims like the game's sculptures.", status: "test"},
     {key: "hairstyles", title: "Hairstyles", text: "A photo Sim's hairstyle, reshaped to their photo, as a new style.", status: "test"},
     {key: "shapes", title: "New clothes", text: "New shapes of clothes, not only colours.", status: "later"}];
   const STATUS = {ready: ["ready", "Ready"], test: ["test", "Needs a game test"], later: ["no", "Later"]};
   // (Phase 5) the start screen's groups, in the order players look for them; the Lot maker joins Homes in Phase 6
   const GROUPS = [["A Sim's looks", ["hair", "hairstyles", "makeup", "eyes", "skins", "accessories"]], ["Clothes", ["clothes", "shapes"]],
-                  ["Homes", ["furniture", "paintings", "walls", "tables"]], ["Sims and sound", ["sims", "songs"]]];
+                  ["Homes", ["furniture", "paintings", "walls", "tables", "decor"]], ["Sims and sound", ["sims", "songs"]]];
   const LOOKS = new Set(GROUPS[0][1]);   // (made for a Sim's looks: Use on a photo Sim afterwards, P19)
   const STYLES = [["even", "Even"], ["streaks", "Streaks"], ["ombre", "Ombré"], ["tips", "Tips"]];
   const PATTERNS = [["none", "None"], ["stripes", "Stripes"], ["checks", "Checks"], ["dots", "Dots"]];
@@ -168,6 +169,7 @@
     const body = $m("#mkBody");
     if (!M.kind) body.innerHTML = home();
     else if (M.kind === "tables") { body.innerHTML = tablesForm(); tablesWire(); tablesDraw(); }
+    else if (M.kind === "decor") { body.innerHTML = decorForm(); decorWire(); decorDraw(); }
     else if (!editing) body.innerHTML = picker();
     else editor(body);
     paintPhoto();
@@ -658,6 +660,7 @@
         const k = KINDS.find(x => x.key === d.mkKind);
         if (k.scene) return toScene(k.scene);
         if (k.key === "tables") { M.kind = "tables"; M.only = ""; M.item = null; M.plan = null; return loadTables(); }
+        if (k.key === "decor") { M.kind = "decor"; M.only = ""; M.item = null; M.plan = null; return loadDecor(); }
         M.kind = k.as || k.key; M.only = k.as ? k.key : ""; M.from = k.key === "hairstyles" ? "scene" : "game"; M.find = ""; M.item = null; M.plan = null;
         draw(); return loadItems();
       }
@@ -1082,6 +1085,265 @@
     draw();
   }
 
+  // ---------------------------------------------------------------- (Phase 6 stage 6) decor from a photo
+  // The player draws round the thing in their photo. Its shape is either that outline spun round (a vase, a jug, a
+  // pot) or, with the optional photo-to-3D model on this PC, the model's reading of the photo, run here on the graphics
+  // card. The server brings it to the game's detail (studio/photoshape.py) and makes a copy of the game's Vase
+  // Collection wearing the photo (studio/measured.py). The photo stays in the page; only the picture of the thing and
+  // its shape are sent. Checked here; Put waits for its test.
+  async function loadDecor() {
+    M.dc = {info: null, err: "", photo: null, outline: [], closed: false, way: "turned", height: 40, turn: 0, detail: 1200, smooth: 1,
+            price: 60, name: "", desc: "", grid: null, shape: null, check: null, busy: false, msg: "", spin: 0};
+    draw();
+    let got;
+    try { got = await api(`/api/studio/decor.json?hood=${encodeURIComponent(M.hood)}`); }
+    catch (e) { got = {error: `Couldn't start: ${why(e)}. Try again.`}; }
+    if (!M.open || M.kind !== "decor") return;
+    if (got.error) M.dc.err = got.error; else M.dc.info = got;
+    draw();
+  }
+  function decorForm() {
+    const D = M.dc, I = D?.info;
+    if (!D || (!I && !D.err)) return `<div class="mk-decor">${progHtml(null, "Starting")}</div>`;
+    if (!I) return `<div class="mk-decor">${errP(D.err)}</div>`;
+    const P = D.photo, c = D.check, num = (f, label, [lo, hi], step = 1) => `<label class="sc-field"><span>${label}</span><input type="number" data-dc="${f}" min="${lo}" max="${hi}" step="${step}" value="${D[f]}"></label>`;
+    const model = I.model.here ? `<option value="model"${D.way === "model" ? " selected" : ""}>From the photo-to-3D model</option>`
+      : "";
+    return `<div class="mk-decor"><div class="mk-tb-form">`
+      + `<p class="hint">A copy of the game's Vase Collection, so Sims treat it the same way, shaped from your photo and wearing it. Your photo stays on this PC.</p>`
+      + `<p><label class="btn small mk-file">${P ? "Another photo…" : "Open a photo…"}<input type="file" id="mkDcFile" accept="image/png,image/jpeg,image/webp" hidden></label>`
+      + (P ? ` <button type="button" class="btn small" id="mkDcClear"${D.outline.length ? "" : " disabled"}>Clear the outline</button>` : "") + `</p>`
+      + (P ? `<canvas id="mkDcPhoto" width="${P.view.width}" height="${P.view.height}" aria-label="Your photo, with the outline you draw"></canvas>`
+        + `<p class="hint" id="mkDcPhotoSay">${D.closed ? "Outline done. Pick how to shape it below." : D.outline.length < 3 ? "Click round the edge of the thing, then click the first point again to close it."
+          : "Keep clicking round its edge; click the first point again to close it."}</p>` : "")
+      + `<label class="sc-field"><span>Shape</span><select data-dc="way"><option value="turned"${D.way === "turned" ? " selected" : ""}>Turned from the outline (round things)</option>${model}</select></label>`
+      + (I.model.here ? "" : `<p class="hint">${I.model.offered ? `The photo-to-3D model (${I.model.mb} MB, runs on your graphics card) can shape things that aren't round.` : "The photo-to-3D model isn't offered yet, so shapes are turned from the outline."}</p>`)
+      + num("height", "Height (cm)", I.height) + num("turn", "Turn (degrees)", [-360, 360], 15) + num("detail", "Detail (triangles)", I.detail, 100) + num("smooth", "Smoothing", [0, 3])
+      + `<label class="sc-field"><span>Price (§)</span><input type="number" data-dc="price" min="${I.price[0]}" max="${I.price[1]}" step="1" value="${D.price}"></label>`
+      + `<label class="sc-field"><span>Name</span><input type="text" data-dc="name" maxlength="40" value="${esc(D.name)}" placeholder="Painted jug"></label>`
+      + `<label class="sc-field"><span>Description</span><input type="text" data-dc="desc" maxlength="200" value="${esc(D.desc)}"></label>`
+      + `<p><button type="button" class="btn small" id="mkDcShape" title="Makes its shape from your outline"${D.busy || !D.closed ? " disabled" : ""}>Show the shape</button> `
+      + `<button type="button" class="btn small" id="mkDcCheck" title="Makes it and checks it as the game would read it"${D.busy || !D.shape ? " disabled" : ""}>Check</button> `
+      + `<button type="button" class="btn small primary" id="mkDcPut" title="Saves it into Downloads; the game must be closed"${D.busy || !D.shape || !I.tested ? " disabled" : ""}>Put in the game…</button></p>`
+      + (I.tested ? "" : say("Made decor is made and checked here, but can't go in the game until it's passed a test in the game itself."))
+      + (D.msg || "") + (c ? (c.ok ? say(`Checked: ${c.resources} parts, ${Math.round(c.size / 1024)} KB, ${c.height} cm tall.`) : c.problems.map(errP).join("")) : "")
+      + `</div><div class="mk-tb-view"><canvas id="mkDcView" width="320" height="320" aria-label="The shape as the game will have it; drag to turn it"></canvas>`
+      + `<p class="hint" id="mkDcSay"></p></div></div>`;
+  }
+  function decorDraw() {
+    const D = M.dc, cv = $m("#mkDcPhoto");
+    if (D?.photo && cv) {
+      const g = cv.getContext("2d"), k = D.photo.view.width / D.photo.full.width;
+      g.drawImage(D.photo.full, 0, 0, cv.width, cv.height);
+      if (D.outline.length) {
+        g.strokeStyle = g.fillStyle = "#c2410c"; g.lineWidth = 2; g.beginPath();
+        D.outline.forEach(([x, y], i) => i ? g.lineTo(x * k, y * k) : g.moveTo(x * k, y * k));
+        if (D.closed) g.closePath();
+        g.stroke();
+        D.outline.forEach(([x, y], i) => { g.beginPath(); g.arc(x * k, y * k, i ? 3 : 5, 0, 7); g.fill(); });
+      }
+    }
+    const v = $m("#mkDcView");
+    if (!v) return;
+    const g = v.getContext("2d"), css = getComputedStyle(M.box), dim = css.getPropertyValue("--muted").trim() || "#888";
+    g.clearRect(0, 0, v.width, v.height);
+    const S = D?.shape, ox = v.width / 2, oy = v.height - 30;
+    g.strokeStyle = dim; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(10, oy); g.lineTo(v.width - 10, oy); g.stroke(); g.setLineDash([]);
+    if (!S) { $m("#mkDcSay").textContent = D?.closed ? "Press Show the shape to see it as the game will have it." : ""; return; }
+    // (drawn from the front, a little above, turned by dragging; nearer faces drawn last, lit from the front left)
+    const a = D.spin * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), tilt = 0.35, ct = Math.cos(tilt), st = Math.sin(tilt);
+    const k = 0.75 * Math.min(v.height / Math.max(1, S.height), v.width / Math.max(1, Math.hypot(...S.across)));   // (pixels a centimetre: it fills the view)
+    const P = S.pos.map(([x, y, z]) => { const X = x * ca - y * sa, Y = x * sa + y * ca; return [ox - X * k, oy - (z * ct - Y * st) * k, Y * ct + z * st]; });
+    const tri = [];
+    for (let i = 0; i < S.faces.length; i += 3) tri.push([S.faces[i], S.faces[i + 1], S.faces[i + 2]]);
+    tri.sort((p, q) => (P[p[0]][2] + P[p[1]][2] + P[p[2]][2]) - (P[q[0]][2] + P[q[1]][2] + P[q[2]][2]));
+    const [cr, cg, cb] = D.colour || [180, 140, 100];
+    for (const [i, j, l] of tri) {
+      const A = P[i], B = P[j], C = P[l], n = Math.abs((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]));
+      const lit = 0.45 + 0.55 * Math.min(1, n / (2 * Math.hypot(B[0] - A[0], B[1] - A[1]) * Math.hypot(C[0] - A[0], C[1] - A[1]) + 1e-9) * 2);
+      g.fillStyle = `rgb(${cr * lit | 0},${cg * lit | 0},${cb * lit | 0})`;
+      g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.lineTo(C[0], C[1]); g.closePath(); g.fill();
+    }
+    $m("#mkDcSay").textContent = `${S.height} cm tall, ${S.across[0]} by ${S.across[1]} cm across, ${S.triangles} triangles. Drag to turn it.`;
+  }
+  // The outline's pieces: the mask (filled at the photo's own size), its box, the picture of the thing (the box
+  // squared to 256, outside the outline filled with the thing's own average colour) and the outline turned into a
+  // profile: half its width at 24 heights, the widest as 1.
+  function decorMask() {
+    const D = M.dc, F = D.photo.full, W = F.width, H = F.height, mc = canvasOf(W, H), g = mc.getContext("2d");
+    g.beginPath(); D.outline.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fillStyle = "#fff"; g.fill();
+    const m = g.getImageData(0, 0, W, H).data;
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (m[4 * (y * W + x) + 3] > 127) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < x0 + 4 || y1 < y0 + 4) return null;
+    const inside = (x, y) => m[4 * (y * W + x) + 3] > 127;
+    const px = F.getContext("2d").getImageData(0, 0, W, H).data;
+    let sr = 0, sg = 0, sb = 0, n = 0;
+    for (let y = y0; y <= y1; y += 2) for (let x = x0; x <= x1; x += 2) if (inside(x, y)) { const o = 4 * (y * W + x); sr += px[o]; sg += px[o + 1]; sb += px[o + 2]; n++; }
+    const mean = [sr / n, sg / n, sb / n];
+    const pic = canvasOf(256, 256), pg = pic.getContext("2d"), out = pg.createImageData(256, 256);
+    for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+      const sx = Math.min(x1, Math.round(x0 + (x + 0.5) * (x1 - x0 + 1) / 256)), sy = Math.min(y1, Math.round(y0 + (y + 0.5) * (y1 - y0 + 1) / 256)), o = 4 * (y * 256 + x);
+      const src = inside(sx, sy) ? px.subarray(4 * (sy * W + sx), 4 * (sy * W + sx) + 3) : mean;
+      out.data[o] = src[0]; out.data[o + 1] = src[1]; out.data[o + 2] = src[2]; out.data[o + 3] = 255;
+    }
+    pg.putImageData(out, 0, 0);
+    const profile = [], rows = 24;
+    for (let k = 0; k <= rows; k++) {
+      const y = Math.round(y1 - k * (y1 - y0) / rows);
+      let l = -1, r = -1;
+      for (let x = x0; x <= x1; x++) if (inside(x, y)) { if (l < 0) l = x; r = x; }
+      if (l >= 0) profile.push([(r - l + 1) / 2, k / rows]);
+    }
+    const widest = Math.max(...profile.map(p => p[0]));
+    return {box: [x0, y0, x1, y1], inside, mean, picture: pic.toDataURL("image/png"), aspect: (2 * widest) / (y1 - y0 + 1),
+            profile: profile.map(([r, z]) => [+(r / widest).toFixed(4), +z.toFixed(4)])};
+  }
+  // (the optional model) the photo cut out by the outline, framed to 0.85 on mid grey at 512, read by TripoSR on the
+  // graphics card; its grid of how solid each point is, sampled from its three planes here (bilinear, as PyTorch's
+  // grid_sample with align_corners false), the model's front (+x) turned to the game's (+y), as bytes (128 = its
+  // surface, density 25, as TripoSR's own meshes are cut).
+  const MODEL_N = 64, MODEL_R = 0.87;
+  async function decorModel(mask) {
+    const url = f => `/api/studio/decor/model?file=${encodeURIComponent(f)}`;
+    const ort = await import(url("ort.webgpu.min.mjs"));
+    ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = false;
+    ort.env.wasm.wasmPaths = {mjs: url("ort-wasm-simd-threaded.asyncify.mjs"), wasm: url("ort-wasm-simd-threaded.asyncify.wasm")};
+    const F = M.dc.photo.full, W = F.width, px = F.getContext("2d").getImageData(0, 0, W, F.height).data, [x0, y0, x1, y1] = mask.box;
+    const side = Math.max(x1 - x0, y1 - y0) / 0.85, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, x = new Float32Array(3 * 512 * 512);
+    for (let y = 0; y < 512; y++) for (let xx = 0; xx < 512; xx++) {
+      const sx = Math.round(cx - side / 2 + (xx + 0.5) * side / 512), sy = Math.round(cy - side / 2 + (y + 0.5) * side / 512);
+      const on = sx >= 0 && sy >= 0 && sx < W && sy < F.height && mask.inside(sx, sy);
+      for (let k = 0; k < 3; k++) x[k * 262144 + y * 512 + xx] = on ? px[4 * (sy * W + sx) + k] / 255 : 0.5;
+    }
+    const tri = await ort.InferenceSession.create(url("triplane_q8.onnx"), {executionProviders: ["webgpu"],
+      externalData: [{path: "triplane_q8.onnx.data", data: url("triplane_q8.onnx.data")}]});
+    const o = await tri.run({[tri.inputNames[0]]: new ort.Tensor("float32", x, [1, 3, 512, 512])});
+    const plane = await o[tri.outputNames[0]].getData();
+    await tri.release?.();
+    const dec = await ort.InferenceSession.create(url("decoder.onnx"), {executionProviders: ["wasm"]});
+    const N = MODEL_N, C = 40, S = 64, total = N * N * N, grid = new Uint8Array(total), CH = 65536, feat = new Float32Array(CH * 120);
+    const samp = (p, u, v, at) => {
+      const fx = ((u + 1) * S - 1) / 2, fy = ((v + 1) * S - 1) / 2, ix = Math.floor(fx), iy = Math.floor(fy), ax = fx - ix, ay = fy - iy;
+      for (let c = 0; c < C; c++) {
+        const b = (p * C + c) * S * S;
+        let s = 0;
+        const at2 = (i, j, w) => { if (i >= 0 && i < S && j >= 0 && j < S) s += plane[b + j * S + i] * w; };
+        at2(ix, iy, (1 - ax) * (1 - ay)); at2(ix + 1, iy, ax * (1 - ay)); at2(ix, iy + 1, (1 - ax) * ay); at2(ix + 1, iy + 1, ax * ay);
+        feat[at + c] = s;
+      }
+    };
+    for (let start = 0; start < total; start += CH) {
+      const n = Math.min(CH, total - start);
+      for (let k = 0; k < n; k++) {
+        const i = start + k, gx = (i % N) / (N - 1) * 2 - 1, gy = (((i / N) | 0) % N) / (N - 1) * 2 - 1, gz = ((i / (N * N)) | 0) / (N - 1) * 2 - 1;
+        const mx = gy, my = -gx, mz = gz;   // (the game's x is the model's -y, its y the model's x)
+        samp(0, mx, my, k * 120); samp(1, mx, mz, k * 120 + 40); samp(2, my, mz, k * 120 + 80);
+      }
+      const r = await dec.run({[dec.inputNames[0]]: new ort.Tensor("float32", feat.subarray(0, n * 120), [n, 120])});
+      const den = await r[dec.outputNames[0]].getData();
+      for (let k = 0; k < n; k++) grid[start + k] = Math.max(0, Math.min(255, Math.round(128 * den[k] / 25)));
+    }
+    await dec.release?.();
+    let bin = "";
+    for (let i = 0; i < grid.length; i += 8192) bin += String.fromCharCode(...grid.subarray(i, i + 8192));
+    return btoa(bin);
+  }
+  function decorBody() {
+    const D = M.dc, b = {way: D.way, height: D.height, turn: D.turn, detail: D.detail, smooth: D.smooth};
+    if (D.way === "turned") { b.profile = D.mask.profile; b.width = Math.max(2, Math.min(100, Math.round(D.height * D.mask.aspect))); }
+    else { b.grid = D.grid; b.n = MODEL_N; }
+    return b;
+  }
+  async function decorShape() {
+    const D = M.dc;
+    if (D.busy || !D.closed) return;
+    D.mask = D.mask || decorMask();
+    if (!D.mask) { D.msg = errP("The outline is too small. Draw round the thing again."); return draw(); }
+    D.colour = D.mask.mean;
+    D.busy = true; D.check = null;
+    D.msg = progHtml(null, D.way === "model" && !D.grid ? "Reading the photo with the photo-to-3D model" : "Making its shape"); draw();
+    let got;
+    try {
+      if (D.way === "model" && !D.grid) D.grid = await decorModel(D.mask);
+      got = await api("/api/studio/decor/shape", decorBody());
+    } catch (e) { got = {error: `Couldn't make its shape: ${why(e)}.`}; }
+    if (!M.open || M.kind !== "decor") return;
+    D.busy = false; D.msg = got.error ? errP(got.error) : ""; D.shape = got.error ? null : got;
+    draw();
+  }
+  async function decorSend(what) {
+    const D = M.dc;
+    if (D.busy || !D.shape) return;
+    if (what === "put" && !await askPut(M.hood, D.check)) return;
+    D.busy = true; D.msg = progHtml(null, what === "put" ? "Making it, checking it and saving it" : "Making it and checking it"); draw();
+    const body = {...decorBody(), hood: M.hood, price: D.price, picture: D.mask.picture, name: D.name, description: D.desc};
+    let got;
+    try { got = await api(`/api/studio/decor/${what}`, body); }
+    catch (e) { got = {error: `Couldn't ${what === "put" ? "put it in the game" : "check it"}: ${why(e)}. Try again.`}; }
+    if (!M.open || M.kind !== "decor") return;
+    D.busy = false; D.msg = got.error ? errP(got.error) : "";
+    if (!got.error && what === "check") D.check = got;
+    if (!got.error && what === "put") { M.made = null; D.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, it's in Buy mode with the game's sculptures.`); }
+    draw();
+  }
+  async function decorPhoto(file) {
+    if (file.size > 30e6) throw new Error("it's over 30 MB");
+    const img = await createImageBitmap(file);
+    const f = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const full = canvasOf(Math.max(1, Math.round(img.width * f)), Math.max(1, Math.round(img.height * f)));
+    full.getContext("2d").drawImage(img, 0, 0, full.width, full.height);
+    img.close?.();
+    const vw = Math.min(480, full.width);
+    Object.assign(M.dc, {photo: {full, view: {width: vw, height: Math.max(1, Math.round(full.height * vw / full.width))}}, outline: [], closed: false,
+                         mask: null, grid: null, shape: null, check: null, msg: ""});
+  }
+  function decorWire() {
+    const box = $m(".mk-decor");
+    if (!box || box.dataset.wired) return;
+    box.dataset.wired = "1";
+    const LIM = {height: () => M.dc.info.height, turn: () => [-360, 360], detail: () => M.dc.info.detail, smooth: () => [0, 3], price: () => M.dc.info.price};
+    box.addEventListener("change", async e => {
+      const D = M.dc;
+      if (e.target.id === "mkDcFile" && e.target.files?.[0]) {
+        try { await decorPhoto(e.target.files[0]); } catch (er) { D.msg = errP(`Couldn't open the photo: ${why(er)}.`); }
+        return draw();
+      }
+      const f = e.target.dataset.dc;
+      if (!f) return;
+      if (LIM[f]) {
+        const [lo, hi] = LIM[f](), n = Math.round(Number(e.target.value));
+        D[f] = Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : D[f];
+        e.target.value = D[f];
+      } else D[f] = e.target.value;
+      D.check = null;
+      if (["way", "height", "turn", "detail", "smooth"].includes(f) && D.shape) { D.shape = null; return decorShape(); }
+      draw();
+    });
+    let drag = null;
+    box.addEventListener("pointerdown", e => {
+      const D = M.dc;
+      if (e.target.id === "mkDcView") { drag = [e.clientX, D.spin]; e.target.setPointerCapture?.(e.pointerId); return; }
+      if (e.target.id !== "mkDcPhoto" || D.closed) return;
+      const r = e.target.getBoundingClientRect(), k = D.photo.full.width / r.width, p = [(e.clientX - r.left) * k, (e.clientY - r.top) * k];
+      const first = D.outline[0];
+      if (first && D.outline.length >= 3 && Math.hypot(p[0] - first[0], p[1] - first[1]) < 10 * k) { D.closed = true; D.mask = null; return draw(); }
+      D.outline.push(p);
+      draw();
+    });
+    box.addEventListener("pointermove", e => { if (drag && e.target.id === "mkDcView") { M.dc.spin = drag[1] + (e.clientX - drag[0]); decorDraw(); } });
+    box.addEventListener("pointerup", () => { drag = null; });
+    box.addEventListener("click", e => {
+      const t = e.target.closest("button");
+      if (!t || t.disabled) return;
+      const D = M.dc;
+      if (t.id === "mkDcClear") { Object.assign(D, {outline: [], closed: false, mask: null, grid: null, shape: null, check: null, msg: ""}); return draw(); }
+      if (t.id === "mkDcShape") return decorShape();
+      if (t.id === "mkDcCheck") return decorSend("check");
+      if (t.id === "mkDcPut") return decorSend("put");
+    });
+  }
+
   // ---------------------------------------------------------------- open and close
   async function open(opts = {}) {
     if (M.open) close(true);
@@ -1099,6 +1361,7 @@
     }
     const ko = opts.kind && KINDS.find(k => k.key === opts.kind && !k.scene && k.status !== "later");
     if (ko?.key === "tables") { M.kind = "tables"; return loadTables(); }
+    if (ko?.key === "decor") { M.kind = "decor"; return loadDecor(); }
     if (ko) { M.kind = ko.as || ko.key; M.only = ko.as ? ko.key : ""; M.from = "game"; draw(); return loadItems(); }
     await loadMade();
     if (M.open && !M.kind) draw();
@@ -1115,5 +1378,5 @@
     M.box?.remove(); M.box = null;
     if (M.returnTo?.isConnected) M.returnTo.focus();
   }
-  window.StudioMaker = {open, close, get state() { return M; }, tablePhoto: async f => { await photoOpen(f); draw(); }, KINDS, layerOf, drawPattern, remap, colourAt, fresh, putWaiting, checksTab, replacedLine};
+  window.StudioMaker = {open, close, get state() { return M; }, tablePhoto: async f => { await photoOpen(f); draw(); }, decorPhoto: async f => { await decorPhoto(f); draw(); }, KINDS, layerOf, drawPattern, remap, colourAt, fresh, putWaiting, checksTab, replacedLine};
 })();

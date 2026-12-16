@@ -23,8 +23,23 @@ Create parts) fill the window.
   is squared into a 256 by 256 PNG (`photoCrop`) sent as `top_picture`/`frame_picture` with a finish of "photo".
   `_table_picture` reads it (`paint.png_read`, exactly 256); `measured.picture_texture` makes it a solid DXT1 texture
   named after its material (`<model>_top_txtr`), and `measured.check` takes a material's texture as either one of the
-  game's or that picture of its own (256, DXT1, nothing else). The photo-to-3D model (part 2) waits for the owner's
-  answer on hosting.
+  game's or that picture of its own (256, DXT1, nothing else).
+- **Decor from a photo, stage 6 (part 2)** (Phase 6, 16 Dec; `photoshape.py`, `measured.py` kind "decor", `web/maker.js`
+  "Decor from a photo"): the player draws round the thing (`decorMask` fills the outline, crops the picture to 256 with
+  the outside in the thing's average colour, and reads a profile: half its width at 24 heights). Shapes:
+  `photoshape.turned` spins the profile (24 steps round, closed top and bottom), or `photoshape.from_grid` takes the
+  surface (naive surface nets) from the model's 64-point grid. Then `biggest_pieces` (strays under 5% go),
+  `simplified` (vertex clustering to the detail asked, 200 to 2,000), `smoothed`, `placed` (stood on the floor at the
+  tile's middle, the height asked, turned; refused past the tile) and `wrapped` (u round the upright from the game's
+  front, +y, which sofas' backs and toilets' tanks show; v down from the top; faces across the join get points of
+  their own). `photoshape.picture` puts the crop in the left half and its mirror in the right. The game object is
+  "Sculpture - Vase Collection" (one model, no far view, a ground shadow, a TTAB), its material the matte
+  `sculpturevasecollection_flowers_lilly` (cull none). The model: TripoSR's picture half 8-bit
+  (cgb/triposr-onnx-webgpu, MIT) with ONNX Runtime Web's WebGPU build (its asyncify .wasm), all six files in
+  `<data>/studio/models/triposr`, hashed once (`SHAPE_MODEL`); the page frames the cut-out photo to 0.85 on mid grey at
+  512, runs it on WebGPU, samples its planes itself (bilinear, align_corners false, radius 0.87) and the decoder on
+  WASM, turning the model's front (+x) to the game's (+y). Trial on the RTX 4070: 4.4 s from click to shape.
+  `SHAPE_MODEL_URL` is empty until the owner answers where it's hosted (asked 16 Dec).
 - **Tables from sizes, stage 5** (Phase 6, 16 Dec; `studio/measured.py`, `web/maker.js`'s "Tables from sizes"):
   `measured.make` copies a game table's whole object group (`KINDS`: "Table - End - Octagonal" and "Table - Coffee
   End - Value 1" from Base's objects.package) into a group of its own (0x7F + CRC-24, `free_group`), the OBJD with a

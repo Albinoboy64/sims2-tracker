@@ -19,6 +19,10 @@ sizes. What it holds:
 The game's object files are read from Base\\TSData\\Res\\Objects\\objects.package; the model's from the 3D
 furniture index (face3d.Planner._objects), passed in as `scene(kind, name)`.
 
+Stage 6 adds decor from a photo (kind "decor"): the game's Vase Collection sculpture copied the same way, its mesh a
+shape from the player's photo (studio/photoshape.py: turned from an outline, or the photo-to-3D model's), one material
+(the game sculpture's matte one) wearing the photo as a picture of its own.
+
 Switched off (studio_server.MEASURED_IN_GAME) until its Legacy sitting; cc_check.check_object reads a made table on
 its own terms."""
 import math
@@ -47,7 +51,13 @@ KINDS = {
                  "slot": "slot_table_std_0"},
     "lowtable": {"label": "Low side table", "source": "Table - Coffee End - Value 1", "model": "tablecoffeeendvalue1",
                  "slot": "slot_coffee_std_0"},
+    # (stage 6) decor shaped from a photo: the game's Vase Collection (one model, no far view, a ground shadow), its
+    # matte flowers material (cullMode none, so a rough shape from a photo shows both sides)
+    "decor": {"label": "Decor from a photo", "source": "Sculpture - Vase Collection", "model": "sculpturevasecollection",
+              "slot": None, "material": "sculpturevasecollection_flowers_lilly", "family": "decor"},
 }
+BODY = "body"
+DECOR_HEIGHT = 2.0   # (m: the tallest made decor; the game's Venus is 2.28)
 BASES = ("four", "pedestal", "solid")
 SIZE = {"width": (30, 98), "depth": (30, 98), "top": (2, 8), "leg": (3, 12)}
 PRICE = (10, 5000)
@@ -334,6 +344,8 @@ def make(objects, scene, kind, body, label, description, taken_guids, taken_grou
     k = KINDS.get(kind)
     if k is None:
         raise MeasuredError("that isn't a kind of table the tracker makes")
+    if k.get("family") == "decor":
+        return _make_decor(objects, scene, kind, k, body, label, description, taken_guids, taken_groups)
     width, depth, top, leg = sizes_of(body)
     base = body.get("base")
     if base not in BASES:
@@ -379,12 +391,24 @@ def make(objects, scene, kind, body, label, description, taken_guids, taken_grou
 
     stem = "s2t_%s_%s_%s" % (re.sub(r"[^a-z0-9]+", "", label.lower())[:24] or "table", kind,
                              "%08x" % (zlib.crc32(repr((kind, width, depth, top, leg, base, [_finish_tag(f) for f in finishes])).encode()) & 0xFFFFFFFF))
+    mtop, mframe = stem + "_" + TOP, stem + "_" + FRAME
+    return _copied(obj, model, (cres, shpe, shapes[0], gmnd, gmnd_name, gmdc_name), mat, stem, kind, label, description, price,
+                   [(SHADOW, shadow), (TOP, w.PREFIX + mtop), (FRAME, w.PREFIX + mframe)],
+                   shape_groups(height, width, depth, top, base, leg), [(mtop, finishes[0]), (mframe, finishes[1])],
+                   height, taken_guids, taken_groups)
+
+
+def _copied(obj, model, chain, mat, stem, kind, label, description, price, parts, groups, finishes, height, taken_guids,
+            taken_groups):
+    """make()'s resources: the game object's model chain renamed to `stem` (its shape's parts `parts`, its mesh
+    `groups`), a material per (name, finish) from the game's `mat`, and its object files in a group of its own."""
+    cres, shpe, shape_name, gmnd, gmnd_name, gmdc_name = chain
     guid = free_guid(stem, taken_guids)
     group = free_group(stem, taken_groups)
     new_model = stem
     # the copied model chain: its own keys first, so the links between them follow
     keys = {}
-    for t, nm in ((T["CRES"], model + "_cres"), (T["SHPE"], shapes[0]), (T["GMND"], gmnd_name.split("!")[-1].lower()),
+    for t, nm in ((T["CRES"], model + "_cres"), (T["SHPE"], shape_name), (T["GMND"], gmnd_name.split("!")[-1].lower()),
                   (T["GMDC"], gmdc_name)):
         g0, i0, i20 = ccscan.name_key(nm, t)
         new = w.PREFIX + new_model + nm[len(model):]
@@ -395,21 +419,20 @@ def make(objects, scene, kind, body, label, description, taken_guids, taken_grou
     for t, d in ((T["CRES"], cres), (T["GMND"], gmnd)):
         nd = renamed(d, model, new_model, keys)
         res.append(_keyed(t, nd))
-    sd = renamed(shpe, model, new_model, keys)
-    mtop, mframe = new_model + "_" + TOP, new_model + "_" + FRAME
-    sd = shape_with_parts(sd, [(SHADOW, shadow), (TOP, w.PREFIX + mtop), (FRAME, w.PREFIX + mframe)])
+    sd = shape_with_parts(renamed(shpe, model, new_model, keys), parts)
     res.append(_keyed(T["SHPE"], sd))
     mesh_base = (new_model + gmdc_name[len(model):])[:-len("_gmdc")]
-    res.append(w.mesh(mesh_base, shape_groups(height, width, depth, top, base, leg)))
+    res.append(w.mesh(mesh_base, groups))
     m = cc_check.read_rcol(mat, T["TXMT"])["block"]
-    for mname, finish in ((mtop, finishes[0]), (mframe, finishes[1])):
+    base_tex = m["props"].get("stdMatBaseTextureName")
+    if not base_tex:
+        raise MeasuredError("the game table's material has no texture to swap")
+    for mname, finish in finishes:
         if isinstance(finish, tuple):   # (the player's picture: a texture of its own, named after its material)
             res.append(picture_texture(mname, finish[2]))
             finish = w.PREFIX + mname
         props = [(pk, finish if pk.startswith("stdMatBase") and pk.endswith("TextureName") else pv) for pk, pv in m["props"].items()]
-        if not any(pk == "stdMatBaseTextureName" for pk, _ in props):
-            raise MeasuredError("the game table's material has no texture to swap")
-        res.append(w.material(mname, m["kind"], props, [finish], description=w.PREFIX + mname))
+        res.append(w.material(mname, m["kind"], props, _textures(m["textures"], base_tex, finish), description=w.PREFIX + mname))
     # the object files, in their own group
     old_guid = guid_of(obj["objd"][4])
     for t, g_, i, i2, d in obj["files"]:
@@ -427,6 +450,56 @@ def make(objects, scene, kind, body, label, description, taken_guids, taken_grou
         raise MeasuredError("no free GUID could be found for it")
     return {"resources": res, "name": new_model, "guid": guid, "group": group, "kind": kind, "height": height,
             "copied": [cres, gmnd], "source": obj["group"]}
+
+
+def _textures(textures, base, new):
+    """A material's texture list with its base texture swapped (the game's sculpture lists an environment cube too)."""
+    return [new if str(x).lower() == base.lower() else x for x in textures]
+
+
+def _make_decor(objects, scene, kind, k, body, label, description, taken_guids, taken_groups):
+    """make() for decor from a photo: body {"shape": the mesh group photoshape.made_shape gives, "picture": (256,
+    256, RGBA) (photoshape.picture's), "price"}."""
+    shape, pic, price = body.get("shape"), body.get("picture"), body.get("price")
+    if type(price) is not int or not PRICE[0] <= price <= PRICE[1]:
+        raise MeasuredError("its price must be from §%d to §%d" % PRICE)
+    if not isinstance(pic, tuple) or len(pic) != 3 or pic[:2] != (PICTURE, PICTURE) or len(pic[2]) != PICTURE * PICTURE * 4:
+        raise MeasuredError("its picture must be %d by %d" % (PICTURE, PICTURE))
+    if not isinstance(shape, dict) or not shape.get("faces") or len(shape["faces"]) // 3 > MAX_TRIANGLES:
+        raise MeasuredError("its shape isn't one the tracker makes")
+    label = (label or "").strip()
+    if not 1 <= len(label) <= 40 or not all(32 <= ord(c) < 256 for c in label):
+        raise MeasuredError("give it a name of up to 40 letters")
+    description = (description or "").strip()[:200]
+    pos = shape["pos"]
+    height = max(p[2] for p in pos)
+    if min(p[2] for p in pos) < -1e-6 or height > DECOR_HEIGHT or max(max(abs(p[0]), abs(p[1])) for p in pos) > TILE:
+        raise MeasuredError("its shape goes outside its tile")
+    obj = object_files(objects, k["source"])
+    model = k["model"]
+    chain = _game_model(scene, model)
+    mat = scene("txmt", k["material"] + "_txmt")
+    shadow = next((mt for g_, mt in shape_parts(chain["shpe"]) if g_.lower() == SHADOW), None)
+    if mat is None or shadow is None:
+        raise MeasuredError("the game sculpture's materials aren't in the game's 3D files")
+    stem = "s2t_%s_%s_%s" % (re.sub(r"[^a-z0-9]+", "", label.lower())[:24] or "decor", kind,
+                             "%08x" % (zlib.crc32(repr((kind, [tuple(round(c, 4) for c in p) for p in pos], shape["faces"])).encode()
+                                                  + bytes(pic[2])) & 0xFFFFFFFF))
+    mbody = stem + "_" + BODY
+    groups = [dict(shape, name=BODY), _shadow_under(pos)]
+    return _copied(obj, model, (chain["cres"], chain["shpe"], chain["shape"], chain["gmnd"], chain["gmnd_name"],
+                                chain["gmnd_name"][:-5] + "_gmdc"), mat, stem, kind, label, description, price,
+                   [(SHADOW, shadow), (BODY, w.PREFIX + mbody)], groups, [(mbody, pic)], height, taken_guids, taken_groups)
+
+
+def _shadow_under(pos):
+    """A ground shadow under a made shape's footprint, a little wider all round (as the game's are), in its tile."""
+    m = 0.06
+    x0 = max(-TILE, min(p[0] for p in pos) - m); x1 = min(TILE, max(p[0] for p in pos) + m)
+    y0 = max(-TILE, min(p[1] for p in pos) - m); y1 = min(TILE, max(p[1] for p in pos) + m)
+    sp = [(x0, y0, 0.002), (x1, y0, 0.002), (x1, y1, 0.002), (x0, y1, 0.002)]
+    return {"name": SHADOW, "pos": sp, "norm": [(0, 0, 1)] * 4, "uv": [(0, 1), (1, 1), (1, 0), (0, 0)],
+            "faces": [0, 1, 2, 0, 2, 3], "opacity": 3}
 
 
 def _finish_tag(f):
@@ -495,8 +568,8 @@ def check(raw, world, objects, scene):
         got[(t, g, i, i2)] = bytes(raw[off:off + size])
     # the model chain: one of each, named after one made model
     of = lambda t: [key for key in got if key[0] == t]
-    if any(len(of(t)) != 1 for t in (T["CRES"], T["SHPE"], T["GMND"], T["GMDC"])) or len(of(T["TXMT"])) != 2:
-        raise MeasuredError("it doesn't hold one model, shape, mesh node and mesh and two materials")
+    if any(len(of(t)) != 1 for t in (T["CRES"], T["SHPE"], T["GMND"], T["GMDC"])) or len(of(T["TXMT"])) not in (1, 2):
+        raise MeasuredError("it doesn't hold one model, shape, mesh node and mesh and its materials")
     cname = _own_name(got[of(T["CRES"])[0]])
     m = re.fullmatch(re.escape(w.PREFIX) + r"(s2t_[a-z0-9_]{1,60})_cres", cname)
     if not m:
@@ -506,6 +579,9 @@ def check(raw, world, objects, scene):
     k = KINDS.get(kind.group(1)) if kind else None
     if k is None:
         raise MeasuredError("its model isn't named after a kind of table the tracker makes")
+    decor = k.get("family") == "decor"
+    if len(of(T["TXMT"])) != (1 if decor else 2):
+        raise MeasuredError("it doesn't hold one model, shape, mesh node and mesh and its materials")
     model = k["model"]
     obj = object_files(objects, k["source"])
     gm = _game_model(scene, model)
@@ -520,21 +596,24 @@ def check(raw, world, objects, scene):
     shadow = next((mt for g_, mt in shape_parts(gm["shpe"]) if g_.lower() == SHADOW), None)
     main = next((mt for g_, mt in shape_parts(gm["shpe"]) if "shadow" not in g_.lower() and mt), None)
     mtop, mframe = new_model + "_" + TOP, new_model + "_" + FRAME
-    want[T["SHPE"]] = shape_with_parts(renamed(gm["shpe"], model, new_model, keys), [(SHADOW, shadow), (TOP, w.PREFIX + mtop), (FRAME, w.PREFIX + mframe)])
+    mbody = new_model + "_" + BODY
+    own_parts = [(BODY, w.PREFIX + mbody)] if decor else [(TOP, w.PREFIX + mtop), (FRAME, w.PREFIX + mframe)]
+    want[T["SHPE"]] = shape_with_parts(renamed(gm["shpe"], model, new_model, keys), [(SHADOW, shadow)] + own_parts)
     for t, d in want.items():
         key = of(t)[0]
         if got[key] != d or key[1:] != keys[next(kk for kk in keys if kk[0] == t)][1:]:
             raise MeasuredError("its %s isn't the game table's, renamed" % cc_check.WHAT[t])
     # the mesh: in its tile, its top at the slot
     nodes = _node_heights(gm["cres"])
-    height = nodes.get(k["slot"])
+    height = DECOR_HEIGHT if decor else nodes.get(k["slot"])
     mkey = of(T["GMDC"])[0]
     if height is None or mkey[1:] != keys[(T["GMDC"], 0x1C0532FA) + ccscan.name_key(gmdc_name, T["GMDC"])[1:]][1:]:
         raise MeasuredError("its mesh isn't named after its model")
     b = cc_check.read_rcol(got[mkey], T["GMDC"])["block"]
-    if [g_["name"] for g_ in b["groups"]] != [TOP, FRAME, SHADOW] or b["joints"] or b["morphs"] or b["triangles"] > MAX_TRIANGLES:
+    names = [BODY, SHADOW] if decor else [TOP, FRAME, SHADOW]
+    if [g_["name"] for g_ in b["groups"]] != names or b["joints"] or b["morphs"] or b["triangles"] > MAX_TRIANGLES:
         raise MeasuredError("its mesh isn't one the tracker makes")
-    if [g_["opacity"] for g_ in b["groups"]] != [0xFFFFFFFF, 0xFFFFFFFF, 3] or any(g_["bones"] for g_ in b["groups"]):
+    if [g_["opacity"] for g_ in b["groups"]] != [0xFFFFFFFF] * (len(names) - 1) + [3] or any(g_["bones"] for g_ in b["groups"]):
         raise MeasuredError("its mesh isn't one the tracker makes")
     import face3d
     mesh = face3d.Mesh(got[mkey])
@@ -549,9 +628,11 @@ def check(raw, world, objects, scene):
                 if gname == TOP:
                     tops.append(z)
         at += n
-    if not tops or abs(max(tops) - height) > 1e-4:
+    if not decor and (not tops or abs(max(tops) - height) > 1e-4):
         raise MeasuredError("its top isn't at the height things are put on it")
     # the materials: the game table's, each with one of the game's textures
+    if decor:
+        main = k["material"]
     gmat = scene("txmt", main.lower() + "_txmt") if main else None
     if gmat is None:
         raise MeasuredError("the game table's material isn't in the game's 3D files")
@@ -560,11 +641,12 @@ def check(raw, world, objects, scene):
     for key in of(T["TXMT"]):
         mb = cc_check.read_rcol(got[key], T["TXMT"])
         nm = mb["name"].lower()
-        if nm not in (w.PREFIX + mtop + "_txmt", w.PREFIX + mframe + "_txmt") or key[1:] != ccscan.name_key(mb["name"], T["TXMT"]):
+        if nm not in {m_.lower() + "_txmt" for _p, m_ in own_parts} or key[1:] != ccscan.name_key(mb["name"], T["TXMT"]):
             raise MeasuredError("a material isn't one of its own")
         mb = mb["block"]
         tex = mb["props"].get("stdMatBaseTextureName")
-        if mb["kind"] != gb["kind"] or list(mb["props"]) != list(gb["props"]) or mb["textures"] != [tex]:
+        if mb["kind"] != gb["kind"] or list(mb["props"]) != list(gb["props"]) \
+                or mb["textures"] != _textures(gb["textures"], gb["props"].get("stdMatBaseTextureName") or "", tex or ""):
             raise MeasuredError("a material isn't the game table's with a new texture")
         if any(v != gb["props"][pk] and not (pk.startswith("stdMatBase") and pk.endswith("TextureName")) for pk, v in mb["props"].items()):
             raise MeasuredError("a material isn't the game table's with a new texture")
@@ -579,13 +661,15 @@ def check(raw, world, objects, scene):
                 raise MeasuredError("a material's picture isn't one the tracker makes")
             pictures.add(pic)
             continue
+        if decor:
+            raise MeasuredError("its material doesn't wear its own picture")
         g_, i_, i2_ = ccscan.name_key(tex or "", T["TXTR"])
         if not tex or g_ is not None or world.has(T["TXTR"], None, i_, i2_) != "game":
             raise MeasuredError("a material's texture isn't one of the game's")
     # the object files: the game table's, in a group of its own
     files = {key: d for key, d in got.items() if key[0] in OBJECT_TYPES}
     groups = {key[1] for key in files}
-    if len(groups) != 1 or len(files) + 6 + len(pictures) != len(got) or len(of(T["TXTR"])) != len(pictures):
+    if len(groups) != 1 or len(files) + 4 + len(of(T["TXMT"])) + len(pictures) != len(got) or len(of(T["TXTR"])) != len(pictures):
         raise MeasuredError("it holds files the tracker doesn't make")
     group = groups.pop()
     if group & 0xFF000000 != 0x7F000000 or group in world.game_groups or world.group_in_downloads(group):

@@ -4029,7 +4029,7 @@ class StudioRoutes(TempCase):
             self.assertFalse(studio.MEASURED_IN_GAME)
             self.assertIn("made tables wait for their test", self.req("POST", "/api/studio/tables/put", ask)[1]["error"])
             with mock.patch.object(studio, "MEASURED_IN_GAME", True):
-                self.assertIn("a made table goes into the game only after", self.req("POST", "/api/studio/tables/put", ask)[1]["error"])
+                self.assertIn("a made table or decor goes into the game only after", self.req("POST", "/api/studio/tables/put", ask)[1]["error"])
                 with mock.patch.object(cc_check, "AWAITING_GAME_TEST", cc_check.AWAITING_GAME_TEST - {cc_check.T["OBJD"]}):
                     got = self.req("POST", "/api/studio/tables/put", ask)[1]
             self.assertEqual(got["file"], "Sims 2 Tracker Oak side table table.package", got)
@@ -4041,6 +4041,85 @@ class StudioRoutes(TempCase):
                 self.assertEqual([r["kind"] for r in listed["recolours"]], ["table"], listed)
                 self.assertNotIn("error", self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": got["file"]})[1])
             self.assertEqual(os.listdir(os.path.join(game, "Downloads", "Sims 2 Tracker made")), [], "Undo took it out")
+
+    def test_made_decor_routes(self):
+        """(Phase 6 stage 6) decor from a photo: its shape for the page to draw, made and checked by Check, Put refused
+        while MEASURED_IN_GAME is off, saved and recorded once it's on; the model offered only when its files are here
+        and match; requests the page never sends refused, and a table request can't ask for decor."""
+        import base64 as b64
+        import test_measured as tm
+        import test_photoshape as tp
+        from studio import cc_check, dbpf_write, measured
+        game = os.path.join(self.data, "decor game")
+        os.makedirs(os.path.join(game, "Downloads"))
+        made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g12"), lambda: False)
+        files = tm.scene_files()
+
+        class Src:
+            def objects(self):
+                return tm.objects()
+            scene = staticmethod(tm.scene_of(files))
+        png = "data:image/png;base64," + base64.b64encode(studio.face3d_png(*tm.picture())).decode()
+        ask = {"hood": "x", "way": "turned", "profile": tp.PROFILE, "width": 30, "height": 45, "turn": 0, "detail": 1200, "smooth": 1,
+               "price": 60, "picture": png, "name": "Painted jug", "description": "From a photo."}
+        with mock.patch.dict(measured.KINDS, {"decor": tm.DECOR, "endtable": tm.KIND}, clear=True), \
+                mock.patch.object(studio, "_make_ready", lambda h, sc, hood, doing: (object(), "install", made)), \
+                mock.patch.object(studio, "_table_source", lambda planner, install: Src()), \
+                mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: tm.world()), \
+                mock.patch.object(studio, "_game_running", lambda: False):
+            info = self.req("GET", "/api/studio/decor.json?hood=x")[1]
+            self.assertEqual((info["height"], info["detail"], info["tested"]), ([5, 200], [200, 2000], False))
+            self.assertEqual((info["model"]["here"], info["model"]["offered"]), (False, False), "no model, and none offered yet")
+            self.assertEqual(self.req("GET", "/api/studio/decor/model?file=decoder.onnx")[0], 404)
+            got = self.req("POST", "/api/studio/decor/shape", ask)[1]
+            self.assertEqual((got["height"], got["across"]), (45, [30, 30]), got.get("error"))
+            self.assertEqual(len(got["faces"]) // 3, got["triangles"])
+            self.assertEqual(len(got["pos"]), len(got["uv"]))
+            got = self.req("POST", "/api/studio/decor/shape", dict(ask, way="model", grid=b64.b64encode(tp.ball()).decode(), n=40, detail=500))[1]
+            self.assertLessEqual(got["triangles"], 500)
+            self.assertIn("height must be from 5 to 200", self.req("POST", "/api/studio/decor/shape", dict(ask, height=300))[1]["error"])
+            self.assertIn("couldn't be read", self.req("POST", "/api/studio/decor/shape", dict(ask, way="model", grid="!!", n=40))[1]["error"])
+            got = self.req("POST", "/api/studio/decor/check", ask)[1]
+            self.assertTrue(got["ok"], got)
+            self.assertEqual(got["height"], 45)
+            self.assertIn("pick the part of your photo", self.req("POST", "/api/studio/decor/check", dict(ask, picture="x"))[1]["error"])
+            for bad in ({"way": "drawn"}, {"height": "45"}, {"detail": 1.5}, {"profile": "x"}, {"price": None}, {"name": 5},
+                        {"way": "model", "grid": 5, "n": 40}):
+                self.assertEqual(self.req("POST", "/api/studio/decor/check", dict(ask, **bad))[0], 400, bad)
+            self.assertEqual(self.req("POST", "/api/studio/decor/shape", dict(ask, smooth="1"))[0], 400)
+            table = {"hood": "x", "kind": "decor", "width": 60, "depth": 45, "top": 4, "leg": 5, "base": "four", "price": 150,
+                     "top_finish": "a", "frame_finish": "b"}
+            self.assertEqual(self.req("POST", "/api/studio/tables/check", table)[0], 400, "decor isn't a table")
+            self.assertIn("made decor waits for its test", self.req("POST", "/api/studio/decor/put", ask)[1]["error"])
+            with mock.patch.object(studio, "MEASURED_IN_GAME", True):
+                self.assertIn("a made table or decor goes into the game only after", self.req("POST", "/api/studio/decor/put", ask)[1]["error"])
+                with mock.patch.object(cc_check, "AWAITING_GAME_TEST", cc_check.AWAITING_GAME_TEST - {cc_check.T["OBJD"]}):
+                    got = self.req("POST", "/api/studio/decor/put", ask)[1]
+            self.assertEqual(got["file"], "Sims 2 Tracker Painted jug decor.package", got)
+            self.assertEqual([r["kind"] for r in made.manifest()["made"]], ["decor"])
+            self.assertIn("decor", studio.MADE_KINDS)
+            with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", made)):
+                self.assertNotIn("error", self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": got["file"]})[1])
+            self.assertEqual(os.listdir(os.path.join(game, "Downloads", "Sims 2 Tracker made")), [], "Undo took it out")
+        # the model's files: offered only when every one is here and matches
+        root = os.path.join(self.data, "studio", "models", "triposr")
+        os.makedirs(root, exist_ok=True)
+        import hashlib
+        fake = [dict(m, size=4, sha256=hashlib.sha256(m["name"].encode()[:4]).hexdigest()) for m in studio.SHAPE_MODEL]
+        with mock.patch.object(studio, "SHAPE_MODEL", fake):
+            for m in fake[:-1]:
+                with open(os.path.join(root, m["name"]), "wb") as f:
+                    f.write(m["name"].encode()[:4])
+            self.assertFalse(self.req("GET", "/api/studio/decor.json?hood=x")[1]["model"]["here"], "one file missing")
+            with open(os.path.join(root, fake[-1]["name"]), "wb") as f:
+                f.write(b"xxxx")
+            self.assertFalse(self.req("GET", "/api/studio/decor.json?hood=x")[1]["model"]["here"], "one file doesn't match")
+            with open(os.path.join(root, fake[-1]["name"]), "wb") as f:
+                f.write(fake[-1]["name"].encode()[:4])
+            self.assertTrue(self.req("GET", "/api/studio/decor.json?hood=x")[1]["model"]["here"])
+            st, body = self.req("GET", "/api/studio/decor/model?file=decoder.onnx")[:2]
+            self.assertEqual((st, body), (200, b"deco"))
+            self.assertEqual(self.req("GET", "/api/studio/decor/model?file=..%5Ctracker.db")[0], 404)
 
     def test_lot_maker_things_routes(self):
         """(Phase 6 stage 4) things from the game's own bin lots: listed for the size's template (one a kind, only

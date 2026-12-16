@@ -58,6 +58,11 @@ def outputs():
     import test_measured   # (stage 5: a made table, copied from a made-up game table, in each base)
     for base in ("four", "pedestal", "solid"):
         out["made_table_" + base] = w.package_bytes([tuple(r) for r in test_measured.made({"base": base})["resources"]])
+    out["made_table_photo"] = w.package_bytes([tuple(r) for r in test_measured.made({"top_finish": test_measured.picture()})["resources"]])
+    import test_photoshape   # (stage 6: decor turned from an outline, and from a made-up model grid)
+    out["made_decor_turned"] = w.package_bytes([tuple(r) for r in test_measured.decor()["resources"]])
+    out["made_decor_model"] = w.package_bytes([tuple(r) for r in test_measured.decor(spec={
+        "way": "model", "grid": test_photoshape.ball(stretch=(1, 1.5, 1)), "n": 40, "height": 30, "turn": 30, "detail": 600, "smooth": 1})["resources"]])
     import test_savedsim
     if test_savedsim.HAVE:
         out["savedsim_adult_f"] = test_savedsim.build()["raw"]

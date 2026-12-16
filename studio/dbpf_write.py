@@ -449,9 +449,10 @@ PLACES = ("downloads", "savedsims", "music", "lotcatalog")   # where a made file
 #   (0.73b) SavedSims, (0.76) a station's folder in the game's Music folder (a song), or (Phase 6) the lot bin
 LOT_FILE = re.compile(r"cx_(\d{8})\.package", re.I)   # (Phase 6: a bin lot's file name, r12; never cx_Character_...)
 MAX_LOTS = 9999
-KINDS = ("recolour", "furniture", "makeup", "eyes", "skin", "covering", "lot", "table")    # (0.77) what a made file in Downloads is, where the record says (none:
+KINDS = ("recolour", "furniture", "makeup", "eyes", "skin", "covering", "lot", "table", "decor")    # (0.77) what a made file in Downloads is, where the record says (none:
 #   older records; "furniture" from stage 1 of Make for the game, "makeup" and "eyes" from stage 2, "skin" from Phase 4b
-#   group 3, which cc_check holds back until its game test); "table": a made table, Phase 6 stage 5
+#   group 3, which cc_check holds back until its game test); "table": a made table, Phase 6 stage 5; "decor": decor
+#   from a photo, stage 6
 SAFE_SONG = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _\-]{0,80}\.(mp3|wav)")
 
 

@@ -1736,6 +1736,71 @@
         if (q("#mkClose")) { key("Escape", q("#mkClose")); await until(() => !q("#studioMaker"), "closed"); }
       }
     });
+    await check("Studio: (Phase 6 stage 6) decor from a photo in Make for the game", async () => {
+      const info = {height: [5, 200], detail: [200, 2000], width: [2, 100], price: [10, 5000], tested: false, model: {here: false, offered: false, mb: 513}};
+      const shape = {pos: [[-10, 0, 0], [10, 0, 0], [0, 8, 45], [0, -8, 45]], uv: [[0, 1], [0.5, 1], [0.25, 0], [0.75, 0]],
+                     faces: [0, 1, 2, 1, 0, 3], triangles: 2, height: 45, across: [20, 16]};
+      const realFetch = window.fetch, asked = [];
+      const reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
+      window.fetch = (u, o, ...a) => {
+        if (String(u).startsWith("/api/studio/decor.json")) return reply(info);
+        if (String(u) === "/api/studio/decor/shape") { asked.push(["shape", JSON.parse(o.body)]); return reply(shape); }
+        if (String(u) === "/api/studio/decor/check") { asked.push(["check", JSON.parse(o.body)]); return reply({ok: true, problems: [], size: 92160, resources: 35, height: 45, cost: 1000, tested: false}); }
+        return realFetch(u, o, ...a);
+      };
+      try {
+        if (!q("#studioMaker")) { q("#makerBtn").click(); await until(() => q("#studioMaker") && typeof StudioMaker?.open === "function", "Make for the game"); }
+        if (q("#mkHome") && !q("#mkHome").hidden) q("#mkHome").click();
+        const card = q('#studioMaker [data-mk-kind="decor"]');
+        ok(card && /Needs a game test/.test(card.textContent), "a card in Homes, marked as needing a game test");
+        card.click();
+        await until(() => q("#mkDcView"), "the decor form");
+        ok(q("#mkDcPut").disabled && q("#mkDcShape").disabled, "nothing to shape or put yet");
+        ok(!q('[data-dc="way"] option[value="model"]') && /isn't offered yet/.test(q(".mk-decor").textContent), "no model offered, and it says so");
+        // a made-up photo: a light vase shape on a dark ground; the outline goes round it and closes on its first point
+        const pic = Object.assign(document.createElement("canvas"), {width: 400, height: 400}), pg = pic.getContext("2d");
+        pg.fillStyle = "#303030"; pg.fillRect(0, 0, 400, 400); pg.fillStyle = "#c08040"; pg.fillRect(150, 100, 100, 200);
+        const blob = await new Promise(r => pic.toBlob(r, "image/png"));
+        await StudioMaker.decorPhoto(new File([blob], "vase.png", {type: "image/png"}));
+        await until(() => q("#mkDcPhoto"), "the photo");
+        const click = (x, y) => { const cv = q("#mkDcPhoto"), r = cv.getBoundingClientRect(), k = r.width / 400;
+          cv.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, button: 0, pointerId: 1, clientX: r.left + x * k, clientY: r.top + y * k})); };
+        for (const [x, y] of [[150, 100], [250, 100], [250, 300], [150, 300]]) click(x, y);
+        ok(!StudioMaker.state.dc.closed && /first point again/.test(q("#mkDcPhotoSay").textContent), "open until the first point");
+        click(151, 101);
+        await until(() => StudioMaker.state.dc.closed && !q("#mkDcShape").disabled, "the outline closed");
+        q('[data-dc="height"]').value = "45"; q('[data-dc="height"]').dispatchEvent(new Event("change", {bubbles: true}));
+        q("#mkDcShape").click();
+        await until(() => asked.length === 1 && StudioMaker.state.dc.shape && !StudioMaker.state.dc.busy, "the shape");
+        const b = asked[0][1];
+        eq(b.way + " " + b.height + " " + b.width, "turned 45 23", "turned from the outline, its width in proportion (100 by 200 px)");
+        ok(b.profile.length >= 20 && b.profile.every(([r, z]) => r === 1 && z >= 0 && z <= 1), "the outline's profile: straight sides, the widest 1");
+        ok(!("picture" in b) && !("grid" in b), "only the shape asked for");
+        eq(q("#mkDcSay").textContent, "45 cm tall, 20 by 16 cm across, 2 triangles. Drag to turn it.", "the shape's line");
+        const v = q("#mkDcView"), px = v.getContext("2d").getImageData(v.width / 2, v.height / 2, 1, 1).data;
+        ok(px[3] > 0, "the shape drawn");
+        q("#mkDcCheck").click();
+        await until(() => StudioMaker.state.dc.check && !StudioMaker.state.dc.busy, "the check");
+        const c = asked[1][1];
+        ok(asked[1][0] === "check" && c.picture.startsWith("data:image/png;base64,") && c.price === 60 && c.way === "turned", "the picture, price and shape sent");
+        const bytes = Uint8Array.from(atob(c.picture.split(",")[1]), ch => ch.charCodeAt(0));
+        const img = await createImageBitmap(new Blob([bytes], {type: "image/png"}));
+        eq(img.width + "x" + img.height, "256x256", "the picture of it at 256");
+        const cv2 = Object.assign(document.createElement("canvas"), {width: 256, height: 256}), g2 = cv2.getContext("2d");
+        g2.drawImage(img, 0, 0);
+        const mid = g2.getImageData(128, 128, 1, 1).data;
+        ok(Math.abs(mid[0] - 0xc0) < 8 && Math.abs(mid[2] - 0x40) < 8, "cut to the outline: the vase's colour");
+        ok(/Checked: 35 parts/.test(q(".mk-decor").textContent), "the check's answer");
+        q('[data-dc="turn"]').value = "90"; q('[data-dc="turn"]').dispatchEvent(new Event("change", {bubbles: true}));
+        await until(() => asked.length === 3 && !StudioMaker.state.dc.busy, "a change makes the shape again");
+        eq(asked[2][1].turn, 90, "with the new turn");
+        q("#mkHome").click();
+        await until(() => q('#studioMaker [data-mk-kind="decor"]'), "back to the start");
+      } finally {
+        window.fetch = realFetch;
+        if (q("#mkClose")) { key("Escape", q("#mkClose")); await until(() => !q("#studioMaker"), "closed"); }
+      }
+    });
     await check("Studio: Make for the game's layers: patterns, the player's picture and paint, and the 3D view's ids moved", async () => {
       if (!window.StudioMaker) { q("#makerBtn").click(); await until(() => q("#studioMaker"), "Make for the game"); key("Escape", q("#mkClose")); await until(() => !q("#studioMaker"), "closed"); }
       const MK = StudioMaker, r = MK.fresh("#204060");

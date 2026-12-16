@@ -43,6 +43,10 @@ touches their real game or their own copy of the tracker.
   the game sets to the object's own), its catalogue text, its model list and its NREF name change (research r19). A
   game table whose code holds its own GUID or group is never copied. Saved only through `MadeFolder.save` into Downloads, recorded, Undo; switched off
   (`MEASURED_IN_GAME`, and OBJD held in `cc_check.AWAITING_GAME_TEST`) until its Legacy sitting.
+  Phase 6 stage 6 (same exception): made decor from a photo is a copy of the game's Vase Collection sculpture made the
+  same way, its mesh a shape from the player's photo (`studio/photoshape.py`) and its one material the game
+  sculpture's wearing the photo. Its group holds a TTAB (its pie menu table), the first TTAB the tracker copies: byte
+  for byte, never written or edited, like its BHAV and BCON. Same switch and hold.
   Own video on TVs only once research finds a clean custom-item way and the owner has heard how.
 - Never launch The Sims 2 without asking first. The one standing exception (owner, 6 Dec 2026): Studio's in-game
   tests may start, drive and then close the **Legacy** test copy (`Documents\EA Games\The Sims 2 Legacy`; game
@@ -232,7 +236,9 @@ heading.
   (`World.allow_objects`), and then `measured.check` reads the whole package on its own terms: every object file the
   game table's byte for byte (the OBJD apart from its name, GUID, proxy GUID and price; the catalogue text; the model list naming
   only the made model; the NREF its own name), the model, mesh node and shape the game's renamed, the mesh inside its tile with its top at
-  the game's slot height, the two materials the game table's with one of the game's floor textures; anything else is
+  the game's slot height, the two materials the game table's with one of the game's floor textures or a 256 by 256
+  picture of its own; made decor (stage 6) the same, with its TTAB byte for byte too, its mesh a body and a ground
+  shadow inside its tile and at most 2 m tall, and its one material wearing its own picture; anything else is
   refused. Only TXTR, TXMT, GMDC, SHPE, ANIM, GZPS, MMAT,
   XTOL, BINX, 3IDR, STR#, CTSS and a wall or floor's catalogue entry. GMND, CRES and face templates (0x8C93E35C) are checked strictly in the game's
   face-template layout but not saved until their in-game test; LIFO waits for the in-game mesh study.

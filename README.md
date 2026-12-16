@@ -1274,6 +1274,13 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   as good as the marks: an edge seen at an angle reads short, so check them. Made
   tables are made and checked, but wait for a test in the game before they can go
   in. Shelves, counters, beds, wardrobes and sofas come later.
+- **Decor from a photo in Make for the game** is a copy of the game's Vase
+  Collection, shaped from your photo and wearing it. Round things work best
+  without the photo-to-3D model: the outline is spun round, so a handle or spout
+  becomes a ring. The photo-to-3D model isn't offered for download yet. Where it is
+  on the PC, it needs a graphics card that Edge can use (WebGPU), and the back of
+  the shape is its guess. The back of the picture is the front mirrored. Made
+  decor waits for a test in the game before it can go in.
 
 - **Paintings in Make for the game:** a photo goes only in the game's flat
   paintings, posters and tapestries (28 of them). Masks, fish reliefs and other

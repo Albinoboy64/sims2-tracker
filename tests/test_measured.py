@@ -377,9 +377,96 @@ class Checked(unittest.TestCase):
             folder = w.MadeFolder(dl, os.path.join(tmp, "home"), lambda: False)
             wld = world()
             wld.allow_objects(objects(), scene_of(scene_files()))
-            with mock.patch.dict(measured.KINDS, {"endtable": KIND}), self.assertRaisesRegex(w.Refused, "a made table goes into the game only after"):
+            with mock.patch.dict(measured.KINDS, {"endtable": KIND}), self.assertRaisesRegex(w.Refused, "a made table or decor goes into the game only after"):
                 folder.save("Sims 2 Tracker Oak table", w.package_bytes([tuple(r) for r in self.res]), wld, "the table", kind="table")
             self.assertEqual(os.listdir(dl), [])
+
+
+
+# (stage 6) decor from a photo: the made-up game object copied as a "decor" kind, its mesh a shape from the photo
+DECOR = {"label": "Decor from a photo", "source": SOURCE, "model": MODEL, "slot": None, "material": MODEL + "_wood", "family": "decor"}
+PROFILE = [[0.5, 0], [1, 0.3], [0.7, 0.7], [0.4, 0.9], [0.5, 1]]
+
+
+def decor(price=60, label="Painted jug", spec=None, pic=None):
+    from studio import photoshape
+    shape, _n = photoshape.made_shape(dict({"way": "turned", "profile": PROFILE, "width": 30, "height": 45, "turn": 0,
+                                            "detail": 2000, "smooth": 0}, **(spec or {})))
+    with mock.patch.dict(measured.KINDS, {"decor": DECOR}):
+        return measured.make(objects(), scene_of(scene_files()), "decor",
+                             {"shape": shape, "picture": (256, 256, photoshape.picture(pic or picture())), "price": price},
+                             label, "From a photo.", {GUID, 0x0BADF00D}, {GROUP, 0x7F00BEEF})
+
+
+def decor_checked(res):
+    wld = world()
+    wld.allow_objects(objects(), scene_of(scene_files()))
+    with mock.patch.dict(measured.KINDS, {"decor": DECOR}):
+        return cc_check.check(w.package_bytes([tuple(r) for r in res]), wld)
+
+
+@unittest.skipIf(measured is None, "Studio isn't part of this copy")
+class Decor(unittest.TestCase):
+    def setUp(self):
+        self.got = decor()
+        self.res = [list(r) for r in self.got["resources"]]
+
+    def of(self, res, t):
+        return next(r for r in res if r[0] == t)
+
+    def test_made_and_passes(self):
+        got = self.got
+        self.assertRegex(got["name"], r"^s2t_paintedjug_decor_[0-9a-f]{8}$")
+        self.assertAlmostEqual(got["height"], 0.45, places=4)
+        mesh = cc_check.read_rcol(self.of(self.res, T["GMDC"])[4], T["GMDC"])["block"]
+        self.assertEqual([g["name"] for g in mesh["groups"]], ["body", "groundshadow"])
+        mats = [r for r in self.res if r[0] == T["TXMT"]]
+        self.assertEqual(len(mats), 1)
+        m = cc_check.read_rcol(mats[0][4], T["TXMT"])["block"]
+        self.assertEqual(m["props"]["stdMatBaseTextureName"], w.PREFIX + got["name"] + "_body")
+        self.assertEqual(m["props"]["stdMatSpecCoef"], "0.2,0.2,0.2", "the game material's other settings kept")
+        src = {(t, i): d for t, g, i, i2, d in objects() if g == GROUP}
+        for t, g, i, i2, d in self.res:
+            if t in (measured.T_BHAV, measured.T_BCON, measured.T_OBJF, measured.T_SLOT):
+                self.assertEqual(d, src[(t, i)], "code copied byte for byte")
+        rep = decor_checked(self.res)
+        self.assertTrue(rep.ok, rep.problems)
+        self.assertNotEqual(decor(pic=picture(3))["name"], got["name"], "another photo, another name")
+
+    def test_choices_refused(self):
+        for kw, why in (({"price": 5}, "price"), ({"label": ""}, "name")):
+            with self.assertRaisesRegex(measured.MeasuredError, why):
+                decor(**kw)
+        with mock.patch.dict(measured.KINDS, {"decor": DECOR}):
+            for body, why in (({"shape": {"faces": []}}, "shape"), ({"picture": (128, 128, b"")}, "picture"),
+                              ({"shape": {"pos": [(0, 0, 0), (0.7, 0, 0), (0, 0, 0.3)], "faces": [0, 1, 2]}}, "outside its tile")):
+                full = dict({"shape": {"pos": [(0, 0, 0), (0.1, 0, 0), (0, 0, 0.3)], "faces": [0, 1, 2], "norm": [(0, 0, 1)] * 3,
+                                       "uv": [(0, 0)] * 3}, "picture": picture(), "price": 60}, **body)
+                with self.assertRaisesRegex(measured.MeasuredError, why):
+                    measured.make(objects(), scene_of(scene_files()), "decor", full, "Jug", "", set(), set())
+
+    def test_tampering_refused(self):
+        def tall(res):
+            r = self.of(res, T["GMDC"])
+            groups = [{"name": "body", "pos": [(0, 0, 0), (0.1, 0, 0), (0, 0, 2.5)], "norm": [(0, 0, 1)] * 3, "uv": [(0, 0)] * 3,
+                       "faces": [0, 1, 2]}, measured._shadow_under([(0, 0, 0), (0.1, 0.1, 0)])]
+            r[4] = w.mesh(cc_check.read_rcol(r[4], T["GMDC"])["name"][len(w.PREFIX):-len("_gmdc")], groups)[4]
+        def game_tex(res):
+            r = self.of(res, T["TXMT"])
+            name = (w.PREFIX + self.got["name"] + "_body").encode()
+            r[4] = r[4].replace(name, b"floor-fakewood".ljust(len(name), b"x"))
+        def dropped(res):
+            res.remove(self.of(res, T["TXTR"]))
+        def code(res):
+            r = next(r for r in res if r[0] == measured.T_BHAV)
+            r[4] = r[4][:-1] + b"\x7f"
+        for fn, why in ((tall, "outside its tile"), (game_tex, "material"), (dropped, "picture isn't in it"),
+                        (code, "byte for byte")):
+            res = [list(r) for r in self.res]
+            fn(res)
+            rep = decor_checked(res)
+            self.assertFalse(rep.ok, fn.__name__)
+            self.assertIn(why, " ".join(rep.problems), fn.__name__)
 
 
 if __name__ == "__main__":
