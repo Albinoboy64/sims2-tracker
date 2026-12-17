@@ -616,11 +616,15 @@ def made_tone_parts(planner, guid, cache):
 
 
 # ---------------------------------------------------------------- the whole Sim
-def file_stem(name):
-    """The package's file name (without ".package"): "Sims 2 Tracker <name>", letters, digits and spaces only."""
+def file_stem(name, sha256=None):
+    """The package's file name (without ".package"): "Sims 2 Tracker <name> <tag>", letters, digits and spaces only.
+    (17 Dec sitting, research r49) The game keeps a Sim Bin picture per file name (Thumbnails\CASThumbnails.package,
+    never touched by the tracker), so a Sim put in again under an old name showed the old picture: the tag, the first
+    six characters of the file's SHA-256, gives each different Sim a name the game hasn't drawn before."""
     clean = re.sub(r"[^A-Za-z0-9 ]+", " ", name or "")
     clean = re.sub(r" +", " ", clean).strip()[:40].strip()
-    return "Sims 2 Tracker " + (clean or "photo Sim")
+    tag = " " + sha256[:6] if isinstance(sha256, str) and re.fullmatch(r"[0-9a-f]{6,}", sha256) else ""
+    return "Sims 2 Tracker " + (clean or "photo Sim") + tag
 
 
 def make(planner, install, spec, photo_names, age=None, extra_families=None, skin_tone=None):
@@ -748,6 +752,7 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
         res.append((t, GROUP, i, i2, d))
     from studio import dbpf_write
     raw = dbpf_write.package_bytes(res)
-    return {"raw": raw, "file": file_stem(spec.get("name")), "age": age, "held": held,
-            "kept_clothes": clothes is None and bool(spec.get("outfit")), "hair": hair, "sha256": hashlib.sha256(raw).hexdigest(),
+    sha = hashlib.sha256(raw).hexdigest()
+    return {"raw": raw, "file": file_stem(spec.get("name"), sha), "age": age, "held": held,
+            "kept_clothes": clothes is None and bool(spec.get("outfit")), "hair": hair, "sha256": sha,
             "base": "%08x" % base["group"]}

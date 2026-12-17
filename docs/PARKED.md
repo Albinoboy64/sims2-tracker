@@ -21,6 +21,8 @@ Everything waiting here went out in 7.84 to 8.09 (17 Dec 2026).
 - Live shows a ghost on the lot as a ghost (one was listed by the job they had in life), words a community lot's
   value as the lot's rather than the household's, and adds snow lying on the ground and an overcast sky to the
   weather.
+- A Sim put in the game from a photo gets a file name of their own each time they change, so the Sim Bin draws a
+  fresh picture of them instead of showing an older one.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

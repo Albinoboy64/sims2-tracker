@@ -219,6 +219,10 @@ class SavedSimTests(unittest.TestCase):
     def test_file_names(self):
         self.assertEqual(ss.file_stem("Ada  O'Brien!"), "Sims 2 Tracker Ada O Brien")
         self.assertEqual(ss.file_stem(""), "Sims 2 Tracker photo Sim")
+        # (17 Dec sitting, r49) a tag from the file's hash, so a changed Sim never reuses an old Sim Bin picture
+        self.assertEqual(ss.file_stem("Mia deep tone", "3f9a2c" + "0" * 58), "Sims 2 Tracker Mia deep tone 3f9a2c")
+        self.assertEqual(ss.file_stem("Mia", "not hex"), "Sims 2 Tracker Mia")
+        self.assertTrue(w._good_name(ss.file_stem("x" * 200, "a" * 64) + ".package"))
         self.assertTrue(w._good_name(ss.file_stem("x" * 200) + ".package"))
 
     def test_needs_the_games_premades(self):
@@ -393,6 +397,9 @@ class SavedSimTests(unittest.TestCase):
             got = ss.make(planner, LEGACY, spec("f", 2), studio_server._photo_names, "Adult", skin_tone=guid.upper())
             plain = ss.make(planner, LEGACY, spec("f", 2), studio_server._photo_names, "Adult")
         self.assertEqual(plain["raw"], build()["raw"], "without a made tone, the same bytes as before")
+        # (r49) the two differ, so their files are named apart and each gets its own Sim Bin picture
+        self.assertNotEqual(got["file"], plain["file"])
+        self.assertTrue(plain["file"].endswith(" " + plain["sha256"][:6]), plain["file"])
         out = dbpf.Package("x", raw=got["raw"])
         data = {(e[0], e[2]): out.data(e) for e in out.entries}
         a2 = ss.props(data[(ss.T_AGED, 1)])

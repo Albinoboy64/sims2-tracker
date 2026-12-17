@@ -6089,7 +6089,7 @@
       + hintMore("Put them in the game, then add them to a family from Create-a-Sim's Sim Bin.",
         "The tracker saves them as a saved Sim in the game's SavedSims folder, as Body Shop does, only while the game is closed. "
         + "They wear the game's own hair and clothes (or ones from Downloads). A body shape of fit or fat isn't carried. "
-        + "The Sim Bin can show an older picture of them until the game draws them again; the Sim itself is right. "
+        + "The Sim Bin keeps no names, so name them in Create-a-Sim. "
         + "Once they're in a family the game keeps its own copy, so Undo afterwards only takes them out of the Sim Bin.")
       + `<ol class="sc-phsteps">${steps.map(t => `<li>${t}</li>`).join("")}</ol>`
       + (photoUnsaved(ph) ? `<p class="hint sc-err">You've changed them since the last Save: press Save first, or the game gets them as they were.</p>` : "")
