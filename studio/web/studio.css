@@ -456,6 +456,9 @@ body.studio-scene-open { overflow: hidden; }
 .lm-facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; font-size: .8125rem; }
 .lm-facts dt { color: var(--muted); }
 .lm-facts dd { margin: 0; }
+.lm-found { margin: 2px 0 6px; padding-left: 1.1em; font-size: .8125rem; }
+.lm-found li { margin: 1px 0; }
+.lm-found .sc-muted { color: var(--muted); }
 .lm-pic { border: 1px solid var(--line); border-radius: 4px; }
 .lm-go { display: flex; gap: 6px; margin-top: 4px; }
 .lm-field select { font: inherit; max-width: 100%; }

@@ -124,8 +124,17 @@ class OnTheGrid(unittest.TestCase):
         many = {(bx + i, j) for bx in range(0, 60, 3) for i in (0, 1) for j in (0, 1)}
         self.assertEqual(len(building.rectangles(many)), building.ROOFS_MOST)
 
+    def test_room_size(self):
+        """(r26) The game's rooms are about 1.5 times real ones: the outline is laid at the room size chosen."""
+        got = {s: building.proposal({"outline": box(8, 6), "kind": "house"}, SIZES, turn=0, scale=s) for s in building.SCALES}
+        self.assertEqual({s: (p["across"], p["template"]) for s, p in got.items()},
+                         {1.0: ([8, 6], [20, 20]), 1.2: ([10, 7], [20, 20]), 1.5: ([12, 9], [30, 20]), 2.0: ([16, 12], [30, 20])})
+        for bad in (1.3, 0, 3.0):
+            with self.assertRaisesRegex(building.Bad, "room size"):
+                building.proposal({"outline": box(8, 6), "kind": "house"}, SIZES, scale=bad)
+
     def test_refused(self):
-        for b, why in (({"outline": box(1, 1)}, "too small"), ({"outline": box(60, 8)}, "biggest home lot in your game takes 56 by 47 m"),
+        for b, why in (({"outline": box(1, 1)}, "too small"), ({"outline": box(60, 8)}, "biggest home lot in your game takes 56 by 47\\."),
                        ({"outline": [(0, 0), (1, 1)]}, "isn't one"), ({"outline": [(0, 0), (0, 1), (float("nan"), 1)]}, "isn't one"),
                        ({"outline": [(0, 0), (0, 9e9), (5, 5)]}, "isn't one"), ({"outline": box(8, 6), "holes": "x"}, "courtyards"),
                        ({"outline": box(8, 6), "holes": [[(0, 0)]]}, "courtyard"), ("x", "isn't one"),
@@ -134,7 +143,7 @@ class OnTheGrid(unittest.TestCase):
                 building.proposal(b, SIZES)
         with self.assertRaisesRegex(building.Bad, "turn"):
             building.proposal({"outline": box(8, 6)}, SIZES, turn=4)
-        with self.assertRaisesRegex(building.Bad, "biggest community lot in your game takes 0 by 0 m"):
+        with self.assertRaisesRegex(building.Bad, "biggest community lot in your game takes 0 by 0\\."):
             building.proposal({"outline": box(8, 6)}, [s for s in SIZES if s["kind"] == "home"], "community")
 
     def test_place_from_what_was_typed(self):

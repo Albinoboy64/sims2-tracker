@@ -1603,13 +1603,51 @@
       pickAt(Gd.x + 20 * Gd.s, Gd.y + 20 * Gd.s); pickAt(Gd.x + 100 * Gd.s, Gd.y + 20 * Gd.s);
       ok(q("#lmGuideMetres"), "asks how long that is");
       q("#lmGuideMetres").value = "4"; q("#lmGuideSet").click();
-      ok(Math.abs(Gd.s - 0.05) < 0.002, `the scale is 20 pixels a metre (${Gd.s})`);
+      ok(Math.abs(Gd.s - 0.075) < 0.003, `at the room size Like the game, 4 m is 6 tiles (${Gd.s})`);
+      ok(/a metre is 1.5 tiles|Room size/.test(q("#studioLots").textContent) && q("#lmScale").value === "1.5", "Room size, Like the game to start with");
+      const scl = q("#lmScale"); scl.value = "1"; scl.dispatchEvent(new Event("change", {bubbles: true}));
+      ok(Math.abs(Gd.s - 0.05) < 0.002 && S.roomScale === 1, `Life size: 20 pixels a metre, a tile each (${Gd.s})`);
       Gd.x = 11 - 20 * Gd.s; Gd.y = 12 - 20 * Gd.s;   // (the room's corner on tile corner 11, 12)
       q("#lmGuideTrace").click();
       eq([S.segs.size, q("#lmBuilt").textContent.startsWith("1 room")], [14, true], "Trace walls finds the 4 by 3 room");
       q("#lmUndoStep").click(); eq(S.segs.size, 0, "Undo takes the traced walls away");
       q("#lmGuideRemove").click();
       ok(!Gd.img && !q('#studioLots [data-lm-tool="move"]'), "Remove the picture");
+      // (r26, r28: Find the scale. A made-up plan of two rooms, 4 x 3 m and 3.2 x 3 m inside, at 48 pixels a metre, its
+      // labels' sizes as Windows' text reading would give them; the page measures each room round its label)
+      const scl2 = q("#lmScale"); scl2.value = "1.5"; scl2.dispatchEvent(new Event("change", {bubbles: true}));
+      eq(S.roomScale, 1.5, "back to Like the game");
+      const two = Object.assign(document.createElement("canvas"), {width: 420, height: 260}), tg = two.getContext("2d");
+      tg.fillStyle = "#fff"; tg.fillRect(0, 0, 420, 260); tg.strokeStyle = "#000"; tg.lineWidth = 8;
+      tg.strokeRect(24, 24, 200, 152); tg.strokeRect(224, 24, 161.6, 152);
+      tg.lineWidth = 1; tg.font = "11px sans-serif"; tg.fillStyle = "#000"; tg.fillText("Kitchen", 100, 96); tg.fillText("Bathroom", 280, 96);
+      await StudioLots.guideFrom(two, "Two rooms");
+      const realFetchP = window.fetch, askedP = [];
+      window.fetch = (u, o, ...a) => String(u) === "/api/studio/lots/planread"
+        ? (askedP.push(JSON.parse(o.body)), Promise.resolve(new Response(JSON.stringify({rooms: [
+            {name: "Kitchen", width: 4.0, depth: 3.0, max: false, box: [100, 86, 140, 100]},
+            {name: "Bathroom", width: 3.0, depth: 3.2, max: false, box: [280, 86, 330, 100]},
+            {name: "Landing", width: 9.0, depth: 9.0, max: false, box: [395, 220, 410, 230]}], area: null, text: ""}), {headers: {"Content-Type": "application/json"}})))
+        : realFetchP(u, o, ...a);
+      try {
+        q("#lmGuideFind").click();
+        await until(() => Gd.found, "the plan read and measured");
+      } finally { window.fetch = realFetchP; }
+      ok(askedP.length === 1 && askedP[0].picture.length > 100, "the picture sent to be read, as PNG");
+      eq(Gd.found.map(f => [f.name, f.kept]), [["Kitchen", true], ["Bathroom", true], ["Landing", false]], "two rooms used, one with no room round it left out");
+      const perM = 1.5 / Gd.s;
+      ok(perM > 45 && perM < 51, `the scale found: ${perM.toFixed(1)} pixels a metre`);
+      ok(/from 2 rooms on the plan/.test(q("#lmGuideSaid").textContent) && /fits this lot/.test(q("#lmGuideSaid").textContent), q("#lmGuideSaid").textContent);
+      ok(/Kitchen: 4.00 × 3.00 m, used/.test(q("#lmGuide").textContent) && /no closed room round it/.test(q("#lmGuide").textContent), "what was read, and why one was left out");
+      // (r29: room checks. A kitchen 2 tiles across is warned about, never refused)
+      Gd.found = [{name: "Kitchen", width: 1, depth: 2, kept: true, box: [(12.5 - Gd.x) / Gd.s, (13.5 - Gd.y) / Gd.s, (12.5 - Gd.x) / Gd.s, (13.5 - Gd.y) / Gd.s]}];
+      tool("room"); drag([12.5, 12.5], [13.5, 14.5]);
+      eq(S.segs.size, 10, "a 2 by 3 room");
+      ok(StudioLots.roomChecks().some(x => /Kitchen is 2 × 3 tiles: the game's own kitchens are at least 3 across/.test(x)), "room checks: " + StudioLots.roomChecks().join(" | "));
+      ok(/Kitchen is 2 × 3/.test(q("#lmRoomChecks").textContent) && !S.note, "shown beside the plan, and nothing refused");
+      q("#lmUndoStep").click();
+      ok(/Nothing built yet|No problems found/.test(q("#lmRoomChecks").textContent), "and gone with the room");
+      q("#lmGuideRemove").click();
       ok(!q("#studioLots .lm-steps"), "no steps strip on a lot not started from a floor plan");
       S.start = "plan"; tool("room");      // (as the floor plan card starts it, without its file picker)
       eq(qa("#studioLots [data-lm-step]").map(b => b.textContent), ["1. Scale", "2. Inside walls", "3. Outside", "4. Decorate", "5. Furnish"], "the steps strip (owner: floor plans only)");

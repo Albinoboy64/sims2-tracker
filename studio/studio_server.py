@@ -11898,6 +11898,31 @@ def _lot_sloping(temps):
     return ground
 
 
+def lots_planread(h, sc, body):
+    """The room labels on a floor plan picture (planread.read_picture; base64 in "picture"): {"rooms", "area", "text"},
+    with "none" when Windows has no text reading here; {"error"} when it can't be read."""
+    from studio import planread
+    if not isinstance(body, dict) or not isinstance(body.get("picture"), str):
+        raise Bad("bad request")
+    if len(body["picture"]) > planread.MAX_BYTES * 4 // 3 + 8:
+        return {"error": "Couldn't read the plan: that picture is too big."}
+    try:
+        data = base64.b64decode(body["picture"], validate=True)
+    except ValueError:
+        raise Bad("bad request") from None
+    try:
+        return planread.read_picture(data, os.path.join(_scenes(h).root, "planread"))
+    except planread.Unread as e:
+        return {"error": "Couldn't read the plan: %s." % e}
+
+
+def _lot_scale_ok(body):
+    """A request's "scale" (tiles a metre, r26: the page's Room size) is left out or one building.SCALES has."""
+    from studio import building
+    s = body.get("scale", 1.0)
+    return type(s) in (int, float) and not isinstance(s, bool) and s in building.SCALES
+
+
 def lots_scan(h, sc, body):
     """A phone's room scan (RoomPlan JSON, base64) proposed on the grid (roomscan.proposal): on the lot size the
     player has chosen ("size": [width, depth]), or the smallest that takes it; {"error"} otherwise."""
@@ -11905,7 +11930,7 @@ def lots_scan(h, sc, body):
     size = body.get("size") if isinstance(body, dict) else None
     if (not isinstance(body, dict) or not isinstance(body.get("file"), str) or body.get("kind") not in ("home", "community")
             or size is not None and not (isinstance(size, list) and len(size) == 2 and all(type(v) is int for v in size))
-            or not isinstance(body.get("hood", ""), str)):
+            or not isinstance(body.get("hood", ""), str) or not _lot_scale_ok(body)):
         raise Bad("bad request")
     if len(body["file"]) > roomscan.MAX_BYTES * 4 // 3 + 8:
         return {"error": "Couldn't read the room scan: it's too big."}
@@ -11921,7 +11946,7 @@ def lots_scan(h, sc, body):
     if size:
         sizes = [s for s in sizes if s["kind"] == body["kind"] and [s["width"], s["depth"]] == size]
     try:
-        return roomscan.proposal(roomscan.read(data), sizes, body["kind"], _lot_sloping(temps), chosen=bool(size))
+        return roomscan.proposal(roomscan.read(data), sizes, body["kind"], _lot_sloping(temps), chosen=bool(size), scale=body.get("scale", 1.0))
     except roomscan.Bad as e:
         return {"error": "Couldn't use the room scan: %s." % e}
 
@@ -11930,7 +11955,8 @@ def lots_building(h, sc, body):
     """One building proposed on the grid for the player's game's lot sizes (building.proposal); {"error"}."""
     from studio import building
     if (not isinstance(body, dict) or not isinstance(body.get("building"), dict) or body.get("kind") not in ("home", "community")
-            or body.get("turn") is not None and type(body.get("turn")) is not int or not isinstance(body.get("hood", ""), str)):
+            or body.get("turn") is not None and type(body.get("turn")) is not int or not isinstance(body.get("hood", ""), str)
+            or not _lot_scale_ok(body)):
         raise Bad("bad request")
     b = body["building"]
     for k, kinds in (("levels", (int, type(None))), ("height", (int, float, type(None))), ("roof", (str, type(None))), ("kind", (str, type(None)))):
@@ -11941,7 +11967,7 @@ def lots_building(h, sc, body):
     except Bad as e:
         return {"error": "Couldn't open the Lot maker: %s." % e}
     try:
-        return building.proposal(b, _lot_sizes(temps), body["kind"], body.get("turn"), _lot_sloping(temps))
+        return building.proposal(b, _lot_sizes(temps), body["kind"], body.get("turn"), _lot_sloping(temps), scale=body.get("scale", 1.0))
     except building.Bad as e:
         return {"error": "Couldn't build it: %s." % e}
 
@@ -12596,6 +12622,8 @@ def handle_post(h, path, body):
             return h._send(200, made_sims2pack(h, sc, body))
         if path == "/api/studio/lots/scan":   # (stage 7: a phone's room scan on the grid)
             return h._send(200, lots_scan(h, sc, body))
+        if path == "/api/studio/lots/planread":   # (r26, r28: the room labels on a floor plan picture, for its scale)
+            return h._send(200, lots_planread(h, sc, body))
         if path == "/api/studio/lots/colours":   # (stage 7: walls and floors like the ones in a photo of a room)
             return h._send(200, lots_colours(h, sc, body))
         if path == "/api/studio/lots/sims2pack":   # (Phase 6 extra: the lot for another player)
@@ -12822,7 +12850,7 @@ GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/a
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file",
               "/api/studio/edit/list", "/api/studio/edit/project", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/pictures", "/api/studio/edit/file", "/api/studio/edit/sim",
               "/api/studio/share/file", "/api/studio/share/made"]
-POST_ROUTES = ["/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/decor/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/tables/check", "/api/studio/tables/put", "/api/studio/decor/shape", "/api/studio/decor/check", "/api/studio/decor/put", "/api/studio/lots/preview", "/api/studio/lots/view", "/api/studio/lots/check", "/api/studio/lots/keep", "/api/studio/lots/sims2pack", "/api/studio/lots/area", "/api/studio/lots/building", "/api/studio/lots/colours", "/api/studio/lots/scan", "/api/studio/made/sims2pack", "/api/studio/lots/plan", "/api/studio/lots/forget", "/api/studio/lots/unforget", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/lots/family", "/api/studio/lots/family/undo", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
+POST_ROUTES = ["/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/decor/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/photo/details/check", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/preview", "/api/studio/recolour", "/api/studio/recolour/undo", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/tables/check", "/api/studio/tables/put", "/api/studio/decor/shape", "/api/studio/decor/check", "/api/studio/decor/put", "/api/studio/lots/preview", "/api/studio/lots/view", "/api/studio/lots/check", "/api/studio/lots/keep", "/api/studio/lots/sims2pack", "/api/studio/lots/area", "/api/studio/lots/building", "/api/studio/lots/colours", "/api/studio/lots/scan", "/api/studio/lots/planread", "/api/studio/made/sims2pack", "/api/studio/lots/plan", "/api/studio/lots/forget", "/api/studio/lots/unforget", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/lots/family", "/api/studio/lots/family/undo", "/api/studio/photo/fit", "/api/studio/photo/extra", "/api/studio/photo/hairshape", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete",
                "/api/studio/edit/save", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/picture", "/api/studio/edit/mv", "/api/studio/edit/out", "/api/studio/edit/delete", "/api/studio/edit/restore", "/api/studio/edit/offpage", "/api/studio/edit/onpage",
                "/api/studio/share/plan", "/api/studio/share/make", "/api/studio/share/upload", "/api/studio/share/read", "/api/studio/share/add",

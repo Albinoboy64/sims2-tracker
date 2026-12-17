@@ -71,6 +71,14 @@ class RoomScan(unittest.TestCase):
         moved = roomscan.proposal(roomscan.read(room()), SIZES, ground=lambda s: {(x0, y0)} if s["width"] == 20 and s["depth"] == 20 else set())
         self.assertNotEqual(moved["at"], got["at"], "off sloping ground")
 
+    def test_room_size(self):
+        """(r26) A 4 by 3 m room at 1.5 tiles a metre is 6 by 4 tiles (4.5 rounds to even); at 2, its door is 2 wide."""
+        got = {s: roomscan.proposal(roomscan.read(room()), SIZES, scale=s) for s in (1.0, 1.5, 2.0)}
+        self.assertEqual([got[s]["across"] for s in (1.0, 1.5, 2.0)], [[4, 3], [6, 4], [8, 6]])
+        self.assertEqual(got[2.0]["doors"][0][3], 2)
+        with self.assertRaisesRegex(roomscan.Bad, "room size"):
+            roomscan.plan(roomscan.read(room()), 1.7)
+
     def test_openings(self):
         """An opening leaves out every tile edge it spans, and one under half a metre (a real scan had 3 cm) none;
         a door listed by two rooms is one door."""

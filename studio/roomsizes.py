@@ -38,6 +38,7 @@ def clean(text):
     t = re.sub(r"(?<=\d\.\d)[Oo](?![a-zA-Z])|(?<=\d\.\d)[Oo](?=m)", "0", t)   # 4.2O, 4.2Om
     t = re.sub(r"(?<=\d\.)[Oo](?=[\dOom ])", "0", t)                    # 4.O5, 4.Om
     t = re.sub(r"(?<=\d\.0)[Oo](?=m|\b)", "0", t)
+    t = re.sub(r"(?<=\d')[Oo](?=\")|(?<=\d' )[Oo](?=\")", "0", t)   # 14'O" (r28: a real plan's inches as the letter)
     return t
 
 
@@ -133,6 +134,11 @@ def read_order(items):
     """Text boxes from text recognition, [(left, top, right, bottom, text)], as one string for parse(): boxes that
     sit one above another (a room's name, then its sizes) are kept together, a blank line between such groups, so
     labels side by side on a plan don't run into each other."""
+    return "\n\n".join(text for _, text in blocks(items))
+
+
+def blocks(items):
+    """read_order's groups, each with its box: [((left, top, right, bottom), text)], top to bottom."""
     blocks = []                        # [left, top, right, bottom, height of a line, [items]]
     for x0, y0, x1, y1, text in sorted(items, key=lambda i: (i[1], i[0])):
         h = max(1, y1 - y0)
@@ -152,8 +158,8 @@ def read_order(items):
                 lines[-1][1].append((x, text))
             else:
                 lines.append([y + h / 2, [(x, text)]])
-        out.append("\n".join(" ".join(t for _, t in sorted(line)) for _, line in lines))
-    return "\n\n".join(out)
+        out.append(((b[0], b[1], b[2], b[3]), "\n".join(" ".join(t for _, t in sorted(line)) for _, line in lines)))
+    return out
 
 
 def parse(text):

@@ -14,6 +14,10 @@ Everything waiting here went out in 7.84 to 8.08 (17 Dec 2026).
 - The Lot maker gives rooms much more space: walls and floors can now go 2 tiles from a lot's sides and back and 1
   tile behind the street, as near as the game's own lots build, instead of 10 tiles from every edge. A 3 × 3 lot has
   room for a 26 × 17 tile house, and the smallest lots can have one at all.
+- Floor plans go in at the game's room size: Find the scale reads the room sizes printed on a plan and measures the
+  rooms round them, so the plan lines up on the grid by itself. Room size (Snug, Like the game or Roomy) also
+  applies to room scans and real buildings, and the Lot maker says which lot a plan fits. Room checks point out
+  doorways, fittings and rooms too tight for Sims to use, from the game's own houses.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

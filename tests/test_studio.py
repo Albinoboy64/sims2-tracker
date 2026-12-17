@@ -4581,7 +4581,7 @@ class StudioRoutes(TempCase):
             self.assertEqual((turned["turn"], turned["across"]), (1, plain["across"][::-1]))
             self.assertIn("Couldn't build it: on the grid it's", self.req("POST", "/api/studio/lots/building", dict(ask, building=dict(ask["building"], outline=tb.box(60, 8))))[1]["error"])
             for bad in ({"kind": "flat"}, {"turn": "1"}, {"building": "x"}, {"building": dict(ask["building"], levels="2")},
-                        {"building": dict(ask["building"], roof=5)}, {"hood": 5}):
+                        {"building": dict(ask["building"], roof=5)}, {"hood": 5}, {"scale": 0.5}, {"scale": None}):
                 self.assertEqual(self.req("POST", "/api/studio/lots/building", dict(ask, **bad))[0], 400, bad)
 
     def test_lot_maker_scan_route(self):
@@ -4599,8 +4599,29 @@ class StudioRoutes(TempCase):
             self.assertEqual(chosen["template"], [40, 50], "on the lot already chosen")
             self.assertIn("more than this lot takes", self.req("POST", "/api/studio/lots/scan", dict(ask, size=[14, 20]))[1]["error"])
             self.assertIn("Couldn't use the room scan: this isn't a room scan saved as JSON", self.req("POST", "/api/studio/lots/scan", dict(ask, file=base64.b64encode(b"{").decode()))[1]["error"])
-            for bad in ({"file": "!!"}, {"file": 5}, {"kind": "flat"}, {"size": [30]}, {"size": ["30", 30]}, {"hood": 5}):
+            for bad in ({"file": "!!"}, {"file": 5}, {"kind": "flat"}, {"size": [30]}, {"size": ["30", 30]}, {"hood": 5}, {"scale": 1.3}, {"scale": "1.5"}, {"scale": True}):
                 self.assertEqual(self.req("POST", "/api/studio/lots/scan", dict(ask, **bad))[0], 400, bad)
+            roomy = self.req("POST", "/api/studio/lots/scan", dict(ask, scale=2.0))[1]
+            self.assertEqual(roomy["across"], [8, 6], "(r26) at 2 tiles a metre")
+
+    def test_lot_maker_planread_route(self):
+        """(r26, r28) a floor plan picture's room labels, read by Windows' text reading (stood in for here) and deleted
+        after; refused plainly for anything that isn't a picture, and for anything the page never sends."""
+        from studio import planread
+        seen = []
+        def lines(path, run=None):
+            seen.append(os.path.exists(path))
+            return {"2": [(10, 10, 60, 20, "Kitchen"), (10, 22, 90, 32, "4.20m x 3.10m")]}
+        png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + bytes(30)).decode()
+        with mock.patch.object(planread, "read_lines", lines):
+            got = self.req("POST", "/api/studio/lots/planread", {"picture": png})[1]
+            self.assertEqual([(r["name"], r["width"], r["depth"], r["box"]) for r in got["rooms"]], [("Kitchen", 4.2, 3.1, [10, 10, 90, 32])])
+            self.assertEqual(seen, [True])
+            self.assertIn("isn't a picture", self.req("POST", "/api/studio/lots/planread", {"picture": base64.b64encode(b"%PDF").decode()})[1]["error"])
+            for bad in ({}, {"picture": 5}, {"picture": "!!"}):
+                self.assertEqual(self.req("POST", "/api/studio/lots/planread", bad)[0], 400, bad)
+        with mock.patch.object(planread, "read_lines", lambda path, run=None: {}):
+            self.assertTrue(self.req("POST", "/api/studio/lots/planread", {"picture": png})[1]["none"])
 
     def test_lot_maker_colours_route(self):
         """(Phase 6 stage 7) walls and floors like a photo's: the game's nearest to each colour, of the kind asked, each

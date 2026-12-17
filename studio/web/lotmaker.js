@@ -28,7 +28,7 @@
   const L = {open: false, box: null, hood: "", start: null, sizes: [], tested: false, made: [], next: "", kind: "home", w: 0, d: 0,
              name: "", desc: "", picture: "", check: null, busy: false, err: "", madeErr: "", returnTo: null, seq: 0,
              wall: "", floor: "", walls: [], floors: [], roomsTested: false, ground: new Set(),
-             roof: "", roofShape: "gable", roofCovers: [], roofs: [], roomSize: "", rw: 4, rd: 4,
+             roof: "", roofShape: "gable", roofCovers: [], roofs: [], roomSize: "", rw: 4, rd: 4, roomScale: 1.5,
              tool: "room", level: 0, up: [newStorey(), newStorey()], sup: null, hist: [], fut: [], drag: null, note: "", pt: 0};
   for (const k of ["segs", "tiles"]) Object.defineProperty(L, k, {get: () => L.up[L.level][k], set: v => { L.up[L.level][k] = v; }});
   const anyBuilt = () => L.up.some(u => u.segs.size || u.tiles.size) || L.roofs.length > 0 || L.things.length > 0;
@@ -302,18 +302,20 @@
       + `<label class="lm-field">Roof <select id="lmRoof"><option value="">The game's own</option>${L.roofCovers.map(r => `<option value="${r.guid}"${r.guid === L.roof ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`
       + say("From your game's catalogue. New rooms, walls and floors use these, and Paint puts them on a whole room. The game keeps one roof covering for the whole lot.")
       + `<h4>From a photo of a room</h4><div id="lmRoomPick">${roomBox()}</div>`
+      + `<h4>Room size</h4>${scaleBox()}`
       + `<h4>From a room scan</h4><div id="lmScan"><button type="button" class="btn small" id="lmScanOpen"${L.busy ? " disabled" : ""}>Open a room scan…</button><input type="file" id="lmScanFile" accept=".json,application/json" multiple hidden>`
       + (L.scanSay ? `<p class="hint" role="status" id="lmScanSay">${esc(L.scanSay)}</p>` : say("A room scanned with a phone, such as an iPhone's RoomPlan scan saved as JSON. Its walls, doors and windows go on the ground floor. Pick several rooms of one home to put them together."))
       + `</div>`
       + `<h4>Floor plan picture</h4><div id="lmGuide">${guideText()}</div>`
       + `</aside>`
       + `<section class="lm-plan">${steps()}${L.start === "building" ? buildingBox() : ""}${tools()}<canvas id="lmPlan" aria-label="Plan of the lot"></canvas>`
-      + `<p class="hint${L.note ? " sc-err" : ""}" id="lmPlanNote"${L.note ? ' role="alert"' : ""}>${esc(L.note || (L.w ? `${L.w} × ${L.d} tiles with the street, 1 tile = 1 m. ${L.start === "plan" && L.step ? STEPS.find(x => x.key === L.step).hint : toolHint()}` : ""))}</p>${L.w ? view3dText() : ""}</section>`
+      + `<p class="hint${L.note ? " sc-err" : ""}" id="lmPlanNote"${L.note ? ' role="alert"' : ""}>${esc(L.note || (L.w ? `${L.w} × ${L.d} tiles with the street. ${L.start === "plan" && L.step ? STEPS.find(x => x.key === L.step).hint : toolHint()}` : ""))}</p>${L.w ? view3dText() : ""}</section>`
       + `<aside class="lm-side lm-right"><h4>The lot so far</h4>`
       + `<dl class="lm-facts"><dt>Built</dt><dd id="lmBuilt">${built ? builtText(n) : "Nothing yet"}</dd><dt>Things placed</dt><dd id="lmThings">${esc(thingsText())}</dd>`
       + `<dt>Lot size</dt><dd>${L.w ? `${L.w} × ${L.d} tiles` : "Choose a size"}</dd>${L.w ? `<dt>To build on</dt><dd>${L.w} × ${L.d - STREET} tiles</dd>` : ""}`
       + `<dt title="Build mode's full prices; moving in may charge less">Build cost</dt><dd id="lmPrice">${esc(priceText())}</dd>`
       + `<dt>Walk check</dt><dd id="lmWalk">${esc(walkText())}</dd>`
+      + `<dt title="From the game's own houses (research r29); a warning, never a refusal">Room checks</dt><dd id="lmRoomChecks">${checksText()}</dd>`
       + `<dt>Game memory</dt><dd id="lmMem">${esc(memText())}</dd></dl>`
       + `<h4>In Studio</h4><p><button type="button" class="btn small" id="lmScene" title="Open Scene with this lot as the set"${L.w && anyBuilt() ? "" : " disabled"}>Use in a scene</button></p>`
       + `<h4>The lot bin's picture</h4>${L.picture ? `<img class="lm-pic" id="lmPic" src="${L.picture}" alt="The picture the lot bin shows for this lot" width="150" height="150">` : say("Choose a size to see it.")}`
@@ -695,7 +697,7 @@
     B.busy = true; B.err = ""; draw();
     let r;
     const {outline, holes, levels, height, roof, kind} = b;
-    try { r = await api("/api/studio/lots/building", {hood: L.hood, kind: L.kind, turn, building: {outline, holes, levels, height, roof: roof || null, kind}}); }
+    try { r = await api("/api/studio/lots/building", {hood: L.hood, kind: L.kind, turn, scale: L.roomScale, building: {outline, holes, levels, height, roof: roof || null, kind}}); }
     catch (e) { r = {error: couldnt("build it", e)}; }
     B.busy = false;
     if (!L.open) return;
@@ -822,7 +824,7 @@
     if (file === null) { L.scanSay = "Couldn't read that file."; return draw(); }
     L.busy = true; L.scanSay = "Reading the scan…"; draw();
     let r;
-    try { r = await api("/api/studio/lots/scan", {hood: L.hood, kind: L.kind, file, size: L.w ? [L.d, L.w] : null}); } catch (e) { r = {error: couldnt("use the room scan", e)}; }
+    try { r = await api("/api/studio/lots/scan", {hood: L.hood, kind: L.kind, file, scale: L.roomScale, size: L.w ? [L.d, L.w] : null}); } catch (e) { r = {error: couldnt("use the room scan", e)}; }
     L.busy = false;
     if (!L.open) return;
     if (r.error) { L.scanSay = r.error; return draw(); }
@@ -1341,20 +1343,32 @@
     if (G.picks && G.picks.length === 2)
       return `<p class="hint">${esc(G.name)}</p><div class="lm-go"><label class="lm-field">That length is <input type="number" id="lmGuideMetres" min="0.5" max="200" step="0.1" placeholder="metres"></label></div>`
         + `<div class="lm-go"><button type="button" class="btn small primary" id="lmGuideSet">Set the scale</button><button type="button" class="btn small" id="lmGuideCancel">Cancel</button></div>`
-        + say("In metres: 1 tile in the game is 1 m.");
+        + say(`In metres. At this room size a metre is ${L.roomScale} tiles.`);
     const picking = G.picks ? (G.picks.length ? "Now click the other end." : "Click one end of a length you know.") : "";
-    return `<p class="hint">${esc(G.name)}, ${Math.round(G.img.width * G.s)} × ${Math.round(G.img.height * G.s)} m as set.</p>`
-      + `<div class="lm-go"><button type="button" class="btn small${G.picks ? " on" : ""}" id="lmGuideScale" title="Click both ends of a length you know">Set the scale</button>`
+    return `<p class="hint">${esc(G.name)}, ${Math.round(G.img.width * G.s / L.roomScale)} × ${Math.round(G.img.height * G.s / L.roomScale)} m as set.</p>`
+      + `<div class="lm-go"><button type="button" class="btn small primary" id="lmGuideFind" title="Read the room sizes printed on the plan and measure the rooms round them"${G.busy ? " disabled" : ""}>${G.busy ? "Reading the plan…" : "Find the scale"}</button>`
+      + `<button type="button" class="btn small${G.picks ? " on" : ""}" id="lmGuideScale" title="Click both ends of a length you know">Set the scale</button>`
       + `<button type="button" class="btn small" id="lmGuideTrace" title="Draw walls along the picture's dark lines">Trace walls</button></div>`
       + `<label class="lm-field">Show it <input type="range" id="lmGuideAlpha" min="10" max="100" value="${Math.round(G.alpha * 100)}"></label>`
       + `<div class="lm-go"><button type="button" class="btn small" id="lmGuideRemove" title="Take the picture away">Remove the picture</button></div>`
+      + (G.said ? `<p class="hint" role="status" id="lmGuideSaid">${esc(G.said)}</p>` : "") + foundList()
       + (picking ? `<p class="hint" role="status">${picking}</p>` : say("Drag it with Move picture. Traced walls are a start: check each one against the picture."));
+  }
+  function foundList() {   // (each room size read on the plan: used for the scale, or left out and why)
+    if (!G.found?.length) return "";
+    return `<ul class="lm-found">${G.found.slice(0, 12).map(r => `<li class="${r.kept ? "" : "sc-muted"}">${esc(r.name || "A room")}: ${r.width.toFixed(2)} × ${r.depth.toFixed(2)} m, `
+      + `${r.kept ? "used" : esc(r.why)}</li>`).join("")}</ul>`;
   }
   function guideDraw(g, t) {
     if (!G.img) return;
     g.save(); g.globalAlpha = G.alpha;
     g.drawImage(G.img, t + G.x * t, t + G.y * t, G.img.width * G.s * t, G.img.height * G.s * t);
     g.restore();
+    for (const r of G.found || []) {   // (the labels read: green where used for the scale, orange where left out)
+      const [x0, y0, x1, y1] = r.box;
+      g.strokeStyle = r.kept ? "#2e8b57" : "#d9822b"; g.lineWidth = 2;
+      g.strokeRect(t + (G.x + x0 * G.s) * t, t + (G.y + y0 * G.s) * t, (x1 - x0) * G.s * t, (y1 - y0) * G.s * t);
+    }
     if (G.picks) {
       g.fillStyle = "#c0392b";
       for (const p of G.picks) { g.beginPath(); g.arc(t + p[0] * t, t + p[1] * t, Math.max(3, t / 3), 0, 7); g.fill(); }
@@ -1372,11 +1386,11 @@
     G.x = a[0]; G.y = a[1]; G.picks = L.start === "plan" && L.step === "scale" ? [] : null; L.note = "";
     draw();
   }
-  function guideScale(metres) {   // (the two picks are `metres` apart: scale about the first)
+  function guideScale(metres) {   // (the two picks are `metres` apart: scale about the first, at the room size chosen)
     const [p, q] = G.picks, d = Math.hypot(q[0] - p[0], q[1] - p[1]);
     G.picks = null;
     if (!(metres > 0) || d < 0.05) return;
-    const k = metres / d, px = (p[0] - G.x) / G.s, py = (p[1] - G.y) / G.s;
+    const k = metres * L.roomScale / d, px = (p[0] - G.x) / G.s, py = (p[1] - G.y) / G.s;
     G.s *= k; G.x = p[0] - px * G.s; G.y = p[1] - py * G.s;
   }
   function guideTrace() {   // (the edges whose length runs along a dark line in the picture)
@@ -1401,6 +1415,185 @@
     for (let x = 0; x < L.w; x++) for (let y = 0; y <= L.d; y++) if (along(f => near(x + f, y, true))) take(`${x},${y},h`);
     for (let x = 0; x <= L.w; x++) for (let y = 0; y < L.d; y++) if (along(f => near(x, y + f, false))) take(`${x},${y},v`);
     return added;
+  }
+
+  // ---------------------------------------------------------------- room size and Find the scale (r26, r28)
+  // Sims' rooms are about one and a half times real ones, length for length (r26, from the game's own houses), so a
+  // real plan goes in at a room size: tiles a metre. Find the scale reads the room sizes printed on the plan (Windows'
+  // own text reading, studio/planread.py) and measures the room round each label on the picture's walls.
+  const SCALES = [[1.2, "Snug"], [1.5, "Like the game"], [2, "Roomy"], [1, "Life size"]];
+  function scaleBox() {
+    return `<label class="lm-field">Room size <select id="lmScale">${SCALES.map(([v, n]) => `<option value="${v}"${v === L.roomScale ? " selected" : ""}>${n}, ${v} tiles a metre</option>`).join("")}</select></label>`
+      + say("Sims' rooms are bigger than real ones: the game's own houses are about one and a half times real size. Used for floor plans, room scans and real buildings.");
+  }
+  function planMask(img) {   // (the picture's walls: dark, at least half a wall thick, gaps for doors and windows bridged)
+    const m = Math.min(1, 1600 / Math.max(img.width, img.height)), W = Math.max(1, Math.round(img.width * m)), H = Math.max(1, Math.round(img.height * m));
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const cx = c.getContext("2d", {willReadFrequently: true});
+    cx.fillStyle = "#fff"; cx.fillRect(0, 0, W, H); cx.drawImage(img, 0, 0, W, H);
+    const px = cx.getImageData(0, 0, W, H).data, dark = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) dark[i] = px[i * 4] * .3 + px[i * 4 + 1] * .59 + px[i * 4 + 2] * .11 < 110 ? 1 : 0;
+    const runs = [];   // (the wall's thickness: the middle dark run of 5 or more, along every seventh row)
+    for (let y = 0; y < H; y += 7) { let n = 0; for (let x = 0; x <= W; x++) { if (x < W && dark[y * W + x]) n++; else { if (n >= 5) runs.push(n); n = 0; } } }
+    runs.sort((a, b) => a - b);
+    const k = runs.length ? runs[runs.length >> 1] : 6, r = Math.max(1, Math.floor(k / 4));
+    const sum = new Int32Array((W + 1) * (H + 1)), box = (a, x0, y0, x1, y1) => a[y1 * (W + 1) + x1] - a[y0 * (W + 1) + x1] - a[y1 * (W + 1) + x0] + a[y0 * (W + 1) + x0];
+    const integral = src => { for (let y = 0; y < H; y++) { let row = 0; for (let x = 0; x < W; x++) { row += src[y * W + x]; sum[(y + 1) * (W + 1) + x + 1] = sum[y * (W + 1) + x + 1] + row; } } };
+    integral(dark);
+    const kept = new Uint8Array(W * H), side = (2 * r + 1) ** 2;   // (strokes thinner than about half a wall go: text, arcs, fittings)
+    for (let y = r; y < H - r; y++) for (let x = r; x < W - r; x++) if (box(sum, x - r, y - r, x + r + 1, y + r + 1) === side) kept[y * W + x] = 1;
+    integral(kept);
+    const wall = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (box(sum, Math.max(0, x - r), Math.max(0, y - r), Math.min(W, x + r + 1), Math.min(H, y + r + 1)) > 0) wall[y * W + x] = 1;
+    const bridge = (n, len, at) => {   // (along each line: two wall runs joined over a door or window gap, r28's rule)
+      for (let i = 0; i < n; i++) {
+        let prev = null, start = -1;
+        for (let j = 0; j <= len; j++) {
+          const on = j < len && wall[at(i, j)];
+          if (on && start < 0) start = j;
+          if (!on && start >= 0) {
+            const cur = [start, j];
+            if (prev && cur[1] - cur[0] >= k - 2 && prev[1] - prev[0] >= k - 2 && Math.max(cur[1] - cur[0], prev[1] - prev[0]) >= 2 * k && cur[0] - prev[1] < 16 * k)
+              for (let g = prev[1]; g < cur[0]; g++) wall[at(i, g)] = 1;
+            prev = cur; start = -1;
+          }
+        }
+      }
+    };
+    bridge(H, W, (y, x) => y * W + x);
+    bridge(W, H, (x, y) => y * W + x);
+    return {wall, W, H, m, k};
+  }
+  function measureRoom(M, cx, cy) {   // ([across, down] in mask pixels, or null: rays from the label to the walls round it)
+    const {wall, W, H} = M, spread = Math.round(60 * M.m) || 1, most = Math.max(W, H);
+    const ray = (x, y, dx, dy) => { for (let n = 1; n < most; n++) { const X = x + dx * n, Y = y + dy * n; if (X < 0 || Y < 0 || X >= W || Y >= H) return null; if (wall[Y * W + X]) return n; } return null; };
+    const side = (dx, dy) => {
+      const got = [];
+      for (let i = 0; i < 21; i++) {
+        const o = Math.round(-spread + i * spread / 10), x = Math.round(cx + (dx ? 0 : o)), y = Math.round(cy + (dy ? 0 : o));
+        if (x < 0 || y < 0 || x >= W || y >= H || wall[y * W + x]) continue;
+        const n = ray(x, y, dx, dy);
+        if (n) got.push(n);
+      }
+      if (got.length <= 10) return null;   // (most rays must meet a wall)
+      got.sort((a, b) => a - b);
+      return got[Math.floor(got.length * 0.75)];   // (furniture only ever makes a ray shorter)
+    };
+    const l = side(-1, 0), r = side(1, 0), u = side(0, -1), d = side(0, 1);
+    return l && r && u && d ? [l + r, u + d] : null;
+  }
+  const median = a => { const b = [...a].sort((x, y) => x - y); return b.length ? (b.length % 2 ? b[b.length >> 1] : (b[b.length / 2 - 1] + b[b.length / 2]) / 2) : 0; };
+  async function planFind() {
+    if (!G.img || G.busy) return;
+    G.busy = true; G.said = ""; G.found = null; draw();
+    let r;
+    try {
+      const f = Math.min(1, 4000 / Math.max(G.img.width, G.img.height)), c = document.createElement("canvas");
+      c.width = Math.round(G.img.width * f); c.height = Math.round(G.img.height * f);
+      const cx = c.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, c.width, c.height); cx.drawImage(G.img, 0, 0, c.width, c.height);
+      const picture = c.toDataURL("image/png").split(",")[1];
+      r = await api("/api/studio/lots/planread", {picture});
+      if (r.rooms) r.rooms.forEach(x => { x.box = x.box.map(v => v / f); });
+    } catch (e) { r = {error: couldnt("read the plan", e)}; }
+    G.busy = false;
+    if (!L.open || !G.img) return;
+    if (r.error) { G.said = r.error; G.picks = []; return draw(); }
+    const M = planMask(G.img), est = [];
+    G.found = (r.rooms || []).map(x => {
+      const got = measureRoom(M, (x.box[0] + x.box[2]) / 2 * M.m, (x.box[1] + x.box[3]) / 2 * M.m), one = {...x, kept: false, why: "no closed room round it"};
+      if (!got) return one;
+      const [a, b] = got, ways = [[a / x.width, b / x.depth], [a / x.depth, b / x.width]];
+      const pair = Math.abs(ways[0][0] / ways[0][1] - 1) <= Math.abs(ways[1][0] / ways[1][1] - 1) ? ways[0] : ways[1];
+      one.est = pair; est.push(...pair);
+      return one;
+    });
+    const mid = median(est), near = est.filter(v => Math.abs(v / mid - 1) <= 0.15);
+    let perM = 0, how = "";
+    for (const x of G.found) if (x.est) { x.kept = x.est.every(v => Math.abs(v / mid - 1) <= 0.15); if (!x.kept) x.why = "its walls don't match the others (an open-plan or L-shaped room?)"; }
+    if (G.found.filter(x => x.kept).length >= 2) { perM = median(near); how = `from ${plural(G.found.filter(x => x.kept).length, "room", "rooms")} on the plan`; }
+    else if (r.area) {   // (the total area: inside the outside walls, to about 5%)
+      const {wall, W, H} = M, out = new Uint8Array(W * H), todo = [];
+      for (let x = 0; x < W; x++) todo.push(x, (H - 1) * W + x);
+      for (let y = 0; y < H; y++) todo.push(y * W, y * W + W - 1);
+      while (todo.length) { const i = todo.pop(); if (out[i] || wall[i]) continue; out[i] = 1; const x = i % W; if (x > 0) todo.push(i - 1); if (x < W - 1) todo.push(i + 1); if (i >= W) todo.push(i - W); if (i < W * (H - 1)) todo.push(i + W); }
+      let inside = 0; for (let i = 0; i < W * H; i++) inside += !out[i];
+      if (inside > W * H * 0.02) { perM = Math.sqrt(inside / r.area); how = `from the total area, ${r.area} m², to about 5%`; }
+    }
+    if (!perM) {
+      G.picks = [];
+      G.said = r.none ? "This PC can't read the text on the plan (Windows has no English text reading here). Click both ends of a length you know instead."
+        : (r.rooms || []).length ? "The room sizes read on the plan didn't agree well enough. Click both ends of a length you know instead."
+          : "No room sizes were found on the plan. Click both ends of a length you know instead.";
+      return draw();
+    }
+    const {wall, W, H, m} = M;   // (the house's outside: the walls' bounding box, in picture pixels)
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (wall[y * W + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    G.box = x1 < 0 ? null : [x0 / m, y0 / m, (x1 + 1) / m, (y1 + 1) / m];
+    G.s = L.roomScale / (perM / m);
+    const a = area() || [0, 0, L.w, L.d];
+    if (G.box) { G.x = a[0] - G.box[0] * G.s; G.y = a[1] - G.box[1] * G.s; }
+    G.said = `Scale found ${how}: ${(perM / m).toFixed(1)} pixels a metre. ` + fitNote();
+    draw();
+  }
+  function fitNote() {   // (whether the house fits this lot at the room size chosen, and the smallest lot that takes it)
+    if (!G.box) return "";
+    const w = Math.ceil((G.box[2] - G.box[0]) * G.s), d = Math.ceil((G.box[3] - G.box[1]) * G.s), cw = L.w - 4, cd = L.d - 13;
+    if (w <= cw && d <= cd) return `The house is about ${w} × ${d} tiles and fits this lot.`;
+    const fits = k => L.sizes.filter(s => s.kind === L.kind && s.depth - 4 >= Math.ceil(w * k / L.roomScale) && s.width - 13 >= Math.ceil(d * k / L.roomScale))
+      .sort((p, q) => p.width * p.depth - q.width * q.depth)[0];
+    const s = fits(L.roomScale), snug = !s && L.roomScale > 1.2 && fits(1.2);
+    return `The house is about ${w} × ${d} tiles, more than this lot's ${Math.max(0, cw)} × ${Math.max(0, cd)} to build on. `
+      + (s ? `A ${blocks(s.depth)} × ${blocks(s.width)} lot takes it.` : snug ? `At Snug room size a ${blocks(snug.depth)} × ${blocks(snug.width)} lot takes it.` : "No lot in your game takes it at this room size: build part of it.");
+  }
+  // ---------------------------------------------------------------- room checks (r29: what the game's own houses leave free)
+  const FITTING = /toilet|shower|bath|tub|sink|basin|fridge|refrigerator|stove|cooker|oven|range|dishwasher|counter/i;
+  const ROOM_NEEDS = [[/bath|shower|wc|toilet|en.?suite|cloak/i, "bathroom", 2, 2], [/master|principal|double/i, "double bedroom", 3, 4],
+                      [/bed/i, "bedroom", 3, 3], [/kitchen/i, "kitchen", 3, 3], [/living|lounge|sitting|reception|family/i, "living room", 4, 4]];
+  function roomChecks() {
+    const out = [];
+    for (const lev of [0, 1]) {
+      const segs = L.up[lev].segs, on = L.things.filter(t => t.level === lev);
+      const shut = (a, b) => b[0] === a[0] + 1 ? segs.has(`${b[0]},${a[1]},v`) : b[0] === a[0] - 1 ? segs.has(`${a[0]},${a[1]},v`) : b[1] === a[1] + 1 ? segs.has(`${a[0]},${b[1]},h`) : segs.has(`${a[0]},${a[1]},h`);
+      const free = (a, b) => b[0] >= 0 && b[1] >= 0 && b[0] < L.w && b[1] < L.d - STREET && !shut(a, b) && !takenAt(b[0], b[1], lev);
+      const around = p => [[p[0] + 1, p[1]], [p[0] - 1, p[1]], [p[0], p[1] + 1], [p[0], p[1] - 1]];
+      for (const t of on) {
+        const name = (L.offer || []).find(r => r.key === t.key)?.name || "";
+        if (kindOf(t) === "door") {
+          const pair = thingTiles(t);
+          if (pair.some(p => !around(p).some(q => !pair.some(o => o[0] === q[0] && o[1] === q[1]) && free(p, q))))
+            out.push(`A door${lev ? " upstairs" : ""} has no free tile to step onto on one side.`);
+        } else if (kindOf(t) === "thing" && FITTING.test(name) && !around([t.x, t.y]).some(q => free([t.x, t.y], q)))
+          out.push(`The ${name.toLowerCase()}${lev ? " upstairs" : ""} has no free side for a Sim to use it from.`);
+      }
+    }
+    if (L.up[0].segs.size) {   // (rooms named on the plan, or holding a bathroom or kitchen fitting, at the smallest the game's own houses have)
+      const {reg, outside} = regions(L.up[0].segs), tiles = new Map();
+      for (const [k, id] of reg) if (id !== outside) { if (!tiles.has(id)) tiles.set(id, []); tiles.get(id).push(k.split(",").map(Number)); }
+      const named = new Map();
+      for (const f of G.found || []) {
+        const x = Math.floor(G.x + (f.box[0] + f.box[2]) / 2 * G.s), y = Math.floor(G.y + (f.box[1] + f.box[3]) / 2 * G.s), id = reg.get(x + "," + y);
+        const need = ROOM_NEEDS.find(n => n[0].test(f.name || ""));
+        if (id !== undefined && id !== outside && need && !named.has(id)) named.set(id, [f.name, ...need.slice(1)]);
+      }
+      for (const t of L.things) if (t.level === 0 && kindOf(t) === "thing") {
+        const id = reg.get(t.x + "," + t.y), name = (L.offer || []).find(r => r.key === t.key)?.name || "";
+        if (id === undefined || id === outside || named.has(id)) continue;
+        if (/toilet|shower|bath|tub/i.test(name)) named.set(id, ["A bathroom", "bathroom", 2, 2]);
+        else if (/fridge|refrigerator|stove|cooker|oven/i.test(name)) named.set(id, ["A kitchen", "kitchen", 3, 3]);
+      }
+      for (const [id, [name, kind, narrow, long]] of named) {
+        const ts = tiles.get(id) || [], w = Math.max(...ts.map(p => p[0])) - Math.min(...ts.map(p => p[0])) + 1, d = Math.max(...ts.map(p => p[1])) - Math.min(...ts.map(p => p[1])) + 1;
+        if (Math.min(w, d) < narrow || Math.max(w, d) < long)
+          out.push(`${name} is ${w} × ${d} tiles: the game's own ${kind}s are at least ${narrow === long ? `${narrow} across` : `${narrow} × ${long}`}, so Sims can use everything in it.`);
+      }
+    }
+    return out;
+  }
+  function checksText() {
+    if (!anyBuilt()) return "Nothing built yet";
+    const got = roomChecks();
+    return got.length ? `<ul class="lm-found">${got.slice(0, 6).map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "No problems found";
   }
 
   // ---------------------------------------------------------------- the small 3D view (owner, 16 Dec: plan first, with a small 3D view)
@@ -1549,8 +1742,9 @@
       if (t.id === "lmGuideAdd") return $l("#lmGuideFile")?.click();
       if (t.id === "lmGuideScale") { G.picks = G.picks ? null : []; return draw(); }
       if (t.id === "lmGuideCancel") { G.picks = null; return draw(); }
+      if (t.id === "lmGuideFind") { G.picks = null; planFind(); return; }
       if (t.id === "lmGuideSet") { guideScale(+$l("#lmGuideMetres").value); return draw(); }
-      if (t.id === "lmGuideRemove") { G.img = null; G.picks = null; if (L.tool === "move") L.tool = "room"; return draw(); }
+      if (t.id === "lmGuideRemove") { G.img = null; G.picks = null; G.found = null; G.said = ""; G.box = null; if (L.tool === "move") L.tool = "room"; return draw(); }
       if (t.id === "lmGuideTrace") {
         const before = save(), n = guideTrace();
         L.note = n ? "" : "No wall lines found along the tile edges. Set the scale, line the picture up, then try again.";
@@ -1577,6 +1771,14 @@
       const id = e.target.id;
       if (id === "lmWall" || id === "lmFloor") { L[id === "lmWall" ? "wall" : "floor"] = e.target.value; return; }
       if (id === "lmRoofShape") { L.roofShape = e.target.value; return; }
+      if (id === "lmScale") {   // (a picture already scaled keeps its metres: it grows or shrinks from its top left corner)
+        const k = +e.target.value;
+        if (!SCALES.some(([v]) => v === k)) return;
+        if (G.img) G.s *= k / L.roomScale;
+        L.roomScale = k;
+        if (G.img && G.box) G.said = fitNote();
+        return draw();
+      }
       if (e.target.dataset.lmFam) {
         const s = FAM.sims.find(x => x.id === e.target.dataset.lmFam);
         if (e.target.checked) FAM.pick[s.id] = famAge(s); else delete FAM.pick[s.id];
@@ -1622,7 +1824,7 @@
         const v = Math.round(+e.target.value);
         if (!(v >= 1 && v <= ROOM_MOST)) return;
         L[e.target.id === "lmRoomW" ? "rw" : "rd"] = v; L.roomSize = "own";
-        $l("#lmRoomSize").value = "own"; $l("#lmPlanNote").textContent = `${L.w} × ${L.d} tiles with the street, 1 tile = 1 m. ${toolHint()}`;
+        $l("#lmRoomSize").value = "own"; $l("#lmPlanNote").textContent = `${L.w} × ${L.d} tiles with the street. ${toolHint()}`;
         return;
       }
       if (e.target.id === "lmBldPlace") { B.place = e.target.value; return; }
@@ -1698,5 +1900,5 @@
     L.box?.remove(); L.box = null; G.img = null;
     if (L.returnTo?.isConnected) L.returnTo.focus();
   }
-  window.StudioLots = {open, close, get state() { return L; }, get guide() { return G; }, get building() { return B; }, get facade() { return F; }, get room() { return R; }, scanFrom, facadeFrom, squareToQuad, stillFrom, roomFrom: async f => { R.img = await stillFrom(f); R.matches = null; R.picked = null; draw(); }, get view3d() { return V3; }, STARTS, TOOLS, planOut, fromLot, price, wallKey, thingTiles, keep, regions, guideFrom, guideScale};
+  window.StudioLots = {open, close, get state() { return L; }, get guide() { return G; }, get building() { return B; }, get facade() { return F; }, get room() { return R; }, scanFrom, facadeFrom, squareToQuad, stillFrom, roomFrom: async f => { R.img = await stillFrom(f); R.matches = null; R.picked = null; draw(); }, get view3d() { return V3; }, STARTS, TOOLS, planOut, fromLot, price, wallKey, thingTiles, keep, regions, guideFrom, guideScale, roomChecks, planMask, measureRoom};
 })();

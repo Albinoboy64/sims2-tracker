@@ -19,7 +19,8 @@ and the street is at the bottom, so with no turn north is up. Standard library o
 or the network."""
 import math
 
-TILE = 1.0              # metres a tile
+TILE = 1.0              # a tile, in the units the outline has once scaled (proposal's scale: tiles a metre)
+SCALES = (1.0, 1.2, 1.5, 2.0)   # tiles a metre the Lot maker offers: life size, and r26's snug, like the game, roomy
 EDGE, FRONT = 2, 11     # tiles clear of the sides and back, and of the street edge (lotwalls.EDGE and FRONT; the
                         # street is the front 10)
 SET_BACK = 2            # tiles of front garden, where the lot has room
@@ -209,15 +210,15 @@ def room_on(size):
     return size["depth"] - 2 * EDGE, size["width"] - EDGE - FRONT
 
 
-def proposal(building, sizes, kind="home", turn=None, ground=None):
+def proposal(building, sizes, kind="home", turn=None, ground=None, scale=1.0):
     """As _proposal, with turn None for the best: no turn or a quarter turn, whichever takes the smaller lot (no turn
     on a tie). A building that fits neither way gives no turn's message."""
     if turn is not None:
-        return _proposal(building, sizes, kind, turn, ground=ground)
-    first = _proposal(building, sizes, kind, 0, quiet=True, ground=ground)
-    other = _proposal(building, sizes, kind, 1, quiet=True, ground=ground)
+        return _proposal(building, sizes, kind, turn, ground=ground, scale=scale)
+    first = _proposal(building, sizes, kind, 0, quiet=True, ground=ground, scale=scale)
+    other = _proposal(building, sizes, kind, 1, quiet=True, ground=ground, scale=scale)
     if first is None and other is None:
-        return _proposal(building, sizes, kind, 0, ground=ground)
+        return _proposal(building, sizes, kind, 0, ground=ground, scale=scale)
     if first is None or (other is not None and other["template"][0] * other["template"][1] < first["template"][0] * first["template"][1]):
         return other
     return first
@@ -236,7 +237,7 @@ def _spot(tiles, w, d, pw, pd, sloping):
     return None
 
 
-def _proposal(building, sizes, kind, turn, quiet=False, ground=None):
+def _proposal(building, sizes, kind, turn, quiet=False, ground=None, scale=1.0):
     """The building on the Lot maker's grid: {"template": [width, depth] (one of `sizes`, the game's lot templates as
     the Lot maker lists them: {"kind", "width", "depth"}; on the plan it's depth across by width back), "at": [x, y]
     its top left tile on the plan, "tiles": [[x, y]] on the plan, "storeys": 1 or 2, "roof": "gable", "hipped" or "",
@@ -255,7 +256,9 @@ def _proposal(building, sizes, kind, turn, quiet=False, ground=None):
     if not isinstance(turn, int) or isinstance(turn, bool) or not 0 <= turn <= 3:
         raise Bad("the turn isn't one the Lot maker knows")
     a = lined_up(outline)
-    rings = [_turned(r, a, turn) for r in [outline] + holes]
+    if scale not in SCALES:
+        raise Bad("the room size isn't one the Lot maker knows")
+    rings = [[(x * scale, y * scale) for x, y in _turned(r, a, turn)] for r in [outline] + holes]   # (r26: in tiles)
     tiles, w, d, match = tiles_of(rings)
     if len(tiles) < 4:
         raise Bad("that building is too small to build")
@@ -265,8 +268,8 @@ def _proposal(building, sizes, kind, turn, quiet=False, ground=None):
             return None
         big = [s for s in sizes if s.get("kind") == kind]
         most = (max(room_on(s)[0] for s in big), max(room_on(s)[1] for s in big)) if big else (0, 0)
-        raise Bad(f"on the grid it's {w} by {d} m, and the biggest {kind if kind == 'home' else 'community'} lot in your game "
-                  f"takes {max(0, most[0])} by {max(0, most[1])} m. Try another turn, or build part of it")
+        raise Bad(f"on the grid it's {w} by {d} tiles, and the biggest {kind if kind == 'home' else 'community'} lot in your game "
+                  f"takes {max(0, most[0])} by {max(0, most[1])}. Try a smaller room size, another turn, or build part of it")
     fits.sort(key=lambda s: (s["width"] * s["depth"], s["depth"]))
     sloping = 0
     for size in fits:   # (the smallest lot with room on flat ground; ground(size) gives its sloping tiles on the plan)

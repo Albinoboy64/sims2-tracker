@@ -106,11 +106,14 @@ def _word(category):
     return CATEGORIES.get(key, "")
 
 
-def plan(scan):
+def plan(scan, scale=1.0):
     """The lowest storey on whole tiles: {"walls": [[x, y, "h" | "v"]] unit tile edges from 0 (the Lot maker's
     keys: h from corner (x, y) to (x + 1, y), v from (x, y) to (x, y + 1)), "doors" and "windows": [[x, y, o, tiles]]
     the edge nearest each middle and how many tiles wide (at least 1), "objects": [[x, y, word]], "across": [w, d],
-    "lined_up": degrees, "storeys": how many the scan has}."""
+    "lined_up": degrees, "storeys": how many the scan has}. scale: tiles a metre (building.SCALES; r26: the game's
+    rooms are about 1.5 times real ones)."""
+    if scale not in building.SCALES:
+        raise Bad("the room size isn't one the Lot maker knows")
     low = min(p["story"] for p in scan["walls"])
     on = lambda k: [p for p in scan[k] if p["story"] == low]
     walls = on("walls")
@@ -120,7 +123,7 @@ def plan(scan):
         ends.append(((x - ax * half, z - az * half), (x + ax * half, z + az * half)))
     flat = lambda q: (q[0], -q[1])   # (_turned puts y down for a map's north up; a scan's z is already down the plan)
     a = building.lined_up([flat(e[k]) for e in ends for k in (0, 1)])
-    turn = lambda q: building._turned([q], a, 0)[0]
+    turn = lambda q: building._turned([(q[0] * scale, q[1] * scale)], a, 0)[0]
     segs = []
     for p, q in ends:
         (x0, y0), (x1, y1) = turn(flat(p)), turn(flat(q))
@@ -140,7 +143,7 @@ def plan(scan):
     def edge(p):   # (an opening's middle and width: its wall's tile edges, the one nearest its middle and how many)
         x, y = turn(flat(p["at"]))
         best = min(units, key=lambda u: math.hypot(u[0] + (u[2] == "h") * 0.5 - x, u[1] + (u[2] == "v") * 0.5 - y))
-        return [best[0], best[1], best[2], max(1, round(p["size"][0]))]
+        return [best[0], best[1], best[2], max(1, round(p["size"][0] * scale))]
     for p in on("openings"):
         if p["size"][0] < OPENING_LEAST:
             continue
@@ -170,16 +173,16 @@ def plan(scan):
             "storeys": len({p["story"] for p in scan["walls"]})}
 
 
-def proposal(scan, sizes, kind="home", ground=None, chosen=False):
+def proposal(scan, sizes, kind="home", ground=None, chosen=False, scale=1.0):
     """plan(), and the smallest lot that takes it on flat ground (as building.proposal places an outline): the same
     fields with "template" and "at", and every tile edge moved to the lot's plan."""
-    got = plan(scan)
+    got = plan(scan, scale)
     w, d = got["across"]
     tiles = {(x, y) for x in range(max(1, w)) for y in range(max(1, d))}
     fits = sorted([s for s in sizes if s.get("kind") == kind and building.room_on(s)[0] >= w and building.room_on(s)[1] >= d],
                   key=lambda s: (s["width"] * s["depth"], s["depth"]))
     if not fits:
-        raise Bad(f"it's {w} by {d} m, more than {'this lot' if chosen else 'your game' + chr(39) + 's biggest lot'} takes with its edges kept clear")
+        raise Bad(f"it's {w} by {d} tiles, more than {'this lot' if chosen else 'your game' + chr(39) + 's biggest lot'} takes with its edges kept clear")
     for size in fits:
         at = building._spot(tiles, w, d, size["depth"], size["width"], ground(size) if ground else set())
         if at:

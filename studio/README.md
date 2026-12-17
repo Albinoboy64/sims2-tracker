@@ -112,8 +112,15 @@ Create parts) fill the window.
   Floor, Paint and Erase on the plan, with Undo and Redo. The page keeps whole-tile walls with the covering on each
   side and floor tiles, works out rooms as the writer does (Paint fills a closed room), shades what it can't build on
   (2 tiles from the sides and back and 11 from the street edge, ground that isn't flat, from the preview's `ground`), and sends the plan on Check.
-  A floor plan picture can go under the plan (`G` in lotmaker.js; it never leaves the page): scaled from two clicks
-  and a length, moved with Move picture, and Trace walls proposes walls along its dark lines at tile edges. Lots
+  A floor plan picture can go under the plan (`G` in lotmaker.js): scaled from two clicks and a length, or by Find
+  the scale, which sends it once to `/api/studio/lots/planread` (studio/planread.py: Windows' own text reading through
+  Windows PowerShell, a temporary copy deleted straight after; nothing leaves the PC). The page then measures the room
+  round each size label on a wall mask (r28: dark < 110, strokes under half a wall dropped, door gaps bridged, 21 rays
+  each way, 75th percentile), keeps estimates within 15% of the median, and falls back to the total area, then to two
+  clicks. Room size (`L.roomScale`, r26: 1.2, 1.5 default, 2.0 tiles a metre, or life size) also scales room scans and
+  real buildings (`scale` in building.proposal and roomscan.plan). Room checks (`roomChecks`, r29) warn about a door
+  with no free tile on a side, a fitting with no free side, and labelled or fitted rooms under the game's own smallest
+  sizes; they never refuse. Moved with Move picture, and Trace walls proposes walls along its dark lines at tile edges. Lots
   started From a floor plan show the steps strip (owner, 16 Dec: floor plans only). Show in 3D (`V3`,
   `/api/studio/lots/view`) draws the made lot with Scene's own lot readers on a flat lawn, from the street; it
   follows the plan as it changes. The plan is the lot mirrored from its arrays (the street is their x 0 to 9), so

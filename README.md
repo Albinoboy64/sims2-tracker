@@ -1265,7 +1265,11 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   and a tile back from the street, as near as the game's own lots build walls. One storey can go above
   the ground floor, over its rooms and floors; foundations and stairs come
   later, so for now an upstairs can only be reached once you add stairs in the
-  game. Roofs come in three shapes (gable either way, and hipped), all in one
+  game. Room sizes printed on a floor plan are read with Windows' own text reading, which needs the English
+  language pack (installed with English Windows); without it, Find the scale asks for two clicks and a length.
+  Floor plans, room scans and real buildings go in at a room size, 1.5 tiles a metre unless you pick another,
+  because the game's own rooms are bigger than real ones. Room checks are warnings from the game's own houses.
+  Roofs come in three shapes (gable either way, and hipped), all in one
   covering, as the game keeps them. Show in 3D draws the lot in
   your game's own walls, floors and roof; it needs the game's 3D files read first,
   which takes a few minutes the first time. Its roofs are drawn by the tracker, so
