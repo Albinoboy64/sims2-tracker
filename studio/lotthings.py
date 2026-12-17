@@ -17,9 +17,11 @@ the shipped lots show):
   cleared; in every thread frame the stack object and the two ids, and the definition index, and the ids after the
   frames. Only things whose thread names nothing outside their own set, and runs only their own definitions, are
   offered.
-- **Multi-tile things** (a Base door is two objects, one each side of its wall: r18 Q2): the parts are the objects
-  whose field 19 names the lead. Each step of 2 in direction turns a part's offset from its lead by (x, y) -> (y, -x)
-  (every two-part set in the shipped lots).
+- **Multi-tile things** (a Base door is two objects, one each side of its wall: r18 Q2; r36 for all of them): the
+  parts are the objects whose XMTO's last i16 (else field 19) names the lead; only the lead has an OBJT record (a
+  part's is a dead object's leftover, never copied). Each step of 2 in direction turns a part's offset from its lead
+  by (x, y) -> (y, -x), and an XMTO's first three of its six i32 are that offset on the lot as (dy, dx, dlevel).
+  Behind MULTI_PART_THINGS_IN_GAME in the server: off, only one-part sets are offered.
 - **A door or window's wall** (every one in the shipped lots): on its own level, on the edge of its tile that its
   direction gives: 2 the low-y edge, 6 the high-y edge, 4 the low-x edge, 0 the high-x edge.
 - **The lot's lists:** ObjM 1 (a pair (id, objt index) per object; then the per-id table, a u32 count and a u32 a
@@ -272,10 +274,26 @@ def _lot_records(parts):
     return by
 
 
-def offers(parts):
+KIND_DOOR, KIND_WINDOW = {1, 4}, {160, 161, 164}   # (field 13's low byte on the parts of a door (lead 4) or window
+# (lead 164) in the shipped lots, r36 and counted here: a Base door's part is 1; 4 alone is also a thing hung on a
+# wall, so a door or window also needs parts each side of its wall)
+MOST_PARTS = 16
+
+
+def _state_of(by, oid):
+    """(type, bytes) of an object's state record: its XMTO when it has one (r36: where an id has both, the XMTO is the
+    live one and the XOBJ a leftover), else its XOBJ; None if neither."""
+    return next(((t, by[(t, oid)]) for t in (T_XMTO, T_XOBJ) if (t, oid) in by), None)
+
+
+def offers(parts, multi=False):
     """The things a shipped bin lot can give, by its set's lead: {lead id: {"ids": [lead, parts...], "guid",
-    "model", "kind": "door" | "window" | "thing", "version": the lot's (fits says where it can go)}}. Only sets that read whole, run only their own code and name only
-    themselves, each object on one tile (array 0xC), with a model, and not slotted on another thing."""
+    "model", "kind": "door" | "window" | "thing", "version": the lot's (fits says where it can go), "parts":
+    [(dx, dy) of each id from the lead on the lot], "direction": the lead's}}. Only whole sets that read, run only
+    their own code and name only themselves, each part on one tile (array 0xC), the lead with a model, and not
+    slotted on another thing (r36). A set is its lead and every object naming it (an XMTO's last i16, else field 19);
+    only the lead needs an object (OBJT) record, and a part's leftover one is never read. multi False: one-part sets
+    only, so Base doors and most windows, beds and sofas wait (MULTI_PART_THINGS_IN_GAME)."""
     by = _lot_records(parts)
     try:
         om = read_objm(by[(T_OBJM, 1)])
@@ -294,43 +312,64 @@ def offers(parts):
         k, = struct.unpack_from("<I", c)
         for oid in struct.unpack_from("<%dI" % k, c, 4):
             tiles[oid] = tiles.get(oid, 0) + 1
-    sets, states = {}, {}
+    sets, states, broken = {}, {}, set()
     for oid in live:
-        st = next((by.get((t, oid)) for t in STATES if (t, oid) in by), None)
-        if st is None or (T_OBJECT, oid) not in by:
+        got = _state_of(by, oid)
+        if got is None:
             continue
+        t, d = got
         try:
-            states[oid] = (st, read_state(st, om["version"]))
-            object_places(by[(T_OBJECT, oid)])
+            st = read_state(d, om["version"])
         except Bad:
+            broken.add(oid)
             continue
-    for oid, (d, st) in states.items():
-        lead = field(d, st, F_LEAD) or oid
+        states[oid] = (d, st, t)
+        lead = (_h(d, len(d) - 2) if t == T_XMTO else field(d, st, F_LEAD)) or oid
         sets.setdefault(lead, []).append(oid)
     out = {}
     for lead, ids in sets.items():
-        if lead not in states or len(ids) > 2 or any(i not in states for i in ids):
+        if lead not in states or lead in broken or (T_OBJECT, lead) not in by or len(ids) > (MOST_PARTS if multi else 1):
+            continue
+        if states[lead][2] == T_XMTO and len(ids) == 1:   # (a multi-tile object's lead with no part read: not whole)
+            continue
+        try:
+            object_places(by[(T_OBJECT, lead)])
+        except Bad:
             continue
         ids = [lead] + sorted(i for i in ids if i != lead)
         own_defs = {live[i] for i in ids}
         ok = True
         for i in ids:
-            d, st = states[i]
+            d, st, _ = states[i]
             if field(d, st, F_CONTAINER) or any(fr["lead"] not in (0,) + tuple(ids) or _h(d, fr["defi_at"]) not in own_defs
                                                 or any(v not in (0,) + tuple(ids) for v in _frame_ids(d, fr))
                                                 for fr in st["frames"]) or any(v not in ids for v in _ends(d, st)):
                 ok = False
         if not ok or any(live[i] not in defs or tiles.get(i) != 1 for i in ids):
             continue
-        d, st = states[lead]
-        walls = field(d, st, F_WALLS)
-        kind = "door" if len(ids) == 2 and walls == 4 else "window" if len(ids) == 1 and walls == 164 else \
-            "thing" if len(ids) == 1 and walls == 0 else None
+        d, st, _ = states[lead]
+        ly, lx = struct.unpack_from("<ff", d, 80)
+        offs = []
+        for i in ids:
+            py_, px = struct.unpack_from("<ff", states[i][0], 80)
+            offs.append((round(px - lx), round(py_ - ly)))
+        if len(set(offs)) != len(offs) or any(abs(a) > 4 or abs(b) > 4 for a, b in offs):
+            continue
+        facing = field(d, st, F_DIRECTION)
+        if facing not in DIRECTIONS:
+            continue
+        across, behind = (1, -1 if facing == 2 else 1) if facing in (2, 6) else (0, -1 if facing == 4 else 1)
+        both_sides = {off[across] for off in offs} == {0, behind}   # (a door or window: parts each side of its wall)
+        lows = {field(states[i][0], states[i][1], F_WALLS) & 0xFF for i in ids}
+        first = field(d, st, F_WALLS) & 0xFF
+        kind = "thing" if lows == {0} else "door" if both_sides and first == 4 and lows <= KIND_DOOR else \
+            "window" if both_sides and first == 164 and lows <= KIND_WINDOW else None   # (one part on a wall: a sink, a lamp)
         if not kind:
             continue
         model = _model(by[(T_OBJECT, lead)])
         if model:   # (a thing with no model is one of the game's unseen helpers)
-            out[lead] = {"ids": ids, "guid": defs[live[lead]], "model": model, "kind": kind, "version": om["version"]}
+            out[lead] = {"ids": ids, "guid": defs[live[lead]], "model": model, "kind": kind, "version": om["version"],
+                         "parts": offs, "direction": facing}
     return out
 
 
@@ -362,9 +401,10 @@ def _remap(v, ids):
     return ids.get(v, 0)
 
 
-def copy_state(d, src_version, dst_version, ids, defs, at, direction, room, lead_new, xmto):
+def copy_state(d, src_version, dst_version, ids, defs, at, direction, room, lead_new, xmto, offset=None):
     """The state record of one object of a set in its new lot: `ids` old id -> new id for the set, `defs` old objt
-    index -> new, at = (x, y, level); xmto: it's an XMTO record, which ends with its lead's id."""
+    index -> new, at = (x, y, level); xmto: it's an XMTO record, which ends with six i32 and its lead's id: the first
+    three its offset from the lead on the lot as (dy, dx, dlevel), set from offset = (dx, dy) when given (r36)."""
     st = read_state(d, src_version)
     nf_src, nf_dst = fields_of(src_version), fields_of(dst_version)
     if not fits(src_version, dst_version):
@@ -401,6 +441,8 @@ def copy_state(d, src_version, dst_version, ids, defs, at, direction, room, lead
         struct.pack_into("<I", b, st["ends_at"] + 4 * j, ids[v])
     if xmto:
         struct.pack_into("<h", b, len(b) - 2, lead_new)   # (an XMTO's lead, at its end: r18, always field 19)
+        if offset is not None:
+            struct.pack_into("<ii", b, len(b) - 26, offset[1], offset[0])
     if nf_dst > nf_src:
         at_ = st["data"] + 2 * nf_src
         b[at_:at_] = bytes(2 * (nf_dst - nf_src))
@@ -441,11 +483,13 @@ def _cell(a, level, x, y):
     return level * a["w"] * a["h"] + x * a["h"] + y
 
 
-def place_things(parts, things):
+def place_things(parts, things, multi=False):
     """The lot's parts with things copied in. parts: the made lot's (type, group, instance, instance-high, bytes);
     things: [{"src": a shipped bin lot's parts, "lead": its set's lead id there, "x", "y" (the lead's tile), "level",
-    "direction"}]. Each is checked: offered (offers), on the lot, on a tile no other thing takes, a door or window
-    with a wall on its edge (WALL_EDGE), at most MAX_THINGS. Bad, in words for the player, if any isn't."""
+    "direction"}]. Each is checked: offered (offers, with multi), every part on the lot and on a tile no other thing
+    takes, a door or window with a wall on the edge (WALL_EDGE) of each part on the lead's side of it, a thing with
+    no wall between its parts, at most MAX_THINGS. Each part goes to the lead's tile plus its offset turned with the
+    lead (r36); only the lead's object (OBJT) record is copied. Bad, in words for the player, if any isn't."""
     from studio import lotwalls
     if not things:
         return list(parts)
@@ -471,7 +515,7 @@ def place_things(parts, things):
         src = th["src"]
         key = id(src)
         if key not in offered:
-            offered[key] = (offers(src), _lot_records(src))
+            offered[key] = (offers(src, multi), _lot_records(src))
         offer, by = offered[key]
         o = offer.get(th["lead"])
         if not o:
@@ -479,18 +523,21 @@ def place_things(parts, things):
         direction, level, tx, ty = th["direction"], th["level"], th["x"], th["y"]
         if direction not in DIRECTIONS:
             raise Bad("thing %d faces a way the game doesn't" % (n + 1))
-        if o["kind"] in ("door", "window"):
-            ex = WALL_EDGE[direction]
-            a, b = (tx + ex[0], ty + ex[1]), (tx + ex[2], ty + ex[3])
-            if (level, a, b) not in walls:
-                raise Bad("%s %d isn't on a wall" % ("door" if o["kind"] == "door" else "window", n + 1))
         src_om = read_objm(by[(T_OBJM, 1)])
         src_ot = read_objt(next(d for (t, _), d in by.items() if t == T_OBJT))
         src_live, src_defs = dict(src_om["pairs"]), {i: (g, raw) for g, i, raw in src_ot["entries"]}
-        lead_d = next(by[(t, th["lead"])] for t in STATES if (t, th["lead"]) in by)
-        lead_st = read_state(lead_d, src_om["version"])
-        steps = (direction - field(lead_d, lead_st, F_DIRECTION)) // 2
-        ly, lx = struct.unpack_from("<ff", lead_d, 80)
+        steps = (direction - o["direction"]) // 2
+        spots = [(tx + dx, ty + dy) for dx, dy in (turn_offset(px, py_, steps) for px, py_ in o["parts"])]
+        if o["kind"] in ("door", "window"):   # (each part on the lead's side of the wall has the wall on its edge)
+            ex, across = WALL_EDGE[direction], (0 if direction in (0, 4) else 1)   # (the wall runs along x for 2 and 6)
+            for x, y in spots:
+                if (x, y)[across] == (tx, ty)[across] and (level, (x + ex[0], y + ex[1]), (x + ex[2], y + ex[3])) not in walls:
+                    raise Bad("%s %d isn't on a wall" % ("door" if o["kind"] == "door" else "window", n + 1))
+        else:
+            for x, y in spots:
+                for x2, y2 in ((x + 1, y), (x, y + 1)):
+                    if (x2, y2) in spots and (level, (x2, y2), (x2 + (x2 == x), y2 + (y2 == y))) in walls:
+                        raise Bad("thing %d has a wall through it" % (n + 1))
         ids = {}
         for old in o["ids"]:
             ids[old] = next_id
@@ -508,12 +555,8 @@ def place_things(parts, things):
                 by_guid[g] = next_def
                 next_def += 1
             defs[di] = by_guid[g]
-        for old in o["ids"]:
-            t = next(t for t in STATES if (t, old) in by)
-            d = by[(t, old)]
-            sy, sx = struct.unpack_from("<ff", d, 80)
-            dx, dy = turn_offset(round(sx - lx), round(sy - ly), steps)
-            x, y = tx + dx, ty + dy
+        for old, (x, y) in zip(o["ids"], spots):
+            t, d = _state_of(by, old)
             if (level, x, y) in used:
                 raise Bad("thing %d is on a tile another thing takes" % (n + 1))
             c = _cell(cells, level, x, y)
@@ -524,8 +567,9 @@ def place_things(parts, things):
             z = struct.unpack_from("<f", heights["cells"][_cell(heights, level, x, y)])[0]
             new = ids[old]
             out.append((t, 0xFFFFFFFF, new, 0, copy_state(d, src_om["version"], version, ids, defs, (x + 0.5, y + 0.5, level),
-                                                         direction, room, ids[o["ids"][0]], t == T_XMTO)))
-            out.append((T_OBJECT, 0xFFFFFFFF, new, 0, copy_object(by[(T_OBJECT, old)], x + 0.5, y + 0.5, z, direction)))
+                                                         direction, room, ids[o["ids"][0]], t == T_XMTO, (x - tx, y - ty))))
+            if old == o["ids"][0]:   # (only the lead has an object record: a part's is a dead object's leftover, r36)
+                out.append((T_OBJECT, 0xFFFFFFFF, new, 0, copy_object(by[(T_OBJECT, old)], x + 0.5, y + 0.5, z, direction)))
             om["pairs"].append((new, defs[src_live[old]]))
             if len(om["table"]) < new:
                 om["table"] += [0] * (new - len(om["table"]))
@@ -587,9 +631,15 @@ def strip_things(got, src):
     keys = [k for k in got if k not in src and k[0] in STATES + (T_OBJECT,)]   # (any other new part: the checker's own rules)
     states = {k[2]: (k, got[k]) for k in keys if k[0] in STATES}
     objects = {k[2]: got[k] for k in keys if k[0] == T_OBJECT}
-    if sorted(states) != sorted(ids) or sorted(objects) != sorted(ids) or len(keys) != 2 * len(ids) \
+    if sorted(states) != sorted(ids) or len(states) != len([k for k in keys if k[0] in STATES]):
+        raise bad("each needs one state record")
+    try:
+        leads = {i: field(states[i][1], read_state(states[i][1], mine["version"]), F_LEAD) for i in ids}
+    except Bad:
+        raise bad("one's state doesn't read") from None
+    if sorted(objects) != sorted({i for i in ids if leads[i] == i}) or len(keys) != len(ids) + len(objects) \
             or any(k[1] != G or k[3] != 0 for k in keys):
-        raise bad("each needs one object record and one state record")
+        raise bad("each needs one state record, and only a lead an object record")
     cells = lotwalls.read_array(got[k_c]) if k_c in got else None
     rooms = lotwalls.read_array(got[(T_ARRAY, G, 9, 0)]) if (T_ARRAY, G, 9, 0) in got else None
     if not cells or not rooms:
@@ -597,34 +647,41 @@ def strip_things(got, src):
     edges = _wall_edges([(k[0], k[1], k[2], k[3], v) for k, v in got.items()])
     want = {}
     for i in ids:
-        (k, d), o = states[i], objects[i]
+        (k, d), o = states[i], objects.get(i)
         st = read_state(d, mine["version"])
         lead = field(d, st, F_LEAD)
         if field(d, st, F_ID) != i or lead not in pair or field(states[lead][1], read_state(states[lead][1], mine["version"]), F_LEAD) != lead:
             raise bad("one doesn't name itself and its lead")
         if k[0] == T_XMTO and _h(d, len(d) - 2) != lead:
             raise bad("a part doesn't name its lead at its end")
-        group = {j for j in ids if field(states[j][1], read_state(states[j][1], mine["version"]), F_LEAD) == lead}
-        if len(group) > 2:
-            raise bad("one has more parts than a door")
-        if lead != i:   # (a part: an XMTO record on the tile next to its lead's, as place_things copies a door's)
+        group = {j for j in ids if leads[j] == lead}
+        if len(group) > MOST_PARTS:
+            raise bad("one has too many parts")
+        if k[0] == T_XMTO:   # (r36: the six i32 before the lead start with the part's offset from it, (dy, dx, dlevel))
             ly, lx = struct.unpack_from("<ff", states[lead][1], 80)
             py_, px = struct.unpack_from("<ff", d, 80)
-            if k[0] != T_XMTO or abs(px - lx) + abs(py_ - ly) != 1:
-                raise bad("a part isn't beside its lead")
+            if struct.unpack_from("<ii", d, len(d) - 26) != (round(py_ - ly), round(px - lx)) or abs(px - lx) > 4 or abs(py_ - ly) > 4:
+                raise bad("a part isn't where its record says")
+        if lead != i and (k[0] != T_XMTO or field(d, st, F_DIRECTION) != field(states[lead][1], read_state(states[lead][1], mine["version"]), F_DIRECTION)):
+            raise bad("a part isn't as its lead")
         if any(fr["lead"] not in {0} | group or _h(d, fr["defi_at"]) not in {pair[j] for j in group}
                or any(v not in {0} | group for v in _frame_ids(d, fr)) for fr in st["frames"]) or any(v not in group for v in _ends(d, st)):
             raise bad("one's thread names something outside it")
         y, x, lv = struct.unpack_from("<ffi", d, 80)
-        place, second = object_places(o)
-        p = struct.unpack_from("<7f", o, place)
-        if (p[0], p[1]) != (x, y) or x % 1 != 0.5 or y % 1 != 0.5 or not 1 <= lv <= cells["levels"]:
+        if x % 1 != 0.5 or y % 1 != 0.5 or not 1 <= lv <= cells["levels"]:
             raise bad("one isn't in the middle of a tile on the lot")
         direction = field(d, st, F_DIRECTION)
-        if direction not in DIRECTIONS or any(abs(a - b) > 1e-6 for a, b in zip(p[3:], turn_quat(direction))):
+        if direction not in DIRECTIONS:
             raise bad("one doesn't face the way its turn says")
-        if second is not None and struct.unpack_from("<7f", o, second) != p:
-            raise bad("one's second place isn't its first")
+        if o is not None:
+            place, second = object_places(o)
+            p = struct.unpack_from("<7f", o, place)
+            if (p[0], p[1]) != (x, y):
+                raise bad("one isn't in the middle of a tile on the lot")
+            if any(abs(a - b) > 1e-6 for a, b in zip(p[3:], turn_quat(direction))):
+                raise bad("one doesn't face the way its turn says")
+            if second is not None and struct.unpack_from("<7f", o, second) != p:
+                raise bad("one's second place isn't its first")
         tx, ty, level = int(x), int(y), lv - 1
         if field(d, st, F_ROOM) != struct.unpack_from("<H", rooms["cells"][_cell(rooms, level, tx, ty)])[0]:
             raise bad("one doesn't carry its tile's room")

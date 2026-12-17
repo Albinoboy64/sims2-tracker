@@ -1276,8 +1276,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   game's own measures (eaves, slope and ridge height), in Use in a scene too; the
   sitting checks them against the game. The walk check
   counts the Lot maker's own doors; stairs still go in with the game's Build mode.
-  Doors, windows and things come from your game's own ready-made lots, only those
-  on one tile, and only from lots no newer than the lot being made. They wait for
+  Doors, windows and things come from your game's own ready-made lots, and only
+  from lots no newer than the lot being made. Doors, windows and things that take
+  more than one tile (beds, sofas, bathtubs) are copied whole, every part; until
+  they've been tested in the game, only one-tile things are offered. They wait for
   a test in the game before they can go in the lot bin.
   The build cost uses build mode's full prices for walls, wallpaper and floors;
   it may differ a little from the game's own total, and what moving in charges

@@ -18,6 +18,8 @@ Everything waiting here went out in 7.84 to 8.08 (17 Dec 2026).
   rooms round them, so the plan lines up on the grid by itself. Room size (Snug, Like the game or Roomy) also
   applies to room scans and real buildings, and the Lot maker says which lot a plan fits. Room checks point out
   doorways, fittings and rooms too tight for Sims to use, from the game's own houses.
+- The Lot maker copies doors, windows, beds, sofas and bathtubs whole from the game's own lots, every part of them
+  in its place, so a window has its outside half and a sofa all its seats.
 - Show in 3D draws roofs the way the game does: eaves reach half a metre past the walls, and the ridge sits as
   high as the game's.
 

@@ -10640,6 +10640,10 @@ LOT_MOST_WALLS, LOT_MOST_FLOORS, LOT_MOST_ROOFS = 4000, 3600, 64
 # Stage 4: doors, windows and one-tile things copied from the game's own bin lots (studio/lotthings.py). Its own switch:
 # on only once the sitting's S10 has seen a copied door and window cut their walls and Sims walk through.
 THINGS_IN_GAME = False
+# (r36) things of more than one object (Base doors, most windows, beds, sofas, desks) copied whole: every part, only
+# the lead's object record. Its own switch, on only once a sitting has seen them work from both sides in the game;
+# off, only one-part things are offered.
+MULTI_PART_THINGS_IN_GAME = False
 LOT_MOST_THINGS = 200
 LOT_THING_KEY = re.compile(r"([A-Za-z0-9]{1,12})/(\d{8})/(\d{1,5})")   # (pack folder / bin lot number / its set's lead)
 LOT_THING_SKIP = re.compile(r"(staircase|chimney|nullmodel|plumbob|mailbox|placeholder|fence|pool|column)")
@@ -10725,20 +10729,21 @@ def _lot_offers(install):
     import dbpf
     from studio import lotthings
     files = _lot_bin_files(install)
-    key = tuple(sorted((k, os.path.getsize(f), os.path.getmtime(f)) for k, f in files.items()))
+    key = (MULTI_PART_THINGS_IN_GAME,) + tuple(sorted((k, os.path.getsize(f), os.path.getmtime(f)) for k, f in files.items()))
     with _lock:
         if _LOT_OFFERS.get("key") == key:
             return _LOT_OFFERS["got"]
     got = {}
     for (pack, num), f in sorted(files.items()):
         try:
-            offered = lotthings.offers(_lot_bin_parts(f))
+            offered = lotthings.offers(_lot_bin_parts(f), MULTI_PART_THINGS_IN_GAME)
         except (OSError, ValueError, struct.error, dbpf.Damaged, lotthings.Bad):
             continue
         for lead, o in offered.items():
             if not LOT_THING_SKIP.search(o["model"]):
                 got["%s/%s/%d" % (pack, num, lead)] = {"kind": o["kind"], "model": o["model"], "guid": o["guid"],
-                                                       "version": o["version"], "path": f, "lead": lead}
+                                                       "version": o["version"], "path": f, "lead": lead,
+                                                       "parts": o["parts"], "direction": o["direction"]}
     with _lock:
         _LOT_OFFERS.clear()
         _LOT_OFFERS.update(key=key, got=got)
@@ -11141,7 +11146,7 @@ def lots_things(h, sc, qs):
     for key, o in sorted(_lot_offers(install).items()):
         if lotthings.fits(o["version"], version) and (o["kind"], o["guid"]) not in seen:
             seen.add((o["kind"], o["guid"]))
-            rows.append({"key": key, "kind": o["kind"], "name": _words(o["model"])})
+            rows.append({"key": key, "kind": o["kind"], "name": _words(o["model"]), "parts": o["parts"], "dir": o["direction"]})
     rows.sort(key=lambda r: (("door", "window", "thing").index(r["kind"]), r["name"].lower(), r["key"]))
     return {"things": rows, "tested": THINGS_IN_GAME}
 
@@ -11415,7 +11420,7 @@ def _lot_build(h, sc, body, doing):
                         sources[o["path"]] = _lot_bin_parts(o["path"])
                     want.append({"src": sources[o["path"]], "lead": o["lead"], "x": x[1], "y": x[2], "direction": x[3], "level": x[4]})
                 try:
-                    lot["resources"] = lotthings.place_things([tuple(r) for r in lot["resources"]], want)
+                    lot["resources"] = lotthings.place_things([tuple(r) for r in lot["resources"]], want, MULTI_PART_THINGS_IN_GAME)
                 except lotthings.Bad as e:
                     return {"error": "Couldn't %s: %s." % (doing, e)}
             return lot, parts, made

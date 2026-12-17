@@ -4703,15 +4703,21 @@ class StudioRoutes(TempCase):
                "plan": {"walls": walls, "floors": floors, "things": things}}
         with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, install, made)), \
                 mock.patch.object(studio, "_game_running", lambda: False), mock.patch.object(studio, "_lot_coverings", lambda install: cov):
+            self.assertFalse(studio.MULTI_PART_THINGS_IN_GAME)
             got = self.req("GET", "/api/studio/lots/things.json?hood=x&kind=community&width=40&depth=30")[1]
-            self.assertEqual(got, {"things": [{"key": "Base/00000001/20", "kind": "door", "name": studio._words("doorvalue")},
-                                              {"key": "Base/00000001/30", "kind": "window", "name": studio._words("windowdoublehung")},
-                                              {"key": "Base/00000001/40", "kind": "thing", "name": studio._words("fridgecheap")}], "tested": False})
+            self.assertEqual([r["key"] for r in got["things"]], ["Base/00000001/40"], "(r36) one-part things only, with its switch off")
+        with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, install, made)), \
+                mock.patch.object(studio, "_game_running", lambda: False), mock.patch.object(studio, "_lot_coverings", lambda install: cov), \
+                mock.patch.object(studio, "MULTI_PART_THINGS_IN_GAME", True):
+            got = self.req("GET", "/api/studio/lots/things.json?hood=x&kind=community&width=40&depth=30")[1]
+            self.assertEqual(got, {"things": [{"key": "Base/00000001/20", "kind": "door", "name": studio._words("doorvalue"), "parts": [[0, 0], [0, -1]], "dir": 2},
+                                              {"key": "Base/00000001/30", "kind": "window", "name": studio._words("windowdoublehung"), "parts": [[0, 0], [0, 1]], "dir": 6},
+                                              {"key": "Base/00000001/40", "kind": "thing", "name": studio._words("fridgecheap"), "parts": [[0, 0]], "dir": 0}], "tested": False})
             self.assertEqual(self.req("GET", "/api/studio/lots/things.json?hood=x&kind=community&width=60&depth=60")[1]["things"], [])
             self.assertEqual(self.req("GET", "/api/studio/lots/things.json?hood=x&kind=castle&width=40&depth=30")[0], 400)
             got = self.req("POST", "/api/studio/lots/check", ask)[1]
             self.assertTrue(got["ok"], got)
-            self.assertEqual(got["kinds"]["THING"], 8)
+            self.assertEqual(got["kinds"]["THING"], 8)   # (five state records, and object records for the three leads only, r36)
             self.assertIn("comes from a newer lot", self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(ask["plan"], things=[["Base/00000002/40", 12, 13, 0, 0]])))[1]["error"])
             self.assertIn("isn't in your game's own lots", self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(ask["plan"], things=[["Base/00000009/40", 12, 13, 0, 0]])))[1]["error"])
             self.assertIn("isn't on a wall", self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(ask["plan"], things=[["Base/00000001/30", 13, 13, 6, 0]])))[1]["error"])
@@ -4728,7 +4734,7 @@ class StudioRoutes(TempCase):
                     self.assertEqual(self.req("POST", "/api/studio/lots/put", ask)[1], {"ok": True, "file": "cx_00000001.package"})
             import dbpf
             p = dbpf.Package(os.path.join(game, "LotCatalog", "cx_00000001.package"))
-            self.assertEqual(sorted(e[2] for e in p.entries if e[0] in lotthings.STATES), [8, 9, 10, 11])
+            self.assertEqual(sorted(e[2] for e in p.entries if e[0] in lotthings.STATES), [8, 9, 10, 11, 12])
 
     def test_lot_maker_plan_routes(self):
         """(Phase 6 stage 3) the builder's plan: walls and floors as drawn, the ground it can't go on, only coverings

@@ -1773,7 +1773,8 @@
       Object.assign(StudioLots.state, {sizes: [{kind: "home", width: 30, depth: 30}], walls: [{guid: "2cd905d3", name: "Paint", cost: 5}],
                                        floors: [{guid: "8d5b8978", name: "Carpet", cost: 3}], wall: "2cd905d3", floor: "8d5b8978", roofCovers: [], tested: true, roomsTested: true});
       const offer = {things: [{key: "Base/00000001/20", kind: "door", name: "Door value"}, {key: "Base/00000001/30", kind: "window", name: "Window double hung"},
-                              {key: "Base/00000001/40", kind: "thing", name: "Fridge cheap"}], tested: false};
+                              {key: "Base/00000001/40", kind: "thing", name: "Fridge cheap"},
+                              {key: "Base/00000001/50", kind: "thing", name: "Sofa value", parts: [[0, 0], [1, 0], [2, 0]], dir: 2}], tested: false};
       const realFetch = window.fetch, asked = [];
       window.fetch = (u, o, ...a) => {
         if (String(u).startsWith("/api/studio/lots/things.json")) { asked.push(String(u)); return Promise.resolve(new Response(JSON.stringify(offer), {headers: {"Content-Type": "application/json"}})); }
@@ -1828,6 +1829,16 @@
         q('#studioLots [data-lm-tool="things"]').click();
         q("#lmClear").click();
         eq([L.things.length, q("#lmThings").textContent], [0, "None"], "Clear takes them too");
+        // (r36: a thing of several parts takes every part's tile, turned with it: a three-seat sofa)
+        pick("Base/00000001/50"); L.thingDir = 2; click(13.5, 13.5);
+        const sofa = L.things[0];
+        eq([sofa.key, sofa.dir], ["Base/00000001/50", 2], "the sofa, facing as it did in its lot");
+        eq(StudioLots.thingTiles(sofa), [[13, 13], [13, 12], [13, 11]], "its three tiles, along the lot's x (up the plan)");
+        const turned = {...sofa, dir: 4};
+        eq(StudioLots.thingTiles(turned), [[13, 13], [14, 13], [15, 13]], "a quarter turn turns its seats with it, as the tracker turns them (lotthings.turn_offset)");
+        pick("Base/00000001/40"); click(13.5, 12.5);
+        ok(/already/.test(q("#lmPlanNote").textContent) && L.things.length === 1, "a seat's tile is taken");
+        q("#lmClear").click();
         eq(asked.length, 1, "the list read once for this kind and size");
       } finally { window.fetch = realFetch; }
       key("Escape", q("#lmClose"));

@@ -103,7 +103,15 @@ Create parts) fill the window.
   stairs, chimneys, mailboxes and the like), keyed `<pack>/<lot number>/<lead id>`. The plan's `things` rows are
   `[key, x, y, direction 0/2/4/6, storey]` (`_lot_ask`), placed after `built_lot` by `lotthings.place_things`;
   `cc_check._check_lot` reads them with `strip_things` (kind THING). Put and Save as a Sims2Pack refuse them while
-  `THINGS_IN_GAME` is off. The page's Things tool (`L.things`: plan tile, the game's direction, storey) puts a door or
+  `THINGS_IN_GAME` is off. (r36, 17 Dec) A set is its lead and every object naming it (an XMTO's last i16, else field
+  19), each id's XMTO read before a leftover XOBJ; only the lead needs and gets an OBJT record; a door is a lead with
+  field 13 low byte 4 and parts 1 or 4, a window 164 with parts 161 or 164, both with parts each side of the wall
+  (one part with 4 is a sink or lamp hung on a wall, not offered); a thing all 0. Each part goes to the lead's tile
+  plus its offset turned with the lead, with that offset in its XMTO's first i32s; a thing may not straddle a wall.
+  Sets of more than one part are offered only with `MULTI_PART_THINGS_IN_GAME` (off); the things list sends each
+  set's `parts` and `dir` so `thingTiles` draws and checks every tile. On the shipped lots that fit a template
+  (version 190 at most): 18 doors, 11 windows and 10 multi-tile things, each copied four ways and passed by the lot
+  checker. The page's Things tool (`L.things`: plan tile, the game's direction, storey) puts a door or
   window on the nearest wall of the tile clicked, facing away from it (`wallKey`; a door's second part takes the tile
   across, `thingTiles`), and a thing on the tile, turned with Turn or R (`L.thingDir`). The game's direction 2 faces
   the plan's left (measured from the shipped lots' dining chairs at their tables). The walk check counts doors; Erase, Undo, Clear,

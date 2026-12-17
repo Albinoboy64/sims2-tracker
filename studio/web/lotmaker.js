@@ -1027,13 +1027,19 @@
   const THING_KINDS = [["door", "Doors"], ["window", "Windows"], ["thing", "Things"]];
   const FRONT = {2: [-1, 0], 4: [0, -1], 6: [1, 0], 0: [0, 1]};    // (a thing's front, as a step on the plan)
   const TURN_NEXT = {4: 6, 6: 0, 0: 2, 2: 4};                      // (a quarter turn clockwise on the plan)
+  const DIRECTIONS_OK = new Set([0, 2, 4, 6]);                     // (the game's four directions)
   const kindOf = t => (L.offer || []).find(r => r.key === t.key)?.kind || t.kind || "thing";
   const behind = (t) => { const [dx, dy] = FRONT[t.dir]; return [-dx, -dy]; };
   function wallKey(t) {   // (the wall a door or window is on: the edge of its tile behind it)
     const [bx, by] = behind(t);
     return bx ? `${t.x + (bx > 0)},${t.y},v` : `${t.x},${t.y + (by > 0)},h`;
   }
-  function thingTiles(t) {   // (the tiles it takes: a door's second part across its wall)
+  function thingTiles(t) {   // (the tiles it takes: each part's offset from the lead in the lot's axes, turned with it, r36)
+    const row = (L.offer || []).find(r => r.key === t.key);
+    if (row && row.parts && row.parts.length > 1 && DIRECTIONS_OK.has(row.dir)) {
+      const steps = (((t.dir - row.dir) / 2) % 4 + 4) % 4;
+      return row.parts.map(([dx, dy]) => { for (let i = 0; i < steps; i++) [dx, dy] = [dy, -dx]; return [t.x - dy, t.y - dx]; });
+    }
     if (kindOf(t) !== "door") return [[t.x, t.y]];
     const [bx, by] = behind(t);
     return [[t.x, t.y], [t.x + bx, t.y + by]];
