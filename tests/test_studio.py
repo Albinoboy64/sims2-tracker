@@ -1853,6 +1853,37 @@ class SceneFiles(TempCase):
         self.assertIn("Couldn't read this lot's file", rows["Lot 4"]["error"])
         self.assertEqual(rows["Lot 1"]["reach"], {"judged": False, "why": "its room map doesn't read"}, "rooms asked of every lot read")
 
+    def test_straight_object_stairs_reach_only_their_own_room(self):
+        """(Research r66) A straight object stair joins the room under its Lo Pad, a tile behind its lead ("Lo 0,4"),
+        to the room under its Hi Pad, four tiles on and a storey up. The old rule joined every room upstairs within
+        5 tiles, so a shut room over the kitchen was taken as reached."""
+        from dbpf import Package
+        from studio import dbpf_write
+        W, H, DEP = 10, 6, 3
+
+        def arr(inst, w, h, fmt, vals):
+            return (0x2A51171B, 0xFFFFFFFF, inst, 0, b"\x08c3DArray" + struct.pack("<3I", w, h, DEP) + struct.pack("<%d%s" % (len(vals), fmt), *vals))
+        room = {}
+        for x in range(1, 7):
+            for y in (1, 2):
+                room[(1, x, y)] = 1   # (the ground floor's one room)
+                room[(2, x, y)] = 3   # (the bedroom upstairs)
+        for x in (7, 8):
+            for y in (1, 2):
+                room[(2, x, y)] = 6   # (a room over the garden, walled off from the bedroom)
+        rooms = [room.get((lv, x, y), 0) for lv in range(DEP) for x in range(W) for y in range(H) for _ in range(4)]
+        heights = [(-3.0, 0.0, 3.0)[lv] for lv in range(DEP) for x in range(W + 1) for y in range(H + 1)]
+        lot = Package("", dbpf_write.package_bytes([arr(0, W, H, "H", [1 if r else 0 for r in rooms]),
+                                                    arr(1, W + 1, H + 1, "f", heights), arr(9, W, H, "H", rooms)]))
+        up, east = (0, 0, 0, 1), (0, 0, 0.7071068, 0.7071068)   # (yaw 90: up the stairs is -x)
+        recs = [("doorvalue", "", (2.5, 1.5, 0.0), up), ("nullmodel", "Portal - Pedestrian", (2.5, 0.5, 0.0), up),
+                ("bedsinglevalue", "Bed", (2.5, 2.5, 3.0), up), ("deskcheap", "Desk", (7.5, 1.5, 3.0), up),
+                ("staircasestraightvalue", "Stairs - Straight - Value - Lo 0,4", (5.5, 1.5, 0.0), east)]
+        self.assertEqual(studio.lot_reach(lot, recs), {"judged": True, "shut": [["on the first floor", ["Desk cheap"], 1]]})
+        # (turned the other way, its Hi Pad lands past the walls, x = 9, so the bed is shut too)
+        back = recs[:-1] + [("staircasestraightvalue", "Stairs - Straight - Value - Lo 0,4", (5.5, 1.5, 0.0), (0, 0, -0.7071068, 0.7071068))]
+        self.assertEqual(studio.lot_reach(lot, back)["shut"], [["on the first floor", ["Bed single value", "Desk cheap"], 2]])
+
     def test_rooms_sims_cant_reach(self):
         """(Phase 6 extra, research r21) Lot check's rooms out of reach: a 10 by 6 lot whose garden climbs modular
         stairs (End, 14 steps, Portal A) to an upstairs bedroom, with a front room by a door and a kitchen with no

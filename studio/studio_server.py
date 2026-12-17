@@ -2194,8 +2194,9 @@ LOT_CHECK_CRASHES = 200   # (newest crash reports read)
 # - "Connected Arch" markers: their tile and the four round it;
 # - modular stairs: from each "Portal - A" piece (a step below the floor it reaches) down its line of steps, a quarter
 #   tile and 0.1875 m apart, to the lowest (an End stands on the floor below), joining the tiles past each end;
-# - one-piece stairs (stair*, most parts without a record): the base's rooms to every room a storey up within 5 tiles,
-#   which errs towards reachable.
+# - straight object stairs (staircasestraight*, r66): the room under the Lo Pad to the room under the Hi Pad a storey up;
+# - other one-piece stairs (spiral and the like; most parts without a record): the base's rooms to every room a storey
+#   up within 5 tiles, which errs towards reachable.
 # "Route - Step Over" helpers are left out: the engine puts one on a thing Sims may walk over (a garden spotlight),
 # within its own tile, and it joins no rooms (r21, settled 16 Dec).
 # The walk starts at the arrival point ("Portal - Pedestrian") and the ground floor's room 0. Elevators (no shipped
@@ -2380,6 +2381,15 @@ def lot_reach(pkg, recs, named=None, walk_over=()):
                 join(lv, tile_rooms(lv, tx, ty), lv, tile_rooms(lv, tx + dx, ty + dy))
         elif objt.endswith("Portal - Pedestrian"):
             starts |= {(lv, r) for r in tile_rooms(lv, tx, ty)}
+        elif model.startswith("staircasestraight") and "Lo 0,4" in objt:
+            # (research r66) a straight object stair is 1 x 6, its "Lo" parts on this level and "Hi" parts one up, a
+            # Pad at each end; only its lead, "Lo 0,4", has a place. Up the stairs is the way a door faces, reversed
+            # (N003 Lot 45, yaw 0: lead (11.5, 21.5), Lo 0,5 Pad (11.5, 20.5) on the ground, Hi 0,0 Pad (11.5, 25.5)
+            # a storey up), so the Lo Pad is a tile back and the Hi Pad four on.
+            qx, qy, qz, qw = q
+            yaw = int(round(math.degrees(math.atan2(2 * (qw * qz + qx * qy), 1 - 2 * (qy * qy + qz * qz))) / 90.0)) * 90 % 360
+            ux, uy = -face[yaw][0], -face[yaw][1]
+            join(lv, tile_rooms(lv, tile(x - ux), tile(y - uy)), lv + 1, tile_rooms(lv + 1, tile(x + 4 * ux), tile(y + 4 * uy)))
         elif model.startswith("stair") and not model.startswith("staircasemodular"):
             near = set().union(*(tile_rooms(lv, tx + a, ty + b) for a in (-1, 0, 1) for b in (-1, 0, 1)))
             up = set().union(*(tile_rooms(lv + 1, tx + a, ty + b) for a in range(-5, 6) for b in range(-5, 6)))
