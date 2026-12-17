@@ -485,11 +485,55 @@ def _make_decor(objects, scene, kind, k, body, label, description, taken_guids, 
     stem = "s2t_%s_%s_%s" % (re.sub(r"[^a-z0-9]+", "", label.lower())[:24] or "decor", kind,
                              "%08x" % (zlib.crc32(repr((kind, [tuple(round(c, 4) for c in p) for p in pos], shape["faces"])).encode()
                                                   + bytes(pic[2])) & 0xFFFFFFFF))
-    mbody = stem + "_" + BODY
+    mbody, mshadow = stem + "_" + BODY, stem + "_" + SHADOW
+    smat = scene("txmt", shadow.lower() + "_txmt")
+    if smat is None:
+        raise MeasuredError("the game sculpture's materials aren't in the game's 3D files")
+    sm = cc_check.read_rcol(smat, T["TXMT"])["block"]
     groups = [dict(shape, name=BODY), _shadow_under(pos)]
-    return _copied(obj, model, (chain["cres"], chain["shpe"], chain["shape"], chain["gmnd"], chain["gmnd_name"],
-                                chain["gmnd_name"][:-5] + "_gmdc"), mat, stem, kind, label, description, price,
-                   [(SHADOW, shadow), (BODY, w.PREFIX + mbody)], groups, [(mbody, pic)], height, taken_guids, taken_groups)
+    got = _copied(obj, model, (chain["cres"], chain["shpe"], chain["shape"], chain["gmnd"], chain["gmnd_name"],
+                               chain["gmnd_name"][:-5] + "_gmdc"), mat, stem, kind, label, description, price,
+                  [(SHADOW, w.PREFIX + mshadow), (BODY, w.PREFIX + mbody)], groups, [(mbody, pic)], height, taken_guids, taken_groups)
+    got["resources"] += [shadow_texture(mshadow), _own_material(mshadow, sm, sm["props"].get("stdMatBaseTextureName") or "")]
+    return got
+
+
+SHADOW_PICTURE = 64   # (a made decor's own ground shadow: one soft oval, 8-bit alpha (format 3) as the game's shadows)
+
+
+def shadow_texture(name):
+    """(Sitting 3, 17 Dec: the jug's shadow was two blobs off to one side, the Vase Collection's picture of its own
+    vases) a made decor's ground shadow, `name`_txtr: one soft oval filling the shadow's square, every smaller size."""
+    return w.texture(name, SHADOW_PICTURE, SHADOW_PICTURE, 3, shadow_levels())
+
+
+def shadow_levels():
+    """The shadow's 8-bit alpha at every size, smallest first, as the game stores them."""
+    n = SHADOW_PICTURE
+    px = bytearray(n * n)
+    for y in range(n):
+        for x in range(n):
+            r = math.hypot((x + 0.5) / n * 2 - 1, (y + 0.5) / n * 2 - 1)
+            t = min(1.0, max(0.0, (0.95 - r) / 0.5))   # (clear just inside the square, darkest over the middle)
+            px[y * n + x] = round(230 * t * t * (3 - 2 * t))
+    levels = [bytes(px)]
+    while n > 1:
+        h = n // 2
+        prev, nxt = levels[-1], bytearray(h * h)
+        for y in range(h):
+            for x in range(h):
+                nxt[y * h + x] = (prev[2 * y * n + 2 * x] + prev[2 * y * n + 2 * x + 1] + prev[(2 * y + 1) * n + 2 * x]
+                                  + prev[(2 * y + 1) * n + 2 * x + 1] + 2) // 4
+        levels.append(bytes(nxt))
+        n = h
+    return levels[::-1]
+
+
+def _own_material(mname, game, base_tex):
+    """A copy of the game's material `game` (a read block) wearing the texture `mname` of its own."""
+    finish = w.PREFIX + mname
+    props = [(pk, finish if pk.startswith("stdMatBase") and pk.endswith("TextureName") else pv) for pk, pv in game["props"].items()]
+    return w.material(mname, game["kind"], props, _textures(game["textures"], base_tex, finish), description=finish)
 
 
 def _shadow_under(pos):
@@ -497,7 +541,7 @@ def _shadow_under(pos):
     m = 0.06
     x0 = max(-TILE, min(p[0] for p in pos) - m); x1 = min(TILE, max(p[0] for p in pos) + m)
     y0 = max(-TILE, min(p[1] for p in pos) - m); y1 = min(TILE, max(p[1] for p in pos) + m)
-    sp = [(x0, y0, 0.002), (x1, y0, 0.002), (x1, y1, 0.002), (x0, y1, 0.002)]
+    sp = [(x0, y0, 0.01), (x1, y0, 0.01), (x1, y1, 0.01), (x0, y1, 0.01)]   # (1 cm up, as the game's own: 2 mm sat too close to a table top)
     return {"name": SHADOW, "pos": sp, "norm": [(0, 0, 1)] * 4, "uv": [(0, 1), (1, 1), (1, 0), (0, 0)],
             "faces": [0, 1, 2, 0, 2, 3], "opacity": 3}
 
@@ -580,7 +624,7 @@ def check(raw, world, objects, scene):
     if k is None:
         raise MeasuredError("its model isn't named after a kind of table the tracker makes")
     decor = k.get("family") == "decor"
-    if len(of(T["TXMT"])) != (1 if decor else 2):
+    if len(of(T["TXMT"])) != 2:   # (a table's top and frame; decor's body and its own shadow)
         raise MeasuredError("it doesn't hold one model, shape, mesh node and mesh and its materials")
     model = k["model"]
     obj = object_files(objects, k["source"])
@@ -598,7 +642,9 @@ def check(raw, world, objects, scene):
     mtop, mframe = new_model + "_" + TOP, new_model + "_" + FRAME
     mbody = new_model + "_" + BODY
     own_parts = [(BODY, w.PREFIX + mbody)] if decor else [(TOP, w.PREFIX + mtop), (FRAME, w.PREFIX + mframe)]
-    want[T["SHPE"]] = shape_with_parts(renamed(gm["shpe"], model, new_model, keys), [(SHADOW, shadow)] + own_parts)
+    mshadow = new_model + "_" + SHADOW
+    want[T["SHPE"]] = shape_with_parts(renamed(gm["shpe"], model, new_model, keys),
+                                       [(SHADOW, w.PREFIX + mshadow if decor else shadow)] + own_parts)
     for t, d in want.items():
         key = of(t)[0]
         if got[key] != d or key[1:] != keys[next(kk for kk in keys if kk[0] == t)][1:]:
@@ -636,13 +682,20 @@ def check(raw, world, objects, scene):
     gmat = scene("txmt", main.lower() + "_txmt") if main else None
     if gmat is None:
         raise MeasuredError("the game table's material isn't in the game's 3D files")
-    gb = cc_check.read_rcol(gmat, T["TXMT"])["block"]
+    gb0 = cc_check.read_rcol(gmat, T["TXMT"])["block"]
+    mine = {m_.lower() + "_txmt": gb0 for _p, m_ in own_parts}
+    if decor:   # (its shadow: the game sculpture's shadow material wearing a picture of its own)
+        smat = scene("txmt", (shadow or "").lower() + "_txmt")
+        if smat is None:
+            raise MeasuredError("the game table's material isn't in the game's 3D files")
+        mine[(w.PREFIX + mshadow).lower() + "_txmt"] = cc_check.read_rcol(smat, T["TXMT"])["block"]
     pictures = set()
     for key in of(T["TXMT"]):
         mb = cc_check.read_rcol(got[key], T["TXMT"])
         nm = mb["name"].lower()
-        if nm not in {m_.lower() + "_txmt" for _p, m_ in own_parts} or key[1:] != ccscan.name_key(mb["name"], T["TXMT"]):
+        if nm not in mine or key[1:] != ccscan.name_key(mb["name"], T["TXMT"]):
             raise MeasuredError("a material isn't one of its own")
+        gb = mine[nm]
         mb = mb["block"]
         tex = mb["props"].get("stdMatBaseTextureName")
         if mb["kind"] != gb["kind"] or list(mb["props"]) != list(gb["props"]) \
@@ -656,7 +709,10 @@ def check(raw, world, objects, scene):
             if pic not in got:
                 raise MeasuredError("a material's picture isn't in it")
             img = cc_check.read_rcol(got[pic], T["TXTR"])
-            if img["name"].lower() != own + "_txtr" or img["block"]["width"] != PICTURE or img["block"]["height"] != PICTURE \
+            if own == (w.PREFIX + mshadow).lower():
+                if got[pic] != shadow_texture(mshadow)[4]:
+                    raise MeasuredError("a material's picture isn't one the tracker makes")
+            elif img["name"].lower() != own + "_txtr" or img["block"]["width"] != PICTURE or img["block"]["height"] != PICTURE \
                     or img["block"]["format"] != 4:
                 raise MeasuredError("a material's picture isn't one the tracker makes")
             pictures.add(pic)

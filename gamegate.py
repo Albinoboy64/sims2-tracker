@@ -38,7 +38,7 @@ DETAIL_NAMES = {0: "High", 1: "Medium", 2: "Low"}
 # Bytes a pixel on the card, by TXTR format (r9 2a, FUN_00eab9e0; 24-bit widened to 32 on Direct3D 9 cards).
 PIXEL = {1: 4, 2: 4, 9: 4, 3: 1, 6: 1, 7: 2}
 BLOCK = {4: 8, 5: 16, 8: 16}  # DXT1, DXT3, DXT5: bytes a 4 by 4 block
-WRITE_FORMATS = (4, 8)        # DXT1, DXT5: what the tracker writes (r9)
+WRITE_FORMATS = (3, 4, 8)     # DXT1, DXT5: what the tracker writes (r9); 3, 8-bit alpha: a made decor's ground shadow, as the game's own (17 Dec)
 FULL_COLOUR = 1               # 32-bit: Make for the game's full-colour choice and the 0.77 colour, tested in the game
 ROUTES = {"made": "Make for the game", "shared": "a shared item", "savedsim": "a saved Sim", "song": "a song",
           "install": "the mod installer", "update": "an update", "archive": "the mod archive",

@@ -85,8 +85,10 @@ def scene_files():
     props = [("stdMatBaseTextureName", "tablefake_wood_base"), ("stdMatBaseTextureEnabled", "true"),
              ("stdMatSpecCoef", "0.2,0.2,0.2"), ("stdMatBaseTextureAddressingU", "tile")]
     mat = w.material("s2t_gamewood", "StandardMaterial", props, ["tablefake_wood_base"])[4]
+    sprops = [("stdMatAlphaBlendMode", "blend"), ("stdMatBaseTextureName", "tablefake-shadow-alpha"), ("stdMatDiffCoef", "0,0,0")]
+    smat = w.material("s2t_gameshadow", "StandardMaterial", sprops, ["tablefake-shadow-alpha"])[4]
     return {("cres", MODEL + "_cres"): cres, ("shpe", shape_name): shape, ("gmnd", gmnd_name): gmnd,
-            ("txmt", MODEL + "_wood_txmt"): mat}
+            ("txmt", MODEL + "_wood_txmt"): mat, ("txmt", MODEL + "_shadow_alpha_txmt"): smat}
 
 
 def scene_of(files):
@@ -420,10 +422,23 @@ class Decor(unittest.TestCase):
         self.assertAlmostEqual(got["height"], 0.45, places=4)
         mesh = cc_check.read_rcol(self.of(self.res, T["GMDC"])[4], T["GMDC"])["block"]
         self.assertEqual([g["name"] for g in mesh["groups"]], ["body", "groundshadow"])
-        mats = [r for r in self.res if r[0] == T["TXMT"]]
-        self.assertEqual(len(mats), 1)
-        m = cc_check.read_rcol(mats[0][4], T["TXMT"])["block"]
+        mats = {cc_check.read_rcol(r[4], T["TXMT"])["name"]: cc_check.read_rcol(r[4], T["TXMT"])["block"] for r in self.res if r[0] == T["TXMT"]}
+        self.assertEqual(sorted(mats), sorted(w.PREFIX + got["name"] + p + "_txmt" for p in ("_body", "_groundshadow")))
+        m = mats[w.PREFIX + got["name"] + "_body_txmt"]
         self.assertEqual(m["props"]["stdMatBaseTextureName"], w.PREFIX + got["name"] + "_body")
+        # (Sitting 3, 17 Dec: the jug's shadow was the Vase Collection's picture of its own vases, two blobs off to one
+        # side) its shadow is the game's shadow material wearing one soft oval of its own, 64 by 64, 8-bit alpha
+        sm = mats[w.PREFIX + got["name"] + "_groundshadow_txmt"]
+        self.assertEqual((sm["props"]["stdMatBaseTextureName"], sm["props"]["stdMatAlphaBlendMode"], sm["textures"]),
+                         (w.PREFIX + got["name"] + "_groundshadow", "blend", [w.PREFIX + got["name"] + "_groundshadow"]))
+        pic = next(cc_check.read_rcol(r[4], T["TXTR"]) for r in self.res if r[0] == T["TXTR"] and "groundshadow" in cc_check.read_rcol(r[4], T["TXTR"])["name"])
+        self.assertEqual((pic["block"]["width"], pic["block"]["height"], pic["block"]["format"]), (64, 64, 3))
+        shpe = self.of(self.res, T["SHPE"])[4]
+        self.assertIn((w.PREFIX + got["name"] + "_groundshadow").encode(), shpe)
+        lv = measured.shadow_levels()
+        big = lv[-1]                    # (the largest size, last: the middle dark, the edges' middles and corners clear)
+        self.assertEqual(([len(x) for x in lv], big[32 * 64 + 32] > 200, big[0], big[63], big[32 * 64]),
+                         ([1, 4, 16, 64, 256, 1024, 4096], True, 0, 0, 0))
         self.assertEqual(m["props"]["stdMatSpecCoef"], "0.2,0.2,0.2", "the game material's other settings kept")
         src = {(t, i): d for t, g, i, i2, d in objects() if g == GROUP}
         for t, g, i, i2, d in self.res:
@@ -457,10 +472,14 @@ class Decor(unittest.TestCase):
             r[4] = r[4].replace(name, b"floor-fakewood".ljust(len(name), b"x"))
         def dropped(res):
             res.remove(self.of(res, T["TXTR"]))
+        def game_shadow(res):   # (the shadow wearing a picture that isn't the tracker's oval)
+            r = next(r for r in res if r[0] == T["TXTR"] and b"groundshadow" in r[4][:200])
+            r[4] = measured.picture_texture(cc_check.read_rcol(r[4], T["TXTR"])["name"][len(w.PREFIX):-len("_txtr")], bytes(256 * 256 * 4))[4]
         def code(res):
             r = next(r for r in res if r[0] == measured.T_BHAV)
             r[4] = r[4][:-1] + b"\x7f"
         for fn, why in ((tall, "outside its tile"), (game_tex, "material"), (dropped, "picture isn't in it"),
+                        (game_shadow, "picture isn't one the tracker makes"),
                         (code, "byte for byte")):
             res = [list(r) for r in self.res]
             fn(res)
