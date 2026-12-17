@@ -314,7 +314,13 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   its two ends (the game's roof tool writes them there), on the roof's level, as `gable_ends` does for gables.
 - **Made decor (17 Dec sitting).** Each made decor wears its own ground shadow (one soft oval, 8-bit alpha, d33f3f3).
   Made decor on a table: check in the game that its base sits on the top (the sitting saw it "partly sunk", most
-  likely the old shadow's blobs).
+  likely the old shadow's blobs). Start 3 passed both: one soft shadow, base on the top.
+- **Left over from the 17 Dec sitting.** (1) S10's shuttered window is in the saved lot as the game's own model on
+  its wall, but nobody has seen its shutters from outside yet. (2) The S4 Live mode hang was most likely the door's
+  stale second place (fixed in 3d6ef63; a plain Sim in a fresh S4 and the made Sims in a game house both passed):
+  the full 4.2 redo, the made family moving into a fresh S4 and walking through its door, is still to do. (3)
+  Selling back a made table shows §0 on an unoccupied lot, so its refund needs a family's lot. The quit crash at
+  Sims2EP9.exe+0x56798e is the Legacy game's own (18 of 23 dumps on this PC since 10 Dec), not the tracker's.
 
 ## Small tidy-ups
 
