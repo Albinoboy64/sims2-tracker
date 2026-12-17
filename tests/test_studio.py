@@ -4318,7 +4318,7 @@ class StudioRoutes(TempCase):
             self.assertEqual(got["room"], [15, 13, 19, 17])     # (beside the bump at 20, 15)
             got = self.req("POST", "/api/studio/lots/check", ask)[1]
             self.assertTrue(got["ok"], got)
-            self.assertEqual(got["kinds"]["BUILT"], 18)
+            self.assertEqual(got["kinds"]["BUILT"], 21)
             self.assertEqual(self.req("POST", "/api/studio/lots/preview", dict(ask, room=None))[1]["room"], [])
             self.assertIn("no flat ground for a 28 × 4 room", self.req("POST", "/api/studio/lots/check", dict(ask, room=dict(ask["room"], width=28)))[1]["error"])
             self.assertIn("isn't in your game's catalogue", self.req("POST", "/api/studio/lots/check", dict(ask, room=dict(ask["room"], wall="2cc64250")))[1]["error"])
@@ -4763,7 +4763,7 @@ class StudioRoutes(TempCase):
             self.assertEqual(got["rooms"], 2, got)
             got = self.req("POST", "/api/studio/lots/check", dict(ask, plan=plan))[1]
             self.assertTrue(got["ok"], got)
-            self.assertEqual(got["kinds"]["BUILT"], 18)
+            self.assertEqual(got["kinds"]["BUILT"], 21)
             on_bump = dict(plan, floors=plan["floors"] + [[19, 15, "8d5b8978"]])
             self.assertIn("on sloping ground", self.req("POST", "/api/studio/lots/check", dict(ask, plan=on_bump))[1]["error"])
             nope = dict(plan, walls=plan["walls"][:-1] + [plan["walls"][-1][:5] + ["2cc64251"]])
@@ -4792,7 +4792,7 @@ class StudioRoutes(TempCase):
             roofed = dict(plan, roofs=[[12, 11, 16, 17, "gable"], [16, 11, 19, 17, "hipped"]], roof="0cdcc049")   # (clear of the bump at 20, 15)
             got = self.req("POST", "/api/studio/lots/check", dict(ask, plan=roofed))[1]
             self.assertTrue(got["ok"], got)
-            self.assertEqual(got["kinds"]["BUILT"], 19)       # (the roofs' record too)
+            self.assertEqual(got["kinds"]["BUILT"], 22)       # (the roofs' record too)
             self.assertIn("that roof isn't in your game's catalogue",
                           self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(roofed, roof="0cdcc04a")))[1]["error"])
             self.assertTrue(self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(roofed, roof="")))[1]["ok"])   # (the game's own)

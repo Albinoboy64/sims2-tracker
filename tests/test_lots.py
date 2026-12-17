@@ -357,8 +357,7 @@ class LotRoom(unittest.TestCase):
         self.assertEqual(lw.read_array(res[(lw.T_ARRAY, 0x14)])["cells"][0], b"\xff" * 16)
         world = lw.read_world(res[(lw.T_WORLD, 0)])                     # (r15: the levels the game loads)
         self.assertEqual((world["fields"], world["rest"]), ([0, 0, 0, 39, 29, 1], bytes(4)))
-        self.assertEqual({struct.unpack("<6i", lw.read_graph(res[(lw.T_GRAPH, i)])["head"])[5] for i in (5, 6, 7, 0x16, 0x18)}, {2})
-        self.assertEqual(struct.unpack("<6i", lw.read_graph(res[(lw.T_GRAPH, 8)])["head"])[5], 1)
+        self.assertEqual({struct.unpack("<6i", lw.read_graph(res[(lw.T_GRAPH, i)])["head"])[5] for i in (5, 6, 7, 8, 0x13, 0x16, 0x17, 0x18)}, {2})   # (all of them, r52)
         lay = lw.read_layer(res[(lw.T_LAYER, 4)])["rows"]
         self.assertEqual(sorted(lay), [(k, 1, 0, 0) for k in range(1, 21)])
         self.assertEqual(lw.read_smap(res[(lw.T_SMAP, 0xD)])["rows"], [("2cd905d3", 0, 40)])
@@ -369,7 +368,7 @@ class LotRoom(unittest.TestCase):
         self.assertEqual(self.lot["room"], (16, 12, 22, 16))
         rep = cc_check.check_lot(w.package_bytes(self.lot["resources"]), self.parts)
         self.assertTrue(rep.ok, rep)
-        self.assertEqual(sum(1 for r in rep.resources if r["kind"] == "BUILT"), 18)
+        self.assertEqual(sum(1 for r in rep.resources if r["kind"] == "BUILT"), 21)   # (with the three empty graphs, r52)
 
     def test_only_flat_ground_well_inside_the_lot(self):
         lw = self.lw
@@ -593,6 +592,25 @@ class LotBuilt(unittest.TestCase):
                 lw.built_lot(self.parts, "Bad", "", self.walls, self.floors, rl)
         with self.assertRaises(lots.LotError):
             lw.built_lot(self.parts, "Bad", "", self.walls, self.floors, roofs, "0cdcc049")
+
+    def test_every_wall_graph_has_the_levels(self):
+        """(17 Dec, roofs not drawn in Sitting 3, heavy research r52) every wall graph says the lot's levels, the empty
+        ones too (8, 0x13, 0x17 here), as in every game lot and template: the world record's top + 1. Before, only the
+        five the walls go in were raised, so a roofed lot's graphs disagreed with each other."""
+        lw = self.lw
+        up_walls = [(a, b, "ace48517", "2cc64250", 1) for a, b in lw.room_walls(12, 12, 16, 16)]
+        for walls, roofs in ((self.walls, [((12, 11), (16, 17), "gable")]), (self.walls + up_walls, [((12, 12), (16, 16), "hipped", 1)])):
+            floors = self.floors if walls is self.walls else {**self.floors, **{(x, y, 1): "acc12d01" for x in range(12, 16) for y in range(12, 16)}}
+            lot = lw.built_lot(self.parts, "Levels", "", walls, floors, roofs, 0x0CDCC049)
+            res = {(r[0], r[2]): r[4] for r in lot["resources"]}
+            top = lw.read_world(res[(lw.T_WORLD, 0)])["fields"][5]
+            graphs = {i: struct.unpack("<6i", lw.read_graph(b)["head"])[5] for (t, i), b in res.items() if t == lw.T_GRAPH}
+            self.assertEqual(sorted(graphs), [5, 6, 7, 8, 0x13, 0x16, 0x17, 0x18])
+            self.assertEqual(set(graphs.values()), {top + 1})
+            for i in (8, 0x13, 0x17):   # (still empty: only the head changes)
+                g = lw.read_graph(res[(lw.T_GRAPH, i)])
+                self.assertEqual((g["nodes"], g["walls"], g["rooms"]), ([], [], [0]))
+            self.assertTrue(cc_check.check_lot(w.package_bytes(lot["resources"]), self.parts).ok)
 
     def test_an_upper_storey(self):
         """(stage 3, r16 Q4) a storey above: level 1's walls in the same graphs, its rooms numbered on from the ground

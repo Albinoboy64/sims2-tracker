@@ -45,6 +45,8 @@ T_ROOF = 0xAB9406AA
 GRAPHS_ROOMS = (5, 6, 7)          # placement, load-bearing, light: each with its room map
 ROOM_MAP = {5: 9, 6: 0xA, 7: 0xB}
 GRAPHS_PLAIN = (0x18, 0x16)       # every wall; graph 7's walls (the game rebuilds it from 7 if it's missing)
+GRAPHS_EMPTY = (8, 0x13, 0x17, 0x19, 0x1A, 0x1C, 0x1F)   # the template's other graphs, those it has: kept empty, but
+# saying the lot's levels as the rest do (17 Dec: every game lot and template has one count in all its graphs, r52)
 LAYER = 4
 WALLS_MAP, FLOORS_MAP = 0xD, 0xE
 ARRAYS = (0, 1, 3, 9, 0xA, 0xB, 0xC, 0x14, 0x15)
@@ -59,7 +61,7 @@ EDGE_WORDS = "2 tiles from the lot's sides and back and a tile back from the str
 NO_PATTERN = 0xFFFF
 STOREYS = (0, 1)                  # (the ground and one storey above it, no foundation: r16 Q4)
 STOREYS_MOST = (1, 2)             # (storeys a written lot has)
-CHANGED = {(T_ARRAY, i) for i in ARRAYS} | {(T_GRAPH, i) for i in GRAPHS_ROOMS + GRAPHS_PLAIN} \
+CHANGED = {(T_ARRAY, i) for i in ARRAYS} | {(T_GRAPH, i) for i in GRAPHS_ROOMS + GRAPHS_PLAIN + GRAPHS_EMPTY} \
     | {(T_LAYER, LAYER), (T_SMAP, WALLS_MAP), (T_SMAP, FLOORS_MAP), (T_WORLD, 0), (lots.T_LOTDEF, 0), (T_ROOF, 0)}
 
 
@@ -460,6 +462,17 @@ def built_lot(parts, name, description, walls, floors, roofs=(), roof=0):
         head[5] = 1 + storeys                      # (levels: the storeys' and the ceiling's, as in the world record)
         g["head"] = struct.pack("<6i", *head)
         res[k] = graph_bytes(g)
+    for gi in GRAPHS_EMPTY:
+        k = keys.get((T_GRAPH, lots.GROUP, gi))
+        if not k:
+            continue
+        g = read_graph(res[k])
+        head = list(struct.unpack("<6i", g["head"]))
+        if g["nodes"] or g["walls"] or g["rooms"] != [0] or head[2] != 0 or head[5] != 1:
+            raise Bad("the game's lot template isn't one the tracker knows")
+        head[5] = 1 + storeys
+        g["head"] = struct.pack("<6i", *head)
+        res[k] = graph_bytes(g)
     for gi, ai in ROOM_MAP.items():
         a = arrays[ai]
         for lev, rm in enumerate(rooms):
@@ -586,6 +599,15 @@ def check_built(got, src):
         if (g["frame"], g["head"]) != (t["frame"], struct.pack("<6i", *th)) or t["nodes"] or t["walls"]:
             raise Bad("a wall graph isn't the template's with the ceiling level")
         graphs[gi] = g
+    for gi in GRAPHS_EMPTY:
+        if not any(x[0] == T_GRAPH and x[2] == gi for x in src):
+            continue
+        mine, theirs = one(T_GRAPH, gi)
+        t = read_graph(theirs)
+        th = list(struct.unpack("<6i", t["head"]))
+        th[5] += storeys
+        if mine != graph_bytes({**t, "head": struct.pack("<6i", *th)}) or t["nodes"] or t["walls"]:
+            raise Bad("a wall graph isn't the template's with the ceiling level")
     base = graphs[5]
     nodes = {n[0]: n for n in base["nodes"]}
     if len(nodes) != len(base["nodes"]):
