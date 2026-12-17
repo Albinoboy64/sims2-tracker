@@ -238,6 +238,9 @@ def for_hood(snap, inst_id, hood_of, key_of=None):
             out["new"].append(s["first"] or "A Sim")   # born or moved in since the last save
             continue
         out["sims"][saved["guid"]] = fields = sim_fields(s["person"], s["motives"], saved)
+        if saved.get("dead"):   # (17 Dec sitting, r62) a ghost on the lot: dead in the save, kept their old job's role
+            fields["ghost"] = True
+            fields.pop("role", None)
         raw[saved["guid"]] = (s["person"].get(I_AGE_DAYS), s["person"].get(I_AGE))
         d = doing(s.get("act"), s["person"].get(I_AUTONOMOUS), guid_of_obj)
         if d:
@@ -300,7 +303,12 @@ def for_hood(snap, inst_id, hood_of, key_of=None):
     if lot:
         out["lot"] = lot.get("name") or None
         out["lot_id"], out["area"] = house, lot.get("area") or ""
+        # (17 Dec sitting) a community lot's value isn't the household's: the page words it apart
+        out["community"] = lot.get("type", 0) not in HOME_LOTS
     return out
+
+
+HOME_LOTS = {0, 2, 3, 8, 9}   # lot types a household lives on (sims2data.LOT_TYPES): house, dorm, Greek house, apartments
 
 
 def changes(view, by_guid, saved_rels, most=3):

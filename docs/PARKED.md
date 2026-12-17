@@ -18,6 +18,9 @@ Everything waiting here went out in 7.84 to 8.09 (17 Dec 2026).
   which say which programs were loaded, and keep "The Sims 2" whole when a Sim or household is called Sims.
 - A Sim's page and the Timeline say how they died ("Died of old age", "Died in a fire") when their urn or gravestone
   is on a lot, and the Platinum graves challenge only asks you to check old age when there's no urn to read.
+- Live shows a ghost on the lot as a ghost (one was listed by the job they had in life), words a community lot's
+  value as the lot's rather than the household's, and adds snow lying on the ground and an overcast sky to the
+  weather.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

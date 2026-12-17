@@ -5214,11 +5214,13 @@ function liveWorldHtml(l, part) {
   if (part === "money" && h.bills && h.bills[0] + h.bills[1] > 0)
     out += `<div class="fact"><b>Bills</b><span title="Utility bills so far, as the game counts them">${money(h.bills[0])} power · ${money(h.bills[1])} water</span></div>`;
   if (part === "money" && Number.isFinite(h.lot_value))
-    out += `<div class="fact"><b>Lot value</b><span>${money(h.lot_value)}${Number.isFinite(h.objects_value) ? ` <span class="hint">+ ${money(h.objects_value)} of objects</span>` : ""}</span></div>`;
+    out += `<div class="fact"><b>${l.community ? "This lot's value" : "Lot value"}</b><span${l.community ? ` title="A community lot: its value isn't the household's"` : ""}>${money(h.lot_value)}${Number.isFinite(h.objects_value) ? ` <span class="hint">+ ${money(h.objects_value)} of objects</span>` : ""}</span></div>`;
   const w = l.weather || {};
   if (part === "weather" && w.season) {
-    const sky = w.precip ? [w.intensity, w.precip].filter(Boolean).join(" ") : "";
-    out += `<div class="fact"><b>Weather</b><span>${esc(w.season)}${sky ? ` · ${esc(sky)}` : ""}</span></div>`;
+    // (17 Dec sitting, r61) snow lying, and the game's overcast flag when nothing falls (it can be off while it snows)
+    const sky = [w.precip ? [w.intensity, w.precip].filter(Boolean).join(" ") : w.cloudy ? "overcast" : "",
+                 w.ground === 2 ? "deep snow on the ground" : w.ground === 1 ? "snow on the ground" : ""].filter(Boolean);
+    out += `<div class="fact"><b>Weather</b><span>${esc([w.season, ...sky].join(" · "))}</span></div>`;
   }
   return out;
 }
@@ -5310,10 +5312,10 @@ function renderLivePanel() {
     + (l.new?.length ? `<div class="fact wide"><b>New since the last save</b><span>${esc(l.new.join(", "))}</span></div>` : "") + `</div>`
     + (notes.length ? `<p class="hint live-notes">${notes.join(" ")}</p>` : "")
     + (liveTurnDone(l) ? `<p class="hint live-turn-done">✓ This household's turn is done. Save when you're ready, and Rotation moves on to the next household.</p>` : "")
-    + fam.map(r => `<section class="card live-sim${r.s.guid === l.selected ? " selected" : ""}">${who(r, r.s.age || "")}`
+    + fam.map(r => `<section class="card live-sim${r.s.guid === l.selected ? " selected" : ""}">${who(r, [r.x.ghost && "Ghost", r.s.age].filter(Boolean).join(" · "))}`
       + `${needBars(r.x, true)}${liveAspHtml(r.s, r.x)}${liveChangesHtml(l.changes?.[r.s.guid], sims)}</section>`).join("")
     + (vis.length ? `<h3 class="sec live-vis-head">Visitors</h3>` + vis.map(r => `<section class="card live-sim live-visitor${r.s.guid === l.selected ? " selected" : ""}">`
-      + who(r, [r.x.role || "Visitor", r.s.age].filter(Boolean).join(" · ")) + liveChangesHtml(l.changes?.[r.s.guid], sims) + `</section>`).join("") : "")
+      + who(r, [r.x.ghost ? "Ghost" : r.x.role || "Visitor", r.s.age].filter(Boolean).join(" · ")) + liveChangesHtml(l.changes?.[r.s.guid], sims) + `</section>`).join("") : "")
     + (unseen.length ? `<section class="card live-unseen"><h3 class="sec">Not seen on the lot</h3><div class="live-unseen-list">`
       + unseen.map(x => `<span class="live-who">${faceHtml(x)}<button class="simlink" data-open-sim="${x.guid}">${esc(fullName(x))}</button></span>`).join("")
       + `</div><p class="hint">Away at work or school, or the Live link hasn't found them yet. It keeps looking.</p></section>` : "")

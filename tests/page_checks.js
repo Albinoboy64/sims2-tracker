@@ -1799,6 +1799,13 @@
         const t = q("#dBody").textContent;
         ok(/Money\s*§7,225\s*\(\+§35\)/.test(t), "the money and the change: " + t.slice(0, 200));
         ok(/Weather\s*Autumn · light rain/.test(t), "the weather");
+        // (17 Dec sitting, r61) snow lying and an overcast sky are worded; overcast only when nothing falls
+        liveNow = {...liveNow, weather: {season: "Winter", precip: "snow", intensity: "light", ground: 2, cloudy: true}};
+        renderPanel();
+        ok(/Weather\s*Winter · light snow · deep snow on the ground/.test(q("#dBody").textContent), "snow lying");
+        liveNow = {...liveNow, weather: {season: "Winter", ground: 1, cloudy: true}};
+        renderPanel();
+        ok(/Weather\s*Winter · overcast · snow on the ground/.test(q("#dBody").textContent), "overcast and light snow lying");
         liveNow = {...liveNow, funds: null, weather: {}};
         renderPanel();
         ok(!/Money|Weather/.test(q("#dBody .facts").textContent), "nothing when the game doesn't say");
@@ -1826,6 +1833,11 @@
         ok(q("#dBody .live-vis-head") && vis && /Maid/.test(vis.textContent) && !vis.querySelector(".bars"), "visitors in their own section, by job, without need bars");
         ok(/Bills\s*§401 power · §25 water/.test(t) && /Lot value\s*§8,800\s*\+ §23,452 of objects/.test(t), "bills and the lot's value");
         ok(/Ageing is off/.test(t) && /Free will is off/.test(t), "the settings notes");
+        // (17 Dec sitting) a ghost is shown as one, not by their old job; a community lot's value isn't the household's
+        liveNow = {...liveNow, community: true, sims: {...liveNow.sims, [v.guid]: {needs: {}, visitor: true, ghost: true}}};
+        renderPanel();
+        ok(/Ghost/.test(q("#dBody .live-visitor").textContent) && !/Maid/.test(q("#dBody .live-visitor").textContent), "a ghost visitor");
+        ok(/This lot's value\s*§8,800/.test(q("#dBody").textContent), "a community lot's value");
         liveNow = null;
         lastVisits = {[current]: {household: {id: f.id, name: f.name}, lot: "Home", since: Date.now() / 1000 - 3000, until: Date.now() / 1000 - 60,
                                   days: 2, funds: {now: 900, saved: 400}, changes: {[a.guid]: {skills: {cooking: 1}}}}};

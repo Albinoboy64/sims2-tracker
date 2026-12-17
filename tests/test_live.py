@@ -193,6 +193,24 @@ class LiveTest(unittest.TestCase):
         v = live.for_hood(live.read(self.tmp), 3, lambda k: hood)
         self.assertEqual((v["lot"], v["lot_id"], v["area"]), ("165 Sim Lane", 11, ""))
 
+    def test_ghosts_and_community_lots(self):
+        """(17 Dec sitting) Seth Zaidi's ghost was listed as the Repairman (his old job); a restaurant Downtown had its
+        value worded like the household's home."""
+        hood = dict(HOOD, sims=HOOD["sims"] + [{"guid": "aaaa0009", "instance": 40, "first": "Seth", "dead": True}],
+                    lots=HOOD["lots"] + [{"id": 30, "name": "Bernard's", "area": "downtown", "type": 1},
+                                         {"id": 31, "name": "Flat 1", "area": "", "type": 9}])
+        sims = [{"nid": 24, "name": "N001_User00011 - Don", "p": person(), "m": {}},
+                {"nid": 40, "name": "N001_User00012 - Seth", "p": person(**{"155": 16}), "m": {}}]
+        self.put(snapshot(sims=sims, clock={"0": 17, "9": 1, "10": 30}))
+        v = live.for_hood(live.read(self.tmp), 3, lambda k: hood)
+        self.assertTrue(v["sims"]["aaaa0009"]["ghost"])
+        self.assertNotIn("role", v["sims"]["aaaa0009"])
+        self.assertNotIn("ghost", v["sims"]["aaaa0001"])
+        self.assertTrue(v["community"])
+        for lot in (31, 11):   # an apartment, and a lot record without a type: a home
+            self.put(snapshot(sims=sims, clock={"0": 17, "9": 1, "10": lot}))
+            self.assertFalse(live.for_hood(live.read(self.tmp), 3, lambda k: hood)["community"], lot)
+
     def test_household_members_not_found_are_listed(self):
         """7.43 (Smiths, Strangetown): with only some of the household found, the rest show as not seen on the lot,
         and Sims outside the household, townies too, are visitors."""
