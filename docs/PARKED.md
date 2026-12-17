@@ -282,6 +282,13 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   marked in array 0x14, house on level 1, roof on level 2; Sims need steps, added in the game). A shed's or half
   hip's high side has no eave, for when those shapes come. r34's furniture footprints (a double bed 2 x 3, dressers
   2 x 2 with the front row clear) wait until those kinds are made by the Lot maker.
+  r68 (17 Dec) gives the limits. Placing a lot: the game refuses one whose ground rises more than 20 degrees
+  (MaxLotSlope in every pack's Neighborhood.ini, exact). Building: the world setting maxTerrainGrade is 5 height
+  units of 0.1875, so 0.9375 between a tile's corners (exact), and 56,957 of 57,158 shipped ground-floor wall ends
+  keep to it, the rest at foundations and pool edges; that this is the "Terrain too steep" check is inferred. So a
+  room on a slope keeps the ground under its walls, fences and floors within 0.9375 corner to corner, and the whole
+  lot within ±28.125. Optional sitting check before this is built: steps in r68 (maxTerrainGrade 10,
+  unevenTilesFloorable false).
 
 ## Phase 6: after the 17 Dec sitting (research r38 to r55)
 
@@ -297,6 +304,10 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   build mode type (doors, windows, stairs), A over the rest, leaving out global objects, trash cans and portals
   (field 43 = 16 without the 0x08 bit) and objects with no room or function sort. So writing totals means setting
   field 41 on each copied thing's lead tile, then summing as the game does.
+  r67 (17 Dec, corrects r55): A and B are a running balance the game adds to and takes from as things are bought
+  and sold, never recounted on save, so whatever the Lot maker writes stays. Trees, shrubs, most flowers and
+  columns count in B, fireplaces in A. One-minute sitting check: load E001 Lot 10, sell the Club Sofa, save; A should
+  fall by the sale price only.
 - **Missing objects on a lot (r45).** A lot's definition list (`objt`) names every definition its objects use, by
   GUID and name, so the tracker could warn before a lot goes in: check each GUID against the installed packs and
   Downloads and name the ones that aren't there. The game drops them on load and says nothing.

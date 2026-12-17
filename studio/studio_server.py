@@ -11545,6 +11545,8 @@ def _lot_build(h, sc, body, doing):
                 | {(x[0] + i, x[1] + j) for x in plan["floors"] for i in (0, 1) for j in (0, 1)} \
                 | {(x, y) for r in roofs for x in range(min(r[0], r[2]), max(r[0], r[2]) + 1)
                    for y in range(min(r[1], r[3]), max(r[1], r[3]) + 1)}   # (a roof's whole ceiling)
+            # (flat only: stricter than the game, which builds where a tile's corners are within 0.9375 of each other,
+            # r68; sloped rooms wait for a game test, PARKED "Rooms on uneven ground")
             if len({z[x * (d + 1) + y] for x, y in used if x <= w and y <= d}) > 1:
                 return {"error": "Couldn't %s: some of it is on sloping ground. Walls and floors go only on flat ground "
                                  "until they've been tested in the game." % doing}
