@@ -301,6 +301,11 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   the inventory rack objects and controllers, and every empty community lot saves with A 550 (the phone booth).
   To do: write A, B and architecture from the lot's own contents (r47 and r17 prices). Shipped lots' A is often far
   from their contents (r51), so test against the game's own recount, not the shipped files.
+  r56 (exact on every lot saved in the sitting) settles how: the game sums object data field 41 (the value each placed
+  object stores on its lead tile; a new object stores its catalogue price), B over objects whose main OBJD has a
+  build mode type (doors, windows, stairs), A over the rest, leaving out global objects, trash cans and portals
+  (field 43 = 16 without the 0x08 bit) and objects with no room or function sort. So writing totals means setting
+  field 41 on each copied thing's lead tile, then summing as the game does.
 - **Missing objects on a lot (r45).** A lot's definition list (`objt`) names every definition its objects use, by
   GUID and name, so the tracker could warn before a lot goes in: check each GUID against the installed packs and
   Downloads and name the ones that aren't there. The game drops them on load and says nothing.
@@ -310,8 +315,18 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
 - **Sims2Pack CRC (r50).** The game reads and writes back each file's `Crc` but never checks it, and it isn't an MD5
   of the file or its parts. Nothing to change while the tracker's own packs load; noted in case a later pack check
   needs it.
-- **Shed roofs (r53).** When the Lot maker offers a shed roof (style 1), its high side needs roof walls as well as
-  its two ends (the game's roof tool writes them there), on the roof's level, as `gable_ends` does for gables.
+- **Shed roofs (r53, r57).** When the Lot maker offers a shed roof (style 1), it needs roof walls on both short sides
+  and the long side through corner B (all 14 shipped sheds), on the roof's level, as `gable_ends` does for gables.
+  A hipped shed (2) walls its high side only, shortened by a length r57 couldn't settle. Hipped, mansard and the
+  pack styles have none. r57 confirms 94263b9's rule for gables and tall gables over 265 shipped roofs.
+- **Bin pictures (r58).** The five pictures are right: instance 0x35CA0000 + 4 × level, + 1 with walls up, + 2 the
+  roofed view, and 0x35CA0002 is the one the bin card shows, so a better picture there is what players see. A lot
+  with an upstairs needs 4 × level and 4 × level + 1 for it as well. The game keeps them until the lot is built on
+  or bought into and saved.
+- **Wall graph version (r59).** The writer keeps the templates' version 2 graphs; the game ignores their stored size
+  on load and saves version 3 with 2 × WRLD top + 1 levels (3 for a one-storey made lot). Harmless. To keep it
+  tidy, write version 3 with WRLD top + 1. Open: S13 (version 3 at 1 and 2 levels) went to 2 and 3 on its second
+  save.
 - **Made decor (17 Dec sitting).** Each made decor wears its own ground shadow (one soft oval, 8-bit alpha, d33f3f3).
   Made decor on a table: check in the game that its base sits on the top (the sitting saw it "partly sunk", most
   likely the old shadow's blobs). Start 3 passed both: one soft shadow, base on the top.
