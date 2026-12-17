@@ -1336,7 +1336,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   can't be put in the game yet: in the first test the game didn't list them.
 
 - **Hairstyles made to a photo** are for adults only. A Sim who ages up wears
-  one of the game's styles instead, and other ages come later.
+  one of the game's styles instead. Teens', children's and toddlers' versions
+  are built but wait for their test in the game, so a teen, child or elder
+  photo Sim can't have one made yet.
 
 - **Sims2Packs from Make for the game:** a Sims2Pack of something from You've
   made hasn't been through the Clean Installer yet. It holds only files the

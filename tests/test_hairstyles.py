@@ -38,8 +38,8 @@ def mesh(name, lift=0.0):
     return w.mesh(name, groups)
 
 
-def game_part(name, tone, flags=0):
-    return [(U, "age", 8), (U, "category", 895), (S, "creator", ZERO), (S, "family", FAMILY), (U, "fitness", 0),
+def game_part(name, tone, flags=0, age=8):
+    return [(U, "age", age), (U, "category", 895), (S, "creator", ZERO), (S, "family", FAMILY), (U, "fitness", 0),
             (U, "flags", flags), (U, "gender", 1), (F, "genetic", 0.0), (S, "hairtone", tone), (S, "name", name),
             (U, "numoverrides", 1), (U, "outfit", 1), (U, "override0resourcekeyidx", 2), (U, "override0shape", 0),
             (S, "override0subset", "hair"), (U, "product", 1), (U, "resourcekeyidx", 0), (U, "shapekeyidx", 1), (S, "type", "skin")]
@@ -47,9 +47,10 @@ def game_part(name, tone, flags=0):
 
 class FakeGame:
     """One of the game's hairstyles in three colours (one hidden), its model, shapes (the near one and an earlier
-    pack's separate far one), mesh nodes and meshes, in memory."""
+    pack's separate far one), mesh nodes and meshes, in memory. teen: the same style (its family) for teens too, a
+    model and mesh of their own, and a hidden child copy of it as the game has (r3; skipped)."""
 
-    def __init__(self, far=True, misnamed=False):
+    def __init__(self, far=True, misnamed=False, teen=False):
         P, T = w.PREFIX, cc.T
         self.scenes = {}
 
@@ -70,12 +71,20 @@ class FakeGame:
         self.parts = {"2c17b74a:00000001": game_part("afhairtest_brown", "00000002-0000-0000-0000-000000000000"),
                       "2c17b74a:00000002": game_part("afhairtest_black", "00000001-0000-0000-0000-000000000000"),
                       "2c17b74a:00000003": game_part("afhairtest_hidden", "00000003-0000-0000-0000-000000000000", flags=1)}
+        self.lists = {}
+        if teen:
+            tshape = level("tghair", 0.0)
+            level("tghairlod15", 0.01)
+            tcres = add(T["CRES"], cc.model_bytes(P + "s2t_tghair_cres", P + "s2t_tghair", tshape[1:]) + TAIL)
+            self.parts["2c17b74a:00000011"] = game_part("tfhairtest_brown", "00000002-0000-0000-0000-000000000000", age=4)
+            self.parts["2c17b74a:00000012"] = game_part("cfhairtest_brown_clone", "00000002-0000-0000-0000-000000000000", flags=9, age=2)
+            self.lists = {k: [tcres, tshape, TXMT] for k in ("2c17b74a:00000011", "2c17b74a:00000012")}
 
     def part(self, key):
         return self.parts.get(key)
 
     def parts_list(self, key):
-        return [self.cres, self.shape, TXMT]
+        return self.lists.get(key, [self.cres, self.shape, TXMT])
 
     def family(self, fam):
         return [k for k, v in self.parts.items() if rc.props_of(v)["family"] == fam]
@@ -184,6 +193,40 @@ class Making(unittest.TestCase):
         del g.scenes[next(k for k in g.scenes if k[0] == cc.T["GMDC"])]
         with self.assertRaisesRegex(hs.HairstyleError, "mesh"):
             hs.chain(g, "2c17b74a:00000001")
+
+    def test_other_ages_join_its_family(self):
+        """(17 Dec) with move_for, the style's other ages (each its own model and mesh) are made too, in the same family,
+        so a Sim keeps it growing up; hidden copies are skipped, and nothing changes without move_for."""
+        key, seen = "2c17b74a:00000001", []
+        plain = hs.make(FakeGame(), key, up, "Bea", "ab12")
+        self.assertEqual(hs.make(FakeGame(teen=True), key, up, "Bea", "ab12")["resources"], plain["resources"])
+        self.assertEqual(plain["ages"], [8])
+        got = hs.make(FakeGame(teen=True), key, up, "Bea", "ab12", move_for=lambda bits: seen.append(bits) or up)
+        self.assertEqual((got["ages"], seen, got["parts"]), ([8, 4], [4], 3))
+        self.assertEqual(got["resources"][:len(plain["resources"])], plain["resources"], "the adults' part as before")
+        rep = cc.check(w.package_bytes(got["resources"]), world(got["copied"]))
+        self.assertTrue(rep.ok, rep.problems)
+        kinds = sorted(cc.NAMES[r[0]] for r in got["resources"])
+        self.assertEqual((kinds.count("CRES"), kinds.count("GMDC"), kinds.count("GZPS")), (2, 4, 3))
+        fams = {rc.props_of(rc.cpf_items(r[4]))["family"] for r in got["resources"] if r[0] == cc.T["GZPS"]}
+        self.assertEqual(fams, {got["family"]})
+        teen = [hs._rcol_name(r[4]) for r in got["resources"] if r[0] == cc.T["CRES"]][1]
+        self.assertEqual(teen, w.PREFIX + got["name"] + "_t_cres")
+        g = FakeGame(teen=True)
+        self.assertEqual(hs.other_ages(g, "2c17b74a:00000011", hs.chain(g, "2c17b74a:00000011")), [(8, "2c17b74a:00000001")], "from a teen's style, the adults'")
+
+    def test_an_age_turned_down_is_left_out(self):
+        key = "2c17b74a:00000001"
+        plain = hs.make(FakeGame(), key, up, "Bea", "ab12")
+        got = hs.make(FakeGame(teen=True), key, up, "Bea", "ab12", move_for=lambda bits: up, accept=lambda r, c: False)
+        self.assertEqual((got["resources"], got["ages"]), (plain["resources"], [8]))
+
+        def refuse(bits):
+            raise hs.HairstyleError("that age's head couldn't be read")
+        self.assertEqual(hs.make(FakeGame(teen=True), key, up, "Bea", "ab12", move_for=refuse)["ages"], [8])
+        g = FakeGame(teen=True)
+        del g.scenes[next(k for k, d in g.scenes.items() if k[0] == cc.T["GMDC"] and b"tghair" in d)]
+        self.assertEqual(hs.make(g, key, up, "Bea", "ab12", move_for=lambda bits: up)["ages"], [8], "a teen mesh missing")
 
     def test_saved_and_undone_since_sitting_b(self):
         """(8.07) made hairstyles passed Sitting B, so their models and mesh nodes go in; face templates stay held by FACE."""

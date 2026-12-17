@@ -127,6 +127,18 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
     took both out each time. Switched on for 8.07: `hairstyles.ON`, `HAIRSTYLES_IN_GAME`, GMND and CRES out of
     `AWAITING_GAME_TEST` (face templates stay held by FACE, which every one has). Not seen: a real birthday, a long
     watch for flicker, a style made from a turned photo. Next for hairstyles: other ages, then the two hats.
+  - Hairstyles at other ages (17 Dec, built, off with `HAIRSTYLE_AGES_IN_GAME`): a made style now also copies the
+    game style's teen, child and toddler versions (each its own model and mesh, found by the style's family, hidden
+    copies of other styles skipped), reshaped by the same photo steps on that age's head, all in one family, so a
+    teen or child photo Sim keeps it growing up; an age the checker refuses is left out (`hairstyles.make`'s accept).
+    Over all 290 of the game's adult styles: every one that passed before still passes, and 127 gain at least one
+    age (teen 125, child 42, toddler 21); median package 120 KB adult only, 171 KB with the other ages. While it's
+    off, a teen, child or elder photo Sim's own style is refused (they were untested). Found on the way: a style's
+    grey elder and young adult versions share the adult model, so made styles have carried them since 8.07
+    (Choppypeak's grey too); what Sitting B took for "a game grey style" at elder may have been the made one in grey.
+    Legacy test, with the owner at the PC: a teen photo Sim's made style listed and worn at teen, kept through a
+    birthday or Create-a-Sim age change to adult and elder; an adult's made style seen at teen and child in
+    Create-a-Sim; and a close look at the elder grey. Then switch it on and update README's adults-only line.
   - Elder age lines at half strength: still not seen.
 
 - **Phase 4c, one gate into the game and the breaking-point gauge** (owner, 13 Dec; built from 15 Dec):

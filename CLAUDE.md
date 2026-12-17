@@ -255,7 +255,8 @@ heading.
   face-template layout; face templates aren't saved until their in-game test (FACE stays in `AWAITING_GAME_TEST`).
   A made hairstyle's GMND and CRES (copies of one of the game's adult hairstyles, names, links and mesh points apart;
   `studio/hairstyles.py`, record kind "hairstyle") are saved since 8.07, after Sitting B on the Legacy copy
-  (`hairstyles.ON`, `HAIRSTYLES_IN_GAME`). LIFO waits for the in-game mesh study.
+  (`hairstyles.ON`, `HAIRSTYLES_IN_GAME`). Copies of the style's other ages (`HAIRSTYLE_AGES_IN_GAME`) stay off until
+  their own Legacy copy test. LIFO waits for the in-game mesh study.
 - **Content checks.**
   - Every link resolves, including its second instance.
   - Textures are power-of-two sides up to 1,024 with exact level sizes.

@@ -280,11 +280,47 @@ def _renamed(d, names, keys):
     return bytes(out + d[at:])
 
 
-def make(src, key, move, label, tag):
+AGE_CODE = {1: "p", 2: "c", 4: "t", 8: "a", 16: "e", 64: "y"}   # (r3: toddler, child, teen, adult, elder; young adult)
+
+
+def other_ages(src, key, the_chain):
+    """[(age bits, part key)]: the same style (its family) at the game's other ages, one shown part for each model and
+    shape other than `key`'s, and one for each age (the first found, by key). A made hairstyle copies each of them too,
+    under its own family, so a Sim keeps it when they age up (r3: every age is its own part, model and mesh)."""
+    items, refs = the_chain["part"]
+    props = rc.props_of(items)
+    seen = {(refs[props["resourcekeyidx"]], refs[props["shapekeyidx"]])}
+    ages, out = {props.get("age", 0)}, []
+    fam = str(props.get("family", "")).strip()
+    for other in sorted(src.family(fam)) if fam.strip("0-") else ():
+        o = src.part(other)
+        op = rc.props_of(o) if o else {}
+        if not o or op.get("outfit") != 1 or op.get("flags", 0) & 1 or op.get("age", 0) in ages:
+            continue
+        orefs = [tuple(r) for r in src.parts_list(other)]
+        ci, si = op.get("resourcekeyidx"), op.get("shapekeyidx")
+        if not (isinstance(ci, int) and isinstance(si, int) and 0 <= ci < len(orefs) and 0 <= si < len(orefs)):
+            continue
+        pair = (orefs[ci], orefs[si])
+        if pair in seen:
+            continue
+        seen.add(pair)
+        ages.add(op.get("age", 0))
+        out.append((op.get("age", 0), other))
+    return out
+
+
+def make(src, key, move, label, tag, move_for=None, accept=None):
     """The resources of a hairstyle made from the game's part `key` (and its other colours at that age), its mesh's
     points moved by `move` (or kept, with None), named after `label`; tag: a short code for the shape (so two shapes
     of one style are two hairstyles). {"resources", "parts", "kind": "hairstyle", "name", "family", "copied": the
-    game's models and mesh nodes it copies (for cc_check.World.add_copied)}. HairstyleError if it can't be made."""
+    game's models and mesh nodes it copies (for cc_check.World.add_copied), "ages": the age bits it covers}.
+    HairstyleError if it can't be made. move_for: with it, the style's other ages (other_ages) are made too, each
+    moved by move_for(its age bits) and named base_t, base_e...; an age whose files can't be copied, or that
+    move_for refuses with a HairstyleError, is left out, so a Sim of that age wears one of the game's styles.
+    accept(resources, copied): whether the style with that age added may go in (the server's checker run; of the
+    game's 290 adult styles, ten had an age the checker refused: a teen part naming nothing, a far shape's missing
+    material, a made mesh node landing on a game one's ID); an age it turns down is left out the same way."""
     ch = chain(src, key)
     parts = colours(src, key, ch)
     first = rc.props_of(parts[0][1]).get("name", "hair")
@@ -294,6 +330,26 @@ def make(src, key, move, label, tag):
     if len(base) > 80:
         base = base[:80]
     family = str(uuid.uuid5(FAMILY_NS, base))
+    res, copied = _style(src, ch, parts, move, base, family)
+    count, ages = len(parts), [rc.props_of(parts[0][1]).get("age", 0)]
+    for bits, other in other_ages(src, key, ch) if move_for is not None else ():
+        try:
+            och = chain(src, other)
+            oparts = colours(src, other, och)
+            ores, ocopied = _style(src, och, oparts, move_for(bits), "%s_%s" % (base[:78], AGE_CODE.get(bits & -bits, "x")), family)
+        except HairstyleError:
+            continue
+        if accept is not None and not accept(res + ores, copied + ocopied):
+            continue
+        res, copied, count = res + ores, copied + ocopied, count + len(oparts)
+        ages.append(bits)
+    return {"resources": res, "parts": count, "kind": "hairstyle", "name": base, "family": family, "copied": copied,
+            "ages": ages}
+
+
+def _style(src, ch, parts, move, base, family):
+    """(resources, copied) of one age of a made hairstyle: the chain `ch` copied under the names `base` with its mesh's
+    points moved by `move`, and each of `parts` (colours') pointing at the copies, in `family`."""
     old = ch["base"].lower()
 
     def new_name(text):
@@ -350,5 +406,4 @@ def make(src, key, move, label, tag):
         bitems = [(typ, k, "00000000-0000-0000-0000-000000000000" if k == "creatorid" else v) for typ, k, v in bitems]
         res.append((T["BINX"], w.GROUP, binst, 0, rc.cpf_bytes(bitems)))
         res.append((T["3IDR"], w.GROUP, binst, 0, w.part_list(brefs)))
-    copied = [d for t, d in pieces if t in (T["CRES"], T["GMND"])]
-    return {"resources": res, "parts": len(parts), "kind": "hairstyle", "name": base, "family": family, "copied": copied}
+    return res, [d for t, d in pieces if t in (T["CRES"], T["GMND"])]

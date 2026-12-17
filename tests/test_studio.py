@@ -4994,6 +4994,20 @@ class StudioRoutes(TempCase):
             got = self.req("POST", "/api/studio/make", ask)[1]
             self.assertNotIn("error", got, got)
             self.assertTrue(os.path.isfile(os.path.join(game, "Downloads", dbpf_write.FOLDER, got["file"])))
+            # (17 Dec) other ages wait for their own game test: a teen photo Sim is refused while it's off; with it on,
+            # the adults' style also carries the teens' model and mesh, in one family
+            self.assertFalse(studio.HAIRSTYLE_AGES_IN_GAME)
+            teen = self.req("POST", "/api/studio/photosim", {"sim": dict(sim, name="Tess", age="Teen")})[1]["id"]
+            self.assertIn("for teens, children and elders wait", self.req("POST", "/api/studio/make", dict(ask, sim=teen, name="Tess bob"))[1]["error"])
+            with mock.patch.object(studio, "HAIRSTYLE_AGES_IN_GAME", True), \
+                    mock.patch.object(studio, "_hair_source", lambda planner, install: th.FakeGame(teen=True)):
+                got = self.req("POST", "/api/studio/make", dict(ask, name="Dolma bob two"))[1]
+                self.assertNotIn("error", got, got)
+                self.assertEqual(got["parts"], 3)
+                with open(os.path.join(game, "Downloads", dbpf_write.FOLDER, got["file"]), "rb") as f:
+                    raw = f.read()
+                self.assertEqual(raw.count(b"s2t_tghair"), raw.count(b"s2t_ghair"), "only each model's own node keeps its name")
+                self.assertIn(b"_t_cres", raw)
 
     def test_photo_sims_through_the_routes(self):
         sim = {"name": "Dolma", "sex": "f", "fit": {"uumodnosesmallbig": 0.4}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black"}

@@ -9301,6 +9301,10 @@ SKINS_IN_GAME = False   # (Phase 4b group 3: skin tones, shown and checked, save
 SKIN_KEY = re.compile(r"0000000[1-4]-0000-0000-0000-000000000000")   # (a game tone to start from: its family)
 HAIRSTYLES_IN_GAME = True   # (Phase 4b group 4: hairstyles made to a photo; on in 8.07 after Sitting B on the Legacy copy,
 #                             where made ones loaded and moved right; adult only, so a Sim ageing up gets a game style)
+HAIRSTYLE_AGES_IN_GAME = False   # (17 Dec 2026: a made hairstyle also at the game style's other ages, one family, so a
+#                                  teen or child photo Sim keeps it growing up; and their own made style. Off until a
+#                                  Legacy copy test: listed at each age in Create-a-Sim, kept through a birthday)
+AGE_BIT_INDEX = {1: 0, 2: 1, 4: 2, 8: 3, 16: 4, 64: 3}   # (a part's lowest age bit to AGES' number; young adults the adults')
 HAIRSTYLE_TURN = (0.35, 0.6)   # (a kept outline under the first turn is the face-on one; from the second, the side one)
 OVERLAY_KINDS = ("makeup", "eyes")   # (the kinds studio/makeup.py makes: make-up, brows and beards; eye colours)
 COVERINGS_IN_GAME = True   # (Phase 6 extra: walls and floors; switched on in 8.04 after Phase 6's Sitting 1 on the
@@ -10123,7 +10127,7 @@ def _make_resources(planner, install, kind, key, target, title, body, small):
     """(resources, what make gave, record kind, word for the file name, what it is in words)."""
     from studio import accessories, furniture, makeup, recolour
     if kind == "hairstyles":   # (Phase 4b group 4: body "_sim" is _hairstyle_sim's, set by the route; or a shared recipe)
-        from studio import hairstyles
+        from studio import cc_check, dbpf_write, hairstyles
         if body.get("_sim"):
             sim, age, sex = body["_sim"]
             steps, _scores = hairstyle_steps(planner, age, sex, key, sim)
@@ -10131,7 +10135,23 @@ def _make_resources(planner, install, kind, key, target, title, body, small):
         else:
             r = _hair_recipe(body.get("recipe"))
             age, sex, steps = AGES[r["age"]], r["sex"], r["steps"]
-        res = hairstyles.make(_hair_source(planner, install), key, steps_move(planner, age, sex, steps), title, _hair_tag(steps))
+        move_for = accept = None
+        if HAIRSTYLE_AGES_IN_GAME:   # (the same steps on each other age's own head; an age the checker refuses is left out)
+            world = body.get("_world")
+
+            def move_for(bits):
+                try:
+                    return steps_move(planner, AGE_BIT_INDEX.get(bits & -bits, 3), sex, steps)
+                except (Bad, ValueError, KeyError, IndexError, TypeError) as e:
+                    raise hairstyles.HairstyleError("that age's head couldn't be read") from e
+
+            def accept(resources, copied):
+                if world is None:
+                    return False
+                world.add_copied(copied)
+                return cc_check.check(dbpf_write.package_bytes(resources), world).ok
+        res = hairstyles.make(_hair_source(planner, install), key, steps_move(planner, age, sex, steps), title, _hair_tag(steps),
+                              move_for=move_for, accept=accept)
         return res, "hairstyle", "hairstyle", "the hairstyle “%s”" % title
     if kind == "skins":   # (Phase 4b group 3: always the smaller picture format; see studio/skins.py)
         from studio import skins
@@ -10192,8 +10212,8 @@ def make_check(h, sc, body):
         return got
     planner, install, made = got
     world = _saved_sim_world(install, made.downloads)
-    if kind == "walls":
-        body["_world"] = world   # (Phase 6: the GUIDs a made wall or floor mustn't take)
+    if kind in ("walls", "skins", "hairstyles"):
+        body["_world"] = world   # (Phase 6: the GUIDs a made wall or floor mustn't take; free names, other ages' checks)
     try:
         res, rkind, _, _ = _make_resources(planner, install, kind, key, target, _make_title(body, kind), body, small)
     except (recolour.RecolourError, furniture.FurnitureError, makeup.MakeupError) + _accessory_error() as e:
@@ -10264,6 +10284,8 @@ def make_into_game(h, sc, body, shared=None):
         return {"error": "Couldn't put it in the game: hairstyles wait for their test in the game first."}
     if kind == "hairstyles" and shared is None:
         body["_sim"] = _hairstyle_sim(h, body)
+    if kind == "hairstyles" and not HAIRSTYLE_AGES_IN_GAME and (body["_sim"][1] if body.get("_sim") else AGES.get((target or {}).get("age"))) != AGES["Adult"]:
+        return {"error": "Couldn't put it in the game: hairstyles for teens, children and elders wait for their test in the game first."}
     if kind == "furniture" and not FURNITURE_IN_GAME:
         return {"error": "Couldn't put it in the game: furniture colours wait for their test in the game first."}
     if kind == "makeup" and not MAKEUP_IN_GAME:
@@ -10286,8 +10308,9 @@ def make_into_game(h, sc, body, shared=None):
         have = made.manifest()["made"]
     except dbpf_write.Refused as e:
         return {"error": str(e)}
-    world = _saved_sim_world(install, made.downloads) if shared is not None or kind in ("walls", "skins") else None
-    if kind in ("walls", "skins"):
+    ages = kind == "hairstyles" and HAIRSTYLE_AGES_IN_GAME
+    world = _saved_sim_world(install, made.downloads) if shared is not None or kind in ("walls", "skins") or ages else None
+    if kind in ("walls", "skins") or ages:
         body["_world"] = world
     base_title = title
     for attempt in range(1, (SHARED_TRIES if shared is not None else 1) + 1):
