@@ -14,6 +14,8 @@ Everything waiting here went out in 7.84 to 8.09 (17 Dec 2026).
 - Game stability names the likely file after a new kind of crash: when the game stops somewhere it never has before,
   soon after a file arrived in Downloads, that file is named as the first to check. Send this crash says only that a
   file arrived, keeping its name on your PC.
+- Copy details and Send this crash keep the names of program parts (such as steamclient.dll or a mod's .asi file),
+  which say which programs were loaded, and keep "The Sims 2" whole when a Sim or household is called Sims.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

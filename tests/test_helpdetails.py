@@ -79,6 +79,23 @@ class RedactorTests(unittest.TestCase):
         out = red().text(r"C:\Program Files (x86)\Steam\steamapps\common\The Sims 2 Legacy Collection\EP9\TSBin\Sims2EP9.exe")
         self.assertEqual(out, r"C:\Program Files (x86)\Steam\steamapps\common\The Sims 2 Legacy Collection\EP9\TSBin\Sims2EP9.exe")
 
+    def test_program_parts_kept(self):
+        """(17 Dec sitting) DLL names in a crash's "loaded alongside" list said nothing personal and are kept."""
+        out = red().text("Alongside: steamclient.dll, WININET.dll, tier0_s.dll, ld_TS2Extender.asi, "
+                         r"C:\Users\Annabel\AppData\Local\Discord\DiscordHook64.dll and cool_sofa.package")
+        for n in ("steamclient.dll", "WININET.dll", "tier0_s.dll", "ld_TS2Extender.asi", "DiscordHook64.dll"):
+            self.assertIn(n, out)
+        self.assertNotIn("Annabel", out)
+        self.assertNotIn("cool_sofa", out)
+
+    def test_the_games_title_survives_a_sim_called_sims(self):
+        """(17 Dec sitting) A household called Sims turned "The Sims 2" into "The <name 1> 2"."""
+        r = red(names={"household": ["Sims"], "Sim": ["Tom Sims"]})
+        out = r.text("The Sims 2 stopped while the Sims household and Tom Sims were on the lot; Sims 2 Tracker saw it")
+        self.assertTrue(out.startswith("The Sims 2 stopped while the <household 1> household and <Sim 1>"), out)
+        self.assertIn("Sims 2 Tracker saw it", out)
+        self.assertEqual(r.text("the sims2 folder"), "the sims2 folder")
+
     def test_odd_input(self):
         self.assertEqual(red().text(""), "")
         self.assertEqual(red().text(None), "")

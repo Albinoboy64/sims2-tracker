@@ -4,7 +4,8 @@ with anything personal swapped for numbered stand-ins.
 What goes in: the tracker's version, the Windows version, the editions found, whether Studio is on, the last error
 and recent tracker.log lines. What's hidden (owner, 12 Dec 2026): user names, folder paths, and neighbourhood, Sim and
 file names, plus anything shaped like an email address. The game's own folder and file names (Neighborhoods,
-Downloads, Sims2EP9.exe, Neighborhood.package) are kept, since they help and say nothing about the player.
+Downloads, Sims2EP9.exe, Neighborhood.package), the names of program parts (.dll and .asi files) and the game's title
+("The Sims 2", even with a Sim or household called Sims) are kept, since they help and say nothing about the player.
 
 Only reads: tracker.log (its last part) and what the caller passes in. Nothing is sent anywhere; the page shows the
 text and copies it only when the player presses Copy."""
@@ -46,6 +47,11 @@ _AFTER_FILE = "|".join("(?<=\\.%s)" % e for e in _EXT_LIST)
 PATH = re.compile(r"(?:(?<![\w])[A-Za-z]:|\\\\[^\\\s\"'<>|]+)[\\/][^\"'<>|\r\n\t]*?"
                   r"(?=[\"'<>|\r\n\t]|:\s|\s-\s|[,;)]\s|[.,;)]?$|\s{2}|\s+(?:[A-Za-z]:|\\\\)[\\/]|(?:%s)(?=\s))" % _AFTER_FILE, re.M)
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+# (17 Dec sitting) program parts: a DLL or ASI file's name says which program or mod is loaded, never anything about
+# the player, and "<file 1>.dll" hid the useful part of a crash report (steamclient, WININET, tier0_s...).
+KEEP_EXT = {"dll", "asi"}
+# (17 Dec sitting) the game's own title: a Sim or household named "Sims" turned "The Sims 2" into "The <name 1> 2".
+GAME_TITLE = re.compile(r"(?i)(?<![\w<])(?:the\s+)?sims\s*2(?![\w>])")
 FILE = re.compile(r"(?i)(?<![\w<])([^\s\\/:*?\"<>|]+\.(?:%s))(?![\w])" % FILE_EXT)
 QUOTED_FILE = re.compile(r"(?i)([\"'])([^\"'\r\n\\/]{1,200}\.(?:%s))\1" % FILE_EXT)
 
@@ -98,6 +104,8 @@ class Redactor:
         if not part or part.casefold() in KEEP_PARTS or GAME_NAME.fullmatch(part):
             return part
         stem, dot, ext = part.rpartition(".")
+        if last and dot and ext.lower() in KEEP_EXT:
+            return part
         if last and dot and re.fullmatch(r"(?i)%s" % FILE_EXT, ext):
             return self.stand_in("file", part) + "." + ext.lower()
         return self.stand_in("folder", part)
@@ -133,11 +141,17 @@ class Redactor:
         s = PATH.sub(lambda m: self.path(m.group(0)), s)
         s = QUOTED_FILE.sub(lambda m: m.group(1) + self._part(m.group(2), True) + m.group(1), s)
         s = FILE.sub(lambda m: self._part(m.group(1), True), s)
+        titles = []
+
+        def keep(m):   # the game's title is set aside while names are hidden, then put back
+            titles.append(m.group(0))
+            return "\x00%d\x00" % (len(titles) - 1)
+        s = GAME_TITLE.sub(keep, s)
         if self._name_re is not None:
             s = self._name_re.sub(lambda m: self.stand_in(self._kind.get(" ".join(m.group(0).split()).casefold(), "name"), " ".join(m.group(0).split())), s)
         for u in sorted(self.users, key=len, reverse=True):
             s = re.sub(r"(?i)(?<![\w<])%s(?![\w>])" % re.escape(u), "<user>", s)
-        return s
+        return re.sub("\x00(\\d+)\x00", lambda m: titles[int(m.group(1))], s)
 
 
 def windows_version():
