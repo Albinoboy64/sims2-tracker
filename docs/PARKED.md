@@ -292,6 +292,30 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   hip's high side has no eave, for when those shapes come. r34's furniture footprints (a double bed 2 x 3, dressers
   2 x 2 with the front row clear) wait until those kinds are made by the Lot maker.
 
+## Phase 6: after the 17 Dec sitting (research r38 to r55)
+
+- **Lot totals (r39, r47, r51, r55).** The game prices a lot as land + A + B + architecture × F (F a game-wide
+  factor). A is the furnishings, B the build-mode things that stay with the house (stairs), and A + B the Objects
+  Value. The tracker writes no SIMI, so a made lot carries its template's totals, and the bin and the move-in charge
+  use them until the lot's first save. Placing doesn't recount; saving a played lot does. A leaves out trash cans,
+  the inventory rack objects and controllers, and every empty community lot saves with A 550 (the phone booth).
+  To do: write A, B and architecture from the lot's own contents (r47 and r17 prices). Shipped lots' A is often far
+  from their contents (r51), so test against the game's own recount, not the shipped files.
+- **Missing objects on a lot (r45).** A lot's definition list (`objt`) names every definition its objects use, by
+  GUID and name, so the tracker could warn before a lot goes in: check each GUID against the installed packs and
+  Downloads and name the ones that aren't there. The game drops them on load and says nothing.
+- **Lots shared with custom content (r46).** The game's own Sims2Pack lists every part the lot uses (wall and floor
+  patterns, roof, terrain paints, fences, objects) and packs the ones with a package file as extra files. Save as a
+  Sims2Pack could do the same for made walls, floors, tables and decor on a made lot.
+- **Sims2Pack CRC (r50).** The game reads and writes back each file's `Crc` but never checks it, and it isn't an MD5
+  of the file or its parts. Nothing to change while the tracker's own packs load; noted in case a later pack check
+  needs it.
+- **Shed roofs (r53).** When the Lot maker offers a shed roof (style 1), its high side needs roof walls as well as
+  its two ends (the game's roof tool writes them there), on the roof's level, as `gable_ends` does for gables.
+- **Made decor (17 Dec sitting).** Each made decor wears its own ground shadow (one soft oval, 8-bit alpha, d33f3f3).
+  Made decor on a table: check in the game that its base sits on the top (the sitting saw it "partly sunk", most
+  likely the old shadow's blobs).
+
 ## Small tidy-ups
 
 None waiting.
