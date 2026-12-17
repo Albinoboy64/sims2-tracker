@@ -132,9 +132,12 @@ def objt_bytes(t):
 
 
 # ---------------------------------------------------------------- one placed object's records
-def read_state(d, version):
-    """Where things are in a state record (see the module's notes), or Bad: {"data", "nf", "attrs": [(at, n)],
-    "temps", "frames": [{"at", "lead", "ids_at", "defi_at"}], "marker"}."""
+def read_states(d, version):
+    """Every way a state record reads (see the module's notes), first start first, or Bad: [{"data", "nf", "attrs":
+    [(at, n)], "temps", "frames": [{"at", "lead", "ids_at", "defi_at"}], "marker"}]. The thread's start is found by
+    trying each until the frames fit exactly, and more than one can: 152 of the shipped lots' 82,709 records read two
+    ways (the first is theirs), and a copy's new ids can make a wrong one fit too (17 Dec). So a thing is offered only
+    if its records read one way, and the checker takes a copy if any reading of it is right."""
     try:
         o = 104 + (4 if version > 214 else 0)
         attrs = []
@@ -154,6 +157,7 @@ def read_state(d, version):
             if (m - thread) % 2 == 0:
                 break
             m += 1
+        found = []
         for head in range(64):
             q = thread + 2 * head
             if q + 8 > m:
@@ -174,11 +178,18 @@ def read_state(d, version):
                 r = end + 6
             else:
                 if r + 8 <= m and struct.unpack_from("<I", d, r)[0] == 3 and r + 8 + 4 * struct.unpack_from("<I", d, r + 4)[0] == m:
-                    return {"data": data, "nf": nf, "attrs": attrs, "temps": temps, "frames": frames, "marker": m,
-                            "ends_at": r + 8, "ends": struct.unpack_from("<I", d, r + 4)[0]}
+                    found.append({"data": data, "nf": nf, "attrs": attrs, "temps": temps, "frames": frames, "marker": m,
+                                  "ends_at": r + 8, "ends": struct.unpack_from("<I", d, r + 4)[0]})
+        if found:
+            return found
     except struct.error:
         pass
     raise Bad("its state isn't one the tracker knows")
+
+
+def read_state(d, version):
+    """The first reading of a state record (read_states), as the shipped lots' records read: Bad if none."""
+    return read_states(d, version)[0]
 
 
 def _frame_ids(d, fr):
@@ -319,10 +330,13 @@ def offers(parts, multi=False):
             continue
         t, d = got
         try:
-            st = read_state(d, om["version"])
+            sts = read_states(d, om["version"])
         except Bad:
             broken.add(oid)
             continue
+        if len(sts) > 1:   # (a record that reads two ways: which ids to change in a copy isn't sure, so not offered)
+            broken.add(oid)
+        st = sts[0]
         states[oid] = (d, st, t)
         lead = (_h(d, len(d) - 2) if t == T_XMTO else field(d, st, F_LEAD)) or oid
         sets.setdefault(lead, []).append(oid)
@@ -664,8 +678,9 @@ def strip_things(got, src):
                 raise bad("a part isn't where its record says")
         if lead != i and (k[0] != T_XMTO or field(d, st, F_DIRECTION) != field(states[lead][1], read_state(states[lead][1], mine["version"]), F_DIRECTION)):
             raise bad("a part isn't as its lead")
-        if any(fr["lead"] not in {0} | group or _h(d, fr["defi_at"]) not in {pair[j] for j in group}
-               or any(v not in {0} | group for v in _frame_ids(d, fr)) for fr in st["frames"]) or any(v not in group for v in _ends(d, st)):
+        own = {pair[j] for j in group}   # (any reading: a copy's new ids can make a wrong one fit as well, read_states)
+        if not any(all(fr["lead"] in {0} | group and _h(d, fr["defi_at"]) in own and all(v in {0} | group for v in _frame_ids(d, fr))
+                       for fr in r["frames"]) and all(v in group for v in _ends(d, r)) for r in read_states(d, mine["version"])):
             raise bad("one's thread names something outside it")
         y, x, lv = struct.unpack_from("<ffi", d, 80)
         if x % 1 != 0.5 or y % 1 != 0.5 or not 1 <= lv <= cells["levels"]:

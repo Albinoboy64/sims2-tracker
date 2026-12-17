@@ -36,9 +36,26 @@ def obj_record(model, x, y, z=0.0, q=(0.0, 0.0, 0.0, 1.0)):
             + struct.pack("<III", 0, 0, 0) + place + struct.pack("<I", 0) + struct.pack("<10I", 0, 0, 1, 0, 0, 0, 0, 0, 0, 0) + place)
 
 
-def state(oid, lead, x, y, defi, direction=2, walls=0, room=0, level=0, version=173, xmto=False, frame_lead=None, extra=(), ends=()):
+# (the Base game's cheap fridge's thread in cx_00000011, object 2: 22 shorts before its two frames; the object's id at
+# 52, 60, 62, 70, 78 and 80 and its definition at 68 and 88. Copied in as object 13, it reads two ways: 17 Dec)
+FRIDGE_THREAD = bytes.fromhex(
+    "2f02d92c00000300000000009001900102000000040000000000000023010200ffff03000000000000000000020000000000000002000010"
+    "010000000200020000000000b000020018010000000102000200010000000000b0000300000000000000")
+
+
+def fridge_thread(oid, defi):
+    b = bytearray(FRIDGE_THREAD)
+    for at in (52, 60, 62, 70, 78, 80):
+        struct.pack_into("<h", b, at, oid)
+    for at in (68, 88):
+        struct.pack_into("<h", b, at, defi)
+    return bytes(b)
+
+
+def state(oid, lead, x, y, defi, direction=2, walls=0, room=0, level=0, version=173, xmto=False, frame_lead=None, extra=(), ends=(),
+          thread=None):
     """A state record: header, no attributes, temps, the data fields, a thread of one frame (the object's own code),
-    then the ids after the frames (ends)."""
+    then the ids after the frames (ends); or `thread` as it is (from its first short to its ends)."""
     nf = lt.fields_of(version)
     data = [0] * nf
     data[lt.F_DIRECTION], data[lt.F_ID], data[lt.F_LEAD], data[lt.F_WALLS], data[lt.F_ROOM], data[lt.F_SLOT] = direction, oid, lead, walls, room, -1
@@ -46,8 +63,10 @@ def state(oid, lead, x, y, defi, direction=2, walls=0, room=0, level=0, version=
         data[k] = v
     head = bytes(64) + bytes(16) + struct.pack("<ffihfih", y, x, level + 1, 1, 0.0, -1, 0) + (bytes(4) if version > 214 else b"")
     fl = oid if frame_lead is None else frame_lead
-    frame = struct.pack("<hhhHhh", fl, 0x2007, 6, 1, oid, oid) + struct.pack("<h", 0) + struct.pack("<hhh", 0, 0, defi)
-    thread = bytes(22) + struct.pack("<hhhh", 1, 0, 0, 0) + frame + struct.pack("<II", 3, len(ends)) + struct.pack("<%dI" % len(ends), *ends)
+    frame = struct.pack("<hhhHhh", fl, 0x2007, 6, 1, oid, oid) + struct.pack("<h", 2) + struct.pack("<hhh", 0, 0, defi)   # (an argument of 0
+    # would let the thread also read as no frames at all, two ways: lotthings.read_states)
+    if thread is None:
+        thread = bytes(22) + struct.pack("<hhhh", 1, 0, 0, 0) + frame + struct.pack("<II", 3, len(ends)) + struct.pack("<%dI" % len(ends), *ends)
     rec = head + struct.pack("<hh", 0, 0) + bytes(16) + struct.pack("<%dh" % nf, *data) + bytes(16) + thread + struct.pack("<h", -101) + struct.pack("<hI", 0, 0)
     if xmto:
         rec += struct.pack("<6ih", 0, 1, 0, 0, 1, 0, lead)
@@ -345,6 +364,26 @@ class Checked(unittest.TestCase):
             place(lot, multi_lot(), [{"lead": 50, "x": 14, "y": 13, "direction": 2}])
         with self.assertRaisesRegex(lt.Bad, "isn't one"):
             place(lot, multi_lot(), [{"lead": 50, "x": 12, "y": 13, "direction": 4}], multi=False)
+
+    def test_a_copy_whose_thread_reads_two_ways(self):
+        """(17 Dec) The game's cheap fridge's thread, copied in as object 13, also reads from an earlier start, with
+        frames naming -1 and 4096: the checker takes the copy, as one reading of it is right. A source record that reads
+        two ways isn't offered at all (which ids to change wouldn't be sure)."""
+        T = lambda d: (lt.T_XOBJ, d)
+        src = with_objects(template(173), 173, [(40, 1, T(state(40, 40, 22.5, 22.5, 1, 0, thread=fridge_thread(40, 1))),
+                                                 obj_record(b"fridgecheap", 22.5, 22.5), (22, 22)),
+                                                (13, 1, T(state(13, 13, 23.5, 22.5, 1, 0, thread=fridge_thread(13, 1))),
+                                                 obj_record(b"fridgecheap", 23.5, 22.5), (23, 22))], [(0x22222222, 1, b"Fridge")])
+        self.assertEqual([len(lt.read_states(state(i, i, 0, 0, 1, thread=fridge_thread(i, 1)), 173)) for i in (40, 13)], [1, 2])
+        self.assertEqual(sorted(lt.offers(src)), [40], "the one that reads two ways isn't offered")
+        lot, tsrc = room_lot()
+        out = place(lot, src, [{"lead": 40, "x": x, "y": y, "direction": 0} for x, y in ((12, 12), (13, 12), (14, 12), (15, 12), (12, 13), (13, 13))])
+        d = next(r[4] for r in out if r[0] == lt.T_XOBJ and r[2] == 13)
+        first, second = lt.read_states(d, 171)
+        self.assertEqual([lt._frame_ids(d, fr) for fr in first["frames"]], [(-1, 3), (4096, 1)], "the wrong reading comes first")
+        self.assertEqual({lt._frame_ids(d, fr) for fr in second["frames"]}, {(13, 13)})
+        rep = cc_check.check_lot(dbpf_write.package_bytes(out), tsrc)
+        self.assertTrue(rep.ok, rep.problems)
 
     def test_a_window_off_its_wall_is_refused(self):
         lot, src = room_lot()
