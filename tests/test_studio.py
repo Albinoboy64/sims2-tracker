@@ -1918,6 +1918,16 @@ class SceneFiles(TempCase):
         self.assertEqual(studio.lot_reach(fenced(bamboo), recs, walk_over={bamboo}), {"judged": True, "shut": []}, "stepped over")
         self.assertEqual(studio.lot_reach(fenced(steel), recs, walk_over={bamboo})["shut"], [["on the ground floor", ["Fridge cheap"], 1]], "a fence Sims can't cross")
         self.assertEqual(studio.lot_reach(fenced(bamboo), recs)["shut"], [["on the ground floor", ["Fridge cheap"], 1]], "no walk-over fences given")
+
+        class Game:   # (r63: Downloads' fences count as the game's do, and a GUID in both goes by Downloads' entry)
+            install = object()
+
+        class View:
+            cc_cat = {"walkover": {0x1234: True, 0x5678: False, bamboo: False}}
+        with mock.patch.object(studio, "walk_over_fences", return_value={bamboo, steel}):
+            self.assertEqual(studio._walk_over_with_downloads(Game(), View()), {0x1234, steel})
+            self.assertEqual(studio._walk_over_with_downloads(Game(), Game()), {bamboo, steel}, "no Downloads entries")
+        self.assertEqual(studio._walk_over_with_downloads(View(), View()), {0x1234}, "no game: Downloads' only")
         self.assertEqual(studio.lot_reach(Package("", dbpf_write.package_bytes([arr(1, W + 1, H + 1, "f", heights)])), recs),
                          {"judged": False, "why": "its room map doesn't read"})
 
@@ -2092,6 +2102,12 @@ class SceneFiles(TempCase):
         def xml(**kv):
             return ("<cGZPropertySetString>" + "".join('<AnyString key="%s" type="0x0b8bea18">%s</AnyString>' % kv_ for kv_ in kv.items())
                     + "</cGZPropertySetString>").encode()
+
+        def binary_set(*items):   # (magic, u16 version, u32 count, then each: type, key, value)
+            out = b"\xe0\x50\xe7\xcb" + struct.pack("<HI", 2, len(items))
+            for key, typ, v in items:
+                out += struct.pack("<2I", typ, len(key)) + key.encode() + (bytes([v]) if typ == 0xCBA908E1 else struct.pack("<I", v))
+            return out
         dl = os.path.join(self.tmp, "game", "Downloads")
         game = package(os.path.join(self.tmp, "game", "objects01.package"), [(face3d.T_SHPE, 1, 1, named("sofaclub_shpe"), False)])
         obj = package(os.path.join(dl, "lamp.package"), [
@@ -2104,7 +2120,9 @@ class SceneFiles(TempCase):
             (0xCCA8E925, 0x1C050000, 1, xml(guid="305419896", material="##0x1c050000!floor_mymarble", type="floor"), False),
             (0xCCA8E925, 0x1C050000, 2, xml(guid="12", material="wall_mystripes", type="wall"), False),
             (0xACA8EA06, 0x1C050000, 3, xml(guid="77", type="roof", texturetop="##0x1c050000!roof-myslate"), False),
-            (0x2CB230B8, 0x1C050000, 4, xml(guid="78", post="mypost", rail="##0x1c050000!myrail", diagrail="mydiag"), False),
+            (0x2CB230B8, 0x1C050000, 4, xml(guid="78", post="mypost", rail="##0x1c050000!myrail", diagrail="mydiag", maywalkover="1"), False),
+            (0x2CB230B8, 0x1C050000, 7, binary_set(("guid", 0xEB61E4F7, 80), ("maywalkover", 0xCBA908E1, 1)), False),   # (r63: binary,
+            (0x2CB230B8, 0x1C050000, 8, binary_set(("guid", 0xEB61E4F7, 81)), False),   # as SimPE clones are; no key: blocks)
             (0xCCA8E925, 0x1C050000, 5, xml(guid="not a number", material="floor_x"), False),
             (0xCCA8E925, 0x1C050000, 6, xml(guid="79", material="bad name!"), False)])
         clothes = package(os.path.join(dl, "dress.package"), [(face3d.T_TXTR, 0x1C050000, 1, named("dress_txtr"), False)])
@@ -2145,7 +2163,7 @@ class SceneFiles(TempCase):
         self.assertEqual(view._obj_res("gmdc", "other_gmdc"), b"game:other_gmdc")
         self.assertEqual((view._tid("ob", "mylamp_shade"), view._tid("ob", "sofaclub")), ("cob-mylamp_shade", "ob-sofaclub"))
         self.assertEqual(view.cc_cat, {"floormats": {"12345678": "floor_mymarble", "c": "wall_mystripes"}, "roofs": {77: "roof-myslate"},
-                                       "fences": {78: ("mypost", "myrail", "mydiag")}})
+                                       "fences": {78: ("mypost", "myrail", "mydiag")}, "walkover": {78: True, 80: True, 81: False}})
         self.assertIs(studio._cache(view), studio._cache(pl))   # (the Studio's lists are the planner's own)
         self.assertIs(studio.lot_planner(pl), view)   # (once per reading of the install)
         with mock.patch.object(studio, "_lot_catalogue", return_value={"_roofs": {1: "roof-manor", 77: "x"}, "_fences": {2: ("p", "r", "d")}}):

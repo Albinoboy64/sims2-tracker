@@ -1629,8 +1629,9 @@ def _lot_catalogue(planner):
 
 def walk_over_fences(planner):
     """The catalogue GUIDs of the game's fences Sims step over (maywalkover 1: flowerbed edges, short brick walls, the
-    Great Divide room dividers; 23 of the Legacy Collection's 188, 17 Dec 2026), read once. Downloads' fences aren't
-    read, so a lot fenced in one is judged as if Sims can't cross it."""
+    Great Divide room dividers; 24 of the Legacy Collection's 188, 17 Dec 2026), read once. Research r63: the game
+    gives a fence's walls "blocks" = maywalkover != 1 from this entry alone (the lot file keeps no copy), for its own
+    fences and Downloads' alike; lot_health adds Downloads' (_cc_cat's "walkover"), theirs first."""
     _models = _cache(planner)
     if "_walkover" not in _models:
         from dbpf import Package
@@ -1646,6 +1647,14 @@ def walk_over_fences(planner):
                 continue
         _models["_walkover"] = got
     return _models["_walkover"]
+
+
+def _walk_over_with_downloads(planner, view):
+    """The fences Sims step over, the game's (walk_over_fences, where the planner has the game) and Downloads' (a
+    lot_planner view's): a GUID in both goes by Downloads' entry, as the game loads Downloads last (r63)."""
+    got = set(walk_over_fences(planner)) if getattr(planner, "install", None) is not None else set()
+    cc = _cc_cat(view).get("walkover", {})
+    return (got - set(cc)) | {g for g, w in cc.items() if w}
 
 
 def fence_models(planner):
@@ -1767,9 +1776,9 @@ def _hood_downloads(hood_dir):
 
 
 def _cc_cat(planner):
-    """Downloads' floors and walls ({GUID in hex: material}), roofs and fences (as the game's tables), for a
-    lot_planner view; empty ones for the planner itself."""
-    return getattr(planner, "cc_cat", None) or {"floormats": {}, "roofs": {}, "fences": {}}
+    """Downloads' floors and walls ({GUID in hex: material}), roofs and fences (as the game's tables), and whether
+    Sims may step over each fence ({GUID: True or False}), for a lot_planner view; empty ones for the planner itself."""
+    return getattr(planner, "cc_cat", None) or {"floormats": {}, "roofs": {}, "fences": {}, "walkover": {}}
 
 
 def lot_planner(planner, downloads=None):
@@ -1798,7 +1807,7 @@ def lot_planner(planner, downloads=None):
             return got[1] or planner
         kinds = {face3d.T_CRES: "cres", face3d.T_SHPE: "shpe", face3d.T_GMND: "gmnd", face3d.T_GMDC: "gmdc", face3d.T_TXMT: "txmt",
                  face3d.T_TXTR: "txtr", face3d.T_LIFO: "txtr"}
-        parts, cat, found = {v: {} for v in kinds.values()}, {"floormats": {}, "roofs": {}, "fences": {}}, 0
+        parts, cat, found = {v: {} for v in kinds.values()}, {"floormats": {}, "roofs": {}, "fences": {}, "walkover": {}}, 0
         wanted = {face3d.T_OBJD, face3d.T_MMAT, *LOT_CC_CATALOGUE}
         for p in idx["pkgs"][idx.get("cc_from", len(idx["pkgs"])):]:
             try:
@@ -1822,6 +1831,7 @@ def lot_planner(planner, downloads=None):
                             if not gid.isdigit():
                                 continue
                             if t == LOT_FENCES:
+                                cat["walkover"].setdefault(int(gid), kv.get("maywalkover", "") == "1")   # (r63: missing is 0)
                                 if re.fullmatch(r"[A-Za-z0-9_]+", face3d.bare(kv.get("rail", ""))):
                                     cat["fences"].setdefault(int(gid), tuple(face3d.bare(kv.get(k, "")) for k in ("post", "rail", "diagrail")))
                             elif kv.get("type", "").lower() == "roof":
@@ -2431,9 +2441,9 @@ def lot_health(planner, hood_dir, crash_paths=None, walk_over=None):
     import stability
     from dbpf import Package
     prefix = os.path.basename(os.path.normpath(hood_dir))
-    if walk_over is None:
-        walk_over = walk_over_fences(planner) if getattr(planner, "install", None) is not None else set()
     view = lot_planner(planner, _hood_downloads(hood_dir))
+    if walk_over is None:
+        walk_over = _walk_over_with_downloads(planner, view)
     known, mats_known = set(), set()   # (every model the game or Downloads has, by its resource names, and their materials)
     for kind in ("cres", "shpe"):
         for n in view._objects().get(kind, {}):
