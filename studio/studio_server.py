@@ -2198,9 +2198,12 @@ LOT_CHECK_CRASHES = 200   # (newest crash reports read)
 #   which errs towards reachable.
 # "Route - Step Over" helpers are left out: the engine puts one on a thing Sims may walk over (a garden spotlight),
 # within its own tile, and it joins no rooms (r21, settled 16 Dec).
-# The walk starts at the arrival point ("Portal - Pedestrian") and the ground floor's room 0. Pools and elevators
-# (and a portal with no step under it) aren't followed, so a lot with them and a shut room isn't judged; with none
-# shut it is, since a crossing not followed can only make rooms look shut. Only rooms with a floor laid
+# The walk starts at the arrival point ("Portal - Pedestrian") and the ground floor's room 0. Elevators (no shipped
+# lot has one) and a live portal with no step under it aren't followed, so a lot with them and a shut room isn't
+# judged; with none shut it is, since a crossing not followed can only make rooms look shut. A pool's water is its own
+# room on level -1 (r65), and level -1 is only ever a pool's: its rooms aren't said (a pool with no ladder traps Sims,
+# which isn't this check's business), so ladders and diving boards needn't be followed. A lot file with no records at
+# all is an empty lot (r65: F001 Lot 1, N002 Lot 32's "188 Road to Nowhere"): nothing shut. Only rooms with a floor laid
 # in most of their tiles count (planters and fenced beds have none), and only things Sims use (LOT_REACH_NO_USE
 # leaves out decor, plants, lights, chimneys, windows and doors, and sectional sofas and booths, which r21 leaves
 # out), nor rooms under 2 tiles. On the Legacy copy's 142 shipped lots (16 Dec 2026), as written: none has a shut room
@@ -2210,10 +2213,13 @@ LOT_CHECK_CRASHES = 200   # (newest crash reports read)
 # In the game (17 Dec) Lot 22 had no upstairs kitchen: its fridge and counter were leftover records (lot_leftovers),
 # now left out. Lot 42's sandpit is edged with Flowerbed "Malabar" Natural Bamboo Fence, which the catalogue says Sims
 # may walk over (walk_over_fences): with those joined, none of the 276 lots has a shut room said.
+# With pools judged and empty lots read as empty (r65), and E001 Lot 130's leftover stair top and wall masks left
+# out, all 276 are judged and 2 have a room said, both true: no stairs reach the second floor of N001 Lot 82 (a tower
+# room with one dining chair) or N002 Lot 31 (a trash can).
 LOT_REACH_NO_USE = re.compile(r"staircase|stair|window|door|arch|chimney|plant|shrub|flower|tree|bush|hedge|lighting|lamp|light|"
                               r"fence|column|painting|picture|poster|mirror|sculpture|statue|rug|curtain|blind|deco|vase|clock|"
-                              r"wall|roof|counterisland|sofasectional|booth")
-LOT_REACH_UNSURE = re.compile(r".*(elevator|poolladder|pooldiving|poolslide|pooljump)")
+                              r"wall|roof|counterisland|sofasectional|booth|chinamask")
+LOT_REACH_UNSURE = re.compile(r".*elevator")
 LOT_OBJT_NAME = re.compile(rb"([ -~]{3,80})_objt")
 LOT_STEP, LOT_RISE = 0.25, 0.1875
 
@@ -2313,8 +2319,11 @@ def lot_reach(pkg, recs, named=None, walk_over=()):
     """{"judged": True, "shut": [[where ("on the first floor"), [up to 8 thing labels], how many]]} for the rooms with things Sims use that they can't walk
     to; {"judged": False, "why"} where the lot has crossings this doesn't follow or its maps don't read. recs: the
     lot's placed things as (model, objt name, (x, y, z), (qx, qy, qz, qw)); named: those of them a shut room's things
-    are taken from (all of recs if None: lot_health leaves out lot_leftovers); walk_over: the GUIDs of fences Sims
-    step over (walk_over_fences), whose pieces join the rooms either side."""
+    are taken from (all of recs if None: lot_health leaves out lot_leftovers), and only their stair tops leave a lot
+    unjudged; walk_over: the GUIDs of fences Sims step over (walk_over_fences), whose pieces join the rooms either side."""
+    if not pkg.entries:   # (an empty lot: its file holds nothing, as the game's own empty templates)
+        return {"judged": True, "shut": []}
+    live = set(recs if named is None else named)
     R, L, T = _lot_rooms(pkg), lot_levels(pkg), lot_tiles(pkg)
     if not R or not L or not T:
         return {"judged": False, "why": "its room map doesn't read"}
@@ -2375,17 +2384,18 @@ def lot_reach(pkg, recs, named=None, walk_over=()):
             near = set().union(*(tile_rooms(lv, tx + a, ty + b) for a in (-1, 0, 1) for b in (-1, 0, 1)))
             up = set().union(*(tile_rooms(lv + 1, tx + a, ty + b) for a in range(-5, 6) for b in range(-5, 6)))
             join(lv, near, lv + 1, up)   # (room 0 too: stacked spiral stairs pass through an open floor, E001's Lot 147)
-        elif LOT_REACH_UNSURE.match(model):
+        elif LOT_REACH_UNSURE.match(model) and (model, objt, (x, y, z), q) in live:
             unsure.append(model)
-    pieces = [(x, y, z, objt) for model, objt, (x, y, z), q in recs if model.startswith("staircasemodular")]
-    steps = [(x, y, z, o.endswith("End")) for x, y, z, o in pieces if not o.endswith("Portal - A") and "Stub" not in o and "Cutout" not in o]
+    pieces = [(x, y, z, objt, r in live) for r in recs for model, objt, (x, y, z), q in [r] if model.startswith("staircasemodular")]
+    steps = [(x, y, z, o.endswith("End")) for x, y, z, o, _ in pieces if not o.endswith("Portal - A") and "Stub" not in o and "Cutout" not in o]
     at = lambda s, x, y, z: abs(s[0] - x) < 0.05 and abs(s[1] - y) < 0.05 and abs(s[2] - z) < 0.05
-    for x, y, z, o in pieces:
+    for x, y, z, o, used in pieces:
         if not o.endswith("Portal - A"):
             continue
         below = [s for s in steps if abs(s[2] - (z - LOT_RISE)) < 0.05 and abs(math.hypot(s[0] - x, s[1] - y) - LOT_STEP) < 0.05]
-        if not below:
-            unsure.append("stairs")
+        if not below:   # (a leftover top with no steps, E001 Lot 130's, isn't stairs at all: r65)
+            if used:
+                unsure.append("stairs")
             continue
         cur = below[0]
         dx, dy = round((x - cur[0]) / LOT_STEP), round((y - cur[1]) / LOT_STEP)
@@ -2419,13 +2429,15 @@ def lot_reach(pkg, recs, named=None, walk_over=()):
         if LOT_OBJ_SKIP.match(model) or LOT_REACH_NO_USE.match(model) or x == 0 and y == 0:   # (0, 0: held, not placed)
             continue
         lv = level_at(x, y, z)
+        if lv == 0:   # (level -1: a pool's water, r65)
+            continue
         for r in tile_rooms(lv, tile(x), tile(y)):
             k = (lv, r)
             if r and k not in seen and floored.get(k, 0) * 2 > size.get(k, 1) and size.get(k, 0) >= 8:   # (2 tiles: a nook
                 # walled in by diagonal windows holds a podium used from beside it, N002's Lot 61)
                 shut.setdefault(k, [z, []])[1].append(_words(model)[:40] or model[:40])
     if shut and unsure:   # (a crossing not followed can only leave rooms looking shut: with none shut, it's still judged)
-        return {"judged": False, "why": "it has %s the check doesn't follow yet" % ("a pool or a lift" if any(u != "stairs" for u in unsure) else "stairs")}
+        return {"judged": False, "why": "it has %s the check doesn't follow yet" % ("a lift" if any(u != "stairs" for u in unsure) else "stairs")}
     out = {}
     for k, (z, names) in sorted(shut.items()):
         out.setdefault(_floor_word(z), []).extend(names)

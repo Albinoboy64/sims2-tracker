@@ -1891,10 +1891,25 @@ class SceneFiles(TempCase):
         # (the hall, room 4, joined to the front room through an arch marker)
         recs += [("circularsocialdistancemarker", "Connected Arch - 1 Tile Marker", (3.5, 1.5, 0.0), up), ("deskcheap", "", (4.5, 2.5, 0.0), up)]
         self.assertEqual(studio.lot_reach(lot(), recs), {"judged": True, "shut": [["on the ground floor", ["Fridge cheap"], 1]]})
-        ladder = [("poolladder", "", (0.5, 4.5, 0.0), up)]
-        self.assertEqual(studio.lot_reach(lot(), recs + ladder)["judged"], False)
+        ladder = [("elevatormodern", "", (0.5, 4.5, 0.0), up)]
+        self.assertEqual(studio.lot_reach(lot(), recs + ladder), {"judged": False, "why": "it has a lift the check doesn't follow yet"})
         no_fridge = [r for r in recs if r[0] != "fridgecheap"]
-        self.assertEqual(studio.lot_reach(lot(), no_fridge + ladder), {"judged": True, "shut": []}, "nothing shut: judged even with a pool")
+        self.assertEqual(studio.lot_reach(lot(), no_fridge + ladder), {"judged": True, "shut": []}, "nothing shut: judged even with a lift")
+        # (r65: a pool needn't be followed, as its water, level -1, isn't said; a leftover stair top with no steps isn't
+        # stairs; a lot file with no records is an empty lot)
+        pool = [("poolladder", "", (7.5, 1.5, -3.0), up), ("pooldivingboard", "", (8.5, 1.5, -3.0), up), ("floatietoy", "", (7.5, 2.5, -3.0), up)]
+        water = [5 if lv == 0 and x in (7, 8) and y in (1, 2) else r for (lv, x, y), r in
+                 zip(((lv, x, y) for lv in range(DEP) for x in range(W) for y in range(H) for _ in range(4)), rooms)]
+        pooled = Package("", dbpf_write.package_bytes([arr(0, W, H, "H", [1 if r else 0 for r in water]), arr(1, W + 1, H + 1, "f", heights),
+                                                       arr(9, W, H, "H", water)]))
+        self.assertEqual(studio.lot_reach(pooled, no_fridge + pool), {"judged": True, "shut": []}, "a pool's water, with its own room, isn't said")
+        top = ("staircasemodulardecknorailingtop", "Stair Modular - Deck - Portal - A", (8.75, 4.5, 2.8125), up)
+        self.assertEqual(studio.lot_reach(lot(), recs + [top], recs)["shut"], [["on the ground floor", ["Fridge cheap"], 1]], "a leftover top")
+        self.assertEqual(studio.lot_reach(lot(), recs + [top])["why"], "it has stairs the check doesn't follow yet", "a live one")
+        empty = bytearray(dbpf_write.package_bytes([arr(9, W, H, "H", rooms)]))
+        struct.pack_into("<I", empty, 36, 0)   # (no records, as the game's empty lot templates: index count 0)
+        self.assertEqual(Package("", bytes(empty)).entries, [])
+        self.assertEqual(studio.lot_reach(Package("", bytes(empty)), recs), {"judged": True, "shut": []}, "an empty lot")
         # (a door in the kitchen's tile facing 270, -x: the hall; the hall faces back through it as well)
         self.assertEqual(studio.lot_reach(lot(), recs + [("doorvalue", "", (7.5, 1.5, 0.0), (0, 0, -0.7071068, 0.7071068))]),
                          {"judged": True, "shut": []}, "a door from the kitchen")
