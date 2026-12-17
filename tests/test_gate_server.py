@@ -116,7 +116,8 @@ class GateServer(ServerCase):
         tex = (gamegate.T_TXTR, 0x1C050000, 1, 0, txtr_bytes("t_txtr", 2048, 2048, 8, levels_for(8, 2048)))
         with open(os.path.join(downloads, "new.package"), "wb") as f:
             f.write(pkgwrite.package_bytes([tex]))
-        with mock.patch.object(server.face3d, "install_for", return_value=root):
+        with mock.patch.object(server.face3d, "install_for", return_value=root), \
+                mock.patch.object(self.app, "game_open", return_value=False):   # (not the real PC's game, which may be running)
             code, got = self.call("GET", f"/api/memorypeak?instance={self.inst}&since=1")
         self.assertEqual(code, 200)
         self.assertEqual(got["since"]["count"], 1)
