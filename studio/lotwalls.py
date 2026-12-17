@@ -45,7 +45,14 @@ T_ROOF = 0xAB9406AA
 GRAPHS_ROOMS = (5, 6, 7)          # placement, load-bearing, light: each with its room map
 ROOM_MAP = {5: 9, 6: 0xA, 7: 0xB}
 GRAPHS_PLAIN = (0x18, 0x16)       # every wall; graph 7's walls (the game rebuilds it from 7 if it's missing)
-GRAPHS_EMPTY = (8, 0x13, 0x17, 0x19, 0x1A, 0x1C, 0x1F)   # the template's other graphs, those it has: kept empty, but
+GRAPHS_EMPTY = (8, 0x13, 0x17, 0x19, 0x1A, 0x1C, 0x1F)
+# (17 Dec, Sitting 3: a gable's two ends were open) the game fills a gable's ends with roof walls: type 3, "blank" on
+# both sides, on the roof's level, in graphs 5, 7 and 0x18 after the ordinary walls and in graph 0x17 on their own,
+# numbered from 0 (its own roof tool, and 115 gables in the played Legacy neighbourhoods)
+ROOF_WALL_TYPE = 3
+ROOF_WALL_PATTERN = "blank"
+GRAPHS_ROOF = (5, 7, 0x18)
+ROOF_WALLS = 0x17   # the template's other graphs, those it has: kept empty, but
 # saying the lot's levels as the rest do (17 Dec: every game lot and template has one count in all its graphs, r52)
 LAYER = 4
 WALLS_MAP, FLOORS_MAP = 0xD, 0xE
@@ -90,6 +97,26 @@ def read_roofs(raw):
     if not size or len(raw) != 76 + size * n:
         raise Bad("the game's lot template isn't one the tracker knows")
     return {"head": raw[:68], "version": ver, "rows": [raw[76 + size * i:76 + size * (i + 1)] for i in range(n)]}
+
+
+def gable_ends(roofs):
+    """The unit walls ((x, y), (x, y), level) along the two ends of each gable in roofs [((xa, ya), (xb, yb), shape,
+    storey)], on the roof's level (storey + 1), lower corner first, each once. Which two sides are its ends, as the
+    game's roofs have them (115 gables in the played Legacy neighbourhoods, and r16 Q2's ridges): a gable's ridge runs
+    along its longer side, along x when square, so its ends are the x sides unless it's deeper in y; a tall gable's
+    ridge runs across its longer side, so its ends are the y sides unless it's deeper in y. Hipped roofs have none."""
+    out = []
+    for (xa, ya), (xb, yb), shape, lev in roofs:
+        if shape not in ("gable", "tall"):
+            continue
+        x0, x1, y0, y1 = min(xa, xb), max(xa, xb), min(ya, yb), max(ya, yb)
+        deeper = y1 - y0 > x1 - x0
+        if (shape == "gable") != deeper:     # (the x sides: a gable not deeper in y, a tall gable deeper in y)
+            segs = [((x, y), (x, y + 1)) for x in (x0, x1) for y in range(y0, y1)]
+        else:
+            segs = [((x, y), (x + 1, y)) for y in (y0, y1) for x in range(x0, x1)]
+        out += [(a, b, lev + 1) for a, b in segs if (a, b, lev + 1) not in out]
+    return out
 
 
 def roofs_bytes(head, roofs, guid):
@@ -206,6 +233,16 @@ def read_layer(raw):
     if k < 0 or len(raw) != o + 4 + 12 * k:
         raise Bad("the game's lot template isn't one the tracker knows")
     return {"frame": fr, "rows": [struct.unpack_from("<iIHH", raw, o + 4 + 12 * i) for i in range(k)]}
+
+
+def roof_walls_graph(ends):
+    """Graph 0x17's nodes, walls and next ids for these roof walls: only them, numbered from 0, no rooms (as the game
+    writes it after its roof tool)."""
+    corners = sorted({(lev, x, y) for a, b, lev in ends for x, y in (a, b)})
+    nid = {p: k for k, p in enumerate(corners)}
+    return {"nodes": [(nid[p], float(p[1]), float(p[2]), p[0]) for p in corners], "rooms": [0],
+            "walls": [(k, nid[(lev,) + a], 0, nid[(lev,) + b], 0) for k, (a, b, lev) in enumerate(ends)],
+            "next": (len(corners), len(ends))}
 
 
 def layer_bytes(lay):
@@ -442,6 +479,14 @@ def built_lot(parts, name, description, walls, floors, roofs=(), roof=0):
     nodes = [(node_id[p], float(p[1]), float(p[2]), p[0]) for p in corners]
     ids = list(range(1, len(walls) + 1))
     sides = [(side_room(rooms[lev], w_, h_, a, b, True), side_room(rooms[lev], w_, h_, a, b, False)) for a, b, _, _, lev in walls]
+    ordinary = {(min(a, b), max(a, b), lev) for a, b, _, _, lev in walls}
+    ends = [e for e in gable_ends(roofs) if e not in ordinary]   # (where a wall stands already, it's the end)
+    extra = sorted({(lev, x, y) for a, b, lev in ends for x, y in (a, b)} - set(corners))
+    node_id.update({p: len(corners) + k + 1 for k, p in enumerate(extra)})
+    end_nodes = [(node_id[p], float(p[1]), float(p[2]), p[0]) for p in extra]
+    end_ids = list(range(len(walls) + 1, len(walls) + len(ends) + 1))
+    end_sides = [(side_room(rooms[lev], w_, h_, a, b, True), side_room(rooms[lev], w_, h_, a, b, False)) if lev < storeys else (0, 0)
+                 for a, b, lev in ends]
     room_ids = sorted({0} | {r for rm in rooms for col in rm for r in col})
     for gi in GRAPHS_ROOMS + GRAPHS_PLAIN:
         k = keys.get((T_GRAPH, lots.GROUP, gi))
@@ -455,7 +500,11 @@ def built_lot(parts, name, description, walls, floors, roofs=(), roof=0):
         g["rooms"] = room_ids if own else [0]
         g["walls"] = [(wid, node_id[(x[4],) + x[0]], s[0] if own else 0, node_id[(x[4],) + x[1]], s[1] if own else 0)
                       for wid, x, s in zip(ids, walls, sides)]
-        g["next"] = (len(nodes) + 1, len(walls) + 1)
+        if gi in GRAPHS_ROOF and ends:
+            g["nodes"] = nodes + end_nodes
+            g["walls"] += [(wid, node_id[(lev,) + a], s[0] if own else 0, node_id[(lev,) + b], s[1] if own else 0)
+                           for wid, (a, b, lev), s in zip(end_ids, ends, end_sides)]
+        g["next"] = (len(g["nodes"]) + 1, len(g["walls"]) + 1)
         head = list(struct.unpack("<6i", g["head"]))
         if head[2] != 0 or head[5] != 1:
             raise Bad("the game's lot template isn't one the tracker knows")
@@ -472,7 +521,11 @@ def built_lot(parts, name, description, walls, floors, roofs=(), roof=0):
             raise Bad("the game's lot template isn't one the tracker knows")
         head[5] = 1 + storeys
         g["head"] = struct.pack("<6i", *head)
+        if gi == ROOF_WALLS and ends:
+            g.update(roof_walls_graph(ends))
         res[k] = graph_bytes(g)
+    if ends and not keys.get((T_GRAPH, lots.GROUP, ROOF_WALLS)):
+        raise Bad("the game's lot template isn't one the tracker knows")
     for gi, ai in ROOM_MAP.items():
         a = arrays[ai]
         for lev, rm in enumerate(rooms):
@@ -491,8 +544,11 @@ def built_lot(parts, name, description, walls, floors, roofs=(), roof=0):
     for _, _, r, l, _ in walls:
         for g in (r, l):
             pat.setdefault(g, len(pat))
-    lay["rows"] = [(wid, WALL_TYPE, pat[r], pat[l]) for wid, (_, _, r, l, _) in zip(ids, walls)]
-    uses = {}
+    if ends:
+        pat[ROOF_WALL_PATTERN] = len(pat)
+    lay["rows"] = [(wid, WALL_TYPE, pat[r], pat[l]) for wid, (_, _, r, l, _) in zip(ids, walls)] \
+        + [(wid, ROOF_WALL_TYPE, pat[ROOF_WALL_PATTERN], pat[ROOF_WALL_PATTERN]) for wid in end_ids]
+    uses = {ROOF_WALL_PATTERN: 2 * len(ends)} if ends else {}
     for _, _, r, l, _ in walls:
         uses[r] = uses.get(r, 0) + 1
         uses[l] = uses.get(l, 0) + 1
@@ -573,13 +629,14 @@ def check_built(got, src):
     if mine != raise_world(theirs, w, h, storeys):
         raise Bad("the world record doesn't have the ceiling level")
     mine, theirs = one(T_ROOF, 0)
-    roofs = 0
+    roofs, roof_list = 0, []
     if mine != theirs:   # (stage 3b: none, or every row as roofs_bytes writes them over the template's empty record)
         rf, rt = read_roofs(mine), read_roofs(theirs)
         if rt["rows"] or rf["head"] != rt["head"] or rf["version"] != ROOF_VERSION \
                 or not 0 < len(rf["rows"]) <= ROOF_MOST:
             raise Bad("the roofs aren't ones the tracker writes")
         cats, covers = dict(ROOF_SHAPES.values()), set()
+        shapes = {style: shape for shape, (style, _) in ROOF_SHAPES.items()}
         for k_, row in enumerate(rf["rows"], 1):
             rid, xa, ya, la, xb, yb, lb, style, guid, pitch, cat = struct.unpack("<iffiffiiIfi", row)
             if rid != k_ or la != lb or not 1 <= la <= storeys or cats.get(style, -1) != cat or pitch != ROOF_PITCH \
@@ -587,6 +644,7 @@ def check_built(got, src):
                     or not area or not (area[0] <= xa and xb <= area[2] and area[1] <= ya and yb <= area[3]):
                 raise Bad("a roof isn't one the tracker writes")
             covers.add(guid)
+            roof_list.append(((int(xa), int(ya)), (int(xb), int(yb)), shapes[style], la - 1))
         if len(covers) != 1:
             raise Bad("the roofs have more than one covering")
         roofs = len(rf["rows"])
@@ -599,41 +657,64 @@ def check_built(got, src):
         if (g["frame"], g["head"]) != (t["frame"], struct.pack("<6i", *th)) or t["nodes"] or t["walls"]:
             raise Bad("a wall graph isn't the template's with the ceiling level")
         graphs[gi] = g
+    empty = {}
     for gi in GRAPHS_EMPTY:
         if not any(x[0] == T_GRAPH and x[2] == gi for x in src):
             continue
         mine, theirs = one(T_GRAPH, gi)
         t = read_graph(theirs)
+        if t["nodes"] or t["walls"]:
+            raise Bad("a wall graph isn't the template's with the ceiling level")
         th = list(struct.unpack("<6i", t["head"]))
         th[5] += storeys
-        if mine != graph_bytes({**t, "head": struct.pack("<6i", *th)}) or t["nodes"] or t["walls"]:
-            raise Bad("a wall graph isn't the template's with the ceiling level")
+        empty[gi] = (mine, {**t, "head": struct.pack("<6i", *th)})
+    mine, theirs = one(T_LAYER, LAYER)
+    lay = read_layer(mine)
+    if lay["frame"] != read_layer(theirs)["frame"] or read_layer(theirs)["rows"]:
+        raise Bad("the wall layer isn't the template's")
+    kinds = {r[0]: r[1] for r in lay["rows"]}
+    if len(kinds) != len(lay["rows"]) or set(kinds.values()) - {WALL_TYPE, ROOF_WALL_TYPE}:
+        raise Bad("the wall layer doesn't list each wall once as an ordinary wall or a roof wall")
     base = graphs[5]
     nodes = {n[0]: n for n in base["nodes"]}
     if len(nodes) != len(base["nodes"]):
         raise Bad("two wall corners have one id")
-    edges, seen = [], set()
+    edges, ends, seen = [], [], set()
     for wid, na, ra, nb, rb in base["walls"]:
         if na not in nodes or nb not in nodes:
             raise Bad("a wall ends at a corner that isn't there")
         (_, xa, ya, la), (_, xb, yb, lb) = nodes[na], nodes[nb]
-        if la != lb or not 0 <= la < storeys or any(v != int(v) for v in (xa, ya, xb, yb)) or abs(xb - xa) + abs(yb - ya) != 1:
+        end = kinds.get(wid) == ROOF_WALL_TYPE
+        if la != lb or not 0 <= la < storeys + end or any(v != int(v) for v in (xa, ya, xb, yb)) or abs(xb - xa) + abs(yb - ya) != 1:
             raise Bad("a wall isn't one whole tile long on one of the lot's storeys")
         a_, b_ = (int(xa), int(ya)), (int(xb), int(yb))
         if not area or not all(area[0] <= p[0] <= area[2] and area[1] <= p[1] <= area[3] for p in (a_, b_)):
             raise Bad("a wall is too near the lot's edge")
         key = (min(a_, b_), max(a_, b_), la)
-        if key in seen or wid in {e[0] for e in edges}:
+        if key in seen or wid in {e[0] for e in edges + ends}:
             raise Bad("two walls share a place or an id")
         seen.add(key)
-        edges.append((wid, a_, b_, ra, rb, la))
-    if base["next"][0] <= max(nodes, default=0) or base["next"][1] <= max((e[0] for e in edges), default=0):
+        (ends if end else edges).append((wid, a_, b_, ra, rb, la))
+    ordinary = {(min(a, b), max(a, b), lev) for _, a, b, _, _, lev in edges}
+    want = [e for e in gable_ends(roof_list) if e not in ordinary]
+    if sorted((min(a, b), max(a, b), lev) for _, a, b, _, _, lev in ends) != sorted(want):
+        raise Bad("the roof walls aren't the ends of the gables")
+    if base["next"][0] <= max(nodes, default=0) or base["next"][1] <= max((e[0] for e in edges + ends), default=0):
         raise Bad("a wall graph's next ids are taken")
+    end_ids = {e[0] for e in ends}
+    plain_nodes = {e for x in base["walls"] if x[0] not in end_ids for e in (x[1], x[3])}
     block = {(min(a[0], b[0]), min(a[1], b[1]), a[0] == b[0], lev) for _, a, b, _, _, lev in edges}
+    by_id = {e[0]: e for e in edges + ends}
     for gi, g in graphs.items():
         own = gi in GRAPHS_ROOMS
-        if g["nodes"] != base["nodes"] or g["next"] != base["next"] or \
-                [(x[0], x[1], x[3]) for x in g["walls"]] != [(x[0], x[1], x[3]) for x in base["walls"]]:
+        if gi in GRAPHS_ROOF:
+            same = g["nodes"] == base["nodes"] and g["next"] == base["next"] \
+                and [(x[0], x[1], x[3]) for x in g["walls"]] == [(x[0], x[1], x[3]) for x in base["walls"]]
+        else:   # (graphs 6 and 0x16 don't take the roof walls, nor the corners only they use)
+            same = g["nodes"] == [n for n in base["nodes"] if n[0] in plain_nodes] \
+                and [(x[0], x[1], x[3]) for x in g["walls"]] == [(x[0], x[1], x[3]) for x in base["walls"] if x[0] not in end_ids] \
+                and g["next"][0] > max(plain_nodes, default=0) and g["next"][1] > max((e[0] for e in edges), default=0)
+        if not same:
             raise Bad("the wall graphs don't hold the same walls")
         if not own and (g["rooms"] != [0] or any(x[2] or x[4] for x in g["walls"])):
             raise Bad("a wall graph without rooms has some")
@@ -663,15 +744,18 @@ def check_built(got, src):
                 rooms.append(room)
             if sorted(ids | {0}) != sorted(g["rooms"]):
                 raise Bad("a wall graph's rooms aren't the ones on the lot")
-            for (wid, a_, b_, _, _, lev), x in zip(edges, g["walls"]):
-                if (x[2], x[4]) != (side_room(rooms[lev], w, h, a_, b_, True), side_room(rooms[lev], w, h, a_, b_, False)):
+            for x in g["walls"]:
+                _, a_, b_, _, _, lev = by_id[x[0]]
+                sides = (side_room(rooms[lev], w, h, a_, b_, True), side_room(rooms[lev], w, h, a_, b_, False)) if lev < storeys else (0, 0)
+                if (x[2], x[4]) != sides:
                     raise Bad("a wall's rooms aren't the ones either side of it")
-    mine, theirs = one(T_LAYER, LAYER)
-    lay = read_layer(mine)
-    if lay["frame"] != read_layer(theirs)["frame"] or read_layer(theirs)["rows"]:
-        raise Bad("the wall layer isn't the template's")
-    if sorted(r[0] for r in lay["rows"]) != sorted(e[0] for e in edges) or any(r[1] != WALL_TYPE for r in lay["rows"]):
-        raise Bad("the wall layer doesn't list each wall once as an ordinary wall")
+    for gi, (mine, t) in empty.items():   # (0x17 holds the roof walls on their own, numbered from 0)
+        if gi == ROOF_WALLS and ends:
+            t = {**t, **roof_walls_graph([(min(a, b), max(a, b), lev) for _, a, b, _, _, lev in ends])}
+        if mine != graph_bytes(t):
+            raise Bad("a wall graph isn't the template's with the ceiling level")
+    if sorted(kinds) != sorted(by_id) or any(kinds[e[0]] != WALL_TYPE for e in edges):
+        raise Bad("the wall layer doesn't list each wall once as an ordinary wall or a roof wall")
     hexname = lambda s: len(s) == 8 and all(c in "0123456789abcdef" for c in s) and s != "00000000"
     mine, theirs = one(T_SMAP, WALLS_MAP)
     wm, wt = read_smap(mine), read_smap(theirs)
@@ -682,8 +766,11 @@ def check_built(got, src):
         for p in r[2:]:
             if p != NO_PATTERN:
                 uses[p] = uses.get(p, 0) + 1
-    if sorted((i, c) for _, i, c in wm["rows"]) != sorted(uses.items()) or not all(hexname(n) for n, _, _ in wm["rows"]) \
-            or len({n for n, _, _ in wm["rows"]}) != len(wm["rows"]):
+    blank = {i for n, i, _ in wm["rows"] if n == ROOF_WALL_PATTERN}
+    if sorted((i, c) for _, i, c in wm["rows"]) != sorted(uses.items()) \
+            or not all(hexname(n) or n == ROOF_WALL_PATTERN and ends for n, _, _ in wm["rows"]) \
+            or len({n for n, _, _ in wm["rows"]}) != len(wm["rows"]) \
+            or any((r[1] == ROOF_WALL_TYPE) != (r[2] in blank) or (r[1] == ROOF_WALL_TYPE) != (r[3] in blank) for r in lay["rows"]):
         raise Bad("the wall patterns aren't named as the game names them")
     mine, theirs = one(T_SMAP, FLOORS_MAP)
     fm, ft = read_smap(mine), read_smap(theirs)

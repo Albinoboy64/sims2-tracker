@@ -607,10 +607,63 @@ class LotBuilt(unittest.TestCase):
             graphs = {i: struct.unpack("<6i", lw.read_graph(b)["head"])[5] for (t, i), b in res.items() if t == lw.T_GRAPH}
             self.assertEqual(sorted(graphs), [5, 6, 7, 8, 0x13, 0x16, 0x17, 0x18])
             self.assertEqual(set(graphs.values()), {top + 1})
-            for i in (8, 0x13, 0x17):   # (still empty: only the head changes)
+            for i in (8, 0x13) + ((0x17,) if roofs[0][2] == "hipped" else ()):   # (still empty: only the head changes)
                 g = lw.read_graph(res[(lw.T_GRAPH, i)])
                 self.assertEqual((g["nodes"], g["walls"], g["rooms"]), ([], [], [0]))
             self.assertTrue(cc_check.check_lot(w.package_bytes(lot["resources"]), self.parts).ok)
+
+    def test_a_gables_ends_are_walled(self):
+        """(17 Dec, Sitting 3: the gables' ends were open) each gable's two ends get roof walls as the game's own roof
+        tool writes them: type 3, "blank" both sides, on the roof's level, in graphs 5, 7 and 0x18 after the ordinary
+        walls and on their own in 0x17 numbered from 0, not in 6 or 0x16. Which sides, from 115 gables in the played
+        Legacy neighbourhoods: a gable wider in x (or square) has its ends on the x sides, one deeper in y on the y
+        sides; a tall gable the other way round. A hipped roof has none, and nor does an end where a wall stands."""
+        lw = self.lw
+        self.assertEqual(lw.gable_ends([((12, 11), (16, 13), "gable", 0)]),
+                         [((12, 11), (12, 12), 1), ((12, 12), (12, 13), 1), ((16, 11), (16, 12), 1), ((16, 12), (16, 13), 1)])
+        self.assertEqual(lw.gable_ends([((12, 11), (14, 15), "gable", 0)]),
+                         [((12, 11), (13, 11), 1), ((13, 11), (14, 11), 1), ((12, 15), (13, 15), 1), ((13, 15), (14, 15), 1)])
+        self.assertEqual(lw.gable_ends([((12, 11), (14, 13), "gable", 1)])[0], ((12, 11), (12, 12), 2))       # (square: x sides)
+        self.assertEqual(lw.gable_ends([((12, 11), (16, 13), "tall", 0)])[0], ((12, 11), (13, 11), 1))       # (tall: y sides)
+        self.assertEqual(lw.gable_ends([((12, 11), (14, 15), "tall", 0)])[0], ((12, 11), (12, 12), 1))
+        self.assertEqual(lw.gable_ends([((12, 11), (14, 13), "tall", 0)])[0], ((12, 11), (13, 11), 1))       # (square: y sides)
+        self.assertEqual(lw.gable_ends([((12, 11), (16, 13), "hipped", 0)]), [])
+        roofs = [((12, 12), (16, 16), "gable"), ((16, 12), (20, 16), "hipped")]   # (over two_rooms' two rooms)
+        lot = lw.built_lot(self.parts, "Gables", "", self.walls, self.floors, roofs, 0x0CDCC049)
+        res = {(r[0], r[2]): r[4] for r in lot["resources"]}
+        n_plain = len(self.walls)
+        lay = lw.read_layer(res[(lw.T_LAYER, 4)])["rows"]
+        ends = [r for r in lay if r[1] == 3]
+        wm = {i: nm for nm, i, _ in lw.read_smap(res[(lw.T_SMAP, 13)])["rows"]}
+        self.assertEqual(len(ends), 8)                                  # (4 a side, on x 12 and 16, level 1)
+        self.assertEqual({(wm[r[2]], wm[r[3]]) for r in ends}, {("blank", "blank")})
+        self.assertEqual([r[0] for r in ends], list(range(n_plain + 1, n_plain + 9)))
+        g5 = lw.read_graph(res[(lw.T_GRAPH, 5)])
+        nodes = {x[0]: x for x in g5["nodes"]}
+        got = sorted(((nodes[x[1]][1], nodes[x[1]][2]), (nodes[x[3]][1], nodes[x[3]][2]), nodes[x[1]][3], x[2], x[4])
+                     for x in g5["walls"] if x[0] > n_plain)
+        self.assertEqual(got, sorted(((float(x), float(y)), (float(x), float(y + 1)), 1, 0, 0) for x in (12, 16) for y in range(12, 16)))
+        for i in (7, 0x18):
+            self.assertEqual(len(lw.read_graph(res[(lw.T_GRAPH, i)])["walls"]), n_plain + 8)
+        for i in (6, 0x16):
+            g = lw.read_graph(res[(lw.T_GRAPH, i)])
+            self.assertEqual((len(g["walls"]), max(x[0] for x in g["nodes"]) < min(x[0] for x in g5["nodes"] if x[3] == 1)), (n_plain, True))
+        g17 = lw.read_graph(res[(lw.T_GRAPH, 0x17)])
+        self.assertEqual(([x[0] for x in g17["walls"]], g17["next"], g17["rooms"]), (list(range(8)), (10, 8), [0]))
+        self.assertTrue(cc_check.check_lot(w.package_bytes(lot["resources"]), self.parts).ok)
+        # (the checker: a gable with its ends left open, and a roof wall where no gable ends, are both refused)
+        bad = dict(res)
+        ly = lw.read_layer(res[(lw.T_LAYER, 4)])
+        bad[(lw.T_LAYER, 4)] = lw.layer_bytes({**ly, "rows": [(r[0], 1, r[2], r[3]) if r[1] == 3 else r for r in ly["rows"]]})
+        hipped = lw.built_lot(self.parts, "Hipped", "", self.walls, self.floors, [((12, 12), (16, 16), "hipped"), ((16, 12), (20, 16), "hipped")], 0x0CDCC049)
+        hres = {(r[0], r[2]): r[4] for r in hipped["resources"]}
+        mixed = {**res, (lw.T_ROOF, 0): hres[(lw.T_ROOF, 0)]}
+        for what, got_, why in (("ends as ordinary walls", bad, "a wall isn't one whole tile long on one of the lot's storeys"),
+                                ("ends under a hipped roof", mixed, "roof walls aren't the ends of the gables")):
+            with self.subTest(what):
+                rep = cc_check.check_lot(w.package_bytes([r[:4] + (got_[(r[0], r[2])],) for r in lot["resources"]]), self.parts)
+                self.assertFalse(rep.ok)
+                self.assertIn(why, " ".join(str(x) for x in rep.problems))
 
     def test_an_upper_storey(self):
         """(stage 3, r16 Q4) a storey above: level 1's walls in the same graphs, its rooms numbered on from the ground
