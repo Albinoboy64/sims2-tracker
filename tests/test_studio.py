@@ -4604,6 +4604,24 @@ class StudioRoutes(TempCase):
             roomy = self.req("POST", "/api/studio/lots/scan", dict(ask, scale=2.0))[1]
             self.assertEqual(roomy["across"], [8, 6], "(r26) at 2 tiles a metre")
 
+    def test_lot_view_roof_shape(self):
+        """(r33) a made roof as the game draws its own: eaves 0.5 m out on every side, their edge 0.225 m under the
+        walls' top, and the ridge half the span plus the eave above that (a 6 x 8 gable on 3 m walls: ridge at 6.275);
+        gable ends filled up to the roof; a hipped roof's ridge ends in by half the span."""
+        faces = studio.roof_faces(0, 8, 0, 6, 3.0, "gable")
+        pts = [p for c, f in faces if c for p in f]
+        self.assertEqual((min(p[0] for p in pts), max(p[0] for p in pts), min(p[1] for p in pts), max(p[1] for p in pts)), (-0.5, 8.5, -0.5, 6.5))
+        self.assertAlmostEqual(min(p[2] for p in pts), 2.775)
+        self.assertAlmostEqual(max(p[2] for p in pts), 6.275)
+        ends = [f for c, f in faces if not c]
+        self.assertEqual(len(ends), 2)
+        self.assertEqual(sorted({round(p[2], 3) for p in ends[0]}), [3.0, 3.275, 6.275], "the gable's wall reaches the roof over the wall line")
+        self.assertTrue(all(p[0] == 0 for p in ends[0]) and all(p[0] == 8 for p in ends[1]))
+        hip = [f for c, f in studio.roof_faces(0, 8, 0, 6, 3.0, "hipped") if c]
+        self.assertEqual(sorted({p[0] for f in hip for p in f if abs(p[2] - 6.275) < 1e-9}), [3.0, 5.0], "the ridge's ends, in by half the span")
+        turned = studio.roof_faces(0, 6, 0, 8, 3.0, "gable")
+        self.assertAlmostEqual(max(p[2] for c, f in turned for p in f), 6.275, msg="ridge along the longer side either way")
+
     def test_lot_maker_planread_route(self):
         """(r26, r28) a floor plan picture's room labels, read by Windows' text reading (stood in for here) and deleted
         after; refused plainly for anything that isn't a picture, and for anything the page never sends."""
@@ -4913,18 +4931,18 @@ class StudioRoutes(TempCase):
         self.assertEqual(sorted(gable), ["lm-gable", "t-slate"])
         roof, wall, pts = gable["t-slate"]
         self.assertEqual((roof, wall), (1, None))
-        top = [p for p in pts if abs(p[2] - 5.0) < 1e-6]                 # (ceiling 3 m, half of 4 tiles up)
+        top = [p for p in pts if abs(p[2] - 5.275) < 1e-5]               # (r33: eaves 0.225 under the 3 m ceiling, then half of 4 tiles + 0.5 up)
         self.assertEqual({p[0] for p in top}, {14.0})                       # (the ridge along y, the longer side)
-        self.assertEqual(round(min(p[2] for p in pts), 2), 2.6)            # (the eaves a little past and below the walls)
+        self.assertEqual(round(min(p[2] for p in pts), 3), 2.775)          # (the eaves 0.5 past the walls, 0.225 below their top)
         self.assertEqual(gable["lm-gable"][:2], (None, 1))
         self.assertEqual({p[1] for p in gable["lm-gable"][2]}, {11.0, 17.0})   # (its ends on the short walls)
         hipped = drawn([((16, 11), (19, 17), "hipped")])
         self.assertEqual(sorted(hipped), ["t-slate"])
-        self.assertEqual(max(p[2] for p in hipped["t-slate"][2]), 4.5)
+        self.assertAlmostEqual(max(p[2] for p in hipped["t-slate"][2]), 4.775, places=5)
         tall = drawn([((12, 11), (16, 17), "tall")])
-        self.assertEqual(max(p[2] for p in tall["t-slate"][2]), 6.0)      # (its ridge across the short way: half of 6 up)
+        self.assertAlmostEqual(max(p[2] for p in tall["t-slate"][2]), 6.275, places=5)   # (its ridge across the short way: half of 6 up)
         upper = drawn([((12, 11), (16, 17), "gable", 1)])
-        self.assertEqual(max(p[2] for p in upper["t-slate"][2]), 8.0)     # (on top of the storey above: 6 m, then 2)
+        self.assertAlmostEqual(max(p[2] for p in upper["t-slate"][2]), 8.275, places=5)   # (on top of the storey above: 6 m, then 2.275)
 
     def test_lot_walls_drawn_on_their_own_sides(self):
         """(Phase 6) a wall's first pattern is drawn on the side its first room is, (dy, -dx), as the game's own lots have

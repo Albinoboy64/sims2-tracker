@@ -18,6 +18,8 @@ Everything waiting here went out in 7.84 to 8.08 (17 Dec 2026).
   rooms round them, so the plan lines up on the grid by itself. Room size (Snug, Like the game or Roomy) also
   applies to room scans and real buildings, and the Lot maker says which lot a plan fits. Room checks point out
   doorways, fittings and rooms too tight for Sims to use, from the game's own houses.
+- Show in 3D draws roofs the way the game does: eaves reach half a metre past the walls, and the ridge sits as
+  high as the game's.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

@@ -11463,15 +11463,17 @@ def _lot_ground(parts, w, d):
             if any(z[(x + i) * (d + 1) + y + j] != usual for i in (0, 1) for j in (0, 1))]
 
 
-LOT_VIEW_EAVE = 0.4       # (metres a made roof's eaves reach past its walls in the Lot maker's view: the game adds its own when it draws)
-LOT_VIEW_SLOPE = 1.0      # (rise a metre across: pitch 0.5 drawn as 45 degrees, to be compared in the sitting)
+LOT_VIEW_EAVE = 0.5       # (metres a made roof's eaves reach past its walls, every side: r33, from 600 of the game's own roofs)
+LOT_VIEW_SLOPE = 1.0      # (rise a metre across: twice the pitch, so the Lot maker's 0.5 is 45 degrees, r33)
+LOT_VIEW_EAVE_DROP = 0.225   # (the eaves' edge sits this far below the walls' top, so the roof clears the walls by 0.275 m, r33)
 
 
 def _ridge_x_faces(x0, x1, y0, y1, base, hipped):
     """A roof's faces with its ridge along x (see roof_faces)."""
     e, k = LOT_VIEW_EAVE, LOT_VIEW_SLOPE
     d = y1 - y0
-    ym, top, low = (y0 + y1) / 2, base + k * d / 2, base - e * k
+    low = base - LOT_VIEW_EAVE_DROP                            # (r33: the eaves' edge, under the walls' top)
+    ym, top, over = (y0 + y1) / 2, low + k * (d / 2 + e), low + k * e   # (the ridge; the roof where it passes over the walls)
     ex0, ex1, ey0, ey1 = x0 - e, x1 + e, y0 - e, y1 + e
     if hipped:
         r0, r1 = x0 + d / 2, x1 - d / 2                       # (the ridge's ends: a square roof comes to a point)
@@ -11483,15 +11485,17 @@ def _ridge_x_faces(x0, x1, y0, y1, base, hipped):
                 (True, [(ex1, ey0, low), (ex1, ey1, low), (r1, ym, top)])]
     return [(True, [(ex0, ey0, low), (ex1, ey0, low), (ex1, ym, top), (ex0, ym, top)]),
             (True, [(ex1, ey1, low), (ex0, ey1, low), (ex0, ym, top), (ex1, ym, top)]),
-            (False, [(x0, y0, base), (x0, y1, base), (x0, ym, top)]),
-            (False, [(x1, y1, base), (x1, y0, base), (x1, ym, top)])]
+            (False, [(x0, y0, base), (x0, y1, base), (x0, y1, over), (x0, ym, top), (x0, y0, over)]),   # (the gable ends, walls up to the roof)
+            (False, [(x1, y1, base), (x1, y0, base), (x1, y0, over), (x1, ym, top), (x1, y1, over)])]
 
 
 def roof_faces(x0, x1, y0, y1, base, shape):
     """The faces of a made roof over tiles x0-x1, y0-y1 (the lot's own metres), its eaves at the walls' top (base):
     [(covered, [(x, y, z), ...])], covered False for a gable's end. As r16 Q2 has the game build them: a gable's
     ridge along the longer side, a tall gable's along the shorter (both along x when square), a hipped roof's ridge
-    along the longer side with its ends sloped too. The eaves reach LOT_VIEW_EAVE past the walls."""
+    along the longer side with its ends sloped too. The eaves reach LOT_VIEW_EAVE past the walls on every side, their
+    edge LOT_VIEW_EAVE_DROP below the walls' top, and the ridge is half the span plus the eave above that edge at
+    LOT_VIEW_SLOPE (r33: exact for the game's own roofs). A shed's high side, when sheds come, has no eave."""
     w, d = x1 - x0, y1 - y0
     along_x = w <= d if shape == "tall" else w >= d   # (r16 S8: a 6 x 10 gable's ridge along the 10, a tall one's along the 6)
     if along_x:

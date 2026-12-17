@@ -1272,9 +1272,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   Roofs come in three shapes (gable either way, and hipped), all in one
   covering, as the game keeps them. Show in 3D draws the lot in
   your game's own walls, floors and roof; it needs the game's 3D files read first,
-  which takes a few minutes the first time. Its roofs are drawn by the tracker, so
-  their slope and eaves may differ a little from the game's, and so do they when
-  Use in a scene makes the lot a scene's set. The walk check
+  which takes a few minutes the first time. Its roofs are drawn by the tracker to the
+  game's own measures (eaves, slope and ridge height), in Use in a scene too; the
+  sitting checks them against the game. The walk check
   counts the Lot maker's own doors; stairs still go in with the game's Build mode.
   Doors, windows and things come from your game's own ready-made lots, only those
   on one tile, and only from lots no newer than the lot being made. They wait for
