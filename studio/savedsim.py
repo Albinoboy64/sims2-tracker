@@ -618,7 +618,7 @@ def made_tone_parts(planner, guid, cache):
 # ---------------------------------------------------------------- the whole Sim
 def file_stem(name, sha256=None):
     """The package's file name (without ".package"): "Sims 2 Tracker <name> <tag>", letters, digits and spaces only.
-    (17 Dec sitting, research r49) The game keeps a Sim Bin picture per file name (Thumbnails\CASThumbnails.package,
+    (17 Dec sitting, research r49) The game keeps a Sim Bin picture per file name (Thumbnails\\CASThumbnails.package,
     never touched by the tracker), so a Sim put in again under an old name showed the old picture: the tag, the first
     six characters of the file's SHA-256, gives each different Sim a name the game hasn't drawn before."""
     clean = re.sub(r"[^A-Za-z0-9 ]+", " ", name or "")
