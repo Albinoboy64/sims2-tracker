@@ -280,6 +280,15 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   size, stay refused. Behind `LEFTOVER_SIZES_IN_GAME` (off), applied in `_lot_parts`. Next sitting: draw a wall 2, 1
   and 0 tiles from a side edge of a placed made lot in Build mode (which the game allows); put a Lot maker room at
   the new edges of a 3 x 3 home lot and open it; place one lot of each of the four sizes and open it.
+- **Rooms on uneven ground (later feature; plan chat, 17 Dec, from r33).** The game never has an ordinary wall with
+  ends at different ground heights (20,148 of 20,148 in its own lots), and ground-floor tiles are flat, so rooms go
+  only on flat ground for now. Two ways, from TS2Anthropometry\notes\r33_roofs_and_sloped_lots.md: level the
+  ground under a room (level-0 corners under it and its walls to one height, the highest; levels above +3.0 each;
+  the lot's edge corners left alone), for rises up to the limit the 17 Dec sitting's step 30c finds; or a
+  foundation (type-23 walls on level 0, level 1 over the footprint at the highest ground + 0.75, its quarters
+  marked in array 0x14, house on level 1, roof on level 2; Sims need steps, added in the game). A shed's or half
+  hip's high side has no eave, for when those shapes come. r34's furniture footprints (a double bed 2 x 3, dressers
+  2 x 2 with the front row clear) wait until those kinds are made by the Lot maker.
 
 ## Small tidy-ups
 
