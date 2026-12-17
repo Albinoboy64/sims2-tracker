@@ -4085,6 +4085,40 @@ class StudioRoutes(TempCase):
             self.assertEqual(sorted(os.listdir(os.path.join(game, "LotCatalog"))), ["cx_00000001.package"])
             self.assertEqual(self.req("GET", "/api/studio/lots/start.json?hood=x")[1]["made"], [])
 
+    def test_lot_maker_leftover_sizes(self):
+        """(r25) A community template saved from a played lot (its bin mark, pictures and imposter left in) is offered,
+        without those parts, only once LEFTOVER_SIZES_IN_GAME is on; one whose street strip is the wrong size never is."""
+        import test_lots as tl
+        from studio import dbpf_write, lots
+        game = os.path.join(self.data, "left game")
+        install = os.path.join(self.data, "left install")
+        os.makedirs(os.path.join(game, "Downloads"))
+        os.makedirs(os.path.join(game, "LotCatalog"))
+        folder = os.path.join(install, "EP1", "TSData", "Res", "LotTemplates")
+        os.makedirs(folder)
+        imposter = (lots.T_CRES, tl.G, 0xFFFB4CD4, 0, b"\x01\x00cResource" + bytes(20) + b"N004_Lot4!imposter_cres" + bytes(30))
+        left = [(lots.T_BINMARK, tl.G, 0, 0, lots.BINMARK), (lots.T_PICTURE, tl.G, lots.PICTURES[0], 0, b"x"), imposter]
+        with open(os.path.join(folder, "CommunityLotTemplate40x30.package"), "wb") as f:
+            f.write(dbpf_write.package_bytes(tl.built_template() + left))
+        with open(os.path.join(folder, "CommunityLotTemplate50x50.package"), "wb") as f:     # (no street strip of its size)
+            f.write(dbpf_write.package_bytes(tl.template(5, 5) + left))
+        made = dbpf_write.MadeFolder(os.path.join(game, "Downloads"), os.path.join(self.data, "g8"), lambda: False)
+        ask = {"hood": "x", "kind": "community", "width": 40, "depth": 30, "name": "Maple Square", "description": ""}
+        with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, install, made)), \
+                mock.patch.object(studio, "_game_running", lambda: False):
+            self.assertFalse(studio.LEFTOVER_SIZES_IN_GAME)
+            self.assertEqual(self.req("GET", "/api/studio/lots/start.json?hood=x")[1]["sizes"], [])
+            self.assertIn("isn't one the tracker knows", self.req("POST", "/api/studio/lots/check", ask)[1]["error"])
+            with mock.patch.object(studio, "LEFTOVER_SIZES_IN_GAME", True):
+                self.assertEqual(self.req("GET", "/api/studio/lots/start.json?hood=x")[1]["sizes"], [{"kind": "community", "width": 40, "depth": 30}])
+                got = self.req("POST", "/api/studio/lots/check", ask)[1]
+                self.assertTrue(got["ok"], got)
+                self.assertEqual(self.req("POST", "/api/studio/lots/put", ask)[1], {"ok": True, "file": "cx_00000001.package"})
+                with open(os.path.join(game, "LotCatalog", "cx_00000001.package"), "rb") as f:
+                    self.assertNotIn(b"N004_Lot4!", f.read(), "the played lot's imposter left out")
+                self.assertEqual(self.req("POST", "/api/studio/lots/undo", {"hood": "x", "file": "cx_00000001.package"})[1], {"ok": True})
+            self.assertEqual(os.listdir(os.path.join(game, "LotCatalog")), [])
+
     def test_a_family_and_their_home(self):
         """(Phase 6 extra) A family and their home: refused until Put in the lot bin is switched on; then the lot in the
         lot bin and each photo Sim in SavedSims, each recorded; all or nothing when one can't go in; Undo takes them
@@ -4286,7 +4320,7 @@ class StudioRoutes(TempCase):
             self.assertTrue(got["ok"], got)
             self.assertEqual(got["kinds"]["BUILT"], 18)
             self.assertEqual(self.req("POST", "/api/studio/lots/preview", dict(ask, room=None))[1]["room"], [])
-            self.assertIn("no flat ground for a 21 × 4 room", self.req("POST", "/api/studio/lots/check", dict(ask, room=dict(ask["room"], width=21)))[1]["error"])
+            self.assertIn("no flat ground for a 28 × 4 room", self.req("POST", "/api/studio/lots/check", dict(ask, room=dict(ask["room"], width=28)))[1]["error"])
             self.assertIn("isn't in your game's catalogue", self.req("POST", "/api/studio/lots/check", dict(ask, room=dict(ask["room"], wall="2cc64250")))[1]["error"])
             for bad in ({"width": 1}, {"width": 41}, {"depth": "4"}, {"wall": "2CD905D3"}, {"floor": "acc12d0"}, {"more": 1}):
                 self.assertEqual(self.req("POST", "/api/studio/lots/check", dict(ask, room=dict(ask["room"], **bad)))[0], 400, bad)
@@ -4541,9 +4575,10 @@ class StudioRoutes(TempCase):
         with mock.patch.object(studio, "_lot_place", lambda h, sc, hood: ("game", "install", None, {})), \
                 mock.patch.object(studio, "_lot_sizes", lambda temps: tb.SIZES):
             got = self.req("POST", "/api/studio/lots/building", ask)[1]
-            self.assertEqual((got["template"], got["roof"], got["storeys"]), ([30, 30], "gable", 1), got)
+            self.assertEqual((got["template"], got["roof"], got["storeys"]), ([20, 20], "gable", 1), got)
+            plain = self.req("POST", "/api/studio/lots/building", dict(ask, turn=0))[1]
             turned = self.req("POST", "/api/studio/lots/building", dict(ask, turn=1))[1]
-            self.assertEqual((turned["turn"], turned["across"]), (1, got["across"][::-1]))
+            self.assertEqual((turned["turn"], turned["across"]), (1, plain["across"][::-1]))
             self.assertIn("Couldn't build it: on the grid it's", self.req("POST", "/api/studio/lots/building", dict(ask, building=dict(ask["building"], outline=tb.box(60, 8))))[1]["error"])
             for bad in ({"kind": "flat"}, {"turn": "1"}, {"building": "x"}, {"building": dict(ask["building"], levels="2")},
                         {"building": dict(ask["building"], roof=5)}, {"hood": 5}):
@@ -4555,13 +4590,14 @@ class StudioRoutes(TempCase):
         import test_building as tb
         import test_roomscan as tr
         ask = {"hood": "x", "kind": "home", "file": base64.b64encode(tr.room()).decode(), "size": None}
+        narrow = {"kind": "home", "width": 14, "depth": 20}      # (made up: 1 tile back from the street once the edges are clear)
         with mock.patch.object(studio, "_lot_place", lambda h, sc, hood: ("game", "install", None, {})), \
-                mock.patch.object(studio, "_lot_sizes", lambda temps: tb.SIZES):
+                mock.patch.object(studio, "_lot_sizes", lambda temps: tb.SIZES + [narrow]):
             got = self.req("POST", "/api/studio/lots/scan", ask)[1]
-            self.assertEqual((got["template"], got["across"], len(got["doors"]), got["objects"][0][2]), ([30, 30], [4, 3], 1, "fridge"), got)
+            self.assertEqual((got["template"], got["across"], len(got["doors"]), got["objects"][0][2]), ([20, 20], [4, 3], 1, "fridge"), got)
             chosen = self.req("POST", "/api/studio/lots/scan", dict(ask, size=[40, 50]))[1]
             self.assertEqual(chosen["template"], [40, 50], "on the lot already chosen")
-            self.assertIn("more than this lot takes", self.req("POST", "/api/studio/lots/scan", dict(ask, size=[20, 20]))[1]["error"])
+            self.assertIn("more than this lot takes", self.req("POST", "/api/studio/lots/scan", dict(ask, size=[14, 20]))[1]["error"])
             self.assertIn("Couldn't use the room scan: this isn't a room scan saved as JSON", self.req("POST", "/api/studio/lots/scan", dict(ask, file=base64.b64encode(b"{").decode()))[1]["error"])
             for bad in ({"file": "!!"}, {"file": 5}, {"kind": "flat"}, {"size": [30]}, {"size": ["30", 30]}, {"hood": 5}):
                 self.assertEqual(self.req("POST", "/api/studio/lots/scan", dict(ask, **bad))[0], 400, bad)

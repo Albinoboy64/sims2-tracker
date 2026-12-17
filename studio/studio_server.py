@@ -10602,13 +10602,16 @@ def daily_studio_copy(data_dir, folder, keep, version):
 # lowest free cx_ number, recorded, Undo, Changes to your game. Shown and checked now; saved only after Phase 6's first
 # sitting (S1) has shown the bin lists it, places it and the lot loads.
 LOTS_IN_GAME = True   # (switched on in 8.05: Sitting 1 part C, 16 Dec, the bin listed six made lots, placed and loaded)
-# Stage 2b: one room of ordinary walls with a floor (studio/lotwalls.py), on flat ground 10 tiles from every edge. Its
+# Stage 2b: one room of ordinary walls with a floor (studio/lotwalls.py), on flat ground clear of the edges (lotwalls.safe_area). Its
 # own switch: on only once the sitting has loaded such a lot, its rooms lit and scored. Stage 3's builder rides on it
 # for ground-floor walls, floors and paint (Sitting 1 parts D and E); roofs and an upstairs keep their own switches.
 ROOMS_IN_GAME = True
 # Stage 3b roofs (Sitting 1 part F) and stage 3's second storey (part G): off until their part of the sitting.
 ROOFS_IN_GAME = False
 UPSTAIRS_IN_GAME = False
+# The four community sizes (4 x 5, 5 x 4, 5 x 5, 6 x 3) whose templates were saved from a played lot: offered once
+# lots.without_leftovers takes out what that lot left (r25), after a sitting has placed and opened one of each.
+LEFTOVER_SIZES_IN_GAME = False
 ROOM_WALL, ROOM_FLOOR = "2cd905d3", "8d5b8978"
 LOT_MOST_WALLS, LOT_MOST_FLOORS, LOT_MOST_ROOFS = 4000, 3600, 64
 # Stage 4: doors, windows and one-tile things copied from the game's own bin lots (studio/lotthings.py). Its own switch:
@@ -10662,7 +10665,7 @@ def _lot_parts(path):
             if len(_LOT_PARTS) >= 64:
                 _LOT_PARTS.clear()
             _LOT_PARTS[key] = got
-    return got
+    return lots.without_leftovers(got) if LEFTOVER_SIZES_IN_GAME else got
 
 
 _LOT_PARTS = {}
@@ -11397,8 +11400,8 @@ def _lot_build(h, sc, body, doing):
             return {"error": "Couldn't %s: that wall or floor isn't in your game's catalogue." % doing}
         spot = lotwalls.flat_spot([struct.unpack("<f", c)[0] for c in heights["cells"]], w, d, room["width"], room["depth"])
         if not spot:
-            return {"error": "Couldn't %s: there's no flat ground for a %d × %d room on this lot, 10 tiles from every "
-                             "edge. Try a smaller room or a bigger lot." % (doing, room["width"], room["depth"])}
+            return {"error": "Couldn't %s: there's no flat ground for a %d × %d room on this lot, clear of its "
+                             "edges. Try a smaller room or a bigger lot." % (doing, room["width"], room["depth"])}
         return lotwalls.walled_lot(parts, name, desc, spot, room["wall"], room["floor"]), parts, made
     except lots.LotError as e:
         return {"error": "Couldn't %s: %s." % (doing, e)}

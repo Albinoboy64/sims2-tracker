@@ -111,7 +111,7 @@ Create parts) fill the window.
 - **The Lot maker, stage 3: the builder** (Phase 6, 16 Dec; `lotwalls.built_lot`, `web/lotmaker.js`): Room, Wall,
   Floor, Paint and Erase on the plan, with Undo and Redo. The page keeps whole-tile walls with the covering on each
   side and floor tiles, works out rooms as the writer does (Paint fills a closed room), shades what it can't build on
-  (10 tiles from the edges, ground that isn't flat, from the preview's `ground`), and sends the plan on Check.
+  (2 tiles from the sides and back and 11 from the street edge, ground that isn't flat, from the preview's `ground`), and sends the plan on Check.
   A floor plan picture can go under the plan (`G` in lotmaker.js; it never leaves the page): scaled from two clicks
   and a length, moved with Move picture, and Trace walls proposes walls along its dark lines at tile edges. Lots
   started From a floor plan show the steps strip (owner, 16 Dec: floor plans only). Show in 3D (`V3`,
@@ -189,7 +189,7 @@ Create parts) fill the window.
   room maps itself (the game doesn't on load) and names the wall and floor by their catalogue GUID in string maps 0xD
   and 0xE. The world record's top level and each graph's level count go up with the arrays: the game loads the
   levels the world record names and never adds one (research r15). Read from Tiny House: a wall's first room is on its right, and the layer's first pattern goes on that
-  side. Only on flat ground 10 tiles from every edge until the sitting; `ROOMS_IN_GAME` off.
+  side. Only on flat ground clear of the edges (`lotwalls.safe_area`: 2 tiles from the sides and back, 11 from the street edge, r25).
 - **The Lot maker, stage 2** (Phase 6, 16 Dec; `studio/lots.py`, `studio/web/lotmaker.js`): a screen of its own in
   the side bar, opening on the ways to start a lot (the owner's mock-up; only an empty lot works yet). An empty lot is
   the game's own lot template of that size, every part copied byte for byte, plus what every one of the 64 bin lots

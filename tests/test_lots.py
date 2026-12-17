@@ -375,13 +375,18 @@ class LotRoom(unittest.TestCase):
         lw = self.lw
         flat = [0.0] * (41 * 31)
         self.assertEqual(lw.flat_spot(flat, 40, 30, 4, 4), (18, 13, 22, 17))
-        self.assertEqual(lw.flat_spot(flat, 40, 30, 20, 10), (10, 10, 30, 20))
-        self.assertIsNone(lw.flat_spot(flat, 40, 30, 21, 4))
-        self.assertIsNone(lw.flat_spot([0.0] * (21 * 31), 20, 30, 2, 2))      # (2 x 3: no room 10 tiles from every edge)
+        self.assertEqual(lw.flat_spot(flat, 40, 30, 20, 10), (11, 10, 31, 20))
+        # (r25: 11 tiles clear of the street edge, x 0, and 2 of the others: 27 x 26 on a 4 x 3 lot)
+        self.assertEqual(lw.flat_spot(flat, 40, 30, 27, 26), (11, 2, 38, 28))
+        self.assertIsNone(lw.flat_spot(flat, 40, 30, 28, 4))
+        self.assertIsNone(lw.flat_spot(flat, 40, 30, 4, 27))
+        self.assertEqual(lw.flat_spot([0.0] * (21 * 31), 20, 30, 7, 2), (11, 14, 18, 16))   # (2 x 3: 7 back from the street)
+        self.assertIsNone(lw.flat_spot([0.0] * (21 * 31), 20, 30, 8, 2))
+        self.assertEqual((lw.EDGE, lw.FRONT), (2, 11))
         bumpy = list(flat)
         bumpy[20 * 31 + 15] = 0.25
         self.assertEqual(lw.flat_spot(bumpy, 40, 30, 4, 4), (15, 13, 19, 17))  # (the nearest flat spot to the middle, the first of two)
-        for room in ((9, 12, 14, 16), (16, 12, 31, 16), (16, 12, 17, 16), (16, 21, 20, 25)):
+        for room in ((9, 12, 14, 16), (10, 12, 14, 16), (16, 12, 39, 16), (16, 12, 17, 16), (16, 25, 20, 29), (16, 1, 20, 5)):
             with self.assertRaises(lots.LotError):
                 lw.walled_lot(self.parts, "Room test", "", room, "2cd905d3", "8d5b8978")
         extra = self.parts + [(lw.T_ARRAY, G, 0x1B, 0, self.parts[[p[:3] for p in self.parts].index((lw.T_ARRAY, G, 9))][4])]
@@ -390,6 +395,32 @@ class LotRoom(unittest.TestCase):
         for wall, floor in (("2CD905D3", "8d5b8978"), ("2cd905d", "8d5b8978"), ("2cd905d3", "00000000"), ("2cd905d3", 5)):
             with self.assertRaises(lots.LotError):
                 lw.walled_lot(self.parts, "Room test", "", (16, 12, 22, 16), wall, floor)
+
+    def test_a_room_right_at_the_new_edges(self):
+        lot = self.lw.walled_lot(self.parts, "Room test", "", (11, 2, 38, 28), "2cd905d3", "8d5b8978")
+        rep = cc_check.check_lot(w.package_bytes(lot["resources"]), self.parts)
+        self.assertTrue(rep.ok, rep)
+
+    def test_a_played_lots_leftovers_come_out(self):
+        lw, plain = self.lw, self.parts
+        name = lambda t, i, s: (t, G, i, 0, b"\x01\x00cResource" + bytes(20) + s + bytes(30))
+        left = [(lots.T_BINMARK, G, 0, 0, lots.BINMARK)] + [(lots.T_PICTURE, G, k, 0, b"jpeg") for k in (0x35CA0000, 0x35CA0001, 0x35CA0002)] \
+            + [name(lots.T_CRES, 0xFFFB4CD4, b"N004_Lot4!imposter_cres"), name(lots.T_TXMT, 0xFFA2AFC7, b"n004_lot4!terrainmaterial_txmt"),
+               name(lots.T_TXTR, 0xFF885F70, b"N004_Lot4!terrain_txtr")]
+        with self.assertRaises(lots.LotError):
+            lots.plain_def(plain + left)
+        self.assertEqual(lots.without_leftovers(plain + left), plain)
+        self.assertIs(lots.without_leftovers(plain), plain)
+        lots.plain_def(lots.without_leftovers(plain + left))
+        other = name(lots.T_TXTR, 0x12, b"wood_floor_txtr")          # (a texture of its own stays)
+        self.assertIn(other, lots.without_leftovers(plain + left + [other]))
+        i3 = [p[:3] for p in plain].index((lw.T_ARRAY, G, 3))
+        a = lw.read_array(plain[i3][4])
+        wrong = dict(a, w=a["h"], h=a["w"]) if a["w"] != a["h"] else dict(a, w=a["w"] - 1, cells=a["cells"][a["h"]:])
+        bad = plain[:i3] + [plain[i3][:4] + (lw.array_bytes(wrong),)] + plain[i3 + 1:]
+        self.assertEqual(lots.without_leftovers(bad + left), bad + left)      # (the base game's copies: the street strip the wrong size)
+        with self.assertRaises(lots.LotError):
+            lots.plain_def(lots.without_leftovers(bad + left))
 
     def test_the_check_refuses_rooms_that_dont_add_up(self):
         lw, res = self.lw, self.res
@@ -499,7 +530,10 @@ class LotBuilt(unittest.TestCase):
             "two walls in one place": (walls + [(walls[0][1], walls[0][0], "2cc64250", "2cc64250")], floors),
             "a wall at half a tile": ([((12.5, 12), (13.5, 12), "2cc64250", "2cc64250")], {}),
             "a covering not by GUID": ([((12, 12), (13, 12), "Paste", "2cc64250")], {}),
-            "a floor near the edge": ([], {(30, 12): "8d5b8978"}),
+            "a floor near the edge": ([], {(38, 12): "8d5b8978"}),
+            "a floor near the side": ([], {(20, 28): "8d5b8978"}),
+            "a floor on the street's back row": ([], {(10, 12): "8d5b8978"}),
+            "a wall on the street's back line": ([((10, 12), (10, 13), "2cc64250", "2cc64250")], {}),
             "a floor by name": ([], {(12, 12): "Carpet"}),
         }
         for what, (wl, fl) in bad.items():
@@ -537,7 +571,7 @@ class LotBuilt(unittest.TestCase):
             return cc_check.check_lot(w.package_bytes([keys[k] + (v,) for k, v in got.items()]), self.parts)
         for what, fix in {"two coverings": lambda r: r[1].__setitem__(8, 7),
                           "a shape's id that isn't its style's": lambda r: r[0].__setitem__(10, 4),
-                          "past the edge": lambda r: r[2].__setitem__(4, 35.0),
+                          "past the edge": lambda r: r[2].__setitem__(4, 39.0),
                           "a level up": lambda r: r[0].__setitem__(3, 2),
                           "half a tile": lambda r: r[0].__setitem__(1, 12.5)}.items():
             with self.subTest(what):
@@ -623,6 +657,35 @@ class GameTemplates(unittest.TestCase):
             self.assertTrue(rep.ok, (key, rep))
         self.assertGreaterEqual(plain, 28)
         self.assertEqual(sum(1 for k in temps if k[0] == "home"), 16)
+
+    def test_the_four_community_sizes_without_their_leftovers(self):
+        temps = lots.templates(GAME)
+        for key in (("community", 40, 50), ("community", 50, 40), ("community", 50, 50), ("community", 60, 30)):
+            with self.subTest(key):
+                parts = lots.template_parts(temps[key])
+                with self.assertRaises(lots.LotError):
+                    lots.plain_def(parts)
+                plain = lots.without_leftovers(parts)
+                self.assertEqual(len(parts) - len(plain), 9)
+                lot = lots.empty_lot(plain, "Test lot")
+                self.assertEqual((lot["width"], lot["depth"]), key[1:])
+                rep = cc_check.check_lot(w.package_bytes(lot["resources"]), plain)
+                self.assertTrue(rep.ok, (key, rep))
+        base = os.path.join(GAME, "Base", "TSData", "Res", "LotTemplates", "CommunityLotTemplate50x50.package")
+        if os.path.isfile(base):       # (the base game's own copy: a played lot, its street strip the wrong size)
+            with self.assertRaises(lots.LotError):
+                lots.plain_def(lots.without_leftovers(lots.template_parts(base)))
+
+    def test_a_room_at_the_edges_of_a_3_by_3_home_lot(self):
+        from studio import lotwalls
+        parts = lots.template_parts(lots.templates(GAME)[("home", 30, 30)])
+        heights = next(lotwalls.read_array(p[4]) for p in parts if p[0] == lotwalls.T_ARRAY and p[2] == 1)
+        z = [struct.unpack("<f", c)[0] for c in heights["cells"]]
+        self.assertEqual(lotwalls.safe_area(30, 30), (11, 2, 28, 28))      # (26 across by 17 back, r25; its ground isn't all flat)
+        self.assertEqual({z[x * 31 + y] for x in range(11, 15) for y in range(2, 6)}, {0.0})
+        lot = lotwalls.walled_lot(parts, "Room test", "", (11, 2, 14, 5), "2cd905d3", "8d5b8978")   # (in the corner of the edges)
+        rep = cc_check.check_lot(w.package_bytes(lot["resources"]), parts)
+        self.assertTrue(rep.ok, rep)
 
     def test_a_room_on_the_games_own_template(self):
         from studio import lotwalls

@@ -11,6 +11,10 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.08 (17 Dec 2026).
 
+- The Lot maker gives rooms much more space: walls and floors can now go 2 tiles from a lot's sides and back and 1
+  tile behind the street, as near as the game's own lots build, instead of 10 tiles from every edge. A 3 × 3 lot has
+  room for a 26 × 17 tile house, and the smallest lots can have one at all.
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;
@@ -234,8 +238,9 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
 - **Builder, still to come (stage 3):** doors, windows and stairs are placed objects (r14 F), so they come with the
   game furniture (stage 4), stairs included, so an upstairs can't be reached until then except with the game's own
   stairs. Roofs (3b) and one upper storey are done; foundations (a level of their own, r16 Q4) and shed roofs (style
-  1, until the sitting shows which side the game raises) aren't offered yet. Building keeps 10 tiles clear
-  of every edge until the sitting shows how near the street, the sides and the back the game lets a house go.
+  1, until the sitting shows which side the game raises) aren't offered yet. Building kept 10 tiles clear
+  of every edge until r25 (17 Dec) measured the game's own lots: now 2 from the sides and back, 11 from the street
+  edge (see "Edge margins and the four community sizes" below).
 
 - **Switched on in 8.05, after Sitting 1 (16 Dec):** `LOTS_IN_GAME` (part C: six made lots listed in the bin with
   their pictures, placed and loaded in Strangetown, undone with the placed ones kept) and `ROOMS_IN_GAME` (parts D
@@ -246,6 +251,19 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   side of a 2 × 3 lot the street took, lights on the builder's lot, and carpet and paint up close (windowless rooms
   are dark, as the game's own are). The combined Sims2Pack of what the tracker made still leaves lots out (a lot
   packs on its own, as `LOT_PACK_FILE`); the Lot maker's own Save as a Sims2Pack covers them.
+
+- **Edge margins and the four community sizes (17 Dec, from r25).** In the game's own 192 lots with walls, no wall
+  corner comes nearer than 2 tiles to a side or the back, or than 11 to the street edge (the 10-tile street and one
+  more); floors and objects reach the edges, so it's a wall limit. Measured, not found in the game's code. So
+  `lotwalls.EDGE = 2` and `FRONT = 11` (`safe_area`), `building.EDGE`/`FRONT` and `room_on` (the stage 7 proposals
+  and room scans), and the page's clear area and wording; no switch, as it only lets walls go where the game's own
+  lots have them. The four community sizes (4 x 5, 5 x 4, 5 x 5, 6 x 3): University's and the later packs' copies
+  hold a played lot's bin mark, three pictures and its imposter (a CRES, two TXMTs and two TXTRs named
+  `N004_Lot4!...` and the like); `lots.without_leftovers` takes those out when the street strip (array 3) is the
+  template's own size, leaving the same 66 parts a plain template has. The base game's copies, the strip the wrong
+  size, stay refused. Behind `LEFTOVER_SIZES_IN_GAME` (off), applied in `_lot_parts`. Next sitting: draw a wall 2, 1
+  and 0 tiles from a side edge of a placed made lot in Build mode (which the game allows); put a Lot maker room at
+  the new edges of a 3 x 3 home lot and open it; place one lot of each of the four sizes and open it.
 
 ## Small tidy-ups
 

@@ -1518,8 +1518,15 @@
       eq([S.segs.size, S.tiles.size, q("#lmBuilt").textContent], [14, 12, "1 room, 14 walls, 12 floor tiles"], "a 4 by 3 room");
       eq(S.segs.get("12,13,v"), ["2cd905d3", "2cd905d3"], "a new wall has the chosen wall on both sides");
       ok(!q("#lmPut").disabled, "Put is on for a ground-floor room (switched on in 8.05)");
-      drag([3.5, 3.5], [5.5, 5.5]);
-      ok(/10 tiles from every edge/.test(q("#lmPlanNote").textContent) && S.segs.size === 14, "no room outside the clear part");
+      drag([0.5, 3.5], [2.5, 5.5]);
+      ok(/2 tiles from the sides and back and a tile back from the street/.test(q("#lmPlanNote").textContent) && S.segs.size === 14, "no room outside the clear part");
+      drag([S.w - 3.5, 3.5], [S.w - 1.5, 5.5]);
+      ok(S.segs.size === 14, "nor within 2 tiles of the other side");
+      drag([5.5, S.d - 11.5], [7.5, S.d - 9.5]);
+      ok(S.segs.size === 14, "nor on the street or the tile behind it (r25)");
+      drag([2.5, 2.5], [4.5, 4.5]);
+      ok(S.segs.size === 14 + 12, "but right at the corner of the clear part");
+      q("#lmUndoStep").click();
       q("#lmUndoStep").click(); eq(S.segs.size, 0, "Undo takes the room away");
       q("#lmRedoStep").click(); eq(S.segs.size, 14, "Redo puts it back");
       const sel = q("#lmFloor"); sel.value = "acc12d01"; sel.dispatchEvent(new Event("change", {bubbles: true}));
@@ -1545,8 +1552,8 @@
       const sh = q("#lmRoofShape"); sh.value = "hipped"; sh.dispatchEvent(new Event("change", {bubbles: true}));
       drag([11.5, 15.5], [12.5, 16.5]);
       eq([S.roofs.length, S.roofs[1][4], StudioLots.planOut().roof], [2, "hipped", "0cdcc049"], "a second roof, hipped, in the chosen covering");
-      drag([3.5, 3.5], [5.5, 5.5]);
-      ok(/flat ground at least 10 tiles/.test(q("#lmPlanNote").textContent) && S.roofs.length === 2, "no roof outside the clear part");
+      drag([0.5, 3.5], [2.5, 5.5]);
+      ok(/flat ground at least 2 tiles from the sides/.test(q("#lmPlanNote").textContent) && S.roofs.length === 2, "no roof outside the clear part");
       tool("erase"); drag([10.5, 14.5], [13.5, 17.5]);
       eq(S.roofs.map(r => r[4]), ["gable"], "Erase takes away a roof it covers whole, not one it crosses");
       q("#lmUndoStep").click(); eq(S.roofs.length, 2, "Undo puts the roof back");

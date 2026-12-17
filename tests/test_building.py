@@ -68,39 +68,42 @@ class OnTheGrid(unittest.TestCase):
 
     def test_on_the_smallest_lot_back_from_the_street(self):
         p = building.proposal({"outline": box(8, 6), "kind": "house"}, SIZES, turn=0)
-        self.assertEqual(p["template"], [30, 30], "20 by 20 has no room once 10 tiles are kept clear all round")
+        self.assertEqual(p["template"], [20, 20], "2 tiles kept clear at the sides and back and 11 at the street: 16 by 7 (r25)")
         pw, pd = p["template"][1], p["template"][0]
         x0, y0 = p["at"]
-        self.assertEqual(x0, 10 + (pw - 20 - 8) // 2, "centred along the street")
-        self.assertEqual(y0 + 6, pd - 10 - 2, "2 tiles of front garden")
-        self.assertTrue(all(10 <= x < pw - 10 and 10 <= y < pd - 10 for x, y in p["tiles"]))
+        self.assertEqual(x0, 2 + (pw - 4 - 8) // 2, "centred along the street")
+        self.assertEqual(y0 + 6, pd - 11 - 1, "as much front garden as there's room for, here 1 tile")
+        self.assertTrue(all(2 <= x < pw - 2 and 2 <= y < pd - 11 for x, y in p["tiles"]))
+        deep = building.proposal({"outline": box(8, 6), "kind": "house"}, [s for s in SIZES if s["width"] == 30], turn=0)
+        self.assertEqual(deep["at"][1] + 6, 30 - 11 - 2, "2 tiles of front garden where there's room")
         wide = building.proposal({"outline": box(30, 6), "kind": "house"}, SIZES, turn=0)
-        self.assertEqual(wide["template"], [30, 50], "on the plan the template's depth runs along the street")
+        self.assertEqual(wide["template"], [20, 40], "on the plan the template's depth runs along the street")
         long_ = building.proposal({"outline": box(6, 30), "kind": "house"}, [{"kind": "home", "width": 30, "depth": 50}])
         self.assertEqual((long_["turn"], long_["across"]), (1, [30, 6]), "the turn that fits")
-        long_ = building.proposal({"outline": box(6, 30), "kind": "house"}, SIZES + [{"kind": "home", "width": 50, "depth": 26}])
-        self.assertEqual((long_["turn"], long_["template"]), (0, [50, 26]), "the turn that takes the smaller lot")
-        self.assertEqual(building.proposal({"outline": box(8, 6), "kind": "house"}, SIZES)["turn"], 0, "no turn on a tie")
+        long_ = building.proposal({"outline": box(6, 30), "kind": "house"}, SIZES + [{"kind": "home", "width": 44, "depth": 12}])
+        self.assertEqual((long_["turn"], long_["template"]), (0, [44, 12]), "the turn that takes the smaller lot")
+        self.assertEqual(building.proposal({"outline": box(6, 30), "kind": "house"}, SIZES)["turn"], 1)
+        self.assertEqual(building.proposal({"outline": box(8, 8), "kind": "house"}, SIZES)["turn"], 0, "no turn on a tie")
         community = building.proposal({"outline": box(8, 6), "kind": "house"}, SIZES[:1] + [dict(s, kind="community") for s in SIZES], "community")
-        self.assertEqual(community["template"], [30, 30])
+        self.assertEqual(community["template"], [20, 20])
 
     def test_on_flat_ground(self):
         b = {"outline": box(8, 6), "kind": "house"}
         free = building.proposal(b, SIZES, turn=0)
         x0, y0 = free["at"]
         sloped = {(x0, y0)}   # (its back left corner)
-        moved = building.proposal(b, SIZES, turn=0, ground=lambda s: sloped if s["width"] == 30 and s["depth"] == 30 else set())
-        self.assertEqual(moved["template"], [30, 30])
+        moved = building.proposal(b, SIZES, turn=0, ground=lambda s: sloped if s["width"] == 20 and s["depth"] == 20 else set())
+        self.assertEqual(moved["template"], [20, 20])
         self.assertFalse(sloped & {tuple(t) for t in moved["tiles"]}, "moved off the sloping tile")
         self.assertEqual(abs(moved["at"][0] - x0) + abs(moved["at"][1] - y0), 1, "to the nearest flat place")
-        middle = building.proposal(b, SIZES, turn=0, ground=lambda s: {(x0 + 3, y0 + 2)} if s["width"] * s["depth"] == 900 else set())
-        self.assertEqual(middle["template"], [40, 30], "no 8 by 6 place on 30 by 30 misses the middle tile")
+        middle = building.proposal(b, SIZES, turn=0, ground=lambda s: {(x, 4) for x in range(20)} if s["width"] * s["depth"] == 400 else set())
+        self.assertEqual(middle["template"], [30, 20], "no 8 by 6 place on 20 by 20 misses row 4")
         self.assertEqual(moved["sloping"], 0)
-        everywhere = lambda s: {(x, y) for x in range(10, 20) for y in range(10, 20)} if s["width"] * s["depth"] == 900 else set()
+        everywhere = lambda s: {(x, y) for x in range(20) for y in range(20)} if s["width"] * s["depth"] == 400 else set()
         bigger = building.proposal(b, SIZES, turn=0, ground=everywhere)
-        self.assertEqual((bigger["template"], bigger["sloping"]), ([40, 30], 0), "the next size up when there's no flat place")
+        self.assertEqual((bigger["template"], bigger["sloping"]), ([30, 20], 0), "the next size up when there's no flat place")
         stuck = building.proposal(b, SIZES, turn=0, ground=lambda s: {(x, y) for x in range(60) for y in range(60)})
-        self.assertEqual((stuck["template"], stuck["at"], stuck["sloping"]), ([30, 30], [x0, y0], 48), "said, where it would go")
+        self.assertEqual((stuck["template"], stuck["at"], stuck["sloping"]), ([20, 20], [x0, y0], 48), "said, where it would go")
 
     def test_storeys_and_roofs(self):
         one = building.proposal({"outline": box(8, 6), "kind": "house"}, SIZES)
@@ -122,7 +125,7 @@ class OnTheGrid(unittest.TestCase):
         self.assertEqual(len(building.rectangles(many)), building.ROOFS_MOST)
 
     def test_refused(self):
-        for b, why in (({"outline": box(1, 1)}, "too small"), ({"outline": box(45, 8)}, "biggest home lot in your game takes 40 by 40 m"),
+        for b, why in (({"outline": box(1, 1)}, "too small"), ({"outline": box(60, 8)}, "biggest home lot in your game takes 56 by 47 m"),
                        ({"outline": [(0, 0), (1, 1)]}, "isn't one"), ({"outline": [(0, 0), (0, 1), (float("nan"), 1)]}, "isn't one"),
                        ({"outline": [(0, 0), (0, 9e9), (5, 5)]}, "isn't one"), ({"outline": box(8, 6), "holes": "x"}, "courtyards"),
                        ({"outline": box(8, 6), "holes": [[(0, 0)]]}, "courtyard"), ("x", "isn't one"),
@@ -164,10 +167,12 @@ class RealBuildings(unittest.TestCase):
         pightle = building.proposal(found["way/121517487"], SIZES)
         self.assertEqual((pightle["storeys"], pightle["roof"]), (2, ""), "2 levels; a university building, no roof given")
         garage = building.proposal(found["way/160958920"], SIZES)
-        self.assertEqual((garage["roof"], garage["template"]), ("gable", [30, 30]))
+        self.assertEqual((garage["roof"], garage["template"]), ("gable", [20, 20]))
         court = self.read("real_cambridge_courtyard.json", (52.20755, 0.11904))["relation/2214089"]
+        self.assertEqual((building.proposal(court, SIZES)["template"], building.proposal(court, SIZES)["across"]), ([60, 60], [53, 38]),
+                         "53 by 38 m: on the biggest lot now its edges keep 2 tiles (r25)")
         with self.assertRaisesRegex(building.Bad, "biggest"):
-            building.proposal(court, SIZES)
+            building.proposal(court, [s for s in SIZES if s["width"] < 60])
 
 
 if __name__ == "__main__":

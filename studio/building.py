@@ -7,9 +7,10 @@ its levels and roof shape) and proposes it on the game's grid for the Lot maker,
   quarter turn), then by the quarter turns the player picks, so a chosen side faces the street;
 - laid on 1 m tiles: the offset (in quarter metres) whose tiles best match the outline, each tile taken when most
   of it is inside, courtyards left open;
-- the smallest of the player's game's lot sizes that takes it with the Lot maker's clear margin (10 tiles from every
-  edge, the street in the front 10) on flat ground, set back from the street by up to 2 tiles and centred along it,
-  or as near there as the template's flat ground allows (walls and floors go only on flat ground for now);
+- the smallest of the player's game's lot sizes that takes it with the Lot maker's clear margin (2 tiles from the
+  sides and back, 11 from the street edge, the street being the front 10) on flat ground, set back from the street
+  by up to 2 tiles and centred along it, or as near there as the template's flat ground allows (walls and floors
+  go only on flat ground for now);
 - one storey, or two when OpenStreetMap gives 2 or more levels (or a height of 5 m or more), the builder's most;
 - roofs over rectangles of its tiles, the biggest first, in the game's shape nearest the building's roof:shape.
 
@@ -19,7 +20,8 @@ or the network."""
 import math
 
 TILE = 1.0              # metres a tile
-MARGIN = 10             # tiles clear at every edge (lotwalls.MARGIN; the street is the front 10)
+EDGE, FRONT = 2, 11     # tiles clear of the sides and back, and of the street edge (lotwalls.EDGE and FRONT; the
+                        # street is the front 10)
 SET_BACK = 2            # tiles of front garden, where the lot has room
 MOST_POINTS = 2000      # (osm_outline.MAX_RING_POINTS)
 MOST_HOLES = 50
@@ -202,6 +204,11 @@ def storeys(building):
     return 1
 
 
+def room_on(size):
+    """(across, back) in tiles: the clear part of a lot size ({"width", "depth"}, the template's), as the plan has it."""
+    return size["depth"] - 2 * EDGE, size["width"] - EDGE - FRONT
+
+
 def proposal(building, sizes, kind="home", turn=None, ground=None):
     """As _proposal, with turn None for the best: no turn or a quarter turn, whichever takes the smaller lot (no turn
     on a tie). A building that fits neither way gives no turn's message."""
@@ -219,10 +226,10 @@ def proposal(building, sizes, kind="home", turn=None, ground=None):
 def _spot(tiles, w, d, pw, pd, sloping):
     """(x0, y0) for the building on a pw x pd plan: centred along the street and set back by up to SET_BACK, or the
     nearest place to that in the clear area where none of its tiles is on sloping ground; None when there's none."""
-    best = (MARGIN + (pw - 2 * MARGIN - w) // 2, pd - MARGIN - d - min(SET_BACK, pd - 2 * MARGIN - d))
+    best = (EDGE + (pw - 2 * EDGE - w) // 2, pd - FRONT - d - min(SET_BACK, pd - EDGE - FRONT - d))
     if not sloping:
         return best
-    places = [(x, y) for x in range(MARGIN, pw - MARGIN - w + 1) for y in range(MARGIN, pd - MARGIN - d + 1)]
+    places = [(x, y) for x in range(EDGE, pw - EDGE - w + 1) for y in range(EDGE, pd - FRONT - d + 1)]
     for x0, y0 in sorted(places, key=lambda p: (abs(p[0] - best[0]) + abs(p[1] - best[1]), p != best)):
         if not any((x0 + x, y0 + y) in sloping for x, y in tiles):
             return x0, y0
@@ -252,12 +259,12 @@ def _proposal(building, sizes, kind, turn, quiet=False, ground=None):
     tiles, w, d, match = tiles_of(rings)
     if len(tiles) < 4:
         raise Bad("that building is too small to build")
-    fits = [s for s in sizes if s.get("kind") == kind and s["depth"] - 2 * MARGIN >= w and s["width"] - 2 * MARGIN >= d]
+    fits = [s for s in sizes if s.get("kind") == kind and room_on(s)[0] >= w and room_on(s)[1] >= d]
     if not fits:
         if quiet:
             return None
         big = [s for s in sizes if s.get("kind") == kind]
-        most = (max(s["depth"] for s in big) - 2 * MARGIN, max(s["width"] for s in big) - 2 * MARGIN) if big else (0, 0)
+        most = (max(room_on(s)[0] for s in big), max(room_on(s)[1] for s in big)) if big else (0, 0)
         raise Bad(f"on the grid it's {w} by {d} m, and the biggest {kind if kind == 'home' else 'community'} lot in your game "
                   f"takes {max(0, most[0])} by {max(0, most[1])} m. Try another turn, or build part of it")
     fits.sort(key=lambda s: (s["width"] * s["depth"], s["depth"]))

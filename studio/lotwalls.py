@@ -50,7 +50,12 @@ WALLS_MAP, FLOORS_MAP = 0xD, 0xE
 ARRAYS = (0, 1, 3, 9, 0xA, 0xB, 0xC, 0x14, 0x15)
 WALL_TYPE = 1
 STOREY = 3.0                      # metres between levels (array 1)
-MARGIN = lots.STREET              # tiles kept clear at every edge, until the sitting shows which side the street takes
+# Tiles kept clear of walls and floors (r25: in the game's own 192 lots with walls, no wall comes closer than 2 tiles
+# to a side or the back, or than 11 to the street edge, which is the 10-tile street and one more). The street is the
+# lot's x 0 to 9 (Sitting 1 showed it is where the tracker put it).
+EDGE = 2
+FRONT = lots.STREET + 1
+EDGE_WORDS = "2 tiles from the lot's sides and back and a tile back from the street"
 NO_PATTERN = 0xFFFF
 STOREYS = (0, 1)                  # (the ground and one storey above it, no foundation: r16 Q4)
 STOREYS_MOST = (1, 2)             # (storeys a written lot has)
@@ -248,10 +253,11 @@ def room_walls(x0, y0, x1, y1):
 
 
 def safe_area(w, h):
-    """(x0, y0, x1, y1), the tiles a room may take: MARGIN clear of every edge. None on lots too small for one."""
-    if w - 2 * MARGIN < 2 or h - 2 * MARGIN < 2:
+    """(x0, y0, x1, y1), the tiles a room may take: FRONT clear of the street edge (x 0), EDGE of the others. None on
+    lots too small for one."""
+    if w - FRONT - EDGE < 2 or h - 2 * EDGE < 2:
         return None
-    return MARGIN, MARGIN, w - MARGIN, h - MARGIN
+    return FRONT, EDGE, w - EDGE, h - EDGE
 
 
 def rooms_of(w, h, walls):
@@ -352,7 +358,7 @@ def walled_lot(parts, name, description, room, wall, floor):
     covering's GUID) on both sides and floor (a GUID) on its tiles (built_lot). Raises LotError."""
     x0, y0, x1, y1 = room
     if x1 - x0 < 2 or y1 - y0 < 2:
-        raise lots.LotError("a room has to be at least 2 by 2 tiles and 10 tiles from every edge of the lot")
+        raise lots.LotError("a room has to be at least 2 by 2 tiles and " + EDGE_WORDS)
     walls = [(a, b, wall, wall) for a, b in room_walls(x0, y0, x1, y1)]
     floors = {(x, y): floor for x in range(x0, x1) for y in range(y0, y1)}
     lot = built_lot(parts, name, description, walls, floors)
@@ -382,7 +388,7 @@ def built_lot(parts, name, description, walls, floors, roofs=(), roof=0):
         if (arrays[i]["w"], arrays[i]["h"]) != ((w_ + 1, h_ + 1) if i == 1 else (w_, h_)):
             raise Bad("the game's lot template isn't one the tracker knows")
     area = safe_area(w_, h_)
-    near = lots.LotError("walls and floors have to be at least 10 tiles from every edge of the lot")
+    near = lots.LotError("walls and floors have to be at least " + EDGE_WORDS)
     if not walls and not floors and not roofs:
         raise lots.LotError("there's nothing to build")
     walls = [tuple(x) + (0,) if len(x) == 4 else tuple(x) for x in walls]

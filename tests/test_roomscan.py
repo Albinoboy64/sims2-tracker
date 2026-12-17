@@ -64,11 +64,11 @@ class RoomScan(unittest.TestCase):
 
     def test_on_a_lot(self):
         got = roomscan.proposal(roomscan.read(room()), SIZES)
-        self.assertEqual(got["template"], [30, 30])
+        self.assertEqual(got["template"], [20, 20])
         x0, y0 = got["at"]
         self.assertIn([x0 + 1, y0, "h", 1], got["doors"])
-        self.assertTrue(all(10 <= w[0] <= 20 and 10 <= w[1] <= 20 for w in got["walls"]))
-        moved = roomscan.proposal(roomscan.read(room()), SIZES, ground=lambda s: {(x0, y0)} if s["width"] == 30 and s["depth"] == 30 else set())
+        self.assertTrue(all(2 <= w[0] <= 18 and 2 <= w[1] <= 9 for w in got["walls"]), "2 tiles from the sides and back, 11 from the street")
+        moved = roomscan.proposal(roomscan.read(room()), SIZES, ground=lambda s: {(x0, y0)} if s["width"] == 20 and s["depth"] == 20 else set())
         self.assertNotEqual(moved["at"], got["at"], "off sloping ground")
 
     def test_openings(self):
@@ -91,7 +91,7 @@ class RoomScan(unittest.TestCase):
         self.assertEqual((living["across"], len(living["doors"]), len(living["windows"]), living["storeys"]), ([4, 4], 2, 2, 1))
         self.assertEqual(sorted(o[2] for o in living["objects"]), ["chair", "sofa", "storage", "table", "table"])
         self.assertTrue(all(0 <= o[0] < 4 and 0 <= o[1] < 4 for o in living["objects"]), "things inside, the sofa by the wall too")
-        self.assertEqual(roomscan.proposal(load("real_openplan3d_living_room.json"), SIZES)["template"], [30, 30])
+        self.assertEqual(roomscan.proposal(load("real_openplan3d_living_room.json"), SIZES)["template"], [20, 20])
         two = roomscan.plan(load("real_heyday_two_walls.json"))
         self.assertEqual((len(two["walls"]), len(two["doors"])), (3, 1))
         house = load("real_apple_myhome_11_rooms.json")
@@ -101,7 +101,7 @@ class RoomScan(unittest.TestCase):
         got = roomscan.plan(house)
         self.assertEqual((got["across"], len(got["doors"]), len(got["windows"]), len(got["objects"])), ([17, 19], 24, 11, 82))
         self.assertEqual(len({tuple(d[:3]) for d in got["doors"]}), len(got["doors"]), "each shared door once")
-        self.assertEqual(roomscan.proposal(house, SIZES)["template"], [40, 40])
+        self.assertEqual(roomscan.proposal(house, SIZES)["template"], [40, 30])
 
     def test_refused(self):
         for data, why in ((b"{", "isn't a room scan saved as JSON"), (b"[]", "knows"), (json.dumps({"walls": []}).encode(), "no walls"),

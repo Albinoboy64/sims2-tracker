@@ -6,10 +6,11 @@
    view in the middle, and on the right what it adds up to and what happens before it goes in (always shown, Q5). The
    player places the lot from the bin with the game's own tool. Put in the lot bin waits for its test in the game
    ("tested"); Check works now. Stage 2b adds one room of ordinary walls with a floor (studio/lotwalls.py), on flat
-   ground 10 tiles from every edge, with its own switch ("rooms_tested"). Stage 3 turns that into the builder: rooms,
+   ground clear of the edges, with its own switch ("rooms_tested"). Stage 3 turns that into the builder: rooms,
    walls and floors drawn on the plan, painted room by room, sent as a plan of whole-tile walls (each side's covering)
-   and floor tiles (lotwalls.built_lot). Until the sitting shows the game's own rules, everything goes on flat ground
-   at least 10 tiles from every edge, and the plan shows where that is. A floor plan picture can go under the plan as
+   and floor tiles (lotwalls.built_lot). Everything goes on flat ground at least 2 tiles
+   from the sides and back and 11 from the street edge (r25: as near as the game's own lots' walls come), and the
+   plan shows where that is. A floor plan picture can go under the plan as
    a guide (G, below): scaled from a length the player knows, traced into walls for the player to fix. Stage 7 starts
    one from a real building (B, below): buildings near a place from OpenStreetMap, or from a map file the player
    saved; the one picked is proposed on the grid (studio/building.py), walls, floors, storeys and roofs, to change. */
@@ -1098,8 +1099,8 @@
       g.beginPath(); g.moveTo(A[0] + (B[0] - A[0]) * .15, A[1] + (B[1] - A[1]) * .15); g.lineTo(A[0] + (B[0] - A[0]) * .85, A[1] + (B[1] - A[1]) * .85); g.stroke();
     }
   }
-  const MARGIN = 10;
-  const area = () => L.w - 2 * MARGIN < 2 || L.d - 2 * MARGIN < 2 ? null : [MARGIN, MARGIN, L.w - MARGIN, L.d - MARGIN];
+  const CLEAR_EDGE = 2, CLEAR_STREET = STREET + 1;   // (lotwalls.EDGE and FRONT: clear of the sides and back, and of the street edge)
+  const area = () => L.w - 2 * CLEAR_EDGE < 2 || L.d - CLEAR_EDGE - CLEAR_STREET < 2 ? null : [CLEAR_EDGE, CLEAR_EDGE, L.w - CLEAR_EDGE, L.d - CLEAR_STREET];
   function supported() {   // (upstairs: the tiles over a ground-floor floor or inside a ground-floor room)
     const g = L.up[0], out = new Set(g.tiles.keys());
     if (g.segs.size) { const {reg, outside} = regions(g.segs); for (const [k, r] of reg) if (r !== outside) out.add(k); }
@@ -1155,7 +1156,7 @@
     return out;
   }
   function addRoom([x0, y0, x1, y1]) {
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (!okTile(x, y)) return upMsg("A room goes on flat ground at least 10 tiles from every edge (the clear part of the plan).",
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (!okTile(x, y)) return upMsg("A room goes on flat ground at least 2 tiles from the sides and back and a tile back from the street (the clear part of the plan).",
                                                                                           "Upstairs, a room goes over the ground floor's rooms or floors.");
     const side = (k, inside) => {   // (inside: 0 = the room is on the wall's right, 1 = its left)
       const s = L.segs.get(k) || [L.wall, L.wall];
@@ -1169,7 +1170,7 @@
   function addWall(p, q) {
     const ks = segsOf(p, q);
     if (!ks.length) return "";
-    if (!ks.every(okSeg)) return upMsg("Walls go on flat ground at least 10 tiles from every edge (the clear part of the plan).",
+    if (!ks.every(okSeg)) return upMsg("Walls go on flat ground at least 2 tiles from the sides and back and a tile back from the street (the clear part of the plan).",
                                        "Upstairs, walls go over the ground floor's walls, rooms or floors.");
     for (const k of ks) if (!L.segs.has(k)) L.segs.set(k, [L.wall, L.wall]);
     return "";
@@ -1182,7 +1183,7 @@
   }
   const ROOFS_MOST = 64;   // (lotwalls.ROOF_MOST)
   function addRoof([x0, y0, x1, y1]) {
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (!okTile(x, y)) return upMsg("A roof goes over flat ground at least 10 tiles from every edge (the clear part of the plan).",
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (!okTile(x, y)) return upMsg("A roof goes over flat ground at least 2 tiles from the sides and back and a tile back from the street (the clear part of the plan).",
                                                                                           "Upstairs, a roof goes over the ground floor's rooms or floors.");
     const same = L.roofs.findIndex(r => r[0] === x0 && r[1] === y0 && r[2] === x1 && r[3] === y1 && r[5] === L.level);
     if (same >= 0) { L.roofs[same] = [x0, y0, x1, y1, L.roofShape, L.level]; return ""; }

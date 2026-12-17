@@ -193,10 +193,39 @@ def template_parts(path):
     return [(t, g, i, i2, bytes(pkg.data((t, g, i, i2, off, size)))) for t, g, i, i2, off, size in pkg.entries if t != T_CLST]
 
 
+T_CRES, T_TXMT, T_TXTR = 0xE519C933, 0x49596978, 0x1C4A276C
+LEFTOVER_NAME = re.compile(rb"[A-Za-z][0-9]{3}_Lot[0-9]+![A-Za-z0-9_]+", re.I)   # (N004_Lot4!imposter_cres)
+
+
+def _leftover(p):
+    """A part the played lot a template was saved from left in it (r25): its bin mark, its pictures, or its imposter
+    (a CRES, TXMT or TXTR named after that lot)."""
+    if p[0] in (T_BINMARK, T_PICTURE):
+        return True
+    return p[0] in (T_CRES, T_TXMT, T_TXTR) and bool(LEFTOVER_NAME.search(p[4][:400]))
+
+
+def without_leftovers(parts):
+    """A template's parts without what a played lot left in it (_leftover): the four community templates (4 x 5,
+    5 x 4, 5 x 5 and 6 x 3) University and the later packs ship were saved from one, and are plain without those
+    parts (r25). Only when the template's street strip (array 3) is its own size: the base game's copies of those four
+    have the wrong one (the game remakes it), so they come back as they are, for plain_def to refuse."""
+    keep = [p for p in parts if not _leftover(p)]
+    if len(keep) == len(parts):
+        return parts
+    from studio import lotwalls
+    try:
+        d = read_def(next(p for p in keep if p[0] == T_LOTDEF)[4])
+        a = lotwalls.read_array(next(p for p in keep if p[0] == lotwalls.T_ARRAY and p[2] == 3)[4])
+    except (StopIteration, LotError, ValueError, struct.error):
+        return parts
+    return keep if (a["w"], a["h"]) == (d["width"] * 10, d["depth"] * 10) else parts
+
+
 def plain_def(parts):
     """The lot definition part of a plain template (one with nothing a bin lot adds: no bin flag, token list,
-    0xCD8B6498 or pictures; all but four community templates, which were saved from a played lot and are left for
-    now) and its fields. LotError for any other."""
+    0xCD8B6498 or pictures; all but four community templates, which were saved from a played lot: without_leftovers
+    makes those plain) and its fields. LotError for any other."""
     defs = [p for p in parts if p[0] == T_LOTDEF]
     if len(defs) != 1 or any(p[1] != GROUP for p in parts):
         raise LotError("the game's lot template isn't one the tracker knows")

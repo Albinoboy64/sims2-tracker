@@ -1256,12 +1256,13 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 
 - **The Lot maker:** empty lots of every size go in the lot bin, with Undo. Four community lot
   sizes (4 × 5, 5 × 4, 5 × 5 and 6 × 3) aren't offered yet: the game's templates
-  for them were saved from a played lot.
+  for them were saved from a played lot. The tracker can now leave out what that
+  lot left behind, but these sizes stay off until they've been tested in the game.
 
 - **Building in the Lot maker:** ground-floor rooms, walls, floors and paint go in
   the lot bin; a lot with a roof or an upstairs is drawn and checked, but can't go
-  in until those have been tested in the game. Rooms go only on flat ground at least 10 tiles from the lot's edges, so
-  most small home lots have little room for them yet. One storey can go above
+  in until those have been tested in the game. Rooms go only on flat ground at least 2 tiles from the lot's sides and back
+  and a tile back from the street, as near as the game's own lots build walls. One storey can go above
   the ground floor, over its rooms and floors; foundations and stairs come
   later, so for now an upstairs can only be reached once you add stairs in the
   game. Roofs come in three shapes (gable either way, and hipped), all in one

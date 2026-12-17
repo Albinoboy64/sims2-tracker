@@ -176,10 +176,10 @@ def proposal(scan, sizes, kind="home", ground=None, chosen=False):
     got = plan(scan)
     w, d = got["across"]
     tiles = {(x, y) for x in range(max(1, w)) for y in range(max(1, d))}
-    fits = sorted([s for s in sizes if s.get("kind") == kind and s["depth"] - 2 * building.MARGIN >= w and s["width"] - 2 * building.MARGIN >= d],
+    fits = sorted([s for s in sizes if s.get("kind") == kind and building.room_on(s)[0] >= w and building.room_on(s)[1] >= d],
                   key=lambda s: (s["width"] * s["depth"], s["depth"]))
     if not fits:
-        raise Bad(f"it's {w} by {d} m, more than {'this lot' if chosen else 'your game' + chr(39) + 's biggest lot'} takes with 10 tiles clear all round")
+        raise Bad(f"it's {w} by {d} m, more than {'this lot' if chosen else 'your game' + chr(39) + 's biggest lot'} takes with its edges kept clear")
     for size in fits:
         at = building._spot(tiles, w, d, size["depth"], size["width"], ground(size) if ground else set())
         if at:
