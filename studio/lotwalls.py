@@ -508,7 +508,8 @@ def built_lot(parts, name, description, walls, floors, roofs=(), roof=0):
     if roofs:
         rk = keys.get((T_ROOF, lots.GROUP, 0))
         rf = read_roofs(res[rk]) if rk else None
-        if not rf or rf["version"] != 1 or rf["rows"]:
+        if not rf or rf["rows"]:   # (empty: version 1 in the base game's templates, 2 in the 2 x 3 and 3 x 2 ones of
+            # every later pack, 17 Dec; written as version 3 either way, roofs_bytes)
             raise Bad("the game's lot template isn't one the tracker knows")
         res[rk] = roofs_bytes(rf["head"], roofs, roof)
     dk = keys[(lots.T_LOTDEF, lots.GROUP, 0)]

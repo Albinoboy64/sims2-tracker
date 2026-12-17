@@ -557,6 +557,14 @@ class LotBuilt(unittest.TestCase):
         # (drawn from either corner, it's the same roof; with none, the template's record is kept as it is)
         flipped = lw.built_lot(self.parts, "Roofed", "", self.walls, self.floors, [(b, a, s) for a, b, s in roofs], 0x0CDCC049)
         self.assertEqual({(r[0], r[2]): r[4] for r in flipped["resources"]}[(lw.T_ROOF, 0)], res[(lw.T_ROOF, 0)])
+        # (17 Dec: the 2 x 3 and 3 x 2 templates of every pack after the base game have an empty record at version 2;
+        # the roofs written over it are the same)
+        v2 = [r[:4] + (bytes(64) + struct.pack("<3I", lw.T_ROOF, 2, 0),) if r[0] == lw.T_ROOF else r for r in self.parts]
+        on_v2 = lw.built_lot(v2, "Roofed", "", self.walls, self.floors, roofs, 0x0CDCC049)
+        self.assertEqual({(r[0], r[2]): r[4] for r in on_v2["resources"]}[(lw.T_ROOF, 0)], res[(lw.T_ROOF, 0)])
+        full = [r[:4] + (bytes(64) + struct.pack("<3I", lw.T_ROOF, 2, 1) + bytes(40),) if r[0] == lw.T_ROOF else r for r in self.parts]
+        with self.assertRaises(lots.LotError):   # (one with roofs of its own isn't written over)
+            lw.built_lot(full, "Roofed", "", self.walls, self.floors, roofs, 0x0CDCC049)
         tmpl = {(r[0], r[2]): r[4] for r in self.parts}[(lw.T_ROOF, 0)]
         self.assertEqual(self.res[(lw.T_ROOF, 0)], tmpl)
         only = lw.built_lot(self.parts, "Just a roof", "", [], {}, roofs[:1])
