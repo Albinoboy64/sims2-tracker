@@ -280,6 +280,35 @@ def object_places(d):
     return place, second
 
 
+def _place_runs(d):
+    """[(offset, 7 floats)] of every run in an OBJT record shaped like a place: x and y on a tile's middle on a lot,
+    then z and a turn of length 1, at any byte (a node's name before it can be any length)."""
+    out = []
+    for r in range(4):
+        n = (len(d) - r) // 4
+        f = struct.unpack_from("<%df" % n, d, r)
+        for j in range(n - 6):
+            x, y = f[j], f[j + 1]
+            if x % 1 == 0.5 and y % 1 == 0.5 and 0 < x < 70 and 0 < y < 70:
+                q = f[j + 3:j + 7]
+                if all(math.isfinite(v) for v in q) and abs(sum(v * v for v in q) - 1) < 1e-4:
+                    out.append((r + 4 * j, f[j:j + 7]))
+    return sorted(out)
+
+
+def all_places(d):
+    """Every offset where an OBJT record keeps its place (the first object_places reads, x, y, z and turn), or Bad.
+    (17 Dec, Sitting 3: S10's fridge came back at its place in the game's bin lot: its record keeps the place under
+    its nodes too, four copies in all, and the game takes one we hadn't moved. Of the bin lots' 3,379 things, 354 also
+    hold place-shaped runs at another place, and aren't copied.)"""
+    first, _ = object_places(d)
+    here = struct.unpack_from("<7f", d, first)
+    runs = _place_runs(d)
+    if any(v != here for _, v in runs) or first not in [k for k, _ in runs]:
+        raise Bad("its object record keeps more than one place")
+    return [k for k, _ in runs]
+
+
 def turn_quat(direction):
     """The quaternion (x, y, z, w) of a direction: a turn of (2 - direction) eighths about up."""
     a = math.radians((2 - direction) * 45)
@@ -363,7 +392,7 @@ def offers(parts, multi=False):
         if states[lead][2] == T_XMTO and len(ids) == 1:   # (a multi-tile object's lead with no part read: not whole)
             continue
         try:
-            object_places(by[(T_OBJECT, lead)])
+            all_places(by[(T_OBJECT, lead)])
         except Bad:
             continue
         ids = [lead] + sorted(i for i in ids if i != lead)
@@ -488,12 +517,11 @@ def copy_state(d, src_version, dst_version, ids, defs, at, direction, room, lead
 
 
 def copy_object(d, x, y, z, direction):
-    """The OBJT record moved to (x, y, z) facing `direction`, in both its copies of the place."""
+    """The OBJT record moved to (x, y, z) facing `direction`, in every copy of its place (all_places)."""
     b = bytearray(d)
     q = turn_quat(direction)
-    for o in object_places(d):
-        if o is not None:
-            struct.pack_into("<7f", b, o, x, y, z, *q)
+    for o in all_places(d):
+        struct.pack_into("<7f", b, o, x, y, z, *q)
     return bytes(b)
 
 
@@ -722,6 +750,8 @@ def strip_things(got, src):
                 raise bad("one doesn't face the way its turn says")
             if second is not None and struct.unpack_from("<7f", o, second) != p:
                 raise bad("one's second place isn't its first")
+            if any(v != p for _, v in _place_runs(o)):
+                raise bad("one keeps another place as well as its own")
         tx, ty, level = int(x), int(y), lv - 1
         if field(d, st, F_ROOM) != struct.unpack_from("<H", rooms["cells"][_cell(rooms, level, tx, ty)])[0]:
             raise bad("one doesn't carry its tile's room")

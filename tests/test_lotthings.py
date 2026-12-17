@@ -284,6 +284,33 @@ class Copy(unittest.TestCase):
                 with self.assertRaises(lt.Bad):
                     lt.strip_things(bad, src2)
 
+    def test_every_copy_of_the_place_moves(self):
+        """(17 Dec, Sitting 3: S10's fridge came back at its place in the game's bin lot) an object record that keeps
+        its place under a node as well (the fridge has four copies) has every one moved; one that keeps another place
+        isn't offered; and the checker refuses a copy with a copy of the place left behind."""
+        node = lambda x, y: b"\x13Fridge - Cheap_objt" + struct.pack("<7f", x, y, 0.0, 0.0, 0.0, 0.0, 1.0)
+        rec = obj_record(b"fridgecheap", 22.5, 22.5) + node(22.5, 22.5)
+        self.assertEqual(len(lt.all_places(rec)), 3)
+        moved = lt.copy_object(rec, 12.5, 13.5, 0.0, 0)
+        self.assertEqual({v[:2] for _, v in lt._place_runs(moved)}, {(12.5, 13.5)})
+        with self.assertRaises(lt.Bad):
+            lt.all_places(obj_record(b"fridgecheap", 22.5, 22.5) + node(9.5, 9.5))
+        lot, tmpl = room_lot(171)
+        src = [r if not (r[0] == lt.T_OBJECT and r[2] == 40) else r[:4] + (rec,) for r in bin_lot(173)]
+        self.assertIn(40, lt.offers(src))
+        other = [r if not (r[0] == lt.T_OBJECT and r[2] == 40) else r[:4] + (obj_record(b"fridgecheap", 22.5, 22.5) + node(9.5, 9.5),)
+                 for r in bin_lot(173)]
+        self.assertNotIn(40, lt.offers(other))
+        out = place(lot, src, [{"lead": 40, "x": 12, "y": 13, "direction": 0}])
+        got = {(r[0], r[1], r[2], r[3]): r[4] for r in out}
+        t = {(r[0], r[1], r[2], r[3]): r[4] for r in tmpl}
+        lt.strip_things(got, t)
+        k = next(k for k in got if k[0] == lt.T_OBJECT and k not in t)
+        self.assertEqual({v[:2] for _, v in lt._place_runs(got[k])}, {(12.5, 13.5)})
+        left = got[k][:-28] + struct.pack("<7f", 22.5, 22.5, 0.0, 0.0, 0.0, 0.0, 1.0)   # (the node's copy not moved)
+        with self.assertRaises(lt.Bad):
+            lt.strip_things({**got, k: left}, t)
+
     def test_refused(self):
         lot, _ = room_lot()
         src = bin_lot()
