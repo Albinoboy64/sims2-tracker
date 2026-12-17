@@ -172,6 +172,18 @@ class ScoringTests(unittest.TestCase):
         self.assertEqual(scored(self.ctx, dead)["total"], 0)
         self.assertEqual(scored(self.ctx, dead, confirm=[a[0]["id"]])["total"], 1)
 
+    def test_old_age_settled_by_the_urn(self):
+        """(17 Dec sitting, r62) Old age was always a manual check; the urn on the lot now settles it either way."""
+        old = item("death", opts={"old_age": True})
+        a = scored(self.ctx, old)["items"][0]["awards"]
+        self.assertEqual([(x["sim"], x["check"]) for x in a], [(A, True)])   # no urn found: still asked
+        self.ctx.sims[A].update(death="of old age", death_code=4)
+        a = scored(self.ctx, old)["items"][0]["awards"]
+        self.assertEqual([(x["sim"], x["check"]) for x in a], [(A, False)])
+        self.assertIn("died of old age", a[0]["text"])
+        self.ctx.sims[A].update(death="in a fire", death_code=3)
+        self.assertEqual(scored(self.ctx, old)["items"][0]["awards"], [])
+
     def test_a_death_counts_when_the_same_save_moves_the_sim_out(self):
         """Audit FE3: a death shown by the save that also took the Sim out of the household wasn't scored."""
         self.ctx.changes.append({"subject": A, "stamp": 200, "field": "household", "old": "Anders", "new": "",

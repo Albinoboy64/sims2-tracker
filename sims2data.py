@@ -13,6 +13,7 @@ import threading
 
 import discovery
 from dbpf import Package, open_cached
+import graves
 import knownmods
 
 T_SDSC, T_FAMI, T_SREL, T_SWAF = 0xAACE2EFB, 0x46414D49, 0xCC364C2A, 0xCD95548E
@@ -1669,6 +1670,15 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
                 f["lot_saved"] = os.path.getmtime(os.path.join(lots_dir, f"{prefix}_Lot{f['lot']}.package"))
             except OSError:
                 pass
+
+    if any(s["dead"] for s in sims.values()):   # (17 Dec sitting, r62) how each died, from their urns on the lots
+        try:
+            died = graves.causes(hood_dir)
+        except Exception:  # noqa: BLE001 - the cause is a nicety: never the reason a neighbourhood doesn't read
+            died = {}
+        for s in sims.values():
+            if s["dead"] and s["instance"] in died:
+                s["death"], s["death_code"] = graves.CAUSES[died[s["instance"]]], died[s["instance"]]
 
     fam_list = sorted(families.values(), key=lambda f: (not f["household"], not f["lot"], f["name"].lower()))
     age_rank = {"Elder": 0, "Adult": 1, "Young Adult": 2, "Teen": 3, "Child": 4, "Toddler": 5, "Baby": 6}

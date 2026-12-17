@@ -9930,9 +9930,12 @@ const PAST = {
   "Weather - See First Snow": "Saw their first snow", "EP4 - Met Pet": "Met a pet{: o}",
   "EP4 - Pet - New Pack Member": "{O} joined the pack", "EP5 - Became Plantman": "Became a PlantSim",
   "Plantman - Produce Spore": "Made a PlantSim baby"};
+/* (17 Dec sitting, r62) "Died of old age" when the Sim's urn on a lot says how; "Died" when there's none. */
+const diedWords = s => s?.death ? `Died ${esc(s.death)}` : "Died";
 function pastText(c) {
   const ea = c.old.startsWith("*"), key = ea ? c.old.slice(1) : c.old;
   const sims = simsByGuid();
+  if (key === "Died") return diedWords(sims.get(c.subject));
   const others = (c.new || "").split(",").filter(g => g && g !== c.subject).map(g => sims.get(g)).filter(Boolean);   // the game sometimes names the Sim themselves
   const o = others.map(x => `<button class="simlink" data-open-sim="${x.guid}">${esc(fullName(x))}</button>`).join(" and ");
   let text = PAST[key] || null;
@@ -10003,7 +10006,7 @@ function describe(c) {
     case "picture": return `${c.new ? esc(c.new) : "A picture"}<br><img class="feed-pic" src="/api/pic/${encodeURIComponent(current)}/${encodeURIComponent(c.old)}?thumb=1" alt="${esc(c.new || "A picture from the album")}" loading="lazy" data-pic="${esc(c.old)}" role="button" tabindex="0">`;
     case "new": return c.baby ? "New baby" : "Appeared in your save";
     case "gone": return c.new ? "Left the save (moved away, deleted or merged)" : "Came back to the save";
-    case "dead": return c.new === "Yes" ? "Died" : "Came back to life";
+    case "dead": return c.new === "Yes" ? diedWords(simsByGuid().get(c.subject)) : "Came back to life";
     case "event":   // seen in the game through the Live link (bridge 3)
       if (c.old === "reload") return `Left the lot without saving${c.new ? ` after ${esc(c.new)}` : ""} <span class="hint">(seen in the game)</span>`;
       if (c.old === "shrink") return `Sim Shrink visit${c.new ? ` at ${esc(c.new)}` : ""} <span class="hint">(seen in the game)</span>`;
@@ -12046,7 +12049,7 @@ function hoverHtml(s) {
   const rows = [["Life stage", s.age], ["Birthday", bday(s) ? `${an(bday(s).next)} ${bdayIn(bday(s))}` : ""], ["Household", s.household], ["Aspiration", s.aspiration], ["Secondary Asp.", s.asp2], ["Lifetime Want", s.ltw],
     ["Job", s.job ? `${s.job}${s.career ? ` (${s.career}${s.level !== "" ? " " + s.level : ""})` : ""}` : ""], ["Hobby", s.hobby],
     ["Partner", s.partner], ["Role", autoValue(s.guid, "role")], ["Generation", autoValue(s.guid, "generation")], ["Notes", n ? `${n} note${n > 1 ? "s" : ""}` : ""],
-    ["Status", s.dead ? "Died" : s.gone ? "Left the save" : ""]].filter(([, v]) => v);
+    ["Status", s.dead ? (s.death ? "Died " + s.death : "Died") : s.gone ? "Left the save" : ""]].filter(([, v]) => v);
   return faceHtml(s) + `<h4>${esc(fullName(s))}</h4><dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`
     + `<div class="tip">Click for details · click the face for life stages · ⤢ for their tree</div>`;
 }

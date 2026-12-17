@@ -16,6 +16,8 @@ Everything waiting here went out in 7.84 to 8.09 (17 Dec 2026).
   file arrived, keeping its name on your PC.
 - Copy details and Send this crash keep the names of program parts (such as steamclient.dll or a mod's .asi file),
   which say which programs were loaded, and keep "The Sims 2" whole when a Sim or household is called Sims.
+- A Sim's page and the Timeline say how they died ("Died of old age", "Died in a fire") when their urn or gravestone
+  is on a lot, and the Platinum graves challenge only asks you to check old age when there's no urn to read.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
