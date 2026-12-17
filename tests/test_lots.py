@@ -562,6 +562,7 @@ class LotBuilt(unittest.TestCase):
         v2 = [r[:4] + (bytes(64) + struct.pack("<3I", lw.T_ROOF, 2, 0),) if r[0] == lw.T_ROOF else r for r in self.parts]
         on_v2 = lw.built_lot(v2, "Roofed", "", self.walls, self.floors, roofs, 0x0CDCC049)
         self.assertEqual({(r[0], r[2]): r[4] for r in on_v2["resources"]}[(lw.T_ROOF, 0)], res[(lw.T_ROOF, 0)])
+        self.assertTrue(cc_check.check_lot(w.package_bytes(on_v2["resources"]), v2).ok, "and the checker takes them")
         full = [r[:4] + (bytes(64) + struct.pack("<3I", lw.T_ROOF, 2, 1) + bytes(40),) if r[0] == lw.T_ROOF else r for r in self.parts]
         with self.assertRaises(lots.LotError):   # (one with roofs of its own isn't written over)
             lw.built_lot(full, "Roofed", "", self.walls, self.floors, roofs, 0x0CDCC049)

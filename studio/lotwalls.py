@@ -563,7 +563,7 @@ def check_built(got, src):
     roofs = 0
     if mine != theirs:   # (stage 3b: none, or every row as roofs_bytes writes them over the template's empty record)
         rf, rt = read_roofs(mine), read_roofs(theirs)
-        if rt["version"] != 1 or rt["rows"] or rf["head"] != rt["head"] or rf["version"] != ROOF_VERSION \
+        if rt["rows"] or rf["head"] != rt["head"] or rf["version"] != ROOF_VERSION \
                 or not 0 < len(rf["rows"]) <= ROOF_MOST:
             raise Bad("the roofs aren't ones the tracker writes")
         cats, covers = dict(ROOF_SHAPES.values()), set()
