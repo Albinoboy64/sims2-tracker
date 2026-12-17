@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -207,6 +208,15 @@ class LiveTest(unittest.TestCase):
         self.assertNotIn("role", v["sims"]["aaaa0009"])
         self.assertNotIn("ghost", v["sims"]["aaaa0001"])
         self.assertTrue(v["community"])
+        # (Live link 21) a pet's commands on their own fields, a business's takings on the view
+        with open(self.p, encoding="utf-8") as f:
+            d = json.load(f)
+        d["pets"], d["biz"] = {"40": {str(0xF12C5FAC): 450, "999": 5}}, {"t": [10, 30, 20, 2]}
+        with open(self.p, "w", encoding="utf-8") as f:
+            json.dump(d, f)
+        v = live.for_hood(live.read(self.tmp), 3, lambda k: hood)
+        self.assertEqual(v["sims"]["aaaa0009"]["commands"], {"Shake": 450})
+        self.assertEqual(v["biz"], {"profit": 10, "income": 30, "expenses": 20, "hours": 2})
         for lot in (31, 11):   # an apartment, and a lot record without a type: a home
             self.put(snapshot(sims=sims, clock={"0": 17, "9": 1, "10": lot}))
             self.assertFalse(live.for_hood(live.read(self.tmp), 3, lambda k: hood)["community"], lot)
@@ -1072,6 +1082,70 @@ class BridgeEventsTest(unittest.TestCase):
         self.fire("lot")
         self.frames(12)
         self.assertNotIn("weather", self.live_json(), "no Seasons, no weather")
+
+    def test_the_bridge_reads_takings_and_pet_commands_only(self):
+        """Bridge 21 (r64): an Open for Business lot's takings and each pet's learned commands, every 30 s, with only
+        the read calls: never a set, add, remove, spend, refund or new table (any of those would change the save)."""
+        g = self.L.globals()
+        self.L.execute('''
+          wrote = {}
+          local function bad(name) return function() wrote[name] = true; error("a write") end end
+          nBusiness = {LotHasBusiness = function(lot) return lot == 11 end}
+          BusinessInfo = {}
+          function BusinessInfo.new(lot)
+            if lot ~= 11 then error("BusinessInfo does not exist for this lot") end
+            local b = {setRank = bad("setRank"), addCustomer = bad("addCustomer"), setBusinessFlags = bad("flags")}
+            function b:getTotals() return 1250, 4000, 2750, 36 end
+            function b:getRank() return 3 end
+            function b:getCurrentPnLData()
+              return {getTotalIncome = function() return 300 end, getTotalExpenses = function() return 120 end,
+                      getHoursInPeriod = function() return 4 end, spendAmount = bad("spend")}
+            end
+            return b
+          end
+          NeighborDataTable = {}
+          function NeighborDataTable.new(nid)
+            local t = {nid = nid, newTable = bad("newTable"), setTableValue = bad("set"), removeTable = bad("remove")}
+            function t:hasTable(id) return self.nid == 24 and id == 3 end
+            function t:getTableKeys(id) return {-784850459, 1362464868, 12345} end   -- Come Here (signed), Play Dead, a habit
+            function t:getTableValue(id, k)
+              if k == -784850459 then return 1000 elseif k == 1362464868 then return -250 end
+              return 7
+            end
+            return t
+          end
+          GenericNeighborDataTable = {new = bad("generic")}
+          asked = 0
+          local had = NeighborDataTable.new
+          NeighborDataTable.new = function(nid) asked = asked + 1; return had(nid) end
+        ''')
+        self.fire("lot")
+        self.frames(12)
+        self.assertNotIn("biz", self.live_json())
+        self.assertEqual(g.asked, 0, "switched off: not asked at all")
+        live.write_want(self.tmp, [])
+        with open(os.path.join(self.tmp, "TS2Tracker", "want.txt")) as f:
+            self.assertNotIn("extra", f.read())
+        with mock.patch.object(live, "EXTRA_READS_IN_GAME", True):
+            live.write_want(self.tmp, [])
+        with open(os.path.join(self.tmp, "TS2Tracker", "want.txt")) as f:
+            self.assertIn("extra 1", f.read())
+        self.fire("lot")
+        self.frames(12)
+        d = self.live_json()
+        self.assertEqual(d["biz"], {"t": [1250, 4000, 2750, 36], "rank": 3, "now": [300, 120, 4]})
+        self.assertEqual(d["pets"], {"24": {"3510116837": 1000, "1362464868": -250}})   # the eight commands only
+        self.assertEqual(list(g.wrote.keys()), [], "no write call")
+        snap = live.read(self.tmp)
+        self.assertEqual(snap["biz"], {"profit": 1250, "income": 4000, "expenses": 2750, "hours": 36, "rank": 3,
+                                       "now": {"income": 300, "expenses": 120, "hours": 4}})
+        self.assertEqual(snap["pets"], {24: {"Come here": 1000, "Play dead": -250}})
+        self.glob[10] = 12   # a lot without a business, and no pets' table: nothing
+        self.L.execute("NeighborDataTable = nil")
+        self.fire("lot")
+        self.frames(12)
+        self.assertNotIn("biz", self.live_json())
+        self.assertNotIn("pets", self.live_json())
 
     def test_quicker_readings_and_passes(self):
         """Bridge 15: a reading every 2 s once the game is quick (it speeds back up after slowing), and a pass over the

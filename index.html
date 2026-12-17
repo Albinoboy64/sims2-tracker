@@ -5202,6 +5202,13 @@ function liveWarnings(fam) {
   }
   return out.slice(0, 6);
 }
+/* A pet's commands (Live link 21, r64): learned at 1,000 on the game's scale, learning above 0. */
+function livePetHtml(c) {
+  const all = Object.entries(c || {}), done = all.filter(([, v]) => v >= 1000).map(([k]) => k);
+  const going = all.filter(([, v]) => v > 0 && v < 1000).map(([k, v]) => `${k} ${Math.round(v / 10)}%`);
+  return done.length || going.length ? `<p class="hint live-pet">${[done.length ? "Knows: " + esc(done.join(", ")) : "",
+    going.length ? "Learning: " + esc(going.join(", ")) : ""].filter(Boolean).join(" · ")}</p>` : "";
+}
 /* Money, bills and the lot's value (Live link 13 and 15), or Seasons' weather. */
 function liveWorldHtml(l, part) {
   let out = "";
@@ -5215,6 +5222,12 @@ function liveWorldHtml(l, part) {
     out += `<div class="fact"><b>Bills</b><span title="Utility bills so far, as the game counts them">${money(h.bills[0])} power · ${money(h.bills[1])} water</span></div>`;
   if (part === "money" && Number.isFinite(h.lot_value))
     out += `<div class="fact"><b>${l.community ? "This lot's value" : "Lot value"}</b><span${l.community ? ` title="A community lot: its value isn't the household's"` : ""}>${money(h.lot_value)}${Number.isFinite(h.objects_value) ? ` <span class="hint">+ ${money(h.objects_value)} of objects</span>` : ""}</span></div>`;
+  const b = l.biz;   // (Live link 21, r64) an Open for Business lot's takings
+  if (part === "money" && b && Number.isFinite(b.profit)) {
+    const now = b.now ? `${money(b.now.income)} in, ${money(b.now.expenses)} out since opening` : "";
+    out += `<div class="fact"><b>Business</b><span title="Read from the game while you play">${now ? now + " · " : ""}${money(b.profit)} profit in all`
+      + `${Number.isFinite(b.rank) && b.rank > 0 ? ` <span class="hint">· rank ${b.rank}</span>` : ""}</span></div>`;
+  }
   const w = l.weather || {};
   if (part === "weather" && w.season) {
     // (17 Dec sitting, r61) snow lying, and the game's overcast flag when nothing falls (it can be off while it snows)
@@ -5313,7 +5326,7 @@ function renderLivePanel() {
     + (notes.length ? `<p class="hint live-notes">${notes.join(" ")}</p>` : "")
     + (liveTurnDone(l) ? `<p class="hint live-turn-done">✓ This household's turn is done. Save when you're ready, and Rotation moves on to the next household.</p>` : "")
     + fam.map(r => `<section class="card live-sim${r.s.guid === l.selected ? " selected" : ""}">${who(r, [r.x.ghost && "Ghost", r.s.age].filter(Boolean).join(" · "))}`
-      + `${needBars(r.x, true)}${liveAspHtml(r.s, r.x)}${liveChangesHtml(l.changes?.[r.s.guid], sims)}</section>`).join("")
+      + `${needBars(r.x, true)}${liveAspHtml(r.s, r.x)}${livePetHtml(r.x.commands)}${liveChangesHtml(l.changes?.[r.s.guid], sims)}</section>`).join("")
     + (vis.length ? `<h3 class="sec live-vis-head">Visitors</h3>` + vis.map(r => `<section class="card live-sim live-visitor${r.s.guid === l.selected ? " selected" : ""}">`
       + who(r, [r.x.ghost ? "Ghost" : r.x.role || "Visitor", r.s.age].filter(Boolean).join(" · ")) + liveChangesHtml(l.changes?.[r.s.guid], sims) + `</section>`).join("") : "")
     + (unseen.length ? `<section class="card live-unseen"><h3 class="sec">Not seen on the lot</h3><div class="live-unseen-list">`

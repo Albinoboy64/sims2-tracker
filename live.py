@@ -132,6 +132,28 @@ def read(user_dir, now=None):
         weather["ground"] = _int(w.get("ground"), 0, 2)
     if _int(w.get("sky"), 0, 1) is not None:
         weather["cloudy"] = w["sky"] == 1
+    # (bridge 21, r64) an Open for Business lot's takings: all periods' profit, income, expenses and hours open, the
+    # rank, and the period now running; and each pet's learned commands by name (about -1000 to 1000, 1000 learned)
+    biz = None
+    b = d.get("biz") if isinstance(d.get("biz"), dict) else {}
+    t = b.get("t") if isinstance(b.get("t"), list) and len(b["t"]) == 4 else None
+    if t and all(_int(x, -10**9, 10**9) is not None for x in t) and t[3] >= 0:
+        biz = dict(zip(("profit", "income", "expenses", "hours"), (int(x) for x in t)))
+        if _int(b.get("rank"), 0, 10) is not None:
+            biz["rank"] = int(b["rank"])
+        n = b.get("now")
+        if isinstance(n, list) and len(n) == 3 and all(_int(x, -10**9, 10**9) is not None for x in n):
+            biz["now"] = dict(zip(("income", "expenses", "hours"), (int(x) for x in n)))
+    pets = {}
+    for nid, cmds in (d.get("pets") if isinstance(d.get("pets"), dict) else {}).items():
+        nid = _int(int(nid) if isinstance(nid, str) and nid.isdigit() else None, 1, 65535)
+        if nid and isinstance(cmds, dict):
+            got = {PET_COMMANDS[k]: max(-1000, min(1000, int(v))) for k, v in cmds.items()
+                   if k in PET_COMMANDS and _int(v, -100_000, 100_000) is not None}
+            if got:
+                pets[nid] = got
+        if len(pets) >= 40:
+            break
     # Live link 18 and later read at most every 15 s, and a pass over a busy lot at a low frame rate can add as much
     # again: a minute before the lot counts as left (final review before 7.56; leaving writes "hood" straight away)
     fresh_for = STALE_18 if (_int(d.get("bridge"), 0, 1000) or 0) >= 18 else STALE
@@ -139,7 +161,7 @@ def read(user_dir, now=None):
             "where": d.get("where") if d.get("where") in ("start", "hood", "lot") else None,
             "bridge": _int(d.get("bridge"), 0, 1000), "clock": _values(d.get("clock"), 64),
             "sims": sims, "rels": rels, "ms": round(ms, 2) if _int(ms, 0, 100_000) is not None else None,
-            "every": _int(every, 2, 60), "weather": weather}
+            "every": _int(every, 2, 60), "weather": weather, "biz": biz, "pets": pets}
 
 
 def doing(act, autonomous, guid_of_obj):
@@ -223,7 +245,7 @@ def for_hood(snap, inst_id, hood_of, key_of=None):
            "clock": clock_text(snap["clock"]), "sims": {}, "rels": [], "new": [], "household": None, "lot": None,
            "lot_id": None, "area": None, "unseen": [], "changes": {}, "days_since_save": None,
            "selected": None, "funds": None, "weather": snap.get("weather") or {}, "home": home(snap["clock"]),
-           "old_ages": bool(snap.get("bridge")) and snap["bridge"] < AGE_BRIDGE}
+           "old_ages": bool(snap.get("bridge")) and snap["bridge"] < AGE_BRIDGE, "biz": snap.get("biz")}
     if not h:
         return out
     by_nid = {s.get("instance"): s for s in h["sims"]}
@@ -242,6 +264,8 @@ def for_hood(snap, inst_id, hood_of, key_of=None):
             fields["ghost"] = True
             fields.pop("role", None)
         raw[saved["guid"]] = (s["person"].get(I_AGE_DAYS), s["person"].get(I_AGE))
+        if s["nid"] in (snap.get("pets") or {}):
+            fields["commands"] = snap["pets"][s["nid"]]   # (bridge 21) a pet's learned commands
         d = doing(s.get("act"), s["person"].get(I_AUTONOMOUS), guid_of_obj)
         if d:
             fields["doing"] = d
@@ -308,6 +332,10 @@ def for_hood(snap, inst_id, hood_of, key_of=None):
     return out
 
 
+# the eight commands a pet learns (r64: "Learned Behavior - ..." token GUIDs, as bridge 21 sends them, in decimal)
+PET_COMMANDS = {str(g): n for g, n in ((0xD13821E5, "Come here"), (0x51359064, "Play dead"), (0xB1A6F168, "Roll over"),
+                                       (0xF12C5FAC, "Shake"), (0x31343E41, "Speak"), (0x71A6F11E, "Stand up"),
+                                       (0xB1466F75, "Stay"), (0x71AF087E, "Use the toilet"))}
 HOME_LOTS = {0, 2, 3, 8, 9}   # lot types a household lives on (sims2data.LOT_TYPES): house, dorm, Greek house, apartments
 
 
@@ -390,6 +418,11 @@ def want_keep(view, h, limit=40):
                   if s["guid"] in members and s.get("instance") and not s.get("gone"))[:limit]
 
 
+# (Live link 21) the bridge's business and pet reads, asked for in want.txt: off until they're checked in the game
+# (an Open for Business lot's takings, a pet's commands, and that reading a pet's table adds nothing to the save)
+EXTRA_READS_IN_GAME = False
+
+
 def write_want(user_dir, pairs, every=5, keep=(), family=None):
     """want.txt for the bridge (only if its folder is there and the content changed). Returns True if written.
     `family`: the household `keep` is for; Live link 18 uses the list only while that household is played."""
@@ -401,6 +434,8 @@ def write_want(user_dir, pairs, every=5, keep=(), family=None):
         text += "keep " + " ".join(str(int(n)) for n in list(keep)[:40]) + "\n"
         if family is not None:
             text += f"family {int(family)}\n"
+    if EXTRA_READS_IN_GAME:
+        text += "extra 1\n"
     p = os.path.join(folder, "want.txt")
     try:
         with open(p, encoding="ascii") as f:

@@ -23,6 +23,8 @@ Everything waiting here went out in 7.84 to 8.09 (17 Dec 2026).
   weather.
 - A Sim put in the game from a photo gets a file name of their own each time they change, so the Sim Bin draws a
   fresh picture of them instead of showing an older one.
+- Live link 21 is ready for showing an Open for Business lot's takings and what each pet has learned. Both stay off
+  until they've been checked in the game; restart the game once to load the new Live link.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -622,8 +624,11 @@ pets.
 
 ## Waiting on game research
 
-- **Open for Business takings and pets' learned commands in Live** (7.56 audit): which person data or simulator
-  globals hold them while playing isn't known yet; read the game's ObjectScripts.package first, then check in game.
+- **Open for Business takings and pets' learned commands in Live** (7.56 audit; research r64): built in Live link 21
+  and off (`live.EXTRA_READS_IN_GAME`, which writes "extra 1" into want.txt). Sitting check, Legacy copy: on an Open
+  for Business lot, Live's Business line against the game's ledger; a pet taught a command, its Knows/Learning line
+  against the pet's panel (r64 infers 1,000 = learned); and the save before and after a session with pets is the same
+  apart from play (reading `NeighborDataTable.new` is inferred not to add a table). Then switch it on.
 - **An index type other than 1 or 2** (G8 follow-up, side finding): the decompile suggests the game reads such
   entries from no memory at all and crashes, but Ghidra's view of that spot is unreliable. The check says "may
   crash"; a debugger check in the game would settle it.

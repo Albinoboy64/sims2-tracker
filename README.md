@@ -1940,6 +1940,12 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   countdown: bridges 16 to 18 read only 156, the stage's full length, so Live's ages and
   Sim days since the save stood still. With an older bridge the tracker ignores its age
   reading and Live asks for the update.
+  Bridge 21 (17 Dec 2026, research r64) also reads, every 30 seconds, an Open for Business
+  lot's takings (`nBusiness.LotHasBusiness(lot)`, then `BusinessInfo.new(lot)`'s
+  `getTotals`, `getRank` and `getCurrentPnLData`) and each pet's learned commands
+  (`NeighborDataTable.new(nid)`, table 3, only when `hasTable(3)`). It calls none of
+  their set, add, remove, spend, refund or new-table functions, and never
+  `GenericNeighborDataTable`, which makes a missing table and would change the save.
   Bridge 5 (7.31) reads a
   `keep` line in `want.txt`: the neighbour ids of the household being played
   (simulator global 9), which on a lot already holding 40 Sims take the place of

@@ -1838,6 +1838,13 @@
         renderPanel();
         ok(/Ghost/.test(q("#dBody .live-visitor").textContent) && !/Maid/.test(q("#dBody .live-visitor").textContent), "a ghost visitor");
         ok(/This lot's value\s*§8,800/.test(q("#dBody").textContent), "a community lot's value");
+        // (Live link 21) a business's takings, and a pet's commands on their card
+        liveNow = {...liveNow, biz: {profit: 1250, income: 4000, expenses: 2750, hours: 36, rank: 3, now: {income: 300, expenses: 120, hours: 4}},
+                   sims: {...liveNow.sims, [a.guid]: {...liveNow.sims[a.guid], commands: {"Come here": 1000, "Shake": 450, "Play dead": -200}}}};
+        renderPanel();
+        ok(/Business\s*§300 in, §120 out since opening · §1,250 profit in all/.test(q("#dBody").textContent), "the takings");
+        const pet = q("#dBody .live-pet")?.textContent || "";
+        ok(pet === "Knows: Come here · Learning: Shake 45%", "a pet's commands: " + pet);
         liveNow = null;
         lastVisits = {[current]: {household: {id: f.id, name: f.name}, lot: "Home", since: Date.now() / 1000 - 3000, until: Date.now() / 1000 - 60,
                                   days: 2, funds: {now: 900, saved: 400}, changes: {[a.guid]: {skills: {cooking: 1}}}}};

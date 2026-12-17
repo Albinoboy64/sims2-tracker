@@ -69,9 +69,15 @@
 -- that household is the one being played. The frame's work is inside pcall too.
 -- Bridge 19 (Part 6 of the 3D plan, December 2026): the age countdown, person data 91, is read live too. 156 is the
 -- stage's full length, which never counts down, so Live's ages and "days since the save" needed 91.
+-- Bridge 21 (17 Dec 2026, research r64): every 30 seconds, an Open for Business lot's takings (BusinessInfo.new(lot):
+-- getTotals(), getRank() and getCurrentPnLData()'s income, expenses and hours, after nBusiness.LotHasBusiness(lot)), and
+-- each Sim's learned pet commands (NeighborDataTable.new(nid), table 3 "Learned Behaviors", only if hasTable(3)). Only
+-- these reads: no set, add, remove, spend, refund or new-table call, and never GenericNeighborDataTable (it makes a
+-- missing table, which would change the save). Only when want.txt says "extra 1", which the tracker writes once
+-- these reads have been checked in the game.
 if TS2Extender == nil then return end
 
-local BRIDGE = 20
+local BRIDGE = 21
 local dir = GetUserDirectory() .. "/TS2Tracker"
 pcall(EnsureDirectory, dir)
 local each = string.gmatch or string.gfind
@@ -112,6 +118,7 @@ local people0, npeople0 = {}, 0           -- people with no neighbour id on this
 local pairs_want, npairs_want = {}, 0     -- {a, b} neighbour ids from want.txt
 local keep_want = {}                      -- neighbour ids of the household being played (want.txt), kept on a full lot
 local want_family = nil                   -- that household's number (want.txt, bridge 18)
+local want_extra = false                  -- bridge 21's business and pet reads, asked for by want.txt ("extra 1")
 local hold, next_hold = nil, 0           -- the last live.json's parts {before the clock, clock, after}, kept while paused
 local listed = nil                        -- people the game listed at the last pass start; false: its list failed this visit
 local listed_err = nil                    -- why it failed (bridge 16), for live.json
@@ -238,7 +245,7 @@ end
 -- want.txt, written by the tracker: "pairs 1 15 15 1" (neighbour ids, two by two), "every 5" (seconds).
 local function read_want()
   local ok, text = pcall(ReadFile, dir .. "/want.txt")
-  pairs_want, npairs_want, keep_want, want_family = {}, 0, {}, nil
+  pairs_want, npairs_want, keep_want, want_family, want_extra = {}, 0, {}, nil, false
   if not ok or type(text) ~= "string" or string.len(text) > 20000 then return end
   for line in each(text, "[^\n]+") do
     local key = string.sub(line, 1, 5)
@@ -265,6 +272,8 @@ local function read_want()
       end
     elseif string.sub(line, 1, 6) == "family" then
       want_family = nums[1]
+    elseif key == "extra" then
+      want_extra = nums[1] == 1   -- (bridge 21: off until its reads are checked in the game)
     end
   end
   -- (bridge 18) the list is for one household: kept only while it's the one being played (the tracker may not have
@@ -582,8 +591,84 @@ local function weather_json(lot)
   return ',"weather":{' .. out .. '}'
 end
 
--- the settings, bills, lot value and weather: every 30 seconds (bridge 16), kept for the readings between
-local function slow_part()
+-- an Open for Business lot's takings (bridge 21, r64): all periods' [profit, income, expenses, hours open], the rank,
+-- and the period now running's [income, expenses, hours]
+local function nums(r, most)   -- r[1..most], all numbers, as JSON numbers joined by commas, or nil
+  local out = ""
+  for i = 1, most do
+    if type(r[i]) ~= "number" then return nil end
+    if out ~= "" then out = out .. "," end
+    out = out .. int(r[i])
+  end
+  return out
+end
+
+local function call4(f, a)   -- the first four answers of f(a), inside pcall; {} if it fails
+  if type(f) ~= "function" then return {} end
+  local ok, w, x, y, z = pcall(f, a)
+  if not ok then return {} end
+  return {w, x, y, z}
+end
+
+local function business_json(lot)
+  if type(lot) ~= "number" or lot <= 0 or BusinessInfo == nil then return "" end
+  if not ask(field(nBusiness, "LotHasBusiness"), lot) then return "" end
+  local b = ask(field(BusinessInfo, "new"), lot)   -- (only wraps the lot's own record; raises if there's none)
+  if b == nil then return "" end
+  local t = nums(call4(field(b, "getTotals"), b), 4)
+  if t == nil then return "" end
+  local out = '"t":[' .. t .. ']'
+  local rank = ask(field(b, "getRank"), b)
+  if type(rank) == "number" then out = out .. ',"rank":' .. int(rank) end
+  local p = ask(field(b, "getCurrentPnLData"), b)
+  if p ~= nil then
+    local now = nums({ask(field(p, "getTotalIncome"), p), ask(field(p, "getTotalExpenses"), p), ask(field(p, "getHoursInPeriod"), p)}, 3)
+    if now then out = out .. ',"now":[' .. now .. ']' end
+  end
+  return ',"biz":{' .. out .. '}'
+end
+
+-- the learned pet commands of the Sims read this time (bridge 21, r64): {nid: {command GUID: level}}, the eight
+-- commands only (Come Here, Play Dead, Roll Over, Shake, Speak, Stand Up, Stay, Use Toilet); a Sim without the table
+-- (anyone but a pet) gives nothing. In hex: D13821E5 51359064 B1A6F168 F12C5FAC 31343E41 71A6F11E B1466F75 71AF087E
+local COMMANDS = {[3510116837] = true, [1362464868] = true, [2980508008] = true, [4046217132] = true,
+                  [825507393] = true, [1906766110] = true, [2974183285] = true, [1907296382] = true}
+local function pets_json(J)
+  if NeighborDataTable == nil or J == nil then return "" end
+  local mk, out = field(NeighborDataTable, "new"), ""
+  local most = J.n
+  if most > 40 then most = 40 end
+  for i = 1, most do
+    local nid = J.nids[i]
+    local t = ask(mk, nid)
+    if t ~= nil and ask(field(t, "hasTable"), t, 3) then
+      local keys, one = ask(field(t, "getTableKeys"), t, 3), ""
+      if type(keys) == "table" then
+        for _, k in pairs(keys) do
+          local g = k
+          if type(g) == "number" and g < 0 then g = g + 4294967296 end
+          if type(g) == "number" and COMMANDS[g] then
+            local v = ask(field(t, "getTableValue"), t, 3, k)
+            if type(v) == "number" then
+              if one ~= "" then one = one .. "," end
+              one = one .. '"' .. int(g) .. '":' .. int(v)   -- (the GUID in decimal: %x can't take it in Lua 5.0)
+            end
+          end
+        end
+      end
+      if one ~= "" then
+        if out ~= "" then out = out .. "," end
+        out = out .. '"' .. int(nid) .. '":{' .. one .. '}'
+      end
+    end
+  end
+  if out == "" then return "" end
+  return ',"pets":{' .. out .. '}'
+end
+
+-- the settings, bills, lot value and weather: every 30 seconds (bridge 16), kept for the readings between; since
+-- bridge 21 also a business's takings and pets' commands
+local function slow_part(J)
   if since_lot < next_slow then return end
   next_slow = since_lot + 30
   local g = ""
@@ -594,7 +679,9 @@ local function slow_part()
       g = g .. '"' .. SLOW[i] .. '":' .. int(r)
     end
   end
-  slow_g, slow_w = g, weather_json(ask(GetSimulatorGlobal, 10))
+  local house = ask(GetSimulatorGlobal, 10)
+  slow_g, slow_w = g, weather_json(house)
+  if want_extra then slow_w = slow_w .. business_json(house) .. pets_json(J) end
 end
 
 -- live.json, only when what it says changed, or every 10 seconds so the tracker knows the game is still on the lot
@@ -627,7 +714,7 @@ local function job_write(J)
         .. int(f) .. ',"lot":' .. int(l) .. ',"name":' .. esc(nm) .. '}')
     end
   end
-  slow_part()
+  slow_part(J)
   if slow_g ~= "" then g = g .. (g ~= "" and "," or "") .. slow_g end
   -- a slow game (even a frame's share took long, or writing the file did): ask less often, so play stays smooth
   if (J.max > 2 * MS_BUDGET or write_ms > 8 or (fmax > 0.1 and fmax < 0.9)) and every < 15 then
