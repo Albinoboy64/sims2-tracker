@@ -26,12 +26,16 @@ import struct
 import uuid
 import zlib
 
+import ccscan
 from studio import cc_check
 from studio import dbpf_write as w
 from studio import recolour as rc
 
 ON = True
 T = cc_check.T
+GAME_SLIPS_IN_GAME = False   # (17 Dec 2026: the top hat and crown, whose game files have a slip each, mended in the
+# copy (_mended_refs, _mended_far_shape); off until a made top hat and crown are tried on the Legacy copy, so until
+# then both are refused as before)
 FAMILY_NS = uuid.UUID("2d6c4e8a-1f3b-4a5c-8e7d-9b0a1c2d3e4f")
 E_POS = 0x5B830781
 LOD = "lod15"
@@ -280,6 +284,45 @@ def _renamed(d, names, keys):
     return bytes(out + d[at:])
 
 
+def _mended_refs(refs):
+    """(17 Dec 2026) A colour's list of parts with a material named twice, once with the second instance number 0 and
+    once with the one the game's file has (the grey top hat's), pointing both at the second: the game's own file is
+    found by the full key, and the stale one names nothing. Other lists come back as they are."""
+    full = {}
+    for r in refs:
+        if r[0] == T["TXMT"] and len(r) > 3 and r[3]:
+            full.setdefault(tuple(r[:3]), r[3])
+    return [tuple(r[:3]) + (full[tuple(r[:3])],) if r[0] == T["TXMT"] and len(r) > 3 and not r[3] and tuple(r[:3]) in full
+            else r for r in refs]
+
+
+def _mended_far_shape(src, near, far):
+    """(17 Dec 2026) The far shape with each mesh group's material that the game doesn't have (the crown's far "hat",
+    afhaircrown_crown_crown) named as the near shape names that group's: the near one is the material the game draws
+    it with up close. A far shape whose materials are all there comes back as it is."""
+    if not hasattr(src, "ref"):
+        return far
+    try:
+        nparts = dict(cc_check.read_rcol(near, T["SHPE"])["block"]["parts"])
+        fparts = cc_check.read_rcol(far, T["SHPE"])["block"]["parts"]
+    except cc_check.Bad:
+        return far
+    for group, mat in fparts:
+        if not mat or ccscan.RUNTIME_MATERIAL.search(mat):
+            continue
+        g, i, _i2 = cc_check.name_key(mat, T["TXMT"])
+        if src.ref(T["TXMT"], 0x1C0532FA if g is None else g, i) is not None:
+            continue
+        good = nparts.get(group)
+        if not good or good == mat:
+            continue
+        old = cc_check.s7_bytes(group) + cc_check.s7_bytes(mat)
+        if far.count(old) != 1:
+            continue
+        far = far.replace(old, cc_check.s7_bytes(group) + cc_check.s7_bytes(good))
+    return far
+
+
 AGE_CODE = {1: "p", 2: "c", 4: "t", 8: "a", 16: "e", 64: "y"}   # (r3: toddler, child, teen, adult, elder; young adult)
 
 
@@ -358,7 +401,10 @@ def _style(src, ch, parts, move, base, family):
             raise HairstyleError("that hairstyle's files aren't named after its model, so they can't be copied")
         return w.PREFIX + base + low[len(old):]
     res, names, keys = [], {}, {}
-    pieces = [(T["CRES"], ch["cres"])] + [(T["SHPE"], x) for x in ch["shapes"]] + [(T["GMND"], x) for x in ch["nodes"]] \
+    shapes = ch["shapes"]
+    if GAME_SLIPS_IN_GAME and len(shapes) > 1:
+        shapes = shapes[:1] + [_mended_far_shape(src, shapes[0], x) for x in shapes[1:]]
+    pieces = [(T["CRES"], ch["cres"])] + [(T["SHPE"], x) for x in shapes] + [(T["GMND"], x) for x in ch["nodes"]] \
         + [(T["GMDC"], x) for x in ch["meshes"]]
     for t, d in pieces:   # every name the copies use, and every game file each replaces
         for _s, _e, text in cc_check.scene_names(d):
@@ -381,7 +427,7 @@ def _style(src, ch, parts, move, base, family):
     new_shape = next(r[:4] for r in res if r[0] == T["SHPE"])   # (the part's own shape is copied first)
     for n, (pkey, items, refs) in enumerate(parts):
         props = rc.props_of(items)
-        refs = list(refs)
+        refs = _mended_refs(refs) if GAME_SLIPS_IN_GAME else list(refs)
         refs[props["resourcekeyidx"]] = new_cres
         refs[props["shapekeyidx"]] = new_shape
         name = "%s_%d" % (base, n)

@@ -251,6 +251,63 @@ class Making(unittest.TestCase):
                     made.save("Sims 2 Tracker Bea hairstyle", w.package_bytes(got["resources"]), world(got["copied"]), "the hairstyle", kind="hairstyle")
 
 
+def shape_with(name, node, parts):
+    """A shape like dbpf_write.shape, with each mesh group's material named in it (parts: [(group, material)])."""
+    body = w.s7("cReferentNode") + struct.pack("<2I", 0, 1) + w.s7("cObjectGraphNode") + struct.pack("<3I", 0, 4, 0) + w.s7("")
+    body += struct.pack("<2I", 0, 1) + bytes([0, 0, 0, 0, 1]) + w.s7(node) + struct.pack("<I", len(parts))
+    body += b"".join(w.s7(g) + w.s7(m) + bytes(9) for g, m in parts)
+    return w.rcol(cc.T["SHPE"], name, 8, body)[1]
+
+
+@unittest.skipIf(hs is None, "Studio isn't part of this copy")
+class GameSlips(unittest.TestCase):
+    """(17 Dec 2026) The top hat's and crown's slips in the game's own files, mended in the copy only with
+    GAME_SLIPS_IN_GAME on (off until a made top hat and crown are tried on the Legacy copy)."""
+
+    def test_stale_material_key_follows_the_full_one(self):
+        full = TXMT[:3] + (0x5A509D88,)
+        g = FakeGame()
+        g.lists = {k: [g.cres, g.shape, full, TXMT] for k in g.parts}
+        wd = cc.World({STR, COLL, full}, {GAME, 0x7FC1695F}, {}, set(), {})
+        got = hs.make(g, "2c17b74a:00000001", up, "Bea", "ab12")
+        wd.add_copied(got["copied"])
+        rep = cc.check(w.package_bytes(got["resources"]), wd)
+        self.assertFalse(rep.ok, "off: refused as the game's file has it")
+        self.assertIn("needs a material", " ".join(rep.problems))
+        with mock.patch.object(hs, "GAME_SLIPS_IN_GAME", True):
+            got = hs.make(g, "2c17b74a:00000001", up, "Bea", "ab12")
+        rep = cc.check(w.package_bytes(got["resources"]), wd)
+        self.assertTrue(rep.ok, rep.problems)
+        lists = [r[4] for r in got["resources"] if r[0] == cc.T["3IDR"] and struct.pack("<I", TXMT[2]) in r[4]]
+        self.assertTrue(lists)
+        for d in lists:
+            refs = [struct.unpack_from("<4I", d, 12 + 16 * k) for k in range((len(d) - 12) // 16)]
+            self.assertEqual([r for r in refs if r[0] == cc.T["TXMT"]], [full] * 2)
+        self.assertEqual(hs._mended_refs([g.cres, g.shape, TXMT]), [g.cres, g.shape, TXMT], "nothing to mend")
+
+    def test_far_shape_takes_the_near_material_the_game_lacks(self):
+        node = w.PREFIX + "s2t_ghair_tslocator_gmnd"
+        near = shape_with("s2t_ghair_untagged0_shpe", node, [("hair", "afhairtest_red"), ("hat", "afhairtest_crown")])
+        far = shape_with("s2t_ghairlod15_untagged0_shpe", node, [("hair", "afhairtest_red"), ("hat", "afhairtest_crown_crown")])
+        lacks = cc.name_key("afhairtest_crown_crown", cc.T["TXMT"])[1]
+
+        class Src:
+            def ref(self, t, g, i):
+                return None if i == lacks else b"txmt"
+        got = hs._mended_far_shape(Src(), near, far)
+        self.assertEqual(cc.read_rcol(got, cc.T["SHPE"])["block"]["parts"], [("hair", "afhairtest_red"), ("hat", "afhairtest_crown")])
+        self.assertEqual(got.replace(w.s7("hat") + w.s7("afhairtest_crown"), w.s7("hat") + w.s7("afhairtest_crown_crown")), far, "only that name changes")
+
+        class Every:
+            def ref(self, t, g, i):
+                return b"txmt"
+        self.assertEqual(hs._mended_far_shape(Every(), near, far), far, "nothing missing, nothing changed")
+        self.assertEqual(hs._mended_far_shape(object(), near, far), far)
+
+    def test_off_until_the_game_test(self):
+        self.assertFalse(hs.GAME_SLIPS_IN_GAME)
+
+
 @unittest.skipIf(hs is None, "Studio isn't part of this copy")
 class Server(unittest.TestCase):
     G = ss.HAIR_GRID if hs else 0
