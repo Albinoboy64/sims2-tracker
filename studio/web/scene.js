@@ -6458,13 +6458,13 @@
   // shown in host (a part of the photo window its settings don't redraw), with Close
   function onlinePanel(host, ph, kind, win = {}) {   // (win.redraw: the photo window's settings and Sim again; win.hairPh: the photo hair is read from)
     const redraw = win.redraw || (() => {});
-    const sex = ph.spec?.sex === "m" ? "m" : "f", st = {items: [], job: null, ranked: null, msg: "", busy: false, model: false, tr: null, tried: null, kept: new Set()};
+    const sex = ph.spec?.sex === "m" ? "m" : "f", st = {items: [], job: null, ranked: null, msg: "", busy: false, model: false, tr: null, tried: null, kept: new Set(), installed: new Set()};   // (installed: Mod The Sims numbers already in Downloads)
     const age = {Child: "c", Teen: "t", Elder: "e"}[ph.age] || "a";
     const mtsOnly = () => (st.ranked || []).filter(x => !x.site);   // (only Mod The Sims' can be tried on and added)
     const field_ = kind === "hair" ? ["style", "sname"] : ["outfit", "oname"];
     const before = {[field_[0]]: ph.spec[field_[0]], [field_[1]]: ph.spec[field_[1]], hshape: ph.spec.hshape};
     // (block B) the try ends with the panel: the earlier choice back unless one was kept, the holding folder emptied
-    const unkept = () => (st.tried || []).some(x => x.key === ph.spec[field_[0]] && !st.kept.has(x.n));   // (wearing one not installed)
+    const unkept = () => (st.tried || []).some(x => x.key === ph.spec[field_[0]] && !st.kept.has(x.n) && !st.installed.has(x.n));   // (wearing one not installed)
     const endTry = (clear = true) => {   // (a new try empties the holding folder itself, so it sends no clear that could arrive after it)
       if (st.tr && unkept()) { Object.assign(ph.spec, before); if (!before.hshape) delete ph.spec.hshape; redraw(); }
       if (st.tr && clear) api("/api/studio/online/try/clear", {}).catch(() => null);
@@ -6479,8 +6479,8 @@
       const body = host.querySelector("#scOnBody");
       let timer = 0, ranking = 0;
       const load = async () => {
-        const got = await api(`/api/studio/online/find?kind=${kind}&sex=${sex}&age=${age}`);
-        st.items = got.items || []; st.job = got.job; st.model = got.model; st.mjob = got.model_job; st.mb = got.model_mb;
+        const got = await api(`/api/studio/online/find?kind=${kind}&sex=${sex}&age=${age}&hood=${encodeURIComponent(S.scene.hood)}`);
+        st.installed = new Set(got.installed || []); st.items = got.items || []; st.job = got.job; st.model = got.model; st.mjob = got.model_job; st.mb = got.model_mb;
         if (st.job?.state === "running" || st.mjob?.state === "running") { clearTimeout(timer); timer = setTimeout(() => body.isConnected && load().then(draw), 1500); }
         else if (st.items.length && st.model && !st.ranked) rank();
       };
@@ -6533,7 +6533,7 @@
         if (list.length) {
           h += `<ul class="sc-onlist">${list.slice(0, ONLINE_SHOW).map(it => `<li><img src="/api/studio/online/picture?name=${esc(it.pic)}" alt="" loading="lazy">`
             + `<span><a href="${esc(it.page)}" target="_blank" rel="noopener noreferrer">${esc(it.title || (it.site ? "An item" : "Mod The Sims item"))}</a>${it.site ? `<br><span class="hint">${esc(it.site)}</span>` : ""}</span>`
-            + (it.site ? `<span></span>` : `<button type="button" class="btn small" data-on-add="${esc(it.page)}" title="Reads its page, then checks it before anything goes in">Add</button>`) + `</li>`).join("")}</ul>`;
+            + (it.site ? `<span></span>` : st.installed.has(it.n) ? `<span class="hint">Installed</span>` : `<button type="button" class="btn small" data-on-add="${esc(it.page)}" title="Reads its page, then checks it before anything goes in">Add</button>`) + `</li>`).join("")}</ul>`;
         } else if (!run && !st.items.length) h += `<p class="hint">Nothing read yet.</p>`;
         if (mtsOnly().length && kind !== "glasses") h += tryHtml();
         body.innerHTML = h + `<div aria-live="polite">${st.msg}</div>`;
@@ -6557,14 +6557,14 @@
           const on = best && ph.spec[field_[0]] === best.key;
           return `<li><span><a href="${esc(it.page)}" target="_blank" rel="noopener noreferrer">${esc(it.title)}</a><br><span class="hint">${esc(why)}</span></span>`
             + (best ? `<button type="button" class="btn small${on ? " on" : ""}" data-on-wear="${esc(best.key)}" aria-pressed="${on}">Wear</button>` : "<span></span>")
-            + (best ? (st.kept.has(it.n) ? `<span class="hint">Kept</span>` : `<button type="button" class="btn small" data-on-keep="${esc(it.page)}" data-on-n="${it.n}" title="Installs it the usual way, with its checks and Undo">Keep</button>`) : "") + `</li>`;
+            + (best ? (st.kept.has(it.n) ? `<span class="hint">Kept</span>` : st.installed.has(it.n) ? `<span class="hint">Installed</span>` : `<button type="button" class="btn small" data-on-keep="${esc(it.page)}" data-on-n="${it.n}" title="Installs it the usual way, with its checks and Undo">Keep</button>`) : "") + `</li>`;
         });
         return h + `<ul class="sc-ontry">${out.join("")}</ul><p class="hint">Closing this puts back what they wore unless you keep one; the rest are deleted.</p>`;
       };
       const tryPoll = async () => {
         let got;
         try { got = await api(`/api/studio/online/try?hood=${encodeURIComponent(S.scene.hood)}`); } catch (er) { st.msg = bad(`Couldn't follow it: ${why(er)}.`); return draw(); }
-        st.tr = got.job; st.meshless = got.meshless || {}; st.keyed = new Set(Object.values(got.keys || {}).map(v => v[1]));
+        st.tr = got.job; st.meshless = got.meshless || {}; st.installed = new Set(got.installed || []); st.keyed = new Set(Object.values(got.keys || {}).map(v => v[1]));
         if (got.job.state === "running") { setTimeout(() => body.isConnected && tryPoll(), 1500); return draw(); }
         if (got.job.state === "ready" && !st.tried) {
           draw();

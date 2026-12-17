@@ -319,6 +319,24 @@ class IndexListens(unittest.TestCase):
         for name in ("_hdb", "_hair_tex", "_photo_hdb"):
             self.assertNotIn(name, p.__dict__)
 
+    def test_meshes_follow_a_new_index(self):
+        """A custom mesh added after it was looked for, or changed under the same name, is drawn as it now is
+        without a restart; meshes the new index still finds in the same place are kept."""
+        p = face3d.Planner.__new__(face3d.Planner)
+        p.install = types.SimpleNamespace(on_new_index=[])
+        p._made_from, p._hair_names = None, None
+        first = {"gmdc": {"head_tslocator_gmdc": [0, 1], "bob_tslocator_gmdc": [5, 2]}}
+        p._index_changed(first)
+        head, bob = object(), object()
+        p.model = types.SimpleNamespace(meshes={"head": head, "Bob": bob, "newhair": None, "nothere": None})
+        p._unfilled_model = types.SimpleNamespace(meshes={"head": head, "newhair": None})
+        p._index_changed(first)
+        self.assertEqual(len(p.model.meshes), 4, "the same index keeps them all")
+        p._index_changed({"gmdc": {"head_tslocator_gmdc": [0, 1], "bob_tslocator_gmdc": [6, 2],
+                                   "newhair_tslocator_gmdc": [6, 3]}})
+        self.assertEqual(p.model.meshes, {"head": head}, "not found before, or moved: read again")
+        self.assertEqual(p._unfilled_model.meshes, {"head": head})
+
     def test_a_new_planner_listens_to_its_index(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:

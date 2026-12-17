@@ -522,6 +522,39 @@ class Page(unittest.TestCase):
         self.ss._model_job.clear()
         self.ss._model_job["state"] = "idle"
 
+    def test_already_installed_says_so(self):
+        """Find online's Keep and Add on a Mod The Sims item already in Downloads: it says Installed instead of
+        installing it over again (matched by the Custom content page's record of where each file came from)."""
+        import ccsources
+        user = os.path.join(self.tmp.name, "user")
+        hood_dir = os.path.join(user, "Neighborhoods", "N001")
+        os.makedirs(os.path.join(user, "Downloads", "Hair"))
+        os.makedirs(hood_dir)
+        for name in ("bob.package", "long.package"):
+            with open(os.path.join(user, "Downloads", "Hair", name), "wb") as f:
+                f.write(b"DBPF")
+        src = ccsources.Sources(self.tmp.name)
+        page = lambda n: {"url": "https://modthesims.info/d/%d" % n, "title": "T", "files": []}
+        src.link(3, [os.path.join("Hair", "bob.package")], "https://modthesims.info/d/11", page=page(11))
+        src.link(3, [os.path.join("Hair", "long.package")], "https://modthesims.info/d/12", page=page(12))
+        src.link(3, [os.path.join("Hair", "gone.package")], "https://modthesims.info/d/13", page=page(13))   # (taken out since)
+        src.link(3, [os.path.join("..", "Neighborhoods", "N001", "x")], "https://modthesims.info/d/14", page=page(14))
+        src.link(4, [os.path.join("Hair", "bob.package")], "https://modthesims.info/d/15", page=page(15))   # (another game)
+        self.h._hood = lambda raw: raw
+        self.h.watcher = type("W", (), {"hood_path": staticmethod(lambda hood: hood_dir)})()
+        self.h._get_planner = lambda: None
+        self.assertEqual(self.ss.installed_pages(self.h, "3~Pleasantview"), [11, 12])
+        self.assertEqual(self.ss.online_find(self.h, {"kind": ["hair"], "sex": ["f"], "hood": ["3~Pleasantview"]})["installed"], [11, 12])
+        self.assertEqual(self.ss.online_find(self.h, {"kind": ["hair"], "sex": ["f"]})["installed"], [])
+        self.assertEqual(self.ss.online_try(self.h, {"hood": ["3~Pleasantview"]})["installed"], [11, 12])
+        self.assertEqual(self.ss.installed_pages(self.h, "nothing"), [])
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(here, "studio", "web", "scene.js"), encoding="utf-8") as f:
+            js = f.read()
+        panel = js[js.index("function onlinePanel("):js.index("function maker(")]
+        self.assertEqual(panel.count('<span class="hint">Installed</span>'), 2, "for Add and for Keep")
+        self.assertIn("!st.installed.has(x.n)", panel, "wearing an installed one isn't put back when the try ends")
+
     def test_find_and_model(self):
         got = self.ss.online_find(self.h, {"kind": ["hair"], "sex": ["m"]})
         self.assertEqual((got["items"], got["model"], got["job"]["state"]), ([], False, "idle"))

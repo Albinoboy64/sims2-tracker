@@ -8691,14 +8691,34 @@ def model_bytes(h):
     return data
 
 
+def installed_pages(h, hood_key):
+    """The Mod The Sims pages (numbers) whose files are in this game's Downloads folder, from the record the Custom
+    content page keeps of where each file came from (Add from Mod The Sims, Keep, or linked by hand). A file taken out
+    since (Undo, or deleted) no longer counts."""
+    import ccsources
+    m = re.match(r"(\d+)~", hood_key or "")
+    game = _game_of(h, hood_key) if m else None
+    if not game:
+        return []
+    dl = os.path.abspath(discovery.downloads_of(game))
+    out = set()
+    for rel, e in ccsources.Sources(os.path.dirname(os.path.abspath(h.store.path))).all(int(m.group(1))).items():
+        path = os.path.abspath(os.path.join(dl, str(rel)))
+        if isinstance(e, dict) and type(e.get("page")) is int and path.startswith(dl + os.sep) and os.path.isfile(path):
+            out.add(e["page"])
+    return sorted(out)
+
+
 def online_find(h, qs):
     from studio import online
     kind, sex, age = qs.get("kind", [""])[0], qs.get("sex", [""])[0], qs.get("age", ["a"])[0] or "a"
     if (kind, sex) not in online.LISTINGS or age not in online.ATS_AGES:
         raise Bad("bad request")
     fd = _finder(h)
+    hood = qs.get("hood", [""])[0]
     return {"on": ONLINE_ON, "job": fd.view(), "items": fd.items(kind, sex, age), "model": os.path.isfile(model_path(h)),
-            "model_job": dict(_model_job), "model_mb": round(MODEL["size"] / 1e6)}
+            "model_job": dict(_model_job), "model_mb": round(MODEL["size"] / 1e6),
+            "installed": installed_pages(h, hood) if hood else []}
 
 
 _trials = {}   # studio root -> the open try's planner and keys
@@ -8748,7 +8768,7 @@ def trial_texture(h, tid):
 
 def online_try(h, qs):
     fd = _finder(h)
-    out = {"job": fd.try_view(), "keys": {}, "meshless": {}}
+    out = {"job": fd.try_view(), "keys": {}, "meshless": {}, "installed": installed_pages(h, qs.get("hood", [""])[0])}
     game = _game_of(h, qs.get("hood", [""])[0])
     planner = h._get_planner()
     if game and fd.trial and fd.trial.get("state") == "ready" and h._planner_ready(planner):

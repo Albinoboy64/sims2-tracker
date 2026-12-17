@@ -4490,6 +4490,17 @@ class Planner:
             cache = getattr(getattr(self, "tex", None), "cache", None)
             if hasattr(cache, "clear"):
                 cache.clear()   # (a custom texture changed under the same name)
+            # (17 Dec 2026) the head models' meshes: one looked for and not found (a custom mesh added since), or found
+            # somewhere else now (changed or moved under the same name), is read again when next asked for; the rest
+            # are kept, so the game's own heads aren't read again for every new download
+            old, new = self._made_from.get("gmdc") or {}, idx.get("gmdc") or {}
+            for model in (self.__dict__.get("model"), self.__dict__.get("_unfilled_model")):
+                meshes = getattr(model, "meshes", None)
+                if isinstance(meshes, dict):
+                    for name, m in list(meshes.items()):
+                        key = name.lower() + "_tslocator_gmdc"
+                        if m is None or old.get(key) != new.get(key):
+                            meshes.pop(name, None)
         self._made_from = idx
 
     def lookalikes(self):

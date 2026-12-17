@@ -235,7 +235,7 @@ def nearest_tone(src, target):
 
 def _made_texture(src, name, source, target):
     """(width, height, format, levels) of the game's texture `name` moved to `target`, in the smaller format: kept
-    (KEPT at most), as a whole tone takes about a minute and a half to make."""
+    (KEPT at most), as a whole tone takes about half a minute to make."""
     k = (src.install, name, tuple(round(x, 3) for x in source), tuple(round(x, 3) for x in target))
     got = _made.get(k)
     if got is not None:

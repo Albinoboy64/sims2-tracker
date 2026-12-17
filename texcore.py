@@ -20,6 +20,15 @@ def mip_levels(width, height, rgba):
         nw, nh = max(1, width // 2), max(1, height // 2)
         src = levels[-1][2]
         out = bytearray(nw * nh * 4)
+        if width > 1 and height > 1:   # (17 Dec 2026: a row pair at a time, the same sums; about 15 times quicker)
+            row, span = 4 * width, 8 * nw
+            for y in range(nh):
+                r0, r1, q = src[2 * y * row:2 * y * row + span], src[(2 * y + 1) * row:(2 * y + 1) * row + span], 4 * y * nw
+                for j in range(4):
+                    out[q + j:q + 4 * nw:4] = bytes((a + b + c + d) // 4 for a, b, c, d in zip(r0[j::8], r0[4 + j::8], r1[j::8], r1[4 + j::8]))
+            levels.append((nw, nh, bytes(out)))
+            width, height = nw, nh
+            continue
         for y in range(nh):
             for x in range(nw):
                 xs = (2 * x, min(width - 1, 2 * x + 1)) if width > 1 else (0, 0)
@@ -49,18 +58,28 @@ def _from565(v):
 def _colour_block(px):
     """8 bytes of DXT colour for 16 RGB(A) texels (four-colour mode: c0 > c1, so no texel is cut out)."""
     n = len(px)
-    mr, mg, mb = (sum(p[j] for p in px) / n for j in range(3))
-    # the line through the colours: the covariance's main direction (a few power steps)
-    cov = [[0.0] * 3 for _ in range(3)]
+    sr = sg = sb = 0
+    for p in px:   # (whole numbers: the same totals in any order)
+        sr += p[0]
+        sg += p[1]
+        sb += p[2]
+    mr, mg, mb = sr / n, sg / n, sb / n
+    # the line through the colours: the covariance's main direction (a few power steps). (17 Dec 2026: written out,
+    # each sum still added in the same order, so the same numbers to the last bit; the matrix is symmetric)
+    c00 = c01 = c02 = c11 = c12 = c22 = 0.0
     for p in px:
-        d = (p[0] - mr, p[1] - mg, p[2] - mb)
-        for i in range(3):
-            for j in range(3):
-                cov[i][j] += d[i] * d[j]
+        d0, d1, d2 = p[0] - mr, p[1] - mg, p[2] - mb
+        c00 += d0 * d0
+        c01 += d0 * d1
+        c02 += d0 * d2
+        c11 += d1 * d1
+        c12 += d1 * d2
+        c22 += d2 * d2
     v = [1.0, 1.0, 1.0]
     for _ in range(6):
-        v = [sum(cov[i][j] * v[j] for j in range(3)) for i in range(3)]
-        m = max(abs(x) for x in v)
+        v0, v1, v2 = v
+        v = [sum((c00 * v0, c01 * v1, c02 * v2)), sum((c01 * v0, c11 * v1, c12 * v2)), sum((c02 * v0, c12 * v1, c22 * v2))]   # (sum: Python adds floats with compensation)
+        m = max(abs(v[0]), abs(v[1]), abs(v[2]))
         if m < 1e-9:
             v = [1.0, 1.0, 1.0]
             break
@@ -102,13 +121,24 @@ def _fit(px, c0, c1):
         pal = _from565(c0 if bits == 0 else c1)
         return c0, c1, bits, sum((p[0] - pal[0]) ** 2 + (p[1] - pal[1]) ** 2 + (p[2] - pal[2]) ** 2 for p in px)
     a, b = _from565(c0), _from565(c1)
-    pal = [a, b, tuple((2 * x + y) // 3 for x, y in zip(a, b)), tuple((x + 2 * y) // 3 for x, y in zip(a, b))]
+    (ar, ag, ab_), (br, bg, bb) = a, b
+    cr, cg, cb = (2 * ar + br) // 3, (2 * ag + bg) // 3, (2 * ab_ + bb) // 3
+    er, eg, eb = (ar + 2 * br) // 3, (ag + 2 * bg) // 3, (ab_ + 2 * bb) // 3
     bits = err = 0
-    for k, p in enumerate(px):
-        d = [(p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2 + (p[2] - c[2]) ** 2 for c in pal]
-        i = d.index(min(d))
+    for k, p in enumerate(px):   # (17 Dec 2026: written out; whole numbers, and a tie still goes to the first)
+        r, g, bl = p[0], p[1], p[2]
+        best, i = (r - ar) ** 2 + (g - ag) ** 2 + (bl - ab_) ** 2, 0
+        d = (r - br) ** 2 + (g - bg) ** 2 + (bl - bb) ** 2
+        if d < best:
+            best, i = d, 1
+        d = (r - cr) ** 2 + (g - cg) ** 2 + (bl - cb) ** 2
+        if d < best:
+            best, i = d, 2
+        d = (r - er) ** 2 + (g - eg) ** 2 + (bl - eb) ** 2
+        if d < best:
+            best, i = d, 3
         bits |= i << 2 * k
-        err += d[i]
+        err += best
     return c0, c1, bits, err
 
 
@@ -130,11 +160,18 @@ def dxt(width, height, bgra, see_through):
     memo = {}
     for by in range(0, height, 4):
         for bx in range(0, width, 4):
-            px = []
-            for k in range(16):
-                x, y = min(width - 1, bx + (k & 3)), min(height - 1, by + (k >> 2))
-                q = 4 * (y * width + x)
-                px.append((bgra[q + 2], bgra[q + 1], bgra[q], bgra[q + 3]))
+            if bx + 4 <= width and by + 4 <= height:   # (a whole block: its four rows read at once, the same texels)
+                px = []
+                for y in range(by, by + 4):
+                    q = 4 * (y * width + bx)
+                    r = bgra[q:q + 16]
+                    px += ((r[2], r[1], r[0], r[3]), (r[6], r[5], r[4], r[7]), (r[10], r[9], r[8], r[11]), (r[14], r[13], r[12], r[15]))
+            else:
+                px = []
+                for k in range(16):
+                    x, y = min(width - 1, bx + (k & 3)), min(height - 1, by + (k >> 2))
+                    q = 4 * (y * width + x)
+                    px.append((bgra[q + 2], bgra[q + 1], bgra[q], bgra[q + 3]))
             key = tuple(px) if see_through else tuple(p[:3] for p in px)
             got = memo.get(key)
             if got is None:

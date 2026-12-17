@@ -119,5 +119,149 @@ class PackageTests(unittest.TestCase):
                 pkgwrite.package_bytes(bad)
 
 
+# (17 Dec 2026) mip_levels, dxt, _colour_block and _fit were written out to make skin tones quicker (about 2.5 times).
+# Below are the plain versions they replaced, as they were, so the quicker ones are proved to give the same bytes.
+def _plain_mip_levels(width, height, rgba):
+    """Every size of a texture, smallest first, each half the last (2 by 2 averaged), as BGRA (the game's 32-bit
+    order)."""
+    levels = [(width, height, rgba)]
+    while width > 1 or height > 1:
+        nw, nh = max(1, width // 2), max(1, height // 2)
+        src = levels[-1][2]
+        out = bytearray(nw * nh * 4)
+        for y in range(nh):
+            for x in range(nw):
+                xs = (2 * x, min(width - 1, 2 * x + 1)) if width > 1 else (0, 0)
+                ys = (2 * y, min(height - 1, 2 * y + 1)) if height > 1 else (0, 0)
+                q = 4 * (y * nw + x)
+                for j in range(4):
+                    out[q + j] = sum(src[4 * (yy * width + xx) + j] for yy in ys for xx in xs) // 4
+        levels.append((nw, nh, bytes(out)))
+        width, height = nw, nh
+    bgra = []
+    for lw, lh, px in reversed(levels):
+        b = bytearray(px)
+        b[0::4], b[2::4] = px[2::4], px[0::4]
+        bgra.append(bytes(b))
+    return bgra
+
+
+def _plain_colour_block(px):
+    """8 bytes of DXT colour for 16 RGB(A) texels (four-colour mode: c0 > c1, so no texel is cut out)."""
+    n = len(px)
+    mr, mg, mb = (sum(p[j] for p in px) / n for j in range(3))
+    # the line through the colours: the covariance's main direction (a few power steps)
+    cov = [[0.0] * 3 for _ in range(3)]
+    for p in px:
+        d = (p[0] - mr, p[1] - mg, p[2] - mb)
+        for i in range(3):
+            for j in range(3):
+                cov[i][j] += d[i] * d[j]
+    v = [1.0, 1.0, 1.0]
+    for _ in range(6):
+        v = [sum(cov[i][j] * v[j] for j in range(3)) for i in range(3)]
+        m = max(abs(x) for x in v)
+        if m < 1e-9:
+            v = [1.0, 1.0, 1.0]
+            break
+        v = [x / m for x in v]
+    proj = [(p[0] - mr) * v[0] + (p[1] - mg) * v[1] + (p[2] - mb) * v[2] for p in px]
+    lo, hi = px[proj.index(min(proj))], px[proj.index(max(proj))]
+    best = _plain_fit(px, texcore._565(hi), texcore._565(lo))
+    if best[3] <= 48 * len(px):   # (close already, about 4 a channel: most blocks of a real texture)
+        return texcore.struct.pack("<HHI", *best[:3])
+    # then the two end colours that best fit the texels' choices (least squares), kept if they do better
+    weights = (1.0, 0.0, 2 / 3, 1 / 3)
+    ws = [weights[best[2] >> 2 * k & 3] for k in range(len(px))]
+    a2 = sum(x * x for x in ws)
+    b2 = sum((1 - x) * (1 - x) for x in ws)
+    ab = sum(x * (1 - x) for x in ws)
+    det = a2 * b2 - ab * ab
+    if abs(det) > 1e-9:
+        ends = []
+        for j in range(3):
+            ax = sum(x * p[j] for x, p in zip(ws, px))
+            bx = sum((1 - x) * p[j] for x, p in zip(ws, px))
+            ends.append((min(255, max(0, round((ax * b2 - bx * ab) / det))), min(255, max(0, round((bx * a2 - ax * ab) / det)))))
+        again = _plain_fit(px, texcore._565(tuple(e[0] for e in ends)), texcore._565(tuple(e[1] for e in ends)))
+        if again[3] < best[3]:
+            best = again
+    return texcore.struct.pack("<HHI", *best[:3])
+
+
+def _plain_fit(px, c0, c1):
+    """(c0, c1, index bits, squared error) of the texels on the line between two 565 colours, c0 > c1 (so no texel
+    is cut out: four-colour mode)."""
+    if c0 < c1:
+        c0, c1 = c1, c0
+    if c0 == c1:   # (one colour: every texel takes c0; c1 a step below so four-colour mode holds)
+        if c0 == 0:
+            c0, c1, bits = 1, 0, 0x55555555
+        else:
+            c1, bits = c0 - 1, 0
+        pal = texcore._from565(c0 if bits == 0 else c1)
+        return c0, c1, bits, sum((p[0] - pal[0]) ** 2 + (p[1] - pal[1]) ** 2 + (p[2] - pal[2]) ** 2 for p in px)
+    a, b = texcore._from565(c0), texcore._from565(c1)
+    pal = [a, b, tuple((2 * x + y) // 3 for x, y in zip(a, b)), tuple((x + 2 * y) // 3 for x, y in zip(a, b))]
+    bits = err = 0
+    for k, p in enumerate(px):
+        d = [(p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2 + (p[2] - c[2]) ** 2 for c in pal]
+        i = d.index(min(d))
+        bits |= i << 2 * k
+        err += d[i]
+    return c0, c1, bits, err
+
+
+def _plain_dxt(width, height, bgra, see_through):
+    """One level (the game's BGRA order, as mip_levels gives) as DXT5 if see_through else DXT1."""
+    out = bytearray()
+    memo = {}
+    for by in range(0, height, 4):
+        for bx in range(0, width, 4):
+            px = []
+            for k in range(16):
+                x, y = min(width - 1, bx + (k & 3)), min(height - 1, by + (k >> 2))
+                q = 4 * (y * width + x)
+                px.append((bgra[q + 2], bgra[q + 1], bgra[q], bgra[q + 3]))
+            key = tuple(px) if see_through else tuple(p[:3] for p in px)
+            got = memo.get(key)
+            if got is None:
+                got = _plain_colour_block(px)
+                if see_through:
+                    got = texcore._alpha_block([p[3] for p in px]) + got
+                if len(memo) < 200000:
+                    memo[key] = got
+            out += got
+    return bytes(out)
+
+
+class QuickerSameBytes(unittest.TestCase):
+    # a block of a game skin texture (afbodynaked-nude-s1) where adding a + b + c instead of sum() picked another end
+    # colour: Python's sum() adds floats with compensation, so the power step has to stay sum()
+    SKIN = [(227, 172, 141, 255), (227, 172, 142, 255), (227, 172, 142, 255), (227, 172, 142, 255), (227, 172, 141, 255),
+            (227, 172, 141, 255), (227, 173, 141, 255), (227, 173, 141, 255), (227, 172, 141, 255), (225, 171, 140, 255),
+            (225, 171, 140, 255), (226, 171, 140, 255), (225, 170, 139, 255), (225, 171, 140, 255), (225, 171, 140, 255),
+            (227, 173, 141, 255)]
+
+    def test_the_skin_block(self):
+        self.assertEqual(texcore._colour_block(self.SKIN), _plain_colour_block(self.SKIN))
+        self.assertEqual(texcore._colour_block(self.SKIN).hex(), "51e551ddaaaafebf")
+
+    def test_mips_and_blocks_as_before(self):
+        rnd = random.Random(7)
+        for k in range(900):
+            w, h = rnd.choice([1, 2, 3, 4, 5, 8, 16, 7, 12]), rnd.choice([1, 2, 3, 4, 6, 8, 16, 9])
+            if k % 3 == 0:
+                px = bytes(rnd.randrange(256) for _ in range(w * h * 4))
+            elif k % 3 == 1:   # (near one colour, as most of a real texture is)
+                base = [rnd.randrange(256) for _ in range(4)]
+                px = bytes(min(255, max(0, base[i % 4] + rnd.randrange(-3, 4))) for i in range(w * h * 4))
+            else:
+                px = bytes(rnd.choice((0, 128, 255)) for _ in range(w * h * 4))
+            levels = texcore.mip_levels(w, h, px)
+            self.assertEqual(levels, _plain_mip_levels(w, h, px), (w, h))
+            for see in (False, True):
+                self.assertEqual(texcore.dxt(w, h, levels[-1], see), _plain_dxt(w, h, levels[-1], see), (w, h, see))
+
 if __name__ == "__main__":
     unittest.main()

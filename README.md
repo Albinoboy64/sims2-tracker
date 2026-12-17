@@ -1081,7 +1081,8 @@ some) looks through Mod The Sims' newest Sims 2 hair and clothes and lists the o
 closest to the photo. The first time, it asks to get its picture-matching model
 (107 MB, from this tracker's GitHub page). **Try the closest 3 on them** puts each
 on the Sim in 3D from a holding folder, not the game; **Keep** or **Add** then goes
-through the usual Add from Mod The Sims checks, with Undo. **Look in other places
+through the usual Add from Mod The Sims checks, with Undo. One already in your
+Downloads folder from Mod The Sims says Installed instead. **Look in other places
 too** adds LeeFish, the Internet Archive and, for clothes, Around the Sims 2; those
 open in your browser.
 The photo window shows their Sim in 3D: drag to turn them all the way round, or

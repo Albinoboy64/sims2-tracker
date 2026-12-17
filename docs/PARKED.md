@@ -391,15 +391,16 @@ None waiting.
   (clothes: 80, 30 and 28 items; hair: 5 and 8, an Internet Archive recolour ranked third). SimFileShare, Sims
   Graveyard, Garden of Shadows, Sims 2 Artists, Medieval Sims and Sims Workshop stay links. Glasses are rare on Mod The Sims (about one item a listing page), so their panel
   reads ten pages and keeps items by title.
-- **3D faces' mesh cache isn't refreshed when Downloads change (found in Phase 4b group 2c, 15 Dec 2026):** the
-  face model (`face3d.FaceModel.meshes`) keeps every mesh it has loaded, and "not found" too, until the tracker
-  restarts; a new index doesn't clear it. So a custom mesh added after a recolour that needed it was looked for, or a
-  mesh changed under the same name, isn't drawn as it now is until a restart. Shared face code: left for the owner or
-  Phase 5's change notice (clear, or drop the "not found" entries, when `Planner._index_changed` sees a new index; prove
-  no change with the face regression). Find online's try-on no longer adds entries to it.
-- **Find online: Keep shows on items already installed (Phase 4b group 2c, 15 Dec 2026):** an item tried on again
-  after it was kept (or installed another way) still offers Keep, which runs the Add steps over it again. Should say
-  "Installed" instead, matched by the Mod The Sims record the Custom content page keeps.
+- **3D faces' mesh cache followed Downloads (done 17 Dec 2026):** the face model (`face3d.FaceModel.meshes`, and
+  the photo check's `_unfilled_model`) kept every mesh it had loaded, and "not found" too, until the tracker
+  restarted. Now `Planner._index_changed` drops, on a new index, the meshes looked for and not found and those the
+  new index finds somewhere else; the rest are kept, so the game's own heads aren't read again. Face regression
+  (hashes) identical. Find online's try-on never added entries to it.
+- **Find online: Installed instead of Keep (done 17 Dec 2026):** an item tried on again after it was kept (or added
+  from Mod The Sims another way) offered Keep, and the list offered Add, which ran the Add steps over it again. Both
+  now say Installed, matched by the Custom content page's record of where each Downloads file came from
+  (`studio_server.installed_pages`; a file taken out since doesn't count). Something installed by hand without a
+  link to its page isn't known.
 - **Face details in the game (Phase 4b group 2b, 15 Dec 2026):** a photo Sim's skin marks and age lines are made
   into one make-up item of their own (`face_details`: a copy of the base game's plain blush, uuface_makeup, with their
   picture laid in place of its texture, so it shows on children to elders at the blush layer, adults included). The
@@ -427,7 +428,9 @@ None waiting.
   game's own with its icon, at every age, a Sim wearing it saves and loads, and a baby of a Sim wearing the Not
   genetic one and a game-tone partner gets it; the owner confirms the look. Then switch all three on. Afterwards: a
   photo Sim wearing a made tone through Put in the game (`savedsim` writes only the game's tones 1-5, and the
-  checker's saved-Sim tone rule allows only those), and making it quicker than about a minute.
+  checker's saved-Sim tone rule allows only those), and making it quicker (17 Dec 2026: the shared DXT encoder and mip levels written out with byte-identical output,
+  proved on all 33 textures of a real tone and by test_texcore's plain copies; a tone now takes about 30 s
+  rather than 60 s on this PC).
 - **Hairstyles made to a photo (Phase 4b group 4, 15 Dec 2026; switched on for 8.07 after Sitting B):** built switched off (`hairstyles.ON`,
   `HAIRSTYLES_IN_GAME`, and `cc_check.AWAITING_GAME_TEST` holding models and mesh nodes back in MadeFolder.save). A
   made hairstyle is the photo Sim's game style copied with its bones, three groups, layers and both shaders, its
