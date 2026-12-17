@@ -8916,6 +8916,27 @@ def photo_sims_in_game(h, sc, hood_key):
     return {"sims": out, "extra": EXTRA_SHAPE_IN_GAME}   # (Phase 4b, 2b: whether an extra face shape goes in, for the page's warning)
 
 
+MADE_TONE_IN_GAME = False   # (17 Dec 2026: a photo Sim wearing a skin tone made in Studio goes in wearing it, not
+# the nearest game tone; off until a saved Sim in a made tone has loaded on the Legacy copy: listed in the Sim Bin,
+# placed in a family, aged, and a baby of theirs)
+
+
+def _made_tone(planner, spec):
+    """The family of the Studio-made skin tone a photo Sim wears, if Put in the game should write it
+    (MADE_TONE_IN_GAME), or None: the game's own tones, a Downloads tone and an undone one go in as the nearest game
+    tone, as before."""
+    from studio import savedsim
+    guid = str(spec.get("skin") or "").lower()
+    if not MADE_TONE_IN_GAME or spec.get("fmt") != PHOTO_FORMAT or not re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", guid) \
+            or re.fullmatch(r"0000000[0-6]-0000-0000-0000-000000000000", guid):
+        return None
+    try:
+        savedsim.made_tone_parts(planner, guid, {})
+    except (savedsim.Cannot, OSError, ValueError):
+        return None
+    return guid
+
+
 def photo_sim_into_game(h, sc, body):
     """Make the photo Sim body["id"] as a saved Sim and save it into the game's SavedSims folder (the player's
     click, with the game closed: MadeFolder.save checks that, checks the package and writes it safely)."""
@@ -8969,7 +8990,9 @@ def photo_sim_into_game(h, sc, body):
                 rest = [x for x in out[2:] if x not in blush]
                 return out[:2] + [got[0]] + rest
     try:
-        got = savedsim.make(planner, install, spec, names, age, **({"extra_families": extra} if names is not _photo_names else {}))   # (filled as the layers are named)
+        tone = _made_tone(planner, spec)
+        got = savedsim.make(planner, install, spec, names, age, **({"extra_families": extra} if names is not _photo_names else {}),
+                            **({"skin_tone": tone} if tone else {}))   # (filled as the layers are named)
     except savedsim.Cannot as e:
         return failed("Couldn't put them in the game: %s." % e)
     world = _saved_sim_world(install, made.downloads)
@@ -8981,7 +9004,7 @@ def photo_sim_into_game(h, sc, body):
     except dbpf_write.Refused as e:
         return failed(str(e))
     return {"file": rec["file"], "age": got["age"], "held": got["held"], "kept_clothes": got["kept_clothes"],
-            "needs": len(rec.get("needs_downloads") or [])}
+            "needs": len(rec.get("needs_downloads") or []), **({"made_tone": True} if tone else {})}
 
 
 def photo_sim_out_of_game(h, sc, body):

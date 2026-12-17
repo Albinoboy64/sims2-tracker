@@ -1962,7 +1962,9 @@ def _check_saved_sim(raw, world, rep):
     if type(a["stretch"]) is not float or abs(a["stretch"] - (0.94 if stage == 2 else 1.0)) > 1e-6:
         raise Bad("The Sim's description has a height the game doesn't give that age.")
     hair_tone, skin_tone = TONE.fullmatch(str(a["haircolor"])), TONE.fullmatch(str(a["skincolor"]))
-    if not hair_tone or not skin_tone or skin_tone.group(1) == "5":
+    # (17 Dec 2026) a skin tone made in Studio: its family, allowed only with its face layer in a file the tracker made
+    made_skin = skin_tone is None and GUID.fullmatch(str(a["skincolor"])) is not None
+    if not hair_tone or not (skin_tone or made_skin) or (skin_tone and skin_tone.group(1) == "5"):
         raise Bad("The Sim's description has a hair or skin colour the game doesn't have.")
     eye = _guid(a["eyecolor"], "Sim's eye colour")
     wear = []
@@ -2053,8 +2055,8 @@ def _check_saved_sim(raw, world, rep):
         {f"cafOverlay{k}" for k in range(over_n)}
     if set(p) != want:
         raise Bad("The saved Sim's face material doesn't have the fields the game's own have.")
-    if not LAYER.fullmatch(layers[0]) or not all(LAYER.fullmatch(x) or MADE_LAYER.fullmatch(x) for x in layers[1:]) \
-            or not layers[0].endswith("-s" + skin_tone.group(1)) or LAYER.fullmatch(layers[0]).group(0).startswith("uu"):
+    if not (MADE_LAYER if made_skin else LAYER).fullmatch(layers[0]) or not all(LAYER.fullmatch(x) or MADE_LAYER.fullmatch(x) for x in layers[1:]) \
+            or not made_skin and (not layers[0].endswith("-s" + skin_tone.group(1)) or LAYER.fullmatch(layers[0]).group(0).startswith("uu")):
         raise Bad("The saved Sim's face material has a layer the game's own faces don't use.")
     if not all(x.endswith(",") and GUID.fullmatch(x[:-1]) for x in overlays) or overlays != sorted(set(overlays)) or eye + "," not in overlays:
         raise Bad("The saved Sim's face material lists its layers' families in a way the game's own don't.")

@@ -105,7 +105,11 @@ heading.
   the game's own, never copied. Its in-game gates passed (10 Dec); built in Studio 0.73b.
   One face layer may be the tracker's own (8.06): a photo Sim's face details (`##0x<group>!s2t_...`), allowed by
   `check_saved_sim` only after the skin layer and only when its texture is in a file in
-  `Downloads\Sims 2 Tracker made`; any other custom layer is still refused.
+  `Downloads\Sims 2 Tracker made`; any other custom layer is still refused. A skin tone made in Studio (17 Dec
+  2026, written only with `studio_server.MADE_TONE_IN_GAME` on, after its Legacy test): the AGED's skincolor, the skin
+  part's and face material's tone may be its family, and the skin layer then must be its face texture in a file in
+  `Downloads\Sims 2 Tracker made`; its bare-skin parts are linked, never copied. Downloads tones still go in as the
+  nearest game tone.
 - **Songs** (0.76): the player's own MP3 or WAV into a station's folder in the game's `Music` folder, through
   `MadeFolder.save_song` only, checked by `studio/gamemusic.check_song` before and after writing (MP3 or 16-bit WAV
   at 44.1 kHz, like the game's own), with the same record and Undo. Never into a folder the game didn't make.

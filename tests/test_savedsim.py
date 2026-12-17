@@ -367,6 +367,120 @@ class SavedSimTests(unittest.TestCase):
         other = layer.replace("s2t_", "abc_")   # (anyone else's custom content: a layer the game's faces don't use)
         self.refused(raw.replace(layer.encode(), other.encode()), None, world_with(os.path.join("Sims 2 Tracker made", "x.package")))
 
+    def test_made_skin_tone_worn(self):
+        """(17 Dec 2026, MADE_TONE_IN_GAME) a photo Sim in a skin tone made in Studio goes in wearing it: the
+        description's skincolor, the skin part's and face material's tone are its family, the face layer is its face
+        texture, and the bare-skin parts the premade wore are the tone's own. The checker takes it only with that
+        face texture in the tracker's made folder."""
+        from unittest import mock
+        guid, layer = "7ec03008-47da-5442-afce-f2327bb82d0c", "##0x1c050000!s2t_sittingdeep_skin_5c3b2a_g90_3"
+        flag = ss.AGES["Adult"][0]
+        base = next(p for p in ss.premades(LEGACY) if (p["age"], p["gender"], p["tone"]) == (flag, 1, 2))
+        pkg = dbpf.Package(base["path"])
+        aged = next(e for e in pkg.entries if e[1] == base["group"] and e[0] == ss.T_AGED)
+        idr = next(e for e in pkg.entries if e[1] == base["group"] and e[0] == ss.T_IDR and e[2] == 1)
+        a, refs = ss.props(pkg.data(aged)), ss.read_parts(pkg.data(idr))[1]
+        worn = {int(a["lk%d" % k]): refs[a["le%d_0" % k]] for k in range(a["listcnt"])}
+        hair = worn[ss.K_HAIR]
+        bare = {0x800001: 1, 0x800002: 2, 0x800004: 4, 0x800010: 16}   # (bald head, face, bare top, bare bottom)
+        theirs = {tuple(worn[k]): {"age": 8, "gender": 1, "outfit": o, "fitness": 0, "type": "skin", "species": 1,
+                                   "skintone": a["skincolor"]} for k, o in bare.items()}
+        mine = {(8, 1, o, 0, "skin", 1): (0x1C050000, 0x8000_0000 | o) for o in bare.values()}
+        planner = FakePlanner("%08x:%08x" % hair[1:3], "f")
+        planner.skin_face = lambda g, stage, sex: layer if g == guid else None
+        with mock.patch.object(ss, "worn_part_props", lambda pl, r, cache: theirs.get(tuple(r))), \
+                mock.patch.object(ss, "made_tone_parts", lambda pl, g, cache: mine if g == guid else {}):
+            got = ss.make(planner, LEGACY, spec("f", 2), studio_server._photo_names, "Adult", skin_tone=guid.upper())
+            plain = ss.make(planner, LEGACY, spec("f", 2), studio_server._photo_names, "Adult")
+        self.assertEqual(plain["raw"], build()["raw"], "without a made tone, the same bytes as before")
+        out = dbpf.Package("x", raw=got["raw"])
+        data = {(e[0], e[2]): out.data(e) for e in out.entries}
+        a2 = ss.props(data[(ss.T_AGED, 1)])
+        self.assertEqual(a2["skincolor"], guid)
+        self.assertEqual(ss.props(next(d for (t, _), d in data.items() if t == ss.T_GZPS))["skintone"], guid)
+        m = cc.read_rcol(next(d for (t, _), d in data.items() if t == ss.T_TXMT), ss.T_TXMT)["block"]["props"]
+        self.assertEqual((m["cafSkinTone"], m["baseTexture0"], m["stdMatBaseTextureName"]), (guid, layer, layer))
+        new = ss.read_parts(data[(ss.T_IDR, 1)])[1]
+        now = {int(a2["lk%d" % k]): tuple(new[a2["le%d_0" % k]]) for k in range(a2["listcnt"])}
+        for k, o in bare.items():
+            self.assertEqual(now[k], (ss.T_GZPS, 0x1C050000, 0x8000_0000 | o, 0))
+        self.assertEqual(now[ss.K_HAIR], tuple(hair))
+        g, i, i2 = ccscan.name_key(layer, cc.T["TXTR"])
+
+        def world_with(where):
+            wld = world_for([got["raw"]])
+            wld._game = {k for k in wld._game if not (k >> 96 == cc.T["TXTR"] and (k >> 32) & 0xFFFFFFFF == i)}
+            wld._game_ti.discard(cc._k2(cc.T["TXTR"], i))
+            if where:
+                wld.add_download((cc.T["TXTR"], g, i, i2), where)
+                for o in bare.values():
+                    wld.add_download((ss.T_GZPS, 0x1C050000, 0x8000_0000 | o, 0), where)
+            return wld
+        made = os.path.join("Sims 2 Tracker made", "Sims 2 Tracker Sitting deep skin tone.package")
+        rep = cc.check_saved_sim(got["raw"], world_with(made))
+        self.assertTrue(rep.ok, rep.problems)
+        self.refused(got["raw"], "isn't in a file the tracker made", world_with(os.path.join("Someone's CC", "skin.package")))
+        game_layer = studio_server._photo_names(spec("f", 2), 3)[0]
+        self.refused(got["raw"].replace(layer.encode(), game_layer.encode()), None, world_with(made))
+        with mock.patch.object(ss, "worn_part_props", lambda pl, r, cache: theirs.get(tuple(r))), \
+                mock.patch.object(ss, "made_tone_parts", lambda pl, g, cache: {k: v for k, v in mine.items() if k[2] != 4}):
+            with self.assertRaisesRegex(ss.Cannot, "no bare body"):
+                ss.make(planner, LEGACY, spec("f", 2), studio_server._photo_names, "Adult", skin_tone=guid)
+        planner.skin_face = lambda g, stage, sex: None
+        with mock.patch.object(ss, "worn_part_props", lambda pl, r, cache: theirs.get(tuple(r))), \
+                mock.patch.object(ss, "made_tone_parts", lambda pl, g, cache: mine):
+            with self.assertRaisesRegex(ss.Cannot, "no face"):
+                ss.make(planner, LEGACY, spec("f", 2), studio_server._photo_names, "Adult", skin_tone=guid)
+
+
+@unittest.skipUnless(ss is not None, "needs the Studio")
+class MadeToneTests(unittest.TestCase):
+    """(17 Dec 2026) finding a Studio-made skin tone's parts, and the switch that keeps it out of the game for now."""
+
+    def tone_package(self, folder, guid, names):
+        from studio import recolour as rc
+        U, S = 0xEB61E4F7, 0x0B8BEA18
+        res = []
+        for n, (name, outfit) in enumerate(names):
+            items = [(U, "age", 8), (U, "fitness", 0), (U, "gender", 1), (S, "name", name), (U, "outfit", outfit),
+                     (S, "skintone", guid), (U, "species", 1), (S, "type", "skin")]
+            res.append((ss.T_GZPS, 0x1C050000, 0x80000000 | n, 0, rc.cpf_bytes(items)))
+        path = os.path.join(folder, "tone.package")
+        with open(path, "wb") as f:
+            f.write(w.package_bytes(res))
+        return path
+
+    def planner(self, path, guid):
+        idx = {"pkgs": [path], "skinfaces": {"1c050000:80000001": ["s2t_face", 0, guid, 8, 1]}}
+        return types.SimpleNamespace(install=types.SimpleNamespace(idx=idx))
+
+    def test_parts_by_place(self):
+        guid = "7ec03008-47da-5442-afce-f2327bb82d0c"
+        with tempfile.TemporaryDirectory() as d:
+            path = self.tone_package(d, guid, [("s2t_tone_bald", 1), ("s2t_tone_face", 2), ("s2t_tone_top", 4)])
+            got = ss.made_tone_parts(self.planner(path, guid), guid, {})
+            self.assertEqual(got, {(8, 1, o, 0, "skin", 1): (0x1C050000, 0x80000000 | n) for n, o in enumerate((1, 2, 4))})
+            with self.assertRaisesRegex(ss.Cannot, "isn't in Downloads"):
+                ss.made_tone_parts(self.planner(path, guid), "11111111-2222-3333-4444-555555555555", {})
+            path = self.tone_package(d, guid, [("s2t_tone_bald", 1), ("SleepyTabby_face", 2)])
+            with self.assertRaisesRegex(ss.Cannot, "wasn't made in Studio"):
+                ss.made_tone_parts(self.planner(path, guid), guid, {})
+
+    def test_off_until_the_game_test(self):
+        self.assertFalse(studio_server.MADE_TONE_IN_GAME)
+        spec = {"skin": "7ec03008-47da-5442-afce-f2327bb82d0c", "fmt": studio_server.PHOTO_FORMAT}
+        self.assertIsNone(studio_server._made_tone(None, spec))
+        from unittest import mock
+        with mock.patch.object(studio_server, "MADE_TONE_IN_GAME", True), \
+                mock.patch.object(ss, "made_tone_parts", lambda pl, g, cache: {(1,): (1, 2)}):
+            self.assertEqual(studio_server._made_tone(None, spec), spec["skin"])
+            self.assertIsNone(studio_server._made_tone(None, dict(spec, skin="00000002-0000-0000-0000-000000000000")), "a game tone")
+            self.assertIsNone(studio_server._made_tone(None, dict(spec, fmt=1)))
+        with mock.patch.object(studio_server, "MADE_TONE_IN_GAME", True):
+            def none(pl, g, cache):
+                raise ss.Cannot("their skin tone isn't in Downloads")
+            with mock.patch.object(ss, "made_tone_parts", none):
+                self.assertIsNone(studio_server._made_tone(None, spec), "an undone or Downloads tone: the nearest game tone")
 
 @unittest.skipUnless(HAVE, "needs the Studio and the Legacy copy's install")
 class SavedSimFuzzTests(unittest.TestCase):

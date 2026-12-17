@@ -134,7 +134,8 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
     wearing his made style changed to elder wore a game grey style, and back to adult wore the made one again. Undo
     took both out each time. Switched on for 8.07: `hairstyles.ON`, `HAIRSTYLES_IN_GAME`, GMND and CRES out of
     `AWAITING_GAME_TEST` (face templates stay held by FACE, which every one has). Not seen: a real birthday, a long
-    watch for flicker, a style made from a turned photo. Next for hairstyles: other ages, then the two hats.
+    watch for flicker, a style made from a turned photo. Next for hairstyles: other ages, then the two hats (both built
+    17 Dec, below).
   - Hairstyles at other ages (17 Dec, built, off with `HAIRSTYLE_AGES_IN_GAME`): a made style now also copies the
     game style's teen, child and toddler versions (each its own model and mesh, found by the style's family, hidden
     copies of other styles skipped), reshaped by the same photo steps on that age's head, all in one family, so a
@@ -147,6 +148,15 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
     Legacy test, with the owner at the PC: a teen photo Sim's made style listed and worn at teen, kept through a
     birthday or Create-a-Sim age change to adult and elder; an adult's made style seen at teen and child in
     Create-a-Sim; and a close look at the elder grey. Then switch it on and update README's adults-only line.
+  - The top hat and crown (17 Dec, built, off with `hairstyles.GAME_SLIPS_IN_GAME`): both were refused because the
+    game's own files have a slip each that the game works round: the grey top hat's list of parts names its material
+    twice, once with the second instance number 0, which names nothing; the crown's far shape names a material for its
+    "hat" group (afhaircrown_crown_crown) that isn't in the game. With the switch on, the copy points the stale entry at
+    the full key and names the far group's material as the near shape does; nothing else changes. Over the game's 140
+    adult styles, 136 come out byte for byte the same; the top hat and crown now pass the checker, and Meg (teen and
+    toddler) and Bun (child) gain the ages they lost to the same slips. Legacy test, with the owner at the PC: a made
+    top hat on a man and a crown on a woman, listed and worn in Create-a-Sim near and far, in every colour (grey
+    included), and the hair under them right. Then switch it on.
   - Elder age lines at half strength: still not seen.
 
 - **Phase 4c, one gate into the game and the breaking-point gauge** (owner, 13 Dec; built from 15 Dec):
@@ -462,7 +472,7 @@ None waiting.
   away (the far mesh is named as the game looks it up, unconfirmed until then), survives ageing up, and Undo takes it
   out. Then switch all three on. Afterwards: other ages; photo Sims saved before 15 Dec need their photo read again
   (Find the closest) to keep the outlines; of the game's 140 adult styles, 126 pass the checker as made, 10 fail as
-  their plain recolours do, and hats with materials of their own (top hat, crown) are refused for now.
+  their plain recolours do, and the top hat and crown are refused until their Legacy test (`GAME_SLIPS_IN_GAME`).
 - **Hairstyle from several photos (13 Dec 2026):** turned photos are now laid on hairstyles turned the same way
   (bench only). Searching a face-on and a turned picture together found the style no more often than face on alone
   (STAGE_LEDGER), so the photo window still searches one photo. Each photo Sim keeps the outline of the hair seen in
@@ -470,6 +480,17 @@ None waiting.
 - **Custom colours, make-up and marks in Put in the game:** a photo Sim's custom skin, eye and hair colours, custom
   make-up and skin marks are drawn in Studio but written into the game as the game's nearest own colours, without
   the custom make-up or marks. Each needs its in-game test on the Legacy copy first (README Known issues).
+  - A skin tone made in Studio (17 Dec, built, off with `studio_server.MADE_TONE_IN_GAME`): the saved Sim wears it.
+    The premade's description, skin part and face material take the tone's family, the face layer is its face
+    texture, and the bald head, face, bare top and bare bottom it wore become the tone's own parts (matched by age,
+    sex, kind and fitness: Body Shop's copies have their own category and flags). `check_saved_sim` takes a tone
+    that isn't one of the game's only with that face texture in `Downloads\Sims 2 Tracker made` (CLAUDE.md's safety
+    section says so). Matched for every age, sex and game tone tried on the Legacy copy's premades. Downloads tones
+    and undone ones still go in as the nearest game tone. Legacy test, with the owner at the PC: the saved Sim
+    listed in the Sim Bin in the tone, placed in a family, played and saved, a birthday, a baby with a game-tone
+    Sim; then Undo of the tone with the Sim in the family (the game should fall back with no error, as for Body
+    Shop skins removed; if not, Undo must warn while a saved or placed Sim wears it). Then switch it on and change
+    README's custom colours line.
 - **Custom glasses and jewellery from Downloads:** the glasses and jewellery menus come from a table made once from
   the game's own items (`tools/make_accessory_table.py`: each item's mesh, mask and materials). A Downloads item has
   no row there, and finding its parts means reading its own records, which can't be tried without real custom
