@@ -9,23 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.08 (17 Dec 2026).
-
-- The Lot maker gives rooms much more space: walls and floors can now go 2 tiles from a lot's sides and back and 1
-  tile behind the street, as near as the game's own lots build, instead of 10 tiles from every edge. A 3 × 3 lot has
-  room for a 26 × 17 tile house, and the smallest lots can have one at all.
-- Floor plans go in at the game's room size: Find the scale reads the room sizes printed on a plan and measures the
-  rooms round them, so the plan lines up on the grid by itself. Room size (Snug, Like the game or Roomy) also
-  applies to room scans and real buildings, and the Lot maker says which lot a plan fits. Room checks point out
-  doorways, fittings and rooms too tight for Sims to use, from the game's own houses.
-- The Lot maker copies doors, windows, beds, sofas and bathtubs whole from the game's own lots, every part of them
-  in its place, so a window has its outside half and a sofa all its seats.
-- Show in 3D draws roofs the way the game does: eaves reach half a metre past the walls, and the ridge sits as
-  high as the game's.
-- Lot check no longer counts or names things a lot's file still holds but the game doesn't show, such as the fridge
-  "upstairs" at Belladonna Cove's Desprit Deals Clothing Store. Rooms behind fences Sims step over, such as flowerbed
-  edges and short brick walls, are no longer called out of reach. Lots with pools are now checked too, and empty lots
-  are no longer said to have a room map that can't be read.
+Everything waiting here went out in 7.84 to 8.09 (17 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
