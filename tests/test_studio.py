@@ -1904,6 +1904,20 @@ class SceneFiles(TempCase):
                          "only the things named leave a leftover out")
         self.assertEqual(studio.lot_reach(lot(), recs, [r for r in recs if r[0] != "doorvalue"])["shut"], [["on the ground floor", ["Fridge cheap"], 1]],
                          "the crossings come from every record: the front door still opens the front room")
+        # (17 Dec, Lot 42's sandpit: a fence piece Sims step over, between the hall and the kitchen on the line x = 7,
+        # joins them; a fence they can't cross doesn't)
+        bamboo, steel = 0x8D0B3C31, 0x4CDF8C41
+        graph = (bytes(64) + struct.pack("<II", 0x0A284D0B, 2) + b"\x0acWallGraph" + struct.pack("<9i", 0, 0, -1, 0, 0, 0, 0, 0, 2) + struct.pack("<iffi", 1, 7.0, 1.0, 0)
+                 + struct.pack("<iffi", 2, 7.0, 2.0, 0) + struct.pack("<i", 0) + struct.pack("<i", 1) + struct.pack("<5i", 9, 1, 0, 2, 0))
+
+        def fenced(guid):
+            layer = bytes(64) + struct.pack("<II", 0x8A84D7B0, 2) + b"\x0acWallLayer" + struct.pack("<i", 1) + struct.pack("<iIHH", 9, guid, 0xFFFF, 0xFFFF)
+            raw = dbpf_write.package_bytes([arr(0, W, H, "H", floors), arr(1, W + 1, H + 1, "f", heights), arr(9, W, H, "H", rooms),
+                                            (0x0A284D0B, 0xFFFFFFFF, 5, 0, graph), (0x8A84D7B0, 0xFFFFFFFF, 4, 0, layer)])
+            return Package("", raw)
+        self.assertEqual(studio.lot_reach(fenced(bamboo), recs, walk_over={bamboo}), {"judged": True, "shut": []}, "stepped over")
+        self.assertEqual(studio.lot_reach(fenced(steel), recs, walk_over={bamboo})["shut"], [["on the ground floor", ["Fridge cheap"], 1]], "a fence Sims can't cross")
+        self.assertEqual(studio.lot_reach(fenced(bamboo), recs)["shut"], [["on the ground floor", ["Fridge cheap"], 1]], "no walk-over fences given")
         self.assertEqual(studio.lot_reach(Package("", dbpf_write.package_bytes([arr(1, W + 1, H + 1, "f", heights)])), recs),
                          {"judged": False, "why": "its room map doesn't read"})
 

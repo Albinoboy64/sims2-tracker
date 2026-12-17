@@ -1627,6 +1627,27 @@ def _lot_catalogue(planner):
     return _models
 
 
+def walk_over_fences(planner):
+    """The catalogue GUIDs of the game's fences Sims step over (maywalkover 1: flowerbed edges, short brick walls, the
+    Great Divide room dividers; 23 of the Legacy Collection's 188, 17 Dec 2026), read once. Downloads' fences aren't
+    read, so a lot fenced in one is judged as if Sims can't cross it."""
+    _models = _cache(planner)
+    if "_walkover" not in _models:
+        from dbpf import Package
+        got = set()
+        for path in _game_catalogue_files(planner)[0]:
+            try:
+                pk = Package(path)
+                for e in pk.of_type(LOT_FENCES):
+                    kv = _prop_set(pk.data(e))
+                    if kv.get("guid", "").isdigit() and kv.get("maywalkover", "") == "1":
+                        got.add(int(kv["guid"]))
+            except (OSError, ValueError, struct.error):
+                continue
+        _models["_walkover"] = got
+    return _models["_walkover"]
+
+
 def fence_models(planner):
     """{catalogue GUID: (post, rail, diagonal rail)} model names for the game's fences and railings (read once). A
     lot's wall layer gives a fence's GUID where a wall gives its kind. (1.05) Downloads' own too."""
@@ -2177,7 +2198,8 @@ LOT_CHECK_CRASHES = 200   # (newest crash reports read)
 # lots of its 8 neighbourhoods: 2 said, both in Belladonna Cove and both worth a look in the game (Lot 22's upstairs
 # kitchen has no door or arch at its height; Lot 42's playground is fenced with no gate), so the page says "may not".
 # In the game (17 Dec) Lot 22 had no upstairs kitchen: its fridge and counter were leftover records (lot_leftovers),
-# now left out, so Lot 42 is the one said.
+# now left out. Lot 42's sandpit is edged with Flowerbed "Malabar" Natural Bamboo Fence, which the catalogue says Sims
+# may walk over (walk_over_fences): with those joined, none of the 276 lots has a shut room said.
 LOT_REACH_NO_USE = re.compile(r"staircase|stair|window|door|arch|chimney|plant|shrub|flower|tree|bush|hedge|lighting|lamp|light|"
                               r"fence|column|painting|picture|poster|mirror|sculpture|statue|rug|curtain|blind|deco|vase|clock|"
                               r"wall|roof|counterisland|sofasectional|booth")
@@ -2254,11 +2276,35 @@ def lot_leftovers(pkg, ids):
     return out
 
 
-def lot_reach(pkg, recs, named=None):
+def _walk_over_edges(pkg, kinds):
+    """[(level as lot_tiles counts them, (x0, y0), (x1, y1))] of the lot's fence pieces Sims step over: walls of the
+    placement graph (instance 5, the one the room map is made from) whose kind in the wall layer is a GUID in kinds."""
+    if not kinds:
+        return []
+    from studio import lotwalls
+    try:
+        g = next((lotwalls.read_graph(pkg.data(e)) for e in pkg.of_type(lotwalls.T_GRAPH) if e[2] == 5), None)
+        lay = next((lotwalls.read_layer(pkg.data(e)) for e in pkg.of_type(lotwalls.T_LAYER) if e[2] == lotwalls.LAYER), None)
+    except lotwalls.Bad:
+        return []
+    if not g or not lay:
+        return []
+    kind = {r[0]: r[1] for r in lay["rows"]}
+    nodes = {n[0]: n for n in g["nodes"]}
+    out = []
+    for w in g["walls"]:
+        a, b = nodes.get(w[1]), nodes.get(w[3])
+        if a and b and kind.get(w[0]) in kinds:
+            out.append((a[3] + 1, (a[1], a[2]), (b[1], b[2])))
+    return out
+
+
+def lot_reach(pkg, recs, named=None, walk_over=()):
     """{"judged": True, "shut": [[where ("on the first floor"), [up to 8 thing labels], how many]]} for the rooms with things Sims use that they can't walk
     to; {"judged": False, "why"} where the lot has crossings this doesn't follow or its maps don't read. recs: the
     lot's placed things as (model, objt name, (x, y, z), (qx, qy, qz, qw)); named: those of them a shut room's things
-    are taken from (all of recs if None: lot_health leaves out lot_leftovers)."""
+    are taken from (all of recs if None: lot_health leaves out lot_leftovers); walk_over: the GUIDs of fences Sims
+    step over (walk_over_fences), whose pieces join the rooms either side."""
     R, L, T = _lot_rooms(pkg), lot_levels(pkg), lot_tiles(pkg)
     if not R or not L or not T:
         return {"judged": False, "why": "its room map doesn't read"}
@@ -2289,6 +2335,18 @@ def lot_reach(pkg, recs, named=None):
                 link.setdefault((lv_b, b), set()).add((lv_a, a))
     face = {0: (0, -1), 90: (1, 0), 180: (0, 1), 270: (-1, 0)}
     tile = lambda v: int(math.floor(v))
+    for lv, (x0, y0), (x1, y1) in _walk_over_edges(pkg, walk_over):   # (a fence Sims step over joins its two sides)
+        n = max(1, int(round(max(abs(x1 - x0), abs(y1 - y0)))))
+        for k in range(n):
+            mx, my = x0 + (x1 - x0) * (k + 0.5) / n, y0 + (y1 - y0) * (k + 0.5) / n
+            if x0 == x1:
+                sides = [(int(round(mx)) - 1, tile(my)), (int(round(mx)), tile(my))]
+            elif y0 == y1:
+                sides = [(tile(mx), int(round(my)) - 1), (tile(mx), int(round(my)))]
+            else:   # (a diagonal piece runs through one tile, across its quarters)
+                sides = [(tile(mx), tile(my))] * 2
+            both = tile_rooms(lv, *sides[0]) | tile_rooms(lv, *sides[1])
+            join(lv, both, lv, both)
     for model, objt, (x, y, z), q in recs:
         lv = level_at(x, y, z)
         tx, ty = tile(x), tile(y)
@@ -2364,14 +2422,17 @@ def lot_reach(pkg, recs, named=None):
     return {"judged": True, "shut": [[f, sorted(set(n))[:8], len(n)] for f, n in out.items()]}
 
 
-def lot_health(planner, hood_dir, crash_paths=None):
+def lot_health(planner, hood_dir, crash_paths=None, walk_over=None):
     """{"lots": [{"id", "name", "things", "missing": [[label, count]], "busy", "crashes", "near_limit", "reach"}],
     "middle"} (reach: lot_reach's answer) for a
     neighbourhood's lots (those with a lot file), as lot_list orders them. crash_paths: the crash reports to read
-    (stability.crash_reports' paths, newest first); None reads the game's own."""
+    (stability.crash_reports' paths, newest first); None reads the game's own. walk_over: the fences Sims step over;
+    None reads the game's (walk_over_fences) where the planner has the game."""
     import stability
     from dbpf import Package
     prefix = os.path.basename(os.path.normpath(hood_dir))
+    if walk_over is None:
+        walk_over = walk_over_fences(planner) if getattr(planner, "install", None) is not None else set()
     view = lot_planner(planner, _hood_downloads(hood_dir))
     known, mats_known = set(), set()   # (every model the game or Downloads has, by its resource names, and their materials)
     for kind in ("cres", "shpe"):
@@ -2421,7 +2482,7 @@ def lot_health(planner, hood_dir, crash_paths=None):
             row["missing"] = [[_words(m)[:60] or m[:60], n] for m, n in sorted(missing.items(), key=lambda x: (-x[1], x[0]))][:40]
             row["missing_kinds"] = len(missing)
             try:
-                row["reach"] = lot_reach(pkg, [r[:4] for r in recs], [r[:4] for r in recs if r[4] not in gone])
+                row["reach"] = lot_reach(pkg, [r[:4] for r in recs], [r[:4] for r in recs if r[4] not in gone], walk_over)
             except (ValueError, KeyError, IndexError, struct.error) as e:   # (one odd map: the rest of the check still said)
                 log.info("Studio: a lot's rooms couldn't be followed: %s", e)
                 row["reach"] = {"judged": False, "why": "its room map doesn't read"}

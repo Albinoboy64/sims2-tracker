@@ -23,7 +23,8 @@ Everything waiting here went out in 7.84 to 8.08 (17 Dec 2026).
 - Show in 3D draws roofs the way the game does: eaves reach half a metre past the walls, and the ridge sits as
   high as the game's.
 - Lot check no longer counts or names things a lot's file still holds but the game doesn't show, such as the fridge
-  "upstairs" at Belladonna Cove's Desprit Deals Clothing Store.
+  "upstairs" at Belladonna Cove's Desprit Deals Clothing Store. Rooms behind fences Sims step over, such as flowerbed
+  edges and short brick walls, are no longer called out of reach.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
