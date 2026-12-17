@@ -383,11 +383,24 @@ def main_package_time(hood_dir):
     return None
 
 
-def played_saves(mains, seen):
+def manager_time(hood_dir):
+    """When the game last wrote NeighborhoodManager.package beside the neighbourhood folders, or None."""
+    try:
+        return os.path.getmtime(os.path.join(os.path.dirname(os.path.normpath(hood_dir)), "NeighborhoodManager.package"))
+    except OSError:
+        return None
+
+
+def played_saves(mains, seen, managers=None):
     """The hood keys whose read counts as a save made in play: the main package changed since the last read, and
     it isn't one of several hoods rewritten together (starting the game rewrites every hood: R7). `mains` maps key to
-    main_package_time now, `seen` key to the time at the last read."""
-    changed = {k: t for k, t in mains.items() if t is not None and seen.get(k) is not None and t != seen[k]}
+    main_package_time now, `seen` key to the time at the last read, `managers` key to manager_time.
+    (17 Dec sitting, R7 watch) Quitting the game and leaving a lot for the neighbourhood view both rewrite the main
+    package together with NeighborhoodManager.package, and a save made on a lot never writes it: a main package written
+    within GAME_WIDE of it isn't a play save (with one neighbourhood, the rule above can't see a quit)."""
+    managers = managers or {}
+    changed = {k: t for k, t in mains.items() if t is not None and seen.get(k) is not None and t != seen[k]
+               and not (managers.get(k) is not None and abs(managers[k] - t) < GAME_WIDE)}
     if len(changed) > 1 and max(changed.values()) - min(changed.values()) < GAME_WIDE:
         return set()
     return set(changed)
@@ -807,7 +820,7 @@ class Watcher(threading.Thread):
         for key in [k for k in self.online_only if k not in live]:   # gone, hidden or no longer watched
             self.online_only.pop(key, None)
         mains = {key: main_package_time(path) for key, _folder, path, _stamp in todo}
-        played = played_saves(mains, self._main_seen)
+        played = played_saves(mains, self._main_seen, {key: manager_time(path) for key, _folder, path, _stamp in todo})
         for n, (key, folder, path, stamp) in enumerate(todo, 1):
             if time.time() - stamp < SETTLE_SECONDS:
                 continue  # the game is probably still writing; catch it next round

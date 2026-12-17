@@ -254,6 +254,20 @@ class SaveKinds(TempCase):
         mains = {"1~N001": 200.0, "1~N002": 200.2, "1~G001": 201.0}
         self.assertEqual(server.played_saves(mains, {k: 100.0 for k in mains}), set())
 
+    def test_quitting_or_leaving_a_lot_is_not_a_play_save(self):
+        """(17 Dec sitting, R7 watch) Quitting rewrote Belladonna Cove's main package with NeighborhoodManager.package
+        in the same 0.2 s; with only that neighbourhood watched it counted as a save made in play."""
+        seen = {"1~E001": 100.0}
+        self.assertEqual(server.played_saves({"1~E001": 200.0}, seen, {"1~E001": 200.1}), set())
+        self.assertEqual(server.played_saves({"1~E001": 200.0}, seen, {"1~E001": 150.0}), {"1~E001"})   # a lot save
+        self.assertEqual(server.played_saves({"1~E001": 200.0}, seen, {"1~E001": None}), {"1~E001"})
+        hood = os.path.join(self.tmp, "Neighborhoods", "E001")
+        os.makedirs(hood)
+        self.assertIsNone(server.manager_time(hood))
+        with open(os.path.join(self.tmp, "Neighborhoods", "NeighborhoodManager.package"), "wb") as f:
+            f.write(b"DBPF")
+        self.assertIsNotNone(server.manager_time(hood + os.sep))
+
     def test_first_read_and_missing_main_package_are_not_play_saves(self):
         self.assertEqual(server.played_saves({"1~N001": 200.0, "1~N002": None}, {"1~N002": 100.0}), set())
 
