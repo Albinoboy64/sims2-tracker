@@ -1803,7 +1803,8 @@ class SceneFiles(TempCase):
     def test_lot_check(self):
         """(Phase 6 extra) Lot check: a neighbourhood's lots with the things they need that the game hasn't got, the
         busy ones (three times the middle lot's count and at least LOT_BUSY), and the game's crashes on each, judged as the
-        stability check judges them; the game's helpers aren't counted; an unreadable lot says so."""
+        stability check judges them; the game's helpers and leftover records (research r60) aren't counted; an
+        unreadable lot says so."""
         import stability
         import test_stability as tst
         from studio import dbpf_write
@@ -1818,12 +1819,15 @@ class SceneFiles(TempCase):
             return bytes(64) + struct.pack("<II", 0xFA1C39F7, 16) + s7("cObject") + s7(model) + struct.pack("<I", 0) + struct.pack("<7f", 5.5, 5.5, 0, 0, 0, 0, 1)
         hood = os.path.join(self.data, "game", "Neighborhoods", "N009")
         os.makedirs(os.path.join(hood, "Lots"))
-        lots = {1: ["chairdiningvalue"] * 3 + ["sofamissingcc", "sofamissingcc", "lampgone"] + ["cameramarker"],
+        lots = {1: ["chairdiningvalue"] * 3 + ["sofamissingcc", "sofamissingcc", "lampgone"] + ["cameramarker", "lampleftover"],
                 2: ["chairdiningvalue"] * (studio.LOT_BUSY + 5),
                 3: ["chairdiningvalue"] * 6 + ["windowtechc", "staircasemodularbalustradewithrailings", "amaccessoryweddingring", "accessoryscythe"]}
+        import test_lotthings as tlt
         for n, models in lots.items():
             with open(os.path.join(hood, "Lots", "N009_Lot%d.package" % n), "wb") as f:
-                f.write(dbpf_write.package_bytes([(0xFA1C39F7, 0xFFFFFFFF, i, 0, placed(m)) for i, m in enumerate(models)]))
+                # (Lot 1 has an object list, without its last thing: a leftover record, not counted or said missing)
+                listed = [(0x4F626A4D, 0xFFFFFFFF, 1, 0, tlt.objm(173, [(i, 0) for i in range(1, len(models))]))] if n == 1 else []
+                f.write(dbpf_write.package_bytes([(0xFA1C39F7, 0xFFFFFFFF, i, 0, placed(m)) for i, m in enumerate(models, 1)] + listed))
         with open(os.path.join(hood, "Lots", "N009_Lot4.package"), "wb") as f:
             f.write(b"not a package")
         crashes = []

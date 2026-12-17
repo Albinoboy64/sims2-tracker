@@ -2149,7 +2149,8 @@ def _s7(d, o):
 # - Crashes on it, from the game's own crash reports (stability.py), and which of those were near its memory limit.
 # - Rooms Sims can't reach (lot_reach), with the things in them.
 LOT_CHECK_GAME_MADE = re.compile(r"staircasemodular|(?:a[fmu]|c[fmu]|e[fmu]|p[fmu]|t[fmu]|y[fmu])?accessory")
-LOT_BUSY = 800   # (16 Dec: at 400 and twice the middle, 6 to 11 lots of each shipped neighbourhood were called busy)
+LOT_BUSY = 800   # (16 Dec: at 400 and twice the middle, 6 to 11 lots of each shipped neighbourhood were called busy;
+# 17 Dec, leftover records left out (lot_leftovers): the busiest shipped lot has 698 things, so none is called busy)
 LOT_CHECK_CRASHES = 200   # (newest crash reports read)
 
 
@@ -2216,8 +2217,11 @@ def lot_leftovers(pkg, ids):
     use: an id not in the lot's object list (ObjM), or one the list gives to a part of a set whose lead's record is
     another model. (17 Dec sitting, S14: Desprit Deals' Lot 22 keeps records of a fridge, a counter and a TV at
     upstairs height, but their ids now belong to parts of a breakdance mat at the back of the lot, and the game shows
-    none of them.) Only the things named in shut rooms leave these out: doors and stairs still use every record, as
-    on the 276 Legacy lots (17 Dec) leaving leftovers out of the crossings too changed 9 other lots' answers."""
+    none of them.) lot_health leaves these out of its count, the missing custom content and the things named in shut
+    rooms (research r60 found the same records), but doors and stairs still use every record: on the 276 Legacy lots
+    (17 Dec) leaving leftovers out of the crossings too changed 9 other lots' answers. r60's own test (an id in the
+    object list, within a tile of a tile the tile lists give it) keeps a few parts this drops, such as N002 Lot 59's
+    "dining table" that is a curtain's part; with both, the answers are this one's."""
     from studio import lotthings
     by = {}
     for e in pkg.entries:
@@ -2392,26 +2396,31 @@ def lot_health(planner, hood_dir, crash_paths=None):
         row = {"id": lot["id"], "name": lot["name"], "things": 0, "missing": [], "busy": False, "crashes": 0, "near_limit": 0}
         try:
             pkg = Package(files[lot["id"]])
-            missing, recs, rec_ids = {}, [], {}
+            missing, recs, rec_ids, mats = {}, [], {}, []
             for e in pkg.of_type(0xFA1C39F7):
                 d = pkg.data(e)
                 rec = lot_object_record(d)
                 if rec:
                     m = LOT_OBJT_NAME.search(d)
                     rec_ids.setdefault(e[2] & 0xFFFF, rec[0])
+                    mats.append(rec[1])
                     recs.append((rec[0], m.group(1).decode("latin1").lstrip("".join(map(chr, range(0, 10))) + ":;<=>?@").strip() if m else "", rec[2], rec[3], e[2] & 0xFFFF))
-                if not rec or LOT_OBJ_SKIP.match(rec[0]):
+            try:   # (records the game doesn't use: not counted, nor named as missing or in shut rooms; research r60)
+                gone = lot_leftovers(pkg, rec_ids)
+            except (ValueError, KeyError, IndexError, struct.error):
+                gone = set()
+            for (model, _, _, _, oid), mat in zip(recs, mats):
+                if oid in gone or LOT_OBJ_SKIP.match(model):
                     continue
                 row["things"] += 1
                 # (a piece the game makes as it's placed, modular stairs, or a Sim's held accessory isn't a model of
                 # its own; a piece wearing the game's own materials is one of its variants, as the tech windows are)
-                if rec[0] not in known and not LOT_CHECK_GAME_MADE.match(rec[0]) and not any(
-                        str(m).lower() in mats_known for m in rec[1].values()):
-                    missing[rec[0]] = missing.get(rec[0], 0) + 1
+                if model not in known and not LOT_CHECK_GAME_MADE.match(model) and not any(
+                        str(m).lower() in mats_known for m in mat.values()):
+                    missing[model] = missing.get(model, 0) + 1
             row["missing"] = [[_words(m)[:60] or m[:60], n] for m, n in sorted(missing.items(), key=lambda x: (-x[1], x[0]))][:40]
             row["missing_kinds"] = len(missing)
             try:
-                gone = lot_leftovers(pkg, rec_ids)
                 row["reach"] = lot_reach(pkg, [r[:4] for r in recs], [r[:4] for r in recs if r[4] not in gone])
             except (ValueError, KeyError, IndexError, struct.error) as e:   # (one odd map: the rest of the check still said)
                 log.info("Studio: a lot's rooms couldn't be followed: %s", e)
