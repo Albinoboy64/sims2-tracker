@@ -45,6 +45,22 @@ class PlanRead(unittest.TestCase):
         self.assertEqual((feet["rooms"], feet["area"]), ([], 100.0))
         self.assertIsNone(planread.labels({"2": [(0, 0, 10, 10, "Scale 1 m2")]})["area"], "too small to be a house")
 
+    def test_feet_and_inches_slips(self):
+        """(r28's real listing plan, as Windows read it) the feet mark lost, a space for it, and no "x" between the sides,
+        put right; "1010\"" left alone (10'0\" or 10'10\"); one label read differently in two passes kept once."""
+        self.assertEqual(planread.slips('140" 12\'8"'), "14'0\"X12'8\"")
+        self.assertEqual(planread.slips('148"X3\'0"'), "14'8\"X3'0\"")
+        self.assertEqual(planread.slips('7\'0"X5 0"'), "7'0\"X5'0\"")
+        for same in ('12\'8"', '140" 1010"'[5:], "4.2m x 3.1m", '1999"'):
+            self.assertEqual(planread.slips(same), same)
+        got = planread.labels({"2": [(548, 1246, 710, 1270, "LYING OO"), (548, 1275, 710, 1302, '140" 12\'8"'),
+                                     (1119, 826, 1257, 850, "KIT?HEN"), (1119, 855, 1257, 880, '140" 1010"'),
+                                     (1158, 480, 1281, 505, "UTILITY"), (1158, 510, 1281, 534, '148"X3\'0"')],
+                               "3": [(571, 1246, 709, 1270, "OO"), (571, 1275, 709, 1302, '140" 12\'8"'),
+                                     (1119, 826, 1257, 850, "KITCHEN"), (1119, 855, 1257, 879, '140" 10\'0"')]})
+        self.assertEqual([(r["name"], r["width"], r["depth"]) for r in got["rooms"]],
+                         [("UTILITY", 4.47, 0.91), ("LYING OO", 4.27, 3.86), ("KITCHEN", 4.27, 3.05)])
+
     def test_read_through_windows_and_tidied_away(self):
         run = Fake(json.dumps(LINES))
         got = planread.read_picture(PNG, os.path.join(self.tmp, "read"), run)

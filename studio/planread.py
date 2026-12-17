@@ -87,18 +87,30 @@ def read_lines(path, run=subprocess.run):
     return out
 
 
+_FI = r"\d{1,3}'\d{1,2}\""   # (feet and inches as the fixes below leave them: 14'0")
+
+
+def slips(text):
+    """Text reading's usual slips in feet and inches put right (r28's real listing plan, read by Windows): the
+    feet mark lost ("140\"" for 14'0\"; "1010\"" is left, as 10'0\" or 10'10\"), a space for it after the "x" ("X5 0\""), and no "x"
+    between the two sides ("14'0\" 12'8\"")."""
+    t = re.sub(r"(?<![\d'.])(\d{1,2})(\d)\"(?!\d)", "\\1'\\2\"", text)
+    t = re.sub(r"(?<=[xX])(\d{1,2}) (\d{1,2})\"", "\\1'\\2\"", t)
+    return re.sub(rf"({_FI})[ ]+(?={_FI})", r"\1X", t)
+
+
 def labels(passes):
     """{"rooms": [{"name", "width", "depth" (metres), "max", "box": [left, top, right, bottom]}], "area": square metres
     or None, "text": every line read}, from read_lines' passes: each group of lines parsed on its own, the same room
-    read in two passes kept once (the first)."""
+    read in two passes kept once (the first), also when its name reads differently in each."""
     rooms, seen, text = [], set(), []
     for k in sorted(passes, key=str):
         for box, said in roomsizes.blocks(passes[k]):
             text.append(said)
-            for r in roomsizes.parse(said):
+            for r in roomsizes.parse(slips(said)):
                 key = (r.name.lower(), r.width, r.depth)
                 cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
-                if any(key == s[0] and abs(cx - s[1]) < 60 and abs(cy - s[2]) < 60 for s in seen):
+                if any(abs(cx - s[1]) < (60 if key == s[0] else 30) and abs(cy - s[2]) < (60 if key == s[0] else 30) for s in seen):   # (one label, read in two passes)
                     continue
                 seen.add((key, cx, cy))
                 rooms.append({"name": r.name, "width": r.width, "depth": r.depth, "max": r.max,
