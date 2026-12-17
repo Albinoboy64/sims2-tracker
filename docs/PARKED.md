@@ -112,8 +112,9 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
     Imperfection Ebony (`Desktop\Claude\downloads\imperfection-skin`) as the control, plus one made tone; all should
     show behind the custom skins button at every age; then a baby of a Sim wearing it. Found while making them: one tone named "Porcelain" was refused because a made material's ID
     matched a game material's. Made IDs are 24-bit name hashes and the check compares type and ID only, so a tone's
-    ~90 named pieces can hit one by chance; another name worked. To do: step to a free name by itself, as
-    `coverings.free_name` already does for walls and floors, or compare the second ID too if the game does.
+    ~90 named pieces can hit one by chance; another name worked. Done 17 Dec (still off with skin tones): a tone
+    whose names clash steps to base_2, base_3... by itself (`skins.NAME_TRIES`), as walls and floors do, keeping
+    the name the player gave it.
     In the second start, with no made tones in Downloads, Custom Skins looked and behaved the same (a tooltip, nothing
     opens), so the made tones weren't loaded at all.
   - Hairstyles: one for a woman (Messedup, blond) and a man (Choppypeak, brown), each made to a face-on photo (no

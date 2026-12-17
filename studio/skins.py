@@ -272,24 +272,41 @@ def png(width, height, rows):
             + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
 
 
-def make(src, key, target, label, genetic=0.0, progress=None):
+NAME_TRIES = 9   # (names a made tone tries before it gives up rather than clash, as coverings.NAME_TRIES)
+
+
+def make(src, key, target, label, genetic=0.0, progress=None, clash=None):
     """The resources of a skin tone made from the game's tone `key`, moved to `target` (sRGB triple), named after
     `label`, with the genetic value `genetic` (0, or SCALE's range). {"resources", "parts", "kind": "skin", "name",
-    "family", "genetic"}; SkinError if it can't be made. progress: called with 0..1 as the textures are made."""
+    "family", "genetic"}; SkinError if it can't be made. progress: called with 0..1 as the textures are made.
+    clash: cc_check.World.clash. Made names are 24-bit hashes and a tone has about 90 of them, so now and then one
+    lands on something in the game or Downloads (Sitting B: "Porcelain"); the tone is then named base_2, base_3...
+    instead, as walls and floors are (coverings.free_name). The name the player sees stays `label`."""
     target = _target(target)
     if not (genetic == 0 or (isinstance(genetic, float) and SCALE[0] <= genetic <= SCALE[1])):
         raise SkinError("its genetic value isn't one the game uses")
     pl = plan(src, key)
     source, tlab = face_lab(src, key), recolour.lab(target)
-    base = "s2t_%s_skin_%02x%02x%02x%s" % (recolour.slug(label), *target, "_g%02d" % round(genetic * 100) if genetic else "")
-    family = str(uuid.uuid5(FAMILY_NS, base))
-    res, tex_names, mat_keys = [], {}, {}
+    first = "s2t_%s_skin_%02x%02x%02x%s" % (recolour.slug(label), *target, "_g%02d" % round(genetic * 100) if genetic else "")
+    pictures = []
     for n, t in enumerate(pl["textures"]):
-        tex_names[t] = "%s_%d" % (base, n)
-        tw, th, fmt, levels = _made_texture(src, t, source, tlab)
-        res.append(w.texture(tex_names[t], tw, th, fmt, levels))
+        pictures.append(_made_texture(src, t, source, tlab))
         if progress:
             progress((n + 1) / len(pl["textures"]))
+    for n in range(1, NAME_TRIES + 1):
+        got = _resources(pl, first if n == 1 else "%s_%d" % (first, n), pictures, target, label, genetic)
+        if clash is None or not any(clash(r[0], r[2]) for r in got["resources"]):
+            return got
+    raise SkinError("its names clash with things already in your game or Downloads folder")
+
+
+def _resources(pl, base, pictures, target, label, genetic):
+    """make's resources under the names `base`, from the made textures `pictures` (in pl["textures"] order)."""
+    family = str(uuid.uuid5(FAMILY_NS, base))
+    res, tex_names, mat_keys = [], {}, {}
+    for n, (t, (tw, th, fmt, levels)) in enumerate(zip(pl["textures"], pictures)):
+        tex_names[t] = "%s_%d" % (base, n)
+        res.append(w.texture(tex_names[t], tw, th, fmt, levels))
     for mkey, (mat, t) in pl["materials"].items():
         mname = "%s_m%d" % (base, len(mat_keys))
         props = [(k, w.PREFIX + tex_names[v.lower()] if k.startswith("stdMatBase") and k.endswith("TextureName") and v and v.lower() in tex_names else v)

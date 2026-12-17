@@ -10137,7 +10137,8 @@ def _make_resources(planner, install, kind, key, target, title, body, small):
         from studio import skins
         ssrc = _skin_source(planner, install)
         colour = _skin_colour(target)
-        res = skins.make(ssrc, key, colour, title, _skin_genetic(body, ssrc, colour))
+        world = body.get("_world")   # (a name that clashes steps to the next free one, as walls and floors do)
+        res = skins.make(ssrc, key, colour, title, _skin_genetic(body, ssrc, colour), clash=world.clash if world is not None else None)
         return res, "skin", "skin tone", "the skin tone “%s”" % title
     if kind == "accessories":
         res = accessories.make(_accessory_source(planner, install), key, target, title, small=small)
@@ -10285,8 +10286,8 @@ def make_into_game(h, sc, body, shared=None):
         have = made.manifest()["made"]
     except dbpf_write.Refused as e:
         return {"error": str(e)}
-    world = _saved_sim_world(install, made.downloads) if shared is not None or kind == "walls" else None
-    if kind == "walls":
+    world = _saved_sim_world(install, made.downloads) if shared is not None or kind in ("walls", "skins") else None
+    if kind in ("walls", "skins"):
         body["_world"] = world
     base_title = title
     for attempt in range(1, (SHARED_TRIES if shared is not None else 1) + 1):

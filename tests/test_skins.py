@@ -125,6 +125,26 @@ class Making(unittest.TestCase):
         self.assertEqual(rec.get("product"), 0)
         self.assertEqual(cc.TRACKER_CREATOR, "47637589-4806-4c6a-bbdf-2c6b1c5259a5", "made up once, kept")
 
+    def test_a_clashing_name_steps_to_a_free_one(self):
+        """(Sitting B) "Porcelain" was refused: one made material's 24-bit ID was a game material's. The tone now takes
+        the next free name by itself, keeping the name the player gave it; only when every try clashes is it refused."""
+        plain = make()
+        mat = next(r for r in plain["resources"] if r[0] == cc.T["TXMT"])
+        busy = cc.World(game=GAME_KEYS | {(mat[0], MESH, mat[2], 0)}, game_groups={MESH}, downloads={})   # (any group clashes)
+        sk._made.clear()
+        got = sk.make(FakeGame(), MEDIUM, (150, 100, 80), "Bea", 0.0, clash=busy.clash)
+        self.assertEqual(got["name"], plain["name"] + "_2")
+        self.assertTrue(cc.check(w.package_bytes(got["resources"]), busy).ok)
+        self.assertFalse(cc.check(w.package_bytes(plain["resources"]), busy).ok, "the first name really clashes")
+        rec = rc.props_of(rc.cpf_items(next(r for r in got["resources"] if r[0] == sk.SKIN)[4]))
+        self.assertEqual(rec["name"], "Bea")
+        self.assertNotEqual(got["family"], plain["family"])
+        sk._made.clear()
+        self.assertEqual(sk.make(FakeGame(), MEDIUM, (150, 100, 80), "Bea", 0.0, clash=world().clash)["resources"],
+                         plain["resources"], "nothing clashing: the same as before")
+        with self.assertRaisesRegex(sk.SkinError, "clash"):
+            sk.make(FakeGame(), MEDIUM, (150, 100, 80), "Bea", 0.0, clash=lambda t, i: "game")
+
     def test_parts_wear_the_new_tone(self):
         got = make()
         for r in got["resources"]:
