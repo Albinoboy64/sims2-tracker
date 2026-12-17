@@ -179,6 +179,13 @@ class Offers(unittest.TestCase):
         self.assertTrue(lt.fits(173, 216))       # (padded up)
         self.assertFalse(lt.fits(190, 177))      # (never into fewer fields)
         self.assertFalse(lt.fits(215, 214))      # (never from above 214 to below)
+        # (17 Dec, S13 crashed the game on load: the thread's head grows too, by version, measured on the played
+        # Legacy lots and the shipped bin lots; a version between two measured steps isn't guessed)
+        self.assertEqual([lt.thread_pad(v) for v in (148, 171, 173, 177, 187, 189, 190, 197, 202, 203, 210, 216)],
+                         [0, 0, 0, 0, 4, 4, 4, 6, 6, 8, 8, 8])
+        self.assertEqual([lt.thread_pad(v) for v in (178, 186, 191, 196, 217)], [None] * 5)
+        self.assertTrue(lt.fits(173, 190))
+        self.assertFalse(lt.fits(173, 180))      # (its head isn't known)
 
     def test_state_records_read_as_the_game_lays_them_out(self):
         d = state(20, 20, 13.5, 12.5, 1, 2, 4)
@@ -242,9 +249,40 @@ class Copy(unittest.TestCase):
         out = place(lot, bin_lot(173), [{"lead": 40, "x": 12, "y": 13, "direction": 0}])
         d = next(r[4] for r in out if r[0] == lt.T_XOBJ)
         st = lt.read_state(d, 216)
-        self.assertEqual((st["nf"], lt.field(d, st, lt.F_ID), len(d)), (114, 8, len(state(40, 40, 0, 0, 4, ends=(40,))) + 4 + 2 * 26))
+        self.assertEqual((st["nf"], lt.field(d, st, lt.F_ID), len(d)), (114, 8, len(state(40, 40, 0, 0, 4, ends=(40,))) + 4 + 2 * 26 + 8))
         with self.assertRaises(lt.Bad):
             place(room_lot(171)[0], bin_lot(190), [{"lead": 40, "x": 12, "y": 13, "direction": 0}])
+
+    def test_into_a_lot_whose_thread_head_is_longer(self):
+        """(17 Dec: S13, on a version-190 2 x 3 template, crashed the game as it loaded) a record from a version-173
+        bin lot into a version-190 lot gains the 15 fields and 4 zero bytes in its thread's head, after its first
+        i32, where the game's own records have them: everything after moves on 4, as the game lays out 190."""
+        lot, tmpl = room_lot(190)
+        out = place(lot, bin_lot(173), [{"lead": 40, "x": 12, "y": 13, "direction": 0}])
+        d = next(r[4] for r in out if r[0] == lt.T_XOBJ)
+        same = next(r[4] for r in place(room_lot(171)[0], bin_lot(173), [{"lead": 40, "x": 12, "y": 13, "direction": 0}])
+                    if r[0] == lt.T_XOBJ)   # (the same copy into a lot of the 173 head)
+        st, s0 = lt.read_state(d, 190), lt.read_state(same, 171)
+        t, t0 = st["data"] + 2 * st["nf"] + 16, s0["data"] + 2 * s0["nf"] + 16
+        self.assertEqual(len(d), len(same) + 2 * 15 + 4)
+        self.assertEqual((d[t:t + 4], d[t + 4:t + 8], d[t + 8:]), (same[t0:t0 + 4], bytes(4), same[t0 + 4:]))
+        self.assertEqual(st["frames"][0]["at"] - t, s0["frames"][0]["at"] - t0 + 4)
+        rec = {(r[0], r[1], r[2], r[3]): r[4] for r in out}
+        src_lot = {(r[0], r[1], r[2], r[3]): r[4] for r in tmpl}
+        lt.strip_things(rec, src_lot)                       # (the checker takes it)
+        k = next(k for k in rec if k[0] == lt.T_XOBJ and k not in src_lot)
+        for what, got in (("something where the added bytes go", d[:t + 5] + b"\x01" + d[t + 6:]),
+                          ("a lot whose head isn't known", None)):
+            with self.subTest(what):
+                bad = dict(rec)
+                if got is None:   # (the lot's version said to be 180)
+                    bad[(lt.T_OBJM, G, 1, 0)] = rec[(lt.T_OBJM, G, 1, 0)][:68] + struct.pack("<I", 180) + rec[(lt.T_OBJM, G, 1, 0)][72:]
+                    src2 = dict(src_lot)
+                    src2[(lt.T_OBJM, G, 1, 0)] = src_lot[(lt.T_OBJM, G, 1, 0)][:68] + struct.pack("<I", 180) + src_lot[(lt.T_OBJM, G, 1, 0)][72:]
+                else:
+                    bad[k], src2 = got, src_lot
+                with self.assertRaises(lt.Bad):
+                    lt.strip_things(bad, src2)
 
     def test_refused(self):
         lot, _ = room_lot()

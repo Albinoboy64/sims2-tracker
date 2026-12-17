@@ -65,6 +65,22 @@ def fields_of(version):
     return 114
 
 
+# (17 Dec: S13, the first lot in the game on a later template, crashed it as it loaded) the thread's head grows by
+# version as well as the fields: zero bytes 4 in, after its first i32, measured on the played Legacy lots' and the
+# shipped bin lots' 300,000 state records (where that i32 is set, the bytes after it sit at 6, 12, 14, 16 and 20 at
+# 173, 4 further on at 190 and 8 at 210). Up to each top version, the bytes added; a version between two measured
+# steps isn't guessed (None)
+THREAD_PADS = ((177, 0), (186, None), (190, 4), (196, None), (202, 6), (216, 8))
+THREAD_AT = 4
+
+
+def thread_pad(version):
+    for top, n in THREAD_PADS:
+        if version <= top:
+            return n
+    return None
+
+
 def _h(d, o):
     return struct.unpack_from("<h", d, o)[0]
 
@@ -390,7 +406,9 @@ def offers(parts, multi=False):
 def fits(src_version, dst_version):
     """Whether a record from a lot of src_version can go into one of dst_version (r18: never into fewer fields, never
     from above 214 to 214 or below)."""
-    return fields_of(src_version) <= fields_of(dst_version) and not src_version > 214 >= dst_version
+    ps, pd = thread_pad(src_version), thread_pad(dst_version)
+    return fields_of(src_version) <= fields_of(dst_version) and not src_version > 214 >= dst_version \
+        and ps is not None and pd is not None and ps <= pd
 
 
 def _model(d):
@@ -460,6 +478,10 @@ def copy_state(d, src_version, dst_version, ids, defs, at, direction, room, lead
     if nf_dst > nf_src:
         at_ = st["data"] + 2 * nf_src
         b[at_:at_] = bytes(2 * (nf_dst - nf_src))
+    pad = thread_pad(dst_version) - thread_pad(src_version)
+    if pad:   # (the head's zero bytes, as many more as the newer lot's have: everything after them moves on)
+        t = st["data"] + 2 * nf_dst + 16 + THREAD_AT
+        b[t:t] = bytes(pad)
     if src_version <= 214 < dst_version:
         b[104:104] = bytes(4)
     return bytes(b)
@@ -682,6 +704,9 @@ def strip_things(got, src):
         if not any(all(fr["lead"] in {0} | group and _h(d, fr["defi_at"]) in own and all(v in {0} | group for v in _frame_ids(d, fr))
                        for fr in r["frames"]) and all(v in group for v in _ends(d, r)) for r in read_states(d, mine["version"])):
             raise bad("one's thread names something outside it")
+        t = st["data"] + 2 * st["nf"] + 16
+        if thread_pad(mine["version"]) is None or any(d[t + THREAD_AT:t + THREAD_AT + thread_pad(mine["version"])]):
+            raise bad("one's thread doesn't start as the lot's version lays it out")
         y, x, lv = struct.unpack_from("<ffi", d, 80)
         if x % 1 != 0.5 or y % 1 != 0.5 or not 1 <= lv <= cells["levels"]:
             raise bad("one isn't in the middle of a tile on the lot")
