@@ -1896,8 +1896,27 @@ class SceneFiles(TempCase):
                          {"judged": True, "shut": []}, "a door from the kitchen")
         no_stairs = [r for r in recs if not r[0].startswith("staircase")]
         self.assertEqual(studio.lot_reach(lot(), no_stairs)["shut"], [["on the ground floor", ["Fridge cheap"], 1], ["on the first floor", ["Bed single value"], 1]])
+        self.assertEqual(studio.lot_reach(lot(), recs, [r for r in recs if r[0] != "fridgecheap"]), {"judged": True, "shut": []},
+                         "only the things named leave a leftover out")
+        self.assertEqual(studio.lot_reach(lot(), recs, [r for r in recs if r[0] != "doorvalue"])["shut"], [["on the ground floor", ["Fridge cheap"], 1]],
+                         "the crossings come from every record: the front door still opens the front room")
         self.assertEqual(studio.lot_reach(Package("", dbpf_write.package_bytes([arr(1, W + 1, H + 1, "f", heights)])), recs),
                          {"judged": False, "why": "its room map doesn't read"})
+
+    def test_lot_leftovers(self):
+        """(17 Dec sitting, S14) an object record the game doesn't use: an id missing from the object list, or one the
+        list gives to a part of a set led by another model (Desprit Deals' fridge, its id now a breakdance mat's
+        part). A part of the same model, a lead, and a lot without an object list keep theirs."""
+        import test_lotthings as tlt
+        from dbpf import Package
+        from studio import dbpf_write, lotthings as lt
+        G = 0xFFFFFFFF
+        states = [(1, 1), (2, 1), (3, 3), (5, 1)]   # (id, its lead)
+        parts = [(lt.T_OBJM, G, 1, 0, tlt.objm(173, [(i, 0) for i, _ in states]))]
+        parts += [(lt.T_XMTO, G, i, 0, tlt.state(i, lead, 1.5, 1.5, 0, xmto=True)) for i, lead in states]
+        ids = {1: "matbreakdance", 2: "fridgecheap", 3: "countervalue", 4: "tvmoderate", 5: "matbreakdance"}
+        self.assertEqual(studio.lot_leftovers(Package("", dbpf_write.package_bytes(parts)), ids), {2, 4})
+        self.assertEqual(studio.lot_leftovers(Package("", dbpf_write.package_bytes(parts[1:])), ids), set(), "no object list: none left out")
         self.assertEqual([studio._floor_word(z) for z in (-3, 0, 0.75, 3, 9, 21)],
                          ["in the basement", "on the ground floor", "on the ground floor", "on the first floor", "on the third floor", "7 floors up"])
 

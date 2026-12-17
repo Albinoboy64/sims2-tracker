@@ -22,6 +22,8 @@ Everything waiting here went out in 7.84 to 8.08 (17 Dec 2026).
   in its place, so a window has its outside half and a sofa all its seats.
 - Show in 3D draws roofs the way the game does: eaves reach half a metre past the walls, and the ridge sits as
   high as the game's.
+- Lot check no longer names things a lot's file still holds but the game doesn't show, such as the fridge
+  "upstairs" at Belladonna Cove's Desprit Deals Clothing Store.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 

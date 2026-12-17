@@ -2175,6 +2175,8 @@ LOT_CHECK_CRASHES = 200   # (newest crash reports read)
 # said; 4 aren't judged (2 with pools, 1 with stairs this doesn't follow, 1 whose room map doesn't read). On all 278
 # lots of its 8 neighbourhoods: 2 said, both in Belladonna Cove and both worth a look in the game (Lot 22's upstairs
 # kitchen has no door or arch at its height; Lot 42's playground is fenced with no gate), so the page says "may not".
+# In the game (17 Dec) Lot 22 had no upstairs kitchen: its fridge and counter were leftover records (lot_leftovers),
+# now left out, so Lot 42 is the one said.
 LOT_REACH_NO_USE = re.compile(r"staircase|stair|window|door|arch|chimney|plant|shrub|flower|tree|bush|hedge|lighting|lamp|light|"
                               r"fence|column|painting|picture|poster|mirror|sculpture|statue|rug|curtain|blind|deco|vase|clock|"
                               r"wall|roof|counterisland|sofasectional|booth")
@@ -2209,10 +2211,50 @@ def _floor_word(z):
     return "in the basement" if n < 0 else "on the %s floor" % names[n] if n < len(names) else "%d floors up" % n
 
 
-def lot_reach(pkg, recs):
+def lot_leftovers(pkg, ids):
+    """The object ids (an object record's instance, low 16 bits) among `ids` whose object records the game doesn't
+    use: an id not in the lot's object list (ObjM), or one the list gives to a part of a set whose lead's record is
+    another model. (17 Dec sitting, S14: Desprit Deals' Lot 22 keeps records of a fridge, a counter and a TV at
+    upstairs height, but their ids now belong to parts of a breakdance mat at the back of the lot, and the game shows
+    none of them.) Only the things named in shut rooms leave these out: doors and stairs still use every record, as
+    on the 276 Legacy lots (17 Dec) leaving leftovers out of the crossings too changed 9 other lots' answers."""
+    from studio import lotthings
+    by = {}
+    for e in pkg.entries:
+        if e[0] in lotthings.STATES:
+            by.setdefault((e[0], e[2] & 0xFFFF), pkg.data(e))
+    try:
+        objm = next((pkg.data(e) for e in pkg.of_type(lotthings.T_OBJM) if e[2] == 1), None)
+        if objm is None:
+            return set()
+        om = lotthings.read_objm(objm)
+    except lotthings.Bad:
+        return set()
+    live = dict(om["pairs"])
+    out = set()
+    for i, m in ids.items():
+        if i not in live:
+            out.add(i)
+            continue
+        got = lotthings._state_of(by, i)
+        if not got:
+            continue
+        t, d = got
+        try:
+            st = lotthings.read_state(d, om["version"])
+        except lotthings.Bad:
+            continue
+        lead = (lotthings._h(d, len(d) - 2) if t == lotthings.T_XMTO else lotthings.field(d, st, lotthings.F_LEAD)) or i
+        if lead != i and lead in ids and ids[lead] != m:
+            out.add(i)
+    return out
+
+
+def lot_reach(pkg, recs, named=None):
     """{"judged": True, "shut": [[where ("on the first floor"), [up to 8 thing labels], how many]]} for the rooms with things Sims use that they can't walk
     to; {"judged": False, "why"} where the lot has crossings this doesn't follow or its maps don't read. recs: the
-    lot's placed things as (model, objt name, (x, y, z), (qx, qy, qz, qw))."""
+    lot's placed things as (model, objt name, (x, y, z), (qx, qy, qz, qw)); named: those of them a shut room's things
+    are taken from (all of recs if None: lot_health leaves out lot_leftovers)."""
     R, L, T = _lot_rooms(pkg), lot_levels(pkg), lot_tiles(pkg)
     if not R or not L or not T:
         return {"judged": False, "why": "its room map doesn't read"}
@@ -2301,7 +2343,7 @@ def lot_reach(pkg, recs):
                     if tiles[j + qn]:
                         floored[k] = floored.get(k, 0) + 1
     shut = {}
-    for model, objt, (x, y, z), q in recs:
+    for model, objt, (x, y, z), q in recs if named is None else named:
         if LOT_OBJ_SKIP.match(model) or LOT_REACH_NO_USE.match(model) or x == 0 and y == 0:   # (0, 0: held, not placed)
             continue
         lv = level_at(x, y, z)
@@ -2350,13 +2392,14 @@ def lot_health(planner, hood_dir, crash_paths=None):
         row = {"id": lot["id"], "name": lot["name"], "things": 0, "missing": [], "busy": False, "crashes": 0, "near_limit": 0}
         try:
             pkg = Package(files[lot["id"]])
-            missing, recs = {}, []
+            missing, recs, rec_ids = {}, [], {}
             for e in pkg.of_type(0xFA1C39F7):
                 d = pkg.data(e)
                 rec = lot_object_record(d)
                 if rec:
                     m = LOT_OBJT_NAME.search(d)
-                    recs.append((rec[0], m.group(1).decode("latin1").lstrip("".join(map(chr, range(0, 10))) + ":;<=>?@").strip() if m else "", rec[2], rec[3]))
+                    rec_ids.setdefault(e[2] & 0xFFFF, rec[0])
+                    recs.append((rec[0], m.group(1).decode("latin1").lstrip("".join(map(chr, range(0, 10))) + ":;<=>?@").strip() if m else "", rec[2], rec[3], e[2] & 0xFFFF))
                 if not rec or LOT_OBJ_SKIP.match(rec[0]):
                     continue
                 row["things"] += 1
@@ -2368,7 +2411,8 @@ def lot_health(planner, hood_dir, crash_paths=None):
             row["missing"] = [[_words(m)[:60] or m[:60], n] for m, n in sorted(missing.items(), key=lambda x: (-x[1], x[0]))][:40]
             row["missing_kinds"] = len(missing)
             try:
-                row["reach"] = lot_reach(pkg, recs)
+                gone = lot_leftovers(pkg, rec_ids)
+                row["reach"] = lot_reach(pkg, [r[:4] for r in recs], [r[:4] for r in recs if r[4] not in gone])
             except (ValueError, KeyError, IndexError, struct.error) as e:   # (one odd map: the rest of the check still said)
                 log.info("Studio: a lot's rooms couldn't be followed: %s", e)
                 row["reach"] = {"judged": False, "why": "its room map doesn't read"}
