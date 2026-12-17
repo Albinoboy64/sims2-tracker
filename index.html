@@ -6501,6 +6501,7 @@ function stabCrashHtml(s, running) {
     + `<p>The game stopped ${esc(stabDay(c.t))} at ${esc(clock(c.t))}${stabWhere(c)}.${mem} ${stabWhy(c)}</p>`;
   if (c.near_limit) html += `<p class="hint">Fewer large custom content items, a lower texture memory setting${c.limit_gb === 2 ? ", or a fix that lets the game use 4 GB" : ""} can help.</p>`;
   if (c.recent && !running) html += `<p class="cc-fix"><button class="btn small" type="button" data-report-crash="${esc(c.file)}" title="Shows the whole report first; nothing is sent without Send">Send this crash</button></p>`;
+  if (c.suspect) html += `<p><b>${esc(c.suspect.file.split(/[\\/]/).pop())}</b> arrived in your Downloads folder ${c.suspect.minutes} minute${c.suspect.minutes === 1 ? "" : "s"} before, and the game hadn't stopped at this place before, so that file is the first to check.</p>`;
   if (c.same_count > 1) html += `<p class="hint">It has stopped at this same place ${c.same_count} times, so the same thing keeps causing it.</p>`;
   else if (c.same_before) html += `<p class="hint">The crash before it stopped in the same place.</p>`;
   if (!c.complete) html += `<p class="hint">The report is incomplete, so some details may be missing.</p>`;

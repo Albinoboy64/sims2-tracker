@@ -696,6 +696,28 @@ def crash_words(report, when, laa, hood_names=None, t=None, history=None):
 
 # ---------------------------------------------------------------- what changed before a crash
 
+SUSPECT_HOURS = 2      # a new kind of crash this soon after a file arrived names that file
+LOADING_SECONDS = 180  # the game reads Downloads while it loads: a file in by then could be in play
+
+
+def suspect(crash, added):
+    """(17 Dec sitting) The one file worth naming for a crash nothing else explains: the newest arrival in Downloads,
+    when it came in the SUSPECT_HOURS before the crash, the game had never stopped at that place before, and (when the
+    crash dump says how long the game had run) it was there while the game loaded. {"file", "minutes"} or None."""
+    if not crash or not added or crash.get("likely") or not crash.get("offset") or crash.get("same_count", 0) > 1:
+        return None
+    new, t = added.get("newest") or {}, crash.get("t")
+    if not new.get("file") or not t or new.get("at") is None:
+        return None
+    gap = t - new["at"]
+    if not 0 <= gap <= SUSPECT_HOURS * 3600:
+        return None
+    ran = crash.get("ran")
+    if ran and new["at"] > t - ran + LOADING_SECONDS:
+        return None   # it arrived after the game had loaded, so the game hadn't read it
+    return {"file": new["file"], "minutes": max(1, round(gap / 60))}
+
+
 MAX_FILES = 200_000   # a Downloads folder bigger than this is only partly looked at (and says so)
 
 
@@ -742,6 +764,7 @@ def added_before(downloads, until, hours=24):
         return out
     hits.sort(reverse=True)
     out["count"], out["bytes"] = len(hits), sum(h[2] for h in hits)
+    out["newest"] = {"file": hits[0][1], "at": hits[0][0]}   # (17 Dec sitting) for suspect()
     out["files"] = [h[1] for h in hits[:500]]   # (what Set aside takes at once)
     tops = {}
     for _, rel, _ in hits:

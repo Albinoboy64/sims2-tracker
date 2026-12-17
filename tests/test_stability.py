@@ -462,6 +462,14 @@ class AddedBefore(Base):
         self.assertEqual((got["count"], got["bytes"], got["folder"], got["partial"]), (4, 65, "Hair", False))
         self.assertEqual(len(got["files"]), 4)
 
+    def test_the_newest_arrival_is_kept_with_its_time(self):
+        """(17 Dec sitting) suspect() needs the newest file and when it came."""
+        import time
+        got = S.added_before(self.dl, time.time() + 60)
+        self.assertIn(got["newest"]["file"], got["files"])
+        self.assertEqual(got["newest"]["file"], got["files"][0])
+        self.assertLessEqual(abs(got["newest"]["at"] - time.time()), 120)
+
     def test_nothing_before_the_window(self):
         import time
         self.assertEqual(S.added_before(self.dl, time.time() - 2 * 86400)["count"], 0)
@@ -482,6 +490,27 @@ class AddedBefore(Base):
         t = S.local_time((2026, 12, 11, 22, 40, 3))
         self.assertEqual(time.localtime(t)[:6], (2026, 12, 11, 22, 40, 3))
         self.assertIsNone(S.local_time(None))
+
+
+class Suspect(unittest.TestCase):
+    """(17 Dec sitting) A new kind of crash 2 minutes after one file arrived named nothing; now it names that file."""
+    T = 1_800_000_000
+    ADDED = {"count": 9, "files": ["zz crash/faces.package", "a.package"], "newest": {"file": "zz crash/faces.package", "at": T - 120}}
+
+    def crash(self, **k):
+        return dict({"t": self.T, "offset": "0xa412af", "same_count": 1, "likely": None, "ran": 148}, **k)
+
+    def test_names_the_newest_file_for_a_new_crash(self):
+        self.assertEqual(S.suspect(self.crash(), self.ADDED), {"file": "zz crash/faces.package", "minutes": 2})
+        self.assertEqual(S.suspect(self.crash(ran=None), self.ADDED)["minutes"], 2)
+
+    def test_names_nothing_when_something_else_explains_it(self):
+        for c in (self.crash(same_count=9), self.crash(likely="it most likely ran out of memory"), self.crash(offset=None),
+                  self.crash(t=self.T + 3 * 3600), self.crash(t=self.T - 3600), self.crash(ran=600)):
+            self.assertIsNone(S.suspect(c, self.ADDED), c)   # (ran=600: it arrived after the game had loaded)
+        self.assertIsNone(S.suspect(self.crash(), dict(self.ADDED, newest=None)))
+        self.assertIsNone(S.suspect(self.crash(), None))
+        self.assertIsNone(S.suspect(None, self.ADDED))
 
 
 class CrashWords(Base):
@@ -833,6 +862,28 @@ class Route(unittest.TestCase):
         self.assertEqual((d["offset"], d["module"], d["ran"], d["where"], d["same_count"], d["same_before"]),
                          ("0x56798e", "Sims2EP9.exe", 600, None, 2, True))
         self.assertEqual(self.call("POST", "/api/stability", {"instance": self.case.inst, "seen": d["file"]})[0], 200)
+
+    def test_a_new_crash_soon_after_a_file_arrived_names_it(self):
+        """(17 Dec sitting) The file that arrived just before a new kind of crash is named on the page; Send this crash
+        says only that a file arrived, keeping its name on this PC."""
+        import time
+        prog = os.path.join(self.install, "EP9", "TSBin", "Sims2EP9.exe")
+        dl = os.path.join(self.case.game, "Downloads", "zz test")
+        os.makedirs(dl, exist_ok=True)
+        with open(os.path.join(dl, "Broken hair.package"), "wb") as f:
+            f.write(b"x" * 10)
+        stamp = int(time.time()) + 150
+        p = os.path.join(self.temp, "TS2Legacy", "reports", "3e6fd9e1-6d36-4c2b-9a7c-1f2e3d4c5b6a.dmp")
+        with open(p, "wb") as f:
+            f.write(make_dump(address=0x400000 + 0xA412AF, stamp=stamp, started=stamp - 160,
+                              modules=((0x400000, 0x1000000, prog),)))
+        last = self.call("GET", f"/api/stability?instance={self.case.inst}")[1]["last"]
+        self.assertEqual(last["suspect"]["file"].replace("\\", "/"), "zz test/Broken hair.package")
+        self.assertIn("it may have come from Broken hair.package, which arrived in Downloads", last["likely"])
+        r = self.call("POST", "/api/report", {"action": "preview", "summary": "x", "instance": self.case.inst,
+                                              "crash": last["file"]})[1]["report"]
+        self.assertIn("Likely: it may have come from a file that arrived in Downloads", r["crash"])
+        self.assertNotIn("Broken hair", r["crash"])
 
     def test_memory_in_use_while_the_game_runs(self):
         from unittest import mock

@@ -4175,6 +4175,13 @@ class Handler(BaseHTTPRequestHandler):
                 added = dict(added, files=here, count=max(added["count"] - gone, len(here)),
                              bytes=sum(os.path.getsize(os.path.join(downloads, f)) for f in here)
                              if added["count"] <= len(added["files"]) else added["bytes"])
+        if added and (added.get("newest") or {}).get("file") not in (added.get("files") or []):
+            added = dict(added, newest=None)   # (set aside since)
+        sus = stability.suspect(last, added)
+        if sus:   # (17 Dec sitting) a new kind of crash soon after one file arrived: that file is the first to check
+            last["suspect"] = sus
+            last["likely"] = (f"it may have come from {os.path.basename(sus['file'])}, which arrived in Downloads "
+                              f"{sus['minutes']} minute{'' if sus['minutes'] == 1 else 's'} before")
         if added and added.get("files") and self.watcher is not None:   # (end plan 1.3) files Studio made, from its record
             made = madefiles.made_in_downloads(self.watcher.data_dir, user_dir)
             if made:
@@ -5225,7 +5232,10 @@ class Handler(BaseHTTPRequestHandler):
                     parts.append(f"Memory in use: {c['memory'] / (1 << 30):.2f} GB of {c.get('limit_gb')} GB.")
                 if c.get("module"):
                     parts.append(f"Stopped inside {hide(c['module'])}" + (f" at {c['offset']}" if c.get("offset") else "") + ".")
-                if c.get("likely"):
+                if c.get("suspect"):   # (the file's name stays on this PC)
+                    m = c["suspect"]["minutes"]
+                    parts.append(f"Likely: it may have come from a file that arrived in Downloads {m} minute{'' if m == 1 else 's'} before.")
+                elif c.get("likely"):
                     parts.append(f"Likely: {c['likely']}.")
                 if c.get("same_count", 0) > 1:
                     parts.append(f"The same place {c['same_count']} times.")
