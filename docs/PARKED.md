@@ -9,11 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything before these lines went out in 7.84 to 8.20 (18 Dec 2026).
-
-- A shared Studio file whose title is a word Windows keeps for itself, such as "Con", is saved under a name Windows
-  accepts, and the Lot maker no longer says pools stop Lot check following rooms (it has followed them since 8.09).
-  (Phase 7)
+Everything waiting here went out in 7.84 to 8.21 (18 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
