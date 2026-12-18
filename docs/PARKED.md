@@ -9,11 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.14 (18 Dec 2026).
-
-- A pet's page shows the commands it knows and is learning, read from the save for every pet in the neighbourhood, not only the household being played in Live.
-- A Sim's page shows their vacation days and, for a retired Sim, their pension, both as the game's career panel shows them.
-- A Sim's page shows who they're best friends for life with, and who they're on the way to it with and how many Sim hours are left.
+Everything waiting here went out in 7.84 to 8.15 (18 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
