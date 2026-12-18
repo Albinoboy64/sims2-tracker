@@ -9,14 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.19 (18 Dec 2026).
-
-- Help has a new page, "Whose work does the tracker use?", listing the libraries, models and map data the tracker
-  and Studio use, who made each and the terms each is shared under. (Phase 7)
-- Safer with things from outside: a web page can no longer slip a request to the tracker inside one it refuses,
-  shared Studio files are checked for disk space, picture and video names and music video parts before anything goes
-  in (and add nothing if any of it can't), downloads and updates check every redirect and give up on a site that
-  answers too slowly, and Copy details hides folder names such as "OneDrive - Company". (Phase 7)
+Everything waiting here went out in 7.84 to 8.20 (18 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
