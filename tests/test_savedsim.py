@@ -188,7 +188,8 @@ class SavedSimTests(unittest.TestCase):
     def test_own_group_for_the_sim_bin_picture(self):
         """(research r74, OWN_GROUP_IN_GAME, off until its Legacy copy test) the Sim Bin keys a saved Sim's picture on
         its group, and the game numbers FFFFFFFF saved Sims by load order, so Sims took each other's pictures. With the
-        switch on, each Sim's every entry and own-record link is in a group of its own from its contents."""
+        switch on, the Sim's own records and their part-list links are in a group of its own from its contents, and
+        (r78) the face set stays exactly as the game writes it."""
         from unittest import mock
         self.assertFalse(ss.OWN_GROUP_IN_GAME)
         off = self.adult
@@ -197,46 +198,54 @@ class SavedSimTests(unittest.TestCase):
         g = ss.own_group(ss.file_stem(spec()["name"]), hashlib.sha256(off["raw"]).hexdigest())
         self.assertEqual(g & 0xFF000000, 0x7F000000)
         a, b = dbpf.Package("a", raw=off["raw"]), dbpf.Package("b", raw=on["raw"])
-        self.assertEqual({e[1] for e in b.entries}, {g}, "every entry in the Sim's own group")
-        self.assertNotEqual({e[1] for e in dbpf.Package("c", raw=other["raw"]).entries}, {g}, "another Sim: another group")
+        face = (ss.T_CRES, ss.T_SHPE, ss.T_GMND, ss.T_GMDC, ss.T_TXMT)
+        self.assertEqual(sorted(ss.FACE_SET), sorted(face))
+        self.assertEqual({e[1] for e in b.entries if e[0] not in face}, {g}, "the Sim's own records in its own group")
+        self.assertEqual(sorted(e[0] for e in b.entries if e[0] not in face),
+                         sorted([ss.T_AGED, ss.T_FACE, ss.T_GZPS, ss.T_BINX, ss.T_IDR, ss.T_IDR, ss.T_IDR]))
+        # (r78) the face set as the game writes it: index, names and links 0xffffffff. Its names in the Sim's group
+        # (r76) drew the Sim Bin face blank; its links too (r77) crashed the game as the Sim Bin opened (18 Dec)
+        self.assertEqual({e[1] for e in b.entries if e[0] in face}, {ss.GROUP})
+        self.assertNotIn(b"#0x%08x!" % g, on["raw"])
+        self.assertNotEqual({e[1] for e in dbpf.Package("c", raw=other["raw"]).entries if e[0] not in face}, {g},
+                            "another Sim: another group")
         self.assertEqual(on["sha256"], hashlib.sha256(on["raw"]).hexdigest())
         for ea, eb in zip(sorted(a.entries, key=lambda e: e[0::2]), sorted(b.entries, key=lambda e: e[0::2])):
             da, db = a.data(ea), b.data(eb)
             if ea[0] == ss.T_IDR:
                 ra, rb = ss.read_parts(da)[1], ss.read_parts(db)[1]
-                self.assertEqual([tuple(r) if r[1] != ss.GROUP else (r[0], g, r[2], r[3]) for r in ra], [tuple(r) for r in rb])
+                self.assertEqual([tuple(r) if r[1] != ss.GROUP or r[0] in face else (r[0], g, r[2], r[3]) for r in ra],
+                                 [tuple(r) for r in rb])
             else:
-                self.assertNotIn(b"#0xffffffff!", db, "(r76) every scene-graph name carries the Sim's own group")
-                self.assertEqual(da.replace(b"#0xffffffff!", b"#0x%08x!" % g), db, "nothing else inside changes")
-        self.assertEqual(on["raw"].count(b"#0x%08x!" % g), 9, "(r76) the nine names the premades write their group in")
-        # (r78) the links inside the face records (the model's to its shape, each mesh node's to its mesh) stay
-        # 0xffffffff: written in the Sim's own group, the game found the model but no shape and crashed opening the Sim
-        # Bin (18 Dec sitting); the checker refuses such a file
-        own_links = []
-        for e in b.entries:
-            if e[0] in (ss.T_CRES, ss.T_GMND):
-                d = b.data(e)
-                self.assertEqual(struct.unpack_from("<I", d, 8)[0], ss.GROUP, hex(e[0]))
-                d = bytearray(d)
-                struct.pack_into("<I", d, 8, g)
-                own_links.append((e, bytes(d)))
-        self.assertEqual(len(own_links), 3)
-        linked = dict((tuple(e[:4]), d) for e, d in own_links)
-        crashing = w.package_bytes([tuple(e[:4]) + (linked.get(tuple(e[:4]), b.data(e)),) for e in b.entries])
-        self.refused(crashing, None)
+                self.assertEqual(da, db, "nothing inside the other records changes")
+        parts = next(ss.read_parts(b.data(e))[1] for e in b.entries if e[0] == ss.T_IDR and e[2] == 1)
+        self.assertEqual(tuple(parts[0])[:2], (ss.T_CRES, ss.GROUP), "the part list's link to the face model stays")
         rep = cc.check_saved_sim(on["raw"], self.world)
         self.assertTrue(rep.ok, rep.problems)
-        self.assertTrue(all(r["group"] == g for r in rep.resources))
-        moved = w.package_bytes([tuple(e[:2]) + (e[2], e[3], b.data(e)) if e[0] != ss.T_AGED else (e[0], 0x12345678, e[2], e[3], b.data(e))
-                                 for e in b.entries])
-        self.refused(moved, "own group")
-        stray = w.package_bytes([(t, 0x12345678, i, i2, d) for t, _, i, i2, d in ss.in_group(
-            [tuple(e[:4]) + (a.data(e),) for e in a.entries], ss.GROUP)])
-        self.refused(stray, "a group of its own")
-        for t in (ss.T_SHPE, ss.T_TXMT, ss.T_GMND):   # (r76) a name left at 0xffffffff in an own-group file: a mix
-            mixed = w.package_bytes([tuple(e[:4]) + (b.data(e).replace(b"#0x%08x!" % g, b"#0xffffffff!", 1) if e[0] == t else b.data(e),)
+        self.assertEqual({r["group"] for r in rep.resources}, {g, ss.GROUP})
+
+        def changed(t, how):
+            return w.package_bytes([tuple(e[:4]) + (how(b.data(e)) if e[0] == t else b.data(e),) for e in b.entries])
+
+        def link_to(group):
+            def how(d):
+                d = bytearray(d)
+                struct.pack_into("<I", d, 8, group)
+                return bytes(d)
+            return how
+        for t in (ss.T_CRES, ss.T_GMND):   # (r77's crash) a face link in the Sim's group
+            self.refused(changed(t, link_to(g)), None)
+        for t in (ss.T_SHPE, ss.T_TXMT, ss.T_GMND, ss.T_CRES):   # (r76's blank face) a face name in the Sim's group
+            self.refused(changed(t, lambda d: d.replace(b"#0xffffffff!", b"#0x%08x!" % g, 1)), None)
+        for t in face + (ss.T_GZPS,):   # a record in the wrong group
+            moved = w.package_bytes([(e[0], (g if e[1] == ss.GROUP else 0x7F000001) if e[0] == t else e[1], e[2], e[3], b.data(e))
                                      for e in b.entries])
-            self.assertFalse(cc.check_saved_sim(mixed, self.world).ok, hex(t))
+            self.refused(moved, "own group")
+        stray = w.package_bytes([(t, 0x12345678 if gg != ss.GROUP else gg, i, i2, d) for t, gg, i, i2, d in ss.in_group(
+            [tuple(e[:4]) + (a.data(e),) for e in a.entries], g)])
+        self.refused(stray, "a group of its own")
+        everything = w.package_bytes([(e[0], g, e[2], e[3], b.data(e)) for e in b.entries])   # r76's layout
+        self.refused(everything, "own group")
 
     def test_every_age_and_tone_has_a_premade(self):
         have = {(p["age"], p["gender"], p["tone"]) for p in ss.premades(LEGACY)}

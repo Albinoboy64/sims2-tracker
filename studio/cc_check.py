@@ -1804,13 +1804,15 @@ def _mmat_links(props, needs, world):
 # ---------------------------------------------------------------- saved Sims (Studio 0.73b)
 # A photo Sim as a saved Sim for the game's SavedSims folder (studio/savedsim.py; rules in studio/README.md, Saved
 # Sims). Only check_saved_sim passes one: exactly the 14 records a game premade has, in the file's own group
-# 0xFFFFFFFF as every Body Shop saved Sim's are, each read strictly. The face mesh nodes, model and shape are the
+# 0xFFFFFFFF as every Body Shop saved Sim's are (or, r78, the Sim's own records in a group of its own and the face set
+# still 0xFFFFFFFF), each read strictly. The face mesh nodes, model and shape are the
 # premade's own, unchanged (their digests come from the game's file, World.add_premades); everything else is checked
 # field by field against what every one of the game's premades has (measured on the Legacy copy's 367, 10 Dec).
 SAVED = {"AGED": 0xAC598EAC, "FACE_RECORD": 0xCCCEF852}
 SAVED_GROUP = 0xFFFFFFFF
 OWN_SAVED_GROUPS = (0x7F000000, 0x7FFFFFFF)   # (research r74: a saved Sim written in a group of its own, savedsim.own_group)
 PREMADE_KINDS = (T["GMND"], T["CRES"], T["SHPE"])
+FACE_SET = (T["CRES"], T["SHPE"], T["GMND"], T["GMDC"], T["TXMT"])   # (r78) always in 0xFFFFFFFF, names and links too
 SAVED_KINDS = sorted([SAVED["FACE_RECORD"], SAVED["AGED"], T["3IDR"], T["3IDR"], T["3IDR"], T["GZPS"], T["GMDC"], T["GMDC"],
                       T["GMND"], T["GMND"], T["CRES"], T["SHPE"], T["BINX"], T["TXMT"]])
 SAVED_BIN = (0x6C4F359D, 0x0FFEFEFE, 0x0FFE0001, 0)       # the "saved Sims" collection Body Shop files one in
@@ -1903,8 +1905,8 @@ def _guid(v, what):
 
 
 def _sg_name(name, t, pattern, i, i2, what, own=0xFFFFFFFF):
-    """A saved Sim's scene-graph name: "#0x<its group>!" (0xffffffff, or since r76 the file's own group, never a
-    mix) then the premades' own name; the IDs as the game works them out."""
+    """A saved Sim's scene-graph name: "#0xffffffff!" (r78: never the Sim's own group, which drew no face) then the
+    premades' own name; the IDs as the game works them out."""
     printable(name, what)
     if not name.startswith("#0x%08x!" % own) or not re.fullmatch(pattern, name[12:]):
         raise Bad(f"The {what} “{name}” isn't named the way the game's own saved Sims are.")
@@ -1927,11 +1929,12 @@ def _check_saved_sim(raw, world, rep):
         raise Bad("The game's own Sims couldn't be read, so the tracker can't check this Sim's face pieces.")
     if sorted(e[0] for e in entries) != SAVED_KINDS:
         raise Bad("The package doesn't hold exactly the records a saved Sim has.")
-    own = entries[0][1] if entries else SAVED_GROUP   # (r74: FFFFFFFF as Body Shop's, or a group of its own)
+    # (r74, r78) FFFFFFFF as Body Shop's, or the Sim's own records in a group of its own, its description's
+    own = next((e[1] for e in entries if e[0] == SAVED["AGED"]), SAVED_GROUP)
     if own != SAVED_GROUP and not OWN_SAVED_GROUPS[0] <= own <= OWN_SAVED_GROUPS[1]:
         raise Bad("The saved Sim isn't in a group of its own.")
     for t, g, i, i2, _, _ in entries:
-        if g != own:
+        if g != (SAVED_GROUP if t in FACE_SET else own):
             raise Bad(f"{label(t).capitalize()} isn't in the saved Sim's own group.")
         if i2 and t not in RCOL_TYPES:
             raise Bad(f"{label(t).capitalize()} has a second instance number; the game's own have none.")
@@ -1987,7 +1990,7 @@ def _check_saved_sim(raw, world, rep):
     if len(refs) != 3 + n:
         raise Bad("The Sim's list of parts doesn't match their description.")
     cres = [k for k in keys if k[0] == T["CRES"]][0]
-    if tuple(refs[0]) != cres or tuple(refs[1]) != (0, 0, 0, 0) or refs[2][0] != T["CRES"] or refs[2][1] == own:
+    if tuple(refs[0]) != cres or tuple(refs[1]) != (0, 0, 0, 0) or refs[2][0] != T["CRES"] or refs[2][1] in (SAVED_GROUP, own):
         raise Bad("The Sim's list of parts doesn't start as the game's own Sims' do.")
     for x, r in zip(wear, refs[3:]):
         if SAVED_PARTS[x] == "face":
@@ -2017,7 +2020,7 @@ def _check_saved_sim(raw, world, rep):
                        (T["CRES"], r"age[0-4]_0_cres"), (T["SHPE"], r"age[0-4]_00_shpe")):
         for (i, i2), d in data[t]:
             if t in PREMADE_KINDS:
-                if premade_part(d, own) not in world.premade_parts:   # (r76: its names carry its own group)
+                if premade_part(d, SAVED_GROUP) not in world.premade_parts:
                     raise Bad(f"The saved Sim's {WHAT[t]} isn't one of the game's own Sims', unchanged.")
                 name = sg_name_of(d, t)
             else:
@@ -2025,23 +2028,23 @@ def _check_saved_sim(raw, world, rep):
                 name = res["name"]
                 if res["links"]:
                     raise Bad(f"The saved Sim's {WHAT[t]} links to something the game's own don't.")
-            base = _sg_name(name, t, pattern, i, i2, WHAT[t], own)
+            base = _sg_name(name, t, pattern, i, i2, WHAT[t])
             if int(base[3]) != stage:
                 raise Bad(f"The saved Sim's {WHAT[t]} is for another age.")
             names[(t, base)] = (i, i2)
     if len(names) != 6:
         raise Bad("The saved Sim has two face pieces of one name.")
     shape = read_rcol(data[T["SHPE"]][0][1], T["SHPE"])["block"]
-    if sorted(shape["items"]) != sorted(f"#0x{own:08x}!age{stage}_0{x}_gmnd" for x in ("", "LOD15")) or len(shape["parts"]) != 1:
+    if sorted(shape["items"]) != sorted(f"#0xffffffff!age{stage}_0{x}_gmnd" for x in ("", "LOD15")) or len(shape["parts"]) != 1:
         raise Bad("The saved Sim's face shape doesn't draw its own face pieces.")
     for (i, i2), d in data[T["GMND"]] + data[T["CRES"]]:
         g, li, li2, lt = struct.unpack_from("<4I", d, 8)
-        if g != SAVED_GROUP or (lt, own, li, li2) not in keys:   # (r74: links stay 0xFFFFFFFF, as the premades' do)
+        if g != SAVED_GROUP or (lt, SAVED_GROUP, li, li2) not in keys:   # (r78: own-group links crashed the Sim Bin)
             raise Bad("A saved Sim's face piece links to something outside the file.")
     # the face's material
     (mi, mi2), md = data[T["TXMT"]][0]
     mat = read_rcol(md, T["TXMT"])
-    mname = _sg_name(mat["name"], T["TXMT"], r"ss_customFace_0x[0-9a-f]{8}_[0-5]_[01]_cmpm_txmt", mi, mi2, "material", own)
+    mname = _sg_name(mat["name"], T["TXMT"], r"ss_customFace_0x[0-9a-f]{8}_[0-5]_[01]_cmpm_txmt", mi, mi2, "material")
     if shape["parts"][0] != ("face", mname[:-5].lower()) or mat["links"]:
         raise Bad("The saved Sim's face shape doesn't use its own material.")
     m, p = mat["block"], mat["block"]["props"]

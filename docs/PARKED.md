@@ -666,6 +666,9 @@ pets.
   on the description, its part, catalogue entry and part lists, the face records exactly as the game writes them
   (index, names and links 0xffffffff), one Sim, CASThumbnails before and after. If that still draws no face, it's
   the owner's choice: the game's own layout with r49's wrong pictures, or own-group Sims with faceless pictures.
+  That layout is now built (off): the Sim's own records (description, baked face, skin part, catalogue entry, part
+  lists) in its own group, the face set (model, shape, mesh nodes, meshes, material) and the part list's link to the
+  model at 0xffffffff, names and links included; the checker takes only that or the all-0xffffffff Body Shop layout.
 - **Live link 22 (r73, 18 Dec 2026):** built and on, but the quit from a lot without a crash dump still to be seen
   in the game (first the one-minute check with the Live link taken out). Live link 23 (r75) adds 2 s of quiet after a
   long frame, a 2 s check after a cancelled leave and the last_held trace. **Sitting, 18 Dec early morning:** with
