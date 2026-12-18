@@ -111,7 +111,8 @@ class Parts(TempCase):
         table = {0xD180AA08: 1000, -(2 ** 32 - 0x7180AFA3): -1000, 0x5180AF36: 412.0, 0x2FE68D19: 1000, 0x31343E41: 1000}
         self.assertEqual(S.pet_habits(table), {"Housebroken": 1000, "Clean": -1000, "Playful": 412})
         porthos = sdsc(1, pet=3, **{"x19a": ("<H", 0b1000100101)})       # (Porthos Roseland in Belladonna Cove)
-        self.assertNotIn("pet_traits", S._extra_fields(porthos, 0x36, 0, None), "switched off: as before")
+        with mock.patch.dict(S.SAVE_READINGS, {k: False for k in S.SAVE_READINGS}):
+            self.assertNotIn("pet_traits", S._extra_fields(porthos, 0x36, 0, None), "switched off: as before")
         with mock.patch.dict(S.SAVE_READINGS, ALL_ON):
             self.assertEqual(S._extra_fields(porthos, 0x36, 0, None)["pet_traits"], ["Genius", "Hyper", "Friendly", "Finicky"])
             self.assertNotIn("pet_traits", S._extra_fields(sdsc(1, **{"x19a": ("<H", 5)}), 0x36, 0, None), "pets only")
@@ -131,7 +132,8 @@ class Parts(TempCase):
 
 class WholeNeighbourhood(TempCase):
     """Three Sims and a cat: 1 and 2 are best friends for life, 1 and 3 on their way (48 Sim hours left), the cat knows
-    Speak and is part-way to Shake, 2 has bought Eureka! and owns a business with two perks."""
+    Speak and is part-way to Shake, 2 has bought a lifetime benefit (the token as the 18 Dec sitting's save held it) and owns
+    a business with two perks."""
 
     def hood(self):
         folder = os.path.join(self.tmp, "Saves", "N901")
@@ -144,7 +146,7 @@ class WholeNeighbourhood(TempCase):
                 (S.T_NEIGHBOR_DATA, 0xFFFFFFFF, 4, tables({3: {0x31343E41: 1000, -0x0ED3A054: 300, -0x2E7F55F8: -1000}}), False),
                 (S.T_NEIGHBOR_DATA, 0xFFFFFFFF, 2, tables({1: {"Reward Points": 2, "Wholesale 1": True,
                                                                "Head For Numbers": True}}), False),
-                (S.T_NGBH, 1, 1, ngbh(True, {2: [(S.TOKEN_BENEFITS, [1 << 14, 0, 0, 0, 0, 0, 0])]}), False)]
+                (S.T_NGBH, 1, 1, ngbh(True, {2: [(0x33E355C0, [0, 0x1000, 0, 1, 0, 0, 1, 0])]}), False)]
         package(os.path.join(folder, "N901_Neighborhood.package"), res)
         os.makedirs(os.path.join(folder, "Characters"), exist_ok=True)
         return folder
@@ -164,7 +166,7 @@ class WholeNeighbourhood(TempCase):
         self.assertEqual(got["00004444"]["commands"], {"Speak": 1000, "Shake": 300})
         self.assertNotIn("commands", got["00001111"])
         self.assertEqual(got["00002222"]["shop"], {"points": 2, "perks": ["Wholesale 1", "Head For Numbers"]})
-        self.assertEqual(got["00002222"]["benefits"], ["Eureka!"])
+        self.assertEqual(got["00002222"]["benefits"], ["Slower Need Decay - Social and Comfort"])
 
     def test_switched_off_reads_as_before(self):
         off, on = self.load(False), self.load(True)
@@ -175,6 +177,14 @@ class WholeNeighbourhood(TempCase):
 
 class Shipped(TempCase):
     def test_which_are_on(self):
-        """On after the 18 Dec sittings: pets' commands, pension, best friends for life and vacation days; the rest
-        wait for their sitting (docs/PARKED.md, "Readings from the game's scripts")."""
-        self.assertEqual({k for k, v in S.SAVE_READINGS.items() if v}, {"pet_commands", "pension", "bff", "days_off"})
+        """On after the 18 Dec sittings: pets' commands, pension, best friends for life, vacation days, bought benefits
+        and pets' habits and traits; the rest wait for their sitting (docs/PARKED.md, "Readings from the game's
+        scripts")."""
+        self.assertEqual({k for k, v in S.SAVE_READINGS.items() if v},
+                         {"pet_commands", "pension", "bff", "days_off", "benefits", "pet_habits", "pet_traits"})
+
+    def test_secondary_aspiration_is_value_0(self):
+        """The 18 Dec evening sitting: Elizabeth Aspir picked Knowledge and her token held the single value 32."""
+        self.assertEqual(S._secondary_aspiration([(S.TOKEN_SECONDARY_ASP, [32])]), ("Knowledge", [32]))
+        self.assertEqual(S._secondary_aspiration([(S.TOKEN_SECONDARY_ASP, [])]), ("", []))
+        self.assertEqual(S._secondary_aspiration([]), ("", None))

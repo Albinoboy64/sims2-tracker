@@ -11,6 +11,10 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.16 (18 Dec 2026).
 
+- A Sim's page lists the lifetime benefits they've bought, and a pet's page its learned habits and personality traits,
+  read from your saved game.
+- The secondary aspiration (Free Time) shows correctly: the tracker was reading the wrong part of the save.
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;
@@ -643,24 +647,20 @@ pets.
   the 18 Dec sitting 3 (evidence in the plan chat's notes, sitting3-18dec): `pension` (Luis Aspir's career panel
   "$657", the save 657), `bff` (Luis Aspir's six pairs counted down one a Sim hour from 48, then "Best Friends Forever"
   in game and bit 0 of value 9 set on each), `days_off` (Victor Aspir's 15 hundredths showed "Vacation Days: 0", so
-  whole days rounded down, labelled "Vacation days" as the game does). Off until a sitting compares each with the
-  game's own panel, then switch it on and add a What's new line:
+  whole days rounded down, labelled "Vacation days" as the game does). On after the 18 Dec evening sitting (plan chat's
+  next-sitting.md): `benefits` (Elizabeth Aspir, F001, bought "Slower Need Decay - Social and Comfort"; the token in
+  real saves is 0x33E355C0, not r86's 0x33E3E1C0, so the reader found nothing until that was fixed; values[1] was
+  0x1000 as r88 said), `pet_habits` and `pet_traits` (Porthos Roseland's Simology panel matched: Genius, Hyper,
+  Friendly, Finicky, and three learned behaviours on the good side; Danny Crittur wasn't checked, as pets can't move
+  into a house on their own, so "a negative habit is the bad one" is still inferred). The same sitting fixed
+  `_secondary_aspiration`: Elizabeth picked Knowledge and the token held the single value 32, so it's values[0].
+  Off until a sitting compares each with the game's own panel, then switch it on and add a What's new line:
   - `witch_title`: a witch's name in the game ("Phoebe Adams the Infallibly Good Witch", E001);
-  - `benefits`: buy one lifetime benefit, save, and check it's listed (no save on this PC has one). r88: the shop is
-    the Rewards button, then the treasure chest on the aspiration rewards pane; Elizabeth Aspir (F001, 7 points) buys
-    "Slower Need Decay - Social and Comfort", expect token 0x33E3E1C0 values[1] = 0x1000. The reader was one value
-    off (fixed 18 Dec from the game's code: property k is saved value k - 1). The same step picks a secondary
-    aspiration, which checks `_secondary_aspiration` (r88 says values[0], not the values[1] it reads; inferred until
-    a save holds the token, so it's left as is until then);
   - `shop`: a shop's first rank-up (table 1 "Reward Points" 1, r85);
   - `life_states`: a vampire with the smoke off, Bigfoot, a pet that ran away, if one turns up. r91 settles all three
     from the game's code (0x4 alone is Vampire, 0x200 Bigfoot, 0x80 a runaway); optional quick check: testing cheats,
     Shift-click the mailbox, Force Make a Bigfoot, save;
-  - `pet_habits` and `pet_traits` (r92, built 18 Dec): Belladonna Cove, each pet's Simology panel. Porthos Roseland:
-    Housebroken, Eat Pet Food, Playful; Genius, Hyper, Friendly, Finicky. Danny Crittur: Goes On, Eat Sim Food,
-    Filthy; Doofus, Lazy, Friendly, Pigpen. (The trait spot was checked on the 18 Dec saves: 192 pets, never both of
-    a pair, these two as expected; that a negative habit is the bad one is inferred.)
-  Not built: pet habits (no names for their ~50 tokens yet), the business record BNFO (no save with a business), the
+  Not built: the business record BNFO (no save with a business), the
   witch's saved own name (table 7: always the Sim's own name in English).
 
 - **Open for Business takings and pets' learned commands in Live** (7.56 audit; research r64): built in Live link 21

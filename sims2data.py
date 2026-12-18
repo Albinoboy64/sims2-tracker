@@ -84,12 +84,15 @@ O_REPUTATION = 0x1D4
 # Readings from the game's own scripts and text lists (research r81-r87, 18 Dec 2026). Each is held back by its
 # switch here until a sitting has compared it with the game's own panel; with a switch off the reader gives exactly
 # what it gave before (tests/test_savereadings.py).
-SAVE_READINGS = {"days_off": True, "pension": True, "witch_title": False, "benefits": False, "bff": True,
-                 "pet_commands": True, "shop": False, "life_states": False, "pet_habits": False, "pet_traits": False}
+SAVE_READINGS = {"days_off": True, "pension": True, "witch_title": False, "benefits": True, "bff": True,
+                 "pet_commands": True, "shop": False, "life_states": False, "pet_habits": True, "pet_traits": True}
 # On after the 18 Dec sittings on the Legacy copy: pet_commands (Live link 21 reads the same table, matched with a pet's
 # panel); pension (Luis Aspir's career panel "$657", the save 657); bff (Luis Aspir's six pending pairs counted down one
 # a Sim hour from 48, then the game showed "Best Friends Forever" for those six and bit 0 of value 9 was set on each);
-# days_off (Victor Aspir's 15 hundredths after one shift showed "Vacation Days: 0", whole days rounded down).
+# days_off (Victor Aspir's 15 hundredths after one shift showed "Vacation Days: 0", whole days rounded down);
+# benefits (18 Dec evening: Elizabeth Aspir bought "Slower Need Decay - Social and Comfort" and the save then held
+# exactly that one); pet_habits and pet_traits (Porthos Roseland's Simology panel: Genius, Hyper, Friendly, Finicky,
+# and three learned behaviours on the good side).
 # Paid days off (person data 69, the game's "PTO", a Seasons field), in hundredths of a day: "CT - Use PTO" takes 100
 # for a day used, "Sub - Accumulate PTO" adds a little each working day (more with Life of Luxury), and a new job,
 # quitting or a Secret Society job set it to 0 (r87). 1300 = 13 days.
@@ -108,7 +111,10 @@ WITCH_TITLES = tuple("the %s %s" % (step, kind) if step else "the " + kind
 # inventory; benefit n is bit n mod 16 of saved value n // 16 (r88, exact: the game's token property k is saved value
 # k - 1, so r86/r87's "value 1 + n // 16" was one off). The names are the game's own, the "LTA
 # Superpowers" controller's text list 0x95, entry n for benefit n (its own routines pass these numbers).
-TOKEN_BENEFITS = 0x33E3E1C0
+# The token's GUID in real saves is 0x33E355C0, not r86's 0x33E3E1C0 (which no save holds): the game gives it to
+# Sims with every value 0 before anything is bought, and Elizabeth Aspir's purchase in the 18 Dec evening sitting set
+# its values[1] to 0x1000, benefit 28. Values 3 and 6 also changed to 1 then; they're past the 36 benefits, so unread.
+TOKEN_BENEFITS = 0x33E355C0
 BENEFITS = ("Hospitality", "Slower Need Decay - Bladder and Energy", "3-Way Calling", "Fast Friends",
             "Massive Attraction", "Slower Need Decay - Hygiene and Energy", "Local Legend", "Smooth Talk",
             "Skilled Negotiator", "Slower Need Decay - Fun and Comfort", "Financial Advice for Cash", "Investing",
@@ -1409,11 +1415,12 @@ def pregnancy(tokens, inst_to_guid):
 
 
 def _secondary_aspiration(tokens):
-    """The token's property 1 is a bit field in the same order as the primary
-    aspiration (bit N-1 = entry N of the game's 'Aspirations' constant table)."""
+    """The token's property 1 (saved value 0, r88) is a bit field in the same order as the primary aspiration (bit N-1 =
+    entry N of the game's 'Aspirations' constant table). Seen in the 18 Dec evening sitting: Elizabeth Aspir picked
+    Knowledge and the token held the single value 32; the reader had looked at value 1, so it found nothing."""
     for guid, values in tokens:
         if guid == TOKEN_SECONDARY_ASP:
-            bits = values[1] if len(values) > 1 else 0
+            bits = values[0] if values else 0
             names = [ASPIRATIONS[1 << i] for i in range(9) if bits & (1 << i) and (1 << i) in ASPIRATIONS]
             return ", ".join(names), values
     return "", None

@@ -1491,8 +1491,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   Scene clip is drawn frame by frame when you add it, which takes a moment (longer
   on a slow PC), and its working copy uses about 20 MB a minute of the data folder
   until the video is deleted.
-- **More from the save, not shown yet:** the tracker can also read a witch's title ("the Good Witch"), the lifetime
-  benefits a Sim has bought, a business owner's perks and reward points, the game's own names for life states (a vampire with the smoke off, Bigfoot, a pet that ran away), and a pet's habits and personality traits. Each comes from the
+- **More from the save, not shown yet:** the tracker can also read a witch's title ("the Good Witch"), a business owner's perks and reward points, and the game's own names for life states (a vampire with the smoke off, Bigfoot, a pet that ran away). Each comes from the
   game's own scripts but stays hidden until it has been compared with the game's own panel on the Legacy copy
   (`sims2data.SAVE_READINGS`).
 - **Whole-body animations fade only between animations:** going back from an
@@ -2424,8 +2423,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   each point of the face, hair and outfit by its own bone weights. Body poses
   (the game's Create-a-Sim idles) aren't used: they place the hands with the
   game's own reaching (IK) controls, which the tracker can't reproduce faithfully.
-- Known gaps: the secondary aspiration hasn't been checked against a real one
-  yet; the newest
+- Known gaps: the newest
   supernatural turn-ons aren't read. The lightning bolts themselves aren't stored
   (the tracker shows the game's stored chemistry figure instead), and grave
   locations aren't stored in a way the tracker can read. Wants and fears are
