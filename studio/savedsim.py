@@ -33,6 +33,32 @@ T_AGED, T_IDR, T_GZPS, T_BINX = 0xAC598EAC, 0xAC506764, 0xEBCF3E27, 0x0C560F39
 T_GMDC, T_GMND, T_CRES, T_SHPE, T_TXMT, T_FACE = 0xAC4F8687, 0x7BA3838C, 0xE519C933, 0xFC6EB1F7, 0x49596978, lxnr.T_LXNR
 T_OVERLAY = 0x2C1FD8A1
 GROUP = 0xFFFFFFFF                                  # a package's own group, as every Body Shop saved Sim uses
+# (research r74, 18 Dec 2026, exact) the Sim Bin's picture of a saved Sim is keyed on its group, and the game gives a
+# FFFFFFFF saved Sim a group by load order (0x6F000000 + n), so a Sim put in showed whichever picture an earlier Sim
+# left in that slot. With this on, each Sim (and each change of it) is written in a group of its own, 0x7F000000 plus
+# 24 bits of a hash of its name and contents (two Sims who look the same still differ), on every index entry and every own-record link in its part lists, as the game's
+# premades are stored; names inside the records keep 0xffffffff, as the premades' do. Off until the Legacy copy shows
+# the Sim Bin takes such a Sim (listed, its own picture, loaded, changed, put in again with a new picture).
+OWN_GROUP_IN_GAME = False
+OWN_GROUP_BASE = 0x7F000000
+
+
+def own_group(stem, sha256):
+    """(r74) The group a saved Sim is written in: 0x7F000000 plus 24 bits of the SHA-256 of its file name (without
+    the tag) and its contents' SHA-256."""
+    return OWN_GROUP_BASE | int(hashlib.sha256(("%s|%s" % (stem, sha256)).encode("utf-8")).hexdigest()[:6], 16)
+
+
+def in_group(res, group):
+    """(r74) A saved Sim's resources [(type, GROUP, i, i2, bytes)] moved to `group`: every entry, and every link to one
+    of its own records in its part lists. Nothing inside the other records changes."""
+    out = []
+    for t, g, i, i2, d in res:
+        if t == T_IDR:
+            head, refs = read_parts(d)
+            d = part_list([(tt, group if gg == GROUP else gg, ii, jj) for tt, gg, ii, jj in refs], head)
+        out.append((t, group if g == GROUP else g, i, i2, d))
+    return out
 SAVED_BIN = (0x6C4F359D, 0x0FFEFEFE, 0x0FFE0001)    # the "saved Sims" collection a Body Shop saved Sim is filed in
 BINS = ("Catalog", "Bins", "globalcatbin.bundle.package")
 # the records a premade (and so a saved Sim) has, by kind: 3 part lists, 2 meshes and 2 mesh nodes
@@ -753,6 +779,9 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
     from studio import dbpf_write
     raw = dbpf_write.package_bytes(res)
     sha = hashlib.sha256(raw).hexdigest()
+    if OWN_GROUP_IN_GAME:   # (r74)
+        raw = dbpf_write.package_bytes(in_group(res, own_group(file_stem(spec.get("name")), sha)))
+        sha = hashlib.sha256(raw).hexdigest()
     return {"raw": raw, "file": file_stem(spec.get("name"), sha), "age": age, "held": held,
             "kept_clothes": clothes is None and bool(spec.get("outfit")), "hair": hair, "sha256": sha,
             "base": "%08x" % base["group"]}

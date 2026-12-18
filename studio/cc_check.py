@@ -1809,6 +1809,7 @@ def _mmat_links(props, needs, world):
 # field by field against what every one of the game's premades has (measured on the Legacy copy's 367, 10 Dec).
 SAVED = {"AGED": 0xAC598EAC, "FACE_RECORD": 0xCCCEF852}
 SAVED_GROUP = 0xFFFFFFFF
+OWN_SAVED_GROUPS = (0x7F000000, 0x7FFFFFFF)   # (research r74: a saved Sim written in a group of its own, savedsim.own_group)
 PREMADE_KINDS = (T["GMND"], T["CRES"], T["SHPE"])
 SAVED_KINDS = sorted([SAVED["FACE_RECORD"], SAVED["AGED"], T["3IDR"], T["3IDR"], T["3IDR"], T["GZPS"], T["GMDC"], T["GMDC"],
                       T["GMND"], T["GMND"], T["CRES"], T["SHPE"], T["BINX"], T["TXMT"]])
@@ -1925,8 +1926,11 @@ def _check_saved_sim(raw, world, rep):
         raise Bad("The game's own Sims couldn't be read, so the tracker can't check this Sim's face pieces.")
     if sorted(e[0] for e in entries) != SAVED_KINDS:
         raise Bad("The package doesn't hold exactly the records a saved Sim has.")
+    own = entries[0][1] if entries else SAVED_GROUP   # (r74: FFFFFFFF as Body Shop's, or a group of its own)
+    if own != SAVED_GROUP and not OWN_SAVED_GROUPS[0] <= own <= OWN_SAVED_GROUPS[1]:
+        raise Bad("The saved Sim isn't in a group of its own.")
     for t, g, i, i2, _, _ in entries:
-        if g != SAVED_GROUP:
+        if g != own:
             raise Bad(f"{label(t).capitalize()} isn't in the saved Sim's own group.")
         if i2 and t not in RCOL_TYPES:
             raise Bad(f"{label(t).capitalize()} has a second instance number; the game's own have none.")
@@ -1982,16 +1986,16 @@ def _check_saved_sim(raw, world, rep):
     if len(refs) != 3 + n:
         raise Bad("The Sim's list of parts doesn't match their description.")
     cres = [k for k in keys if k[0] == T["CRES"]][0]
-    if tuple(refs[0]) != cres or tuple(refs[1]) != (0, 0, 0, 0) or refs[2][0] != T["CRES"] or refs[2][1] == SAVED_GROUP:
+    if tuple(refs[0]) != cres or tuple(refs[1]) != (0, 0, 0, 0) or refs[2][0] != T["CRES"] or refs[2][1] == own:
         raise Bad("The Sim's list of parts doesn't start as the game's own Sims' do.")
     for x, r in zip(wear, refs[3:]):
         if SAVED_PARTS[x] == "face":
-            if tuple(r) != (T["GZPS"], SAVED_GROUP, 1, 0):
+            if tuple(r) != (T["GZPS"], own, 1, 0):
                 raise Bad("The Sim's face isn't their own skin part.")
-        elif r[0] != T["GZPS"] or r[1] == SAVED_GROUP or r[3] != 0:
+        elif r[0] != T["GZPS"] or r[1] in (SAVED_GROUP, own) or r[3] != 0:
             raise Bad("The Sim wears a part that isn't one of the game's or Downloads' own.")
     for r in refs[2:]:
-        if tuple(r) != (T["GZPS"], SAVED_GROUP, 1, 0):
+        if tuple(r) != (T["GZPS"], own, 1, 0):
             where = world.has(*r)
             if where is None:
                 rep.refuse(f"The Sim wears {label(r[0])} (ID {r[2]:08X}) that isn't in the game or Downloads.")
@@ -2031,7 +2035,7 @@ def _check_saved_sim(raw, world, rep):
         raise Bad("The saved Sim's face shape doesn't draw its own face pieces.")
     for (i, i2), d in data[T["GMND"]] + data[T["CRES"]]:
         g, li, li2, lt = struct.unpack_from("<4I", d, 8)
-        if (lt, g, li, li2) not in keys:
+        if g != SAVED_GROUP or (lt, own, li, li2) not in keys:   # (r74: links stay 0xFFFFFFFF, as the premades' do)
             raise Bad("A saved Sim's face piece links to something outside the file.")
     # the face's material
     (mi, mi2), md = data[T["TXMT"]][0]
@@ -2078,7 +2082,7 @@ def _check_saved_sim(raw, world, rep):
     if bi2 or any(v is not None and (bx[k] != v or type(bx[k]) is not type(v)) for k, v in BINX_FIELDS.items()) \
             or type(bx["sortindex"]) is not int or bx["sortindex"] > 1000:
         raise Bad("The saved Sim's catalogue entry isn't filed as Body Shop files a saved Sim.")
-    if [tuple(r) for r in read_idr(only(T["3IDR"], bi, "catalogue entry's list"))] != [(0, 0, 0, 0), SAVED_BIN, (SAVED["AGED"], SAVED_GROUP, 1, 0)]:
+    if [tuple(r) for r in read_idr(only(T["3IDR"], bi, "catalogue entry's list"))] != [(0, 0, 0, 0), SAVED_BIN, (SAVED["AGED"], own, 1, 0)]:
         raise Bad("The saved Sim's catalogue entry isn't filed as Body Shop files a saved Sim.")
     other = [(i, d) for (i, i2), d in data[T["3IDR"]] if i not in (1, bi)]
     if len(other) != 1 or other[0][0] != EMPTY_LIST or read_idr(other[0][1]):

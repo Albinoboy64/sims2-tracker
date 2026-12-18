@@ -185,6 +185,38 @@ class SavedSimTests(unittest.TestCase):
             self.assertEqual(len(rep.resources), 14)
             self.assertTrue(all(r["group"] == 0xFFFFFFFF for r in rep.resources))
 
+    def test_own_group_for_the_sim_bin_picture(self):
+        """(research r74, OWN_GROUP_IN_GAME, off until its Legacy copy test) the Sim Bin keys a saved Sim's picture on
+        its group, and the game numbers FFFFFFFF saved Sims by load order, so Sims took each other's pictures. With the
+        switch on, each Sim's every entry and own-record link is in a group of its own from its contents."""
+        from unittest import mock
+        self.assertFalse(ss.OWN_GROUP_IN_GAME)
+        off = self.adult
+        with mock.patch.object(ss, "OWN_GROUP_IN_GAME", True):
+            on, other = _build("Adult", "f", 2), _build("Adult", "f", 2, name="Someone Else")
+        g = ss.own_group(ss.file_stem(spec()["name"]), hashlib.sha256(off["raw"]).hexdigest())
+        self.assertEqual(g & 0xFF000000, 0x7F000000)
+        a, b = dbpf.Package("a", raw=off["raw"]), dbpf.Package("b", raw=on["raw"])
+        self.assertEqual({e[1] for e in b.entries}, {g}, "every entry in the Sim's own group")
+        self.assertNotEqual({e[1] for e in dbpf.Package("c", raw=other["raw"]).entries}, {g}, "another Sim: another group")
+        self.assertEqual(on["sha256"], hashlib.sha256(on["raw"]).hexdigest())
+        for ea, eb in zip(sorted(a.entries, key=lambda e: e[0::2]), sorted(b.entries, key=lambda e: e[0::2])):
+            da, db = a.data(ea), b.data(eb)
+            if ea[0] == ss.T_IDR:
+                ra, rb = ss.read_parts(da)[1], ss.read_parts(db)[1]
+                self.assertEqual([tuple(r) if r[1] != ss.GROUP else (r[0], g, r[2], r[3]) for r in ra], [tuple(r) for r in rb])
+            else:
+                self.assertEqual(da, db, "nothing inside the other records changes (their names keep 0xffffffff)")
+        rep = cc.check_saved_sim(on["raw"], self.world)
+        self.assertTrue(rep.ok, rep.problems)
+        self.assertTrue(all(r["group"] == g for r in rep.resources))
+        moved = w.package_bytes([tuple(e[:2]) + (e[2], e[3], b.data(e)) if e[0] != ss.T_AGED else (e[0], 0x12345678, e[2], e[3], b.data(e))
+                                 for e in b.entries])
+        self.refused(moved, "own group")
+        stray = w.package_bytes([(t, 0x12345678, i, i2, d) for t, _, i, i2, d in ss.in_group(
+            [tuple(e[:4]) + (a.data(e),) for e in a.entries], ss.GROUP)])
+        self.refused(stray, "a group of its own")
+
     def test_every_age_and_tone_has_a_premade(self):
         have = {(p["age"], p["gender"], p["tone"]) for p in ss.premades(LEGACY)}
         for flag, _ in ss.AGES.values():

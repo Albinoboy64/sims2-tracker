@@ -646,6 +646,13 @@ pets.
 - **Sim Bin pictures of a photo Sim put in again (r49, 18 Dec sitting):** the 8.10 file-name tag didn't help: three
   saved Sims showed other Sims' pictures, and the game drew no new Sim Bin picture. Saved Sims written from one
   template share its resource keys, the likely match; asked of research (files in the plan chat's notes, r49-18dec).
+  Research r74 (exact): the picture is keyed on the Sim's group, and the game gives a 0xFFFFFFFF saved Sim a group by
+  load order (0x6F000000 + n), so each Sim showed the picture an earlier one left in its slot. Built off
+  (`savedsim.OWN_GROUP_IN_GAME`): each Sim and each change written in a group of its own (0x7F000000 plus 24 bits of
+  a hash of its name and contents) on every index entry and own link in its part lists; names and links inside the
+  records keep 0xffffffff, as the premades'. The checker takes either. Legacy test: put a Sim in, its own picture in
+  the Sim Bin, load them, change them, put them in again and see the picture change. Then switch it on, update
+  CLAUDE.md's saved Sims line and README's Sim Bin known issue.
 - **Live link 22 (r73, 18 Dec 2026):** built and on, but the quit from a lot without a crash dump still to be seen
   in the game (first the one-minute check with the Live link taken out).
 - **An index type other than 1 or 2** (G8 follow-up, side finding): the decompile suggests the game reads such
