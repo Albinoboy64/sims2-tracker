@@ -625,7 +625,8 @@ sent anywhere.
   own, shortened to their first part; not yet checked in the game. Since 7.51 (Live
   link 13) the top of Live also shows the household's **Money** as it changes, with
   the difference since the last save, and with Seasons the **Weather**: the season
-  and any rain, snow or hail on the lot. The weather hasn't been checked in the game.
+  and any rain, snow or hail on the lot. Falling snow was checked in the game on 17 December and
+  reads as the game shows it; rain and hail haven't been seen in a test yet.
   A Sim who grew up since the save is left out of the turn's Sim days, since their
   age bar started again (since 7.52). Since 7.53 Live starts with **Needs you**:
   a need or mood in the red, someone growing up at the next 6 pm, or job performance
@@ -1474,8 +1475,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   That second test was still on Live link 7: the game had been open when the Live
   link was updated, and it only loads the Live link when it starts. Live link 9
   (7.45) asks the game for its own list of the Sims on the lot, which should find
-  both; Live link 10 (7.46) adds keeping Live during a pause. Both have only been
-  tested in a pretend game so far.
+  both; Live link 10 (7.46) adds keeping Live during a pause. In the game on
+  17 December, Sims away at school or at work stayed listed the whole time. A Sim out
+  visiting another lot, and Live during a pause, have only been tested in a pretend game.
 - **Apartments:** when one apartment household is played, the game saves every
   unit in the building (seen in the game on 4 December 2026). With the Live link
   in, only the household the game was playing counts as played; without it, each
