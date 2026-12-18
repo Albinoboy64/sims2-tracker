@@ -85,6 +85,10 @@ class ReaderTests(unittest.TestCase):
         self.assertFalse(os.path.exists(p))
         self.assertEqual(os.listdir(self.tmp), [])
 
+    def test_a_share_named_like_a_device(self):
+        self.assertEqual(share.file_name("Con"), "Studio share Con.s2tshare")
+        self.assertEqual(share.file_name("Beach day!"), "Beach day.s2tshare")
+
     def test_a_device_name_inside(self):
         """Readiness review: edits/<id>/made/LPT1.mp4 was accepted, and Windows takes that name for a printer."""
         vid = "d" * 16

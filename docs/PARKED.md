@@ -224,6 +224,13 @@ autosave, saved and removed lots, the video project, and the oldest neighbourhoo
 restore check. tests/test_old_files.py keeps it so, with shared files and Studio folders made by 7.92's and 8.05's
 own code (tests/data/old_files; made-up content only).
 
+Clean-up (18 Dec): a dead-code pass (vulture) found three unused helpers in studio/share.py and sharing.py, now gone;
+everything else it listed is called by name (routes, challenge goals, handlers) or is the genetics oracle
+(ts2gen/reference.py). Share file names now avoid device names too. The flags switched on after their sittings
+(SKINS_IN_GAME, LOTS_IN_GAME and the rest) are kept on purpose as one-line kill switches for the final release, each
+with a test of its off state; the ones still off wait for the owner's sitting (listed above). Logs are capped:
+tracker.log at 1 MB with two old copies, launcher.log with one. No leftover test files are tracked.
+
 Parked (low): the updater holds a whole release zip in memory (twice at most, 300 MB cap); half-written share
 imports (`*.part`) after a crash aren't in safefile.tidy_leftovers' sweep (they're hidden from the lists).
 

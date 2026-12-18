@@ -15,7 +15,6 @@ and Downloads (a new name, so new IDs, if it would clash), the made-items record
 
 Opening adds to Studio only what isn't there already, giving a new ID to anything whose ID is taken by something
 different; nothing of the player's own is written over."""
-import hashlib
 import json
 import os
 import re
@@ -1027,11 +1026,3 @@ def mark_shared_made(sc, sid, done=None, remove=False):
                     else:
                         x.pop("done", None)
         safefile.write_json(_shared_path(sc), have, ensure_ascii=False)
-
-
-def sha_of(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for b in iter(lambda: f.read(1 << 20), b""):
-            h.update(b)
-    return h.hexdigest()

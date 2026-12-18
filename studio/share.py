@@ -20,7 +20,6 @@ letters); no encrypted or duplicated entries; every entry's size and SHA-256 che
 read, never trusting the zip's own figures; a format version newer than this tracker's is refused with a plain
 reason. Only this module opens a shared file. It never writes outside the folder its caller names."""
 import hashlib
-import io
 import json
 import os
 import re
@@ -104,11 +103,12 @@ def allowed_in(kind, name):
     return limit_of(name) is not None and any(name == p or (p.endswith("/") and name.startswith(p)) for p in KIND_NAMES.get(kind, ()))
 
 
-def file_name(title, when=None):
-    """A plain file name for the share: the title's letters, digits and spaces, and the ending."""
+def file_name(title):
+    """A plain file name for the share: the title's letters, digits and spaces, and the ending (never a name Windows
+    keeps for a device, such as a scene called "Con": readiness review)."""
     t = re.sub(r"[^A-Za-z0-9 _-]+", " ", title if isinstance(title, str) else "")
     t = re.sub(r" {2,}", " ", t).strip()[:60].strip() or "Studio share"
-    return t + EXT
+    return ("Studio share " + t if safefile.reserved_name(t) else t) + EXT
 
 
 # ---------------------------------------------------------------- writing
@@ -468,18 +468,3 @@ class Incoming:
             os.remove(self._path(token))
         except (OSError, ShareError):
             pass
-
-
-def entries_from_bytes(pairs):
-    """[(name, bytes)] from {name: bytes}, sorted, for write()."""
-    return sorted(pairs.items())
-
-
-def zip_bytes_for_tests(entries, manifest):
-    """A shared file in memory, written as given (the tests' way to make damaged ones)."""
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        for n, b in entries:
-            z.writestr(n, b)
-        z.writestr("manifest.json", json.dumps(manifest))
-    return buf.getvalue()
