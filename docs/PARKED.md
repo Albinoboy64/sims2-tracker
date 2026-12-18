@@ -651,6 +651,12 @@ pets.
   showed someone else's. But the face in each own-group picture is drawn blank (dark, no features), where the game's
   own saved Sims show faces; loaded in Create-a-Sim their faces are right. Asked of research; left off until it's
   understood (a blank-faced picture may still be better than another Sim's: the owner's call).
+  Research r76: the nine scene-graph names (CRES, SHPE and its two mesh node names, the two mesh nodes, the two
+  meshes, the material) still began "#0xffffffff!", where the premades write their own group ("#0x7f336337!"), so the
+  face shape couldn't find its meshes for the picture. Built (still off): `in_group` writes the Sim's group into those
+  names (same length; links stay 0xffffffff); the checker takes the file's own group in names and refuses a mix.
+  Next sitting: a changed Sim put in, their face in the Sim Bin picture, unchanged in Create-a-Sim, then moved in,
+  played, saved and reloaded with the face still right (research reads the character file's names after).
 - **Live link 22 (r73, 18 Dec 2026):** built and on, but the quit from a lot without a crash dump still to be seen
   in the game (first the one-minute check with the Live link taken out). Live link 23 (r75) adds 2 s of quiet after a
   long frame, a 2 s check after a cancelled leave and the last_held trace. **Sitting, 18 Dec early morning:** with

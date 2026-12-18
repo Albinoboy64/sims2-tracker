@@ -37,7 +37,9 @@ GROUP = 0xFFFFFFFF                                  # a package's own group, as 
 # FFFFFFFF saved Sim a group by load order (0x6F000000 + n), so a Sim put in showed whichever picture an earlier Sim
 # left in that slot. With this on, each Sim (and each change of it) is written in a group of its own, 0x7F000000 plus
 # 24 bits of a hash of its name and contents (two Sims who look the same still differ), on every index entry and every own-record link in its part lists, as the game's
-# premades are stored; names inside the records keep 0xffffffff, as the premades' do. Off until the Legacy copy shows
+# premades are stored; links inside the records keep 0xffffffff, as the premades' do, but each scene-graph name carries
+# the group (r76: the premades write "#0x7f336337!" and so on; left at "#0xffffffff!", the face shape can't find its
+# meshes for the Sim Bin picture, which drew the face blank in the 18 Dec sitting). Off until the Legacy copy shows
 # the Sim Bin takes such a Sim (listed, its own picture, loaded, changed, put in again with a new picture).
 OWN_GROUP_IN_GAME = False
 OWN_GROUP_BASE = 0x7F000000
@@ -51,12 +53,15 @@ def own_group(stem, sha256):
 
 def in_group(res, group):
     """(r74) A saved Sim's resources [(type, GROUP, i, i2, bytes)] moved to `group`: every entry, and every link to one
-    of its own records in its part lists. Nothing inside the other records changes."""
-    out = []
+    of its own records in its part lists; (r76) and the group in each scene-graph name ("#0xffffffff!" to
+    "#0x7f......!", the same length, so nothing else moves). The links inside the other records keep 0xffffffff."""
+    out, name = [], b"#0x%08x!" % group
     for t, g, i, i2, d in res:
         if t == T_IDR:
             head, refs = read_parts(d)
             d = part_list([(tt, group if gg == GROUP else gg, ii, jj) for tt, gg, ii, jj in refs], head)
+        else:
+            d = d.replace(b"#0xffffffff!", name)
         out.append((t, group if g == GROUP else g, i, i2, d))
     return out
 SAVED_BIN = (0x6C4F359D, 0x0FFEFEFE, 0x0FFE0001)    # the "saved Sims" collection a Body Shop saved Sim is filed in

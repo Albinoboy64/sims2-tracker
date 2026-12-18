@@ -206,7 +206,9 @@ class SavedSimTests(unittest.TestCase):
                 ra, rb = ss.read_parts(da)[1], ss.read_parts(db)[1]
                 self.assertEqual([tuple(r) if r[1] != ss.GROUP else (r[0], g, r[2], r[3]) for r in ra], [tuple(r) for r in rb])
             else:
-                self.assertEqual(da, db, "nothing inside the other records changes (their names keep 0xffffffff)")
+                self.assertNotIn(b"#0xffffffff!", db, "(r76) every scene-graph name carries the Sim's own group")
+                self.assertEqual(da.replace(b"#0xffffffff!", b"#0x%08x!" % g), db, "nothing else inside changes")
+        self.assertEqual(on["raw"].count(b"#0x%08x!" % g), 9, "(r76) the nine names the premades write their group in")
         rep = cc.check_saved_sim(on["raw"], self.world)
         self.assertTrue(rep.ok, rep.problems)
         self.assertTrue(all(r["group"] == g for r in rep.resources))
@@ -216,6 +218,10 @@ class SavedSimTests(unittest.TestCase):
         stray = w.package_bytes([(t, 0x12345678, i, i2, d) for t, _, i, i2, d in ss.in_group(
             [tuple(e[:4]) + (a.data(e),) for e in a.entries], ss.GROUP)])
         self.refused(stray, "a group of its own")
+        for t in (ss.T_SHPE, ss.T_TXMT, ss.T_GMND):   # (r76) a name left at 0xffffffff in an own-group file: a mix
+            mixed = w.package_bytes([tuple(e[:4]) + (b.data(e).replace(b"#0x%08x!" % g, b"#0xffffffff!", 1) if e[0] == t else b.data(e),)
+                                     for e in b.entries])
+            self.assertFalse(cc.check_saved_sim(mixed, self.world).ok, hex(t))
 
     def test_every_age_and_tone_has_a_premade(self):
         have = {(p["age"], p["gender"], p["tone"]) for p in ss.premades(LEGACY)}
