@@ -92,6 +92,47 @@ class UpdaterTests(unittest.TestCase):
         self.assertTrue(msg.startswith("Couldn't install the update: Windows"), msg)
         self.assertNotIn("PermissionError", msg)
 
+    def test_the_new_launcher_is_written_before_the_old_one_moves(self):
+        """Readiness review: the running launcher was moved aside before the new one was written, so a stop or a full
+        disk in between left no Sims 2 Tracker.exe at all."""
+        exe = os.path.join(self.root, os.path.basename(updater.LAUNCHER_ZIP_NAME))
+        with open(exe, "wb") as f:
+            f.write(b"MZ old")
+        new = b"MZ" + b"n" * 5000
+        u, real, moves = updater.Updater("6.15", self.app, True, self.data), updater.os.replace, []
+        def watch(src, dst):
+            if os.path.normcase(src) == os.path.normcase(exe):
+                moves.append(os.path.getsize(exe + ".part") if os.path.exists(exe + ".part") else None)
+            return real(src, dst)
+        updater.os.replace = watch
+        try:
+            u._put_launcher(new)
+        finally:
+            updater.os.replace = real
+        self.assertEqual(moves, [len(new)])
+        with open(exe, "rb") as f:
+            self.assertEqual(f.read(), new)
+
+    def test_names_windows_would_change_are_refused(self):
+        """Readiness review: the update's own names were trusted with empty parts, trailing dots and device names."""
+        for good in ("server.py", "studio/web/shell.js", "ts2gen/genetics.py", "console.txt"):
+            self.assertTrue(updater._safe_rel(good), good)
+        for bad in ("", "/x", "a//b", "a/./b", "../x", "a/b.", "a/b ", "CON", "con.py", "studio/LPT1.js", "COM3",
+                    "aux .txt", "CONOUT$", "COM\u00b9", "a\\b", "c:x"):
+            self.assertFalse(updater._safe_rel(bad), bad)
+
+    def test_each_redirect_is_checked_before_it_is_followed(self):
+        """Readiness review: the updater followed a redirect anywhere and only checked where it ended."""
+        import urllib.request
+        h, req = updater._Hops(), urllib.request.Request(ASSET)
+        for bad in ("http://objects.githubusercontent.com/x", "https://192.168.1.1/x", "https://example.com/x",
+                    "https://github.com.evil.example/x"):
+            with self.assertRaises(ValueError, msg=bad):
+                h.redirect_request(req, None, 302, "Found", {}, bad)
+        for good in ("https://objects.githubusercontent.com/x", "https://release-assets.githubusercontent.com/x",
+                     "https://api.github.com/x"):
+            self.assertIsNotNone(h.redirect_request(req, None, 302, "Found", {}, good), good)
+
     def test_a_damaged_launcher_in_the_zip_keeps_the_old_one(self):
         u = self.updater(release_zip())
         z = zipfile.ZipFile(io.BytesIO(release_zip()))

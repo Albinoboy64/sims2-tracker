@@ -105,7 +105,7 @@ def plain_name(name):
         return False
     if _BAD_NAME.search(name) or name in (".", ".."):
         return False
-    return name.split(".")[0].lower() not in _RESERVED
+    return name.split(".")[0].lower() not in _RESERVED and not safefile.reserved_name(name)   # ("con .x", COM\u00b9)
 
 
 def _text(el, tag, required=False, what="the pack"):

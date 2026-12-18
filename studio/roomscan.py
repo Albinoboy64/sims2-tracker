@@ -80,7 +80,7 @@ def read(data):
         raise Bad("the scan is too big")
     try:
         top = json.loads(bytes(data).decode("utf-8-sig"))
-    except (ValueError, UnicodeDecodeError):
+    except (ValueError, UnicodeDecodeError, RecursionError):   # (absurdly nested: readiness review)
         raise Bad("this isn't a room scan saved as JSON") from None
     if not isinstance(top, dict):
         raise Bad("this isn't a room scan the Lot maker knows")

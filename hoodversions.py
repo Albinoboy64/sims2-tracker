@@ -71,9 +71,20 @@ def live_size(path, stamp):
     return size
 
 
+def _linked(path):
+    """A folder that is a link or junction to somewhere else: never copied or counted (it could lead out of the
+    neighbourhood, or back into it for ever; readiness review)."""
+    return os.path.islink(path) or os.path.isjunction(path)
+
+
+def _skip_links(folder, names):
+    return [n for n in names if _linked(os.path.join(folder, n))]
+
+
 def folder_size(path):
     total = count = 0
-    for dirpath, _, files in os.walk(path):
+    for dirpath, dirs, files in os.walk(path):
+        dirs[:] = [d for d in dirs if not _linked(os.path.join(dirpath, d))]
         for f in files:
             try:
                 total += os.path.getsize(os.path.join(dirpath, f))
@@ -180,7 +191,7 @@ def copy_tree(src, dst, progress=None):
                 pass
             progress(done[0], size)
     try:
-        shutil.copytree(src, tmp, copy_function=copy_one)
+        shutil.copytree(src, tmp, copy_function=copy_one, ignore=_skip_links)
         if folder_size(tmp) != (size, count):
             raise ValueError("The copy didn't check out, so it wasn't kept. Nothing was changed.")
         os.rename(tmp, dst)

@@ -295,6 +295,8 @@ class Changes:
         that fails (the download gone, the disk full, a mismatch) leaves the old file where it was (audit P9). The
         copy leaves the 1 GB the game needs to save (rule SV3)."""
         import savebackup
+        if not safefile.plain_relative(rel):   # a network path is never looked up (readiness review)
+            raise ValueError("That isn't a place for a package inside Downloads.")
         root = os.path.realpath(downloads)
         target = os.path.realpath(os.path.join(root, rel))
         if os.path.commonpath([root, target]) != root or target == root or not target.lower().endswith(".package"):
@@ -341,6 +343,8 @@ class Changes:
     @_tells
     def rename(self, inst, downloads, rel, new_rel, reason=""):
         """Give a file in Downloads a new name (Load last). Undo gives it its old name back. Returns the new path."""
+        if not (safefile.plain_relative(rel) and safefile.plain_relative(new_rel)):
+            raise ValueError("That isn't a package inside Downloads.")
         root = os.path.realpath(downloads)
         src = os.path.realpath(os.path.join(root, rel))
         dst = os.path.realpath(os.path.join(root, new_rel))

@@ -101,6 +101,41 @@ def drive_of(path):
     return os.path.splitdrive(p)[0].upper()
 
 
+_DEVICES = ({"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"}
+            | {k + d for k in ("COM", "LPT") for d in "0123456789\u00b9\u00b2\u00b3"})
+
+
+def reserved_name(part):
+    """Whether Windows takes this file or folder name for a device: CON, LPT2, "aux .txt", COM\u00b9 and the like (one
+    check for every place that makes or accepts a name, readiness review)."""
+    return isinstance(part, str) and part.split(".")[0].rstrip(" ").upper() in _DEVICES
+
+
+def holds(path, data):
+    """Whether the file at path holds exactly these bytes (read in pieces; False if it can't be read)."""
+    try:
+        if os.path.getsize(path) != len(data):
+            return False
+        at = 0
+        with open(path, "rb") as f:
+            for piece in iter(lambda: f.read(1 << 20), b""):
+                if piece != data[at:at + len(piece)]:
+                    return False
+                at += len(piece)
+        return at == len(data)
+    except OSError:
+        return False
+
+
+def plain_relative(rel):
+    """Whether `rel` is a plain relative path, before anything looks at it on disk. A path from a request that starts
+    with \\\\server (or a drive) would replace the folder it's joined to, and only looking it up makes Windows contact
+    that server and offer it the player's sign-in (readiness review)."""
+    if not isinstance(rel, str) or not rel or "\0" in rel:
+        return False
+    return not (os.path.isabs(rel) or os.path.splitdrive(rel)[0] or rel[:1] in "\\/")
+
+
 def same_volume(a, b):
     """Whether two paths are on one drive, so a rename moves between them (audit I-CC2)."""
     return drive_of(a) == drive_of(b)

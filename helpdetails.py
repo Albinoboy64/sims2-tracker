@@ -42,10 +42,11 @@ GAME_NAME = re.compile(r"(?i)[a-z]\d{3}(?:_(?:lot|neighborhood|suburb|university
 FILE_EXT = r"package|sims2pack|sims2|sims2skin|sims2wall|sims2floor|zip|rar|7z|png|jpe?g|bmp|gif|mp4|webm|mp3|wav|ogg|bak|db|txt|log|json|dll|asi|exe|ini|sgr|s2tshare|py|pyc|lua|js|html|css|xml|cfg"
 _EXT_LIST = [e for x in FILE_EXT.split("|") for e in ((x.replace("e?", ""), x.replace("e?", "e")) if "e?" in x else (x,))]
 # A Windows path runs until a quote, ": ", " - ", ", ", the end of the line, the start of another path, or a space
-# after a file name (spaces are common in game folders, so a space alone doesn't end it)
+# after a file name (spaces are common in game folders, so a space alone doesn't end it). " - " doesn't end it when the
+# path carries on with another folder after it: "OneDrive - Contoso Ltd\Documents" is one folder (readiness review).
 _AFTER_FILE = "|".join("(?<=\\.%s)" % e for e in _EXT_LIST)
 PATH = re.compile(r"(?:(?<![\w])[A-Za-z]:|\\\\[^\\\s\"'<>|]+)[\\/][^\"'<>|\r\n\t]*?"
-                  r"(?=[\"'<>|\r\n\t]|:\s|\s-\s|[,;)]\s|[.,;)]?$|\s{2}|\s+(?:[A-Za-z]:|\\\\)[\\/]|(?:%s)(?=\s))" % _AFTER_FILE, re.M)
+                  r"(?=[\"'<>|\r\n\t]|:\s|\s-\s(?!(?:(?!\s[A-Za-z]:[\\/]|\s\\\\)[^\\/\r\n\"'<>|])*[\\/])|[,;)]\s|[.,;)]?$|\s{2}|\s+(?:[A-Za-z]:|\\\\)[\\/]|(?:%s)(?=\s))" % _AFTER_FILE, re.M)
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 # (17 Dec sitting) program parts: a DLL or ASI file's name says which program or mod is loaded, never anything about
 # the player, and "<file 1>.dll" hid the useful part of a crash report (steamclient, WININET, tier0_s...).

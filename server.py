@@ -2117,7 +2117,10 @@ class Handler(BaseHTTPRequestHandler):
             return False
         # Browsers say where a request comes from. Another website (or another local app's page)
         # can't even trigger work here, e.g. by pointing a picture at /api/face3d/status.
-        if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+        site = self.headers.get("Sec-Fetch-Site", "same-origin")
+        # "none" is a typed address or a link from another app (a chat, an email): fine for the page itself, but a link
+        # straight to /api/... could start work (a CC check, a download), so that has to come from the page (readiness)
+        if site != "same-origin" and not (site == "none" and urlparse(self.path).path in ("/", "/index.html")):
             return False
         origin = self.headers.get("Origin")
         if origin and origin.split("://", 1)[-1] not in allowed:
@@ -3203,7 +3206,7 @@ class Handler(BaseHTTPRequestHandler):
         """A Mod The Sims page title as a folder name Windows accepts."""
         name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', " ", title)
         name = re.sub(r"\s+", " ", name).strip(" .")[:60].strip(" .")
-        return name if name and name.upper().split(".")[0] not in ("CON", "PRN", "AUX", "NUL", "COM1", "LPT1") else "Download"
+        return name if name and not safefile.reserved_name(name) else "Download"   # (every device name, readiness review)
 
     def _mts_add(self, inst_id, folder, number, ids):
         """Download the picked files from a Mod The Sims page, unpack them into the tracker's own folder, plan them
@@ -5274,6 +5277,12 @@ class Handler(BaseHTTPRequestHandler):
         return crash, checks
 
     def do_POST(self):
+        # Until the body is read, any refusal closes the connection: otherwise a website's form could hide a second
+        # request in the body of one that's refused, and it would be read as the next request without the browser's
+        # Origin and Sec-Fetch headers (readiness review). A chunked body is never read here, so that closes too.
+        self._reading_body = True
+        if "Transfer-Encoding" in self.headers:
+            self.close_connection = True
         if not self._trusted(write=True):
             return self._send(403, {"error": "forbidden"})
         self.watcher.last_contact = time.time()

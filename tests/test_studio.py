@@ -4734,7 +4734,7 @@ class StudioRoutes(TempCase):
         def lines(path, run=None):
             seen.append(os.path.exists(path))
             return {"2": [(10, 10, 60, 20, "Kitchen"), (10, 22, 90, 32, "4.20m x 3.10m")]}
-        png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + bytes(30)).decode()
+        png = base64.b64encode(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + (800).to_bytes(4, "big") + (600).to_bytes(4, "big") + bytes(14)).decode()
         with mock.patch.object(planread, "read_lines", lines):
             got = self.req("POST", "/api/studio/lots/planread", {"picture": png})[1]
             self.assertEqual([(r["name"], r["width"], r["depth"], r["box"]) for r in got["rooms"]], [("Kitchen", 4.2, 3.1, [10, 10, 90, 32])])

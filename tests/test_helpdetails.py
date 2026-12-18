@@ -39,6 +39,18 @@ class RedactorTests(unittest.TestCase):
         self.assertIn(r"E:\<folder 1>", out)
         self.assertIn("<network folder>", out)
 
+    def test_folders_with_a_dash_in_their_name(self):
+        """Readiness review: " - " ended a path, so "OneDrive - Contoso Ltd" and "Games - Ann Smith" were sent in the
+        clear (OneDrive for work names its folder after the employer)."""
+        r = red()
+        out = r.text(r"Couldn't read C:\Users\Ann\OneDrive - Contoso Ltd\Documents\Downloads\Jane Smith Hair\x.package")
+        for word in ("Contoso", "Jane", "Smith"):
+            self.assertNotIn(word, out)
+        out = r.text(r"D:\Games - Ann Smith\Sims\y.package - damaged")
+        self.assertNotIn("Smith", out)
+        self.assertTrue(out.endswith(".package - damaged"), out)
+        self.assertEqual(r.text(r"Moved C:\Users\Ann\Desktop - done"), r"Moved <user folder>\Desktop - done")   # still ends there
+
     def test_forward_slashes_and_quotes(self):
         out = red().text('File "C:/Users/Annabel/AppData/Local/Tracker/app/server.py", line 3')
         self.assertNotIn("Annabel", out)

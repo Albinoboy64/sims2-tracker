@@ -10,7 +10,7 @@ import unittest
 import helpers  # noqa: F401  (puts the repo on the path)
 from studio import planread
 
-PNG = b"\x89PNG\r\n\x1a\n" + bytes(40)
+PNG = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + (800).to_bytes(4, "big") + (600).to_bytes(4, "big") + bytes(25)   # (an 800 x 600 header)
 LINES = {"2": [[100, 80, 180, 96, "KITCHEN"], [96, 100, 200, 116, "4.20m x 3.10m"],
                [400, 80, 470, 96, "Bedroom 1"], [396, 100, 520, 116, "3.45m x 2.90m (11'4\" x 9'6\")"],
                [40, 600, 400, 616, "Approx. Gross Internal Area 74.3 sq m / 800 sq ft"]],
@@ -75,6 +75,21 @@ class PlanRead(unittest.TestCase):
 
     def test_no_text_reading_here(self):
         self.assertEqual(planread.read_picture(PNG, self.tmp, Fake('{"none": true}')), {"rooms": [], "area": None, "text": "", "none": True})
+
+    def test_a_picture_that_says_it_is_huge(self):
+        """Readiness review: only the file size was checked, so a small file saying it's 50,000 pixels square went to
+        Windows' decoder, which could take many GB of memory for it."""
+        import struct
+        def png(w, h):
+            return b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + struct.pack(">II", w, h) + bytes(25)
+        jpeg = lambda w, h: b"\xff\xd8\xff\xe0\0\x10" + bytes(14) + b"\xff\xc0\0\x11\x08" + struct.pack(">HH", h, w) + bytes(20)
+        gif = lambda w, h: b"GIF89a" + struct.pack("<HH", w, h) + bytes(10)
+        bmp = lambda w, h: b"BM" + bytes(16) + struct.pack("<ii", w, -h) + bytes(10)
+        for make in (png, jpeg, gif, bmp):
+            self.assertEqual(planread.picture_size(make(4000, 3000)), (4000, 3000), make)
+            with self.assertRaisesRegex(planread.Unread, "too big"):
+                planread.read_picture(make(50_000, 50_000), self.tmp, Fake("{}"))
+        self.assertEqual(planread.read_picture(jpeg(4000, 3000), self.tmp, Fake('{"none": true}'))["none"], True)
 
     def test_refused(self):
         for data, why in ((b"", "too big"), (b"GIF8" + bytes(10), "isn't a picture"), (b"%PDF-1.7", "isn't a picture")):

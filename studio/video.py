@@ -310,7 +310,7 @@ def keep(data, folder):
     vid = hashlib.sha256(data).hexdigest()[:16]
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, vid + "." + ext)
-    if not os.path.isfile(path):
+    if not os.path.isfile(path) or not safefile.holds(path, data):   # (only if it really is this one: readiness review)
         safefile.write_bytes(path, data)
     else:
         try:

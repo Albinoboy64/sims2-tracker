@@ -127,6 +127,39 @@ def labels(passes):
     return {"rooms": rooms, "area": area if area and 5 <= area <= 5000 else None, "text": joined[:4000]}
 
 
+MAX_PIXELS = 50_000_000   # (a phone photo is about 12 million)
+
+
+def picture_size(data):
+    """(width, height) from a PNG, JPEG, BMP or GIF's own header, read before Windows decodes it; (0, 0) if not found."""
+    import struct
+    try:
+        if data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR":
+            return struct.unpack(">II", data[16:24])
+        if data[:6] in (b"GIF87a", b"GIF89a"):
+            return struct.unpack("<HH", data[6:10])
+        if data[:2] == b"BM":
+            w, h = struct.unpack("<ii", data[18:26])
+            return abs(w), abs(h)
+        if data[:3] == b"\xff\xd8\xff":
+            at = 2
+            while at + 9 < len(data):
+                if data[at] != 0xFF:
+                    return 0, 0
+                marker = data[at + 1]
+                if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
+                    at += 2
+                    continue
+                size = struct.unpack(">H", data[at + 2:at + 4])[0]
+                if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+                    h, w = struct.unpack(">HH", data[at + 5:at + 9])
+                    return w, h
+                at += 2 + size
+    except struct.error:
+        pass
+    return 0, 0
+
+
 def read_picture(data, folder, run=subprocess.run):
     """labels() for a picture's bytes (PNG, JPEG, BMP or GIF), written to a file of its own in `folder` and deleted
     after. {"rooms": [], "area": None, "text": "", "none": True} when Windows has no text reading here. Raises Unread."""
@@ -136,6 +169,11 @@ def read_picture(data, folder, run=subprocess.run):
             else ".bmp" if data[:2] == b"BM" else ".gif" if data[:6] in (b"GIF87a", b"GIF89a") else None)
     if not kind:
         raise Unread("that file isn't a picture the tracker can read")
+    w, h = picture_size(data)
+    if not w or not h:
+        raise Unread("that file isn't a picture the tracker can read")
+    if w * h > MAX_PIXELS:   # (a small file can say it's 50,000 pixels square: readiness review)
+        raise Unread("that picture is too big")
     os.makedirs(folder, exist_ok=True)
     fd, path = tempfile.mkstemp(suffix=kind, prefix="plan-", dir=folder)
     try:

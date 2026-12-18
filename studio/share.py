@@ -28,6 +28,8 @@ import secrets
 import time
 import zipfile
 
+import safefile
+
 FORMAT = "sims2-tracker-share"
 VERSION = 1
 EXT = ".s2tshare"
@@ -40,6 +42,7 @@ MAX_TOTAL = 8_000_000_000     # everything inside it, unpacked
 MAX_ENTRIES = 5000
 MAX_MANIFEST = 2_000_000
 MAX_RATIO = 1000              # unpacked size per packed byte, for any entry over 1 MB (a "zip bomb" is far above)
+MEDIA_RATIO = 4               # the same for pictures, sounds and video, which the tracker stores as they are (readiness)
 CHUNK = 1 << 20
 ID = r"[0-9a-f]{16}"
 SAFE_OUT = r"[A-Za-z0-9 _().,'-]{1,120}"   # (a finished video's own name, as videoedit._safe_name leaves it)
@@ -313,11 +316,12 @@ def open_shared(path, check=True):
             if i.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
                 raise ShareError("the file is packed in a way Sims 2 Tracker doesn't use")
             lim = MAX_MANIFEST if n == "manifest.json" else limit_of(n)
-            if lim is None:
+            if lim is None or any(safefile.reserved_name(p) for p in n.split("/")):   # (LPT1.mp4: readiness review)
                 raise ShareError("the file holds something that isn't Studio's (“%s”)" % _text(n, 60))
             if i.file_size > lim:
                 raise ShareError("a part of the file is bigger than a shared file allows")
-            if i.file_size > 1_000_000 and i.file_size > MAX_RATIO * max(1, i.compress_size):
+            ratio = MEDIA_RATIO if _STORED.fullmatch(n) else MAX_RATIO
+            if i.file_size > 1_000_000 and i.file_size > ratio * max(1, i.compress_size):
                 raise ShareError("the file is damaged (a part of it unpacks far too big)")
             total += i.file_size
         if total > MAX_TOTAL:
@@ -427,6 +431,11 @@ class Incoming:
             raise ShareError("the file is bigger than a shared file can be")
         self.tidy()
         os.makedirs(self.root, exist_ok=True)
+        import savebackup   # (readiness review: up to 6 GB came in with no check of the space for it)
+        try:
+            savebackup.check_space(self.root, size, "the shared file")
+        except ValueError as e:
+            raise ShareError(str(e)[:1].lower() + str(e)[1:].rstrip(".")) from None
         token = secrets.token_hex(16)
         with open(self._path(token), "xb"):
             pass

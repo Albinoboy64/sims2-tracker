@@ -39,6 +39,7 @@ LINK_RE = re.compile(r'<a class="downloadlink" href="(https://chii\.modthesims\.
 IMAGE_RE = re.compile(r'(https://thumbs\.modthesims\.info/getimage\.php\?file=\d+)')
 ARCHIVES = (".zip", ".rar", ".7z")
 MAX_DOWNLOAD = 200_000_000
+DOWNLOAD_TIME = 1800   # seconds for one download in all (200 MB at about 110 KB a second)
 MAX_UNPACKED, MAX_FILES = 2_000_000_000, 20_000   # an archive that unpacks to more is refused (a "zip bomb" would fill the disk)
 
 
@@ -60,6 +61,37 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
 _opener = urllib.request.build_opener(_Redirects)
 
 
+class HopCheck(urllib.request.HTTPRedirectHandler):
+    """Each redirect checked before it's followed (https, and a host `allowed` accepts), as _Redirects does for Mod The
+    Sims: otherwise a site could send the tracker to an address on the player's own network (readiness review)."""
+
+    def __init__(self, allowed, why):
+        super().__init__()
+        self.allowed, self.why = allowed, why
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        u = urllib.parse.urlparse(newurl or "")
+        if u.scheme != "https" or not self.allowed((u.hostname or "").lower().rstrip(".")):
+            raise ValueError(self.why)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def read_within(r, limit, seconds, clock=time.monotonic):
+    """Up to limit + 1 bytes of a reply, read in pieces and given up once `seconds` have passed in all. The socket's own
+    time limit is for each read, so a site sending a byte at a time could otherwise hold a request for hours (readiness
+    review). Raises TimeoutError (an OSError, so it reads as "didn't answer")."""
+    end, chunks, got = clock() + seconds, [], 0
+    while got <= limit:
+        piece = r.read(min(256 * 1024, limit + 1 - got))
+        if not piece:
+            break
+        chunks.append(piece)
+        got += len(piece)
+        if clock() > end:
+            raise TimeoutError("the site took too long to answer")
+    return b"".join(chunks)
+
+
 def _open(req, timeout=30):
     return _opener.open(req, timeout=timeout)
 
@@ -73,7 +105,7 @@ def _get(url, limit=MAX_DOWNLOAD):
             final = urllib.parse.urlparse(r.geturl())
             if final.scheme != "https" or not mts_host(final.hostname):
                 raise ValueError("Mod The Sims sent the download somewhere else, so it wasn't fetched.")
-            data = r.read(limit + 1)
+            data = read_within(r, limit, DOWNLOAD_TIME)
     except http.client.HTTPException as e:   # a reply cut short isn't an OSError: treated as one, like a dropped line (CC5)
         raise OSError(f"Mod The Sims' reply was cut short ({type(e).__name__})") from e
     if len(data) > limit:
@@ -270,7 +302,7 @@ def _parse_7z(text):
     return out
 
 
-def _safe_listing(text, parse):
+def _safe_listing(text, parse, dest=None):
     """True if every entry stays inside the folder it's unpacked into, none is a link, and it isn't far too big.
     Raises ValueError for an archive that's unsafe. False if it couldn't be listed or the listing couldn't be read
     with confidence (then the other tool is tried, and if neither can vouch for it, nothing is unpacked)."""
@@ -285,6 +317,8 @@ def _safe_listing(text, parse):
             raise ValueError("That archive has files that would land outside its folder (or links), so it wasn't unpacked.")
     if len(entries) > MAX_FILES or sum(e[1] for e in entries) > MAX_UNPACKED:
         raise ValueError("That archive unpacks to far more than any mod would, so it wasn't unpacked.")
+    if dest:   # the space its listing says it needs, not only a guess from its size (readiness review)
+        savebackup.check_space(dest, sum(e[1] for e in entries), "unpacking this file")
     return True
 
 
@@ -312,13 +346,13 @@ def unpack(archive, dest):
         tar, seven = _tool("tar"), _tool("7z")
         savebackup.check_space(dest, 3 * os.path.getsize(archive), "unpacking this file")   # sizes aren't known yet: a guess
         ok = False
-        if tar and _safe_listing(_run([tar, "-tvf", archive]), _parse_tar):
+        if tar and _safe_listing(_run([tar, "-tvf", archive]), _parse_tar, dest):
             r = _call([tar, "-xf", archive, "-C", dest], UNPACK_TIMEOUT)
             ok = r is not None and r.returncode == 0
             if not ok:
                 _empty(dest)   # nothing half-unpacked by tar is left for 7-Zip to unpack over
         # -p-: never ask for a password (a protected archive just fails); -y: never ask anything else either
-        if not ok and seven and _safe_listing(_run([seven, "l", "-slt", "-p-", archive]), _parse_7z):
+        if not ok and seven and _safe_listing(_run([seven, "l", "-slt", "-p-", archive]), _parse_7z, dest):
             r = _call([seven, "x", "-y", "-p-", "-o" + dest, archive], UNPACK_TIMEOUT)
             ok = r is not None and r.returncode == 0
         if not ok:
@@ -326,8 +360,19 @@ def unpack(archive, dest):
             raise ValueError("The tracker couldn't check and unpack that archive safely (Windows' own tar couldn't, and 7-Zip isn't installed or couldn't either). Unpack it yourself, then install the .package files.")
     else:
         raise ValueError("That isn't a .package file or an archive the tracker can unpack (.zip, .rar or .7z).")
+    return _unpacked(dest)
+
+
+def _unpacked(dest):
+    """The .package files unpacked into dest, once everything there is checked: nothing outside it, no folder that is a
+    link or junction to somewhere else (the walk wouldn't go into one, so what it led to was never looked at: readiness
+    review), and not far too much."""
     out, total, count = [], 0, 0
-    for dp, _, fn in os.walk(dest):
+    for dp, dirs, fn in os.walk(dest):
+        for d in dirs:
+            p = os.path.join(dp, d)
+            if os.path.islink(p) or os.path.isjunction(p) or not _inside(os.path.realpath(p), dest):
+                raise ValueError("That archive holds a link to another folder, so nothing was installed.")
         for f in fn:
             full = os.path.realpath(os.path.join(dp, f))
             if not _inside(full, dest):

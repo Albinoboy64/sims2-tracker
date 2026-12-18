@@ -46,7 +46,29 @@ log = logging.getLogger("tracker")
 
 
 def _safe_rel(rel):
-    return bool(rel) and ".." not in rel.split("/") and not rel.startswith("/") and ":" not in rel and "\\" not in rel
+    """A name inside the app folder: forward slashes, no empty or ".." parts, no part Windows would change (a trailing
+    dot or space) and no device name such as CON or LPT1 (readiness review)."""
+    if not rel or rel.startswith("/") or ":" in rel or "\\" in rel:
+        return False
+    for part in rel.split("/"):
+        if part in ("", ".", "..") or part[-1] in ". " or safefile.reserved_name(part):
+            return False
+    return True
+
+
+class _Hops(urllib.request.HTTPRedirectHandler):
+    """GitHub only, https only, checked before each redirect is followed rather than only where it ends (readiness)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        u = urlparse(newurl or "")
+        host = (u.hostname or "").lower()
+        if u.scheme != "https" or not (host in ("github.com", "api.github.com") or host.endswith(".githubusercontent.com")):
+            raise _Elsewhere("GitHub sent the download somewhere else")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+class _Elsewhere(ValueError):
+    pass
 
 
 def file_list(zpath, version):
@@ -124,7 +146,7 @@ class Updater:
 
     def _get(self, url, accept="application/vnd.github+json", headers=None):
         req = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": f"Sims2Tracker/{self.version}", **(headers or {})})
-        return urllib.request.urlopen(req, timeout=20)
+        return urllib.request.build_opener(_Hops).open(req, timeout=20)
 
     def check(self):
         """Ask GitHub for the latest release. Never raises; problems end up in state["error"]."""
@@ -179,12 +201,14 @@ class Updater:
         try:
             if data[:2] != b"MZ":
                 return
+            # the new one is written in full first, so a stop or a full disk at any point leaves a launcher in place
+            # (readiness review: the old one used to be moved aside before the new one was written)
+            with open(exe + ".part", "wb") as f:
+                f.write(data)
             old = _free_old_name(exe)
             if os.path.exists(exe):
                 os.replace(exe, old)
             try:
-                with open(exe + ".part", "wb") as f:
-                    f.write(data)
                 os.replace(exe + ".part", exe)
             except OSError:
                 if not os.path.exists(exe) and os.path.exists(old):
@@ -298,7 +322,11 @@ class Updater:
 
     def _whole(self, asset, want, progress):
         """The whole release zip, checked against GitHub's checksum: (files, zip) or a message saying why not."""
-        with self._get(asset, accept="application/octet-stream") as r:
+        try:
+            r = self._get(asset, accept="application/octet-stream")
+        except _Elsewhere:
+            return "The download came from an unexpected place, so it wasn't installed."
+        with r:
             final = urlparse(r.geturl()).hostname or ""
             if not (final == "github.com" or final.endswith(".githubusercontent.com")):
                 return "The download came from an unexpected place, so it wasn't installed."

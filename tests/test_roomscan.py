@@ -44,6 +44,11 @@ def room(flat=False, **over):
 
 @unittest.skipIf(roomscan is None, "Studio isn't part of this copy")
 class RoomScan(unittest.TestCase):
+    def test_a_scan_nested_far_too_deep(self):
+        """Readiness review: a 10 MB file of [[[[... came out as Python's own error, not a plain message."""
+        with self.assertRaises(roomscan.Bad):
+            roomscan.read(b"[" * 200_000 + b"]" * 200_000)
+
     def test_a_room_on_the_grid(self):
         for flat in (False, True):
             got = roomscan.plan(roomscan.read(room(flat)))

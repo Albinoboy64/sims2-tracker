@@ -706,6 +706,7 @@ def check_contents(s):
             raise share.ShareError("a music video in it has no plan")
         if not isinstance(s.json("musicvideos/%s/project.json" % m), dict):
             raise share.ShareError("a music video in it can't be read")
+        _read_music_video(s, m)
     _read_recipes(s)
     for n in s.names("lotplans/"):
         _read_lot(s, n)
@@ -736,6 +737,49 @@ def check_contents(s):
     return True
 
 
+def _read_music_video(s, m):
+    """A music video's plan and parts read with the checks musicvideo.save and save_part use (plain data, sizes): they
+    were copied in unread, so a broken part slowed or broke the editor each time it opened (readiness review)."""
+    from studio import musicvideo as mv
+    for n in ["musicvideos/%s/project.json" % m] + s.names("musicvideos/%s/parts/" % m):
+        cap = mv.MAX_PROJECT if n.endswith("project.json") else mv.MAX_PART
+        doc = s.json(n)
+        if s.files[n][0] > cap or not isinstance(doc, dict) or not mv.shape_ok(doc):
+            raise share.ShareError("a music video in it can't be read")
+
+
+class NoRoom(Exception):
+    """Not enough free disk space for what a shared file holds (said in full, as savebackup.check_space words it)."""
+
+
+def _room_for(s, sc, data_dir):
+    """Before anything is written: the disk space for everything in the file (leaving the 1 GB The Sims 2 needs to save,
+    rule SV3), and the counts that would stop it part way (photo Sims, scenes, lots), so a file that can't go in adds
+    nothing rather than half of itself (readiness review)."""
+    import savebackup
+    ss = _ss()
+    try:
+        savebackup.check_space(sc.root, sum(size for size, _ in s.files.values()), "these Studio files")
+    except ValueError as e:
+        raise NoRoom(str(e)) from None
+    photos = _read_photo_sims(s)
+    if photos:
+        have = sc._photo_file(strict=True)
+        ids = {x.get("id") for x in have if isinstance(x, dict)}
+        if len(have) + len([x for x in photos if x["id"] not in ids]) > sc.MAX_PHOTO_SIMS:
+            raise share.ShareError("there would be more than %d photo Sims; remove some first" % sc.MAX_PHOTO_SIMS)
+    scenes = s.names("scenes/")
+    if scenes and os.path.isdir(sc.dir):
+        if len([f for f in os.listdir(sc.dir) if f.endswith(".json")]) + len(scenes) > ss.MAX_SCENES:
+            raise share.ShareError("there would be more than %d saved scenes; delete some first" % ss.MAX_SCENES)
+    lots = s.names("lotplans/")
+    if lots:
+        store = ss.LotPlans(data_dir)
+        have = {f[:16] for f in os.listdir(store.dir) if re.fullmatch(r"[0-9a-f]{16}\.json", f)} if os.path.isdir(store.dir) else set()
+        if len(have | {n[9:25] for n in lots}) > ss.MAX_LOT_PLANS:
+            raise share.ShareError("there would be more than %d lots in the Lot maker; delete some first" % ss.MAX_LOT_PLANS)
+
+
 def _new_id(taken):
     while True:
         x = secrets.token_hex(8)
@@ -751,6 +795,7 @@ def add_to_studio(s, sc, data_dir, hood=""):
     added = []
     root = sc.root
     os.makedirs(root, exist_ok=True)
+    _room_for(s, sc, data_dir)
     remap = {}
     # pictures, sounds and copied-from videos are named by their content's hash (or are the sender's own ID for a
     # video): one already here is the same file

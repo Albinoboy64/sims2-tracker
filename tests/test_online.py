@@ -577,6 +577,47 @@ class Page(unittest.TestCase):
             self.ss.MODEL.clear()
             self.ss.MODEL.update(old)
 
+def _follows(handler, to, start="https://example.org/x"):
+    """Whether a redirect handler follows a redirect to `to` (True), or refuses it (False)."""
+    import urllib.request
+    try:
+        return handler.redirect_request(urllib.request.Request(start), None, 302, "Found", {}, to) is not None
+    except ValueError:
+        return False
+
+
+class Redirects(unittest.TestCase):
+    def test_redirects_are_checked_before_they_are_followed(self):
+        """Readiness review: other_get and the model download followed a redirect anywhere (an address on the player's
+        own network included) and only checked where it ended."""
+        for bad in ('http://192.168.1.1/admin', 'https://192.168.1.1/admin', 'https://127.0.0.1:8722/api/quit', 'https://localhost/x', 'http://archive.org/x'):
+            self.assertFalse(_follows(online.OTHER_HOPS, bad), bad)
+            self.assertFalse(_follows(online.MODEL_HOPS, bad), bad)
+        self.assertTrue(_follows(online.OTHER_HOPS, "https://ia800.us.archive.org/x.jpg"))
+        self.assertFalse(_follows(online.OTHER_HOPS, "https://github.com/x"))
+        self.assertTrue(_follows(online.MODEL_HOPS, "https://objects.githubusercontent.com/x"))
+        self.assertFalse(_follows(online.MODEL_HOPS, "https://archive.org/x"))
+
+    def test_other_get_uses_the_checked_way(self):
+        import io
+
+        class Answer(io.BytesIO):
+            def geturl(self):
+                return "https://archive.org/x"
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+        seen, real = [], online._open_other
+        online._open_other = lambda req: seen.append(req.full_url) or Answer(b"page")
+        try:
+            self.assertEqual(online.other_get("https://archive.org/x", 100), b"page")
+        finally:
+            online._open_other = real
+        self.assertEqual(seen, ["https://archive.org/x"])
+
 
 if __name__ == "__main__":
     unittest.main()

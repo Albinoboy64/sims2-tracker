@@ -107,6 +107,24 @@ class VersionTests(VersionBase):
         self.assertEqual(read_marker(self.live, self.CODE), "maxis")
         self.assertEqual(len(self.stored()), 1)
 
+    def test_a_folder_link_inside_is_not_followed(self):
+        """Readiness review: copytree followed junctions, so one inside a neighbourhood copied whatever it led to, or
+        went round for ever when it led back into the neighbourhood."""
+        import _winapi
+        src, outside = os.path.join(self.tmp, "src"), os.path.join(self.tmp, "outside")
+        os.makedirs(os.path.join(src, "Lots"))
+        os.makedirs(outside)
+        for p in (os.path.join(src, "Lots", "a.package"), os.path.join(outside, "big.bin")):
+            with open(p, "wb") as f:
+                f.write(b"x" * 100)
+        _winapi.CreateJunction(outside, os.path.join(src, "out"))
+        _winapi.CreateJunction(src, os.path.join(src, "Lots", "loop"))
+        self.assertEqual(hoodversions.folder_size(src), (100, 1))
+        dst = os.path.join(self.tmp, "copy")
+        hoodversions.copy_tree(src, dst)
+        self.assertEqual(sorted(os.listdir(dst)), ["Lots"])
+        self.assertEqual(os.listdir(os.path.join(dst, "Lots")), ["a.package"])
+
     def test_failed_fresh_copy_puts_yours_back(self):
         self.game_original()
         real = hoodversions.copy_tree

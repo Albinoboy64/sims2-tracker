@@ -277,6 +277,50 @@ class Fetching(unittest.TestCase):
         self.assertNotIn("@", osm.USER_AGENT)
         self.assertIn("OpenStreetMap contributors", osm.ATTRIBUTION)
 
+    def test_redirects_are_checked_before_they_are_followed(self):
+        """Readiness review: urlopen followed a redirect anywhere, even to the player's router."""
+        import urllib.request
+        h, req = osm._Hops(), urllib.request.Request(osm.OVERPASS_URL)
+        for bad in ("http://overpass-api.de/api/interpreter", "https://192.168.1.1/x", "https://evil.example/x"):
+            with self.assertRaises(ValueError, msg=bad):
+                h.redirect_request(req, None, 302, "Found", {}, bad)
+        self.assertIsNotNone(h.redirect_request(req, None, 302, "Found", {}, "https://overpass-api.de/api/x"))
+
+    def test_a_slow_answer_is_given_up_in_the_end(self):
+        """Readiness review: a reply sent a byte at a time held the Lot maker for hours (the time limit was per read)."""
+        import io
+        now = [0.0]
+        def clock():
+            now[0] += 10
+            return now[0]
+        with self.assertRaises(TimeoutError):
+            osm._read_within(io.BytesIO(b"x" * 10_000_000), osm.MAX_BYTES, osm.WHOLE_TIME, clock=clock)
+        self.assertEqual(osm._read_within(io.BytesIO(b"abc"), 10, 60), b"abc")
+
+    def test_answers_kept_in_memory_are_capped(self):
+        """Readiness review: every pin position's answer stayed in memory for the whole session."""
+        data, real = sample("detached_with_garage.json"), (osm._open, osm.GAP, dict(osm._memory_cache))
+
+        import io as _io
+
+        class Answer(_io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+        osm._open, osm.GAP = (lambda request, timeout: Answer(data)), 0
+        osm._memory_cache.clear()
+        try:
+            for i in range(osm.MEMORY_KEPT + 15):
+                osm.fetch_area(52.0 + i / 1000, -1.0, 60)
+            self.assertEqual(len(osm._memory_cache), osm.MEMORY_KEPT)
+            self.assertIn(osm._cache_key(52.0 + (osm.MEMORY_KEPT + 14) / 1000, -1.0, 60), osm._memory_cache)
+        finally:
+            osm._open, osm.GAP = real[0], real[1]
+            osm._memory_cache.clear()
+            osm._memory_cache.update(real[2])
+
 
 if __name__ == "__main__":
     unittest.main()

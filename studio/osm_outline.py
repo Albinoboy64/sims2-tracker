@@ -42,7 +42,9 @@ TIMEOUT = 60                # seconds for one request: Overpass often takes 30-4
 GAP = 10.0                  # seconds between two requests to Overpass, however many callers there are
 _fetch_lock = threading.Lock()
 _last_fetch = [0.0]
-_memory_cache = {}
+_memory_cache = {}           # the latest answers, newest last (at most MEMORY_KEPT)
+MEMORY_KEPT = 20
+WHOLE_TIME = 120            # seconds for one answer in all
 
 
 # ---- Reading the data ------------------------------------------------------------------------------------------
@@ -463,9 +465,41 @@ def _cache_key(lat, lon, radius_m):
     return f"{lat:.4f}_{lon:.4f}_{int(radius_m)}"
 
 
+class _Hops(urllib.request.HTTPRedirectHandler):
+    """Overpass only, https only, checked before a redirect is followed (readiness review)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        u = urllib.parse.urlparse(newurl or "")
+        if u.scheme != "https" or (u.hostname or "").lower() != urllib.parse.urlparse(OVERPASS_URL).hostname:
+            raise ValueError("Couldn't get the map: OpenStreetMap's map service sent the tracker somewhere else.")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def _open(request, timeout):
     """The one place that touches the network (tests never reach it)."""
-    return urllib.request.urlopen(request, timeout=timeout)
+    return urllib.request.build_opener(_Hops).open(request, timeout=timeout)
+
+
+def _read_within(answer, limit, seconds, clock=time.monotonic):
+    """Up to limit + 1 bytes, given up once `seconds` have passed in all (the socket's time limit is for each read)."""
+    end, chunks, got = clock() + seconds, [], 0
+    while got <= limit:
+        piece = answer.read(min(256 * 1024, limit + 1 - got))
+        if not piece:
+            break
+        chunks.append(piece)
+        got += len(piece)
+        if clock() > end:
+            raise TimeoutError("it took too long")
+    return b"".join(chunks)
+
+
+def _remember(key, data):
+    """Kept in memory, the oldest let go past MEMORY_KEPT (a long session of moving the pin grew without end)."""
+    _memory_cache.pop(key, None)
+    _memory_cache[key] = data
+    while len(_memory_cache) > MEMORY_KEPT:
+        _memory_cache.pop(next(iter(_memory_cache)))
 
 
 def fetch_area(lat, lon, radius_m=60, cache_dir=None):
@@ -488,7 +522,7 @@ def fetch_area(lat, lon, radius_m=60, cache_dir=None):
         if path and os.path.isfile(path) and os.path.getsize(path) <= MAX_BYTES:
             with open(path, "rb") as f:
                 data = f.read()
-            _memory_cache[key] = data
+            _remember(key, data)
             return data
         wait = _last_fetch[0] + GAP - time.monotonic()
         if wait > 0:
@@ -497,7 +531,7 @@ def fetch_area(lat, lon, radius_m=60, cache_dir=None):
         request = urllib.request.Request(OVERPASS_URL, data=body, headers={"User-Agent": USER_AGENT})
         try:
             with _open(request, TIMEOUT) as answer:
-                data = answer.read(MAX_BYTES + 1)
+                data = _read_within(answer, MAX_BYTES, WHOLE_TIME)
         except urllib.error.HTTPError as e:
             if e.code in (429, 502, 503, 504):   # Overpass answers these when it's overloaded
                 raise ValueError("Couldn't get the map: OpenStreetMap's map service is busy. Try again in a minute.") from None
@@ -509,7 +543,7 @@ def fetch_area(lat, lon, radius_m=60, cache_dir=None):
         if len(data) > MAX_BYTES:
             raise ValueError("Couldn't get the map: the answer was too big. Try a smaller distance.")
         outlines(data)   # checks it's usable map data before keeping it
-        _memory_cache[key] = data
+        _remember(key, data)
         if path:
             os.makedirs(cache_dir, exist_ok=True)
             part = path + ".part"

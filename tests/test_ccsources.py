@@ -100,6 +100,18 @@ class PageTests(unittest.TestCase):
                 h.redirect_request(req, None, 302, "Found", {}, bad)
         self.assertIsNotNone(h.redirect_request(req, None, 302, "Found", {}, "https://thumbs.modthesims.info/x.png"))
 
+    def test_a_download_has_a_time_limit_in_all(self):
+        """Readiness review: the 30 s limit was for each read, so a site sending a byte at a time held a request for hours."""
+        import io
+        now = [0.0]
+        def clock():
+            now[0] += 100
+            return now[0]
+        with self.assertRaises(TimeoutError):
+            ccsources.read_within(io.BytesIO(b"x" * 3_000_000), 5_000_000, 250, clock=clock)
+        self.assertEqual(ccsources.read_within(io.BytesIO(b"x" * 300_000), 5_000_000, 250), b"x" * 300_000)
+        self.assertEqual(len(ccsources.read_within(io.BytesIO(b"x" * 300), 100, 250)), 101)   # limit + 1, as before
+
     def test_only_mod_the_sims_is_fetched(self):
         for url in ("https://example.com/x", "http://modthesims.info/d/1", "https://modthesims.info.evil.com/d/1"):
             with self.assertRaises(ValueError, msg=url):
@@ -113,6 +125,32 @@ class UnpackTests(TempCase):
             f.write(zip_of({"mod/a.package": b"DBPF", "readme.txt": b"hi"}))
         got = ccsources.unpack(z, os.path.join(self.tmp, "out"))
         self.assertEqual([os.path.basename(p) for p in got], ["a.package"])
+
+    def test_a_folder_link_left_by_unpacking_is_refused(self):
+        """Readiness review: the check after unpacking only looked at files, so a junction an archive tool made (one its
+        listing didn't show as a link) led somewhere outside, and nothing looked at what it held."""
+        import _winapi
+        dest, outside = os.path.join(self.tmp, "out"), os.path.join(self.tmp, "elsewhere")
+        os.makedirs(dest)
+        os.makedirs(outside)
+        with open(os.path.join(outside, "x.package"), "wb") as f:
+            f.write(b"DBPF")
+        with open(os.path.join(dest, "a.package"), "wb") as f:
+            f.write(b"DBPF")
+        self.assertEqual(len(ccsources._unpacked(dest)), 1)
+        _winapi.CreateJunction(outside, os.path.join(dest, "sub"))
+        with self.assertRaisesRegex(ValueError, "link to another folder"):
+            ccsources._unpacked(dest)
+
+    def test_a_listing_says_how_much_space_it_needs(self):
+        """Readiness review: a 1 MB .rar listing 1.9 GB passed the space check, which guessed three times the archive."""
+        from unittest import mock
+        import savebackup
+        entries = [("a.package", 1_900_000_000, "file")]
+        with mock.patch.object(savebackup, "free_space", return_value=2_000_000_000):
+            self.assertTrue(ccsources._safe_listing("x", lambda t: entries))   # (no folder given: no space check)
+            with self.assertRaisesRegex(ValueError, "enough free disk space"):
+                ccsources._safe_listing("x", lambda t: entries, self.tmp)
 
     def test_unpacking_always_leaves_the_space_the_game_needs(self):
         """Audit SV3: an update unpacked into the data folder could fill the drive the saves are on."""

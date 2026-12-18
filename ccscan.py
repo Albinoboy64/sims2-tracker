@@ -29,6 +29,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import ccfolder
 import dbpf
+import safefile
 from dbpf import qfs_decompress
 import face3d
 import knownmods
@@ -1037,7 +1038,7 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
 
 def file_in(folder, rel):
     """The full path of `rel` if it's a file inside `folder` (for "Show in File Explorer"), else None."""
-    if not isinstance(rel, str) or not rel or "\0" in rel:
+    if not safefile.plain_relative(rel):   # a network path is never looked up (readiness review)
         return None
     root = os.path.realpath(folder)
     full = os.path.realpath(os.path.join(root, rel))

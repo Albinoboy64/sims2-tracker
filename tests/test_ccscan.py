@@ -508,5 +508,31 @@ class CheckRouteTests(TempCase):
         self.assertEqual(self.req("POST", "/api/ccscan", {"instance": self.inst, "action": "zap"})[0], 400)
 
 
+class NetworkPaths(unittest.TestCase):
+    def test_a_network_path_from_a_request_is_never_looked_up(self):
+        """Readiness review: file_in, install and rename looked up os.path.join(root, rel) before checking it, and a
+        \\\\server path replaces root, so just looking it up made Windows contact that server with the player's sign-in."""
+        import tempfile
+        import modchanges
+        looked, real = [], os.path.realpath
+        def watch(p, *a, **k):
+            looked.append(str(p))
+            return real(p, *a, **k) if "evil" not in str(p) else str(p)
+        os.path.realpath = watch
+        try:
+            with tempfile.TemporaryDirectory() as root:
+                ch = modchanges.Changes(root)
+                for rel in ("\\\\evil.example\\s\\x.package", "//evil.example/s/x.package", "\\\\?\\UNC\\evil.example\\s\\x.package",
+                            "\\evil\\x.package"):
+                    self.assertIsNone(ccscan.file_in(root, rel), rel)
+                    with self.assertRaises(ValueError):
+                        ch.install(None, root, os.path.join(root, "src.package"), rel)
+                    with self.assertRaises(ValueError):
+                        ch.rename(None, root, rel, "y.package")
+        finally:
+            os.path.realpath = real
+        self.assertFalse([p for p in looked if "evil" in p], looked)
+
+
 if __name__ == "__main__":
     unittest.main()

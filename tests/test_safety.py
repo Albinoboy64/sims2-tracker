@@ -41,6 +41,19 @@ class SafetyTests(TempCase):
             self.assertIsNone(self.store.backup(folder))
         self.assertFalse(any(f.endswith(".part") for f in os.listdir(folder)))
 
+    def test_device_names_are_refused_everywhere(self):
+        """Readiness review: each place had its own list of Windows' device names, and most missed some (COM3, LPT2,
+        "con .package", CONOUT$), so a Mod The Sims page called "COM3" made a folder Windows can't have."""
+        import safefile
+        import sims2pack
+        for bad in ("CON", "con.txt", "aux .package", "COM3", "lpt2.mp4", "CONOUT$", "COM\u00b9", "Nul"):
+            self.assertTrue(safefile.reserved_name(bad), bad)
+            self.assertEqual(server.Handler._folder_name(bad), "Download", bad)
+            self.assertFalse(sims2pack.plain_name(bad + ("" if "." in bad else ".package")), bad)
+        for good in ("Console", "Comfy chairs", "LPT", "COM10", "auxiliary.package", "Nulla"):
+            self.assertFalse(safefile.reserved_name(good), good)
+        self.assertEqual(server.Handler._folder_name("Comfy chairs"), "Comfy chairs")
+
     def test_plenty_of_space_is_fine(self):
         savebackup.check_space(self.data, 10_000_000)   # this test machine has more than 1 GB free
 

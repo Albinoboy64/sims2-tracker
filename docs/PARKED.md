@@ -13,6 +13,10 @@ Everything waiting here went out in 7.84 to 8.19 (18 Dec 2026).
 
 - Help has a new page, "Whose work does the tracker use?", listing the libraries, models and map data the tracker
   and Studio use, who made each and the terms each is shared under. (Phase 7)
+- Safer with things from outside: a web page can no longer slip a request to the tracker inside one it refuses,
+  shared Studio files are checked for disk space, picture and video names and music video parts before anything goes
+  in (and add nothing if any of it can't), downloads and updates check every redirect and give up on a site that
+  answers too slowly, and Copy details hides folder names such as "OneDrive - Company". (Phase 7)
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -198,6 +202,37 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
     the relay files no labels; its README and node tests changed with it. To switch on: put the relay's address in
     `RELAY_URL` and send one report from the app.
   - Check before you play (done, item 5): `playcheck.py`; the good-session record and the page's message.
+
+## Release readiness (Phase 7 item 8, 18 Dec 2026)
+
+Done without the game: Defender scans each release zip (release.py), the credits page in Help (each entry checked
+against its licence), and a security review of the local server, shared files and archives, the updater and the
+online search, with a test for every fix (redirects checked hop by hop, overall time limits, the launcher written
+before the old one moves, update and share names, device names, UNC paths, keep-alive after a refusal, links from
+other apps kept off /api/, share import space and counts, planted pictures, music video parts, unpacked junctions,
+picture sizes, neighbourhood copies skipping junctions, the OSM memory cache capped at 20).
+
+For the owner to decide (each is a change in how the tracker works, so not made here):
+- **Signing releases.** Updates are checked against GitHub's own SHA-256 of the zip, which comes from the same
+  place as the zip, so someone who took over the GitHub account could ship an update. A signing key kept off GitHub
+  (the public half in the tracker) would close that. Recommended before many players use auto-update.
+- **Phone view on other networks.** It listens on every network and only checks that the phone has a private
+  address, which café, hotel and campus Wi-Fi also give. Recommended: listen only on the chosen home network's
+  address, and only while Windows calls that network Private (turned off when it changes). The page is plain HTTP,
+  so its key can be seen by others on an open network.
+- **A key for the page's own requests.** Any program on the PC (or another Windows account) can use the tracker's
+  address. A random key in the page, required on /api/, would stop that; it touches every request the page makes.
+- **TS2 Extender pinned.** The tracker installs the latest TS2 Extender release from its author's GitHub with
+  GitHub's digest, but doesn't pin which build it accepts. Pinning means a tracker release for each Extender one.
+
+Parked (low): the updater holds a whole release zip in memory (twice at most, 300 MB cap); half-written share
+imports (`*.part`) after a crash aren't in safefile.tidy_leftovers' sweep (they're hidden from the lists).
+
+Dependencies (checked 18 Dec, one at a time): ONNX Runtime Web 1.31.1 and Speex 1.2.1 are the latest. Python
+3.15.3 is the latest; a new runtime reaches players only with a fresh download (updates carry app\ and the
+launcher). Held back, as they change behaviour and need a full Studio check with the owner: MediaPipe Tasks Vision
+1.5.0 (ours 1.2.3; new models and results) and mp4box.js 2.6.0 (ours 0.5.2; a new major version). No security
+advisories for any of them (the GitHub ones for "mp4box" are GPAC's C tool, not mp4box.js).
 
 ## Sharing from Studio: later (phase 4.3, 13 Dec 2026)
 

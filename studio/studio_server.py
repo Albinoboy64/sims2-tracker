@@ -6065,7 +6065,9 @@ class Scenes:
         with _lock:
             os.makedirs(folder, exist_ok=True)
             path = os.path.join(folder, pid + ".jpg")
-            if not os.path.isfile(path):
+            # a picture already under this name is reused only if it really is this one: a shared file could have put
+            # other bytes under the name a picture would get later (readiness review)
+            if not os.path.isfile(path) or not safefile.holds(path, raw):
                 safefile.write_bytes(path, raw)
             else:
                 try:
@@ -10729,6 +10731,8 @@ def share_add(h, sc, body):
         with share.open_shared(path) as s:
             sharing.check_contents(s)
             got = sharing.add_to_studio(s, sc, os.path.dirname(sc.root), hood)
+    except sharing.NoRoom as e:
+        return {"error": str(e)}
     except share.ShareError as e:
         return {"error": "Couldn't add it: %s. Try again." % e}
     except Bad as e:

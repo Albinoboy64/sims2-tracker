@@ -537,7 +537,32 @@ class ServerTests(TempCase):
         self.assertEqual(self.req("GET", "/api/face3d/status", headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
         self.assertEqual(self.req("GET", "/api/ping", headers={"Sec-Fetch-Site": "same-site"})[0], 403)
         self.assertEqual(self.req("GET", "/api/ping", headers={"Sec-Fetch-Site": "same-origin"})[0], 200)
-        self.assertEqual(self.req("GET", "/api/ping", headers={"Sec-Fetch-Site": "none"})[0], 200)
+        # a typed address or a link from another app opens the page, but can't reach /api/ (readiness review)
+        self.assertEqual(self.req("GET", "/", headers={"Sec-Fetch-Site": "none"})[0], 200)
+        for path in ("/api/ping", "/api/hoods", "/api/face3d/status"):
+            self.assertEqual(self.req("GET", path, headers={"Sec-Fetch-Site": "none"})[0], 403, path)
+
+    def test_a_refused_post_cant_hide_a_second_request_in_its_body(self):
+        """Readiness review: a website's text/plain form was refused with 403 before its body was read, and the body was
+        then read as the next request on the same connection, with no Origin or Sec-Fetch headers to refuse it."""
+        host = f"127.0.0.1:{self.port}".encode()
+        inner = b"GET /api/hoods HTTP/1.1\r\nHost: " + host + b"\r\n\r\n"
+        outer = (b"POST /api/rescan HTTP/1.1\r\nHost: " + host + b"\r\nOrigin: https://evil.example\r\n"
+                 b"Content-Type: text/plain\r\nContent-Length: " + str(len(inner)).encode() + b"\r\n\r\n" + inner)
+        import socket
+        s = socket.create_connection(("127.0.0.1", self.port), timeout=5)
+        try:
+            s.sendall(outer)
+            out = b""
+            while True:
+                chunk = s.recv(65536)
+                if not chunk:
+                    break
+                out += chunk
+        finally:
+            s.close()
+        self.assertTrue(out.startswith(b"HTTP/1.1 403"), out[:40])
+        self.assertEqual(out.count(b"HTTP/1.1 "), 1, out[:400])   # the hidden request got no answer of its own
 
     def test_the_window_can_open_the_page_from_the_starting_page(self):
         """6.90: the "Starting..." page is a file on disk, so Edge sends its move to the tracker as cross-site. Opening

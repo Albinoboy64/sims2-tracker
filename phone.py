@@ -280,6 +280,7 @@ class PhoneHandler(BaseHTTPRequestHandler):
             return host in (socket.gethostname().lower(), socket.gethostname().lower() + ".local")
 
     def do_POST(self):
+        self.close_connection = True   # the body isn't read, so it mustn't be taken as a next request (readiness)
         self._send(405, {"error": "The phone view can only show things."})
 
     do_PUT = do_DELETE = do_PATCH = do_POST

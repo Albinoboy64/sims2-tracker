@@ -33,6 +33,7 @@ import urllib.request
 import zipfile
 import zlib
 
+import ccsources
 import notices
 import safefile
 
@@ -99,7 +100,7 @@ def _get(url, limit, accept="application/octet-stream"):
     with opener.open(req, timeout=30) as r:
         if not _allowed(r.geturl()):
             raise ValueError("GitHub sent the download somewhere else, so it wasn't fetched.")
-        data = r.read(limit + 1)
+        data = ccsources.read_within(r, limit, 600)   # ten minutes in all (readiness review)
     if len(data) > limit:
         raise ValueError("That download is far bigger than TS2 Extender is, so it wasn't used.")
     return data

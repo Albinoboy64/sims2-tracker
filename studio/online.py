@@ -70,9 +70,16 @@ def model_trusted(url):
     return u.scheme == "https" and u.hostname == "github.com" and u.path.startswith(f"/{MODEL_REPO}/releases/download/")
 
 
+def _github_host(host):
+    return host == "github.com" or host.endswith(".githubusercontent.com")
+
+
+MODEL_HOPS = ccsources.HopCheck(_github_host, "The download came from an unexpected place, so it wasn't kept.")
+
+
 def _open_model(url):
     req = urllib.request.Request(url, headers={"Accept": "application/octet-stream", "User-Agent": "Sims 2 Tracker"})
-    return urllib.request.urlopen(req, timeout=30)
+    return urllib.request.build_opener(MODEL_HOPS).open(req, timeout=30)
 
 
 def fetch_model(model, dest, progress=None, opener=None, stop=None):
@@ -169,16 +176,26 @@ def other_trusted(url):
     return u.scheme == "https" and (host in OTHER_HOSTS or host.endswith(".archive.org"))
 
 
+OTHER_HOPS = ccsources.HopCheck(lambda host: other_trusted("https://" + host + "/"),
+                                "the site sent the tracker somewhere else, so nothing was read")
+OTHER_TIME = 120   # seconds for one page or picture in all
+
+
+def _open_other(req):
+    return urllib.request.build_opener(OTHER_HOPS).open(req, timeout=30)
+
+
 def other_get(url, limit):
-    """A page or picture from the other places only (never from anywhere a reply points elsewhere)."""
+    """A page or picture from the other places only (never from anywhere a reply points elsewhere: each redirect is
+    checked before it's followed, readiness review)."""
     if not other_trusted(url):
         raise ValueError("The tracker only reads LeeFish, the Internet Archive and Around the Sims 2 here.")
     req = urllib.request.Request(url, headers={"User-Agent": ccsources.AGENT})
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with _open_other(req) as r:
             if not other_trusted(r.geturl()):
                 raise ValueError("the site sent the tracker somewhere else, so nothing was read")
-            data = r.read(limit + 1)
+            data = ccsources.read_within(r, limit, OTHER_TIME)
     except http.client.HTTPException as e:
         raise OSError("the reply was cut short (%s)" % type(e).__name__) from e
     if len(data) > limit:

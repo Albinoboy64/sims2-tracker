@@ -1246,6 +1246,10 @@ save made while the tracker happens to be reading can't be held up by it.
 Things the tracker can't do yet, or can only guess. Ideas left for later are in
 [docs/PARKED.md](docs/PARKED.md).
 
+- **Phone view away from home:** the phone view checks that a phone is on a
+  private network, which café, hotel and campus Wi-Fi also are, and its page isn't
+  encrypted. Turn it off before taking the PC onto a network you don't trust.
+
 - **Sim days from before December 2026:** until then the tracker read each life
   stage's full length instead of the age countdown, so saves it recorded before
   that don't add to Rotation's Sim days, and "grew up about N days before the

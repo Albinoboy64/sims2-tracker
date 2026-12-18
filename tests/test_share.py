@@ -85,6 +85,12 @@ class ReaderTests(unittest.TestCase):
         self.assertFalse(os.path.exists(p))
         self.assertEqual(os.listdir(self.tmp), [])
 
+    def test_a_device_name_inside(self):
+        """Readiness review: edits/<id>/made/LPT1.mp4 was accepted, and Windows takes that name for a printer."""
+        vid = "d" * 16
+        for name in ("LPT1", "con", "AUX "):
+            self.refused(zip_of([("edits/%s/made/%s.mp4" % (vid, name), MP4)], kind="video"), "isn't Studio's")
+
     def test_not_a_share(self):
         self.refused(b"hello there, this isn't a zip file at all", "isn't a file shared")
         self.refused(b"", "isn't a file shared")
@@ -136,6 +142,17 @@ class ReaderTests(unittest.TestCase):
 
     def test_bomb(self):
         self.refused(zip_of([("photosims.json", b" " * 3_000_000 + b"[]")], kind="photo"), "unpacks far too big")
+
+    def test_packed_media_that_unpacks_far_bigger(self):
+        """Readiness review: a "video" of zeros packed 1000 to 1 was let in, and an 8 MB file could fill a disk with 8 GB.
+        The tracker stores pictures, sounds and video as they are, so these can't unpack much bigger than they are."""
+        import random
+        r = random.Random(1)
+        filler = (bytes(r.getrandbits(8) for _ in range(1000)) + b"\0" * 49_000) * 60   # (packs about 45 to 1)
+        pic = b"\xff\xd8\xff\xe0" + filler
+        self.refused(zip_of([("pictures/%s.jpg" % ("a" * 16), pic)], kind="photo"), "unpacks far too big")
+        mp4 = b"\0\0\0\x18ftypisom" + filler
+        self.refused(zip_of([("videos/%s.mp4" % ("b" * 16), mp4)]), "unpacks far too big")
 
     def test_cut_short(self):
         raw = zip_of([("photosims.json", b"[]")], kind="photo")
@@ -342,6 +359,60 @@ class SharingTests(unittest.TestCase):
         _, got = self.make("made", [], made=made, include=["made_pictures"])
         with share.open_shared(got["path"]) as s:
             self.assertEqual(len(s.json("made/recipes.json")), 1)
+
+    def test_no_room_adds_nothing(self):
+        """Readiness review: a shared file was written in without a check of the disk space, so it could take the last
+        1 GB The Sims 2 needs to save."""
+        _, got = self.make("scene", [self.sid], include=["photo:" + self.pid])
+        data, sc = self.friend()
+        with mock.patch("savebackup.free_space", return_value=500_000_000):
+            with self.assertRaisesRegex(sharing.NoRoom, "enough free disk space"):
+                self.open_into(got["path"], sc, data)
+        self.assertEqual(sc._photo_file(strict=True), [])
+        self.assertFalse(os.path.exists(os.path.join(sc.root, "pictures")))
+        with mock.patch("savebackup.free_space", return_value=500_000_000):
+            with self.assertRaisesRegex(share.ShareError, "enough free disk space"):
+                share.Incoming(sc.root).start(1000)
+
+    def test_a_file_that_cant_all_go_in_adds_none_of_it(self):
+        """Readiness review: the photo Sims and pictures were written before the scene count was checked, so a file
+        refused for "too many scenes" had already added half of itself."""
+        _, got = self.make("scene", [self.sid], include=["photo:" + self.pid])
+        data, sc = self.friend()
+        sc.save(a_scene())
+        with mock.patch.object(studio_server, "MAX_SCENES", 1):
+            with self.assertRaisesRegex(share.ShareError, "more than 1 saved scenes"):
+                self.open_into(got["path"], sc, data)
+        self.assertEqual(sc._photo_file(strict=True), [])
+        self.assertFalse(os.path.exists(os.path.join(sc.root, "pictures", self.pic + ".jpg")))
+
+    def test_a_music_video_part_is_read_before_it_goes_in(self):
+        """Readiness review: a music video's parts were copied in unread, past the checks the editor's own saves have."""
+        mid = "c" * 16
+        for part, ok in ((b'{"pose":[1,2,3]}', True), (b"not json at all", False), (b'{"x":' * 20 + b"1" + b"}" * 20, False),
+                         (b'{"bad key!":1}', False)):
+            entries = [("musicvideos/%s/project.json" % mid, b'{"song":"x"}'), ("musicvideos/%s/parts/0-0.json" % mid, part)]
+            path = os.path.join(self.tmp, "mv.s2tshare")
+            with open(path, "wb") as f:
+                f.write(zip_of(entries, kind="all"))
+            with share.open_shared(path) as s:
+                if ok:
+                    self.assertTrue(sharing.check_contents(s))
+                else:
+                    with self.assertRaises(share.ShareError, msg=part[:20]):
+                        sharing.check_contents(s)
+
+    def test_a_planted_picture_is_replaced_by_the_real_one(self):
+        """Readiness review: pictures are named by their content, and one already there was reused without a look, so
+        other bytes put under a name (from a shared file) stood in for the real picture added later."""
+        data, sc = self.friend()
+        os.makedirs(os.path.join(sc.root, "pictures"))
+        planted = os.path.join(sc.root, "pictures", self.pic + ".jpg")
+        with open(planted, "wb") as f:
+            f.write(b"\xff\xd8\xff\xe0 something else \xff\xd9")
+        self.assertEqual(sc.save_picture(__import__("base64").b64encode(JPEG).decode())["id"], self.pic)
+        with open(planted, "rb") as f:
+            self.assertEqual(f.read(), JPEG)
 
     def test_a_lot_shared(self):
         """(Phase 6 extra) a lot from the Lot maker as a shared file: only the lot, with its words; opened by a friend it
