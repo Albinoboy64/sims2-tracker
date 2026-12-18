@@ -9,14 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.15 (18 Dec 2026).
-
-- The Lot maker builds on gently sloping ground, levelled under what you build as Build mode levels it, in the plan,
-  its 3D view, Check and Scene. Lots that needed levelling go in the lot bin once that's been tested in the game.
-- Gable roofs look right in the Lot maker's 3D view: their end walls stop at the roof instead of standing a storey up
-  through it.
-- Floor plans read better: grey walls, as on many listing plans, are found, Trace walls puts each wall on its nearest
-  tile edge, and each room it closes gets the floor you chose.
+Everything waiting here went out in 7.84 to 8.16 (18 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
