@@ -418,9 +418,10 @@ def want_keep(view, h, limit=40):
                   if s["guid"] in members and s.get("instance") and not s.get("gone"))[:limit]
 
 
-# (Live link 21) the bridge's business and pet reads, asked for in want.txt: off until they're checked in the game
-# (an Open for Business lot's takings, a pet's commands, and that reading a pet's table adds nothing to the save)
-EXTRA_READS_IN_GAME = False
+# (Live link 21) the bridge's business and pet reads, asked for in want.txt (an Open for Business lot's takings, a
+# pet's commands, and that reading a pet's table adds nothing to the save); on in 8.11 after the Legacy copy sitting of
+# 18 Dec 2026: a pet's learned commands matched the game, and a new business's zeros matched (no sales tried yet)
+EXTRA_READS_IN_GAME = True
 
 
 def write_want(user_dir, pairs, every=5, keep=(), family=None):

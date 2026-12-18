@@ -381,7 +381,7 @@ class LiveTest(unittest.TestCase):
         self.assertTrue(live.write_want(self.tmp, pairs))
         self.assertFalse(live.write_want(self.tmp, pairs))     # unchanged: not rewritten
         with open(os.path.join(self.tmp, "TS2Tracker", "want.txt"), encoding="ascii") as f:
-            self.assertEqual(f.read(), "every 5\npairs 24 99 99 1 99 24\n")
+            self.assertEqual(f.read(), "every 5\npairs 24 99 99 1 99 24\nextra 1\n")   # (extra: 8.11)
         self.assertFalse(live.write_want(os.path.join(self.tmp, "nothing"), pairs))   # no bridge folder: nothing written
 
     def test_want_keeps_the_household_being_played(self):
@@ -393,7 +393,7 @@ class LiveTest(unittest.TestCase):
         self.assertEqual(live.want_keep({"household": None}, h), [])
         self.assertTrue(live.write_want(self.tmp, [(24, 99)], keep=[1, 24]))
         with open(os.path.join(self.tmp, "TS2Tracker", "want.txt"), encoding="ascii") as f:
-            self.assertEqual(f.read(), "every 5\npairs 24 99\nkeep 1 24\n")
+            self.assertEqual(f.read(), "every 5\npairs 24 99\nkeep 1 24\nextra 1\n")
 
 
 class FreshnessTest(unittest.TestCase):
@@ -1123,7 +1123,9 @@ class BridgeEventsTest(unittest.TestCase):
         self.frames(12)
         self.assertNotIn("biz", self.live_json())
         self.assertEqual(g.asked, 0, "switched off: not asked at all")
-        live.write_want(self.tmp, [])
+        self.assertTrue(live.EXTRA_READS_IN_GAME)   # (on in 8.11 after the 18 Dec Legacy copy sitting)
+        with mock.patch.object(live, "EXTRA_READS_IN_GAME", False):
+            live.write_want(self.tmp, [])
         with open(os.path.join(self.tmp, "TS2Tracker", "want.txt")) as f:
             self.assertNotIn("extra", f.read())
         with mock.patch.object(live, "EXTRA_READS_IN_GAME", True):
@@ -1272,7 +1274,7 @@ class BridgeEventsTest(unittest.TestCase):
         self.calls.clear()
         self.frames(4)
         self.assertEqual([c for c in self.calls if c[0] in ("person", "tile", "name")], [], "nothing asked while leaving")
-        self.frames(12)
+        self.frames(40)   # (bridge 22: 30 seconds of quiet after leaving, then 5 of play)
         self.assertTrue([c for c in self.calls if c[0] == "person"], "play went on (the leave was cancelled): asked again")
         self.glob[17], self.glob[19] = 1, 3
         self.frames(3)
@@ -1281,6 +1283,47 @@ class BridgeEventsTest(unittest.TestCase):
         self.calls.clear()
         self.frames(12)
         self.assertTrue([c for c in self.calls if c[0] == "person"])
+
+    def globals_asked(self):
+        asked = []
+        self.L.globals().GetSimulatorGlobal = self.fn(lambda i, *_: asked.append(int(i)) or self.glob.get(int(i), 0))
+        return asked
+
+    def test_while_paused_paused_and_mode_are_asked_once_a_second(self):
+        """Bridge 22 (research r73): the game's GetSimulatorGlobal crashed the quit from a lot (+0x56798E) when asked in
+        a frame after the simulator had gone; paused and mode were asked every frame. Held, once a second."""
+        self.fire("lot")
+        self.frames(12)
+        asked = self.globals_asked()
+        self.glob[17] = 1                       # paused (the quit goes through the pause dialog)
+        for _ in range(100):
+            self.fire("frame", 0.1)             # 10 seconds at 10 frames a second
+        self.assertLessEqual(asked.count(17), 11, asked)
+        self.assertGreater(asked.count(17), 0)
+        self.glob[17] = 0
+        self.calls.clear()
+        for _ in range(60):
+            self.fire("frame", 0.1)
+        self.assertTrue([c for c in self.calls if c[0] == "person"], "play resumed: read again")
+
+    def test_after_leaving_nothing_at_all_is_asked_until_the_next_load(self):
+        """Bridge 22 (r73): once the game shows it's leaving (mode 3), not even paused and mode are asked for 30
+        seconds, so the frames while the game shuts down ask it nothing; the next load starts again at once."""
+        self.fire("lot")
+        self.frames(12)
+        asked = self.globals_asked()
+        self.glob[17], self.glob[19] = 1, 3
+        self.calls.clear()
+        for _ in range(250):
+            self.fire("frame", 0.1)             # 25 seconds
+        self.assertEqual(asked, [17, 19], "the one frame that saw mode 3, then nothing at all")
+        self.assertEqual([c for c in self.calls if c[0] in ("person", "tile", "name")], [])
+        self.glob[17], self.glob[19] = 0, 0
+        self.fire("lot")
+        self.calls.clear()
+        self.frames(12)
+        self.assertGreater(asked.count(17), 1)
+        self.assertTrue([c for c in self.calls if c[0] == "person"], "the next lot is read as before")
 
     def test_readings_slow_down_to_15_seconds_at_most(self):
         """Bridge 18: a struggling game slowed the readings to 32 s, past the 30 s after which the tracker took the

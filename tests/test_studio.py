@@ -4039,7 +4039,7 @@ class StudioRoutes(TempCase):
                 mock.patch.object(studio, "_skin_source", lambda planner, install: fake), \
                 mock.patch.object(studio, "_saved_sim_world", lambda install, downloads: test_skins.world()), \
                 mock.patch.object(skins, "genetic_on_scale", lambda src, target: 0.42), \
-                mock.patch.object(studio, "_game_running", lambda: False):
+                mock.patch.object(studio, "_game_running", lambda: False), mock.patch.object(studio, "SKINS_IN_GAME", False):
             got = self.req("GET", "/api/studio/make/items.json?hood=x&kind=skins")[1]
             self.assertEqual([(x["key"], x["label"], x["what"]) for x in got["items"]], [(test_skins.MEDIUM, "Medium", "skin tone")], got)
             self.assertRegex(got["items"][0]["colour"], r"^#[0-9a-f]{6}$")
@@ -4057,7 +4057,9 @@ class StudioRoutes(TempCase):
             self.assertEqual(self.req("POST", "/api/studio/make/check", dict(tone, recipe={"textures": ["keep"]}))[1], {"error": "Couldn't check it: a skin tone is one colour."})
             self.assertIn("skin tones wait for their test in the game", self.req("POST", "/api/studio/make", tone)[1]["error"])
             self.assertFalse(os.path.isdir(os.path.join(game, "Downloads", dbpf_write.FOLDER)) and os.listdir(os.path.join(game, "Downloads", dbpf_write.FOLDER)))
-            self.assertFalse(studio.SKINS_IN_GAME)
+        from studio import cc_check
+        self.assertTrue(studio.SKINS_IN_GAME and skins.ON)   # (on in 8.11 after the 17-18 Dec Legacy copy sittings)
+        self.assertNotIn(cc_check.T["SKIN"], cc_check.AWAITING_GAME_TEST)
 
     def test_make_walls_routes(self):
         """(Phase 6 extra) walls and floors in Make for the game: the game's listed, planned with their sizes and price,

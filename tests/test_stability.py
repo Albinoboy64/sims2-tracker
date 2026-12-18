@@ -504,6 +504,12 @@ class Suspect(unittest.TestCase):
         self.assertEqual(S.suspect(self.crash(), self.ADDED), {"file": "zz crash/faces.package", "minutes": 2})
         self.assertEqual(S.suspect(self.crash(ran=None), self.ADDED)["minutes"], 2)
 
+    def test_a_broken_mesh_still_names_the_newest_file(self):
+        """(r73) a broken mesh is in a file, so the newest arrival is named even though the crash place is known."""
+        self.assertEqual(S.suspect(self.crash(likely="a broken 3D mesh", known="broken_mesh"), self.ADDED)["file"],
+                         "zz crash/faces.package")
+        self.assertIsNone(S.suspect(self.crash(likely="the Live link", known="live_link_quit"), self.ADDED))
+
     def test_names_nothing_when_something_else_explains_it(self):
         for c in (self.crash(same_count=9), self.crash(likely="it most likely ran out of memory"), self.crash(offset=None),
                   self.crash(t=self.T + 3 * 3600), self.crash(t=self.T - 3600), self.crash(ran=600)):
@@ -590,6 +596,25 @@ class Dumps(unittest.TestCase):
         self.assertIsNone(r["hood"])
         words = S.crash_words(r, (2027, 1, 15, 8, 0, 0), True)
         self.assertIsNone(words["where"], "a dump doesn't say where in the game it was")
+
+    def test_known_places_in_the_game_are_named(self):
+        """(research r73, 18 Dec 2026) +0x56798E is the Live link asking for a reading while the game closes; +0xA412AF
+        a broken mesh. Named only for a Legacy dump inside the game's own program at exactly that place."""
+        r = S.read_dump(self.put(make_dump()))
+        w = S.crash_words(r, None, True)
+        self.assertEqual(w["known"], "live_link_quit")
+        self.assertIn("Live link was still asking the game for readings while it closed", w["likely"])
+        mesh = S.crash_words(S.read_dump(self.put(make_dump(address=0x400000 + 0xA412AF))), None, True)
+        self.assertEqual(mesh["known"], "broken_mesh")
+        self.assertIn("a triangle uses a point the mesh hasn't got", mesh["likely"])
+        for other in (make_dump(address=0x400000 + 0x56798F), make_dump(address=0x6c000000 + 0x56798E)):
+            w = S.crash_words(S.read_dump(self.put(other)), None, True)
+            self.assertIsNone(w["known"])
+            self.assertNotIn("Live link", w["likely"] or "")
+        report = dict(r, kind="report")   # (the Ultimate Collection's text reports are another program: not matched)
+        self.assertIsNone(S.known_place(report))
+        near = S.crash_words(r, None, False)   # (memory explains it first, where it does)
+        self.assertEqual(near["known"], "live_link_quit")
 
     def test_a_crash_inside_the_steam_overlay(self):
         r = S.read_dump(self.put(make_dump(address=0x6c000000 + 0x1234)))
@@ -879,7 +904,9 @@ class Route(unittest.TestCase):
                               modules=((0x400000, 0x1000000, prog),)))
         last = self.call("GET", f"/api/stability?instance={self.case.inst}")[1]["last"]
         self.assertEqual(last["suspect"]["file"].replace("\\", "/"), "zz test/Broken hair.package")
-        self.assertIn("it may have come from Broken hair.package, which arrived in Downloads", last["likely"])
+        # (r73, 8.11: this place is a known broken-mesh crash, so it says what kind of damage to look for)
+        self.assertIn("a broken 3D mesh, most likely in Broken hair.package, which arrived in Downloads", last["likely"])
+        self.assertEqual(last["known"], "broken_mesh")
         r = self.call("POST", "/api/report", {"action": "preview", "summary": "x", "instance": self.case.inst,
                                               "crash": last["file"]})[1]["report"]
         self.assertIn("Likely: it may have come from a file that arrived in Downloads", r["crash"])

@@ -9485,8 +9485,8 @@ SHARED_TRIES = 9   # (phase 4.3: names a shared made item may try before it give
 MADE_KINDS = ("recolour", "furniture", "makeup", "eyes", "skin", "hairstyle", "covering", "table", "decor", "accessories")   # (the records the made list shows and its Undo takes)
 ACCESSORIES_IN_GAME = True   # (Phase 4b: glasses and jewellery colours; switched on in 8.06 after the Legacy copy tests
 #                              of 16 Dec 2026: made glasses and a made earring listed first with a star and worn right)
-SKINS_IN_GAME = False   # (Phase 4b group 3: skin tones, shown and checked, saved only after their Legacy copy test
-#                         (Sitting B: listed in Create-a-Sim at every age, a baby inheriting one), as cc_check holds them)
+SKINS_IN_GAME = True   # (Phase 4b group 3: skin tones; on in 8.11 after the Legacy copy sittings of 17-18 Dec 2026, where
+#                        made tones were listed under Custom Skins and worn right, and the owner judged the look)
 SKIN_KEY = re.compile(r"0000000[1-4]-0000-0000-0000-000000000000")   # (a game tone to start from: its family)
 HAIRSTYLES_IN_GAME = True   # (Phase 4b group 4: hairstyles made to a photo; on in 8.07 after Sitting B on the Legacy copy,
 #                             where made ones loaded and moved right; adult only, so a Sim ageing up gets a game style)

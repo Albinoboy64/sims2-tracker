@@ -1,4 +1,4 @@
--- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 20).
+-- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 22).
 -- Put here by the Sims 2 Tracker; turn it off in the tracker (Custom content, Game mods) to take it away.
 -- It only reads: it never changes a Sim, a lot or anything else in the game. It only writes files in its own
 -- folder, Documents\EA Games\<game>\TS2Tracker:
@@ -75,9 +75,15 @@
 -- these reads: no set, add, remove, spend, refund or new-table call, and never GenericNeighborDataTable (it makes a
 -- missing table, which would change the save). Only when want.txt says "extra 1", which the tracker writes once
 -- these reads have been checked in the game.
+-- Bridge 22 (18 Dec 2026, research r73): quitting the game from a lot closed it with a crash dump (Sims2EP9.exe
+-- +0x56798E, 24 times since 10 Dec): the game's GetSimulatorGlobal doesn't check that the simulator is still there,
+-- and paused and mode were asked every frame, so a frame during the shutdown asked after it had gone. Quits from the
+-- neighbourhood view, asked once a minute, never crashed. Now, while the game is paused or not in live mode, paused
+-- and mode are asked once a second rather than every frame; and once it shows it's leaving the lot (mode 3), nothing
+-- at all is asked for 30 seconds of frames, until the next lot or neighbourhood loads (which starts again at once).
 if TS2Extender == nil then return end
 
-local BRIDGE = 21
+local BRIDGE = 22
 local dir = GetUserDirectory() .. "/TS2Tracker"
 pcall(EnsureDirectory, dir)
 local each = string.gmatch or string.gfind
@@ -773,22 +779,31 @@ end
 -- on for 5 seconds (bridge 18: the moment between leaving a lot and the next load once closed the game, and the
 -- paused and mode values may read 0 then). The last reading is written again meanwhile (live_hold), not while leaving.
 local leaving, calm_at = false, nil
-local function held()
-  local paused, mode = ask(GetSimulatorGlobal, 17), ask(GetSimulatorGlobal, 19)
-  if mode == 3 then leaving, calm_at = true, nil end
-  if paused == 0 and mode == 0 then
-    if not leaving then return false end
-    if calm_at == nil then calm_at = since_lot end
-    if since_lot - calm_at >= 5 then leaving, calm_at = false, nil; return false end
-  else
-    calm_at = nil
-  end
-  for k in pairs(npc_seen) do npc_seen[k] = up end   -- time paused doesn't end a Shrink's visit
-  job = nil                                          -- (a live job half done starts again: its Sims may have gone)
-  if not leaving then live_hold(paused, mode) end
+-- (bridge 22) H.left: when leaving (mode 3) was seen; H.ask: when paused and mode may next be asked while held
+local H = {left = nil, ask = 0, held = false}
+local LEAVE_QUIET = 30
+local function wait_on()   -- held without asking: the next reading or pass waits until 2 seconds after play resumes
   next_live = since_lot + 2
   if next_scan < next_live then next_scan = next_live end
   return true
+end
+local function held()
+  if leaving and H.left ~= nil and since_lot - H.left < LEAVE_QUIET then return wait_on() end
+  if H.held and since_lot < H.ask then return wait_on() end
+  local paused, mode = ask(GetSimulatorGlobal, 17), ask(GetSimulatorGlobal, 19)
+  if mode == 3 then leaving, calm_at, H.left = true, nil, since_lot end
+  if paused == 0 and mode == 0 then
+    if not leaving then H.held = false; return false end
+    if calm_at == nil then calm_at = since_lot end
+    if since_lot - calm_at >= 5 then leaving, calm_at, H.left, H.held = false, nil, nil, false; return false end
+  else
+    calm_at = nil
+  end
+  H.held, H.ask = true, since_lot + 1
+  for k in pairs(npc_seen) do npc_seen[k] = up end   -- time paused doesn't end a Shrink's visit
+  job = nil                                          -- (a live job half done starts again: its Sims may have gone)
+  if not leaving then live_hold(paused, mode) end
+  return wait_on()
 end
 
 -- a new neighbourhood or lot: the passes and the live job start again (its own function: event() was at 31 of
@@ -799,6 +814,7 @@ local function forget_scans()
   scans, scan_seen, scan_err, visitors, nvisitors = 0, 0, nil, {}, 0
   again, wait, missing, missed, listed = 0, 0, "", {}, nil
   hold, next_hold, listed_err = nil, 0, nil
+  H.left, H.ask, H.held = nil, 0, false
   nnotsim, pend_ev = 0, ""
   slow_g, slow_w, next_slow, last_payload, next_write, write_ms = "", "", 0, "", 0, 0
 end
@@ -840,10 +856,12 @@ local function frame(delta)
     sliced = false
     if flush_events() then return end   -- (an event's write is that frame's one job)
     -- one job per frame at most, so a frame never waits long
-    if since_lot >= next_want then next_want = since_lot + 30; pcall(read_want); return end
-    -- paused, another mode, leaving the lot, or no answer: wait. Asked every frame (two simulator globals), so a
-    -- short leaving-the-lot moment (mode 3) is never missed between readings (final review before 7.56)
+    -- paused, another mode, leaving the lot, or no answer: wait. Asked every frame in play (two simulator globals),
+    -- so a short leaving-the-lot moment (mode 3) is never missed between readings (final review before 7.56); once
+    -- a second while held, and not at all just after leaving (bridge 22)
     if held() then return end
+    -- (after held since bridge 22: want.txt's household check asks the game too, so not while paused or leaving)
+    if since_lot >= next_want then next_want = since_lot + 30; pcall(read_want); return end
     if not scanning and job == nil and since_lot >= next_scan then   -- a new pass: its first slice now
       scanning, scans = true, scans + 1
       pass_tiles, pass_seen, pass_ms, pass_max, pass_slices, fpass = 0, 0, 0, 0, 0, 0

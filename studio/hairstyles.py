@@ -33,7 +33,8 @@ from studio import recolour as rc
 
 ON = True
 T = cc_check.T
-GAME_SLIPS_IN_GAME = False   # (17 Dec 2026: the top hat and crown, whose game files have a slip each, mended in the
+GAME_SLIPS_IN_GAME = True   # (on in 8.11: a made crown and top hat were listed and worn right on the Legacy copy, 18 Dec
+# 2026. 17 Dec 2026: the top hat and crown, whose game files have a slip each, mended in the
 # copy (_mended_refs, _mended_far_shape); off until a made top hat and crown are tried on the Legacy copy, so until
 # then both are refused as before)
 FAMILY_NS = uuid.UUID("2d6c4e8a-1f3b-4a5c-8e7d-9b0a1c2d3e4f")

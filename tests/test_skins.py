@@ -207,8 +207,8 @@ class Making(unittest.TestCase):
             sk.plan(FakeGame(), "00000009-0000-0000-0000-000000000000")
 
     def test_waits_for_its_game_test(self):
-        self.assertFalse(sk.ON)
-        self.assertIn(sk.SKIN, cc.AWAITING_GAME_TEST)
+        self.assertTrue(sk.ON)   # (on in 8.11 after the 17-18 Dec Legacy copy sittings)
+        self.assertNotIn(sk.SKIN, cc.AWAITING_GAME_TEST)
         self.assertEqual(cc.T["SKIN"], sk.SKIN)
         self.assertEqual(cc.SKIN_BIN, sk.SKIN_BIN)
 
@@ -257,17 +257,23 @@ class Checker(unittest.TestCase):
                 with self.assertRaises(cc.Bad):
                     cc.check_icon(bad)
 
-    def test_saving_is_held_back(self):
+    def test_saving_is_held_back_while_skin_waits(self):
+        """Held back while SKIN is in AWAITING_GAME_TEST; taken out in 8.11 after the 17-18 Dec sittings, so saved."""
         import os
         import tempfile
+        from unittest import mock
         got = make()
         with tempfile.TemporaryDirectory() as tmp:
             dl = os.path.join(tmp, "Downloads")
             os.makedirs(dl)
             made = w.MadeFolder(dl, os.path.join(tmp, "home"), lambda: False)
-            with self.assertRaisesRegex(w.Refused, "a skin tone goes into the game only after"):
-                made.save("Sims 2 Tracker Bea skin tone", w.package_bytes(got["resources"]), world(), "the skin tone “Bea”", kind="skin")
+            with mock.patch.object(cc, "AWAITING_GAME_TEST", cc.AWAITING_GAME_TEST | {sk.SKIN}):
+                with self.assertRaisesRegex(w.Refused, "a skin tone goes into the game only after"):
+                    made.save("Sims 2 Tracker Bea skin tone", w.package_bytes(got["resources"]), world(), "the skin tone “Bea”", kind="skin")
             self.assertFalse(os.path.isdir(os.path.join(dl, w.FOLDER)) and os.listdir(os.path.join(dl, w.FOLDER)), "nothing written")
+            self.assertNotIn(sk.SKIN, cc.AWAITING_GAME_TEST)
+            rec = made.save("Sims 2 Tracker Bea skin tone", w.package_bytes(got["resources"]), world(), "the skin tone “Bea”", kind="skin")
+            self.assertTrue(os.path.isfile(os.path.join(dl, w.FOLDER, rec["file"])), rec)
 
 
 if __name__ == "__main__":

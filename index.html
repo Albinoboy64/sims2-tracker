@@ -5228,7 +5228,7 @@ function liveWorldHtml(l, part) {
   if (part === "money" && h.bills && h.bills[0] + h.bills[1] > 0)
     out += `<div class="fact"><b>Bills</b><span title="Utility bills so far, as the game counts them">${money(h.bills[0])} power · ${money(h.bills[1])} water</span></div>`;
   if (part === "money" && Number.isFinite(h.lot_value))
-    out += `<div class="fact"><b>${l.community ? "This lot's value" : "Lot value"}</b><span${l.community ? ` title="A community lot: its value isn't the household's"` : ""}>${money(h.lot_value)}${Number.isFinite(h.objects_value) ? ` <span class="hint">+ ${money(h.objects_value)} of objects</span>` : ""}</span></div>`;
+    out += `<div class="fact"><b>${l.community ? "This lot's value" : "Lot value"}</b><span${l.community ? ` title="A community lot: its value isn't the household's"` : ""}>${money(h.lot_value)}${Number.isFinite(h.objects_value) ? ` <span class="hint" title="As of when the lot was loaded: the game updates it then">+ ${money(h.objects_value)} of objects</span>` : ""}</span></div>`;
   const b = l.biz;   // (Live link 21, r64) an Open for Business lot's takings
   if (part === "money" && b && Number.isFinite(b.profit)) {
     const now = b.now ? `${money(b.now.income)} in, ${money(b.now.expenses)} out since opening` : "";

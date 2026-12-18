@@ -13,6 +13,14 @@ Everything waiting here went out in 7.84 to 8.10 (17 Dec 2026).
 
 - Lot check follows a straight staircase to the room it actually reaches upstairs, rather than taking every room
   nearby on the floor above as reached.
+- Skin tones you make in Make for the game now go into the game, listed under Custom Skins in Create-a-Sim.
+- A made hairstyle can now copy the game's top hat or crown; both were refused before.
+- The game no longer crashes when you quit from a lot: the Live link stopped asking for readings as the game closed.
+  Restart the game once to load Live link 22.
+- Live shows an Open for Business lot's takings and what each pet has learned (Live link 21).
+- The crash explanation names two kinds of crash: the old crash on quitting from a lot, and a broken 3D mesh,
+  usually in custom content added just before.
+- Scene shows the game's blue sky on a dry cloudy day, as the game does; the grey sky comes with rain and snow.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -151,8 +159,10 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
     adult styles, 136 come out byte for byte the same; the top hat and crown now pass the checker, and Meg (teen and
     toddler) and Bun (child) gain the ages they lost to the same slips. Legacy test, with the owner at the PC: a made
     top hat on a man and a crown on a woman, listed and worn in Create-a-Sim near and far, in every colour (grey
-    included), and the hair under them right. Then switch it on.
-  - Elder age lines at half strength: still not seen.
+    included), and the hair under them right. Then switch it on. **Done 18 Dec 2026:** a made crown on a woman and top
+    hat on a man worn right front and back, hair under them right; switched on in 8.11. Not seen: far away, every colour.
+  - Elder age lines at half strength: seen 18 Dec 2026 on an elder photo Sim with strong lines (clear forehead and
+    under-eye lines, not deep); left as they are.
 
 - **Phase 4c, one gate into the game and the breaking-point gauge** (owner, 13 Dec; built from 15 Dec):
   - Core moves (done): `pkgwrite.package_bytes`, `texcore.mip_levels` and `texcore.dxt` moved out of Studio (Studio
@@ -514,7 +524,10 @@ None waiting.
   earring, check each is listed in Create-a-Sim after the game's own, worn and drawn right (frame recoloured, lenses
   as the game's) at each age it's for, and saved with a Sim; then switch all three on. Not drawn on a Sim in the
   maker yet (shown flat).
-- **Skin tones of the player's own (Phase 4b group 3, 15 Dec 2026):** built switched off (`skins.ON`,
+- **Skin tones of the player's own (Phase 4b group 3, 15 Dec 2026; switched on in 8.11):** listed under Custom Skins
+  with their icons and worn right on an adult on the Legacy copy (17-18 Dec), and the owner judged the look, so all
+  three switches are on. Still not tried in the game: other ages and a baby inheriting one (next sitting).
+  Built switched off (`skins.ON`,
   `SKINS_IN_GAME`, and `cc_check.AWAITING_GAME_TEST` holding SKIN back in MadeFolder.save). Legacy copy test, with
   the owner at the PC: make one Not genetic and one On the scale; check each is listed in Create-a-Sim after the
   game's own with its icon, at every age, a Sim wearing it saves and loads, and a baby of a Sim wearing the Not
@@ -627,7 +640,14 @@ pets.
   and off (`live.EXTRA_READS_IN_GAME`, which writes "extra 1" into want.txt). Sitting check, Legacy copy: on an Open
   for Business lot, Live's Business line against the game's ledger; a pet taught a command, its Knows/Learning line
   against the pet's panel (r64 infers 1,000 = learned); and the save before and after a session with pets is the same
-  apart from play (reading `NeighborDataTable.new` is inferred not to add a table). Then switch it on.
+  apart from play (reading `NeighborDataTable.new` is inferred not to add a table). Then switch it on. **Switched on in
+  8.11** after the 18 Dec sitting: a pet's learned commands matched (1,000 = learned, one lesson = 129) and a new home
+  business's zeros matched. Still to see: a business's takings after real sales.
+- **Sim Bin pictures of a photo Sim put in again (r49, 18 Dec sitting):** the 8.10 file-name tag didn't help: three
+  saved Sims showed other Sims' pictures, and the game drew no new Sim Bin picture. Saved Sims written from one
+  template share its resource keys, the likely match; asked of research (files in the plan chat's notes, r49-18dec).
+- **Live link 22 (r73, 18 Dec 2026):** built and on, but the quit from a lot without a crash dump still to be seen
+  in the game (first the one-minute check with the Live link taken out).
 - **An index type other than 1 or 2** (G8 follow-up, side finding): the decompile suggests the game reads such
   entries from no memory at all and crashes, but Ghidra's view of that spot is unreliable. The check says "may
   crash"; a debugger check in the game would settle it.

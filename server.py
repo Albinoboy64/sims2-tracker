@@ -4193,7 +4193,9 @@ class Handler(BaseHTTPRequestHandler):
         sus = stability.suspect(last, added)
         if sus:   # (17 Dec sitting) a new kind of crash soon after one file arrived: that file is the first to check
             last["suspect"] = sus
-            last["likely"] = (f"it may have come from {os.path.basename(sus['file'])}, which arrived in Downloads "
+            lead = ("a broken 3D mesh, most likely in " if last.get("known") == "broken_mesh"   # (r73)
+                    else "it may have come from ")
+            last["likely"] = (lead + f"{os.path.basename(sus['file'])}, which arrived in Downloads "
                               f"{sus['minutes']} minute{'' if sus['minutes'] == 1 else 's'} before")
         if added and added.get("files") and self.watcher is not None:   # (end plan 1.3) files Studio made, from its record
             made = madefiles.made_in_downloads(self.watcher.data_dir, user_dir)

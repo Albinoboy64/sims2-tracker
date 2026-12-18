@@ -660,6 +660,26 @@ def limit_then(t, laa, history=None, used=0, version=""):
     return (4 if laa else 2), True
 
 
+# (research r73, 18 Dec 2026, exact) places in the Legacy Collection's Sims2EP9.exe whose crash is known, matched to the
+# Ultimate Collection's readable code by the dumps' code bytes. Only Legacy writes Crashpad dumps, so only dumps match.
+KNOWN_PLACES = {
+    "0x56798e": ("live_link_quit", "the tracker's Live link was still asking the game for readings while it closed "
+                 "(harmless: the game had saved; Live link 22, in 8.11, stops asking as the game leaves a lot)"),
+    "0xa412af": ("broken_mesh", "a broken 3D mesh: a triangle uses a point the mesh hasn't got, usually in custom content "
+                 "added shortly before"),
+}
+
+
+def known_place(report):
+    """(r73) (key, words) for a Legacy dump at a known place in the game's program, or None."""
+    r = report or {}
+    if r.get("kind") != "dump" or r.get("module_kind") != "game" or not r.get("offset"):
+        return None
+    if os.path.basename((r.get("module") or "").replace("\\", "/")).lower() != "sims2ep9.exe":
+        return None
+    return KNOWN_PLACES.get(r["offset"].lower())
+
+
 def crash_words(report, when, laa, hood_names=None, t=None, history=None):
     """One crash report in words: {"when" (y, m, d, h, mi, s), "where", "memory", "limit_gb", "near_limit",
     "maybe_near", "inside", "inside_kind", "alongside": [names], "likely": short reason or None, "complete"}.
@@ -689,9 +709,12 @@ def crash_words(report, when, laa, hood_names=None, t=None, history=None):
               "it may have run out of memory: the game's program has changed since, so the tracker can't tell whether "
               "its 4 GB fix was in then" if maybe else
               f"it stopped inside {inside}" if inside and kind in ("mod", "other") else None)
+    known = known_place(r)
+    if known and not likely:
+        likely = known[1]
     return {"when": when, "where": where, "memory": used or None, "limit_gb": limit, "near_limit": near, "maybe_near": maybe,
             "inside": inside, "inside_kind": kind, "alongside": alongside, "likely": likely,
-            "complete": r.get("complete", False)}
+            "known": known[0] if known else None, "complete": r.get("complete", False)}
 
 
 # ---------------------------------------------------------------- what changed before a crash
@@ -704,7 +727,9 @@ def suspect(crash, added):
     """(17 Dec sitting) The one file worth naming for a crash nothing else explains: the newest arrival in Downloads,
     when it came in the SUSPECT_HOURS before the crash, the game had never stopped at that place before, and (when the
     crash dump says how long the game had run) it was there while the game loaded. {"file", "minutes"} or None."""
-    if not crash or not added or crash.get("likely") or not crash.get("offset") or crash.get("same_count", 0) > 1:
+    if not crash or not added or not crash.get("offset") or crash.get("same_count", 0) > 1:
+        return None
+    if crash.get("likely") and crash.get("known") != "broken_mesh":   # (r73: a broken mesh is in a file: name it)
         return None
     new, t = added.get("newest") or {}, crash.get("t")
     if not new.get("file") or not t or new.get("at") is None:

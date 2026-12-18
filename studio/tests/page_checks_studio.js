@@ -1351,6 +1351,12 @@
       eq(L.gameStateOf({...lv(12), weather: {season: "Summer", cloudy: true}}), "Overcast", "a cloudy sky is overcast");
       eq(L.gameStateOf({...lv(12), weather: {season: "Summer"}}), "day", "summer uses the day state");
       eq(L.gameStateOf({hood: "x"}), null, "no clock, no state");
+      // (research r71) the sky follows what's falling: a dry cloudy day keeps the day sky under the overcast light
+      eq(L.skyStateOf({...lv(12), weather: {season: "Summer", cloudy: true}}), "day", "a dry cloudy day has the day sky");
+      eq(L.skyStateOf({...lv(12), weather: {season: "Autumn", cloudy: true}}), "Autumn", "and in autumn the autumn sky");
+      eq([L.skyStateOf({...lv(12), weather: {season: "Summer", precip: "rain"}}), L.skyStateOf({...lv(12), weather: {season: "Winter", precip: "snow", cloudy: true}})],
+         ["Overcast", "Overcast"], "rain or snow falling: the grey sky");
+      eq(L.skyStateOf(lv(22)), "night", "night is night");
       const was = {light: S.scene.light, weather: S.scene.weather, backdrop: S.scene.backdrop};
       try {
         L.fadeReset(); L.live = {...lv(23), weather: {season: "Winter", precip: "snow", intensity: "heavy", ground: 2}};

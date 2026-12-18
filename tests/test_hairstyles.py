@@ -262,14 +262,15 @@ def shape_with(name, node, parts):
 @unittest.skipIf(hs is None, "Studio isn't part of this copy")
 class GameSlips(unittest.TestCase):
     """(17 Dec 2026) The top hat's and crown's slips in the game's own files, mended in the copy only with
-    GAME_SLIPS_IN_GAME on (off until a made top hat and crown are tried on the Legacy copy)."""
+    GAME_SLIPS_IN_GAME on (on in 8.11, after a made top hat and crown were worn right on the Legacy copy)."""
 
     def test_stale_material_key_follows_the_full_one(self):
         full = TXMT[:3] + (0x5A509D88,)
         g = FakeGame()
         g.lists = {k: [g.cres, g.shape, full, TXMT] for k in g.parts}
         wd = cc.World({STR, COLL, full}, {GAME, 0x7FC1695F}, {}, set(), {})
-        got = hs.make(g, "2c17b74a:00000001", up, "Bea", "ab12")
+        with mock.patch.object(hs, "GAME_SLIPS_IN_GAME", False):
+            got = hs.make(g, "2c17b74a:00000001", up, "Bea", "ab12")
         wd.add_copied(got["copied"])
         rep = cc.check(w.package_bytes(got["resources"]), wd)
         self.assertFalse(rep.ok, "off: refused as the game's file has it")
@@ -304,8 +305,8 @@ class GameSlips(unittest.TestCase):
         self.assertEqual(hs._mended_far_shape(Every(), near, far), far, "nothing missing, nothing changed")
         self.assertEqual(hs._mended_far_shape(object(), near, far), far)
 
-    def test_off_until_the_game_test(self):
-        self.assertFalse(hs.GAME_SLIPS_IN_GAME)
+    def test_on_after_the_game_test(self):
+        self.assertTrue(hs.GAME_SLIPS_IN_GAME)   # (on in 8.11: a made crown and top hat worn right on the Legacy copy)
 
 
 @unittest.skipIf(hs is None, "Studio isn't part of this copy")

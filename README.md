@@ -1340,8 +1340,14 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   recolour them. All but one come with expansion or stuff packs; the base game's
   is the Central Asian wall tapestry.
 
-- **Skin tones in Make for the game:** new ones are made and checked, but
-  can't be put in the game yet: in the first test the game didn't list them.
+- **Skin tones in Make for the game:** made tones go in the game and are
+  listed under Custom Skins. They've been tried on adults; other ages and a
+  baby inheriting one haven't been tried in the game yet. A photo Sim put in
+  the game wears the nearest of the game's own tones, not a made one.
+
+- **Sim Bin pictures of photo Sims:** a photo Sim put in the game may show
+  another saved Sim's picture in the Sim Bin. The Sim loads as they should;
+  only the picture is wrong.
 
 - **Hairstyles made to a photo** are for adults only. A Sim who ages up wears
   one of the game's styles instead. Teens', children's and toddlers' versions
@@ -1945,7 +1951,12 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   `getTotals`, `getRank` and `getCurrentPnLData`) and each pet's learned commands
   (`NeighborDataTable.new(nid)`, table 3, only when `hasTable(3)`). It calls none of
   their set, add, remove, spend, refund or new-table functions, and never
-  `GenericNeighborDataTable`, which makes a missing table and would change the save.
+  `GenericNeighborDataTable`, which makes a missing table and would change the save. On since 8.11, after a
+  sitting on the Legacy copy.
+  Bridge 22 (18 Dec 2026, research r73): quitting the game from a lot left a crash dump (Sims2EP9.exe+0x56798e, the
+  game's `GetSimulatorGlobal` reading a simulator already gone). The bridge asked for paused and mode every frame;
+  now it asks once a second while the game is paused or not in live mode, and nothing at all for 30 seconds after
+  the game shows it's leaving the lot (mode 3), or until the next lot or neighbourhood loads.
   Bridge 5 (7.31) reads a
   `keep` line in `want.txt`: the neighbour ids of the household being played
   (simulator global 9), which on a lot already holding 40 Sims take the place of

@@ -28,8 +28,7 @@ A tone made here copies a game tone the way Body Shop does:
 Babies (exact, SPEC 3.4): a not-genetic tone (0) on a Sim made in Create-a-Sim is "pure", so a baby with a game-tone
 parent always gets it; on the scale, a baby gets any installed tone between the parents' values. Never a mix.
 
-Made tones are written only when ON is True: until one has loaded in Create-a-Sim and a baby has inherited it on the
-Legacy copy (Sitting B), Make for the game shows the tone and checks it but doesn't put it in the game."""
+Made tones are written only when ON is True (on since 8.11, after the Legacy copy sittings of 17-18 Dec 2026)."""
 import collections
 import re
 import struct
@@ -44,7 +43,8 @@ from studio import paint
 from studio import recolour
 
 T = cc_check.T
-ON = False                 # (switched on after the Legacy copy test: listed in Create-a-Sim at every age, inherited)
+ON = True                  # (switched on in 8.11 after the Legacy copy sittings of 17-18 Dec 2026: listed under Custom
+#                             Skins with their icons and worn right on an adult; the owner judged the look)
 SKIN = 0x4C158081          # (a skin tone record; also cc_check.T["SKIN"])
 SKIN_BIN = (0x6C4F359D, 0x0FFEFEFE, 0x0FFE0008, 0)   # (the built-in skin tones collection Body Shop files a tone in)
 GAME_TONES = {"%08x-0000-0000-0000-000000000000" % n: v for n, v in ((1, 0.1), (2, 0.3), (3, 0.6), (4, 0.9))}

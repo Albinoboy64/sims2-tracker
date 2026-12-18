@@ -786,8 +786,9 @@ class ServerTests(TempCase):
         self.assertEqual(v["sims"]["0000a001"]["mood"], 10)
         self.assertEqual(v["rels"], [["0000a001", "0000a002", 47, 15, 0]])
         with open(os.path.join(folder, "want.txt"), encoding="ascii") as f:
-            # 7.31: Goths first on a full lot; 7.54: no pairs, every 3 s; 7.56: which household the list is for
-            self.assertEqual(f.read(), "every 3\npairs \nkeep 1 15\nfamily 1\n")
+            # 7.31: Goths first on a full lot; 7.54: no pairs, every 3 s; 7.56: which household the list is for; 8.11: the
+            # business and pet reads (Live link 21) asked for
+            self.assertEqual(f.read(), "every 3\npairs \nkeep 1 15\nfamily 1\nextra 1\n")
         self.assertEqual(self.req("GET", "/api/live", headers={"Host": "evil.example"})[0], 403)
         os.utime(os.path.join(folder, "live.json"), (1, 1))   # an old file: the game has left the lot
         body = self.req("GET", "/api/live")[1]
