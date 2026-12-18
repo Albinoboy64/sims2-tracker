@@ -731,7 +731,9 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
             out_wear[n] = (k, (T_GZPS,) + got + (0,))
     new_idr = [idr[0], idr[1], idr[2]] + [r for _, r in out_wear]
     new_idr = [(t, GROUP if g == base["group"] else g, i, i2) for t, g, i, i2 in new_idr]
-    hair_tone = HAIR_TONES.index(colour) + 1
+    # (r82, 18 Dec) elders' hair is grey whatever the photo's colour, as their hairstyle (pick_hair), brows and beard
+    # already were; a black-haired elder's description said black, and the game re-dressed him on moving in
+    hair_tone = 5 if stage == 4 else HAIR_TONES.index(colour) + 1
     fams = overlay_families(install)
     eye = fams.get("uuface_eye_" + spec["eye"])
     layers = photo_names(spec, stage)

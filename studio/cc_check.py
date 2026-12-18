@@ -1974,6 +1974,8 @@ def _check_saved_sim(raw, world, rep):
     made_skin = skin_tone is None and GUID.fullmatch(str(a["skincolor"])) is not None
     if not hair_tone or not (skin_tone or made_skin) or (skin_tone and skin_tone.group(1) == "5"):
         raise Bad("The Sim's description has a hair or skin colour the game doesn't have.")
+    if (a["age"] == 16) != (hair_tone.group(1) == "5"):   # (r82: every game elder's hair is grey, and only theirs)
+        raise Bad("The Sim's description gives them a hair colour the game doesn't give their age.")
     eye = _guid(a["eyecolor"], "Sim's eye colour")
     wear = []
     for k in range(n):

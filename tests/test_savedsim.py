@@ -273,6 +273,21 @@ class SavedSimTests(unittest.TestCase):
         bx = next(pkg.data(e) for e in pkg.entries if e[0] == ss.T_BINX)
         self.assertEqual((ss.props(bx)["binidx"], ss.props(bx)["objectidx"]), (1, 2))
 
+    def test_an_elders_hair_colour_is_grey(self):
+        """(r82, 18 Dec sitting) the game's elders all store grey hair (5) in their description, skin part and face;
+        a black-haired elder put in said black under a grey hairstyle, and the game re-dressed him in a clown wig."""
+        got = build("Elder", "m", 1, hair="black")
+        pkg = dbpf.Package("x", raw=got["raw"])
+        a = ss.props(next(pkg.data(e) for e in pkg.entries if e[0] == ss.T_AGED))
+        skin = ss.props(next(pkg.data(e) for e in pkg.entries if e[0] == ss.T_GZPS))
+        mat = cc.read_rcol(next(pkg.data(e) for e in pkg.entries if e[0] == ss.T_TXMT), ss.T_TXMT)["block"]["props"]
+        grey = "00000005-0000-0000-0000-000000000000"
+        self.assertEqual((a["haircolor"], skin["hairtone"], mat["cafHairTone"]), (grey, grey, grey))
+        rep = cc.check_saved_sim(got["raw"], self.world)   # (this test world has no elder parts: only the colour rule)
+        self.assertFalse(any("hair colour" in p for p in rep.problems), rep.problems)
+        black = "00000001-0000-0000-0000-000000000000"
+        self.refused(got["raw"].replace(grey.encode(), black.encode()), "hair colour")
+
     def test_written_values_are_create_a_sims(self):
         got, held = ss.written_fit({"uumodnosesize": 1.4, "uumodjawwidth": -0.05, "uumodeyesize": 0.5, "Heart": 1.2})
         self.assertEqual(got, {"uumodnosesize": 1.0, "uumodeyesize": 0.5, "Heart": 1.0})
