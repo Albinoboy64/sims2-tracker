@@ -2611,4 +2611,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 
 Free to use and change under the [MIT Licence](LICENSE). The icons are from
 Microsoft's [Fluent System Icons](https://github.com/microsoft/fluentui-system-icons)
-(MIT Licence, © Microsoft Corporation). The Sims is a trademark of Electronic Arts; this is a fan-made tool and isn't made or endorsed by EA.
+(MIT Licence, © Microsoft Corporation). Everything else from other people (Python, Studio's
+libraries and models, OpenStreetMap data and more) is listed with its licence in the app, under
+Help → *Whose work does the tracker use?* (`CREDITS` in `index.html`), and each vendored
+library's licence file sits beside it in `studio/vendor`. The Sims is a trademark of Electronic Arts; this is a fan-made tool and isn't made or endorsed by EA.

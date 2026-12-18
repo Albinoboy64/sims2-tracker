@@ -330,8 +330,9 @@ heading.
    clash stops it with nothing changed), and with `--bump` raises VERSION by one, moves PARKED's waiting What's new
    lines into `WHATS_NEW` and commits. It then builds and runs every test (a group slow after 5 minutes is reported;
    one stuck at 30 is stopped and tried once more on its own, and a pass on that retry is listed at the end; test
-   files much slower than at the last build are named, times in `dist\test-times.json`), checks the zip, warns when
-   it's within 10% of the updater's largest download, and only then pushes. It uploads the zip as a draft, checks
+   files much slower than at the last build are named, times in `dist\test-times.json`), checks the zip, has Windows
+   Defender scan it (a threat or an unreadable answer stops it), warns when it's within 10% of the updater's largest
+   download, and only then pushes. It uploads the zip as a draft, checks
    GitHub's copy matches the zip built here, and then publishes. Last, `tools\release_check.py` downloads the
    published zip, starts it in a scratch folder on data the previous release made, checks it answers with the new
    version and closes it (port 8853); then the previous release's own updater installs the new one into its copy

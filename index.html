@@ -897,6 +897,8 @@ details.bfold > div { padding: 0 2px 10px; }
 .help-search input { width: 100%; max-width: 420px; margin-bottom: 10px; }
 .help-group { font-size: 1rem; margin: 22px 0 4px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--accent); }
 .help-group:first-of-type { border-top: 0; }
+.help table.credits { border-collapse: collapse; width: 100%; margin: 6px 0 10px; font-size: .875rem; }   /* (Phase 7) Whose work does the tracker use? */
+.help table.credits th, .help table.credits td { text-align: left; vertical-align: top; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--line); }
 .where { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 1px 7px; border-radius: 999px; margin-left: 2px; vertical-align: 1px; white-space: nowrap; }
 .where.hh { background: var(--accent-soft); color: var(--ink); }
 .where.bin { background: var(--warn-soft); color: var(--ink); }
@@ -11811,6 +11813,25 @@ function helpKeysHtml() {
     + ` · <b>Esc</b> closes a panel. With Ctrl, anywhere: <b>Ctrl+K</b> Find anything · <b>Ctrl+B</b> back up this neighbourhood · <b>Ctrl+Z</b> Undo, while its message shows`
     + `${window.Studio?.openShared ? " · <b>Ctrl+O</b> open a shared Studio file" : ""} · <b>Ctrl+,</b> Settings. On Today, while arranging: <b>Alt+↑</b> and <b>Alt+↓</b> move a part.${keyMode() === "off" ? " (Single-key shortcuts are off in Settings → Look & comfort.)" : keyMode() === "alt" ? " Hold <b>Alt</b> with each one (Settings → Look & comfort)." : ""}`;
 }
+/* (Phase 7 item 8) Third-party work in the tracker, for Help's credits page: [what, made by, used for, licence], our
+   own HTML. Each was checked against its terms on 18 Dec 2026 (docs/PARKED.md, "Release readiness"); a test wants
+   every vendored library named here. KEEP UP TO DATE when something is added, upgraded or fetched. */
+const CREDITS = [
+  ["Python 3.15, with the parts that come with it (OpenSSL, SQLite, zlib and others)", "Python Software Foundation", "Running the tracker", "PSF Licence; the others' own terms, in <i>runtime\\LICENSE.txt</i>"],
+  ["Fluent System Icons", "Microsoft", "The icons", "MIT (notice below)"],
+  ["MediaPipe Tasks Vision 1.2.3, with its pose, face, hand and selfie models", "Google", "Finding people, faces, hands and hair in photos and videos (Studio)", "Apache 2.0"],
+  ["ONNX Runtime Web 1.31.1", "Microsoft", "Running the picture models in the page (Studio)", "MIT"],
+  ["SFace face recogniser", "OpenCV Zoo", "Comparing a photo Sim's face with the photo (Studio)", "Apache 2.0"],
+  ["OSNet", "Kaiyang Zhou (Torchreid); weights from LibreYOLO and Qualcomm AI Hub", "Telling dancers apart in a music video (Studio)", "MIT"],
+  ["mp4box.js 0.5.2", "GPAC, Télécom Paris", "Reading MP4 videos (Studio)", "BSD 3-clause"],
+  ["Speex 1.2.1", "Xiph.Org Foundation and others", "Playing the game's voices (Studio)", "BSD"],
+  ["SigLIP 2 picture model, fetched once on Get the model", "Google", "Matching Find online's pictures to a photo (Studio)", "Apache 2.0; other materials CC BY 4.0"],
+  ["TripoSR, with the DINO picture reader, fetched once on its button", "Stability AI and Tripo AI; DINO by Meta", "Decor from a photo (Studio)", "MIT; DINO Apache 2.0"],
+  ["TS2 Extender, downloaded from its author's GitHub when you install it", "Its author", "The Live link and the game fixes it brings", "No stated licence, so never bundled or shared by the tracker"],
+  ["OpenStreetMap data, through the Overpass API", "© OpenStreetMap contributors", "Building outlines in the Lot maker", "ODbL"],
+  ["FairFace", "Kimmo Kärkkäinen and Jungseock Joo (2021)", "600 of its photos fitted the photo Sim's guess of sex", "CC BY 4.0"],
+  ["Items found online", "Their creators on Mod The Sims, LeeFish, the Internet Archive and Around the Sims 2", "Find online lists them, each linked to its own page", "Each creator's own terms"],
+];
 /* ---------- help: the player's guide (Phase 7) ----------
    Plain "how do I..." pages, in the side bar's groups. A group: {id, name, pages}; a page: {id, t: the question, b: its
    answer (our own HTML; a function when it reads the page as it is now)}. The first paragraph answers the question;
@@ -12038,6 +12059,12 @@ const HELP = [
       <p>Import shows what it found and lets you choose what to use before anything changes.</p>`},
     {id: "shortcut", t: "How do I put the tracker on my desktop?", b: `
       <p>In <b>Settings</b>, one click adds Sims 2 Tracker to your desktop and Start menu.</p>`},
+    {id: "credits", t: "Whose work does the tracker use?", b: () => `
+      <p>The tracker is free under the MIT Licence. It also uses other people's work, each under its own terms, listed here; the licence files come with the tracker (in its <i>app\studio\vendor</i> and <i>runtime</i> folders).</p>
+      <table class="credits"><thead><tr><th scope="col">What</th><th scope="col">Made by</th><th scope="col">Used for</th><th scope="col">Licence</th></tr></thead><tbody>
+      ${CREDITS.map(([what, who, why, lic]) => `<tr><td>${what}</td><td>${who}</td><td>${why}</td><td>${lic}</td></tr>`).join("")}</tbody></table>
+      <p>Fluent System Icons: Copyright (c) 2020 Microsoft Corporation. Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p>
+      <p>The Sims is a trademark of Electronic Arts. This is a fan-made tool and isn't made or endorsed by EA.</p>`},
     {id: "close", t: "How do I close the tracker?", b: `
       <p>Close the tracker window: it stops by itself shortly after. <b>Settings → Close the tracker</b> does it too.</p>`}]},
 ];

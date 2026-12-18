@@ -27,5 +27,25 @@ class OpenWorkLists(unittest.TestCase):
         self.assertIn("docs/PARKED.md", read("CLAUDE.md"), "sessions are told where open work lives")
 
 
+class Credits(unittest.TestCase):
+    def test_every_vendored_library_and_fetched_model_is_credited(self):
+        """Phase 7 item 8: one third-party list in the app (Help, Whose work does the tracker use?), kept up to date."""
+        html = read("index.html")
+        credits = re.search(r"\nconst CREDITS = \[(.*?)\n\];", html, re.S)
+        self.assertTrue(credits, "index.html has its CREDITS list")
+        for name in ("Python", "Fluent System Icons", "MediaPipe", "ONNX Runtime Web", "SFace", "OSNet", "mp4box.js", "Speex",
+                     "SigLIP 2", "TripoSR", "TS2 Extender", "OpenStreetMap", "FairFace"):
+            self.assertIn(name, credits.group(1))
+        vendor = os.path.join(ROOT, "studio", "vendor")
+        for folder, _, files in os.walk(vendor):   # each vendored library ships its licence beside it
+            if any(not f.startswith("LICENSE") for f in files):
+                self.assertTrue(any(f.startswith("LICENSE") for f in files), f"no licence file in {folder}")
+        import sys
+        sys.path.insert(0, os.path.join(ROOT, "studio"))
+        import studio_server
+        self.assertIn("1.31.1", credits.group(1).split("ONNX Runtime Web", 1)[1][:10], "the ONNX Runtime version credited")
+        self.assertIn("vision_bundle.mjs", studio_server.MP_SHA256)
+
+
 if __name__ == "__main__":
     unittest.main()

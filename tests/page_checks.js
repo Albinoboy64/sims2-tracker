@@ -1570,9 +1570,9 @@
       eq(q("#dName").textContent, "Help", "the title");
       const pages = qa("#dBody .help-topic").map(t => t.dataset.page);
       for (const t of ["start", "files", "today", "live", "livelink", "rotation", "challenges", "legacy", "storybook", "faces", "lotlist", "savecheck", "cccheck",
-                       "smaller", "crash", "changes", "backups", "restore", "versions", "askhelp", "comfort", "keys", "updates", "data"]) ok(pages.includes(t), `no Help on ${t}`);
+                       "smaller", "crash", "changes", "backups", "restore", "versions", "askhelp", "comfort", "keys", "updates", "data", "credits"]) ok(pages.includes(t), `no Help on ${t}`);
       eq(new Set(pages).size, pages.length, "two Help pages with one id");
-      const notAsked = qa("#dBody .help-topic h3").map(h => h.textContent).filter(t => !/^(How|What|Where|Why|Which|Who|Does|Is) .+\?$/.test(t));
+      const notAsked = qa("#dBody .help-topic h3").map(h => h.textContent).filter(t => !/^(How|What|Where|Why|Which|Who|Whose|Does|Is) .+\?$/.test(t));
       eq(notAsked, [], "Help pages that aren't a question");
       eq(qa("#dBody .help-toc [data-help-jump]").map(b => b.textContent), HELP.map(g => g.name), "the topic buttons");
       ok(qa("#dBody .help-toc [data-help-jump]").every(b => document.getElementById(b.dataset.helpJump)), "a topic button goes nowhere");

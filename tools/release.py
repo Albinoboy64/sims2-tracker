@@ -8,7 +8,9 @@
    list and commits (the build's wording test checks the lines); a bump whose build failed is used again.
    vVERSION (from server.py) mustn't be released yet.
 2. Builds (tools\\build_portable.py: source checks, every test, the app and its zip).
-3. Checks the zip: every app file is in it, no tests or data, and its server.py says the same version.
+3. Checks the zip: every app file is in it, no tests or data, and its server.py says the same version. Windows
+   Defender then scans it (Phase 7 item 8): a threat, or an answer it can't read, stops the release. Without
+   Defender on the PC it stops too, unless S2T_NO_AV_SCAN=1 says the zip was scanned another way.
 4. Pushes main to GitHub (only now: a build or test that fails leaves nothing pushed).
 5. Uploads the zip to a draft release (no tracker sees a draft), checks GitHub's copy is byte-for-byte the one
    built here (the SHA-256 GitHub reports, which the tracker's updater also checks), and only then publishes it.
@@ -190,6 +192,29 @@ def check_zip(ver):
     print(f"zip: ok ({len(names)} files, version {ver})")
 
 
+DEFENDER = os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "Windows Defender", "MpCmdRun.exe")
+
+
+def virus_scan(path, exe=None, runner=subprocess.run):
+    """(Phase 7 item 8) Windows Defender's own scan of the zip, nothing removed or moved. Returns a line to print;
+    stops the release on a threat, or on an answer it can't read (fail closed: CLAUDE.md, output of Windows programs)."""
+    exe = exe or DEFENDER
+    if not os.path.isfile(exe):
+        if os.environ.get("S2T_NO_AV_SCAN") == "1":
+            return "Defender scan: skipped (S2T_NO_AV_SCAN=1)"
+        sys.exit(f"Windows Defender's scanner isn't at {exe}: scan the zip another way, then set S2T_NO_AV_SCAN=1. "
+                 "Nothing was pushed or published.")
+    r = runner([exe, "-Scan", "-ScanType", "3", "-File", os.path.abspath(path), "-DisableRemediation"],
+               capture_output=True, text=True, errors="replace", timeout=1800)
+    out = (r.stdout or "").replace("\r\n", "\n")
+    if r.returncode == 0 and re.search(r"^Scanning .+ found no threats\.$", out, re.M):
+        return "Defender scan: no threats"
+    found = re.search(r"found (\d+) threats?", out)
+    if found:
+        sys.exit(f"Windows Defender found {found.group(1)} threat(s) in the zip. Nothing was pushed or published.\n{out.strip()}")
+    sys.exit(f"Couldn't read Windows Defender's answer (exit {r.returncode}). Nothing was pushed or published.\n{out.strip()}")
+
+
 def main():
     has_notes = "--notes" in sys.argv and sys.argv.index("--notes") + 1 < len(sys.argv)
     if not has_notes and "--bump" not in sys.argv:
@@ -224,6 +249,7 @@ def main():
     sys.argv = [sys.argv[0]]
     build_portable.main()
     check_zip(ver)
+    print(virus_scan(ZIP))
     for line in near_limits(os.path.getsize(ZIP)):
         print("Warning: " + line)
     with open(ZIP, "rb") as f:

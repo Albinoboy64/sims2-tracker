@@ -12,6 +12,43 @@ import build_portable  # noqa: E402
 import release  # noqa: E402
 
 
+class VirusScanTests(TempCase):
+    """Phase 7 item 8: Windows Defender scans the release zip before anything is pushed, and stops it on a threat or
+    an answer it can't read."""
+    def scan(self, out, code=0):
+        exe = os.path.join(self.tmp, "MpCmdRun.exe")
+        open(exe, "w").close()
+        seen = []
+        def runner(cmd, **k):
+            seen.append(cmd)
+            return unittest.mock.Mock(stdout=out, returncode=code)
+        return lambda: release.virus_scan(os.path.join(self.tmp, "rel.zip"), exe=exe, runner=runner), seen
+
+    def test_clean_zip_passes(self):
+        go, seen = self.scan("Scan starting...\r\nScan finished.\r\nScanning C:\\x\\rel.zip found no threats.\r\n")
+        self.assertEqual(go(), "Defender scan: no threats")
+        self.assertIn("-DisableRemediation", seen[0])
+
+    def test_threat_stops_the_release(self):
+        go, _ = self.scan("Scan starting...\r\nScan finished.\r\nScanning C:\\x\\rel.zip found 1 threats.\r\n", code=2)
+        with self.assertRaises(SystemExit) as e:
+            go()
+        self.assertIn("found 1 threat", str(e.exception))
+
+    def test_an_answer_it_cant_read_stops_it(self):
+        for out, code in (("", 0), ("Scan starting...\r\nCmdTool: Failed with hr = 0x80508023\r\n", 2), ("found no threats.", 0)):
+            go, _ = self.scan(out, code)
+            with self.assertRaises(SystemExit, msg=out):
+                go()
+
+    def test_no_defender_stops_it_unless_told(self):
+        missing = os.path.join(self.tmp, "none", "MpCmdRun.exe")
+        with unittest.mock.patch.dict(os.environ, {"S2T_NO_AV_SCAN": ""}), self.assertRaises(SystemExit):
+            release.virus_scan("x.zip", exe=missing)
+        with unittest.mock.patch.dict(os.environ, {"S2T_NO_AV_SCAN": "1"}):
+            self.assertIn("skipped", release.virus_scan("x.zip", exe=missing))
+
+
 class ZipCheckTests(TempCase):
     def make(self, ver="9.9", drop=None, extra=(), name="rel.zip"):
         path = os.path.join(self.tmp, name)
