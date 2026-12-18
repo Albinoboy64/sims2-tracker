@@ -322,7 +322,8 @@ Fears with the Aspiration points each one pays (a fear's are taken away). The tr
 doesn't say which wants come next: the game picks them from the Sim's situation. Job performance follows the game's own rules: a promotion is possible once it's above 15 and certain from 45
 (with the skills and family friends), demotion is possible below −30, and −60 or lower means being fired. Half the
 Sim's mood is added to it each time they leave for work. Pets are promoted for the commands they're taught: their
-page shows the game's own text naming the next one. Teen and elder part-time jobs have 3 levels, pet jobs 4. A Sim (or pet) who is pregnant shows **Expecting a baby** (or twins),
+page shows the game's own text naming the next one, and the commands each pet knows or is learning, read from the
+save for every pet in the neighbourhood (the same reading Live shows while the game runs). Teen and elder part-time jobs have 3 levels, pet jobs 4. A Sim (or pet) who is pregnant shows **Expecting a baby** (or twins),
 with the father on hover; the history notes when a pregnancy starts and when
 the baby is born. The page also shows the Sim's **biography** from
 Create-a-Sim, **illness** (and when they've just got better), their **hobby
@@ -1485,6 +1486,12 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   Scene clip is drawn frame by frame when you add it, which takes a moment (longer
   on a slow PC), and its working copy uses about 20 MB a minute of the data folder
   until the video is deleted.
+- **More from the save, not shown yet:** the tracker can also read a working Sim's paid days off, a retired
+  Sim's pension, a witch's title ("the Good Witch"), the lifetime benefits a Sim has bought, who is best friends
+  for life (and who will be after a few more Sim hours together), a business owner's perks and reward points, and the
+  game's own names for life states (a vampire with the smoke off, Bigfoot, a pet that ran away). Each comes from the
+  game's own scripts but stays hidden until it has been compared with the game's own panel on the Legacy copy
+  (`sims2data.SAVE_READINGS`).
 - **Whole-body animations fade only between animations:** going back from an
   animation to a still body pose (None) in the bigger view changes straight over, because
   the still poses are drawn without bones. In Studio's Scene, Stop

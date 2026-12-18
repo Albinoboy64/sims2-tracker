@@ -11,6 +11,8 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.14 (18 Dec 2026).
 
+- A pet's page shows the commands it knows and is learning, read from the save for every pet in the neighbourhood, not only the household being played in Live.
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;
@@ -631,6 +633,21 @@ pets.
   Sim up inside the chair is in Studio's Known issues.
 
 ## Waiting on game research
+
+- **Readings from the game's scripts, built 18 Dec and held back** (research r81-r87; `sims2data.SAVE_READINGS`,
+  tests/test_savereadings.py). On: pets' commands (the table Live link 21 reads, already matched in game). Off until
+  a sitting on the Legacy copy compares each with the game's own panel, then switch it on and add a What's new line:
+  - `days_off`: a working Sim's career panel (paid days off; the save keeps hundredths of a day, shown as whole days
+    "and part of another"; check how the game rounds);
+  - `pension`: a retired elder's pension in the game (Mortimer Goth §499 in N001, Luis Aspir §657 in F001);
+  - `witch_title`: a witch's name in the game ("Phoebe Adams the Infallibly Good Witch", E001);
+  - `benefits`: buy one lifetime benefit, save, and check it's listed (no save on this PC has one);
+  - `bff`: a pair who've just become best friends, two Sim days on a lot together, then shown as best friends for life
+    (r84); the "after about N more Sim hours" line against when it happens;
+  - `shop`: a shop's first rank-up (table 1 "Reward Points" 1, r85);
+  - `life_states`: a vampire with the smoke off, Bigfoot, a pet that ran away, if one turns up.
+  Not built: pet habits (no names for their ~50 tokens yet), the business record BNFO (no save with a business), the
+  witch's saved own name (table 7: always the Sim's own name in English).
 
 - **Open for Business takings and pets' learned commands in Live** (7.56 audit; research r64): built in Live link 21
   and off (`live.EXTRA_READS_IN_GAME`, which writes "extra 1" into want.txt). Sitting check, Legacy copy: on an Open

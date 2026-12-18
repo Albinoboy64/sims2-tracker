@@ -4393,7 +4393,7 @@ function searchTextOf(s) {
   const n = data.notes?.[s.guid] || {}, gl = simGoals(s.guid);
   return SEARCH_FIELDS.map(f => s[f] ?? "").concat(Object.values(n), gl.map(g => g.title), notesFor(s.guid).map(x => x.text),
     s.turn_ons || [], s.turn_offs || [], Object.keys(s.badges || {}), Object.keys(s.hobbies || {}), s.learned || [],
-    s.witch_alignment == null ? [] : [witchWord(s.witch_alignment) + " witch"])
+    s.witch_alignment == null ? [] : [witchWord(s.witch_alignment) + " witch"], s.witch_title || [], s.benefits || [])
     .join(" ").toLowerCase();
 }
 function groupsToShow() {
@@ -4949,17 +4949,25 @@ function renderSimPanel() {
     const fold = (title, inner) => inner ? `<details class="fold"><summary>${title}</summary>${inner}</details>` : "";
     const life = group("life", "Life &amp; aims", fact("Aspiration", s.aspiration) + fact("Aspiration level", aspSaveText(s)) + fact("Secondary Aspiration", s.asp2)
           + fact("Aspiration Reward Points", s.asp_points ? s.asp_points.toLocaleString() + " to spend in the Rewards catalog" : "")
-          + happinessHtml(s)
+          + happinessHtml(s) + fact("Benefits bought", (s.benefits || []).join(" · "), true)
+          + fact("Commands", commandsText(s.commands), true)
           + fact("Zodiac", s.zodiac) + fact("Hobby they were born to love", s.hobby) + fact("Hobby club", s.status?.club ? `Member of the ${s.status.club} club` : "")
           + fact("Lifetime Want", s.ltw ? s.ltw + (s.ltw_points ? ` (${aspPts(s.ltw_points)} points)` : "") + (s.perm_platinum ? " · Permanent platinum" : "") : s.perm_platinum ? "Permanent platinum" : "", true)
           + hobbyHtml(s));
-    const work = group("work", "Work &amp; money", fact("Career", career) + fact("Job", s.job) + perfHtml(s) + fact("Family Funds", money(s.funds))
+    const work = group("work", "Work &amp; money", fact("Career", career) + fact("Job", s.job) + perfHtml(s) + fact("Paid days off", daysOffText(s.days_off))
+          + fact("Pension", s.pension ? `${money(s.pension)} a day, paid at 2 pm` : "")
+          + fact("Business perks", (s.shop?.perks || []).join(" · "), true)
+          + fact("Business reward points", s.shop?.points ? `${s.shop.points} to spend on perks` : "") + fact("Family Funds", money(s.funds))
           + fact("Family friends", s.family_friends != null && s.playable ? `${s.family_friends} (careers need these for some promotions)` : "")
           + fact("Talent Badges", Object.entries(s.badges || {}).sort((a, b) => BADGE_RANK[b[1]] - BADGE_RANK[a[1]] || a[0].localeCompare(b[0]))
             .map(([k, v]) => `${k} (${v.toLowerCase()})`).join(" · "), true)) + promoHtml(s);
     const love = group("love", "Love &amp; family", fact("Partner", s.partner) + fact("Attracted to", attractText(s))
           + fact("Legacy", autoValue(s.guid, "role") ? `${autoValue(s.guid, "role")} · generation ${autoValue(s.guid, "generation")}` : "")
-          + fact("Life state", lifeText(s.life))
+          + fact("Life state", lifeText(s.life)) + fact("Witch title", s.witch_title ? `${fullName(s)} ${s.witch_title}` : "")
+          + fact("Ran away", s.ran_away ? "Has run away from home" : "")
+          + fact("Best friends for life", simNames(s.bff), true)
+          + fact("Becoming best friends for life", bffSoonText(s, true), true)
+          + fact("No longer best friends for life soon", bffSoonText(s, false), true)
           + fact("Sunshine", s.sunshine != null ? `${s.sunshine} (a PlantSim's sunshine meter)` : "")
           + fact("Turn-ons", (s.turn_ons || []).join(", ")) + fact("Turn-off", (s.turn_offs || []).join(", "))
           + (partner && babyLine(s, partner) ? fact(`Children with ${esc(partner.first)} (chances)`, babyLine(s, partner), true) : "")
@@ -12351,6 +12359,23 @@ function happinessHtml(s) {
   return `<div class="fact"><b>Lifetime happiness</b><span title="The game's Lifetime Aspiration Meter, from 0 to 30,000"><span class="perf-bar happy-bar"><i style="width:${pct}%"></i></span> ${h.toLocaleString()} of 30,000</span></div>`
     + fact("Aspiration Benefit Points", `${bp}${s.benefits_spent ? ` (${s.benefits_spent} spent)` : ""} · ${next}`);
 }
+/* (18 Dec 2026, research r81-r87) Readings from the game's own scripts, each sent by the reader only once its switch
+   in sims2data.SAVE_READINGS is on: paid days off (hundredths of a day), pension, pets' commands, best friends for
+   life, business perks. */
+function daysOffText(v) {
+  if (!v) return "";
+  const d = Math.floor(v / 100), part = v % 100 ? ", and part of another" : "";
+  return d ? `${d} day${d === 1 ? "" : "s"}${part}` : "Part of a day so far";
+}
+const PET_COMMANDS = ["Come Here", "Play Dead", "Roll Over", "Shake", "Speak", "Stand Up", "Stay", "Use Toilet"];
+function commandsText(c) {   // (as Live says it: learned at 1,000 on the game's scale, learning above 0)
+  const all = PET_COMMANDS.filter(k => c && k in c), done = all.filter(k => c[k] >= 1000);
+  const going = all.filter(k => c[k] > 0 && c[k] < 1000).map(k => `${k} ${Math.round(c[k] / 10)}%`);
+  return [done.length ? "Knows: " + done.join(", ") : "", going.length ? "Learning: " + going.join(", ") : ""].filter(Boolean).join(" · ");
+}
+const simNames = gs => (gs || []).map(simOf).filter(Boolean).map(fullName).join(", ");
+const bffSoonText = (s, adding) => (s.bff_soon || []).filter(x => !!x[2] === adding && simOf(x[0]))
+  .map(([g, h]) => `${fullName(simOf(g))}, after about ${h} more Sim hour${h === 1 ? "" : "s"} on a lot together`).join(" · ");
 function wantsHtml(s) {
   if (!s.wants?.length && !s.fears?.length) return "";
   const chip = (w, i, fear) => {

@@ -81,6 +81,125 @@ O_INFLUENCE = 0x170     # University influence (entry 0xB2, used by the game's "
 # Change Reputation" routine changes. In the saves only Belladonna Cove (Apartment Life's own
 # neighborhood) has any, from -50 to 100; the other neighborhoods are all 0 apart from 3 townies.
 O_REPUTATION = 0x1D4
+# Readings from the game's own scripts and text lists (research r81-r87, 18 Dec 2026). Each is held back by its
+# switch here until a sitting has compared it with the game's own panel; with a switch off the reader gives exactly
+# what it gave before (tests/test_savereadings.py).
+SAVE_READINGS = {"days_off": False, "pension": False, "witch_title": False, "benefits": False, "bff": False,
+                 "pet_commands": True, "shop": False, "life_states": False}
+# (pet_commands is on: Live link 21 reads the same table, and the 18 Dec sitting matched it with a pet's panel.)
+# Paid days off (person data 69, the game's "PTO", a Seasons field), in hundredths of a day: "CT - Use PTO" takes 100
+# for a day used, "Sub - Accumulate PTO" adds a little each working day (more with Life of Luxury), and a new job,
+# quitting or a Secret Society job set it to 0 (r87). 1300 = 13 days.
+O_PTO = 0x96
+# Pension (person data 123): Simoleons a day, worked out once on retiring and paid at 2 pm each day to every Sim of
+# the playing household who has one (the Inheritance controller's "Sub - Handle Pensions", r87).
+O_PENSION = 0x102
+# A witch's title (person data 230, "Title - Post Name"): 1 + (1 for a male) + an even step by good or evil, set by
+# the witch controller's "Update - Rename" and cleared on leaving witchcraft (r87). The words are the game's own
+# text list 0x04D2 "Witch Names", entries 14-27 for titles 1-14, after the Sim's own name.
+O_TITLE = 0x1D8
+WITCH_TITLES = tuple("the %s %s" % (step, kind) if step else "the " + kind
+                     for step in ("Atrociously Evil", "Evil", "Mean", "", "Nice", "Good", "Infallibly Good")
+                     for kind in ("Witch", "Warlock"))
+# Bought lifetime benefits (Free Time): "LTA_Superpowers - UnlockSuperpower" keeps them in a token in the Sim's own
+# inventory; benefit n is bit n mod 16 of value 1 + n // 16 (r86, r87). The names are the game's own, the "LTA
+# Superpowers" controller's text list 0x95, entry n for benefit n (its own routines pass these numbers).
+TOKEN_BENEFITS = 0x33E3E1C0
+BENEFITS = ("Hospitality", "Slower Need Decay - Bladder and Energy", "3-Way Calling", "Fast Friends",
+            "Massive Attraction", "Slower Need Decay - Hygiene and Energy", "Local Legend", "Smooth Talk",
+            "Skilled Negotiator", "Slower Need Decay - Fun and Comfort", "Financial Advice for Cash", "Investing",
+            "Slower Need Decay - Social and Fun", "Impart Knowledge", "Eureka!", "Summon Aliens", "Fast Metabolism",
+            "Slower Need Decay - Bladder and Energy", "Write Restaurant Guide", "Rowdy Folk Song",
+            "Grandma's Comfort Soup", "Slower Need Decay - Fun and Comfort", "Plead With The Social Worker",
+            "Super Fertility", "Bottomless Stomach", "Slower Need Decay - Bladder", "Paint Grilled Cheese",
+            "Conjure Grilled Cheese", "Slower Need Decay - Social and Comfort", "Slower Need Decay - Bladder and Hygiene",
+            "Slower Need Decay - Fun and Hunger", "Slower Need Decay - Energy", "Life of Luxury", "Business Instinct",
+            "Friends in High Places", "Plead For Job")
+# Neighbour data tables (record 0x3053CF74, one per Sim, instance = the Sim's record number; written by the game's
+# cTSDataTables). The table numbers are the game's own gNeighborDataTableID (r81, r84, r85); every one of the 1,517
+# records on this PC reads to its last byte with neighbor_tables below.
+T_NEIGHBOR_DATA = 0x3053CF74
+DATA_TABLES = {1: "Business Rewards", 2: "Tokens", 3: "Learned Behaviors", 4: "Lycanthropy Saved Traits",
+               5: "Best Friends Forever List", 6: "ModularSynthSong", 7: "WitchNames"}
+# Pets' commands in table 3, by the command token's GUID (r64). A level runs from -1000 to 1000: the game writes 1000
+# for a learned command, and a command with no entry counts as 0 (r85).
+PET_COMMANDS = {0xD13821E5: "Come Here", 0x51359064: "Play Dead", 0xB1A6F168: "Roll Over", 0xF12C5FAC: "Shake",
+                0x31343E41: "Speak", 0x71A6F11E: "Stand Up", 0xB1466F75: "Stay", 0x71AF087E: "Use Toilet"}
+
+
+def neighbor_tables(d):
+    """{table number: {key: value}} from one neighbour data record. A value is a float, an int, text or a nested
+    table. Raises ValueError for anything that doesn't read to the record's last byte."""
+    def u32(o):
+        if o + 4 > len(d):
+            raise ValueError("cut short")
+        return struct.unpack_from("<I", d, o)[0]
+
+    def value(o, depth):
+        if o >= len(d):
+            raise ValueError("cut short")
+        tag, o = d[o], o + 1
+        if tag == 0:
+            u32(o)
+            return struct.unpack_from("<f", d, o)[0], o + 4
+        if tag == 1:
+            u32(o)
+            return struct.unpack_from("<i", d, o)[0], o + 4
+        if tag in (2, 3):
+            return u32(o), o + 4
+        if tag == 4:
+            n = u32(o)
+            if o + 4 + n > len(d):
+                raise ValueError("cut short")
+            return d[o + 4:o + 4 + n].decode("latin-1"), o + 4 + n
+        if tag == 5 and depth < 8:
+            return table(o, depth + 1)
+        raise ValueError("unknown value kind")
+
+    def table(o, depth):
+        n = u32(o)
+        if n > len(d) // 2:
+            raise ValueError("bad count")
+        o += 4
+        out = {}
+        for _ in range(n):
+            k, o = value(o, depth)
+            if isinstance(k, dict):
+                raise ValueError("a table as a key")
+            out[k], o = value(o, depth)
+        return out, o
+
+    if u32(0) != 1:
+        raise ValueError("not version 1")
+    count, o, out = u32(4), 8, {}
+    if count > 64:
+        raise ValueError("bad count")
+    for _ in range(count):
+        n = u32(o + 4)
+        tid = struct.unpack_from("<i", d, o)[0]
+        o += 8 + n
+        if o > len(d):
+            raise ValueError("cut short")
+        out[tid], o = table(o, 0)
+    if o != len(d):
+        raise ValueError("bytes left over")
+    return out
+
+
+def bought_benefits(values):
+    """The lifetime benefits a Sim has bought, by the game's names, from the benefits token's values."""
+    return [name for n, name in enumerate(BENEFITS)
+            if len(values) > 1 + n // 16 and values[1 + n // 16] & (1 << (n % 16))]
+
+
+def pet_commands(table):
+    """{command: level -1000 to 1000} from a pet's Learned Behaviors table, for the commands it has an entry for."""
+    out = {}
+    for key, level in table.items():
+        name = PET_COMMANDS.get(int(key) & 0xFFFFFFFF) if isinstance(key, (int, float)) else None
+        if name and isinstance(level, (int, float)):
+            out[name] = max(-1000, min(1000, int(level)))
+    return out
 # The personality a Sim was born with (what the game passes on to their children), in the same 0-1000 scale.
 # The order (neat, nice, active, outgoing, playful) is the game's; it equals the current personality for most
 # Sims (358 of 468 in Riverblossom Hills), as nobody changes it but Create-a-Sim and the Re-Nu-You potion.
@@ -160,6 +279,17 @@ def _extra_fields(d, ver, career_guid, fam):
         out["sunshine"] = min(_u16(d, O_SUNSHINE), 100)
     if career_guid and stage in ("Teen", "Young Adult", "Adult", "Elder"):
         out["performance"] = max(-100, min(100, _s16(d, O_JOB_PERF)))
+        if SAVE_READINGS["days_off"] and ver >= 0x2C and 0 < _s16(d, O_PTO) <= 36500:
+            out["days_off"] = _s16(d, O_PTO)   # hundredths of a day
+    elif (SAVE_READINGS["pension"] and stage == "Elder" and _u32(d, O_RETIRED_CAREER)
+          and 0 < _s16(d, O_PENSION) <= 30000):
+        out["pension"] = _s16(d, O_PENSION)
+    end = GUID_OFFSET.get(ver)
+    if (SAVE_READINGS["witch_title"] and ver >= 0x36 and _u16(d, O_LIFE) & 0x400 and len(d) >= O_TITLE + 2
+            and (end is None or end >= O_TITLE + 2) and 1 <= _u16(d, O_TITLE) <= len(WITCH_TITLES)):
+        out["witch_title"] = WITCH_TITLES[_u16(d, O_TITLE) - 1]
+    if SAVE_READINGS["life_states"] and _u16(d, O_LIFE) & PET_RAN_AWAY and species(d, ver):
+        out["ran_away"] = 1
     if stage == "Young Adult":
         major = MAJORS.get("%08x" % _u32(d, O_MAJOR), "")
         sem = _u16(d, O_SEMESTER)
@@ -325,6 +455,12 @@ O_SPECIES = 0x180
 # gave the PlantSim value; no such Sim was in the saves, and no other Sim had those bits.
 O_LIFE = 0xB4
 LIFE_FLAGS = ((0x400, "Witch"), (0x100, "PlantSim"), (0x20, "Werewolf"), (0x0C, "Vampire"), (0x01, "Zombie"))
+# (r86, 18 Dec 2026) The game's own names for these bits ("PersonData Flags 1" in its Lua): 0x4 is "Vampire" and 0x8
+# only "Vampire Smoke On", so a vampire with the smoke off has 0x4 alone; 0x200 is "Is Bigfoot"; 0x80 "Pet - Is
+# Runaway" (read as ran_away). Used once SAVE_READINGS["life_states"] is on.
+LIFE_FLAGS_GAME = ((0x400, "Witch"), (0x200, "Bigfoot"), (0x100, "PlantSim"), (0x20, "Werewolf"), (0x04, "Vampire"),
+                   (0x01, "Zombie"))
+PET_RAN_AWAY = 0x80
 
 
 def life_states(d):
@@ -332,7 +468,7 @@ def life_states(d):
     on its own isn't half a vampire. The 4 vampires in the save copies (Downtown's counts and contessas) all have 0xC
     (Part 6, item 10). The game's "permanent platinum" is 0x2 (PERM_PLATINUM: its flag 2 counts from 1)."""
     v = _u16(d, O_LIFE)
-    return [name for bit, name in LIFE_FLAGS if v & bit == bit]
+    return [name for bit, name in (LIFE_FLAGS_GAME if SAVE_READINGS["life_states"] else LIFE_FLAGS) if v & bit == bit]
 SPECIES = {1: "Large dog", 2: "Small dog", 3: "Cat"}
 PET_GROUPS = {"Stray pet", "Pet up for adoption", "Pet for sale"}
 
@@ -1553,6 +1689,10 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
                     sims[g]["learned"] = learned
                 if align is not None:
                     sims[g]["witch_alignment"] = align
+                if SAVE_READINGS["benefits"]:
+                    bought = next((bought_benefits(vals) for tg, vals in tokens if tg == TOKEN_BENEFITS), [])
+                    if bought:
+                        sims[g]["benefits"] = bought
                 # Memories (in the order the game keeps them) and who each was with; checked on
                 # Belladonna Cove: "Very First Kiss" with the Sim GUID in values 5 and 6.
                 mems, told = [], []
@@ -1627,6 +1767,7 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
     # Partner: strongest romantic tie (married > engaged > going steady)
     rank = {}
     rels = []
+    bff = {}   # guid -> the Sims they're best friends for life with
     for e in p.of_type(T_SREL):
         a, b = e[2] >> 16, e[2] & 0xFFFF
         ga, gb = inst_to_guid.get(a), inst_to_guid.get(b)
@@ -1636,6 +1777,10 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
         if d is None or len(d) < 16:
             continue
         flags = _u32(d, 12) & 0xFFFF
+        # Best friends for life (Free Time): bit 0 of relationship value 9, the game's RelVars.Flags2 with
+        # RelFlags2.BFF = 1 (its Relationships Lua; r84). Separate from the best-friend flag in value 1.
+        if SAVE_READINGS["bff"] and len(d) >= 48 and _u32(d, 4) > 9 and _u32(d, 44) & 1 and not sims[gb]["dead"]:
+            bff.setdefault(ga, []).append("%08x" % gb)
         if len(d) >= 20 and (sims[ga]["playable"] or sims[gb]["playable"]):
             daily, life = struct.unpack_from("<i", d, 8)[0], struct.unpack_from("<i", d, 16)[0]
             n = min(_u32(d, 4), (len(d) - 8) // 4)
@@ -1657,6 +1802,44 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
     for g, (r, label, other) in rank.items():
         o = sims[other]
         sims[g]["partner"] = f"{o['first']} {o['last']}".strip() + ("" if label == "Married" else f" ({label})")
+    for g, others in bff.items():
+        sims[g]["bff"] = sorted(set(others))
+
+    # Neighbour data tables (r81, r84, r85): pets' commands (3), business perks and reward points (1), and pairs on
+    # their way to becoming, or stopping being, best friends for life (5).
+    if SAVE_READINGS["pet_commands"] or SAVE_READINGS["shop"] or SAVE_READINGS["bff"]:
+        try:
+            for e in p.of_type(T_NEIGHBOR_DATA):
+                g = inst_to_guid.get(e[2])
+                d = safe_data(e) if g in sims else None
+                if d is None:
+                    continue
+                try:
+                    tables = neighbor_tables(d)
+                except (ValueError, struct.error):
+                    skipped[0] += 1
+                    continue
+                s = sims[g]
+                if SAVE_READINGS["pet_commands"] and s["species"] and pet_commands(tables.get(3, {})):
+                    s["commands"] = pet_commands(tables[3])
+                shop = tables.get(1, {})
+                if SAVE_READINGS["shop"] and shop:
+                    points = shop.get("Reward Points", 0)
+                    perks = [k for k, v in shop.items() if isinstance(k, str) and k != "Reward Points" and v is not None
+                             and not isinstance(v, (dict, str)) and v]
+                    if perks or (isinstance(points, (int, float)) and points > 0):
+                        s["shop"] = {"points": int(points) if isinstance(points, (int, float)) else 0, "perks": perks}
+                soon = []
+                for key, entry in (tables.get(5, {}).items() if SAVE_READINGS["bff"] else ()):
+                    og = inst_to_guid.get(int(key)) if isinstance(key, (int, float)) else None
+                    if og in sims and og != g and isinstance(entry, dict) and isinstance(entry.get(2), (int, float)):
+                        adding = entry.get(1) == 1
+                        if adding != ("%08x" % og in s.get("bff", [])):
+                            soon.append(["%08x" % og, max(0, int(entry[2])), 1 if adding else 0])
+                if soon:
+                    s["bff_soon"] = sorted(soon)
+        except Exception:  # noqa: BLE001 - optional details: never break the rest, but say they're missing
+            unread["sections"].append("pets' commands and business perks")
 
     # When each household's lot was last saved by the game (i.e. last played).
     lots_dir = os.path.join(hood_dir, "Lots")
