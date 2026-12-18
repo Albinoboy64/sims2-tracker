@@ -41,12 +41,13 @@ def rec(t, cls, body, version=1):
 def built_template(w=40, h=30, bumps=()):
     """A made-up template with the records stage 2b builds on (studio/lotwalls.py), at one level as the game's are:
     tile arrays with the street's pavement on x 0-9, empty wall graphs, layers and wall patterns, the floors map with
-    the pavement. bumps: corners raised 0.25 m."""
+    the pavement. bumps: corners raised 0.25 m, or {corner: height}."""
     from studio import lotwalls as lw
     n = w * h
     arr = lambda i, cells, levels=1, ww=w, hh=h: (lw.T_ARRAY, G, i, 0, rec(lw.T_ARRAY, b"c3DArray", struct.pack("<3i", ww, hh, levels) + b"".join(cells)))
     floors = [struct.pack("<4H", 1, 1, 1, 1) if x in (0, 9) else bytes(8) for x in range(w) for y in range(h)]
-    heights = [struct.pack("<f", 0.25 if (x, y) in bumps else 0.0) for x in range(w + 1) for y in range(h + 1)]
+    up = bumps if isinstance(bumps, dict) else dict.fromkeys(bumps, 0.25)
+    heights = [struct.pack("<f", up.get((x, y), 0.0)) for x in range(w + 1) for y in range(h + 1)]
     objects = [struct.pack("<II", 1, 7) if k == 5 else bytes(4) for k in range(n)]
     graph = lambda i: (lw.T_GRAPH, G, i, 0, rec(lw.T_GRAPH, b"cWallGraph", struct.pack("<6i", 0, 0, 0, 32, 32, 1) + struct.pack("<5i", 0, 0, 0, 1, 0) + struct.pack("<i", 0), 2))
     smap = lambda i, rows: (lw.T_SMAP, G, i, 0, rec(lw.T_SMAP, b"cStringMap", struct.pack("<I", len(rows)) + b"".join(bytes([len(nm)]) + nm + struct.pack("<HI", k, c) for nm, k, c in rows)))
@@ -464,6 +465,58 @@ class LotRoom(unittest.TestCase):
         self.assertFalse(cc_check.check_lot(w.package_bytes(with_flag), self.parts).ok)    # (a house flag with nothing built)
         del d
 
+
+
+class LotLevelled(unittest.TestCase):
+    """(18 Dec 2026) The game's home templates have gently uneven ground; the writer levels it under building as Build
+    mode does (r33: walls and floors always stand on level corners; r68: up to 5 steps of 0.1875 m)."""
+    def setUp(self):
+        from studio import lotwalls
+        self.lw = lotwalls
+
+    def test_each_group_goes_to_its_highest_corner(self):
+        lw = self.lw
+        w, h = 4, 3
+        z = [0.0] * ((w + 1) * (h + 1))
+        z[1 * 4 + 1], z[2 * 4 + 1] = 0.375, -0.1875
+        cells = [struct.pack("<f", v) for v in z]
+        out = [struct.unpack("<f", c)[0] for c in lw.level_ground(cells, w, h, {(1, 1), (2, 1), (1, 2), (2, 2), (4, 3)})]
+        self.assertEqual([out[x * 4 + y] for x, y in ((1, 1), (2, 1), (1, 2), (2, 2))], [0.375] * 4)
+        self.assertEqual(out[4 * 4 + 3], 0.0)                           # (a group of its own keeps its height)
+        self.assertEqual(out[0], 0.0)                                   # (ground not built on is left alone)
+        z[2 * 4 + 2] = 0.375 - 1.125                                    # (6 steps: too steep, as the game says past 5)
+        with self.assertRaises(lots.LotError):
+            lw.level_ground([struct.pack("<f", v) for v in z], w, h, {(1, 1), (2, 1), (1, 2), (2, 2)})
+        self.assertEqual(lw.STEEP, 5 * 0.1875)
+
+    def test_a_room_on_bumpy_ground_is_levelled_and_the_storey_follows(self):
+        lw = self.lw
+        parts = built_template(bumps={(20, 15)})
+        walls, floors = two_rooms()
+        bumpy = walls + [((19, 15), (20, 15), "2cd905d3", "2cd905d3")]
+        lot = lw.built_lot(parts, "Levelled", "", bumpy, floors, level=True)
+        res = {(r[0], r[2]): r[4] for r in lot["resources"]}
+        a = lw.read_array(res[(lw.T_ARRAY, 1)])
+        z = [struct.unpack("<f", c)[0] for c in a["cells"]]
+        self.assertEqual((z[19 * 31 + 15], z[20 * 31 + 15]), (0.25, 0.25))   # (the wall's two ends level, at the bump)
+        n = 41 * 31
+        self.assertEqual(z[12 * 31 + 12], 0.25)                         # (joined to it by the rooms' walls: one height)
+        self.assertEqual((z[n + 19 * 31 + 15], z[n + 30 * 31 + 25]), (3.25, 3.0))   # (the level above: + 3 m over each)
+        self.assertEqual(z[30 * 31 + 25], 0.0)
+        src = {(r[0], r[1], r[2], r[3]): r[4] for r in parts}
+        t = lw.read_array(src[[k for k in src if k[0] == lw.T_ARRAY and k[2] == 1][0]])
+        lw.grow(t, 1)
+        lw._check_levelled(a, t)                                        # (as written: passes)
+        for k, v in ((19 * 31 + 15, 0.0), (19 * 31 + 15, 0.25 - 0.5), (1 * 31 + 1, 0.25)):   # (lowered; outside the area)
+            bad = dict(a, cells=list(a["cells"]))
+            bad["cells"][k] = struct.pack("<f", v)
+            if k == 19 * 31 + 15 and v == 0.0:
+                bad["cells"][n + k] = struct.pack("<f", 3.0)
+                bad["cells"][20 * 31 + 15] = struct.pack("<f", -0.5)
+            with self.assertRaises(lw.Bad):
+                lw._check_levelled(bad, t)
+        flat = lw.built_lot(parts, "Levelled", "", walls, floors, level=True)   # (nothing over the bump: as without)
+        self.assertEqual(sorted(flat["resources"]), sorted(lw.built_lot(parts, "Levelled", "", walls, floors)["resources"]))
 
 
 class LotBuilt(unittest.TestCase):

@@ -4905,14 +4905,26 @@ class StudioRoutes(TempCase):
                 mock.patch.object(studio, "_game_running", lambda: False), mock.patch.object(studio, "_lot_coverings", lambda install: cov):
             ask = {"hood": "x", "kind": "community", "width": 40, "depth": 30, "name": "Two rooms", "description": ""}
             got = self.req("POST", "/api/studio/lots/preview", ask)[1]
-            self.assertEqual(sorted(got["ground"]), [[19, 14], [19, 15], [20, 14], [20, 15]])   # (the four tiles round the bump)
+            self.assertEqual(got["ground"], [])   # (18 Dec: a gentle bump is levelled under what's built, never dark)
+            self.assertEqual(sorted(studio._lot_uneven(studio._lot_parts(os.path.join(folder, "CommunityLotTemplate40x30.package")), 40, 30)),
+                             [[19, 14], [19, 15], [20, 14], [20, 15]])   # (the four tiles round it)
             got = self.req("POST", "/api/studio/lots/preview", dict(ask, plan=plan))[1]
-            self.assertEqual(got["rooms"], 2, got)
+            self.assertEqual([got["rooms"], got["uneven"]], [2, False], got)
             got = self.req("POST", "/api/studio/lots/check", dict(ask, plan=plan))[1]
             self.assertTrue(got["ok"], got)
             self.assertEqual(got["kinds"]["BUILT"], 21)
+            # (18 Dec: on the bump, levelled as Build mode levels it, for the plan, its view and Check; into the game
+            # only once levelling has passed its sitting, LEVEL_GROUND_IN_GAME. Before, all of it was refused)
             on_bump = dict(plan, floors=plan["floors"] + [[19, 15, "8d5b8978"]])
-            self.assertIn("on sloping ground", self.req("POST", "/api/studio/lots/check", dict(ask, plan=on_bump))[1]["error"])
+            got = self.req("POST", "/api/studio/lots/check", dict(ask, plan=on_bump))[1]
+            self.assertTrue(got["ok"], got)
+            self.assertTrue(self.req("POST", "/api/studio/lots/preview", dict(ask, plan=on_bump))[1]["uneven"])
+            for route in ("put", "sims2pack"):
+                self.assertIn("on sloping ground go in the game only after", self.req("POST", "/api/studio/lots/" + route, dict(ask, plan=on_bump))[1]["error"])
+            with mock.patch.object(studio, "LEVEL_GROUND_IN_GAME", True):
+                self.assertIn("token", self.req("POST", "/api/studio/lots/sims2pack", dict(ask, plan=on_bump))[1])
+            steep = tl.built_template(bumps={(20, 15): 1.0})   # (more than lotwalls.STEEP: dark, and refused)
+            self.assertEqual(sorted(studio._lot_ground(steep, 40, 30)), [[19, 14], [19, 15], [20, 14], [20, 15]])
             nope = dict(plan, walls=plan["walls"][:-1] + [plan["walls"][-1][:5] + ["2cc64251"]])
             self.assertIn("isn't in your game's catalogue", self.req("POST", "/api/studio/lots/check", dict(ask, plan=nope))[1]["error"])
             twice = dict(plan, floors=plan["floors"] + [plan["floors"][0][:2] + ["acc12d01"]])
@@ -4943,7 +4955,7 @@ class StudioRoutes(TempCase):
             self.assertIn("that roof isn't in your game's catalogue",
                           self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(roofed, roof="0cdcc04a")))[1]["error"])
             self.assertTrue(self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(roofed, roof="")))[1]["ok"])   # (the game's own)
-            self.assertIn("on sloping ground", self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(roofed, roofs=[[18, 13, 21, 16, "gable"]])))[1]["error"])
+            self.assertTrue(self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(roofed, roofs=[[18, 13, 21, 16, "gable"]])))[1]["ok"])   # (over the bump, levelled)
             self.assertIn("a roof has to cover whole tiles", self.req("POST", "/api/studio/lots/check", dict(ask, plan=dict(roofed, roofs=[[12, 11, 12, 17, "gable"]])))[1]["error"])
             for bad in (dict(roofed, roofs=[[12, 11, 16, 17, "mansard"]]), dict(roofed, roofs=[[12, 11, 16, 17]]), dict(roofed, roof="0CDCC049"),
                         dict(roofed, roofs=[[12, 11, 16.5, 17, "gable"]]), {k: v for k, v in roofed.items() if k != "roof"},
@@ -5004,8 +5016,8 @@ class StudioRoutes(TempCase):
             seen["floors"] = (studio.lot_tiles(p)[0], bounds, place(25, 15, lv[3][lv[0] * lv[1]]))
             return [{"mesh": {"floor": 1}, "tex": "f"}]
 
-        def wall_parts(pl, p, lv, place, turn):
-            seen["walls"] = len(studio._wall_layer(p) or [])
+        def wall_parts(pl, p, lv, place, turn, openings=(), roofs=()):
+            seen["walls"], seen["roofs"] = len(studio._wall_layer(p) or []), roofs
             return [{"mesh": {"wall": 1}, "tex": "w"}], []
         ask = {"hood": "x", "kind": "community", "width": 40, "depth": 30, "name": "Two rooms", "description": "", "plan": plan}
         with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, install, made)), \
@@ -5016,7 +5028,7 @@ class StudioRoutes(TempCase):
             self.assertEqual((got["room"], got["lot"]["w"], got["lot"]["d"]), (True, 40, 30), got)
             kinds = [p["tex"] for p in got["body"]["parts"]]
             self.assertEqual(kinds, ["lm-lawn", "f", "w"])
-            self.assertEqual(seen["walls"], 26)                       # (the plan's walls, as the wall reader finds them)
+            self.assertEqual([seen["walls"], seen["roofs"]], [26, []])   # (the plan's walls, as the wall reader finds them; no roofs to cut them)
             self.assertEqual(seen["floors"][1], (0, 40, 0, 30))
             self.assertEqual(seen["floors"][2], (0.0, 0.0, 0.0))       # (the lot's middle: the scene's)
             self.assertEqual(planner.pngs["lm-lawn"][:3], (4, 4, 0))
@@ -5094,6 +5106,19 @@ class StudioRoutes(TempCase):
         self.assertAlmostEqual(max(p[2] for p in hipped["t-slate"][2]), 4.775, places=5)
         tall = drawn([((12, 11), (16, 17), "tall")])
         self.assertAlmostEqual(max(p[2] for p in tall["t-slate"][2]), 6.275, places=5)   # (its ridge across the short way: half of 6 up)
+        # (18 Dec) in the Lot maker's view the gable ends are left to the attic walls the writer puts under them, cut to
+        # the roof by lot_wall_parts as Scene cuts a placed lot's: before, those walls stood a whole storey up through it
+        lot = lotwalls.built_lot(tl.built_template(), "Roofed", "", walls, floors, [((12, 11), (16, 17), "gable")], 0x0CDCC049)
+        p = Package("roofed", dbpf_write.package_bytes(lot["resources"]))
+        tris = []
+        with mock.patch.object(studio, "roof_patterns", return_value={0x0CDCC049: "slate"}), \
+                mock.patch.object(studio, "_roof_tex", side_effect=lambda pl, n: "t-" + n):
+            parts = studio.lot_view_roofs(Planner(), p, studio.lot_levels(p), lambda X, Y, Z: (X, Y, Z), tris)
+        self.assertEqual([pt["tex"] for pt in parts], ["t-slate"])
+        self.assertEqual(len(tris), 4)
+        roof_at = studio._roof_over(tris)
+        self.assertAlmostEqual(roof_at(14.0, 11.0, 3.0), 5.275, places=5)    # (over the gable end's middle: the ridge)
+        self.assertAlmostEqual(roof_at(12.0, 11.0, 3.0), 3.275, places=5)    # (over its corner: where the roof meets the wall)
         upper = drawn([((12, 11), (16, 17), "gable", 1)])
         self.assertAlmostEqual(max(p[2] for p in upper["t-slate"][2]), 8.275, places=5)   # (on top of the storey above: 6 m, then 2.275)
 

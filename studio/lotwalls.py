@@ -59,6 +59,8 @@ WALLS_MAP, FLOORS_MAP = 0xD, 0xE
 ARRAYS = (0, 1, 3, 9, 0xA, 0xB, 0xC, 0x14, 0x15)
 WALL_TYPE = 1
 STOREY = 3.0                      # metres between levels (array 1)
+STEEP = 0.9375                    # (r68: the game's maxTerrainGrade, 5 of its 0.1875 m steps; ground that rises more
+                                  # than this under one piece of building is too steep to level)
 # Tiles kept clear of walls and floors (r25: in the game's own 192 lots with walls, no wall comes closer than 2 tiles
 # to a side or the back, or than 11 to the street edge, which is the 10-tile street and one more). The street is the
 # lot's x 0 to 9 (Sitting 1 showed it is where the tracker put it).
@@ -362,6 +364,33 @@ def flat_spot(heights, w, h, rw, rd):
 
 # ---------------------------------------------------------------- the lot
 
+def level_ground(cells, w, h, corners):
+    """(r33, r68) The ground levelled under building, as Build mode does: corners is the set of (x, y) corners walls,
+    floors and roofs stand on; each joined group of them is set to its highest corner (nothing buried), so every wall
+    and floor sits on level ground and the tiles round it slope to meet it. cells: level 0 of array 1 as packed
+    floats, x-major over the (w + 1) x (h + 1) corners (the lot's w x h tiles); returns the new list. Raises LotError
+    where a group's ground rises more than STEEP."""
+    z = [struct.unpack("<f", c)[0] for c in cells[:(w + 1) * (h + 1)]]
+    out, left = list(cells), {c for c in corners if 0 <= c[0] <= w and 0 <= c[1] <= h}
+    while left:
+        group, todo = set(), [left.pop()]
+        while todo:
+            x, y = todo.pop()
+            group.add((x, y))
+            for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if n in left:
+                    left.discard(n)
+                    todo.append(n)
+        hs = [z[x * (h + 1) + y] for x, y in group]
+        if max(hs) - min(hs) > STEEP + 1e-6:
+            raise lots.LotError("the ground under some of it rises more than about a metre, too steep to level. "
+                                "Build on a flatter part of the lot")
+        top = struct.pack("<f", max(hs))
+        for x, y in group:
+            out[x * (h + 1) + y] = top
+    return out
+
+
 def grow(a, inst):
     """One more level of a template array (see the module's notes), over the levels it has: the template's one, or
     (an upper storey) the ceiling grown before."""
@@ -405,13 +434,14 @@ def walled_lot(parts, name, description, room, wall, floor):
     return lot
 
 
-def built_lot(parts, name, description, walls, floors, roofs=(), roof=0):
+def built_lot(parts, name, description, walls, floors, roofs=(), roof=0, level=False):
     """A bin lot with walls and floors: lots.empty_lot's parts, then walls [((xa, ya), (xb, yb), the covering on its
     right, on its left[, storey])] (unit lengths on whole tiles, GUIDs) and floors {(x, y[, storey]): GUID}, all inside
     safe_area, and (stage 3b) roofs [((xa, ya), (xb, yb), shape[, storey])] over rectangles of whole tiles in it, on
     top of that storey, in covering roof (its catalogue GUID as a number, or 0 for the game's default). Storey 0 is
     the ground (the default), 1 the one above it. Rooms are filled in from the walls; the lot's "rooms" says how many.
-    Raises LotError."""
+    level: the ground under them levelled first (level_ground), for templates whose ground isn't flat. Raises
+    LotError."""
     lot = lots.empty_lot(parts, name, description)
     res = {r[:4]: r[4] for r in lot["resources"]}
     keys = {k[:3]: k for k in res}
@@ -464,6 +494,11 @@ def built_lot(parts, name, description, walls, floors, roofs=(), roof=0):
             raise lots.LotError("the tracker doesn't know that roof")
     if type(roof) is not int or not 0 <= roof <= 0xFFFFFFFF:
         raise lots.LotError("the tracker doesn't know that roof covering")
+    if level:   # (before growing, so the levels above follow the levelled ground)
+        used = {c for (a, b, _, _, _) in walls for c in (a, b)} | {(x + i, y + j) for (x, y, _) in floors for i in (0, 1) for j in (0, 1)} \
+            | {(x, y) for (a, b, _, _) in roofs for x in range(min(a[0], b[0]), max(a[0], b[0]) + 1) for y in range(min(a[1], b[1]), max(a[1], b[1]) + 1)}
+        z = arrays[1]
+        z["cells"] = level_ground(z["cells"], w_, h_, used) + z["cells"][(w_ + 1) * (h_ + 1):]
     for i, a in arrays.items():
         for _ in range(storeys):
             grow(a, i)
@@ -595,6 +630,24 @@ def built_lot(parts, name, description, walls, floors, roofs=(), roof=0):
 
 # ---------------------------------------------------------------- the check (cc_check.check_lot, for a lot with walls)
 
+def _check_levelled(a, b):
+    """(level_ground) Raises Bad unless heights a differ from the template's grown heights b only by ground raised, by
+    STEEP at most, inside the safe area, with every level above it STOREY higher again."""
+    W, H, n = a["w"], a["h"], a["w"] * a["h"]
+    za = [struct.unpack("<f", c)[0] for c in a["cells"]]
+    zb = [struct.unpack("<f", c)[0] for c in b["cells"]]
+    area = safe_area(W - 1, H - 1)
+    for k in range(n):
+        if za[k] == zb[k]:
+            if any(za[k + n * l] != zb[k + n * l] for l in range(1, a["levels"])):
+                raise Bad("a tile array the tracker doesn't build on has changed")
+            continue
+        x, y = divmod(k, H)
+        if not area or not (area[0] <= x <= area[2] and area[1] <= y <= area[3]) or not 0 < za[k] - zb[k] <= STEEP + 1e-6 \
+                or any(za[k + n * l] != struct.unpack("<f", struct.pack("<f", za[k] + STOREY * l))[0] for l in range(1, a["levels"])):
+            raise Bad("the ground isn't levelled as the tracker levels it")
+
+
 def check_built(got, src):
     """Raises Bad unless the changed records (got, {key: bytes}) are a template's (src) records grown as grow() does,
     with whole-tile type-1 walls on level 0 in the safe area, rooms that agree with the walls in all three maps, and
@@ -617,7 +670,9 @@ def check_built(got, src):
             grow(b, i)
         if (a["w"], a["h"], a["levels"], a["frame"]) != (b["w"], b["h"], b["levels"], b["frame"]):
             raise Bad("a tile array isn't the template's grown by a storey and its ceiling")
-        if i in (1, 3, 0xC, 0x14, 0x15) and a["cells"] != b["cells"]:
+        if i == 1 and a["cells"] != b["cells"]:
+            _check_levelled(a, b)
+        elif i in (3, 0xC, 0x14, 0x15) and a["cells"] != b["cells"]:
             raise Bad("a tile array the tracker doesn't build on has changed")
         n = a["w"] * a["h"]
         if i in (0, 9, 0xA, 0xB) and (a["cells"][n * storeys:] != b["cells"][n * storeys:]):

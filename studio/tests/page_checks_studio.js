@@ -1559,7 +1559,7 @@
       drag([11.5, 15.5], [12.5, 16.5]);
       eq([S.roofs.length, S.roofs[1][4], StudioLots.planOut().roof], [2, "hipped", "0cdcc049"], "a second roof, hipped, in the chosen covering");
       drag([0.5, 3.5], [2.5, 5.5]);
-      ok(/flat ground at least 2 tiles from the sides/.test(q("#lmPlanNote").textContent) && S.roofs.length === 2, "no roof outside the clear part");
+      ok(/ground that isn.t too steep, at least 2 tiles from the sides/.test(q("#lmPlanNote").textContent) && S.roofs.length === 2, "no roof outside the clear part");
       tool("erase"); drag([10.5, 14.5], [13.5, 17.5]);
       eq(S.roofs.map(r => r[4]), ["gable"], "Erase takes away a roof it covers whole, not one it crosses");
       q("#lmUndoStep").click(); eq(S.roofs.length, 2, "Undo puts the roof back");
@@ -1619,6 +1619,30 @@
       q("#lmUndoStep").click(); eq(S.segs.size, 0, "Undo takes the traced walls away");
       q("#lmGuideRemove").click();
       ok(!Gd.img && !q('#studioLots [data-lm-tool="move"]'), "Remove the picture");
+      // (18 Dec, the owner's listing plan: mid-grey walls, a room label, and walls that fall between tile edges. Before,
+      // only near-black pixels within a quarter tile of an edge counted, so a plan like this traced almost nothing)
+      const grey = Object.assign(document.createElement("canvas"), {width: 200, height: 160}), gg = grey.getContext("2d");
+      gg.fillStyle = "#fff"; gg.fillRect(0, 0, 200, 160); gg.fillStyle = "#f0c986"; gg.fillRect(20, 20, 80, 60);
+      gg.strokeStyle = "rgb(128,128,128)"; gg.lineWidth = 6; gg.strokeRect(20, 20, 80, 60);
+      gg.fillStyle = "#000"; gg.font = "10px sans-serif"; gg.fillText("Kitchen", 40, 46); gg.fillText("4.00 x 3.00 m", 28, 60);
+      await StudioLots.guideFrom(grey, "Grey plan");
+      eq(StudioLots.planMask(grey).k, 6, "the wall's thickness measured across it");
+      Gd.s = 0.05; Gd.x = 9.4; Gd.y = 10.6;   // (its walls' middles at x 10.4 and 14.4, y 11.6 and 14.6: none on an edge)
+      const tilesBefore = S.tiles.size;
+      q("#lmGuideTrace").click();
+      eq([S.tiles.size - tilesBefore, S.tiles.get("12,13")], [12, S.floor], "and lays the floor chosen in the room it closes");
+      eq([S.segs.size, q("#lmBuilt").textContent.startsWith("1 room")], [14, true], "Trace walls finds a grey room between the edges, and no text: " + [...S.segs.keys()].join(" "));
+      eq([S.segs.has("10,12,h"), S.segs.has("11,13,h"), S.segs.has("10,13,v"), S.segs.has("14,13,v")], [true, false, true, true], "each wall on its nearest edge: " + [...S.segs.keys()].join(" "));
+      q("#lmUndoStep").click(); q("#lmGuideRemove").click();
+      // (a door gap is bridged, a room isn't: before 18 Dec a side wall crossing the line and a long wall further along
+      // it were joined straight across the room between them)
+      const gap = Object.assign(document.createElement("canvas"), {width: 420, height: 200}), gp = gap.getContext("2d");
+      gp.fillStyle = "#fff"; gp.fillRect(0, 0, 420, 200); gp.fillStyle = "#000";
+      gp.fillRect(20, 20, 108, 8); gp.fillRect(20, 172, 108, 8); gp.fillRect(20, 20, 8, 160); gp.fillRect(120, 20, 8, 160);   // (a room)
+      gp.fillRect(128, 96, 270, 8);                                                                                        // (a long wall from its side)
+      gp.fillRect(200, 20, 60, 8); gp.fillRect(300, 20, 98, 8);                                                            // (a wall with a door gap)
+      const Mg = StudioLots.planMask(gap), wallAt = (x, y) => Mg.wall[Math.round(y * Mg.m) * Mg.W + Math.round(x * Mg.m)];
+      eq([wallAt(70, 100), wallAt(280, 24)], [0, 1], "the room left open, the door gap bridged");
       // (r26, r28: Find the scale. A made-up plan of two rooms, 4 x 3 m and 3.2 x 3 m inside, at 48 pixels a metre, its
       // labels' sizes as Windows' text reading would give them; the page measures each room round its label)
       const scl2 = q("#lmScale"); scl2.value = "1.5"; scl2.dispatchEvent(new Event("change", {bubbles: true}));
@@ -1952,7 +1976,7 @@
         await until(() => asked.length === 3 && !StudioLots.building.busy, "turned");
         ok(q("#lmFacPhoto") && !StudioLots.facade.corners.length, "a new front: its corners clicked again, the photo kept");
         eq([asked[2][1].turn, StudioLots.building.turn], [1, 1], "a quarter turn asked for");
-        ok(/ 3 tiles are on sloping ground, where walls and floors can't go yet: move it or choose another size\./.test(q("#lmBldSay").textContent), "sloping ground said");
+        ok(/ 3 tiles are on sloping ground, which is levelled under the house\. Lots like that go in the lot bin once levelling has been tested/.test(q("#lmBldSay").textContent), "sloping ground said");
         q("#lmBldAgain").click();
         ok(q("#lmBldPlace") && q('#studioLots [data-lm-bld="way/1"]'), "back to the buildings");
       } finally { window.fetch = realFetch; }

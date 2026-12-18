@@ -11,6 +11,13 @@ Last checked: 6 December 2026, at 7.80.
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 7.84 to 8.15 (18 Dec 2026).
 
+- The Lot maker builds on gently sloping ground, levelled under what you build as Build mode levels it, in the plan,
+  its 3D view, Check and Scene. Lots that needed levelling go in the lot bin once that's been tested in the game.
+- Gable roofs look right in the Lot maker's 3D view: their end walls stop at the roof instead of standing a storey up
+  through it.
+- Floor plans read better: grey walls, as on many listing plans, are found, Trace walls puts each wall on its nearest
+  tile edge, and each room it closes gets the floor you chose.
+
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
 Approved by the owner, in five phases with a release after each. Its steps and measures are in the plan chat's plan;
@@ -235,15 +242,14 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   Lot maker draws it along the width; the first sitting shows which is right before stage 3 builds near it.
 
 - **Rooms only on flat ground, 10 tiles in (stage 2b):** most home templates have small bumps (up to 0.4 m), so a
-  room fits on few home lots (community lots are flat). After the sitting shows how the game treats walls and floors
-  on uneven ground, and which side the street takes, the builder (stage 3) can level the ground under a room or
-  build on the slope, and come nearer the edges.
+  room fits on few home lots (community lots are flat). Done 18 Dec for the builder: see "Rooms on uneven ground".
 - **The wall and floor lists are long (stage 2b):** 1,501 walls and 657 floors in one list each, by name, repeats
   numbered. The builder (stage 3) still uses these lists; it needs pictures and the catalogue's own groups, and Make
   for the game's made walls and floors should join them.
-- **Trace walls follows tile edges only (stage 3):** a plan's wall that falls between tile edges (2.5 m from
-  another, say) isn't traced; the player draws it where it best fits. A scanned plan with heavy text or furniture
-  drawn in dark lines may give stray walls, which Erase takes away.
+- **Trace walls follows tile edges only (stage 3):** walls go on whole tile edges, so a plan's wall between two edges
+  goes to the nearer one (18 Dec: before, it wasn't traced at all), and a room can come out a tile smaller or bigger
+  than drawn. Furniture drawn in the walls' own colour and thickness may still give stray walls, which Erase takes
+  away. Open doorways and doors are left as gaps where a wall meets another; doors are added with Things.
 - **Builder, still to come (stage 3):** doors, windows and stairs are placed objects (r14 F), so they come with the
   game furniture (stage 4), stairs included, so an upstairs can't be reached until then except with the game's own
   stairs. Roofs (3b) and one upper storey are done; foundations (a level of their own, r16 Q4) and shed roofs (style
@@ -290,6 +296,13 @@ weather, sharing's privacy design and all of phase 5; medium for the rest).
   room on a slope keeps the ground under its walls, fences and floors within 0.9375 corner to corner, and the whole
   lot within ±28.125. Optional sitting check before this is built: steps in r68 (maxTerrainGrade 10,
   unevenTilesFloorable false).
+  **Built 18 Dec, levelling** (the owner's "the darker areas can't be built on"): every lot the Lot maker builds is
+  levelled under its walls, floors and roofs (`lotwalls.level_ground`: each joined group of corners to its highest,
+  levels above +3.0, refused past `lotwalls.STEEP`; `check_built` checks it), so the plan, 3D view, Check and Scene
+  take gentle slopes, and only ground too steep to level is dark. Flat lots are byte for byte as before. Into the
+  game (lot bin, family, Sims2Pack) a levelled lot waits for `LEVEL_GROUND_IN_GAME`. Sitting: put a Lot maker lot
+  with a room over a bump of a 3 x 3 home template in the bin, place it, check its walls meet the ground with nothing
+  floating or buried, add a wall beside it in Build mode, save, reopen; then switch it on. Foundations stay later.
 
 ## Phase 6: after the 17 Dec sitting (research r38 to r55)
 

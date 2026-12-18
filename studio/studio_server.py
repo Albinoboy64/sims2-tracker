@@ -10782,6 +10782,12 @@ ROOMS_IN_GAME = True
 # Stage 3b roofs (Sitting 1 part F) and stage 3's second storey (part G): off until their part of the sitting.
 ROOFS_IN_GAME = False
 UPSTAIRS_IN_GAME = False
+# (18 Dec 2026) Building on the gently uneven ground of the game's home templates: the lot is built on ground levelled
+# under its walls, floors and roofs as Build mode levels it (lotwalls.level_ground, r33 and r68), up to lotwalls.STEEP,
+# for the plan, its 3D view, Check and Scene alike. Off, a lot that needed levelling waits to go in the game (the lot
+# bin, with a family, or as a Sims2Pack) and only perfectly flat lots go in. On once a sitting has placed a levelled lot
+# from the bin and seen its walls stand on the ground, nothing floating or buried, and Build mode add to it.
+LEVEL_GROUND_IN_GAME = False
 # The four community sizes (4 x 5, 5 x 4, 5 x 5, 6 x 3) whose templates were saved from a played lot: offered once
 # lots.without_leftovers takes out what that lot left (r25), after a sitting has placed and opened one of each.
 LEFTOVER_SIZES_IN_GAME = False
@@ -11515,14 +11521,15 @@ def lots_start(h, sc, qs):
         err = ""
     sizes = _lot_sizes(temps)
     cov = _lot_coverings(install)
-    return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "roofs_tested": ROOFS_IN_GAME, "upstairs_tested": UPSTAIRS_IN_GAME, "things_tested": THINGS_IN_GAME, "made": rows, "next": made.next_lot(), "plans": _lot_plans(h).list(),
+    return {"sizes": sizes, "tested": LOTS_IN_GAME, "rooms_tested": ROOMS_IN_GAME, "roofs_tested": ROOFS_IN_GAME, "upstairs_tested": UPSTAIRS_IN_GAME, "level_tested": LEVEL_GROUND_IN_GAME, "things_tested": THINGS_IN_GAME, "made": rows, "next": made.next_lot(), "plans": _lot_plans(h).list(),
             "bin": os.path.isdir(made.lot_bin), "walls": cov["walls"], "floors": cov["floors"], "roofs": cov["roofs"],
             "wall": _lot_pick(cov["walls"], ROOM_WALL), "floor": _lot_pick(cov["floors"], ROOM_FLOOR), "roof": _lot_pick(cov["roofs"], ROOF_COVERING),
             **({"made_error": err} if err else {})}
 
 
-def _lot_build(h, sc, body, doing):
-    """(the lot, its template's parts, MadeFolder) or {"error"}."""
+def _lot_build(h, sc, body, doing, for_game=False):
+    """(the lot, its template's parts, MadeFolder) or {"error"}. for_game: it's going into a game, so a lot on ground
+    that needed levelling is refused until LEVEL_GROUND_IN_GAME; otherwise the lot says so in "uneven"."""
     import dbpf
     from studio import lots
     from studio import lotwalls
@@ -11560,18 +11567,20 @@ def _lot_build(h, sc, body, doing):
                 | {(x[0] + i, x[1] + j) for x in plan["floors"] for i in (0, 1) for j in (0, 1)} \
                 | {(x, y) for r in roofs for x in range(min(r[0], r[2]), max(r[0], r[2]) + 1)
                    for y in range(min(r[1], r[3]), max(r[1], r[3]) + 1)}   # (a roof's whole ceiling)
-            # (flat only: stricter than the game, which builds where a tile's corners are within 0.9375 of each other,
-            # r68; sloped rooms wait for a game test, PARKED "Rooms on uneven ground")
-            if len({z[x * (d + 1) + y] for x, y in used if x <= w and y <= d}) > 1:
-                return {"error": "Couldn't %s: some of it is on sloping ground. Walls and floors go only on flat ground "
-                                 "until they've been tested in the game." % doing}
+            # (levelled where it isn't flat; built_lot refuses ground too steep to level, as the game does past 0.9375,
+            # r68. Into a game only once levelling has passed its sitting, LEVEL_GROUND_IN_GAME)
+            uneven = len({z[x * (d + 1) + y] for x, y in used if x <= w and y <= d}) > 1
+            if uneven and for_game and not LEVEL_GROUND_IN_GAME:
+                return {"error": "Couldn't %s: walls or floors on sloping ground go in the game only after they've been "
+                                 "tested in it. Build on the flat part of the lot for now." % doing}
             lev = lambda x, n: x[n] if len(x) > n else 0
             if len({(x[0], x[1], lev(x, 3)) for x in plan["floors"]}) != len(plan["floors"]):
                 return {"error": "Couldn't %s: two floors are on one tile." % doing}
             walls = [((x[0], x[1]), (x[2], x[3]), x[4], x[5], lev(x, 6)) for x in plan["walls"]]
             floors = {(x[0], x[1], lev(x, 3)): x[2] for x in plan["floors"]}
             lot = lotwalls.built_lot(parts, name, desc, walls, floors, [((x[0], x[1]), (x[2], x[3]), x[4], lev(x, 5)) for x in roofs],
-                                     int(roof, 16) if roofs and roof else 0)
+                                     int(roof, 16) if roofs and roof else 0, level=True)
+            lot["uneven"] = uneven
             if plan.get("things"):   # (stage 4: copied from the game's own bin lots, lotthings.place_things)
                 from studio import lotthings
                 offered, sources, want = _lot_offers(install), {}, []
@@ -11611,12 +11620,11 @@ def lots_preview(h, sc, body):
     pic = next(r[4] for r in lot["resources"] if r[0] == lots.T_PICTURE)
     return {"picture": "data:image/jpeg;base64," + base64.b64encode(pic).decode(), "tiles": [lot["width"], lot["depth"]],
             "room": list(lot.get("room") or []), "ground": _lot_ground(got[1], lot["width"], lot["depth"]),
-            "rooms": lot.get("rooms", 0)}
+            "rooms": lot.get("rooms", 0), "uneven": bool(lot.get("uneven"))}
 
 
-def _lot_ground(parts, w, d):
-    """[[x, y]] of the tiles whose corners aren't all at the lot's usual ground height: where walls and floors can't go
-    yet, shown on the builder's plan."""
+def _lot_heights(parts, w, d):
+    """The template's ground corner heights, x-major over (w + 1) x (d + 1), or None."""
     from studio import lotwalls
     raw = next((p[4] for p in parts if p[0] == lotwalls.T_ARRAY and p[2] == 1), None)
     try:
@@ -11624,8 +11632,26 @@ def _lot_ground(parts, w, d):
     except lotwalls.Bad:
         heights = None
     if not heights or len(heights["cells"]) < (w + 1) * (d + 1):
+        return None
+    return [struct.unpack("<f", c)[0] for c in heights["cells"][:(w + 1) * (d + 1)]]
+
+
+def _lot_ground(parts, w, d):
+    """[[x, y]] of the tiles walls and floors can't go on, shown dark on the builder's plan: those whose own corners rise
+    more than lotwalls.STEEP, too steep to level (18 Dec; before, every tile that wasn't quite flat)."""
+    from studio import lotwalls
+    z = _lot_heights(parts, w, d)
+    if z is None:
         return []
-    z = [struct.unpack("<f", c)[0] for c in heights["cells"][:(w + 1) * (d + 1)]]
+    return [[x, y] for x in range(w) for y in range(d)
+            if (lambda c: max(c) - min(c))([z[(x + i) * (d + 1) + y + j] for i in (0, 1) for j in (0, 1)]) > lotwalls.STEEP + 1e-6]
+
+
+def _lot_uneven(parts, w, d):
+    """[[x, y]] of the tiles whose corners aren't all at the lot's usual ground height (the ones building levels)."""
+    z = _lot_heights(parts, w, d)
+    if z is None:
+        return []
     usual = max(set(z), key=z.count)
     return [[x, y] for x in range(w) for y in range(d)
             if any(z[(x + i) * (d + 1) + y + j] != usual for i in (0, 1) for j in (0, 1))]
@@ -11671,10 +11697,12 @@ def roof_faces(x0, x1, y0, y1, base, shape):
     return [(c, [(y, x, z) for x, y, z in f]) for c, f in _ridge_x_faces(y0, y1, x0, x1, base, shape == "hipped")]
 
 
-def lot_view_roofs(planner, pkg, lv, place):
+def lot_view_roofs(planner, pkg, lv, place, tris=None):
     """(stage 3b) A made lot's roofs for the Lot maker's view, from its ROOF record: each roof_faces' covered faces in
     the covering's top texture (laid as lot_stage lays the game's, a tile a cell, its rows along the eave) and its
-    gable ends in a plain pale wall, at the ceiling's height."""
+    gable ends in a plain pale wall, at the ceiling's height. tris (a list): the covered faces' triangles in the lot's
+    own space are added to it, for lot_wall_parts to cut the walls under them, and the gable ends are left to those
+    walls (the attic walls the writer puts under each gable, lotwalls.gable_ends), as Scene draws a placed lot's."""
     import face3d
     from studio import lotwalls
     raw = next((pkg.data(e) for e in pkg.of_type(lotwalls.T_ROOF) if e[2] == 0), None)
@@ -11691,6 +11719,10 @@ def lot_view_roofs(planner, pkg, lv, place):
         if base is None:
             continue
         for covered, f in roof_faces(xa, xb, ya, yb, base, shape[style]):
+            if tris is not None:
+                if not covered:
+                    continue
+                tris += [(f[0], f[i], f[i + 1]) for i in range(1, len(f) - 1)]
             key = (tid if covered and tid else "lm-gable", covered)
             V, uv, T, N = groups.setdefault(key, ([], [], [], []))
             (x0, y0, z0), (x1, y1, z1), (x2, y2, z2) = f[0], f[1], f[2]
@@ -11759,8 +11791,10 @@ def lots_view(h, sc, body):
     out.append({"mesh": dict(face3d.mesh_json(V, [(0, 0), (1, 0), (1, 1), (0, 1)], [(0, 1, 2), (0, 2, 3)], [(0, 0, 1)] * 4), ground=1), "tex": "lm-lawn"})
     try:
         out += lot_floor_parts(planner, p, lv, (0, w, 0, d), place)
-        out += lot_wall_parts(planner, p, lv, place, turn)[0]
-        out += lot_view_roofs(planner, p, lv, place)
+        tris = []   # (18 Dec: the roofs first, so the attic walls under a gable stop at the roof, not 3 m up through it)
+        roofs = lot_view_roofs(planner, p, lv, place, tris)
+        out += lot_wall_parts(planner, p, lv, place, turn, roofs=tris)[0]
+        out += roofs
     except Exception as e:  # noqa: BLE001 - one odd covering shouldn't stop the view
         log.info("Studio: the Lot maker's view couldn't draw a covering: %s", e)
         return {"error": "Couldn't draw it: a wall or floor couldn't be read from your game's files."}
@@ -11792,7 +11826,7 @@ def lots_put(h, sc, body):
     if held:
         return {"error": "Couldn't put it in the lot bin: %s go in the game only after they've been tested in it."
                          % held}
-    got = _lot_build(h, sc, body, "put it in the lot bin")
+    got = _lot_build(h, sc, body, "put it in the lot bin", for_game=True)
     if isinstance(got, dict):
         return got
     lot, parts, made = got
@@ -11826,7 +11860,7 @@ def lots_family(h, sc, body):
     known = {x["id"]: x for x in sc.photo_sims()["sims"]}
     if any(s["id"] not in known for s in sims):
         raise Bad("that photo Sim isn't one the Studio knows")
-    got = _lot_build(h, sc, body, "put them in the game")   # (built and checked before anything goes in)
+    got = _lot_build(h, sc, body, "put them in the game", for_game=True)   # (built and checked before anything goes in)
     if isinstance(got, dict):
         return got
     lot, parts, made = got
@@ -11884,7 +11918,7 @@ def lots_sims2pack(h, sc, body):
     if held:
         return {"error": "Couldn't make the Sims2Pack: %s go to other players only after they've been tested in the game."
                          % held}
-    got = _lot_build(h, sc, body, "make the Sims2Pack")
+    got = _lot_build(h, sc, body, "make the Sims2Pack", for_game=True)
     if isinstance(got, dict):
         return got
     lot = got[0]
@@ -12087,7 +12121,7 @@ def _lot_sloping(temps):
     def ground(size):
         w, d = size["width"], size["depth"]
         try:
-            return {(d - 1 - y, w - 1 - x) for x, y in _lot_ground(_lot_parts(temps[(size["kind"], w, d)]), w, d)}
+            return {(d - 1 - y, w - 1 - x) for x, y in _lot_uneven(_lot_parts(temps[(size["kind"], w, d)]), w, d)}
         except (KeyError, OSError, ValueError):
             return set()
     return ground

@@ -8,7 +8,8 @@
    ("tested"); Check works now. Stage 2b adds one room of ordinary walls with a floor (studio/lotwalls.py), on flat
    ground clear of the edges, with its own switch ("rooms_tested"). Stage 3 turns that into the builder: rooms,
    walls and floors drawn on the plan, painted room by room, sent as a plan of whole-tile walls (each side's covering)
-   and floor tiles (lotwalls.built_lot). Everything goes on flat ground at least 2 tiles
+   and floor tiles (lotwalls.built_lot). Everything goes on ground that isn't too steep (gentler slopes are levelled
+   under it, lotwalls.level_ground) at least 2 tiles
    from the sides and back and 11 from the street edge (r25: as near as the game's own lots' walls come), and the
    plan shows where that is. A floor plan picture can go under the plan as
    a guide (G, below): scaled from a length the player knows, traced into walls for the player to fix. Stage 7 starts
@@ -363,6 +364,7 @@
   function waitsFor() {
     const n = counts();
     if (n.walls + n.floors > 0 && !L.roomsTested) return "walls or floors";
+    if (L.uneven && !L.levelTested) return "walls or floors on sloping ground";   // (the server levels it: lots/preview)
     if (n.roofs && !L.roofsTested) return "roofs";
     if ((n.storeys > 1 || L.things.some(t => t.level === 1)) && !L.upstairsTested) return "an upstairs";
     if (L.things.length && !L.thingsTested) return "doors, windows and things";
@@ -509,7 +511,7 @@
     try {
       const r = await api("/api/studio/lots/preview", ask());
       if (seq !== L.seq || !L.open) return;
-      L.err = r.error || ""; L.picture = r.picture || "";
+      L.err = r.error || ""; L.picture = r.picture || ""; L.uneven = !!r.uneven;
       if (r.ground) L.ground = new Set(r.ground.map(([x, y]) => tileFromLot(x, y).join(",")));
     } catch (e) { if (seq === L.seq) L.err = couldnt("show it", e); }
     if (L.open) draw();
@@ -585,9 +587,12 @@
   const ROOM_SIZES = [["Single bedroom", 3, 3], ["Double bedroom", 4, 4], ["Bathroom", 3, 2], ["Kitchen", 4, 3],
                       ["Living room", 5, 4], ["Dining room", 4, 3], ["Hall", 2, 4], ["Garage", 3, 6]];
   const ROOM_MOST = 30;
-  const toolHint = () => L.tool === "room" && L.roomSize
+  const toolHint = () => (L.tool === "room" && L.roomSize
     ? `Click where the room's top left corner goes for a ${L.rw} × ${L.rd} m room. Hold to move it first.`
-    : TOOLS.find(x => x.key === L.tool).hint;
+    : TOOLS.find(x => x.key === L.tool).hint) + groundHint();
+  // (why some of the plan is darker: the template's ground too steep to level. Gentler slopes are levelled under
+  // what's built, as Build mode levels them: lotwalls.level_ground)
+  const groundHint = () => !L.ground.size || L.level ? "" : " The darker ground inside the dashed line is too steep to build on.";
   const STEPS = [
     {key: "scale", label: "Scale", tool: null, hint: "Click both ends of a length you know on the picture, then say how long it is."},
     {key: "inside", label: "Inside walls", tool: "room", hint: "Trace walls, then fix them, or draw the rooms over the picture."},
@@ -626,7 +631,7 @@
     if (B.made && picked && !B.again) {
       return `<div class="lm-bld" id="lmBld"><p class="hint" id="lmBldSay">${esc(bldLabel(picked))}: ${B.made.across[0]} × ${B.made.across[1]} m on the grid, `
         + `${B.made.storeys === 1 ? "one storey" : "two storeys"}${B.made.roof ? `, ${B.made.roof === "hipped" ? "a hipped" : "a gable"} roof` : ", a flat roof"}. `
-        + `Its walls are turned ${Math.abs(Math.round(B.made.lined_up))}° to line up with the grid.${B.made.sloping ? ` ${plural(B.made.sloping, "tile is", "tiles are")} on sloping ground, where walls and floors can't go yet: move it or choose another size.` : ""}${B.made.levels > 2 ? ` OpenStreetMap gives ${B.made.levels} storeys; the Lot maker builds up to 2.` : ""}</p>`
+        + `Its walls are turned ${Math.abs(Math.round(B.made.lined_up))}° to line up with the grid.${B.made.sloping ? ` ${plural(B.made.sloping, "tile is", "tiles are")} on sloping ground, which is levelled under the house. Lots like that go in the lot bin once levelling has been tested in the game.` : ""}${B.made.levels > 2 ? ` OpenStreetMap gives ${B.made.levels} storeys; the Lot maker builds up to 2.` : ""}</p>`
         + `<div class="lm-go"><button type="button" class="btn small" id="lmBldTurn" title="A quarter turn, so another side faces the street"${B.busy ? " disabled" : ""}>Turn it</button>`
         + `<button type="button" class="btn small" id="lmBldAgain" title="Pick another building, or another place">Choose another</button></div>`
         + `<p class="hint lm-credit">${esc(B.credit)}</p>${facadeBox()}</div>`;
@@ -1164,7 +1169,7 @@
     return out;
   }
   function addRoom([x0, y0, x1, y1]) {
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (!okTile(x, y)) return upMsg("A room goes on flat ground at least 2 tiles from the sides and back and a tile back from the street (the clear part of the plan).",
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (!okTile(x, y)) return upMsg(`A room goes on ground that isn't too steep, at least 2 tiles from the sides and back and a tile back from the street (the clear part of the plan).`,
                                                                                           "Upstairs, a room goes over the ground floor's rooms or floors.");
     const side = (k, inside) => {   // (inside: 0 = the room is on the wall's right, 1 = its left)
       const s = L.segs.get(k) || [L.wall, L.wall];
@@ -1178,7 +1183,7 @@
   function addWall(p, q) {
     const ks = segsOf(p, q);
     if (!ks.length) return "";
-    if (!ks.every(okSeg)) return upMsg("Walls go on flat ground at least 2 tiles from the sides and back and a tile back from the street (the clear part of the plan).",
+    if (!ks.every(okSeg)) return upMsg(`Walls go on ground that isn't too steep, at least 2 tiles from the sides and back and a tile back from the street (the clear part of the plan).`,
                                        "Upstairs, walls go over the ground floor's walls, rooms or floors.");
     for (const k of ks) if (!L.segs.has(k)) L.segs.set(k, [L.wall, L.wall]);
     return "";
@@ -1191,7 +1196,7 @@
   }
   const ROOFS_MOST = 64;   // (lotwalls.ROOF_MOST)
   function addRoof([x0, y0, x1, y1]) {
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (!okTile(x, y)) return upMsg("A roof goes over flat ground at least 2 tiles from the sides and back and a tile back from the street (the clear part of the plan).",
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (!okTile(x, y)) return upMsg(`A roof goes over ground that isn't too steep, at least 2 tiles from the sides and back and a tile back from the street (the clear part of the plan).`,
                                                                                           "Upstairs, a roof goes over the ground floor's rooms or floors.");
     const same = L.roofs.findIndex(r => r[0] === x0 && r[1] === y0 && r[2] === x1 && r[3] === y1 && r[5] === L.level);
     if (same >= 0) { L.roofs[same] = [x0, y0, x1, y1, L.roofShape, L.level]; return ""; }
@@ -1399,27 +1404,90 @@
     const k = metres * L.roomScale / d, px = (p[0] - G.x) / G.s, py = (p[1] - G.y) / G.s;
     G.s *= k; G.x = p[0] - px * G.s; G.y = p[1] - py * G.s;
   }
-  function guideTrace() {   // (the edges whose length runs along a dark line in the picture)
-    const c = document.createElement("canvas");
-    c.width = G.img.width; c.height = G.img.height;
-    const cx = c.getContext("2d", {willReadFrequently: true});
-    cx.drawImage(G.img, 0, 0);
-    const px = cx.getImageData(0, 0, c.width, c.height).data;
-    const hit = (x, y) => {   // (a picture pixel at tile point x, y: dark enough to be a wall line)
-      const ix = Math.round((x - G.x) / G.s), iy = Math.round((y - G.y) / G.s);
-      if (ix < 0 || iy < 0 || ix >= c.width || iy >= c.height) return false;
-      const i = (iy * c.width + ix) * 4;
-      return px[i + 3] > 128 && px[i] * .3 + px[i + 1] * .59 + px[i + 2] * .11 < 100;
+  // (18 Dec) A plan's walls are its darkest grey that covers much of it: black on some plans, mid grey (128) on many
+  // listing plans, which a fixed "darker than 100" missed altogether. wallTone finds that grey; wallPx says whether a
+  // pixel is it (or anything darker), leaving coloured room fills, door arcs and the paler grey of fittings out.
+  function wallTone(px, n) {
+    const bins = new Uint32Array(64);
+    let seen = 0;
+    for (let i = 0; i < n; i += 3) {
+      const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2];
+      if (px[i * 4 + 3] < 128) continue;
+      seen++;
+      const l = r * .3 + g * .59 + b * .11;
+      if (l < 176 && Math.max(r, g, b) - Math.min(r, g, b) < 40) bins[l >> 2]++;
+    }
+    for (let k = 0; k < 44; k++)   // (the darkest grey with a real share of the picture, a bin either side counted: a
+      // JPEG's walls spread over a few; a big paler grey fill, a garage say, mustn't win over black walls)
+      if ((k ? bins[k - 1] : 0) + bins[k] + bins[k + 1] > seen * 0.015) return Math.min(176, Math.max(100, k * 4 + 32));
+    return 100;
+  }
+  const wallPx = (px, i, tone) => {
+    const r = px[i], g = px[i + 1], b = px[i + 2], l = r * .3 + g * .59 + b * .11;
+    return l < 100 || l < tone && Math.max(r, g, b) - Math.min(r, g, b) < 40;
+  };
+  function guideTrace() {
+    // (18 Dec) From the plan's wall mask (planMask: its wall colour, thin strokes such as text, door arcs and fittings
+    // left out, door and window gaps bridged), each wall line goes to the tile edge nearest its middle, and each end to
+    // the nearest corner. Before, a dark pixel had to lie within a quarter tile of an edge, so grey walls, and walls
+    // that fell between edges, were missed. The mask is split into walls running across and walls running down (each
+    // wall pixel goes with its longer run, a corner's square with both), so a crossing wall never pulls a wall's middle
+    // off. A wall's run reaches the outside of the wall it meets, half a wall past its middle, so that half is taken off
+    // before its end is rounded.
+    const M = planMask(G.img), {wall, W, H, m} = M, hr = new Uint16Array(W * H), vr = new Uint16Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0, n = 0; x <= W; x++) {
+      if (x < W && wall[y * W + x]) { n++; continue; }
+      for (let q = 1; q <= n; q++) hr[y * W + x - q] = Math.min(n, 65535);
+      n = 0;
+    }
+    for (let x = 0; x < W; x++) for (let y = 0, n = 0; y <= H; y++) {
+      if (y < H && wall[y * W + x]) { n++; continue; }
+      for (let q = 1; q <= n; q++) vr[(y - q) * W + x] = Math.min(n, 65535);
+      n = 0;
+    }
+    const long = 1.5 * M.k, half = Math.min(0.25, M.k / m * G.s / 2);
+    const on = (x, y, down) => {   // (a wall running down (or across) at tile point x, y)
+      const ix = Math.floor((x - G.x) / G.s * m), iy = Math.floor((y - G.y) / G.s * m), i = iy * W + ix;
+      return ix >= 0 && iy >= 0 && ix < W && iy < H && wall[i] === 1 && (hr[i] > long && vr[i] > long || (down ? vr[i] > hr[i] : hr[i] >= vr[i]));
     };
-    const near = (x, y, across) => {   // (the line may be up to a quarter tile off the edge, either side)
-      for (let k = -0.25; k <= 0.25; k += 0.0625) if (across ? hit(x, y + k) : hit(x + k, y)) return true;
-      return false;
+    const step = Math.max(1 / 64, Math.min(0.0625, G.s / m / 2));   // (about a mask pixel, or a 64th of a tile on big ones)
+    const mid = (x, y, across) => {   // (the middle of the wall run nearest this point, across the edge, or null)
+      let best = null, run = null;
+      for (let k = -1; k <= 1 + 1e-9; k += step) {
+        const hit = k <= 1 && (across ? on(x, y + k, false) : on(x + k, y, true));
+        if (hit && run === null) run = k;
+        if (!hit && run !== null) { const c = (run + k - step) / 2; if (best === null || Math.abs(c) < Math.abs(best)) best = c; run = null; }
+      }
+      return best;
     };
-    const along = at => { let n = 0; for (let k = 1; k < 8; k++) n += at(k / 8); return n >= 6; };
+    const along = at => {   // (the wall's mean offset across the edge where half its length or more lies near it, or null)
+      let n = 0, sum = 0;
+      for (let k = 0; k < 16; k++) { const c = at((k + 0.5) / 16); if (c !== null && Math.abs(c) <= 0.6) { n++; sum += c; } }
+      return n / 16 - half >= 0.5 - 1e-9 ? sum / n : null;   // (so a wall's end goes to the nearest corner)
+    };
+    // (a wall about halfway between two edges is near both: the nearer one takes it, the lower one on a tie, so it's
+    // drawn once rather than on neither, as when each edge saw only some of its length)
+    const keep = (c, next, prev) => c !== null && !(next !== null && c > 0 && Math.abs(next) < Math.abs(c) - 0.05)
+      && !(prev !== null && c < 0 && Math.abs(prev) <= Math.abs(c) + 0.05);
+    const h = (x, y) => along(f => mid(x + f, y, true)), v = (x, y) => along(f => mid(x, y + f, false));
+    const hs = [], vs = [];
+    for (let x = 0; x < L.w; x++) for (let y = 0; y <= L.d; y++) hs[x * (L.d + 1) + y] = h(x, y);
+    for (let x = 0; x <= L.w; x++) for (let y = 0; y < L.d; y++) vs[x * L.d + y] = v(x, y);
+    const at = (a, i, ok) => ok ? a[i] : null;
     let added = 0;
     const take = k => { if (!L.segs.has(k) && okSeg(k)) { L.segs.set(k, [L.wall, L.wall]); added++; } };
-    for (let x = 0; x < L.w; x++) for (let y = 0; y <= L.d; y++) if (along(f => near(x + f, y, true))) take(`${x},${y},h`);
-    for (let x = 0; x <= L.w; x++) for (let y = 0; y < L.d; y++) if (along(f => near(x, y + f, false))) take(`${x},${y},v`);
+    for (let x = 0; x < L.w; x++) for (let y = 0; y <= L.d; y++) {
+      const i = x * (L.d + 1) + y;
+      if (keep(hs[i], at(hs, i + 1, y < L.d), at(hs, i - 1, y > 0))) take(`${x},${y},h`);
+    }
+    for (let x = 0; x <= L.w; x++) for (let y = 0; y < L.d; y++) {
+      const i = x * L.d + y;
+      if (keep(vs[i], at(vs, i + L.d, x < L.w), at(vs, i - L.d, x > 0))) take(`${x},${y},v`);
+    }
+    if (added) {   // (18 Dec: each room it closes gets the floor chosen, as a drawn room does; floors already laid are kept)
+      const {reg, outside} = regions();
+      for (const [k, id] of reg) if (id !== outside && !L.tiles.has(k) && okTile(...k.split(",").map(Number))) L.tiles.set(k, L.floor);
+    }
     return added;
   }
 
@@ -1437,12 +1505,27 @@
     const c = document.createElement("canvas"); c.width = W; c.height = H;
     const cx = c.getContext("2d", {willReadFrequently: true});
     cx.fillStyle = "#fff"; cx.fillRect(0, 0, W, H); cx.drawImage(img, 0, 0, W, H);
-    const px = cx.getImageData(0, 0, W, H).data, dark = new Uint8Array(W * H);
-    for (let i = 0; i < W * H; i++) dark[i] = px[i * 4] * .3 + px[i * 4 + 1] * .59 + px[i * 4 + 2] * .11 < 110 ? 1 : 0;
-    const runs = [];   // (the wall's thickness: the middle dark run of 5 or more, along every seventh row)
-    for (let y = 0; y < H; y += 7) { let n = 0; for (let x = 0; x <= W; x++) { if (x < W && dark[y * W + x]) n++; else { if (n >= 5) runs.push(n); n = 0; } } }
-    runs.sort((a, b) => a - b);
-    const k = runs.length ? runs[runs.length >> 1] : 6, r = Math.max(1, Math.floor(k / 4));
+    const px = cx.getImageData(0, 0, W, H).data, dark = new Uint8Array(W * H), tone = Math.max(110, wallTone(px, W * H));
+    for (let i = 0; i < W * H; i++) dark[i] = wallPx(px, i * 4, tone) ? 1 : 0;
+    // (the wall's thickness: at each dark pixel the shorter of its dark runs across and down, the commonest of those
+    // of 3 pixels or more. Walls are most of a plan's dark pixels, and inside a wall the shorter run is its
+    // thickness; text strokes are thinner. Before 18 Dec it was the middle run along every seventh row, which a plan
+    // of long grey walls put at twice their thickness and a plan of thin lines at a wall's length)
+    const across = new Uint16Array(W * H), most = new Uint32Array(Math.max(W, H) + 2);
+    for (let y = 0; y < H; y++) for (let x = 0; x <= W; x++) {
+      if (x < W && dark[y * W + x]) continue;
+      let n = 0; while (n < x && dark[y * W + x - 1 - n]) n++;
+      for (let q = 1; q <= n; q++) across[y * W + x - q] = Math.min(n, 65535);
+    }
+    for (let x = 0; x < W; x++) for (let y = 0; y <= H; y++) {
+      if (y < H && dark[y * W + x]) continue;
+      let n = 0; while (n < y && dark[(y - 1 - n) * W + x]) n++;
+      for (let q = 1; q <= n; q++) { const t = Math.min(n, across[(y - q) * W + x]); if (t >= 3) most[t]++; }
+    }
+    let k = 6, top = 0;
+    for (let n = 3; n < most.length - 1; n++) { const v = most[n - 1] + most[n] + most[n + 1]; if (v > top) { top = v; k = n; } }
+    if (top) k = [k - 1, k, k + 1].filter(n => n >= 3).reduce((a, b) => most[b] > most[a] ? b : a);   // (the peak itself)
+    const r = Math.max(1, Math.floor(k / 4));
     const sum = new Int32Array((W + 1) * (H + 1)), box = (a, x0, y0, x1, y1) => a[y1 * (W + 1) + x1] - a[y0 * (W + 1) + x1] - a[y1 * (W + 1) + x0] + a[y0 * (W + 1) + x0];
     const integral = src => { for (let y = 0; y < H; y++) { let row = 0; for (let x = 0; x < W; x++) { row += src[y * W + x]; sum[(y + 1) * (W + 1) + x + 1] = sum[y * (W + 1) + x + 1] + row; } } };
     integral(dark);
@@ -1452,6 +1535,15 @@
     const wall = new Uint8Array(W * H);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (box(sum, Math.max(0, x - r), Math.max(0, y - r), Math.min(W, x + r + 1), Math.min(H, y + r + 1)) > 0) wall[y * W + x] = 1;
     const bridge = (n, len, at) => {   // (along each line: two wall runs joined over a door or window gap, r28's rule)
+      // (18 Dec: and only where both sides of the gap are that wall's own ends, about a wall thick across. Where one
+      // side is a wall crossing the line, the gap is a room, not a doorway: on a listing plan a bedroom's side wall and
+      // the long wall beyond it had been joined straight across the bedroom)
+      const own = (i, j) => {
+        let t = 1;
+        for (let d = 1; d <= 2 * k && i + d < n && wall[at(i + d, j)]; d++) t++;
+        for (let d = 1; d <= 2 * k && i - d >= 0 && wall[at(i - d, j)]; d++) t++;
+        return t <= 1.5 * k + 2;
+      };
       for (let i = 0; i < n; i++) {
         let prev = null, start = -1;
         for (let j = 0; j <= len; j++) {
@@ -1459,7 +1551,8 @@
           if (on && start < 0) start = j;
           if (!on && start >= 0) {
             const cur = [start, j];
-            if (prev && cur[1] - cur[0] >= k - 2 && prev[1] - prev[0] >= k - 2 && Math.max(cur[1] - cur[0], prev[1] - prev[0]) >= 2 * k && cur[0] - prev[1] < 16 * k)
+            if (prev && cur[1] - cur[0] >= k - 2 && prev[1] - prev[0] >= k - 2 && Math.max(cur[1] - cur[0], prev[1] - prev[0]) >= 2 * k && cur[0] - prev[1] < 16 * k
+                && own(i, prev[1] - 1) && own(i, cur[0]))
               for (let g = prev[1]; g < cur[0]; g++) wall[at(i, g)] = 1;
             prev = cur; start = -1;
           }
@@ -1538,7 +1631,8 @@
     G.box = x1 < 0 ? null : [x0 / m, y0 / m, (x1 + 1) / m, (y1 + 1) / m];
     G.s = L.roomScale / (perM / m);
     const a = area() || [0, 0, L.w, L.d];
-    if (G.box) { G.x = a[0] - G.box[0] * G.s; G.y = a[1] - G.box[1] * G.s; }
+    const half = M.k / m / 2;   // (the outside walls' middles on the area's corner, so Trace walls puts them on its edges)
+    if (G.box) { G.x = a[0] - (G.box[0] + half) * G.s; G.y = a[1] - (G.box[1] + half) * G.s; }
     G.said = `Scale found ${how}: ${(perM / m).toFixed(1)} pixels a metre. ` + fitNote();
     draw();
   }
@@ -1857,7 +1951,7 @@
       else {
         L.sizes = r.sizes; L.tested = !!r.tested; L.made = r.made; L.next = r.next; L.madeErr = r.made_error || ""; L.err = "";
         L.plans = r.plans || []; L.thingsTested = !!r.things_tested;
-        L.roomsTested = !!r.rooms_tested; L.roofsTested = !!r.roofs_tested; L.upstairsTested = !!r.upstairs_tested; L.walls = r.walls || []; L.floors = r.floors || []; L.roofCovers = r.roofs || [];
+        L.roomsTested = !!r.rooms_tested; L.roofsTested = !!r.roofs_tested; L.upstairsTested = !!r.upstairs_tested; L.levelTested = !!r.level_tested; L.walls = r.walls || []; L.floors = r.floors || []; L.roofCovers = r.roofs || [];
         L.wall ||= r.wall || ""; L.floor ||= r.floor || ""; L.roofDefault = r.roof || ""; L.roof ||= L.roofDefault;
         api("/api/memorypeak?hood=" + encodeURIComponent(L.hood)).then(m => {   // (Phase 4c's gauge: the last time played)
           L.mem = m?.gauge || null;
