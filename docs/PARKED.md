@@ -9,11 +9,7 @@ Last checked: 6 December 2026, at 7.80.
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `index.html` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 7.84 to 8.13 (18 Dec 2026).
-
-- Photo Sims in a skin tone made in Studio now go in the game wearing it, and a child made from them in Create-a-Sim wears it too.
-- Hairstyles made to a photo now come with the teen, child and toddler versions of the game style, so teen and child photo Sims can have one made, and a Sim keeps it when their age changes.
-- Lot maker: roofs are Gray Slate unless you pick another covering.
+Everything waiting here went out in 7.84 to 8.14 (18 Dec 2026).
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
