@@ -105,7 +105,8 @@ WITCH_TITLES = tuple("the %s %s" % (step, kind) if step else "the " + kind
                      for step in ("Atrociously Evil", "Evil", "Mean", "", "Nice", "Good", "Infallibly Good")
                      for kind in ("Witch", "Warlock"))
 # Bought lifetime benefits (Free Time): "LTA_Superpowers - UnlockSuperpower" keeps them in a token in the Sim's own
-# inventory; benefit n is bit n mod 16 of value 1 + n // 16 (r86, r87). The names are the game's own, the "LTA
+# inventory; benefit n is bit n mod 16 of saved value n // 16 (r88, exact: the game's token property k is saved value
+# k - 1, so r86/r87's "value 1 + n // 16" was one off). The names are the game's own, the "LTA
 # Superpowers" controller's text list 0x95, entry n for benefit n (its own routines pass these numbers).
 TOKEN_BENEFITS = 0x33E3E1C0
 BENEFITS = ("Hospitality", "Slower Need Decay - Bladder and Energy", "3-Way Calling", "Fast Friends",
@@ -192,7 +193,7 @@ def neighbor_tables(d):
 def bought_benefits(values):
     """The lifetime benefits a Sim has bought, by the game's names, from the benefits token's values."""
     return [name for n, name in enumerate(BENEFITS)
-            if len(values) > 1 + n // 16 and values[1 + n // 16] & (1 << (n % 16))]
+            if len(values) > n // 16 and values[n // 16] & (1 << (n % 16))]
 
 
 def pet_commands(table):

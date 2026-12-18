@@ -73,11 +73,13 @@ class Parts(TempCase):
                 S.neighbor_tables(bad)
 
     def test_benefits_by_the_games_numbers(self):
-        """Benefit n is bit n mod 16 of value 1 + n // 16 (r86); 14 is Eureka!, 23 Super Fertility, 32 Life of Luxury,
-        as the game's own routines number them (r87)."""
-        vals = [0, (1 << 0) | (1 << 14), 1 << (23 - 16), 1 << (32 - 32)]
+        """Benefit n is bit n mod 16 of saved value n // 16 (r88: the game's token property k is saved value k - 1);
+        14 is Eureka!, 23 Super Fertility, 32 Life of Luxury, as the game's own routines number them (r87)."""
+        vals = [(1 << 0) | (1 << 14), 1 << (23 - 16), 1 << (32 - 32), 0, 0, 0, 0]
         self.assertEqual(S.bought_benefits(vals), ["Hospitality", "Eureka!", "Super Fertility", "Life of Luxury"])
-        self.assertEqual(S.bought_benefits([0, 0]), [])
+        self.assertEqual(S.bought_benefits([0] * 7), [])
+        # (r88's sitting step: Slower Need Decay - Social and Comfort, n = 28, is values[1] = 0x1000)
+        self.assertEqual(S.bought_benefits([0, 0x1000, 0, 0, 0, 0, 0]), [S.BENEFITS[28]])
         self.assertEqual(len(S.BENEFITS), 36)
 
     def test_witch_titles(self):
@@ -130,7 +132,7 @@ class WholeNeighbourhood(TempCase):
                 (S.T_NEIGHBOR_DATA, 0xFFFFFFFF, 4, tables({3: {0x31343E41: 1000, -0x0ED3A054: 300}}), False),
                 (S.T_NEIGHBOR_DATA, 0xFFFFFFFF, 2, tables({1: {"Reward Points": 2, "Wholesale 1": True,
                                                                "Head For Numbers": True}}), False),
-                (S.T_NGBH, 1, 1, ngbh(True, {2: [(S.TOKEN_BENEFITS, [0, 1 << 14, 0, 0])]}), False)]
+                (S.T_NGBH, 1, 1, ngbh(True, {2: [(S.TOKEN_BENEFITS, [1 << 14, 0, 0, 0, 0, 0, 0])]}), False)]
         package(os.path.join(folder, "N901_Neighborhood.package"), res)
         os.makedirs(os.path.join(folder, "Characters"), exist_ok=True)
         return folder

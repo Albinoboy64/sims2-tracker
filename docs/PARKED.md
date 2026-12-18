@@ -646,8 +646,12 @@ pets.
   whole days rounded down, labelled "Vacation days" as the game does). Off until a sitting compares each with the
   game's own panel, then switch it on and add a What's new line:
   - `witch_title`: a witch's name in the game ("Phoebe Adams the Infallibly Good Witch", E001);
-  - `benefits`: buy one lifetime benefit, save, and check it's listed (no save on this PC has one; sitting 3 couldn't
-    find the game's benefits panel in Free Time's interface, so the next sitting needs where it opens from);
+  - `benefits`: buy one lifetime benefit, save, and check it's listed (no save on this PC has one). r88: the shop is
+    the Rewards button, then the treasure chest on the aspiration rewards pane; Elizabeth Aspir (F001, 7 points) buys
+    "Slower Need Decay - Social and Comfort", expect token 0x33E3E1C0 values[1] = 0x1000. The reader was one value
+    off (fixed 18 Dec from the game's code: property k is saved value k - 1). The same step picks a secondary
+    aspiration, which checks `_secondary_aspiration` (r88 says values[0], not the values[1] it reads; inferred until
+    a save holds the token, so it's left as is until then);
   - `shop`: a shop's first rank-up (table 1 "Reward Points" 1, r85);
   - `life_states`: a vampire with the smoke off, Bigfoot, a pet that ran away, if one turns up.
   Not built: pet habits (no names for their ~50 tokens yet), the business record BNFO (no save with a business), the
